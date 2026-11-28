@@ -403,10 +403,11 @@ fn a_sorts_bound_is_never_said_judged_exactly() {
     assert_eq!((set.kept.len(), set.exact), (100, 0b10), "the bound judged, the rows up to it kept, and not said");
 }
 
-/// A dictionary's few words and addresses each of its own, by turns of
-/// 700 rows, so a group's chunks are of both kinds.
+/// A dictionary's few words of the first half of the rows, addresses
+/// each of its own of the second, so a group's chunks are of both kinds
+/// and the run of its second 2,048 rows reads both.
 fn mixed(n: u32) -> Value {
-    if n.checked_div(700).unwrap().is_multiple_of(2) { word(n) } else { url(n) }
+    if n < ROWS.checked_div(2).unwrap() { word(n) } else { url(n) }
 }
 
 /// Verifies: [X3.135-1986 §5.14 GR4, GR5] (RULES.md D1356) a scan judges
