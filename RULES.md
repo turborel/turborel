@@ -25807,6 +25807,9 @@ pool's lookups.
 
 The run that opens a chunk now reads it as it is opened, under that pin
 and of that parse (`prepared.rs`), and the runs after read it as before.
+The rows a conjunct is judged of, where an earlier conjunct gave them,
+are borrowed of it, no longer copied a run and a conjunct (`judged.rs`).
+
 No published technique is followed, as none is needed to read a page
 once where it was read twice. What is kept of a chunk is what it was.
 No format changes.
