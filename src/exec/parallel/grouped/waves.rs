@@ -61,7 +61,7 @@ use wide::{Kept, WIDE, Widen, kept_of, thawed_and_merged};
 /// table itself: merging a group costs about what grouping a row or two
 /// does, so the statement's thread merges a morsel's groups in the time the
 /// threads group the rows of the next morsel each.
-const DIRECT_ROWS: usize = 2;
+pub(super) const DIRECT_ROWS: usize = 2;
 
 /// Whether a morsel of `groups` groups made of `taken` rows on one of
 /// `degree` threads is handed whole to the statement's thread: its groups

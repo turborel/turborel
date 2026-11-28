@@ -71,8 +71,29 @@ struct Paired {
 
 /// What the pair of `sql`, a grouping with a DISTINCT set function over
 /// T, made on three threads, run as `how` says, with a side if `sided`
-/// and its plain functions are kept so.
+/// and its plain functions may be kept so, whatever its first morsel.
 fn paired(a: &Session, sql: &str, sided: bool, how: &How) -> Paired {
+    paired_as(a, sql, if sided { Sided::Forced } else { Sided::Never }, how)
+}
+
+/// What the pair of `sql` made run as the executor runs it, its first
+/// morsel deciding whether it keeps a side.
+fn probed(a: &Session, sql: &str) -> Paired {
+    paired_as(a, sql, Sided::Probed, &How::default())
+}
+
+/// Whether a pair is given a side: never, whatever its first morsel, or
+/// as its first morsel says.
+#[derive(Clone, Copy)]
+enum Sided {
+    Never,
+    Forced,
+    Probed,
+}
+
+/// What the pair of `sql` made run as `how` says, given a side as `sided`
+/// says.
+fn paired_as(a: &Session, sql: &str, sided: Sided, how: &How) -> Paired {
     let (st, optimized) = a.optimized(sql).unwrap();
     let planned = PhysicalPlanner::new(&st).plan(&optimized);
     let second = if let Plan::Project { input, .. } = planned { *input } else { planned };
@@ -85,8 +106,10 @@ fn paired(a: &Session, sql: &str, sided: bool, how: &How) -> Paired {
     grouping.read = pipeline.batched.as_ref().and_then(|by| read_of(&grouping, by));
     let unpadded = grouping.read.as_ref().map(|by_batch| by_batch.unpadded.clone());
     grouping.seed = grouping.seed.unpadded(&unpadded.expect("grouped by batch"));
-    if sided {
-        grouping.sided(&pipeline, (&db, NO_TRANSACTION)).unwrap();
+    match sided {
+        Sided::Never => {}
+        Sided::Forced => grouping.sided(&pipeline, (&db, NO_TRANSACTION), Some(true)).unwrap(),
+        Sided::Probed => grouping.sided(&pipeline, (&db, NO_TRANSACTION), None).unwrap(),
     }
     let side = grouping.side().is_some();
     let waved = waved_as(pipeline, &Arc::new(grouping), (&db, NO_TRANSACTION, 3), &limit, how).unwrap();
@@ -164,22 +187,27 @@ fn a_pair_of_other_parts_keeps_no_side() {
 }
 
 /// Verifies: [DESIGN] RULES.md D1324: the first morsel decides once
-/// whether a pair keeps a side. Where its rows make two groups of the
-/// first grouping for each group of the side, the DISTINCT argument one
-/// of two values in every group, the side is kept. Where they make one,
-/// the argument fixed by the grouping column in the rows, thirty times G
-/// but computed of K so that no rule groups by G alone, the pair keeps
-/// none and runs as a pair of parts; both give the groups of the pair of
-/// parts.
+/// whether a pair keeps a side. A side key of seven values beside a
+/// DISTINCT argument of about ninety keeps the side: the first's groups
+/// are most of the morsel's rows, their four states each the side saves,
+/// and the keys of the later half of the morsel's rows are those of the
+/// earlier. The pair keeps none where the argument is fixed by the key
+/// in the rows, the same value computed apart so that no rule groups by
+/// the key alone, and every group of the first is a side group too, so
+/// the side saves too few states for the lookups it makes; nor where the
+/// side's key is a group of four rows that never comes back, so the
+/// side's tables grow by every group. Each gives the groups of the pair
+/// of parts.
 #[test]
 fn the_first_morsel_s_groups_decide_whether_a_side_is_kept() {
     let (_db, a) = table();
-    let two = "SELECT G, COUNT(DISTINCT H), COUNT(*), SUM(K) FROM (SELECT G, MOD(K, 2) AS H, K FROM T) AS Q GROUP BY G";
-    let one = "SELECT G, COUNT(DISTINCT H), COUNT(*), SUM(K) FROM (SELECT G, MOD(K - MOD(K, 30), 1200) AS H, K FROM T) AS Q GROUP BY G";
-    for (sql, kept) in [(two, true), (one, false)] {
-        let (parts, probed) = (paired(&a, sql, false, &How::default()), paired(&a, sql, true, &How::default()));
-        assert!(parts.rows.as_ref().is_some_and(|rows| rows.len() > 30), "{sql}: {parts:?}");
-        assert_eq!(probed.side, kept, "{sql}");
+    let kept = "SELECT H, COUNT(DISTINCT V), COUNT(*), SUM(K), COUNT(V), SUM(V) FROM (SELECT MOD(K, 7) AS H, K, V FROM T) AS Q GROUP BY H";
+    let fixed = "SELECT H, COUNT(DISTINCT X), COUNT(*), SUM(K) FROM (SELECT MOD(K, 7) AS H, MOD(K + 14, 7) AS X, K FROM T) AS Q GROUP BY H";
+    let [.., gone] = SIDED;
+    for (sql, side, least) in [(kept, true, 7), (fixed, false, 7), (gone, false, 30)] {
+        let (parts, probed) = (paired(&a, sql, false, &How::default()), probed(&a, sql));
+        assert!(parts.rows.as_ref().is_some_and(|rows| rows.len() >= least), "{sql}: {parts:?}");
+        assert_eq!(probed.side, side, "{sql}");
         assert_eq!(probed.rows, parts.rows, "{sql}");
     }
 }

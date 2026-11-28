@@ -13,7 +13,10 @@ use crate::error::Result;
 use crate::exec::Runner;
 use crate::exec::table::{GroupTable, Seed};
 use crate::logical::AggCall;
-use crate::storage::Sel;
+use crate::storage::{Batch, Sel};
+
+/// Rows of a batch of a morsel: those it names, or all.
+pub(in crate::exec) type SideRows<'a> = (&'a Batch, Option<&'a [u32]>);
 
 /// The groups of the rows of `held`, a morsel's batches, by the columns
 /// `read` names, keyed by hashes of `seed`, each of `aggs` fed as `read`
@@ -42,4 +45,19 @@ pub(in crate::exec) fn side_groups(
         table.feed(batch, (&read.taken, &fed), (&mut scratch, runner))?;
     }
     Ok(table)
+}
+
+/// \[DESIGN\] (RULES.md D1324) How many groups the rows of `pieces` make
+/// by the columns `groups`, keyed by hashes of `seed`, grouped as a
+/// side's rows are and no set function fed.
+pub(in crate::exec) fn groups_of(groups: &[usize], pieces: &[SideRows<'_>], (runner, seed): (&Runner, &Seed)) -> usize {
+    let mut table = GroupTable::with_room(groups.len(), &[], seed, 0);
+    let (mut hashes, mut memo) = (Vec::new(), Memo::default());
+    for &(batch, rows) in pieces {
+        let at = (batch, groups, rows);
+        if !grouped((&mut table, &mut memo), at, (0, seed, runner.kernels()), &mut hashes) {
+            hashed(&mut table, at, (0, seed, runner), &mut hashes);
+        }
+    }
+    table.len()
 }

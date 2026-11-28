@@ -29,14 +29,16 @@ use std::sync::{Mutex, PoisonError};
 
 use super::super::pipeline::Pipeline;
 use super::super::probe::PARTS;
+use super::waves::DIRECT_ROWS;
 use super::{Grouping, Outer, first_of};
 use crate::error::{Result, SqlError};
-use crate::exec::batch::{Batches, Kept, Read, Taken, side_groups};
+use crate::exec::batch::{Batches, Kept, Read, SideRows, Taken, groups_of, side_groups};
 use crate::exec::table::{GroupTable, Seed, Sides};
 use crate::exec::{Db, Runner, broken};
 use crate::functions::MERGED;
 use crate::logical::AggCall;
 use crate::noted::Noted;
+use crate::storage::Sel;
 use crate::txn::TxId;
 
 /// A morsel's batches read before its worker takes them, and the error
@@ -155,30 +157,67 @@ impl Side {
     }
 }
 
-/// \[DESIGN\] (RULES.md D1324) The groups of the first grouping a morsel
-/// must make for each group of its side, at least, for the side to be
-/// kept. A side group costs about what a first-level group's states cost,
-/// each grown, sent to its partition and merged there once a morsel, so
-/// the side saves what the first's groups outnumber its own by. At two to
-/// one it saves half of what the parts cost. Nearer one to one it saves
-/// little or loses, as where the DISTINCT argument is fixed by the
-/// grouping columns and each group of the first is a side group too.
-const FIRSTS_A_SIDE: usize = 2;
+/// \[DESIGN\] (RULES.md D1324) The states a morsel's first groups would
+/// hold, against the lookups its side makes, at which the side is kept:
+/// kept where `saved * .1 >= lookups * .0`. A side looks up each of the
+/// morsel's rows by its own key and merges each of its groups into its
+/// partition's table, a merge costing what grouping `DIRECT_ROWS` rows
+/// does (RULES.md D1247). It saves a state of each part for each group of
+/// the first, which a pair of parts grows, hands on, merges in its
+/// partition and merges again in the second grouping. Measured over one
+/// to five plain parts beside two grouping keys whose side keys recur,
+/// every pair that saved three states for five lookups or more ran
+/// faster sided, and every one that lost saved fewer, so the side is
+/// kept from there.
+const STATES_FOR_LOOKUPS: (usize, usize) = (3, 5);
+
+/// \[DESIGN\] (RULES.md D1324) Of the side's keys the later half of the
+/// first morsel's rows makes, the share, one in this many at least, the
+/// earlier half made too, for the side to be kept. A key no earlier rows
+/// made is a group the partitions' side tables grow by, which each later
+/// morsel's merge and the second grouping look up again. Where keys
+/// recur, the side's tables hold about the groups of a morsel, and stay
+/// beside the threads' caches. Measured over side keys of a thousand to a
+/// million values, pairs whose keys recurred one in two or more ran faster
+/// sided, and those that recurred one in seven or fewer slower, so the
+/// side is kept from one in four, between the two by their ratio.
+const RECURRING: usize = 4;
+
+/// The pieces `whole` as its earlier and its later half, by rows.
+fn halves<'a>(whole: &[SideRows<'a>]) -> (Vec<SideRows<'a>>, Vec<SideRows<'a>>) {
+    let mut left = whole.iter().map(|&(_, rows)| rows.map_or(0, <[u32]>::len)).sum::<usize>() >> 1_u32;
+    let (mut early, mut late) = (Vec::new(), Vec::new());
+    for &(batch, rows) in whole {
+        let (before, after) = rows.unwrap_or(&[]).split_at(left.min(rows.map_or(0, <[u32]>::len)));
+        left = left.saturating_sub(before.len());
+        early.extend((!before.is_empty()).then_some((batch, Some(before))));
+        late.extend((!after.is_empty()).then_some((batch, Some(after))));
+    }
+    (early, late)
+}
 
 impl Side {
     /// \[DESIGN\] (RULES.md D1324) Whether `held`, the first morsel's
-    /// batches, say the side is worth keeping: grouped by the first
-    /// grouping's whole key, the columns of a batch `first` names, hashed
-    /// by its seed, they make `FIRSTS_A_SIDE` groups at least for each
-    /// group they make by the side's key, and one group at least; with
-    /// the side's groups. No set function is fed, so nothing is raised.
-    fn worth(&self, first: (&[usize], &Seed), held: &[Kept], runner: &Runner) -> Result<(bool, usize)> {
-        let groups_by = |groups: &[usize], seed: &Seed| {
-            let read = Read { taken: Vec::new(), groups: groups.to_vec(), unpadded: Vec::new() };
-            side_groups(&read, &[], held, (runner, 0, seed)).map(|table| table.len())
-        };
-        let (side, firsts) = (groups_by(&self.read.groups, &self.seed)?, groups_by(first.0, first.1)?);
-        Ok((side > 0 && side.saturating_mul(FIRSTS_A_SIDE) <= firsts, side))
+    /// batches, say the side is worth keeping, and the groups they make
+    /// by the side's key. Grouped by the first grouping's whole key, the
+    /// columns of a batch `first` names, hashed by its seed, the states
+    /// their groups would hold must outweigh the side's lookups as
+    /// `STATES_FOR_LOOKUPS` says, and the side's keys of their later half
+    /// must recur from the earlier as `RECURRING` says. No set function
+    /// is fed, so nothing is raised.
+    fn worth(&self, first: (&[usize], &Seed), held: &[Kept], runner: &Runner) -> (bool, usize) {
+        let all = |(batch, rows): &Kept| rows.as_ref().map_or_else(|| Sel::all(batch.rows).into_vec(), |rows| rows.as_slice().to_vec());
+        let rows: Vec<Vec<u32>> = held.iter().map(all).collect();
+        let whole: Vec<SideRows<'_>> = held.iter().zip(&rows).map(|((batch, _), rows)| (batch, Some(rows.as_slice()))).collect();
+        let (early, late) = halves(&whole);
+        let side_of = |pieces: &[SideRows<'_>]| groups_of(&self.read.groups, pieces, (runner, &self.seed));
+        let (side, firsts, later) = (side_of(&whole), groups_of(first.0, &whole, (runner, first.1)), side_of(&late));
+        let recurring = side_of(&early).saturating_add(later).saturating_sub(side);
+        let lookups = rows.iter().map(Vec::len).sum::<usize>().saturating_add(DIRECT_ROWS.saturating_mul(side));
+        let saved = self.aggs.len().saturating_mul(firsts);
+        let (states, lookups_a) = STATES_FOR_LOOKUPS;
+        let paid = saved.saturating_mul(lookups_a) >= lookups.saturating_mul(states);
+        (side > 0 && paid && recurring.saturating_mul(RECURRING) >= later, side)
     }
 }
 
@@ -186,16 +225,17 @@ impl Grouping {
     /// \[DESIGN\] (RULES.md D1324) Keeps its set functions by the second
     /// grouping's columns alone, if it is the first of a pair whose
     /// plain functions may be kept so (`Side::of`) and the first morsel
-    /// of `pipeline` says the side is worth keeping (`Side::worth`),
-    /// decided here once for the statement: it computes none itself from
-    /// then on, and its second grouping takes them of the side. The
-    /// morsel's batches are kept for its worker, which reads none again
-    /// (`morsel_batches`). A pair that keeps no side runs as before.
+    /// of `pipeline` says the side is worth keeping (`Side::worth`), or
+    /// `forced` says so in its place, decided here once for the statement:
+    /// it computes none itself from then on, and its second grouping
+    /// takes them of the side. The morsel's batches are kept for its
+    /// worker, which reads none again (`morsel_batches`). A pair that
+    /// keeps no side runs as before.
     ///
     /// # Errors
     ///
     /// SQLCODE -910 of a pair that reads no batch once sided.
-    pub(super) fn sided(&mut self, pipeline: &Pipeline, (db, tx): (&Db, TxId)) -> Result<()> {
+    pub(super) fn sided(&mut self, pipeline: &Pipeline, (db, tx): (&Db, TxId), forced: Option<bool>) -> Result<()> {
         let Some(side) = Side::of(self).filter(|_| pipeline.count() > 0) else { return Ok(()) };
         let (mut held, mut failed) = (Vec::new(), None);
         for kept in pipeline.morsel_kept(0, (db, tx))? {
@@ -209,10 +249,10 @@ impl Grouping {
         }
         let first = (self.read.as_ref().map_or(&[][..], |read| &read.groups), &self.seed);
         // A morsel that failed to be read fails in its worker's hands, as before.
-        let (worth, groups) = if failed.is_some() { (false, 0) } else { side.worth(first, &held, &Runner::new(db, tx))? };
+        let (worth, groups) = if failed.is_some() { (false, 0) } else { side.worth(first, &held, &Runner::new(db, tx)) };
         let outer: &mut Outer = self.outer.as_mut().ok_or_else(|| broken("a side of no pair"))?;
         outer.probed = Mutex::new(Some((held, failed)));
-        if !worth {
+        if !forced.unwrap_or(worth) {
             return Ok(());
         }
         if let Some(count) = &outer.count {
@@ -223,7 +263,6 @@ impl Grouping {
         self.read.as_mut().ok_or_else(|| broken("a pair sided reads no batch"))?.taken.clear();
         Ok(())
     }
-
     /// \[DESIGN\] (RULES.md D1324) The batches of morsel `m` of
     /// `pipeline`: the first morsel's as the probe read them, if it read
     /// them, any other's read now; of a pair with a side, after the side

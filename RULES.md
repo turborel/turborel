@@ -25299,16 +25299,28 @@ group of the second.
 - The first morsel decides, once for the statement, whether such a
   pair keeps a side (`Grouping::sided`). Its rows are grouped by the
   first grouping's whole key and by the side's key, no set function
-  fed. A side group costs about what a first-level group's states cost,
-  each grown, handed to its partition and merged there once a morsel,
-  so the side saves what the first's groups outnumber its own by. The
-  side is kept where the first morsel makes two groups of the first
-  grouping at least for each side group, which saves half of what the
-  parts cost or more. Where it makes fewer, as where the DISTINCT
-  argument is fixed by the grouping columns and every group of the
-  first is a side group too, the pair runs as a pair of parts, exactly
-  as before this decision. The morsel's batches are kept and given to
-  its worker, so no row is read twice. An analyzed plan shows
+  fed, and the later half of its rows by the side's key alone. The side
+  saves a state of each part for each group of the first, which a pair
+  of parts grows, hands to its partition and merges twice. It costs a
+  lookup a row, and a merge into its partition a side group, which
+  costs what grouping two rows does (D1247). Two conditions keep it.
+- The states saved must be three for every five lookups at least.
+  Measured over one to five plain parts beside two grouping keys whose
+  side keys recur, every pair at that or above ran faster sided, and
+  every pair that ran slower saved fewer. Where the DISTINCT argument is fixed by the grouping
+  columns, every group of the first is a side group too, and the side
+  saves too little.
+- The side's keys must recur. Of the keys the later half of the morsel
+  makes, one in four at least must be keys the earlier half made. A key
+  that never recurs is a group the partitions' side tables grow by,
+  each looked up again by later morsels and by the second grouping,
+  and tables that grow so leave the threads' caches. Over side keys of
+  a thousand to a million values, pairs whose keys recurred one in two
+  or more ran faster sided, and those that recurred one in seven or
+  fewer ran slower. One in four lies between the two by their ratio.
+- A pair that keeps no side runs as a pair of parts, exactly as before
+  this decision. The morsel's batches are kept and given to its
+  worker, so no row is read twice. An analyzed plan shows
   `side groups=` on the first grouping of a pair that keeps a side,
   with the groups its first morsel made by the side's key (D620).
 
@@ -25329,7 +25341,7 @@ null group and values all null, and with its partitions in the spill.
 One test gives the side a grant it alone passes and sees the part give
 way, and an integration test sees the statement give the plan's rows
 then. Another lists the pairs that keep no side, and one holds each
-side of the first morsel's rule to what it decides.
+of the first morsel's conditions to what it decides, one shape kept and one refused by each.
 
 ## 2. Project layout
 

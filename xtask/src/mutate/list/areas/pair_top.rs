@@ -38,7 +38,7 @@ const SIDED_PAIRS: &str = "sided_pairs::plain_functions_beside_a_distinct_one_gi
 /// A sided pair past the grant against the plan run alone.
 const SIDED_PAST: &str = "sided_pairs::such_a_grouping_past_the_grant_gives_its_rows";
 
-pub const PAIR_TOP: [Mutation; 11] = [
+pub const PAIR_TOP: [Mutation; 12] = [
     Mutation {
         name: "pair-top-of-a-crossing-second",
         package: Package::Core,
@@ -140,13 +140,23 @@ pub const PAIR_TOP: [Mutation; 11] = [
         unit: &[SIDE_TAKEN],
     },
     Mutation {
-        name: "side-kept-whatever-the-first-morsel",
+        name: "side-kept-unpaid",
         package: Package::Core,
-        breaks: "a pair keeps a side though its first morsel makes a side group for every group of the first grouping, so the side saves no state (RULES.md D1324)",
+        breaks: "a pair keeps a side though its first morsel's groups of the first grouping are as few as the side's, so the side saves fewer states than it makes lookups (RULES.md D1324)",
         file: "src/exec/parallel/grouped/sided.rs",
-        original: "Ok((side > 0 && side.saturating_mul(FIRSTS_A_SIDE) <= firsts, side))",
-        replacement: "Ok((side > 0 && firsts > 0, side))",
+        original: "(side > 0 && paid && recurring.saturating_mul(RECURRING) >= later, side)",
+        replacement: "(side > 0 && (paid || side > 0) && recurring.saturating_mul(RECURRING) >= later, side)",
         integration: &[SIDE_SAID],
+        unit: &[SIDE_PROBED],
+    },
+    Mutation {
+        name: "side-kept-unrecurring",
+        package: Package::Core,
+        breaks: "a pair keeps a side though the side's keys of its first morsel's later rows never came in the earlier, so its tables grow by every group (RULES.md D1324)",
+        file: "src/exec/parallel/grouped/sided.rs",
+        original: "(side > 0 && paid && recurring.saturating_mul(RECURRING) >= later, side)",
+        replacement: "(side > 0 && paid && recurring.saturating_mul(RECURRING) >= later.min(0), side)",
+        integration: &[],
         unit: &[SIDE_PROBED],
     },
 ];

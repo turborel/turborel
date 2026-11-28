@@ -118,15 +118,22 @@ fn analyzed(s: &Session, sql: &str) -> String {
 /// Verifies: [EXTENSION] RULES.md D1324, D620: the analyzed plan of a
 /// grouping whose plain set functions are kept by its own columns says
 /// so on its first grouping, with the groups its first morsel made by
-/// them; one whose DISTINCT argument is fixed by the grouping column in
-/// the rows, twenty times G but computed of K, so that no rule groups by
-/// G alone and its first morsel makes a group of the first grouping for
-/// each of those, says nothing of a side, and gives the plan's rows.
+/// them, here a column of seven values beside a DISTINCT argument of
+/// 1009 values computed of the key, nearly a value a row of a morsel, and
+/// the pair gives the plan's rows. One whose DISTINCT argument is
+/// fixed by the grouping column in the rows, twenty times G but computed
+/// of K, so that no rule groups by G alone and its first morsel makes a
+/// group of the first grouping for each of those, says nothing of a
+/// side, and gives the plan's rows.
 #[test]
 fn the_analyzed_plan_says_whether_a_side_was_kept() {
     let (_db, a) = tables();
-    let kept = analyzed(&a, &PAIRS[0].replace("{t}", "C"));
+    let sided = "SELECT H, COUNT(DISTINCT D), COUNT(*), SUM(K), COUNT(N), SUM(N) \
+                 FROM (SELECT H, MOD(K * 37, 1009) AS D, K, N FROM C) AS Q GROUP BY H";
+    let kept = analyzed(&a, sided);
     assert!(kept.contains("side groups="), "{kept}");
+    let (alone, together, _) = both(&a, sided);
+    assert!(alone.as_ref().is_ok_and(|r| r.len() == 7) && alone == together, "{sided}: {alone:?}");
     let fixed = "SELECT G, COUNT(DISTINCT H2), COUNT(*), SUM(K) FROM (SELECT G, MOD(K - MOD(K, 20), 1000) AS H2, K FROM C) AS Q GROUP BY G";
     let refused = analyzed(&a, fixed);
     assert!(refused.contains("Parallel") && !refused.contains("side groups="), "{refused}");
