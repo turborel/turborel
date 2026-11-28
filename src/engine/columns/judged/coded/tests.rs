@@ -449,3 +449,51 @@ fn a_rows_text_is_searched_by_the_kernels_given() {
         }
     }
 }
+
+/// Kernels that skip as the portable ones do, 64 codes a step, and count
+/// their skips.
+#[derive(Default)]
+struct Skipped(std::sync::atomic::AtomicUsize);
+
+impl Kernels for Skipped {
+    fn name(&self) -> &'static str {
+        "SKIPPED"
+    }
+    fn skip_codes(&self, codes: &[u8], len: usize, stops: &crate::kernels::portable::skip::Stops) -> (usize, bool) {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        crate::kernels::portable::skip::skip_codes(codes, len, stops)
+    }
+    fn skip_block(&self) -> usize {
+        64
+    }
+}
+
+/// A customer's address a row, every nineteenth null.
+fn customer(n: u32) -> Value {
+    if n.is_multiple_of(19) {
+        return Value::Null;
+    }
+    Value::Char(format!("customer{n}@mail{}.example.com", n % 7).into())
+}
+
+/// Verifies: [X3.135-1986 §5.14 GR4, GR5] (RULES.md D1359) a LIKE and a
+/// NOT LIKE judged of texts coded by symbols skip the codes their machine
+/// reads in its start by the kernels they are given, a text not null at
+/// least once, and keep the rows whose text the predicate is true of and
+/// no null.
+#[test]
+fn a_coded_text_is_skipped_by_the_kernels_given() {
+    let fields = Fields::of(&URL, (0..300).map(customer)).unwrap();
+    let bytes = fields.chunk(&URL, 0, (fields.len(), true)).unwrap();
+    let chunk = Chunk::parse(&bytes).unwrap();
+    assert!(matches!(chunk.body, Body::Fsst(_)), "coded by symbols");
+    for not in [false, true] {
+        let Conjunct::Like { like: within, .. } = like("%mail3%", not) else { panic!("not a LIKE") };
+        let (kernels, mut stepped, mut out) = (Skipped::default(), Stepped::default(), Vec::new());
+        let these: Vec<u32> = (0..300).step_by(2).collect();
+        assert_eq!(liked_of(&chunk, (0, (&within, &kernels), &mut stepped), (0, 0), &these, &mut out), Some(()));
+        assert_eq!(out, kept_of(&within, &these, customer), "NOT {not}");
+        let texts = these.iter().filter(|&&r| !r.is_multiple_of(19)).count();
+        assert!(kernels.0.load(std::sync::atomic::Ordering::Relaxed) >= texts, "each text skipped");
+    }
+}

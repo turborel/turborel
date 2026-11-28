@@ -1,6 +1,8 @@
 //! Unit tests of a LIKE pattern's machine stepped over codes
 //! (`stepped.rs`).
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use super::super::{MOST_SYMBOLS, Table};
 use super::*;
 use crate::value::LikePattern;
@@ -109,6 +111,90 @@ fn an_escaped_octet_steps_by_itself() {
     let escaped = steps_of(&symbols, "%b!%c%", Some('!'));
     assert_eq!(escaped.matches(&coded(&table, b"ab%cx")), Some(true), "an ESCAPE character's `%` is an octet of a piece");
     assert_eq!(escaped.matches(&coded(&table, b"abxcx")), Some(false));
+}
+
+/// Kernels whose skip, of 64 codes a step, is the portable body, as a
+/// wider one is held to it (`support/src/kernels/skips.rs`), counting
+/// the skips.
+#[derive(Default)]
+struct Skipping(AtomicUsize);
+
+impl Kernels for Skipping {
+    fn name(&self) -> &'static str {
+        "SKIPPING"
+    }
+    fn skip_codes(&self, codes: &[u8], len: usize, stops: &Stops) -> (usize, bool) {
+        self.0.fetch_add(1, Ordering::Relaxed);
+        crate::kernels::portable::skip::skip_codes(codes, len, stops)
+    }
+    fn skip_block(&self) -> usize {
+        64
+    }
+}
+
+/// Patterns whose start `x`, the filler of a text, leaves or not, of
+/// pieces first, last and between.
+const SKIPPED: [&str; 10] = ["%ab%", "%aab", "%a%b%", "%c%", "ab%", "%", "a%b%c", "%bc%", "%x", "x%"];
+
+/// Verifies: [X3.135-1986 §5.14 GR2a, GR5] (RULES.md D1359) a pattern's
+/// steps match a text with each run of their start skipped as they do
+/// reading each code: of every code value, codes of no symbol among
+/// them, at each place either side of a step's edges of 31, 32, 33, 63,
+/// 64 and 65 codes, after runs of 0 to 3 escapes, an even run quoting an
+/// escape, and of texts that end in runs of escapes; the codes after a
+/// text, which a skip may read, never judged.
+#[test]
+fn a_skipped_start_matches_as_each_code_read() {
+    let symbols = read(&nested());
+    let skipping = Skipping::default();
+    let kernels: &dyn Kernels = &skipping;
+    for p in SKIPPED {
+        let steps = steps_of(&symbols, p, None);
+        let same = |codes: &mut Vec<u8>, what: &dyn Fn() -> String| {
+            let (len, read) = (codes.len(), steps.matches(codes.as_slice()));
+            codes.extend([1, ESCAPE].repeat(32));
+            assert_eq!(steps.matches_on((codes.as_slice(), len), Some(kernels)), read, "{p:?}: {}", what());
+        };
+        for len in [31_usize, 32, 33, 63, 64, 65] {
+            for place in [0_usize, 1, 30, 31, 32, 33, 62, 63, 64].into_iter().filter(|&at| at < len) {
+                for run in (0..=3).filter(|&r| r <= place) {
+                    for value in 0..=u8::MAX {
+                        let mut codes = vec![2; len];
+                        codes[place.saturating_sub(run)..place].fill(ESCAPE);
+                        codes[place] = value;
+                        same(&mut codes, &|| format!("{value} at {place} of {len} after {run} escapes"));
+                    }
+                }
+            }
+            for run in 1..=4 {
+                let mut codes = vec![2; len];
+                codes[len.saturating_sub(run)..].fill(ESCAPE);
+                same(&mut codes, &|| format!("{len} ending in {run} escapes"));
+            }
+        }
+    }
+    assert!(skipping.0.load(Ordering::Relaxed) > 0, "skipped");
+}
+
+/// Verifies: [DESIGN] RULES.md D1359: a text is skipped once a run of
+/// the start, from its first code and again where a step returns to the
+/// start.
+#[test]
+fn each_run_of_the_start_is_skipped_once() {
+    let symbols = read(&nested());
+    let ends = steps_of(&symbols, "%ab", None);
+    let skipped = |codes: &[u8]| {
+        let skipping = Skipping::default();
+        let kernels: &dyn Kernels = &skipping;
+        let matched = ends.matches_on((codes, codes.len()), Some(kernels));
+        (matched, skipping.0.load(Ordering::Relaxed))
+    };
+    let mut codes = vec![2; 100];
+    assert_eq!(skipped(&codes), (Some(false), 1), "one run");
+    codes[40] = 1;
+    assert_eq!(skipped(&codes), (Some(false), 2), "`ab`, then the start again");
+    codes[99] = 1;
+    assert_eq!(skipped(&codes), (Some(true), 3));
 }
 
 /// Verifies: [DESIGN] RULES.md D1251: codes that end in an escape, or

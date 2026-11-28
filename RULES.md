@@ -862,6 +862,7 @@ verification approach DO-178C expects (§8).
 | D1343 | A lengths lane is written of every VARCHAR column, whatever encodes its text |
 | D1357 | A chunk is read by the run that opens it under the one pin and parse that open it |
 | D1358 | A LIKE judged of a text kept as written searches its pieces by the scan's kernels |
+| D1359 | A LIKE's machine over codes skips the runs of its start by the scan's kernels, a vector of codes a step |
 
 ### The project
 
@@ -25772,6 +25773,41 @@ number tuned to a data set. The kernels follow Muła,
 "SIMD-friendly algorithms for substring searching" (2016), as D1119
 says; this changes only the call. The rows kept are those of the
 portable search, as both find the same first place. No format changes.
+
+#### D1359. A LIKE's machine over codes skips the runs of its start by the scan's kernels, a vector of codes a step
+
+D1251 steps a LIKE's machine over texts coded by symbols a code at a
+time, each code one place of the table of steps. In most of a text the
+machine stays in its start, as few symbols end with a start of the
+first piece searched for, and a profile of a LIKE over web addresses put
+a fifth of a query in that loop, a dozen instructions a code.
+
+The runs of the start are now skipped as Pop, Riedl and Neumann,
+"Compression-Aware LIKE" (DaMoN 2026), §4.5, skip the codes a machine
+reads in its first state. The codes that leave the start, and the
+quoted octets that do, are each a set of the 256 values of a byte, made
+once with the steps (`stepped.rs`). The scan's kernels judge 64 codes a
+step (`Kernels::skip_codes`, `simd/src/x86/skip.rs`), each code's place
+in a set found by the table look-ups of Hyperscan's truffle (Wang et
+al., NSDI 2019) and the codes the escapes quote by the bits of their
+runs, as simdjson finds the characters a run of backslashes escapes
+(Langdale and Lemire, "Parsing Gigabytes of JSON per Second", VLDB
+Journal 2019, §3.1.1). The machine is stepped from the first code that
+changes its state, and skipped again where it returns to the start. A
+skip may read the codes of the texts after the one judged, as they lie
+in the chunk after it, and judges none of them. Of kernels whose skip
+is the portable body (`Kernels::skip_block` 0, the portable kernels,
+SSE2 and NEON) the codes are read one at a time as before. The step of
+64 is the vector's geometry, AVX-512's register and AVX2's two, not a
+number tuned to a data set.
+
+D1355, withdrawn, asked of each code in plain code whether it left the
+state, which cost as much as the step it saved. A step of the skip
+costs about twenty instructions for 64 codes, so it is cheaper than the
+codes it passes over from the second code on. The texts matched are
+those of the machine read a code at a time, as the tests hold the skip
+to it of every code value, escapes and their runs across a step's
+edges, and codes of no symbol. No format changes.
 
 ## 2. Project layout
 

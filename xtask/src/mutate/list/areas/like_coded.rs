@@ -1,8 +1,9 @@
 //! The mutations of a LIKE judged by a column store's scan of each
 //! chunk's texts where they lie (RULES.md R-TEST-9, D1251): the
 //! pattern's machine over octets, its steps over codes, the steps kept
-//! by their table, what a scan is told, how the scan judges it, and
-//! what it keeps of a chunk it cannot judge.
+//! by their table, the runs of their start skipped by the kernels,
+//! what a scan is told, how the scan judges it, and what it keeps of a
+//! chunk it cannot judge.
 
 use super::super::{Mutation, Package};
 
@@ -260,5 +261,45 @@ pub const LIKE_CODED: [Mutation; 22] = [
         replacement: "        if value.len() < self.block.saturating_add(piece.len()).saturating_sub(1) && piece.is_empty() {",
         integration: &[],
         unit: &["value::like::finder::tests::a_value_too_short_for_a_step_is_searched_by_the_portable_body"],
+    },
+    Mutation {
+        name: "like-skip-every-state",
+        package: Package::Core,
+        breaks: "every state's codes are skipped by the start's stops, a code that leaves another passed over (RULES.md D1359)",
+        file: STEPPED,
+        original: "            if let Some(kernels) = skipper.filter(|_| state == START) {",
+        replacement: "            if let Some(kernels) = skipper {",
+        integration: &[],
+        unit: &["engine::columns::fsst::stepped::tests::a_skipped_start_matches_as_each_code_read"],
+    },
+    Mutation {
+        name: "like-skip-quoted-as-codes",
+        package: Package::Core,
+        breaks: "the quoted octets that leave the start are told by the codes' half of its row (RULES.md D1359)",
+        file: STEPPED,
+        original: "    let quoted = |octet: u8| usize::from(octet) | OCTETS;",
+        replacement: "    let quoted = |octet: u8| usize::from(octet);",
+        integration: &[],
+        unit: &["engine::columns::fsst::stepped::tests::a_skipped_start_matches_as_each_code_read"],
+    },
+    Mutation {
+        name: "like-coded-skipped-portably",
+        package: Package::Core,
+        breaks: "a text coded by symbols is read a code at a time, not skipped by the scan's kernels (RULES.md D1359)",
+        file: CODED,
+        original: "    let skipper = (kernels.skip_block() != 0).then_some(kernels);",
+        replacement: "    let skipper = (kernels.skip_block() == usize::MAX).then_some(kernels);",
+        integration: &[],
+        unit: &["engine::columns::judged::coded::tests::a_coded_text_is_skipped_by_the_kernels_given"],
+    },
+    Mutation {
+        name: "kernels-skip-escape-quotes-on",
+        package: Package::Core,
+        breaks: "a quoted escape quotes the code after it too, so a pair of escapes is read as one (RULES.md D1359)",
+        file: "src/kernels/portable/skip.rs",
+        original: "            quoted = false;",
+        replacement: "            quoted = code == stops.escape;",
+        integration: &[],
+        unit: &["kernels::portable::skip::tests::a_skip_stops_at_the_first_code_that_changes_the_state"],
     },
 ];

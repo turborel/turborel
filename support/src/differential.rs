@@ -29,6 +29,7 @@
 
 use std::ops::Range;
 
+use turborel::kernels::portable::skip::{ByteSet, Stops};
 use turborel::kernels::{AlpScale, DistanceTerm, Kernels, Packed, Portable};
 use turborel::storage::Mask;
 use turborel::value::CompOp;
@@ -143,6 +144,7 @@ pub fn differential(kernels: &dyn Kernels, seeds: Range<u64>) {
         crc(kernels, rng, seed);
         blooms(kernels, rng, (seed, len));
         finds(kernels, rng, seed);
+        skips(kernels, rng, seed);
     }
 }
 
@@ -413,5 +415,31 @@ fn finds(kernels: &dyn Kernels, rng: &mut Rng, seed: u64) {
         kernels.find_bytes(haystack, &needle),
         Portable.find_bytes(haystack, &needle),
         "find_bytes of {width} bytes in {len}, seed {seed}"
+    );
+}
+
+/// Checks the skip of codes of `kernels` (RULES.md D1359): of codes of
+/// every length to 300 most often, at times longer, from an unaligned
+/// start, of an escape and a few values or any, escapes often in runs,
+/// of sets that hold few values, most or one alone, and a length within
+/// the codes, at times past them.
+fn skips(kernels: &dyn Kernels, rng: &mut Rng, seed: u64) {
+    let len = if rng.below(8) == 0 { rng.below(5000) as usize } else { rng.below(300) as usize };
+    let escape = if rng.below(2) == 0 { u8::MAX } else { byte(rng) };
+    let few = [escape, byte(rng), byte(rng), byte(rng)];
+    let many = rng.below(2) == 0;
+    let (codes, skip) = unaligned(rng, len, |r| if many { r.next() as u8 } else { few[r.below(4) as usize] });
+    let codes = &codes[skip..];
+    let mut set = || {
+        let (one, alone, sparse) = (byte(rng), rng.below(4) == 0, rng.below(2) == 0);
+        let words: Vec<u64> = (0..4).map(|_| if sparse { rng.next() & rng.next() & rng.next() } else { rng.next() | rng.next() }).collect();
+        ByteSet::of(move |v| if alone { v == one } else { words[usize::from(v >> 6)] >> (v & 63) & 1 == 1 })
+    };
+    let stops = Stops { escape, coded: set(), quoted: set() };
+    let within = if rng.below(4) == 0 { len + rng.below(3) as usize } else { rng.below(len as u64 + 1) as usize };
+    assert_eq!(
+        kernels.skip_codes(codes, within, &stops),
+        Portable.skip_codes(codes, within, &stops),
+        "skip_codes of {within} of {len}, seed {seed}"
     );
 }

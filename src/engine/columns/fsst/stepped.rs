@@ -25,8 +25,19 @@
 //! loop asking only whether the place it reads holds the state it is in,
 //! which waits for no place read before it. A step that changes the
 //! state ends the run, and the next begins in the new state's row.
+//!
+//! \[DESIGN\] (RULES.md D1359) Of the start a run is skipped, as Pop,
+//! Riedl and Neumann, "Compression-Aware LIKE" (DaMoN 2026), §4.5, skip
+//! the codes a machine reads in its first state. The codes that leave
+//! the start, and the quoted octets that do, are each a set of the 256
+//! values of a byte, so a scan's kernels judge a vector of codes at once
+//! (`Kernels::skip_codes`), the escapes among them too, and the machine
+//! is stepped from the first code that changes its state. Of kernels
+//! whose skip is the portable body the run is read as above.
 
 use super::{ESCAPE, Symbols};
+use crate::kernels::Kernels;
+use crate::kernels::portable::skip::{ByteSet, Stops};
 use crate::value::like::machine::{Machine, OCTETS, START};
 
 /// The places of a state's row: each code, then each quoted octet.
@@ -45,6 +56,18 @@ pub(in crate::engine::columns) struct Steps {
     settled: u8,
     /// The state after a code of no symbol, past the machine's own.
     malformed: u8,
+    /// The codes and the quoted octets that leave the start (RULES.md
+    /// D1359).
+    start: Stops,
+}
+
+/// \[DESIGN\] (RULES.md D1359) The codes of `row`, the row of `state`,
+/// and its quoted octets, that change the state: of a row not there,
+/// every one.
+fn stops(row: Option<&[u8; ROW]>, state: u8) -> Stops {
+    let leaves = |at: usize| row.and_then(|row| row.get(at)).is_none_or(|&next| next != state);
+    let quoted = |octet: u8| usize::from(octet) | OCTETS;
+    Stops { escape: ESCAPE, coded: ByteSet::of(|code| leaves(usize::from(code))), quoted: ByteSet::of(|octet| leaves(quoted(octet))) }
 }
 
 impl Symbols {
@@ -76,7 +99,8 @@ impl Symbols {
                 *place = machine.step(state, octet);
             }
         }
-        Steps { after, accept: machine.accept(), settled: machine.first_settled(), malformed }
+        let start = stops(after.get(usize::from(START)), START);
+        Steps { after, accept: machine.accept(), settled: machine.first_settled(), malformed, start }
     }
 }
 
@@ -85,9 +109,26 @@ impl Steps {
     /// the pattern: none if a code is of no symbol, or they end in an
     /// escape, before the text is known to match or not.
     pub(in crate::engine::columns) fn matches(&self, codes: &[u8]) -> Option<bool> {
+        self.matches_on((codes, codes.len()), None)
+    }
+
+    /// \[DESIGN\] (RULES.md D1359) As `matches`, of the text the first
+    /// `len` of `codes` encode, each run of the start skipped by
+    /// `skipper`'s kernels, if given, which read the codes after the text
+    /// at times and judge none of them.
+    pub(in crate::engine::columns) fn matches_on(&self, (codes, len): (&[u8], usize), skipper: Option<&dyn Kernels>) -> Option<bool> {
+        let text = codes.get(..len)?;
         let (mut state, mut quoted) = (START, false);
-        let mut rest = codes.iter();
+        let mut rest = text.iter();
         'text: while state < self.settled {
+            if let Some(kernels) = skipper.filter(|_| state == START) {
+                // A step that changes the state reads no escape, so the
+                // start is entered with no code quoted.
+                let done = len.saturating_sub(rest.len());
+                let (skipped, at) = kernels.skip_codes(codes.get(done..)?, rest.len(), &self.start);
+                rest = text.get(done.saturating_add(skipped)..)?.iter();
+                quoted = at;
+            }
             let row = self.after.get(usize::from(state))?;
             // A run of codes that leave the state as it is.
             loop {

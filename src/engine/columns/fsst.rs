@@ -23,6 +23,7 @@ use std::collections::HashMap;
 use super::fields::Cells;
 use super::{WORD, corrupt, read_word, word};
 use crate::error::Result;
+use crate::kernels::Kernels;
 
 mod lengths;
 mod stepped;
@@ -421,11 +422,13 @@ impl<'a> Coded<'a> {
         &self.symbols
     }
 
-    /// \[DESIGN\] (RULES.md D1251) Whether value `n` matches the pattern
-    /// of `steps`, made of this table, as `Steps::matches` tells it.
-    pub(super) fn liked(&self, n: usize, steps: &Steps) -> Option<bool> {
+    /// \[DESIGN\] (RULES.md D1251, D1359) Whether value `n` matches the
+    /// pattern of `steps`, made of this table, as `Steps::matches` tells
+    /// it, each run of its start skipped by `skipper`, if given, which
+    /// may read the codes of the values after it.
+    pub(super) fn liked(&self, n: usize, steps: &Steps, skipper: Option<&dyn Kernels>) -> Option<bool> {
         let (a, b) = self.between(n)?;
-        steps.matches(self.codes.get(a..b)?)
+        steps.matches_on((self.codes.get(a..)?, b.checked_sub(a)?), skipper)
     }
 
     /// \[DESIGN\] (RULES.md D1252) Decodes the text of value `n` straight

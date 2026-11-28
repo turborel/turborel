@@ -225,13 +225,13 @@ fn or_all(judged: Option<()>, these: &[u32], (before, out): (usize, &mut Vec<u32
 /// the LIKE at place `at` of the scan's condition, keeps of `chunk`,
 /// whose first row is `first`: none of a null, of which it is unknown
 /// [X3.135-1986 §5.14 GR4]. Texts coded by symbols are matched by the
-/// pattern's machine stepped over their codes, and texts kept as they
+/// pattern's machine stepped over their codes, those it reads in its
+/// start skipped by `kernels` (RULES.md D1359), and texts kept as they
 /// were written, each alone, once for the chunk or as a dictionary's
 /// entries, by the pattern's pieces searched for in their octets by
-/// `kernels` (RULES.md D1358). None
-/// if the chunk holds no texts, or a text's codes or place are
-/// malformed, so it is decoded and raises what is malformed as it would
-/// have.
+/// `kernels` (RULES.md D1358). None if the chunk holds no texts, or a
+/// text's codes or place are malformed, so it is decoded and raises what
+/// is malformed as it would have.
 pub(super) fn liked_of(
     chunk: &Chunk<'_>,
     (at, (like, kernels), stepped): (usize, (&Liked, &dyn Kernels), &mut Stepped),
@@ -246,13 +246,14 @@ pub(super) fn liked_of(
         Body::Frame { .. } | Body::Runs(_) | Body::Alp(_) => return None,
     };
     let searched = Searched::of(kernels);
+    let skipper = (kernels.skip_block() != 0).then_some(kernels);
     for &r in these {
         let n = index(from.saturating_add(r).saturating_sub(first));
         if chunk.is_null(n) {
             continue;
         }
         let kept = match by_steps {
-            Some((texts, steps)) => texts.liked(n, steps)? != like.not(),
+            Some((texts, steps)) => texts.liked(n, steps, skipper)? != like.not(),
             None => like.keeps_by(chunk.body.whole_field(n)?, &searched),
         };
         if kept {
