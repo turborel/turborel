@@ -861,10 +861,14 @@ verification approach DO-178C expects (§8).
 | D1323 | A grouping looks up the first row alone of rows of one key that come one after another |
 | D1329 | Read-ahead finds a page in the pool by its hint |
 | D1330 | A memo of codes made anew hashes its run's entries in one pass, where they are no more than the rows given |
+| D1337 | A group that lies whole at one place of a Made is finished there, with no state made of it |
+| D1338 | The partitions of a grouping share the bound of a sort's first rows, and judge their groups by it before the sort |
+| D1339 | A Made all of whose entries a wide partition was handed still lie in it is read by its own run |
 | D1340 | Positions asked of a chunk of runs are read along its runs where their searches would cost more |
 | D1341 | A cast of a vector of datetimes chooses its rule once, and drops a fraction by a constant |
 | D1343 | A lengths lane is written of every VARCHAR column, whatever encodes its text |
 | D1344 | A column equal to one compared with a `?` is given the same comparison, as with a constant |
+| D1365 | A sort by a count shares a bound among a grouping's partitions whatever the order its nulls are written to sort in |
 
 ### The project
 
@@ -25811,6 +25815,133 @@ padded and unpadded. Another shows the bound by the rows given, not the
 batch's, and a dictionary of codes kept to the old path, the groups the
 same either way.
 
+#### D1337. A group that lies whole at one place of a Made is finished there, with no state made of it
+
+A wide partition reads its groups of one entry where they lie, in the
+Mades it adopted (D1300). An entry is what a Made holds for a partition
+to look up once, a morsel's group, a row handed on ungrouped (D1260) or
+a run of rows of one key (D1323), so such a group may hold the state of
+many rows, and its whole state lies at one place of one Made. To give
+the result a table gives of it, the reader merged each such state into
+a state fed nothing, as a table makes a new group's, and finished that.
+Of a grouping nearly every group of which is such a group, a sort's
+first rows by set functions (D1256) made and filled a second column of
+states for every set function of every group, to read a count or to
+find that no sum raises.
+
+A column of counts, of exact totals or of best strings is now read
+where the group lies (`exec/table/states/placed.rs`). Merged into a
+state fed nothing, such a state leaves its count, its total, its scale
+and its string as they were, whichever form the column holds its totals
+in (D1308), a group that took no value and a place past the column's
+end among them. So the result is finished of the Made's column at the
+entry's place, a count given as the integer it is, and the results
+that may raise are finished there for their errors alone
+(`Typed::checked_at`, `states/typed/quiet.rs`), a column of narrow
+totals none of which can reach the bound passed over with no place
+read. The value, the error and the order errors are raised in are those
+of the merged states.
+
+Every other form keeps the merge. A column of approximate sums writes
+no state, so a table refuses to merge it, and a reader that finished it
+where it lies would give a value where the table raises. A part's
+column gives its part and no result (D1186). Carried values and written
+states are not columns of this kind. A grouping some of whose Mades
+hold a function's states in another form merges that function of all
+of them.
+
+A unit test of the columns pins each group's result and error read at
+its place against the same state merged into one fed nothing, and
+against what the reader gives, of counts, sums, means, least and
+greatest values with narrow totals, wide ones and a column widened
+midway, and asserts that an approximate sum is refused. A unit test of
+the waves compares the first rows of wide partitions with those of
+tables, by a count, a sum and a greatest value, of groups of one entry
+of five rows or of three in turn within each Made, and with one group
+whose sum is past its type's precision among the groups not picked,
+which raises either way.
+
+#### D1338. The partitions of a grouping share the bound of a sort's first rows, and judge their groups by it before the sort
+
+A sort's first rows picked of a grouping by set functions (D1256) are
+taken a partition at a time. Each partition's thread made the sort
+keys' results of every group of its own and gave them all to its sort,
+which wrote a key of each to compare it with the greatest it held. Of
+a grouping of many groups nearly every one of those keys was of a group
+no partition would keep, and a partition knew nothing of the rows
+another already held.
+
+The partitions now share one bound of the sort's first key
+(`exec/parallel/grouped/top/bound.rs`), the bound the morsels of a sort
+run in parallel share (D1241, `Threshold::among`). It is made where a
+serial sort would tell its scan one (`sort::topped_of`, D379), of a key
+whose nulls sort last, for as many first rows as a batch holds at
+most. Each partition's sort offers it the first key of every row it
+takes among its first, and raises it once it holds as many rows as are
+asked, as a morsel's sort does. A partition judges each batch of
+results against the bound before its sort is given the batch, of a
+table (`Top::picked_of`) and of a wide partition's own tables and
+Mades alike (`top/wide.rs`). A count is compared as the integer it is,
+by the kernel a scan judges a comparison by, and any other result as
+its value. The sort is given the batch with the rows at or before the
+bound, and is not given a batch none of whose rows is. A wide partition
+reads the tables of its own first, whose groups took the most rows, so
+of a sort by a count the bound is raised before its groups of one row
+are judged.
+
+A row past the bound is past the greatest of as many rows as are asked,
+whichever partitions hold them, so no partition's sort would have had
+it among the first of all. A row equal to the bound is kept, as the
+sort's other keys and the first rows' numbers decide of it. A null is
+left out, as the bound is told only of a key whose nulls sort last and
+holds as many rows that are not null. The bound only narrows, and a
+batch judged by a bound read before another partition narrowed it only
+keeps more. So the rows a statement returns and their order are as
+before, in whatever order the partitions' threads run. Every set
+function is still finished of every group before its batch is judged,
+so an error a group raises is raised as before (D1256). What does
+differ from one run to the next is how many rows each partition keeps
+for the statement's thread, which an analyzed plan counts over the part
+(D1254), as it counts fewer rows of a scan judged by a bound (D1241).
+
+A unit test groups rows into ten groups of ten rows and thousands of
+one, asks the seven greatest counts, and runs the partitions as tables
+and wide. Told a bound of ten before any partition runs, the
+partitions keep the ten groups alone, each the row it keeps under no
+bound. Told none, their sorts raise it to ten, and the ten are among
+the rows kept.
+
+#### D1339. A Made all of whose entries a wide partition was handed still lie in it is read by its own run
+
+What reads a wide partition's groups where they lie (D1300) is given,
+for each Made the partition adopted, the places of the groups that lie
+in it. The partition made those lists anew for each reader, from the
+lists of its sub-parts, a place of each group pushed to its Made's
+list. Of a grouping nearly every entry of which is a new group, every
+list so made was the run of places the Made already holds for the
+partition.
+
+A wide partition now remembers of each Made whether it was handed the
+Made's own run of a partition whole, and how many entries that is
+(`exec/table/made/wide.rs`, `Segment::whole`,
+`wide/read.rs`, `whole_of`). It is, where the places handed are the
+Made's own for the partition its first entry falls in, the same places
+at the same address. While as many groups still lie in the Made as it
+handed, none of its entries met a group and none was met again, so the
+groups that lie in it are that run, and the reader is given the Made
+to read by it (`Lying::places`). The places of the groups that lie in
+any other Made are listed as before, and where no Made needs a list
+the sub-parts' lists are not read at all. The order a Made's groups
+are read in is then the Made's, where a list has a sub-part's after
+another's. A sort's first rows cut ties by the first rows' numbers, so
+neither order shows.
+
+A unit test hands a wide partition four Mades each of which lost
+entries to a group met again and one that lost none, and reads the
+last by the Made's own run, at its address, and the others by lists of
+as many places as groups still lie there. The tests of D1300 compare
+the first rows read so with a table's.
+
 #### D1340. Positions asked of a chunk of runs are read along its runs where their searches would cost more
 
 A scan that kept some rows of a run reads the other columns at the
@@ -25925,6 +26056,31 @@ the comparison added is the `?` itself, its place filled once with the
 others, and no parameter is added. Two comparisons are of one value
 when their constants are identical (`Value::norm`) or their `?` is one
 place. A null makes both unknown, which is the same answer.
+
+#### D1365. A sort by a count shares a bound among a grouping's partitions whatever the order its nulls are written to sort in
+
+The partitions of a grouping share a bound of a sort's first key only
+of a key whose nulls sort last (D1338), as a bound says nothing of
+nulls. Nulls sort as the greatest values (ID133), so of a key
+descending, whose order of nulls is not written, they sort first. A
+sort by a count, the greatest first, was such a key, and its
+partitions shared no bound. Each gave its sort every group it held and
+a key was written of each.
+
+A count is never null. It is the number of rows of its group that it
+counts, zero of none (X3.135-1986 §5.8 GR4a, GR4b). Of a key that
+names one, no row is placed by the order of nulls, so a bound of it
+leaves out no row the sort keeps. The partitions now share one where
+the sort's first key names a COUNT, of whatever order of nulls
+(`Top::of`, `counts_of` in `exec/parallel/grouped/top.rs`, and
+`bound::shared`). A key that names any other set function, whose
+result is null of a group none of whose values is, or a grouping
+column, shares one as before, only if its nulls sort last.
+
+A unit test asks a grouping's first rows by its count descending and
+ascending, by its sum descending and by a grouping column. The two by
+the count share a bound, raised to the third greatest of the counts
+offered, and the others share none.
 
 ## 2. Project layout
 
