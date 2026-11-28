@@ -183,18 +183,18 @@ fn a_skipped_start_matches_as_each_code_read() {
 fn each_run_of_the_start_is_skipped_once() {
     let symbols = read(&nested());
     let ends = steps_of(&symbols, "%ab", None);
-    let skipped = |codes: &[u8]| {
+    let counted = |codes: &[u8]| {
         let skipping = Skipping::default();
         let kernels: &dyn Kernels = &skipping;
         let matched = ends.matches_on((codes, codes.len()), Some(kernels));
         (matched, skipping.0.load(Ordering::Relaxed))
     };
     let mut codes = vec![2; 100];
-    assert_eq!(skipped(&codes), (Some(false), 1), "one run");
+    assert_eq!(counted(&codes), (Some(false), 1), "one run");
     codes[40] = 1;
-    assert_eq!(skipped(&codes), (Some(false), 2), "`ab`, then the start again");
+    assert_eq!(counted(&codes), (Some(false), 2), "`ab`, then the start again");
     codes[99] = 1;
-    assert_eq!(skipped(&codes), (Some(true), 3));
+    assert_eq!(counted(&codes), (Some(true), 3));
 }
 
 /// Verifies: [DESIGN] RULES.md D1251: codes that end in an escape, or

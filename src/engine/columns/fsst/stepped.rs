@@ -128,8 +128,8 @@ impl Steps {
                 // A step that changes the state reads no escape, so the
                 // start is entered with no code quoted.
                 let done = len.saturating_sub(rest.len());
-                let (skipped, at) = kernels.skip_codes(codes.get(done..)?, rest.len(), &self.start);
-                rest = text.get(done.saturating_add(skipped)..)?.iter();
+                let (passed, at) = kernels.skip_codes(codes.get(done..)?, rest.len(), &self.start);
+                rest = text.get(done.saturating_add(passed)..)?.iter();
                 quoted = at;
             }
             let row = self.after.get(usize::from(state))?;
