@@ -31,7 +31,7 @@ const EITHER: &str = "engine::columns::fsst::tests::a_chunk_is_read_by_its_group
 /// The test of texts compressed by their parts.
 const COMPRESSED: &str = "engine::columns::tests::texts_are_compressed_by_their_parts";
 /// The test of what a chunk coded by its group's table is priced at.
-const PRICED: &str = "engine::columns::tests::a_chunk_is_priced_by_a_table_of_its_own_and_takes_its_groups_codes";
+const PRICED: &str = "engine::columns::tests::priced::a_chunk_is_priced_by_a_table_of_its_own_and_takes_its_groups_codes";
 /// The test of a group that holds a column's table once.
 const ONCE: &str = "engine::columns::group::tests::tabled::a_group_holds_a_columns_table_of_symbols_once";
 /// The test of a header read back with its tables.
