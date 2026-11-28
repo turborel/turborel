@@ -63,8 +63,9 @@ fn digest(fields: impl Fn(&DataType, &[Value]) -> Fields<'static>) -> u64 {
 }
 
 /// The digest `digest` gave of fields of a vector each, texts coded by
-/// symbols holding no table of their own (RULES.md D1342).
-const PINNED: u64 = 17_766_426_964_882_451_757;
+/// symbols holding no table of their own and priced as if they held one
+/// (RULES.md D1342).
+const PINNED: u64 = 7_271_383_335_892_886_586;
 
 /// Verifies: [DESIGN] RULES.md D31, D1144, D1148: the chunks of columns of
 /// every encoding, of integers narrow and wide, approximate numbers,
