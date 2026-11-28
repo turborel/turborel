@@ -35,16 +35,12 @@ const LAST: &str = "engine::columns::judged::coded::tests::a_like_is_judged_afte
 const WHOLE: &str = "engine::columns::judged::coded::tests::a_run_is_seen_whole_by_the_rate_kept_of_a_share_of_it";
 /// The test of where the scan gives way.
 const GIVES_WAY: &str = "engine::columns::judged::coded::tests::a_like_gives_way_of_padded_strings_and_malformed_codes";
-/// The test of long texts matched a block of codes at a time.
-const BLOCKS: &str = "engine::columns::fsst::stepped::tests::blocks_of_codes_match_long_texts_as_the_pattern_does";
-/// The test of blocks against each code stepped in turn.
-const IN_TURN: &str = "engine::columns::fsst::stepped::tests::blocks_of_codes_step_as_each_code_in_turn";
 /// The test of what a scan is told of a LIKE.
 const TOLD: &str = "logical::pushed::tests::a_like_of_a_constant_pattern_is_told_itself";
 
 /// Mechanisms whose removal must fail the requirements of a LIKE judged
 /// on codes.
-pub const LIKE_CODED: [Mutation; 23] = [
+pub const LIKE_CODED: [Mutation; 20] = [
     Mutation {
         name: "like-machine-falls-back-to-start",
         package: Package::Core,
@@ -110,8 +106,8 @@ pub const LIKE_CODED: [Mutation; 23] = [
         package: Package::Core,
         breaks: "the escape step: an octet quoted by the escape steps the machine as the code of that value",
         file: STEPPED,
-        original: "        let half = if *quoted { OCTETS } else { 0 };",
-        replacement: "        let half = if *quoted { 0 } else { 0 };",
+        original: "                let half = if quoted { OCTETS } else { 0 };",
+        replacement: "                let half = if quoted { 0 } else { 0 };",
         integration: &[],
         unit: &[AS_TEXT],
     },
@@ -120,8 +116,8 @@ pub const LIKE_CODED: [Mutation; 23] = [
         package: Package::Core,
         breaks: "a quoted octet of the escape's own value quotes the octet after it",
         file: STEPPED,
-        original: "        *quoted = !*quoted && octet == ESCAPE;",
-        replacement: "        *quoted = octet == ESCAPE;",
+        original: "                quoted = !quoted && octet == ESCAPE;",
+        replacement: "                quoted = octet == ESCAPE;",
         integration: &[],
         unit: &[ESCAPED],
     },
@@ -244,35 +240,5 @@ pub const LIKE_CODED: [Mutation; 23] = [
         replacement: "            .or_else(|| liked(inner, false)),",
         integration: &["coded_likes::a_like_is_judged_by_the_scan_before_other_columns_are_decoded_5_14"],
         unit: &[TOLD],
-    },
-    Mutation {
-        name: "like-steps-block-quotes-an-escape",
-        package: Package::Core,
-        breaks: "a block that quotes an escape is passed over, so the octet after the quoted escape is read as quoted",
-        file: STEPPED,
-        original: "    !left && !escape_quoted",
-        replacement: "    !left",
-        integration: &[],
-        unit: &[IN_TURN],
-    },
-    Mutation {
-        name: "like-steps-block-first-code-unquoted",
-        package: Package::Core,
-        breaks: "a block's first code is read as a code where the escape before it quotes it",
-        file: STEPPED,
-        original: "    let (mut before, mut left, mut escape_quoted) = (quoted, false, false);",
-        replacement: "    let (mut before, mut left, mut escape_quoted) = (false, false, false);",
-        integration: &[],
-        unit: &[IN_TURN],
-    },
-    Mutation {
-        name: "like-steps-block-escape-at-its-end-lost",
-        package: Package::Core,
-        breaks: "an escape that ends a block passed over quotes nothing, so the octet after it is read as a code",
-        file: STEPPED,
-        original: "block.and_then(<[u8]>::last) == Some(&ESCAPE));",
-        replacement: "false);",
-        integration: &[],
-        unit: &[IN_TURN, BLOCKS],
     },
 ];
