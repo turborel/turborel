@@ -58,7 +58,8 @@ use crate::exec::counted::Tally;
 use crate::exec::sort::first_of_morsel;
 use crate::exec::table::GroupTable;
 use crate::exec::{Db, RowIter, Runner, broken};
-use crate::logical::{Expr, Most, SortKey};
+use crate::functions::ColumnarKind;
+use crate::logical::{AggCall, Expr, Most, SortKey};
 use crate::physical::{NodeCount, Plan};
 use crate::storage::{BATCH_ROWS, Batch, Column, Ints, Row, Sel, Threshold};
 use crate::txn::TxId;
@@ -149,6 +150,19 @@ pub(in crate::exec::parallel) struct Top {
     bound: Option<Arc<Threshold>>,
 }
 
+/// \[DESIGN\] (RULES.md D1365) Whether `key`, a sort's key of a
+/// grouping's rows whose `columns` are picked of `width` grouping
+/// columns and the set functions `aggs` after them, names a COUNT, whose
+/// result is a number of rows, never null, of a group of none too
+/// [X3.135-1986 §5.8 GR4a, GR4b].
+fn counts_of(columns: &[Pick], key: &SortKey, (width, aggs): (usize, &[AggCall])) -> bool {
+    let agg = match columns.get(key.column) {
+        Some(Pick::Column(c)) => c.checked_sub(width).and_then(|at| aggs.get(at)),
+        Some(Pick::Const(_)) | None => None,
+    };
+    agg.and_then(|call| call.func.0.columnar()).is_some_and(|columnar| matches!(columnar.0, ColumnarKind::Count))
+}
+
 impl Top {
     /// The first rows a sort by `keys` asks, `most` of them, of `input`,
     /// with the grouping under it and its part's degree, if `input` is a
@@ -172,7 +186,8 @@ impl Top {
         let Plan::Aggregate { groups, aggs, streamed: false, .. } = grouping else { return None };
         // Of no projection, every column of a group's row.
         let columns = asked.unwrap_or_else(|| (0..groups.len().saturating_add(aggs.len())).map(Pick::Column).collect());
-        let (bound, mut keys) = (bound::shared(keys, most.rows), keys.to_vec());
+        let never_null = keys.first().is_some_and(|key| counts_of(&columns, key, (groups.len(), aggs)));
+        let (bound, mut keys) = (bound::shared(keys, most.rows, never_null), keys.to_vec());
         keys.push(SortKey::ascending(columns.len()));
         let counts = Counts { projected, grouped, ..Counts::default() };
         let top = Top { columns, keys, most: most.rows, run: (db.clone(), tx), counts, filled: BATCH_ROWS, bound };
@@ -430,7 +445,7 @@ impl Top {
     /// first, as the first keys of rows another partition holds.
     #[cfg(test)]
     pub(super) fn bounded(mut self, offered: &[Value]) -> Top {
-        self.bound = bound::shared(self.own(), self.most);
+        self.bound = bound::shared(self.own(), self.most, false);
         for value in offered {
             self.bound.iter().for_each(|bound| bound.offer(value));
         }

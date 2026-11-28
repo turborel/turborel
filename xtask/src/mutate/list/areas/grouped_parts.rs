@@ -6,7 +6,8 @@
 //! merged by the statement's thread (D1133), and the second grouping of
 //! a pair made in a table of the first's groups given as a batch (D1123),
 //! the first rows of a sort taken from a grouping's tables (D1124) under
-//! the bound its partitions share (D1338), of groups read where they lie
+//! the bound its partitions share (D1338), a count's whatever its nulls'
+//! order (D1365), of groups read where they lie
 //! with no state made (D1337), a Made by its own run (D1339), a partition's groups given as a
 //! batch (D1125), the batches a parent that
 //! reads by batch takes of them (D1220), and COUNT(DISTINCT) of no GROUP
@@ -27,8 +28,11 @@ const LYING_STATES: &str = "exec::table::states::tests::widened::a_state_read_wh
 /// The partitions' sorts of a grouping's first rows under one bound.
 const TOP_BOUND: &str = "exec::parallel::grouped::waves::tests::lying::the_partitions_share_the_bound_of_a_sorts_first_rows";
 
+/// The sorts by a count that share a bound whatever the order of nulls.
+const COUNT_BOUND: &str = "exec::parallel::grouped::top::tests::a_sort_by_a_count_shares_a_bound_whatever_the_order_of_nulls";
+
 /// Mechanisms whose removal must fail the requirements of grouped parts.
-pub const GROUPED_PARTS: [Mutation; 46] = [
+pub const GROUPED_PARTS: [Mutation; 48] = [
     Mutation {
         name: "having-part-keeps-unknown",
         package: Package::Core,
@@ -388,6 +392,26 @@ pub const GROUPED_PARTS: [Mutation; 46] = [
         replacement: "digits.map_or(u128::MAX, |_| u128::MAX)",
         integration: &["grouped_parts::the_first_rows_by_set_functions_are_picked_before_they_are_made"],
         unit: &[],
+    },
+    Mutation {
+        name: "top-count-descending-shares-no-bound",
+        package: Package::Core,
+        breaks: "a sort by a count descending, whose nulls would sort first, shares no bound, though a count is never null (RULES.md D1365)",
+        file: "src/exec/parallel/grouped/top/bound.rs",
+        original: "SortKey { nulls_first: key.nulls_first && !never_null, ..*key }",
+        replacement: "SortKey { nulls_first: key.nulls_first, ..*key }",
+        integration: &[],
+        unit: &[COUNT_BOUND],
+    },
+    Mutation {
+        name: "top-every-set-function-taken-for-never-null",
+        package: Package::Core,
+        breaks: "a sort by any set function descending shares a bound, a sum's nulls left out of it (RULES.md D1365)",
+        file: "src/exec/parallel/grouped/top.rs",
+        original: "agg.and_then(|call| call.func.0.columnar()).is_some_and(|columnar| matches!(columnar.0, ColumnarKind::Count))",
+        replacement: "agg.is_some()",
+        integration: &[],
+        unit: &[COUNT_BOUND],
     },
     Mutation {
         name: "top-groups-past-the-bound-given-the-sort",

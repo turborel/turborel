@@ -857,6 +857,7 @@ verification approach DO-178C expects (§8).
 | D1337 | A group that lies whole at one place of a Made is finished there, with no state made of it |
 | D1338 | The partitions of a grouping share the bound of a sort's first rows, and judge their groups by it before the sort |
 | D1339 | A Made all of whose entries a wide partition was handed still lie in it is read by its own run |
+| D1365 | A sort by a count shares a bound among a grouping's partitions whatever the order its nulls are written to sort in |
 
 ### The project
 
@@ -25605,6 +25606,31 @@ entries to a group met again and one that lost none, and reads the
 last by the Made's own run, at its address, and the others by lists of
 as many places as groups still lie there. The tests of D1300 compare
 the first rows read so with a table's.
+
+#### D1365. A sort by a count shares a bound among a grouping's partitions whatever the order its nulls are written to sort in
+
+The partitions of a grouping share a bound of a sort's first key only
+of a key whose nulls sort last (D1338), as a bound says nothing of
+nulls. Nulls sort as the greatest values (ID133), so of a key
+descending, whose order of nulls is not written, they sort first. A
+sort by a count, the greatest first, was such a key, and its
+partitions shared no bound. Each gave its sort every group it held and
+a key was written of each.
+
+A count is never null. It is the number of rows of its group that it
+counts, zero of none (X3.135-1986 §5.8 GR4a, GR4b). Of a key that
+names one, no row is placed by the order of nulls, so a bound of it
+leaves out no row the sort keeps. The partitions now share one where
+the sort's first key names a COUNT, of whatever order of nulls
+(`Top::of`, `counts_of` in `exec/parallel/grouped/top.rs`, and
+`bound::shared`). A key that names any other set function, whose
+result is null of a group none of whose values is, or a grouping
+column, shares one as before, only if its nulls sort last.
+
+A unit test asks a grouping's first rows by its count descending and
+ascending, by its sum descending and by a grouping column. The two by
+the count share a bound, raised to the third greatest of the counts
+offered, and the others share none.
 
 ## 2. Project layout
 
