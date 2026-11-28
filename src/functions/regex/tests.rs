@@ -335,8 +335,8 @@ fn texts_of_ascii_and_not_side_by_side_are_each_translated_as_alone() {
     for (pattern, way) in patterns.iter().flat_map(|pattern| ways.iter().map(move |way| (*pattern, *way))) {
         let asked = asking(pattern, way);
         let made = translated(&asked, &column).unwrap();
-        for n in 0..codes.len() {
-            let subject = if nulls.contains(&n) { Value::Null } else { chars(SIDE_BY_SIDE[n]) };
+        for (n, string) in SIDE_BY_SIDE.iter().enumerate() {
+            let subject = if nulls.contains(&n) { Value::Null } else { chars(string) };
             let alone = translated_alone(&asked, &subject).unwrap();
             assert_eq!(format!("{:?}", made.values()[n]), format!("{alone:?}"), "{pattern:?} {way:?} row {n}");
         }
