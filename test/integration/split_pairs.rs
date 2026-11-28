@@ -33,7 +33,7 @@ fn table() -> (Database, Session) {
             let g = if k % 97 == 5 {
                 "NULL".to_owned()
             } else if k % 10 == 3 {
-                (1 + (k / 10) % 40).to_string()
+                (1 + k.div_euclid(10) % 40).to_string()
             } else {
                 "0".to_owned()
             };
@@ -61,7 +61,7 @@ fn counts_of_distinct_values_of_a_skewed_key_are_the_plans() {
     for sql in [
         "SELECT G, COUNT(DISTINCT X) FROM T GROUP BY G",
         "SELECT G, COUNT(DISTINCT X), COUNT(*), SUM(K), AVG(K), MIN(X), MAX(K), COUNT(X) FROM T GROUP BY G",
-        "SELECT G, COUNT(DISTINCT X) FROM T GROUP BY G HAVING COUNT(DISTINCT X) > 20",
+        "SELECT G, COUNT(DISTINCT X) FROM T GROUP BY G HAVING COUNT(DISTINCT X) > 15",
         "SELECT G, COUNT(DISTINCT X) AS U FROM T GROUP BY G ORDER BY U DESC, G FETCH FIRST 3 ROWS ONLY",
         "SELECT G, N, COUNT(DISTINCT X), SUM(K) FROM T GROUP BY G, N",
         "SELECT G, COUNT(DISTINCT X), SUM(F) FROM T GROUP BY G",

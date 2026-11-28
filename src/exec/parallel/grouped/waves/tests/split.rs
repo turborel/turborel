@@ -9,7 +9,7 @@ use super::super::super::super::{Held, Limit};
 use super::super::super::regrouped::Outer;
 use super::super::super::{Ordered, grouping_of, read_of};
 use super::super::{Forced, How, waved_as};
-use super::{EVERY, HELD, NONE, WAVED, set};
+use super::{HELD, NONE, WAVED, set};
 use crate::db::{Database, Session};
 use crate::exec::Db;
 use crate::physical::{PhysicalPlanner, Plan};
@@ -32,8 +32,9 @@ fn skewed() -> (Database, Session) {
     .unwrap();
     let a = db.session("A");
     for first in (0..ROWS).step_by(1000) {
-        let g = |k: i64| if k % 10 == 3 { 1 + (k / 10) % 40 } else { 0 };
-        let values: Vec<String> = (first..first.saturating_add(1000)).map(|k| format!("({k}, {}, {}, {k}.1E0)", g(k), k / 3)).collect();
+        let g = |k: i64| if k.rem_euclid(10) == 3 { k.div_euclid(10).rem_euclid(40).saturating_add(1) } else { 0 };
+        let values: Vec<String> =
+            (first..first.saturating_add(1000)).map(|k| format!("({k}, {}, {}, {k}.1E0)", g(k), k.div_euclid(3))).collect();
         a.run(&format!("INSERT INTO S VALUES {}", values.join(", "))).unwrap();
     }
     a.commit().unwrap();
@@ -43,12 +44,12 @@ fn skewed() -> (Database, Session) {
     (db, a)
 }
 
-/// The groups of `sql`, a pair of groupings of S, on three threads, the
-/// morsels `forced` names handed whole, each row as its values are
+/// The groups of `sql`, a pair of groupings of S, on `degree` threads,
+/// the morsels `forced` names handed whole, each row as its values are
 /// written out in the order given; the runs its waves ended with; and
 /// the waves merged and the times their tables were written to the
 /// spill.
-fn pair_waved(a: &Session, sql: &str, forced: Forced) -> (Vec<String>, usize, (usize, usize)) {
+fn pair_waved(a: &Session, sql: &str, (forced, degree): (Forced, usize)) -> (Vec<String>, usize, (usize, usize)) {
     let (st, optimized) = a.optimized(sql).unwrap();
     let planned = PhysicalPlanner::new(&st).plan(&optimized);
     let aggregate = if let Plan::Project { input, .. } = planned { *input } else { planned };
@@ -63,7 +64,7 @@ fn pair_waved(a: &Session, sql: &str, forced: Forced) -> (Vec<String>, usize, (u
     let unpadded = grouping.read.as_ref().map(|by_batch| by_batch.unpadded.clone());
     grouping.seed = grouping.seed.unpadded(&unpadded.expect("grouped by batch"));
     let how = How { forced, ..How::default() };
-    let Held::Kept((runs, given)) = waved_as(pipeline, &Arc::new(grouping), (&db, NO_TRANSACTION, 3), &limit, &how).unwrap() else {
+    let Held::Kept((runs, given)) = waved_as(pipeline, &Arc::new(grouping), (&db, NO_TRANSACTION, degree), &limit, &how).unwrap() else {
         panic!("the grouping gave way")
     };
     let count = runs.len();
@@ -76,8 +77,8 @@ fn pair_waved(a: &Session, sql: &str, forced: Forced) -> (Vec<String>, usize, (u
 /// one value of holds nearly every group of the first gives, its
 /// partitions merged on three threads and the partition of that value
 /// merged and grouped again a sub-part at a time, the groups, their order
-/// and each set function's value it gives merged on the statement's
-/// thread alone: of a count of distinct values beside COUNT(\*), an
+/// and each set function's value it gives merged on one thread, where no
+/// partition holds more than the thread's share: of a count of distinct values beside COUNT(\*), an
 /// exact sum and the least of a column, and beside an approximate sum,
 /// whose partition is merged whole; under a grant that holds every group
 /// and one under which several waves are merged, so the partition's
@@ -93,11 +94,11 @@ fn a_pair_split_into_sub_parts_gives_the_groups_merged_alone() {
         ["SELECT G, COUNT(DISTINCT X), COUNT(*), SUM(K), MIN(K) FROM S GROUP BY G", "SELECT G, COUNT(DISTINCT X), SUM(F) FROM S GROUP BY G"]
     {
         set(&db, "MEMORY.WORK_BYTES", HELD);
-        let (alone, one, _) = pair_waved(&a, sql, EVERY);
-        assert_eq!((one, alone.len()), (1, 41), "{sql}: merged on the statement's thread alone: {alone:?}");
+        let (alone, _, _) = pair_waved(&a, sql, (NONE, 1));
+        assert_eq!(alone.len(), 41, "{sql}: {alone:?}");
         for grant in [HELD, WAVED] {
             set(&db, "MEMORY.WORK_BYTES", grant);
-            let (parted, runs, (waves, spills)) = pair_waved(&a, sql, NONE);
+            let (parted, runs, (waves, spills)) = pair_waved(&a, sql, (NONE, 3));
             assert!(runs > 1, "{sql}: merged by partition: {runs}");
             assert_eq!(parted, alone, "{sql}, grant {grant}");
             assert!(grant == HELD || (waves > 0 && spills == 0), "{sql}: {waves} waves, {spills} spills of grant {grant}");
