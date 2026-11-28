@@ -190,7 +190,7 @@ pub const LIKE_CODED: [Mutation; 23] = [
         package: Package::Core,
         breaks: "a run seen to be given whole is judged to its end, though the filter judges every row of it again",
         file: CODED,
-        original: "        if whole_by((out.len(), asked), (all.len(), rows)) {",
+        original: "        if whole_by((out.len(), asked.saturating_sub(gathered.asked())), (all.len(), rows)) {",
         replacement: "        if false {",
         integration: &[],
         unit: &[IN_PLACE],
