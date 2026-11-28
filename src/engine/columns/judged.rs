@@ -451,12 +451,12 @@ impl Pred {
         }
         if let Some(list) = &listed {
             let unit = |r: u32| ints.units.get(index(r)).copied().filter(|_| !ints.is_null(index(r)));
-            return rows(ints.units.len(), given).into_iter().filter(|&r| unit(r).map_or(self.of_null, |u| list.holds(u))).collect();
+            return rows(ints.units.len(), given).iter().copied().filter(|&r| unit(r).map_or(self.of_null, |u| list.holds(u))).collect();
         }
         let mut out = Vec::new();
         match bound {
             Some(Bound::Of(op, c)) => kernels.select_i64(&ints.units, (op, c), (ints.nulls.as_ref(), given), &mut out),
-            Some(Bound::All) => out.extend(rows(ints.units.len(), given).into_iter().filter(|&r| !ints.is_null(index(r)))),
+            Some(Bound::All) => out.extend(rows(ints.units.len(), given).iter().copied().filter(|&r| !ints.is_null(index(r)))),
             Some(Bound::None) => {}
             None => {
                 return self
@@ -507,7 +507,7 @@ impl Pred {
             kernels.select_codes(&coded.codes, entries.words(), (texts.nulls.as_ref(), given), &mut out);
             return Some(out);
         }
-        Some(rows(texts.len(), given).into_iter().filter(|&r| texts.get(index(r)).map_or(self.of_null, keeps)).collect())
+        Some(rows(texts.len(), given).iter().copied().filter(|&r| texts.get(index(r)).map_or(self.of_null, keeps)).collect())
     }
 }
 
