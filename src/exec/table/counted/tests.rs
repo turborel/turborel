@@ -54,9 +54,9 @@ fn counts_of_a_table_s_groups_are_those_of_their_rows() {
     let taken = [Taken::Count, Taken::Column(0), Taken::Column(1), Taken::Count];
     let counted = first(&keys).counted_of((&taken, &aggs), &seed).unwrap();
     let shown = |table: &GroupTable| format!("{:?}", table.finished().unwrap());
-    assert_eq!(shown(&counted), format!("{:?}", [(10, [int(Some(5)), int(Some(3)), int(Some(3)), int(Some(5))])]));
+    assert_eq!(shown(&counted), format!("{:?}", [(10_u64, [int(Some(5)), int(Some(3)), int(Some(3)), int(Some(5))])]));
     let nulls = first(&[(None, Some(1)), (None, Some(2))]).counted_of((&taken[1..3], &aggs[1..3]), &seed).unwrap();
-    assert_eq!(shown(&nulls), format!("{:?}", [(10, [int(Some(0)), int(Some(2))])]), "a column of nulls alone");
+    assert_eq!(shown(&nulls), format!("{:?}", [(10_u64, [int(Some(0)), int(Some(2))])]), "a column of nulls alone");
     let none = first(&[]).counted_of((&taken, &aggs), &seed).unwrap();
     assert!(none.finished().unwrap().is_empty(), "no group of no group");
     let table = first(&keys);
@@ -75,7 +75,8 @@ const ROWS: i64 = 24_000;
 
 /// T, kept by column, of `ROWS` rows of K, X an integer of K null every
 /// seventh row, and S a text of K null every fifth; with the values of X
-/// and of S its rows hold, nulls apart.
+/// and of S its rows hold, nulls apart. Any grouping of it may run on
+/// three threads.
 fn table() -> (Database, Session, HashSet<i64>, HashSet<String>) {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER NOT NULL, X INTEGER, S VARCHAR(8)) USING columnstore").unwrap();
@@ -94,6 +95,8 @@ fn table() -> (Database, Session, HashSet<i64>, HashSet<String>) {
     db.maintain().unwrap();
     set(&db, "EXECUTOR.MORSEL_ROWS", 1000);
     set(&db, "EXECUTOR.WORKERS", 3);
+    set(&db, "EXECUTOR.DEGREE", 3);
+    set(&db, "EXECUTOR.PARALLEL_MIN_ROWS", 0);
     let (xs, ss) = ((0..ROWS).filter_map(x).collect(), (0..ROWS).filter_map(s).collect());
     (db, a, xs, ss)
 }
