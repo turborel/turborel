@@ -3,7 +3,8 @@
 //! (D1291), what a searcher leaves for the next (D1292), the steps of the
 //! matcher that marks (D1311), where a search stops or keeps no mark
 //! (D1312), and the characters past ASCII a program reads as one class
-//! (D1345), and the call around the matcher (D1346).
+//! (D1345), the call around the matcher (D1346), and the call's groups
+//! read in place and its strings' ASCII read once a vector (D1347).
 
 use super::{Mutation, Package};
 
@@ -42,7 +43,7 @@ const STOPS: &str = "regex::dfa::tests::a_scan_that_can_match_nothing_more_stops
 const FEW_WAYS: &str = "regex::bounded::tests::a_program_of_few_ways_keeps_no_mark_and_finds_the_same";
 
 /// The mutations of regular expression functions over vectors, in the order they run.
-pub const REGEX_VECTORS: [Mutation; 32] = [
+pub const REGEX_VECTORS: [Mutation; 35] = [
     Mutation {
         name: "regex-entries-translated-unread",
         package: Package::Core,
@@ -362,5 +363,35 @@ pub const REGEX_VECTORS: [Mutation; 32] = [
         replacement: ".filter(|_| true)",
         integration: &[],
         unit: &["regex::replace::tests::which_replacements_are_one_group_alone"],
+    },
+    Mutation {
+        name: "regex-kept-group-ends-where-it-begins",
+        package: Package::Core,
+        breaks: "a group read where the matcher left it ends where it begins (D1347)",
+        file: "src/regex.rs",
+        original: "(self.0.get(at), self.0.get(at.checked_add(1)?))",
+        replacement: "(self.0.get(at), self.0.get(at))",
+        integration: &[],
+        unit: &["regex::searcher::tests::over_a_corpus_a_searcher_finds_what_the_first_matchers_find"],
+    },
+    Mutation {
+        name: "regex-vector-ascii-of-every-string",
+        package: Package::Core,
+        breaks: "every string of a vector of texts is read as one of ASCII, its octets as characters (D1347)",
+        file: "src/functions/regex/translate.rs",
+        original: "        next >= end\n",
+        replacement: "        true\n",
+        integration: &[],
+        unit: &["functions::regex::tests::texts_of_ascii_and_not_side_by_side_are_each_translated_as_alone"],
+    },
+    Mutation {
+        name: "regex-first-past-ascii-of-the-last-octet",
+        package: Package::Core,
+        breaks: "the first octet past ASCII of a word is taken from its far end (D1347)",
+        file: "src/regex/text.rs",
+        original: "high.trailing_zeros() / 8",
+        replacement: "(63 - high.leading_zeros()) / 8",
+        integration: &[],
+        unit: &["regex::text::tests::the_first_octet_past_ascii_is_found_a_word_at_a_time"],
     },
 ];

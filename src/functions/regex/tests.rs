@@ -297,3 +297,48 @@ fn a_dictionary_of_more_entries_than_rows_is_run_a_row_at_a_time() {
     ];
     assert!(Translate::default().eval_batch(&per_row, CODES.len()).is_none(), "a replacement of each row has no call over vectors");
 }
+
+/// Strings of ASCII and not, side by side in one vector: an octet past
+/// ASCII first, last, after a long run and in a host; strings of ASCII
+/// right after such a one; the empty string; one with no match.
+const SIDE_BY_SIDE: [&str; 12] = [
+    "aéb",
+    "axb",
+    "",
+    "é",
+    "abcdefghijklmnopqrstuvwxé",
+    "http://www.ü.test/x",
+    "http://a.test/é",
+    "a\u{1F600}b",
+    "a plain string of ascii long enough to pass some words",
+    "xa",
+    "aé",
+    "ftp://no.match/",
+];
+
+/// Verifies: [DESIGN] (RULES.md D1347) [ISO/IEC 9075-2:2023 §6.33 GR9]
+/// TRANSLATE_REGEX over a vector of texts one after another, its strings'
+/// ASCII read once for the vector, its matches' groups read where the
+/// matcher left them and its result made in one string, gives each row
+/// what the row's own call gives: of strings not of ASCII among strings
+/// of it, an empty string, a null and strings with no match; of every
+/// match and of one occurrence, a start position past the first, and
+/// either units.
+#[test]
+fn texts_of_ascii_and_not_side_by_side_are_each_translated_as_alone() {
+    let codes: Vec<u32> = (0..u32::try_from(SIDE_BY_SIDE.len()).unwrap()).collect();
+    let nulls = [9_usize];
+    let column = plain(&SIDE_BY_SIDE, &codes, &nulls);
+    let host = ("^https?://(www\\.)?([^/]+)/.*$", "s", "$2");
+    let patterns = [host, ("a.b", "", "[$0]"), ("é", "", "e"), (".", "s", "-"), ("(a)(.)", "", "$2$1"), ("ü|é", "", "<$0>")];
+    let ways = [(CHARACTERS, 1, None), (OCTETS, 1, None), (CHARACTERS, 3, None), (OCTETS, 2, Some(1)), (CHARACTERS, 1, Some(2))];
+    for (pattern, way) in patterns.iter().flat_map(|pattern| ways.iter().map(move |way| (*pattern, *way))) {
+        let asked = asking(pattern, way);
+        let made = translated(&asked, &column).unwrap();
+        for n in 0..codes.len() {
+            let subject = if nulls.contains(&n) { Value::Null } else { chars(SIDE_BY_SIDE[n]) };
+            let alone = translated_alone(&asked, &subject).unwrap();
+            assert_eq!(format!("{:?}", made.values()[n]), format!("{alone:?}"), "{pattern:?} {way:?} row {n}");
+        }
+    }
+}

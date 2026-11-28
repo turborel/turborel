@@ -872,6 +872,7 @@ verification approach DO-178C expects (§8).
 | D1344 | A column equal to one compared with a `?` is given the same comparison, as with a constant |
 | D1345 | A program that tells no character past ASCII from another reads them all as one class |
 | D1346 | A regular expression call tests ASCII a word at a time, and a whole match replaced by one group is its span |
+| D1347 | A regular expression call reads its match's groups where the matcher left them, and a vector's ASCII once |
 | D1348 | MAX and MIN of a dictionary's codes pass a row whose code its group was last given |
 | D1351 | An exact number of scale 0 is hashed as it is, and units within 64 bits are normalized in 64 bits |
 | D1365 | A sort by a count shares a bound among a grouping's partitions whatever the order its nulls are written to sort in |
@@ -26269,6 +26270,43 @@ whole match, an unmatched group's empty string, a group with
 characters beside it and a match of less than the subject. A reference
 is read with the characters on each side of it, of none in `$2`, so a
 unit test also checks which replacements are one group alone.
+
+#### D1347. A regular expression call reads its match's groups where the matcher left them, and a vector's ASCII once
+
+Two more costs of the call around a search of a vector of subjects
+(D1188, D1346) that the search did not need.
+
+- Each match TRANSLATE_REGEX replaced was copied out of the slots the
+  matcher left it in into a match vector, a pair of slots a group,
+  and the replacement read the groups from that copy. Of every match
+  the call now reads the groups in the slots themselves
+  (`Searcher::find`, `Searcher::kept`), through the one interface the
+  replacement reads a match by (`Groups`), so nothing is copied. A
+  search for one occurrence still gives its match as before.
+- Whether each subject was all ASCII was tested of each row on its
+  own, a call and a pass of its octets. The strings of a vector of
+  texts lie one after another, so the call now finds where the next
+  octet past ASCII lies from the first string asked of, a word at a
+  time (`text.rs`, `first_past_ascii`), and a string is of ASCII if
+  that octet lies at its end or past it. The octets of a run of ASCII
+  strings are so read once for them all, and a scan starts again only
+  at a string past the last octet found (`translate.rs`,
+  `AsciiRuns`). Of a dictionary's codes the entries are such a vector.
+
+It is the matcher's submatch array read by its caller (Cox,
+"Regular Expression Matching: the Virtual Machine Approach", 2009),
+with the test of a word's eight octets at once of Lamport, "Multiple
+Byte Processing with Full-Word Instructions", CACM 1975, run once over
+a vector's strings rather than once a string.
+
+The result already went into the vector's one string as it was made
+(D1346), so nothing of building it was left to remove. What a call
+gives is unchanged. Unit tests hold the groups read in place to the
+first matchers over the searcher's corpus, the place of the first
+octet past ASCII to an octet-at-a-time search from every place, and a
+vector of strings of ASCII and not side by side, the empty string, a
+null and strings with no match to each row's own call, of every match
+and of an occurrence, from a later start, in either units.
 
 #### D1348. MAX and MIN of a dictionary's codes pass a row whose code its group was last given
 
