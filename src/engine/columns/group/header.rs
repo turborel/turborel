@@ -431,7 +431,7 @@ pub fn read<S: Seal>(pages: &Pages<'_, S>, first: PageId, types: &[DataType], wa
     }
     let (first_id, last, rows) = (r.u64()?, r.u64()?, r.u32()?);
     let order = r.places()?;
-    let (pax, laned, tabled) = r.header_layout()?;
+    let (pax, with_lanes, with_tables) = r.header_layout()?;
     let ids = (0..r.count()?).map(|_| r.run()).collect::<Result<Vec<_>>>()?;
     let by_id = (0..r.count()?).map(|_| r.run()).collect::<Result<Vec<_>>>()?;
     if r.count()? != types.len() {
@@ -449,8 +449,8 @@ pub fn read<S: Seal>(pages: &Pages<'_, S>, first: PageId, types: &[DataType], wa
     let edges = types.iter().map(|t| (0..r.count()?).map(|_| r.bound(t)).collect::<Result<Vec<_>>>()).collect::<Result<Vec<_>>>()?;
     let named = r.places()?;
     let sketches = types.iter().map(|t| r.sketch(t)).collect::<Result<Vec<_>>>()?;
-    let lanes = r.lanes(types.len(), wanted, laned)?;
-    r.tables(&mut columns, tabled)?;
+    let lanes = r.lanes(types.len(), wanted, with_lanes)?;
+    r.tables(&mut columns, with_tables)?;
     if !r.0.is_empty() {
         return Err(corrupt("its header has bytes past its end"));
     }

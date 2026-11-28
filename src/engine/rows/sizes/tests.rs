@@ -4,7 +4,7 @@
 
 use std::borrow::Cow;
 
-use super::{Held, add_column, add_table, within};
+use super::{Held, LENGTHS, add_column, add_table, within};
 use crate::engine::columns::group::{Group, Pages, Seal};
 use crate::engine::{MEMORY_POOL_BYTES, memory_file};
 use crate::error::Result;
@@ -63,7 +63,8 @@ fn a_groups_table_of_symbols_is_counted_once_with_its_chunks() {
     let counted = |n: usize| Some(u64::try_from(n).unwrap());
     assert_eq!((shown.chunks, shown.rows, shown.bytes), (counted(zones.len()), 1500, counted(chunks + table)));
     assert_eq!(shown.page_bytes, counted(zones.len() * 4096), "the header's pages are no column's");
-    assert_eq!((group.table_bytes(0), held.len()), (0, 2), "numbers hold no table, and each column is one encoding");
+    assert_eq!((group.table_bytes(0), held.len()), (0, 3), "numbers hold no table, each column is one encoding, and the text's lane");
+    assert!(held.contains_key(&(1, Some(LENGTHS))), "the text's lengths lane shown apart (RULES.md D1319)");
     let before = held.clone();
     add_table(&mut held, 0, 0);
     assert_eq!(format!("{held:?}"), format!("{before:?}"), "a table of no bytes");
