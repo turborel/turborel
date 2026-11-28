@@ -133,8 +133,9 @@ impl Kernels for Skipping {
 }
 
 /// Patterns whose start `x`, the filler of a text, leaves or not, of
-/// pieces first, last and between.
-const SKIPPED: [&str; 10] = ["%ab%", "%aab", "%a%b%", "%c%", "ab%", "%", "a%b%c", "%bc%", "%x", "x%"];
+/// pieces first, last and between: of `%ab`, a state the filler leaves
+/// for the start, which a skip of the start's stops would pass over.
+const SKIPPED: [&str; 11] = ["%ab%", "%ab", "%aab", "%a%b%", "%c%", "ab%", "%", "a%b%c", "%bc%", "%x", "x%"];
 
 /// A check of a text's codes, named by what the second makes.
 type Check<'a> = dyn Fn(&mut Vec<u8>, &dyn Fn() -> String) + 'a;
