@@ -50,21 +50,22 @@ fn skewed() -> (Database, Session) {
 /// written out in the order given; the runs its waves ended with; and
 /// the waves merged and the times their tables were written to the
 /// spill; none if the grouping gave way, as one does under a grant too
-/// small for its partitions.
+/// small for its partitions, or under a grant so small it is planned as
+/// no pair grouped by batch.
 fn pair_waved(a: &Session, sql: &str, (forced, degree, sided): (Forced, usize, bool)) -> Option<(Vec<String>, usize, (usize, usize))> {
     let (st, optimized) = a.optimized(sql).unwrap();
     let planned = PhysicalPlanner::new(&st).plan(&optimized);
     let aggregate = if let Plan::Project { input, .. } = planned { *input } else { planned };
     let aggregate = if let Plan::Parallel(part) = aggregate { part.input } else { aggregate };
     let db = Db::of(&st);
-    let (outer, first) = Outer::of(&aggregate).expect("a pair of groupings");
+    let (outer, first) = Outer::of(&aggregate)?;
     let (mut grouping, read) = grouping_of(first, (None, Some(outer)), st.functions.seed().clone()).unwrap();
     let limit = Limit::of(&db);
     let Held::Kept(pipeline) = Pipeline::told(read, (&db, NO_TRANSACTION), &limit, &[]).unwrap() else { panic!("the pipeline gave way") };
     assert!(pipeline.count() > 20, "many morsels: {}", pipeline.count());
     grouping.read = pipeline.batched.as_ref().and_then(|by| read_of(&grouping, by));
     let unpadded = grouping.read.as_ref().map(|by_batch| by_batch.unpadded.clone());
-    grouping.seed = grouping.seed.unpadded(&unpadded.expect("grouped by batch"));
+    grouping.seed = grouping.seed.unpadded(&unpadded?);
     if sided {
         grouping.sided(&pipeline, (&db, NO_TRANSACTION), Some(true)).unwrap();
         assert!(grouping.side().is_some(), "{sql}: kept no side");
