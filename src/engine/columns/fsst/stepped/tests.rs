@@ -204,7 +204,9 @@ fn each_run_of_the_start_is_skipped_once() {
     codes[40] = 1;
     assert_eq!(counted(&codes), (Some(false), 2), "`ab`, then the start again");
     codes[99] = 1;
-    assert_eq!(counted(&codes), (Some(true), 3));
+    assert_eq!(counted(&codes), (Some(true), 2), "the second run stopped by the last code");
+    codes[70] = 1;
+    assert_eq!(counted(&codes), (Some(true), 3), "three runs");
 }
 
 /// Verifies: [DESIGN] RULES.md D1251: codes that end in an escape, or
