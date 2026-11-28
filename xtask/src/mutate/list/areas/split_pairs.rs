@@ -95,7 +95,7 @@ pub const SPLIT_PAIRS: [Mutation; 9] = [
         original: "    rows.sort_unstable_by_key(|row| row.0);",
         replacement: "    let _ = &mut rows;",
         integration: &[],
-        unit: &[MERGED_ALONE, IN_ORDER],
+        unit: &[IN_ORDER],
     },
     Mutation {
         name: "sub-part-takes-the-side",

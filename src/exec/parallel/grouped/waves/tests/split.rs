@@ -20,9 +20,9 @@ use crate::txn::NO_TRANSACTION;
 const ROWS: i64 = 24_000;
 
 /// S, kept by column, of `ROWS` rows in morsels of 1,000: G is 0 in nine
-/// rows of ten and else one of `values` values, X a value of its own
+/// rows of ten and else one of `spread` values, X a value of its own
 /// every third row, so nearly every group of G and X is of G 0.
-fn skewed(values: i64) -> (Database, Session) {
+fn skewed(spread: i64) -> (Database, Session) {
     let db = Database::new();
     db.schema(
         "CREATE SCHEMA AUTHORIZATION A
@@ -32,7 +32,7 @@ fn skewed(values: i64) -> (Database, Session) {
     .unwrap();
     let a = db.session("A");
     for first in (0..ROWS).step_by(1000) {
-        let g = |k: i64| if k.rem_euclid(10) == 3 { k.div_euclid(10).rem_euclid(values).saturating_add(1) } else { 0 };
+        let g = |k: i64| if k.rem_euclid(10) == 3 { k.div_euclid(10).rem_euclid(spread).saturating_add(1) } else { 0 };
         let values: Vec<String> =
             (first..first.saturating_add(1000)).map(|k| format!("({k}, {}, {}, {k}.1E0)", g(k), k.div_euclid(3))).collect();
         a.run(&format!("INSERT INTO S VALUES {}", values.join(", "))).unwrap();
