@@ -461,11 +461,11 @@ fn rows_gathered_are_judged_before_a_chunk_of_another_kind() {
     let (first, next): (Vec<u32>, Vec<u32>) = ((0..400).collect(), (400..800).collect());
     let (mut gathered, mut out, mut stepped) = (Gathered::default(), Vec::new(), Stepped::default());
     let searched: (&Liked, &dyn Kernels) = (&like, &crate::kernels::Portable);
-    let (judged, before) = chunk_liked(&dictionary, (0, searched, &mut stepped), (0, 0), &first, (&mut gathered, &mut out));
-    assert_eq!((judged, before, out.len()), (Some(()), 0, 0), "gathered, nothing pushed");
-    let (judged, before) = chunk_liked(&coded, (0, searched, &mut stepped), (400, 0), &next, (&mut gathered, &mut out));
+    let of_dictionary = chunk_liked(&dictionary, (0, searched, &mut stepped), (0, 0), &first, (&mut gathered, &mut out));
+    assert_eq!((of_dictionary, out.len()), ((Some(()), 0), 0), "gathered, nothing pushed");
+    let of_coded = chunk_liked(&coded, (0, searched, &mut stepped), (400, 0), &next, (&mut gathered, &mut out));
     let mut wanted = kept_of(&like, &first, word);
-    assert_eq!((judged, before), (Some(()), wanted.len()), "the rows gathered pushed first");
+    assert_eq!(of_coded, (Some(()), wanted.len()), "the rows gathered pushed first");
     wanted.extend(kept_of(&like, &next, url));
     assert_eq!(out, wanted, "in order");
 }
