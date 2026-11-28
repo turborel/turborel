@@ -16,10 +16,10 @@ fn subs(units: &[Unit]) -> Vec<(usize, usize)> {
 
 /// Verifies: [DESIGN] RULES.md D1326 a partition that holds more than a
 /// thread's share of all the groups is split into the fewest sub-parts,
-/// a power of two no more than the threads' next, each of no more than a
-/// share were its groups spread evenly, and named in their order; one
-/// of a share or less, one that may not be split, and every partition
-/// on one thread are one unit each.
+/// a power of two, each of no more than a share were its groups spread
+/// evenly, and named in their order; one of a share or less, one that
+/// may not be split, and every partition on one thread are one unit
+/// each.
 ///
 /// Decision: split of a partition past a share that may be split. Past
 /// a share and splittable: split. At a share exactly: one unit (the

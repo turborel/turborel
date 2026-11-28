@@ -1,0 +1,93 @@
+//! The mutations of a pair's partition merged and grouped again a
+//! sub-part at a time (RULES.md R-TEST-9, D1326): which groups a
+//! sub-part takes, which partitions are split, what the sub-parts'
+//! second tables merge, which set functions allow it, and the order the
+//! partition's groups are given in.
+
+use super::super::{Mutation, Package};
+
+/// The file a partition's groups are merged a sub-part at a time in.
+const MADE: &str = "src/exec/table/made/split.rs";
+
+/// The file the last wave is split into units in.
+const WAVE: &str = "src/exec/parallel/grouped/waves/split.rs";
+
+/// The file the second's tables of the sub-parts are merged in.
+const REGROUPED: &str = "src/exec/parallel/grouped/regrouped.rs";
+
+/// The file that judges which set functions merge in any order.
+const ANY_ORDER: &str = "src/exec/table/states/any_order.rs";
+
+/// A partition's sub-parts hold its groups each once.
+const SUB_PARTS: &str = "exec::table::made::split::tests::a_partitions_sub_parts_hold_its_groups_each_once";
+
+/// A partition past a thread's share is split.
+const UNITS: &str = "exec::parallel::grouped::waves::split::tests::a_partition_past_a_threads_share_is_split_into_sub_parts";
+
+/// Counts of distinct values of a skewed key are the plan's.
+const SKEWED: &str = "split_pairs::counts_of_distinct_values_of_a_skewed_key_are_the_plans";
+
+/// Mechanisms whose removal must fail the requirements of a partition
+/// split into sub-parts.
+pub const SPLIT_PAIRS: [Mutation; 6] = [
+    Mutation {
+        name: "sub-part-takes-the-groups-of-those-before",
+        package: Package::Core,
+        breaks: "a sub-part takes the groups the sub-parts before it name too, so a group is merged in several (RULES.md D1326)",
+        file: MADE,
+        original: "sub_of(hash, bits) == sub",
+        replacement: "sub_of(hash, bits) <= sub",
+        integration: &[],
+        unit: &[SUB_PARTS],
+    },
+    Mutation {
+        name: "partition-split-whatever-its-set-functions",
+        package: Package::Core,
+        breaks: "a partition is split whatever the set functions of its pair, so an approximate sum is added in another order (RULES.md D1326)",
+        file: WAVE,
+        original: "let subs = if splits && shares > 1 {",
+        replacement: "let subs = if shares > 1 {",
+        integration: &[],
+        unit: &[UNITS],
+    },
+    Mutation {
+        name: "second-tables-of-sub-parts-not-merged",
+        package: Package::Core,
+        breaks: "the second's tables of a partition's sub-parts are not merged, so the partition keeps the first sub-part's groups alone (RULES.md D1326)",
+        file: REGROUPED,
+        original: "            table.absorb_whole(&made)?;",
+        replacement: "            drop(made);",
+        integration: &[SKEWED],
+        unit: &[],
+    },
+    Mutation {
+        name: "every-set-function-merged-in-any-order",
+        package: Package::Core,
+        breaks: "an approximate sum and an extreme of texts are taken to merge in any order, so a split partition's sum is rounded otherwise (RULES.md D1326)",
+        file: ANY_ORDER,
+        original: "matches!(column, Some(Typed::Count(_) | Typed::Exact(_)))",
+        replacement: "column.is_some()",
+        integration: &[SKEWED],
+        unit: &[],
+    },
+    Mutation {
+        name: "sub-part-forgets-the-frozen-groups",
+        package: Package::Core,
+        breaks: "a sub-part merges the wave's groups alone, so those the waves before froze are lost (RULES.md D1326)",
+        file: WAVE,
+        original: "        table.absorb_sub(made, None, sub)?;",
+        replacement: "        let _ = (made, sub);",
+        integration: &[SKEWED],
+        unit: &[],
+    },
+    Mutation {
+        name: "split-partition-not-put-in-order",
+        package: Package::Core,
+        breaks: "a split partition's groups are given in the order of their sub-parts, not of their numbers (RULES.md D1326)",
+        file: WAVE,
+        original: "    rows.sort_unstable_by_key(|row| row.0);",
+        replacement: "    let _ = &mut rows;",
+        integration: &[SKEWED],
+        unit: &[],
+    },
+];

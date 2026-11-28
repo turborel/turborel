@@ -858,6 +858,7 @@ verification approach DO-178C expects (§8).
 | D1322 | An index filled beside writers reads no version before its table's last collection |
 | D1323 | A grouping looks up the first row alone of rows of one key that come one after another |
 | D1325 | A morsel's table is judged by the rows it looked up, and a morsel handed on ungrouped hands on a run of one key as one entry |
+| D1326 | A pair's partition that would hold a thread alone is merged and grouped again a sub-part at a time on several threads |
 | D1330 | A memo of codes made anew hashes its run's entries in one pass, where they are no more than the rows given |
 | D1341 | A cast of a vector of datetimes chooses its rule once, and drops a fraction by a constant |
 
@@ -25699,6 +25700,76 @@ that the groups are the same whichever morsels hand their runs on,
 through the spill too. An integration test compares groupings of rows
 in runs, in parallel, with the plan run a row at a time, of both
 stores, and checks each run's count, sum and least themselves.
+
+#### D1326. A pair's partition that would hold a thread alone is merged and grouped again a sub-part at a time on several threads
+
+A pair's first grouping is split among the partitions by the second's
+columns (D1113), so that each partition's groups of the first are
+grouped again by the second where they lie. A value of those columns
+that many groups of the first share puts them all in one partition. A
+count of distinct visitors by a column one value of which most rows
+hold then merged most of the last wave's groups, and grouped them
+again, on one thread, while the other threads had finished theirs.
+
+- The last wave counts, before it merges, the groups each partition
+  holds of the waves before and is handed by the wave's morsels
+  (`exec/parallel/grouped/waves/split.rs`, `held_of`). These are
+  counts, not an estimate. A partition that holds more than a thread's
+  share of all of them, the degree's threads sharing them, is split
+  into the fewest sub-parts of which each would hold no more than a
+  share were its groups spread evenly, a power of two (`units`), so no
+  more than the power of two next to the degree. Every other partition is one
+  unit, as before. The units are merged on the threads in the order of
+  their partitions, a split partition's sub-parts one after another.
+- A sub-part is named by bits of the hash of its groups' whole key
+  (`exec/table/made/split.rs`, `absorb_sub`), the bits a wide
+  partition's sub-parts are named by (D1302), which no partition is
+  found by. Each group of the first falls in one sub-part, and all its
+  entries with it. A sub-part's groups are merged into a table of its
+  own in the order a partition's are, the waves' frozen groups first
+  and then each morsel's, and grouped again by the second in a table of
+  its own, which is frozen.
+- The second's tables of a partition's sub-parts are merged, in the
+  order of the sub-parts, each group's states added and its number the
+  least of the two (`exec/parallel/grouped/regrouped.rs`,
+  `merged_seconds`). They are then finished as the partition's second
+  table is, its first rows of a sort, else the groups its HAVING
+  condition keeps, put in the order of their numbers.
+- Only a pair whose second grouping reads the first's groups as a
+  batch, in a table, crosses no partition (D1133) and whose set
+  functions merged in any order give the states merged in the order of
+  their rows is split (`Outer::splits`;
+  `exec/table/states/any_order.rs`): counts, and exact totals, means
+  and extremes kept in columns, their own or a part's (D1186). A sum of
+  approximate numbers rounds as it adds, an extreme of texts keeps the
+  first of values equal, and an accumulator merges as its own code
+  does, so a pair with any of them is merged as before. A partition the
+  waves before left wide is not split.
+- A sub-part whose groups are not in the order of their first rows,
+  which the second's table needs, gives nothing, and its partition is
+  merged whole again on the statement's thread, as before.
+
+This follows the handling of a skewed partition in DeWitt, Naughton,
+Schneider and Seshadri, "Practical Skew Handling in Parallel Joins"
+(VLDB 1992, section 3), which splits the work of a heavy key among
+several virtual processors and gives them to the threads as each is
+free, the morsels of Leis, Boncz, Kemper and Neumann, "Morsel-Driven
+Parallelism" (SIGMOD 2014, section 4). Its split is of the first
+grouping's keys, so no group is split, and of the second grouping's
+groups, whose states are merged as partial aggregates are in a two
+phase aggregation (Shatdal and Naughton, "Adaptive Parallel
+Aggregation Algorithms", SIGMOD 1995, section 2).
+
+The groups, their order and each set function's value are unchanged,
+and nothing stored or sent changes. A unit test splits a partition of
+morsels and of a frozen table into 1, 2, 4 and 8 sub-parts and shows
+their tables hold the partition's groups, each once, with its states
+and first row. A unit test shows which partitions are split and into
+how many sub-parts. An integration test compares a count of distinct
+values by a key nine rows in ten of which hold one value, beside other
+set functions, under HAVING, under a sort that asks for its first rows,
+by two columns and beside an approximate sum, in parallel, with the
+plan run a row at a time.
 
 #### D1330. A memo of codes made anew hashes its run's entries in one pass, where they are no more than the rows given
 

@@ -16,7 +16,7 @@ const ROWS: i64 = 8_000;
 /// T, of the column store in groups of 2048, its rows in the order of
 /// K: G is 0 in nine rows of ten and else one of 40 values, and null in
 /// every 97th row; X a value of its own every third row, null in every
-/// 13th; N its name; F, half of K.
+/// 13th; N its name; F, K and a tenth.
 fn table() -> (Database, Session) {
     let db = Database::new();
     db.set_job_policy(JobPolicy::Manual).unwrap();
@@ -38,7 +38,7 @@ fn table() -> (Database, Session) {
                 "0".to_owned()
             };
             let x = if k % 13 == 4 { "NULL".to_owned() } else { k.div_euclid(3).to_string() };
-            format!("({k}, {g}, {x}, 'g{}', {k}.5E0)", k % 7)
+            format!("({k}, {g}, {x}, 'g{}', {k}.1E0)", k % 7)
         })
         .collect();
     a.run(&format!("INSERT INTO T VALUES {}", values.join(", "))).unwrap();

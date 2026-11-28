@@ -8,9 +8,8 @@
 //! The groups the wave hands each partition and those it holds are
 //! counted first, no estimate. A partition that holds more than a
 //! thread's share of all of them, `degree` threads sharing them, is
-//! split into the fewest sub-parts, a power of two no greater than the
-//! power of two next to the threads, of which each would hold no more
-//! than a share if spread evenly. A sub-part is named by bits of its groups' whole keys' hashes
+//! split into the fewest sub-parts, a power of two, of which each would
+//! hold no more than a share if spread evenly. A sub-part is named by bits of its groups' whole keys' hashes
 //! (`table/made/split.rs`), which the partition was not found by, so
 //! every group of the first falls in one sub-part, and each sub-part is
 //! a unit of work: its groups merged into a table of its own, then
@@ -65,17 +64,18 @@ enum Piece {
 }
 
 /// The units of the partitions whose groups are `held`, a partition's
-/// each, of which those that may be split (`Some`) are split where they
+/// each, of which those that may be split (`true`) are split where they
 /// hold more than a share of all of them on `degree` threads, into the
-/// fewest sub-parts, a power of two no greater than the one next to
-/// `degree`, each of no more than a share; every other partition one unit.
+/// fewest sub-parts, a power of two, of which each would hold no more
+/// than a share; every other partition one unit. A partition holds no
+/// more than every share, so its sub-parts are no more than the power
+/// of two next to `degree`.
 pub(super) fn units(held: &[(usize, bool)], degree: usize) -> Vec<Unit> {
     let all = held.iter().fold(0_usize, |sum, &(groups, _)| sum.saturating_add(groups));
-    let most = degree.next_power_of_two();
     let mut units = Vec::with_capacity(held.len());
     for (part, &(groups, splits)) in held.iter().enumerate() {
         let shares = groups.saturating_mul(degree).div_ceil(all.max(1));
-        let subs = if splits && shares > 1 { shares.next_power_of_two().min(most) } else { 1 };
+        let subs = if splits && shares > 1 { shares.next_power_of_two() } else { 1 };
         let bits = subs.trailing_zeros();
         units.extend((0..subs).map(|sub| Unit { part, sub, bits }));
     }
@@ -159,6 +159,12 @@ fn taken_of(frozen: &Frozen, units: &[Unit]) -> Vec<Option<Arc<Made>>> {
 fn sub_merged(grouping: &Grouping, (held, wave): (Option<&Arc<Made>>, &[Arc<Made>]), unit: Unit, runner: &Runner) -> Result<Piece> {
     let read = grouping.read.as_ref().ok_or_else(|| broken("a grouping by batch reads no batch"))?;
     let (sub, mut table) = ((unit.sub, unit.bits), GroupTable::new(read.groups.len(), &grouping.spec.aggs, &grouping.seed, usize::MAX));
+    // Room for its share of the wave's groups is made once, as a whole
+    // partition's is (`thawed_and_merged`).
+    if let Some(first) = wave.first() {
+        let handed = wave.iter().fold(0_usize, |sum, made| sum.saturating_add(made.groups_of(unit.part)));
+        table.reserve(first, handed.checked_shr(unit.bits).unwrap_or(0));
+    }
     if let Some(made) = held {
         table.absorb_sub(made, None, sub)?;
     }
