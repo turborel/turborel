@@ -870,6 +870,7 @@ verification approach DO-178C expects (§8).
 | D1344 | A column equal to one compared with a `?` is given the same comparison, as with a constant |
 | D1365 | A sort by a count shares a bound among a grouping's partitions whatever the order its nulls are written to sort in |
 | D1375 | A comparison with the empty string of a whole run reads its column's lengths lane whole and judges it as integers |
+| D1391 | A count of the groups of a pair's first grouping by no column is read of its table, with no batch made of its groups |
 
 ### The project
 
@@ -26118,6 +26119,35 @@ nulls among them, and read a lane whole over runs of words, of empty
 strings and of nulls, across the lane's parts, and of a group with no
 lane. The tests of D1267 and D1319 judge the same conjuncts through the
 scan and keep the same rows.
+
+#### D1391. A count of the groups of a pair's first grouping by no column is read of its table, with no batch made of its groups
+
+COUNT(DISTINCT x) with no GROUP BY runs as a pair (D340). The first
+grouping groups by x, and the second groups the first's groups by no
+column and counts x of them, each partition's thread its own (D1219).
+That count read the partition's groups as a batch (D1123). Every key's
+text was copied into one buffer, and COUNT was fed a row a group, to
+learn how many of them are not null. Of a column of six million
+distinct texts in a hundred million rows, the batch and the feed took
+about a tenth of the statement's time.
+
+A second grouping by no column whose set functions are each COUNT(*)
+or COUNT of one of the first's grouping columns now takes its one
+group's counts of the first's table as it is (`exec/table/counted.rs`,
+`GroupTable::counted_of`). COUNT(*) is how many groups the table holds.
+COUNT of a grouping column is how many of their keys are not null in
+it, which its lane's nulls tell (`Keys::not_null_in`). The group is
+numbered by the first group's first row, as the batch's first row gave
+it, and a partition of no group makes none, as before. Its states are
+written for the statement's thread to merge as before, so a HAVING, an
+analyzed plan's counts and the one group of no rows are unchanged.
+
+Any other set function, an argument that is an expression or past the
+grouping columns, or a state that is not a column of counts is read as
+a batch, as before. Every result is the one before this decision. Unit
+tests hold the counts of a table's groups to their rows, of nulls, of
+no group and of COUNT(*) beside COUNT, and the statements of
+COUNT(DISTINCT) on three threads to the counts their rows give.
 
 ## 2. Project layout
 

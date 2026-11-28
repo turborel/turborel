@@ -22,6 +22,11 @@
 //! a column of the same kind, and the first's are added to them slot by
 //! slot. No part is made a value. A part kept as accumulators is given
 //! as its value and merged by an accumulator, as before.
+//!
+//! \[DESIGN\] (RULES.md D1391) A second grouping by no column whose set
+//! functions are each COUNT(*) or COUNT of one of the first's grouping
+//! columns, as COUNT(DISTINCT x) of no GROUP BY is made, counts them of
+//! the first's table as it is (`table/counted.rs`), and reads no batch.
 
 use crate::error::Result;
 use crate::exec::Runner;
@@ -40,6 +45,11 @@ use crate::storage::Row;
 ///
 /// As a set function fails.
 pub(super) fn regrouped(first: GroupTable, (read, aggs): (&Read, &[AggCall]), (runner, seed): (&Runner, &Seed)) -> Result<GroupTable> {
+    if read.groups.is_empty()
+        && let Some(table) = first.counted_of((&read.taken, aggs), seed)
+    {
+        return Ok(table);
+    }
     let from = first.merged_by(&read.taken, aggs);
     let (batch, firsts, parts) = first.into_parts(&from)?;
     let mut table = GroupTable::merging(read.groups.len(), aggs, seed, &parts);
