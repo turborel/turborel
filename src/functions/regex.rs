@@ -242,7 +242,9 @@ impl LikeRegex {
         let (Some(pattern), Some(flag)) = (short(pattern)?, short(flag)?) else { return Ok(Column::Nulls(Nulls::new(rows))) };
         let regex = self.cache.compiled(&pattern, &flag)?;
         let mut searcher = regex.searcher();
-        if let Some((coded, read)) = entries::read(values, rows) {
+        if let Some((coded, mut read)) = entries::read(values, rows) {
+            let firsts = entries::firsts(coded, &mut read);
+            let codes = firsts.as_deref().unwrap_or(&coded.codes);
             let mut matched = Vec::with_capacity(read.len());
             for (e, wanted) in read.iter().enumerate() {
                 let entry = coded.entries.get(e).filter(|_| *wanted);
@@ -250,9 +252,9 @@ impl LikeRegex {
             }
             let found: Vec<bool> = matched.iter().map(|m| *m == Some(true)).collect();
             let given: Vec<bool> = matched.iter().map(Option::is_some).collect();
-            let of_row = |n: usize| coded.codes.get(n).is_some_and(|&code| found.get(index(code)) == Some(&true));
+            let of_row = |n: usize| codes.get(n).is_some_and(|&code| found.get(index(code)) == Some(&true));
             let bits = Mask::from_bools(&(0..rows).map(|n| !values.is_null(n) && of_row(n)).collect::<Vec<_>>());
-            return Ok(Column::Bools(Bools::new(bits, entries::nulls(values, coded, &given))));
+            return Ok(Column::Bools(Bools::new(bits, entries::nulls(values, codes, &given))));
         }
         let (mut bits, mut nulls) = (Mask::none(rows), Mask::none(rows));
         for n in 0..rows {

@@ -105,7 +105,8 @@ impl ScalarFunction for Translate {
     /// replacement read and its searcher made once for the vector, so its
     /// automaton is kept from one subject to the next. Of a dictionary's
     /// codes, each entry a row reads is translated once, and the rows keep
-    /// their codes (RULES.md D1291). None of any other operands, each row
+    /// their codes (RULES.md D1291), but those of a string's later entry,
+    /// which take its first's (RULES.md D1347). None of any other operands, each row
     /// then called.
     fn eval_batch(&self, args: &[Arg<'_>], rows: usize) -> Option<Result<Column>> {
         let [
@@ -157,10 +158,12 @@ impl Translate {
     fn of_texts(&self, operands: [&Value; 7], subjects: &Texts, rows: usize) -> Result<Column> {
         let Some((regex, asked)) = self.asked(operands)? else { return Ok(Column::Values(vec![Value::Null; rows])) };
         let mut state = (regex.searcher(), None, Captures::default());
-        if let Some((coded, read)) = entries::read(subjects, rows) {
+        if let Some((coded, mut read)) = entries::read(subjects, rows) {
+            let firsts = entries::firsts(coded, &mut read);
             let (made, given) = asked.of_each((&coded.entries, read.len()), |e| read.get(e) == Some(&true), &mut state)?;
-            let nulls = entries::nulls(subjects, coded, &given);
-            return Ok(Column::Texts(Texts::coded(Coded { codes: coded.codes.clone(), entries: Arc::new(made) }, nulls)));
+            let codes = firsts.unwrap_or_else(|| coded.codes.clone());
+            let nulls = entries::nulls(subjects, &codes, &given);
+            return Ok(Column::Texts(Texts::coded(Coded { codes, entries: Arc::new(made) }, nulls)));
         }
         let (mut made, given) = asked.of_each((subjects, rows), |_| true, &mut state)?;
         let nulls = Mask::from_bools(&given.iter().map(|held| !held).collect::<Vec<_>>());
