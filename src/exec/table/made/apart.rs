@@ -16,7 +16,7 @@
 //! are fed. What is handed over is what the rows appended and gathered
 //! give, a partition's rows one after another in the order they came.
 
-use super::{Made, part_of};
+use super::{Made, bucket_of, bucket_starts, fine_bits, parts_of_buckets};
 use crate::error::Result;
 use crate::exec::Runner;
 use crate::exec::batch::{Fed, Taken, eliminated};
@@ -91,22 +91,14 @@ impl Placed {
 
 /// Where each partition's rows begin among `parts` partitions, and the
 /// last's end, and the place of each row of hash `by` as they come: its
-/// partition's rows one after another in the order they came.
-fn placed_by(by: &[u64], parts: usize) -> (Vec<u32>, Vec<u32>) {
-    let mut starts = vec![0_u32; parts.saturating_add(1)];
-    for &hash in by {
-        if let Some(count) = starts.get_mut(part_of(hash, parts).saturating_add(1)) {
-            *count = count.saturating_add(1);
-        }
-    }
-    let mut sum = 0_u32;
-    for start in &mut starts {
-        sum = sum.saturating_add(*start);
-        *start = sum;
-    }
-    let mut next = starts.clone();
+/// partition's rows one after another, by the sub-parts up to `fine`
+/// bits below it name (RULES.md D1405), in the order they came.
+fn placed_by(by: &[u64], (parts, fine): (usize, u32)) -> (Vec<u32>, Vec<u32>) {
+    let fine = fine_bits(by.len(), parts, fine);
+    let mut next = bucket_starts(by, parts, fine);
+    let starts = parts_of_buckets(&next, parts, fine);
     let places = by.iter().map(|&hash| {
-        let Some(at) = next.get_mut(part_of(hash, parts)) else { return u32::MAX };
+        let Some(at) = next.get_mut(bucket_of(hash, parts, fine)) else { return u32::MAX };
         let place = *at;
         *at = at.saturating_add(1);
         place
@@ -132,15 +124,16 @@ impl GroupTable {
     /// of hash `hashes[n]`, its first row numbered the `n`th of
     /// `numbers`. The groups lie by partition among `parts`, a row's
     /// partition of its hash, or of `by`'s, the hashes of its key's
-    /// `lanes` alone, if given (RULES.md D1113). No group is looked for
-    /// and none has a slot, as of `unplaced`.
+    /// `lanes` alone, if given (RULES.md D1113), and within its partition
+    /// by the sub-parts up to `fine` bits below it name (RULES.md D1405).
+    /// No group is looked for and none has a slot, as of `unplaced`.
     pub(in crate::exec) fn placed(
         (held, at): (&[(Batch, Option<Sel>)], &[usize]),
         (aggs, seed): (&[AggCall], &Seed),
         (hashes, by, numbers): (&[u64], Option<&[u64]>, impl Iterator<Item = u64>),
-        (parts, lanes): (usize, &[usize]),
+        (parts, lanes, fine): (usize, &[usize], u32),
     ) -> GroupTable {
-        let (starts, places) = placed_by(by.unwrap_or(hashes), parts);
+        let (starts, places) = placed_by(by.unwrap_or(hashes), (parts, fine));
         let mut table = GroupTable::new(at.len(), aggs, seed, usize::MAX);
         let rows_at = sources(held, &places);
         table.keys = Keys::placed(held, at, (&places, &rows_at), &table.keys);

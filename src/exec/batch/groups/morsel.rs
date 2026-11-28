@@ -31,9 +31,10 @@ use crate::storage::sel::nth;
 use crate::storage::{Batch, Sel};
 
 /// How a morsel hands its rows on ungrouped: among how many partitions,
-/// by the lanes of which key columns, and whether a run of one key each
-/// (RULES.md D1260, D1313, D1325).
-pub(in crate::exec) type Apart<'a> = (usize, &'a [usize], bool);
+/// by the lanes of which key columns, whether a run of one key each, and
+/// by the sub-parts of how many bits below each partition (RULES.md
+/// D1260, D1313, D1325, D1405).
+pub(in crate::exec) type Apart<'a> = (usize, &'a [usize], bool, u32);
 
 /// The groups of the rows of `batches`, one morsel's, as `read` reads them,
 /// keyed by hashes of `seed`, each its first row numbered from `first` in
@@ -43,8 +44,9 @@ pub(in crate::exec) type Apart<'a> = (usize, &'a [usize], bool);
 /// is given, every row is a group of its own, none looked for (RULES.md
 /// D1260), the groups written by partition among as many partitions as
 /// it says, by the lanes of the key it says, or by whole keys of none
-/// (RULES.md D1313); and, if it says so, the rows of a run of one key
-/// are one such group (RULES.md D1325).
+/// (RULES.md D1313), within a partition by the sub-parts as many bits
+/// below it as it says name (RULES.md D1405); and, if it says so, the
+/// rows of a run of one key are one such group (RULES.md D1325).
 ///
 /// # Errors
 ///
@@ -111,7 +113,7 @@ fn rows_apart(
     aggs: &[AggCall],
     batches: Batches,
     (runner, first, seed): (&Runner, u64, &Seed),
-    (parts, by_lanes, runs): Apart<'_>,
+    (parts, by_lanes, runs, fine): Apart<'_>,
 ) -> Result<GroupTable> {
     let at = read.groups.as_slice();
     let ends_of = |batch: &Batch, rows: Option<&[u32]>| if runs { super::run_ends(batch, at, rows) } else { None };
@@ -127,7 +129,7 @@ fn rows_apart(
         }
     }
     let by = (!by_lanes.is_empty()).then_some(by.as_slice());
-    let (of, how) = ((held.as_slice(), at), (parts, by_lanes));
+    let (of, how) = ((held.as_slice(), at), (parts, by_lanes, fine));
     // An entry's first row is numbered among all the morsel's rows.
     let mut table = if told.any() {
         GroupTable::placed(of, (aggs, seed), (hashes.as_slice(), by, told.numbers(&held, first)), how)

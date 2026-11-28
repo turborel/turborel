@@ -5,15 +5,34 @@
 //! another that a part makes whole, and one that crosses its partitions,
 //! merged by the statement's thread (D1133), and the second grouping of
 //! a pair made in a table of the first's groups given as a batch (D1123),
-//! the first rows of a sort taken from a grouping's tables (D1124), a
-//! partition's groups given as a batch (D1125), the batches a parent that
+//! the first rows of a sort taken from a grouping's tables (D1124) under
+//! the bound its partitions share (D1338), a count's whatever its nulls'
+//! order (D1365), of groups read where they lie
+//! with no state made (D1337), a Made by its own run (D1339), a partition's groups given as a
+//! batch (D1125), the batches a parent that
 //! reads by batch takes of them (D1220), and COUNT(DISTINCT) of no GROUP
 //! BY run as one part, its string argument grouped as it is (D1219).
 
 use super::super::{Mutation, Package};
 
+/// A Made read by its own run where every entry still lies in it.
+const LYING_RUN: &str = "exec::table::made::wide::tests::a_made_whose_entries_all_lie_in_it_is_read_by_its_own_run";
+
+/// A group read where it lies against the table merged of it.
+const LYING: &str =
+    "exec::parallel::grouped::waves::tests::lying::a_group_read_where_it_lies_gives_and_raises_what_the_table_merged_of_it_does";
+
+/// A column of states read at places against the states merged of them.
+const LYING_STATES: &str = "exec::table::states::tests::widened::a_state_read_where_it_lies_is_the_state_merged_into_one_fed_nothing";
+
+/// The partitions' sorts of a grouping's first rows under one bound.
+const TOP_BOUND: &str = "exec::parallel::grouped::waves::tests::lying::the_partitions_share_the_bound_of_a_sorts_first_rows";
+
+/// The sorts by a count that share a bound whatever the order of nulls.
+const COUNT_BOUND: &str = "exec::parallel::grouped::top::tests::a_sort_by_a_count_shares_a_bound_whatever_the_order_of_nulls";
+
 /// Mechanisms whose removal must fail the requirements of grouped parts.
-pub const GROUPED_PARTS: [Mutation; 38] = [
+pub const GROUPED_PARTS: [Mutation; 50] = [
     Mutation {
         name: "having-part-keeps-unknown",
         package: Package::Core,
@@ -393,5 +412,125 @@ pub const GROUPED_PARTS: [Mutation; 38] = [
         replacement: "digits.map_or(u128::MAX, |_| u128::MAX)",
         integration: &["grouped_parts::the_first_rows_by_set_functions_are_picked_before_they_are_made"],
         unit: &[],
+    },
+    Mutation {
+        name: "top-count-descending-shares-no-bound",
+        package: Package::Core,
+        breaks: "a sort by a count descending, whose nulls would sort first, shares no bound, though a count is never null (RULES.md D1365)",
+        file: "src/exec/parallel/grouped/top/bound.rs",
+        original: "SortKey { nulls_first: key.nulls_first && !never_null, ..*key }",
+        replacement: "SortKey { nulls_first: key.nulls_first, ..*key }",
+        integration: &[],
+        unit: &[COUNT_BOUND],
+    },
+    Mutation {
+        name: "top-every-set-function-taken-for-never-null",
+        package: Package::Core,
+        breaks: "a sort by any set function descending shares a bound, a sum's nulls left out of it (RULES.md D1365)",
+        file: "src/exec/parallel/grouped/top.rs",
+        original: "agg.and_then(|call| call.func.0.columnar()).is_some_and(|columnar| matches!(columnar.0, ColumnarKind::Count))",
+        replacement: "agg.is_some()",
+        integration: &[],
+        unit: &[COUNT_BOUND],
+    },
+    Mutation {
+        name: "top-groups-past-the-bound-given-the-sort",
+        package: Package::Core,
+        breaks: "a partition gives its sort every group, those past the bound the partitions share too, a key written of each (RULES.md D1338)",
+        file: "src/exec/parallel/grouped/top/bound.rs",
+        original: "        within(bound, column, &*self.kernels)",
+        replacement: "        within(bound, column, &*self.kernels).filter(|_| false)",
+        integration: &[],
+        unit: &[TOP_BOUND],
+    },
+    Mutation {
+        name: "top-groups-of-a-table-raise-no-bound",
+        package: Package::Core,
+        breaks: "the sort of a partition's table is told no bound, so its rows neither raise nor count toward the one the partitions share (RULES.md D1338)",
+        file: "src/exec/parallel/grouped/top.rs",
+        original: "let first = first_of_morsel(&keys, batches, (self.most, self.bound.clone()), (&self.run.0, self.run.1))?;",
+        replacement: "let first = first_of_morsel(&keys, batches, (self.most, None), (&self.run.0, self.run.1))?;",
+        integration: &[],
+        unit: &[TOP_BOUND],
+    },
+    Mutation {
+        name: "top-groups-of-a-wide-partition-raise-no-bound",
+        package: Package::Core,
+        breaks: "the sort of a wide partition is told no bound, so its rows neither raise nor count toward the one the partitions share (RULES.md D1338)",
+        file: "src/exec/parallel/grouped/top/wide.rs",
+        original: "let first = first_of_morsel(&keys, Box::new(batches), (self.most, self.bound.clone()), (&self.run.0, self.run.1))?;",
+        replacement: "let first = first_of_morsel(&keys, Box::new(batches), (self.most, None), (&self.run.0, self.run.1))?;",
+        integration: &[],
+        unit: &[TOP_BOUND],
+    },
+    Mutation {
+        name: "group-read-where-it-lies-at-another-place",
+        package: Package::Core,
+        breaks: "the result of a group read where it lies is finished of the first place of its Made's column, another group's (RULES.md D1337)",
+        file: "src/exec/table/states/placed.rs",
+        original: "values.push(typed.finish(index(place))?);",
+        replacement: "values.push(typed.finish(0)?);",
+        integration: &[],
+        unit: &[LYING],
+    },
+    Mutation {
+        name: "count-read-where-it-lies-at-another-place",
+        package: Package::Core,
+        breaks: "the count of a group read where it lies is the count at the first place of its Made's column, another group's (RULES.md D1337)",
+        file: "src/exec/table/states/placed.rs",
+        original: "units.extend(places.iter().map(|&place| held.get(index(place)).copied().unwrap_or(0)));",
+        replacement: "units.extend(places.iter().map(|_| held.first().copied().unwrap_or(0)));",
+        integration: &[],
+        unit: &[LYING_STATES],
+    },
+    Mutation {
+        name: "groups-read-where-they-lie-not-checked",
+        package: Package::Core,
+        breaks: "a set function no sort key names is not finished of the groups read where they lie, so a result that raises in a group not picked is lost (RULES.md D1337)",
+        file: "src/exec/table/states/placed.rs",
+        original: "columns.iter().zip(runs).try_for_each(|(typed, (_, places))| typed.checked_at(places))",
+        replacement: "columns.iter().zip(runs).try_for_each(|(typed, (_, places))| typed.checked_at(places.get(..0).unwrap_or(places)))",
+        integration: &[],
+        unit: &[LYING],
+    },
+    Mutation {
+        name: "narrow-totals-at-places-all-quiet",
+        package: Package::Core,
+        breaks: "a narrow column of totals is passed over at places whatever its bound, so a mean past its precision in a group read where it lies is lost (RULES.md D1337)",
+        file: "src/exec/table/states/typed/quiet.rs",
+        original: "let none_loud = matches!(self.totals, Totals::Narrow(_)) && bound > NARROW_MOST;",
+        replacement: "let none_loud = matches!(self.totals, Totals::Narrow(_)) && bound > 0;",
+        integration: &[],
+        unit: &[LYING_STATES],
+    },
+    Mutation {
+        name: "approximate-sum-read-where-it-lies",
+        package: Package::Core,
+        breaks: "an approximate sum, which writes no state and which a table refuses to merge, is read where it lies and gives a value (RULES.md D1337)",
+        file: "src/exec/table/states/placed.rs",
+        original: "Typed::Approx(_) => false,",
+        replacement: "Typed::Approx(_) => true,",
+        integration: &[],
+        unit: &[LYING_STATES],
+    },
+    Mutation {
+        name: "made-read-whole-though-a-group-left-it",
+        package: Package::Core,
+        breaks: "a Made is read by its own run of the partition though some of its groups were taken up since, so those are read twice, once with their first entry's states alone (RULES.md D1339)",
+        file: "src/exec/table/made/wide/read.rs",
+        original: "segment.whole.filter(|run| run.1 == groups).map(|run| run.0)",
+        replacement: "segment.whole.map(|run| run.0)",
+        integration: &[],
+        unit: &[LYING_RUN],
+    },
+    Mutation {
+        name: "made-never-read-by-its-own-run",
+        package: Package::Core,
+        breaks: "no Made is known for handed whole, so the places of every group that lies in one are listed again to be read (RULES.md D1339)",
+        file: "src/exec/table/made/wide/read.rs",
+        original: "std::ptr::eq(made.places_of(part), places).then_some(part)",
+        replacement: "std::ptr::eq(made.places_of(part), places).then_some(part).filter(|_| false)",
+        integration: &[],
+        unit: &[LYING_RUN],
     },
 ];

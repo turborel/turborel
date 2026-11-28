@@ -97,7 +97,7 @@ fn written_runs(kept: Vec<(Batch, Option<Sel>)>, taken: &[Taken], (parts, by_lan
     let (held, runs) = Runs::held(kept, |batch, rows| Some(ends_of(batch, rows)));
     let (hashes, by) = hashed(&held, by_lanes, seed);
     let by = (!by_lanes.is_empty()).then_some(by.as_slice());
-    let (of, how) = ((held.as_slice(), AT.as_slice()), (parts, by_lanes));
+    let (of, how) = ((held.as_slice(), AT.as_slice()), (parts, by_lanes, 0));
     let mut table = GroupTable::placed(of, (calls().as_slice(), seed), (hashes.as_slice(), by, runs.numbers(&held, 1000)), how);
     {
         let vectors: Vec<_> =
@@ -150,8 +150,12 @@ fn states_set_as_their_runs_say_whether_a_null_was_passed_over() {
     let (held, runs) = Runs::held(morsel(), |batch, rows| Some(ends_of(batch, rows)));
     let (hashes, _) = hashed(&held, WHOLE, &seed);
     let numbers = runs.numbers(&held, 0);
-    let mut table =
-        GroupTable::placed((held.as_slice(), AT.as_slice()), (calls().as_slice(), &seed), (hashes.as_slice(), None, numbers), (8, WHOLE));
+    let mut table = GroupTable::placed(
+        (held.as_slice(), AT.as_slice()),
+        (calls().as_slice(), &seed),
+        (hashes.as_slice(), None, numbers),
+        (8, WHOLE, 0),
+    );
     let places = table.placed.as_ref().unwrap().places.clone();
     let of = (held.as_slice(), &runs);
     let [count, sum, least, most] = table.states.as_mut_slice() else { panic!("four set functions") };

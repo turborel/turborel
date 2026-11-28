@@ -25,7 +25,7 @@ use super::super::Grouping;
 use super::super::runs::Run;
 use super::Frozen;
 use crate::error::Result;
-use crate::exec::table::{Adopted, GroupTable, Made, WaveRun, Wide};
+use crate::exec::table::{Adopted, FINE, GroupTable, Made, WaveRun, Wide};
 use crate::exec::{Runner, broken};
 
 /// \[DESIGN\] (RULES.md D1300) The groups a partition's table holds at
@@ -174,6 +174,16 @@ fn lies(grouping: &Grouping) -> bool {
     let width = grouping.read.as_ref().map_or(0, |read| read.groups.len());
     let picked = grouping.top.as_ref().is_some_and(|top| top.sorted_by(width).is_some());
     picked && grouping.outer.is_none()
+}
+
+/// \[DESIGN\] (RULES.md D1405) The bits below a partition's by which a
+/// morsel of `grouping` orders each partition's groups it hands on: of a
+/// grouping whose partitions may go wide (`lies`), `FINE`, so a wide
+/// partition's sub-part reads each Made's rows of it where they lie
+/// together; of any other none, as what reads its tables reads their
+/// groups in the order of their first rows.
+pub(super) fn fine_of(grouping: &Grouping) -> u32 {
+    if lies(grouping) { FINE } else { 0 }
 }
 
 /// A partition's groups between waves, as they go to another thread: a

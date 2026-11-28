@@ -26,10 +26,12 @@ mod copy_columns;
 mod cost_model;
 #[path = "count.rs"]
 mod count;
+mod counted_groups;
 mod debugger;
 mod debugger_api;
 mod declared_types;
 mod keyed_loads;
+mod lane_runs;
 mod write_costs;
 // The decode kernels' mutations, beside the areas as `list.rs` holds no
 // more modules.
@@ -106,6 +108,7 @@ mod placed_rows;
 mod semi_joins;
 mod spilled_joins;
 mod steady;
+mod sub_part_order;
 mod unnesting;
 mod uuid;
 mod wide_parts;
@@ -333,9 +336,11 @@ pub fn late() -> impl Iterator<Item = &'static [Mutation]> {
 /// window narrowed's, a join built in passes', a filter passing over what
 /// its scan judged's, text key lanes', the rows placed by partition's,
 /// exact totals held in 64 bits', the runs of rows of one key's, the
-/// hashes a memo of codes reads', when a partition goes wide's and the
-/// runs handed on an entry each's last, as `last` holds no more.
-fn closing() -> [&'static [Mutation]; 47] {
+/// hashes a memo of codes reads', when a partition goes wide's, a lane read
+/// whole's, the groups counted with no row fed's, a morsel's groups by
+/// sub-part's and the runs handed on an entry each's last, as `last` holds
+/// no more.
+fn closing() -> [&'static [Mutation]; 50] {
     [
         &parameter_defaults::PARAMETER_DEFAULTS,
         &call_modes::CALL_MODES,
@@ -383,6 +388,9 @@ fn closing() -> [&'static [Mutation]; 47] {
         &alike_runs::ALIKE_RUNS,
         &coded_hashes::CODED_HASHES,
         &wide_parts::WIDE_PARTS,
+        &lane_runs::LANE_RUNS,
+        &counted_groups::COUNTED_GROUPS,
+        &sub_part_order::SUB_PART_ORDER,
         &handed_runs::HANDED_RUNS,
     ]
 }

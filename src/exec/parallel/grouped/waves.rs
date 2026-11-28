@@ -54,7 +54,7 @@ use crate::exec::{Runner, broken};
 use crate::txn::TxId;
 use spilled::Spilled;
 pub(super) use spilled::given_of;
-use wide::{Kept, WIDE, Widen, kept_of, thawed_and_merged};
+use wide::{Kept, WIDE, Widen, fine_of, kept_of, thawed_and_merged};
 
 /// \[DESIGN\] The rows of a morsel each of its groups stands for, on each
 /// thread, at least, for the statement's thread to merge the morsel's
@@ -310,7 +310,7 @@ fn grouped(
         let apart = ungrouped.map_or_else(|| reduction.apart(m), |names| names(m).then_some(true));
         let expected = room.load(Ordering::Relaxed);
         let asked = (&runner, first_of(&making, m), &making.seed);
-        let parted = apart.map(|runs| (PARTS, making.lanes(), runs));
+        let parted = apart.map(|runs| (PARTS, making.lanes(), runs, fine_of(&making)));
         let table = morsel_groups(read, &making.spec.aggs, batches, asked, (expected, parted))?;
         room.store(table.len(), Ordering::Relaxed);
         if apart.is_none() {
@@ -321,7 +321,7 @@ fn grouped(
         if forced.map_or(few, |named| named(m)) {
             return table.frozen().map(Handed::Whole);
         }
-        table.made(PARTS, making.lanes()).map(|made| Handed::Parted(Arc::new(made)))
+        table.made_by(PARTS, making.lanes(), fine_of(&making)).map(|made| Handed::Parted(Arc::new(made)))
     })
 }
 
@@ -392,7 +392,7 @@ impl Waves<'_> {
     /// As `GroupTable::made`, or merging a wave.
     fn flushed(&mut self) -> Result<bool> {
         let Some(table) = self.direct.take() else { return Ok(true) };
-        let made = table.made(PARTS, self.grouping.lanes())?;
+        let made = table.made_by(PARTS, self.grouping.lanes(), fine_of(self.grouping))?;
         self.limit.give(self.direct_bytes);
         self.direct_bytes = 0;
         self.parted(Arc::new(made))
@@ -446,7 +446,7 @@ impl Waves<'_> {
         let width = grouping.read.as_ref().map_or(0, |read| read.groups.len());
         let mut table = GroupTable::new(width, &grouping.spec.aggs, &grouping.seed, usize::MAX);
         table.absorb_whole(&made)?;
-        table.made(PARTS, grouping.lanes()).map(Arc::new)
+        table.made_by(PARTS, grouping.lanes(), fine_of(grouping)).map(Arc::new)
     }
 
     /// Merges the wave into the partitions, held in memory while the grant
