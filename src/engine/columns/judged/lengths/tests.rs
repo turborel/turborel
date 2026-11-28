@@ -258,7 +258,8 @@ fn a_lanes_lengths_read_whole_keep_the_rows_their_comparison_with_0_keeps() {
     let nulls = Mask::from_bools(&[false, false, false, true, false, false, false, false, true, false]);
     let plain = Ints::new(units.clone(), 0, Some(nulls));
     let runs = Ints::new(units.clone(), 0, plain.nulls.clone()).with_runs(vec![2, 5, 6, 8, 10]);
-    assert!(runs.runs().is_some() && plain.runs().is_none());
+    let known = |ints: &Ints| ints.kept_by_runs(None, |_| true).is_some();
+    assert!(known(&runs) && !known(&plain), "the lengths with runs are known as runs, the others not");
     for op in OPS {
         let wanted: Vec<u32> = (0_u32..10).filter(|&r| r != 3 && r != 8 && op.holds(units[index(r)].cmp(&0))).collect();
         assert_eq!(kept_of_lane(&plain, op, &crate::kernels::Portable), wanted, "{op:?} by the kernel");
