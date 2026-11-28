@@ -431,7 +431,8 @@ fn a_like_is_judged_of_a_run_of_dictionaries_and_texts_coded_by_symbols() {
         let judgment = Judgment::of(Some(&Conjunction(vec![conjunct.clone()])), &TYPES);
         let (kept, decoded, _) = judged(&judgment, &group, &pages, &TYPES);
         let wanted = expected(&rows, &|row| conjunct.matches_key(&[&row[1]]));
-        kept_as_wanted(&kept, &wanted, true, &format!("mixed: {pattern:?}, NOT {not}"));
+        // A dictionary's chunk may hold a whole run, judged to its end.
+        kept_as_wanted(&kept, &wanted, false, &format!("mixed: {pattern:?}, NOT {not}"));
         assert_eq!(decoded, 0, "{pattern:?}: nothing decoded");
     }
 }
