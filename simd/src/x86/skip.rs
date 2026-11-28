@@ -16,7 +16,7 @@
 //! only where the processor has it (`x86::isa`).
 
 use std::arch::x86_64::{
-    __m256i, __m512i, _mm_loadu_si128, _mm256_and_si256, _mm256_broadcastsi128_si256, _mm256_cmpeq_epi8, _mm256_loadu_si256,
+    __m128i, __m256i, __m512i, _mm_loadu_si128, _mm256_and_si256, _mm256_broadcastsi128_si256, _mm256_cmpeq_epi8, _mm256_loadu_si256,
     _mm256_movemask_epi8, _mm256_or_si256, _mm256_set1_epi8, _mm256_shuffle_epi8, _mm256_srli_epi16, _mm256_xor_si256, _mm512_and_si512,
     _mm512_broadcast_i32x4, _mm512_cmpeq_epi8_mask, _mm512_loadu_si512, _mm512_or_si512, _mm512_set1_epi8, _mm512_shuffle_epi8,
     _mm512_srli_epi16, _mm512_test_epi8_mask, _mm512_xor_si512,
@@ -35,7 +35,7 @@ const ODD: u64 = 0xAAAA_AAAA_AAAA_AAAA;
 
 /// The bit of each value of four bits in its table's octet, of its
 /// three low ones, in each lane of 16.
-const BITS: [i8; 16] = [1, 2, 4, 8, 16, 32, 64, i8::MIN, 1, 2, 4, 8, 16, 32, 64, i8::MIN];
+const BITS: [u8; 16] = [1, 2, 4, 8, 16, 32, 64, 128, 1, 2, 4, 8, 16, 32, 64, 128];
 
 /// The `N` bytes of `bytes` from `at`, if it has them.
 fn block<const N: usize>(bytes: &[u8], at: usize) -> Option<&[u8; N]> {
@@ -110,12 +110,17 @@ pub(super) fn skip_avx512(codes: &[u8], len: usize, stops: &Stops) -> (usize, bo
     unsafe { avx512(codes, len, stops) }
 }
 
+/// A table of 16 octets as a vector of SSE2, which every x86-64
+/// processor has.
+fn lane(table: &[u8; 16]) -> __m128i {
+    // SAFETY: `table` is 16 bytes, and an unaligned load reads exactly them.
+    unsafe { _mm_loadu_si128(table.as_ptr().cast()) }
+}
+
 /// A set's two tables, each in both lanes of a vector of 32.
 #[target_feature(enable = "avx2")]
 fn tables_avx2(set: &ByteSet) -> (__m256i, __m256i) {
-    // SAFETY: each table is 16 bytes, and an unaligned load reads exactly them.
-    let (low, high) = unsafe { (_mm_loadu_si128(set.low.as_ptr().cast()), _mm_loadu_si128(set.high.as_ptr().cast())) };
-    (_mm256_broadcastsi128_si256(low), _mm256_broadcastsi128_si256(high))
+    (_mm256_broadcastsi128_si256(lane(&set.low)), _mm256_broadcastsi128_si256(lane(&set.high)))
 }
 
 /// The codes of `codes` the set of `(low, high)` holds, by their bits in
@@ -130,16 +135,15 @@ fn held_avx2(codes: __m256i, (low, high): (__m256i, __m256i), bits: __m256i) -> 
 /// The skip, 64 codes a step of two vectors.
 #[target_feature(enable = "avx2")]
 fn avx2(codes: &[u8], len: usize, stops: &Stops) -> (usize, bool) {
-    let (coded, quoted) = (tables_avx2(&stops.coded), tables_avx2(&stops.quoted));
+    let (by_code, by_quote) = (tables_avx2(&stops.coded), tables_avx2(&stops.quoted));
     let (escape, nibble) = (_mm256_set1_epi8(stops.escape.cast_signed()), _mm256_set1_epi8(0x0F));
-    // SAFETY: `BITS` is 16 bytes, and an unaligned load reads exactly them.
-    let table = _mm256_broadcastsi128_si256(unsafe { _mm_loadu_si128(BITS.as_ptr().cast()) });
+    let table = _mm256_broadcastsi128_si256(lane(&BITS));
     let half = |half: &[u8]| {
         // SAFETY: `half` is 32 bytes, and an unaligned load reads exactly them.
         let v = unsafe { _mm256_loadu_si256(half.as_ptr().cast()) };
         let bits = _mm256_shuffle_epi8(table, _mm256_and_si256(_mm256_srli_epi16::<4>(v), nibble));
         let escapes = _mm256_movemask_epi8(_mm256_cmpeq_epi8(v, escape)).cast_unsigned();
-        (escapes, held_avx2(v, coded, bits), held_avx2(v, quoted, bits))
+        (escapes, held_avx2(v, by_code, bits), held_avx2(v, by_quote, bits))
     };
     let (mut at, mut carry) = (0_usize, 0_u64);
     while let Some(whole) = block::<BLOCK>(codes, at).filter(|_| at < len) {
@@ -158,9 +162,7 @@ fn avx2(codes: &[u8], len: usize, stops: &Stops) -> (usize, bool) {
 /// A set's two tables, each in the four lanes of a vector of 64.
 #[target_feature(enable = "avx512f")]
 fn tables_avx512(set: &ByteSet) -> (__m512i, __m512i) {
-    // SAFETY: as in `tables_avx2`.
-    let (low, high) = unsafe { (_mm_loadu_si128(set.low.as_ptr().cast()), _mm_loadu_si128(set.high.as_ptr().cast())) };
-    (_mm512_broadcast_i32x4(low), _mm512_broadcast_i32x4(high))
+    (_mm512_broadcast_i32x4(lane(&set.low)), _mm512_broadcast_i32x4(lane(&set.high)))
 }
 
 /// As `held_avx2`, of 64 codes.
@@ -174,16 +176,15 @@ fn held_avx512(codes: __m512i, (low, high): (__m512i, __m512i), bits: __m512i) -
 /// The skip, 64 codes a step of one vector.
 #[target_feature(enable = "avx512f,avx512bw")]
 fn avx512(codes: &[u8], len: usize, stops: &Stops) -> (usize, bool) {
-    let (coded, quoted) = (tables_avx512(&stops.coded), tables_avx512(&stops.quoted));
+    let (by_code, by_quote) = (tables_avx512(&stops.coded), tables_avx512(&stops.quoted));
     let (escape, nibble) = (_mm512_set1_epi8(stops.escape.cast_signed()), _mm512_set1_epi8(0x0F));
-    // SAFETY: `BITS` is 16 bytes, and an unaligned load reads exactly them.
-    let table = _mm512_broadcast_i32x4(unsafe { _mm_loadu_si128(BITS.as_ptr().cast()) });
+    let table = _mm512_broadcast_i32x4(lane(&BITS));
     let (mut at, mut carry) = (0_usize, 0_u64);
     while let Some(whole) = block::<BLOCK>(codes, at).filter(|_| at < len) {
         // SAFETY: `whole` is 64 bytes, and an unaligned load reads exactly them.
         let v = unsafe { _mm512_loadu_si512(whole.as_ptr().cast()) };
         let bits = _mm512_shuffle_epi8(table, _mm512_and_si512(_mm512_srli_epi16::<4>(v), nibble));
-        let marks = (_mm512_cmpeq_epi8_mask(v, escape), held_avx512(v, coded, bits), held_avx512(v, quoted, bits));
+        let marks = (_mm512_cmpeq_epi8_mask(v, escape), held_avx512(v, by_code, bits), held_avx512(v, by_quote, bits));
         match step(at, len, marks, carry) {
             Step::Found(place, quoted) => return (place, quoted),
             Step::On(next) => carry = next,
