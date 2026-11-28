@@ -862,6 +862,7 @@ verification approach DO-178C expects (§8).
 | D1345 | A program that tells no character past ASCII from another reads them all as one class |
 | D1346 | A regular expression call tests ASCII a word at a time, and a whole match replaced by one group is its span |
 | D1347 | A regular expression function runs a string once a vector, however many of its dictionaries hold it |
+| D1348 | MAX and MIN of a dictionary's codes pass a row whose code its group was last given |
 
 ### The project
 
@@ -25787,6 +25788,33 @@ the first raises. A unit test holds each row of a vector whose strings
 repeat across entries, a null row among them, to its own call, of
 TRANSLATE_REGEX and of LIKE_REGEX, checks the later entry's rows take
 the first's code, and checks a vector of no repeat keeps its codes.
+
+#### D1348. MAX and MIN of a dictionary's codes pass a row whose code its group was last given
+
+A column of each group's best string (D1290) fed a vector of a
+dictionary's codes read each row's entry and compared it with its
+group's best, a compare of up to the strings' whole length at a place
+of the group's text far from the last. Rows of one code are one
+string, and a string given again to a group that has seen it changes
+nothing, as MAX and MIN keep the best of what they are given. Most rows
+of a run of shared entries read an entry an earlier row of the same
+group read, as when the grouping key is a function of the string.
+
+Of codes, the column now keeps, for each entry of the vector, the
+group it last gave that entry to (`best.rs`, `Best::feed_coded`). A
+row whose entry was last given to its own group is passed, with no
+entry read and no string compared. One given to another group is fed
+as before and its group noted. It is the evaluation of an aggregate
+over a dictionary's codes rather than its values (Abadi, Madden and
+Ferreira, "Integrating Compression and Execution in Column-Oriented
+Database Systems", SIGMOD 2006), kept within a vector.
+
+Each group's result is the one before this decision, under every
+collation the column takes (D1290), as a passed row's string is one
+its group was given. A unit test holds MAX and MIN, padded and not,
+over rows of one code in one group and in two, a code met again after
+another bettered it and a null row, to an accumulator of each group's
+strings in order.
 
 ## 2. Project layout
 

@@ -5,8 +5,8 @@
 //! its strings are compared in place (D1183), the pair of groupings a
 //! DISTINCT set function makes under one (D1184), the bound a sort of
 //! its first rows by one tells its scan (D1187), a vector of texts MAX
-//! and MIN compare where it lies, and the column of each group's best
-//! string (D1290).
+//! and MIN compare where it lies, the column of each group's best string
+//! (D1290), and its rows of one code passed (D1348).
 
 use super::{Mutation, Package};
 
@@ -41,7 +41,7 @@ const BEST_COPIED: &str =
 const BEST_REFUSED: &str = "exec::table::states::typed::best::tests::what_is_no_extreme_of_strings_by_their_text_has_no_column";
 
 /// The mutations of collations, in the order they run.
-pub const COLLATIONS: [Mutation; 53] = [
+pub const COLLATIONS: [Mutation; 54] = [
     Mutation {
         name: "collated-read-tracked",
         package: Package::Core,
@@ -577,5 +577,15 @@ pub const COLLATIONS: [Mutation; 53] = [
         replacement: "let first = keys.first().filter(|k| !k.nulls_first && !k.octets);",
         integration: &["octets_sorts::a_top_n_by_octets_tells_its_scan_a_bound_of_strings_7_17"],
         unit: &[],
+    },
+    Mutation {
+        name: "best-code-passed-for-any-group",
+        package: Package::Core,
+        breaks: "a row whose code was given to another group is passed, so its own group never sees its string (D1348)",
+        file: "src/exec/table/states/typed/best.rs",
+        original: "                if *seen == g {",
+        replacement: "                if *seen != u32::MAX {",
+        integration: &[],
+        unit: &["exec::table::states::typed::best::tests::rows_of_one_code_are_one_string_to_their_group"],
     },
 ];
