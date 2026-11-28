@@ -451,7 +451,7 @@ fn kept_of(like: &Liked, these: &[u32], text: fn(u32) -> Value) -> Vec<u32> {
 #[test]
 fn rows_gathered_are_judged_before_a_chunk_of_another_kind() {
     let chunk_of = |values: Vec<Value>| {
-        let fields = Fields::of(&URL, values).unwrap();
+        let fields = Fields::of(&URL, values.into_iter()).unwrap();
         fields.chunk(&URL, 0, (fields.len(), true)).unwrap()
     };
     let (words, addresses) = (chunk_of((0..400).map(word).collect()), chunk_of((400..800).map(url).collect()));
