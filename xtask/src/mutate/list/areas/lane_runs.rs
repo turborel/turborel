@@ -1,6 +1,6 @@
 //! The mutations of a comparison with the empty string judged of a lane
 //! read whole (RULES.md R-TEST-9, D1375): the comparison of each length
-//! with 0, a null's row, and the chunks the lane is read of.
+//! with 0, a null's row judged, and a null's row read.
 
 use super::super::{Mutation, Package};
 
@@ -40,12 +40,12 @@ pub const LANE_RUNS: [Mutation; 3] = [
         unit: &[KEPT],
     },
     Mutation {
-        name: "lane-whole-read-of-the-texts",
+        name: "lane-whole-nulls-dropped",
         package: Package::Core,
-        breaks: "a lane read whole reads the text's own chunks in place of the lane's (RULES.md D1375)",
+        breaks: "a lane read whole gives a null's row the length its slot holds (RULES.md D1375)",
         file: READ,
-        original: "zone_words(lane, reading, (group.lane_key(column), &LENGTH), (from, to))",
-        replacement: "zone_words(lane, reading, (column, &LENGTH), (from, to))",
+        original: "let lengths = Ints::new(units, 0, nulls_of(nulls));",
+        replacement: "let lengths = Ints::new(units, 0, None);",
         integration: &[],
         unit: &[WHOLE],
     },
