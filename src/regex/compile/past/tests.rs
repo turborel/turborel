@@ -51,8 +51,8 @@ const TEXTS: [&str; 11] = [
 /// category, the wildcard without the flag, which leaves out the
 /// newlines past ASCII, a letter whose case has one past ASCII under the
 /// flag `i` (K and the Kelvin sign), and a back-reference tell them
-/// apart. Of q29's pattern the class of the host and the wildcard hold
-/// every one, each character of ASCII none.
+/// apart. Of a pattern of a URL's host the class of the host and the
+/// wildcard hold every one, each character of ASCII none.
 #[test]
 fn which_programs_tell_the_characters_past_ascii_apart() {
     for (n, (pattern, flag)) in PATTERNS.iter().enumerate() {
