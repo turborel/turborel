@@ -4,10 +4,12 @@
 //! of fifteen million values that making was a third of the matching.
 //!
 //! A value's piece is searched for by the portable body of the substring
-//! search kernel (`kernels/portable/find.rs`), eight places at a time; a
-//! batch's values are searched all at once by a database's kernels
-//! (`like/arena.rs`, RULES.md D1119).
+//! search kernel (`kernels/portable/find.rs`), eight places at a time, or
+//! by a database's kernels where a scan judges a value in place (RULES.md
+//! D1358); a batch's values are searched all at once by a database's
+//! kernels (`like/arena.rs`, RULES.md D1119).
 
+use crate::kernels::Kernels;
 use crate::kernels::portable::find::find_bytes;
 
 /// A piece made to be searched for.
@@ -36,6 +38,11 @@ impl Finder {
     /// The first place of `value` that holds the piece, if one does.
     pub(super) fn find(&self, value: &[u8]) -> Option<usize> {
         find_bytes(value, &self.piece)
+    }
+
+    /// As `find`, searched by `kernels` (RULES.md D1358).
+    pub(super) fn find_by(&self, value: &[u8], kernels: &dyn Kernels) -> Option<usize> {
+        kernels.find_bytes(value, &self.piece)
     }
 }
 

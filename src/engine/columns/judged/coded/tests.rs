@@ -293,9 +293,9 @@ fn a_like_gives_way_of_padded_strings_and_malformed_codes() {
     assert!(matches!(chunk.body, Body::Fsst(_)), "coded by symbols");
     let Conjunct::Like { like: within, .. } = like("%mail3%", false) else { panic!("not a LIKE") };
     let (mut stepped, mut out) = (Stepped::default(), vec![5]);
-    assert_eq!(liked_of(&chunk, (0, &within, &mut stepped), (0, 0), &[297, 298], &mut out), Some(()));
+    assert_eq!(liked_of(&chunk, (0, (&within, &crate::kernels::Portable), &mut stepped), (0, 0), &[297, 298], &mut out), Some(()));
     assert_eq!(out, [5, 297], "customer297@mail3, judged before the malformed text");
-    let gave = liked_of(&chunk, (0, &within, &mut stepped), (0, 0), &[297, 298, 299], &mut out);
+    let gave = liked_of(&chunk, (0, (&within, &crate::kernels::Portable), &mut stepped), (0, 0), &[297, 298, 299], &mut out);
     assert_eq!((gave, out.as_slice()), (None, [5, 297, 297].as_slice()), "an escape at the end, a row pushed before it");
     assert!(!or_all(gave, &[297, 298, 299], (2, &mut out)), "a chunk that gave way is not judged, nor the LIKE exactly (D1266)");
     assert_eq!(out, [5, 297, 297, 298, 299], "every row of the chunk, once");
@@ -401,4 +401,48 @@ fn a_sorts_bound_is_never_said_judged_exactly() {
     threshold.raise(&Value::Exact(Decimal::new(99, 0)));
     let set = judgment.judge(&group, (&pages, &mut Prepared::default()), (&TYPES, (0, 2048)), None).unwrap();
     assert_eq!((set.kept.len(), set.exact), (100, 0b10), "the bound judged, the rows up to it kept, and not said");
+}
+
+/// The rows of `these`, each of whose text `text` gives, that `like` keeps.
+fn kept_of(like: &Liked, these: &[u32], text: fn(u32) -> Value) -> Vec<u32> {
+    let keeps = |r: &u32| if let Value::Char(s) = text(*r) { like.keeps(s.as_bytes()) } else { false };
+    these.iter().copied().filter(keeps).collect()
+}
+
+/// Kernels that search as the portable ones do and count their searches.
+#[derive(Default)]
+struct Counted(std::sync::atomic::AtomicUsize);
+
+impl crate::kernels::Kernels for Counted {
+    fn name(&self) -> &'static str {
+        "COUNTED"
+    }
+    fn find_bytes(&self, haystack: &[u8], needle: &[u8]) -> Option<usize> {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        crate::kernels::portable::find::find_bytes(haystack, needle)
+    }
+}
+
+/// Verifies: [X3.135-1986 §5.14 GR4, GR5] (RULES.md D1358) a LIKE and a
+/// NOT LIKE judged of a chunk kept as written, a row at a time, search
+/// each text for the pattern's piece between two `%`s by the kernels
+/// they are given, and keep the rows whose text the predicate is true
+/// of and no null: of a dictionary's chunk and of one not compressed.
+#[test]
+fn a_rows_text_is_searched_by_the_kernels_given() {
+    for (what, compress) in [("a dictionary", true), ("not compressed", false)] {
+        let fields = Fields::of(&URL, (0..400).map(word)).unwrap();
+        let bytes = fields.chunk(&URL, 0, (fields.len(), compress)).unwrap();
+        let chunk = Chunk::parse(&bytes).unwrap();
+        assert!(!matches!(chunk.body, Body::Fsst(_)) && (!compress || matches!(chunk.body, Body::Dictionary { .. })), "{what}");
+        for not in [false, true] {
+            let Conjunct::Like { like: green, .. } = like("%green%", not) else { panic!("not a LIKE") };
+            let (kernels, mut stepped, mut out) = (Counted::default(), Stepped::default(), Vec::new());
+            let these: Vec<u32> = (0..400).step_by(3).collect();
+            assert_eq!(liked_of(&chunk, (0, (&green, &kernels), &mut stepped), (0, 0), &these, &mut out), Some(()));
+            assert_eq!(out, kept_of(&green, &these, word), "{what}, NOT {not}");
+            let searched = kernels.0.load(std::sync::atomic::Ordering::Relaxed);
+            assert_eq!(searched, these.iter().filter(|&&r| !r.is_multiple_of(19)).count(), "{what}: each text not null searched");
+        }
+    }
 }

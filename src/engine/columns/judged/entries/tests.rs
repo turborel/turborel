@@ -105,6 +105,6 @@ fn a_dictionary_of_more_entries_than_rows_asked_is_not_judged_by_them() {
     let every: Vec<u32> = (0..ROWS).collect();
     assert_eq!(liked(&malformed, (&like, &Portable), (0, 0), &every, &mut out), None, "entries out of order");
     let mut stepped = super::super::super::fsst::Stepped::default();
-    let a_row_at_a_time = super::super::coded::liked_of(&malformed, (0, &like, &mut stepped), (0, 0), &every, &mut out);
+    let a_row_at_a_time = super::super::coded::liked_of(&malformed, (0, (&like, &Portable), &mut stepped), (0, 0), &every, &mut out);
     assert_eq!(a_row_at_a_time, None, "nor a row at a time");
 }

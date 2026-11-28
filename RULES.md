@@ -861,6 +861,7 @@ verification approach DO-178C expects (§8).
 | D1341 | A cast of a vector of datetimes chooses its rule once, and drops a fraction by a constant |
 | D1343 | A lengths lane is written of every VARCHAR column, whatever encodes its text |
 | D1357 | A chunk is read by the run that opens it under the one pin and parse that open it |
+| D1358 | A LIKE judged of a text kept as written searches its pieces by the scan's kernels |
 
 ### The project
 
@@ -25747,6 +25748,24 @@ are borrowed of it, no longer copied a run and a conjunct (`judged.rs`).
 No published technique is followed, as none is needed to read a page
 once where it was read twice. What is kept of a chunk is what it was.
 No format changes.
+
+#### D1358. A LIKE judged of a text kept as written searches its pieces by the scan's kernels
+
+D1251 judges a LIKE of a chunk of texts not coded by symbols a row at
+a time, each text's pieces between two `%`s searched for by the
+portable body of the substring search (`like/finder.rs`, D1118), eight
+places a step. The kernels the scan was given (D1119) search 32 or 64
+places a step, and the entries of a dictionary judged at once (D1253)
+were already searched by them. A profile of a LIKE after a selective
+conjunct put a fifth of its time in the portable search of a
+dictionary's rows, which are fewer than its entries.
+
+The row at a time is now searched by the scan's kernels too
+(`Liked::keeps_by`, `Pieces::matches_by`), the portable body still the
+search of a processor that has no other. The kernels follow Muła,
+"SIMD-friendly algorithms for substring searching" (2016), as D1119
+says; this changes only the call. The rows kept are those of the
+portable search, as both find the same first place. No format changes.
 
 ## 2. Project layout
 

@@ -49,6 +49,7 @@ use super::super::sketch::{Verdict, Verdicts};
 use super::super::{Chunk, padding};
 use super::{Against, KEPT_SHARE, Pred, Reach, entries, lengths, sketched, sorted, text_keeps};
 use crate::error::Result;
+use crate::kernels::Kernels;
 use crate::storage::Liked;
 use crate::storage::mask::index;
 use crate::value::DataType;
@@ -158,7 +159,7 @@ pub(super) fn liked<S: Seal>(
         let judged = prepared.with(pages, (pred.column, zone, t), |chunk, _| {
             // A dictionary by its entries, where the rows asked are no fewer (RULES.md D1253).
             Ok(entries::liked(chunk, (like, pages.kernels), (first, from), these, &mut out)
-                .or_else(|| liked_of(chunk, (pred.at, like, &mut stepped), (first, from), these, &mut out)))
+                .or_else(|| liked_of(chunk, (pred.at, (like, pages.kernels), &mut stepped), (first, from), these, &mut out)))
         });
         match judged {
             Ok(judged) => every = or_all(judged, these, (before, &mut out)) && every,
@@ -225,13 +226,14 @@ fn or_all(judged: Option<()>, these: &[u32], (before, out): (usize, &mut Vec<u32
 /// [X3.135-1986 §5.14 GR4]. Texts coded by symbols are matched by the
 /// pattern's machine stepped over their codes, and texts kept as they
 /// were written, each alone, once for the chunk or as a dictionary's
-/// entries, by the pattern's pieces searched for in their octets. None
+/// entries, by the pattern's pieces searched for in their octets by
+/// `kernels` (RULES.md D1358). None
 /// if the chunk holds no texts, or a text's codes or place are
 /// malformed, so it is decoded and raises what is malformed as it would
 /// have.
 pub(super) fn liked_of(
     chunk: &Chunk<'_>,
-    (at, like, stepped): (usize, &Liked, &mut Stepped),
+    (at, (like, kernels), stepped): (usize, (&Liked, &dyn Kernels), &mut Stepped),
     (first, from): (u32, u32),
     these: &[u32],
     out: &mut Vec<u32>,
@@ -249,7 +251,7 @@ pub(super) fn liked_of(
         }
         let kept = match by_steps {
             Some((texts, steps)) => texts.liked(n, steps)? != like.not(),
-            None => like.keeps(chunk.body.whole_field(n)?),
+            None => like.keeps_by(chunk.body.whole_field(n)?, kernels),
         };
         if kept {
             out.push(r);

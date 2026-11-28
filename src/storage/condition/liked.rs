@@ -35,6 +35,12 @@ impl Liked {
         self.pattern.matches(text) != self.not
     }
 
+    /// \[DESIGN\] (RULES.md D1358) As `keeps`, the pattern's pieces
+    /// searched for by `kernels`.
+    pub fn keeps_by(&self, text: &[u8], kernels: &dyn Kernels) -> bool {
+        self.pattern.matches_by(text, kernels) != self.not
+    }
+
     /// \[DESIGN\] (RULES.md D1253) As `keeps`, of each value of the
     /// arena `text`, the `n`th ending at `ends[n]`, the arena searched
     /// at once by `kernels` where the pattern has a piece between two

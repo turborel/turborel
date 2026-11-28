@@ -40,7 +40,7 @@ const TOLD: &str = "logical::pushed::tests::a_like_of_a_constant_pattern_is_told
 
 /// Mechanisms whose removal must fail the requirements of a LIKE judged
 /// on codes.
-pub const LIKE_CODED: [Mutation; 20] = [
+pub const LIKE_CODED: [Mutation; 21] = [
     Mutation {
         name: "like-machine-falls-back-to-start",
         package: Package::Core,
@@ -240,5 +240,15 @@ pub const LIKE_CODED: [Mutation; 20] = [
         replacement: "            .or_else(|| liked(inner, false)),",
         integration: &["coded_likes::a_like_is_judged_by_the_scan_before_other_columns_are_decoded_5_14"],
         unit: &[TOLD],
+    },
+    Mutation {
+        name: "like-row-searched-portably",
+        package: Package::Core,
+        breaks: "a text judged a row at a time is searched by the portable body, not the kernels the scan was given (RULES.md D1358)",
+        file: "src/engine/columns/judged/coded.rs",
+        original: "            None => like.keeps_by(chunk.body.whole_field(n)?, kernels),",
+        replacement: "            None => like.keeps(chunk.body.whole_field(n)?),",
+        integration: &[],
+        unit: &["engine::columns::judged::coded::tests::a_rows_text_is_searched_by_the_kernels_given"],
     },
 ];
