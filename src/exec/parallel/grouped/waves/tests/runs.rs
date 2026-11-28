@@ -63,7 +63,7 @@ fn handed(a: &Session, sql: &str, (morsels, still): (&[usize], bool)) -> Vec<(bo
         let batches = pipeline.morsel_kept(m, (&db, NO_TRANSACTION)).unwrap();
         batches.map(|held| held.map(|(batch, rows)| rows.as_ref().map_or(batch.rows, Sel::len)).unwrap()).sum()
     };
-    let rows: Vec<usize> = morsels.iter().map(|&m| kept(m)).collect();
+    let counts: Vec<usize> = morsels.iter().map(|&m| kept(m)).collect();
     grouping.read = pipeline.batched.as_ref().and_then(|by| read_of(&grouping, by));
     let unpadded = grouping.read.as_ref().map(|by_batch| by_batch.unpadded.clone());
     grouping.seed = grouping.seed.unpadded(&unpadded.expect("grouped by batch"));
@@ -78,7 +78,7 @@ fn handed(a: &Session, sql: &str, (morsels, still): (&[usize], bool)) -> Vec<(bo
         }
         Handed::Parted(made) => (false, made.repeats(), (0..PARTS).map(|p| made.groups_of(p)).sum(), rows),
     };
-    morsels.iter().zip(&rows).map(told).collect()
+    morsels.iter().zip(&counts).map(told).collect()
 }
 
 /// Verifies: [DESIGN] RULES.md D1325, D1260 a morsel's table is judged
@@ -109,16 +109,16 @@ fn morsels_hand_on_their_runs_after_a_table_that_found_no_group_for_its_lookups(
     let by_runs = handed(&a, "SELECT G, U, COUNT(*), SUM(V) FROM R GROUP BY G, U", (&told, false));
     assert_eq!((by_runs[0].0, by_runs[0].1), (false, false), "the first morsel makes a table: {by_runs:?}");
     // Under a fourth of its rows and over a sixth: nearly a group a run.
-    let (groups, rows) = (by_runs[0].2, by_runs[0].3);
-    assert!(groups.saturating_mul(4) < rows && groups.saturating_mul(6) > rows, "a group nearly a run: {by_runs:?}");
+    let (made, taken) = (by_runs[0].2, by_runs[0].3);
+    assert!(made.saturating_mul(4) < taken && made.saturating_mul(6) > taken, "a group nearly a run: {by_runs:?}");
     assert_eq!((by_runs[1].0, by_runs[1].1), (false, true), "handed on: {by_runs:?}");
     assert!(a_fifth((by_runs[1].2, by_runs[1].3)), "an entry a run of five rows: {by_runs:?}");
     let found = handed(&a, "SELECT H, COUNT(*), SUM(V) FROM R GROUP BY H", (&told, false));
-    let groups: Vec<_> = found.iter().map(|&(whole, repeats, groups, _)| (whole, repeats, groups)).collect();
-    assert_eq!(groups, [(false, false, 7), (false, false, 7)], "runs of seven keys are grouped in their morsel");
+    let of_h: Vec<_> = found.iter().map(|&(whole, repeats, made, _)| (whole, repeats, made)).collect();
+    assert_eq!(of_h, [(false, false, 7), (false, false, 7)], "runs of seven keys are grouped in their morsel");
     let by_rows = handed(&a, "SELECT K, COUNT(*), SUM(V) FROM R GROUP BY K", (&told, false));
-    let rows: Vec<_> = by_rows.iter().map(|&(whole, repeats, groups, rows)| (whole, repeats, groups == rows)).collect();
-    assert_eq!(rows, [(false, false, true), (false, true, true)], "no row repeats: handed on a row each: {by_rows:?}");
+    let each: Vec<_> = by_rows.iter().map(|&(whole, repeats, made, taken)| (whole, repeats, made == taken)).collect();
+    assert_eq!(each, [(false, false, true), (false, true, true)], "no row repeats: handed on a row each: {by_rows:?}");
     let long = handed(&a, "SELECT G, COUNT(*), SUM(V) FROM R GROUP BY G", (&told, true));
     assert_eq!((long[0].0, long[0].1), (true, false), "a table of a group a tenth of its rows is handed whole: {long:?}");
     assert_eq!((long[1].0, long[1].1), (false, true), "entries handed on are split among the partitions: {long:?}");
