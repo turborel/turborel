@@ -9,7 +9,9 @@
 //! (D358, D359); a grouping's partitions held in the spill past its
 //! grant, written and read back as they were (D1226); a partition's
 //! groups adopted where they lie (D1300); and integers compared by their
-//! words, a null told apart from the zero in its place (D1274).
+//! words, a null told apart from the zero in its place (D1274); exact
+//! numbers of scale 0 hashed as they are, and units within 64 bits
+//! normalized in 64 bits (D1351).
 
 use super::super::{Mutation, Package};
 
@@ -23,6 +25,9 @@ const FEW_MANY: &str = "parallel::groupings_of_few_then_many_groups_come_as_alon
 
 /// EXCEPT and INTERSECT against a model of their counts.
 const SET_COUNTS: &str = "set_tables::set_operations_keep_what_their_counts_say";
+
+/// Exact numbers hashed as their normalized forms (RULES.md D1351).
+const NORMALIZED: &str = "exec::table::tests::an_exact_number_hashes_as_its_normalized_form";
 
 /// The columns of states against their accumulators.
 const STATES: &str = "exec::table::states::tests::columns_of_states_are_their_accumulators";
@@ -63,7 +68,7 @@ const WIDE_FIRST: &str = "exec::parallel::grouped::waves::tests::the_first_rows_
 const WIDE_READ: &str = "exec::parallel::grouped::waves::tests::a_partition_goes_wide_only_where_its_groups_are_read_as_they_lie";
 
 /// Mechanisms whose removal must fail the table's requirements.
-pub const GROUP_TABLE: [Mutation; 50] = [
+pub const GROUP_TABLE: [Mutation; 52] = [
     Mutation {
         name: "group-table-texts-untrimmed",
         package: Package::Core,
@@ -83,6 +88,26 @@ pub const GROUP_TABLE: [Mutation; 50] = [
         replacement: "        if let (_, Ok(integer)) = (scale, i64::try_from(units)) {",
         integration: &[],
         unit: &["exec::table::tests::keys_hash_alike_in_any_vector"],
+    },
+    Mutation {
+        name: "group-table-exact-scale-kept",
+        package: Package::Core,
+        breaks: "an exact number of a scale past 0 is hashed by its normalized form, not as it is (RULES.md D1351)",
+        file: "src/exec/table/hash.rs",
+        original: "    if scale == 0 {\n        return (units, 0);\n    }",
+        replacement: "    if scale < u32::MAX {\n        return (units, scale);\n    }",
+        integration: &[],
+        unit: &[NORMALIZED],
+    },
+    Mutation {
+        name: "group-table-exact-word-zeros-kept",
+        package: Package::Core,
+        breaks: "units within 64 bits lose each trailing zero below the point (RULES.md D1351)",
+        file: "src/exec/table/hash.rs",
+        original: "    while scale > 0 && word % 10_i64 == 0 {",
+        replacement: "    while scale > 0 && word % 100_i64 == 0 {",
+        integration: &[],
+        unit: &[NORMALIZED],
     },
     Mutation {
         name: "group-table-never-keyed",
