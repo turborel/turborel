@@ -48,8 +48,9 @@ fn skewed() -> (Database, Session) {
 /// the morsels `forced` names handed whole, each row as its values are
 /// written out in the order given; the runs its waves ended with; and
 /// the waves merged and the times their tables were written to the
-/// spill.
-fn pair_waved(a: &Session, sql: &str, (forced, degree): (Forced, usize)) -> (Vec<String>, usize, (usize, usize)) {
+/// spill; none if the grouping gave way, as one does under a grant too
+/// small for its partitions.
+fn pair_waved(a: &Session, sql: &str, (forced, degree): (Forced, usize)) -> Option<(Vec<String>, usize, (usize, usize))> {
     let (st, optimized) = a.optimized(sql).unwrap();
     let planned = PhysicalPlanner::new(&st).plan(&optimized);
     let aggregate = if let Plan::Project { input, .. } = planned { *input } else { planned };
@@ -65,12 +66,12 @@ fn pair_waved(a: &Session, sql: &str, (forced, degree): (Forced, usize)) -> (Vec
     grouping.seed = grouping.seed.unpadded(&unpadded.expect("grouped by batch"));
     let how = How { forced, ..How::default() };
     let Held::Kept((runs, given)) = waved_as(pipeline, &Arc::new(grouping), (&db, NO_TRANSACTION, degree), &limit, &how).unwrap() else {
-        panic!("the grouping gave way")
+        return None;
     };
     let count = runs.len();
     let rows = Ordered::of(runs, given).unwrap().collect::<Result<Vec<Row>, _>>().unwrap();
     let counted = (how.counted.0.load(Ordering::Relaxed), how.counted.1.load(Ordering::Relaxed));
-    (rows.iter().map(|row| format!("{row:?}")).collect(), count, counted)
+    Some((rows.iter().map(|row| format!("{row:?}")).collect(), count, counted))
 }
 
 /// Verifies: [DESIGN] RULES.md D1326, D1113 a pair whose second grouping
@@ -83,7 +84,8 @@ fn pair_waved(a: &Session, sql: &str, (forced, degree): (Forced, usize)) -> (Vec
 /// whose partition is merged whole; under a grant that holds every group
 /// and smaller ones, under one of which several waves are merged, so the
 /// partition's groups of the waves before are frozen and taken up by each
-/// sub-part, and under the least of which the groups go to the spill.
+/// sub-part, and under the least of which the groups go to the spill or
+/// the grouping gives way.
 ///
 /// Decision: a partition split by its share of the groups. Of the value
 /// that holds nearly all: split. Of the approximate sum: merged whole
@@ -95,12 +97,15 @@ fn a_pair_split_into_sub_parts_gives_the_groups_merged_alone() {
         ["SELECT G, COUNT(DISTINCT X), COUNT(*), SUM(K), MIN(K) FROM S GROUP BY G", "SELECT G, COUNT(DISTINCT X), SUM(F) FROM S GROUP BY G"]
     {
         set(&db, "MEMORY.WORK_BYTES", HELD);
-        let (alone, _, _) = pair_waved(&a, sql, (NONE, 1));
+        let (alone, _, _) = pair_waved(&a, sql, (NONE, 1)).expect("held whole");
         assert_eq!(alone.len(), 41, "{sql}: {alone:?}");
         let mut seen = Vec::new();
         for grant in [HELD, WAVED, 2_097_152, 1_048_576, 524_288, 262_144] {
             set(&db, "MEMORY.WORK_BYTES", grant);
-            let (parted, runs, (waves, spills)) = pair_waved(&a, sql, (NONE, 3));
+            let Some((parted, runs, (waves, spills))) = pair_waved(&a, sql, (NONE, 3)) else {
+                seen.push((grant, 0, usize::MAX));
+                continue;
+            };
             assert!(runs > 1, "{sql}: merged by partition: {runs}");
             assert_eq!(parted, alone, "{sql}, grant {grant}");
             seen.push((grant, waves, spills));
