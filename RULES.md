@@ -857,6 +857,7 @@ verification approach DO-178C expects (§8).
 | D1321 | An older row version lost is told with what the store knew |
 | D1322 | An index filled beside writers reads no version before its table's last collection |
 | D1323 | A grouping looks up the first row alone of rows of one key that come one after another |
+| D1329 | Read-ahead finds a page in the pool by its hint |
 | D1330 | A memo of codes made anew hashes its run's entries in one pass, where they are no more than the rows given |
 | D1341 | A cast of a vector of datetimes chooses its rule once, and drops a fraction by a constant |
 
@@ -25438,6 +25439,7 @@ INFORMATION_SCHEMA.COLUMN_STORAGE shows a lane's chunks as rows of
 their column with the encoding LENGTHS, so what the lanes take is read
 there (D1165). A group's pages include its lanes', so they are freed
 with it.
+
 #### D1320. A field or a cast of datetimes is computed over a vector's microseconds
 
 EXTRACT of a field of a time or timestamp without time zone reads the
@@ -25548,6 +25550,7 @@ reader could read before it is collected, and collection has reported
 each removed, so the index needs no entry for it. The clock keeps its 0,
 which only makes a collection collect less. A scan's pruning of index
 entries keeps the highest horizon it has read, not the last.
+
 #### D1323. A grouping looks up the first row alone of rows of one key that come one after another
 
 A table of groups took every row by its key's hash and a probe of its
@@ -25609,6 +25612,31 @@ a count of distinct values among them, under WHERE and HAVING, of both
 stores, and counts the rows each group took. One of them groups by a
 text the column store gives as codes, in runs, on one thread, which
 fails where runs are followed of rows taken by their codes.
+
+#### D1329. Read-ahead finds a page in the pool by its hint
+
+A scan of frozen groups asks the pool to read ahead the pages it is
+about to read (D30), and the pool first asks of each whether it holds
+the page already. It answered from the page table of the page's shard,
+locked shared. Of a table the pool holds whole every answer is yes, so
+every thread of a scan run in parallel took a shard's lock a page to
+learn nothing, the lock's word passed from one processor to the next.
+
+The pool keeps a hint a page, a word read without a lock that names the
+frame the page was last found in, and a read of a page goes by it
+(`disk/buffer/hits.rs`). Read-ahead now asks the hint first
+(`BufferPool::hinted`, `pool/ahead.rs`). If the frame it names holds the
+page, the page is in the pool and nothing is locked. A page its hint
+does not vouch for is asked of the map as before, so a page in the pool
+whose hint another page's has written over is still found.
+
+The hint's answer is a guess. The frame may be taken for another page
+the moment after, and a frame's key is two words read one after the
+other. Read-ahead is advice, so a guess is enough. A page wrongly taken
+to be in the pool is read by the scan itself when it comes to it, and
+one wrongly taken to be absent is asked of the map. Nothing that reads
+a page's content goes by this answer.
+
 #### D1330. A memo of codes made anew hashes its run's entries in one pass, where they are no more than the rows given
 
 A grouping whose key's columns are all codes of dictionaries takes a
