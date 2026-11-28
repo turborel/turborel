@@ -25884,7 +25884,12 @@ and nothing stored or sent changes. A unit test splits a partition of
 morsels and of a frozen table into 1, 2, 4 and 8 sub-parts and shows
 their tables hold the partition's groups, each once, with its states
 and first row. A unit test shows which partitions are split and into
-how many sub-parts. An integration test compares a count of distinct
+how many sub-parts. A unit test of the waves runs a pair one value of
+whose second grouping holds nearly every group of the first, by
+partition on three threads, with a count, an exact sum and least, and
+an approximate sum, under a grant that holds every group and one under
+which several waves are merged, and compares its groups with those
+merged on the statement's thread alone. An integration test compares a count of distinct
 values by a key nine rows in ten of which hold one value, beside other
 set functions, under HAVING, under a sort that asks for its first rows,
 by two columns and beside an approximate sum, in parallel, with the

@@ -1,0 +1,106 @@
+//! Unit tests of a pair's partitions merged a sub-part at a time in the
+//! last wave (RULES.md D1326).
+
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+
+use super::super::super::super::pipeline::Pipeline;
+use super::super::super::super::{Held, Limit};
+use super::super::super::regrouped::Outer;
+use super::super::super::{Ordered, grouping_of, read_of};
+use super::super::{Forced, How, waved_as};
+use super::{EVERY, HELD, NONE, WAVED, set};
+use crate::db::{Database, Session};
+use crate::exec::Db;
+use crate::physical::{PhysicalPlanner, Plan};
+use crate::storage::Row;
+use crate::txn::NO_TRANSACTION;
+
+/// Rows of S.
+const ROWS: i64 = 24_000;
+
+/// S, kept by column, of `ROWS` rows in morsels of 1,000: G is 0 in nine
+/// rows of ten and else one of 40 values, X a value of its own every
+/// third row, so nearly every group of G and X is of G 0.
+fn skewed() -> (Database, Session) {
+    let db = Database::new();
+    db.schema(
+        "CREATE SCHEMA AUTHORIZATION A
+           CREATE TABLE S (K INTEGER NOT NULL, G INTEGER NOT NULL, X INTEGER NOT NULL, F DOUBLE PRECISION NOT NULL)
+             USING columnstore",
+    )
+    .unwrap();
+    let a = db.session("A");
+    for first in (0..ROWS).step_by(1000) {
+        let g = |k: i64| if k % 10 == 3 { 1 + (k / 10) % 40 } else { 0 };
+        let values: Vec<String> = (first..first.saturating_add(1000)).map(|k| format!("({k}, {}, {}, {k}.1E0)", g(k), k / 3)).collect();
+        a.run(&format!("INSERT INTO S VALUES {}", values.join(", "))).unwrap();
+    }
+    a.commit().unwrap();
+    db.maintain().unwrap();
+    set(&db, "EXECUTOR.MORSEL_ROWS", 1000);
+    set(&db, "EXECUTOR.WORKERS", 3);
+    (db, a)
+}
+
+/// The groups of `sql`, a pair of groupings of S, on three threads, the
+/// morsels `forced` names handed whole, each row as its values are
+/// written out in the order given; the runs its waves ended with; and
+/// the waves merged and the times their tables were written to the
+/// spill.
+fn pair_waved(a: &Session, sql: &str, forced: Forced) -> (Vec<String>, usize, (usize, usize)) {
+    let (st, optimized) = a.optimized(sql).unwrap();
+    let planned = PhysicalPlanner::new(&st).plan(&optimized);
+    let aggregate = if let Plan::Project { input, .. } = planned { *input } else { planned };
+    let aggregate = if let Plan::Parallel(part) = aggregate { part.input } else { aggregate };
+    let db = Db::of(&st);
+    let (outer, first) = Outer::of(&aggregate).expect("a pair of groupings");
+    let (mut grouping, read) = grouping_of(first, (None, Some(outer)), st.functions.seed().clone()).unwrap();
+    let limit = Limit::of(&db);
+    let Held::Kept(pipeline) = Pipeline::told(read, (&db, NO_TRANSACTION), &limit, &[]).unwrap() else { panic!("the pipeline gave way") };
+    assert!(pipeline.count() > 20, "many morsels: {}", pipeline.count());
+    grouping.read = pipeline.batched.as_ref().and_then(|by| read_of(&grouping, by));
+    let unpadded = grouping.read.as_ref().map(|by_batch| by_batch.unpadded.clone());
+    grouping.seed = grouping.seed.unpadded(&unpadded.expect("grouped by batch"));
+    let how = How { forced, ..How::default() };
+    let Held::Kept((runs, given)) = waved_as(pipeline, &Arc::new(grouping), (&db, NO_TRANSACTION, 3), &limit, &how).unwrap() else {
+        panic!("the grouping gave way")
+    };
+    let count = runs.len();
+    let rows = Ordered::of(runs, given).unwrap().collect::<Result<Vec<Row>, _>>().unwrap();
+    let counted = (how.counted.0.load(Ordering::Relaxed), how.counted.1.load(Ordering::Relaxed));
+    (rows.iter().map(|row| format!("{row:?}")).collect(), count, counted)
+}
+
+/// Verifies: [DESIGN] RULES.md D1326, D1113 a pair whose second grouping
+/// one value of holds nearly every group of the first gives, its
+/// partitions merged on three threads and the partition of that value
+/// merged and grouped again a sub-part at a time, the groups, their order
+/// and each set function's value it gives merged on the statement's
+/// thread alone: of a count of distinct values beside COUNT(\*), an
+/// exact sum and the least of a column, and beside an approximate sum,
+/// whose partition is merged whole; under a grant that holds every group
+/// and one under which several waves are merged, so the partition's
+/// groups of the waves before are frozen and taken up by each sub-part.
+///
+/// Decision: a partition split by its share of the groups. Of the value
+/// that holds nearly all: split. Of the approximate sum: merged whole
+/// (the set function alone differs).
+#[test]
+fn a_pair_split_into_sub_parts_gives_the_groups_merged_alone() {
+    let (db, a) = skewed();
+    for sql in
+        ["SELECT G, COUNT(DISTINCT X), COUNT(*), SUM(K), MIN(K) FROM S GROUP BY G", "SELECT G, COUNT(DISTINCT X), SUM(F) FROM S GROUP BY G"]
+    {
+        set(&db, "MEMORY.WORK_BYTES", HELD);
+        let (alone, one, _) = pair_waved(&a, sql, EVERY);
+        assert_eq!((one, alone.len()), (1, 41), "{sql}: merged on the statement's thread alone: {alone:?}");
+        for grant in [HELD, WAVED] {
+            set(&db, "MEMORY.WORK_BYTES", grant);
+            let (parted, runs, (waves, spills)) = pair_waved(&a, sql, NONE);
+            assert!(runs > 1, "{sql}: merged by partition: {runs}");
+            assert_eq!(parted, alone, "{sql}, grant {grant}");
+            assert!(grant == HELD || (waves > 0 && spills == 0), "{sql}: {waves} waves, {spills} spills of grant {grant}");
+        }
+    }
+}

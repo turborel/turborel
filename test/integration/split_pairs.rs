@@ -33,7 +33,7 @@ fn table() -> (Database, Session) {
             let g = if k % 97 == 5 {
                 "NULL".to_owned()
             } else if k % 10 == 3 {
-                (1 + k % 40).to_string()
+                (1 + (k / 10) % 40).to_string()
             } else {
                 "0".to_owned()
             };

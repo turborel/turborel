@@ -24,8 +24,8 @@ const SUB_PARTS: &str = "exec::table::made::split::tests::a_partitions_sub_parts
 /// A partition past a thread's share is split.
 const UNITS: &str = "exec::parallel::grouped::waves::split::tests::a_partition_past_a_threads_share_is_split_into_sub_parts";
 
-/// Counts of distinct values of a skewed key are the plan's.
-const SKEWED: &str = "split_pairs::counts_of_distinct_values_of_a_skewed_key_are_the_plans";
+/// A pair split into sub-parts gives the groups merged alone.
+const MERGED_ALONE: &str = "exec::parallel::grouped::waves::tests::split::a_pair_split_into_sub_parts_gives_the_groups_merged_alone";
 
 /// Mechanisms whose removal must fail the requirements of a partition
 /// split into sub-parts.
@@ -57,8 +57,8 @@ pub const SPLIT_PAIRS: [Mutation; 6] = [
         file: REGROUPED,
         original: "            table.absorb_whole(&made)?;",
         replacement: "            drop(made);",
-        integration: &[SKEWED],
-        unit: &[],
+        integration: &[],
+        unit: &[MERGED_ALONE],
     },
     Mutation {
         name: "every-set-function-merged-in-any-order",
@@ -67,8 +67,8 @@ pub const SPLIT_PAIRS: [Mutation; 6] = [
         file: ANY_ORDER,
         original: "matches!(column, Some(Typed::Count(_) | Typed::Exact(_)))",
         replacement: "column.is_some()",
-        integration: &[SKEWED],
-        unit: &[],
+        integration: &[],
+        unit: &[MERGED_ALONE],
     },
     Mutation {
         name: "sub-part-forgets-the-frozen-groups",
@@ -77,8 +77,8 @@ pub const SPLIT_PAIRS: [Mutation; 6] = [
         file: WAVE,
         original: "        table.absorb_sub(made, None, sub)?;",
         replacement: "        let _ = (made, sub);",
-        integration: &[SKEWED],
-        unit: &[],
+        integration: &[],
+        unit: &[MERGED_ALONE],
     },
     Mutation {
         name: "split-partition-not-put-in-order",
@@ -87,7 +87,7 @@ pub const SPLIT_PAIRS: [Mutation; 6] = [
         file: WAVE,
         original: "    rows.sort_unstable_by_key(|row| row.0);",
         replacement: "    let _ = &mut rows;",
-        integration: &[SKEWED],
-        unit: &[],
+        integration: &[],
+        unit: &[MERGED_ALONE],
     },
 ];
