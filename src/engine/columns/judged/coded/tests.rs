@@ -286,7 +286,7 @@ fn a_like_gives_way_of_padded_strings_and_malformed_codes() {
     assert_eq!((decoded, prepared.stepped.made), (0, 0), "nothing decoded, no steps made");
     let texts: Vec<Value> = (0..300_u32).map(|k| Value::Char(format!("customer{k}@mail{}.example.com", k % 7).into())).collect();
     let fields = Fields::of(&URL, texts.iter().cloned()).unwrap();
-    let mut bytes = fields.chunk(&URL, 0, (fields.len(), true)).unwrap();
+    let mut bytes = fields.alone(&URL, 0, (fields.len(), true)).unwrap();
     let last = bytes.len() - 1;
     bytes[last] = 255;
     let chunk = Chunk::parse(&bytes).unwrap();
@@ -495,5 +495,60 @@ fn a_coded_text_is_skipped_by_the_kernels_given() {
         assert_eq!(out, kept_of(&within, &these, customer), "NOT {not}");
         let texts = these.iter().filter(|&&r| !r.is_multiple_of(19)).count();
         assert!(kernels.0.load(std::sync::atomic::Ordering::Relaxed) >= texts, "each text skipped");
+    }
+}
+
+/// What each of `conjuncts`, alone, kept of each run of `group`, the
+/// columns decoded to judge it, and the tables of steps made.
+fn said(conjuncts: &[Conjunct], group: &Group, pages: &Pages<'_, Plain>) -> Vec<(Vec<Vec<u32>>, usize, usize)> {
+    let judge = |conjunct: &Conjunct| {
+        let judgment = Judgment::of(Some(&Conjunction(vec![conjunct.clone()])), &TYPES);
+        let (kept, decoded, prepared) = judged(&judgment, group, pages, &TYPES);
+        (kept, decoded, prepared.stepped.made)
+    };
+    conjuncts.iter().map(judge).collect()
+}
+
+/// Verifies: [X3.135-1986 §5.14 GR5] [ISO/IEC 9075-2:2023 §4.3.2]
+/// (RULES.md D1342, D1251, D360, D1183) a LIKE, a NOT LIKE and
+/// comparisons, padded and by octets, are judged in place of a group
+/// whose chunks are coded by its table of up to 255 symbols, keeping the
+/// rows the predicate is true of and decoding no column; of the same
+/// group with every other chunk written again as before, each holding a
+/// table of 64 symbols, they keep the same rows, each chunk judged by
+/// the table it is coded by; and of the group with every chunk so, the
+/// same again, a LIKE's steps then made once, as its chunks' own tables
+/// are of the same symbols.
+#[test]
+fn likes_and_compares_are_judged_of_chunks_written_before_and_after() {
+    let (pool, file) = file();
+    let pages = pages(&pool, file, true);
+    let (group, rows) = group(&pages, &TYPES, url);
+    assert!(group.zones(1).unwrap().unwrap().len() > 8, "many chunks");
+    let texts: Vec<Value> = rows.iter().map(|r| r[1].clone()).collect();
+    let against = |op: CompOp, text: &str| {
+        Conjunct::Condition(Condition { columns: vec![1], probe: Probe::Compare { op, value: Value::Char(text.into()) } })
+    };
+    let conjuncts = [
+        like("%site12%", false),
+        like("http://site1%", true),
+        against(CompOp::Gt, "http://site298"),
+        against(CompOp::Eq, "http://site119.example/page4729"),
+        Conjunct::Unpadded { column: 1, op: CompOp::Le, octets: b"http://often.example/".to_vec() },
+    ];
+    let new = said(&conjuncts, &group, &pages);
+    for ((kept, decoded, made), conjunct) in new.iter().zip(&conjuncts) {
+        let wanted = expected(&rows, &|row| conjunct.matches_key(&[&row[1]]));
+        kept_as_wanted(kept, &wanted, false, &format!("{conjunct:?}"));
+        assert!(wanted.iter().any(|run| !run.is_empty()), "{conjunct:?} keeps a row");
+        assert_eq!((*decoded, *made <= 1), (0, true), "{conjunct:?}: nothing decoded, steps made once at most");
+    }
+    group.write_before(&pages, (1, &URL), &texts, |n| n % 2 == 1).unwrap();
+    for ((kept, decoded, _), (wanted, ..)) in said(&conjuncts, &group, &pages).iter().zip(&new) {
+        assert_eq!((kept, *decoded), (wanted, 0), "every other chunk by a table of its own");
+    }
+    group.write_before(&pages, (1, &URL), &texts, |_| true).unwrap();
+    for ((kept, decoded, made), (wanted, _, steps)) in said(&conjuncts, &group, &pages).iter().zip(&new) {
+        assert_eq!((kept, *decoded, made), (wanted, 0, steps), "every chunk by a table of its own");
     }
 }

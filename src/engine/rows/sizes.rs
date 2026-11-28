@@ -9,7 +9,9 @@
 //! Of each column, if asked, the chunks of each encoding, each chunk's
 //! kind and bytes read from the chunk itself (`columns/encoded.rs`), so
 //! every group shows them, whichever build wrote it: the rows they hold,
-//! their bytes and the bytes of the pages they take; and of the rows of
+//! their bytes and the bytes of the pages they take, and with the bytes
+//! of chunks coded by a table of symbols their group's table, once a
+//! group (RULES.md D1342); and of the rows of
 //! its tree their number, no bytes: a tree keeps each row whole, so no
 //! column of it takes bytes of its own, and the tree's are the table's.
 //!
@@ -19,9 +21,8 @@
 use std::collections::BTreeMap;
 
 use super::RowTable;
-use crate::engine::columns::group::{Group, Pages, Zone};
-use crate::engine::columns::kind_name;
-use crate::engine::rows::sealing::Sealing;
+use crate::engine::columns::group::{Group, Pages, Seal, Zone};
+use crate::engine::columns::{coded_name, kind_name};
 use crate::error::Result;
 use crate::storage::{ColumnSizes, TableSizes, TableStorage};
 
@@ -33,7 +34,7 @@ impl RowTable {
         let (_, page) = self.pool.page_count(self.file).ok()?;
         let page = u64::try_from(page).ok()?;
         let mut frozen = 0_u64;
-        let mut held: BTreeMap<(usize, Option<&'static str>), ColumnSizes> = BTreeMap::new();
+        let mut held = Held::new();
         for entry in &directory.groups {
             // Read for every column and held by none (RULES.md D1314).
             let group = self.group_passed(entry).ok()?;
@@ -64,20 +65,23 @@ impl RowTable {
     }
 }
 
-/// Adds the chunks of the column at `column` of `group` to what `held`
-/// holds of each encoding (`add`), then those of its lengths lane, shown
-/// apart (RULES.md D1319). None if a chunk cannot be read.
-fn add_column(
-    held: &mut BTreeMap<(usize, Option<&'static str>), ColumnSizes>,
-    (group, column): (&Group, usize),
-    (pages, page): (&Pages<'_, Sealing>, u64),
-) -> Option<()> {
+/// What is held of each column's chunks of each encoding, by the column's
+/// place and the encoding's name.
+type Held = BTreeMap<(usize, Option<&'static str>), ColumnSizes>;
+
+/// Adds to `columns` the chunks of the column at `column` of `group`,
+/// each by its encoding (`add`), then those of its lengths lane, shown
+/// apart (RULES.md D1319), and the table of symbols the group holds of
+/// the column, once (`add_table`). None if a chunk cannot be read, or
+/// its header was read without the column.
+fn add_column<S: Seal>(columns: &mut Held, (group, column): (&Group, usize), (pages, page): (&Pages<'_, S>, u64)) -> Option<()> {
     for zone in group.zones(column).ok()?.unwrap_or_default() {
-        add(held, (column, zone, None), (pages, page)).ok()?;
+        add(columns, (column, zone, None), (pages, page)).ok()?;
     }
     for zone in group.lane(column).unwrap_or_default() {
-        add(held, (column, zone, Some(LENGTHS)), (pages, page)).ok()?;
+        add(columns, (column, zone, Some(LENGTHS)), (pages, page)).ok()?;
     }
+    add_table(columns, column, group.table_bytes(column));
     Some(())
 }
 
@@ -94,10 +98,10 @@ const LENGTHS: &str = "LENGTHS";
 /// # Errors
 ///
 /// As `Pages::with_run`.
-fn add(
-    columns: &mut BTreeMap<(usize, Option<&'static str>), ColumnSizes>,
+fn add<S: Seal>(
+    columns: &mut Held,
     (column, zone, lane): (usize, &Zone, Option<&'static str>),
-    (pages, page): (&Pages<'_, Sealing>, u64),
+    (pages, page): (&Pages<'_, S>, u64),
 ) -> Result<()> {
     let (kind, bytes) = pages.with_run(&zone.run, |chunk| Ok((chunk.first().copied(), chunk.len())))?;
     let encoding = lane.or_else(|| kind.and_then(kind_name));
@@ -115,6 +119,28 @@ fn add(
     let taken = if zone.run.len == 0 { page } else { u64::from(zone.run.len) };
     sizes.page_bytes = sizes.page_bytes.and_then(|n| within(n.checked_add(taken)));
     Ok(())
+}
+
+/// \[DESIGN\] (RULES.md D1342) Adds the `bytes` of the table of symbols a
+/// group holds of the column at `column`, if any, to the bytes of the
+/// encoding its chunks coded by it show: the table is theirs, written
+/// once a group in its header, so their bytes without it would read a
+/// table a group short. The header's pages are no column's, so the bytes
+/// of pages gain nothing.
+fn add_table(columns: &mut Held, column: usize, bytes: usize) {
+    if bytes == 0 {
+        return;
+    }
+    let encoding = coded_name();
+    let sizes = columns.entry((column, encoding)).or_insert(ColumnSizes {
+        column,
+        encoding,
+        chunks: Some(0),
+        rows: 0,
+        bytes: Some(0),
+        page_bytes: Some(0),
+    });
+    sizes.bytes = sizes.bytes.and_then(|n| within(n.checked_add(u64::try_from(bytes).ok()?)));
 }
 
 /// `n`, if a count (`BIGINT`) holds it.

@@ -12,7 +12,7 @@ const TEXT: DataType = DataType::varying(200);
 /// The chunk of `values`, compressed if `compress`, of the kind `kind`.
 fn chunk_of(values: &[Value], compress: bool, kind: u8) -> Vec<u8> {
     let fields = Fields::of(&TEXT, values.iter().cloned()).unwrap();
-    let bytes = fields.chunk(&TEXT, 0, (values.len(), compress)).unwrap();
+    let bytes = fields.alone(&TEXT, 0, (values.len(), compress)).unwrap();
     assert_eq!(bytes.first(), Some(&kind));
     bytes
 }
@@ -98,7 +98,9 @@ fn a_chunk_that_cannot_be_measured_gives_none() {
     assert_eq!(octets(&dictionary, &[1, 30]), None, "and of rows of its first entries each read alone");
     let alike: Vec<Value> =
         (0..200_usize).map(|n| Value::Char(format!("http://site{}.example/page{}", n % 30, n * 7919 % 5000).into())).collect();
-    let mut symbols = chunk_of(&alike, true, FSST);
+    // A table of 64 symbols, as a chunk held its own, so 200 is of none.
+    let mut symbols = Fields::of(&TEXT, alike.iter().cloned()).unwrap().before(&TEXT, 0, (alike.len(), true)).unwrap();
+    assert_eq!(symbols.first(), Some(&FSST));
     // Two, so the last is a code whether or not an escape came before them.
     let last = symbols.len() - 2;
     symbols[last..].copy_from_slice(&[200, 200]);

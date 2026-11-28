@@ -38,7 +38,7 @@ pub mod scan;
 pub mod sketch;
 mod texts;
 
-pub(crate) use encoded::kind_name;
+pub(crate) use encoded::{coded_name, kind_name};
 pub use fields::Fields;
 pub(crate) use packed::unpack_words;
 
@@ -47,7 +47,7 @@ use crate::storage::Mask;
 use crate::value::{CharUnits, DataType, Value};
 
 use encoded::Body;
-use fsst::Symbols;
+use fsst::{Symbols, Tables};
 
 /// Bytes of a count, a width or an offset.
 const WORD: usize = 4;
@@ -97,28 +97,41 @@ impl<'a> Chunk<'a> {
     ///
     /// SQLCODE -916 if they are not one.
     pub fn parse(bytes: &'a [u8]) -> Result<Chunk<'a>> {
-        Chunk::parse_with(bytes, None)
+        Chunk::parse_with(bytes, Tables::default())
     }
 
-    /// The chunk `bytes` hold, of texts coded by `table` if given, with the
-    /// bytes it takes, read of the same bytes before (`prepared.rs`).
+    /// \[DESIGN\] (RULES.md D1342) The chunk `bytes` hold, that `zone`
+    /// describes: of texts coded by their group's table of symbols, by the
+    /// one the zone holds.
     ///
     /// # Errors
     ///
-    /// SQLCODE -916 if they are not one.
-    fn parse_with(bytes: &'a [u8], table: Option<(&'a Symbols, usize)>) -> Result<Chunk<'a>> {
+    /// SQLCODE -916 if they are not one, or its texts are coded by a
+    /// table its group does not hold.
+    pub fn parse_of(bytes: &'a [u8], zone: &'a group::Zone) -> Result<Chunk<'a>> {
+        Chunk::parse_with(bytes, Tables { group: zone.table.as_ref(), own: None })
+    }
+
+    /// The chunk `bytes` hold, of texts coded by one of `tables`: its
+    /// group's, or its own with the bytes it takes, read of the same
+    /// bytes before (`prepared.rs`).
+    ///
+    /// # Errors
+    ///
+    /// As `parse_of`.
+    fn parse_with(bytes: &'a [u8], tables: Tables<'a>) -> Result<Chunk<'a>> {
         let kind = bytes.first().copied().ok_or_else(|| corrupt("it is empty"))?;
         let count = read_word(bytes, 1)?;
         let nulls_end = HEADER.checked_add(nulls_len(count)).ok_or_else(|| corrupt("its count is too large"))?;
         let nulls = bytes.get(HEADER..nulls_end).ok_or_else(|| corrupt("it is too short"))?;
-        Ok(Chunk { count, nulls, body: encoded::body(kind, count, (bytes, nulls_end), table)? })
+        Ok(Chunk { count, nulls, body: encoded::body(kind, count, (bytes, nulls_end), tables)? })
     }
 
-    /// Of texts coded by a table of symbols, the table and the bytes it
-    /// takes, to give when its bytes are parsed again.
+    /// Of texts coded by a table of symbols of the chunk's own, the table
+    /// and the bytes it takes, to give when its bytes are parsed again.
     fn table(&self) -> Option<(Box<Symbols>, usize)> {
         match &self.body {
-            Body::Fsst(coded) => Some(coded.table()),
+            Body::Fsst(coded) => coded.table(),
             Body::Fixed { .. }
             | Body::Varying { .. }
             | Body::Constant { .. }
@@ -207,21 +220,42 @@ impl<'a> Chunk<'a> {
     /// where each run among positions `from` to `to` ends, past `base`,
     /// pushed to `ends`, of one reading (`encoded::Body::ints_ending`):
     /// whether its encoding keeps its values so, nothing pushed if not;
-    /// none if they are not there.
+    /// none if they are not there. Its runs are unpacked into `unpacked`
+    /// (`runs::Unpacked`, RULES.md D1315).
     pub(super) fn ints_ending(
         &self,
         (from, to): (usize, usize),
         (units, nulls): (&mut Vec<i64>, &mut Mask),
         (ends, base): (&mut Vec<usize>, usize),
+        unpacked: &mut runs::Unpacked,
     ) -> Option<bool> {
         if to > self.count || from > to {
             return None;
         }
-        let ran = self.body.ints_ending((from, to), units, (ends, base))?;
+        let ran = self.body.ints_ending((from, to), units, (ends, base), unpacked)?;
         if ran {
             self.nulls_of((from, to), nulls);
         }
         Some(ran)
+    }
+
+    /// \[DESIGN\] (RULES.md D1340) Of runs, its values at `positions`,
+    /// which ascend from `low` to `high`, pushed to `units`, and whether
+    /// each is null to `nulls`, the runs they span unpacked into
+    /// `unpacked` where they are dense among them (`Runs::ints_at`):
+    /// whether its encoding keeps its values as runs, nothing pushed if
+    /// not; none if they are not there.
+    pub(super) fn ints_among(
+        &self,
+        positions: impl ExactSizeIterator<Item = usize> + Clone,
+        (low, high): (usize, usize),
+        (units, nulls): (&mut Vec<i64>, &mut Mask),
+        unpacked: &mut runs::Unpacked,
+    ) -> Option<bool> {
+        let Body::Runs(runs) = &self.body else { return Some(false) };
+        runs.ints_at(positions.clone(), (low, high), units, unpacked)?;
+        positions.for_each(|p| nulls.push(self.is_null(p)));
+        Some(true)
     }
 
     /// Its `n`th value, of type `t`.

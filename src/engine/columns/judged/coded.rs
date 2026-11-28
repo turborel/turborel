@@ -240,7 +240,7 @@ pub(super) fn liked_of(
     out: &mut Vec<u32>,
 ) -> Option<()> {
     let by_steps = match &chunk.body {
-        Body::Fsst(texts) => Some((texts, stepped.of(at, texts.symbols(), like.machine())?)),
+        Body::Fsst(texts) => Some((texts, stepped.of(at, texts, like.machine())?)),
         Body::Fixed { .. } | Body::Varying { .. } | Body::Constant { .. } | Body::Dictionary { .. } => None,
         // Of numbers.
         Body::Frame { .. } | Body::Runs(_) | Body::Alp(_) => return None,

@@ -11,12 +11,35 @@
 //! ```
 
 use super::fields::Cells;
-use super::packed::{bits_for, get, pack, packed_len, unpack_words};
+use super::packed::{bits_for, dense, get, pack, packed_len, unpack_words};
 use super::{WORD, corrupt, read_word, word};
 use crate::error::Result;
 
 /// The bytes of an integer field.
 const FRAMED: usize = 8;
+
+/// \[DESIGN\] (RULES.md D1315) The integers a run's value is appended as
+/// at once, of a run no longer than that, and the room a vector of rows
+/// is given past its last for it. It is the eight of a cache line of 64
+/// bytes. The rows of a line are written together whichever of them a
+/// run holds, as the runs after it write the line's rest anyway, and a
+/// longer write would touch a line more for every run. A run longer than
+/// a line is filled as it is, so the same length says which runs are
+/// short.
+pub(super) const LINE: usize = 8;
+
+/// The values unpacked a run where a span's runs are read whole, its
+/// value and its end (RULES.md D1340).
+const PAIR: usize = 2;
+
+/// \[DESIGN\] (RULES.md D1315) The values and the ends of the runs a
+/// reading unpacks, the vectors kept by the scan from one reading to the
+/// next (`prepared.rs`), so that a reading of a vector of rows makes none.
+#[derive(Debug, Default)]
+pub(in crate::engine) struct Unpacked {
+    values: Vec<i64>,
+    ends: Vec<i64>,
+}
 
 /// A chunk's runs, read in place.
 #[derive(Debug, Clone, Copy)]
@@ -130,19 +153,29 @@ impl<'a> Runs<'a> {
     }
 
     /// The values at positions `from` to `to`, pushed to `out`, each run's
-    /// value repeated for its rows among them (`ints_ends`).
+    /// value repeated for its rows among them (`ints_ends`), its runs
+    /// unpacked into vectors of its own.
     pub(super) fn ints(&self, (from, to): (usize, usize), out: &mut Vec<i64>) -> Option<()> {
-        self.ints_ends((from, to), out, None)
+        self.ints_ends((from, to), (out, None), &mut Unpacked::default())
     }
 
-    /// \[DESIGN\] (RULES.md D1171) The values at positions `from` to `to`,
-    /// pushed to `out`, each run's value repeated for its rows among them,
-    /// and, if `ends` is given, where each of those runs ends among them,
-    /// past its base, pushed to it, the last at `to`. The runs from the one
-    /// of `from` to the one of the last position, found by two searches,
-    /// have their values and ends unpacked a block at a time
-    /// (`packed/blocks.rs`), so no run's value nor end is read alone.
-    pub(super) fn ints_ends(&self, (from, to): (usize, usize), out: &mut Vec<i64>, ends: Option<(&mut Vec<usize>, usize)>) -> Option<()> {
+    /// \[DESIGN\] (RULES.md D1171, D1315) The values at positions `from`
+    /// to `to`, pushed to `out`, each run's value repeated for its rows
+    /// among them, and, if `ends` is given, where each of those runs ends
+    /// among them, past its base, pushed to it, the last at `to`. The runs
+    /// from the one of `from` to the one of the last position, found by
+    /// two searches, have their values and ends unpacked a block at a time
+    /// (`packed/blocks.rs`) into `unpacked`, so no run's value nor end is
+    /// read alone and a reading that is given the vectors of the one
+    /// before makes none. The values are then appended a run at a time,
+    /// a short run as a whole line (`spread`). None, with `out` as it
+    /// was, if the runs are not those of the positions.
+    pub(super) fn ints_ends(
+        &self,
+        (from, to): (usize, usize),
+        (out, ends): (&mut Vec<i64>, Option<(&mut Vec<usize>, usize)>),
+        unpacked: &mut Unpacked,
+    ) -> Option<()> {
         if to > self.count || from > to {
             return None;
         }
@@ -150,18 +183,53 @@ impl<'a> Runs<'a> {
             return Some(());
         }
         let (first, last) = (self.run_of(from)?, self.run_of(to.checked_sub(1)?)?.checked_add(1)?);
-        let (mut values, mut run_ends) = (Vec::with_capacity(last.saturating_sub(first)), Vec::with_capacity(last.saturating_sub(first)));
-        unpack_words(self.values, (self.bits, self.least), (first, last), &mut values)?;
-        unpack_words(self.ends, (bits_for(u64::try_from(self.count).ok()?), 0), (first, last), &mut run_ends)?;
-        out.reserve(to.checked_sub(from)?);
+        let Unpacked { values, ends: run_ends } = unpacked;
+        values.clear();
+        run_ends.clear();
+        unpack_words(self.values, (self.bits, self.least), (first, last), values)?;
+        unpack_words(self.ends, (bits_for(u64::try_from(self.count).ok()?), 0), (first, last), run_ends)?;
+        // Room for the rows and for the line of a last run shorter than
+        // one, so that no run's write grows the vector.
+        let start = out.len();
+        out.reserve(to.checked_sub(from)?.checked_add(LINE)?);
+        let spread = Self::spread((values.as_slice(), run_ends.as_slice()), (from, to), out, ends);
+        if spread.is_none() {
+            out.truncate(start);
+        }
+        spread
+    }
+
+    /// \[DESIGN\] (RULES.md D1315) Appends to `out` the value of each run
+    /// of `values` ending at `run_ends`, cut at `to`, for its rows from
+    /// `from` on, and pushes each end to `ends` past its base. A run of a
+    /// line or less has its value appended as a whole line, whatever its
+    /// length, and the vector is then cut back to the run's rows. So a
+    /// run of a few rows, which is most of a column kept as runs whose
+    /// values change often, takes no loop whose count the processor must
+    /// guess. A run longer than a line is one fill of its rows and
+    /// nothing else, as a line written first would only be written
+    /// again. None if an end lies before the one before it, or the runs
+    /// end short of `to`.
+    fn spread(
+        (values, run_ends): (&[i64], &[i64]),
+        (from, to): (usize, usize),
+        out: &mut Vec<i64>,
+        ends: Option<(&mut Vec<usize>, usize)>,
+    ) -> Option<()> {
         let mut ends = ends.map(|(ends, base)| {
             ends.reserve(run_ends.len());
             (ends, base)
         });
-        let mut at = from;
-        for (&value, &end) in values.iter().zip(&run_ends) {
+        let (start, mut at) = (out.len(), from);
+        for (&value, &end) in values.iter().zip(run_ends) {
             let end = usize::try_from(end).ok()?.min(to);
-            out.resize(out.len().checked_add(end.checked_sub(at)?)?, value);
+            let rows = start.checked_add(end.checked_sub(from)?)?;
+            if end.checked_sub(at)? > LINE {
+                out.resize(rows, value);
+            } else {
+                out.extend_from_slice(&[value; LINE]);
+                out.truncate(rows);
+            }
             if let Some((ends, base)) = &mut ends {
                 ends.push(base.checked_add(end.checked_sub(from)?)?);
             }
@@ -169,4 +237,90 @@ impl<'a> Runs<'a> {
         }
         (at == to).then_some(())
     }
+
+    /// \[DESIGN\] (RULES.md D1340, D360) The values at `positions`, which
+    /// ascend from `low` to `high`, pushed to `out`. A position's run is
+    /// found alone by a search of as many of the runs' ends as their count
+    /// has bits, and its value then read, each read alone costing what
+    /// `packed::DENSE_SPAN` values unpacked in a block cost. So where the
+    /// positions are that many reads apiece worth more than the two
+    /// values a run of their span is unpacked for (`walked`), the span's
+    /// runs are unpacked once into `unpacked` and the positions walked
+    /// along them, no row written. Where they are fewer each is found by
+    /// its own search, the first's and the last's being those that told
+    /// the span. None, with `out` as it was, if they are not there.
+    pub(super) fn ints_at(
+        &self,
+        positions: impl ExactSizeIterator<Item = usize>,
+        (low, high): (usize, usize),
+        out: &mut Vec<i64>,
+        unpacked: &mut Unpacked,
+    ) -> Option<()> {
+        if high >= self.count || low > high {
+            return None;
+        }
+        let (first, last) = (self.run_of(low)?, self.run_of(high)?);
+        let (start, count) = (out.len(), positions.len());
+        let read = if self.walked(count, last.saturating_sub(first).saturating_add(1)) {
+            self.walk(positions, (first, last), out, unpacked)
+        } else {
+            let run = |(n, p): (usize, usize)| {
+                if n == 0 {
+                    Some(first)
+                } else if n.saturating_add(1) == count {
+                    Some(last)
+                } else {
+                    self.run_of(p)
+                }
+            };
+            positions.enumerate().try_for_each(|at| run(at).and_then(|r| self.value(r)).map(|value| out.push(value)))
+        };
+        if read.is_none() {
+            out.truncate(start);
+        }
+        read
+    }
+
+    /// \[DESIGN\] (RULES.md D1340) Whether `count` positions that span
+    /// `runs` of its runs are read by unpacking those runs whole and
+    /// walking them: when the reads their searches would take alone,
+    /// each of the bits of the runs' count and one for the value, are
+    /// dense among the two values unpacked a run (`packed::dense`).
+    fn walked(&self, count: usize, runs: usize) -> bool {
+        let steps = usize::try_from(bits_for(u64::try_from(self.many).unwrap_or(u64::MAX))).unwrap_or(usize::MAX);
+        dense(count.saturating_mul(steps.saturating_add(1)), runs.saturating_mul(PAIR))
+    }
+
+    /// The values at `positions`, ascending, all within the runs from
+    /// `first` to `last`, pushed to `out`: those runs' values and ends
+    /// unpacked into `unpacked`, and each position's run the first of
+    /// them whose end is past it, looked for from the run of the position
+    /// before. None if the runs end before a position.
+    fn walk(
+        &self,
+        mut positions: impl Iterator<Item = usize>,
+        (first, last): (usize, usize),
+        out: &mut Vec<i64>,
+        unpacked: &mut Unpacked,
+    ) -> Option<()> {
+        let Unpacked { values, ends } = unpacked;
+        values.clear();
+        ends.clear();
+        let to = last.checked_add(1)?;
+        unpack_words(self.values, (self.bits, self.least), (first, to), values)?;
+        unpack_words(self.ends, (bits_for(u64::try_from(self.count).ok()?), 0), (first, to), ends)?;
+        let mut r = 0_usize;
+        positions.try_for_each(|p| {
+            while usize::try_from(*ends.get(r)?).ok()? <= p {
+                r = r.saturating_add(1);
+            }
+            out.push(*values.get(r)?);
+            Some(())
+        })
+    }
 }
+
+// Unit tests: runs written a line at a time are their rows' values, by
+// vectors kept from one reading to the next (RULES.md R-TEST-1).
+#[cfg(test)]
+mod tests;

@@ -3,10 +3,11 @@
 //! a vector of rows, and a chunk compressed holds many more, so each run
 //! reopening, unsealing and parsing the chunks it touches read a chunk of
 //! 65,536 rows about 32 times a column. A chunk read is kept here, by its
-//! column and its first row, its table of symbols read and, of a
-//! dictionary of a type not of character strings, its entries made
-//! integers, so the runs after read it by parsing its few header bytes
-//! alone.
+//! column and its first row, its table of symbols read, if it holds one
+//! of its own, and, of a dictionary of a type not of character strings,
+//! its entries made integers, so the runs after read it by parsing its
+//! few header bytes alone. A chunk coded by its group's table keeps none
+//! here: each run reads it by the table its zone holds (RULES.md D1342).
 //!
 //! \[DESIGN\] (RULES.md D1298, D1252) Nothing is made of a dictionary of
 //! texts as it is opened, and nothing of it is kept. A run that asks for
@@ -33,11 +34,13 @@
 //! charged to no work grant. The bytes of a chunk let go are kept to hold
 //! the next one's, so a scan allocates them about once a column, not once
 //! a chunk. The codes of the group's sketches a scan reads are kept here
-//! too, with what each code says of each conjunct, until the next group.
+//! too, with what each code says of each conjunct, until the next group,
+//! and the vectors the runs of a chunk kept as runs are unpacked into
+//! (RULES.md D1315).
 
 use std::collections::VecDeque;
 
-use super::fsst::Symbols;
+use super::fsst::{Symbols, Tables};
 use super::group::{Pages, Seal, Zone};
 use super::{Chunk, padding};
 use crate::error::Result;
@@ -86,6 +89,10 @@ pub struct Prepared {
     /// are coded by (`fsst/stepped.rs`, RULES.md D1251), kept from group
     /// to group, as each is found again by its table.
     pub(super) stepped: super::fsst::Stepped,
+    /// The vectors a chunk's runs are unpacked into as its rows are read
+    /// (`runs.rs`, RULES.md D1315), kept from run to run and from group
+    /// to group, so a reading makes none.
+    pub(super) unpacked: super::runs::Unpacked,
     /// How many chunks were opened, as a test counts them.
     #[cfg(test)]
     pub(super) opened: usize,
@@ -142,12 +149,13 @@ impl Prepared {
             return read;
         };
         let held = kept.get(at).ok_or_else(|| super::corrupt("a chunk held is gone"))?;
-        let table = held.table.as_ref().map(|(s, len)| (&**s, *len));
+        // Its group's table by its zone, its own as read when it was opened (RULES.md D1342).
+        let tables = Tables { group: zone.table.as_ref(), own: held.table.as_ref().map(|(s, len)| (&**s, *len)) };
         if held.in_place {
             // Its page is held while the run is decoded of it.
-            return pages.with_run(&zone.run, |bytes| read(&Chunk::parse_with(bytes, table)?, &held.made));
+            return pages.with_run(&zone.run, |bytes| read(&Chunk::parse_with(bytes, tables)?, &held.made));
         }
-        read(&Chunk::parse_with(&held.bytes, table)?, &held.made)
+        read(&Chunk::parse_with(&held.bytes, tables)?, &held.made)
     }
 }
 
@@ -167,7 +175,7 @@ fn open<S: Seal, T>(
         if !in_place {
             bytes.extend_from_slice(octets);
         }
-        let chunk = Chunk::parse(octets)?;
+        let chunk = Chunk::parse_of(octets, zone)?;
         // Entries as integers of a type not of character strings. Those
         // of texts are read of the chunk by each run (RULES.md D1252).
         let made = Made { words: if padding(t).is_some() { None } else { chunk.body.entry_words() } };
