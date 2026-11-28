@@ -20,6 +20,7 @@
     reason = "test code: a panic is a test failure, its fixtures literal (RULES.md R-TEST-4)"
 )]
 
+#[path = "kernels/skips.rs"]
 mod skips;
 
 use turborel::kernels::{DistanceTerm, Kernels, Packed};
