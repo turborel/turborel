@@ -136,7 +136,7 @@ pub fn first_past_ascii(octets: &[u8], from: usize) -> usize {
     for (w, word) in words.iter().enumerate() {
         let high = u64::from_le_bytes(*word) & HIGH_BITS;
         if high != 0 {
-            let within = usize::try_from(high.trailing_zeros() / 8).unwrap_or(0);
+            let within = usize::try_from(high.trailing_zeros() >> 3).unwrap_or(0);
             return from.saturating_add(w.saturating_mul(8)).saturating_add(within);
         }
     }
@@ -386,14 +386,13 @@ mod tests {
                 let mut past = ascii.clone();
                 past[at] = 0xC3;
                 cases.push(past.clone());
-                if at + 1 < len {
-                    let mut pair = past.clone();
-                    pair[at + 1] = 0xA9;
-                    cases.push(pair);
-                }
-                if at + 9 < len {
-                    past[at + 9] = 0xA9;
-                    cases.push(past);
+                for apart in [1_usize, 9] {
+                    let other = at.saturating_add(apart);
+                    if other < len {
+                        let mut two = past.clone();
+                        two[other] = 0xA9;
+                        cases.push(two);
+                    }
                 }
             }
             for case in &cases {
