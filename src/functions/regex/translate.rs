@@ -20,7 +20,7 @@ use crate::functions::strings::{character, text, whole};
 use crate::functions::{Arg, ScalarFunction};
 use crate::lexer::kw;
 use crate::params::ParameterType;
-use crate::regex::{Captures, Emit, LobText, Regex, Replacement, Searcher, Text, zero_length};
+use crate::regex::{Captures, Emit, Groups, Kept, LobText, Regex, Replacement, Searcher, Text, first_past_ascii, zero_length};
 use crate::storage::{Coded, Column, Mask, Texts};
 use crate::value::lob::{CHUNK_OCTETS, LobBuilder, LobKind, MAX_LOB_LENGTH, TempLobs};
 use crate::value::{CharUnits, DataType, MAX_CHARACTER_LENGTH, Value};
@@ -235,6 +235,7 @@ impl Asked<'_> {
         // The units and which matches are asked for are every string's,
         // so they are read at the first and kept (RULES.md D1311).
         let mut read: Option<(bool, Chosen)> = None;
+        let mut ascii = AsciiRuns::of_vector(texts);
         for n in 0..count {
             given.push(match texts.get(n).filter(|_| wanted(n)) {
                 Some(subject) => {
@@ -242,7 +243,9 @@ impl Asked<'_> {
                         Some(asked) => asked,
                         None => (octets(self.units)?, self.chosen()?),
                     };
-                    let put = self.of_text((subject, asked.0, &asked.1), (&mut state.0, &mut state.1, &mut state.2), &mut made)?;
+                    let known = ascii.as_mut().map(|vector| vector.of(texts, n));
+                    let state = (&mut state.0, &mut state.1, &mut state.2);
+                    let put = self.of_text((subject, (asked.0, known), &asked.1), state, &mut made)?;
                     read = Some(asked);
                     put
                 }
@@ -260,11 +263,11 @@ impl Asked<'_> {
     /// into `found`, kept from one subject to the next (RULES.md D1189).
     fn of_text(
         &self,
-        (subject, octets, chosen): (&str, bool, &Chosen),
+        (subject, (octets, ascii), chosen): (&str, (bool, Option<bool>), &Chosen),
         (searcher, with, found): (&mut Searcher<'_>, &mut Option<Replacement>, &mut Captures),
         out: &mut String,
     ) -> Result<bool> {
-        let counted = Subject::of_text(subject, octets);
+        let counted = Subject::of_known(subject, octets, ascii);
         let Some(at) = counted.start(self.start)? else { return Ok(false) };
         match chosen {
             Chosen::Null => Ok(false),
@@ -343,18 +346,20 @@ impl Job<'_, '_> {
                 // the searcher that half its searches find nothing
                 // (RULES.md D1188).
                 while at < text.len() || (at == text.len() && self.with.is_none()) {
-                    if !self.searcher.find_into(text, at, self.found)? {
+                    // Its groups are read where the matcher left them
+                    // (RULES.md D1347).
+                    if !self.searcher.find(text, at)? {
                         break;
                     }
-                    let (start, end) = self.found.get(0).unwrap_or((at, at));
+                    let (start, end) = self.searcher.kept().group(0).unwrap_or((at, at));
                     at = end.max(text.after(start));
-                    self.replaced(text, &mut done, out)?;
+                    self.replaced(text, &mut done, out, false)?;
                 }
             }
             Which::Nth(n) => {
                 if let Some(mv) = self.searcher.nth_in(text, self.at, n)? {
                     *self.found = mv;
-                    self.replaced(text, &mut done, out)?;
+                    self.replaced(text, &mut done, out, true)?;
                 }
             }
         }
@@ -369,9 +374,9 @@ impl Job<'_, '_> {
     /// # Errors
     ///
     /// SQLSTATE 2201U if it matched no characters \[GR3\].
-    fn replaced<T: Text + ?Sized, O: Out>(&mut self, text: &T, done: &mut usize, out: &mut O) -> Result<()> {
-        let mv = &*self.found;
-        let Some((start, end)) = mv.get(0).filter(|(start, end)| end > start) else {
+    fn replaced<T: Text + ?Sized, O: Out>(&mut self, text: &T, done: &mut usize, out: &mut O, captured: bool) -> Result<()> {
+        let mv = if captured { Found::Captured(&*self.found) } else { Found::Kept(self.searcher.kept()) };
+        let Some((start, end)) = mv.group(0).filter(|(start, end)| end > start) else {
             return Err(zero_length("a match of the pattern is of no characters"));
         };
         if self.with.is_none() {
@@ -382,7 +387,7 @@ impl Job<'_, '_> {
         // is that group's span (RULES.md D1346).
         if let Some(group) = with.group_alone().filter(|_| start == 0 && end == text.len()) {
             *done = end;
-            return mv.get(group).filter(|(a, b)| b > a).map_or(Ok(()), |(a, b)| out.span(a, b));
+            return mv.group(group).filter(|(a, b)| b > a).map_or(Ok(()), |(a, b)| out.span(a, b));
         }
         out.span(*done, start)?;
         let put = |piece: Emit<'_>| match piece {
@@ -393,9 +398,54 @@ impl Job<'_, '_> {
         // The match searched again as a string of its own only where that
         // may find other groups (RULES.md D1188).
         if self.searcher.regex().matches_alone(text.len(), (start, end)) {
-            return with.of_match(mv, put);
+            return with.of_match(&mv, put);
         }
         self.searcher.replace_in(text, (start, end), with, put)
+    }
+}
+
+/// The match being replaced: read where the searcher's matcher left it,
+/// or the one found of an occurrence, copied out.
+enum Found<'k> {
+    Kept(Kept<'k>),
+    Captured(&'k Captures),
+}
+
+impl Groups for Found<'_> {
+    fn group(&self, group: usize) -> Option<(usize, usize)> {
+        match self {
+            Found::Kept(kept) => kept.group(group),
+            Found::Captured(captures) => captures.get(group),
+        }
+    }
+}
+
+/// \[DESIGN\] (RULES.md D1347) Of the strings of a vector of texts one
+/// after another, whether each is of ASCII alone, read once for them all:
+/// where the next octet that is no character of ASCII lies, at or after
+/// the string asked of last.
+struct AsciiRuns {
+    next: Option<usize>,
+}
+
+impl AsciiRuns {
+    /// Of `texts`, if its strings lie one after another; none of codes.
+    fn of_vector(texts: &Texts) -> Option<AsciiRuns> {
+        texts.coded.is_none().then_some(AsciiRuns { next: None })
+    }
+
+    /// Whether string `n` of `texts`, asked of after the strings before it,
+    /// is of ASCII alone: so if the next octet past ASCII from its start
+    /// lies at its end or after.
+    fn of(&mut self, texts: &Texts, n: usize) -> bool {
+        let start = n.checked_sub(1).and_then(|before| texts.ends.get(before)).copied().unwrap_or(0);
+        let end = texts.ends.get(n).copied().unwrap_or(start);
+        let next = match self.next.filter(|&next| next >= start) {
+            Some(next) => next,
+            None => first_past_ascii(texts.text.as_bytes(), start),
+        };
+        self.next = Some(next);
+        next >= end
     }
 }
 

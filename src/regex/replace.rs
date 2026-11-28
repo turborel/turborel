@@ -3,7 +3,7 @@
 //! group N captured, and the replacing itself.
 
 use super::text::{Text, Window};
-use super::{Captures, Regex};
+use super::{Groups, Regex};
 use crate::error::{Code, Result, SqlError, SqlState};
 
 /// The radix of the digits after a `$`.
@@ -181,7 +181,7 @@ impl Regex {
 
 /// Gives `f` `piece`, a group what `found` captured, in a window from
 /// `from`.
-fn substituted<F: FnMut(Emit<'_>) -> Result<()>>(f: &mut F, from: usize, piece: &Piece, found: &Captures) -> Result<()> {
+fn substituted<F: FnMut(Emit<'_>) -> Result<()>, G: Groups + ?Sized>(f: &mut F, from: usize, piece: &Piece, found: &G) -> Result<()> {
     match piece {
         Piece::Text(t) => {
             if t.is_empty() {
@@ -190,7 +190,7 @@ fn substituted<F: FnMut(Emit<'_>) -> Result<()>>(f: &mut F, from: usize, piece: 
                 f(Emit::Text(t))
             }
         }
-        Piece::Group(g) => found.get(*g).map_or(Ok(()), |group| span(f, from, group)),
+        Piece::Group(g) => found.group(*g).map_or(Ok(()), |group| span(f, from, group)),
     }
 }
 
@@ -208,7 +208,7 @@ impl Replacement {
     /// # Errors
     ///
     /// As `f` fails.
-    pub fn of_match<F: FnMut(Emit<'_>) -> Result<()>>(&self, found: &Captures, mut f: F) -> Result<()> {
+    pub fn of_match<F: FnMut(Emit<'_>) -> Result<()>, G: Groups + ?Sized>(&self, found: &G, mut f: F) -> Result<()> {
         self.pieces.iter().try_for_each(|piece| substituted(&mut f, 0, piece, found))
     }
 

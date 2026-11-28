@@ -32,7 +32,7 @@
 
 use std::sync::Mutex;
 
-use super::{Ascii, Captures, Matcher, Regex, Text, Utf8, backtrack, bounded, dfa, pike};
+use super::{Ascii, Captures, Kept, Matcher, Regex, Text, Utf8, backtrack, bounded, dfa, pike};
 use crate::error::Result;
 use crate::sync::lock_builtin;
 
@@ -203,6 +203,23 @@ impl Searcher<'_> {
         let spans = self.kept.slots().chunks(2).map(|pair| if let [Some(a), Some(b)] = pair { Some((*a, *b)) } else { None });
         found.spans.extend(spans);
         Ok(true)
+    }
+
+    /// \[DESIGN\] (RULES.md D1347) Whether `text` has a match beginning
+    /// at `from` or after, its groups left where the matcher put them, to
+    /// be read by `kept` until the next search, none copied.
+    ///
+    /// # Errors
+    ///
+    /// As `Regex::find_in`.
+    pub fn find<T: Text + ?Sized>(&mut self, text: &T, from: usize) -> Result<bool> {
+        self.search(text, from, true)
+    }
+
+    /// \[DESIGN\] (RULES.md D1347) The groups of the match the last
+    /// search found (`find`), where the matcher left them.
+    pub fn kept(&self) -> Kept<'_> {
+        Kept(self.kept.slots())
     }
 
     /// As `Regex::each`.

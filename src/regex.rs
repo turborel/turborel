@@ -52,7 +52,7 @@ pub(crate) use unicode::general_category;
 pub use lob_text::LobText;
 pub(crate) use replace::zero_length;
 pub use replace::{Emit, Replacement};
-pub use text::{Ascii, Text, Utf8, Window};
+pub use text::{Ascii, Text, Utf8, Window, first_past_ascii};
 
 use crate::error::{Code, Result, SqlError, SqlState, fail_with};
 
@@ -107,6 +107,34 @@ impl Captures {
     /// if it matched nothing in this match [§9.28 GR10].
     pub fn get(&self, group: usize) -> Option<(usize, usize)> {
         self.spans.get(group).copied().flatten()
+    }
+}
+
+/// Where each group of a match begins and ends, the whole match group 0,
+/// none of a group that matched nothing in it [§9.28 GR10]: of a match
+/// copied out (`Captures`) or read where the matcher left it (`Kept`).
+pub trait Groups {
+    /// Where group `group` begins and ends.
+    fn group(&self, group: usize) -> Option<(usize, usize)>;
+}
+
+impl Groups for Captures {
+    fn group(&self, group: usize) -> Option<(usize, usize)> {
+        self.get(group)
+    }
+}
+
+/// \[DESIGN\] (RULES.md D1347) The match a searcher's last search found,
+/// read in the slots its matcher left it in, a pair of them a group,
+/// nothing copied (`Searcher::kept`).
+#[derive(Debug, Clone, Copy)]
+pub struct Kept<'k>(&'k [Option<usize>]);
+
+impl Groups for Kept<'_> {
+    fn group(&self, group: usize) -> Option<(usize, usize)> {
+        let at = group.checked_mul(2)?;
+        let (Some(&Some(start)), Some(&Some(end))) = (self.0.get(at), self.0.get(at.checked_add(1)?)) else { return None };
+        Some((start, end))
     }
 }
 

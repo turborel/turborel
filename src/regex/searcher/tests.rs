@@ -6,10 +6,11 @@
 //! automaton, its marks and its scratch, is held to the matchers D61
 //! began with, the one of threads and the one that counts its steps. So
 //! is what it finds in each text read where it lies, by the octets its
-//! characters begin at (RULES.md D1189).
+//! characters begin at (RULES.md D1189), and its groups read where the
+//! matcher left them (RULES.md D1347).
 
 use super::super::bounded::tests::PATTERNS;
-use super::super::{Ascii, Emit, Matcher, Replacement, Utf8, backtrack, dfa, pike};
+use super::super::{Ascii, Emit, Groups, Matcher, Replacement, Utf8, backtrack, dfa, pike};
 use super::*;
 
 /// What a pattern is made of: something that matches a character, or a
@@ -190,6 +191,12 @@ fn searched(regex: &Regex, kept: &mut Searcher<'_>, text: &[char], counted: &mut
             what(from)
         );
         assert_eq!(wanted.is_some().then_some(&again), lying.as_ref(), "where it lies, {}", what(from));
+        // The groups read where the matcher left them (RULES.md D1347).
+        assert_eq!(kept.find(&Utf8::of(&string), octets[from]).unwrap(), wanted.is_some(), "found in place, {}", what(from));
+        if let Some(lying) = &lying {
+            let read: Vec<_> = (0..=regex.program.slots >> 1_u32).map(|g| kept.kept().group(g)).collect();
+            assert_eq!(read, (0..=regex.program.slots >> 1_u32).map(|g| lying.get(g)).collect::<Vec<_>>(), "read in place, {}", what(from));
+        }
         assert_eq!(regex.find_in(&Utf8::of(&string), octets[from]).unwrap(), lying, "where it lies, alone, {}", what(from));
         assert_eq!(groups(first(regex, &Utf8::of(&string), octets[from])), lying, "where it lies, the first matchers, {}", what(from));
         count(&mut counted.found, wanted.is_some());
