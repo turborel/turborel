@@ -28,6 +28,9 @@ const UNITS: &str = "exec::parallel::grouped::waves::split::tests::a_partition_p
 /// A pair split into sub-parts gives the groups merged alone.
 const MERGED_ALONE: &str = "exec::parallel::grouped::waves::tests::split::a_pair_split_into_sub_parts_gives_the_groups_merged_alone";
 
+/// A split partition's groups given in the order of their numbers.
+const IN_ORDER: &str = "exec::parallel::grouped::waves::tests::split::a_split_partition_gives_its_groups_in_the_order_of_their_numbers";
+
 /// A sided pair split into sub-parts takes its side once.
 const SIDE_ONCE: &str = "exec::parallel::grouped::waves::tests::split::a_sided_pair_split_into_sub_parts_takes_its_side_once";
 
@@ -92,7 +95,7 @@ pub const SPLIT_PAIRS: [Mutation; 9] = [
         original: "    rows.sort_unstable_by_key(|row| row.0);",
         replacement: "    let _ = &mut rows;",
         integration: &[],
-        unit: &[MERGED_ALONE],
+        unit: &[MERGED_ALONE, IN_ORDER],
     },
     Mutation {
         name: "sub-part-takes-the-side",

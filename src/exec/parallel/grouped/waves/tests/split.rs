@@ -20,9 +20,9 @@ use crate::txn::NO_TRANSACTION;
 const ROWS: i64 = 24_000;
 
 /// S, kept by column, of `ROWS` rows in morsels of 1,000: G is 0 in nine
-/// rows of ten and else one of 40 values, X a value of its own every
-/// third row, so nearly every group of G and X is of G 0.
-fn skewed() -> (Database, Session) {
+/// rows of ten and else one of `values` values, X a value of its own
+/// every third row, so nearly every group of G and X is of G 0.
+fn skewed(values: i64) -> (Database, Session) {
     let db = Database::new();
     db.schema(
         "CREATE SCHEMA AUTHORIZATION A
@@ -32,7 +32,7 @@ fn skewed() -> (Database, Session) {
     .unwrap();
     let a = db.session("A");
     for first in (0..ROWS).step_by(1000) {
-        let g = |k: i64| if k.rem_euclid(10) == 3 { k.div_euclid(10).rem_euclid(40).saturating_add(1) } else { 0 };
+        let g = |k: i64| if k.rem_euclid(10) == 3 { k.div_euclid(10).rem_euclid(values).saturating_add(1) } else { 0 };
         let values: Vec<String> =
             (first..first.saturating_add(1000)).map(|k| format!("({k}, {}, {}, {k}.1E0)", g(k), k.div_euclid(3))).collect();
         a.run(&format!("INSERT INTO S VALUES {}", values.join(", "))).unwrap();
@@ -81,7 +81,7 @@ fn pair_waved(a: &Session, sql: &str, (forced, degree, sided): (Forced, usize, b
         grouping.sided(&pipeline, (&db, NO_TRANSACTION), Some(true)).unwrap();
         assert!(grouping.side().is_some(), "{sql}: kept no side");
     }
-    let splits = grouping.outer.as_ref().is_some_and(|outer| outer.splits(&grouping.spec.aggs, grouping.spec.groups.len()));
+    let splits = grouping.outer.as_ref().is_some_and(|second| second.splits(&grouping.spec.aggs, grouping.spec.groups.len()));
     let how = How { forced, ..How::default() };
     let Held::Kept((runs, given)) = waved_as(pipeline, &Arc::new(grouping), (&db, NO_TRANSACTION, degree), &limit, &how).unwrap() else {
         return None;
@@ -112,7 +112,7 @@ fn pair_waved(a: &Session, sql: &str, (forced, degree, sided): (Forced, usize, b
 /// alone differs).
 #[test]
 fn a_pair_split_into_sub_parts_gives_the_groups_merged_alone() {
-    let (db, a) = skewed();
+    let (db, a) = skewed(40);
     for (sql, splits) in [
         ("SELECT G, COUNT(DISTINCT X), COUNT(*), SUM(K), MIN(K) FROM S GROUP BY G", true),
         ("SELECT G, SUM(DISTINCT F) FROM S GROUP BY G", false),
@@ -151,7 +151,7 @@ fn a_pair_split_into_sub_parts_gives_the_groups_merged_alone() {
 /// made by every sub-part: once.
 #[test]
 fn a_sided_pair_split_into_sub_parts_takes_its_side_once() {
-    let (db, a) = skewed();
+    let (db, a) = skewed(40);
     let sql = "SELECT G, COUNT(DISTINCT X), COUNT(*), SUM(K) FROM S GROUP BY G";
     set(&db, "MEMORY.WORK_BYTES", HELD);
     let alone = pair_waved(&a, sql, (NONE, 1, false)).expect("held whole");
@@ -169,4 +169,30 @@ fn a_sided_pair_split_into_sub_parts_takes_its_side_once() {
         seen.push((grant, sided.counted.0, sided.counted.1));
     }
     assert!(seen.iter().any(|&(_, waves, spills)| waves > 0 && spills == 0), "no grant merged several waves and held them: {seen:?}");
+}
+
+/// Verifies: [DESIGN] RULES.md D1326 a split partition's groups are given
+/// in the order of their numbers. Of 400 values of G beside 0, those
+/// that share the partition of G 0 have their groups of G and X in every
+/// sub-part, so the second's table merged of the sub-parts' makes them in
+/// the order the sub-parts first meet them, not that of their first rows.
+/// Each grant gives the groups, their order and their values merged on
+/// one thread.
+///
+/// Decision: the rows of the merged second table put in the order of
+/// their numbers. Of the values that share the heavy partition: as on one
+/// thread.
+#[test]
+fn a_split_partition_gives_its_groups_in_the_order_of_their_numbers() {
+    let (db, a) = skewed(400);
+    let sql = "SELECT G, COUNT(DISTINCT X), COUNT(*) FROM S GROUP BY G";
+    set(&db, "MEMORY.WORK_BYTES", HELD);
+    let alone = pair_waved(&a, sql, (NONE, 1, false)).expect("held whole");
+    assert_eq!((alone.rows.len(), alone.splits), (401, true), "{:?}", alone.rows.first());
+    for grant in [HELD, WAVED] {
+        set(&db, "MEMORY.WORK_BYTES", grant);
+        let parted = pair_waved(&a, sql, (NONE, 3, false)).expect("held");
+        assert!(parted.runs > 1, "merged by partition: {}", parted.runs);
+        assert_eq!(parted.rows, alone.rows, "grant {grant}");
+    }
 }
