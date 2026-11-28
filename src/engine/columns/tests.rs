@@ -484,7 +484,7 @@ fn chunks_of_runs_give_their_values_at_positions() {
         for (n, &p) in positions.iter().enumerate() {
             let alone = chunk.value(p, &INTEGER).unwrap();
             assert_eq!(nulls.get(n), alone.is_null(), "{positions:?}: null {p}");
-            let held = if p < 250 { 0 } else { p / 250 };
+            let held = p.checked_div(250).unwrap();
             assert_eq!(units[n + 1], i64::try_from(held).unwrap(), "{positions:?}: value {p}");
         }
         assert_eq!((units[0], units.len(), nulls.len()), (5, 1 + positions.len(), positions.len()), "{positions:?}");

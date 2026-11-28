@@ -101,12 +101,12 @@ fn runs_that_are_not_the_positions_leave_the_rows_as_they_were() {
     assert_eq!(runs.ints_ends((0, 3), (&mut out, None), &mut unpacked), Some(()), "of the first run alone");
     assert_eq!(out, [5, 6, 1, 1, 1]);
     let spread = |ends: &[i64]| {
-        let mut out = vec![7_i64];
-        (Runs::spread((&[1, 2], ends), (0, 12), &mut out, None), out)
+        let mut written = vec![7_i64];
+        (Runs::spread((&[1, 2], ends), (0, 12), &mut written, None), written)
     };
     assert_eq!(spread(&[5, 9]).0, None, "runs that end short of the last position");
-    let (read, out) = spread(&[5, 30]);
-    assert_eq!((read, &out[1..]), (Some(()), [1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2].as_slice()), "a run past the last position");
+    let (read, written) = spread(&[5, 30]);
+    assert_eq!((read, &written[1..]), (Some(()), [1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2].as_slice()), "a run past the last position");
 }
 
 /// Verifies: [DESIGN] RULES.md D1340, D360 the values at positions that
@@ -137,17 +137,17 @@ fn positions_dense_among_a_chunks_runs_are_read_along_them() {
         assert_eq!(out[1..], positions.iter().map(|&p| values[p]).collect::<Vec<_>>(), "{positions:?}");
         assert_eq!((out[0], unpacked.values.is_empty()), (5, false), "{positions:?}: after what was there, along the runs");
     }
-    let mut out = vec![5_i64];
-    assert_eq!(runs.ints_at([3, count].into_iter(), (3, count), &mut out, &mut unpacked), None, "past the end");
-    assert_eq!(out, [5]);
+    let mut past = vec![5_i64];
+    assert_eq!(runs.ints_at([3, count].into_iter(), (3, count), &mut past, &mut unpacked), None, "past the end");
+    assert_eq!(past, [5]);
     let single: Vec<i64> = (0..3000_i64).map(value_of).collect();
-    let bytes = runs_of(&single);
-    let runs = Runs::parse(&bytes, single.len()).unwrap();
+    let single_bytes = runs_of(&single);
+    let single_runs = Runs::parse(&single_bytes, single.len()).unwrap();
     for (positions, along) in [(vec![0, 103], 104), (vec![7, 110], 104), (vec![0, 104], 0), (vec![5, 1500, 2999], 0)] {
-        let (mut out, mut unpacked) = (Vec::new(), Unpacked::default());
+        let (mut read, mut kept) = (Vec::new(), Unpacked::default());
         let (low, high) = (positions[0], positions[positions.len() - 1]);
-        assert_eq!(runs.ints_at(positions.iter().copied(), (low, high), &mut out, &mut unpacked), Some(()), "{positions:?}");
-        assert_eq!(out, positions.iter().map(|&p| single[p]).collect::<Vec<_>>(), "{positions:?}");
-        assert_eq!(unpacked.values.len(), along, "{positions:?}: the runs unpacked");
+        assert_eq!(single_runs.ints_at(positions.iter().copied(), (low, high), &mut read, &mut kept), Some(()), "{positions:?}");
+        assert_eq!(read, positions.iter().map(|&p| single[p]).collect::<Vec<_>>(), "{positions:?}");
+        assert_eq!(kept.values.len(), along, "{positions:?}: the runs unpacked");
     }
 }
