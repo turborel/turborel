@@ -136,6 +136,27 @@ impl Kernels for Skipping {
 /// pieces first, last and between.
 const SKIPPED: [&str; 10] = ["%ab%", "%aab", "%a%b%", "%c%", "ab%", "%", "a%b%c", "%bc%", "%x", "x%"];
 
+/// The texts of `len` codes `same` checks: every code value at each
+/// place either side of a step's edges after runs of 0 to 3 escapes, and
+/// the text ended in runs of 1 to 4.
+fn each_text_of(len: usize, same: &dyn Fn(&mut Vec<u8>, &dyn Fn() -> String)) {
+    for place in [0_usize, 1, 30, 31, 32, 33, 62, 63, 64].into_iter().filter(|&at| at < len) {
+        for run in (0..=3).filter(|&r| r <= place) {
+            for value in 0..=u8::MAX {
+                let mut codes = vec![2; len];
+                codes[place.saturating_sub(run)..place].fill(ESCAPE);
+                codes[place] = value;
+                same(&mut codes, &|| format!("{value} at {place} of {len} after {run} escapes"));
+            }
+        }
+    }
+    for run in 1..=4 {
+        let mut codes = vec![2; len];
+        codes[len.saturating_sub(run)..].fill(ESCAPE);
+        same(&mut codes, &|| format!("{len} ending in {run} escapes"));
+    }
+}
+
 /// Verifies: [X3.135-1986 §5.14 GR2a, GR5] (RULES.md D1359) a pattern's
 /// steps match a text with each run of their start skipped as they do
 /// reading each code: of every code value, codes of no symbol among
@@ -156,21 +177,7 @@ fn a_skipped_start_matches_as_each_code_read() {
             assert_eq!(steps.matches_on((codes.as_slice(), len), Some(kernels)), read, "{p:?}: {}", what());
         };
         for len in [31_usize, 32, 33, 63, 64, 65] {
-            for place in [0_usize, 1, 30, 31, 32, 33, 62, 63, 64].into_iter().filter(|&at| at < len) {
-                for run in (0..=3).filter(|&r| r <= place) {
-                    for value in 0..=u8::MAX {
-                        let mut codes = vec![2; len];
-                        codes[place.saturating_sub(run)..place].fill(ESCAPE);
-                        codes[place] = value;
-                        same(&mut codes, &|| format!("{value} at {place} of {len} after {run} escapes"));
-                    }
-                }
-            }
-            for run in 1..=4 {
-                let mut codes = vec![2; len];
-                codes[len.saturating_sub(run)..].fill(ESCAPE);
-                same(&mut codes, &|| format!("{len} ending in {run} escapes"));
-            }
+            each_text_of(len, &same);
         }
     }
     assert!(skipping.0.load(Ordering::Relaxed) > 0, "skipped");
