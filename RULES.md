@@ -799,6 +799,7 @@ verification approach DO-178C expects (§8).
 | D1230 | A structure's tally counts a miss only when the pool evicted a page for it |
 | D1231 | The log's bytes since a checkpoint are told by the log from its positions, no counter shared by the appends |
 | D1232 | A merge join is priced by the pairs its key matches |
+| D1233 | An index-only read is priced by the share of rows every reader sees once the writes made are settled |
 | D1235 | A load by column into a table of keys and indexes adds each group's entries at once, a leaf's run at a time |
 | D1236 | A key of a row in another transaction's open load is pending to a UNIQUE check |
 | D1240 | A hash join run in parallel whose built operand outgrows its grant is built in parts and probed in passes |
@@ -842,6 +843,7 @@ verification approach DO-178C expects (§8).
 | D1298 | A dictionary chunk's entries are made text the first time a run asks for its rows as text, not when the chunk is opened |
 | D1299 | A table's sample remembers a function by its handle, not by its name alone |
 | D1300 | A partition of a grouping that holds many groups adopts them where its morsels put them |
+| D1301 | A wide partition looks a wave's rows up a sub-part at a time, in slots a cache holds |
 | D1305 | A grouping column that is an expression of other grouping columns is computed after the grouping |
 | D1306 | A select list's expressions that cannot raise are computed after FETCH FIRST |
 | D1308 | An exact total is held in 64 bits and widened at the first add that leaves them |
@@ -851,8 +853,14 @@ verification approach DO-178C expects (§8).
 | D1314 | The listing of a table's bytes holds none of the headers it reads |
 | D1315 | A chunk's runs are written to their rows a line a run, unpacked into vectors the scan keeps |
 | D1316 | A run's texts have codes once one of its chunks shares entries among its rows, whatever the others' encodings, and never more entries than rows |
+| D1319 | A frozen group keeps each VARCHAR column's octet lengths in a lane of integers, read where a length is wanted and not the text |
 | D1320 | A field or a cast of datetimes is computed over a vector's microseconds |
+| D1321 | An older row version lost is told with what the store knew |
+| D1322 | An index filled beside writers reads no version before its table's last collection |
+| D1323 | A grouping looks up the first row alone of rows of one key that come one after another |
+| D1330 | A memo of codes made anew hashes its run's entries in one pass, where they are no more than the rows given |
 | D1340 | Positions asked of a chunk of runs are read along its runs where their searches would cost more |
+| D1341 | A cast of a vector of datetimes chooses its rule once, and drops a fraction by a constant |
 
 ### The project
 
@@ -16137,7 +16145,7 @@ visible to every reader (D34): an index-only scan reads the row, which
 is always right. No zone is narrower than its rows, as none is there.
 
 The first scan told a condition of a column kept, the first plan that
-weighs an index-only read of the table (`visible_share`), the first read
+weighs an index-only read of the table (`settled_share`), the first read
 that asks whether a row is visible to all, and the first count of its
 rows warm the table. Warming makes a zone not known for every block of row ids
 given so far, and the maintenance thread sums them up as it does those
@@ -20807,6 +20815,11 @@ encoded and the bytes of the pages they take. Each chunk's kind and
 length are read from the chunk itself (`rows/sizes.rs`), so groups any
 build wrote show them, and no group's format changes; reading the view
 reads every group's pages. Of a tree's rows, of either store, it is ROW.
+A VARCHAR column's lengths lane (D1319) is listed as rows of the column
+with the encoding LENGTHS, whatever encodes its chunks. Those rows count
+the column's rows again, so a sum of ROW_COUNT by column leaves LENGTHS
+out, and a sum of bytes that takes them in is what the column takes with
+its lane.
 TABLE_STATISTICS reads no chunk
 (`TableStorage::sizes`, asked without the columns).
 
@@ -22593,6 +22606,35 @@ only pairs of every equality's value, and an index nested-loop join pays,
 for each probe, the rows the probe finds (D35). A nested loop pays the
 product of its operands. None of them changes. The statistics pass and
 its window are unchanged, and nothing waits for them.
+
+#### D1233. An index-only read is priced by the share of rows every reader sees once the writes made are settled
+
+An index-only read of the row store saves the fetch of each row whose
+zone is settled visible to every reader (D34). The planner priced the
+saving by the share of the table's zones settled so now. A write makes
+its zone not visible until the maintenance thread settles it again,
+after the zones' rest, longer for a zone written without pause (D771). A
+table of one zone, as a district's or a warehouse's, was priced as
+fetching every row for that while after any write, and a table of more zones
+lost the share of those written. A plan made then was kept by its
+prepared statement or routine, as zones settling learns no plan again.
+A read of the table's key for columns of the key alone was planned as a
+scan of the table just after a write, and as an index-only read once the
+zones were settled. One statement was planned two ways by when it was
+first run.
+
+The share is now the one the zones reach once collection and the horizon
+pass every write made so far (`TableStorage::settled_share`), all of the
+row store's rows. Nothing of a zone's state tells a lasting hold from a
+passing one. A zone written is not visible until it is summed up, then
+not while the versions the write superseded wait for collection, and a
+commit after the horizon waits for the horizon, all on every update. So
+no share read of the zones prices a plan made just after a write as one
+made once they are settled. The executor still asks each row's zone
+(`TableStorage::visible_to_all`) and fetches a row not settled, so a read
+under a reader that holds the horizon back is right, and only its price
+is the settled one. The plan asks the table's zones as before, which
+warms a cold table (D868). Other engines say none, as before.
 
 #### D1235. A load by column into a table of keys and indexes adds each group's entries at once, a leaf's run at a time
 
@@ -24882,6 +24924,60 @@ So the rule is the reader's, not a count of groups
 which goes wide whatever reads, is what the tests of the gathered table
 ask.
 
+#### D1301. A wide partition looks a wave's rows up a sub-part at a time, in slots a cache holds
+
+A wide partition (D1300) found its groups through one set of slots, as
+a table does. Of a partition of millions of groups those slots are far
+larger than a cache, so nearly every row looked up read memory the
+processor did not hold, and they were made anew each time the partition
+was taken up for a wave.
+
+A wide partition now lists its groups by sub-part
+(`exec/table/made/wide/part.rs`). A sub-part is named by bits of a
+group's hash below the six the first level of partitions takes, which
+are not the bits a probe starts by. A partition has as many sub-parts
+as make one's groups, with the rows the wave hands it, about `SUB`,
+counted of the groups it lists and the rows handed and never of an
+estimate. More bits are taken as waves bring more groups, and each
+sub-part is then split, in its order, among those the further bits
+name. A wave's rows are first put in the order of their sub-parts, each
+with its hash and where it lies, counted and then placed, in passes
+that read the Mades' hashes in the order the wave holds them. Then each
+sub-part in turn is given slots for its groups and its rows, its groups
+are placed with no key compared, as no two of them hold one key, and
+its rows are looked up in the order they came. The slots are let go
+with the sub-part. None are kept between waves, and none grow.
+
+Each sub-part holds a table of its own for its groups that took a
+second row, and a held row merges into it as it is found, one row's
+states at a time. The table a partition had merged when it went wide
+becomes that table of its one sub-part, and is split with the sub-part,
+so its groups, the first a partition met and those most rows meet
+again, are never copied a second time and are compared and merged in a
+table a cache holds. A sub-part's rows keep the wave's order, so each
+group's states are merged in the order a table merges them and are the
+states a table holds. A probe that grows long in one sub-part turns the
+whole partition to keyed hashes (D357), and each sub-part hashes its
+keys where they lie when it is next looked up.
+
+`SUB` is 16,384. Slots for that many are a quarter of a mebibyte and
+the rows looked up beside them as much, within a second-level cache of
+a mebibyte. Of sub-parts of 4,096, 16,384, 65,536 and 262,144, merges
+of integer keys all new cost the same at each size, and merges of keys
+of texts a third of them held already cost least at 16,384.
+
+A wide partition gathered into a table puts its sub-parts' lists in the
+order of the first rows by the numbers read where the groups lie, so
+the table is in the order every reader of a table expects. A sort's
+first rows by set functions read a batch of each sub-part's own table
+and the batches of the groups of one row as before.
+
+Unit tests merge the same Mades into a table and into a wide partition
+of one sub-part and of sub-parts of eight, as one wave and as several
+with the sub-parts split between them, of keys that collide in one
+sub-part past the longest probe, and compare every group, first row and
+state. The groupings forced wide run with sub-parts of eight as well.
+
 #### D1305. A grouping column that is an expression of other grouping columns is computed after the grouping
 
 A grouping by the columns of a derived table, a view or a WITH query
@@ -25319,6 +25415,64 @@ nothing. That holds of every conjunct a filter judges of texts.
 A null's code is 0 and its row is marked null, as before. A null row
 gathered before the run had codes is the empty entry of its place.
 
+#### D1319. A frozen group keeps each VARCHAR column's octet lengths in a lane of integers, read where a length is wanted and not the text
+
+A column read only for its octet length is given by its scan with its
+lengths and no text (D1267). The scan took each length of the text's own
+chunk, between two ends, of an entry's ends by the row's code, or as the
+sum of the lengths of a value's codes' symbols. That makes no text, but
+it still reads every chunk of the text, a few hundred values a page, and
+of texts coded by symbols every code of every value. A profile of an
+average of a long column's lengths showed half of the statement there,
+most of it in those sums.
+
+A frozen group now writes, beside the chunks of each VARCHAR column, a
+lengths lane (`engine/columns/group/lanes.rs`). It is a second run of
+chunks that hold each row's octet length as an integer, a null where the
+value is null, in the store's own integer encodings on pages of their
+own, with zones as any column of integers has, the least and the
+greatest length and the nulls of each chunk and of each part of it. The
+lengths are the ends of the column's records, which the writer already
+holds. The header lists the lanes after everything it held before, each
+by its column's place.
+
+Where a group has a column's lane, the scan reads a length of it
+(`scan/lengths.rs`), as it reads integers, thousands of rows a page. The
+measured column, the conjunct judged of lengths in the scan and in the
+filter, and OCTET_LENGTH are as D1267 left them. Three things are added,
+all of the comparison of a column with the empty string by octets,
+neither padded, which is the comparison of its octet length with 0
+(D1267). The scan judges it of the lane for any reader, the column
+measured or not, and the text is then decoded of the rows kept alone
+(`judged/lengths.rs`). A run every part of whose lane holds no null and
+has bounds that satisfy the comparison is proved, as D1293 proves a
+comparison of numbers, and nothing of it is judged. And a part whose
+lane's bounds the comparison cannot match is passed over. So an equality
+with the empty string reads the parts that hold an empty value, and an
+inequality passes over the parts that hold nothing else.
+
+The lengths are exact for the same reason D1267's are. A VARCHAR value
+is written as the octets of its text, and its record's ends are where
+those octets begin and end. Only VARCHAR has a lane. A CHARACTER value
+is padded as it is read, so its length is its type's and no lane tells
+it. CHAR_LENGTH still reads the text, as a lane counts octets and no
+column's stored form says its characters are one octet each.
+
+The format's version stays 1 and nothing is migrated. A header's layout
+byte says whether lanes end it, so a header cut before its lanes is
+refused as any header cut short is. A group with no lane is written
+byte for byte as one was before lanes were, so a group written before
+is read as one that has none, and so is a group in the hybrid layout,
+which writes none. Of such a group a length is read of
+the text's chunks as D1267 reads it, and the comparison with the empty
+string is judged as it was. Old and new groups of one table are read
+side by side. A group replaced by a merge or a freeze is written with
+lanes, as every group writer goes through one place.
+
+INFORMATION_SCHEMA.COLUMN_STORAGE shows a lane's chunks as rows of
+their column with the encoding LENGTHS, so what the lanes take is read
+there (D1165). A group's pages include its lanes', so they are freed
+with it.
 #### D1320. A field or a cast of datetimes is computed over a vector's microseconds
 
 EXTRACT of a field of a time or timestamp without time zone reads the
@@ -25378,6 +25532,176 @@ second, so none is among them. An integration test holds queries of
 both engines, in sessions of three displacements, to the rows they give
 a row at a time.
 
+#### D1321. An older row version lost is told with what the store knew
+
+The undo store's error for an older row version it does not hold
+(SQLCODE -916) gave the position alone. When it is seen once in a
+suite of thousands, as a reader that went back past every committed
+version of its row, that position cannot say whether the reader's
+snapshot was old, whether a maker's status read it as open, or whether
+collection released the position early.
+
+So the read that fails adds what the store knew to the message
+(`rows/mvcc/gone.rs`). It names who went back, which is a reader with
+its transaction and snapshot, the validation or the undo of a
+transaction's change, collection, or the fill of an index with the
+horizon and the commit it reads through. It lists the versions walked
+from where the walk began, at most eight, each with its position and its
+maker as written and as its transaction's status reads it, up to the
+position not found. It gives the oldest position still pinned, the
+position the log's last truncation kept it from, and the latest
+snapshot and horizon the store's tables were told of. A walk that began
+at a version read from the undo store starts the list there. Collection
+and the undo of a change start it at the row's newest version as the
+tree holds it then.
+
+The message is built only once a read has failed, so a read that
+succeeds does no more than before. It holds positions, transaction ids
+and timestamps, and never a value of the row, so it can be quoted from
+a log as it is.
+
+#### D1322. An index filled beside writers reads no version before its table's last collection
+
+An index built beside writers (D27, D443) is filled from the table's
+versions, read outside any transaction. It is given an entry for each
+version a reader at or after a horizon may still read, and the fill read
+that horizon from the clock as it began. The build collects its table
+just before (D920). A transaction beginning, or moving to its next
+snapshot, holds its stripe's oldest at 0 until its snapshot is taken, so
+that no horizon read meanwhile passes it. A horizon read in that window
+is 0, and one read just after a begin that took the durable timestamp
+before the build's collection can be below that collection's too. The
+fill took every version committed after it for one a reader may read,
+went back past them to versions the collection had released, and CREATE
+INDEX failed (SQLCODE -916). It was seen once in some ten thousand runs
+of a build beside updates.
+
+The walk of a table's versions now raises the horizon it is given to the
+latest one the table was collected at (`RowTable::versions_as_of`), as
+a maintenance pass's reads do (`RowTable::unpinned`). Every version a
+reader could read before it is collected, and collection has reported
+each removed, so the index needs no entry for it. The clock keeps its 0,
+which only makes a collection collect less. A scan's pruning of index
+entries keeps the highest horizon it has read, not the last.
+#### D1323. A grouping looks up the first row alone of rows of one key that come one after another
+
+A table of groups took every row by its key's hash and a probe of its
+slots. A store that keeps rows in the order they were written holds the
+rows of one key one after another wherever the data was made so, as a
+log of visits holds a visitor's rows. A grouping by one column the
+store keeps as runs already gave a run's rows to one group (D31). A
+grouping by two columns or more looked every row up, a pair's first
+grouping among them (D340), whose key is the grouping columns and the
+argument of the DISTINCT set function.
+
+- Each row's key is compared with the key of the row given before it, a
+  grouping column at a time over the column's vector
+  (`exec/batch/groups/alike.rs`). A row alike in every column is of the
+  group of the row before it. A column tells by its vector where it
+  holds integers, datetimes, the codes of a dictionary or character
+  strings. Two rows of one word, or of the same octets, are of one
+  value under every comparison a grouping makes, and two nulls are of
+  one group [ISO/IEC 9075-2:2023 §7.13 GR2]. A null's place in a vector
+  holds no value (D1289), so a null is told by its null alone.
+- The compare is a sufficient test, never the grouping's own. Two
+  strings that differ by trailing spaces, equal as padded strings
+  compare, are two runs, and the table finds them one group as it
+  compares keys (D356, D1183). A key grouped under a collation whose
+  key is not the text is grouped by its sort key, a column that tells
+  no run. Of approximate numbers, of truth values and of any other
+  column no run is told, and every row is looked up as before.
+- The grouping by batch (`groups.rs`) and a morsel's (`morsel.rs`) ask
+  the same runs (`run_ends`), the store's own of one column kept as
+  runs and the compared ones of any other grouping. A morsel hashes the
+  first row of each run alone. A group is numbered by its first row,
+  which is a run's first, and takes every row of the run in order, so
+  the groups, their order and each set function's value are unchanged.
+- A grouping by batch whose keys are all codes of dictionaries takes
+  each row by its codes (D1161), and must follow no run. A row taken by
+  its code tells the loop that follows runs no group, so a run followed
+  there gives its later rows to the group of the run before, and the
+  grouping counts wrong. Before this decision no run was told of a
+  column of codes, so the two never met. Now runs are told of codes
+  too, for a key of codes and other columns, and where rows are taken
+  by their codes no run is asked. A morsel's rows of such a key never
+  reach the lookup that follows runs (`coded.rs`).
+- Where no row of a batch repeats the one before it, the batch is
+  hashed a vector at a time and every row looked up, as before. The
+  compare that found none is one pass over each grouping column's
+  vector. No count of groups, no estimate and no constant chooses
+  between the two.
+- The hash a pair's groups are split among the partitions by
+  (`Keys::hash_of`, D1113) reads an integer of no fraction as its word
+  from the lane's vector. It is the hash the value's cell has, so the
+  partitions are unchanged, and no number is normalized a group.
+
+Unit tests tell the runs of two columns of integers with nulls, of
+selected rows, of character strings with trailing spaces, nulls and
+empty strings, of codes and of datetimes, and that a column of another
+kind tells none. An integration test compares groupings whose rows come
+in runs, by batch and in parallel, with the plan run a row at a time,
+a count of distinct values among them, under WHERE and HAVING, of both
+stores, and counts the rows each group took. One of them groups by a
+text the column store gives as codes, in runs, on one thread, which
+fails where runs are followed of rows taken by their codes.
+#### D1330. A memo of codes made anew hashes its run's entries in one pass, where they are no more than the rows given
+
+A grouping whose key's columns are all codes of dictionaries takes a
+row by its codes' place in a memo (D1161), and the first row of a place
+is hashed and looked up as any row is. A column store's run of texts
+brings entries of its own (D1316), so the memo is made anew a run and
+nearly every entry of the run is once the first of its place. Each was
+hashed by the path that hashes a batch's rows, called for one row. A
+selection of one row was made, the key's columns walked, the column's
+kind told and the entry found by its code, and the hash itself was the
+lesser part of the call.
+
+- As the memo is made anew it hashes each dictionary's entries in one
+  pass of the kernel that hashes a vector of texts (`hash_entries` in
+  `exec/table/hash.rs`), each column's as the column of the key it is,
+  whole where the column is grouped unpadded (D1183). It keeps them
+  beside its groups, a null's hash after each column's, where a null's
+  place lies. The first row of a place reads its hash there
+  (`Memo::hash` in `exec/batch/groups/coded.rs`). A key of several
+  columns joins its columns' hashes in the key's order as a row's are
+  joined (D573), each column's code the digit of the place at the
+  column's stride.
+- The hash read is the hash the row is given by every other path, bit
+  for bit, since the tables of a grouping must agree on a key's
+  partition and on its slot (D356, D357). The pass and a row hashed
+  alone hash the same octets by the same seed and the same function.
+- A run is hashed whole only where its entries, of all the key's
+  columns together, are no more than the rows given. The bound is
+  derived from the two costs and has no constant. Every place a batch
+  meets is hashed once by either path, and the rows given meet at most
+  a place each. The kernel hashes a text at a time, so an entry costs
+  the pass what its text's hash costs, and costs a row hashed alone
+  that and the call besides, at every length measured. So hashing whole
+  is never more work than hashing alone would be of rows each of a
+  place of its own. Rows a condition keeps few of meet few of a run's
+  entries. They are below the bound, and their entries are hashed alone
+  as before.
+- Where the rows given repeat entries, the pass hashes entries that no
+  row of the batch is the first of, never more than the rows given. A
+  run of a store holds an entry no row of it uses only of a dictionary
+  given whole (D1316).
+- The bound is asked once, as the memo is made anew, of the rows of the
+  batch that brought the dictionaries. A memo that holds over later
+  batches of the same dictionaries keeps what it made.
+- A dictionary whose entries are themselves codes holds no text of its
+  own for the pass, and its rows are hashed alone. A store's runs give
+  none such.
+- A morsel's grouping (`morsel.rs`) and the grouping by batch
+  (`groups.rs`) both read the memo's hashes.
+
+Unit tests compare the hash read for every place with the hash its row
+is given alone and with the hash its text is given in a vector of
+texts, of one column and two, in either order, of selected rows, a
+null, an empty text, texts that differ by trailing spaces, a long text,
+padded and unpadded. Another shows the bound by the rows given, not the
+batch's, and a dictionary of codes kept to the old path, the groups the
+same either way.
+
 #### D1340. Positions asked of a chunk of runs are read along its runs where their searches would cost more
 
 A scan that kept some rows of a run reads the other columns at the
@@ -25411,6 +25735,36 @@ last's by the two searches already made.
 Positions that follow one another are read as a range as before, and a
 chunk of another encoding is read as before. The values and the nulls
 are those read before.
+
+#### D1341. A cast of a vector of datetimes chooses its rule once, and drops a fraction by a constant
+
+A cast of a vector of datetimes (D1320) called one function a row. That
+function asked at every row which rule of §6.10 the two types name,
+computed the row's day whether or not the rule reads it, and cut the
+fraction past the precision by dividing by a number read from the cast.
+In a statement that reads a field of a timestamp shown in the session's
+displacement, the cast then cost more than the field.
+
+- The rule is chosen once a vector (`functions/over_vectors/datetimes.rs`,
+  `Cast::rows`). Each rule has a loop of its own over the vector's
+  microseconds and displacements. The loop of a time or timestamp cast
+  to its own fields, the cast every field of a type without time zone
+  goes through (D1320), adds the displacement it takes and takes it off
+  again, saturating as a row's cast does, and reads no day.
+- The fraction past the precision is what is left after the unit of the
+  precision's last digit, a constant for each precision from none to
+  five digits and nothing at six (`Cast::fraction`). No row divides by
+  a number read.
+- The cast of one row (`Cast::row`) stays. It judges the rows of a
+  vector whose year leaves 0001 to 9999 where a null's slot may be the
+  one that does (D1289), and the loops are held to it.
+
+Every result is the one before this decision. A unit test holds each
+rule's loop to the cast of each row alone, of every pair of datetime
+types a cast takes, to each precision, over the first and last
+instants, the ends of a day, the least and greatest words and nulls'
+slots, and the fraction to the remainder it stands for. The tests of
+D1320 still hold the vector to `cast_at` of each value.
 
 ## 2. Project layout
 

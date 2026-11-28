@@ -151,7 +151,7 @@ fn words_at<S: Seal>(
 /// are unpacked into `unpacked` where the positions are dense among them
 /// and not among the rows (`Chunk::ints_among`, RULES.md D1340). None if
 /// its encoding does not hold them.
-fn words_of(
+pub(super) fn words_of(
     (chunk, made, kernels): (&Chunk<'_>, &Made, &dyn crate::kernels::Kernels),
     (first, these): (u32, &[u32]),
     (units, nulls): (&mut Vec<i64>, &mut Mask),
