@@ -294,9 +294,11 @@ fn a_whole_match_replaced_by_one_group_alone_is_its_span() {
     let temp = Temp::default();
     let (url, host) = (chars("http://www.a.test/b/c"), "^https?://(www\\.)?([^/]+)(/.*)?$");
     for (replacement, wanted) in [("$2", "a.test"), ("$0", "http://www.a.test/b/c"), ("$1", "www."), ("$3", "/b/c"), ("<$2>", "<a.test>")] {
-        assert_eq!(translate(&temp, &url, (host, replacement), None).unwrap(), chars(wanted), "{replacement}");
+        let made = translate(&temp, &url, (host, replacement), None).unwrap();
+        assert_eq!(format!("{made:?}"), format!("{:?}", chars(wanted)), "{replacement}");
     }
-    assert_eq!(translate(&temp, &chars("http://a.test"), (host, "$1"), None).unwrap(), chars(""), "a group in no match");
+    let none = translate(&temp, &chars("http://a.test"), (host, "$1"), None).unwrap();
+    assert_eq!(format!("{none:?}"), format!("{:?}", chars("")), "a group in no match");
     let within = translate(&temp, &chars("x http://a.test/"), ("https?://([^/]+)/", "$1"), None).unwrap();
-    assert_eq!(within, chars("x a.test"), "a match of less than the subject");
+    assert_eq!(format!("{within:?}"), format!("{:?}", chars("x a.test")), "a match of less than the subject");
 }
