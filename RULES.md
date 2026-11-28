@@ -25786,6 +25786,10 @@ one after another, or a row whose code is of no entry, is not gathered,
 and is judged as before. Where a chunk's entries are gathered is the
 rule `ROWS_FOR_ENTRIES` states.
 
+The kernels' search on SSE2, which every x86-64 processor has, was the
+portable one, eight places a step. It now marks 16 places a step by the
+needle's first and last bytes, as on AVX2 it marks 32 (`simd/src/x86/find.rs`).
+
 The result is that of each row matched alone, as the same pattern is
 matched of the same octets. No format changes.
 
