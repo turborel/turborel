@@ -244,7 +244,7 @@ fn a_chunk_is_read_as_it_is_opened() {
         let (each, chunks) = asked_by_runs(&pool, (&pages, &plain), c);
         assert!(chunks > 1, "column {c}: chunks");
         assert_eq!(each, [chunks, chunks], "column {c} in the pool: once a run");
-        let (pages, sealed) = group(&pool, file, &Flipped);
-        assert_eq!(asked_by_runs(&pool, (&pages, &sealed), c).0, [chunks, 0], "column {c} sealed: once, as opened");
+        let (sealed_pages, sealed) = group(&pool, file, &Flipped);
+        assert_eq!(asked_by_runs(&pool, (&sealed_pages, &sealed), c).0, [chunks, 0], "column {c} sealed: once, as opened");
     }
 }
