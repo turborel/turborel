@@ -386,13 +386,10 @@ mod tests {
                 let mut past = ascii.clone();
                 past[at] = 0xC3;
                 cases.push(past.clone());
-                for apart in [1_usize, 9] {
-                    let other = at.saturating_add(apart);
-                    if other < len {
-                        let mut two = past.clone();
-                        two[other] = 0xA9;
-                        cases.push(two);
-                    }
+                for other in [1_usize, 9].map(|apart| at.saturating_add(apart)).into_iter().filter(|&other| other < len) {
+                    let mut two = past.clone();
+                    two[other] = 0xA9;
+                    cases.push(two);
                 }
             }
             for case in &cases {
