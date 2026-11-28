@@ -6,7 +6,7 @@ use std::sync::Arc;
 use super::super::fsst::Symbols;
 use super::super::sketch::Edges;
 use super::summary::{Overall, Placed, Summary};
-use super::{Filter, GROUP_FORMAT, Group, Pages, Part, Run, Seal, Zone, corrupt, count32, read_chain};
+use super::{Filter, GROUP_FORMAT, Group, LENGTH, Pages, Part, Run, Seal, Zone, corrupt, count32, read_chain};
 use crate::disk::pager::PageId;
 use crate::error::Result;
 use crate::value::{DataType, Value};
@@ -63,21 +63,7 @@ pub(super) fn encode(group: &Group, types: &[DataType]) -> Result<Vec<u8>> {
     }
     put_u32(&mut out, count32(group.columns.len())?);
     for (c, t) in types.iter().enumerate().take(group.columns.len()) {
-        let zones = group.zones(c)?.unwrap_or_default();
-        put_u32(&mut out, count32(zones.len())?);
-        for zone in zones {
-            put_run(&mut out, &zone.run);
-            put_u32(&mut out, zone.nulls);
-            put_bounds(&mut out, zone.bounds.as_ref(), t)?;
-            put_u32(&mut out, count32(zone.parts.len())?);
-            for part in &zone.parts {
-                put_u32(&mut out, part.nulls);
-                put_bounds(&mut out, part.bounds.as_ref(), t)?;
-                put_filter(&mut out, part.filter);
-                put_filter(&mut out, part.imprint);
-                put_filter(&mut out, part.sketch);
-            }
-        }
+        put_zones(&mut out, group.zones(c)?.unwrap_or_default(), t)?;
     }
     for (edges, t) in group.edges.iter().zip(types) {
         put_u32(&mut out, count32(edges.len())?);
@@ -93,21 +79,52 @@ pub(super) fn encode(group: &Group, types: &[DataType]) -> Result<Vec<u8>> {
             put_bound(&mut out, &Value::Char(text.into()), t)?;
         }
     }
+    put_lanes(&mut out, group)?;
     put_tables(&mut out, group)?;
     Ok(out)
+}
+
+/// Appends the chunks `zones` of a column of type `t`.
+fn put_zones(out: &mut Vec<u8>, zones: &[Zone], t: &DataType) -> Result<()> {
+    put_u32(out, count32(zones.len())?);
+    for zone in zones {
+        put_run(out, &zone.run);
+        put_u32(out, zone.nulls);
+        put_bounds(out, zone.bounds.as_ref(), t)?;
+        put_u32(out, count32(zone.parts.len())?);
+        for part in &zone.parts {
+            put_u32(out, part.nulls);
+            put_bounds(out, part.bounds.as_ref(), t)?;
+            put_filter(out, part.filter);
+            put_filter(out, part.imprint);
+            put_filter(out, part.sketch);
+        }
+    }
+    Ok(())
 }
 
 /// The bit of a header's layout byte set of a group written in the hybrid
 /// layout. A header's layout byte is read by its bits, each saying one
 /// thing of the group, so a section a later layout adds at the header's
 /// end has a bit of its own, and sections follow in the order of their
-/// bits.
+/// bits. A group written by columns with none of the sections has a
+/// layout byte of 0.
 pub(super) const HYBRID: u8 = 1;
+/// \[DESIGN\] (RULES.md D1319) The bit of a header's layout byte set of a
+/// group written by columns that has lengths lanes, which then follow its
+/// sketches. A group in the hybrid layout has none.
+pub(super) const LANED: u8 = 2;
 /// \[DESIGN\] (RULES.md D1342) The bit of a header's layout byte set if
-/// tables of symbols end the header. A header that holds none is written
-/// byte for byte as one was before they were, and one cut before them is
-/// refused, as its layout says they follow.
+/// tables of symbols end the header, after its lanes if it has any. A
+/// header that holds none is written byte for byte as one was before they
+/// were, and one cut before them is refused, as its layout says they
+/// follow.
 pub(super) const TABLED: u8 = 4;
+
+/// Whether `group` has a lengths lane of any column.
+fn laned(group: &Group) -> bool {
+    (0..group.lanes.len()).any(|c| group.lane(c).is_some())
+}
 
 /// The columns of `group` it holds a table of symbols of, each with its
 /// table, in order.
@@ -115,10 +132,32 @@ fn tables_of(group: &Group) -> Vec<(usize, &Arc<Symbols>)> {
     (0..group.columns.len()).filter_map(|c| group.table(c).map(|table| (c, table))).collect()
 }
 
-/// The layout byte of `group`'s header.
+/// The layout byte of `group`'s header, an or of its bits.
 fn layout_of(group: &Group) -> u8 {
-    let hybrid = if group.pax { HYBRID } else { 0 };
-    if tables_of(group).is_empty() { hybrid } else { hybrid | TABLED }
+    let shape = match (group.pax, laned(group)) {
+        (true, _) => HYBRID,
+        (false, true) => LANED,
+        (false, false) => 0,
+    };
+    if tables_of(group).is_empty() { shape } else { shape | TABLED }
+}
+
+/// \[DESIGN\] (RULES.md D1319) Appends the lengths lanes of `group`, if
+/// it has any: how many, then of each its column's place and its chunks,
+/// as a column of `LENGTH` writes them. Its layout byte says they follow
+/// (its bit `LANED`), so a header cut before them is refused, and a group with
+/// no lane is written byte for byte as one was before lanes were.
+fn put_lanes(out: &mut Vec<u8>, group: &Group) -> Result<()> {
+    if layout_of(group) & LANED == 0 {
+        return Ok(());
+    }
+    let lanes: Vec<(usize, &[Zone])> = (0..group.lanes.len()).filter_map(|c| group.lane(c).map(|zones| (c, zones))).collect();
+    put_u32(out, count32(lanes.len())?);
+    for (column, zones) in lanes {
+        put_u32(out, count32(column)?);
+        put_zones(out, zones, &LENGTH)?;
+    }
+    Ok(())
 }
 
 /// \[DESIGN\] (RULES.md D1342) Appends the tables of symbols of `group`,
@@ -219,15 +258,17 @@ impl<'a> Reader<'a> {
     }
 
     /// A group's layout as its header holds it, by its bits: whether the
-    /// hybrid, and whether tables of symbols end the header (RULES.md
-    /// D1342). A bit this reader knows no section of is refused, never
-    /// passed over, as the bytes of its section would be read as another's.
-    fn header_layout(&mut self) -> Result<(bool, bool)> {
+    /// hybrid, whether lengths lanes follow its sketches (RULES.md D1319),
+    /// and whether tables of symbols end the header (RULES.md D1342). A
+    /// bit this reader knows no section of is refused, never passed over,
+    /// as the bytes of its section would be read as another's, and so is
+    /// a hybrid group said to have lanes, which none is written as.
+    fn header_layout(&mut self) -> Result<(bool, bool, bool)> {
         let byte = self.byte()?;
-        if byte & !(HYBRID | TABLED) != 0 {
+        if byte & !(HYBRID | LANED | TABLED) != 0 || byte & (HYBRID | LANED) == HYBRID | LANED {
             return Err(corrupt("its layout is of another format"));
         }
-        Ok((byte & HYBRID != 0, byte & TABLED != 0))
+        Ok((byte & HYBRID != 0, byte & LANED != 0, byte & TABLED != 0))
     }
 
     /// \[DESIGN\] (RULES.md D1342) The tables of symbols a header ends
@@ -335,6 +376,27 @@ impl<'a> Reader<'a> {
         }
     }
 
+    /// \[DESIGN\] (RULES.md D1319) The lengths lanes a header ends with if
+    /// its layout says they `follow`, by their columns' places among
+    /// `width`, those of the columns `wanted` read and the others passed
+    /// over: none of a header whose layout names none.
+    fn lanes(&mut self, width: usize, wanted: Option<&[usize]>, follow: bool) -> Result<Vec<Option<Vec<Zone>>>> {
+        let mut lanes = vec![None; width];
+        if !follow {
+            return Ok(lanes);
+        }
+        for _ in 0..self.count()? {
+            let column = self.count()?;
+            let slot = lanes.get_mut(column).ok_or_else(|| corrupt("a lengths lane is of no column"))?;
+            if wanted.is_none_or(|w| w.contains(&column)) {
+                *slot = Some((0..self.count()?).map(|_| self.zone(&LENGTH)).collect::<Result<Vec<_>>>()?);
+            } else {
+                self.skip_zones()?;
+            }
+        }
+        Ok(lanes)
+    }
+
     /// Passes over a column's chunks, as `zone` reads each, none of its
     /// values decoded (RULES.md D1173).
     fn skip_zones(&mut self) -> Result<()> {
@@ -369,7 +431,7 @@ pub fn read<S: Seal>(pages: &Pages<'_, S>, first: PageId, types: &[DataType], wa
     }
     let (first_id, last, rows) = (r.u64()?, r.u64()?, r.u32()?);
     let order = r.places()?;
-    let (pax, tabled) = r.header_layout()?;
+    let (pax, laned, tabled) = r.header_layout()?;
     let ids = (0..r.count()?).map(|_| r.run()).collect::<Result<Vec<_>>>()?;
     let by_id = (0..r.count()?).map(|_| r.run()).collect::<Result<Vec<_>>>()?;
     if r.count()? != types.len() {
@@ -387,12 +449,13 @@ pub fn read<S: Seal>(pages: &Pages<'_, S>, first: PageId, types: &[DataType], wa
     let edges = types.iter().map(|t| (0..r.count()?).map(|_| r.bound(t)).collect::<Result<Vec<_>>>()).collect::<Result<Vec<_>>>()?;
     let named = r.places()?;
     let sketches = types.iter().map(|t| r.sketch(t)).collect::<Result<Vec<_>>>()?;
+    let lanes = r.lanes(types.len(), wanted, laned)?;
     r.tables(&mut columns, tabled)?;
     if !r.0.is_empty() {
         return Err(corrupt("its header has bytes past its end"));
     }
     let place = (pages.file, pages.base);
-    Ok(Group { first: first_id, last, rows, ids, by_id, columns, order, pax, edges, sketched: named, sketches, header, place })
+    Ok(Group { first: first_id, last, rows, ids, by_id, columns, order, pax, edges, sketched: named, sketches, lanes, header, place })
 }
 
 /// Appends `summary`, its columns of `types`, as a table's directory holds

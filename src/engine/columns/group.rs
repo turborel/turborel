@@ -23,7 +23,8 @@
 //! page:    next page u64 (0 for none) | the header's bytes
 //! header:  GROUP_FORMAT u8 | first id u64 | last id u64 | rows u32 |
 //!          order u32 | each: column u32 | layout u8 (bit 1 of the
-//!          hybrid, bit 4 if tables of symbols end the header) |
+//!          hybrid, bit 2 if lengths lanes follow the sketches, bit 4 if
+//!          tables of symbols end the header) |
 //!          id runs u32 | each: run | by id runs u32 | each: run |
 //!          columns u32 | each: runs u32 | each:
 //!          run | nulls u32 | bounds u8 (1 if any) | least | greatest |
@@ -35,6 +36,8 @@
 //!          then of each column: edges u32 | each: bound;
 //!          then sketched u32 | each: column u32;
 //!          then of each column: sketch edges u32 | each: point u8 | bound;
+//!          then, if its layout says so, lanes u32 | each: column u32 |
+//!          the lane's chunks as a column's (`lanes.rs`);
 //!          then, if its layout says so, tables u32 | each: column u32 |
 //!          bytes u32 | the column's table of symbols (`fsst.rs`)
 //! run:     first row u32 | rows u32 | page u64 | at u32 | len u32 (0
@@ -50,6 +53,7 @@ mod before;
 mod column;
 mod header;
 mod ids;
+mod lanes;
 mod pax;
 pub mod sink;
 mod summary;
@@ -62,6 +66,7 @@ use std::sync::Arc;
 
 pub use column::{Column, Decoded, Ordinal, Rowed};
 pub use header::{put_summary, read, read_summaries};
+pub use lanes::LENGTH;
 pub use summary::{Overall, Placed, Summary};
 use zones::{bounds_of, put_filters, zone_of};
 
@@ -328,6 +333,10 @@ pub struct Group {
     /// Of each column, the edges of its sketch, none if it has none
     /// (`columns/sketch.rs`).
     pub sketches: Vec<sketch::Edges>,
+    /// Of each column, the chunks of its lengths lane, each row's octet
+    /// length (`lanes.rs`, RULES.md D1319): none of a column that has no
+    /// lane, or whose chunks its header was read without.
+    pub lanes: Vec<Option<Vec<Zone>>>,
     /// The pages of its header.
     pub header: Vec<PageId>,
     /// Where its pages are read: the file, and the place its page numbers

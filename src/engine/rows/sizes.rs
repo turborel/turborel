@@ -70,27 +70,41 @@ impl RowTable {
 type Held = BTreeMap<(usize, Option<&'static str>), ColumnSizes>;
 
 /// Adds to `columns` the chunks of the column at `column` of `group`,
-/// each by its encoding (`add`), and the table of symbols the group
-/// holds of the column, once (`add_table`). None if a chunk cannot be
-/// read, or its header was read without the column.
+/// each by its encoding (`add`), then those of its lengths lane, shown
+/// apart (RULES.md D1319), and the table of symbols the group holds of
+/// the column, once (`add_table`). None if a chunk cannot be read, or
+/// its header was read without the column.
 fn add_column<S: Seal>(columns: &mut Held, (group, column): (&Group, usize), (pages, page): (&Pages<'_, S>, u64)) -> Option<()> {
     for zone in group.zones(column).ok()?.unwrap_or_default() {
-        add(columns, (column, zone), (pages, page)).ok()?;
+        add(columns, (column, zone, None), (pages, page)).ok()?;
+    }
+    for zone in group.lane(column).unwrap_or_default() {
+        add(columns, (column, zone, Some(LENGTHS)), (pages, page)).ok()?;
     }
     add_table(columns, column, group.table_bytes(column));
     Some(())
 }
 
+/// What INFORMATION_SCHEMA.COLUMN_STORAGE shows as the encoding of the
+/// chunks of a column's lengths lane (RULES.md D1319).
+const LENGTHS: &str = "LENGTHS";
+
 /// Adds `zone`, a chunk of the column at `column`, to what `columns` holds
 /// of its encoding, its kind and bytes read from `pages`, a chunk on a page
-/// of its own taking the `page` bytes.
+/// of its own taking the `page` bytes. A chunk of the column's lengths
+/// lane is held under `lane`, the name it is shown by, whatever encodes
+/// it.
 ///
 /// # Errors
 ///
 /// As `Pages::with_run`.
-fn add<S: Seal>(columns: &mut Held, (column, zone): (usize, &Zone), (pages, page): (&Pages<'_, S>, u64)) -> Result<()> {
+fn add<S: Seal>(
+    columns: &mut Held,
+    (column, zone, lane): (usize, &Zone, Option<&'static str>),
+    (pages, page): (&Pages<'_, S>, u64),
+) -> Result<()> {
     let (kind, bytes) = pages.with_run(&zone.run, |chunk| Ok((chunk.first().copied(), chunk.len())))?;
-    let encoding = kind.and_then(kind_name);
+    let encoding = lane.or_else(|| kind.and_then(kind_name));
     let sizes = columns.entry((column, encoding)).or_insert(ColumnSizes {
         column,
         encoding,

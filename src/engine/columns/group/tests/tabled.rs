@@ -4,7 +4,7 @@
 
 use std::mem::size_of;
 
-use super::super::header::{HYBRID, TABLED};
+use super::super::header::{HYBRID, LANED, TABLED};
 use super::*;
 use crate::engine::columns::encoded::{DICTIONARY, FSST};
 use crate::engine::columns::fsst::Symbols;
@@ -119,7 +119,7 @@ fn a_group_holds_a_columns_table_of_symbols_once() {
     assert!(kinds(&group, &pages, 2).iter().all(|&(kind, _)| kind == DICTIONARY));
     assert!(group.zones(1).unwrap().unwrap().len() > 8, "many chunks, one table");
     let bytes = header::encode(&group, &KINDS).unwrap();
-    assert_eq!(bytes[LAYOUT], TABLED);
+    assert_eq!(bytes[LAYOUT], LANED | TABLED, "lanes, then tables");
     let mut written = Vec::new();
     table.write(&mut written);
     assert_eq!((group.table_bytes(1), group.table_bytes(0), group.table_bytes(2)), (written.len(), 0, 0));
@@ -171,11 +171,11 @@ fn a_group_with_no_coded_chunk_holds_no_table_and_the_hybrid_layout_holds_them_t
         let plain = Group::write(&pages, &KINDS, (&ids, &few), (&[], &[], &[])).unwrap();
         assert!((0..3).all(|c| plain.table(c).is_none()), "pax {pax}");
         let bytes = header::encode(&plain, &KINDS).unwrap();
-        assert_eq!(bytes[LAYOUT], if pax { HYBRID } else { 0 }, "no table follows");
+        assert_eq!(bytes[LAYOUT], if pax { HYBRID } else { LANED }, "no table follows");
         assert_eq!(header::encode(&untabled(&plain), &KINDS).unwrap(), bytes, "nothing of tables in it");
         assert_eq!(read_rows(&read(&pages, plain.header[0], &KINDS, None).unwrap(), &pages).unwrap(), shown(&few));
         let (group, all) = lines(&pages);
-        assert_eq!(header::encode(&group, &KINDS).unwrap()[LAYOUT], if pax { HYBRID | TABLED } else { TABLED });
+        assert_eq!(header::encode(&group, &KINDS).unwrap()[LAYOUT], if pax { HYBRID | TABLED } else { LANED | TABLED });
         let back = read(&pages, group.header[0], &KINDS, None).unwrap();
         assert_eq!((back.pax, back.table(1).is_some()), (pax, true));
         assert_eq!(read_rows(&back, &pages).unwrap(), shown(&all), "pax {pax}");
@@ -215,7 +215,7 @@ fn chunks_written_before_read_by_their_own_tables_beside_the_groups() {
     assert!(unused.table(1).is_some() && kinds(&unused, &pages, 1).iter().all(|&(_, own)| own != 0), "a table no chunk is coded by");
     assert_eq!((read_rows(&unused, &pages).unwrap(), addresses(&unused, &pages).unwrap()), (rows_written.clone(), urls_written.clone()));
     let before = untabled(&group);
-    assert_eq!(header::encode(&before, &KINDS).unwrap()[LAYOUT], 0, "the layout of a header written before");
+    assert_eq!(header::encode(&before, &KINDS).unwrap()[LAYOUT] & TABLED, 0, "the layout of a header written before");
     let old = reread(&before, &pages, None).unwrap();
     assert!(old.table(1).is_none());
     assert_eq!((read_rows(&old, &pages).unwrap(), addresses(&old, &pages).unwrap()), (rows_written, urls_written));
@@ -249,12 +249,13 @@ fn a_header_whose_tables_are_cut_or_damaged_is_refused() {
         read_back(&bad).map_err(|e| e.code)
     };
     assert_eq!(damaged(LAYOUT, 0), Err(Code::Corrupt), "tables there, none said");
-    assert_eq!(damaged(LAYOUT, TABLED | 2), Err(Code::Corrupt), "a bit of no section");
+    assert_eq!(damaged(LAYOUT, bytes[LAYOUT] | 8), Err(Code::Corrupt), "a bit of no section");
+    assert_eq!(damaged(LAYOUT, HYBRID | LANED | TABLED), Err(Code::Corrupt), "a hybrid said to have lanes");
     assert_eq!(damaged(section + 4, 3), Err(Code::Corrupt), "a table of a column it has not");
     assert_eq!(damaged(section + 12, bytes[section + 12] - 1), Err(Code::Corrupt), "a table of fewer symbols than its bytes");
     let bare = header::encode(&untabled(&group), &KINDS).unwrap();
     let mut said = bare.clone();
-    said[LAYOUT] = TABLED;
+    said[LAYOUT] |= TABLED;
     assert_eq!(read_back(&said).unwrap_err().code, Code::Corrupt, "tables said, none there");
     assert!(!read_back(&bare).unwrap(), "a header of no table reads, its chunks' tables then missed as they are read");
 }
