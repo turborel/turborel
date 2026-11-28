@@ -35,7 +35,7 @@ fn first(keys: &[(Option<i128>, Option<i128>)]) -> GroupTable {
     let mut table = GroupTable::new(2, &[], &seed, usize::MAX);
     for (g, &(x, y)) in keys.iter().enumerate() {
         let key = [int(x), int(y)];
-        table.found_or_made(hash_values(&seed, &key), Key::Values(&key), 10 + u64::try_from(g).unwrap());
+        table.found_or_made(hash_values(&seed, &key), Key::Values(&key), u64::try_from(g).unwrap().saturating_add(10));
     }
     table
 }
@@ -53,9 +53,10 @@ fn counts_of_a_table_s_groups_are_those_of_their_rows() {
     let aggs = [call("COUNT", None), call("COUNT", Some(0)), call("COUNT", Some(1)), call("COUNT", None)];
     let taken = [Taken::Count, Taken::Column(0), Taken::Column(1), Taken::Count];
     let counted = first(&keys).counted_of((&taken, &aggs), &seed).unwrap();
-    assert_eq!(counted.finished().unwrap(), vec![(10, vec![int(Some(5)), int(Some(3)), int(Some(3)), int(Some(5))])]);
+    let shown = |table: &GroupTable| format!("{:?}", table.finished().unwrap());
+    assert_eq!(shown(&counted), format!("{:?}", [(10, [int(Some(5)), int(Some(3)), int(Some(3)), int(Some(5))])]));
     let nulls = first(&[(None, Some(1)), (None, Some(2))]).counted_of((&taken[1..3], &aggs[1..3]), &seed).unwrap();
-    assert_eq!(nulls.finished().unwrap(), vec![(10, vec![int(Some(0)), int(Some(2))])], "a column of nulls alone");
+    assert_eq!(shown(&nulls), format!("{:?}", [(10, [int(Some(0)), int(Some(2))])]), "a column of nulls alone");
     let none = first(&[]).counted_of((&taken, &aggs), &seed).unwrap();
     assert!(none.finished().unwrap().is_empty(), "no group of no group");
     let table = first(&keys);
