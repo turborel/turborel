@@ -37,8 +37,8 @@ fn tables() -> (Database, Session) {
     for table in ["C", "R"] {
         let values: Vec<String> = (0..ROWS)
             .map(|k| {
-                let (b, g, u, s) = (k.div_euclid(5), k.div_euclid(40), k.div_euclid(2), k.div_euclid(3));
-                let text = format!("'s{}{}'", s.div_euclid(2) % 50, if s % 2 == 1 { " " } else { "" });
+                let (b, g, u, third) = (k.div_euclid(5), k.div_euclid(40), k.div_euclid(2), k.div_euclid(3));
+                let text = format!("'s{}{}'", third.div_euclid(2) % 50, if third % 2 == 1 { " " } else { "" });
                 let day = format!("DATE '2020-01-{:02}'", 1 + k.div_euclid(7) % 28);
                 let (g, u) = (null_or(g % 11 == 5, (g % 37).to_string()), null_or(u % 7 == 3 || b % 5 == 2, (u % 97).to_string()));
                 format!("({k}, {b}, {g}, {u}, {text}, {day}, {k}.5E0)")

@@ -54,12 +54,12 @@ fn morsel() -> Vec<(Batch, Option<Sel>)> {
 
 /// Where each run of rows alike in both key columns ends among the rows
 /// `rows` kept of `batch`, or all, the last their count.
-fn ends_of(batch: &Batch, rows: Option<&[u32]>) -> Option<Vec<usize>> {
+fn ends_of(batch: &Batch, rows: Option<&[u32]>) -> Vec<usize> {
     let key = |n: usize| AT.map(|c| format!("{:?}", batch.cell(c, nth(rows, n)).to_value()));
     let count = kept_count(rows, batch.rows);
     let mut ends: Vec<usize> = (1..count).filter(|&n| key(n) != key(n.saturating_sub(1))).collect();
     ends.push(count);
-    Some(ends)
+    ends
 }
 
 /// A runner of a database of nothing, which hears the warnings.
@@ -78,7 +78,7 @@ fn appended_runs(kept: &[(Batch, Option<Sel>)], taken: &[Taken], seed: &Seed) ->
         let rows = rows.as_ref().map(Sel::as_slice);
         hash_rows(batch, (AT.as_slice(), rows), (seed, &Portable), &mut one);
         let mut from = 0_usize;
-        for end in ends_of(batch, rows).unwrap() {
+        for end in ends_of(batch, rows) {
             let first = number.saturating_add(u64::try_from(from).unwrap());
             let own = table.appended(one[from], Key::Row(batch, &AT, nth(rows, from)), first);
             (from..end).for_each(|n| table.take(own, (n, nth(rows, n))));
@@ -94,7 +94,7 @@ fn appended_runs(kept: &[(Batch, Option<Sel>)], taken: &[Taken], seed: &Seed) ->
 /// among `parts` by `lanes`, each entry given its run's states as
 /// `taken` says, its first row numbered from 1000; and their runs.
 fn written_runs(kept: Vec<(Batch, Option<Sel>)>, taken: &[Taken], (parts, by_lanes): (usize, &[usize]), seed: &Seed) -> (GroupTable, Runs) {
-    let (held, runs) = Runs::held(kept, ends_of);
+    let (held, runs) = Runs::held(kept, |batch, rows| Some(ends_of(batch, rows)));
     let (hashes, by) = hashed(&held, by_lanes, seed);
     let by = (!by_lanes.is_empty()).then_some(by.as_slice());
     let (of, how) = ((held.as_slice(), AT.as_slice()), (parts, by_lanes));
@@ -147,7 +147,7 @@ fn runs_handed_on_are_the_runs_appended_and_fed() {
 #[test]
 fn states_set_as_their_runs_say_whether_a_null_was_passed_over() {
     let seed = Seed::fixed(0x5EED);
-    let (held, runs) = Runs::held(morsel(), ends_of);
+    let (held, runs) = Runs::held(morsel(), |batch, rows| Some(ends_of(batch, rows)));
     let (hashes, _) = hashed(&held, WHOLE, &seed);
     let numbers = runs.numbers(&held, 0);
     let mut table =
@@ -191,7 +191,7 @@ fn a_run_whose_sum_leaves_64_bits_is_fed() {
         }
         kept
     };
-    let (held, runs) = Runs::held(wide(), ends_of);
+    let (held, runs) = Runs::held(wide(), |batch, rows| Some(ends_of(batch, rows)));
     let mut sum = crate::exec::table::states::States::of(&calls()[1]);
     assert_eq!(sum.set_runs(&Taken::Column(2), (held.as_slice(), &runs), &[0; 1120]), None, "no sum set");
     assert_eq!(sum.bytes(), 0, "and nothing made of the column");
@@ -224,14 +224,30 @@ fn a_batch_is_held_by_its_runs_only_where_they_cover_its_rows() {
     assert_eq!(runs.rows_of(0, held[0].1.as_ref()), Some(&[0_u32, 2, 3, 5][..]), "every row kept, for the states");
     assert_eq!(runs.spans(0, 2).collect::<Vec<_>>(), [(0, 1), (1, 4)]);
     for ends in [None, Some(vec![1, 2, 3, 4]), Some(vec![1, 3])] {
-        let (held, runs) = held_of(ends.clone());
-        assert!(!runs.any() && runs.rows() == 4, "{ends:?}");
-        assert_eq!(held[0].1, kept(), "{ends:?}: held as it came");
-        assert_eq!(runs.rows_of(0, held[0].1.as_ref()), Some(&[0_u32, 2, 3, 5][..]));
-        assert_eq!(runs.spans(0, 4).collect::<Vec<_>>(), [(0, 1), (1, 2), (2, 3), (3, 4)], "an entry a row");
+        let (as_came, by_rows) = held_of(ends.clone());
+        assert!(!by_rows.any() && by_rows.rows() == 4, "{ends:?}");
+        assert_eq!(as_came[0].1, kept(), "{ends:?}: held as it came");
+        assert_eq!(by_rows.rows_of(0, as_came[0].1.as_ref()), Some(&[0_u32, 2, 3, 5][..]));
+        assert_eq!(by_rows.spans(0, 4).collect::<Vec<_>>(), [(0, 1), (1, 2), (2, 3), (3, 4)], "an entry a row");
     }
-    let (whole, runs) = Runs::held(vec![(batch(), None)], |_, _| Some(vec![2, 6]));
-    assert_eq!((whole[0].1.as_ref().unwrap().as_slice(), runs.rows_of(0, whole[0].1.as_ref())), (&[0_u32, 2][..], None), "of every row");
+    let (whole, of_all) = Runs::held(vec![(batch(), None)], |_, _| Some(vec![2, 6]));
+    assert_eq!((whole[0].1.as_ref().unwrap().as_slice(), of_all.rows_of(0, whole[0].1.as_ref())), (&[0_u32, 2][..], None), "of every row");
+}
+
+/// The numbers of the entries of `held`, a morsel's batches held as
+/// `runs` says, of `entries` a batch, its first row numbered 1000, each
+/// checked by the rows before it.
+fn numbered(held: &[(Batch, Option<Sel>)], runs: &Runs, entries: &[(usize, usize)]) -> Vec<u64> {
+    let numbers: Vec<u64> = runs.numbers(held, 1000).collect();
+    assert_eq!((entries[0], entries[1].0), ((0, 400), 400), "the first batch an entry a row");
+    assert_eq!(&numbers[..3], [1000, 1001, 1002]);
+    // The second batch keeps rows 1, 2, 3, 4, 6, 7, 8, 9 and so on: its
+    // runs are row 1, rows 2 to 4, rows 6 and 7, rows 8 and 9.
+    assert_eq!(&numbers[400..404], [1400, 1401, 1404, 1406], "after the 400 rows before, by the rows of the runs before");
+    assert_eq!(numbers[entries[2].0], 1720, "the third batch's first entry after 400 and 320 rows");
+    assert_eq!(&numbers[entries[2].0..][..3], [1720, 1724, 1728], "runs of four");
+    assert_eq!(numbers.len(), entries[2].1);
+    numbers
 }
 
 /// Verifies: [DESIGN] RULES.md D1325 an entry's first row is numbered
@@ -243,17 +259,9 @@ fn a_batch_is_held_by_its_runs_only_where_they_cover_its_rows() {
 /// noted of the batch before forgotten.
 #[test]
 fn an_entry_is_numbered_and_fed_among_all_the_morsels_rows() {
-    let (held, runs) = Runs::held(morsel(), ends_of);
-    let numbers: Vec<u64> = runs.numbers(&held, 1000).collect();
+    let (held, runs) = Runs::held(morsel(), |batch, rows| Some(ends_of(batch, rows)));
     let entries = spans(&held);
-    assert_eq!((entries[0], entries[1].0), ((0, 400), 400), "the first batch an entry a row");
-    assert_eq!(&numbers[..3], [1000, 1001, 1002]);
-    // The second batch keeps rows 1, 2, 3, 4, 6, 7, 8, 9 and so on: its
-    // runs are row 1, rows 2 to 4, rows 6 and 7, rows 8 and 9.
-    assert_eq!(&numbers[400..404], [1400, 1401, 1404, 1406], "after the 400 rows before, by the rows of the runs before");
-    assert_eq!(numbers[entries[2].0], 1720, "the third batch's first entry after 400 and 320 rows");
-    assert_eq!(&numbers[entries[2].0..][..3], [1720, 1724, 1728], "runs of four");
-    assert_eq!(numbers.len(), entries[2].1);
+    let numbers = numbered(&held, &runs, &entries);
     let mut pending = Pending::default();
     let places: Vec<u32> = (0..u32::try_from(numbers.len()).unwrap()).map(|e| e.saturating_mul(10)).collect();
     assert!(!runs.take(0, &mut pending, &places[..400]), "the first batch is taken a row an entry");
