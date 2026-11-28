@@ -11,7 +11,7 @@ use super::*;
 use crate::db::{Database, Session};
 use crate::functions::Registry;
 use crate::logical::Expr;
-use crate::physical::PhysicalPlanner;
+use crate::physical::{PhysicalPlanner, Seen};
 use crate::value::{DataType, Decimal, Spelled, Value};
 
 /// A call of `name` of the `column`th grouping column, or of rows if
@@ -101,11 +101,11 @@ fn table() -> (Database, Session, HashSet<i64>, HashSet<String>) {
     (db, a, xs, ss)
 }
 
-/// The one row of `sql`, each value as text, and whether it is planned
-/// on several threads.
-fn one_row(a: &Session, sql: &str) -> (Vec<String>, bool) {
+/// The one row of `sql`, each value as text, and its plan with its parts marked to run on several threads, as a statement's are.
+fn one_row(a: &Session, sql: &str) -> (Vec<String>, String) {
     let (st, optimized) = a.optimized(sql).unwrap();
-    let parallel = format!("{:?}", PhysicalPlanner::new(&st).plan(&optimized)).contains("Parallel");
+    let planned = PhysicalPlanner::new(&st).plan(&optimized);
+    let parallel = format!("{:?}", crate::physical::parallel::parallel(&st, &Seen::default(), planned));
     let mut rows = a.open_cursor(sql).unwrap();
     let row = rows.fetch().unwrap().unwrap();
     assert!(rows.fetch().unwrap().is_none(), "one row: {sql}");
@@ -131,8 +131,8 @@ fn a_count_of_distinct_values_on_several_threads_is_that_of_its_rows() {
     ];
     assert!(x_rows > xs.len(), "values repeated");
     for (sql, expected) in cases {
-        let (row, parallel) = one_row(&a, sql);
+        let (row, plan) = one_row(&a, sql);
         assert_eq!(row, expected, "{sql}");
-        assert!(parallel, "on several threads: {sql}");
+        assert!(plan.contains("Parallel"), "on several threads: {sql}: {}", plan.chars().take(600).collect::<String>());
     }
 }
