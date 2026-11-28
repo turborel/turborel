@@ -413,7 +413,7 @@ fn kept_of(like: &Liked, these: &[u32], text: fn(u32) -> Value) -> Vec<u32> {
 #[derive(Default)]
 struct Counted(std::sync::atomic::AtomicUsize);
 
-impl crate::kernels::Kernels for Counted {
+impl Kernels for Counted {
     fn name(&self) -> &'static str {
         "COUNTED"
     }
