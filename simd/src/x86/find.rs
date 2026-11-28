@@ -41,9 +41,16 @@ fn first_held(haystack: &[u8], needle: &[u8], at: usize, mut marks: u64) -> Opti
     None
 }
 
-/// `Kernels::find_bytes` on SSE2, which every x86-64 processor has, 16
-/// places a step.
+/// `Kernels::find_bytes` on SSE2.
 pub(super) fn find_sse2(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    // SAFETY: an `Isa` of SSE2 is made only where the processor has it
+    // (`x86::isa`), and only such a one calls this.
+    unsafe { sse2(haystack, needle) }
+}
+
+/// The search, 16 places a step.
+#[target_feature(enable = "sse2")]
+fn sse2(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     let (Some(&first), Some(&last)) = (needle.first(), needle.last()) else { return find_bytes(haystack, needle) };
     let (first, last) = (_mm_set1_epi8(first.cast_signed()), _mm_set1_epi8(last.cast_signed()));
     let reach = needle.len().saturating_sub(1);
