@@ -20,7 +20,7 @@ use crate::exec::batch::{Fed, Taken, eliminated};
 use crate::functions::{Accumulator, AggregateRef, TextOrder};
 use crate::logical::AggCall;
 use crate::storage::mask::index;
-use crate::storage::{Batch, Column, Texts};
+use crate::storage::{Batch, Coded, Column, Texts};
 use crate::value::codec::{put_value, value};
 use crate::value::{DataType, Value};
 
@@ -151,6 +151,10 @@ impl Best {
             (Taken::Expr(_), None) | (Taken::Count | Taken::Kept(_), _) => return false,
         };
         if let Some(texts) = column.and_then(texts_of) {
+            if let Some(coded) = texts.coded.as_deref() {
+                self.feed_coded((texts, coded), (places, &pending.groups), runner);
+                return true;
+            }
             let mut any = false;
             for (&at, &g) in places.iter().zip(&pending.groups) {
                 match texts.get(index(at)) {
@@ -172,6 +176,36 @@ impl Best {
             Some(Column::Texts(_) | Column::Ints(_) | Column::Floats(_) | Column::Datetimes(_) | Column::Bools(_) | Column::Late(_))
             | None => false,
         }
+    }
+
+    /// \[DESIGN\] (RULES.md D1348) Feeds each row of `places` to its group
+    /// of `groups` beside it, of `texts`, codes of `coded`'s entries, a
+    /// null eliminated heard by `runner`. Rows of one code are one string,
+    /// and a group given a string again keeps the best it has, so a row
+    /// whose code was last given to its own group is passed with no
+    /// string read or compared. Most rows of a run of shared entries
+    /// read an entry an earlier row of their group read.
+    fn feed_coded(&mut self, (texts, coded): (&Texts, &Coded), (places, groups): (&[u32], &[u32]), runner: &Runner) {
+        let mut last = vec![u32::MAX; coded.entries.len()];
+        let mut any = false;
+        for (&at, &g) in places.iter().zip(groups) {
+            let n = index(at);
+            let Some(&code) = coded.codes.get(n).filter(|_| !texts.is_null(n)) else {
+                any = true;
+                continue;
+            };
+            if let Some(seen) = last.get_mut(index(code)) {
+                if *seen == g {
+                    continue;
+                }
+                *seen = g;
+            }
+            match coded.entries.get(index(code)) {
+                Some(candidate) => self.take(index(g), candidate),
+                None => any = true,
+            }
+        }
+        eliminated(any, runner);
     }
 
     /// Feeds each group of `groups` the value `value` gives at the place

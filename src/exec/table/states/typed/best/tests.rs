@@ -285,3 +285,35 @@ fn what_is_no_extreme_of_strings_by_their_text_has_no_column() {
     let exact = DataType::Exact { precision: 10, scale: 0, spelled: crate::value::Spelled::Integer };
     assert!(matches!(States::of(&plain(false, &exact)), States::Typed(Typed::Exact(_))));
 }
+
+/// Verifies: [DESIGN] (RULES.md D1348) MAX and MIN of a dictionary's
+/// codes give each group what its accumulator gives of its strings in
+/// order: rows of one code in one group and in two, a code met again in
+/// its group after another code bettered it, and a null row among them,
+/// whose group then holds the rest of its strings.
+#[test]
+fn rows_of_one_code_are_one_string_to_their_group() {
+    let db = database();
+    let runner = Runner::new(&db, NO_TRANSACTION);
+    let entries = ["m", "a", "zz", "b"];
+    let (codes, groups, null) = ([0_u32, 0, 1, 0, 2, 1, 3, 0, 2, 0], [0_u32, 1, 0, 0, 1, 0, 2, 2, 0, 1], 7_usize);
+    let ends = (1..=entries.len()).map(|n| entries[..n].concat().len()).collect();
+    let nulls = Some(Mask::from_bools(&(0..codes.len()).map(|n| n == null).collect::<Vec<_>>()));
+    let texts = Texts::coded(Coded { codes: codes.to_vec(), entries: Arc::new(Texts::new(entries.concat(), ends, None)) }, nulls);
+    let batch = Batch { columns: vec![Column::Texts(texts)], rows: codes.len() };
+    let rows: Vec<u32> = (0..u32::try_from(codes.len()).unwrap()).collect();
+    let pending = Pending { given: rows.clone(), read: rows, groups: groups.to_vec() };
+    for agg in calls() {
+        let mut states = States::of(&agg);
+        states.grow_by(3);
+        states.feed((&pending, &agg), (&batch, &Taken::Column(0), &None), (&mut Vec::new(), &runner)).unwrap();
+        for g in 0..3_u32 {
+            let mut acc = agg.func.0.accumulator(agg.result.clone());
+            for n in (0..codes.len()).filter(|&n| groups[n] == g && n != null) {
+                acc.update(&Value::Char(entries[usize::try_from(codes[n]).unwrap()].into())).unwrap();
+            }
+            let at = usize::try_from(g).unwrap();
+            assert_eq!(format!("{:?}", states.finish(at)), format!("{:?}", acc.finish()), "{} of group {g}", agg.label);
+        }
+    }
+}

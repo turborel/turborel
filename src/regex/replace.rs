@@ -24,6 +24,16 @@ enum Piece {
     Group(usize),
 }
 
+impl Piece {
+    /// Whether it is characters of none.
+    fn is_empty(&self) -> bool {
+        match self {
+            Piece::Text(text) => text.is_empty(),
+            Piece::Group(_) => false,
+        }
+    }
+}
+
 /// The error of a replacement string that is none, `why` [§9.29 GR5].
 fn invalid(why: &str) -> SqlError {
     SqlError::new(Code::Data, format!("[ISO/IEC 9075-2:2023 §9.29 GR5] the replacement is not an XQuery replacement string: {why}"))
@@ -201,6 +211,16 @@ impl Replacement {
     pub fn of_match<F: FnMut(Emit<'_>) -> Result<()>>(&self, found: &Captures, mut f: F) -> Result<()> {
         self.pieces.iter().try_for_each(|piece| substituted(&mut f, 0, piece, found))
     }
+
+    /// \[DESIGN\] (RULES.md D1346) The group it is, if it is one group's
+    /// reference and nothing else, as `$2` is: what replaces a match is
+    /// then that group's span of the text alone. A reference is read with
+    /// the characters on each side of it, of none here.
+    pub fn group_alone(&self) -> Option<usize> {
+        let mut kept = self.pieces.iter().filter(|piece| !piece.is_empty());
+        let (Some(Piece::Group(group)), None) = (kept.next(), kept.next()) else { return None };
+        Some(*group)
+    }
 }
 
 impl super::Searcher<'_> {
@@ -286,5 +306,20 @@ mod tests {
         assert_eq!(replaced("abc", "$", "-", "").unwrap_err().sqlstate().as_str(), "2201U");
         assert_eq!(replaced("a", "a|^$", "b", "").unwrap_err().sqlstate().as_str(), "2201U", "though no match in the input is empty");
         assert_eq!(replaced("abc", "x*", "$", "").unwrap_err().sqlstate().as_str(), "2201V", "the replacement read first");
+    }
+
+    /// Verifies: [DESIGN] (RULES.md D1346) a replacement is one group's
+    /// reference alone where it is `$N` and nothing else, the whole match
+    /// `$0` among them, and not where characters are beside it, another
+    /// reference follows, or the digits after a group's are its own.
+    #[test]
+    fn which_replacements_are_one_group_alone() {
+        let regex = Regex::new("(a)(b)(c)", "").unwrap();
+        let alone = |replacement: &str| regex.replacement(replacement).unwrap().group_alone();
+        assert_eq!(alone("$2"), Some(2));
+        assert_eq!(alone("$0"), Some(0));
+        for replacement in ["<$2>", "$2x", "$1$2", "$12", "x", "", "\\$2"] {
+            assert_eq!(alone(replacement), None, "{replacement:?}");
+        }
     }
 }

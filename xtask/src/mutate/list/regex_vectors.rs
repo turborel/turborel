@@ -1,8 +1,9 @@
 //! The mutations of regular expression functions over vectors (RULES.md
 //! R-TEST-9): the entries of a dictionary a function over its codes runs
 //! (D1291), what a searcher leaves for the next (D1292), the steps of the
-//! matcher that marks (D1311), and where a search stops or keeps no mark
-//! (D1312).
+//! matcher that marks (D1311), where a search stops or keeps no mark
+//! (D1312), and the characters past ASCII a program reads as one class
+//! (D1345), and the call around the matcher (D1346).
 
 use super::{Mutation, Package};
 
@@ -16,6 +17,11 @@ const UNREAD: &str = "functions::regex::tests::an_entry_no_row_reads_is_not_run"
 const MORE_ENTRIES: &str = "functions::regex::tests::a_dictionary_of_more_entries_than_rows_is_run_a_row_at_a_time";
 /// The unit test of what a searcher done leaves for the next.
 const LEFT: &str = "regex::searcher::tests::a_searcher_takes_up_what_the_last_one_left";
+
+/// The unit test of the matchers over characters past ASCII.
+const PAST_FOUND: &str = "regex::compile::past::tests::the_matchers_find_what_the_matcher_of_threads_does_past_ascii";
+/// The unit test of the automaton's one step of them.
+const PAST_STEP: &str = "regex::dfa::tests::the_characters_past_ascii_share_a_step_where_the_program_tells_none_apart";
 
 /// The file of the matcher that marks.
 const BOUNDED: &str = "src/regex/bounded.rs";
@@ -36,7 +42,7 @@ const STOPS: &str = "regex::dfa::tests::a_scan_that_can_match_nothing_more_stops
 const FEW_WAYS: &str = "regex::bounded::tests::a_program_of_few_ways_keeps_no_mark_and_finds_the_same";
 
 /// The mutations of regular expression functions over vectors, in the order they run.
-pub const REGEX_VECTORS: [Mutation; 26] = [
+pub const REGEX_VECTORS: [Mutation; 32] = [
     Mutation {
         name: "regex-entries-translated-unread",
         package: Package::Core,
@@ -212,8 +218,8 @@ pub const REGEX_VECTORS: [Mutation; 26] = [
         package: Package::Core,
         breaks: "a step of a text read by its octets takes any character of ASCII (D1311)",
         file: BOUNDED,
-        original: "(Some(octet), Some(table)) => Ok(holds(table, octet)),",
-        replacement: "(Some(_), Some(_)) => Ok(true),",
+        original: "passed.ascii.get(pc).map(|table| holds(table, octet))",
+        replacement: "passed.ascii.get(pc).map(|_| true)",
         integration: &[],
         unit: &[BY_OCTETS],
     },
@@ -296,5 +302,65 @@ pub const REGEX_VECTORS: [Mutation; 26] = [
         replacement: "(wanted.is_some() && held == wanted)",
         integration: &[],
         unit: &["regex::bounded::tests::a_search_reads_no_character_past_its_last_position"],
+    },
+    Mutation {
+        name: "regex-past-ascii-of-a-class-apart",
+        package: Package::Core,
+        breaks: "a class that holds no character past ASCII is taken to hold them all (D1345)",
+        file: "src/regex/compile/past.rs",
+        original: "    if past.apart(set) {\n        return Some(false);",
+        replacement: "    if past.apart(set) {\n        return Some(true);",
+        integration: &[],
+        unit: &[PAST_FOUND],
+    },
+    Mutation {
+        name: "regex-past-ascii-step-of-every-program",
+        package: Package::Core,
+        breaks: "the automaton keeps one step of the characters past ASCII of a program that tells them apart (D1345)",
+        file: "src/regex/dfa.rs",
+        original: "let past = || program.passed.past.as_ref().map(|_| PAST);",
+        replacement: "let past = || Some(PAST);",
+        integration: &[],
+        unit: &[PAST_STEP],
+    },
+    Mutation {
+        name: "regex-past-ascii-taken-by-every-instruction",
+        package: Package::Core,
+        breaks: "the matcher that marks takes a character past ASCII by any instruction of a program that tells none apart (D1345)",
+        file: BOUNDED,
+        original: "passed.past.as_ref().and_then(|past| past.get(pc)).copied()",
+        replacement: "passed.past.as_ref().map(|_| true)",
+        integration: &[],
+        unit: &[PAST_FOUND],
+    },
+    Mutation {
+        name: "regex-ascii-tail-unread",
+        package: Package::Core,
+        breaks: "the octets after a string's last whole word are not tested, so a string ending past ASCII is read as ASCII (D1346)",
+        file: "src/regex/text.rs",
+        original: "high & HIGH_BITS == 0 && rest.is_ascii()",
+        replacement: "high & HIGH_BITS == 0",
+        integration: &[],
+        unit: &["regex::text::tests::ascii_is_tested_a_word_at_a_time_as_an_octet_at_a_time"],
+    },
+    Mutation {
+        name: "regex-group-alone-the-whole-match",
+        package: Package::Core,
+        breaks: "a whole match replaced by one group's reference gives the whole match (D1346)",
+        file: "src/functions/regex/translate.rs",
+        original: "return mv.get(group).filter",
+        replacement: "return mv.get(0).filter",
+        integration: &[],
+        unit: &["functions::regex::translate::tests::a_whole_match_replaced_by_one_group_alone_is_its_span"],
+    },
+    Mutation {
+        name: "regex-group-alone-of-its-empty-texts",
+        package: Package::Core,
+        breaks: "a lone reference is read with the empty characters beside it, so no replacement is one group alone (D1346)",
+        file: "src/regex/replace.rs",
+        original: ".filter(|piece| !piece.is_empty())",
+        replacement: ".filter(|_| true)",
+        integration: &[],
+        unit: &["regex::replace::tests::which_replacements_are_one_group_alone"],
     },
 ];

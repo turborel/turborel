@@ -869,6 +869,9 @@ verification approach DO-178C expects (§8).
 | D1341 | A cast of a vector of datetimes chooses its rule once, and drops a fraction by a constant |
 | D1343 | A lengths lane is written of every VARCHAR column, whatever encodes its text |
 | D1344 | A column equal to one compared with a `?` is given the same comparison, as with a constant |
+| D1345 | A program that tells no character past ASCII from another reads them all as one class |
+| D1346 | A regular expression call tests ASCII a word at a time, and a whole match replaced by one group is its span |
+| D1348 | MAX and MIN of a dictionary's codes pass a row whose code its group was last given |
 | D1365 | A sort by a count shares a bound among a grouping's partitions whatever the order its nulls are written to sort in |
 | D1375 | A comparison with the empty string of a whole run reads its column's lengths lane whole and judges it as integers |
 | D1391 | A count of the groups of a pair's first grouping by no column is read of its table, with no batch made of its groups |
@@ -26149,6 +26152,100 @@ the comparison added is the `?` itself, its place filled once with the
 others, and no parameter is added. Two comparisons are of one value
 when their constants are identical (`Value::norm`) or their `?` is one
 place. A null makes both unknown, which is the same answer.
+
+#### D1345. A program that tells no character past ASCII from another reads them all as one class
+
+The automaton of where matches end (D1188) keeps a state's step of each
+character of ASCII once found, and of a CR before an LF. Every other
+character it stepped anew each time it read one. It filtered the
+threads that read it, closed the state of them and looked it up among
+those met. A
+text of letters past ASCII so cost the automaton about one lookup a
+character, and the matcher that marks decoded each such character to
+test it against the instruction's set (D1311).
+
+Most patterns ask nothing of those characters one by one. `[^/]` and
+the wildcard of the flag `s` hold every one, and a character of
+ASCII holds none. A program whose every instruction that matches a
+character matches all of them or none reads them all alike
+(`compile/past.rs`, `Passed::past`), so they are one class of its
+input, as the bytes a program treats alike share a step in an
+automaton of classes (Cox, "Regular Expression Matching in the Wild",
+2010).
+
+- Of such a program, a state keeps one step of every character past
+  ASCII beside those of ASCII (`dfa.rs`, `PAST`), so a text of them
+  reads through kept steps as a text of ASCII does.
+- The matcher that marks tests one by whether the instruction holds
+  them all, from the octet that begins it, with no character decoded
+  (`bounded.rs`, `Search::takes`).
+- A class of letters past ASCII, any one character past ASCII, a
+  category, the wildcard without the flag `s`, which leaves out the
+  newlines past ASCII, a letter whose case has a variant past ASCII
+  under the flag `i`, and a back-reference tell them apart, and those
+  programs step and test as before.
+
+What a search finds is unchanged. Unit tests hold the matcher that
+marks, the automaton kept across texts and a search asked only whether
+there is a match to the matcher of threads, over patterns that tell
+those characters apart and patterns that do not, and texts of
+characters of two, three and four octets and the newlines past ASCII.
+
+#### D1346. A regular expression call tests ASCII a word at a time, and a whole match replaced by one group is its span
+
+Two costs of the call around a search of a subject of a vector
+(D1188, D1291) that the search did not need.
+
+- Whether a subject is all ASCII decides how it is read (D1189), and
+  the test read octets past the last whole 64-octet block one at a
+  time, each a branch. A subject of a hundred octets so took about as
+  long to test as to search. The test now ORs every whole word of
+  eight octets together with no branch between them, and tests the
+  few octets after the last word one at a time (`regex/text.rs`,
+  `all_ascii`).
+- A match of the whole subject replaced by one group's reference
+  alone, as `$2` replaces a URL with its host, is that group's
+  span of the subject (`Replacement::group_alone`). TRANSLATE_REGEX
+  writes the span into the vector's result at once, with no piece of
+  the replacement walked and no span before or after the match put
+  (`translate.rs`, `Job::replaced`).
+
+The result already lay in one buffer a vector, the rows keeping their
+codes (D1291), so there was no allocation of a call to remove. What a
+call gives is unchanged. Unit tests hold the word-at-a-time test to
+the octet-at-a-time test at every length to past five words with a
+non-ASCII octet at every place, and the span to the group's text, the
+whole match, an unmatched group's empty string, a group with
+characters beside it and a match of less than the subject. A reference
+is read with the characters on each side of it, of none in `$2`, so a
+unit test also checks which replacements are one group alone.
+
+#### D1348. MAX and MIN of a dictionary's codes pass a row whose code its group was last given
+
+A column of each group's best string (D1290) fed a vector of a
+dictionary's codes read each row's entry and compared it with its
+group's best, a compare of up to the strings' whole length at a place
+of the group's text far from the last. Rows of one code are one
+string, and a string given again to a group that has seen it changes
+nothing, as MAX and MIN keep the best of what they are given. Most rows
+of a run of shared entries read an entry an earlier row of the same
+group read, as when the grouping key is a function of the string.
+
+Of codes, the column now keeps, for each entry of the vector, the
+group it last gave that entry to (`best.rs`, `Best::feed_coded`). A
+row whose entry was last given to its own group is passed, with no
+entry read and no string compared. One given to another group is fed
+as before and its group noted. It is the evaluation of an aggregate
+over a dictionary's codes rather than its values (Abadi, Madden and
+Ferreira, "Integrating Compression and Execution in Column-Oriented
+Database Systems", SIGMOD 2006), kept within a vector.
+
+Each group's result is the one before this decision, under every
+collation the column takes (D1290), as a passed row's string is one
+its group was given. A unit test holds MAX and MIN, padded and not,
+over rows of one code in one group and in two, a code met again after
+another bettered it and a null row, to an accumulator of each group's
+strings in order.
 
 #### D1365. A sort by a count shares a bound among a grouping's partitions whatever the order its nulls are written to sort in
 

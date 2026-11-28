@@ -281,3 +281,24 @@ fn no_match_is_searched_for_at_the_end_of_a_subject_replaced() {
     let failed = asked.of_text(("a", false, &all), (&mut empty.searcher(), &mut None, &mut found), &mut out).unwrap_err();
     assert_eq!(failed.sqlstate().as_str(), "2201U");
 }
+
+/// Verifies: [DESIGN] (RULES.md D1346) [ISO/IEC 9075-2:2023 §9.29 GR9] a
+/// match of the whole subject replaced by one group's reference alone
+/// gives that group's span. That is the host of a URL by `$2`, the whole
+/// match by `$0`, the empty string of a group that took part in no
+/// match, and the rest of the path by `$3`. A group with characters
+/// beside it, and a match of less than the subject, are replaced as
+/// before.
+#[test]
+fn a_whole_match_replaced_by_one_group_alone_is_its_span() {
+    let temp = Temp::default();
+    let (url, host) = (chars("http://www.a.test/b/c"), "^https?://(www\\.)?([^/]+)(/.*)?$");
+    for (replacement, wanted) in [("$2", "a.test"), ("$0", "http://www.a.test/b/c"), ("$1", "www."), ("$3", "/b/c"), ("<$2>", "<a.test>")] {
+        let made = translate(&temp, &url, (host, replacement), None).unwrap();
+        assert_eq!(format!("{made:?}"), format!("{:?}", chars(wanted)), "{replacement}");
+    }
+    let none = translate(&temp, &chars("http://a.test"), (host, "$1"), None).unwrap();
+    assert_eq!(format!("{none:?}"), format!("{:?}", chars("")), "a group in no match");
+    let within = translate(&temp, &chars("x http://a.test/"), ("https?://([^/]+)/", "$1"), None).unwrap();
+    assert_eq!(format!("{within:?}"), format!("{:?}", chars("x a.test")), "a match of less than the subject");
+}

@@ -79,7 +79,7 @@ pub struct Ascii<'t>(&'t str);
 impl<'t> Ascii<'t> {
     /// `text`, if every character of it is ASCII's.
     pub fn of(text: &'t str) -> Option<Ascii<'t>> {
-        text.is_ascii().then_some(Ascii(text))
+        all_ascii(text.as_bytes()).then_some(Ascii(text))
     }
 
     /// Its characters `from` to `to`, the empty string past its end.
@@ -100,6 +100,21 @@ impl Text for Ascii<'_> {
     fn octets(&self) -> Option<&[u8]> {
         Some(self.0.as_bytes())
     }
+}
+
+/// The high bit of each octet of a word.
+const HIGH_BITS: u64 = 0x8080_8080_8080_8080;
+
+/// \[DESIGN\] (RULES.md D1346) Whether every octet of `octets` is one of
+/// ASCII, read a word at a time to its last whole word with no test
+/// between words, the few octets after it one at a time. A subject's
+/// octets are tested so once a call of a regular expression function,
+/// and one of a hundred octets read an octet at a time past its first
+/// sixty-four cost about as much as the call's search.
+pub(super) fn all_ascii(octets: &[u8]) -> bool {
+    let (words, rest) = octets.as_chunks::<8>();
+    let high = words.iter().fold(0_u64, |seen, word| seen | u64::from_ne_bytes(*word));
+    high & HIGH_BITS == 0 && rest.is_ascii()
 }
 
 /// \[DESIGN\] (RULES.md D1189) A character string read where it lies,
@@ -307,6 +322,26 @@ pub(super) fn one<T: Text + ?Sized>(inst: &Inst, text: &T, at: usize) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Verifies: [DESIGN] RULES.md D1346: the test of every octet being
+    /// one of ASCII, a word at a time, says what the test of each octet
+    /// says, of every length to past five words and an octet past ASCII
+    /// at every place, in a whole word and in the few octets after the
+    /// last; and a string is read as one of ASCII by it.
+    #[test]
+    fn ascii_is_tested_a_word_at_a_time_as_an_octet_at_a_time() {
+        for len in 0..44_usize {
+            let ascii = vec![b'a'; len];
+            assert!(all_ascii(&ascii), "{len}");
+            for at in 0..len {
+                let mut past = ascii.clone();
+                past[at] = 0xC3;
+                assert!(!all_ascii(&past), "{len} {at}");
+            }
+        }
+        assert!(Ascii::of("http://a.test/abcdefghij").is_some());
+        assert!(Ascii::of("http://a.test/abcdefghé").is_none());
+    }
 
     /// Verifies: [DESIGN] RULES.md D1189: a string read where it lies
     /// gives at each position the character that begins there, of one,
