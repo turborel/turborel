@@ -66,11 +66,11 @@ enum Step {
 /// of `stops` holds, its first quoted if `carry` is 1, of the codes
 /// below `len`.
 #[inline]
-fn step(at: usize, len: usize, (escapes, coded, quoted): (u64, u64, u64), carry: u64) -> Step {
+fn step(at: usize, len: usize, (escapes, by_code, by_quote): (u64, u64, u64), carry: u64) -> Step {
     let (quotes, next) = quoted_of(escapes, carry);
     let left = len.saturating_sub(at);
     let within = u32::try_from(left).ok().and_then(|left| 1_u64.checked_shl(left)).map_or(u64::MAX, |bit| bit.wrapping_sub(1));
-    let stops = ((coded & !escapes & !quotes) | (quoted & quotes)) & within;
+    let stops = ((by_code & !escapes & !quotes) | (by_quote & quotes)) & within;
     if stops != 0 {
         let place = stops.trailing_zeros();
         return Step::Found(at.saturating_add(usize::try_from(place).unwrap_or(0)), quotes.checked_shr(place).is_some_and(|q| q & 1 != 0));
@@ -148,9 +148,9 @@ fn avx2(codes: &[u8], len: usize, stops: &Stops) -> (usize, bool) {
     let (mut at, mut carry) = (0_usize, 0_u64);
     while let Some(whole) = block::<BLOCK>(codes, at).filter(|_| at < len) {
         let (first, second) = whole.split_at(HALF);
-        let ((e0, c0, q0), (e1, c1, q1)) = (half(first), half(second));
+        let (front, back) = (half(first), half(second));
         let word = |low: u32, high: u32| u64::from(low) | (u64::from(high) << 32_u32);
-        match step(at, len, (word(e0, e1), word(c0, c1), word(q0, q1)), carry) {
+        match step(at, len, (word(front.0, back.0), word(front.1, back.1), word(front.2, back.2)), carry) {
             Step::Found(place, quoted) => return (place, quoted),
             Step::On(next) => carry = next,
         }
