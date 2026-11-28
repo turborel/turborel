@@ -320,11 +320,13 @@ fn crc32c_sse42(register: u32, data: &[u8]) -> u32 {
     crate::crc::crc32c_by(word, register, data)
 }
 
-/// `Kernels::find_bytes`: 32 or 64 places a step on AVX2 or AVX-512, each
-/// marked by its first and last byte (RULES.md D1119).
+/// `Kernels::find_bytes`: 16, 32 or 64 places a step on SSE2, AVX2 or
+/// AVX-512, each marked by its first and last byte (RULES.md D1119,
+/// D1356).
 pub(crate) fn find_bytes(isa: Isa, haystack: &[u8], needle: &[u8]) -> Option<usize> {
     match isa {
-        Isa::Portable | Isa::Sse2 => portable::find::find_bytes(haystack, needle),
+        Isa::Portable => portable::find::find_bytes(haystack, needle),
+        Isa::Sse2 => find::find_sse2(haystack, needle),
         Isa::Avx2 => find::find_avx2(haystack, needle),
         Isa::Avx512 => find::find_avx512(haystack, needle),
     }
