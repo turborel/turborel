@@ -841,6 +841,7 @@ verification approach DO-178C expects (§8).
 | D1299 | A table's sample remembers a function by its handle, not by its name alone |
 | D1300 | A partition of a grouping that holds many groups adopts them where its morsels put them |
 | D1311 | The matcher that marks does a step's work once a step |
+| D1329 | Read-ahead finds a page in the pool by its hint |
 
 ### The project
 
@@ -24746,6 +24747,30 @@ in those than in anything the pattern asked.
 What a search finds is unchanged. The model tests hold the matcher to
 the matcher of threads over the corpus, of texts read by their
 characters and by their octets.
+
+#### D1329. Read-ahead finds a page in the pool by its hint
+
+A scan of frozen groups asks the pool to read ahead the pages it is
+about to read (D30), and the pool first asks of each whether it holds
+the page already. It answered from the page table of the page's shard,
+locked shared. Of a table the pool holds whole every answer is yes, so
+every thread of a scan run in parallel took a shard's lock a page to
+learn nothing, the lock's word passed from one processor to the next.
+
+The pool keeps a hint a page, a word read without a lock that names the
+frame the page was last found in, and a read of a page goes by it
+(`disk/buffer/hits.rs`). Read-ahead now asks the hint first
+(`BufferPool::hinted`, `pool/ahead.rs`). If the frame it names holds the
+page, the page is in the pool and nothing is locked. A page its hint
+does not vouch for is asked of the map as before, so a page in the pool
+whose hint another page's has written over is still found.
+
+The hint's answer is a guess. The frame may be taken for another page
+the moment after, and a frame's key is two words read one after the
+other. Read-ahead is advice, so a guess is enough. A page wrongly taken
+to be in the pool is read by the scan itself when it comes to it, and
+one wrongly taken to be absent is asked of the map. Nothing that reads
+a page's content goes by this answer.
 
 ## 2. Project layout
 
