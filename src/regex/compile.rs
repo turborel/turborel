@@ -4,6 +4,7 @@
 //! and `.` keeping the line boundaries of UTS #18 RL1.6 [ISO/IEC
 //! 9075-2:2023 §9.28 GR9a i] that `regex/text.rs` finds.
 
+mod past;
 mod rest;
 mod runs;
 mod steps;
@@ -101,6 +102,10 @@ pub(super) struct Passed {
     /// Whether the program has few ways, so a matcher that goes back
     /// keeps no mark of it.
     pub(super) few_ways: bool,
+    /// \[DESIGN\] (RULES.md D1345) Of each instruction, whether it matches
+    /// every character past ASCII, if the program tells none of them
+    /// from another (`compile/past.rs`).
+    pub(super) past: Option<Vec<bool>>,
 }
 
 /// Compiles `parsed` under `flags`, `.` matching newlines under `s`, `^`
@@ -126,7 +131,8 @@ pub(super) fn compile(parsed: &Parsed, flags: Flags) -> Result<Program> {
     let (meets, ascii) = (steps::meets(&c.insts, rest), steps::tables(&c.insts));
     let ends = steps::ends(&c.insts, &runs, LOOP_TAKES);
     let ((octets, straight), few_ways) = (steps::straight(&c.insts, &meets), steps::few_ways(&c.insts, &runs, rest));
-    let known = Box::new(Passed { rest, runs, meets, ascii, ends, octets, straight, few_ways });
+    let past = past::past(&c.insts);
+    let known = Box::new(Passed { rest, runs, meets, ascii, ends, octets, straight, few_ways, past });
     Ok(Program { passed: known, insts: c.insts, slots, loops: c.loops })
 }
 

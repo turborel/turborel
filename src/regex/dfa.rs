@@ -51,12 +51,18 @@ use crate::error::Result;
 /// faster than the matchers do.
 pub(super) const OCTETS_MOST: usize = MARKS_OCTETS;
 
-/// The characters whose steps a state keeps: ASCII's, and after them a
-/// CR before an LF.
-const KEPT: usize = 129;
+/// The characters whose steps a state keeps: ASCII's, after them a CR
+/// before an LF, and every character past ASCII of a program that tells
+/// none of them from another.
+const KEPT: usize = 130;
 
 /// Where a state keeps the step of a CR before an LF.
 const CR_BEFORE_LF: usize = 128;
+
+/// \[DESIGN\] (RULES.md D1345) Where a state keeps the step of every
+/// character past ASCII, of a program that reads them all alike
+/// (`compile/past.rs`).
+const PAST: usize = 129;
 
 /// A step not yet found.
 const UNKNOWN: u32 = u32::MAX;
@@ -71,7 +77,7 @@ type Key = (Vec<u32>, bool, bool);
 
 /// A state: its key, the threads that read a character or match once its
 /// position's jumps are followed, whether the last of them matches, and
-/// the state each ASCII character leads to, once found.
+/// the state each character kept (`KEPT`) leads to, once found.
 struct State {
     key: Key,
     threads: Vec<u32>,
@@ -183,7 +189,8 @@ impl Dfa {
     /// again; none past `OCTETS_MOST`.
     fn step(&mut self, program: &Program, state: u32, (c, crlf): (char, bool)) -> Option<u32> {
         let ascii = usize::try_from(u32::from(c)).ok().filter(|&at| at < CR_BEFORE_LF);
-        let slot = if crlf { Some(CR_BEFORE_LF) } else { ascii };
+        let past = || program.passed.past.as_ref().map(|_| PAST);
+        let slot = if crlf { Some(CR_BEFORE_LF) } else { ascii.or_else(past) };
         let from = self.states.get(index(state))?;
         if let Some(kept) = slot.and_then(|at| from.next.get(at)).copied().filter(|&next| next != UNKNOWN) {
             return Some(kept);

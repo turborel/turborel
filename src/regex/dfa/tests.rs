@@ -165,3 +165,25 @@ fn a_scan_that_can_match_nothing_more_stops() {
     assert_eq!(read("b", "", &long, 0), 500, "a match may begin at any character");
     assert_eq!(read("^a|$", "", &format!("b{long}"), 0), 501, "the text's end may match");
 }
+
+/// Verifies: [DESIGN] (RULES.md D1345) the automaton of a program that
+/// tells no character past ASCII from another keeps one step of them
+/// all: after a text of such characters of two, three and four octets
+/// it has kept that step, and a text of others past ASCII ends where the
+/// matcher of threads ends. One that tells them apart keeps none, and
+/// after `é` it still finds no match of `ü`.
+#[test]
+fn the_characters_past_ascii_share_a_step_where_the_program_tells_none_apart() {
+    for (pattern, blind) in [("[^/]+", true), ("[é]+", false)] {
+        let regex = Regex::new(pattern, "").unwrap();
+        let mut automaton = Dfa::default();
+        for text in ["é日\u{1F600}", "üé/ü", "ü"] {
+            let utf8 = crate::regex::Utf8::of(text);
+            let theirs = pike::search(&regex.program, &utf8, 0, true).unwrap();
+            let end = theirs.map_or(Scan::None, |slots| Scan::Ends(slots[1].unwrap()));
+            assert_eq!(automaton.scan(&regex.program, &utf8, 0, false).unwrap(), end, "{pattern:?} {text:?}");
+        }
+        let kept = automaton.states.iter().any(|state| state.next[PAST] != UNKNOWN);
+        assert_eq!(kept, blind, "{pattern:?}");
+    }
+}

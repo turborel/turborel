@@ -297,15 +297,23 @@ impl<T: Text + ?Sized> Search<'_, T> {
     /// \[DESIGN\] (RULES.md D1311) Whether `inst`, the instruction at
     /// `pc`, one that matches a character, matches the one at `at`: of a
     /// text read by its octets, a character of ASCII by the instruction's
-    /// table of them, if it matches by what the character is alone.
+    /// table of them, if it matches by what the character is alone. And
+    /// (RULES.md D1345) one past ASCII by whether the instruction matches
+    /// all of them, of a program that tells none of them from another,
+    /// so the character is not decoded.
     #[inline]
     fn takes(&self, (pc, inst): (usize, &Inst), at: usize) -> Result<bool> {
         let tabled = matches!(inst, Inst::Char(_) | Inst::Set(_));
-        let ascii = self.octets.and_then(|octets| octets.get(at)).copied().filter(|octet| tabled && *octet < PAST_ASCII);
-        match (ascii, self.program.passed.ascii.get(pc)) {
-            (Some(octet), Some(table)) => Ok(holds(table, octet)),
-            (Some(_), None) | (None, _) => one(inst, self.text, at),
-        }
+        let Some(octet) = self.octets.and_then(|octets| octets.get(at)).copied().filter(|_| tabled) else {
+            return one(inst, self.text, at);
+        };
+        let passed = &self.program.passed;
+        let known = if octet < PAST_ASCII {
+            passed.ascii.get(pc).map(|table| holds(table, octet))
+        } else {
+            passed.past.as_ref().and_then(|past| past.get(pc)).copied()
+        };
+        known.map_or_else(|| one(inst, self.text, at), Ok)
     }
 
     /// \[DESIGN\] (RULES.md D1311) Whether the way that comes to

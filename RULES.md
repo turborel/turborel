@@ -859,6 +859,7 @@ verification approach DO-178C expects (§8).
 | D1323 | A grouping looks up the first row alone of rows of one key that come one after another |
 | D1330 | A memo of codes made anew hashes its run's entries in one pass, where they are no more than the rows given |
 | D1341 | A cast of a vector of datetimes chooses its rule once, and drops a fraction by a constant |
+| D1345 | A program that tells no character past ASCII from another reads them all as one class |
 
 ### The project
 
@@ -25696,6 +25697,44 @@ types a cast takes, to each precision, over the first and last
 instants, the ends of a day, the least and greatest words and nulls'
 slots, and the fraction to the remainder it stands for. The tests of
 D1320 still hold the vector to `cast_at` of each value.
+
+#### D1345. A program that tells no character past ASCII from another reads them all as one class
+
+The automaton of where matches end (D1188) keeps a state's step of each
+character of ASCII once found, and of a CR before an LF. Every other
+character it stepped anew each time it read one. It filtered the
+threads that read it, closed the state of them and looked it up among
+those met. A
+text of letters past ASCII so cost the automaton about one lookup a
+character, and the matcher that marks decoded each such character to
+test it against the instruction's set (D1311).
+
+Most patterns ask nothing of those characters one by one. `[^/]`, `\S`
+and the wildcard of the flag `s` hold every one, and a character of
+ASCII holds none. A program whose every instruction that matches a
+character matches all of them or none reads them all alike
+(`compile/past.rs`, `Passed::past`), so they are one class of its
+input, as the bytes a program treats alike share a step in an
+automaton of classes (Cox, "Regular Expression Matching in the Wild",
+2010).
+
+- Of such a program, a state keeps one step of every character past
+  ASCII beside those of ASCII (`dfa.rs`, `PAST`), so a text of them
+  reads through kept steps as a text of ASCII does.
+- The matcher that marks tests one by whether the instruction holds
+  them all, from the octet that begins it, with no character decoded
+  (`bounded.rs`, `Search::takes`).
+- A class of letters past ASCII, any one character past ASCII, a
+  category, the wildcard without the flag `s`, which leaves out the
+  newlines past ASCII, a letter whose case has a variant past ASCII
+  under the flag `i`, and a back-reference tell them apart, and those
+  programs step and test as before.
+
+What a search finds is unchanged. Unit tests hold the matcher that
+marks, the automaton kept across texts and a search asked only whether
+there is a match to the matcher of threads, over patterns that tell
+those characters apart and patterns that do not, and texts of
+characters of two, three and four octets and the newlines past ASCII.
 
 ## 2. Project layout
 
