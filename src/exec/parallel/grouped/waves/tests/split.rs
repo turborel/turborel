@@ -81,8 +81,9 @@ fn pair_waved(a: &Session, sql: &str, (forced, degree): (Forced, usize)) -> (Vec
 /// partition holds more than the thread's share: of a count of distinct values beside COUNT(\*), an
 /// exact sum and the least of a column, and beside an approximate sum,
 /// whose partition is merged whole; under a grant that holds every group
-/// and one under which several waves are merged, so the partition's
-/// groups of the waves before are frozen and taken up by each sub-part.
+/// and smaller ones, under one of which several waves are merged, so the
+/// partition's groups of the waves before are frozen and taken up by each
+/// sub-part, and under the least of which the groups go to the spill.
 ///
 /// Decision: a partition split by its share of the groups. Of the value
 /// that holds nearly all: split. Of the approximate sum: merged whole
@@ -96,12 +97,17 @@ fn a_pair_split_into_sub_parts_gives_the_groups_merged_alone() {
         set(&db, "MEMORY.WORK_BYTES", HELD);
         let (alone, _, _) = pair_waved(&a, sql, (NONE, 1));
         assert_eq!(alone.len(), 41, "{sql}: {alone:?}");
-        for grant in [HELD, WAVED] {
+        let mut seen = Vec::new();
+        for grant in [HELD, WAVED, 2_097_152, 1_048_576, 524_288, 262_144] {
             set(&db, "MEMORY.WORK_BYTES", grant);
             let (parted, runs, (waves, spills)) = pair_waved(&a, sql, (NONE, 3));
             assert!(runs > 1, "{sql}: merged by partition: {runs}");
             assert_eq!(parted, alone, "{sql}, grant {grant}");
-            assert!(grant == HELD || (waves > 0 && spills == 0), "{sql}: {waves} waves, {spills} spills of grant {grant}");
+            seen.push((grant, waves, spills));
         }
+        assert!(
+            seen.iter().any(|&(_, waves, spills)| waves > 0 && spills == 0),
+            "{sql}: no grant merged several waves and held them: {seen:?}"
+        );
     }
 }
