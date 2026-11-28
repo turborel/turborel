@@ -82,6 +82,13 @@ impl<'t> Ascii<'t> {
         all_ascii(text.as_bytes()).then_some(Ascii(text))
     }
 
+    /// \[DESIGN\] (RULES.md D1347) `text`, every octet of which the
+    /// caller found to be one of ASCII (`first_past_ascii`); of any other,
+    /// none, as `of` gives.
+    pub fn of_known(text: &'t str, ascii: bool) -> Option<Ascii<'t>> {
+        ascii.then_some(Ascii(text))
+    }
+
     /// Its characters `from` to `to`, the empty string past its end.
     pub fn span(&self, from: usize, to: usize) -> &'t str {
         self.0.get(from..to).unwrap_or_default()
@@ -115,6 +122,26 @@ pub(super) fn all_ascii(octets: &[u8]) -> bool {
     let (words, rest) = octets.as_chunks::<8>();
     let high = words.iter().fold(0_u64, |seen, word| seen | u64::from_ne_bytes(*word));
     high & HIGH_BITS == 0 && rest.is_ascii()
+}
+
+/// \[DESIGN\] (RULES.md D1347) Where the first octet of `octets` at
+/// `from` or after lies that is no character of ASCII, read a word at a
+/// time, the few octets after the last whole word one at a time; the
+/// length of `octets` if there is none. A vector's strings lie one after
+/// another, so their octets are read so once for them all, each string
+/// of ASCII where the next such octet lies at its end or past it.
+pub fn first_past_ascii(octets: &[u8], from: usize) -> usize {
+    let tail = octets.get(from..).unwrap_or_default();
+    let (words, rest) = tail.as_chunks::<8>();
+    for (w, word) in words.iter().enumerate() {
+        let high = u64::from_le_bytes(*word) & HIGH_BITS;
+        if high != 0 {
+            let within = usize::try_from(high.trailing_zeros() >> 3_u32).unwrap_or(0);
+            return from.saturating_add(w.saturating_mul(8)).saturating_add(within);
+        }
+    }
+    let whole = words.len().saturating_mul(8);
+    from.saturating_add(rest.iter().position(|octet| !octet.is_ascii()).map_or(tail.len(), |at| whole.saturating_add(at)))
 }
 
 /// \[DESIGN\] (RULES.md D1189) A character string read where it lies,
@@ -341,6 +368,38 @@ mod tests {
         }
         assert!(Ascii::of("http://a.test/abcdefghij").is_some());
         assert!(Ascii::of("http://a.test/abcdefghé").is_none());
+    }
+
+    /// Verifies: [DESIGN] RULES.md D1347: where the first octet past ASCII
+    /// lies, read a word at a time from any place, is where the first one
+    /// read an octet at a time lies: of every length to past five words,
+    /// an octet past ASCII at every place or none, two of them side by side
+    /// in one word and apart, the empty
+    /// string, and a place past the end.
+    #[test]
+    fn the_first_octet_past_ascii_is_found_a_word_at_a_time() {
+        let naive = |octets: &[u8], from: usize| (from..octets.len()).find(|&at| !octets[at].is_ascii()).unwrap_or(octets.len().max(from));
+        for len in 0..44_usize {
+            let ascii = vec![b'a'; len];
+            let mut cases = vec![ascii.clone()];
+            for at in 0..len {
+                let mut past = ascii.clone();
+                past[at] = 0xC3;
+                cases.push(past.clone());
+                for other in [1_usize, 9].map(|apart| at.saturating_add(apart)).into_iter().filter(|&other| other < len) {
+                    let mut two = past.clone();
+                    two[other] = 0xA9;
+                    cases.push(two);
+                }
+            }
+            for case in &cases {
+                for from in 0..=len {
+                    assert_eq!(first_past_ascii(case, from), naive(case, from), "{case:?} from {from}");
+                }
+            }
+        }
+        assert_eq!(first_past_ascii(b"", 0), 0_usize);
+        assert_eq!(first_past_ascii("aé".as_bytes(), 1), 1_usize);
     }
 
     /// Verifies: [DESIGN] RULES.md D1189: a string read where it lies
