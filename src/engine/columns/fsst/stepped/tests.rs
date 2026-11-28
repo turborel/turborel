@@ -136,10 +136,13 @@ impl Kernels for Skipping {
 /// pieces first, last and between.
 const SKIPPED: [&str; 10] = ["%ab%", "%aab", "%a%b%", "%c%", "ab%", "%", "a%b%c", "%bc%", "%x", "x%"];
 
+/// A check of a text's codes, named by what the second makes.
+type Check<'a> = dyn Fn(&mut Vec<u8>, &dyn Fn() -> String) + 'a;
+
 /// The texts of `len` codes `same` checks: every code value at each
 /// place either side of a step's edges after runs of 0 to 3 escapes, and
 /// the text ended in runs of 1 to 4.
-fn each_text_of(len: usize, same: &dyn Fn(&mut Vec<u8>, &dyn Fn() -> String)) {
+fn each_text_of(len: usize, same: &Check<'_>) {
     for place in [0_usize, 1, 30, 31, 32, 33, 62, 63, 64].into_iter().filter(|&at| at < len) {
         for run in (0..=3).filter(|&r| r <= place) {
             for value in 0..=u8::MAX {
