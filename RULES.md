@@ -25807,10 +25807,9 @@ pool's lookups.
 
 The run that opens a chunk now reads it as it is opened, under that pin
 and of that parse (`prepared.rs`), and the runs after read it as before.
-This is the rule of a scan that touches each page once for all it reads
-of it (Boncz, Zukowski and Nes, "MonetDB/X100", CIDR 2005, §4.2, a
-vector read of a column's chunk in place). What is kept of a chunk is
-what it was. No format changes.
+No published technique is followed, as none is needed to read a page
+once where it was read twice. What is kept of a chunk is what it was.
+No format changes.
 
 ## 2. Project layout
 
