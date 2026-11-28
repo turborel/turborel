@@ -52,6 +52,27 @@ pub(crate) struct Seed {
     unpadded: Option<Arc<[bool]>>,
 }
 
+/// \[DESIGN\] (RULES.md D1351) The units and scale of the exact number of
+/// `units` at `scale` with no trailing zero below its point, as
+/// `Decimal::normalized` gives them. A whole number, of scale 0, is so
+/// already, and units within 64 bits lose their zeros by 64-bit
+/// arithmetic, so a key of an integer or NUMERIC column of scale 0 is
+/// hashed with no division and one of a small scale with no 128-bit one.
+/// The hash is the same, so values of any scale and vector hash alike as
+/// they compare.
+fn normalized(units: i128, scale: u32) -> (i128, u32) {
+    if scale == 0 {
+        return (units, 0);
+    }
+    let Ok(mut word) = i64::try_from(units) else { return Decimal::new(units, scale).normalized() };
+    let mut scale = scale;
+    while scale > 0 && word % 10_i64 == 0 {
+        word /= 10_i64;
+        scale = scale.saturating_sub(1);
+    }
+    (i128::from(word), scale)
+}
+
 impl Default for Seed {
     fn default() -> Seed {
         let keyed = RandomState::new();
@@ -135,7 +156,7 @@ impl Seed {
     /// The hash of the exact number of `units` at `scale`: of its normalized
     /// form, an integer within 64 bits by its word.
     pub(super) fn exact(&self, units: i128, scale: u32) -> u64 {
-        let (units, scale) = Decimal::new(units, scale).normalized();
+        let (units, scale) = normalized(units, scale);
         if let (0, Ok(integer)) = (scale, i64::try_from(units)) {
             return self.word(integer.cast_unsigned());
         }

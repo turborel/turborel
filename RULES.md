@@ -847,6 +847,7 @@ verification approach DO-178C expects (§8).
 | D1311 | The matcher that marks does a step's work once a step |
 | D1316 | A run's texts have codes once one of its chunks shares entries among its rows, whatever the others' encodings, and never more entries than rows |
 | D1320 | A field or a cast of datetimes is computed over a vector's microseconds |
+| D1351 | An exact number of scale 0 is hashed as it is, and units within 64 bits are normalized in 64 bits |
 
 ### The project
 
@@ -25433,6 +25434,30 @@ was fixed that week, and lint baselines and over-long files were paid down.
   M. E. Kounavis and F. L. Berry, *A Systematic Approach to Building High
   Performance Software-based CRC Generators* (2005); D. V. Sarwate,
   *Computation of Cyclic Redundancy Checks via Table Look-Up* (1988).
+
+#### D1351. An exact number of scale 0 is hashed as it is, and units within 64 bits are normalized in 64 bits
+
+A key's hash is of its value as grouping compares it, so an exact
+number is hashed by its normalized form, its units with no trailing zero
+below the point, and 5, 5.0 and 5.00 hash alike (D356). The form was
+made by `Decimal::normalized` over 128-bit units for every key. Its loop
+tests the scale before it divides, but the remainder by ten has no side
+effect and may be computed first, and over 128 bits it is a call. So a
+grouping by an integer or by a NUMERIC of scale 0 paid a 128-bit
+division a group where it hashes the groups of a morsel's table for
+their partitions.
+
+- A number of scale 0 is normalized already and is hashed as it is.
+- Units within 64 bits lose their trailing zeros in 64-bit arithmetic,
+  where a division by ten is a multiplication.
+- Units past 64 bits are normalized by `Decimal::normalized` as before.
+
+The hash of every value is the one it had, so values of any scale, of
+an expression or of a column, in a vector of integers or of values,
+hash alike as they compare, and the partitions a key goes to are those
+it went to. The unit test holds the hash of a corpus of units and
+scales, the edges of 64 bits among them, to the one `Decimal::normalized`
+gives.
 
 #### D447. A unique constraint added in a transaction fills its index with every version
 

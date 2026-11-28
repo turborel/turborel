@@ -212,3 +212,46 @@ fn keys_grouped_unpadded_tell_trailing_spaces_apart() {
         );
     }
 }
+
+/// The hash of the exact number of `units` at `scale` as it was made
+/// before RULES.md D1351, by `Decimal::normalized` alone.
+fn exact_by_decimal(seed: &Seed, units: i128, scale: u32) -> u64 {
+    let (units, scale) = Decimal::new(units, scale).normalized();
+    if let (0, Ok(integer)) = (scale, i64::try_from(units)) {
+        return seed.word(integer.cast_unsigned());
+    }
+    let bits = units.cast_unsigned();
+    let (low, high) = (u64::try_from(bits & u128::from(u64::MAX)).unwrap_or(0), u64::try_from(bits >> 64_u32).unwrap_or(0));
+    seed.joined(seed.joined(seed.word(low), seed.word(high)), seed.word(u64::from(scale)))
+}
+
+/// Verifies: [DESIGN] RULES.md D1351, D356: an exact number hashes as its
+/// normalized form did by `Decimal::normalized`, whole numbers and units
+/// within 64 bits normalized apart from it: of every scale from 0 to 38,
+/// of zero, of units with trailing zeros and without, negative ones, the
+/// least and greatest within 64 bits and the units just past them. So
+/// values of mixed scales hash alike as they compare, 5, 5.0 and 5.00,
+/// and one of units past 64 bits as the same value within them.
+#[test]
+fn an_exact_number_hashes_as_its_normalized_form() {
+    let seed = Seed::fixed(0x5EED);
+    let (wide, past) = (i128::from(i64::MAX), 92_233_720_368_547_758_070_i128);
+    let within = [0, 1, -1, 5, -50, 1_200, -1_234_500, 1_000_000_007, wide, i128::from(i64::MIN)];
+    let beyond = [9_223_372_036_854_775_808, -9_223_372_036_854_775_809, past, -92_233_720_368_547_758_080, 100_000_000_000_000_000_000];
+    let far = [
+        -10_000_000_000_000_000_000_000_000_000_000_000_000,
+        1_230_000_000_000_000_000_000_000_000,
+        170_141_183_460_469_231_731_687_303_715_884_105_720,
+    ];
+    let corpus = within.into_iter().chain(beyond).chain(far);
+    for units in corpus {
+        for scale in (0..=6).chain([17, 18, 19, 37, 38]) {
+            assert_eq!(seed.exact(units, scale), exact_by_decimal(&seed, units, scale), "{units} at {scale}");
+        }
+    }
+    assert!(
+        [(50, 1), (500, 2), (500_000_000_000_000_000_000, 20)].iter().all(|&(units, scale)| seed.exact(units, scale) == seed.exact(5, 0))
+    );
+    assert_eq!(seed.exact(past, 1), seed.exact(wide, 0), "units past 64 bits, at scale 1");
+    assert_ne!(seed.exact(15, 1), seed.exact(15, 0), "1.5 is not 15");
+}
