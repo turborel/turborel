@@ -60,11 +60,14 @@ pub fn octets_at<S: Seal>(
 /// \[DESIGN\] (RULES.md D1319) The lengths at `positions`, ascending, read
 /// of a lengths lane's chunks `lane`, kept open by `key`
 /// (`Group::lane_key`), as a column of integers is read at positions
-/// (`positions::words_of`). None if a chunk does not give them.
+/// (`positions::words_of`), the vectors a lane's runs are unpacked into
+/// kept from one reading to the next (RULES.md D1315, D1340). None if a
+/// chunk does not give them.
 fn lane_at<S: Seal>(lane: &[Zone], (pages, prepared): Reading<'_, '_, S>, key: usize, positions: &[u32]) -> Result<Option<Ints>> {
     let (mut units, mut nulls) = (Vec::with_capacity(positions.len()), Mask::default());
     let mut span = (Vec::new(), Mask::default());
-    let mut rest = positions;
+    let mut unpacked = std::mem::take(&mut prepared.unpacked);
+    let (mut rest, mut read) = (positions, Ok(Some(())));
     for zone in lane {
         let end = zone.run.first.saturating_add(zone.run.rows);
         let (these, after) = rest.split_at(rest.partition_point(|&p| p < end));
@@ -73,13 +76,15 @@ fn lane_at<S: Seal>(lane: &[Zone], (pages, prepared): Reading<'_, '_, S>, key: u
             continue;
         }
         let held = prepared.with(pages, (key, zone, &LENGTH), |chunk, made| {
-            Ok(words_of((chunk, made, pages.kernels), (zone.run.first, these), (&mut units, &mut nulls), &mut span))
-        })?;
-        if held.is_none() {
-            return Ok(None);
+            Ok(words_of((chunk, made, pages.kernels), (zone.run.first, these), (&mut units, &mut nulls), (&mut span, &mut unpacked)))
+        });
+        if !matches!(held, Ok(Some(()))) {
+            read = held;
+            break;
         }
     }
-    if units.len() != positions.len() {
+    prepared.unpacked = unpacked;
+    if read?.is_none() || units.len() != positions.len() {
         return Ok(None);
     }
     Ok(Some(Ints::new(units, 0, nulls_of(nulls))))
