@@ -136,7 +136,7 @@ pub fn first_past_ascii(octets: &[u8], from: usize) -> usize {
     for (w, word) in words.iter().enumerate() {
         let high = u64::from_le_bytes(*word) & HIGH_BITS;
         if high != 0 {
-            let within = usize::try_from(high.trailing_zeros() >> 3).unwrap_or(0);
+            let within = usize::try_from(high.trailing_zeros() >> 3_u32).unwrap_or(0);
             return from.saturating_add(w.saturating_mul(8)).saturating_add(within);
         }
     }
@@ -401,8 +401,8 @@ mod tests {
                 }
             }
         }
-        assert_eq!(first_past_ascii(b"", 0), 0);
-        assert_eq!(first_past_ascii("aé".as_bytes(), 1), 1);
+        assert_eq!(first_past_ascii(b"", 0), 0_usize);
+        assert_eq!(first_past_ascii("aé".as_bytes(), 1), 1_usize);
     }
 
     /// Verifies: [DESIGN] RULES.md D1189: a string read where it lies

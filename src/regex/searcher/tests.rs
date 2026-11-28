@@ -194,8 +194,8 @@ fn searched(regex: &Regex, kept: &mut Searcher<'_>, text: &[char], counted: &mut
         // The groups read where the matcher left them (RULES.md D1347).
         assert_eq!(kept.find(&Utf8::of(&string), octets[from]).unwrap(), wanted.is_some(), "found in place, {}", what(from));
         if let Some(lying) = &lying {
-            let read: Vec<_> = (0..=regex.program.slots >> 1).map(|g| kept.kept().group(g)).collect();
-            assert_eq!(read, (0..=regex.program.slots >> 1).map(|g| lying.get(g)).collect::<Vec<_>>(), "read in place, {}", what(from));
+            let read: Vec<_> = (0..=regex.program.slots >> 1_u32).map(|g| kept.kept().group(g)).collect();
+            assert_eq!(read, (0..=regex.program.slots >> 1_u32).map(|g| lying.get(g)).collect::<Vec<_>>(), "read in place, {}", what(from));
         }
         assert_eq!(regex.find_in(&Utf8::of(&string), octets[from]).unwrap(), lying, "where it lies, alone, {}", what(from));
         assert_eq!(groups(first(regex, &Utf8::of(&string), octets[from])), lying, "where it lies, the first matchers, {}", what(from));
