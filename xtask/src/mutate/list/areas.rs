@@ -1,5 +1,6 @@
 //! Each area's mutations, in the order they run, after the core's.
 
+mod alike_runs;
 mod altered_tables;
 mod analyze;
 mod analyze_more;
@@ -95,9 +96,11 @@ mod like_entries;
 mod like_pieces;
 mod mark_joins;
 mod morsel_memory;
+mod narrow_totals;
 mod narrowed_windows;
 mod outer_steps;
 mod pair_top;
+mod placed_rows;
 mod semi_joins;
 mod spilled_joins;
 mod steady;
@@ -325,8 +328,10 @@ pub fn late() -> impl Iterator<Item = &'static [Mutation]> {
 /// kernels', compiled procedures', rows in demand's, the routine
 /// debugger's, a morsel's memory's, a copy by column's, keyed loads', a
 /// window narrowed's, a join built in passes', a filter passing over what
-/// its scan judged's and text key lanes' last, as `last` holds no more.
-fn closing() -> [&'static [Mutation]; 41] {
+/// its scan judged's, text key lanes', the rows placed by partition's,
+/// exact totals held in 64 bits' and the runs of rows of one key's last, as
+/// `last` holds no more.
+fn closing() -> [&'static [Mutation]; 44] {
     [
         &parameter_defaults::PARAMETER_DEFAULTS,
         &call_modes::CALL_MODES,
@@ -347,6 +352,7 @@ fn closing() -> [&'static [Mutation]; 41] {
         &semi_joins::SEMI_JOINS,
         &grouped_parts::GROUPED_PARTS,
         &pair_top::PAIR_TOP,
+        &placed_rows::PLACED_ROWS,
         &first_groups::FIRST_GROUPS,
         &like_pieces::LIKE_PIECES,
         &like_coded::LIKE_CODED,
@@ -369,6 +375,8 @@ fn closing() -> [&'static [Mutation]; 41] {
         &narrowed_windows::NARROWED_WINDOWS,
         &spilled_joins::SPILLED_JOINS,
         &vetted::VETTED,
+        &narrow_totals::NARROW_TOTALS,
+        &alike_runs::ALIKE_RUNS,
     ]
 }
 

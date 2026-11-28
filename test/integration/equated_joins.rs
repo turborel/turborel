@@ -78,7 +78,7 @@ fn columns_equal_to_one_parameter_join_by_an_index() {
     assert_eq!(sorted(&a, &apart), sorted(&a, &apart.replace("S.I = L.I", "S.I + 0 = L.I")));
 }
 
-/// Verifies: [DESIGN] RULES.md D1323, D404, D761, D45, a column compared
+/// Verifies: [DESIGN] RULES.md D1344, D404, D761, D45, a column compared
 /// with a `?` and equal to a column of another table gives that column the
 /// same comparison, as a constant does: the stock level with its warehouse
 /// given once, by a parameter, fixes S's warehouse in the plan made with

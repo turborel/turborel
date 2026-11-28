@@ -17,7 +17,7 @@ pub const PREDICATE_TRANSITIVITY: &str = "predicate_transitivity";
 /// constant, raises no error; but it can be pushed to `b`'s table, or
 /// answered by its index. A `?` is one value in an execution, so it is
 /// added as it is, the same place filled once, and a plan made with slots
-/// gains what one made with the execution's values gains (RULES.md D1323).
+/// gains what one made with the execution's values gains (RULES.md D1344).
 /// Where two columns of different tables of a product are each equal to
 /// one exact number or one `?`, it adds their equality, which a join may
 /// probe an index by (`transitivity/joined.rs`). Runs before the

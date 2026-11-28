@@ -447,7 +447,7 @@ pub const REWRITES: [Mutation; 41] = [
     Mutation {
         name: "transitivity-slot-not-passed-on",
         package: Package::Core,
-        breaks: "a column equal to one compared with a `?` is not given it, so plans with slots and with values differ (D1323)",
+        breaks: "a column equal to one compared with a `?` is not given it, so plans with slots and with values differ (D1344)",
         file: "src/optimizer/transitivity.rs",
         original: "        (Expr::Column(i), Expr::Dynamic(slot)) => (*i, *op, right, Held::Place(slot.index)),",
         replacement: "        (Expr::Column(_), Expr::Dynamic(_)) => return None,",
