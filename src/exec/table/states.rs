@@ -18,6 +18,7 @@
 //! column of another table, two columns of one kind add their slots; any
 //! other pair merges the written state, as a spill's pieces are merged.
 
+mod any_order;
 mod boxed;
 mod carried;
 mod columns;
@@ -37,6 +38,7 @@ use crate::value::DataType;
 use super::Pending;
 pub(super) use boxed::Boxed;
 pub(in crate::exec) use carried::Carried;
+pub(super) use parts::merge_column;
 pub(in crate::exec) use typed::Typed;
 
 /// \[DESIGN\] The bytes an accumulator a group holds, near enough: as

@@ -40,16 +40,17 @@ mod crossing;
 
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
-use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
 
+use super::sided::{Probed, Side};
 use super::{Merging, feed, finished, fresh};
 use crate::error::Result;
 use crate::exec::batch::{Read, read_for};
 use crate::exec::group::{Spec, group_key, unpadded_keys};
-use crate::exec::table::{GroupTable, Seed};
+use crate::exec::table::{GroupTable, Made, Seed};
 use crate::exec::{Runner, broken, eval};
-use crate::logical::Expr;
+use crate::logical::{AggCall, Expr};
 use crate::physical::parallel::{between, counted_between, crosses};
 use crate::physical::{NodeCount, Plan, first_level};
 use crate::storage::Row;
@@ -59,7 +60,7 @@ use crossing::{Crossing, Merged};
 /// and computes, and, of an analyzed plan, the count of the first's.
 pub(super) struct Outer {
     pub(super) spec: Spec,
-    count: Option<Arc<NodeCount>>,
+    pub(super) count: Option<Arc<NodeCount>>,
     /// \[EXTENSION\] (RULES.md D1116) Of an analyzed plan, the counts of
     /// the projections between the two, each given a row a group of the
     /// first.
@@ -73,7 +74,14 @@ pub(super) struct Outer {
     /// groups given as a batch, if it reads them so (`second.rs`): of one
     /// with no projection between the two, each set function as a
     /// grouping by batch takes it.
-    read: Option<Read>,
+    pub(super) read: Option<Read>,
+    /// \[DESIGN\] (RULES.md D1324) The side its plain set functions are
+    /// kept in by its own columns, of a pair kept so (`sided.rs`).
+    pub(super) side: Option<Side>,
+    /// \[DESIGN\] (RULES.md D1324) The first morsel's batches as the
+    /// probe that decides on a side read them, until that morsel's worker
+    /// takes them.
+    pub(super) probed: Mutex<Option<Probed>>,
 }
 
 impl Outer {
@@ -102,7 +110,7 @@ impl Outer {
         let unpadded = unpadded_keys(collations)?;
         let read = if batched { read_for(groups, aggs, &layout).map(|read| Read { unpadded, ..read }) } else { None };
         let spec = Spec { groups: groups.clone(), collations: collations.clone(), aggs: aggs.clone(), seeds: Vec::new() };
-        Some((Outer { spec, count, projected, crossing, read }, first))
+        Some((Outer { spec, count, projected, crossing, read, side: None, probed: Mutex::new(None) }, first))
     }
 
     /// The lanes of the first grouping's keys its partitions are split
@@ -166,9 +174,11 @@ impl Outer {
     /// partition's groups of the first grouping, in the executor's table
     /// (`regrouped_table`): it reads them as a batch, and they are in the
     /// order of their first rows, the order its set functions take them
-    /// in.
+    /// in. Of a pair with a side it always does, as the first's groups
+    /// hold no part a row could give, and puts them in that order itself
+    /// (RULES.md D1324).
     pub(super) fn tabled(&self, first: &GroupTable) -> bool {
-        self.read.is_some() && first.in_order()
+        self.read.is_some() && (self.side.is_some() || first.in_order())
     }
 
     /// \[DESIGN\] (RULES.md D1281) Whether a sort's first rows are taken
@@ -180,6 +190,45 @@ impl Outer {
         self.read.is_some() && self.crossing.is_none()
     }
 
+    /// \[DESIGN\] (RULES.md D1326) Whether a partition's groups of the
+    /// first may be grouped again a sub-part at a time, the second's
+    /// tables of the sub-parts then merged: it reads them as a batch in a
+    /// table, crosses no partition, and its set functions merged in any
+    /// order give what merging them in their rows' order gives, each that
+    /// merges a part of `firsts`, the first's set functions beside its
+    /// `width` keys, judged by that part.
+    pub(super) fn splits(&self, firsts: &[AggCall], width: usize) -> bool {
+        let Some(read) = self.read.as_ref().filter(|_| self.in_tables()) else { return false };
+        let sided = self.side.as_ref().map_or(&[][..], Side::from);
+        GroupTable::seconds_merged_in_any_order((&self.spec.aggs, &read.taken), (firsts, width), sided)
+    }
+
+    /// \[DESIGN\] (RULES.md D1326) The second's table of the groups of
+    /// `seconds`, the frozen second tables of a partition's sub-parts
+    /// (`second_table`), merged in their order, the first's keys hashed by
+    /// `seed`: each group's states merged and its number the least, and
+    /// those of a pair's side then taken once (RULES.md D1324).
+    ///
+    /// # Errors
+    ///
+    /// As `Accumulator::merge`; SQLCODE -910 of no table, or as
+    /// `GroupTable::merge_side`.
+    pub(super) fn merged_seconds(&self, seconds: Vec<Made>, seed: &Seed) -> Result<GroupTable> {
+        let read = self.read.as_ref().ok_or_else(|| broken("a second grouping made in a table reads no batch"))?;
+        let seed = seed.unpadded(&read.unpadded);
+        let mut tables = seconds.into_iter();
+        let first = tables.next().ok_or_else(|| broken("a partition split into no sub-part"))?;
+        let mut table = GroupTable::thawed(first, &self.spec.aggs, &seed)?;
+        for made in tables {
+            table.absorb_whole(&made)?;
+        }
+        // A pair's side is taken once, of the groups of every sub-part.
+        if let Some(side) = &self.side {
+            table.merge_side(side.tables(), side.from())?;
+        }
+        Ok(table)
+    }
+
     /// [X3.135-1986 §5.22 GR2] The table of the groups of `first`, a
     /// partition's groups of the first grouping it groups in a table
     /// (`tabled`), each numbered by its first group of the first and none
@@ -188,12 +237,36 @@ impl Outer {
     /// # Errors
     ///
     /// As a set function fails.
-    pub(super) fn second_table(&self, first: GroupTable, (runner, seed): (&Runner, &Seed)) -> Result<Option<GroupTable>> {
+    pub(super) fn second_table(&self, first: GroupTable, run: (&Runner, &Seed)) -> Result<Option<GroupTable>> {
+        self.second_of(first, run, true)
+    }
+
+    /// \[DESIGN\] (RULES.md D1326, D1324) As `second_table`, of a
+    /// sub-part of a partition (`merged_seconds`): the side of a pair kept
+    /// so is taken by none of its groups, as the second groups of a
+    /// sub-part are made by the others too.
+    ///
+    /// # Errors
+    ///
+    /// As a set function fails.
+    pub(super) fn sub_table(&self, first: GroupTable, run: (&Runner, &Seed)) -> Result<Option<GroupTable>> {
+        self.second_of(first, run, false)
+    }
+
+    /// The second's table of `first`, its side taken if `sided` and it
+    /// keeps one (`second_table`).
+    fn second_of(&self, first: GroupTable, (runner, seed): (&Runner, &Seed), sided: bool) -> Result<Option<GroupTable>> {
         let Some(read) = &self.read else { return Ok(None) };
         self.counted(first.len());
         // Its keys are hashed and compared as its own columns are grouped,
         // each by its place in its key (RULES.md D1184).
-        super::second::regrouped(first, (read, &self.spec.aggs), (runner, &seed.unpadded(&read.unpadded))).map(Some)
+        let run = (runner, &seed.unpadded(&read.unpadded));
+        let aggs = (read, &self.spec.aggs[..]);
+        match (&self.side, sided) {
+            (Some(side), true) => super::second::regrouped_sided(first, aggs, run, side).map(Some),
+            (Some(side), false) => super::second::regrouped_unsided(first, aggs, run, side).map(Some),
+            (None, _) => super::second::regrouped(first, aggs, run).map(Some),
+        }
     }
 
     /// [X3.135-1986 §5.22 GR2] The groups of `first`, a partition's

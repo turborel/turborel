@@ -20,6 +20,7 @@ use crate::txn::NO_TRANSACTION;
 use crate::value::{Decimal, Value};
 
 mod runs;
+mod split;
 
 /// Rows of T.
 const ROWS: i64 = 24_000;

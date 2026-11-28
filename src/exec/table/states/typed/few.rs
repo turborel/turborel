@@ -26,6 +26,13 @@ pub(super) const FEW: usize = 64;
 /// The partial states a group is fed by.
 const LANES: usize = 4;
 
+/// The bits of a group's place among `FEW`, a power of two. Every group of
+/// a table fed by lanes is below `FEW`, so a place masked by them is the
+/// group's own, and a row's add is made with no check of its place.
+const PLACES: usize = FEW.wrapping_sub(1);
+
+const _: () = assert!(FEW.is_power_of_two());
+
 /// A batch's rows as lanes are fed them: the integers, and each row's
 /// place among them and its group.
 type Rows<'a> = (&'a [i64], &'a [u32], &'a [u32]);
@@ -86,7 +93,7 @@ pub(super) fn summed(totals: &mut Totals, counts: &mut [i64], rows: Rows<'_>) ->
 fn by_lanes<T: Summing>(totals: &mut [T], (units, places, groups): Rows<'_>) -> bool {
     let (mut sums, mut over) = ([[T::default(); FEW]; LANES], false);
     let mut fed = |sum: &mut [T; FEW], (&at, &g): (&u32, &u32)| {
-        if let Some(total) = sum.get_mut(index(g)) {
+        if let Some(total) = sum.get_mut(index(g) & PLACES) {
             let unit = units.get(index(at)).copied().unwrap_or(0);
             let (made, overflowed) = total.plus(T::of(unit));
             (*total, over) = (made, over | overflowed);
@@ -94,6 +101,7 @@ fn by_lanes<T: Summing>(totals: &mut [T], (units, places, groups): Rows<'_>) -> 
     };
     let (turns, last) = places.as_chunks::<LANES>();
     let (of_turns, of_last) = groups.as_chunks::<LANES>();
+    // A turn is an array of `LANES` rows, so its lanes are unrolled.
     for (at, of) in turns.iter().zip(of_turns) {
         for (sum, row) in sums.iter_mut().zip(at.iter().zip(of)) {
             fed(sum, row);
@@ -120,21 +128,30 @@ fn by_lanes<T: Summing>(totals: &mut [T], (units, places, groups): Rows<'_>) -> 
 
 /// Adds to `counts`, a group each, the rows of groups `groups`, by lanes:
 /// whether it did, not of more than `FEW` groups.
+///
+/// \[DESIGN\] (RULES.md D1120) A partial counts no more rows than
+/// `groups` holds, fewer than 2^62, so it is added to with no check of
+/// its width, and the totals are added to saturated as before. The turns
+/// are fed apart from the last, each an array of `LANES` rows, so the
+/// loop of a turn is unrolled, and a row costs a load, an add and a store.
 pub(super) fn counted(counts: &mut [i64], groups: &[u32]) -> bool {
     if counts.len() > FEW {
         return false;
     }
     let mut partials = [[0_i64; FEW]; LANES];
     let fed = |lane: &mut [i64; FEW], g: u32| {
-        if let Some(count) = lane.get_mut(index(g)) {
-            *count = count.saturating_add(1);
+        if let Some(count) = lane.get_mut(index(g) & PLACES) {
+            *count = count.wrapping_add(1);
         }
     };
     let (turns, last) = groups.as_chunks::<LANES>();
-    for of in turns.iter().map(<[u32; LANES]>::as_slice).chain([last]) {
-        for (lane, &g) in partials.iter_mut().zip(of) {
+    for turn in turns {
+        for (lane, &g) in partials.iter_mut().zip(turn) {
             fed(lane, g);
         }
+    }
+    for (lane, &g) in partials.iter_mut().zip(last) {
+        fed(lane, g);
     }
     for lane in &partials {
         for (total, &n) in counts.iter_mut().zip(lane) {

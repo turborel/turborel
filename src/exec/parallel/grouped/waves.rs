@@ -34,7 +34,9 @@
 //! where the tables followed runs, and a morsel now and then still makes a table, at
 //! gaps that double while none reduces, so data that begins to reduce is seen.
 
+mod sided;
 mod spilled;
+mod split;
 mod wide;
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -44,7 +46,6 @@ use super::super::pipeline::Pipeline;
 use super::super::probe::PARTS;
 use super::super::run::{Lead, Morsels, Work};
 use super::super::{Held, Limit};
-use super::runs::Run;
 use super::{Grouping, Waved, first_of};
 use crate::error::Result;
 use crate::exec::Db;
@@ -54,14 +55,15 @@ use crate::exec::{Runner, broken};
 use crate::txn::TxId;
 use spilled::Spilled;
 pub(super) use spilled::given_of;
-use wide::{Kept, WIDE, Widen, fine_of, kept_of, thawed_and_merged};
+use split::finished_wave;
+use wide::{Kept, WIDE, Widen, fine_of, thawed_and_merged};
 
 /// \[DESIGN\] The rows of a morsel each of its groups stands for, on each
 /// thread, at least, for the statement's thread to merge the morsel's
 /// table itself: merging a group costs about what grouping a row or two
 /// does, so the statement's thread merges a morsel's groups in the time the
 /// threads group the rows of the next morsel each.
-const DIRECT_ROWS: usize = 2;
+pub(super) const DIRECT_ROWS: usize = 2;
 
 /// Whether a morsel of `groups` groups made of `taken` rows on one of
 /// `degree` threads is handed whole to the statement's thread: its groups
@@ -229,6 +231,8 @@ struct Waves<'a> {
     /// Whether morsels are still handed whole, and the groups the table
     /// they are merged into may hold while they are.
     whole: (Arc<AtomicBool>, usize),
+    /// The bytes of a pair's side charged to the grant (RULES.md D1324).
+    side_bytes: usize,
     how: &'a How,
 }
 
@@ -281,7 +285,7 @@ pub(super) fn waved_as(
             Handed::Whole(made) => waves.direct(&made)?,
             Handed::Parted(made) => waves.flushed()? && waves.parted(made)?,
         };
-        if !held {
+        if !held || !waves.side_held()? {
             return Ok(Held::GaveWay);
         }
     }
@@ -306,7 +310,8 @@ fn grouped(
     Box::new(move |m: usize| {
         let runner = Runner::new(&db_for, tx);
         let read = making.read.as_ref().ok_or_else(|| broken("a grouping by batch reads no batch"))?;
-        let batches = pipeline.morsel_kept(m, (&db_for, tx))?;
+        // Of a pair, the first morsel as its probe read it, and its side fed (RULES.md D1324).
+        let batches = making.morsel_batches(&pipeline, m, (&db_for, tx), &runner)?;
         let apart = ungrouped.map_or_else(|| reduction.apart(m), |names| names(m).then_some(true));
         let expected = room.load(Ordering::Relaxed);
         let asked = (&runner, first_of(&making, m), &making.seed);
@@ -347,6 +352,7 @@ impl<'a> Waves<'a> {
             direct_bytes: 0,
             spilled: None,
             whole: (whole, run.0.settings.count(crate::settings::EXECUTOR_MORSEL_ROWS).max(1)),
+            side_bytes: 0,
             how,
         }
     }
@@ -559,29 +565,6 @@ fn frozen_wave(
     });
     Morsels::led(db, tx, (PARTS, degree), freeze, Some(Lead::unmetered(wide)))
         .try_fold(Some(0_usize), |sum, bytes| Ok(sum.zip(bytes?).map(|(sum, bytes)| sum.saturating_add(bytes))))
-}
-
-/// Merges the morsels of the last `wave` into each partition's groups on
-/// up to `degree` threads, a partition past `widen` groups wide and
-/// gathered into a table at the end (`wide.rs`): each partition's groups
-/// finished, with their numbers, in the order of their first rows. The run
-/// leads its reader by `wide` partitions a thread (RULES.md D1282).
-///
-/// # Errors
-///
-/// As merging or finishing a partition fails.
-fn finished_wave(
-    (grouping, frozen): (&Arc<Grouping>, &Frozen),
-    wave: Vec<Arc<Made>>,
-    (db, tx, degree): (&Db, TxId, usize),
-    (wide, widen): (usize, Widen),
-) -> Result<Vec<Run>> {
-    let (grouping, kept, wave, db_for) = (Arc::clone(grouping), Arc::clone(frozen), Arc::new(wave), db.clone());
-    let finish = Box::new(move |p: usize| {
-        let merged = thawed_and_merged(&grouping, (&kept, p), &wave, &widen)?;
-        kept_of(&grouping, merged, &Runner::new(&db_for, tx))
-    });
-    Morsels::led(db, tx, (PARTS, degree), finish, Some(Lead::unmetered(wide))).collect()
 }
 
 // Unit tests: the groups whichever morsels are handed whole (RULES.md

@@ -68,7 +68,7 @@ const WIDE_FIRST: &str = "exec::parallel::grouped::waves::tests::the_first_rows_
 const WIDE_READ: &str = "exec::parallel::grouped::waves::tests::a_partition_goes_wide_only_where_its_groups_are_read_as_they_lie";
 
 /// Mechanisms whose removal must fail the table's requirements.
-pub const GROUP_TABLE: [Mutation; 52] = [
+pub const GROUP_TABLE: [Mutation; 53] = [
     Mutation {
         name: "group-table-texts-untrimmed",
         package: Package::Core,
@@ -286,6 +286,16 @@ pub const GROUP_TABLE: [Mutation; 52] = [
         file: "src/exec/table/states/typed/few.rs",
         original: "    for sum in &sums {",
         replacement: "    for sum in sums.iter().take(1) {",
+        integration: &[],
+        unit: &["exec::table::states::typed::few::tests::sums_and_counts_by_lanes_are_those_fed_one_at_a_time"],
+    },
+    Mutation {
+        name: "few-counts-last-turn-dropped",
+        package: Package::Core,
+        breaks: "the rows a batch's turns of the lanes leave over are not counted (RULES.md D1120)",
+        file: "src/exec/table/states/typed/few.rs",
+        original: "    for (lane, &g) in partials.iter_mut().zip(last) {",
+        replacement: "    for (lane, &g) in partials.iter_mut().zip(last).take(0) {",
         integration: &[],
         unit: &["exec::table::states::typed::few::tests::sums_and_counts_by_lanes_are_those_fed_one_at_a_time"],
     },

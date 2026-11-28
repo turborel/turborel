@@ -861,7 +861,9 @@ verification approach DO-178C expects (§8).
 | D1321 | An older row version lost is told with what the store knew |
 | D1322 | An index filled beside writers reads no version before its table's last collection |
 | D1323 | A grouping looks up the first row alone of rows of one key that come one after another |
+| D1324 | The plain set functions of a pair of groupings are kept by the second grouping's columns alone |
 | D1325 | A morsel's table is judged by the rows it looked up, and a morsel handed on ungrouped hands on a run of one key as one entry |
+| D1326 | A pair's partition that would hold a thread alone is merged and grouped again a sub-part at a time on several threads |
 | D1329 | Read-ahead finds a page in the pool by its hint |
 | D1330 | A memo of codes made anew hashes its run's entries in one pass, where they are no more than the rows given |
 | D1337 | A group that lies whole at one place of a Made is finished there, with no state made of it |
@@ -19772,6 +19774,18 @@ states sum in; the overflow is still checked, and the totals are those
 the rows fed one at a time give. A vector with a null, or more groups,
 is fed a row at a time as before.
 
+A row's group is below 64 in every table fed so, so its place among
+the partials is masked to six bits, and no row checks its place. A
+partial count holds no more rows than the batch, so it is added to with
+no check of its width, and the totals are added to saturated as
+before. The rows of each turn of four are fed apart from those the last
+turn leaves, so the loop of a turn is unrolled. A row of COUNT(\*) then
+costs a load, an add and a store. A loop of the rows that checked
+both, and took the last turn with the others, ran one compare and one
+branch more a row, and spanned three of the 32-byte windows the
+processor decodes from, or two, as the code before it was laid out, so
+the same instructions cost more or less as unrelated code moved.
+
 Grouping by dictionary codes (D1161) made each row's place by asking
 each key column for its vector and code, row by row. The places of a
 batch's rows are now made a column at a time, each column's codes read
@@ -25832,6 +25846,89 @@ stores, and counts the rows each group took. One of them groups by a
 text the column store gives as codes, in runs, on one thread, which
 fails where runs are followed of rows taken by their codes.
 
+#### D1324. The plain set functions of a pair of groupings are kept by the second grouping's columns alone
+
+A grouping with a DISTINCT set function is made by two groupings
+(D340), and a set function without DISTINCT beside it is computed in
+parts (D341). The first grouping, by the grouping columns and the
+DISTINCT argument, kept a part's state in each of its groups, a column
+of states a function (D1186), and the second merged the parts of each
+of its groups (D1280). So a count of rows beside a count of distinct
+users kept a state for every user of every group. Each such state was
+grown with its group, sent to its partition, merged there, and merged
+again by the second grouping, though the function asks one state a
+group of the second.
+
+- Where every part is a column of counts or of exact totals, which
+  merge in any order (D1280), the first grouping of such a pair
+  computes no set function (`exec/parallel/grouped/sided.rs`). Its
+  tables hold keys alone, and its morsels, its partitions and what it
+  writes to the spill are those of a pair with no plain function.
+- Each morsel's batches are grouped a second time, by the second
+  grouping's columns alone, and the parts are fed there
+  (`exec/batch/groups/sided.rs`). That side table is grouped as a
+  morsel's is, by codes, a run of a stored run at a time, or by hashes.
+  It is parted by its key's hash, which is the hash the first's groups
+  of the same values are parted by (D1113), and each part is merged at
+  once into its partition's side table, under that partition's lock.
+- The thread that makes a partition's second grouping (D1123) feeds
+  its table the first's groups for the other set functions, and each
+  function that merges a part takes the side's column of states as it
+  takes a part's column, a group's state from the side group of its
+  key (`exec/table/sided.rs`). The first's groups are put in the order
+  of their first rows first if they are not in it, since they hold no
+  part a row could give.
+- A pair is left as it was if a part is anything else, an approximate
+  sum or the least of strings, if the second grouping reads a part any
+  other way than to merge it whole, if it reads the first's groups
+  through a projection, or if it has no column of its own and so
+  crosses the first's partitions (D1133).
+- The first morsel decides, once for the statement, whether such a
+  pair keeps a side (`Grouping::sided`). Its rows are grouped by the
+  first grouping's whole key and by the side's key, no set function
+  fed, and the later half of its rows by the side's key alone. The side
+  saves a state of each part for each group of the first, which a pair
+  of parts grows, hands to its partition and merges twice. It costs a
+  lookup a row, and a merge into its partition a side group, which
+  costs what grouping two rows does (D1247). Two conditions keep it.
+- The states saved must be three for every five lookups at least.
+  Measured over one to five plain parts beside two grouping keys whose
+  side keys recur, every pair at that or above ran faster sided, and
+  every pair that ran slower saved fewer. Where the DISTINCT argument is fixed by the grouping
+  columns, every group of the first is a side group too, and the side
+  saves too little.
+- The side's keys must recur. Of the keys the later half of the morsel
+  makes, one in four at least must be keys the earlier half made. A key
+  that never recurs is a group the partitions' side tables grow by,
+  each looked up again by later morsels and by the second grouping,
+  and tables that grow so leave the threads' caches. Over side keys of
+  a thousand to a million values, pairs whose keys recurred one in two
+  or more ran faster sided, and those that recurred one in seven or
+  fewer ran slower. One in four lies between the two by their ratio.
+- A pair that keeps no side runs as a pair of parts, exactly as before
+  this decision. The morsel's batches are kept and given to its
+  worker, so no row is read twice. An analyzed plan shows
+  `side groups=` on the first grouping of a pair that keeps a side,
+  with the groups its first morsel made by the side's key (D620).
+
+The side's tables stay in memory. What they hold is charged to the
+grouping's grant after every morsel. If the grant cannot hold it, the
+first grouping's partitions go to the spill (D1226). If the side alone
+then passes the grant, the part gives way to the serial plan, which
+gives the same rows. Before this decision such a pair spilled its parts
+with the first's groups and finished. The side holds one group a value
+of the second grouping's columns. The second grouping's own tables hold
+that many groups in memory when the partitions are finished, and they
+are never spilled, so a pair that gives way now for its side had no
+room for its result either way.
+
+Unit tests hold a sided pair to the pair of parts, with every morsel
+handed whole, none, and every morsel's rows handed on ungrouped, with a
+null group and values all null, and with its partitions in the spill.
+One test gives the side a grant it alone passes and sees the part give
+way, and an integration test sees the statement give the plan's rows
+then. Another lists the pairs that keep no side, and one holds each
+of the first morsel's conditions to what it decides, one shape kept and one refused by each.
 #### D1325. A morsel's table is judged by the rows it looked up, and a morsel handed on ungrouped hands on a run of one key as one entry
 
 A morsel whose table reduces nothing hands its rows on ungrouped
@@ -25919,6 +26016,95 @@ that the groups are the same whichever morsels hand their runs on,
 through the spill too. An integration test compares groupings of rows
 in runs, in parallel, with the plan run a row at a time, of both
 stores, and checks each run's count, sum and least themselves.
+
+#### D1326. A pair's partition that would hold a thread alone is merged and grouped again a sub-part at a time on several threads
+
+A pair's first grouping is split among the partitions by the second's
+columns (D1113), so that each partition's groups of the first are
+grouped again by the second where they lie. A value of those columns
+that many groups of the first share puts them all in one partition. A
+count of distinct visitors by a column one value of which most rows
+hold then merged most of the last wave's groups, and grouped them
+again, on one thread, while the other threads had finished theirs.
+
+- The last wave counts, before it merges, the groups each partition
+  holds of the waves before and is handed by the wave's morsels
+  (`exec/parallel/grouped/waves/split.rs`, `held_of`). These are
+  counts, not an estimate. A partition that holds more than a thread's
+  share of all of them, the degree's threads sharing them, is split
+  into the fewest sub-parts of which each would hold no more than a
+  share were its groups spread evenly, a power of two (`units`), so no
+  more than the power of two next to the degree. Every other partition
+  is one unit, as before. The units are merged on the threads in the order of
+  their partitions, a split partition's sub-parts one after another.
+- A sub-part is named by bits of the hash of its groups' whole key
+  (`exec/table/made/split.rs`, `absorb_sub`), the bits a wide
+  partition's sub-parts are named by (D1302), which no partition is
+  found by. Each group of the first falls in one sub-part, and all its
+  entries with it. A sub-part's groups are merged into a table of its
+  own in the order a partition's are, the waves' frozen groups first
+  and then each morsel's, and grouped again by the second in a table of
+  its own, which is frozen.
+- The second's tables of a partition's sub-parts are merged, in the
+  order of the sub-parts, each group's states added and its number the
+  least of the two (`exec/parallel/grouped/regrouped.rs`,
+  `merged_seconds`). They are then finished as the partition's second
+  table is, its first rows of a sort, else the groups its HAVING
+  condition keeps, put in the order of their numbers.
+- Only a pair whose second grouping reads the first's groups as a
+  batch, in a table, crosses no partition (D1133) and whose set
+  functions merged in any order give the states merged in the order of
+  their rows is split (`Outer::splits`;
+  `exec/table/states/any_order.rs`): counts, and exact totals, means
+  and extremes kept in columns, their own or a part's (D1186). A sum of
+  approximate numbers rounds as it adds, an extreme of texts keeps the
+  first of values equal, and an accumulator merges as its own code
+  does, so a pair with any of them is merged as before. A partition the
+  waves before left wide is not split. A set function of the second
+  that merges a part of the first's (D1280) keeps that part's states,
+  so it is judged by the first's function the part is of
+  (`seconds_merged_in_any_order`), and one kept in a side (D1324) is not
+  judged, as it is taken once.
+- A sub-part whose groups are not in the order of their first rows,
+  which the second's table needs, gives nothing, and its partition is
+  merged whole again on the statement's thread, as before.
+- Of a pair whose plain set functions are kept in a side (D1324), a
+  second group of a split partition is made by each sub-part whose
+  groups of the first hold its values, so no sub-part's second table
+  takes the side. The table they are merged into takes each second
+  group's states of the side once, after the sub-parts' tables.
+
+This follows the handling of a skewed partition in DeWitt, Naughton,
+Schneider and Seshadri, "Practical Skew Handling in Parallel Joins"
+(VLDB 1992, section 3), which splits the work of a heavy key among
+several virtual processors and gives them to the threads as each is
+free, the morsels of Leis, Boncz, Kemper and Neumann, "Morsel-Driven
+Parallelism" (SIGMOD 2014, section 4). Its split is of the first
+grouping's keys, so no group is split, and of the second grouping's
+groups, whose states are merged as partial aggregates are in a two
+phase aggregation (Shatdal and Naughton, "Adaptive Parallel
+Aggregation Algorithms", SIGMOD 1995, section 2).
+
+The groups, their order and each set function's value are unchanged,
+and nothing stored or sent changes. A unit test splits a partition of
+morsels and of a frozen table into 1, 2, 4 and 8 sub-parts and shows
+their tables hold the partition's groups, each once, with its states
+and first row. A unit test shows which partitions are split and into
+how many sub-parts. A unit test of the waves runs a pair one value of
+whose second grouping holds nearly every group of the first, by
+partition on three threads, with a count, an exact sum and least, each
+a part of the first's, which it shows is split, and with an approximate
+sum of distinct values, which it shows is not, under a grant that holds
+every group and one under which several waves are merged, and compares
+its groups with those merged on the statement's thread alone. A unit
+test of the waves keeps that pair's count of rows and exact sum in a
+side, shows it is split, under the same grants, and compares its
+groups with those of the pair with no side merged on the statement's
+thread alone. An integration test compares a count of distinct
+values by a key nine rows in ten of which hold one value, beside other
+set functions, under HAVING, under a sort that asks for its first rows,
+by two columns and beside an approximate sum, in parallel, with the
+plan run a row at a time.
 
 #### D1329. Read-ahead finds a page in the pool by its hint
 

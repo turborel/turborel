@@ -273,7 +273,7 @@ impl Top {
     /// # Errors
     ///
     /// As a set function's `finish`, or the sort, fails.
-    fn of_table(&self, table: GroupTable) -> Result<Vec<Row>> {
+    pub(super) fn of_table(&self, table: GroupTable) -> Result<Vec<Row>> {
         add(&self.counts.made, table.len());
         if let Some(sorted_by) = self.sorted_by(table.width()) {
             return self.picked_of(&table, &sorted_by).map_err(|e| table.finished().err().unwrap_or(e));
