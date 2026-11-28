@@ -860,6 +860,7 @@ verification approach DO-178C expects (§8).
 | D1330 | A memo of codes made anew hashes its run's entries in one pass, where they are no more than the rows given |
 | D1341 | A cast of a vector of datetimes chooses its rule once, and drops a fraction by a constant |
 | D1343 | A lengths lane is written of every VARCHAR column, whatever encodes its text |
+| D1355 | A LIKE's machine passes over codes of symbols a block at a time while none of them leaves its state |
 
 ### The project
 
@@ -25726,6 +25727,39 @@ So the writer's rule stays the one D1319 gives, a lane for every VARCHAR
 column of a group written in the column layout. The census of chunk
 kinds by column that this rests on is read from
 INFORMATION_SCHEMA.COLUMN_STORAGE (D1165).
+
+#### D1355. A LIKE's machine passes over codes of symbols a block at a time while none of them leaves its state
+
+D1251 matches a LIKE of texts coded by a table of symbols by stepping
+the pattern's machine a code at a time, by a table of the state after
+each state and code. In most of a text the machine stays in the state
+it is in, the start of the piece it looks for, so the loop reads a run
+of codes that leave the state as it is. Each code's place in the table
+depends on whether the code before it was an escape that quotes it, so
+the loop carried that from one code to the next, and it asked a branch
+of each code. Of web-log URLs coded by symbols a profile put most of the
+LIKE's own time in that loop.
+
+The run is now read a block of eight codes at a time
+(`fsst/stepped.rs`), as Pop, Riedl and Neumann pass over the self-loop
+of a state when they match patterns on codes of FSST ("Compression-Aware
+LIKE", DaMoN 2026, §4.5). Whether a code of the block is quoted is told
+by the code before it alone, an escape, which holds unless an escape is
+itself quoted, the escape of an octet of the escape's own value. So the
+block's eight places are read with nothing carried between them, and
+the block asks once whether any of them leaves the state. A block that
+stays passes on, and the code after it is quoted if the block ends in an
+escape. A block one of whose codes leaves the state, or that quotes an
+escape, or that the text's end cuts short, is read a code at a time as
+before, so every change of state is made by the one code that makes it.
+
+The match is exact for any table and pattern, as a block is passed over
+only where each of its codes, read as the code-at-a-time loop reads it,
+leaves the state as it is. The tests compare long texts with the
+pattern's own matching of their octets and every place of escapes in a
+block with the codes stepped one at a time. No format changes. The
+paper's vector of codes compared at once is not taken here, as the core
+holds no unsafe code. A kernel of the SIMD crate may take it later.
 
 ## 2. Project layout
 

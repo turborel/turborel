@@ -25,12 +25,26 @@
 //! loop asking only whether the place it reads holds the state it is in,
 //! which waits for no place read before it. A step that changes the
 //! state ends the run, and the next begins in the new state's row.
+//!
+//! \[DESIGN\] (RULES.md D1355) A run is read a block of codes at a
+//! time, as the self-loop of a state is passed over in the matching of
+//! patterns on codes of FSST (Pop, Riedl and Neumann, DaMoN 2026, §4.5).
+//! Whether a code of a block is quoted is told by the code before it
+//! alone, an escape, unless an escape is itself quoted, so the places of
+//! a block are read with nothing carried from one to the next and the
+//! block asks once whether any of them leaves the state. A block one of
+//! whose codes leaves the state, or that quotes an escape, is read a
+//! code at a time as before, so the state a text ends in is the one the
+//! codes step it to, each in turn.
 
 use super::{ESCAPE, Symbols};
 use crate::value::like::machine::{Machine, OCTETS, START};
 
 /// The places of a state's row: each code, then each quoted octet.
 const ROW: usize = 2 * OCTETS;
+
+/// \[DESIGN\] (RULES.md D1355) The codes a run's block reads at once.
+const BLOCK: usize = 8;
 
 /// \[DESIGN\] (RULES.md D1251) A pattern's machine as a table of
 /// symbols steps it: the state after each state and code, and after
@@ -86,17 +100,27 @@ impl Steps {
     /// escape, before the text is known to match or not.
     pub(in crate::engine::columns) fn matches(&self, codes: &[u8]) -> Option<bool> {
         let (mut state, mut quoted) = (START, false);
-        let mut rest = codes.iter();
+        let (mut at, mut single) = (0_usize, 0_usize);
         'text: while state < self.settled {
             let row = self.after.get(usize::from(state))?;
-            // A run of codes that leave the state as it is.
+            // A run of codes that leave the state as it is, a block at a
+            // time while one stays, else the block's codes one by one.
             loop {
-                let Some(&octet) = rest.next() else { break 'text };
+                if single == 0 {
+                    let block = codes.get(at..at.saturating_add(BLOCK));
+                    if block.is_some_and(|block| stays(row, state, quoted, block)) {
+                        (at, quoted) = (at.saturating_add(BLOCK), block.and_then(<[u8]>::last) == Some(&ESCAPE));
+                        continue;
+                    }
+                    single = BLOCK;
+                }
+                let Some(&octet) = codes.get(at) else { break 'text };
+                (at, single) = (at.saturating_add(1), single.saturating_sub(1));
                 let half = if quoted { OCTETS } else { 0 };
                 let next = row.get(half | usize::from(octet)).copied()?;
                 quoted = !quoted && octet == ESCAPE;
                 if next != state {
-                    state = next;
+                    (state, single) = (next, 0);
                     break;
                 }
             }
@@ -107,6 +131,23 @@ impl Steps {
         }
         Some(state == self.accept)
     }
+}
+
+/// \[DESIGN\] (RULES.md D1355) Whether no code of `block`, read in
+/// `state` by its `row`, leaves the state, `quoted` saying whether its
+/// first code is quoted. Each later code is quoted if the code before it
+/// is an escape, which holds unless an escape is quoted, and then the
+/// block is not said to stay, so its codes are read one by one.
+fn stays(row: &[u8; ROW], state: u8, quoted: bool, block: &[u8]) -> bool {
+    let (mut before, mut left, mut escape_quoted) = (quoted, false, false);
+    for &code in block {
+        let half = if before { OCTETS } else { 0 };
+        left |= row.get(half | usize::from(code)) != Some(&state);
+        let escape = code == ESCAPE;
+        escape_quoted |= before && escape;
+        before = escape;
+    }
+    !left && !escape_quoted
 }
 
 /// \[DESIGN\] (RULES.md D1251) The tables of steps of a scan's LIKEs,
