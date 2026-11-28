@@ -13,8 +13,8 @@ const ENTRIES: &str = "src/engine/columns/judged/entries.rs";
 const ONCE: &str = "engine::columns::judged::entries::tests::a_dictionarys_entries_are_judged_once_each";
 /// The test of a run's entries gathered.
 const GATHERED: &str = "engine::columns::judged::entries::tests::a_runs_dictionaries_are_gathered_and_searched_at_once";
-/// The test of a run of chunks of both kinds.
-const MIXED: &str = "engine::columns::judged::coded::tests::a_like_is_judged_of_a_run_of_dictionaries_and_texts_coded_by_symbols";
+/// The test of the rows gathered judged before a chunk of another kind.
+const MIXED: &str = "engine::columns::judged::coded::tests::rows_gathered_are_judged_before_a_chunk_of_another_kind";
 /// The test of when the entries are not judged.
 const NOT_JUDGED: &str = "engine::columns::judged::entries::tests::a_dictionary_of_more_entries_than_rows_asked_is_not_judged_by_them";
 

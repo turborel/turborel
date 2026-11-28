@@ -436,3 +436,36 @@ fn a_like_is_judged_of_a_run_of_dictionaries_and_texts_coded_by_symbols() {
         assert_eq!(decoded, 0, "{pattern:?}: nothing decoded");
     }
 }
+
+/// The rows of `these`, each of whose text `text` gives, that `like` keeps.
+fn kept_of(like: &Liked, these: &[u32], text: fn(u32) -> Value) -> Vec<u32> {
+    let keeps = |r: &u32| if let Value::Char(s) = text(*r) { like.keeps(s.as_bytes()) } else { false };
+    these.iter().copied().filter(keeps).collect()
+}
+
+/// Verifies: [DESIGN] RULES.md D1356: the rows of a dictionary's chunk
+/// are gathered, nothing pushed, and are judged before a chunk of
+/// another kind is, so the rows kept are those the predicate is true of
+/// and stay in order: the dictionary's first, the chunk coded by
+/// symbols' after.
+#[test]
+fn rows_gathered_are_judged_before_a_chunk_of_another_kind() {
+    let chunk_of = |values: Vec<Value>| {
+        let fields = Fields::of(&URL, values).unwrap();
+        fields.chunk(&URL, 0, (fields.len(), true)).unwrap()
+    };
+    let (words, addresses) = (chunk_of((0..400).map(word).collect()), chunk_of((400..800).map(url).collect()));
+    let (dictionary, coded) = (Chunk::parse(&words).unwrap(), Chunk::parse(&addresses).unwrap());
+    assert!(matches!(dictionary.body, Body::Dictionary { .. }) && matches!(coded.body, Body::Fsst(_)), "of both kinds");
+    let like = Liked::of(&LikePattern::new("%e%", None).unwrap(), false).unwrap();
+    let (first, next): (Vec<u32>, Vec<u32>) = ((0..400).collect(), (400..800).collect());
+    let (mut gathered, mut out, mut stepped) = (Gathered::default(), Vec::new(), Stepped::default());
+    let searched: (&Liked, &dyn Kernels) = (&like, &crate::kernels::Portable);
+    let (judged, before) = chunk_liked(&dictionary, (0, searched, &mut stepped), (0, 0), &first, (&mut gathered, &mut out));
+    assert_eq!((judged, before, out.len()), (Some(()), 0, 0), "gathered, nothing pushed");
+    let (judged, before) = chunk_liked(&coded, (0, searched, &mut stepped), (400, 0), &next, (&mut gathered, &mut out));
+    let mut wanted = kept_of(&like, &first, word);
+    assert_eq!((judged, before), (Some(()), wanted.len()), "the rows gathered pushed first");
+    wanted.extend(kept_of(&like, &next, url));
+    assert_eq!(out, wanted, "in order");
+}
