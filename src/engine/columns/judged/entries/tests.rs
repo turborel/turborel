@@ -11,8 +11,6 @@ const TEXT: DataType = DataType::varying(100);
 /// The rows of the chunk, and its entries.
 const ROWS: u32 = 400;
 const ENTRIES: u32 = 40;
-/// How far on the rows of the next chunk of a run take their texts.
-const SHIFT: u32 = 3;
 
 /// The text of row `n`, one of `ENTRIES` web addresses, null every 13th.
 fn text(n: u32) -> Value {
@@ -27,6 +25,15 @@ fn text(n: u32) -> Value {
 fn written() -> Vec<u8> {
     let fields = Fields::of(&TEXT, (0..ROWS).map(text)).unwrap();
     fields.chunk(&TEXT, 0, (fields.len(), true)).unwrap()
+}
+
+/// The text of row `n` of a chunk of four of `text`'s entries, in an
+/// order of their own, so that whether a dictionary's entries are in the
+/// order first read or in order, its codes name entries the pattern
+/// `%green%` keeps other than the same codes of `text`'s chunk do.
+fn few(n: u32) -> Value {
+    let e = [38, 39, 37, 36][index(n % 4)];
+    Value::Char(format!("http://site{e}.example/{}/p", ["red", "green", "blue"][index(e % 3)]).into())
 }
 
 /// `LIKE pattern`, or NOT LIKE if `not`.
@@ -86,9 +93,9 @@ fn a_dictionarys_entries_are_judged_once_each() {
 fn a_runs_dictionaries_are_gathered_and_searched_at_once() {
     let bytes = written();
     let chunk = Chunk::parse(&bytes).unwrap();
-    // The next chunk's rows hold the texts of rows further on, so its
-    // entries come in another order.
-    let later = Fields::of(&TEXT, (0..ROWS).map(|n| text(n.saturating_add(SHIFT)))).unwrap();
+    // The next chunk's rows hold texts of the first's few entries alone,
+    // so its codes name other entries than the same codes of the first.
+    let later = Fields::of(&TEXT, (0..ROWS).map(few)).unwrap();
     let later_bytes = later.chunk(&TEXT, 0, (later.len(), true)).unwrap();
     let next_chunk = Chunk::parse(&later_bytes).unwrap();
     let like = like("%green%", false);
@@ -101,7 +108,8 @@ fn a_runs_dictionaries_are_gathered_and_searched_at_once() {
     let mut out = Vec::new();
     gathered.judge((&like, &Portable), &mut out);
     let mut expected = alone(&like, 0, &every);
-    expected.extend(alone(&like, SHIFT, &every).iter().map(|r| r + ROWS));
+    let few_kept = |r: &u32| if let Value::Char(s) = few(*r) { like.keeps(s.as_bytes()) } else { false };
+    expected.extend(every.iter().filter(|r| few_kept(r)).map(|r| r.saturating_add(ROWS)));
     assert_eq!(out, expected, "each row by its chunk's entry, in order");
     assert_eq!(gathered.asked(), 0, "emptied");
     gathered.judge((&like, &Portable), &mut out);
