@@ -852,6 +852,7 @@ verification approach DO-178C expects (§8).
 | D1313 | Rows handed on ungrouped are written once, each where its partition's run lies |
 | D1314 | The listing of a table's bytes holds none of the headers it reads |
 | D1316 | A run's texts have codes once one of its chunks shares entries among its rows, whatever the others' encodings, and never more entries than rows |
+| D1317 | Texts coded by symbols are decoded through a block, a code one store of a fixed width |
 | D1319 | A frozen group keeps each VARCHAR column's octet lengths in a lane of integers, read where a length is wanted and not the text |
 | D1320 | A field or a cast of datetimes is computed over a vector's microseconds |
 | D1321 | An older row version lost is told with what the store knew |
@@ -23223,8 +23224,8 @@ it, and the vector then grows as any vector does. Each chunk adds its
 octets and where each text ends, and nothing is judged as it is added. A
 dictionary's entries and a run of varying fields are added by one copy,
 as each field begins where the one before it ends (D1131). Texts coded
-by symbols are decoded straight after the octets held
-(`engine/columns/fsst.rs`), and copied nowhere else.
+by symbols are decoded and added after the octets held
+(`engine/columns/fsst.rs`, through a block since D1317).
 
 The vector is then made the run's text by one judgement of all its
 octets, `Kernels::text`, which gives the vector itself as the string
@@ -25380,6 +25381,44 @@ nothing. That holds of every conjunct a filter judges of texts.
 
 A null's code is 0 and its row is marked null, as before. A null row
 gathered before the run had codes is the empty entry of its place.
+
+#### D1317. Texts coded by symbols are decoded through a block, a code one store of a fixed width
+
+A text coded by a table of symbols (D31) was decoded straight onto the
+vector that takes it. Each code added its symbol's word of 8 octets to
+the vector and cut the vector back to the symbol's length, so each code
+asked the vector whether it had room and set its length twice.
+
+A text is now decoded through a block of 256 octets
+(`engine/columns/fsst/decoder.rs`, `Decoder`). A code's word is stored
+whole at the block's place, and the place moves on by the symbol's
+length. An escape stores the octet it quotes and moves on by one. The
+store is of a fixed width whatever the symbol's length, and nothing is
+called for a code. At the text's end the block's octets are added to the
+vector by one copy. A text longer than a block is added a block at a
+time, the block begun again when the next symbol might not fit. The
+block is kept from text to text of a chunk, so a run clears it once a
+chunk.
+
+The block is 256 octets, thirty-two of the longest symbol. A page of
+8 KiB holds a hundred or more of the texts a table of symbols codes,
+each far shorter than a block decoded, so nearly every such text is
+decoded whole before it is copied out, and a decoder made to read one
+value clears no more than that. The block, the table and the codes being
+read lie together in a first-level cache.
+
+The block serves texts whose codes are mostly symbols. An escape is a
+branch the processor cannot foretell, and where escapes were many
+among a text's codes, as under a table of 64 symbols a chunk, that
+branch was the cost and the block changed little. A group's table of up to 255 symbols
+(D1342) leaves few octets escaped, and a text is then a run of words
+stored one after another.
+
+What is decoded is what was decoded before, octet for octet. Codes that
+end in an escape, or a code of no symbol, give no text, as before. A
+unit test decodes texts of every count of codes from none to past three
+blocks, of symbols of one, two and eight octets and of escapes in turn,
+one after another by one decoder, and a text after one refused.
 
 #### D1319. A frozen group keeps each VARCHAR column's octet lengths in a lane of integers, read where a length is wanted and not the text
 

@@ -1,6 +1,7 @@
 //! Unit tests of texts coded by a table of symbols (`fsst.rs`).
 
 use super::super::tests::records_of;
+use super::decoder::BLOCK;
 use super::*;
 use crate::error::Code;
 
@@ -63,6 +64,39 @@ fn texts_read_back_from_their_codes() {
     assert_eq!(again, written, "written again as it was read");
     assert_eq!(round_trip(&Table::default(), b"no symbols"), b"no symbols", "every byte escaped");
     assert!(Table::chosen(&[]).symbols.is_empty(), "of no texts");
+}
+
+/// Verifies: [DESIGN] RULES.md D1317, texts decoded through a block:
+/// texts of every count of codes from none to past three blocks, of
+/// symbols of one, two and eight octets and of escaped octets in turn,
+/// decoded one after another by one decoder, are each the octets their
+/// codes spell, added after what the vector held, so a symbol or an
+/// escape that falls at a block's end is whole; and a text refused
+/// leaves the one after it right.
+#[test]
+fn texts_longer_than_a_block_are_decoded_whole() {
+    let (symbols, _) = Symbols::read(&[3, 1, b'a', 2, b'b', b'c', 8, b'd', b'e', b'f', b'g', b'h', b'i', b'j', b'k']).unwrap();
+    let spelled: [&[u8]; 4] = [b"a", b"bc", b"defghijk", b"!"];
+    let mut decoder = Decoder::of(&symbols);
+    let mut out = b"held".to_vec();
+    for count in 0..3 * BLOCK {
+        let (mut codes, mut want) = (Vec::new(), b"held".to_vec());
+        for n in 0..count {
+            let k = (n * 7 + count) % 4;
+            if k == 3 {
+                codes.extend([ESCAPE, b'!']);
+            } else {
+                codes.push(u8::try_from(k).unwrap());
+            }
+            want.extend_from_slice(spelled[k]);
+        }
+        out.truncate(4);
+        assert_eq!(decoder.decode(&codes, &mut out), Some(()), "{count} codes");
+        assert_eq!(out, want, "{count} codes");
+    }
+    assert!(decoder.decode(&[2, 2, 9], &mut out).is_none(), "no symbol 9");
+    out.clear();
+    assert_eq!((decoder.decode(&[1, 0], &mut out), out.as_slice()), (Some(()), b"bca".as_slice()), "after a text refused");
 }
 
 /// Verifies: [DESIGN] RULES.md D31, D1342, FSST: a table of a symbol

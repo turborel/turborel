@@ -36,8 +36,10 @@ use super::fields::Cells;
 use super::{WORD, corrupt, read_word, word};
 use crate::error::Result;
 
+mod decoder;
 mod lengths;
 mod stepped;
+pub(super) use decoder::Decoder;
 pub(super) use stepped::{Stepped, Steps};
 
 /// \[DESIGN\] (RULES.md D1342) The most symbols of a table: 255, every
@@ -328,21 +330,7 @@ impl Symbols {
     /// Appends the text `codes` encode; none if they end in an escape, or
     /// a code is of no symbol.
     pub(super) fn decode(&self, codes: &[u8], out: &mut Vec<u8>) -> Option<()> {
-        let mut rest = codes.iter();
-        while let Some(&c) = rest.next() {
-            if c == ESCAPE {
-                out.push(*rest.next()?);
-                continue;
-            }
-            let code = usize::from(c);
-            if code >= self.count {
-                return None;
-            }
-            let (word, len) = (self.words.get(code)?, usize::from(*self.lens.get(code)?));
-            out.extend_from_slice(word);
-            out.truncate(out.len().saturating_sub(LONGEST.saturating_sub(len)));
-        }
-        Some(())
+        Decoder::of(self).decode(codes, out)
     }
 }
 
@@ -502,8 +490,20 @@ impl<'a> Coded<'a> {
     /// The text of value `n`, decoded.
     pub(super) fn text(&self, n: usize) -> Option<Vec<u8>> {
         let mut text = Vec::new();
-        self.text_onto(n, &mut text)?;
+        self.symbols.decode(self.codes_of(n)?, &mut text)?;
         Some(text)
+    }
+
+    /// The codes of value `n`.
+    pub(super) fn codes_of(&self, n: usize) -> Option<&[u8]> {
+        let (a, b) = self.between(n)?;
+        self.codes.get(a..b)
+    }
+
+    /// \[DESIGN\] (RULES.md D1317) A decoder of its table's codes, kept
+    /// for the texts a run reads of it.
+    pub(super) fn decoder(&self) -> Decoder<'_> {
+        Decoder::of(&self.symbols)
     }
 
     /// The order of value `n` against `constant`, as
@@ -530,15 +530,6 @@ impl<'a> Coded<'a> {
     pub(super) fn liked(&self, n: usize, steps: &Steps) -> Option<bool> {
         let (a, b) = self.between(n)?;
         steps.matches(self.codes.get(a..b)?)
-    }
-
-    /// \[DESIGN\] (RULES.md D1252) Decodes the text of value `n` straight
-    /// after what `octets` hold, where a run's texts are gathered
-    /// (`texts.rs`), so it is copied nowhere else. None if its codes are
-    /// malformed. Whether the octets are text is judged of the run's whole.
-    pub(super) fn text_onto(&self, n: usize, octets: &mut Vec<u8>) -> Option<()> {
-        let (a, b) = self.between(n)?;
-        self.symbols.decode(self.codes.get(a..b)?, octets)
     }
 }
 
