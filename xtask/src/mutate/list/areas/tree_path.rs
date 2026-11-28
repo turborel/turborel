@@ -1,11 +1,11 @@
 //! The mutations of a B-link tree probe's path (RULES.md R-TEST-9, D840,
 //! D852, D853, D854, D855, D856, D857,
-//! D858, D859, D863 to D866):
+//! D858, D859, D863 to D866, D1329):
 //! the search over a node's slots, inner copies kept with their headers
 //! parsed, writers that find their leaf from its parent and change it
 //! through the frame they own, under one latch, from the leaf noted for a
-//! row, their page pinned through its hint, paths kept in place, and
-//! scans' buffers and bounds.
+//! row, their page pinned through its hint, paths kept in place,
+//! scans' buffers and bounds, and read-ahead's pages found by their hints.
 
 use super::super::{Mutation, Package};
 
@@ -13,7 +13,7 @@ use super::super::{Mutation, Package};
 const THREADS: &str = "tree_paths::writers_through_owned_frames_split_and_merge_under_readers";
 
 /// Mechanisms of a probe's path whose removal must fail their tests.
-pub const TREE_PATH: [Mutation; 27] = [
+pub const TREE_PATH: [Mutation; 29] = [
     Mutation {
         name: "tree-path-slot-head",
         package: Package::Core,
@@ -283,5 +283,25 @@ pub const TREE_PATH: [Mutation; 27] = [
         replacement: "let Some(value) = f(node.value(0)?)? else { return Ok(None) };",
         integration: &[],
         unit: &["engine::tree::tests::placed::a_write_is_shown_the_value_it_replaces"],
+    },
+    Mutation {
+        name: "ahead-hint-of-another-page",
+        package: Package::Core,
+        breaks: "read-ahead takes a page to be in the pool by the frame its hint names, though the frame holds another page now",
+        file: "src/disk/buffer/hits.rs",
+        original: "self.frames.get(index)).is_some_and(|frame| frame.key() == Some(key))",
+        replacement: "self.frames.get(index)).is_some()",
+        integration: &[],
+        unit: &["disk::buffer::pool::ahead::tests::a_page_in_the_pool_is_found_by_its_hint"],
+    },
+    Mutation {
+        name: "ahead-map-asked-of-a-hinted-page",
+        package: Package::Core,
+        breaks: "read-ahead locks the shard's map of a page its hint vouches for",
+        file: "src/disk/buffer/pool/ahead.rs",
+        original: "        if self.hinted(key) {\n            return Some(Found::Hinted);\n        }\n",
+        replacement: "",
+        integration: &[],
+        unit: &["disk::buffer::pool::ahead::tests::a_page_in_the_pool_is_found_by_its_hint"],
     },
 ];

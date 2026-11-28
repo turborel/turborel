@@ -25,6 +25,11 @@ use crate::logical::AggCall;
 use crate::storage::sel::nth;
 use crate::storage::{Batch, Sel};
 
+/// How a morsel's rows handed on ungrouped are written, among how many
+/// partitions, by which lanes of the key, and by the sub-parts of how
+/// many bits below each (RULES.md D1313, D1405).
+pub(in crate::exec) type Apart<'a> = (usize, &'a [usize], u32);
+
 /// The groups of the rows of `batches`, one morsel's, as `read` reads them,
 /// keyed by hashes of `seed`, each its first row numbered from `first` in
 /// the order the rows come, its set functions `aggs` fed and not finished;
@@ -33,7 +38,8 @@ use crate::storage::{Batch, Sel};
 /// is given, every row is a group of its own, none looked for (RULES.md
 /// D1260), the groups written by partition among as many partitions as
 /// it says, by the lanes of the key it says, or by whole keys of none
-/// (RULES.md D1313).
+/// (RULES.md D1313), and within a partition by the sub-parts as many bits
+/// below it as it says name (RULES.md D1405).
 ///
 /// # Errors
 ///
@@ -43,7 +49,7 @@ pub(in crate::exec) fn morsel_groups(
     aggs: &[AggCall],
     batches: Batches,
     (runner, first, seed): (&Runner, u64, &Seed),
-    (room, apart): (usize, Option<(usize, &[usize])>),
+    (room, apart): (usize, Option<Apart<'_>>),
 ) -> Result<GroupTable> {
     if read.groups.is_empty()
         && let Some(states) = writing(aggs)
@@ -89,7 +95,7 @@ fn rows_apart(
     aggs: &[AggCall],
     batches: Batches,
     (runner, first, seed): (&Runner, u64, &Seed),
-    (parts, by_lanes): (usize, &[usize]),
+    (parts, by_lanes, fine): Apart<'_>,
 ) -> Result<GroupTable> {
     let held = batches.collect::<Result<Vec<_>>>()?;
     let (mut hashes, mut by, mut one) = (Vec::new(), Vec::new(), Vec::new());
@@ -104,7 +110,7 @@ fn rows_apart(
         }
     }
     let by = (!by_lanes.is_empty()).then_some(by.as_slice());
-    let mut table = GroupTable::placed((held.as_slice(), at), (aggs, seed), (hashes.as_slice(), by, first), (parts, by_lanes));
+    let mut table = GroupTable::placed((held.as_slice(), at), (aggs, seed), (hashes.as_slice(), by, first), (parts, by_lanes, fine));
     let vectors: Vec<_> = held.iter().map(|(batch, rows)| lanes(&read.taken, batch, rows.as_ref().map(Sel::as_slice))).collect();
     table.feed_placed(&held, (&read.taken, &vectors), (&mut Vec::new(), runner))?;
     Ok(table)

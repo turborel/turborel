@@ -442,6 +442,14 @@ fn first_rows(a: &Session, sql: &str, how: &How, (by, most): (usize, usize)) -> 
 /// As `first_rows`, under the sort `top` makes of the count of the
 /// grouping's set functions.
 fn first_rows_as(a: &Session, sql: &str, how: &How, top: impl FnOnce(usize, &Db) -> Top) -> Vec<String> {
+    let mut rows: Vec<String> = first_rows_of(a, sql, how, top).0.unwrap().iter().map(|row| format!("{row:?}")).collect();
+    rows.sort();
+    rows
+}
+
+/// As `first_rows_as`, the rows as they are or the error a partition
+/// raised, and the sort as the run left it.
+fn first_rows_of(a: &Session, sql: &str, how: &How, top: impl FnOnce(usize, &Db) -> Top) -> (crate::error::Result<Vec<Row>>, Arc<Top>) {
     let (st, optimized) = a.optimized(sql).unwrap();
     let planned = PhysicalPlanner::new(&st).plan(&optimized);
     let aggregate = if let Plan::Project { input, .. } = planned { *input } else { planned };
@@ -452,13 +460,14 @@ fn first_rows_as(a: &Session, sql: &str, how: &How, top: impl FnOnce(usize, &Db)
     grouping.read = pipeline.batched.as_ref().and_then(|by_batch| read_of(&grouping, by_batch));
     let unpadded = grouping.read.as_ref().map(|by_batch| by_batch.unpadded.clone());
     grouping.seed = grouping.seed.unpadded(&unpadded.expect("grouped by batch"));
-    grouping.top = Some(Arc::new(top(grouping.spec.aggs.len(), &db)));
-    let Held::Kept((runs, given)) = waved_as(pipeline, &Arc::new(grouping), (&db, NO_TRANSACTION, 3), &limit, how).unwrap() else {
-        panic!("the grouping gave way")
+    let top = Arc::new(top(grouping.spec.aggs.len(), &db));
+    grouping.top = Some(Arc::clone(&top));
+    let rows = match waved_as(pipeline, &Arc::new(grouping), (&db, NO_TRANSACTION, 3), &limit, how) {
+        Ok(Held::Kept((runs, given))) => Ordered::of(runs, given).and_then(Iterator::collect),
+        Ok(Held::GaveWay) => panic!("the grouping gave way"),
+        Err(e) => Err(e),
     };
-    let mut rows: Vec<String> = Ordered::of(runs, given).unwrap().map(|row| format!("{:?}", row.unwrap())).collect();
-    rows.sort();
-    rows
+    (rows, top)
 }
 
 /// Verifies: [DESIGN] RULES.md D1300 a statement's partitions go wide
@@ -487,6 +496,39 @@ fn a_partition_goes_wide_only_where_its_groups_are_read_as_they_lie() {
     assert!(how.widen.merged.load(Ordering::Relaxed) > 0, "the first rows of a sort, and no partition went wide");
 }
 
+/// Verifies: [DESIGN] RULES.md D1302 a partition whose table has passed
+/// the groups it holds before it goes wide goes wide only where the
+/// entries the wave has handed it are mostly new groups, or it is on
+/// course to hold many. A grouping each of whose rows is a group of its
+/// own merges its waves into wide partitions. One nine in ten of whose
+/// entries, past the first morsel, meet a group a morsel before it made
+/// merges every wave into tables, though its partitions' tables pass
+/// the same count of groups, as they go wide where whatever share may
+/// meet one. It goes wide too where a partition on course for forty
+/// five groups does. Each gives the first rows it gives with no
+/// partition wide.
+#[test]
+fn a_partition_goes_wide_only_of_entries_mostly_new_or_on_course_for_many_groups() {
+    let (_db, a) = table();
+    let grouped = |keyed: &str| format!("SELECT G, COUNT(*), SUM(V), MAX(K) FROM (SELECT {keyed} AS G, K, V FROM T) AS Q GROUP BY G");
+    let (new, held) = (grouped("K"), grouped("CASE WHEN MOD(K, 10) = 0 THEN K ELSE MOD(K, 1000) END"));
+    let never = How { forced: NONE, widen: Widen::past(usize::MAX), ..How::default() };
+    let ruled = || How { forced: NONE, widen: Widen::read_as_they_lie(40), ..How::default() };
+    let (of_new, of_held) = (ruled(), ruled());
+    assert_eq!(first_rows(&a, &new, &of_new, (1, 7)), first_rows(&a, &new, &never, (1, 7)));
+    assert!(of_new.widen.merged.load(Ordering::Relaxed) > 0, "entries all new groups, and no partition went wide");
+    let expected = first_rows(&a, &held, &never, (1, 7));
+    assert_eq!(first_rows(&a, &held, &of_held, (1, 7)), expected);
+    assert_eq!(of_held.widen.merged.load(Ordering::Relaxed), 0, "entries that mostly meet a held group, and a partition went wide");
+    let whatever = How { forced: NONE, widen: Widen::past(40), ..How::default() };
+    let on_course = How { forced: NONE, widen: Widen::read_as_they_lie(40).on_course(45), ..How::default() };
+    for (how, why) in [(&whatever, "no partition's table passed the count"), (&on_course, "on course for many groups, and none went wide")]
+    {
+        assert_eq!(first_rows(&a, &held, how, (1, 7)), expected, "{why}");
+        assert!(how.widen.merged.load(Ordering::Relaxed) > 0, "{why}");
+    }
+}
+
 /// Verifies: [DESIGN] RULES.md D1300, D1256 the first rows a partition
 /// keeps for a sort by a set function are the same rows, each with the
 /// same values and first row's number, whether the partition is wide,
@@ -512,3 +554,7 @@ fn the_first_rows_by_a_set_function_are_the_same_of_wide_partitions() {
         }
     }
 }
+
+// Unit tests: a sort's first rows of groups read where they lie
+// (RULES.md R-TEST-1).
+mod lying;

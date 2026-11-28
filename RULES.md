@@ -844,6 +844,7 @@ verification approach DO-178C expects (§8).
 | D1299 | A table's sample remembers a function by its handle, not by its name alone |
 | D1300 | A partition of a grouping that holds many groups adopts them where its morsels put them |
 | D1301 | A wide partition looks a wave's rows up a sub-part at a time, in slots a cache holds |
+| D1302 | A partition goes wide only of entries mostly new, or on course to hold many groups |
 | D1305 | A grouping column that is an expression of other grouping columns is computed after the grouping |
 | D1306 | A select list's expressions that cannot raise are computed after FETCH FIRST |
 | D1308 | An exact total is held in 64 bits and widened at the first add that leaves them |
@@ -851,6 +852,7 @@ verification approach DO-178C expects (§8).
 | D1312 | A search stops where nothing can match, compares a straight run at once, and keeps no mark of a program of few ways |
 | D1313 | Rows handed on ungrouped are written once, each where its partition's run lies |
 | D1314 | The listing of a table's bytes holds none of the headers it reads |
+| D1315 | A chunk's runs are written to their rows a line a run, unpacked into vectors the scan keeps |
 | D1316 | A run's texts have codes once one of its chunks shares entries among its rows, whatever the others' encodings, and never more entries than rows |
 | D1317 | Texts coded by symbols are decoded through a block, a code one store of a fixed width |
 | D1319 | A frozen group keeps each VARCHAR column's octet lengths in a lane of integers, read where a length is wanted and not the text |
@@ -858,9 +860,20 @@ verification approach DO-178C expects (§8).
 | D1321 | An older row version lost is told with what the store knew |
 | D1322 | An index filled beside writers reads no version before its table's last collection |
 | D1323 | A grouping looks up the first row alone of rows of one key that come one after another |
+| D1329 | Read-ahead finds a page in the pool by its hint |
 | D1330 | A memo of codes made anew hashes its run's entries in one pass, where they are no more than the rows given |
+| D1337 | A group that lies whole at one place of a Made is finished there, with no state made of it |
+| D1338 | The partitions of a grouping share the bound of a sort's first rows, and judge their groups by it before the sort |
+| D1339 | A Made all of whose entries a wide partition was handed still lie in it is read by its own run |
+| D1340 | Positions asked of a chunk of runs are read along its runs where their searches would cost more |
 | D1341 | A cast of a vector of datetimes chooses its rule once, and drops a fraction by a constant |
 | D1342 | A group holds a column's table of symbols once, of up to 255 symbols, and its chunks hold none |
+| D1343 | A lengths lane is written of every VARCHAR column, whatever encodes its text |
+| D1344 | A column equal to one compared with a `?` is given the same comparison, as with a constant |
+| D1365 | A sort by a count shares a bound among a grouping's partitions whatever the order its nulls are written to sort in |
+| D1375 | A comparison with the empty string of a whole run reads its column's lengths lane whole and judges it as integers |
+| D1391 | A count of the groups of a pair's first grouping by no column is read of its table, with no batch made of its groups |
+| D1405 | A morsel of a grouping whose partitions may go wide hands each partition's groups on by the sub-parts of the hash bits below it |
 
 ### The project
 
@@ -24880,8 +24893,9 @@ equal as padded, the value of a group's first row. A sum of approximate
 numbers writes no state and is not merged at all (D53).
 
 A partition goes wide by its table's own count of groups after a Made
-is merged, never by a count handed nor an estimate, and stays wide for
-the rest of the statement. A grouping whose partitions hold few groups,
+is merged, and by what it has counted of the wave it is merging
+(D1302), never by an estimate, and stays wide for the rest of the
+statement. A grouping whose partitions hold few groups,
 though many are handed them, is merged as before. Which morsels a wave
 holds may differ from one run to the next, as before, and nothing a
 statement returns depends on it.
@@ -24977,6 +24991,83 @@ of one sub-part and of sub-parts of eight, as one wave and as several
 with the sub-parts split between them, of keys that collide in one
 sub-part past the longest probe, and compare every group, first row and
 state. The groupings forced wide run with sub-parts of eight as well.
+
+#### D1302. A partition goes wide only of entries mostly new, or on course to hold many groups
+
+A partition went wide once its table held more groups than `WIDE`
+(D1300), whatever it was handed. A wide partition saves a new group's
+copy and looks entries up in slots a cache holds (D1301), and pays for
+an entry that meets a group held already. That entry's key and states
+are read in its Made, at a place far from the one read before it, where
+a table reads a Made's entries one after another, and its group is
+taken up the first time. So groupings whose partitions end not far past
+`WIDE`, a good share of their entries meeting a held group, ran slower
+with their partitions wide than as tables.
+
+An entry is what a Made holds for a partition to look up once. It is a
+group of a morsel's table, a row handed on ungrouped (D1260), or a run
+of rows of one key (D1323). A partition now counts the wave's entries
+while it merges it as a table
+(`exec/parallel/grouped/waves/wide.rs`, `merged_while_a_table`). It
+counts the entries the Mades merged so far handed it, the groups they
+made, which are those its table holds more than when the wave began,
+and it knows the entries the wave hands it in all. Once its table has
+passed `WIDE`, a Made merged, it goes wide for either of two reasons
+(`Widen::goes_wide`).
+
+- At most `MET` in a thousand of the entries handed so far met a group
+  it held. Nearly every entry is then a group whose copy a wide
+  partition saves, whatever the partition's size.
+- The groups it held when the wave began, with those the wave is on
+  course to make of all its entries at the rate of those handed so far,
+  are `COURSE` or more. A table that far past a cache costs more to
+  look up than a wide partition does, even where many entries meet a
+  held group.
+
+A table that goes wide for neither stays a table and is judged again
+after each Made, of this wave and of every later one, each wave counted
+anew. A partition that keeps growing therefore goes wide when what it
+holds and what the wave is on course to add reach `COURSE`. Such a
+table is given room once for the rest of the wave's entries, as a table
+was before D1300. Every count is the partition's own, of the Mades a
+wave holds in their order, and none is an estimate. The groups, their
+order and each result are those of D1300 either way, and which
+partitions are wide shows in nothing a statement returns.
+
+Both constants come from counts taken at the moment a partition's table
+passed `WIDE`, of eight groupings of a hundred million rows, each
+merged in one wave, set against which way each ran faster. The counts
+are a partition's, the middle one of the sixty four, with the least and
+the greatest partition's share.
+
+| Grouped by | Entries handed | Groups | Met a held group, in a thousand | On course for | Faster |
+|---|---|---|---|---|---|
+| two integers, every row a group | 1,562,000 | 1,562,000 | 0 | 1,562,000 | wide |
+| an integer and a text | 424,000 | 376,000 | 23 (21 to 25) | 414,000 | wide |
+| an integer | 342,000 | 275,000 | 37 (34 to 39) | 329,000 | wide |
+| an integer, a minute and a text | 994,000 | 881,000 | 51 (45 to 57) | 944,000 | wide |
+| a long text | 470,000 | 287,000 | 201 (192 to 211) | 375,000 | wide |
+| a text | 143,000 | 94,000 | 253 (231 to 301) | 107,000 | a table |
+| a small integer and a text | 155,000 | 101,000 | 254 (234 to 297) | 115,000 | a table |
+| a small integer and an integer | 165,000 | 90,000 | 370 (355 to 390) | 104,000 | a table |
+
+The share of entries that met a held group puts the eight in the order
+of the last column, but the grouping by a long text lies close under
+those faster as tables, and over the whole wave its share is above two
+of theirs. So the share alone bounds only the partitions of entries
+mostly new. `MET` is 125, the middle of 57, the greatest share among
+the four groupings of entries mostly new, and 192, the least among the
+rest. The groups a partition is on course for part the eight by a
+factor of three. `COURSE` is 196,608, three times 65,536, the middle in
+the logarithm of 115,000 and 329,000, so the nearest grouping on each
+side is a factor of 1.7 away.
+
+A unit test runs a grouping each of whose rows is a group, which goes
+wide, and one nine in ten of whose entries meet a held group, whose
+partitions pass the same count and stay tables, go wide where whatever
+share may meet one, and go wide where a partition on course for forty
+five groups does, and compares the first rows of each with those of no
+partition wide.
 
 #### D1305. A grouping column that is an expression of other grouping columns is computed after the grouping
 
@@ -25330,6 +25421,39 @@ whole table for every column brought them near it. The other readers
 of whole headers take the groups they rewrite or sample, a few at a
 time.
 
+#### D1315. A chunk's runs are written to their rows a line a run, unpacked into vectors the scan keeps
+
+A scan reads a column kept as runs (D31) a vector of rows at a time, and
+gives each row its run's value (D1171). Every such reading made two
+vectors to unpack the runs' values and ends into, and let them go. Each
+run's value was then appended for its rows by a loop of the run's
+length. A column whose values change every few rows has runs of a few
+rows each, of lengths no two alike, so the loop ended where the
+processor could not foresee, once a run. A profile of a grouping of such
+columns showed the loop and the two vectors as most of what reading
+them cost.
+
+The two vectors are now the scan's (`engine/columns/prepared.rs`,
+`runs::Unpacked`). A reading takes them, unpacks into them and gives
+them back, so the readings of a scan make them once, and a reader with
+no scan makes its own as before.
+
+Room is made once for the rows and a line more (`runs::LINE`). A run
+of a line or less has its value appended as a whole line, whatever its
+length, and the vector is then cut back to the run's rows
+(`Runs::spread`). So a run of a few rows costs one test and one write
+of fixed size. A run longer than a line is one fill of its rows and
+nothing else, as it was, since a line written first would only be
+written again. A line is the eight integers of a cache line. The rows
+of a line are written together whichever of them the run holds, as the
+line is written by the runs that follow anyway, and a longer write
+would touch another line for every run.
+
+The values, their nulls and the runs' ends are those read before. Runs
+that are not those of the positions asked, an end before the one before
+it or runs that stop short, give nothing as before, and the vector is
+left as it was given.
+
 #### D1316. A run's texts have codes once one of its chunks shares entries among its rows, whatever the others' encodings, and never more entries than rows
 
 A column store gives a run's character strings as codes of dictionary
@@ -25478,6 +25602,7 @@ INFORMATION_SCHEMA.COLUMN_STORAGE shows a lane's chunks as rows of
 their column with the encoding LENGTHS, so what the lanes take is read
 there (D1165). A group's pages include its lanes', so they are freed
 with it.
+
 #### D1320. A field or a cast of datetimes is computed over a vector's microseconds
 
 EXTRACT of a field of a time or timestamp without time zone reads the
@@ -25588,6 +25713,7 @@ reader could read before it is collected, and collection has reported
 each removed, so the index needs no entry for it. The clock keeps its 0,
 which only makes a collection collect less. A scan's pruning of index
 entries keeps the highest horizon it has read, not the last.
+
 #### D1323. A grouping looks up the first row alone of rows of one key that come one after another
 
 A table of groups took every row by its key's hash and a probe of its
@@ -25650,6 +25776,30 @@ stores, and counts the rows each group took. One of them groups by a
 text the column store gives as codes, in runs, on one thread, which
 fails where runs are followed of rows taken by their codes.
 
+#### D1329. Read-ahead finds a page in the pool by its hint
+
+A scan of frozen groups asks the pool to read ahead the pages it is
+about to read (D30), and the pool first asks of each whether it holds
+the page already. It answered from the page table of the page's shard,
+locked shared. Of a table the pool holds whole every answer is yes, so
+every thread of a scan run in parallel took a shard's lock a page to
+learn nothing, the lock's word passed from one processor to the next.
+
+The pool keeps a hint a page, a word read without a lock that names the
+frame the page was last found in, and a read of a page goes by it
+(`disk/buffer/hits.rs`). Read-ahead now asks the hint first
+(`BufferPool::hinted`, `pool/ahead.rs`). If the frame it names holds the
+page, the page is in the pool and nothing is locked. A page its hint
+does not vouch for is asked of the map as before, so a page in the pool
+whose hint another page's has written over is still found.
+
+The hint's answer is a guess. The frame may be taken for another page
+the moment after, and a frame's key is two words read one after the
+other. Read-ahead is advice, so a guess is enough. A page wrongly taken
+to be in the pool is read by the scan itself when it comes to it, and
+one wrongly taken to be absent is asked of the map. Nothing that reads
+a page's content goes by this answer.
+
 #### D1330. A memo of codes made anew hashes its run's entries in one pass, where they are no more than the rows given
 
 A grouping whose key's columns are all codes of dictionaries takes a
@@ -25707,6 +25857,167 @@ null, an empty text, texts that differ by trailing spaces, a long text,
 padded and unpadded. Another shows the bound by the rows given, not the
 batch's, and a dictionary of codes kept to the old path, the groups the
 same either way.
+
+#### D1337. A group that lies whole at one place of a Made is finished there, with no state made of it
+
+A wide partition reads its groups of one entry where they lie, in the
+Mades it adopted (D1300). An entry is what a Made holds for a partition
+to look up once, a morsel's group, a row handed on ungrouped (D1260) or
+a run of rows of one key (D1323), so such a group may hold the state of
+many rows, and its whole state lies at one place of one Made. To give
+the result a table gives of it, the reader merged each such state into
+a state fed nothing, as a table makes a new group's, and finished that.
+Of a grouping nearly every group of which is such a group, a sort's
+first rows by set functions (D1256) made and filled a second column of
+states for every set function of every group, to read a count or to
+find that no sum raises.
+
+A column of counts, of exact totals or of best strings is now read
+where the group lies (`exec/table/states/placed.rs`). Merged into a
+state fed nothing, such a state leaves its count, its total, its scale
+and its string as they were, whichever form the column holds its totals
+in (D1308), a group that took no value and a place past the column's
+end among them. So the result is finished of the Made's column at the
+entry's place, a count given as the integer it is, and the results
+that may raise are finished there for their errors alone
+(`Typed::checked_at`, `states/typed/quiet.rs`), a column of narrow
+totals none of which can reach the bound passed over with no place
+read. The value, the error and the order errors are raised in are those
+of the merged states.
+
+Every other form keeps the merge. A column of approximate sums writes
+no state, so a table refuses to merge it, and a reader that finished it
+where it lies would give a value where the table raises. A part's
+column gives its part and no result (D1186). Carried values and written
+states are not columns of this kind. A grouping some of whose Mades
+hold a function's states in another form merges that function of all
+of them.
+
+A unit test of the columns pins each group's result and error read at
+its place against the same state merged into one fed nothing, and
+against what the reader gives, of counts, sums, means, least and
+greatest values with narrow totals, wide ones and a column widened
+midway, and asserts that an approximate sum is refused. A unit test of
+the waves compares the first rows of wide partitions with those of
+tables, by a count, a sum and a greatest value, of groups of one entry
+of five rows or of three in turn within each Made, and with one group
+whose sum is past its type's precision among the groups not picked,
+which raises either way.
+
+#### D1338. The partitions of a grouping share the bound of a sort's first rows, and judge their groups by it before the sort
+
+A sort's first rows picked of a grouping by set functions (D1256) are
+taken a partition at a time. Each partition's thread made the sort
+keys' results of every group of its own and gave them all to its sort,
+which wrote a key of each to compare it with the greatest it held. Of
+a grouping of many groups nearly every one of those keys was of a group
+no partition would keep, and a partition knew nothing of the rows
+another already held.
+
+The partitions now share one bound of the sort's first key
+(`exec/parallel/grouped/top/bound.rs`), the bound the morsels of a sort
+run in parallel share (D1241, `Threshold::among`). It is made where a
+serial sort would tell its scan one (`sort::topped_of`, D379), of a key
+whose nulls sort last, for as many first rows as a batch holds at
+most. Each partition's sort offers it the first key of every row it
+takes among its first, and raises it once it holds as many rows as are
+asked, as a morsel's sort does. A partition judges each batch of
+results against the bound before its sort is given the batch, of a
+table (`Top::picked_of`) and of a wide partition's own tables and
+Mades alike (`top/wide.rs`). A count is compared as the integer it is,
+by the kernel a scan judges a comparison by, and any other result as
+its value. The sort is given the batch with the rows at or before the
+bound, and is not given a batch none of whose rows is. A wide partition
+reads the tables of its own first, whose groups took the most rows, so
+of a sort by a count the bound is raised before its groups of one row
+are judged.
+
+A row past the bound is past the greatest of as many rows as are asked,
+whichever partitions hold them, so no partition's sort would have had
+it among the first of all. A row equal to the bound is kept, as the
+sort's other keys and the first rows' numbers decide of it. A null is
+left out, as the bound is told only of a key whose nulls sort last and
+holds as many rows that are not null. The bound only narrows, and a
+batch judged by a bound read before another partition narrowed it only
+keeps more. So the rows a statement returns and their order are as
+before, in whatever order the partitions' threads run. Every set
+function is still finished of every group before its batch is judged,
+so an error a group raises is raised as before (D1256). What does
+differ from one run to the next is how many rows each partition keeps
+for the statement's thread, which an analyzed plan counts over the part
+(D1254), as it counts fewer rows of a scan judged by a bound (D1241).
+
+A unit test groups rows into ten groups of ten rows and thousands of
+one, asks the seven greatest counts, and runs the partitions as tables
+and wide. Told a bound of ten before any partition runs, the
+partitions keep the ten groups alone, each the row it keeps under no
+bound. Told none, their sorts raise it to ten, and the ten are among
+the rows kept.
+
+#### D1339. A Made all of whose entries a wide partition was handed still lie in it is read by its own run
+
+What reads a wide partition's groups where they lie (D1300) is given,
+for each Made the partition adopted, the places of the groups that lie
+in it. The partition made those lists anew for each reader, from the
+lists of its sub-parts, a place of each group pushed to its Made's
+list. Of a grouping nearly every entry of which is a new group, every
+list so made was the run of places the Made already holds for the
+partition.
+
+A wide partition now remembers of each Made whether it was handed the
+Made's own run of a partition whole, and how many entries that is
+(`exec/table/made/wide.rs`, `Segment::whole`,
+`wide/read.rs`, `whole_of`). It is, where the places handed are the
+Made's own for the partition its first entry falls in, the same places
+at the same address. While as many groups still lie in the Made as it
+handed, none of its entries met a group and none was met again, so the
+groups that lie in it are that run, and the reader is given the Made
+to read by it (`Lying::places`). The places of the groups that lie in
+any other Made are listed as before, and where no Made needs a list
+the sub-parts' lists are not read at all. The order a Made's groups
+are read in is then the Made's, where a list has a sub-part's after
+another's. A sort's first rows cut ties by the first rows' numbers, so
+neither order shows.
+
+A unit test hands a wide partition four Mades each of which lost
+entries to a group met again and one that lost none, and reads the
+last by the Made's own run, at its address, and the others by lists of
+as many places as groups still lie there. The tests of D1300 compare
+the first rows read so with a table's.
+
+#### D1340. Positions asked of a chunk of runs are read along its runs where their searches would cost more
+
+A scan that kept some rows of a run reads the other columns at the
+positions kept (D360). Of each chunk the positions are read as a range
+if they follow one another, by decoding their span whole if they are
+dense among its rows, and else each alone (`packed::dense`). The rule
+weighs a value read alone against the values of a block, which is right
+of a frame of reference, where a value read alone is one read. Of a
+chunk of runs it is not. A position's run is found by a search of the
+runs' ends, as many reads as the runs' count has bits, and then its
+value is read. A grouping under a condition that keeps a small share of
+the rows, over columns kept as runs of a few rows, read most of its
+values so, a search a row, and a profile showed those searches as the
+largest single cost of reading the rows it kept.
+
+Of a chunk of runs the positions are now weighed against its runs, not
+its rows (`engine/columns/runs.rs`, `Runs::ints_at`). The runs of the
+first and the last position are found, which tells how many runs the
+positions span. Reading the positions alone takes, for each, the bits of
+the runs' count in reads and one more for the value, and each read
+alone costs what `packed::DENSE_SPAN` values unpacked in a block cost,
+the constant D360 measured. Reading along the runs unpacks two values a
+run of the span, its value and its end. Where the first is not less than
+the second, the span's runs are unpacked once, into the vectors the scan
+keeps (D1315), and the positions are walked along them, each position's
+run the first whose end is past it, looked for from the run of the
+position before. No row is written. Where the positions are fewer than
+that, each is found by its own search as before, the first's and the
+last's by the two searches already made.
+
+Positions that follow one another are read as a range as before, and a
+chunk of another encoding is read as before. The values and the nulls
+are those read before.
 
 #### D1341. A cast of a vector of datetimes chooses its rule once, and drops a fraction by a constant
 
@@ -25845,6 +26156,199 @@ writer that tests alone compile (`engine/columns/group/before.rs`).
 Integration tests freeze a table, back it up and restore it, and end a
 database without a checkpoint and recover it. After each they judge a
 LIKE and a comparison on codes and compare the rows with a row store's.
+
+#### D1343. A lengths lane is written of every VARCHAR column, whatever encodes its text
+
+D1319 writes a lane of a VARCHAR column in every group, whatever the
+encodings of the column's own chunks there. It was asked whether a group
+should leave the lane out where every chunk of the column is kept as a
+dictionary or as a constant, as those chunks give a length cheaply, of an
+entry's ends by the row's code or of the one value. The reader already
+falls back to the text's chunks where a group has no lane, so nothing
+there would change.
+
+It is not done, by measurement. The same build was timed on one table
+loaded with lanes and on the same rows loaded without, for statements
+that compare a column with the empty string. Of a column whose every
+chunk is a dictionary, the lane made those statements faster in every
+round. The lane is read many thousand rows a page and proves or passes
+over whole parts by its bounds, where a dictionary chunk holds a few
+hundred rows and must be opened to give its codes. A text zone's bounds
+cannot stand in, as they are compared padded and the comparison asked is
+by octets. Of a column all constant the lane tells nothing its chunks do
+not, but without it the scan judges such a run by decoding the column,
+as a constant chunk of text is not judged in place (D1268, which did so,
+was withdrawn), and that costs more than the lane's pages. What leaving the lanes out
+would have saved is a small share of the table's pages.
+
+So the writer's rule stays the one D1319 gives, a lane for every VARCHAR
+column of a group written in the column layout. The census of chunk
+kinds by column that this rests on is read from
+INFORMATION_SCHEMA.COLUMN_STORAGE (D1165).
+
+#### D1344. A column equal to one compared with a `?` is given the same comparison, as with a constant
+
+Predicate transitivity (D35, D404) gave a column equal to another the
+comparisons the other has with constants. If `a = b` and `a < 5` hold,
+so does `b < 5`, as equal values compare alike with any value
+[X3.135-1986 §5.11 GR4, GR5]. A comparison with a `?` was not passed on.
+A prepared statement is planned with its execution's values and with its
+slots, and keeps the second once the two have one shape (D45). Planned
+with values, a table equal to another by a column got that column's
+constant comparison, and its index join probed by it as its own filter
+fixed it (D761). Planned with slots it got none, and joined by the
+column. The two never had one shape, and the statement was planned at
+every execution. STOCK LEVEL's join of a district, its order lines and
+their stock is such a statement.
+
+A comparison with a `?` is now passed on as one with a constant is, by
+the same rule and no wider. The `?` has one value in an execution, so
+the comparison added is the `?` itself, its place filled once with the
+others, and no parameter is added. Two comparisons are of one value
+when their constants are identical (`Value::norm`) or their `?` is one
+place. A null makes both unknown, which is the same answer.
+
+#### D1365. A sort by a count shares a bound among a grouping's partitions whatever the order its nulls are written to sort in
+
+The partitions of a grouping share a bound of a sort's first key only
+of a key whose nulls sort last (D1338), as a bound says nothing of
+nulls. Nulls sort as the greatest values (ID133), so of a key
+descending, whose order of nulls is not written, they sort first. A
+sort by a count, the greatest first, was such a key, and its
+partitions shared no bound. Each gave its sort every group it held and
+a key was written of each.
+
+A count is never null. It is the number of rows of its group that it
+counts, zero of none (X3.135-1986 §5.8 GR4a, GR4b). Of a key that
+names one, no row is placed by the order of nulls, so a bound of it
+leaves out no row the sort keeps. The partitions now share one where
+the sort's first key names a COUNT, of whatever order of nulls
+(`Top::of`, `counts_of` in `exec/parallel/grouped/top.rs`, and
+`bound::shared`). A key that names any other set function, whose
+result is null of a group none of whose values is, or a grouping
+column, shares one as before, only if its nulls sort last.
+
+A unit test asks a grouping's first rows by its count descending and
+ascending, by its sum descending and by a grouping column. The two by
+the count share a bound, raised to the third greatest of the counts
+offered, and the others share none.
+
+#### D1375. A comparison with the empty string of a whole run reads its column's lengths lane whole and judges it as integers
+
+A comparison of a column unpadded with the empty string is the
+comparison of its octet length with 0 (D1267), and where the column's
+group keeps a lengths lane it is judged of the lane for any reader
+(D1319). It was judged so a row at a time. A list of every place of the
+run was made, then a second of the places from the group's first row,
+the lane was read at those places as a column of integers is read at
+positions, and each row's length was asked and compared alone. Of a
+filter over a column of short texts that keeps few of its rows, that
+cost more than the rest of the scan, where a vector of integers
+compared with a constant costs little.
+
+- A run judged of all its rows reads its column's lane as a run of a
+  column of integers is read (`lane_of_run` in
+  `engine/columns/scan/lengths.rs`, the reading of `zone_words` that
+  the scan's integers take, of the lane's chunks), each chunk's lengths
+  at once, kept as runs where every chunk keeps them so.
+- The lengths are judged as a comparison of integers with 0 is judged
+  (`kept_of_lane` in `engine/columns/judged/lengths.rs`). Of lengths
+  kept as runs each run is judged once and its rows kept together
+  (D1084), and of others the kernel compares the vector with 0 (D570),
+  a null's row never kept either way.
+- The lengths of a column the scan gives measured are held for its
+  batch as before (D1267), now as read whole.
+- A run asked of some of its rows, a group with no lane, and a conjunct
+  true of a null are judged as before. The rows kept are the same in
+  every case, as the lengths are the same lengths and the comparison
+  the same comparison.
+
+Unit tests judge lengths with runs and without, for each operator, with
+nulls among them, and read a lane whole over runs of words, of empty
+strings and of nulls, across the lane's parts, and of a group with no
+lane. The tests of D1267 and D1319 judge the same conjuncts through the
+scan and keep the same rows.
+
+#### D1391. A count of the groups of a pair's first grouping by no column is read of its table, with no batch made of its groups
+
+COUNT(DISTINCT x) with no GROUP BY runs as a pair (D340). The first
+grouping groups by x, and the second groups the first's groups by no
+column and counts x of them, each partition's thread its own (D1219).
+That count read the partition's groups as a batch (D1123). Every key's
+text was copied into one buffer, and COUNT was fed a row a group, to
+learn how many of them are not null. Of a column of six million
+distinct texts in a hundred million rows, the batch and the feed took
+about a tenth of the statement's time.
+
+A second grouping by no column whose set functions are each COUNT(*)
+or COUNT of one of the first's grouping columns now takes its one
+group's counts of the first's table as it is (`exec/table/counted.rs`,
+`GroupTable::counted_of`). COUNT(*) is how many groups the table holds.
+COUNT of a grouping column is how many of their keys are not null in
+it, which its lane's nulls tell (`Keys::not_null_in`). The group is
+numbered by the first group's first row, as the batch's first row gave
+it, and a partition of no group makes none, as before. Its states are
+written for the statement's thread to merge as before, so a HAVING, an
+analyzed plan's counts and the one group of no rows are unchanged.
+
+Any other set function, an argument that is an expression or past the
+grouping columns, or a state that is not a column of counts is read as
+a batch, as before. Every result is the one before this decision. Unit
+tests hold the counts of a table's groups to their rows, of nulls, of
+no group and of COUNT(*) beside COUNT, and the statements of
+COUNT(DISTINCT) on three threads to the counts their rows give.
+
+#### D1405. A morsel of a grouping whose partitions may go wide hands each partition's groups on by the sub-parts of the hash bits below it
+
+A wide partition looks a wave's entries up a sub-part at a time, a
+sub-part named by bits of an entry's hash below those of its partition
+(D1301). A morsel's Made held each partition's entries one after
+another in the order the morsel made them, so a sub-part's entries of
+a Made lay one among every few, and each entry's key, first row's
+number and states were read from lines that held none of the others a
+sub-part looked up. A partition of many groups therefore read a line
+of memory the processor did not hold for nearly every value of every
+entry it merged.
+
+A morsel of a grouping whose partitions may go wide (D1300, `lies` in
+`exec/parallel/grouped/waves/wide.rs`) now puts each partition's
+groups in the order of the sub-parts up to `FINE` bits below it name,
+those of one sub-part in the order the morsel made them
+(`GroupTable::made_by` in `exec/table/made.rs`, and `placed_by` in
+`made/apart.rs` for rows written by partition, D1313). It is the same
+counting pass as before, of a bucket a sub-part of each partition in
+place of a bucket a partition, and the same gather. A wide partition's
+pass over a wave (`Wide::scattered`) is not changed, and now gives each
+sub-part its entries of each Made from one stretch of it. What it
+finds, lists, takes up and merges, and in what order, is unchanged, as
+the entries of one key keep their order and those of other keys of one
+Made meet no group of each other.
+
+- `FINE` is 8. A partition of a grouping of a hundred million rows
+  takes five to seven bits of sub-parts at most, and eight name 256
+  sub-parts, as many as a partition of four million groups and entries
+  in a wave needs. A Made's counts by them are 16,385 words, a
+  sixteenth of a second-level cache of a mebibyte. Of a Made too small
+  to fill them, fewer bits order its groups, none past those that
+  leave a group or more a bucket (`fine_bits`), as more would order
+  nothing further.
+- A grouping whose partitions never go wide keeps the morsel's order,
+  as what reads its tables reads their groups in the order of their
+  first rows (D1123, D1125). Of one that may, a partition that stays a
+  table merges its Mades in their order as before and holds its groups
+  in an order of first rows within each Made's sub-parts, and what
+  reads it, a sort's first rows, takes a group's first row's number as
+  its last key (D1124).
+
+A unit test makes Mades of keys that come once, again in a later
+morsel and twice in one, and finds each partition's groups of a
+sub-part together and in their order, and the same groups as the
+morsels' order holds; a wide partition merged of them, in one sub-part
+or many, gone wide before its first Made or after its first or second,
+and thawed between two waves, gathers into the table merged of the
+Mades in the morsels' order, the same groups, first rows and states.
+Rows written by partition put so hand on what the rows appended and
+gathered so hand on.
 
 ## 2. Project layout
 

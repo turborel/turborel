@@ -33,6 +33,58 @@ fn part_of(hash: u64, parts: usize) -> usize {
     usize::try_from(((hash >> HALF).wrapping_mul(parts)) >> HALF).unwrap_or(0)
 }
 
+/// \[DESIGN\] (RULES.md D1405) The most bits of a hash below its
+/// partition's that a Made orders a partition's groups by, for a grouping
+/// whose partitions may go wide. A wide partition's sub-parts are named
+/// by such bits (`wide/part.rs`), as many as give sub-parts of `SUB`
+/// groups and entries each, and a partition of a grouping of a hundred
+/// million rows takes five to seven. Eight name 256 sub-parts, enough for
+/// a partition of four million groups and entries in a wave, and the
+/// counts of a Made's 64 partitions by them are 16,385 words, a
+/// sixteenth of a second-level cache of a mebibyte. A sub-part named by
+/// more bits lies whole within one of these, so a partition split finer
+/// still reads a sub-part's entries of a Made from a stretch that holds
+/// those of its few siblings alone.
+pub(in crate::exec) const FINE: u32 = 8;
+
+/// \[DESIGN\] (RULES.md D1405) The bits, at most `fine`, a Made of
+/// `groups` groups among `parts` partitions orders each partition's by,
+/// none past those that leave a group or more a bucket, as more would
+/// order nothing further.
+fn fine_bits(groups: usize, parts: usize, fine: u32) -> u32 {
+    groups.checked_div(parts).and_then(usize::checked_ilog2).map_or(0, |bits| bits.min(fine))
+}
+
+/// \[DESIGN\] (RULES.md D1110, D1405) Where each bucket's groups of
+/// hashes `by` begin, and the last's end, a bucket for each sub-part
+/// that `fine` bits below a partition name, of each of `parts`
+/// partitions in their order.
+fn bucket_starts(by: &[u64], parts: usize, fine: u32) -> Vec<u32> {
+    let mut starts = vec![0_u32; parts.checked_shl(fine).unwrap_or(parts).saturating_add(1)];
+    for &hash in by {
+        if let Some(count) = starts.get_mut(bucket_of(hash, parts, fine).saturating_add(1)) {
+            *count = count.saturating_add(1);
+        }
+    }
+    let mut sum = 0_u32;
+    for start in &mut starts {
+        sum = sum.saturating_add(*start);
+        *start = sum;
+    }
+    starts
+}
+
+/// The bucket of a group of hash `hash` (`bucket_starts`).
+fn bucket_of(hash: u64, parts: usize, fine: u32) -> usize {
+    part_of(hash, parts).checked_shl(fine).unwrap_or(0) | wide::sub_of(hash, fine)
+}
+
+/// Where each of `parts` partitions begins among `buckets`, made by
+/// `bucket_starts` of `fine` bits, and the last's end.
+fn parts_of_buckets(buckets: &[u32], parts: usize, fine: u32) -> Vec<u32> {
+    (0..=parts).map(|p| p.checked_shl(fine).and_then(|at| buckets.get(at)).copied().unwrap_or(0)).collect()
+}
+
 /// A morsel's groups, made, for the threads merging its partitions.
 pub(in crate::exec) struct Made {
     keys: Keys,
@@ -101,7 +153,21 @@ impl GroupTable {
     /// # Errors
     ///
     /// SQLCODE -910 if an accumulator writes no state.
-    pub(in crate::exec) fn made(mut self, parts: usize, lanes: &[usize]) -> Result<Made> {
+    #[cfg(test)]
+    pub(in crate::exec) fn made(self, parts: usize, lanes: &[usize]) -> Result<Made> {
+        self.made_by(parts, lanes, 0)
+    }
+
+    /// \[DESIGN\] (RULES.md D1405) As `made`, each partition's groups
+    /// put in the order of the sub-parts up to `fine` bits below it name
+    /// (`fine_bits`), those of one sub-part in their order. A wide
+    /// partition then reads its rows of a sub-part of each Made as they
+    /// lie together.
+    ///
+    /// # Errors
+    ///
+    /// As `made`.
+    pub(in crate::exec) fn made_by(mut self, parts: usize, lanes: &[usize], fine: u32) -> Result<Made> {
         // Groups written by these partitions lie as they are handed over
         // already (RULES.md D1313).
         if let Some(starts) = self.starts_placed(parts, lanes) {
@@ -113,21 +179,12 @@ impl GroupTable {
             (0..self.hashes.len()).map(|g| self.keys.hash_of(g, lanes, &self.seed)).collect()
         };
         // Counted, then placed: each partition's places one after another
-        // in one vector made once (RULES.md D1110).
-        let mut starts = vec![0_u32; parts.saturating_add(1)];
-        for &hash in &by {
-            if let Some(count) = starts.get_mut(part_of(hash, parts).saturating_add(1)) {
-                *count = count.saturating_add(1);
-            }
-        }
-        let mut sum = 0_u32;
-        for start in &mut starts {
-            sum = sum.saturating_add(*start);
-            *start = sum;
-        }
-        let (mut places, mut next) = (vec![0_u32; by.len()], starts.clone());
+        // in one vector made once (RULES.md D1110), by sub-part within it.
+        let fine = fine_bits(by.len(), parts, fine);
+        let mut next = bucket_starts(&by, parts, fine);
+        let (starts, mut places) = (parts_of_buckets(&next, parts, fine), vec![0_u32; by.len()]);
         for (g, &hash) in by.iter().enumerate() {
-            let Some(at) = next.get_mut(part_of(hash, parts)) else { continue };
+            let Some(at) = next.get_mut(bucket_of(hash, parts, fine)) else { continue };
             if let Some(place) = places.get_mut(crate::storage::mask::index(*at)) {
                 *place = narrow(g);
             }

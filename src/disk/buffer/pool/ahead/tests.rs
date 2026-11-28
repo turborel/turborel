@@ -1,6 +1,6 @@
 //! Unit tests of read-ahead (`pool/ahead.rs`): an undo reads nothing
 //! ahead; a scan's requests bounded by the window, and passed over once it
-//! ends.
+//! ends; a page in the pool found by its hint.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -98,4 +98,32 @@ fn a_scan_in_order_asks_a_window_ahead() {
     pool.set_read_ahead(0);
     pool.ahead_of(&mut ahead, file, ids[13]);
     assert_eq!(pool.counts().read_ahead, 13);
+}
+
+/// Verifies: [DESIGN] RULES.md D1329: read-ahead finds a page in the pool
+/// by its hint, its shard's map not asked: a page read, and a page read
+/// ahead. A page whose hint names a frame that holds another page is
+/// found by the map; a page not in the pool is found in neither way,
+/// before it is read and once its frame is taken for another, though its
+/// hint still names the frame.
+#[test]
+fn a_page_in_the_pool_is_found_by_its_hint() {
+    let (pool, file, ids) = cold(2, 8);
+    let key = |n: usize| Key { file, id: ids[n] };
+    assert_eq!(pool.found(key(0)), None, "not in the pool");
+    drop(pool.read(file, ids[0]).unwrap());
+    assert_eq!(pool.found(key(0)), Some(Found::Hinted), "read");
+    assert_eq!(pool.read_ahead(file, ids[1]), 1);
+    assert_eq!(pool.found(key(1)), Some(Found::Hinted), "read ahead");
+    pool.hints.note(key(0), pool.hints.frame_of(key(1)).unwrap());
+    assert_eq!(pool.found(key(0)), Some(Found::Mapped), "a hint of a frame that holds another page");
+    assert!(pool.mapped(key(0)) && pool.mapped(key(1)) && !pool.mapped(Key { file, id: u64::MAX }));
+    let (small, of_small, three) = cold(3, 2);
+    let third = |n: usize| Key { file: of_small, id: three[n] };
+    for id in &three {
+        drop(small.read(of_small, *id).unwrap());
+    }
+    assert_eq!(small.found(third(2)), Some(Found::Hinted));
+    let left = [third(0), third(1)].into_iter().filter(|&k| small.found(k).is_some()).count();
+    assert_eq!(left, 1, "one of the two gave its frame to the third, and is found no more");
 }
