@@ -109,6 +109,7 @@ mod spilled_joins;
 mod steady;
 mod unnesting;
 mod uuid;
+mod wide_parts;
 mod windows_batched;
 mod xxhash;
 
@@ -333,9 +334,10 @@ pub fn late() -> impl Iterator<Item = &'static [Mutation]> {
 /// window narrowed's, a join built in passes', a filter passing over what
 /// its scan judged's, text key lanes', the rows placed by partition's,
 /// exact totals held in 64 bits', the runs of rows of one key's, the
-/// hashes a memo of codes reads', the runs handed on an entry each's and
-/// the partitions split into sub-parts' last, as `last` holds no more.
-fn closing() -> [&'static [Mutation]; 47] {
+/// hashes a memo of codes reads', when a partition goes wide's, the runs
+/// handed on an entry each's and the partitions split into sub-parts' last,
+/// as `last` holds no more.
+fn closing() -> [&'static [Mutation]; 48] {
     [
         &parameter_defaults::PARAMETER_DEFAULTS,
         &call_modes::CALL_MODES,
@@ -382,6 +384,7 @@ fn closing() -> [&'static [Mutation]; 47] {
         &narrow_totals::NARROW_TOTALS,
         &alike_runs::ALIKE_RUNS,
         &coded_hashes::CODED_HASHES,
+        &wide_parts::WIDE_PARTS,
         &handed_runs::HANDED_RUNS,
         &split_pairs::SPLIT_PAIRS,
     ]

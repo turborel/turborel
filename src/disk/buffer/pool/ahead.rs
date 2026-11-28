@@ -12,6 +12,10 @@
 //! `READ_AHEAD_SHARE`th of its frames, so a scan never takes the pool from
 //! the pages others use, nor queues more than the job can read.
 //!
+//! \[DESIGN\] (RULES.md D1329) Whether a page is in the pool already is
+//! asked of its hint first (`hits.rs`), which locks nothing, and of its
+//! shard's map only where the hint does not say so.
+//!
 //! Pages in the pool already are left as they are, and it never fails a
 //! read: a frame it cannot have, or a page it cannot take whole, it leaves
 //! to the read that wants it, and a read of the file that fails reads
@@ -37,6 +41,15 @@ const READ_AHEAD_SHARE: usize = 8;
 /// setting STORAGE.READ_AHEAD_PAGES, of which this is the default: 128 KiB
 /// of 4 KiB pages, one read of the file for as many pages.
 pub const READ_AHEAD_PAGES: usize = 32;
+
+/// \[DESIGN\] (RULES.md D1329) How read-ahead found a page in the pool.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Found {
+    /// By its hint, no lock taken.
+    Hinted,
+    /// By its shard's map, locked shared.
+    Mapped,
+}
 
 /// The pages a pool's scans asked to be read ahead, not yet read, and
 /// the reader that reads them, if a database serves the pool.
@@ -263,7 +276,20 @@ impl BufferPool {
 
     /// Whether `key` is mapped to a frame.
     fn mapped(&self, key: Key) -> bool {
-        self.shared_map(key).is_ok_and(|map| map.contains_key(&key))
+        self.found(key).is_some()
+    }
+
+    /// \[DESIGN\] (RULES.md D1329) How `key` is found in the pool, if it
+    /// is: by its hint, where the frame the hint names holds the page
+    /// (`hinted`), which reads a few words and locks nothing; else by its
+    /// shard's map, locked shared. A scan asks this of every page it is
+    /// about to read, and of a table held in the pool every answer is
+    /// yes, so the map's lock was taken a page by every thread scanning.
+    fn found(&self, key: Key) -> Option<Found> {
+        if self.hinted(key) {
+            return Some(Found::Hinted);
+        }
+        self.shared_map(key).is_ok_and(|map| map.contains_key(&key)).then_some(Found::Mapped)
     }
 
     /// Frames claimed, and emptied, for those of pages `ids` of `file`
