@@ -30,6 +30,7 @@ mod debugger;
 mod debugger_api;
 mod declared_types;
 mod keyed_loads;
+mod lane_runs;
 mod write_costs;
 // The decode kernels' mutations, beside the areas as `list.rs` holds no
 // more modules.
@@ -330,9 +331,10 @@ pub fn late() -> impl Iterator<Item = &'static [Mutation]> {
 /// debugger's, a morsel's memory's, a copy by column's, keyed loads', a
 /// window narrowed's, a join built in passes', a filter passing over what
 /// its scan judged's, text key lanes', the rows placed by partition's,
-/// exact totals held in 64 bits', the runs of rows of one key's and the
-/// hashes a memo of codes reads' last, as `last` holds no more.
-fn closing() -> [&'static [Mutation]; 45] {
+/// exact totals held in 64 bits', the runs of rows of one key's, the
+/// hashes a memo of codes reads' and a lane read whole's last, as `last`
+/// holds no more.
+fn closing() -> [&'static [Mutation]; 46] {
     [
         &parameter_defaults::PARAMETER_DEFAULTS,
         &call_modes::CALL_MODES,
@@ -379,6 +381,7 @@ fn closing() -> [&'static [Mutation]; 45] {
         &narrow_totals::NARROW_TOTALS,
         &alike_runs::ALIKE_RUNS,
         &coded_hashes::CODED_HASHES,
+        &lane_runs::LANE_RUNS,
     ]
 }
 

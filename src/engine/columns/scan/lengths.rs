@@ -7,7 +7,7 @@
 use super::super::group::{Group, LENGTH, Seal, Zone};
 use super::super::padding;
 use super::positions::words_of;
-use super::{Reading, nulls_of};
+use super::{Reading, nulls_of, zone_words};
 use crate::error::Result;
 use crate::index::Probe;
 use crate::storage::{Condition, Conjunct, Ints, Mask};
@@ -83,6 +83,26 @@ fn lane_at<S: Seal>(lane: &[Zone], (pages, prepared): Reading<'_, '_, S>, key: u
         return Ok(None);
     }
     Ok(Some(Ints::new(units, 0, nulls_of(nulls))))
+}
+
+/// \[DESIGN\] (RULES.md D1375) The lengths of every row of the run `from`
+/// to `to` of `group`'s column `column`, read of its lengths lane as a run
+/// of a column of integers is read (`zone_words`), each chunk's at once,
+/// and kept as runs where every chunk keeps them so. None of a group with
+/// no lane of the column, or if a chunk does not give its integers so.
+///
+/// # Errors
+///
+/// As reading a chunk.
+pub fn lane_of_run<S: Seal>(group: &Group, reading: Reading<'_, '_, S>, column: usize, (from, to): (u32, u32)) -> Result<Option<Ints>> {
+    let Some(lane) = group.lane(column) else { return Ok(None) };
+    Ok(zone_words(lane, reading, (group.lane_key(column), &LENGTH), (from, to))?.map(|((units, nulls), runs)| {
+        let lengths = Ints::new(units, 0, nulls_of(nulls));
+        match runs {
+            Some(ends) => lengths.with_runs(ends),
+            None => lengths,
+        }
+    }))
 }
 
 /// \[DESIGN\] (RULES.md D1319) The runs of positions of `group`'s rows in

@@ -859,6 +859,7 @@ verification approach DO-178C expects (§8).
 | D1323 | A grouping looks up the first row alone of rows of one key that come one after another |
 | D1330 | A memo of codes made anew hashes its run's entries in one pass, where they are no more than the rows given |
 | D1341 | A cast of a vector of datetimes chooses its rule once, and drops a fraction by a constant |
+| D1375 | A comparison with the empty string of a whole run reads its column's lengths lane whole and judges it as integers |
 
 ### The project
 
@@ -25696,6 +25697,42 @@ types a cast takes, to each precision, over the first and last
 instants, the ends of a day, the least and greatest words and nulls'
 slots, and the fraction to the remainder it stands for. The tests of
 D1320 still hold the vector to `cast_at` of each value.
+
+#### D1375. A comparison with the empty string of a whole run reads its column's lengths lane whole and judges it as integers
+
+A comparison of a column unpadded with the empty string is the
+comparison of its octet length with 0 (D1267), and where the column's
+group keeps a lengths lane it is judged of the lane for any reader
+(D1319). It was judged so a row at a time. A list of every place of the
+run was made, then a second of the places from the group's first row,
+the lane was read at those places as a column of integers is read at
+positions, and each row's length was asked and compared alone. Of a
+filter over a column of short texts that keeps few of its rows, that
+cost more than the rest of the scan, where a vector of integers
+compared with a constant costs little.
+
+- A run judged of all its rows reads its column's lane as a run of a
+  column of integers is read (`lane_of_run` in
+  `engine/columns/scan/lengths.rs`, the reading of `zone_words` that
+  the scan's integers take, of the lane's chunks), each chunk's lengths
+  at once, kept as runs where every chunk keeps them so.
+- The lengths are judged as a comparison of integers with 0 is judged
+  (`kept_of_lane` in `engine/columns/judged/lengths.rs`). Of lengths
+  kept as runs each run is judged once and its rows kept together
+  (D1084), and of others the kernel compares the vector with 0 (D570),
+  a null's row never kept either way.
+- The lengths of a column the scan gives measured are held for its
+  batch as before (D1267), now as read whole.
+- A run asked of some of its rows, a group with no lane, and a conjunct
+  true of a null are judged as before. The rows kept are the same in
+  every case, as the lengths are the same lengths and the comparison
+  the same comparison.
+
+Unit tests judge lengths with runs and without, for each operator, with
+nulls among them, and read a lane whole over runs of words, of empty
+strings and of nulls, across the lane's parts, and of a group with no
+lane. The tests of D1267 and D1319 judge the same conjuncts through the
+scan and keep the same rows.
 
 ## 2. Project layout
 
