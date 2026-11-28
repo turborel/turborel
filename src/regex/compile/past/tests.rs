@@ -14,7 +14,7 @@ const PATTERNS: [(&str, &str); 14] = [
     (".+", "s"),
     ("(.*)/(.*)", "s"),
     ("[a-z]+", ""),
-    ("\\S+x", ""),
+    ("[^ ]+x", ""),
     ("x[^/]?y", ""),
     ("[é]+", ""),
     ("[^é]+", ""),
@@ -46,8 +46,8 @@ const TEXTS: [&str; 11] = [
 
 /// Verifies: [DESIGN] RULES.md D1345: a program tells no character past
 /// ASCII from another where each instruction that matches a character
-/// matches all of them or none: `[^/]`, `\S`, the wildcard of the flag
-/// `s` and characters of ASCII. A class or a character past ASCII, a
+/// matches all of them or none: `[^/]`, the wildcard of the flag `s` and
+/// characters of ASCII. A class or a character past ASCII, a
 /// category, the wildcard without the flag, which leaves out the
 /// newlines past ASCII, a letter whose case has one past ASCII under the
 /// flag `i` (K and the Kelvin sign), and a back-reference tell them

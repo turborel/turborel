@@ -25709,8 +25709,8 @@ text of letters past ASCII so cost the automaton about one lookup a
 character, and the matcher that marks decoded each such character to
 test it against the instruction's set (D1311).
 
-Most patterns ask nothing of those characters one by one. `[^/]`, `\S`
-and the wildcard of the flag `s` hold every one, and a character of
+Most patterns ask nothing of those characters one by one. `[^/]` and
+the wildcard of the flag `s` hold every one, and a character of
 ASCII holds none. A program whose every instruction that matches a
 character matches all of them or none reads them all alike
 (`compile/past.rs`, `Passed::past`), so they are one class of its

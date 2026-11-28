@@ -1,7 +1,7 @@
 //! \[DESIGN\] (RULES.md D1345) Whether a program tells the characters past
 //! ASCII apart. It does not if each instruction that matches a character
-//! by what it is matches every one of them or none. `[^/]`, `\S` and the
-//! wildcard of the flag `s` hold them all, and a character of ASCII holds
+//! by what it is matches every one of them or none. `[^/]` and the wildcard
+//! of the flag `s` hold them all, and a character of ASCII holds
 //! none. A class of letters past ASCII, any one character past ASCII,
 //! and the wildcard without the flag, which leaves out the newlines past
 //! ASCII, tell them apart.
