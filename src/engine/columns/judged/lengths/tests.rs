@@ -270,10 +270,11 @@ fn a_lanes_lengths_read_whole_keep_the_rows_their_comparison_with_0_keeps() {
 /// Verifies: [ISO/IEC 9075-2:2023 §4.3.2] RULES.md D1375: a lane read
 /// whole of a run gives every row's octet length, a null's null, of runs
 /// of words, of empty strings and of nulls among them, over runs that
-/// cross the lane's parts; and of a group with no lane, nothing.
+/// cross the lane's parts, its text's own chunks held open beside it by
+/// the same reading; and of a group with no lane, nothing.
 #[test]
 fn a_lane_read_whole_gives_every_rows_length() {
-    use crate::engine::columns::scan::lane_of_run;
+    use crate::engine::columns::scan::{lane_of_run, texts};
     let (pool, file, group) = banded();
     let pages = Pages {
         pool: &pool,
@@ -294,6 +295,7 @@ fn a_lane_read_whole_gives_every_rows_length() {
     };
     let mut prepared = Prepared::default();
     for (from, to) in [(0, 2048), (1000, 3100), (4096, 5000)] {
+        assert!(texts(&group, (&pages, &mut prepared), (1, &TEXT), (from, to)).unwrap().is_some(), "the text's chunks held");
         let lengths = lane_of_run(&group, (&pages, &mut prepared), 1, (from, to)).unwrap().unwrap();
         let read: Vec<Option<i64>> = (0..lengths.units.len()).map(|n| (!lengths.is_null(n)).then(|| lengths.units[n])).collect();
         assert_eq!(read, (from..to).map(length).collect::<Vec<_>>(), "rows {from} to {to}");
