@@ -25929,6 +25929,7 @@ One test gives the side a grant it alone passes and sees the part give
 way, and an integration test sees the statement give the plan's rows
 then. Another lists the pairs that keep no side, and one holds each
 of the first morsel's conditions to what it decides, one shape kept and one refused by each.
+
 #### D1325. A morsel's table is judged by the rows it looked up, and a morsel handed on ungrouped hands on a run of one key as one entry
 
 A morsel whose table reduces nothing hands its rows on ungrouped
