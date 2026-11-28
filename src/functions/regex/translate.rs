@@ -20,7 +20,7 @@ use crate::functions::strings::{character, text, whole};
 use crate::functions::{Arg, ScalarFunction};
 use crate::lexer::kw;
 use crate::params::ParameterType;
-use crate::regex::{Captures, Emit, Groups, Kept, LobText, Regex, Replacement, Searcher, Text, first_past_ascii, zero_length};
+use crate::regex::{Captures, Emit, Groups, Kept, LobText, Regex, Replacement, Searcher, Text, zero_length};
 use crate::storage::{Coded, Column, Mask, Texts};
 use crate::value::lob::{CHUNK_OCTETS, LobBuilder, LobKind, MAX_LOB_LENGTH, TempLobs};
 use crate::value::{CharUnits, DataType, MAX_CHARACTER_LENGTH, Value};
@@ -235,7 +235,6 @@ impl Asked<'_> {
         // The units and which matches are asked for are every string's,
         // so they are read at the first and kept (RULES.md D1311).
         let mut read: Option<(bool, Chosen)> = None;
-        let mut ascii = AsciiRuns::of_vector(texts);
         for n in 0..count {
             given.push(match texts.get(n).filter(|_| wanted(n)) {
                 Some(subject) => {
@@ -243,9 +242,7 @@ impl Asked<'_> {
                         Some(asked) => asked,
                         None => (octets(self.units)?, self.chosen()?),
                     };
-                    let known = ascii.as_mut().map(|vector| vector.of(texts, n));
-                    let state = (&mut state.0, &mut state.1, &mut state.2);
-                    let put = self.of_text((subject, (asked.0, known), &asked.1), state, &mut made)?;
+                    let put = self.of_text((subject, asked.0, &asked.1), (&mut state.0, &mut state.1, &mut state.2), &mut made)?;
                     read = Some(asked);
                     put
                 }
@@ -263,11 +260,11 @@ impl Asked<'_> {
     /// into `found`, kept from one subject to the next (RULES.md D1189).
     fn of_text(
         &self,
-        (subject, (octets, ascii), chosen): (&str, (bool, Option<bool>), &Chosen),
+        (subject, octets, chosen): (&str, bool, &Chosen),
         (searcher, with, found): (&mut Searcher<'_>, &mut Option<Replacement>, &mut Captures),
         out: &mut String,
     ) -> Result<bool> {
-        let counted = Subject::of_known(subject, octets, ascii);
+        let counted = Subject::of_text(subject, octets);
         let Some(at) = counted.start(self.start)? else { return Ok(false) };
         match chosen {
             Chosen::Null => Ok(false),
@@ -417,35 +414,6 @@ impl Groups for Found<'_> {
             Found::Kept(kept) => kept.group(group),
             Found::Captured(captures) => captures.get(group),
         }
-    }
-}
-
-/// \[DESIGN\] (RULES.md D1347) Of the strings of a vector of texts one
-/// after another, whether each is of ASCII alone, read once for them all:
-/// where the next octet that is no character of ASCII lies, at or after
-/// the string asked of last.
-struct AsciiRuns {
-    next: Option<usize>,
-}
-
-impl AsciiRuns {
-    /// Of `texts`, if its strings lie one after another; none of codes.
-    fn of_vector(texts: &Texts) -> Option<AsciiRuns> {
-        texts.coded.is_none().then_some(AsciiRuns { next: None })
-    }
-
-    /// Whether string `n` of `texts`, asked of after the strings before it,
-    /// is of ASCII alone: so if the next octet past ASCII from its start
-    /// lies at its end or after.
-    fn of(&mut self, texts: &Texts, n: usize) -> bool {
-        let start = n.checked_sub(1).and_then(|before| texts.ends.get(before)).copied().unwrap_or(0);
-        let end = texts.ends.get(n).copied().unwrap_or(start);
-        let next = match self.next.filter(|&next| next >= start) {
-            Some(next) => next,
-            None => first_past_ascii(texts.text.as_bytes(), start),
-        };
-        self.next = Some(next);
-        next >= end
     }
 }
 

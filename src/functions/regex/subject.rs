@@ -106,15 +106,6 @@ impl<'v> Subject<'v> {
         Subject { body: body_of(text), octets }
     }
 
-    /// \[DESIGN\] (RULES.md D1347) As `of_text`, whether every octet of
-    /// `text` is one of ASCII known already if `ascii` says, as of the
-    /// strings of a vector read once for them all.
-    pub(super) fn of_known(text: &'v str, octets: bool, ascii: Option<bool>) -> Subject<'v> {
-        let Some(ascii) = ascii else { return Subject::of_text(text, octets) };
-        let body = Ascii::of_known(text, ascii).map_or_else(|| Body::Utf8(Utf8::of(text)), Body::Ascii);
-        Subject { body, octets }
-    }
-
     /// The position past its last character.
     pub(super) fn len(&self) -> usize {
         on_text!(self, t => t.len())

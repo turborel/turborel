@@ -317,10 +317,9 @@ const SIDE_BY_SIDE: [&str; 12] = [
 ];
 
 /// Verifies: [DESIGN] (RULES.md D1347) [ISO/IEC 9075-2:2023 §6.33 GR9]
-/// TRANSLATE_REGEX over a vector of texts one after another, its strings'
-/// ASCII read once for the vector, its matches' groups read where the
-/// matcher left them and its result made in one string, gives each row
-/// what the row's own call gives: of strings not of ASCII among strings
+/// TRANSLATE_REGEX over a vector of texts one after another, its matches'
+/// groups read where the matcher left them, gives each row what the row's
+/// own call gives: of strings not of ASCII among strings
 /// of it, an empty string, a null and strings with no match; of every
 /// match and of one occurrence, a start position past the first, and
 /// either units.
