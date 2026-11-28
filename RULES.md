@@ -25958,6 +25958,11 @@ again, on one thread, while the other threads had finished theirs.
 - A sub-part whose groups are not in the order of their first rows,
   which the second's table needs, gives nothing, and its partition is
   merged whole again on the statement's thread, as before.
+- Of a pair whose plain set functions are kept in a side (D1324), a
+  second group of a split partition is made by each sub-part whose
+  groups of the first hold its values, so no sub-part's second table
+  takes the side. The table they are merged into takes each second
+  group's states of the side once, after the sub-parts' tables.
 
 This follows the handling of a skewed partition in DeWitt, Naughton,
 Schneider and Seshadri, "Practical Skew Handling in Parallel Joins"
@@ -25980,6 +25985,9 @@ whose second grouping holds nearly every group of the first, by
 partition on three threads, with a count, an exact sum and least, and
 an approximate sum, under a grant that holds every group and one under
 which several waves are merged, and compares its groups with those
+merged on the statement's thread alone. A unit test of the waves
+keeps that pair's count of rows and exact sum in a side, under the same
+grants, and compares its groups with those of the pair with no side
 merged on the statement's thread alone. An integration test compares a count of distinct
 values by a key nine rows in ten of which hold one value, beside other
 set functions, under HAVING, under a sort that asks for its first rows,

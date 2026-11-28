@@ -88,7 +88,22 @@ fn taken(table: &mut GroupTable, (batch, firsts): (&Batch, &[u64]), read: &Read,
 /// # Errors
 ///
 /// As a set function fails; SQLCODE -910 if a group has no side group.
-pub(super) fn regrouped_sided(
+pub(super) fn regrouped_sided(first: GroupTable, aggs: (&Read, &[AggCall]), run: (&Runner, &Seed), side: &Side) -> Result<GroupTable> {
+    let mut table = regrouped_unsided(first, aggs, run, side)?;
+    table.merge_side(side.tables(), side.from())?;
+    Ok(table)
+}
+
+/// \[DESIGN\] (RULES.md D1324, D1326) As `regrouped_sided`, the set
+/// functions that merge a part left as no row made them: of a sub-part
+/// of a partition, whose second groups the other sub-parts make too, the
+/// side is taken once, by the table they are merged into
+/// (`Outer::merged_seconds`).
+///
+/// # Errors
+///
+/// As a set function fails.
+pub(super) fn regrouped_unsided(
     first: GroupTable,
     (read, aggs): (&Read, &[AggCall]),
     (runner, seed): (&Runner, &Seed),
@@ -99,6 +114,5 @@ pub(super) fn regrouped_sided(
     taken(&mut table, (&batch, &firsts), read, (runner, seed));
     let fed = lanes(&read.taken, &batch, None);
     table.feed_unmerged(&batch, (&read.taken, &fed), side.from(), (&mut Row::new(), runner))?;
-    table.merge_side(side.tables(), side.from())?;
     Ok(table)
 }

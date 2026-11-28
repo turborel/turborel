@@ -1,8 +1,9 @@
 //! The mutations of a pair's partition merged and grouped again a
 //! sub-part at a time (RULES.md R-TEST-9, D1326): which groups a
 //! sub-part takes, which partitions are split, what the sub-parts'
-//! second tables merge, which set functions allow it, and the order the
-//! partition's groups are given in.
+//! second tables merge, which set functions allow it, the order the
+//! partition's groups are given in, and how often a pair's side is
+//! taken (D1324).
 
 use super::super::{Mutation, Package};
 
@@ -27,9 +28,12 @@ const UNITS: &str = "exec::parallel::grouped::waves::split::tests::a_partition_p
 /// A pair split into sub-parts gives the groups merged alone.
 const MERGED_ALONE: &str = "exec::parallel::grouped::waves::tests::split::a_pair_split_into_sub_parts_gives_the_groups_merged_alone";
 
+/// A sided pair split into sub-parts takes its side once.
+const SIDE_ONCE: &str = "exec::parallel::grouped::waves::tests::split::a_sided_pair_split_into_sub_parts_takes_its_side_once";
+
 /// Mechanisms whose removal must fail the requirements of a partition
 /// split into sub-parts.
-pub const SPLIT_PAIRS: [Mutation; 6] = [
+pub const SPLIT_PAIRS: [Mutation; 7] = [
     Mutation {
         name: "sub-part-takes-the-groups-of-those-before",
         package: Package::Core,
@@ -89,5 +93,15 @@ pub const SPLIT_PAIRS: [Mutation; 6] = [
         replacement: "    let _ = &mut rows;",
         integration: &[],
         unit: &[MERGED_ALONE],
+    },
+    Mutation {
+        name: "sub-part-takes-the-side",
+        package: Package::Core,
+        breaks: "each sub-part's second table takes a pair's side, so a second group made by several sub-parts counts it as often (RULES.md D1326)",
+        file: WAVE,
+        original: "outer.sub_table(table, (runner, &grouping.seed))?",
+        replacement: "outer.second_table(table, (runner, &grouping.seed))?",
+        integration: &[],
+        unit: &[SIDE_ONCE],
     },
 ];

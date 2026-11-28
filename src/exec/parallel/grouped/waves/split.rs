@@ -194,7 +194,7 @@ fn sub_merged(grouping: &Grouping, (held, wave): (Option<&Arc<Made>>, &[Arc<Made
         table.absorb_sub(made, Some(unit.part), sub)?;
     }
     let Some(outer) = grouping.outer.as_ref().filter(|outer| outer.tabled(&table)) else { return Ok(Piece::Unordered) };
-    let second = outer.second_table(table, (runner, &grouping.seed))?;
+    let second = outer.sub_table(table, (runner, &grouping.seed))?;
     second.ok_or_else(|| broken("a second grouping made in a table reads no batch"))?.frozen().map(Piece::Second)
 }
 

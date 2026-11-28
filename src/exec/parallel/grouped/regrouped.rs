@@ -202,11 +202,13 @@ impl Outer {
     /// \[DESIGN\] (RULES.md D1326) The second's table of the groups of
     /// `seconds`, the frozen second tables of a partition's sub-parts
     /// (`second_table`), merged in their order, the first's keys hashed by
-    /// `seed`: each group's states merged and its number the least.
+    /// `seed`: each group's states merged and its number the least, and
+    /// those of a pair's side then taken once (RULES.md D1324).
     ///
     /// # Errors
     ///
-    /// As `Accumulator::merge`; SQLCODE -910 of no table.
+    /// As `Accumulator::merge`; SQLCODE -910 of no table, or as
+    /// `GroupTable::merge_side`.
     pub(super) fn merged_seconds(&self, seconds: Vec<Made>, seed: &Seed) -> Result<GroupTable> {
         let read = self.read.as_ref().ok_or_else(|| broken("a second grouping made in a table reads no batch"))?;
         let seed = seed.unpadded(&read.unpadded);
@@ -215,6 +217,10 @@ impl Outer {
         let mut table = GroupTable::thawed(first, &self.spec.aggs, &seed)?;
         for made in tables {
             table.absorb_whole(&made)?;
+        }
+        // A pair's side is taken once, of the groups of every sub-part.
+        if let Some(side) = &self.side {
+            table.merge_side(side.tables(), side.from())?;
         }
         Ok(table)
     }
@@ -227,15 +233,35 @@ impl Outer {
     /// # Errors
     ///
     /// As a set function fails.
-    pub(super) fn second_table(&self, first: GroupTable, (runner, seed): (&Runner, &Seed)) -> Result<Option<GroupTable>> {
+    pub(super) fn second_table(&self, first: GroupTable, run: (&Runner, &Seed)) -> Result<Option<GroupTable>> {
+        self.second_of(first, run, true)
+    }
+
+    /// \[DESIGN\] (RULES.md D1326, D1324) As `second_table`, of a
+    /// sub-part of a partition (`merged_seconds`): the side of a pair kept
+    /// so is taken by none of its groups, as the second groups of a
+    /// sub-part are made by the others too.
+    ///
+    /// # Errors
+    ///
+    /// As a set function fails.
+    pub(super) fn sub_table(&self, first: GroupTable, run: (&Runner, &Seed)) -> Result<Option<GroupTable>> {
+        self.second_of(first, run, false)
+    }
+
+    /// The second's table of `first`, its side taken if `sided` and it
+    /// keeps one (`second_table`).
+    fn second_of(&self, first: GroupTable, (runner, seed): (&Runner, &Seed), sided: bool) -> Result<Option<GroupTable>> {
         let Some(read) = &self.read else { return Ok(None) };
         self.counted(first.len());
         // Its keys are hashed and compared as its own columns are grouped,
         // each by its place in its key (RULES.md D1184).
         let run = (runner, &seed.unpadded(&read.unpadded));
-        match &self.side {
-            Some(side) => super::second::regrouped_sided(first, (read, &self.spec.aggs), run, side).map(Some),
-            None => super::second::regrouped(first, (read, &self.spec.aggs), run).map(Some),
+        let aggs = (read, &self.spec.aggs[..]);
+        match (&self.side, sided) {
+            (Some(side), true) => super::second::regrouped_sided(first, aggs, run, side).map(Some),
+            (Some(side), false) => super::second::regrouped_unsided(first, aggs, run, side).map(Some),
+            (None, _) => super::second::regrouped(first, aggs, run).map(Some),
         }
     }
 
