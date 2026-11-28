@@ -406,7 +406,7 @@ fn a_sorts_bound_is_never_said_judged_exactly() {
 /// A dictionary's few words and addresses each of its own, by turns of
 /// 700 rows, so a group's chunks are of both kinds.
 fn mixed(n: u32) -> Value {
-    if (n / 700).is_multiple_of(2) { word(n) } else { url(n) }
+    if n.checked_div(700).unwrap().is_multiple_of(2) { word(n) } else { url(n) }
 }
 
 /// Verifies: [X3.135-1986 §5.14 GR4, GR5] (RULES.md D1356) a scan judges

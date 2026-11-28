@@ -185,9 +185,10 @@ fn long_texts(alphabet: &[u8], count: usize) -> Vec<Vec<u8>> {
     let mut seed = 0x9E37_79B9_7F4A_7C15_u64;
     let mut next = move || {
         seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
-        usize::try_from(seed >> 33).unwrap()
+        usize::try_from(seed >> 33_u32).unwrap()
     };
-    (0..count).map(|_| (0..8 + next() % 64).map(|_| alphabet[next() % alphabet.len()]).collect()).collect()
+    let length = |n: usize| 8_usize.saturating_add(n.checked_rem(64).unwrap());
+    (0..count).map(|_| (0..length(next())).map(|_| alphabet[next().checked_rem(alphabet.len()).unwrap()]).collect()).collect()
 }
 
 /// Verifies: [X3.135-1986 §5.14 GR5] (RULES.md D1355) codes read a block
