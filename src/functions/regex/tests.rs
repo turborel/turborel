@@ -297,34 +297,3 @@ fn a_dictionary_of_more_entries_than_rows_is_run_a_row_at_a_time() {
     ];
     assert!(Translate::default().eval_batch(&per_row, CODES.len()).is_none(), "a replacement of each row has no call over vectors");
 }
-
-/// Verifies: [DESIGN] (RULES.md D1347) [ISO/IEC 9075-2:2023 §6.33 GR9,
-/// §8.7 GR1] a string that is two entries of a vector's dictionaries, as
-/// one read in two chunks, is run once. The rows of its later entry take
-/// the first entry's code, and every row gives what its own call gives,
-/// of TRANSLATE_REGEX and of LIKE_REGEX, a null row a null. A vector
-/// whose strings read are each one entry keeps its codes.
-#[test]
-fn a_string_of_two_entries_is_run_once_a_vector() {
-    let entries = ["http://a.test/x", "b", "http://a.test/x", "http://c.test/", "b", "unread"];
-    let (codes, nulls) = ([0_u32, 2, 1, 4, 3, 2, 0], [5_usize]);
-    let column = coded(&entries, &codes, &nulls);
-    let of = |n: usize| if nulls.contains(&n) { Value::Null } else { chars(entries[usize::try_from(codes[n]).unwrap()]) };
-    let asked = asking(("^https?://(www\\.)?([^/]+)/.*$", "s", "$2"), (CHARACTERS, 1, None));
-    let made = translated(&asked, &column).unwrap();
-    let Column::Texts(texts) = &made else { panic!("TRANSLATE_REGEX gives texts") };
-    assert_eq!(texts.coded.as_ref().map(|c| c.codes.clone()), Some(vec![0, 0, 1, 1, 3, 0, 0]), "a later entry's rows");
-    for n in 0..codes.len() {
-        let alone = if nulls.contains(&n) { Value::Null } else { translated_alone(&asked, &of(n)).unwrap() };
-        assert_eq!(format!("{:?}", made.values()[n]), format!("{alone:?}"), "row {n}");
-    }
-    let (pattern, flag, function) = (chars("a\\.test|^b$"), chars(""), LikeRegex::default());
-    let found = function.eval_batch(&[Arg::Column(&column), Arg::Const(&pattern), Arg::Const(&flag)], codes.len()).unwrap().unwrap();
-    for n in 0..codes.len() {
-        let alone = if nulls.contains(&n) { Value::Null } else { function.call(&[of(n), pattern.clone(), flag.clone()]).unwrap() };
-        assert_eq!(format!("{:?}", found.values()[n]), format!("{alone:?}"), "LIKE_REGEX row {n}");
-    }
-    let kept = translated(&asked, &coded(&ENTRIES, &CODES, &[])).unwrap();
-    let Column::Texts(kept) = &kept else { panic!("TRANSLATE_REGEX gives texts") };
-    assert_eq!(kept.coded.as_ref().map(|c| c.codes.clone()), Some(CODES.to_vec()), "no string read twice");
-}

@@ -3,8 +3,7 @@
 //! (D1291), what a searcher leaves for the next (D1292), the steps of the
 //! matcher that marks (D1311), where a search stops or keeps no mark
 //! (D1312), and the characters past ASCII a program reads as one class
-//! (D1345), the call around the matcher (D1346), and a string run once a
-//! vector (D1347).
+//! (D1345), and the call around the matcher (D1346).
 
 use super::{Mutation, Package};
 
@@ -12,8 +11,6 @@ use super::{Mutation, Package};
 const ENTRIES: &str = "src/functions/regex/entries.rs";
 /// The unit test of a vector of codes against each row's call.
 const CODES: &str = "functions::regex::tests::a_vector_of_codes_is_run_as_each_row_is";
-/// The unit test of a string that is two entries of a vector.
-const TWICE: &str = "functions::regex::tests::a_string_of_two_entries_is_run_once_a_vector";
 /// The unit test of an entry no row reads.
 const UNREAD: &str = "functions::regex::tests::an_entry_no_row_reads_is_not_run";
 /// The unit test of a dictionary of more entries than rows.
@@ -45,7 +42,7 @@ const STOPS: &str = "regex::dfa::tests::a_scan_that_can_match_nothing_more_stops
 const FEW_WAYS: &str = "regex::bounded::tests::a_program_of_few_ways_keeps_no_mark_and_finds_the_same";
 
 /// The mutations of regular expression functions over vectors, in the order they run.
-pub const REGEX_VECTORS: [Mutation; 33] = [
+pub const REGEX_VECTORS: [Mutation; 31] = [
     Mutation {
         name: "regex-entries-translated-unread",
         package: Package::Core,
@@ -355,25 +352,5 @@ pub const REGEX_VECTORS: [Mutation; 33] = [
         replacement: "return mv.get(0).filter",
         integration: &[],
         unit: &["functions::regex::translate::tests::a_whole_match_replaced_by_one_group_alone_is_its_span"],
-    },
-    Mutation {
-        name: "regex-later-entry-keeps-its-code",
-        package: Package::Core,
-        breaks: "the rows of a string's later entry keep its code, whose entry was not run (D1347)",
-        file: ENTRIES,
-        original: "later(code).unwrap_or(code)",
-        replacement: "code",
-        integration: &[],
-        unit: &[TWICE],
-    },
-    Mutation {
-        name: "regex-like-later-entry-keeps-its-code",
-        package: Package::Core,
-        breaks: "LIKE_REGEX reads a row of a string's later entry by its own code, whose entry was not run (D1347)",
-        file: "src/functions/regex.rs",
-        original: "let codes = firsts.as_deref().unwrap_or(&coded.codes);",
-        replacement: "let codes = &coded.codes;",
-        integration: &[],
-        unit: &[TWICE],
     },
 ];

@@ -861,7 +861,6 @@ verification approach DO-178C expects (§8).
 | D1341 | A cast of a vector of datetimes chooses its rule once, and drops a fraction by a constant |
 | D1345 | A program that tells no character past ASCII from another reads them all as one class |
 | D1346 | A regular expression call tests ASCII a word at a time, and a whole match replaced by one group is its span |
-| D1347 | A regular expression function runs a string once a vector, however many of its dictionaries hold it |
 | D1348 | MAX and MIN of a dictionary's codes pass a row whose code its group was last given |
 
 ### The project
@@ -25765,29 +25764,6 @@ the octet-at-a-time test at every length to past five words with a
 non-ASCII octet at every place, and the span to the group's text, the
 whole match, an unmatched group's empty string, a group with
 characters beside it and a match of less than the subject.
-
-#### D1347. A regular expression function runs a string once a vector, however many of its dictionaries hold it
-
-A regular expression function over a vector of codes runs each entry a
-row reads once (D1291). A vector's entries are its chunks' dictionaries
-one after another (D1316), so a string that two chunks hold is two
-entries and was run twice. Of a column of links about one entry in
-seven read in a vector is such a repeat.
-
-Before the run, each string read is looked up among those read before
-it in the vector by XXH3 (`functions/regex/entries.rs`, `firsts`). A
-later entry of a string is not run, and its rows take the code of the
-string's first entry, so TRANSLATE_REGEX's result keeps one entry of
-it and LIKE_REGEX reads the first's answer. Nothing is kept from one
-vector to the next, nor across statements. A vector whose strings read
-are each one entry keeps its codes as before.
-
-A repeat run gives what the first run gives, so every row's value is
-the one before this decision, and an error the later entry would raise
-the first raises. A unit test holds each row of a vector whose strings
-repeat across entries, a null row among them, to its own call, of
-TRANSLATE_REGEX and of LIKE_REGEX, checks the later entry's rows take
-the first's code, and checks a vector of no repeat keeps its codes.
 
 #### D1348. MAX and MIN of a dictionary's codes pass a row whose code its group was last given
 
