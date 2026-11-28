@@ -864,6 +864,7 @@ verification approach DO-178C expects (§8).
 | D1339 | A Made all of whose entries a wide partition was handed still lie in it is read by its own run |
 | D1341 | A cast of a vector of datetimes chooses its rule once, and drops a fraction by a constant |
 | D1365 | A sort by a count shares a bound among a grouping's partitions whatever the order its nulls are written to sort in |
+| D1405 | A morsel of a grouping whose partitions may go wide hands each partition's groups on by the sub-parts of the hash bits below it |
 
 ### The project
 
@@ -25931,6 +25932,58 @@ A unit test asks a grouping's first rows by its count descending and
 ascending, by its sum descending and by a grouping column. The two by
 the count share a bound, raised to the third greatest of the counts
 offered, and the others share none.
+
+#### D1405. A morsel of a grouping whose partitions may go wide hands each partition's groups on by the sub-parts of the hash bits below it
+
+A wide partition looks a wave's entries up a sub-part at a time, a
+sub-part named by bits of an entry's hash below those of its partition
+(D1301). A morsel's Made held each partition's entries one after
+another in the order the morsel made them, so a sub-part's entries of
+a Made lay one among every few, and each entry's key, first row's
+number and states were read from lines that held none of the others a
+sub-part looked up. A partition of many groups therefore read a line
+of memory the processor did not hold for nearly every value of every
+entry it merged.
+
+A morsel of a grouping whose partitions may go wide (D1300, `lies` in
+`exec/parallel/grouped/waves/wide.rs`) now puts each partition's
+groups in the order of the sub-parts up to `FINE` bits below it name,
+those of one sub-part in the order the morsel made them
+(`GroupTable::made_by` in `exec/table/made.rs`, and `placed_by` in
+`made/apart.rs` for rows written by partition, D1313). It is the same
+counting pass as before, of a bucket a sub-part of each partition in
+place of a bucket a partition, and the same gather. A wide partition's
+pass over a wave (`Wide::scattered`) is not changed, and now gives each
+sub-part its entries of each Made from one stretch of it. What it
+finds, lists, takes up and merges, and in what order, is unchanged, as
+the entries of one key keep their order and those of other keys of one
+Made meet no group of each other.
+
+- `FINE` is 8. A partition of a grouping of a hundred million rows
+  takes five to seven bits of sub-parts at most, and eight name 256
+  sub-parts, as many as a partition of four million groups and entries
+  in a wave needs. A Made's counts by them are 16,385 words, a
+  sixteenth of a second-level cache of a mebibyte. Of a Made too small
+  to fill them, fewer bits order its groups, none past those that
+  leave a group or more a bucket (`fine_bits`), as more would order
+  nothing further.
+- A grouping whose partitions never go wide keeps the morsel's order,
+  as what reads its tables reads their groups in the order of their
+  first rows (D1123, D1125). Of one that may, a partition that stays a
+  table merges its Mades in their order as before and holds its groups
+  in an order of first rows within each Made's sub-parts, and what
+  reads it, a sort's first rows, takes a group's first row's number as
+  its last key (D1124).
+
+A unit test makes Mades of keys that come once, again in a later
+morsel and twice in one, and finds each partition's groups of a
+sub-part together and in their order, and the same groups as the
+morsels' order holds; a wide partition merged of them, in one sub-part
+or many, gone wide before its first Made or after its first or second,
+and thawed between two waves, gathers into the table merged of the
+Mades in the morsels' order, the same groups, first rows and states.
+Rows written by partition put so hand on what the rows appended and
+gathered so hand on.
 
 ## 2. Project layout
 

@@ -43,7 +43,7 @@ pub(in crate::exec) fn morsel_groups(
     aggs: &[AggCall],
     batches: Batches,
     (runner, first, seed): (&Runner, u64, &Seed),
-    (room, apart): (usize, Option<(usize, &[usize])>),
+    (room, apart): (usize, Option<(usize, &[usize], u32)>),
 ) -> Result<GroupTable> {
     if read.groups.is_empty()
         && let Some(states) = writing(aggs)
@@ -89,7 +89,7 @@ fn rows_apart(
     aggs: &[AggCall],
     batches: Batches,
     (runner, first, seed): (&Runner, u64, &Seed),
-    (parts, by_lanes): (usize, &[usize]),
+    (parts, by_lanes, fine): (usize, &[usize], u32),
 ) -> Result<GroupTable> {
     let held = batches.collect::<Result<Vec<_>>>()?;
     let (mut hashes, mut by, mut one) = (Vec::new(), Vec::new(), Vec::new());
@@ -104,7 +104,7 @@ fn rows_apart(
         }
     }
     let by = (!by_lanes.is_empty()).then_some(by.as_slice());
-    let mut table = GroupTable::placed((held.as_slice(), at), (aggs, seed), (hashes.as_slice(), by, first), (parts, by_lanes));
+    let mut table = GroupTable::placed((held.as_slice(), at), (aggs, seed), (hashes.as_slice(), by, first), (parts, by_lanes, fine));
     let vectors: Vec<_> = held.iter().map(|(batch, rows)| lanes(&read.taken, batch, rows.as_ref().map(Sel::as_slice))).collect();
     table.feed_placed(&held, (&read.taken, &vectors), (&mut Vec::new(), runner))?;
     Ok(table)

@@ -6,6 +6,7 @@
 //! handed by is gathered as any table is; and totals set in 64 bits
 //! merge with wider ones as fed ones do (RULES.md D1308).
 
+use super::super::FINE;
 use super::super::tests::{calls, exact, fed};
 use super::*;
 use crate::exec::batch::Taken;
@@ -82,9 +83,16 @@ fn appended(held: &[(Batch, Option<Sel>)], hashes: &[u64], seed: &Seed) -> Group
 /// `lanes`, each group's states set as its row's: COUNT(*), and SUM, MIN
 /// and MAX of the third column.
 fn written(held: &[(Batch, Option<Sel>)], (parts, lanes): (usize, &[usize]), seed: &Seed) -> GroupTable {
+    written_by(held, (parts, lanes, 0), seed)
+}
+
+/// As `written`, each partition's rows by the sub-parts up to `fine` bits
+/// below it name (RULES.md D1405).
+fn written_by(held: &[(Batch, Option<Sel>)], (parts, lanes, fine): (usize, &[usize], u32), seed: &Seed) -> GroupTable {
     let (hashes, by) = hashed(held, lanes, seed);
     let by = (!lanes.is_empty()).then_some(by.as_slice());
-    let mut table = GroupTable::placed((held, AT.as_slice()), (calls().as_slice(), seed), (hashes.as_slice(), by, 1000), (parts, lanes));
+    let mut table =
+        GroupTable::placed((held, AT.as_slice()), (calls().as_slice(), seed), (hashes.as_slice(), by, 1000), (parts, lanes, fine));
     let sources = table.placed.as_ref().unwrap().sources.clone();
     for (states, take) in table.states.iter_mut().zip([Taken::Count, Taken::Column(2), Taken::Column(2), Taken::Column(2)]) {
         assert_eq!(states.set_apart(&take, held, &sources), Some(false), "set, and no null passed over");
@@ -115,19 +123,21 @@ fn told(made: &Made, parts: usize, seed: &Seed) -> Vec<String> {
 /// the same states. Of integer keys with nulls and of text keys, of a
 /// batch a filter kept some rows of, of keys all null, by whole keys and
 /// by the hash of one lane or the other, a text's compared unpadded too
-/// (RULES.md D1113, D1183).
+/// (RULES.md D1113, D1183). So do they of rows put by sub-part within a
+/// partition, written so and appended and gathered so (RULES.md D1405).
 #[test]
 fn rows_written_by_partition_are_the_rows_appended_and_gathered() {
-    for (nulls, unpadded) in [(false, false), (true, false), (false, true)] {
+    for (nulls, unpadded, fine) in [(false, false, 0), (true, false, 0), (false, true, 0), (true, false, FINE), (false, true, FINE)] {
         let (held, seed) = (held(nulls), Seed::fixed(0x5EED).unpadded(&[false, unpadded]));
         for lanes in BY {
             let (hashes, _) = hashed(&held, lanes, &seed);
             assert_eq!(hashes.len(), 1120, "400 rows, 320 kept of 400, and 400");
-            let (apart, placed) = (appended(&held, &hashes, &seed), written(&held, (8, lanes), &seed));
+            let (apart, placed) = (appended(&held, &hashes, &seed), written_by(&held, (8, lanes, fine), &seed));
             assert!(placed.placed.is_some(), "written by partition");
-            let (gathered, lying) = (apart.made(8, lanes).unwrap(), placed.made(8, lanes).unwrap());
+            let (gathered, lying) = (apart.made_by(8, lanes, fine).unwrap(), placed.made_by(8, lanes, fine).unwrap());
             assert!((0..8).filter(|&p| lying.groups_of(p) > 0).count() > 1 || nulls && lanes == LANE, "more partitions than one hold rows");
-            assert_eq!(told(&lying, 8, &seed), told(&gathered, 8, &seed), "nulls {nulls}, unpadded {unpadded}, lanes {lanes:?}");
+            let how = format!("nulls {nulls}, unpadded {unpadded}, lanes {lanes:?}, fine {fine}");
+            assert_eq!(told(&lying, 8, &seed), told(&gathered, 8, &seed), "{how}");
         }
     }
 }
@@ -215,7 +225,7 @@ fn states_set_as_their_rows_take_nothing_of_a_null() {
     let (held, seed) = (held(false), Seed::fixed(0x5EED));
     let (hashes, _) = hashed(&held, WHOLE, &seed);
     let mut table =
-        GroupTable::placed((held.as_slice(), AT.as_slice()), (calls().as_slice(), &seed), (hashes.as_slice(), None, 0), (8, WHOLE));
+        GroupTable::placed((held.as_slice(), AT.as_slice()), (calls().as_slice(), &seed), (hashes.as_slice(), None, 0), (8, WHOLE, 0));
     let sources = table.placed.as_ref().unwrap().sources.clone();
     let [count, sum, least, _] = table.states.as_mut_slice() else { panic!("four set functions") };
     assert_eq!(count.set_apart(&Taken::Column(0), &held, &sources), None, "COUNT of a column is fed");
