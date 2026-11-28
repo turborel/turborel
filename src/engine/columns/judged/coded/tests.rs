@@ -484,7 +484,7 @@ fn customer(n: u32) -> Value {
 #[test]
 fn a_coded_text_is_skipped_by_the_kernels_given() {
     let fields = Fields::of(&URL, (0..300).map(customer)).unwrap();
-    let bytes = fields.chunk(&URL, 0, (fields.len(), true)).unwrap();
+    let bytes = fields.alone(&URL, 0, (fields.len(), true)).unwrap();
     let chunk = Chunk::parse(&bytes).unwrap();
     assert!(matches!(chunk.body, Body::Fsst(_)), "coded by symbols");
     for not in [false, true] {
