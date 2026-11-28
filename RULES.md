@@ -863,6 +863,7 @@ verification approach DO-178C expects (§8).
 | D1330 | A memo of codes made anew hashes its run's entries in one pass, where they are no more than the rows given |
 | D1340 | Positions asked of a chunk of runs are read along its runs where their searches would cost more |
 | D1341 | A cast of a vector of datetimes chooses its rule once, and drops a fraction by a constant |
+| D1343 | A lengths lane is written of every VARCHAR column, whatever encodes its text |
 | D1344 | A column equal to one compared with a `?` is given the same comparison, as with a constant |
 
 ### The project
@@ -25873,6 +25874,35 @@ types a cast takes, to each precision, over the first and last
 instants, the ends of a day, the least and greatest words and nulls'
 slots, and the fraction to the remainder it stands for. The tests of
 D1320 still hold the vector to `cast_at` of each value.
+
+#### D1343. A lengths lane is written of every VARCHAR column, whatever encodes its text
+
+D1319 writes a lane of a VARCHAR column in every group, whatever the
+encodings of the column's own chunks there. It was asked whether a group
+should leave the lane out where every chunk of the column is kept as a
+dictionary or as a constant, as those chunks give a length cheaply, of an
+entry's ends by the row's code or of the one value. The reader already
+falls back to the text's chunks where a group has no lane, so nothing
+there would change.
+
+It is not done, by measurement. The same build was timed on one table
+loaded with lanes and on the same rows loaded without, for statements
+that compare a column with the empty string. Of a column whose every
+chunk is a dictionary, the lane made those statements faster in every
+round. The lane is read many thousand rows a page and proves or passes
+over whole parts by its bounds, where a dictionary chunk holds a few
+hundred rows and must be opened to give its codes. A text zone's bounds
+cannot stand in, as they are compared padded and the comparison asked is
+by octets. Of a column all constant the lane tells nothing its chunks do
+not, but without it the scan judges such a run by decoding the column,
+as a constant chunk of text is not judged in place (D1268, which did so,
+was withdrawn), and that costs more than the lane's pages. What leaving the lanes out
+would have saved is a small share of the table's pages.
+
+So the writer's rule stays the one D1319 gives, a lane for every VARCHAR
+column of a group written in the column layout. The census of chunk
+kinds by column that this rests on is read from
+INFORMATION_SCHEMA.COLUMN_STORAGE (D1165).
 
 #### D1344. A column equal to one compared with a `?` is given the same comparison, as with a constant
 
