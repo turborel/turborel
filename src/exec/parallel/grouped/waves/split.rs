@@ -99,7 +99,8 @@ pub(super) fn finished_wave(
     (db, tx, degree): (&Db, TxId, usize),
     (wide, widen): (usize, Widen),
 ) -> Result<Vec<Run>> {
-    if !grouping.outer.as_ref().is_some_and(Outer::splits) {
+    let splits = |outer: &Outer| outer.splits(&grouping.spec.aggs, grouping.spec.groups.len());
+    if !grouping.outer.as_ref().is_some_and(splits) {
         return whole_wave((grouping, frozen), wave, (db, tx, degree), (wide, widen));
     }
     let units = Arc::new(units(&held_of(frozen, &wave), degree));

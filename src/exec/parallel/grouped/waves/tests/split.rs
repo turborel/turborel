@@ -44,15 +44,26 @@ fn skewed() -> (Database, Session) {
     (db, a)
 }
 
+/// What a pair's waves gave (`pair_waved`).
+struct Waved {
+    /// Each row as its values are written out, in the order given.
+    rows: Vec<String>,
+    /// The runs its waves ended with.
+    runs: usize,
+    /// The waves merged and the times their tables were written to the
+    /// spill.
+    counted: (usize, usize),
+    /// Whether its partitions may be split into sub-parts.
+    splits: bool,
+}
+
 /// The groups of `sql`, a pair of groupings of S, on `degree` threads,
 /// the morsels `forced` names handed whole, its plain set functions kept
-/// in a side if `sided` (RULES.md D1324), each row as its values are
-/// written out in the order given; the runs its waves ended with; and
-/// the waves merged and the times their tables were written to the
-/// spill; none if the grouping gave way, as one does under a grant too
+/// in a side if `sided` (RULES.md D1324), and whether its partitions may
+/// be split; none if the grouping gave way, as one does under a grant too
 /// small for its partitions, or under a grant so small it is planned as
 /// no pair grouped by batch.
-fn pair_waved(a: &Session, sql: &str, (forced, degree, sided): (Forced, usize, bool)) -> Option<(Vec<String>, usize, (usize, usize))> {
+fn pair_waved(a: &Session, sql: &str, (forced, degree, sided): (Forced, usize, bool)) -> Option<Waved> {
     let (st, optimized) = a.optimized(sql).unwrap();
     let planned = PhysicalPlanner::new(&st).plan(&optimized);
     let aggregate = if let Plan::Project { input, .. } = planned { *input } else { planned };
@@ -70,6 +81,7 @@ fn pair_waved(a: &Session, sql: &str, (forced, degree, sided): (Forced, usize, b
         grouping.sided(&pipeline, (&db, NO_TRANSACTION), Some(true)).unwrap();
         assert!(grouping.side().is_some(), "{sql}: kept no side");
     }
+    let splits = grouping.outer.as_ref().is_some_and(|outer| outer.splits(&grouping.spec.aggs, grouping.spec.groups.len()));
     let how = How { forced, ..How::default() };
     let Held::Kept((runs, given)) = waved_as(pipeline, &Arc::new(grouping), (&db, NO_TRANSACTION, degree), &limit, &how).unwrap() else {
         return None;
@@ -77,7 +89,7 @@ fn pair_waved(a: &Session, sql: &str, (forced, degree, sided): (Forced, usize, b
     let count = runs.len();
     let rows = Ordered::of(runs, given).unwrap().collect::<Result<Vec<Row>, _>>().unwrap();
     let counted = (how.counted.0.load(Ordering::Relaxed), how.counted.1.load(Ordering::Relaxed));
-    Some((rows.iter().map(|row| format!("{row:?}")).collect(), count, counted))
+    Some(Waved { rows: rows.iter().map(|row| format!("{row:?}")).collect(), runs: count, counted, splits })
 }
 
 /// Verifies: [DESIGN] RULES.md D1326, D1113 a pair whose second grouping
@@ -85,36 +97,39 @@ fn pair_waved(a: &Session, sql: &str, (forced, degree, sided): (Forced, usize, b
 /// partitions merged on three threads and the partition of that value
 /// merged and grouped again a sub-part at a time, the groups, their order
 /// and each set function's value it gives merged on one thread, where no
-/// partition holds more than the thread's share: of a count of distinct values beside COUNT(\*), an
-/// exact sum and the least of a column, and beside an approximate sum,
-/// whose partition is merged whole; under a grant that holds every group
+/// partition holds more than the thread's share: of a count of distinct
+/// values beside COUNT(\*), an exact sum and the least of a column, each
+/// of which merges a part of the first, and of an approximate sum of
+/// distinct values, whose partition is merged whole; under a grant that holds every group
 /// and smaller ones, under one of which several waves are merged, so the
 /// partition's groups of the waves before are frozen and taken up by each
 /// sub-part, and under the least of which the groups go to the spill or
 /// the grouping gives way.
 ///
 /// Decision: a partition split by its share of the groups. Of the value
-/// that holds nearly all: split. Of the approximate sum: merged whole
-/// (the set function alone differs).
+/// that holds nearly all: split, its parts judged by the first's set
+/// functions. Of the approximate sum: merged whole (the set function
+/// alone differs).
 #[test]
 fn a_pair_split_into_sub_parts_gives_the_groups_merged_alone() {
     let (db, a) = skewed();
-    for sql in
-        ["SELECT G, COUNT(DISTINCT X), COUNT(*), SUM(K), MIN(K) FROM S GROUP BY G", "SELECT G, COUNT(DISTINCT X), SUM(F) FROM S GROUP BY G"]
-    {
+    for (sql, splits) in [
+        ("SELECT G, COUNT(DISTINCT X), COUNT(*), SUM(K), MIN(K) FROM S GROUP BY G", true),
+        ("SELECT G, SUM(DISTINCT F) FROM S GROUP BY G", false),
+    ] {
         set(&db, "MEMORY.WORK_BYTES", HELD);
-        let (alone, _, _) = pair_waved(&a, sql, (NONE, 1, false)).expect("held whole");
-        assert_eq!(alone.len(), 41, "{sql}: {alone:?}");
+        let alone = pair_waved(&a, sql, (NONE, 1, false)).expect("held whole");
+        assert_eq!((alone.rows.len(), alone.splits), (41, splits), "{sql}: {:?}", alone.rows);
         let mut seen = Vec::new();
         for grant in [HELD, WAVED, 2_097_152, 1_048_576, 524_288, 262_144] {
             set(&db, "MEMORY.WORK_BYTES", grant);
-            let Some((parted, runs, (waves, spills))) = pair_waved(&a, sql, (NONE, 3, false)) else {
+            let Some(parted) = pair_waved(&a, sql, (NONE, 3, false)) else {
                 seen.push((grant, 0, usize::MAX));
                 continue;
             };
-            assert!(runs > 1, "{sql}: merged by partition: {runs}");
-            assert_eq!(parted, alone, "{sql}, grant {grant}");
-            seen.push((grant, waves, spills));
+            assert!(parted.runs > 1, "{sql}: merged by partition: {}", parted.runs);
+            assert_eq!(parted.rows, alone.rows, "{sql}, grant {grant}");
+            seen.push((grant, parted.counted.0, parted.counted.1));
         }
         assert!(
             seen.iter().any(|&(_, waves, spills)| waves > 0 && spills == 0),
@@ -124,8 +139,8 @@ fn a_pair_split_into_sub_parts_gives_the_groups_merged_alone() {
 }
 
 /// Verifies: [DESIGN] RULES.md D1326, D1324 a pair whose plain set
-/// functions are kept in a side, its heavy partition merged and grouped
-/// again a sub-part at a time, takes each second group's states of the
+/// functions are kept in a side is split, and, its heavy partition merged
+/// and grouped again a sub-part at a time, takes each second group's states of the
 /// side once: COUNT(\*) and an exact sum beside a count of distinct values
 /// give what the pair gives on one thread with no side, under a grant
 /// that holds every group and smaller ones, so the sub-parts of a
@@ -139,18 +154,19 @@ fn a_sided_pair_split_into_sub_parts_takes_its_side_once() {
     let (db, a) = skewed();
     let sql = "SELECT G, COUNT(DISTINCT X), COUNT(*), SUM(K) FROM S GROUP BY G";
     set(&db, "MEMORY.WORK_BYTES", HELD);
-    let (alone, _, _) = pair_waved(&a, sql, (NONE, 1, false)).expect("held whole");
-    assert_eq!(alone.len(), 41, "{alone:?}");
+    let alone = pair_waved(&a, sql, (NONE, 1, false)).expect("held whole");
+    assert_eq!(alone.rows.len(), 41, "{:?}", alone.rows);
     let mut seen = Vec::new();
     for grant in [HELD, WAVED, 2_097_152, 1_048_576, 524_288, 262_144] {
         set(&db, "MEMORY.WORK_BYTES", grant);
-        let Some((sided, runs, (waves, spills))) = pair_waved(&a, sql, (NONE, 3, true)) else {
+        let Some(sided) = pair_waved(&a, sql, (NONE, 3, true)) else {
             seen.push((grant, 0, usize::MAX));
             continue;
         };
-        assert!(runs > 1, "merged by partition: {runs}");
-        assert_eq!(sided, alone, "grant {grant}");
-        seen.push((grant, waves, spills));
+        assert!(sided.splits, "a sided pair not split");
+        assert!(sided.runs > 1, "merged by partition: {}", sided.runs);
+        assert_eq!(sided.rows, alone.rows, "grant {grant}");
+        seen.push((grant, sided.counted.0, sided.counted.1));
     }
     assert!(seen.iter().any(|&(_, waves, spills)| waves > 0 && spills == 0), "no grant merged several waves and held them: {seen:?}");
 }

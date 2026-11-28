@@ -50,7 +50,7 @@ use crate::exec::batch::{Read, read_for};
 use crate::exec::group::{Spec, group_key, unpadded_keys};
 use crate::exec::table::{GroupTable, Made, Seed};
 use crate::exec::{Runner, broken, eval};
-use crate::logical::Expr;
+use crate::logical::{AggCall, Expr};
 use crate::physical::parallel::{between, counted_between, crosses};
 use crate::physical::{NodeCount, Plan, first_level};
 use crate::storage::Row;
@@ -194,9 +194,13 @@ impl Outer {
     /// first may be grouped again a sub-part at a time, the second's
     /// tables of the sub-parts then merged: it reads them as a batch in a
     /// table, crosses no partition, and its set functions merged in any
-    /// order give what merging them in their rows' order gives.
-    pub(super) fn splits(&self) -> bool {
-        self.in_tables() && GroupTable::merged_in_any_order(&self.spec.aggs)
+    /// order give what merging them in their rows' order gives, each that
+    /// merges a part of `firsts`, the first's set functions beside its
+    /// `width` keys, judged by that part.
+    pub(super) fn splits(&self, firsts: &[AggCall], width: usize) -> bool {
+        let Some(read) = self.read.as_ref().filter(|_| self.in_tables()) else { return false };
+        let sided = self.side.as_ref().map_or(&[][..], Side::from);
+        GroupTable::seconds_merged_in_any_order((&self.spec.aggs, &read.taken), (firsts, width), sided)
     }
 
     /// \[DESIGN\] (RULES.md D1326) The second's table of the groups of

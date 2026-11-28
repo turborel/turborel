@@ -25954,7 +25954,11 @@ again, on one thread, while the other threads had finished theirs.
   approximate numbers rounds as it adds, an extreme of texts keeps the
   first of values equal, and an accumulator merges as its own code
   does, so a pair with any of them is merged as before. A partition the
-  waves before left wide is not split.
+  waves before left wide is not split. A set function of the second
+  that merges a part of the first's (D1280) keeps that part's states,
+  so it is judged by the first's function the part is of
+  (`seconds_merged_in_any_order`), and one kept in a side (D1324) is not
+  judged, as it is taken once.
 - A sub-part whose groups are not in the order of their first rows,
   which the second's table needs, gives nothing, and its partition is
   merged whole again on the statement's thread, as before.
@@ -25982,13 +25986,15 @@ their tables hold the partition's groups, each once, with its states
 and first row. A unit test shows which partitions are split and into
 how many sub-parts. A unit test of the waves runs a pair one value of
 whose second grouping holds nearly every group of the first, by
-partition on three threads, with a count, an exact sum and least, and
-an approximate sum, under a grant that holds every group and one under
-which several waves are merged, and compares its groups with those
-merged on the statement's thread alone. A unit test of the waves
-keeps that pair's count of rows and exact sum in a side, under the same
-grants, and compares its groups with those of the pair with no side
-merged on the statement's thread alone. An integration test compares a count of distinct
+partition on three threads, with a count, an exact sum and least, each
+a part of the first's, which it shows is split, and with an approximate
+sum of distinct values, which it shows is not, under a grant that holds
+every group and one under which several waves are merged, and compares
+its groups with those merged on the statement's thread alone. A unit
+test of the waves keeps that pair's count of rows and exact sum in a
+side, shows it is split, under the same grants, and compares its
+groups with those of the pair with no side merged on the statement's
+thread alone. An integration test compares a count of distinct
 values by a key nine rows in ten of which hold one value, beside other
 set functions, under HAVING, under a sort that asks for its first rows,
 by two columns and beside an approximate sum, in parallel, with the

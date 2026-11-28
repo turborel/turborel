@@ -33,7 +33,7 @@ const SIDE_ONCE: &str = "exec::parallel::grouped::waves::tests::split::a_sided_p
 
 /// Mechanisms whose removal must fail the requirements of a partition
 /// split into sub-parts.
-pub const SPLIT_PAIRS: [Mutation; 7] = [
+pub const SPLIT_PAIRS: [Mutation; 9] = [
     Mutation {
         name: "sub-part-takes-the-groups-of-those-before",
         package: Package::Core,
@@ -97,10 +97,30 @@ pub const SPLIT_PAIRS: [Mutation; 7] = [
     Mutation {
         name: "sub-part-takes-the-side",
         package: Package::Core,
-        breaks: "each sub-part's second table takes a pair's side, so a second group made by several sub-parts counts it as often (RULES.md D1326)",
+        breaks: "each sub-part's second table takes a pair's side, so a group several sub-parts make counts it as often (RULES.md D1326)",
         file: WAVE,
         original: "outer.sub_table(table, (runner, &grouping.seed))?",
         replacement: "outer.second_table(table, (runner, &grouping.seed))?",
+        integration: &[],
+        unit: &[SIDE_ONCE],
+    },
+    Mutation {
+        name: "part-judged-by-its-merge",
+        package: Package::Core,
+        breaks: "a function merging a part of the first is judged as its own, so no pair beside a plain function splits (RULES.md D1326)",
+        file: ANY_ORDER,
+        original: "let judged = part.filter(|_| merges).unwrap_or(agg);",
+        replacement: "let judged = part.filter(|_| !merges).unwrap_or(agg);",
+        integration: &[],
+        unit: &[MERGED_ALONE],
+    },
+    Mutation {
+        name: "side-function-judged",
+        package: Package::Core,
+        breaks: "a function kept in a pair's side is judged as its own merge, so no sided pair is split (RULES.md D1326, D1324)",
+        file: ANY_ORDER,
+        original: "if sided.get(i).is_some_and(Option::is_some) {",
+        replacement: "if sided.get(i).is_some_and(Option::is_none) {",
         integration: &[],
         unit: &[SIDE_ONCE],
     },
