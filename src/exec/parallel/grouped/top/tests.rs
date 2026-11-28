@@ -89,5 +89,5 @@ fn a_sort_by_a_count_shares_a_bound_whatever_the_order_of_nulls() {
     for count in [5, 9, 7, 2] {
         by_count.offer(&whole(count));
     }
-    assert_eq!(by_count.bound(), Some(whole(5)), "the third greatest count offered");
+    assert_eq!(format!("{:?}", by_count.bound()), format!("{:?}", Some(whole(5))), "the third greatest count offered");
 }
