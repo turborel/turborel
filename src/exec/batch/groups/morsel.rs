@@ -30,6 +30,11 @@ use crate::logical::AggCall;
 use crate::storage::sel::nth;
 use crate::storage::{Batch, Sel};
 
+/// How a morsel hands its rows on ungrouped: among how many partitions,
+/// by the lanes of which key columns, and whether a run of one key each
+/// (RULES.md D1260, D1313, D1325).
+pub(in crate::exec) type Apart<'a> = (usize, &'a [usize], bool);
+
 /// The groups of the rows of `batches`, one morsel's, as `read` reads them,
 /// keyed by hashes of `seed`, each its first row numbered from `first` in
 /// the order the rows come, its set functions `aggs` fed and not finished;
@@ -49,7 +54,7 @@ pub(in crate::exec) fn morsel_groups(
     aggs: &[AggCall],
     batches: Batches,
     (runner, first, seed): (&Runner, u64, &Seed),
-    (room, apart): (usize, Option<(usize, &[usize], bool)>),
+    (room, apart): (usize, Option<Apart<'_>>),
 ) -> Result<GroupTable> {
     if read.groups.is_empty()
         && let Some(states) = writing(aggs)
@@ -106,7 +111,7 @@ fn rows_apart(
     aggs: &[AggCall],
     batches: Batches,
     (runner, first, seed): (&Runner, u64, &Seed),
-    (parts, by_lanes, runs): (usize, &[usize], bool),
+    (parts, by_lanes, runs): Apart<'_>,
 ) -> Result<GroupTable> {
     let at = read.groups.as_slice();
     let ends_of = |batch: &Batch, rows: Option<&[u32]>| if runs { super::run_ends(batch, at, rows) } else { None };

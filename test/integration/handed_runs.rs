@@ -100,7 +100,7 @@ fn every_row_of_a_run_handed_on_is_taken_once() {
     }
     let one = |sql: &str| rows(&a, sql).unwrap();
     let by_run = "(SELECT B, G, COUNT(*) AS N, SUM(K) AS T, MIN(K) AS L, COUNT(U) AS C, SUM(U) AS V FROM C GROUP BY B, G) AS Q";
-    assert_eq!(one(&format!("SELECT COUNT(*), SUM(N) FROM {by_run}")), ["1200, 6000"]);
+    assert_eq!(one(&format!("SELECT COUNT(*), SUM(N) FROM {by_run}")), ["1200,6000"]);
     assert_eq!(one(&format!("SELECT COUNT(*) FROM {by_run} WHERE N = 5 AND L = B * 5 AND T = 5 * L + 10")), ["1200"]);
     assert_eq!(one(&format!("SELECT COUNT(*) FROM {by_run} WHERE C = 0 AND V IS NULL")), ["240"]);
     assert_eq!(one(&format!("SELECT COUNT(*) FROM {by_run} WHERE C > 0 AND V IS NOT NULL")), ["960"]);
