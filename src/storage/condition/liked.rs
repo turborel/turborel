@@ -5,6 +5,7 @@
 //! steps over texts it holds coded, none decoded.
 
 use crate::kernels::Kernels;
+use crate::value::like::Searched;
 use crate::value::like::machine::Machine;
 use crate::value::{BytesLike, LikePattern};
 
@@ -36,9 +37,9 @@ impl Liked {
     }
 
     /// \[DESIGN\] (RULES.md D1358) As `keeps`, the pattern's pieces
-    /// searched for by `kernels`.
-    pub fn keeps_by(&self, text: &[u8], kernels: &dyn Kernels) -> bool {
-        self.pattern.matches_by(text, kernels) != self.not
+    /// searched for by `searched`.
+    pub(crate) fn keeps_by(&self, text: &[u8], searched: &Searched<'_>) -> bool {
+        self.pattern.matches_by(text, searched) != self.not
     }
 
     /// \[DESIGN\] (RULES.md D1253) As `keeps`, of each value of the

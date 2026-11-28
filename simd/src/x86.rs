@@ -330,6 +330,16 @@ pub(crate) fn find_bytes(isa: Isa, haystack: &[u8], needle: &[u8]) -> Option<usi
     }
 }
 
+/// `Kernels::find_block`: the places a step of `find_bytes` compares,
+/// 32 or 64 on AVX2 or AVX-512, none of the portable body (RULES.md D1358).
+pub(crate) fn find_block(isa: Isa) -> usize {
+    match isa {
+        Isa::Portable | Isa::Sse2 => 0,
+        Isa::Avx2 => 32,
+        Isa::Avx512 => 64,
+    }
+}
+
 /// `Kernels::utf8`: 32 bytes a step on AVX2, which AVX-512's level has
 /// too (RULES.md D1175).
 pub(crate) fn utf8(isa: Isa, bytes: &[u8]) -> Option<&str> {

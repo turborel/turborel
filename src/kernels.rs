@@ -213,6 +213,14 @@ pub trait Kernels: Send + Sync {
         portable::find::find_bytes(haystack, needle)
     }
 
+    /// \[DESIGN\] (RULES.md D1358) The places one step of `find_bytes`
+    /// compares, a haystack shorter than which, with the needle's length
+    /// less one, takes no step and is searched by the portable body
+    /// alone; 0 of kernels whose search is the portable body.
+    fn find_block(&self) -> usize {
+        0
+    }
+
     /// The text `bytes` hold, if they are UTF-8, as `str::from_utf8`
     /// judges them (RULES.md D1175). A column's texts are judged by it as
     /// a scan reads them, so a set of kernels may judge them faster.

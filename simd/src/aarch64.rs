@@ -238,6 +238,11 @@ fn crc32c_crc(register: u32, data: &[u8]) -> u32 {
     crate::crc::crc32c_by(|r: u32, w: u64| __crc32cd(r, w), register, data)
 }
 
+/// `Kernels::find_block`: none, as the search is the portable body.
+pub(crate) fn find_block(_isa: Isa) -> usize {
+    0
+}
+
 /// `Kernels::find_bytes`: by the portable body, eight places a step, as
 /// NEON has no instruction that gathers a compare's lanes into a mask of
 /// bits as x86's do (RULES.md D1119).

@@ -40,7 +40,7 @@ const TOLD: &str = "logical::pushed::tests::a_like_of_a_constant_pattern_is_told
 
 /// Mechanisms whose removal must fail the requirements of a LIKE judged
 /// on codes.
-pub const LIKE_CODED: [Mutation; 21] = [
+pub const LIKE_CODED: [Mutation; 22] = [
     Mutation {
         name: "like-machine-falls-back-to-start",
         package: Package::Core,
@@ -246,9 +246,19 @@ pub const LIKE_CODED: [Mutation; 21] = [
         package: Package::Core,
         breaks: "a text judged a row at a time is searched by the portable body, not the kernels the scan was given (RULES.md D1358)",
         file: "src/engine/columns/judged/coded.rs",
-        original: "            None => like.keeps_by(chunk.body.whole_field(n)?, kernels),",
+        original: "            None => like.keeps_by(chunk.body.whole_field(n)?, &searched),",
         replacement: "            None => like.keeps(chunk.body.whole_field(n)?),",
         integration: &[],
         unit: &["engine::columns::judged::coded::tests::a_rows_text_is_searched_by_the_kernels_given"],
+    },
+    Mutation {
+        name: "like-short-text-by-the-kernels",
+        package: Package::Core,
+        breaks: "a text too short for a step of the kernels' search is given to them, paying their call for the portable body (RULES.md D1358)",
+        file: "src/value/like/finder.rs",
+        original: "        if value.len() < self.block.saturating_add(piece.len()).saturating_sub(1) {",
+        replacement: "        if value.len() < self.block.saturating_add(piece.len()).saturating_sub(1) && piece.is_empty() {",
+        integration: &[],
+        unit: &["value::like::finder::tests::a_value_too_short_for_a_step_is_searched_by_the_portable_body"],
     },
 ];

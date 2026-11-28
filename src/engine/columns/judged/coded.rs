@@ -53,6 +53,7 @@ use crate::kernels::Kernels;
 use crate::storage::Liked;
 use crate::storage::mask::index;
 use crate::value::DataType;
+use crate::value::like::Searched;
 use std::cmp::Ordering;
 
 /// The rows of `given`, places from `from`, or of all of the run `from` to
@@ -244,6 +245,7 @@ pub(super) fn liked_of(
         // Of numbers.
         Body::Frame { .. } | Body::Runs(_) | Body::Alp(_) => return None,
     };
+    let searched = Searched::of(kernels);
     for &r in these {
         let n = index(from.saturating_add(r).saturating_sub(first));
         if chunk.is_null(n) {
@@ -251,7 +253,7 @@ pub(super) fn liked_of(
         }
         let kept = match by_steps {
             Some((texts, steps)) => texts.liked(n, steps)? != like.not(),
-            None => like.keeps_by(chunk.body.whole_field(n)?, kernels),
+            None => like.keeps_by(chunk.body.whole_field(n)?, &searched),
         };
         if kept {
             out.push(r);

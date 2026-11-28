@@ -18,7 +18,7 @@
 
 use super::Spec;
 use super::finder::Finder;
-use crate::kernels::Kernels;
+use super::finder::Searched;
 
 /// The pieces of a pattern of no `_`: more than one if it has a `%`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,9 +56,9 @@ impl Pieces {
     }
 
     /// \[DESIGN\] (RULES.md D1358) As `matches`, each piece between
-    /// searched for by `kernels`.
-    pub(super) fn matches_by(&self, value: &[u8], kernels: &dyn Kernels) -> bool {
-        self.matches_with(value, |piece, rest| piece.find_by(rest, kernels))
+    /// searched for by `searched`.
+    pub(super) fn matches_by(&self, value: &[u8], searched: &Searched<'_>) -> bool {
+        self.matches_with(value, |piece, rest| piece.find_by(rest, searched))
     }
 
     /// As `matches`, each piece between searched for by `find`.

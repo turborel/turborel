@@ -25762,7 +25762,13 @@ dictionary's rows, which are fewer than its entries.
 
 The row at a time is now searched by the scan's kernels too
 (`Liked::keeps_by`, `Pieces::matches_by`), the portable body still the
-search of a processor that has no other. The kernels follow Muła,
+search of a processor that has no other. A text shorter than one step
+of the kernels' search, the places a step compares
+(`Kernels::find_block`, 32 on AVX2 and 64 on AVX-512) and the piece's
+length less one, takes no step of it, and the kernels would search it
+by the portable body after their call; it is searched by the portable
+body at once (`Searched`). The cut is the kernels' own geometry, not a
+number tuned to a data set. The kernels follow Muła,
 "SIMD-friendly algorithms for substring searching" (2016), as D1119
 says; this changes only the call. The rows kept are those of the
 portable search, as both find the same first place. No format changes.
