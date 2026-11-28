@@ -26,10 +26,12 @@ mod copy_columns;
 mod cost_model;
 #[path = "count.rs"]
 mod count;
+mod counted_groups;
 mod debugger;
 mod debugger_api;
 mod declared_types;
 mod keyed_loads;
+mod lane_runs;
 mod write_costs;
 // The decode kernels' mutations, beside the areas as `list.rs` holds no
 // more modules.
@@ -107,6 +109,7 @@ mod placed_rows;
 mod semi_joins;
 mod spilled_joins;
 mod steady;
+mod sub_part_order;
 mod unnesting;
 mod uuid;
 mod wide_parts;
@@ -319,7 +322,7 @@ pub fn late() -> impl Iterator<Item = &'static [Mutation]> {
         &super::xquery_modules::XQUERY_MODULES,
         &super::xml::XML,
     ];
-    json.into_iter().chain(xml).chain(plugins()).chain(last()).chain(closing())
+    json.into_iter().chain(xml).chain(plugins()).chain(last()).chain(closing()).chain(grouping())
 }
 
 /// A procedure's parameter defaults', a prepared CALL's parameter modes', an export's large objects', the
@@ -333,11 +336,9 @@ pub fn late() -> impl Iterator<Item = &'static [Mutation]> {
 /// debugger's, a morsel's memory's, a copy by column's, keyed loads', a
 /// window narrowed's, a join built in passes', a filter passing over what
 /// its scan judged's, text key lanes', the rows placed by partition's,
-/// exact totals held in 64 bits', the runs of rows of one key's, the
-/// hashes a memo of codes reads', when a partition goes wide's, the runs
-/// handed on an entry each's and the partitions split into sub-parts' last,
-/// as `last` holds no more.
-fn closing() -> [&'static [Mutation]; 48] {
+/// exact totals held in 64 bits', the runs of rows of one key's and the
+/// hashes a memo of codes reads', as `last` holds no more.
+fn closing() -> [&'static [Mutation]; 45] {
     [
         &parameter_defaults::PARAMETER_DEFAULTS,
         &call_modes::CALL_MODES,
@@ -384,7 +385,19 @@ fn closing() -> [&'static [Mutation]; 48] {
         &narrow_totals::NARROW_TOTALS,
         &alike_runs::ALIKE_RUNS,
         &coded_hashes::CODED_HASHES,
+    ]
+}
+
+/// The newest areas, in order: when a partition goes wide's, a lane read
+/// whole's, the groups counted with no row fed's, a morsel's groups by
+/// sub-part's, the runs handed on an entry each's and the partitions split
+/// into sub-parts', as `closing` holds no more.
+fn grouping() -> [&'static [Mutation]; 6] {
+    [
         &wide_parts::WIDE_PARTS,
+        &lane_runs::LANE_RUNS,
+        &counted_groups::COUNTED_GROUPS,
+        &sub_part_order::SUB_PART_ORDER,
         &handed_runs::HANDED_RUNS,
         &split_pairs::SPLIT_PAIRS,
     ]

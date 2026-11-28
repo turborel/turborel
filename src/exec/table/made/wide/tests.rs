@@ -7,6 +7,7 @@
 use std::sync::Arc;
 
 use super::super::super::{Key, hash_values};
+use super::super::{FINE, fine_bits};
 use super::*;
 use crate::functions::Registry;
 use crate::logical::Expr;
@@ -81,6 +82,12 @@ fn groups(table: &GroupTable) -> Vec<String> {
 /// Four morsels' groups split among `parts` partitions: keys that come
 /// once, keys a later morsel holds again, and keys a morsel holds twice.
 fn mades(text: bool, parts: usize) -> Vec<Arc<Made>> {
+    mades_by(text, parts, 0)
+}
+
+/// As `mades`, each partition's groups by the sub-parts up to `fine` bits
+/// below it name (RULES.md D1405).
+fn mades_by(text: bool, parts: usize, fine: u32) -> Vec<Arc<Made>> {
     let morsels: [Vec<i128>; 4] = [
         (0..900).collect(),
         (600..1500).rev().collect(),
@@ -88,7 +95,7 @@ fn mades(text: bool, parts: usize) -> Vec<Arc<Made>> {
         (850..950).chain(2000..2400).collect(),
     ];
     let numbered = (0_u64..).step_by(10_000).zip(&morsels);
-    numbered.map(|(first, numbers)| Arc::new(morsel(numbers, first, text).made(parts, &[]).unwrap())).collect()
+    numbered.map(|(first, numbers)| Arc::new(morsel(numbers, first, text).made_by(parts, &[], fine).unwrap())).collect()
 }
 
 /// The runs of partition `part` of `handed`, a wave's.
@@ -205,4 +212,56 @@ fn colliding_groups_turn_a_wide_partition_keyed() {
     table.absorb_whole(&made).unwrap();
     table.absorb_whole(&made).unwrap();
     assert_eq!(groups(&wide.into_table().unwrap()), groups(&table));
+}
+
+/// Verifies: [DESIGN] (RULES.md D1339) a wide partition gives a Made
+/// every entry of which it was handed still lies in it to be read by
+/// the Made's own run of the partition, the same places at the same
+/// address, and lists the places of the groups that lie in a Made some
+/// of whose entries a later entry met, as many as still lie there.
+#[test]
+fn a_made_whose_entries_all_lie_in_it_is_read_by_its_own_run() {
+    let mut handed = mades(false, 1);
+    let fresh: Vec<i128> = (5000..5300).collect();
+    handed.push(Arc::new(morsel(&fresh, 50_000, false).made(1, &[]).unwrap()));
+    let mut wide = Wide::of(GroupTable::new(1, &calls(), &seed(), usize::MAX));
+    wide.absorb_wave(&runs(&handed, 0), 8).unwrap();
+    let lying = wide.lying();
+    let counts: Vec<usize> = lying.iter().map(|run| run.places().len()).collect();
+    assert_eq!(counts, [300, 450, 200, 400, 300], "the groups no later entry met");
+    let own: Vec<bool> = lying.iter().zip(&handed).map(|(run, made)| std::ptr::eq(run.places(), made.part_places(0))).collect();
+    assert_eq!(own, [false, false, false, false, true], "the last Made alone is read by its own run");
+}
+
+/// Verifies: [DESIGN] (RULES.md D1405) Mades that put each partition's
+/// groups by the sub-parts eight bits below it name hold a partition's
+/// groups of one sub-part together and in the order the morsel made
+/// them, and the same groups as Mades in the morsel's order. A wide
+/// partition merged of them, in one sub-part or in sub-parts of eight or
+/// so, and once gone wide after its first or second Made, gathers into
+/// the table merged of the Mades in the morsel's order: the same groups
+/// in the order of their first rows, each with the same first row and
+/// states, the value of its first row among them.
+#[test]
+fn mades_by_sub_part_give_a_wide_partition_a_tables_groups() {
+    for (text, parts) in [(false, 4_usize), (true, 4), (false, 1)] {
+        let (plain, fine) = (mades(text, parts), mades_by(text, parts, FINE));
+        for part in 0..parts {
+            let mut table = GroupTable::new(key(0, text).len(), &calls(), &seed(), usize::MAX);
+            for (made, by) in plain.iter().zip(&fine) {
+                let bits = fine_bits(made.len(), parts, FINE);
+                let place = |at: &u32| (by.hashes[index(*at)], by.firsts[index(*at)]);
+                let lying: Vec<(u64, u64)> = by.part_places(part).iter().map(place).collect();
+                assert!(lying.is_sorted_by_key(|&(hash, first)| (sub_of(hash, bits), first)), "by sub-part, then as made");
+                let mut theirs: Vec<(u64, u64)> =
+                    made.part_places(part).iter().map(|at| (made.hashes[index(*at)], made.firsts[index(*at)])).collect();
+                theirs.sort_unstable_by_key(|&(hash, first)| (sub_of(hash, bits), first));
+                assert_eq!(lying, theirs, "the same groups");
+                table.absorb(made, part).unwrap();
+            }
+            for how in [(0_usize, false, 8_usize), (0, false, usize::MAX), (1, false, 8), (2, true, 8)] {
+                assert_eq!(groups(&gathered(&fine, part, how)), groups(&table), "text keys {text}, part {part} of {parts}, {how:?}");
+            }
+        }
+    }
 }

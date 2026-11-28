@@ -452,6 +452,14 @@ fn first_rows(a: &Session, sql: &str, how: &How, (by, most): (usize, usize)) -> 
 /// As `first_rows`, under the sort `top` makes of the count of the
 /// grouping's set functions.
 fn first_rows_as(a: &Session, sql: &str, how: &How, top: impl FnOnce(usize, &Db) -> Top) -> Vec<String> {
+    let mut rows: Vec<String> = first_rows_of(a, sql, how, top).0.unwrap().iter().map(|row| format!("{row:?}")).collect();
+    rows.sort();
+    rows
+}
+
+/// As `first_rows_as`, the rows as they are or the error a partition
+/// raised, and the sort as the run left it.
+fn first_rows_of(a: &Session, sql: &str, how: &How, top: impl FnOnce(usize, &Db) -> Top) -> (crate::error::Result<Vec<Row>>, Arc<Top>) {
     let (st, optimized) = a.optimized(sql).unwrap();
     let planned = PhysicalPlanner::new(&st).plan(&optimized);
     let aggregate = if let Plan::Project { input, .. } = planned { *input } else { planned };
@@ -462,13 +470,14 @@ fn first_rows_as(a: &Session, sql: &str, how: &How, top: impl FnOnce(usize, &Db)
     grouping.read = pipeline.batched.as_ref().and_then(|by_batch| read_of(&grouping, by_batch));
     let unpadded = grouping.read.as_ref().map(|by_batch| by_batch.unpadded.clone());
     grouping.seed = grouping.seed.unpadded(&unpadded.expect("grouped by batch"));
-    grouping.top = Some(Arc::new(top(grouping.spec.aggs.len(), &db)));
-    let Held::Kept((runs, given)) = waved_as(pipeline, &Arc::new(grouping), (&db, NO_TRANSACTION, 3), &limit, how).unwrap() else {
-        panic!("the grouping gave way")
+    let top = Arc::new(top(grouping.spec.aggs.len(), &db));
+    grouping.top = Some(Arc::clone(&top));
+    let rows = match waved_as(pipeline, &Arc::new(grouping), (&db, NO_TRANSACTION, 3), &limit, how) {
+        Ok(Held::Kept((runs, given))) => Ordered::of(runs, given).and_then(Iterator::collect),
+        Ok(Held::GaveWay) => panic!("the grouping gave way"),
+        Err(e) => Err(e),
     };
-    let mut rows: Vec<String> = Ordered::of(runs, given).unwrap().map(|row| format!("{:?}", row.unwrap())).collect();
-    rows.sort();
-    rows
+    (rows, top)
 }
 
 /// Verifies: [DESIGN] RULES.md D1300 a statement's partitions go wide
@@ -555,3 +564,7 @@ fn the_first_rows_by_a_set_function_are_the_same_of_wide_partitions() {
         }
     }
 }
+
+// Unit tests: a sort's first rows of groups read where they lie
+// (RULES.md R-TEST-1).
+mod lying;

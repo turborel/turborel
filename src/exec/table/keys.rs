@@ -215,6 +215,11 @@ pub(super) struct Lane {
 }
 
 impl Lane {
+    /// How many groups' are not null.
+    fn not_null(&self) -> usize {
+        if self.nulled { self.nulls.iter().filter(|&&null| !null).count() } else { self.nulls.len() }
+    }
+
     /// Whether group `g`'s is null.
     fn is_null(&self, g: usize) -> bool {
         self.nulled && self.nulls.get(g).copied().unwrap_or(true)
@@ -544,6 +549,12 @@ impl Keys {
         let mut hashes = lanes.iter().map(|&at| self.lanes.get(at).map_or_else(|| seed.null(), |lane| lane.hash(g, at, seed)));
         let first = hashes.next().unwrap_or_else(|| seed.null());
         hashes.fold(first, |so_far, next| seed.joined(so_far, next))
+    }
+
+    /// \[DESIGN\] (RULES.md D1391) How many groups' values of the `lane`th
+    /// grouping column are not null, if it has that lane.
+    pub(super) fn not_null_in(&self, lane: usize) -> Option<usize> {
+        self.lanes.get(lane).map(Lane::not_null)
     }
 
     /// Keeps the first `len` groups.
