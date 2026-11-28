@@ -114,10 +114,10 @@ fn morsels_hand_on_their_runs_after_a_table_that_found_no_group_for_its_lookups(
     assert_eq!((by_runs[1].0, by_runs[1].1), (false, true), "handed on: {by_runs:?}");
     assert!(a_fifth((by_runs[1].2, by_runs[1].3)), "an entry a run of five rows: {by_runs:?}");
     let found = handed(&a, "SELECT H, COUNT(*), SUM(V) FROM R GROUP BY H", (&told, false));
-    let of_h: Vec<_> = found.iter().map(|&(whole, repeats, made, _)| (whole, repeats, made)).collect();
+    let of_h: Vec<_> = found.iter().map(|&(whole, repeats, of_seven, _)| (whole, repeats, of_seven)).collect();
     assert_eq!(of_h, [(false, false, 7), (false, false, 7)], "runs of seven keys are grouped in their morsel");
     let by_rows = handed(&a, "SELECT K, COUNT(*), SUM(V) FROM R GROUP BY K", (&told, false));
-    let each: Vec<_> = by_rows.iter().map(|&(whole, repeats, made, taken)| (whole, repeats, made == taken)).collect();
+    let each: Vec<_> = by_rows.iter().map(|&(whole, repeats, entries, kept)| (whole, repeats, entries == kept)).collect();
     assert_eq!(each, [(false, false, true), (false, true, true)], "no row repeats: handed on a row each: {by_rows:?}");
     let long = handed(&a, "SELECT G, COUNT(*), SUM(V) FROM R GROUP BY G", (&told, true));
     assert_eq!((long[0].0, long[0].1), (true, false), "a table of a group a tenth of its rows is handed whole: {long:?}");
