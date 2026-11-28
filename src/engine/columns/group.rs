@@ -22,7 +22,8 @@
 //! ```text
 //! page:    next page u64 (0 for none) | the header's bytes
 //! header:  GROUP_FORMAT u8 | first id u64 | last id u64 | rows u32 |
-//!          order u32 | each: column u32 | layout u8 (1 of the hybrid) |
+//!          order u32 | each: column u32 | layout u8 (1 of the hybrid, 2
+//!          of columns with lengths lanes) |
 //!          id runs u32 | each: run | by id runs u32 | each: run |
 //!          columns u32 | each: runs u32 | each:
 //!          run | nulls u32 | bounds u8 (1 if any) | least | greatest |
@@ -45,6 +46,7 @@
 mod column;
 mod header;
 mod ids;
+mod lanes;
 mod pax;
 pub mod sink;
 mod summary;
@@ -56,6 +58,7 @@ use std::borrow::Cow;
 
 pub use column::{Column, Decoded, Ordinal, Rowed};
 pub use header::{put_summary, read, read_summaries};
+pub use lanes::LENGTH;
 pub use summary::{Overall, Placed, Summary};
 use zones::{bounds_of, put_filters, zone_of};
 
@@ -316,6 +319,10 @@ pub struct Group {
     /// Of each column, the edges of its sketch, none if it has none
     /// (`columns/sketch.rs`).
     pub sketches: Vec<sketch::Edges>,
+    /// Of each column, the chunks of its lengths lane, each row's octet
+    /// length (`lanes.rs`, RULES.md D1319): none of a column that has no
+    /// lane, or whose chunks its header was read without.
+    pub lanes: Vec<Option<Vec<Zone>>>,
     /// The pages of its header.
     pub header: Vec<PageId>,
     /// Where its pages are read: the file, and the place its page numbers
