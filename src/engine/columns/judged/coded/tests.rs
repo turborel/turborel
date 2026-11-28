@@ -402,3 +402,35 @@ fn a_sorts_bound_is_never_said_judged_exactly() {
     let set = judgment.judge(&group, (&pages, &mut Prepared::default()), (&TYPES, (0, 2048)), None).unwrap();
     assert_eq!((set.kept.len(), set.exact), (100, 0b10), "the bound judged, the rows up to it kept, and not said");
 }
+
+/// A dictionary's few words and addresses each of its own, by turns of
+/// 700 rows, so a group's chunks are of both kinds.
+fn mixed(n: u32) -> Value {
+    if (n / 700).is_multiple_of(2) { word(n) } else { url(n) }
+}
+
+/// Verifies: [X3.135-1986 §5.14 GR4, GR5] (RULES.md D1356) a scan judges
+/// a LIKE and a NOT LIKE of a run whose chunks are dictionaries and texts
+/// coded by symbols by turns: the dictionaries' entries are gathered and
+/// searched at once, those gathered before a chunk coded by symbols are
+/// judged before it, and of each run that keeps few rows the rows kept
+/// are those the predicate is true of, in order, and of any other each
+/// one of them, ascending and once.
+#[test]
+fn a_like_is_judged_of_a_run_of_dictionaries_and_texts_coded_by_symbols() {
+    let (pool, file) = file();
+    let pages = pages(&pool, file, true);
+    let (group, rows) = group(&pages, &TYPES, mixed);
+    let zones = group.zones(1).unwrap().unwrap();
+    let kinds: Vec<bool> =
+        zones.iter().map(|z| pages.with_run(&z.run, |b| Ok(matches!(Chunk::parse(b)?.body, Body::Dictionary { .. }))).unwrap()).collect();
+    assert!(kinds.contains(&true) && kinds.contains(&false), "chunks of both kinds: {kinds:?}");
+    for (pattern, not) in [("%green%", false), ("%site1%", false), ("%e%", true), ("%nothing%", false), ("%often%", true)] {
+        let conjunct = like(pattern, not);
+        let judgment = Judgment::of(Some(&Conjunction(vec![conjunct.clone()])), &TYPES);
+        let (kept, decoded, _) = judged(&judgment, &group, &pages, &TYPES);
+        let wanted = expected(&rows, &|row| conjunct.matches_key(&[&row[1]]));
+        kept_as_wanted(&kept, &wanted, true, &format!("mixed: {pattern:?}, NOT {not}"));
+        assert_eq!(decoded, 0, "{pattern:?}: nothing decoded");
+    }
+}

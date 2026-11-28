@@ -861,6 +861,7 @@ verification approach DO-178C expects (§8).
 | D1341 | A cast of a vector of datetimes chooses its rule once, and drops a fraction by a constant |
 | D1343 | A lengths lane is written of every VARCHAR column, whatever encodes its text |
 | D1355 | A LIKE's machine passes over codes of symbols a block at a time while none of them leaves its state |
+| D1356 | A LIKE judges the entries of a run's dictionary chunks gathered into one arena, searched at once |
 
 ### The project
 
@@ -25760,6 +25761,33 @@ pattern's own matching of their octets and every place of escapes in a
 block with the codes stepped one at a time. No format changes. The
 paper's vector of codes compared at once is not taken here, as the core
 holds no unsafe code. A kernel of the SIMD crate may take it later.
+
+#### D1356. A LIKE judges the entries of a run's dictionary chunks gathered into one arena, searched at once
+
+D1253 judges a LIKE of a dictionary chunk by its entries, each once,
+the entries searched as one arena by the kernels (D1119), where the
+rows asked of the chunk are no fewer than its entries. A chunk holds a
+few hundred rows, so each chunk's search was short, and spent much of
+itself starting and ending, and the rows of a chunk of fewer rows asked
+were matched a row at a time by the portable search. A profile of a
+LIKE after a selective conjunct put most of the time of its dictionary
+rows in that search.
+
+The entries of the dictionary chunks of a run are now gathered into one
+arena (`judged/entries.rs`), and each row asked with the place of its
+entry in it, and the arena is searched once by the kernels. This is the
+search of D1119 over a run in place of a chunk, as a vectorized search
+is best given one long buffer (Muła, "SIMD-friendly algorithms for
+substring searching", 2016). The rows gathered are judged before a chunk
+of another kind is, so the rows kept stay in their order, and once the
+rows gathered are as many as tell a run given whole (D1251), so the run
+still stops being judged where it did. A chunk whose entries do not lie
+one after another, or a row whose code is of no entry, is not gathered,
+and is judged as before. Where a chunk's entries are gathered is the
+rule `ROWS_FOR_ENTRIES` states.
+
+The result is that of each row matched alone, as the same pattern is
+matched of the same octets. No format changes.
 
 ## 2. Project layout
 
