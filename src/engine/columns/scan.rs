@@ -19,7 +19,7 @@ mod lengths;
 mod positions;
 mod truths;
 
-pub use lengths::octets_at;
+pub use lengths::{lane_of_run, octets_at};
 pub use positions::{column_at, datetimes_at, floats_at, ints_at, texts_at, values_at};
 pub use truths::{bools, bools_at};
 
@@ -427,11 +427,23 @@ pub fn datetimes<S: Seal>(
 /// as their values (`Chunk::ints_ending`).
 fn words<S: Seal>(
     group: &Group,
-    (pages, prepared): Reading<'_, '_, S>,
+    reading: Reading<'_, '_, S>,
     (column, t): (usize, &DataType),
     (from, to): (u32, u32),
 ) -> Result<Option<RunWords>> {
     let Some(zones) = group.zones(column)? else { return Ok(None) };
+    zone_words(zones, reading, (column, t), (from, to))
+}
+
+/// As `words`, of the chunks `zones`, kept open by `column` among the
+/// chunks a scan has open, of type `t`: a column's own, or a lengths
+/// lane's (RULES.md D1319, D1375).
+fn zone_words<S: Seal>(
+    zones: &[Zone],
+    (pages, prepared): Reading<'_, '_, S>,
+    (column, t): (usize, &DataType),
+    (from, to): (u32, u32),
+) -> Result<Option<RunWords>> {
     let count = usize::try_from(to.saturating_sub(from)).unwrap_or(0);
     // Room for the line a chunk's last run is written to (RULES.md D1315).
     let (mut units, mut nulls) = (Vec::with_capacity(count.saturating_add(LINE)), Mask::default());

@@ -1,6 +1,6 @@
 //! Unit tests of a comparison with the empty string judged of a measured
-//! column's lengths (`lengths.rs`, RULES.md D1267), and the group a
-//! scan's tests of octets judge.
+//! column's lengths (`lengths.rs`, RULES.md D1267), of a lane read whole
+//! (RULES.md D1375), and the group a scan's tests of octets judge.
 
 use std::borrow::Cow;
 use std::sync::Arc;
@@ -8,13 +8,13 @@ use std::sync::Arc;
 use super::super::super::group::{Group, Pages, Seal};
 use super::super::super::prepared::Prepared;
 use super::super::{Judgment, Pred};
-use super::proved;
+use super::{kept_of_lane, proved};
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::engine::{MEMORY_POOL_BYTES, memory_file};
 use crate::error::Result;
 use crate::memory::MemoryBudget;
 use crate::storage::mask::index;
-use crate::storage::{Conjunct, Conjunction, Row};
+use crate::storage::{Conjunct, Conjunction, Ints, Mask, Row};
 use crate::value::{CompOp, DataType, Decimal, Spelled, Value};
 
 pub(in crate::engine::columns::judged) const INTEGER: DataType = DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Integer };
@@ -245,4 +245,62 @@ fn a_lanes_bounds_prove_a_run_and_pass_over_parts() {
     assert_eq!(parts(&group, CompOp::Lt, ""), [], "no string is before the empty one");
     assert_eq!(parts(&bare, CompOp::Ne, ""), [(0, 5000)], "no lane, no part passed over by lengths");
     assert_eq!(parts(&group, CompOp::Ne, "a"), [(0, 5000)], "another constant");
+}
+
+/// Verifies: [ISO/IEC 9075-2:2023 §4.3.2] RULES.md D1375: lengths judged
+/// as a lane read whole gives them, for each operator, keep the rows whose
+/// length compares with 0 so and never a null's, alike whether the lane
+/// keeps them as runs, judged once a run, or not, judged by the kernel.
+/// MC/DC of the two ways: the same lengths with runs and without.
+#[test]
+fn a_lanes_lengths_read_whole_keep_the_rows_their_comparison_with_0_keeps() {
+    let units = vec![0_i64, 0, 3, 3, 3, 0, 5, 5, 0, 0];
+    let nulls = Mask::from_bools(&[false, false, false, true, false, false, false, false, true, false]);
+    let plain = Ints::new(units.clone(), 0, Some(nulls));
+    let runs = Ints::new(units.clone(), 0, plain.nulls.clone()).with_runs(vec![2, 5, 6, 8, 10]);
+    let known = |ints: &Ints| ints.kept_by_runs(None, |_| true).is_some();
+    assert!(known(&runs) && !known(&plain), "the lengths with runs are known as runs, the others not");
+    for op in OPS {
+        let wanted: Vec<u32> = (0_u32..10).filter(|&r| r != 3 && r != 8 && op.holds(units[index(r)].cmp(&0))).collect();
+        assert_eq!(kept_of_lane(&plain, op, &crate::kernels::Portable), wanted, "{op:?} by the kernel");
+        assert_eq!(kept_of_lane(&runs, op, &crate::kernels::Portable), wanted, "{op:?} once a run");
+    }
+}
+
+/// Verifies: [ISO/IEC 9075-2:2023 §4.3.2] RULES.md D1375: a lane read
+/// whole of a run gives every row's octet length, a null's null, of runs
+/// of words, of empty strings and of nulls among them, over runs that
+/// cross the lane's parts, its text's own chunks held open beside it by
+/// the same reading; and of a group with no lane, nothing.
+#[test]
+fn a_lane_read_whole_gives_every_rows_length() {
+    use crate::engine::columns::scan::{lane_of_run, texts};
+    let (pool, file, group) = banded();
+    let pages = Pages {
+        pool: &pool,
+        file,
+        capacity: 8192,
+        sealing: &Plain,
+        compress: true,
+        pax: false,
+        imprints: false,
+        kernels: &crate::kernels::Portable,
+        base: 0,
+        sink: None,
+    };
+    let length = |n: u32| match (n >> 10_u32, n % 3) {
+        (0 | 1, _) | (4, 0) => Some([3_i64, 5][index(n) % 2]),
+        (2 | 3, _) | (4, 1) => Some(0),
+        _ => None,
+    };
+    let mut prepared = Prepared::default();
+    for (from, to) in [(0, 2048), (1000, 3100), (4096, 5000)] {
+        assert!(texts(&group, (&pages, &mut prepared), (1, &TEXT), (from, to)).unwrap().is_some(), "the text's chunks held");
+        let lengths = lane_of_run(&group, (&pages, &mut prepared), 1, (from, to)).unwrap().unwrap();
+        let read: Vec<Option<i64>> = (0..lengths.units.len()).map(|n| (!lengths.is_null(n)).then(|| lengths.units[n])).collect();
+        assert_eq!(read, (from..to).map(length).collect::<Vec<_>>(), "rows {from} to {to}");
+    }
+    let mut bare = group.clone();
+    bare.lanes = vec![None; 2];
+    assert!(lane_of_run(&bare, (&pages, &mut prepared), 1, (0, 2048)).unwrap().is_none(), "no lane");
 }

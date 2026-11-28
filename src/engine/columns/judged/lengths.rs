@@ -18,13 +18,23 @@
 //! text is then decoded of the rows kept alone. The lane's bounds prove
 //! the conjunct of a whole run where no value of its parts is empty, or
 //! every one is (`proved`), and the run is then judged of nothing.
+//!
+//! \[DESIGN\] (RULES.md D1375) A run judged whole reads its column's lane
+//! as a run of a column of integers is read, each chunk's lengths at once
+//! and kept as runs where the chunk keeps them so, and judges them as a
+//! comparison of integers with 0 is judged: once a run, or by the kernel
+//! over the vector. No list of the run's places is made, no length is
+//! read at a place, and no row is judged alone. The lengths of a column
+//! measured are held for its batch as before. A run asked of some of its
+//! rows, and a conjunct true of a null, are judged as before.
 
 use super::super::group::{Group, Seal};
-use super::super::scan::{Reading, octets_at};
+use super::super::scan::{Reading, lane_of_run, octets_at};
 use super::Pred;
 use super::proved::{every, every_part};
 use crate::error::Result;
-use crate::storage::Conjunct;
+use crate::kernels::Kernels;
+use crate::storage::{Conjunct, Ints};
 use crate::value::{CompOp, DataType, Decimal, Value};
 
 /// \[DESIGN\] (RULES.md D1267) The rows of `given`, places from `from`,
@@ -45,9 +55,22 @@ pub(super) fn kept<S: Seal>(
     given: Option<&[u32]>,
 ) -> Result<Option<Vec<u32>>> {
     let Some(op) = emptied(pred) else { return Ok(None) };
+    let measured = prepared.measures(pred.column);
     // Of a column measured, or of one whose group keeps its lengths (RULES.md D1319).
-    if !prepared.measures(pred.column) && group.lane(pred.column).is_none() {
+    if !measured && group.lane(pred.column).is_none() {
         return Ok(None);
+    }
+    // Of a whole run, its lane read whole, its lengths held for its batch
+    // if the column is measured (RULES.md D1375).
+    if given.is_none() && !pred.of_null {
+        let kernels = pages.kernels;
+        if let Some(lengths) = lane_of_run(group, (pages, &mut *prepared), pred.column, (from, to))? {
+            let kept = kept_of_lane(&lengths, op, kernels);
+            if measured {
+                prepared.hold_lengths(pred.column, (from, to), lengths);
+            }
+            return Ok(Some(kept));
+        }
     }
     let all = super::rows(usize::try_from(to.saturating_sub(from)).unwrap_or(0), given);
     let positions: Vec<u32> = all.iter().map(|&r| from.saturating_add(r)).collect();
@@ -58,6 +81,20 @@ pub(super) fn kept<S: Seal>(
         prepared.hold_lengths(pred.column, (from, to), lengths);
     }
     Ok(Some(kept))
+}
+
+/// \[DESIGN\] (RULES.md D1375) The rows of a run, places from its first,
+/// whose octet length `lengths` gives, as the lane holds them, compares
+/// with 0 as `op` asks, a null's row never: once a run where the lane
+/// keeps its lengths as runs (`Ints::kept_by_runs`), else by the kernel
+/// that judges a vector of integers.
+fn kept_of_lane(lengths: &Ints, op: CompOp, kernels: &dyn Kernels) -> Vec<u32> {
+    if let Some(kept) = lengths.kept_by_runs(None, |length| op.holds(length.cmp(&0))) {
+        return kept;
+    }
+    let mut kept = Vec::new();
+    kernels.select_i64(&lengths.units, (op, 0), (lengths.nulls.as_ref(), None), &mut kept);
+    kept
 }
 
 /// The operator of `pred` if it compares its column unpadded with the
