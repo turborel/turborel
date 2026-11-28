@@ -16,7 +16,7 @@ fn a_key_of_two_columns_is_probed_by_both_at_once() {
     db.schema("CREATE SCHEMA AUTHORIZATION S CREATE TABLE P (A INTEGER NOT NULL, B INTEGER NOT NULL, Q INTEGER, PRIMARY KEY (A, B))")
         .unwrap();
     let s = db.session("S");
-    let rows: Vec<String> = (1..=2_000).map(|b| format!("(1, {b}, {})", b % 7)).collect();
+    let rows: Vec<String> = (1_i32..=2_000_i32).map(|b| format!("(1, {b}, {})", b % 7_i32)).collect();
     s.run(&format!("INSERT INTO P VALUES {}", rows.join(", "))).unwrap();
     s.commit().unwrap();
     db.analyze("S.P").unwrap();
