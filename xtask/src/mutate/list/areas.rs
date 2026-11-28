@@ -26,6 +26,7 @@ mod copy_columns;
 mod cost_model;
 #[path = "count.rs"]
 mod count;
+mod counted_groups;
 mod debugger;
 mod debugger_api;
 mod declared_types;
@@ -332,7 +333,7 @@ pub fn late() -> impl Iterator<Item = &'static [Mutation]> {
 /// its scan judged's, text key lanes', the rows placed by partition's,
 /// exact totals held in 64 bits', the runs of rows of one key's and the
 /// hashes a memo of codes reads' last, as `last` holds no more.
-fn closing() -> [&'static [Mutation]; 45] {
+fn closing() -> [&'static [Mutation]; 46] {
     [
         &parameter_defaults::PARAMETER_DEFAULTS,
         &call_modes::CALL_MODES,
@@ -379,6 +380,7 @@ fn closing() -> [&'static [Mutation]; 45] {
         &narrow_totals::NARROW_TOTALS,
         &alike_runs::ALIKE_RUNS,
         &coded_hashes::CODED_HASHES,
+        &counted_groups::COUNTED_GROUPS,
     ]
 }
 
