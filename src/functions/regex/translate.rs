@@ -378,6 +378,12 @@ impl Job<'_, '_> {
             *self.with = Some(self.searcher.regex().replacement(self.replacement)?);
         }
         let Some(with) = self.with.as_ref() else { return Ok(()) };
+        // A match of the whole subject replaced by one group's reference
+        // is that group's span (RULES.md D1346).
+        if let Some(group) = with.group_alone().filter(|_| start == 0 && end == text.len()) {
+            *done = end;
+            return mv.get(group).filter(|(a, b)| b > a).map_or(Ok(()), |(a, b)| out.span(a, b));
+        }
         out.span(*done, start)?;
         let put = |piece: Emit<'_>| match piece {
             Emit::Text(t) => out.text(t),

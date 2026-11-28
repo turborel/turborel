@@ -860,6 +860,7 @@ verification approach DO-178C expects (§8).
 | D1330 | A memo of codes made anew hashes its run's entries in one pass, where they are no more than the rows given |
 | D1341 | A cast of a vector of datetimes chooses its rule once, and drops a fraction by a constant |
 | D1345 | A program that tells no character past ASCII from another reads them all as one class |
+| D1346 | A regular expression call tests ASCII a word at a time, and a whole match replaced by one group is its span |
 
 ### The project
 
@@ -25735,6 +25736,33 @@ marks, the automaton kept across texts and a search asked only whether
 there is a match to the matcher of threads, over patterns that tell
 those characters apart and patterns that do not, and texts of
 characters of two, three and four octets and the newlines past ASCII.
+
+#### D1346. A regular expression call tests ASCII a word at a time, and a whole match replaced by one group is its span
+
+Two costs of the call around a search of a subject of a vector
+(D1188, D1291) that the search did not need.
+
+- Whether a subject is all ASCII decides how it is read (D1189), and
+  the test read octets past the last whole 64-octet block one at a
+  time, each a branch. A subject of a hundred octets so took about as
+  long to test as to search. The test now ORs every whole word of
+  eight octets together with no branch between them, and tests the
+  few octets after the last word one at a time (`regex/text.rs`,
+  `all_ascii`).
+- A match of the whole subject replaced by one group's reference
+  alone, as `$2` replaces a URL with its host, is that group's
+  span of the subject (`Replacement::group_alone`). TRANSLATE_REGEX
+  writes the span into the vector's result at once, with no piece of
+  the replacement walked and no span before or after the match put
+  (`translate.rs`, `Job::replaced`).
+
+The result already lay in one buffer a vector, the rows keeping their
+codes (D1291), so there was no allocation of a call to remove. What a
+call gives is unchanged. Unit tests hold the word-at-a-time test to
+the octet-at-a-time test at every length to past five words with a
+non-ASCII octet at every place, and the span to the group's text, the
+whole match, an unmatched group's empty string, a group with
+characters beside it and a match of less than the subject.
 
 ## 2. Project layout
 

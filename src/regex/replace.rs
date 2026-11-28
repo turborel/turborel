@@ -201,6 +201,16 @@ impl Replacement {
     pub fn of_match<F: FnMut(Emit<'_>) -> Result<()>>(&self, found: &Captures, mut f: F) -> Result<()> {
         self.pieces.iter().try_for_each(|piece| substituted(&mut f, 0, piece, found))
     }
+
+    /// \[DESIGN\] (RULES.md D1346) The group it is, if it is one group's
+    /// reference and nothing else, as `$2` is: what replaces a match is
+    /// then that group's span of the text alone.
+    pub fn group_alone(&self) -> Option<usize> {
+        match self.pieces.as_slice() {
+            [Piece::Group(group)] => Some(*group),
+            _ => None,
+        }
+    }
 }
 
 impl super::Searcher<'_> {

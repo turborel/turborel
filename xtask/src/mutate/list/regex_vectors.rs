@@ -3,7 +3,7 @@
 //! (D1291), what a searcher leaves for the next (D1292), the steps of the
 //! matcher that marks (D1311), where a search stops or keeps no mark
 //! (D1312), and the characters past ASCII a program reads as one class
-//! (D1345).
+//! (D1345), and the call around the matcher (D1346).
 
 use super::{Mutation, Package};
 
@@ -42,7 +42,7 @@ const STOPS: &str = "regex::dfa::tests::a_scan_that_can_match_nothing_more_stops
 const FEW_WAYS: &str = "regex::bounded::tests::a_program_of_few_ways_keeps_no_mark_and_finds_the_same";
 
 /// The mutations of regular expression functions over vectors, in the order they run.
-pub const REGEX_VECTORS: [Mutation; 29] = [
+pub const REGEX_VECTORS: [Mutation; 31] = [
     Mutation {
         name: "regex-entries-translated-unread",
         package: Package::Core,
@@ -332,5 +332,25 @@ pub const REGEX_VECTORS: [Mutation; 29] = [
         replacement: "passed.past.as_ref().map(|_| true)",
         integration: &[],
         unit: &[PAST_FOUND],
+    },
+    Mutation {
+        name: "regex-ascii-tail-unread",
+        package: Package::Core,
+        breaks: "the octets after a string's last whole word are not tested, so a string ending past ASCII is read as ASCII (D1346)",
+        file: "src/regex/text.rs",
+        original: "high & HIGH_BITS == 0 && rest.is_ascii()",
+        replacement: "high & HIGH_BITS == 0",
+        integration: &[],
+        unit: &["regex::text::tests::ascii_is_tested_a_word_at_a_time_as_an_octet_at_a_time"],
+    },
+    Mutation {
+        name: "regex-group-alone-the-whole-match",
+        package: Package::Core,
+        breaks: "a whole match replaced by one group's reference gives the whole match (D1346)",
+        file: "src/functions/regex/translate.rs",
+        original: "return mv.get(group).filter",
+        replacement: "return mv.get(0).filter",
+        integration: &[],
+        unit: &["functions::regex::translate::tests::a_whole_match_replaced_by_one_group_alone_is_its_span"],
     },
 ];
