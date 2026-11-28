@@ -21,6 +21,7 @@
 //! writes, a SAFETY comment on each block.
 
 use turborel::hash::xxhash::{ACC_NB, Seeded, Stripe, Stripes};
+use turborel::kernels::portable::skip::Stops;
 use turborel::kernels::{AlpScale, DistanceTerm, Given, Kernels, Packed, portable};
 use turborel::storage::mask::index;
 use turborel::value::CompOp;
@@ -190,6 +191,15 @@ impl Kernels for Simd {
     }
     fn find_bytes(&self, haystack: &[u8], needle: &[u8]) -> Option<usize> {
         arch::find_bytes(self.isa, haystack, needle)
+    }
+    fn find_block(&self) -> usize {
+        arch::find_block(self.isa)
+    }
+    fn skip_codes(&self, codes: &[u8], len: usize, stops: &Stops) -> (usize, bool) {
+        arch::skip_codes(self.isa, codes, len, stops)
+    }
+    fn skip_block(&self) -> usize {
+        arch::skip_block(self.isa)
     }
     fn utf8<'a>(&self, bytes: &'a [u8]) -> Option<&'a str> {
         arch::utf8(self.isa, bytes)

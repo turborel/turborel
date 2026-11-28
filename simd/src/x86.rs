@@ -4,13 +4,15 @@
 //! processor's, and the compiler already builds the portable bodies for
 //! it, so a kernel no SSE2 instruction speeds runs its portable body
 //! there; AVX2 and AVX-512 have their own bodies (`select.rs`, `sum.rs`,
-//! `alp.rs`, `distance.rs`), XXH3's loops theirs at each set (`xxh3.rs`),
-//! and CRC-32C SSE4.2's `crc32`, which both levels have (`crate::crc`).
+//! `alp.rs`, `distance.rs`, `find.rs`, `skip.rs`), XXH3's loops theirs at
+//! each set (`xxh3.rs`), and CRC-32C SSE4.2's `crc32`, which both levels
+//! have (`crate::crc`).
 
 use std::arch::x86_64::_mm_crc32_u64;
 use turborel::hash::xxhash::{ACC_NB, Scalar, Stripe, Stripes as _, keyed};
 
 use turborel::kernels::portable::distance::{self as distances, HALF_STEP, LANES, SINGLE_STEP};
+use turborel::kernels::portable::skip::Stops;
 use turborel::kernels::{AlpScale, DistanceTerm, Given, Packed, portable};
 use turborel::value::CompOp;
 
@@ -22,6 +24,7 @@ mod distance;
 mod find;
 mod hash;
 mod select;
+mod skip;
 mod sum;
 mod utf8;
 pub(crate) mod xxh3;
@@ -327,6 +330,35 @@ pub(crate) fn find_bytes(isa: Isa, haystack: &[u8], needle: &[u8]) -> Option<usi
         Isa::Portable | Isa::Sse2 => portable::find::find_bytes(haystack, needle),
         Isa::Avx2 => find::find_avx2(haystack, needle),
         Isa::Avx512 => find::find_avx512(haystack, needle),
+    }
+}
+
+/// `Kernels::find_block`: the places a step of `find_bytes` compares,
+/// 32 or 64 on AVX2 or AVX-512, none of the portable body (RULES.md D1358).
+pub(crate) fn find_block(isa: Isa) -> usize {
+    match isa {
+        Isa::Portable | Isa::Sse2 => 0,
+        Isa::Avx2 => 32,
+        Isa::Avx512 => 64,
+    }
+}
+
+/// `Kernels::skip_codes`: 64 codes a step on AVX2 or AVX-512, each
+/// judged by two table look-ups of a set (RULES.md D1359).
+pub(crate) fn skip_codes(isa: Isa, codes: &[u8], len: usize, stops: &Stops) -> (usize, bool) {
+    match isa {
+        Isa::Portable | Isa::Sse2 => portable::skip::skip_codes(codes, len, stops),
+        Isa::Avx2 => skip::skip_avx2(codes, len, stops),
+        Isa::Avx512 => skip::skip_avx512(codes, len, stops),
+    }
+}
+
+/// `Kernels::skip_block`: the codes a step of `skip_codes` judges, 64 on
+/// AVX2 or AVX-512, none of the portable body (RULES.md D1359).
+pub(crate) fn skip_block(isa: Isa) -> usize {
+    match isa {
+        Isa::Portable | Isa::Sse2 => 0,
+        Isa::Avx2 | Isa::Avx512 => skip::BLOCK,
     }
 }
 

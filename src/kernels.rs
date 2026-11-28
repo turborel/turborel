@@ -18,6 +18,7 @@
 pub mod portable;
 
 use crate::hash::xxhash::{self, Seeded, Stripes as _};
+use crate::kernels::portable::skip::Stops;
 use crate::storage::Mask;
 use crate::value::CompOp;
 
@@ -211,6 +212,32 @@ pub trait Kernels: Send + Sync {
     /// it (`value/like/arena.rs`).
     fn find_bytes(&self, haystack: &[u8], needle: &[u8]) -> Option<usize> {
         portable::find::find_bytes(haystack, needle)
+    }
+
+    /// \[DESIGN\] (RULES.md D1358) The places one step of `find_bytes`
+    /// compares, a haystack shorter than which, with the needle's length
+    /// less one, takes no step and is searched by the portable body
+    /// alone; 0 of kernels whose search is the portable body.
+    fn find_block(&self) -> usize {
+        0
+    }
+
+    /// \[DESIGN\] (RULES.md D1359) The first place below `len` of `codes`
+    /// whose byte `stops` stops at, and whether it is quoted, as
+    /// `portable::skip::skip_codes` finds it: of a LIKE's machine stepped
+    /// over texts coded by symbols, the first code that may change the
+    /// state the machine is in. The bytes from `len` on are read at times
+    /// and never judged, so a wider body loads a whole vector of a text's
+    /// last codes and those after them.
+    fn skip_codes(&self, codes: &[u8], len: usize, stops: &Stops) -> (usize, bool) {
+        portable::skip::skip_codes(codes, len, stops)
+    }
+
+    /// \[DESIGN\] (RULES.md D1359) The codes one step of `skip_codes`
+    /// judges; 0 of kernels whose skip is the portable body, of which a
+    /// machine reads its codes one at a time, as it does with none.
+    fn skip_block(&self) -> usize {
+        0
     }
 
     /// The text `bytes` hold, if they are UTF-8, as `str::from_utf8`

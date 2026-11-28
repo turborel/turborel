@@ -879,6 +879,9 @@ verification approach DO-178C expects (§8).
 | D1347 | A regular expression call reads its match's groups where the matcher left them, and a vector's ASCII once |
 | D1348 | MAX and MIN of a dictionary's codes pass a row whose code its group was last given |
 | D1351 | An exact number of scale 0 is hashed as it is, and units within 64 bits are normalized in 64 bits |
+| D1357 | A chunk is read by the run that opens it under the one pin and parse that open it |
+| D1358 | A LIKE judged of a text kept as written searches its pieces by the scan's kernels |
+| D1359 | A LIKE's machine over codes skips the runs of its start by the scan's kernels, a vector of codes a step |
 | D1365 | A sort by a count shares a bound among a grouping's partitions whatever the order its nulls are written to sort in |
 | D1375 | A comparison with the empty string of a whole run reads its column's lengths lane whole and judges it as integers |
 | D1391 | A count of the groups of a pair's first grouping by no column is read of its table, with no batch made of its groups |
@@ -26669,6 +26672,86 @@ its group was given. A unit test holds MAX and MIN, padded and not,
 over rows of one code in one group and in two, a code met again after
 another bettered it and a null row, to an accumulator of each group's
 strings in order.
+
+#### D1357. A chunk is read by the run that opens it under the one pin and parse that open it
+
+D352 keeps the chunks a scan opens for the runs after, and D1094 keeps
+no bytes of a chunk whose page passed through no encoding, each run
+reading it in the pool. The run that opened a chunk asked the pool for
+its page twice, once to open it and once to read it, and parsed it
+twice. A chunk of long texts holds a run's rows or fewer, so most of
+its chunks are read by one run, and a profile of a LIKE over such a
+column put a tenth of the scan in opening chunks, half of it in the
+pool's lookups.
+
+The run that opens a chunk now reads it as it is opened, under that pin
+and of that parse (`prepared.rs`), and the runs after read it as before.
+The rows a conjunct is judged of, where an earlier conjunct gave them,
+are borrowed of it, no longer copied a run and a conjunct (`judged.rs`).
+
+No published technique is followed, as none is needed to read a page
+once where it was read twice. What is kept of a chunk is what it was.
+No format changes.
+
+#### D1358. A LIKE judged of a text kept as written searches its pieces by the scan's kernels
+
+D1251 judges a LIKE of a chunk of texts not coded by symbols a row at
+a time, each text's pieces between two `%`s searched for by the
+portable body of the substring search (`like/finder.rs`, D1118), eight
+places a step. The kernels the scan was given (D1119) search 32 or 64
+places a step, and the entries of a dictionary judged at once (D1253)
+were already searched by them. A profile of a LIKE after a selective
+conjunct put a fifth of its time in the portable search of a
+dictionary's rows, which are fewer than its entries.
+
+The row at a time is now searched by the scan's kernels too
+(`Liked::keeps_by`, `Pieces::matches_by`), the portable body still the
+search of a processor that has no other. A text shorter than one step
+of the kernels' search, the places a step compares
+(`Kernels::find_block`, 32 on AVX2 and 64 on AVX-512) and the piece's
+length less one, takes no step of it, and the kernels would search it
+by the portable body after their call; it is searched by the portable
+body at once (`Searched`). The cut is the kernels' own geometry, not a
+number tuned to a data set. The kernels follow Muła,
+"SIMD-friendly algorithms for substring searching" (2016), as D1119
+says; this changes only the call. The rows kept are those of the
+portable search, as both find the same first place. No format changes.
+
+#### D1359. A LIKE's machine over codes skips the runs of its start by the scan's kernels, a vector of codes a step
+
+D1251 steps a LIKE's machine over texts coded by symbols a code at a
+time, each code one place of the table of steps. In most of a text the
+machine stays in its start, as few symbols end with a start of the
+first piece searched for, so most of that loop reads codes that change
+nothing.
+
+The runs of the start are now skipped as Pop, Riedl and Neumann,
+"Compression-Aware LIKE" (DaMoN 2026), §4.5, skip the codes a machine
+reads in its first state. The codes that leave the start, and the
+quoted octets that do, are each a set of the 256 values of a byte, made
+once with the steps (`stepped.rs`). The scan's kernels judge 64 codes a
+step (`Kernels::skip_codes`, `simd/src/x86/skip.rs`), each code's place
+in a set found by the table look-ups of Hyperscan's truffle (Wang et
+al., NSDI 2019) and the codes the escapes quote by the bits of their
+runs, as simdjson finds the characters a run of backslashes escapes
+(Langdale and Lemire, "Parsing Gigabytes of JSON per Second", VLDB
+Journal 2019, §3.1.1). The machine is stepped from the first code that
+changes its state, and skipped again where it returns to the start. A
+skip may read the codes of the texts after the one judged, as they lie
+in the chunk after it, and judges none of them. Of kernels whose skip
+is the portable body (`Kernels::skip_block` 0, the portable kernels,
+SSE2 and NEON) the codes are read one at a time as before. The step of
+64 is the vector's geometry, AVX-512's register and AVX2's two, not a
+number tuned to a data set.
+
+D1355, withdrawn, asked of each code in plain code whether it left the
+state, which cost as much as the step it saved. A step of the skip
+judges 64 codes by a few table look-ups and masks of a vector, where
+the loop reads them one place of the table at a time. Its loads are
+the simd crate's, the core's skip holding none (R-SAFE-1). The texts
+matched are those of the machine read a code at a time, as the tests
+hold the skip to it of every code value, escapes and their runs across
+a step's edges, and codes of no symbol. No format changes.
 
 #### D1365. A sort by a count shares a bound among a grouping's partitions whatever the order its nulls are written to sort in
 

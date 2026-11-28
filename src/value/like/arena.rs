@@ -79,6 +79,12 @@ impl BytesLike {
         self.0.matches(value)
     }
 
+    /// [X3.135-1986 §5.14 GR5] (RULES.md D1358) As `matches`, its pieces
+    /// between searched for by `searched`.
+    pub(crate) fn matches_by(&self, value: &[u8], searched: &super::Searched<'_>) -> bool {
+        self.0.matches_by(value, searched)
+    }
+
     /// [X3.135-1986 §5.14 GR5] (RULES.md D1253) Whether each value of
     /// the arena `text`, the `n`th ending at `ends[n]`, matches the
     /// pattern: the arena searched at once by `kernels`, of a pattern of

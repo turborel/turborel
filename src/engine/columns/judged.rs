@@ -349,7 +349,7 @@ impl Pred {
         }
         if let Conjunct::Null { not, .. } = self.conjunct {
             let (len, nulls) = shape(column)?;
-            return Some(rows(len, given).into_iter().filter(|&r| nulls.is_some_and(|n| n.get(index(r))) != not).collect());
+            return Some(rows(len, given).iter().copied().filter(|&r| nulls.is_some_and(|n| n.get(index(r))) != not).collect());
         }
         match column {
             Column::Ints(ints) => Some(self.ints(ints, given, kernels)),
@@ -429,7 +429,7 @@ impl Pred {
     /// value, `value` giving none of a null.
     fn by_values(&self, len: usize, given: Option<&[u32]>, value: impl Fn(usize) -> Option<Value>) -> Vec<u32> {
         let keeps = |r: u32| value(index(r)).map_or(self.of_null, |v| self.conjunct.matches_key(&[&v]));
-        rows(len, given).into_iter().filter(|&r| keeps(r)).collect()
+        rows(len, given).iter().copied().filter(|&r| keeps(r)).collect()
     }
 
     /// Of integers: a comparison by the kernel, its constant folded to
@@ -451,12 +451,12 @@ impl Pred {
         }
         if let Some(list) = &listed {
             let unit = |r: u32| ints.units.get(index(r)).copied().filter(|_| !ints.is_null(index(r)));
-            return rows(ints.units.len(), given).into_iter().filter(|&r| unit(r).map_or(self.of_null, |u| list.holds(u))).collect();
+            return rows(ints.units.len(), given).iter().copied().filter(|&r| unit(r).map_or(self.of_null, |u| list.holds(u))).collect();
         }
         let mut out = Vec::new();
         match bound {
             Some(Bound::Of(op, c)) => kernels.select_i64(&ints.units, (op, c), (ints.nulls.as_ref(), given), &mut out),
-            Some(Bound::All) => out.extend(rows(ints.units.len(), given).into_iter().filter(|&r| !ints.is_null(index(r)))),
+            Some(Bound::All) => out.extend(rows(ints.units.len(), given).iter().copied().filter(|&r| !ints.is_null(index(r)))),
             Some(Bound::None) => {}
             None => {
                 return self
@@ -507,7 +507,7 @@ impl Pred {
             kernels.select_codes(&coded.codes, entries.words(), (texts.nulls.as_ref(), given), &mut out);
             return Some(out);
         }
-        Some(rows(texts.len(), given).into_iter().filter(|&r| texts.get(index(r)).map_or(self.of_null, keeps)).collect())
+        Some(rows(texts.len(), given).iter().copied().filter(|&r| texts.get(index(r)).map_or(self.of_null, keeps)).collect())
     }
 }
 
@@ -571,9 +571,10 @@ fn leaf_text_keeps(conjunct: &Conjunct, order: &dyn Fn(Against<'_>) -> Option<Or
     }
 }
 
-/// The rows of a vector of `len` of `given`, or all of them.
-fn rows(len: usize, given: Option<&[u32]>) -> Vec<u32> {
-    given.map_or_else(|| rows_of(0..len), <[u32]>::to_vec)
+/// The rows of a vector of `len` of `given`, or all of them, those given
+/// borrowed, not copied (RULES.md D1357).
+fn rows(len: usize, given: Option<&[u32]>) -> Cow<'_, [u32]> {
+    given.map_or_else(|| Cow::Owned(rows_of(0..len)), Cow::Borrowed)
 }
 
 /// The rows of `column` and its nulls, if it is a vector the scan judges.

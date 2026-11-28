@@ -23,6 +23,8 @@ const PREPARED_FILE: &str = "src/engine/columns/prepared.rs";
 const BLOCKS: &str = "engine::columns::packed::blocks::tests::blocks_read_as_one_at_a_time";
 /// The unit test of chunks of decimals read back.
 const DECIMALS: &str = "engine::columns::alp::tests::chunks_of_decimals_read_back_bit_for_bit";
+/// The unit test of a chunk read as it is opened.
+const READ_AS_OPENED: &str = "engine::columns::prepared::tests::a_chunk_is_read_as_it_is_opened";
 /// The unit test of the cache over runs.
 const OPENED_ONCE: &str = "engine::columns::prepared::tests::chunks_are_opened_once_for_their_runs";
 
@@ -36,7 +38,7 @@ const WIDE_RUNS: &str = "engine::columns::prepared::tests::wide::a_wide_column_r
 const WIDE_PLACES: &str = "engine::columns::prepared::tests::wide::a_wide_column_reads_as_integers_at_positions";
 
 /// Mechanisms of the decode kernels whose removal must fail their tests.
-pub const DECODE: [Mutation; 13] = [
+pub const DECODE: [Mutation; 14] = [
     Mutation {
         name: "decode-block-spill-shift",
         package: Package::Core,
@@ -92,8 +94,8 @@ pub const DECODE: [Mutation; 13] = [
         package: Package::Core,
         breaks: "a chunk opened is never found again, so each run opens and parses it anew",
         file: PREPARED_FILE,
-        original: "if let Some(at) = kept.iter().position(|h| h.first == first) {",
-        replacement: "if let Some(at) = kept.iter().position(|h| h.first == first && h.end < first) {",
+        original: "let Some(at) = kept.iter().position(|h| h.first == first) else {",
+        replacement: "let Some(at) = kept.iter().position(|h| h.first == first && h.end < first) else {",
         integration: &[],
         unit: &[OPENED_ONCE],
     },
@@ -166,5 +168,15 @@ pub const DECODE: [Mutation; 13] = [
         replacement: "        DataType::Exact { precision, .. } => *precision < 19,\n        DataType::Approximate { .. }",
         integration: &[],
         unit: &["engine::columns::prepared::tests::wide::a_scan_judges_a_wide_column_where_it_reads_integers"],
+    },
+    Mutation {
+        name: "prepared-read-of-its-own-pin",
+        package: Package::Core,
+        breaks: "a chunk opened is read by its first run of a page asked of the pool again, where it was opened under one (RULES.md D1357)",
+        file: PREPARED_FILE,
+        original: "        let read = read(&chunk, &made);",
+        replacement: "        let read = pages.with_run(&zone.run, |again| read(&Chunk::parse(again)?, &made));",
+        integration: &[],
+        unit: &[READ_AS_OPENED],
     },
 ];

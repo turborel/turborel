@@ -47,7 +47,7 @@ pub(super) fn kept(members: &Members, ints: &Ints, given: Option<&[u32]>) -> Vec
         return kept;
     }
     let unit = |r: u32| ints.units.get(index(r)).copied().filter(|_| !ints.is_null(index(r)));
-    rows(ints.units.len(), given).into_iter().filter(|&r| unit(r).is_some_and(holds)).collect()
+    rows(ints.units.len(), given).iter().copied().filter(|&r| unit(r).is_some_and(holds)).collect()
 }
 
 // Unit tests: the rows a join's keys keep of a vector and of a group's

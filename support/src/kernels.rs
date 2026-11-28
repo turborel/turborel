@@ -20,6 +20,9 @@
     reason = "test code: a panic is a test failure, its fixtures literal (RULES.md R-TEST-4)"
 )]
 
+#[path = "kernels/skips.rs"]
+mod skips;
+
 use turborel::kernels::{DistanceTerm, Kernels, Packed};
 use turborel::storage::Mask;
 use turborel::value::CompOp;
@@ -94,6 +97,7 @@ pub fn contract(kernels: &dyn Kernels) {
     distances(kernels);
     crc32c(kernels);
     finding(kernels);
+    skips::skipping(kernels);
     utf8s(kernels);
 }
 

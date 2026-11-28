@@ -2,6 +2,7 @@
 //! (RULES.md D570): every kernel its portable body, the one level had.
 
 use turborel::hash::xxhash::{ACC_NB, Scalar, Stripe, Stripes as _, keyed};
+use turborel::kernels::portable::skip::Stops;
 use turborel::kernels::{AlpScale, DistanceTerm, Given, Packed, portable};
 use turborel::value::CompOp;
 
@@ -126,9 +127,24 @@ pub(crate) fn crc32c(_isa: Isa, register: u32, data: &[u8]) -> u32 {
     portable::crc::crc32c(register, data)
 }
 
+/// `Kernels::find_block`.
+pub(crate) fn find_block(_isa: Isa) -> usize {
+    0
+}
+
 /// `Kernels::find_bytes`.
 pub(crate) fn find_bytes(_isa: Isa, haystack: &[u8], needle: &[u8]) -> Option<usize> {
     portable::find::find_bytes(haystack, needle)
+}
+
+/// `Kernels::skip_codes`: by the portable body (RULES.md D1359).
+pub(crate) fn skip_codes(_isa: Isa, codes: &[u8], len: usize, stops: &Stops) -> (usize, bool) {
+    portable::skip::skip_codes(codes, len, stops)
+}
+
+/// `Kernels::skip_block`: none, as the skip is the portable body.
+pub(crate) fn skip_block(_isa: Isa) -> usize {
+    0
 }
 
 /// `Kernels::utf8`: by the portable body (RULES.md D1175).

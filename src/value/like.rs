@@ -31,6 +31,7 @@ use super::Value;
 use crate::error::{Code, Result, SqlState, fail_with};
 pub use arena::BytesLike;
 pub use collated::collated;
+pub use finder::Searched;
 pub use octets::OctetPattern;
 
 /// A substring specifier of a pattern, one character long.

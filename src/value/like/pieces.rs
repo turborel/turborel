@@ -18,6 +18,7 @@
 
 use super::Spec;
 use super::finder::Finder;
+use super::finder::Searched;
 
 /// The pieces of a pattern of no `_`: more than one if it has a `%`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,11 +52,22 @@ impl Pieces {
     /// [X3.135-1986 §5.14 GR5] Whether the value of the bytes `value`
     /// matches the pattern.
     pub(super) fn matches(&self, value: &[u8]) -> bool {
+        self.matches_with(value, Finder::find)
+    }
+
+    /// \[DESIGN\] (RULES.md D1358) As `matches`, each piece between
+    /// searched for by `searched`.
+    pub(super) fn matches_by(&self, value: &[u8], searched: &Searched<'_>) -> bool {
+        self.matches_with(value, |piece, rest| piece.find_by(rest, searched))
+    }
+
+    /// As `matches`, each piece between searched for by `find`.
+    fn matches_with(&self, value: &[u8], find: impl Fn(&Finder, &[u8]) -> Option<usize>) -> bool {
         let Some(last) = &self.last else { return value == self.first.as_bytes() };
         let Some(after) = value.strip_prefix(self.first.as_bytes()) else { return false };
         let Some(mut rest) = after.strip_suffix(last.as_bytes()) else { return false };
         for piece in &self.between {
-            let Some(at) = piece.find(rest) else { return false };
+            let Some(at) = find(piece, rest) else { return false };
             rest = rest.get(at.saturating_add(piece.len())..).unwrap_or_default();
         }
         true

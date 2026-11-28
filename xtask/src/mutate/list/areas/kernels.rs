@@ -2,7 +2,9 @@
 //! R-TEST-9, D570): a sum of integers that keeps its nulls' units, one
 //! that adds by the kernels past the bound where a partial sum could
 //! overflow, a gathering that drops its rows' nulls, and the vector
-//! extremes of a dense selection that take rows not picked.
+//! extremes of a dense selection that take rows not picked, and the
+//! vector skip of codes that judges a quoted code as a code or drops the
+//! quote an escape carries into the next step.
 
 use super::super::{Mutation, Package};
 
@@ -12,7 +14,7 @@ const INTS_FILE: &str = "src/functions/ints.rs";
 const FED: &str = "functions::tests::set_functions_fed_by_kernels_total_as_each";
 
 /// Mechanisms whose removal must fail the kernels' requirements.
-pub const KERNELS: [Mutation; 4] = [
+pub const KERNELS: [Mutation; 6] = [
     Mutation {
         name: "kernels-sum-nulls-kept",
         package: Package::Core,
@@ -52,5 +54,25 @@ pub const KERNELS: [Mutation; 4] = [
         replacement: "    all & !null",
         integration: &[],
         unit: &["tests::every_available_set_gives_the_portable_results"],
+    },
+    Mutation {
+        name: "simd-skip-quoted-as-codes",
+        package: Package::Simd,
+        breaks: "a quoted code is judged as a code too, so a skip stops where the machine's state stays (RULES.md D1359)",
+        file: "simd/src/x86/skip.rs",
+        original: "    let stops = ((by_code & !escapes & !quotes) | (by_quote & quotes)) & within;",
+        replacement: "    let stops = ((by_code & !escapes) | (by_quote & quotes)) & within;",
+        integration: &[],
+        unit: &["tests::every_available_set_keeps_the_contract"],
+    },
+    Mutation {
+        name: "simd-skip-carry-dropped",
+        package: Package::Simd,
+        breaks: "an escape last of a step quotes nothing of the next, a quoted octet that leaves the state skipped (RULES.md D1359)",
+        file: "simd/src/x86/skip.rs",
+        original: "    (ends ^ (escapes | carry), (ends & escapes) >> 63_u32)",
+        replacement: "    (ends ^ (escapes | carry), 0)",
+        integration: &[],
+        unit: &["tests::every_available_set_keeps_the_contract"],
     },
 ];

@@ -205,3 +205,46 @@ fn a_chunk_stored_as_it_is_is_read_in_the_pool() {
         assert!(!kept(&opened).is_empty() && kept(&opened).iter().all(|&held| held == (false, false)), "opened once and kept");
     }
 }
+
+/// The pages `pool` has been asked for, found or read.
+fn asked(pool: &BufferPool) -> u64 {
+    let counts = pool.counts();
+    counts.hits.saturating_add(counts.misses)
+}
+
+/// The pages asked of the pool as each chunk of column `c` of `group`
+/// is read through one `Prepared` by two runs in turn, each read giving
+/// the chunk's rows: of the first runs, of the second, and the chunks.
+fn asked_by_runs<S: Seal>(pool: &BufferPool, (pages, group): (&Pages<'_, S>, &Group), c: usize) -> ([u64; 2], u64) {
+    let zones = group.zones(c).unwrap().unwrap();
+    let mut prepared = Prepared::default();
+    let mut each = [0_u64; 2];
+    for zone in zones {
+        for run in &mut each {
+            let before = asked(pool);
+            let rows = prepared.with(pages, (c, zone, &TYPES[c]), |chunk, _| Ok(chunk.count)).unwrap();
+            assert_eq!(rows, usize::try_from(zone.run.rows).unwrap(), "the chunk's rows");
+            *run = run.saturating_add(asked(pool).saturating_sub(before));
+        }
+    }
+    (each, u64::try_from(zones.len()).unwrap())
+}
+
+/// Verifies: [DESIGN] RULES.md D1357: a chunk is read as it is opened,
+/// its page asked of the pool once for both. Of a group read in the pool
+/// each chunk's page is asked for once by the first run that reads it
+/// and once by the next; of one whose pages an encoding opens, once by
+/// the first and not by the next, its bytes kept. So of chunks of
+/// numbers and of texts.
+#[test]
+fn a_chunk_is_read_as_it_is_opened() {
+    let (pool, file) = file();
+    for c in [0, 2, 4] {
+        let (pages, plain) = group(&pool, file, &Plain);
+        let (each, chunks) = asked_by_runs(&pool, (&pages, &plain), c);
+        assert!(chunks > 1, "column {c}: chunks");
+        assert_eq!(each, [chunks, chunks], "column {c} in the pool: once a run");
+        let (sealed_pages, sealed) = group(&pool, file, &Flipped);
+        assert_eq!(asked_by_runs(&pool, (&sealed_pages, &sealed), c).0, [chunks, 0], "column {c} sealed: once, as opened");
+    }
+}
