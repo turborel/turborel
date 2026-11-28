@@ -22,9 +22,10 @@ fn morsel(numbers: impl Iterator<Item = i128>, first: u64) -> GroupTable {
     table
 }
 
-/// The groups of `table`, finished, each with its first row's number.
-fn rows(table: &GroupTable) -> Vec<(u64, Row)> {
-    table.finished().unwrap()
+/// The groups of `table`, finished, each with its first row's number,
+/// its row as it is shown.
+fn rows(table: &GroupTable) -> Vec<(u64, String)> {
+    table.finished().unwrap().into_iter().map(|(first, row): (u64, Row)| (first, format!("{row:?}"))).collect()
 }
 
 /// Verifies: [DESIGN] RULES.md D1326, D1113 the groups of a partition
