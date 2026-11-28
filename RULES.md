@@ -863,6 +863,7 @@ verification approach DO-178C expects (§8).
 | D1330 | A memo of codes made anew hashes its run's entries in one pass, where they are no more than the rows given |
 | D1340 | Positions asked of a chunk of runs are read along its runs where their searches would cost more |
 | D1341 | A cast of a vector of datetimes chooses its rule once, and drops a fraction by a constant |
+| D1344 | A column equal to one compared with a `?` is given the same comparison, as with a constant |
 
 ### The project
 
@@ -25872,6 +25873,28 @@ types a cast takes, to each precision, over the first and last
 instants, the ends of a day, the least and greatest words and nulls'
 slots, and the fraction to the remainder it stands for. The tests of
 D1320 still hold the vector to `cast_at` of each value.
+
+#### D1344. A column equal to one compared with a `?` is given the same comparison, as with a constant
+
+Predicate transitivity (D35, D404) gave a column equal to another the
+comparisons the other has with constants. If `a = b` and `a < 5` hold,
+so does `b < 5`, as equal values compare alike with any value
+[X3.135-1986 §5.11 GR4, GR5]. A comparison with a `?` was not passed on.
+A prepared statement is planned with its execution's values and with its
+slots, and keeps the second once the two have one shape (D45). Planned
+with values, a table equal to another by a column got that column's
+constant comparison, and its index join probed by it as its own filter
+fixed it (D761). Planned with slots it got none, and joined by the
+column. The two never had one shape, and the statement was planned at
+every execution. STOCK LEVEL's join of a district, its order lines and
+their stock is such a statement.
+
+A comparison with a `?` is now passed on as one with a constant is, by
+the same rule and no wider. The `?` has one value in an execution, so
+the comparison added is the `?` itself, its place filled once with the
+others, and no parameter is added. Two comparisons are of one value
+when their constants are identical (`Value::norm`) or their `?` is one
+place. A null makes both unknown, which is the same answer.
 
 ## 2. Project layout
 
