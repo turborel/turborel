@@ -47,7 +47,7 @@ use super::{Merging, feed, finished, fresh};
 use crate::error::Result;
 use crate::exec::batch::{Read, read_for};
 use crate::exec::group::{Spec, group_key, unpadded_keys};
-use crate::exec::table::{GroupTable, Seed};
+use crate::exec::table::{GroupTable, Made, Seed};
 use crate::exec::{Runner, broken, eval};
 use crate::logical::Expr;
 use crate::physical::parallel::{between, counted_between, crosses};
@@ -178,6 +178,35 @@ impl Outer {
     /// partitions, and no partition's table holds its row.
     pub(super) fn in_tables(&self) -> bool {
         self.read.is_some() && self.crossing.is_none()
+    }
+
+    /// \[DESIGN\] (RULES.md D1326) Whether a partition's groups of the
+    /// first may be grouped again a sub-part at a time, the second's
+    /// tables of the sub-parts then merged: it reads them as a batch in a
+    /// table, crosses no partition, and its set functions merged in any
+    /// order give what merging them in their rows' order gives.
+    pub(super) fn splits(&self) -> bool {
+        self.in_tables() && GroupTable::merged_in_any_order(&self.spec.aggs)
+    }
+
+    /// \[DESIGN\] (RULES.md D1326) The second's table of the groups of
+    /// `seconds`, the frozen second tables of a partition's sub-parts
+    /// (`second_table`), merged in their order, the first's keys hashed by
+    /// `seed`: each group's states merged and its number the least.
+    ///
+    /// # Errors
+    ///
+    /// As `Accumulator::merge`; SQLCODE -910 of no table.
+    pub(super) fn merged_seconds(&self, seconds: Vec<Made>, seed: &Seed) -> Result<GroupTable> {
+        let read = self.read.as_ref().ok_or_else(|| broken("a second grouping made in a table reads no batch"))?;
+        let seed = seed.unpadded(&read.unpadded);
+        let mut tables = seconds.into_iter();
+        let first = tables.next().ok_or_else(|| broken("a partition split into no sub-part"))?;
+        let mut table = GroupTable::thawed(first, &self.spec.aggs, &seed)?;
+        for made in tables {
+            table.absorb_whole(&made)?;
+        }
+        Ok(table)
     }
 
     /// [X3.135-1986 §5.22 GR2] The table of the groups of `first`, a

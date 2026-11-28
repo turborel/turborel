@@ -35,6 +35,7 @@
 //! gaps that double while none reduces, so data that begins to reduce is seen.
 
 mod spilled;
+mod split;
 mod wide;
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -54,7 +55,8 @@ use crate::exec::{Runner, broken};
 use crate::txn::TxId;
 use spilled::Spilled;
 pub(super) use spilled::given_of;
-use wide::{Kept, WIDE, Widen, kept_of, thawed_and_merged};
+use split::finished_wave;
+use wide::{Kept, WIDE, Widen, thawed_and_merged};
 
 /// \[DESIGN\] The rows of a morsel each of its groups stands for, on each
 /// thread, at least, for the statement's thread to merge the morsel's
@@ -559,29 +561,6 @@ fn frozen_wave(
     });
     Morsels::led(db, tx, (PARTS, degree), freeze, Some(Lead::unmetered(wide)))
         .try_fold(Some(0_usize), |sum, bytes| Ok(sum.zip(bytes?).map(|(sum, bytes)| sum.saturating_add(bytes))))
-}
-
-/// Merges the morsels of the last `wave` into each partition's groups on
-/// up to `degree` threads, a partition past `widen` groups wide and
-/// gathered into a table at the end (`wide.rs`): each partition's groups
-/// finished, with their numbers, in the order of their first rows. The run
-/// leads its reader by `wide` partitions a thread (RULES.md D1282).
-///
-/// # Errors
-///
-/// As merging or finishing a partition fails.
-fn finished_wave(
-    (grouping, frozen): (&Arc<Grouping>, &Frozen),
-    wave: Vec<Arc<Made>>,
-    (db, tx, degree): (&Db, TxId, usize),
-    (wide, widen): (usize, Widen),
-) -> Result<Vec<Run>> {
-    let (grouping, kept, wave, db_for) = (Arc::clone(grouping), Arc::clone(frozen), Arc::new(wave), db.clone());
-    let finish = Box::new(move |p: usize| {
-        let merged = thawed_and_merged(&grouping, (&kept, p), &wave, &widen)?;
-        kept_of(&grouping, merged, &Runner::new(&db_for, tx))
-    });
-    Morsels::led(db, tx, (PARTS, degree), finish, Some(Lead::unmetered(wide))).collect()
 }
 
 // Unit tests: the groups whichever morsels are handed whole (RULES.md

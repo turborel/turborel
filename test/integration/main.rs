@@ -443,6 +443,7 @@ mod spilled_rows;
 mod spilled_sorts;
 mod spilled_windows;
 mod spilling;
+mod split_pairs;
 mod standby;
 mod statement_ends;
 mod statement_statistics;

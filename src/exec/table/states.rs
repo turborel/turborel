@@ -18,6 +18,7 @@
 //! column of another table, two columns of one kind add their slots; any
 //! other pair merges the written state, as a spill's pieces are merged.
 
+mod any_order;
 mod boxed;
 mod carried;
 mod columns;

@@ -16,6 +16,7 @@ use super::states::{Sent, States};
 use super::{GroupTable, Key, Keys, Seed, narrow};
 
 mod apart;
+mod split;
 mod wide;
 mod written;
 pub(super) use apart::Placed;
