@@ -24795,12 +24795,16 @@ priced a small table's probe at a whole row, and the Expand of a graph
 pattern from a bound vertex (D147) lost to a hash join. No constant is
 added.
 
-The tests plan a join to a key of two columns given by two join columns,
-by one join column and a constant, a prefix of a key of three, and a
-table of no index, each enumerated and agreeing with the greedy order
+A unit test takes the probes of a table keyed by two columns, the first
+of one value, and finds one of both that costs less than a probe of the
+first alone (`indexed/keyed/tests.rs`). The tests plan a join to a key
+of two columns given by two join columns, by one join column and a
+constant, a prefix of a key of three, and a table of no index, each
+enumerated and agreeing with the greedy order
 (`test/integration/join_enumeration.rs`). The stock level query, written
 with the district in its join, probes the stock by its key and learns one
-plan whatever its threshold (`test/integration/tpcc_plans.rs`).
+plan whatever its threshold (`test/integration/tpcc_plans.rs`), with the
+comparisons a `?` passes on (D1344).
 
 #### D1298. A dictionary chunk's entries are made text the first time a run asks for its rows as text, not when the chunk is opened
 

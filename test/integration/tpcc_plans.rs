@@ -445,17 +445,17 @@ const SLEV_JOINED: &str = "CREATE PROCEDURE SLEV_JOINED (IN ST_W_ID INTEGER, IN 
         AND S_W_ID = OL_W_ID AND S_I_ID = OL_I_ID AND S_QUANTITY < THRESHOLD;
     END";
 
-/// Verifies: [DESIGN] RULES.md D1297, D414: STOCK LEVEL's join of the
+/// Verifies: [DESIGN] RULES.md D1297, D1344, D414: STOCK LEVEL's join of the
 /// district, its order lines and their stock, as the newer procedure set
 /// writes it, probes STOCK by its whole key, planned with its values and
 /// with its slots alike, so it learns one plan and plans nothing once it
 /// has, whatever its threshold.
 ///
-/// Regression test (R-TEST-7): a probe of STOCK was priced as a probe of
-/// its warehouse alone, a column of one value, so of every row of STOCK.
-/// The plan made with its values hashed a scan of STOCK and the one with
-/// its slots probed it, and the two never agreed, so it was planned at
-/// every CALL.
+/// Regression test (R-TEST-7): the plan made with its slots lacked the
+/// order lines' comparisons with the `?`s its values plan had, and a probe
+/// of STOCK was priced as a probe of its warehouse alone, a column of one
+/// value, so of every row of STOCK. The two plans never agreed, so it was
+/// planned at every CALL.
 #[test]
 fn stock_level_joined_learns_one_plan_whatever_its_threshold() {
     let (_db, s) = loaded();

@@ -56,3 +56,6 @@ pub(super) fn joint(known: &Known<'_>, probed: &[usize], rows: f64) -> f64 {
     };
     known.stats.and_then(|s| s.group_distinct(probed)).unwrap_or_else(product).max(1.0_f64)
 }
+
+#[cfg(test)]
+mod tests;

@@ -176,11 +176,8 @@ pub const JOINS: [Mutation; 16] = [
         file: "src/physical/indexed/keyed.rs",
         original: "probes.extend((2..=run.len())",
         replacement: "probes.extend((2..2)",
-        integration: &[
-            "join_enumeration::an_index_join_is_priced_by_as_much_of_the_key_as_it_covers",
-            "tpcc_plans::stock_level_joined_learns_one_plan_whatever_its_threshold",
-        ],
-        unit: &[],
+        integration: &[],
+        unit: &["physical::indexed::keyed::tests::a_key_of_two_columns_is_probed_by_both_at_once"],
     },
     Mutation {
         name: "joins-one-column-guess-capped",

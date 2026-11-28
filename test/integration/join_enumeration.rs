@@ -286,10 +286,6 @@ fn keyed_parts() -> Database {
 /// not every row of the maker; the prices, of no index, are hashed. The
 /// joins are of three relations, so enumerated, and their rows are the
 /// greedy order's.
-///
-/// Regression test (R-TEST-7): a probe of a key of two columns was priced
-/// as a probe of its first alone, a column of one value, so of every row
-/// of the table, and each of these joins hashed a scan of it.
 #[test]
 fn an_index_join_is_priced_by_as_much_of_the_key_as_it_covers() {
     let db = keyed_parts();
