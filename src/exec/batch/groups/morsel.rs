@@ -207,7 +207,7 @@ fn written_state(state: &dyn Accumulator) -> Option<Vec<u8>> {
 /// repeats the one before it, every row's key is hashed a vector at a
 /// time, as of a batch that tells no run. The table counts the rows
 /// looked up (RULES.md D1325).
-fn hashed(
+pub(super) fn hashed(
     table: &mut GroupTable,
     (batch, at, rows): (&Batch, &[usize], Option<&[u32]>),
     (number, seed, runner): (u64, &Seed, &Runner),

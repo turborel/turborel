@@ -34,6 +34,7 @@
 //! where the tables followed runs, and a morsel now and then still makes a table, at
 //! gaps that double while none reduces, so data that begins to reduce is seen.
 
+mod sided;
 mod spilled;
 mod split;
 mod wide;
@@ -62,7 +63,7 @@ use wide::{Kept, WIDE, Widen, fine_of, thawed_and_merged};
 /// table itself: merging a group costs about what grouping a row or two
 /// does, so the statement's thread merges a morsel's groups in the time the
 /// threads group the rows of the next morsel each.
-const DIRECT_ROWS: usize = 2;
+pub(super) const DIRECT_ROWS: usize = 2;
 
 /// Whether a morsel of `groups` groups made of `taken` rows on one of
 /// `degree` threads is handed whole to the statement's thread: its groups
@@ -230,6 +231,8 @@ struct Waves<'a> {
     /// Whether morsels are still handed whole, and the groups the table
     /// they are merged into may hold while they are.
     whole: (Arc<AtomicBool>, usize),
+    /// The bytes of a pair's side charged to the grant (RULES.md D1324).
+    side_bytes: usize,
     how: &'a How,
 }
 
@@ -282,7 +285,7 @@ pub(super) fn waved_as(
             Handed::Whole(made) => waves.direct(&made)?,
             Handed::Parted(made) => waves.flushed()? && waves.parted(made)?,
         };
-        if !held {
+        if !held || !waves.side_held()? {
             return Ok(Held::GaveWay);
         }
     }
@@ -307,7 +310,8 @@ fn grouped(
     Box::new(move |m: usize| {
         let runner = Runner::new(&db_for, tx);
         let read = making.read.as_ref().ok_or_else(|| broken("a grouping by batch reads no batch"))?;
-        let batches = pipeline.morsel_kept(m, (&db_for, tx))?;
+        // Of a pair, the first morsel as its probe read it, and its side fed (RULES.md D1324).
+        let batches = making.morsel_batches(&pipeline, m, (&db_for, tx), &runner)?;
         let apart = ungrouped.map_or_else(|| reduction.apart(m), |names| names(m).then_some(true));
         let expected = room.load(Ordering::Relaxed);
         let asked = (&runner, first_of(&making, m), &making.seed);
@@ -348,6 +352,7 @@ impl<'a> Waves<'a> {
             direct_bytes: 0,
             spilled: None,
             whole: (whole, run.0.settings.count(crate::settings::EXECUTOR_MORSEL_ROWS).max(1)),
+            side_bytes: 0,
             how,
         }
     }
