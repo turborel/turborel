@@ -29,13 +29,16 @@ use crate::logical::{Most, SortKey};
 use crate::storage::bound::{Bound, rescaled_bound};
 use crate::storage::{BATCH_ROWS, Column, Condition, Conjunct, Sel, Threshold};
 
-/// \[DESIGN\] (RULES.md D1338) The bound of the first of `keys`, a
-/// sort's own, that the partitions share of its first `most` rows, not
-/// yet set: of a key whose nulls sort last, as a bound says nothing of
-/// nulls, and of no more rows than a batch holds, as a sort run in
-/// parallel shares one (`sort::topped_of`, RULES.md D379, D1241).
-pub(super) fn shared(keys: &[SortKey], most: usize) -> Option<Arc<Threshold>> {
-    let (_, alone) = topped_of(keys, Most { rows: most, ties: false }, None);
+/// \[DESIGN\] (RULES.md D1338, D1365) The bound of the first of `keys`,
+/// a sort's own, that the partitions share of its first `most` rows,
+/// not yet set: of a key whose nulls sort last, as a bound says nothing
+/// of nulls, or of a key `never_null`, whose results hold no null to
+/// sort first or last, and of no more rows than a batch holds, as a
+/// sort run in parallel shares one (`sort::topped_of`, RULES.md D379,
+/// D1241).
+pub(super) fn shared(keys: &[SortKey], most: usize, never_null: bool) -> Option<Arc<Threshold>> {
+    let first = keys.first().map(|key| SortKey { nulls_first: key.nulls_first && !never_null, ..*key });
+    let (_, alone) = topped_of(first.as_slice(), Most { rows: most, ties: false }, None);
     alone.filter(|_| (1..=BATCH_ROWS).contains(&most)).map(|bound| Arc::new(bound.among(most)))
 }
 

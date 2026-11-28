@@ -1,5 +1,6 @@
 //! Unit tests of a pair's first rows taken of one partition (RULES.md
-//! D1281).
+//! D1281), and of the sorts that share a bound among partitions
+//! (D1365).
 
 use super::super::grouping_of;
 use super::*;
@@ -57,4 +58,36 @@ fn a_pairs_first_rows_of_groups_out_of_order_are_those_of_the_groups_in_order() 
     let out_of_order = table_of(&[5, 2, 4, 6, 3, 1, 0]);
     assert!(!out_of_order.in_order());
     assert_eq!(format!("{:?}", top.of_part(&grouping, out_of_order, &runner).unwrap()), expected, "of the second's groups made of rows");
+}
+
+/// Verifies: [DESIGN] (RULES.md D1365, D1338) the partitions of a
+/// grouping share a bound of a sort by a count, descending as written,
+/// whose nulls would sort first, as a count is never null, and by a
+/// count ascending, whose nulls sort last. A sort by a sum descending,
+/// whose result may be null, is given none, nor is a sort by a grouping
+/// column. A bound shared is raised as a statement's partitions raise it.
+#[test]
+fn a_sort_by_a_count_shares_a_bound_whatever_the_order_of_nulls() {
+    let db = Database::new();
+    db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (G INTEGER NOT NULL, N INTEGER)").unwrap();
+    let a = db.session("A");
+    let (st, optimized) = a.optimized("SELECT G, COUNT(*), SUM(N) FROM T GROUP BY G").unwrap();
+    let planned = PhysicalPlanner::new(&st).plan(&optimized);
+    let grouping = if let Plan::Project { input, .. } = planned { *input } else { planned };
+    let grouping = if let Plan::Parallel(part) = grouping { part.input } else { grouping };
+    let part = Plan::Parallel(Box::new(Parallel { degree: 2, input: grouping }));
+    let run = Db::of(&st);
+    let shares = |column: usize, descending: bool| {
+        let key = [SortKey::new(column, crate::value::SortOrder::of(descending, None))];
+        let (top, _, _) = Top::of((&key, Most { rows: 3, ties: false }), &part, (&run, NO_TRANSACTION)).expect("first rows");
+        top.bound.clone()
+    };
+    let by_count = shares(1, true).expect("a bound of a count descending");
+    assert!(shares(1, false).is_some(), "a bound of a count ascending");
+    assert!(shares(2, true).is_none(), "a bound of a sum descending");
+    assert!(shares(0, true).is_none(), "a bound of a grouping column");
+    for count in [5, 9, 7, 2] {
+        by_count.offer(&whole(count));
+    }
+    assert_eq!(by_count.bound(), Some(whole(5)), "the third greatest count offered");
 }
