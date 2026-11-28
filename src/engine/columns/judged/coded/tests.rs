@@ -426,8 +426,9 @@ impl Kernels for Counted {
 /// Verifies: [X3.135-1986 §5.14 GR4, GR5] (RULES.md D1358) a LIKE and a
 /// NOT LIKE judged of a chunk kept as written, a row at a time, search
 /// each text for the pattern's piece between two `%`s by the kernels
-/// they are given, and keep the rows whose text the predicate is true
-/// of and no null: of a dictionary's chunk and of one not compressed.
+/// they are given, but a text too short to take a step of their search,
+/// and keep the rows whose text the predicate is true of and no null:
+/// of a dictionary's chunk and of one not compressed.
 #[test]
 fn a_rows_text_is_searched_by_the_kernels_given() {
     for (what, compress) in [("a dictionary", true), ("not compressed", false)] {
@@ -442,7 +443,9 @@ fn a_rows_text_is_searched_by_the_kernels_given() {
             assert_eq!(liked_of(&chunk, (0, (&green, &kernels), &mut stepped), (0, 0), &these, &mut out), Some(()));
             assert_eq!(out, kept_of(&green, &these, word), "{what}, NOT {not}");
             let searched = kernels.0.load(std::sync::atomic::Ordering::Relaxed);
-            assert_eq!(searched, these.iter().filter(|&&r| !r.is_multiple_of(19)).count(), "{what}: each text not null searched");
+            // A text shorter than the piece less one is searched by no kernels.
+            let long = |r: &&u32| if let Value::Char(s) = word(**r) { s.len() >= 4 } else { false };
+            assert_eq!(searched, these.iter().filter(long).count(), "{what}: each text not null and long enough searched");
         }
     }
 }
