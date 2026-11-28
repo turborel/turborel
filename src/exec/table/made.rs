@@ -41,11 +41,14 @@ fn part_of(hash: u64, parts: usize) -> usize {
 /// million rows takes five to seven. Eight name 256 sub-parts, enough for
 /// a partition of four million groups and entries in a wave, and the
 /// counts of a Made's 64 partitions by them are 16,385 words, a
-/// sixteenth of a second-level cache of a mebibyte.
+/// sixteenth of a second-level cache of a mebibyte. A sub-part named by
+/// more bits lies whole within one of these, so a partition split finer
+/// still reads a sub-part's entries of a Made from a stretch that holds
+/// those of its few siblings alone.
 pub(in crate::exec) const FINE: u32 = 8;
 
 /// \[DESIGN\] (RULES.md D1405) The bits, at most `fine`, a Made of
-/// `groups` groups among `parts` partitions orders each partition's by:
+/// `groups` groups among `parts` partitions orders each partition's by,
 /// none past those that leave a group or more a bucket, as more would
 /// order nothing further.
 fn fine_bits(groups: usize, parts: usize, fine: u32) -> u32 {
@@ -53,8 +56,9 @@ fn fine_bits(groups: usize, parts: usize, fine: u32) -> u32 {
 }
 
 /// \[DESIGN\] (RULES.md D1110, D1405) Where each bucket's groups of
-/// hashes `by` begin, and the last's end: of each of `parts` partitions,
-/// a bucket each sub-part `fine` bits below it name, in their order.
+/// hashes `by` begin, and the last's end, a bucket for each sub-part
+/// that `fine` bits below a partition name, of each of `parts`
+/// partitions in their order.
 fn bucket_starts(by: &[u64], parts: usize, fine: u32) -> Vec<u32> {
     let mut starts = vec![0_u32; parts.checked_shl(fine).unwrap_or(parts).saturating_add(1)];
     for &hash in by {
@@ -149,6 +153,7 @@ impl GroupTable {
     /// # Errors
     ///
     /// SQLCODE -910 if an accumulator writes no state.
+    #[cfg(test)]
     pub(in crate::exec) fn made(self, parts: usize, lanes: &[usize]) -> Result<Made> {
         self.made_by(parts, lanes, 0)
     }
