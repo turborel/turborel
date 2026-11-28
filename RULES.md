@@ -25779,8 +25779,8 @@ portable search, as both find the same first place. No format changes.
 D1251 steps a LIKE's machine over texts coded by symbols a code at a
 time, each code one place of the table of steps. In most of a text the
 machine stays in its start, as few symbols end with a start of the
-first piece searched for, and a profile of a LIKE over web addresses put
-a fifth of a query in that loop, a dozen instructions a code.
+first piece searched for, so most of that loop reads codes that change
+nothing.
 
 The runs of the start are now skipped as Pop, Riedl and Neumann,
 "Compression-Aware LIKE" (DaMoN 2026), §4.5, skip the codes a machine
@@ -25803,11 +25803,12 @@ number tuned to a data set.
 
 D1355, withdrawn, asked of each code in plain code whether it left the
 state, which cost as much as the step it saved. A step of the skip
-costs about twenty instructions for 64 codes, so it is cheaper than the
-codes it passes over from the second code on. The texts matched are
-those of the machine read a code at a time, as the tests hold the skip
-to it of every code value, escapes and their runs across a step's
-edges, and codes of no symbol. No format changes.
+judges 64 codes by a few table look-ups and masks of a vector, where
+the loop reads them one place of the table at a time. Its loads are
+the simd crate's, the core's skip holding none (R-SAFE-1). The texts
+matched are those of the machine read a code at a time, as the tests
+hold the skip to it of every code value, escapes and their runs across
+a step's edges, and codes of no symbol. No format changes.
 
 ## 2. Project layout
 
