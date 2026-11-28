@@ -9,7 +9,7 @@
 //! (RULES.md D1287).
 
 use super::super::packed::{get, unpack_words};
-use super::{Body, FRAMED, WORD, between, integer};
+use super::{Body, FRAMED, WORD, integer};
 use crate::kernels::Kernels;
 
 /// \[DESIGN\] (RULES.md D1287) The bytes of a field of an exact number of
@@ -118,11 +118,22 @@ impl Body<'_> {
 
     /// Of a dictionary, each entry as an integer (`narrowed`), in order:
     /// none if it is not a dictionary, or an entry is not an integer's
-    /// field, or passes 64 bits.
+    /// field, or passes 64 bits. Its offsets are read in one pass, each
+    /// entry ending where the next begins, and the words are held by one
+    /// allocation of the entries' count, as a collection into an option
+    /// would grow its vector by doubling, not knowing how many it holds.
     pub(in crate::engine::columns) fn entry_words(&self) -> Option<Vec<i64>> {
         let Body::Dictionary { offsets, entries, .. } = self else { return None };
-        let count = offsets.len().checked_div(WORD)?.checked_sub(1)?;
-        (0..count).map(|e| between(offsets, e).and_then(|(a, b)| entries.get(a..b)).and_then(narrowed)).collect()
+        let starts = offsets.as_chunks::<WORD>().0;
+        let mut words = Vec::with_capacity(starts.len().saturating_sub(1));
+        let mut ends = starts.iter().map(|start| usize::try_from(u32::from_le_bytes(*start)).ok());
+        let mut from = ends.next()??;
+        for to in ends {
+            let to = to?;
+            words.push(entries.get(from..to).and_then(narrowed)?);
+            from = to;
+        }
+        Some(words)
     }
 }
 
@@ -172,3 +183,6 @@ fn unframed(
     }
     Some(())
 }
+
+#[cfg(test)]
+mod tests;
