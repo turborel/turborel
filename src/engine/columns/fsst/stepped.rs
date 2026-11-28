@@ -99,37 +99,45 @@ impl Steps {
     /// the pattern: none if a code is of no symbol, or they end in an
     /// escape, before the text is known to match or not.
     pub(in crate::engine::columns) fn matches(&self, codes: &[u8]) -> Option<bool> {
-        let (mut state, mut quoted) = (START, false);
-        let (mut at, mut single) = (0_usize, 0_usize);
-        'text: while state < self.settled {
+        let (mut state, mut quoted, mut at) = (START, false, 0_usize);
+        while state < self.settled {
             let row = self.after.get(usize::from(state))?;
-            // A run of codes that leave the state as it is, a block at a
-            // time while one stays, else the block's codes one by one.
-            loop {
-                if single == 0 {
-                    let block = codes.get(at..at.saturating_add(BLOCK));
-                    if block.is_some_and(|block| stays(row, state, quoted, block)) {
-                        (at, quoted) = (at.saturating_add(BLOCK), block.and_then(<[u8]>::last) == Some(&ESCAPE));
-                        continue;
-                    }
-                    single = BLOCK;
-                }
-                let Some(&octet) = codes.get(at) else { break 'text };
-                (at, single) = (at.saturating_add(1), single.saturating_sub(1));
-                let half = if quoted { OCTETS } else { 0 };
-                let next = row.get(half | usize::from(octet)).copied()?;
-                quoted = !quoted && octet == ESCAPE;
-                if next != state {
-                    (state, single) = (next, 0);
-                    break;
-                }
-            }
+            let Some(next) = run(row, state, codes, (&mut at, &mut quoted))? else { break };
+            state = next;
         }
         // Read to their end, they may not end in an escape.
         if state == self.malformed || (state < self.settled && quoted) {
             return None;
         }
         Some(state == self.accept)
+    }
+}
+
+/// Reads `codes` from `at` while they leave `state`, whose row is
+/// `row`, as it is, a block at a time while one stays, else the block's
+/// codes one by one, `quoted` saying whether the code at `at` is quoted,
+/// both kept up as the codes are read. Gives the state the first code
+/// that changes it steps to, none if the codes end first, and none of
+/// both if a code's place is not in the row.
+fn run(row: &[u8; ROW], state: u8, codes: &[u8], (at, quoted): (&mut usize, &mut bool)) -> Option<Option<u8>> {
+    let mut single = 0_usize;
+    loop {
+        if single == 0 {
+            let block = codes.get(*at..at.saturating_add(BLOCK));
+            if block.is_some_and(|block| stays(row, state, *quoted, block)) {
+                (*at, *quoted) = (at.saturating_add(BLOCK), block.and_then(<[u8]>::last) == Some(&ESCAPE));
+                continue;
+            }
+            single = BLOCK;
+        }
+        let Some(&octet) = codes.get(*at) else { return Some(None) };
+        (*at, single) = (at.saturating_add(1), single.saturating_sub(1));
+        let half = if *quoted { OCTETS } else { 0 };
+        let next = row.get(half | usize::from(octet)).copied()?;
+        *quoted = !*quoted && octet == ESCAPE;
+        if next != state {
+            return Some(Some(next));
+        }
     }
 }
 
