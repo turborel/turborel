@@ -99,8 +99,10 @@ pub(super) fn finished_wave(
     (db, tx, degree): (&Db, TxId, usize),
     (wide, widen): (usize, Widen),
 ) -> Result<Vec<Run>> {
-    let splits = grouping.outer.as_ref().is_some_and(Outer::splits);
-    let units = Arc::new(units(&held_of(frozen, &wave, splits), degree));
+    if !grouping.outer.as_ref().is_some_and(Outer::splits) {
+        return whole_wave((grouping, frozen), wave, (db, tx, degree), (wide, widen));
+    }
+    let units = Arc::new(units(&held_of(frozen, &wave), degree));
     let taken = Arc::new(taken_of(frozen, &units));
     let (grouping_for, kept, wave, db_for) = (Arc::clone(grouping), Arc::clone(frozen), Arc::new(wave), db.clone());
     let (units_for, taken_for, wave_for) = (Arc::clone(&units), Arc::clone(&taken), Arc::clone(&wave));
@@ -118,16 +120,36 @@ pub(super) fn finished_wave(
     gathered(grouping, (&units, pieces), (&taken, &wave), &Runner::new(db, tx))
 }
 
+/// As `finished_wave`, each partition one unit, of a grouping no
+/// partition of which is split.
+///
+/// # Errors
+///
+/// As merging or finishing a partition fails.
+fn whole_wave(
+    (grouping, frozen): (&Arc<Grouping>, &Frozen),
+    wave: Vec<Arc<Made>>,
+    (db, tx, degree): (&Db, TxId, usize),
+    (wide, widen): (usize, Widen),
+) -> Result<Vec<Run>> {
+    let (grouping, kept, wave, db_for) = (Arc::clone(grouping), Arc::clone(frozen), Arc::new(wave), db.clone());
+    let finish = Box::new(move |p: usize| {
+        let merged = thawed_and_merged(&grouping, (&kept, p), &wave, &widen)?;
+        kept_of(&grouping, merged, &Runner::new(&db_for, tx))
+    });
+    Morsels::led(db, tx, (PARTS, degree), finish, Some(Lead::unmetered(wide))).collect()
+}
+
 /// The groups each partition holds frozen and is handed by `wave`, and
-/// whether it may be split: if `splits`, and its groups are a table's.
-fn held_of(frozen: &Frozen, wave: &[Arc<Made>], splits: bool) -> Vec<(usize, bool)> {
+/// whether it may be split: if its groups are a table's.
+fn held_of(frozen: &Frozen, wave: &[Arc<Made>]) -> Vec<(usize, bool)> {
     let held = |p: usize| {
         let handed = wave.iter().fold(0_usize, |sum, made| sum.saturating_add(made.groups_of(p)));
         let slot = frozen.get(p).map(|slot| slot.lock().unwrap_or_else(PoisonError::into_inner));
         match slot.as_deref() {
-            Some(Some(Kept::Table(made))) => (handed.saturating_add(made.groups()), splits),
+            Some(Some(Kept::Table(made))) => (handed.saturating_add(made.groups()), true),
             Some(Some(Kept::Wide(_))) => (handed, false),
-            Some(None) | None => (handed, splits),
+            Some(None) | None => (handed, true),
         }
     };
     (0..PARTS).map(held).collect()
