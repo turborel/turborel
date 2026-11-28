@@ -136,6 +136,16 @@ impl Frame {
 }
 
 impl BufferPool {
+    /// \[DESIGN\] (RULES.md D1329) Whether `key`'s hint names a frame
+    /// that holds the page now, read with no latch and no lock, nothing
+    /// counted and the eviction policy told nothing. It is a guess, as
+    /// the frame may be taken for another page the moment after, or its
+    /// key read while it is being set: enough for read-ahead, which is
+    /// advice, and for nothing that reads the page.
+    pub(super) fn hinted(&self, key: Key) -> bool {
+        self.hints.frame_of(key).and_then(|index| self.frames.get(index)).is_some_and(|frame| frame.key() == Some(key))
+    }
+
     /// The frame holding page `key`, pinned, if its hint finds it at once,
     /// holding the page and not filling: the pin taken under its latch
     /// held shared, which is then let go (RULES.md D854). The eviction
