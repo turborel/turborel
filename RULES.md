@@ -853,6 +853,8 @@ verification approach DO-178C expects (§8).
 | D1314 | The listing of a table's bytes holds none of the headers it reads |
 | D1316 | A run's texts have codes once one of its chunks shares entries among its rows, whatever the others' encodings, and never more entries than rows |
 | D1320 | A field or a cast of datetimes is computed over a vector's microseconds |
+| D1321 | An older row version lost is told with what the store knew |
+| D1322 | An index filled beside writers reads no version before its table's last collection |
 | D1323 | A grouping looks up the first row alone of rows of one key that come one after another |
 
 ### The project
@@ -25429,6 +25431,57 @@ second, so none is among them. An integration test holds queries of
 both engines, in sessions of three displacements, to the rows they give
 a row at a time.
 
+#### D1321. An older row version lost is told with what the store knew
+
+The undo store's error for an older row version it does not hold
+(SQLCODE -916) gave the position alone. When it is seen once in a
+suite of thousands, as a reader that went back past every committed
+version of its row, that position cannot say whether the reader's
+snapshot was old, whether a maker's status read it as open, or whether
+collection released the position early.
+
+So the read that fails adds what the store knew to the message
+(`rows/mvcc/gone.rs`). It names who went back, which is a reader with
+its transaction and snapshot, the validation or the undo of a
+transaction's change, collection, or the fill of an index with the
+horizon and the commit it reads through. It lists the versions walked
+from where the walk began, at most eight, each with its position and its
+maker as written and as its transaction's status reads it, up to the
+position not found. It gives the oldest position still pinned, the
+position the log's last truncation kept it from, and the latest
+snapshot and horizon the store's tables were told of. A walk that began
+at a version read from the undo store starts the list there. Collection
+and the undo of a change start it at the row's newest version as the
+tree holds it then.
+
+The message is built only once a read has failed, so a read that
+succeeds does no more than before. It holds positions, transaction ids
+and timestamps, and never a value of the row, so it can be quoted from
+a log as it is.
+
+#### D1322. An index filled beside writers reads no version before its table's last collection
+
+An index built beside writers (D27, D443) is filled from the table's
+versions, read outside any transaction. It is given an entry for each
+version a reader at or after a horizon may still read, and the fill read
+that horizon from the clock as it began. The build collects its table
+just before (D920). A transaction beginning, or moving to its next
+snapshot, holds its stripe's oldest at 0 until its snapshot is taken, so
+that no horizon read meanwhile passes it. A horizon read in that window
+is 0, and one read just after a begin that took the durable timestamp
+before the build's collection can be below that collection's too. The
+fill took every version committed after it for one a reader may read,
+went back past them to versions the collection had released, and CREATE
+INDEX failed (SQLCODE -916). It was seen once in some ten thousand runs
+of a build beside updates.
+
+The walk of a table's versions now raises the horizon it is given to the
+latest one the table was collected at (`RowTable::versions_as_of`), as
+a maintenance pass's reads do (`RowTable::unpinned`). Every version a
+reader could read before it is collected, and collection has reported
+each removed, so the index needs no entry for it. The clock keeps its 0,
+which only makes a collection collect less. A scan's pruning of index
+entries keeps the highest horizon it has read, not the last.
 #### D1323. A grouping looks up the first row alone of rows of one key that come one after another
 
 A table of groups took every row by its key's hash and a probe of its
