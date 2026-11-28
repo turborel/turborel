@@ -70,7 +70,7 @@ mod tests {
     use crate::engine::columns::group::{Run, Zone};
 
     fn zone(first: u32, rows: u32, page: u64) -> Zone {
-        Zone { run: Run::whole(first, rows, PageId(page)), nulls: 0, bounds: None, parts: Vec::new() }
+        Zone { run: Run::whole(first, rows, PageId(page)), nulls: 0, bounds: None, parts: Vec::new(), table: None }
     }
 
     /// Verifies: [DESIGN] RULES.md D30, D31: a group's scan asks for the

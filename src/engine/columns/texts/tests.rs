@@ -17,7 +17,7 @@ const INTEGER: DataType = DataType::Exact { precision: 9, scale: 0, spelled: Spe
 /// the encoding `kind`.
 fn chunk_of(t: &DataType, values: &[Value], (compress, kind): (bool, u8)) -> Vec<u8> {
     let fields = Fields::of(t, values.iter().cloned()).unwrap();
-    let bytes = fields.chunk(t, 0, (fields.len(), compress)).unwrap();
+    let bytes = fields.alone(t, 0, (fields.len(), compress)).unwrap();
     assert_eq!(bytes[0], kind, "the encoding chosen");
     bytes
 }

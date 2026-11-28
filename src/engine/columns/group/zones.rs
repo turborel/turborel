@@ -59,7 +59,7 @@ pub(super) fn zone_of<C: Column + ?Sized>(column: &C, run: Run) -> Zone {
             Part { nulls: part_nulls, bounds: part_bounds, filter: None, imprint: None, sketch: None }
         })
         .collect();
-    Zone { run, nulls, bounds, parts }
+    Zone { run, nulls, bounds, parts, table: None }
 }
 
 /// Writes a Bloom filter of each part of `zones`, of its column `column`,

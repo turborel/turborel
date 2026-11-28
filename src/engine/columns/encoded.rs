@@ -14,8 +14,8 @@
 //!              (`runs.rs`)
 //! ALP:         approximate numbers as decimals, a frame of reference of
 //!              each one's digits and exceptions (`alp.rs`)
-//! FSST:        texts, each as codes of a table of their common substrings
-//!              (`fsst.rs`)
+//! FSST:        texts, each as codes of their group's table of their common
+//!              substrings (`fsst.rs`)
 //! DICTIONARY:  bits u8, its high bit set if the entries are in order as
 //!              strings compare (`SORTED`) | entries u32 | (entries + 1) ×
 //!              u32, where each entry begins and the last ends | the
@@ -34,7 +34,7 @@ mod words;
 
 use super::alp::{Alp, Factors, Trials};
 use super::fields::Cells;
-use super::fsst::{Coded, Symbols, Table};
+use super::fsst::{Coded, MARK, Table, Tables};
 use super::packed::{bits_for, get, pack, packed_len};
 use super::runs::{Runs, Unpacked, runs_len};
 use super::{HEADER, WORD, corrupt, nulls_len, read_word, too_large, word};
@@ -102,6 +102,10 @@ pub(super) struct Sizer<'f> {
     alp: Option<Trials>,
     /// Of texts, the table of symbols chosen, and the bytes of their codes.
     fsst: Option<(&'f Table, usize)>,
+    /// Of texts, the table a chunk would have held in itself, and the
+    /// bytes of their codes by it, which the chunk is priced by (RULES.md
+    /// D1342).
+    priced: Option<(&'f Table, usize)>,
 }
 
 fn integer(field: &[u8]) -> Option<i64> {
@@ -110,9 +114,10 @@ fn integer(field: &[u8]) -> Option<i64> {
 
 impl<'f> Sizer<'f> {
     /// No values yet, of fields of `width` if the type has one, of
-    /// approximate numbers if `floats`, of texts `table` encodes if given;
-    /// encoded plain only, unless `compress`.
-    pub(super) fn new(width: Option<usize>, (compress, floats): (bool, bool), table: Option<&'f Table>) -> Sizer<'f> {
+    /// approximate numbers if `floats`, of texts the first of `tables`
+    /// encodes if given, priced by the second; encoded plain only, unless
+    /// `compress`.
+    pub(super) fn new(width: Option<usize>, (compress, floats): (bool, bool), tables: Option<(&'f Table, &'f Table)>) -> Sizer<'f> {
         Sizer {
             count: 0,
             compress,
@@ -127,7 +132,8 @@ impl<'f> Sizer<'f> {
             entries: Xxh3Map::default(),
             entry_bytes: 0,
             alp: (floats && compress && width == Some(FRAMED)).then(Trials::default),
-            fsst: table.filter(|_| compress).map(|t| (t, 0)),
+            fsst: tables.filter(|_| compress).map(|(t, _)| (t, 0)),
+            priced: tables.filter(|_| compress).map(|(_, t)| (t, 0)),
         }
     }
 
@@ -143,7 +149,7 @@ impl<'f> Sizer<'f> {
         if let Some(alp) = &mut self.alp {
             alp.add(f);
         }
-        if let Some((table, bytes)) = &mut self.fsst {
+        for (table, bytes) in self.fsst.iter_mut().chain(self.priced.iter_mut()) {
             *bytes = bytes.saturating_add(table.encoded_len(f));
         }
         self.varying = self.varying.saturating_add(f.len());
@@ -171,7 +177,9 @@ impl<'f> Sizer<'f> {
         }
     }
 
-    /// The encoding that takes the fewest bytes, and how many.
+    /// The encoding that takes the fewest bytes, and how many: of texts
+    /// coded by symbols, the fewest by the price a chunk of them would
+    /// take with a table of its own (RULES.md D1342).
     pub(super) fn best(&self) -> (Plan, usize) {
         let base = HEADER.saturating_add(nulls_len(self.count));
         let plain = match self.width {
@@ -182,40 +190,52 @@ impl<'f> Sizer<'f> {
             return plain;
         }
         // [DESIGN] RULES.md D1144: the least kept as each is found, the first of the least as before, no list made.
-        let mut fewest = plain;
-        let mut found = |plan: (Plan, usize)| {
-            if plan.1 < fewest.1 {
-                fewest = plan;
+        // Each is kept by its price and the bytes it takes, which differ only of texts coded by symbols (D1342).
+        let mut fewest = (plain.0, plain.1, plain.1);
+        let mut found = |(plan, price, bytes): (Plan, usize, usize)| {
+            if price < fewest.1 {
+                fewest = (plan, price, bytes);
             }
         };
+        let alike = |(plan, bytes): (Plan, usize)| (plan, bytes, bytes);
         if self.same {
-            found((Plan::Constant, base.saturating_add(WORD).saturating_add(self.first.map_or(0, <[u8]>::len))));
+            found(alike((Plan::Constant, base.saturating_add(WORD).saturating_add(self.first.map_or(0, <[u8]>::len)))));
         }
         // One value throughout is a constant, though a frame of no bits
         // takes a few bytes fewer.
         if let (true, false, Some((lo, hi))) = (self.framed, self.same, self.range) {
             let bits = bits_for(u64::try_from(i128::from(hi).saturating_sub(i128::from(lo))).unwrap_or(u64::MAX));
             let packed = packed_len(self.count, bits).unwrap_or(usize::MAX);
-            found((Plan::Frame(lo, bits), base.saturating_add(1 + FRAMED).saturating_add(packed)));
+            found(alike((Plan::Frame(lo, bits), base.saturating_add(1 + FRAMED).saturating_add(packed))));
             let runs = runs_len((self.count, self.runs, bits)).unwrap_or(usize::MAX);
-            found((Plan::Runs(lo, bits), base.saturating_add(runs)));
+            found(alike((Plan::Runs(lo, bits), base.saturating_add(runs))));
         }
         if let Some(((factors, least, bits), bytes)) = self.alp.as_ref().and_then(|a| a.best(self.count)) {
-            found((Plan::Alp(factors, least, bits), base.saturating_add(bytes)));
+            found(alike((Plan::Alp(factors, least, bits), base.saturating_add(bytes))));
         }
-        if let Some((table, codes)) = &self.fsst {
-            let offsets = self.count.saturating_add(1).saturating_mul(WORD);
-            found((Plan::Fsst, base.saturating_add(table.bytes()).saturating_add(offsets).saturating_add(*codes)));
+        if let Some(coded) = self.coded(base) {
+            found(coded);
         }
         if self.entries.len() < MOST_ENTRIES {
             let bits = bits_for(u64::try_from(self.entries.len().saturating_sub(1)).unwrap_or(u64::MAX));
             let table = self.entries.len().saturating_add(1).saturating_mul(WORD).saturating_add(self.entry_bytes);
-            found((
-                Plan::Dictionary(bits),
-                base.saturating_add(1 + WORD).saturating_add(table).saturating_add(packed_len(self.count, bits).unwrap_or(usize::MAX)),
-            ));
+            let packed = packed_len(self.count, bits).unwrap_or(usize::MAX);
+            found(alike((Plan::Dictionary(bits), base.saturating_add(1 + WORD).saturating_add(table).saturating_add(packed))));
         }
-        fewest
+        (fewest.0, fewest.2)
+    }
+
+    /// \[DESIGN\] (RULES.md D1342) Of texts coded by symbols past `base`,
+    /// the price and the bytes. It is priced as a chunk with a table of
+    /// its own was before a group held one, the table's bytes and the
+    /// codes by it, so a chunk's encoding is chosen as it was. It takes
+    /// the byte that says its table is its group's, and its codes by that
+    /// table.
+    fn coded(&self, base: usize) -> Option<(Plan, usize, usize)> {
+        let ((_, codes), (priced, priced_codes)) = self.fsst.zip(self.priced)?;
+        let offsets = self.count.saturating_add(1).saturating_mul(WORD);
+        let price = base.saturating_add(priced.bytes()).saturating_add(offsets).saturating_add(priced_codes);
+        Some((Plan::Fsst, price, base.saturating_add(MARK).saturating_add(offsets).saturating_add(codes)))
     }
 }
 
@@ -290,9 +310,9 @@ fn slice(bytes: &[u8], at: usize, len: usize) -> Result<&[u8]> {
 }
 
 /// The body of a chunk of `kind`, of `count` values, that `bytes` hold
-/// from `at`, of texts coded by `table` if given, with the bytes it takes,
+/// from `at`, of texts coded by one of `tables`: its group's, or its own
 /// read of the same bytes before (`prepared.rs`).
-pub(super) fn body<'a>(kind: u8, count: usize, (bytes, at): (&'a [u8], usize), table: Option<(&'a Symbols, usize)>) -> Result<Body<'a>> {
+pub(super) fn body<'a>(kind: u8, count: usize, (bytes, at): (&'a [u8], usize), tables: Tables<'a>) -> Result<Body<'a>> {
     let rest = bytes.get(at..).unwrap_or_default();
     match kind {
         FIXED => {
@@ -338,7 +358,7 @@ pub(super) fn body<'a>(kind: u8, count: usize, (bytes, at): (&'a [u8], usize), t
         }
         RUNS => Ok(Body::Runs(Runs::parse(rest, count)?)),
         ALP => Ok(Body::Alp(Alp::parse(rest, count)?)),
-        FSST => Ok(Body::Fsst(Coded::parse(rest, count, table)?)),
+        FSST => Ok(Body::Fsst(Coded::parse(rest, count, tables)?)),
         _ => Err(corrupt("it is of another format")),
     }
 }
@@ -466,4 +486,10 @@ pub(crate) fn kind_name(kind: u8) -> Option<&'static str> {
     let names = [(FIXED, "FIXED"), (VARYING, "VARYING"), (CONSTANT, "CONSTANT"), (FRAME, "FRAME")];
     let more = [(DICTIONARY, "DICTIONARY"), (RUNS, "RUNS"), (ALP, "ALP"), (FSST, "FSST")];
     names.into_iter().chain(more).find(|&(k, _)| k == kind).map(|(_, name)| name)
+}
+
+/// \[DESIGN\] (RULES.md D1342) The name of the encoding of texts coded by
+/// a table of symbols, which a group's table of a column is counted with.
+pub(crate) fn coded_name() -> Option<&'static str> {
+    kind_name(FSST)
 }

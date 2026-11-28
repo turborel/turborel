@@ -8,13 +8,26 @@ use std::borrow::Cow;
 use super::column::{Column, Decoded, Rowed};
 use super::ids::{write_by_id, write_ids};
 use super::zones::write_column;
-use super::{Group, Pages, Seal, count32, header, pax, put_chain};
+use super::{Group, Pages, Seal, Zone, count32, header, pax, put_chain};
 use crate::disk::pager::PageId;
 use crate::engine::columns::{Fields, imprints, sketch};
 use crate::error::{Code, Result, SqlError};
 use crate::storage::RowId;
 use crate::storage::lanes::Records;
 use crate::value::{DataType, Value};
+
+/// \[DESIGN\] (RULES.md D1342) Hangs on each chunk of `columns` the table
+/// of symbols its column's texts were coded by, of `fields`, one shared by
+/// the column's chunks, for the group's header to hold once. It is asked
+/// of the fields after their chunks are written, so a column none of whose
+/// chunks ended coded by its table holds none.
+fn tabled(fields: &[Fields<'_>], columns: &mut [Vec<Zone>]) {
+    for (zones, table) in columns.iter_mut().zip(fields.iter().map(Fields::coded_by)) {
+        for zone in zones {
+            zone.table.clone_from(&table);
+        }
+    }
+}
 
 impl Group {
     /// Writes `rows`, whose ids are `ids`, a column of each of `types`, as
@@ -98,6 +111,7 @@ impl Group {
             let each = types.iter().zip(fields).zip(values).enumerate();
             each.map(|(c, ((t, f), v))| write_column(pages, t, (f, v, bloom.contains(&c)), written)).collect::<Result<Vec<_>>>()?
         };
+        tabled(fields, &mut columns);
         let edges = imprints::put_all(pages, (types, values), &mut columns, written)?;
         let sketches = sketch::put_all(pages, (types, values, named), &mut columns, written)?;
         // A lengths lane of each VARCHAR column, but in the hybrid layout (RULES.md D1319).

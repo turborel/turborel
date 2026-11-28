@@ -92,9 +92,12 @@ fn a_group_with_no_lane_is_read_as_before() {
     group.lanes = vec![None; TYPES.len()];
     let without = header::encode(&group, &TYPES).unwrap();
     assert!(without.len() < with.len(), "a header with no lane ends before them");
-    let apart: Vec<usize> = (0..without.len()).filter(|&n| with[n] != without[n]).collect();
+    // The tables of symbols the group holds end both, after the lanes of the one (RULES.md D1342).
+    let held: Vec<usize> = (0..TYPES.len()).filter_map(|c| group.table(c).map(|_| group.table_bytes(c) + 8)).collect();
+    let lanes_at = without.len() - held.iter().sum::<usize>() - if held.is_empty() { 0 } else { 4 };
+    let apart: Vec<usize> = (0..lanes_at).filter(|&n| with[n] != without[n]).collect();
     assert_eq!(apart.len(), 1, "alike to there but for the layout's byte, which says lanes follow");
-    let mut cut = put_chain(&plain, &with[..without.len()], &mut Vec::new()).unwrap();
+    let mut cut = put_chain(&plain, &with[..lanes_at], &mut Vec::new()).unwrap();
     assert_eq!(read(&plain, cut.remove(0), &TYPES, None).unwrap_err().code, Code::Corrupt, "cut before its lanes");
     let mut written_pages = Vec::new();
     let old = put_chain(&plain, &without, &mut written_pages).unwrap();
@@ -104,7 +107,7 @@ fn a_group_with_no_lane_is_read_as_before() {
     assert_eq!(lengths(&read_back, &plain, &all), (0..900).map(length).collect::<Vec<_>>());
     // The lane's column, the four octets after its count, set past the table's.
     let mut wrong = with.clone();
-    let at = without.len() + 4;
+    let at = lanes_at + 4;
     wrong[at..at + 4].copy_from_slice(&9_u32.to_le_bytes());
     let bad = put_chain(&plain, &wrong, &mut written_pages).unwrap();
     assert_eq!(read(&plain, bad[0], &TYPES, None).unwrap_err().code, Code::Corrupt);

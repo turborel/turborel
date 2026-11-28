@@ -39,7 +39,7 @@ fn every_chunk_prefix_is_refused() {
     for (t, values, kind) in samples() {
         let fields = Fields::of(&t, values.iter().cloned()).unwrap();
         let compress = kind != FIXED && kind != VARYING;
-        let bytes = fields.chunk(&t, 0, (fields.len(), compress)).unwrap();
+        let bytes = fields.alone(&t, 0, (fields.len(), compress)).unwrap();
         assert_eq!(bytes[0], kind, "{values:?}");
         assert!(!refused(&bytes, &t, values.len()), "the whole chunk reads");
         for cut in 0..bytes.len() {
