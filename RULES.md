@@ -26606,7 +26606,10 @@ Made meet no group of each other.
   sixteenth of a second-level cache of a mebibyte. Of a Made too small
   to fill them, fewer bits order its groups, none past those that
   leave a group or more a bucket (`fine_bits`), as more would order
-  nothing further.
+  nothing further. A sweep of 4, 6 and 8 bits over the analytic
+  workload's 43 statements found no lead for fewer bits in all: fewer
+  sped some groupings of few groups a partition and slowed others by
+  as much, so `FINE` stays 8.
 - A grouping whose partitions never go wide keeps the morsel's order,
   as what reads its tables reads their groups in the order of their
   first rows (D1123, D1125). Of one that may, a partition that stays a
