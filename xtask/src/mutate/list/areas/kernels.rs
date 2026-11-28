@@ -14,7 +14,7 @@ const INTS_FILE: &str = "src/functions/ints.rs";
 const FED: &str = "functions::tests::set_functions_fed_by_kernels_total_as_each";
 
 /// Mechanisms whose removal must fail the kernels' requirements.
-pub const KERNELS: [Mutation; 4] = [
+pub const KERNELS: [Mutation; 6] = [
     Mutation {
         name: "kernels-sum-nulls-kept",
         package: Package::Core,

@@ -41,7 +41,7 @@ const TOLD: &str = "logical::pushed::tests::a_like_of_a_constant_pattern_is_told
 
 /// Mechanisms whose removal must fail the requirements of a LIKE judged
 /// on codes.
-pub const LIKE_CODED: [Mutation; 22] = [
+pub const LIKE_CODED: [Mutation; 26] = [
     Mutation {
         name: "like-machine-falls-back-to-start",
         package: Package::Core,

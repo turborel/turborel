@@ -423,7 +423,7 @@ impl<'a> Coded<'a> {
     }
 
     /// \[DESIGN\] (RULES.md D1251, D1359) Whether value `n` matches the
-    /// pattern of `steps`, made of this table, as `Steps::matches` tells
+    /// pattern of `steps`, made of this table, as `Steps::matches_on` tells
     /// it, each run of its start skipped by `skipper`, if given, which
     /// may read the codes of the values after it.
     pub(super) fn liked(&self, n: usize, steps: &Steps, skipper: Option<&dyn Kernels>) -> Option<bool> {

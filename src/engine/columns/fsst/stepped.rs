@@ -106,16 +106,19 @@ impl Symbols {
 
 impl Steps {
     /// [X3.135-1986 §5.14 GR5] Whether the text `codes` encode matches
-    /// the pattern: none if a code is of no symbol, or they end in an
-    /// escape, before the text is known to match or not.
+    /// the pattern, read a code at a time, as `matches_on` with no
+    /// skipper, which the tests compare a skip with.
+    #[cfg(test)]
     pub(in crate::engine::columns) fn matches(&self, codes: &[u8]) -> Option<bool> {
         self.matches_on((codes, codes.len()), None)
     }
 
-    /// \[DESIGN\] (RULES.md D1359) As `matches`, of the text the first
-    /// `len` of `codes` encode, each run of the start skipped by
-    /// `skipper`'s kernels, if given, which read the codes after the text
-    /// at times and judge none of them.
+    /// [X3.135-1986 §5.14 GR5] Whether the text the first `len` of
+    /// `codes` encode matches the pattern: none if a code is of no symbol,
+    /// or they end in an escape, before the text is known to match or
+    /// not. \[DESIGN\] (RULES.md D1359) Each run of the start is skipped
+    /// by `skipper`'s kernels, if given, which read the codes after the
+    /// text at times and judge none of them.
     pub(in crate::engine::columns) fn matches_on(&self, (codes, len): (&[u8], usize), skipper: Option<&dyn Kernels>) -> Option<bool> {
         let text = codes.get(..len)?;
         let (mut state, mut quoted) = (START, false);
