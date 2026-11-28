@@ -25737,7 +25737,7 @@ it is in, the start of the piece it looks for, so the loop reads a run
 of codes that leave the state as it is. Each code's place in the table
 depends on whether the code before it was an escape that quotes it, so
 the loop carried that from one code to the next, and it asked a branch
-of each code. Of web-log URLs coded by symbols a profile put most of the
+of each code. Of long texts coded by symbols a profile put most of the
 LIKE's own time in that loop.
 
 The run is now read a block of eight codes at a time
