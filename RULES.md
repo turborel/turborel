@@ -25763,7 +25763,9 @@ call gives is unchanged. Unit tests hold the word-at-a-time test to
 the octet-at-a-time test at every length to past five words with a
 non-ASCII octet at every place, and the span to the group's text, the
 whole match, an unmatched group's empty string, a group with
-characters beside it and a match of less than the subject.
+characters beside it and a match of less than the subject. A reference
+is read with the characters on each side of it, of none in `$2`, so a
+unit test also checks which replacements are one group alone.
 
 #### D1348. MAX and MIN of a dictionary's codes pass a row whose code its group was last given
 

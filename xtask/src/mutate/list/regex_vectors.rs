@@ -42,7 +42,7 @@ const STOPS: &str = "regex::dfa::tests::a_scan_that_can_match_nothing_more_stops
 const FEW_WAYS: &str = "regex::bounded::tests::a_program_of_few_ways_keeps_no_mark_and_finds_the_same";
 
 /// The mutations of regular expression functions over vectors, in the order they run.
-pub const REGEX_VECTORS: [Mutation; 31] = [
+pub const REGEX_VECTORS: [Mutation; 32] = [
     Mutation {
         name: "regex-entries-translated-unread",
         package: Package::Core,
@@ -352,5 +352,15 @@ pub const REGEX_VECTORS: [Mutation; 31] = [
         replacement: "return mv.get(0).filter",
         integration: &[],
         unit: &["functions::regex::translate::tests::a_whole_match_replaced_by_one_group_alone_is_its_span"],
+    },
+    Mutation {
+        name: "regex-group-alone-of-its-empty-texts",
+        package: Package::Core,
+        breaks: "a lone reference is read with the empty characters beside it, so no replacement is one group alone (D1346)",
+        file: "src/regex/replace.rs",
+        original: ".filter(|piece| !piece.is_empty())",
+        replacement: ".filter(|_| true)",
+        integration: &[],
+        unit: &["regex::replace::tests::which_replacements_are_one_group_alone"],
     },
 ];
