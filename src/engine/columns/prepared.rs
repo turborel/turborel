@@ -129,18 +129,17 @@ impl Prepared {
             ..
         } = &mut *self;
         let kept = columns.get_mut(column).ok_or_else(|| super::corrupt("a column held is gone"))?;
-        let at = if let Some(at) = kept.iter().position(|h| h.first == first) {
-            at
-        } else {
+        let Some(at) = kept.iter().position(|h| h.first == first) else {
             while kept.front().is_some_and(|h| h.end <= first) || kept.len() >= KEPT {
                 spare.extend(kept.pop_front().map(|h| h.bytes));
             }
-            kept.push_back(open(pages, (zone, t), spare.pop().unwrap_or_default())?);
+            let (held, read) = open(pages, (zone, t), spare.pop().unwrap_or_default(), read)?;
+            kept.push_back(held);
             #[cfg(test)]
             {
                 *opened = opened.saturating_add(1);
             }
-            kept.len().saturating_sub(1)
+            return read;
         };
         let held = kept.get(at).ok_or_else(|| super::corrupt("a chunk held is gone"))?;
         let table = held.table.as_ref().map(|(s, len)| (&**s, *len));
@@ -154,20 +153,29 @@ impl Prepared {
 
 /// The chunk `zone`, of a column of type `t`, read of `pages`, and what
 /// its runs share made of it: its bytes kept in `bytes` only if its page
-/// had to be opened by its encodings.
-fn open<S: Seal>(pages: &Pages<'_, S>, (zone, t): (&Zone, &DataType), mut bytes: Vec<u8>) -> Result<Held> {
+/// had to be opened by its encodings. \[DESIGN\] (RULES.md D1357) What
+/// `read` makes of the chunk is made as it is opened, its page held and
+/// the chunk parsed once for both, and given with it.
+fn open<S: Seal, T>(
+    pages: &Pages<'_, S>,
+    (zone, t): (&Zone, &DataType),
+    mut bytes: Vec<u8>,
+    read: impl FnOnce(&Chunk<'_>, &Made) -> Result<T>,
+) -> Result<(Held, Result<T>)> {
     bytes.clear();
-    let (table, made, in_place) = pages.with_run_told(&zone.run, |read, in_place| {
+    let (table, made, in_place, read) = pages.with_run_told(&zone.run, |octets, in_place| {
         if !in_place {
-            bytes.extend_from_slice(read);
+            bytes.extend_from_slice(octets);
         }
-        let chunk = Chunk::parse(read)?;
+        let chunk = Chunk::parse(octets)?;
         // Entries as integers of a type not of character strings. Those
         // of texts are read of the chunk by each run (RULES.md D1252).
-        let words = if padding(t).is_some() { None } else { chunk.body.entry_words() };
-        Ok((chunk.table(), Made { words }, in_place))
+        let made = Made { words: if padding(t).is_some() { None } else { chunk.body.entry_words() } };
+        let read = read(&chunk, &made);
+        Ok((chunk.table(), made, in_place, read))
     })?;
-    Ok(Held { first: zone.run.first, end: zone.run.first.saturating_add(zone.run.rows), bytes, in_place, table, made })
+    let held = Held { first: zone.run.first, end: zone.run.first.saturating_add(zone.run.rows), bytes, in_place, table, made };
+    Ok((held, read))
 }
 
 impl Chunk<'_> {

@@ -862,6 +862,7 @@ verification approach DO-178C expects (§8).
 | D1343 | A lengths lane is written of every VARCHAR column, whatever encodes its text |
 | D1355 | A LIKE's machine passes over codes of symbols a block at a time while none of them leaves its state |
 | D1356 | A LIKE judges the entries of a run's dictionary chunks gathered into one arena, searched at once |
+| D1357 | A chunk is read by the run that opens it under the one pin and parse that open it |
 
 ### The project
 
@@ -25792,6 +25793,24 @@ needle's first and last bytes, as on AVX2 it marks 32 (`simd/src/x86/find.rs`).
 
 The result is that of each row matched alone, as the same pattern is
 matched of the same octets. No format changes.
+
+#### D1357. A chunk is read by the run that opens it under the one pin and parse that open it
+
+D352 keeps the chunks a scan opens for the runs after, and D1094 keeps
+no bytes of a chunk whose page passed through no encoding, each run
+reading it in the pool. The run that opened a chunk asked the pool for
+its page twice, once to open it and once to read it, and parsed it
+twice. A chunk of long texts holds a run's rows or fewer, so most of
+its chunks are read by one run, and a profile of a LIKE over such a
+column put a tenth of the scan in opening chunks, half of it in the
+pool's lookups.
+
+The run that opens a chunk now reads it as it is opened, under that pin
+and of that parse (`prepared.rs`), and the runs after read it as before.
+This is the rule of a scan that touches each page once for all it reads
+of it (Boncz, Zukowski and Nes, "MonetDB/X100", CIDR 2005, §4.2, a
+vector read of a column's chunk in place). What is kept of a chunk is
+what it was. No format changes.
 
 ## 2. Project layout
 
