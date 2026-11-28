@@ -45,7 +45,7 @@ fn dictionaries_in_order_judge_by_codes() {
         (0..300).map(|n| if n % 13 == 0 { Value::Null } else { Value::Char(words[n * 7 % words.len()].into()) }).collect();
     for t in types {
         let fields = Fields::of(&t, values.iter().cloned()).unwrap();
-        let bytes = fields.chunk(&t, 0, (fields.len(), true)).unwrap();
+        let bytes = fields.alone(&t, 0, (fields.len(), true)).unwrap();
         let chunk = Chunk::parse(&bytes).unwrap();
         let Body::Dictionary { sorted, offsets, entries, .. } = &chunk.body else { panic!("not a dictionary") };
         assert!(*sorted, "{t:?} in order");

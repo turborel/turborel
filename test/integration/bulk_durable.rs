@@ -122,7 +122,7 @@ fn after(table: &str, streams: i64, durability: &str, end: End) -> Vec<usize> {
 /// Cuts each segment of the database in `dir` to its last sync, as a
 /// failure of the system leaves it; if `torn`, half of what was written
 /// past it kept, a torn extent at its end.
-fn crashed_segments(faults: &Faults, dir: &Path, torn: bool) {
+pub(crate) fn crashed_segments(faults: &Faults, dir: &Path, torn: bool) {
     let Ok(listed) = std::fs::read_dir(dir.join("groups")) else { return };
     for path in listed.map(|e| e.unwrap().path()) {
         let written = std::fs::read(&path).unwrap();

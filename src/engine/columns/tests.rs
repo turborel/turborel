@@ -106,7 +106,7 @@ fn malformed_chunks_are_refused() {
 /// values read back.
 fn compressed(t: &DataType, values: &[Value]) -> (u8, usize, Vec<String>) {
     let fields = Fields::of(t, values.iter().cloned()).unwrap();
-    let bytes = fields.chunk(t, 0, (fields.len(), true)).unwrap();
+    let bytes = fields.alone(t, 0, (fields.len(), true)).unwrap();
     let chunk = Chunk::parse(&bytes).unwrap();
     let back = (0..chunk.len()).map(|n| chunk.value(n, t).unwrap().to_string()).collect();
     (bytes[0], bytes.len(), back)
@@ -117,9 +117,9 @@ fn compressed(t: &DataType, values: &[Value]) -> (u8, usize, Vec<String>) {
 /// back as written, nulls among them: one value throughout, a constant;
 /// numbers near one another, a frame of reference, each in the bits their
 /// span needs; few texts, a dictionary, each code in the bits its
-/// entries need, of more than 256 entries too; values every one apart, and
-/// numbers whose span needs 64 bits, as they are; and more values fit a
-/// page compressed.
+/// entries need, of more than 256 entries too; values every one apart
+/// with no part alike, and numbers whose span needs 64 bits, as they are;
+/// and more values fit a page compressed.
 #[test]
 fn chunks_are_compressed() {
     let check = |t: &DataType, values: Vec<Value>, kind: u8| {
@@ -139,7 +139,8 @@ fn chunks_are_compressed() {
     let hundreds: Vec<Value> = (0..3000_u32).map(|n| Value::Char(format!("v{}", n.checked_rem(300).unwrap()).into())).collect();
     // 3,375 bytes of codes, 300 entries' offsets and texts.
     assert!(check(&TEXT, hundreds, DICTIONARY) < 3375 + 300 * 9, "nine bits each");
-    let apart: Vec<Value> = (0..50_u32).map(|n| Value::Char(format!("value {n}").into())).collect();
+    // A character each: by a table of symbols each would be a code, and a chunk a byte longer than plain.
+    let apart: Vec<Value> = (b'A'..=b'r').map(|c| Value::Char(char::from(c).to_string().into())).collect();
     check(&TEXT, apart, VARYING);
     let spread: Vec<Value> = (0..50).map(|n| int(n * 10_000_000_000)).collect();
     assert!(check(&INTEGER, spread, FRAME) < 50 * 5 + 40, "39 bits each");
@@ -207,7 +208,7 @@ fn chunks_give_their_integers() {
 /// text.
 fn gathered_of(t: &DataType, values: &[Value], asked: texts::Asked<'_>) -> Option<(Vec<String>, Vec<String>, bool)> {
     let fields = Fields::of(t, values.iter().cloned()).unwrap();
-    let bytes = fields.chunk(t, 0, (fields.len(), true)).unwrap();
+    let bytes = fields.alone(t, 0, (fields.len(), true)).unwrap();
     let chunk = Chunk::parse(&bytes).unwrap();
     let places: Vec<usize> = match asked {
         texts::Asked::Run(from, to) => (from..to).collect(),
@@ -372,36 +373,80 @@ fn approximate_numbers_are_decimals() {
     assert_ne!(check(thirds).0, ALP, "no decimals");
 }
 
-/// Verifies: [DESIGN] RULES.md D31, FSST: VARCHAR texts alike in their
-/// parts, nulls among them, are written as codes of a table of their
-/// common parts, in fewer bytes than plain, and read back as written, one
-/// at a time and of any range at once; bytes of such a chunk whose table is
+/// The zone of the one chunk made of all of `fields`, holding the table
+/// its texts were coded by, as its group's would (RULES.md D1342).
+pub(super) fn zone_of(fields: &Fields<'_>) -> group::Zone {
+    let run = group::Run::whole(0, u32::try_from(fields.len()).unwrap(), crate::disk::pager::PageId(1));
+    group::Zone { run, nulls: 0, bounds: None, parts: Vec::new(), table: fields.coded_by() }
+}
+
+/// The values of `chunk`, of texts, each read alone.
+fn texts_back(chunk: &Chunk<'_>) -> Vec<String> {
+    (0..chunk.len()).map(|n| chunk.value(n, &TEXT).unwrap().to_string()).collect()
+}
+
+/// Verifies: [DESIGN] RULES.md D31, D1342, FSST: VARCHAR texts alike in
+/// their parts, nulls among them, are written as codes of a table of
+/// their common parts, in fewer bytes than plain, the table their
+/// group's and none of it in the chunk, known of the fields only once a
+/// chunk is coded by it; they are read back as written by the table
+/// their zone holds, one at a time and of any range at once, and refused
+/// with SQLCODE -916 read with no table. The same texts as a chunk held
+/// them before, with its own table of 64 symbols at most, read the same
+/// with a zone's table or none. Bytes of a chunk whose own table is
 /// malformed, or whose codes are, are refused with SQLCODE -916.
 #[test]
 fn texts_are_compressed_by_their_parts() {
     let texts: Vec<Value> = (0..300_u32)
         .map(|k| if k % 23 == 5 { Value::Null } else { Value::Char(format!("customer{k}@mail{}.example.com", k % 7).into()) })
         .collect();
+    let wanted: Vec<String> = texts.iter().map(ToString::to_string).collect();
     let fields = Fields::of(&TEXT, texts.iter().cloned()).unwrap();
+    let plain = fields.chunk(&TEXT, 0, (fields.len(), false)).unwrap();
+    assert!(fields.coded_by().is_none(), "no chunk is coded by the table yet");
     let bytes = fields.chunk(&TEXT, 0, (fields.len(), true)).unwrap();
     assert_eq!(bytes[0], FSST);
-    let plain = fields.chunk(&TEXT, 0, (fields.len(), false)).unwrap();
     assert!(bytes.len() < plain.len() >> 1_u32, "{} of {}", bytes.len(), plain.len());
-    let chunk = Chunk::parse(&bytes).unwrap();
-    let back: Vec<String> = (0..chunk.len()).map(|n| chunk.value(n, &TEXT).unwrap().to_string()).collect();
-    assert_eq!(back, texts.iter().map(ToString::to_string).collect::<Vec<_>>());
+    let zone = zone_of(&fields);
+    assert!(zone.table.is_some(), "the table a chunk was coded by");
+    assert_eq!(texts_back(&Chunk::parse_of(&bytes, &zone).unwrap()), wanted);
+    assert_eq!(Chunk::parse(&bytes).err().map(|e| e.code), Some(Code::Corrupt), "no table to read it by");
     for range in [(0, 300), (4, 6), (17, 260)] {
         assert_eq!(texts_of(&TEXT, &texts, range).map(|(a, b)| a == b), Some(true), "{range:?}");
     }
+    let before = fields.before(&TEXT, 0, (fields.len(), true)).unwrap();
     let at = HEADER.saturating_add(nulls_len(300));
-    let mut bad_table = bytes.clone();
-    bad_table[at] = 200;
-    assert_eq!(Chunk::parse(&bad_table).err().map(|e| e.code), Some(Code::Corrupt), "a table of 200 symbols");
+    assert!((1..=64).contains(&before[at]), "a table of its own: {} symbols", before[at]);
+    assert_eq!(texts_back(&Chunk::parse(&before).unwrap()), wanted, "a chunk written before, by its own table");
+    assert_eq!(texts_back(&Chunk::parse_of(&before, &zone).unwrap()), wanted, "and in a group that holds a table");
+    let mut bad_table = before.clone();
+    bad_table[at.saturating_add(1)] = 9;
+    assert_eq!(Chunk::parse(&bad_table).err().map(|e| e.code), Some(Code::Corrupt), "a symbol of 9 bytes");
     let mut bad_codes = bytes.clone();
     let last = bad_codes.len().saturating_sub(1);
     bad_codes[last] = 255;
-    let broken = Chunk::parse(&bad_codes).unwrap();
+    let broken = Chunk::parse_of(&bad_codes, &zone).unwrap();
     assert_eq!(broken.value(299, &TEXT).err().map(|e| e.code), Some(Code::Corrupt), "an escape at the end");
+}
+
+/// Verifies: [DESIGN] RULES.md D1342, what a chunk coded by its group's
+/// table is priced at: its codes, where its values begin and one byte,
+/// and none of the table. So few texts alike in their parts are coded
+/// by it and take fewer bytes than plain, though with the table they
+/// would take more; and as many texts fit a page as the bytes written
+/// say, one more passing it.
+#[test]
+fn a_chunk_coded_by_its_groups_table_pays_for_no_table() {
+    let texts: Vec<Value> = (0..2000_u32).map(|k| Value::Char(format!("customer{k}@mail{}.example.com", k % 7).into())).collect();
+    let fields = Fields::of(&TEXT, texts.iter().cloned()).unwrap();
+    let (few, plain) = (fields.chunk(&TEXT, 0, (24, true)).unwrap(), fields.chunk(&TEXT, 0, (24, false)).unwrap());
+    let table = fields.coded_by().expect("coded by the table").written();
+    assert_eq!(few[0], FSST);
+    assert!(few.len() < plain.len() && few.len().saturating_add(table) > plain.len(), "{} and {table} of {}", few.len(), plain.len());
+    let fit = fields.fitting(&TEXT, 0, (600, true));
+    let (whole, past) = (fields.chunk(&TEXT, 0, (fit, true)).unwrap(), fields.chunk(&TEXT, 0, (fit.saturating_add(1), true)).unwrap());
+    assert_eq!((whole[0], past[0]), (FSST, FSST));
+    assert!(whole.len() <= 600 && past.len() > 600, "{fit} fit: {} then {}", whole.len(), past.len());
 }
 
 /// Verifies: [DESIGN] RULES.md D31, D1171, runs of a chunk: of any range

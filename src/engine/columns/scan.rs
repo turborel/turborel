@@ -220,7 +220,7 @@ pub fn rows<S: Seal>(
     for &column in columns {
         let (Some(zones), Some(t)) = (group.zones(column)?, types.get(column)) else { continue };
         for zone in zones.iter().filter(|z| z.run.first < to && z.run.first.saturating_add(z.run.rows) > from) {
-            pages.with_run(&zone.run, |bytes| fill(&Chunk::parse(bytes)?, (column, t), (zone.run.first, from, to), &mut out))?;
+            pages.with_run(&zone.run, |bytes| fill(&Chunk::parse_of(bytes, zone)?, (column, t), (zone.run.first, from, to), &mut out))?;
         }
     }
     Ok(out)

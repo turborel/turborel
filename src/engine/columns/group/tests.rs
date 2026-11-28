@@ -15,6 +15,7 @@ use crate::storage::{Condition, Conjunct, Conjunction, Threshold};
 use crate::value::{CompOp, Decimal, Spelled};
 
 mod records;
+mod tabled;
 mod truncated;
 mod wanted;
 

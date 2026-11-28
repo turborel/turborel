@@ -22,7 +22,8 @@
 //! ```text
 //! page:    next page u64 (0 for none) | the header's bytes
 //! header:  GROUP_FORMAT u8 | first id u64 | last id u64 | rows u32 |
-//!          order u32 | each: column u32 | layout u8 (1 of the hybrid) |
+//!          order u32 | each: column u32 | layout u8 (bit 1 of the
+//!          hybrid, bit 4 if tables of symbols end the header) |
 //!          id runs u32 | each: run | by id runs u32 | each: run |
 //!          columns u32 | each: runs u32 | each:
 //!          run | nulls u32 | bounds u8 (1 if any) | least | greatest |
@@ -33,7 +34,9 @@
 //!          bytes u32;
 //!          then of each column: edges u32 | each: bound;
 //!          then sketched u32 | each: column u32;
-//!          then of each column: sketch edges u32 | each: point u8 | bound
+//!          then of each column: sketch edges u32 | each: point u8 | bound;
+//!          then, if its layout says so, tables u32 | each: column u32 |
+//!          bytes u32 | the column's table of symbols (`fsst.rs`)
 //! run:     first row u32 | rows u32 | page u64 | at u32 | len u32 (0
 //!          for the whole page)
 //! bound:   length u32 | the value as its type writes it in a record
@@ -42,6 +45,8 @@
 //! Integers are little-endian. Every page passes through the table's
 //! encodings, its page number their context.
 
+#[cfg(test)]
+mod before;
 mod column;
 mod header;
 mod ids;
@@ -53,12 +58,14 @@ mod written;
 mod zones;
 
 use std::borrow::Cow;
+use std::sync::Arc;
 
 pub use column::{Column, Decoded, Ordinal, Rowed};
 pub use header::{put_summary, read, read_summaries};
 pub use summary::{Overall, Placed, Summary};
 use zones::{bounds_of, put_filters, zone_of};
 
+use super::fsst::Symbols;
 use super::{Chunk, sketch};
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::pager::PageId;
@@ -248,6 +255,11 @@ pub struct Zone {
     /// scan may skip them by: a chunk compressed holds many more rows than
     /// a scan should skip at once.
     pub parts: Vec<Part>,
+    /// \[DESIGN\] (RULES.md D1342) The table of symbols its group holds of
+    /// its column, one shared by the column's chunks, which the texts of a
+    /// chunk coded by it are read by (`fsst.rs`); none of a column whose
+    /// group holds none.
+    pub(in crate::engine::columns) table: Option<Arc<Symbols>>,
 }
 
 /// \[DESIGN\] The rows of a chunk a scan skips at once at most: 1024, as a
@@ -450,7 +462,22 @@ impl Group {
             .filter(|z| position >= z.run.first)
             .ok_or_else(|| corrupt("a row is in no chunk"))?;
         let at = usize::try_from(position.saturating_sub(zone.run.first)).unwrap_or(usize::MAX);
-        pages.with_run(&zone.run, |bytes| Chunk::parse(bytes)?.value(at, t))
+        pages.with_run(&zone.run, |bytes| Chunk::parse_of(bytes, zone)?.value(at, t))
+    }
+
+    /// \[DESIGN\] (RULES.md D1342) The table of symbols it holds of
+    /// column `column`, which each of the column's chunks holds too: none
+    /// of a column with no chunk coded by one, or whose chunks its header
+    /// was read without.
+    pub(in crate::engine::columns) fn table(&self, column: usize) -> Option<&Arc<Symbols>> {
+        self.columns.get(column)?.as_ref()?.first()?.table.as_ref()
+    }
+
+    /// \[DESIGN\] (RULES.md D1342) The bytes the table of symbols of
+    /// column `column` takes in its header, which no chunk of the column
+    /// holds; 0 if it holds none.
+    pub fn table_bytes(&self, column: usize) -> usize {
+        self.table(column).map_or(0, |table| table.written())
     }
 }
 

@@ -854,6 +854,7 @@ verification approach DO-178C expects (§8).
 | D1316 | A run's texts have codes once one of its chunks shares entries among its rows, whatever the others' encodings, and never more entries than rows |
 | D1320 | A field or a cast of datetimes is computed over a vector's microseconds |
 | D1323 | A grouping looks up the first row alone of rows of one key that come one after another |
+| D1342 | A group holds a column's table of symbols once, of up to 255 symbols, and its chunks hold none |
 
 ### The project
 
@@ -23116,10 +23117,10 @@ into the accepting state. The escape code quotes the octet after it,
 which steps the machine by itself. A state's row therefore has 256
 places for codes and 256 for quoted octets, and a pattern's table is at
 most 255 rows of 512 octets. The table is made once for a pattern and a
-table of symbols. A group's chunks of a column are coded by one table,
-written in each (D31), so the scan keeps the steps beside the table
-they were made of and makes them again only when a chunk's table
-differs, which is once a group (`Stepped`, held by `Prepared`).
+table of symbols. A group's chunks of a column are coded by one table
+(D31), which the group holds (D1342), so the scan keeps the steps beside
+the table they were made of and makes them again only when a chunk's
+table differs, which is once a group (`Stepped`, held by `Prepared`).
 
 A text's codes are read in runs that leave the machine in the state it
 is in. Most of a text leaves it at the start of a piece, as few symbols
@@ -25490,6 +25491,100 @@ a count of distinct values among them, under WHERE and HAVING, of both
 stores, and counts the rows each group took. One of them groups by a
 text the column store gives as codes, in runs, on one thread, which
 fails where runs are followed of rows taken by their codes.
+
+#### D1342. A group holds a column's table of symbols once, of up to 255 symbols, and its chunks hold none
+
+Texts coded by symbols (D31) are coded by a table chosen once of a
+column's texts in a group. The table was written in every chunk of the
+column. A chunk is a page, so the table was held to 64 symbols to stay a
+small part of each page. With so few symbols many octets of a text
+match none and are written escaped, as two octets each, and a text
+takes more codes than it needs. Every reader of codes pays for each code
+and each escape. Those readers are the decoder (D1252), a comparison in
+place (D360, D1183), a LIKE stepped over codes (D1251) and a length
+taken of codes (D1267).
+
+The table is now the group's, and it holds up to 255 symbols. That is
+every value of a code's octet but the escape, the table FSST describes
+(Boncz, Neumann and Leis, VLDB 2020, section 3). It is chosen as it was,
+once a column a group, of about 16 KiB of the column's texts taken in 16
+runs evenly through the group, in 5 rounds. The sample and the rounds
+are the paper's own for a table of this size (section 4.4). It takes one
+such sample of each 4 MB of strings, which a column of a group of 65,536
+texts is about. The table is chosen of all the column's texts in the
+group, as which chunks end coded by it is known only once each is sized
+by it.
+
+The group's header holds the table (`engine/columns/group/header.rs`).
+After its sketches a header that holds tables ends with their count and,
+of each, its column's place, the bytes it takes and the table as
+`fsst.rs` writes it. The bytes come first so a header read for other
+columns (D1173) passes over a table and reads none of it. The header's
+layout byte is read by its bits. One bit says the hybrid layout and
+another says tables end the header. A section a later layout adds takes
+a bit of its own, and sections follow in the order of their bits. A
+reader refuses a bit it knows no section of, so a header cut before its
+tables is refused and never read short. A group that holds no table has
+a header written byte for byte as before. The header's format number
+stays 1 and nothing is migrated. A group written before reads as it
+did, and only rows written again gain.
+
+A chunk coded by its group's table begins with a zero octet, then where
+each value's codes begin, then the codes. A chunk written before begins
+there with the count of its own table's symbols. That count was never
+zero. A table of no symbols codes every octet as two, and the sizer
+takes an encoding only if it is strictly smaller than the plain one,
+which such a chunk never is. So the first octet tells the two apart.
+The header's reader hangs a column's table on each of the column's
+chunks (`Zone::table`), one table shared by them. Whatever opens a chunk
+holds its zone and parses the chunk by it (`Chunk::parse_of`). A chunk
+that says its group holds its table, in a group that holds none, is
+refused with SQLCODE -916 and never decoded by another table. A chunk
+with a table of its own is read by its own though its group holds one,
+so a group may mix the two. A table that no chunk is coded by is read
+and never used.
+
+A group holds a column's table only if one of the column's chunks ended
+coded by it. The writer asks that of the column's fields after their
+chunks are sized and written (`Fields::coded_by`), so a column whose
+chunks all took other encodings holds no table. The sizer prices a chunk
+coded by symbols at its codes, where its values begin and the one octet
+(`Sizer::best`). The table's octets are no longer in a chunk's price, as
+no chunk holds them. Texts coded by symbols are therefore smaller than
+they were, and win some chunks that a dictionary took. A reader that
+works a dictionary's entries once (D1161, D1316) works the rows of such
+a chunk each. The sizer still chooses by bytes alone.
+
+What reads codes is unchanged but for the table's size. A scan keeps no
+copy of the table for a chunk coded by its group's (D352), and reads
+each run by the table the chunk's zone holds. A LIKE's steps (D1251) are
+kept beside the group's table itself, which is held with them and told
+by where it lies. No other table can take its place while the steps are
+kept. The steps of chunks that each hold a table are found by equal
+symbols as before. The cache of headers (D1090, D1314) counts a table
+once a column (`Group::bytes`). INFORMATION_SCHEMA.COLUMN_STORAGE (D1165)
+adds a group's table to the bytes of the column's chunks coded by
+symbols, once a group. The bytes of pages gain nothing, as a header's
+pages are no column's.
+
+Unit tests read every text back by a table of 255 symbols and by its
+first 64, and a table read is written again byte for byte. They read a
+chunk by its group's table and by its own, and refuse one whose group
+holds none. They write a group and find one table shared by a column's
+chunks, none of a column of dictionaries, the layout's bits in the
+column layout and the hybrid, and the table counted once in memory and
+once in a column's bytes. A header cut anywhere in its tables, or with a
+bit of no section, a table of a column it has not or a table not the
+bytes it says, is refused. A LIKE, comparisons and whole reads give the
+same rows of a group coded by its table, of the group with every other
+chunk as it was written before, and of a group written before with no
+table in its header. A build before this decision cannot be kept as a
+stored database for a test, as formats change in place while their
+numbers stay 1. So chunks and headers of the earlier form are made by a
+writer that tests alone compile (`engine/columns/group/before.rs`).
+Integration tests freeze a table, back it up and restore it, and end a
+database without a checkpoint and recover it. After each they judge a
+LIKE and a comparison on codes and compare the rows with a row store's.
 
 ## 2. Project layout
 

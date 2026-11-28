@@ -1,6 +1,9 @@
 //! \[DESIGN\] A frozen row group's header, written and read back as
 //! `group.rs` describes it.
 
+use std::sync::Arc;
+
+use super::super::fsst::Symbols;
 use super::super::sketch::Edges;
 use super::summary::{Overall, Placed, Summary};
 use super::{Filter, GROUP_FORMAT, Group, Pages, Part, Run, Seal, Zone, corrupt, count32, read_chain};
@@ -51,7 +54,7 @@ pub(super) fn encode(group: &Group, types: &[DataType]) -> Result<Vec<u8>> {
     put_u64(&mut out, group.last);
     put_u32(&mut out, group.rows);
     put_places(&mut out, &group.order)?;
-    out.push(u8::from(group.pax));
+    out.push(layout_of(group));
     for runs in [&group.ids, &group.by_id] {
         put_u32(&mut out, count32(runs.len())?);
         for run in runs {
@@ -90,7 +93,53 @@ pub(super) fn encode(group: &Group, types: &[DataType]) -> Result<Vec<u8>> {
             put_bound(&mut out, &Value::Char(text.into()), t)?;
         }
     }
+    put_tables(&mut out, group)?;
     Ok(out)
+}
+
+/// The bit of a header's layout byte set of a group written in the hybrid
+/// layout. A header's layout byte is read by its bits, each saying one
+/// thing of the group, so a section a later layout adds at the header's
+/// end has a bit of its own, and sections follow in the order of their
+/// bits.
+pub(super) const HYBRID: u8 = 1;
+/// \[DESIGN\] (RULES.md D1342) The bit of a header's layout byte set if
+/// tables of symbols end the header. A header that holds none is written
+/// byte for byte as one was before they were, and one cut before them is
+/// refused, as its layout says they follow.
+pub(super) const TABLED: u8 = 4;
+
+/// The columns of `group` it holds a table of symbols of, each with its
+/// table, in order.
+fn tables_of(group: &Group) -> Vec<(usize, &Arc<Symbols>)> {
+    (0..group.columns.len()).filter_map(|c| group.table(c).map(|table| (c, table))).collect()
+}
+
+/// The layout byte of `group`'s header.
+fn layout_of(group: &Group) -> u8 {
+    let hybrid = if group.pax { HYBRID } else { 0 };
+    if tables_of(group).is_empty() { hybrid } else { hybrid | TABLED }
+}
+
+/// \[DESIGN\] (RULES.md D1342) Appends the tables of symbols of `group`,
+/// if it holds any: how many, then of each its column's place, the bytes
+/// it takes, and the table as `fsst.rs` writes it. The bytes come before
+/// the table so a reader that does not want the column passes over it,
+/// none of it read.
+fn put_tables(out: &mut Vec<u8>, group: &Group) -> Result<()> {
+    let tables = tables_of(group);
+    if tables.is_empty() {
+        return Ok(());
+    }
+    put_u32(out, count32(tables.len())?);
+    for (column, table) in tables {
+        put_u32(out, count32(column)?);
+        let mut written = Vec::with_capacity(table.written());
+        table.write(&mut written);
+        put_u32(out, count32(written.len())?);
+        out.extend_from_slice(&written);
+    }
+    Ok(())
 }
 
 /// Appends the places of columns `places`.
@@ -160,13 +209,51 @@ impl<'a> Reader<'a> {
         Ok(Run { first: self.u32()?, rows: self.u32()?, page: PageId(self.u64()?), at: self.u32()?, len: self.u32()? })
     }
 
-    /// A group's layout: whether the hybrid.
+    /// A group's layout as its summary holds it: whether the hybrid.
     fn layout(&mut self) -> Result<bool> {
         match self.byte()? {
             0 => Ok(false),
-            1 => Ok(true),
+            HYBRID => Ok(true),
             _ => Err(corrupt("its layout is of another format")),
         }
+    }
+
+    /// A group's layout as its header holds it, by its bits: whether the
+    /// hybrid, and whether tables of symbols end the header (RULES.md
+    /// D1342). A bit this reader knows no section of is refused, never
+    /// passed over, as the bytes of its section would be read as another's.
+    fn header_layout(&mut self) -> Result<(bool, bool)> {
+        let byte = self.byte()?;
+        if byte & !(HYBRID | TABLED) != 0 {
+            return Err(corrupt("its layout is of another format"));
+        }
+        Ok((byte & HYBRID != 0, byte & TABLED != 0))
+    }
+
+    /// \[DESIGN\] (RULES.md D1342) The tables of symbols a header ends
+    /// with if its layout says they `follow`, each hung on every chunk of
+    /// its column among `columns`, one table shared by them. The table of
+    /// a column the header was read without (RULES.md D1173) is passed
+    /// over by the bytes it takes, none of it read, so a reader of other
+    /// columns pays eight bytes a table and holds nothing of it.
+    fn tables(&mut self, columns: &mut [Option<Vec<Zone>>], follow: bool) -> Result<()> {
+        if !follow {
+            return Ok(());
+        }
+        for _ in 0..self.count()? {
+            let (column, len) = (self.count()?, self.count()?);
+            let written = self.take(len)?;
+            let Some(zones) = columns.get_mut(column).ok_or_else(|| corrupt("a table of symbols is of no column"))? else { continue };
+            let (symbols, taken) = Symbols::read(written).ok_or_else(|| corrupt("a table of symbols is malformed"))?;
+            if taken != len {
+                return Err(corrupt("a table of symbols is not the bytes it says"));
+            }
+            let table = Arc::new(symbols);
+            for zone in zones {
+                zone.table = Some(Arc::clone(&table));
+            }
+        }
+        Ok(())
     }
 
     fn bound(&mut self, t: &DataType) -> Result<Value> {
@@ -221,7 +308,7 @@ impl<'a> Reader<'a> {
         let nulls = self.u32()?;
         let bounds = self.bounds(t)?;
         let parts = (0..self.count()?).map(|_| self.part(t)).collect::<Result<Vec<_>>>()?;
-        Ok(Zone { run, nulls, bounds, parts })
+        Ok(Zone { run, nulls, bounds, parts, table: None })
     }
 
     /// Passes over a bound, its value not decoded.
@@ -282,7 +369,7 @@ pub fn read<S: Seal>(pages: &Pages<'_, S>, first: PageId, types: &[DataType], wa
     }
     let (first_id, last, rows) = (r.u64()?, r.u64()?, r.u32()?);
     let order = r.places()?;
-    let pax = r.layout()?;
+    let (pax, tabled) = r.header_layout()?;
     let ids = (0..r.count()?).map(|_| r.run()).collect::<Result<Vec<_>>>()?;
     let by_id = (0..r.count()?).map(|_| r.run()).collect::<Result<Vec<_>>>()?;
     if r.count()? != types.len() {
@@ -300,6 +387,7 @@ pub fn read<S: Seal>(pages: &Pages<'_, S>, first: PageId, types: &[DataType], wa
     let edges = types.iter().map(|t| (0..r.count()?).map(|_| r.bound(t)).collect::<Result<Vec<_>>>()).collect::<Result<Vec<_>>>()?;
     let named = r.places()?;
     let sketches = types.iter().map(|t| r.sketch(t)).collect::<Result<Vec<_>>>()?;
+    r.tables(&mut columns, tabled)?;
     if !r.0.is_empty() {
         return Err(corrupt("its header has bytes past its end"));
     }

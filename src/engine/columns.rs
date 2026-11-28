@@ -38,7 +38,7 @@ pub mod scan;
 pub mod sketch;
 mod texts;
 
-pub(crate) use encoded::kind_name;
+pub(crate) use encoded::{coded_name, kind_name};
 pub use fields::Fields;
 pub(crate) use packed::unpack_words;
 
@@ -47,7 +47,7 @@ use crate::storage::Mask;
 use crate::value::{CharUnits, DataType, Value};
 
 use encoded::Body;
-use fsst::Symbols;
+use fsst::{Symbols, Tables};
 
 /// Bytes of a count, a width or an offset.
 const WORD: usize = 4;
@@ -97,28 +97,41 @@ impl<'a> Chunk<'a> {
     ///
     /// SQLCODE -916 if they are not one.
     pub fn parse(bytes: &'a [u8]) -> Result<Chunk<'a>> {
-        Chunk::parse_with(bytes, None)
+        Chunk::parse_with(bytes, Tables::default())
     }
 
-    /// The chunk `bytes` hold, of texts coded by `table` if given, with the
-    /// bytes it takes, read of the same bytes before (`prepared.rs`).
+    /// \[DESIGN\] (RULES.md D1342) The chunk `bytes` hold, that `zone`
+    /// describes: of texts coded by their group's table of symbols, by the
+    /// one the zone holds.
     ///
     /// # Errors
     ///
-    /// SQLCODE -916 if they are not one.
-    fn parse_with(bytes: &'a [u8], table: Option<(&'a Symbols, usize)>) -> Result<Chunk<'a>> {
+    /// SQLCODE -916 if they are not one, or its texts are coded by a
+    /// table its group does not hold.
+    pub fn parse_of(bytes: &'a [u8], zone: &'a group::Zone) -> Result<Chunk<'a>> {
+        Chunk::parse_with(bytes, Tables { group: zone.table.as_ref(), own: None })
+    }
+
+    /// The chunk `bytes` hold, of texts coded by one of `tables`: its
+    /// group's, or its own with the bytes it takes, read of the same
+    /// bytes before (`prepared.rs`).
+    ///
+    /// # Errors
+    ///
+    /// As `parse_of`.
+    fn parse_with(bytes: &'a [u8], tables: Tables<'a>) -> Result<Chunk<'a>> {
         let kind = bytes.first().copied().ok_or_else(|| corrupt("it is empty"))?;
         let count = read_word(bytes, 1)?;
         let nulls_end = HEADER.checked_add(nulls_len(count)).ok_or_else(|| corrupt("its count is too large"))?;
         let nulls = bytes.get(HEADER..nulls_end).ok_or_else(|| corrupt("it is too short"))?;
-        Ok(Chunk { count, nulls, body: encoded::body(kind, count, (bytes, nulls_end), table)? })
+        Ok(Chunk { count, nulls, body: encoded::body(kind, count, (bytes, nulls_end), tables)? })
     }
 
-    /// Of texts coded by a table of symbols, the table and the bytes it
-    /// takes, to give when its bytes are parsed again.
+    /// Of texts coded by a table of symbols of the chunk's own, the table
+    /// and the bytes it takes, to give when its bytes are parsed again.
     fn table(&self) -> Option<(Box<Symbols>, usize)> {
         match &self.body {
-            Body::Fsst(coded) => Some(coded.table()),
+            Body::Fsst(coded) => coded.table(),
             Body::Fixed { .. }
             | Body::Varying { .. }
             | Body::Constant { .. }

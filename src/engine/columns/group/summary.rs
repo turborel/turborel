@@ -8,6 +8,7 @@
 
 use std::mem::size_of;
 
+use super::super::fsst::Symbols;
 use super::{Group, Part, Run, Zone, bounds_of};
 use crate::disk::pager::PageId;
 use crate::error::Result;
@@ -153,8 +154,9 @@ fn bounds_bytes(bounds: Option<&(Value, Value)>) -> usize {
 }
 
 impl Group {
-    /// \[DESIGN\] About the bytes it takes in memory: its structures, and
-    /// its bounds' texts, of the columns its header was read for.
+    /// \[DESIGN\] About the bytes it takes in memory: its structures, its
+    /// bounds' texts and its tables of symbols, of the columns its header
+    /// was read for.
     pub fn bytes(&self) -> usize {
         let zones: usize =
             self.columns.iter().flatten().flatten().map(|z| size_of::<Zone>().saturating_add(bounds_bytes(z.bounds.as_ref()))).sum();
@@ -168,6 +170,9 @@ impl Group {
             .sum();
         let runs = self.ids.len().saturating_add(self.by_id.len()).saturating_mul(size_of::<Run>());
         let sketches: usize = self.sketches.iter().map(super::super::sketch::Edges::bytes).sum();
-        size_of::<Group>().saturating_add(zones).saturating_add(parts).saturating_add(runs).saturating_add(sketches)
+        // [DESIGN] RULES.md D1342: a column's table of symbols once, though each of its chunks points at it.
+        let tables = (0..self.columns.len()).filter(|&c| self.table(c).is_some()).count().saturating_mul(size_of::<Symbols>());
+        let held = zones.saturating_add(parts).saturating_add(runs).saturating_add(sketches).saturating_add(tables);
+        size_of::<Group>().saturating_add(held)
     }
 }

@@ -136,7 +136,7 @@ pub const LIKE_CODED: [Mutation; 20] = [
         package: Package::Core,
         breaks: "a chunk coded by another table of symbols is matched by the steps of the table before it",
         file: STEPPED,
-        original: "        let same = found.and_then(|n| self.held.get(n)).is_some_and(|(_, of, _)| **of == *symbols);",
+        original: "        let same = found.and_then(|n| self.held.get(n)).is_some_and(|(_, of, _)| of.is(texts));",
         replacement: "        let same = found.and_then(|n| self.held.get(n)).is_some();",
         integration: &[],
         unit: &[KEPT],

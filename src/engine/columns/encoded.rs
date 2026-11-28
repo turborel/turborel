@@ -14,8 +14,8 @@
 //!              (`runs.rs`)
 //! ALP:         approximate numbers as decimals, a frame of reference of
 //!              each one's digits and exceptions (`alp.rs`)
-//! FSST:        texts, each as codes of a table of their common substrings
-//!              (`fsst.rs`)
+//! FSST:        texts, each as codes of their group's table of their common
+//!              substrings (`fsst.rs`)
 //! DICTIONARY:  bits u8, its high bit set if the entries are in order as
 //!              strings compare (`SORTED`) | entries u32 | (entries + 1) ×
 //!              u32, where each entry begins and the last ends | the
@@ -34,7 +34,7 @@ mod words;
 
 use super::alp::{Alp, Factors, Trials};
 use super::fields::Cells;
-use super::fsst::{Coded, Symbols, Table};
+use super::fsst::{Coded, MARK, Table, Tables};
 use super::packed::{bits_for, get, pack, packed_len};
 use super::runs::{Runs, runs_len};
 use super::{HEADER, WORD, corrupt, nulls_len, read_word, too_large, word};
@@ -203,9 +203,10 @@ impl<'f> Sizer<'f> {
         if let Some(((factors, least, bits), bytes)) = self.alp.as_ref().and_then(|a| a.best(self.count)) {
             found((Plan::Alp(factors, least, bits), base.saturating_add(bytes)));
         }
-        if let Some((table, codes)) = &self.fsst {
+        // [DESIGN] RULES.md D1342: the table is its group's, so a chunk pays the byte that says so and none of it.
+        if let Some((_, codes)) = &self.fsst {
             let offsets = self.count.saturating_add(1).saturating_mul(WORD);
-            found((Plan::Fsst, base.saturating_add(table.bytes()).saturating_add(offsets).saturating_add(*codes)));
+            found((Plan::Fsst, base.saturating_add(MARK).saturating_add(offsets).saturating_add(*codes)));
         }
         if self.entries.len() < MOST_ENTRIES {
             let bits = bits_for(u64::try_from(self.entries.len().saturating_sub(1)).unwrap_or(u64::MAX));
@@ -290,9 +291,9 @@ fn slice(bytes: &[u8], at: usize, len: usize) -> Result<&[u8]> {
 }
 
 /// The body of a chunk of `kind`, of `count` values, that `bytes` hold
-/// from `at`, of texts coded by `table` if given, with the bytes it takes,
+/// from `at`, of texts coded by one of `tables`: its group's, or its own
 /// read of the same bytes before (`prepared.rs`).
-pub(super) fn body<'a>(kind: u8, count: usize, (bytes, at): (&'a [u8], usize), table: Option<(&'a Symbols, usize)>) -> Result<Body<'a>> {
+pub(super) fn body<'a>(kind: u8, count: usize, (bytes, at): (&'a [u8], usize), tables: Tables<'a>) -> Result<Body<'a>> {
     let rest = bytes.get(at..).unwrap_or_default();
     match kind {
         FIXED => {
@@ -338,7 +339,7 @@ pub(super) fn body<'a>(kind: u8, count: usize, (bytes, at): (&'a [u8], usize), t
         }
         RUNS => Ok(Body::Runs(Runs::parse(rest, count)?)),
         ALP => Ok(Body::Alp(Alp::parse(rest, count)?)),
-        FSST => Ok(Body::Fsst(Coded::parse(rest, count, table)?)),
+        FSST => Ok(Body::Fsst(Coded::parse(rest, count, tables)?)),
         _ => Err(corrupt("it is of another format")),
     }
 }
@@ -464,4 +465,10 @@ pub(crate) fn kind_name(kind: u8) -> Option<&'static str> {
     let names = [(FIXED, "FIXED"), (VARYING, "VARYING"), (CONSTANT, "CONSTANT"), (FRAME, "FRAME")];
     let more = [(DICTIONARY, "DICTIONARY"), (RUNS, "RUNS"), (ALP, "ALP"), (FSST, "FSST")];
     names.into_iter().chain(more).find(|&(k, _)| k == kind).map(|(_, name)| name)
+}
+
+/// \[DESIGN\] (RULES.md D1342) The name of the encoding of texts coded by
+/// a table of symbols, which a group's table of a column is counted with.
+pub(crate) fn coded_name() -> Option<&'static str> {
+    kind_name(FSST)
 }
