@@ -19766,6 +19766,18 @@ states sum in; the overflow is still checked, and the totals are those
 the rows fed one at a time give. A vector with a null, or more groups,
 is fed a row at a time as before.
 
+A row's group is below 64 in every table fed so, so its place among
+the partials is masked to six bits, and no row checks its place. A
+partial count holds no more rows than the batch, so it is added to with
+no check of its width, and the totals are added to saturated as
+before. The rows of each turn of four are fed apart from those the last
+turn leaves, so the loop of a turn is unrolled. A row of COUNT(\*) then
+costs a load, an add and a store. A loop of the rows that checked
+both, and took the last turn with the others, ran one compare and one
+branch more a row, and spanned three of the 32-byte windows the
+processor decodes from, or two, as the code before it was laid out, so
+the same instructions cost more or less as unrelated code moved.
+
 Grouping by dictionary codes (D1161) made each row's place by asking
 each key column for its vector and code, row by row. The places of a
 batch's rows are now made a column at a time, each column's codes read
