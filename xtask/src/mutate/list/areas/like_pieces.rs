@@ -15,7 +15,7 @@ const FIND: &str = "src/kernels/portable/find.rs";
 const FOUND: &str = "kernels::portable::find::tests::a_needle_is_found_where_a_search_finds_it";
 
 /// Mechanisms whose removal must fail the LIKE predicate's requirements.
-pub const LIKE_PIECES: [Mutation; 7] = [
+pub const LIKE_PIECES: [Mutation; 6] = [
     Mutation {
         name: "like-pieces-overlap",
         package: Package::Core,
@@ -73,16 +73,6 @@ pub const LIKE_PIECES: [Mutation; 7] = [
         file: "simd/src/x86/find.rs",
         original: "_mm256_cmpeq_epi8(behind, last)",
         replacement: "_mm256_cmpeq_epi8(behind, first)",
-        integration: &[],
-        unit: &["tests::every_available_set_keeps_the_contract"],
-    },
-    Mutation {
-        name: "simd-find-sse2-last-byte-unmarked",
-        package: Package::Simd,
-        breaks: "the search on SSE2 marks a place by the needle's first byte at both ends, so a place holding it goes unmarked (RULES.md D1356)",
-        file: "simd/src/x86/find.rs",
-        original: "_mm_cmpeq_epi8(behind, last)",
-        replacement: "_mm_cmpeq_epi8(behind, first)",
         integration: &[],
         unit: &["tests::every_available_set_keeps_the_contract"],
     },

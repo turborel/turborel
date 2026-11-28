@@ -47,10 +47,8 @@ use super::super::group::{Group, Seal, Zone};
 use super::super::scan::Reading;
 use super::super::sketch::{Verdict, Verdicts};
 use super::super::{Chunk, padding};
-use super::entries::Gathered;
-use super::{Against, KEPT_SHARE, Pred, Reach, lengths, sketched, sorted, text_keeps};
+use super::{Against, KEPT_SHARE, Pred, Reach, entries, lengths, sketched, sorted, text_keeps};
 use crate::error::Result;
-use crate::kernels::Kernels;
 use crate::storage::Liked;
 use crate::storage::mask::index;
 use crate::value::DataType;
@@ -154,57 +152,32 @@ pub(super) fn liked<S: Seal>(
     // is read of them and put back whatever reading gives.
     let mut stepped = std::mem::take(&mut prepared.stepped);
     let (mut out, mut asked, mut read, mut every) = (Vec::new(), 0_usize, Ok(()), true);
-    let (mut gathered, searched) = (Gathered::default(), (like, pages.kernels));
     let mut chunks = parted(zones, &all, (from, to)).into_iter();
     for (zone, these) in chunks.by_ref() {
-        let first = zone.run.first;
+        let (first, before) = (zone.run.first, out.len());
         let judged = prepared.with(pages, (pred.column, zone, t), |chunk, _| {
-            Ok(chunk_liked(chunk, (pred.at, searched, &mut stepped), (first, from), these, (&mut gathered, &mut out)))
+            // A dictionary by its entries, where the rows asked are no fewer (RULES.md D1253).
+            Ok(entries::liked(chunk, (like, pages.kernels), (first, from), these, &mut out)
+                .or_else(|| liked_of(chunk, (pred.at, like, &mut stepped), (first, from), these, &mut out)))
         });
         match judged {
-            Ok((judged, before)) => every = or_all(judged, these, (before, &mut out)) && every,
+            Ok(judged) => every = or_all(judged, these, (before, &mut out)) && every,
             Err(e) => {
                 read = Err(e);
                 break;
             }
         }
         asked = asked.saturating_add(these.len());
-        // Judged once the rows gathered could tell a run given whole.
-        if gathered.asked().saturating_mul(KEPT_SHARE) >= all.len() {
-            gathered.judge(searched, &mut out);
-        }
-        if whole_by((out.len(), asked.saturating_sub(gathered.asked())), (all.len(), rows)) {
+        if whole_by((out.len(), asked), (all.len(), rows)) {
             break;
         }
     }
-    gathered.judge(searched, &mut out);
     // The chunks left when the run was seen to be given whole, each
     // holding a row asked, kept unjudged from the first row of the first.
     let unjudged = chunks.as_slice().first().and_then(|(_, these)| these.first().copied());
     chunks.for_each(|(_, these)| out.extend_from_slice(these));
     prepared.stepped = stepped;
     read.map(|()| Some((out, reach(every, unjudged))))
-}
-
-/// \[DESIGN\] (RULES.md D1356) Judges the rows of `these`, places from
-/// `from`, of `chunk`, whose first row is `first`, by the LIKE at place
-/// `at` of the scan's condition: a dictionary's gathered with the run's
-/// others, to be searched at once; else, the rows gathered before judged
-/// first so rows stay in order, a row at a time (`liked_of`). Gives
-/// whether the chunk was judged and the length of `out` before its rows.
-fn chunk_liked(
-    chunk: &Chunk<'_>,
-    (at, searched, stepped): (usize, (&Liked, &dyn Kernels), &mut Stepped),
-    (first, from): (u32, u32),
-    these: &[u32],
-    (gathered, out): (&mut Gathered, &mut Vec<u32>),
-) -> (Option<()>, usize) {
-    if gathered.take(chunk, (first, from), these) {
-        return (Some(()), out.len());
-    }
-    gathered.judge(searched, out);
-    let before = out.len();
-    (liked_of(chunk, (at, searched.0, stepped), (first, from), these, out), before)
 }
 
 /// \[DESIGN\] (RULES.md D1266) How far a LIKE was judged of the rows

@@ -860,7 +860,6 @@ verification approach DO-178C expects (§8).
 | D1330 | A memo of codes made anew hashes its run's entries in one pass, where they are no more than the rows given |
 | D1341 | A cast of a vector of datetimes chooses its rule once, and drops a fraction by a constant |
 | D1343 | A lengths lane is written of every VARCHAR column, whatever encodes its text |
-| D1356 | A LIKE judges the entries of a run's dictionary chunks gathered into one arena, searched at once |
 | D1357 | A chunk is read by the run that opens it under the one pin and parse that open it |
 
 ### The project
@@ -25728,37 +25727,6 @@ So the writer's rule stays the one D1319 gives, a lane for every VARCHAR
 column of a group written in the column layout. The census of chunk
 kinds by column that this rests on is read from
 INFORMATION_SCHEMA.COLUMN_STORAGE (D1165).
-
-#### D1356. A LIKE judges the entries of a run's dictionary chunks gathered into one arena, searched at once
-
-D1253 judges a LIKE of a dictionary chunk by its entries, each once,
-the entries searched as one arena by the kernels (D1119), where the
-rows asked of the chunk are no fewer than its entries. A chunk holds a
-few hundred rows, so each chunk's search was short, and spent much of
-itself starting and ending, and the rows of a chunk of fewer rows asked
-were matched a row at a time by the portable search. A profile of a
-LIKE after a selective conjunct put most of the time of its dictionary
-rows in that search.
-
-The entries of the dictionary chunks of a run are now gathered into one
-arena (`judged/entries.rs`), and each row asked with the place of its
-entry in it, and the arena is searched once by the kernels. This is the
-search of D1119 over a run in place of a chunk, as a vectorized search
-is best given one long buffer (Muła, "SIMD-friendly algorithms for
-substring searching", 2016). The rows gathered are judged before a chunk
-of another kind is, so the rows kept stay in their order, and once the
-rows gathered are as many as tell a run given whole (D1251), so the run
-still stops being judged where it did. A chunk whose entries do not lie
-one after another, or a row whose code is of no entry, is not gathered,
-and is judged as before. Where a chunk's entries are gathered is the
-rule `ROWS_FOR_ENTRIES` states.
-
-The kernels' search on SSE2, which every x86-64 processor has, was the
-portable one, eight places a step. It now marks 16 places a step by the
-needle's first and last bytes, as on AVX2 it marks 32 (`simd/src/x86/find.rs`).
-
-The result is that of each row matched alone, as the same pattern is
-matched of the same octets. No format changes.
 
 #### D1357. A chunk is read by the run that opens it under the one pin and parse that open it
 
