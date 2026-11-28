@@ -49,8 +49,10 @@ pub(super) use stepped::{Stepped, Steps};
 const MOST_SYMBOLS: usize = 255;
 /// \[DESIGN\] The most symbols of the table a chunk written before
 /// D1342 holds in itself: 64 of 8 bytes take 577 with their lengths and
-/// count, a fourteenth of a page of 8 KiB. No chunk is written so now.
-#[cfg(test)]
+/// count, a fourteenth of a page of 8 KiB. No chunk is written so now,
+/// but a chunk's encoding is still chosen by the price it would take
+/// with such a table of its own (`encoded.rs`, `Sizer::best`), so a
+/// group's table changes no chunk's encoding.
 pub(super) const MOST_OWN: usize = 64;
 /// The first byte of a chunk coded by its group's table, where a chunk
 /// with a table of its own holds how many symbols it has.
@@ -160,6 +162,20 @@ impl Table {
     /// runs taken evenly through them, so texts that come in a pattern are
     /// sampled whole, each kind of them, as every n-th would not be.
     pub(super) fn chosen(texts: &[&[u8]]) -> Table {
+        Table::chosen_of(texts, MOST_SYMBOLS)
+    }
+
+    /// \[DESIGN\] (RULES.md D1342) The table a chunk of `texts` would
+    /// have held in itself before a group held one, of `MOST_OWN` symbols
+    /// chosen as `chosen` chooses them, by which a chunk's encoding is
+    /// priced.
+    pub(super) fn priced(texts: &[&[u8]]) -> Table {
+        Table::chosen_of(texts, MOST_OWN)
+    }
+
+    /// The table of at most `most` symbols chosen of `texts`, as `chosen`
+    /// says.
+    fn chosen_of(texts: &[&[u8]], most: usize) -> Table {
         let block = SAMPLE.checked_div(BLOCKS).unwrap_or(SAMPLE);
         let mut sample: Vec<&[u8]> = Vec::new();
         for b in 0..BLOCKS {
@@ -176,7 +192,7 @@ impl Table {
         sample.dedup_by(|a, b| std::ptr::eq(*a, *b));
         let mut table = Table::default();
         for _ in 0..ROUNDS {
-            table = table.refined(&sample);
+            table = table.refined(&sample, most);
         }
         table
     }
@@ -184,8 +200,8 @@ impl Table {
     /// The table of the symbols that save the most bytes of `sample`
     /// encoded with this one, each its length for each time it is found:
     /// each symbol and each byte escaped, and each two next to each other
-    /// joined, if of 8 bytes at most.
-    fn refined(&self, sample: &[&[u8]]) -> Table {
+    /// joined, if of 8 bytes at most; `most` of them at most.
+    fn refined(&self, sample: &[&[u8]], most: usize) -> Table {
         let mut gains: HashMap<Packed, usize> = HashMap::new();
         let mut add = |symbol: Packed| {
             let gain = gains.entry(symbol).or_insert(0);
@@ -206,7 +222,7 @@ impl Table {
         // The most saved first, then the longer, then by their bytes, so
         // the table chosen is the same of the same texts.
         ranked.sort_by(|(a, ga), (b, gb)| gb.cmp(ga).then(b.1.cmp(&a.1)).then(a.cmp(b)));
-        Table::of(ranked.into_iter().take(MOST_SYMBOLS).map(|(symbol, _)| unpacked(symbol)).collect())
+        Table::of(ranked.into_iter().take(most).map(|(symbol, _)| unpacked(symbol)).collect())
     }
 }
 

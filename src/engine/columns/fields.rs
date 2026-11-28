@@ -82,6 +82,9 @@ fn width_of(cells: Cells<'_>, t: &DataType) -> Option<usize> {
 pub struct Fields<'r> {
     records: Cow<'r, Records>,
     table: std::sync::OnceLock<Option<fsst::Table>>,
+    /// The table a chunk of them would have held in itself, which their
+    /// chunks are priced by (RULES.md D1342).
+    priced: std::sync::OnceLock<Option<fsst::Table>>,
     /// Whether a chunk made of them was coded by the table (RULES.md
     /// D1342), known once their chunks are sized and written.
     coded: AtomicBool,
@@ -120,7 +123,7 @@ impl<'r> Fields<'r> {
     /// copied: the width they share found once (RULES.md D1144, D1148).
     pub fn from_records(t: &DataType, records: Cow<'r, Records>) -> Fields<'r> {
         let width = width_of(Cells::whole(&records), t);
-        Fields { records, table: std::sync::OnceLock::new(), coded: AtomicBool::new(false), width }
+        Fields { records, table: std::sync::OnceLock::new(), priced: std::sync::OnceLock::new(), coded: AtomicBool::new(false), width }
     }
 
     /// Their records.
@@ -177,7 +180,8 @@ impl<'r> Fields<'r> {
 
     /// A sizer of its values, of type `t`, compressed if `compress`.
     fn sizer(&self, t: &DataType, compress: bool) -> Sizer<'_> {
-        Sizer::new(self.width, (compress, matches!(t, DataType::Approximate { .. })), self.table(t, compress))
+        let tables = self.table(t, compress).zip(self.priced(t, compress));
+        Sizer::new(self.width, (compress, matches!(t, DataType::Approximate { .. })), tables)
     }
 
     /// \[DESIGN\] (RULES.md D31) How many rows from `from` on fit one page
@@ -279,6 +283,14 @@ impl<'r> Fields<'r> {
     fn table(&self, t: &DataType, compress: bool) -> Option<&fsst::Table> {
         let (DataType::Varying { .. }, true) = (t, compress) else { return None };
         self.table.get_or_init(|| Some(fsst::Table::chosen(&Cells::whole(&self.records).iter().flatten().collect::<Vec<_>>()))).as_ref()
+    }
+
+    /// \[DESIGN\] (RULES.md D1342) Of texts as `table` says, the table of
+    /// `fsst::MOST_OWN` symbols a chunk of them would have held in itself,
+    /// chosen of them all once, which each chunk is priced by.
+    fn priced(&self, t: &DataType, compress: bool) -> Option<&fsst::Table> {
+        let (DataType::Varying { .. }, true) = (t, compress) else { return None };
+        self.priced.get_or_init(|| Some(fsst::Table::priced(&Cells::whole(&self.records).iter().flatten().collect::<Vec<_>>()))).as_ref()
     }
 }
 

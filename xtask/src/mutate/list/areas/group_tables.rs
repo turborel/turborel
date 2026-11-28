@@ -31,7 +31,7 @@ const EITHER: &str = "engine::columns::fsst::tests::a_chunk_is_read_by_its_group
 /// The test of texts compressed by their parts.
 const COMPRESSED: &str = "engine::columns::tests::texts_are_compressed_by_their_parts";
 /// The test of what a chunk coded by its group's table is priced at.
-const PRICED: &str = "engine::columns::tests::a_chunk_coded_by_its_groups_table_pays_for_no_table";
+const PRICED: &str = "engine::columns::tests::a_chunk_is_priced_by_a_table_of_its_own_and_takes_its_groups_codes";
 /// The test of a group that holds a column's table once.
 const ONCE: &str = "engine::columns::group::tests::tabled::a_group_holds_a_columns_table_of_symbols_once";
 /// The test of a header read back with its tables.
@@ -49,7 +49,7 @@ const COUNTED: &str = "engine::rows::sizes::tests::a_groups_table_of_symbols_is_
 
 /// Mechanisms whose removal must fail the requirements of a group's
 /// tables of symbols.
-pub const GROUP_TABLES: [Mutation; 13] = [
+pub const GROUP_TABLES: [Mutation; 14] = [
     Mutation {
         name: "group-table-most-symbols-as-a-chunks-own",
         package: Package::Core,
@@ -91,12 +91,22 @@ pub const GROUP_TABLES: [Mutation; 13] = [
         unit: &[EITHER],
     },
     Mutation {
-        name: "group-table-priced-in-each-chunk",
+        name: "group-table-priced-by-its-own-codes",
         package: Package::Core,
-        breaks: "a chunk coded by its group's table is priced as if it held the table, so few texts are never coded by it",
+        breaks: "a chunk is priced by its group's table and none of a table of its own, so few texts are coded and encodings move",
         file: ENCODED,
-        original: "            found((Plan::Fsst, base.saturating_add(MARK).saturating_add(offsets).saturating_add(*codes)));",
-        replacement: "            found((Plan::Fsst, base.saturating_add(self.fsst.map_or(0, |(t, _)| t.bytes())).saturating_add(offsets).saturating_add(*codes)));",
+        original: "        let price = base.saturating_add(priced.bytes()).saturating_add(offsets).saturating_add(priced_codes);",
+        replacement: "        let price = base.saturating_add(MARK).saturating_add(offsets).saturating_add(codes.min(priced_codes));",
+        integration: &[],
+        unit: &[PRICED],
+    },
+    Mutation {
+        name: "group-table-chunk-sized-at-its-price",
+        package: Package::Core,
+        breaks: "a chunk coded by its group's table is sized at its price, so fewer texts fit a page than its bytes allow",
+        file: ENCODED,
+        original: "        Some((Plan::Fsst, price, base.saturating_add(MARK).saturating_add(offsets).saturating_add(codes)))",
+        replacement: "        Some((Plan::Fsst, price, price))",
         integration: &[],
         unit: &[PRICED],
     },

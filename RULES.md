@@ -25795,13 +25795,23 @@ and never used.
 A group holds a column's table only if one of the column's chunks ended
 coded by it. The writer asks that of the column's fields after their
 chunks are sized and written (`Fields::coded_by`), so a column whose
-chunks all took other encodings holds no table. The sizer prices a chunk
-coded by symbols at its codes, where its values begin and the one octet
-(`Sizer::best`). The table's octets are no longer in a chunk's price, as
-no chunk holds them. Texts coded by symbols are therefore smaller than
-they were, and win some chunks that a dictionary took. A reader that
-works a dictionary's entries once (D1161, D1316) works the rows of such
-a chunk each. The sizer still chooses by bytes alone.
+chunks all took other encodings holds no table. The sizer
+prices a chunk coded by symbols as it priced one before a group held a
+table, so every chunk takes the encoding it took then (`Sizer::best`).
+Of each column of a group a second table is chosen the same way of up
+to 64 symbols, the most a chunk held in itself (`Table::priced`). A
+chunk is priced at that table's octets and its texts' codes by it, with
+where its values begin. Priced at its codes by the group's table alone,
+with no table's octets, texts coded by symbols won about two fifths of
+the long text columns' rows from dictionaries, and every reader that
+works a dictionary's entries once (D1161, D1316, D1291) then worked each
+row. Grouping by the text, a LIKE and a regular expression over it lost
+more than the smaller reads gained, by measurement. No weighing of bytes
+against the work of reading them was found that holds for every
+workload, so the price stays the one that chose encodings before. A
+chunk coded by symbols takes its codes by the group's table, the one
+octet and where its values begin, and that is what fills its page. So
+such a chunk holds more texts than it did, and takes fewer octets.
 
 What reads codes is unchanged but for the table's size. A scan keeps no
 copy of the table for a chunk coded by its group's (D352), and reads
@@ -25818,8 +25828,10 @@ pages are no column's.
 Unit tests read every text back by a table of 255 symbols and by its
 first 64, and a table read is written again byte for byte. They read a
 chunk by its group's table and by its own, and refuse one whose group
-holds none. They write a group and find one table shared by a column's
-chunks, none of a column of dictionaries, the layout's bits in the
+holds none. A chunk is priced by a table of its own, so a few texts stay
+plain, and a chunk of many takes the bytes its codes by the group's
+table take, as many texts fitting a page as those bytes allow. They
+write a group and find one table shared by a column's chunks, none of a column of dictionaries, the layout's bits in the
 column layout and the hybrid, and the table counted once in memory and
 once in a column's bytes. A header cut anywhere in its tables, or with a
 bit of no section, a table of a column it has not or a table not the
