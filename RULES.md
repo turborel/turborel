@@ -17085,53 +17085,54 @@ records of the columns set to the same rows
 
 #### D880. A point change written straight checks the row it holds, takes a key inserted alone as checked, and tells its participants nothing where no check reads
 
-A point change written straight (D841) ended its statement as the
-general path does. Each row constraint read the row back from its table
-by its id, a descent and a decode of a row the statement held a moment
-before. Each UNIQUE constraint built its whole check, with its table's
-indexes, its family and its names, and only then found that the row's
-entry had been inserted alone (`Txn::alone`), which settles it. And
-below SERIALIZABLE the transaction told every table it had joined to
-check its reads, and told each again to stop, around checks that often
-read nothing.
+A point change written straight (D841) that ended its statement as the
+general path does would read each row constraint's row back from its
+table by its id, a descent and a decode of a row the statement held a
+moment before. Each UNIQUE constraint would build its whole check, with
+its table's indexes, its family and its names, and only then find that
+the row's entry had been inserted alone (`Txn::alone`), which settles
+it. Below SERIALIZABLE the transaction would tell every table it had
+joined to check its reads, and tell each again to stop, around checks
+that often read nothing.
 
-Now `State::end_straight` is given the one row written as its statement
-holds it (`integrity/straight.rs`). A row constraint is checked of that
-row. The row held is the row stored unless the table has a system-time
-period, whose rows are stamped as they are written, or the row holds a
-value its table keeps apart, a large object or one inside another value.
-Of those the row is read back as before. A UNIQUE constraint keeps, from
-when the program is learned, the unique indexes of exactly its key, and
-a row whose entry in one was inserted alone is passed over before any
-check is built. This holds where `KeyCheck::row` would pass it over. That
-is a constraint with no period, of a table that is no subtable and no
-partition. Any other is checked whole.
+So `State::end_straight` is given the one row written as its statement
+holds it (`db/integrity/straight.rs`). A row constraint is checked of
+that row. The row held is the row stored unless the table has a
+system-time period, whose rows are stamped as they are written, or the
+row holds a value its table keeps apart, a large object or one inside
+another value. Of those the row is read back.
+
+A UNIQUE constraint keeps, from when the program is learned, the unique
+indexes of exactly its key, and a row whose entry in one was inserted
+alone is passed over before any check is built. This holds where
+`KeyCheck::row` would pass it over, a constraint with no period, of a
+table that is no subtable and no partition. Any other is checked whole.
 
 The participants are told to check reads only where a check reads a
 table. That is a row constraint other than NOT NULL, a row read back, or
 a UNIQUE check not settled. A participant already reads as the
 transaction does, told as it joined and at each new snapshot, so telling
-it to check and then not to, with no read between, changed nothing. The
-last call, which ends checked reads, is made as before.
+it to check and then not to, with no read between, would change
+nothing. The last call, which ends checked reads, is always made.
 
 #### D881. A point read probes its index by the whole key, its entries lent, with no iterator boxed, no handle held and no probe copied
 
-A point read (D752) ran its one probe as any search runs. It found its
-table, its index and the index's counts by name and took a reference to
-each, which wrote counts every session shares. It rebuilt the key's
-shape from the catalog. It copied its probe to say what it read, and the
-row store copied it again where reads are checked. The index built a
-range of two bounds from a vector for each value, and gave a boxed
-iterator that decoded each entry's key into values.
+A point read (D752) run as any search runs would find its table, its
+index and the index's counts by name and take a reference to each,
+which writes counts every session shares. It would rebuild the key's
+shape from the catalog, and copy its probe to say what it read, which
+the row store would copy again where reads are checked. The index would
+build a range of two bounds from a vector for each value, and give a
+boxed iterator that decodes each entry's key into values.
 
-Now an index may say it finds a whole key's entries by their first
-bytes (`Index::key_probe`, which gives a `KeyProbe`). `whole_key` gives
-those bytes for a value of each key column, if it places each exactly.
-`entries_of` then lends each entry beginning with them to a callback,
-in the search's order, until the callback wants no more. The default is
-none, and the B-link index answers. It anchors each value into one buffer (`key::anchor_into`),
-which becomes the scan's lower bound, and reads through its tree
-borrowed.
+So an index may say it finds a whole key's entries by their first bytes
+(`Index::key_probe`, which gives a `KeyProbe`). `whole_key` gives those
+bytes for a value of each key column, if it places each exactly.
+`entries_of` then lends each entry beginning with them to a callback, in
+the search's order, until the callback wants no more. The default is
+none, and the B-link index answers (`index/blink/encoded.rs`). It
+anchors each value into one buffer (`key::anchor_into`), which becomes
+the scan's lower bound, and reads through its tree borrowed.
 
 `PointRead` keeps, from when its plan is kept, what it needs of its
 index's definition (`exec/point/keyed.rs`). It is read so only for an
@@ -17143,266 +17144,267 @@ and the counts from the snapshot and holds none. An entry found by an
 exact key has that key, so the row is checked against the probe's values
 in place of the entry's key decoded.
 
-A covering read of a row every reader sees still decodes the key, as its
+A covering read of a row every reader sees decodes the key, as its
 values are the row given. A read that gives columns of its row, is not
 covering and gives no row id reads the values of the columns it reads
 alone (`TableStorage::get_listed`, D862) into a row kept with its plan,
 with no row of the table's width made. What its table keeps from read to
 read (`storage::Near`) is kept with the plan too, taken by one execution
-at a time. A row gone for every reader has its entry taken back as
-before (D837), its key decoded only then.
+at a time. A row gone for every reader has its entry taken back (D837),
+its key decoded only then.
 
-The read is told to the table as before, by the condition of the
-key's columns and the probe (`TableStorage::read_by_condition`). The
-probe placed for the read is moved into that condition, where it was
-copied, and the key's values are then read from it. So a read at READ
-COMMITTED copies no probe, and one at SERIALIZABLE records what it
-recorded before, the row store copying the condition it keeps. A
-cancel is looked for before the probe, as each entry comes and after
-the last, and the entries are counted for the statement, the operator
-and the index as a search counts them.
+The read is told to the table by the condition of the key's columns and
+the probe (`TableStorage::read_by_condition`). The probe placed for the
+read is moved into that condition, not copied, and the key's values are
+then read from it. So a read at READ COMMITTED copies no probe, and one
+at SERIALIZABLE records what a search records, the row store copying the
+condition it keeps. A cancel is looked for before the probe, as each
+entry comes and after the last, and the entries are counted for the
+statement, the operator and the index as a search counts them.
 
-Any other index, probe or key is searched as before. A value not of its
-column's type has no exact anchor, and a null has none.
+Any other index, probe or key is searched as a search is. A value not of
+its column's type has no exact anchor, and a null has none.
 
 The key's bytes are written into a buffer kept with the plan, and the
 B-link index reads their entries by a probe from the key borrowed
 (`BLinkTree::first_from`, D859), so a probe of a unique key allocates
 nothing. That probe shows each entry under its leaf's latch, where the
-tree is not to be used, so the index takes each entry's row and hint
-there, eight at most, and gives them once the latch is let go, noting
-each row's hint for the table's read as a search does (D500). A key of
-more entries has the rest read by a scan past the last given.
+tree is not to be used. So the index takes each entry's row and hint
+there, eight at most (`AT_ONCE`), and gives them once the latch is let
+go, noting each row's hint for the table's read as a search does (D500).
+A key of more entries has the rest read by a scan past the last given.
 
 #### D882. A transaction holds its log records end to end in one buffer its thread keeps, and the log frames them from there
 
-A transaction held each row change's record in a vector of its own
-until its commit (D470), so a transaction of twenty changes allocated
-and freed twenty-one vectors and the list of them. At the commit the
-block file framed them into a buffer it allocated for the run.
+A transaction that held each row change's record in a vector of its own
+until its commit (D470) would allocate and free a vector a change and
+the list of them. So the records are held end to end in one buffer, with
+where each ends in a second (`txn/pending.rs`). A row change is encoded
+where it is kept (`Txn::log_written`, `record::put_insert_record` and
+its kin), and so is the commit record. A record of a table with
+encodings is sealed in a buffer of its own first, as the sealing reads
+it whole. A place undone to cuts the buffer at the end of the record
+before it.
 
-Now the records are held end to end in one buffer, with where each ends
-in a second (`txn/pending.rs`). A row change is encoded where it is
-kept (`Txn::log_written`, `record::put_insert_record` and its kin), and
-so is the commit record. A record of a table with encodings is sealed
-in a buffer of its own first, as the sealing reads it whole. A place
-undone to cuts the buffer at the end of the record before it. As a
-transaction ends, its two buffers go to its thread, emptied, for the
-next transaction begun there, unless they grew past twice what a
-transaction holds before it writes. A checkpoint that writes a
-transaction's records takes its buffers for the write and gives them
-back if it holds none by then.
+As a transaction ends, its two buffers go to its thread, emptied, for
+the next transaction begun there, unless they grew past twice what a
+transaction holds before it writes (`HELD_BYTES`). A checkpoint that
+writes a transaction's records takes its buffers for the write and gives
+them back if it holds none by then.
 
 `Log::append_run` takes the buffer and the ends. Its default appends a
 copy of each record by `append_all`, so a log that knows neither is
-given what it was given before. The file log frames each record from the
-buffer (`BlockFile::append_each`) into a buffer of frames its thread
-keeps, up to a megabyte. The bytes written are those `append_all` wrote.
-The record and block formats are unchanged.
+given the records one by one. The file log frames each record from the
+buffer (`BlockFile::append_each`, `disk/block/batch.rs`) into a buffer
+of frames its thread keeps, up to a megabyte (`KEPT_FRAMES`). The bytes
+written are those `append_all` writes, and the record and block formats
+are the same.
 
-The records are still copied once into their frames. A frame is its
-payload's length, its digest, the payload and the length again, of the
-segment's hash, and through the segment's encodings, both of which may
-change at a rotation between a record's encoding and its write. Framing
-in place would have the transaction lay its records out for one
-segment's format before it knows the segment. The copy of a commit's
-few kilobytes was judged not worth that coupling.
+The records are copied once into their frames. A frame is its payload's
+length, its digest, the payload and the length again, of the segment's
+hash, and through the segment's encodings, both of which may change at a
+rotation between a record's encoding and its write. Framing in place
+would have the transaction lay its records out for one segment's format
+before it knows the segment. The copy of a commit's few kilobytes is not
+worth that coupling.
 
 #### D890. A join weighs its probes by the rows of the index range its left operand reads, where the statistics estimate more
 
 A range past the greatest value a pass of the statistics saw, of a
 column taken to grow with insertion, keeps the share of the rows written
-since the pass (D381). A stock level's lines of its district's last
-twenty orders lie past that value from the first order written after
-the pass. Between two passes their estimate grew with every order
-written, to several times their rows, and faster as more terminals
-wrote at once. The join of the lines to STOCK weighs its probes at that
-estimate and at PLANNER.ESTIMATE_MARGIN times it (D386). Once the
-estimate passed about seven times the real rows, the probes
-lost to a hash join reading the whole of STOCK. Every later stock level
-then read tens of thousands of rows where its probes read a few hundred,
-until the next pass. On the in-repo TPROC-C at eight terminals a stock
-level read about thirty thousand rows a call.
+since the pass (D381). A range of the last few orders' lines lies past
+that value from the first order written after the pass. Between two
+passes its estimate grows with every order written, to several times its
+rows, and faster as more sessions write at once. A join of those lines
+to another table weighs its probes at that estimate and at
+PLANNER.ESTIMATE_MARGIN times it (D386). Once the estimate passes far
+enough above the real rows, the probes lose to a hash join reading the
+whole other table, and every later run reads that table until the next
+pass.
 
 The plan of the left operand is built before the join's method is
 chosen, and where it reads a range of an index, the index estimated the
-range as it is now. It counts the entries of a small range and takes a
+range as it stands. It counts the entries of a small range and takes a
 larger one's share of its tree (`index/blink.rs`), with no lag behind
 the writes. A filter over the range keeps no more rows than the range
-holds. So the join now takes its left operand's rows as the lesser of
-the statistics' estimate and the range's (`physical/indexed/ranged.rs`),
-for an inner join and for an outer join probing its preserved side's
-rows alike. The margin still weighs the probes against the left giving
-some times those rows, and the upper bound the statistics prove is
-kept. A semi join's left plan is not built before its method is chosen,
-and is weighed by the statistics alone, as before.
+holds.
+
+So the join takes its left operand's rows as the lesser of the
+statistics' estimate and the range's (`physical/indexed/ranged.rs`), for
+an inner join and for an outer join probing its preserved side's rows
+alike. The margin still weighs the probes against the left giving some
+times those rows, and the upper bound the statistics prove is kept. A
+semi join's left plan is not built before its method is chosen, and is
+weighed by the statistics alone.
 
 #### D891. A table's rows in an index range past the greatest value its statistics saw are at most the index's estimate of the range
 
-D890 mended one choice of many fed by the estimate of a range past the
+D890 mends one choice of many fed by the estimate of a range past the
 statistics. The join's order, the size of a hash table, whether a
-grouping over the rows runs on several threads, and the plan a
-prepared statement or a procedure's body learns all read the same
-estimate (D370), and swung with it between passes. A plan made with
-slots shows the swing worst. Its range's probe holds no value until an
+grouping over the rows runs on several threads, and the plan a prepared
+statement or a procedure's body learns all read the same estimate
+(D370), and would swing with it between passes. A plan made with slots
+shows the swing worst. Its range's probe holds no value until an
 execution fills it, so the index estimates nothing of it, and its join
-weighed the statistics' estimate alone. Kept, such a plan read the
-whole of STOCK at every later stock level.
+would weigh the statistics' estimate alone. Kept, such a plan would read
+the whole of the other table at every later run.
 
-The estimator now asks the index where the statistics cannot know.
-Where a table's conjuncts hold an index's first columns equal to
-values, and bound its next column from below past the greatest value
-the pass saw of it, it builds the probe of that range, with a slot's
-value of the execution planned for (D613) and a slot less a constant
-folded (D760), and asks the index's estimate of it
+So the estimator asks the index where the statistics cannot know. Where
+a table's conjuncts hold an index's first columns equal to values, and
+bound its next column from below past the greatest value the pass saw of
+it, it builds the probe of that range, with a slot's value of the
+execution planned for (D613) and a slot less a constant folded (D760).
+It then asks the index's estimate of it
 (`physical/cardinality/past.rs`). A plan made with slots and no values
-has no range to ask, and is weighed by the statistics alone. The share the
-conjuncts keep is at most that estimate's share of the table's rows,
-as every row they keep lies in the range. A range the statistics saw
-is left to them, so a plan made with fresh statistics estimates as
-before. The index's estimate costs a count of at most a leaf's entries,
-or the share of its tree a larger range takes, once for each estimate
-of the table's conjuncts.
+has no range to ask, and is weighed by the statistics alone (D892 bounds
+it).
+
+The share the conjuncts keep is at most that estimate's share of the
+table's rows, as every row they keep lies in the range. A range the
+statistics saw is left to them, so a plan made with fresh statistics
+estimates by them alone. The index's estimate costs a count of at most a
+leaf's entries, or the share of its tree a larger range takes, once for
+each estimate of the table's conjuncts.
 
 #### D892. A table's rows between two bounds a constant apart are at most the range's width times the rows of a value under the index's first columns
 
 D891 asks the index of a range whose bounds the execution planned for
-gives. A plan made with slots and no values has no range to ask, and on
-the bench such plans still weighed STOCK LEVEL's lines by the
-statistics alone, at about five times their rows, and hashed a read of
-the whole of STOCK. Yet `OL_O_ID < ? AND OL_O_ID >= ? - 20` of one slot
-holds twenty values of the column whatever the slot's value.
+gives. A plan made with slots and no values has no range to ask. Yet
+`N < ? AND N >= ? - 20` of one slot holds twenty values of the column
+whatever the slot's value.
 
-So where the conjuncts hold an index's first columns equal, to values
-or slots, and bound its next column from both sides by one slot, plus
-or less an integer, the share they keep is at most the values between
-the bounds times the rows of one value under those columns, over the
-table's rows (`physical/cardinality/width.rs`). An inclusive bound adds
-a value, an exclusive lower one takes one. The rows of a value are
-those the pass saw over the distinct combinations of the columns, so
-they do not grow with the rows written since. Only an exact numeric
-column of scale 0 is asked, as only there a width counts values.
+So where the conjuncts hold an index's first columns equal, to values or
+slots, and bound its next column from both sides by one slot, plus or
+less an integer, the share they keep is at most the values between the
+bounds times the rows of one value under those columns, over the table's
+rows (`physical/cardinality/width.rs`). An inclusive bound adds a value,
+and an exclusive lower one takes one. The rows of a value are those the
+pass saw over the distinct combinations of the columns, so they do not
+grow with the rows written since. Only an exact numeric column of scale
+0 is asked, as only there a width counts values.
 
-Two integers bound a width as well. With the slots filled, the bench's
-last runs still hashed STOCK for a range such as `[6081, 6101)` of a
-district, of about two hundred lines. The index counts a range of at
-most 128 entries, and estimates a larger one by its share of the tree,
-there at eight times its entries, and the statistics past their pass
-gave as many. Twenty values of ten lines each bound it at two hundred.
-A range whose values hold more rows than the average one is estimated
-low by it, as by any average, and the margin still weighs the probes
-against some times the rows estimated (D386).
+Two integers bound a width as well. The index counts a range of at most
+128 entries (`SMALL_COUNT`, `index/blink.rs`) and estimates a larger one
+by its share of the tree, which may be several times its entries, and
+the statistics past their pass may give as many. A range of twenty
+values of ten rows each is bounded at two hundred by its width. A range
+whose values hold more rows than the average one is estimated low by
+it, as by any average, and the margin still weighs the probes against
+some times the rows estimated (D386).
 
 A procedure's statement runs as a correlated subquery of its frame,
-whose runner gave each reference to a variable its own slot (D675), so
-the two bounds were of two slots and bounded no width. Its outer
-expressions that name the same slot, column or outer reference now
-take the first one's slot, as of a kept program's leaf (D418), so a
-variable named twice is one slot and one value.
+whose runner gives each reference to a variable a slot (D675). Two
+bounds of two slots would bound no width. So its outer expressions that
+name the same slot, column or outer reference take the first one's
+slot, as of a kept program's leaf (D418), and a variable named twice is
+one slot and one value.
 
 #### D900. A correlated subquery whose plan kept probes a whole unique key runs as a point read, its plan shared and lent
 
 A correlated subquery keeps its plan with its outer references as slots
 (D675), and a kept statement's subqueries keep theirs across its
-executions (D793). Each run of a plan kept still copied the plan, filled
-the copy with the run's outer values, opened the executor's operators
-over it and gathered the row they gave into rows that may be read again.
-Each execution's runner copied the plan once more as it found it kept.
-A scalar subquery reading a price by an item's key did all of that for
-every row of its statement, where a kept query of the same shape reads
-its row as a point read (D752, D881).
+executions (D793). A run of a plan kept that copied the plan, filled the
+copy with the run's outer values, opened the executor's operators over
+it and gathered the row they gave into rows that may be read again,
+with each execution's runner copying the plan once more as it found it
+kept, would do all of that for every row of its statement. A kept query
+of the same shape reads its row as a point read (D752, D881).
 
-Now a subquery's plan kept is held once and shared
-(`exec/subquery/planned.rs`, `KeptRun`). The runner that settles it, the
-kept statement's plan and every later execution's runner hold the same
-one. A run that is planned alone, as of a null or of a value of another
-kind, leaves it as it is.
+So a subquery's plan kept is held once and shared (`KeptRun`,
+`exec/subquery/planned.rs`). The runner that settles it, the kept
+statement's plan and every later execution's runner hold the same one. A
+run that is planned alone, as of a null or of a value of another kind,
+leaves it as it is.
 
 A plan kept that is a point read is run as one
 (`exec/subquery/pointed.rs`). That is a probe of a whole unique key
 alone or under a projection of its columns, as `PointRead::of` finds
-it. The run's outer values are placed in the probe as they are, not cast
-(`PointRead::read_as_is`), as filling the plan would place them, and
-the row is read by the index's probe of the whole key. The read is
+it. The run's outer values are placed in the probe as they are, not
+cast (`PointRead::read_as_is`), as filling the plan would place them,
+and the row is read by the index's probe of the whole key. The read is
 recorded, its entries are counted and a cancel is looked for as the
 plan's scan does, so the rows, the errors and the conflicts are the
-plan's. Its rows are kept for its outer values as any run's are, and
-its runs count toward decorrelation as before (D790).
+plan's. Its rows are kept for its outer values as any run's are, and its
+runs count toward decorrelation (D790).
 
-A subquery still learning its plan, one planned at each run, a plan
-with a filter or a limit above its scan, a slot placed by an expression
-and a run whose values its slots do not take are run through the
-executor as before. So is every subquery with EXECUTOR.POINT_OPERATIONS
-OFF or EXECUTOR.KEEP_SUBQUERY_PLANS OFF.
+These run through the executor:
+
+- a subquery still learning its plan, or one planned at each run;
+- a plan with a filter or a limit above its scan;
+- a slot placed by an expression, and a run whose values its slots do
+  not take;
+- every subquery with EXECUTOR.POINT_OPERATIONS OFF or
+  EXECUTOR.KEEP_SUBQUERY_PLANS OFF.
 
 A scalar subquery's value is read from its rows where they are held
-(`SubqueryRows::of_first`), where it was read from a copy of them, and
-the rows a run gave are held once, shared by their copies. How a
-subquery is decorrelated follows from the subquery alone, so it is found
-once and kept with its plan kept (`KeptRun::decorrelated`), where each
-run past EXECUTOR.DECORRELATE_AFTER_RUNS that stayed probed made it
-again.
+(`SubqueryRows::of_first`), not from a copy of them, and the rows a run
+gave are held once, shared by their copies. How a subquery is
+decorrelated follows from the subquery alone, so it is found once and
+kept with its plan kept (`KeptRun::decorrelated`), not made again at
+each run past EXECUTOR.DECORRELATE_AFTER_RUNS that stays probed.
 
 #### D901. A compiled program's INSERT of a query's rows runs straight on its table, its rows together, each checked as it is held
 
-D841 ran a compiled program's INSERT straight only for one row of
-values that read nothing. An INSERT of a query's rows, such as an
-order's lines from UNNEST of its arrays with a scalar subquery for each,
-ran as a statement the session runs: looked up, wrapped, its rows noted
-one by one in the statement's effects and its end reached through
+D841 runs straight a compiled program's INSERT of one row of values that
+reads nothing. An INSERT of a query's rows, such as an order's lines
+from UNNEST of its arrays with a scalar subquery for each, run as a
+statement the session runs would be looked up and wrapped, its rows
+noted one by one in the statement's effects and its end reached through
 `end_statement`.
 
-Now a compiled program's INSERT of any query's rows, VALUES or a query
+So a compiled program's INSERT of any query's rows, VALUES or a query
 specification reading no delta table, runs by its kept target and query
-once they are kept, and straight where D841's conditions hold. Its
-table is a plain one with no trigger a change of it may fire, it is not
-named through a view, and its end checks only its rows' own constraints
-(`integrity/straight.rs`). Every row of the query is found before any is
-inserted, as [X3.135-1986 §8.7 GR1] has it.
+once they are kept, and straight where D841's conditions hold. Its table
+is a plain one with no trigger a change of it may fire, it is not named
+through a view, and its end checks only its rows' own constraints
+(`db/integrity/straight.rs`). Every row of the query is found before any
+is inserted, as [X3.135-1986 §8.7 GR4] has it.
 
-The rows go in as the general path puts them (`write/bulk.rs`,
-`insert_straight`). Two or more go together where the table takes its
+The rows go in as the general path puts them (`insert_straight`,
+`db/write/bulk.rs`). Two or more go together where the table takes its
 rows so, under one log record with one undo entry an index (D530). One
 row, or the rows of a table that takes them one at a time, go each by
 the table's `Writing` (D872). So the log holds what the general path
-would have written, record for record. Rows enough to be a load of
-their own (D532) are handed to the general path once found, which
-begins and ends the load.
+would write, record for record. Rows enough to be a load of their own
+(D532) are handed to the general path once found, which begins and ends
+the load.
 
 The statement's end checks each row as its statement holds it
-(`integrity/straight/rows.rs`), as D880 checks a point change's one row.
-Every row's own constraints come first, row by row, then each UNIQUE
-constraint's rows one after another. That is the order `State::checks`
-gathers them in, so a statement breaking several constraints is refused
-for the one the general path names. A batch tells of each row whether
-its key was its key's only entry in every unique index, and such a row
-is passed over by each UNIQUE constraint an entry inserted alone
-settles. A key twice among the statement's rows is not alone the second
-time, and is checked whole. A row is read back where the row held is
-not the row stored, of a table with a system-time period or of a row
-holding a value its table keeps apart. The participants are told to
-check reads only where a check reads a table, as D880 has it.
+(`db/integrity/straight/rows.rs`), as D880 checks a point change's one
+row. Every row's own constraints come first, row by row, then each
+UNIQUE constraint's rows one after another. That is the order
+`State::checks` gathers them in, so a statement breaking several
+constraints is refused for the one the general path names.
+
+A batch tells of each row whether its key was its key's only entry in
+every unique index, and such a row is passed over by each UNIQUE
+constraint an entry inserted alone settles. A key twice among the
+statement's rows is not alone the second time, and is checked whole. A
+row is read back where the row held is not the row stored, of a table
+with a system-time period or of a row holding a value its table keeps
+apart. The participants are told to check reads only where a check reads
+a table, as D880 has it.
 
 An INSERT whose end would check more runs by its kept target and query
-through `insert_rows`, as an INSERT of one row of values already did.
+through `insert_rows`, as an INSERT of one row of values does.
 
 #### D902. A kept INSERT's table and query are shared with each execution, copied only to be planned or given new defaults
 
-A kept INSERT held its table's description and its query's bound plan
-(D45, D793), and each execution took a copy of both. The table's was
-copied so its defaults could be taken again for the user and the instant
-of the execution, and the query's because the functions that find its
-rows took a plan of their own.
+A kept INSERT holds its table's description and its query's bound plan
+(D45, D793). An execution that took a copy of both, the table's so its
+defaults could be taken again for the user and the instant of the
+execution, and the query's because the functions that find its rows took
+a plan of their own, would copy both at every execution.
 
-Now both are shared (`KeptPlan::Insert`). An execution borrows the query
-as it is kept. `query_rows` reads a row of values where it is, or runs
-the physical plan kept of it (D793), and copies the plan bound only when
-it is to be filled with the execution's values and planned afresh, as
-while its plan is still being learned. The table is taken as kept
-wherever each column's default is the same for every user at every
-instant, a value or none (`Target::fixed_defaults`). It is copied and
-given its defaults again only where one reads the user or the instant
-[ISO/IEC 9075:1992 §11.5 GR2].
+So both are shared (`KeptPlan::Insert`). An execution borrows the query
+as it is kept. `query_rows` (`db/write/inserted.rs`) reads a row of
+values where it is, or runs the physical plan kept of it (D793), and
+copies the plan bound only when it is to be filled with the execution's
+values and planned afresh, as while its plan is still being learned. The
+table is taken as kept wherever each column's default is the same for
+every user at every instant, a value or none (`Target::fixed_defaults`).
+It is copied and given its defaults again only where one reads the user
+or the instant [ISO/IEC 9075:1992 §11.5 GR1c, GR1d].
 
 #### D903. A kept plan whose rows are made of its slots' values alone is read where it is kept
 
