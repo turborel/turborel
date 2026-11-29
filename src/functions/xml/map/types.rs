@@ -402,10 +402,11 @@ pub fn definitions(declared: &[Declared], catalog: &str, (encoding, nulls): (Bin
     let mut written: Vec<String> = Vec::new();
     let (mut text, mut xdt) = (String::new(), false);
     for d in augmented(declared) {
-        let (Some(name), Some(definition)) = (declared_name(&d, catalog)?, named_type(&d, catalog, encoding, nulls)?) else { continue };
+        let Some(name) = declared_name(&d, catalog)? else { continue };
         if written.contains(&name) {
             continue;
         }
+        let Some(definition) = named_type(&d, catalog, encoding, nulls)? else { continue };
         xdt |= matches!(d, Declared::Type(DataType::Interval(_)));
         text.push_str(&definition);
         written.push(name);
