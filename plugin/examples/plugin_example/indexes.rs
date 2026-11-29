@@ -1,4 +1,4 @@
-//! SORTED and NEAR, the example's index methods: each index a file of the
+//! SORTED, NEAR and KEYED, the example's index methods: each index a file of the
 //! extension's directory, its entries in order of key, written whole and
 //! renamed over the last; WRITE marks it not clean, CHECKPOINT clean.
 

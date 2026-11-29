@@ -22,7 +22,9 @@
 //!
 //! The manifest's SUPPORTS names what it answers: EQUALITY, `=` and keys'
 //! rows; RANGE, every comparison but `<>`, prefixes and ranges, its
-//! entries in order of key; NEAREST, approximate nearest searches.
+//! entries in order of key; NEAREST, approximate nearest searches; and
+//! EXPRESSIONS, key parts that are expressions of the table's columns
+//! (RULES.md D92), each key's value given it as a column's is.
 
 mod search;
 
@@ -32,7 +34,7 @@ use std::sync::{Arc, Condvar, Mutex, Weak};
 use crate::error::Result;
 use crate::index::{Index, IndexMethod, NearestQuery, NearestSupport};
 use crate::plugin::errors::broken;
-use crate::plugin::manifest::{EQUALITY, NEAREST, RANGE};
+use crate::plugin::manifest::{EQUALITY, EXPRESSIONS, NEAREST, RANGE};
 use crate::plugin::payload::index::{Write, put_writes};
 use crate::plugin::payload::statistics::{self, IndexAnswer};
 use crate::plugin::payload::{INDEX_CHECKPOINT, INDEX_CREATE, INDEX_OPEN, INDEX_STATISTICS, INDEX_WRITE, put_strings};
@@ -134,6 +136,9 @@ impl IndexMethod for PluginIndexMethod {
     }
     fn ordered(&self) -> bool {
         self.has(RANGE)
+    }
+    fn keys_expressions(&self) -> bool {
+        self.has(EXPRESSIONS)
     }
     fn create(&self, columns: &[DataType]) -> Result<Box<dyn Index>> {
         let mut payload = Vec::new();

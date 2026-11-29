@@ -108,3 +108,55 @@ fn a_writer_with_a_stale_snapshot_is_refused() {
     let stale = st.insert_row(&tx, &name, &vec![Value::Exact(Decimal::new(2, 0))]);
     assert_eq!(stale.err().map(|e| e.code), Some(Code::Conflict));
 }
+
+/// Verifies: [DESIGN] RULES.md D34: the built-in index methods are the 17
+/// the shared contract suite runs (`test/integration/index_contracts.rs`),
+/// so a method added here without its case there is found; and each
+/// declares the capabilities RULES.md and CONFORMANCE.md list of it: key
+/// parts that are expressions of btree and hash, keys with a null of
+/// btree and of hybrid's two parts, and a temporary table's entries of
+/// each but the XML methods, inverted and hybrid.
+#[test]
+fn the_built_in_index_methods_are_those_the_contract_suite_runs() {
+    use crate::index::vector::hybrid::HYBRID_METHOD;
+    use crate::index::xml::{XML_PATH_METHOD, XML_PRIMARY_METHOD, XML_PROPERTY_METHOD, XML_VALUE_METHOD};
+    use crate::index::{
+        ADJACENCY_METHOD, BTREE_METHOD, DISKANN_METHOD, FULLTEXT_METHOD, HASH_METHOD, HNSW_METHOD, IVF_METHOD, JSON_METHOD, LABELS_METHOD,
+        REACHABILITY_METHOD, RTREE_METHOD, SPARSE_METHOD,
+    };
+    let st = State::with_builtins(Box::new(MemoryCatalog::default()));
+    let mut names: Vec<&str> = st.methods.keys().map(String::as_str).collect();
+    names.sort_unstable();
+    let mut expected = vec![
+        ADJACENCY_METHOD,
+        BTREE_METHOD,
+        DISKANN_METHOD,
+        FULLTEXT_METHOD,
+        HASH_METHOD,
+        HNSW_METHOD,
+        HYBRID_METHOD,
+        IVF_METHOD,
+        JSON_METHOD,
+        LABELS_METHOD,
+        REACHABILITY_METHOD,
+        RTREE_METHOD,
+        SPARSE_METHOD,
+        XML_PATH_METHOD,
+        XML_PRIMARY_METHOD,
+        XML_PROPERTY_METHOD,
+        XML_VALUE_METHOD,
+    ];
+    expected.sort_unstable();
+    assert_eq!(names, expected);
+    let of = |test: &dyn Fn(&dyn crate::index::IndexMethod) -> bool| {
+        let mut found: Vec<&str> = st.methods.iter().filter(|(_, m)| test(m.as_ref())).map(|(n, _)| n.as_str()).collect();
+        found.sort_unstable();
+        found
+    };
+    assert_eq!(of(&|m| m.keys_expressions()), [BTREE_METHOD, HASH_METHOD]);
+    assert_eq!(of(&|m| m.holds_nulls(2)), [BTREE_METHOD, HYBRID_METHOD]);
+    assert_eq!(of(&|m| m.holds_nulls(1)), [BTREE_METHOD]);
+    let kept = [HYBRID_METHOD, SPARSE_METHOD, XML_PATH_METHOD, XML_PRIMARY_METHOD, XML_PROPERTY_METHOD, XML_VALUE_METHOD];
+    let temporary: Vec<&str> = expected.iter().copied().filter(|n| !kept.contains(n)).collect();
+    assert_eq!(of(&|m| m.temporary_indexes().is_some()), temporary);
+}

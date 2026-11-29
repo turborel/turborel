@@ -3642,6 +3642,15 @@ These are RULES.md D34, of the methods `btree`, `hash`, `rtree`,
 `fulltext`, `json`, the vector methods [below](#vector-indexes), or a
 plug-in's. The statements run outside a transaction.
 
+What a method can do it declares on its contract, and the database asks
+it, never its name. It declares the probes it answers, whether it keys
+expressions (D92), whether an index of it that is not a constraint's
+holds keys with a null (D403), as `btree` and `hybrid` do, and whether
+it serves a temporary table (D49), as every built-in method does but the
+XML methods, `inverted` and `hybrid`. Every built-in method keeps the
+shared contract tests in the parts its capabilities name
+(`test/integration/index_contracts.rs`).
+
 The `rtree` method indexes two approximate-numeric point coordinates or
 four rectangle coordinates and answers independent SQL comparisons
 (`index/rtree.rs`, `physical/access/columns.rs`, RULES.md D72). Inner
@@ -3825,13 +3834,16 @@ its key is its sort key.
 
 ### Indexes of expressions
 
-A key part of CREATE INDEX may be `( <value expression> )`, by `btree`
-or `hash` (RULES.md D92).
+A key part of CREATE INDEX may be `( <value expression> )`, by a method
+that declares it keys expressions (`IndexMethod::keys_expressions`,
+RULES.md D34, D92). Of the built-in methods `btree` and `hash` do. A
+method a program registers declares it on its contract, and a plug-in's
+by SUPPORTS EXPRESSIONS in its manifest.
 
 | Use | Behaviour |
 |---|---|
 | Admitted | A column, a constant, a negation, a sum, difference or product of exact numbers fitting 38 digits, a CASE of such, UPPER, LOWER, and JSON_VALUE, JSON_QUERY and JSON_EXISTS that cannot raise and read no time zone. |
-| Refused | A quotient, a sum or product that can overflow, a CAST, a subquery, CURRENT_DATE and other possibly non-deterministic functions, JSON ERROR ON ERROR, a path with datetime(), time_tz() or timestamp_tz(), a method other than btree or hash, each SQLCODE -103. |
+| Refused | A quotient, a sum or product that can overflow, a CAST, a subquery, CURRENT_DATE and other possibly non-deterministic functions, JSON ERROR ON ERROR, a path with datetime(), time_tz() or timestamp_tz(), a method that does not declare it keys expressions, each SQLCODE -103. |
 | Planner | `=`, ranges, BETWEEN and IN of an expression of the same canonical form probe it; ORDER BY of a never-null one reads a btree index in order. |
 | Maintenance | INSERT, UPDATE of an input column, DELETE, rollback, recovery, ALTER TABLE and temporary tables. Renaming an input column is refused, and dropping one drops the index. |
 | Shown | INDEXES.COLUMN_NAMES gives the key part as written, in parentheses; EXPLAIN shows the probe. |

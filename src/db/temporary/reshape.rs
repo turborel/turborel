@@ -60,7 +60,7 @@ impl Session {
                 continue;
             }
             let successor = Instance::of(&desc, (&self.instance_place(st), &st.temporaries));
-            successor.rows.add_empty(&indexes);
+            successor.rows.add_empty(&indexes, &next.methods);
             if mine {
                 let to = successor.on(next, name, true);
                 copy_rows(&source.on(st, name, false), &to, tx, name, (action, reshape, self.effects(&to)))?;
@@ -145,7 +145,7 @@ impl Session {
                 .instance_of(session, &desc.name, desc.generation)
                 .unwrap_or_else(|| Instance::of(&desc, (&place, &st.temporaries)));
             let indexes: Vec<IndexDesc> = st.catalog.indexes(&desc.name).into_iter().cloned().collect();
-            let entries = instance.rows.entries_for(&indexes, (added, tx.id))?;
+            let entries = instance.rows.entries_for(&indexes, (added, tx.id), &st.methods)?;
             instance.put(&mut copy, &desc.name, entries);
         }
         Ok(Arc::new(copy))

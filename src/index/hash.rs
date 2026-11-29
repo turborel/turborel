@@ -130,6 +130,15 @@ impl HashMethod {
 }
 
 impl IndexMethod for HashMethod {
+    /// Of expressions too, each key part's value encoded as a column's is
+    /// (RULES.md D92).
+    fn keys_expressions(&self) -> bool {
+        true
+    }
+    /// Of a temporary table's instance too, in its pages (`index/temporary.rs`).
+    fn temporary_indexes(&self) -> Option<&dyn crate::index::TemporaryIndexes> {
+        Some(self)
+    }
     fn name(&self) -> &'static str {
         HASH_METHOD
     }

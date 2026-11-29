@@ -45,7 +45,11 @@ fn plugin() -> Plugin {
     let plugin = shipped::with(replication::with(host_net::with(host_store::with(host_small::with(plugin)))));
     let plugin = plugin.rule("CONTRADICTION", rules::Contradiction).rule("BROKEN", rules::Broken { fails: false });
     let plugin = plugin.rule("ERRING", rules::Broken { fails: true }).procedure("SKEW", rules::Skew);
-    plugin.engine("FILES", files::Files::default()).index_method("SORTED", indexes::Sorted).index_method("NEAR", indexes::Sorted)
+    plugin
+        .engine("FILES", files::Files::default())
+        .index_method("SORTED", indexes::Sorted)
+        .index_method("NEAR", indexes::Sorted)
+        .index_method("KEYED", indexes::Sorted)
 }
 
 fn main() {

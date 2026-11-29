@@ -136,6 +136,10 @@ fn options() -> Vec<TableOption> {
 }
 
 impl IndexMethod for ReachabilityMethod {
+    /// Of a temporary table's instance too, in its pages (`index/temporary.rs`).
+    fn temporary_indexes(&self) -> Option<&dyn crate::index::TemporaryIndexes> {
+        Some(self)
+    }
     fn name(&self) -> &'static str {
         REACHABILITY_METHOD
     }

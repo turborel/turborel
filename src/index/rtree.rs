@@ -84,6 +84,10 @@ impl RTreeMethod {
 }
 
 impl IndexMethod for RTreeMethod {
+    /// Of a temporary table's instance too, in its pages (`index/temporary.rs`).
+    fn temporary_indexes(&self) -> Option<&dyn crate::index::TemporaryIndexes> {
+        Some(self)
+    }
     fn supports_nearest(&self, query: &NearestQuery, columns: &[DataType]) -> NearestSupport {
         let [column] = columns else { return NearestSupport::No };
         let certified = crate::geometry::fixed_srid(column).is_some() && geometry::supports_nearest(query);

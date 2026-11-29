@@ -1,6 +1,7 @@
 //! \[EXTENSION\] Indexes of an extension's index methods (RULES.md D226,
-//! D227), SORTED and NEAR of the example: equality, ranges and nearest
-//! searches as the manifest declares them, each entry rechecked against
+//! D227), SORTED, NEAR and KEYED of the example: equality, ranges and
+//! nearest searches as the manifest declares them, and keys of
+//! expressions of one that declares them, each entry rechecked against
 //! the row a transaction sees; writes a batch a call; an index whose
 //! program was cut rebuilt as the database reopens.
 
@@ -43,6 +44,25 @@ fn an_index_method_serves_equality_and_ranges() {
     assert_eq!(rows(&s, "SELECT COUNT(*) FROM T WHERE K BETWEEN 0 AND 299").unwrap(), ["195"]);
     assert_eq!(exec(&s, "DROP EXTENSION kinds"), Err(Code::SyntaxRule), "an index is of it");
     s.rollback().unwrap();
+}
+
+/// Verifies: [EXTENSION] RULES.md D92, D226: an index method whose
+/// manifest says it SUPPORTS EXPRESSIONS is given a key part that is an
+/// expression of its table's columns, each key the expression's value,
+/// and serves its probes; one that does not, SORTED, is refused such a
+/// key part (SQLCODE -103).
+#[test]
+fn an_index_method_that_supports_expressions_keys_them() {
+    let (_scratch, db) = kinds("plugin-indexes-expressions", "INDEX METHOD KEYED SUPPORTS (EQUALITY, RANGE, EXPRESSIONS);\n");
+    let s = db.session("U");
+    filled(&s, 300);
+    assert_eq!(exec(&s, "CREATE INDEX T_S ON T ((K + 1)) USING SORTED"), Err(Code::SyntaxRule));
+    s.run("CREATE INDEX T_X ON T ((K + 1)) USING KEYED").unwrap();
+    s.commit().unwrap();
+    let before = calls(&s);
+    assert_eq!(rows(&s, "SELECT V FROM T WHERE K + 1 = 51").unwrap(), ["v50"]);
+    assert!(calls(&s) > before, "the index was searched");
+    assert_eq!(rows(&s, "SELECT K FROM T WHERE K + 1 BETWEEN 10 AND 12 ORDER BY K").unwrap(), ["9", "10", "11"]);
 }
 
 /// Verifies: [EXTENSION] RULES.md D226: each entry is rechecked against

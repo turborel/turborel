@@ -288,13 +288,14 @@ fn planner() -> [&'static [Mutation]; 18] {
 /// the graphs' come first, then XML's, the plug-ins', and the lists of
 /// `last`, `closing` and `grouping`.
 pub fn late() -> impl Iterator<Item = &'static [Mutation]> {
-    let json: [&'static [Mutation]; 16] = [
+    let json: [&'static [Mutation]; 17] = [
         &super::projection::PROJECTION,
         &super::json::JSON,
         &super::json_path::JSON_PATH,
         &super::json_type::JSON_TYPE,
         &super::json_index::JSON_INDEX,
         &super::expression_index::EXPRESSION_INDEX,
+        &super::index_capabilities::INDEX_CAPABILITIES,
         &super::json_table::JSON_TABLE,
         &super::fulltext::FULLTEXT,
         &super::fulltext_languages::FULLTEXT_LANGUAGES,

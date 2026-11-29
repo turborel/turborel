@@ -92,6 +92,10 @@ impl HnswMethod {
 }
 
 impl IndexMethod for HnswMethod {
+    /// Of a temporary table's instance too, in its pages (`index/temporary.rs`).
+    fn temporary_indexes(&self) -> Option<&dyn crate::index::TemporaryIndexes> {
+        Some(self)
+    }
     fn supports_nearest(&self, query: &NearestQuery, columns: &[DataType]) -> NearestSupport {
         approximate_support(HNSW_METHOD, query, columns)
     }

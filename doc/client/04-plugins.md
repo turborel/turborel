@@ -88,7 +88,7 @@ folded to upper case as an identifier is.
     | XQUERY FUNCTION <character string literal> ( <data type>, ... ) RETURNS <data type>
     | TYPE <identifier> [ ORDERED ]
     | STORAGE ENGINE <identifier> [ BATCH <unsigned integer> ]
-    | INDEX METHOD <identifier> SUPPORTS ( EQUALITY | RANGE | NEAREST, ... ) [ BATCH <unsigned integer> ]
+    | INDEX METHOD <identifier> SUPPORTS ( EQUALITY | RANGE | NEAREST | EXPRESSIONS, ... ) [ BATCH <unsigned integer> ]
     | CREDENTIALS <identifier>
     | DIAGNOSTICS <identifier> [ BATCH <unsigned integer> ]
     | LANGUAGE <identifier> SERVES ( SEGMENT | STEM | STOP, ... ) [ LIKE <identifier> ]

@@ -156,6 +156,10 @@ fn admitted((table, desc): (&TableDesc, &IndexDesc), layout: &Layout) -> Result<
 }
 
 impl IndexMethod for AdjacencyMethod {
+    /// Of a temporary table's instance too, in its pages (`index/temporary.rs`).
+    fn temporary_indexes(&self) -> Option<&dyn crate::index::TemporaryIndexes> {
+        Some(self)
+    }
     fn name(&self) -> &'static str {
         ADJACENCY_METHOD
     }

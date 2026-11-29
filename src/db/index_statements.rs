@@ -16,8 +16,8 @@ use crate::ast::{IndexMaintenance, IndexStatement, TableOptionValue};
 use crate::binder::{bind_key, qualify};
 use crate::catalog::{IndexDesc, QualifiedName, TableDesc};
 use crate::error::{At, Code, Result, SqlError, fail};
+use crate::index::BTREE_METHOD;
 use crate::index::fulltext::RANKING_OPTION;
-use crate::index::{BTREE_METHOD, HASH_METHOD};
 use crate::parser::Parser;
 use crate::settings::FUNCTION_CALLS;
 use crate::storage::chosen;
@@ -37,16 +37,19 @@ fn refused(message: &str) -> SqlError {
 
 /// \[EXTENSION\] That the key parts `expressions` of index `name` on
 /// `desc`, by `method`, are admitted (RULES.md D92): each binds
-/// over the table's row and can raise nothing, and only a btree or a hash
-/// index has one. An error is at the expression.
+/// over the table's row and can raise nothing, and only an index of a
+/// method that keys expressions (`IndexMethod::keys_expressions`) has one.
+/// An error is at the expression.
 ///
 /// # Errors
 ///
-/// SQLCODE -103 if one is not admitted, or the method is another.
+/// SQLCODE -103 if one is not admitted, or the method keys none.
 fn admitted(st: &State, (desc, name): (&TableDesc, &str), method: &str, expressions: &[(usize, String, usize)]) -> Result<()> {
+    let keyed = st.methods.get(method).is_some_and(|m| m.keys_expressions());
     for (_, text, at) in expressions {
-        if method != BTREE_METHOD && method != HASH_METHOD {
-            let message = format!("a {method} index has no key part that is an expression, only btree and hash do (RULES.md D92)");
+        if !keyed {
+            let message =
+                format!("a {method} index has no key part that is an expression, as its method keys columns alone (RULES.md D92)");
             return Err(refused(&message)).or_at(*at);
         }
         // A key part is read as the statement wrote it (RULES.md D74).
@@ -100,9 +103,10 @@ impl Session {
                 admitted(st, (desc, name), &method, expressions)?;
                 let columns: Vec<String> = columns.iter().map(|(c, _)| c.clone()).collect();
                 let expressions = expressions.iter().map(|(part, text, _)| (*part, text.clone())).collect();
-                // A hybrid index holds keys with a null, each part the value of
-                // its own column (`index/vector/hybrid/index.rs`).
-                let nulls = method == crate::index::vector::hybrid::HYBRID_METHOD && columns.len() == 2;
+                // An index of a method that holds keys with a null, as a
+                // hybrid index's parts each hold their own column's value
+                // (`IndexMethod::holds_nulls`).
+                let nulls = st.methods.get(&method).is_some_and(|m| m.holds_nulls(columns.len()));
                 self.index_made(st, &IndexSpec { name: name.clone(), table: qn, columns, method, options, nulls, expressions })?;
             }
             // [GS §13.2] the CREATE INDEX it is.
