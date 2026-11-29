@@ -271,11 +271,10 @@ fn scripted(outputs: Vec<Output>, told: &Arc<Told>) -> Arc<Driver> {
 /// Verifies: [DESIGN] RULES.md D57. The driver carries out its consensus's
 /// outputs as the crate's contract says. A role begun promotes its
 /// database once it holds the log, and an end of it deposes and opens it
-/// again. Events are told. An outcome of a record it did not append, a
-/// state transfer asked for, or a primary whose database lacks the log
-/// fails it (SQLCODE -910), and it takes nothing after. A frame to a
-/// replica its transport does not link is dropped. An append while it
-/// serves no primary is refused.
+/// again. Events are told. An outcome of a record it did not append, or a
+/// primary whose database lacks the log, fails it (SQLCODE -910), and it
+/// takes nothing after. A frame to a replica its transport does not link
+/// is dropped. An append while it serves no primary is refused.
 #[test]
 fn a_driver_carries_out_its_consensus() {
     let told = Arc::new(Told::default());
@@ -292,13 +291,10 @@ fn a_driver_carries_out_its_consensus() {
     let dropped = scripted(vec![Output::Send { to: ReplicaId(2_u32), frame: Vec::new() }], &told);
     dropped.turn(&standby).unwrap();
     assert!(dropped.failed().is_none(), "a frame to a replica the transport does not link is dropped");
-    let failing = [Output::Outcome { at: Lsn(1_u64), kept: Some(true) }, Output::FetchState { from: ReplicaId(1_u32) }];
-    for output in failing {
-        let failed = scripted(vec![output.clone()], &told);
-        assert_eq!(failed.turn(&standby).err().map(|e| e.code), Some(Code::Api), "{output:?}");
-        assert!(failed.failed().is_some());
-        assert_eq!(failed.turn(&standby).err().map(|e| e.code), Some(Code::Api), "it takes nothing after");
-    }
+    let failed = scripted(vec![Output::Outcome { at: Lsn(1_u64), kept: Some(true) }], &told);
+    assert_eq!(failed.turn(&standby).err().map(|e| e.code), Some(Code::Api), "an outcome of no record appended");
+    assert!(failed.failed().is_some());
+    assert_eq!(failed.turn(&standby).err().map(|e| e.code), Some(Code::Api), "it takes nothing after");
     let behind =
         scripted(vec![Output::Persist { at: Lsn(1_u64), record: b"r".to_vec() }, Output::Role(Role::Primary { view: 0_u64 })], &told);
     behind.turn(&standby).unwrap();
@@ -306,6 +302,23 @@ fn a_driver_carries_out_its_consensus() {
     let halted = scripted(Vec::new(), &told);
     halted.halt(SqlError::new(Code::Io, "[TOOL] stopped"));
     assert_eq!((halted.serving(), halted.log().sync(Lsn(1_u64)).err().map(|e| e.code)), (None, Some(Code::Io)));
+}
+
+/// Verifies: [DESIGN] RULES.md D57. A state transfer's request to a
+/// replica the transport does not link is dropped as a frame lost, as
+/// any other frame to it is. The fetch asks again at the next tick, and
+/// the driver goes on. Regression test (R-TEST-7). The fetch sent its
+/// requests past the drop of a frame to no member, so a fetch from a
+/// replica a reconfiguration had just let go halted the driver.
+#[test]
+fn a_state_transfer_request_to_no_member_is_a_frame_lost() {
+    let told = Arc::new(Told::default());
+    let standby = Counted::default();
+    let fetching = scripted(vec![Output::FetchState { from: ReplicaId(2_u32) }], &told);
+    for _ in 0_u32..3_u32 {
+        fetching.turn(&standby).unwrap();
+    }
+    assert!(fetching.failed().is_none(), "the fetch's requests are frames lost");
 }
 
 /// The failure a test stops a driver with.

@@ -90,7 +90,7 @@ impl Driver {
         served.idle = 0;
         core.source = Some(served);
         if let Some(answer) = answered? {
-            core.transport.send(from, &answer)?;
+            core.send(from, &answer)?;
         }
         Ok(())
     }
@@ -185,12 +185,16 @@ impl Core {
         if *serving != from {
             return Ok(());
         }
-        if fetching.take(frame)? {
+        let request = if fetching.take(frame)? {
             self.pending.push_back(Effect::Install);
-        } else if let Some(request) = fetching.request() {
-            self.transport.send(from, &request)?;
+            None
+        } else {
+            fetching.request()
+        };
+        match request {
+            Some(request) => self.send(from, &request),
+            None => Ok(()),
         }
-        Ok(())
     }
 
     /// \[EXTENSION\] `FetchState`, a fetch begun from `from`. One from it
@@ -205,7 +209,7 @@ impl Core {
         self.watch.fetching(from);
         let mut fetching = self.transfer.begin(from)?;
         if let Some(request) = fetching.request() {
-            self.transport.send(from, &request)?;
+            self.send(from, &request)?;
         }
         self.fetching = Some((from, fetching));
         Ok(())
@@ -215,11 +219,12 @@ impl Core {
     /// again. The export served is let go if no request asked of it for a
     /// while, so checkpoints go on.
     pub(super) fn tick_transfer(&mut self) -> Result<()> {
-        if let Some((from, fetching)) = self.fetching.as_mut() {
+        let asked = self.fetching.as_mut().and_then(|(from, fetching)| {
             fetching.waited();
-            if let Some(request) = fetching.request() {
-                self.transport.send(*from, &request)?;
-            }
+            fetching.request().map(|request| (*from, request))
+        });
+        if let Some((from, request)) = asked {
+            self.send(from, &request)?;
         }
         if let Some(served) = self.source.as_mut() {
             served.idle = served.idle.saturating_add(1);
