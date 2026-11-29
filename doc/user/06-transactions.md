@@ -5,20 +5,23 @@
 ## When a transaction begins and ends
 
 A transaction is the statements whose changes are made together, or not
-at all. The first statement that reads or changes data begins one;
+at all. The first statement that reads or changes data begins one.
 [COMMIT](../sql/statements/commit.md) ends it, its changes made lasting
-and seen by all, and [ROLLBACK](../sql/statements/rollback.md) ends it,
-its changes undone. A statement that fails is undone alone; the
-transaction goes on. A COMMIT once done survives a crash, unless the
-session set LOG.COMMIT_SYNC OFF, so as not to wait for the log: then
-only once the log is next synced, within LOG.SYNC_AFTER_MS
-([Settings](../operator/04-settings.md#a-sessions-own)); or the
-database's LOG.DURABILITY is NONE: then a failure of the system may
-lose it ([Databases](../operator/03-databases.md#recovery-after-a-crash)).
+and seen by all. [ROLLBACK](../sql/statements/rollback.md) ends it, its
+changes undone. A statement that fails is undone alone, and the
+transaction goes on.
+
+A COMMIT once done survives a crash, with two exceptions.
+
+- The session set LOG.COMMIT_SYNC OFF, so as not to wait for the log.
+  The commit then survives only once the log is next synced, within
+  LOG.SYNC_AFTER_MS ([Settings](../operator/04-settings.md#a-sessions-own)).
+- The database's LOG.DURABILITY is NONE. A failure of the system may
+  then lose it ([Databases](../operator/03-databases.md#recovery-after-a-crash)).
 
 Definitions, as CREATE SCHEMA and CREATE TABLE, run within the
-transaction too, and are undone by ROLLBACK; the statements of users and
-indexes are made at once.
+transaction too, and are undone by ROLLBACK. The statements of users and
+indexes are made at once, apart from any transaction.
 
 ## Savepoints
 
@@ -61,7 +64,7 @@ taken since stay held until the transaction ends.
 
 A function, a procedure defined NEW SAVEPOINT LEVEL, an ATOMIC compound
 statement and a trigger's action each run at a savepoint level of their
-own: they see none of the savepoints established before they began, and
+own. They see none of the savepoints established before they began, and
 theirs are destroyed as they end. A procedure of OLD SAVEPOINT LEVEL, the
 default, shares its caller's. A transaction has at most 1,024
 savepoints.
@@ -111,17 +114,17 @@ SELECT SALARY FROM EMPLOYEES WHERE ID = 1;
 ```
 
 `SET LOCKS.WAIT = 'OFF'` refuses the second at once instead
-([SET](../sql/statements/set-setting.md)), as a database no server serves
-does by default, since a program driving its sessions from one thread
-could never let the first end:
+([SET](../sql/statements/set-setting.md)). A database no server serves
+does so by default, since a program driving its sessions from one thread
+could never let the first end.
 
 ```
 turborel: SQLCODE -911 (SQLSTATE TB911): a row it would change was changed by a transaction this one does not see, or is being changed; run the transaction again
 ```
 
 Two transactions each waiting for a row the other changed would wait
-forever: the second to wait is refused at once, SQLSTATE TB911, only its
-statement undone. LOCKS.TIMEOUT_MS bounds any wait. A positioned UPDATE or
+forever. So the second to wait is refused at once, SQLSTATE TB911, and
+only its statement is undone. LOCKS.TIMEOUT_MS bounds any wait. A positioned UPDATE or
 DELETE, and a referential action, waits too, but is refused if the first
 committed. A commit that could not keep the transactions serializable is
 refused, SQLSTATE 40001, the transaction rolled back, to be run again.
@@ -130,10 +133,10 @@ A SERIALIZABLE commit is checked against what the transaction read, and
 refused if a transaction that committed meanwhile changed it. A row read
 by its key counts as itself. A read through an index counts as every row
 its condition could find, those added or changed to match since
-included. A read through an `rtree` index of a spatial relationship counts
-as the rows whose geometries' envelopes meet the window it searched, a
-distance's widened by its limit, a
-row moved into it or out of it included
+included. A read through an `rtree` index of a spatial relationship
+counts as the rows whose geometries' envelopes meet the window it
+searched, with a distance's window widened by its limit, and a row moved
+into it or out of it included
 ([Spatial Data](../sql/10-spatial.md#the-rtree-index-method)). A scan of a
 whole table counts as every row. Past the table option
 TRANSACTIONS.TRACKED_ROWS ([Appendix G](../appendix/g-table-options.md)),
@@ -143,7 +146,7 @@ commit that need not be, and neither lets through one that must not be.
 
 ## Read-only transactions
 
-`SET TRANSACTION READ ONLY` makes the next transaction read only: a
+`SET TRANSACTION READ ONLY` makes the next transaction read only. A
 change, or a definition, is refused.
 
 ```sql
