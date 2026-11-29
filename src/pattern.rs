@@ -1,19 +1,18 @@
 //! [ISO/IEC 9075-2:2023 §9.41] Row pattern recognition in a sequence of
-//! rows: the preferred row pattern match of a `<row pattern>` that begins
-//! at a given row, if one does.
+//! rows. It finds the preferred row pattern match of a `<row pattern>` that
+//! begins at a given row, if one does.
 //!
-//! A pattern's primary row pattern variables are numbered; which rows a
-//! variable may be mapped to is judged by the caller, given the rows mapped
-//! so far, since a `<row pattern definition search condition>` may read
-//! them (PREV, a running aggregate, another variable's rows) [§4.22].
-//! Since the judgement depends on what is mapped before, no state of an
-//! automaton stands for all the matches that reach it, so the search tries
-//! the parenthesized language's strings in the order of preferment \[GR6\],
-//! the first candidate found being the preferred match \[GR10\]. Its steps
-//! are counted, past `MAX_STEPS` an error.
+//! A pattern's primary row pattern variables are numbered. The caller
+//! judges which rows a variable may be mapped to, given the rows mapped so
+//! far, because a `<row pattern definition search condition>` may read
+//! them (PREV, a running aggregate, another variable's rows) [§4.22]. So
+//! no state of an automaton stands for all the matches that reach it. The
+//! search tries the parenthesized language's strings in the order of
+//! preferment \[GR6\], and the first candidate found is the preferred match
+//! \[GR10\]. Its steps are counted, and past `MAX_STEPS` it fails.
 //!
 //! `pattern/compile.rs` turns a pattern into instructions whose forks list
-//! the preferred way first; `pattern/search.rs` follows them, keeping the
+//! the preferred way first. `pattern/search.rs` follows them, and keeps the
 //! other ways on a stack of its own.
 
 mod compile;
@@ -30,9 +29,9 @@ use search::Search;
 pub enum Pattern {
     /// The primary row pattern variable numbered so.
     Variable(usize),
-    /// `^`: the start of the row sequence.
+    /// `^`, the start of the row sequence.
     Start,
-    /// `$`: the end of the row sequence.
+    /// `$`, the end of the row sequence.
     End,
     /// `( )`.
     Empty,
@@ -54,16 +53,16 @@ pub enum Pattern {
         /// A reluctant quantifier.
         reluctant: bool,
     },
-    /// `{- -}`: its rows left out of ALL ROWS PER MATCH's output.
+    /// `{- -}`, whose rows ALL ROWS PER MATCH leaves out of its output.
     Excluded(Box<Pattern>),
-    /// PERMUTE: the alternation of the concatenations of its patterns in
+    /// PERMUTE, the alternation of the concatenations of its patterns in
     /// each order, in the lexicographic order of the permutations [§7.9
     /// SR21].
     Permute(Vec<Pattern>),
 }
 
-/// [ISO/IEC 9075-2:2023 §9.41 GR8] A row of a match: the primary row
-/// pattern variable it is mapped to, and whether a `{- -}` holds it.
+/// [ISO/IEC 9075-2:2023 §9.41 GR8] A row of a match. It names the primary
+/// row pattern variable it is mapped to, and whether a `{- -}` holds it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Mapped {
     /// The primary row pattern variable.
@@ -74,8 +73,8 @@ pub struct Mapped {
 
 /// \[DESIGN\] The most steps one search may take, each an attempt to map a
 /// row, an alternative tried, or a quantifier's choice or iteration, before
-/// it fails, so a pattern whose alternatives grow exponentially with the
-/// rows cannot run for hours.
+/// it fails. So a pattern whose alternatives grow exponentially with the
+/// rows cannot run without end.
 pub const MAX_STEPS: u64 = 10_000_000;
 
 /// A `Pattern` made ready to search with.
@@ -91,9 +90,9 @@ impl Program {
     /// # Errors
     ///
     /// \[DESIGN\] SQLCODE -900 for a pattern beyond this implementation's
-    /// limits: PERMUTE of more than `compile::MAX_PERMUTE` patterns, more
-    /// than `compile::MAX_INSTRUCTIONS` instructions, or patterns nested
-    /// more than `compile::MAX_DEPTH` deep.
+    /// limits. These are PERMUTE of more than `compile::MAX_PERMUTE`
+    /// patterns, more than `compile::MAX_INSTRUCTIONS` instructions, and
+    /// patterns nested more than `compile::MAX_DEPTH` deep.
     pub fn new(pattern: &Pattern) -> Result<Program> {
         Ok(Program { pattern: pattern.clone(), code: compile(pattern)? })
     }
@@ -114,7 +113,7 @@ impl Program {
     ///
     /// # Errors
     ///
-    /// `holds`'s; \[DESIGN\] past `MAX_STEPS`.
+    /// Those of `holds`, and \[DESIGN\] SQLCODE -900 past `MAX_STEPS`.
     pub fn find(
         &self,
         (first, start, end): (usize, usize, usize),
