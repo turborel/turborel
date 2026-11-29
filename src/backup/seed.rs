@@ -18,7 +18,7 @@ use crate::bytes::Reader;
 use crate::error::Result;
 use crate::log::Lsn;
 use crate::log::record::marks::{commit_wall, point_name};
-use crate::sync::lock_builtin;
+use crate::sync::lock;
 
 /// \[EXTENSION\] Where recovery from a backup stops (RULES.md D164).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -76,8 +76,12 @@ impl Seed {
     }
 
     /// How far its records went the last time they were read.
-    pub fn reached(&self) -> Reached {
-        *lock_builtin(&self.reached)
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if a thread panicked while recording it.
+    pub fn reached(&self) -> Result<Reached> {
+        Ok(*lock(&self.reached)?)
     }
 }
 
@@ -145,7 +149,11 @@ impl SeedRecords {
     fn end(&mut self, met: bool) {
         self.done = true;
         self.reached.met = met;
-        *lock_builtin(&self.seed.reached) = self.reached;
+        // A poisoned lock stays so, and `Seed::reached` reports it
+        // (RULES.md R-ERR-4). So nothing is lost by not recording here.
+        if let Ok(mut reached) = lock(&self.seed.reached) {
+            *reached = self.reached;
+        }
     }
 
     /// The next record of the parts in order, after the last served, on

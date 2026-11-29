@@ -12,7 +12,7 @@ use crate::disk::io::Durability;
 use crate::error::{Code, Result, SqlError};
 use crate::hash::HashFunction;
 use crate::log::{FileLog, FileLogOptions, Log, LogCapabilities, Lsn, OFFSET_BITS, Records};
-use crate::sync::lock_builtin;
+use crate::sync::lock;
 
 /// \[EXTENSION\] The name of the log storage a restore opens a database
 /// with, its seed's records then its own log.
@@ -71,7 +71,10 @@ impl Log for SeededLog {
         if from >= self.start {
             return self.log.read_from(from);
         }
-        let seed = lock_builtin(&self.seed).clone();
+        let seed = match lock(&self.seed) {
+            Ok(held) => held.clone(),
+            Err(e) => return Box::new(std::iter::once(Err(e))),
+        };
         match seed {
             Some(seed) => Box::new(SeedRecords::new(seed, from).chain(self.log.read_from(Lsn(0)))),
             None => self.log.read_from(Lsn(0)),
@@ -81,7 +84,7 @@ impl Log for SeededLog {
         if before < self.start {
             return Ok(());
         }
-        lock_builtin(&self.seed).take();
+        lock(&self.seed)?.take();
         self.log.truncate_before(before)
     }
     fn end(&self) -> Lsn {
@@ -122,7 +125,7 @@ impl LogStorage for SeededLogs {
     }
 
     fn open(&self, place: &StorePlace<'_>) -> Result<Option<OpenedLog>> {
-        let Some(seed) = lock_builtin(&self.seed).take() else { return self.files.open(place) };
+        let Some(seed) = lock(&self.seed)?.take() else { return self.files.open(place) };
         let options = FileLogOptions { pipeline: place.formats.pipeline.clone(), ..self.files.options.clone() };
         let log = FileLog::create_at(Arc::clone(place.fs), &log_dir(place), (Arc::clone(&place.formats.hash), options), self.first)?;
         let start = log.end();
