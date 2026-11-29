@@ -5,6 +5,7 @@
 use super::units::in_unit;
 use super::{number, spatial, text};
 use crate::error::{Result, SqlState};
+use crate::geometry::Systems;
 use crate::geometry::model::{Body, Collection, Coords, Curve, Geom, Surface};
 use crate::spatial::curves::adapt::from_model;
 use crate::spatial::curves::geodesy::Planar;
@@ -28,7 +29,7 @@ pub fn truth(b: bool) -> Value {
 fn other(g: &Geom, rest: &[Value]) -> Result<Geom> {
     let h = Geom::from_value(rest.first().unwrap_or(&Value::Null))?;
     if !g.dims.has_z() || !h.dims.has_z() {
-        return Err(spatial(SqlState::SPATIAL_BOTH_GEOMETRIES_MUST_BE_3D, "§5.1.31 Description 3b", "both geometries must be 3D"));
+        return Err(spatial(SqlState::SPATIAL_BOTH_GEOMETRIES_MUST_BE_3D, "§5.1.32 Description 3b", "both geometries must be 3D"));
     }
     if g.srid != h.srid {
         return Err(spatial(
@@ -57,25 +58,36 @@ pub fn set(op: SetOp, g: &Geom, rest: &[Value]) -> Result<Value> {
 /// # Errors
 ///
 /// As `other` and `in_unit`.
-pub fn distance(g: &Geom, rest: &[Value]) -> Result<Value> {
+pub fn distance(g: &Geom, rest: &[Value], systems: Systems<'_>) -> Result<Value> {
     let h = other(g, rest)?;
     let unit = rest.get(1).map(text).transpose()?;
     let Some(d) = crate::spatial::solids::distance::distance(g, &h)? else { return Ok(Value::Null) };
-    Ok(Value::Approx(in_unit(d, g.srid, unit, 1)?))
+    Ok(Value::Approx(in_unit(d, (g.srid, systems), unit, 1)?))
 }
 
-/// §5.1.44, §5.1.47, §5.1.49. Whether the pair are equal, disjoint or
-/// meet, as `which` says, 0 to 2.
+/// A relationship in space [§5.1.44, §5.1.47, §5.1.49].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Relation {
+    /// ST_3DEquals.
+    Equals,
+    /// ST_3DDisjoint.
+    Disjoint,
+    /// ST_3DIntersects.
+    Intersects,
+}
+
+/// §5.1.44 ST_3DEquals, §5.1.47 ST_3DDisjoint and §5.1.49
+/// ST_3DIntersects, as `which` says.
 ///
 /// # Errors
 ///
 /// As `other` and the 3D engine.
-pub fn relation(which: u8, g: &Geom, rest: &[Value]) -> Result<Value> {
+pub fn relation(which: Relation, g: &Geom, rest: &[Value]) -> Result<Value> {
     let h = other(g, rest)?;
     Ok(truth(match which {
-        0 => equals(g, &h)?,
-        1 => !intersects(g, &h)?,
-        _ => intersects(g, &h)?,
+        Relation::Equals => equals(g, &h)?,
+        Relation::Disjoint => !intersects(g, &h)?,
+        Relation::Intersects => intersects(g, &h)?,
     }))
 }
 

@@ -22,20 +22,18 @@ use super::model::{Dims, Geom, Kind};
 use super::{data_type, data_type_of, kind};
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::functions::ScalarFunction;
+use crate::geometry::Systems;
 use crate::spatial::curves::observe::Position;
 use crate::spatial::formats::model::{from_geom, to_geom};
 use crate::spatial::formats::tree::{Body, Geometry};
 use crate::spatial::srs::geodetic::Geodetic;
+use crate::system::UNIT_NAME_LENGTH;
 use crate::value::{DOUBLE_PRECISION, DataType, Decimal, Spelled, Value};
 
 /// INTEGER.
 pub(crate) const INTEGER: DataType = DataType::Exact { precision: 10, scale: 0, spelled: Spelled::Integer };
 /// DOUBLE PRECISION.
 pub(crate) const DOUBLE: DataType = DataType::Approximate { precision: DOUBLE_PRECISION, spelled: Spelled::DoublePrecision };
-/// The length of ST_SpiralType's CHARACTER VARYING result.
-const SPIRAL_TYPE_LENGTH: u32 = 128;
-/// ST_MaxUnitNameLength, implementation-defined [§5.1.30 DR 1].
-const UNIT_NAME_LENGTH: u32 = 128;
 
 /// The most coordinates of a point, which are x, y, z and m.
 const COORDINATES: u32 = 4;
@@ -90,7 +88,7 @@ impl Returns {
         match self {
             Self::Integer => INTEGER,
             Self::Double => DOUBLE,
-            Self::Text => DataType::Varying { length: SPIRAL_TYPE_LENGTH, units: crate::value::CharUnits::Characters },
+            Self::Text => DataType::Varying { length: super::model::SPIRAL_TYPE_LENGTH, units: crate::value::CharUnits::Characters },
             Self::Of(k) => data_type_of(k),
             Self::Array(k) => DataType::array(data_type_of(k), super::MAX_GEOMETRY_ARRAY_ELEMENTS),
             Self::Support(s) => super::support::data_type(s),
@@ -110,9 +108,6 @@ pub enum Unit {
     /// Its DOUBLE PRECISION argument after SELF is a length in the unit.
     Argument,
 }
-
-/// The reference systems a unit form reads, from the statement's catalog.
-type Systems<'a> = Option<&'a crate::catalog::SpatialCatalog>;
 
 /// A method of a curve or a surface.
 pub trait Observer: Copy + std::fmt::Debug + Send + Sync + 'static {

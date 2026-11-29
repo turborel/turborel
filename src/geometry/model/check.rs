@@ -123,16 +123,10 @@ impl Walk {
                     return Err(failed(SqlState::SPATIAL_EXACTLY_THREE_POINTS, "§4.2.7", "a circle has three control points"));
                 }
             }
-            Curve::Elliptical(e) => {
-                self.parametric(e.as_ref().map(|e| (&e.placement, e.measures, [e.u_axis, e.v_axis, e.start_angle, e.end_angle])))?;
-            }
-            Curve::Clothoid(c) => {
-                let numbers = |k: &super::Clothoid| [k.scale_factor, k.start_distance, k.end_distance, k.end_distance];
-                self.parametric(c.as_ref().map(|c| (&c.placement, c.measures, numbers(c))))?;
-            }
-            Curve::Spiral(s) => {
-                self.parametric(s.as_ref().map(|s| (&s.placement, s.measures, [s.length, s.start_curvature, s.end_curvature, s.length])))?;
-            }
+            Curve::Elliptical(Some(e)) => self.parametric(&e.placement, e.measures, &[e.u_axis, e.v_axis, e.start_angle, e.end_angle])?,
+            Curve::Clothoid(Some(c)) => self.parametric(&c.placement, c.measures, &[c.scale_factor, c.start_distance, c.end_distance])?,
+            Curve::Spiral(Some(s)) => self.parametric(&s.placement, s.measures, &[s.length, s.start_curvature, s.end_curvature])?,
+            Curve::Elliptical(None) | Curve::Clothoid(None) | Curve::Spiral(None) => {}
             Curve::Nurbs(n) => self.nurbs(n.as_ref())?,
             Curve::Compound(parts) => self.compound(parts, depth)?,
         }
@@ -140,11 +134,10 @@ impl Walk {
     }
 
     /// A curve given by a placement and parameters.
-    fn parametric(&mut self, parts: Option<(&Placement, Option<Measures>, [f64; 4])>) -> Result<()> {
-        let Some((placement, measures, numbers)) = parts else { return Ok(()) };
+    fn parametric(&mut self, placement: &Placement, measures: Option<Measures>, numbers: &[f64]) -> Result<()> {
         self.placement(placement)?;
         self.measures(measures)?;
-        finite(&numbers)
+        finite(numbers)
     }
 
     fn placement(&mut self, p: &Placement) -> Result<()> {
@@ -308,7 +301,12 @@ impl Walk {
 
 /// That every number of `numbers` is finite.
 pub(super) fn finite(numbers: &[f64]) -> Result<()> {
-    if numbers.iter().all(|n| n.is_finite()) {
+    all_finite(numbers.iter().copied())
+}
+
+/// As `finite`, of numbers that need not be gathered in a slice.
+pub(super) fn all_finite(numbers: impl IntoIterator<Item = f64>) -> Result<()> {
+    if numbers.into_iter().all(f64::is_finite) {
         return Ok(());
     }
     Err(failed(SqlState::SPATIAL_POINT_VALUE_NOT_WELL_FORMED, "§5.1.68 Description gd", "an ordinate or a parameter is not finite"))

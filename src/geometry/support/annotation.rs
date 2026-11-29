@@ -162,13 +162,19 @@ fn array_shown(all: &[Element]) -> String {
 /// most `MAX_ARRAY_SIZE`.
 fn listed(args: &[Value], at: usize) -> Result<Vec<Element>> {
     let items = elements(args, at)?;
-    if items.len() > usize::try_from(MAX_ARRAY_SIZE).unwrap_or(usize::MAX) {
-        return Err(fault(SqlState::ARRAY_ELEMENT_ERROR, "an array holds more than MaxArraySize elements"));
-    }
+    within_size(items.len())?;
     if items.iter().any(Value::is_null) {
         return Err(fault(SqlState::SPATIAL_ELEMENT_IS_A_NULL_VALUE, "an element of the array is the null value"));
     }
     items.iter().map(Element::of).collect()
+}
+
+/// That `count` elements are at most MaxArraySize.
+fn within_size(count: usize) -> Result<()> {
+    if count > usize::try_from(MAX_ARRAY_SIZE).unwrap_or(usize::MAX) {
+        return Err(fault(SqlState::ARRAY_ELEMENT_ERROR, "an array holds more than MaxArraySize elements"));
+    }
+    Ok(())
 }
 
 /// ElementN(n), element n, counted from 1, or the null value past the
@@ -216,8 +222,15 @@ impl Text {
         read_all(bytes_of(v, T)?, T, |r| Ok(Text { envelope: some(r, geometry_of)?, elements: some(r, read_elements)? }))
     }
 
-    /// The text of `elements`, with their envelope.
-    fn of_elements(elements: Vec<Element>) -> Result<Value> {
+    /// The text of `elements`, with their envelope. CONCAT's elements are
+    /// those of two texts, so they too are bounded here.
+    ///
+    /// # Errors
+    ///
+    /// SQLSTATE 2202E for more than MaxArraySize elements, and as
+    /// `envelope`.
+    pub(super) fn of_elements(elements: Vec<Element>) -> Result<Value> {
+        within_size(elements.len())?;
         Ok(Text { envelope: envelope(&elements)?, elements: Some(elements) }.value_of())
     }
 

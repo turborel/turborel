@@ -187,6 +187,20 @@ impl TinRoutine {
         parts.to_value()
     }
 
+    /// [Description 4a of §17.1.3 to §17.1.6] The clause a mutator of an
+    /// element breaks when its new value is null. The mutators are not
+    /// null-call, so the null value raises rather than gives null.
+    fn null_new_value(self, args: &[Value]) -> Option<&'static str> {
+        let clause = match self {
+            Self::ElementType => "§17.1.3 Description 4a",
+            Self::ElementId => "§17.1.4 Description 4a",
+            Self::ElementTag => "§17.1.5 Description 4a",
+            Self::ElementGeometry => "§17.1.6 Description 4a",
+            Self::Element | Self::Tin | Self::Elements | Self::IsEmpty => return None,
+        };
+        (args.len() == MUTATOR && args.get(1).is_some_and(Value::is_null)).then_some(clause)
+    }
+
     fn name_of(self) -> &'static str {
         match self {
             Self::Element => "ST_TINELEMENT",
@@ -301,6 +315,9 @@ impl ScalarFunction for TinRoutine {
     }
 
     fn call(&self, args: &[Value]) -> Result<Value> {
+        if let Some(clause) = self.null_new_value(args) {
+            return Err(spatial(SqlState::SPATIAL_NULL_ARGUMENT, clause, "null argument"));
+        }
         if args.iter().any(Value::is_null) {
             return Ok(Value::Null);
         }
@@ -317,6 +334,11 @@ impl ScalarFunction for TinRoutine {
                 let g = geometry(args.first(), name)?;
                 if args.len() == WITHOUT_ID {
                     return with_elements(&g, &items(args.get(1), name)?, integer(args.get(MUTATOR), name)? == 1);
+                }
+                // [§8.6.3 Description 2a] The elements of the empty set are
+                // the null value.
+                if g.is_empty() {
+                    return Ok(Value::Null);
                 }
                 let ModelBody::Surface(ModelSurface::Tin(t)) = &g.body else { return Err(signature(self.name_of())) };
                 let all = t.elements.iter().map(|e| Parts::of_model(e, &g).to_value()).collect::<Result<Vec<_>>>()?;

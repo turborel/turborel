@@ -14,8 +14,9 @@
 
 use std::collections::BTreeMap;
 
-use super::units::{Systems, fault};
+use super::units::fault;
 use crate::error::{Result, SqlState};
+use crate::geometry::Systems;
 use crate::geometry::model::Geom;
 use crate::geometry::observers::Exact;
 use crate::geometry::representations::spatial;

@@ -15,8 +15,8 @@
 //! call without a catalog, a constant folded as a statement is planned,
 //! knows only those supplied, and leaves any other to its statement.
 
-use crate::catalog::SpatialCatalog;
 use crate::error::{Code, Result, SqlError, SqlState};
+use crate::geometry::Systems;
 use crate::spatial::srs::system::SpatialRefSys;
 use crate::spatial::srs::units::{self, Kind};
 use crate::spatial::srs::{Fault, system};
@@ -26,9 +26,6 @@ pub(in crate::geometry) fn fault(f: &Fault) -> SqlError {
     let state = SqlState::parse(&format!("2F{}", f.condition.subclass())).unwrap_or(SqlState::SPATIAL_INVALID_ARGUMENT);
     SqlError::new(Code::Data, f.message.clone()).with_state(state)
 }
-
-/// The systems a call knows, from the statement's catalog if it has one.
-pub(in super::super) type Systems<'a> = Option<&'a SpatialCatalog>;
 
 /// Metres per unit of the numbers of a value of SRID `srid`.
 fn metres_per_unit(srid: i32, systems: Systems<'_>) -> Result<f64> {

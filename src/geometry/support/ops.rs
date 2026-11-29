@@ -7,18 +7,15 @@
 //! choose [ISO/IEC 9075-2:2023 §9.6] (RULES.md D74).
 
 use super::{Support, data_type};
-use crate::catalog::SpatialCatalog;
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::functions::{CallContext, ScalarFunction};
+pub(crate) use crate::geometry::Systems;
 use crate::geometry::functions::MAX_LOB_INPUT;
 use crate::geometry::model::{Geom, Kind};
 use crate::geometry::{MAX_GEOMETRY_ARRAY_ELEMENTS, data_type_of};
 use crate::spatial::srs::Fault;
 use crate::value::lob::{Lob, LobKind};
 use crate::value::{CharUnits, DOUBLE_PRECISION, DataType, Decimal, Spelled, Value};
-
-/// The systems a call knows, from the statement's catalog if it has one.
-pub type Systems<'a> = Option<&'a SpatialCatalog>;
 
 /// What a routine runs. It takes its arguments, none null unless it is
 /// called on null input, and the systems the call knows.

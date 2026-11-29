@@ -332,6 +332,10 @@ pub enum SpiralType {
     Cosine,
 }
 
+/// [§7.9.7] The length of a spiral type's name, which ST_SpiralType
+/// returns and takes as CHARACTER VARYING(64).
+pub const SPIRAL_TYPE_LENGTH: u32 = 64;
+
 /// [§4.2.12] The names of the kinds of spiral, as `SpiralType` orders them.
 pub const SPIRAL_TYPES: [&str; 5] = ["clothoid", "bloss", "biquadratic", "sine", "cosine"];
 

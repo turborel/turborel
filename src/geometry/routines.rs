@@ -23,12 +23,11 @@ use super::{GeometryFunction, data_type, data_type_of, fixed_srid, of_data_type}
 use crate::error::{Code, Result, SqlError};
 use crate::functions::ScalarFunction;
 use crate::params::ParameterType;
+use crate::system::UNIT_NAME_LENGTH;
 use crate::value::{DOUBLE_PRECISION, DataType, Spelled, Value};
 
 const INTEGER: DataType = DataType::Exact { precision: 10, scale: 0, spelled: Spelled::Integer };
 const DOUBLE: DataType = DataType::Approximate { precision: DOUBLE_PRECISION, spelled: Spelled::DoublePrecision };
-/// ST_MaxUnitNameLength, implementation-defined [§5.1.30 DR 1].
-const UNIT_NAME_LENGTH: u32 = 128;
 
 /// The planar engine's routines.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

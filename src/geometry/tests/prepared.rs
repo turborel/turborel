@@ -317,7 +317,7 @@ fn left_to_the_call(prepared: &crate::functions::ScalarRef, position: usize, (po
     use crate::value::CompOp;
     let point = Geometry::point(5.0_f64, 5.0_f64, 0_i32).unwrap().to_value();
     for (left, right) in [(&Value::Null, polygon), (&point, other)] {
-        let pair = if position == 1 { [right, left] } else { [left, right] };
+        let pair = if position == 0 { [right, left] } else { [left, right] };
         assert!(prepared.0.call_compared(&pair, CompOp::Le, radius).is_none(), "{pair:?}");
     }
     for text in ["POINT EMPTY", "LINESTRING (1 1, 2 2)"] {

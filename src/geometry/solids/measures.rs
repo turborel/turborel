@@ -9,6 +9,7 @@ use super::relations::{linear, truth};
 use super::units::in_unit;
 use super::{number, spatial, text};
 use crate::error::{Result, SqlState};
+use crate::geometry::Systems;
 use crate::geometry::model::{Body, Collection, Curve, Dims, Geom, Surface};
 use crate::spatial::curves::adapt::{coord, flat, from_model};
 use crate::spatial::curves::geodesy::Planar;
@@ -47,7 +48,7 @@ fn curves(g: &Geom) -> Vec<Curve> {
 /// # Errors
 ///
 /// As the curve engine and `in_unit`.
-pub fn length(g: &Geom, rest: &[Value]) -> Result<Value> {
+pub fn length(g: &Geom, rest: &[Value], systems: Systems<'_>) -> Result<Value> {
     if g.is_empty() {
         return Ok(Value::Null);
     }
@@ -55,7 +56,7 @@ pub fn length(g: &Geom, rest: &[Value]) -> Result<Value> {
     for c in curves(g) {
         total += observe::length(&from_model(&c, g.dims), Metric::Space, &Planar)?.unwrap_or_default();
     }
-    Ok(Value::Approx(in_unit(total, g.srid, unit(rest, 0)?, 1)?))
+    Ok(Value::Approx(in_unit(total, (g.srid, systems), unit(rest, 0)?, 1)?))
 }
 
 /// §7.1.7, §8.1.11, §10.3.4 ST_3DIsClosed. It is 0 of the empty set. It is
@@ -97,7 +98,7 @@ pub fn is_ring(g: &Geom) -> Result<Value> {
 ///
 /// SQLSTATE 2FF10 for a point of another reference system. Otherwise as
 /// the curve engine, such as 2FF80 when the curve misses the point.
-pub fn distance_to_pt(g: &Geom, rest: &[Value]) -> Result<Value> {
+pub fn distance_to_pt(g: &Geom, rest: &[Value], systems: Systems<'_>) -> Result<Value> {
     let p = Geom::from_value(rest.first().unwrap_or(&Value::Null))?;
     if p.srid != g.srid {
         return Err(spatial(SqlState::SPATIAL_MIXED_SPATIAL_REFERENCE_SYSTEMS, "§7.1.12", "the point is of another reference system"));
@@ -107,7 +108,7 @@ pub fn distance_to_pt(g: &Geom, rest: &[Value]) -> Result<Value> {
         return Ok(Value::Null);
     }
     let found = observe::distance_to_point(&from_model(c, g.dims), coord(at, p.dims), Metric::Space, &Planar)?;
-    found.map_or(Ok(Value::Null), |d| Ok(Value::Approx(in_unit(d, g.srid, unit(rest, 1)?, 1)?)))
+    found.map_or(Ok(Value::Null), |d| Ok(Value::Approx(in_unit(d, (g.srid, systems), unit(rest, 1)?, 1)?)))
 }
 
 /// §7.1.14 ST_3DPtAtDistance, the point a length along the curve from its
@@ -117,10 +118,10 @@ pub fn distance_to_pt(g: &Geom, rest: &[Value]) -> Result<Value> {
 ///
 /// As the curve engine, such as 2FF79 past the curve's end, and as
 /// `in_unit`.
-pub fn pt_at_distance(g: &Geom, rest: &[Value]) -> Result<Value> {
+pub fn pt_at_distance(g: &Geom, rest: &[Value], systems: Systems<'_>) -> Result<Value> {
     let Body::Curve(c) = &g.body else { return Ok(Value::Null) };
     let given = number(rest.first().unwrap_or(&Value::Null))?;
-    let per_unit = in_unit(1.0_f64, g.srid, unit(rest, 1)?, 1)?;
+    let per_unit = in_unit(1.0_f64, (g.srid, systems), unit(rest, 1)?, 1)?;
     let found = observe::point_at_distance(&from_model(c, g.dims), given / per_unit, Metric::Space, &Planar)?;
     Ok(found.map_or(Value::Null, |p| point(g, p)))
 }
@@ -150,13 +151,13 @@ fn surfaces(g: &Geom) -> Result<Vec<Vec<Patch>>> {
 /// # Errors
 ///
 /// As `in_unit`.
-pub fn area_or_perimeter(g: &Geom, rest: &[Value], perimeter: bool) -> Result<Value> {
+pub fn area_or_perimeter(g: &Geom, rest: &[Value], perimeter: bool, systems: Systems<'_>) -> Result<Value> {
     if g.is_empty() {
         return Ok(Value::Null);
     }
     let measure = |p: &[Patch]| if perimeter { patches::perimeter(p, Metric::Space) } else { patches::area(p, Metric::Space) };
     let total: f64 = surfaces(g)?.iter().filter_map(|s| measure(s)).sum();
-    Ok(Value::Approx(in_unit(total, g.srid, unit(rest, 0)?, if perimeter { 1 } else { 2 })?))
+    Ok(Value::Approx(in_unit(total, (g.srid, systems), unit(rest, 0)?, if perimeter { 1 } else { 2 })?))
 }
 
 /// §8.1.7, §9.1.4, §10.5.8 ST_3DCentroid. It is the centroid of a
@@ -206,9 +207,16 @@ pub fn is_shell(g: &Geom) -> Result<Value> {
 ///
 /// # Errors
 ///
-/// \[DESIGN\] SQLSTATE 2FF02 for a vertical triangle, which has no slope.
+/// SQLSTATE 2FF73 for a triangle without z [§8.4.4 Description 2a ii],
+/// and \[DESIGN\] 2FF02 for a vertical triangle, which has no slope.
 pub fn slope(g: &Geom) -> Result<Value> {
     let Body::Surface(Surface::Triangle(ring)) = &g.body else { return Ok(Value::Null) };
+    if g.is_empty() {
+        return Ok(Value::Null);
+    }
+    if !g.dims.has_z() {
+        return Err(spatial(SqlState::SPATIAL_GEOMETRY_IS_NOT_3D, "§8.4.4 Description 2a ii", "geometry needs to be 3D"));
+    }
     let corners: Vec<[f64; 3]> = ring.chunks(g.dims.stride()).take(3).map(|p| coord(p, g.dims).space()).collect();
     let [a, b, c] = corners.as_slice() else { return Ok(Value::Null) };
     measure::slope([*a, *b, *c])
@@ -222,13 +230,13 @@ pub fn slope(g: &Geom) -> Result<Value> {
 /// # Errors
 ///
 /// As the 3D engine and `in_unit`.
-pub fn solid_measure(g: &Geom, rest: &[Value], volume: bool) -> Result<Value> {
+pub fn solid_measure(g: &Geom, rest: &[Value], volume: bool, systems: Systems<'_>) -> Result<Value> {
     if g.is_empty() {
         return Ok(Value::Null);
     }
     let shells = linear(g)?;
     let (value, power) = if volume { (measure::volume(&shells)?, 3_i32) } else { (measure::surface_area(&shells)?, 2_i32) };
-    Ok(Value::Approx(in_unit(value, g.srid, unit(rest, 0)?, power)?))
+    Ok(Value::Approx(in_unit(value, (g.srid, systems), unit(rest, 0)?, power)?))
 }
 
 /// §9.1.5 ST_3DPointOnSolid, a point in the solid, and null of the empty set.

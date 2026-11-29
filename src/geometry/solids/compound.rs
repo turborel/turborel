@@ -12,7 +12,8 @@ use crate::error::{Result, SqlState};
 use crate::functions::{AppendedQuery, ScalarFunction};
 use crate::geometry::engine::{engine_of, geom_of};
 use crate::geometry::model::{Body, Dims, Geom, Kind, Surface};
-use crate::geometry::{data_type_of, elements, of_data_type};
+use crate::geometry::support::{checked_nulls, dimension, geometry_coord_dim};
+use crate::geometry::{data_type_of, of_data_type};
 use crate::spatial::planar::{Operation, overlay};
 use crate::spatial::solids::ops::{SetOp, set_op};
 use crate::value::{DataType, Spelled, Value};
@@ -109,7 +110,7 @@ impl ScalarFunction for Surfaces {
     fn call(&self, args: &[Value]) -> Result<Value> {
         let [first, surfaces] = args else { return Err(signature(MUTATOR)) };
         // [§8.7.3 Description 4a] The array is checked though SELF is null.
-        check_nulls(surfaces)?;
+        checked_nulls(surfaces)?;
         if first.is_null() {
             return Ok(Value::Null);
         }
@@ -121,32 +122,16 @@ impl ScalarFunction for Surfaces {
     }
 }
 
-/// [§18.1.6] ST_CheckNulls, which checks that `array` is not null and holds
-/// no null.
-///
-/// # Errors
-///
-/// SQLSTATE 2FF03 if it is null or holds one.
-fn check_nulls(array: &Value) -> Result<()> {
-    let held = if let Value::Array(items) = array { items.iter().any(Value::is_null) } else { false };
-    if array.is_null() || held {
-        return Err(spatial(SqlState::SPATIAL_NULL_ARGUMENT, "§18.1.1", "the array is null or holds the null value"));
-    }
-    Ok(())
-}
-
 /// [§8.7.3 Description 4] `g` with the surfaces of `array`.
 ///
 /// # Errors
 ///
-/// SQLSTATE 2FF03 for a null array or element, 2FF10 for a surface of
-/// another reference system, 2FF85 for two next surfaces that do not meet
-/// in curves, 2FF25 for mixed coordinate dimensions, 2FF08 for an element
-/// that is no surface, and 2FF06 for an empty one.
+/// SQLSTATE 2FF03 for a null array, 2FF09 for a null element, 2FF06 for an
+/// empty one, 2FF10 for a surface of another reference system, 2FF08 for
+/// an element that is no surface, 2FF85 for a surface that meets no other
+/// in curves, and 2FF25 for mixed coordinate dimensions.
 pub fn with_surfaces(g: &Geom, array: &Value) -> Result<Value> {
-    check_nulls(array)?;
-    let Value::Array(items) = array else { return Err(signature(MUTATOR)) };
-    let parts = items.iter().map(Geom::from_value).collect::<Result<Vec<_>>>()?;
+    let parts = checked_nulls(array)?.iter().map(Geom::from_value).collect::<Result<Vec<_>>>()?;
     if parts.iter().any(|p| p.srid != g.srid) {
         return Err(spatial(
             SqlState::SPATIAL_MIXED_SPATIAL_REFERENCE_SYSTEMS,
@@ -154,20 +139,40 @@ pub fn with_surfaces(g: &Geom, array: &Value) -> Result<Value> {
             "mixed spatial reference systems",
         ));
     }
-    for pair in parts.windows(2) {
-        let [one, two] = pair else { continue };
-        if !meet_in_curves(one, two)? {
+    // The array is of ST_Surface values, so an element of another type is
+    // refused before the surfaces are compared.
+    if parts.iter().any(|p| !matches!(p.body, Body::Surface(_))) {
+        return Err(spatial(SqlState::SPATIAL_ELEMENT_IS_NOT_A_VALID_TYPE, "§8.7.1", "an element of a compound surface is a surface"));
+    }
+    contiguous(&parts)?;
+    let dims = geometry_coord_dim(&parts).map(|_| parts.first().map_or(Dims::Xy, |p| p.dims))?;
+    let surfaces = parts.into_iter().filter_map(|p| if let Body::Surface(s) = p.body { Some(s) } else { None }).collect();
+    Ok(Geom::new(g.srid, dims, Body::Surface(Surface::Compound(surfaces)))?.to_value())
+}
+
+/// [§8.7.3 Description 4b iii] That each of `parts` shares part of its
+/// boundary with at least one other, when there are several.
+fn contiguous(parts: &[Geom]) -> Result<()> {
+    if parts.len() < 2 {
+        return Ok(());
+    }
+    for at in 0..parts.len() {
+        if !meets_another(parts, at)? {
             return Err(spatial(SqlState::SPATIAL_NON_CONTIGUOUS_SURFACES, "§8.7.3 Description 4b iii", "non-contiguous surfaces"));
         }
     }
-    let dims = parts.first().map_or(Dims::Xy, |p| p.dims);
-    if parts.iter().any(|p| p.dims != dims) {
-        return Err(spatial(SqlState::SPATIAL_MIXED_COORDINATE_DIMENSIONS, "§18.1.3", "mixed coordinate dimensions"));
+    Ok(())
+}
+
+/// Whether part `at` of `parts` meets another of them in curves.
+fn meets_another(parts: &[Geom], at: usize) -> Result<bool> {
+    let Some(one) = parts.get(at) else { return Ok(false) };
+    for (other, two) in parts.iter().enumerate() {
+        if other != at && meet_in_curves(one, two)? {
+            return Ok(true);
+        }
     }
-    let surfaces = parts.into_iter().map(|p| if let Body::Surface(s) = p.body { Some(s) } else { None }).collect::<Option<Vec<_>>>();
-    let surfaces = surfaces
-        .ok_or_else(|| spatial(SqlState::SPATIAL_ELEMENT_IS_NOT_A_VALID_TYPE, "§8.7.1", "an element of a compound surface is a surface"))?;
-    Ok(Geom::new(g.srid, dims, Body::Surface(Surface::Compound(surfaces)))?.to_value())
+    Ok(false)
 }
 
 /// Whether the intersection of `one` and `two` is of dimension 1. It is
@@ -178,17 +183,5 @@ fn meet_in_curves(one: &Geom, two: &Geom) -> Result<bool> {
     } else {
         geom_of(&overlay(&engine_of(one)?, &engine_of(two)?, Operation::Intersection)?, one.srid)?
     };
-    Ok(dimension(&shared) == Some(1))
-}
-
-/// [§5.1.2] The dimension of `g`, none of the empty set. A collection's is
-/// its greatest element's.
-fn dimension(g: &Geom) -> Option<i16> {
-    if g.is_empty() {
-        return None;
-    }
-    match elements(g) {
-        Some(all) => all.into_iter().filter(|b| !b.is_empty()).filter_map(|b| b.kind().dimension()).max(),
-        None => g.kind().dimension(),
-    }
+    Ok(dimension(&shared.body) == 1)
 }

@@ -11,7 +11,7 @@ use crate::error::{Result, SqlState};
 use crate::geometry::model::{Body, Curve, Dims, Geom, Surface};
 use crate::geometry::observers::signature;
 use crate::geometry::representations::spatial;
-use crate::geometry::support::{checked_geometries, same_dims};
+use crate::geometry::support::{checked_geometries, geometry_coord_dim};
 use crate::spatial::curves::circular;
 use crate::spatial::curves::types::Coord;
 use crate::value::Value;
@@ -28,7 +28,7 @@ fn elements(m: Mutator, g: &Geom, array: &Value, consecutive: bool) -> Result<(V
     if !all.is_empty() && srid != g.srid {
         return Err(mixed_systems(clause(m, g)));
     }
-    same_dims(&all)?;
+    geometry_coord_dim(&all)?;
     let dims = all.first().map_or(g.dims, |first| first.dims);
     Ok((all, dims))
 }
@@ -75,14 +75,14 @@ fn arcs(g: &Geom, coords: &[f64], dims: Dims) -> Result<()> {
     let duplicate = || spatial(SqlState::SPATIAL_DUPLICATE_VALUE, clause(Mutator::Points, g), "duplicate value");
     if let Body::Curve(Curve::Circle(_)) = &g.body {
         if count != CIRCLE_POINTS {
-            return Err(spatial(SqlState::SPATIAL_EXACTLY_THREE_POINTS, "§7.4.3 Description 4b", "exactly three points"));
+            return Err(spatial(SqlState::SPATIAL_EXACTLY_THREE_POINTS, "§7.4.3 Description 4b i", "exactly three points"));
         }
         if same(0, CIRCLE_POINTS - 1) {
             return Err(duplicate());
         }
         let three = [coord(coords, dims, 0), coord(coords, dims, 1), coord(coords, dims, CIRCLE_POINTS - 1)];
         if circular::center(three).is_none() {
-            return Err(spatial(SqlState::SPATIAL_POINTS_ARE_COLLINEAR, "§7.4.3 Description 4d", "points are collinear"));
+            return Err(spatial(SqlState::SPATIAL_POINTS_ARE_COLLINEAR, "§7.4.3 Description 4b iii", "points are collinear"));
         }
         return Ok(());
     }
@@ -122,7 +122,7 @@ pub(super) fn replace(m: Mutator, g: &Geom, array: &Value) -> Result<Geom> {
         }
         Body::Surface(Surface::Triangle(_)) => {
             if points.len() != TRIANGLE_POINTS {
-                return Err(invalid("§8.4.3 Description 4b", "a triangle's ring has four points"));
+                return Err(invalid("§8.4.3 Description 4a", "a triangle's ring has four points"));
             }
             Body::Surface(Surface::Triangle(coords))
         }

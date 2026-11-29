@@ -253,3 +253,16 @@ fn direction_strings_in_radians_and_dms_16_2() {
         assert_eq!(one(&a, &format!("VALUES {bearing}.{method}")), want, "{method}");
     }
 }
+
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §14.1.2 Description
+/// 3] the text of a system supplied, written with other spacing, is that
+/// system and takes its SRID. Regression test. A supplied system was
+/// matched on its exact text, so the spaced text had no SRID.
+#[test]
+fn a_supplied_system_is_found_by_its_canonical_text_14_1_2() {
+    let db = database();
+    db.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
+    let a = db.session("A");
+    let spaced = WGS84.replace("],", "], ");
+    assert_eq!(one(&a, &format!("VALUES ST_SPATIALREFSYS(CAST('{spaced}' AS CLOB(8K))).ST_SRID()")), "4326");
+}

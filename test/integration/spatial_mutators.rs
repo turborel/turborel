@@ -310,3 +310,15 @@ fn surface_collection_and_representation_methods() {
     let gml = "'<gml:Point srsName=\"EPSG:4326\"><gml:pos>1 2</gml:pos></gml:Point>'";
     assert_eq!(one(&a, &format!("ST_POINT(0, 0).ST_GMLTOSQL({gml}).ST_SRID()")), "4326");
 }
+
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §7.9.7] ST_SpiralType()
+/// returns CHARACTER VARYING(64), as the column of a view over it shows.
+/// Regression test. The observer declared 128 characters where the
+/// clause and the mutator take 64.
+#[test]
+fn a_spiral_type_is_of_64_characters_7_9_7() {
+    let (_db, a) = session();
+    a.run(&format!("CREATE VIEW V AS SELECT {}.ST_SPIRALTYPE() AS K FROM ONE", spiral())).unwrap();
+    let length = "(SELECT CHARACTER_MAXIMUM_LENGTH FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'V' AND COLUMN_NAME = 'K')";
+    assert_eq!(one(&a, length), "64");
+}

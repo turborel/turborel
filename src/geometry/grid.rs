@@ -10,6 +10,7 @@
 use std::ops::RangeInclusive;
 
 use super::shape::Point;
+use crate::geometry::{EXPONENT_MASK, FRACTION_BITS};
 use crate::spatial::Bounds;
 
 /// The fewest cells the grid aims for in all, and the most along a side.
@@ -31,9 +32,6 @@ const CELL_NUMBER_LIMIT: f64 = 17_592_186_044_416.0;
 /// and other round coordinates rarely fall on a bound, where a closed cell
 /// on each side would be marked.
 const SHIFT: f64 = 0.003_906_25;
-/// IEEE 754 binary64 layout.
-const FRACTION_BITS: u32 = 52;
-const EXPONENT_MASK: u64 = 0x7ff;
 const FRACTION_MASK: u64 = 0x000f_ffff_ffff_ffff;
 const EXPONENT_BIAS: u64 = 1_023;
 /// The error bound's factors. A column computed from a band's edge is off

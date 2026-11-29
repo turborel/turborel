@@ -90,14 +90,14 @@ fn srid_of(g: &Given<'_>, name: &str) -> Result<i32> {
     g.srid.map_or(Ok(0), |v| i32::try_from(whole(Some(v), name)?).map_err(|_| signature(name)))
 }
 
-/// The measures, both or none [§7.6.2 Description 26c].
+/// The measures, both or none [§7.6.2 Description 26c ii 1].
 fn measures_of(g: &Given<'_>) -> Result<Option<Measures>> {
     let Some((start, end)) = g.measures else { return Ok(None) };
     if start.is_null() && end.is_null() {
         return Ok(None);
     }
     let (Value::Approx(start), Value::Approx(end)) = (start, end) else {
-        return Err(spatial(SqlState::SPATIAL_MISSING_MEASURE_VALUES, "§7.6.2 Description 24c", "missing measure value(s)"));
+        return Err(spatial(SqlState::SPATIAL_MISSING_MEASURE_VALUES, "§7.6.2 Description 26c ii 1", "missing measure value(s)"));
     };
     Ok(Some(Measures { start: *start, end: *end }))
 }

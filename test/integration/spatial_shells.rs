@@ -77,7 +77,7 @@ fn shells_refused_9_2_3() {
     let shell = surface(&tetrahedron("Z", ""), 0);
     assert_eq!(state(&a, &format!("VALUES {empty}.ST_INTERIORSHELLS(ARRAY[{shell}])")), "2FF98");
     let solid = format!("{empty}.ST_EXTERIORSHELL({shell})");
-    assert_eq!(state(&a, &format!("VALUES {solid}.ST_INTERIORSHELLS(ARRAY[{shell}, CAST(NULL AS ST_SURFACE)])")), "2FF03");
+    assert_eq!(state(&a, &format!("VALUES {solid}.ST_INTERIORSHELLS(ARRAY[{shell}, CAST(NULL AS ST_SURFACE)])")), "2FF09");
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §8.6.6] ST_Clip of a

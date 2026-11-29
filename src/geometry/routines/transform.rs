@@ -13,9 +13,10 @@
 
 use super::super::data_type;
 use super::super::model::{Body, Collection, Coords, Curve, Geom, Surface};
-use super::units::{Systems, fault};
+use super::units::fault;
 use crate::error::Result;
 use crate::functions::{CallContext, ScalarFunction};
+use crate::geometry::Systems;
 use crate::spatial::srs::fault::{Condition, Fault, Outcome};
 use crate::spatial::srs::system::SpatialRefSys;
 use crate::spatial::srs::transform::Transform as Moved;

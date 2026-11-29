@@ -187,20 +187,6 @@ fn nth(g: &Geom, bodies: Vec<Body>, position: &Value) -> (Value, Option<SqlState
     }
 }
 
-/// [§18.1.6] ST_CheckNulls, which checks that `array` is not null and
-/// holds no null.
-///
-/// # Errors
-///
-/// SQLSTATE 2FF03 if it is null or holds one.
-fn check_nulls(array: &Value) -> Result<()> {
-    let held = if let Value::Array(items) = array { items.iter().any(Value::is_null) } else { false };
-    if array.is_null() || held {
-        return Err(spatial(SqlState::SPATIAL_NULL_ARGUMENT, "the array is null or holds the null value"));
-    }
-    Ok(())
-}
-
 /// [§10.1.3 D4] `g` made of the elements of `array`. It keeps `g`'s type
 /// and SRID. Its coordinate dimension is the elements', or `g`'s for an
 /// empty array.
@@ -248,7 +234,9 @@ impl ScalarFunction for CollectionFunction {
 
     fn argument_type(&self, position: usize, known: &[Option<DataType>]) -> Option<DataType> {
         match (self, position) {
-            (_, 0) => known.first().cloned().flatten().filter(|t| super::of_data_type(t).is_some()).or_else(|| Some(data_type())),
+            (Self::NumGeometries | Self::GeometryN | Self::Geometries(_), 0) => {
+                known.first().cloned().flatten().filter(|t| super::of_data_type(t).is_some()).or_else(|| Some(data_type()))
+            }
             (Self::GeometryN, 1) => Some(INTEGER),
             (Self::Geometries(_), 1) => Some(Self::array_of(Kind::GeomCollection)),
             (Self::NumGeometries | Self::GeometryN | Self::Geometries(_), _) => None,
@@ -267,7 +255,7 @@ impl ScalarFunction for CollectionFunction {
         let [first, rest @ ..] = args else { return Err(signature(self.name())) };
         // [§10.1.3 D4a] The mutator's array is checked even if SELF is null.
         if let (Self::Geometries(_), [array]) = (self, rest) {
-            check_nulls(array)?;
+            crate::geometry::support::checked_nulls(array)?;
         }
         if args.iter().any(Value::is_null) {
             return Ok((Value::Null, None));

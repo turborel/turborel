@@ -230,3 +230,15 @@ fn tins_clip_and_become_tables() {
     assert_eq!(state(&a, &format!("VALUES {}", built.replace("'R'", "'NOWHERE'"))), "2FF02");
     assert_eq!(state(&a, &format!("VALUES {}", built.replace("'ELEMENTTAG'", "'NOTAG'"))), "2FF02");
 }
+
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §8.4.4 Description
+/// 2a] ST_3DSlope of a triangle without z raises 2FF73, and of the empty
+/// triangle is null. Regression test. A triangle in the plane was read
+/// with z of 0 and gave a slope of 0.
+#[test]
+fn slope_of_a_plane_triangle_is_refused_8_4_4() {
+    let db = database();
+    let a = db.session("A");
+    assert_eq!(state(&a, &format!("VALUES ST_3DSLOPE({})", geo("TRIANGLE (0 0, 1 0, 0 1)", 0))), "2FF73");
+    assert_eq!(rows(&a, &format!("VALUES ST_3DSLOPE({}) IS NULL", geo("TRIANGLE Z EMPTY", 0))).unwrap(), ["TRUE"]);
+}

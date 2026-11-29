@@ -102,11 +102,13 @@ fn finite(value: &Value) -> Option<f64> {
 
 /// Whether `a` and `b` are one number, written alike.
 fn same_number(a: &Value, b: &Value) -> bool {
-    match (a, b) {
-        (Value::Exact(a), Value::Exact(b)) => a.units == b.units && a.scale == b.scale,
-        (Value::Approx(a), Value::Approx(b)) => a.to_bits() == b.to_bits(),
-        _ => false,
+    if let (Value::Exact(a), Value::Exact(b)) = (a, b) {
+        return a.units == b.units && a.scale == b.scale;
     }
+    if let (Value::Approx(a), Value::Approx(b)) = (a, b) {
+        return a.to_bits() == b.to_bits();
+    }
+    false
 }
 
 pub(super) fn specialize(function: GeometryFunction, args: &[Option<&Value>], budget: &Arc<MemoryBudget>) -> Option<ScalarRef> {

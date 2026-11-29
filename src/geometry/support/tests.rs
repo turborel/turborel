@@ -133,5 +133,26 @@ fn routine_tables_are_whole() {
     assert_eq!(sizings().len(), 11);
 }
 
+/// Verifies: [OGC 06-104r4 §7.2.20] a text of more than MaxArraySize
+/// elements raises 2202E, as CONCAT of two full texts gives one.
+/// Regression test. CONCAT joined the elements of two texts unbounded.
+#[test]
+fn a_text_holds_at_most_max_array_size_elements() {
+    let full = usize::try_from(annotation::MAX_ARRAY_SIZE).unwrap();
+    assert!(annotation::Text::of_elements(vec![annotation::Element::default(); full]).is_ok());
+    let over = annotation::Text::of_elements(vec![annotation::Element::default(); full.checked_add(1).unwrap()]).unwrap_err();
+    assert_eq!(over.sqlstate(), crate::error::SqlState::ARRAY_ELEMENT_ERROR);
+}
+
+/// Verifies: [DESIGN] ST_MaxAngleString and ST_MaxDirectionString, which
+/// declare the routines' strings, are the engine's maxima of the strings
+/// it writes, so a string written always fits its declared type.
+#[test]
+fn string_maxima_are_the_engines() {
+    use crate::spatial::srs::{angle, direction};
+    assert_eq!(usize::try_from(super::angles::MAX_ANGLE_STRING).unwrap(), angle::MAX_ANGLE_STRING);
+    assert_eq!(usize::try_from(super::directions::MAX_DIRECTION_STRING).unwrap(), direction::MAX_DIRECTION_STRING);
+}
+
 mod types;
 mod vector_formats;

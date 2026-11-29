@@ -36,12 +36,20 @@ impl Located {
             Body::Curve(Curve::LineString(line)) => self.line(line),
             Body::Collection(Collection::MultiPoint(points)) => points.iter().for_each(|p| self.point(p)),
             Body::Collection(Collection::MultiLineString(lines)) => lines.iter().for_each(|l| self.line(l)),
-            Body::Collection(Collection::MultiCurve(curves)) => curves.iter().for_each(|c| self.walk(&Body::Curve(c.clone()))),
+            Body::Collection(Collection::MultiCurve(curves)) => curves.iter().for_each(|c| self.curve(c)),
             Body::Collection(Collection::Geometry(parts)) => parts.iter().for_each(|p| self.walk(p)),
             Body::Curve(_)
             | Body::Surface(_)
             | Body::Solid(_)
             | Body::Collection(Collection::MultiSurface(_) | Collection::MultiPolygon(_)) => {}
+        }
+    }
+
+    /// Takes what a curve of a multicurve has within the range. Only a
+    /// linestring has any.
+    fn curve(&mut self, c: &Curve) {
+        if let Curve::LineString(line) = c {
+            self.line(line);
         }
     }
 

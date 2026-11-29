@@ -51,6 +51,17 @@ use crate::error::{Code, Result, SqlError, SqlState};
 use crate::spatial::{Bounds, DIMENSIONS};
 use crate::value::{DataType, Value};
 
+/// The fraction bits an IEEE 754 binary64 number stores below its
+/// exponent field.
+pub(crate) const FRACTION_BITS: u32 = 52;
+/// The biased exponent field of a binary64 number, once shifted down.
+pub(crate) const EXPONENT_MASK: u64 = 0x7ff;
+
+/// The reference systems a call knows, from the statement's catalog if it
+/// has one. A call without one, a constant folded as a statement is
+/// planned, knows only those supplied.
+pub(crate) type Systems<'a> = Option<&'a crate::catalog::SpatialCatalog>;
+
 /// [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §17.1.7] The method ST_IsEmpty() of an ST_TINElement value, if `t` is that type.
 /// The geometry types' function of the same name does not take an ST_TINElement.
 pub fn tin_element_is_empty(t: &DataType) -> Option<std::sync::Arc<dyn crate::functions::ScalarFunction>> {

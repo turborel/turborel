@@ -212,9 +212,9 @@ pub(super) fn nurbs(n: &Nurbs, planar: usize) -> Result<()> {
     limited(n.points.len(), crate::geometry::MAX_PARTS)?;
     for p in &n.points {
         super::check::finite(&p.point)?;
-        super::check::finite(&p.weight.into_iter().collect::<Vec<_>>())?;
+        super::check::all_finite(p.weight)?;
     }
-    super::check::finite(&n.knots.iter().map(|k| k.value).collect::<Vec<_>>())
+    super::check::all_finite(n.knots.iter().map(|k| k.value))
 }
 
 /// [§5.1.67 `<letters>`] Whether `text` is of letters, which are simple
