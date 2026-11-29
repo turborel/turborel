@@ -182,7 +182,9 @@ impl Angle {
     fn components(self) -> (f64, f64, f64) {
         let degrees = self.degrees();
         let whole = degrees.floor();
-        let minutes = ((degrees - whole) * SIXTY).abs().floor();
+        // The degrees less their floor are never negative, so the ABS of
+        // §16.1.6 changes nothing here.
+        let minutes = ((degrees - whole) * SIXTY).floor();
         (whole, minutes, (degrees - whole - minutes / SIXTY) * SIXTY * SIXTY)
     }
 
