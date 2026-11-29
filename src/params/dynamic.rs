@@ -1,17 +1,18 @@
 //! \[EXTENSION\] [ISO/IEC 9075:1992 §6.2, §17.6, §17.9] The `<dynamic
-//! parameter specification>`s of a prepared statement: each `?`'s type,
-//! deduced from where it stands as the statement is bound [§17.6 GR5], and,
-//! as it is executed, its value, cast to that type [§17.9 GR5].
+//! parameter specification>`s of a prepared statement. Each `?`'s type is
+//! deduced from where it stands as the statement is bound [§17.6 GR5].
+//! As the statement is executed, its value is cast to that type [§17.9
+//! GR5].
 //!
 //! A `?` in a string context takes CHARACTER VARYING of the longest length,
 //! `MAX_CHARACTER_LENGTH` [§17.6 GR5b-d], and its value, cast to it, is kept
 //! as given, not padded.
 //!
 //! A statement bound to be kept between executions (RULES.md D45) binds
-//! each `?` its context types as a slot (`Expr::Dynamic`), its value
-//! filled as each execution begins (`logical/dynamic.rs`); a binding that
-//! reads a value otherwise, a `?`'s or the statement's instant, holds it,
-//! and is not kept.
+//! each `?` its context types as a slot (`Expr::Dynamic`), whose value is
+//! filled as each execution begins (`logical/dynamic.rs`). A binding that
+//! reads a value otherwise, such as a `?`'s or the statement's instant,
+//! holds it, and is not kept.
 
 use std::cell::{Cell, RefCell};
 use std::sync::Arc;
@@ -29,7 +30,7 @@ use crate::value::{CharUnits, DataType, MAX_CHARACTER_LENGTH, Value};
 pub enum ParameterType {
     /// The data type of another operand, a column, or a CAST's target.
     Of(DataType),
-    /// CHARACTER VARYING of the longest length: of a string context.
+    /// CHARACTER VARYING of the longest length, of a string context.
     Varying,
 }
 
@@ -50,12 +51,12 @@ pub struct DynamicParameter {
     /// Its type, taken from where it stands [ISO/IEC 9075:1992 §17.6 GR5].
     pub data_type: ParameterType,
     /// Of a CALL, the mode of the parameter of the procedure whose argument
-    /// holds it [GR7e iv]: an execution gives a value for an IN or INOUT
-    /// one, and gives back the value of an OUT or INOUT one. IN of any
-    /// other statement's.
+    /// holds it [GR7e iv]. An execution gives a value for an IN or INOUT
+    /// one, and gives back the value of an OUT or INOUT one. It is IN of
+    /// any other statement's.
     pub mode: ParameterMode,
     /// Of a CALL of an SQL-invoked procedure, the ordinal position of that
-    /// parameter, from 1 [GR7e v]; none of another statement's.
+    /// parameter, from 1 [GR7e v], and none of another statement's.
     pub ordinal: Option<u32>,
 }
 
@@ -71,14 +72,15 @@ impl DynamicParameter {
 pub(crate) struct Dynamic {
     /// Their values, as the statement is executed; none as it is prepared.
     /// Shared with the plans an execution opens, which read them as
-    /// slots (RULES.md D610): one set while one is open copies them.
+    /// slots (RULES.md D610). A value set while such a plan is open copies
+    /// them.
     values: Option<Arc<[Value]>>,
     /// Each one's type, once its context gave it one.
     types: RefCell<Vec<Option<ParameterType>>>,
     /// Whether each typed `?` is bound as a slot, to be kept.
     slots: bool,
-    /// Whether the binding holds a value it read: a `?`'s other than as a
-    /// slot, or the statement's instant (`Clocked`).
+    /// Whether the binding holds a value it read, such as a `?`'s other
+    /// than as a slot, or the statement's instant (`Clocked`).
     held: Cell<bool>,
     /// Whether the statement's instant binds as a slot past the `?`s, each
     /// execution's (`clock_slot`, RULES.md D613), and whether one did.
@@ -89,7 +91,7 @@ pub(crate) struct Dynamic {
 }
 
 impl Dynamic {
-    /// Its values, to change where they are: its own, copied first if a
+    /// Its values, to change where they are. They are copied first if a
     /// plan an execution opened still reads them (RULES.md D610).
     pub(super) fn values_mut(&mut self) -> Option<&mut [Value]> {
         self.values.as_mut().map(Arc::make_mut)
@@ -142,7 +144,7 @@ impl Params {
     }
 
     /// These parameters, of a prepared statement being executed, for
-    /// binding it to be kept: each typed `?` a slot.
+    /// binding it to be kept, so each typed `?` is a slot.
     pub(crate) fn keeping(&self) -> Params {
         let values = self.dynamic_values().to_vec();
         let types = RefCell::new(vec![None; values.len()]);
@@ -157,14 +159,15 @@ impl Params {
         }
     }
 
-    /// The values of its dynamic parameters, as given; none as a
+    /// The values of its dynamic parameters, as given, and none as a
     /// statement is prepared.
     pub(crate) fn dynamic_values(&self) -> &[Value] {
         self.dynamic.as_ref().and_then(|d| d.values.as_deref()).unwrap_or_default()
     }
 
     /// The values of its dynamic parameters, shared, for a kept plan to
-    /// read as its slots (RULES.md D610); none as a statement is prepared.
+    /// read as its slots (RULES.md D610), and none as a statement is
+    /// prepared.
     pub(crate) fn dynamic_slots(&self) -> Option<Arc<[Value]>> {
         self.dynamic.as_ref().and_then(|d| d.values.clone())
     }
@@ -207,9 +210,9 @@ impl Params {
     }
 
     /// [ISO/IEC 9075:1992 §6.8 GR3] The slot the statement's instant binds
-    /// as, if its binding is to be kept with one (`keeping_clocked`): the
-    /// one past its `?`s, filled at each execution (RULES.md D613); the
-    /// read noted (`clocked`).
+    /// as, if its binding is to be kept with one (`keeping_clocked`). It is
+    /// the one past its `?`s, filled at each execution (RULES.md D613), and
+    /// the read is noted (`clocked`).
     pub(crate) fn clock_slot(&self) -> Option<usize> {
         let dynamic = self.dynamic.as_ref()?;
         let clock = dynamic.clock.as_ref()?;
@@ -224,7 +227,7 @@ impl Params {
 
     /// These parameters, of a positioned DELETE or UPDATE prepared that
     /// names no table, whose cursor's table is `implicit` [§17.19 SR1,
-    /// §17.20 SR1]: the parser of its text takes it.
+    /// §17.20 SR1]. The parser of its text takes it.
     #[must_use]
     pub(crate) fn implying(mut self, implicit: Option<TableName>) -> Params {
         if let Some(dynamic) = self.dynamic.as_mut() {
@@ -233,10 +236,11 @@ impl Params {
         self
     }
 
-    /// A parser of a statement with these parameters, lexed as `lexed`: one being
-    /// prepared or executed takes `<dynamic parameter specification>`s
-    /// [§6.2 SR2], any other its procedure's `<parameter name>`s; its
-    /// names in `catalog` (`Parser::in_catalog`).
+    /// A parser of a statement with these parameters, lexed as `lexed`. One
+    /// being prepared or executed takes `<dynamic parameter
+    /// specification>`s [§6.2 SR2], and any other its procedure's
+    /// `<parameter name>`s. Its names are in `catalog`
+    /// (`Parser::in_catalog`).
     pub(crate) fn parser(&self, lexed: Lexed, extensions: bool, catalog: &str) -> Parser {
         let parser = if let Some(dynamic) = &self.dynamic {
             Parser::prepare_lexed(lexed, extensions).implying(dynamic.implicit.clone())
@@ -246,20 +250,20 @@ impl Params {
         parser.in_catalog(catalog)
     }
 
-    /// The type each dynamic parameter took, in order; none for one not
+    /// The type each dynamic parameter took, in order, and none for one not
     /// bound.
     pub(crate) fn dynamic_types(&self) -> Vec<Option<ParameterType>> {
         self.dynamic.as_ref().map(|d| d.types.borrow().clone()).unwrap_or_default()
     }
 
     /// The value of the `index`-th dynamic parameter, of the type `taken`
-    /// that its context gives it: null of it as the statement is prepared,
-    /// its value cast to it as it is executed.
+    /// that its context gives it. It is null of that type as the statement
+    /// is prepared, and its value cast to it as it is executed.
     ///
     /// # Errors
     ///
     /// SQLSTATE 42000 if its context gives it no type [§17.6 GR4], or there
-    /// is no such parameter; CAST's [§17.9 GR5f].
+    /// is no such parameter. CAST's [§17.9 GR5f].
     pub(crate) fn dynamic_value(&self, index: usize, taken: Option<ParameterType>) -> Result<(Value, DataType)> {
         if let Some(read) = self.noted() {
             read.set(true);
@@ -268,7 +272,7 @@ impl Params {
     }
 
     /// `dynamic_value`, of a `?` its context types, bound as a slot if
-    /// they are `slots`: its value is not held.
+    /// they are `slots`, so its value is not held.
     ///
     /// # Errors
     ///
