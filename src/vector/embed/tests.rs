@@ -1,6 +1,6 @@
-//! Unit tests of embedding: chunking (`vector/chunk.rs`), the built-in
-//! models, the routines, and models of the catalog bound to their
-//! plug-ins.
+//! Unit tests of embedding. They cover chunking (`vector/chunk.rs`), the
+//! built-in models, the routines, and models of the catalog bound to
+//! their plug-ins.
 
 mod bind;
 mod chunk;

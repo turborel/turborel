@@ -9,11 +9,11 @@ use super::{Element, VectorRef};
 use crate::error::Result;
 use crate::kernels::{Kernels, Portable};
 
-/// The formats of every metric but HAMMING and JACCARD: all but BINARY.
+/// The formats of every metric but HAMMING and JACCARD, all but BINARY.
 const NUMBERS: [Element; 4] = [Element::Float32, Element::Float16, Element::Float64, Element::Int8];
-/// HAMMING's formats: all.
+/// HAMMING's formats, all of them.
 const ALL: [Element; 5] = Element::ALL;
-/// JACCARD's format: BINARY.
+/// JACCARD's one format, BINARY.
 const BITS: [Element; 1] = [Element::Binary];
 
 /// A built-in metric.
@@ -103,11 +103,11 @@ const METRIC: MetricProperties = MetricProperties { symmetric: true, non_negativ
 fn cosine(kernels: &dyn Kernels, a: VectorRef<'_>, b: VectorRef<'_>) -> Option<f64> {
     let scale = norm(kernels, a) * norm(kernels, b);
     if scale <= 0.0_f64 {
-        // R6.7: COSINE with a zero vector is NULL.
+        // COSINE with a zero vector is NULL (R6.7).
         return None;
     }
-    // Rounding can take a cosine just past 1 or -1; the distance stays in
-    // [0, 2] so it is never negative.
+    // Rounding can take a cosine just past 1 or -1. The distance is kept
+    // in [0, 2], so it is never negative.
     Some((1.0 - sum(kernels, Term::Dot, a, b) / scale).clamp(0.0, 2.0))
 }
 

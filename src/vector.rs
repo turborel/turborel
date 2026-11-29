@@ -1,21 +1,24 @@
-//! \[EXTENSION\] VECTOR, a type beyond the standard through the one type
-//! contract (RULES.md D53): a list of numbers of one element format,
-//! dense or sparse, its image the design document's dense (§4.1) and
-//! sparse (§4.2) layouts. This module holds the element formats, the
-//! image and a reader of it that copies nothing (`VectorRef`); the type
-//! itself is `kind.rs`, its parameters `params.rs`, its text forms
-//! `text.rs`, distances `kernels.rs`, `terms.rs` and `metric.rs`,
-//! compression `quantizer.rs`, and its routines `functions.rs` and
-//! `aggregate.rs`.
+//! \[EXTENSION\] VECTOR, a type beyond the standard, built through the one
+//! type contract (RULES.md D53). A vector is a list of numbers of one
+//! element format, dense or sparse. Its image is the design document's
+//! dense (§4.1) or sparse (§4.2) layout. This module holds the element
+//! formats, the image, and a reader of it that copies nothing
+//! (`VectorRef`). The type itself is in `kind.rs`, its parameters in
+//! `params.rs` and its text forms in `text.rs`. Distances are in
+//! `kernels.rs`, `terms.rs` and `metric.rs`. Compression is in
+//! `quantizer.rs`, `sq8.rs`, `pq.rs` and `bq.rs`. The routines are in
+//! `functions.rs` and `aggregate.rs`, and embedding and chunking in
+//! `embed.rs` and `chunk.rs`.
 //!
-//! The image is a 12-byte header, then the packed little-endian
-//! elements: version 1; the format code; flags (bit 0 normalized, bit 1
-//! sparse, bit 2 has-norm); a reserved zero; the dimension count, u32;
-//! the L2 norm as an f32. A sparse image then has the count of stored
-//! elements, u32, their dimensions, ascending u32 from 0, and their
-//! values. The header is canonical. The norm is always computed and the
-//! normalized flag follows from it, so equal vectors have equal bytes,
-//! which comparison and hashing rely on.
+//! The image is a 12-byte header and then the packed little-endian
+//! elements. The header holds the version, 1, and the format code. Then
+//! come the flags (bit 0 normalized, bit 1 sparse, bit 2 has-norm), a
+//! reserved zero, the dimension count as a u32 and the L2 norm as an f32.
+//! A sparse image then has the count of stored elements as a u32, their
+//! dimensions as ascending u32s from 0, and their values. The header is
+//! canonical. The norm is always computed and the normalized flag follows
+//! from it. So equal vectors have equal bytes, and comparison and hashing
+//! rely on that.
 
 mod aggregate;
 mod bq;
@@ -51,7 +54,8 @@ pub use functions::{functions, functions_with};
 pub use kind::{VECTOR, VECTOR_KIND, VectorType, data_type, kind};
 pub use params::{ANY, FORMAT_PARAM, LAYOUT_PARAM, LAYOUT_STEP, Shape, fixed_shape, pack_params, param_word, shape_of, typed};
 
-/// The types of VECTOR, built in as full text's are: VECTOR alone.
+/// The types this module builds in, as full text's module does. VECTOR is
+/// the only one.
 pub fn types() -> [crate::value::types::Kind; 1] {
     [kind()]
 }
@@ -67,16 +71,16 @@ pub const NAME: &str = "VECTOR";
 pub const VERSION: u8 = 1;
 /// The header's length in bytes.
 pub const HEADER: usize = 12;
-/// Flag bit 0: the vector's L2 norm is 1, to [`NORMALIZED_TOLERANCE`].
+/// Flag bit 0, set when the vector's L2 norm is 1 to [`NORMALIZED_TOLERANCE`].
 pub const FLAG_NORMALIZED: u8 = 1;
-/// Flag bit 1: the sparse layout.
+/// Flag bit 1, set for the sparse layout.
 pub const FLAG_SPARSE: u8 = 2;
-/// Flag bit 2: the header's norm is valid.
+/// Flag bit 2, set when the header's norm is valid.
 pub const FLAG_HAS_NORM: u8 = 4;
 /// Every flag bit defined.
 const FLAGS: u8 = FLAG_NORMALIZED | FLAG_SPARSE | FLAG_HAS_NORM;
-/// How far from 1 a norm may be for the normalized flag: a few units in
-/// the last place of an f32 near 1.
+/// How far from 1 a norm may be for the normalized flag. It is a few
+/// units in the last place of an f32 near 1.
 pub const NORMALIZED_TOLERANCE: f64 = 1e-6;
 /// The bytes of a u32 in the image.
 const WORD: usize = 4;
@@ -100,8 +104,9 @@ pub const BITS_PER_BYTE: u32 = 8;
 /// The most dimensions of a sparse vector, its vocabulary size.
 pub const MAX_SPARSE_DIMS: u32 = 2_147_483_647;
 
-/// An element format (design document §3.2): a closed set, as its codes
-/// are part of the stored image and kernels are compiled for each.
+/// An element format (design document §3.2). The set is closed, because
+/// its codes are part of the stored image and kernels are compiled for
+/// each.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Element {
     /// IEEE 754 binary32, code 1, the default.
@@ -181,8 +186,8 @@ impl Element {
         usize::try_from(bits.div_ceil(u64::from(BITS_PER_BYTE))).unwrap_or(usize::MAX)
     }
 
-    /// The wider of two formats (R6.9): FLOAT64 over FLOAT32 over
-    /// FLOAT16; INT8 and BINARY promote to FLOAT32.
+    /// The wider of two formats (R6.9). FLOAT64 is wider than FLOAT32 and
+    /// FLOAT32 than FLOAT16. INT8 and BINARY promote to FLOAT32.
     #[must_use]
     pub fn wider(self, other: Element) -> Element {
         let rank = |e: Element| match e {
@@ -238,7 +243,7 @@ pub struct VectorRef<'a> {
     pub norm: Option<f32>,
     /// Whether its norm is 1.
     pub normalized: bool,
-    /// Its packed values: one for each dimension if dense, else one for
+    /// Its packed values, one for each dimension if dense, else one for
     /// each index in `indices`.
     pub bytes: &'a [u8],
     /// A sparse vector's dimensions, ascending little-endian u32 from 0.
@@ -246,8 +251,8 @@ pub struct VectorRef<'a> {
 }
 
 impl<'a> VectorRef<'a> {
-    /// The image `image` read in place: its header and lengths checked,
-    /// not its values.
+    /// The image `image` read in place. Its header and lengths are
+    /// checked, not its values.
     ///
     /// # Errors
     ///
@@ -285,7 +290,8 @@ impl<'a> VectorRef<'a> {
         if self.indices.is_some() { Layout::Sparse } else { Layout::Dense }
     }
 
-    /// The count of values it stores: its dimensions if dense.
+    /// The count of values it stores, which is its dimension count if it
+    /// is dense.
     pub fn stored(&self) -> u32 {
         self.indices.map_or(self.dims, |i| u32::try_from(i.len().checked_div(WORD).unwrap_or_default()).unwrap_or(u32::MAX))
     }
@@ -304,8 +310,8 @@ impl<'a> VectorRef<'a> {
         Some(u32::from_le_bytes(<[u8; WORD]>::try_from(word).ok()?))
     }
 
-    /// The value at dimension `dim`, from 0: zero where a sparse vector
-    /// stores none; none past its dimensions.
+    /// The value at dimension `dim`, from 0. It is zero where a sparse
+    /// vector stores none, and `None` past its dimensions.
     pub fn at(&self, dim: u32) -> Option<f64> {
         if dim >= self.dims {
             return None;
@@ -391,26 +397,26 @@ pub fn to_f64(v: VectorRef<'_>, out: &mut Vec<f64>) {
 // Errors (design document §18's conditions, as SQLCODE and SQLSTATE)
 // ---------------------------------------------------------------------------
 
-/// VEC-0003, VEC-0004, VEC-0008, VEC-0013: operands or arguments that do
-/// not fit, SQLCODE -301, SQLSTATE 22000.
+/// VEC-0003, VEC-0004, VEC-0008 and VEC-0013. Operands or arguments that
+/// do not fit, SQLCODE -301, SQLSTATE 22000.
 pub(crate) fn mismatch(detail: &str) -> SqlError {
     SqlError::new(Code::Data, format!("[EXTENSION] {detail}"))
 }
 
-/// VEC-0005, VEC-0016: a vector literal that is not one, SQLCODE -301,
+/// VEC-0005 and VEC-0016. A vector literal that is not one, SQLCODE -301,
 /// SQLSTATE 22018.
 pub(crate) fn bad_literal(detail: &str) -> SqlError {
     SqlError::new(Code::Data, format!("[EXTENSION] invalid vector literal: {detail}"))
         .with_state(SqlState::INVALID_CHARACTER_VALUE_FOR_CAST)
 }
 
-/// VEC-0006, VEC-0007, VEC-0012: an element out of its format's range,
+/// VEC-0006, VEC-0007 and VEC-0012. An element out of its format's range,
 /// NaN or infinite, or an overflow, SQLCODE -301, SQLSTATE 22003.
 pub(crate) fn out_of_range(detail: &str) -> SqlError {
     SqlError::new(Code::Data, format!("[EXTENSION] {detail}")).with_state(SqlState::NUMERIC_VALUE_OUT_OF_RANGE)
 }
 
-/// VEC-0001, VEC-0002: a VECTOR type written wrong, SQLCODE -103.
+/// VEC-0001 and VEC-0002. A VECTOR type written wrong, SQLCODE -103.
 pub(crate) fn bad_type(detail: &str) -> SqlError {
     SqlError::new(Code::SyntaxRule, format!("[EXTENSION] invalid VECTOR type: {detail}"))
 }

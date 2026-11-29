@@ -13,13 +13,14 @@ use crate::vector::build::{Entries, Vector};
 use crate::vector::terms::norm;
 use crate::vector::{Element, Layout, VectorRef, data_type, image, mismatch};
 
-/// VECTOR_NORM's norms (§6.4).
+/// The sum of magnitudes, one of VECTOR_NORM's norms (§6.4).
 const NORM1: &str = "NORM1";
 /// The Euclidean norm, the default.
 const NORM2: &str = "NORM2";
 /// The greatest magnitude.
 const NORMINF: &str = "NORMINF";
-/// VECTORPROPERTY's properties.
+/// The property whose value is the dimension count, one of
+/// VECTORPROPERTY's (§6.4).
 const DIMENSIONS: &str = "DIMENSIONS";
 /// The property whose value is the element format's name, in lower case.
 const BASE_TYPE: &str = "BASETYPE";
@@ -47,7 +48,8 @@ pub enum Utility {
     Slice,
     /// VECTOR_CONCAT(a, b).
     Concat,
-    /// VECTOR_EQUALS(a, b): the same format, dimensions and bits (R3.12).
+    /// VECTOR_EQUALS(a, b), true for the same format, dimensions and bits
+    /// (R3.12).
     Equals,
     /// VECTORPROPERTY(v, 'Dimensions' | 'BaseType').
     Property,

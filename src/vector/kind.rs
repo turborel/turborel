@@ -5,10 +5,11 @@
 //! binder, not this type, refuses the ordering comparisons the design
 //! document forbids (R3.11).
 //!
-//! A character string is stored in a VECTOR by store assignment (R5.1),
-//! read as its text form against the target's dimension count, format and
-//! layout. A column fixing all three keeps a one-byte header in its
-//! record, the version, and the elements (R4.4); the catalog has the rest.
+//! A character string is stored in a VECTOR by store assignment (R5.1).
+//! It is read as a text form against the target's dimension count, format
+//! and layout. A dense column fixing the count and format keeps a one-byte
+//! header in its record, the version, and then the elements (R4.4). The
+//! catalog has the rest.
 
 use std::cmp::Ordering;
 use std::sync::Arc;
@@ -38,7 +39,7 @@ pub fn kind() -> Kind {
     &VECTOR_KIND
 }
 
-/// Plain VECTOR: any dimension count, format and layout.
+/// Plain VECTOR, of any dimension count, format and layout.
 pub fn data_type() -> DataType {
     DataType::Extension(ExtensionType { kind: &VECTOR_KIND, params: TypeParams::default() })
 }
@@ -57,8 +58,9 @@ fn fixed(t: &DataType) -> Option<(u32, Element)> {
     params::fixed_shape(t)
 }
 
-/// `v`, a VECTOR value, made one of `t`: its format and layout converted
-/// where `t` fixes them (R5.3, R5.4), its dimension count never (R5.2).
+/// `v`, a VECTOR value, made one of `t`. Its format and layout are
+/// converted where `t` fixes them (R5.3, R5.4). Its dimension count never
+/// is (R5.2).
 ///
 /// # Errors
 ///
@@ -118,7 +120,7 @@ impl SqlType for VectorType {
         params::pack_params(written)
     }
 
-    /// Vectors have no order (R3.11), and `=` is not theirs (R3.12):
+    /// Vectors have no order (R3.11), and `=` is not theirs (R3.12).
     /// VECTOR_EQUALS compares them.
     fn ordered(&self) -> bool {
         false

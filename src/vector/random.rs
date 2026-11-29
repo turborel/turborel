@@ -1,5 +1,5 @@
 //! \[DESIGN\] A deterministic pseudo-random sequence for training
-//! quantizers: SplitMix64 (Steele, Lea and Flood, "Fast splittable
+//! quantizers, SplitMix64 (Steele, Lea and Flood, "Fast splittable
 //! pseudorandom number generators", OOPSLA 2014). No clock and no
 //! operating-system randomness, so a seed gives the same codebook on
 //! every machine.

@@ -1,5 +1,6 @@
-//! EMBED and CHUNK_TEXT as functions and in SQL: their forms, nulls,
-//! refusals, a model's failures, and a specification read once.
+//! EMBED and CHUNK_TEXT as functions and in SQL. The tests cover their
+//! forms, nulls, refusals, a model's failures, and a specification read
+//! once.
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};

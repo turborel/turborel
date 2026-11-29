@@ -1,12 +1,13 @@
-//! \[EXTENSION\] VECTOR's set functions (design document §6.5, §7.1):
-//! element-wise VECTOR_SUM and VECTOR_AVG, for centroids, VECTOR_MIN and
-//! VECTOR_MAX, and VECTOR_QUANTIZE_PARAMS, an array of the scale and zero
-//! point that map the values' range onto INT8's. The design document's
+//! \[EXTENSION\] VECTOR's set functions (design document §6.5, §7.1).
+//! They are the element-wise VECTOR_SUM and VECTOR_AVG, for centroids,
+//! VECTOR_MIN and VECTOR_MAX, and VECTOR_QUANTIZE_PARAMS. That last gives
+//! an array of the scale and zero point that map the values' range onto
+//! INT8's. The design document's
 //! `SUM(v)` and `AVG(v)` are the binder's to turn into VECTOR_SUM and
 //! VECTOR_AVG for a vector argument.
 //!
 //! Each accumulates in `f64`, in the order given. A sum and an average
-//! are of the wider format, INT8 made FLOAT32 (R6.9); a least or greatest
+//! are of the wider format, INT8 made FLOAT32 (R6.9). A least or greatest
 //! keeps a format all its values share. Values all sparse give a sparse
 //! result (R6.10), else a dense one. With no values the result is null
 //! [X3.135-1986 §5.8 GR4].
@@ -39,7 +40,7 @@ pub enum Aggregate {
     Min,
     /// VECTOR_MAX(v).
     Max,
-    /// VECTOR_QUANTIZE_PARAMS(v): ARRAY[scale, zero_point].
+    /// VECTOR_QUANTIZE_PARAMS(v), giving ARRAY[scale, zero_point].
     QuantizeParams,
 }
 
@@ -99,7 +100,7 @@ struct Slot {
 struct Running {
     of: Aggregate,
     dims: u32,
-    /// The format so far: the first value's, or for a sum the wider one.
+    /// The widest of the values' formats so far (R6.9).
     element: Option<Element>,
     /// Whether the values' formats differ.
     mixed: bool,

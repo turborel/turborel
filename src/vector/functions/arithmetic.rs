@@ -1,7 +1,8 @@
-//! \[EXTENSION\] Vector arithmetic (design document §6.5): element-wise
-//! `v1 + v2`, `v1 - v2` and `v1 * v2`, `scalar * v` and `v / scalar`. The
-//! result is of the wider format, INT8 made FLOAT32 (R6.9); two sparse
-//! vectors give a sparse one, else a dense one (R6.10). A result out of
+//! \[EXTENSION\] Vector arithmetic (design document §6.5). It is the
+//! element-wise `v1 + v2`, `v1 - v2` and `v1 * v2`, and `scalar * v` and
+//! `v / scalar`. The result is of the wider format, INT8 made FLOAT32
+//! (R6.9). Two sparse vectors give a sparse one, else a dense one (R6.10).
+//! Scaling keeps a vector's layout. A result out of
 //! its format's range is an error, never NULL (§6.6). BINARY vectors
 //! have no arithmetic.
 

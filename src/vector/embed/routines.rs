@@ -1,19 +1,23 @@
 //! \[EXTENSION\] The routines of §12.2 and §12.3, as scalar functions.
 //!
 //! * `EMBED(model, text [, 'query' | 'document'])`, and VECTOR_EMBEDDING
-//!   of the same arguments: the vector of `text` by the model named, the
-//!   model's prefix for the purpose put first. Its type is VECTOR, of any
-//!   shape, as the model is a value when a statement is bound; R12.1's
-//!   VECTOR(DIMENSIONS, FORMAT) needs the binder to read a model named by
-//!   a literal. A model that fails does as its `on_error` says (R12.4).
+//!   of the same arguments, give the vector of `text` by the model named.
+//!   The model's prefix for the purpose is put first. Its type is VECTOR
+//!   of any shape, because the model is a value when a statement is
+//!   bound. R12.1's VECTOR(DIMENSIONS, FORMAT) needs the binder to read a
+//!   model named by a literal. A model that fails does as its `on_error`
+//!   says (R12.4).
 //! * `CHUNK_TEXT(text [, spec])`, and VECTOR_CHUNKS and AI_GENERATE_CHUNKS
-//!   of the same arguments: the chunks of `text` (`vector/chunk.rs`), an
-//!   ARRAY of ROW(CHUNK_ID, CHUNK_OFFSET, CHUNK_LENGTH, CHUNK_TEXT), which
-//!   UNNEST makes the table §12.3 names. The specification is one string,
-//!   `'BY WORDS MAX 256 OVERLAP 32'`, or the parts in place, `CHUNK_TEXT(
-//!   text, unit, max [, overlap [, split_on [, normalize]]])`, a unit
-//!   `'TOKENS model'` naming its model. A constant specification is read
-//!   once, its SPLIT_ON compiled once (`specialize`).
+//!   of the same arguments, give the chunks of `text` (`vector/chunk.rs`).
+//!   They are an ARRAY of ROW(CHUNK_ID, CHUNK_OFFSET, CHUNK_LENGTH,
+//!   CHUNK_TEXT), which UNNEST makes the table §12.3 names. The
+//!   specification is one string, `'BY WORDS MAX 256 OVERLAP 32'`, or the
+//!   parts in place, `CHUNK_TEXT(text, unit, max [, overlap [, split_on
+//!   [, normalize]]])`. A unit `'TOKENS model'` names its model. A
+//!   constant specification is read once, and its SPLIT_ON compiled once
+//!   (`specialize`).
+//! * `EMBED_VERSION(model [, text])` gives the name and version of the
+//!   model named (R12.5).
 //!
 //! A null argument gives null. A text is a character string or a
 //! character large object of at most `MOST_TEXT_BYTES`.
@@ -48,8 +52,9 @@ const PREPARED_BYTES: usize = 4096;
 /// \[DESIGN\] The bytes a pattern's character is counted at, compiled.
 const PATTERN_BYTES: usize = 64;
 
-/// The routines of the models `models`: EMBED and CHUNK_TEXT by each of
-/// their names, for `Database::register_scalar_function`.
+/// The routines of the models `models`, for
+/// `Database::register_scalar_function`. They are EMBED and CHUNK_TEXT by
+/// each of their names, and EMBED_VERSION.
 pub fn routines(models: &Arc<Embedders>) -> Vec<Box<dyn ScalarFunction>> {
     let mut out: Vec<Box<dyn ScalarFunction>> = Vec::new();
     for name in EMBED_NAMES {
@@ -62,9 +67,9 @@ pub fn routines(models: &Arc<Embedders>) -> Vec<Box<dyn ScalarFunction>> {
     out
 }
 
-/// \[EXTENSION\] EMBED_VERSION of a model named by a value: the name and
-/// version of the plug-in it names (R12.5). Of a model of the catalog, the
-/// binder binds `BoundVersion` (`model.rs`).
+/// \[EXTENSION\] EMBED_VERSION of a model named by a value. It gives the
+/// name and version of the plug-in it names (R12.5). For a model of the
+/// catalog the binder binds `BoundVersion` (`model.rs`).
 struct VersionFunction {
     models: Arc<Embedders>,
 }
@@ -98,12 +103,13 @@ pub(super) fn arguments(name: &str, what: &str) -> SqlError {
     SqlError::new(Code::SyntaxRule, format!("[EXTENSION] {name} takes {what}"))
 }
 
-/// The text of a character value; none for null.
+/// The text of a character value, or none for null.
 ///
 /// # Errors
 ///
 /// SQLCODE -301 for a value not a character string, or a large object
-/// past `MOST_TEXT_BYTES`; SQLCODE -910 if one cannot be read.
+/// past `MOST_TEXT_BYTES`. SQLCODE -910 if one cannot be read or is not
+/// UTF-8.
 pub fn text_of(v: &Value) -> Result<Option<String>> {
     match v {
         Value::Null => Ok(None),
@@ -224,7 +230,7 @@ fn chunks_type() -> DataType {
     DataType::array(DataType::row(fields), MAX_ARRAY_CARDINALITY)
 }
 
-/// The count `v` gives; none for null.
+/// The count `v` gives, or none for null.
 fn count_of(v: &Value) -> Result<Option<usize>> {
     let Value::Exact(Decimal { units, scale: 0 }) = v else {
         return if v.is_null() { Ok(None) } else { Err(data("takes a whole number where a count goes")) };
@@ -232,8 +238,8 @@ fn count_of(v: &Value) -> Result<Option<usize>> {
     usize::try_from(*units).map(Some).map_err(|_| data("takes a count of 0 or more"))
 }
 
-/// The specification CHUNK_TEXT's arguments after the text give; none if
-/// one is null. Each part in place is written out and read as a string.
+/// The specification CHUNK_TEXT's arguments after the text give, or none
+/// if one is null. Each part in place is written out and read as a string.
 fn spec_of(args: &[Option<&Value>]) -> Result<Option<Spec>> {
     let written = match args {
         [] => return Ok(Some(Spec::default())),

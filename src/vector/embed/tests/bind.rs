@@ -1,7 +1,7 @@
-//! Models of the catalog bound to their plug-ins (`bind.rs`, `model.rs`):
-//! the options the database reads, the shape the others agree with, a
-//! binding kept until its model changes, a stand-in for a plug-in not
-//! registered, and the texts embedded ahead.
+//! Models of the catalog bound to their plug-ins (`bind.rs`, `model.rs`).
+//! The tests cover the options the database reads, the shape the others
+//! agree with, a binding kept until its model changes, a stand-in for a
+//! plug-in not registered, and the texts embedded ahead.
 
 use std::sync::Arc;
 
