@@ -18,7 +18,7 @@ fn database() -> Database {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §4.2] [ISO/IEC
-/// 9075-2:2023 §9.2 SR2] every geometry type is a column's type; a value
+/// 9075-2:2023 §9.2 SR3] every geometry type is a column's type; a value
 /// of a subtype is stored to a column of a supertype, a value of a
 /// supertype to one of a subtype only through TREAT, which fails at run
 /// time of a value of another type (SQLSTATE 0D000).

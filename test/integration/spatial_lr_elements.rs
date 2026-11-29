@@ -214,7 +214,7 @@ fn lrm_offset_routines_15_1() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.14, ISO/IEC
-/// 9075-2:2023 §9.2 SR2, §9.18 SR10b] a character string casts to the
+/// 9075-2:2023 §9.2 SR3, §9.18 SR10b] a character string casts to the
 /// value of its text, a value to its own type, and the null value to any;
 /// a value of another type raises 2FF08; a call no routine takes 42000.
 #[test]

@@ -128,8 +128,8 @@ fn a_default_is_checked_as_the_procedure_is_defined_11_60() {
     let (_db, a) = defined();
     let rule = |r: &str| format!("ISO/IEC 9075-2:2023 §11.60 {r}");
     let made = |head: &str| refused(&a, &format!("CREATE PROCEDURE P ({head}) CONTAINS SQL GET DIAGNOSTICS N = NUMBER"));
-    assert_eq!(made("IN X INTEGER DEFAULT 'a', OUT N INTEGER"), (-103, rule("SR16e i, §9.2 SR2")));
-    assert_eq!(made("INOUT N INTEGER DEFAULT DATE '2026-01-01'"), (-103, rule("SR16e i, §9.2 SR2")));
+    assert_eq!(made("IN X INTEGER DEFAULT 'a', OUT N INTEGER"), (-103, rule("SR16e i, §9.2 SR3")));
+    assert_eq!(made("INOUT N INTEGER DEFAULT DATE '2026-01-01'"), (-103, rule("SR16e i, §9.2 SR3")));
     assert_eq!(made("OUT N INTEGER DEFAULT 1").0, -103, "SR16e ii");
     assert!(
         a.run("CREATE PROCEDURE P (IN X INTEGER, IN Z INTEGER DEFAULT X) MODIFIES SQL DATA DELETE FROM L").is_err(),

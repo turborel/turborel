@@ -6,7 +6,7 @@
 //! [§15.3.1, §15.4.1, §15.5.1] ST_LRFeature, ST_LRCurve and
 //! ST_LRDirectedEdge are UNDER ST_LinearElement, so a value of each is
 //! assigned to a site of ST_LinearElement as it is [ISO/IEC 9075-2:2023
-//! §9.2 SR2]. The types declare no ordering, so their values are
+//! §9.2 SR3]. The types declare no ordering, so their values are
 //! compared by no operator, sorted, grouped nor keyed; the bytes are
 //! compared only where the engine keeps them.
 
@@ -117,7 +117,7 @@ fn unkeyed(t: &DataType) -> SqlError {
 
 impl LrType {
     /// Checks that `v` is a value of this type or of a subtype of it
-    /// [ISO/IEC 9075-2:2023 §9.2 SR2].
+    /// [ISO/IEC 9075-2:2023 §9.2 SR3].
     fn fits(&self, v: &Value) -> Result<()> {
         let kind = kind_of_value(v)
             .ok_or_else(|| SqlError::new(Code::Data, format!("[DESIGN] {v} is not a value of {}", self.kind.sql_name())))?;
@@ -126,7 +126,7 @@ impl LrType {
         }
         Err(SqlError::new(
             Code::Data,
-            format!("[ISO/IEC 9075-2:2023 §9.2 SR2] a value of {} is not a value of {}", kind.sql_name(), self.kind.sql_name()),
+            format!("[ISO/IEC 9075-2:2023 §9.2 SR3] a value of {} is not a value of {}", kind.sql_name(), self.kind.sql_name()),
         )
         .with_state(SqlState::SPATIAL_ELEMENT_IS_NOT_A_VALID_TYPE))
     }
@@ -269,7 +269,7 @@ mod tests {
         to_value(&LrValue::LrMeasure(LrMeasure::new(v))).unwrap()
     }
 
-    /// Verifies: [ISO/IEC 9075-2:2023 §9.2 SR2] a value is assigned and
+    /// Verifies: [ISO/IEC 9075-2:2023 §9.2 SR3] a value is assigned and
     /// cast to its own type and from its text; the null value to any; a
     /// value of another linear referencing type, or of none, raises 2FF08
     /// or SQLCODE -301.

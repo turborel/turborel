@@ -135,7 +135,7 @@ pub struct Args<'a> {
 
 /// A data exception, as argument `at` is not of its parameter's type.
 fn not_of(at: usize, what: &str) -> SqlError {
-    SqlError::new(Code::Data, format!("[ISO/IEC 9075-2:2023 §9.2 SR2] argument {} is not {what}", at.saturating_add(1)))
+    SqlError::new(Code::Data, format!("[ISO/IEC 9075-2:2023 §9.2 SR3] argument {} is not {what}", at.saturating_add(1)))
 }
 
 /// The text `v` holds, of a character string or a character large object.
@@ -313,7 +313,7 @@ impl Args<'_> {
         }
         Err(SqlError::new(
             Code::Data,
-            format!("[ISO/IEC 9075-2:2023 §9.2 SR2] argument {} is not a value of {}", at.saturating_add(1), kind.sql_name()),
+            format!("[ISO/IEC 9075-2:2023 §9.2 SR3] argument {} is not a value of {}", at.saturating_add(1), kind.sql_name()),
         )
         .with_state(SqlState::SPATIAL_ELEMENT_IS_NOT_A_VALID_TYPE))
     }
