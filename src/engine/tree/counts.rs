@@ -14,16 +14,16 @@ const STRIPES: usize = 16;
 pub struct TreeCounts {
     /// Nodes split.
     pub splits: u64,
-    /// Of those, roots: the tree grew a level.
+    /// Of those, the splits of a root. Each grew the tree a level.
     pub root_splits: u64,
-    /// Links followed to a right neighbour, by readers and writers: a
-    /// node had split since its parent was read.
+    /// Links followed to a right neighbour, by readers and writers. Each
+    /// means a node had split, or been taken out, since its parent was read.
     pub right_moves: u64,
     /// Leaves emptied, or merged into their right neighbour, and taken out
     /// of the tree (`reclaim.rs`).
     pub unlinked: u64,
-    /// Of those, leaves merged: their entries moved into their right
-    /// neighbour first (`merge.rs`).
+    /// Of those, the leaves whose entries moved into their right neighbour
+    /// first (`merge.rs`).
     pub merged: u64,
     /// Reads of a table's row the leaf noted for it answered, with no
     /// descent (`hints.rs`).
@@ -94,8 +94,8 @@ impl BLinkTree {
         self.tally.missed_per_lookup(least)
     }
 
-    /// The share of its file's pages in use the pool has no frames for,
-    /// none if it has for all.
+    /// The share of its file's pages in use the pool has no frames for, or
+    /// 0 if the pool has as many frames as the file has pages.
     pub fn unheld_share(&self) -> f64 {
         let pages = |n: u64| crate::stats::parts::count(n);
         let used = pages(self.pool.pages_in_use(self.file).unwrap_or(0));

@@ -4,19 +4,19 @@
 //!
 //! Keys written in order, a table's row ids or an index on a growing
 //! value, all go past the end of the rightmost leaf. The tree remembers
-//! that leaf when an entry goes there, and the next entry is written
-//! straight into it, with no descent, if it may be trusted as a leaf
-//! read from a hint is (`near.rs`). A frame holds it now, it is a leaf
+//! that leaf when an entry goes there. The next entry is written straight
+//! into it, with no descent, if it may be trusted as a leaf read from a
+//! hint is (`near.rs`). That holds when a frame holds it now, it is a leaf
 //! of this tree, not deleted, with no right neighbour, and its first key
-//! is at or below the key. Such a leaf is the one for the key, and a
-//! split of it finds its parent again from the root, as one past the top
-//! of a remembered path does.
+//! is at or below the key. Such a leaf is the one for the key. A split of
+//! it finds its parent again from the root, as one past the top of a
+//! remembered path does.
 //!
 //! A leaf writers keep waiting for is split before it is full, at its
-//! middle, so the keys they write go to two leaves and two owners. Only
-//! a leaf mostly full, for an entry not past the end of the rightmost
-//! leaf: keys written in order all go to one leaf whatever is split, and
-//! the leaves they leave behind stay full.
+//! middle, so the keys they write go to two leaves and two owners. This
+//! is done only to a leaf three quarters full, for an entry not past the
+//! end of the rightmost leaf. Keys written in order all go to one leaf
+//! whatever is split, so the leaves they leave behind stay full.
 
 use std::sync::atomic::Ordering;
 
@@ -36,8 +36,9 @@ impl BLinkTree {
         self.pool.own(self.file, id)
     }
 
-    /// Owns the meta page for writing: never freed while the tree lives,
-    /// so owned in no epoch, as when the tree is dropped (`retired.rs`).
+    /// Owns the meta page for writing. The meta page is never freed while
+    /// the tree lives, so it is owned in no epoch, as when the tree is
+    /// dropped (`retired.rs`).
     pub(super) fn lock_meta(&self) -> Result<NodeLock<'_>> {
         self.pool.own(self.file, self.meta)
     }
@@ -50,7 +51,7 @@ impl BLinkTree {
     }
 
     /// The rightmost leaf to write `key` into with no descent, if the tree
-    /// remembers one it may trust for it; one no longer the rightmost leaf
+    /// remembers one it may trust for it. One no longer the rightmost leaf
     /// is forgotten.
     pub(super) fn edge_for(&self, _within: Within<'_>, key: &[u8]) -> Result<Option<PageId>> {
         let id = self.edge.load(Ordering::Relaxed);
@@ -58,7 +59,8 @@ impl BLinkTree {
             return Ok(None);
         }
         let Some(page) = self.pool.read_resident(self.file, id)? else { return Ok(self.forget(id)) };
-        // Of no use, rather than malformed: it may be any page.
+        // The page may be any page by now, so one that is no node is of no
+        // use rather than malformed.
         let Ok(node) = Node::parse(&page) else { return Ok(self.forget(id)) };
         if node.right.is_some() || node.tree != self.meta.0 || node.level != 0 || node.deleted {
             return Ok(self.forget(id));
@@ -86,7 +88,7 @@ impl BLinkTree {
     }
 
     /// Whether leaf `node`, owned as `held`, is split early for `slot`'s
-    /// change, writers having waited for it; their count cleared if so.
+    /// change, writers having waited for it. If so their count is cleared.
     pub(super) fn crowded(&self, held: &NodeLock<'_>, node: &Node<'_>, slot: Slot) -> bool {
         let Slot::Insert(at) = slot else { return false };
         let past_the_end = node.right.is_none() && at == node.len();

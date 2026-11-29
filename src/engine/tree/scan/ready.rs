@@ -1,10 +1,8 @@
-//! \[DESIGN\] (RULES.md D809) The entries a scan took from its last leaf,
-//! kept in one buffer of bytes the scan reuses from leaf to leaf. Each
-//! entry copied into a key and a value of its own made two allocations,
-//! and a key of a node with a shared prefix put back together, for every
-//! entry of every range. A reader that borrows each entry
-//! (`Scan::next_entry`) now allocates nothing once the buffer has grown
-//! to a leaf's entries.
+//! \[DESIGN\] The entries a scan took from its last leaf, kept in one
+//! buffer of bytes the scan reuses from leaf to leaf (RULES.md D809). A key
+//! and a value of its own for each entry would cost two allocations an
+//! entry. A reader that borrows each entry (`Scan::next_entry`) allocates
+//! nothing once the buffer has grown to a leaf's entries.
 //!
 //! A scan done gives its buffers back to its thread, and the thread's next
 //! scan takes them (RULES.md D840), so a probe that reads one entry, a
@@ -15,12 +13,12 @@ use std::cell::RefCell;
 use super::Direction;
 use crate::engine::tree::node::KeyRef;
 
-/// \[DESIGN\] The buffers a thread keeps for its next scans: one for each
-/// scan a statement step may have open at once, an index's and a table's
-/// and an outer one's.
+/// \[DESIGN\] The buffers a thread keeps for its next scans. That is one for
+/// each scan a statement step may have open at once, an index's and a
+/// table's and an outer one's.
 const SPARES: usize = 4;
-/// \[DESIGN\] The most bytes a buffer kept may hold: a few leaves' entries,
-/// so a scan of long values leaves no large buffer behind.
+/// \[DESIGN\] The most bytes a buffer kept may hold, a few leaves' entries.
+/// So a scan of long values leaves no large buffer behind.
 const KEPT_BYTES: usize = 65_536;
 
 std::thread_local! {
@@ -74,9 +72,9 @@ impl Ready {
     /// Takes an entry, after those taken.
     pub(super) fn push(&mut self, key: KeyRef<'_>, value: &[u8]) {
         let start = self.bytes.len();
-        // The whole entry reserved at once: put piece by piece, a buffer
-        // still growing was reallocated for its key's prefix, its tail and
-        // its value in turn, three times for a scan's one entry.
+        // The whole entry is reserved at once. Put piece by piece, a buffer
+        // still growing would be reallocated for its key's prefix, its tail
+        // and its value in turn.
         self.bytes.reserve(key.len().saturating_add(value.len()));
         key.put(&mut self.bytes);
         let at = self.bytes.len();
@@ -133,10 +131,10 @@ impl Ready {
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D809: entries taken are given in key
+    /// Verifies: [DESIGN] RULES.md D809. Entries taken are given in key
     /// order forward and in reverse backward, each key put back together
-    /// from its prefix; cleared, the buffer takes a new leaf's entries
-    /// with no allocation.
+    /// from its prefix. Cleared, the buffer takes a new leaf's entries with
+    /// no allocation.
     #[test]
     fn entries_are_given_in_order_from_one_buffer() {
         let mut ready = Ready::default();
@@ -161,9 +159,9 @@ mod tests {
         assert_eq!(ready.bytes.as_ptr(), allocation, "the buffer reused");
     }
 
-    /// Verifies: [DESIGN] RULES.md D840: buffers given back are taken by
-    /// the thread's next scan, cleared, with no allocation; at most
-    /// `SPARES` are kept, and one past `KEPT_BYTES` is not.
+    /// Verifies: [DESIGN] RULES.md D840. Buffers given back are taken by
+    /// the thread's next scan, cleared, with no allocation. At most `SPARES`
+    /// are kept, and one past `KEPT_BYTES` is not.
     #[test]
     fn buffers_given_back_are_reused() {
         SPARE.with(|spare| spare.borrow_mut().clear());

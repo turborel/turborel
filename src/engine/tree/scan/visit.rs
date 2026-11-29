@@ -4,7 +4,7 @@
 //! reads most entries in place copies almost none of them. An entry the
 //! visitor cannot read under the latch, as reading it would take other
 //! pages or call a plug-in, is copied and given back once the latch is
-//! released; the scan goes on past it from the same leaf, as it goes on
+//! released. The scan goes on past it from the same leaf, as it goes on
 //! past the last entry it returned (`scan.rs`). A leaf read again after a
 //! split still leads to every key past it by its right link (Lehman and
 //! Yao 1981, §4).
@@ -92,13 +92,13 @@ fn shown(leaf: &Node<'_>, (lower, upper): (&Bound<Vec<u8>>, &Bound<Vec<u8>>), f:
 
 impl<T: Deref<Target = BLinkTree>> Scan<T> {
     /// Shows `f` the values of the entries it would give next, in order,
-    /// a leaf at a time, each borrowed under its leaf's latch; `f` says
+    /// a leaf at a time, each borrowed under its leaf's latch. `f` says
     /// what it does with each (`Visit`). Entries it copied already, or
     /// those of a scan backward, are each given back copied instead.
     ///
     /// # Errors
     ///
-    /// As reading a leaf's, or `f`'s; the scan then ends.
+    /// As reading a leaf fails, or `f`'s errors. The scan then ends.
     pub fn visit(&mut self, mut f: impl FnMut(&[u8]) -> Result<Visit>) -> Result<Visited> {
         if !self.ready.is_empty() || self.direction == Direction::Backward {
             return Ok(self.next().transpose()?.map_or(Visited::Done, Visited::Later));
@@ -116,13 +116,13 @@ impl<T: Deref<Target = BLinkTree>> Scan<T> {
         if let Some(key) = shown.resume {
             self.lower = Bound::Excluded(key);
         }
-        // Stopped inside it, it is read again from where it stopped.
+        // A leaf stopped inside is read again from where it stopped.
         self.next = if shown.whole { shown.further.map_or(Next::Done, Next::Leaf) } else { Next::Leaf(leaf) };
         Ok(shown.later.map_or(Visited::More, Visited::Later))
     }
 
-    /// Shows `f` the entries of the next leaf: the leaf, and what was
-    /// shown; none if no leaf is left.
+    /// Shows `f` the entries of the next leaf. It returns the leaf and what
+    /// was shown, or none if no leaf is left.
     fn visit_leaf(&mut self, f: &mut impl FnMut(&[u8]) -> Result<Visit>) -> Result<Option<(PageId, Shown)>> {
         let tree = &*self.tree;
         let bounds = (&self.lower, &self.upper);

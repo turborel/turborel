@@ -1,15 +1,16 @@
-//! \[DESIGN\] Bulk loading (RULES.md D31): a tree made from entries given in
-//! key order, for an index built whole while nothing else reads or writes
-//! it. Leaves are filled left to right to `FILL` of a page, each one's high
-//! key the shortest that parts it from the next (`node::shortest_between`);
-//! then each level above the same way, from the separators of the one
-//! below, up to a new root. The first leaf is the empty tree's root, so the
-//! meta page changes only once. A node is left room past `FILL`, so the
-//! inserts that follow fill it before it splits.
+//! \[DESIGN\] Bulk loading (RULES.md D31). A tree is made from entries given
+//! in key order, for an index built whole while nothing else reads or
+//! writes it. Leaves are filled left to right to `FILL` of a page. Each
+//! one's high key is the shortest that parts it from the next
+//! (`node::shortest_between`). Then each level above is made the same way,
+//! from the separators of the one below, up to a new root. The first leaf
+//! is the empty tree's root, so the meta page changes only once. A node is
+//! left room past `FILL`, so the inserts that follow fill it before it
+//! splits.
 //!
-//! The leaves are written as they fill, one held in memory at a time; the
+//! The leaves are written as they fill, one held in memory at a time. The
 //! levels above are made from their children's pages and separators, held
-//! in memory: about one entry for each node below.
+//! in memory, about one entry for each node below.
 
 use std::sync::atomic::Ordering;
 
@@ -18,10 +19,10 @@ use super::{BLinkTree, corrupt, meta_content};
 use crate::disk::pager::PageId;
 use crate::error::{Code, Result, SqlError};
 
-/// \[DESIGN\] How full a loaded node is made: nine tenths of its page.
+/// \[DESIGN\] How full a loaded node is made, nine tenths of its page.
 const FILL: (usize, usize) = (9, 10);
 
-/// A node's entries: keys and values.
+/// A node's entries, keys and values.
 type Entries = Vec<(Vec<u8>, Vec<u8>)>;
 
 /// The leaf being filled.
@@ -40,9 +41,9 @@ impl Filling {
 }
 
 /// The bytes a node of `entries`, `bytes` with their keys whole, takes with
-/// an entry of `key`, `size` bytes whole, added: its keys kept past the
-/// prefix they share with its first, which they share, in key order, with
-/// `key` too (RULES.md D500).
+/// an entry of `key`, `size` bytes whole, added. Its keys are kept past the
+/// prefix the first shares with `key`. In key order every key between them
+/// shares that prefix too (RULES.md D500).
 fn within(entries: &Entries, bytes: usize, (key, size): (&[u8], usize)) -> usize {
     let prefix = entries.first().map_or(0, |(first, _)| first.iter().zip(key).take_while(|(a, b)| a == b).count());
     let kept = entries.len().saturating_add(1).saturating_mul(prefix);
@@ -55,8 +56,8 @@ impl BLinkTree {
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if the tree is not empty, or the keys are not in order;
-    /// the entries' own; the buffer pool's.
+    /// SQLCODE -910 if the tree is not empty, or the keys are not in order.
+    /// Also the entries' own errors and the buffer pool's.
     pub fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<u8>, Vec<u8>)>>) -> Result<()> {
         let root = PageId(self.root.load(Ordering::Acquire));
         let empty = { Node::parse(&self.pool.read(self.file, root.0)?).map(|n| n.level == 0 && n.len() == 0)? };
@@ -103,7 +104,8 @@ impl BLinkTree {
     }
 
     /// The nodes of `level` over `children`, `separators[i]` parting child
-    /// `i` from the next: their pages, and the separators parting them.
+    /// `i` from the next. It returns their pages and the separators parting
+    /// them.
     fn load_level(&self, level: u8, children: &[PageId], separators: &[Vec<u8>], target: usize) -> Result<(Vec<PageId>, Vec<Vec<u8>>)> {
         // Room for the high key, a separator of this level.
         let room = separators.iter().map(Vec::len).max().unwrap_or_default();

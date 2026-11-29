@@ -8,7 +8,7 @@
 use super::*;
 
 /// A leaf of `n` keys of the shape `p{i:04}x`, `i` even, so the odd ones
-/// fall between them; `prefix` long keys share it.
+/// fall between them.
 fn leaf_of(n: u16) -> Vec<u8> {
     let keys: Vec<Vec<u8>> = (0..n.checked_mul(2).unwrap()).step_by(2).map(|i| format!("p{i:04}x").into_bytes()).collect();
     let entries: Vec<(&[u8], &[u8])> = keys.iter().map(|k| (k.as_slice(), &b"v"[..])).collect();

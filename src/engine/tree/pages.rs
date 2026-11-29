@@ -1,8 +1,9 @@
 //! \[DESIGN\] The pages a B-link tree takes, as TABLE_STATISTICS and
-//! COLUMN_STORAGE show a table's bytes (RULES.md D1165): its nodes above
-//! its leaves read, each level by its right links from its leftmost node,
-//! and its leaves counted as the nodes of the level above them name them,
-//! none read. Of a tree being written, as each level was as it was read.
+//! COLUMN_STORAGE show a table's bytes (RULES.md D1165). The nodes above
+//! the leaves are read, each level by its right links from its leftmost
+//! node. The leaves are counted as the nodes of the level above them name
+//! them, and none is read. Of a tree being written, the count is of each
+//! level as it was when it was read.
 
 use std::sync::atomic::Ordering;
 
@@ -11,12 +12,12 @@ use crate::disk::pager::PageId;
 use crate::error::Result;
 
 impl BLinkTree {
-    /// The pages it takes: its meta page, its nodes and its leaves.
+    /// The pages it takes, its meta page, its nodes and its leaves.
     ///
     /// # Errors
     ///
-    /// The buffer pool's; SQLCODE -916 if a node is malformed, or its links
-    /// name more nodes than its file holds.
+    /// The buffer pool's errors. SQLCODE -916 if a node is malformed, or its
+    /// links name more nodes than its file holds.
     pub fn pages(&self) -> Result<u64> {
         let (most, _) = self.pool.page_count(self.file)?;
         let mut pages = 1_u64;
@@ -31,7 +32,7 @@ impl BLinkTree {
                 let node = Node::parse(&page)?;
                 pages = pages.saturating_add(1);
                 if node.level == 1 {
-                    // Its leaves: its first child and each entry's.
+                    // Its leaves, its first child and each entry's.
                     pages = pages.saturating_add(u64::try_from(node.len()).unwrap_or(u64::MAX).saturating_add(1));
                 } else if node.level > 1 && at == first {
                     leftmost = Some(node.first_child());

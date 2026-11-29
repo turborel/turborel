@@ -7,17 +7,17 @@
 //!
 //! A statement writes a row and then its index entries, and reads an index
 //! entry and then its row, on one thread, so the note is read just after it
-//! is made, and a few kept per thread are enough. A note is only a guess:
-//! of another table's row of the same id, or of a leaf since split or
-//! freed, it costs one page looked at, never a wrong answer, as a leaf is
+//! is made, and a few kept per thread are enough. A note is only a guess.
+//! A note of another table's row of the same id, or of a leaf since split
+//! or freed, costs one page looked at, never a wrong answer, as a leaf is
 //! checked before it is trusted.
 
 use std::cell::RefCell;
 
-/// \[DESIGN\] The notes kept per thread: the rows read or written by one
-/// statement step, with room for the reads a scan runs ahead.
+/// \[DESIGN\] The notes kept per thread. They cover the rows read or written
+/// by one statement step, with room for the reads a scan runs ahead.
 const KEPT: usize = 16;
-/// No leaf: page 0 is the pager's own, never a node's.
+/// No leaf. Page 0 is the pager's own, never a node's.
 pub(crate) const NO_LEAF: u64 = 0;
 
 /// A thread's notes, the newest at `next - 1`.
@@ -34,8 +34,8 @@ std::thread_local! {
 /// Notes that row `row`'s entry is in leaf `leaf`.
 pub(crate) fn note(row: u64, leaf: u64) {
     NOTES.with(|notes| {
-        // Taken already only by a note of this thread, which never calls
-        // back in: none is then kept, which costs a guess.
+        // Only a note of this thread can hold the notes, and it never calls
+        // back in. If one does, no note is kept, which costs a guess.
         let Ok(mut held) = notes.try_borrow_mut() else { return };
         let Notes { rows, leaves, next } = &mut *held;
         if let (Some(r), Some(l)) = (rows.get_mut(*next), leaves.get_mut(*next)) {
@@ -63,10 +63,9 @@ pub(crate) fn leaf_of(row: u64) -> Option<u64> {
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D500: a row's leaf noted is found,
-    /// the latest of two notes of one row first; a row not noted, or
-    /// noted with no leaf, or pushed out by `KEPT` notes after it, has
-    /// none.
+    /// Verifies: [DESIGN] RULES.md D500. A row's noted leaf is found, the
+    /// latest of two notes of one row first. A row not noted, noted with no
+    /// leaf, or pushed out by `KEPT` notes after it has none.
     #[test]
     fn notes_keep_the_latest_leaf_of_a_row() {
         note(7, 70);
