@@ -49,7 +49,7 @@ impl Ticker for EveryTurn {
 }
 
 /// A sync's wait that moves the driver's inputs on itself.
-struct Stepping;
+pub(crate) struct Stepping;
 
 impl Wait for Stepping {
     fn wait(&self, driver: &Arc<Driver>) -> Result<()> {
@@ -85,7 +85,7 @@ fn watched(told: &Arc<Told>) -> Arc<dyn Watch> {
 }
 
 /// The parts of a driver of `consensus`, alone, its journal in memory.
-fn parts(consensus: Box<dyn Consensus>, wait: Arc<dyn Wait>, watch: Arc<dyn Watch>) -> Parts {
+pub(crate) fn parts(consensus: Box<dyn Consensus>, wait: Arc<dyn Wait>, watch: Arc<dyn Watch>) -> Parts {
     let (journal, _) = LogJournal::open(Arc::new(MemoryLog::new())).unwrap();
     let transport = Arc::new(Alone([ReplicaId(1_u32)]));
     Parts {

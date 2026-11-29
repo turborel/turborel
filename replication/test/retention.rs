@@ -3,16 +3,18 @@
 //! in the driver. A replica behind what another retains asks for a state
 //! transfer, and installs one.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use turborel::disk::io::Durability;
 use turborel::log::{FileLog, FileLogOptions, Log, Lsn, MemoryLog};
+use turborel_replication::driver::Unwatched;
 use turborel_replication::vr::Status;
-use turborel_replication::{Consensus, Input, Journal, LogJournal, Output, Recovered, ReplicaId, Role, Vr};
+use turborel_replication::{Consensus, Driver, Input, Journal, LogJournal, Output, Recovered, ReplicaId, Role, Vr};
 use turborel_test_support::Scratch;
 use turborel_test_support::database::{crc32c, os};
 
 use crate::common::{config, ids, options, record, serving};
+use crate::driver::{Stepping, parts};
 
 const PRIMARY: ReplicaId = ReplicaId(1);
 const BACKUP: ReplicaId = ReplicaId(2);
@@ -237,4 +239,38 @@ fn a_journal_lets_records_go_with_its_segments() {
     let (_, kept) = LogJournal::open(Arc::clone(&files)).unwrap();
     assert_eq!((kept.first, kept.records.len()), (Lsn(30), 10_usize));
     assert_eq!(kept.records[0], vec![31_u8; 1000_usize]);
+}
+
+/// A consensus that keeps the positions each `Retain` names.
+#[derive(Default)]
+struct Retained(Arc<Mutex<Vec<Lsn>>>);
+
+impl Consensus for Retained {
+    fn name(&self) -> &'static str {
+        "retained"
+    }
+    fn step(&mut self, input: Input, _out: &mut Vec<Output>) {
+        if let Input::Retain(through) = input {
+            self.0.lock().unwrap().push(through);
+        }
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D57. A checkpoint lets the log go through
+/// the last position past which the records before the checkpoint hold at
+/// least the bytes retained, the record that crosses the bound kept. A
+/// retention of no bytes lets every record before it go, and one of more
+/// than they hold lets none go. Regression test (R-TEST-7). The record
+/// that crossed the bound was let go, so the log kept fewer bytes than
+/// its retention said.
+#[test]
+fn a_checkpoint_keeps_at_least_the_bytes_retained() {
+    for (retain_bytes, expected) in [(15_u64, vec![Lsn(2)]), (20, vec![Lsn(2)]), (0, vec![Lsn(4)]), (99, vec![])] {
+        let kept = Arc::new(Mutex::new(Vec::new()));
+        let consensus = Box::new(Retained(Arc::clone(&kept)));
+        let mut held = parts(consensus, Arc::new(Stepping), Arc::new(Unwatched));
+        (held.records, held.retain_bytes) = (vec![vec![0_u8; 10]; 4], retain_bytes);
+        Driver::new(held).log().truncate_before(Lsn(5)).unwrap();
+        assert_eq!(*kept.lock().unwrap(), expected, "retaining {retain_bytes} bytes of four records of 10");
+    }
 }

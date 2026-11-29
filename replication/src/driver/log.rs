@@ -450,26 +450,28 @@ impl LogStorage for GroupLogs {
 impl Core {
     /// \[EXTENSION\] The database holds every record before `before` in its
     /// files. The log may go through the last position past which the
-    /// records before `before` hold no more than `retain_bytes` (RULES.md
-    /// D57).
+    /// records before `before` hold at least `retain_bytes` (RULES.md D57).
     fn retain_before(&mut self, before: Lsn) -> Result<()> {
         // The export served is of the checkpoint before this one. It is let
         // go, so the next request takes a fresh one, which a fetcher behind
         // the window can take up the log from.
         self.source = None;
-        let mut through = before.0.saturating_sub(1);
-        let mut kept = 0_u64;
-        while through > self.first.0 {
-            let size = self.index(Lsn(through)).and_then(|i| self.records.get(i)).map_or(0, Vec::len);
-            kept = kept.saturating_add(u64::try_from(size).unwrap_or(u64::MAX));
-            if kept > self.retain_bytes {
-                break;
+        let end = self.index(before).unwrap_or(0).min(self.marks.len());
+        // The last place from which the records to `end` hold the bytes
+        // retained, found by halves, as their bytes fall as it moves on.
+        let (mut low, mut high) = (0_usize, end);
+        while low < high {
+            let middle = low.saturating_add(high.saturating_sub(low).saturating_add(1) / 2);
+            if self.marks.between(middle, end) >= self.retain_bytes {
+                low = middle;
+            } else {
+                high = middle.saturating_sub(1);
             }
-            through = through.saturating_sub(1);
         }
-        if through <= self.first.0 {
+        if low == 0 {
             return Ok(());
         }
+        let through = self.first.0.saturating_add(u64::try_from(low).unwrap_or(u64::MAX));
         self.step(Input::Retain(Lsn(through)))
     }
 }
