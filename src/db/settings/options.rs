@@ -9,7 +9,7 @@ use crate::storage::TableOption;
 use crate::value::Value;
 
 /// The misuse of the API that declares an option (SQLCODE -910).
-fn misuse(what: String) -> SqlError {
+fn misuse(what: &str) -> SqlError {
     SqlError::new(Code::Api, format!("[DESIGN] {what}"))
 }
 
@@ -23,10 +23,10 @@ fn misuse(what: String) -> SqlError {
 pub(super) fn new_option((article, what): (&str, &str), option: &TableOption, declared: bool) -> Result<()> {
     let name = &option.name;
     if name.is_empty() || name.chars().count() > crate::lexer::MAX_IDENTIFIER_LENGTH {
-        return Err(misuse(format!("{name} is not {article} {what} option's name")));
+        return Err(misuse(&format!("{name} is not {article} {what} option's name")));
     }
     if declared {
-        return Err(misuse(format!("the {what} option {name} is declared")));
+        return Err(misuse(&format!("the {what} option {name} is declared")));
     }
     settings::accepted(name, &option.kind, &option.default).map(drop)
 }
@@ -44,7 +44,7 @@ pub(super) fn retaken(
     options: &[(String, Value)],
 ) -> Result<Option<Vec<(String, Value)>>> {
     let Some((_, v)) = options.iter().find(|(n, _)| *n == option.name) else { return Ok(None) };
-    let taken = settings::accepted(&option.name, &option.kind, v).map_err(|e| misuse(format!("{of}: {}", e.msg)))?;
+    let taken = settings::accepted(&option.name, &option.kind, v).map_err(|e| misuse(&format!("{of}: {}", e.msg)))?;
     let mut out = options.to_vec();
     out.iter_mut().filter(|(n, _)| *n == option.name).for_each(|(_, value)| *value = taken.clone());
     Ok(Some(out))
