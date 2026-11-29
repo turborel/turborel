@@ -3,7 +3,7 @@
 //! filling of one is here too \[§17.9 GR2-GR4\].
 
 use super::descriptor::{Descriptor, Item, code, exact, is_text, matches};
-use super::{Name, dynamic_error, value_of, whole};
+use super::{Name, dynamic_error, field_whole, value_of, whole};
 use crate::ast::{
     DescriptorItem, ExtendedName, GetDescriptor, HeaderItem, ParameterSpecification, Scope, SetDescriptor, TargetKind, ValueSpecification,
 };
@@ -163,14 +163,15 @@ pub(crate) struct Operands<'a, V: Fn(&ValueSpecification, &Params) -> Result<(Va
 
 impl<V: Fn(&ValueSpecification, &Params) -> Result<(Value, DataType)>> Operands<'_, V> {
     /// The value of `v`, exact with scale 0 as `rule` says it is, as an
-    /// `i64`. One past its range is taken as `i64::MAX`.
+    /// `i64`.
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if it is not exact with scale 0.
+    /// SQLCODE -103 if it is not exact with scale 0. SQLSTATE 22003 if it
+    /// is past the range of a field (`field_whole`).
     pub(crate) fn whole(&self, v: &ValueSpecification, params: &Params, rule: &str) -> Result<i64> {
         match (self.value)(v, params)? {
-            (Value::Exact(d), DataType::Exact { scale: 0, .. }) => Ok(i64::try_from(d.units).unwrap_or(i64::MAX)),
+            (Value::Exact(d), DataType::Exact { scale: 0, .. }) => field_whole(d.units),
             (_, _) => Err(SqlError::new(Code::SyntaxRule, format!("[ISO/IEC 9075:1992 {rule}] the value is exact numeric with scale 0"))),
         }
     }
@@ -410,9 +411,11 @@ pub(crate) fn set_into<V: Fn(&ValueSpecification, &Params) -> Result<(Value, Dat
         if !of_field_type(f, &t, false) {
             return Err(wrong_type("§17.5 SR3", &format!("the value of {} is not of its type", f.name())));
         }
+        // A numeric field holds what an `i64` does, so it is read back exact.
+        let held = if let Value::Exact(d) = &value { Some(field_whole(d.units)?) } else { None };
         if f == DescriptorItem::Level {
-            let Value::Exact(d) = &value else { return Err(wrong_type("§17.5 SR3", "the value of LEVEL is not of its type")) };
-            area.level_may_be(number, i64::try_from(d.units).unwrap_or(i64::MIN))?;
+            let Some(level) = held else { return Err(wrong_type("§17.5 SR3", "the value of LEVEL is not of its type")) };
+            area.level_may_be(number, level)?;
         }
         let mut item = area.item(number);
         set_field(&mut item, f, value, read.catalog);

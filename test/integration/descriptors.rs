@@ -94,6 +94,25 @@ fn set_and_get_descriptor_17_4_17_5() {
     assert_eq!(run(&s, "SET DESCRIPTOR 'X' COUNT = 1", &mut p), Err("33000".to_owned()), "§17.5 GR1");
 }
 
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §17.1, §17.5 GR2] A
+/// descriptor's numeric fields are 64-bit integers, an
+/// implementation-defined precision, so an item number, COUNT or field
+/// past that range is refused (22003). A regression test. Before, such a
+/// value was taken as the greatest or least `i64`, so the item number was
+/// refused as no item (07009) and COUNT and TYPE were set to another value.
+#[test]
+fn a_field_past_its_range_is_refused_17_5() {
+    let db = setup();
+    let s = db.session("APP");
+    let mut p = dynamic_host();
+    run(&s, "ALLOCATE DESCRIPTOR 'D' WITH MAX 2", &mut p).unwrap();
+    let past = "99999999999999999999";
+    assert_eq!(run(&s, &format!("SET DESCRIPTOR 'D' VALUE {past} TYPE = 4"), &mut p), Err("22003".to_owned()), "an item number");
+    assert_eq!(run(&s, &format!("SET DESCRIPTOR 'D' COUNT = {past}"), &mut p), Err("22003".to_owned()), "COUNT");
+    assert_eq!(run(&s, &format!("SET DESCRIPTOR 'D' VALUE 1 TYPE = {past}"), &mut p), Err("22003".to_owned()), "TYPE");
+    assert_eq!(count(&s), "0", "nothing set");
+}
+
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §17.4 SR1-SR3, §17.5 SR1-SR3,
 /// Table 17] the types of GET's targets and SET's values: COUNT, an item
 /// number and a numeric field exact with scale 0, a field of a name a
