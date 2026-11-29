@@ -30,7 +30,7 @@ const STEPS: usize = 6;
 
 /// That `frame`, cut short at any byte, is refused by `read` as a
 /// malformed frame received.
-fn cut_short<T: std::fmt::Debug>(frame: &[u8], mut read: impl FnMut(&[u8]) -> turborel::error::Result<T>) {
+fn cut_short<T: std::fmt::Debug>(frame: &[u8], mut read: impl FnMut(&[u8]) -> Result<T>) {
     for end in 0..frame.len() {
         assert_eq!(read(&frame[..end]).err().map(|e| e.code), Some(Code::Connection), "cut at {end} of {}", frame.len());
     }
