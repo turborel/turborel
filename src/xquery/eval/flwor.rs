@@ -16,10 +16,7 @@ use super::super::types::SeqType;
 use super::sequence::{atomize, bounded, extend};
 use super::{Evaluator, Focus, Frame, Seq, ebv};
 use crate::error::Result;
-use crate::xml::{Atomic, AtomicType, Item, Primitive};
-
-/// [Schema2 §3.2.5.1] The literal of not-a-number.
-const NAN: &str = "NaN";
+use crate::xml::{Atomic, AtomicType, Item, Primitive, double};
 
 /// An order key's value [XQuery §3.8.3], none, NaN, or a value.
 #[derive(Debug, Clone)]
@@ -113,7 +110,7 @@ impl Evaluator<'_> {
         Ok(match atomized.pop() {
             None => Key::Empty,
             Some(a) => {
-                let nan = matches!(a.kind.primitive(), Primitive::Float | Primitive::Double) && *a.lexical == *NAN;
+                let nan = matches!(a.kind.primitive(), Primitive::Float | Primitive::Double) && double(&a.lexical).is_some_and(f64::is_nan);
                 let a = if a.kind == AtomicType::UntypedAtomic { Atomic { kind: AtomicType::String, ..a } } else { a };
                 if nan { Key::NaN } else { Key::Value(a) }
             }
