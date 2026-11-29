@@ -34,7 +34,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use super::fields::Cells;
-use super::{WORD, corrupt, read_word, word};
+use super::{WORD, corrupt, word};
 use crate::error::Result;
 use crate::kernels::Kernels;
 
@@ -355,6 +355,20 @@ impl Symbols {
 }
 
 impl Symbols {
+    /// The bytes code `c` stands for, the escaped byte `codes` gives next
+    /// if it is `ESCAPE`. None if the codes end in an escape, or `c` is of
+    /// no symbol.
+    fn bytes_of<'r, 'c: 'r>(&'r self, c: u8, codes: &mut std::slice::Iter<'c, u8>) -> Option<&'r [u8]> {
+        if c == ESCAPE {
+            return Some(std::slice::from_ref(codes.next()?));
+        }
+        let code = usize::from(c);
+        if code >= self.count {
+            return None;
+        }
+        self.words.get(code)?.get(..usize::from(*self.lens.get(code)?))
+    }
+
     /// \[DESIGN\] (RULES.md D360) The order of the text `codes` encode
     /// against `constant`, each padded with spaces to the other's length,
     /// as `compare_strings` orders two strings. Each symbol's bytes are
@@ -366,16 +380,7 @@ impl Symbols {
     pub(super) fn compare_padded(&self, codes: &[u8], constant: &[u8]) -> Option<Ordering> {
         let (mut codes, mut rest) = (codes.iter(), constant.iter());
         while let Some(&c) = codes.next() {
-            let bytes = if c == ESCAPE {
-                std::slice::from_ref(codes.next()?)
-            } else {
-                let code = usize::from(c);
-                if code >= self.count {
-                    return None;
-                }
-                self.words.get(code)?.get(..usize::from(*self.lens.get(code)?))?
-            };
-            for &b in bytes {
+            for &b in self.bytes_of(c, &mut codes)? {
                 let k = rest.next().copied().unwrap_or(PAD);
                 if b != k {
                     return Some(b.cmp(&k));
@@ -395,16 +400,7 @@ impl Symbols {
     pub(super) fn compare_unpadded(&self, codes: &[u8], constant: &[u8]) -> Option<Ordering> {
         let (mut codes, mut rest) = (codes.iter(), constant.iter());
         while let Some(&c) = codes.next() {
-            let bytes = if c == ESCAPE {
-                std::slice::from_ref(codes.next()?)
-            } else {
-                let code = usize::from(c);
-                if code >= self.count {
-                    return None;
-                }
-                self.words.get(code)?.get(..usize::from(*self.lens.get(code)?))?
-            };
-            for &b in bytes {
+            for &b in self.bytes_of(c, &mut codes)? {
                 let Some(&k) = rest.next() else { return Some(Ordering::Greater) };
                 if b != k {
                     return Some(b.cmp(&k));
@@ -505,7 +501,7 @@ impl<'a> Coded<'a> {
 
     /// Where the codes of value `n` begin and end.
     fn between(&self, n: usize) -> Option<(usize, usize)> {
-        read_word(self.offsets, n.checked_mul(WORD)?).ok().zip(read_word(self.offsets, n.checked_add(1)?.checked_mul(WORD)?).ok())
+        super::encoded::between(self.offsets, n)
     }
 
     /// The text of value `n`, decoded.
