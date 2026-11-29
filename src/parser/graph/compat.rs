@@ -160,12 +160,7 @@ fn attach(frame: Frame, spec: &mut QuerySpecification) -> Result<()> {
 /// The first MATCH of `c` that is a conjunct of it.
 fn conjunct_match(c: &mut SearchCondition) -> Option<&mut MatchClause> {
     match c {
-        SearchCondition::And(a, b) => {
-            if conjunct_match(a).is_some() {
-                return conjunct_match(a);
-            }
-            conjunct_match(b)
-        }
+        SearchCondition::And(a, b) => conjunct_match(a).or_else(|| conjunct_match(b)),
         SearchCondition::Predicate(p, _) => match &mut **p {
             Predicate::GraphMatch(m) => Some(m),
             Predicate::Comparison(..)
