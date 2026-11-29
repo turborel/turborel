@@ -174,7 +174,7 @@ impl Session {
         given
             .into_iter()
             .zip(types)
-            .map(|((value, from), to)| if transformed(&from, to) { Ok(value) } else { Err(restricted("§17.9 GR5e", &from, &to.clone())) })
+            .map(|((value, from), to)| if transformed(&from, to) { Ok(value) } else { Err(restricted("§17.9 GR5e", &from, to)) })
             .collect()
     }
 
@@ -237,7 +237,7 @@ impl Session {
         }
         for ((_, t), column) in tops.iter().zip(columns) {
             if !transformed(&column.data_type, t) {
-                return Err(restricted("§17.9 GR7c", &column.data_type.clone(), t));
+                return Err(restricted("§17.9 GR7c", &column.data_type, t));
             }
         }
         Ok(Targets::Descriptor(key, area, tops, catalog))

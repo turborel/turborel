@@ -165,12 +165,12 @@ impl State {
     ///
     /// SQLCODE -103 if the options break §9.37's Syntax Rules.
     pub(super) fn altered(&self, seq: SequenceDesc, o: &SequenceOptions, (at, epochs): (usize, &mut Epochs)) -> Result<SequenceDesc> {
-        let increment = o.increment.map_or(Ok(seq.increment), |n| integer(n, &seq.data_type.clone()))?;
-        let values = bounds(o, increment, &seq.data_type.clone(), Some(&seq)).or_at(at)?;
+        let increment = o.increment.map_or(Ok(seq.increment), |n| integer(n, &seq.data_type))?;
+        let values = bounds(o, increment, &seq.data_type, Some(&seq)).or_at(at)?;
         let restarted = match o.restart {
             None => None,
             Some(None) => Some((seq.start, at)),
-            Some(Some(n)) => Some((integer(n, &seq.data_type.clone())?, n.at)),
+            Some(Some(n)) => Some((integer(n, &seq.data_type)?, n.at)),
         };
         let (epoch, origin) = if let Some((value, written)) = restarted {
             within(value, &values, "§9.37 SR12", "restart").or_at(written)?;
@@ -343,10 +343,10 @@ impl State {
 ///
 /// SQLCODE -103 if its options break §9.36's Syntax Rules.
 pub(super) fn generator(name: QualifiedName, t: DataType, o: &SequenceOptions, at: usize) -> Result<SequenceDesc> {
-    let increment = o.increment.map_or(Ok(1), |n| integer(n, &t.clone()))?;
-    let values = bounds(o, increment, &t.clone(), None).or_at(at)?;
+    let increment = o.increment.map_or(Ok(1), |n| integer(n, &t))?;
+    let values = bounds(o, increment, &t, None).or_at(at)?;
     let start = match o.start {
-        Some(n) => integer(n, &t.clone())?,
+        Some(n) => integer(n, &t)?,
         None if increment > 0 => values.minimum,
         None => values.maximum,
     };
@@ -379,10 +379,10 @@ fn bounds(o: &SequenceOptions, increment: i128, t: &DataType, before: Option<&Se
     if increment == 0 {
         return Err(rule("[ISO/IEC 9075-2:2023 §9.36 SR5, §9.37 SR5] the increment of a sequence generator is not 0".to_owned()));
     }
-    let greatest = greatest_of(&t.clone());
+    let greatest = greatest_of(t);
     let (high, low) = if increment > 0 { (greatest, 1) } else { (-1, greatest.saturating_neg()) };
     let bound = |given: Option<Option<SignedNumber>>, kept: Option<i128>, default: i128| match given {
-        Some(Some(n)) => integer(n, &t.clone()),
+        Some(Some(n)) => integer(n, t),
         Some(None) => Ok(default),
         None => Ok(kept.unwrap_or(default)),
     };
@@ -426,7 +426,7 @@ fn integer(n: SignedNumber, t: &DataType) -> Result<i128> {
         let factor = pow10(d.scale)?;
         (d.units.checked_rem(factor)? == 0).then(|| d.units.checked_div(factor)).flatten()
     });
-    let greatest = greatest_of(&t.clone());
+    let greatest = greatest_of(t);
     match whole.filter(|v| v.checked_abs().is_some_and(|a| a <= greatest)) {
         Some(v) => Ok(v),
         None => Err(rule(format!(

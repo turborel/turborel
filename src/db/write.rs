@@ -413,7 +413,7 @@ impl Session {
                 if binder::assignment_cast(&*st.catalog, &out.data_type, &col.data_type).is_some() {
                     continue;
                 }
-                let checked = binder::check_assignment(col, &out.data_type.clone(), INSERT_RULE);
+                let checked = binder::check_assignment(col, &out.data_type, INSERT_RULE);
                 match written.get(n) {
                     Some(&at) => checked.or_at(at)?,
                     None => checked?,

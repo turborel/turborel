@@ -67,7 +67,7 @@ impl State {
             }
             (None, None) => return Err(untyped().or_at(def.at)),
         };
-        let default = def.default.as_ref().map(|o| super::defaults::default_of(&data_type.clone(), o, zone)).transpose()?;
+        let default = def.default.as_ref().map(|o| super::defaults::default_of(&data_type, o, zone)).transpose()?;
         let collation = match &def.data_type {
             Some(_) => self.declared_collation(names, (data_type.clone(), domain.as_ref()), def.collate.as_ref())?,
             None => None,
