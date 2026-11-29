@@ -52,7 +52,7 @@ impl ScalarFunction for JsonScalar {
         let [value] = args else {
             return Err(SqlError::new(Code::Api, "[DESIGN] JSON_SCALAR is called with other arguments than one"));
         };
-        let value = match value {
+        let made = match value {
             Value::Null => return Ok(Value::Null),
             Value::Lob(lob) => match lob.kind() {
                 LobKind::Character => Value::Char(held_text(lob, SCALAR_TEXT)?.into()),
@@ -75,7 +75,8 @@ impl ScalarFunction for JsonScalar {
             | Value::Xml(_)
             | Value::Extension(_) => value.clone(),
         };
-        let scalar = Scalar::new(value.clone()).ok_or_else(|| unscalar(&value))?;
+        // The error names the operand as given, so `made` is not cloned.
+        let scalar = Scalar::new(made).ok_or_else(|| unscalar(value))?;
         Json::of_item(&Item::Scalar(scalar)).map(Value::Json)
     }
 }
