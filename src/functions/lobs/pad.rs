@@ -1,8 +1,8 @@
 //! [ISO/IEC 9075-2:2023 §6.33 SR16c ii, GR14] LPAD and RPAD of a
-//! character large object: a large object as long as 4G characters at
-//! most (IL046). The source is cut by a slice, nothing read, or joined to
-//! its padding without a copy; the padding is written a chunk at a time
-//! to the temporary store (RULES.md D79).
+//! character large object. The result is a large object of 4G characters
+//! at most (IL046). The source is cut by a slice, with nothing read, or
+//! joined to its padding without a copy. The padding is written a chunk at
+//! a time to the temporary store (RULES.md D79).
 
 use super::like::held_text;
 use crate::error::Result;
@@ -17,12 +17,12 @@ const BLOCK_OCTETS: usize = 4096;
 /// object gives (IL046).
 pub const PADDED_LOB_LENGTH: u64 = MAX_LOB_LENGTH;
 
-/// The padding character value `pv`: a character string's, or a large
-/// object's held whole up to a chunk; none if null.
+/// The text of the padding character value `pv`, a character string or a
+/// large object held whole up to a chunk. None if it is null.
 ///
 /// # Errors
 ///
-/// As `held_text`; SQLCODE -910 if it is no character string.
+/// As `held_text`. SQLCODE -910 if it is no character string.
 pub(crate) fn padding(pv: &Value) -> Result<Option<String>> {
     if let Value::Lob(l) = pv {
         return held_text(l, "a padding character value").map(Some);
@@ -31,12 +31,12 @@ pub(crate) fn padding(pv: &Value) -> Result<Option<String>> {
 }
 
 /// [GR14e to GR14o] `ps` padded on the left if `left`, else on the right,
-/// with `pv` repeated and cut, to `tpl` characters, at least 1, or cut to
-/// them; at most LR.
+/// with `pv` repeated and cut, to `tpl` characters, or cut to them. The
+/// result is at most LR characters long.
 ///
 /// # Errors
 ///
-/// As reading or writing a chunk fails; SQLCODE -910 if the padding is
+/// As reading or writing a chunk fails. SQLCODE -900 if the padding is
 /// longer than a chunk and no temporary store is given.
 pub(crate) fn padded(ps: &Lob, tpl: u64, pv: &str, left: bool, temp: Option<&dyn TempLobs>) -> Result<Lob> {
     // [GR14f, GR14g, GR14h]

@@ -1,6 +1,6 @@
 //! Tests of a call of an SQL/JSON constructor, of IS JSON and of the JSON
-//! aggregates as functions: the types of their `?` operands, their
-//! arguments, and an aggregate's state that could not be made.
+//! aggregates as functions. They cover the types of their `?` operands,
+//! their arguments, and an aggregate's state that could not be made.
 
 use super::*;
 use crate::functions::{AggregateFunction, JsonObjectAggregate};
@@ -10,12 +10,13 @@ fn text(t: &str) -> Value {
     Value::Char(t.into())
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §20.7 GR5a] RULES.md R-TEST-8:
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §20.7 GR5a] RULES.md R-TEST-8
 /// a `?` is CHARACTER VARYING where it is a name or a value FORMAT JSON,
-/// and none where it is a value without FORMAT JSON, by the pairs of the
-/// decision "a name or FORMAT JSON": a name (true, of the first
-/// condition), a value FORMAT JSON (true, of the second), a value without
-/// it (false of both); of JSON_ARRAY, by its element's FORMAT JSON alone.
+/// and has no type where it is a value without FORMAT JSON. The pairs of
+/// the decision "a name or FORMAT JSON" are a name (true, of the first
+/// condition), a value FORMAT JSON (true, of the second), and a value
+/// without it (false of both). Of JSON_ARRAY it is by its element's FORMAT
+/// JSON alone.
 #[test]
 fn dynamic_parameters_20_7() {
     let object = JsonConstruct::new(Construction::Object(OnNull::Null, Keys::Any), vec![true, false], DataType::varying(9));
@@ -30,8 +31,9 @@ fn dynamic_parameters_20_7() {
     assert_eq!(is_json.return_type(&[]).unwrap(), DataType::Boolean);
 }
 
-/// Verifies: [DESIGN] RULES.md R-ERR-1: a call of other arguments than it
-/// was bound with is SQLCODE -910, never a panic; of them, its value.
+/// Verifies: [DESIGN] RULES.md R-ERR-1 a call of other arguments than it
+/// was bound with is SQLCODE -910, never a panic. Of the right ones it
+/// gives its value.
 #[test]
 fn a_call_of_other_arguments_is_refused() {
     let object = JsonConstruct::new(Construction::Object(OnNull::Absent, Keys::Unique), vec![false], DataType::varying(20));
@@ -46,10 +48,10 @@ fn a_call_of_other_arguments_is_refused() {
     assert_eq!(IsJsonCall::new(false, JsonType::Value, Keys::Any).call(&[]).unwrap_err().code, Code::Api);
 }
 
-/// Verifies: [DESIGN] RULES.md R-ERR-1: an aggregate whose state cannot
-/// be made, of a type returned the binder refuses, gives that error as it
-/// is given a row and finished, never a panic; and one given another
-/// argument than a row is -910.
+/// Verifies: [DESIGN] RULES.md R-ERR-1 an aggregate whose state cannot
+/// be made, of a returned type the binder refuses, gives that error as it
+/// is given a row and finished, never a panic. One given another argument
+/// than a row is -910.
 #[test]
 fn an_aggregate_of_no_state_is_refused() {
     let f = JsonObjectAggregate { on_null: OnNull::Null, keys: Keys::Any, returning: DataType::Boolean, format: None };

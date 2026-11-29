@@ -1,15 +1,15 @@
 //! [ISO/IEC 9075-2:2023 §8.2, §9.11] The equality operations of large
-//! objects (RULES.md D79). A large object is read to be compared, which
-//! may fail, and is in no bucket, so the binder does not compare one by a
-//! bare comparison, which a hash join, an index probe or a scan's filter
-//! would take as a key. It compares the proxies of the two operands
-//! (`value::lob_proxies`): TRUE for the first, and whether the two are
-//! equal for the second, each as null as its operand, in arrays and rows
-//! alike. "=" and "<>" of the proxies are those of the operands, and so is
-//! IS DISTINCT FROM [§8.15 GR1], the operations a large object takes
+//! objects (RULES.md D79). A large object is read to be compared, and the
+//! read may fail. It also falls in no hash bucket. So the binder never
+//! compares one by a bare comparison, which a hash join, an index probe or
+//! a scan's filter would take as a key. It compares the two operands'
+//! proxies instead (`value::lob_proxies`). The first proxy is TRUE, and the
+//! second is whether the two are equal. Each is null where its operand is,
+//! in arrays and rows alike. "=" and "<>" of the proxies are those of the
+//! operands, and so is IS DISTINCT FROM [§8.15 GR1]. These are the only
+//! comparisons a large object takes, since it takes no ordering operation
 //! [§9.14 SR3]. Each proxy is a call that may raise, so no key is made of
 //! it.
-
 pub(super) mod ends;
 pub mod like;
 pub(super) mod ops;
@@ -29,9 +29,11 @@ use crate::value::{DataType, Value, lob_proxies};
 /// Which operand's proxy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Side {
-    /// The first's: TRUE where a large object is, not read.
+    /// The first operand's. It is TRUE where a large object is, and reads
+    /// none.
     First,
-    /// The second's: whether the large objects at each place are equal.
+    /// The second operand's. It is whether the large objects at each place
+    /// are equal.
     Second,
 }
 
@@ -62,11 +64,12 @@ impl LobProxy {
     }
 }
 
-/// The type of the proxies of operands of types `t` and `u`: of arrays,
-/// an array of the proxies' type of their elements; of rows of one degree,
-/// a row of their fields'; BOOLEAN where either is LOB-ordered; else `t`.
-/// Each recursion is into an element or field type, bounded by how deep
-/// types nest.
+/// The type of the proxies of operands of types `t` and `u`. Of arrays it
+/// is an array of the proxies' type of their elements. Of rows of one
+/// degree it is a row of their fields' proxy types. It is BOOLEAN where
+/// either is otherwise LOB-ordered, and `t` where neither is. Each
+/// recursion is into an element or field type, so how deep types nest
+/// bounds it.
 pub fn proxy_type(t: &DataType, u: &DataType) -> DataType {
     if !lob_ordered(t) && !lob_ordered(u) {
         return t.clone();

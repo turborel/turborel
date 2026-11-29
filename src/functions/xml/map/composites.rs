@@ -3,10 +3,10 @@
 //! complex types an XML Schema document defines of them [§9.5 GR8n,
 //! GR8p, GR8q, §9.6 GR6b ii], of no annotation.
 //!
-//! \[§9.4 GR19\] implementation-dependent: IDI, a row type's identifier,
-//! is the multi-part name [§9.2] of each field's name and its type's XML
-//! Name in turn, so two row types of other fields, names or types have
-//! two, and two alike one.
+//! \[§9.4 GR19\] IDI, a row type's identifier, is implementation-dependent.
+//! It is the multi-part name [§9.2] of each field's name and its type's XML
+//! Name in turn. So two row types of other fields, names or types have two
+//! identifiers, and two alike have one.
 
 use std::fmt::Write;
 
@@ -25,7 +25,7 @@ const MULTISET_PART: &str = "Multiset";
 const ELEMENT: &str = "element";
 
 /// [§9.4 GR19] Row.IDI, of the row type `r` of the catalog `catalog`,
-/// inside `depth` types; none if a field's type has no XML Name.
+/// inside `depth` types. None if a field's type has no XML Name.
 pub(super) fn row_name(r: &RowType, catalog: &str, depth: usize) -> Result<Option<String>> {
     let mut parts = Vec::with_capacity(r.fields.len().saturating_mul(2));
     for f in &r.fields {
@@ -47,8 +47,8 @@ pub(super) fn multiset_name(element: &DataType, catalog: &str, depth: usize) -> 
     Ok(named(element, catalog, depth.saturating_add(1))?.map(|e| format!("{MULTISET_PART}.{e}")))
 }
 
-/// Whether `t` maps to a complex type: a row, array or multiset type, or
-/// an XML type.
+/// Whether `t` maps to a complex type. A row, array or multiset type does,
+/// and so does an XML type.
 pub(super) fn complex(t: &DataType) -> bool {
     match t.represented() {
         DataType::Row(_) | DataType::Array(_) | DataType::Multiset(_) | DataType::Xml(_) => true,
@@ -74,14 +74,15 @@ pub(super) fn complex(t: &DataType) -> bool {
 }
 
 /// [§9.5 GR8n, GR8p, GR8q, §9.6 GR6b ii] The complex type named `name` of
-/// `t`, a row, array or multiset type: a sequence of an element of each
-/// field, named as §9.1 maps its name fully escaped, of its type, left
-/// out of a null value, NULLS absent, or nilled, NULLS nil \[GR2, GR8n\];
-/// or of an element `element` of each element, nilled of a null one, at
-/// most the array's maximum cardinality \[GR8p\], or unbounded \[GR8q\].
+/// `t`, a row, array or multiset type. Of a row type it is a sequence of an
+/// element of each field, of its type, named as §9.1 maps its name fully
+/// escaped. Such an element is left out of a null value if NULLS is absent,
+/// or nilled if NULLS is nil \[GR2, GR8n\]. Of a collection type it is a
+/// sequence of an element `element` of each element, nilled of a null one.
+/// There are at most the array's maximum cardinality \[GR8p\], or unbounded
+/// many \[GR8q\].
 pub(super) fn complex_type(t: &DataType, name: &str, catalog: &str, nulls: Nulls) -> Result<Option<String>> {
     let mut out = format!(r#"<xs:complexType name="{name}"><xs:sequence>"#);
-    // Writing to a String cannot fail.
     match t {
         DataType::Row(r) => {
             let xmlnulls = match nulls {
@@ -91,6 +92,7 @@ pub(super) fn complex_type(t: &DataType, name: &str, catalog: &str, nulls: Nulls
             for f in &r.fields {
                 let field = name_of(&f.name, Escape::Full);
                 let Some(of) = named(&f.data_type, catalog, 0)? else { return Ok(None) };
+                // Writing to a String cannot fail.
                 let _ = write!(out, r#"<xs:element name="{field}" type="{of}" {xmlnulls}/>"#);
             }
         }
@@ -133,8 +135,9 @@ fn elements(out: &mut String, element_type: &str, most: &str) {
     let _ = write!(out, r#"<xs:element name="{ELEMENT}" minOccurs="0" maxOccurs="{most}" nillable="true" type="{element_type}"/>"#);
 }
 
-/// [§9.7 GR3b, GR3d] The types `t` is made of: of a row type, its fields'
-/// types; of a collection type, its element type; of no other, none.
+/// [§9.7 GR3b, GR3d] The types `t` is made of. Of a row type they are its
+/// fields' types, of a collection type its element type, and of a distinct
+/// type its source type. Of no other type are there any.
 pub(super) fn parts_of(t: &DataType) -> Vec<DataType> {
     match t {
         DataType::Row(r) => r.fields.iter().map(|f| f.data_type.clone()).collect(),

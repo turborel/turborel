@@ -1,6 +1,7 @@
-//! Unit tests of the streamed operations on large objects: values of many
-//! chunks, characters of one to four octets crossing chunks' ends, and
-//! needles and trimmed runs crossing them (RULES.md R-TEST-1, R-TEST-2).
+//! Unit tests of the streamed operations on large objects (RULES.md
+//! R-TEST-1, R-TEST-2). They use values of many chunks, characters of one
+//! to four octets crossing chunks' ends, and needles and trimmed runs
+//! crossing them too.
 
 use super::ends::{leading_chars, leading_octets, trailing_chars, trailing_octets};
 use super::ops::{chars_before, fold, within, within_octets};
@@ -76,8 +77,8 @@ fn a_needle_crossing_a_chunk_is_found_in_a_long_large_object() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.33 GR12e, GR13e] the
 /// characters trimmed from each end of a character large object, of one to four
-/// octets, crossing chunks' ends: counted from the start and from the end, the
-/// end's no more than are left.
+/// octets, crossing chunks' ends. They are counted from the start and from the
+/// end, the end's no more than are left.
 #[test]
 fn trimmed_characters_are_counted_from_each_end() {
     let body = mixed(50);
@@ -206,9 +207,9 @@ fn like_of_a_large_object_matches_as_of_its_text() {
 }
 
 /// Verifies: [DESIGN] RULES.md D79 [ISO/IEC 9075-2:2023 §8.2, §9.11] the
-/// type of the proxies of an equality operation of large objects: BOOLEAN
-/// where a large object is, of arrays an array of it and of rows of one
-/// degree a row, else the first operand's.
+/// type of the proxies of an equality operation of large objects. It is
+/// BOOLEAN where a large object is, an array of it of arrays, and a row of
+/// rows of one degree. Else it is the first operand's.
 #[test]
 fn proxy_types_of_large_object_equality() {
     use super::proxy_type;
@@ -230,7 +231,7 @@ fn proxy_types_of_large_object_equality() {
 /// Verifies: [DESIGN] RULES.md D79 [ISO/IEC 9075-2:2023 §8.2, §9.11] the
 /// first operand's proxy is TRUE where a large object is, the second's
 /// whether the two are equal, each as null as its operand, in rows and
-/// arrays too; anything but two operands refused (SQLCODE -910).
+/// arrays too. Anything but two operands is refused (SQLCODE -910).
 #[test]
 fn proxies_of_large_object_equality() {
     use super::{LobProxy, Side};

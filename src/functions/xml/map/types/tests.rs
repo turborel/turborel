@@ -26,10 +26,10 @@ fn parses(definitions: &str) -> bool {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §9.4 GR2 to GR17, GR20, GR23]
-/// each predefined type's XML Name, of its length, precision and scale
-/// as written; a distinct type's of "UDT", its catalog, schema and name
-/// [§9.2]; an XML type's XML; and [EXTENSION] a binary string's and an
-/// interval's, by analogy with BLOB's.
+/// each predefined type's XML Name is of its length, precision and scale
+/// as written. A distinct type's is of "UDT", its catalog, schema and name
+/// [§9.2]. An XML type's is XML. \[EXTENSION\] A binary string's and an
+/// interval's are by analogy with BLOB's.
 #[test]
 fn xml_names_of_types_9_4() {
     let cases = [
@@ -67,10 +67,10 @@ fn xml_names_of_types_9_4() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §4.10.8] an XML unmappable data
-/// type, XML(SEQUENCE), has no XML Name, nor a type based on one, an
-/// array of it; nor [EXTENSION] DECFLOAT, or a distinct type of an array
-/// of it; [§9.4 GR18, §9.2] a domain's is of "Domain", its catalog, schema
-/// and name, each fully escaped [§9.1].
+/// type, XML(SEQUENCE), has no XML Name, nor has a type based on one, an
+/// array of it. \[EXTENSION\] Nor has DECFLOAT, or a distinct type of an
+/// array of it. [§9.4 GR18, §9.2] A domain's is of "Domain", its catalog,
+/// schema and name, each fully escaped [§9.1].
 #[test]
 fn unmappable_types_and_domains_9_4() {
     let decfloat = DataType::DecFloat { precision: 16 };
@@ -87,11 +87,11 @@ fn unmappable_types_and_domains_9_4() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §9.5 GR8a to GR8d, GR8f, §9.6
-/// GR5, GR6] each type's XML Schema data type, named: a CHARACTER of a
-/// length in characters exactly so long, other strings at most; a binary
-/// string in hex or base64 \[GR8b ii\]; an exact number by its digits, or
-/// of INTEGER by its range \[GR8d iv\]; an approximate one and BOOLEAN the
-/// built-in type restricted by nothing.
+/// GR5, GR6] each type's XML Schema data type, named. A CHARACTER of a
+/// length in characters is exactly so long, and other strings at most. A
+/// binary string is in hex or base64 \[GR8b ii\]. An exact number is by
+/// its digits, or of INTEGER by its range \[GR8d iv\]. An approximate one
+/// and BOOLEAN are the built-in type restricted by nothing.
 #[test]
 fn simple_types_9_5() {
     let named = |t: DataType, encoding| named_type(&Declared::Type(t), CATALOG, encoding, Nulls::Absent).unwrap().unwrap();
@@ -140,11 +140,11 @@ fn simple_types_9_5() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §9.5 GR8g to GR8l] a datetime's
-/// pattern of its fields, its fraction's digits and, WITH TIME ZONE, its
-/// displacement; an interval's of `xdt`'s duration types, its fields
-/// alone, the leading one of its precision's digits; of no fractional
-/// seconds, no fraction, and of INTERVAL SECOND its leading precision's
-/// digits, as §9.8 GR9h writes them.
+/// pattern is of its fields, its fraction's digits and, WITH TIME ZONE, its
+/// displacement. An interval's is of `xdt`'s duration types, of its fields
+/// alone, the leading one of its precision's digits. Of no fractional
+/// seconds there is no fraction. Of INTERVAL SECOND the seconds have its
+/// leading precision's digits, as §9.8 GR9h writes them.
 #[test]
 fn datetime_and_interval_patterns_9_5() {
     let restricted = |t: DataType| restriction(&t, BinaryEncoding::Hex).unwrap();
@@ -174,11 +174,11 @@ fn datetime_and_interval_patterns_9_5() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §9.5 GR8m, GR8o, GR8r, §9.6
-/// GR6b, §9.7 GR3, GR6] a domain and a distinct type restrict their
-/// data type and source type by XML Name, which the collection then
-/// defines too, each name once, in order; an XML type is mixed content of
-/// any element unvalidated; an interval's type is of `xdt`; every
-/// definition is well-formed XML.
+/// GR6b, §9.7 GR3, GR6] a domain and a distinct type restrict their data
+/// type and source type by XML Name. The collection then defines those
+/// too, each name once, in order. An XML type is mixed content of any
+/// element unvalidated. An interval's type is of `xdt`. Every definition
+/// is well-formed XML.
 #[test]
 fn collections_of_types_9_7() {
     let money = DataType::distinct("S", "MONEY", exact_type(9, 2, Spelled::Numeric));
@@ -213,10 +213,10 @@ fn row_of(fields: &[(&str, DataType)]) -> DataType {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §9.4 GR19, GR21, GR22] the XML
-/// Names of a row type, Row and its fields' names and types' Names, an
-/// array type's of its maximum cardinality and element type, a multiset
-/// type's of its element type, each nested; a distinct type of an array
-/// is mappable.
+/// Names of a row type are Row and its fields' names and types' Names. An
+/// array type's is of its maximum cardinality and element type, and a
+/// multiset type's of its element type, each nested. A distinct type of an
+/// array is mappable.
 #[test]
 fn xml_names_of_composite_types_9_4() {
     let row = row_of(&[("a b", DataType::Boolean), ("N", DataType::array(DataType::Date, 2))]);
@@ -230,12 +230,12 @@ fn xml_names_of_composite_types_9_4() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §9.5 GR8n, GR8p, GR8q, GR8o,
-/// §9.6 GR6b ii, §9.7 GR3b, GR3d] a row type's complex type of an element
-/// of each field, left out or nilled of a null value as NULLS says; an
-/// array's of `element`s, at most its maximum cardinality, nilled; a
-/// multiset's unbounded; a distinct type of an array extending it by
-/// nothing; the collection augmented by the types they are made of, each
-/// once, every definition well-formed.
+/// §9.6 GR6b ii, §9.7 GR3b, GR3d] a row type's complex type is of an
+/// element of each field, left out or nilled of a null value as NULLS
+/// says. An array's is of `element`s, at most its maximum cardinality,
+/// nilled. A multiset's is unbounded. A distinct type of an array extends
+/// it by nothing. The collection is augmented by the types they are made
+/// of, each once, and every definition is well-formed.
 #[test]
 fn composite_types_9_5() {
     let row = row_of(&[("A", DataType::Boolean)]);

@@ -1,5 +1,6 @@
 //! Tests of the `<JSON datetime template>`'s implicit datetime data type
-//! and conversion: each case of §9.46 SR10, and §9.51 applied by it.
+//! and conversion. They cover each case of §9.46 SR10, and §9.51 applied by
+//! it.
 
 use super::*;
 use crate::value::Value;
@@ -40,9 +41,9 @@ fn implicit_types_of_templates_9_46() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.46 SR10b i, ii] the fractional
-/// seconds precision of a timed template is FFn's n, else 0;
-/// \[DESIGN\] RULES.md D18: of FF7 to FF9, past turborel's 6 digits of a
-/// second's fraction, SQLCODE -900.
+/// seconds precision of a timed template is FFn's n, else 0.
+/// \[DESIGN\] RULES.md D18. FF7 to FF9 are past turborel's 6 digits of a
+/// second's fraction, so they are SQLCODE -900.
 #[test]
 fn fractional_precision_of_templates_9_46() {
     assert_eq!(implicit("HH24:MI:SS.FF3"), DataType::Time { precision: 3_u32, zoned: false });
@@ -57,9 +58,9 @@ fn fractional_precision_of_templates_9_46() {
 /// template not of the lexical grammar of a `<datetime template>`, zoned
 /// but not timed, neither dated nor timed, or breaking a Syntax Rule of
 /// §9.52 for its implicit type, is SQLCODE -103, citing the rule. MC/DC
-/// of `zoned && !timed`: TZH:TZM refused, HH24:MI TZH and YYYY taken
-/// (`implicit_types_of_templates_9_46`); of `!dated && !timed`: `-`
-/// refused, YYYY and HH24 taken.
+/// of `zoned && !timed` is shown by TZH:TZM refused, and by HH24:MI TZH
+/// and YYYY taken (`implicit_types_of_templates_9_46`). MC/DC of `!dated
+/// && !timed` is shown by `-` refused, and by YYYY and HH24 taken.
 #[test]
 fn templates_refused_9_46() {
     let rule = |template: &str| {
@@ -79,9 +80,9 @@ fn templates_refused_9_46() {
 /// Verifies: [ISO/IEC 9075-2:2023 §9.46 GR11g ii 6 C VII 1 b] [§9.51 GR5
 /// to GR12] the conversion reads a character string by the template to a
 /// value of its implicit datetime data type, taking a year not written in
-/// full from the SQL-session's current year; a string the template does
-/// not read is the exception of §9.51, SQLSTATE 22007, which `datetime()`
-/// replaces.
+/// full from the SQL-session's current year. A string the template does
+/// not read raises the exception of §9.51, SQLSTATE 22007, which
+/// `datetime()` replaces.
 #[test]
 fn strings_read_by_templates_9_46() {
     let read = |template: &str, text: &str| cast(template).unwrap().call(&[Value::Char(text.into())]);

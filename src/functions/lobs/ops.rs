@@ -1,8 +1,9 @@
 //! [ISO/IEC 9075-2:2023 §6.32, §6.33] The string operations on large
-//! objects that read or make one (RULES.md D79): an operand made a large
-//! object of its family, concatenation cut to the longest large object,
-//! SUBSTRING by octets of a character large object, UPPER and LOWER made a
-//! chunk at a time, and the characters before an octet counted.
+//! objects that read or make one (RULES.md D79). An operand is made a large
+//! object of its family. A concatenation is cut to the longest large
+//! object. SUBSTRING takes octets of a character large object. UPPER and
+//! LOWER are made a chunk at a time. The characters before an octet are
+//! counted.
 
 use crate::error::{Code, Result, SqlState, fail, fail_with};
 use crate::value::Value;
@@ -13,8 +14,8 @@ fn begins(b: u8) -> bool {
     b & 0xC0 != 0x80
 }
 
-/// `v`, a string of the family of `kind`, as a large object of it; none
-/// if it is null.
+/// `v`, a string of the family of `kind`, as a large object of it. None if
+/// it is null.
 ///
 /// # Errors
 ///
@@ -55,14 +56,15 @@ pub(crate) fn as_large(v: &Value, kind: LobKind) -> Result<Option<Lob>> {
 }
 
 /// [ISO/IEC 9075-2:2023 §6.32 GR2b ii 3A, GR3b i] `joined`, the operands
-/// of `||` joined, if no longer than `most` characters or octets; else its
-/// first `most`, if what is past them is all spaces, the `<truncating
-/// whitespace>` (IV074), of a character large object, or X'00' of a binary
-/// one.
+/// of `||` joined, if it is no longer than `most` characters or octets.
+/// Else its first `most`, if what is past them is all padding. The padding
+/// of a character large object is the space, the `<truncating whitespace>`
+/// (IV074). That of a binary one is X'00'.
 ///
 /// # Errors
 ///
-/// SQLSTATE 22001 if anything else is past them; as reading a chunk fails.
+/// SQLSTATE 22001 if anything else is past them. Otherwise as reading a
+/// chunk fails.
 pub(crate) fn within(joined: Lob, most: u64) -> Result<Lob> {
     if joined.chars() <= most {
         return Ok(joined);
@@ -83,8 +85,8 @@ pub(crate) fn within(joined: Lob, most: u64) -> Result<Lob> {
     joined.slice_chars(0, most)
 }
 
-/// The value of `||` of `a` and `b`, either a large object, of the family
-/// of `kind`: null if either is \[GR2b i, GR3a\].
+/// The value of `||` of `a` and `b`, of the family of `kind`, either of
+/// them a large object. It is null if either is \[GR2b i, GR3a\].
 ///
 /// # Errors
 ///
@@ -94,8 +96,8 @@ pub(crate) fn concatenation(a: &Value, b: &Value, kind: LobKind) -> Result<Value
     Ok(Value::Lob(within(x.concat(&y), MAX_LOB_LENGTH)?))
 }
 
-/// The characters of `lob` before octet `octet`: its octets, of a binary
-/// large object.
+/// The characters of `lob` before octet `octet`. Of a binary large object
+/// they are its octets.
 ///
 /// # Errors
 ///
@@ -115,7 +117,7 @@ pub(crate) fn chars_before(lob: &Lob, octet: u64) -> Result<u64> {
 
 /// [ISO/IEC 9075-2:2023 §6.33 GR3a] The characters of `lob`, a character
 /// large object, whose octets lie wholly within octets `from` to `to`,
-/// from 0, end excluded: a character cut by either end is not taken
+/// from 0, end excluded. A character cut by either end is not taken
 /// (UV074), as of a character string.
 ///
 /// # Errors
@@ -138,19 +140,19 @@ fn starts_at(reader: &mut crate::value::lob::LobReader<'_>, at: u64) -> Result<b
 
 /// [ISO/IEC 9075-2:2023 §6.33 GR7] `lob`, a character large object, with
 /// each simple Latin letter made upper case if `upper`, else lower case,
-/// as of a character string; written a chunk at a time, to `temp` past
-/// one.
+/// as of a character string. It is written a chunk at a time, to `temp`
+/// if it is longer than one.
 ///
 /// # Errors
 ///
-/// As reading or writing a chunk fails; SQLCODE -910 if it is longer than
+/// As reading or writing a chunk fails. SQLCODE -900 if it is longer than
 /// a chunk and no temporary store is given.
 pub(crate) fn fold(lob: &Lob, upper: bool, temp: Option<&dyn TempLobs>) -> Result<Lob> {
     let mut built = LobBuilder::new(LobKind::Character, temp);
     let mut folded = Vec::with_capacity(CHUNK_OCTETS.min(usize::try_from(lob.octets()).unwrap_or(CHUNK_OCTETS)));
     lob.reader().each(0, lob.octets(), &mut |piece| {
-        // An ASCII letter is one octet and no other character's octet is
-        // one, so a piece folds alone, wherever it is cut.
+        // An ASCII letter is one octet, and no octet of another character
+        // is an ASCII one. So a piece folds alone, wherever it is cut.
         folded.clear();
         folded.extend(piece.iter().map(|b| if upper { b.to_ascii_uppercase() } else { b.to_ascii_lowercase() }));
         built.push_bytes(&folded)?;

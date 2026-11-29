@@ -1,18 +1,18 @@
 //! [ISO/IEC 9075-2:2023 §10.11] JSON_OBJECTAGG and JSON_ARRAYAGG, the
-//! `<JSON aggregate function>`s, as set functions; and JSON_ARRAY by query
-//! [§6.34 GR4], the aggregate of its query's rows.
+//! `<JSON aggregate function>`s, as set functions. JSON_ARRAY by query
+//! [§6.34 GR4] is here too, as the aggregate of its query's rows.
 //!
-//! Each call's argument is a row, which is never the null value, so the
+//! Each call's argument is a row, which is never the null value. So the
 //! null values the rules keep [GR4b ii 2 D I, GR5f ii 2 A] reach the
-//! accumulator, and no null value eliminated is warned of: JSON_OBJECTAGG's
-//! is the ROW of its name and value, JSON_ARRAYAGG's the ROW of its value
-//! and its sort keys. JSON_OBJECTAGG gives each row to the library's state
-//! (`JsonObjectAgg`) as it comes. JSON_ARRAYAGG holds its rows, each key as
-//! its collation orders it, and orders them by their keys, stably, when it
-//! is finished \[GR5c\], as ARRAY_AGG does; of no ORDER BY, it keeps the
-//! order the rows came in (US044). It holds at most `MAX_ELEMENTS` rows of
-//! a value not left out, and one more is 2203D, so what it holds is
-//! bounded, as the library's states are.
+//! accumulator, and no null value eliminated is warned of. JSON_OBJECTAGG's
+//! argument is the ROW of its name and value. JSON_ARRAYAGG's is the ROW of
+//! its value and its sort keys. JSON_OBJECTAGG gives each row to the
+//! library's state (`JsonObjectAgg`) as it comes. JSON_ARRAYAGG holds its
+//! rows, each key as its collation orders it. It orders them by their keys,
+//! stably, when it is finished \[GR5c\], as ARRAY_AGG does. Of no ORDER BY,
+//! it keeps the order the rows came in (US044). It holds at most
+//! `MAX_ELEMENTS` rows of a value not left out, and one more is 2203D. So
+//! what it holds is bounded, as the library's states are.
 
 use std::cmp::Ordering;
 use std::sync::Arc;
@@ -60,9 +60,9 @@ impl AggregateFunction for JsonObjectAggregate {
         input_type(&value.data_type, self.format, "the value of JSON_OBJECTAGG")?;
         Ok(self.returning.clone())
     }
-    /// \[EXTENSION\] [§20.7 GR5a] As JSON_OBJECT's (`JsonConstruct`): a
-    /// `?` as its name, or as its value FORMAT JSON, is CHARACTER VARYING;
-    /// as a value without FORMAT JSON, of none \[GR5b\].
+    /// \[EXTENSION\] [§20.7 GR5a] As JSON_OBJECT's (`JsonConstruct`). A `?`
+    /// as its name, or as its value FORMAT JSON, is CHARACTER VARYING. As a
+    /// value without FORMAT JSON it has no type \[GR5b\].
     fn parameter_type(&self, position: usize) -> Option<ParameterType> {
         (position == 0 || self.format.is_some()).then_some(ParameterType::Varying)
     }
@@ -119,8 +119,13 @@ pub struct JsonArrayAggregate {
 impl JsonArrayAggregate {
     /// The name of the function it is.
     fn function(&self) -> &'static str {
-        if self.by_query { super::construct::JSON_ARRAY } else { JSON_ARRAYAGG }
+        array_function(self.by_query)
     }
+}
+
+/// The name of JSON_ARRAY by query if `by_query`, else of JSON_ARRAYAGG.
+fn array_function(by_query: bool) -> &'static str {
+    if by_query { super::construct::JSON_ARRAY } else { JSON_ARRAYAGG }
 }
 
 impl AggregateFunction for JsonArrayAggregate {
@@ -146,9 +151,9 @@ impl AggregateFunction for JsonArrayAggregate {
         }
         Ok(self.returning.clone())
     }
-    /// \[EXTENSION\] [§20.7 GR5a] As JSON_ARRAY's (`JsonConstruct`): a `?`
-    /// as its value FORMAT JSON is CHARACTER VARYING; without FORMAT JSON,
-    /// or as a sort key, of none \[GR5b\].
+    /// \[EXTENSION\] [§20.7 GR5a] As JSON_ARRAY's (`JsonConstruct`). A `?`
+    /// as its value FORMAT JSON is CHARACTER VARYING. Without FORMAT JSON,
+    /// or as a sort key, it has no type \[GR5b\].
     fn parameter_type(&self, position: usize) -> Option<ParameterType> {
         (position == 0 && self.format.is_some()).then_some(ParameterType::Varying)
     }
@@ -180,8 +185,8 @@ impl AggregateFunction for JsonArrayAggregate {
 }
 
 /// The rows of a JSON_ARRAYAGG so far, each its value then its keys, each
-/// key as its collation orders it; and whether any row came, one of a
-/// value left out too.
+/// key as its collation orders it. It also keeps whether any row came,
+/// counting one of a value left out.
 struct Elements {
     rows: Vec<Arc<[Value]>>,
     any: bool,
@@ -210,8 +215,8 @@ impl Elements {
 }
 
 impl Accumulator for Elements {
-    /// [§10.11 GR5b] The row of a value and its sort keys: held, unless its
-    /// value is null and ABSENT ON NULL leaves it out \[GR5g ii\].
+    /// [§10.11 GR5b] The row of a value and its sort keys. It is held,
+    /// unless its value is null and ABSENT ON NULL leaves it out \[GR5g ii\].
     fn update(&mut self, v: &Value) -> Result<()> {
         let Value::Row(row) = v else { return Err(not_bound(self.function_name())) };
         self.any = true;
@@ -230,7 +235,7 @@ impl Accumulator for Elements {
         Ok(())
     }
     /// [§10.11 GR5c, GR5f, GR6b; §6.34 GR4b] Of no rows the null value, or
-    /// of JSON_ARRAY by query an empty array; else the JSON text of the
+    /// of JSON_ARRAY by query an empty array. Else the JSON text of the
     /// array of the values, ordered by their keys, stably.
     fn finish(&self) -> Result<Value> {
         if !self.any && !self.by_query {
@@ -246,6 +251,6 @@ impl Accumulator for Elements {
 impl Elements {
     /// The name of the function whose state it is.
     fn function_name(&self) -> &'static str {
-        if self.by_query { super::construct::JSON_ARRAY } else { JSON_ARRAYAGG }
+        array_function(self.by_query)
     }
 }

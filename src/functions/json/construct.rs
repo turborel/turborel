@@ -1,9 +1,10 @@
 //! [ISO/IEC 9075-2:2023 §6.34, §8.22] JSON_OBJECT and JSON_ARRAY by
-//! enumeration, and the `<JSON predicate>` IS JSON, each call a function
-//! of its own that holds its clauses, explicit or implicit, and applies
+//! enumeration, and the `<JSON predicate>` IS JSON. Each call is a function
+//! of its own that holds its clauses, explicit or implicit. It applies
 //! their General Rules (`json/construct.rs`, `json/predicate.rs`) to its
 //! operands' values. A JSON_OBJECT's arguments are each member's name and
-//! value in turn, a JSON_ARRAY's its elements, an IS JSON's its input.
+//! value in turn. A JSON_ARRAY's are its elements, and an IS JSON's is its
+//! input.
 
 use super::super::ScalarFunction;
 use crate::error::{Code, Result, SqlError};
@@ -25,7 +26,8 @@ pub const JSON_OBJECTAGG: &str = "JSON_OBJECTAGG";
 pub const JSON_ARRAYAGG: &str = "JSON_ARRAYAGG";
 
 /// [§6.34 F] How many operands a `<JSON name and value>` of JSON_OBJECT is
-/// bound to: its `<JSON name>` and its `<JSON input expression>`, in turn.
+/// bound to. They are its `<JSON name>` and its `<JSON input expression>`,
+/// in turn.
 pub(crate) const OPERANDS_PER_MEMBER: usize = 2;
 
 /// [§6.34] What a constructor makes, of its clauses explicit or implicit.
@@ -37,12 +39,12 @@ pub enum Construction {
     Array(OnNull),
 }
 
-/// A call of JSON_OBJECT or of JSON_ARRAY by enumeration: whether each
-/// member's value, or each element, is FORMAT JSON, what it makes, and the
-/// type it returns.
+/// A call of JSON_OBJECT or of JSON_ARRAY by enumeration. It holds whether
+/// each member's value, or each element, is FORMAT JSON, what it makes, and
+/// the type it returns.
 pub struct JsonConstruct {
-    /// What the call shows as its name: the function's and every clause,
-    /// so two calls of other clauses are never one expression.
+    /// What the call shows as its name. It is the function's with every
+    /// clause, so two calls of other clauses are never one expression.
     label: String,
     /// Per member or element, whether its `<JSON input clause>` is FORMAT
     /// JSON.
@@ -99,10 +101,10 @@ impl ScalarFunction for JsonConstruct {
     fn return_type(&self, _args: &[DataType]) -> Result<DataType> {
         Ok(self.returning.clone())
     }
-    /// \[EXTENSION\] [§20.7 GR5a] No rule types a `?` here: a name, a
+    /// \[EXTENSION\] [§20.7 GR5a] No rule types a `?` here. A name, a
     /// `<character value expression>`, or a value FORMAT JSON, JSON text,
-    /// is CHARACTER VARYING; a value without FORMAT JSON none, so it is
-    /// refused \[GR5b\].
+    /// is CHARACTER VARYING. A value without FORMAT JSON has no type, so it
+    /// is refused \[GR5b\].
     fn parameter_type(&self, position: usize, _args: &[Option<DataType>]) -> Option<ParameterType> {
         let (member, name) = match self.construction {
             Construction::Object(..) => (position.checked_div(OPERANDS_PER_MEMBER)?, position.checked_rem(OPERANDS_PER_MEMBER)? == 0),
@@ -138,9 +140,9 @@ impl ScalarFunction for JsonConstruct {
     }
 }
 
-/// A `<JSON predicate>`: IS \[NOT\] JSON of its type constraint and key
-/// uniqueness constraint, each explicit or implicit, of one argument, its
-/// input.
+/// A `<JSON predicate>`. It is IS \[NOT\] JSON of its type constraint and
+/// key uniqueness constraint, each explicit or implicit. Its one argument
+/// is its input.
 pub struct IsJsonCall {
     /// What the call shows as its name.
     label: String,
@@ -175,7 +177,7 @@ impl ScalarFunction for IsJsonCall {
     fn return_type(&self, _args: &[DataType]) -> Result<DataType> {
         Ok(DataType::Boolean)
     }
-    /// \[EXTENSION\] [§20.7 GR5a] No rule types a `?` here: the input, JSON
+    /// \[EXTENSION\] [§20.7 GR5a] No rule types a `?` here. The input, JSON
     /// text, is CHARACTER VARYING.
     fn parameter_type(&self, _position: usize, _args: &[Option<DataType>]) -> Option<ParameterType> {
         Some(ParameterType::Varying)

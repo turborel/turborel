@@ -1,7 +1,7 @@
 //! [ISO/IEC 9075-2:2023 §9.46 SR10] The `<JSON datetime template>` of the
-//! path language's `datetime()`: its implicit datetime data type, and the
-//! conversion of §9.51 that reads a character string by it, made of the
-//! code CAST with FORMAT uses.
+//! path language's `datetime()`. This file finds its implicit datetime data
+//! type. It makes the conversion of §9.51 that reads a character string by
+//! it, from the code CAST with FORMAT uses.
 
 use std::sync::Arc;
 
@@ -13,9 +13,9 @@ use crate::value::{CharUnits, DataType};
 
 /// [§9.46 SR10] The conversion of a formatted character string to a
 /// datetime [§9.51] by the `<JSON datetime template>` `template`, of the
-/// SQL-session `now` gives: a function of one character string whose
+/// SQL-session `now` gives. It is a function of one character string. Its
 /// return type is the template's implicit datetime data type \[SR10f\],
-/// and which gives the DATETIME VALUE of §9.51's General Rules.
+/// and it gives the DATETIME VALUE of §9.51's General Rules.
 ///
 /// # Errors
 ///
@@ -47,8 +47,8 @@ pub(crate) fn json_datetime_cast(template: &str, now: Clocked<'_>) -> Result<Arc
 }
 
 /// [§9.46 SR10b, SR10f] The implicit datetime data type of a template of
-/// `parts`, `dated`, and `timed` and `zoned` or not; one that is dated or
-/// timed, and timed if zoned.
+/// `parts`, `dated`, and `timed` and `zoned` or not. The template is dated
+/// or timed, and timed if zoned.
 ///
 /// # Errors
 ///

@@ -16,7 +16,7 @@ use crate::storage::mask::index;
 use crate::storage::{Coded, Mask, Texts};
 
 /// The dictionary `subjects` are codes of, and of each of its entries
-/// whether a row not null reads it: none unless `subjects` are codes, one
+/// whether a row not null reads it. None unless `subjects` are codes, one
 /// of each of `rows` rows, of a dictionary of no more entries than rows.
 pub(super) fn read(subjects: &Texts, rows: usize) -> Option<(&Coded, Vec<bool>)> {
     let coded = subjects.coded.as_deref().filter(|coded| coded.codes.len() == rows && coded.entries.len() <= rows)?;
@@ -29,10 +29,10 @@ pub(super) fn read(subjects: &Texts, rows: usize) -> Option<(&Coded, Vec<bool>)>
     Some((coded, read))
 }
 
-/// Which rows of `subjects`, codes of `coded`, are given a null: a row
-/// that is null, and one whose entry `given` says was given no value, as
-/// an entry read by no row, or past the dictionary's end, is given none.
-/// None if no row is.
+/// Which rows of `subjects`, codes of `coded`, are given a null. A row that
+/// is null is, and so is one whose entry `given` says was given no value.
+/// An entry read by no row, or past the dictionary's end, is given none.
+/// None if no row is given a null.
 pub(super) fn nulls(subjects: &Texts, coded: &Coded, given: &[bool]) -> Option<Mask> {
     let mut nulls = Mask::none(coded.codes.len());
     for (n, &code) in coded.codes.iter().enumerate() {

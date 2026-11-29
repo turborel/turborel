@@ -1,22 +1,22 @@
-//! \[EXTENSION\] JSON_CONTAINS(document, candidate): whether the JSON text
-//! `candidate` is contained in the JSON text `document`, which a json index
-//! answers (RULES.md D34). No standard defines it.
+//! \[EXTENSION\] JSON_CONTAINS(document, candidate). It is whether the JSON
+//! text `candidate` is contained in the JSON text `document`, which a json
+//! index answers (RULES.md D34). No standard defines it.
 //!
-//! An item contains another when:
+//! An item contains another in four cases.
 //!
-//! * the candidate is a scalar or the SQL/JSON null, and the item is an
-//!   equal one: strings by their code points, numbers by value, truth
-//!   values alike, the null the null;
-//! * the candidate is an object, the item is an object, and each member
-//!   of the candidate is contained by a member of the item of its key;
-//! * the candidate is an array, and each of its elements is contained by
-//!   the item, or, if the item is an array, by one of its elements;
-//! * else, the item is an array and one of its elements contains it.
+//! * The candidate is a scalar or the SQL/JSON null, and the item is an
+//!   equal one. Strings are equal by their code points, numbers by value,
+//!   truth values if alike, and the null to the null.
+//! * The candidate is an object, the item is an object, and each member
+//!   of the candidate is contained by a member of the item of its key.
+//! * The candidate is an array, and each of its elements is contained by
+//!   the item, or, if the item is an array, by one of its elements.
+//! * Else, the item is an array and one of its elements contains it.
 //!
-//! So an array stands for its elements, as lax mode unwraps one, and a
-//! json index, which drops array steps from its paths, finds every
-//! document a candidate is contained in: each scalar of the candidate is
-//! one of the document under the same member names.
+//! So an array stands for its elements, as lax mode unwraps one. A json
+//! index drops array steps from its paths, so it finds every document a
+//! candidate is contained in. Each scalar of the candidate is one of the
+//! document under the same member names.
 
 use std::cmp::Ordering;
 
@@ -37,12 +37,12 @@ const JSON_TEXT: &str = "JSON text of JSON_CONTAINS";
 /// \[EXTENSION\] JSON_CONTAINS(document, candidate), BOOLEAN.
 pub struct JsonContains;
 
-/// The JSON text `value` is: none if null.
+/// The JSON text `value` is. None if it is null.
 ///
 /// # Errors
 ///
-/// SQLCODE -900 of a character large object longer than one chunk; -103
-/// of no character string, which the binder refuses first.
+/// SQLCODE -900 of a character large object longer than one chunk. SQLCODE
+/// -103 of no character string, which the binder refuses first.
 fn text_of(value: &Value) -> Result<Option<String>> {
     match value {
         Value::Null => Ok(None),
@@ -90,11 +90,11 @@ impl ScalarFunction for JsonContains {
     fn parameter_type(&self, _position: usize, _args: &[Option<DataType>]) -> Option<ParameterType> {
         Some(ParameterType::Varying)
     }
-    /// Null if either is; else whether the candidate is contained.
+    /// Null if either is null. Else whether the candidate is contained.
     ///
     /// # Errors
     ///
-    /// SQLSTATE 22032 if either is no JSON text; -900 as reading it.
+    /// SQLSTATE 22032 if either is no JSON text. Otherwise as `text_of`.
     fn call(&self, args: &[Value]) -> Result<Value> {
         let [doc, candidate] = args else {
             return Err(SqlError::new(Code::Api, format!("[DESIGN] {JSON_CONTAINS} is called with two arguments")));
@@ -140,8 +140,8 @@ pub(crate) fn contains(item: &Item, candidate: &Item, depth: usize) -> bool {
     }
 }
 
-/// Whether two scalars are equal: strings by their code points, others as
-/// SQL compares them.
+/// Whether two scalars are equal. Strings are compared by their code
+/// points, and others as SQL compares them.
 fn scalars_equal(a: &Value, b: &Value) -> bool {
     if let (Value::Char(x), Value::Char(y)) = (a, b) {
         return x == y;
@@ -159,9 +159,9 @@ mod tests {
         b
     }
 
-    /// Verifies: [EXTENSION] JSON_CONTAINS: scalars by value, objects by
-    /// their members' keys, arrays standing for their elements, and null of
-    /// a null argument.
+    /// Verifies: [EXTENSION] JSON_CONTAINS compares scalars by value, objects
+    /// by their members' keys, and arrays as standing for their elements.
+    /// It is null of a null argument.
     #[test]
     fn json_contains_follows_its_rules() {
         assert!(holds(r#"{"a":1,"b":[2,3]}"#, r#"{"a":1.0}"#));

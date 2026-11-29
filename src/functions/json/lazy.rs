@@ -4,11 +4,11 @@
 //! §9.48 evaluates `CAST (VE AS DT)` of a DEFAULT's `<value expression>`
 //! VE only if the sequence is empty, of ON EMPTY, or an exception
 //! condition was raised, of ON ERROR. A call's arguments are all
-//! evaluated before it is called, so a DEFAULT that may raise an
-//! exception is not an argument: the binder makes the operator a CASE
+//! evaluated before it is called. So a DEFAULT that may raise an exception
+//! is not an argument. The binder makes the operator a CASE
 //! (`binder/json/lazy.rs`) of which behavior is taken (`JsonValueTaken`),
 //! whose branches evaluate VE. A DEFAULT that cannot raise is still an
-//! argument, evaluated every row, since no row could tell; so is one that
+//! argument, evaluated every row, since no row could tell. So is one that
 //! draws a sequence's value, which §6.14 draws of every row.
 
 use super::{JsonCall, ValueSlot, arity};
@@ -29,14 +29,14 @@ pub const TAKEN_ERROR: i128 = 2;
 /// The SMALLINT `JsonValueTaken` returns.
 const SMALLINT: DataType = DataType::Exact { precision: SMALLINT_PRECISION, scale: 0, spelled: Spelled::Smallint };
 
-/// [§6.28 GR, §9.48] Which behavior a JSON_VALUE takes: `TAKEN_VALUE`,
-/// `TAKEN_EMPTY` or `TAKEN_ERROR`, of its context item and PASSING
-/// arguments, its arguments; a DEFAULT's value is none of them.
+/// [§6.28 GR, §9.48] Which behavior a JSON_VALUE takes, as `TAKEN_VALUE`,
+/// `TAKEN_EMPTY` or `TAKEN_ERROR`. Its arguments are the operator's context
+/// item and PASSING arguments. A DEFAULT's value is none of them.
 pub struct JsonValueTaken {
-    /// What it shows as its name: the operator's, and that it is this.
+    /// What it shows as its name. It is the operator's, marked TAKEN.
     label: String,
-    /// The operator: its path, arguments and clauses, ON EMPTY's and ON
-    /// ERROR's each `ValueSlot::Default` if written so.
+    /// The operator, with its path, arguments and clauses. ON EMPTY and ON
+    /// ERROR are each `ValueSlot::Default` if written so.
     call: JsonCall,
 }
 
@@ -88,8 +88,8 @@ impl ScalarFunction for JsonValueTaken {
 }
 
 /// [§9.48 GR4c iii] Whether `CAST (VE AS DT)` of a DEFAULT ON EMPTY's
-/// value raises an exception condition, which ON ERROR then replaces: of
-/// its one argument, VE's value, BOOLEAN.
+/// value raises an exception condition, which ON ERROR then replaces. It
+/// is BOOLEAN, of its one argument, VE's value.
 pub struct JsonCastFails {
     /// What it shows as its name.
     label: String,

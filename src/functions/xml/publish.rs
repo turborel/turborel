@@ -1,7 +1,7 @@
 //! The functions of SQL/XML's publishing operators [ISO/IEC 9075-14:2006
-//! draft §6]: XMLCOMMENT [§6.11], XMLCONCAT [§6.12], XMLPI [§6.17] and
-//! XMLTEXT [§6.19], as the binder calls them (`binder/xml/publish.rs`),
-//! each RETURNING SEQUENCE; RETURNING CONTENT is XMLDOCUMENT's of it.
+//! draft §6] XMLCOMMENT [§6.11], XMLCONCAT [§6.12], XMLPI [§6.17] and
+//! XMLTEXT [§6.19], as the binder calls them (`binder/xml/publish.rs`).
+//! Each is RETURNING SEQUENCE. RETURNING CONTENT is XMLDOCUMENT of it.
 
 use super::super::{BinaryEncoding, ScalarFunction, xml_lexical};
 use super::{Input, input};
@@ -16,7 +16,7 @@ fn xml(sequence: Sequence) -> Value {
 }
 
 /// The characters of `v`, a character string, as a comment's content
-/// holds them [§6.11 GR4a]; none of the null value.
+/// holds them [§6.11 GR4a]. None of the null value.
 fn characters(v: &Value) -> Result<Option<String>> {
     match input(v)? {
         None => Ok(None),
@@ -38,7 +38,7 @@ impl ScalarFunction for XmlComment {
         Ok(DataType::Xml(crate::value::xml::XmlType::Sequence))
     }
 
-    /// [§6.11 GR2] The null value of the null value; else the comment of
+    /// [§6.11 GR2] The null value of the null value. Else the comment of
     /// the string \[GR3 to GR5\].
     fn call(&self, args: &[Value]) -> Result<Value> {
         let Some(content) = characters(args.first().unwrap_or(&Value::Null))? else { return Ok(Value::Null) };
@@ -61,7 +61,7 @@ impl ScalarFunction for XmlText {
         Ok(DataType::Xml(crate::value::xml::XmlType::Sequence))
     }
 
-    /// [§6.19 GR2] The null value of the null value; else the text node
+    /// [§6.19 GR2] The null value of the null value. Else the text node
     /// of the string mapped to XML, its characters as they are [§9.8]
     /// \[GR5 to GR7\].
     fn call(&self, args: &[Value]) -> Result<Value> {
@@ -86,7 +86,7 @@ impl ScalarFunction for XmlPi {
         Ok(DataType::Xml(crate::value::xml::XmlType::Sequence))
     }
 
-    /// [§6.17 GR1] The null value of the null value; else the processing
+    /// [§6.17 GR1] The null value of the null value. Else the processing
     /// instruction of the target and the string mapped to XML, its
     /// characters as they are [§9.8], or of '' if none is written \[GR2
     /// to GR10\].
@@ -112,9 +112,9 @@ impl ScalarFunction for XmlConcat {
         Ok(DataType::Xml(crate::value::xml::XmlType::Sequence))
     }
 
-    /// [§6.12 GR1 to GR4] Each value concatenated with the last [§10.14]:
-    /// every item of each that is not null, in order; the null value if
-    /// every one is.
+    /// [§6.12 GR1 to GR4] Each value concatenated with the last [§10.14].
+    /// That is every item of each that is not null, in order. It is the
+    /// null value if every one is null.
     fn call(&self, args: &[Value]) -> Result<Value> {
         let mut held = Vec::with_capacity(args.len());
         for v in args {

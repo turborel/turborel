@@ -1,9 +1,9 @@
 //! \[EXTENSION\] What an index reads of a call of an SQL/JSON query
 //! operator, or of JSON_CONTAINS (`ScalarFunction::json_probe`, RULES.md
-//! D34): the operator, its parsed path, the names of its PASSING
+//! D34). It reads the operator, its parsed path, the names of its PASSING
 //! arguments, its returned type and what its error and empty behaviours
 //! do. A call holds its path inside the function, so `JSON_EXISTS(doc,
-//! 'lax $.a')` is a call of one argument; this lets the planner and an
+//! 'lax $.a')` is a call of one argument. This lets the planner and an
 //! index read that path without knowing the function's own type.
 
 use super::{JsonCall, JsonOperation, ValueSlot};
@@ -33,7 +33,8 @@ impl JsonCall {
     }
 
     /// \[EXTENSION\] Whether the call keys an index safely
-    /// (`JsonProbe::index_safe`): an error row then indexes as null.
+    /// (`JsonProbe::index_safe`). A row in error then indexes as what ON
+    /// ERROR gives.
     pub fn index_safe(&self) -> bool {
         self.probe().index_safe()
     }
@@ -75,11 +76,11 @@ pub enum JsonOperator {
 pub enum OnError {
     /// It is raised.
     Raised,
-    /// It gives the null value, or, of JSON_EXISTS, False or Unknown:
-    /// never a value a lookup could miss.
+    /// It gives the null value, or, of JSON_EXISTS, False or Unknown. That
+    /// is never a value a lookup could miss.
     Null,
-    /// It gives a value of its own: True, a DEFAULT, an empty array or
-    /// object.
+    /// It gives a value of its own. That is True, a DEFAULT, or an empty
+    /// array or object.
     Value,
 }
 
@@ -89,27 +90,28 @@ pub enum OnError {
 pub struct JsonProbe<'a> {
     /// The operator.
     pub operator: JsonOperator,
-    /// The parsed path; none of JSON_CONTAINS.
+    /// The parsed path. None of JSON_CONTAINS.
     pub path: Option<&'a Path>,
     /// Each PASSING argument's name and whether it is FORMAT JSON, in
     /// the order of the call's arguments after the context item.
     pub passing: &'a [(String, bool)],
-    /// The returned type; none of JSON_EXISTS and JSON_CONTAINS.
+    /// The returned type. None of JSON_EXISTS and JSON_CONTAINS.
     pub returning: Option<&'a DataType>,
     /// What ON ERROR does.
     pub on_error: OnError,
-    /// Whether an empty result is the null value (NULL ON EMPTY); always
-    /// of JSON_EXISTS and JSON_CONTAINS.
+    /// Whether an empty result is the null value (NULL ON EMPTY). It always
+    /// is of JSON_EXISTS and JSON_CONTAINS.
     pub empty_null: bool,
 }
 
 impl JsonProbe<'_> {
     /// \[EXTENSION\] Whether a call is safe to key an index by (RULES.md
-    /// D15): no exception condition is raised, as ON ERROR is NULL, its
-    /// path reads no datetime of the session's time zone (`datetime()`,
-    /// `time_tz()`, `timestamp_tz()`), it returns no type with a time
-    /// zone, and every named variable has an argument. A DEFAULT ON ERROR
-    /// is safe only if its value casts, which its caller checks.
+    /// D15). It is if no exception condition is raised, because ON ERROR is
+    /// not ERROR. Its path must read no datetime of the session's time zone
+    /// (`datetime()`, `time_tz()`, `timestamp_tz()`), it must return no
+    /// type with a time zone, and every named variable must have an
+    /// argument. A DEFAULT ON ERROR is safe only if its value casts, which
+    /// its caller checks.
     pub fn index_safe(&self) -> bool {
         let caught = self.on_error != OnError::Raised;
         let names: Vec<&str> = self.passing.iter().map(|(name, _)| name.as_str()).collect();
@@ -118,9 +120,9 @@ impl JsonProbe<'_> {
     }
 
     /// Whether a lookup of the call finds every row it is true of, and
-    /// raises only where a scan would: its exception conditions give no
-    /// value but null, False or Unknown (`OnError::Null`), and every named
-    /// variable has an argument. Rows the index cannot read are found by
+    /// raises only where a scan would. It does if its exception conditions
+    /// give no value but null, False or Unknown (`OnError::Null`), and every
+    /// named variable has an argument. Rows the index cannot read are found by
     /// every probe (RULES.md D34).
     pub fn lookup_safe(&self) -> bool {
         let names: Vec<&str> = self.passing.iter().map(|(name, _)| name.as_str()).collect();
@@ -129,11 +131,11 @@ impl JsonProbe<'_> {
 }
 
 /// [ISO/IEC 9075-2:2023 §6.1] Whether `t` is a datetime type WITH TIME ZONE.
-fn zoned_type(t: &DataType) -> bool {
+pub(super) fn zoned_type(t: &DataType) -> bool {
     matches!(t, DataType::Time { zoned: true, .. } | DataType::Timestamp { zoned: true, .. })
 }
 
-/// \[DESIGN\] How deep the walk of a path goes: a parsed path nests no
+/// \[DESIGN\] How deep the walk of a path goes. A parsed path nests no
 /// deeper than its own bound (`json/path.rs`), so this never cuts one.
 const MOST_DEPTH: usize = 256;
 
@@ -216,9 +218,10 @@ mod tests {
         p.index_safe()
     }
 
-    /// Verifies: [EXTENSION] a JSON_VALUE call keys an index only with
-    /// NULL ON ERROR, a path reading no zoned datetime and a returned type
-    /// without a time zone. MC/DC: each condition alone makes it unsafe.
+    /// Verifies: [EXTENSION] a JSON_VALUE call keys an index only if ON
+    /// ERROR is not ERROR, its path reads no zoned datetime and its returned
+    /// type has no time zone. MC/DC is shown by each condition alone making
+    /// it unsafe.
     #[test]
     fn a_call_is_index_safe_only_without_errors_or_zones() {
         let plain = parse_path_now("lax $.a").unwrap();
@@ -258,11 +261,11 @@ mod tests {
         JsonCall::new(text, parse_path_now(text).unwrap(), vec![("v".to_owned(), false)], operation)
     }
 
-    /// Verifies: [EXTENSION] RULES.md D34, the probe of each operator:
-    /// JSON_EXISTS ERROR, FALSE, UNKNOWN and TRUE ON ERROR raise, give
-    /// null and give a value; JSON_VALUE's slots and JSON_QUERY's
-    /// behaviours do as written; only a call raising no error keys an
-    /// index, and JSON_QUERY's ON EMPTY is null only of NULL ON EMPTY.
+    /// Verifies: [EXTENSION] RULES.md D34, the probe of each operator.
+    /// JSON_EXISTS ERROR ON ERROR raises, FALSE and UNKNOWN give null, and
+    /// TRUE gives a value. JSON_VALUE's slots and JSON_QUERY's behaviours do
+    /// as written. Only a call raising no error keys an index, and
+    /// JSON_QUERY's ON EMPTY is null only of NULL ON EMPTY.
     #[test]
     fn each_operator_is_probed_as_its_behaviours_say() {
         use crate::json::{Quotes, Wrapper};
@@ -296,10 +299,10 @@ mod tests {
     }
 
     /// Verifies: [EXTENSION] RULES.md D15, a zoned datetime read anywhere
-    /// in a path makes a call unsafe to key an index: in a sign's or an
-    /// arithmetic's operand, a subscript and its range end, a filter's
+    /// in a path makes a call unsafe to key an index. It may be in a sign's
+    /// or an arithmetic's operand, a subscript and its range end, and a filter's
     /// EXISTS, LIKE_REGEX, comparison, STARTS WITH, IS UNKNOWN, NOT, AND
-    /// and OR; a path reading only plain items in each is safe.
+    /// and OR. A path reading only plain items in each is safe.
     #[test]
     fn a_zoned_datetime_anywhere_in_a_path_is_unsafe() {
         let zoned = [

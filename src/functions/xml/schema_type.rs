@@ -1,18 +1,19 @@
 //! The mapping of SQL data types to XML Schema data types [ISO/IEC
-//! 9075-14:2006 draft §9.5]: the type, restricted by facets, that XMLCAST
-//! casts an XML value as before it is an SQL value [§6.6 GR4e, GR4j].
+//! 9075-14:2006 draft §9.5]. This is the type, restricted by facets, that
+//! XMLCAST casts an XML value as before it is an SQL value [§6.6 GR4e,
+//! GR4j].
 //!
-//! \[DESIGN\] RULES.md D106: the implementation-defined choices of §9.5
-//! are those `functions/xml/cast.rs` states; a type's annotations
-//! [§9.5 GR8a vii and the like] are not made, nor written in XMLMAP's
-//! XML Schema documents. Two choices are new. \[GR8a ii\] The mapping of a character
+//! \[DESIGN\] RULES.md D106. The implementation-defined choices of §9.5
+//! are those `functions/xml/cast.rs` states. A type's annotations [§9.5
+//! GR8a vii and the like] are not made, nor written in XMLMAP's XML Schema
+//! documents. Two choices are new. \[GR8a ii\] The mapping of a character
 //! set to Unicode, CSM, is the identity, as turborel's strings are
-//! Unicode, so it is homomorphic and MAXCSL is N: CHARACTER(n) has the
-//! length n; of a length in OCTETS a character string has the maxLength n,
-//! as its characters are fewer than its octets. And the pattern of a time
-//! zone [GR8i ii, GR8k iii], printed `(+|-)`, is no regular expression,
-//! `+` being a metacharacter [Schema2 Appendix F \[10\]], so it is read as
-//! `(\+|-)`, a sign, which it names.
+//! Unicode. So it is homomorphic and MAXCSL is N. CHARACTER(n) has the
+//! length n. Of a length in OCTETS a character string has the maxLength n,
+//! as its characters are fewer than its octets. The pattern of a time zone
+//! [GR8i ii, GR8k iii], printed `(+|-)`, is no regular expression, `+`
+//! being a metacharacter [Schema2 Appendix F \[10\]]. So it is read as
+//! `(\+|-)`, the sign it names.
 //!
 //! The facets are derived once, by `xml_schema_facets`, for XMLCAST's
 //! type and for the text of the definitions an XML Schema document of
@@ -37,12 +38,12 @@ use crate::value::lob::LobKind;
 use crate::value::{CharUnits, DataType, Spelled};
 use crate::xml::{AtomicType, Facet, FacetSpec, SimpleType};
 
-/// [§9.5 GR8g ii] The pattern of a date: `\p{Nd}{4}-\p{Nd}{2}-\p{Nd}{2}`.
+/// [§9.5 GR8g ii] The pattern of a date, `\p{Nd}{4}-\p{Nd}{2}-\p{Nd}{2}`.
 const DATE: &str = "\\p{Nd}{4}-\\p{Nd}{2}-\\p{Nd}{2}";
 /// [§9.5 GR8h ii, GR8i iii] The pattern of a time of day.
 const TIME: &str = "\\p{Nd}{2}:\\p{Nd}{2}:\\p{Nd}{2}";
 /// [§9.5 GR8i ii, GR8k iii] TZ, the pattern of a time zone, its sign
-/// escaped as above.
+/// escaped as the module says.
 const TZ: &str = "(\\+|-)\\p{Nd}{2}:\\p{Nd}{2}";
 /// [§9.5 GR8l iii] The optional sign and P that begin an interval's
 /// pattern.
@@ -55,20 +56,21 @@ const FIELD_DIGITS: u8 = 2;
 const NINE: char = '9';
 
 /// [§9.5 GR8] The XML Schema type the SQL type `t` maps to, restricted by
-/// the facets §9.5 gives it: a character string's `xs:string` of its
-/// length or maxLength \[GR8a\]; a binary string's `xs:hexBinary`, or of
-/// BASE64 `encoding` `xs:base64Binary`, of its maxLength \[GR8b\]; NUMERIC's and
-/// DECIMAL's `xs:decimal` of its totalDigits and fractionDigits \[GR8c\];
-/// INTEGER's, SMALLINT's and BIGINT's `xs:integer` of its bounds \[GR8d\];
-/// an approximate number's `xs:float` or `xs:double` \[GR8e\]; BOOLEAN's
-/// `xs:boolean` \[GR8f\]; a datetime's `xs:date`, `xs:time` or
-/// `xs:dateTime` of its pattern [GR8g to GR8k]; an interval's duration of
-/// its pattern \[GR8l\]; none of another type.
+/// the facets §9.5 gives it. A character string's is `xs:string` of its
+/// length or maxLength \[GR8a\]. A binary string's is `xs:hexBinary`, or
+/// of BASE64 `encoding` `xs:base64Binary`, of its maxLength \[GR8b\].
+/// NUMERIC's and DECIMAL's is `xs:decimal` of its totalDigits and
+/// fractionDigits \[GR8c\]. INTEGER's, SMALLINT's and BIGINT's is
+/// `xs:integer` of its bounds \[GR8d\]. An approximate number's is
+/// `xs:float` or `xs:double` \[GR8e\], and BOOLEAN's `xs:boolean` \[GR8f\].
+/// A datetime's is `xs:date`, `xs:time` or `xs:dateTime` of its pattern
+/// \[GR8g to GR8k\]. An interval's is its duration of its pattern \[GR8l\].
+/// None of another type.
 ///
 /// # Errors
 ///
-/// None of the types it maps, whose facets are valid; as `restrict` does
-/// otherwise.
+/// None of the types it maps, whose facets are valid. Otherwise as
+/// `restrict` does.
 pub fn xml_schema_restriction(t: &DataType, encoding: BinaryEncoding) -> Result<Option<SimpleType>> {
     let Some((base, facets)) = xml_schema_facets(t, encoding) else { return Ok(None) };
     let specified: Vec<FacetSpec> = facets.into_iter().map(FacetSpec::new).collect();
@@ -119,8 +121,8 @@ pub fn xml_schema_facets(t: &DataType, encoding: BinaryEncoding) -> Option<(Atom
 }
 
 /// [§9.5 GR8h to GR8k] The pattern of a time or timestamp whose time of
-/// day ends `clock`: then `.` and S digits if S, its fractional seconds
-/// precision, is more than 0, and TZ if `zoned`.
+/// day ends `clock`. It is followed by `.` and S digits if S, its
+/// fractional seconds precision, is more than 0, and by TZ if `zoned`.
 fn clock(clock: &str, precision: u32, zoned: bool) -> String {
     let fraction = if precision > 0 { format!(".\\p{{Nd}}{{{precision}}}") } else { String::new() };
     let zone = if zoned { TZ } else { "" };
@@ -128,11 +130,11 @@ fn clock(clock: &str, precision: u32, zoned: bool) -> String {
 }
 
 /// [§9.5 GR8l ii, iii] The pattern of an interval of the qualifier `q`,
-/// read as the module says: `-?P`, then each field of `q` with its
-/// designator, T before the first of hours, minutes and seconds; the
-/// leading field of PLIT digits, its leading precision, the others of two;
-/// the seconds with a fraction of SLIT digits after `.` if the type has
-/// one.
+/// read as the module says. It is `-?P`, then each field of `q` with its
+/// designator, and T before the first of hours, minutes and seconds. The
+/// leading field has PLIT digits, its leading precision, and the others
+/// two. The seconds have a fraction of SLIT digits after `.` if the type
+/// has one.
 fn interval(q: Qualifier) -> String {
     let mut out = String::from(SIGNED);
     for field in q.fields() {
