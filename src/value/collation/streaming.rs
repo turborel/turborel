@@ -54,11 +54,14 @@ impl<'l> Side<'l> {
             let whole = self.at >= self.end;
             let text = utf8_prefix(&self.pending);
             let cut = if whole && text.len() == self.pending.len() { Some(text.len()) } else { c.collation.safe_cut(text) };
-            match cut.filter(|&n| n > 0 || whole) {
-                Some(n) => return self.weigh(c, n),
-                None if self.pending.len() >= MOST_WINDOW => return Err(no_cut(c)),
-                None if whole => return Err(broken("a character large object's octets are not UTF-8")),
-                None => {}
+            if let Some(n) = cut.filter(|&n| n > 0 || whole) {
+                return self.weigh(c, n);
+            }
+            if self.pending.len() >= MOST_WINDOW {
+                return Err(no_cut(c));
+            }
+            if whole {
+                return Err(broken("a character large object's octets are not UTF-8"));
             }
         }
     }

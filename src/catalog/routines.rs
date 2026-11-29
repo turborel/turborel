@@ -230,8 +230,7 @@ impl SqlRoutineDesc {
     /// identifier it enables or to PUBLIC \[§4.42.4\]. Its owner holds it by
     /// the grant of `_SYSTEM` its definition made.
     pub fn execute_of(&self, who: Who<'_>) -> (bool, bool) {
-        let granted = self.execute.iter().filter(|u| who.holds(u.grantee.as_deref()));
-        granted.fold((false, false), |(_, grantable), u| (true, grantable || u.grantable))
+        super::domains::granted(&self.execute, who)
     }
 
     /// \[EXTENSION\] Whether `who` holds DEBUG on it, and whether

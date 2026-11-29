@@ -116,9 +116,9 @@ impl Reorder {
     /// Where primary `p` now is.
     pub(super) fn primary(&self, p: u16) -> u16 {
         let at = self.moved.partition_point(|m| m.last < p);
-        match self.moved.get(at) {
-            Some(m) if m.first <= p => p.wrapping_sub(m.first).wrapping_add(m.to),
-            _ => p,
+        match self.moved.get(at).filter(|m| m.first <= p) {
+            Some(m) => p.wrapping_sub(m.first).wrapping_add(m.to),
+            None => p,
         }
     }
 }
