@@ -112,8 +112,8 @@ pub(super) type Written<'a> = (Vec<(String, Typed)>, Option<(&'a str, &'a str)>)
 
 /// Of an edge of `e` and its endpoints `ep` that joins the vertices
 /// `src` and `dst` identify. It gives its select list and its FROM and
-/// WHERE, and adds the endpoint columns to `names` and the identities to
-/// `values`.
+/// WHERE, and the parameters of `values`. It adds the endpoint columns to
+/// `names` and the identities to `values`.
 ///
 /// # Errors
 ///
@@ -124,10 +124,10 @@ fn edge_source(
     (graph, e, ep): (&Graph, &ElementTableDesc, &Endpoints),
     (names, values): (&mut Vec<String>, &mut Vec<Typed>),
     ((src, dst), closed): ((&str, &str), bool),
-) -> Result<(String, String)> {
+) -> Result<(String, String, Params)> {
     let n = values.len();
     values.extend([id_value(src), id_value(dst)]);
-    let (_, written) = params(values);
+    let (p, written) = params(values);
     let mut selected: Vec<String> = written.iter().take(n).cloned().collect();
     let (mut from, mut wheres) = (Vec::new(), Vec::new());
     for (q, end, id) in [("\"$s\"", &ep.source, src), ("\"$d\"", &ep.destination, dst)] {
@@ -141,7 +141,7 @@ fn edge_source(
         let param = written.get(n.saturating_add(wheres.len())).cloned().unwrap_or_default();
         wheres.push(s.keyed(v, q, &param)?);
     }
-    Ok((selected.join(", "), format!("{} WHERE {}", from.join(", "), wheres.join(" AND "))))
+    Ok((selected.join(", "), format!("{} WHERE {}", from.join(", "), wheres.join(" AND ")), p))
 }
 
 /// Whether `e` is over a node or edge table (§4.2).
@@ -211,21 +211,20 @@ impl Session {
         let mut names: Vec<String> = cols.iter().map(|(c, _)| identifier(c)).collect();
         let mut values: Vec<Typed> = cols.iter().map(|(_, v)| v.clone()).collect();
         let table = qualified_identifier(&e.table);
-        let sql = if let (Some(ends), Some(ep)) = (ends, &e.endpoints) {
-            let (selected, from) = edge_source(self, (graph, e, ep), (&mut names, &mut values), (ends, g.is_some()))?;
-            format!("INSERT INTO {table} ({}) SELECT {selected} FROM {from}", names.join(", "))
+        let (sql, mut p) = if let (Some(ends), Some(ep)) = (ends, &e.endpoints) {
+            let (selected, from, p) = edge_source(self, (graph, e, ep), (&mut names, &mut values), (ends, g.is_some()))?;
+            (format!("INSERT INTO {table} ({}) SELECT {selected} FROM {from}", names.join(", ")), p)
         } else {
-            let (_, written) = params(&values);
-            format!("INSERT INTO {table} ({}) VALUES ({})", names.join(", "), written.join(", "))
+            let (p, written) = params(&values);
+            (format!("INSERT INTO {table} ({}) VALUES ({})", names.join(", "), written.join(", ")), p)
         };
-        self.write(&sql, &values)?;
+        self.execute(&sql, &mut p).map(|_| ())?;
         if keyed {
             return Ok(e.key.iter().filter_map(|k| cols.iter().find(|(c, _)| c == k).map(|(_, v)| v.clone())).collect());
         }
         // The node or edge table drew its key (§4.2). The INSERT tells
         // which, so no other row of the same values is taken for it.
-        let drawn = self.drawn_identities().into_iter().next();
-        drawn
+        self.first_drawn_identity()
             .map(|v| vec![(v, id_type())])
             .ok_or_else(|| SqlError::new(Code::Data, format!("[EXTENSION] the row inserted into {} drew no identity", e.alias)))
     }
