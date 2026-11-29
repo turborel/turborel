@@ -124,7 +124,7 @@ pub(super) fn shown(e: Expr, from: DataType, now: Clocked<'_>) -> Expr {
 /// in one WITH TIME ZONE, is of the session's displacement, `now`'s, which
 /// it implies. Any other is as it is.
 pub(super) fn stored(e: Expr, from: DataType, to: &DataType, now: Clocked<'_>) -> Expr {
-    if takes_zone(&from.clone(), to) { shown(e, from, now) } else { e }
+    if takes_zone(&from, to) { shown(e, from, now) } else { e }
 }
 
 /// Whether a value of `from`, stored in a column of `to`, takes the
