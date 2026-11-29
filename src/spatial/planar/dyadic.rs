@@ -7,11 +7,10 @@
 
 use std::cmp::Ordering;
 
-/// IEEE 754 binary64 layout, with 52 fraction bits, 11 exponent bits and
-/// a sign.
-const FRACTION_BITS: u32 = 52;
+use crate::geometry::{EXPONENT_MASK, FRACTION_BITS};
+
+/// The fraction field of the IEEE 754 binary64 layout.
 const FRACTION_MASK: u64 = 0x000f_ffff_ffff_ffff;
-const EXPONENT_MASK: u64 = 0x7ff;
 const SIGN_SHIFT: u32 = 63;
 /// The unbiased exponent of the least subnormal's unit, 2^-1074.
 const LEAST_EXPONENT: i32 = -1074;
