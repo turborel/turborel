@@ -1,5 +1,5 @@
 //! Unit tests of a load's group given by column (`records.rs`,
-//! `stamped.rs`, `loaded.rs`, RULES.md D1148): it reads back as the rows,
+//! `stamped.rs`, `loaded.rs`, RULES.md D1148). It reads back as the rows,
 //! and its extent is the one of the same rows given as rows.
 
 use super::*;
@@ -20,8 +20,8 @@ fn segmented() -> TableFiles {
     TableFiles::new(pool, file, Arc::new(MemoryLog::new())).segmented(Arc::new(place))
 }
 
-/// Row `n`: a key of fifty, every ninth null, so sorted by it rows tie
-/// and nulls sort high, and a text of its own.
+/// Row `n`, with a key of fifty values, null in every ninth row, so sorted
+/// by it rows tie and nulls sort high, and a text of its own.
 fn tied(n: i128) -> Row {
     let k = if n % 9 == 4 { Value::Null } else { Value::Exact(Decimal::new(n % 50, 0)) };
     vec![k, Value::Char(format!("v{n}").into())]
@@ -47,9 +47,9 @@ fn columns_of(rows: &[Row]) -> Vec<Records> {
 }
 
 /// A table of files of its own, loading straight to groups of 2048 rows,
-/// sorted by its key if `sorted`, `rows` written by transaction 10 as one
-/// group, of their records if `by_records`, as an extent if `whole`: the
-/// table and what the load gave back.
+/// sorted by its key if `sorted`. Transaction 10 writes `rows` as one
+/// group, of their records if `by_records`, as an extent if `whole`. Gives
+/// the table and what the load gave back.
 fn loaded(rows: &[Row], (sorted, by_records, whole): (bool, bool, bool)) -> (Arc<RowTable>, Loaded) {
     let mut options = options(0);
     if let Some(columns) = options.columns.as_mut() {
@@ -71,12 +71,11 @@ fn read(table: &Arc<RowTable>) -> Vec<(RowId, String)> {
     all
 }
 
-/// Verifies: [DESIGN] RULES.md D1148, D1145, D1146: a load's group given
-/// by column reads back as its rows, each by its id, its ids those of the
-/// rows in order; its extent is the extent of the same rows given as
-/// rows, byte for byte, sorted by a column of ties and nulls or not; and
-/// a group written to pages, not whole, gives no extent and reads back
-/// alike.
+/// Verifies: [DESIGN] RULES.md D1148, D1145, D1146, a load's group given by
+/// column. It reads back as its rows, each by its id, its ids those of the
+/// rows in order. Its extent is the extent of the same rows given as rows,
+/// byte for byte, sorted by a column of ties and nulls or not. A group
+/// written to pages, not whole, gives no extent and reads back alike.
 #[test]
 fn a_group_of_records_reads_back_and_is_logged_as_its_rows() {
     let rows: Vec<Row> = (0..2000).map(tied).collect();
@@ -95,9 +94,9 @@ fn a_group_of_records_reads_back_and_is_logged_as_its_rows() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1148, R-ERR-2: columns given that are not
-/// one of each column of the table are refused with SQLCODE -910; a
-/// transaction not loading straight to groups is given none.
+/// Verifies: [DESIGN] RULES.md D1148, R-ERR-2, records refused. Columns
+/// given that are not one of each column of the table are refused with
+/// SQLCODE -910. A transaction not loading straight to groups is given none.
 #[test]
 fn records_not_of_the_table_are_refused() {
     let rows: Vec<Row> = (0..10).map(tied).collect();

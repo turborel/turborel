@@ -3,10 +3,10 @@
 //!
 //! \[DESIGN\] (RULES.md D1314) A reader that passes over every group
 //! once for every column, as the listing of a table's bytes does, holds
-//! none of the headers it reads (`group_passed`). Read for every column a
-//! header is many times one a scan holds, and a table's together may pass
-//! the cache's bound, so held they would take the place of the headers
-//! the scans read again and again.
+//! none of the headers it reads (`group_passed`). A header read for every
+//! column is many times the size of one a scan holds, and a table's headers
+//! together may pass the cache's bound. If held, they would push out the
+//! headers the scans read again and again.
 
 use std::sync::Arc;
 
@@ -17,9 +17,9 @@ use crate::error::Result;
 
 impl RowTable {
     /// The group of `entry`, read for the columns `wanted`, or for every
-    /// column if none is given (RULES.md D1173): its header as held if it
-    /// was read for them, else read for them and those it was read for,
-    /// and held in its place.
+    /// column if none is given (RULES.md D1173). Its header is taken as held
+    /// if it was read for them. Else it is read for them and for those it was
+    /// read for, and held in its place.
     ///
     /// # Errors
     ///
@@ -41,9 +41,9 @@ impl RowTable {
 
     /// \[DESIGN\] (RULES.md D1314) The group of `entry` with every
     /// column's chunks, for a reader that passes over the table once. Its
-    /// header as held if it was read for every column, not counted as a
-    /// read of it, else read and not held, so the cache holds after the
-    /// pass what it held before it.
+    /// header is taken as held if it was read for every column, and that is
+    /// not counted as a read of it. Else it is read and not held, so the
+    /// cache holds after the pass what it held before it.
     ///
     /// # Errors
     ///

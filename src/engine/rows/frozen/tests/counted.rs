@@ -16,8 +16,8 @@ fn batched(table: &Arc<RowTable>, tx: TxId) -> u64 {
     u64::try_from(rows).unwrap()
 }
 
-/// Whether `table`'s count is the scan's for each of `readers`, the shadow
-/// bits trusted and not.
+/// Asserts that `table`'s count is the scan's for each of `readers`, the
+/// shadow bits trusted and not.
 fn counts_as_scanned(table: &Arc<RowTable>, readers: &[TxId]) {
     for trusted in [true, false] {
         table.trust_shadow_bits(trusted);
@@ -28,13 +28,13 @@ fn counts_as_scanned(table: &Arc<RowTable>, readers: &[TxId]) {
     table.trust_shadow_bits(true);
 }
 
-/// Verifies: [DESIGN] RULES.md D1180, D29: a table that holds groups is
-/// counted as its scan reads it, for every reader: its frozen rows; a
-/// transaction's own updates and deletions of frozen rows, and its
-/// inserts; another's uncommitted ones, counted by no other reader; a
-/// commit after an open reader's snapshot, not counted by it; groups
-/// sorted by a column, whose row ids are not in order; and the rows of
-/// the tree past the groups.
+/// Verifies: [DESIGN] RULES.md D1180, D29, a table that holds groups
+/// counted as its scan reads it, for every reader. That holds of its frozen
+/// rows, of a transaction's own updates and deletions of frozen rows and
+/// its inserts, and of another's uncommitted ones, counted by no other
+/// reader. It holds of a commit after an open reader's snapshot, not
+/// counted by it, of groups sorted by a column, whose row ids are not in
+/// order, and of the rows of the tree past the groups.
 #[test]
 fn a_grouped_count_is_the_scans_for_every_reader() {
     for sorted in [false, true] {
@@ -75,10 +75,10 @@ fn a_grouped_count_is_the_scans_for_every_reader() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1180, D31: a count begun before a freeze
-/// counts each row once, of the directory it took, the frozen rows'
-/// entries kept for it; and a table that no longer freezes rows but
-/// still holds groups is counted from them too.
+/// Verifies: [DESIGN] RULES.md D1180, D31, a count under a freeze. A count
+/// begun before a freeze counts each row once, of the directory it took,
+/// the frozen rows' entries kept for it. A table that no longer freezes
+/// rows but still holds groups is counted from them too.
 #[test]
 fn a_grouped_count_misses_no_row_frozen_as_it_counts() {
     let (_, files) = files();
@@ -94,10 +94,10 @@ fn a_grouped_count_misses_no_row_frozen_as_it_counts() {
     assert_eq!(counted(&table, NO_TRANSACTION), 5000, "groups held, no longer freezing");
 }
 
-/// Verifies: [DESIGN] RULES.md D1180, D29, serializable reads: a count of
+/// Verifies: [DESIGN] RULES.md D1180, D29, serializable reads. A count of
 /// a table that holds groups counts as reading the whole table, so a
 /// transaction that counted and writes is refused (SQLCODE -911) once
-/// another committed an insert meanwhile; a count never read notes no
+/// another committed an insert meanwhile. A count never read notes no
 /// read.
 #[test]
 fn a_grouped_count_conflicts_with_an_insert_as_a_scan_does() {
@@ -119,8 +119,8 @@ fn a_grouped_count_conflicts_with_an_insert_as_a_scan_does() {
     table.validate(unread, 4).unwrap();
 }
 
-/// Of `table`'s pieces for `tx` of column 0: the rows given whole, with
-/// the bounds of each piece given whole, and the rows given by batch.
+/// Of `table`'s pieces for `tx` of column 0, the rows given whole, the
+/// bounds of each piece given whole, and the rows given by batch.
 fn pieces(table: &Arc<RowTable>, tx: TxId) -> (u64, Vec<String>, usize) {
     let (mut whole, mut bounds, mut batched) = (0_u64, Vec::new(), 0_usize);
     for piece in Arc::clone(table).summarized(tx, &[0]).unwrap() {
@@ -136,11 +136,11 @@ fn pieces(table: &Arc<RowTable>, tx: TxId) -> (u64, Vec<String>, usize) {
     (whole, bounds, batched)
 }
 
-/// Verifies: [DESIGN] RULES.md D1181: a group the tree has no entry over
-/// is given whole, its rows and its column's nulls and bounds; one a
-/// deletion shadows is given by batch, as the scan reads it, and so are
-/// the rows past the groups, so every row is given once; a table of the
-/// row store summarizes nothing.
+/// Verifies: [DESIGN] RULES.md D1181, groups summarized. A group the tree
+/// has no entry over is given whole, by its rows and its column's nulls and
+/// bounds. One a deletion shadows is given by batch, as the scan reads it,
+/// and so are the rows past the groups, so every row is given once. A table
+/// of the row store summarizes nothing.
 #[test]
 fn a_group_no_entry_shadows_is_given_whole() {
     let (_, files) = files();

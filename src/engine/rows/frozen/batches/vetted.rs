@@ -1,7 +1,7 @@
 //! \[DESIGN\] (RULES.md D1266) A column store table's batches, each with
-//! what its scan judged of it (`storage::Vetted`): of a batch of frozen
-//! rows, what `run.rs` noted as it made the batch; of a batch of the
-//! tree's rows, nothing, as the scan judges no conjunct of them
+//! what its scan judged of it (`storage::Vetted`). A batch of frozen rows
+//! carries what `run.rs` noted as it made the batch. A batch of the tree's
+//! rows carries nothing, as the scan judges no conjunct of them
 //! (`Batched::delta_record`).
 
 use super::Batched;

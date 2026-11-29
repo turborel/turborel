@@ -1,9 +1,9 @@
-//! \[DESIGN\] A frozen row read by its id (RULES.md D31, D1091): its
-//! group found in the directory, its header as its entry holds it
-//! (`columns/cache.rs`), its place in the group, and then of each column
-//! asked for the one chunk that holds the row, found by halving, and the
-//! one value read of it. Nothing of the other columns is read, and a
-//! read of listed columns makes no row of the table's width.
+//! \[DESIGN\] A frozen row read by its id (RULES.md D31, D1091). Its group
+//! is found in the directory, and its header is taken as its entry holds it
+//! (`columns/cache.rs`). Its place in the group is found next. Then, of each
+//! column asked for, the one chunk that holds the row is found by halving,
+//! and the one value is read of it. Nothing of the other columns is read,
+//! and a read of listed columns makes no row of the table's width.
 
 use super::Directory;
 use crate::engine::rows::RowTable;
@@ -36,8 +36,8 @@ impl RowTable {
     }
 
     /// Appends to `out` the frozen values of `columns` of row `id`, in
-    /// their order, if a group `reader` sees holds it: whether one does,
-    /// `out` as it was if not, or if a value cannot be read.
+    /// their order, if a group `reader` sees holds it. Gives whether one
+    /// does. If none does, or a value cannot be read, `out` is left as it was.
     pub(in crate::engine::rows) fn frozen_listed(&self, (id, columns): (RowId, &[usize]), reader: Reader, out: &mut Row) -> Result<bool> {
         let directory = self.frozen.directory()?;
         let seen = |e: &&std::sync::Arc<super::Entry>| e.stamp() == 0 || reader.sees(self.group_maker(e));

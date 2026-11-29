@@ -4,11 +4,11 @@
 use super::*;
 
 /// Verifies: [DESIGN] RULES.md D31, zone maps of a table of the column
-/// store: a frozen row updated in a column other than the one a scan's
+/// store. A frozen row updated in a column other than the one a scan's
 /// condition reads is held by its zone in that column too, though the
-/// zone, of the tree's rows alone, did not hold the value it kept, so a
+/// zone, of the tree's rows alone, did not hold the value it kept. So a
 /// scan told the condition reads the zone, and the row. A regression test
-/// (R-TEST-7): it fails if a write takes the value a frozen row keeps as
+/// (R-TEST-7) that fails if a write takes the value a frozen row keeps as
 /// lying within its zone's bounds.
 #[test]
 fn a_frozen_row_changed_is_held_by_its_zone_in_the_columns_it_keeps() {

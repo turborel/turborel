@@ -5,12 +5,12 @@
 //! (`columns/scan/lengths.rs`) and gives the column late, as its rows'
 //! places (`late.rs`), with those lengths beside them. A run it judged
 //! by its lengths (`columns/judged/lengths.rs`) gives the lengths taken
-//! then (`Prepared::take_lengths`). No text is made,
-//! and the column is not decoded unless a reader asks for its values
-//! after all, which then reads what the scan would have decoded.
+//! then (`Prepared::take_lengths`). No text is made, and the column is not
+//! decoded unless a reader asks for its values after all, which then reads
+//! what the scan would have decoded.
 //!
-//! A column that cannot be measured is given as it was before: one of
-//! another type, as a CHARACTER value is padded as it is read, or one a
+//! A column that cannot be measured is given as it would be otherwise. That
+//! is one of another type, as a CHARACTER value is padded as it is read, or one a
 //! chunk of which holds no length the scan can read. The tree's rows
 //! and a table that freezes none give their text, which the reader
 //! measures itself.
@@ -24,8 +24,8 @@ use crate::storage::{Column, Late, LateSource};
 use crate::value::DataType;
 
 /// Column `c`, of type `t`, of the rows at `places` of `group`,
-/// ascending, measured: late, decoded of `source` if it ever is, with
-/// the octet length of each row's value. None if the group gives no
+/// ascending, measured. It is late, decoded of `source` if it ever is,
+/// with the octet length of each row's value. None if the group gives no
 /// late column, the column has no type or it cannot be measured.
 ///
 /// # Errors

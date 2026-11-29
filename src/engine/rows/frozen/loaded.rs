@@ -1,7 +1,7 @@
 //! \[DESIGN\] A load's groups written straight to their segment (RULES.md
 //! D1146). Each group a load makes is framed in memory as an extent
 //! (`group/sink.rs`), appended to the segment its stream holds, and given
-//! back to the load whole, the same buffer, for its log record: so the
+//! back to the load whole, the same buffer, for its log record. So the
 //! group's bytes are written to the segment and to the log, and copied for
 //! neither. The log carries them because a standby, and a recovery to a
 //! point in time from the archive, has only the log to make the group from.
@@ -32,20 +32,21 @@ use crate::storage::RowId;
 use crate::sync::{lock_builtin, read};
 use crate::txn::TxId;
 
-/// \[DESIGN\] The most bytes of an extent: half the longest block of the
-/// log (`DEFAULT_MAX_BLOCK`), so its record, the extent and a head of a few
+/// \[DESIGN\] The most bytes of an extent, half the longest block of the
+/// log (`DEFAULT_MAX_BLOCK`). So its record, the extent and a head of a few
 /// dozen bytes, is one block whatever the log's own limit was set to above
 /// that half. A group past it, of a table of rows of some 500 bytes and
 /// more at 65,536 rows a group, is written to pages and logged as rows.
 const EXTENT_MOST: u32 = DEFAULT_MAX_BLOCK >> 1;
 
-/// A group written as an extent: the group, its entry's summary, its
-/// segment, and the extent's bytes and their charge to the budget.
+/// A group written as an extent. It holds the group, its entry's summary,
+/// its segment, and the extent's bytes and their charge to the budget.
 pub(super) type Made = (Group, Summary, Arc<Segment>, (Vec<u8>, Option<Reservation>));
 
 impl RowTable {
     /// The segment `tx`'s stream appends to, taken as its first group is
-    /// written; none if the table has no segments.
+    /// written, or again once the one it holds is full. None if the table
+    /// has no segments.
     fn stream_segment(&self, tx: TxId, bytes: u64) -> Result<Option<Arc<Segment>>> {
         let mut streams = lock_builtin(&self.frozen.loads.streams);
         let held = streams.iter().position(|(by, _)| *by == tx);
@@ -74,8 +75,8 @@ impl RowTable {
     }
 
     /// Writes the group of `batch`, given `ids`, sorted as `columns` says,
-    /// as an extent, appended to `tx`'s segment: the group, its entry's
-    /// summary and the extent; none if the table has no segments.
+    /// as an extent appended to `tx`'s segment. None if the table has no
+    /// segments, or the extent is too long for one record of the log.
     pub(super) fn extent_from(&self, tx: TxId, (ids, batch): (Vec<RowId>, Batch<'_>), columns: &Columns) -> Result<Option<Made>> {
         let Some((place, _)) = self.frozen.extents.placed() else { return Ok(None) };
         let sink = Sink::new(place.hash())?;
@@ -95,13 +96,13 @@ impl RowTable {
     }
 
     /// Redoes a committed load's group, `extent` as its record holds it,
-    /// of rows from `first`: appended to a segment of the table, and put in
-    /// its directory committed before every snapshot, unless a group of
-    /// its range is there.
+    /// of rows from `first`. It is appended to a segment of the table, and
+    /// put in its directory committed before every snapshot, unless a group
+    /// of its range is there. A table of no segments writes it to pages.
     ///
     /// # Errors
     ///
-    /// SQLCODE -916 if the extent is not whole; as appending it and
+    /// SQLCODE -916 if the extent is not whole, and as appending it and
     /// storing the directory.
     pub(in crate::engine::rows) fn redo_extent(&self, first: RowId, extent: &[u8]) -> Result<()> {
         let hashes = self.frozen.extents.placed().map_or_else(crate::hash::builtin, |(p, _)| p.hashes());
@@ -128,9 +129,10 @@ impl RowTable {
     }
 
     /// Redoes the group of `extent`, checksummed with `hash`, its header at
-    /// `header`, on pages of the pool, as a table of no segments, of a
-    /// database in memory following one on disk, keeps its groups: read
-    /// from the extent held in memory a while, and written again.
+    /// `header`, on pages of the pool. A table of no segments keeps its
+    /// groups so, as a database in memory following one on disk does. The
+    /// group is read from the extent held in memory a while, and written
+    /// again.
     fn redo_on_pages(&self, extent: &[u8], hash: Arc<dyn HashFunction>, header: PageId) -> Result<()> {
         let (ids, rows) = self.held_rows(extent, hash, header)?;
         let columns = (*read(&self.frozen.columns)?).unwrap_or_default();
@@ -141,7 +143,8 @@ impl RowTable {
     }
 
     /// The ids and rows of the group of `extent`, checksummed with `hash`,
-    /// its header at `header`: read from the extent held in memory a while.
+    /// its header at `header`. They are read from the extent held in memory
+    /// a while.
     fn held_rows(&self, extent: &[u8], hash: Arc<dyn HashFunction>, header: PageId) -> Result<(Vec<RowId>, Vec<crate::storage::Row>)> {
         let fs = MemoryFileSystem::new();
         let path = std::path::Path::new("/extent");
@@ -155,8 +158,8 @@ impl RowTable {
         Ok((ids, rows(&group, &held, types, &all, (0, group.rows))?))
     }
 
-    /// \[DESIGN\] RULES.md D1235: the rows of the group of `extent`, a
-    /// load's log record's, each with its id (`Loading::extent_rows`).
+    /// \[DESIGN\] The rows of the group of `extent`, a load's log record's,
+    /// each with its id (`Loading::extent_rows`, RULES.md D1235).
     pub(in crate::engine::rows) fn rows_of_extent(&self, extent: &[u8]) -> Result<Vec<(RowId, crate::storage::Row)>> {
         let hashes = self.frozen.extents.placed().map_or_else(crate::hash::builtin, |(p, _)| p.hashes());
         let (head, hash) = head_any(&hashes, extent)?;
