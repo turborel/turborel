@@ -21,7 +21,7 @@ use std::sync::Arc;
 use super::super::defaults::default_row;
 use super::super::generated::{Generating, Inserted, check_override};
 use super::super::prepared::Key;
-use super::super::{Session, State};
+use super::super::{Session, State, api};
 use super::{INSERT_RULES, InsertInto, Target, object_columns};
 use crate::ast::InsertStatement;
 use crate::binder::{self, ViewCheck, qualify};
@@ -189,7 +189,12 @@ fn resolved(st: &State, into: &InsertInto<'_>, (user, schema): (Principal<'_>, &
     let needed = Actions { insert: object.iter().copied().collect(), ..Actions::default() };
     binder::require(st, user.cell, desc, &needed, rules.privilege).or_at(into.table.at)?;
     // [X3.135-1986 §8.7 GR1a] The candidate row is one of the base table.
-    let object: Vec<usize> = object.iter().filter_map(|&i| target.map.get(i).copied()).collect();
+    // Each column of an updatable view is a column of it.
+    let object: Vec<usize> = object
+        .iter()
+        .map(|&i| target.map.get(i).copied())
+        .collect::<Option<_>>()
+        .ok_or_else(|| api(format!("[DESIGN] a column of {name} is no column of the table under it")))?;
     Ok(Resolved { name: target.base.name.clone(), base: Arc::new(target.base), object, checks: target.checks })
 }
 
