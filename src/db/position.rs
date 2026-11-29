@@ -123,7 +123,7 @@ impl Found {
 /// before it \[GR5b iii\].
 fn absolute(places: &mut dyn Places, j: i128) -> Result<Found> {
     if j > 0 {
-        return forward(places, 0, j.unsigned_abs(), Position::After);
+        return forward(places, 0, j.unsigned_abs());
     }
     if j < 0 {
         let end = places.count()?;
@@ -142,7 +142,7 @@ fn relative(places: &mut dyn Places, at: Position, j: i128) -> Result<Found> {
             Position::On(i) => i.saturating_add(1),
             Position::After => return Ok(Found::Missing(Position::After)),
         };
-        return forward(places, from, j.unsigned_abs(), Position::After);
+        return forward(places, from, j.unsigned_abs());
     }
     if j < 0 {
         let end = match at {
@@ -163,13 +163,13 @@ fn relative(places: &mut dyn Places, at: Position, j: i128) -> Result<Found> {
 }
 
 /// The `k`-th row at or after place `from`. If there is none the cursor
-/// is left at `past`.
-fn forward(places: &mut dyn Places, from: usize, k: u128, past: Position) -> Result<Found> {
+/// is left after the last.
+fn forward(places: &mut dyn Places, from: usize, k: u128) -> Result<Found> {
     let mut seen = 0_u128;
     let mut i = from;
     loop {
         match places.at(i)? {
-            Slot::End => return Ok(Found::Missing(past)),
+            Slot::End => return Ok(Found::Missing(Position::After)),
             Slot::Gone => {}
             Slot::Row => {
                 seen = seen.saturating_add(1);
