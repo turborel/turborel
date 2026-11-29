@@ -22962,9 +22962,9 @@ A sort over a column store table that FETCH FIRST asks for a count of
 rows, ONLY, is a part (`physical/parallel.rs`, `Asked::under`), as
 it is over the row store. The planner knows it by the limit above it,
 through what the limit tells a sort through, a projection that raises
-nothing or an analyzed plan's count. A whole sort of one, one under OFFSET alone, WITH TIES or of a
-percentage stays on the statement's thread. A part's pipeline
-read by such a sort of few rows, whose batches hold every column, is
+nothing or an analyzed plan's count. A whole sort of one, one under
+OFFSET alone, WITH TIES or of a percentage stays on the statement's
+thread. A part's pipeline read by such a sort of few rows, whose batches hold every column, is
 told what the serial stream is told (`Pipeline::topped`,
 `parallel/sorted.rs`). Each branch's scan is told the bound through its
 steps as `Deferred` carries it, by a split told one conjunct more
