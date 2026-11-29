@@ -21,6 +21,7 @@ use crate::engine::key::{anchor, decode_front, encode_key};
 use crate::error::{Code, Result, SqlError};
 use crate::graph::adjacency::Direction;
 use crate::index::Key;
+use crate::index::key::after;
 use crate::storage::RowId;
 use crate::value::{DataType, Value};
 
@@ -159,17 +160,7 @@ pub fn degree_prefix<'a>(record: &'a [u8], layout: &Layout) -> Result<&'a [u8]> 
 /// The bounds of the keys beginning with `prefix`, from it to the least key
 /// after every key it begins.
 pub fn within(prefix: &[u8]) -> (Bound<Vec<u8>>, Bound<Vec<u8>>) {
-    let upper = match prefix.iter().rposition(|&b| b < u8::MAX) {
-        Some(at) => {
-            let mut next = prefix.get(..=at).unwrap_or_default().to_vec();
-            if let Some(last) = next.last_mut() {
-                *last = last.saturating_add(1);
-            }
-            Bound::Excluded(next)
-        }
-        None => Bound::Unbounded,
-    };
-    (Bound::Included(prefix.to_vec()), upper)
+    (Bound::Included(prefix.to_vec()), after(prefix))
 }
 
 /// The bytes of `values`, of columns of `types`, as a prefix of keys, and

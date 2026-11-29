@@ -16,8 +16,6 @@
 //! ORDPATH:  the ordinals of its components, then 0
 //! ```
 
-use std::ops::Bound;
-
 use super::Method;
 use crate::error::{Code, Result, SqlError};
 use crate::storage::RowId;
@@ -390,16 +388,7 @@ impl<'a> Cursor<'a> {
     }
 }
 
-/// The least key after every key beginning with `prefix`. It is unbounded
-/// if every octet is FF, when no key comes after.
-pub(super) fn after(prefix: &[u8]) -> Bound<Vec<u8>> {
-    let Some(at) = prefix.iter().rposition(|&b| b < u8::MAX) else { return Bound::Unbounded };
-    let mut next = prefix.get(..=at).unwrap_or_default().to_vec();
-    if let Some(last) = next.last_mut() {
-        *last = last.saturating_add(1);
-    }
-    Bound::Excluded(next)
-}
+pub(super) use crate::index::key::after;
 
 /// The count an entry's value holds, one if it is empty, as most are.
 pub(super) fn count_of(value: &[u8]) -> Result<u32> {

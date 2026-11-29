@@ -6,17 +6,7 @@ use std::ops::Bound;
 use super::BLinkIndex;
 use crate::error::Result;
 
-/// The least key after every key beginning with `prefix`. It is `prefix`
-/// with its last byte below 0xFF raised by one and the bytes after it
-/// dropped. It is unbounded if every byte is 0xFF, when no key comes after.
-pub(super) fn after(prefix: &[u8]) -> Bound<Vec<u8>> {
-    let Some(at) = prefix.iter().rposition(|&b| b < u8::MAX) else { return Bound::Unbounded };
-    let mut next = prefix.get(..=at).unwrap_or_default().to_vec();
-    if let Some(last) = next.last_mut() {
-        *last = last.saturating_add(1);
-    }
-    Bound::Excluded(next)
-}
+pub(super) use crate::index::key::after;
 
 /// The keys beginning with `prefix`, each checked if `checked`.
 pub(super) fn within(prefix: Vec<u8>, checked: bool) -> Range {

@@ -1,5 +1,7 @@
 //! Tests of the byte forms of an XML index's keys.
 
+use std::ops::Bound;
+
 use super::*;
 use crate::index::xml::{Method, VALUE_PREFIX_BYTES};
 
