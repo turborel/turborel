@@ -91,7 +91,7 @@ impl RowTable {
         } else {
             let ids = group.row_ids(&pages)?;
             for (from, to) in kept_runs(&ids, &|id| chosen.is_none_or(|c| c.holds(id))) {
-                let span = (place(u64::try_from(from).unwrap_or(u64::MAX))?, u32::try_from(to).unwrap_or(u32::MAX));
+                let span = (place(u64::try_from(from).unwrap_or(u64::MAX))?, place(u64::try_from(to).unwrap_or(u64::MAX))?);
                 spans.push((span, ids.get(from..to).unwrap_or_default().to_vec()));
             }
         }
