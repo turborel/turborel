@@ -10,8 +10,8 @@
 
 use turborel::db::{Database, Session};
 
-/// The tables each test starts with, in schema A. S is stock by warehouse
-/// and item, D districts with their next order number, O orders, and L
+/// The tables each test starts with, in schema A. S is stock by depot
+/// and item, D areas with their next order number, O orders, and L
 /// order lines. N is a log with an identity, a default and a generated
 /// column.
 const TABLES: &str = "CREATE SCHEMA AUTHORIZATION A
@@ -136,11 +136,11 @@ pub(crate) fn same(setup: &[&str], script: &[&str]) -> Vec<String> {
     compiled
 }
 
-/// NEW_ORDER reads a district's next order number and takes it by an
+/// TAKE_ORDER reads an area's next order number and takes it by an
 /// UPDATE's FINAL TABLE. It writes the order, and for each item reads its
 /// stock by key, takes from it, and writes a line. The count of lines and
 /// of no data are read back through OUT parameters.
-const NEW_ORDER: &str = "CREATE PROCEDURE NEW_ORDER (IN WH INTEGER, IN DI INTEGER, IN ITEMS INTEGER ARRAY[10], IN QS INTEGER ARRAY[10],
+const TAKE_ORDER: &str = "CREATE PROCEDURE TAKE_ORDER (IN WH INTEGER, IN DI INTEGER, IN ITEMS INTEGER ARRAY[10], IN QS INTEGER ARRAY[10],
      OUT TAKEN INTEGER, OUT MISSING INTEGER, OUT ROWS_CHANGED INTEGER) MODIFIES SQL DATA
    BEGIN
      DECLARE NEXT_NO, LEFT_OVER, NTH INTEGER DEFAULT 0;
@@ -172,12 +172,12 @@ const NEW_ORDER: &str = "CREATE PROCEDURE NEW_ORDER (IN WH INTEGER, IN DI INTEGE
 fn a_body_of_point_shapes_runs_as_interpreted() {
     let mut script = Vec::new();
     for (w, d, items) in [(1, 1, "1, 2, 3"), (1, 2, "4, 99, 5"), (2, 1, "7, 7"), (1, 1, "1, 8, 9, 10"), (1, 1, "2")] {
-        script.push(format!("CALL NEW_ORDER({w}, {d}, ARRAY[{items}], ARRAY[5, 6, 7, 8], ?, ?, ?)"));
+        script.push(format!("CALL TAKE_ORDER({w}, {d}, ARRAY[{items}], ARRAY[5, 6, 7, 8], ?, ?, ?)"));
     }
     let script: Vec<&str> = script.iter().map(String::as_str).collect();
-    let gave = same(&[NEW_ORDER], &script);
+    let gave = same(&[TAKE_ORDER], &script);
     assert!(gave.contains(&"1,1,1,3".to_owned()), "the first order, of three lines: {gave:?}");
-    assert!(gave.contains(&"1,1,4,0.10".to_owned()), "district 1 of warehouse 1 took three orders: {gave:?}");
+    assert!(gave.contains(&"1,1,4,0.10".to_owned()), "area 1 of depot 1 took three orders: {gave:?}");
 }
 
 /// Verifies: [DESIGN] RULES.md D841, the values OUT parameters take, the
@@ -449,12 +449,12 @@ fn isolation_levels_are_kept() {
 #[test]
 fn statement_statistics_count_the_same() {
     let script = [
-        "CALL NEW_ORDER(1, 1, ARRAY[1, 2], ARRAY[1, 1], ?, ?, ?)",
-        "CALL NEW_ORDER(1, 1, ARRAY[3, 4], ARRAY[1, 1], ?, ?, ?)",
-        "CALL NEW_ORDER(1, 2, ARRAY[5], ARRAY[1], ?, ?, ?)",
-        "? SELECT CALLS, ROW_COUNT, ROWS_READ FROM INFORMATION_SCHEMA.STATEMENT_STATISTICS WHERE STATEMENT_TEXT LIKE 'CALL NEW_ORDER%'",
+        "CALL TAKE_ORDER(1, 1, ARRAY[1, 2], ARRAY[1, 1], ?, ?, ?)",
+        "CALL TAKE_ORDER(1, 1, ARRAY[3, 4], ARRAY[1, 1], ?, ?, ?)",
+        "CALL TAKE_ORDER(1, 2, ARRAY[5], ARRAY[1], ?, ?, ?)",
+        "? SELECT CALLS, ROW_COUNT, ROWS_READ FROM INFORMATION_SCHEMA.STATEMENT_STATISTICS WHERE STATEMENT_TEXT LIKE 'CALL TAKE_ORDER%'",
     ];
-    let gave = same(&[NEW_ORDER], &script);
+    let gave = same(&[TAKE_ORDER], &script);
     assert!(gave.iter().any(|l| l.contains("[\"2,0,")), "two calls of one text: {gave:?}");
 }
 

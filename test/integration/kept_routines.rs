@@ -11,9 +11,9 @@ use turborel::clock::{Clock, FixedClock};
 use turborel::db::{Database, Session};
 use turborel::value::{Decimal, Value};
 
-/// Schema A with S (W, I, Q), stock by warehouse and item, H (W, I,
+/// Schema A with S (W, I, Q), stock by depot and item, H (W, I,
 /// WHEN_AT), a history, and L (W, LOW). P is a procedure that takes `n` of
-/// an item from stock, writes the history, and counts the warehouse's low
+/// an item from stock, writes the history, and counts the depot's low
 /// items into L.
 fn defined() -> (Database, Session) {
     let db = Database::new();
@@ -121,7 +121,7 @@ fn a_kept_body_is_bound_again_as_definitions_change() {
 
 /// Verifies: [DESIGN] RULES.md D408, a query of a kept body that probes a
 /// whole primary key with the procedure's parameters keeps its plan, and
-/// each CALL reads the row its own values name. The warehouse and the
+/// each CALL reads the row its own values name. The depot and the
 /// item are each named by its own parameter, and a null item names none.
 #[test]
 fn a_kept_leaf_reads_the_row_each_calls_values_name() {
@@ -403,7 +403,7 @@ fn a_kept_body_reads_each_calls_final_table() {
 /// rows say. An element past the array's end is placed in no probe. The
 /// statement is then planned with its values, and its search condition is
 /// evaluated for each row of the table [ISO/IEC 9075-2:2023 §14.14 GR5].
-/// So it raises array element error [§6.25 GR2b], 2202E, of a warehouse
+/// So it raises array element error [§6.25 GR2b], 2202E, of a depot
 /// with rows or of one with none.
 #[test]
 fn a_kept_body_reads_each_elements_final_table() {
@@ -427,7 +427,7 @@ fn a_kept_body_reads_each_elements_final_table() {
     }
     a.commit().unwrap();
     assert_eq!(rows(&a, "SELECT COUNT(*), MIN(LOW), MAX(LOW) FROM L"), ["16,19,19"], "each item's stock, one taken");
-    assert_eq!(rows(&a, "SELECT COUNT(*) FROM S WHERE Q = 19"), ["16"], "the items of the CALLs, of warehouse 1");
+    assert_eq!(rows(&a, "SELECT COUNT(*) FROM S WHERE Q = 19"), ["16"], "the items of the CALLs, of depot 1");
     for wh in [1, 9] {
         let past = a.run(&format!("CALL TAKE_ALL({wh}, ARRAY[30], 2)")).unwrap_err();
         assert_eq!(past.sqlstate().as_str(), "2202E", "{past:?}");
