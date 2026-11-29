@@ -70,7 +70,7 @@ impl<'s> LobBuilder<'s> {
     ///
     /// # Errors
     ///
-    /// As writing a chunk fails; SQLCODE -910 if there is no temporary
+    /// As writing a chunk fails; SQLCODE -900 if there is no temporary
     /// store to keep what is past a chunk in.
     pub fn push_str(&mut self, text: &str) -> Result<()> {
         self.push_bytes(text.as_bytes())
