@@ -118,7 +118,8 @@ fn member(me: ReplicaId, inboxes: &Inboxes, inbox: Arc<Inbox>) -> Member {
     db.set_log_storage(Box::new(GroupLogs::of(Arc::clone(&driver)))).unwrap();
     let holds = db.open_following(&fs, Path::new("/db"), &OpenOptions::default()).unwrap();
     driver.join(holds).unwrap();
-    let _job = DriverJob::restarting(&db, &driver, TICK, remaking(me, &journal)).unwrap();
+    let job = DriverJob::restarting(&db, &driver, TICK, remaking(me, &journal)).unwrap();
+    db.request_job(job, Duration::ZERO);
     Member { driver, db, journal, disk }
 }
 
