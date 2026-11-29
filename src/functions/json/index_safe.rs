@@ -1,20 +1,20 @@
 //! \[EXTENSION\] Which calls of an SQL/JSON query operator may be part of
-//! an index's key (RULES.md D92): those whose every row gives a
-//! value and none an exception condition, the value the same whatever the
-//! session.
+//! an index's key (RULES.md D92). A call may if every row gives a value
+//! and none an exception condition, and the value is the same whatever
+//! the session.
 //!
 //! An exception condition the operator raises of a row [ISO/IEC
 //! 9075-2:2023 §6.28 GR6, §6.35 GR6, §8.23 GR] is replaced as its ON ERROR
-//! clause says, so a call is admitted only if that is not ERROR. Its
+//! clause says. So a call is admitted only if that is not ERROR. Its
 //! DEFAULT, an argument, is cast to the returned type only on a row that
-//! takes it [§9.48 GR5d i], so it is a constant the cast takes, or of that
-//! type already; one that may raise is no argument but evaluated in a
-//! CASE (`functions/json/lazy.rs`), whose functions admit nothing.
+//! takes it [§9.48 GR5d i]. So it must be a constant the cast takes, or of
+//! that type already. One that may raise is no argument but is evaluated
+//! in a CASE (`functions/json/lazy.rs`), whose functions admit nothing.
 //! JSON_QUERY raises 22001 of a text longer than its type whatever ON
-//! ERROR says [§9.43 GR2a iii], so it returns JSON or the longest
+//! ERROR says [§9.43 GR2a iii]. So it must return JSON or the longest
 //! character string. A datetime of a path's `datetime()`, `time_tz()` or
 //! `timestamp_tz()`, or of a type with a time zone, is of the session's
-//! time zone, so neither is admitted; nor is a large object, which a call
+//! time zone, so neither is admitted. Nor is a large object, which a call
 //! reads whole only up to a chunk.
 
 use super::{JsonCall, JsonOperation, ValueSlot};
@@ -56,8 +56,8 @@ fn plain(t: &DataType) -> bool {
 }
 
 /// Whether a PASSING argument of type `t` is one an SQL/JSON scalar takes
-/// whole and of no time zone: a character string, a number, a truth value,
-/// a datetime without time zone, or JSON.
+/// whole and of no time zone. That is a character string, a number, a
+/// truth value, a datetime without time zone, or JSON.
 fn scalar(t: &DataType) -> bool {
     let other = matches!(t, DataType::Boolean | DataType::Date | DataType::Json) || t.is_numeric();
     plain(t) || other || (t.is_datetime() && !zoned(t))
@@ -69,7 +69,8 @@ fn zoned(t: &DataType) -> bool {
 }
 
 /// Whether the DEFAULT `d` is cast to `returning` without an error of any
-/// row: a constant whose cast succeeds, or a value of that type.
+/// row. It is so of a constant whose cast succeeds, or of a value of that
+/// type.
 fn cast_to(d: &KeyArgument<'_>, returning: &DataType) -> bool {
     match d.constant {
         Some(v) => cast_warned(v.clone(), returning).is_ok(),
