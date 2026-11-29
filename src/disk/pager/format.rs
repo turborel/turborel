@@ -232,17 +232,21 @@ pub(super) fn data_ids(body: &[u8]) -> Option<Vec<EncodingId>> {
 /// encoded through the pipeline `ids` name, the rest in overflow pages
 /// listed by `extents` (at most `INLINE_EXTENTS`) and then by the directory
 /// at `directory`.
-pub(super) fn data_body(length: u64, (extents, directory): (&[Extent], u64), ids: &[EncodingId], inline: &[u8]) -> Vec<u8> {
+///
+/// # Errors
+///
+/// SQLCODE -910 if `extents` are more than a count field holds.
+pub(super) fn data_body(length: u64, (extents, directory): (&[Extent], u64), ids: &[EncodingId], inline: &[u8]) -> Result<Vec<u8>> {
     let mut b = Vec::with_capacity(DATA_HEADER.saturating_add(extents.len().saturating_mul(ENTRY)).saturating_add(inline.len()));
     b.push(KIND_DATA);
     b.extend_from_slice(&[0; 3]);
-    b.extend_from_slice(&u32::try_from(extents.len()).unwrap_or(u32::MAX).to_le_bytes());
+    b.extend_from_slice(&count_field(extents.len())?);
     b.extend_from_slice(&length.to_le_bytes());
     b.extend_from_slice(&directory.to_le_bytes());
     b.extend_from_slice(&encoding::ids_field_of(ids));
     push_entries(&mut b, extents);
     b.extend_from_slice(inline);
-    b
+    Ok(b)
 }
 
 /// What a data page's body says of its content.
@@ -298,14 +302,30 @@ pub(super) fn overflow_body(content: &[u8]) -> Vec<u8> {
 
 /// The body of a directory or trunk page (`kind`) listing `entries`, then
 /// continued at `next`.
-pub(super) fn list_body(kind: u8, entries: &[Extent], next: u64) -> Vec<u8> {
+///
+/// # Errors
+///
+/// SQLCODE -910 if `entries` are more than a count field holds.
+pub(super) fn list_body(kind: u8, entries: &[Extent], next: u64) -> Result<Vec<u8>> {
     let mut b = Vec::with_capacity(LIST_HEADER.saturating_add(entries.len().saturating_mul(ENTRY)));
     b.push(kind);
     b.extend_from_slice(&[0; 3]);
-    b.extend_from_slice(&u32::try_from(entries.len()).unwrap_or(u32::MAX).to_le_bytes());
+    b.extend_from_slice(&count_field(entries.len())?);
     b.extend_from_slice(&next.to_le_bytes());
     push_entries(&mut b, entries);
-    b
+    Ok(b)
+}
+
+/// `count` as a page's little-endian u32 count field. A page holds far
+/// fewer entries than that, so a count past it is a fault of the caller.
+///
+/// # Errors
+///
+/// SQLCODE -910 if `count` is past u32's range.
+fn count_field(count: usize) -> Result<[u8; 4]> {
+    let field = u32::try_from(count)
+        .map_err(|_| SqlError::new(Code::Api, format!("[DESIGN] a page cannot count {count} entries (RULES.md D30)")))?;
+    Ok(field.to_le_bytes())
 }
 
 /// The entries of a directory or trunk body, and the page it continues at.

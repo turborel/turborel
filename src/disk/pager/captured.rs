@@ -79,7 +79,7 @@ impl Pager {
             return Err(SqlError::new(Code::Api, format!("[DESIGN] RULES.md D590: page {} does not fit to be captured", id.0)));
         }
         let length = u64::try_from(stored.len()).unwrap_or(u64::MAX);
-        let body = format::data_body(length, (&[], NONE), &capturing.pipeline.ids(), &stored);
+        let body = format::data_body(length, (&[], NONE), &capturing.pipeline.ids(), &stored)?;
         let mut sealed = Vec::with_capacity(self.page_size);
         self.seal(id.0, &body, &mut sealed);
         self.file.write_captured_at(&sealed, self.offset(id.0)?)?;

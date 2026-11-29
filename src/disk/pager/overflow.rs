@@ -32,7 +32,7 @@ impl Pager {
     pub(super) fn store(&self, content: &[u8], ids: &[EncodingId]) -> Result<(Vec<u8>, Vec<Extent>)> {
         let length = u64::try_from(content.len()).unwrap_or(u64::MAX);
         if content.len() <= self.inline_with(0) {
-            return Ok((format::data_body(length, (&[], NONE), ids, content), Vec::new()));
+            return Ok((format::data_body(length, (&[], NONE), ids, content)?, Vec::new()));
         }
         let extents = self.allocate_overflow(content.len());
         let inline = self.inline_with(extents.len()).min(content.len());
@@ -51,7 +51,7 @@ impl Pager {
         }
         let first_directory = directories.first().map_or(NONE, |d| d.start.0);
         let listed = extents.get(..INLINE_EXTENTS.min(extents.len())).unwrap_or_default();
-        Ok((format::data_body(length, (listed, first_directory), ids, content.get(..inline).unwrap_or_default()), allocated))
+        Ok((format::data_body(length, (listed, first_directory), ids, content.get(..inline).unwrap_or_default())?, allocated))
     }
 
     /// Allocates the overflow pages for `length` content bytes. More are
@@ -94,7 +94,7 @@ impl Pager {
         for (n, (&id, chunk)) in pages.iter().zip(rest.chunks(self.directory_capacity())).enumerate() {
             let next = pages.get(n.saturating_add(1)).copied().unwrap_or(NONE);
             let mut sealed = Vec::with_capacity(self.page_size);
-            self.seal(id, &format::list_body(KIND_DIRECTORY, chunk, next), &mut sealed);
+            self.seal(id, &format::list_body(KIND_DIRECTORY, chunk, next)?, &mut sealed);
             self.write_run(id, &sealed)?;
             add(&self.counters.overflow_pages_written, 1);
         }

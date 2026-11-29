@@ -138,7 +138,7 @@ impl Pager {
         for (n, &id) in pages.iter().enumerate() {
             let next = pages.get(n.saturating_add(1)).copied().unwrap_or(NONE);
             let mut sealed = Vec::with_capacity(self.page_size);
-            self.seal(id, &format::list_body(KIND_TRUNK, chunks.next().unwrap_or_default(), next), &mut sealed);
+            self.seal(id, &format::list_body(KIND_TRUNK, chunks.next().unwrap_or_default(), next)?, &mut sealed);
             self.write_run(id, &sealed)?;
         }
         Ok(())
