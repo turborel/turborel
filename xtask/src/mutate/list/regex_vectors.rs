@@ -4,7 +4,8 @@
 //! matcher that marks (D1311), where a search stops or keeps no mark
 //! (D1312), and the characters past ASCII a program reads as one class
 //! (D1345), the call around the matcher (D1346), and the call's groups
-//! read in place and its strings' ASCII read once a vector (D1347).
+//! read in place and its strings' ASCII read once a vector (D1347), and
+//! the patterns matched as steps (D1444).
 
 use super::{Mutation, Package};
 
@@ -43,7 +44,7 @@ const STOPS: &str = "regex::dfa::tests::a_scan_that_can_match_nothing_more_stops
 const FEW_WAYS: &str = "regex::bounded::tests::a_program_of_few_ways_keeps_no_mark_and_finds_the_same";
 
 /// The mutations of regular expression functions over vectors, in the order they run.
-pub const REGEX_VECTORS: [Mutation; 35] = [
+pub const REGEX_VECTORS: [Mutation; 36] = [
     Mutation {
         name: "regex-entries-translated-unread",
         package: Package::Core,
@@ -393,5 +394,15 @@ pub const REGEX_VECTORS: [Mutation; 35] = [
         replacement: "(63 - high.leading_zeros()) >> 3_u32",
         integration: &[],
         unit: &["regex::text::tests::the_first_octet_past_ascii_is_found_a_word_at_a_time"],
+    },
+    Mutation {
+        name: "regex-steps-loop-before-any-literal",
+        package: Package::Core,
+        breaks: "a loop is matched as one step before a literal it does not stop at, so its shorter ways are lost (D1444)",
+        file: "src/regex/onepass.rs",
+        original: "Some(Step::Octets(octets)) => octets.first().is_some_and(|first| stops.contains(first)),",
+        replacement: "Some(Step::Octets(_)) => true,",
+        integration: &[],
+        unit: &["regex::onepass::tests::which_patterns_are_matched_as_steps"],
     },
 ];

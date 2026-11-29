@@ -892,6 +892,7 @@ verification approach DO-178C expects (§8).
 | D1409 | A partition goes wide ahead of the count where a sample of its entries is mostly new |
 | D1411 | A wave's merge shares the chunks its new groups' texts lie in, and keeps one shared only where the partitions take half of it |
 | D1440 | A HAVING condition comparing one of a grouping's set functions with a constant is judged of that value alone, whatever the others |
+| D1444 | An anchored pattern of literals, optional literals, loops left at one octet and the rest is matched as steps over the octets |
 
 ### The project
 
@@ -27262,6 +27263,62 @@ function. The integration tests compare the groups kept run in parallel
 with those run alone, of conditions on the first of two set functions
 and on the second of three. A mutation judges the condition of the value alone
 only of a grouping of one set function.
+
+#### D1444. An anchored pattern of literals, optional literals, loops left at one octet and the rest is matched as steps over the octets
+
+A search ran a program an instruction a step (D1188, D1311), each step
+dispatched on what its instruction is, a fork pushing a way to come
+back to, after the automaton of where matches end was asked first or
+not. Of a link's host, `^https?://(www\.)?([^/]+)/.*$` under `s`, a
+call over a web log's referring pages took about 100 ns a string in the
+matcher, of some 30 octets read before the path, nearly all of it
+dispatch. D1420's tagged automaton read those octets by a table each
+and was dropped.
+
+Now a pattern whose way through a text the text's next octets tell is
+compiled to steps of its own as it is compiled (`regex/onepass.rs`),
+and a text read by its octets is matched by them, its groups set as it
+goes. The steps are a literal's octets compared at once, an optional
+group of literals, a greedy loop of a class that holds every character
+but at most three octets of ASCII, crossed by a search for those
+octets, the wildcard's greedy loop under `s`, which takes the rest of
+the text, `^` and `$` of the string, and a group's bounds.
+
+- A loop's longest way must be its only one. What follows it, past
+  bounds kept, is a literal that begins with an octet it stops at, the
+  string's end, the rest or the match. A shorter way would stop at a
+  character of the class, which none of those takes. An octet that
+  goes on a character past ASCII is no octet of ASCII, so the search
+  stops only where a character begins, and positions stay octets.
+- An optional group is taken where its octets are next and the steps
+  after it then match, else passed over with its group unset. That is
+  the order the matchers prefer, so the match and every group are
+  theirs. At most four are tried, so a text is tried at most sixteen
+  ways.
+- The pattern must begin with `^`, so a match begins at the text's
+  start or nowhere. The flag `i`, `^` and `$` of each line, a choice, a
+  loop not greedy or counted, a back-reference, a class of characters
+  past ASCII apart and a text not read by its octets keep the matchers.
+
+It is the one-pass matcher of RE2 (Cox, "Regular Expression Matching
+in the Wild", 2010), of a pattern whose next octet tells the one way
+on, with the acceleration of a state that loops on all but a few
+octets by a search for them (Wang et al., "Hyperscan: A Fast
+Multi-pattern Regex Matcher for Modern CPUs", NSDI 2019). It is decided
+of the pattern's tree, never of its text.
+
+Of a web log of a hundred million rows, the grouping of referring hosts
+by that pattern, with a mean length, a count and a least string, ran
+12.2% fewer instructions and 11.6% fewer cycles, its best time 3.06
+seconds before and 2.80 after. Its searches were about 510 instructions
+fewer each.
+
+The unit tests read which of 22 patterns are matched as steps, a
+pattern for each condition broken, and hold the steps' match and every
+group to the matcher of threads over links with a host and without,
+`www.` as a host and before none, groups that overlap a loop and
+characters past ASCII, from the text's start and past it. A mutation
+lets a loop stand before a literal it does not stop at.
 
 ## 2. Project layout
 
