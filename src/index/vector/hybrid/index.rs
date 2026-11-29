@@ -230,7 +230,8 @@ impl Index for HybridIndex {
     /// Every row once, of the projected key: the rows of the text part,
     /// then those of the vector part not among them. A predicate of the
     /// text column, CONTAINS or TEXT_MATCHES, the text part's candidates
-    /// (`HybridMethod::supports_predicate`), each of the projected key.
+    /// (`HybridMethod::supports_predicate`), each row once, of the
+    /// projected key.
     fn search(self: Arc<Self>, probe: &Probe, order: KeyOrder) -> Entries {
         let refused = || SqlError::new(Code::Unsupported, "[EXTENSION] the hybrid index method answers no such search");
         let rows = match probe {
@@ -239,7 +240,18 @@ impl Index for HybridIndex {
                 if predicate.column != TEXT {
                     return Box::new(std::iter::once(Err(refused())));
                 }
-                return Box::new(Arc::clone(&self.text).search(probe, order).map(|entry| entry.map(|(_, row)| (projected(), row))));
+                // A row's entries of two texts, as two of its versions
+                // hold, are one pair of the projected key, which no reader's
+                // recheck tells apart, so each row is given once (D85,
+                // D443); the text part gives them in no order of row, so the
+                // rows given are kept.
+                let mut given = HashSet::new();
+                let rows = Arc::clone(&self.text).search(probe, order).map(|entry| entry.map(|(_, row)| row));
+                let once = rows.filter(move |row| match row {
+                    Ok(row) => given.insert(*row),
+                    Err(_) => true,
+                });
+                return Box::new(once.map(|row| row.map(|row| (projected(), row))));
             }
             Probe::Columns(_) | Probe::Compare { .. } | Probe::Prefix { .. } | Probe::Range { .. } | Probe::Xml(_) => Err(refused()),
         };
