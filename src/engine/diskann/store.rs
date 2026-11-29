@@ -60,9 +60,8 @@ impl DiskAnn {
 
     /// Writes `node` as node `id`, whatever was there.
     pub(super) fn put(&self, id: u32, node: &Node) -> Result<()> {
-        let mut fresh = Some(node.clone());
         self.modify(id, |n| {
-            *n = fresh.take().unwrap_or_default();
+            *n = node.clone();
             Ok(true)
         })?;
         Ok(())

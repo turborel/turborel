@@ -265,13 +265,11 @@ impl DiskAnn {
     }
 
     /// Node `id` from the cache, else its page.
-    fn cached_or_read(&self, id: u32, node: &mut Node) -> Result<bool> {
+    fn cached_or_read(&self, id: u32, node: &mut Node) -> Result<()> {
         if let Some(record) = read(&self.inner.cache)?.get(id) {
-            self.inner.shape.decode(record, node)?;
-            return Ok(true);
+            return self.inner.shape.decode(record, node);
         }
-        self.read_node(id, node)?;
-        Ok(false)
+        self.read_node(id, node)
     }
 
     /// The nodes of `batch`. Cached ones come at once. The rest are asked

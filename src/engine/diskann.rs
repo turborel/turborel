@@ -369,7 +369,7 @@ impl DiskAnn {
         };
         *pool.write(file, meta)? = state.bytes();
         let book = Book::empty(codes);
-        Ok(Self::with((pool, file, meta), shape, state, (nodes_of(nodes), rowmap, book), (tuning, plugins, budget)))
+        Ok(Self::with((pool, file, meta), shape, state, (RwLock::new(nodes), rowmap, book), (tuning, plugins, budget)))
     }
 
     /// Opens the index whose meta page is `meta`. It reads its directories,
@@ -394,7 +394,7 @@ impl DiskAnn {
         let codes = Chunks::open(&pool, file, state.codes)?;
         let rowmap = BLinkTree::open(Arc::clone(&pool), file, state.rowmap)?;
         let book = Book::empty(codes);
-        let index = Self::with((pool, file, meta), shape, state, (nodes_of(nodes), rowmap, book), (tuning, plugins, budget));
+        let index = Self::with((pool, file, meta), shape, state, (RwLock::new(nodes), rowmap, book), (tuning, plugins, budget));
         index.open_codes(&state)?;
         index.refresh_cache()?;
         Ok(index)
@@ -530,10 +530,6 @@ impl DiskAnn {
         i.rowmap.free()?;
         i.pool.free(i.file, i.meta)
     }
-}
-
-fn nodes_of(chunks: Chunks) -> RwLock<Chunks> {
-    RwLock::new(chunks)
 }
 
 /// SQLCODE -910 for a plug-in's distance that is not finite.
