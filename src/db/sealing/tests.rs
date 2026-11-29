@@ -30,16 +30,15 @@ fn table(encodings: &str) -> TableDesc {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D48. A regression test. A table whose
-/// encodings cannot be had makes the spill areas' encodings an error
-/// (SQLCODE -910). Before, the table was passed over, so a confidential
-/// table's rows could spill in the clear.
+/// Verifies: [EXTENSION] RULES.md D41, D48. A table whose encodings cannot
+/// be had is passed over, as none of its rows can spill, so the database
+/// still opens.
 #[test]
-fn a_table_seal_not_had_fails_the_spill_encodings() {
+fn a_table_seal_not_had_is_passed_over() {
     let mut catalog = MemoryCatalog::default();
     catalog.create_schema("A", "A", vec![table("NOT REGISTERED")]);
     let st = State::with_builtins(Box::new(catalog));
-    assert_eq!(st.spill_encodings().err().map(|e| e.code), Some(Code::Api));
+    assert!(st.spill_encodings().unwrap().stages().is_empty());
 }
 
 /// Verifies: [EXTENSION] RULES.md D48. With no table encoded, nothing
