@@ -9,7 +9,7 @@
 //! chunk before or an assertion reading the character before, does not
 //! read either again and again.
 
-use std::cell::RefCell;
+use std::cell::{RefCell, RefMut};
 
 use super::text::Text;
 use crate::error::Result;
@@ -150,6 +150,11 @@ impl<'a> LobText<'a> {
     pub fn lob(&self) -> &'a Lob {
         self.lob
     }
+
+    /// The two chunks read last, borrowed to read or change.
+    fn kept(&self) -> Result<RefMut<'_, Kept>> {
+        self.held.try_borrow_mut().map_err(|_| broken("a large object's text was read within its own read"))
+    }
 }
 
 impl Text for LobText<'_> {
@@ -161,17 +166,22 @@ impl Text for LobText<'_> {
         if at >= self.len {
             return Ok(None);
         }
-        let mut held = self.held.try_borrow_mut().map_err(|_| broken("a large object's text was read within its own read"))?;
-        let kept = &mut *held;
-        if let Some(c) = kept.latest.as_ref().and_then(|h| h.get(at)) {
-            return Ok(Some(c));
+        {
+            let mut held = self.kept()?;
+            let kept = &mut *held;
+            if let Some(c) = kept.latest.as_ref().and_then(|h| h.get(at)) {
+                return Ok(Some(c));
+            }
+            if let Some(c) = kept.before.as_ref().and_then(|h| h.get(at)) {
+                std::mem::swap(&mut kept.latest, &mut kept.before);
+                return Ok(Some(c));
+            }
         }
-        if let Some(c) = kept.before.as_ref().and_then(|h| h.get(at)) {
-            std::mem::swap(&mut kept.latest, &mut kept.before);
-            return Ok(Some(c));
-        }
+        // The chunk is read with the chunks kept not borrowed, as reading
+        // it calls the source, which may be a plug-in (RULES.md R-ERR-4).
         let loaded = self.load(at)?;
         let c = loaded.get(at);
+        let mut kept = self.kept()?;
         kept.before = kept.latest.replace(loaded);
         if c.is_none() {
             return Err(broken("a chunk holds fewer characters than its directory says"));
