@@ -16736,48 +16736,46 @@ absent, and may not use the tree nor wait, as a scan's visitor may not
 
 #### D864. A node is built with its page's room, takes a longer value in place, and samples its hints again only when one may have changed
 
-Three costs of a node changed in place (D31, D847) were found by
-reading the write path.
+A node changed in place (D31, D847) avoids three costs.
 
-A node built again, the halves of a split, a node compacted, one whose
-prefix a key shortened, was allocated at its own size, so the first
-entry inserted into it grew the buffer and moved the whole node. Such a
-node is now built in a buffer of its page's size (`node::built_in`), and
-one built again for its prefix keeps the room its buffer had.
+A node built again, the halves of a split, a node compacted, or one
+whose prefix a key shortened, would be allocated at its own size if
+nothing said otherwise. The first entry inserted into it would then grow
+the buffer and move the whole node. So such a node is built in a buffer
+of its page's size (`built_in`, `engine/tree/node/build.rs`), and one
+built again for its prefix keeps the room its buffer had.
 
-A value replaced by a longer one was removed and inserted again. That
-took its slot out and put it back, parsed the node twice and sampled the
-hints twice. With room in the node it is now written in place
-(`node::lengthen`): the entry is written again at the end of the heap
-with its key's tail, the slots move past it once, and its slot is led to
-it. The node is byte for byte what removing and inserting left, the old
-bytes garbage and the entry marked as inserted last, so nothing that
-reads a node can tell the two apart.
+A value replaced by a longer one, removed and inserted again, would take
+its slot out and put it back, parse the node twice and sample the hints
+twice. So with room in the node it is written in place (`lengthen`). The
+entry is written again at the end of the heap with its key's tail, the
+slots move past it once, and its slot is led to it. The node is byte for
+byte what removing and inserting would leave, the old bytes garbage and
+the entry marked as inserted last, so nothing that reads a node can tell
+the two apart.
 
-The hints (D500) were sampled again after every insert and remove. They
-are the heads of the slots at sixteen even steps of the count over
-seventeen. So they cannot have changed while the step is the same and
-the slot put in or taken out lies past the last one sampled, which is
-so of sixteen in seventeen entries appended to a node, as a table's rows
-are. Then they are left (`build.rs`, `hint_after`), and otherwise sampled
-again as before. The bytes are those sampling again would write, so the
-format and a search are unchanged.
+The hints (D500) are the heads of the slots at sixteen even steps of the
+count over seventeen. So they cannot have changed while the step is the
+same and the slot put in or taken out lies past the last one sampled,
+which is so of sixteen in seventeen entries appended to a node, as a
+table's rows are. Then they are left (`hint_after`), and otherwise
+sampled again after the insert or remove. The bytes are those sampling
+again would write, so the format and a search are the same.
 
 #### D865. A value read for a write and a value put by a change go through buffers their callers and threads keep
 
-Two calls of the write path returned or took a value in a vector made
-for the one call. `get_for_write` returned the row's newest version in a
-new vector at every update, and `update_alone` took the value its
-caller's change put in one, at every index entry written.
+A call of the write path that returned or took a value in a vector made
+for the one call would allocate at every update, for the row's newest
+version, and at every index entry written, for the value a change puts.
 
-`get_for_write_into` leaves the value in a buffer of its caller's, and
-`update_alone_into` hands the change a buffer to write its value into,
-which the thread keeps from one change to the next
-(`engine/tree/write.rs`). The older calls are now those with a buffer of
-their own. A delete of a value expected (`delete_if`) no longer copies
-the value it removes, which its caller has.
+So `get_for_write_into` leaves the value in a buffer of its caller's,
+and `update_alone_into` hands the change a buffer to write its value
+into, which the thread keeps from one change to the next
+(`engine/tree/write.rs`). `get_for_write` and `update_alone` are those
+calls with a buffer of their own. A delete of a value expected
+(`delete_if`) does not copy the value it removes, which its caller has.
 
-What is left allocated on the write path is allocated by a split alone:
+What is left allocated on the write path is allocated by a split alone,
 the node's copy, its entries, its halves and the separator. A change
 with no split builds an empty list of splits, which allocates nothing,
 and the path of a descent and the place of a write are kept in place
@@ -16785,51 +16783,60 @@ and the path of a descent and the place of a write are kept in place
 
 #### D866. A write is shown the value it replaces where it lies and gives the bytes to put, under one hold of the leaf
 
-A row's write read its newest version (D446), appended it to the undo
-store, and replaced it only if it was still the version read (D852). So
-the version was copied out of the leaf for the compare, and a writer
-that had changed the row in between sent the write round again.
+A row's write reads its newest version (D446), appends it to the undo
+store, and replaces it. Replacing it only if it is still the version
+read (D852) would copy the version out of the leaf for the compare, and
+a writer that changed the row in between would send the write round
+again.
 
-`BLinkTree::replace_found_with` holds the leaf the read reached once,
+So `BLinkTree::replace_found_with` holds the leaf the read reached once,
 exclusively, and shows the value there to a function of its caller
 (`engine/tree/placed.rs`). The function may copy it elsewhere, into the
 undo batch, and gives the bytes to put, or none to leave the entry. What
 it is shown is the value the write replaces, as no writer comes between
 under the leaf's lock, so nothing is compared and nothing is copied for
-a compare. The entry is found as `replace_found` finds it: from the leaf
-the read reached while the tree's stamp is the read's, moving right past
-a split, else by a descent. A key no longer in the tree shows nothing
-and is told as none, for the caller to read again. The function runs
-under a latch and may not use the tree nor wait.
+a compare.
+
+The entry is found as `replace_found` finds it, from the leaf the read
+reached while the tree's stamp is the read's, moving right past a split,
+else by a descent. A key no longer in the tree shows nothing and is told
+as none, for the caller to read again. The function runs under a latch
+and may not use the tree nor wait.
 
 #### D868. A table's zones are kept cold until a scan or a read asks them
 
-Every write to a table kept its zone (D31): it found the zone, locked
-it, compared the values it changed with the zone's bounds, and widened
-them. A table written and read by key alone paid that for zones nothing
-read. An order entry's tables are of that kind.
+A write that keeps its zone (D31) finds the zone, locks it, compares the
+values it changed with the zone's bounds, and widens them. A table
+written and read by key alone would pay that for zones nothing reads.
 
-A table of the row store now keeps no zone until one is asked for
-(`rows/zones/cold.rs`). While it is cold a write makes no zone, takes no
-lock of one, and decodes nothing for one. A cold table has no zone, so a
-scan reads every block of its row ids and no row of it counts as
-visible to every reader (D34): an index-only scan reads the row, which
-is always right. No zone is narrower than its rows, as none is there.
+So a table of the row store keeps no zone until one is asked for
+(`engine/rows/zones/cold.rs`). While it is cold a write makes no zone,
+takes no lock of one, and decodes nothing for one. A cold table has no
+zone, so a scan reads every block of its row ids and no row of it counts
+as visible to every reader (D34). An index-only scan then reads the row,
+which is always right. No zone is narrower than its rows, as none is
+there.
 
-The first scan told a condition of a column kept, the first plan that
-weighs an index-only read of the table (`settled_share`), the first read
-that asks whether a row is visible to all, and the first count of its
-rows warm the table. Warming makes a zone not known for every block of row ids
-given so far, and the maintenance thread sums them up as it does those
-of a table opened once one is asked for (D770, D771, D1212). Until a zone is summed up it prunes
-nothing. From the warming on, every write keeps its zone as before, and
-a zone made for row ids given after it is known from its first row. A
-table stays warm while it is open. The planner's question of the share
-a scan reads (`scan_share`) does not warm a table, and is answered all:
-it is asked of every table a condition is planned for, an order entry's
-read by key among them. So a scan is priced by its zones only once one
-has run, and an index-only read is chosen only once the table was asked
-and its zones settled.
+These warm the table:
+
+- the first scan told a condition of a column kept;
+- the first plan that weighs an index-only read of the table
+  (`settled_share`);
+- the first read that asks whether a row is visible to all;
+- the first count of its rows.
+
+Warming makes a zone not known for every block of row ids given so far,
+and the maintenance thread sums them up as it does those of a table
+opened, once one is asked for (D770, D771, D1212). Until a zone is
+summed up it prunes nothing. From the warming on, every write keeps its
+zone, and a zone made for row ids given after it is known from its first
+row. A table stays warm while it is open.
+
+The planner's question of the share a scan reads (`scan_share`) does not
+warm a table, and is answered all. It is asked of every table a
+condition is planned for, tables read by key among them. So a scan is
+priced by its zones only once one has run, and an index-only read is
+chosen only once the table was asked and its zones settled.
 
 A write that found the table cold had its row in the tree, and its id
 given, before it looked. Warming sets the table warm and then reads the
@@ -16845,79 +16852,83 @@ is none. A version collected is taken from its zone's count if that has
 one, else from the table's, so the two together are the versions left.
 
 A table opened is warm if its last checkpoint saved zones, which only a
-warm table has: they are read, and recovery widens them (D31). Any other
-table opens cold, with no zone to sum up, so opening a database no
-longer has every table's zones summed up behind it. Opening cold a
-table whose zones were saved would leave zones on its pages that no
-write keeps, for a later opening to trust. A table of the column store
-is warm from its first row, as its scans read its tree by zone.
+warm table has. They are read, and recovery widens them (D31). Any other
+table opens cold, with no zone to sum up, so opening a database does not
+have every table's zones summed up behind it. Opening cold a table whose
+zones were saved would leave zones on its pages that no write keeps, for
+a later opening to trust. A table of the column store is warm from its
+first row, as its scans read its tree by zone.
 
 #### D869. A read by row id decodes the row where it lies in its leaf
 
-A read by row id copied the row's newest version out of its leaf into
-the bytes its caller keeps (`Near`), then checked the version and decoded
-the copy. Every row read by key was copied once before a value of it was
-made.
+A read by row id that copied the row's newest version out of its leaf
+into the bytes its caller keeps (`Near`), then checked the version and
+decoded the copy, would copy every row read by key once before a value
+of it was made.
 
-The tree now shows the version to the read where it lies (D863), and
-the read decodes it there (`rows/scan.rs`), whole, by its columns, or
+So the tree shows the version to the read where it lies (D863), and the
+read decodes it there (`engine/rows/scan.rs`), whole, by its columns, or
 its columns listed (D862). It does so for a version the reader sees as
-it is stamped, that is no deletion, whose record is not sealed and
-keeps no value asked for out of line. That is the common row. Any other
-is copied out and read as before, after the leaf is let go, as a scan by
-batch does (D350): a version whose maker is looked up or whose older
-versions are in the undo store, a record its encodings open, and a
-value on a page of its own. Nothing is decided differently, only where
-the bytes are read. A row whose newest version is a deletion takes the
-copy too, so the commit of the deletion is told as before (D837).
+it is stamped, that is no deletion, whose record is not sealed and keeps
+no value asked for out of line. That is the common row.
+
+Any other is copied out and read after the leaf is let go, as a scan by
+batch does (D350). That is so of a version whose maker is looked up or
+whose older versions are in the undo store, a record its encodings open,
+and a value on a page of its own. Nothing is decided differently, only
+where the bytes are read. A row whose newest version is a deletion takes
+the copy too, so the commit of the deletion is told (D837).
 
 #### D870. A commit takes a table's shared lists and the work areas only for what it left there
 
-A transaction validated, committed and settled in every table it had
-joined, whatever it did there. In a table it only read below
-SERIALIZABLE it still took the lock of the table's validated
-transactions and was kept among them, though with no change and no read
-recorded nothing can be ordered against it (D448), and it took the lock
-of the queue of commits to stamp, which it copied into two new lists to
-find it had none. A table every transaction reads, as a catalogue of
-items is, had every commit queue on those two locks. In a table it
-wrote, it took the store's work areas three more times (D783 covers the
-first): for the list of rows to stamp, for the garbage of each segment
+A transaction that validated, committed and settled in every table it
+had joined, whatever it did there, would in a table it only read below
+SERIALIZABLE take the lock of the table's validated transactions and be
+kept among them. Yet with no change and no read recorded nothing can be
+ordered against it (D448). It would take the lock of the queue of
+commits to stamp too, and copy it into two new lists to find it had
+none. A table every transaction reads, as a catalogue of items is, would
+have every commit queue on those two locks. In a table it wrote, it
+would take the store's work areas three more times (D783 covers the
+first), for the list of rows to stamp, for the garbage of each segment
 of its changes, one a statement, and for the rows a stamp left. Each is
 a read of the store's lock and a copy of an `Arc` every session shares.
 
 So a transaction with no change and no recorded read in a table is not
-validated there (`mvcc/commit.rs`). The queue of commits to stamp is
-counted under its lock, and a settle that finds the count at zero takes
-no lock; one that takes it moves its own commits out and allocates
-nothing for the rest (`mvcc/stamps.rs`). A list whose every item is
-known to fit the bytes held (TRANSACTIONS.HELD_BYTES) is made with no
-work areas, as it never spills (`Versions::space_within`). Those are
-the rows to stamp, the rows a stamp leaves, and the garbage of a commit
-together with the deletions its stamping may file. A commit's garbage is filed
-once, or each time it passes the bytes held, not once a statement. A
-list that may pass the bytes held is made as before.
+validated there (`engine/rows/mvcc/commit.rs`). The queue of commits to
+stamp is counted under its lock, and a settle that finds the count at
+zero takes no lock. One that takes it moves its own commits out and
+allocates nothing for the rest (`engine/rows/mvcc/stamps.rs`).
+
+A list whose every item is known to fit the bytes held
+(TRANSACTIONS.HELD_BYTES) is made with no work areas, as it never spills
+(`space_within`, `engine/rows/mvcc.rs`). Those are the rows to stamp,
+the rows a stamp leaves, and the garbage of a commit together with the
+deletions its stamping may file. A commit's garbage is filed once, or
+each time it passes the bytes held, not once a statement. A list that
+may pass the bytes held is made with the work areas.
 
 #### D871. A thread keeps the bookkeeping it last found of a transaction in a table
 
 A table keeps each open transaction's bookkeeping in a map of shards
-(D784). A scan by row id kept what it found in its `Near`, but every
-write, every read with no `Near` of its own, and every savepoint looked
-the transaction up again. An update of one row took a shard's lock and
-hashed the id twice, and a third time for its statement's savepoint.
+(D784). A scan by row id keeps what it found in its `Near`. Every write,
+every read with no `Near` of its own, and every savepoint that looked
+the transaction up again would take a shard's lock and hash the id, an
+update of one row three times.
 
 A transaction runs on its session's thread. So each thread keeps the
-bookkeeping it last found, of up to 16 tables, and a lookup finds it
-there with no lock and no hash (`mvcc/found.rs`). One not kept is found
-in the map as before, and kept from then on, so a transaction that moves
-to another thread loses nothing but one lookup.
+bookkeeping it last found, of up to 16 tables (`KEPT`), and a lookup
+finds it there with no lock and no hash (`engine/rows/mvcc/found.rs`).
+One not kept is found in the map, and kept from then on, so a
+transaction that moves to another thread loses nothing but one lookup.
 
 What is kept must never be given for another table, nor after its
 transaction has ended. A table is named by a token, an allocation of its
 own that the thread holds as well, so no table made later can have the
 same one. Whether a transaction has ended in a table is a flag beside
-the bookkeeping's lock (`opens.rs`, `Opened`), set as the map lets it go
-and read with no lock by whatever still holds it, a thread or a `Near`.
+the bookkeeping's lock (`Opened`, `engine/rows/mvcc/opens.rs`), set as
+the map lets it go and read with no lock by whatever still holds it, a
+thread or a `Near`.
 
 Bookkeeping of ended transactions goes from the thread as it next keeps
 one. Until then the thread holds it, so a transaction's end leaves it
@@ -16925,27 +16936,28 @@ holding nothing a database at rest must not keep. A commit takes its
 list of changes out to file them. A rollback undoes them and then lets
 the emptied list go (`Opened::let_go`), since the list keeps the spill
 area its changes were written to for as long as it lives, and the area
-would otherwise stay in the work areas after the rollback. The storage
-trait is unchanged. A handle the coordinator passes
-down would avoid the thread's list, and needs every engine's methods to
+would otherwise stay in the work areas after the rollback.
+
+The storage trait is unchanged by this. A handle the coordinator passes
+down would avoid the thread's list, but needs every engine's methods to
 take it.
 
 #### D872. A statement's writes of a table resolve it once
 
-The coordinator's row writes took a table's name. For every row an
-update looked the name up about eighteen times, in the map of storages,
-the map of locks and the catalog, for its capabilities, its lock, its
-generation, its seal and its indexes, whose key columns it worked out
-again each time. It then took the transaction's own lock five times to
-find its first-time work already done.
+The coordinator's row writes take a table's name. Looking the name up
+for every row, in the map of storages, the map of locks and the catalog,
+for its capabilities, its lock, its generation, its seal and its
+indexes, whose key columns it would work out again each time, would
+repeat the same lookups many times a row. Taking the transaction's own
+lock again for each would find its first-time work already done.
 
-A `Writing` (`txn/writing.rs`) holds what those lookups gave, found once
-in the definitions a statement reads, which it borrows, so it cannot
-outlive them. `State::writing` makes one, and `insert_row_in`,
+So a `Writing` (`txn/writing.rs`) holds what those lookups give, found
+once in the definitions a statement reads, which it borrows, so it
+cannot outlive them. `State::writing` makes one, and `insert_row_in`,
 `update_row_in`, `delete_row_in`, `rewrite_row_in` and `index_add_in`
 take it. The entry points that take a name make one for their row, so
-their callers are unchanged and a caller writing many rows of a table
-holds one for all of them.
+their callers need not change, and a caller writing many rows of a
+table holds one for all of them.
 
 What a write does in its transaction the first time is the policy's
 check of its persistence, the table's lock, the joining of the engine
@@ -16955,43 +16967,42 @@ the transaction's own bookkeeping under its lock taken once. Nothing is
 remembered in the `Writing` or beside the bookkeeping. A statement's
 end, a mark undone and a savepoint gone back to each take savepoints out
 of the bookkeeping, and a flag kept apart would have to be cleared by
-every one of them. The checks that only the lock and the engine's
-capabilities decide, damage, the table's generation and a change of its
-definitions, are made at every write as before. A table whose changes
-the log does not hold is prepared in full at every write, as the
-policy's refusals of it depend on the setting as it stands.
+every one of them.
+
+The checks that only the lock and the engine's capabilities decide,
+damage, the table's generation and a change of its definitions, are made
+at every write. A table whose changes the log does not hold is prepared
+in full at every write, as the policy's refusals of it depend on the
+setting as it stands.
 
 #### D873. The undo store gathers a batch a stripe of threads, and counts its pins by batch
 
 Every first change of a row by a transaction appends the version it
 replaces to the undo store, which every table of a row store shares
-(D31). The store gathered one batch at a time. An append took the one
-lock of its batches, and then the one lock of its pins, to add the
-version's position to a map of every position still needed. A release
-took the pins' lock again. Every writer of every table met on those two
-locks at every row.
+(D31). A store that gathered one batch at a time under one lock, and
+pinned each version's position in a map of every position still needed
+under a second lock, would have every writer of every table meet on
+those two locks at every row.
 
-Now each of 16 stripes of threads gathers a batch of its own, under a
-lock only its threads take (`undo/gathered.rs`). A batch takes its
-number from the store as it begins, so a position is still a batch's
-number and a place in it, and readers find a version as before. A
+So each of 16 stripes of threads (`STRIPES`) gathers a batch of its own,
+under a lock only its threads take (`engine/rows/undo/gathered.rs`). A
+batch takes its number from the store as it begins, so a position is a
+batch's number and a place in it, and readers find a version by it. A
 version is pinned by being counted in its batch, which the append does
 anyway, so pinning takes no lock. A release marks the version released
-in its batch, a bit a version, so a position released twice counts once,
-as taking it out of the map did. Only the beginning and the end of a
-batch, a release, and a truncation take a lock the store shares, and a
-release takes the pins' alone.
+in its batch, a bit a version, so a position released twice counts once.
+Only the beginning and the end of a batch, a release, and a truncation
+take a lock the store shares, and a release takes the pins' alone.
 
 The log is truncated before the oldest batch holding a pinned version,
 written or still gathered. A truncation holds every stripe while it
 finds that batch and reads the log's end, so no version is pinned and no
-batch taken to be written meanwhile, which is what the one lock gave.
-It is asked for only when a batch's last pinned version is released, not
-at every release. A batch still gathered whose every version is
-released is given up there, never written, and its stripe begins
-another. So a stripe no thread appends through holds nothing back, and a
-transaction collected at once, as each is while no other is open, writes
-none of its versions to the undo log.
+batch taken to be written meanwhile. It is asked for only when a batch's
+last pinned version is released, not at every release. A batch still
+gathered whose every version is released is given up there, never
+written, and its stripe begins another. So a stripe no thread appends
+through holds nothing back, and a transaction collected at once, as each
+is while no other is open, writes none of its versions to the undo log.
 
 A store of no batches, over a log in memory, keeps its map of pinned
 positions.
@@ -16999,31 +17010,29 @@ positions.
 #### D874. A transaction's bookkeeping is taken once where it was taken several times in a row, and a write reads the version it replaces into a buffer its thread keeps
 
 A transaction's bookkeeping is under a lock only its session takes, so
-each take is cheap, but a commit took it eight times and a row written
-about five. Some takes followed one another with nothing between.
+each take is cheap. Takes that follow one another with nothing between
+are one take:
 
-- A commit asked whether its definitions had changed and whether it was
-  doomed, a take each. It asks once (`Txn::check_committable`).
-- Its release took the reservations, the table locks and the pinned
-  snapshots apart. It takes the three together, and gives them up in the
-  order it did.
-- An entry inserted in a unique index noted whether it was alone, and
-  then recorded what undoes it. Both are one take (`Txn::log_alone`).
+- A commit asks once whether its definitions have changed and whether it
+  is doomed (`Txn::check_committable`).
+- Its release takes the reservations, the table locks and the pinned
+  snapshots together, and gives them up in that order.
+- An entry inserted in a unique index notes whether it is alone and
+  records what undoes it in one take (`Txn::log_alone`).
 
-An update read the version it replaces into a new buffer each time. The
-thread now keeps the buffer its last write read into, given back once
-that write has decoded what it needs of it (`mvcc/versions.rs`,
-`give_back`), and the tree reads the next version into it (D865). A
-buffer past 64 KiB is let go, so one long row does not stay held by
-every thread that wrote it.
+An update reads the version it replaces into the buffer its thread kept
+from its last write, given back once that write has decoded what it
+needs of it (`give_back`, `engine/rows/mvcc/versions.rs`), and the tree
+reads the next version into it (D865). A buffer past 64 KiB
+(`KEPT_BYTES`) is let go, so one long row does not stay held by every
+thread that wrote it.
 
 #### D875. An update reads of the row it replaces the columns its statement uses, and compares the key columns it sets alone
 
-A row's update decoded the whole row it replaced, for the log's before
-image, to find which index entries the new version shares (D443), and
-for its caller. It then compared every column an index key reads, set or
-not. An update of a balance in a row of twenty columns paid for all
-twenty, twice.
+A row's update that decoded the whole row it replaced, for the log's
+before image, to find which index entries the new version shares (D443),
+and for its caller, and then compared every column an index key reads,
+set or not, would pay for every column of a wide row to change one.
 
 A statement knows the columns it may change. It tells its `Writing` so
 (`Writing::setting`, a bit a column), answering for every column a
@@ -17033,20 +17042,19 @@ those it sets are compared (`Writing::kept_columns`). The row store
 gives the row replaced with only the columns asked for decoded, the
 others null (`RowTable::write_over_reading`), and its zone reads the
 columns it keeps from the replaced version's bytes itself (D835). A
-statement that says nothing is treated as setting every column, as
-before.
+statement that says nothing is treated as setting every column.
 
 The coordinator's write of such a statement (`State::rewrite_row_set`)
 asks its table for the row replaced by columns
 (`TableStorage::replace_set`). It reads the columns set, and every
 column of each index key that reads one of them, so the key the row had
-in an index it touches can be made of what was read (`Writing::setting`).
-An index whose key reads no column set is passed over with no value
-compared, its columns noted as kept on the change (D443). The update's
-log record is made of the columns set (`record::put_update_of`). It
-holds the row after whole and, of the row before, the columns set that
-changed, which are the bytes a record of the two rows whole holds (D475),
-so whatever reads the log reads it as any update's.
+in an index it touches can be made of what was read. An index whose key
+reads no column set is passed over with no value compared, its columns
+noted as kept on the change (D443). The update's log record is made of
+the columns set (`record::put_update_of`). It holds the row after whole
+and, of the row before, the columns set that changed. Those are the
+bytes a record of the two rows whole holds (D475), so whatever reads the
+log reads it as any update's.
 
 The row replaced comes back with the columns read and null in every
 other. Such a row never goes where a column outside the set is read. An
@@ -17059,16 +17067,16 @@ transaction committed since the statement's snapshot holds that version
 whole, and its record is still made of the columns set.
 
 Only a compiled program's point UPDATE written straight says what it
-sets (D841, `Straight::set`). Nothing of such a statement reads the row
-before. It has no trigger, no foreign key referencing a column it sets
-and no OLD TABLE, and it checks its constraints of the row after. It
-says nothing of a table with a system-time period, whose history keeps
-the row before and whose stamp changes columns the statement does not
-name, nor of a column past the last bit of the mask. The general path
-(`update_rows`) keeps the whole row before, which its triggers, its
-delta tables and its end-of-statement checks may read. Telling it the
-columns set would need each of those readers to say which columns it
-reads.
+sets (D841, `db/integrity/straight.rs`). Nothing of such a statement
+reads the row before. It has no trigger, no foreign key referencing a
+column it sets and no OLD TABLE, and it checks its constraints of the
+row after. It says nothing of a table with a system-time period, whose
+history keeps the row before and whose stamp changes columns the
+statement does not name, nor of a column past the last bit of the mask.
+The general path (`update_rows`) keeps the whole row before, which its
+triggers, its delta tables and its end-of-statement checks may read.
+Telling it the columns set would need each of those readers to say
+which columns it reads.
 
 The same UPDATEs written both ways leave the same rows, the same index
 entries and the same log, byte for byte, and recovery replays the
