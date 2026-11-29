@@ -10561,7 +10561,8 @@ cut into pairs again in the pattern's language.
 SQL:2023 reserves LOCALTIME and LOCALTIMESTAMP (§5.2), and SQL-92 does
 not, so a column of either name may exist. Each is read as a regular
 identifier that is the datetime value function where it stands alone or
-before its precision in parentheses, as CURRENT_ROLE is (D75). Followed
+before its precision in parentheses, as CURRENT_ROLE is
+(`parser/literal.rs`). Followed
 by a period it is a qualifier, and delimited it is a column's name. Each
 is CURRENT_TIME or CURRENT_TIMESTAMP cast to the type without time zone
 (§6.43 SR2, SR3), so it is the statement's instant in the session's
@@ -10576,10 +10577,12 @@ SIN, COS, TAN, SINH, COSH, TANH, ASIN, ACOS, ATAN, LOG and LOG10
 precision functions, as LN, EXP and POWER are. Of a DECFLOAT operand the
 result is DECFLOAT(34) (IV141, IV143) of the double's 16 digits, and a
 logarithm of a DECFLOAT is found through its decimal exponent, so an
-argument past a double's range has one. LOG is the quotient of the
+argument past a double's range has one.
+
+LOG is the quotient of the
 base-10 logarithms of its argument and its base, so a power of 10 or of
-2 comes out a whole number. A result past a double's range raises 22003, as a cosh of
-1000 does.
+2 comes out a whole number. A result past a double's range raises 22003,
+as a cosh of 1000 does.
 
 #### D332. MOD of DECFLOAT operands is exact, and of a non-whole one too
 
@@ -10588,7 +10591,9 @@ dividend's sign, of the divisor's type (§6.31 SR12, GR9). Of a DECFLOAT
 operand the remainder is found exactly from the coefficients at the
 lesser exponent, a dividend's exponent past the divisor's taken by
 modular arithmetic, so 1E100 is divided as itself and never through a
-double. GR9c gives no remainder of a DECFLOAT that is not a whole
+double.
+
+GR9c gives no remainder of a DECFLOAT that is not a whole
 number, as SR12 allows one. Such operands get the same exact remainder,
 of the lesser exponent, so MOD(7.5, 2) is 1.5 (CONFORMANCE.md, Readings
 of ambiguous text).
@@ -10607,8 +10612,8 @@ Each session counts the transactions it ended in its diagnostics area
 (§23.1 GR2h, GR2i). The same count goes into two atomic counters of the
 database, held beside its definitions and not in them, so a system
 table reads them with no lock through a handle, `Database::ended_counts`,
-that keeps nothing else of the database alive. A transaction in doubt (D25) is counted
-neither way. The counts run from the database's opening, go on when it
+that keeps nothing else of the database alive. A transaction in doubt
+(D25) is counted neither way. The counts run from the database's opening, go on when it
 is opened again in place (D57), and are not kept in its files.
 INFORMATION_SCHEMA.SERVER shows them to the database's owner alone as
 COMMITTED and ROLLED_BACK, with the server's own counts, and
@@ -10618,22 +10623,26 @@ library, served or not.
 #### D335. A connection whose request runs is watched for its client gone
 
 A request runs on a worker lent the connection's stream, so nothing
-read the socket while a statement ran and a client gone left it running
-with its locks. Each TCP or Unix socket taken is copied once (a second
-descriptor, never registered with the runtime and never read). While a
-request is lent out, the connection's task peeks at the copy's next
-byte every LOOK_AGAIN, on a thread of the blocking pool, as the copy
-shares the socket's mode and may wait a moment. No byte to read, or an
-error, is the client gone, and what runs is cancelled as an operator's
-ending cancels it (D44). The connection then ends and its session rolls
-back. A byte waiting is a request sent ahead and tells nothing, and so
+else reads the socket while a statement runs. A client gone would leave
+the statement running with its locks. So each TCP or Unix socket taken
+is copied once, as a second descriptor, never registered with the
+runtime and never read.
+
+While a request is lent out, the connection's task peeks at the copy's
+next byte every `LOOK_AGAIN`, 100 ms, on a thread of the blocking pool,
+as the copy shares the socket's mode and may wait a moment. No byte to
+read, or an error, is the client gone, and what runs is cancelled as an
+operator's ending cancels it (D44). The connection then ends and its
+session rolls back.
+
+A byte waiting is a request sent ahead and tells nothing, and so
 is the end of the stream while the connection's inbox holds bytes the
 client sent ahead, already read from the socket (`Wire::note_ahead`), so
 a client that shut its side after its requests hears each of them
 answered but the last (D234), however long they run. So a client that
-sent one and closed, or closed TLS with its closing alert, is found only
-once the statement ends. A request answered within
-LOOK_AGAIN is never looked at, so the fast path costs nothing.
+sent one request and closed, or closed TLS with its closing alert, is
+found only once the statement ends. A request answered within
+`LOOK_AGAIN` is never looked at, so the fast path costs nothing.
 
 #### D336. A prepared CALL's output dynamic parameters are its columns, sent as a row
 
@@ -10644,8 +10653,8 @@ of the procedure's parameters, which DESCRIBE OUTPUT and the protocol's
 Prepared show. Its input parameters are the other `?`s, an INOUT
 parameter's among them, so an OUT parameter's `?` takes no value. An
 execution gives the outputs back. The protocol sends them as one Rows
-reply of one row before the Complete, so no message or capability is
-added and protocol version 1 holds, and a client reading rows for a
+reply of one row before the Complete. So no message or capability is
+needed, the protocol is version 1, and a client reading rows for a
 statement of columns reads them unchanged. EXECUTE puts them where its
 result using clause says and raises 07007 without one (§20.13 GR6,
 GR10). EXECUTE IMMEDIATE takes no such statement (§20.14 GR3).
@@ -10653,11 +10662,10 @@ GR10). EXECUTE IMMEDIATE takes no such statement (§20.14 GR3).
 #### D340. DISTINCT set functions are computed by two groupings, the rows grouped by their arguments first
 
 A DISTINCT set function takes each value of its argument once
-[ISO/IEC 9075-2:2023 §10.9 GR7b i]. The executor kept, for each
-value of each group of each such function, a key in a bag of half the
-work area, built of three allocated parts and hashed three times, and a
-DISTINCT function sent its whole aggregation off the batch path, so it
-ran far slower than a grouping by its argument.
+[ISO/IEC 9075-2:2023 §10.9 GR7b i]. Computed directly, it keeps a key
+for each value of each group of each such function, in a bag of the
+work area, and its aggregation runs off the batch path. A grouping by
+its argument costs far less.
 
 The optimizer rule DISTINCT_AGGREGATES (`optimizer/distinct_aggregates.rs`)
 rewrites such an aggregation into two. The first groups the rows by the
@@ -10665,10 +10673,13 @@ grouping columns and each DISTINCT argument. The second groups those
 groups by the grouping columns alone and gives each DISTINCT function,
 now without DISTINCT, the value of its argument of each group. Both are
 groupings the batch path makes where their input gives batches, with one
-key a row. A null of the argument is a group of the first, which the
-second takes out with the warning of §10.9 GR7a, as before. The values
-reach the function in the order their first rows came, each the first
-row's, so SUM and AVG add them as before, approximate numbers too. Groups
+key a row.
+
+A null of the argument is a group of the first, which the second takes
+out with the warning of §10.9 GR7a. The values reach the function in the
+order their first rows came, each the first row's, so SUM and AVG add
+them in the order a direct computation adds them, approximate numbers
+too. Groups
 of the second come in the order of their first rows. Groups of empty
 grouping sets are the second's alone, so of no rows COUNT is 0 and the
 others null. A collation's DISTINCT compares sort keys
@@ -10707,8 +10718,8 @@ so an aggregation of such a function is left alone.
 Functions of one argument and one filter share a slot. Of more than one
 slot, the first grouping must keep each slot's values apart, so each row
 is made once for each slot by a collection derived table of the markers
-1 to their number, as grouping sets are (`binder/grouping_sets.rs`). A slot's value
-column is its argument of the rows of its marker and null of the
+1 to their number, as grouping sets are (`binder/grouping_sets.rs`). A
+slot's value column is its argument of the rows of its marker and null of the
 others, and the first grouping groups by the marker too. The second
 grouping gives each DISTINCT function the groups of its marker alone,
 and the functions without DISTINCT the parts of the first marker's rows,
@@ -10725,9 +10736,9 @@ reads the input once, at the price of rows made on the row path.
 Rows a table's scan gives, filtered and projected by expressions that
 give the same value of a row each time, are the same however often they
 are read. Of such rows, and slots without a filter, each copy reads them
-again (`optimizer/distinct_aggregates/copies.rs`): a UNION ALL of a
-projection of each, of the columns used, its marker and each slot's
-value, the argument or a null constant. Those are columns and constants,
+again (`optimizer/distinct_aggregates/copies.rs`). The copies are a
+UNION ALL of a projection of each, of the columns used, its marker and
+each slot's value, the argument or a null constant. Those are columns and constants,
 which the batch path takes, so the first grouping is fed by batches. A
 filtered slot, a join or another input keeps the collection derived
 table. One slot, the usual case, makes no copies.
@@ -10742,8 +10753,8 @@ truth admits, null of the others. The first grouping groups by the
 truth, and the second gives the function the groups the truth admitted.
 A null of rows the filter did not admit so neither reaches the function
 nor warns, and a division the filter guards raises nothing. Each
-expression is evaluated once a row, as before, so an error is raised of
-the rows it was (D15). A function without DISTINCT keeps its own filter
+expression is evaluated once a row, so an error is raised of the rows a
+direct computation raises it of (D15). A function without DISTINCT keeps its own filter
 in the first grouping, joined to its copy's marker by a CASE, so the
 filter is evaluated only of its copy's rows.
 
@@ -10755,14 +10766,14 @@ function, a filter or an invoked routine, each of which keeps the
 aggregation on rows already, the rule turned off, and window functions,
 whose frames the rule does not rewrite. So the batch path takes no
 DISTINCT function. Its states would need a set of values for each group
-of each function, which is the executor's hash table to come.
+of each function.
 
-What stays on rows costs less. The key of a value taken, the group's
-key, the function's place and the value's normalized bytes, is made
-again in one buffer for each value, so a value seen allocates nothing.
-The bag (`exec/work.rs`) looks a key up once if it holds it and twice if
-not, where it hashed every new key three times, which the set operations,
-recursive queries and window functions using it gain too.
+What stays on rows is kept cheap. The key of a value taken, made of the
+group's key, the function's place and the value's normalized bytes, is
+made again in one buffer for each value, so a value seen allocates
+nothing. The bag (`exec/work.rs`) looks a key up once if it holds it and
+twice if not. The set operations, recursive queries and window functions
+use the same bag.
 
 #### D350. A row-store batch scan reads each entry in place under its leaf's latch, copying only what it cannot read there
 
