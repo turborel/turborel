@@ -466,7 +466,7 @@ impl Session {
             | SqlStatement::Execute(_)
             | SqlStatement::ExecuteGql(_)
             | SqlStatement::DeclareTable(_) => Ok(Completion::Success),
-            // [ISO/IEC 9075-2:2023 §15.21 GR6a, §9.18 GR6f] of a triggered
+            // [ISO/IEC 9075-2:2023 §15.21 GR6a, §9.18 GR6e] of a triggered
             // action's or a procedure body's own diagnostics area.
             SqlStatement::GetDiagnostics(get) => self.get_diagnostics(cx.st, get, params),
         }
