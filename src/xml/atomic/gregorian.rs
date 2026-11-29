@@ -1,11 +1,11 @@
-//! The Gregorian types [Schema2 §3.2.10 to §3.2.14]: `xs:gYearMonth`,
-//! `xs:gYear`, `xs:gMonthDay`, `xs:gDay` and `xs:gMonth`, each a period
+//! The Gregorian types [Schema2 §3.2.10 to §3.2.14], `xs:gYearMonth`,
+//! `xs:gYear`, `xs:gMonthDay`, `xs:gDay` and `xs:gMonth`. Each is a period
 //! held as its starting instant, the date its fields and a template give
 //! the fields it has not [XQueryFO §10.4.17 to §10.4.21].
 //!
-//! \[DESIGN\] RULES.md D106: the template year of a recurring value is
-//! 1972, a leap year, so --02-29 is a value, and its template month
-//! December, of 31 days, so ---31 is; XQueryFO's templates for equality
+//! \[DESIGN\] The template year of a recurring value is 1972, a leap year,
+//! so --02-29 is a value (RULES.md D106). Its template month is December,
+//! of 31 days, so ---31 is a value too. XQueryFO's templates for equality
 //! name them.
 
 use super::moment::{Moment, Shape};

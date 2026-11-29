@@ -1,5 +1,5 @@
-//! Content read into the tree [XML §3 \[39\], §3.1 \[40\] to \[44\]]: elements, their
-//! attributes, character data, references, CDATA sections, comments and
+//! Content read into the tree [XML §3 \[39\], §3.1 \[40\] to \[44\]]. This is elements,
+//! their attributes, character data, references, CDATA sections, comments and
 //! processing instructions [XML §2.4 to §2.7], and, before the first
 //! element, the document type declaration [XML §2.8].
 //!
@@ -7,12 +7,12 @@
 //! children are what the content production makes, so the text is read
 //! as content throughout, and what it held beside its elements decides
 //! whether it is a document (`Parser::verdict`). Characters read since
-//! the last markup are one text node [XQueryDM §6.7.3], removed if they
-//! are white space alone where GR8 strips it: of the document node,
-//! under STRIP WHITESPACE \[GR8c\] and, outside its element, of every
-//! document, of which they are no character [XML §2.8 \[27\]]; of a
-//! potentially whitespace-strippable element under STRIP WHITESPACE
-//! [GR8a, GR8b].
+//! the last markup are one text node [XQueryDM §6.7.3]. They are removed if
+//! they are white space alone where GR8 strips it. White space among the
+//! document node's children goes under STRIP WHITESPACE \[GR8c\], and
+//! outside the element of every document, of which it is no character
+//! [XML §2.8 \[27\]]. White space in a potentially whitespace-strippable
+//! element goes under STRIP WHITESPACE [GR8a, GR8b].
 
 use super::attlist::{Kind, tokenized};
 use super::names::RawAttribute;
@@ -99,9 +99,9 @@ impl Parser {
         }
     }
 
-    /// The document type declaration read after its `<!DOCTYPE`: in the
-    /// document entity, once, before any element or text but white space
-    /// [XML §2.8 \[22\]].
+    /// The document type declaration read after its `<!DOCTYPE`. It must be
+    /// in the document entity, once, before any element or text but white
+    /// space [XML §2.8 \[22\]].
     fn doctype_here(&mut self) -> Result<()> {
         self.flush()?;
         let first = self.depth_of_frames() == 1 && self.top.elements == 0 && !self.top.other && !self.top.doctype;
@@ -121,8 +121,8 @@ impl Parser {
     }
 
     /// A processing instruction's target and content, read after its `<?`
-    /// to its `?>` [XML §2.6 \[16\], \[17\]]: its content without the white
-    /// space after its target.
+    /// to its `?>` [XML §2.6 \[16\], \[17\]]. The content is without the
+    /// white space after the target.
     pub(super) fn pi_parts(&mut self) -> Result<(String, String)> {
         let target = self.name("[XML §2.6 [16]]")?;
         if target.eq_ignore_ascii_case(RESERVED_TARGET) {
@@ -152,8 +152,8 @@ impl Parser {
         Ok(())
     }
 
-    /// A reference in content read after its `&`: its character added to
-    /// the text, or its entity's replacement text read next [XML §4.4.2,
+    /// A reference in content read after its `&`. Its character is added to
+    /// the text, or its entity's replacement text is read next [XML §4.4.2,
     /// §4.6].
     fn content_reference(&mut self) -> Result<()> {
         self.top_level_other()?;
@@ -170,9 +170,9 @@ impl Parser {
         Ok(())
     }
 
-    /// The error, of DOCUMENT, if no element is open: a document has no
-    /// reference, CDATA section or text but white space outside its
-    /// element [XML §2.1 \[1\], §2.8 \[27\]]; noted, of CONTENT.
+    /// The error, of DOCUMENT, if no element is open, as a document has no
+    /// reference, CDATA section or text but white space outside its element
+    /// [XML §2.1 \[1\], §2.8 \[27\]]. Of CONTENT it is only noted.
     fn top_level_other(&mut self) -> Result<()> {
         if !self.open.is_empty() {
             return Ok(());
@@ -205,8 +205,8 @@ impl Parser {
         if removed { Ok(()) } else { self.builder.text(&text) }
     }
 
-    /// A start tag read after its `<` [XML §3.1 \[40\], \[44\]]: its element
-    /// started, and ended too if the tag is empty.
+    /// A start tag read after its `<` [XML §3.1 \[40\], \[44\]]. Its element
+    /// is started, and ended too if the tag is empty.
     fn start_tag(&mut self) -> Result<()> {
         self.flush()?;
         if self.open.is_empty() {
@@ -230,7 +230,8 @@ impl Parser {
     }
 
     /// The attributes a start tag specifies, each named once [XML §3.1
-    /// WFC: Unique Att Spec], read to the tag's end; whether it is empty.
+    /// WFC: Unique Att Spec], read to the tag's end, and whether it is
+    /// empty.
     fn tag_attributes(&mut self, element: &str) -> Result<(Vec<RawAttribute>, bool)> {
         let mut attributes: Vec<RawAttribute> = Vec::new();
         loop {
@@ -273,10 +274,10 @@ impl Parser {
     }
 
     /// Whether the element `start` starts is potentially
-    /// whitespace-strippable [ISO/IEC 9075-14:2006 draft §10.16 GR8a]: a
-    /// child of the document node unless its `xml:space` is preserve; any
-    /// whose `xml:space` is default; a child of one that is, unless its
-    /// `xml:space` is preserve.
+    /// whitespace-strippable [ISO/IEC 9075-14:2006 draft §10.16 GR8a]. A
+    /// child of the document node is, unless its `xml:space` is preserve.
+    /// Any element whose `xml:space` is default is. A child of one that is
+    /// is too, unless its `xml:space` is preserve.
     fn strippable(&self, start: &ElementStart) -> bool {
         let space = start
             .attributes
@@ -290,9 +291,9 @@ impl Parser {
         }
     }
 
-    /// An end tag read after its `</` [XML §3.1 \[42\]]: the element open
-    /// last, of its name [XML §3 WFC: Element Type Match], begun in the
-    /// text being read [XML §4.3.2], ended.
+    /// An end tag read after its `</` [XML §3.1 \[42\]]. It ends the element
+    /// open last, which must be of its name [XML §3 WFC: Element Type Match]
+    /// and begun in the text being read [XML §4.3.2].
     fn end_tag(&mut self) -> Result<()> {
         let raw = self.name("[XML §3.1 [42]]")?;
         self.space();

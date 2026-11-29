@@ -1,4 +1,4 @@
-//! The characters a parser reads: the document entity's, its line ends
+//! The characters a parser reads. They are the document entity's, its line ends
 //! normalized [XML §2.11], then the replacement texts of the entities it
 //! references, each read on a stack of frames, so an entity's markup
 //! begins and ends in it [XML §4.3.2] and no entity references itself
@@ -16,10 +16,10 @@ const NEXT_LINE: char = '\u{85}';
 /// [XML 1.1 §2.11] The line separator, a line end of XML 1.1.
 const LINE_SEPARATOR: char = '\u{2028}';
 
-/// `chars` with their line ends normalized for `version` [XML §2.11]:
-/// each carriage return and line feed, and each carriage return alone, a
-/// line feed; of XML 1.1 also each carriage return and next line, each
-/// next line alone and each line separator.
+/// `chars` with their line ends normalized for `version` [XML §2.11].
+/// Each carriage return and line feed, and each carriage return alone,
+/// becomes a line feed. Of XML 1.1 so does each carriage return and next
+/// line, each next line alone and each line separator.
 pub(crate) fn normalized(version: Version, chars: &[char]) -> Vec<char> {
     let mut out = Vec::with_capacity(chars.len());
     let mut after_return = false;
@@ -71,7 +71,7 @@ impl Parser {
         text.chars().enumerate().all(|(i, c)| self.peek_ahead(i) == Some(c))
     }
 
-    /// `text` read if the text goes on with it; whether it did.
+    /// `text` read if the text goes on with it, and whether it did.
     pub(super) fn eat(&mut self, text: &str) -> bool {
         let found = self.looking_at(text);
         if found {
@@ -87,7 +87,7 @@ impl Parser {
         if self.eat(text) { Ok(()) } else { Err(self.malformed(&format!("{rule} requires '{text}' here"))) }
     }
 
-    /// White space read, `S?`; whether there was any [XML §2.3 \[3\]].
+    /// White space read, `S?`, and whether there was any [XML §2.3 \[3\]].
     pub(super) fn space(&mut self) -> bool {
         let mut any = false;
         while self.peek().is_some_and(is_space) {
@@ -117,7 +117,7 @@ impl Parser {
     }
 
     /// The characters read up to `end`, which is read too and is not
-    /// among them; `construct` names what is read, which ends in the text
+    /// among them. `construct` names what is read, which ends in the text
     /// it begins in.
     pub(super) fn until(&mut self, end: &str, construct: &str) -> Result<String> {
         let mut read = String::new();
@@ -133,9 +133,9 @@ impl Parser {
     }
 
     /// The document entity, `chars`, read from its start after its XML
-    /// declaration, if it has one, set its version: its line ends
-    /// normalized [XML §2.11], and each character one that may be written
-    /// [XML §2.2 \[2\]] [XML 1.1 §2.2 \[2a\]].
+    /// declaration, if it has one, which sets its version. Its line ends
+    /// are normalized [XML §2.11], and each character must be one that may
+    /// be written [XML §2.2 \[2\]] [XML 1.1 §2.2 \[2a\]].
     pub(super) fn begin(&mut self, chars: &[char]) -> Result<()> {
         let (declaration, after) = self.declaration(chars)?;
         self.decl = declaration;
@@ -187,8 +187,8 @@ impl Parser {
         self.frames.len()
     }
 
-    /// The text being read left, at its end; whether it was an entity's,
-    /// not the document entity, which is never left.
+    /// The text being read left, at its end, and whether it was an
+    /// entity's. The document entity is never left.
     pub(super) fn leave(&mut self) -> bool {
         if self.frames.len() > 1 {
             self.frames.pop();
@@ -226,7 +226,7 @@ impl Parser {
     }
 }
 
-/// Where the character after `before` is: its line and column, each
+/// Where the character after `before` is, as its line and column, each
 /// counted from 1.
 fn place_of(before: &[char]) -> String {
     let line = before.iter().filter(|&&c| c == LINE_FEED).count().saturating_add(1);

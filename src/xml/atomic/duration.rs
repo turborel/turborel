@@ -1,8 +1,8 @@
 //! Durations [Schema2 §3.2.6] and the two totally ordered ones [XQueryFO
-//! §10.3]: `xdt:yearMonthDuration`, a number of months, and
-//! `xdt:dayTimeDuration`, a number of seconds, here microseconds; an
-//! `xs:duration` both [XQueryFO §10.4.7]. Their lexical forms, their
-//! canonical forms, and casts among them [XQueryFO §17.1.4].
+//! §10.3]. An `xdt:yearMonthDuration` is a number of months, and an
+//! `xdt:dayTimeDuration` a number of seconds, here microseconds. An
+//! `xs:duration` is both [XQueryFO §10.4.7]. This is their lexical forms,
+//! their canonical forms, and casts among them [XQueryFO §17.1.4].
 
 use std::fmt::Write;
 
@@ -12,8 +12,8 @@ use crate::error::Result;
 use crate::value::datetime::MICROS_PER_SECOND;
 
 /// The designators of a duration's components, in order [Schema2
-/// §3.2.6.1]: years, months and days, then, after T, hours, minutes and
-/// seconds.
+/// §3.2.6.1]. They are years, months and days, then, after T, hours,
+/// minutes and seconds.
 const DESIGNATORS: [char; 6] = ['Y', 'M', 'D', 'H', 'M', 'S'];
 /// The place in `DESIGNATORS` of the first component after T.
 const TIME_PLACE: usize = 3;
@@ -21,10 +21,10 @@ const TIME_PLACE: usize = 3;
 const SECOND_PLACE: usize = 5;
 /// Months in a year.
 const MONTHS: i128 = 12;
-/// What one of each day-time component is in microseconds: a day, an
+/// What one of each day-time component is in microseconds, a day, an
 /// hour, a minute and a second.
 const UNITS: [i128; 4] = [86_400_000_000, 3_600_000_000, 60_000_000, 1_000_000];
-/// Digits of a second's fraction kept: microseconds.
+/// Digits of a second's fraction kept, to the microsecond.
 const FRACTION_DIGITS: usize = 6;
 
 /// The components of the duration `body`, after its P, each its place in
@@ -73,9 +73,9 @@ fn too_large(text: &str) -> crate::error::SqlError {
     xquery_error(&format!("'{text}' is a duration too large to hold"), "[XQueryFO §10.1.1, §17.1.1] err:FODT0002")
 }
 
-/// The months of the `xdt:yearMonthDuration` `text` is a lexical form of:
-/// years and months alone [XQueryFO §10.3.1.1, §10.3.1.2]; none if it is
-/// none.
+/// The months of the `xdt:yearMonthDuration` `text` is a lexical form of,
+/// which has years and months alone [XQueryFO §10.3.1.1, §10.3.1.2]. It is
+/// none if `text` is no such form.
 ///
 /// # Errors
 ///
@@ -93,9 +93,9 @@ pub fn year_month(text: &str) -> Result<Option<i128>> {
 }
 
 /// The microseconds of the `xdt:dayTimeDuration` `text` is a lexical form
-/// of: days, hours, minutes and seconds alone [XQueryFO §10.3.2.1,
-/// §10.3.2.2]; none if it is none. Digits of the seconds past the
-/// microsecond are dropped.
+/// of, which has days, hours, minutes and seconds alone [XQueryFO
+/// §10.3.2.1, §10.3.2.2]. It is none if `text` is no such form. Digits of
+/// the seconds past the microsecond are dropped.
 ///
 /// # Errors
 ///
@@ -116,9 +116,9 @@ pub fn day_time(text: &str) -> Result<Option<i128>> {
 }
 
 /// The months and the microseconds of the `xs:duration` `text` is a
-/// lexical form of [Schema2 §3.2.6.1]: years and months as months, days
-/// to seconds as microseconds, both of its sign [XQueryFO §10.4.7]; none
-/// if it is none.
+/// lexical form of [Schema2 §3.2.6.1]. Years and months are counted as
+/// months, and days to seconds as microseconds, both of its sign [XQueryFO
+/// §10.4.7]. It is none if `text` is no such form.
 ///
 /// # Errors
 ///
@@ -148,9 +148,9 @@ pub fn general(text: &str) -> Result<Option<(i128, i128)>> {
 }
 
 /// The string of the `xs:duration` of `months` and `micros`, both of one
-/// sign [XQueryFO §17.1.2]: the day-time duration's if no months; the
-/// year-month duration's if no microseconds; else both, the second
-/// without its sign and P.
+/// sign [XQueryFO §17.1.2]. It is the day-time duration's if there are no
+/// months, and the year-month duration's if there are no microseconds.
+/// Else it is both, the second without its sign and P.
 pub fn general_text(months: i128, micros: i128) -> String {
     let (year_month, day_time) = (year_month_text(months), day_time_text(micros));
     if months == 0 {
@@ -190,8 +190,8 @@ fn component_micros(place: usize, n: &str) -> Component {
 }
 
 /// The canonical form of the `xdt:yearMonthDuration` of `months` [XQueryFO
-/// §10.3.1.3]: years, then months below 12, a zero one left out; P0M of
-/// none.
+/// §10.3.1.3]. It is years, then months below 12, a zero one left out, or
+/// P0M of none.
 pub fn year_month_text(months: i128) -> String {
     let size = months.unsigned_abs();
     let (years, rest) = (size.checked_div(12).unwrap_or(0), size.checked_rem(12).unwrap_or(0));
@@ -205,9 +205,9 @@ pub fn year_month_text(months: i128) -> String {
 }
 
 /// The canonical form of the `xdt:dayTimeDuration` of `micros` [XQueryFO
-/// §10.3.2.3]: days, then hours below 24, minutes below 60 and seconds
-/// below 60 after T, a zero one left out, the seconds a decimal's string;
-/// PT0S of none.
+/// §10.3.2.3]. It is days, then hours below 24, minutes below 60 and
+/// seconds below 60 after T, a zero one left out, the seconds a decimal's
+/// string. It is PT0S of none.
 pub fn day_time_text(micros: i128) -> String {
     let mut size = micros.unsigned_abs();
     if size == 0 {
@@ -226,6 +226,7 @@ pub fn day_time_text(micros: i128) -> String {
     let fraction = fraction.trim_end_matches('0');
     let whole = seconds.checked_div(second).unwrap_or(0);
     let mut out = String::from(if micros < 0 { "-P" } else { "P" });
+    // Writing to a `String` cannot fail, so the results below are dropped.
     if days > 0 {
         let _ = write!(out, "{days}D");
     }
@@ -276,9 +277,9 @@ pub fn units(value: &Atomic) -> Option<(i128, i128)> {
 }
 
 /// `value`, a duration, cast as `to`, another duration type [XQueryFO
-/// §17.1.4]: as a year-month duration its months alone, as a day-time
-/// duration its microseconds alone, as an `xs:duration` both; none of
-/// another cast.
+/// §17.1.4]. As a year-month duration it keeps its months alone, as a
+/// day-time duration its microseconds alone, and as an `xs:duration` both.
+/// It is none of another cast.
 #[must_use]
 pub fn convert(value: &Atomic, to: Primitive) -> Option<String> {
     let (months, micros) = units(value)?;

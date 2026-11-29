@@ -46,9 +46,8 @@ fn utf_8_and_utf_16_are_read() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §10.16 GR6a] [XML §4.3.3] [XML
 /// 1.0 Appendix F.1] [XML 1.1 Appendix E.1] UTF-16BE and UTF-16LE, with
-/// no mark, declare
-/// themselves; ISO-8859-1 and US-ASCII are read as they declare; another
-/// encoding, UCS-4 among them, is refused.
+/// no mark, declare themselves. ISO-8859-1 and US-ASCII are read as they
+/// declare. Another encoding, UCS-4 among them, is refused.
 #[test]
 fn declared_encodings() {
     assert_eq!(shape_of_bytes(&utf16("<?xml version='1.0' encoding='UTF-16BE'?><a/>", true)), "<a></>");

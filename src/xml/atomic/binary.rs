@@ -1,8 +1,8 @@
-//! Binary values [Schema2 §3.2.15, §3.2.16]: `xs:hexBinary` and
+//! Binary values [Schema2 §3.2.15, §3.2.16], `xs:hexBinary` and
 //! `xs:base64Binary`, octets in hex or in base64 [RFC 2045 §6.8].
 //!
-//! \[DESIGN\] RULES.md D106: [Schema2 §3.2.16] defines base64's literals as
-//! RFC 2045's encoding, whose lines a collapsed literal has as spaces. So
+//! \[DESIGN\] [Schema2 §3.2.16] defines base64's literals as RFC 2045's
+//! encoding, whose lines a collapsed literal has as spaces (RULES.md D106). So
 //! a literal of `xs:base64Binary` is groups of four characters of the
 //! alphabet, spaces among them ignored, the last group padded with `=`;
 //! another character is refused, not ignored as RFC 2045 lets a decoder.
@@ -25,7 +25,7 @@ const SIX_BITS: u32 = 6;
 /// The low six bits.
 const SIX_MASK: u32 = 0x3F;
 
-/// The octets `text` encodes, if it is a lexical form of `xs:hexBinary`:
+/// The octets `text` encodes, if it is a lexical form of `xs:hexBinary`,
 /// two hexadecimal digits each [Schema2 §3.2.15.1].
 #[must_use]
 pub fn hex(text: &str) -> Option<Vec<u8>> {
@@ -41,19 +41,20 @@ pub fn hex(text: &str) -> Option<Vec<u8>> {
         .collect()
 }
 
-/// `octets` as the canonical lexical form of `xs:hexBinary`: two upper case
+/// `octets` as the canonical lexical form of `xs:hexBinary`, two upper case
 /// hexadecimal digits each [Schema2 §3.2.15.2].
 #[must_use]
 pub fn hex_text(octets: &[u8]) -> String {
     octets.iter().fold(String::with_capacity(octets.len().saturating_mul(2)), |mut out, o| {
+        // Writing to a `String` cannot fail.
         let _ = write!(out, "{o:02X}");
         out
     })
 }
 
-/// `octets` in base64, of no line breaks: each three octets four
-/// characters of six bits, a last group of fewer padded with `=` [RFC 2045
-/// §6.8].
+/// `octets` in base64, of no line breaks. Each three octets are four
+/// characters of six bits, and a last group of fewer is padded with `=`
+/// [RFC 2045 §6.8].
 #[must_use]
 pub fn base64_text(octets: &[u8]) -> String {
     let mut out = String::new();

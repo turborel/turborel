@@ -1,5 +1,5 @@
 //! Character and entity references [XML §4.1 \[66\] to \[68\]], and what an
-//! entity reference expands to: a predefined entity's character [XML
+//! entity reference expands to. That is a predefined entity's character [XML
 //! §4.6], or an internal entity's replacement text [XML §4.4.2], each
 //! checked by the constraints on where entities may be referenced.
 

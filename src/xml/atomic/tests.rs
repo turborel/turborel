@@ -6,7 +6,8 @@ fn untyped(text: &str) -> Atomic {
     Atomic::new(AtomicType::UntypedAtomic, text)
 }
 
-/// `text`, untyped, cast as `to`: its canonical form, or the error code.
+/// `text`, untyped, cast as `to`, written as its canonical form or as the
+/// error code.
 fn cast_text(text: &str, to: AtomicType) -> String {
     match cast(&untyped(text), to) {
         Ok(a) => {
@@ -56,12 +57,12 @@ fn numbers_and_truth_values() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.6 GR4j] [XQueryFO §17.1.3,
-/// §17.1.6] casts among numbers and truth
-/// values: a decimal's fraction dropped as an integer; a float or double
-/// its shortest decimal; a double as a float its mantissa truncated to 24
-/// bits, past the float's exponents an infinity or a zero
-/// [XQueryFO §17.1.3.1]; NaN and infinity no decimal, err:FOCA0002; zero
-/// and NaN false.
+/// §17.1.6] casts among numbers and truth values. A decimal cast as an
+/// integer drops its fraction. A float or double cast as a decimal is its
+/// shortest decimal. A double cast as a float has its mantissa truncated
+/// to 24 bits, and past the float's exponents it is an infinity or a zero
+/// [XQueryFO §17.1.3.1]. NaN and infinity have no decimal, err:FOCA0002.
+/// Zero and NaN are false.
 #[test]
 fn casts_among_numbers() {
     let of = |kind, lexical: &str| Atomic::new(kind, lexical);
@@ -98,11 +99,11 @@ fn casts_among_numbers() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.6 GR4j] [XQueryFO §17.1.1,
-/// §17.1.2, §17.1.5, §10.2] [Schema2
-/// §3.2.7.1, §3.2.8.1, §3.2.9.1] dates and times: their local values
-/// kept, a fraction's zeros dropped, a zero time zone Z, 24:00:00 the next
-/// day's start; invalid dates err:FORG0001; years past the limits
-/// err:FODT0001; a date and time cast as its date or time.
+/// §17.1.2, §17.1.5, §10.2] [Schema2 §3.2.7.1, §3.2.8.1, §3.2.9.1] dates
+/// and times keep their local values. A fraction's zeros are dropped, a
+/// zero time zone is Z, and 24:00:00 is the next day's start. Invalid
+/// dates are err:FORG0001, and years past the limits err:FODT0001. A date
+/// and time is cast as its date or time.
 #[test]
 fn dates_and_times() {
     let cases = [
@@ -134,10 +135,10 @@ fn dates_and_times() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.6 GR4j, §9.8 GR9f, GR9g]
-/// [XQueryFO §10.7] a date, time or date and time adjusted to UTC and its
-/// time zone removed: one with none as it is; a date the date of its start
-/// in UTC; and written as §9.8 writes an SQL value, of a number of digits
-/// of fraction, its time zone ±hh:mm.
+/// [XQueryFO §10.7] a date, time or date and time is adjusted to UTC and
+/// its time zone removed. One with none is as it is, and a date is the
+/// date of its start in UTC. It is written as §9.8 writes an SQL value, of
+/// a number of digits of fraction, its time zone ±hh:mm.
 #[test]
 fn adjusted_to_utc() {
     let utc = |text: &str, shape| Moment::parse(text, shape).unwrap().unwrap().in_utc().text();
@@ -156,9 +157,9 @@ fn adjusted_to_utc() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.6 GR4j] [XQueryFO §10.3,
-/// §17.1.4] durations: years and months, or
-/// days to seconds, in canonical form, P0M and PT0S of zero; the other
-/// components, or none, err:FORG0001; one cast as the other zero.
+/// §17.1.4] the two durations are years and months, or days to seconds,
+/// in canonical form, P0M and PT0S of zero. The other components, or
+/// none, are err:FORG0001. One cast as the other is zero.
 #[test]
 fn durations() {
     let cases = [
@@ -187,9 +188,9 @@ fn durations() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.6 GR4j] [Schema2 §3.2.15]
-/// [XQueryFO §17.1.7] hex binary: two digits
-/// an octet, written in upper case; an odd count or no digit is no
-/// lexical form.
+/// [XQueryFO §17.1.7] hex binary is two digits an octet, written in upper
+/// case. An odd count, or a character that is no digit, is no lexical
+/// form.
 #[test]
 fn hex_binary() {
     assert_eq!(cast_text("0fB7", AtomicType::HexBinary), "0FB7");
@@ -202,9 +203,9 @@ fn hex_binary() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §3.1.3.35] [Schema2 §3.2, §3.3,
 /// Appendix A, Appendix C.1] [XQueryDM §2.6.2] every built-in atomic
-/// type, named once, derived from its base up to a primitive type; what a
-/// cast treats it as; its whiteSpace facet; and the ordered and numeric
-/// fundamental facets of its primitive type.
+/// type is named once and derived from its base up to a primitive type.
+/// Each has what a cast treats it as, its whiteSpace facet, and the
+/// ordered and numeric fundamental facets of its primitive type.
 #[test]
 fn the_built_in_types_and_their_derivation() {
     let names: Vec<&str> = AtomicType::all().map(AtomicType::name).collect();
@@ -232,10 +233,10 @@ fn the_built_in_types_and_their_derivation() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.6 GR4j] [Schema2 §3.2.6.1,
 /// §3.2.10.1 to §3.2.14.1, §3.2.16, §3.2.17] [XQueryFO §17.1.1, §17.1.2]
-/// the lexical forms of the other primitive types: a duration of any
-/// components, written as XQuery writes it; the Gregorian types, their
-/// fields checked as a date's; base64 in groups of four, spaces ignored,
-/// padded at the end alone; any string a URI.
+/// the lexical forms of the other primitive types. A duration is of any
+/// components, written as XQuery writes it. The Gregorian types have
+/// their fields checked as a date's. Base64 is in groups of four, spaces
+/// ignored, padded at the end alone. Any string is a URI.
 #[test]
 fn other_primitive_types_lexical_forms() {
     let cases = [
@@ -275,10 +276,11 @@ fn other_primitive_types_lexical_forms() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.6 GR4j] [Schema2 §3.3,
-/// Appendix A] [XQueryFO §17.1.1, §17.2] the derived types: an integer
-/// type's bounds, a sign taken as its base takes it; a string type's
-/// white space normalized; language, NMTOKEN, Name and NCName literals by
-/// their productions; anything else err:FORG0001.
+/// Appendix A] [XQueryFO §17.1.1, §17.2] the derived types check what
+/// they fix. An integer type has its bounds and takes a sign as its base
+/// does. A string type has its white space normalized. Language, NMTOKEN,
+/// Name and NCName literals match their productions. Anything else is
+/// err:FORG0001.
 #[test]
 fn derived_types_by_the_facets_they_fix() {
     let cases = [
@@ -318,11 +320,11 @@ fn derived_types_by_the_facets_they_fix() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.6 GR4j] [XQueryFO §17.1,
 /// §17.1.4, §17.1.5, §17.1.7, §17.4, §17.5] casts within and across the
-/// type hierarchy: cast as what the target is treated as, then checked
-/// against its facets; durations to each other; dates to the Gregorian
-/// types; hex and base64 to each other; `xs:NOTATION` abstract,
-/// err:XPST0080; `xs:QName` from no string, err:XPTY0004, nor from one
-/// not a literal, err:XPST0083.
+/// type hierarchy. A value is cast as what the target is treated as, then
+/// checked against its facets. Durations cast to each other, dates to the
+/// Gregorian types, and hex and base64 to each other. `xs:NOTATION` is
+/// abstract, err:XPST0080. `xs:QName` is cast from no string, err:XPST0083,
+/// as XMLCAST casts no literal, and from no other type, err:XPTY0004.
 #[test]
 fn casts_within_and_across_the_hierarchy() {
     let of = |kind, lexical: &str| Atomic::new(kind, lexical);
@@ -371,9 +373,9 @@ fn casts_within_and_across_the_hierarchy() {
 /// [XQueryFO §10.1.1, §17.1.1] text that is no lexical form of a
 /// duration, of no P, of a component of no number or designator, of a
 /// designator unknown or out of order, of a fraction outside the seconds,
-/// or of a T of no time, is err:FORG0001 cast as each duration type; a
-/// component too large to hold is err:FODT0002; xs:duration reads both
-/// halves, its own canonical form.
+/// or of a T of no time, is err:FORG0001 cast as each duration type. A
+/// component too large to hold is err:FODT0002. `xs:duration` reads both
+/// halves and writes its own canonical form.
 #[test]
 fn duration_lexical_forms_are_checked() {
     let types = [AtomicType::Duration, AtomicType::YearMonthDuration, AtomicType::DayTimeDuration];

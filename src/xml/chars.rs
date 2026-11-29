@@ -1,4 +1,4 @@
-//! The characters of XML text, by version: which characters a document
+//! The characters of XML text, by version. They are the characters a document
 //! may hold [XML 1.0 §2.2 \[2\]] [XML 1.1 §2.2 \[2\], \[2a\]], white space
 //! [§2.3 \[3\]], and the characters names are made of [XML 1.0 §2.3 \[4\],
 //! \[5\], Appendix B] [XML 1.1 §2.3 \[4\], \[4a\], \[5\]], with the names
@@ -11,9 +11,9 @@
 
 mod names10;
 
-/// \[DESIGN\] The version of XML a text is read under: its XML or text
-/// declaration's `VersionNum`, 1.0 if it has none [XML 1.0 §2.8 \[26\]]
-/// [XML 1.1 §2.8 \[26\]].
+/// \[DESIGN\] The version of XML a text is read under. It is its XML or
+/// text declaration's `VersionNum`, 1.0 if it has none [XML 1.0 §2.8
+/// \[26\]] [XML 1.1 §2.8 \[26\]].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Version {
     /// XML 1.0 Third Edition.
@@ -51,8 +51,8 @@ const SPACE: char = '\u{20}';
 const BEFORE_SURROGATES: char = '\u{D7FF}';
 /// The first character after the surrogates.
 const AFTER_SURROGATES: char = '\u{E000}';
-/// The last character of the Basic Multilingual Plane a document holds:
-/// FFFE and FFFF are excluded.
+/// The last character of the Basic Multilingual Plane a document holds,
+/// as FFFE and FFFF are excluded.
 const LAST_OF_PLANE: char = '\u{FFFD}';
 /// The first supplementary character.
 const SUPPLEMENTARY: char = '\u{10000}';
@@ -60,8 +60,8 @@ const SUPPLEMENTARY: char = '\u{10000}';
 /// NUL [XML 1.1 §2.2 \[2\]].
 const FIRST_11: char = '\u{1}';
 
-// [XML 1.1 §2.2 [2a]] The restricted characters: in the range of `Char`,
-// but in a document only by a character reference.
+// [XML 1.1 §2.2 [2a]] The restricted characters are in the range of
+// `Char`, but are in a document only by a character reference.
 /// The first restricted characters, the controls before the tab.
 const RESTRICTED_LOW: (char, char) = ('\u{1}', '\u{8}');
 /// The vertical tab and form feed.
@@ -74,7 +74,7 @@ const RESTRICTED_DEL: (char, char) = ('\u{7F}', '\u{84}');
 const RESTRICTED_C1: (char, char) = ('\u{86}', '\u{9F}');
 
 /// Whether `c` matches `Char` of `version` [XML 1.0 §2.2 \[2\]] [XML 1.1
-/// §2.2 \[2\]]: a character a document may hold, literally or, of XML 1.1,
+/// §2.2 \[2\]], a character a document may hold, literally or, of XML 1.1,
 /// by a character reference.
 #[must_use]
 pub fn is_char(version: Version, c: char) -> bool {
@@ -93,15 +93,15 @@ pub fn is_restricted(c: char) -> bool {
     [RESTRICTED_LOW, RESTRICTED_VT_FF, RESTRICTED_HIGH, RESTRICTED_DEL, RESTRICTED_C1].iter().any(|&(lo, hi)| (lo..=hi).contains(&c))
 }
 
-/// Whether `c` may be written as it is in text of `version`: a `Char`,
-/// and of XML 1.1 not a restricted one.
+/// Whether `c` may be written as it is in text of `version`. It must be a
+/// `Char`, and of XML 1.1 not a restricted one.
 #[must_use]
 pub fn is_literal(version: Version, c: char) -> bool {
     is_char(version, c) && !(version == Version::V11 && is_restricted(c))
 }
 
-/// Whether `c` is white space, `S` [XML 1.0 §2.3 \[3\]] [XML 1.1 §2.3 \[3\]]:
-/// a space, a tab, a carriage return or a line feed.
+/// Whether `c` is white space, `S` [XML 1.0 §2.3 \[3\]] [XML 1.1 §2.3
+/// \[3\]], a space, a tab, a carriage return or a line feed.
 #[must_use]
 pub fn is_space(c: char) -> bool {
     matches!(c, SPACE | TAB | CARRIAGE_RETURN | LINE_FEED)
@@ -179,7 +179,7 @@ pub fn is_name(version: Version, text: &str) -> bool {
     chars.next().is_some_and(|c| is_name_start(version, c)) && chars.all(|c| is_name_char(version, c))
 }
 
-/// Whether `text` matches `NCName` of `version`: a `Name` with no colon
+/// Whether `text` matches `NCName` of `version`, a `Name` with no colon
 /// [Namespaces 1.0 §2 \[4\]] [Namespaces 1.1 §3 \[4\]].
 #[must_use]
 pub fn is_ncname(version: Version, text: &str) -> bool {
@@ -197,7 +197,7 @@ pub fn qname_parts(version: Version, text: &str) -> Option<(Option<&str>, &str)>
     }
 }
 
-/// Whether `text` matches `Nmtoken` of `version`: one or more name
+/// Whether `text` matches `Nmtoken` of `version`, one or more name
 /// characters [XML 1.0 §2.3 \[7\]] [XML 1.1 §2.3 \[7\]].
 #[must_use]
 pub fn is_nmtoken(version: Version, text: &str) -> bool {

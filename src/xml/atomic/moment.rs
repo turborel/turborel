@@ -1,5 +1,5 @@
-//! Dates and times [Schema2 §3.2.7 to §3.2.14]: `xs:dateTime`, `xs:time`,
-//! `xs:date` and the Gregorian types (`xml/atomic/gregorian.rs`), their
+//! Dates and times [Schema2 §3.2.7 to §3.2.14], `xs:dateTime`, `xs:time`,
+//! `xs:date` and the Gregorian types (`xml/atomic/gregorian.rs`). This is their
 //! lexical forms, the strings casting them to `xs:string` gives [XQueryFO
 //! §17.1.2], casts among them [XQueryFO §17.1.5], and their adjustment to
 //! UTC [XQueryFO §10.7].
@@ -10,8 +10,8 @@ use crate::error::Result;
 use crate::value::datetime::{MICROS_PER_DAY, MICROS_PER_MINUTE, MICROS_PER_SECOND, civil_from_days, days_from_civil, days_in};
 
 /// \[DESIGN\] The greatest year a date has here, as SQL's [ISO/IEC
-/// 9075:1992 §6.1 Table 10]: an implementation-defined limit [XQueryFO
-/// §10.1.1].
+/// 9075:1992 §6.1 Table 10]. It is an implementation-defined limit
+/// [XQueryFO §10.1.1].
 pub const LAST_YEAR: i64 = 9999;
 /// [Schema2 §3.2.7.1] The digits a year has at least.
 const YEAR_DIGITS: usize = 4;
@@ -21,14 +21,14 @@ const MAX_ZONE: i64 = 14 * 60;
 /// [Schema2 §3.2.7.1] The hour that ends a day, 24:00:00 the next day's
 /// 00:00:00.
 const END_HOUR: i64 = 24;
-/// Digits of a second's fraction kept: microseconds.
+/// Digits of a second's fraction kept, to the microsecond.
 const FRACTION_DIGITS: usize = 6;
 /// Minutes in an hour, seconds in a minute.
 const SIXTY: i64 = 60;
 /// Months in a year.
 const MONTHS: i64 = 12;
 
-/// Which of the three types a value is of.
+/// Which date or time type a value is of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Shape {
     /// `xs:date`.
@@ -49,8 +49,8 @@ pub enum Shape {
     GMonth,
 }
 
-/// A date, a time, a date and time or a Gregorian value [XQueryFO §10.2]:
-/// its local value and its time zone, if it has one. A Gregorian value is
+/// A date, a time, a date and time or a Gregorian value [XQueryFO §10.2],
+/// as its local value and its time zone, if it has one. A Gregorian value is
 /// its starting instant (`xml/atomic/gregorian.rs`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Moment {
@@ -75,9 +75,10 @@ fn beyond(text: &str) -> crate::error::SqlError {
     xquery_error(&format!("'{text}' is of a year past 0001 to {LAST_YEAR}"), "[XQueryFO §10.1.1, §17.1.1] err:FODT0001")
 }
 
-/// `text` split into what is before its time zone and the time zone: Z,
-/// or a sign and hh:mm of at most 14 hours [Schema2 §3.2.7.1] [XQueryDM
-/// §3.3.2]; none if it ends in no valid one.
+/// `text` split into what is before its time zone and the time zone. The
+/// time zone is Z, or a sign and hh:mm of at most 14 hours [Schema2
+/// §3.2.7.1] [XQueryDM §3.3.2]. It is none if `text` ends in a time zone
+/// that is not valid.
 fn zone_of(text: &str) -> Option<(&str, Option<i16>)> {
     if let Some(body) = text.strip_suffix('Z') {
         return Some((body, Some(0)));
@@ -106,7 +107,7 @@ fn zone_of(text: &str) -> Option<(&str, Option<i16>)> {
 ///
 /// # Errors
 ///
-/// SQLSTATE 10000, err:FODT0001, of a year negative or past 9999.
+/// SQLSTATE 10000, err:FODT0001, of a year negative or past `LAST_YEAR`.
 fn date_part(text: &str) -> Result<Option<i64>> {
     let (negative, body) = text.strip_prefix('-').map_or((false, text), |rest| (true, rest));
     let Some((year, rest)) = body.split_once('-') else { return Ok(None) };
@@ -149,7 +150,7 @@ impl Moment {
     ///
     /// # Errors
     ///
-    /// SQLSTATE 10000, err:FODT0001, of a year negative or past 9999.
+    /// SQLSTATE 10000, err:FODT0001, of a year negative or past `LAST_YEAR`.
     pub fn parse(text: &str, shape: Shape) -> Result<Option<Moment>> {
         let Some((body, zone)) = zone_of(text) else { return Ok(None) };
         let Some((date, time)) = split(body, shape) else { return Ok(None) };
@@ -176,7 +177,7 @@ impl Moment {
         (micros, self.zone)
     }
 
-    /// It with its time within a day: a whole day of time carried to its
+    /// It with its time within a day. A whole day of time is carried to its
     /// date, or dropped of a time.
     fn normalized(self) -> Moment {
         let carried = self.micros.checked_div_euclid(MICROS_PER_DAY).unwrap_or(0);
@@ -193,8 +194,8 @@ impl Moment {
 
     /// Its local value adjusted to UTC and its time zone removed, as
     /// `fn:adjust-dateTime-to-timezone` to PT0H then to none makes it
-    /// [ISO/IEC 9075-14:2006 draft §6.6 GR4j i to iii] [XQueryFO §10.7]: a
-    /// value with no time zone as it is; a date as the date of its start
+    /// [ISO/IEC 9075-14:2006 draft §6.6 GR4j i to iii] [XQueryFO §10.7]. A
+    /// value with no time zone is as it is. A date is the date of its start
     /// in UTC.
     #[must_use]
     pub fn in_utc(&self) -> Moment {
@@ -204,9 +205,9 @@ impl Moment {
         if self.shape == Shape::Date { Moment { micros: 0, ..utc } } else { utc }
     }
 
-    /// Its string [XQueryFO §17.1.2]: its local value, the year of four
-    /// digits, the seconds' fraction without zeros trailing, and its time
-    /// zone, Z if zero.
+    /// Its string [XQueryFO §17.1.2]. That is its local value, the year of
+    /// four digits, the seconds' fraction without zeros trailing, and its
+    /// time zone, Z if zero.
     #[must_use]
     pub fn text(&self) -> String {
         let mut out = String::new();
@@ -248,10 +249,10 @@ impl Moment {
     }
 
     /// It written as §9.8 writes an SQL time or timestamp [ISO/IEC
-    /// 9075-14:2006 draft §9.8 GR9f, GR9g]: its date and T, of a date and
-    /// time; its time of day with `digits` digits of fraction, zeros
-    /// padding its own, or with its own if they are more; and its time
-    /// zone, if it has one, as ±hh:mm.
+    /// 9075-14:2006 draft §9.8 GR9f, GR9g]. A date and time has its date
+    /// and T first. Then comes its time of day with `digits` digits of
+    /// fraction, zeros padding its own, or with its own if they are more.
+    /// Its time zone, if it has one, comes last as ±hh:mm.
     #[must_use]
     pub fn written(&self, digits: usize) -> String {
         let clock = self.clock();
@@ -263,8 +264,8 @@ impl Moment {
         format!("{date}{whole}{dot}{fraction}{zone}")
     }
 
-    /// The string of an SQL literal of it [ISO/IEC 9075:1992 §5.3]: its
-    /// date, its time, a space between, then its time zone as ±hh:mm.
+    /// The string of an SQL literal of it [ISO/IEC 9075:1992 §5.3]. That
+    /// is its date, its time, a space between, then its time zone as ±hh:mm.
     #[must_use]
     pub fn sql_literal(&self) -> String {
         let mut out = String::new();
@@ -284,10 +285,10 @@ impl Moment {
     }
 
     /// `value`, a date, time, date and time or Gregorian value, cast as
-    /// `to`, another of them [XQueryFO §17.1.5]: a date and time's date or
-    /// time, a date at 00:00:00, or the Gregorian value of a date's or a
-    /// date and time's fields, each with its time zone; none of another
-    /// cast.
+    /// `to`, another of them [XQueryFO §17.1.5]. The cast gives a date and
+    /// time's date or time, a date at 00:00:00, or the Gregorian value of a
+    /// date's or a date and time's fields, each with its time zone. It is
+    /// none of another cast.
     #[must_use]
     pub fn convert(value: &Atomic, to: Primitive) -> Option<String> {
         let from = Shape::of(value.kind.primitive()).filter(|s| matches!(s, Shape::Date | Shape::DateTime))?;
@@ -370,8 +371,8 @@ fn split(body: &str, shape: Shape) -> Option<(Option<String>, Option<&str>)> {
     })
 }
 
-/// The time zone `zone`, in minutes: Z if zero [Schema2 §3.2.7.2], else
-/// its sign and hh:mm [XQueryFO §17.1.2].
+/// The time zone `zone`, in minutes, written as Z if zero [Schema2
+/// §3.2.7.2], else as its sign and hh:mm [XQueryFO §17.1.2].
 fn zone_text(zone: i16) -> String {
     if zone == 0 {
         return "Z".to_owned();

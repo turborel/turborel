@@ -1,9 +1,10 @@
 //! A node of another tree copied into a tree being built [XQuery
-//! §3.7.1.3]: each node copied new, the relations among them kept, by the
-//! construction mode and the copy-namespaces mode (`Copying`).
+//! §3.7.1.3]. Each node is copied new and the relations among them are
+//! kept, by the construction mode and the copy-namespaces mode
+//! (`Copying`).
 //!
-//! \[DESIGN\] RULES.md D106: the copy follows the source tree's links, so it
-//! does not recurse.
+//! \[DESIGN\] The copy follows the source tree's links, so it does not
+//! recurse (RULES.md D106).
 
 use super::super::{Binding, Kind, NodeId, QName, Tree, XML_PREFIX};
 use super::{Builder, ElementStart, Specified};
@@ -16,15 +17,16 @@ const ID: &str = "id";
 /// What a copy keeps of the types of what it copies [XQuery §3.7.1.3].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Construction {
-    /// Construction mode strip: no type annotation, and no copied
-    /// attribute an ID but `xml:id`, none an IDREF.
+    /// Construction mode strip, which keeps no type annotation. No copied
+    /// attribute is an ID but `xml:id`, and none is an IDREF.
     Strip,
-    /// Construction mode preserve: the type annotations, the nilled
-    /// property and the ID and IDREFS properties kept.
+    /// Construction mode preserve, which keeps the type annotations, the
+    /// nilled property and the ID and IDREFS properties.
     Preserve,
     /// The copy of an unvalidated document node [ISO/IEC 9075-14:2006
-    /// draft §10.19 GR2]: every element `xdt:untyped` and not nilled, every
-    /// attribute `xdt:untypedAtomic`, the ID and IDREFS properties kept.
+    /// draft §10.19 GR2]. Every element is `xdt:untyped` and not nilled,
+    /// every attribute `xdt:untypedAtomic`, and the ID and IDREFS properties
+    /// are kept.
     Unvalidated,
 }
 
@@ -33,35 +35,35 @@ pub enum Construction {
 pub struct Copying {
     /// The construction mode, or §10.19's unvalidated copy.
     pub construction: Construction,
-    /// Copy-namespaces mode preserve: a copied element keeps every
-    /// binding in its scope; no-preserve those its name and attributes'
-    /// names use.
+    /// Copy-namespaces mode preserve, so a copied element keeps every
+    /// binding in its scope. Of no-preserve it keeps those its name and
+    /// attributes' names use.
     pub preserve: bool,
-    /// Copy-namespaces mode inherit: the copy inherits the bindings of the
-    /// element it is copied into; no-inherit undeclares them.
+    /// Copy-namespaces mode inherit, so the copy inherits the bindings of
+    /// the element it is copied into. No-inherit undeclares them.
     pub inherit: bool,
 }
 
 impl Copying {
     /// Construction mode preserve, copy-namespaces mode preserve and
-    /// inherit: the defaults [XQuery Appendix C.1], as XMLDOCUMENT copies
+    /// inherit, the defaults [XQuery Appendix C.1], as XMLDOCUMENT copies
     /// [ISO/IEC 9075-14:2006 draft §6.13 GR5].
     pub const PRESERVE: Copying = Copying { construction: Construction::Preserve, preserve: true, inherit: true };
 
-    /// As `PRESERVE`, but every element `xdt:untyped` and not nilled, every
-    /// attribute `xdt:untypedAtomic`: the copy of an unvalidated document
-    /// node [ISO/IEC 9075-14:2006 draft §10.19 GR2].
+    /// As `PRESERVE`, but every element `xdt:untyped` and not nilled, and
+    /// every attribute `xdt:untypedAtomic`. It is the copy of an
+    /// unvalidated document node [ISO/IEC 9075-14:2006 draft §10.19 GR2].
     pub const UNVALIDATED: Copying = Copying { construction: Construction::Unvalidated, ..Copying::PRESERVE };
 }
 
 impl Builder {
     /// A copy of node `root` of `tree` and the nodes below it, added to the
-    /// open node's children [XQuery §3.7.1.3]: each copied node new, the
-    /// relations among them kept; an element's ID and IDREFS properties
-    /// kept, as construction mode preserve keeps them [ISO/IEC 9075-14:2006
-    /// draft §6.13 GR5]; and the root, an element that had a parent,
-    /// declaring every binding in its scope, as copy-namespaces preserve
-    /// keeps them [XQueryDM §6.2.1]. A document node's children are copied
+    /// open node's children [XQuery §3.7.1.3]. Each copied node is new, and
+    /// the relations among them are kept. An element's ID and IDREFS
+    /// properties are kept, as construction mode preserve keeps them
+    /// [ISO/IEC 9075-14:2006 draft §6.13 GR5]. The root, an element that had
+    /// a parent, declares every binding in its scope, as copy-namespaces
+    /// preserve keeps them [XQueryDM §6.2.1]. A document node's children are copied
     /// in its place. An attribute is no child, so it is not copied here.
     ///
     /// # Errors
@@ -98,8 +100,8 @@ impl Builder {
         Ok(())
     }
 
-    /// Node `id` of `tree` copied, the root of what is copied if `root`;
-    /// whether it opened an element, whose children follow it.
+    /// Node `id` of `tree` copied, the root of what is copied if `root`,
+    /// and whether it opened an element, whose children follow it.
     fn copy_node(&mut self, tree: &Tree, id: NodeId, root: bool, mode: Copying) -> Result<bool> {
         match tree.kind(id) {
             Some(Kind::Element) => {
@@ -140,11 +142,12 @@ impl Builder {
         Ok(())
     }
 
-    /// The bindings a copy of element `id` declares [XQuery §3.7.1.3]: of
-    /// preserve, the root's every binding in its scope if it had a parent,
-    /// another's its own; of no-preserve, those its name and its
-    /// attributes' use; of no-inherit, the root's undeclaring too what the
-    /// element it is copied into binds and it does not.
+    /// The bindings a copy of element `id` declares [XQuery §3.7.1.3]. Of
+    /// preserve, the root that had a parent declares every binding in its
+    /// scope, and any other element its own. Of no-preserve, each declares
+    /// those its name and its attributes' names use. Of no-inherit, the root
+    /// also undeclares what the element it is copied into binds and it does
+    /// not.
     fn copied_bindings(&self, (tree, id): (&Tree, NodeId), root: bool, mode: Copying, attributes: &[Specified]) -> Vec<Binding> {
         let scope = tree.in_scope(id);
         let mut bindings: Vec<Binding> = if !mode.preserve {
@@ -182,8 +185,8 @@ impl Builder {
     }
 
     /// The node after `id` in document order below `root`, each element
-    /// left on the way closed, `id` too if it opened one with no child;
-    /// none at the end of `root`.
+    /// left on the way closed, `id` too if it opened one with no child. It
+    /// is none at the end of `root`.
     fn copied_after(&mut self, tree: &Tree, root: NodeId, id: NodeId, opened: bool) -> Result<Option<NodeId>> {
         if opened {
             self.end_element()?;
@@ -202,8 +205,8 @@ impl Builder {
 }
 
 /// Attribute `id` of `tree`, as an element copied by `mode` specifies it
-/// [XQuery §3.7.1.3]: of construction mode strip, an ID only if it is
-/// `xml:id`, and no IDREF.
+/// [XQuery §3.7.1.3]. Of construction mode strip, it is an ID only if it
+/// is `xml:id`, and never an IDREF.
 ///
 /// # Errors
 ///

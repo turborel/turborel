@@ -158,9 +158,10 @@ fn element_start(name: &str) -> ElementStart {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §4.2.3] [XQueryDM §3.3.1.2,
-/// §5.15, §6.2.4] the typed value of an annotated element: of a list type
-/// an atomic value of its item type for each item; of empty content, and
-/// of a nilled element, none; of mixed content its string value, untyped.
+/// §5.15, §6.2.4] the typed value of an annotated element. Of a list type
+/// it is an atomic value of its item type for each item. Of empty content,
+/// and of a nilled element, it is none. Of mixed content it is its string
+/// value, untyped.
 #[test]
 fn typed_values_by_annotation() {
     let mut plain = Builder::parentless();

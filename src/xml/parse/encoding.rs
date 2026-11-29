@@ -1,13 +1,12 @@
-//! A binary string decoded to the characters it encodes [XML §4.3.3]: its
-//! encoding told by its byte order mark or its first octets [XML 1.0
+//! A binary string decoded to the characters it encodes [XML §4.3.3]. Its
+//! encoding is told by its byte order mark or its first octets [XML 1.0
 //! Appendix F.1] [XML 1.1 Appendix E.1], then by the encoding its
-//! declaration names, matched
-//! case-insensitively.
+//! declaration names, matched case-insensitively.
 //!
 //! turborel reads UTF-8 and UTF-16, as every processor does [XML §4.3.3],
-//! and UTF-16BE, UTF-16LE, ISO-8859-1 and US-ASCII; another encoding is
+//! and UTF-16BE, UTF-16LE, ISO-8859-1 and US-ASCII. Another encoding is
 //! one it is unable to process, a fatal error [XML §4.3.3]. A text in
-//! UTF-16 begins with a byte order mark; one in UTF-16BE or UTF-16LE has
+//! UTF-16 begins with a byte order mark. One in UTF-16BE or UTF-16LE has
 //! none, and declares its encoding.
 
 use crate::xml::chars::is_space;
@@ -50,8 +49,9 @@ const ASCII_LAST: u8 = 0x7F;
 ///
 /// # Errors
 ///
-/// Why they encode none: an encoding not read, a declaration of another
-/// encoding than theirs, or octets not of their encoding [XML §4.3.3].
+/// Why they encode none. That is an encoding not read, a declaration of
+/// another encoding than theirs, or octets not of their encoding [XML
+/// §4.3.3].
 pub(super) fn decode(bytes: &[u8]) -> Result<String, String> {
     if UCS_4_MARKS.iter().any(|mark| bytes.starts_with(mark)) {
         return Err(unread("UCS-4"));

@@ -1,7 +1,7 @@
 //! [ISO/IEC 9075-14:2006 draft §9.1 to §9.3] SQL identifiers mapped to
-//! XML Names and back: each character an XML Name cannot hold written
+//! XML Names and back. Each character an XML Name cannot hold is written
 //! `_xHHHH_`, or `_xHHHHHH_` beyond the Basic Multilingual Plane, and such
-//! an escape read back as its character.
+//! an escape is read back as its character.
 //!
 //! SQL_TEXT is Unicode here, so the implementation-defined mappings of
 //! SQL_TEXT to Unicode and back [§9.1 GR3, §9.3 GR4] are the identity,
@@ -15,15 +15,15 @@ use crate::regex::unicode::Table;
 /// [§9.1 GR2] The escape variant of a mapping.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Escape {
-    /// Partially escaped: a colon after the first character is kept.
+    /// Partially escaped, so a colon after the first character is kept.
     Partial,
-    /// Fully escaped: every colon, and a leading `xml` in any case, is
+    /// Fully escaped, so every colon, and a leading `xml` in any case, is
     /// escaped.
     Full,
 }
 
-/// The escape of the character of code `code` [§9.1 GR4e ii]: four
-/// uppercase hexits within the Basic Multilingual Plane, else six.
+/// The escape of the character of code `code` [§9.1 GR4e ii], of four
+/// uppercase hexits within the Basic Multilingual Plane, else of six.
 fn escaped(code: u32) -> String {
     if code <= 0xFFFF { format!("_x{code:04X}_") } else { format!("_x{code:06X}_") }
 }
@@ -59,9 +59,9 @@ pub fn name_of(identifier: &str, variant: Escape) -> String {
     name
 }
 
-/// [§9.2] The XML Name the multi-part SQL name `parts` maps to: each part
-/// mapped fully escaped \[GR3\], its periods escaped \[GR2\], the parts joined
-/// by periods \[GR4\].
+/// [§9.2] The XML Name the multi-part SQL name `parts` maps to. Each part
+/// is mapped fully escaped \[GR3\] with its periods escaped \[GR2\], and the
+/// parts are joined by periods \[GR4\].
 #[must_use]
 pub fn name_of_parts(parts: &[&str]) -> String {
     let mapped: Vec<String> = parts.iter().map(|part| name_of(part, Escape::Full).replace('.', &escaped(u32::from('.')))).collect();
@@ -70,7 +70,7 @@ pub fn name_of_parts(parts: &[&str]) -> String {
 
 /// The character the escape at the start of `rest`, `_x` then `digits`
 /// hexits then `_`, stands for, if it is one of an assigned character
-/// [§9.3 GR2a i, GR2b i]; how many characters the escape is.
+/// [§9.3 GR2a i, GR2b i], and how many characters the escape is.
 fn unescaped(rest: &[char], digits: usize, table: Option<&Table>) -> Option<(char, usize)> {
     let width = digits.checked_add(3)?;
     let escape = rest.get(..width)?;
@@ -83,11 +83,12 @@ fn unescaped(rest: &[char], digits: usize, table: Option<&Table>) -> Option<(cha
     table.is_some_and(|t| t.assigned(c)).then_some((c, width))
 }
 
-/// [§9.3] The SQL identifier the XML Name `name` maps to: each escape
-/// `_xHHHH_` or `_xHHHHHH_` of an assigned character [GR2a i, GR2b i]
-/// read as that character, every other character as it is \[GR2c\].
-/// \[GR2a ii, GR2b ii\] implementation-defined: an escape of a code point
-/// that is no assigned character is kept as it is written.
+/// [§9.3] The SQL identifier the XML Name `name` maps to. Each escape
+/// `_xHHHH_` or `_xHHHHHH_` of an assigned character [GR2a i, GR2b i] is
+/// read as that character, and every other character as it is \[GR2c\].
+/// \[GR2a ii, GR2b ii\] It is implementation-defined what an escape of a
+/// code point that is no assigned character maps to, and here it is kept
+/// as it is written.
 #[must_use]
 pub fn identifier_of(name: &str) -> String {
     let table = Table::read().ok();
@@ -105,7 +106,7 @@ pub fn identifier_of(name: &str) -> String {
 }
 
 /// [§9.3 GR5] The `<delimited identifier>` `"SQLI"` of the identifier
-/// `identifier`, SQLI: in double quotes, each double quote it holds
+/// `identifier`, SQLI, in double quotes. Each double quote it holds is
 /// written as a `<doublequote symbol>` [ISO/IEC 9075:1992 §5.2].
 #[must_use]
 pub fn delimited(identifier: &str) -> String {

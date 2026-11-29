@@ -1,4 +1,4 @@
-//! Decimals of any number of digits [Schema2 §3.2.3]: the value of a
+//! Decimals of any number of digits [Schema2 §3.2.3]. This is the value of a
 //! decimal or integer literal, its order, its canonical representation,
 //! and the digits the totalDigits and fractionDigits facets count.
 
@@ -6,7 +6,7 @@ use std::cmp::Ordering;
 
 use super::number::parts;
 
-/// A decimal: i × 10^-n, kept as its sign and its digits before and after
+/// A decimal, i × 10^-n, kept as its sign and its digits before and after
 /// the period, none leading or trailing, so each value has one form.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Exact {
@@ -42,15 +42,16 @@ impl Exact {
         self.negative
     }
 
-    /// [Schema2 §3.2.3, §4.3.11.3] Its total digits: the least p such that
+    /// [Schema2 §3.2.3, §4.3.11.3] Its total digits, the least p such that
     /// it is i × 10^-n with n no greater than p and i of no more than p
-    /// significant digits; 1 of zero, as the facet's value is at least 1.
+    /// significant digits. It is 1 of zero, as the facet's value is at
+    /// least 1.
     #[must_use]
     pub fn total_digits(&self) -> usize {
         self.whole.len().saturating_add(self.fraction.len()).max(1)
     }
 
-    /// [Schema2 §3.2.3, §4.3.12.3] Its fraction digits: the least n such
+    /// [Schema2 §3.2.3, §4.3.12.3] Its fraction digits, the least n such
     /// that it is i × 10^-n.
     #[must_use]
     pub fn fraction_digits(&self) -> usize {
@@ -62,8 +63,8 @@ impl Exact {
         self.whole.len().cmp(&other.whole.len()).then_with(|| self.whole.cmp(&other.whole)).then_with(|| self.fraction.cmp(&other.fraction))
     }
 
-    /// [Schema2 §3.2.3] Its order with `other`: x < y iff y - x is
-    /// positive, a total order.
+    /// [Schema2 §3.2.3] Its order with `other`, a total order where x < y
+    /// iff y - x is positive.
     #[must_use]
     pub fn compare(&self, other: &Exact) -> Ordering {
         match (self.negative, other.negative) {
@@ -74,9 +75,9 @@ impl Exact {
         }
     }
 
-    /// Its canonical representation [Schema2 §3.2.3.2]: no sign but a
-    /// minus, a digit at least on either side of the period; or, as an
-    /// integer, no period [Schema2 §3.3.13.2].
+    /// Its canonical representation [Schema2 §3.2.3.2]. It has no sign but
+    /// a minus and at least a digit on either side of the period. As an
+    /// integer, it has no period [Schema2 §3.3.13.2].
     #[must_use]
     pub fn canonical(&self, integer: bool) -> String {
         let sign = if self.negative { "-" } else { "" };
