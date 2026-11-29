@@ -128,6 +128,18 @@ pub(super) fn field_whole(units: i128) -> Result<i64> {
     })
 }
 
+/// `e`, or of one past an `i64` read as an item number or a number of
+/// occurrences, the error of an index past every area's occurrences. Such
+/// a value is no item, and more than an area may have [ISO/IEC 9075:1992
+/// §17.2 GR3, §17.4 GR3, §17.5 GR2].
+pub(super) fn past_index(e: SqlError) -> SqlError {
+    if e.state == Some(SqlState::NUMERIC_VALUE_OUT_OF_RANGE) {
+        let msg = format!("[ISO/IEC 9075:1992 §17.2 GR3, §17.4 GR3, §17.5 GR2] an item number or count past any area's: {}", e.msg);
+        return dynamic_error(SqlState::INVALID_DESCRIPTOR_INDEX, msg);
+    }
+    e
+}
+
 impl Session {
     /// [ISO/IEC 9075:1992 §5.4 SR14-SR16] The value of extended name `n`,
     /// a character string of at most 128 octets, without leading or trailing

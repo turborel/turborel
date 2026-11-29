@@ -3,7 +3,7 @@
 //! filling of one is here too \[§17.9 GR2-GR4\].
 
 use super::descriptor::{Descriptor, Item, code, exact, is_text, matches};
-use super::{Name, dynamic_error, field_whole, value_of, whole};
+use super::{Name, dynamic_error, field_whole, past_index, value_of, whole};
 use crate::ast::{
     DescriptorItem, ExtendedName, GetDescriptor, HeaderItem, ParameterSpecification, Scope, SetDescriptor, TargetKind, ValueSpecification,
 };
@@ -218,7 +218,7 @@ impl Session {
     /// `MAX_DESCRIPTORS` already.
     pub(super) fn allocate_descriptor(&self, name: &ExtendedName, max: Option<&ValueSpecification>, params: &Params) -> Result<Completion> {
         let key = self.descriptor_name(name, params, "§17.2 GR1")?;
-        let occurrences = max.map_or(Ok(DEFAULT_OCCURRENCES), |v| whole(self, v, params, "§17.2 SR1"))?;
+        let occurrences = max.map_or(Ok(DEFAULT_OCCURRENCES), |v| whole(self, v, params, "§17.2 SR1").map_err(past_index))?;
         let held = self.inner.borrow().dynamic.descriptors.len();
         if self.inner.borrow().dynamic.descriptors.contains_key(&key) {
             return Err(dynamic_error(
@@ -323,7 +323,7 @@ pub(crate) fn get_from<V: Fn(&ValueSpecification, &Params) -> Result<(Value, Dat
 ) -> Result<Completion> {
     let (number, items) = match info {
         GetDescriptor::Header(header) => return got_header(area, header, params),
-        GetDescriptor::Value { number, items } => (read.whole(number, params, "§17.4 SR1")?, items),
+        GetDescriptor::Value { number, items } => (read.whole(number, params, "§17.4 SR1").map_err(past_index)?, items),
     };
     if !(1..=area.occurrences).contains(&number) {
         return Err(bad_index(number, area.occurrences, "§17.4 GR3"));
@@ -396,7 +396,7 @@ pub(crate) fn set_into<V: Fn(&ValueSpecification, &Params) -> Result<(Value, Dat
             area.count = read.whole(v, params, "§17.5 SR2")?;
             return Ok(());
         }
-        SetDescriptor::Value { number, items } => (read.whole(number, params, "§17.5 SR1")?, items),
+        SetDescriptor::Value { number, items } => (read.whole(number, params, "§17.5 SR1").map_err(past_index)?, items),
     };
     if !(1..=area.occurrences).contains(&number) {
         return Err(bad_index(number, area.occurrences, "§17.5 GR2"));
