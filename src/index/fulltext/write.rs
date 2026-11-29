@@ -287,8 +287,8 @@ impl FullTextIndex {
             }
             Ok(Update::Put(TermStatistics { documents, most: found.most.max(frequency) }.encode()))
         })?;
-        let stem = given.map_or_else(|| self.stem_of(term), |of| Ok(of.to_vec()))?;
-        self.tree.update(&stem_key(&stem, term), |old| {
+        let root = given.map_or_else(|| self.stem_of(term), |of| Ok(of.to_vec()))?;
+        self.tree.update(&stem_key(&root, term), |old| {
             let count = stepped(old.map(count_of).transpose()?.unwrap_or_default(), step);
             Ok(if count == 0 { Update::Remove } else { Update::Put(count_value(count)) })
         })
