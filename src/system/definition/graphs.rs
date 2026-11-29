@@ -15,11 +15,11 @@
 
 use std::sync::Arc;
 
-use super::privileges::PUBLIC;
+use super::privileges::privilege_rows;
 use super::{Columns, defined, ids, long};
 use crate::catalog::{ColumnDesc, ElementKind, ElementTableDesc, EndpointDesc, GraphDesc, GraphMode, owner_of, sole};
 use crate::storage::Row;
-use crate::system::{Rows, SYSTEM_GRANTOR, Seen, SystemTable, catalog_name, number, text, yes};
+use crate::system::{Rows, Seen, SystemTable, catalog_name, holders, number, text, yes};
 use crate::value::Value;
 
 /// The tables.
@@ -216,11 +216,8 @@ fn privileges(seen: &Seen<'_>) -> Vec<Row> {
     let mut rows = Vec::new();
     for g in all.graphs() {
         let owner = owner_of(all, &g.name.auth);
-        let row = |grantor: &str, grantee: &str, grantable: bool| {
-            [vec![text(grantor), text(grantee)], ids(&catalog, &g.name).to_vec(), vec![text("SELECT"), yes(grantable)]].concat()
-        };
-        rows.push(row(SYSTEM_GRANTOR, owner, g.select_of(all, sole(all, owner)).1));
-        rows.extend(g.select.iter().map(|u| row(&u.grantor, u.grantee.as_deref().unwrap_or(PUBLIC), u.grantable)));
+        let held = holders(Some((owner, g.select_of(all, sole(all, owner)).1)), &g.select);
+        rows.extend(privilege_rows(&catalog, (&g.name, "SELECT"), held));
     }
     rows
 }

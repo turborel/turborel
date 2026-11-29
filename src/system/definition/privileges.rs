@@ -23,10 +23,8 @@ use super::{Columns, Object, defined, ids, objects, schemas, sql_text, usage};
 use crate::catalog::{Actions, ColumnDesc, QualifiedName, applicable, owner_of, sole};
 use crate::error::Result;
 use crate::storage::Row;
-use crate::system::{Rows, SYSTEM_GRANTOR, Seen, SystemTable, catalog_name, text, yes};
-
-/// [§21.3.20 Description 2] The grantee of a privilege granted to all.
-pub(super) const PUBLIC: &str = "PUBLIC";
+use crate::system::{PUBLIC, Rows, SYSTEM_GRANTOR, Seen, SystemTable, catalog_name, holders, owned, public, text, yes};
+use crate::value::Value;
 
 /// [ISO/IEC 9075-2:2023 §12.2] The kind of a descriptor that tells a
 /// SELECT has WITH HIERARCHY OPTION. It has no row of its own, and shows
@@ -222,59 +220,49 @@ fn usage_privileges_columns() -> Vec<ColumnDesc> {
 /// A domain constraint's condition no longer binds.
 fn usage_privileges(seen: &Seen<'_>) -> Result<Vec<Row>> {
     let catalog = catalog_name(seen);
-    let mut rows: Vec<Row> = usage()
-        .into_iter()
-        .map(|(kind, grantable)| {
-            [vec![text(SYSTEM_GRANTOR), text(PUBLIC)], ids(&catalog, &sql_text()).to_vec(), vec![text(kind), yes(grantable)]].concat()
-        })
-        .collect();
-    let object = |(name, kind): (&QualifiedName, &str), grantor: &str, grantee: &str, grantable: bool| {
-        [vec![text(grantor), text(grantee)], ids(&catalog, name).to_vec(), vec![text(kind), yes(grantable)]].concat()
-    };
-    let collation =
-        |name: &QualifiedName, grantor: &str, grantee: &str, grantable: bool| object((name, "COLLATION"), grantor, grantee, grantable);
+    let all = &*seen.state.catalog;
+    let mut rows: Vec<Row> =
+        usage().into_iter().flat_map(|(kind, grantable)| privilege_rows(&catalog, (&sql_text(), kind), public(grantable))).collect();
     // USAGE on the built-in collations is PUBLIC's, as on SQL_TEXT.
     for name in seen.state.collations.keys().filter(|n| **n != sql_text().ident) {
         let built = QualifiedName { auth: sql_text().auth, ident: name.clone() };
-        rows.push(collation(&built, SYSTEM_GRANTOR, PUBLIC, false));
+        rows.extend(privilege_rows(&catalog, (&built, "COLLATION"), public(false)));
     }
-    for c in seen.state.catalog.collations() {
-        rows.push(collation(&c.name, SYSTEM_GRANTOR, owner_of(&*seen.state.catalog, &c.name.auth), true));
-        rows.extend(c.usage.iter().map(|u| collation(&c.name, &u.grantor, u.grantee.as_deref().unwrap_or(PUBLIC), u.grantable)));
+    for c in all.collations() {
+        rows.extend(privilege_rows(&catalog, (&c.name, "COLLATION"), owned(seen, &c.name.auth, &c.usage)));
     }
-    for s in seen.state.catalog.sequences() {
-        let named = (&s.name, "SEQUENCE");
-        rows.push(object(named, SYSTEM_GRANTOR, owner_of(&*seen.state.catalog, &s.name.auth), true));
-        rows.extend(s.usage.iter().map(|u| object(named, &u.grantor, u.grantee.as_deref().unwrap_or(PUBLIC), u.grantable)));
+    for s in all.sequences() {
+        rows.extend(privilege_rows(&catalog, (&s.name, "SEQUENCE"), owned(seen, &s.name.auth, &s.usage)));
     }
-    for d in seen.state.catalog.domains() {
-        let row = |grantor: &str, grantee: &str, grantable: bool| {
-            [vec![text(grantor), text(grantee)], ids(&catalog, &d.name).to_vec(), vec![text("DOMAIN"), yes(grantable)]].concat()
-        };
-        rows.push(row(SYSTEM_GRANTOR, owner_of(&*seen.state.catalog, &d.name.auth), seen.state.owner_grantable(d)?));
-        rows.extend(d.usage.iter().map(|u| row(&u.grantor, u.grantee.as_deref().unwrap_or(PUBLIC), u.grantable)));
+    for d in all.domains() {
+        let owner = (owner_of(all, &d.name.auth), seen.state.owner_grantable(d)?);
+        rows.extend(privilege_rows(&catalog, (&d.name, "DOMAIN"), holders(Some(owner), &d.usage)));
     }
     rows.extend(super::xml_schemas::usage(seen));
-    rows.extend(xquery_module_usage(seen));
+    for m in all.xquery_modules() {
+        rows.extend(privilege_rows(&catalog, (&m.name, XQUERY_MODULE_OBJECT), owned(seen, &m.name.auth, &m.usage)));
+    }
     Ok(rows)
 }
 
-/// \[EXTENSION\] The OBJECT_TYPE of USAGE on a registered XQuery module
-/// (RULES.md D106), the words that name one in GRANT.
-const XQUERY_MODULE_OBJECT: &str = "XQUERY MODULE";
-
-/// \[EXTENSION\] The rows of USAGE_PRIVILEGES of registered XQuery modules.
-/// USAGE on each is its schema's owner's, of "_SYSTEM", grantable, and each
-/// granted, as on a registered XML Schema.
-fn xquery_module_usage(seen: &Seen<'_>) -> Vec<Row> {
-    let catalog = catalog_name(seen);
-    let row = |name: &QualifiedName, (grantor, grantee): (&str, &str), grantable: bool| -> Row {
-        [vec![text(grantor), text(grantee)], ids(&catalog, name).to_vec(), vec![text(XQUERY_MODULE_OBJECT), yes(grantable)]].concat()
-    };
-    let mut rows = Vec::new();
-    for m in seen.state.catalog.xquery_modules() {
-        rows.push(row(&m.name, (SYSTEM_GRANTOR, owner_of(&*seen.state.catalog, &m.name.auth)), true));
-        rows.extend(m.usage.iter().map(|u| row(&m.name, (&u.grantor, u.grantee.as_deref().unwrap_or(PUBLIC)), u.grantable)));
-    }
-    rows
+/// The rows of privilege `kind` on `name`, one of each of `held`
+/// (`system::holders`). Each holds the grantor, the grantee, the object's
+/// name, `kind` and whether it is grantable, as the rows of
+/// USAGE_PRIVILEGES and of the tables of its form do.
+pub(super) fn privilege_rows<'a>(
+    catalog: &Value,
+    (name, kind): (&QualifiedName, &str),
+    held: impl Iterator<Item = (&'a str, &'a str, bool)>,
+) -> Vec<Row> {
+    let named = ids(catalog, name);
+    held.map(|(grantor, grantee, grantable)| {
+        [vec![text(grantor), text(grantee)], named.to_vec(), vec![text(kind), yes(grantable)]].concat()
+    })
+    .collect()
 }
+
+/// \[EXTENSION\] The OBJECT_TYPE of USAGE on a registered XQuery module
+/// (RULES.md D106), the words that name one in GRANT. USAGE on each is its
+/// schema's owner's, of "_SYSTEM", grantable, and each granted, as on a
+/// registered XML Schema.
+const XQUERY_MODULE_OBJECT: &str = "XQUERY MODULE";

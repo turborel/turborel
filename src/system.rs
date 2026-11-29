@@ -75,14 +75,14 @@ use std::collections::HashMap;
 use std::fmt;
 use std::sync::Arc;
 
-use crate::catalog::{ColumnDesc, QualifiedName, TableDesc};
+use crate::catalog::{ColumnDesc, QualifiedName, TableDesc, UsageDesc, owner_of};
 use crate::db::State;
 use crate::error::{Code, Result, SqlError};
 use crate::lexer::MAX_IDENTIFIER_LENGTH;
 use crate::settings::Own;
 use crate::storage::Row;
 use crate::value::Spelled;
-use crate::value::{CharUnits, DataType, Decimal, INTEGER_PRECISION, Value, assign};
+use crate::value::{BIGINT_PRECISION, CharUnits, DataType, Decimal, INTEGER_PRECISION, Value, assign};
 
 pub(crate) use information::views as information_views;
 pub use information::{SystemView, view};
@@ -105,6 +105,10 @@ pub const DEFINITION_SCHEMA: &str = "DEFINITION_SCHEMA";
 /// privileges for the owner of an object have a special grantor value,
 /// "_SYSTEM"."
 pub const SYSTEM_GRANTOR: &str = "_SYSTEM";
+
+/// [ISO/IEC 9075:1992 §21.3.20 Description 2] The grantee of a privilege
+/// granted to all.
+pub(crate) const PUBLIC: &str = "PUBLIC";
 
 /// \[DESIGN\] The role whose holders see what every session runs, as the
 /// database's owner does (RULES.md D520), if the owner created it.
@@ -349,9 +353,54 @@ pub(crate) fn cardinal(name: &str, not_null: bool) -> ColumnDesc {
     }
 }
 
+/// A column of counts, named `name`, NOT NULL if `not_null`. It is
+/// NUMERIC of `BIGINT_PRECISION` digits, a BIGINT's. A count that may pass
+/// them is shown by `sizes::maybe`.
+pub(crate) fn counted(name: &str, not_null: bool) -> ColumnDesc {
+    ColumnDesc {
+        data_type: DataType::Exact { precision: BIGINT_PRECISION, scale: 0, spelled: Spelled::Numeric },
+        ..cardinal(name, not_null)
+    }
+}
+
+/// A count's value.
+pub(crate) fn count(n: impl Into<i128>) -> Value {
+    Value::Exact(Decimal::new(n.into(), 0))
+}
+
 /// A character string value.
 pub(crate) fn text(s: &str) -> Value {
     Value::Char(s.into())
+}
+
+/// The text `s`, cut at `length` characters, the length of its column.
+pub(crate) fn cut_at(s: &str, length: u32) -> Value {
+    text(&s.chars().take(usize::try_from(length).unwrap_or(usize::MAX)).collect::<String>())
+}
+
+/// The grantee of `u`, PUBLIC where it names none.
+pub(crate) fn grantee(u: &UsageDesc) -> &str {
+    u.grantee.as_deref().unwrap_or(PUBLIC)
+}
+
+/// Who holds a privilege on an object, each as its grantor, grantee and
+/// whether grantably. First comes the owner's of "_SYSTEM", where there
+/// is one, as `owner` gives it. Then come those of `granted`, in order.
+pub(crate) fn holders<'a>(owner: Option<(&'a str, bool)>, granted: &'a [UsageDesc]) -> impl Iterator<Item = (&'a str, &'a str, bool)> {
+    let owned = owner.map(|(owner, grantable)| (SYSTEM_GRANTOR, owner, grantable));
+    owned.into_iter().chain(granted.iter().map(|u| (u.grantor.as_str(), grantee(u), u.grantable)))
+}
+
+/// Who holds a privilege on an object of schema `schema` (`holders`). The
+/// schema's owner's comes first, grantable, then each of `granted`.
+pub(crate) fn owned<'a>(seen: &'a Seen<'_>, schema: &'a str, granted: &'a [UsageDesc]) -> impl Iterator<Item = (&'a str, &'a str, bool)> {
+    holders(Some((owner_of(&*seen.state.catalog, schema), true)), granted)
+}
+
+/// The holder of a privilege on a built-in object, PUBLIC alone, of
+/// "_SYSTEM", grantably if `grantable` (`holders`).
+pub(crate) fn public(grantable: bool) -> impl Iterator<Item = (&'static str, &'static str, bool)> {
+    std::iter::once((SYSTEM_GRANTOR, PUBLIC, grantable))
 }
 
 /// A whole number value, of a CARDINAL_NUMBER column.

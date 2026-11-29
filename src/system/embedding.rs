@@ -18,7 +18,7 @@
 
 use std::sync::Arc;
 
-use super::{SYSTEM_GRANTOR, Seen, SystemTable, cardinal, catalog_name, identifier, number, text, text_column, yes};
+use super::{PUBLIC, Seen, SystemTable, cardinal, catalog_name, cut_at, holders, identifier, number, text, text_column, yes};
 use crate::catalog::{ColumnDesc, ModelDesc, QualifiedName, owner_of, sole};
 use crate::error::Result;
 use crate::storage::Row;
@@ -110,10 +110,8 @@ impl SystemTable for Privileges {
         let mut rows = Vec::new();
         for m in &seen.state.catalog.embeddings().models {
             let owner = owner_of(&*seen.state.catalog, &m.name.auth);
-            let first = std::iter::once((SYSTEM_GRANTOR, owner, true));
-            let granted = m.execute.iter().map(|u| (u.grantor.as_str(), u.grantee.as_deref().unwrap_or("PUBLIC"), u.grantable));
-            for (grantor, grantee, grantable) in first.chain(granted) {
-                if !(who.includes(owner) || who.includes(grantor) || who.includes(grantee) || grantee == "PUBLIC") {
+            for (grantor, grantee, grantable) in holders(Some((owner, true)), &m.execute) {
+                if !(who.includes(owner) || who.includes(grantor) || who.includes(grantee) || grantee == PUBLIC) {
                     continue;
                 }
                 let mut row = vec![text(grantor), text(grantee)];
@@ -166,11 +164,15 @@ impl SystemTable for Queue {
 
     fn rows(&self, seen: &Seen<'_>) -> Result<Vec<Row>> {
         let count = |n: u64| number(usize::try_from(n).unwrap_or(usize::MAX));
-        let error = |e: &str| text(&e.chars().take(usize::try_from(TEXT_LENGTH).unwrap_or(usize::MAX)).collect::<String>());
         let mut rows = Vec::new();
         for s in seen.state.embedders.queue()?.into_iter().filter(|s| owns(seen, &s.schema) || seen.is_owner()) {
             let mut row = vec![text(&s.schema), text(&s.table), text(&s.column), text(&s.model)];
-            row.extend([count(s.pending), count(s.embedded), count(s.failed), s.error.as_deref().map_or(Value::Null, error)]);
+            row.extend([
+                count(s.pending),
+                count(s.embedded),
+                count(s.failed),
+                s.error.as_deref().map_or(Value::Null, |e| cut_at(e, TEXT_LENGTH)),
+            ]);
             rows.push(row);
         }
         Ok(rows)

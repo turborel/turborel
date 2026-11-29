@@ -2,7 +2,7 @@
 //! shows the settings (RULES.md D36). It is an object "associated with
 //! INFORMATION_SCHEMA" this implementation adds.
 
-use super::{Seen, SystemTable, identifier, text, text_column, yes};
+use super::{Seen, SystemTable, cut_at, identifier, text, text_column, yes};
 use crate::catalog::ColumnDesc;
 use crate::error::Result;
 use crate::settings::{Effect, Source};
@@ -46,7 +46,7 @@ impl SystemTable for Settings {
     }
 
     fn rows(&self, seen: &Seen<'_>) -> Result<Vec<Row>> {
-        let shown = |v: &Value| Value::Char(v.to_string().chars().take(usize::try_from(VALUE_LENGTH).unwrap_or(usize::MAX)).collect());
+        let shown = |v: &Value| cut_at(&v.to_string(), VALUE_LENGTH);
         Ok(seen
             .state
             .settings

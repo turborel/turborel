@@ -29,14 +29,12 @@
 use std::sync::Arc;
 
 use super::descriptors::{DESCRIBED, data_type, described_as};
-use super::privileges::PUBLIC;
+use super::privileges::privilege_rows;
 use super::{Columns, catalog_name, defined, ids, text};
 use crate::ast::{OrderingForm, TransformKind};
-use crate::catalog::{
-    ColumnDesc, OrderingDesc, QualifiedName, RefRepresentation, Routine, StructuredDesc, UsageDesc, UserTypeDesc, owner_of, sole,
-};
+use crate::catalog::{ColumnDesc, OrderingDesc, QualifiedName, RefRepresentation, Routine, StructuredDesc, UserTypeDesc, owner_of, sole};
 use crate::storage::Row;
-use crate::system::{Rows, SYSTEM_GRANTOR, Seen, SystemTable, yes};
+use crate::system::{Rows, Seen, SystemTable, holders, owned, yes};
 use crate::value::{DataType, Value};
 
 /// The DTD_IDENTIFIER of a distinct type's source type.
@@ -87,16 +85,6 @@ pub(super) fn signature((t, which): Function<'_>) -> (&'static str, DataType, Da
 pub(super) fn heads(seen: &Seen<'_>) -> Vec<(QualifiedName, &'static str, String, DataType)> {
     let types = seen.state.catalog.user_types().into_iter();
     types.map(|t| (t.name.clone(), "USER-DEFINED TYPE", SOURCE_DTD.to_owned(), t.source.clone())).collect()
-}
-
-/// The grantor, grantee and grantability of each privilege of `granted`
-/// on an object of schema `schema`. The owner's comes first, of "_SYSTEM"
-/// and grantable, then each granted [§11.51 GR2, §12.2].
-pub(super) fn holders<'a>(seen: &'a Seen<'_>, schema: &'a str, granted: &'a [UsageDesc]) -> Vec<(&'a str, &'a str, bool)> {
-    let owner = owner_of(&*seen.state.catalog, schema);
-    let mut all = vec![(SYSTEM_GRANTOR, owner, true)];
-    all.extend(granted.iter().map(|u| (u.grantor.as_str(), u.grantee.as_deref().unwrap_or(PUBLIC), u.grantable)));
-    all
 }
 
 // ---------------------------------------------------------------------------
@@ -194,24 +182,14 @@ fn udt_privileges_columns() -> Vec<ColumnDesc> {
 fn udt_privileges(seen: &Seen<'_>) -> Vec<Row> {
     let catalog = catalog_name(seen);
     let mut rows = Vec::new();
-    let mut push = |name: &QualifiedName, privilege: &str, (grantor, grantee, grantable): (&str, &str, bool)| {
-        let tail = vec![text(privilege), yes(grantable)];
-        rows.push([vec![text(grantor), text(grantee)], ids(&catalog, name).to_vec(), tail].concat());
-    };
+    // [§11.51 GR2, §12.2] The owner's comes first, then each granted.
     for t in seen.state.catalog.user_types() {
-        for h in holders(seen, &t.name.auth, &t.usage) {
-            push(&t.name, "TYPE USAGE", h);
-        }
+        rows.extend(privilege_rows(&catalog, (&t.name, "TYPE USAGE"), owned(seen, &t.name.auth, &t.usage)));
     }
     for s in seen.state.catalog.structured_types() {
-        for h in holders(seen, &s.name.auth, &s.usage) {
-            push(&s.name, "TYPE USAGE", h);
-        }
+        rows.extend(privilege_rows(&catalog, (&s.name, "TYPE USAGE"), owned(seen, &s.name.auth, &s.usage)));
         let owner = owner_of(&*seen.state.catalog, &s.name.auth);
-        push(&s.name, "UNDER", (SYSTEM_GRANTOR, owner, under_grantable(seen, s)));
-        for u in &s.under {
-            push(&s.name, "UNDER", (&u.grantor, u.grantee.as_deref().unwrap_or(PUBLIC), u.grantable));
-        }
+        rows.extend(privilege_rows(&catalog, (&s.name, "UNDER"), holders(Some((owner, under_grantable(seen, s))), &s.under)));
     }
     rows
 }

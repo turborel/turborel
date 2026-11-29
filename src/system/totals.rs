@@ -8,11 +8,10 @@
 //! makes one. As ASSERTIONS shows an assertion [§21.2.17], its schema's
 //! owner sees them.
 
-use super::{Seen, SystemTable, identifier, text_column};
+use super::{Seen, SystemTable, counted, identifier, text_column};
 use crate::catalog::ColumnDesc;
 use crate::error::Result;
 use crate::storage::Row;
-use crate::value::{BIGINT_PRECISION, DataType, Spelled};
 
 /// \[DESIGN\] The longest sum shown. It is the 39 digits of 128 bits, a
 /// sign and a point.
@@ -27,25 +26,16 @@ impl SystemTable for AssertionTotals {
     }
 
     fn columns(&self) -> Vec<ColumnDesc> {
-        let number = |name: &str, not_null: bool| ColumnDesc {
-            name: name.to_owned(),
-            data_type: DataType::Exact { precision: BIGINT_PRECISION, scale: 0, spelled: Spelled::Numeric },
-            not_null,
-            default: None,
-            domain: None,
-            collation: None,
-            generated: None,
-        };
         vec![
             identifier("CONSTRAINT_CATALOG", true),
             identifier("CONSTRAINT_SCHEMA", true),
             identifier("CONSTRAINT_NAME", true),
-            number("FORM_NUMBER", true),
+            counted("FORM_NUMBER", true),
             text_column(("KIND", 5), true),
-            number("VALUE_COUNT", false),
-            number("NULL_COUNT", true),
+            counted("VALUE_COUNT", false),
+            counted("NULL_COUNT", true),
             text_column(("TOTAL", TOTAL_LENGTH), false),
-            number("ROWS_KEPT", true),
+            counted("ROWS_KEPT", true),
         ]
     }
 

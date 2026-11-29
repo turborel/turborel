@@ -33,14 +33,13 @@ use std::sync::Arc;
 
 use super::descriptors::{DESCRIBED, data_type, described, described_as};
 use super::implicit::{FUNCTION, Implicit, implicit, method_type};
-use super::privileges::PUBLIC;
 use super::triggers::stamped;
-use super::user_types::{RESULT_DTD, holders};
+use super::user_types::RESULT_DTD;
 use super::{Columns, catalog_name, defined, ids, long, number, text};
 use crate::ast::MethodKind;
 use crate::catalog::{ColumnDesc, DataAccess, GenericParameter, QualifiedName, SqlRoutineDesc, Stamps, routine_path};
 use crate::storage::Row;
-use crate::system::{Rows, Seen, SystemTable, yes};
+use crate::system::{Rows, Seen, SystemTable, holders, owned, yes};
 use crate::value::{DataType, Value};
 
 /// [ISO/IEC 9075-14:2006 draft §12.7 SR8b i, iii] The `<XML passing
@@ -415,15 +414,15 @@ fn routine_privileges(seen: &Seen<'_>) -> Vec<Row> {
     };
     for r in implicit(seen) {
         let object = [ids(&catalog, &r.specific).to_vec(), ids(&catalog, &r.name).to_vec()].concat();
-        for h in holders(seen, r.schema, r.execute) {
+        for h in owned(seen, r.schema, r.execute) {
             push(&object, h, EXECUTE);
         }
     }
     for r in seen.state.catalog.routines() {
         let object = [ids(&catalog, &r.specific).to_vec(), ids(&catalog, &r.name).to_vec()].concat();
         for (kind, grants) in [(EXECUTE, &r.execute), (DEBUG, &r.debug)] {
-            for u in grants {
-                push(&object, (&u.grantor, u.grantee.as_deref().unwrap_or(PUBLIC), u.grantable), kind);
+            for h in holders(None, grants) {
+                push(&object, h, kind);
             }
         }
     }

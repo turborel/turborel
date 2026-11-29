@@ -25,7 +25,7 @@ use super::{Columns, catalog_name, defined, ids, text};
 use crate::catalog::{ColumnDesc, QualifiedName, StructuredDesc, TypedDesc, method_executable, udt_qualified};
 use crate::error::Result;
 use crate::storage::Row;
-use crate::system::{Rows, SYSTEM_GRANTOR, Seen, SystemTable, yes};
+use crate::system::{PUBLIC, Rows, SYSTEM_GRANTOR, Seen, SystemTable, yes};
 use crate::value::Value;
 
 /// The tables.
@@ -129,7 +129,7 @@ fn method_privileges(seen: &Seen<'_>) -> Result<Vec<Row>> {
     // [§12.2 GR3] Those granted by SELECT of a <privilege method list>.
     for (table, p) in explicit(seen) {
         for specific in &p.actions.typed.methods {
-            let grantee = p.grantee.clone().unwrap_or_else(|| super::privileges::PUBLIC.to_owned());
+            let grantee = p.grantee.clone().unwrap_or_else(|| PUBLIC.to_owned());
             put((p.grantor.clone(), grantee, table.clone(), specific.clone()), p.grantable);
         }
     }

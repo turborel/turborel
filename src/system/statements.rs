@@ -25,7 +25,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use super::sizes::maybe;
-use super::{Seen, SystemTable, identifier, text, text_column};
+use super::{Seen, SystemTable, counted, cut_at, identifier, text, text_column};
 use crate::catalog::ColumnDesc;
 use crate::error::Result;
 use crate::settings::{Configurable, Definition, Effect, Kind, Settings};
@@ -33,7 +33,7 @@ use crate::storage::Row;
 use crate::sync::lock_builtin;
 use crate::txn::{Tallies, Tally};
 use crate::value::datetime::Moment;
-use crate::value::{BIGINT_PRECISION, DataType, Datetime, Decimal, Spelled, Value};
+use crate::value::{DataType, Datetime, Decimal, Value};
 
 /// \[DESIGN\] The setting that bounds the tallies, and its group, under
 /// which it is declared.
@@ -141,21 +141,6 @@ impl Configurable for Statements {
 /// \[EXTENSION\] INFORMATION_SCHEMA.STATEMENT_STATISTICS.
 pub(super) struct StatementStatistics;
 
-/// A column of counts, named `name`.
-pub(super) fn counted(name: &str) -> ColumnDesc {
-    ColumnDesc { data_type: DataType::Exact { precision: BIGINT_PRECISION, scale: 0, spelled: Spelled::Numeric }, ..identifier(name, true) }
-}
-
-/// A count's value.
-pub(super) fn count(n: u64) -> Value {
-    Value::Exact(Decimal::new(i128::from(n), 0))
-}
-
-/// The text `s`, cut at `TEXT_LENGTH` characters.
-pub(crate) fn cut(s: &str) -> Value {
-    text(&s.chars().take(usize::try_from(TEXT_LENGTH).unwrap_or(usize::MAX)).collect::<String>())
-}
-
 /// The value of a time, a timestamp's instant `utc`.
 pub(crate) fn time(utc: i64) -> Value {
     Value::Datetime(Datetime { moment: Moment::Timestamp, utc, zone: 0, zoned: true, precision: PRECISION })
@@ -170,7 +155,11 @@ pub(crate) fn time_column(name: &str) -> ColumnDesc {
 /// of counts holds is the null value (`maybe`, RULES.md D1165).
 fn row(t: &Tally, shown: bool) -> Row {
     let mean = t.micros.checked_div(t.calls).unwrap_or(0);
-    let mut row = vec![text(&t.user), text(&format!("{:016x}", t.text.key())), if shown { cut(t.text.normalized()) } else { Value::Null }];
+    let mut row = vec![
+        text(&t.user),
+        text(&format!("{:016x}", t.text.key())),
+        if shown { cut_at(t.text.normalized(), TEXT_LENGTH) } else { Value::Null },
+    ];
     row.extend([t.calls, t.micros, mean, t.most, t.rows, t.read, t.spilled].map(|n| maybe(Some(n))));
     row.push(time(t.last));
     row
@@ -188,7 +177,7 @@ impl SystemTable for StatementStatistics {
             text_column(("STATEMENT_TEXT", TEXT_LENGTH), false),
         ];
         let counts = ["CALLS", "TOTAL_MICROS", "MEAN_MICROS", "MAX_MICROS", "ROW_COUNT", "ROWS_READ", "BYTES_SPILLED"];
-        columns.extend(counts.into_iter().map(|n| ColumnDesc { not_null: false, ..counted(n) }));
+        columns.extend(counts.into_iter().map(|n| counted(n, false)));
         columns.push(time_column("LAST_RUN"));
         columns
     }

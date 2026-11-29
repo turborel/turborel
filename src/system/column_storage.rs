@@ -25,8 +25,7 @@ use std::sync::Arc;
 
 use super::column_stats::on_column;
 use super::sizes::{maybe, named, shown, sizes_of};
-use super::statements::{count, counted};
-use super::{Seen, SystemTable, cardinal, identifier, number, text};
+use super::{Seen, SystemTable, cardinal, count, counted, identifier, number, text};
 use crate::catalog::{ColumnDesc, Who, applicable};
 use crate::error::Result;
 use crate::storage::Row;
@@ -50,9 +49,9 @@ impl SystemTable for ColumnStorage {
             ["TABLE_CATALOG", "TABLE_SCHEMA", "TABLE_NAME", "COLUMN_NAME"].iter().map(|n| identifier(n, true)).collect();
         columns.push(cardinal("ORDINAL_POSITION", true));
         columns.push(identifier("ENCODING", false));
-        columns.push(ColumnDesc { not_null: false, ..counted("CHUNKS") });
-        columns.push(counted("ROW_COUNT"));
-        columns.extend(["BYTES", "PAGE_BYTES"].map(|n| ColumnDesc { not_null: false, ..counted(n) }));
+        columns.push(counted("CHUNKS", false));
+        columns.push(counted("ROW_COUNT", true));
+        columns.extend(["BYTES", "PAGE_BYTES"].map(|n| counted(n, false)));
         columns
     }
 

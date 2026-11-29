@@ -7,12 +7,11 @@
 
 use std::path::Path;
 
-use super::{Seen, SystemTable, text, text_column, yes};
+use super::{Seen, SystemTable, count, counted, cut_at, text, text_column, yes};
 use crate::catalog::ColumnDesc;
 use crate::error::Result;
 use crate::storage::Row;
-use crate::value::Spelled;
-use crate::value::{BIGINT_PRECISION, DataType, Decimal, Value};
+use crate::value::Value;
 
 /// \[DESIGN\] The longest path shown.
 const PATH_LENGTH: u32 = 1024;
@@ -30,23 +29,14 @@ impl SystemTable for Files {
     }
 
     fn columns(&self) -> Vec<ColumnDesc> {
-        let count = |name: &str| ColumnDesc {
-            name: name.to_owned(),
-            data_type: DataType::Exact { precision: BIGINT_PRECISION, scale: 0, spelled: Spelled::Numeric },
-            not_null: true,
-            default: None,
-            domain: None,
-            collation: None,
-            generated: None,
-        };
         vec![
             text_column(("PATH", PATH_LENGTH), true),
             text_column(("KIND", 7), true),
             text_column(("CLASS", CLASS_LENGTH), false),
             text_column(("IS_OPEN", 3), true),
-            count("READS"),
-            count("WRITES"),
-            count("SYNCS"),
+            counted("READS", true),
+            counted("WRITES", true),
+            counted("SYNCS", true),
         ]
     }
 
@@ -54,9 +44,7 @@ impl SystemTable for Files {
         if !seen.is_owner() {
             return Ok(Vec::new());
         }
-        let count = |n: u64| Value::Exact(Decimal::new(i128::from(n), 0));
-        let shown =
-            |p: &Path| text(&p.display().to_string().chars().take(usize::try_from(PATH_LENGTH).unwrap_or(usize::MAX)).collect::<String>());
+        let shown = |p: &Path| cut_at(&p.display().to_string(), PATH_LENGTH);
         Ok(seen
             .state
             .files
