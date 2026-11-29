@@ -198,8 +198,8 @@ fn lambert_azimuthal_equal_area_matches_the_worked_example() {
     for pole in [90.0_f64, -90.0_f64] {
         let polar = projcs(grs80, "Lambert_Azimuthal_Equal_Area", &[("latitude_of_center", pole)], METRE);
         let point = [30.0_f64, pole * 0.75_f64];
-        let projected = super::system(&polar);
-        let geographic = super::base(&projected);
+        let projected = system(&polar);
+        let geographic = base(&projected);
         let there = super::Transform::new(&geographic, &projected).unwrap().apply_2d(point).unwrap();
         super::near(super::Transform::new(&projected, &geographic).unwrap().apply_2d(there).unwrap(), point, 1e-9_f64);
     }
