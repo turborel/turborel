@@ -5,9 +5,9 @@
 //! will not open for want of a descriptor (SQLCODE -918 from
 //! `OsFileSystem`) is opened as one past FILES.MAX_OPEN is. A file of the
 //! database's not in use is closed for it and the open tried again, or,
-//! while every file open is in use, tried again after one is done. Only when none but
-//! the one asking holds a descriptor is the error returned, as no file of
-//! the database's can give one up.
+//! while every file open is in use, tried again after one is done. Only
+//! when none but the one asking holds a descriptor is the error returned,
+//! as no file of the database's can give one up.
 
 use std::sync::PoisonError;
 use std::sync::atomic::Ordering;

@@ -5,14 +5,14 @@
 //! each file it opens is a handle that keeps where it is and how it is
 //! opened again, and counts its reads, writes and syncs. At most
 //! FILES.MAX_OPEN of a database's files are open at once (0 for no
-//! limit): to open one past it, the one used least recently and not being
+//! limit). To open one past it, the one used least recently and not being
 //! read or written is closed, and opened again as it is next used. While
 //! every open file is being read or written, the next waits for one to be
 //! done. Reads and writes of one file take its handle shared, so they go
-//! on at once as they did; only closing it takes it whole.
+//! on at once, and only closing it takes it whole.
 //!
 //! A file closed with writes not yet synced would lose the error of their
-//! writeback: on Linux, a sync through a descriptor opened after the error
+//! writeback, because on Linux a sync through a descriptor opened after the error
 //! need not report it, so a later sync could succeed though data was lost.
 //! So a file with writes not yet synced is closed only after the files
 //! without, and synced (`Durability::Data`) before it is closed. If that
@@ -406,8 +406,8 @@ impl Handle {
 /// (RULES.md D591): nanoseconds of the monotonic clock since the first
 /// stamp, later than the thread's last, so one thread's uses never tie.
 /// Each read or write is stamped so with no write any other file shares,
-/// where a count of uses shared by every file was a cache line each I/O
-/// of every thread wrote.
+/// as a count of uses shared by every file would be a cache line each I/O
+/// of every thread writes.
 fn stamp() -> u64 {
     static FIRST: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
     thread_local! {
