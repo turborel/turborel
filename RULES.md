@@ -15687,7 +15687,7 @@ published since it last was (`server/src/native/seen.rs`,
 shares, set with no lock. The session's settings told in Status are read
 from its own snapshot (D780).
 
-#### D795. A transaction's end writes the shared collection state only when it changes, what every transaction reads never shares a line with what every one writes, and the checkpoint's gate has a stripe a thread
+#### D795. A transaction's end writes the shared collection state only when it changes, what every transaction reads never shares a line with what every one writes, and the checkpoint's gate is striped by thread
 
 A writing transaction's end deals with the database's set of tables
 awaiting collection, the table's last change instant, the table's
