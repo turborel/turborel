@@ -333,13 +333,5 @@ pub fn rewrite_directory(pool: &BufferPool, file: FileId, (layout, directory): (
     if chunks.len() > directory.len() {
         return Err(corrupt("an IVF directory has too few pages"));
     }
-    for (at, id) in directory.iter().enumerate() {
-        let next = directory.get(at.saturating_add(1)).map_or(NO_PAGE, |p| p.0);
-        let mut bytes = header(DIRECTORY_TAG, next);
-        for list in chunks.get(at).copied().unwrap_or_default() {
-            record(&mut bytes, list);
-        }
-        *pool.write(file, *id)? = bytes;
-    }
-    Ok(())
+    filled(pool, file, directory, &chunks)
 }

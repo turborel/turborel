@@ -10,19 +10,18 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
 
-use super::lists::{self, Layout, List};
+use super::lists::{self, Layout};
 use super::open::{free_state, used};
 use super::write::{Found, floats_of};
 use super::{
     Config, F32_BYTES, Inner, Ivf, MAX_LISTS, MIN_LISTS, RETRAIN_GROWTH, Retired, Shape, State, TRAIN_PER_LIST, kmeans, meta_bytes,
-    place_key, write_centres,
+    write_centres,
 };
 use crate::disk::pager::PageId;
 use crate::engine::hnsw::random::{Rng, vector_hash};
 use crate::engine::hnsw::{Codec, NO_PAGE, SAMPLE_MOST, grow, sample};
 use crate::error::{Code, Result, SqlError};
 use crate::sync::{lock, lock_builtin, read, write};
-use crate::vector::kernels::squared_norm;
 
 /// \[DESIGN\] Tombstones are dropped past one entry in five (R10.10's 20%).
 const DEAD_SHARE: u64 = 5;
@@ -259,17 +258,7 @@ impl Ivf {
             }
             return Ok(());
         }
-        let mut entry = Vec::with_capacity(state.shape.layout.width);
-        lists::entry(&mut entry, (row, count, hash), (payload, squared_norm(stored)));
-        let mut list: List = *state.lists.get(at).ok_or_else(|| super::corrupt("a list is missing"))?;
-        let page = lists::append(pages.0, pages.1, (&state.shape.layout, &mut list), &entry)?;
-        list.live = list.live.saturating_add(1);
-        if let Some(slot) = state.lists.get_mut(at) {
-            *slot = list;
-        }
-        state.live = state.live.saturating_add(1);
-        state.located(place_key(row, hash), at, page);
-        Ok(())
+        state.append_new(pages, (row, count, hash), (payload, stored), at)
     }
 
     /// Makes `built` the index's state. Its memory is reserved, and the

@@ -97,6 +97,34 @@ impl State {
         }
     }
 
+    /// Appends a new entry of `row`, counted `count`, to list `at`, and
+    /// counts it live in the list and the index and notes its place.
+    ///
+    /// # Errors
+    ///
+    /// The buffer pool's; SQLCODE -916 if there is no list `at`. Nothing is
+    /// appended then.
+    pub fn append_new(
+        &mut self,
+        (pool, file): (&BufferPool, FileId),
+        (row, count, hash): (u64, u32, u64),
+        (payload, stored): (&[u8], &[f32]),
+        at: usize,
+    ) -> Result<()> {
+        let layout = self.shape.layout;
+        let mut entry = Vec::with_capacity(layout.width);
+        lists::entry(&mut entry, (row, count, hash), (payload, squared_norm(stored)));
+        let mut list: List = *self.lists.get(at).ok_or_else(|| super::corrupt("a list is missing"))?;
+        let page = lists::append(pool, file, (&layout, &mut list), &entry)?;
+        list.live = list.live.saturating_add(1);
+        if let Some(slot) = self.lists.get_mut(at) {
+            *slot = list;
+        }
+        self.live = self.live.saturating_add(1);
+        self.located(place_key(row, hash), at, page);
+        Ok(())
+    }
+
     /// Changes list `at`'s and the index's counts for an entry whose
     /// count was `before`, changed up if `up`. Only a tombstone revived or
     /// an entry made one changes them.
@@ -201,17 +229,8 @@ impl Ivf {
             return Ok(());
         }
         grow(&mut *lock(&inner.memory)?, LOCATE_BYTES)?;
-        let mut entry = Vec::with_capacity(layout.width);
-        lists::entry(&mut entry, (row, 1, hash), (&p.payload, squared_norm(&p.stored)));
-        let mut list: List = *state.lists.get(at).ok_or_else(|| super::corrupt("a list is missing"))?;
-        let page = lists::append(pages.0, pages.1, (&layout, &mut list), &entry)?;
-        list.live = list.live.saturating_add(1);
-        if let Some(slot) = state.lists.get_mut(at) {
-            *slot = list;
-        }
-        state.live = state.live.saturating_add(1);
+        state.append_new(pages, (row, 1, hash), (&p.payload, &p.stored), at)?;
         state.changes = state.changes.wrapping_add(1);
-        state.located(place_key(row, hash), at, page);
         Ok(())
     }
 
