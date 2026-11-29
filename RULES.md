@@ -17900,7 +17900,7 @@ Format, Syntax Rule or Access Rule raises syntax error or access rule
 violation, 42000 [ISO/IEC 9075-2:2023 §22.1 GR6a], and so does a
 `<preparable statement>` that does [§20.7 GR6c]. Its table of SQLSTATE
 values has no class 2A or 37 [§24.1, Table 39]. Classes beginning with
-2 or 3 are the standard's to define, so turborel may not keep them as
+2 or 3 are the standard's to define, so Turborel may not keep them as
 its own. Turborel reads the standards as one language, the newer
 prevailing (doc/README.md). So every such error is 42000, of PREPARE,
 EXECUTE IMMEDIATE, `Session::prepare`, a client's prepared statement
