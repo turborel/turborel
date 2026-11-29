@@ -84,13 +84,16 @@ pub(in crate::db) fn point_change(
     (mut w, straight, delete, (shown, read)): (Written, &Straight, bool, (u64, u64)),
 ) -> Result<std::result::Result<Pointed, Written>> {
     let StatementContext { st, tx } = cx;
-    let placed = if let ObjectRows::Point(_, _, placed) = &mut w.rows { placed.take() } else { None };
     let ObjectRows::Point(kept, reads, _) = &w.rows else { return Ok(Err(w)) };
     let Some(point) = kept.point(st) else { return Ok(Err(w)) };
     if !delete && let Some(guarded) = reserving(st, tx, &w, shown) {
         let reserved = escrowed((session, cx), (&w, straight), (point, reads), guarded)?;
         return Ok(reserved.ok_or(w));
     }
+    // Its probe is taken only now, so `w` keeps it for the general path.
+    let placed = if let ObjectRows::Point(_, _, placed) = &mut w.rows { placed.take() } else { None };
+    let ObjectRows::Point(kept, reads, _) = &w.rows else { return Ok(Err(w)) };
+    let Some(point) = kept.point(st) else { return Ok(Err(w)) };
     // T is locked to be written. The tables its condition and SET values read are locked to be read.
     st.update_lock(tx, &w.bound.table)?;
     for t in reads.iter().chain(straight.set_tables()) {
