@@ -374,5 +374,5 @@ fn put_records(out: &mut Vec<u8>, records: &[Vec<u8>]) {
 
 /// What `put_records` wrote.
 fn records(r: &mut Reader<'_>) -> Result<Vec<Vec<u8>>> {
-    (0..r.u32()?).map(|_| r.bytes().map(<[u8]>::to_vec)).collect()
+    crate::plugin::payload::hosted::parts(r)
 }

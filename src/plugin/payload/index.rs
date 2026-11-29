@@ -89,27 +89,27 @@ pub enum Probed {
 ///
 /// As `put_value`.
 pub fn put_probe(out: &mut Vec<u8>, p: &Probed) -> Result<()> {
-    let compared = |to: &mut Vec<u8>, (op, v): &(CompOp, Value)| {
-        to.put_u8(op_byte(*op));
+    let compared = |to: &mut Vec<u8>, op: CompOp, v: &Value| {
+        to.put_u8(op_byte(op));
         put_value(to, v)
     };
     match p {
         Probed::All => out.put_u8(0),
         Probed::Compare(op, v) => {
             out.put_u8(1);
-            compared(out, &(*op, v.clone()))?;
+            compared(out, *op, v)?;
         }
         Probed::Prefix(equal, then) => {
             out.put_u8(2);
             put_values(out, equal)?;
             out.put_u8(u8::from(then.is_some()));
-            then.iter().try_for_each(|t| compared(out, t))?;
+            then.iter().try_for_each(|(op, v)| compared(out, *op, v))?;
         }
         Probed::Range(equal, low, high) => {
             out.put_u8(3);
             put_values(out, equal)?;
-            compared(out, low)?;
-            compared(out, high)?;
+            compared(out, low.0, &low.1)?;
+            compared(out, high.0, &high.1)?;
         }
     }
     Ok(())

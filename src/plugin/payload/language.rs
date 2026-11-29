@@ -16,10 +16,7 @@ use super::count;
 
 /// The documents or words of SEGMENT or STEM.
 pub fn put_texts(out: &mut Vec<u8>, texts: &[&str]) {
-    out.put_u32(count(texts.len()));
-    for t in texts {
-        out.put_str(t);
-    }
+    super::types::put_texts(out, texts);
 }
 
 /// SEGMENT's answer, the words of each document.

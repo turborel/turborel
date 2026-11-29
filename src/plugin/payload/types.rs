@@ -70,7 +70,7 @@ pub fn put_binaries(out: &mut Vec<u8>, binaries: &[&[u8]]) {
 ///
 /// `Reader`'s.
 pub fn texts(r: &mut Reader<'_>) -> Result<Vec<String>> {
-    (0..r.u32()?).map(|_| r.str()).collect()
+    super::strings(r)
 }
 
 /// What `put_binaries` wrote.
@@ -79,7 +79,7 @@ pub fn texts(r: &mut Reader<'_>) -> Result<Vec<String>> {
 ///
 /// `Reader`'s.
 pub fn binaries(r: &mut Reader<'_>) -> Result<Vec<Vec<u8>>> {
-    (0..r.u32()?).map(|_| r.bytes().map(<[u8]>::to_vec)).collect()
+    super::hosted::parts(r)
 }
 
 /// An answer, a value made of each asked.

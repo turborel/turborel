@@ -10,7 +10,7 @@ use crate::bytes::{Put, Reader};
 use crate::error::Result;
 use crate::value::collation::Pad;
 
-use super::{count, put_strings, strings};
+use super::{count, strings};
 
 /// The byte of `pad`.
 fn pad_byte(pad: Pad) -> u8 {
@@ -23,7 +23,7 @@ fn pad_byte(pad: Pad) -> u8 {
 /// KEYS's payload.
 pub fn put_keys(out: &mut Vec<u8>, pad: Pad, texts: &[&str]) {
     out.put_u8(pad_byte(pad));
-    put_strings(out, &texts.iter().map(|t| (*t).to_owned()).collect::<Vec<_>>());
+    super::types::put_texts(out, texts);
 }
 
 /// What `put_keys` wrote.
@@ -50,5 +50,5 @@ pub fn put_answered(out: &mut Vec<u8>, keys: &[Vec<u8>]) {
 ///
 /// `Reader`'s.
 pub fn answered(r: &mut Reader<'_>) -> Result<Vec<Vec<u8>>> {
-    (0..r.u32()?).map(|_| r.bytes().map(<[u8]>::to_vec)).collect()
+    super::hosted::parts(r)
 }

@@ -22,7 +22,7 @@ pub const EVICTION_ADVISE: u8 = 1;
 
 /// A count, as protocol 1 writes it.
 fn put_count(out: &mut Vec<u8>, n: usize) {
-    out.put_u32(u32::try_from(n).unwrap_or(u32::MAX));
+    out.put_u32(super::count(n));
 }
 
 /// Writes `report`.

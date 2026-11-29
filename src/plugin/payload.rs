@@ -199,7 +199,7 @@ pub const LANGUAGE_STOP: u8 = 3;
 
 /// Strings, counted.
 pub fn put_strings(out: &mut Vec<u8>, all: &[String]) {
-    out.put_u32(u32::try_from(all.len()).unwrap_or(u32::MAX));
+    out.put_u32(count(all.len()));
     for s in all {
         out.put_str(s);
     }
