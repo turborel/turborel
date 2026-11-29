@@ -294,8 +294,8 @@ impl Top<'_> {
         for at in 0..self.batches.len() {
             let live = self.live.get(at).copied().unwrap_or(0);
             let Some(Some(batch)) = self.batches.get(at) else { continue };
-            let few = batch.rows < GATHER_LEAST || live.saturating_mul(GATHER_SHARE) >= batch.rows;
-            if live >= batch.rows || (few && !all) {
+            let worth_keeping = batch.rows < GATHER_LEAST || live.saturating_mul(GATHER_SHARE) >= batch.rows;
+            if live >= batch.rows || (worth_keeping && !all) {
                 continue;
             }
             let mut rows: Vec<usize> = self.heap.iter().chain(&self.peers).filter(|e| e.batch == at).map(|e| e.row).collect();
@@ -304,8 +304,10 @@ impl Top<'_> {
             let picks = crate::storage::Picks::new(&numbers);
             let gathered =
                 Batch { columns: batch.columns.iter().map(|c| c.gathered_by(&picks, &*self.kernels)).collect(), rows: rows.len() };
+            // Each row held is among `rows`, once, so its place is the count
+            // of those before it.
             for e in self.heap.iter_mut().chain(self.peers.iter_mut()).filter(|e| e.batch == at) {
-                e.row = rows.binary_search(&e.row).unwrap_or(0);
+                e.row = rows.partition_point(|&r| r < e.row);
             }
             if let Some(slot) = self.batches.get_mut(at) {
                 *slot = Some(gathered);
