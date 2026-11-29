@@ -6361,9 +6361,10 @@ Each type is ordered as its clause declares.
   declare no ordering, so no comparison takes them.
 
 A transform group is a CAST. `SqlType::lowered` gives the value of a
-group's SQL type that a CAST to a predefined type then casts: the
-well-known text to a character string, the radians of an angle or a
-direction to a number, a vector's well-known binary to a binary string.
+group's SQL type that a CAST to a predefined type then casts. It is the
+well-known text, cast to a character string, the radians of an angle or
+a direction, cast to a number, or a vector's well-known binary, cast to
+a binary string.
 The type's `cast` reads each back. A built-in type is no row of
 USER_DEFINED_TYPES, so INFORMATION_SCHEMA.TRANSFORMS shows none of
 these groups.
@@ -7158,7 +7159,7 @@ These patterns stay with the search:
 
 A join is not bounded by GRAPH.* or 54061.
 
-#### D148. Cyclic patterns take a worst-case optimal join; small quantifiers unroll
+#### D148. Cyclic patterns take a worst-case optimal join, and small quantifiers unroll
 
 A rigid pattern whose edge patterns close a cycle of its node patterns,
 over edge tables that each have an adjacency index, is matched by
@@ -7471,7 +7472,7 @@ PLUGINS.DIRECTORIES as it is loaded and as each process starts.
 PLUGINS.DIRECTORIES, PLUGINS.TRUSTED_KEYS and PLUGINS.REQUIRE_SIGNED
 are a node's settings the host gives, which SQL may not set.
 
-A package is turborel's own archive, format 1
+A package is Turborel's own archive, format 1
 (`plugin/package/archive.rs`). Each entry carries its SHA-256 digest,
 and an optional Ed25519 signature covers the manifest and every path and
 digest. The core makes no cryptography (D26), so the host gives it one
@@ -7481,7 +7482,7 @@ aws-lc-rs), and a package is refused without it.
 A package installs into `<first PLUGINS.DIRECTORIES>/<NAME>/<version>/`
 with its digests and signature beside it, checked again each time its
 program starts. With PLUGINS.REQUIRE_SIGNED ON, an unsigned package, or
-one signed by a key not trusted, is refused with 38T08. turborel has no
+one signed by a key not trusted, is refused with 38T08. Turborel has no
 registry, and
 neither the server nor the command-line client fetches a package
 (D260).
@@ -8452,7 +8453,7 @@ those of the tables above it.
 
 CREATE INDEX of a partitioned table records a template, its method,
 options, key and expressions, with the tree, and makes an index of it on
-each partition holding rows, now and as each is made or attached
+each partition holding rows, at once and as each is made or attached
 (`db/partitions/templates.rs`). Every index method serves as a template.
 
 The index of a template on a partition is named by the template's name,
@@ -9259,10 +9260,10 @@ its name in lower case, its version and `.tbx`.
 
 #### D265. A license is an SPDX expression, checked against the grammar alone
 
-LICENSE is an SPDX license expression (SPDX 2.3 Annex D): identifiers,
-`+`, `LicenseRef-` and `DocumentRef-...:LicenseRef-` references, WITH
-an exception, AND over OR and parentheses, nested at most 32 deep
-(`plugin/package/license.rs`). A list of identifiers separated by
+LICENSE is an SPDX license expression (SPDX 2.3 Annex D). It is made of
+identifiers, `+`, `LicenseRef-` and `DocumentRef-...:LicenseRef-`
+references, WITH an exception, AND over OR, and parentheses nested at
+most 32 deep (`plugin/package/license.rs`). A list of identifiers separated by
 commas, an operator in a wrong place, or a parenthesis left open is
 refused with 38T06 as the manifest is read. Identifiers are not looked
 up in SPDX's list, which changes after a release, so a new one is taken.
@@ -9495,7 +9496,7 @@ its setting is declared, as a configuration file names it, waits until
 the setting is declared and is refused then if it fits none. Settings
 are rows of EXTENSION_OBJECTS, of type SETTING, beside the objects.
 
-#### D281. An extension's settings take its scopes; a host plug-in's are the node's, the host's alone to set
+#### D281. An extension's settings take its scopes, and a host plug-in's are the node's, the host's alone to set
 
 An extension's setting is DATABASE scope unless its SCOPE says SESSION,
 and NODE is the scope of settings never logged. Its scope's rules are
@@ -10070,7 +10071,7 @@ the subquery stays a join.
 
 A subquery correlated only by equalities of its own columns with outer
 references has them pulled up through filters, projections, DISTINCT and
-groupings (`optimizer/unnesting/simple.rs`; the 2015 paper's §3.1 and
+groupings (`optimizer/unnesting/simple.rs`, the 2015 paper's §3.1 and
 §4). It is then computed once for every value of those columns, grouped
 by them where it was grouped, and joined to the outer rows by plain
 equality, a null matching none, without D. A grouping of no grouping
@@ -10360,9 +10361,9 @@ is made outside the tree, as the vocabularies stay outside it (D326).
 
 #### D321. A language is a built-in profile of normalization, stems, stop words and cutting, named in English
 
-A language is one of 43 profiles in `fulltext/text/language.rs`: NONE,
-ENGLISH, the 34 other languages Snowball stems, and CHINESE, JAPANESE,
-KOREAN, THAI, LAO, KHMER and BURMESE. A profile gives the language's
+A language is one of 43 profiles in `fulltext/text/language.rs`. They
+are NONE, ENGLISH, the 34 other languages Snowball stems, and CHINESE,
+JAPANESE, KOREAN, THAI, LAO, KHMER and BURMESE. A profile gives the language's
 normalization (D325), its Snowball program if it has one, its stop
 words, how its text is cut into words (D323), its elisions (D322) and
 whether a middle dot joins. A language is named by its English name in
@@ -10485,7 +10486,7 @@ For the project's own lists that guards the interpreter against change,
 and their agreement with Snowball itself rests on the full run of D320,
 made outside the tree.
 
-#### D327. A document's language is its FullText value's or its index's; no language is detected
+#### D327. A document's language is its FullText value's or its index's, and no language is detected
 
 The standard gives a FullText value its language as data
 [§5.1.1, §5.1.9], so a document's language is given per row, and a
@@ -10671,7 +10672,7 @@ The optimizer rule DISTINCT_AGGREGATES (`optimizer/distinct_aggregates.rs`)
 rewrites such an aggregation into two. The first groups the rows by the
 grouping columns and each DISTINCT argument. The second groups those
 groups by the grouping columns alone and gives each DISTINCT function,
-now without DISTINCT, the value of its argument of each group. Both are
+without DISTINCT there, the value of its argument of each group. Both are
 groupings the batch path makes where their input gives batches, with one
 key a row.
 
@@ -11097,8 +11098,8 @@ partition the keyed hash and the rest nothing. Of keys spread as data
 spreads them, no probe nears the bound, as a table is at most half full.
 
 An operator that spills partitions its rows by a seed its work area
-draws (`Work::drawn`): XXH3-64 of a count, seeded by a word of the
-database's seed. Each partitioner of an operator, and each level that
+draws (`Work::drawn`). The seed is XXH3-64 of a count, seeded by a word
+of the database's seed. Each partitioner of an operator, and each level that
 partitions one again, has a seed of its own, so a skewed partition
 splits by another hash. Two runs of a statement alike in one database
 draw the same seeds, so a spilled operator gives its rows in the same
