@@ -22514,13 +22514,13 @@ pass over either.
 #### D1226. A grouping run in parallel whose partitions outgrow its grant holds them in the spill and merges them back a partition at a time
 
 A grouping run in parallel by batch merges its morsels in waves into 128
-partitions (D1407). Each partition's table is frozen between waves and held of
-the statement's grant (D355, D356). Were the grouping to give way once
-the tables held pass the grant, the threads' work would be dropped and
-the plan run again on the statement's thread alone, as a grouping a row
-at a time that spills its rows (D38). Of a grouping of tens of millions
-of groups at a grant of a few GiB, that rerun would be most of the
-statement's time. So the partitions go to the spill instead.
+partitions (D1407). Each partition's table is frozen between waves and
+held of the statement's grant (D355, D356). Were the grouping to give
+way once the tables held pass the grant, the threads' work would be
+dropped and the plan run again on the statement's thread alone, as a
+grouping a row at a time that spills its rows (D38). Of a grouping of
+tens of millions of groups at a grant of a few GiB, that rerun would be
+most of the statement's time. So the partitions go to the spill instead.
 
 A partition's groups frozen already hold every state in a form that
 goes to another thread. These are columns of states, and the states of
@@ -22552,9 +22552,9 @@ partition is weighed by what its groups held as they were written. The
 partitions are merged on as many threads at once as half the grant holds
 the largest of. A partition that holds more than half the grant is split
 again, a piece at a time, into 128 parts by the next seven bits of the
-hash it was found by (`Made::part_at`). Of a pair that hash is the second grouping's columns'
-(D1113). Each part goes to a run of its own and is finished alone, up to
-SPILL.PARTITION_DEPTH levels.
+hash it was found by (`Made::part_at`). Of a pair that hash is the
+second grouping's columns' (D1113). Each part goes to a run of its own
+and is finished alone, up to SPILL.PARTITION_DEPTH levels.
 
 The rows come in the order a grouping held in memory gives them. Waves
 take the morsels in order, so a group new to a later wave has a later
@@ -25022,20 +25022,20 @@ handed them, is merged into tables. Which morsels a wave holds may
 differ from one run to the next, and nothing a statement returns
 depends on it.
 
-Between waves a wide partition is kept as it is and charged its share
-of each Made it adopted, the hashes and places of its groups and its own
+Between waves a wide partition is kept as it is and charged its share of
+each Made it adopted, the hashes and places of its groups and its own
 table. A sort's first rows by set functions alone (D1256) are picked
 where the groups lie. The sort keys' results are made each as a table
 makes a new group's, the Made's state merged into one fed nothing, so no
 value differs from a table's. A Made holds few of a partition's groups,
 so the results of one Made after another fill a batch of the rows a
 scan's batch holds before the sort reads it. One top-N takes those
-batches with the partition's own table's, so as many rows are kept as
-of a table, and only the groups picked are made rows, no key copied.
-Every other reader reads a table, so a wide partition is gathered into
-one for it, each group taken up from where it lies in the order of the
-first rows, as it is before it is written to the spill, whose form is
-that of a table's. A wide partition whose probe grows long places its groups by
+batches with the partition's own table's, so as many rows are kept as of
+a table, and only the groups picked are made rows, no key copied. Every
+other reader reads a table, so a wide partition is gathered into one for
+it, each group taken up from where it lies in the order of the first
+rows, as it is before it is written to the spill, whose form is that of
+a table's. A wide partition whose probe grows long places its groups by
 keyed hashes, each key read where its group lies (D357).
 
 Unit tests merge the same Mades into a table and into a partition that
@@ -25399,9 +25399,9 @@ would cost more than anything the pattern asks.
 - TRANSLATE_REGEX over a vector reads its units and which matches it is
   asked for once, at the first string, not of every string.
 
-What a search finds does not depend on these. The model tests hold the matcher to
-the matcher of threads over the corpus, of texts read by their
-characters and by their octets.
+What a search finds does not depend on these. The model tests hold the
+matcher to the matcher of threads over the corpus, of texts read by
+their characters and by their octets.
 
 #### D1312. A search stops where nothing can match, compares a straight run at once, and keeps no mark of a program of few ways
 
@@ -26001,20 +26001,20 @@ partition gives it again.
   rows as D1313 writes them of any rows.
   A batch no row of which repeats the one before it is held as it
   came, an entry a row.
-- An entry's states are those of its run's rows, every row taken by
-  the entry of its own run and by no other. COUNT(\*) is set to the
-  run's length. A set function of an integer column is set to what the
-  run's integers give, read in the order they lie in the batch's
-  vector. Of a sum or a mean that is their sum and how many are not
-  null, and of an extreme the best of them (`exec/table/states/typed/apart/runs.rs`).
-  A null is passed over and its warning raised [ISO/IEC 9075:1992 §6.5
+- An entry's states are those of its run's rows, every row taken by the
+  entry of its own run and by no other. COUNT(\*) is set to the run's
+  length. A set function of an integer column is set to what the run's
+  integers give, read in the order they lie in the batch's vector. Of a
+  sum or a mean that is their sum and how many are not null, and of an
+  extreme the best of them (`exec/table/states/typed/apart/runs.rs`). A
+  null is passed over and its warning raised [ISO/IEC 9075:1992 §6.5
   GR1b], and a run all of nulls leaves its entry the state of no value,
   which a table's group fed those rows holds. A sum that leaves 64 bits
   within one run sets nothing, and that column is fed (D1308). Every
-  other column of states is grown once and fed every row of every
-  batch with its run's entry's place as its group, as a table's states
-  are fed, so each state is the one a table's group of those rows
-  holds whatever the function.
+  other column of states is grown once and fed every row of every batch
+  with its run's entry's place as its group, as a table's states are
+  fed, so each state is the one a table's group of those rows holds
+  whatever the function.
 - After a table that looked up every row it took, no run is looked for
   in the morsels handed on, until a probe's table follows one. A
   grouping whose rows never repeat the row before them pays no compare
@@ -26043,9 +26043,10 @@ table judged by its lookups, the next morsel handing on an entry a run,
 a grouping whose runs reduce still grouped in its morsels, rows that
 never repeat handed on one by one, and a morsel handed on never handed
 whole. They show that the groups are the same whichever morsels hand
-their runs on, through the spill too. An integration test compares groupings of rows
-in runs, in parallel, with the plan run a row at a time, of both
-stores, and checks each run's count, sum and least themselves.
+their runs on, through the spill too. An integration test compares
+groupings of rows in runs, in parallel, with the plan run a row at a
+time, of both stores, and checks each run's count, sum and least
+themselves.
 
 #### D1326. A pair's partition that would hold a thread alone is merged and grouped again a sub-part at a time on several threads
 
@@ -26083,15 +26084,15 @@ such a partition is split.
   least of the two (`exec/parallel/grouped/regrouped.rs`,
   `merged_seconds`). A group whose first row a later sub-part holds
   takes that sub-part's key too (`exec/table/made.rs`,
-  `absorb_keeping_firsts`), so a group's value is that of its first
-  row, as the partition's table merged whole keeps it, where the values
-  of its first groups are equal but unlike, as strings that differ by
+  `absorb_keeping_firsts`), so a group's value is that of its first row,
+  as the partition's table merged whole keeps it, where the values of
+  its first groups are equal but unlike, as strings that differ by
   trailing spaces are [ISO/IEC 9075-2:2023 §7.13 GR2]. A plan that
   splits the partition and one that does not thus give the same value.
   It is the same from run to run, as the sub-parts are merged in their
-  order whatever order they end in. They are then finished as the partition's second
-  table is, its first rows of a sort, else the groups its HAVING
-  condition keeps, put in the order of their numbers.
+  order whatever order they end in. They are then finished as the
+  partition's second table is, its first rows of a sort, else the groups
+  its HAVING condition keeps, put in the order of their numbers.
 - Only a pair whose second grouping reads the first's groups as a
   batch, in a table, crosses no partition (D1133) and whose set
   functions merged in any order give the states merged in the order of
@@ -26333,18 +26334,18 @@ run of places the Made already holds for the partition.
 
 So a wide partition remembers of each Made whether it was handed the
 Made's own run of a partition whole, and how many entries that is
-(`exec/table/made/wide.rs`, `Segment::whole`,
-`wide/read.rs`, `whole_of`). It is, where the places handed are the
-Made's own for the partition its first entry falls in, the same places
-at the same address. While as many groups still lie in the Made as it
-handed, none of its entries met a group and none was met again, so the
-groups that lie in it are that run, and the reader is given the Made
-to read by it (`Lying::places`). The places of the groups that lie in
-any other Made are listed from the sub-parts' lists, and where no Made needs a list
-the sub-parts' lists are not read at all. The order a Made's groups
-are read in is then the Made's, where a list has a sub-part's after
-another's. A sort's first rows cut ties by the first rows' numbers, so
-neither order shows.
+(`exec/table/made/wide.rs`, `Segment::whole`, `wide/read.rs`,
+`whole_of`). It is, where the places handed are the Made's own for the
+partition its first entry falls in, the same places at the same address.
+While as many groups still lie in the Made as it handed, none of its
+entries met a group and none was met again, so the groups that lie in it
+are that run, and the reader is given the Made to read by it
+(`Lying::places`). The places of the groups that lie in any other Made
+are listed from the sub-parts' lists, and where no Made needs a list the
+sub-parts' lists are not read at all. The order a Made's groups are read
+in is then the Made's, where a list has a sub-part's after another's. A
+sort's first rows cut ties by the first rows' numbers, so neither order
+shows.
 
 A unit test hands a wide partition four Mades each of which lost
 entries to a group met again and one that lost none, and reads the
@@ -26607,10 +26608,10 @@ automaton of classes (Cox, "Regular Expression Matching in the Wild",
   under the flag `i`, and a back-reference tell them apart, and those
   programs step and test each such character alone.
 
-What a search finds does not depend on the class. Unit tests hold the matcher that
-marks, the automaton kept across texts and a search asked only whether
-there is a match to the matcher of threads, over patterns that tell
-those characters apart and patterns that do not, and texts of
+What a search finds does not depend on the class. Unit tests hold the
+matcher that marks, the automaton kept across texts and a search asked
+only whether there is a match to the matcher of threads, over patterns
+that tell those characters apart and patterns that do not, and texts of
 characters of two, three and four octets and the newlines past ASCII.
 
 #### D1346. A regular expression call tests ASCII a word at a time, and a whole match replaced by one group is its span
@@ -26669,13 +26670,13 @@ with the test of a word's eight octets at once of Lamport, "Multiple
 Byte Processing with Full-Word Instructions", CACM 1975, run once over
 a vector's strings rather than once a string.
 
-The result goes into the vector's one string as it is made (D1346).
-What a call gives does not depend on these. Unit tests hold the groups read in place to the
-first matchers over the searcher's corpus, the place of the first
-octet past ASCII to an octet-at-a-time search from every place, and a
-vector of strings of ASCII and not side by side, the empty string, a
-null and strings with no match to each row's own call, of every match
-and of an occurrence, from a later start, in either units.
+The result goes into the vector's one string as it is made (D1346). What
+a call gives does not depend on these. Unit tests hold the groups read
+in place to the first matchers over the searcher's corpus, the place of
+the first octet past ASCII to an octet-at-a-time search from every
+place, and a vector of strings of ASCII and not side by side, the empty
+string, a null and strings with no match to each row's own call, of
+every match and of an occurrence, from a later start, in either units.
 
 #### D1348. MAX and MIN of a dictionary's codes pass a row whose code its group was last given
 
@@ -27108,21 +27109,21 @@ groups in its chunks (D1313), so which of its chunks are mostly new
 texts is known only once every partition has merged it.
 
 So a chunk is shared by count of its references (`keys/texts.rs`,
-`Chunks`), and written only by a lane that holds it alone. A wave
-before the last whose Mades hold texts is merged in two passes
+`Chunks`), and written only by a lane that holds it alone. A wave before
+the last whose Mades hold texts is merged in two passes
 (`waves/shared.rs`). In the first, each partition merges as it does any
 wave, but a new group's text is not copied. The chunk it lies in is
 shared by the partition's lane, once a merge, and the group told where
-its text lies there. Its groups are frozen, as a merged table holds set functions'
-states that one thread alone may hold, and the octets it took of each
-chunk of the wave are added to the wave's sums.
-In the second, once the sums are whole, a chunk is kept shared where
-the partitions took at least half its room, and every other is settled.
-Its texts are copied into chunks the lane holds alone, each group's
-span rewritten in the same step, and the chunk let go. Only the keys'
-lanes point into a chunk. A set function's state, of MIN of a text as
-of any other, holds its own value, so nothing else is rewritten. The
-partition is then held or goes to the spill as D1226 says.
+its text lies there. Its groups are frozen, as a merged table holds set
+functions' states that one thread alone may hold, and the octets it took
+of each chunk of the wave are added to the wave's sums. In the second,
+once the sums are whole, a chunk is kept shared where the partitions
+took at least half its room, and every other is settled. Its texts are
+copied into chunks the lane holds alone, each group's span rewritten in
+the same step, and the chunk let go. Only the keys' lanes point into a
+chunk. A set function's state, of MIN of a text as of any other, holds
+its own value, so nothing else is rewritten. The partition is then held
+or goes to the spill as D1226 says.
 
 The last wave is merged in one pass with every new text shared. Each
 partition is finished in the same step, while the wave's Mades are
@@ -27131,17 +27132,18 @@ which copy each text once (`Chunks::joined` copies a shared chunk's
 texts alone). No shared chunk is held past the last wave, so it needs
 no bound, and its partitions wait on no barrier.
 
-So the chunks held past a wave are at most twice the texts they are
-held for. In the first pass a lane is charged twice the octets it took
-of each chunk it shares. Settled, it is charged the chunk's room in the
+So the chunks held past a wave are at most twice the texts they are held
+for. In the first pass a lane is charged twice the octets it took of
+each chunk it shares. Settled, it is charged the chunk's room in the
 share its own texts are of those every partition took, rounded up, so
 the partitions together are charged each kept chunk's room, and the
-statement's grant counts it as it counts a chunk made (D1372). A later Made's lookups in the first pass compare with
-the texts an earlier Made gave, where they lie, as copies would read.
-A chunk shared in one wave, held by a partition frozen and thawed for
-the next, is one of no Made of that wave and is kept. A partition
-written to the spill writes its texts wherever they lie, and reads them
-back into one chunk of its own (D1226).
+statement's grant counts it as it counts a chunk made (D1372). A later
+Made's lookups in the first pass compare with the texts an earlier Made
+gave, where they lie, as copies would read. A chunk shared in one wave,
+held by a partition frozen and thawed for the next, is one of no Made of
+that wave and is kept. A partition written to the spill writes its texts
+wherever they lie, and reads them back into one chunk of its own
+(D1226).
 
 The share is the immutable buffers that Pai, Druschel and Zwaenepoel,
 "IO-Lite" (OSDI 1999), hand by reference count among those that read
