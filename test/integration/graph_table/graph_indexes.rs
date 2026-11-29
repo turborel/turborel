@@ -10,7 +10,7 @@ use turborel::db::{Database, OpenOptions, Session};
 use turborel::params::Params;
 
 use super::{BANK, FIXTURE, rows};
-use crate::common::{Scratch, after_crash, os};
+use crate::common::{Scratch, after_crash};
 
 /// Searches a reachability index prunes, whose ends are kept by a WHERE of
 /// their own. They are followed forward and backward, of each selector and
@@ -204,10 +204,9 @@ fn explain_names_the_indexes_read() {
 /// The database in `dir`, opened on the files as a process sees them after
 /// a crash, where an earlier opener's lock stands against no one
 /// (`after_crash`).
-fn opened(dir: &Path, crashed: bool) -> Database {
+fn opened(dir: &Path) -> Database {
     let db = Database::new();
-    let files = if crashed { after_crash() } else { os() };
-    db.open_files(&files, dir, &OpenOptions::default()).unwrap();
+    db.open_files(&after_crash(), dir, &OpenOptions::default()).unwrap();
     db
 }
 
@@ -219,14 +218,14 @@ fn opened(dir: &Path, crashed: bool) -> Database {
 fn graph_indexes_are_reopened_and_recovered() {
     let scratch = Scratch::new("graph-table-indexes");
     let dir = scratch.path("db");
-    let db = opened(&dir, true);
+    let db = opened(&dir);
     let s = fixture(&db);
     indexed(&s);
     let before = answers(&s, SEARCHES);
     s.run("COMMIT WORK").unwrap();
     db.close().unwrap();
     drop((s, db));
-    let db = opened(&dir, true);
+    let db = opened(&dir);
     let s = db.session("A");
     assert_eq!(answers(&s, SEARCHES), before, "reopened");
     assert_eq!(indexes_of(&s, "reachability").len(), 1);
@@ -236,7 +235,7 @@ fn graph_indexes_are_reopened_and_recovered() {
     let changed = (answers(&s, SEARCHES), answers(&s, LABEL_TESTS));
     s.run("INSERT INTO TRANSFER VALUES ('t10', 'a5', 'a7', DATE '2020-10-01', 5)").unwrap();
     drop(db);
-    let db = opened(&dir, true);
+    let db = opened(&dir);
     let s = db.session("A");
     assert_eq!(indexes_of(&s, "labels").len(), 8);
     assert_eq!((answers(&s, SEARCHES), answers(&s, LABEL_TESTS)), changed, "recovered");

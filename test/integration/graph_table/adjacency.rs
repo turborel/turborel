@@ -8,7 +8,7 @@ use std::path::Path;
 use turborel::db::{Database, OpenOptions, Session};
 
 use super::{BANK, FIXTURE, rows};
-use crate::common::{Scratch, after_crash, os};
+use crate::common::{Scratch, after_crash};
 
 /// The shortest paths of transfers from and to each account, and the
 /// accounts that share a phone.
@@ -101,10 +101,9 @@ fn indexed_matches_follow_changes_13_2() {
 /// The database in `dir`, opened on the files as a process sees them after
 /// a crash, where an earlier opener's lock stands against no one
 /// (`after_crash`).
-fn opened(dir: &Path, crashed: bool) -> Database {
+fn opened(dir: &Path) -> Database {
     let db = Database::new();
-    let files = if crashed { after_crash() } else { os() };
-    db.open_files(&files, dir, &OpenOptions::default()).unwrap();
+    db.open_files(&after_crash(), dir, &OpenOptions::default()).unwrap();
     db
 }
 
@@ -115,13 +114,13 @@ fn opened(dir: &Path, crashed: bool) -> Database {
 fn indexed_graphs_are_reopened_and_recovered() {
     let scratch = Scratch::new("graph-table-adjacency");
     let dir = scratch.path("db");
-    let db = opened(&dir, true);
+    let db = opened(&dir);
     let s = fixture(&db, str::to_owned);
     let before = answers(&s);
     s.run("COMMIT WORK").unwrap();
     db.close().unwrap();
     drop((s, db));
-    let db = opened(&dir, true);
+    let db = opened(&dir);
     let s = db.session("A");
     assert_eq!(answers(&s), before, "reopened");
     db.checkpoint().unwrap();
@@ -130,7 +129,7 @@ fn indexed_graphs_are_reopened_and_recovered() {
     let changed = answers(&s);
     s.run("INSERT INTO TRANSFER VALUES ('t10', 'a4', 'a1', DATE '2020-10-01', 5)").unwrap();
     drop(db);
-    let db = opened(&dir, true);
+    let db = opened(&dir);
     let s = db.session("A");
     assert_eq!(adjacency_indexes(&s).len(), 4);
     assert_eq!(answers(&s), changed, "recovered");
