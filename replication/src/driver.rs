@@ -408,7 +408,7 @@ impl Core {
     /// one lost. Such a replica is of an epoch before, answered from outside
     /// the epoch, that no member of it knew (`vr/reconfigure.rs`).
     fn send(&self, to: ReplicaId, frame: &[u8]) -> Result<()> {
-        self.transport.send(to, frame).or_else(|e| if e.sqlcode() == -910_i32 { Ok(()) } else { Err(e) })
+        self.transport.send(to, frame).or_else(|e| if e.code == Code::Api { Ok(()) } else { Err(e) })
     }
 
     /// Steps the consensus with `input`, and carries out what it answers. A

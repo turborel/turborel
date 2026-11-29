@@ -158,6 +158,11 @@ impl Driver {
     }
 }
 
+/// \[DESIGN\] The bytes of an export's records read at a time, 64 KiB.
+/// That is enough that a read's cost is shared by many records, and few
+/// enough that the buffer is small beside the records it reads.
+const RECORDS_READ: usize = 64 * 1024;
+
 /// The records `source` carries (`RECORDS_FILE`), if it carries any. They
 /// are the position the export's database holds the log through, and the
 /// records after it.
@@ -165,7 +170,7 @@ fn records_of(source: &mut dyn StateSource) -> Result<Option<(Lsn, Vec<Vec<u8>>)
     let Some(index) = source.files().iter().position(|f| f.within == Path::new(RECORDS_FILE)) else { return Ok(None) };
     let length = source.files().get(index).map_or(0, |f| f.length);
     let mut bytes = Vec::new();
-    let mut piece = vec![0; 1 << 16];
+    let mut piece = vec![0; RECORDS_READ];
     while u64::try_from(bytes.len()).unwrap_or(u64::MAX) < length {
         let read = source.read(index, u64::try_from(bytes.len()).unwrap_or(u64::MAX), &mut piece)?;
         if read == 0 {
