@@ -1,6 +1,6 @@
-//! [ISO/IEC 9075-2:2023 §8.15 GR1] Whether two values are distinct: the
-//! test of the `<distinct predicate>`, which is never Unknown, and of the
-//! keys of a join on IS NOT DISTINCT FROM, where a null matches a null.
+//! [ISO/IEC 9075-2:2023 §8.15 GR1] Whether two values are distinct. It is
+//! the test of the `<distinct predicate>`, which is never Unknown, and of
+//! the keys of a join on IS NOT DISTINCT FROM, where a null matches a null.
 //!
 //! Each recursion is into an array's elements or a row's fields, so it is
 //! as deep as types nest, bounded by `MAX_TYPE_NESTING` (RULES.md R-CF-6).
@@ -16,12 +16,12 @@ fn too_deep() -> SqlError {
     SqlError::new(Code::Api, format!("[DESIGN] a value nested deeper than the {MAX_TYPE_NESTING} levels a type may"))
 }
 
-/// [ISO/IEC 9075-2:2023 §8.15 GR1] Whether `a` and `b` are distinct: two
-/// nulls are not \[GR1a\]; a null and a value are \[GR1b\]; two arrays are
-/// if their cardinalities differ or an element at one place is \[GR1c v\],
-/// two rows if a pair of fields is \[GR1c iv\]; two multisets if a value
-/// is not distinct from more elements of one \[GR1c vi\]; any other two
-/// if they are not equal \[GR1c i, ii\].
+/// [ISO/IEC 9075-2:2023 §8.15 GR1] Whether `a` and `b` are distinct. Two
+/// nulls are not \[GR1a\], and a null and a value are \[GR1b\]. Two arrays
+/// are if their cardinalities differ or an element at one place is \[GR1c
+/// v\], and two rows if a pair of fields is \[GR1c iv\]. Two multisets are
+/// if a value is not distinct from more elements of one \[GR1c vi\]. Any
+/// other two are if they are not equal \[GR1c i, ii\].
 ///
 /// # Errors
 ///
@@ -51,7 +51,8 @@ fn distinct_at(a: &Value, b: &Value, depth: usize) -> Result<bool> {
 }
 
 /// [ISO/IEC 9075-2:2023 §8.15 GR1c iv, v] Whether the parts `x` and `y` of
-/// two arrays or rows are distinct: of other counts, or a pair distinct.
+/// two arrays or rows are distinct, so of other counts or with a pair
+/// distinct.
 fn parts_distinct(x: &[Value], y: &[Value], depth: usize) -> Result<bool> {
     if x.len() != y.len() {
         return Ok(true);
@@ -64,10 +65,11 @@ fn parts_distinct(x: &[Value], y: &[Value], depth: usize) -> Result<bool> {
     Ok(false)
 }
 
-/// The bucket of `v` as a join key: if `nulls`, a key on which a null
-/// matches a null, as IS NOT DISTINCT FROM says, the null value's bucket
-/// `Bucket::Null`, an array's or row's of its parts so; else `bucket`'s,
-/// none for a null, which equals nothing [X3.135-1986 §5.11 GR2].
+/// The bucket of `v` as a join key. If `nulls`, it is of a key on which a
+/// null matches a null, as IS NOT DISTINCT FROM says. The null value's
+/// bucket is then `Bucket::Null`, and an array's or row's is of its parts
+/// so. Else it is `bucket`'s, none for a null, which equals nothing
+/// [X3.135-1986 §5.11 GR2].
 ///
 /// # Errors
 ///
@@ -110,9 +112,9 @@ fn null_bucket(v: &Value, depth: usize) -> Result<Option<Bucket>> {
     }
 }
 
-/// Whether `a` and `b` match as values of a join key: if `nulls`, not
-/// distinct [ISO/IEC 9075-2:2023 §8.15]; else equal, a null equal to
-/// nothing [X3.135-1986 §5.11 GR2].
+/// Whether `a` and `b` match as values of a join key. If `nulls`, they
+/// match when not distinct [ISO/IEC 9075-2:2023 §8.15]. Else they match
+/// when equal, and a null equals nothing [X3.135-1986 §5.11 GR2].
 ///
 /// # Errors
 ///
@@ -121,8 +123,8 @@ pub fn key_equal(a: &Value, b: &Value, nulls: bool) -> Result<bool> {
     if nulls { Ok(!distinct(a, b)?) } else { Ok(compare_checked(a, b)? == Some(Ordering::Equal)) }
 }
 
-// Unit tests: each case of GR1, and the keys of a join on IS NOT DISTINCT
-// FROM (RULES.md R-TEST-1, R-TEST-8).
+// Unit tests of each case of GR1, and of the keys of a join on IS NOT
+// DISTINCT FROM (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
@@ -140,9 +142,9 @@ mod tests {
 
     /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §8.15 GR1a, GR1b, GR1c i] two nulls
     /// are not distinct, a null and a value are either way round, two
-    /// values are if unequal, by the comparison rules: 1 and 1.0E0 are one
-    /// value, 'a' and 'a ' too, as pad space compares them. MC/DC: the
-    /// first null alone, the second alone, both, neither.
+    /// values are if unequal, by the comparison rules. So 1 and 1.0E0 are
+    /// one value, and 'a' and 'a ' too, as pad space compares them. MC/DC
+    /// takes the first null alone, the second alone, both and neither.
     #[test]
     fn values_are_distinct_8_15() {
         assert!(!distinct(&Value::Null, &Value::Null).unwrap(), "GR1a");
@@ -156,7 +158,7 @@ mod tests {
     /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §8.15 GR1c iv, v] arrays of other
     /// cardinalities are distinct, and of one if an element at one place
     /// is, a null element not distinct from a null; rows as their fields.
-    /// MC/DC: the cardinality alone decides, then a pair of elements.
+    /// For MC/DC the cardinality alone decides, then a pair of elements.
     #[test]
     fn composites_are_distinct_8_15() {
         assert!(distinct(&array(vec![n(1)]), &array(vec![n(1), n(2)])).unwrap(), "cardinality");

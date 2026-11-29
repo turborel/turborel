@@ -1,6 +1,6 @@
-//! \[DESIGN\] Whether a value is already one of a type (RULES.md D910):
-//! a value CAST to the type [ISO/IEC 9075-2:2023 §6.13] and store
-//! assignment to it [§9.2] both give back as it is, raising nothing. A
+//! \[DESIGN\] Whether a value is already one of a type (RULES.md D910).
+//! CAST of such a value to the type [ISO/IEC 9075-2:2023 §6.13] and store
+//! assignment of it [§9.2] both give it back as it is, raising nothing. A
 //! site that holds such values, an SQL variable or parameter, is read
 //! with no cast made and no copy of a collection's elements.
 //!
