@@ -16,7 +16,8 @@ fn values(value: &crate::xml::Sequence) -> Vec<String> {
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR3] [XQueryFO §15.5.2]
 /// `fn:id`: the elements of the document with each IDREF token as their
 /// ID, in document order, once each; tokens no NCName ignored; a node not
-/// in a document err:FODC0001; no context item err:FONC0001.
+/// in a document err:FODC0001; no context item err:FONC0001; an empty
+/// second argument err:XPTY0004, of `fn:id` and `fn:idref` both.
 #[test]
 fn ids() {
     let doc = document(DTD);
@@ -29,6 +30,8 @@ fn ids() {
     assert_eq!(code(call("id", &[s("a")])), "FONC0001");
     let alone = crate::xml::text("x").unwrap();
     assert_eq!(code(call("id", &[s("a"), alone])), "FODC0001");
+    assert_eq!(code(call("id", &[s("a"), empty()])), "XPTY0004");
+    assert_eq!(code(call("idref", &[s("a"), empty()])), "XPTY0004");
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR3] [XQueryFO §15.5.3]

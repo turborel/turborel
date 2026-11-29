@@ -14,7 +14,7 @@
 use super::super::error::{ErrorCode, error};
 use super::super::functions::Context;
 use super::Builtin;
-use super::args::{arg, boolean, items, optional_node, optional_string, or_context_node, strings};
+use super::args::{arg, boolean, items, node, optional_string, or_context_node, strings};
 use crate::error::Result;
 use crate::xml::{Item, Kind, Node, NodeId, Sequence, Tree, Version, is_ncname, is_space};
 
@@ -33,13 +33,15 @@ pub(super) const FUNCTIONS: [Builtin; 5] = [
 /// # Errors
 ///
 /// err:FONC0001 or err:FOTY0011 if it is not given and the context item
-/// is none or no node; err:FODC0001 if the tree's root is no document
-/// node.
+/// is none or no node; err:XPTY0004 if it is given and is not one node,
+/// since its type is `node()`; err:FODC0001 if the tree's root is no
+/// document node.
 fn target(focus: &Context<'_>, args: &[Sequence]) -> Result<Node> {
-    let node = optional_node(&or_context_node(args, 1, focus)?)?;
-    node.map(|n| n.at(NodeId::ROOT))
-        .filter(|root| root.kind() == Some(Kind::Document))
-        .ok_or_else(|| error(ErrorCode::FODC0001, "the node is in no document [XQueryFO §15.5.2]"))
+    let root = node(&or_context_node(args, 1, focus)?)?.at(NodeId::ROOT);
+    if root.kind() == Some(Kind::Document) {
+        return Ok(root);
+    }
+    Err(error(ErrorCode::FODC0001, "the node is in no document [XQueryFO §15.5.2]"))
 }
 
 /// The tokens of `text`, white space its separator.
