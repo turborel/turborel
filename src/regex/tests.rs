@@ -252,11 +252,14 @@ fn character_groups() {
 /// back-references past `MAX_STEPS` are SQLCODE -900; a pattern that
 /// would take a backtracking matcher exponential time but has no
 /// back-reference is matched at once.
+/// An empty group of a vast least count compiles at once.
 #[test]
 fn limits() {
     let code = |p: &str| Regex::new(p, "").err().map(|e| e.code);
     assert_eq!(code("a{9000}"), Some(Code::Unsupported));
     assert_eq!(code("a{99999999999}"), Some(Code::Unsupported));
+    assert_eq!(code("(?:){4294967295}"), None);
+    assert_eq!(code("(?:){0,4294967295}"), Some(Code::Unsupported));
     assert_eq!(code(&format!("{}a{}", "(".repeat(70), ")".repeat(70))), Some(Code::Unsupported));
     assert_eq!(code(&format!("{}a{}", "(".repeat(30), ")".repeat(30))), None);
     let hostile = Regex::new("(a|aa)*\\1c", "").unwrap();

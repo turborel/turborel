@@ -270,7 +270,13 @@ impl Compiler {
     /// copies each optional only if the one before was taken, or a loop.
     fn repeat(&mut self, inner: &Node, q: Quantity, depth: usize) -> Result<()> {
         for _ in 0..q.min {
+            let before = self.here();
             self.node(inner, depth)?;
+            // A copy that emits nothing, as of an empty group, adds nothing
+            // again, so a vast least count would only spin.
+            if self.here() == before {
+                break;
+            }
         }
         let Some(max) = q.max else { return self.star(inner, q.greedy, depth) };
         let mut splits = Vec::new();
