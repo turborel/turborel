@@ -8,11 +8,11 @@
 //! merged build (`merged.rs`) does. Last, the codes are trained and
 //! written, the row map is loaded sorted, and the cache is made.
 
-use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 
 use crate::disk::pager::PageId;
 use crate::error::{Code, Result, SqlError};
+use crate::hash::xxhash::Xxh3Map;
 use crate::memory::Reservation;
 use crate::sync::lock_builtin;
 
@@ -42,7 +42,7 @@ struct Loaded {
     vectors: Option<Vec<f32>>,
     rows: Vec<u64>,
     counts: Vec<u32>,
-    keys: HashMap<(u64, u64), u32>,
+    keys: Xxh3Map<(u64, u64), u32>,
     sample: Vec<f32>,
     seen: usize,
     reservation: Reservation,
@@ -68,7 +68,7 @@ impl DiskAnn {
             vectors: Some(Vec::new()),
             rows: Vec::new(),
             counts: Vec::new(),
-            keys: HashMap::new(),
+            keys: Xxh3Map::default(),
             sample: Vec::new(),
             seen: 0,
             reservation: self.inner.budget.reserve(0, RESERVED_AS)?,
