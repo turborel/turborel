@@ -13625,12 +13625,15 @@ Under an ORDER BY of the keys, an input that already gives the order is
 streamed. An input that does not is sorted below the grouping, the
 ORDER BY's keys first and then the rest ascending, when sorting every
 row and comparing each costs less than hashing the rows and sorting the
-groups. Of no order asked, a read of one table, filtered or projected to
+groups.
+
+Of no order asked, a read of one table, filtered or projected to
 columns, is streamed in an order the column store keeps
-(COLUMNSTORE.ORDER) or an ordered index without a collation gives, when
-that read and a comparison of each row cost less than the cheapest read
-hashed. A hashed grouping that would run in parallel (D290) is kept
-hashed, as the parallel grouping divides its rows among workers.
+(COLUMNSTORE.ORDER) or an ordered index without a collation gives. It is
+streamed when that read and a comparison of each row cost less than the
+cheapest read hashed. A hashed grouping that would run in parallel
+(D290) is kept hashed, as the parallel grouping divides its rows among
+workers.
 
 A grouping by a collation compares its values' sort keys, not their
 order, and is hashed. So is one of grouping sets that makes groups
@@ -13640,27 +13643,27 @@ values apart. PLANNER.STREAMED_GROUPING = 'OFF' hashes every grouping.
 EXPLAIN shows `Aggregate streamed` and `Distinct streamed`.
 
 COUNT, MIN and MAX of arguments and filters that cannot raise an error
-cannot raise one, so a grouping of them alone lets FETCH FIRST stop its
+cannot raise one. So a grouping of them alone lets FETCH FIRST stop its
 input once its rows are given (`physical/raising.rs`). A count past
 BIGINT would take more rows than any statement reads.
 
 #### D551. A streamed grouping makes one group at a time and keeps no set function's state between two asks for rows
 
-A set function's state may not go to another thread, as a stream of rows
-may. So no state lives between two asks. Row by row
+A set function's state may not go to another thread, as a stream of
+rows may. So no state lives between two asks. Row by row
 (`exec/group/streamed.rs`), the grouping keeps the first row of the next
 group, read past the last, and makes that group whole at the next ask.
 By batches (`exec/batch/groups/streamed.rs`), it makes the groups of a
-batch whole and the rest of its last group from the batches after, and
-keeps the batch where the next group begins and the place in it. A batch
-is read at most twice.
+batch whole and the rest of its last group from the batches after. It
+keeps the batch where the next group begins and the place in it. A
+batch is read at most twice.
 
-A row's key is compared by the bytes a hashed grouping hashes, its
-normalized values (`put_norm`) row by row and a table's lanes of one
-group (`exec/table/keys.rs`) by batches. So a row joins a group exactly
-when the hashed grouping would put it there, nulls in one group and
-strings alike but for trailing spaces in one. Each run of one key in a
-batch is fed to the group's set functions a vector at a time
+A row's key is compared by the bytes a hashed grouping hashes. Row by
+row those are its normalized values (`put_norm`), and by batches a
+table's lanes of one group (`exec/table/keys.rs`). So a row joins a
+group exactly when the hashed grouping would put it there, nulls in one
+group and strings alike but for trailing spaces in one. Each run of one
+key in a batch is fed to the group's set functions a vector at a time
 (`fed_group`).
 
 #### D552. A FETCH FIRST's row goal passes through filters, projections, joins that keep their left order, UNION ALL and streamed groupings to an ordered read
@@ -13673,15 +13676,16 @@ after Carey and Kossmann, "On Saying 'Enough Already!' in SQL", SIGMOD
 1997.
 
 A projection, a sort and a scan pass it unchanged. A filter divides it
-by the share of rows it keeps, a table read's own condition too. A read
-that probes by that condition reads only the rows it keeps, so it is
-priced at no less than its share, never at less. A hash join, an index join or a product gives
-its rows in its left operand's order, so the goal is divided by the rows
-each left row is estimated to give and passed to the left operand, and
-the right is read whole. A streamed grouping or DISTINCT multiplies it
-by the rows of a group. UNION ALL passes it to each operand. Every other
-node, a hashed grouping, an outer join, a window among them, reads its
-input whole before it gives a row, and the goal stops there.
+by the share of rows it keeps, and so does a table read's own
+condition. A read that probes by that condition reads only the rows it
+keeps, so it is priced at no less than its share. A hash join, an index
+join or a product gives its rows in its left operand's order. So the
+goal is divided by the rows each left row is estimated to give and
+passed to the left operand, and the right is read whole. A streamed
+grouping or DISTINCT multiplies it by the rows of a group. UNION ALL
+passes it to each operand. Every other node, a hashed grouping, an
+outer join and a window among them, reads its input whole before it
+gives a row, and the goal stops there.
 
 The goal changes only the choice of an ordered read. A wrong estimate
 costs time, never rows, as the FETCH FIRST still counts the rows it
@@ -13689,29 +13693,30 @@ gives.
 
 #### D525. A frozen group keeps column sketches of the texts COLUMNSTORE.SKETCH names, and a scan keeps or leaves a row by its code
 
-A condition of a VARCHAR coded by a table of symbols (`fsst.rs`) was
+A condition of a VARCHAR coded by a table of symbols (`fsst.rs`) is
 judged of every row's codes, each compared with the constants in place
-(D360). Of texts of many values, such as web addresses, that was the
-slowest filter a column store table ran. Neither a dictionary in order
-(D512) nor imprints (D511) serve them, as their chunks hold few rows to
-a value, and their values are scattered.
+(D360). Of texts of many values, such as web addresses, that is slow.
+Neither a dictionary in order (D512) nor imprints (D511) serve them, as
+their chunks hold few rows to a value, and their values are scattered.
 
-A group now keeps a column sketch (Hentschel, Kester and Idreos, SIGMOD
+So a group keeps a column sketch (Hentschel, Kester and Idreos, SIGMOD
 2018) of each column COLUMNSTORE.SKETCH names, if it is VARCHAR and one
 of its chunks is coded by symbols (`engine/columns/sketch.rs`). Edges
 are drawn from a sorted sample of the group's values, an equi-depth
-histogram of at most 255 codes. A value found in a share of the sample
-larger than a bin's, up to 64 of them, is an edge with a code of its
-own, a point, and the code below it holds the values between it and the
-edge before; each other code holds the values above the edge before up
-to its own. Of a column of no more than 127 values in the sample, each
-is a point. Each row gets a byte, its value's code, and a null the code
-255. Codes order as the values do, by the order comparisons of the
-default collation take (`compare_strings`), which bytes give of UTF-8
-padded with spaces (`padded_order`). The codes of a part are kept
-together on pages of their own, as many parts' as a page holds, read
-only by a scan that judges a conjunct of the column; the edges in the
-group's header.
+histogram of at most 255 codes (`MOST_CODES`). A value found in a share
+of the sample larger than a bin's, up to 64 of them (`MOST_POINTS`), is
+an edge with a code of its own, a point. The code below it holds the
+values between it and the edge before. Each other code holds the values
+above the edge before up to its own. Of a column of no more than 127
+values in the sample, each is a point.
+
+Each row gets a byte, its value's code, and a null the code 255. Codes
+order as the values do, by the order comparisons of the default
+collation take (`compare_strings`), which bytes give of UTF-8 padded
+with spaces (`padded_order`). The codes of a part are kept together on
+pages of their own, as many parts' as a page holds, read only by a scan
+that judges a conjunct of the column. The edges are in the group's
+header.
 
 A scan judges a conjunct of such a column once a code, of each group
 (`engine/columns/judged/sketched.rs`). A binary search places each
@@ -13720,123 +13725,142 @@ code orders alike, told by places alone, unless the code's bin holds
 the constant between its bounds. So the conjunct is true of every value
 of a code, false of every one, or, of a code a constant falls within, a
 boundary. A row of a chunk coded by symbols is then kept or left by its
-code alone, and only a row of a boundary code is compared as before. A
-comparison, a range, a LIKE prefix (as the two comparisons the planner
-pushes), IN, NOT IN and an OR of these leave at most a code a constant
-to compare, and an equality of a point none. A null's code is judged as
-the conjunct is of a null. A conjunct of a column of another collation
-reaches the scan as sort keys, never string constants (D512), so it is
-judged as before, and the sketch is never read for it. What the scan
-keeps is what the conjunct keeps, as a code is said to keep or leave
-its rows only where every value it holds orders alike against every
-constant.
+code alone, and only a row of a boundary code is compared with the
+constants.
+
+A comparison, a range, a LIKE prefix (as the two comparisons the
+planner pushes), IN, NOT IN and an OR of these leave at most a code a
+constant to compare, and an equality of a point none. A null's code is
+judged as the conjunct is of a null. A conjunct of a column of another
+collation reaches the scan as sort keys, never string constants (D512).
+So it is judged row by row, and the sketch is never read for it. What
+the scan keeps is what the conjunct keeps, as a code is said to keep or
+leave its rows only where every value it holds orders alike against
+every constant.
 
 A run of which fewer than one row of each eight is asked for, as a
 narrower conjunct judged before leaves it, is compared row by row
-without the sketch (`SPARSE` in `judged/coded.rs`). Of so few rows,
-reading the codes and judging each code of the group cost more than
-comparing the texts asked for.
+without the sketch (`SPARSE` in `engine/columns/judged/coded.rs`). Of
+so few rows, reading the codes and judging each code of the group costs
+more than comparing the texts asked for.
 
 Columns of numbers and datetimes get none, as decoding their frames of
-reference costs about what reading a byte a row costs, and so do texts
+reference costs about what reading a byte a row costs. Neither do texts
 coded by a dictionary, which a dictionary in order judges by codes
 already. The option names columns as COLUMNSTORE.BLOOM does, and groups
-frozen before it is changed are written again in the background. A group
-keeps the places the option named as it was written, in its header and
-its summary, so a column named that takes no sketch is not written again
-and again. The codes take a byte a row.
+frozen before it is changed are written again in the background. A
+group keeps the places the option named as it was written, in its
+header and its summary, so a column named that takes no sketch is not
+written again and again. The codes take a byte a row.
 
-Rejected was BitWeaving (D352 stands), which packs codes vertically for
-predicates over words: a byte a row compared by a table of verdicts is
-read as fast as the scan's other work, and keeps the group's layout.
-Rejected too were codes drawn from the imprints' edges: their 64 bins
-leave a boundary code four times as wide, and a column without imprints
-would have none.
+Rejected. BitWeaving (D352) packs codes vertically for predicates over
+words, but a byte a row compared by a table of verdicts is read as fast
+as the scan's other work, and keeps the group's layout. Codes drawn
+from the imprints' edges were rejected too. Their 64 bins leave a
+boundary code four times as wide, and a column without imprints would
+have none.
 
 #### D560. Window functions run over batches, partitions and peers found by a kernel over the sort's keys, giving way to the rows' form for errors and the work area
 
 A window whose input reads by batch reads its batches
-(`exec/window/batched.rs`); over any other input it runs a row at a
+(`exec/window/batched.rs`). Over any other input it runs a row at a
 time, as making its rows batches and its batches rows again costs more
-than the batches save. Of a sort
-the planner placed under it by its partitioning's and ordering's keys,
-each batch comes beside the normal keys the sort made of its rows
-(D364), so no key is written twice; of any other input, each batch's
-keys are written of it alone. A scan's batches that hold only the
-columns read are made rows' width, each column not read a vector of
-nulls that holds none, so the sort, the window and the operator above
-read by batch. Where a row begins a partition or a peer
-group is found by `Kernels::boundaries`, each row's key bytes compared
-with the row's before it, of the partitioning's bytes and of all. Rows
-of equal bytes whose key cuts a string short are compared by their
-values. The first row of a batch is compared with the last of the batch
-before: by bytes when both are of the sort's one layout, else by values.
-The kernel's contract tests hold every implementation to the portable
-loop (D354).
+than the batches save. Of a sort the planner placed under it by its
+partitioning's and ordering's keys, each batch comes beside the normal
+keys the sort made of its rows (D364), so no key is written twice. Of
+any other input, each batch's keys are written of it alone. A scan's
+batches that hold only the columns read are made rows' width, each
+column not read a vector of nulls that holds none. So the sort, the
+window and the operator above read by batch.
+
+Where a row begins a partition or a peer group is found by
+`Kernels::boundaries`, each row's key bytes compared with the row's
+before it, of the partitioning's bytes and of all. Rows of equal bytes
+whose key cuts a string short are compared by their values. The first
+row of a batch is compared with the last of the batch before, by bytes
+when both are of the sort's one layout, else by values. The kernel's
+contract tests hold every implementation to the portable loop (D354).
 
 A batch is held until a partition begins in it, then cut there. Every
 partition of the rows held before the cut is whole, and each call's
-values of them are computed as vectors: ranks by arithmetic of places
-and peer groups; LEAD, LAG and the value functions by picking places,
-under IGNORE NULLS through a prefix count of the values not null; every
-frame's bounds at once, as the rows' form finds them one after another.
-COUNT, and SUM and AVG of exact numbers of one scale, take differences
-of prefix sums in 128 bits; MIN and MAX of such numbers read a segment
-tree; SUM and AVG of approximate numbers add in the rows' order, as
-their accumulator does, so no answer rounds otherwise; any other set
-function is computed as the rows' form computes it, by an accumulator
-that grows, a tree of states, or each frame. Each is finished by the
-set function's own finishing, so results and errors are its own.
+values of them are computed as vectors:
+
+- ranks by arithmetic of places and peer groups;
+- LEAD, LAG and the value functions by picking places, under IGNORE
+  NULLS through a prefix count of the values not null;
+- every frame's bounds at once, as the rows' form finds them one after
+  another;
+- COUNT, and SUM and AVG of exact numbers of one scale, by differences
+  of prefix sums in 128 bits;
+- MIN and MAX of such numbers by a segment tree;
+- SUM and AVG of approximate numbers by adding in the rows' order, as
+  their accumulator does, so no answer rounds otherwise;
+- any other set function as the rows' form computes it, by an
+  accumulator that grows, a tree of states, or each frame.
+
+Each is finished by the set function's own finishing, so results and
+errors are its own.
 
 The window gives way to the rows' form (D38, D15) for the rows held and
-all after them: where an argument is not evaluated by vectors without a
-warning or an error, where a call raises an error, and where the rows
-held pass half the work area, so the rows' form spills them. Calls only
-the rows' form computes (nested window functions, row pattern measures,
-filtered, DISTINCT or inverse distribution set functions) leave the
-whole window to it. EXECUTOR.BATCHES OFF runs every window a row at a
-time. A window run in parallel over batches gathers whole partitions, several
-batches for each thread, cuts them at partition starts into a group for
-each thread, near equal in rows, and computes each group's calls on a
-thread of the statement's run (`batched/spread.rs`). The groups' values
-come back in order, and a group that raises an error leaves every row
-held, so the window gives way as on one thread. A window run in
-parallel a row at a time splits its rows into partitions by the seeded
-XXH3 of their partitioning's normal bytes (D357, D460).
+all after them in these cases:
 
-#### D570. Each kernel has a body for every vector set, chosen once by the set detected; the column store decodes and judges on the registered set
+- an argument is not evaluated by vectors without a warning or an
+  error;
+- a call raises an error;
+- the rows held pass half the work area, so the rows' form spills them.
+
+Calls only the rows' form computes leave the whole window to it. They
+are nested window functions, row pattern measures, and filtered,
+DISTINCT or inverse distribution set functions. EXECUTOR.BATCHES OFF
+runs every window a row at a time.
+
+A window run in parallel over batches gathers whole partitions, several
+batches for each thread. It cuts them at partition starts into a group
+for each thread, near equal in rows, and computes each group's calls on
+a thread of the statement's run (`exec/window/batched/spread.rs`). The
+groups' values come back in order, and a group that raises an error
+leaves every row held, so the window gives way as on one thread. A
+window run in parallel a row at a time splits its rows into partitions
+by the seeded XXH3 of their partitioning's normal bytes (D357, D460).
+
+#### D570. Each kernel has a body for every vector set, chosen once by the set detected, and the column store decodes and judges on the registered set
 
 `turborel-simd` holds an instruction set (`arch::Isa`) that only a
-detection makes: SSE2, AVX2 with the rest of x86-64-v3 (BMI1, BMI2,
-POPCNT, LZCNT, FMA, F16C, SSE4.2), AVX-512 F, BW, DQ, VL and CD, NEON. A
-kernel matches the set once a call and runs its body: selections compare
-a vector at a time into words of truth bits, then write the places of the
-bits set eight a byte from a table of each byte's places (AVX2, NEON) or
-sixteen at once compressed (AVX-512); sums add each value's two 32-bit
-halves unsigned and count the negatives, exactly the portable sum;
-decimals are made by
-the portable body's operations in its order, with no fused multiply. A
-kernel no instruction of a set speeds, or the selection-given form of a
-selection, runs its portable body. A sum or extremes of a selection that
-picks at least a quarter of the rows it spans runs the loop of all rows
-over them, the rows not picked masked off as nulls are; of fewer, the
-portable body, whose loads are each a picked row's. A gathering runs the
-portable body at every set: the vector gathers measured slower than its
-loads a row at a time at every size. So does a selection of dictionary
-codes on x86, whose code-by-code lookups the portable body runs faster
-than truth words of the same lookups.
-Every body gives the portable body's result bit for bit, which the
-differential tests (`support/src/differential.rs`) hold it to, on random
-inputs of every length and alignment at every set the processor has.
+detection makes. The sets are SSE2, AVX2 with the rest of x86-64-v3
+(BMI1, BMI2, POPCNT, LZCNT, FMA, F16C, SSE4.2), AVX-512 F, BW, DQ, VL
+and CD, and NEON. A kernel matches the set once a call and runs its
+body:
 
-The column store runs its kernels too: a store is told the database's
+- Selections compare a vector at a time into words of truth bits, then
+  write the places of the bits set, eight a byte from a table of each
+  byte's places (AVX2, NEON) or sixteen at once compressed (AVX-512).
+- Sums add each value's two 32-bit halves unsigned and count the
+  negatives, exactly the portable sum.
+- Decimals are made by the portable body's operations in its order,
+  with no fused multiply.
+
+A kernel no instruction of a set speeds, or the selection-given form of
+a selection, runs its portable body. A sum or extremes of a selection
+that picks at least a quarter of the rows it spans runs the loop of all
+rows over them, the rows not picked masked off as nulls are. Of fewer,
+it runs the portable body, whose loads are each a picked row's. A
+gathering runs the portable body at every set, as the vector gathers
+cost more than its loads a row at a time at every size. So does a
+selection of dictionary codes on x86, whose code-by-code lookups the
+portable body runs faster than truth words of the same lookups.
+
+Every body gives the portable body's result bit for bit. The
+differential tests (`support/src/differential.rs`) hold it to that, on
+random inputs of every length and alignment at every set the processor
+has.
+
+The column store runs its kernels too. A store is told the database's
 kernels as they are registered (`StorageEngine::use_kernels`), and a
 table takes them as it opens, decoding its chunks (unpacking, decimals)
 and judging its scans' conjuncts on them. EXECUTOR.KERNELS chooses the
 kernels of a statement's executor, its filters over batches, groupings
-and sorts; a table's storage keeps the set registered, whatever the
+and sorts. A table's storage keeps the set registered, whatever the
 setting, since a table is opened once for many statements.
-
 
 #### D571. A vector distance is summed by the registered kernels in 16 lanes, the portable order, no fused multiply
 
@@ -13845,46 +13869,56 @@ INT8 vectors sum their terms by the kernels `distance_f32`,
 `cosine_f32`, `distance_packed` and `distance_i8`. The portable body
 keeps 16 lanes, each the terms at its place modulo 16 added in order,
 then adds the lanes and the tail in a fixed order (`finish_*` in
-`kernels/portable/distance.rs`); a vector set's body fills the same 16
-lanes, two registers of 8 (AVX2, F16C for FLOAT16), one of 16
-(AVX-512) or four of 4 (NEON), with no fused multiply, and leaves the
-finish to the portable code, so a distance is the same bits at every
-level and an index built on one machine searches alike on another. The
-database's metrics, and the DiskANN, HNSW and IVF indexes and the
+`kernels/portable/distance.rs`).
+
+A vector set's body fills the same 16 lanes with no fused multiply. It
+takes two registers of 8 (AVX2, F16C for FLOAT16), one of 16 (AVX-512)
+or four of 4 (NEON), and leaves the finish to the portable code. So a
+distance is the same bits at every level, and an index built on one
+machine searches alike on another.
+
+The database's metrics, and the DiskANN, HNSW and IVF indexes and the
 product quantizer's query tables that measure by them, take the set
-registered (`SharedVectors`); a sum of codes looked up by a quantizer
-adds in element order and stays portable.
+registered (`SharedVectors`, `db/vectors.rs`). A sum of codes looked up
+by a quantizer adds in element order and stays portable.
 
 #### D572. CRC-32/ISCSI checksums by the kernels' CRC-32C, the processor's instruction where it has one
 
-The kernel `crc32c` computes CRC-32C (CRC-32/ISCSI): portably by the
-table code of `hash/crc.rs`; at the AVX2 and AVX-512 levels by SSE4.2's
-`crc32`, three streams of a long input joined by shift tables; on
-AArch64 by the CRC extension, an instruction set (`Isa::NeonCrc`) made
-only where it is detected. A database registering kernels replaces the
-CRC-32/ISCSI hash function by one of the same id, name and digest that
-runs the kernel, so a file checksummed either way reads either way. It
-runs only where STORAGE.CHECKSUM names CRC-32/ISCSI; the default is
-XXH3-64 (D460).
+The kernel `crc32c` computes CRC-32C (CRC-32/ISCSI) in these ways:
+
+- portably, by the table code of `hash/crc.rs`;
+- at the AVX2 and AVX-512 levels, by SSE4.2's `crc32`, three streams of
+  a long input joined by shift tables (`simd/src/crc.rs`);
+- on AArch64, by the CRC extension, an instruction set (`Isa::NeonCrc`)
+  made only where it is detected.
+
+A database registering kernels replaces the CRC-32/ISCSI hash function
+by one of the same id, name and digest that runs the kernel, so a file
+checksummed either way reads either way. It runs only where
+STORAGE.CHECKSUM names CRC-32/ISCSI. The default is XXH3-64 (D460).
 
 #### D573. A grouping's keys hash by XXH3-64 of the database's seed, a word as 8 bytes, a text trimmed, columns joined as 16 bytes, on the kernels
 
-A grouping, a set operation, a parallel grouping's morsels and a spilled
-partition find a key's group by one hash, the database's `Seed`
-(`exec/table/hash.rs`): a word, an integer of scale 0 or a value's
-normalized form, is XXH3-64 of its 8 bytes little-endian; a text,
-trailing spaces trimmed, XXH3-64 of its bytes; and a key of several
-columns joins each column's hash to the hash so far as XXH3-64 of the 16
-bytes of the two. Each is XXH3 by the seed, as `hash/xxhash.rs` ports it,
-so the row path and the batch path hash a key alike. A batch's
-integers, texts and joins are hashed by the kernels `hash_i64`,
-`hash_texts` and `combine_i64`, whose bodies in `turborel-simd` multiply
-eight words at once (AVX-512) or four of them by 32-bit halves (AVX2),
-a block of rows at a time; a dictionary's texts are hashed once an
-entry when there are no more entries than rows. NEON runs the portable
-integer bodies, its 64-bit multiplies each one instruction. The keyed
-fallback to SipHash (D357) is unchanged, and no hash is written to a
-file that outlives the process.
+A grouping, a set operation, a parallel grouping's morsels and a
+spilled partition find a key's group by one hash, of the database's
+`Seed` (`exec/table/hash.rs`):
+
+- a word, an integer of scale 0 or a value's normalized form, is
+  XXH3-64 of its 8 bytes little-endian;
+- a text, trailing spaces trimmed, is XXH3-64 of its bytes;
+- a key of several columns joins each column's hash to the hash so far
+  as XXH3-64 of the 16 bytes of the two.
+
+Each is XXH3 by the seed, as `hash/xxhash.rs` ports it, so the row path
+and the batch path hash a key alike. A batch's integers, texts and joins
+are hashed by the kernels `hash_i64`, `hash_texts` and `combine_i64`.
+Their bodies in `turborel-simd` multiply eight words at once (AVX-512)
+or four of them by 32-bit halves (AVX2), a block of rows at a time. A
+dictionary's texts are hashed once an entry when there are no more
+entries than rows. NEON runs the portable integer bodies, its 64-bit
+multiplies each one instruction. The keyed fallback to SipHash (D357)
+holds, and no hash is written to a file that outlives the process.
+
 #### D580. A join on comparisons by order is a range join, one operand sorted and searched by each row of the other
 
 A join whose condition compares a value of each operand by `<`, `<=`,
