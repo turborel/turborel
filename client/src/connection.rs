@@ -395,8 +395,7 @@ impl<S: Read + Write> Connection<S> {
 
     /// The SQLSTATE of the warning the last statement completed with, if it
     /// did [ISO/IEC 9075:1992 §22.1, class 01], as its Complete said. A
-    /// query has one too, once all its rows were read, its outcome being
-    /// its rows.
+    /// query has one too, once all its rows were read.
     pub fn warning(&self) -> Option<&str> {
         self.warning.as_deref()
     }
