@@ -24,6 +24,7 @@ use crate::db::State;
 use crate::logical::Expr;
 use crate::physical::Plan;
 use crate::physical::Seen;
+use crate::physical::cost::HASH_ROW;
 
 /// \[DESIGN\] The most the keys of a step's filter may be of the values of
 /// the column it judges. It is one in two, RPT+'s.
@@ -34,9 +35,10 @@ const TRANSFER_SHARE: f64 = 0.5;
 const BLOOM_ROW: f64 = 0.1;
 
 /// \[DESIGN\] What a row dropped before the joins saves, in rows read. It
-/// saves its insert into a join's table or its probe of one, and the rows
-/// it would make of the joins above.
-const DROPPED_ROW: f64 = 0.5;
+/// saves at least its insert into a join's table or its probe of one,
+/// which the cost model prices at `HASH_ROW`. The rows it would make of the
+/// joins above are not counted, so the saving is a lower bound.
+const DROPPED_ROW: f64 = HASH_ROW;
 
 /// \[DESIGN\] The phase's own cost, in rows read, of holding its leaves
 /// and making its filters. So a chain of few rows keeps its plan.
