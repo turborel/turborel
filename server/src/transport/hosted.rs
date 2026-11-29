@@ -94,7 +94,7 @@ fn accepted(link: &HostLink, quit: &AtomicBool) -> Result<(HostLease, Peer)> {
     let lease = link.lease()?;
     let from = loop {
         if quit.load(Ordering::Acquire) {
-            return Err(turborel::error::SqlError::new(turborel::error::Code::Api, "the server stopped waiting for a connection"));
+            return Err(turborel::error::SqlError::new(turborel::error::Code::Api, "[DESIGN] the server stopped waiting for a connection"));
         }
         let mut payload = Vec::new();
         payload.put_u32(WAIT_MS);

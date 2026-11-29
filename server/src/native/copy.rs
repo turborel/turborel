@@ -286,7 +286,7 @@ impl Insert {
 /// A request other than CopyData, CopyColumns or CopyEnd while a copy is
 /// under way, or one of those while none is. It is a connection failure.
 pub(super) fn out_of_turn() -> SqlError {
-    broken("[DESIGN] a copy takes CopyData and CopyEnd alone, and those come only within a copy")
+    broken("[DESIGN] a copy takes CopyData, CopyColumns and CopyEnd alone, and those come only within a copy")
 }
 
 #[cfg(test)]
