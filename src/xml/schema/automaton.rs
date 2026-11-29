@@ -476,7 +476,7 @@ fn all_group(schema: &Schema, p: &Particle) -> Result<Option<Automaton>> {
 impl Automaton {
     /// The initial state.
     #[must_use]
-    pub fn start(&self) -> StateId {
+    pub fn start() -> StateId {
         StateId(0)
     }
 

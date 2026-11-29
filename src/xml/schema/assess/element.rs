@@ -375,7 +375,7 @@ impl<'s> Run<'s> {
     /// against.
     fn model(&self, c: ComplexId) -> Content<'s> {
         match self.schema.automaton(c) {
-            Some(a @ Automaton::Dfa { .. }) => Content::Model(a, a.start()),
+            Some(a @ Automaton::Dfa { .. }) => Content::Model(a, Automaton::start()),
             Some(Automaton::All { leaves, optional }) => Content::All(leaves, *optional, vec![false; leaves.len()]),
             None => Content::Empty,
         }

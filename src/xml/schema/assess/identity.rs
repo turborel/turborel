@@ -142,8 +142,8 @@ fn satisfied(
             let Some(key) = constraint.refer else { return Ok(()) };
             let table = node_table(schema, (tree, decls), (element, key), found)?;
             let Some(table) = table else { return Err(fail("4.3", "refers to a key not in scope").into()) };
-            let found = qualified.iter().all(|(_, k)| keyed(k).is_some_and(|sought| table.get(&sought).is_some_and(Option::is_some)));
-            found.then_some(()).ok_or_else(|| fail("4.3", "refers to a key-sequence its key does not have").into())
+            let all_keyed = qualified.iter().all(|(_, k)| keyed(k).is_some_and(|sought| table.get(&sought).is_some_and(Option::is_some)));
+            all_keyed.then_some(()).ok_or_else(|| fail("4.3", "refers to a key-sequence its key does not have").into())
         }
     }
 }
