@@ -1,10 +1,11 @@
 //! \[DESIGN\] (RULES.md D1226) A table's groups, frozen whole, written to
-//! a spill and read back as they were: how many, their keys, hashes and
+//! a spill and read back as they were. That is how many, their keys, hashes and
 //! first rows' numbers, and each set function's states, so a partition of
 //! a grouping run in parallel is held in the spill between waves, not in
 //! memory. No two groups written hold one key, as a morsel's rows handed
-//! on ungrouped are grouped before they are written (RULES.md D1260). A partition is written in pieces of at most `PIECE` groups each,
-//! one record a piece, so neither its writing nor its reading holds its
+//! on ungrouped are grouped before they are written (RULES.md D1260). A
+//! partition is written in pieces of at most `PIECE` groups each, one
+//! record a piece, so neither its writing nor its reading holds its
 //! groups twice. A piece read back is a table's groups frozen whole, its
 //! groups in the order written, merged into another table as any other.
 
@@ -16,7 +17,7 @@ use super::super::states::Sent;
 use super::super::{Keys, Seed, narrow};
 use super::{Made, part_of};
 
-/// \[DESIGN\] The most groups one record holds: few enough that a record
+/// \[DESIGN\] The most groups one record holds. They are few enough that a record
 /// is small beside the grant, many enough that a record's lanes are each
 /// written in one run.
 pub(in crate::exec) const PIECE: usize = 1 << 16;
@@ -32,8 +33,8 @@ impl Made {
         self.places_of(part)
     }
 
-    /// Appends the groups at `places`, in that order: whether every lane
-    /// and set function could write them.
+    /// Appends the groups at `places`, in that order, and returns whether every
+    /// lane and set function could write them.
     pub(in crate::exec) fn put_groups(&self, places: &[u32], out: &mut Vec<u8>) -> bool {
         let words = |words: &[u64], to: &mut Vec<u8>| {
             for &i in places {
@@ -63,7 +64,7 @@ impl Made {
     }
 
     /// \[DESIGN\] (RULES.md D1113, D1226) The partition of `parts`, at
-    /// `level` levels below the first, that group `g` falls in: of the hash
+    /// `level` levels below the first, that group `g` falls in. It is of the hash
     /// its partition was found by, its key's of `lanes` alone if any, else
     /// its whole key's, seven bits below those of the level above, so a
     /// partition split again keeps every group of a value of `lanes` in
@@ -77,6 +78,6 @@ impl Made {
 /// The bits of a hash each level of partitions takes.
 const PART_BITS: u32 = 7;
 
-// Unit tests: groups read back merge as those written (RULES.md R-TEST-1).
+// Unit tests that groups read back merge as those written (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

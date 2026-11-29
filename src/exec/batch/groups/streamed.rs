@@ -1,5 +1,5 @@
 //! \[DESIGN\] (RULES.md D551) Groups made by batch of rows that come in the
-//! order of their grouping columns: one group at a time, its key in a
+//! order of their grouping columns. It makes one group at a time, its key in a
 //! table's lanes of one group (`exec/table/keys.rs`), so a row is of it
 //! exactly when a hashed grouping would find it there. Each batch is cut
 //! into runs of rows of one key, each run fed to the group's set functions
@@ -10,7 +10,7 @@
 //! input is read, a FETCH FIRST over it stopping it.
 //!
 //! A set function's state may not go to another thread, as rows may, so
-//! none is kept between two asks for rows: each ask makes the groups of a
+//! none is kept between two asks for rows. Each ask makes the groups of a
 //! batch whole, and of the next batches the rows of its last group, and
 //! keeps the batch where the next group begins, read from there at the
 //! next ask. A batch is so read at most twice, its first run alone the
@@ -63,7 +63,7 @@ struct Made {
 /// The set functions of the group being made, if one is.
 type States = Option<Vec<Box<dyn Accumulator>>>;
 
-/// A streamed grouping, its batches read as its groups are asked for:
+/// A streamed grouping, its batches read as its groups are asked for, and
 /// the batch the next group begins in and where, if one was left there.
 struct Streamed {
     how: How,
@@ -85,8 +85,8 @@ impl Streamed {
         self.made.out.pop_front().map(Ok)
     }
 
-    /// The next batch to begin at, and where: the one left, or the next
-    /// batch read, from its first row; none once they end.
+    /// The next batch to begin at, and where. It is the one left, or the next
+    /// batch read, from its first row, or none once they end.
     fn begun(&mut self) -> Result<Option<(Kept, usize)>> {
         if let Some(pending) = self.pending.take() {
             return Ok(Some(pending));
@@ -96,7 +96,7 @@ impl Streamed {
 
     /// Makes the groups of the batch begun at, whole, and of the next ones
     /// the rows of the last of them, leaving the batch the next group
-    /// begins in; the last group made once the batches end.
+    /// begins in, or the last group made once the batches end.
     fn fill(&mut self) -> Result<()> {
         let Some((mut kept, mut start)) = self.begun()? else { return Ok(()) };
         let mut states: States = None;
@@ -130,10 +130,10 @@ impl Iterator for Streamed {
 }
 
 impl Made {
-    /// Groups the rows of `batch` given, `rows` or all, from `start`: each
+    /// Groups the rows of `batch` given, `rows` or all, from `start`. Each
     /// run of one key fed to its group, the group before finished where a
     /// new key begins. If `stop`, it stops where the first new key begins,
-    /// once the group before is finished: there, which it gives.
+    /// once the group before is finished, and gives that place.
     fn batch(
         &mut self,
         how: &mut How,
@@ -184,7 +184,7 @@ impl Made {
     }
 }
 
-/// The row of the finished group whose key `keys` holds: its grouping
+/// The row of the finished group whose key `keys` holds, its grouping
 /// values, then each of `states`' results.
 fn finished(keys: &Keys, states: Vec<Box<dyn Accumulator>>) -> Result<Row> {
     let mut row = keys.values(0);
@@ -194,7 +194,7 @@ fn finished(keys: &Keys, states: Vec<Box<dyn Accumulator>>) -> Result<Row> {
     Ok(row)
 }
 
-// Unit tests: groups cut at batches' bounds and within them, of selected
+// Unit tests of groups cut at batches' bounds and within them, of selected
 // rows, and where an ask stops (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests {
@@ -210,7 +210,7 @@ mod tests {
     }
 
     /// The groups, as text, of batches of the rows of keys `keys`, each of
-    /// value 1, keyed by column 0, counted and summed: each batch given as
+    /// value 1, keyed by column 0, counted and summed, each batch given as
     /// the rows its selection keeps, if `selected` has one.
     fn grouped(keys: &[&[Option<i128>]], selected: &[Option<Vec<u32>>]) -> Vec<String> {
         let db = Db::from(std::sync::Arc::new(state()));
@@ -246,10 +246,10 @@ mod tests {
         rows.map(|r| r.unwrap().iter().map(ToString::to_string).collect::<Vec<_>>().join(",")).collect()
     }
 
-    /// Verifies: [X3.135-1986 §5.22 GR2, §5.11 GR7] [DESIGN] RULES.md D551:
-    /// rows of one key in a run are one group, within a batch and across
-    /// batches' bounds, nulls of one group; a group spanning three batches
-    /// is one; only the rows a batch's selection keeps are grouped.
+    /// Verifies: [X3.135-1986 §5.22 GR2, §5.11 GR7] [DESIGN] (RULES.md D551)
+    /// Rows of one key in a run are one group, within a batch and across
+    /// batches' bounds, nulls of one group; a group spanning three batches is
+    /// one; only the rows a batch's selection keeps are grouped.
     ///
     /// Decision `states.is_some() && how.keys.equal(..)`: the first row
     /// (no group yet) against a row of the group's key (fed) and one of

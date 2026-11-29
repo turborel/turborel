@@ -1,13 +1,14 @@
-//! \[DESIGN\] RULES.md D31, D38: what a grouping by batch writes of the
+//! \[DESIGN\] (RULES.md D31, D38) What a grouping by batch writes of the
 //! groups it has no room for, and how it reads them back. Groups partly
 //! made are written as pieces, each to the partition of its key, those of
 //! a partition queued and written many to a record (at most `RECORD_ROWS`),
 //! before any rows written to it after them, so each partition's come in
-//! the order made; else the rows of each batch of each partition, by a hash
-//! of their keys (`partition.rs`), are one record (at most `RECORD_ROWS`
-//! rows), integers as integers (`records.rs`). A partition is read back record by record,
-//! rows grouped again by batch, pieces merged into their groups in the
-//! order written (`groups.rs`); one that outgrows the work area is
+//! the order made. Else the rows of each batch of each partition, by a
+//! hash of their keys (`exec/partition.rs`), are one record (at most
+//! `RECORD_ROWS` rows), integers as integers (`records.rs`). A partition
+//! is read back record by record, rows grouped again by batch, pieces
+//! merged into their groups in the order written (`groups.rs`). One that
+//! outgrows the work area is
 //! partitioned again, as many times as SPILL.PARTITION_DEPTH says, then
 //! made in passes, each reading again what the last had no room for.
 //! Each group is numbered by its first row, and the groups merged by
@@ -32,14 +33,14 @@ use records::{Record, put_batch, put_group, put_piece, put_pieces, record_of};
 /// a pass, are a few records of a run's batch of bytes, not one far larger.
 const RECORD_ROWS: usize = 256;
 
-/// Pieces queued to be written, of each partition, by its place: how many,
+/// Pieces queued to be written, of each partition, by its place, how many,
 /// and they as `put_group` and `put_piece` append them.
 #[derive(Default)]
 pub(super) struct Queued {
     parts: std::collections::BTreeMap<usize, (u32, Vec<u8>)>,
 }
 
-/// Where a grouping writes the rows of groups it has no room for: to
+/// Where a grouping writes the rows of groups it has no room for, to
 /// partitions, or to one run, for the next pass; each made when first
 /// needed.
 pub(super) enum Overflow {
@@ -49,7 +50,7 @@ pub(super) enum Overflow {
 
 impl Overflow {
     /// The place of the partition of `key`, of those made in `work` the
-    /// first time; 0 for a run.
+    /// first time, or 0 for a run.
     ///
     /// # Errors
     ///
@@ -69,7 +70,7 @@ impl Overflow {
 
     /// Writes the rows `pending` of `batch`, each its partition, place and
     /// number, a record of each partition's at a time, in `work`, in the
-    /// order they came; and empties it.
+    /// order they came, and empties it.
     ///
     /// # Errors
     ///
@@ -133,7 +134,7 @@ impl Overflow {
     ///
     /// # Errors
     ///
-    /// The spill area's; SQLCODE -910 if a set function of it writes no
+    /// The spill area's. SQLCODE -910 if a set function of it writes no
     /// state, as a grouping makes groups partly only if each does.
     pub(super) fn write_group(&mut self, (table, g): (&GroupTable, usize), queued: &mut Queued, work: &mut Work) -> Result<()> {
         let lobs = work.lobs().clone();
@@ -181,13 +182,13 @@ impl Overflow {
     }
 }
 
-/// The groups: `held`, each numbered by its first row, in that order, and
+/// The groups, `held`, each numbered by its first row, in that order, and
 /// those of the rows written to `overflow`, grouped as `how` says, in
 /// `work`, merged by number.
 ///
 /// # Errors
 ///
-/// The spill area's; the set functions'.
+/// The spill area's, and the set functions'.
 pub(super) fn merged(held: Finished, overflow: Overflow, how: Grouping<'_>, work: &mut Work) -> Result<RowIter> {
     let Overflow::Partitions(Some(parts)) = overflow else { return Ok(Box::new(held.into_iter().map(|(_, row)| Ok(row)))) };
     let mut sources = vec![written(held, work)?];
@@ -198,7 +199,7 @@ pub(super) fn merged(held: Finished, overflow: Overflow, how: Grouping<'_>, work
 }
 
 /// The groups of the rows of the records `partition`, partitioned `depth`
-/// times again before, each pass's groups a run added to `sources`; groups
+/// times again before, each pass's groups a run added to `sources`, groups
 /// made partly while each pass before went on making them.
 fn regrouped(partition: Records, (depth, sources): (usize, &mut Vec<Records>), how: Grouping<'_>, work: &mut Work) -> Result<()> {
     let (mut next, mut going) = (Some(partition), how);

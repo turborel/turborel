@@ -2,8 +2,8 @@
 //! with their keys as the index holds them (`Index::search_encoded`). Each
 //! entry's row is read and its key columns encoded and compared with the
 //! entry's bytes (`entries::fetch_encoded`), so no key is decoded but of a
-//! row whose bytes differ: an entry of a version its reader does not see
-//! (`Index`). It reads, records its read and counts as `indexed` does.
+//! row whose bytes differ, such as an entry of a version its reader does
+//! not see (`Index`). It reads, records its read and counts as `indexed` does.
 
 use super::{Probed, read_row};
 use crate::exec::entries::{Reading, fetch_encoded};
@@ -41,7 +41,7 @@ pub(super) fn rows(probed: Probed, mut found: Encoded, (needed, located): (&[usi
     Box::new(checked(rows, db.tx.stop_of(tx)))
 }
 
-// Unit tests: rows of an index's keys as it holds them, of versions
+// Unit tests of rows of an index's keys as it holds them, of versions
 // seen and not (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

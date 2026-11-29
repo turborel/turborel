@@ -1,10 +1,10 @@
 //! The leaves of a program evaluated over its frame, and what assigns their
-//! values: the assignment statement [ISO/IEC 9075-4:2006 draft §14.5] and
-//! SELECT INTO [ISO/IEC 9075-2:2023 §14.7].
+//! values, which is the assignment statement [ISO/IEC 9075-4:2006 draft
+//! §14.5] and SELECT INTO [ISO/IEC 9075-2:2023 §14.7].
 //!
 //! A leaf's outer expressions, the slots of the frame it reads, are filled
 //! with the values the frame holds, and the leaf runs as a correlated
-//! subquery does of them; one that is a VALUES of one row is evaluated
+//! subquery does of them. One that is a VALUES of one row is evaluated
 //! where it is, as a function's `<return statement>` is
 //! (`exec/invoked.rs`).
 
@@ -25,7 +25,7 @@ use crate::value::{Value, assign};
 /// assigns.
 const STORE: &str = "ISO/IEC 9075-2:2023 §9.2";
 
-/// The rows `leaf` gives over `frame`: at most `limit`, if given.
+/// The rows `leaf` gives over `frame`, at most `limit` if given.
 ///
 /// # Errors
 ///
@@ -40,7 +40,7 @@ fn evaluated(subqueries: &dyn Subqueries, leaf: &Leaf, frame: &Params, limit: Op
     let outer = leaf.query.outer.iter().map(|e| eval(e, &Vec::new(), &framed)).collect::<Result<Vec<Value>>>()?;
     if let Some(row) = values_row(&leaf.query.plan) {
         // A CALL's arguments, bound with the program, are slots of the frame
-        // themselves (`binder/psm/inline.rs`); the rest read the leaf's
+        // themselves (`binder/psm/inline.rs`). The rest read the leaf's
         // outer values where they are (RULES.md D610).
         let framed = Framed { outer: &outer, ..framed };
         let row = row.iter().map(|e| eval(e, &Vec::new(), &framed)).collect::<Result<Row>>()?;
@@ -61,8 +61,8 @@ fn values_row(plan: &LogicalPlan) -> Option<&[Expr]> {
     Some(row)
 }
 
-/// The value of `leaf`, a value of the program: of the first column of its
-/// row, the null value if it has none.
+/// The value of `leaf`, a value of the program. It is of the first column
+/// of its row, or the null value if it has none.
 ///
 /// # Errors
 ///
@@ -71,8 +71,8 @@ pub(super) fn value<H: Host>(host: &H, leaf: &Leaf, frame: &Params) -> Result<Va
     Ok(host.rows(leaf, frame, Some(1))?.into_iter().next().and_then(|r| r.into_iter().next()).unwrap_or(Value::Null))
 }
 
-/// Whether `leaf`, a condition of the program, is true: neither false nor
-/// unknown.
+/// Whether `leaf`, a condition of the program, is true, so neither false
+/// nor unknown.
 ///
 /// # Errors
 ///
@@ -81,15 +81,15 @@ pub(super) fn truth<H: Host>(host: &H, leaf: &Leaf, frame: &Params) -> Result<bo
     Ok(matches!(value(host, leaf, frame)?, Value::Bool(true)))
 }
 
-/// [ISO/IEC 9075-4:2006 draft §14.5] The assignment statement `a`: its
-/// source's row, of as many values as it has targets [SR1], the first a
-/// query gives and of none the null values, each value assigned to its
-/// target in turn.
+/// [ISO/IEC 9075-4:2006 draft §14.5] The assignment statement `a`. Its
+/// source's row has as many values as it has targets [SR1]. It is the
+/// first a query gives, or the null values if it gives none. Each value
+/// is assigned to its target in turn.
 ///
 /// # Errors
 ///
-/// SQLSTATE 21000 if its subquery gives more than one row; 2202A if a field
-/// is assigned of a null row [GR4a]; the store assignment's.
+/// SQLSTATE 21000 if its subquery gives more than one row, 2202A if a field
+/// is assigned of a null row [GR4a], and the store assignment's.
 pub(super) fn assignment<H: Host>(host: &H, a: &Assign, frame: &mut Params) -> Result<Completion> {
     let row = match &a.source {
         None => vec![Value::Null; a.targets.len()],
@@ -111,8 +111,8 @@ pub(super) fn assignment<H: Host>(host: &H, a: &Assign, frame: &mut Params) -> R
     Ok(Completion::Success)
 }
 
-/// [§14.5 GR1, GR3 to GR5] `value` assigned to `target`: of a field, the
-/// row its target holds with that field the value [GR4b].
+/// [§14.5 GR1, GR3 to GR5] `value` assigned to `target`. Of a field, the
+/// target is given the row it holds with that field the value [GR4b].
 pub(crate) fn assign_target(target: &Target, value: Value, frame: &mut Params) -> Result<()> {
     let spec = &target.spec;
     let value = if target.fields.is_empty() {
@@ -128,14 +128,15 @@ pub(crate) fn assign_target(target: &Target, value: Value, frame: &mut Params) -
 }
 
 /// The value `held` with the field or attribute at `path` `value`, each
-/// part of the path one of the value of the one before: of a structured
-/// value, as its mutator gives it, of its most specific type
-/// [§14.5 SR5; ISO/IEC 9075-2:2023 §4.9.3.3].
+/// part of the path one of the value of the one before. A structured
+/// value is as its mutator gives it, of its most specific type
+/// [§14.5 SR5; ISO/IEC 9075-2:2023 §4.9.3.2].
 ///
 /// # Errors
 ///
-/// SQLSTATE 2202A of a field of a null row [GR4a]; 2202D of an attribute
-/// of a null value, as its mutator raises [ISO/IEC 9075-2:2023 §9.18 GR4].
+/// SQLSTATE 2202A of a field of a null row [GR4a], and 2202D of an
+/// attribute of a null value, as its mutator raises [ISO/IEC 9075-2:2023
+/// §9.18 GR3b iv].
 fn with_field(held: Value, path: &[Modified], value: Value) -> Result<Value> {
     let Some((first, rest)) = path.split_first() else { return Ok(value) };
     match (*first, held) {
@@ -152,7 +153,7 @@ fn with_field(held: Value, path: &[Modified], value: Value) -> Result<Value> {
             Ok(Value::Structured(Arc::new(Structured::new(Arc::clone(&s.of), attributes.into()))))
         }
         (Modified::Attribute(_), _) => {
-            let msg = "[ISO/IEC 9075-2:2023 §9.18 GR4; ISO/IEC 9075-4:2006 draft §14.5 SR5] an attribute of a null value is assigned";
+            let msg = "[ISO/IEC 9075-2:2023 §9.18 GR3b iv; ISO/IEC 9075-4:2006 draft §14.5 SR5] an attribute of a null value is assigned";
             fail_with(Code::Data, SqlState::NULL_MUTATOR_SUBJECT, msg.to_owned())
         }
         (Modified::Field(_), _) => {
@@ -162,12 +163,13 @@ fn with_field(held: Value, path: &[Modified], value: Value) -> Result<Value> {
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §14.7] SELECT INTO `i`: of no row, no data, its
-/// targets not assigned [GR2]; of one, its values assigned to them.
+/// [ISO/IEC 9075-2:2023 §14.7] SELECT INTO `i`. Of no row it is no data,
+/// its targets not assigned [GR2]. Of one row its values are assigned to
+/// them.
 ///
 /// # Errors
 ///
-/// SQLSTATE 21000 of more than one row; the assignment's.
+/// SQLSTATE 21000 of more than one row, and the assignment's.
 pub(super) fn select_into<H: Host>(host: &H, i: &Into, frame: &mut Params) -> Result<Completion> {
     let mut found = host.rows(&i.query, frame, Some(2))?;
     match found.as_mut_slice() {

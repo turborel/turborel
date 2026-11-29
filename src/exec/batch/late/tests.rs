@@ -8,14 +8,13 @@ fn told_column(deferred: &Deferred) -> Option<usize> {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D379: a top-N's input tells its scan the
-/// bound of its first key, of that key's column, its key columns read and
-/// the others late; a projection of columns moves the bound to the column
-/// it is of, and so does one giving a null in a column's place; beside
-/// expressions that raise nothing it stays of its column, every column
-/// read (RULES.md D1183); the key itself an expression, or an expression
-/// that may raise, drops it, and so does a join's left operand, whose rows
-/// a join may drop or repeat.
+/// Verifies: [DESIGN] (RULES.md D379) A top-N's input tells its scan the bound
+/// of its first key, of that key's column, its key columns read and the others
+/// late; a projection of columns moves the bound to the column it is of, and so
+/// does one giving a null in a column's place; beside expressions that raise
+/// nothing it stays of its column, every column read (RULES.md D1183); the key
+/// itself an expression, or an expression that may raise, drops it, and so does
+/// a join's left operand, whose rows a join may drop or repeat.
 #[test]
 fn a_top_bound_is_told_its_scan_where_its_rows_are_the_scans() {
     let threshold = Arc::new(Threshold::new(false));
@@ -41,12 +40,11 @@ fn a_top_bound_is_told_its_scan_where_its_rows_are_the_scans() {
     assert!(!Deferred::all(0).any());
 }
 
-/// Verifies: [DESIGN] (RULES.md D1221) a reader that finds its rows by a
-/// key asks for them in any order only where it says so, the filters it
-/// tells kept beside, and a projection of columns asks the same of its
-/// input; what a filter, a projection that computes, runtime filters
-/// judged, a top-N or a join's left operand asks of its own input is in
-/// order again.
+/// Verifies: [DESIGN] (RULES.md D1221) A reader that finds its rows by a key
+/// asks for them in any order only where it says so, the filters it tells kept
+/// beside, and a projection of columns asks the same of its input; what a
+/// filter, a projection that computes, runtime filters judged, a top-N or a
+/// join's left operand asks of its own input is in order again.
 #[test]
 fn any_order_is_asked_of_the_readers_operand_and_under_its_columns() {
     assert!(!Deferred::all(3).any_order() && !Deferred::default().any_order());
@@ -82,16 +80,15 @@ fn measuring() -> Deferred {
     Deferred::all(4).measuring(&[0], 4)
 }
 
-/// Verifies: [DESIGN] RULES.md D1267, which columns a scan is asked for
-/// measured: one its reader reads only as the operand of OCTET_LENGTH,
-/// alone or within an expression, with no operator that drops rows and
-/// under a filter that compares it unpadded with the empty string, by any
-/// operator, alone or beside a conjunct of another column. It is read,
-/// and not measured, if the reader reads its text too, or takes its
-/// length in characters, or a filter compares it unpadded with another
-/// constant, compares it padded, or holds the comparison under an OR.
-/// MC/DC of a column measured: its text read by the reader against not,
-/// and by a filter against not.
+/// Verifies: [DESIGN] (RULES.md D1267) Which columns a scan is asked for
+/// measured. One its reader reads only as the operand of OCTET_LENGTH, alone or
+/// within an expression, with no operator that drops rows and under a filter
+/// that compares it unpadded with the empty string, by any operator, alone or
+/// beside a conjunct of another column. It is read, and not measured, if the
+/// reader reads its text too, or takes its length in characters, or a filter
+/// compares it unpadded with another constant, compares it padded, or holds the
+/// comparison under an OR. MC/DC of a column measured: its text read by the
+/// reader against not, and by a filter against not.
 #[test]
 fn a_column_read_for_its_length_alone_is_asked_measured() {
     use crate::value::{CompOp, Decimal, Value};
@@ -117,13 +114,13 @@ fn a_column_read_for_its_length_alone_is_asked_measured() {
     assert_eq!(kept(&either), Vec::<usize>::new(), "under an OR: the filter reads its text");
 }
 
-/// Verifies: [DESIGN] RULES.md D1267, a measured column through the
-/// operators between its reader and its scan: a projection of columns
-/// moves it, unless it gives the column twice and one is read; a
-/// projection that computes measures what it reads for length alone and
-/// nothing it reads as text; a join's left operand and runtime filters
-/// measure none, and a reader told nothing measures none. MC/DC of a
-/// column moved: every place it is given measured against one read.
+/// Verifies: [DESIGN] (RULES.md D1267) A measured column through the operators
+/// between its reader and its scan. A projection of columns moves it, unless it
+/// gives the column twice and one is read; a projection that computes measures
+/// what it reads for length alone and nothing it reads as text; a join's left
+/// operand and runtime filters measure none, and a reader told nothing measures
+/// none. MC/DC of a column moved: every place it is given measured against one
+/// read.
 #[test]
 fn a_measured_column_is_moved_by_projections_and_dropped_by_joins() {
     use crate::value::{Decimal, Value};

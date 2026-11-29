@@ -1,10 +1,10 @@
 //! \[DESIGN\] (RULES.md D356) The states of a table's set functions, a
-//! column of each: COUNT, SUM, AVG, MAX and MIN of integers, and SUM and
+//! column of each. COUNT, SUM, AVG, MAX and MIN of integers, and SUM and
 //! AVG of approximate numbers, each a vector of a slot a group, fed a
 //! batch's rows in one loop, `sums[g] += units[r]`, as Boncz, Zukowski and
-//! Nes, "MonetDB/X100" (2005), update aggregates by primitive loops; every
+//! Nes, "MonetDB/X100" (2005), update aggregates by primitive loops. Every
 //! other function, or one given values of a type its column does not hold,
-//! an accumulator a group (`Boxed`), fed each group's rows of a batch a
+//! keeps an accumulator a group (`Boxed`), fed each group's rows of a batch a
 //! vector at a time. Approximate numbers are added to each group in the
 //! order its rows come, so a sum is the one an accumulator makes. The
 //! function that keeps a group's value of a column its grouping columns
@@ -15,7 +15,7 @@
 //! A column of states finishes, writes and is turned into accumulators by
 //! the accumulators' own code (`functions/columnar.rs`), so a group's
 //! result, error and written state are an accumulator's. Merged with a
-//! column of another table, two columns of one kind add their slots; any
+//! column of another table, two columns of one kind add their slots. Any
 //! other pair merges the written state, as a spill's pieces are merged.
 
 mod any_order;
@@ -41,7 +41,7 @@ pub(in crate::exec) use carried::Carried;
 pub(super) use parts::merge_column;
 pub(in crate::exec) use typed::{Ran, Typed, ran};
 
-/// \[DESIGN\] The bytes an accumulator a group holds, near enough: as
+/// \[DESIGN\] The bytes an accumulator a group holds, near enough, as
 /// `exec/group.rs` counts a set function's state.
 const STATE_BYTES: usize = crate::exec::group::STATE_BYTES;
 
@@ -55,7 +55,7 @@ pub(in crate::exec) enum States {
 }
 
 /// The states of one set function of a table's groups, as they go to
-/// another thread: in columns, or each written (`Accumulator::write_state`)
+/// another thread, in columns, or each written (`Accumulator::write_state`)
 /// one after another, as an accumulator cannot go.
 pub(in crate::exec) enum Sent {
     Typed(Typed),
@@ -90,7 +90,7 @@ impl Sent {
         Sent::Written { bytes, ends }
     }
 
-    /// Group `i`'s state, written to `out`: whether it has one.
+    /// Group `i`'s state, written to `out`, and whether it has one.
     fn write(&self, i: usize, out: &mut Vec<u8>) -> bool {
         match self {
             Sent::Typed(typed) => typed.write(i, out),
@@ -123,7 +123,7 @@ impl States {
         }
     }
 
-    /// The states of `agg`, of no group yet: in a column of its kind, if
+    /// The states of `agg`, of no group yet, in a column of its kind, if
     /// it is a built-in set function of a result one holds, else an
     /// accumulator a group.
     pub(super) fn of(agg: &AggCall) -> States {
@@ -139,8 +139,9 @@ impl States {
     }
 
     /// \[DESIGN\] (RULES.md D1313) Makes its states those of groups of
-    /// one row each, as `Typed::set_apart` makes a column's: whether a
-    /// null was passed over; none, nothing made, of states that are fed.
+    /// one row each, as `Typed::set_apart` makes a column's. It returns
+    /// whether a null was passed over, or none, nothing made, of states
+    /// that are fed.
     pub(super) fn set_apart(&mut self, take: &Taken, held: &[(Batch, Option<Sel>)], sources: &[(u32, u32)]) -> Option<bool> {
         if let States::Typed(typed) = self { typed.set_apart(take, held, sources) } else { None }
     }
@@ -180,7 +181,7 @@ impl States {
     /// Feeds each row of `pending` to its group's state, of `batch`, as
     /// `take` says, of `lane` if evaluated by vectors; a column that
     /// cannot take them turned into accumulators first. Warnings are heard
-    /// by `runner`, an expression's row made in `scratch`; `agg` the call
+    /// by `runner`, an expression's row made in `scratch`, `agg` the call
     /// the states are of.
     pub(super) fn feed(
         &mut self,
@@ -222,12 +223,12 @@ impl States {
         Ok(())
     }
 
-    /// Merges group `i`'s of `other` into group `g`'s: added, if both are
-    /// columns of one kind; else as written.
+    /// Merges group `i`'s of `other` into group `g`'s. They are added if both
+    /// are columns of one kind, else merged as written.
     ///
     /// # Errors
     ///
-    /// As `Accumulator::merge`; a sum past 128 bits.
+    /// As `Accumulator::merge`, or a sum past 128 bits.
     pub(super) fn merge(&mut self, (g, agg): (usize, &AggCall), (other, i): (&Sent, usize)) -> Result<()> {
         if let (Some(typed), Sent::Typed(theirs)) = (self.column_mut(), other)
             && typed.merge_from(g, theirs, i)?
@@ -246,7 +247,7 @@ impl States {
     }
 
     /// \[DESIGN\] (RULES.md D1110) Merges each group at `places` of
-    /// `other` into the group of `groups` beside it: two columns of one
+    /// `other` into the group of `groups` beside it, two columns of one
     /// kind in one loop, else group by group as `merge` does.
     ///
     /// # Errors
@@ -302,7 +303,7 @@ impl States {
         }
     }
 
-    /// Group `g`'s state, written to `out` as its accumulator writes it:
+    /// Group `g`'s state, written to `out` as its accumulator writes it, and
     /// whether it has one.
     pub(super) fn write(&self, g: usize, out: &mut Vec<u8>) -> bool {
         match self {
@@ -315,7 +316,7 @@ impl States {
         }
     }
 
-    /// Group `g`'s result: of a part, the part.
+    /// Group `g`'s result, or of a part, the part.
     ///
     /// # Errors
     ///
@@ -347,7 +348,7 @@ impl States {
         }
     }
 
-    /// The states of `agg` of `len` groups as `sent` holds them: a column
+    /// The states of `agg` of `len` groups as `sent` holds them, a column
     /// as it is, each accumulator's merged from its state written.
     ///
     /// # Errors
@@ -373,7 +374,7 @@ impl States {
         Ok(states)
     }
 
-    /// As it goes to another thread: an accumulator's state written.
+    /// As it goes to another thread, an accumulator's state written.
     ///
     /// # Errors
     ///
@@ -388,8 +389,8 @@ impl States {
     }
 }
 
-/// Whether `kind` of result `result` keeps an exact column: of a sum, a
-/// mean or an extreme whose result is exact; and an approximate one, of a
+/// Whether `kind` of result `result` keeps an exact column, of a sum, a
+/// mean or an extreme whose result is exact, and an approximate one, of a
 /// sum or a mean whose result is approximate.
 fn columns_of(kind: ColumnarKind, result: &DataType) -> (bool, bool) {
     let (exact, approx) = (matches!(result, DataType::Exact { .. }), matches!(result, DataType::Approximate { .. }));
@@ -400,6 +401,6 @@ fn columns_of(kind: ColumnarKind, result: &DataType) -> (bool, bool) {
     }
 }
 
-// Unit tests: each column of states is its accumulator (RULES.md R-TEST-1).
+// Unit tests that each column of states is its accumulator (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

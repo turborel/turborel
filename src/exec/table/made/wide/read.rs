@@ -49,7 +49,7 @@ impl Lying {
 }
 
 /// \[DESIGN\] (RULES.md D1339) The partition of `made` whose places,
-/// whole and as the Made holds them, `places` are, if they are: the
+/// whole and as the Made holds them, `places` are, if they are. It is the
 /// partition its first group falls in, where the run handed is that
 /// partition's own, the same places at the same address.
 pub(super) fn whole_of(made: &Made, places: &[u32]) -> Option<usize> {
@@ -68,12 +68,12 @@ impl Made {
 
     /// \[DESIGN\] (RULES.md D1300) The results of the set function at
     /// `at`, `agg`, of the groups of `runs`, Made after Made, numbered by
-    /// `groups`, as a column: each the result a table gives of a group
+    /// `groups`, as a column. Each is the result a table gives of a group
     /// merged of that one alone (`states/placed.rs`).
     ///
     /// # Errors
     ///
-    /// As a set function's `finish`; SQLCODE -910 of no such function.
+    /// As a set function's `finish`. SQLCODE -910 of no such function.
     pub(in crate::exec) fn results_of(runs: &[Lying], (at, agg): (usize, &AggCall), groups: &[u32]) -> Result<Column> {
         Sent::results_of(agg, &Made::sent_of(runs, at)?, groups)
     }
@@ -127,7 +127,7 @@ impl Wide {
     }
 
     /// \[DESIGN\] (RULES.md D1339) Its groups of one entry, where they
-    /// lie: each Made that holds any, in the order handed. A Made every
+    /// lie, each Made that holds any, in the order handed. A Made every
     /// entry of which it was handed still lies in it is given to be read
     /// by its own run of the partition. The places of the groups that
     /// lie in any other are listed, a sub-part's after another's, and

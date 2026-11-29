@@ -125,17 +125,15 @@ fn gathered(handed: &[Arc<Made>], part: usize, (as_table, thaw, sub): (usize, bo
     wide.into_table().unwrap()
 }
 
-/// Verifies: [DESIGN] (RULES.md D1300, D1301) a partition that goes wide
-/// before its first Made, after its first or after its second, and is
-/// frozen and taken up again between two waves or not, its groups in one
-/// sub-part or in sub-parts of eight or so, gathers into a table that
-/// holds what a table merged of the same Mades holds: every group once,
-/// in the order of the first rows, with that first row's number, its
-/// count, sum, extremes and mean, and the value of its first row, which
-/// a merge in any other order would not give, though some groups took
-/// one row and stayed where they lay, some took rows of several Mades
-/// and some two rows of one. Of keys of integers and of texts beside
-/// them.
+/// Verifies: [DESIGN] (RULES.md D1300, D1301) A partition that goes wide before
+/// its first Made, after its first or after its second, and is frozen and taken
+/// up again between two waves or not, its groups in one sub-part or in sub-parts
+/// of eight or so, gathers into a table that holds what a table merged of the
+/// same Mades holds: every group once, in the order of the first rows, with that
+/// first row's number, its count, sum, extremes and mean, and the value of its
+/// first row, which a merge in any other order would not give, though some
+/// groups took one row and stayed where they lay, some took rows of several
+/// Mades and some two rows of one. Of keys of integers and of texts beside them.
 #[test]
 fn a_wide_partition_holds_the_groups_a_table_holds_in_its_order() {
     for (text, parts) in [(false, 4_usize), (true, 4), (false, 1)] {
@@ -157,13 +155,13 @@ fn a_wide_partition_holds_the_groups_a_table_holds_in_its_order() {
     }
 }
 
-/// Verifies: [DESIGN] (RULES.md D1300, D1301) a wave merged into a wide
-/// partition tells how many of its rows were new groups, the partition
-/// lists its groups in more sub-parts as waves bring more, each split
-/// among those the further bits name with its groups of several rows,
-/// and what it gathers into is still the table merged of the same
-/// Mades. A wide partition between waves counts its share of the Mades
-/// it adopted among the bytes it holds, more the more it adopted.
+/// Verifies: [DESIGN] (RULES.md D1300, D1301) A wave merged into a wide
+/// partition tells how many of its rows were new groups, the partition lists its
+/// groups in more sub-parts as waves bring more, each split among those the
+/// further bits name with its groups of several rows, and what it gathers into
+/// is still the table merged of the same Mades. A wide partition between waves
+/// counts its share of the Mades it adopted among the bytes it holds, more the
+/// more it adopted.
 #[test]
 fn a_wide_partition_counts_its_new_groups_and_the_bytes_it_adopted() {
     let handed = mades(false, 1);
@@ -190,10 +188,10 @@ fn a_wide_partition_counts_its_new_groups_and_the_bytes_it_adopted() {
     assert!(all > least, "{all} bytes of four Mades, {least} of one");
 }
 
-/// Verifies: [DESIGN] (RULES.md D1300, D357) a wide partition whose
-/// groups' hashes collide past the longest probe places them by keyed
-/// hashes, each key read where its group lies, and still lists every key
-/// once, the keys merged again all found.
+/// Verifies: [DESIGN] (RULES.md D1300, D357) A wide partition whose groups'
+/// hashes collide past the longest probe places them by keyed hashes, each key
+/// read where its group lies, and still lists every key once, the keys merged
+/// again all found.
 #[test]
 fn colliding_groups_turn_a_wide_partition_keyed() {
     let aggs = calls();
@@ -214,11 +212,11 @@ fn colliding_groups_turn_a_wide_partition_keyed() {
     assert_eq!(groups(&wide.into_table().unwrap()), groups(&table));
 }
 
-/// Verifies: [DESIGN] (RULES.md D1339) a wide partition gives a Made
-/// every entry of which it was handed still lies in it to be read by
-/// the Made's own run of the partition, the same places at the same
-/// address, and lists the places of the groups that lie in a Made some
-/// of whose entries a later entry met, as many as still lie there.
+/// Verifies: [DESIGN] (RULES.md D1339) A wide partition gives a Made every entry
+/// of which it was handed still lies in it to be read by the Made's own run of
+/// the partition, the same places at the same address, and lists the places of
+/// the groups that lie in a Made some of whose entries a later entry met, as
+/// many as still lie there.
 #[test]
 fn a_made_whose_entries_all_lie_in_it_is_read_by_its_own_run() {
     let mut handed = mades(false, 1);

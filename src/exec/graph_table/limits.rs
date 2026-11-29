@@ -1,9 +1,9 @@
-//! \[EXTENSION\] [GS §20] How a GRAPH_TABLE's path search runs: each
-//! limit its OPTIONS writes, else its setting's, 0 for none; ON LIMIT and
-//! DETERMINISTIC_PATHS likewise; the workers EXECUTOR.GRAPH_THREADS lets
-//! it use, and the work GRAPH.PARALLEL_MIN_STATES asks before it does; the
-//! algorithm a PATH_ALGO hint names [GS §16 R16.8]; and what cancels its
-//! statement.
+//! \[EXTENSION\] [GS §20] How a GRAPH_TABLE's path search runs. Each
+//! limit is the one its OPTIONS writes, else its setting's, and 0 is none.
+//! ON LIMIT and DETERMINISTIC_PATHS are found the same way. The search
+//! uses the workers EXECUTOR.GRAPH_THREADS allows, once it has the work
+//! GRAPH.PARALLEL_MIN_STATES asks for, the algorithm a PATH_ALGO hint
+//! names [GS §16 R16.8], and what cancels its statement.
 
 use crate::ast::PathAlgorithm;
 use crate::exec::Db;
@@ -16,7 +16,7 @@ use crate::settings::{
 };
 use crate::txn::TxId;
 
-/// A limit: `written`, else the setting's `set`, none if 0.
+/// A limit, `written`, else the setting's `set`, or none if 0.
 fn limit(written: Option<u64>, set: usize) -> Option<usize> {
     let n = written.map_or(set, |w| usize::try_from(w).unwrap_or(usize::MAX));
     (n > 0).then_some(n)

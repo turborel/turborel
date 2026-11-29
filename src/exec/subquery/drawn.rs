@@ -1,4 +1,4 @@
-//! [ISO/IEC 9075-2:2023 §4.29.1] The values one row draws: every NEXT VALUE
+//! [ISO/IEC 9075-2:2023 §4.29.1] The values one row draws. Every NEXT VALUE
 //! FOR of one sequence generator in a statement gives the same value for a
 //! row it processes, so each row's first draw of a generator is kept for
 //! the rest of that row.
@@ -14,7 +14,7 @@ use crate::logical::{Invocation, Subquery};
 use crate::value::Value;
 
 /// \[DESIGN\] The subqueries of `inner`, and the values one row drew of
-/// each sequence generator: one made for each row.
+/// each sequence generator. One is made for each row.
 pub struct Drawn<'s> {
     inner: &'s dyn Subqueries,
     drawn: RefCell<Vec<(QualifiedName, u64, Value)>>,

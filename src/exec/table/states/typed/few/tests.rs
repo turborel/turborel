@@ -38,11 +38,11 @@ fn fed_as_alone(rows: u32, width: usize) {
     assert_eq!(rows_counted, alone_counts, "{rows} rows counted");
 }
 
-/// Verifies: [DESIGN] (RULES.md D1120) sums and counts of few groups fed
-/// by lanes are those of the rows fed one at a time, added to totals
-/// before them, narrow and wide (RULES.md D1308), of every count of rows
-/// a turn of the lanes leaves over; a total past 128 bits is told; more
-/// than `FEW` groups are not fed.
+/// Verifies: [DESIGN] (RULES.md D1120) Sums and counts of few groups fed by
+/// lanes are those of the rows fed one at a time, added to totals before them,
+/// narrow and wide (RULES.md D1308), of every count of rows a turn of the lanes
+/// leaves over; a total past 128 bits is told; more than `FEW` groups are not
+/// fed.
 #[test]
 fn sums_and_counts_by_lanes_are_those_fed_one_at_a_time() {
     for rows in [0, 1, 3, 4, 5, 7, 1001] {
@@ -64,14 +64,14 @@ fn sums_and_counts_by_lanes_are_those_fed_one_at_a_time() {
 /// and groups, and whether the batch leaves 64 bits.
 type Case<'a> = (&'a [i64], &'a [i64], &'a [u32], bool);
 
-/// Verifies: [DESIGN] (RULES.md D1308, D1120) narrow totals of few groups
-/// fed by lanes a batch that leaves 64 bits are widened and hold what the
-/// rows fed one at a time in 128 bits give, each row added once: of a
-/// total that leaves them as the lanes' partials are added to it, on
-/// either side; of a lane's partial that leaves them though the batch's
-/// sum does not; and of a group of the same batch whose own sums fit. A
-/// batch that leaves nothing keeps its totals narrow, the greatest and
-/// least integers of 64 bits among them, and every row is counted once.
+/// Verifies: [DESIGN] (RULES.md D1308, D1120) Narrow totals of few groups fed by
+/// lanes a batch that leaves 64 bits are widened and hold what the rows fed one
+/// at a time in 128 bits give, each row added once: of a total that leaves them
+/// as the lanes' partials are added to it, on either side; of a lane's partial
+/// that leaves them though the batch's sum does not; and of a group of the same
+/// batch whose own sums fit. A batch that leaves nothing keeps its totals
+/// narrow, the greatest and least integers of 64 bits among them, and every row
+/// is counted once.
 #[test]
 fn narrow_totals_a_batch_leaves_are_widened_and_fed_it_once() {
     let (most, least) = (i64::MAX, i64::MIN);

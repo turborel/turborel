@@ -50,16 +50,16 @@ fn texts() -> (Database, Session) {
     (db, a)
 }
 
-/// Verifies: [DESIGN] (RULES.md D1411) a grouping by texts gives the same
-/// groups, in the same order, each set function the same value, MIN of
-/// a text and the first row of each group among them, whether a wave's
-/// merge keeps shared the chunks its tables take at least half of, every
-/// chunk, or none, merged in one pass with every text copied: of a grant
-/// that holds the partitions in one wave, of one that merges several
-/// waves, a partition's chunks shared in one wave read again in the
-/// next, and of two its groups pass, so partitions holding chunks shared
-/// over several waves are written to the spill and read back. Each
-/// merges waves under all but the first, and spills under the last two.
+/// Verifies: [DESIGN] (RULES.md D1411) A grouping by texts gives the same
+/// groups, in the same order, each set function the same value, MIN of a text
+/// and the first row of each group among them, whether a wave's merge keeps
+/// shared the chunks its tables take at least half of, every chunk, or none,
+/// merged in one pass with every text copied: of a grant that holds the
+/// partitions in one wave, of one that merges several waves, a partition's
+/// chunks shared in one wave read again in the next, and of two its groups pass,
+/// so partitions holding chunks shared over several waves are written to the
+/// spill and read back. Each merges waves under all but the first, and spills
+/// under the last two.
 #[test]
 fn a_grouping_by_texts_gives_the_same_groups_whichever_chunks_are_shared() {
     let (db, a) = texts();

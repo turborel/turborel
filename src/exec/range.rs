@@ -1,7 +1,7 @@
 //! \[DESIGN\] Direct range reads (RULES.md D930). A kept plan that reads
 //! one range of an index, under filters, projections, a sort, OFFSET and
 //! FETCH FIRST or a grouping by no column, is run where it is kept, with
-//! no copy of it made and no operator built: its statement's values are
+//! no copy of it made and no operator built. Its statement's values are
 //! read where they are, its range is read direct (`range/scan.rs`), and
 //! each row is handed up through what the plan puts over the range, as
 //! the executor's operators would hand it. A filter judges the row, a
@@ -40,20 +40,19 @@ use crate::value::Value;
 pub(crate) use fold::Fold;
 use scan::Scan;
 
-/// \[DESIGN\] How many operators deep a plan read direct may be: a range
+/// \[DESIGN\] How many operators deep a plan read direct may be, a range
 /// under each of the operators it may be under, twice over, which bounds
 /// the recursion of `Node::of` and `Node::run` (RULES.md R-CF-6).
 const MOST_DEPTH: usize = 12;
 
-/// \[DESIGN\] The most rows a direct read holds outside a work area,
-/// before it groups them or keeps the first of them sorted: a thousand
-/// and some, a few hundred kilobytes of rows of a hundred bytes. A range
-/// of more is left to the executor, whose operators hold their rows in
-/// work areas that spill (RULES.md D38), and its plan is read direct no
-/// more.
+/// \[DESIGN\] (RULES.md D930) The most rows a direct read holds outside a
+/// work area, before it groups them or keeps the first of them sorted. A
+/// range of more is left to the executor, whose operators hold their rows
+/// in work areas that spill (RULES.md D38), and its plan is read direct
+/// no more.
 const MOST_HELD: usize = 1024;
 
-/// Where a direct read runs: the state and transaction it reads in, its
+/// Where a direct read runs, the state and transaction it reads in, its
 /// statement's slot values, and what evaluates its expressions.
 pub(crate) struct At<'a> {
     pub(crate) st: &'a std::sync::Arc<State>,
@@ -62,7 +61,7 @@ pub(crate) struct At<'a> {
     pub(crate) subqueries: &'a dyn Subqueries,
 }
 
-/// What takes each row of a part of a direct read, lent: it may take the
+/// What takes each row of a part of a direct read, lent. It may take the
 /// row's values, and says whether it wants another.
 pub(crate) type Each<'e> = &'e mut dyn FnMut(&mut Row) -> Result<bool>;
 
@@ -71,7 +70,7 @@ pub(crate) type Each<'e> = &'e mut dyn FnMut(&mut Row) -> Result<bool>;
 pub(crate) enum Ran {
     /// It gave its rows.
     Done,
-    /// Nothing: it is not read direct with these values, and the executor
+    /// Nothing, as it is not read direct with these values, and the executor
     /// runs its plan.
     Unread,
 }
@@ -87,10 +86,10 @@ pub(crate) struct RangeRead {
 }
 
 /// What a direct read keeps from one run to the next (`scan::Held`), held
-/// with the plan. One execution takes it at a time: another running at
-/// once, or under it, reads with one of its own. And whether a run found
-/// the plan's range longer than a direct read holds, after which its
-/// runs are the executor's. A copy of the plan starts with neither.
+/// with the plan, and whether a run found the plan's range longer than a
+/// direct read holds, after which its runs are the executor's. One
+/// execution takes it at a time, so another running at once, or under
+/// it, reads with one of its own. A copy of the plan starts with neither.
 #[derive(Default)]
 struct KeptHeld(Mutex<scan::Held>, AtomicBool);
 
@@ -111,10 +110,11 @@ impl std::fmt::Debug for KeptHeld {
 enum Node {
     Scan(Box<Scan>),
     Filter(Cond, Box<Node>),
-    /// The expressions; of columns alone, each column and whether a later
-    /// one names it again, so it is copied; and whether none can raise.
+    /// The expressions, and of columns alone, each column and whether a
+    /// later one names it again, so it is copied, and whether none can
+    /// raise.
     Project(Projection, Box<Node>),
-    /// The counts, and whether its input can raise, so is read to its end.
+    /// The counts, and whether its input can raise, so it is read to its end.
     Limit(Limit, bool, Box<Node>),
     Sort(Vec<SortKey>, Option<Most>, Box<Node>),
     Fold(Fold, Box<Node>),
@@ -125,7 +125,7 @@ enum Node {
     Join(Box<DirectJoin>, Box<Node>),
 }
 
-/// A grouping of a direct read: its grouping columns, their collations,
+/// A grouping of a direct read, with its grouping columns, their collations,
 /// its set functions and the groups it makes before any row.
 #[derive(Debug, Clone)]
 struct Grouping {
@@ -139,7 +139,7 @@ struct Grouping {
 #[derive(Debug, Clone)]
 struct Projection {
     exprs: Vec<Expr>,
-    /// Of columns alone: each, and whether one after it names it again.
+    /// Of columns alone, each, and whether one after it names it again.
     columns: Option<Vec<(usize, bool)>>,
     /// Whether no expression of it can raise.
     quiet: bool,
@@ -169,8 +169,8 @@ impl Projection {
     }
 }
 
-/// Whether `cond` reads its row alone: no subquery, routine or sequence
-/// generator.
+/// Whether `cond` reads its row alone, with no subquery, routine or
+/// sequence generator.
 fn own(cond: &Cond) -> bool {
     let mut own = !cond.has_subquery();
     cond.for_each_expr(&mut |e| own = own && e.reads_nothing());
@@ -215,7 +215,7 @@ impl Node {
 
     /// What each column of its rows gives, if each is a column of its
     /// range's table as it is, a constant or one of the statement's
-    /// values: of a range, filtered or projected to those.
+    /// values, of a range filtered or projected to those.
     fn given(&self, st: &State) -> Option<Vec<Given>> {
         match self {
             Node::Scan(scan) => Some(st.catalog.table(scan.table())?.columns.iter().map(|c| Given::Typed(c.data_type.clone())).collect()),
@@ -247,7 +247,7 @@ impl Node {
         }
     }
 
-    /// Lends `each` its rows, in its order, until it wants no more: or
+    /// Lends `each` its rows, in its order, until it wants no more, or
     /// says nothing was read. `most`, if given, is how many of its first
     /// rows are asked for, which a sort then holds alone (`limit/bounded.rs`).
     fn run(&self, at: &At<'_>, held: &mut scan::Held, most: Option<Most>, each: Each<'_>) -> Result<Ran> {
@@ -278,7 +278,7 @@ impl Node {
     }
 }
 
-/// Every row of `input`, taken: none if nothing was read, or if it has
+/// Every row of `input`, taken, or none if nothing was read, or if it has
 /// more than `MOST_HELD` rows, which the read is then said to have
 /// outgrown.
 fn taken(input: &Node, (at, held): (&At<'_>, &mut scan::Held)) -> Result<Option<Vec<Result<Row>>>> {
@@ -295,7 +295,7 @@ fn taken(input: &Node, (at, held): (&At<'_>, &mut scan::Held)) -> Result<Option<
 }
 
 /// [X3.135-1986 §5.22, §5.8] The groups of the rows of `input` and their
-/// set functions' values, lent to `each`: the rows read first, then
+/// set functions' values, lent to `each`, the rows read first, then
 /// grouped as the executor groups them (`group.rs`), which reads the
 /// statement's values where they are.
 fn grouped((grouping, streamed): (&Grouping, bool), input: &Node, (at, held): (&At<'_>, &mut scan::Held), each: Each<'_>) -> Result<Ran> {
@@ -314,7 +314,7 @@ fn grouped((grouping, streamed): (&Grouping, bool), input: &Node, (at, held): (&
 }
 
 /// [ISO/IEC 9075-2:2023 §7.17 GR6, GR7] The rows of `input` that `limit`
-/// keeps, lent to `each`: its counts evaluated first, then OFFSET's rows
+/// keeps, lent to `each`, its counts evaluated first, then OFFSET's rows
 /// passed over and the rest kept up to FETCH FIRST's count, after which
 /// no row is read, but of an input that can raise, read to its end
 /// (`limit.rs`).
@@ -349,7 +349,7 @@ fn sorted((keys, most): (&[SortKey], Option<Most>), input: &Node, (at, held): (&
         let Some(rows) = taken(input, (at, held))? else { return Ok(Ran::Unread) };
         sort::first(keys, Box::new(rows.into_iter()), most, at.st, at.tx)
     } else {
-        // As `sort::sort`: each row given to the sorter as it is read, so
+        // As `sort::sort`, each row is given to the sorter as it is read, so
         // rows past the work area are written as sorted runs.
         let (mut work, mut sorter) = (Work::of(at.st, at.tx), Sorter::new(keys.to_vec()));
         let ran = input.run(at, held, None, &mut |row| {
@@ -384,8 +384,8 @@ impl RangeRead {
         self.raises
     }
 
-    /// Whether it reads every row of its range before it gives one: a
-    /// sort's rows, or a grouping's.
+    /// Whether it reads every row of its range before it gives one, as a
+    /// sort's rows or a grouping's are.
     pub(crate) fn holds(&self) -> bool {
         let mut node = &self.node;
         loop {
@@ -398,7 +398,7 @@ impl RangeRead {
     }
 
     /// Lends `each` the rows `at`'s transaction sees of the plan, in its
-    /// order, until it wants no more: or says nothing was read, and the
+    /// order, until it wants no more, or says nothing was read, and the
     /// executor is to run the plan.
     ///
     /// # Errors
@@ -417,14 +417,14 @@ impl RangeRead {
         ran
     }
 
-    /// Says a run found its range longer than a direct read holds: its
-    /// runs from now on read nothing, and are the executor's.
+    /// Says a run found its range longer than a direct read holds, so its
+    /// later runs read nothing, and are the executor's.
     pub(crate) fn outgrown(&self) {
         self.held.1.store(true, Ordering::Relaxed);
     }
 
     /// The first `limit` rows of the plan, or all of them, as `run` reads
-    /// them: none if nothing was read.
+    /// them, or none if nothing was read.
     ///
     /// # Errors
     ///
@@ -442,7 +442,7 @@ impl RangeRead {
     }
 }
 
-// Unit tests: which plans are read direct, and their rows beside the
+// Unit tests of which plans are read direct, and their rows beside the
 // executor's (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

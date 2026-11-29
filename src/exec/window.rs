@@ -1,7 +1,7 @@
-//! [ISO/IEC 9075-2:2023 §7.15, §6.10] Window functions, run: the rows of
-//! the input, in order of their window partitioning and ordering (the
-//! planner sorts them, unless they come so), read one partition at a time
-//! [GR3, GR4]. Each partition's rows are held, as are, of each, its peer
+//! [ISO/IEC 9075-2:2023 §7.15, §6.10] Window functions, run. The rows of
+//! the input come in order of their window partitioning and ordering (the
+//! planner sorts them, unless they come so), and are read one partition at
+//! a time [GR3, GR4]. Each partition's rows are held, as are, of each, its peer
 //! group's number, its range key and its calls' arguments, up to a part of
 //! the work area each and spilled past it (RULES.md D38). Then each row's
 //! value of each call is found, its frame's bounds from pointers that only
@@ -13,7 +13,7 @@
 //! partition's values once (`distribution.rs`).
 //!
 //! The rows a window function compares are those of its partition in its
-//! ordering: no partition's rows depend on another's. Peers are given in the
+//! ordering, so no partition's rows depend on another's. Peers are given in the
 //! order the sort gives them, one for every window of one partitioning and
 //! ordering, as one node computes them all (US035).
 //!
@@ -27,6 +27,7 @@ mod frame;
 mod matched;
 mod nested;
 mod reader;
+mod states;
 mod value;
 
 use std::cmp::Ordering;
@@ -56,26 +57,26 @@ use crate::value::{Decimal, Value};
 /// take at most.
 const PARTS: usize = 4;
 
-/// The readers of a partition's places its peers are found by: of the
-/// current row, and of the rows after it (`Peers`).
+/// The readers of a partition's places its peers are found by, of the
+/// current row and of the rows after it (`Peers`).
 const PEER_READERS: usize = 2;
 
-/// The readers of a frame's places: of its start and of its end (`Bounds`).
+/// The readers of a frame's places, of its start and of its end (`Bounds`).
 const BOUND_READERS: usize = 2;
 
-/// The readers of LEAD or LAG: of the current row and of the row whose
+/// The readers of LEAD or LAG, of the current row and of the row whose
 /// extent it takes (`Picked`). Under IGNORE NULLS, a third reads the row
 /// after it or at it, for the count of arguments not null before.
 const OFFSET_READERS: usize = 2;
 
-/// The segments of a list of arguments not null: the one it holds in
-/// memory, and its reader's.
+/// The segments of a list of arguments not null, the one it holds in
+/// memory and its reader's.
 const LIST_SEGMENTS: usize = 2;
 
-/// The values LEAD or LAG takes of each row: its extent and its default.
+/// The values LEAD or LAG takes of each row, its extent and its default.
 const OFFSET_VALUES: usize = 2;
 
-/// The rows of `plan`, window functions over its input: over batches
+/// The rows of `plan`, window functions over its input, over batches
 /// where its calls admit it and its input reads by batch (`batched.rs`,
 /// RULES.md D560), else a row at a time, as rows made batches and back
 /// cost more than the batches save.
@@ -84,9 +85,10 @@ pub(super) fn windowed(plan: Plan, db: &Db, tx: TxId) -> RowIter {
     let Plan::Window { window: shape, .. } = &plan else { return failed(broken("a window is not one")) };
     if super::batched(db) && batched::admits(shape) && super::batch::reads_by_batch(&shape.input, db) {
         return match window_batches(plan, db, tx) {
-            Ok(batches) => Box::new(batches.flat_map(|kept| match kept {
-                Ok((batch, _)) => rows_of_batches(&[batch]).into_iter().map(Ok).collect::<Vec<_>>(),
-                Err(e) => vec![Err(e)],
+            // Each batch's rows, made once, or its error.
+            Ok(batches) => Box::new(batches.flat_map(|kept| {
+                let (rows, error) = kept.map_or_else(|e| (Vec::new(), Some(Err(e))), |(batch, _)| (rows_of_batches(&[batch]), None));
+                rows.into_iter().map(Ok).chain(error)
             })),
             Err(e) => failed(e),
         };
@@ -169,8 +171,8 @@ fn part_of(limit: usize) -> usize {
 }
 
 impl Windowed {
-    /// The rows of the next partition with their calls' values; none past
-    /// the last.
+    /// The rows of the next partition with their calls' values, or none
+    /// past the last.
     fn partition(&mut self) -> Result<Option<Given>> {
         let first = match self.next.take() {
             Some(row) => row,
@@ -207,8 +209,8 @@ impl Windowed {
     }
 
     /// The rows of the partition `first` begins, held in `space`, and of
-    /// each, what its frames are found by, held in `keyed`; the first row
-    /// of the next partition kept.
+    /// each, what its frames are found by, held in `keyed`, with the first
+    /// row of the next partition kept.
     fn read(&mut self, first: Row, (space, keyed): (ListSpace, ListSpace)) -> Result<(HeldRows<Row>, Partition, Vec<Option<NotNull>>)> {
         let parted = self.partition.iter().map(|k| column(&first, k.column).cloned()).collect::<Result<Vec<_>>>()?;
         let mut lists: Vec<Option<NotNull>> =
@@ -242,13 +244,13 @@ impl Windowed {
         Ok((rows, Partition { keys, len, nulls: nulls.unwrap_or((len, len)) }, lists))
     }
 
-    /// The values a row's frames are found by: its range key `key`, then
-    /// of each call at its slot, of `row`: an aggregate's argument, null of
-    /// COUNT(*) [§10.9 GR4], or the columns it reads if it holds nested
-    /// window functions; LEAD or LAG's extent and default; a value
-    /// function's argument; and under IGNORE NULLS, how many arguments not
-    /// null are before it, the row's added to its call's list of `lists`
-    /// if not null.
+    /// The values a row's frames are found by. They are its range key `key`,
+    /// and then of each call at its slot, of `row`, an aggregate's
+    /// argument, null of COUNT(*) [§10.9 GR4], or the columns it reads if
+    /// it holds nested window functions. They are LEAD or LAG's extent and
+    /// default, a value function's argument, and under IGNORE NULLS, how
+    /// many arguments not null are before it, the row's added to its call's
+    /// list of `lists` if not null.
     fn arguments(&self, key: Value, row: &Row, lists: &mut [Option<NotNull>]) -> Result<Row> {
         let mut values = Vec::with_capacity(self.slots.last().copied().unwrap_or(1).saturating_add(self.w.calls.len()));
         values.push(key);
@@ -259,8 +261,8 @@ impl Windowed {
             }
             let (arg, default, fraction) = match &call.kind {
                 // [ISO/IEC 9075-2:2023 §10.9 GR4] of a row its filter is not
-                // true of, no argument computed, and that it is not taken;
-                // [GR10a] of an inverse distribution function, the row's
+                // true of, no argument computed, and that it is not taken.
+                // [GR10a] Of an inverse distribution function, the row's
                 // fraction.
                 WindowKind::Aggregate(a) => {
                     let taken = admitted(a.filter.as_ref(), row, &self.runner)?;
@@ -297,10 +299,10 @@ impl Windowed {
 
     /// Of each row of `part`, of the rows `rows`, its calls' values, held
     /// in `space`, each frame of a row pattern recognition narrowed to its
-    /// row's designated match (`matched.rs`): under
-    /// IGNORE NULLS of each of `lists`, a tree of states each taking at
-    /// most `tree` bytes, a DISTINCT set function's values kept in `work`,
-    /// an argument of nested window functions computed once held in
+    /// row's designated match (`matched.rs`). Under IGNORE NULLS there is,
+    /// of each of `lists`, a tree of states each taking at most `tree`
+    /// bytes. A DISTINCT set function's values are kept in `work`, and an
+    /// argument of nested window functions computed once is held in
     /// `keyed`.
     fn values(
         &mut self,
@@ -364,8 +366,8 @@ enum Computed<'a> {
 impl<'a> Computed<'a> {
     /// That of `kind`, of the frames `bounds` finds and `count`, its values
     /// from `slot` on, its arguments not null `list` if IGNORE NULLS, of
-    /// `part`; a set function's tree of states of at most `tree` bytes, a
-    /// DISTINCT one's values kept in `work`.
+    /// `part`, with a set function's tree of states of at most `tree` bytes
+    /// and a DISTINCT one's values kept in `work`.
     fn new(
         kind: &'a WindowKind,
         (bounds, count): (&Bounds, Count),
@@ -417,11 +419,12 @@ impl<'a> Computed<'a> {
     }
 }
 
-/// How many of a row's `Placed` values the call `kind` takes: an
-/// aggregate its argument, if filtered whether it takes the row, and if an
-/// inverse distribution function its fraction; LEAD or LAG its extent and
-/// default; a value function its argument; and under IGNORE NULLS, one
-/// more, the count of arguments not null before the row.
+/// How many of a row's `Placed` values the call `kind` takes. An aggregate
+/// takes its argument, if filtered whether it takes the row, and if an
+/// inverse distribution function its fraction. LEAD or LAG takes its
+/// extent and default, and a value function its argument. Under IGNORE
+/// NULLS it takes one more, the count of arguments not null before the
+/// row.
 fn width(kind: &WindowKind) -> usize {
     let (taken, counted) = match kind {
         WindowKind::Aggregate(a) => {
@@ -473,7 +476,7 @@ fn distributed(kind: &WindowKind) -> Option<&AggCall> {
 }
 
 /// Whether the call `kind` counts only the rows whose argument is not
-/// null: under IGNORE NULLS.
+/// null, as under IGNORE NULLS.
 fn ignores_nulls(kind: &WindowKind) -> bool {
     match kind {
         WindowKind::Offset(o) => o.ignore_nulls,
@@ -490,14 +493,15 @@ fn ignores_nulls(kind: &WindowKind) -> bool {
 }
 
 /// \[DESIGN\] How many segments of a partition's places `call` keeps at
-/// once: of its frame's two bounds; an aggregate's or a value function's
-/// reader of its rows, a DISTINCT one's second, of the rows it takes away
-/// (`aggregate/sliding.rs`), and an aggregate's more of nested window
-/// functions (`nested::readers`); an inverse distribution function's of its rows'
-/// fractions and its sorted values (`distribution.rs`); LEAD or LAG's of the current row and the row
-/// taken; under IGNORE NULLS, LEAD or LAG's of the row ahead, a value
-/// function's of the ends of its frame's ranges, and the list of values
-/// not null and its reader.
+/// once. They are those of its frame's two bounds, and an aggregate's or a
+/// value function's reader of its rows. A DISTINCT one keeps a second, of
+/// the rows it takes away (`aggregate/sliding.rs`), and an aggregate more
+/// of nested window functions (`nested::readers`). An inverse distribution
+/// function keeps those of its rows' fractions and its sorted values
+/// (`distribution.rs`), and LEAD or LAG those of the current row and the
+/// row taken. Under IGNORE NULLS, LEAD or LAG keeps one of the row ahead,
+/// a value function those of the ends of its frame's ranges, and each the
+/// list of values not null and its reader.
 fn readers(call: &WindowCall) -> usize {
     let kind = &call.kind;
     let (listed, ends, ahead) = if ignores_nulls(kind) { (LIST_SEGMENTS, RANGE_ENDS, 1) } else { (0, 0, 0) };
@@ -528,13 +532,13 @@ fn noted((value, nulls): (Value, bool), runner: &Runner) -> Value {
     value
 }
 
-/// Whether `row`'s values of `keys` are those of `values`: of one
+/// Whether `row`'s values of `keys` are those of `values`, as they are of one
 /// partition, or peers [§7.15 GR3, §10.10 GR1e ii 1].
 fn alike(keys: &[SortKey], values: &[Value], row: &Row) -> bool {
     keys.iter().zip(values).all(|(k, v)| row.get(k.column).is_some_and(|x| k.cmp(v, x) == Ordering::Equal))
 }
 
-/// The peers of the rows of a partition, found row after row: a reader of
+/// The peers of the rows of a partition, found row after row, with a reader of
 /// the current row, one of the rows after it, and the places of its peers.
 #[derive(Default)]
 struct Peers {
@@ -559,12 +563,12 @@ fn current(row: usize, part: &mut Partition, peers: &mut Peers) -> Result<Curren
 
 /// [ISO/IEC 9075-2:2023 §9.23 SR5, §6.10 GR1a] The value of the rank
 /// function or NTILE `kind`, of `tiles`, of `current`, a row of a
-/// partition of `len` rows: NTILE the tile of the row, null of a count
-/// null; ROW_NUMBER its
-/// place, RANK 1 plus the rows before its peers, DENSE_RANK 1 plus the
-/// peer groups before its own, each of COUNT's type (IV166); PERCENT_RANK
-/// (RANK - 1) / (`len` - 1), or 0 of one row, and CUME_DIST the rows up to
-/// its last peer over `len`, approximate (IV082, IV083).
+/// partition of `len` rows. NTILE is the tile of the row, or null of a
+/// count null. ROW_NUMBER is its place, RANK 1 plus the rows before its
+/// peers, and DENSE_RANK 1 plus the peer groups before its own, each of
+/// COUNT's type (IV166). PERCENT_RANK is (RANK - 1) / (`len` - 1), or 0
+/// of one row, and CUME_DIST the rows up to its last peer over `len`,
+/// approximate (IV082, IV083).
 fn rank(kind: &WindowKind, current: &Current, len: usize, tiles: Count) -> Result<Value> {
     let count = |n: usize| Value::Exact(Decimal::new(i128::try_from(n).unwrap_or(i128::MAX).saturating_add(1), 0));
     Ok(match kind {
@@ -591,6 +595,6 @@ fn real(n: usize) -> f64 {
     Decimal::new(i128::try_from(n).unwrap_or(i128::MAX), 0).to_f64()
 }
 
-// Unit tests: ranks and peers (RULES.md R-TEST-1).
+// Unit tests of ranks and peers (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

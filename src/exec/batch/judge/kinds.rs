@@ -1,12 +1,13 @@
-//! \[DESIGN\] RULES.md D31, D354: conjuncts judged over vectors of
+//! \[DESIGN\] (RULES.md D31, D354) Conjuncts judged over vectors of
 //! approximate numbers, datetimes and truth values, no value made of each,
-//! by the kernels: approximate numbers compared with an approximate
+//! by the kernels. Approximate numbers are compared with an approximate
 //! constant as two numbers compare by algebraic value [X3.135-1986 §5.11
-//! GR4], `select_f64`, an exact constant as exactly as a row's judgment
-//! compares it (`value::compare`); datetimes of one type by their instants
-//! in UTC [ISO/IEC 9075:1992 §8.2 GR5], `select_i64`; truth values,
-//! FALSE before TRUE [ISO/IEC 9075-2:2023 §4.6.1], `select_mask`. A null
-//! is true of no comparison [X3.135-1986 §5.11 GR2], of IS NULL only
+//! GR4], `select_f64`, and with an exact constant as exactly as a row's
+//! judgment compares it (`value::compare`). Datetimes of one type are
+//! compared by their instants in UTC [ISO/IEC 9075:1992 §8.2 GR5],
+//! `select_i64`. Truth values put FALSE before TRUE [ISO/IEC 9075-2:2023
+//! §4.6.1], `select_mask`. A null is true of no comparison [X3.135-1986
+//! §5.11 GR2], and of IS NULL only
 //! [§5.15]. And an OR of conjuncts judged over vectors, each of the same
 //! rows, a row kept if one keeps it [§5.20 GR4].
 
@@ -55,8 +56,9 @@ pub(super) fn floats(judged: &Judged, floats: &Floats, over: Option<&[u32]>, ker
             Some(out)
         }
         Judged::Compare(_, op, constant) => keep(&|f| holds(*op, compare(&Value::Approx(f), constant))),
-        // [X3.135-1986 §5.13 GR2, §5.18] an OR of equalities: true if one
-        // is; NOT of it true only if every one is false; a long list's by its set.
+        // [X3.135-1986 §5.13 GR2, §5.18] An OR of equalities is true if one
+        // is, and NOT of it only if every one is false. A long list's goes by
+        // its set.
         Judged::In(_, set, not) => {
             if set.hashed() {
                 let want = super::wanted(*not);
@@ -75,7 +77,7 @@ pub(super) fn floats(judged: &Judged, floats: &Floats, over: Option<&[u32]>, ker
 }
 
 /// The rows of `over`, or of all, that `judged` keeps of `datetimes`, if
-/// it is judged of their instants: a comparison with a datetime of the
+/// it is judged of their instants, a comparison with a datetime of the
 /// same fields, or IS NULL.
 pub(super) fn datetimes(judged: &Judged, datetimes: &Datetimes, over: Option<&[u32]>, kernels: &dyn Kernels) -> Option<Vec<u32>> {
     match judged {
@@ -99,7 +101,7 @@ pub(super) fn datetimes(judged: &Judged, datetimes: &Datetimes, over: Option<&[u
 }
 
 /// The rows of `over`, or of all, that `judged` keeps of `bools`, if it is
-/// judged of truth values: a comparison with one, or IS NULL.
+/// judged of truth values, a comparison with one, or IS NULL.
 pub(super) fn bools(judged: &Judged, bools: &Bools, over: Option<&[u32]>, kernels: &dyn Kernels) -> Option<Vec<u32>> {
     match judged {
         Judged::IsNull(_, not) => Some(nulls_kept(bools.nulls.as_ref(), (bools.len(), over), *not, kernels)),
@@ -129,7 +131,7 @@ pub(super) fn bools(judged: &Judged, bools: &Bools, over: Option<&[u32]>, kernel
 }
 
 /// The rows of `over`, or of all, that one of `disjuncts` keeps, each
-/// judged of them all; none if one cannot be judged over vectors.
+/// judged of them all, or none if one cannot be judged over vectors.
 pub(super) fn any(
     disjuncts: &[Judged],
     batch: &Batch,

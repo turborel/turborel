@@ -1,8 +1,8 @@
 //! \[DESIGN\] Window functions, EXCEPT and INTERSECT run in parallel
-//! (RULES.md D295): their rows split by morsels into partitions of a key,
-//! a window's partitioning or a set operation's compared columns, so that
-//! rows a function or a comparison takes together share one; then each
-//! partition run by the serial operator on a thread of its own, its rows
+//! (RULES.md D295). Their rows are split by morsels into partitions of a
+//! key, a window's partitioning or a set operation's compared columns, so
+//! that rows a function or a comparison takes together share one. Then
+//! each partition is run by the serial operator on a thread of its own, its rows
 //! in the order they came. No partition's result depends on another's
 //! rows [ISO/IEC 9075-2:2023 §7.15 GR3; ISO/IEC 9075:1992 §7.10 GR1b].
 //!
@@ -11,9 +11,9 @@
 //! together hold one work area (RULES.md D38), each spilling on its own.
 //! Each partition's result is held in a list of its own share of the
 //! grant that spills too (RULES.md D1227), and the lists are merged back
-//! as the statement reads them, in the order the operator alone gives: a
-//! window's by its sort keys, its partitions' rows never tied; a set
-//! operation's by the place of each first operand's row, each carried
+//! as the statement reads them, in the order the operator alone gives. A
+//! window's go by its sort keys, its partitions' rows never tied. A set
+//! operation's go by the place of each first operand's row, each carried
 //! through it after the columns it compares (`partitioned/merged.rs`).
 //! A window whose rows nothing above reads in an order gives its
 //! partitions' lists one after another instead (RULES.md D1245).
@@ -27,7 +27,7 @@ use super::pipeline::Pipeline;
 use super::probe::{PARTS, part_of};
 use super::rows::morsel_rows;
 use super::run::Morsels;
-use super::{Held, Limit};
+use super::{Held, Limit, PLACE_BITS};
 use crate::db::State;
 use crate::error::Result;
 use crate::exec::Db;
@@ -40,10 +40,6 @@ use crate::storage::Row;
 use crate::txn::TxId;
 use crate::value::{Decimal, Value};
 use merged::Merged;
-
-/// \[DESIGN\] The bits of a row's place its place in its morsel takes:
-/// more than any morsel's rows need.
-const PLACE_BITS: u32 = 32;
 
 /// The rows of each partition, held in lists that spill.
 type Parts = Vec<HeldRows<Row>>;
@@ -85,7 +81,7 @@ pub(super) fn windowed(plan: &Plan, (db, tx): (&Db, TxId), degree: usize) -> Res
         Plan::Window { window: Box::new(shape.with_input(|()| sorted)), detail: detail.clone(), est: 0.0_f64, ordered: true }
     };
     let outs = per_part(parts, (db, tx, degree), (each, limit.most()))?;
-    // Read in no order above: the partitions' lists one after another.
+    // Read in no order above, the partitions' lists come one after another.
     if !*ordered {
         return Ok(Held::Kept(limit.keeping(Box::new(outs.into_iter().flat_map(IntoIterator::into_iter)))));
     }
@@ -108,7 +104,7 @@ pub(super) fn set_operation(plan: &Plan, (db, tx): (&Db, TxId), degree: usize) -
     let half = limit.most() >> 1_u32;
     let Held::Kept((rights, _)) = split(right, (db, tx, degree), (key, false), (&limit, half))? else { return Ok(Held::GaveWay) };
     let Held::Kept((parts, width)) = split(left, (db, tx, degree), (key, true), (&limit, half))? else { return Ok(Held::GaveWay) };
-    // No row of the first operand: none is kept.
+    // Of no row of the first operand none is kept.
     let Some(width) = width else { return Ok(Held::Kept(Box::new(std::iter::empty()))) };
     let (op, all, compared_of) = (*op, *all, Some(n.unwrap_or(width)));
     let rights: Arc<Vec<Mutex<Option<HeldRows<Row>>>>> = Arc::new(rights.into_iter().map(|r| Mutex::new(Some(r))).collect());
@@ -141,12 +137,12 @@ fn space(db: &State, share: usize) -> ListSpace {
 /// The rows of the stream `input`, read by morsels on up to `degree`
 /// threads, split into partitions by `key` of each, a row of none in the
 /// first, each followed by its place among the stream's rows if
-/// `numbered`; and the width of its rows before it, if it has one. Held
+/// `numbered`, and the width of its rows before it, if it has one. They are held
 /// in `bytes` of `limit`'s grant, operands it builds within it, each
 /// morsel's rows charged to it as they are split, and a morsel that
 /// outgrows it read again by the statement's thread, each row put in its
-/// partition's list as it is read (RULES.md D1150). Given way if a table
-/// cannot be split.
+/// partition's list as it is read (RULES.md D1150). It gives way if a
+/// table cannot be split.
 fn split(
     input: &Plan,
     (db, tx, degree): (&Db, TxId, usize),
@@ -183,7 +179,7 @@ fn split(
     Ok(Held::Kept((held, width)))
 }
 
-/// How a stream's rows are split into partitions: by the key of each, the
+/// How a stream's rows are split into partitions. That is by the key of each, the
 /// partition of its normal form hashed by the query's seed, each followed
 /// by its place among the stream's rows if numbered.
 struct Splitting {
@@ -205,8 +201,8 @@ impl Splitting {
 }
 
 /// The rows of morsel `m` of `pipeline`, split into partitions as `how`
-/// says, charged to `limit` as they are; and the width of its rows before
-/// a place, if it has one. Nothing if they outgrow the grant.
+/// says, charged to `limit` as they are, and the width of its rows before
+/// a place, if it has one. It is nothing if they outgrow the grant.
 ///
 /// # Errors
 ///
@@ -224,9 +220,9 @@ fn morsel_parts(pipeline: &Arc<Pipeline>, m: usize, (db, tx): (&Db, TxId), how: 
     Ok(tally.taken((parts, width)))
 }
 
-/// Runs the plan `each` makes of each partition's rows on a thread of up
-/// to `degree`, each in a share of `bytes`: their rows, by partition, each
-/// partition's held in a list of its share of `bytes` that spills.
+/// Runs the plan `each` makes of each partition's rows on a thread of up to
+/// `degree`, each in a share of `bytes`. It gives their rows, by partition,
+/// each partition's held in a list of its share of `bytes` that spills.
 fn per_part(
     parts: Parts,
     (db, tx, degree): (&Db, TxId, usize),

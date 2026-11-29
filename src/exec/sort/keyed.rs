@@ -1,14 +1,13 @@
-//! \[DESIGN\] RULES.md D364: rows held sorted by their normal keys
+//! \[DESIGN\] (RULES.md D364) Rows held sorted by their normal keys
 //! (`normal.rs`). What each key's values are is found over every row held,
 //! the layout made of it, each row's key written, a batch's vectors at a
 //! time, and the rows' places put in the keys' order (`normal/order.rs`).
 //! A sort held whole in memory makes its layout as narrow as its rows
-//! allow; one that spills makes it of its first run, open to later ones,
+//! allow. One that spills makes it of its first run, open to later ones,
 //! and shares it with every run it admits, so the merge orders rows of two
 //! runs by their keys (`merge.rs`). A run it does not admit has its own
 //! layout, numbered apart. Rows whose keys have no normal form are sorted
-//! as before, by their first key's prefix, then their values
-//! (`prefix.rs`).
+//! by their first key's prefix, then their values (`prefix.rs`).
 
 use crate::kernels::Kernels;
 use std::cmp::Ordering;
@@ -24,7 +23,7 @@ use crate::storage::{Batch, Row};
 /// The number of a spilled sort's layout its runs share.
 const SHARED: u32 = 1;
 
-/// The layouts of a sort's runs: the one they share, if made, and the
+/// The layouts of a sort's runs, the one they share, if made, and the
 /// number of the next of a run's own.
 #[derive(Default)]
 pub(super) struct Layouts {
@@ -34,7 +33,7 @@ pub(super) struct Layouts {
 
 impl Layouts {
     /// The layout of a run whose keys were found as `found` says, and its
-    /// number: the shared one if it admits them, else one of its own,
+    /// number. It is the shared one if it admits them, else one of its own,
     /// the first shared. None if they have no normal form.
     pub(super) fn of(&mut self, keys: &[SortKey], found: &[Option<Found>]) -> Option<(Arc<Layout>, u32)> {
         if let Some(shared) = self.shared.as_ref().filter(|l| l.admits(found)) {
@@ -50,7 +49,7 @@ impl Layouts {
     }
 }
 
-/// Rows' keys as written: their layout, its number, and the keys, one
+/// Rows' keys as written, their layout, its number, and the keys, one
 /// after another in the rows' order before the sort.
 pub(super) struct Made {
     pub(super) layout: Arc<Layout>,
@@ -67,9 +66,10 @@ impl Made {
 }
 
 /// The order of the rows of `batches` at `places`, each a batch's place and
-/// a row's in it, sorted by `keys` [X3.135-1986 §8.3 GR3b], stably: the
-/// places of `places` in order, and the keys made, if they were. Of
-/// `layouts`, a run's of a spilled sort; of none, a sort held whole.
+/// a row's in it, sorted by `keys` [X3.135-1986 §8.3 GR3b], stably. It
+/// gives the places of `places` in order, and the keys made, if they were.
+/// Of `layouts` it is a run's of a spilled sort, and of none a sort held
+/// whole.
 pub(super) fn sorted_places(
     keys: &[SortKey],
     batches: &[(Batch, Vec<usize>)],
@@ -87,8 +87,8 @@ pub(super) fn sorted_places(
 }
 
 /// The keys of the rows of `batches`, each at its places, of a layout of
-/// `layouts`, or narrow if none, written on `kernels`; none if they have
-/// no normal form.
+/// `layouts`, or narrow if none, written on `kernels`, or none if they
+/// have no normal form.
 pub(super) fn made_of(
     keys: &[SortKey],
     batches: &[(Batch, Vec<usize>)],
@@ -125,9 +125,10 @@ fn cells_of(batches: &[(Batch, Vec<usize>)], places: &[(u32, u32)], a: u32, b: u
     cell(a).zip(cell(b)).map_or(Ordering::Equal, |(x, y)| compare_cells(keys, x, y))
 }
 
-/// The order of the rows at `places` of `batches` sorted as before keys
-/// were normal, stably: by their first key's prefix, if its values have
-/// them, ties by the keys' values; else by the values alone.
+/// The order of the rows at `places` of `batches` sorted without normal
+/// keys, stably. They are sorted by their first key's prefix, if its
+/// values have them, ties by the keys' values, or else by the values
+/// alone.
 fn by_prefix(keys: &[SortKey], batches: &[(Batch, Vec<usize>)], places: &[(u32, u32)]) -> Vec<u32> {
     let (mut kind, mut whole) = (Some(prefix::Kind::Null), true);
     let mut prefixed: Vec<(u64, u32)> = Vec::with_capacity(places.len());
@@ -142,24 +143,25 @@ fn by_prefix(keys: &[SortKey], batches: &[(Batch, Vec<usize>)], places: &[(u32, 
         whole &= p.is_some_and(|p| p.whole);
         prefixed.push((p.map_or(0, |p| p.bits), place));
     }
-    let all = keys;
+    // Of prefixes of no one kind, none is compared, and rows tie on every
+    // key. Of whole prefixes, the first key is decided by them.
     let ties = if kind.is_none() {
         for p in &mut prefixed {
             p.0 = 0;
         }
-        all
+        keys
     } else if whole {
         keys.get(1..).unwrap_or_default()
     } else {
-        all
+        keys
     };
     prefixed.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| cells_of(batches, places, a.1, b.1, ties)));
     prefixed.into_iter().map(|(_, place)| place).collect()
 }
 
-/// `rows`, sorted by `keys` [X3.135-1986 §8.3 GR3b], stably: by their
-/// normal keys, made as narrow as they allow, or as before if they have
-/// none (`prefix::sorted`).
+/// `rows`, sorted by `keys` [X3.135-1986 §8.3 GR3b], stably, by their
+/// normal keys, made as narrow as they allow, or by their first key's
+/// prefix if they have none (`prefix::sorted`).
 pub(in crate::exec) fn sorted_rows(keys: &[SortKey], rows: Vec<Row>) -> Vec<Row> {
     let found = seen_rows(keys, &rows);
     let Some(order) = Layout::new(keys, &found, Shape::Tight).and_then(|layout| {

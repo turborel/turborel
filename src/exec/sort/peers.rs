@@ -1,9 +1,9 @@
-//! \[DESIGN\] RULES.md D560: a sort's batches given with the normal keys of
+//! \[DESIGN\] (RULES.md D560) A sort's batches given with the normal keys of
 //! their rows (`normal.rs`), so a window over the sort finds where its
 //! partitions and peer groups begin by comparing each row's key bytes with
 //! the one's before it (`Kernels::boundaries`), no value compared. Every
 //! batch of a sort held in memory shares one layout, so the last row of a
-//! batch is compared with the first of the next by bytes too; of a sort
+//! batch is compared with the first of the next by bytes too. Of a sort
 //! past its work area, or of rows not sorted here, each batch's keys are
 //! written of it alone, in a layout of its own.
 
@@ -42,7 +42,7 @@ pub(in crate::exec) struct RunKeys {
 pub(in crate::exec) type KeyedBatches = Box<dyn Iterator<Item = Result<(Batch, Option<RunKeys>)>> + Send>;
 
 /// `batch`, given back, and the keys of its rows under `keys`, in a layout
-/// of its own, written on `kernels`; none if they have no normal form.
+/// of its own, written on `kernels`, or none if they have no normal form.
 pub(in crate::exec) fn keys_of(keys: &[SortKey], batch: Batch, kernels: &dyn Kernels) -> (Batch, Option<RunKeys>) {
     let rows: Vec<usize> = (0..batch.rows).collect();
     let held = [(batch, rows)];
@@ -56,16 +56,16 @@ pub(in crate::exec) fn keys_of(keys: &[SortKey], batch: Batch, kernels: &dyn Ker
 }
 
 /// [ISO/IEC 9075-2:2023 §10.10 GR1] Whether row `ra` of `a` and row `rb`
-/// of `b` are alike under `keys`: of one partition, or peers.
+/// of `b` are alike under `keys`, of one partition or peers.
 pub(in crate::exec) fn alike_cells(keys: &[SortKey], (a, ra): (&Batch, usize), (b, rb): (&Batch, usize)) -> bool {
     compare_cells(keys, (a, ra), (b, rb)) == Ordering::Equal
 }
 
 /// \[DESIGN\] (RULES.md D560) The rows of `input`, a stream's batches each
 /// holding every column of its rows, `width` wide, sorted by `keys` as
-/// `sorted_out` sorts them, each batch given with its rows' keys: those the
-/// sort made, of a sort held in memory; else none, its rows merged from
-/// runs.
+/// `sorted_out` sorts them, each batch given with its rows' keys. They are
+/// those the sort made, of a sort held in memory, or else none, its rows
+/// merged from runs.
 ///
 /// # Errors
 ///

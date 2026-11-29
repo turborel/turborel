@@ -1,10 +1,7 @@
 //! \[DESIGN\] (RULES.md D1115) The left operand of a semi join or an
 //! antijoin that builds its left (`batch/joined/semi/marked.rs`), a
-//! pipeline run in parallel, held by the threads that read it. Its
-//! batches were each gathered into one of the rows they kept, then
-//! joined into one batch, hashed and placed in its table by the
-//! statement's thread alone, while the workers that read it waited. Here
-//! each morsel's kept rows are gathered into one batch by the thread that
+//! pipeline run in parallel, held by the threads that read it. Each
+//! morsel's kept rows are gathered into one batch by the thread that
 //! read them, the morsels' batches are taken in the order of their
 //! numbers, so the rows are held in the order the part alone gives them,
 //! and they are put in their table by those threads too
@@ -36,8 +33,8 @@ use crate::spill::Grant;
 use crate::storage::Batch;
 use crate::txn::TxId;
 
-/// A left operand read by its morsels: held in its table, or, past the
-/// work area, its batches, those read first.
+/// A left operand read by its morsels. It is held in its table, or, past
+/// the work area, its batches, those read first.
 pub(in crate::exec) enum Left {
     Held(Box<SharedTable>),
     Rest(Batches),
@@ -48,7 +45,7 @@ type Taking = Box<dyn Iterator<Item = (usize, Result<Taken<Batch>>)> + Send>;
 
 /// The pipeline `plan`, read by its morsels on up to `degree` threads,
 /// its scans told the runtime filters `told`, its batches holding the
-/// columns and rows' width of `layout`: held in a table on `keys` while
+/// columns and rows' width of `layout`. It is held in a table on `keys` while
 /// its rows fit `grant`, a key's right column the held column it is
 /// hashed on. Given way, no morsel read, as the module says.
 ///
@@ -100,7 +97,7 @@ pub(in crate::exec) fn held_left(
 
 /// Morsel `m` of `pipeline` gathered into a batch of `vectors` vectors,
 /// charged to `limit` as it grows, then what it holds with its table's
-/// share; nothing if it outgrows the grant.
+/// share. It is nothing if it outgrows the grant.
 ///
 /// # Errors
 ///
@@ -120,8 +117,8 @@ fn gathered(pipeline: &Pipeline, m: usize, (db, tx): (&Db, TxId), (vectors, limi
 }
 
 /// The batches `parts`, taken, then of the morsel `past` past the grant,
-/// if any, then of those left in `morsels`, in order: a morsel past the
-/// grant read again of `pipeline` by the statement's thread, a batch at a
+/// if any, then of those left in `morsels`, in order. A morsel past the
+/// grant is read again of `pipeline` by the statement's thread, a batch at a
 /// time, and each other's bytes given back to `limit` as it is given on,
 /// as what reads them holds them.
 fn rest(

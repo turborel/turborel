@@ -1,5 +1,5 @@
 //! [ISO/IEC 9075-2:2023 §7.15 GR5] The full window frame of every row of a
-//! partition held as vectors, found at once: each bound a place of the
+//! partition held as vectors, found at once, each bound a place of the
 //! partition, as `frame.rs` finds it row after row. ROWS counts rows,
 //! GROUPS peer groups (each row's group's place among the group starts),
 //! and RANGE compares the range key with the current row's moved by the
@@ -12,7 +12,7 @@ use crate::error::Result;
 use crate::logical::Exclusion;
 use crate::value::{SortOrder, Value};
 
-/// A partition's rows, as its frames and ranks are found: of each row its
+/// A partition's rows, as its frames and ranks are found, of each row its
 /// peer group's number, and where each group begins.
 pub(in crate::exec::window) struct Part {
     /// How many rows it has.
@@ -48,7 +48,7 @@ impl Part {
         (self.start(g), self.start(g.saturating_add(1)))
     }
 
-    /// Where peer group `g` begins: past the last row if there is none.
+    /// Where peer group `g` begins, past the last row if there is none.
     fn start(&self, g: usize) -> usize {
         self.starts.get(g).copied().unwrap_or(self.len)
     }
@@ -61,7 +61,7 @@ impl Part {
 }
 
 /// The range keys of a partition's rows and where those null are, a block
-/// at its start or its end [§10.10 GR1e ii]: `(len, len)` if none is.
+/// at its start or its end [§10.10 GR1e ii], or `(len, len)` if none is.
 pub(in crate::exec::window) type Keys<'a> = (&'a [Value], (usize, usize));
 
 /// The frame of each row of `part`, of the bounds `(start, end,
@@ -80,7 +80,7 @@ pub(in crate::exec::window) fn frames(
     Ok(starts.into_iter().zip(ends).enumerate().map(|(row, bounds)| excluded(bounds, &part.current(row), exclusion)).collect())
 }
 
-/// The place of `edge` of each row of `part`: of its frame's first row, or
+/// The place of `edge` of each row of `part`, of its frame's first row, or
 /// past its last if `end`.
 fn places(edge: &Edge, end: bool, part: &Part, keys: Option<Keys<'_>>) -> Result<Vec<usize>> {
     let (len, beyond) = (part.len, usize::from(end));
@@ -100,8 +100,8 @@ fn places(edge: &Edge, end: bool, part: &Part, keys: Option<Keys<'_>>) -> Result
 }
 
 /// [GR5b i 3] The place of the first row of the peer group `count` groups
-/// before or after row `row`'s, or of a frame's `end`, past its last; the
-/// partition's first if there is no such group before, past its last if
+/// before or after row `row`'s, or of a frame's `end`, past its last. It is
+/// the partition's first if there is no such group before, past its last if
 /// none after.
 fn groups(part: &Part, row: usize, (back, count): (bool, u64), end: bool) -> usize {
     let g = u64::try_from(part.group_of(row)).unwrap_or(u64::MAX);
@@ -117,7 +117,7 @@ fn groups(part: &Part, row: usize, (back, count): (bool, u64), end: bool) -> usi
 
 /// [GR5b i 1 B, C] Of each row, the place of the first row whose range key
 /// is not before its own moved by `by`, or of a frame's `end`, is after
-/// it, among the rows whose key is not null; of a row whose key is null,
+/// it, among the rows whose key is not null. Of a row whose key is null it is
 /// the first of the rows whose key is null, or past their last.
 fn ranged((keys, nulls): Keys<'_>, (back, by, order): (bool, &Value, SortOrder), end: bool) -> Result<Vec<usize>> {
     let (from, to) = if nulls.0 == 0 { (nulls.1, keys.len()) } else { (0, nulls.0) };
@@ -139,7 +139,7 @@ fn ranged((keys, nulls): Keys<'_>, (back, by, order): (bool, &Value, SortOrder),
     Ok(out)
 }
 
-// Unit tests: frames found at once against frames found row after row
+// Unit tests of frames found at once against frames found row after row
 // (RULES.md R-TEST-1, R-TEST-5).
 #[cfg(test)]
 mod tests;

@@ -1,20 +1,22 @@
 //! \[DESIGN\] Set functions over tables read a batch at a time (RULES.md
-//! D31, `TableStorage::scan_batches`): an aggregation whose set functions
-//! each count rows or take an expression of columns the batches hold, no
-//! subquery in it, none DISTINCT, grouped by such columns or not at all,
-//! of a subtree that gives batches (`stream.rs`); and DISTINCT, as a
-//! grouping by every column (`distinct_grouping`). Projections are read
-//! so too (`project.rs`). Each function is given its column's values
-//! straight from the batch, an expression's evaluated a vector at a time
-//! where it can be (`expr.rs`, RULES.md D362); under a filter, only of the rows it
-//! keeps (`judge.rs`). Groups are held in the work area, each the grouping
-//! values and their set functions, given in the order their first rows
-//! came; groups past it are made partly before they spill, if their set
-//! functions write their states, else their rows are written by batch;
-//! each partition grouped again by batch, and merged by number with those
-//! held (`groups.rs`). A null a set function's argument takes out raises its
-//! warning [ISO/IEC 9075:1992 §6.5 GR1b], as a row at a time does. The
-//! rows of a stream are read whole so too by a sort, EXCEPT and INTERSECT
+//! D31, `TableStorage::scan_batches`). So is an aggregation whose set
+//! functions each count rows or take an expression of columns the batches
+//! hold, no subquery in it, none DISTINCT, grouped by such columns or not
+//! at all, of a subtree that gives batches (`stream.rs`). So is DISTINCT,
+//! as a grouping by every column (`distinct_grouping`), and so are
+//! projections (`project.rs`). Each function is given its column's values
+//! straight from the batch, and an expression's are evaluated a vector at
+//! a time where they can be (`expr.rs`, RULES.md D362). Under a filter it
+//! is given only the rows the filter keeps (`judge.rs`).
+//!
+//! Groups are held in the work area, each the grouping values and their
+//! set functions, in the order their first rows came. Groups past it are
+//! made partly before they spill if their set functions write their
+//! states, or else their rows are written by batch. Each partition is
+//! grouped again by batch and merged by number with those held
+//! (`groups.rs`). A null a set function's argument takes out raises its
+//! warning [ISO/IEC 9075:1992 §6.5 GR1b], as a row at a time does. A sort,
+//! EXCEPT and INTERSECT read the rows of a stream whole in the same way
 //! (`keyed.rs`).
 
 mod count;
@@ -70,13 +72,13 @@ use crate::storage::{Batch, Bools, Cell, Column, Datetimes, Floats, Ints, Mask, 
 use crate::txn::TxId;
 use crate::value::Value;
 
-/// What a set function takes of each row: a count of it, the value of the
-/// column at this place of the batch, or that of an expression of a row of
-/// the values at some places, its columns those of the row, compiled for
-/// vectors (`project::place_of`, `expr.rs`); or, of one that keeps its
-/// group's first row's value of a column (`functions::carried_column`,
-/// RULES.md D1201), the column at this place itself, a null too, no row
-/// made of it.
+/// What a set function takes of each row. It is a count of it, the value
+/// of the column at this place of the batch, or that of an expression of a
+/// row of the values at some places, its columns those of the row,
+/// compiled for vectors (`project::place_of`, `expr.rs`). Of one that
+/// keeps its group's first row's value of a column
+/// (`functions::carried_column`, RULES.md D1201), it is the column at this
+/// place itself, a null too, with no row made of it.
 #[derive(Debug, Clone)]
 pub(in crate::exec) enum Taken {
     Count,
@@ -99,7 +101,7 @@ fn kept_row(batch: &Batch, at: usize, r: u32) -> Value {
     Value::Row(std::slice::from_ref(&batch.cell(at, index(r)).to_value()).into())
 }
 
-/// What an aggregation read by batches reads: what each set function
+/// What an aggregation read by batches reads, what each set function
 /// takes, and where each grouping column is in a batch.
 pub(in crate::exec) struct Read {
     pub(in crate::exec) taken: Vec<Taken>,
@@ -130,14 +132,14 @@ fn taken(aggs: &[AggCall], columns: &[usize]) -> Option<Vec<Taken>> {
 
 /// \[DESIGN\] (RULES.md D354) What a grouping by `groups`, columns of the
 /// rows, computing `aggs`, reads of batches whose vectors hold the columns
-/// `layout`, if it reads them so: each grouping column one of them, each
-/// set function as `taken` admits.
+/// `layout`, if it reads them so. Each grouping column must be one of
+/// them, and each set function as `taken` admits.
 pub(in crate::exec) fn read_for(groups: &[usize], aggs: &[AggCall], layout: &[usize]) -> Option<Read> {
     let at = groups.iter().map(|g| layout.iter().position(|c| c == g)).collect::<Option<Vec<_>>>()?;
     Some(Read { taken: taken(aggs, layout)?, groups: at, unpadded: Vec::new() })
 }
 
-/// What `plan` reads, if it is an aggregation read by batches: of a
+/// What `plan` reads, if it is an aggregation read by batches of a
 /// subtree that gives them (`stream::layout`).
 pub(super) fn read_of(plan: &Plan, db: &State) -> Option<Read> {
     let Plan::Aggregate { groups, collations, aggs, seeds, input, .. } = plan else { return None };
@@ -154,9 +156,10 @@ pub(super) fn read_of(plan: &Plan, db: &State) -> Option<Read> {
 }
 
 /// \[DESIGN\] The width of the rows of the DISTINCT `plan`, if it is a
-/// grouping of them by every column, no set function (`distinct_grouping`): of a
-/// stream whose batches hold every column of its rows (`stream::layout`), a
-/// projection of columns, a UNION's operands. Never inlined into the
+/// grouping of them by every column, no set function (`distinct_grouping`).
+/// Its input is a stream whose batches hold every column of its rows
+/// (`stream::layout`), a projection of columns, or a UNION's operands.
+/// Never inlined into the
 /// caller, whose frame every level of a plan adds to the stack (RULES.md
 /// R-CF-6).
 #[inline(never)]
@@ -166,8 +169,9 @@ pub(super) fn distinct_groupable(plan: &Plan, db: &State) -> Option<usize> {
 }
 
 /// \[DESIGN\] The DISTINCT `plan` as the grouping of its rows by every
-/// column of them, of `width`, as `distinct_groupable` finds. The groups are its rows: one
-/// of each set of duplicates, alike in every column [X3.135-1986 §5.25 GR2,
+/// column of them, of `width`, as `distinct_groupable` finds. The groups
+/// are its rows, one of each set of duplicates, alike in every column
+/// [X3.135-1986 §5.25 GR2,
 /// GR5, §8.3 GR2b], in the order their first rows came, as DISTINCT gives
 /// them, none of no rows.
 #[inline(never)]
@@ -194,9 +198,10 @@ pub(super) fn aggregable(plan: &Plan, db: &State) -> bool {
 
 /// \[DESIGN\] (RULES.md D600, D1062, D15) Whether `plan` is a grouping read
 /// by batches that takes a runtime filter of a grouping column to its
-/// input (`told.rs`): by some column, each set function of every row or
-/// of a column, and one that raises nothing whatever rows it is given,
-/// which COUNT, MIN and MAX are, and SUM and AVG of exact values whose sum
+/// input (`told.rs`). It groups by some column, and each set function
+/// takes every row or a column and raises nothing whatever rows it is
+/// given. COUNT, MIN and MAX are such, and so are SUM and AVG of exact
+/// values whose sum
 /// the declared types keep within an exact number's digits
 /// (`typed::quiet`). Any other SUM or AVG can overflow, so a group a
 /// filter dropped could have raised an error.
@@ -238,12 +243,13 @@ pub(super) fn aggregated(plan: Plan, db: &Db, tx: TxId) -> super::RowIter {
     groups::grouped_all(&read, &aggs, (db, tx), (stream.batches, first)).unwrap_or_else(failed)
 }
 
-/// Feeds `states` the rows of one group of `batch`, as `taken` says: the
-/// `given`th of those given, the rows `read_rows` of the batch; each set
-/// function a vector of them at a time, of values or of integers, but of
-/// an expression not evaluated by vectors, a row at a time. Generic in
-/// how `states` come, so each caller has its own copy made inline in it: a
-/// hashed grouping's one accumulator at a time, a streamed one's group.
+/// Feeds `states` the rows of one group of `batch`, as `taken` says, the
+/// `given`th of those given, the rows `read_rows` of the batch. Each set
+/// function takes a vector of them at a time, of values or of integers,
+/// but one of an expression not evaluated by vectors takes a row at a
+/// time. It is generic in how `states` come, so each caller has its own
+/// copy made inline in it, a hashed grouping's one accumulator at a time
+/// and a streamed one's group.
 pub(in crate::exec) fn fed_group<'s>(
     states: impl IntoIterator<Item = &'s mut Box<dyn Accumulator>>,
     (taken, scratch, runner): (&[Taken], &mut Row, &Runner),
@@ -286,7 +292,7 @@ pub(in crate::exec) fn fed_group<'s>(
 }
 
 /// The value of `e`, of a row of the values at `inputs`, as `put` writes
-/// them, made in `scratch`, its values written over; its warnings heard
+/// them, made in `scratch`, its values written over, its warnings heard
 /// by `runner`.
 fn evaluated((e, inputs): (&Expr, &[usize]), (scratch, runner): (&mut Row, &Runner), put: impl Fn(usize, &mut Value)) -> Result<Value> {
     scratch.resize(inputs.len(), Value::Null);
@@ -297,8 +303,8 @@ fn evaluated((e, inputs): (&Expr, &[usize]), (scratch, runner): (&mut Row, &Runn
 }
 
 /// [ISO/IEC 9075:1992 §6.5 GR1b] Raises the warning null value eliminated
-/// in set function, heard by `runner`, if a set function's argument took
-/// out a null: `any`.
+/// in set function, heard by `runner`, if `any` says a set function's
+/// argument took out a null.
 pub(in crate::exec) fn eliminated(any: bool, runner: &Runner) {
     if any {
         warn(runner, SqlState::NULL_VALUE_ELIMINATED);
@@ -334,7 +340,7 @@ fn column_nulled(column: &Column, rows: Option<&[u32]>) -> bool {
 }
 
 /// Whether a set function that takes `take`, of `lane` if evaluated by
-/// vectors, takes a null of the rows of one group of `batch`: the `given`th
+/// vectors, takes a null of the rows of one group of `batch`, the `given`th
 /// of those given, the rows `read_rows` of the batch. One evaluated a row
 /// at a time is told as it is.
 fn group_nulled((take, lane): (&Taken, &Option<Fed<'_>>), batch: &Batch, (given, read_rows): (&[u32], &[u32])) -> bool {
@@ -367,9 +373,9 @@ fn read_all(read: &Read, aggs: &[AggCall], batches: Batches, runner: &Runner) ->
     states.iter().map(|s| s.finish()).collect()
 }
 
-/// Feeds `states`, as `taken` says, the rows of `batch` at `rows`, or all:
-/// each a vector at a time (`Accumulator::update_many`, `update_rows`);
-/// the warnings raised heard by `runner`.
+/// Feeds `states`, as `taken` says, the rows of `batch` at `rows`, or all,
+/// each a vector at a time (`Accumulator::update_many`, `update_rows`).
+/// The warnings raised are heard by `runner`.
 fn fed(batch: &Batch, (taken, runner): (&[Taken], &Runner), rows: Option<&[u32]>, states: &mut [Box<dyn Accumulator>]) -> Result<()> {
     for (state, take) in states.iter_mut().zip(taken) {
         match take {
@@ -408,7 +414,7 @@ fn fed(batch: &Batch, (taken, runner): (&[Taken], &Runner), rows: Option<&[u32]>
 }
 
 /// Feeds `state` the values of `column` at `rows`, or all, a vector at a
-/// time, by its kind; a vector of nulls none.
+/// time, by its kind, and a vector of nulls none.
 fn fed_column(state: &mut Box<dyn Accumulator>, (column, runner): (&Column, &Runner), rows: Option<&[u32]>) -> Result<()> {
     match column {
         Column::Ints(ints) => state.update_ints(ints, rows, runner.kernels()),
@@ -422,8 +428,8 @@ fn fed_column(state: &mut Box<dyn Accumulator>, (column, runner): (&Column, &Run
 }
 
 /// Feeds `state` the values of `e` of the rows `rows` of `batch`, or all,
-/// each evaluated as a row's is, its columns the vectors at `inputs`; the
-/// warnings raised heard by `runner`.
+/// each evaluated as a row's is, its columns the vectors at `inputs`. The
+/// warnings raised are heard by `runner`.
 fn fed_by_rows(
     batch: &Batch,
     (e, inputs, runner): (&Expr, &[usize], &Runner),
@@ -440,9 +446,9 @@ fn fed_by_rows(
     state.update_many(&values, None)
 }
 
-/// The values of `program` of the rows `rows` of `batch`, or all: a
-/// constant once, else a vector at a time; none of a batch of which that
-/// gives none.
+/// The values of `program` of the rows `rows` of `batch`, or all, a
+/// constant once or else a vector at a time. It is none of a batch of
+/// which that gives none.
 fn lane<'b>(program: &'b Program, batch: &Batch, rows: Option<&[u32]>, runner: &dyn super::Subqueries) -> Option<Fed<'b>> {
     if let Some(v) = program.constant() {
         return Some(Fed::Const(v));
@@ -452,22 +458,22 @@ fn lane<'b>(program: &'b Program, batch: &Batch, rows: Option<&[u32]>, runner: &
 
 /// The values of each of `taken` that is an expression of the rows `rows`
 /// of `batch`, or all, evaluated a vector at a time, where they are
-/// (`expr.rs`). No statement is at hand: a call that needs one, to keep a
-/// large object it makes, gives none, and so does one that would raise a
-/// warning, and its rows are evaluated one by one in the statement.
+/// (`expr.rs`). No statement is at hand, so a call that needs one, to
+/// keep a large object it makes, gives none. So does one that would raise
+/// a warning, and its rows are evaluated one by one in the statement.
 pub(in crate::exec) fn lanes<'b>(taken: &'b [Taken], batch: &'b Batch, rows: Option<&'b [u32]>) -> Vec<Option<Fed<'b>>> {
     let alone = super::NoSubqueries;
     taken.iter().map(|t| if let Taken::Expr(program) = t { lane(program, batch, rows, &alone) } else { None }).collect()
 }
 
-/// An expression's values of a batch, evaluated a vector at a time: a
-/// vector made, or a constant.
+/// An expression's values of a batch, evaluated a vector at a time, as a
+/// vector made or a constant.
 pub(in crate::exec) enum Fed<'b> {
     Made(Column),
     Const(&'b Value),
 }
 
-// Unit tests: which aggregations are read by batches (RULES.md R-TEST-1,
+// Unit tests of which aggregations are read by batches (RULES.md R-TEST-1,
 // R-TEST-8).
 #[cfg(test)]
 mod tests {
@@ -476,13 +482,13 @@ mod tests {
     use crate::value::DataType;
     use crate::value::collation::{CASE_INSENSITIVE, CollationRef, builtin, default_pad};
 
-    /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.13 GR2a] [DESIGN] an
-    /// aggregation of a scan is read by batches unless it groups by a
-    /// collation that makes sort keys or makes groups before any row,
-    /// which batches do not.
+    /// Verifies: [ISO/IEC 9075-2:2023 §7.13 GR2a] (Feature T431) [DESIGN] An
+    /// aggregation of a scan is read by batches unless it groups by a collation
+    /// that makes sort keys or makes groups before any row, which batches do
+    /// not.
     ///
     /// Neither (batches) against seeds alone (rows) shows the seeds'
-    /// condition; a collation that makes keys alone (rows) shows the
+    /// condition. A collation that makes keys alone (rows) shows the
     /// collations', and one whose key is the text itself (batches) that it
     /// is told apart (`group::unpadded_keys`).
     #[test]
@@ -527,7 +533,7 @@ mod tests {
         assert!(!aggregable(&aggregate(Vec::new(), vec![Some(collated.clone())]), &st));
         // [ISO/IEC 9075-2:2023 §4.3.2] (RULES.md D1183) A collation whose
         // key is the text itself is grouped by batches, its column
-        // unpadded; beside another collation, by rows still.
+        // unpadded. Beside another collation it is grouped by rows.
         let octets = crate::value::collation::unpadded_scalar();
         let by_octets = aggregate(Vec::new(), vec![None, Some(octets.clone())]);
         assert!(aggregable(&by_octets, &st));

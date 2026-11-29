@@ -37,7 +37,7 @@ fn read(value: Value, first: usize) -> NearestRead {
     }
 }
 
-/// Verifies: [DESIGN] D15, D38, D85: requests that cannot be certified
+/// Verifies: [DESIGN] D15, D38, D85. Requests that cannot be certified
 /// do not manufacture a distance error on no rows. An unaffordable
 /// threshold falls back before opening the candidate stream.
 #[test]
@@ -60,8 +60,8 @@ fn nearest_geometry_fallbacks_preserve_empty_input_and_memory() {
     assert_eq!(state.memory.reserved(), before);
 }
 
-/// Verifies: [DESIGN] R-ERR-1: a malformed physical nearest node reports
-/// SQLCODE -910 instead of panicking, including an absent table/index,
+/// Verifies: [DESIGN] R-ERR-1. A malformed physical nearest node reports
+/// SQLCODE -910 instead of panicking, including an absent table or index,
 /// an unfilled scalar operand and dispatch with the wrong operator.
 #[test]
 fn nearest_geometry_broken_plans_report_api_errors() {

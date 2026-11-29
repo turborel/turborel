@@ -39,13 +39,13 @@ fn or(a: Cond, b: Cond) -> Cond {
     Cond::Or(Box::new(a), Box::new(b))
 }
 
-/// Verifies: [DESIGN] RULES.md D31, filters by batch: the conjuncts
-/// comparing a column the batch holds with a constant, a constant first
-/// turned around, testing it for null, or testing it IN or NOT IN a list
-/// of constants, or an OR of conjuncts each judged so, are judged over
-/// vectors; those of a column the batch lacks are the rest. A filter that
-/// can raise is judged so too, its raising conjunct by a program
-/// (RULES.md D362), which gives none of a batch that would raise.
+/// Verifies: [DESIGN] (RULES.md D31) Filters by batch. The conjuncts comparing
+/// a column the batch holds with a constant, a constant first turned around,
+/// testing it for null, or testing it IN or NOT IN a list of constants, or an OR
+/// of conjuncts each judged so, are judged over vectors; those of a column the
+/// batch lacks are the rest. A filter that can raise is judged so too, its
+/// raising conjunct by a program (RULES.md D362), which gives none of a batch
+/// that would raise.
 #[test]
 fn conjuncts_judged_over_vectors() {
     let list = or(
@@ -78,12 +78,11 @@ fn conjuncts_judged_over_vectors() {
     assert_eq!((one.len(), left.is_none()), (1, true), "nothing left");
 }
 
-/// Verifies: [DESIGN] RULES.md D31 [X3.135-1986 §5.11 GR2, GR4]: of a
-/// filter that cannot raise, a comparison of two columns, or of a negated
-/// one, is compiled for vectors (RULES.md D362), over integers scaled
-/// alike, keeping what a row's comparison keeps, a null never; over a
-/// vector of values each value's; one of a column the batch lacks is
-/// rest.
+/// Verifies: [DESIGN] (RULES.md D31) [X3.135-1986 §5.11 GR2, GR4] Of a filter
+/// that cannot raise, a comparison of two columns, or of a negated one, is
+/// compiled for vectors (RULES.md D362), over integers scaled alike, keeping
+/// what a row's comparison keeps, a null never; over a vector of values each
+/// value's; one of a column the batch lacks is rest.
 #[test]
 fn comparisons_of_expressions_are_judged_by_programs() {
     let neg = |e: Expr| Expr::Neg(Box::new(e));
@@ -123,11 +122,11 @@ fn at_column(e: &Expr, n: usize, batch: &Batch) -> Value {
     batch.values([4, 2].iter().position(|x| x == c).unwrap())[n].clone()
 }
 
-/// Verifies: [X3.135-1986 §5.13, §5.15, §5.18] what each conjunct judged
-/// over vectors keeps, as a row's judgment does: IS NULL a null, never
-/// unknown; IN a value equal to one of the list, not a null; NOT IN a
-/// value equal to none, not a null, nor any value if the list holds a
-/// null, every comparison then unknown or false.
+/// Verifies: [X3.135-1986 §5.13, §5.15, §5.18] What each conjunct judged over
+/// vectors keeps, as a row's judgment does: IS NULL a null, never unknown; IN a
+/// value equal to one of the list, not a null; NOT IN a value equal to none, not
+/// a null, nor any value if the list holds a null, every comparison then unknown
+/// or false.
 #[test]
 fn what_each_conjunct_keeps() {
     let list = vec![number(1), number(2)];
@@ -146,12 +145,11 @@ fn text(s: &str) -> Value {
     Value::Char(s.into())
 }
 
-/// Verifies: [X3.135-1986 §5.14 GR4, GR5] a LIKE of a constant pattern is
-/// judged over vectors, after the other conjuncts judged so: its pattern
-/// split once, it keeps what a row's LIKE keeps, of ASCII strings and of
-/// others, a null never, nor any row if the pattern or the escape is
-/// null; a pattern whose escape has no partitioning may raise an error,
-/// so the filter is all rest.
+/// Verifies: [X3.135-1986 §5.14 GR4, GR5] A LIKE of a constant pattern is judged
+/// over vectors, after the other conjuncts judged so: its pattern split once, it
+/// keeps what a row's LIKE keeps, of ASCII strings and of others, a null never,
+/// nor any row if the pattern or the escape is null; a pattern whose escape has
+/// no partitioning may raise an error, so the filter is all rest.
 #[test]
 fn a_like_is_judged_over_vectors() {
     let like = |pattern: Value, escape: Option<Value>| Cond::Like(Expr::Column(3), Expr::Const(pattern), escape.map(Expr::Const));
@@ -172,13 +170,13 @@ fn a_like_is_judged_over_vectors() {
     assert!(matches!(raising.as_slice(), [Judged::Truth(..)]) && none.is_none(), "it may raise: by a program");
 }
 
-/// Verifies: [DESIGN] RULES.md D31 [X3.135-1986 §5.11 GR2, GR4, §5.13,
-/// §5.15]: a conjunct judged over integers keeps the rows its judgment of
-/// their values keeps: each comparison, with constants of fewer, as many
-/// and more digits after the point, of either sign; IN and NOT IN, of a
-/// list with a null; IS NULL and IS NOT NULL; nulls among the integers.
-/// One with an approximate constant, or a LIKE, is not judged so; nor one
-/// whose constant is too large to scale.
+/// Verifies: [DESIGN] (RULES.md D31) [X3.135-1986 §5.11 GR2, GR4, §5.13, §5.15]
+/// A conjunct judged over integers keeps the rows its judgment of their values
+/// keeps: each comparison, with constants of fewer, as many and more digits
+/// after the point, of either sign; IN and NOT IN, of a list with a null; IS
+/// NULL and IS NOT NULL; nulls among the integers. One with an approximate
+/// constant, or a LIKE, is not judged so; nor one whose constant is too large to
+/// scale.
 #[test]
 fn conjuncts_judged_over_integers_keep_what_values_keep() {
     let exact = |units: i128, scale: u32| Value::Exact(Decimal::new(units, scale));
@@ -225,15 +223,14 @@ fn conjuncts_judged_over_integers_keep_what_values_keep() {
     assert_eq!(ints::kept(&Judged::Like(0, None), &ints, Some(&all), &Portable), None, "LIKE");
 }
 
-/// Verifies: [DESIGN] RULES.md D1295 [X3.135-1986 §5.13 GR2, §5.18]: an
-/// IN and a NOT IN of exact constants are judged over a vector of
-/// integers by the constants' units folded to its scale, and keep what
-/// judging each value against each constant keeps, a null row never: a
-/// list of fewer than a set's constants and of more, one with a constant
-/// twice, with a null constant, of which NOT IN keeps no row, with a
-/// constant the scale cannot hold and one past 64 bits, and of constants
-/// far apart; a long list with an approximate constant is judged by its
-/// set as before, and a short one is left to the values.
+/// Verifies: [DESIGN] (RULES.md D1295) [X3.135-1986 §5.13 GR2, §5.18] An IN and
+/// a NOT IN of exact constants are judged over a vector of integers by the
+/// constants' units folded to its scale, and keep what judging each value
+/// against each constant keeps, a null row never: a list of fewer than a set's
+/// constants and of more, one with a constant twice, with a null constant, of
+/// which NOT IN keeps no row, with a constant the scale cannot hold and one past
+/// 64 bits, and of constants far apart; a long list with an approximate constant
+/// is judged by its set, and a short one is left to the values.
 #[test]
 fn lists_of_exact_constants_over_integers_keep_what_values_keep() {
     let hundredths = |n: i128| Value::Exact(Decimal::new(n, 2));
@@ -259,13 +256,13 @@ fn lists_of_exact_constants_over_integers_keep_what_values_keep() {
     assert_eq!(ints::kept(&short, &ints, Some(&all), &Portable), None, "a short list with an approximate constant");
 }
 
-/// Verifies: [DESIGN] RULES.md D31 [X3.135-1986 §5.11 GR5, §5.13, §5.14,
-/// §5.15]: a conjunct judged over texts keeps the rows its judgment of
-/// their values keeps: LIKE, of a pattern a null makes unknown too; each
-/// comparison with a string, padded with spaces; IN and NOT IN, of a list
-/// with a null; IS NULL and IS NOT NULL; nulls and strings not ASCII among
-/// them; of the same as a dictionary's codes, alike. One with a number, or
-/// a list holding one, is not judged so.
+/// Verifies: [DESIGN] (RULES.md D31) [X3.135-1986 §5.11 GR5, §5.13, §5.14,
+/// §5.15] A conjunct judged over texts keeps the rows its judgment of their
+/// values keeps: LIKE, of a pattern a null makes unknown too; each comparison
+/// with a string, padded with spaces; IN and NOT IN, of a list with a null; IS
+/// NULL and IS NOT NULL; nulls and strings not ASCII among them; of the same as
+/// a dictionary's codes, alike. One with a number, or a list holding one, is not
+/// judged so.
 #[test]
 fn conjuncts_judged_over_texts_keep_what_values_keep() {
     let words = ["ab", "ab ", "", "é", "b", "abc", "a"];
@@ -321,12 +318,11 @@ fn conjuncts_judged_over_texts_keep_what_values_keep() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D31 [X3.135-1986 §5.11 GR2, GR4, §5.13,
-/// §5.15]: a conjunct judged over approximate numbers (`judge/kinds.rs`)
-/// keeps the rows it keeps of their values: comparisons of every operator
-/// with approximate and exact constants, -0 equal to 0, one with a string
-/// true of none; IS NULL and IS NOT NULL; IN and NOT IN, a null among
-/// them; LIKE not judged of them.
+/// Verifies: [DESIGN] (RULES.md D31) [X3.135-1986 §5.11 GR2, GR4, §5.13, §5.15]
+/// A conjunct judged over approximate numbers (`judge/kinds.rs`) keeps the rows
+/// it keeps of their values: comparisons of every operator with approximate and
+/// exact constants, -0 equal to 0, one with a string true of none; IS NULL and
+/// IS NOT NULL; IN and NOT IN, a null among them; LIKE not judged of them.
 #[test]
 fn conjuncts_judged_over_floats_keep_as_values() {
     let numbers = vec![1.5_f64, 0.0_f64, -2.25_f64, -0.0_f64, 3.0_f64, 7.0_f64];
@@ -361,10 +357,9 @@ fn conjuncts_judged_over_floats_keep_as_values() {
     assert_eq!(kinds::floats(&Judged::Like(0, None), &floats, Some(&over), &Portable), None, "not of numbers");
 }
 
-/// Verifies: [DESIGN] RULES.md D31 [X3.135-1986 §5.14]: a LIKE of a
-/// column whose pattern, or escape character, is a column or a constant
-/// not split at plan time is judged over vectors, last; one of another
-/// expression is rest.
+/// Verifies: [DESIGN] (RULES.md D31) [X3.135-1986 §5.14] A LIKE of a column
+/// whose pattern, or escape character, is a column or a constant not split at
+/// plan time is judged over vectors, last; one of another expression is rest.
 #[test]
 fn likes_of_patterns_not_constant_are_judged_over_vectors() {
     let column = |at: usize| Expr::Column(at);
@@ -417,12 +412,12 @@ fn liked_by_rows([strings, patterns, escapes]: &[Vec<Value>; 3], with_escape: bo
     rows_of((0..strings.len()).filter(|&n| keeps(n)))
 }
 
-/// Verifies: [X3.135-1986 §5.14 GR4, GR5, ISO/IEC 9075:1992 §8.5 GR1-GR3]
-/// a LIKE of patterns not constant judged over vectors keeps what a row's
-/// LIKE keeps, of text and of values, a null string, pattern or escape
-/// never; one raising for a row, an escape of two characters, a pattern
-/// with no partitioning or a number, keeps none so, the batch then judged
-/// a row at a time; a number against a null pattern is unknown.
+/// Verifies: [X3.135-1986 §5.14 GR4, GR5, ISO/IEC 9075:1992 §8.5 GR1-GR3] A LIKE
+/// of patterns not constant judged over vectors keeps what a row's LIKE keeps,
+/// of text and of values, a null string, pattern or escape never; one raising
+/// for a row, an escape of two characters, a pattern with no partitioning or a
+/// number, keeps none so, the batch then judged a row at a time; a number
+/// against a null pattern is unknown.
 #[test]
 fn likes_of_patterns_not_constant_keep_what_rows_keep() {
     let (batches, values) = liked_rows();
@@ -442,10 +437,10 @@ fn likes_of_patterns_not_constant_keep_what_rows_keep() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D31 [X3.135-1986 §5.11 GR2, GR4, §5.13]:
-/// a conjunct judged over integers known as runs, once a run, keeps the
-/// rows it keeps of the same integers judged one by one, of all rows and
-/// of some, nulls among the runs or not.
+/// Verifies: [DESIGN] (RULES.md D31) [X3.135-1986 §5.11 GR2, GR4, §5.13] A
+/// conjunct judged over integers known as runs, once a run, keeps the rows it
+/// keeps of the same integers judged one by one, of all rows and of some, nulls
+/// among the runs or not.
 #[test]
 fn integers_judged_once_a_run_keep_what_each_keeps() {
     let units: Vec<i64> = [3, 3, 3, 7, 7, 10, 10, 10, 10, 12].to_vec();
@@ -479,10 +474,10 @@ fn judged_alike(units: &[i64], nulls: Option<Mask>) {
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.3.2] (RULES.md D1183) a
-/// comparison of a column marked with a collation of NO PAD by octets is
-/// judged over the column's vector, no key made: either way round, an OR
-/// of them each so; one marked with a padded collation is not judged so.
+/// Verifies: [ISO/IEC 9075-2:2023 §4.3.2] (Feature F690) (RULES.md D1183) A
+/// comparison of a column marked with a collation of NO PAD by octets is judged
+/// over the column's vector, no key made: either way round, an OR of them each
+/// so; one marked with a padded collation is not judged so.
 #[test]
 fn a_comparison_unpadded_is_judged_over_texts_in_place() {
     let octets = crate::value::collation::unpadded_scalar();
@@ -502,14 +497,13 @@ fn a_comparison_unpadded_is_judged_over_texts_in_place() {
     assert!(!matches!(other.as_slice(), [Judged::Unpadded(..)]), "{other:?}");
 }
 
-/// Verifies: [X3.135-1986 §5.14 GR4, GR5] [DESIGN] RULES.md D1316, D1119:
-/// a LIKE over texts given as codes of entries keeps the rows the same
-/// texts given plain keep, and those its judgment of their values keeps,
-/// a null never: of a piece between two `%`s, the entries searched at
-/// once, and of a prefix; of every row, of rows given no fewer than the
-/// entries, and of fewer rows than entries, each row's text then judged
-/// alone. MC/DC of the entries judged: as many rows asked as entries
-/// (the entries) against one fewer (the rows).
+/// Verifies: [X3.135-1986 §5.14 GR4, GR5] [DESIGN] (RULES.md D1316, D1119) A
+/// LIKE over texts given as codes of entries keeps the rows the same texts given
+/// plain keep, and those its judgment of their values keeps, a null never: of a
+/// piece between two `%`s, the entries searched at once, and of a prefix; of
+/// every row, of rows given no fewer than the entries, and of fewer rows than
+/// entries, each row's text then judged alone. MC/DC of the entries judged: as
+/// many rows asked as entries (the entries) against one fewer (the rows).
 #[test]
 fn a_like_over_entries_keeps_the_rows_their_texts_keep() {
     let words = ["abc", "xbx", "", "é b", "b", "none", "abc", "bb"];
@@ -543,11 +537,11 @@ fn a_like_over_entries_keeps_the_rows_their_texts_keep() {
     assert!(!texts::by_entries(held, &coded, Some(&all[..7])), "more entries than the rows asked");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.3.2] (RULES.md D1183) a
-/// comparison judged unpadded keeps, of texts and of a dictionary's, the
-/// rows whose octets hold to the constant's: a prefix below, a trailing
-/// space apart, a tab after `'a'` above it, a null never; of every row and
-/// of rows given; and of values the same, a number never.
+/// Verifies: [ISO/IEC 9075-2:2023 §4.3.2] (Feature F690) (RULES.md D1183) A
+/// comparison judged unpadded keeps, of texts and of a dictionary's, the rows
+/// whose octets hold to the constant's: a prefix below, a trailing space apart,
+/// a tab after `'a'` above it, a null never; of every row and of rows given; and
+/// of values the same, a number never.
 #[test]
 fn a_comparison_unpadded_keeps_rows_by_their_octets() {
     let words = ["a", "a ", "a\t", "", "ab"];

@@ -56,11 +56,11 @@ fn value(n: usize, c: usize) -> Value {
     }
 }
 
-/// Verifies: [DESIGN] (RULES.md D1226) keys of every type a lane holds,
-/// integers of a scale, approximate numbers of -0 and NaN, datetimes in
-/// zones, truth values, texts with trailing spaces unpadded, numbers wider
-/// than 64 bits, a lane of nulls alone, and nulls in each, written in
-/// pieces and read back, are the lanes written, bit for bit.
+/// Verifies: [DESIGN] (RULES.md D1226) Keys of every type a lane holds, integers
+/// of a scale, approximate numbers of -0 and NaN, datetimes in zones, truth
+/// values, texts with trailing spaces unpadded, numbers wider than 64 bits, a
+/// lane of nulls alone, and nulls in each, written in pieces and read back, are
+/// the lanes written, bit for bit.
 #[test]
 fn every_lane_is_read_back_as_written() {
     let mut keys = keys_of(300, 7, value);
@@ -92,8 +92,8 @@ fn every_lane_is_read_back_as_written() {
     assert_eq!((shown(&back, 0), shown(&back, 1)), (shown(&keys, 5), shown(&keys, 9)), "the groups at the places, in their order");
 }
 
-/// Verifies: [DESIGN] (RULES.md D1226) a lane of values that holds a value
-/// that holds others writes nothing, so its groups stay where they are.
+/// Verifies: [DESIGN] (RULES.md D1226) A lane of values that holds a value that
+/// holds others writes nothing, so its groups stay where they are.
 #[test]
 fn a_value_that_holds_others_is_not_written() {
     let keys = keys_of(3, 1, |n, _| if n == 1 { Value::Row(vec![exact(1, 0)].into()) } else { exact(i128::MAX, 0) });

@@ -1,14 +1,14 @@
-//! \[DESIGN\] (RULES.md D1133, D1228) What a second grouping that crosses
-//! the first's partitions keeps of them. Each partition's thread gives its
-//! groups of the second, each with its first and its states written, and
-//! they are held, charged to a work grant of the second grouping's own,
-//! for the statement's thread to merge. Once they pass the grant, those
-//! held and every partition's after go to the spill instead, each to one
-//! of 64 runs by the hash of its key, so the groups of one key share a
-//! run. At the end each run is read back and merged alone, its groups
-//! finished, kept as the HAVING condition keeps them, and written to a run
-//! of their own in the order of their firsts, which the statement's
-//! thread merges as it reads them (`grouped.rs`, `Ordered`).
+//! \[DESIGN\] (RULES.md D1133, D1228) What a second grouping that crosses the
+//! first's partitions keeps of them. Each partition's thread gives its groups
+//! of the second, each with its first and its states written, and they are
+//! held, charged to a work grant of the second grouping's own, for the
+//! statement's thread to merge. Once they pass the grant, those held and every
+//! partition's after go to the spill instead, each to one of `probe::PARTS`
+//! runs by the hash of its key, so the groups of one key share a run. At the
+//! end each run is read back and merged alone, its groups finished, kept as the
+//! HAVING condition keeps them, and written to a run of their own in the order
+//! of their firsts, which the statement's thread merges as it reads them
+//! (`grouped.rs`, `Ordered`).
 
 use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;
@@ -29,26 +29,26 @@ use crate::storage::Row;
 use crate::txn::TxId;
 use crate::value::{Binary, Value};
 
-/// A group of a partition: its first, its grouping values and each set
-/// function's state written.
+/// A group of a partition. It holds its first, its grouping values and
+/// each set function's state written.
 pub(super) type Written = (u64, Row, Vec<Vec<u8>>);
 
-/// The groups of the second grouping merged: those held in memory, in
+/// The groups of the second grouping merged. They are those held in memory, in
 /// the order of their firsts, and runs of them read back from the spill.
 pub(super) type Merged = (Vec<Vec<(u64, Row)>>, Vec<Given>);
 
-/// A second grouping crossing the first's partitions: the projections
-/// between the two, the nearest the first last; whether a projection
-/// failed in a partition; and the groups the partitions gave.
+/// A second grouping crossing the first's partitions. It holds the
+/// projections between the two, the nearest the first last, whether a
+/// projection failed in a partition, and the groups the partitions gave.
 pub(super) struct Crossing {
     pub(super) steps: Vec<Vec<Expr>>,
     pub(super) failed: AtomicBool,
     kept: Mutex<Kept>,
 }
 
-/// The groups the partitions gave: held, with the bytes they hold of the
-/// grant, made when the first are given; or in the spill once they
-/// passed it.
+/// The groups the partitions gave. They are held, with the bytes they
+/// hold of the grant, made when the first are given, or in the spill once
+/// they passed it.
 #[derive(Default)]
 struct Kept {
     groups: Vec<Written>,
@@ -57,8 +57,8 @@ struct Kept {
     spilled: Option<Spill>,
 }
 
-/// The spill of the groups: its work area, and the run of each part of
-/// their keys' hashes.
+/// The spill of the groups. It holds its work area, and the run of each
+/// part of their keys' hashes.
 struct Spill {
     work: Work,
     runs: Vec<Option<Box<dyn SpillRun>>>,
@@ -71,11 +71,12 @@ impl Crossing {
     }
 
     /// Keeps `groups`, a partition's of the grouping `spec`, made by
-    /// `runner`: held while the grant holds them, else in the spill.
+    /// `runner`. They are held while the grant holds them, else in the
+    /// spill.
     ///
     /// # Errors
     ///
-    /// SQLCODE -918 if the spill area cannot be reserved; the area's
+    /// SQLCODE -918 if the spill area cannot be reserved, and the area's
     /// errors.
     pub(super) fn add(&self, spec: &Spec, groups: Vec<Written>, runner: &Runner) -> Result<()> {
         if groups.is_empty() {
@@ -103,7 +104,7 @@ impl Crossing {
 
     /// [X3.135-1986 §5.22 GR2] Its groups of all, each partition's states
     /// of a group merged, numbered by the least first, those `keep` keeps
-    /// of them, in that order; none if a projection failed.
+    /// of them, in that order. They are none if a projection failed.
     ///
     /// # Errors
     ///
@@ -156,12 +157,12 @@ impl Spill {
         Ok(spill)
     }
 
-    /// Writes `group` to the run of the part of its key's hash by `seed`:
-    /// its grouping values, then each state as a binary string.
+    /// Writes `group` to the run of the part of its key's hash by `seed`.
+    /// It writes its grouping values, then each state as a binary string.
     ///
     /// # Errors
     ///
-    /// SQLCODE -918 if the area cannot be reserved; the area's errors.
+    /// SQLCODE -918 if the area cannot be reserved, and the area's errors.
     fn write(&mut self, spec: &Spec, (first, values, states): Written, seed: &Seed) -> Result<()> {
         let p = part_of(&group_key(spec, &values)?, seed);
         let mut row = values;
@@ -176,7 +177,7 @@ impl Spill {
     }
 }
 
-/// The bytes `group` holds: its first, its values and its states.
+/// The bytes `group` holds, of its first, its values and its states.
 fn written_bytes(group: &Written) -> usize {
     let states = group.2.iter().map(Vec::len).fold(0, usize::saturating_add);
     row_bytes(&group.1).saturating_add(states).saturating_add(size_of::<u64>())
@@ -222,7 +223,7 @@ fn merged_groups(spec: &Spec, groups: impl Iterator<Item = Result<Written>>) -> 
     Ok(out)
 }
 
-// Unit tests: groups merged after passing the grant into the spill are
+// Unit tests that groups merged after passing the grant into the spill are
 // those merged in memory (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

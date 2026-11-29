@@ -2,7 +2,7 @@
 //! reads them whole: a sort (`exec/sort/vectors.rs`), and EXCEPT and
 //! INTERSECT (`exec/set.rs`). A stream whose batches hold every column of
 //! its rows, in order, gives its batches as they are, each with the rows a
-//! filter kept; EXCEPT and INTERSECT key each row in a table of groups
+//! filter kept. EXCEPT and INTERSECT key each row in a table of groups
 //! (`exec/set/tabled.rs`), or, past their work area, by bytes made straight
 //! from the vectors (`put_key`), as grouping makes them, and make a row of
 //! the values only of a row they keep or write.
@@ -25,7 +25,7 @@ pub(in crate::exec) fn whole_width(plan: &Plan, db: &State) -> Option<usize> {
     stream::layout(plan, db).filter(|_| stream::untold(plan)).filter(|(columns, width)| columns.iter().copied().eq(0..*width)).map(|l| l.1)
 }
 
-/// Appends the key of `cell` to `out`: the bytes `spill::put_norm` gives of
+/// Appends the key of `cell` to `out`, the bytes `spill::put_norm` gives of
 /// its value, made without making it.
 #[expect(
     clippy::inline_always,
@@ -47,7 +47,7 @@ pub(in crate::exec) fn put_key(cell: Cell<'_>, out: &mut Vec<u8>) {
 /// A batch of a stream, the rows of it given, and the key of each.
 pub(in crate::exec) struct Keyed {
     batch: Batch,
-    /// The rows given, in order: those a filter kept, or all.
+    /// The rows given, in order, those a filter kept, or all.
     rows: Vec<usize>,
     /// Each row's key, one after another.
     keys: Vec<u8>,
@@ -55,7 +55,7 @@ pub(in crate::exec) struct Keyed {
     ends: Vec<usize>,
 }
 
-/// The bytes a key of one column takes, room made for them at once: most
+/// The bytes a key of one column takes, room made for them at once. Most
 /// are a tag and 8 bytes (`spill::put_norm`).
 const KEY_BYTES: usize = 9;
 
@@ -105,9 +105,9 @@ pub(in crate::exec) fn kept(plan: Plan, db: &Db, tx: TxId) -> Result<stream::Bat
 }
 
 /// \[DESIGN\] (RULES.md D379, D380) As `kept`, for a sort of which only the
-/// first rows are asked for, whose keys read the columns `keys`: of `late`,
-/// its scans' other columns given late, left so for the sort to decode of
-/// the rows it gives alone; and its first key's column and bound, `bound`,
+/// first rows are asked for, whose keys read the columns `keys`. Of `late`,
+/// its scans' other columns are given late, left so for the sort to decode
+/// of the rows it gives alone, and its first key's column and bound, `bound`,
 /// told its scans if given.
 ///
 /// # Errors

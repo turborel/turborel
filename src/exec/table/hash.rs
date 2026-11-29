@@ -1,16 +1,16 @@
-//! \[DESIGN\] (RULES.md D356, D357) The hashes a grouping's table finds
-//! its groups by. A key's hash is of its value as grouping compares it,
-//! whatever vector holds it: an exact number's of its normalized units and
-//! scale, so 1.0 and 1 hash alike; an approximate number's of its bits, -0
-//! as 0; a datetime's of its instant in UTC; a character string's of its
-//! text less its trailing spaces; a null's a constant; any other value's of
-//! the bytes `spill::put_norm` gives of it. So a key hashes alike of a
-//! vector of integers and of values, and the tables of a grouping's
-//! morsels agree on every key's partition.
+//! \[DESIGN\] (RULES.md D356, D357) The hashes a grouping's table finds its
+//! groups by. A key's hash is of its value as grouping compares it, whatever
+//! vector holds it. An exact number's is of its normalized units and scale, so
+//! 1.0 and 1 hash alike. An approximate number's is of its bits, -0 as 0. A
+//! datetime's is of its instant in UTC. A character string's is of its text
+//! less its trailing spaces. A null's is a constant. Any other value's is of
+//! the bytes `spill::put_norm` gives of it. So a key hashes alike of a vector
+//! of integers and of values, and the tables of a grouping's morsels agree on
+//! every key's partition.
 //!
-//! Every hash is XXH3-64 by the database's seed (RULES.md D573): a word's
-//! of its 8 bytes, little-endian, a text's of its bytes; keys of several
-//! columns join each column's hash in order, as XXH3-64 of the 16 bytes
+//! Every hash is XXH3-64 by the database's seed (RULES.md D573). A word's
+//! is of its 8 bytes, little-endian, and a text's of its bytes. Keys of
+//! several columns join each column's hash in order, as XXH3-64 of the 16 bytes
 //! of the hash so far and the next. The kernels hash a vector of
 //! integers, one of texts, and join a column's hashes, each exactly as
 //! these hash one. The seed is drawn at random as the database opens, so
@@ -35,12 +35,12 @@ use crate::kernels::Kernels;
 use crate::storage::{Batch, Cell, Column, Texts};
 use crate::value::{Decimal, Value};
 
-/// \[DESIGN\] The word a null's hash is of: the bits of the golden ratio,
+/// \[DESIGN\] The word a null's hash is of, the bits of the golden ratio,
 /// as hash tables commonly take a constant of no structure.
 const NULL_WORD: u64 = 0x9e37_79b9_7f4a_7c15;
 
 /// \[DESIGN\] (RULES.md D357) A database's seed of its groupings' hashes,
-/// drawn at random as it opens: XXH3's seed, with what depends on it
+/// drawn at random as it opens. It holds XXH3's seed, with what depends on it
 /// alone made once, and the keys of SipHash-1-3 for a table whose probe
 /// grew long.
 #[derive(Clone, Debug)]
@@ -88,7 +88,7 @@ impl Seed {
     }
 
     /// This seed for a grouping whose key's columns are grouped unpadded
-    /// where `flags` says: itself if none is.
+    /// where `flags` says, or itself if none is.
     pub(crate) fn unpadded(&self, flags: &[bool]) -> Seed {
         let unpadded = flags.contains(&true).then(|| Arc::from(flags));
         Seed { seeded: self.seeded.clone(), keyed: self.keyed.clone(), unpadded }
@@ -99,14 +99,14 @@ impl Seed {
         self.unpadded.as_ref().is_some_and(|flags| flags.get(place).copied().unwrap_or(false))
     }
 
-    /// The hash of `cell`, the `place`th column of a key: a character
-    /// string's whole if the column is grouped unpadded, else as `cell`.
+    /// The hash of `cell`, the `place`th column of a key. A character
+    /// string's is whole if the column is grouped unpadded, else as `cell`.
     pub(super) fn key_cell(&self, place: usize, cell: Cell<'_>) -> u64 {
         if self.is_unpadded(place) { self.whole(cell) } else { self.cell(cell) }
     }
 
     /// The hash of `cell`, a character string's whole, its trailing
-    /// spaces among its bytes; of any other value, as `cell`.
+    /// spaces among its bytes, or of any other value, as `cell`.
     fn whole(&self, cell: Cell<'_>) -> u64 {
         match cell {
             Cell::Text(text) => self.bytes(text.as_bytes()),
@@ -115,7 +115,7 @@ impl Seed {
         }
     }
 
-    /// The hash of a word `w`: XXH3-64 of its 8 bytes, little-endian.
+    /// The hash of a word `w`, XXH3-64 of its 8 bytes, little-endian.
     pub(super) fn word(&self, w: u64) -> u64 {
         self.seeded.words().hash(w)
     }
@@ -142,7 +142,7 @@ impl Seed {
         self.keyed.hash_one(bytes)
     }
 
-    /// The hash of the bytes `bytes`: their XXH3-64.
+    /// The hash of the bytes `bytes`, their XXH3-64.
     pub(super) fn bytes(&self, bytes: &[u8]) -> u64 {
         self.seeded.bytes(bytes)
     }
@@ -153,7 +153,7 @@ impl Seed {
         self.bytes(text.trim_end_matches(' ').as_bytes())
     }
 
-    /// The hash of the exact number of `units` at `scale`: of its normalized
+    /// The hash of the exact number of `units` at `scale`, of its normalized
     /// form, an integer within 64 bits by its word.
     pub(super) fn exact(&self, units: i128, scale: u32) -> u64 {
         let (units, scale) = normalized(units, scale);
@@ -165,7 +165,7 @@ impl Seed {
         self.joined(self.joined(self.word(low), self.word(high)), self.word(u64::from(scale)))
     }
 
-    /// A key's hash `so_far` with the next column's, `next`, joined: XXH3-64
+    /// A key's hash `so_far` with the next column's, `next`, joined, as XXH3-64
     /// of their 16 bytes, little-endian, the hash so far first, so (a, b)
     /// and (b, a) hash apart.
     pub(in crate::exec) fn joined(&self, so_far: u64, next: u64) -> u64 {
@@ -219,7 +219,7 @@ impl Seed {
     }
 }
 
-/// The bits an approximate number keys by: -0 as 0.
+/// The bits an approximate number keys by, -0 as 0.
 pub(super) fn canonical(f: f64) -> u64 {
     if f == 0.0_f64 { 0.0_f64.to_bits() } else { f.to_bits() }
 }
@@ -235,7 +235,7 @@ pub(in crate::exec) fn hash_values(seed: &Seed, values: &[Value]) -> u64 {
 /// Writes to `out` the hash of each row given of `batch`, `rows` or all,
 /// of its key of the columns at `at`, by `seed`, each column's hashed a
 /// vector at a time, a vector of integers or texts by `kernels`, and
-/// joined by them; of a key of no column, as `hash_values` hashes one.
+/// joined by them. Of a key of no column it is as `hash_values` hashes one.
 pub(in crate::exec) fn hash_rows(
     batch: &Batch,
     (at, rows): (&[usize], Option<&[u32]>),
@@ -261,7 +261,7 @@ pub(in crate::exec) fn hash_lanes(
 
 /// Writes to `out` the hash of each row given of `batch`, `rows` or all,
 /// of the columns `places` names, each the place it has in the key and
-/// where it lies in the batch, joined in the order given; of none, a
+/// where it lies in the batch, joined in the order given. Of none it is a
 /// null's hash a row.
 fn hash_places(
     batch: &Batch,
@@ -284,13 +284,13 @@ fn hash_places(
     }
 }
 
-/// How a column of a key is hashed: by a seed and kernels, and whether
+/// How a column of a key is hashed, by a seed and kernels, and whether
 /// its character strings whole, as a column grouped unpadded.
 type How<'a> = (&'a Seed, &'a dyn Kernels, bool);
 
 /// Writes to `out`, emptied first, the hash of each row given, `rows` or
-/// all, of the column at `c` of `batch`: an integer's of scale 0 and a
-/// text's by the kernels, every other's as its cell's.
+/// all, of the column at `c` of `batch`. An integer's of scale 0 and a
+/// text's are by the kernels, every other's as its cell's.
 fn hash_column((batch, c, rows): (&Batch, usize, Option<&[u32]>), (seed, kernels, unpadded): How<'_>, out: &mut Vec<u64>) {
     out.clear();
     let given = rows.map_or(batch.rows, <[u32]>::len);
@@ -316,7 +316,7 @@ fn hash_column((batch, c, rows): (&Batch, usize, Option<&[u32]>), (seed, kernels
 }
 
 /// Appends to `into` the hash of each text at `sel`, or of all, of the
-/// texts `given`, their octets and where each ends, by the kernel: whole
+/// texts `given`, their octets and where each ends, by the kernel, whole
 /// of a column grouped unpadded, else less its trailing spaces.
 fn texts_by_kernel(given: (&[u8], &[usize]), sel: Option<&[u32]>, (seed, kernels, unpadded): How<'_>, into: &mut Vec<u64>) {
     if unpadded {
@@ -337,9 +337,9 @@ pub(in crate::exec) fn hash_entries(entries: &Texts, place: usize, (seed, kernel
 }
 
 /// Writes to `out` the hash of each text given of `texts`, `rows` or all,
-/// as `Seed::text` hashes one, by the kernel: of texts coded by a store's
-/// dictionaries, each entry hashed once and each row's taken by its code;
-/// a null's the null's hash.
+/// as `Seed::text` hashes one, by the kernel. Of texts coded by a store's
+/// dictionaries, each entry is hashed once and each row's taken by its
+/// code. A null's is the null's hash.
 fn hash_texts((texts, rows): (&Texts, Option<&[u32]>), how: How<'_>, out: &mut Vec<u64>) {
     let (seed, _, unpadded) = how;
     let one = |text: &str| if unpadded { seed.bytes(text.as_bytes()) } else { seed.text(text) };
@@ -347,7 +347,7 @@ fn hash_texts((texts, rows): (&Texts, Option<&[u32]>), how: How<'_>, out: &mut V
     let places = || (0..given).map(|n| crate::storage::sel::nth(rows, n));
     match &texts.coded {
         Some(coded) => {
-            // Each entry hashed once, if they are no more than the rows;
+            // Each entry is hashed once, if they are no more than the rows,
             // else each row's entry alone.
             let entry = |r: usize| coded.codes.get(r).and_then(|&e| usize::try_from(e).ok());
             if coded.entries.len() <= given {

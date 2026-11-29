@@ -1,6 +1,6 @@
 //! \[DESIGN\] (RULES.md D1201) A column of states of the set function
 //! that keeps a group's value of a column functionally dependent on its
-//! grouping columns (`functions/any_value.rs`): a value a group, its
+//! grouping columns (`functions/any_value.rs`). It holds a value a group, its
 //! first row's of the column, a null too, read of the batch's column in
 //! place (`Taken::Kept`). An accumulator a group is given a row made of
 //! each value instead, and its groups' rows gathered by a sort of every
@@ -68,7 +68,7 @@ impl Carried {
     }
 
     /// Gives each group of `pending` that has no value yet its first
-    /// row's of the column `take` names of `batch`: whether it could,
+    /// row's of the column `take` names of `batch`, and returns whether it could,
     /// false of what is not a column read in place.
     pub(super) fn feed(&mut self, pending: &Pending, batch: &Batch, take: &Taken) -> bool {
         let Taken::Kept(c) = take else { return false };
@@ -86,7 +86,8 @@ impl Carried {
     }
 
     /// Gives group `g` the value of `state`, as the accumulator writes
-    /// it, if it has none: a row of the value, or a null of no row.
+    /// it, if it has none. The state is a row of the value, or a null of no
+    /// row.
     ///
     /// # Errors
     ///

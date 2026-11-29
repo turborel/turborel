@@ -1,23 +1,22 @@
-//! \[DESIGN\] Groups made by batch (RULES.md D31, D38, D356): held in the
-//! work area in the executor's table (`exec/table.rs`), in the order their
-//! first rows came, each its grouping values and its set functions; each
-//! batch's keys hashed a vector at a time, each row's group found or made
-//! by its key in the vectors, no key copied unless its group is new, and
-//! each set function's states fed the batch's rows in one loop, or each
-//! group's rows gathered in order and fed to its accumulator a vector at
-//! a time. Past the work area, the rows of
-//! the groups not held are written by batch: of each batch, those of each
-//! partition one record, of their vectors (`spilled.rs`). Each partition
-//! is grouped again the same way. Of one that outgrows the work area
-//! again, once the groups held first fill it, if every set function can
-//! write its state (`Accumulator::write_state`) and they took enough rows
-//! each (`PARTIAL_GAIN`), the later half of them is written as pieces, a
-//! piece a group's first row's number, grouping values and states, and
-//! their room holds groups partly made of the rows past those held,
-//! written as pieces once it is full; none is made partly once those took
-//! too few rows each. Pieces are merged in the order they were written
-//! (`Accumulator::merge`), so each set function takes its values in the
-//! order it would without them.
+//! \[DESIGN\] Groups made by batch (RULES.md D31, D38, D356). They are held in
+//! the work area in the executor's table (`exec/table.rs`), in the order their
+//! first rows came, each its grouping values and its set functions. Each
+//! batch's keys are hashed a vector at a time, and each row's group is found or
+//! made by its key in the vectors, no key copied unless its group is new. Each
+//! set function's states are fed the batch's rows in one loop, or each group's
+//! rows are gathered in order and fed to its accumulator a vector at a time.
+//! Past the work area, the rows of the groups not held are written by batch. Of
+//! each batch, those of each partition are one record, of their vectors
+//! (`spilled.rs`). Each partition is grouped again the same way. Of one that
+//! outgrows the work area again, once the groups held first fill it, if every
+//! set function can write its state (`Accumulator::write_state`) and they took
+//! enough rows each (`PARTIAL_GAIN`), the later half of them is written as
+//! pieces, a piece a group's first row's number, grouping values and states,
+//! and their room holds groups partly made of the rows past those held, written
+//! as pieces once it is full. None is made partly once those took too few rows
+//! each. Pieces are merged in the order they were written
+//! (`Accumulator::merge`), so each set function takes its values in the order
+//! it would without them.
 
 mod alike;
 mod coded;
@@ -45,12 +44,12 @@ use coded::{Memo, hash_of};
 use spilled::{Overflow, Piece, Queued};
 
 /// The rows or pieces groups partly made take each, on average, for a
-/// grouping to go on making them: past fewer, its pieces, each costing
+/// grouping to go on making them. Past fewer, its pieces, each costing
 /// more to write and read back than a row written by batch, would save
 /// little (`Groups::flush`).
 const PARTIAL_GAIN: usize = 4;
 
-/// What a grouping groups and computes: what it reads of each batch, its
+/// What a grouping groups and computes. It holds what it reads of each batch, its
 /// set functions, what hears their warnings, what its keys are hashed by,
 /// and whether it makes groups partly before they spill.
 #[derive(Clone, Copy)]
@@ -62,7 +61,7 @@ struct Grouping<'a> {
     partial: bool,
 }
 
-/// The number of each row given of a batch, by where it came: from the
+/// The number of each row given of a batch, by where it came, from the
 /// first given, or as written beside it.
 #[derive(Clone, Copy)]
 enum Numbers<'a> {
@@ -98,7 +97,7 @@ pub(super) fn grouped_all(
     let seed = db.functions.seed().unpadded(&read.unpadded);
     let how = Grouping { read, aggs, runner: &runner, seed: &seed, partial };
     // Rows past the work area are written by batch, the cheapest to read
-    // back once; groups are made partly only of a partition that outgrows
+    // back once. Groups are made partly only of a partition that outgrows
     // it again, whose rows would be written again (`spilled::regrouped`).
     let mut groups = Groups::new(how, work.limit(), Overflow::Partitions(None), false);
     groups.most = first.unwrap_or(usize::MAX);
@@ -118,7 +117,7 @@ pub(super) fn grouped_all(
 /// are known as runs (`Ints::runs`), none null, they are the store's
 /// runs, none of a null among them, of the null group. Of any other
 /// grouping they are found by comparing each row with the row before it
-/// (`alike.rs`), where every column tells by its vector; else none.
+/// (`alike.rs`), where every column tells by its vector, else none.
 fn run_ends(batch: &Batch, groups: &[usize], rows: Option<&[u32]>) -> Option<Vec<usize>> {
     stored_runs(batch, groups, rows).or_else(|| alike::ends(batch, groups, rows))
 }
@@ -147,18 +146,18 @@ fn stored_runs(batch: &Batch, groups: &[usize], rows: Option<&[u32]>) -> Option<
     )
 }
 
-/// A group of a grouping: one held, or one partly made, by its number.
+/// A group of a grouping, one held or one partly made, by its number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Target {
     Held(u32),
     Partial(u32),
 }
 
-/// Where a row or piece goes: to a group; to be written, a row by batch,
-/// a piece as it is; or nowhere yet, as its group would be partly made
-/// but those are full, or the groups held first fill the work area and
-/// it is to be split (`Groups::split`); or dropped, a row of a group
-/// past those asked for (RULES.md D1215).
+/// Where a row or piece goes. It goes to a group, or to be written, a row
+/// by batch and a piece as it is. It goes nowhere yet if its group would
+/// be partly made but those are full, or the groups held first fill the
+/// work area and it is to be split (`Groups::split`). A row of a group
+/// past those asked for is dropped (RULES.md D1215).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Placed {
     Into(Target),
@@ -190,12 +189,12 @@ struct Groups {
     hashes: Vec<u64>,
     /// Where the rows or pieces of groups past the work area go.
     overflow: Overflow,
-    /// The rows of the batch being grouped to be written there: each one's
+    /// The rows of the batch being grouped to be written there, each one's
     /// partition, place in the batch and number.
     pending: Vec<(usize, usize, u64)>,
     /// The pieces to be written there, queued to be written many at once.
     queued: Queued,
-    /// Whether a group has been past it: every group not yet held is then,
+    /// Whether a group has been past it. Every group not yet held is then,
     /// so no group is both held and written.
     spilled: bool,
     /// Whether it took in a piece, so its groups may not be in the order of
@@ -206,7 +205,7 @@ struct Groups {
     /// The groups held the codes of rows went to (`coded.rs`).
     memo: Memo,
     /// \[DESIGN\] (RULES.md D1215) The most groups it makes, if only
-    /// some are asked for: past them a row of another group is dropped,
+    /// some are asked for. Past them a row of another group is dropped,
     /// unless a group has been past the work area, whose rows are then
     /// written whatever groups are held.
     most: usize,
@@ -214,8 +213,8 @@ struct Groups {
 
 impl Groups {
     /// No groups yet of the grouping `how`, held while they take no more
-    /// than `limit` bytes; if groups may be made `partial`ly, the area
-    /// split once they fill it; what is past them written to `overflow`.
+    /// than `limit` bytes. If groups may be made `partial`ly, the area is
+    /// split once they fill it. What is past them is written to `overflow`.
     fn new(how: Grouping<'_>, limit: usize, overflow: Overflow, partial: bool) -> Groups {
         Groups {
             held: GroupTable::new(how.read.groups.len(), how.aggs, how.seed, limit),
@@ -236,7 +235,7 @@ impl Groups {
     }
 
     /// Feeds the rows of `batch` at `rows`, or all, numbered by `numbers`,
-    /// to their groups' set functions, as `how` says; the rows of groups
+    /// to their groups' set functions, as `how` says. The rows of groups
     /// past the work area are written, by batch, in `work`, for their
     /// groups to be made after, or their groups made partly, written as
     /// pieces in `work` once those are full.
@@ -285,10 +284,10 @@ impl Groups {
         self.fed(batch, &lanes, how)
     }
 
-    /// Of the `n`th row given, at `r` of `batch`: if `coded`, its place in
+    /// Of the `n`th row given, at `r` of `batch`, if `coded`, its place in
     /// the memo, and it taken into the group held its codes went to, no
-    /// hash given; else its hash, of the batch's, read of the memo's or
-    /// made now.
+    /// hash given. Else it gives its hash, of the batch's, read of the
+    /// memo's or made here.
     fn coded_row(&mut self, batch: &Batch, (n, r): (usize, usize), coded: bool, how: Grouping<'_>) -> (Option<usize>, Option<u64>) {
         if !coded {
             return (None, Some(self.hashes.get(n).copied().unwrap_or(0)));
@@ -325,9 +324,9 @@ impl Groups {
     }
 
     /// Where the row `r` of a batch, or a piece (no `r`), the `number`th,
-    /// of key and hash `hashed`, goes: its group held, or made while those
-    /// held fit, so a grouping holds one at least; past them, as `past`
-    /// says.
+    /// of key and hash `hashed`, goes. It goes to its group held, or made
+    /// while those held fit, so a grouping holds one at least. Past them it
+    /// goes as `past` says.
     fn place(&mut self, hashed: Hashed<'_>, (number, r): (u64, Option<usize>), work: &mut Work) -> Result<Placed> {
         if let Some(g) = self.held.find(hashed.0, hashed.1) {
             return Ok(Placed::Into(Target::Held(g)));
@@ -341,9 +340,10 @@ impl Groups {
         Ok(Placed::Into(Target::Held(self.held.make(hashed.0, hashed.1, number))))
     }
 
-    /// Where a row or piece of a group not held goes: nowhere till the
-    /// work area is split, if it may be and the groups held first fill
-    /// it; its group partly made, or none while those are full; else a row
+    /// Where a row or piece of a group not held goes. It goes nowhere till
+    /// the work area is split, if it may be and the groups held first fill
+    /// it. It goes to its group partly made, or none while those are full.
+    /// Else a row
     /// is to be written (`pending`), its partition found in `work`, and a
     /// piece passed on.
     fn past(&mut self, (hash, key): Hashed<'_>, (number, r): (u64, Option<usize>), work: &mut Work) -> Result<Placed> {
@@ -368,8 +368,8 @@ impl Groups {
         Ok(Placed::Into(Target::Partial(partial.make(hash, key, number))))
     }
 
-    /// Takes in `piece`, as `how` says: merged into its group, held or
-    /// partly made, made if new, in the order pieces come; those partly
+    /// Takes in `piece`, as `how` says, merged into its group, held or
+    /// partly made, made if new, in the order pieces come. Those partly
     /// made written in `work` once full.
     fn absorb(&mut self, piece: &Piece, how: Grouping<'_>, work: &mut Work) -> Result<()> {
         self.pieced = true;
@@ -380,7 +380,7 @@ impl Groups {
             self.make_room(placed, work)?;
             placed = self.place(hashed, (piece.first, None), work)?;
         }
-        // Groups not made partly: a piece of one not held goes on.
+        // Groups not made partly, so a piece of one not held goes on.
         if placed == Placed::Passed {
             self.key.clear();
             key.put(self.held.width(), &mut self.key);
@@ -398,16 +398,16 @@ impl Groups {
         table.merge_written(g, (piece.first, &piece.states))
     }
 
-    /// Makes room for what `placed` found none for: writes the groups
+    /// Makes room for what `placed` found none for. It writes the groups
     /// partly made (`Full`), or splits the work area (`Split`).
     fn make_room(&mut self, placed: Placed, work: &mut Work) -> Result<()> {
         if placed == Placed::Split { self.split(work) } else { self.flush(work) }
     }
 
     /// Splits the work area, once the groups held first fill it, if they
-    /// took `PARTIAL_GAIN` rows or pieces each, as keys that repeat do:
-    /// the later half of them written as pieces, their room for groups
-    /// partly made; else none is made partly, and rows past them written.
+    /// took `PARTIAL_GAIN` rows or pieces each, as keys that repeat do. The
+    /// later half of them is written as pieces, their room for groups
+    /// partly made. Else none is made partly, and rows past them written.
     fn split(&mut self, work: &mut Work) -> Result<()> {
         (self.splits, self.spilled) = (false, true);
         if self.held.taken < self.held.len().saturating_mul(PARTIAL_GAIN) {
@@ -424,7 +424,7 @@ impl Groups {
     }
 
     /// Writes the groups partly made as pieces, in `work`, each to the
-    /// partition of its key, and empties them; makes none partly from
+    /// partition of its key, and empties them. It makes none partly from
     /// then on if they took fewer than `PARTIAL_GAIN` rows or pieces each,
     /// as a piece is written in place of no more rows.
     fn flush(&mut self, work: &mut Work) -> Result<()> {
@@ -442,15 +442,16 @@ impl Groups {
     }
 
     /// The groups held, finished, each numbered by its first row, in that
-    /// order; where the rows or pieces of the others went, those partly
-    /// made written first, in `work`; and whether it still made groups
+    /// order. It gives where the rows or pieces of the others went, those
+    /// partly made written first, in `work`, and whether it still made groups
     /// partly, as what it wrote is grouped so.
     fn finished(mut self, work: &mut Work) -> Result<(Finished, Overflow, bool)> {
         self.flush(work)?;
         self.overflow.write_queued(&mut self.queued, work)?;
         let mut held = self.held.finished()?;
         // Groups made of pieces are made in the order pieces come, not of
-        // their first rows: put in that order, as the merge reads them.
+        // their first rows. They are put in that order, as the merge reads
+        // them.
         if self.pieced {
             held.sort_by_key(|g| g.0);
         }

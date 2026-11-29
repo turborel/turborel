@@ -32,10 +32,10 @@ fn rows(s: &Session, sql: &str) -> Vec<String> {
     out
 }
 
-/// Verifies: [DESIGN] RULES.md D821, D34: a range scan whose entries are
+/// Verifies: [DESIGN] RULES.md D821, D34. A range scan whose entries are
 /// compared with their rows as bytes finds each row of its keys once, in
 /// order and reversed, and none by an entry of a version its reader does
-/// not see: a key an update moved, committed after the reader's snapshot,
+/// not see. A key an update moved, committed after the reader's snapshot,
 /// finds its row under its old key alone, and once the reader sees the
 /// update, under its new key alone.
 #[test]

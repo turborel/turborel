@@ -1,13 +1,16 @@
 //! \[DESIGN\] Rows a statement holds past the operator that made them
-//! (RULES.md D38): a cursor's rows read at OPEN, or before its transaction
-//! changes a table it reads, and a SCROLL cursor's as it reads them; the
-//! object rows of a searched UPDATE or DELETE and the candidate rows of an
-//! INSERT, each chosen before any is changed; an updatable cursor's rows, in
-//! its order; what a data-changing statement did, and the checks of its
-//! constraints (`db/integrity/held.rs`). Held up to MEMORY.WORK_BYTES, as an
-//! operator's are, then written to runs of a spill area: a list that spills
-//! (`spill/list.rs`), read back in order, a run's pages given back as it is
-//! read, or by place, a segment at a time. A large object or an XML value
+//! (RULES.md D38). They are a cursor's rows read at OPEN, or before its
+//! transaction changes a table it reads, and a SCROLL cursor's as it reads
+//! them. They are the object rows of a searched UPDATE or DELETE and the
+//! candidate rows of an INSERT, each chosen before any is changed, an
+//! updatable cursor's rows, in its order, and what a data-changing
+//! statement did and the checks of its constraints
+//! (`db/integrity/held.rs`).
+//!
+//! They are held up to MEMORY.WORK_BYTES, as an operator's are, and then
+//! written to runs of a spill area, a list that spills (`spill/list.rs`).
+//! It is read back in order, a run's pages given back as it is read, or by
+//! place, a segment at a time. A large object or an XML value
 //! a spilled row holds kept apart is named by what keeps it, which the list
 //! holds while it is (`spill/named.rs`, D79).
 
@@ -18,7 +21,7 @@ use crate::storage::{Row, RowId};
 use crate::value::Value;
 use crate::value::types::TypeRegistry;
 
-/// What a list of `HeldRows` holds: an item and its record, its large
+/// What a list of `HeldRows` holds, an item and its record, its large
 /// objects and XML values kept apart named by what keeps them, which the
 /// list holds.
 pub trait Holdable: ListItem + Clone + Send + Sized + 'static {
@@ -76,7 +79,7 @@ impl ListItem for (RowId, Row, Row) {
     }
 }
 
-/// A row's id, its values, and its new values: an UPDATE's change.
+/// A row's id, its values, and its new values, which make an UPDATE's change.
 impl Holdable for (RowId, Row, Row) {
     fn record(&self, lobs: &SpilledLobs) -> Vec<u8> {
         let mut out = Vec::new();
@@ -112,7 +115,7 @@ impl Holdable for RowId {
     }
 }
 
-/// \[DESIGN\] Rows held, in the order added: up to a work area's bytes in
+/// \[DESIGN\] Rows held, in the order added, up to a work area's bytes in
 /// memory, the rest in runs of a spill area, with the sources of what they
 /// name.
 pub struct HeldRows<T: Holdable> {
@@ -120,7 +123,7 @@ pub struct HeldRows<T: Holdable> {
     types: TypeRegistry,
     lobs: SpilledLobs,
     /// The items of the spilled segment read last by place, and which it
-    /// is: a segment written is never changed.
+    /// is. A segment written is never changed.
     window: Option<(usize, Vec<T>)>,
 }
 
@@ -141,7 +144,7 @@ impl<T: Holdable> HeldRows<T> {
     ///
     /// # Errors
     ///
-    /// The spill area's, SQLCODE -918 if it cannot be reserved.
+    /// The spill area's, or SQLCODE -918 if it cannot be reserved.
     pub fn push(&mut self, item: T) -> Result<()> {
         let lobs = &self.lobs;
         self.list.push(item, &mut |t: &T| t.record(lobs))
@@ -157,13 +160,13 @@ impl<T: Holdable> HeldRows<T> {
         self.list.is_empty()
     }
 
-    /// Whether some are written to a spill area: the first are, once any
+    /// Whether some are written to a spill area. The first are, once any
     /// is.
     pub fn spilled(&self) -> bool {
         matches!(self.list.locate(0), Some(Located::Spilled { .. }))
     }
 
-    /// The `place`th, none past the last: from memory, or read back with
+    /// The `place`th, none past the last, from memory or read back with
     /// the rest of its segment, which is kept for the next.
     ///
     /// # Errors
@@ -183,8 +186,8 @@ impl<T: Holdable> HeldRows<T> {
         Ok(self.window.as_ref().and_then(|(_, items)| items.get(at)).cloned())
     }
 
-    /// Where its `place`th is: held, or in which spilled segment and where
-    /// there; none past the last. A reader of its own segments by place
+    /// Where its `place`th is, held or in which spilled segment and where
+    /// there, or none past the last. A reader of its own segments by place
     /// reads them so (`exec/window/reader.rs`).
     pub fn locate(&self, place: usize) -> Option<Located<'_, T>> {
         self.list.locate(place)
@@ -200,14 +203,14 @@ impl<T: Holdable> HeldRows<T> {
         self.list.segment(segment, &decode)
     }
 
-    /// Appends the items of `other` after its own, as they are: held, or in
+    /// Appends the items of `other` after its own, as they are, held or in
     /// their runs, the sources they name held with its own.
     pub fn append(&mut self, other: HeldRows<T>) {
         self.lobs.absorb(&other.lobs);
         self.list.append(other.list);
     }
 
-    /// Calls `each` with every one, in order, kept: a run read back a
+    /// Calls `each` with every one, in order, kept, a run read back a
     /// segment at a time.
     ///
     /// # Errors
@@ -218,8 +221,9 @@ impl<T: Holdable> HeldRows<T> {
         self.list.visit(&decode, each)
     }
 
-    /// Calls `each` with them all, in order, kept, a slice at a time: those
-    /// held as they are held, a run read back a segment at a time.
+    /// Calls `each` with them all, in order, kept, a slice at a time. Those
+    /// held are given as they are held, and a run is read back a segment at
+    /// a time.
     ///
     /// # Errors
     ///
@@ -240,7 +244,7 @@ impl<T: Holdable> IntoIterator for HeldRows<T> {
 }
 
 /// Rows held, given back in order, each segment's pages given back as it is
-/// read; a segment that cannot be read back, its error in its place.
+/// read. A segment that cannot be read back gives its error in its place.
 pub struct HeldIter<T: Holdable> {
     list: SpillList<T>,
     types: TypeRegistry,
@@ -267,6 +271,6 @@ impl<T: Holdable> Iterator for HeldIter<T> {
     }
 }
 
-// Unit tests: rows held, spilled and read back (RULES.md R-TEST-1).
+// Unit tests of rows held, spilled and read back (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

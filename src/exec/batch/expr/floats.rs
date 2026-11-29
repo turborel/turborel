@@ -1,18 +1,18 @@
-//! \[DESIGN\] Approximate arithmetic over vectors (RULES.md D362): of an
-//! approximate operand and a number, approximate [X3.135-1986 §5.9 SR5],
-//! each exact operand made its nearest `f64` as a row's evaluation makes
-//! it (`Decimal::to_f64`), then added, subtracted, multiplied or divided
-//! in `f64` as `value::arith` does. A divisor of 0, or a result not
+//! \[DESIGN\] Approximate arithmetic over vectors (RULES.md D362). An
+//! approximate operand and a number give an approximate number [X3.135-1986
+//! §5.9 SR5]. Each exact operand is made its nearest `f64` as a row's
+//! evaluation makes it (`Decimal::to_f64`), then added, subtracted, multiplied
+//! or divided in `f64` as `value::arith` does. A divisor of 0, or a result not
 //! finite, which a row's evaluation raises as an error of the range of
-//! approximate numbers [GR5], sets a flag of the batch, of a row not null,
-//! and gives none.
+//! approximate numbers [GR5], sets a flag of the batch, of a row not null, and
+//! gives none.
 
 use super::ints::{Exact, exact};
 use super::vector::{Vector, either};
 use crate::storage::{Column, Floats, Mask};
 use crate::value::{ArithOp, Decimal, Value};
 
-/// Approximate numbers of a vector, as `f64`s: a column's, one made of a
+/// Approximate numbers of a vector, as `f64`s, a column's, one made of a
 /// column of exact numbers, or a constant.
 pub(super) enum Approx<'v> {
     Column(&'v [f64], Option<&'v Mask>),
@@ -48,14 +48,14 @@ impl Approx<'_> {
     }
 }
 
-/// Whether `v` is approximate: a vector of approximate numbers or an
+/// Whether `v` is approximate, a vector of approximate numbers or an
 /// approximate constant.
 pub(super) fn is_approximate(v: &Vector<'_>) -> bool {
     matches!(v, Vector::Const(Value::Approx(_)) | Vector::Column(Column::Floats(_)) | Vector::Owned(Column::Floats(_)))
 }
 
-/// The numbers of `v` as `f64`s, if it is approximate or exact: an exact
-/// one's each made its nearest, as `Value::as_f64` makes it.
+/// The numbers of `v` as `f64`s, if it is approximate or exact. An exact
+/// one's are each made its nearest, as `Value::as_f64` makes it.
 pub(super) fn approx<'v>(v: &'v Vector<'_>) -> Option<Approx<'v>> {
     match v {
         Vector::Const(Value::Approx(f)) => Some(Approx::Const(*f)),
@@ -71,7 +71,7 @@ pub(super) fn approx<'v>(v: &'v Vector<'_>) -> Option<Approx<'v>> {
     }
 }
 
-/// `op` of `x` and `y`, `count` rows of each, in `f64`: none if a row
+/// `op` of `x` and `y`, `count` rows of each, in `f64`, or none if a row
 /// not null divides by 0 or gives a number not finite.
 pub(super) fn arith(op: ArithOp, (left, right): (&Approx<'_>, &Approx<'_>), count: usize) -> Option<Floats> {
     let apply = move |first: f64, second: f64| {

@@ -1,8 +1,8 @@
 //! [ISO/IEC 9075-2:2023 §7.15 GR6, §6.10 GR1e] A window's row pattern
 //! recognition (R020). Of each row of a partition, in order, its full
-//! frame is found as any frame is, its first row the row itself [SR14c];
-//! unless its skip indicator is set, its designated match is sought in the
-//! frame: from its first row, or of SEEK from each of its rows in turn
+//! frame is found as any frame is, its first row the row itself [SR14c].
+//! Unless its skip indicator is set, its designated match is sought in the
+//! frame, from its first row, or of SEEK from each of its rows in turn
 //! until one is found [GR6d iii 2 B]. The frame is then narrowed to the
 //! match's rows, emptied of no match or a skip indicator set [GR6d iii 2
 //! D], so every function over it reads only them, and the match's
@@ -26,11 +26,11 @@ use crate::spill::ListSpace;
 use crate::storage::Row;
 use crate::value::Value;
 
-/// [GR6d iii 2 E III] The rules SKIP TO breaks in a window: of no row
+/// [GR6d iii 2 E III] The rules SKIP TO breaks in a window, of no row
 /// mapped to its variable, and of its row the match's first.
 const SKIP_RULES: (&str, &str) = ("[ISO/IEC 9075-2:2023 §7.15 GR6d iii 2 E III 1]", "[ISO/IEC 9075-2:2023 §7.15 GR6d iii 2 E III 2, 3]");
 
-/// What a window's row pattern recognition reads with: the runner of its
+/// What a window's row pattern recognition reads with, the runner of its
 /// subqueries, the work area and the space a set function's values are
 /// kept in.
 pub(super) type Readers<'r> = (&'r dyn Subqueries, &'r Work, &'r ListSpace);
@@ -54,7 +54,7 @@ struct Group<'a> {
     /// [GR6d ii] The rows after the last current row and before this place
     /// have their skip indicators set.
     skipped: usize,
-    /// The current row's designated match, if any: the place of its first
+    /// The current row's designated match, if any, the place of its first
     /// row, its count of rows, and its measures' values.
     designated: Option<(usize, usize, Row)>,
 }
@@ -100,7 +100,7 @@ impl<'a> Matched<'a> {
     ///
     /// # Errors
     ///
-    /// The definitions' and measures' evaluations'; the search's;
+    /// The definitions' and measures' evaluations', the search's, or
     /// SQLSTATE 2202K or 2202L of SKIP TO [GR6d iii 2 E III].
     pub(super) fn designate(
         &mut self,
@@ -124,7 +124,7 @@ impl<'a> Matched<'a> {
     }
 
     /// The frame of the call numbered `call`, narrowed to its row's
-    /// designated match [GR6d iii 2 D]; none if it has no matching.
+    /// designated match [GR6d iii 2 D], or none if it has no matching.
     pub(super) fn frame(&self, call: usize) -> Option<Ranges> {
         let g = self.of.get(call).copied().flatten().and_then(|at| self.groups.get(at))?;
         let narrowed = g.designated.as_ref().filter(|(_, len, _)| *len > 0);
@@ -132,7 +132,7 @@ impl<'a> Matched<'a> {
     }
 
     /// [ISO/IEC 9075-2:2023 §6.10 GR1e] The `<window row pattern measure>`
-    /// numbered `k` of the call numbered `call`: the measure evaluated in
+    /// numbered `k` of the call numbered `call`, the measure evaluated in
     /// its row's designated match, null if it has none, its skip indicator
     /// set.
     pub(super) fn measure(&self, call: usize, k: usize) -> Value {
@@ -177,7 +177,7 @@ impl Group<'_> {
 }
 
 /// [GR6d iii 2 E] The place before which the rows after the current one
-/// have their skip indicators set by the match from `start`, `mapped`;
+/// have their skip indicators set by the match from `start`, `mapped`, or
 /// none of an empty match or of SKIP TO NEXT ROW.
 ///
 /// # Errors
@@ -196,7 +196,7 @@ fn skipped_to(reading: &Reading<'_>, start: usize, mapped: &[Mapped]) -> Result<
     Ok(Some(start.saturating_add(j)))
 }
 
-// Unit tests: frames narrowed to matches, skip indicators, SEEK
+// Unit tests of frames narrowed to matches, skip indicators, SEEK
 // (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

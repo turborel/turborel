@@ -1,12 +1,12 @@
-//! \[DESIGN\] RULES.md D31, D38, D364: a sort of a stream's batches, each
+//! \[DESIGN\] (RULES.md D31, D38, D364) A sort of a stream's batches, each
 //! holding every column of its rows (`batch::whole_width`), its rows made
 //! only as they are given or written. The batches are held as they come,
 //! counted by the bytes their vectors hold, each beside the places of its
 //! rows given. The rows are sorted by their normal keys, written of the
 //! vectors (`keyed.rs`), stably, so rows of equal keys keep the order they
-//! came in; or, if their keys have no normal form, as `prefix.rs` sorts
+//! came in, or, if their keys have no normal form, as `prefix.rs` sorts
 //! them. While the batches fit the work area, each row is made of the
-//! vectors as it is given; past it, each work area's worth is written as a
+//! vectors as it is given. Past it, each work area's worth is written as a
 //! run of chunks of vectors and keys (`chunk.rs`), each about a spill
 //! batch's bytes, and the runs merged as `sort.rs` merges them. A sort of
 //! rows past its work area writes them so too, each work area's worth a
@@ -30,18 +30,18 @@ use crate::logical::SortKey;
 use crate::spill::SpillRun;
 use crate::storage::{BATCH_ROWS, Batch, Cell, Column, Row};
 use crate::txn::{Stop, TxId};
-use crate::value::{Value, sort_cmp};
+use crate::value::{Value, compare_strings, sort_cmp};
 
-/// A sort's batches held, each beside its rows given; the places of its
-/// rows; and its kernels (`Held::parts`).
+/// A sort's batches held, each beside its rows given, the places of its
+/// rows, and its kernels (`Held::parts`).
 pub(super) type HeldParts = (Vec<(Batch, Vec<usize>)>, Vec<(u32, u32)>, Arc<dyn Kernels>);
 
 /// \[DESIGN\] The fewest and the most rows of a chunk of a run.
 const CHUNK_ROWS: (usize, usize) = (16, 1 << 16);
 
-/// \[DESIGN\] The bytes a row held takes beside its batch's: its place, and
-/// its normal key while it is sorted, about; a key's bytes are made only
-/// then, and short keys are the common case.
+/// \[DESIGN\] The bytes a row held takes beside its batch's, about, its
+/// place and its normal key while it is sorted. A key's bytes are made
+/// only then, and short keys are the common case.
 const HELD_ROW_BYTES: usize = 24;
 
 /// [X3.135-1986 §8.3 GR3b] The rows of `input`, a stream's batches each
@@ -69,9 +69,9 @@ pub(super) fn sorted(keys: &[SortKey], input: Batches, held: Held, work: &mut Wo
 
 /// \[DESIGN\] (RULES.md D380) The rows of `input`, a stream's batches each
 /// holding every column of its rows, `width` wide, sorted by `keys`, in a
-/// work area of `db`, for the statement of `tx`, given as batches: held in
-/// memory, gathered of the batches held (`out.rs`); past it, merged from
-/// its runs and made batches of their values.
+/// work area of `db`, for the statement of `tx`, given as batches. Held in
+/// memory, they are gathered of the batches held (`out.rs`). Past it, they
+/// are merged from its runs and made batches of their values.
 ///
 /// # Errors
 ///
@@ -91,7 +91,7 @@ pub(in crate::exec) fn sorted_out(keys: &[SortKey], input: Batches, width: usize
     }
 }
 
-/// A sort's rows once read: held in memory, or written as runs.
+/// A sort's rows once read, held in memory or written as runs.
 pub(super) enum Sorted {
     /// Held in memory.
     Held(Held),
@@ -127,7 +127,7 @@ pub(super) fn held_or_runs(keys: &[SortKey], input: Batches, mut held: Held, wor
 /// they came.
 #[derive(Default)]
 pub(super) struct Held {
-    /// The kernels its keys are written on; the portable ones if none.
+    /// The kernels its keys are written on, the portable ones if none.
     kernels: Option<Arc<dyn Kernels>>,
     batches: Vec<(Batch, Vec<usize>)>,
     /// The rows given.
@@ -178,8 +178,8 @@ impl Held {
         }))
     }
 
-    /// Its batches, each beside its rows given; the places of its rows, as
-    /// `places` gives them; and its kernels.
+    /// Its batches, each beside its rows given, the places of its rows, as
+    /// `places` gives them, and its kernels.
     pub(super) fn parts(self) -> HeldParts {
         let places = self.places();
         let kernels = self.kernels.unwrap_or_else(|| Arc::new(Portable));
@@ -240,7 +240,7 @@ impl Held {
                 width: m.layout.width,
                 bytes: &bytes,
             });
-            put_chunk(chunk_keys, &rows, &mut out, work.lobs());
+            put_chunk(chunk_keys, &rows, &mut out, work.lobs())?;
             run.push(&out)?;
             work.look()?;
         }
@@ -249,7 +249,7 @@ impl Held {
 }
 
 /// The rows a chunk of a run holds, of rows that hold `bytes` all told, so
-/// it holds about `batch` bytes: within `CHUNK_ROWS`.
+/// it holds about `batch` bytes, within `CHUNK_ROWS`.
 fn chunk_rows(bytes: usize, rows: usize, batch: usize) -> usize {
     let each = bytes.checked_div(rows).unwrap_or(1).max(1);
     batch.checked_div(each).unwrap_or(0).clamp(CHUNK_ROWS.0, CHUNK_ROWS.1)
@@ -277,8 +277,8 @@ pub(super) fn written_rows(keys: &[SortKey], rows: Vec<Row>, work: &mut Work, la
 
 /// The first `most` rows of `input`, a morsel's batches each holding every
 /// column of its rows, sorted by `keys` (RULES.md D364), made in order of
-/// those alone, its keys written on `kernels`: a run of a sort of many
-/// first rows run in parallel.
+/// those alone, its keys written on `kernels`. It is a run of a sort of
+/// many first rows run in parallel.
 ///
 /// # Errors
 ///
@@ -296,7 +296,7 @@ pub(in crate::exec) fn sorted_morsel(keys: &[SortKey], input: Batches, most: usi
 /// \[DESIGN\] (RULES.md D380) The rows of `input`, a morsel's batches each
 /// holding every column of its rows, sorted by `keys`, its keys written on
 /// `kernels`, as batches of up to `BATCH_ROWS` rows in order gathered of
-/// those held (`out.rs`): a run of a sort run in parallel, held as
+/// those held (`out.rs`). It is a run of a sort run in parallel, held as
 /// vectors, of no row made.
 ///
 /// # Errors
@@ -337,7 +337,7 @@ pub(super) fn row_of(batch: &Batch, r: usize) -> Row {
 
 /// [X3.135-1986 §8.3 GR3b; ISO/IEC 9075-2:2023 §10.10 GR1] The order of
 /// row `ra` of `a` and row `rb` of `b` under `keys`, as `compare_rows`
-/// orders the rows of their values: two character strings of a key by
+/// orders the rows of their values, two character strings of a key by
 /// octets as their octets order, where they lie (RULES.md D1185).
 pub(super) fn compare_cells(keys: &[SortKey], (a, ra): (&Batch, usize), (b, rb): (&Batch, usize)) -> Ordering {
     keys.iter()
@@ -372,8 +372,10 @@ fn text_of(cell: Cell<'_>) -> Option<&[u8]> {
 }
 
 /// The order of the values of cells `x` and `y`, as `sort_cmp` orders the
-/// values: integers of one scale by their units, values as they are read,
-/// others made.
+/// values. Integers of one scale compare by their units, and texts,
+/// numbers, datetimes and truth values of a vector as `compare` compares
+/// their values, none made. Values compare as they are read, and others
+/// made.
 fn cell_cmp(x: Cell<'_>, y: Cell<'_>) -> Ordering {
     match (x, y) {
         (Cell::Exact(units, scale), Cell::Exact(other, other_scale)) => {
@@ -383,6 +385,10 @@ fn cell_cmp(x: Cell<'_>, y: Cell<'_>) -> Ordering {
                 sort_cmp(&x.to_value(), &y.to_value())
             }
         }
+        (Cell::Text(s), Cell::Text(t)) => compare_strings(s, t),
+        (Cell::Approx(a), Cell::Approx(b)) => a.partial_cmp(&b).unwrap_or(Ordering::Equal),
+        (Cell::Datetime(a), Cell::Datetime(b)) => a.compare(&b).unwrap_or(Ordering::Equal),
+        (Cell::Bool(a), Cell::Bool(b)) => a.cmp(&b),
         (Cell::Value(v), Cell::Value(w)) => sort_cmp(v, w),
         (Cell::Exact(..) | Cell::Value(_) | Cell::Approx(_) | Cell::Text(_) | Cell::Datetime(_) | Cell::Bool(_) | Cell::Null, _) => {
             sort_cmp(&x.to_value(), &y.to_value())
@@ -390,7 +396,7 @@ fn cell_cmp(x: Cell<'_>, y: Cell<'_>) -> Ordering {
     }
 }
 
-// Unit tests: sorts of batches whose rows the integration tests do not
+// Unit tests of sorts of batches whose rows the integration tests do not
 // make (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
@@ -410,10 +416,10 @@ mod tests {
         Ok(made.iter().map(|r| r.iter().map(ToString::to_string).collect::<Vec<_>>().join(",")).collect())
     }
 
-    /// Verifies: [DESIGN] RULES.md D31 [X3.135-1986 §8.3 GR3b]: a key whose
+    /// Verifies: [DESIGN] (RULES.md D31) [X3.135-1986 §8.3 GR3b] a key whose
     /// values are not all of one kind sorts the rows by their values alone,
-    /// as `compare_rows` does, stably; exact numbers of two scales compare
-    /// by value; a key not among a batch's columns is refused with SQLCODE
+    /// as `compare_rows` does, stably. Exact numbers of two scales compare
+    /// by value. A key not among a batch's columns is refused with SQLCODE
     /// -910.
     #[test]
     fn rows_of_kinds_not_alike_sort_by_their_values() {
@@ -431,15 +437,23 @@ mod tests {
         assert_eq!(sorted_of(&missing, vec![], 0_usize), Ok(vec![]), "no row, none refused");
     }
 
-    /// Verifies: [DESIGN] RULES.md D31: cells compare as their values do:
-    /// integers of one scale by their units, of two by value; values in
-    /// place; texts padded; nulls as ORDER BY places them.
+    /// Verifies: [DESIGN] (RULES.md D31) cells compare as their values do,
+    /// integers of one scale by their units and of two by value, values in
+    /// place, texts padded, numbers, datetimes and truth values of vectors
+    /// as their values, and nulls as ORDER BY places them.
     #[test]
     fn cells_compare_as_their_values() {
+        let at =
+            |utc: i64| crate::value::Datetime { moment: crate::value::datetime::Moment::Date, utc, zone: 0, zoned: false, precision: 0 };
         let pairs = [
             (Cell::Exact(15_i64, 1_u32), Cell::Exact(2_i64, 0_u32)),
             (Cell::Exact(3_i64, 0_u32), Cell::Exact(2_i64, 0_u32)),
             (Cell::Text("a"), Cell::Text("a  ")),
+            (Cell::Text("b"), Cell::Text("a ")),
+            (Cell::Approx(1.0_f64), Cell::Approx(-2.5_f64)),
+            (Cell::Approx(f64::NAN), Cell::Approx(1.0_f64)),
+            (Cell::Bool(false), Cell::Bool(true)),
+            (Cell::Datetime(at(172_800_000_000)), Cell::Datetime(at(86_400_000_000))),
             (Cell::Approx(1.0_f64), Cell::Null),
             (Cell::Null, Cell::Exact(1_i64, 0_u32)),
         ];
@@ -450,12 +464,12 @@ mod tests {
         assert_eq!(cell_cmp(Cell::Value(&a), Cell::Value(&b)), Ordering::Greater);
     }
 
-    /// Verifies: [DESIGN] RULES.md D1185 [ISO/IEC 9075-2:2023 §4.3.2]:
+    /// Verifies: [DESIGN] (RULES.md D1185) [ISO/IEC 9075-2:2023 §4.3.2]
     /// under a key by octets two character strings compare by their
     /// octets where they lie, a text of a vector and a value alike, so
-    /// `'a'` is below `'a '` and above neither a tab after it nor itself;
-    /// under any other key they compare padded; a null is placed by the
-    /// key, and cells that are not both strings compare as they did.
+    /// `'a'` is below `'a '` and above neither a tab after it nor itself.
+    /// Under any other key they compare padded. A null is placed by the
+    /// key, and cells that are not both strings compare as their values do.
     ///
     /// MC/DC of `k.octets && both strings`: the key by octets of two
     /// strings, the padded key of the same, and the key by octets of a

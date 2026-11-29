@@ -1,14 +1,15 @@
 //! \[DESIGN\] (RULES.md D1151) A probe of a table built for a pipeline's
 //! morsels that makes its pairs a batch at a time, each as it is asked
 //! for. A row of a left batch matches every built row of its key, so the
-//! pairs of one batch are as many as its rows times their keys' rows:
-//! made all at once, as they were, a morsel whose keys each match
-//! thousands of built rows held millions of pairs before the first was
-//! read, outside any grant. A probe made a batch at a time holds one batch
+//! pairs of one batch are as many as its rows times their keys' rows.
+//! Made all at once, a morsel whose keys each match thousands of built
+//! rows would hold millions of pairs before the first was read, outside
+//! any grant. A probe made a batch at a time holds one batch
 //! of pairs and where it stopped, the row of the left batch it pairs and
 //! how many of its key's built rows it looked at, so what reads it holds
 //! what it keeps and the grant it is charged to sees it grow
-//! (`exec/parallel/charged.rs`). The pairs come in the order they did,
+//! (`exec/parallel/charged.rs`). The pairs come in the order of the rows
+//! and the built rows,
 //! the rows paired before an error first, then the error.
 
 use std::ops::Deref;
@@ -30,7 +31,7 @@ pub(in crate::exec) struct Probing<T> {
     hashes: KeyHashes,
     /// Of a table past the caches, the places in `given` of the rows whose
     /// keys its Bloom filter may hold, in order, and how many of them lie
-    /// before the row it pairs now (RULES.md D1087); none if it looks up
+    /// before the row it pairs now (RULES.md D1087), or none if it looks up
     /// every row.
     screened: Option<(Vec<u32>, usize)>,
     /// The places of the left's key vectors, and of the vectors its
@@ -53,7 +54,7 @@ pub(in crate::exec) struct Probing<T> {
 impl SharedTable {
     /// The probe of `table` by the rows of `batch` at `rows`, or all, its
     /// key columns at `left`, its batches holding the left's vectors at
-    /// `left_shown`, or all; of a LEFT join if `outer`, each row no built
+    /// `left_shown`, or all. Of a LEFT join if `outer`, each row no built
     /// row matches paired with none [ISO/IEC 9075:1992 §7.5 GR5b].
     pub(in crate::exec) fn probing<T: Deref<Target = SharedTable>>(
         table: T,
@@ -65,7 +66,7 @@ impl SharedTable {
     }
 
     /// The probe of `probing`, of the rows `kept`, if given, keeps alone
-    /// (RULES.md D1242): a row it does not keep is neither paired nor, of
+    /// (RULES.md D1242). A row it does not keep is neither paired nor, of
     /// a LEFT join, paired with none, as a probe in passes pairs it in
     /// another pass. Without `kept` the rows are hashed once, as ever.
     pub(in crate::exec) fn probing_kept<T: Deref<Target = SharedTable>>(
@@ -97,7 +98,7 @@ impl<T: Deref<Target = SharedTable>> Probing<T> {
                 return Ok(());
             }
             if self.outer && !self.any {
-                // No built row: its right columns null (RULES.md D1083).
+                // No built row, so its right columns are null (RULES.md D1083).
                 pairs.0.push(pick(r));
                 pairs.1.push(NO_ROW);
             }
@@ -107,11 +108,11 @@ impl<T: Deref<Target = SharedTable>> Probing<T> {
         Ok(())
     }
 
-    /// Pairs left row `r`, the one it pairs now, with the built rows its
-    /// key matches, from the first it has not looked at, into `pairs`:
-    /// whether it looked at them all, not stopped as `pairs` filled. A key
-    /// of one column of integers is compared in its units, and of a
-    /// direct table found by them (RULES.md D1083).
+    /// Pairs left row `r`, the one it pairs now, with the built rows its key
+    /// matches, from the first it has not looked at, into `pairs`. It returns
+    /// whether it looked at them all, not stopped as `pairs` filled. A key of
+    /// one column of integers is compared in its units, and of a direct table
+    /// found by them (RULES.md D1083).
     fn row_paired(&mut self, r: usize, pairs: &mut Pairs) -> Result<bool, SqlError> {
         let table = &*self.table;
         let units = table.unit_keys(&self.batch, &self.left);
@@ -150,7 +151,7 @@ impl<T: Deref<Target = SharedTable>> Probing<T> {
     }
 }
 
-/// Whether the row at place `at` of a probe may match a built row: of a
+/// Whether the row at place `at` of a probe may match a built row. Of a
 /// probe `screened`, whether its key's Bloom filter may hold it, so a row
 /// it cannot reads nothing of the table (RULES.md D1087).
 fn may_match(screened: &mut Option<(Vec<u32>, usize)>, at: usize) -> bool {
@@ -162,7 +163,7 @@ fn may_match(screened: &mut Option<(Vec<u32>, usize)>, at: usize) -> bool {
 }
 
 /// Adds the pair of left row `r` and built row `p` to `pairs`, the row
-/// then matched (`any`): whether they have room for more.
+/// then matched (`any`), and returns whether they have room for more.
 fn matched(any: &mut bool, (r, p): (usize, u32), pairs: &mut Pairs) -> bool {
     *any = true;
     pairs.0.push(pick(r));
@@ -196,7 +197,7 @@ impl<T: Deref<Target = SharedTable>> Iterator for Probing<T> {
     }
 }
 
-// Unit tests: a probe made a batch at a time (RULES.md R-TEST-1, R-TEST-8).
+// Unit tests of a probe made a batch at a time (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests {
     use super::super::SharedTable;
@@ -230,13 +231,13 @@ mod tests {
         (pairs, most)
     }
 
-    /// Verifies: [DESIGN] RULES.md D1151: a probe whose left rows each match
+    /// Verifies: [DESIGN] (RULES.md D1151) A probe whose left rows each match
     /// thousands of built rows gives their pairs in batches of at most
     /// `BATCH_ROWS`, a batch made as it is asked for, a key's rows taken up
-    /// where the batch before stopped, so the pairs come in the order the
-    /// left rows and the built rows give them, every one once; of a LEFT
-    /// join, a row no built row matches paired with nulls in its place;
-    /// of a direct table too (D601).
+    /// where the batch before stopped, so the pairs come in the order the left
+    /// rows and the built rows give them, every one once; of a LEFT join, a row
+    /// no built row matches paired with nulls in its place; of a direct table
+    /// too (D601).
     ///
     /// Decision: the left rows' matches pass a batch's end, or do not;
     /// a left row matches, or not; the table is hashed, or direct.

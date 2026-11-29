@@ -1,6 +1,6 @@
 //! \[DESIGN\] (RULES.md D1129) A grouping written out, to find the places
 //! a statement computes it alike. A grouping by hash is written with the
-//! plan below it, operator by operator: the tables read and the columns
+//! plan below it, operator by operator. That is the tables read and the columns
 //! read of each, the conditions, the expressions, the keys of the joins,
 //! the grouping columns and the set functions with their arguments.
 //! Costs, estimates and what EXPLAIN shows are left out, and so are the
@@ -9,25 +9,27 @@
 //!
 //! Two groupings written alike are the same operators of the same tables
 //! in the same order, so they give the same rows, read by one statement.
-//! Only a plan that gives the same rows each time it runs is written: of
+//! Only a plan that gives the same rows each time it runs is written, of
 //! scans of whole tables in no order, filters, projections, hash joins
 //! and groupings by hash of COUNT, SUM, AVG, MAX and MIN, whose
 //! expressions are of columns and constants by deterministic functions,
 //! with no subquery, outer reference, parameter, sequence or routine. A
 //! function is written by its name, which with its arguments' types
 //! names one function of a statement (RULES.md D74). Any other plan is
-//! not written, and is run in each place as before.
+//! not written, and is run in each place on its own.
 
-use std::fmt::Write;
+mod parts;
 
+use self::parts::{put_collation, put_cond, put_count, put_counts, put_exprs, put_set_function, put_values};
 use super::MAX_DEPTH;
+use crate::bytes::Put;
 use crate::logical::{AggCall, Cond, Expr};
 use crate::physical::Plan;
 
 /// `plan` written out, if it is a grouping by hash that can be shared,
 /// under the marks of a part run in parallel and of a counted operator.
-pub(super) fn grouping(plan: &Plan) -> Option<String> {
-    let mut out = String::new();
+pub(super) fn grouping(plan: &Plan) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
     let hashed = matches!(peeled(plan, 0), Some(Plan::Aggregate { streamed: false, .. }));
     hashed.then(|| plain(plan, &mut out, 0)).flatten().map(|()| out)
 }
@@ -48,7 +50,7 @@ fn peeled(plan: &Plan, depth: usize) -> Option<&Plan> {
 }
 
 /// The input of the grouping `plan` is, under its marks, to change in
-/// place: none of a plan that is no grouping by hash.
+/// place, or none of a plan that is no grouping by hash.
 pub(super) fn below(plan: &mut Plan, depth: usize) -> Option<&mut Plan> {
     if depth >= MAX_DEPTH {
         return None;
@@ -91,9 +93,9 @@ pub(super) fn below(plan: &mut Plan, depth: usize) -> Option<&mut Plan> {
     }
 }
 
-/// Writes `plan` to `out`: none of a plan not written, as the module
-/// says, `out` then of no use.
-fn plain(plan: &Plan, out: &mut String, depth: usize) -> Option<()> {
+/// Writes `plan` to `out`, or gives none of a plan not written, as the
+/// module says, and `out` is then of no use.
+fn plain(plan: &Plan, out: &mut Vec<u8>, depth: usize) -> Option<()> {
     if depth >= MAX_DEPTH {
         return None;
     }
@@ -105,48 +107,86 @@ fn plain(plan: &Plan, out: &mut String, depth: usize) -> Option<()> {
         return plain(&c.input, out, deeper);
     }
     if let Plan::SeqScan { table, columns, order, backward: false, most: None, located: false, .. } = plan {
-        return order.is_empty().then(|| write!(out, "scan({table:?} {columns:?})").ok()).flatten();
+        if !order.is_empty() {
+            return None;
+        }
+        out.put_u8(SCAN);
+        out.put_str(&table.auth);
+        out.put_str(&table.ident);
+        put_counts(out, columns);
+        return Some(());
     }
     if let Plan::Filter { cond, input, .. } = plan {
-        pure_cond(cond, 0).then(|| write!(out, "filter({cond:?} ").ok()).flatten()?;
-        return closed(input, out, deeper);
+        pure_cond(cond, 0).then_some(())?;
+        out.put_u8(FILTER);
+        put_cond(out, cond)?;
+        return plain(input, out, deeper);
     }
     if let Plan::Project { exprs, input, .. } = plan {
-        exprs.iter().all(|e| pure(e, 0)).then(|| write!(out, "project({exprs:?} ").ok()).flatten()?;
-        return closed(input, out, deeper);
+        exprs.iter().all(|e| pure(e, 0)).then_some(())?;
+        out.put_u8(PROJECT);
+        put_exprs(out, exprs)?;
+        return plain(input, out, deeper);
     }
     if let Plan::HashJoin { left, right, keys, .. } = plan {
-        write!(out, "join({keys:?} ").ok()?;
+        out.put_u8(JOIN);
+        put_count(out, keys.len());
+        for k in keys {
+            put_counts(out, &[k.left, k.right]);
+            out.put_u8(u8::from(k.nulls));
+        }
         plain(left, out, deeper)?;
-        out.push(' ');
-        return closed(right, out, deeper);
+        return plain(right, out, deeper);
     }
     // Any other operator is not written, so its plan is shared nowhere.
-    let Plan::Aggregate { groups, collations, aggs, seeds, input, streamed: false, .. } = plan else { return None };
-    write!(out, "group({groups:?} {collations:?} {seeds:?} ").ok()?;
-    aggs.iter().try_for_each(|a| set_function(a, out))?;
-    closed(input, out, deeper)
+    let Plan::Aggregate { input, streamed: false, .. } = plan else { return None };
+    put_group(plan, out)?;
+    plain(input, out, deeper)
 }
 
-/// Writes `plan`, then closes its operator's bracket.
-fn closed(plan: &Plan, out: &mut String, depth: usize) -> Option<()> {
-    plain(plan, out, depth)?;
-    out.push(')');
-    Some(())
+/// Writes the grouping by hash `plan` but for its input, or gives none of
+/// another plan or a set function not written.
+fn put_group(plan: &Plan, out: &mut Vec<u8>) -> Option<()> {
+    let Plan::Aggregate { groups, collations, aggs, seeds, streamed: false, .. } = plan else { return None };
+    out.put_u8(GROUP);
+    put_counts(out, groups);
+    put_count(out, collations.len());
+    for c in collations {
+        put_collation(out, c.as_ref());
+    }
+    put_count(out, seeds.len());
+    for seed in seeds {
+        put_values(out, seed);
+    }
+    put_count(out, aggs.len());
+    aggs.iter().try_for_each(|a| set_function(a, out))
 }
+
+/// The tags of the operators written, each before its parts and then its
+/// inputs. Each operator's inputs are of a fixed count, so the bytes of
+/// two plans written alike are of the same operators in the same order.
+const SCAN: u8 = 1;
+/// The tag of a filter.
+const FILTER: u8 = 2;
+/// The tag of a projection.
+const PROJECT: u8 = 3;
+/// The tag of a hash join.
+const JOIN: u8 = 4;
+/// The tag of a grouping by hash.
+const GROUP: u8 = 5;
 
 /// Writes the set function `a`, one of COUNT, SUM, AVG, MAX and MIN of a
-/// pure argument and filter: its name, argument, filter and result's
+/// pure argument and filter, with its name, argument, filter and result's
 /// type, not its label, which a place's own names make.
-fn set_function(a: &AggCall, out: &mut String) -> Option<()> {
+fn set_function(a: &AggCall, out: &mut Vec<u8>) -> Option<()> {
     let pure_parts = a.arg.as_ref().is_none_or(|e| pure(e, 0)) && a.filter.as_ref().is_none_or(|c| pure_cond(c, 0));
     if a.func.0.columnar().is_none() || a.distribution.is_some() || !pure_parts {
         return None;
     }
-    write!(out, "[{:?} {:?} {} {:?} {:?}]", a.func, a.arg, a.distinct, a.filter, a.result).ok()
+    put_set_function(out, a)
 }
 
-/// Whether `e` has one value of a row each time it is evaluated: of
+/// Whether `e` has one value of a row each time it is evaluated, so it is of
 /// columns and constants by deterministic functions, arithmetic, casts
 /// and CASE, with no subquery, outer reference, parameter, sequence,
 /// routine, domain's check or warning.

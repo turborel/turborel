@@ -1,7 +1,7 @@
-//! \[DESIGN\] (RULES.md D368) How a join's table places its rows: counted
-//! by slot, the counts summed into where each slot's rows end, each row
+//! \[DESIGN\] (RULES.md D368) How a join's table places its rows. They are
+//! counted by slot, the counts summed into where each slot's rows end, each row
 //! put after those of its slot put before it, in the order they come, so
-//! each slot's rows are in the order they were built; then each slot of
+//! each slot's rows are in the order they were built. Then each slot of
 //! more than `LINEAR` rows sorted by hash, stably, so the rows of one hash
 //! stay in that order.
 
@@ -19,7 +19,7 @@ pub(super) fn summed(ends: &mut [usize]) {
 
 /// The rows `built` gives, each with its hash, `count` of them, put in
 /// the places of their slots, `slot` of each hash, after the rows before
-/// them of that slot: the rows, and their hashes. `ends` says where each
+/// them of that slot. It gives the rows, and their hashes. `ends` says where each
 /// slot's rows end, after a first 0.
 pub(super) fn scattered(
     built: impl Iterator<Item = (usize, u64)>,

@@ -14,21 +14,21 @@
 //! pointer of a chained table. The rows of a slot are held next to each
 //! other in a vector of rows and one of their hashes, as Birler, Schmidt,
 //! Fent and Neumann (2024) hold an "unchained" table's, not chained one
-//! to the next: a probe reads them in order, not at random. A slot's rows
-//! are in the order they were built; a slot of more than `LINEAR` rows,
+//! to the next, so a probe reads them in order, not at random. A slot's
+//! rows are in the order they were built. A slot of more than `LINEAR` rows,
 //! of a key many rows share, is sorted by hash, stably, so a probe finds
 //! the rows of its hash by a binary search, those of one key in the order
 //! they were built either way, and a probe of a key no row has costs no
 //! walk of another key's many rows.
 //!
 //! \[DESIGN\] (RULES.md D601) A table of one key column of whole numbers
-//! dense in their span is direct instead (`direct.rs`): a probe gives it
+//! dense in their span is direct instead (`direct.rs`). A probe gives it
 //! its key's number, not a hash (`Hashing::direct`), and finds the rows of
 //! that number at its place in the span.
 //!
 //! \[DESIGN\] (RULES.md D1080) A table is held in parts, each the rows
-//! whose slots share their high bits, with a directory of its own: one
-//! part, if one thread built it, or `BUILD_PARTS`, each made by the
+//! whose slots share their high bits, with a directory of its own. There
+//! is one part, if one thread built it, or `BUILD_PARTS`, each made by the
 //! thread that took it (`parted.rs`). A probe finds its part by the high
 //! bits of its slot, then its slot within the part.
 
@@ -50,7 +50,7 @@ pub(in crate::exec) use parted::{BUILD_PARTS, BuiltPart, Parted, Parting};
 const TAG_SHIFT: u32 = 48;
 
 /// \[DESIGN\] The bits of a directory word that hold where its slot's rows
-/// end: those below its tags.
+/// end, those below its tags.
 const END_MASK: u64 = (1_u64 << TAG_SHIFT) - 1;
 
 /// \[DESIGN\] The low bits of a hash that pick its tag among 16.
@@ -61,14 +61,14 @@ const TAG_BITS: u64 = 15;
 const MIN_SLOTS: usize = 16;
 
 /// \[DESIGN\] (RULES.md D368) The most rows of a slot read one after
-/// another; a slot of more is sorted by hash and searched.
+/// another. A slot of more is sorted by hash and searched.
 pub(super) const LINEAR: usize = 8;
 
 /// The rows of a table whose slots share their high bits (RULES.md
-/// D1080): every row of a table one thread built.
+/// D1080), or every row of a table one thread built.
 #[derive(Debug, Default)]
 pub(in crate::exec) struct Part {
-    /// Of each slot, after a word of 0: its tags above where its rows end.
+    /// Of each slot, after a word of 0, its tags above where its rows end.
     directory: Vec<u64>,
     /// The built rows, those of each slot after the slot before's.
     rows: Vec<u32>,
@@ -102,7 +102,7 @@ impl Part {
 /// A hash join's built rows, found by their keys' hashes.
 #[derive(Debug, Default)]
 pub(in crate::exec) struct JoinTable {
-    /// Its parts, each the rows whose slots share their high bits: one,
+    /// Its parts, each the rows whose slots share their high bits, one
     /// or `BUILD_PARTS` (RULES.md D1080).
     parts: Vec<Part>,
     /// How far a hash is turned to give its slot.
@@ -130,7 +130,7 @@ impl JoinTable {
     }
 
     /// \[DESIGN\] (RULES.md D1080) The table of `parts`, each made as
-    /// `parting` parts its rows (`Parting::part`), in order; of a direct
+    /// `parting` parts its rows (`Parting::part`), in order. Of a direct
     /// table, the rows of a null key those of `runs`, in order.
     pub(in crate::exec) fn of_parts(parting: &Parting, parts: Vec<BuiltPart>, runs: &[Parted]) -> JoinTable {
         let (mut hashed, mut placed) = (Vec::new(), Vec::new());
@@ -154,14 +154,14 @@ impl JoinTable {
 
     /// \[DESIGN\] (RULES.md D601) The direct table of the rows whose keys'
     /// `numbers` are given, each the bits of its key's nearest `f64`
-    /// (`Hashing::direct`), but those `misses` marks; none unless they are
+    /// (`Hashing::direct`), but those `misses` marks. It is none unless they are
     /// whole numbers dense in their span (`direct.rs`).
     pub(in crate::exec) fn direct(numbers: &[u64], misses: &[bool]) -> Option<JoinTable> {
         direct::Dense::of(numbers, misses).map(|dense| JoinTable { dense: Some(Box::new(dense)), ..JoinTable::default() })
     }
 
     /// The table of the rows of one key column, the one of `places` of
-    /// `batch`, of whole numbers dense in their span, direct; none of
+    /// `batch`, of whole numbers dense in their span, direct. It is none of
     /// another, so it is hashed (RULES.md D601).
     ///
     /// # Errors
@@ -190,13 +190,14 @@ impl JoinTable {
     /// \[DESIGN\] (RULES.md D1083) Of a direct table, the rows of the key
     /// that is the whole number `key`, in the order built, as
     /// `candidates` gives them of that number's bits, no number made of
-    /// it; of a hashed table, none.
+    /// it. Of a hashed table they are none.
     pub(in crate::exec) fn rows_of(&self, key: i64) -> &[u32] {
         let Some(dense) = &self.dense else { return &[] };
         dense.rows_of(key)
     }
 
-    /// The bytes its hashed parts hold: their directories, rows and hashes.
+    /// The bytes its hashed parts hold, of their directories, rows and
+    /// hashes.
     pub(in crate::exec) fn bytes(&self) -> usize {
         let of =
             |p: &Part| p.directory.len().saturating_add(p.hashes.len()).saturating_mul(8).saturating_add(p.rows.len().saturating_mul(4));
@@ -209,13 +210,13 @@ impl JoinTable {
         self.dense.is_some()
     }
 
-    /// The slot of hash `h`: its high bits.
+    /// The slot of hash `h`, its high bits.
     fn slot(&self, h: u64) -> usize {
         usize::try_from(h.checked_shr(self.shift).unwrap_or(0)).unwrap_or(0)
     }
 
-    /// The numbers of the rows whose hash is `h`, in the order they were
-    /// built: those its key may match, compared then (`keys_equal`); of a
+    /// The numbers of the rows whose hash is `h`, in the order they were built.
+    /// They are those its key may match, compared then (`keys_equal`). Of a
     /// direct table, `h` the number of the key (RULES.md D601).
     pub(in crate::exec) fn candidates(&self, h: u64) -> Candidates<'_> {
         if let Some(dense) = &self.dense {
@@ -253,7 +254,7 @@ fn end_of(word: u64) -> usize {
 }
 
 /// The numbers of the built rows a probe's hash may match, in the order
-/// they were built: a slot's rows of that hash, or a run of a sorted
+/// they were built. They are a slot's rows of that hash, or a run of a sorted
 /// slot's.
 pub(in crate::exec) enum Candidates<'t> {
     /// Rows all of the hash.

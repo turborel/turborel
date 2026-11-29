@@ -66,7 +66,7 @@ fn shown(rows: Result<Vec<Row>>) -> Vec<String> {
 }
 
 /// What `sql` gives through the executor, and read direct, if its plan is
-/// a direct read: all its rows, or the first `limit`.
+/// a direct read, either all its rows or the first `limit`.
 fn both(s: &Session, sql: &str, limit: Option<usize>) -> (Vec<String>, Option<Vec<String>>) {
     let (st, plan) = planned(s, sql);
     let range = RangeRead::of(&plan, &st);
@@ -81,14 +81,14 @@ fn both(s: &Session, sql: &str, limit: Option<usize>) -> (Vec<String>, Option<Ve
     (shown(through), direct)
 }
 
-/// Verifies: [DESIGN] RULES.md D930: a plan of one range of an index is a
+/// Verifies: [DESIGN] RULES.md D930. A plan of one range of an index is a
 /// direct read, and gives the rows its plan gives through the executor,
-/// in their order: a range alone and reversed, bounded on its next
-/// column, filtered beside it, projected to columns, to one twice and to
-/// values computed, its first rows after an offset, sorted by a column
-/// the index does not order, and its set functions, DISTINCT and
-/// filtered ones among them, of many rows, of one and of none; and its
-/// first rows of values that could raise, read on to the range's end.
+/// in their order. That holds of a range alone and reversed, bounded on
+/// its next column, filtered beside it, projected to columns, to one twice
+/// and to values computed, its first rows after an offset, sorted by a
+/// column the index does not order, and its set functions, DISTINCT and
+/// filtered ones among them, of many rows, of one and of none. It holds of
+/// its first rows of values that could raise, read on to the range's end.
 #[test]
 fn a_range_of_an_index_is_read_as_its_plan_reads() {
     let (_db, a) = filled();
@@ -124,9 +124,9 @@ fn a_range_of_an_index_is_read_as_its_plan_reads() {
     assert_eq!(both(&a, queries[6], None).0, ["116"]);
 }
 
-/// Verifies: [DESIGN] RULES.md D930: a direct read asked for its first
+/// Verifies: [DESIGN] RULES.md D930. A direct read asked for its first
 /// rows reads no row past them, as the executor pulls no more, so an
-/// exception a later row would raise is not raised; asked for all, it
+/// exception a later row would raise is not raised. Asked for all, it
 /// raises that exception as the executor does (SQLSTATE 22012). FETCH
 /// FIRST over a projection that can raise reads its input to its end, and
 /// raises too [ISO/IEC 9075:1992 §3.3.4.4].
@@ -145,7 +145,7 @@ fn a_direct_read_raises_what_its_plan_raises_and_reads_no_further() {
     assert_eq!((direct.expect("read direct"), through.as_slice()), (through.clone(), ["error 22012".to_owned()].as_slice()));
 }
 
-/// Verifies: [DESIGN] RULES.md D930, D932: a plan that reads no index,
+/// Verifies: [DESIGN] RULES.md D930, D932. A plan that reads no index,
 /// removes duplicates, joins a table with no index or by part of a key,
 /// keeps a percentage or the peers of its last row, or whose condition or
 /// values read a subquery, is no direct read.
@@ -168,9 +168,9 @@ fn a_plan_of_another_shape_is_no_direct_read() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D930, D931: a direct read says whether its
+/// Verifies: [DESIGN] RULES.md D930, D931. A direct read says whether its
 /// plan can raise an exception, and whether it holds every row before it
-/// gives one, as a cursor of it is read at OPEN by; and it counts its
+/// gives one, as a cursor of it is read at OPEN by. It counts its
 /// search and entries for its index as the scan does (D522).
 #[test]
 fn a_direct_read_says_how_a_cursor_reads_it_and_counts_its_entries() {
@@ -199,7 +199,7 @@ fn a_direct_read_says_how_a_cursor_reads_it_and_counts_its_entries() {
     assert_eq!((after.0 - before.0, after.1 - before.1), (1, 50), "one search of fifty entries");
 }
 
-/// Verifies: [DESIGN] RULES.md D930: a plan kept is run as its direct
+/// Verifies: [DESIGN] RULES.md D930. A plan kept is run as its direct
 /// range read while EXECUTOR.POINT_OPERATIONS is on, and through the
 /// executor once it is off.
 #[test]
@@ -214,9 +214,9 @@ fn point_operations_off_run_a_kept_range_through_the_executor() {
     assert!(off_kept.range(&off).is_none());
 }
 
-/// Verifies: [DESIGN] RULES.md D932: an inner join that probes a whole
+/// Verifies: [DESIGN] RULES.md D932. An inner join that probes a whole
 /// unique key for each row of a range, or of one row, is a direct read,
-/// and gives the rows its plan gives through the executor: the pairs
+/// and gives the rows its plan gives through the executor, which are the pairs
 /// projected, filtered by the rest of the condition, counted, a left row
 /// with a null for the key pairing with none.
 #[test]
@@ -240,10 +240,10 @@ fn a_join_by_a_whole_unique_key_is_read_as_its_plan_reads() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1040: an inner join that probes every
+/// Verifies: [DESIGN] RULES.md D1040. An inner join that probes every
 /// column of an index that is not unique pairs a left row with each row
 /// of its key, so it is no direct read, which stops at a key's first
-/// row, and is the executor's; the same join by a unique index of the
+/// row, and is the executor's. The same join by a unique index of the
 /// same column is one.
 #[test]
 fn a_join_by_a_whole_key_not_unique_pairs_every_row_of_the_key() {
@@ -273,7 +273,7 @@ fn a_join_by_a_whole_key_not_unique_pairs_every_row_of_the_key() {
     assert_eq!((by_unique.expect("read direct"), by_executor.len()), (by_executor.clone(), 4));
 }
 
-/// Verifies: [DESIGN] RULES.md D932: a left row with a null for a column
+/// Verifies: [DESIGN] RULES.md D932. A left row with a null for a column
 /// of the key probes nothing, as in the join, so the probed index counts
 /// a search for each left row with a value alone.
 #[test]
@@ -294,10 +294,10 @@ fn a_null_key_of_a_direct_join_reads_nothing() {
     assert_eq!((after.0 - before.0, after.1 - before.1), (103, 103), "a search and an entry for each of the 103 rows not null");
 }
 
-/// Verifies: [DESIGN] RULES.md D930: a direct read that groups, or keeps
+/// Verifies: [DESIGN] RULES.md D930. A direct read that groups, or keeps
 /// the first rows of a sort, holds no more than its bound of rows. A
 /// range longer than that reads nothing direct and is the executor's, as
-/// are the plan's runs after it; a whole sort gives its rows to the
+/// are the plan's runs after it. A whole sort gives its rows to the
 /// executor's sorter as it reads them, however many.
 #[test]
 fn a_range_longer_than_a_direct_read_holds_is_left_to_the_executor() {
@@ -322,18 +322,19 @@ fn a_range_longer_than_a_direct_read_holds_is_left_to_the_executor() {
     assert_eq!(read("SELECT K, G FROM B WHERE W = 1 AND K < 1100 ORDER BY G DESC, K"), (Some(1100), Some(1100)), "a whole sort");
 }
 
-/// `plan` with its numbers taken out: the operators, paths and columns.
+/// `plan` with its numbers taken out, leaving the operators, paths and
+/// columns.
 fn shape(plan: &Plan) -> String {
     format!("{plan:?}").chars().filter(|c| !c.is_ascii_digit()).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D1233: an index-only read is priced by the
+/// Verifies: [DESIGN] RULES.md D1233. An index-only read is priced by the
 /// share of its table's rows every reader sees once collection and the
-/// horizon pass the writes made, so a range of T's key read for columns of
+/// horizon pass the writes made. So a range of T's key read for columns of
 /// the key alone is planned as an index-only read just after every zone of
-/// T is written, before the maintenance thread settles one again, as once
-/// it has; priced by the zones settled then, its rows were fetched and the
-/// table scanned instead.
+/// T is written, before the maintenance thread settles one again, as it is
+/// once it has. Priced by the zones settled at that moment, its rows would
+/// be fetched and the table scanned instead.
 #[test]
 fn an_index_only_read_is_planned_alike_just_after_a_write() {
     let (db, a) = filled();

@@ -1,13 +1,13 @@
 //! \[DESIGN\] (RULES.md D361) Which columns of a stream's scans are given
 //! late, and where they are decoded. A column is late if no operator of
 //! the stream reads it before the stream is read whole, and an operator
-//! that drops rows lies between it and that read: a filter, or an inner
+//! that drops rows lies between it and that read, a filter or an inner
 //! hash join of whose left operand it is. Such a column is carried as the
 //! places of its rows (`storage::Late`), passed through a projection of
 //! columns and gathered through the join as places, and decoded as the
 //! stream is read (`resolved`), of the rows kept alone. A column read on
 //! the way, by a condition, a join's keys or a projection's expressions,
-//! is decoded as before, and so is every column of a stream with no
+//! is decoded as the scan gives it, and so is every column of a stream with no
 //! operator that drops rows, as Abadi, Myers, DeWitt and Madden (ICDE
 //! 2007) find early materialization faster where most rows are kept.
 //!
@@ -43,7 +43,7 @@ pub(in crate::exec) type Bound = Option<(usize, Arc<Threshold>)>;
 
 /// \[DESIGN\] (RULES.md D361) What the operators above a subtree of a
 /// stream leave of its rows' columns unread before the stream is read
-/// whole, and whether one of them drops rows; and the runtime filters a
+/// whole, whether one of them drops rows, and the runtime filters a
 /// hash join above tells it (RULES.md D369, `runtime.rs`).
 #[derive(Debug, Clone, Default)]
 pub(in crate::exec) struct Deferred {
@@ -69,15 +69,15 @@ pub(in crate::exec) struct Deferred {
 }
 
 impl Deferred {
-    /// Of a stream read whole, its rows `width` columns wide: no column read
+    /// Of a stream read whole, its rows `width` columns wide, no column read
     /// yet, no row dropped.
     pub(in crate::exec) fn all(width: usize) -> Deferred {
         Deferred { reduced: false, unread: (0..width).collect(), ..Deferred::default() }
     }
 
     /// \[DESIGN\] (RULES.md D379, D380) Of a sort's input of which only the
-    /// first rows are asked for, `keys` the columns its keys read: those
-    /// read, rows dropped, as the sort keeps those rows alone; and the
+    /// first rows are asked for, `keys` the columns its keys read. Those are
+    /// read, rows dropped, as the sort keeps those rows alone, and the
     /// bound of its first key, `bound`, told the scan if given.
     pub(in crate::exec) fn topped(&self, keys: &[usize], bound: Bound) -> Deferred {
         Deferred { reduced: true, unread: without(&self.unread, keys), bound, ..Deferred::default() }
@@ -101,7 +101,7 @@ impl Deferred {
         self.bound.as_ref().map(|(column, threshold)| Conjunct::Dynamic { column: *column, threshold: Arc::clone(threshold) })
     }
 
-    /// Of a filter's input, `cond` the filter's condition: the columns it
+    /// Of a filter's input, `cond` the filter's condition. The columns it
     /// reads read, rows dropped, a bound kept unless it can raise. A
     /// condition with a subquery is judged of rows made of every column,
     /// so it reads them all.
@@ -114,22 +114,23 @@ impl Deferred {
         // A condition that can raise sees every row, so no group is passed
         // over under it.
         let bound = self.bound.clone().filter(|_| !cond.can_raise());
-        // A column the condition reads the text of is measured no more (RULES.md D1267).
+        // A column the condition reads the text of is not measured (RULES.md
+        // D1267).
         let measured = without(&self.measured, &read_as_text(&[], &[cond]));
         Deferred { reduced: true, unread: without(&self.unread, &read), bound, measured, ..Deferred::default() }
     }
 
     /// \[DESIGN\] (RULES.md D1063) Of the input of runtime filters judged
-    /// of its batches, `columns` those they judge: those read, rows
+    /// of its batches, `columns` those they judge. Those are read, rows
     /// dropped, as a filter keeps only rows its join may match, so the
     /// columns no step reads before are decoded of those rows alone.
     pub(in crate::exec) fn judged(&self, columns: &[usize]) -> Deferred {
         Deferred { reduced: true, unread: without(&self.unread, columns), bound: self.bound.clone(), ..Deferred::default() }
     }
 
-    /// Of a projection's input, `exprs` its expressions: a column one of
-    /// them is, left unread if the projection's column is, as it is moved
-    /// (`stream::pick`); every column any other reads read. A projection
+    /// Of a projection's input, `exprs` its expressions. A column one of
+    /// them is is left unread if the projection's column is, as it is moved
+    /// (`stream::pick`). Every column any other reads is read. A projection
     /// not of columns alone reads every column of a batch a filter kept
     /// rows of (`project::computed`), so reads them all.
     pub(in crate::exec) fn projected(&self, exprs: &[Expr]) -> Deferred {
@@ -149,7 +150,7 @@ impl Deferred {
         let Some(moved) = moved else {
             // Every column is read, but the bound still reaches the scan,
             // by the column it is of, under expressions that raise
-            // nothing: a group the bound passes over holds no row of the
+            // nothing. A group the bound passes over holds no row of the
             // first, so none whose expression the sort would see (RULES.md
             // D1183, a sort key made beside its rows' columns).
             let quiet = !exprs.iter().any(Expr::can_raise);
@@ -172,8 +173,9 @@ impl Deferred {
         // The bound's column moved to the column it is of.
         let bound = self.bound.as_ref().and_then(|(at, t)| moved.get(*at).copied().flatten().map(|c| (c, Arc::clone(t))));
         // A projection of columns gives its input's rows in their order,
-        // so what may come in any order of it may of its input (RULES.md D1221).
-        // A column moved to one measured is measured, unless another is made of it.
+        // so what may come in any order of it may of its input (RULES.md
+        // D1221). A column moved to one measured is measured, unless another
+        // is made of it.
         let mut measured: Vec<usize> = self.measured.iter().filter_map(|&n| moved.get(n).copied().flatten()).collect();
         measured.sort_unstable();
         measured.dedup();
@@ -184,7 +186,7 @@ impl Deferred {
     }
 
     /// Of an inner hash join's left operand, `width` columns wide, `keys`
-    /// the join's: its columns the join's rows leave unread, but its keys,
+    /// the join's. Its columns the join's rows leave unread, but its keys,
     /// rows dropped, as a join keeps the rows that match alone.
     pub(in crate::exec) fn left_of(&self, keys: &[JoinKey], width: usize) -> Deferred {
         let read: Vec<usize> = keys.iter().map(|k| k.left).collect();
@@ -215,12 +217,12 @@ impl Deferred {
     }
 
     /// \[DESIGN\] (RULES.md D1267) The columns of a scan of `columns` it
-    /// asks for measured: those whose text none above reads.
+    /// asks for measured, those whose text none above reads.
     pub(in crate::exec) fn measured_of(&self, columns: &[usize]) -> Vec<usize> {
         columns.iter().copied().filter(|c| self.measured.binary_search(c).is_ok()).collect()
     }
 
-    /// The columns of a scan of `columns` it gives late: those left unread,
+    /// The columns of a scan of `columns` it gives late, those left unread,
     /// if an operator above drops rows.
     pub(in crate::exec) fn late_of(&self, columns: &[usize]) -> Vec<usize> {
         if !self.reduced {
@@ -245,7 +247,7 @@ fn measured_compared(cond: &Cond) -> Option<usize> {
     compared_unpadded(cond).filter(|(_, _, octets)| octets.is_empty()).map(|(column, ..)| column)
 }
 
-/// Adds to `out` every column `e` reads the text of: every column it
+/// Adds to `out` every column `e` reads the text of, every column it
 /// refers to but as the operand of OCTET_LENGTH.
 fn expr_texts(e: &Expr, out: &mut Vec<usize>) {
     if measured_operand(e).is_some() {
@@ -257,7 +259,7 @@ fn expr_texts(e: &Expr, out: &mut Vec<usize>) {
     e.for_each_child(&mut |child| expr_texts(child, out));
 }
 
-/// As `expr_texts`, of a condition: of each conjunct, every column it
+/// As `expr_texts`, of a condition, of each conjunct every column it
 /// refers to, but that of a comparison unpadded with the empty string.
 fn cond_texts(cond: &Cond, out: &mut Vec<usize>) {
     if let Cond::And(a, b) = cond {
@@ -269,7 +271,7 @@ fn cond_texts(cond: &Cond, out: &mut Vec<usize>) {
 }
 
 /// \[DESIGN\] (RULES.md D1267) The columns `exprs` and `conds` read the
-/// text of, ascending: every column they refer to, but one read only as
+/// text of, ascending. That is every column they refer to, but one read only as
 /// the operand of OCTET_LENGTH or in a conjunct that compares it
 /// unpadded with the empty string.
 pub(in crate::exec) fn read_as_text(exprs: &[&Expr], conds: &[&Cond]) -> Vec<usize> {
@@ -301,7 +303,7 @@ fn measured_in(exprs: &[&Expr]) -> Vec<usize> {
 }
 
 /// \[DESIGN\] (RULES.md D1267) The columns a grouping by `groups`
-/// computing `aggs` reads the text of, ascending: its grouping columns
+/// computing `aggs` reads the text of, ascending, its grouping columns
 /// and those its set functions' expressions read as text
 /// (`read_as_text`).
 pub(in crate::exec) fn grouping_texts(groups: &[usize], aggs: &[AggCall]) -> Vec<usize> {
@@ -320,8 +322,8 @@ fn without(columns: &[usize], read: &[usize]) -> Vec<usize> {
 
 /// \[DESIGN\] (RULES.md D361) `batches`, each of its late columns decoded
 /// of the rows kept of it alone (`Batch::resolve`), as the stream is read
-/// whole: by a grouping, a sort, a projection, a set operation or the rows
-/// made of it; gathered on `kernels` (RULES.md D570).
+/// whole by a grouping, a sort, a projection, a set operation or the rows
+/// made of it, gathered on `kernels` (RULES.md D570).
 pub(in crate::exec) fn resolved(batches: Batches, kernels: Arc<dyn crate::kernels::Kernels>) -> Batches {
     Box::new(batches.map(move |kept| {
         let (mut batch, rows) = kept?;
@@ -347,7 +349,7 @@ pub(super) fn opened_measuring(plan: Plan, (db, tx): (&Db, TxId), read: &[usize]
     Ok(Stream { batches: resolved(batches, crate::db::kernels::chosen(db)), columns })
 }
 
-// Unit tests: the bound a top-N tells its scan, moved by projections and
+// Unit tests of the bound a top-N tells its scan, moved by projections and
 // dropped where rows are not its own (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

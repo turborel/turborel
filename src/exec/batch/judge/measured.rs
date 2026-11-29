@@ -56,13 +56,12 @@ mod tests {
         }
     }
 
-    /// Verifies: [ISO/IEC 9075-2:2023 §4.3.2] RULES.md D1267: a
-    /// comparison unpadded with the empty string keeps of a measured
-    /// column the rows whose length compares so with 0, for each
-    /// operator, a null never, of every row and of the rows given; a
-    /// comparison with another constant, a conjunct of another kind and
-    /// a late column not measured give none, for the filter to read the
-    /// values. MC/DC: the empty constant against another; measured
+    /// Verifies: [ISO/IEC 9075-2:2023 §4.3.2] (RULES.md D1267) A comparison
+    /// unpadded with the empty string keeps of a measured column the rows whose
+    /// length compares so with 0, for each operator, a null never, of every row
+    /// and of the rows given; a comparison with another constant, a conjunct of
+    /// another kind and a late column not measured give none, for the filter to
+    /// read the values. MC/DC: the empty constant against another; measured
     /// against not.
     #[test]
     fn the_empty_string_is_compared_by_lengths_alone() {

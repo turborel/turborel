@@ -9,7 +9,7 @@
 
 use crate::spatial::Bounds;
 
-/// The grid: the inner boundaries of its columns and of its rows.
+/// The grid, the inner boundaries of its columns and of its rows.
 pub(super) struct Grid {
     xs: Vec<f64>,
     ys: Vec<f64>,
@@ -52,7 +52,7 @@ impl Grid {
     }
 
     /// Whether the pair of envelopes `a` and `b`, which meet, is kept in
-    /// cell `cell`: the cell of its reference point.
+    /// cell `cell`, the cell of its reference point.
     pub(super) fn owns(&self, cell: usize, a: Bounds, b: Bounds) -> bool {
         let ([ax, ay], [bx, by]) = (a.lower(), b.lower());
         self.cell([ax.max(bx), ay.max(by)]) == cell
@@ -73,8 +73,8 @@ mod tests {
         Bounds::new([x, y], [x + side, y + side]).unwrap()
     }
 
-    /// Verifies: [DESIGN] D138: a grid of at most the cells asked over a
-    /// hull writes a shape to every cell it spans, edge cells taking what
+    /// Verifies: [DESIGN] (RULES.md D138) a grid of at most the cells asked
+    /// over a hull writes a shape to every cell it spans, edge cells taking what
     /// lies beyond the hull, and each meeting pair is owned by exactly one
     /// cell both shapes were written to.
     #[test]

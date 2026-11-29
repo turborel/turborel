@@ -15,9 +15,10 @@
 //! are that scan's. What it needs of its index's definition is found once,
 //! as its plan is kept, for a plan is kept for one generation of the
 //! definitions. An index, a probe or a scan it does not fit is left to
-//! the executor: an index by a sort key, an expression or a projection of
-//! its keys, a global one, a probe whose keys must each be checked, a scan
-//! that decides a condition of its own or follows each row with its id.
+//! the executor. That is an index by a sort key, an expression or a
+//! projection of its keys, a global one, a probe whose keys must each be
+//! checked, and a scan that decides a condition of its own or follows each
+//! row with its id.
 
 use std::sync::Arc;
 
@@ -44,8 +45,8 @@ pub(super) struct Scan {
     reverse: bool,
     /// The index's key, of its columns as they are.
     shape: KeyShape,
-    /// The columns read of each row: those the statement reads and the
-    /// key's, in order, each once (`entries::Reading::of`).
+    /// The columns read of each row, which are those the statement reads
+    /// and the key's, in order, each once (`entries::Reading::of`).
     fetched: Vec<usize>,
     /// Where each key column's value is among those read.
     key: Vec<usize>,
@@ -55,9 +56,9 @@ pub(super) struct Scan {
     covering: bool,
 }
 
-/// What a range read keeps from one run to the next: what its table keeps
-/// from read to read, the row its columns are read into, the row lent,
-/// as wide as the table, and the key made of a row to compare.
+/// What a range read keeps from one run to the next. That is what its
+/// table keeps from read to read, the row its columns are read into, the
+/// row lent, as wide as the table, and the key made of a row to compare.
 #[derive(Default)]
 pub(super) struct Held {
     near: Near,
@@ -119,13 +120,13 @@ impl Scan {
     }
 
     /// Lends `each` every row `at`'s transaction sees in the range, in the
-    /// index's order or reversed, until it wants no more: or says it read
+    /// index's order or reversed, until it wants no more, or says it read
     /// nothing, for a probe or an index it is not read direct by.
     ///
     /// # Errors
     ///
     /// As the index scan, for a value not of its slot's type, the engine's
-    /// refusal of the read (SQLCODE -911), a failed read or a cancel; and
+    /// refusal of the read (SQLCODE -911), a failed read or a cancel, and
     /// `each`'s.
     pub(super) fn run(&self, at: &At<'_>, held: &mut Held, each: Each<'_>) -> Result<Ran> {
         let (st, tx) = (at.st, at.tx);
@@ -162,7 +163,7 @@ fn looked(stop: Option<&Stop>) -> Result<()> {
     stop.map_or(Ok(()), Stop::check)
 }
 
-/// One run of a range read: its table, its index, and what it counts.
+/// One run of a range read, with its table, its index, and what it counts.
 struct Reading<'s> {
     scan: &'s Scan,
     st: &'s State,
@@ -195,14 +196,14 @@ impl Reading<'_> {
     }
 
     /// Reads the row of `entry` into the row lent, if its transaction
-    /// sees a version with the entry's key: whether it does. As
+    /// sees a version with the entry's key, and returns whether it does. As
     /// `entries::entry_row`, a covering read of a row every reader sees is
     /// made of the entry's key.
     fn row(&mut self, entry: &EncodedEntry<'_>) -> Result<bool> {
         let scan = self.scan;
         self.counts[0] = self.counts[0].saturating_add(1);
         let Held { near, listed, wide, key, .. } = &mut *self.held;
-        // A reader that took the row lent leaves none: another is made.
+        // A reader that took the row lent leaves none, so another is made.
         if wide.len() != scan.width {
             wide.clear();
             wide.resize(scan.width, Value::Null);
@@ -220,7 +221,7 @@ impl Reading<'_> {
             return Ok(false);
         }
         self.counts[1] = self.counts[1].saturating_add(1);
-        // As `entries::fetch_encoded`: equal bytes are of equal values,
+        // As `entries::fetch_encoded`, equal bytes are of equal values,
         // and bytes not equal are decoded and compared as values.
         key.clear();
         encode_columns(listed, &scan.key, entry.types, key)?;
@@ -231,7 +232,8 @@ impl Reading<'_> {
     }
 }
 
-/// Puts each of `values` in `wide` at its column of `columns`: true.
+/// Puts each of `values` in `wide` at its column of `columns`, and
+/// returns true.
 fn placed_in(wide: &mut Row, columns: &[usize], values: impl IntoIterator<Item = Value>) -> bool {
     for (&column, value) in columns.iter().zip(values) {
         if let Some(slot) = wide.get_mut(column) {

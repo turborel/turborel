@@ -1,17 +1,18 @@
-//! \[DESIGN\] A range join's sorted rows (RULES.md D580): of each right row
-//! held, its equality keys' values and its sorted value, the rows sorted
-//! by them, so the rows of one key are together, each key's in the order
-//! of the sorted value; and the tree of its pruning value, if it has one.
+//! \[DESIGN\] A range join's sorted rows (RULES.md D580). They hold, of each
+//! right row held, its equality keys' values and its sorted value, the
+//! rows sorted by them, so the rows of one key are together, each key's in
+//! the order of the sorted value. They hold the tree of its pruning value
+//! too, if it has one.
 //! A left row finds its key's rows, then the rows between its bounds, by
 //! halving, then of them those its pruning comparison holds of.
 //!
 //! A row with a null among these values matches no left row, as a
 //! comparison with a null is not True [X3.135-1986 §5.11 GR2], and is not
-//! held; neither is one whose value is not equal to itself. The values are
+//! held. Neither is one whose value is not equal to itself. The values are
 //! ordered by the comparison `value::compare` makes of them, the one the
 //! condition's comparisons judge by, of kinds whose values it orders
 //! wholly. Of any other kind, or of values of kinds that do not compare,
-//! no sorted rows are made, and every pair is judged instead; a left row
+//! no sorted rows are made, and every pair is judged instead. A left row
 //! whose values do not compare with them judges every row of its key.
 
 use std::cmp::Ordering;
@@ -40,7 +41,7 @@ pub(super) struct Index {
     tree: Option<Tree>,
 }
 
-/// The values a right row is sorted and pruned by: its keys', its sorted
+/// The values a right row is sorted and pruned by, its keys', its sorted
 /// value and its pruning value.
 struct Held {
     equal: Vec<Value>,
@@ -50,7 +51,8 @@ struct Held {
 }
 
 /// Whether `v` is of a kind whose values `compare` orders wholly, and equal
-/// to itself: a number, a string, a truth value, a datetime or an interval.
+/// to itself. The kinds are a number, a character or binary string, a
+/// truth value, a datetime and an interval.
 fn orderable(v: &Value) -> bool {
     let kind = matches!(
         v,
@@ -68,8 +70,8 @@ fn orderable(v: &Value) -> bool {
 
 impl Index {
     /// The sorted rows of `rows` by `spec`, its values computed by
-    /// `runner`; none if a value is of a kind not ordered wholly or two do
-    /// not compare.
+    /// `runner`, or none if a value is of a kind not ordered wholly or two
+    /// do not compare.
     ///
     /// # Errors
     ///
@@ -97,7 +99,7 @@ impl Index {
         Ok(Self::made(rows, &held, spec))
     }
 
-    /// The sorted rows of what `held` holds of `rows`; none if two values
+    /// The sorted rows of what `held` holds of `rows`, or none if two values
     /// do not compare.
     fn made(rows: Arc<Vec<Row>>, held: &Held, spec: &Spec) -> Option<Index> {
         let keys = spec.keys.len();
@@ -134,8 +136,8 @@ impl Index {
         self.equal.get(i.saturating_mul(self.keys)..i.saturating_mul(self.keys).saturating_add(self.keys))
     }
 
-    /// The places of the rows `left` may match, sorted, onto `out`: those
-    /// the search finds, or, if a value of `left` does not compare with
+    /// The places of the rows `left` may match, sorted, onto `out`. They are
+    /// those the search finds, or, if a value of `left` does not compare with
     /// the rows', every row of its key.
     ///
     /// # Errors
@@ -165,7 +167,7 @@ impl Index {
     }
 
     /// The places of the rows of `run` between `probe`'s bounds whose
-    /// pruning value holds, onto `out`; none if a value does not compare.
+    /// pruning value holds, onto `out`, or none if a value does not compare.
     fn found(&self, run: std::ops::Range<usize>, probe: &Probe, out: &mut Vec<usize>) -> Option<()> {
         let start = match &probe.lower {
             Some((lo, closed)) => first(run.clone(), &mut |i| Some(below(compare(self.sorted.get(i)?, lo)?, *closed)))?,
@@ -190,14 +192,14 @@ impl Index {
     }
 }
 
-/// Whether a sorted value that compares with a bound as `ord` is below it:
-/// less, or, if the bound is not `closed`, equal too.
+/// Whether a sorted value that compares with a bound as `ord` is below it,
+/// as less, or, if the bound is not `closed`, equal too.
 fn below(ord: Ordering, closed: bool) -> bool {
     ord == Ordering::Less || (!closed && ord == Ordering::Equal)
 }
 
 /// Whether a sorted value that compares with a bound as `ord` is within
-/// it: less, or, if the bound is `closed`, equal too.
+/// it, as less, or, if the bound is `closed`, equal too.
 fn within(ord: Ordering, closed: bool) -> bool {
     ord == Ordering::Less || (closed && ord == Ordering::Equal)
 }
@@ -218,7 +220,7 @@ fn compare_slices(a: &[Value], b: &[Value]) -> Option<Ordering> {
     Some(Ordering::Equal)
 }
 
-/// What a left row searches by: its keys' values, its bounds, each with
+/// What a left row searches by, its keys' values, its bounds, each with
 /// whether it is closed, and its pruning value.
 struct Probe {
     equal: Vec<Value>,
@@ -228,7 +230,7 @@ struct Probe {
 }
 
 impl Probe {
-    /// What `left` searches by; none if a value is null, as it then
+    /// What `left` searches by, or none if a value is null, as it then
     /// matches no row.
     fn of(left: &Row, spec: &Spec, runner: &Runner) -> Result<Option<Probe>> {
         let equal: Vec<Value> = spec.keys.iter().map(|k| left.get(k.left).cloned().unwrap_or(Value::Null)).collect();

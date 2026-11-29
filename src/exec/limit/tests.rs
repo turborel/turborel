@@ -58,9 +58,10 @@ fn upto(n: i128) -> Vec<i128> {
     (0..n).collect()
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.17 GR6, GR7] OFFSET passes over its
-/// count of rows, all of them past the last, none of 0; FETCH FIRST keeps
-/// at most its count after; both, in order; neither, every row.
+/// Verifies: [ISO/IEC 9075-2:2023 §7.17 GR6, GR7] (Features F857, F861) OFFSET
+/// passes over its count of rows, all of them past the last, and none of
+/// 0. FETCH FIRST keeps at most its count after. Both apply in order, and
+/// neither keeps every row.
 #[test]
 fn the_rows_offset_and_fetch_first_keep_7_17() {
     let limit = |offset: Option<i128>, count: Option<i128>| Limit { offset: offset.map(int), fetch: count.map(|n| fetch(int(n), false)) };
@@ -76,8 +77,9 @@ fn the_rows_offset_and_fetch_first_keep_7_17() {
     assert_eq!(kept_of(&limit(Some(past), Some(past)), &upto(2)), Ok(vec![]), "a count past usize::MAX");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.17 GR6b, GR7c] an offset below 0 is
-/// SQLSTATE 2201X, a fetch first count below 1 2201W, either null as well.
+/// Verifies: [ISO/IEC 9075-2:2023 §7.17 GR6b, GR7c] (Features F857, F861) an
+/// offset below 0 is SQLSTATE 2201X, and a fetch first count below 1 is 2201W,
+/// either null as well.
 #[test]
 fn a_count_not_a_row_count_is_refused_7_17() {
     let refused = |offset: Option<Expr>, count: Option<Expr>| kept_of(&Limit { offset, fetch: count.map(|c| fetch(c, false)) }, &upto(3));
@@ -89,9 +91,9 @@ fn a_count_not_a_row_count_is_refused_7_17() {
     assert_eq!(refused(Some(int(0)), Some(int(1))), Ok(vec![0]));
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.17 GR7d i] WITH TIES keeps the peers
-/// of the last row its count keeps, those after it only, and no more; of
-/// OFFSET, the peers of the rows passed over stay passed over.
+/// Verifies: [ISO/IEC 9075-2:2023 §7.17 GR7d i] (Feature F867) WITH TIES keeps
+/// the peers of the last row its count keeps, those after it only, and no
+/// more. Of OFFSET, the peers of the rows passed over stay passed over.
 #[test]
 fn with_ties_keeps_the_peers_of_the_last_row_7_17() {
     let ties = |offset: Option<i128>, n: i128| Limit { offset: offset.map(int), fetch: Some(tied(int(n), false)) };
@@ -105,10 +107,10 @@ fn with_ties_keeps_the_peers_of_the_last_row_7_17() {
     assert_eq!(kept_of(&only, &values), Ok(vec![1, 2]));
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.17 GR7b ii, GR7c, NOTE 328] a
-/// percentage keeps CEILING ( FFP * LOCT / 100.0E0 ) rows, LOCT the rows
-/// before OFFSET; of an exact, approximate or DECFLOAT percentage; one of
-/// 0, below or null SQLSTATE 2201W; past 100, every row.
+/// Verifies: [ISO/IEC 9075-2:2023 §7.17 GR7b ii, GR7c, NOTE 328] (Feature F866)
+/// a percentage keeps CEILING ( FFP * LOCT / 100.0E0 ) rows, LOCT the rows
+/// before OFFSET, of an exact, approximate or DECFLOAT percentage. One of 0,
+/// below or null is SQLSTATE 2201W. One past 100 keeps every row.
 #[test]
 fn a_percentage_keeps_its_ceiling_of_the_rows_7_17() {
     let percent = |offset: Option<i128>, p: Value| Limit { offset: offset.map(int), fetch: Some(fetch(Expr::Const(p), true)) };
@@ -118,8 +120,8 @@ fn a_percentage_keeps_its_ceiling_of_the_rows_7_17() {
     assert_eq!(kept_of(&percent(None, Value::Approx(50.0)), &upto(10)), Ok(upto(5)));
     assert_eq!(kept_of(&percent(Some(8), exact(30, 0)), &upto(10)), Ok(vec![8, 9]), "of the rows before OFFSET");
     assert_eq!(kept_of(&percent(None, exact(500, 0)), &upto(4)), Ok(upto(4)));
-    // 10.0000000000000000000000000001 percent of 100 rows, exactly; as a
-    // DOUBLE PRECISION, 10.
+    // 10.0000000000000000000000000001 percent of 100 rows keeps 11 rows in
+    // exact arithmetic, where a DOUBLE PRECISION would keep 10.
     let decfloat = DecFloat::new(100_000_000_000_000_000_000_000_000_001, -28, 34).unwrap();
     assert_eq!(kept_of(&percent(None, Value::DecFloat(decfloat)), &upto(100)), Ok(upto(11)), "CEILING(10.000...01)");
     for refused in [exact(0, 0), exact(-5, 0), Value::Approx(-0.5), Value::Null] {
@@ -128,9 +130,9 @@ fn a_percentage_keeps_its_ceiling_of_the_rows_7_17() {
     assert_eq!(kept_of(&percent(None, exact(10, 0)), &[]), Err("2201W".to_owned()), "of no rows, CEILING(0)");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.17 GR7b ii; RULES.md D38] a
-/// percentage's rows held past their space spill, and are given back in
-/// order; a run that cannot be written or read back fails the query.
+/// Verifies: [ISO/IEC 9075-2:2023 §7.17 GR7b ii; RULES.md D38] (Feature F866)
+/// a percentage's rows held past their space spill, and are given back in
+/// order. A run that cannot be written or read back fails the query.
 #[test]
 fn a_percentages_rows_spill_past_their_space_7_17() {
     let limit = Limit { offset: Some(int(100)), fetch: Some(tied(int(10), true)) };
@@ -154,10 +156,10 @@ fn an_error_passes_on_and_no_row_past_is_read() {
     assert_eq!(Limited { rows: grouped, skip: 0, left: Some(4), ties, drain: false }.count(), 6, "the peers of 1, then no more read");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.17 GR6, GR7; ISO/IEC 9075:1992
-/// §3.3.4.4] of an input that can raise an exception, the rows past those
-/// kept are read, and the first error among them given after them; of one
-/// that cannot, none is.
+/// Verifies: [ISO/IEC 9075-2:2023 §7.17 GR6, GR7; ISO/IEC 9075:1992 §3.3.4.4]
+/// (Features F857, F861) of an input that can raise an exception, the rows past
+/// those kept are read, and the first error among them is given after them. Of
+/// one that cannot, none is read.
 #[test]
 fn an_input_that_can_raise_is_read_to_its_end_7_17() {
     let failing = || -> RowIter {
@@ -171,9 +173,10 @@ fn an_input_that_can_raise_is_read_to_its_end_7_17() {
     assert_eq!(stopped, vec![true, true]);
 }
 
-/// Verifies: [DESIGN] the input is told how many of its first rows are asked
-/// for: OFFSET's and FETCH FIRST's counts, of WITH TIES so; none of OFFSET
-/// alone, of a percentage, or of counts past `usize::MAX`.
+/// Verifies: [DESIGN] the input is told how many of its first rows are
+/// asked for, which is OFFSET's and FETCH FIRST's counts, of WITH TIES so.
+/// It is told none of OFFSET alone, of a percentage, or of counts past
+/// `usize::MAX`.
 #[test]
 fn the_input_is_told_the_rows_asked_for() {
     let told = |limit: &Limit| {

@@ -11,9 +11,9 @@ fn exact(n: i128) -> Value {
     Value::Exact(Decimal::new(n, 0))
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.23 SR5d, SR5e, SR5f] of
+/// Verifies: [ISO/IEC 9075-2:2023 §9.23 SR5d, SR5e, SR5f] (Feature T611) of
 /// the fourth of five rows, its peers the third and fourth, of the second
-/// peer group after one of two rows: ROW_NUMBER 4, RANK 3, DENSE_RANK 2,
+/// peer group after one of two rows, ROW_NUMBER is 4, RANK 3, DENSE_RANK 2,
 /// each exact of scale 0 (IV166).
 #[test]
 fn ranks_count_rows_and_peer_groups_9_23() {
@@ -23,13 +23,13 @@ fn ranks_count_rows_and_peer_groups_9_23() {
     assert_eq!(format!("{:?}", rank(&WindowKind::DenseRank, &current, 5, Count::Unused).unwrap()), format!("{:?}", exact(2)));
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.23 SR5g, SR5h]
+/// Verifies: [ISO/IEC 9075-2:2023 §9.23 SR5g, SR5h] (Feature T612)
 /// PERCENT_RANK is (RANK - 1) / (rows - 1), 0 of a partition of one row,
-/// where the divisor is 0; CUME_DIST the rows up to the last peer over the
-/// rows; both approximate (IV082, IV083).
+/// where the divisor is 0, and CUME_DIST the rows up to the last peer over
+/// the rows, both approximate (IV082, IV083).
 ///
-/// Decision: the partition has one row or more; each changes PERCENT_RANK
-/// alone.
+/// Decision: the partition has one row or more, and each changes
+/// PERCENT_RANK alone.
 #[test]
 fn relative_ranks_are_fractions_of_the_partition_9_23() {
     let real = |kind: &WindowKind, current: &Current, len: usize| {
@@ -45,9 +45,9 @@ fn relative_ranks_are_fractions_of_the_partition_9_23() {
     assert!((real(&WindowKind::CumeDist, &alone, 1) - 1.0).abs() < f64::EPSILON);
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.15 GR4] the peers of each
+/// Verifies: [ISO/IEC 9075-2:2023 §7.15 GR4] (Feature T611) the peers of each
 /// row are the rows of its peer group, found as the rows are read in
-/// order: a group of one row, of three, and the last.
+/// order, of a group of one row, of three, and the last.
 #[test]
 fn peers_are_found_row_after_row_7_15() {
     let mut keys = HeldRows::new(ListSpace::default());

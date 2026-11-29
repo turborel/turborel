@@ -81,20 +81,18 @@ fn handed(a: &Session, sql: &str, (morsels, still): (&[usize], bool)) -> Vec<(bo
     morsels.iter().zip(&counts).map(told).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D1325, D1260 a morsel's table is judged
-/// by the rows it looked up. Of rows that come five of a key running,
-/// each run a key the morsel has not held but those of a null, the
-/// first morsel told's table reduces its rows to under a fourth and
-/// still makes a group for nearly every row it looks up, so the morsel
-/// after it hands its rows on ungrouped, an entry a run of five rows
-/// and not a row. Of runs of ten rows of seven keys in all the table
-/// finds its groups, and the morsels go on making tables. Of rows none
-/// of which repeats the one before it, the morsels hand on an entry a
-/// row, as before. And a morsel that hands its runs on is split among
-/// the partitions though its entries are few beside its rows and
-/// morsels are still handed whole, as its entries do not lie in the
-/// order of their first rows. The morsels told are the second and
-/// third, which the store makes of like length.
+/// Verifies: [DESIGN] (RULES.md D1325, D1260) A morsel's table is judged by the
+/// rows it looked up. Of rows that come five of a key running, each run a key
+/// the morsel has not held but those of a null, the first morsel told's table
+/// reduces its rows to under a fourth and still makes a group for nearly every
+/// row it looks up, so the morsel after it hands its rows on ungrouped, an entry
+/// a run of five rows and not a row. Of runs of ten rows of seven keys in all
+/// the table finds its groups, and the morsels go on making tables. Of rows none
+/// of which repeats the one before it, the morsels hand on an entry a row. And a
+/// morsel that hands its runs on is split among the partitions though its
+/// entries are few beside its rows and morsels are still handed whole, as its
+/// entries do not lie in the order of their first rows. The morsels told are the
+/// second and third, which the store makes of like length.
 ///
 /// Decision: handed whole of a morsel not handed on ungrouped whose
 /// groups are few. A table of few groups while morsels are handed whole:
@@ -125,19 +123,18 @@ fn morsels_hand_on_their_runs_after_a_table_that_found_no_group_for_its_lookups(
     assert!(long[1].2.saturating_mul(10) >= long[1].3 && long[1].2.saturating_mul(9) < long[1].3, "an entry a run of ten: {long:?}");
 }
 
-/// Verifies: [DESIGN] RULES.md D1325, D1313 [X3.135-1986 §5.22 GR2] a
-/// grouping gives the same groups, in the same order, each set function
-/// the same value, whichever of its morsels hand their runs on an entry
-/// each: those the tables tell of, every one, every other and the second
-/// half alone, against none. Of a key of two columns whose runs end
-/// apart, nulls in one; of rows a filter takes out of the middle of
-/// runs; and of one column of runs. COUNT(\*), sums, a mean and a count
-/// of a column with nulls, whole runs of them among them, extremes, a
-/// sum of an expression, which is fed every row, and MIN of strings
-/// equal as they compare padded, which is a group's first row's only if
-/// the entries are merged in the order their runs came. Split among the
-/// partitions, as the executor hands them, and handed whole; held by
-/// the grant and through the spill.
+/// Verifies: [DESIGN] (RULES.md D1325, D1313) [X3.135-1986 §5.22 GR2] A grouping
+/// gives the same groups, in the same order, each set function the same value,
+/// whichever of its morsels hand their runs on an entry each: those the tables
+/// tell of, every one, every other and the second half alone, against none. Of a
+/// key of two columns whose runs end apart, nulls in one; of rows a filter takes
+/// out of the middle of runs; and of one column of runs. COUNT(\*), sums, a mean
+/// and a count of a column with nulls, whole runs of them among them, extremes,
+/// a sum of an expression, which is fed every row, and MIN of strings equal as
+/// they compare padded, which is a group's first row's only if the entries are
+/// merged in the order their runs came. Split among the partitions, as the
+/// executor hands them, and handed whole; held by the grant and through the
+/// spill.
 #[test]
 fn the_groups_are_the_same_whichever_morsels_hand_their_runs_on() {
     let (db, a) = runs_table();

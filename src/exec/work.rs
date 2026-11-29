@@ -1,13 +1,13 @@
-//! \[DESIGN\] An operator's work area (RULES.md D38): what it may hold in
-//! memory, its grant of the memory budget of up to MEMORY.WORK_BYTES
+//! \[DESIGN\] An operator's work area (RULES.md D38). It is what it may hold
+//! in memory, its grant of the memory budget of up to MEMORY.WORK_BYTES
 //! (`spill/grant.rs`, RULES.md D298), and once it holds more, a spill area
-//! of its bytes up to `WORK_FLOOR`, reserved of the budget, made when first
-//! needed (`spill.rs`). And the keys an operator counts, kept in memory until
-//! they outgrow it, then in a table of its area.
+//! of its bytes up to `WORK_FLOOR`, reserved of the budget, made when
+//! first needed (`spill.rs`). Here too are the keys an operator counts,
+//! kept in memory until they outgrow it, and then in a table of its area.
 //!
 //! The runs of an operator's area, of the statement that runs it, look for
 //! a cancel of it as each record, or each batch of records, is read back
-//! (RULES.md D44): the passes of a spilled operator read no table's rows,
+//! (RULES.md D44). The passes of a spilled operator read no table's rows,
 //! which look so, yet may read many records.
 
 use crate::value::types::TypeRegistry;
@@ -22,7 +22,7 @@ use crate::settings::{MEMORY_WORK_BYTES, SPILL_BATCH_BYTES, SPILL_PARTITION_DEPT
 use crate::spill::{Area, Batches, Grant, Records, SpillArea, SpillRun, SpillTable, SpilledLobs, WORK_FLOOR, WorkAreas};
 use crate::txn::{Stop, TxId, checked};
 
-/// The bytes a key held in memory takes beyond its own: its map entry.
+/// The bytes a key held in memory takes beyond its own, its map entry.
 pub(super) const ENTRY_BYTES: usize = 48;
 
 /// One operator's work area.
@@ -41,11 +41,11 @@ pub(super) struct Work {
     /// read back by them (`SpilledLobs::record_row`).
     types: TypeRegistry,
     /// The sources of the large objects and XML values the rows it spills
-    /// name, held while it, or a part of it, is: shared with its parts, as
+    /// name, held while it, or a part of it, is, shared with its parts, as
     /// rows pass between them (`spill/named.rs`).
     lobs: SpilledLobs,
     /// What cancels the statement it works for, looked at as its runs are
-    /// read back; none if it is not known.
+    /// read back, or none if it is not known.
     stop: Option<Arc<Stop>>,
     /// How its tables hash, boxed, as an operator holds its work area
     /// beside its state.
@@ -88,8 +88,8 @@ impl Work {
         work_bytes(db.settings.get(MEMORY_WORK_BYTES))
     }
 
-    /// Whether the statement it works for goes on: an error once it was
-    /// cancelled or ran past its time (RULES.md D380).
+    /// Whether the statement it works for goes on, which is an error once
+    /// it was cancelled or ran past its time (RULES.md D44, D380).
     ///
     /// # Errors
     ///
@@ -103,26 +103,26 @@ impl Work {
         self.stop.clone()
     }
 
-    /// The work area of an operator of `db` run by `tx`'s statement: its
+    /// The work area of an operator of `db` run by `tx`'s statement, its
     /// runs read back only while the statement is not cancelled.
     pub(super) fn of(db: &State, tx: TxId) -> Work {
         Work { stop: db.tx.stop_of(tx), ..Work::new(db) }
     }
 
-    /// As `of`, of `grant`, which the operator already holds: for a spill
+    /// As `of`, of `grant`, which the operator already holds, for a spill
     /// area beside what it charges of that grant itself (RULES.md D1226).
     pub(super) fn of_grant(db: &State, tx: TxId, grant: Arc<Grant>) -> Work {
         Work { stop: db.tx.stop_of(tx), ..Work::granted(db, grant) }
     }
 
     /// A work area of the same settings, of a grant of its own of up to
-    /// its bytes: for an operator's part that holds rows apart from the rest.
+    /// its bytes, for an operator's part that holds rows apart from the rest.
     pub(super) fn another(&self) -> Work {
         let grant = self.areas.grant(self.limit);
         Work { limit: grant.bytes(), grant, ..self.shared(self.limit) }
     }
 
-    /// A work area of the same settings, of `limit` bytes of its grant: for
+    /// A work area of the same settings, of `limit` bytes of its grant, for
     /// a part of an operator held beside its others in a part of its area.
     pub(super) fn part(&self, limit: usize) -> Work {
         self.shared(limit)
@@ -138,7 +138,7 @@ impl Work {
     }
 
     /// \[DESIGN\] (RULES.md D357) The seed of the next partitioner it
-    /// makes: the XXH3-64 of its count, seeded by a word of the database's
+    /// makes. It is the XXH3-64 of its count, seeded by a word of the database's
     /// seed, drawn at random as the database opens, so no client knows
     /// which keys share a partition. Each partitioner of an operator, and
     /// of each level it partitions again, hashes by a seed of its own, and
@@ -164,7 +164,7 @@ impl Work {
     }
 
     /// Half of it, of its own, the other half left to it, an area of each
-    /// half made of each when needed: for a part of an operator that holds
+    /// half made of each when needed, for a part of an operator that holds
     /// rows beside it, so the two hold no more than one work area does.
     /// Made before it makes its area.
     pub(super) fn split(&mut self) -> Work {
@@ -201,7 +201,7 @@ impl Work {
     }
 
     /// How many runs it reads or writes at a time, each holding a batch
-    /// being written or read and the rows of one: at least two.
+    /// being written or read and the rows of one, at least two.
     pub(super) fn width(&self) -> usize {
         self.limit.checked_div(self.batch.saturating_mul(2)).unwrap_or_default().max(2)
     }
@@ -230,7 +230,7 @@ impl Work {
     ///
     /// # Errors
     ///
-    /// SQLCODE -918 if the area cannot be reserved; the area's errors.
+    /// SQLCODE -918 if the area cannot be reserved, or the area's errors.
     pub(super) fn table(&mut self) -> Result<Box<dyn SpillTable>> {
         let table = self.area()?.table()?;
         Ok(match &self.stop {
@@ -243,7 +243,7 @@ impl Work {
     ///
     /// # Errors
     ///
-    /// SQLCODE -918 if the area cannot be reserved; the area's errors.
+    /// SQLCODE -918 if the area cannot be reserved, or the area's errors.
     pub(super) fn run(&mut self) -> Result<Box<dyn SpillRun>> {
         let run = self.area()?.run()?;
         Ok(match &self.stop {
@@ -262,7 +262,7 @@ struct Stopped {
 
 impl SpillRun for Stopped {
     fn push(&mut self, record: &[u8]) -> Result<()> {
-        // [DESIGN] RULES.md D521: the bytes the statement spilled.
+        // [DESIGN] RULES.md D521. The bytes the statement spilled.
         self.stop.activity().spilled(record.len());
         self.run.push(record)
     }
@@ -276,7 +276,7 @@ impl SpillRun for Stopped {
         Ok(Box::new(checked(run.into_records()?, Some(stop))))
     }
 
-    /// Looked for a cancel as each batch is read: a sort's merge reads
+    /// Looked for a cancel as each batch is read, as a sort's merge reads
     /// its runs so.
     fn into_batches(self: Box<Self>) -> Result<Batches> {
         let Stopped { run, stop } = *self;
@@ -310,7 +310,7 @@ impl SpillTable for Weighed {
     }
 }
 
-/// Keys, each with a count: in memory until they hold more than the work
+/// Keys, each with a count, in memory until they hold more than the work
 /// area's bytes, then all in a table of its spill area, a key's value its
 /// count.
 pub(super) struct Bag {
@@ -326,7 +326,7 @@ impl Bag {
         Bag { work, counts: HashMap::new(), bytes: 0, table: None }
     }
 
-    /// The count of `key`: 0 if it is not in the bag.
+    /// The count of `key`, or 0 if it is not in the bag.
     pub(super) fn count(&self, key: &[u8]) -> Result<u64> {
         match &self.table {
             Some(table) => Ok(table.get(key)?.first().map_or(0, |v| count_of(v))),
@@ -339,28 +339,29 @@ impl Bag {
         self.change(key, |n| n.saturating_add(more)).map(drop)
     }
 
-    /// Adds `key` if it is not in the bag; whether it was not.
+    /// Adds `key` if it is not in the bag, and returns whether it was not.
     pub(super) fn add_new(&mut self, key: &[u8]) -> Result<bool> {
         Ok(self.change(key, |n| n.max(1))? == 0)
     }
 
-    /// Adds one to the count of `key`; whether it was 0.
+    /// Adds one to the count of `key`, and returns whether it was 0.
     pub(super) fn raise(&mut self, key: &[u8]) -> Result<bool> {
         Ok(self.change(key, |n| n.saturating_add(1))? == 0)
     }
 
-    /// Takes one from the count of `key`, if it is above 0; whether it is
-    /// 0 now, one taken.
+    /// Takes one from the count of `key`, if it is above 0, and returns
+    /// whether it is 0 with one taken.
     pub(super) fn lower(&mut self, key: &[u8]) -> Result<bool> {
         Ok(self.change(key, |n| n.saturating_sub(1))? == 1)
     }
 
-    /// Takes one from the count of `key`, if it is above 0; whether it was.
+    /// Takes one from the count of `key`, if it is above 0, and returns
+    /// whether it was.
     pub(super) fn take(&mut self, key: &[u8]) -> Result<bool> {
         Ok(self.change(key, |n| n.saturating_sub(1))? > 0)
     }
 
-    /// Changes the count of `key` to `now` of it; the count it was. In
+    /// Changes the count of `key` to `now` of it, and returns the count it was. In
     /// memory a key held is looked up once and one not twice, its bytes
     /// made only then, and one whose count stays 0 is not added.
     fn change(&mut self, key: &[u8], now: impl FnOnce(u64) -> u64) -> Result<u64> {
@@ -381,7 +382,7 @@ impl Bag {
         Ok(0)
     }
 
-    /// Changes the count of `key` from `was` to `now`: in memory, of a
+    /// Changes the count of `key` from `was` to `now`, in memory, of a
     /// key not held (`change`).
     fn set(&mut self, key: &[u8], (was, now): (u64, u64)) -> Result<()> {
         if let Some(table) = &mut self.table {

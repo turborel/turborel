@@ -1,5 +1,5 @@
 //! \[DESIGN\] A range join's right operand past the work area (RULES.md
-//! D38, D580): written whole to a run of the spill area, then read back
+//! D38, D580). It is written whole to a run of the spill area, then read back
 //! once, a part at a time, each part as many rows as the work area holds,
 //! sorted and searched as a right operand that fits is. The left operand
 //! is gathered too, in memory or in a run, and read again for each part.
@@ -34,7 +34,7 @@ pub(super) struct Parts {
 
 impl Parts {
     /// The parts of the rows `held` and then `rest`, and `left`, of a LEFT
-    /// join if `outer`, gathered in `work`; and the first pass of the left.
+    /// join if `outer`, gathered in `work`, and the first pass of the left.
     ///
     /// # Errors
     ///
@@ -47,8 +47,8 @@ impl Parts {
         Ok((Parts { _right: right, right: reading, next: None, left: lefts, matched, at: 0, finishing: false }, first))
     }
 
-    /// The rows of the next part, as many as `work` holds but at least one;
-    /// none once every part is read.
+    /// The rows of the next part, as many as `work` holds but at least one,
+    /// or none once every part is read.
     ///
     /// # Errors
     ///

@@ -1,10 +1,10 @@
-//! \[DESIGN\] Rows partitioned, and merged back (RULES.md D38): an operator
+//! \[DESIGN\] Rows partitioned, and merged back (RULES.md D38). An operator
 //! whose rows outgrow its work area writes them to partitions by a hash of
 //! a key of theirs, so rows of one key are in one partition, and deals with
-//! each partition alone, in memory; rows it gives are numbered by where
-//! they came in, and the partitions' rows merged back by number, in passes
-//! of as many as the work area reads at once, so they come in the order
-//! they would have in memory. The hash join, the outer join, EXCEPT and
+//! each partition alone, in memory. The rows it gives are numbered by where
+//! they came in, and the partitions' rows are merged back by number, in
+//! passes of as many as the work area reads at once, so they come in the
+//! order they would have in memory. The hash join, the outer join, EXCEPT and
 //! INTERSECT, DISTINCT and grouping partition so.
 
 use std::cmp::Reverse;
@@ -47,7 +47,7 @@ impl Partitioner {
     }
 
     /// As many partitions, of the same hash, so a key's records go to the
-    /// partition of the same place in each: for the other operand.
+    /// partition of the same place in each, for the other operand.
     ///
     /// # Errors
     ///
@@ -72,12 +72,12 @@ impl Partitioner {
         usize::try_from(xxh3_64_with_seed(key, self.seed).checked_rem(n).unwrap_or_default()).unwrap_or_default()
     }
 
-    /// Writes `record` to the partition at `at`, as `place_of` places it:
-    /// for records of many rows, of one partition.
+    /// Writes `record` to the partition at `at`, as `place_of` places it,
+    /// for records of many rows of one partition.
     ///
     /// # Errors
     ///
-    /// The spill area's; SQLCODE -910 if it has no such partition.
+    /// The spill area's, or SQLCODE -910 if it has no such partition.
     pub(super) fn push_at(&mut self, at: usize, record: &[u8]) -> Result<()> {
         self.runs.get_mut(at).ok_or_else(lost)?.push(record)
     }
@@ -129,8 +129,8 @@ pub(in crate::exec) fn unnumbered(record: &[u8], types: &TypeRegistry, lobs: &Sp
     Ok((n, lobs.record_row(row, types)?))
 }
 
-/// Runs of numbered rows, each in order of number, merged in that order:
-/// each run's next row, and the heap of their numbers.
+/// Runs of numbered rows, each in order of number, merged in that order,
+/// with each run's next row and the heap of their numbers.
 pub(in crate::exec) struct Merge {
     sources: Vec<Records>,
     heads: BinaryHeap<Reverse<(u64, usize)>>,

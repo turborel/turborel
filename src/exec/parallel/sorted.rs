@@ -1,8 +1,8 @@
 //! \[DESIGN\] A sort run in parallel (RULES.md D294), as Leis et al.,
-//! "Morsel-Driven Parallelism" (2014), §4.5, sort: each morsel's rows
-//! sorted by a thread, a run, by their normal keys (RULES.md D364); then
-//! the runs cut at keys sampled of them into ranges, each range's rows of
-//! every run moved to it, in the runs' order, and sorted again by their
+//! "Morsel-Driven Parallelism" (2014), §4.5, sort. Each morsel's rows are
+//! sorted by a thread, a run, by their normal keys (RULES.md D364). Then
+//! the runs are cut at keys sampled of them into ranges, each range's rows
+//! of every run moved to it, in the runs' order, and sorted again by their
 //! keys by a thread of its own, and the ranges given in order. A range's
 //! rows are sorted, not merged, since a radix sort of their keys costs
 //! less than a merge's comparisons of rows, and no row is copied. Each
@@ -14,9 +14,9 @@
 //! A morsel read by batch whose batches hold every column of its rows is
 //! sorted as its batches, by keys made of their vectors (RULES.md D380).
 //! Of a whole sort its run is held as sorted batches, made rows by the
-//! threads once every run is in; of one of its first few rows alone, its
+//! threads once every run is in. Of one of its first few rows alone, its
 //! run is held as such a sort's of a stream holds it (D365), so only the
-//! rows it keeps are sorted and made; of more, the morsel is sorted whole
+//! rows it keeps are sorted and made. Of more, the morsel is sorted whole
 //! and only those made. Any other is sorted as its rows, read by
 //! batch if it is.
 //!
@@ -45,21 +45,21 @@ use crate::spill::row_bytes;
 use crate::storage::{Batch, Row, Threshold};
 use crate::txn::TxId;
 
-/// \[DESIGN\] The ranges a sort's runs are merged in, by thread: more than
+/// \[DESIGN\] The ranges a sort's runs are merged in, by thread, more than
 /// one each, so a range of more rows than the others delays little.
 const RANGES_PER_THREAD: usize = 4;
 
 /// \[DESIGN\] The most first rows a morsel's run holds as a sort of its
 /// first rows does (RULES.md D365), each row past the greatest held not
-/// taken; of more, nearly every row is taken, and the morsel is sorted
+/// taken. Of more, nearly every row is taken, and the morsel is sorted
 /// whole by its keys for less.
 const FEW_FIRST: usize = crate::storage::BATCH_ROWS;
 
 /// \[DESIGN\] The keys sampled of each run to cut the ranges at.
 const SAMPLES_PER_RUN: usize = 64;
 
-/// A sort's runs written to its spill area: the sorter, and the work area
-/// whose spill area holds them.
+/// A sort's runs written to its spill area. It holds the sorter, and the work
+/// area whose spill area holds them.
 type Spilling = (Sorter, Work);
 
 /// [X3.135-1986 §8.3 GR3b] The rows of the sort `plan` over a stream,
@@ -99,8 +99,8 @@ pub(super) fn sorted(plan: &Plan, (db, tx): (&Db, TxId), degree: usize) -> Resul
 
 /// [ISO/IEC 9075-2:2023 §7.17 GR5, GR6] Of `rows`, sorted by `keys`, the
 /// first `asked` rows, if a number of them is asked, and of WITH TIES each
-/// row after them that is a peer of the last under the keys; else every
-/// row.
+/// row after them that is a peer of the last under the keys. Else they are
+/// every row.
 fn first_asked(rows: RowIter, asked: Option<Most>, keys: Arc<Vec<SortKey>>) -> RowIter {
     match asked {
         None => rows,
@@ -109,7 +109,7 @@ fn first_asked(rows: RowIter, asked: Option<Most>, keys: Arc<Vec<SortKey>>) -> R
     }
 }
 
-/// The first rows of a sort and the peers of the last of them: the rows
+/// The first rows of a sort and the peers of the last of them. It holds the rows
 /// still to give before the last, and the last given once none are left.
 struct WithTies {
     rows: RowIter,
@@ -153,7 +153,7 @@ fn whole_of(pipeline: &Pipeline) -> Option<usize> {
 
 /// \[DESIGN\] (RULES.md D1241) `pipeline`, the input of a sort by `keys`
 /// of its first `most` rows, of `est` rows estimated, told what the
-/// serial stream under such a sort is told (RULES.md D379): of few rows
+/// serial stream under such a sort is told (RULES.md D379). Of few rows
 /// asked of morsels whose batches hold every column, its scans the bound
 /// of the first key, which is given too for each morsel's sort to raise,
 /// and the columns the keys do not read late, where the serial sort would
@@ -175,7 +175,7 @@ fn told_first(pipeline: Pipeline, (keys, most): (&[SortKey], Option<usize>), est
 }
 
 /// The runs of `morsels`, `count` of `pipeline`'s sorted by `keys`, held
-/// within `limit`; or, once they outgrow it, written to a sorter's spill
+/// within `limit`, or, once they outgrow it, written to a sorter's spill
 /// area as they come, a morsel that outgrew the grant written as its run
 /// if it was sorted, else as its rows, those its thread gathered and the
 /// rest of its thread's read, never read again (RULES.md D1150).
@@ -223,15 +223,14 @@ fn held_runs(
     Ok((runs, spilled))
 }
 
-/// Morsel `m` of `pipeline`, sorted by `keys`, its first `most` rows
-/// alone if given: by its batches if it is read by batch and they hold
-/// every column of its rows, else as its rows (RULES.md D380). Of few
-/// first rows it raises `bound`, the bound of the first key every morsel
-/// shares, if given (RULES.md D1241). A run that
-/// holds the morsel whole is charged to `limit` as it is read; past the
-/// grant, the morsel is given as its rows, those gathered and the rest of
-/// its read, or as its run if that outgrew the grant once sorted (RULES.md
-/// D1150).
+/// Morsel `m` of `pipeline`, sorted by `keys`, its first `most` rows alone if
+/// given. It is sorted by its batches if it is read by batch and they hold
+/// every column of its rows, else as its rows (RULES.md D380). Of few first
+/// rows it raises `bound`, the bound of the first key every morsel shares, if
+/// given (RULES.md D1241). A run that holds the morsel whole is charged to
+/// `limit` as it is read. Past the grant, the morsel is given as its rows,
+/// those gathered and the rest of its read, or as its run if that outgrew the
+/// grant once sorted (RULES.md D1150).
 ///
 /// # Errors
 ///
@@ -286,22 +285,22 @@ fn read_past(tally: &Tally, rows: RowIter) -> Made {
     Made::Past(Past::Read(rows))
 }
 
-/// What a thread made of a sort's morsel: its run, with the bytes it
-/// holds of the grant; or what is left of one past the grant.
+/// What a thread made of a sort's morsel. That is its run, with the bytes
+/// it holds of the grant, or what is left of one past the grant.
 enum Made {
     Whole(Run, usize),
     Past(Past),
 }
 
-/// A sort's morsel past the grant: its run, if it outgrew the grant once
-/// sorted; else its rows, those its thread gathered and the rest of its
+/// A sort's morsel past the grant. That is its run, if it outgrew the grant
+/// once sorted, else its rows, those its thread gathered and the rest of its
 /// read, for the reader to write as they are read.
 enum Past {
     Sorted(Run),
     Read(RowIter),
 }
 
-/// \[DESIGN\] (RULES.md D380) A morsel's run, sorted: its rows, or, of a
+/// \[DESIGN\] (RULES.md D380) A morsel's run, sorted. It is its rows, or, of a
 /// whole sort of batches, its rows held as vectors, charged as such, made
 /// rows only to be merged in memory.
 enum Run {
@@ -372,7 +371,7 @@ fn spilled_of(keys: &[SortKey], runs: impl Iterator<Item = Run>, (db, tx): (&Db,
 }
 
 /// `runs`, each sorted by `keys`, merged by ranges on up to `degree`
-/// threads: the rows of each range in order.
+/// threads. It gives the rows of each range in order.
 fn merged(runs: Vec<Vec<Row>>, keys: Arc<Vec<SortKey>>, (db, tx, degree): (&Db, TxId, usize)) -> Morsels<Vec<Row>> {
     let ranges = degree.saturating_mul(RANGES_PER_THREAD).max(1);
     let splitters = splitters(&runs, &keys, ranges);
@@ -400,7 +399,7 @@ fn merged(runs: Vec<Vec<Row>>, keys: Arc<Vec<SortKey>>, (db, tx, degree): (&Db, 
 }
 
 /// Rows sampled of `runs` at even places, sorted by `keys`, cut into
-/// `ranges` ranges: the first row of each range after the first.
+/// `ranges` ranges. They are the first row of each range after the first.
 fn splitters(runs: &[Vec<Row>], keys: &[SortKey], ranges: usize) -> Vec<Row> {
     let mut sample: Vec<&Row> = Vec::new();
     for run in runs {

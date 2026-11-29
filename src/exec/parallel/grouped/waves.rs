@@ -1,6 +1,6 @@
 //! \[DESIGN\] (RULES.md D355, D356) A grouping run in parallel over a
-//! pipeline read by batch, merged in waves: each morsel grouped in the
-//! executor's table and handed over whole (`exec/table/made.rs`), and once
+//! pipeline read by batch, merged in waves. Each morsel is grouped in the
+//! executor's table and handed over whole (`exec/table/made.rs`). Once
 //! the morsels handed over hold half the room left of the grant, the
 //! partitions merge them, each on a thread of its own, into a table of
 //! their own, the morsels in order. Between waves a partition's table is
@@ -18,21 +18,20 @@
 //! partitions first, so each partition still merges its morsels in order.
 //! That holds of a grouping of few groups in all. Once the statement
 //! thread's table holds more groups than a morsel has rows, the grouping
-//! has many, and from then on every morsel goes to the partitions, that
+//! has many. From then on every morsel goes to the partitions, that
 //! table first (RULES.md D1247).
 //!
 //! Partitions that outgrow the grant are held in the spill from then on,
 //! each partition's table written by the thread that merged it, and merged
-//! back a partition at a time at the end (`spilled.rs`), so the threads'
+//! back a partition at a time at the end (`spilled.rs`). So the threads'
 //! work is kept and the grouping does not give way.
 //!
-//! \[DESIGN\] (RULES.md D1260, D1325) Where the morsels' tables do not reduce their
-//! rows, the morsels stop making them (`Reduction`). A table that ends with nearly a
-//! group a row it looked up found nothing to merge, and its lookups and slots were
-//! spent for nothing, as the partition finds every key again. Such a grouping's
-//! morsels hand each row on as a group of its own, a run of rows of one key as one
-//! where the tables followed runs, and a morsel now and then still makes a table, at
-//! gaps that double while none reduces, so data that begins to reduce is seen.
+//! \[DESIGN\] (RULES.md D1260, D1325) Where the morsels' tables do not
+//! reduce their rows, the morsels stop making them (`Reduction`). Such a
+//! grouping's morsels hand each row on as a group of its own, or a run of
+//! rows of one key as one where the tables followed runs. A morsel now and
+//! then still makes a table, at gaps that double while none reduces, so
+//! data that begins to reduce is seen.
 
 mod shared;
 mod sided;
@@ -60,37 +59,29 @@ use split::finished_wave;
 use wide::{Kept, WIDE, Widen, fine_of};
 
 /// \[DESIGN\] (RULES.md D1407) The partitions a grouping's morsels hand
-/// their groups among, 128. A sweep of 64, 128 and 256 measured 128
-/// ahead where partitions merge many groups, the merge of a partition
-/// half the size reading fewer of its lines from memory, and level
-/// elsewhere. 256 scatters each morsel into twice the buckets and lost.
-/// A join's partitions stay `probe::PARTS`.
+/// their groups among. The decision gives the sweep that chose it. A
+/// join's table is built in `BUILD_PARTS` parts (`table/join/parted.rs`).
 pub(in crate::exec::parallel::grouped) const PARTS: usize = 128;
 
 /// \[DESIGN\] The rows of a morsel each of its groups stands for, on each
 /// thread, at least, for the statement's thread to merge the morsel's
-/// table itself: merging a group costs about what grouping a row or two
+/// table itself. Merging a group costs about what grouping a row or two
 /// does, so the statement's thread merges a morsel's groups in the time the
 /// threads group the rows of the next morsel each.
 pub(super) const DIRECT_ROWS: usize = 2;
 
 /// Whether a morsel of `groups` groups made of `taken` rows on one of
-/// `degree` threads is handed whole to the statement's thread: its groups
-/// few beside its rows (`DIRECT_ROWS`), while morsels are `still` handed
-/// so, the grouping's groups few too (RULES.md D1247).
+/// `degree` threads is handed whole to the statement's thread. It is if
+/// its groups are few beside its rows (`DIRECT_ROWS`) while morsels are
+/// `still` handed so, the grouping's groups few too (RULES.md D1247).
 fn few(still: bool, (groups, taken): (usize, usize), degree: usize) -> bool {
     still && groups.saturating_mul(DIRECT_ROWS).saturating_mul(degree) <= taken
 }
 
 /// \[DESIGN\] (RULES.md D1260, D1325) The groups a thousand rows looked up a
-/// morsel's table must leave for the next morsels to be handed on ungrouped. From
-/// a sweep with the hand-over forced on and forced off, over groupings of integer
-/// keys whose morsels leave from 640 to 1000 groups a thousand rows, each row
-/// looked up. Where every group is new to its partition the two were level at 640
-/// and the hand-over ahead at 790 and above, by more the nearer to a group a row.
-/// Where the partitions merge the rows anyway, the keys few in all, it was ahead
-/// at 730 and above. So the bound is 750: above the ratio measured level, below
-/// the least measured ahead of both kinds.
+/// morsel's table must leave for the next morsels to be handed on
+/// ungrouped. It lies between the ratio the decision's sweep found level
+/// and the least it found ahead.
 const APART_PER_MILLE: usize = 750;
 
 /// \[DESIGN\] (RULES.md D1260) The morsels after the last table that
@@ -106,8 +97,9 @@ const PROBE_EVERY: usize = 16;
 /// The parts of a ratio told in a thousand.
 const MILLE: usize = 1000;
 
-/// \[DESIGN\] (RULES.md D1260, D1325) What the morsels' tables tell: the groups a thousand rows looked up left
-/// in the table made last, none while no table is made yet. The workers measure it, and no estimate enters it.
+/// \[DESIGN\] (RULES.md D1260, D1325) What the morsels' tables tell. That is
+/// the groups a thousand rows looked up left in the table made last, none while
+/// no table is made yet. The workers count it, and no estimate enters it.
 struct Reduction {
     left: AtomicUsize,
     /// The last morsel whose table reduced its rows, the first of none.
@@ -122,9 +114,10 @@ impl Reduction {
         Reduction { left: AtomicUsize::new(0), since: AtomicUsize::new(0), runs: AtomicBool::new(false) }
     }
 
-    /// Whether morsel `m` hands its rows on ungrouped, and then whether a run each, as the table made last
-    /// followed runs: that table left more than `APART_PER_MILLE` groups a thousand rows looked up, and `m`
-    /// is not one of those that probe.
+    /// Whether morsel `m` hands its rows on ungrouped, and then whether a run
+    /// each, as the table made last followed runs. It does if that table left
+    /// more than `APART_PER_MILLE` groups a thousand rows looked up and `m` is
+    /// not one of those that probe.
     fn apart(&self, m: usize) -> Option<bool> {
         // A probe at 16, 32, 64 and so on morsels past the last table that reduced, as only those are a power of two.
         let past = m.saturating_sub(self.since.load(Ordering::Relaxed));
@@ -146,11 +139,12 @@ impl Reduction {
 }
 
 /// A partition's groups between waves, frozen, a table's or a wide
-/// partition's (`wide.rs`); none before its first.
+/// partition's (`wide.rs`). There are none before its first wave.
 type Frozen = Arc<Vec<Mutex<Option<Kept>>>>;
 
-/// What a morsel hands over: its groups whole, few beside its rows, for
-/// the statement's thread to merge; or split among the partitions.
+/// What a morsel hands over. That is its groups whole, few beside its
+/// rows, for the statement's thread to merge, or split among the
+/// partitions.
 enum Handed {
     Whole(Made),
     Parted(Arc<Made>),
@@ -168,21 +162,18 @@ impl Handed {
 
 /// \[DESIGN\] (RULES.md D1262) The morsels a thread a grouping's run may
 /// lead the statement's thread by, while the grant has room for what they
-/// hold. From a sweep of 2, 4, 8, 16, 32, 64 and 128 a thread over
-/// groupings whose morsels cost unevenly, of few groups and of many, and
-/// over a join's probe that makes several rows of each, on eight threads
-/// and on two: the time falls as the lead grows to 16 and is level past
-/// it, so 16, the least that is level, as a longer lead only holds more.
+/// hold. It is the least lead the decision's sweep found level, as a
+/// longer lead only holds more.
 const LEAD_PER_THREAD: usize = 16;
 
-/// \[DESIGN\] (RULES.md D1247, D1260) Morsels a test names by their
-/// numbers, to be handed whole or to hand their rows on ungrouped,
-/// whatever their groups and the grouping's: none named in a statement,
-/// whose morsels are handed as `waved_as` and `Reduction` say.
+/// \[DESIGN\] (RULES.md D1247, D1260) Morsels a test names by their numbers, to
+/// be handed whole or to hand their rows on ungrouped, whatever their groups
+/// and the grouping's. A statement names none. Its morsels are handed as
+/// `waved_as` and `Reduction` say.
 pub(super) type Forced = Option<fn(usize) -> bool>;
 
-/// How a grouping's waves are run: as a statement runs them, the default,
-/// or as a test asks, which also reads what they did.
+/// How a grouping's waves are run. The default is as a statement runs
+/// them. A test may ask otherwise, and it reads what they did.
 pub(super) struct How {
     /// The morsels handed whole, if a test names them.
     pub(super) forced: Forced,
@@ -223,9 +214,9 @@ impl Default for How {
     }
 }
 
-/// A grouping's waves as its morsels come: the partitions' groups frozen,
-/// the wave not yet merged, the table the statement's thread merges, and
-/// the bytes each holds of the grant.
+/// A grouping's waves as its morsels come. They hold the partitions' groups
+/// frozen, the wave not yet merged, the table the statement's thread merges,
+/// and the bytes each holds of the grant.
 struct Waves<'a> {
     grouping: &'a Arc<Grouping>,
     run: (&'a Db, TxId, usize),
@@ -250,7 +241,7 @@ struct Waves<'a> {
 
 /// The groups of each partition of `grouping`'s pipeline, each finished
 /// with its number, in the order of their first rows, made on up to
-/// `degree` threads; given way past `limit`.
+/// `degree` threads. It gives way past `limit`.
 ///
 /// # Errors
 ///
@@ -262,7 +253,7 @@ pub(super) fn waved(pipeline: Pipeline, grouping: &Arc<Grouping>, run: (&Db, TxI
 /// \[DESIGN\] (RULES.md D1247) As `waved`, run as `how` says, the morsels
 /// it names handed whole and no others, if it names any. A morsel is handed whole while
 /// the statement thread's table is small, its groups no more than a
-/// morsel's rows, EXECUTOR.MORSEL_ROWS: no table a thread makes of a
+/// morsel's rows, EXECUTOR.MORSEL_ROWS. No table a thread makes of a
 /// morsel holds more, so up to there a group merges for what a row or two
 /// cost to group, as `DIRECT_ROWS` counts. Past it every merge misses the
 /// processor's cache and the table's keys grow by copying, on one thread,
@@ -305,11 +296,11 @@ pub(super) fn waved_as(
 }
 
 /// The work of a morsel of `pipeline` under `grouping` on one of `degree`
-/// threads: its rows grouped in a table of its own, handed whole if its
+/// threads. Its rows are grouped in a table of its own, handed whole if its
 /// groups are few (`few`) while morsels are `still` handed so, or if
 /// `forced` names it, else split among the partitions. Its rows are
-/// handed on ungrouped if `ungrouped` names it, a run each, or, of none
-/// named, as the tables made before it tell (`Reduction`).
+/// handed on ungrouped if `ungrouped` names it, a run each. Of none
+/// named, they are as the tables made before it tell (`Reduction`).
 fn grouped(
     pipeline: Pipeline,
     grouping: &Arc<Grouping>,
@@ -374,7 +365,8 @@ impl Waves<'_> {
     /// Merges `made`, a morsel's groups whole, into the statement thread's
     /// table, handed to the partitions once the grant does not hold it, or
     /// once it holds more groups than a morsel has rows, after which no
-    /// morsel is handed whole: whether the grant holds what is held.
+    /// morsel is handed whole. It returns whether the grant holds what is
+    /// held.
     ///
     /// # Errors
     ///
@@ -385,8 +377,8 @@ impl Waves<'_> {
         let table = self.direct.get_or_insert_with(|| GroupTable::new(width, &grouping.spec.aggs, &grouping.seed, usize::MAX));
         table.absorb_whole(made)?;
         if table.len() > self.whole.1 {
-            // A grouping of many groups: its morsels are the partitions'
-            // from now on, this table first (RULES.md D1247).
+            // A grouping of many groups. Its morsels are the partitions'
+            // from here on, this table first (RULES.md D1247).
             self.whole.0.store(false, Ordering::Relaxed);
             return self.flushed();
         }
@@ -396,14 +388,14 @@ impl Waves<'_> {
         if self.limit.take(more) {
             return Ok(true);
         }
-        // The table outgrows the grant: to the partitions, which go to the
-        // spill if they must.
+        // The table outgrows the grant, so it goes to the partitions,
+        // which go to the spill if they must.
         self.flushed()
     }
 
     /// The statement thread's table, if any, handed to the partitions as a
-    /// morsel's groups are, before the morsels after it: whether the grant
-    /// holds it.
+    /// morsel's groups are, before the morsels after it. It returns whether
+    /// the grant holds it.
     ///
     /// # Errors
     ///
@@ -417,8 +409,8 @@ impl Waves<'_> {
     }
 
     /// Adds `made`, split among the partitions, to the wave, and merges the
-    /// wave once it holds half the room left of the grant: whether the
-    /// grant holds what is held.
+    /// wave once it holds half the room left of the grant. It returns
+    /// whether the grant holds what is held.
     ///
     /// # Errors
     ///
@@ -427,7 +419,7 @@ impl Waves<'_> {
         let bytes = made.bytes();
         if !self.limit.take(bytes) {
             self.limit.give(bytes);
-            // What is held goes to the spill, to make room for it; if it
+            // What is held goes to the spill, to make room for it. If it
             // does not fit even then, it goes there itself.
             if !self.spilled_all()? {
                 return Ok(false);
@@ -468,7 +460,8 @@ impl Waves<'_> {
     }
 
     /// Merges the wave into the partitions, held in memory while the grant
-    /// holds them, else in the spill: whether every group could be held.
+    /// holds them, else in the spill. It returns whether every group could
+    /// be held.
     ///
     /// # Errors
     ///
@@ -491,7 +484,7 @@ impl Waves<'_> {
 
     /// Writes every partition's table held in memory to the spill, each by
     /// a thread, then the wave not yet merged, so the partitions are held
-    /// there from now on: whether every group could be written.
+    /// there from then on. It returns whether every group could be written.
     ///
     /// # Errors
     ///
@@ -515,9 +508,9 @@ impl Waves<'_> {
         Ok(written && (self.wave.is_empty() || self.merged()?))
     }
 
-    /// Each partition's groups finished, in the order of their first rows:
-    /// of the statement thread's table alone if no morsel went to the
-    /// partitions, else of the last wave, that table in it.
+    /// Each partition's groups finished, in the order of their first rows.
+    /// They are the statement thread's table alone if no morsel went to
+    /// the partitions, else the last wave's, that table in it.
     ///
     /// # Errors
     ///
@@ -548,14 +541,13 @@ impl Waves<'_> {
     }
 }
 
-/// Merges the morsels of `wave` into each partition's groups on up to
-/// `degree` threads, each frozen again, or written to `spilled` if the
-/// partitions are held there, a partition past `widen` groups wide
-/// (`wide.rs`): the bytes the partitions held in memory hold; none if one
-/// could not be written. The run leads its reader by `wide` partitions a
-/// thread (RULES.md D1282). A wave of texts is merged in two passes, its
-/// chunks shared and settled as `sharing` says (`shared.rs`, RULES.md
-/// D1411).
+/// Merges the morsels of `wave` into each partition's groups on up to `degree`
+/// threads, each frozen again, or written to `spilled` if the partitions are
+/// held there, a partition past `widen` groups wide (`wide.rs`). It returns the
+/// bytes the partitions held in memory hold, or none if one could not be
+/// written. The run leads its reader by `wide` partitions a thread (RULES.md
+/// D1282). A wave of texts is merged in two passes, its chunks shared and
+/// settled as `sharing` says (`shared.rs`, RULES.md D1411).
 ///
 /// # Errors
 ///
@@ -583,7 +575,7 @@ fn frozen_wave(
         .try_fold(Some(0_usize), |sum, bytes| Ok(sum.zip(bytes?).map(|(sum, bytes)| sum.saturating_add(bytes))))
 }
 
-// Unit tests: the groups whichever morsels are handed whole (RULES.md
+// Unit tests of the groups whichever morsels are handed whole (RULES.md
 // R-TEST-1).
 #[cfg(test)]
 mod tests;

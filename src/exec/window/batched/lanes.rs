@@ -1,8 +1,8 @@
-//! \[DESIGN\] RULES.md D560: the vectors a window over batches computes
+//! \[DESIGN\] (RULES.md D560) The vectors a window over batches computes
 //! of and into. A `Lane` is one argument's values over the rows held, its
-//! batches' vectors set one after another: integers of one scale and
-//! approximate numbers kept as numbers, so a set function reads them with
-//! no value made; any other kind, or kinds not alike, as values. A
+//! batches' vectors set one after another. Integers of one scale and
+//! approximate numbers are kept as numbers, so a set function reads them
+//! with no value made. Any other kind, or kinds not alike, as values. A
 //! `Built` is a call's values of the rows held, made as numbers while
 //! every one is an exact number of one scale within 64 bits, else values,
 //! then cut into a vector of each batch given.
@@ -13,7 +13,7 @@ use crate::value::{Decimal, Value};
 
 /// One argument's values over the rows held.
 pub(in crate::exec::window) enum Lane {
-    /// Exact numbers of one scale: their units, a null's 0, and which are
+    /// Exact numbers of one scale, their units, a null's 0, and which are
     /// null.
     Ints { units: Vec<i64>, scale: u32, nulls: Vec<bool> },
     /// Approximate numbers, a null's 0, and which are null.
@@ -57,7 +57,7 @@ impl Lane {
         }
     }
 
-    /// Whether the `n`th is null: so of one past the end.
+    /// Whether the `n`th is null, as one past the end is.
     pub(in crate::exec::window) fn is_null(&self, n: usize) -> bool {
         match self {
             Lane::Ints { nulls, .. } | Lane::Floats { nulls, .. } => nulls.get(n).is_none_or(|&b| b),
@@ -65,7 +65,7 @@ impl Lane {
         }
     }
 
-    /// The `n`th, as a value; null past the end.
+    /// The `n`th, as a value, or null past the end.
     pub(in crate::exec::window) fn value(&self, n: usize) -> Value {
         if self.is_null(n) {
             return Value::Null;
@@ -98,7 +98,8 @@ fn ints_of(columns: &[&Column]) -> Option<Lane> {
         match n {
             None => units.extend_from_slice(u),
             // A null's place holds whatever its vector's maker left there
-            // (RULES.md D1289), and a sum over a frame adds every place.
+            // (RULES.md D1289), and a sum over a frame adds every place, so it
+            // holds 0 here.
             Some(mask) => units.extend(u.iter().enumerate().map(|(r, &unit)| if mask.get(r) { 0_i64 } else { unit })),
         }
         nulls.extend((0..u.len()).map(|r| n.is_some_and(|m| m.get(r))));
@@ -120,7 +121,7 @@ fn floats_of(columns: &[&Column]) -> Option<Lane> {
 /// A call's values of the rows held, made in order.
 pub(in crate::exec::window) enum Built {
     /// Exact numbers of one scale, each within 64 bits, and which are
-    /// null; of no value yet, scale none.
+    /// null, of no value yet scale none.
     Ints { units: Vec<i64>, scale: Option<u32>, nulls: Vec<bool> },
     /// Any values.
     Values(Vec<Value>),
@@ -146,7 +147,7 @@ impl Built {
         }
     }
 
-    /// Whether `value` was added as a number: null, or an exact number of
+    /// Whether `value` was added as a number, as null or an exact number of
     /// the scale of those before it, within 64 bits.
     fn pushed_int(&mut self, value: &Value) -> bool {
         let Built::Ints { units, scale, nulls } = self else { return false };
@@ -197,7 +198,7 @@ impl Built {
     }
 }
 
-// Unit tests: a lane's places of nulls hold no number (RULES.md R-TEST-1,
+// Unit tests that a lane's places of nulls hold no number (RULES.md R-TEST-1,
 // D1289).
 #[cfg(test)]
 mod tests;

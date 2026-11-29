@@ -5,14 +5,14 @@
 //! alone (RULES.md D1323), so the rows that repeat the key before them
 //! cost a table nothing, and handing each of them on as an entry would
 //! give the partitions several times the entries a table gives them. So
-//! a run is handed on as one entry: its key and hash its first row's,
+//! a run is handed on as one entry. Its key and hash its first row's,
 //! its first row's number that row's among all the morsel's rows, and
 //! its states those of all its rows, each row taken by the entry of its
 //! own run and by no other. Two runs of one key are two entries, which
 //! the partition merges as it merges two rows of one key.
 //!
 //! The batches are held with the first row of each run as the rows kept
-//! of them, so the keys, the hashes and the places are written of those
+//! of them. So the keys, the hashes and the places are written of those
 //! rows as they are of any rows kept (`apart.rs`). What is kept here is
 //! what that leaves out: of each batch that told a run, every row kept
 //! of it and where each run ends among them. A batch no row of which
@@ -20,7 +20,7 @@
 //!
 //! So the rows a batch is held with mean what they mean of rows handed
 //! on one by one, the rows that are entries, and nothing that reads them
-//! so is changed. The states alone read every row, here: a column that
+//! so is changed. The states alone read every row here. A column that
 //! a run's rows set is made whole (`states/typed/apart/runs.rs`), and
 //! any other is grown once and fed every row of every batch with the
 //! place of its run's entry as its group, as a table's states are fed.
@@ -41,7 +41,7 @@ fn wide(n: usize) -> u64 {
     u64::try_from(n).unwrap_or(u64::MAX)
 }
 
-/// The runs of one batch: every row kept of it, where the batch is held
+/// The runs of one batch. It holds every row kept of it, where the batch is held
 /// with each run's first row alone, and where each run ends among those
 /// rows, the last their count.
 #[derive(Debug)]
@@ -68,7 +68,7 @@ impl Told {
 }
 
 /// \[DESIGN\] (RULES.md D1325) The runs of a morsel's batches handed on
-/// an entry each: of each batch, its runs if it told any longer than a
+/// an entry each. It holds of each batch its runs if it told any longer than a
 /// row, and the rows kept of all the batches.
 #[derive(Debug, Default)]
 pub(in crate::exec) struct Runs {
@@ -125,7 +125,7 @@ impl Runs {
         self.told.get(b).and_then(Option::as_ref)
     }
 
-    /// Every row kept of batch `b`, held with the rows `heads`: its own
+    /// Every row kept of batch `b`, held with the rows `heads`. They are its own
     /// rows where it is held an entry a run, else `heads`, an entry a
     /// row. None is every row of the batch.
     pub(in crate::exec) fn rows_of<'a>(&'a self, b: usize, heads: Option<&'a Sel>) -> Option<&'a [u32]> {
@@ -136,14 +136,14 @@ impl Runs {
     }
 
     /// From which to which of the rows kept of batch `b` each of its
-    /// `entries` entries lies, in their order: a run's rows, or one row.
+    /// `entries` entries lies, in their order, a run's rows or one row.
     pub(in crate::exec::table) fn spans(&self, b: usize, entries: usize) -> impl Iterator<Item = (usize, usize)> + '_ {
         let told = self.told(b);
         (0..entries).map(move |j| told.map_or((j, j.saturating_add(1)), |told| told.span(j)))
     }
 
     /// The number of each entry's first row, the entries of `held` in
-    /// their order: `first` and the rows kept before that row in the
+    /// their order. It is `first` and the rows kept before that row in the
     /// morsel, the rows of the runs before it among them.
     pub(in crate::exec) fn numbers<'a>(&'a self, held: &'a Held, first: u64) -> impl Iterator<Item = u64> + 'a {
         let mut base = first;
@@ -154,10 +154,10 @@ impl Runs {
         })
     }
 
-    /// Notes in `pending` every row kept of batch `b`, each to be fed to
-    /// the entry of its run, the entries of the batch at `places` in
-    /// their order, and nothing else: whether the batch is held an entry
-    /// a run. Of one held an entry a row nothing is noted.
+    /// Notes in `pending` every row kept of batch `b`, each to be fed to the
+    /// entry of its run, the entries of the batch at `places` in their order,
+    /// and nothing else. It returns whether the batch is held an entry a run.
+    /// Of one held an entry a row nothing is noted.
     pub(super) fn take(&self, b: usize, pending: &mut Pending, places: &[u32]) -> bool {
         let Some(told) = self.told(b) else { return false };
         let count = told.count();
@@ -179,7 +179,7 @@ impl Runs {
 
 impl GroupTable {
     /// \[DESIGN\] (RULES.md D1325) As `feed_placed`, of batches `held`
-    /// an entry a run as `runs` says: gives each entry its run's states,
+    /// an entry a run as `runs` says. It gives each entry its run's states,
     /// a set function at a time. A column of states that a run's rows
     /// set is made whole, each entry's written once (`States::set_runs`).
     /// Any other is grown to the entries' count and fed every row kept

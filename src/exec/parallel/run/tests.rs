@@ -10,7 +10,7 @@ use crate::exec::Db;
 use crate::txn::NO_TRANSACTION;
 use crate::value::{Decimal, Value};
 
-/// A gate morsels wait at: how many wait, and whether it is open.
+/// A gate morsels wait at. It holds how many wait, and whether it is open.
 #[derive(Default)]
 struct Gate {
     state: Mutex<(usize, bool)>,
@@ -78,13 +78,12 @@ fn gated(count: usize, degree: usize, gate: &Arc<Gate>) -> Run<usize> {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1246 the workers of a pool run one
-/// morsel fewer at once than a run's degree, and the reader's thread
-/// the last. Of a run of degree 3 with two workers each in a morsel, a
-/// third worker's step takes none and the run wants no worker, while
-/// the reader still takes the next morsel; of degree 2, one worker in
-/// a morsel is all it wants; and once a morsel ends a worker takes
-/// another.
+/// Verifies: [DESIGN] (RULES.md D1246) The workers of a pool run one morsel
+/// fewer at once than a run's degree, and the reader's thread the last. Of a run
+/// of degree 3 with two workers each in a morsel, a third worker's step takes
+/// none and the run wants no worker, while the reader still takes the next
+/// morsel; of degree 2, one worker in a morsel is all it wants; and once a
+/// morsel ends a worker takes another.
 ///
 /// Decision: fewer workers run than the degree less one, or as many;
 /// the taker is a worker, or the reader.
@@ -113,12 +112,12 @@ fn workers_take_one_morsel_fewer_than_the_degree() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1262 a run whose reader asked a lead
-/// takes morsels past its window, as many a thread as the lead says,
-/// while the bytes of the results landed and not yet given are fewer
-/// than there is room for, and no morsel past the window once they are
-/// not; a result's bytes are held from its landing until the reader is
-/// given it; and a run that asked none keeps to its window.
+/// Verifies: [DESIGN] (RULES.md D1262) A run whose reader asked a lead takes
+/// morsels past its window, as many a thread as the lead says, while the bytes
+/// of the results landed and not yet given are fewer than there is room for, and
+/// no morsel past the window once they are not; a result's bytes are held from
+/// its landing until the reader is given it; and a run that asked none keeps to
+/// its window.
 ///
 /// Decision: a lead is asked, or not; the bytes held leave room, or
 /// not.
@@ -148,9 +147,9 @@ fn a_run_leads_its_reader_while_what_it_holds_has_room() {
     assert_eq!(filling.claim(), Some(10), "room again");
 }
 
-/// Verifies: [DESIGN] RULES.md D1246, D290 a run of degree 1 wants no
-/// worker and is offered to none: its reader takes every morsel on
-/// its own thread, in order.
+/// Verifies: [DESIGN] (RULES.md D1246, D290) A run of degree 1 wants no worker
+/// and is offered to none: its reader takes every morsel on its own thread, in
+/// order.
 #[test]
 fn a_run_of_one_thread_is_its_readers_alone() {
     let db = Database::new();
@@ -191,12 +190,11 @@ fn a_run_dropped_lets_go_of_its_work_and_its_results_at_once() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1262, D1245 a run that leads its reader,
-/// with no room for what it would hold ahead, so its workers take no
-/// morsel past the window and go back to the pool, dropped by its reader
-/// after its first result, returns and leaves nothing held: neither its
-/// work, nor a result not read, nor a byte counted ahead, and no morsel
-/// was taken past the window.
+/// Verifies: [DESIGN] (RULES.md D1262, D1245) A run that leads its reader, with
+/// no room for what it would hold ahead, so its workers take no morsel past the
+/// window and go back to the pool, dropped by its reader after its first result,
+/// returns and leaves nothing held: neither its work, nor a result not read, nor
+/// a byte counted ahead, and no morsel was taken past the window.
 #[test]
 fn a_run_with_a_lead_and_no_room_dropped_early_holds_nothing() {
     let db = Database::new();
@@ -222,11 +220,11 @@ fn a_run_with_a_lead_and_no_room_dropped_early_holds_nothing() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1282 a run whose reader asked the lead
-/// of one that keeps every result takes every morsel there is before its
-/// reader is given the first, however many more than its window, and
-/// counts no byte of a result landed, so nothing paces it; asked two a
-/// thread it keeps to the window, as a run that asked no lead does.
+/// Verifies: [DESIGN] (RULES.md D1282) A run whose reader asked the lead of one
+/// that keeps every result takes every morsel there is before its reader is
+/// given the first, however many more than its window, and counts no byte of a
+/// result landed, so nothing paces it; asked two a thread it keeps to the
+/// window, as a run that asked no lead does.
 #[test]
 fn a_run_led_by_every_morsel_takes_them_all_and_counts_no_byte() {
     let run_of = |wide: usize| Run {
@@ -241,11 +239,11 @@ fn a_run_led_by_every_morsel_takes_them_all_and_counts_no_byte() {
     assert_eq!(taken(&run_of(2)), window(2), "two a thread, the window alone");
 }
 
-/// Verifies: [DESIGN] RULES.md D1282 a run led by every morsel, dropped
-/// by its reader after its first result while its threads are in others,
-/// returns and leaves nothing held: its drop waits for the morsels its
-/// workers are in, one a worker whatever the lead, and lets go of its
-/// work and of every result not read.
+/// Verifies: [DESIGN] (RULES.md D1282) A run led by every morsel, dropped by its
+/// reader after its first result while its threads are in others, returns and
+/// leaves nothing held: its drop waits for the morsels its workers are in, one a
+/// worker whatever the lead, and lets go of its work and of every result not
+/// read.
 #[test]
 fn a_run_led_by_every_morsel_dropped_early_holds_nothing() {
     let db = Database::new();

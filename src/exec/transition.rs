@@ -1,5 +1,5 @@
 //! [ISO/IEC 9075-2:2023 §4.46.2, §15.21 GR5a] The rows of a transition
-//! table: the old or new rows of a state change, which a triggered action
+//! table, the old or new rows of a state change, which a triggered action
 //! reads by the old or new transition table name its trigger gives.
 //!
 //! The action is bound once for its trigger, its plans holding a handle
@@ -41,8 +41,8 @@ impl TransitionRows {
         TransitionRows(Arc::new(Mutex::new(rows)))
     }
 
-    /// Makes `rows` its rows, in place of those it had: the state change's
-    /// the triggered action is invoked for next.
+    /// Makes `rows` its rows, in place of those it had. They are the state
+    /// change's the triggered action is invoked for next.
     ///
     /// # Errors
     ///

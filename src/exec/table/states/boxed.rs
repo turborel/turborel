@@ -1,4 +1,4 @@
-//! \[DESIGN\] (RULES.md D356) States of set functions not kept in columns:
+//! \[DESIGN\] (RULES.md D356) States of set functions not kept in columns,
 //! an accumulator a group, as `exec/group.rs` keeps them. A batch's rows
 //! of each group are gathered in order, a stable sort by group, and fed to
 //! its accumulator a vector at a time (`exec/batch.rs`, `fed_group`).
@@ -79,7 +79,7 @@ impl Boxed {
         }
     }
 
-    /// Group `g`'s state, written: whether it has one.
+    /// Group `g`'s state, written, and whether it has one.
     pub(super) fn write(&self, g: usize, out: &mut Vec<u8>) -> bool {
         self.accs.get(g).is_some_and(|acc| acc.write_state(out))
     }

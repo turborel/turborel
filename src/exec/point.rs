@@ -3,9 +3,9 @@
 //! them, finds one row at most, so it is run without the executor's
 //! operators. Its probe is placed with the run's values and the index
 //! read, and the row of the one entry it sees is read of the columns
-//! asked for alone (D751). It reads, records its read and counts its entries as the
-//! index scan does (`scan::indexed`), so its rows, errors and conflicts
-//! are those of the plan. Any other plan is run by the executor.
+//! asked for alone (D751). It reads, records its read and counts its
+//! entries as the index scan does (`scan::indexed`), so its rows, errors
+//! and conflicts are those of the plan. Any other plan is run by the executor.
 
 use std::borrow::Cow;
 use std::mem;
@@ -45,7 +45,7 @@ pub(crate) struct PointRead {
     covering: bool,
     /// Whether the row's location follows its columns.
     located: bool,
-    /// The columns given, by their places in the row read; none if the
+    /// The columns given, by their places in the row read, or none if the
     /// row is given as read.
     outputs: Option<Vec<usize>>,
     /// Whether no column is given twice, so each is moved out of the row.
@@ -58,15 +58,15 @@ pub(crate) struct PointRead {
 pub(crate) enum AsIs {
     /// The row its transaction sees under the probe, none if it sees none.
     Read(Option<Row>),
-    /// Nothing was read: its probe's slots are not placed as they are.
+    /// Nothing was read, as its probe's slots are not placed as they are.
     Unplaced,
 }
 
 impl PointRead {
     /// The point read `plan` is, if it is one. It is an index scan of a
     /// whole unique key (`physical::keepable`), alone or under a
-    /// projection of its columns. The index is read from `st`, the state it was planned
-    /// in.
+    /// projection of its columns. The index is read from `st`, the state it
+    /// was planned in.
     pub(crate) fn of(plan: &Plan, st: &State) -> Option<PointRead> {
         if !keepable(plan, st) {
             return None;
@@ -105,7 +105,7 @@ impl PointRead {
     }
 
     /// The row `tx` sees under the probe placed with `values`, its slots'
-    /// values, of the columns given; none if it sees none.
+    /// values, of the columns given, or none if it sees none.
     ///
     /// # Errors
     ///
@@ -117,7 +117,7 @@ impl PointRead {
     }
 
     /// As `read`, each of `values` placed as it is, not cast to its
-    /// slot's type: of a correlated subquery's plan kept, whose slots are
+    /// slot's type, of a correlated subquery's plan kept, whose slots are
     /// its outer references (RULES.md D675, D900). Its row is not read
     /// where a slot of its probe is not placed so here, an expression of
     /// its slot or a place that is no key column's, and the plan is
@@ -168,7 +168,7 @@ impl PointRead {
         for entry in counted(entries, st.tx.stop_of(tx), |_| 1) {
             let (key, id) = entry?;
             // An entry of a version `tx` does not see finds no row
-            // (`Index`); the one it sees is the only one of its key.
+            // (`Index`), and the one it sees is the only one of its key.
             if let Some(row) = entry_row(&*storage, (&ix, width), &mut reading, (tx, id), key)? {
                 return Ok(Some(self.given(read_row(self.located, (id, row)))));
             }
@@ -187,7 +187,7 @@ impl PointRead {
         self.entry_under(st, tx, self.placed(values)?)
     }
 
-    /// Its probe placed with `values`, its slots' values: what `read` and
+    /// Its probe placed with `values`, its slots' values, which `read` and
     /// `entry` look under. A caller that places it once, to learn whether
     /// its values place it, gives it to `entry_under` and it is not placed
     /// again (RULES.md D911).
@@ -209,10 +209,11 @@ impl PointRead {
     }
 
     /// \[DESIGN\] `entry_under`, of a caller that reads only `columns` of
-    /// the row, if given (RULES.md D917): a row of its table's width with
-    /// those in their places, and in every other whatever the table had at
-    /// hand, null if it read none (`TableStorage::get_columns`). Read
-    /// whole where its index is not probed by a key of those columns.
+    /// the row, if given (RULES.md D917). It is a row of its table's width
+    /// with those in their places, and in every other whatever the table
+    /// had at hand, null if it read none (`TableStorage::get_columns`). It
+    /// is read whole where its index is not probed by a key of those
+    /// columns.
     ///
     /// # Errors
     ///

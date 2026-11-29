@@ -58,11 +58,10 @@ fn merged_at(work: i128) -> (Vec<String>, bool) {
     (all.iter().map(|g| format!("{g:?}")).collect(), spilled)
 }
 
-/// Verifies: [DESIGN] (RULES.md D1228) the groups partitions give a
-/// crossing second grouping, past the smallest MEMORY.WORK_BYTES, go to
-/// the spill and are merged run by run, each group's counts summed and
-/// numbered by its least first, as the groups held in memory at the
-/// default grant are merged.
+/// Verifies: [DESIGN] (RULES.md D1228) The groups partitions give a crossing
+/// second grouping, past the smallest MEMORY.WORK_BYTES, go to the spill and are
+/// merged run by run, each group's counts summed and numbered by its least
+/// first, as the groups held in memory at the default grant are merged.
 #[test]
 fn groups_past_the_grant_merge_as_those_held() {
     let (held, spilled_held) = merged_at(256 << 20);

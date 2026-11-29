@@ -2,10 +2,10 @@
 //! D363). An expression of a batch's columns is compiled once for its
 //! operator into a tree of nodes (`compile.rs`), then evaluated over each
 //! batch, each node once over the rows given, after Boncz, Zukowski and
-//! Nes (CIDR 2005), §4, and Kersten et al. (VLDB 2018), §4: the cost of
+//! Nes (CIDR 2005), §4, and Kersten et al. (VLDB 2018), §4. The cost of
 //! interpreting the tree is paid once a vector, not once a value.
 //!
-//! Each node takes the shape of its operands' vectors: exact numbers as
+//! Each node takes the shape of its operands' vectors. It takes exact numbers as
 //! integers of a scale (`ints.rs`), approximate numbers as `f64`s
 //! (`floats.rs`), comparisons into truth values a bit each (`compare.rs`),
 //! three-valued logic a word of 64 rows at a time (`logic.rs`), CASE by
@@ -17,14 +17,13 @@
 //! or one nested past `MAX_DEPTH`, is evaluated a row at a time
 //! (`rows.rs`).
 //!
-//! A batch whose evaluation would raise an error, or a warning, gives
-//! none: the caller evaluates that batch again a row at a time, in order,
-//! so the error raised is the first row's and the rows before it come
-//! first, as row by row (RULES.md D15). Integer arithmetic sets a flag of
-//! the batch on overflow or on a result past `NARROW_EXACT_PRECISION`
-//! digits; any flag gives none, and the rows compute it in 128 bits.
-//! Nothing a vector path computes is seen
-//! but through its result, so evaluating a batch twice changes nothing.
+//! A batch whose evaluation would raise an error, or a warning, gives none. The
+//! caller evaluates that batch again a row at a time, in order, so the error
+//! raised is the first row's and the rows before it come first, as row by row
+//! (RULES.md D15). Integer arithmetic sets a flag of the batch on overflow or
+//! on a result past `NARROW_EXACT_PRECISION` digits. Any flag gives none, and
+//! the rows compute it in 128 bits. Nothing a vector path computes is seen but
+//! through its result, so evaluating a batch twice changes nothing.
 
 mod arith;
 mod calls;
@@ -51,12 +50,12 @@ use crate::value::{ArithOp, CompOp, DataType, LikePattern, Value};
 use vector::Vector;
 pub(in crate::exec::batch) use vector::{constant_column, gather};
 
-/// \[DESIGN\] The deepest node evaluated over vectors (RULES.md R-CF-6):
-/// a subtree below it is evaluated a row at a time, so no evaluation by
+/// \[DESIGN\] The deepest node evaluated over vectors (RULES.md R-CF-6).
+/// A subtree below it is evaluated a row at a time, so no evaluation by
 /// vectors adds a frame for each level of a deep one.
 pub(in crate::exec::batch) const MAX_DEPTH: usize = 32;
 
-/// \[DESIGN\] An expression compiled for vectors: each node of the shape
+/// \[DESIGN\] An expression compiled for vectors, each node of the shape
 /// its operator takes, its columns the inputs of its `Program`.
 #[derive(Debug, Clone)]
 enum Node {
@@ -80,7 +79,7 @@ enum Node {
     IsNull(Box<Node>, bool),
     /// [ISO/IEC 9075-2:2023 §8.15] IS DISTINCT FROM.
     Distinct(Box<Node>, Box<Node>),
-    /// [X3.135-1986 §5.14] LIKE a constant pattern, split once; none if a
+    /// [X3.135-1986 §5.14] LIKE a constant pattern, split once, or none if a
     /// null pattern or escape makes it unknown of every row.
     Like(Box<Node>, Option<LikePattern>),
     /// [X3.135-1986 §5.14] LIKE a pattern not a constant, ESCAPE a
@@ -91,7 +90,7 @@ enum Node {
     In(Box<Node>, Arc<InSet>),
     /// [ISO/IEC 9075-2:2023 §4.6.1] a BOOLEAN value's truth.
     Truth(Box<Node>),
-    /// [ISO/IEC 9075:1992 §6.9] CASE: each WHEN's condition and result,
+    /// [ISO/IEC 9075:1992 §6.9] CASE, each WHEN's condition and result,
     /// and the ELSE.
     Case(Vec<(Node, Node)>, Box<Node>),
     /// [ISO/IEC 9075:1992 §6.10] CAST.
@@ -108,11 +107,11 @@ enum Node {
 }
 
 /// \[DESIGN\] An expression of columns of a batch, compiled once for its
-/// operator: the expression, its columns the inputs, which are places of
-/// a batch; and its tree of nodes.
+/// operator. It holds the expression, its columns the inputs, which are
+/// places of a batch, and its tree of nodes.
 #[derive(Debug, Clone)]
 pub(in crate::exec) struct Program {
-    /// The expression, its columns places of `inputs`: what a row at a
+    /// The expression, its columns places of `inputs`, which a row at a
     /// time evaluates.
     pub(in crate::exec) expr: Expr,
     /// The places of the batch its columns read.
@@ -120,7 +119,7 @@ pub(in crate::exec) struct Program {
     node: Node,
 }
 
-/// What a node is evaluated of: its program's input vectors, all of
+/// What a node is evaluated of, its program's input vectors, all of
 /// `count` rows, and the statement, for calls and warnings.
 struct Cx<'a> {
     inputs: Vec<&'a Column>,
@@ -146,7 +145,7 @@ impl Program {
     }
 
     /// Its values of the rows `rows` of `batch`, or of all, a vector of
-    /// as many: none if a row's evaluation would raise an error or a
+    /// as many. It is none if a row's evaluation would raise an error or a
     /// warning, or the batch lacks an input, which the caller then
     /// evaluates a row at a time.
     pub(in crate::exec) fn column(&self, batch: &Batch, rows: Option<&[u32]>, statement: &dyn Subqueries) -> Option<Column> {
@@ -165,7 +164,7 @@ impl Program {
     }
 
     /// Of a program of a condition, the rows of `rows`, rows of `batch`,
-    /// or of all, it is true of, ascending: none as `column` gives none.
+    /// or of all, it is true of, ascending, or none as `column` gives none.
     pub(in crate::exec::batch) fn kept(
         &self,
         batch: &Batch,
@@ -184,7 +183,7 @@ impl Program {
     }
 }
 
-/// The vector of `node` in `cx`: none as `Program::column` gives none.
+/// The vector of `node` in `cx`, or none as `Program::column` gives none.
 fn evaluated<'a>(node: &Node, cx: &Cx<'a>) -> Option<Vector<'a>> {
     let n = cx.count;
     match node {
@@ -243,7 +242,7 @@ fn logical<'a>(node: &Node, cx: &Cx<'a>) -> Option<Vector<'a>> {
     Some(Vector::Owned(Column::Bools(made)))
 }
 
-// Unit tests: every node against a row's evaluation over generated
+// Unit tests of every node against a row's evaluation over generated
 // batches, of a fixed seed (RULES.md R-TEST-1, R-TEST-5).
 #[cfg(test)]
 mod tests;

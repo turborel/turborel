@@ -1,12 +1,13 @@
 //! [ISO/IEC 9075-2:2023 §7.7 GR5 to GR11] The retained matches of one row
 //! pattern partition and the rows they give, found as the rows are asked
-//! for. A match is sought from the partition's first row; once one is
-//! found, it is numbered [§6.31], its rows given, and the next sought from
-//! the row its `<row pattern skip to>` names [GR8b]; else from the next
-//! row. Only a preferred match from each row can be retained, so seeking
-//! from the row skipped to finds the next retained one [GR6, GR8a]. A row
-//! no match maps is a row whose place is past every retained match's
-//! rows, seen when no match is found from it [GR11b iii].
+//! for. A match is sought from the partition's first row. Once one is
+//! found, it is numbered [§6.31] and its rows given, and the next is
+//! sought from the row its `<row pattern skip to>` names [GR8b]. If none
+//! is found, the next is sought from the next row. Only a preferred match
+//! from each row can be retained, so seeking from the row skipped to finds
+//! the next retained one [GR6, GR8a]. A row no match maps is a row whose
+//! place is past every retained match's rows, seen when no match is found
+//! from it [GR11b iii].
 
 use super::measures::Measures;
 use super::scene::{Reading, Scene};
@@ -17,8 +18,8 @@ use crate::pattern::{Mapped, Program};
 use crate::storage::Row;
 use crate::value::Value;
 
-/// [GR8b iii] The rules SKIP TO breaks: of no row mapped to its variable,
-/// and of its row the match's first.
+/// [GR8b iii] The rules SKIP TO breaks, that of no row mapped to its
+/// variable and that of its row being the match's first.
 const SKIP_RULES: (&str, &str) = ("[ISO/IEC 9075-2:2023 §7.7 GR8b iii 1]", "[ISO/IEC 9075-2:2023 §7.7 GR8b iii 2 A, 3 A]");
 
 /// A row pattern partition, as its matches are found.
@@ -41,15 +42,15 @@ struct Current {
     start: usize,
     mapped: Vec<Mapped>,
     number: u64,
-    /// How many of its rows were made or passed over; of one row per match
-    /// or an empty match, whether its row was made.
+    /// How many of its rows were made or passed over. Of one row per match
+    /// or an empty match, it is whether its row was made.
     given: usize,
 }
 
 impl Current {
     /// [GR11] The place of the next row it gives, of `rows` per match, and
-    /// how many of its rows its measures read as running there; none past
-    /// its last.
+    /// how many of its rows its measures read as running there, or none
+    /// past its last.
     fn next_place(&mut self, rows: RowsPerMatch) -> Option<(usize, usize)> {
         let (len, first) = (self.mapped.len(), self.given == 0);
         match rows {
@@ -79,13 +80,13 @@ impl Part {
         Part { rows, at: 0, number: 0, covered: 0, given: None }
     }
 
-    /// The next row the partition gives, of `r` with `program`; none past
+    /// The next row the partition gives, of `r` with `program`, or none past
     /// its last.
     ///
     /// # Errors
     ///
-    /// The definitions' and measures' evaluations'; the search's, past its
-    /// steps; SQLSTATE 2202K or 2202L of SKIP TO [GR8b iii].
+    /// The definitions' and measures' evaluations', and the search's past
+    /// its steps. SKIP TO raises SQLSTATE 2202K or 2202L [GR8b iii].
     pub(super) fn next(&mut self, r: &Recognize<()>, program: &Program, reading: &Reading<'_>) -> Result<Option<Row>> {
         loop {
             let made = self.given.as_mut().and_then(Iterator::next);
@@ -160,9 +161,10 @@ impl Part {
 }
 
 /// [ISO/IEC 9075-2:2023 §7.7 GR8b] The place of the row the match after
-/// that from the `k`th row, `mapped`, is sought from, of `skip`: past the
-/// row an empty match starts at, and of SKIP TO NEXT ROW; past its last
-/// row of SKIP PAST LAST ROW; the row SKIP TO goes to.
+/// that from the `k`th row, `mapped`, is sought from, of `skip`. Of an
+/// empty match and of SKIP TO NEXT ROW it is past the row the match starts
+/// at. Of SKIP PAST LAST ROW it is past its last row. Of SKIP TO it is
+/// the row SKIP TO goes to.
 ///
 /// # Errors
 ///

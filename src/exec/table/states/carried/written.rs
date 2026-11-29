@@ -1,5 +1,5 @@
 //! \[DESIGN\] (RULES.md D1226) A column of carried values written to a
-//! spill and read back as it was: each group's value, a null too, and
+//! spill and read back as it was, each group's value, a null too, and
 //! whether it has one yet. A value written by more than its bytes, as a
 //! large object is, is not written, and the column's groups stay where
 //! they are (`keys/written.rs`).
@@ -13,7 +13,8 @@ use super::super::super::keys::written_alone;
 use super::Carried;
 
 impl Carried {
-    /// Appends the values of the groups at `places`: whether it could.
+    /// Appends the values of the groups at `places`, and returns whether it
+    /// could.
     pub(in crate::exec::table) fn put_groups(&self, places: &[u32], out: &mut Vec<u8>) -> bool {
         for g in places.iter().map(|&i| crate::storage::mask::index(i)) {
             let Some(v) = self.values.get(g).filter(|v| written_alone(v)) else { return false };

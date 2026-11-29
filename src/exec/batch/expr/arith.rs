@@ -1,9 +1,10 @@
-//! \[DESIGN\] Arithmetic nodes over vectors (RULES.md D362): of two exact
-//! operands as integers (`ints.rs`), but a quotient; of an approximate
-//! one and a number in `f64` (`floats.rs`); of two constants once; of
-//! anything else, each row's values by the rule a row's evaluation
-//! applies [X3.135-1986 §5.9] (`value::arith`, `Value::negate`): of
-//! intervals, datetimes, decimal floating-point numbers and quotients.
+//! \[DESIGN\] Arithmetic nodes over vectors (RULES.md D362). Two exact
+//! operands are computed as integers (`ints.rs`), but a quotient. An
+//! approximate one and a number are computed in `f64` (`floats.rs`). Two
+//! constants are computed once. Anything else, as intervals, datetimes,
+//! decimal floating-point numbers and quotients, takes each row's values
+//! by the rule a row's evaluation applies [X3.135-1986 §5.9]
+//! (`value::arith`, `Value::negate`).
 //! Both operands are evaluated whatever either gives, as a row's are, and
 //! a null constant makes every row null [GR1].
 
@@ -13,7 +14,7 @@ use super::vector::{Vector, values};
 use crate::storage::Column;
 use crate::value::{ArithOp, Value, arith as value_arith};
 
-/// `op` of `x` and `y`, `count` rows of each: none if a row's would raise.
+/// `op` of `x` and `y`, `count` rows of each, or none if a row's would raise.
 pub(super) fn arith(op: ArithOp, (x, y): (&Vector<'_>, &Vector<'_>), count: usize) -> Option<Vector<'static>> {
     if x.is_null_const() || y.is_null_const() {
         return Some(Vector::Const(Value::Null));
@@ -36,7 +37,7 @@ pub(super) fn arith(op: ArithOp, (x, y): (&Vector<'_>, &Vector<'_>), count: usiz
     Some(values(made))
 }
 
-/// [X3.135-1986 §5.9 GR4] `x` negated, `count` rows of it: none if a
+/// [X3.135-1986 §5.9 GR4] `x` negated, `count` rows of it, or none if a
 /// row's negation does not fit an integer.
 pub(super) fn negated(x: &Vector<'_>, count: usize) -> Option<Vector<'static>> {
     match x.column() {

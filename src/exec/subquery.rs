@@ -5,30 +5,31 @@
 //! predicate is applied to [X3.135-1986 §5.21 GR3, §5.23 GR4]. \[DESIGN\]
 //! Its result depends only on the values of its outer references, so the
 //! `Runner` keeps the rows it gave for each, and runs it once for each
-//! distinct set of values: once in all, for a subquery with none. A run
+//! distinct set of values, and once in all for a subquery with none. A run
 //! binds the values into the subquery's plan (`Subquery::bound`), so they
-//! are constants, and optimizes and plans it as any query: a correlated
+//! are constants, and optimizes and plans it as any query, so a correlated
 //! comparison becomes one an index can answer. Its plan made with its outer
 //! references as slots is kept once its runs show the values choose no
 //! other, and each later run fills it instead (`subquery/planned.rs`,
 //! RULES.md D675).
 //!
-//! A subquery run EXECUTOR.DECORRELATE_AFTER_RUNS times, for as many sets of values,
-//! is run once more instead without its equalities with outer references,
-//! if it can be (`Subquery::decorrelated`): its rows are kept by those
+//! A subquery run EXECUTOR.DECORRELATE_AFTER_RUNS times, for as many sets
+//! of values, is run once more instead without its equalities with outer
+//! references, if it can be (`Subquery::decorrelated`). Its rows are kept by those
 //! columns' values (`value::bucket`), and the rows for any outer values
 //! are those whose columns equal them [X3.135-1986 §5.11]. Until then, a
 //! run per set of values, an index probe if it has one, costs less. One
 //! whose run is a probe of a unique key waits until its probes cost what
 //! its build would (`subquery/probed.rs`, RULES.md D790).
 //!
-//! \[DESIGN\] RULES.md D38: a subquery's rows outgrowing the work area are
+//! \[DESIGN\] RULES.md D38. A subquery's rows outgrowing the work area are
 //! spilled to a run (`exec/join/rescan.rs`), and a decorrelated subquery's
 //! to a table keyed by bucket (`exec/join.rs`), the rows for a set of outer
 //! values read from it as they are gathered. The runs kept for their outer
 //! values are kept while they fit the work area in all, each counted with
-//! its key and entry, and one that spilled as its area's bytes; a
-//! subquery's with no outer references always, as it is its only run.
+//! its key and entry, and one that spilled as its area's bytes. A
+//! subquery's with no outer references is always kept, as it is its only
+//! run.
 
 mod drawn;
 mod planned;
@@ -61,12 +62,12 @@ use crate::sync::lock_builtin;
 use crate::txn::{Stop, TxId};
 use crate::value::{Bucket, LikePatterns, NormKey, Value, bucket, compare};
 
-/// \[DESIGN\] The default of EXECUTOR.DECORRELATE_AFTER_RUNS: the runs of a
+/// \[DESIGN\] The default of EXECUTOR.DECORRELATE_AFTER_RUNS, the runs of a
 /// subquery, for as many sets of outer values, after which it is
 /// decorrelated, if it can be.
 pub const DEFAULT_DECORRELATE_AFTER: usize = 8;
 
-/// \[DESIGN\] The rows a subquery gave, read from the first each time: in
+/// \[DESIGN\] The rows a subquery gave, read from the first each time, in
 /// memory, or, once they outgrew the work area, in a run of its spill area
 /// (RULES.md D38). A copy shares them, held once.
 #[derive(Clone)]
@@ -95,7 +96,7 @@ impl SubqueryRows {
         SubqueryRows { of: Arc::new(Gave { rows: Mutex::new(rows), db: Arc::clone(db), spilled, summary, agreeing }) }
     }
 
-    /// The rows `rows`, held in memory, of `db`: a few, as one probe of a
+    /// The rows `rows`, held in memory, of `db`, a few, as one probe of a
     /// unique key finds.
     pub fn held(rows: Vec<Row>, db: &Arc<State>) -> SubqueryRows {
         SubqueryRows::of(Rescanned::Held(Arc::new(rows)), db)
@@ -121,7 +122,7 @@ impl SubqueryRows {
 
     /// What `read` makes of its first `n` rows, or as many as it has,
     /// read where they are held, with no copy made of them (RULES.md
-    /// D900); of rows that spilled, of a copy.
+    /// D900), or of rows that spilled, of a copy.
     ///
     /// # Errors
     ///
@@ -138,13 +139,13 @@ impl SubqueryRows {
     }
 
     /// [ISO/IEC 9075-2:2023 §8.11 GR2] Whether no two of its rows are
-    /// equal, of none with a null if `nulls_distinct` (`eval::unique`); the
-    /// keys seen kept in memory, or, of a result that spilled, in a bag of
+    /// equal, of none with a null if `nulls_distinct` (`eval::unique`). The
+    /// keys seen are kept in memory, or, of a result that spilled, in a bag of
     /// its database's work area, which spills too.
     ///
     /// # Errors
     ///
-    /// As `rows`; the work area's.
+    /// As `rows`, or the work area's.
     pub fn unique(&self, nulls_distinct: bool) -> Result<bool> {
         let rows = self.rows()?;
         if self.of.spilled {
@@ -158,8 +159,8 @@ impl SubqueryRows {
 
 /// \[DESIGN\] What runs the subqueries of the conditions evaluated.
 pub trait Subqueries {
-    /// The rows `subquery` gives when its outer references have `outer`;
-    /// at most `limit` of them, if given.
+    /// The rows `subquery` gives when its outer references have `outer`, at
+    /// most `limit` of them, if given.
     ///
     /// # Errors
     ///
@@ -173,30 +174,31 @@ pub trait Subqueries {
     }
 
     /// The value of the slot `index` of the kept plan its statement runs
-    /// (`Expr::Dynamic`, RULES.md D610): a runner's, of its `Db`; by
-    /// default none, as a plan with slots is then filled before it runs.
+    /// (`Expr::Dynamic`, RULES.md D610). A runner's is of its `Db`. By
+    /// default it is none, as a plan with slots is then filled before it
+    /// runs.
     fn slot(&self, _index: usize) -> Option<&Value> {
         None
     }
 
     /// The value of the outer reference `index` of the program's leaf it
-    /// evaluates (`Expr::Outer`, RULES.md D610); by default none, as an
+    /// evaluates (`Expr::Outer`, RULES.md D610). By default it is none, as an
     /// outer reference is then bound to its value before it runs.
     fn outer(&self, _index: usize) -> Option<&Value> {
         None
     }
 
-    /// The vector kernels its statement's batches run on (RULES.md D570):
-    /// a runner's, as EXECUTOR.KERNELS chose them; by default the portable
-    /// ones.
+    /// The vector kernels its statement's batches run on (RULES.md D570). A
+    /// runner's are as EXECUTOR.KERNELS chose them. By default they are the
+    /// portable ones.
     fn vector_kernels(&self) -> &dyn crate::kernels::Kernels {
         &crate::kernels::Portable
     }
 
     /// [X3.135-1986 §5.14 GR5] Whether `value` matches `pattern`, `escape`
     /// its escape character if given, of a LIKE whose pattern is not a
-    /// constant, as `value::like` says: by default its pattern split each
-    /// time; a runner's split once each, for the statement
+    /// constant, as `value::like` says. By default its pattern is split each
+    /// time. A runner's are split once each, for the statement
     /// (`value::LikePatterns`).
     ///
     /// # Errors
@@ -206,18 +208,18 @@ pub trait Subqueries {
         crate::value::like(value, pattern, escape)
     }
 
-    /// [ISO/IEC 9075-2:2023 §6.14 GR1, §9.35] The next value of `seq`: a
-    /// runner's drawn from its counter; by default none, as no value is
-    /// drawn where no statement runs.
+    /// [ISO/IEC 9075-2:2023 §6.14 GR1, §9.35] The next value of `seq`. A
+    /// runner's is drawn from its counter. By default it is none, as no
+    /// value is drawn where no statement runs.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 by default; a runner's, as `State::next_value`.
+    /// SQLCODE -910 by default, or a runner's, as `State::next_value`.
     fn next_value(&self, seq: &SequenceDesc) -> Result<Value> {
         Err(broken(&format!("NEXT VALUE FOR {} where no value is drawn", seq.name)))
     }
 
-    /// Whether the statement has been cancelled, or has run past its time:
+    /// Whether the statement has been cancelled, or has run past its time,
     /// checked as each statement of a function's body that iterates
     /// repeats (RULES.md D44). By default it has not, as none runs.
     ///
@@ -229,21 +231,20 @@ pub trait Subqueries {
     }
 
     /// \[EXTENSION\] The link of the debugger attached to the session the
-    /// statement runs in, if one is (RULES.md D1005): by default none.
+    /// statement runs in, if one is (RULES.md D1005), or by default none.
     fn debugged(&self) -> Option<Arc<crate::debugger::Link>> {
         None
     }
 
-    /// The database the statement runs in, if one does: what GET
-    /// DIAGNOSTICS in a function's body reads the names a condition gives
-    /// of.
+    /// The database the statement runs in, if one does. GET DIAGNOSTICS in
+    /// a function's body reads of it the names a condition gives.
     fn state(&self) -> Option<&Arc<State>> {
         None
     }
 
-    /// The ranking statistics of index `index` (`CallContext`): a runner's
-    /// taken the first time they are asked for, then the same snapshot for
-    /// the rest of its statement; by default none.
+    /// The ranking statistics of index `index` (`CallContext`). A runner's
+    /// are taken the first time they are asked for, and then the same
+    /// snapshot for the rest of its statement. By default they are none.
     ///
     /// # Errors
     ///
@@ -253,7 +254,7 @@ pub trait Subqueries {
     }
 
     /// \[DESIGN\] Where the database the statement runs in keeps temporary
-    /// large objects (RULES.md D79): its state's, if one runs.
+    /// large objects (RULES.md D79), its state's, if one runs.
     fn temp_lobs(&self) -> Option<&dyn crate::value::lob::TempLobs> {
         self.state().map(|st| {
             let temp: &dyn crate::value::lob::TempLobs = &*st.temp_lobs;
@@ -264,13 +265,13 @@ pub trait Subqueries {
     /// [ISO/IEC 9075-4:2006 draft §11.2] The value the function `i`, which
     /// possibly modifies SQL-data, returns of the parameters' values
     /// `values`, none if it returns none, run where an SQL-session runs
-    /// its statements; by default none runs it.
+    /// its statements. By default none runs it.
     fn invoke_hosted(&self, _: &Invocation, _: Vec<Value>) -> Option<Result<Option<Value>>> {
         None
     }
 }
 
-/// Where no subquery can be: refuses to run one (SQLCODE -910).
+/// Where no subquery can be. It refuses to run one (SQLCODE -910).
 pub struct NoSubqueries;
 
 impl Subqueries for NoSubqueries {
@@ -279,11 +280,11 @@ impl Subqueries for NoSubqueries {
     }
 }
 
-/// The key a subquery's rows are kept under: the subquery, by identity, and
+/// The key a subquery's rows are kept under, the subquery, by identity, and
 /// its outer values as compared [X3.135-1986 §5.11 GR7].
 type Run = (u64, Vec<NormKey>);
 
-/// `v` as a run's key: a string as it is, since a subquery may tell apart
+/// `v` as a run's key, a string as it is, since a subquery may tell apart
 /// strings that compare equal, by a collation of NO PAD or CHAR_LENGTH.
 fn exact_norm(v: &Value) -> NormKey {
     match v {
@@ -308,9 +309,9 @@ fn exact_norm(v: &Value) -> NormKey {
     }
 }
 
-/// The rows of a decorrelated subquery: each, its subquery's columns
+/// The rows of a decorrelated subquery, each with its subquery's columns
 /// first, by the buckets of its key columns' values, in memory or in a
-/// table of the spill area (`exec/join.rs`); rows with a null key are
+/// table of the spill area (`exec/join.rs`). Rows with a null key are
 /// none's.
 struct Keyed {
     how: Arc<Decorrelated>,
@@ -329,7 +330,7 @@ enum Decorrelation {
     Keyed(Arc<Keyed>),
 }
 
-/// What the runner knows of a subquery: how many times it ran, and whether
+/// What the runner knows of a subquery, how many times it ran and whether
 /// it was decorrelated.
 #[derive(Default)]
 struct Seen {
@@ -344,16 +345,16 @@ struct Seen {
 }
 
 /// \[DESIGN\] Runs subqueries for transaction `tx`, keeping their rows (see
-/// the module's documentation): those of each run while what it keeps
+/// the module's documentation), those of each run while what it keeps
 /// fits the work area (`Runner::keep`).
 pub struct Runner {
     db: Db,
     /// The kernels its batches run on, as EXECUTOR.KERNELS chose them as
-    /// it began (RULES.md D460).
+    /// it began (RULES.md D570).
     kernels: Arc<dyn crate::kernels::Kernels>,
     tx: TxId,
     done: RefCell<HashMap<Run, SubqueryRows>>,
-    /// The bytes `done` holds: its keys and entries, the rows held in
+    /// The bytes `done` holds, its keys and entries, the rows held in
     /// memory, and the areas of those that spilled.
     kept: Cell<usize>,
     seen: RefCell<HashMap<u64, Seen>>,
@@ -362,7 +363,8 @@ pub struct Runner {
     stop: OnceCell<Option<Arc<Stop>>>,
     /// The patterns of its LIKEs not of constants, each split once.
     patterns: RefCell<LikePatterns>,
-    /// The plans made ahead of its subqueries with no outer reference (RULES.md D1129).
+    /// The plans made ahead of its subqueries with no outer reference
+    /// (RULES.md D1129).
     ready: RefCell<HashMap<u64, Plan>>,
     /// The ranking statistics of each index asked for, each taken once
     /// (RULES.md D87).
@@ -406,8 +408,8 @@ impl Runner {
     }
 
     /// The rows of `subquery`, at `at`, by key, once it ran
-    /// EXECUTOR.DECORRELATE_AFTER_RUNS times, if it can be decorrelated; this run is
-    /// counted.
+    /// EXECUTOR.DECORRELATE_AFTER_RUNS times, if it can be decorrelated.
+    /// This run is counted.
     fn keyed(&self, subquery: &Subquery, at: u64) -> Result<Option<Arc<Keyed>>> {
         let runs = {
             let mut seen = self.seen.borrow_mut();
@@ -457,12 +459,12 @@ impl Runner {
     /// Keeps `found`, the rows of the run `key`, of outer values `outer`,
     /// if what is kept fits the work area, counting the key, its entry and
     /// the rows held in memory twice, as a comparison with them makes as
-    /// much again of them (`subquery/quantified.rs`); rows that spilled
+    /// much again of them (`subquery/quantified.rs`). Rows that spilled
     /// count as a whole work area, so with outer values they are never
-    /// kept. The rows of a
-    /// subquery with no outer references are kept whatever they hold, as
-    /// they are its only run: one for each subquery of the statement, as
-    /// each of its operators has a work area of its own.
+    /// kept. The rows of a subquery with no outer references are kept
+    /// whatever they hold, as they are its only run. That is one for each
+    /// subquery of the statement, as each of its operators has a work area
+    /// of its own.
     fn keep(&self, key: Run, outer: &[Value], found: &SubqueryRows) {
         let limit = crate::settings::held_bytes(self.db.settings.get(crate::settings::MEMORY_WORK_BYTES));
         let rows = if found.of.spilled { limit } else { lock_builtin(&found.of.rows).held_bytes().saturating_mul(2) };
@@ -478,9 +480,9 @@ impl Runner {
     }
 }
 
-/// The rows of a decorrelated subquery for `outer` values: those whose key
-/// columns equal the values of their slots, at most `limit`; none if one is
-/// null [X3.135-1986 §5.11 GR2]. Gathered as they are read from `keyed`, in
+/// The rows of a decorrelated subquery for `outer` values, those whose key
+/// columns equal the values of their slots, at most `limit`, or none if
+/// one is null [X3.135-1986 §5.11 GR2]. Gathered as they are read from `keyed`, in
 /// memory until they outgrow `work`, then in a run of its area.
 fn rows_for(keyed: &Keyed, outer: &[Value], (limit, work): (Option<usize>, &mut Work)) -> Result<Rescanned> {
     let none = || Ok(Rescanned::Held(Arc::new(Vec::new())));
@@ -518,7 +520,7 @@ impl Subqueries for Runner {
                 None => self.gathered(self.per_run(subquery, outer, limit), limit)?,
             },
         };
-        // Kept while what is kept fits the work area; past that, run again
+        // Kept while what is kept fits the work area, and past that, run again
         // for each set of outer values.
         self.keep(key, outer, &found);
         Ok(found)
@@ -578,7 +580,7 @@ impl Subqueries for Runner {
     }
 }
 
-// Unit tests: the guard where no subquery can be (RULES.md R-TEST-2
+// Unit tests of the guard where no subquery can be (RULES.md R-TEST-2
 // robustness).
 #[cfg(test)]
 mod tests {

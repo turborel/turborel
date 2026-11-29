@@ -8,8 +8,8 @@
 //! first groups it makes, as many as are asked for, are the groups kept.
 //!
 //! They are told to the grouping's input as a hash join tells its built
-//! keys (`table/runtime.rs`, RULES.md D369, D1063): of each grouping
-//! column a runtime filter of the kept groups' values of it, a null among
+//! keys (`table/runtime.rs`, RULES.md D369, D1063). Each grouping
+//! column has a runtime filter of the kept groups' values of it, a null among
 //! them matching a null. The scans skip what the filters' ranges exclude,
 //! and each morsel drops the rows a filter excludes before the grouping
 //! reads them. A filter drops no row whose value it was made of, so every
@@ -24,7 +24,7 @@
 //! row of a later morsel. So they are given first, and are the groups the
 //! grouping gives first when none is fixed.
 //!
-//! Nothing is fixed, and every group is made as before, when the first
+//! Nothing is fixed, and every group is made, when the first
 //! morsel makes fewer groups than are asked for, when the input is not
 //! scans under filters and projections, whose pipeline costs nothing to
 //! make twice, or when EXECUTOR.RUNTIME_FILTERS is off. The first morsel
@@ -46,7 +46,7 @@ use crate::txn::TxId;
 
 /// The runtime filters of the groups the grouping `plan` keeps, of its
 /// input's columns, if it is asked for some of its groups and fixes them,
-/// as the module says; else none.
+/// as the module says. Else there are none.
 ///
 /// # Errors
 ///
@@ -72,7 +72,7 @@ pub(super) fn told(plan: &Plan, (db, tx): (&Db, TxId)) -> Result<Vec<Told>> {
 
 /// `plan` with no count of an analyzed plan in it (RULES.md D378), which
 /// the morsel read twice would add twice, if it is scans in no order
-/// under filters and projections; else none.
+/// under filters and projections. Else it is none.
 fn scanned(plan: &Plan) -> Option<Plan> {
     if let Plan::Counted(c) = plan {
         return scanned(&c.input);

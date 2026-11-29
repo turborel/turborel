@@ -50,7 +50,8 @@ impl Outer {
 }
 
 /// `join` with its outer input, of which `held` holds what fit, joined by
-/// probes or by partitions, as costs less; by probes if no run can be made.
+/// probes or by partitions, as costs less, or by probes if no run can be
+/// made.
 pub(super) fn chosen(mut join: IndexJoin, held: Held, mut columns: Vec<usize>, db: &Db) -> Result<RowIter> {
     let Some(binding) = held.rows.first().and_then(|row| Binding::of(&join, row.len())) else { return Ok(held.resume(join)) };
     let mut work = Work::of(db, join.table.tx);
@@ -80,7 +81,7 @@ pub(super) fn chosen(mut join: IndexJoin, held: Held, mut columns: Vec<usize>, d
 }
 
 /// The mean cost of a probe of the rows held, each match fetched of
-/// `read` columns, as `cheaper` prices them; none if the index cannot
+/// `read` columns, as `cheaper` prices them, or none if the index cannot
 /// estimate one.
 fn probe_cost(join: &IndexJoin, (rows, read): (&[Row], usize), db: &State) -> Result<Option<f64>> {
     let (model, table) = (db.cost(), cost_of(join.table.storage.row_count()));

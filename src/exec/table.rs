@@ -7,7 +7,7 @@
 //! their first rows whatever the hashes. A group's key is held in lanes of
 //! its columns' types (`keys.rs`), its hash beside it (`hash.rs`), its
 //! first row's number, and each set function's state in a column of its
-//! own (`states.rs`); its slot holds its number (`slots.rs`), so a table
+//! own (`states.rs`). Its slot holds its number (`slots.rs`), so a table
 //! that grows places its groups again by the hashes it keeps.
 //!
 //! A batch's keys are hashed a vector at a time, then each row's group is
@@ -15,7 +15,7 @@
 //! in one loop. A table whose probe grows past `slots::MAX_PROBE` hashes
 //! its keys by SipHash-1-3 keyed by the database's seed from then on, as
 //! keys made to collide under the hash of words would otherwise cost a
-//! probe of every group each (RULES.md D357); its groups, their numbers and
+//! probe of every group each (RULES.md D357). Its groups, their numbers and
 //! so the order it gives them in are unchanged.
 
 mod counted;
@@ -50,7 +50,7 @@ use slots::{MAX_PROBE, Slots};
 use states::States;
 
 /// The rows of a batch taken by a table's groups, to be fed to their
-/// states: each one's place among those given, its place in the batch,
+/// states. Each has its place among those given, its place in the batch,
 /// and its group.
 #[derive(Debug, Default)]
 pub(in crate::exec) struct Pending {
@@ -59,15 +59,17 @@ pub(in crate::exec) struct Pending {
     groups: Vec<u32>,
 }
 
-/// A place in a batch, or a group's number, as a `u32`: every one fits.
+/// A place in a batch, or a group's number, as a `u32`, which every one
+/// fits.
 pub(in crate::exec) fn narrow(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
 
-/// \[DESIGN\] What a table keeps of each group beside its key: each set
-/// function's states, a column each, of a grouping; nothing, of a table of
-/// keys alone, as EXCEPT and INTERSECT count in (`exec/set/tabled.rs`),
-/// which goes to another thread as no accumulator can.
+/// \[DESIGN\] What a table keeps of each group beside its key. Of a
+/// grouping it is each set function's states, a column each. Of a table
+/// of keys alone it is nothing, as EXCEPT and INTERSECT count in
+/// (`exec/set/tabled.rs`), which goes to another thread as no accumulator
+/// can.
 pub(in crate::exec) trait Columns {
     /// Makes room for one more group.
     fn grow(&mut self);
@@ -128,7 +130,8 @@ pub(in crate::exec) struct GroupTable<S: Columns = Vec<States>> {
     /// The rows and pieces its groups took since it was last empty.
     pub(in crate::exec) taken: usize,
     /// \[DESIGN\] (RULES.md D1325) The rows of those a group was looked
-    /// up for: of rows of one key that come one after another, the first.
+    /// up for. Of rows of one key that come one after another, it is the
+    /// first.
     pub(in crate::exec) looked: usize,
     /// The groups a merge found or made and the places of those it made,
     /// kept between merges for their room (`made.rs`).
@@ -170,7 +173,7 @@ impl GroupTable {
     }
 
     /// \[DESIGN\] (RULES.md D1110) As `new`, with room for `room` groups
-    /// made at once: a morsel's table, given the groups the morsel before
+    /// made at once. A morsel's table, given the groups the morsel before
     /// it made, grows no vector a group at a time.
     pub(in crate::exec) fn with_room(width: usize, aggs: &[AggCall], seed: &Seed, room: usize) -> GroupTable {
         let mut table = GroupTable::unplaced(width, aggs, seed, room);
@@ -178,8 +181,8 @@ impl GroupTable {
         table
     }
 
-    /// \[DESIGN\] (RULES.md D1260) As `with_room`, with no slots: a table
-    /// its groups are only appended to (`appended`), which finds none of
+    /// \[DESIGN\] (RULES.md D1260) As `with_room`, with no slots. It is a
+    /// table its groups are only appended to (`appended`), which finds none of
     /// them and is handed on to one that does.
     pub(in crate::exec) fn unplaced(width: usize, aggs: &[AggCall], seed: &Seed, room: usize) -> GroupTable {
         let mut table = GroupTable::new(width, aggs, seed, usize::MAX);
@@ -238,8 +241,8 @@ impl<S: Columns> GroupTable<S> {
         self.keys.width()
     }
 
-    /// The hash its slots place `key`, of hash `hash`, by: that, or its
-    /// keyed hash once its probe grew long.
+    /// The hash its slots place `key`, of hash `hash`, by. That is `hash`,
+    /// or its keyed hash once its probe grew long.
     fn placed_by(&mut self, hash: u64, key: Key<'_>) -> u64 {
         if self.keyed.is_none() {
             return hash;
@@ -261,7 +264,7 @@ impl<S: Columns> GroupTable<S> {
     }
 
     /// Makes the group of `key`, of hash `hash`, its first row the
-    /// `first`th, fed nothing: its number.
+    /// `first`th, fed nothing, and returns its number.
     pub(in crate::exec) fn make(&mut self, hash: u64, key: Key<'_>, first: u64) -> u32 {
         let g = narrow(self.hashes.len());
         let placed = self.placed_by(hash, key);
@@ -284,8 +287,8 @@ impl<S: Columns> GroupTable<S> {
 
     /// \[DESIGN\] (RULES.md D1260) Makes a group of `key`, of hash `hash`,
     /// its first row the `first`th, fed nothing, with no look for a group
-    /// of that key and no slot taken: its number. A table filled so may
-    /// hold a key in several groups and finds none, so it is only handed
+    /// of that key and no slot taken, and returns its number. A table filled
+    /// so may hold a key in several groups and finds none, so it is only handed
     /// on, made or frozen, to a table that finds each key's group and
     /// merges them there (`made.rs`).
     pub(in crate::exec) fn appended(&mut self, hash: u64, key: Key<'_>, first: u64) -> u32 {
@@ -307,7 +310,7 @@ impl<S: Columns> GroupTable<S> {
     }
 
     /// \[DESIGN\] (RULES.md D357) Places its groups by their keys' SipHash,
-    /// keyed by the seed, from now on, if they are not yet: keys made to
+    /// keyed by the seed, from then on, if they are not yet. Keys made to
     /// collide under the hash of words do not under one keyed by a seed
     /// their maker does not know.
     fn rekeyed(&mut self) {
@@ -345,14 +348,14 @@ impl<S: Columns> GroupTable<S> {
         Key::Group(&self.keys, g).put(self.keys.width(), out);
     }
 
-    /// Whether its groups hold more than its limit's bytes: no group is
+    /// Whether its groups hold more than its limit's bytes. No group is
     /// made then, so one is always made of an empty table.
     pub(in crate::exec) fn full(&self) -> bool {
         !self.hashes.is_empty() && self.bytes() > self.limit
     }
 
-    /// The bytes it holds: its vectors' room, and what its keys' values and
-    /// its accumulators hold.
+    /// The bytes it holds, of its vectors' room and what its keys' values
+    /// and its accumulators hold.
     pub(in crate::exec) fn bytes(&self) -> usize {
         let words =
             self.hashes.capacity().saturating_add(self.firsts.capacity()).saturating_add(self.keyed.as_ref().map_or(0, Vec::capacity));
@@ -402,7 +405,7 @@ impl GroupTable {
 
     /// Feeds the rows taken of `batch` to their groups' states, as `taken`
     /// says, of `lanes` where evaluated by vectors, an expression's row
-    /// made in `scratch`, warnings heard by `runner`; and forgets them.
+    /// made in `scratch`, warnings heard by `runner`. Then it forgets them.
     ///
     /// # Errors
     ///
@@ -443,7 +446,7 @@ impl GroupTable {
     }
 
     /// Appends to `out` group `g`'s state of the `a`th set function, as
-    /// its accumulator writes it: whether it has one.
+    /// its accumulator writes it, and returns whether it has one.
     pub(in crate::exec) fn write_state(&self, (g, a): (usize, usize), out: &mut Vec<u8>) -> bool {
         self.states.get(a).is_some_and(|states| states.write(g, out))
     }
@@ -473,7 +476,7 @@ impl GroupTable {
     }
 
     /// \[DESIGN\] (RULES.md D1111) Its groups `kept` says to keep, as
-    /// `finished` gives them: each group's row is made in one row's room,
+    /// `finished` gives them. Each group's row is made in one row's room,
     /// and only a group kept takes a row of its own, so a HAVING condition
     /// that keeps few of many groups allocates few rows.
     ///
@@ -499,11 +502,11 @@ impl GroupTable {
 impl GroupTable {
     /// \[DESIGN\] (RULES.md D1135, D1440) Its groups, finished, of which
     /// the value of its `f`th set function `op` the constant `bound` is
-    /// true, each with its first row's number: that value of each group
+    /// true, each with its first row's number. That value of each group is
     /// finished and compared alone, and the group's row made only of those
     /// kept. Every other set function's value of every group is finished
     /// for the error it may raise (`checked_but`), as `finished_if`
-    /// finishes it, so the statement raises what it raises; a group's
+    /// finishes it, so the statement raises what it raises. A group's
     /// grouping values are made only of a group kept.
     ///
     /// # Errors
@@ -536,7 +539,7 @@ impl GroupTable {
     }
 }
 
-// Unit tests: groups found as their keys' bytes are equal, in the order
-// made, past growth and the keyed hash (RULES.md R-TEST-1).
+// Unit tests that groups are found as their keys' bytes are equal, in the
+// order made, past growth and the keyed hash (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

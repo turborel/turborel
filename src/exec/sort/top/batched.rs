@@ -1,15 +1,16 @@
-//! [ISO/IEC 9075-2:2023 §7.17 GR5, GR7] \[DESIGN\] RULES.md D365: a sort of
-//! which only the first rows are asked for, of a stream's batches each
+//! [ISO/IEC 9075-2:2023 §7.17 GR5, GR7] \[DESIGN\] (RULES.md D365) A sort
+//! of which only the first rows are asked for, of a stream's batches each
 //! holding every column of its rows. Each batch's rows' normal keys are
 //! written of its vectors (`normal.rs`), of an open layout made of the
 //! first batch, and only a row whose key is below the greatest held, once
 //! `most` are held, is taken, so no row is made of a batch but those given.
-//! A batch is held while a row of it is, and once those held are more than
-//! twice what is asked, each batch of which fewer than a quarter are held
-//! is gathered to those rows alone, and past the work area every batch is.
-//! Rows of equal keys of strings longer
-//! than their keys hold are compared whole, and ties go to the row that
-//! came first, as a whole sort's do; of WITH TIES, the peers of the
+//! A batch is held while a row of it is. Once the batches held have more
+//! rows than twice what is asked and a batch more, each batch of at least
+//! `GATHER_LEAST` rows of which fewer than a quarter are held is gathered
+//! to those rows alone, and past the work area every batch is. Rows of
+//! equal keys of strings longer than their keys hold are compared whole,
+//! and ties go to the row that came first, as a whole sort's do. Of WITH
+//! TIES, the peers of the
 //! greatest held are held too. A batch whose keys the layout does not
 //! admit, or rows held past the work area, end it. Then the rows held, in
 //! the order they came, and the rest are sorted as a whole sort sorts them.
@@ -27,7 +28,7 @@ use crate::exec::{RowIter, broken};
 use crate::logical::{Most, SortKey};
 use crate::storage::{BATCH_ROWS, Batch, Threshold};
 
-/// \[DESIGN\] The fewest rows of a batch that is gathered to those held:
+/// \[DESIGN\] The fewest rows of a batch that is gathered to those held, as
 /// fewer cost little to keep.
 const GATHER_LEAST: usize = 64;
 
@@ -35,10 +36,10 @@ const GATHER_LEAST: usize = 64;
 /// are held.
 const GATHER_SHARE: usize = 4;
 
-/// \[DESIGN\] The bytes a held row takes beside its key: its places.
+/// \[DESIGN\] The bytes a held row takes beside its key, its places.
 const ENTRY_BYTES: usize = 32;
 
-/// A row held: its key, its batch's place, its place there, and the place
+/// A row held, its key, its batch's place, its place there, and the place
 /// it came in.
 #[derive(Clone)]
 struct Entry {
@@ -71,8 +72,8 @@ struct Top<'k> {
 /// The first `most` rows of `input`, a stream's batches each holding every
 /// column of its rows, its columns not read by `keys` late if the scan gave
 /// them so (RULES.md D380), sorted by `keys`, in a work area of `work`, and
-/// of WITH TIES the peers of the last after it; of more, the rest after
-/// them, sorted, once those held outgrow `work`. The bound of the first
+/// of WITH TIES the peers of the last after it. Of more, the rest come
+/// after them, sorted, once those held outgrow `work`. The bound of the first
 /// key, `bound`, is raised as rows are held, if given (D379).
 ///
 /// # Errors
@@ -143,7 +144,7 @@ fn resolve_held(batches: &mut [Option<Batch>], entries: &[Entry], kernels: &dyn 
 
 impl Top<'_> {
     /// Takes those of the last batch's rows at `rows` among the first that
-    /// are; false if its keys cannot be written.
+    /// are, or false if its keys cannot be written.
     fn take(&mut self, rows: &[usize]) -> bool {
         let at = self.batches.len().saturating_sub(1);
         let Some(Some(batch)) = self.batches.get(at) else { return false };
@@ -162,8 +163,8 @@ impl Top<'_> {
             let seq = self.seq;
             self.seq = self.seq.saturating_add(1);
             // A row whose key is above the greatest held's, or equal and
-            // not to be compared whole nor held as a peer, is not taken:
-            // so most rows of a long input are passed over here.
+            // not to be compared whole nor held as a peer, is not taken, so
+            // most rows of a long input are passed over here.
             let full = self.heap.len() >= self.most.rows;
             if let Some(greatest) = self.heap.first().filter(|_| full) {
                 let by_key = key.cmp(&greatest.key);
@@ -176,7 +177,7 @@ impl Top<'_> {
         true
     }
 
-    /// The order of `a` and `b`, of the batches held: by key, by their
+    /// The order of `a` and `b`, of the batches held, by key, by their
     /// values if keys of strings longer than they hold tie, then by the
     /// order they came.
     fn order(&self, a: &Entry, b: &Entry) -> Ordering {
@@ -194,7 +195,7 @@ impl Top<'_> {
     }
 
     /// Takes `entry` among the first if it is, giving up the greatest for
-    /// it; else, of WITH TIES, among the peers if it is one.
+    /// it, or else, of WITH TIES, among the peers if it is one.
     fn add(&mut self, entry: Entry) {
         let mut heap = std::mem::take(&mut self.heap);
         if heap.len() < self.most.rows {
@@ -255,7 +256,7 @@ impl Top<'_> {
         }
     }
 
-    /// `given_up`, once the greatest held: a peer of the greatest now, of
+    /// `given_up`, once the greatest held, as a peer of the greatest now, of
     /// WITH TIES, else let go, with the peers, if the greatest is no more
     /// their peer.
     fn after(&mut self, given_up: Entry) {
@@ -293,8 +294,8 @@ impl Top<'_> {
         for at in 0..self.batches.len() {
             let live = self.live.get(at).copied().unwrap_or(0);
             let Some(Some(batch)) = self.batches.get(at) else { continue };
-            let few = batch.rows < GATHER_LEAST || live.saturating_mul(GATHER_SHARE) >= batch.rows;
-            if live >= batch.rows || (few && !all) {
+            let worth_keeping = batch.rows < GATHER_LEAST || live.saturating_mul(GATHER_SHARE) >= batch.rows;
+            if live >= batch.rows || (worth_keeping && !all) {
                 continue;
             }
             let mut rows: Vec<usize> = self.heap.iter().chain(&self.peers).filter(|e| e.batch == at).map(|e| e.row).collect();
@@ -303,8 +304,10 @@ impl Top<'_> {
             let picks = crate::storage::Picks::new(&numbers);
             let gathered =
                 Batch { columns: batch.columns.iter().map(|c| c.gathered_by(&picks, &*self.kernels)).collect(), rows: rows.len() };
+            // Each row held is among `rows`, once, so its place is the count
+            // of those before it.
             for e in self.heap.iter_mut().chain(self.peers.iter_mut()).filter(|e| e.batch == at) {
-                e.row = rows.binary_search(&e.row).unwrap_or(0);
+                e.row = rows.partition_point(|&r| r < e.row);
             }
             if let Some(slot) = self.batches.get_mut(at) {
                 *slot = Some(gathered);

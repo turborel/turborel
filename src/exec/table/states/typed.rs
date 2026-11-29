@@ -1,12 +1,12 @@
-//! \[DESIGN\] (RULES.md D356) Columns of states of the built-in set
-//! functions: COUNT's counts; SUM's, AVG's, MAX's and MIN's of integers of
-//! one scale, a total or best value and a count a group, the total in 64
-//! bits while its column's totals fit them and in 128 once one does not
-//! (`typed/totals.rs`, RULES.md D1308); SUM's and AVG's of approximate
-//! numbers, a `Wide` sum and a count a group; MAX's and MIN's of character
-//! strings, a string a group (`typed/best.rs`, RULES.md D1290). Each is
-//! fed only the vectors it holds; any other turns it into accumulators
-//! (`states.rs`). A sum past 128 bits raises as SUM's accumulator does.
+//! \[DESIGN\] (RULES.md D356) Columns of states of the built-in set functions.
+//! COUNT's holds counts. SUM's, AVG's, MAX's and MIN's of integers of one scale
+//! hold a total or best value and a count a group, the total in 64 bits while
+//! its column's totals fit them and in 128 once one does not
+//! (`typed/totals.rs`, RULES.md D1308). SUM's and AVG's of approximate numbers
+//! hold a `Wide` sum and a count a group. MAX's and MIN's of character strings
+//! hold a string a group (`typed/best.rs`, RULES.md D1290). Each is fed only
+//! the vectors it holds. Any other turns it into accumulators (`states.rs`). A
+//! sum past 128 bits raises as SUM's accumulator does.
 
 use crate::bytes::Reader;
 use crate::error::{Code, Result, fail};
@@ -37,7 +37,7 @@ pub(in crate::exec) use best::Best;
 pub(in crate::exec) use ran::{Ran, ran};
 use totals::Totals;
 
-/// Exact states: of which function, each group's total (of SUM and AVG)
+/// Exact states. They hold which function, each group's total (of SUM and AVG)
 /// or best value (of MAX and MIN), how many values it took, the scale of
 /// its integers once one came, and the result's type.
 pub(in crate::exec) struct Exact {
@@ -48,7 +48,7 @@ pub(in crate::exec) struct Exact {
     result: DataType,
 }
 
-/// Approximate states: of a mean or a sum, each group's sum and how many
+/// Approximate states. They hold of a mean or a sum each group's sum and how many
 /// values it took, and the result's type.
 pub(in crate::exec) struct Approx {
     mean: bool,
@@ -71,10 +71,10 @@ fn beyond<T>() -> Result<T> {
     fail(Code::Unsupported, "[DESIGN] a sum on the way needs more than the 128 bits this implementation sums in")
 }
 
-/// The numbers a state is fed of `take`: a column's integers or values,
-/// of rows read by their place in the batch; an expression's evaluated by
-/// vectors, by their place among those given; none of a column of nulls
-/// alone.
+/// The numbers a state is fed of `take`. They are a column's integers or
+/// values, of rows read by their place in the batch, or an expression's
+/// evaluated by vectors, by their place among those given. They are none
+/// of a column of nulls alone.
 #[derive(Clone, Copy)]
 enum Source<'a> {
     Read(&'a Ints),
@@ -135,7 +135,7 @@ impl Typed {
 
     /// Feeds each row of `pending` to its group's state, of `batch`, as
     /// `take` says, of `lane` if evaluated by vectors, warnings heard by
-    /// `runner`: whether it could, false of values it does not hold.
+    /// `runner`. It returns whether it could, false of values it does not hold.
     pub(super) fn feed(
         &mut self,
         pending: &Pending,
@@ -154,7 +154,7 @@ impl Typed {
     }
 
     /// Merges group `i`'s of `other` into group `g`'s, if both are of one
-    /// kind and scale: whether they were.
+    /// kind and scale, and returns whether they were.
     pub(super) fn merge_from(&mut self, g: usize, other: &Typed, i: usize) -> Result<bool> {
         match (self, other) {
             (Typed::Count(counts), Typed::Count(theirs)) => {
@@ -168,7 +168,7 @@ impl Typed {
     }
 
     /// Merges `state`, as the accumulator writes it, into group `g`'s, if
-    /// it holds it: whether it did.
+    /// it holds it, and returns whether it did.
     pub(super) fn merge_written(&mut self, g: usize, state: &[u8]) -> Result<bool> {
         match self {
             Typed::Count(counts) => {
@@ -200,7 +200,7 @@ impl Typed {
         self.to_boxed_by(agg, |acc| acc)
     }
 
-    /// As `to_boxed`, each accumulator given to `wrap` first: a part's,
+    /// As `to_boxed`, each accumulator given to `wrap` first, as a part's is,
     /// which holds its function's (RULES.md D1186).
     pub(super) fn to_boxed_by(&self, agg: &AggCall, wrap: impl Fn(Box<dyn Accumulator>) -> Box<dyn Accumulator>) -> Boxed {
         Boxed::made((0..self.len()).map(|g| wrap(self.boxed_of(g))).collect(), agg)
@@ -313,8 +313,8 @@ fn null_at(nulls: Option<&Mask>, n: usize) -> bool {
 
 /// Counts each row of `pending` of `batch` its group's state takes, as
 /// `take` says, of `lane` if evaluated by vectors, a null eliminated heard
-/// by `runner`: whether it could, false of an expression evaluated a row at
-/// a time.
+/// by `runner`. It returns whether it could, false of an expression
+/// evaluated a row at a time.
 fn counted(counts: &mut [i64], pending: &Pending, (batch, take, lane): (&Batch, &Taken, Option<&Fed<'_>>), runner: &Runner) -> bool {
     // [X3.135-1986 §5.8 GR4b] COUNT(*) of few groups by lanes (`few.rs`),
     // else a run of rows of one group at a time (RULES.md D1392).
@@ -351,7 +351,8 @@ fn counted(counts: &mut [i64], pending: &Pending, (batch, take, lane): (&Batch, 
 
 impl Exact {
     /// Feeds each row of `pending` its integer of `source`, warnings heard
-    /// by `runner`: whether it could, false of integers of another scale.
+    /// by `runner`. It returns whether it could, false of integers of another
+    /// scale.
     fn feed(&mut self, pending: &Pending, source: Source<'_>, runner: &Runner) -> Result<bool> {
         let (ints, places) = match source {
             Source::Read(ints) => (ints, &pending.read),
@@ -396,8 +397,8 @@ impl Exact {
     }
 
     /// Feeds each row of `pending` its value of `value` at its place of
-    /// `places`, warnings heard by `runner`: whether it could, false, fed
-    /// none, if any is not a null or an exact number of the scale.
+    /// `places`, warnings heard by `runner`. It returns whether it could,
+    /// false, fed none, if any is not a null or an exact number of the scale.
     fn feed_values<'v>(
         &mut self,
         value: impl Fn(usize) -> &'v Value,
@@ -421,8 +422,9 @@ impl Exact {
         Ok(true)
     }
 
-    /// Takes into group `g`'s `units` of `count` values: added, of a sum or
-    /// mean; kept if better, of an extreme, a tie keeping the one first.
+    /// Takes into group `g`'s `units` of `count` values. They are added, of a
+    /// sum or mean, or kept if better, of an extreme, a tie keeping the one
+    /// first.
     /// Its column of totals widens if 64 bits do not hold what it is left
     /// with (RULES.md D1308).
     fn take(&mut self, g: usize, units: i128, count: i64) -> Result<()> {
@@ -443,7 +445,7 @@ impl Exact {
     }
 
     /// Merges group `i`'s of `other` into group `g`'s, if both are of one
-    /// function and scale: whether they were.
+    /// function and scale, and returns whether they were.
     fn merge_from(&mut self, g: usize, other: &Exact, i: usize) -> Result<bool> {
         let held = other.counts.get(i).copied().unwrap_or(0);
         if held == 0 {
@@ -458,7 +460,7 @@ impl Exact {
     }
 
     /// Merges `state`, as the accumulator writes it, into group `g`'s, if
-    /// its value is an exact number of the scale: whether it did.
+    /// its value is an exact number of the scale, and returns whether it did.
     fn merge_written(&mut self, g: usize, state: &[u8]) -> Result<bool> {
         let (count, rest) = match self.kind {
             ColumnarKind::Avg => match state.split_first_chunk::<16>() {
@@ -532,8 +534,8 @@ impl Exact {
 
 impl Approx {
     /// Feeds each row of `pending` its number of the column `take` names of
-    /// `batch`, in order, warnings heard by `runner`: whether it could,
-    /// false of any vector but numbers or nulls.
+    /// `batch`, in order, warnings heard by `runner`. It returns whether it
+    /// could, false of any vector but numbers or nulls.
     fn feed(&mut self, pending: &Pending, (batch, take): (&Batch, &Taken), runner: &Runner) -> bool {
         let Taken::Column(c) = take else { return false };
         match batch.columns.get(*c) {

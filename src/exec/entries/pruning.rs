@@ -7,9 +7,9 @@
 //! range, where every search for its first entry begins, so a scan that
 //! takes back what it passes leaves the next a shorter way, however far
 //! collection is behind. Collection, finding an entry gone, has nothing
-//! to take back, and recovery and undo are as they were: no change of an
-//! open transaction is taken back, and nothing a crash could lose is
-//! logged, as collection logs nothing.
+//! to take back. Recovery and undo are not changed. No change of an open
+//! transaction is taken back, and nothing a crash could lose is logged,
+//! as collection logs nothing.
 
 use std::sync::Arc;
 
@@ -20,7 +20,7 @@ use crate::txn::{Timestamp, Transactions};
 use crate::value::DataType;
 
 /// What a scan of an index needs to take back the entries of rows gone
-/// for every reader: the index, and the horizon, read again only when a
+/// for every reader, which is the index and the horizon, read again only when a
 /// deletion is later than the one last read.
 pub(in crate::exec) struct Pruning {
     index: Arc<dyn Index>,
@@ -36,9 +36,10 @@ impl Pruning {
 
     /// Takes back the entry of row `id` under `key` if the read that found
     /// no row found it `gone`, a deletion committed at or before the
-    /// horizon: whether it did. A snapshot taken later is never before the
-    /// horizon, so one read before stays true, and a horizon read lower,
-    /// as one is while a transaction begins (`txn/clock.rs`), is not kept.
+    /// horizon, and returns whether it did. A snapshot taken later is never
+    /// before the horizon, so one read before stays true. A horizon read
+    /// lower, as one is while a transaction begins (`txn/clock.rs`), is not
+    /// kept.
     pub(in crate::exec) fn prune(&mut self, gone: Option<Timestamp>, key: &Key, id: RowId) -> bool {
         let Some(at) = gone else { return false };
         if at > self.horizon {

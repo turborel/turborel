@@ -1,11 +1,11 @@
 //! \[DESIGN\] The rows a join of streams makes, gathered into batches
-//! (RULES.md D31): of each joined row, the place of its left row in the
+//! (RULES.md D31). Of each joined row it keeps the place of its left row in the
 //! batch probing, or none for nulls, and its right row's values. A batch is
-//! made of them once it holds `BATCH_ROWS`, or the batch probing is done:
-//! each left vector gathered as one of its kind (`Column::gathered`), so a
-//! column passing through the join unchanged keeps its integers, numbers or
-//! texts; each right vector of values, or, of a right operand held as
-//! vectors (`held.rs`), gathered of its vector so too; integers gathered
+//! made of them once it holds `BATCH_ROWS`, or the batch probing is done.
+//! Each left vector is gathered as one of its kind (`Column::gathered`), so
+//! a column passing through the join unchanged keeps its integers, numbers
+//! or texts. Each right vector is of values, or, of a right operand held as
+//! vectors (`held.rs`), gathered of its vector so too. Integers are gathered
 //! on the statement's vector kernels (RULES.md D570). A batch whose probe
 //! raises an error gives the rows joined before it first, then the error,
 //! as a join read row by row would (RULES.md D15).
@@ -44,7 +44,7 @@ pub(super) struct Out {
     kernels: Arc<dyn Kernels>,
 }
 
-/// The place `p` as a pick: `NO_ROW` of none, or of one past it.
+/// The place `p` as a pick, `NO_ROW` of none or of one past it.
 fn pick(p: Option<usize>) -> u32 {
     p.and_then(|p| u32::try_from(p).ok()).unwrap_or(NO_ROW)
 }
@@ -68,7 +68,7 @@ impl Out {
         out
     }
 
-    /// Adds a joined row: row `l` of `batch`, or nulls; then row `r` of the
+    /// Adds a joined row, row `l` of `batch` or nulls, then row `r` of the
     /// right operand held as vectors, or nulls. A batch is made of the rows
     /// once they are `BATCH_ROWS`.
     pub(super) fn push_held(&mut self, batch: Option<&Batch>, l: Option<usize>, r: Option<usize>) {
@@ -78,7 +78,7 @@ impl Out {
         self.push(batch, l, None);
     }
 
-    /// Adds a joined row: row `l` of `batch`, or nulls; then `right`, or
+    /// Adds a joined row, row `l` of `batch` or nulls, then `right` or
     /// nulls. A batch is made of the rows once they are `BATCH_ROWS`.
     pub(super) fn push(&mut self, batch: Option<&Batch>, l: Option<usize>, right: Option<&Row>) {
         self.left.push(pick(l));
@@ -116,8 +116,8 @@ impl Out {
     }
 
     /// Makes a batch of the joined rows not yet in one, their left rows
-    /// those of `batch`, once it is probed: `done`, or failed, the error
-    /// then given after them. Whether it failed.
+    /// those of `batch`, once it is probed, `done` or failed, the error
+    /// then given after them. It returns whether it failed.
     pub(super) fn settle(&mut self, batch: Option<&Batch>, done: Result<()>) -> bool {
         self.flush(batch);
         self.failed = done.err();
@@ -145,7 +145,7 @@ pub(super) fn kept_rows(rows: Option<crate::storage::Sel>, count: usize) -> Vec<
     crate::storage::sel::places_of(rows, count)
 }
 
-// Unit tests: a probe's batches made as they are read (RULES.md R-TEST-1).
+// Unit tests of a probe's batches made as they are read (RULES.md R-TEST-1).
 #[cfg(test)]
 pub(super) mod tests {
     use std::cell::Cell;
@@ -159,11 +159,10 @@ pub(super) mod tests {
         pub(in crate::exec::batch::joined) static MOST_READY: Cell<usize> = const { Cell::new(0) };
     }
 
-    /// Verifies: [DESIGN] RULES.md D1154, D31: an inner, a LEFT and a FULL
-    /// hash join of streams, run on one thread by batch, whose left rows
-    /// each match a thousand right rows, hold no more than the batches of
-    /// one left row's pairs made and not yet given, and give every pair;
-    /// before, a left batch's million pairs were all made as it was probed.
+    /// Verifies: [DESIGN] (RULES.md D1154, D31) An inner, a LEFT and a FULL hash
+    /// join of streams, run on one thread by batch, whose left rows each match a
+    /// thousand right rows, hold no more than the batches of one left row's
+    /// pairs made and not yet given, and give every pair.
     ///
     /// Regression test (R-TEST-7): a join whose keys each matched
     /// thousands of rows held every pair of a left batch.

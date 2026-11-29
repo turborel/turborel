@@ -1,5 +1,5 @@
-//! \[DESIGN\] (RULES.md D601) A join's table of keys dense in their span:
-//! of one key column of whole numbers whose span, the greatest less the
+//! \[DESIGN\] (RULES.md D601) A join's table of keys dense in their span.
+//! Of one key column of whole numbers whose span, the greatest less the
 //! least and one, is at most `DENSE_SPAN` times the rows built, the rows
 //! of each key are found by their key's place in the span, no hash made,
 //! no tag read, no slot walked, as Pedreira et al. (VLDB 2022, §4.5.2)
@@ -9,9 +9,9 @@
 //! rows of each key in the order they were built.
 //!
 //! A key is given as its number's word, as a join's keys are hashed by it
-//! (`keys.rs`, RULES.md D1288): of a whole number below 2^51 in magnitude
+//! (`keys.rs`, RULES.md D1288). Of a whole number below 2^51 in magnitude it is
 //! the bits of its `f64`, which is the number exactly, so the place of a
-//! key is exact; of any other number bits that are no such number's but
+//! key is exact. Of any other number it is bits that are no such number's but
 //! by chance, so a probe's number of a fraction, or out of the span, finds
 //! no row. The rows a probe finds are those of its key's number,
 //! their keys compared then, as a hashed table's candidates are.
@@ -24,7 +24,7 @@
 use super::placed::summed;
 
 /// \[DESIGN\] (RULES.md D601) The widest span of the keys of a direct
-/// table, a multiple of its rows: its places of each key in the span, 4
+/// table, a multiple of its rows. Its places of each key in the span, 4
 /// bytes each, and its rows, 4 bytes each, take no more than the 32 bytes
 /// a row of a hashed table costs (`TABLE_ROW_BYTES`).
 pub(in crate::exec) const DENSE_SPAN: usize = 4;
@@ -37,7 +37,7 @@ const MAGIC: f64 = 6_755_399_441_055_744.0_f64;
 const EXACT: f64 = 2_251_799_813_685_248.0_f64;
 
 /// \[DESIGN\] What a null is given as to a direct table, on a key whose
-/// nulls match: a quiet not-a-number, of no place in a span. A probe's
+/// nulls match, a quiet not-a-number, of no place in a span. A probe's
 /// not-a-number of these bits finds the null rows, and its key, compared
 /// then, matches none of them.
 pub(super) const NULL_NUMBER: u64 = 0x7FF8_0000_0000_0E11;
@@ -48,7 +48,7 @@ pub(super) const NULL_NUMBER: u64 = 0x7FF8_0000_0000_0E11;
 pub(super) struct Dense {
     /// The least key.
     least: i64,
-    /// Its parts, each the keys whose places share their high bits: one,
+    /// Its parts, each the keys whose places share their high bits, one
     /// or as many as a table built by many threads has (RULES.md D1080).
     parts: Vec<DensePart>,
     /// How far a place is turned to give its part.
@@ -60,7 +60,7 @@ pub(super) struct Dense {
 }
 
 /// The rows of the keys of a direct table whose places share their high
-/// bits (RULES.md D1080): every row of a table one thread built.
+/// bits (RULES.md D1080), or every row of a table one thread built.
 #[derive(Debug, Default)]
 pub(in crate::exec) struct DensePart {
     /// Of each place of the part and one past it, where its key's rows
@@ -72,7 +72,7 @@ pub(in crate::exec) struct DensePart {
 }
 
 /// \[DESIGN\] (RULES.md D1080) What the numbers of some of a build's
-/// keys say of a direct table: the least and the greatest, how many, and
+/// keys say of a direct table. That is the least and the greatest, how many, and
 /// whether each is a whole number below 2^51 in magnitude. Those of two
 /// runs of rows say together what the numbers of both would.
 #[derive(Debug, Clone, Copy)]
@@ -110,7 +110,7 @@ impl Span {
     }
 
     /// The least key and the places of the span, if its keys make a
-    /// direct table: each a whole number, their span at most `DENSE_SPAN`
+    /// direct table, each a whole number, their span at most `DENSE_SPAN`
     /// times their count.
     pub(super) fn dense(&self) -> Option<(i64, usize)> {
         let width = usize::try_from(self.most.checked_sub(self.least)?).ok()?.checked_add(1)?;
@@ -122,7 +122,7 @@ impl Span {
 }
 
 /// The place in a span from `least` of the key whose number's bits are
-/// `bits`; none of a null's, or of a number not whole or below `least`.
+/// `bits`. It is none of a null's, or of a number not whole or below `least`.
 pub(super) fn place_of(bits: u64, least: i64) -> Option<usize> {
     if bits == NULL_NUMBER {
         return None;
@@ -133,7 +133,7 @@ pub(super) fn place_of(bits: u64, least: i64) -> Option<usize> {
 impl DensePart {
     /// The part of `places` places of the rows `built` gives each time
     /// it is asked, each with its key's place in the span, `count` of
-    /// them, `at` of a place its place among the part's: put by a
+    /// them, `at` of a place its place among the part's. They are put by a
     /// counting sort, the rows of a key in the order given.
     pub(super) fn of<I: Iterator<Item = (usize, u64)>>(
         built: impl Fn() -> I,
@@ -163,8 +163,8 @@ impl DensePart {
 impl Dense {
     /// The table of the rows whose keys' `numbers` are given, the bits of
     /// each one's nearest `f64`, each row's number its place among them,
-    /// but those `misses` marks, and those `NULL_NUMBER` gives kept apart;
-    /// none unless each other is a whole number below 2^51 in magnitude
+    /// but those `misses` marks, and those `NULL_NUMBER` gives kept apart.
+    /// It is none unless each other is a whole number below 2^51 in magnitude
     /// and their span is at most `DENSE_SPAN` times their count, of rows a
     /// `u32` numbers.
     pub(super) fn of(numbers: &[u64], misses: &[bool]) -> Option<Dense> {
@@ -180,7 +180,7 @@ impl Dense {
 
     /// \[DESIGN\] (RULES.md D1080) The table of `parts`, in order, each
     /// the keys whose places from `least` share the bits above their
-    /// `within` lowest; the rows of a null key `nulls`.
+    /// `within` lowest, and the rows of a null key `nulls`.
     pub(super) fn of_parts(least: i64, parts: Vec<DensePart>, within: u32, nulls: Vec<u32>) -> Dense {
         Dense { least, parts, within, mask: super::parted::low_bits(within), nulls }
     }
@@ -192,8 +192,8 @@ impl Dense {
     }
 
     /// The rows of the key whose number's bits are `bits`, in the order
-    /// they were built; none of a number not whole or out of the span;
-    /// those of a null key, of `NULL_NUMBER`.
+    /// they were built. They are none of a number not whole or out of the
+    /// span, and those of a null key of `NULL_NUMBER`.
     pub(super) fn candidates(&self, bits: u64) -> &[u32] {
         if bits == NULL_NUMBER {
             return &self.nulls;
@@ -203,7 +203,7 @@ impl Dense {
     }
 
     /// \[DESIGN\] (RULES.md D1083) The rows of the key that is the whole
-    /// number `key`, in the order built: those `candidates` gives of its
+    /// number `key`, in the order built, those `candidates` gives of its
     /// number's bits. A key past 2^51 in magnitude, which no built key is,
     /// lies out of the span, so it finds none here as there.
     pub(super) fn rows_of(&self, key: i64) -> &[u32] {
@@ -211,7 +211,7 @@ impl Dense {
         self.at(place)
     }
 
-    /// The rows of the key at `place` in the span; none past it.
+    /// The rows of the key at `place` in the span, none past it.
     fn at(&self, place: usize) -> &[u32] {
         let Some(part) = self.parts.get(place.checked_shr(self.within).unwrap_or(0)) else { return &[] };
         let at = place & self.mask;
@@ -222,7 +222,7 @@ impl Dense {
 }
 
 /// The whole number whose `f64`'s bits are `bits`, if it is one below
-/// 2^51 in magnitude: read from the bits of it added to `MAGIC`.
+/// 2^51 in magnitude, read from the bits of it added to `MAGIC`.
 fn whole(bits: u64) -> Option<i64> {
     let f = f64::from_bits(bits);
     if f.fract() != 0.0_f64 || f.abs() >= EXACT {
@@ -231,7 +231,7 @@ fn whole(bits: u64) -> Option<i64> {
     Some((f + MAGIC).to_bits().wrapping_sub(MAGIC.to_bits()).cast_signed())
 }
 
-// Unit tests: spans at their bound, negative and fractional keys, build
+// Unit tests of spans at their bound, negative and fractional keys, build
 // order within a key (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

@@ -36,12 +36,12 @@ fn round_trip(typed: &Typed, agg: &AggCall, places: &[u32]) -> Typed {
     back
 }
 
-/// Verifies: [DESIGN] (RULES.md D1226) counts, exact sums of 128 bits
-/// with their scale and of no scale yet, and approximate sums and means
-/// of both parts, -0 and values below 2^-900 among them, are read back
-/// as written, bit for bit, the groups at the places in their order; the
-/// groups of a wide column that 64 bits hold are read back narrow, as the
-/// narrow column of the same totals is (RULES.md D1308).
+/// Verifies: [DESIGN] (RULES.md D1226) Counts, exact sums of 128 bits with their
+/// scale and of no scale yet, and approximate sums and means of both parts, -0
+/// and values below 2^-900 among them, are read back as written, bit for bit,
+/// the groups at the places in their order; the groups of a wide column that 64
+/// bits hold are read back narrow, as the narrow column of the same totals is
+/// (RULES.md D1308).
 #[test]
 fn every_column_of_states_is_read_back_as_written() {
     let double = DataType::Approximate { precision: crate::value::DOUBLE_PRECISION, spelled: Spelled::DoublePrecision };
@@ -96,11 +96,11 @@ fn every_column_of_states_is_read_back_as_written() {
     }
 }
 
-/// Verifies: [DESIGN] (RULES.md D1186, D1226) the column of a part of a
-/// set function, which is its function's column, is read back from a
-/// spill by the function the part is of: a part of COUNT and of a sum of
-/// integers, bit for bit, where reading it as the part's own function,
-/// which keeps no column, would refuse it.
+/// Verifies: [DESIGN] (RULES.md D1186, D1226) The column of a part of a set
+/// function, which is its function's column, is read back from a spill by the
+/// function the part is of: a part of COUNT and of a sum of integers, bit for
+/// bit, where reading it as the part's own function, which keeps no column,
+/// would refuse it.
 #[test]
 fn a_parts_column_is_read_back_as_its_functions() {
     use std::sync::Arc;
@@ -117,13 +117,12 @@ fn a_parts_column_is_read_back_as_its_functions() {
     }
 }
 
-/// Verifies: [DESIGN] (RULES.md D1308, D1226) a column of exact totals is
-/// written to a spill as the same bytes whichever form holds its totals,
-/// 16 bytes a total; read back it holds the totals written, narrow where
-/// 64 bits hold every one of the groups written, the least and greatest
-/// integers of 64 bits among them, and wide where one of them does not
-/// fit, on either side; and bytes that end within the totals are refused
-/// (SQLCODE -916).
+/// Verifies: [DESIGN] (RULES.md D1308, D1226) A column of exact totals is
+/// written to a spill as the same bytes whichever form holds its totals, 16
+/// bytes a total; read back it holds the totals written, narrow where 64 bits
+/// hold every one of the groups written, the least and greatest integers of 64
+/// bits among them, and wide where one of them does not fit, on either side; and
+/// bytes that end within the totals are refused (SQLCODE -916).
 #[test]
 fn exact_totals_are_written_alike_in_either_form_and_read_back_narrow_where_they_fit() {
     let whole = DataType::Exact { precision: 19, scale: 0, spelled: Spelled::Numeric };

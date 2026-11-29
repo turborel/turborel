@@ -25,8 +25,8 @@ use crate::logical::{AggCall, SortKey};
 use crate::storage::{Batch, Column, Ints, Row, Sel};
 
 /// The Mades a batch is read of, among those a wide partition's groups
-/// of one entry lie in: from which to which, and the number of the first
-/// of their groups among the partition's groups read so.
+/// of one entry lie in. It holds from which to which, and the number of
+/// the first of their groups among the partition's groups read so.
 #[derive(Clone, Copy)]
 struct Span {
     from: usize,
@@ -42,8 +42,8 @@ fn numbers(from: usize, count: usize) -> Column {
 
 /// The number each Made of `lying` begins at among the partition's groups
 /// read so, those of the table of its own, `own` of them, numbered
-/// first, and the batches the Mades are read in: one after another until
-/// a batch holds `filled` groups or more, then what is left.
+/// first, and the batches the Mades are read in. They are read one after
+/// another until a batch holds `filled` groups or more, then what is left.
 fn spans(lying: &[Lying], own: usize, filled: usize) -> (Vec<usize>, Vec<Span>) {
     let (mut bases, mut spans) = (Vec::with_capacity(lying.len()), Vec::new());
     let (mut base, mut open) = (own, Span { from: 0, to: 0, base: own });
@@ -64,8 +64,8 @@ fn spans(lying: &[Lying], own: usize, filled: usize) -> (Vec<usize>, Vec<Span>) 
 
 /// \[DESIGN\] (RULES.md D1300, D1256) The batch a sort by the set
 /// functions at `sorted_by`, of `aggs`, reads of the groups of one entry
-/// that lie in the Mades of `lying` that `span` names: those functions'
-/// results, each group's first row's number, and its number among the
+/// that lie in the Mades of `lying` that `span` names. It holds those
+/// functions' results, each group's first row's number, and its number among the
 /// partition's groups read so. Every other set function is finished of
 /// each group for the error it may raise, no value kept. The batch is
 /// given with the rows `judge` keeps of it, those at or before the bound
@@ -89,13 +89,12 @@ fn lying_batch(lying: &[Lying], span: Span, (sorted_by, aggs): (&[usize], &[AggC
     Ok(Some((Batch { columns, rows }, kept)))
 }
 
-/// The batch a sort by the set functions at `sorted_by` reads of `own`,
-/// a sub-part's table of its own: those functions' results, each group's
-/// first row's number, and its number among the partition's groups read
-/// so, from `base` on. Every other set function is finished of each
-/// group for the error it may raise, no value kept. The batch is given
-/// with the rows `judge` keeps of it, and none is given if it keeps
-/// none.
+/// The batch a sort by the set functions at `sorted_by` reads of `own`, a
+/// sub-part's table of its own. It holds those functions' results, each group's
+/// first row's number, and its number among the partition's groups read so,
+/// from `base` on. Every other set function is finished of each group for the
+/// error it may raise, no value kept. The batch is given with the rows `judge`
+/// keeps of it, and none is given if it keeps none.
 fn own_batch(own: &GroupTable, sorted_by: &[usize], base: usize, judge: &Judge) -> Result<Option<Kept>> {
     let mut columns = sorted_by.iter().map(|&agg| own.results_of(agg)).collect::<Result<Vec<Column>>>()?;
     own.checked_but(sorted_by)?;
@@ -133,7 +132,7 @@ impl Top {
     }
 
     /// The first rows of `wide`'s groups under the sort's keys, set
-    /// functions all, at `sorted_by` among `aggs`: one top-N over a batch
+    /// functions all, at `sorted_by` among `aggs`. One top-N runs over a batch
     /// of each sub-part's own table and the batches of the groups of one
     /// row, so as many rows are kept as of a table. The tables of its own
     /// are read first, as their groups took the most rows, so a sort by

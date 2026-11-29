@@ -1,4 +1,4 @@
-//! Unit tests of located reads: each row a scan, an index scan or an
+//! Unit tests of located reads. Each row a scan, an index scan or an
 //! index join reads of a table is followed by its id, of either engine,
 //! and a batch is never made of them (RULES.md R-TEST-1, R-TEST-8).
 
@@ -75,10 +75,10 @@ fn ids_name_their_rows(st: &State, rows: &[Row]) {
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §14.12 GR6a]; [DESIGN] a located scan
-/// of either engine follows each row with its id, by which its table
-/// gives that row, each id once; one not located gives the row alone, so
-/// `located` alone decides it.
+/// Verifies: [ISO/IEC 9075-2:2023 §14.12 GR6a] (Feature F312); [DESIGN] a
+/// located scan of either engine follows each row with its id, by which
+/// its table gives that row, each id once. One not located gives the row
+/// alone, so `located` alone decides it.
 #[test]
 fn a_located_scan_follows_each_row_with_its_id() {
     for engine in [ROW_STORE, COLUMN_STORE] {
@@ -95,7 +95,7 @@ fn a_located_scan_follows_each_row_with_its_id() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D31, D38: a located scan in an order
+/// Verifies: [DESIGN] RULES.md D31, D38. A located scan in an order
 /// asked for, one told a filter's simple conditions, and a projection over
 /// one, which would otherwise be read by batches, each keep the ids.
 #[test]
@@ -123,7 +123,7 @@ fn ordered_filtered_and_projected_located_scans_keep_their_ids() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D35: a located read an index answers
+/// Verifies: [DESIGN] RULES.md D35. A located read an index answers
 /// follows the row it finds with its id.
 #[test]
 fn a_located_index_scan_follows_its_row_with_its_id() {
@@ -137,9 +137,10 @@ fn a_located_index_scan_follows_its_row_with_its_id() {
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §14.12 GR5]; [DESIGN] RULES.md D35: a
-/// LEFT index join of a located table follows each row it finds with its
-/// id, and a left row it finds none for with nulls, the id's too.
+/// Verifies: [ISO/IEC 9075-2:2023 §14.12 GR5] (Feature F312); [DESIGN]
+/// RULES.md D35. A LEFT index join of a located table follows each row it
+/// finds with its id, and a left row it finds none for with nulls, the
+/// id's too.
 #[test]
 fn a_located_left_index_join_gives_ids_and_nulls() {
     for engine in [ROW_STORE, COLUMN_STORE] {

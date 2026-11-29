@@ -1,11 +1,11 @@
-//! [ISO/IEC 9075-2:2023 §7.11] A `<JSON table>`, run: of each row of its
-//! input, the table references before it, that row and each row of the
-//! JSON table of its operands' values (`JsonTable::open`). Of the second
+//! [ISO/IEC 9075-2:2023 §7.11] A `<JSON table>`, run. Of each row of its
+//! input, the table references before it, it gives that row and each row
+//! of the JSON table of its operands' values (`JsonTable::open`). Of the second
 //! operand of a LEFT join, an input row none of whose rows its condition
 //! makes true is kept, its own columns null [§7.10 GR1d], as a collection
 //! derived table's is (`exec/unnest.rs`).
 //!
-//! The rows stream: a JSON table's rows are made one at a time as they
+//! The rows stream. A JSON table's rows are made one at a time as they
 //! are read, a DEFAULT evaluated only when a column takes its value, and
 //! each is taken only while the statement is not cancelled (RULES.md
 //! D44). A cast that cut a string warns the statement, 01004.
@@ -75,7 +75,7 @@ impl Iterator for Rows {
 }
 
 impl Rows {
-    /// The JSON table of the input row `row`: of the values of its context
+    /// The JSON table of the input row `row`, of the values of its context
     /// item and PASSING arguments there.
     fn opened(&self, row: &Row) -> Result<Cursor> {
         let mut operands = self.u.collections.iter();
@@ -85,7 +85,7 @@ impl Rows {
     }
 
     /// The next row of the current input row, its condition true if it is
-    /// of a LEFT join; none after its last.
+    /// of a LEFT join, or none after its last.
     fn made(&mut self) -> Option<Result<Row>> {
         let Rows { runner, u, table, current, .. } = self;
         let (row, cursor, kept) = current.as_mut()?;

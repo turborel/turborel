@@ -46,10 +46,11 @@ fn topped(keys: &[SortKey], rows: &[Row], most: Most, work: &mut Work) -> Vec<Ro
     top(keys, input, most, work).unwrap().map(Result::unwrap).collect()
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.17 GR5, GR7d] the first rows a sort
-/// of only those holds are those a whole sort gives first, equal rows in the
-/// order they came, ascending or descending, nulls first or last; of WITH
-/// TIES with the peers of the last; of more asked for than there are, all.
+/// Verifies: [ISO/IEC 9075-2:2023 §7.17 GR5, GR7d] (Features F857, F867) the
+/// first rows a sort of only those holds are those a whole sort gives first,
+/// equal rows in the order they came, ascending or descending, nulls first or
+/// last. Of WITH TIES they come with the peers of the last, and of more asked
+/// for than there are, all.
 #[test]
 fn the_first_rows_held_are_a_whole_sorts_7_17() {
     let mut state = 7_u64;
@@ -118,14 +119,14 @@ fn strings(state: &mut u64, n: i128, scale: u32) -> Vec<Row> {
         .collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D365 [ISO/IEC 9075-2:2023 §7.17 GR5, GR7d]:
-/// the first rows a sort of batches holds are those a whole sort gives
-/// first, equal rows in the order they came: of integer keys and of
-/// strings longer than their keys hold, compared whole; ASC and DESC,
-/// nulls first or last; of WITH TIES the peers of the last; of more asked
-/// for than there are, all; of batches gathered to their rows held; of a
-/// batch of a scale its layout does not admit, and past the work area,
-/// sorted whole.
+/// Verifies: [DESIGN] (RULES.md D365) [ISO/IEC 9075-2:2023 §7.17 GR5,
+/// GR7d] the first rows a sort of batches holds are those a whole sort
+/// gives first, equal rows in the order they came. This holds of integer
+/// keys and of strings longer than their keys hold, compared whole, ASC
+/// and DESC, nulls first or last. It holds of WITH TIES, the peers of the
+/// last, of more asked for than there are, all, and of batches gathered to
+/// their rows held. A batch of a scale its layout does not admit, and past
+/// the work area, is sorted whole.
 #[test]
 fn the_first_rows_of_batches_are_a_whole_sorts() {
     let mut state = 13_u64;
@@ -158,10 +159,11 @@ fn the_first_rows_of_batches_are_a_whole_sorts() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D379: once a top-N holds its first rows, the
-/// bound told the scan is the first key of the greatest held, ascending
-/// the least that may yet be among them and descending the greatest, so
-/// no row of a key past it is ever needed; before, there is none.
+/// Verifies: [DESIGN] (RULES.md D379) once a top-N holds its first rows,
+/// the bound told the scan is the first key of the greatest held,
+/// ascending the least that may yet be among them and descending the
+/// greatest, so no row of a key past it is ever needed. Before, there is
+/// none.
 #[test]
 fn a_top_raises_its_bound_to_its_greatest_held() {
     let rows: Vec<Row> =

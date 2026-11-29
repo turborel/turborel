@@ -3,7 +3,7 @@
 //! ordering (the planner sorts them) [GR1 to GR3], and are read one
 //! partition at a time. Each partition's rows are held, up to the work
 //! area and spilled past it (RULES.md D38), read by place as a definition
-//! or a measure navigates to them; its retained matches are then found and
+//! or a measure navigates to them. Its retained matches are then found and
 //! their rows given as they are asked for (`pattern/matches.rs`), before
 //! the next partition is read. What a definition or a measure reads of a
 //! match is in `pattern/scene.rs`, shared with a window's row pattern
@@ -84,8 +84,8 @@ impl Recognizer {
         part.next(r, program, &reading)
     }
 
-    /// [GR1, GR2] The rows of the next partition, none past the last; the
-    /// first row of the partition after it kept.
+    /// [GR1, GR2] The rows of the next partition, none past the last, with
+    /// the first row of the partition after it kept.
     fn read(&mut self) -> Result<Option<Part>> {
         let first = if let Some(row) = self.next.take() {
             row
@@ -157,7 +157,7 @@ fn alike(partition: &[usize], values: &[Value], row: &Row) -> Result<bool> {
     Ok(true)
 }
 
-// Unit tests: matches, skips, rows per match and the values read of them
+// Unit tests of matches, skips, rows per match and the values read of them
 // (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

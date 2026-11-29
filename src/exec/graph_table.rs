@@ -1,6 +1,6 @@
-//! \[EXTENSION\] [GS §8] A GRAPH_TABLE, run: of each row of its input, the
-//! table references before it, that row and each row of the GRAPH_TABLE
-//! of its operands' values there. Of the second operand of a LEFT join,
+//! \[EXTENSION\] [GS §8] A GRAPH_TABLE, run. Of each row of its input, the
+//! table references before it, it gives that row and each row of the
+//! GRAPH_TABLE of its operands' values there. Of the second operand of a LEFT join,
 //! an input row none of whose rows its condition makes true is kept, its
 //! own columns null, as a JSON table's is (`exec/json_table.rs`).
 //!
@@ -9,7 +9,7 @@
 //! tables a match of it may start at, within the GRAPH_TABLE's limits,
 //! else the settings' [GS §20] (`graph_table/limits.rs`). Its matches are
 //! the path bindings joined on the variables they share and kept by the
-//! match mode [GS §7.3] (`graph::matching`); each gives its rows if its
+//! match mode [GS §7.3] (`graph::matching`). Each gives its rows if its
 //! postfilter is true (`graph_table/values.rs`). A search ended by a
 //! limit ON LIMIT TRUNCATE warns, 01W61. Rigid, cyclic path patterns the
 //! binder chose it for are matched by a worst-case optimal join instead
@@ -64,8 +64,8 @@ pub(super) fn graph_table(plan: Plan, db: &Db, tx: TxId) -> RowIter {
     Box::new(checked(rows, db.tx.stop_of(tx)))
 }
 
-/// The graph searched, and where each path pattern's matches start:
-/// each pattern as searched, and whether reversed (`graph_table/start.rs`).
+/// The graph searched, and where each path pattern's matches start, with
+/// each pattern as searched and whether reversed (`graph_table/start.rs`).
 struct Opened {
     store: Arc<Store>,
     starts: Vec<Vec<ElementId>>,
@@ -121,7 +121,7 @@ impl Iterator for Rows {
 }
 
 impl Rows {
-    /// Opens the graph the first time: each element table's rows held if
+    /// Opens the graph the first time, each element table's rows held if
     /// they are not stored, and each path pattern's starts.
     fn open(&mut self) -> Result<()> {
         if self.opened.is_some() {
@@ -185,7 +185,7 @@ impl Rows {
         Ok(patterns.into_iter().zip(found).collect())
     }
 
-    /// Makes the rows of input row `row`; whether one was kept.
+    /// Makes the rows of input row `row`, and returns whether one was kept.
     fn of(&mut self, row: &Row) -> Result<bool> {
         let operands = self.u.collections.iter().map(|e| eval(e, row, &self.runner)).collect::<Result<Vec<_>>>()?;
         self.open()?;
@@ -222,7 +222,7 @@ impl Rows {
     }
 
     /// Queues the rows of input row `row` of COLUMNS' values `made`, of a
-    /// LEFT join those its condition is true of; whether one was.
+    /// LEFT join those its condition is true of, and returns whether one was.
     fn kept(&mut self, row: &Row, made: Vec<Vec<Value>>) -> Result<bool> {
         let mut kept = false;
         for values in made {

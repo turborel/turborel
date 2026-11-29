@@ -1,6 +1,6 @@
 //! \[DESIGN\] (RULES.md D1083) A probing batch paired with a shared table
 //! on a key of one column of integers, of one scale in the batch and in
-//! the built operand, a null matching nothing: the usual key of a join,
+//! the built operand, a null matching nothing. That is the usual key of a join,
 //! a number of a row. Such a key is paired in its vectors' units, one
 //! loop of one kind of vector. A probing row's units are compared with a
 //! built row's as they stand, equal units of one scale being equal
@@ -11,7 +11,7 @@
 //! key.
 //!
 //! Any other key, of several columns, of texts, of scales apart, or one
-//! whose nulls match, is paired as before, hashed a column at a time and
+//! whose nulls match, is paired by hash, hashed a column at a time and
 //! compared a pair at a time (`table/join/equal.rs`). The pairs are the
 //! same, in the same order, of either, and either is made a batch at a
 //! time (`probing.rs`, RULES.md D1151).
@@ -32,7 +32,7 @@ impl SharedTable {
     }
 }
 
-// Unit tests: a key of integers paired in its units against the pairs
+// Unit tests of a key of integers paired in its units against the pairs
 // compared as values (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests {
@@ -57,7 +57,7 @@ mod tests {
         SharedTable::of(vec![built], (vec![0, 1], 2), &keys, (Seed::fixed(0x5EED), true)).unwrap()
     }
 
-    /// The rows `probe` gives probing `table` by batch: of each, its
+    /// The rows `probe` gives probing `table` by batch, of each its
     /// values as text.
     fn probed(table: &SharedTable, probe: &Batch) -> Vec<String> {
         let mut rows = Vec::new();
@@ -82,12 +82,12 @@ mod tests {
         pairs.into_iter().map(row).collect()
     }
 
-    /// Verifies: [DESIGN] RULES.md D1083: a key of integers paired in its
-    /// units gives the rows a key compared as values gives, in order: of a
-    /// direct table by the units themselves, a null probing row and a key
-    /// out of the span pairing with none, a key of many rows with each,
-    /// more pairs than a batch holds given in batches; of a hashed table
-    /// by its hashes and units; of a decimal key of one scale, not whole.
+    /// Verifies: [DESIGN] (RULES.md D1083) A key of integers paired in its units
+    /// gives the rows a key compared as values gives, in order: of a direct
+    /// table by the units themselves, a null probing row and a key out of the
+    /// span pairing with none, a key of many rows with each, more pairs than a
+    /// batch holds given in batches; of a hashed table by its hashes and units;
+    /// of a decimal key of one scale, not whole.
     #[test]
     fn a_key_of_integers_paired_in_its_units_pairs_as_values_do() {
         let dense: Vec<i64> = (0_i64..3_000).map(|r| r % 700).collect();
@@ -106,11 +106,11 @@ mod tests {
         }
     }
 
-    /// Verifies: [DESIGN] RULES.md D1083 (MC/DC): a key is paired in its
-    /// units only if it is one column of integers of one scale on both
-    /// sides whose nulls match nothing. Each alone sends it to the pairing
-    /// by values, which pairs 1.00 with 1 and a null with a null: scales
-    /// apart, and nulls that match.
+    /// Verifies: [DESIGN] (RULES.md D1083) (MC/DC) A key is paired in its units
+    /// only if it is one column of integers of one scale on both sides whose
+    /// nulls match nothing. Each alone sends it to the pairing by values, which
+    /// pairs 1.00 with 1 and a null with a null: scales apart, and nulls that
+    /// match.
     #[test]
     fn keys_of_scales_apart_or_matching_nulls_pair_as_values() {
         let built = || batch(vec![1, 2, 0, 3, 0], 0, Some(vec![false, false, true, false, false]));

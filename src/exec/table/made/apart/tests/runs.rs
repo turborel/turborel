@@ -108,19 +108,18 @@ fn written_runs(kept: Vec<(Batch, Option<Sel>)>, taken: &[Taken], (parts, by_lan
     (table, runs)
 }
 
-/// Verifies: [DESIGN] RULES.md D1325, D1313 [X3.135-1986 §5.8 GR1] a
-/// morsel's runs handed on an entry each hand over what the runs
-/// appended in the order they come, each fed its rows, and then gathered
-/// by partition hand over: the same hashes, first rows' numbers, places,
-/// starts and keys, and each partition's table merges them into the same
-/// groups of the same states. An entry's first row is numbered by its
-/// place among all the rows kept of the morsel, of a batch after one
-/// that told no run and after one a filter kept some rows of. Its COUNT
-/// is its run's length, its SUM the sum of its run's unlike values and
-/// not its first row's, its MIN and MAX the run's; of nulls nothing is
-/// taken, so a run of nulls alone leaves the state of no value, as the
-/// group fed those rows holds; and the count of a column, which is not
-/// set, is fed every row of each run. By whole keys and by a lane.
+/// Verifies: [DESIGN] (RULES.md D1325, D1313) [X3.135-1986 §5.8 GR1] A morsel's
+/// runs handed on an entry each hand over what the runs appended in the order
+/// they come, each fed its rows, and then gathered by partition hand over: the
+/// same hashes, first rows' numbers, places, starts and keys, and each
+/// partition's table merges them into the same groups of the same states. An
+/// entry's first row is numbered by its place among all the rows kept of the
+/// morsel, of a batch after one that told no run and after one a filter kept
+/// some rows of. Its COUNT is its run's length, its SUM the sum of its run's
+/// unlike values and not its first row's, its MIN and MAX the run's; of nulls
+/// nothing is taken, so a run of nulls alone leaves the state of no value, as
+/// the group fed those rows holds; and the count of a column, which is not set,
+/// is fed every row of each run. By whole keys and by a lane.
 #[test]
 fn runs_handed_on_are_the_runs_appended_and_fed() {
     let seed = Seed::fixed(0x5EED);
@@ -137,13 +136,12 @@ fn runs_handed_on_are_the_runs_appended_and_fed() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1325 [ISO/IEC 9075:1992 §6.5 GR1b] a
-/// column of states set as its runs' says whether a null was passed
-/// over, of a null within a run and of a run of nulls alone, and says
-/// none was where no value is null; COUNT(\*) is set of rows alone, and
-/// a column that holds states already, the count of a column and a
-/// column that holds no integers are left as they are to be fed. The
-/// entry of a run of nulls alone has no sum, least or greatest.
+/// Verifies: [DESIGN] (RULES.md D1325) [ISO/IEC 9075:1992 §6.5 GR1b] A column of
+/// states set as its runs' says whether a null was passed over, of a null within
+/// a run and of a run of nulls alone, and says none was where no value is null;
+/// COUNT(\*) is set of rows alone, and a column that holds states already, the
+/// count of a column and a column that holds no integers are left as they are to
+/// be fed. The entry of a run of nulls alone has no sum, least or greatest.
 #[test]
 fn states_set_as_their_runs_say_whether_a_null_was_passed_over() {
     let seed = Seed::fixed(0x5EED);
@@ -180,11 +178,11 @@ fn states_set_as_their_runs_say_whether_a_null_was_passed_over() {
     assert_eq!(shown(402), format!("{:?} {:?}", exact(2), second.cell(3, 7).to_value()), "a null within a run passed over");
 }
 
-/// Verifies: [DESIGN] RULES.md D1325, D1308 a sum that leaves 64 bits
-/// within one run is not set: nothing is made of the column, which is
-/// then fed every row of each run and sums as wide as a sum goes, while
-/// the least and the greatest of the same values are set. What is handed
-/// over merges into the groups the runs appended and fed give.
+/// Verifies: [DESIGN] (RULES.md D1325, D1308) A sum that leaves 64 bits within
+/// one run is not set: nothing is made of the column, which is then fed every
+/// row of each run and sums as wide as a sum goes, while the least and the
+/// greatest of the same values are set. What is handed over merges into the
+/// groups the runs appended and fed give.
 #[test]
 fn a_run_whose_sum_leaves_64_bits_is_fed() {
     let seed = Seed::fixed(0x5EED);
@@ -206,12 +204,12 @@ fn a_run_whose_sum_leaves_64_bits_is_fed() {
     assert!(merged(&[&lying], 8, &seed).iter().any(digits), "a run's sum is past the 19 digits 64 bits hold");
 }
 
-/// Verifies: [DESIGN] RULES.md D1325 a batch is held an entry a run
-/// only where it is told runs fewer than its rows that end with its
-/// last row. It is then held with each run's first row as the rows kept
-/// of it, a filter's rows among them, and every row kept of it is still
-/// given for the states. A batch told no run, a run a row, or runs that
-/// stop short of its rows is held as it came, an entry a row.
+/// Verifies: [DESIGN] (RULES.md D1325) A batch is held an entry a run only where
+/// it is told runs fewer than its rows that end with its last row. It is then
+/// held with each run's first row as the rows kept of it, a filter's rows among
+/// them, and every row kept of it is still given for the states. A batch told no
+/// run, a run a row, or runs that stop short of its rows is held as it came, an
+/// entry a row.
 ///
 /// Decision: runs fewer than the rows, and ending with the last row.
 /// Both: held by runs. As many runs as rows: as it came (the count alone
@@ -254,13 +252,12 @@ fn numbered(held: &[(Batch, Option<Sel>)], runs: &Runs, entries: &[(usize, usize
     numbers
 }
 
-/// Verifies: [DESIGN] RULES.md D1325 an entry's first row is numbered
-/// by its place among all the rows kept of the morsel, the rows of the
-/// batches before it and of the runs before it in its batch counted, of
-/// a batch after one that told no run and of one after a batch a filter
-/// kept some rows of; and the rows fed of a batch held by its runs are
-/// all the rows kept of it, each to the entry of its run, what was
-/// noted of the batch before forgotten.
+/// Verifies: [DESIGN] (RULES.md D1325) An entry's first row is numbered by its
+/// place among all the rows kept of the morsel, the rows of the batches before
+/// it and of the runs before it in its batch counted, of a batch after one that
+/// told no run and of one after a batch a filter kept some rows of; and the rows
+/// fed of a batch held by its runs are all the rows kept of it, each to the
+/// entry of its run, what was noted of the batch before forgotten.
 #[test]
 fn an_entry_is_numbered_and_fed_among_all_the_morsels_rows() {
     let (held, runs) = Runs::held(morsel(), |batch, rows| Some(ends_of(batch, rows)));

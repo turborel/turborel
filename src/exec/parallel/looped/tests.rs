@@ -1,5 +1,5 @@
 //! Unit tests of which index joins probe on a part's threads (RULES.md
-//! D1114): the degree of the parts their left operands hold, and the left
+//! D1114), by the degree of the parts their left operands hold, and the left
 //! operand taken out below every join that takes part.
 
 use super::*;
@@ -53,12 +53,11 @@ fn cond(calm: bool) -> Cond {
     Cond::Compare(Expr::Column(0), CompOp::Ne, other)
 }
 
-/// Verifies: [DESIGN] (RULES.md D1114) an inner, LEFT, semi or antijoin
-/// by an index probes on the threads of the greatest part its left
-/// operand holds, below every index join of the chain that takes part;
-/// not of a left operand holding none, of a FULL join, or of a condition
-/// a worker cannot evaluate alone, which leaves the joins below to their
-/// own chain.
+/// Verifies: [DESIGN] (RULES.md D1114) An inner, LEFT, semi or antijoin by an
+/// index probes on the threads of the greatest part its left operand holds,
+/// below every index join of the chain that takes part; not of a left operand
+/// holding none, of a FULL join, or of a condition a worker cannot evaluate
+/// alone, which leaves the joins below to their own chain.
 #[test]
 fn an_index_join_over_a_part_probes_on_its_threads() {
     for outer in [Preserved::Inner, Preserved::Outer, Preserved::Semi, Preserved::Anti] {
@@ -76,9 +75,9 @@ fn an_index_join_over_a_part_probes_on_its_threads() {
     assert!(matches!(leaf(&mut uncalm, 0), Plan::IndexJoin { .. }), "taken out whole");
 }
 
-/// Verifies: [DESIGN] (RULES.md D1114) the left operand taken out of a
-/// chain is that of its lowest join that takes part, an empty set of rows
-/// left in its place, the joins above kept.
+/// Verifies: [DESIGN] (RULES.md D1114) The left operand taken out of a chain is
+/// that of its lowest join that takes part, an empty set of rows left in its
+/// place, the joins above kept.
 #[test]
 fn the_left_operand_of_the_lowest_join_is_taken_out() {
     let mut chain = index_join(Preserved::Semi, None, index_join(Preserved::Inner, None, values("left")));

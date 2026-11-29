@@ -8,7 +8,7 @@ use crate::logical::{Expr, Truth};
 use crate::storage::Row;
 use crate::value::CompOp;
 
-/// The truth of "`a op b`" of `row` [X3.135-1986 §5.11 GR2, GR3]: decided
+/// The truth of "`a op b`" of `row` [X3.135-1986 §5.11 GR2, GR3], decided
 /// by the call's function where it does (`call_compared`), else of the
 /// values compared.
 pub(super) fn compared((a, op, b): (&Expr, CompOp, &Expr), row: &Row, subqueries: &dyn Subqueries) -> Result<Truth> {
@@ -21,8 +21,8 @@ pub(super) fn compared((a, op, b): (&Expr, CompOp, &Expr), row: &Row, subqueries
 
 /// "`f(x, y) op value`", or the call second, decided by its function
 /// without the call's value, where it does (`ScalarFunction::call_compared`),
-/// of arguments the row, constants or the statement's slots give; none to make the call and
-/// compare its value.
+/// of arguments the row, constants or the statement's slots give. It is
+/// none if the call must be made and its value compared.
 fn call_compared((a, op, b): (&Expr, CompOp, &Expr), row: &Row, subqueries: &dyn Subqueries) -> Result<Option<Truth>> {
     let (function, args, op, value) = if let (Expr::Call(function, args), Expr::Const(value)) = (a, b) {
         (function, args, op, value)

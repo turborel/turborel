@@ -1,16 +1,16 @@
 //! \[DESIGN\] (RULES.md D356) The keys of a table's groups, a lane each
-//! grouping column: each group's value of it as its first row gave it, in
-//! a vector of its type, integers of one scale, approximate numbers,
-//! datetimes, truth values or texts, and of any other type the values
-//! with the bytes `spill::put_norm` gives of each. Two keys are equal as
-//! those bytes are, as `exec/group.rs` and the spill key them: integers of
-//! the lane's scale by their units, approximate numbers by their bits with
-//! -0 as 0, datetimes by their instant, texts without their trailing
-//! spaces, nulls equal to each other alone. A value a lane's type cannot
-//! hold, an integer of another scale or a value of another type, turns
-//! the lane into values once, its groups' rewritten, so the lanes never
-//! disagree with those bytes. A group's value is given as its first row
-//! gave it: a CHARACTER string with its spaces, a datetime in its zone.
+//! grouping column. A lane holds each group's value of it as its first row gave
+//! it, in a vector of its type, integers of one scale, approximate numbers,
+//! datetimes, truth values or texts, and of any other type the values with the
+//! bytes `spill::put_norm` gives of each. Two keys are equal as those bytes
+//! are, as `exec/group.rs` and the spill key them. Integers of the lane's scale
+//! compare by their units, approximate numbers by their bits with -0 as 0,
+//! datetimes by their instant, texts without their trailing spaces, nulls equal
+//! to each other alone. A value a lane's type cannot hold, an integer of
+//! another scale or a value of another type, turns the lane into values once,
+//! its groups' rewritten, so the lanes never disagree with those bytes. A
+//! group's value is given as its first row gave it, a CHARACTER string with its
+//! spaces, a datetime in its zone.
 //!
 //! \[DESIGN\] (RULES.md D1274) A lane of integers is compared by its
 //! words where the key gives words (`words.rs`), and a lane that holds
@@ -36,8 +36,8 @@ mod texts;
 mod words;
 use texts::Chunks;
 
-/// A key given to a table: of a row of a batch, the columns at these
-/// places of the row at this place; of values; or of a group of another
+/// A key given to a table. It is of a row of a batch, the columns at these
+/// places of the row at this place, of values, or of a group of another
 /// table.
 #[derive(Clone, Copy)]
 pub(in crate::exec) enum Key<'a> {
@@ -156,7 +156,7 @@ impl Data {
         data
     }
 
-    /// Appends `cell`, not null: whether its type holds it.
+    /// Appends `cell`, not null, and returns whether its type holds it.
     fn push(&mut self, cell: Cell<'_>) -> bool {
         match self {
             Data::Unset => false,
@@ -271,7 +271,7 @@ impl Lane {
     }
 
     /// Whether group `g`'s, not null, equals `cell`, not null, if the lane
-    /// tells by its values: of its own type, an integer of its scale.
+    /// tells by its values, as of its own type or an integer of its scale.
     fn equal_typed(&self, g: usize, cell: Cell<'_>) -> Option<bool> {
         match &self.data {
             Data::Ints { units, scale } => {
@@ -310,7 +310,7 @@ impl Lane {
     }
 
     /// \[DESIGN\] (RULES.md D1110, D1255) Appends the values at `places`
-    /// of `other` as new groups': integers of its scale in one loop,
+    /// of `other` as new groups'. Integers of its scale are appended in one loop,
     /// texts each copied once into its chunks or, if `share`, their
     /// chunks shared (RULES.md D1411), any other a value at a time.
     fn extend(&mut self, other: &Lane, places: &[u32], share: bool) {
@@ -338,7 +338,7 @@ impl Lane {
         }
     }
 
-    /// Room for `more` groups more: a lane of no group yet takes the
+    /// Room for `more` groups more. A lane of no group yet takes the
     /// type of `like`, of integers or of texts, so its vector is made
     /// once and its values are appended as that type's.
     fn reserve(&mut self, like: &Lane, more: usize) {
@@ -354,9 +354,9 @@ impl Lane {
     }
 
     /// \[DESIGN\] (RULES.md D1255) Its groups in the order of `places`,
-    /// each the number of a group: a lane of texts with its texts where
-    /// they are, only what tells where each lies put in that order; any
-    /// other lane made anew of its values in that order. No group turns
+    /// each the number of a group. A lane of texts keeps its texts where
+    /// they are, only what tells where each lies put in that order. Any
+    /// other lane is made anew of its values in that order. No group turns
     /// null by it, so whether one may be null is as it was (RULES.md
     /// D1274).
     fn gathered(mut self, places: &[u32]) -> Lane {
@@ -448,7 +448,7 @@ impl Lane {
         values.iter().map(crate::spill::heap_bytes).sum()
     }
 
-    /// The bytes it holds: its vectors' room, and what its values hold.
+    /// The bytes it holds, of its vectors' room and what its values hold.
     fn bytes(&self) -> usize {
         let held = match &self.data {
             Data::Unset => 0,
@@ -466,7 +466,7 @@ impl Lane {
     }
 }
 
-/// The keys of a table's groups: a lane of each grouping column.
+/// The keys of a table's groups, a lane of each grouping column.
 #[derive(Debug, Default)]
 pub(in crate::exec) struct Keys {
     lanes: Vec<Lane>,
@@ -491,7 +491,7 @@ impl Keys {
 
     /// \[DESIGN\] (RULES.md D1110, D1255) Its groups' keys in the order
     /// of `places`, each the number of a group, each column compared as
-    /// it was: a lane at a time, texts left where they are.
+    /// it was, a lane at a time, texts left where they are.
     pub(super) fn gathered(self, places: &[u32]) -> Keys {
         Keys { lanes: self.lanes.into_iter().map(|lane| lane.gathered(places)).collect() }
     }
@@ -548,7 +548,7 @@ impl Keys {
 
     /// \[DESIGN\] (RULES.md D1113) The hash of group `g`'s key of the
     /// lanes `lanes` alone, by `seed`, as `hash_values` hashes those values
-    /// of any vector: so the groups of every morsel that agree on them
+    /// of any vector. So the groups of every morsel that agree on them
     /// agree on it.
     pub(super) fn hash_of(&self, g: usize, lanes: &[usize], seed: &Seed) -> u64 {
         let mut hashes = lanes.iter().map(|&at| self.lanes.get(at).map_or_else(|| seed.null(), |lane| lane.hash(g, at, seed)));
@@ -573,6 +573,6 @@ impl Keys {
     }
 }
 
-// Unit tests: lanes equal as the keys' bytes are (RULES.md R-TEST-1).
+// Unit tests that lanes are equal as the keys' bytes are (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

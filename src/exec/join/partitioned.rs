@@ -1,13 +1,13 @@
 //! \[DESIGN\] A hash join whose right operand outgrows its work area
-//! (RULES.md D38), partitioned as a Grace hash join is: the rows of both
+//! (RULES.md D38), partitioned as a Grace hash join is. The rows of both
 //! operands are written to runs by a hash of their key values, so the rows
 //! that may match are in partitions of the same number, and each pair of
-//! partitions is joined in turn, its right partition built in memory.
-//! A right partition that still outgrows the work area is partitioned
-//! again, by another hash, up to SPILL.PARTITION_DEPTH times; one that does not shrink,
-//! as when one key holds most of its rows, is built in a table of the
-//! spill area instead, each probe reading its key's rows from the table as
-//! they are joined, never all at once. Every run is read and written in
+//! partitions is joined in turn, its right partition built in memory. A
+//! right partition that still outgrows the work area is partitioned again,
+//! by another hash, up to SPILL.PARTITION_DEPTH times. One that does not
+//! shrink, as when one key holds most of its rows, is built in a table of
+//! the spill area instead, each probe reading its key's rows from the table
+//! as they are joined, never all at once. Every run is read and written in
 //! order, where a probe of a spilled table reads at random. Every run is
 //! read back only while the statement is not cancelled (`exec/work.rs`).
 //!
@@ -27,7 +27,7 @@
 //! by another hash, and two runs alike split alike. Each
 //! pair's right partition held in memory is put in a join's table, its
 //! left's rows probing it a batch at a time, each joined row written with
-//! its left row's number as before.
+//! its left row's number.
 
 use crate::exec::batch::SharedTable;
 use crate::exec::table::{Hashing, Seed, values_hash};
@@ -44,10 +44,10 @@ use crate::spill::{Records, SpillRun, SpilledLobs, row_bytes};
 use crate::storage::Row;
 use crate::value::types::TypeRegistry;
 
-/// \[DESIGN\] The default of SPILL.PARTITIONS: the most partitions a join
+/// \[DESIGN\] The default of SPILL.PARTITIONS, the most partitions a join
 /// writes at once.
 pub const DEFAULT_PARTITIONS: usize = 64;
-/// \[DESIGN\] The default of SPILL.PARTITION_DEPTH: the most times a
+/// \[DESIGN\] The default of SPILL.PARTITION_DEPTH, the most times a
 /// partition is partitioned again.
 pub const DEFAULT_PARTITION_DEPTH: usize = 8;
 
@@ -64,7 +64,7 @@ pub(in crate::exec) struct Partitions {
 }
 
 impl Partitions {
-    /// No partitions yet of an operand joined on `keys`: as many as `work`
+    /// No partitions yet of an operand joined on `keys`, as many as `work`
     /// writes at once.
     fn new(keys: Vec<JoinKey>, work: &mut Work) -> Result<Partitions> {
         let mut right = Vec::new();
@@ -88,8 +88,8 @@ impl Partitions {
         Ok(parts)
     }
 
-    /// The partition of the key of `row`, of the operand `operand`: bits
-    /// of its hash above its tag's.
+    /// The partition of the key of `row`, of the operand `operand`, by the
+    /// bits of its hash above its tag's.
     fn of_key(&self, row: &Row, operand: Operand) -> Result<usize> {
         let columns = self.keys.iter().map(|k| if matches!(operand, Operand::Left) { k.left } else { k.right });
         let values = columns.filter_map(|c| row.get(c));
@@ -148,7 +148,7 @@ pub(in crate::exec) fn joined(left: RowIter, parts: Partitions, mut work: Work) 
     }
 }
 
-/// `joined`'s work: the left operand partitioned, each pair of partitions
+/// `joined`'s work, the left operand partitioned, each pair of partitions
 /// joined, and their joined rows, numbered, merged.
 fn merged(left: RowIter, parts: Partitions, work: &mut Work) -> Result<Merge> {
     let mut pending = Pending::of(left, parts, work)?;
@@ -158,9 +158,10 @@ fn merged(left: RowIter, parts: Partitions, work: &mut Work) -> Result<Merge> {
         let mut out = work.run()?;
         if let Some(rows) = built.taken_rows() {
             // A partition its seed left empty matches no left row, and has
-            // no row to give its table its width.
+            // no row to give its table its width. Its table hashes by a
+            // seed of its own, drawn at random.
             if let Some(width) = rows.first().map(Vec::len) {
-                let table = SharedTable::of_rows(&rows, width, &pending.keys, (drawn(), (0..width).collect(), work.dense()))?;
+                let table = SharedTable::of_rows(&rows, width, &pending.keys, (Seed::default(), (0..width).collect(), work.dense()))?;
                 while probed_batch(&table, (&mut probes, &pending.keys), (&types, &lobs), &mut *out)? {}
             }
         } else {
@@ -178,14 +179,9 @@ fn merged(left: RowIter, parts: Partitions, work: &mut Work) -> Result<Merge> {
 /// those that pick its partition.
 const TAG_BITS: u32 = 4;
 
-/// A seed drawn for a partitioning or a table of one.
-fn drawn() -> Seed {
-    Seed::default()
-}
-
 /// Joins a batch of the next numbered left rows of `probes` with `table`,
 /// their keys of `keys`, writing each joined row to `out` with its left
-/// row's number, in order: whether any row was read.
+/// row's number, in order, and returns whether any row was read.
 fn probed_batch(
     table: &SharedTable,
     (probes, keys): (&mut Records, &[JoinKey]),
@@ -214,7 +210,7 @@ fn probed_batch(
 }
 
 /// \[DESIGN\] The pairs of a partitioned hash join's partitions not yet
-/// joined, each taken in turn: its right partition built in memory, or,
+/// joined, each taken in turn, its right partition built in memory, or,
 /// past the work area, partitioned again with its left, by another hash,
 /// up to SPILL.PARTITION_DEPTH times, or built in a table of the spill
 /// area once that depth is passed or it did not shrink.
@@ -225,7 +221,7 @@ pub(in crate::exec) struct Pending {
     pairs: Vec<Pair>,
 }
 
-/// A pair of partitions: the right's run and the bytes its rows take held
+/// A pair of partitions, the right's run and the bytes its rows take held
 /// in memory, the left's run of numbered rows, and how many times they
 /// were partitioned again.
 struct Pair {
@@ -242,7 +238,7 @@ impl Pending {
     ///
     /// # Errors
     ///
-    /// The left operand's; the spill area's.
+    /// The left operand's, or the spill area's.
     pub(in crate::exec) fn of(left: RowIter, parts: Partitions, work: &mut Work) -> Result<Pending> {
         let mut numbers = 0_u64..;
         let lefts = parts.lefts(left.map(|r| r.map(|row| (numbers.next().unwrap_or(u64::MAX), row))), work)?;
@@ -254,13 +250,13 @@ impl Pending {
 
     /// Adds the pairs of `parts` and `lefts`, partitioned `depth` times.
     fn add(&mut self, parts: Partitions, lefts: Vec<Box<dyn SpillRun>>, depth: usize) {
-        // Taken from the end: the first partitions first.
+        // Taken from the end, so the first partitions come first.
         let pairs = parts.right.into_iter().zip(lefts).map(|((right, bytes), left)| Pair { right, bytes, left, depth });
         self.pairs.extend(pairs.rev());
     }
 
-    /// The next pair of partitions to join: the right built, and the left's
-    /// numbered rows, as records; none once every pair is taken.
+    /// The next pair of partitions to join, the right built and the left's
+    /// numbered rows as records, or none once every pair is taken.
     ///
     /// # Errors
     ///

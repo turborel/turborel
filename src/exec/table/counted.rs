@@ -16,8 +16,8 @@ use crate::storage::mask::index;
 impl GroupTable {
     /// \[DESIGN\] (RULES.md D1391) The table of the one group that `aggs`,
     /// taking `taken` of a batch of its groups, make of its groups grouped
-    /// by no column, hashed by `seed`, numbered by its first group; of no
-    /// group none. None, nothing made, unless each of `aggs` is COUNT(*)
+    /// by no column, hashed by `seed`, numbered by its first group, or none
+    /// of no group. It is none, nothing made, unless each of `aggs` is COUNT(*)
     /// or COUNT of a grouping column and its states a column of counts.
     pub(in crate::exec) fn counted_of(&self, (taken, aggs): (&[Taken], &[AggCall]), seed: &Seed) -> Option<GroupTable> {
         let counts = taken.iter().map(|take| self.count_of(take)).collect::<Option<Vec<usize>>>()?;
@@ -49,7 +49,7 @@ impl GroupTable {
     }
 }
 
-// Unit tests: the counts of a table's groups are those its rows give,
+// Unit tests that the counts of a table's groups are those its rows give,
 // of nulls, of no group, and of COUNT(*) beside COUNT (RULES.md
 // R-TEST-1).
 #[cfg(test)]

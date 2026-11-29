@@ -1,11 +1,11 @@
 //! [ISO/IEC 9075-2:2023 §10.9 GR1a to c, GR4, GR10] A set function over
-//! the rows of a row pattern match mapped to a variable (R030): each row
-//! evaluated with its classifier, its filter judged, nulls left out and
-//! told of, a DISTINCT one's values kept in a bag of its work area that
-//! spills, an inverse distribution function's values held as rows are
-//! and sorted when it finishes. Rows may be fed and the function finished
-//! again and again, so a running set function over a match's rows in
-//! order is fed each row once.
+//! the rows of a row pattern match mapped to a variable (Feature R030).
+//! Each row is evaluated with its classifier and its filter judged, and
+//! nulls are left out and told of. A DISTINCT one's values are kept in a
+//! bag of its work area that spills. An inverse distribution function's
+//! values are held as rows are, and sorted when it finishes. Rows may be
+//! fed and the function finished again and again, so a running set
+//! function over a match's rows in order is fed each row once.
 
 use std::slice;
 
@@ -20,8 +20,8 @@ use crate::spill::norm_row;
 use crate::storage::Row;
 use crate::value::Value;
 
-/// The columns a value's expressions read beyond a row of the input: its
-/// classifier and the match's number.
+/// The columns a value's expressions read beyond a row of the input, which
+/// are its classifier and the match's number.
 const EXTRA: usize = 2;
 
 /// A set function fed some rows of a match.
@@ -63,8 +63,8 @@ impl Fed {
     ///
     /// # Errors
     ///
-    /// Its filter's, argument's and fraction's evaluations'; the set
-    /// function's, taking the value; the work area's.
+    /// Its filter's, argument's and fraction's evaluations', the set
+    /// function's as it takes the value, and the work area's.
     pub(in crate::exec) fn feed(&mut self, call: &AggCall, reading: &Reading<'_>, scene: &mut Scene<'_>, place: usize) -> Result<()> {
         let row = reading.extended(scene, place)?;
         if let Some(inverse) = &mut self.inverse
@@ -100,12 +100,12 @@ impl Fed {
         self.acc.update(&v)
     }
 
-    /// The result of `call` over the rows fed so far, of `scene`; it may
-    /// be fed more after.
+    /// The result of `call` over the rows fed so far, of `scene`. It may be
+    /// fed more after.
     ///
     /// # Errors
     ///
-    /// The set function's; of an inverse distribution function, SQLSTATE
+    /// The set function's. An inverse distribution function raises SQLSTATE
     /// 22003 if its fraction is below 0 or above 1, even of no rows.
     pub(in crate::exec) fn finish(&mut self, call: &AggCall, reading: &Reading<'_>, scene: &mut Scene<'_>) -> Result<Value> {
         let Some(Inverse { distribution: d, values, fraction }) = self.inverse.as_mut() else { return self.acc.finish() };

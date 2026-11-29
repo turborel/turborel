@@ -10,7 +10,7 @@
 //! total is the same integer in either form. Whatever finishes, writes or
 //! compares one reads it as 128 bits, so a group's result, its error and
 //! its written state do not tell the form its column held it in. A sum
-//! past 128 bits is raised by the add in 128 bits, as before, since a sum
+//! past 128 bits is raised by the add in 128 bits, since a sum
 //! of two integers of 64 bits never leaves 128.
 
 use super::{beyond, null_at};
@@ -115,7 +115,7 @@ impl Totals {
         }
     }
 
-    /// Adds `units` to group `g`'s total: in 64 bits where the sum fits
+    /// Adds `units` to group `g`'s total, in 64 bits where the sum fits
     /// them, else in 128, the column widened first.
     ///
     /// # Errors
@@ -165,7 +165,7 @@ impl Totals {
     /// through memory. Gives how many rows it took, and whether a null was
     /// passed over among them. The run it stops at, whose sum or whose
     /// group's total with it leaves 64 bits, and those after it, are not
-    /// taken: every row of a narrow column no sum of which leaves 64 bits
+    /// taken. Every row of a narrow column no sum of which leaves 64 bits
     /// is, and none of a wide one.
     pub(super) fn fed(&mut self, counts: &mut [i64], ints: &Ints, (places, groups): (&[u32], &[u32])) -> (usize, bool) {
         let Totals::Narrow(totals) = self else { return (0, false) };
@@ -216,7 +216,7 @@ impl Totals {
     }
 }
 
-// Unit tests: totals in either form are the same integers, added, set,
+// Unit tests that totals in either form are the same integers, added, set,
 // gathered, written and read back, across the widening (RULES.md
 // R-TEST-1).
 #[cfg(test)]

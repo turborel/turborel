@@ -14,15 +14,15 @@ use crate::storage::Row;
 use crate::txn::NO_TRANSACTION;
 use crate::value::{Decimal, Value};
 
-/// Verifies: [DESIGN] RULES.md D1338, D1241 the partitions of a grouping
-/// share the bound of the first key of a sort's first rows picked by a
-/// set function, of tables and of wide partitions. Ten groups took ten
-/// rows each and every other group one, and the sort asks the seven of
-/// the greatest counts. Told a bound of ten before any partition runs,
-/// as another partition's rows would set it, the partitions keep those
-/// ten groups alone, each the row it keeps under no bound, and no group
-/// of one row. Told none, their own sorts raise it to ten, the seventh
-/// greatest count of all, and the ten are among the rows they keep.
+/// Verifies: [DESIGN] (RULES.md D1338, D1241) The partitions of a grouping share
+/// the bound of the first key of a sort's first rows picked by a set function,
+/// of tables and of wide partitions. Ten groups took ten rows each and every
+/// other group one, and the sort asks the seven of the greatest counts. Told a
+/// bound of ten before any partition runs, as another partition's rows would set
+/// it, the partitions keep those ten groups alone, each the row it keeps under
+/// no bound, and no group of one row. Told none, their own sorts raise it to
+/// ten, the seventh greatest count of all, and the ten are among the rows they
+/// keep.
 #[test]
 fn the_partitions_share_the_bound_of_a_sorts_first_rows() {
     let (_db, a) = table();
@@ -53,17 +53,16 @@ fn the_partitions_share_the_bound_of_a_sorts_first_rows() {
     assert!(wide.widen.merged.load(Ordering::Relaxed) > 0, "no partition went wide");
 }
 
-/// Verifies: [DESIGN] RULES.md D1337, D1256 a group read where it lies,
-/// its whole state at one place of one Made, gives the result and
-/// raises the error the table merged of the same Mades gives and
-/// raises. Each group is one entry of five rows of one morsel or of
-/// three, the two kinds turn about in each Made. By a count, a sum and
-/// a greatest value that raise nothing, the first rows of wide
-/// partitions are those of tables. With one group two of whose values
-/// sum past the digits an exact number has, within the 128 bits a
-/// total is kept in, a group the sort by the greatest key does not
-/// pick, the statement raises data exception either way, as the sum
-/// is finished of every group for its error.
+/// Verifies: [DESIGN] (RULES.md D1337, D1256) A group read where it lies, its
+/// whole state at one place of one Made, gives the result and raises the error
+/// the table merged of the same Mades gives and raises. Each group is one entry
+/// of five rows of one morsel or of three, the two kinds turn about in each
+/// Made. By a count, a sum and a greatest value that raise nothing, the first
+/// rows of wide partitions are those of tables. With one group two of whose
+/// values sum past the digits an exact number has, within the 128 bits a total
+/// is kept in, a group the sort by the greatest key does not pick, the statement
+/// raises data exception either way, as the sum is finished of every group for
+/// its error.
 #[test]
 fn a_group_read_where_it_lies_gives_and_raises_what_the_table_merged_of_it_does() {
     const HUGE: &str = "60000000000000000000000000000000000000";

@@ -14,13 +14,13 @@ fn whole(v: i128) -> Value {
     Value::Exact(Decimal::new(v, 0))
 }
 
-/// Verifies: [DESIGN] (RULES.md D1281) a partition of a pair whose groups
-/// of the first grouping are not in the order of their first rows gives
-/// the first rows it gives of the same groups in order, each numbered by
-/// the least of its first groups' numbers. Three groups of the second
-/// tie on their counts, and the two whose first rows came first are
-/// given, in that order. The second's table made of the groups out of
-/// order would number each by the group met first, and give others.
+/// Verifies: [DESIGN] (RULES.md D1281) A partition of a pair whose groups of the
+/// first grouping are not in the order of their first rows gives the first rows
+/// it gives of the same groups in order, each numbered by the least of its first
+/// groups' numbers. Three groups of the second tie on their counts, and the two
+/// whose first rows came first are given, in that order. The second's table made
+/// of the groups out of order would number each by the group met first, and give
+/// others.
 #[test]
 fn a_pairs_first_rows_of_groups_out_of_order_are_those_of_the_groups_in_order() {
     let db = Database::new();
@@ -60,12 +60,12 @@ fn a_pairs_first_rows_of_groups_out_of_order_are_those_of_the_groups_in_order() 
     assert_eq!(format!("{:?}", top.of_part(&grouping, out_of_order, &runner).unwrap()), expected, "of the second's groups made of rows");
 }
 
-/// Verifies: [DESIGN] (RULES.md D1365, D1338) the partitions of a
-/// grouping share a bound of a sort by a count, descending as written,
-/// whose nulls would sort first, as a count is never null, and by a
-/// count ascending, whose nulls sort last. A sort by a sum descending,
-/// whose result may be null, is given none, nor is a sort by a grouping
-/// column. A bound shared is raised as a statement's partitions raise it.
+/// Verifies: [DESIGN] (RULES.md D1365, D1338) The partitions of a grouping share
+/// a bound of a sort by a count, descending as written, whose nulls would sort
+/// first, as a count is never null, and by a count ascending, whose nulls sort
+/// last. A sort by a sum descending, whose result may be null, is given none,
+/// nor is a sort by a grouping column. A bound shared is raised as a statement's
+/// partitions raise it.
 #[test]
 fn a_sort_by_a_count_shares_a_bound_whatever_the_order_of_nulls() {
     let db = Database::new();

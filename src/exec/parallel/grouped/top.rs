@@ -1,9 +1,7 @@
 //! \[DESIGN\] (RULES.md D1124) The first rows of a sort over a grouping
-//! run in parallel, taken from the partitions' tables. A sort of which
+//! run in parallel, taken from the partitions' tables. Of a sort of which
 //! only the first `n` rows are asked for, over a projection of a
-//! grouping's columns, read every group back as a row, made by the
-//! partitions' threads and merged in order by the statement's, to keep
-//! `n` of them. Each partition's thread now gives its table's groups as a
+//! grouping's columns, each partition's thread gives its table's groups as a
 //! batch (`table/given.rs`), the columns the projection names in its
 //! order, with each group's first row's number a column after them, and
 //! keeps that batch's first `n` rows under the sort's keys and then that
@@ -17,7 +15,7 @@
 //! same of any two groups, in whatever partition they are, so the rows
 //! given and their order are the plan's. WITH TIES asks for the peers of
 //! the last row under the sort's own keys, which the number would part,
-//! so such a sort reads the grouping's rows as before.
+//! so such a sort reads the grouping's rows.
 //!
 //! \[DESIGN\] (RULES.md D1256) A sort whose every key names a set
 //! function picks its groups before their rows are made. The partition
@@ -26,20 +24,19 @@
 //! its table. The other set functions are finished of every group for
 //! the error one may raise, which the plan run alone would raise, and no
 //! value of them is kept. A key that names a grouping column sorts every
-//! column of the groups, as before.
+//! column of the groups.
 //!
-//! \[DESIGN\] (RULES.md D1281) Of a pair of groupings run as one part
-//! (RULES.md D1113), the rows asked are the second's groups. A partition's
-//! thread makes the second's table of its groups of the first (RULES.md
-//! D1123) and takes its first rows from that table, as it does from the
-//! table of a grouping alone (`of_part`). A group of the second is
-//! numbered by its first group of the first, the first row of its own,
-//! and lies in one partition whole, so the number as the last key orders
-//! any two of them as the plan run alone gives them. It does so where
-//! each partition makes the second in a table and the second crosses no
-//! partition (`fits`). A partition whose groups of the first are not in
-//! the order of their first rows makes the second's of rows, as before,
-//! and keeps the first of those under the same keys (`of_groups`).
+//! \[DESIGN\] (RULES.md D1281) Of a pair of groupings run as one part (RULES.md
+//! D1113), the rows asked are the second's groups. A partition's thread makes
+//! the second's table of its groups of the first (RULES.md D1123) and takes its
+//! first rows from that table, as it does from the table of a grouping alone
+//! (`of_part`). A group of the second is numbered by its first group of the
+//! first, the first row of its own, and lies in one partition whole, so the
+//! number as the last key orders any two of them as the plan run alone gives
+//! them. It does so where each partition makes the second in a table and the
+//! second crosses no partition (`fits`). A partition whose groups of the first
+//! are not in the order of their first rows makes the second's of rows, and
+//! keeps the first of those under the same keys (`of_groups`).
 //!
 //! \[EXTENSION\] (RULES.md D378, D1254) An analyzed plan counts the
 //! projection and the grouping, and the first rows are taken under those
@@ -69,12 +66,12 @@ mod bound;
 mod wide;
 
 /// The groups a test's sort fills a batch of a wide partition's Mades
-/// to: a few Mades' of a partition of the tests' tables.
+/// to, a few Mades' of a partition of the tests' tables.
 #[cfg(test)]
 const FEW: usize = 40;
 
 /// What a projection over a grouping gives of a group's row at one
-/// place: the row's column at this place, or a constant.
+/// place. That is the row's column at this place, or a constant.
 #[derive(Clone)]
 enum Pick {
     Column(usize),
@@ -133,9 +130,10 @@ fn add(counted: &AtomicU64, more: usize) {
     counted.fetch_add(u64::try_from(more).unwrap_or(u64::MAX), Ordering::Relaxed);
 }
 
-/// The first rows asked of a grouping's groups: what the projection over
-/// it gives of a group's row, in its order; the sort's keys, of those,
-/// then the first row's number after them; and how many rows.
+/// The first rows asked of a grouping's groups. It holds what the
+/// projection over it gives of a group's row, in its order, the sort's
+/// keys of those with the first row's number after them, and how many
+/// rows.
 pub(in crate::exec::parallel) struct Top {
     columns: Vec<Pick>,
     keys: Vec<SortKey>,
@@ -267,8 +265,8 @@ impl Top {
     }
 
     /// [X3.135-1986 §8.3 GR3b] The first rows of the groups of `table`,
-    /// a partition's, under the keys and then their first rows' numbers:
-    /// each the projection's row with that number after it.
+    /// a partition's, under the keys and then their first rows' numbers.
+    /// Each is the projection's row with that number after it.
     ///
     /// # Errors
     ///
@@ -377,12 +375,11 @@ impl Top {
     }
 }
 
-/// Whether `grouping` gives the first rows asked of it from its tables:
-/// its groups are made by batch, so every partition is finished through
-/// its table, and each group's row is a table's own, with no HAVING
-/// condition over it. Of a pair the table is the second grouping's, where
-/// each partition makes one of its own groups whole (RULES.md D1281,
-/// `Outer::in_tables`).
+/// Whether `grouping` gives the first rows asked of it from its tables. It does
+/// if its groups are made by batch, so every partition is finished through its
+/// table, and each group's row is a table's own, with no HAVING condition over
+/// it. Of a pair the table is the second grouping's, where each partition makes
+/// one of its own groups whole (RULES.md D1281, `Outer::in_tables`).
 pub(super) fn fits(grouping: &Grouping) -> bool {
     let plain = grouping.having.is_none() && grouping.outer.as_ref().is_none_or(Outer::in_tables);
     grouping.read.is_some() && plain && !grouping.distinct && !grouping.spec.groups.is_empty()
@@ -390,9 +387,10 @@ pub(super) fn fits(grouping: &Grouping) -> bool {
 
 impl Top {
     /// [X3.135-1986 §8.3 GR3b] The first rows asked, of `runs` and the
-    /// runs `given` back from the spill: of a grouping that took them from its tables (`fits`), the partitions'
-    /// first rows; of any other, its groups in the order of their first
-    /// rows, projected and sorted as the plan run alone sorts them.
+    /// runs `given` back from the spill. Of a grouping that took them from
+    /// its tables (`fits`) they are the partitions' first rows. Of any
+    /// other they are its groups in the order of their first rows,
+    /// projected and sorted as the plan run alone sorts them.
     ///
     /// # Errors
     ///
@@ -409,8 +407,8 @@ impl Top {
     }
 
     /// [X3.135-1986 §8.3 GR3b] The first rows asked, of `rows`, the
-    /// grouping's in the order of their first rows: projected, then
-    /// sorted by the sort's keys, stably.
+    /// grouping's in the order of their first rows. They are projected,
+    /// then sorted by the sort's keys, stably.
     pub(in crate::exec::parallel) fn of_rows(&self, rows: RowIter) -> RowIter {
         let asked = self.columns.clone();
         let (made, given) = (Arc::clone(&self.counts.made), Arc::clone(&self.counts.given));
@@ -427,8 +425,8 @@ impl Top {
 
 impl Top {
     /// A sort, for tests, over a grouping of `width` grouping columns and
-    /// `functions` set functions: every column of a group's row, the first
-    /// `most` rows by the set function at `by`, the greatest first. Its
+    /// `functions` set functions. It gives every column of a group's row,
+    /// the first `most` rows by the set function at `by`, the greatest first. Its
     /// batches of a wide partition's Mades are filled to `FEW` groups, so
     /// a partition of a test's few groups is read in several. Its
     /// partitions share no bound, so each keeps the rows it would alone.
@@ -507,7 +505,7 @@ impl Drop for Counting {
     }
 }
 
-// Unit tests: a pair's first rows of a partition whose first groups are
+// Unit tests of a pair's first rows of a partition whose first groups are
 // out of order (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

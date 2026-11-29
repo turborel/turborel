@@ -1,5 +1,6 @@
-//! \[EXTENSION\] The graph a GRAPH_TABLE's search reads (`GraphView`):
-//! its element tables' rows as the statement's transaction sees them.
+//! \[EXTENSION\] The graph a GRAPH_TABLE's search reads (`GraphView`),
+//! which is its element tables' rows as the statement's transaction sees
+//! them.
 //!
 //! A base table's rows are read where they are stored, each by its id,
 //! and the transaction is told it read the whole table, as a scan tells
@@ -7,12 +8,12 @@
 //! plan, held for the statement and numbered as read.
 //!
 //! An edge is followed through the adjacency index of its table that
-//! keeps its ends' columns, if one does, each entry's row read again, as
-//! one may be of a version the reader does not see and its ends must
+//! keeps its ends' columns, if one does. Each entry's row is read again,
+//! as one may be of a version the reader does not see, and its ends must
 //! still be the vertex's (RULES.md D34). Without one, the edges of the
 //! table are listed by end the first time one is followed. An end is
 //! found by the columns it references, every vertex row of them, so a
-//! TRUSTED graph whose keys repeat binds each; an edge whose end is no
+//! TRUSTED graph whose keys repeat binds each. An edge whose end is no
 //! row is no edge [GS §4.1 R4.3]. An undirected edge from a vertex to
 //! itself is followed once. A frontier's edges are found at once
 //! (`store/expand.rs`), and one vertex's as a frontier of one. Its size,
@@ -30,6 +31,7 @@ use crate::graph::adjacency::Adjacency;
 use crate::graph::view::{ElementId, Endpoints, GraphSize, GraphView, Hop, LabelId, Orientation};
 use crate::index::Probe;
 use crate::logical::{EndShape, GraphMatch};
+use crate::spill::put_norm;
 use crate::storage::{Condition, Row, RowId, TableStorage};
 use crate::txn::TxId;
 use crate::value::Value;
@@ -44,13 +46,13 @@ pub(super) enum TableRows {
     Held(Vec<Row>),
 }
 
-/// The edges of an edge table at each vertex, one way: the edge and the
+/// The edges of an edge table at each vertex, one way, each with the
 /// vertex at its other end.
 type Listed = HashMap<RowId, Vec<(RowId, RowId)>>;
 
-/// The rows of a vertex table by the text of the columns an end
+/// The rows of a vertex table by the key of the columns an end
 /// references.
-type Lookup = HashMap<String, Vec<RowId>>;
+type Lookup = HashMap<Vec<u8>, Vec<RowId>>;
 
 /// \[EXTENSION\] The graph of a GRAPH_TABLE's element tables.
 pub(super) struct Store {
@@ -67,13 +69,19 @@ pub(super) struct Store {
 /// The lookups made of each vertex table and its key's columns.
 type Lookups = HashMap<(usize, Vec<usize>), Arc<Lookup>>;
 
-/// The text a key of `values` is found by; none if one is null, which
-/// matches no row.
-pub(super) fn key_text(values: &[Value]) -> Option<String> {
+/// The bytes a key of `values` is found by, or none if one is null, which
+/// matches no row. Each value gives its normalized key (`spill::put_norm`),
+/// so values equal as a grouping compares them, as 1.0 and 1.00, give one
+/// key.
+pub(super) fn key_of(values: &[Value]) -> Option<Vec<u8>> {
     if values.iter().any(Value::is_null) {
         return None;
     }
-    Some(values.iter().map(|v| format!("{v:?}")).collect::<Vec<_>>().join("\u{1}"))
+    let mut key = Vec::new();
+    for v in values {
+        put_norm(v, &mut key);
+    }
+    Some(key)
 }
 
 /// The values of `columns` of `row`.
@@ -161,16 +169,16 @@ impl Store {
         }
     }
 
-    /// The rows of vertex table `table` whose `columns` have the text
+    /// The rows of vertex table `table` whose `columns` have the key
     /// `key`.
-    fn found(&self, (table, columns): (usize, &[usize]), key: &str) -> Result<Vec<RowId>> {
+    fn found(&self, (table, columns): (usize, &[usize]), key: &[u8]) -> Result<Vec<RowId>> {
         let made = self.lookups.lock().unwrap_or_else(PoisonError::into_inner).get(&(table, columns.to_vec())).cloned();
         let lookup = if let Some(l) = made {
             l
         } else {
             let mut l = Lookup::new();
             for (id, row) in self.rows(table)? {
-                if let Some(k) = key_text(&values_of(&row, columns)) {
+                if let Some(k) = key_of(&values_of(&row, columns)) {
                     l.entry(k).or_default().push(id);
                 }
             }
@@ -183,7 +191,7 @@ impl Store {
 
     /// The vertices at end `end` of edge row `row`.
     fn ends_of(&self, end: &EndShape, row: &Row) -> Result<Vec<RowId>> {
-        match key_text(&values_of(row, &end.columns)) {
+        match key_of(&values_of(row, &end.columns)) {
             Some(k) => self.found((end.table, &end.references), &k),
             None => Ok(Vec::new()),
         }
@@ -270,5 +278,27 @@ impl GraphView for Store {
 
     fn cost(&self, _edge: ElementId) -> Result<f64> {
         Ok(1.0)
+    }
+}
+
+// Unit tests of the keys an edge's ends are found by (RULES.md R-TEST-1).
+#[cfg(test)]
+mod tests {
+    use super::key_of;
+    use crate::value::{Decimal, Value};
+
+    /// Regression test (R-TEST-7). Verifies: [GS §4.1 R4.3] an end's key
+    /// matches the vertex key its values equal, whatever their scales. Of
+    /// 1, 1.0 and 1.00, one key. A null gives none, and 2 another key.
+    #[test]
+    fn keys_equal_as_values_are() {
+        let exact = |units, scale| Value::Exact(Decimal::new(units, scale));
+        let one = key_of(&[exact(1, 0)]);
+        assert!(one.is_some());
+        assert_eq!(key_of(&[exact(10, 1)]), one);
+        assert_eq!(key_of(&[exact(100, 2)]), one);
+        assert_ne!(key_of(&[exact(2, 0)]), one);
+        assert_eq!(key_of(&[exact(1, 0), Value::Null]), None);
+        assert_ne!(key_of(&[exact(1, 0), exact(2, 0)]), key_of(&[exact(2, 0), exact(1, 0)]));
     }
 }

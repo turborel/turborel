@@ -1,17 +1,21 @@
 //! [ISO/IEC 9075:1992 §7.2, §7.10] The rows of a `<table value
-//! constructor>`, and of EXCEPT and INTERSECT; UNION is UNION ALL, an
-//! append, under duplicate elimination (`physical.rs`). \[DESIGN\] RULES.md
-//! D38: EXCEPT and INTERSECT count the second operand's rows in memory
-//! while they fit the work area, else partition both operands alike. But
-//! for ALL, they keep the rows given already in a bag beside the counts,
-//! their work area split in two, half the counts', half the bag's, so the
-//! two hold no more than one work area. RULES.md D31: an operand that is a
-//! stream holding every column of its rows is read by batch, each row's key
-//! made of its vectors (`batch::keyed`), and a row made only of one kept or
-//! partitioned. RULES.md D359: in memory, the second operand's rows are
-//! counted in the executor's table of groups, each key hashed by value and
-//! compared in its lanes, and the first operand's found there
-//! (`set/tabled.rs`); keys made into bytes are counted only past it.
+//! constructor>`, and of EXCEPT and INTERSECT. UNION is UNION ALL, an
+//! append, under duplicate elimination (`physical.rs`).
+//!
+//! \[DESIGN\] RULES.md D38. EXCEPT and INTERSECT count the second operand's
+//! rows in memory while they fit the work area, or else partition both
+//! operands alike. But for ALL, they keep the rows given already in a bag
+//! beside the counts, their work area split in two, half the counts' and
+//! half the bag's, so the two hold no more than one work area.
+//!
+//! RULES.md D31. An operand that is a stream holding every column of its
+//! rows is read by batch, each row's key made of its vectors
+//! (`batch::keyed`), and a row is made only of one kept or partitioned.
+//!
+//! RULES.md D359. In memory, the second operand's rows are counted in the
+//! executor's table of groups, each key hashed by value and compared in
+//! its lanes, and the first operand's are found there (`set/tabled.rs`).
+//! Keys made into bytes are counted only past it.
 
 use std::collections::HashMap;
 
@@ -29,7 +33,7 @@ use crate::spill::{Records, SpillRun, norm_row};
 use crate::storage::{Batch, Row, Sel};
 use crate::txn::TxId;
 
-/// [ISO/IEC 9075:1992 §7.2 GR1, GR2] The table value constructor `plan`:
+/// [ISO/IEC 9075:1992 §7.2 GR1, GR2] The table value constructor `plan`,
 /// a row for each of its lists, each expression evaluated over no row.
 /// Never inlined into `execute`, whose frame every level of a plan adds to
 /// the stack (RULES.md R-CF-6).
@@ -48,16 +52,16 @@ pub(super) fn values(plan: Plan, db: &Db, tx: TxId) -> RowIter {
     }
 }
 
-/// A row as its duplicates know it [ISO/IEC 9075:1992 §7.10 GR1b i]:
+/// A row as its duplicates know it [ISO/IEC 9075:1992 §7.10 GR1b i], its
 /// values equal by comparison, nulls identical.
 fn key(row: &Row, compared: Option<usize>) -> Vec<u8> {
     norm_row(compared.and_then(|n| row.get(..n)).unwrap_or(row))
 }
 
-/// [ISO/IEC 9075:1992 §7.10 GR1b] EXCEPT or INTERSECT, `plan`: of a row
+/// [ISO/IEC 9075:1992 §7.10 GR1b] EXCEPT or INTERSECT, `plan`. Of a row
 /// with m duplicates in the first operand and n in the second, EXCEPT
-/// gives one if m > 0 and n = 0, and EXCEPT ALL max(m - n, 0); INTERSECT
-/// one if m > 0 and n > 0, and INTERSECT ALL min(m, n). They are the first
+/// gives one if m > 0 and n = 0, and EXCEPT ALL max(m - n, 0). INTERSECT
+/// gives one if m > 0 and n > 0, and INTERSECT ALL min(m, n). They are the first
 /// operand's, in its order. The second operand is read first, and the
 /// first only if it succeeded. Never inlined into `execute`, whose frame
 /// every level of a plan adds to the stack (RULES.md R-CF-6).
@@ -82,7 +86,7 @@ pub(super) fn operation(plan: Plan, db: &Db, tx: TxId) -> RowIter {
     }
 }
 
-/// An operand's rows: one at a time, or, of a stream holding every column
+/// An operand's rows, one at a time, or, of a stream holding every column
 /// of its rows, by batch, each row keyed where it is (`batch::keyed`).
 enum Operand {
     Rows(RowIter, Option<usize>),
@@ -121,7 +125,7 @@ impl Operand {
     }
 }
 
-/// The batch `b`, each of its rows given keyed; or its error.
+/// The batch `b`, each of its rows given keyed, or its error.
 fn keyed_of(b: Result<(Batch, Option<Sel>)>) -> Result<Keyed> {
     b.map(|(batch, rows)| Keyed::of(batch, rows))
 }
@@ -134,14 +138,14 @@ fn each<T>(b: Result<Keyed>, made: impl Fn(&Keyed, usize) -> T) -> Vec<Result<T>
     }
 }
 
-/// Keys counted: in a bag, or, once they outgrew the work area,
+/// Keys counted, in a bag, or, once they outgrew the work area,
 /// partitioned by key, each record a count and a key.
 enum Counted {
     Held(Bag),
     Partitioned(Partitioner),
 }
 
-/// The second operand's rows counted: in a table of groups, or, past the
+/// The second operand's rows counted, in a table of groups, or, past the
 /// work area, by their keys' bytes.
 enum Second {
     Tabled(Box<tabled::Counts>),
@@ -149,7 +153,7 @@ enum Second {
 }
 
 /// The rows of `rows`, counted, in a work area of `db`, for the statement
-/// of `tx`; and the work area of the bags of rows given already, of `how`.
+/// of `tx`, and the work area of the bags of rows given already, of `how`.
 /// Kept apart from `operation`, whose frame is on the stack while its
 /// operands are made (RULES.md R-CF-6).
 #[inline(never)]
@@ -165,7 +169,7 @@ fn counted_rows(rows: Operand, (db, tx): (&Db, TxId), how: Kept) -> Result<(Seco
 }
 
 /// The keys `keys`, each with a count, counted in memory while they fit
-/// `work`; past that, partitioned if `partition`, else in a bag, which
+/// `work`, and past that, partitioned if `partition`, or else in a bag, which
 /// spills.
 fn counted(mut keys: impl Iterator<Item = Result<(Vec<u8>, u64)>>, work: &mut Work, partition: bool) -> Result<Counted> {
     let (mut counts, mut bytes) = (HashMap::<Vec<u8>, u64>::new(), 0_usize);
@@ -213,8 +217,8 @@ fn uncounted(record: &[u8]) -> Result<(Vec<u8>, u64)> {
 }
 
 /// The rows of `first` the set operation `how` keeps, of the second
-/// operand's `counts`, those given kept in a bag of `given`: of a batch,
-/// a row made only of one kept.
+/// operand's `counts`, those given kept in a bag of `given`. Of a batch,
+/// a row is made only of one kept.
 #[inline(never)]
 fn keeping(first: Operand, mut counts: Bag, how: Kept, given: Work) -> RowIter {
     let mut given = Bag::new(given);
@@ -225,7 +229,7 @@ fn keeping(first: Operand, mut counts: Bag, how: Kept, given: Work) -> RowIter {
 }
 
 /// The rows of the batch `b` the set operation `how` keeps, in order, as
-/// `kept` keeps them, then the error of the first it cannot judge, if any;
+/// `kept` keeps them, then the error of the first it cannot judge, if any,
 /// or its error.
 fn kept_of(how: Kept, (counts, given): (&mut Bag, &mut Bag), b: Result<Keyed>) -> Vec<Result<Row>> {
     let keyed = match b {
@@ -246,11 +250,12 @@ fn kept_of(how: Kept, (counts, given): (&mut Bag, &mut Bag), b: Result<Keyed>) -
     out
 }
 
-/// \[DESIGN\] RULES.md D38: the rows of `first` the set operation `how`
-/// keeps, of the second operand's counts partitioned in `parts`: `first`
-/// partitioned alike, its rows numbered; each pair of partitions dealt with
-/// alone (`pair`), those given kept in bags of `given`; and the rows kept
-/// merged back by number, in `first`'s order. Never inlined, as `keeping`.
+/// \[DESIGN\] RULES.md D38. The rows of `first` the set operation `how`
+/// keeps, of the second operand's counts partitioned in `parts`. `first`
+/// is partitioned alike, its rows numbered. Each pair of partitions is
+/// dealt with alone (`pair`), those given kept in bags of `given`, and the
+/// rows kept are merged back by number, in `first`'s order. Never
+/// inlined, as `keeping`.
 #[inline(never)]
 fn partitioned(first: Operand, (parts, how): (Partitioner, Kept), (mut work, given): (Work, Work)) -> RowIter {
     let run = || -> Result<RowIter> {
@@ -271,9 +276,10 @@ fn partitioned(first: Operand, (parts, how): (Partitioner, Kept), (mut work, giv
 /// The rows of the first operand's partition `left`, numbered, that `how`
 /// keeps, of the second operand's counts in partition `right`, both
 /// partitioned `depth` times again before, in runs added to `sources`, in
-/// order of number: the counts in memory, or, if they outgrow `work`, both
-/// partitioned again, while SPILL.PARTITION_DEPTH allows, else in a bag,
-/// which spills; the rows given already in a bag of a work area of `given`.
+/// order of number. The counts are in memory, or, if they outgrow `work`,
+/// both are partitioned again, while SPILL.PARTITION_DEPTH allows, or else
+/// the counts are in a bag, which spills. The rows given already are in a
+/// bag of a work area of `given`.
 fn pair((right, left): Pair, (how, depth): (Kept, usize), sources: &mut Vec<Records>, (work, given): (&mut Work, &Work)) -> Result<()> {
     let again = depth < work.depth();
     match counted(right.into_records()?.map(|r| r.and_then(|record| uncounted(&record))), work, again)? {
@@ -312,7 +318,7 @@ struct Kept {
     compared: Option<usize>,
 }
 
-/// `r`, if the set operation keeps it: `counts` holds the second operand's
+/// `r`, if the set operation keeps it. `counts` holds the second operand's
 /// rows, and `given` those given already. Never inlined into the iterator,
 /// as a row is pulled through every level of a plan on the stack (RULES.md
 /// R-CF-6).
@@ -329,7 +335,7 @@ fn kept(how: Kept, (counts, given): (&mut Bag, &mut Bag), r: Result<Row>) -> Opt
     }
 }
 
-/// Whether the set operation `how` keeps a row of key `k`: `counts` holds
+/// Whether the set operation `how` keeps a row of key `k`. `counts` holds
 /// the second operand's rows, and `given` those given already.
 fn keeps(how: Kept, (counts, given): (&mut Bag, &mut Bag), k: &[u8]) -> Result<bool> {
     if how.all {

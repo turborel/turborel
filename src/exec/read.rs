@@ -1,6 +1,6 @@
 //! \[DESIGN\] What a probe of an index is recorded as having read, for a
-//! serializable commit's check (RULES.md D29, D134): the condition its
-//! entries answer, or, of an index that says which envelopes its search
+//! serializable commit's check (RULES.md D29, D134). It is the condition
+//! its entries answer, or, of an index that says which envelopes its search
 //! reads, the region of those envelopes in place of the whole table.
 
 use super::scan::asked;
@@ -19,7 +19,7 @@ pub(in crate::exec) enum Asked {
 }
 
 impl Asked {
-    /// What a probe of `index`, its key `ix`, for `probe` reads: the region
+    /// What a probe of `index`, its key `ix`, for `probe` reads. It is the region
     /// the index names (`Index::read_region`), if its key is one column,
     /// else what `asked` says. A key computed by an expression has no
     /// column whose values a region could be matched with.

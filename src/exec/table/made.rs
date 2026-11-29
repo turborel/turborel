@@ -1,12 +1,12 @@
 //! \[DESIGN\] (RULES.md D293, D356) A morsel's groups as a grouping run in
-//! parallel hands them to its merge: each group's key, hash, first row's
-//! number and states, the states of accumulators written, as they cannot
-//! go to another thread, and the groups of each partition by their places.
-//! A group's partition is of the high bits of its hash, the same of a key
-//! in every morsel (`hash.rs`). Each partition is merged by a thread of
-//! its own into a table made anew, its morsels in order, each group found
-//! by the hash it came with, no key hashed again, and its states merged
-//! slot by slot where both are columns of one kind (`states.rs`).
+//! parallel hands them to its merge. It holds each group's key, hash, first
+//! row's number and states, the states of accumulators written, as they cannot
+//! go to another thread, and the groups of each partition by their places. A
+//! group's partition is of the high bits of its hash, the same of a key in
+//! every morsel (`hash.rs`). Each partition is merged by a thread of its own
+//! into a table made anew, its morsels in order, each group found by the hash
+//! it came with, no key hashed again, and its states merged slot by slot where
+//! both are columns of one kind (`states.rs`).
 
 use crate::error::Result;
 use crate::logical::AggCall;
@@ -29,8 +29,8 @@ pub(in crate::exec) use written::PIECE;
 /// a multiply-shift maps the high half onto any count of partitions.
 const HALF: u32 = 32;
 
-/// The partition of a group of hash `hash` among `parts`: of its high
-/// half, so of other bits than its slot's.
+/// The partition of a group of hash `hash` among `parts`. It is of its
+/// high half, so of other bits than its slot's.
 pub(super) fn part_of(hash: u64, parts: usize) -> usize {
     let parts = u64::try_from(parts).unwrap_or(u64::MAX);
     usize::try_from(((hash >> HALF).wrapping_mul(parts)) >> HALF).unwrap_or(0)
@@ -40,12 +40,10 @@ pub(super) fn part_of(hash: u64, parts: usize) -> usize {
 /// partition's that a Made orders a partition's groups by, for a grouping
 /// whose partitions may go wide. A wide partition's sub-parts are named
 /// by such bits (`wide/part.rs`), as many as give sub-parts of `SUB`
-/// groups and entries each, and a partition of a grouping of a hundred
-/// million rows takes five to seven. With the 7 bits of a grouping's 128
+/// groups and entries each. With the 7 bits of a grouping's 128
 /// partitions they make 14, so a Made scatters its groups into 16,384
-/// buckets, as it did under 64 partitions and 8 bits, and its counts by
-/// them are 16,385 words, a sixteenth of a second-level cache of a
-/// mebibyte. A sub-part named by more bits lies whole within one of
+/// buckets, and its counts by them stay well within a second-level
+/// cache. A sub-part named by more bits lies whole within one of
 /// these, so a partition split finer still reads a sub-part's entries
 /// of a Made from a stretch that holds those of its few siblings alone.
 pub(in crate::exec) const FINE: u32 = 7;
@@ -94,11 +92,11 @@ pub(in crate::exec) struct Made {
     hashes: Vec<u64>,
     firsts: Vec<u64>,
     states: Vec<Sent>,
-    /// The places of its groups, partition by partition, in one vector:
+    /// The places of its groups, partition by partition, in one vector,
     /// each its own number, as the groups are held in that order.
     places: Vec<u32>,
     /// Where each partition's places begin in `places`, and the last's
-    /// end; empty of groups frozen whole.
+    /// end. It is empty of groups frozen whole.
     starts: Vec<u32>,
     /// The keyed hashes its groups are placed by, if its table took them
     /// (RULES.md D357).
@@ -148,7 +146,7 @@ fn unappended_equal(made: &Made, place: Option<u32>, key: Key<'_>, scratch: &mut
 }
 
 impl GroupTable {
-    /// Its groups, made, split among `parts` partitions by their hashes;
+    /// Its groups, made, split among `parts` partitions by their hashes,
     /// or, of `lanes` some, by the hashes of their keys of those lanes
     /// alone, so every group of a value of them goes to one partition
     /// (RULES.md D1113).
@@ -181,7 +179,7 @@ impl GroupTable {
         } else {
             (0..self.hashes.len()).map(|g| self.keys.hash_of(g, lanes, &self.seed)).collect()
         };
-        // Counted, then placed: each partition's places one after another
+        // Counted, then placed, each partition's places one after another
         // in one vector made once (RULES.md D1110), by sub-part within it.
         let fine = fine_bits(by.len(), parts, fine);
         let mut next = bucket_starts(&by, parts, fine);
@@ -237,7 +235,7 @@ impl GroupTable {
     }
 
     /// The table of the groups of `made`, frozen, of the set functions
-    /// `aggs`, its keys hashed by `seed`: its slots placed anew by the
+    /// `aggs`, its keys hashed by `seed`. Its slots are placed anew by the
     /// hashes it holds, its columns of states as they were, each
     /// accumulator merged from its state written.
     ///
@@ -250,7 +248,7 @@ impl GroupTable {
         Ok(table)
     }
 
-    /// As `thawed`, none of the groups given a slot: of a table no key is
+    /// As `thawed`, none of the groups given a slot. It is of a table no key is
     /// looked up in (`made/wide.rs`).
     ///
     /// # Errors
@@ -264,20 +262,20 @@ impl GroupTable {
         Ok(table)
     }
 
-    /// Merges the groups of partition `part` of `made` into its own: each
+    /// Merges the groups of partition `part` of `made` into its own. Each is
     /// found by its key and hash, or made, its first row the earlier, its
     /// states merged after those it holds.
     ///
     /// # Errors
     ///
-    /// As `Accumulator::merge`; a sum past 128 bits.
+    /// As `Accumulator::merge`, or a sum past 128 bits.
     pub(in crate::exec) fn absorb(&mut self, made: &Made, part: usize) -> Result<()> {
         self.absorb_places(made, made.places_of(part))
     }
 
     /// \[DESIGN\] (RULES.md D1326) As `absorb_whole`, a group whose
     /// first row `made` holds, earlier than its own, given `made`'s key
-    /// too: so each group keeps the key of its first row, whichever Made
+    /// too. So each group keeps the key of its first row, whichever Made
     /// held it, where keys equal but unlike, as strings that differ by
     /// trailing spaces, are one group, as one table taking every group in
     /// the order of its first row keeps it. A row's number is its own, so
@@ -339,14 +337,14 @@ impl GroupTable {
     }
 
     /// \[DESIGN\] (RULES.md D1110, D1275) Merges the groups at `places` of
-    /// `made` into its own, a column at a time and in one pass over them:
-    /// each looked up by its key and hash, and one that is new given its
-    /// slot at once (`looked_up`); then the new groups' keys, first rows
-    /// and states appended lane by lane; then each set function's states
-    /// merged in one loop. The groups, their numbers and their slots are
-    /// those that finding or making them one at a time gives, of a table's
-    /// groups, no two of a key, and of rows handed on ungrouped, which may
-    /// share one (`Made::repeats`).
+    /// `made` into its own, a column at a time and in one pass over them. Each
+    /// is looked up by its key and hash, and one that is new given its slot at
+    /// once (`looked_up`). Then the new groups' keys, first rows and states are
+    /// appended lane by lane. Then each set function's states are merged in one
+    /// loop. The groups, their numbers and their slots are those that finding
+    /// or making them one at a time gives, of a table's groups, no two of a
+    /// key, and of rows handed on ungrouped, which may share one
+    /// (`Made::repeats`).
     fn absorb_places(&mut self, made: &Made, places: &[u32]) -> Result<()> {
         let (mut groups, mut fresh) = std::mem::take(&mut self.merging);
         groups.clear();
@@ -427,7 +425,7 @@ impl GroupTable {
     }
 }
 
-// Unit tests: partitions merged a column at a time hold what merging
+// Unit tests that partitions merged a column at a time hold what merging
 // group by group holds (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

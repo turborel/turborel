@@ -5,7 +5,7 @@ use crate::exec::window::reader::Placed;
 use crate::spill::ListSpace;
 use crate::value::Decimal;
 
-/// A step of a xorshift generator from `state`: the same cases every run
+/// A step of a xorshift generator from `state`, the same cases every run
 /// (RULES.md R-TEST-5).
 fn next(state: &mut u64) -> u64 {
     *state ^= *state << 13_u32;
@@ -56,7 +56,7 @@ fn both(keys: &[Value]) -> (Partition, Part) {
     (Partition { keys: held, len, nulls }, Part::of(len, starts))
 }
 
-/// The edges tried: every kind, offsets of 0 to 2.
+/// The edges tried, every kind, offsets of 0 to 2.
 fn edges(order: SortOrder) -> Vec<Edge> {
     let mut all = vec![Edge::First, Edge::Last, Edge::Row, Edge::Peers];
     for back in [true, false] {

@@ -114,10 +114,10 @@ fn columns_of_states_are_their_accumulators() {
     }
 }
 
-/// Verifies: [DESIGN] (RULES.md D356) a sum kept in a column that passes
-/// 128 bits raises SQLCODE -900 as its accumulator does; and a column fed
-/// values it does not hold, an integer of another scale, turns into
-/// accumulators that give the same result.
+/// Verifies: [DESIGN] (RULES.md D356) A sum kept in a column that passes 128
+/// bits raises SQLCODE -900 as its accumulator does; and a column fed values it
+/// does not hold, an integer of another scale, turns into accumulators that give
+/// the same result.
 #[test]
 fn columns_raise_and_widen_as_accumulators() {
     let db = Arc::new(crate::db::State::with_builtins(Box::new(crate::catalog::MemoryCatalog::default())));
@@ -145,14 +145,13 @@ fn columns_raise_and_widen_as_accumulators() {
     assert_eq!(format!("{:?}", widened.finish(1)), format!("{:?}", alone.finish()));
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §6.7 GR1e]; [DESIGN] (RULES.md D1201)
-/// the value a group has of a column its grouping columns determine,
-/// kept in a column of values read in place, is its accumulator's of a
-/// row of each value: the first row's, a null kept as a null, of
-/// integers and of character strings; written and merged as the
-/// accumulator's state, a group that has a value keeping it; gathered in
-/// another order; and, given what is no column read in place, turned
-/// into accumulators that give the same.
+/// Verifies: [ISO/IEC 9075-2:2023 §6.7 GR1e]; [DESIGN] (RULES.md D1201) The
+/// value a group has of a column its grouping columns determine, kept in a
+/// column of values read in place, is its accumulator's of a row of each value:
+/// the first row's, a null kept as a null, of integers and of character strings;
+/// written and merged as the accumulator's state, a group that has a value
+/// keeping it; gathered in another order; and, given what is no column read in
+/// place, turned into accumulators that give the same.
 #[test]
 fn a_column_of_values_kept_is_its_accumulator() {
     let db = Arc::new(crate::db::State::with_builtins(Box::new(crate::catalog::MemoryCatalog::default())));
@@ -206,15 +205,14 @@ fn part(of: &AggCall) -> AggCall {
     AggCall { func, result: crate::functions::PART_TYPE, label: format!("PARTIAL {}", of.label), ..of.clone() }
 }
 
-/// Verifies: [DESIGN] (RULES.md D1186, D341) a part of COUNT(*), COUNT,
-/// SUM, AVG, MIN and MAX of integers, and of SUM and AVG of approximate
-/// numbers, is kept in its function's column, and each group gives the
-/// bytes the part's accumulator gives of the same rows in order: its state
-/// after its tag, or its result where it writes none; its written state
-/// is the function's, and merged it gives the accumulator's merged part;
-/// the function's merge of the parts gives the function's result; sent to
-/// another thread and gathered in another order it is a part's column
-/// still.
+/// Verifies: [DESIGN] (RULES.md D1186, D341) A part of COUNT(*), COUNT, SUM,
+/// AVG, MIN and MAX of integers, and of SUM and AVG of approximate numbers, is
+/// kept in its function's column, and each group gives the bytes the part's
+/// accumulator gives of the same rows in order: its state after its tag, or its
+/// result where it writes none; its written state is the function's, and merged
+/// it gives the accumulator's merged part; the function's merge of the parts
+/// gives the function's result; sent to another thread and gathered in another
+/// order it is a part's column still.
 #[test]
 fn a_part_kept_in_a_column_is_its_accumulators_part() {
     let db = Arc::new(crate::db::State::with_builtins(Box::new(crate::catalog::MemoryCatalog::default())));
@@ -256,10 +254,9 @@ fn a_part_kept_in_a_column_is_its_accumulators_part() {
     }
 }
 
-/// Verifies: [DESIGN] (RULES.md D1186) a part's column fed integers of
-/// another scale turns into the part's accumulators, each holding the
-/// function's as the column held it, which give the parts accumulators
-/// fed the same rows give.
+/// Verifies: [DESIGN] (RULES.md D1186) A part's column fed integers of another
+/// scale turns into the part's accumulators, each holding the function's as the
+/// column held it, which give the parts accumulators fed the same rows give.
 #[test]
 fn a_parts_column_widens_into_the_parts_accumulators() {
     let db = Arc::new(crate::db::State::with_builtins(Box::new(crate::catalog::MemoryCatalog::default())));

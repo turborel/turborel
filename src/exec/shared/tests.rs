@@ -1,5 +1,6 @@
-//! Unit tests of shared subplans (`exec/shared.rs`): which groupings are
-//! written alike, which places are made readers, and what a reader reads.
+//! Unit tests of shared subplans (`exec/shared.rs`). They cover which
+//! groupings are written alike, which places are made readers, and what a
+//! reader reads.
 
 use super::*;
 use crate::catalog::{MemoryCatalog, QualifiedName};
@@ -67,9 +68,9 @@ fn rows_of(plan: Plan) -> Vec<Row> {
     execute(plan, &state, NO_TRANSACTION).collect::<Result<_>>().unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D1129: a grouping by hash is written the
+/// Verifies: [DESIGN] RULES.md D1129. A grouping by hash is written the
 /// same whatever its estimate, what EXPLAIN shows of it and its mark of a
-/// part run in parallel; and otherwise of another table, of other
+/// part run in parallel. It is written otherwise of another table, of other
 /// columns read, under another filter, and under none. A streamed
 /// grouping, one over a located scan, and one whose filter holds a
 /// parameter's value or a subquery are not written.
@@ -108,11 +109,11 @@ fn groupings_are_written_alike_only_of_the_same_plan() {
     assert_eq!(written::grouping(&grouping(filter(Cond::Const(Truth::True), values(&[1])), 1.0_f64)), None, "no scan below");
 }
 
-/// Verifies: [DESIGN] RULES.md D1129: of two plans, a grouping both hold
-/// is made a reader of one cell in each, under its mark where it has
-/// one; a grouping one alone holds, and the same grouping under another
-/// filter, stay as they are; and a grouping held once counts once though
-/// it is marked.
+/// Verifies: [DESIGN] RULES.md D1129. Of two plans, a grouping both hold
+/// is made a reader of one cell in each, under its mark where it has one.
+/// A grouping one alone holds, and the same grouping under another
+/// filter, stay as they are. A grouping held once counts once though it
+/// is marked.
 #[test]
 fn only_a_grouping_two_places_hold_is_made_a_reader() {
     let shared = || grouping(filter(above(5), scan("T", &[0, 2])), 7.0_f64);
@@ -125,7 +126,7 @@ fn only_a_grouping_two_places_hold_is_made_a_reader() {
     assert!(noted(&mut first, &mut places, 0));
     assert!(places.values().all(|&count| count == 1), "a marked grouping is one place: {places:?}");
     assert!(noted(&mut second, &mut places, 0));
-    let cells: HashMap<String, SharedRows> =
+    let cells: HashMap<Vec<u8>, SharedRows> =
         places.into_iter().filter(|(_, count)| *count > 1).map(|(key, _)| (key, SharedRows::default())).collect();
     assert_eq!(cells.len(), 1, "one grouping is held twice");
     read_once(&mut first, &cells, 0);
@@ -140,11 +141,11 @@ fn only_a_grouping_two_places_hold_is_made_a_reader() {
     assert!(matches!(**inner_right, Plan::Aggregate { .. }), "under another filter it is another grouping");
 }
 
-/// Verifies: [DESIGN] RULES.md D1129: the reader that opens first runs
+/// Verifies: [DESIGN] RULES.md D1129. The reader that opens first runs
 /// its subplan, and each reader of the cell after it reads those rows,
-/// its own subplan not run, even one that would raise; a reader of
-/// another cell runs its own; and a subplan that raises an error keeps
-/// no rows, so the next reader runs its own.
+/// its own subplan not run, even one that would raise. A reader of
+/// another cell runs its own. A subplan that raises an error keeps no
+/// rows, so the next reader runs its own.
 #[test]
 fn readers_of_a_cell_read_what_the_first_ran() {
     let cell = SharedRows::default();

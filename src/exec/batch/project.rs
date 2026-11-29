@@ -1,21 +1,23 @@
-//! \[DESIGN\] A projection of tables read a batch at a time (RULES.md D31):
-//! of a subtree that gives batches (`stream.rs`), every table of which
-//! reads by batch (`TableStorage::reads_by_batch`), whose expressions read
-//! only columns its batches hold, no subquery nor outer reference among
-//! them, each row given made of the batch's vectors, no row of the table's
-//! width made for it, a batch read ahead of the rows given. A column or a
-//! constant is taken as it is; any other expression is compiled once and
-//! evaluated a vector at a time (`expr.rs`, RULES.md D362), or, of a batch
-//! of which that gives none, as a row's is (`exec/eval.rs`), of a row of
-//! only the values it reads. Rows come as the subtree gives batches, in no
-//! particular order but its own; a projection of anything else is made row
-//! by row (`exec.rs`). A projection
-//! read by a stream's reader, as DISTINCT, a grouping, a join or UNION ALL
-//! is, is a stream itself, its batches its expressions' vectors
-//! (`computed`). A call of a function that gives many rows' values at
-//! once (`ScalarFunction::batches`), as EMBED of a model does (vector
-//! design R12.3), is called once for the rows of a batch; if that fails,
-//! a row at a time, so its error comes at its row.
+//! \[DESIGN\] A projection of tables read a batch at a time (RULES.md
+//! D31). It is of a subtree that gives batches (`stream.rs`), every table
+//! of which reads by batch (`TableStorage::reads_by_batch`), whose
+//! expressions read only columns its batches hold, with no subquery nor
+//! outer reference among them. Each row given is made of the batch's
+//! vectors, no row of the table's width made for it, a batch read ahead
+//! of the rows given. A column or a constant is taken as it is. Any other
+//! expression is compiled once and evaluated a vector at a time
+//! (`expr.rs`, RULES.md D362). Of a batch of which that gives none, it is
+//! evaluated as a row's is (`exec/eval.rs`), of a row of only the values
+//! it reads. Rows come as the subtree gives batches, in no particular
+//! order but its own. A projection of anything else is made row by row
+//! (`exec.rs`).
+//!
+//! A projection read by a stream's reader, as DISTINCT, a grouping, a
+//! join or UNION ALL is, is a stream itself, its batches its expressions'
+//! vectors (`computed`). A call of a function that gives many rows' values
+//! at once (`ScalarFunction::batches`), as EMBED of a model does (vector
+//! design R12.3), is called once for the rows of a batch. If that fails,
+//! it is called a row at a time, so its error comes at its row.
 
 use std::sync::Arc;
 
@@ -31,7 +33,7 @@ use crate::storage::{Batch, Column, Row};
 use crate::txn::TxId;
 use crate::value::Value;
 
-/// What an expression of the projection gives: the value of the column at
+/// What an expression of the projection gives, the value of the column at
 /// this place of a batch, a constant, or an expression of a row of the
 /// values at some places, its columns those of the row, compiled for
 /// vectors once (`expr.rs`).
@@ -42,7 +44,7 @@ pub(in crate::exec) enum Place {
     Expr(Arc<Program>),
 }
 
-/// Whether `e` reads nothing but its row: no subquery, routine invoked
+/// Whether `e` reads nothing but its row, no subquery, routine invoked
 /// nor outer reference, in it or in the conditions of a CASE in it.
 fn plain(e: &Expr) -> bool {
     let own = match e {
@@ -69,7 +71,7 @@ fn plain(e: &Expr) -> bool {
 /// What `e`, of a scan of `columns`, gives of a batch, if it reads only
 /// columns the scan reads. A column alone the scan does not read is null,
 /// as a row's scan gives it (`TableStorage::scan` decodes only the columns
-/// asked for): a projection restoring the order of a join's columns names
+/// asked for). A projection restoring the order of a join's columns names
 /// every column, those the query does not read too.
 pub(super) fn place_of(e: &Expr, columns: &[usize]) -> Option<Place> {
     let at = |c: &usize| columns.iter().position(|x| x == c);
@@ -120,7 +122,7 @@ struct Projected {
     ahead: Vec<Option<Vec<Value>>>,
 }
 
-/// Whether `plan` is a projection read by batches: of a subtree that gives
+/// Whether `plan` is a projection read by batches, of a subtree that gives
 /// them (`stream::layout`), every table of which reads by batch, its every
 /// expression reading only columns they hold.
 pub(in crate::exec) fn projectable(plan: &Plan, db: &State) -> bool {
@@ -134,7 +136,8 @@ pub(in crate::exec) fn projectable(plan: &Plan, db: &State) -> bool {
 /// The rows of the projection `plan`, one read by batches (`projectable`).
 pub(in crate::exec) fn projected(plan: Plan, db: &Db, tx: TxId) -> RowIter {
     let Plan::Project { exprs, input, .. } = plan else { return crate::exec::failed(crate::exec::broken("a projection is not one")) };
-    // A column it takes only the octet length of is asked of its scan measured (RULES.md D1267).
+    // A column it takes only the octet length of is asked of its scan
+    // measured (RULES.md D1267).
     let texts = super::late::read_as_text(&exprs.iter().collect::<Vec<_>>(), &[]);
     let stream = match super::late::opened_measuring(*input, (db, tx), &texts) {
         Ok(stream) => stream,
@@ -193,8 +196,9 @@ impl Projected {
 }
 
 /// The values of `place` of the rows `rows` of `batch`, or all, made
-/// ahead of the rows given: of a call given many rows at once, by one
-/// call; else a vector at a time; none of a column or a constant, or of
+/// ahead of the rows given. Of a call given many rows at once they are
+/// made by one call, else a vector at a time. They are none of a column or
+/// a constant, or of
 /// a batch whose evaluation would raise, whose rows are then evaluated
 /// one by one as they are given.
 fn ahead(place: &Place, (batch, rows): (&Batch, Option<&[u32]>), runner: &Runner) -> Option<Vec<Value>> {
@@ -207,10 +211,10 @@ fn ahead(place: &Place, (batch, rows): (&Batch, Option<&[u32]>), runner: &Runner
 
 /// \[DESIGN\] The batches of a projection of a stream's `batches`, its
 /// expressions given by `places` of their vectors, as a stream of its own,
-/// its columns the expressions': each batch of the rows a filter kept of
-/// one of `batches`, each expression evaluated of them only, a vector at a
-/// time where it can be (`expr.rs`), else a row at a
-/// time, as row by row; its warnings heard by `runner`. A batch of which
+/// its columns the expressions'. Each batch is of the rows a filter kept
+/// of one of `batches`, each expression evaluated of them only, a vector
+/// at a time where it can be (`expr.rs`), else a row at a time, as row by
+/// row, its warnings heard by `runner`. A batch of which
 /// one raises an error is evaluated again a row at a time, in order, so
 /// the rows before its failing one come first, then the error, as a
 /// projection row by row gives them (RULES.md D15).
@@ -228,15 +232,16 @@ pub(super) fn computed(batches: Batches, places: Vec<Place>, runner: Runner) -> 
 }
 
 /// The vectors of `places` of the rows `rows` of `batch`, or all, a batch
-/// of them alone: an expression's evaluated a vector at a time
-/// (`expr.rs`), its warnings heard by `runner`; an error if one of them
+/// of them alone, an expression's evaluated a vector at a time
+/// (`expr.rs`), its warnings heard by `runner`. It is an error if one of them
 /// gives none, so the batch is evaluated again a row at a time.
 fn by_vectors(batch: &Batch, rows: Option<&[u32]>, (places, runner): (&[Place], &Runner)) -> Result<Batch> {
     let count = rows.map_or(batch.rows, <[u32]>::len);
     let mut columns = Vec::with_capacity(places.len());
     for place in places {
         columns.push(match place {
-            // Of every row, its vector as it is; of some, gathered, of its kind.
+            // Of every row, its vector as it is, and of some, gathered, of
+            // its kind.
             Place::Column(at) => {
                 let column = batch.columns.get(*at).cloned().unwrap_or_else(|| Column::nulls(batch.rows));
                 match rows {
@@ -255,7 +260,7 @@ fn by_vectors(batch: &Batch, rows: Option<&[u32]>, (places, runner): (&[Place], 
 
 /// \[DESIGN\] (RULES.md D560) The vector of `e`, over the columns of the
 /// rows of `batch`, of all of them, as a window over batches reads its
-/// calls' arguments: none if `e` is not evaluated so, or a row's
+/// calls' arguments. It is none if `e` is not evaluated so, or a row's
 /// evaluation would raise an error or a warning, so the window computes
 /// those rows a row at a time.
 pub(in crate::exec) fn vector_of(e: &Expr, batch: &Batch, runner: &Runner) -> Option<Column> {
@@ -267,9 +272,9 @@ pub(in crate::exec) fn vector_of(e: &Expr, batch: &Batch, runner: &Runner) -> Op
     }
 }
 
-/// The vector of `program` of the rows `rows` of `batch`, or all: of a
-/// call given many rows at once, by one call, else a vector at a time;
-/// none if that gives none.
+/// The vector of `program` of the rows `rows` of `batch`, or all. Of a
+/// call given many rows at once it is made by one call, else a vector at a
+/// time. It is none if that gives none.
 fn expr_vector(program: &Program, (batch, rows): (&Batch, Option<&[u32]>), runner: &Runner) -> Option<Result<Column>> {
     if matches!(&program.expr, Expr::Call(..) | Expr::SortKey(..)) {
         let given: Vec<usize> = (0..rows.map_or(batch.rows, <[u32]>::len)).map(|n| crate::storage::sel::nth(rows, n)).collect();
@@ -281,7 +286,7 @@ fn expr_vector(program: &Program, (batch, rows): (&Batch, Option<&[u32]>), runne
 }
 
 /// The values of `program` of the rows `given` of `batch`, if it is a
-/// call of a function that gives many rows' values at once: its
+/// call of a function that gives many rows' values at once, its
 /// arguments evaluated a row at a time, then the function called once.
 fn batched(program: &Program, (batch, given): (&Batch, &[usize]), runner: &Runner) -> Option<Result<Vec<Value>>> {
     let (e, inputs) = (&program.expr, program.inputs.as_slice());
@@ -330,7 +335,7 @@ fn evaluated_of((e, inputs): (&Expr, &[usize]), (batch, r): (&Batch, usize), (sc
 }
 
 /// The rows `rows` of `batch`, or all, each of the values of `places`,
-/// evaluated a row at a time in order, until one raises an error: a batch
+/// evaluated a row at a time in order, until one raises an error, a batch
 /// of those before it, and the error, if one did.
 fn by_rows(batch: &Batch, rows: Option<&[u32]>, (places, runner): (&[Place], &Runner)) -> (Batch, Option<SqlError>) {
     let mut out = Batch::empty(places.len());

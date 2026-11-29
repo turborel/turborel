@@ -20,11 +20,10 @@ fn found(table: &JoinTable, h: u64) -> Vec<usize> {
     table.candidates(h).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D368: a table finds each hash's rows in
-/// the order they were built, of a slot of a few read in turn and of one
-/// of more than `LINEAR` sorted and searched, a key of many rows beside
-/// keys of one in one slot; a miss is never found; a hash none holds
-/// finds none.
+/// Verifies: [DESIGN] (RULES.md D368) A table finds each hash's rows in the
+/// order they were built, of a slot of a few read in turn and of one of more
+/// than `LINEAR` sorted and searched, a key of many rows beside keys of one in
+/// one slot; a miss is never found; a hash none holds finds none.
 #[test]
 fn a_table_finds_a_hashs_rows_in_build_order() {
     // All in slot 0 of 16: hashes below 2^60.
@@ -43,9 +42,9 @@ fn a_table_finds_a_hashs_rows_in_build_order() {
     assert_eq!(found(&table, 104), Vec::<usize>::new());
 }
 
-/// Verifies: [DESIGN] RULES.md D368: a probe whose tag bit no row of its
-/// slot set is turned away by the directory word; one whose bit another
-/// hash set reads the slot and finds none of its own.
+/// Verifies: [DESIGN] (RULES.md D368) A probe whose tag bit no row of its slot
+/// set is turned away by the directory word; one whose bit another hash set
+/// reads the slot and finds none of its own.
 #[test]
 fn tags_turn_away_a_probe_of_no_bit() {
     let table = JoinTable::of(&[0x10_u64], &[false]);
@@ -57,8 +56,8 @@ fn tags_turn_away_a_probe_of_no_bit() {
     assert_eq!(found(&table, 0x20), Vec::<usize>::new(), "the same tag bit, another hash");
 }
 
-/// Verifies: [DESIGN] RULES.md D368: a table of many rows has a slot for
-/// each two at least, a power of two, every row found by its hash.
+/// Verifies: [DESIGN] (RULES.md D368) A table of many rows has a slot for each
+/// two at least, a power of two, every row found by its hash.
 #[test]
 fn a_table_has_two_slots_a_row() {
     let hashes: Vec<u64> = (0..1_000_u64).map(crate::hash::murmur::fmix64).collect();
@@ -68,9 +67,9 @@ fn a_table_has_two_slots_a_row() {
     assert!(hashes.iter().enumerate().all(|(r, &h)| found(&table, h).contains(&r)));
 }
 
-/// Verifies: [DESIGN] RULES.md D368: the nearest `f64` of an exact number
-/// is the one its digits give, of small integers and scales exactly, of
-/// large ones and scales by the value's bucket.
+/// Verifies: [DESIGN] (RULES.md D368) The nearest `f64` of an exact number is
+/// the one its digits give, of small integers and scales exactly, of large ones
+/// and scales by the value's bucket.
 #[test]
 fn nearest_is_a_numbers_digits() {
     for (units, scale) in
@@ -96,10 +95,10 @@ fn hashed(column: Column, nulls: bool) -> KeyHashes {
     out
 }
 
-/// Verifies: [DESIGN] RULES.md D368: a key hashes alike in a vector of
-/// integers, of approximate numbers, of texts and of values: 1, 1.0 and
-/// 1.00 alike, 'a' and 'a  ' alike, -0 as 0; a null a miss but on a key
-/// whose nulls match.
+/// Verifies: [DESIGN] (RULES.md D368) A key hashes alike in a vector of
+/// integers, of approximate numbers, of texts and of values: 1, 1.0 and 1.00
+/// alike, 'a' and 'a  ' alike, -0 as 0; a null a miss but on a key whose nulls
+/// match.
 #[test]
 fn a_key_hashes_alike_in_any_vector() {
     let how = Hashing { seed: &seed(), keyed: false, direct: false, kernels: None };
@@ -116,10 +115,10 @@ fn a_key_hashes_alike_in_any_vector() {
     assert_eq!(values.hashes[1], of(Value::Approx(5.0)));
 }
 
-/// Verifies: [DESIGN] RULES.md D368 (MC/DC): keys compared in place match
-/// as `key_equal` does: integers of scales apart rescaled, one's units
-/// past 64 bits at the other's scale no match; texts less trailing
-/// spaces; a null, or vectors of kinds apart, compared as values.
+/// Verifies: [DESIGN] (RULES.md D368) (MC/DC) Keys compared in place match as
+/// `key_equal` does: integers of scales apart rescaled, one's units past 64 bits
+/// at the other's scale no match; texts less trailing spaces; a null, or vectors
+/// of kinds apart, compared as values.
 #[test]
 fn keys_compared_in_place_match_as_values_do() {
     let one = |c: Column| Batch { columns: vec![c], rows: 1 };
@@ -140,13 +139,13 @@ fn keys_compared_in_place_match_as_values_do() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1098: a vector of integers of scale 0
-/// hashes as its values' buckets do, on no kernels and the portable ones
-/// (each set of the vector crate gives the portable hash of words), of
-/// every row and of some, negatives and 2^51 less 1
-/// among them; a null the hash of a null, a miss but on a key whose nulls
-/// match; to a direct table, each its `f64`'s bits; and a vector holding
-/// a value of 2^51 or more hashes as its values do too (RULES.md D1288).
+/// Verifies: [DESIGN] (RULES.md D1098) A vector of integers of scale 0 hashes as
+/// its values' buckets do, on no kernels and the portable ones (each set of the
+/// vector crate gives the portable hash of words), of every row and of some,
+/// negatives and 2^51 less 1 among them; a null the hash of a null, a miss but
+/// on a key whose nulls match; to a direct table, each its `f64`'s bits; and a
+/// vector holding a value of 2^51 or more hashes as its values do too (RULES.md
+/// D1288).
 #[test]
 fn integers_of_scale_zero_hash_as_their_buckets() {
     let edge = (1_i64 << 51_u32) - 1;
@@ -184,15 +183,14 @@ fn of_units(units: i64, how: Hashing<'_>) -> u64 {
     value_hash(&Value::Exact(Decimal::new(i128::from(units), 0)), false, how).unwrap().unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D1288, whole numbers apart hash apart:
+/// Verifies: [DESIGN] (RULES.md D1288) Whole numbers apart hash apart.
 /// 1,048,576 keys one after another from 9,000,000,000,000,000,000, whose
-/// nearest `f64`s are 1,025, have 1,048,576 hashes; 4,096 keys from each
-/// of that number, 2^51, the least and near the greatest 64 bits hold and
-/// across 2^53 have 4,096 hashes, as a vector of integers on no kernels
-/// and on the portable ones, and as values; and each hashes as the
-/// same number written at scale 2, as a decimal floating-point number
-/// and, where an `f64` is it exactly, as an approximate number, in a
-/// vector and as a value.
+/// nearest `f64`s are 1,025, have 1,048,576 hashes; 4,096 keys from each of that
+/// number, 2^51, the least and near the greatest 64 bits hold and across 2^53
+/// have 4,096 hashes, as a vector of integers on no kernels and on the portable
+/// ones, and as values; and each hashes as the same number written at scale 2,
+/// as a decimal floating-point number and, where an `f64` is it exactly, as an
+/// approximate number, in a vector and as a value.
 #[test]
 fn whole_numbers_apart_hash_apart() {
     let portable = crate::kernels::Portable;
@@ -237,13 +235,13 @@ fn whole_numbers_apart_hash_apart() {
     assert_eq!(numbers.iter().map(|&f| of(Value::Approx(f))).collect::<Vec<_>>(), ints.hashes);
 }
 
-/// Verifies: [DESIGN] RULES.md D1288, a whole number's word, as a direct
-/// table is given it: below 2^51 the bits of its `f64`, from 2^51 its 64
-/// bits crossed with a null's number, so no key's word is a null's, of
-/// the key whose bits are a null's number too, and the hashes a build
-/// makes of the words are those a probe makes; and the one wide key whose
-/// word is a small number's, 5's, shares it and does not match it, while
-/// the key after it has a word of its own.
+/// Verifies: [DESIGN] (RULES.md D1288) A whole number's word, as a direct
+/// table is given it. Below 2^51 the bits of its `f64`, from 2^51 its 64 bits
+/// crossed with a null's number, so no key's word is a null's, of the key whose
+/// bits are a null's number too, and the hashes a build makes of the words are
+/// those a probe makes; and the one wide key whose word is a small number's,
+/// 5's, shares it and does not match it, while the key after it has a word of
+/// its own.
 #[test]
 fn a_wide_keys_word_is_no_nulls_and_strays_to_one_small_key_at_most() {
     let plain = Hashing { seed: &seed(), keyed: false, direct: false, kernels: None };
@@ -267,15 +265,14 @@ fn a_wide_keys_word_is_no_nulls_and_strays_to_one_small_key_at_most() {
     assert!(!keys_equal((&pair, &[0], 0), (&pair, &[0], 1), &[false]).unwrap(), "compared, they differ");
 }
 
-/// Verifies: [DESIGN] RULES.md D1288, what keys by its nearest `f64`:
-/// an approximate number with a half below 2^52, one of 2^63 and one
-/// past it, an infinity and a not-a-number hash by their bits, as an
-/// exact number of a fraction or past 64 bits equal to one of them does;
-/// and an exact number and an approximate one that differ past the 53
-/// bits an `f64` keeps do not match, so their hashes need not. MC/DC of
-/// a whole `f64` of 64 bits: its magnitude below 2^51 (its bits), from
-/// 2^51 with a half (its bits), whole (the number), 2^63 negative (the
-/// number), 2^63 positive (its bits).
+/// Verifies: [DESIGN] (RULES.md D1288) What keys by its nearest `f64`. An
+/// approximate number with a half below 2^52, one of 2^63 and one past it, an
+/// infinity and a not-a-number hash by their bits, as an exact number of a
+/// fraction or past 64 bits equal to one of them does; and an exact number and
+/// an approximate one that differ past the 53 bits an `f64` keeps do not match,
+/// so their hashes need not. MC/DC of a whole `f64` of 64 bits: its magnitude
+/// below 2^51 (its bits), from 2^51 with a half (its bits), whole (the number),
+/// 2^63 negative (the number), 2^63 positive (its bits).
 #[test]
 fn numbers_no_whole_number_of_64_bits_hash_by_their_nearest_f64() {
     let how = Hashing { seed: &seed(), keyed: false, direct: true, kernels: None };

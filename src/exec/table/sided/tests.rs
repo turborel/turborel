@@ -125,10 +125,9 @@ fn second(given: &[(i128, Vec<Value>)]) -> Vec<String> {
     table.finished().unwrap().iter().map(|group| format!("{group:?}")).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D1324, D1123: the groups of a first table
-/// that are not in the order of their first rows are given as a batch in
-/// that order, each key with its number, and a table in that order as it
-/// stands.
+/// Verifies: [DESIGN] (RULES.md D1324, D1123) The groups of a first table that
+/// are not in the order of their first rows are given as a batch in that order,
+/// each key with its number, and a table in that order as it stands.
 #[test]
 fn groups_are_given_in_the_order_of_their_first_rows() {
     let (batch, firsts) = first().into_ordered_batch().unwrap();
@@ -145,13 +144,13 @@ fn groups_are_given_in_the_order_of_their_first_rows() {
     assert_eq!(ordered.into_ordered_batch().unwrap().1, [2, 5]);
 }
 
-/// Verifies: [DESIGN] RULES.md D1324, D1280 [ISO/IEC 9075-2:2023 §10.9
-/// GR7b i]: a second table over a first that holds keys alone takes SUM
-/// and COUNT(*) of each of its groups from the side group of its key,
-/// whichever partition's side holds it, and COUNT of the other column of
-/// the first's groups it is fed: a group whose side took a null alone
-/// sums to null of its rows counted. A group with no side group raises
-/// SQLCODE -910, as no row gives a group of the second without one.
+/// Verifies: [DESIGN] (RULES.md D1324, D1280) [ISO/IEC 9075-2:2023 §10.9 GR7b i]
+/// A second table over a first that holds keys alone takes SUM and COUNT(*) of
+/// each of its groups from the side group of its key, whichever partition's side
+/// holds it, and COUNT of the other column of the first's groups it is fed: a
+/// group whose side took a null alone sums to null of its rows counted. A group
+/// with no side group raises SQLCODE -910, as no row gives a group of the second
+/// without one.
 #[test]
 fn a_second_table_takes_its_plain_functions_of_the_side() {
     let whole = [(1, vec![exact(5), exact(-7), Value::Null, exact(1)]), (2, vec![exact(40), exact(2), Value::Null, exact(9)])];

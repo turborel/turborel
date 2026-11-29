@@ -1,16 +1,19 @@
-//! [X3.135-1986 §8.3 GR3b] ORDER BY: rows sorted by each key in turn, most
-//! significant first. \[DESIGN\] Rows that fit the work area are sorted in
-//! memory; more are sorted externally (RULES.md D38): each work area's worth
-//! sorted and written as a run of chunks of vectors, each row beside its
-//! normal key (`sort/chunk.rs`, `sort/vectors.rs`), the runs merged by their
+//! [X3.135-1986 §8.3 GR3b] ORDER BY. Rows are sorted by each key in turn,
+//! most significant first.
+//!
+//! \[DESIGN\] Rows that fit the work area are sorted in memory, and more
+//! are sorted externally (RULES.md D38). Each work area's worth is sorted
+//! and written as a run of chunks of vectors, each row beside its normal
+//! key (`sort/chunk.rs`, `sort/vectors.rs`). The runs are merged by their
 //! keys by a tree of losers, as many at once as the work area reads, in
 //! passes until one is left (`sort/merge.rs`). Sorting is stable, a tie
 //! going to the earlier run, so rows of equal keys keep their order. Rows
 //! are sorted by their keys made one string of bytes each, by radix sort if
-//! short (`sort/normal.rs`, `sort/keyed.rs`, RULES.md D364); keys of no such
-//! form by a prefix of their first key, where it has one (`sort/prefix.rs`). The runs read back
-//! look for a cancel of the statement (RULES.md D44). A stream's batches are
-//! sorted as they are, no row made but to be given or written
+//! short (`sort/normal.rs`, `sort/keyed.rs`, RULES.md D364). Keys of no
+//! such form are sorted by a prefix of their first key, where it has one
+//! (`sort/prefix.rs`). The runs read back look for a cancel of the
+//! statement (RULES.md D44). A stream's batches are sorted as they are, no
+//! row made but to be given or written
 //! (`sort/vectors.rs`, RULES.md D31). A sort of which only the first rows
 //! are asked for holds about those alone (`sort/top.rs`).
 
@@ -65,13 +68,14 @@ pub(super) fn first(keys: &[SortKey], input: RowIter, most: Most, db: &State, tx
     }
 }
 
-/// \[DESIGN\] (RULES.md D380) A sort of its input's first rows reads the
+/// \[DESIGN\] (RULES.md D379) A sort of its input's first rows reads the
 /// columns its keys do not late once it keeps fewer than one in this many
-/// of the rows estimated.
+/// of the rows estimated, as a column decoded of most of its rows costs
+/// more than one decoded whole.
 const LATE_SHARE: usize = 4;
 
 /// Of a sort by `keys` of the first `most` rows of an input of `est` rows
-/// estimated, if known: whether the columns its keys do not read are read
+/// estimated, if known, whether the columns its keys do not read are read
 /// late (RULES.md D380), and the bound of its first key told its scans, of
 /// a key whose nulls sort last (D379), one that holds a character string
 /// of a key that orders strings by their octets (D1187).
@@ -105,8 +109,8 @@ pub(super) fn first_batches(
 /// column of its rows, its columns the keys do not read late if its
 /// pipeline left them so, sorted by `keys`, in a work area of `db` for the
 /// statement of `tx`, as a sort of its first rows holds them, so no more
-/// are sorted nor made (`sort/top/batched.rs`): a run of such a sort run
-/// in parallel. It raises `bound`, the bound of the first key the morsels
+/// are sorted nor made (`sort/top/batched.rs`). It is a run of such a sort
+/// run in parallel. It raises `bound`, the bound of the first key the morsels
 /// share, if given (RULES.md D1241).
 ///
 /// # Errors
@@ -194,7 +198,7 @@ impl Sorter {
         Ok(())
     }
 
-    /// The rows added, sorted: in memory if they fit `work`, else merged
+    /// The rows added, sorted, in memory if they fit `work`, or else merged
     /// from its runs.
     pub(super) fn sorted(self, work: &mut Work) -> Result<RowIter> {
         let Sorter { keys, rows, mut runs, mut layouts, .. } = self;
@@ -210,12 +214,12 @@ impl Sorter {
 }
 
 /// \[DESIGN\] The rows a sort held in memory gives between looks for a
-/// cancel within one window of its statement (RULES.md D380): few, and a
-/// look costs a few atomic reads.
+/// cancel within one window of its statement (RULES.md D380). They are
+/// few, and a look costs a few atomic reads.
 const SORT_RUN_ROWS: usize = 1_024;
 
 /// `rows`, a sort's held in memory, given while the statement `stop`
-/// cancels, if known, goes on: looked at once every `SORT_RUN_ROWS` rows,
+/// cancels, if known, goes on. It is looked at once every `SORT_RUN_ROWS` rows,
 /// and at the first row of each window (`looked_every`).
 fn looked(rows: RowIter, stop: Option<Arc<crate::txn::Stop>>) -> RowIter {
     Box::new(looked_every(rows, (stop, SORT_RUN_ROWS)))
@@ -223,8 +227,8 @@ fn looked(rows: RowIter, stop: Option<Arc<crate::txn::Stop>>) -> RowIter {
 
 /// `items` given while the statement `stop` cancels, if known, goes on,
 /// looked at once every `every` items and at the first item asked for in
-/// each window of the statement: at a cancel, its error, then that error
-/// again at every ask, as a scan's rows cut short give it
+/// each window of the statement. At a cancel it gives its error, and then
+/// that error again at every ask, as a scan's rows cut short give it
 /// (`txn::checked`). A cancel counts within the window it lands in alone,
 /// a cursor's fetch (D44), so a cursor that fetches a row at a time is
 /// looked at in each fetch, not one fetch in `every`, whose cancels the
@@ -272,10 +276,10 @@ fn merged(keys: &[SortKey], mut runs: Vec<Box<dyn SpillRun>>, work: &mut Work) -
     Ok(Box::new(merge(&order, runs)?))
 }
 
-/// [X3.135-1986 §8.3 GR3b; ISO/IEC 9075-2:2023 §10.10 GR1] The order of
+/// [X3.135-1986 §8.3 GR3b, ISO/IEC 9075-2:2023 §10.10 GR1] The order of
 /// rows `a` and `b` under `keys`, each key's nulls placed by its null
-/// ordering. `sort` has checked that both have every key column; a missing
-/// one would compare equal.
+/// ordering. `sort` has checked that both have every key column, and a
+/// missing one would compare equal.
 pub fn compare_rows(keys: &[SortKey], a: &Row, b: &Row) -> Ordering {
     keys.iter()
         .map(|k| a.get(k.column).zip(b.get(k.column)).map_or(Ordering::Equal, |(x, y)| k.cmp(x, y)))
@@ -283,7 +287,7 @@ pub fn compare_rows(keys: &[SortKey], a: &Row, b: &Row) -> Ordering {
         .unwrap_or(Ordering::Equal)
 }
 
-// Unit tests: where a sort held in memory looks for a cancel (RULES.md
+// Unit tests of where a sort held in memory looks for a cancel (RULES.md
 // R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests {
@@ -295,10 +299,10 @@ mod tests {
         looked_every((0..10_000).map(Ok), (Some(Arc::clone(stop)), SORT_RUN_ROWS))
     }
 
-    /// Verifies: [DESIGN] RULES.md D380, D44: a sort held in memory looks
+    /// Verifies: [DESIGN] RULES.md D380, D44 a sort held in memory looks
     /// for a cancel at the first row each window asks for, so a cancel in
-    /// a cursor's fetch of one row fails that fetch, and every ask after;
-    /// within one window, rows past the first between two looks are given.
+    /// a cursor's fetch of one row fails that fetch, and every ask after.
+    /// Within one window, rows past the first between two looks are given.
     ///
     /// MC/DC of `at.is_multiple_of(every) || window != seen`: the first row
     /// (a look, both true), a row of a new window past it (a look by the

@@ -1,6 +1,6 @@
 //! \[DESIGN\] (RULES.md D551) Grouping and DISTINCT of rows that come in
-//! the order of their grouping columns, a row at a time: the rows of a group
-//! come together, so one group is made at a time, finished and given as
+//! the order of their grouping columns, a row at a time. The rows of a
+//! group come together, so one group is made at a time, finished and given as
 //! the first row of the next comes, and none is held, hashed or spilled
 //! [X3.135-1986 §5.22 GR2, §5.25 GR2]. A row is of the group before if its
 //! key is that group's, the bytes `exec/group.rs` keys a group by, so two
@@ -8,7 +8,7 @@
 //! there. Groups come in the order of their first rows, as hashed ones
 //! do, and that is their keys' order. A grouping that makes groups before
 //! any row, one by a collation, and one of set functions DISTINCT or of an
-//! inverse distribution, is made hashed (`grouping`): the planner never
+//! inverse distribution, is made hashed (`grouping`), and the planner never
 //! streams them. (RULES.md D785) A grouping by no column, of set functions
 //! neither DISTINCT nor of an inverse distribution, is its one group, even
 //! of no rows [X3.135-1986 §5.23 GR1, §5.25 GR1]. It is fed every row and
@@ -26,7 +26,7 @@ use crate::txn::TxId;
 use crate::value::Value;
 
 /// The groups of `input` under `spec`, its rows in the order of the
-/// grouping columns, each given as soon as its last row has come; or, of
+/// grouping columns, each given as soon as its last row has come, or, of
 /// a grouping that cannot be so made, hashed (`grouping`).
 #[inline(never)]
 pub(in crate::exec) fn streamed_grouping(spec: Spec, input: RowIter, db: &Db, tx: TxId) -> RowIter {
@@ -41,8 +41,8 @@ pub(in crate::exec) fn streamed_grouping(spec: Spec, input: RowIter, db: &Db, tx
 /// The one row of `spec`'s grouping of `input`, if it is a grouping by
 /// no column, made before no row, of set functions none DISTINCT or of an
 /// inverse distribution (RULES.md D785), each set function fed each row
-/// [X3.135-1986 §5.8 GR1], made and finished at once (`made`);
-/// else `spec` and `input` given back, to be grouped by key.
+/// [X3.135-1986 §5.8 GR1], made and finished at once (`made`).
+/// Else `spec` and `input` are given back, to be grouped by key.
 pub(in crate::exec) fn whole(spec: Spec, input: RowIter, db: &Db, tx: TxId) -> Whole {
     let alone = spec.aggs.iter().any(|a| a.distinct || a.distribution.is_some());
     if !spec.groups.is_empty() || !spec.seeds.is_empty() || alone {
@@ -73,7 +73,7 @@ pub(in crate::exec) enum Whole {
     Keyed(Spec, RowIter),
 }
 
-/// The rows of `input`, in the order of every column, DISTINCT: each the
+/// The rows of `input`, in the order of every column, DISTINCT, each the
 /// first of a run of rows alike, compared with the row before alone.
 #[inline(never)]
 pub(in crate::exec) fn streamed_distinct(input: RowIter) -> RowIter {
@@ -92,11 +92,12 @@ pub(in crate::exec) fn streamed_distinct(input: RowIter) -> RowIter {
     }))
 }
 
-/// A grouping made as its rows are pulled: the row the next group begins
-/// with, once read, and the keys of the group being made and of the row
-/// read, as `group_key` makes them of a grouping by no collation. A set
-/// function's state may not go to another thread, as rows may, so each
-/// group's are made and finished within one ask for a row.
+/// A grouping made as its rows are pulled. It holds the row the next
+/// group begins with, once read, and the keys of the group being made
+/// and of the row read, as `group_key` makes them of a grouping by no
+/// collation. A set function's state may not go to another thread, as
+/// rows may, so each group's are made and finished within one ask for a
+/// row.
 struct Streamed {
     spec: Spec,
     input: RowIter,
@@ -146,7 +147,7 @@ impl Streamed {
 }
 
 /// Writes over `out` the key of `row` grouped by `groups`, of no
-/// collation: the bytes `group_key` makes of its grouping values.
+/// collation, which is the bytes `group_key` makes of its grouping values.
 fn key_of(row: &Row, groups: &[usize], out: &mut Vec<u8>) -> Result<()> {
     out.clear();
     for &c in groups {
@@ -164,7 +165,7 @@ impl Iterator for Streamed {
 }
 
 /// Feeds each of `states` its set function's argument of `row`
-/// [X3.135-1986 §5.8 GR1]: a null joins none.
+/// [X3.135-1986 §5.8 GR1]. A null joins none.
 fn fed(aggs: &[AggCall], states: &mut [Box<dyn Accumulator>], row: &Row, runner: &Runner) -> Result<()> {
     for (a, acc) in aggs.iter().zip(states.iter_mut()) {
         match argument(a, row, runner)? {

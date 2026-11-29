@@ -1,17 +1,17 @@
-//! \[DESIGN\] (RULES.md D368, D369, D1288) The hashes of a join's keys, of
-//! a batch's rows a vector at a time. A key's hash is of a word every two
-//! values a join matches share. A number's word is the number itself if
-//! it is a whole number 64 bits hold (`whole_word`), and else the bits of
-//! its nearest `f64`, -0 as 0. Two numbers match by their algebraic value
+//! \[DESIGN\] (RULES.md D368, D369, D1288) The hashes of a join's keys, of a
+//! batch's rows a vector at a time. A key's hash is of a word every two values
+//! a join matches share. A number's word is the number itself if it is a whole
+//! number 64 bits hold (`whole_word`), and else the bits of its nearest `f64`,
+//! -0 as 0. Two numbers match by their algebraic value
 //! (`value::compare_numbers`), so an exact number of any scale, a decimal
-//! floating-point number and an approximate one that match have one word,
-//! and whole numbers apart have words apart, where the nearest `f64` is
-//! one for 1,024 of them near 2^63. A character string's hash is of its
-//! text less its trailing spaces; a datetime's of its instant; a truth
-//! value's of itself; a null's, on a key whose nulls match, a constant;
-//! any other value's of its bucket's bytes (`value::key_bucket`). A row
-//! whose key has no bucket, a null on a key whose nulls match nothing, or
-//! a large object, matches no row and is marked a miss.
+//! floating-point number and an approximate one that match have one word, and
+//! whole numbers apart have words apart, where the nearest `f64` is one for
+//! 1,024 of them near 2^63. A character string's hash is of its text less its
+//! trailing spaces. A datetime's is of its instant, a truth value's of itself,
+//! and a null's, on a key whose nulls match, a constant. Any other value's is
+//! of its bucket's bytes (`value::key_bucket`). A row whose key has no bucket,
+//! a null on a key whose nulls match nothing, or a large object, matches no row
+//! and is marked a miss.
 //!
 //! A vector of integers is hashed without a value made: an integer of
 //! fewer than 51 bits is its `f64` exactly by adding it to 1.5 × 2^52 in
@@ -21,10 +21,10 @@
 //! of texts coded by a dictionary hashes each entry once.
 //!
 //! Words are mixed by the hash of the grouping's table (`table/hash.rs`),
-//! seeded at random as the database opens; a text by SipHash-1-3 keyed by
-//! that seed instead, once a table's probes found many rows of one hash
-//! and another key (RULES.md D369), as a text may be made to collide
-//! under the hash of words whatever the seed.
+//! seeded at random as the database opens. A text is hashed by SipHash-1-3
+//! keyed by that seed instead, once a table's probes found many rows of one
+//! hash and another key (RULES.md D369), as a text may be made to collide under
+//! the hash of words whatever the seed.
 
 use super::super::hash::{Seed, canonical};
 use super::direct::NULL_NUMBER;
@@ -37,7 +37,7 @@ use crate::value::{Bucket, Datetime, DecFloat, Decimal, MAX_EXACT_PRECISION, Val
 const MAGIC: f64 = 6_755_399_441_055_744.0_f64;
 
 /// \[DESIGN\] An integer below this in magnitude is its `f64` exactly by
-/// `MAGIC`: 2^51.
+/// `MAGIC`, 2^51.
 const MAGIC_RANGE: i128 = 1_i128 << 51_u32;
 
 /// \[DESIGN\] As `MAGIC_RANGE`, of a unit's magnitude.
@@ -52,28 +52,27 @@ const MANTISSA_BITS: u32 = 52;
 
 /// \[DESIGN\] (RULES.md D1288) The exponent's bits of an `f64` of 2^51 or
 /// more and below 2^52, the least a whole number read from an `f64`'s
-/// bits has (`whole_f64`): 1023, an exponent of 0, and 51.
+/// bits has (`whole_f64`), 1023, an exponent of 0, and 51.
 const LEAST_EXPONENT: u64 = 1074;
 
 /// \[DESIGN\] (RULES.md D1288) 2^63, the greatest magnitude of a whole
 /// number 64 bits hold, as an `f64`.
 const WORD_RANGE: f64 = f64::from_bits(WORD_RANGE_BITS);
 
-/// The bits of 2^63 as an `f64`: an exponent of 63 over 1023, no mantissa.
+/// The bits of 2^63 as an `f64`, an exponent of 63 over 1023, no mantissa.
 const WORD_RANGE_BITS: u64 = 0x43E0_0000_0000_0000;
 
-/// \[DESIGN\] The powers of 10 an `f64` holds exactly: up to 10^22.
+/// \[DESIGN\] The powers of 10 an `f64` holds exactly, up to 10^22.
 const POWERS: [f64; 23] = [
     1e0_f64, 1e1_f64, 1e2_f64, 1e3_f64, 1e4_f64, 1e5_f64, 1e6_f64, 1e7_f64, 1e8_f64, 1e9_f64, 1e10_f64, 1e11_f64, 1e12_f64, 1e13_f64,
     1e14_f64, 1e15_f64, 1e16_f64, 1e17_f64, 1e18_f64, 1e19_f64, 1e20_f64, 1e21_f64, 1e22_f64,
 ];
 
-/// How a join hashes its keys: by its database's seed, and whether a text
-/// is hashed by SipHash keyed by it (RULES.md D369); and whether a number
+/// How a join hashes its keys. It holds its database's seed, whether a
+/// text is hashed by SipHash keyed by it (RULES.md D369), whether a number
 /// is given as its word, the bits of its `f64` if it is a whole number
-/// below 2^51, to a direct table, not hashed (RULES.md D601); and the
-/// kernels a vector of integers is
-/// hashed on, if given (RULES.md D1098).
+/// below 2^51, to a direct table, not hashed (RULES.md D601), and the
+/// kernels a vector of integers is hashed on, if given (RULES.md D1098).
 #[derive(Clone, Copy)]
 pub(in crate::exec) struct Hashing<'s> {
     pub(in crate::exec) seed: &'s Seed,
@@ -114,7 +113,7 @@ impl KeyHashes {
             return Ok(());
         }
         self.misses.resize(count, false);
-        // A key of no column, of a join on none: every row of one hash.
+        // A key of no column, of a join on none, gives every row one hash.
         if places.is_empty() {
             self.hashes.resize(count, how.seed.null());
         }
@@ -132,10 +131,10 @@ impl KeyHashes {
 }
 
 /// \[DESIGN\] (RULES.md D1080) The hashes of the keys whose `numbers` were
-/// given as to a direct table (`Hashing::direct`), as a hashed table
-/// hashes them by `seed`: a number's word hashed, a null's the hash of a
-/// null, so a build that asked its keys' numbers first, to see whether
-/// they are dense, hashes none of its vectors again.
+/// given as to a direct table (`Hashing::direct`), as a hashed table hashes
+/// them by `seed`. A number's word is hashed, and a null's is the hash of a
+/// null, so a build that asked its keys' numbers first, to see whether they are
+/// dense, hashes none of its vectors again.
 pub(in crate::exec) fn numbers_hashed(numbers: &[u64], seed: &Seed) -> Vec<u64> {
     numbers.iter().map(|&bits| if bits == NULL_NUMBER { seed.null() } else { seed.word(bits) }).collect()
 }
@@ -224,8 +223,8 @@ fn whole_of(units: i128, scale: u32) -> Option<i64> {
 }
 
 /// \[DESIGN\] (RULES.md D1288) The whole number the approximate number
-/// `f` is, if its magnitude is from 2^51 to 2^63 and 64 bits hold it:
-/// read from its bits, its mantissa with the bit above it, moved by its
+/// `f` is, if its magnitude is from 2^51 to 2^63 and 64 bits hold it. It
+/// is read from its bits, its mantissa with the bit above it, moved by its
 /// exponent. One of 2^52 or more has no fraction, and one below it has a
 /// half if its last bit is set. A whole number below 2^51 keys by its
 /// bits as it is.
@@ -245,9 +244,9 @@ fn whole_f64(f: f64) -> Option<i64> {
 }
 
 /// \[DESIGN\] (RULES.md D1288) The word the exact number of `units` at
-/// `scale` keys by: of units below 2^51 the bits of its `f64`, exact or
-/// correctly rounded (`nearest`), which of a whole number are its word; of
-/// a whole number 64 bits hold, its word; of any other, a fraction or
+/// `scale` keys by. Of units below 2^51 it is the bits of its `f64`, exact
+/// or correctly rounded (`nearest`), which of a whole number are its word.
+/// Of a whole number 64 bits hold it is its word. Of any other, a fraction or
 /// past 64 bits, the bits of its nearest `f64`.
 fn exact_word(units: i128, scale: u32) -> u64 {
     if units.unsigned_abs() < MAGIC_RANGE.unsigned_abs() {
@@ -257,8 +256,8 @@ fn exact_word(units: i128, scale: u32) -> u64 {
 }
 
 /// \[DESIGN\] (RULES.md D1288) The word the approximate number `f` keys
-/// by: of a whole number 64 bits hold, its word, as an exact number equal
-/// to it keys; of any other its bits, -0 as 0.
+/// by. Of a whole number 64 bits hold it is its word, as an exact number
+/// equal to it keys. Of any other it is its bits, -0 as 0.
 fn approx_word(f: f64) -> u64 {
     whole_f64(f).map_or_else(|| canonical(f), whole_word)
 }
@@ -266,8 +265,8 @@ fn approx_word(f: f64) -> u64 {
 /// \[DESIGN\] (RULES.md D1288) The exact number equal to the decimal
 /// floating-point number `d`, if it has no more digits after the point
 /// than an exact number may and 128 bits hold its units. Every whole
-/// number 64 bits hold is so, and keys as the exact number equal to it;
-/// any other keys by its nearest `f64`, as an exact number that is no
+/// number 64 bits hold is so, and keys as the exact number equal to it.
+/// Any other keys by its nearest `f64`, as an exact number that is no
 /// whole number of 64 bits does.
 fn exact_of(d: &DecFloat) -> Option<Decimal> {
     let after = i64::from(d.exponent()).checked_neg()?.max(0);
@@ -276,9 +275,9 @@ fn exact_of(d: &DecFloat) -> Option<Decimal> {
 
 /// \[DESIGN\] (RULES.md D1098, D1288) Appends to `out` the hash of each
 /// of `count` rows given of `ints`, of scale 0, `rows` or all, a null's as
-/// of its place's unit: each of its word (`whole_word`), made by a loop
-/// with no call and the kernels' hash of words where they are given; to a
-/// direct table, the words themselves.
+/// of its place's unit. Each is of its word (`whole_word`), made by a loop
+/// with no call and the kernels' hash of words where they are given. To a
+/// direct table it gives the words themselves.
 fn integers_hashed((ints, rows, count): (&Ints, Option<&[usize]>, usize), how: Hashing<'_>, out: &mut Vec<u64>) {
     let words = (0..count).map(|n| whole_word(ints.units.get(nth(rows, n)).copied().unwrap_or(0)));
     if how.direct {
@@ -311,14 +310,14 @@ fn ints_hash(ints: &Ints, r: usize, how: Hashing<'_>) -> Option<u64> {
     Some(how.exact(i128::from(units), ints.scale))
 }
 
-/// The hash of datetime `d`: of its instant.
+/// The hash of datetime `d`, of its instant.
 fn instant(how: Hashing<'_>, d: Datetime) -> u64 {
     how.word(d.utc.cast_unsigned())
 }
 
 /// Appends to `out` the hash of the text of each row of `texts` at
-/// `places`, a null's as `null` says: of a vector coded by a dictionary,
-/// each entry hashed once.
+/// `places`, a null's as `null` says. Of a vector coded by a dictionary,
+/// each entry is hashed once.
 fn texts_hashed(
     (texts, places): (&Texts, impl Iterator<Item = usize>),
     how: Hashing<'_>,
@@ -342,7 +341,7 @@ fn texts_hashed(
 }
 
 /// The nearest `f64` to the exact number of `units` at `scale`, as
-/// `Decimal::nearest` gives it: exactly by `MAGIC` and `POWERS` where they
+/// `Decimal::nearest` gives it, exactly by `MAGIC` and `POWERS` where they
 /// hold it, else by the value's bucket.
 pub(in crate::exec) fn nearest(units: i128, scale: u32) -> f64 {
     let power = usize::try_from(scale).ok().and_then(|s| POWERS.get(s));
@@ -358,7 +357,7 @@ pub(in crate::exec) fn nearest(units: i128, scale: u32) -> f64 {
 }
 
 /// The hash of `v` on a key whose nulls match as `nulls` says, as of its
-/// bucket; none if it has none.
+/// bucket. It is none if it has none.
 ///
 /// # Errors
 ///
@@ -396,19 +395,19 @@ impl Hashing<'_> {
     }
 
     /// The hash of the approximate number `f`, of its word
-    /// (`approx_word`); given to a direct table, the word itself (RULES.md
+    /// (`approx_word`), or given to a direct table, the word itself (RULES.md
     /// D601).
     fn number(self, f: f64) -> u64 {
         if self.direct { approx_word(f) } else { self.seed.word(approx_word(f)) }
     }
 
     /// The hash of the exact number of `units` at `scale`, of its word
-    /// (`exact_word`); given to a direct table, the word itself.
+    /// (`exact_word`), or given to a direct table, the word itself.
     fn exact(self, units: i128, scale: u32) -> u64 {
         if self.direct { exact_word(units, scale) } else { self.seed.word(exact_word(units, scale)) }
     }
 
-    /// The hash of a null on a key whose nulls match; given to a direct
+    /// The hash of a null on a key whose nulls match, or given to a direct
     /// table, `NULL_NUMBER` (RULES.md D601).
     fn null(self) -> u64 {
         if self.direct { NULL_NUMBER } else { self.seed.null() }
@@ -438,8 +437,8 @@ impl Hashing<'_> {
 }
 
 /// The hash of a key of `values`, of each whether a null matches a null as
-/// `nulls` says, as `KeyHashes::of_batch` hashes it of a batch's vectors;
-/// none if a value has no bucket.
+/// `nulls` says, as `KeyHashes::of_batch` hashes it of a batch's vectors.
+/// It is none if a value has no bucket.
 ///
 /// # Errors
 ///

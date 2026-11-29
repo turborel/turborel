@@ -5,21 +5,20 @@
 //! share puts them all in one partition, and that partition's merge and
 //! second grouping ran on one thread while the others had none left.
 //!
-//! The groups the wave hands each partition and those it holds are
-//! counted first, no estimate. A partition that holds more than a
-//! thread's share of all of them, `degree` threads sharing them, is
-//! split into the fewest sub-parts, a power of two, of which each would
-//! hold no more than a share if spread evenly. A sub-part is named by bits of its groups' whole keys' hashes
-//! (`table/made/split.rs`), which the partition was not found by, so
-//! every group of the first falls in one sub-part, and each sub-part is
-//! a unit of work: its groups merged into a table of its own, then
-//! grouped again by the second. The second's tables of a partition's
-//! sub-parts are merged, a group's states added and its number the
-//! least, and finished as the partition's table would have been. This is
-//! the split of a skewed partition into smaller ones that the threads
-//! share, as DeWitt, Naughton, Schneider and Seshadri, "Practical Skew
-//! Handling in Parallel Joins" (VLDB 1992, section 3), assign a heavy
-//! key's tuples to several virtual processors.
+//! The groups the wave hands each partition and those it holds are counted
+//! first, no estimate. A partition that holds more than a thread's share of all
+//! of them, `degree` threads sharing them, is split into the fewest sub-parts,
+//! a power of two, of which each would hold no more than a share if spread
+//! evenly. A sub-part is named by bits of its groups' whole keys' hashes
+//! (`table/made/split.rs`), which the partition was not found by. So every
+//! group of the first falls in one sub-part, and each sub-part is a unit of
+//! work. Its groups are merged into a table of its own, then grouped again by
+//! the second. The second's tables of a partition's sub-parts are merged, a
+//! group's states added and its number the least, and finished as the
+//! partition's table would have been. This is the split of a skewed partition
+//! into smaller ones that the threads share, as DeWitt, Naughton, Schneider and
+//! Seshadri, "Practical Skew Handling in Parallel Joins" (VLDB 1992, section
+//! 3), assign a heavy key's tuples to several virtual processors.
 //!
 //! \[DESIGN\] (RULES.md D1435) A partition is split where it holds more
 //! than a part of a share, `PIECES` parts to a share, and the units are
@@ -36,8 +35,7 @@
 //! its count of them, its exact totals and extremes are those of the
 //! partition whatever the order the sub-parts' tables are merged in.
 //! Should a sub-part's groups not lie in the order of their first rows,
-//! which the second's table needs, the partition is merged whole again
-//! as before.
+//! which the second's table needs, the partition is merged whole again.
 
 use std::sync::{Arc, PoisonError};
 
@@ -54,8 +52,8 @@ use crate::exec::table::{GroupTable, Made};
 use crate::exec::{Db, Runner, broken};
 use crate::txn::TxId;
 
-/// A unit of the last wave's merge: partition `part`, whole if `bits` is
-/// 0, else its sub-part `sub` of those `bits` bits name.
+/// A unit of the last wave's merge. It is partition `part`, whole if
+/// `bits` is 0, else its sub-part `sub` of those `bits` bits name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Unit {
     pub(super) part: usize,
@@ -63,9 +61,9 @@ pub(super) struct Unit {
     pub(super) bits: u32,
 }
 
-/// What a unit gives: a partition's groups finished, or a sub-part's
-/// second table frozen, or none of a sub-part whose groups are not in
-/// the order of their first rows.
+/// What a unit gives. That is a partition's groups finished, or a
+/// sub-part's second table frozen, or none of a sub-part whose groups are
+/// not in the order of their first rows.
 enum Piece {
     Run(Run),
     Second(Made),
@@ -76,12 +74,7 @@ enum Piece {
 /// wave's groups is cut into, a split partition's sub-parts each no
 /// larger than one. Taken largest first, the last unit to end began
 /// within a share, so the wave ends within a share and a part (Graham
-/// 1969). Swept at 1, 2, 4 and 8 parts over the counts of distinct
-/// users by region, by region with sums, by phone model and by search
-/// phrase on a hundred million rows on 8 threads, the four took least
-/// in all at 4: the two by region 8 and 11 per cent less than at 1,
-/// the one by phone model, of few groups, 8 per cent more, as each
-/// sub-part merges every morsel's run of its partition again.
+/// 1969). The decision gives the sweep that chose it.
 pub(super) const PIECES: usize = 4;
 
 /// The units of the partitions whose groups are `held`, a partition's
@@ -89,7 +82,7 @@ pub(super) const PIECES: usize = 4;
 /// than one of `degree` threads, where they hold more than a part of a
 /// share of all of them, `pieces` parts to a share, into the fewest
 /// sub-parts, a power of two, of which each would hold no more than a
-/// part if spread evenly; every other partition one unit. A partition
+/// part if spread evenly. Every other partition is one unit. A partition
 /// holds no more than every part, so its sub-parts are no more than the
 /// power of two next to `degree` times `pieces`.
 pub(super) fn units(held: &[(usize, bool)], (degree, pieces): (usize, usize)) -> Vec<Unit> {
@@ -106,9 +99,9 @@ pub(super) fn units(held: &[(usize, bool)], (degree, pieces): (usize, usize)) ->
 }
 
 /// \[DESIGN\] (RULES.md D1435) The numbers of `units` in the order they
-/// are taken: by the groups each holds, its partition's `held` spread
-/// evenly over its sub-parts, the most first (Graham 1969), units that
-/// hold as many in their own order.
+/// are taken. They go by the groups each holds, its partition's `held`
+/// spread evenly over its sub-parts, the most first (Graham 1969). Units
+/// that hold as many keep their own order.
 pub(super) fn taken_order(units: &[Unit], held: &[(usize, bool)]) -> Vec<usize> {
     let holds = |unit: &Unit| held.get(unit.part).map_or(0, |&(groups, _)| groups.checked_shr(unit.bits).unwrap_or(0));
     let mut order: Vec<usize> = (0..units.len()).collect();
@@ -136,9 +129,9 @@ fn in_unit_order(order: &[usize], pieces: Vec<Piece>) -> Result<Vec<Piece>> {
 /// each partition's groups on up to `degree` threads, a partition past
 /// `widen` groups wide and gathered into a table at the end (`wide.rs`),
 /// a partition that would hold more than a part of a thread's share a
-/// sub-part a unit, the largest units taken first (RULES.md D1435): each
-/// partition's groups finished, with their numbers, in the order of
-/// their first rows. The run leads its reader by `wide` units a thread
+/// sub-part a unit, the largest units taken first (RULES.md D1435). It
+/// returns each partition's groups finished, with their numbers, in the
+/// order of their first rows. The run leads its reader by `wide` units a thread
 /// (RULES.md D1282).
 ///
 /// # Errors
@@ -199,7 +192,7 @@ fn whole_wave(
 }
 
 /// The groups each partition holds frozen and is handed by `wave`, and
-/// whether it may be split: if its groups are a table's.
+/// whether it may be split, as it may if its groups are a table's.
 fn held_of(frozen: &Frozen, wave: &[Arc<Made>]) -> Vec<(usize, bool)> {
     let held = |p: usize| {
         let handed = wave.iter().fold(0_usize, |sum, made| sum.saturating_add(made.groups_of(p)));
@@ -214,7 +207,7 @@ fn held_of(frozen: &Frozen, wave: &[Arc<Made>]) -> Vec<(usize, bool)> {
 }
 
 /// The groups each partition split among `units` holds frozen, taken
-/// from `frozen` to be shared by its sub-parts; none of another.
+/// from `frozen` to be shared by its sub-parts. Another has none.
 fn taken_of(frozen: &Frozen, units: &[Unit]) -> Vec<Option<Arc<Made>>> {
     let taken = |p: usize| {
         let split = units.iter().any(|unit| unit.part == p && unit.bits > 0);
@@ -230,8 +223,8 @@ fn taken_of(frozen: &Frozen, units: &[Unit]) -> Vec<Option<Arc<Made>>> {
 /// The groups of the first of the sub-part `unit` names: those of
 /// `held`, its partition's frozen, and of the partition of each Made of
 /// `wave`, merged into a table of its own, then grouped again by the
-/// second, that table frozen; none if they are not in the order of
-/// their first rows.
+/// second, that table frozen. There are none if they are not in the
+/// order of their first rows.
 ///
 /// # Errors
 ///
@@ -279,9 +272,10 @@ fn gathered(
 }
 
 /// The groups of the partition of `unit`, finished, of the `pieces` of
-/// its units: a whole partition's as it gave them, a split one's second
-/// tables merged and finished, or, if a sub-part's groups were not in
-/// order, the partition merged whole again of `taken` and `wave`.
+/// its units. A whole partition's are as it gave them. A split one's are
+/// its second tables merged and finished, or, if a sub-part's groups
+/// were not in order, the partition merged whole again of `taken` and
+/// `wave`.
 ///
 /// # Errors
 ///
@@ -324,8 +318,8 @@ fn merged_whole(grouping: &Grouping, part: usize, (taken, wave): (&[Option<Arc<M
 
 /// The groups of `table`, a partition's second table merged of its
 /// sub-parts', finished as `Grouping::kept_of` finishes the second's
-/// table of a partition: its first rows of a sort, else those its HAVING
-/// condition keeps, in the order of their numbers.
+/// table of a partition. They are its first rows of a sort, else those
+/// its HAVING condition keeps, in the order of their numbers.
 ///
 /// # Errors
 ///
@@ -339,6 +333,6 @@ fn second_run(grouping: &Grouping, table: GroupTable, runner: &Runner) -> Result
     Ok(Run::Rows(rows))
 }
 
-// Unit tests: the units of the last wave (RULES.md R-TEST-1).
+// Unit tests of the units of the last wave (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

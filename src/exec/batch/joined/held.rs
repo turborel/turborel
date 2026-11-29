@@ -1,7 +1,8 @@
 //! \[DESIGN\] A join of streams' right operand held as vectors (RULES.md
-//! D31, D38, D368): its batches read, each with the rows a filter kept of
-//! it, counted by the bytes their vectors and its table hold; read whole
-//! within the work area, joined into one batch (`Batch::joined`), each
+//! D31, D38, D368). Its batches are read, each with the rows a filter kept
+//! of it, counted by the bytes their vectors and its table hold. Read
+//! whole within the work area, they are joined into one batch
+//! (`Batch::joined`), each
 //! vector of the kind its batches' were, and its rows put in a join's
 //! table by their keys' hashes (`exec/table/join.rs`), a row of a null key
 //! in none, as none matches [X3.135-1986 §5.11 GR2], but of a key on which
@@ -10,7 +11,7 @@
 //! made. Of an inner join, a runtime filter is made of each key the left's
 //! scan may be told of (RULES.md D369). Past the work area, the batches
 //! read and the rest of the operand are given back, made into rows for the
-//! row path to build (`exec/join.rs`): of the operand's width, or of the
+//! row path to build (`exec/join.rs`), of the operand's width or of the
 //! columns its batches hold alone.
 
 use std::cell::Cell;
@@ -31,17 +32,17 @@ use crate::txn::TxId;
 use crate::value::Value;
 
 /// \[DESIGN\] (RULES.md D368) The bytes a built row costs its join beyond
-/// its values: its hash and number in the table, and two words of its
+/// its values, its hash and number in the table, and two words of its
 /// directory.
 pub(in crate::exec) const TABLE_ROW_BYTES: usize = 32;
 
 /// \[DESIGN\] (RULES.md D369) The rows a table's probes may find of a
 /// probing row's hash and another key before its texts are hashed by
-/// SipHash keyed by the database's seed: no two keys of words share a
+/// SipHash keyed by the database's seed. No two keys of words share a
 /// hash, and two texts share one by chance once in 2^64.
 pub(super) const MAX_STRAYS: usize = 1_024;
 
-/// A right operand held as vectors: its rows, and its table of them by
+/// A right operand held as vectors, its rows and its table of them by
 /// key.
 pub(super) struct HeldRight {
     pub(super) batch: Arc<Batch>,
@@ -62,15 +63,15 @@ pub(super) struct HeldRight {
     pub(super) filters: Vec<(usize, Arc<RuntimeFilter>)>,
 }
 
-/// A right operand read: held as vectors, or past the work area, its
+/// A right operand read, held as vectors, or past the work area, its
 /// batches.
 pub(super) enum Read {
     Held(Box<HeldRight>),
     Rest(Rest),
 }
 
-/// The batches of a right operand past the work area: those read, then
-/// the rest; the columns of its rows they hold, and its width.
+/// The batches of a right operand past the work area, those read, then
+/// the rest, and the columns of its rows they hold, and its width.
 pub(super) struct Rest {
     batches: Batches,
     columns: Vec<usize>,
@@ -124,7 +125,7 @@ impl HeldRight {
     /// Whether the key of row `r` of `batch`, its key columns at `left`,
     /// matches that of row `p` [X3.135-1986 §5.11], or is not distinct
     /// from it, of a key on which a null matches a null [ISO/IEC
-    /// 9075-2:2023 §8.15]; a row of its hash that does not counted.
+    /// 9075-2:2023 §8.15]. A row of its hash that does not is counted.
     ///
     /// # Errors
     ///
@@ -138,7 +139,7 @@ impl HeldRight {
     /// Once a batch has probed it, its texts hashed by SipHash keyed by
     /// the seed from then on, and its table built again so, if its probes
     /// found more than `MAX_STRAYS` rows of their hash and not of their
-    /// key (RULES.md D369); the rows each probe finds, and their order,
+    /// key (RULES.md D369). The rows each probe finds, and their order,
     /// are the same.
     ///
     /// # Errors
@@ -158,13 +159,13 @@ impl HeldRight {
 
 /// The right operand `right`, keyed by the right columns of `keys`, read
 /// and held while its vectors and its table hold no more than `limit`
-/// bytes, a runtime filter made of each of its keys at `filtered`; its
+/// bytes, a runtime filter made of each of its keys at `filtered`, its
 /// rows those the runtime filters `told` it keep (RULES.md D600), in the
 /// order the operand gives them.
 ///
 /// # Errors
 ///
-/// The operand's; a key column its batches lack (SQLCODE -910).
+/// The operand's, or a key column its batches lack (SQLCODE -910).
 pub(super) fn read(
     right: Plan,
     (keys, filtered, told): (&[JoinKey], &[usize], Vec<Told>),
@@ -240,8 +241,9 @@ fn read_asked(right: Plan, (keys, filtered, asked): (&[JoinKey], &[usize], Defer
 }
 
 /// Builds `held`'s table and its runtime filters of its keys at
-/// `filtered`: of one key of whole numbers dense in their span, a direct
-/// table if `dense` (RULES.md D601), else hashed; of a join on no keys,
+/// `filtered`. Of one key of whole numbers dense in their span it is a
+/// direct table if `dense` (RULES.md D601), else hashed. Of a join on no
+/// keys it is
 /// every row of one hash, each a candidate.
 ///
 /// # Errors
@@ -262,7 +264,7 @@ fn built(held: &mut HeldRight, filtered: &[usize], dense: bool) -> Result<()> {
 
 /// The runtime filters of `held`'s keys at `filtered`, each a place
 /// among its keys (RULES.md D369), its rows' hashes of all its keys
-/// `built`, if its table is hashed: of a key alone, those hashes, else
+/// `built`, if its table is hashed. Of a key alone they are those hashes, else
 /// its own.
 ///
 /// # Errors

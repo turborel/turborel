@@ -1,8 +1,8 @@
 //! \[DESIGN\] Grouping and DISTINCT run in parallel (RULES.md D293), as
-//! Leis et al., "Morsel-Driven Parallelism" (2014), §4.4, aggregate: each
-//! morsel's rows grouped apart, its groups partly made, each set
+//! Leis et al., "Morsel-Driven Parallelism" (2014), §4.4, aggregate. Each
+//! morsel's rows are grouped apart, its groups partly made, each set
 //! function's state written (`Accumulator::write_state`), and split by
-//! their keys into partitions; then each partition's pieces merged by a
+//! their keys into partitions. Then each partition's pieces are merged by a
 //! thread of its own (`Accumulator::merge`), in the order of the morsels,
 //! so each set function takes its values in the order it would alone.
 //!
@@ -16,7 +16,7 @@
 //! Each group is numbered by its first row, morsel and place, after the
 //! seeds, numbered first, and the groups are given in that order, as the
 //! serial grouping gives them (`exec/group.rs`), DISTINCT each row the
-//! first time it comes: each partition orders its own groups on its
+//! first time it comes. Each partition orders its own groups on its
 //! thread, and the statement's thread merges the partitions' orders. A
 //! filter over the grouping that cannot raise, its HAVING condition, is
 //! judged of each partition's groups by the thread that finished them,
@@ -26,7 +26,7 @@
 //! makes the second's groups of its own (`regrouped.rs`, RULES.md D1113).
 //! The pieces a grouping holds are charged to one work grant (RULES.md
 //! D38, D298). Past it a pipeline read by batch spills its partitions
-//! (`waves/spilled.rs`, RULES.md D1226); another gives way to the serial
+//! (`waves/spilled.rs`, RULES.md D1226). Another gives way to the serial
 //! grouping, which spills, its rows read again in the statement's snapshot.
 
 use std::collections::HashMap;
@@ -63,12 +63,12 @@ use crate::storage::Row;
 use crate::txn::TxId;
 use crate::value::{CompOp, Value};
 
-/// \[DESIGN\] The bytes a piece takes beside its key, values and states:
-/// its vectors and number.
+/// \[DESIGN\] The bytes a piece takes beside its key, values and states,
+/// which are its vectors and number.
 const PIECE_BYTES: usize = 96;
 
-/// A group partly made of a morsel's rows: its first row's number, its
-/// key, its grouping values and each set function's state written.
+/// A group partly made of a morsel's rows. It holds its first row's
+/// number, its key, its grouping values and each set function's state written.
 struct Piece {
     first: u64,
     key: Vec<u8>,
@@ -76,19 +76,19 @@ struct Piece {
     states: Vec<Vec<u8>>,
 }
 
-/// A group being made: its first row's number, its key, its grouping
+/// A group being made. It holds its first row's number, its key, its grouping
 /// values and each set function's state.
 type Making = (u64, Vec<u8>, Row, Vec<Box<dyn Accumulator>>);
 
-/// A group being merged: its first row's number, its grouping values and
-/// each set function's state.
+/// A group being merged. It holds its first row's number, its grouping
+/// values and each set function's state.
 type Merging = (u64, Row, Vec<Box<dyn Accumulator>>);
 
 /// One partition's pieces, by morsel in order.
 type Chunks = Vec<Vec<Piece>>;
 
 /// Each partition's groups, finished with their numbers, in the order of
-/// their first rows; or that the grouping gave way.
+/// their first rows, or that the grouping gave way.
 type Runs = Held<Vec<Run>>;
 
 /// A partition's groups, finished with their numbers, in the order of
@@ -97,12 +97,13 @@ type Runs = Held<Vec<Run>>;
 type Given = Box<dyn Iterator<Item = Result<(u64, Row)>> + Send>;
 
 /// Each partition's groups held in memory, and those read back from the
-/// spill; or that the grouping gave way.
+/// spill, or that the grouping gave way.
 type Waved = Held<(Vec<Run>, Vec<Given>)>;
 
-/// What a grouping groups: by `Spec`, or, of DISTINCT, by every column;
-/// and, of a pipeline read by batch, what it reads of each batch
-/// (`exec/batch/groups/morsel.rs`) and the seed its keys are hashed by.
+/// What a grouping groups. It groups by `Spec`, or, of DISTINCT, by every
+/// column. Of a pipeline read by batch, what it reads of each batch
+/// (`exec/batch/groups/morsel.rs`) and the seed its keys are hashed by
+/// go with it.
 struct Grouping {
     spec: Spec,
     /// \[DESIGN\] (RULES.md D1073) The condition a group is kept by, of
@@ -140,12 +141,12 @@ impl Grouping {
 
     /// \[DESIGN\] (RULES.md D1111) The groups of `table`, finished, that
     /// its HAVING condition is true of, or all of none, as `kept` keeps
-    /// them: the condition judged of each group's row before the group
-    /// takes a row of its own; in the order of their first rows. Of a
-    /// grouping under no condition, the table's groups as a batch
+    /// them. The condition is judged of each group's row before the group
+    /// takes a row of its own, in the order of their first rows. Of a
+    /// grouping under no condition they are the table's groups as a batch
     /// (RULES.md D1125), and of a sort's first rows asked, those (D1124). Of a
-    /// pair, the second grouping's groups of them, then those kept: made
-    /// in a table of the first's groups as a batch where the second reads
+    /// pair they are the second grouping's groups of them, then those kept,
+    /// made in a table of the first's groups as a batch where the second reads
     /// them so (RULES.md D1123), else of their rows (`ended`).
     fn kept_of(&self, table: GroupTable, runner: &Runner) -> Result<Run> {
         if let Some(top) = &self.top {
@@ -188,8 +189,8 @@ impl Grouping {
     /// \[DESIGN\] (RULES.md D1135, D1440) Of `cond`, a HAVING condition
     /// that compares one set function of a grouping by some columns with
     /// a constant, which set function it is and the comparison, the set
-    /// function's value first: judged of each group's value alone
-    /// (`GroupTable::finished_above`).
+    /// function's value first. Such a condition is judged of each group's
+    /// value alone (`GroupTable::finished_above`).
     fn bounded<'a>(&self, cond: &'a Cond) -> Option<(usize, CompOp, &'a Value)> {
         let Cond::Compare(a, op, b) = cond else { return None };
         let grouped = !self.distinct && !self.spec.groups.is_empty();
@@ -208,8 +209,8 @@ impl Grouping {
     }
 
     /// The groups a partition gives of `groups`, its own finished, in the
-    /// order of their first rows: of a pair, the second grouping's of them
-    /// (RULES.md D1113); those its HAVING condition keeps.
+    /// order of their first rows. Of a pair they are the second grouping's
+    /// of them (RULES.md D1113). It gives those its HAVING condition keeps.
     fn ended(&self, groups: Vec<(u64, Row)>, runner: &Runner) -> Result<Vec<(u64, Row)>> {
         let groups = match &self.outer {
             Some(outer) => outer.regrouped(groups, runner)?,
@@ -219,15 +220,15 @@ impl Grouping {
     }
 
     /// The lanes of its keys its groups are split among the partitions
-    /// by: of a pair, the second grouping's columns (RULES.md D1113); else
-    /// none, each group by its whole key.
+    /// by. Of a pair they are the second grouping's columns (RULES.md
+    /// D1113). Else there are none, and each group goes by its whole key.
     fn lanes(&self) -> &[usize] {
         self.outer.as_ref().map_or(&[], Outer::lanes)
     }
 
     /// The partition of a group of key `key` and grouping values
-    /// `values`: of a pair, by its values of the second grouping's columns
-    /// alone (RULES.md D1113).
+    /// `values`. Of a pair it is by its values of the second grouping's
+    /// columns alone (RULES.md D1113).
     fn part(&self, key: &[u8], values: &Row) -> Result<usize> {
         let lanes = self.lanes();
         if lanes.is_empty() {
@@ -246,8 +247,8 @@ impl Grouping {
     }
 }
 
-/// Whether `plan` is a part this module runs: a grouping, DISTINCT, or a
-/// filter over a grouping, its HAVING condition (RULES.md D1073).
+/// Whether `plan` is a part this module runs. That is a grouping,
+/// DISTINCT, or a filter over a grouping, its HAVING condition (RULES.md D1073).
 pub(super) fn is_one(plan: &Plan) -> bool {
     let grouping = if let Plan::Filter { input, .. } = plan { input } else { plan };
     matches!(grouping, Plan::Aggregate { .. } | Plan::Distinct { .. })
@@ -265,7 +266,7 @@ pub(super) fn grouped(plan: &Plan, (db, tx): (&Db, TxId), degree: usize) -> Resu
 
 /// \[DESIGN\] (RULES.md D1063) As `grouped`, the grouping's input told
 /// `told`, runtime filters of its columns a join above the part tells
-/// it: a group they drop gives no row the join keeps.
+/// it. A group they drop gives no row the join keeps.
 ///
 /// # Errors
 ///
@@ -275,8 +276,8 @@ pub(in crate::exec) fn grouped_told(plan: &Plan, (db, tx): (&Db, TxId), degree: 
 }
 
 /// \[DESIGN\] (RULES.md D1124) As `grouped_told`, asked the first rows
-/// `top` of its groups, if any: given those alone, sorted, taken from its
-/// partitions' tables where it makes its groups so (`top.rs`).
+/// `top` of its groups, if any. Those alone are given, sorted, taken from
+/// its partitions' tables where it makes its groups so (`top.rs`).
 ///
 /// # Errors
 ///
@@ -313,7 +314,7 @@ pub(in crate::exec) fn grouped_batches(
     runs::batches((done.runs, done.given), (columns, ordered), &done.limit).map(Held::Kept)
 }
 
-/// A grouping's partitions finished: the grouping, each partition's
+/// A grouping's partitions finished. It holds the grouping, each partition's
 /// groups, those read back from the spill, and the grant that holds them.
 struct Finished {
     grouping: Arc<Grouping>,
@@ -323,7 +324,7 @@ struct Finished {
 }
 
 /// The partitions of the grouping `plan` finished, as `grouped_asked`
-/// gives their groups; or that the part gave way.
+/// gives their groups, or that the part gave way.
 ///
 /// # Errors
 ///
@@ -386,10 +387,10 @@ fn grouping_of(plan: &Plan, (having, outer): (Option<Cond>, Option<Outer>), seed
 }
 
 /// The groups of each partition of `grouping`'s pipeline read a row at a
-/// time, each finished with its number, in the order of their first rows:
-/// its morsels' pieces made on up to `degree` threads, then each
-/// partition's merged by a thread, that run leading its reader by every
-/// partition (RULES.md D1282); given way past `limit`.
+/// time, each finished with its number, in the order of their first rows.
+/// Its morsels' pieces are made on up to `degree` threads, then each
+/// partition's are merged by a thread, that run leading its reader by
+/// every partition (RULES.md D1282). It gives way past `limit`.
 ///
 /// # Errors
 ///
@@ -407,7 +408,7 @@ fn merged_all(pipeline: Pipeline, grouping: &Arc<Grouping>, (db, tx, degree): (&
 
 /// The pieces of `pipeline`'s rows under `grouping`, each morsel's made
 /// by a thread of up to `degree`, by partition, each partition's by
-/// morsel in order; given way past `limit`.
+/// morsel in order. It gives way past `limit`.
 fn pieces(pipeline: Pipeline, grouping: Arc<Grouping>, (db, tx, degree): (&Db, TxId, usize), limit: &Limit) -> Result<Held<Vec<Chunks>>> {
     let (pipeline, db_for) = (Arc::new(pipeline), db.clone());
     let count = pipeline.count();
@@ -430,7 +431,8 @@ fn pieces(pipeline: Pipeline, grouping: Arc<Grouping>, (db, tx, degree): (&Db, T
 }
 
 /// Hands a morsel's pieces, by partition, each with the bytes they hold,
-/// to the partitions' `chunks`, charged to `limit`: whether they fit it.
+/// to the partitions' `chunks`, charged to `limit`. It returns whether
+/// they fit it.
 fn handed(parts: Vec<(usize, Vec<Piece>)>, chunks: &mut [Chunks], limit: &Limit) -> bool {
     for (part, (bytes, made)) in chunks.iter_mut().zip(parts) {
         if !limit.take(bytes) {
@@ -441,8 +443,8 @@ fn handed(parts: Vec<(usize, Vec<Piece>)>, chunks: &mut [Chunks], limit: &Limit)
     true
 }
 
-/// The bytes `made`, a morsel's pieces of one partition, hold: counted by
-/// the worker that made them, so the statement's thread only adds them up.
+/// The bytes `made`, a morsel's pieces of one partition, hold. They are counted
+/// by the worker that made them, so the statement's thread only adds them up.
 fn pieces_bytes(made: &[Piece]) -> usize {
     made.iter()
         .map(|p| {
@@ -528,15 +530,16 @@ fn feed(aggs: &[AggCall], states: &mut [Box<dyn Accumulator>], row: &Row, runner
 }
 
 /// The groups of partition `p`, each finished, with its number, in the
-/// order of their first rows: its seeds', then its pieces merged in order.
+/// order of their first rows. Its seeds' come first, then its pieces
+/// merged in order.
 fn merged(grouping: &Grouping, p: usize, chunks: Chunks) -> Result<Vec<(u64, Row)>> {
     let mut groups = merged_pieces(grouping, p, chunks)?;
     groups.sort_unstable_by_key(|g| g.0);
     Ok(groups)
 }
 
-/// The groups of partition `p` of pieces: its seeds', then its pieces
-/// merged in order, each finished, with its number.
+/// The groups of partition `p` of pieces. Its seeds' come first, then its
+/// pieces merged in order, each finished, with its number.
 fn merged_pieces(grouping: &Grouping, p: usize, chunks: Chunks) -> Result<Vec<(u64, Row)>> {
     let aggs = &grouping.spec.aggs;
     let mut groups: HashMap<Vec<u8>, Merging> = HashMap::new();
@@ -556,7 +559,7 @@ fn merged_pieces(grouping: &Grouping, p: usize, chunks: Chunks) -> Result<Vec<(u
     groups.into_values().map(|(first, values, states)| Ok((first, finished(states, values)?))).collect()
 }
 
-/// The row of a finished group: its grouping values, then each set
+/// The row of a finished group. It is its grouping values, then each set
 /// function's result.
 fn finished(states: Vec<Box<dyn Accumulator>>, mut row: Row) -> Result<Row> {
     for acc in states {
@@ -565,7 +568,7 @@ fn finished(states: Vec<Box<dyn Accumulator>>, mut row: Row) -> Result<Row> {
     Ok(row)
 }
 
-// Unit tests: which HAVING conditions a part judges of a value alone
+// Unit tests of which HAVING conditions a part judges of a value alone
 // (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

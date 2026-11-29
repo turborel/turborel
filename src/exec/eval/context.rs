@@ -6,7 +6,7 @@ use crate::functions::{CallContext, ScalarRef};
 use crate::value::Value;
 
 /// A call of `function`, of the values `args`, that reads the statement
-/// `subqueries` runs: an XQuery evaluation given the statement, so it is
+/// `subqueries` runs. It is an XQuery evaluation given the statement, so it is
 /// cancelled as it goes (`ScalarFunction::in_statement`, RULES.md D44), or
 /// one given its context (`ScalarFunction::uses_context`, RULES.md D87).
 ///
@@ -20,8 +20,8 @@ pub(super) fn reading(function: &ScalarRef, args: &[Value], subqueries: &dyn Sub
     function.0.call_in(args, &Context(subqueries))
 }
 
-/// What a statement gives a call that reads it (`ScalarFunction::call_in`):
-/// its runner's.
+/// What a statement gives a call that reads it (`ScalarFunction::call_in`),
+/// which is its runner's.
 struct Context<'s>(&'s dyn Subqueries);
 
 impl CallContext for Context<'_> {

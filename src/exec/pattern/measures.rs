@@ -1,10 +1,10 @@
 //! [ISO/IEC 9075-2:2023 §7.7 GR11b ii 2 B II 2, §4.23.2] The measures of
 //! ALL ROWS PER MATCH, row after row of one match. The rows mapped to each
-//! variable are found once for the match; a running value reads those up
-//! to the current row, a final one all of them, computed once for the
-//! match. A running set function is fed each row once as the current row
-//! moves forward, and finished at each, so a match's rows cost each value
-//! a number of steps linear in their count.
+//! variable are found once for the match. A running value reads those up
+//! to the current row, and a final one reads all of them, computed once
+//! for the match. A running set function is fed each row once as the
+//! current row moves forward, and finished at each, so a match's rows cost
+//! each value a number of steps linear in their count.
 
 use super::aggregate::Fed;
 use super::scene::{Reading, Scene, reach};

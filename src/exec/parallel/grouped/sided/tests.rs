@@ -136,14 +136,13 @@ type Handed = (&'static str, fn() -> How);
 const EVERY: Forced = Some(|_| true);
 const NONE: Forced = Some(|_| false);
 
-/// Verifies: [DESIGN] RULES.md D1324, D1280 [ISO/IEC 9075-2:2023 §10.9
-/// GR7b i]: a pair whose plain set functions are counts and exact totals
-/// keeps them in a side, and gives the groups, in the order, with the
-/// values it gives when each group of the first holds a part's state:
-/// run as the executor runs it, every morsel handed whole, none, and
-/// every morsel's rows handed on ungrouped; of groups with a null key, of
-/// values all null, of a key of two columns and of more groups than a
-/// morsel has rows.
+/// Verifies: [DESIGN] (RULES.md D1324, D1280) [ISO/IEC 9075-2:2023 §10.9 GR7b i]
+/// A pair whose plain set functions are counts and exact totals keeps them in a
+/// side, and gives the groups, in the order, with the values it gives when each
+/// group of the first holds a part's state: run as the executor runs it, every
+/// morsel handed whole, none, and every morsel's rows handed on ungrouped; of
+/// groups with a null key, of values all null, of a key of two columns and of
+/// more groups than a morsel has rows.
 #[test]
 fn a_sided_pair_gives_the_groups_of_a_pair_of_parts() {
     let (_db, a) = table();
@@ -164,12 +163,11 @@ fn a_sided_pair_gives_the_groups_of_a_pair_of_parts() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1324, D1280: a pair keeps no side where
-/// its first grouping computes no set function, where one of its parts
-/// is no column of counts or exact totals, the least of strings; each
-/// runs as a pair of parts, as before. A sum or an average of
-/// approximate numbers, and a grouping by no column, keep none either,
-/// whether the plan makes a pair of them or not.
+/// Verifies: [DESIGN] (RULES.md D1324, D1280) A pair keeps no side where its
+/// first grouping computes no set function, where one of its parts is no column
+/// of counts or exact totals, the least of strings. Each runs as a pair of
+/// parts. A sum or an average of approximate numbers, and a grouping by no
+/// column, keep none either, whether the plan makes a pair of them or not.
 #[test]
 fn a_pair_of_other_parts_keeps_no_side() {
     let (_db, a) = table();
@@ -186,18 +184,17 @@ fn a_pair_of_other_parts_keeps_no_side() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1324: the first morsel decides once
-/// whether a pair keeps a side. A side key of seven values beside a
-/// DISTINCT argument of about ninety keeps the side: the first's groups
-/// are most of the morsel's rows, their four states each the side saves,
-/// and the keys of the later half of the morsel's rows are those of the
-/// earlier. The pair keeps none where the argument is fixed by the key
-/// in the rows, the same value computed apart so that no rule groups by
-/// the key alone, and every group of the first is a side group too, so
-/// the side saves too few states for the lookups it makes; nor where the
-/// side's key is a group of four rows that never comes back, so the
-/// side's tables grow by every group. Each gives the groups of the pair
-/// of parts.
+/// Verifies: [DESIGN] (RULES.md D1324) The first morsel decides once whether a
+/// pair keeps a side. A side key of seven values beside a DISTINCT argument of
+/// about ninety keeps the side: the first's groups are most of the morsel's
+/// rows, their four states each the side saves, and the keys of the later half
+/// of the morsel's rows are those of the earlier. The pair keeps none where the
+/// argument is fixed by the key in the rows, the same value computed apart so
+/// that no rule groups by the key alone, and every group of the first is a side
+/// group too, so the side saves too few states for the lookups it makes; nor
+/// where the side's key is a group of four rows that never comes back, so the
+/// side's tables grow by every group. Each gives the groups of the pair of
+/// parts.
 #[test]
 fn the_first_morsel_s_groups_decide_whether_a_side_is_kept() {
     let (_db, a) = table();
@@ -212,11 +209,10 @@ fn the_first_morsel_s_groups_decide_whether_a_side_is_kept() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1324, D1184 [ISO/IEC 9075-2:2023 §4.3.2]:
-/// a side's key is grouped as the pair groups it, a string under a
-/// collation of NO PAD by its octets, so three strings equal but for
-/// their trailing spaces are three groups of the side as of the pair,
-/// each with its own count and total.
+/// Verifies: [DESIGN] (RULES.md D1324, D1184) [ISO/IEC 9075-2:2023 §4.3.2] A
+/// side's key is grouped as the pair groups it, a string under a collation of NO
+/// PAD by its octets, so three strings equal but for their trailing spaces are
+/// three groups of the side as of the pair, each with its own count and total.
 #[test]
 fn a_side_groups_strings_as_the_pair_groups_them() {
     let (_db, a) = table();
@@ -241,12 +237,12 @@ fn merged(of: &AggCall, at: usize) -> AggCall {
     AggCall { func, arg: Some(Expr::Column(at)), ..of.clone() }
 }
 
-/// Verifies: [DESIGN] RULES.md D1324, D1280: of the second grouping's
-/// set functions over a first of two grouping columns, each that merges
-/// a part whole names it and one fed a grouping column names none; and
-/// no side is kept where two functions read one part, where a function
-/// that is no merge reads a part, where a merge is filtered, or where a
-/// part is kept as a group's first row's value.
+/// Verifies: [DESIGN] (RULES.md D1324, D1280) Of the second grouping's set
+/// functions over a first of two grouping columns, each that merges a part whole
+/// names it and one fed a grouping column names none; and no side is kept where
+/// two functions read one part, where a function that is no merge reads a part,
+/// where a merge is filtered, or where a part is kept as a group's first row's
+/// value.
 #[test]
 fn a_part_read_any_other_way_than_merged_whole_keeps_no_side() {
     let (sum, count) = (call("SUM", Some(0)), call("COUNT", None));
@@ -267,11 +263,11 @@ fn a_part_read_any_other_way_than_merged_whole_keeps_no_side() {
 /// spill, that holds the side of few groups.
 const PASSED: i128 = 131_072;
 
-/// Verifies: [DESIGN] RULES.md D1324, D1226: a sided pair whose first
-/// grouping's partitions pass the grant writes them to the spill and
-/// gives the groups it gives within the grant, the side held in memory;
-/// and one whose side alone passes the grant, of a group every four
-/// rows, gives way, where the pair of parts spills and finishes.
+/// Verifies: [DESIGN] (RULES.md D1324, D1226) A sided pair whose first
+/// grouping's partitions pass the grant writes them to the spill and gives the
+/// groups it gives within the grant, the side held in memory; and one whose side
+/// alone passes the grant, of a group every four rows, gives way, where the pair
+/// of parts spills and finishes.
 #[test]
 fn a_sided_pair_spills_its_partitions_and_gives_way_past_its_side() {
     let (db, a) = table();

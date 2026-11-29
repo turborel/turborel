@@ -2,15 +2,15 @@
 //! the rows of a product that equalities of its columns keep
 //! (`physical/join.rs`), and the outer join [ISO/IEC 9075:1992 §7.5]. A
 //! hash join whose right operand outgrows its work area is partitioned
-//! (`exec/join/partitioned.rs`, RULES.md D38); a product's right operand is
+//! (`exec/join/partitioned.rs`, RULES.md D38). A product's right operand is
 //! read again for each left row, from a run of the spill area once it
-//! outgrows the work area (`exec/join/rescan.rs`); and an outer join's is
-//! either (`exec/join/outer.rs`); an index nested-loop join holds nothing,
-//! each left row probing an index (`exec/join/indexed.rs`); a merge join
-//! holds the run of right rows of one key (`exec/join/merge.rs`); a range
-//! join holds its right operand sorted (`exec/join/range.rs`); a semi
-//! join or an antijoin gives each left row once, or none (`exec/join/semi.rs`);
-//! a mark join each with its mark (`exec/join/mark.rs`).
+//! outgrows the work area (`exec/join/rescan.rs`). An outer join's is
+//! either (`exec/join/outer.rs`). An index nested-loop join holds nothing,
+//! each left row probing an index (`exec/join/indexed.rs`). A merge join
+//! holds the run of right rows of one key (`exec/join/merge.rs`). A range
+//! join holds its right operand sorted (`exec/join/range.rs`). A semi join
+//! or an antijoin gives each left row once, or none (`exec/join/semi.rs`),
+//! and a mark join gives each with its mark (`exec/join/mark.rs`).
 
 mod indexed;
 mod mark;
@@ -50,7 +50,7 @@ use crate::txn::{TxId, checked};
 use crate::value::types::TypeRegistry;
 use crate::value::{Bucket, key_bucket, key_equal};
 
-/// The rows of `left` joined with those of `right`: on `keys` if given
+/// The rows of `left` joined with those of `right`, on `keys` if given
 /// (`HashJoin`), else with every one (`product`). The right operand is
 /// read first, and the left only if it succeeded. Never inlined into
 /// `execute`, whose frame every level of a plan adds to the stack (RULES.md
@@ -75,9 +75,9 @@ pub(super) fn joined(left: Plan, right: Plan, keys: Option<Vec<JoinKey>>, db: &D
 
 /// The right operand of a hash join, its rows with a null key left out, as
 /// none matches [X3.135-1986 §5.11 GR2], but of a key on which a null
-/// matches a null [ISO/IEC 9075-2:2023 §8.15]: by bucket of key values, in
-/// memory, or in a table of its spill area keyed by bucket if they outgrew
-/// it. Either way a bucket's rows are in order, and read one at a time
+/// matches a null [ISO/IEC 9075-2:2023 §8.15]. It is held by bucket of key
+/// values, in memory, or in a table of its spill area keyed by bucket if
+/// they outgrew it. Either way a bucket's rows are in order, and read one at a time
 /// (`Probe`), so a bucket of more rows than the work area holds is never in
 /// memory whole.
 pub(in crate::exec) struct Built {
@@ -92,8 +92,8 @@ pub(in crate::exec) struct Built {
     lobs: SpilledLobs,
 }
 
-/// What a hash join's right operand does once it outgrows its work area:
-/// it is partitioned, or moves to a table, as one already a partition,
+/// What a hash join's right operand does once it outgrows its work area.
+/// It is partitioned, or moves to a table, as one already a partition,
 /// a LEFT join's read by batches and a subquery's rows do.
 #[derive(Clone, Copy)]
 pub(in crate::exec) enum Full {
@@ -101,14 +101,14 @@ pub(in crate::exec) enum Full {
     Table,
 }
 
-/// A hash join's right operand: built, or in partitions.
+/// A hash join's right operand, built or in partitions.
 pub(in crate::exec) enum Right {
     Held(Built),
     Partitioned(Partitions),
 }
 
-/// The rows of a bucket of a `Built`, as they are read: the place of the
-/// bucket held in memory, if it has one, and of its next row; or its
+/// The rows of a bucket of a `Built`, as they are read. They are the place
+/// of the bucket held in memory, if it has one, and of its next row, or its
 /// records, read from the spill area's table as they are taken.
 pub(in crate::exec) enum Probe {
     Held(Option<usize>, usize),
@@ -159,7 +159,7 @@ impl Built {
     }
 
     /// Its rows held in memory, those of each bucket after those of the
-    /// bucket before, each bucket's in order, taken from it; none if its
+    /// bucket before, each bucket's in order, taken from it, or none if its
     /// rows are in a table of the spill area.
     pub(in crate::exec) fn taken_rows(&mut self) -> Option<Vec<Row>> {
         if self.spilled.is_some() {
@@ -239,8 +239,8 @@ impl<'a> Iterator for BucketRows<'a> {
 
 /// [X3.135-1986 §5.20 GR2b, §5.21 GR2] each row of the left concatenated
 /// with each row of the right whose `keys` (a left column, a right column)
-/// are equal [X3.135-1986 §5.11]: a null equals nothing (GR2). The left is
-/// read in order, so the joined rows are in its order; a left row's
+/// are equal [X3.135-1986 §5.11], where a null equals nothing (GR2). The
+/// left is read in order, so the joined rows are in its order. A left row's
 /// matches are given as its bucket is read, never gathered.
 struct HashJoin {
     left: RowIter,
@@ -287,7 +287,7 @@ pub(in crate::exec) enum Operand {
 }
 
 /// The buckets of `row`'s values in the columns of `keys` of its `side`,
-/// or none if one matches nothing: a null, but of a key on which a null
+/// or none if one matches nothing, as a null does, but of a key on which a null
 /// matches a null [ISO/IEC 9075-2:2023 §8.15] (`key_bucket`).
 ///
 /// # Errors
@@ -309,8 +309,8 @@ pub(in crate::exec) fn key(row: &Row, keys: &[JoinKey], side: Operand) -> Result
 }
 
 /// Whether the values of `l` and `r` the keys `keys` name match, as rows
-/// in one bucket may differ: equal, or of a key on which nulls match, not
-/// distinct (`key_equal`).
+/// in one bucket may differ. They match if equal, or, of a key on which
+/// nulls match, not distinct (`key_equal`).
 ///
 /// # Errors
 ///

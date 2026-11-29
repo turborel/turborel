@@ -1,9 +1,9 @@
-//! \[DESIGN\] The vectors expression nodes give and take (RULES.md D362):
-//! a batch's column read in place, one made, or a constant; every one of
-//! the rows its node is evaluated of, in order. A column of a batch of
-//! which a filter kept some rows is gathered first, those rows alone, of
-//! the same kind, so every node reads its operands densely; integers
-//! known as runs stay known as the runs of the rows gathered.
+//! \[DESIGN\] The vectors expression nodes give and take (RULES.md D362). A
+//! vector is a batch's column read in place, one made, or a constant, of every
+//! one of the rows its node is evaluated of, in order. A column of a batch of
+//! which a filter kept some rows is gathered first, those rows alone, of the
+//! same kind, so every node reads its operands densely. Integers known as runs
+//! stay known as the runs of the rows gathered.
 
 use crate::storage::mask::index;
 use crate::storage::{Bools, Column, Datetimes, Floats, Ints, Mask, Texts};
@@ -20,7 +20,7 @@ pub(super) enum Vector<'a> {
 }
 
 /// The values of a vector, read one by one, as a row's evaluation sees
-/// them: a column's made the first time they are asked for.
+/// them, a column's made the first time they are asked for.
 pub(super) enum Seq<'v> {
     Values(&'v [Value]),
     Const(&'v Value),
@@ -74,7 +74,7 @@ impl Vector<'_> {
 }
 
 /// `count` rows of `v`, a vector of the kind its values read as from a
-/// store: of integers, numbers, texts, truth values or datetimes, each
+/// store, of integers, numbers, texts, truth values or datetimes, each
 /// value the one `v` is.
 pub(in crate::exec::batch) fn constant_column(v: &Value, count: usize) -> Column {
     match v {
@@ -128,8 +128,8 @@ pub(super) fn datetimes_of(made: &[Option<Datetime>], like: &Datetime) -> Dateti
     Datetimes::new(utc, Some(zones), (like.moment, like.zoned, like.precision), nulls.any().then_some(nulls))
 }
 
-/// The rows `rows` of `column`, in order, a vector of the same kind: of
-/// integers known as runs, known as the runs of those rows; integers
+/// The rows `rows` of `column`, in order, a vector of the same kind.
+/// Integers known as runs stay known as the runs of those rows. Integers
 /// gathered by `kernels` (RULES.md D570).
 pub(in crate::exec::batch) fn gather(column: &Column, rows: &[u32], kernels: &dyn crate::kernels::Kernels) -> Column {
     if let Column::Ints(ints) = column {

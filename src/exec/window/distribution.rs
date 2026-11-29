@@ -19,7 +19,7 @@ use crate::storage::Row;
 use crate::value::Value;
 
 /// The readers an inverse distribution function keeps of a partition's
-/// places: that of each row's fraction, and the segment of its sorted
+/// places, that of each row's fraction, and the segment of its sorted
 /// values held and their reader's.
 pub(super) const DISTRIBUTION_READERS: usize = 3;
 
@@ -73,7 +73,7 @@ impl<'a> Distributed<'a> {
     /// # Errors
     ///
     /// SQLSTATE 22003 if the fraction is below 0 or above 1, even of no
-    /// values; as computing the result raises.
+    /// values, or as computing the result raises.
     pub(in crate::exec) fn value(&mut self, row: usize, part: &mut Partition) -> Result<(Value, bool)> {
         let Some(d) = self.call.distribution.as_deref() else { return Err(broken("an inverse distribution function is no such call")) };
         let placed = self.reader.get(&mut part.keys, row)?;

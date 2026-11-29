@@ -1,8 +1,8 @@
 //! \[DESIGN\] (RULES.md D1227) The rows of a window's or a set
 //! operation's partitions, each partition's held in a list that spills
-//! past its share of the grant, merged back as they are read: of the
-//! lists' rows not yet given, the least by the keys, a tie taken from the
-//! earlier partition, so no more of the rows is held at once than the
+//! past its share of the grant, merged back as they are read. Of the
+//! lists' rows not yet given, the least by the keys is taken, a tie from
+//! the earlier partition, so no more of the rows is held at once than the
 //! lists hold in memory and one row of each.
 
 use std::cmp::Ordering;
@@ -91,7 +91,7 @@ impl Iterator for Merged {
     }
 }
 
-// Unit tests: rows merged as read back from lists spilled past their
+// Unit tests that rows merged as read back from lists spilled past their
 // share are those of the lists merged in memory (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

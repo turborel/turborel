@@ -23,7 +23,7 @@ use crate::logical::AggCall;
 use crate::storage::mask::index;
 use crate::storage::{Batch, Row};
 
-/// A side table's states: a part's column of counts or of exact totals
+/// A side table's states, a part's column of counts or of exact totals
 /// for each plain set function. Columns alone, so the table goes from
 /// thread to thread as it is, where a table of accumulators is frozen
 /// first.
@@ -69,8 +69,8 @@ impl GroupTable {
     }
 
     /// Each of its groups with the partition its key's hash names among
-    /// `parts` and that hash, by `seed`, in the order of the partitions:
-    /// the hash a side's groups are placed by, of the whole key, as
+    /// `parts` and that hash, by `seed`, in the order of the partitions.
+    /// It is the hash a side's groups are placed by, of the whole key, as
     /// `Keys::hash_of` hashes it of any table.
     fn by_side(&self, seed: &Seed, parts: usize) -> Vec<(usize, u32, u64)> {
         let lanes: Vec<usize> = (0..self.width()).collect();
@@ -112,14 +112,14 @@ impl GroupTable {
         })
     }
 
-    /// Merges its groups, a morsel's side groups, into `sides`: each into
+    /// Merges its groups, a morsel's side groups, into `sides`, each into
     /// the table of the partition its key's hash names, found there by
-    /// its key or made, each part's states added to that group's. The
-    /// bytes the tables grew by.
+    /// its key or made, each part's states added to that group's. It
+    /// returns the bytes the tables grew by.
     ///
     /// # Errors
     ///
-    /// As `Accumulator::merge`, a sum past 128 bits; SQLCODE -910 if a
+    /// As `Accumulator::merge`, or a sum past 128 bits. SQLCODE -910 if a
     /// set function of it is kept in no part's column.
     pub(in crate::exec) fn merge_into_sides(&self, sides: &Sides) -> Result<usize> {
         let (by, mut grown) = (self.by_side(&self.seed, sides.len()), 0_usize);
@@ -192,13 +192,13 @@ impl GroupTable {
     }
 
     /// Merges into each of its groups the states of its side group, the
-    /// group of its key among `sides`, hashed by `seed`: each set
+    /// group of its key among `sides`, hashed by `seed`. Each set
     /// function `from` names a part for takes that part's column of the
     /// side as `States::merge_part` merges one.
     ///
     /// # Errors
     ///
-    /// As `States::merge_part`; SQLCODE -910 if a group has no side
+    /// As `States::merge_part`. SQLCODE -910 if a group has no side
     /// group, or the side keeps no column of a part named.
     pub(in crate::exec) fn merge_side(&mut self, (sides, seed): (&Sides, &Seed), from: &[Option<usize>]) -> Result<()> {
         for found in self.by_side(seed, sides.len()).chunk_by(|a, b| a.0 == b.0) {
@@ -220,7 +220,7 @@ impl GroupTable {
     }
 }
 
-// Unit tests: a second table that takes its plain functions of a side
+// Unit tests that a second table that takes its plain functions of a side
 // gives what one merging the first's parts gives (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

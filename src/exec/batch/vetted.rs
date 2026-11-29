@@ -3,14 +3,14 @@
 //! filter over it and to no other operator. The rows the scan kept of a
 //! batch travel as the rows a filter before kept do, beside the batch. The
 //! conjuncts it judged exactly are said to a `Said` that only that scan's
-//! stream and that filter hold: the filter passes over those conjuncts
+//! stream and that filter hold. The filter passes over those conjuncts
 //! (`judge/vetted.rs`).
 //!
 //! Between a scan and its filter a stream may count rows or judge runtime
 //! filters, each a batch in and the same batch out. What is said is of
 //! the batch the scan gave last, so it is heard only while the filter
 //! judges each batch before the scan gives the next, the batch it is
-//! handed being as many as the scan has given: were a batch ever held
+//! handed being as many as the scan has given. Were a batch ever held
 //! back, given twice or made of two, the counts part, and from then on
 //! nothing is heard and every conjunct is judged.
 
@@ -46,13 +46,13 @@ pub(in crate::exec) struct Said {
     parted: AtomicBool,
 }
 
-/// \[DESIGN\] (RULES.md D1266) The filter a scan is read under: its
+/// \[DESIGN\] (RULES.md D1266) The filter a scan is read under, its
 /// condition, whose conjuncts the scan is told, and what the scan says to
 /// it of each batch.
 pub(super) type Filtering<'a> = (&'a Cond, &'a Arc<Said>);
 
 /// \[DESIGN\] (RULES.md D1266) What a filter hears of the batch it is
-/// handed: the told conjuncts its scan judged exactly of every row kept,
+/// handed. They are the told conjuncts its scan judged exactly of every row kept,
 /// and the one it judged of the rows before a place alone, by its bit, no
 /// bit if none was (`storage::Vetted`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -62,8 +62,8 @@ pub(in crate::exec) struct Heard {
 }
 
 impl Said {
-    /// The scan gives a batch of which it judged what `vetted` says: what
-    /// it said of the batch before is said no more.
+    /// The scan gives a batch of which it judged what `vetted` says. What it
+    /// said of the batch before is forgotten.
     pub(super) fn say(&self, vetted: &Vetted) {
         let (partly, from) = vetted.partly.unwrap_or((0, 0));
         self.given.fetch_add(1, Ordering::Relaxed);
@@ -72,7 +72,7 @@ impl Said {
         self.from.store(from, Ordering::Relaxed);
     }
 
-    /// What the scan judged of the batch the filter is handed now:
+    /// What the scan judged of the batch the filter is handed, which is
     /// nothing if it is not the batch the scan gave last, nor ever after
     /// one that was not.
     pub(super) fn heard(&self) -> Heard {
@@ -90,7 +90,7 @@ impl Said {
 
 impl Heard {
     /// Whether the filter's chain of conjuncts passes over the one of
-    /// bit `told`: the scan judged it exactly of every row kept, or of
+    /// bit `told`, as the scan judged it exactly of every row kept, or of
     /// the first of them, the rest then judged apart
     /// (`Judged::rest_kept`).
     pub(super) fn passes(self, told: u64) -> bool {
@@ -110,12 +110,12 @@ fn said(read: VettedBatches, said: &Arc<Said>) -> Batches {
     }))
 }
 
-/// The batches of a scan of `what`, columns of `storage` and the
-/// conjuncts it is told, the columns `deferred` leaves unread late and
-/// those it reads for their lengths alone measured (RULES.md D361,
-/// D1267): for a filter whose conjuncts it was told, which hears `to`,
-/// each with what the scan judged of it (`TableStorage::scan_vetted`);
-/// for any other reader, every row of each kept and nothing heard.
+/// The batches of a scan of `what`, columns of `storage` and the conjuncts it
+/// is told, the columns `deferred` leaves unread late and those it reads for
+/// their lengths alone measured (RULES.md D361, D1267). For a filter whose
+/// conjuncts it was told, which hears `to`, each batch comes with what the scan
+/// judged of it (`TableStorage::scan_vetted`). For any other reader, every row
+/// of each kept and nothing heard.
 pub(super) fn scanned(
     storage: Arc<dyn TableStorage>,
     tx: TxId,
@@ -132,7 +132,7 @@ pub(super) fn scanned(
 }
 
 /// As `scanned`, of morsel `n` of `split` (`Split::morsel_vetted`,
-/// `Split::morsel_measured`): none if its engine reads no morsel by
+/// `Split::morsel_measured`), or none if its engine reads no morsel by
 /// batch.
 pub(in crate::exec) fn morsel(split: &dyn Split, n: usize, asked: (&[usize], &[usize]), to: Option<&Arc<Said>>) -> Option<Batches> {
     match to {
@@ -141,7 +141,7 @@ pub(in crate::exec) fn morsel(split: &dyn Split, n: usize, asked: (&[usize], &[u
     }
 }
 
-// Unit tests: what is heard of which batch (RULES.md R-TEST-1, R-TEST-8).
+// Unit tests of what is heard of which batch (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -152,12 +152,11 @@ mod tests {
         Box::new(each.into_iter().map(move |vetted| Ok((Batch { columns: Vec::new(), rows }, vetted))))
     }
 
-    /// Verifies: [DESIGN] RULES.md D1266 what a scan judged of a batch,
-    /// exactly and of its first rows alone, is heard of that batch
-    /// alone. A batch it said nothing of,
-    /// as one of the tree's rows is, is heard as nothing though the batch
-    /// before it had conjuncts judged exactly, and the rows the scan kept
-    /// of a batch come beside it as the rows kept.
+    /// Verifies: [DESIGN] (RULES.md D1266) What a scan judged of a batch,
+    /// exactly and of its first rows alone, is heard of that batch alone. A
+    /// batch it said nothing of, as one of the tree's rows is, is heard as
+    /// nothing though the batch before it had conjuncts judged exactly, and the
+    /// rows the scan kept of a batch come beside it as the rows kept.
     #[test]
     fn what_is_said_of_a_batch_is_heard_of_it_alone() {
         let to = Arc::new(Said::default());
@@ -174,13 +173,12 @@ mod tests {
         assert!(batches.next().is_none());
     }
 
-    /// Verifies: [DESIGN] RULES.md D1266 the filter hears nothing of a
-    /// batch that is not the one the scan gave last, and nothing ever
-    /// after. The two conditions are that the filter has judged as many
-    /// batches as the scan gave (false of a batch held back, which is
-    /// then judged under the next one's word, and of one judged twice),
-    /// and that no batch before parted the counts (false after either,
-    /// though the counts meet again).
+    /// Verifies: [DESIGN] (RULES.md D1266) The filter hears nothing of a batch
+    /// that is not the one the scan gave last, and nothing ever after. The two
+    /// conditions are that the filter has judged as many batches as the scan
+    /// gave (false of a batch held back, which is then judged under the next
+    /// one's word, and of one judged twice), and that no batch before parted the
+    /// counts (false after either, though the counts meet again).
     #[test]
     fn nothing_is_heard_once_a_batch_is_not_the_scans_last() {
         let vetted = |exact| Some(Vetted { rows: None, exact, partly: Some((8, 1)) });

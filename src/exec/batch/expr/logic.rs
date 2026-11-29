@@ -1,18 +1,18 @@
-//! \[DESIGN\] Three-valued logic over truth vectors (RULES.md D362): each
-//! a bit of truth and a bit of Unknown a row, a word of 64 rows at a
+//! \[DESIGN\] Three-valued logic over truth vectors (RULES.md D362). Each
+//! holds a bit of truth and a bit of Unknown a row, a word of 64 rows at a
 //! time, by the truth tables of AND, OR and NOT [X3.135-1986 §5.18 GR2],
 //! IS [ISO/IEC 9075:1992 §8.12 GR2, Table 15] and IS NULL [X3.135-1986
 //! §5.15 GR2-GR4], the last two never unknown. A row true has its bit set
-//! and is not unknown; one unknown has its bit unset.
+//! and is not unknown. One unknown has its bit unset.
 
 use super::vector::{Vector, nulls as nulls_of, some};
 use crate::logical::Truth;
 use crate::storage::{Bools, Column, Mask};
 
-/// The truth values of each of `count` rows of `v`: of truth values as
-/// they are, the bit of a null cleared, of a constant once, of other values as a row's evaluation
-/// reads a BOOLEAN value's truth, a null Unknown [ISO/IEC 9075-2:2023
-/// §4.6.1] (`Truth::of`).
+/// The truth values of each of `count` rows of `v`. Truth values are taken as
+/// they are, the bit of a null cleared, and a constant once. Other values are
+/// read as a row's evaluation reads a BOOLEAN value's truth, a null Unknown
+/// [ISO/IEC 9075-2:2023 §4.6.1] (`Truth::of`).
 pub(super) fn truths(v: Vector<'_>, count: usize) -> Bools {
     match v {
         Vector::Owned(Column::Bools(b)) => made(&b.bits, b.nulls),
@@ -43,7 +43,7 @@ fn constant(t: Truth, count: usize) -> Bools {
     }
 }
 
-/// The rows of `t` that are false: neither true nor unknown.
+/// The rows of `t` that are false, neither true nor unknown.
 fn falses(t: &Bools) -> Mask {
     let not_true = t.bits.not();
     t.nulls.as_ref().map_or_else(|| not_true.clone(), |u| not_true.and_not(u))
@@ -62,14 +62,14 @@ fn either(a: &Bools, b: &Bools) -> Option<Mask> {
     super::vector::either(a.nulls.as_ref(), b.nulls.as_ref())
 }
 
-/// `a AND b`: false if either is false, true if both are true, else
+/// `a AND b`, false if either is false, true if both are true, else
 /// unknown.
 pub(super) fn and(a: &Bools, b: &Bools) -> Bools {
     let false_of = falses(a).or(&falses(b));
     made(&a.bits.and(&b.bits), either(a, b).map(|u| u.and_not(&false_of)))
 }
 
-/// `a OR b`: true if either is true, false if both are false, else
+/// `a OR b`, true if either is true, false if both are false, else
 /// unknown.
 pub(super) fn or(a: &Bools, b: &Bools) -> Bools {
     let true_of = a.bits.or(&b.bits);
@@ -77,12 +77,12 @@ pub(super) fn or(a: &Bools, b: &Bools) -> Bools {
     made(&true_of, unknown)
 }
 
-/// `NOT a`: unknown of unknown.
+/// `NOT a`, unknown of unknown.
 pub(super) fn not(a: &Bools) -> Bools {
     made(&a.bits.not(), a.nulls.clone())
 }
 
-/// `a IS [NOT] value`: whether each is `value`, its negation if `not`.
+/// `a IS [NOT] value`, whether each is `value`, its negation if `not`.
 pub(super) fn is(a: &Bools, value: Truth, not: bool) -> Bools {
     let of = match value {
         Truth::True => a.bits.clone(),

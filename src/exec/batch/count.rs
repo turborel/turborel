@@ -4,14 +4,14 @@
 //! of one table in no order, with no filter and no row id, is fed the
 //! counts the storage gives in place of the scan's batches, each read
 //! only while the statement is not cancelled (RULES.md D44). The counts
-//! are those of the rows the scan would give, so the result is the same;
-//! a storage that cannot count leaves the aggregation to the scan.
+//! are those of the rows the scan would give, so the result is the same.
+//! A storage that cannot count leaves the aggregation to the scan.
 //!
 //! An aggregation of one group whose set functions are COUNT(*), MIN and
 //! MAX, at least one of a column, of such a scan is fed in place of its
-//! batches what the storage summarizes (RULES.md D1181): of rows it holds
-//! whole, their count and each column's least and greatest values and
-//! nulls; of the rest, their batches. MIN and MAX are fed so only of a
+//! batches what the storage summarizes (RULES.md D1181). Of rows it holds
+//! whole that is their count and each column's least and greatest values
+//! and nulls, and of the rest their batches. MIN and MAX are fed so only of a
 //! column whose values compare alike under every collation and as the
 //! storage's bounds compare them, a number of exact type or a datetime.
 
@@ -36,13 +36,13 @@ pub(super) fn counted_table<'p>(read: &Read, input: &'p Plan) -> Option<&'p Qual
     if !read.groups.is_empty() || !read.taken.iter().all(|t| matches!(t, Taken::Count)) {
         return None;
     }
-    // [EXTENSION] of a counted scan too (RULES.md D378).
+    // [EXTENSION] (RULES.md D378) Of a counted scan too.
     let Plan::SeqScan { table, order, located: false, .. } = input.bare() else { return None };
     order.is_empty().then_some(table)
 }
 
 /// The finished set functions `aggs` of the rows of `table` that `tx`
-/// sees, fed the counts of its storage; none if it gives none.
+/// sees, fed the counts of its storage, or none if it gives none.
 pub(super) fn counted(table: &QualifiedName, aggs: &[AggCall], db: &Db, tx: TxId) -> Option<Result<Row>> {
     let counts = Arc::clone(db.storage_of(table).ok()?).count(tx)?;
     let mut states: Vec<Box<dyn Accumulator>> = aggs.iter().map(|a| a.func.0.accumulator(a.result.clone())).collect();
@@ -54,7 +54,7 @@ pub(super) fn counted(table: &QualifiedName, aggs: &[AggCall], db: &Db, tx: TxId
 }
 
 /// The table and columns whose summaries answer the aggregation `read`
-/// reads of `input`, `aggs` its set functions: of one group, each COUNT(*)
+/// reads of `input`, `aggs` its set functions, of one group, each COUNT(*)
 /// or MIN or MAX of a column `bounded_by` admits, one at least of a
 /// column, of a bare scan of the table.
 pub(super) fn bounded_table<'p>(read: &Read, aggs: &[AggCall], input: &'p Plan) -> Option<(&'p QualifiedName, &'p [usize])> {
@@ -80,7 +80,7 @@ fn bounded_by(a: &AggCall) -> Option<bool> {
 
 /// The finished set functions `aggs` of the rows of `table` that `tx`
 /// sees, of `columns`, as `read` says, fed the pieces its storage
-/// summarizes; none if it gives none.
+/// summarizes, or none if it gives none.
 pub(super) fn bounded(table: (&QualifiedName, &[usize]), (read, aggs): (&Read, &[AggCall]), db: &Db, tx: TxId) -> Option<Result<Row>> {
     let pieces = Arc::clone(db.storage_of(table.0).ok()?).summarized(tx, table.1)?;
     let runner = Runner::new(db, tx);
@@ -95,7 +95,7 @@ pub(super) fn bounded(table: (&QualifiedName, &[usize]), (read, aggs): (&Read, &
 /// Of a column of rows given whole, its nulls and bounds (`Piece::Whole`).
 type Summary = (u64, Option<(Value, Value)>);
 
-/// Feeds `states` the rows given whole: `rows` to each COUNT(*), and to
+/// Feeds `states` the rows given whole, `rows` to each COUNT(*), and to
 /// each MIN and MAX its column's least or greatest value, if any is not
 /// null, a null taken out raising its warning [X3.135-1986 §5.8 GR1].
 fn whole(
@@ -153,7 +153,7 @@ pub(crate) fn storage_summarized<'p>(plan: &'p Plan, db: &State) -> Option<&'p Q
     summarizes.then_some(table)
 }
 
-// Unit tests: which aggregations are counted by the storage (RULES.md
+// Unit tests of which aggregations are counted by the storage (RULES.md
 // R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests {
@@ -166,9 +166,9 @@ mod tests {
         Plan::SeqScan { table, columns: vec![], rows: 0, cost: 0.0_f64, order, backward: false, most: None, located }
     }
 
-    /// Verifies: [DESIGN] RULES.md D351: an aggregation is counted by the
-    /// storage only of one group, each set function counting rows, of a
-    /// bare scan.
+    /// Verifies: [DESIGN] (RULES.md D351) An aggregation is counted by the
+    /// storage only of one group, each set function counting rows, of a bare
+    /// scan.
     ///
     /// Decision `!groups.is_empty() || !all counting`: neither (counted)
     /// against groups alone (scanned) shows the groups' condition; a set

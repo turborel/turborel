@@ -5,7 +5,7 @@
 //! accumulator tells (`Accumulator::text_order`), and copied to the end
 //! of the text only when it wins. The string it takes the place of stays
 //! in the text, dead, until the dead octets pass what the column holds
-//! beside them, the live octets and the places; the live strings are then
+//! beside them, the live octets and the places. The live strings are then
 //! copied to a text of their own. So the column holds at most twice what
 //! it needs, and what copying costs is paid by the octets that died.
 //!
@@ -27,10 +27,10 @@ use crate::value::{DataType, Value};
 use super::super::super::Pending;
 use super::Typed;
 
-/// Each group's best string: the order they are compared in; the text
-/// holding them, and strings bettered since; where each group's lies in
-/// it, and whether it has one; how many octets of the text no group's
-/// string holds; and the set function and its result's type, of which a
+/// Each group's best string. It holds the order they are compared in, the
+/// text holding them and strings bettered since, where each group's lies
+/// in it and whether it has one, how many octets of the text no group's
+/// string holds, and the set function and its result's type, of which a
 /// group's accumulator is made.
 pub(in crate::exec) struct Best {
     order: TextOrder,
@@ -100,7 +100,7 @@ impl Best {
     }
 
     /// Gives group `g` the string `candidate`, if it has none or
-    /// `candidate` betters the one it has: copied to the text's end, the
+    /// `candidate` betters the one it has. It is copied to the text's end, the
     /// string it takes the place of left dead.
     fn take(&mut self, g: usize, candidate: &str) {
         if self.get(g).is_some_and(|best| !self.order.better(candidate, best)) {
@@ -141,7 +141,7 @@ impl Best {
 
     /// Feeds each row of `pending` to its group, of `batch`, as `take`
     /// says, of `lane` if evaluated by vectors, each string compared where
-    /// it lies, a null eliminated heard by `runner`: whether it could,
+    /// it lies, a null eliminated heard by `runner`. It returns whether it could,
     /// false, fed nothing, of anything but character strings and nulls.
     pub(super) fn feed(&mut self, pending: &Pending, (batch, take, lane): (&Batch, &Taken, Option<&Fed<'_>>), runner: &Runner) -> bool {
         let (column, places) = match (take, lane) {
@@ -208,10 +208,10 @@ impl Best {
         eliminated(any, runner);
     }
 
-    /// Feeds each group of `groups` the value `value` gives at the place
-    /// of `places` beside it, a null eliminated heard by `runner`: whether
-    /// it could, false, fed nothing, if any is neither a character string
-    /// nor a null.
+    /// Feeds each group of `groups` the value `value` gives at the place of
+    /// `places` beside it, a null eliminated heard by `runner`. It returns
+    /// whether it could, false, fed nothing, if any is neither a character
+    /// string nor a null.
     fn feed_values<'v>(&mut self, value: impl Fn(usize) -> &'v Value, (places, groups): (&[u32], &[u32]), runner: &Runner) -> bool {
         let fits = |v: &Value| v.is_null() || matches!(v, Value::Char(_));
         if !places.iter().all(|&at| fits(value(index(at)))) {
@@ -230,7 +230,7 @@ impl Best {
     }
 
     /// Merges group `i`'s of `other` into group `g`'s, if both are of one
-    /// order: whether they were.
+    /// order, and returns whether they were.
     pub(super) fn merge_from(&mut self, g: usize, other: &Best, i: usize) -> bool {
         if other.order == self.order
             && let Some(candidate) = other.get(i)
@@ -242,7 +242,7 @@ impl Best {
 
     /// \[DESIGN\] (RULES.md D1110) Merges each group at `places` of
     /// `other` into the group of `groups` beside it, if both are of one
-    /// order: whether they were.
+    /// order, and returns whether they were.
     pub(super) fn merge_all(&mut self, groups: &[u32], other: &Best, places: &[u32]) -> bool {
         if other.order != self.order {
             return false;
@@ -256,7 +256,7 @@ impl Best {
     }
 
     /// Merges `state`, as the accumulator writes it, into group `g`'s, if
-    /// its value is a character string or a null: whether it did.
+    /// its value is a character string or a null, and returns whether it did.
     ///
     /// # Errors
     ///
@@ -271,7 +271,7 @@ impl Best {
         Ok(written.is_null() || matches!(written, Value::Char(_)))
     }
 
-    /// Group `g`'s accumulator, as it would be: the function's, given the
+    /// Group `g`'s accumulator, as it would be, the function's, given the
     /// group's best.
     pub(super) fn boxed_of(&self, g: usize) -> Box<dyn Accumulator> {
         let mut acc = self.func.0.accumulator(self.result.clone());
@@ -325,7 +325,7 @@ impl Best {
     }
 
     /// \[DESIGN\] (RULES.md D1226) Writes the states of the groups at
-    /// `places` to `out`, in that order: of each, whether it has a
+    /// `places` to `out`, in that order, of each whether it has a
     /// string, and the string.
     pub(super) fn put_groups(&self, places: &[u32], out: &mut Vec<u8>) {
         for &i in places {
@@ -354,7 +354,7 @@ impl Best {
     }
 }
 
-// Unit tests: the column against an accumulator a group (RULES.md
+// Unit tests of the column against an accumulator a group (RULES.md
 // R-TEST-1).
 #[cfg(test)]
 mod tests;

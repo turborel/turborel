@@ -1,7 +1,7 @@
-//! \[DESIGN\] RULES.md D364: least significant digit radix sort of keys of
+//! \[DESIGN\] (RULES.md D364) Least significant digit radix sort of keys of
 //! at most 16 bytes, each beside its row's place, by digits of 8 bits
-//! (Kim et al., "Sort vs. Hash Revisited", PVLDB 2009; Polychroniou and
-//! Ross 2014). Each pass is stable, so rows of equal keys keep the order
+//! (Kim et al., "Sort vs. Hash Revisited", PVLDB 2009, and Polychroniou
+//! and Ross 2014). Each pass is stable, so rows of equal keys keep the order
 //! they came in. Every digit's counts are made in one pass first, and a
 //! digit all keys share is skipped, as the digits above a key's least
 //! bytes usually are. Two vectors take turns as the source and the
@@ -16,7 +16,7 @@ const DIGIT_BITS: u32 = 8;
 /// The bits of a digit, as a mask.
 const DIGIT_MASK: u8 = u8::MAX;
 
-/// A key a radix sort sorts: an unsigned integer, read a digit at a time.
+/// A key a radix sort sorts, an unsigned integer, read a digit at a time.
 pub(super) trait Key: Copy + Default {
     /// Its digits.
     const DIGITS: u32;

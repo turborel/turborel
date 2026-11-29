@@ -187,12 +187,11 @@ fn checked(e: &Expr, batch: &Batch, rows: Option<&[u32]>) -> Option<bool> {
     Some(true)
 }
 
-/// Verifies: [DESIGN] RULES.md D362, D363 [X3.135-1986 §5.9, §5.11,
-/// §5.13-§5.15, §5.18; ISO/IEC 9075:1992 §6.9, §6.10, §8.12]: random
-/// expressions of a fixed seed, over every kind of vector, nulls among
-/// them, of every row and of a selection, give over vectors what a row's
-/// evaluation gives each row, or none if any row's raises an error;
-/// most are evaluated over vectors.
+/// Verifies: [DESIGN] (RULES.md D362, D363) [X3.135-1986 §5.9, §5.11,
+/// §5.13-§5.15, §5.18; ISO/IEC 9075:1992 §6.9, §6.10, §8.12] Random expressions
+/// of a fixed seed, over every kind of vector, nulls among them, of every row
+/// and of a selection, give over vectors what a row's evaluation gives each row,
+/// or none if any row's raises an error; most are evaluated over vectors.
 #[test]
 fn random_expressions_give_what_rows_give() {
     let mut state = 0x9E37_79B9_7F4A_7C15_u64;
@@ -212,9 +211,9 @@ fn random_expressions_give_what_rows_give() {
     assert!(vectored > replayed * 4, "{vectored} over vectors, {replayed} replayed without an error");
 }
 
-/// Verifies: [DESIGN] RULES.md D362 [X3.135-1986 §5.18]: a filter's rows
-/// kept over vectors are those whose condition a row's evaluation finds
-/// true, a null or false not, of every row and of a selection.
+/// Verifies: [DESIGN] (RULES.md D362) [X3.135-1986 §5.18] A filter's rows kept
+/// over vectors are those whose condition a row's evaluation finds true, a null
+/// or false not, of every row and of a selection.
 #[test]
 fn rows_kept_are_those_rows_find_true() {
     let mut state = 0x2545_F491_4F6C_DD1D_u64;
@@ -264,11 +263,11 @@ fn shown(values: &[Value]) -> Vec<String> {
     values.iter().map(|v| format!("{v:?}")).collect()
 }
 
-/// Verifies: [X3.135-1986 §5.9 GR6a; ISO/IEC 9075:1992 §6.9 GR2]: a
-/// result past 64 bits, or of 19 digits, gives none, so the batch is
-/// evaluated a row at a time and raises the row's error; one of a null
-/// row does not, its garbage slot never read; a CASE whose untaken branch
-/// divides by 0 raises nothing, each branch evaluated of its own rows.
+/// Verifies: [X3.135-1986 §5.9 GR6a; ISO/IEC 9075:1992 §6.9 GR2] A result past
+/// 64 bits, or of 19 digits, gives none, so the batch is evaluated a row at a
+/// time and raises the row's error; one of a null row does not, its garbage slot
+/// never read; a CASE whose untaken branch divides by 0 raises nothing, each
+/// branch evaluated of its own rows.
 #[test]
 fn overflows_give_none_and_untaken_branches_none() {
     let column = || Expr::Column(0);
@@ -284,9 +283,9 @@ fn overflows_give_none_and_untaken_branches_none() {
     assert_eq!(made.get(2..), Some(&shown(&[exact(-1, 0), quotient])[..]), "the ELSE of the row of 0");
 }
 
-/// Verifies: [X3.135-1986 §5.11 GR2, §5.18 GR2]: a comparison with NaN
-/// is unknown over vectors as of a row; OR of unknown and true is true,
-/// AND of unknown and false false, NOT unknown unknown.
+/// Verifies: [X3.135-1986 §5.11 GR2, §5.18 GR2] A comparison with NaN is unknown
+/// over vectors as of a row; OR of unknown and true is true, AND of unknown and
+/// false false, NOT unknown unknown.
 #[test]
 fn nan_compares_unknown_and_logic_is_three_valued() {
     let batch = Batch { columns: vec![Column::Floats(Floats::new(vec![f64::NAN, 1.0_f64], None))], rows: 2 };
@@ -300,9 +299,9 @@ fn nan_compares_unknown_and_logic_is_three_valued() {
     assert_eq!(truth(Cond::Not(Box::new(unknown()))), Some(shown(&[Value::Null, Value::Bool(false)])));
 }
 
-/// Verifies: [ISO/IEC 9075:1992 §8.12 GR2; ISO/IEC 9075-2:2023 §4.6.1]: a
-/// null truth value of a vector whose bit is set reads unknown, not true:
-/// IS TRUE false of it, IS UNKNOWN true, and a filter keeps it not.
+/// Verifies: [ISO/IEC 9075:1992 §8.12 GR2; ISO/IEC 9075-2:2023 §4.6.1] A null
+/// truth value of a vector whose bit is set reads unknown, not true: IS TRUE
+/// false of it, IS UNKNOWN true, and a filter keeps it not.
 #[test]
 fn null_truth_values_read_unknown_whatever_their_bit() {
     let bits = Mask::from_bools(&[true, true, false]);
@@ -315,13 +314,12 @@ fn null_truth_values_read_unknown_whatever_their_bit() {
     assert_eq!(program.kept(&batch, None, (&NoSubqueries, &Portable)), Some(vec![1]));
 }
 
-/// Verifies: [X3.135-1986 §5.13 GR2, §5.11 GR2, GR5] (RULES.md D1126): IN
-/// a list of strings, of a vector of strings, plain or of a dictionary of
-/// fewer entries than rows or of more, gives by its text what a row's
-/// evaluation gives of each value: true of a string equal to one of the
-/// list but for trailing spaces, unknown of a null and, of a list holding
-/// a null, of a string not found, else false. A list holding a number is
-/// judged of the values.
+/// Verifies: [X3.135-1986 §5.13 GR2, §5.11 GR2, GR5] (RULES.md D1126) IN a list
+/// of strings, of a vector of strings, plain or of a dictionary of fewer entries
+/// than rows or of more, gives by its text what a row's evaluation gives of each
+/// value: true of a string equal to one of the list but for trailing spaces,
+/// unknown of a null and, of a list holding a null, of a string not found, else
+/// false. A list holding a number is judged of the values.
 #[test]
 fn in_a_list_of_strings_is_judged_of_a_vector_s_text() {
     let words = ["ab", "ab  ", "", "zz", "a", "null", "B "];
@@ -349,12 +347,12 @@ fn in_a_list_of_strings_is_judged_of_a_vector_s_text() {
     }
 }
 
-/// Verifies: [X3.135-1986 §5.14 GR4, GR5] (RULES.md D1119, D1316): LIKE a
-/// constant pattern, of a vector of strings given plain or as codes of
-/// entries no more than its rows or more than them, gives of each row
-/// what a row's evaluation gives of its value, unknown of a null: of a
-/// piece between two `%`s, searched at once in the texts or in the
-/// entries, and of a prefix, matched a value at a time.
+/// Verifies: [X3.135-1986 §5.14 GR4, GR5] (RULES.md D1119, D1316) LIKE a
+/// constant pattern, of a vector of strings given plain or as codes of entries
+/// no more than its rows or more than them, gives of each row what a row's
+/// evaluation gives of its value, unknown of a null: of a piece between two
+/// `%`s, searched at once in the texts or in the entries, and of a prefix,
+/// matched a value at a time.
 #[test]
 fn like_is_judged_of_a_vector_s_text_or_of_its_entries() {
     let entries = Arc::new(Texts::new("abcxbxé bnone".into(), vec![3, 6, 6, 10, 14], None));

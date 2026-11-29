@@ -1,7 +1,7 @@
 //! The cells of a partitioned spatial join, joined one at a time (RULES.md
 //! D38, D138). A cell's outer rows are held a work area's worth at a time,
 //! reserved of the memory budget, in the hierarchy the in-memory scan
-//! builds (`spatial/packed.rs`); its table rows are read once for each
+//! builds (`spatial/packed.rs`). Its table rows are read once for each
 //! such part. Each candidate pair is kept only in the cell of its
 //! reference point and judged as in memory (`adaptive/scan.rs`).
 
@@ -107,7 +107,7 @@ struct Part {
     _held: Reservation,
 }
 
-/// A cell being joined: its outer rows not yet held, the one read past
+/// A cell being joined, its outer rows not yet held, the one read past
 /// the last part, its table rows' run, the part held, the pass over its
 /// table rows, and the table row being matched.
 struct Cell {
@@ -157,8 +157,8 @@ impl Cell {
         }
     }
 
-    /// The next part of its outer rows: as many as the work area and the
-    /// memory budget hold, at least one; none once all are read.
+    /// The next part of its outer rows, as many as the work area and the
+    /// memory budget hold and at least one, or none once all are read.
     fn part(&mut self, m: &Matching) -> Result<Option<Part>> {
         self.part = None;
         let mut held = m.memory.reserve(0, "a part of a spatial join partition")?;
