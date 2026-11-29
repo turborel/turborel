@@ -65,6 +65,13 @@ use crate::spill::{Area, WorkAreas};
 use crate::storage::{RowId, TableOption};
 use crate::value::{CompOp, DataType};
 
+/// \[DESIGN\] The most entries a built-in method's estimate counts. It is
+/// fixed, not a setting (RULES.md D36), as it is what a method spends on its
+/// own estimate. Past it an estimate is not cheap.
+pub(crate) const MOST_COUNTED: usize = 1_000;
+/// `MOST_COUNTED` as a count of rows, which the planner's estimates take.
+pub(crate) const MOST_COUNTED_ROWS: f64 = 1_000.0;
+
 /// \[EXTENSION\] A kind of index. It creates `Index`es and says which probes they answer.
 ///
 /// Contract (RULES.md R-SAFE-3; checked for btree and hash by

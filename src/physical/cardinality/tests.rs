@@ -518,3 +518,12 @@ fn an_expression_not_deterministic_is_not_bounded() {
     assert!(near(estimates.grouped_distinct(&over(call(false)), 0, 0), 1_000.0_f64), "a value a row");
     assert!(near(estimates.distinct(&over(call(true)), 0), 1_000.0_f64), "a join's key is counted as before");
 }
+
+/// Verifies: [DESIGN] RULES.md D35. The rows taken of a relation nothing
+/// tells are the most entries an index's count reads, as a count of rows.
+#[test]
+fn unknown_rows_are_the_most_an_index_counts() {
+    let most = u64::try_from(crate::index::MOST_COUNTED).unwrap();
+    assert_eq!(crate::stats::parts::count(most).to_bits(), crate::index::MOST_COUNTED_ROWS.to_bits());
+    assert_eq!(UNKNOWN_ROWS.to_bits(), crate::index::MOST_COUNTED_ROWS.to_bits());
+}

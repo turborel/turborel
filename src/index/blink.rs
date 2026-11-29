@@ -36,7 +36,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use super::stats::KeyCounts;
-use super::{BTREE_METHOD, Encoded, Entries, Index, IndexMethod, IndexSizes, Key, KeyOrder, KeyProbe, Probe, RowIds};
+use super::{BTREE_METHOD, Encoded, Entries, Index, IndexMethod, IndexSizes, Key, KeyOrder, KeyProbe, MOST_COUNTED, Probe, RowIds};
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::io::Durability;
 use crate::disk::pager::PageId;
@@ -58,10 +58,6 @@ const ROW_ID: usize = 8;
 /// values before it is written. It is an exact number's, as most keys are
 /// of numbers (`engine/key.rs`), and a longer value grows the buffer.
 const KEY_VALUE_ROOM: usize = 16;
-/// \[DESIGN\] The most entries an estimate counts. It is fixed, not a
-/// setting (RULES.md D36), because it is what an index method spends on its
-/// own estimate, as it states its costs.
-const MOST_COUNTED: usize = 1_000;
 /// \[DESIGN\] The most entries of a range of unchecked keys an estimate
 /// counts before it takes the range's share of the tree instead. It is
 /// about a leaf's, so a small range is counted exactly in a page or two.

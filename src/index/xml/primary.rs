@@ -42,10 +42,9 @@ use super::search::matched_paths;
 use super::{Held, PRIMARY_VALUE_BYTES, XmlIndex};
 use crate::engine::tree::{Direction, scan_of};
 use crate::error::Result;
+use crate::index::MOST_COUNTED;
 use crate::storage::RowId;
 
-/// \[DESIGN\] The most entries a cost counts, as the other methods' do.
-const MOST_COUNTED: usize = 1_000;
 /// \[DESIGN\] The entries a page holds, about, of a node of a short value,
 /// for the pages a cost counts. It is not measured. It is a page's octets
 /// over an entry's of a few names deep.

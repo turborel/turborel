@@ -41,8 +41,8 @@ const VERTEX_ROWS: f64 = 0.03;
 const CLUSTERED_ROWS: f64 = 2.0;
 /// \[DESIGN\] The rows up to which the index's own count of a window is
 /// taken. The R-tree counts that many entries exactly before it would
-/// estimate (`index/rtree.rs`, `MOST_COUNTED`).
-const COUNTED_ROWS: f64 = 1000.0;
+/// estimate (`index::MOST_COUNTED`).
+const COUNTED_ROWS: f64 = crate::index::MOST_COUNTED_ROWS;
 
 /// What a geometry column's statistics tell of a spatial probe. They tell
 /// the rows its window meets, and how closely rows near in space lie in the

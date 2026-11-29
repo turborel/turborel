@@ -75,10 +75,10 @@ pub(crate) use seen::Seen;
 
 /// \[DESIGN\] The rows taken of a relation whose rows nothing tells, as of
 /// a table with no storage, a system table, a work table or a transition
-/// table. A thousand, the most rows an index's count reads
-/// (`index/blink.rs`), so such a relation is neither taken to be free nor
-/// to be larger than a table the planner has counted.
-pub(super) const UNKNOWN_ROWS: f64 = 1_000.0;
+/// table. It is the most rows an index's count reads
+/// (`index::MOST_COUNTED`), so such a relation is neither taken to be free
+/// nor to be larger than a table the planner has counted.
+pub(super) const UNKNOWN_ROWS: f64 = crate::index::MOST_COUNTED_ROWS;
 /// \[DESIGN\] The rows taken of a recursive query's member. Its fixpoint
 /// is not known before it runs, so as many as `UNKNOWN_ROWS`.
 pub(super) const RECURSIVE_ROWS: f64 = UNKNOWN_ROWS;

@@ -13,8 +13,8 @@ mod probe;
 pub use paired::{Envelopes, KeyPairs};
 
 use super::{
-    Entries, Index, IndexMethod, Key, KeyOrder, KeyProjection, NearestQuery, NearestSupport, NeighbourEntries, Predicate, Probe,
-    RTREE_METHOD, RowIds,
+    Entries, Index, IndexMethod, Key, KeyOrder, KeyProjection, MOST_COUNTED, NearestQuery, NearestSupport, NeighbourEntries, Predicate,
+    Probe, RTREE_METHOD, RowIds,
 };
 use crate::bytes::{Put, Reader};
 use crate::catalog::{IndexDesc, TableDesc};
@@ -39,9 +39,6 @@ const RECTANGLE_COLUMNS: usize = 4;
 /// geometry column's locator, of the same version, also binds the enforced
 /// reference identifier, told apart by the column's type.
 const LOCATOR_VERSION: u8 = 1;
-/// The most entries an estimate counts, so planning work stays bounded
-/// even when a probe matches most of the index.
-const MOST_COUNTED: usize = 1_000;
 
 /// An R-link index method in one pager file. Its indexes use R* subtree
 /// selection and splits without forced reinsertion (RULES.md D72).

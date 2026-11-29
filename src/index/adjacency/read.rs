@@ -22,7 +22,7 @@ use super::options::Layout;
 use crate::engine::tree::{BLinkTree, Direction as Order, Scan, scan_of};
 use crate::error::{Code, Result, SqlError};
 use crate::graph::adjacency::{Direction, Step};
-use crate::index::{ColumnComparison, Entries, Key, Probe};
+use crate::index::{ColumnComparison, Entries, Key, MOST_COUNTED, Probe};
 use crate::storage::RowId;
 use crate::value::{CompOp, Value, compare};
 
@@ -220,10 +220,6 @@ pub fn rows_of<T: Deref<Target = BLinkTree> + Send>(
         found.transpose()
     }))
 }
-
-/// \[DESIGN\] The most entries an estimate counts, as the btree's. Past
-/// them it is not cheap.
-const MOST_COUNTED: usize = 1_000;
 
 impl AdjacencyIndex {
     /// `estimate`. It is a vertex's degree for an equality of its source,

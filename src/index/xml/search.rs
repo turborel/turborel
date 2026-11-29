@@ -26,7 +26,7 @@ use super::probe::XmlProbe;
 use super::{Held, Method, VALUE_PREFIX_BYTES, XmlIndex};
 use crate::engine::tree::{Direction, Scan, scan_of};
 use crate::error::{Code, Result, SqlError};
-use crate::index::RowIds;
+use crate::index::{MOST_COUNTED, RowIds};
 use crate::spill::map::SpillMap;
 use crate::spill::{DEFAULT_SPILL_BATCH, ListSpace, WORK_FLOOR};
 use crate::storage::RowId;
@@ -35,9 +35,6 @@ use crate::sync::lock_builtin;
 /// \[DESIGN\] The bytes of the rows a lookup has given, held to give each
 /// once, before they spill. It is an operator's own, by default.
 const ONCE_BYTES: usize = WORK_FLOOR;
-/// \[DESIGN\] The most entries a cost counts. Past them it is not cheap,
-/// as for a B-link tree's estimate (`index/blink.rs`).
-const MOST_COUNTED: usize = 1_000;
 /// \[DESIGN\] The most paths whose match a lookup remembers at once, so it
 /// matches each once while memory holds them, and forgets them past it.
 const MOST_REMEMBERED: usize = 4_096;
