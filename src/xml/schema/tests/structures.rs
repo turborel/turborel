@@ -2,6 +2,7 @@
 //! component and representation constraints they are checked against.
 //! Several schemas are the examples of [Schema1 §3] themselves.
 
+use std::fmt::Write;
 use std::sync::Arc;
 
 use super::super::*;
@@ -224,12 +225,12 @@ fn circular_definitions_are_refused() {
 /// the next, and `g{n}` of one element: `g0` unfolds to `2^(n+1) - 1`
 /// groups.
 fn shared_groups(n: usize) -> String {
-    let groups: String = (0..n)
-        .map(|i| {
-            let next = i.saturating_add(1);
-            format!(r#"<xs:group name="g{i}"><xs:sequence><xs:group ref="g{next}"/><xs:group ref="g{next}"/></xs:sequence></xs:group>"#)
-        })
-        .collect();
+    let mut groups = String::new();
+    for i in 0..n {
+        let next = i.saturating_add(1);
+        write!(groups, r#"<xs:group name="g{i}"><xs:sequence><xs:group ref="g{next}"/><xs:group ref="g{next}"/></xs:sequence></xs:group>"#)
+            .unwrap();
+    }
     format!(r#"{groups}<xs:group name="g{n}"><xs:sequence><xs:element name="e"/></xs:sequence></xs:group>"#)
 }
 
@@ -429,8 +430,8 @@ fn the_xpath_subset_parses() {
     assert_eq!(xpath::parse("attribute::x", true, &scope).unwrap()[0].attribute, Some(NameTest::Name(Expanded::new(None, "x"))));
     // Each bad expression, and whether it is read as a field.
     let bad = [("@x", false), ("a/@x/b", true), ("../a", false), ("a[1]", false), ("q:a", false), ("//a", false), ("", false)];
-    for (text, field) in bad {
-        assert!(xpath::parse(text, field, &scope).is_none(), "{text}");
+    for (text, as_field) in bad {
+        assert!(xpath::parse(text, as_field, &scope).is_none(), "{text}");
     }
 }
 

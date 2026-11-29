@@ -212,12 +212,12 @@ fn final_prevents_derivation() {
 fn final_list_or_union_allows_restriction() {
     let list = r#"<xs:simpleType name="l" final="list"><xs:list itemType="xs:int"/></xs:simpleType>
         <xs:simpleType name="t"><xs:restriction base="l"><xs:length value="2"/></xs:restriction></xs:simpleType>"#;
-    let s = schema(list).unwrap();
-    assert!(valid_for(&s, "t", "1 2") && !valid_for(&s, "t", "1"));
+    let listed = schema(list).unwrap();
+    assert!(valid_for(&listed, "t", "1 2") && !valid_for(&listed, "t", "1"));
     let union = r#"<xs:simpleType name="u" final="union"><xs:union memberTypes="xs:int xs:date"/></xs:simpleType>
         <xs:simpleType name="v"><xs:restriction base="u"><xs:pattern value="[0-9]+"/></xs:restriction></xs:simpleType>"#;
-    let s = schema(union).unwrap();
-    assert!(valid_for(&s, "v", "12") && !valid_for(&s, "v", "2001-01-01"));
+    let unioned = schema(union).unwrap();
+    assert!(valid_for(&unioned, "v", "12") && !valid_for(&unioned, "v", "2001-01-01"));
 }
 
 /// Verifies: [EXTENSION] [Schema1 §3.14.6 st-props-correct.2] [Schema1
