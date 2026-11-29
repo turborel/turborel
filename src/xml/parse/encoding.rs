@@ -85,6 +85,11 @@ pub(super) fn decode(bytes: &[u8]) -> Result<String, String> {
         UTF_8 => utf8(bytes),
         ISO_8859_1 => Ok(bytes.iter().map(|&b| char::from(b)).collect()),
         US_ASCII => ascii(bytes),
+        // Read, but not from octets of an 8-bit encoding, which a text in
+        // one of them would not begin with.
+        UTF_16 | UTF_16BE | UTF_16LE => Err(format!(
+            "the binary string begins in an 8-bit encoding and declares the encoding '{name}', which its octets are not in [XML §4.3.3]"
+        )),
         _ => Err(unread(name)),
     }
 }
