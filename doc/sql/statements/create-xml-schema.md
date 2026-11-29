@@ -128,7 +128,7 @@ registered XML Schema is of the namespace LOST imports, so its type
 
 ## STANDARD
 
-An extension. ISO/IEC 9075-14 §4.2.6 leaves how an XML Schema is
+An extension. ISO/IEC 9075-14:2006 draft §4.2.6 leaves how an XML Schema is
 registered to the implementation, and this statement is Turborel's. The
 registered XML Schema name is §5.2's. See
 [CONFORMANCE.md](../../../CONFORMANCE.md#sqlxml).
