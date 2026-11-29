@@ -27,9 +27,6 @@ const ROW: &str = "ROW";
 const NAME: &str = "NAME";
 /// Of `<copy descriptor options>`.
 const DATA: &str = "DATA";
-/// The most tokens a `<fetch orientation>` and FROM take before the
-/// cursor's name. They are ABSOLUTE, a value and FROM.
-const ORIENTATION_TOKENS: usize = 3;
 
 /// Whether `name` is a `<PTF descriptor name>` or `<PTF cursor name>`.
 fn of_ptf(name: &ExtendedName) -> bool {
@@ -109,16 +106,28 @@ impl Parser {
     }
 
     /// Whether a `<dynamic fetch statement>` of a `<PTF cursor name>` is
-    /// next. It is if FETCH is, then within a `<fetch orientation>` and FROM,
-    /// PTF and what begins its name.
+    /// next. It is if FETCH is, then PTF and what begins its name, either at
+    /// once or after the FROM that ends a `<fetch orientation>`. The value of
+    /// an orientation may take any number of tokens, as -1 or a host
+    /// parameter does, so FROM is sought up to INTO or the statement's end.
     pub(in crate::parser) fn at_ptf_fetch(&self) -> bool {
         if !self.is_kw(kw::FETCH) {
             return false;
         }
-        (1..=ORIENTATION_TOKENS.saturating_add(1)).any(|n| {
-            matches!(self.peek_at(n), Tok::Identifier(w) if w == PTF)
-                && matches!(self.peek_at(n.saturating_add(1)), Tok::Identifier(_) | Tok::CharacterString(_) | Tok::Delimiter(delim::COLON))
-        })
+        let mut n = 1_usize;
+        while !self.ends_fetch_orientation(n) {
+            n = n.saturating_add(1);
+        }
+        let name = if *self.peek_at(n) == Tok::KeyWord(kw::FROM) { n.saturating_add(1) } else { 1 };
+        matches!(self.peek_at(name), Tok::Identifier(w) if w == PTF)
+            && matches!(self.peek_at(name.saturating_add(1)), Tok::Identifier(_) | Tok::CharacterString(_) | Tok::Delimiter(delim::COLON))
+    }
+
+    /// Whether the token `n` ahead ends the `<fetch orientation>` of a
+    /// FETCH, if it has one. FROM ends it, and INTO or the statement's end
+    /// shows there is none.
+    fn ends_fetch_orientation(&self, n: usize) -> bool {
+        matches!(self.peek_at(n), Tok::KeyWord(kw::FROM) | Tok::KeyWord(kw::INTO) | Tok::Delimiter(delim::SEMICOLON) | Tok::End)
     }
 
     /// Whether a `<copy descriptor statement>` begins here.

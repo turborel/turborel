@@ -512,3 +512,24 @@ fn designator_refusals_10_6() {
     assert_eq!(statement("DROP SPECIFIC FUNCTION F (INT) CASCADE").unwrap_err().code, Code::Syntax);
     assert_eq!(statement("DROP SPECIFIC F CASCADE").unwrap_err().code, Code::Syntax);
 }
+
+/// Verifies: [ISO/IEC 9075-2:2023 §14.5, §20.20] A FETCH is of a PTF
+/// cursor if PTF begins its cursor's name, whatever number of tokens the
+/// value of its `<fetch orientation>` takes. A regression test, as a name
+/// more than four tokens after FETCH, after ABSOLUTE -1 FROM or RELATIVE :N
+/// FROM, was once not seen.
+#[test]
+fn a_ptf_fetch_is_seen_after_any_orientation_20_20() {
+    let seen = |text: &str| Parser::new(text).unwrap_or_else(|e| panic!("{text}: {e:?}")).at_ptf_fetch();
+    for text in [
+        "FETCH PTF CU INTO K",
+        "FETCH FROM PTF CU INTO K",
+        "FETCH ABSOLUTE -1 FROM PTF CU INTO K",
+        "FETCH RELATIVE :N FROM PTF 'CU' INTO K",
+    ] {
+        assert!(seen(text), "{text}");
+    }
+    for text in ["FETCH CU INTO K", "FETCH NEXT FROM CU INTO K", "FETCH ABSOLUTE -1 FROM CU INTO PTF", "OPEN PTF CU"] {
+        assert!(!seen(text), "{text}");
+    }
+}
