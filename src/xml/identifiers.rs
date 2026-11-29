@@ -23,10 +23,24 @@ pub enum Escape {
     Full,
 }
 
+/// [§9.1 GR4e ii] The last code of the Basic Multilingual Plane.
+const LAST_BMP: u32 = 0xFFFF;
+/// The hexits of an escape within it.
+const BMP_HEXITS: usize = 4;
+/// The hexits of one beyond it.
+const WIDE_HEXITS: usize = 6;
+/// The characters of an escape around its hexits, `_x` and `_`.
+const ESCAPE_MARKS: usize = 3;
+/// The base of hexits.
+const HEX: u32 = 16;
+/// [§9.1 GR4d] What a fully escaped name may not begin with, in any case.
+const XML: &str = "xml";
+
 /// The escape of the character of code `code` [§9.1 GR4e ii], of four
 /// uppercase hexits within the Basic Multilingual Plane, else of six.
 fn escaped(code: u32) -> String {
-    if code <= 0xFFFF { format!("_x{code:04X}_") } else { format!("_x{code:06X}_") }
+    let width = if code <= LAST_BMP { BMP_HEXITS } else { WIDE_HEXITS };
+    format!("_x{code:0width$X}_")
 }
 
 /// [§9.1] The XML Name the SQL identifier `identifier` maps to, by the
@@ -34,7 +48,7 @@ fn escaped(code: u32) -> String {
 #[must_use]
 pub fn name_of(identifier: &str, variant: Escape) -> String {
     let chars: Vec<char> = identifier.chars().collect();
-    let leading_xml = chars.len() >= 3 && chars.iter().take(3).collect::<String>().eq_ignore_ascii_case("xml");
+    let leading_xml = chars.len() >= XML.len() && chars.iter().take(XML.len()).collect::<String>().eq_ignore_ascii_case(XML);
     let mut name = String::new();
     for (i, &c) in chars.iter().enumerate() {
         let next = chars.get(i.saturating_add(1)).copied();
@@ -73,13 +87,13 @@ pub fn name_of_parts(parts: &[&str]) -> String {
 /// hexits then `_`, stands for, if it is one of an assigned character
 /// [§9.3 GR2a i, GR2b i], and how many characters the escape is.
 fn unescaped(rest: &[char], digits: usize, table: &Table) -> Option<(char, usize)> {
-    let width = digits.checked_add(3)?;
+    let width = digits.checked_add(ESCAPE_MARKS)?;
     let escape = rest.get(..width)?;
     let [first, second, hexits @ .., last] = escape else { return None };
     if *first != '_' || *second != 'x' || *last != '_' || !hexits.iter().all(char::is_ascii_hexdigit) {
         return None;
     }
-    let code = u32::from_str_radix(&hexits.iter().collect::<String>(), 16).ok()?;
+    let code = u32::from_str_radix(&hexits.iter().collect::<String>(), HEX).ok()?;
     let c = char::from_u32(code)?;
     table.assigned(c).then_some((c, width))
 }
@@ -102,7 +116,7 @@ pub fn identifier_of(name: &str) -> Result<String> {
     let mut at = 0_usize;
     while let Some(&c) = chars.get(at) {
         let rest = chars.get(at..).unwrap_or_default();
-        let read = unescaped(rest, 4, &table).or_else(|| unescaped(rest, 6, &table));
+        let read = unescaped(rest, BMP_HEXITS, &table).or_else(|| unescaped(rest, WIDE_HEXITS, &table));
         let (character, width) = read.unwrap_or((c, 1));
         identifier.push(character);
         at = at.saturating_add(width);
