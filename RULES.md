@@ -4065,105 +4065,118 @@ its own crate. So does `turborel-jemalloc`, and the program's
 
 #### D59. Import is rows from a pluggable source, over a connection
 
-Operators load data from other systems, mostly CSV.
+Operators load data from other systems, mostly as CSV.
 `turborel_client::import` inserts a `Source`'s records into a table, and
-`--import` is one caller. `Source` lets any program import a format the
-client doesn't know. It holds one record at a time, which bounds memory.
-`import` is generic over it, with no `dyn` (R-SAFE-3). The built-in
-`Delimited` reads CSV per RFC 4180 §2 and tab-separated text, written in the
-tree (D3).
+`--import` is one caller. `Source` lets any program import a format that
+the client does not know. It holds one record at a time, which bounds
+memory. `import` is generic over it, with no `dyn` (R-SAFE-3). The
+built-in `Delimited` reads CSV as RFC 4180 §2 gives it, and
+tab-separated text. It is written in the tree (D3).
 
-Rows go through Prepare and Execute (D45) unchanged, one prepared INSERT with
-a `?` per column, so server casts and constraints apply to every row. The
-client assigns strings for character columns as INSERT does [ISO/IEC
-9075:1992 §13.8 GR4b iii, §9.2 GR3b, GR3e], so one too long is refused
-(22001) and isn't truncated with a warning as by CAST.
+Rows go through Prepare and Execute (D45) unchanged, as one prepared
+INSERT with a `?` for each column, so the server's casts and constraints
+apply to every row. The client assigns strings to character columns as
+INSERT does [ISO/IEC 9075:1992 §13.8 GR4b iii, §9.2 GR3b, GR3e]. So a
+string too long is refused (22001), not truncated with a warning as CAST
+would do.
 
-Import commits, so an active transaction is refused. It commits every batch,
-1000 rows by default, which bounds rollback. A refused row stops it and
-rolls back the batch, unless `--skip-bad-rows` is given. A lost connection,
-cancel or unreadable record always stops it.
-
----
+Import commits, so an active transaction is refused. It commits every
+batch, `DEFAULT_BATCH` (1000) rows by default, which bounds a rollback. A
+refused row stops the import and rolls back the batch, unless
+`--skip-bad-rows` is given. A lost connection, a cancel or a record that
+cannot be read always stops it.
 
 #### D72. Spatial pages use R-link split stamps and R* partitioning
 
 `engine::rtree::RTree` stores finite two-dimensional bounds and counted
-row identifiers in buffer-pool pages. Closed bounds retain their f64
-coordinates; touching edges and point bounds intersect. Geometry predicates
-must check the geometry after this candidate search. Rectangle containment
-does not implement the topological ST_Contains relationship.
+row identifiers in pages of the buffer pool. Closed bounds keep their f64
+coordinates. Touching edges and point bounds intersect. Geometry
+predicates must check the geometry after this search for candidates.
+Containment of rectangles does not implement the topological ST_Contains
+relationship.
 
-Subtree choice minimizes overlap enlargement above leaves and area
-enlargement higher up. Splits choose the axis by summed margins, then the
-distribution by overlap and area, after
+The choice of subtree minimizes the enlargement of overlap above the
+leaves, and the enlargement of area higher up. Splits choose the axis by
+summed margins, then the distribution by overlap and area, after
 [Beckmann et al., sections 4.1–4.2](https://sigmodrecord.org/publications/sigmodRecord/9006/pdfs/93605.98741.pdf).
-Costs share a coordinate scale so finite coordinates cannot produce NaN
-from overflowing area calculations. Stored bounds are never scaled.
+Costs share a scale of coordinates, so finite coordinates cannot make a
+NaN from an area that overflows. Stored bounds are never scaled.
 
-Readers use the expected-child-stamp protocol of
+Readers use the protocol of expected child stamps of
 [Kornacker and Banks, sections 3.1–3.2](https://www.vldb.org/conf/1995/P134.PDF).
-A split gives the new right sibling the old stamp and gives the old node
-a fresh stamp. A search follows siblings through the stamp it remembered
-from the parent. This finds entries moved by a split without also visiting
-a sibling already queued from the parent. A counter in the meta page
-supplies unique stamps, since freed pages are allocated again (D139).
-These stamps are internal structure metadata, independent of SQL
-sequences and transaction commit numbers.
 
-Writers enlarge ancestor bounds before inserting, and recheck split
-stamps under node locks. A full node splits before the new entry is added:
-the partition applies to its existing entries, rather than to an overflow
-including the proposed entry. Allocation or parent-posting failure then
-leaves the logical insertion absent (D19). Readers can traverse an
-unfinished split, and later writers finish posting it. The tree uses the
-database's shadowed checkpoints and logical row recovery (D25), with no
-additional physical write-ahead log.
+- A split gives the new right sibling the old stamp, and gives the old
+  node a fresh stamp.
+- A search follows siblings through the stamp it remembered from the
+  parent. So it finds the entries a split moved, without also visiting a
+  sibling already queued from the parent.
+- A counter in the meta page supplies unique stamps, since freed pages are
+  allocated again (D139).
 
-Forced reinsertion and deletion condensation are excluded. They move
-entries between unrelated branches, which split stamps cannot track for
-a scan already partway through the tree. Sparse nodes are instead
-copied into a new node and their pages freed by epochs (D139), so no
-entry moves under a scan. Benchmarks must include aged trees, not only
-fresh loads. The
-implementation is an R-link tree with R* heuristics, not the complete
-R*-tree insertion algorithm. Node and metadata formats are versioned
-independently and reject unknown versions.
+These stamps are metadata of the structure, apart from SQL sequences and
+the numbers of transaction commits.
 
-Nearest-neighbour traversal expands the branch with the lowest distance
-bound next. Each arithmetic step of a branch bound rounds downward, so
-rounding cannot hide a nearer entry. Leaf rectangle distances and row
-identifiers order the results; every branch tied at that distance is
-expanded first. The frontier keeps each expanded node's items as one run,
-a binary heap built in place in linear time in an arena all runs share,
-and orders the runs by their nearest remaining item; it gives the order a
-single heap of every item would. A node then costs one heap build and one
-push rather than a logarithmic push per entry, and a leaf's entries past
-the search's end are never sifted. Pushing every entry made the frontier
-the largest cost of a ten-nearest query. The frontier reserves memory
-before growing (D38), and
-dropping the iterator releases it. A new entry behind the distance already
-returned is omitted, as concurrent inserts are optional to an index scan.
-This ordering is exact for indexed rectangles and points. A geometry
-consumer must rerank candidates by exact geometry distance and continue
-until the remaining lower bound exceeds its kth exact distance.
+Writers enlarge the bounds of ancestors before inserting, and check split
+stamps again under node locks. A full node splits before the new entry is
+added. So the partition applies to its existing entries, not to an
+overflow that holds the proposed entry. A failure to allocate, or to post
+to the parent, then leaves the logical insertion absent (D19). Readers
+can traverse an unfinished split, and later writers finish posting it.
+The tree uses the database's shadowed checkpoints and logical recovery of
+rows (D25), with no physical write-ahead log of its own.
 
-The built-in `rtree` method accepts two approximate-numeric columns in
+Forced reinsertion and condensation on deletion are left out. They move
+entries between unrelated branches, which split stamps cannot track for a
+scan already partway through the tree. Sparse nodes are instead copied
+into a new node, and their pages are freed by epochs (D139), so no entry
+moves under a scan. Its benchmarks include aged trees, not only fresh
+loads. The implementation is an R-link tree with R* heuristics, not the
+whole insertion algorithm of the R*-tree. The formats of nodes and of
+metadata are versioned apart, and refuse unknown versions.
+
+A search of nearest neighbours expands next the branch with the lowest
+bound of distance. Each arithmetic step of a branch's bound rounds
+downward, so rounding cannot hide a nearer entry. The distances of leaf
+rectangles, and then row identifiers, order the results, and every branch
+tied at that distance is expanded first.
+
+The frontier keeps each expanded node's items as one run. A run is a
+binary heap built in place in linear time, in an arena that all runs
+share, and the runs are ordered by their nearest remaining item. That
+gives the order that a single heap of every item would. So a node costs
+one heap build and one push, rather than a logarithmic push for each
+entry, and a leaf's entries past the search's end are never sifted. The
+frontier reserves memory before growing (D38), and dropping the iterator
+releases it.
+
+A new entry behind the distance already returned is left out, since
+concurrent inserts are optional to an index scan. This order is exact for
+indexed rectangles and points. A consumer of geometries must rerank the
+candidates by exact geometric distance, and go on until the remaining
+lower bound exceeds its kth exact distance.
+
+The built-in `rtree` method accepts two approximate numeric columns in
 (X, Y) order, or four in (min X, min Y, max X, max Y) order. Coordinates
-must be finite and rectangle bounds ordered. The method keeps the complete
-coordinate key, checks SQL comparisons after candidate traversal and returns
-no SQL key order. As other ordinary indexes do, it omits keys containing
-NULL; NULLS NOT DISTINCT constraints are unsupported. The planner uses
-independent coordinate bounds only when omitted null keys cannot satisfy
-the query. Prepared probes replace each comparison value independently.
-Ordinary MVCC key checks and serializable predicate tracking apply. These
-are numeric index keys, not geometry types or SQL/MM routines.
+must be finite, and the bounds of a rectangle ordered.
+
+- The method keeps the whole key of coordinates, checks SQL comparisons
+  after the traversal of candidates, and gives no SQL order of keys.
+- As other ordinary indexes do, it leaves out keys that hold a NULL, and
+  constraints of NULLS NOT DISTINCT are not supported. The planner uses
+  independent bounds of coordinates only when the null keys left out
+  cannot satisfy the query.
+- Prepared probes replace each comparison value on its own.
+- The ordinary MVCC checks of keys and the tracking of serializable
+  predicates apply.
+
+These are numeric index keys, not geometry types or SQL/MM routines.
 
 Intersection joins traverse pairs of branches and prune disjoint bounds.
-They descend one side at a time and stream matching leaf pairs. Split
-chains partition each input independently, so the product of two moved
-groups is not visited twice. The pending pairs and two decoded leaf pages
-reserve memory (D38); result pairs are never collected in the index.
+They descend one side at a time and stream matching pairs of leaves.
+Split chains partition each input on its own, so the product of two moved
+groups is not visited twice. The pending pairs, and two decoded leaf
+pages, reserve memory (D38). The index never collects the pairs of the
+result.
 
 #### D85. Geometry values start with XY representations through SqlType
 
