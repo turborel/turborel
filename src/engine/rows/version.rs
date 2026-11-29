@@ -41,6 +41,16 @@ pub(super) enum Maker {
     Open(TxId),
 }
 
+impl Maker {
+    /// The committed flag and the stamp a version of this maker holds.
+    fn stamped(self) -> (u8, u64) {
+        match self {
+            Maker::Committed(at) => (COMMITTED, at),
+            Maker::Open(tx) => (0, tx),
+        }
+    }
+}
+
 /// A version, read in place.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Version<'a> {
@@ -86,10 +96,7 @@ impl<'a> Version<'a> {
 
     /// Its bytes.
     pub(super) fn encode(&self) -> Vec<u8> {
-        let (committed, stamp) = match self.maker {
-            Maker::Committed(at) => (COMMITTED, at),
-            Maker::Open(tx) => (0, tx),
-        };
+        let (committed, stamp) = self.maker.stamped();
         let flags = committed | if self.deleted { DELETED } else { 0 } | if self.older.is_some() { OLDER } else { 0 };
         let mut out = Vec::with_capacity(OLDER_AT.saturating_add(WORD).saturating_add(self.record.len()));
         out.push(flags);
@@ -115,10 +122,7 @@ pub(super) const FRAMED: usize = 17;
 ///
 /// SQLCODE -916 if `framed` is shorter than `FRAMED`.
 pub(super) fn frame(framed: &mut [u8], (maker, older): (Maker, Option<Lsn>)) -> Result<&[u8]> {
-    let (committed, stamp) = match maker {
-        Maker::Committed(at) => (COMMITTED, at),
-        Maker::Open(tx) => (0, tx),
-    };
+    let (committed, stamp) = maker.stamped();
     let start = if older.is_some() { 0 } else { WORD };
     let header = framed.get_mut(start..FRAMED).ok_or_else(|| corrupt("its frame is too short"))?;
     let (flags, rest) = header.split_first_mut().ok_or_else(|| corrupt("its frame is too short"))?;

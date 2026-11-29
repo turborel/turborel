@@ -99,8 +99,7 @@ impl RowSplit {
         (range, asked): ((RowId, Option<RowId>), Vec<usize>),
         given: (&[usize], &[usize]),
     ) -> Batched {
-        let inside = |e: &&Arc<super::frozen::Entry>| e.summary.first >= range.0 && range.1.is_none_or(|end| e.summary.last < end);
-        let part = Arc::new(Directory::part(directory, directory.groups.iter().filter(inside).cloned().collect()));
+        let part = part_within(directory, range);
         let what = (asked, self.condition.clone());
         Batched::within(Arc::clone(&self.table), (self.reader, part), what, self.zones_within(range)).asked(given)
     }
@@ -141,6 +140,13 @@ impl RowSplit {
     }
 }
 
+/// The part of `directory` that holds its groups wholly within `range`, a
+/// morsel's row ids.
+fn part_within(directory: &Arc<Directory>, range: (RowId, Option<RowId>)) -> Arc<Directory> {
+    let inside = |e: &&Arc<super::frozen::Entry>| e.summary.first >= range.0 && range.1.is_none_or(|end| e.summary.last < end);
+    Arc::new(Directory::part(directory, directory.groups.iter().filter(inside).cloned().collect()))
+}
+
 impl Split for RowSplit {
     fn morsels(&self) -> usize {
         self.cuts.len().saturating_add(1)
@@ -149,9 +155,7 @@ impl Split for RowSplit {
     fn morsel(&self, n: usize) -> Rows {
         let Some(range) = self.range(n) else { return Box::new(std::iter::empty()) };
         let Some(directory) = &self.directory else { return self.tree_rows(range) };
-        let inside = |e: &&Arc<super::frozen::Entry>| e.summary.first >= range.0 && range.1.is_none_or(|end| e.summary.last < end);
-        let groups = directory.groups.iter().filter(inside).cloned().collect();
-        let part = Arc::new(Directory::part(directory, groups));
+        let part = part_within(directory, range);
         let what = (self.columns.clone(), self.condition.clone());
         Box::new(Merged::within(Arc::clone(&self.table), (Merging::Seen(self.reader), part), what, range))
     }

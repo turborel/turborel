@@ -38,7 +38,7 @@ pub(super) fn locator_of(meta: PageId, durable: u64) -> Vec<u8> {
 
 /// The meta page and durable position of a locator.
 pub(super) fn parse_locator(locator: &[u8]) -> Option<(PageId, u64)> {
-    let (meta, durable) = locator.split_at_checked(8)?;
+    let (meta, durable) = locator.split_at_checked(WORD)?;
     Some((PageId(u64::from_le_bytes(meta.try_into().ok()?)), u64::from_le_bytes(durable.try_into().ok()?)))
 }
 

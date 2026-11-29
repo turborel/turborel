@@ -46,13 +46,10 @@ impl RowTable {
                 add_column(&mut held, (&group, column), (&pages, page))?;
             }
         }
-        if !by_column {
-            return Some(TableSizes {
-                bytes: within(frozen.checked_add(self.tree.pages().ok()?.checked_mul(page)?))?,
-                ..TableSizes::default()
-            });
-        }
         let bytes = within(frozen.checked_add(self.tree.pages().ok()?.checked_mul(page)?))?;
+        if !by_column {
+            return Some(TableSizes { bytes, ..TableSizes::default() });
+        }
         let in_tree = u64::try_from(self.row_count()).ok()?.saturating_sub(directory.rows());
         let mut columns: Vec<ColumnSizes> = held.into_values().collect();
         if in_tree > 0 {
