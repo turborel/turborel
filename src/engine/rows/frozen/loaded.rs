@@ -10,15 +10,17 @@
 //! segment of the table's again, wherever it lands, as its pages are
 //! numbered within its extent, and put in the directory committed.
 
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use super::super::RowTable;
 use super::super::options::Columns;
-use super::extents::{SEGMENT_BYTES, Segment};
+use super::extents::{Extents, SEGMENT_BYTES, Segment};
 use super::records::Batch;
 use crate::disk::block::{BlockFile, BlockOptions};
 use crate::disk::block::{DEFAULT_MAX_BLOCK, HEADER_LEN};
+use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::encoding::Pipeline;
 use crate::disk::memory::MemoryFileSystem;
 use crate::disk::pager::PageId;
@@ -146,11 +148,16 @@ impl RowTable {
     /// its header at `header`. They are read from the extent held in memory
     /// a while.
     fn held_rows(&self, extent: &[u8], hash: Arc<dyn HashFunction>, header: PageId) -> Result<(Vec<RowId>, Vec<crate::storage::Row>)> {
-        let fs = MemoryFileSystem::new();
-        let path = std::path::Path::new("/extent");
-        let blocks = Arc::new(BlockFile::create(&fs, path, hash, Pipeline::none(), BlockOptions::default())?);
-        let base = blocks.append_frames(extent)?.0;
-        let held = Pages { file: self.pool.add_held_blocks(&blocks), base, ..self.group_pages()? };
+        let held = self.frozen.extents.take_held(&self.pool, hash, extent.len())?;
+        let read = self.rows_held_in(&held, extent, header);
+        self.frozen.extents.give_held(held);
+        read
+    }
+
+    /// As `held_rows`, `extent` appended to `held`.
+    fn rows_held_in(&self, held: &Held, extent: &[u8], header: PageId) -> Result<(Vec<RowId>, Vec<crate::storage::Row>)> {
+        let base = held.blocks.append_frames(extent)?.0;
+        let held = Pages { file: held.file, base, ..self.group_pages()? };
         let types = self.format.types();
         let group = group::read(&held, header, types, None)?;
         let ids = group.row_ids(&held)?;
@@ -173,6 +180,52 @@ impl RowTable {
         let pages = Pages { file: segment.file, base, ..self.group_pages()? };
         let group = group::read(&pages, header, self.format.types(), None)?;
         Ok(Summary { extent: Some(Placed { segment: segment.n, base, length }), ..Summary::of(&group, header)? })
+    }
+}
+
+/// \[DESIGN\] The path of the file in memory a table reads its loads'
+/// extents back from. It is the only file of its file system.
+const HELD_PATH: &str = "/extent";
+
+/// \[DESIGN\] A file in memory that the extents of loads' log records are
+/// appended to, so their groups can be read through the pool. A file takes
+/// a slot of the pool that is never given back (RULES.md D805). So a table
+/// keeps one and appends each extent past the last, and the pool never
+/// reads a block of it that it read before. A new one is made for an
+/// extent of another checksum, for one that would take it past
+/// `DEFAULT_MAX_BLOCK` bytes, and while another reader holds it. So what
+/// it holds stays within one log block.
+pub(in crate::engine::rows) struct Held {
+    blocks: Arc<BlockFile>,
+    /// Its number in the pool.
+    file: FileId,
+}
+
+impl Extents {
+    /// The table's file of extents read back, taken for an extent of
+    /// `bytes` checksummed with `hash`. It is the one kept if it has room
+    /// and the same checksum, else a new one registered with `pool`.
+    ///
+    /// # Errors
+    ///
+    /// As `BlockFile::create`.
+    pub(in crate::engine::rows) fn take_held(&self, pool: &BufferPool, hash: Arc<dyn HashFunction>, bytes: usize) -> Result<Held> {
+        let kept = lock_builtin(&self.held).take();
+        let bytes = u64::try_from(bytes).unwrap_or(u64::MAX);
+        let most = u64::from(DEFAULT_MAX_BLOCK);
+        let room = |h: &Held| h.blocks.hash_id() == hash.id() && h.blocks.end().0.saturating_add(bytes) <= most;
+        if let Some(held) = kept.filter(room) {
+            return Ok(held);
+        }
+        let fs = MemoryFileSystem::new();
+        let blocks = Arc::new(BlockFile::create(&fs, Path::new(HELD_PATH), hash, Pipeline::none(), BlockOptions::default())?);
+        let file = pool.add_held_blocks(&blocks);
+        Ok(Held { blocks, file })
+    }
+
+    /// Keeps `held` for the next extent read back.
+    pub(in crate::engine::rows) fn give_held(&self, held: Held) {
+        *lock_builtin(&self.held) = Some(held);
     }
 }
 

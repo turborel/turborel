@@ -188,6 +188,8 @@ pub(in crate::engine::rows) struct Extents {
     /// The database's work areas, whose budget a group in memory is
     /// charged to until it is written and logged (RULES.md D1149).
     work: OnceLock<Work>,
+    /// The file its loads' extents are read back from (`loaded.rs`).
+    pub(super) held: Mutex<Option<super::loaded::Held>>,
 }
 
 /// The work areas of a store, once it is attached.

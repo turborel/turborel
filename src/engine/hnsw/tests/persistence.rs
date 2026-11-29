@@ -105,7 +105,7 @@ fn hnsw_load_builds_and_saves() {
     assert_eq!(reopened(&hnsw, &budget, None).err().map(|e| e.code), Some(Code::Corrupt), "opened with another quantizer");
 }
 
-/// Verifies: [DESIGN] The image is compact. Neighbour lists as varint gaps
+/// Verifies: [DESIGN] The image is compact. Neighbour lists as zigzag steps
 /// take fewer bytes than fixed four-byte ids would.
 #[test]
 fn hnsw_image_lists_are_compressed() {

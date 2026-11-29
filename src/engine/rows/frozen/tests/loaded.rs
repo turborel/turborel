@@ -3,6 +3,7 @@
 //! and its extent is the one of the same rows given as rows.
 
 use super::*;
+use crate::disk::block::{BlockFile, BlockOptions};
 use crate::engine::rows::SegmentPlace;
 use crate::engine::rows::options::LoadTo;
 use crate::storage::lanes::Records;
@@ -135,4 +136,32 @@ fn a_loaded_group_is_written_again_to_the_tables_pages() {
     all.sort_by_key(|(id, _)| *id);
     let expected: Vec<String> = (0..2000).map(|n| format!("{:?}", if n < 1500 { tied(-1) } else { tied(n) })).collect();
     assert_eq!(all.iter().map(|(_, r)| format!("{r:?}")).collect::<Vec<_>>(), expected);
+}
+
+/// The number the pool gives the next file registered with it.
+fn next_file(table: &RowTable) -> u32 {
+    let hash = Arc::new(Crc::new(CRC32_ISCSI).unwrap());
+    let (fs, path) = (MemoryFileSystem::new(), std::path::Path::new("/probe"));
+    let blocks = Arc::new(BlockFile::create(&fs, path, hash, Pipeline::none(), BlockOptions::default()).unwrap());
+    table.pool.add_held_blocks(&blocks).0
+}
+
+/// Verifies: [DESIGN] RULES.md D1235, D805, R-TEST-7, a load's extent read
+/// back. Its rows are read back as often as asked, each time the same, and
+/// the reads share one file of the pool, whose files are never given back.
+/// Before the fix each read registered a file of its own, so a standby
+/// replaying loads used up the pool's files.
+#[test]
+fn a_loads_extent_read_back_takes_one_file_of_the_pool() {
+    let rows: Vec<Row> = (0..200).map(tied).collect();
+    let (table, made) = loaded(&rows, (false, false, true));
+    let extent = made.extent.unwrap();
+    let read_back = table.rows_of_extent(&extent).unwrap();
+    assert_eq!(read_back.len(), rows.len(), "every row read back");
+    let first = format!("{read_back:?}");
+    let before = next_file(&table);
+    for _ in 0..50 {
+        assert_eq!(format!("{:?}", table.rows_of_extent(&extent).unwrap()), first, "read back alike");
+    }
+    assert_eq!(next_file(&table), before.checked_add(1).unwrap(), "no file registered but the probe");
 }
