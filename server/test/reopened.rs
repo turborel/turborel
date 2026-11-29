@@ -7,6 +7,7 @@
 //! ChangeUser's are tested alike, each driven message by message, so the
 //! reopen falls where the test puts it.
 
+use std::io::Write;
 use std::num::NonZeroU32;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -315,5 +316,39 @@ fn a_change_user_taken_while_the_database_is_opened_again_is_rejected() {
     reopening.join().unwrap();
     let Some(Reply::Error(rejected)) = reply else { panic!("taken while opened again: {reply:?}") };
     assert_eq!(state(&rejected), ("08004", -919), "{}", rejected.message);
+    assert!(raw.receive().is_none(), "closed after");
+}
+
+/// The Query of `VALUES 1`, its own transaction.
+fn values() -> Request {
+    Request::Query { sql: "VALUES 1".into(), ends: true, attributes: vec![], multi: false }
+}
+
+/// Verifies: [DESIGN] RULES.md D1413, D767. A session whose database,
+/// following, is opened again in place while its connection's home waits
+/// for its next request ends with its connection. That request is refused
+/// as a connection lost (SQLSTATE 08006), and the connection is closed
+/// after, whether the home or the connection's task reads it. Regression
+/// test (R-TEST-7). The home ran it on the session of the database's
+/// earlier service, and the connection stayed open, each statement after
+/// failing alike.
+#[test]
+fn a_session_at_home_across_a_reopen_ends_its_connection() {
+    let (db, server) = following();
+    let mut raw = server.raw();
+    raw.0.set_read_timeout(Some(HELD)).unwrap();
+    raw.hello("X");
+    raw.send(&values());
+    // Its replies are read to its Complete, so its home waits for the next.
+    let read = std::iter::from_fn(|| raw.receive()).take_while(|r| !matches!(r, Reply::Complete(_))).count();
+    assert!(read > 0, "its rows came");
+    reopened(&db);
+    raw.send(&values());
+    let Some(Reply::Error(lost)) = raw.receive() else { panic!("not refused") };
+    assert_eq!(state(&lost).0, "08006", "{}", lost.message);
+    let mut again = Vec::new();
+    values().encode(&mut again);
+    // Written to a connection the server may have closed already.
+    let _ = raw.0.write_all(&again);
     assert!(raw.receive().is_none(), "closed after");
 }

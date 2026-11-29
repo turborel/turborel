@@ -221,8 +221,8 @@ impl Lent {
     /// The client's next request, as `Wire::arrived` finds it. Work taken
     /// has its wait for a worker measured from now (`Held::arrived`).
     fn taken(&mut self, running: &Running) -> Arrived<Work> {
-        let granted = self.held.granted;
-        let arrived = self.wire.arrived(|request| super::next::work_of(request, granted).filter(|_| running.still()));
+        let (granted, session) = (self.held.granted, &self.held.session);
+        let arrived = self.wire.arrived(|request| super::next::work_of(request, granted).filter(|_| running.still(session)));
         if let Arrived::Taken(_) = arrived {
             self.held.arrived();
         }
@@ -360,17 +360,20 @@ impl Running {
         self.homed = homed;
     }
 
-    /// Whether the connection is still served, as the task asks before
-    /// each request it reads. The server must take statements, its
-    /// operator must not have ended it, and its user, if it is a user's,
-    /// must not be dropped (RULES.md D43).
-    fn still(&self) -> bool {
+    /// Whether the connection, of `session`, is still served, as the task
+    /// asks before each request it reads. The server must take statements,
+    /// and its operator must not have ended it. Its database must not have
+    /// been opened again under `session` (RULES.md D1413). Its user, if it
+    /// is a user's, must not be dropped (RULES.md D43). A request it is not
+    /// still served for is left to the task, which ends the connection.
+    fn still(&self, session: &Session) -> bool {
         let db = self.services.database();
         // The watch's guard is dropped before the database is asked, so an
         // operator ending the connection never waits on that call (R-ERR-4).
         let ended = *self.ended.borrow();
         self.services.is_serving()
             && !ended
+            && session.check_service().is_ok()
             && self.user.as_deref().is_none_or(|name| self.user_seen.is(db.publications(), || db.is_user(name).unwrap_or(false)))
     }
 
