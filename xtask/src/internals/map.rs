@@ -197,7 +197,7 @@ mod tests {
         assert_eq!(rows.len(), 3);
         assert_eq!(rows[2].kind, Kind::Item);
         assert_eq!(rows[2].note, "the change adds a provided method");
-        assert!(order(&rows).is_empty());
+        assert_eq!(order(&rows), Vec::<String>::new());
         assert_eq!(render(&rows), text);
         assert_eq!(parse(&map("")).unwrap(), Vec::new());
     }

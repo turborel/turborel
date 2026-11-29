@@ -355,6 +355,6 @@ mod tests {
                        See `a: b` and [the log](https://example.org/a:b \"t: x\").\n[ref]: https://example.org/x\n\
                        A log is used to recover (D25, §8.6). It keeps 3 copies, and R-DOC-10 holds. Knowledge was not lost.\n";
         assert_eq!(style(chapter), vec!["line 12 has `was`, a word of history; state the design as it stands".to_owned()]);
-        assert!(style("It keeps 3 copies of 2 logs, in Volume 2.\n").is_empty());
+        assert_eq!(style("It keeps 3 copies of 2 logs, in Volume 2.\n"), Vec::<String>::new());
     }
 }
