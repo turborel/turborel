@@ -15,6 +15,18 @@ use crate::disk::io::Durability;
 use crate::error::Result;
 use crate::sync::lock_builtin;
 
+/// A record made durable by `Pager::record`. A failed cut after it leaves
+/// it current, so its trunk pages are known and the next record goes to
+/// the other slot.
+struct Recorded {
+    /// The meta slot written.
+    meta: Meta,
+    /// The trunk pages the record names.
+    trunk: Vec<Extent>,
+    /// Whether the free pages at the end of the file were cut off.
+    cut: Result<()>,
+}
+
 impl Pager {
     /// Makes the pages written durable as `durability` says, and records
     /// the free list. The list goes on new trunk pages, then into the meta
@@ -25,7 +37,8 @@ impl Pager {
     /// # Errors
     ///
     /// SQLCODE -915 if a write or sync fails. The previous record then
-    /// stays current.
+    /// stays current. SQLCODE -915 too if only the cut fails. The new record
+    /// is then current, and the pages past the cut stay free.
     pub fn sync(&self, durability: Durability) -> Result<()> {
         let (sequence, old_trunk) = {
             let mut s = lock_builtin(&self.sync_state);
@@ -39,9 +52,9 @@ impl Pager {
         let mut s = lock_builtin(&self.sync_state);
         s.running = false;
         let recorded = matches!(outcome, Ok(Some(_)));
-        if let Ok(Some((meta, trunk))) = &outcome {
-            s.sequence = meta.sequence;
-            s.trunk.clone_from(trunk);
+        if let Ok(Some(done)) = &outcome {
+            s.sequence = done.meta.sequence;
+            s.trunk.clone_from(&done.trunk);
         }
         drop(s);
         self.synced.notify_all();
@@ -55,7 +68,7 @@ impl Pager {
             }
         }
         add(&self.counters.syncs, 1);
-        outcome.map(|_| ())
+        outcome?.map_or(Ok(()), |done| done.cut)
     }
 
     /// Syncs the pages written and, if the free list changed since it was
@@ -65,8 +78,10 @@ impl Pager {
     /// file grows only if none is free. The free run that ends the file is
     /// then set aside, recorded as cut, and cut once the record is durable,
     /// so the cut never takes a trunk page. The record lists `old_trunk` as
-    /// free, so freeing it afterwards changes nothing.
-    fn record(&self, sequence: u64, old_trunk: &[Extent], durability: Durability) -> Result<Option<(Meta, Vec<Extent>)>> {
+    /// free, so freeing it afterwards changes nothing. A cut that fails
+    /// after the record is durable is returned in the record, so the caller
+    /// still takes the record as current.
+    fn record(&self, sequence: u64, old_trunk: &[Extent], durability: Durability) -> Result<Option<Recorded>> {
         let per_trunk = self.body_size().saturating_sub(format::LIST_HEADER).checked_div(format::ENTRY).unwrap_or(1).max(1);
         let (trailing, pages, trunk, runs) = {
             let mut free = lock_builtin(&self.free);
@@ -98,10 +113,8 @@ impl Pager {
         });
         match written {
             Ok(meta) => {
-                if let Some(run) = trailing {
-                    self.cut(run)?;
-                }
-                Ok(Some((meta, trunk)))
+                let cut = trailing.map_or(Ok(()), |run| self.cut(run));
+                Ok(Some(Recorded { meta, trunk, cut }))
             }
             Err(e) => {
                 // Nothing refers to the new trunk pages, as in `write`.

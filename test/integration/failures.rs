@@ -124,6 +124,36 @@ fn a_failed_free_keeps_the_pages() {
     assert_eq!((pager.free_pages(), read(&pager, 1).unwrap()), (0, b"kept".to_vec()));
 }
 
+/// Verifies: [DESIGN] RULES.md D30, pager: when `sync` records the free
+/// list but cannot cut the free pages off the end of the file, it reports
+/// SQLCODE -915 and the new record is current. The next sync frees the
+/// trunk pages of that record, so no page is lost, and a reopened file has
+/// the free list of the last sync.
+///
+/// Regression test (R-TEST-7): the failed cut left the previous record
+/// current in memory. Its trunk pages were never freed, and the next sync
+/// wrote the slot that was already current.
+#[test]
+fn a_failed_cut_keeps_the_new_record() {
+    let scratch = Scratch::new("failures-page-cut");
+    let path = scratch.path("p");
+    let (fs, faults) = FaultyFs::with_faults();
+    let pager = pager(&*fs, &path);
+    pager.allocate(10);
+    pager.write(PageId(6), b"last kept").unwrap();
+    pager.sync(Durability::Data).unwrap();
+    let used = pager.page_count() - pager.free_pages();
+    pager.free(&[Extent { start: PageId(7), count: 3 }]).unwrap();
+    faults.inject(Rule::fail(Op::SetSize).times(1));
+    assert_eq!(pager.sync(Durability::Data).err().map(|e| e.code), Some(Code::Io));
+    pager.sync(Durability::Data).unwrap();
+    assert_eq!(pager.page_count() - pager.free_pages(), used - 3 + 1, "the pages freed less one trunk page");
+    let (reopened, recovery) = Pager::open(&*fs, &path, &[crc32c()], &[]).unwrap();
+    drop(reopened);
+    assert_eq!(recovery.free, pager.free_pages());
+    assert_eq!(faults.injected(), 1);
+}
+
 /// Verifies: [DESIGN] RULES.md D30, D56: a pager file, scratch or not, or a
 /// block file, whose header cannot be written, or that cannot be synced,
 /// is refused with SQLCODE -915 and removed, so it may be made again once
