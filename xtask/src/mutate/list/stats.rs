@@ -6,7 +6,7 @@
 use super::{Mutation, Package};
 
 /// The mutations of sampled statistics, in the order they run.
-pub const STATS: [Mutation; 17] = [
+pub const STATS: [Mutation; 16] = [
     Mutation {
         name: "stats-large-read-whole",
         package: Package::Core,

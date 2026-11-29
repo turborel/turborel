@@ -19,7 +19,7 @@ const FOUND: &str = "src/engine/rows/mvcc/found.rs";
 const KEPT_OF: &str = "engine::rows::mvcc::found::tests::bookkeeping_kept_is_of_its_transaction_and_table_while_open";
 
 /// The shared lines' mutations, in the order they run.
-pub const SHARED_LINES: [Mutation; 13] = [
+pub const SHARED_LINES: [Mutation; 12] = [
     Mutation {
         name: "alone-unaligned",
         package: Package::Core,
