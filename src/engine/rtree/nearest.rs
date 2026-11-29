@@ -257,6 +257,19 @@ pub(super) fn root_envelope(tree: &RTree, mut visit: Visit) -> Result<Option<Bou
     }
 }
 
+impl RTree {
+    /// The hull of every entry, its unfinished splits' too, or none of an
+    /// empty tree. Ancestors are enlarged before an entry is inserted, so
+    /// it holds each entry committed before the call (`root_envelope`).
+    ///
+    /// # Errors
+    ///
+    /// Storage errors or malformed links.
+    pub fn envelope(&self) -> Result<Option<Bounds>> {
+        root_envelope(self, self.root()?)
+    }
+}
+
 impl Iterator for Nearest {
     type Item = Result<(f64, Bounds, RowId)>;
 
