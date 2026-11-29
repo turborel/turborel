@@ -235,9 +235,54 @@ impl fmt::Display for SqlError {
 
 /// The tags that mark, in the source, what no standard governs.
 const TAGS: [&str; 2] = ["[DESIGN]", "[EXTENSION]"];
-/// The standards a citation may name.
-const STANDARDS: [&str; 5] =
-    ["X3.135-1986", "ISO/IEC 9075:1992", "ISO/IEC 9075-2:2023", "ISO/IEC 9075-4:2006 draft", "ISO/IEC 9075-14:2006 draft"];
+/// The standards a citation may name, as the source's messages name them.
+/// They are SQL's parts, SQL/MM's, Simple feature access, and the XML,
+/// XQuery and property graph texts the code follows. A citation names one
+/// whole, then a space or its end.
+const STANDARDS: [&str; 19] = [
+    "X3.135-1986",
+    "ISO/IEC 9075:1992",
+    "ISO/IEC 9075-2:2023",
+    "ISO/IEC 9075-4:2006 draft",
+    "ISO/IEC 9075-14:2006 draft",
+    "ISO/IEC 13249-2:2002",
+    "ISO/IEC 13249-3:2016",
+    "OGC 06-103r4",
+    "OGC 06-104r4",
+    "XML",
+    "Namespaces",
+    "Schema1",
+    "Schema2",
+    "XQuery",
+    "XQueryFO",
+    "XQueryDM",
+    "Serialization",
+    "GS",
+    "P1",
+];
+
+/// Whether `rule` cites one of `STANDARDS`.
+fn names_a_standard(rule: &str) -> bool {
+    STANDARDS.iter().any(|s| rule.strip_prefix(s).is_some_and(|after| after.is_empty() || after.starts_with(' ')))
+}
+
+/// What `text`, after an opening bracket, holds before the bracket that
+/// closes it, and what follows that. A citation may hold brackets of its
+/// own, as `[XML §4.1 [66]]` does.
+fn bracketed(text: &str) -> Option<(&str, &str)> {
+    let mut depth = 0_usize;
+    for (at, c) in text.char_indices() {
+        if c == '[' {
+            depth = depth.saturating_add(1);
+        } else if c == ']' {
+            if depth == 0 {
+                return Some((text.get(..at)?, text.get(at.saturating_add(1)..)?));
+            }
+            depth = depth.saturating_sub(1);
+        }
+    }
+    None
+}
 
 /// The rule a message as the source writes it cites first, and its text.
 /// Its leading tags are dropped, and a leading citation of a standard is
@@ -247,8 +292,7 @@ fn cited(message: &str) -> (Option<String>, String) {
     while let Some(rest) = TAGS.iter().find_map(|t| text.strip_prefix(t)) {
         text = rest.trim_start();
     }
-    let citation =
-        text.strip_prefix('[').and_then(|rest| rest.split_once(']')).filter(|(rule, _)| STANDARDS.iter().any(|s| rule.starts_with(s)));
+    let citation = text.strip_prefix('[').and_then(bracketed).filter(|(rule, _)| names_a_standard(rule));
     match citation {
         Some((rule, rest)) => (Some(rule.to_owned()), rest.trim_start().to_owned()),
         None => (None, text.to_owned()),
@@ -345,6 +389,38 @@ mod tests {
         let plain = SqlError::new(Code::Io, "[see below] the disk is full");
         assert_eq!((plain.rule, plain.msg.as_str()), (None, "[see below] the disk is full"));
         assert_eq!(e.described(), "column ID is ambiguous; qualify it [X3.135-1986 §5.7 SR3b]");
+    }
+
+    /// Verifies: [DESIGN] RULES.md R-ERR-2. Every standard the source's
+    /// messages cite is kept apart as the rule, SQL/MM's, Simple feature
+    /// access, and the XML, XQuery and property graph texts among them. A
+    /// citation holding brackets of its own is taken whole. A word that only
+    /// begins like a standard's name cites none. These citations were once
+    /// left in the message.
+    #[test]
+    fn every_standard_cited_is_kept_apart() {
+        for (message, rule) in [
+            ("[ISO/IEC 13249-2:2002 §6.4.2] every word is a stop word", "ISO/IEC 13249-2:2002 §6.4.2"),
+            ("[ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §20.3] no organization", "ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §20.3"),
+            ("[OGC 06-104r4 §7.2] no such geometry", "OGC 06-104r4 §7.2"),
+            ("[EXTENSION] [XML 1.1 §2.2] not a character", "XML 1.1 §2.2"),
+            ("[XML §4.1 [66]] not a character reference", "XML §4.1 [66]"),
+            ("[Namespaces 1.0 §3 [6]] not a name", "Namespaces 1.0 §3 [6]"),
+            ("[Schema1 §3.1.2] not a schema", "Schema1 §3.1.2"),
+            ("[Schema2 §4.1.5] not a list", "Schema2 §4.1.5"),
+            ("[XQuery §2.5.4.3] no annotation", "XQuery §2.5.4.3"),
+            ("[XQueryFO §7.6.1.1] no match", "XQueryFO §7.6.1.1"),
+            ("[XQueryDM §6.1] no node", "XQueryDM §6.1"),
+            ("[Serialization §5] not serialized", "Serialization §5"),
+            ("[GS §10.1] several graphs", "GS §10.1"),
+            ("[P1 §4.4] a bound below 1", "P1 §4.4"),
+        ] {
+            let e = SqlError::new(Code::Data, message);
+            assert_eq!(e.rule.as_deref(), Some(rule), "{message}");
+            assert!(!e.msg.starts_with('['), "{message}: {}", e.msg);
+        }
+        let near = SqlError::new(Code::Data, "[XMLTABLE] not a citation");
+        assert_eq!((near.rule, near.msg.as_str()), (None, "[XMLTABLE] not a citation"));
     }
 
     /// Verifies: [X3.135-1986 §3.3, §7.3 GR3b ii] every error sets a negative
