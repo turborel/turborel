@@ -10777,31 +10777,34 @@ use the same bag.
 
 #### D350. A row-store batch scan reads each entry in place under its leaf's latch, copying only what it cannot read there
 
-A batch scan of a row-store table copied each entry's key and value out
-of its leaf, then copied the record of the version it saw, three
-allocations a row, which cost more than the visibility checks and the
-latching together. Now the tree shows a visitor each entry of a leaf
+The tree shows a batch scan of a row-store table each entry of a leaf
 under the leaf's latch, borrowed (`Scan::visit`). The visitor parses the
 newest version where it lies and, if the reader sees it, gathers the
 columns asked for straight into the batch's vectors, or with no column
-only counts the row. What cannot be read under a latch is handed back
-copied and read after the latch is released, as every row was read
-before. That covers a version the reader does not see as stamped, whose
-older versions are in the undo store or whose maker is a commit stamped
-late, looked up under a lock not taken under a latch. It covers a sealed
-record, opened by a plug-in's encodings (R-ERR-4), and a record whose
-columns asked for are out of line on other pages. The scan goes on past
-an entry handed back, or a batch filled, from the same leaf, and a leaf
-read again after a split still leads right to every key past it (Lehman
-and Yao, §4). Rows keep their row id order, so results and their order
-do not change. A table that freezes rows reads its tree through its own
-path and is not changed.
+only counts the row. Copying each entry's key and value out of its leaf,
+and then the record of the version seen, would cost three allocations a
+row, more than the visibility checks and the latching together.
+
+What cannot be read under a latch is handed back copied and read after
+the latch is released. That covers these:
+
+- a version the reader does not see as stamped, whose older versions are
+  in the undo store, or whose maker is a commit stamped late, looked up
+  under a lock not taken under a latch;
+- a sealed record, opened by a plug-in's encodings (R-ERR-4);
+- a record whose columns asked for are out of line on other pages.
+
+The scan goes on past an entry handed back, or a batch filled, from the
+same leaf, and a leaf read again after a split still leads right to
+every key past it (Lehman and Yao, §4). Rows keep their row id order, so
+the results and their order are those of a scan that copies each row. A
+table that freezes rows reads its tree through its own path.
 
 #### D351. A bare COUNT(*) of a row-store table sums its settled zones' rows and reads the rest in place
 
 `TableStorage::count` gives counts of the rows a scan of the table with
-no condition would give the transaction, or none when the engine cannot
-count faster. Its default is none. The row store answers for a table
+no condition would give the transaction, or none when the engine has no
+quicker way to count. Its default is none. The row store answers for a table
 that freezes no row and holds no group. Under each zone's lock it reads
 the zone's flag of rows every reader sees (D34) and its rows together. A
 write clears the flag under that lock before its index entries, and a
@@ -10809,14 +10812,16 @@ sum up sets both, so a zone whose flag is set holds exactly those rows,
 committed at or before the horizon, none a deletion. The horizon is at or
 below every open snapshot, so every reader, at any isolation level,
 sees those rows and only those, and its own writes would have cleared
-the flag. Each such zone adds its rows. The ranges of every other zone
+the flag.
+
+Each such zone adds its rows. The ranges of every other zone
 and the ids past the last are read in place with no column (D350).
 Under SERIALIZABLE the read is noted as the whole table's, as a scan's
 with no condition is. Nothing is read or noted until the first count is
 asked for, so EXPLAIN can ask the storage whether it counts. A table
 that freezes rows is not counted by its zones, because a freeze takes
-out entries without a change of their zones, so their rows are no longer
-the tree's. D1180 counts it from its groups' directory instead. Zone
+out entries without a change of their zones, so their rows are not the
+tree's. D1180 counts it from its groups' directory instead. Zone
 flags stay in memory, so a table opened reads its rows until the
 maintenance thread settles its zones.
 
@@ -10825,15 +10830,21 @@ count rows, over a bare scan in no order, not located and unfiltered,
 the storage's counts in place of the scan's batches, each looked at for
 a cancel as a batch is. COUNT of a column declared NOT NULL is left to
 the scan, as a deferred constraint may let a transaction hold a null
-until it commits. EXPLAIN adds the line `-- counted by storage: <table>`
+until it commits.
+
+EXPLAIN adds the line `-- counted by storage: <table>`
 when a bare COUNT(*) at the top of the plan is counted so. The planner
 never runs such a count in parallel (D291), as the zone count is faster
-than any split of the table into morsels. Rejected: a
-stored row count per table, which is not any snapshot's; counts in the
-tree's nodes, which every insert must write and which are not any
-snapshot's either; zone flags kept on disk, which would need logging to
-stay right across a crash and which the maintenance thread rebuilds soon
-after a table opens.
+than any split of the table into morsels.
+
+Three other designs are rejected:
+
+- a stored row count per table, which is not any snapshot's;
+- counts in the tree's nodes, which every insert must write and which
+  are not any snapshot's either;
+- zone flags kept on disk, which would need logging to stay right across
+  a crash, and which the maintenance thread rebuilds soon after a table
+  opens.
 
 #### D352. A column chunk is decoded a block of 64 values at a time, and opened once for a group's runs
 
@@ -10846,17 +10857,16 @@ so every shift and mask is a constant the compiler unrolls. A frame's
 least is added as each value is read, wrapping, since a difference is
 below 2^64 and the value it gives was an integer of 64 bits. The values
 before the first whole block and after the last are read one at a time.
-The packed format, horizontal and from the least significant bit, is
-unchanged. A vertical layout interleaved for SIMD lanes would be a format
-change whose gain needs SIMD, and a later kernel can shuffle the
-horizontal one.
+The packed format is horizontal and from the least significant bit. A
+vertical layout interleaved for SIMD lanes would be another format whose
+gain needs SIMD, and a kernel can shuffle the horizontal one.
 
 A batch scan of the column store reads a group in runs of at most a
-vector of rows, and a compressed chunk holds many more. Each run used to
-reopen, unseal and parse every chunk it touched. The scan now keeps each
-chunk it opens, by its column and first row, as its bytes opened, its
+vector of rows, and a compressed chunk holds many more. So the scan
+keeps each chunk it opens, by its column and first row, as its bytes opened, its
 FSST table read, and a dictionary's entries made integers or text once.
-The runs after parse its few header bytes alone. Runs come in order, so
+The runs after parse its few header bytes alone, and no run opens,
+unseals and parses a chunk again. Runs come in order, so
 a chunk ended before the one asked for is let go then, a column keeps at
 most 64 chunks, and every chunk goes when the next group is taken up.
 What is held is about one run's chunks a column, so no work grant is
@@ -10867,45 +10877,53 @@ runs it covers, and a chunk's null bitmap is read a byte at a time.
 
 A chunk of approximate numbers as decimals keeps a pair of factors e and
 f, f at most e, and each value is n × 10^f × 10^-e, two multiplications
-by tabled powers, as the ALP paper decodes. A division by 10^e, as
-before, is correctly rounded but several times slower. The multiplication
+by tabled powers, as the ALP paper decodes (Afroozeh, Kuffó and Boncz,
+"ALP: Adaptive Lossless floating-Point Compression", SIGMOD 2024). A
+division by 10^e is correctly rounded but much slower. The
+multiplication
 is not always correctly rounded (3 × 0.1 is 0.30000000000000004), so the
 encoder keeps a value as a decimal only when those same two
 multiplications give it back bit for bit, and any other value is an
 exception kept as it is. A value read is therefore always the one
-written. The pair is the one of the first 64 values that leaves fewest
+written.
+
+The pair is the one of the first 64 values that leaves fewest
 exceptions, then takes fewest bits, then has the least e, then the least
 f. An n of magnitude below 2^51 becomes an f64 by adding it to the bits
 of 2^52 + 2^51 and subtracting that number, which is exact and
 branch-free.
 
-This changes the chunk's format and keeps its version, 1, as alpha
-allows. The new encoder sets bit 0x80 of the chunk's first byte, which is
-above every exponent, and writes f after it. A chunk without the bit was
-written before and is read by division, so an older file never reads
-wrongly and needs no migration.
+The encoder sets bit 0x80 of the chunk's first byte (`alp::FACTORED`),
+which is above every exponent, and writes f after it. The chunk's format
+is version 1. A chunk without the bit is read by division by 10^e, so
+every chunk of format 1 reads as it was written.
 
 #### D354. A batch keeps nulls as bitmaps, rows as selections, datetimes and truth values as vectors, its primitives in kernels
 
 A batch's vectors mark their nulls in 64-bit words, least significant bit
 first (`storage/batch/mask.rs`), as a chunk of the column store keeps
 them, so a word of nulls is read once for 64 rows and a chunk's bitmap
-becomes a vector's without a loop over its bits. The rows an operator
+becomes a vector's without a loop over its bits.
+
+The rows an operator
 keeps of a batch are a selection of `u32` places, ascending
 (`storage/batch/sel.rs`), passed from one step to the next in place of
 the rows copied. One width serves every batch, since a join's held build
 side is one batch of all its rows. Datetimes are a vector of instants in
 UTC, in microseconds, with their zones if they keep them, and truth
-values are a bitmap, so a filter of a date leaves the row path. A frozen
+values are a bitmap, so a filter of a date leaves the row path.
+
+A frozen
 group's chunks are decoded straight into these shapes. A chunk's null
 bitmap is joined to the vector's a word at a time (`Mask::append`), a
 datetime column without a zone is read as its 8-byte instants, and a
 truth value column as its bits (`engine/columns/scan/truths.rs`).
 
-The loops over vectors are kernels (`src/kernels.rs`): a selection of the
-rows a comparison with a constant is true of, of bits set, of a
-dictionary's codes kept, an exact sum, the extremes, a gather, the
-unpacking of a frame of reference's bit-packed values (D352). Each has a
+The loops over vectors are kernels (`src/kernels.rs`). They are a
+selection of the rows a comparison with a constant is true of, of bits
+set, or of a dictionary's codes kept, an exact sum, the extremes, a
+gather, and the unpacking of a frame of reference's bit-packed values
+(D352). Each has a
 portable body, branch-free where a branch would be mispredicted, which is
 what a database runs unless it is given others (`Database::register_kernels`).
 A crate of kernels for one processor's instructions implements the same
@@ -10929,44 +10947,52 @@ serial scan by batch reads its range (`Split::morsel_batches`) and taken
 through the same functions, so a worker costs a row what the statement's
 thread alone costs it. A grouping or DISTINCT over such a pipeline groups
 each morsel's batches as a grouping by batch groups them, and hands its
-groups to the partitions that merge them (D293, D356). A hash join's probe keeps its
-pipeline on rows.
+groups to the partitions that merge them (D293, D356). A hash join's
+probe keeps its pipeline on rows.
 
 #### D355. A grouping of so many groups that its morsels barely shrink stays serial, by the cost of its exchange
 
 A grouping or DISTINCT run in parallel groups each morsel apart, hands
-each morsel's groups to the partitions, and merges each partition's
-into groups of its own (D293, D356). A morsel of `m` rows of `G` groups,
-each as likely, holds `G (1 - (1 - 1/G)^m)` of them, as Cardenas (1975)
+each morsel's groups to the partitions, and merges each partition's into
+groups of its own (D293, D356). A morsel of `m` rows of `G` groups, each
+as likely, holds `G (1 - (1 - 1/G)^m)` of them, as Cardenas (1975)
 counts the blocks a query touches. Of a thousand groups a morsel's few
 hundred pieces cost nothing beside its rows. Of two hundred thousand,
 nearly every row is a piece, handed over and merged.
 
-The planner prices the part in rows grouped (`physical/parallel/exchange.rs`).
-The threads share the rows and each piece's own work, its group made in
-its morsel's table, found again in its partition's and its states added,
-a row and a half's worth. A piece's vectors cross the memory the threads
-share, a tenth of a row whatever the threads, and the statement's thread
-takes each group from the heap of the partitions' groups by their first
-rows, four tenths of a row each. If that costs the serial grouping's
-rows as much, the part stays serial whole, the scan under it too, since
-a channel carrying its rows one by one to a serial grouping costs more
-than the serial scan by batch. The groups are those the optimizer
-estimates the grouping makes (D372), the same Cardenas formula over the
-distinct combinations of its columns, so the planner and the exchange
-agree on one number; of a morsel, the formula of those groups over its
-rows. The optimizer takes a column of no statistics as a key, so only a
-grouping each of whose columns the statistics count is weighed. One of a
-column not a table's, or of a table of no statistics, runs in parallel,
-as before.
+The planner prices the part in rows grouped
+(`physical/parallel/exchange.rs`).
 
-The constants are measured, not derived, as a piece of the table of
-D356 costs where one written as bytes cost several times more. A
-grouping of keys unique to each row gains on many threads only, its
-groups as many as its rows, ordered on one thread. One of few groups
-gains by nearly the degree. The planner does not price the grant. A
-grouping whose groups alone pass it gives way to the serial grouping as
-its waves show it (D356), its work thrown away.
+- The threads share the rows and each piece's own work, its group made
+  in its morsel's table, found again in its partition's and its states
+  added, a row and a half's worth (`PIECE_WORKED`).
+- A piece's vectors cross the memory the threads share, a tenth of a row
+  whatever the threads (`PIECE_MOVED`).
+- The statement's thread takes each group from the heap of the
+  partitions' groups by their first rows, four tenths of a row each
+  (`GROUP_ORDERED`).
+
+If that costs as much as the serial grouping's rows, the part stays
+serial whole, the scan under it too, since a channel carrying its rows
+one by one to a serial grouping costs more than the serial scan by
+batch.
+
+The groups are those the optimizer estimates the grouping makes (D372),
+the same Cardenas formula over the distinct combinations of its columns,
+so the planner and the exchange agree on one number. Of a morsel they
+are the formula of those groups over its rows. The optimizer takes a
+column of no statistics as a key, so only a grouping each of whose
+columns the statistics count is weighed. A grouping of a column not a
+table's, or of a table of no statistics, runs in parallel.
+
+The three constants are measured costs over the cost of grouping a row,
+not derived. A piece of the table of D356 costs them, where a piece
+written as bytes would cost several times more. A grouping of keys
+unique to each row gains on many threads only, its groups as many as its
+rows, ordered on one thread. One of few groups gains by nearly the
+degree. The planner does not price the grant. A grouping whose groups
+alone pass it gives way to the serial grouping as its waves show it
+(D356), its work thrown away.
 
 #### D356. A grouping by batch keeps its groups in one table of typed key lanes and columns of states, its keys hashed by value
 
