@@ -148,8 +148,8 @@ pub struct Parser {
     /// prepared that changes a row through a cursor and names no table, the
     /// table of the cursor's specification.
     implicit: Option<TableName>,
-    /// Each `<value expression>` read, by the token it begins at: what was
-    /// read, the token after it, and the dynamic parameters read by then.
+    /// Each `<value expression>` read, by the token it begins at. It holds
+    /// what was read, the token after it, and the dynamic parameters read by then.
     read_values: HashMap<usize, (Result<ValueExpression>, usize, Option<usize>)>,
     /// [ISO/IEC 9075-2:2023 §11.49] Of a `<triggered action>` being read, what it knows.
     trigger: Option<triggers::TriggerScope>,
@@ -341,9 +341,9 @@ impl Parser {
         text.trim_end().to_owned()
     }
 
-    /// The end of a statement: \[ISO/IEC 9075:1992 §20.1\] after one
-    /// semicolon, if written; then the refusal of valid SQL not implemented
-    /// read in it, if any (`refuse_later`).
+    /// The end of a statement. \[ISO/IEC 9075:1992 §20.1\] It is after one
+    /// semicolon, if written. Then comes the refusal of valid SQL not
+    /// implemented read in it, if any (`refuse_later`).
     fn end(&mut self) -> Result<()> {
         // A statement of a trigger's action or a routine's body ends where its Format does.
         if self.trigger.is_some() || self.routine.is_some() {
@@ -481,7 +481,7 @@ impl Parser {
     // [X3.135-1986 §7.3] <SQL statement>
     // =====================================================================
 
-    /// `<SQL statement>`: one statement of a procedure.
+    /// `<SQL statement>`, one statement of a procedure.
     ///
     /// # Errors
     ///

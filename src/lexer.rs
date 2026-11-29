@@ -1,4 +1,4 @@
-//! Lexical analysis: [X3.135-1986 §5.1] `<character>`, [X3.135-1986 §5.2] `<literal>`, [X3.135-1986 §5.3] `<token>`,
+//! Lexical analysis of [X3.135-1986 §5.1] `<character>`, [X3.135-1986 §5.2] `<literal>`, [X3.135-1986 §5.3] `<token>`,
 //! with the identifiers and key words of [ISO/IEC 9075:1992 §5.2], which
 //! where the two differ takes priority (CONFORMANCE.md).
 //!
@@ -37,7 +37,7 @@ macro_rules! key_words {
             )*
         }
 
-        /// [ISO/IEC 9075:1992 §5.2] `<reserved word>`: every reserved word of the language, including
+        /// [ISO/IEC 9075:1992 §5.2] `<reserved word>`. It is every reserved word of the language, including
         /// ones whose statements are not implemented here. None may be used as a `<regular identifier>`
         /// \[SR11\]. (END-EXEC, of embedded SQL, is not a word this lexer reads at all.) The
         /// `<non-reserved word>`s are `<regular identifier>`s here, which a statement that uses one
@@ -141,7 +141,7 @@ const QUOTE: char = '\'';
 const DOUBLE_QUOTE: char = '"';
 /// [X3.135-1986 §5.2] `<quote representation>` ::= '': two quotes, standing for one.
 const QUOTE_REPRESENTATION_LEN: usize = 2;
-/// The implementor-defined end-of-line indicators: "\n", and "\r\n".
+/// The implementor-defined end-of-line indicators are "\n" and "\r\n".
 const LF: &str = "\n";
 const CRLF: &str = "\r\n";
 
@@ -153,8 +153,8 @@ pub const MAX_IDENTIFIER_LENGTH: usize = 128;
 pub enum Tok {
     /// A `<key word>`, as it appears in `KEY_WORDS`.
     KeyWord(&'static str),
-    /// An `<identifier>`: a `<regular identifier>` in upper case, or the
-    /// body of a `<delimited identifier>`.
+    /// An `<identifier>`. It is a `<regular identifier>` in upper case, or
+    /// the body of a `<delimited identifier>`.
     Identifier(String),
     /// Unsigned `<exact numeric literal>` text, e.g. "12.50". A sign written
     /// directly against it is handled by the parser (see `Parser::literal`).
@@ -166,13 +166,13 @@ pub enum Tok {
     /// The value of a `<binary string literal>` [ISO/IEC 9075-2:2023 §5.3].
     BinaryString(Binary),
     /// [ISO/IEC 9075:1992 §5.3, §5.4] `<introducer>` `<character set
-    /// specification>`: the character set's name, upper case, its schema's
-    /// before a period if written, before a `<character string literal>`
-    /// or an `<identifier>`.
+    /// specification>`. It holds the character set's name, upper case, its
+    /// schema's before a period if written, before a `<character string
+    /// literal>` or an `<identifier>`.
     Introducer(String),
-    /// [ISO/IEC 9075-2:2023 §5.2] A `<large object length token>`: digits
-    /// and a `<multiplier>` written against them, e.g. "64K", its letter
-    /// upper case.
+    /// [ISO/IEC 9075-2:2023 §5.2] A `<large object length token>`. It is
+    /// digits and a `<multiplier>` written against them, e.g. "64K", its
+    /// letter upper case.
     LargeObjectLength(String),
     /// A `<delimiter token>` other than a `<character string literal>`.
     Delimiter(&'static str),
@@ -191,7 +191,7 @@ pub struct Token {
     pub end: usize,
 }
 
-/// [ISO/IEC 9075:1992 §5.2 SR1] `<identifier start>`: a letter of the
+/// [ISO/IEC 9075:1992 §5.2 SR1] `<identifier start>`. It is a letter of the
 /// character repertoire, Unicode's [X3.135-1986 §5.1, implementor-defined].
 fn is_identifier_start(c: char) -> bool {
     c.is_alphabetic()
@@ -199,7 +199,7 @@ fn is_identifier_start(c: char) -> bool {
 fn is_digit(c: char) -> bool {
     c.is_ascii_digit()
 }
-/// [ISO/IEC 9075:1992 §5.2] after the first: `<underscore>` | `<identifier part>`.
+/// [ISO/IEC 9075:1992 §5.2] After the first, `<underscore>` | `<identifier part>`.
 fn is_identifier_part(c: char) -> bool {
     is_identifier_start(c) || is_digit(c) || c == '_'
 }
@@ -223,7 +223,7 @@ pub fn lex(src: &str) -> Result<Vec<Token>> {
     lex_head(src, usize::MAX)
 }
 
-/// A text lexed whole: its tokens, as `lex` gives them, and its
+/// A text lexed whole. It holds its tokens, as `lex` gives them, and its
 /// characters, which their offsets count, so what reads the tokens again,
 /// a statement's normalized text and its parser, lexes it no more.
 #[derive(Debug)]
@@ -244,8 +244,8 @@ pub fn lexed(src: &str) -> Result<Lexed> {
 }
 
 /// \[DESIGN\] As `lex`, of the first `most` tokens of `src` alone, ended
-/// with `Tok::End` only if `src` has no more: what tells a statement apart
-/// by how it begins, its whole text lexed once, as it is parsed
+/// with `Tok::End` only if `src` has no more. It is what tells a statement
+/// apart by how it begins, its whole text lexed once, as it is parsed
 /// (`Session::direct`).
 ///
 /// # Errors
@@ -278,9 +278,9 @@ fn head(src: &str, most: usize) -> Result<(Vec<Token>, Vec<char>)> {
 }
 
 /// \[EXTENSION\] [ISO/IEC 9075:1992 §5.4] `<authorization identifier>` ::=
-/// `<identifier>`: `text`, one identifier alone, as a user names itself
-/// outside SQL text, to a server or a tool. A regular identifier is in upper
-/// case, a delimited one's body as written.
+/// `<identifier>`. It is `text`, one identifier alone, as a user names
+/// itself outside SQL text, to a server or a tool. A regular identifier is
+/// in upper case, a delimited one's body as written.
 ///
 /// # Errors
 ///
@@ -328,7 +328,7 @@ impl Scanner {
         self.c.get(start..self.at).unwrap_or_default().iter().collect()
     }
 
-    /// The implementor-defined end-of-line indicator: "\n" (or "\r\n"); its length.
+    /// The implementor-defined end-of-line indicator, "\n" (or "\r\n"), and its length.
     fn newline_len(&self) -> Option<usize> {
         match (self.peek(0), self.peek(1)) {
             (Some('\n'), _) => Some(LF.len()),
@@ -337,8 +337,8 @@ impl Scanner {
         }
     }
 
-    /// The `<delimiter token>` that begins here, and its length: a
-    /// trigraph the bracket it stands for.
+    /// The `<delimiter token>` that begins here, and its length. A trigraph
+    /// gives the bracket it stands for.
     fn delimiter(&self) -> Option<(&'static str, usize)> {
         let begins = |text: &str| text.chars().enumerate().all(|(k, c)| self.peek(k) == Some(c));
         let trigraph = TRIGRAPHS.iter().find(|(t, _)| begins(t)).map(|&(t, d)| (d, t.chars().count()));
@@ -373,7 +373,7 @@ impl Scanner {
     /// The `<token>` that starts with `first`, the next character.
     fn token(&mut self, first: char) -> Result<Tok> {
         // [ISO/IEC 9075:1992 §5.3] `<national character string literal>` ::=
-        // N, then a character string literal's quoted parts: of the
+        // N, then a character string literal's quoted parts. They are of the
         // national character set, SQL_TEXT, the one there is [§6.1 SR2].
         if matches!(first, 'N' | 'n') && self.peek(1) == Some(QUOTE) {
             self.advance(1);
@@ -537,9 +537,9 @@ impl Scanner {
     }
 
     /// [ISO/IEC 9075-2:2023 §5.3] `<unsigned decimal integer>` ::= `<digit>`
-    /// \[{\[`<underscore>`\] `<digit>`}...\]: digits, an underscore taken
-    /// only after a digit and before another. One anywhere else is left,
-    /// and the number must not be followed by it (`check_followed`).
+    /// \[{\[`<underscore>`\] `<digit>`}...\]. It is digits, an underscore
+    /// taken only after a digit and before another. One anywhere else is
+    /// left, and the number must not be followed by it (`check_followed`).
     fn skip_digits(&mut self) {
         loop {
             let from = self.at;
@@ -552,9 +552,9 @@ impl Scanner {
         }
     }
 
-    /// Whether `next`, the next character, ends a `<nondelimiter token>`: a
-    /// `<space>`, a quote or double quote (which start `<delimiter token>`s),
-    /// a `<newline>`, or another `<delimiter token>`.
+    /// Whether `next`, the next character, ends a `<nondelimiter token>`. It
+    /// does if it is a `<space>`, a quote or double quote (which start
+    /// `<delimiter token>`s), a `<newline>`, or another `<delimiter token>`.
     fn at_token_boundary(&self, next: char) -> bool {
         next == ' ' || next == QUOTE || next == DOUBLE_QUOTE || self.newline_len().is_some() || self.delimiter().is_some()
     }

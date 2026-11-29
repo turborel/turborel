@@ -12,8 +12,8 @@ use crate::logical::Expr;
 use crate::value::DataType;
 
 impl Binder<'_> {
-    /// [§11.2] XMLAGG ( XVE \[ORDER BY K1, ...\] \[RETURNING ...\] ): the
-    /// aggregate of the row ( XVE, K1, ... ). Of no RETURNING it returns
+    /// [§11.2] XMLAGG ( XVE \[ORDER BY K1, ...\] \[RETURNING ...\] ). It is
+    /// the aggregate of the row ( XVE, K1, ... ). Of no RETURNING it returns
     /// CONTENT, as the publishing operators do, where \[SR1\] leaves it
     /// implementation-dependent.
     pub(in crate::binder) fn xml_aggregate(&self, sf: &SetFunctionSpecification, scope: Scope<'_>) -> Result<(Expr, DataType)> {

@@ -1,5 +1,5 @@
-//! [ISO/IEC 9075:1992 §5.3, §6.1, §6.6, §6.8] The datetime grammar: the
-//! `<datetime type>`s, the `<datetime literal>`s, the `<datetime value
+//! [ISO/IEC 9075:1992 §5.3, §6.1, §6.6, §6.8] The datetime grammar. It is
+//! the `<datetime type>`s, the `<datetime literal>`s, the `<datetime value
 //! function>`s, LOCALTIME and LOCALTIMESTAMP of ISO/IEC 9075-2:2023 §6.43
 //! too, and the `<extract expression>`.
 
@@ -35,8 +35,8 @@ fn moment_of(word: &str) -> Option<Moment> {
 }
 
 impl Parser {
-    /// Whether a `<datetime literal>` is next: DATE, TIME or TIMESTAMP, then
-    /// a character string.
+    /// Whether a `<datetime literal>` is next. It is if DATE, TIME or
+    /// TIMESTAMP is, then a character string.
     pub(super) fn at_datetime_literal(&self) -> bool {
         matches!(self.peek(), Tok::KeyWord(kw::DATE | kw::TIME | kw::TIMESTAMP)) && matches!(self.peek_at(1), Tok::CharacterString(_))
     }

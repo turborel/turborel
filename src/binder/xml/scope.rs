@@ -1,9 +1,9 @@
 //! [ISO/IEC 9075-14:2006 draft §11.3] The `<XML lexically scoped
-//! options>` in scope as an expression is bound, the innermost first: of
-//! an XMLELEMENT or XMLFOREST it is in [§6.14 SR1, §6.15 SR1]; of each
-//! `<with clause>` whose `<query expression>` it is in [§7.2 SR2, SR3];
-//! of its statement [§14.3 to §14.7] or the definition it is the
-//! condition or expression of [§12.1, §12.2, §12.4]; and of each compound
+//! options>` in scope as an expression is bound, the innermost first.
+//! They are of an XMLELEMENT or XMLFOREST it is in [§6.14 SR1, §6.15 SR1],
+//! of each `<with clause>` whose `<query expression>` it is in [§7.2 SR2,
+//! SR3], of its statement [§14.3 to §14.7] or the definition it is the
+//! condition or expression of [§12.1, §12.2, §12.4], and of each compound
 //! statement it is in [§15.1].
 //!
 //! A binder keeps the declarations of the XMLELEMENTs and XMLFORESTs it

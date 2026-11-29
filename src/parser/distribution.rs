@@ -10,8 +10,8 @@ use crate::functions::{PERCENTILE_CONT, PERCENTILE_DISC};
 use crate::lexer::{Tok, delim};
 
 impl Parser {
-    /// The ordered set function at hand, if one is: a rank function of
-    /// values before WITHIN GROUP, a hypothetical set function; or
+    /// The ordered set function at hand, if one is. It is a rank function of
+    /// values before WITHIN GROUP, a hypothetical set function, or
     /// PERCENTILE_CONT or PERCENTILE_DISC before "(".
     pub(super) fn ordered_set_function(&mut self) -> Option<Result<ValueExpression>> {
         if let Some(name) = self.at_hypothetical() {

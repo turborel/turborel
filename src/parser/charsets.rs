@@ -1,10 +1,11 @@
 //! [ISO/IEC 9075:1992 §5.3, §5.4, §10.4, §10.5, §11.1, §11.28-§11.33,
 //! §11.36, §16.3; ISO/IEC 9075-2:2023 §10.7, §11.43] Character sets,
-//! collations and translations: their grammar, read in full. SQL-92 that
-//! names a character set but SQL_TEXT, the one there is, or a translation
-//! is refused as valid but never implemented (SQLCODE -900, RULES.md D32),
-//! and SQL that breaks their Format is a syntax error. Naming SQL_TEXT is
-//! taken, and a collation's clauses are read for the binder.
+//! collations and translations, and their grammar, read in full. SQL-92
+//! that names a character set but SQL_TEXT, the one there is, or a
+//! translation is refused as valid but never implemented (SQLCODE -900,
+//! RULES.md D32), and SQL that breaks their Format is a syntax error.
+//! Naming SQL_TEXT is taken, and a collation's clauses are read for the
+//! binder.
 
 use super::Parser;
 use crate::ast::{CollationDefinition, SqlStatement, TableName, ValueExpression};
@@ -19,7 +20,7 @@ const SQL_TEXT: &str = "SQL_TEXT";
 const ITS_SCHEMA: &str = "INFORMATION_SCHEMA";
 
 /// Whether `name`, a `<character set name>`'s parts joined by periods,
-/// names SQL_TEXT: alone, or of INFORMATION_SCHEMA, of any catalog.
+/// names SQL_TEXT, alone or of INFORMATION_SCHEMA, of any catalog.
 fn is_sql_text(name: &str) -> bool {
     let parts: Vec<&str> = name.split('.').collect();
     match parts.as_slice() {
@@ -36,7 +37,7 @@ fn is_language_identifier(name: &str) -> bool {
     chars.next().is_some_and(|c| c.is_ascii_alphabetic()) && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
-/// SQLCODE -900: `what`, valid SQL-92, names a character set other than
+/// SQLCODE -900. `what`, valid SQL-92, names a character set other than
 /// SQL_TEXT or a translation, which are never implemented.
 fn never(at: usize, what: &str) -> SqlError {
     SqlError::at(
@@ -58,7 +59,7 @@ impl Parser {
 
     /// [ISO/IEC 9075:1992 §5.4] `<character set name>` ::= \[`<schema name>`
     /// .\] `<SQL language identifier>`, `<schema name>` ::= \[`<catalog
-    /// name>` .\] `<identifier>`: its parts joined by periods.
+    /// name>` .\] `<identifier>`. It gives its parts joined by periods.
     pub(super) fn character_set_name(&mut self) -> Result<String> {
         let mut parts = vec![self.identifier()?];
         while parts.len() < 3 && self.accept_delim(delim::PERIOD) {
@@ -72,7 +73,7 @@ impl Parser {
 
     /// [ISO/IEC 9075:1992 §5.4] `<qualified name>` ::= \[`<schema name>` .\]
     /// `<qualified identifier>`, as a `<collation name>` or `<translation
-    /// name>` is: its parts joined by periods.
+    /// name>` is. It gives its parts joined by periods.
     fn qualified_name(&mut self) -> Result<String> {
         let mut parts = vec![self.identifier()?];
         while parts.len() < 3 && self.accept_delim(delim::PERIOD) {
@@ -82,8 +83,8 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075:1992 §10.4] CHARACTER SET `<character set
-    /// specification>`, if next: taken if it names SQL_TEXT, else refused
-    /// once the statement is read.
+    /// specification>`, if next. It is taken if it names SQL_TEXT, else
+    /// refused once the statement is read.
     pub(super) fn character_set_clause(&mut self) -> Result<()> {
         if !(self.is_kw(kw::CHARACTER) && self.next_is_kw(kw::SET)) {
             return Ok(());
@@ -105,9 +106,9 @@ impl Parser {
         self.table_name().map(Some)
     }
 
-    /// `<collate clause>` `first`, if one came earlier, else one if next: of
-    /// a `<predefined type>` [ISO/IEC 9075-2:2023 §6.1], or after a column's
-    /// or domain's constraints [ISO/IEC 9075:1992 §11.4, §11.21].
+    /// `<collate clause>` `first`, if one came earlier, else one if next. It
+    /// is of a `<predefined type>` [ISO/IEC 9075-2:2023 §6.1], or after a
+    /// column's or domain's constraints [ISO/IEC 9075:1992 §11.4, §11.21].
     pub(super) fn collate_after(&mut self, first: Option<TableName>) -> Result<Option<TableName>> {
         if first.is_some() { Ok(first) } else { self.collate_clause() }
     }
@@ -183,7 +184,7 @@ impl Parser {
     }
 
     /// ( ' `<external collation name>` ' ) or ( ' `<external translation
-    /// name>` ' ), after EXTERNAL [§11.30, §11.32]: a quoted name.
+    /// name>` ' ), after EXTERNAL [§11.30, §11.32]. It is a quoted name.
     fn external_name(&mut self) -> Result<()> {
         self.expect_delim(delim::LEFT_PAREN)?;
         let Tok::CharacterString(_) = self.peek() else { return Err(self.syntax("expected a quoted name")) };
@@ -232,8 +233,8 @@ impl Parser {
         Ok(format!("CREATE CHARACTER SET {name}"))
     }
 
-    /// [§11.32] A `<translation definition>`, after CREATE TRANSLATION: what
-    /// it is.
+    /// [§11.32] A `<translation definition>`, after CREATE TRANSLATION, and
+    /// what it is.
     fn translation_body(&mut self) -> Result<String> {
         let name = self.qualified_name()?;
         self.expect_kw(kw::FOR)?;
@@ -325,8 +326,8 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075:1992 §5.3, §5.4] An `<introducer>` `<character set
-    /// specification>`, if next, before a literal or an identifier: taken
-    /// if it names SQL_TEXT, else refused once the statement is read.
+    /// specification>`, if next, before a literal or an identifier. It is
+    /// taken if it names SQL_TEXT, else refused once the statement is read.
     pub(super) fn introducer(&mut self) {
         let at = self.here();
         if let Tok::Introducer(name) = self.peek().clone() {

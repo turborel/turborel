@@ -1,6 +1,6 @@
 //! \[EXTENSION\] CREATE VECTOR INDEX in the vector design document's two
 //! forms (§10.2, §10.3), and what ALTER INDEX adds of §10.6, desugared to
-//! the index statements of RULES.md D41: a method and its options. In the
+//! the index statements of RULES.md D41, a method and its options. In the
 //! standard's notation:
 //!
 //! ```text
@@ -140,8 +140,8 @@ struct Given {
     value: OptionValue,
 }
 
-/// What a CREATE VECTOR INDEX has read: its method, if named, where, and
-/// its options.
+/// What a CREATE VECTOR INDEX has read. It is its method, if named, where,
+/// and its options.
 #[derive(Default)]
 struct Read {
     method: Option<(&'static str, usize)>,
@@ -281,8 +281,8 @@ impl Parser {
         self.expect_delim(delim::RIGHT_PAREN)
     }
 
-    /// A `<vector index parameter>`: its words, where it begins, and its
-    /// value.
+    /// A `<vector index parameter>`. It gives its words, where it begins, and
+    /// its value.
     pub(super) fn vector_index_parameter(&mut self) -> Result<(String, usize, OptionValue)> {
         let at = self.here();
         let mut name = self.option_word()?;

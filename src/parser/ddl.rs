@@ -228,7 +228,7 @@ impl Parser {
     /// [§11.27] `<drop domain statement>` ::= DROP DOMAIN `<domain name>`
     /// `<drop behavior>`.
     fn drop_statement(&mut self) -> Result<SqlStatement> {
-        // [§11.35] DROP ASSERTION <constraint name>: no <drop behavior>.
+        // [§11.35] DROP ASSERTION <constraint name> has no <drop behavior>.
         if self.accept_kw(kw::ASSERTION) {
             return Ok(SqlStatement::Drop { object: DropObject::Assertion(self.table_name()?), behavior: DropBehavior::Restrict });
         }
@@ -260,7 +260,7 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075-2:2023 §11.27] ADD `<table period definition>`, after
-    /// ADD: the period, and the columns it adds, of SYSTEM_TIME.
+    /// ADD. It gives the period, and the columns it adds, of SYSTEM_TIME.
     ///
     /// # Errors
     ///
@@ -434,8 +434,8 @@ impl Parser {
         Ok(options)
     }
 
-    /// A part of an `<option name>`: an `<identifier>`, or a `<key word>`,
-    /// as options are named by their plug-ins, not by SQL.
+    /// A part of an `<option name>`. It is an `<identifier>`, or a `<key
+    /// word>`, as options are named by their plug-ins, not by SQL.
     pub(super) fn option_word(&mut self) -> Result<String> {
         if let Tok::KeyWord(k) = self.peek() {
             let word = (*k).to_owned();
@@ -445,7 +445,7 @@ impl Parser {
         self.identifier()
     }
 
-    /// The value of a `<table option>`: a `<literal>`, or an
+    /// The value of a `<table option>`. It is a `<literal>`, or an
     /// `<identifier>` or `<key word>` as a word.
     fn option_value(&mut self) -> Result<OptionValue> {
         let word = match self.peek().clone() {

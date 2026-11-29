@@ -9,7 +9,7 @@ use crate::lexer::{Tok, kw, lex};
 
 impl Parser {
     /// [ISO/IEC 9075:1992 §15] The connection statement `src` is, if it is
-    /// one: CONNECT, SET CONNECTION or DISCONNECT, read whole.
+    /// one. It is CONNECT, SET CONNECTION or DISCONNECT, read whole.
     ///
     /// # Errors
     ///

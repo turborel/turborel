@@ -1,6 +1,6 @@
 //! Binding SQL/XML's publishing operators [ISO/IEC 9075-14:2006 draft
-//! §6]: XMLCOMMENT [§6.11], XMLCONCAT [§6.12], XMLPI [§6.17] and XMLTEXT
-//! [§6.19], each a call of its function (`functions/xml/publish.rs`).
+//! §6]. They are XMLCOMMENT [§6.11], XMLCONCAT [§6.12], XMLPI [§6.17] and
+//! XMLTEXT [§6.19], each a call of its function (`functions/xml/publish.rs`).
 //! RETURNING CONTENT makes it a call of XMLDOCUMENT's function of that.
 
 use std::sync::Arc;
@@ -22,8 +22,8 @@ use crate::xml::{Version, is_ncname};
 pub const IMPLICIT_PUBLISHING: Returning = Returning::Content;
 
 /// `call`, of a sequence, as `returning` says \[§6.11 SR3, §6.17 SR7,
-/// §6.19 SR3\]: of XML(SEQUENCE); or, RETURNING CONTENT, XMLDOCUMENT of
-/// it RETURNING CONTENT, of `DOCUMENT_CONTENT` [§6.13 SR3a].
+/// §6.19 SR3\]. It is of XML(SEQUENCE). Or, RETURNING CONTENT, it is
+/// XMLDOCUMENT of it RETURNING CONTENT, of `DOCUMENT_CONTENT` [§6.13 SR3a].
 pub(super) fn returned(call: Expr, returning: Option<Returning>) -> (Expr, DataType) {
     match returning.unwrap_or(IMPLICIT_PUBLISHING) {
         Returning::Sequence => (call, DataType::Xml(XmlType::Sequence)),
@@ -35,10 +35,10 @@ pub(super) fn returned(call: Expr, returning: Option<Returning>) -> (Expr, DataT
 }
 
 /// [§6.12 SR2a ii 2] The declared type of XMLCONCAT RETURNING CONTENT of
-/// values of `types`, two or more: XML(CONTENT(UNTYPED)) if each is
-/// XML(DOCUMENT(UNTYPED)) or XML(CONTENT(UNTYPED)) \[A\]; XML(CONTENT(
+/// values of `types`, two or more. It is XML(CONTENT(UNTYPED)) if each is
+/// XML(DOCUMENT(UNTYPED)) or XML(CONTENT(UNTYPED)) \[A\]. It is XML(CONTENT(
 /// XMLSCHEMA)) of what types of XMLSCHEMA of one registered XML Schema
-/// have in common, if each is one \[B to D\]; else XML(CONTENT(ANY))
+/// have in common, if each is one \[B to D\]. Else it is XML(CONTENT(ANY))
 /// \[E\]. The grammar takes two values or more, so a type of one \[1\]
 /// never is.
 fn concatenation_type(types: &[XmlType]) -> XmlType {
@@ -97,9 +97,9 @@ impl Binder<'_> {
         Ok(returned(Expr::Call(ScalarRef(Arc::new(XmlPi(target.into()))), args), returning))
     }
 
-    /// [§6.12] XMLCONCAT of `operands`, XML values: RETURNING SEQUENCE,
-    /// of XML(SEQUENCE) \[SR2b\]; RETURNING CONTENT, XMLDOCUMENT of that,
-    /// of the type the operands' make \[SR2a, SR4\]. \[DESIGN\] (RULES.md
+    /// [§6.12] XMLCONCAT of `operands`, XML values. RETURNING SEQUENCE, it
+    /// is of XML(SEQUENCE) \[SR2b\]. RETURNING CONTENT, it is XMLDOCUMENT of
+    /// that, of the type the operands' make \[SR2a, SR4\]. \[DESIGN\] (RULES.md
     /// D106) The document node is made as XMLDOCUMENT of that type makes
     /// one, not of XML(CONTENT(UNTYPED)) and cast after. So the types of
     /// nodes of XMLSCHEMA or ANY are kept, as SR4's cast to one of

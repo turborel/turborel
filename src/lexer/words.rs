@@ -1,5 +1,5 @@
 //! \[DESIGN\] The `<key word>`s by their spelling [ISO/IEC 9075:1992 §5.2
-//! SR11, SR15]: every `<regular identifier>` a statement writes is looked
+//! SR11, SR15]. Every `<regular identifier>` a statement writes is looked
 //! up among them, so the lookup is one probe, not a walk of them all.
 
 use std::sync::OnceLock;

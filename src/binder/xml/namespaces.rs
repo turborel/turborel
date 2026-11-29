@@ -116,11 +116,11 @@ impl Binder<'_> {
     }
 
     /// [§10.12 SR2] The namespace URI of an XML QName of `prefix`, if it
-    /// has one, `what` naming it: of `xml`, its namespace \[a ii 1\]; of
-    /// another prefix, the URI the innermost declaration in scope binds it
-    /// to \[a ii 2 A\], else that of `sqlxml`, `xs` or `xsi` \[a ii 2 B\];
-    /// of none, the default namespace in scope, else none \[b\]. None if
-    /// it is in no namespace.
+    /// has one, `what` naming it. Of `xml`, it is its namespace \[a ii 1\].
+    /// Of another prefix, it is the URI the innermost declaration in scope
+    /// binds it to \[a ii 2 A\], else that of `sqlxml`, `xs` or `xsi` \[a ii
+    /// 2 B\]. Of none, it is the default namespace in scope, else none \[b\].
+    /// None if it is in no namespace.
     pub(super) fn namespace_uri(&self, prefix: Option<&str>, what: &str) -> Result<Option<Box<str>>> {
         if prefix == Some(XML_PREFIX) {
             return Ok(Some(XML_NAMESPACE.into()));

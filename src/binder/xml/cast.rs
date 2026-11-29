@@ -1,7 +1,7 @@
-//! Binding XMLCAST [ISO/IEC 9075-14:2006 draft §6.6]: of an XML value to
-//! an XML type, CAST with a passing mechanism [SR10b ii]; of an SQL value
-//! to an XML type, or of an XML value to an SQL type, a call of its
-//! function (`functions/xml/cast.rs`), the second then CAST to the SQL
+//! Binding XMLCAST [ISO/IEC 9075-14:2006 draft §6.6]. Of an XML value to
+//! an XML type, it is CAST with a passing mechanism [SR10b ii]. Of an SQL
+//! value to an XML type, or of an XML value to an SQL type, it is a call of
+//! its function (`functions/xml/cast.rs`), the second then CAST to the SQL
 //! type [GR4l].
 
 use std::sync::Arc;
@@ -39,11 +39,11 @@ fn is_parameter(v: &ValueExpression) -> bool {
 }
 
 /// The type of the SQL value XMLCAST gives of an XML value of the XML
-/// Schema type `base`, before it is CAST to `sqlt` \[GR4k\]: a string,
-/// binary string or large object of the most characters or octets; an
-/// exact number of the most digits; REAL or DOUBLE PRECISION; BOOLEAN; a
-/// datetime's literal's string; or an interval of the most leading digits
-/// and, of seconds, microseconds.
+/// Schema type `base`, before it is CAST to `sqlt` \[GR4k\]. It is a string,
+/// binary string or large object of the most characters or octets. Or it is
+/// an exact number of the most digits, REAL or DOUBLE PRECISION, BOOLEAN,
+/// or a datetime's literal's string. Or it is an interval of the most
+/// leading digits and, of seconds, microseconds.
 fn given_type(base: AtomicType, sqlt: &DataType) -> DataType {
     let lob = |kind| DataType::Lob { kind, length: MAX_LOB_LENGTH, units: CharUnits::default() };
     let varying = DataType::Varying { length: MAX_CHARACTER_LENGTH, units: CharUnits::default() };
@@ -134,10 +134,10 @@ impl Binder<'_> {
     }
 
     /// [§6.6 GR3] XMLCAST of `e`, of the SQL type `source`, to `target`, an
-    /// XML type: not DOCUMENT nor of XMLSCHEMA \[SR7\]; of a type §9.5
-    /// maps, binary strings in the `<XML binary encoding>` in scope \[SR1,
-    /// SR2\]; a datetime without time zone as the SQL-session shows it
-    /// [§9.8 GR7].
+    /// XML type. The target is not DOCUMENT nor of XMLSCHEMA \[SR7\]. The
+    /// source is of a type §9.5 maps, binary strings in the `<XML binary
+    /// encoding>` in scope \[SR1, SR2\]. A datetime without time zone is as
+    /// the SQL-session shows it [§9.8 GR7].
     pub(super) fn cast_to_xml(&self, e: Expr, source: &DataType, target: DataType) -> Result<(Expr, DataType)> {
         let DataType::Xml(xml) = target.clone() else {
             return Err(rule(format!("[ISO/IEC 9075-14:2006 draft §6.6 SR4] {target} is no XML type")));
@@ -161,8 +161,8 @@ impl Binder<'_> {
 
     /// [§6.6 GR3, §9.8 GR1a, GR9j] XMLCAST of `e`, of `source`, a distinct
     /// type whose source is a collection type, which SR10b i does not
-    /// refuse, to the XML type `xml`: to CONTENT, its value mapped by its
-    /// type \[GR3c\]; to SEQUENCE, SQLCODE -900, as GR3d casts to an
+    /// refuse, to the XML type `xml`. To CONTENT, its value is mapped by its
+    /// type \[GR3c\]. To SEQUENCE, it is SQLCODE -900, as GR3d casts to an
     /// atomic type and §9.5 maps no collection to one \[GR3d ii\].
     fn collection_to_xml(&self, e: Expr, source: &DataType, xml: XmlType) -> Result<Expr> {
         if xml == XmlType::Sequence {

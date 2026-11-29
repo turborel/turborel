@@ -66,7 +66,7 @@ impl Parser {
     }
 
     /// The `<data change statement>` from here to the token at `end`, read
-    /// as a statement of its own: INSERT, UPDATE, DELETE or MERGE.
+    /// as a statement of its own. It is INSERT, UPDATE, DELETE or MERGE.
     fn change_until(&mut self, end: usize) -> Result<SqlStatement> {
         let inner: Vec<Token> = self.toks.get(self.pos..end).unwrap_or_default().iter().cloned().chain([self.end.clone()]).collect();
         let outer = std::mem::replace(&mut self.toks, inner);

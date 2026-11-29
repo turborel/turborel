@@ -85,7 +85,7 @@ impl Parser {
         }
     }
 
-    /// A statement that begins CREATE, ALTER or DROP: of an embedding
+    /// A statement that begins CREATE, ALTER or DROP. It is of an embedding
     /// model or a vector pipeline, else as `schema_manipulation` reads it.
     ///
     /// # Errors
@@ -102,8 +102,8 @@ impl Parser {
     }
 
     /// Whether a statement of an embedding model or a vector pipeline
-    /// begins here: CREATE, ALTER or DROP EMBEDDING MODEL, or EXTERNAL
-    /// MODEL, or CREATE or DROP VECTOR PIPELINE.
+    /// begins here. It does at CREATE, ALTER or DROP EMBEDDING MODEL, or
+    /// EXTERNAL MODEL, or CREATE or DROP VECTOR PIPELINE.
     pub(super) fn at_vector_object(&self) -> bool {
         let model = (self.word_at(1, EMBEDDING) || self.word_at(1, EXTERNAL)) && self.word_at(2, MODEL);
         let pipeline = self.word_at(1, VECTOR) && self.word_at(2, PIPELINE);
@@ -205,7 +205,7 @@ impl Parser {
         Ok(d)
     }
 
-    /// A word: an identifier or a key word, as written in upper case.
+    /// A word, an identifier or a key word, as written in upper case.
     fn any_word(&mut self) -> Option<String> {
         let word = match self.peek() {
             Tok::Identifier(w) => w.clone(),

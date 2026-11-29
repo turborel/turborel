@@ -1,6 +1,6 @@
 //! [ISO/IEC 9075-2:2023 §6.6, §7.6, §11.49] The names a triggered action
-//! reads that its trigger gives: a transition variable column reference,
-//! `OLD.C` or `NEW.C`, and a transition table name in a `<table
+//! reads that its trigger gives. They are a transition variable column
+//! reference, `OLD.C` or `NEW.C`, and a transition table name in a `<table
 //! reference>`.
 //!
 //! The trigger's scope encloses each statement of its action [§11.49
@@ -40,8 +40,8 @@ pub fn bind_when(cx: Context<'_>, c: &SearchCondition) -> Result<Expr> {
 
 impl Binder<'_> {
     /// [ISO/IEC 9075-2:2023 §6.6 SR9] `cs`, if it is a transition variable
-    /// column reference: of the old or new row of the transition the action
-    /// is invoked for, a slot of the action to be kept, else its value.
+    /// column reference. It is of the old or new row of the transition the
+    /// action is invoked for, a slot of the action to be kept, else its value.
     ///
     /// # Errors
     ///
@@ -75,8 +75,8 @@ impl Binder<'_> {
 }
 
 /// [ISO/IEC 9075-2:2023 §7.6 SR9a ii, GR2b] The table `t` names, if it is a
-/// transition table name: its rows, those of the state change the action
-/// is invoked for, the subject table's columns, its first at `offset`.
+/// transition table name. Its rows are those of the state change the action
+/// is invoked for. Its columns are the subject table's, its first at `offset`.
 pub(super) fn transition_item(b: &Bounds<'_>, t: &NamedTable, offset: usize) -> Option<FromItem> {
     let transitions = b.cx.params.transitions()?;
     if t.table.auth.is_some() {
@@ -86,7 +86,7 @@ pub(super) fn transition_item(b: &Bounds<'_>, t: &NamedTable, offset: usize) -> 
     let (rows, mut columns) = (rows.clone(), columns.to_vec());
     let names = columns.iter().map(|c| c.name.clone()).collect();
     let name = QualifiedName { auth: String::new(), ident: t.table.ident.clone() };
-    // As a table of no constraints: what a column is drawn from is no
+    // It is as a table of no constraints. What a column is drawn from is no
     // column of the subject table.
     for c in &mut columns {
         (c.default, c.generated, c.domain) = (None, None, None);

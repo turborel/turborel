@@ -14,7 +14,7 @@ use crate::params::ParameterType;
 use crate::value::{BIGINT_PRECISION, DataType, Spelled, Value};
 
 /// \[DESIGN\] The placeholder column of the first nested window function of
-/// a call: far past the columns of any row, and short of the window
+/// a call. It is far past the columns of any row, and short of the window
 /// functions' (`PLACEHOLDER`), so the plan's placing of them alone moves
 /// them.
 pub(super) const NESTED: usize = usize::MAX >> 2_u32;
@@ -47,7 +47,7 @@ impl Binder<'_> {
     }
 
     /// [ISO/IEC 9075-2:2023 §6.11] The nested window function `n` in
-    /// `scope`: a placeholder column of its value, and its type.
+    /// `scope`. It gives a placeholder column of its value, and its type.
     ///
     /// # Errors
     ///

@@ -65,7 +65,7 @@ mod words {
     pub const ACCURACIES: [&str; 2] = ["WITH TARGET ACCURACY", "TARGET ACCURACY"];
 }
 
-/// What VECTOR_IDX gave: the vector part's method, and its parameters.
+/// What VECTOR_IDX gave, the vector part's method and its parameters.
 #[derive(Default)]
 struct Vectors {
     method: Option<&'static str>,
@@ -136,7 +136,7 @@ impl Parser {
         Ok(SqlStatement::Index(IndexStatement::Create { name, table, columns, expressions: Vec::new(), storage }))
     }
 
-    /// ( `<hybrid parameter>` ... ), after PARAMETERS: the options they set.
+    /// ( `<hybrid parameter>` ... ), after PARAMETERS, and the options they set.
     fn hybrid_parameters(&mut self) -> Result<Vec<TableOptionValue>> {
         self.expect_delim(delim::LEFT_PAREN)?;
         let mut options = Vec::new();
@@ -230,8 +230,8 @@ fn vector_parameters(text: &str, at: usize) -> Result<Vec<TableOptionValue>> {
     Ok(std::iter::once(chosen).chain(given).collect())
 }
 
-/// The options TEXT_IDX's string `text`, given at `at`, sets: each of the
-/// group FULLTEXT.
+/// The options TEXT_IDX's string `text`, given at `at`, sets. Each is of
+/// the group FULLTEXT.
 fn text_parameters(text: &str, at: usize) -> Result<Vec<TableOptionValue>> {
     let named = |word: &str| format!("{}.{}", FULLTEXT_METHOD.to_ascii_uppercase(), word.to_ascii_uppercase().replace(' ', "_"));
     Ok(parameters_of(text, at)?.into_iter().map(|(word, value)| TableOptionValue { name: named(&word), at, value: Some(value) }).collect())

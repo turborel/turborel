@@ -1,6 +1,6 @@
-//! [ISO/IEC 9075-2:2023 §7.15] Windows: the definitions of a `<window
-//! clause>` described, each with those before it in scope [SR16], and a
-//! window's partitioning, ordering and frame bound in the select list's
+//! [ISO/IEC 9075-2:2023 §7.15] Windows. The definitions of a `<window
+//! clause>` are described, each with those before it in scope [SR16]. A
+//! window's partitioning, ordering and frame are bound in the select list's
 //! scope, over the rows of the table expression or its groups.
 
 use super::super::composite::{grouping_operand, integer, ordering_operand};
@@ -21,8 +21,8 @@ use crate::value::{ArithOp, DataType, SortOrder};
 /// column neither grouped by nor functionally dependent on those that are.
 const NOT_GROUPED: &str = "[ISO/IEC 9075-2:2023 §7.15 SR6] in a grouped query, a window references grouping columns and columns functionally dependent on them alone, outside set functions";
 
-/// [ISO/IEC 9075-2:2023 §7.15 GR1b i] A window structure descriptor: its
-/// partitioning, ordering and framing, those of an existing window taken.
+/// [ISO/IEC 9075-2:2023 §7.15 GR1b i] A window structure descriptor. It is
+/// its partitioning, ordering and framing, those of an existing window taken.
 #[derive(Debug, Clone)]
 pub(in crate::binder) struct Described {
     /// Its window partitioning columns.
@@ -68,8 +68,8 @@ pub(super) fn described(definitions: &[WindowDefinition]) -> Result<Vec<(String,
 }
 
 /// [SR12, GR1b i] The window `spec` describes, the windows `named` in
-/// scope: of an existing window, its partitioning, and its ordering if it
-/// has one.
+/// scope. Of an existing window it takes its partitioning, and its ordering
+/// if it has one.
 pub(super) fn describe(spec: &WindowSpecification, named: &[(String, Described)]) -> Result<Described> {
     let Some((name, at)) = &spec.existing else {
         return Ok(Described {
@@ -165,8 +165,8 @@ impl Binder<'_> {
         Ok(Keys { partition, order, types, text })
     }
 
-    /// [SR4, SR5] The window partitioning column `g`, bound in `scope`: a
-    /// column of the table expression's result, an operand of a grouping
+    /// [SR4, SR5] The window partitioning column `g`, bound in `scope`. It is
+    /// a column of the table expression's result, an operand of a grouping
     /// operation, its sort key if it has a collation.
     fn partitioning_column(&self, g: &GroupingColumn, scope: Scope<'_>) -> Result<Expr> {
         let column = ValueExpression::Column(g.column.clone());
@@ -227,9 +227,9 @@ impl Binder<'_> {
     }
 
     /// [SR15] The offset `v` of a bound of a frame of `units` over a window
-    /// of `keys`: of ROWS and GROUPS, exact numeric of scale 0; of RANGE,
-    /// of a window of one sort key, numeric, datetime or interval, a
-    /// number of a numeric key, else an interval added to it.
+    /// of `keys`. Of ROWS and GROUPS, it is exact numeric of scale 0. Of
+    /// RANGE, of a window of one sort key, numeric, datetime or interval, it
+    /// is a number of a numeric key, else an interval added to it.
     fn frame_offset(&self, v: &ValueExpression, (units, keys): (Units, &Keys), _scope: Scope<'_>) -> Result<Expr> {
         let none = Scope::Rows("[ISO/IEC 9075-2:2023 §7.15] a frame's offset is an <unsigned value specification>");
         let key = match units {

@@ -1,7 +1,7 @@
 //! The data statements of a procedure [X3.135-1986 §8; ISO/IEC 9075:1992
-//! §13]: OPEN, CLOSE, positioned and searched DELETE and UPDATE, and their
-//! SET clauses; TRUNCATE TABLE [ISO/IEC 9075-2:2023 §14.10]; where MERGE
-//! begins [§14.12].
+//! §13]. They are OPEN, CLOSE, positioned and searched DELETE and UPDATE,
+//! and their SET clauses, and TRUNCATE TABLE [ISO/IEC 9075-2:2023 §14.10].
+//! Here also is where MERGE begins [§14.12].
 
 use super::Parser;
 use super::generated::RESTART;
@@ -25,15 +25,15 @@ pub(crate) const EXPLAIN: &str = "EXPLAIN";
 /// table may be named ANALYZE.
 pub(crate) const ANALYZE: &str = "ANALYZE";
 
-/// Whether `tok` may begin the `<cursor specification>` of EXPLAIN: SELECT,
-/// VALUES, TABLE, WITH, MATCH or a parenthesis.
+/// Whether `tok` may begin the `<cursor specification>` of EXPLAIN. It may
+/// if it is SELECT, VALUES, TABLE, WITH, MATCH or a parenthesis.
 fn begins_query(tok: Option<&Tok>) -> bool {
     matches!(tok, Some(Tok::KeyWord(kw::SELECT | kw::VALUES | kw::TABLE | kw::WITH | kw::MATCH) | Tok::Delimiter(delim::LEFT_PAREN)))
 }
 
 /// \[EXTENSION\] Whether `first` and `second` begin a data change
-/// statement EXPLAIN ANALYZE runs (RULES.md D622): INSERT, UPDATE or
-/// DELETE, each reserved, or MERGE, then INTO or WITH, as
+/// statement EXPLAIN ANALYZE runs (RULES.md D622). That is INSERT, UPDATE
+/// or DELETE, each reserved, or MERGE, then INTO or WITH, as
 /// `begins_word_statement` reads MERGE.
 pub(crate) fn begins_change(first: Option<&Tok>, second: Option<&Tok>) -> bool {
     let merge = matches!((first, second), (Some(Tok::Identifier(w)), Some(Tok::KeyWord(kw::INTO | kw::WITH))) if w == MERGE);
@@ -67,8 +67,9 @@ pub(crate) fn explained<'t>(mut tokens: impl Iterator<Item = &'t Tok>) -> Option
 }
 
 /// Whether the tokens `first` and `second` begin a `<truncate table
-/// statement>`, not a query: TRUNCATE, then TABLE. TABLE is reserved, and
-/// no table's name is followed by it in a `<joined table>`.
+/// statement>`, not a query. They do if they are TRUNCATE, then TABLE.
+/// TABLE is reserved, and no table's name is followed by it in a `<joined
+/// table>`.
 fn begins_truncate(first: Option<&Tok>, second: Option<&Tok>) -> bool {
     matches!((first, second), (Some(Tok::Identifier(w)), Some(Tok::KeyWord(kw::TABLE))) if w == TRUNCATE)
 }
@@ -194,15 +195,15 @@ impl Parser {
         Ok(Some(stmt))
     }
 
-    /// Whether a `<merge statement>` begins here: MERGE, then INTO, or
-    /// WITH [ISO/IEC 9075-14:2006 draft §14.5].
+    /// Whether a `<merge statement>` begins here. It does at MERGE, then
+    /// INTO, or WITH [ISO/IEC 9075-14:2006 draft §14.5].
     fn at_merge(&self) -> bool {
         let Tok::Identifier(word) = self.peek() else { return false };
         word == MERGE && (self.next_is_kw(kw::INTO) || self.next_is_kw(kw::WITH))
     }
 
-    /// Whether a `<truncate table statement>` begins here: TRUNCATE, then
-    /// TABLE.
+    /// Whether a `<truncate table statement>` begins here. It does at
+    /// TRUNCATE, then TABLE.
     fn at_truncate(&self) -> bool {
         let Tok::Identifier(word) = self.peek() else { return false };
         word == TRUNCATE && self.next_is_kw(kw::TABLE)
@@ -258,7 +259,7 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075-2:2023 §14.8] `<target table>` ::= `<table name>` |
-    /// ONLY ( `<table name>` ): the table, and whether ONLY was written.
+    /// ONLY ( `<table name>` ). It gives the table, and whether ONLY was written.
     pub(super) fn target_table(&mut self) -> Result<(TableName, bool)> {
         if self.is_kw(kw::ONLY) && matches!(self.peek_at(1), Tok::Delimiter(delim::LEFT_PAREN)) {
             self.advance();
@@ -288,7 +289,7 @@ impl Parser {
     fn set_clause(&mut self) -> Result<SetClause> {
         let at = self.here();
         let column = self.identifier()?;
-        // [ISO/IEC 9075-2:2023 §14.15] a <mutated set clause>: the
+        // [ISO/IEC 9075-2:2023 §14.15] A <mutated set clause> gives the
         // attributes the source is put in, by their mutators [SR7].
         let mut attributes = Vec::new();
         while self.accept_delim(delim::PERIOD) {
@@ -313,8 +314,8 @@ impl Parser {
     }
 }
 
-// Unit tests: where EXPLAIN's query begins, and whether ANALYZE is read
-// (RULES.md R-TEST-1, R-TEST-8).
+// Unit tests of where EXPLAIN's query begins, and of whether ANALYZE is
+// read (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -326,14 +327,14 @@ mod tests {
         explained(lex(sql).unwrap().iter().map(|t| &t.tok))
     }
 
-    /// Verifies: [EXTENSION] RULES.md D376, R-TEST-8: EXPLAIN is read before
+    /// Verifies: [EXTENSION] RULES.md D376, R-TEST-8. EXPLAIN is read before
     /// a query's first token, and EXPLAIN ANALYZE before one, of a
-    /// parenthesis one that begins a query too. MC/DC of `analyze &&
-    /// begins_query(third) && (!parenthesis || begins_query(fourth))`:
-    /// the first two rows against the third show `analyze`; the first
-    /// against the fourth, `begins_query(third)`; the fifth against the
-    /// sixth, `parenthesis`, `begins_query(fourth)` false in both; the
-    /// sixth against the seventh, `begins_query(fourth)`.
+    /// parenthesis one that begins a query too. In the MC/DC of `analyze &&
+    /// begins_query(third) && (!parenthesis || begins_query(fourth))`, the
+    /// first two rows against the third show `analyze`. The first against
+    /// the fourth shows `begins_query(third)`. The fifth against the sixth
+    /// shows `parenthesis`, `begins_query(fourth)` false in both. The sixth
+    /// against the seventh shows `begins_query(fourth)`.
     #[test]
     fn analyze_is_read_right_after_explain_before_a_query() {
         assert_eq!(of("EXPLAIN ANALYZE SELECT 1 FROM T"), Some((2, true)));
@@ -350,12 +351,12 @@ mod tests {
         assert_eq!(of("EXPLAIN"), None);
     }
 
-    /// Verifies: [EXTENSION] RULES.md D622, R-TEST-8: EXPLAIN ANALYZE is
-    /// read before a data change's first tokens. MC/DC of `merge ||
-    /// begins_change's reserved word`: MERGE INTO against MERGE T shows
-    /// `merge`, INSERT against a name the reserved word; of `analyze &&
-    /// (query || change)`, the change rows against EXPLAIN ANALYSE INSERT
-    /// show `analyze`.
+    /// Verifies: [EXTENSION] RULES.md D622, R-TEST-8. EXPLAIN ANALYZE is
+    /// read before a data change's first tokens. In the MC/DC of `merge ||
+    /// begins_change's reserved word`, MERGE INTO against MERGE T shows
+    /// `merge`, and INSERT against a name shows the reserved word. In that of
+    /// `analyze && (query || change)`, the change rows against EXPLAIN
+    /// ANALYSE INSERT show `analyze`.
     #[test]
     fn analyze_is_read_before_a_data_change() {
         for sql in ["EXPLAIN ANALYZE INSERT INTO T VALUES (1)", "EXPLAIN ANALYZE UPDATE T SET A = 1", "EXPLAIN ANALYZE DELETE FROM T"] {
@@ -367,10 +368,10 @@ mod tests {
         assert_eq!(of("EXPLAIN ANALYSE INSERT INTO T VALUES (1)"), None);
     }
 
-    /// Verifies: [EXTENSION] RULES.md D980, R-TEST-8: EXPLAIN alone is read
-    /// before a data change's first tokens, as before a query's. MC/DC of
-    /// `begins_query(second) || begins_change(second, third)`: SELECT
-    /// against T shows the first, each data change against T the second.
+    /// Verifies: [EXTENSION] RULES.md D980, R-TEST-8. EXPLAIN alone is read
+    /// before a data change's first tokens, as before a query's. In the MC/DC
+    /// of `begins_query(second) || begins_change(second, third)`, SELECT
+    /// against T shows the first, and each data change against T the second.
     #[test]
     fn explain_is_read_before_a_data_change() {
         assert_eq!(of("EXPLAIN SELECT A FROM T"), Some((1, false)));

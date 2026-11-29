@@ -1,6 +1,7 @@
-//! Domains [ISO/IEC 9075:1992 §11.21-§11.27]: `<domain definition>`,
-//! `<alter domain statement>`, and a `<data type>` or `<domain name>`
-//! where either may be written; and `<assertion definition>` [§11.34].
+//! Domains [ISO/IEC 9075:1992 §11.21-§11.27]. They are `<domain
+//! definition>`, `<alter domain statement>`, and a `<data type>` or
+//! `<domain name>` where either may be written. Here also is `<assertion
+//! definition>` [§11.34].
 
 use super::Parser;
 use super::composite::within_nesting;
@@ -183,7 +184,7 @@ impl Parser {
         Ok(TypeName::Extension { name, params })
     }
 
-    /// \[EXTENSION\] A parameter of a type beyond the standard: an
+    /// \[EXTENSION\] A parameter of a type beyond the standard. It is an
     /// unsigned integer, `*`, or an identifier or key word, which its kind
     /// gives a number as the type is resolved (RULES.md D53).
     fn type_param(&mut self) -> Result<TypeParam> {

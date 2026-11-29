@@ -36,26 +36,26 @@ use crate::system::{DEFINITION_SCHEMA, ST_DEFINITION_SCHEMA, information_view_na
 use crate::value::{DataType, Decimal, Value};
 use crate::xml::{Version, XML_NAMESPACE, XMLNS_NAMESPACE, is_char};
 
-/// \[EXTENSION\] implementation-defined: NULLS of an XMLMAP that writes
-/// none, ABSENT, as XMLFOREST leaves a null value out [§6.15 SR3].
+/// \[EXTENSION\] Implementation-defined. NULLS of an XMLMAP that writes
+/// none is ABSENT, as XMLFOREST leaves a null value out [§6.15 SR3].
 pub const IMPLICIT_NULLS: Nulls = Nulls::Absent;
-/// \[EXTENSION\] implementation-defined: TABLEFOREST of one that writes no
-/// AS, False, AS ELEMENT, so a table's mapping is a document, as a
+/// \[EXTENSION\] Implementation-defined. TABLEFOREST of one that writes no
+/// AS is False, AS ELEMENT, so a table's mapping is a document, as a
 /// schema's and the catalog's always are.
 pub const IMPLICIT_FOREST: bool = false;
-/// \[EXTENSION\] implementation-defined: what one that writes none of DATA
-/// and METADATA gives, DATA.
+/// \[EXTENSION\] Implementation-defined. What one that writes none of DATA
+/// and METADATA gives is DATA.
 pub const IMPLICIT_RESULTS: MapResults = MapResults::Data;
 
-/// A table a mapping reads: its name, where it is written, and whether
-/// it is mapped though it has no XML visible column, as TABLE's is.
+/// A table a mapping reads. It holds its name, where it is written, and
+/// whether it is mapped though it has no XML visible column, as TABLE's is.
 struct Read {
     name: QualifiedName,
     at: usize,
     alone: bool,
 }
 
-/// What binding a mapping's tables found: the XML visible tables, in
+/// What binding a mapping's tables found. It is the XML visible tables, in
 /// order, and whether a visible column of them is an XML unmappable
 /// column.
 #[derive(Default)]
@@ -64,7 +64,7 @@ struct Found {
     unmappable: bool,
 }
 
-/// What `kind` maps, of its XML visible tables `tables`: the catalog's
+/// What `kind` maps, of its XML visible tables `tables`. The catalog's are
 /// grouped by schema, in order.
 fn source_of(kind: &MapSource, mut tables: Vec<Table>) -> Result<Source> {
     Ok(match kind {
@@ -86,10 +86,10 @@ fn source_of(kind: &MapSource, mut tables: Vec<Table>) -> Result<Source> {
 }
 
 /// [§9.11 SR1, §9.14 SR1, §9.17 SR1] The parameters `m` gives, each
-/// written or implicit: TARGETNS the zero-length string if none is
-/// written, no namespace [§9.10 GR1]; ENCODING, if none is written,
-/// `scoped`, the `<XML binary encoding>` in scope [§11.3] (RULES.md D106);
-/// and the SQL-session's time zone displacement `zone` [§9.8 GR7].
+/// written or implicit. TARGETNS is the zero-length string if none is
+/// written, no namespace [§9.10 GR1]. ENCODING, if none is written, is
+/// `scoped`, the `<XML binary encoding>` in scope [§11.3] (RULES.md D106).
+/// The last is the SQL-session's time zone displacement `zone` [§9.8 GR7].
 ///
 /// # Errors
 ///
@@ -120,14 +120,14 @@ fn choices(m: &XmlMapping, scoped: BinaryEncoding, zone: i16) -> Result<Choices>
     })
 }
 
-/// The query of the rows of the table `name`: `SELECT * FROM` it, named
-/// in full, so no query name a `<with clause>` gives names it.
+/// The query of the rows of the table `name`. It is `SELECT * FROM` it,
+/// named in full, so no query name a `<with clause>` gives names it.
 fn rows_query(name: &QualifiedName, at: usize) -> Subquery {
     rows_of(TableName { auth: Some(name.auth.clone()), ident: name.ident.clone(), at }, at)
 }
 
 impl Binder<'_> {
-    /// \[EXTENSION\] XMLMAP: its parameters, the tables it maps, the
+    /// \[EXTENSION\] XMLMAP. It gives its parameters, the tables it maps, the
     /// subquery of the data of their rows, and the call of its function of
     /// that, if DATA. A mapping reads its tables in an order not
     /// determined, so a constraint holds none [ISO/IEC 9075:1992 §11.9
@@ -175,9 +175,9 @@ impl Binder<'_> {
     }
 
     /// [§9.10 GR6] The rows of the table `read`, of the columns `columns`
-    /// `SELECT *` gives: if it is mapped, an XML visible table or TABLE's,
-    /// its index among the tables mapped and the text of each row, written
-    /// as `choices` say; and noted in `found`.
+    /// `SELECT *` gives. If it is mapped, as an XML visible table or TABLE's,
+    /// it gives its index among the tables mapped and the text of each row,
+    /// written as `choices` say. It is noted in `found`.
     fn branch(&self, read: &Read, columns: &[OutColumn], choices: &Choices, found: &mut Found) -> Result<Option<Vec<Expr>>> {
         let (table, positions, unmappable) = self.visible_columns(&read.name, columns)?;
         found.unmappable |= unmappable;
@@ -192,8 +192,8 @@ impl Binder<'_> {
         Ok(Some(vec![Expr::Const(Value::Exact(Decimal::new(index, 0))), row]))
     }
 
-    /// [§9.11] TABLE: the table `query` reads, `SELECT * FROM` it, a base
-    /// table or a viewed table [§4.10.9], which needs SELECT.
+    /// [§9.11] TABLE. It reads the table `query` reads, `SELECT * FROM` it, a
+    /// base table or a viewed table [§4.10.9], which needs SELECT.
     fn table_read(&self, query: &Subquery) -> Result<Read> {
         let named = query.query.spec().and_then(|s| s.table_expression.from.first()).and_then(|r| r.named());
         let named = named.ok_or_else(|| SqlError::new(Code::Api, "[DESIGN] XMLMAP of a table has no table"))?;
@@ -208,7 +208,7 @@ impl Binder<'_> {
         Ok(Read { name: qualify(t, self.schema), at: t.at, alone: true })
     }
 
-    /// [§9.14] SCHEMA: its visible tables, in order of name.
+    /// [§9.14] SCHEMA. It reads its visible tables, in order of name.
     ///
     /// # Errors
     ///
@@ -225,8 +225,8 @@ impl Binder<'_> {
         Ok(tables.map(|name| Read { name, at: 0, alone: false }).collect())
     }
 
-    /// [§9.17] CATALOG: the visible tables of each schema, the schemas in
-    /// order of name.
+    /// [§9.17] CATALOG. It reads the visible tables of each schema, the
+    /// schemas in order of name.
     fn catalog_reads(&self) -> Vec<Read> {
         let db = self.db;
         let mut schemas: Vec<String> = db.catalog.schemas().into_iter().map(str::to_owned).collect();
@@ -280,7 +280,7 @@ impl Binder<'_> {
         false
     }
 
-    /// [§4.10.8] Whether the table `name` is a visible table: whether its
+    /// [§4.10.8] Whether the table `name` is a visible table. It is if its
     /// columns are visible columns, the statement's authorization
     /// identifier holding SELECT on it, as every one does on a system
     /// table [ISO/IEC 9075:1992 §21.1].
@@ -289,9 +289,9 @@ impl Binder<'_> {
     }
 
     /// [§4.10.8] The table `name` of the columns `columns`, as `SELECT *`
-    /// gives them: its XML visible columns, their positions there, and
-    /// whether a visible column is an XML unmappable column; SQLCODE -900
-    /// of a type nested too deep to map.
+    /// gives them. It gives its XML visible columns, their positions there,
+    /// and whether a visible column is an XML unmappable column. It gives
+    /// SQLCODE -900 of a type nested too deep to map.
     fn visible_columns(&self, name: &QualifiedName, columns: &[OutColumn]) -> Result<(Table, Vec<usize>, bool)> {
         let mut table = Table { schema: name.auth.clone(), name: name.ident.clone(), columns: Vec::new() };
         let (mut positions, mut unmappable) = (Vec::new(), false);
@@ -313,9 +313,9 @@ impl Binder<'_> {
         Ok((table, positions, unmappable))
     }
 
-    /// [§4.10.8] Whether a column of `t` may be visible: of a distinct
-    /// type, if EXECUTE on its cast to its source type is held [ISO/IEC
-    /// 9075-2:2023 §6.13 AR2].
+    /// [§4.10.8] Whether a column of `t` may be visible. Of a distinct
+    /// type, it may if EXECUTE on its cast to its source type is held
+    /// [ISO/IEC 9075-2:2023 §6.13 AR2].
     fn cast_visible(&self, t: &DataType) -> bool {
         let DataType::Distinct(d) = t else { return true };
         let name = QualifiedName { auth: d.schema.clone(), ident: d.name.clone() };

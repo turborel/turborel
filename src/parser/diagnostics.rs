@@ -136,7 +136,7 @@ impl Parser {
     }
 }
 
-// Unit tests: each form of the statement parsed, and the forms refused
-// (RULES.md R-TEST-1, R-TEST-2).
+// Unit tests of each form of the statement parsed, and of the forms
+// refused (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests;

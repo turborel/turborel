@@ -1,9 +1,9 @@
 //! Whether the definitions a statement makes are typed statically
-//! [XQuery §5.2.3] (RULES.md D106): as XQUERY.STATIC_TYPING was for the
-//! session that ran the statement, which the state the definitions are
-//! made in holds no value of, as it holds none of a session's settings.
+//! [XQuery §5.2.3] (RULES.md D106). They are as XQUERY.STATIC_TYPING was
+//! for the session that ran the statement, which the state the definitions
+//! are made in holds no value of, as it holds none of a session's settings.
 //! The statement's value is logged with it, so a replay makes the
-//! definitions alike; the definition keeps it (`Horizon::static_typing`)
+//! definitions alike. The definition keeps it (`Horizon::static_typing`)
 //! and is typed so whenever it is bound again.
 //!
 //! \[DESIGN\] As `parser/stored.rs` does for SQL.FUNCTION_CALLS (RULES.md

@@ -17,11 +17,10 @@ use crate::value::DataType;
 use crate::value::types::MAX_TYPE_NESTING;
 
 /// [§6.1 SR4] The data type `named` writes, of the cell `who`, as
-/// `State::resolve_type` resolves it in `cx`: each URI of a type of
-/// XMLSCHEMA taken of the registered XML Schemas `cx`'s definition
-/// indicated as it was created, if it is a definition's; and each
-/// registered XML Schema the type indicates noted, for a definition to
-/// keep.
+/// `State::resolve_type` resolves it in `cx`. Each URI of a type of
+/// XMLSCHEMA is taken of the registered XML Schemas `cx`'s definition
+/// indicated as it was created, if it is a definition's. Each registered
+/// XML Schema the type indicates is noted, for a definition to keep.
 ///
 /// # Errors
 ///

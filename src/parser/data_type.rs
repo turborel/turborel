@@ -145,9 +145,9 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075-2:2023 §6.1] The rest of a large object string type of
-    /// `kind`, after its name: \[(`<character large object length>`)\] of
-    /// a character one, \[(`<large object length>`)\] of a binary one; of
-    /// the longest large object if none is written [SR10] (ID068).
+    /// `kind`, after its name. It is \[(`<character large object length>`)\]
+    /// of a character one, \[(`<large object length>`)\] of a binary one. It
+    /// is of the longest large object if none is written [SR10] (ID068).
     fn lob_type(&mut self, kind: LobKind) -> Result<DataType> {
         let (mut length, mut units) = (MAX_LOB_LENGTH, CharUnits::Characters);
         if self.accept_delim(delim::LEFT_PAREN) {
@@ -167,10 +167,10 @@ impl Parser {
 
     /// [ISO/IEC 9075-2:2023 §6.1, §5.2] `<large object length>` ::=
     /// `<unsigned integer>` \[`<multiplier>`\] | `<large object length
-    /// token>`: its digits' value times its multiplier's, K 1 024, M
-    /// 1 048 576, G 1 073 741 824, T and P theirs [SR11]; more than 0
-    /// [SR12], and no more than this implementation's longest large object
-    /// [SR17] (IL042), so no length of T or P is.
+    /// token>`. Its value is its digits' value times its multiplier's, K
+    /// 1 024, M 1 048 576, G 1 073 741 824, T and P theirs [SR11]. It is
+    /// more than 0 [SR12], and no more than this implementation's longest
+    /// large object [SR17] (IL042), so no length of T or P is.
     fn large_object_length(&mut self) -> Result<u64> {
         let at = self.here();
         let (digits, multiplier) = if let Tok::LargeObjectLength(token) = self.peek().clone() {
@@ -276,12 +276,12 @@ impl Parser {
         matches!(self.peek(), Tok::Identifier(name) if name == BINARY_NAME || name == VARBINARY_NAME)
     }
 
-    /// [ISO/IEC 9075:1992 §6.1] `<character string type>`: CHARACTER or
-    /// CHAR \[(length)\]; CHARACTER VARYING, CHAR VARYING or VARCHAR
+    /// [ISO/IEC 9075:1992 §6.1] `<character string type>`. It is CHARACTER
+    /// or CHAR \[(length)\], or CHARACTER VARYING, CHAR VARYING or VARCHAR
     /// \[(length)\], of this implementation's longest string if none is
     /// written [ISO/IEC 9075-2:2023 §6.1 SR7, Feature T081] (ID069). Of a
     /// `<national character string type>`, after NATIONAL, or NCHAR
-    /// \[VARYING\], the same [SR1, SR2].
+    /// \[VARYING\], it is the same [SR1, SR2].
     fn character_string_type(&mut self) -> Result<DataType> {
         let varchar = *self.peek() == Tok::KeyWord(kw::VARCHAR);
         self.advance();
@@ -300,8 +300,8 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075-2:2023 §6.1] \[(`<character length>`)\], ::= `<length>`
-    /// \[`<char length units>`\]: its length, `implicit` if none is written,
-    /// and its units, CHARACTERS if none are [SR9; Feature T062].
+    /// \[`<char length units>`\]. It gives its length, `implicit` if none is
+    /// written, and its units, CHARACTERS if none are [SR9; Feature T062].
     fn character_length(&mut self, implicit: u32) -> Result<(u32, CharUnits)> {
         if !self.accept_delim(delim::LEFT_PAREN) {
             return Ok((implicit, CharUnits::Characters));
@@ -317,9 +317,9 @@ impl Parser {
         Ok((length, units))
     }
 
-    /// [ISO/IEC 9075:1992 §6.1] A character string type's `<length>`: more
-    /// than 0, and no more than this implementation's longest string, of
-    /// fixed or variable length.
+    /// [ISO/IEC 9075:1992 §6.1] A character string type's `<length>`. It is
+    /// more than 0, and no more than this implementation's longest string,
+    /// of fixed or variable length.
     fn string_length(&mut self) -> Result<u32> {
         let at = self.here();
         let length = self.positive("length")?;

@@ -1,7 +1,7 @@
 //! [ISO/IEC 9075-2:2023 §5.2] `<bracketed comment>` ::= /* \[`<bracketed
-//! comment contents>`\] */ (Feature T351): a `<separator>`, as a `<simple
-//! comment>` is, equivalent to a `<newline>` \[SR12\]. A /* within one
-//! begins one nested in it \[SR11\], so each needs its own */.
+//! comment contents>`\] */ (Feature T351). It is a `<separator>`, as a
+//! `<simple comment>` is, equivalent to a `<newline>` \[SR12\]. A /* within
+//! one begins one nested in it \[SR11\], so each needs its own */.
 //!
 //! \[EXTENSION\] A statement whose text begins with a bracketed comment
 //! whose contents begin with a plus sign is hinted by the words of it
@@ -10,7 +10,7 @@
 //!
 //! \[EXTENSION\] [GS §10.3] After MATCH, "--" is no `<simple comment>`
 //! where it is one of Cypher's relationships `)--(`, `)-->(`, `)<--(`
-//! and `)<-->(`, written with no space: just after ")" or ")<", and just
+//! and `)<-->(`, written with no space, just after ")" or ")<", and just
 //! before "(" or ">(". There a comment would be glued to both a closing
 //! and an opening parenthesis, which no SQL text writes.
 
@@ -58,9 +58,10 @@ impl Scanner {
     }
 }
 
-/// \[EXTENSION\] Whether `sql` begins with the hint `word`: a `<bracketed
-/// comment>` first, after spaces and newlines only, whose contents begin
-/// with a plus sign and hold `word`, in any case, as a word of its own.
+/// \[EXTENSION\] Whether `sql` begins with the hint `word`. That is a
+/// `<bracketed comment>` first, after spaces and newlines only, whose
+/// contents begin with a plus sign and hold `word`, in any case, as a word
+/// of its own.
 pub fn hinted(sql: &str, word: &str) -> bool {
     let Some(body) = sql.trim_start().strip_prefix("/*+") else { return false };
     let Some(end) = body.find("*/") else { return false };

@@ -1,8 +1,8 @@
-//! Arrays and rows: [ISO/IEC 9075-2:2023 §6.1] a `<data type>`, a
+//! Arrays and rows. [ISO/IEC 9075-2:2023 §6.1] They are a `<data type>`, a
 //! `<predefined type>`, a `<row type>`, or a `<collection type>` of
-//! either, an `<array type>` or a `<multiset type>`; and the expressions
-//! of arrays and rows [§6.16, §6.25, §6.31, §6.47, §6.48, §6.49, §7.1,
-//! §10.9], those of multisets being `multisets.rs`'s.
+//! either, an `<array type>` or a `<multiset type>`. They are also the
+//! expressions of arrays and rows [§6.16, §6.25, §6.31, §6.47, §6.48,
+//! §6.49, §7.1, §10.9], those of multisets being `multisets.rs`'s.
 
 use std::collections::HashSet;
 
@@ -60,8 +60,8 @@ impl Parser {
         }
     }
 
-    /// Whether a `<row type>` begins here: ROW, no key word of SQL-92,
-    /// before (.
+    /// Whether a `<row type>` begins here. It does at ROW, no key word of
+    /// SQL-92, before (.
     pub(super) fn at_row_type(&self) -> bool {
         self.is_word(ROW_NAME) && matches!(self.peek_at(1), Tok::Delimiter(delim::LEFT_PAREN))
     }
@@ -141,8 +141,9 @@ pub(super) fn within_nesting(depth: usize, at: usize) -> Result<()> {
 impl Parser {
     /// A `<value expression primary>` of arrays, multisets and rows that
     /// begins with an `<identifier>` no key word of SQL-92 names, if one is
-    /// next: one of multisets (`multisets.rs`), ARRAY `[`, ARRAY (, ROW (,
-    /// CARDINALITY (, ARRAY_MAX_CARDINALITY (, TRIM_ARRAY ( or ARRAY_AGG (.
+    /// next. It is one of multisets (`multisets.rs`), ARRAY `[`, ARRAY (,
+    /// ROW (, CARDINALITY (, ARRAY_MAX_CARDINALITY (, TRIM_ARRAY ( or
+    /// ARRAY_AGG (.
     pub(super) fn composite_primary(&mut self) -> Result<Option<ValueExpression>> {
         if let Some(multiset) = self.multiset_primary()? {
             return Ok(Some(multiset));
@@ -194,7 +195,7 @@ impl Parser {
 
     /// [ISO/IEC 9075-2:2023 §6.49, §6.52] `<array value constructor by
     /// enumeration>`'s or `<multiset value constructor by enumeration>`'s
-    /// elements, after ARRAY or MULTISET: none of an `<empty
+    /// elements, after ARRAY or MULTISET. There are none of an `<empty
     /// specification>` [§6.5].
     pub(super) fn array_elements(&mut self) -> Result<Vec<ValueExpression>> {
         self.advance();
@@ -224,7 +225,8 @@ impl Parser {
 
     /// [ISO/IEC 9075-2:2023 §7.1] ( `<row value constructor element>` ,
     /// `<row value constructor element list>` ), after its first element,
-    /// before the comma: a `<row value constructor>` of two values at least.
+    /// before the comma. It is a `<row value constructor>` of two values at
+    /// least.
     pub(super) fn row_constructor(&mut self, first: ValueExpression, at: usize) -> Result<ValueExpression> {
         let mut values = vec![first];
         while self.accept_delim(delim::COMMA) {
@@ -234,7 +236,7 @@ impl Parser {
         Ok(ValueExpression::Composite(Box::new(Composite::Row(values)), at))
     }
 
-    /// ( `<value expression>` \[, ...\] ): one value at least.
+    /// ( `<value expression>` \[, ...\] ), of one value at least.
     fn parenthesized_list(&mut self) -> Result<Vec<ValueExpression>> {
         self.expect_delim(delim::LEFT_PAREN)?;
         let mut values = Vec::new();
@@ -333,8 +335,8 @@ impl Parser {
 }
 
 impl Parser {
-    /// [ISO/IEC 9075-2:2023 §7.16] After `<asterisked identifier chain>` .
-    /// *: a `<qualified asterisk>` of `qualifier`, or with AS ( `<all fields
+    /// [ISO/IEC 9075-2:2023 §7.16] After `<asterisked identifier chain>` . *,
+    /// it is a `<qualified asterisk>` of `qualifier`, or with AS ( `<all fields
     /// column name list>` ) [Feature T053] an `<all fields reference>` of the
     /// column it names.
     pub(super) fn all_fields_names(&mut self, qualifier: TableName) -> Result<SelectSublist> {
@@ -363,8 +365,8 @@ impl Parser {
         Ok(SelectSublist::Fields { value, names, at })
     }
 
-    /// Whether a `<collection derived table>` begins here: UNNEST, no key
-    /// word of SQL-92, before (.
+    /// Whether a `<collection derived table>` begins here. It does at
+    /// UNNEST, no key word of SQL-92, before (.
     pub(super) fn at_unnest(&self) -> bool {
         self.is_word(UNNEST) && matches!(self.peek_at(1), Tok::Delimiter(delim::LEFT_PAREN))
     }
