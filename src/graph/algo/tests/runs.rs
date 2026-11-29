@@ -106,7 +106,7 @@ fn a_runs_threads_are_named_as_the_thread_manager_names_them() {
     let caller = std::thread::current().name().map(str::to_owned);
     let met = std::sync::Barrier::new(4);
     let names = with(4, |c| {
-        crate::graph::algo::parallel::morsels(c, (4, 1), |_| {
+        parallel::morsels(c, (4, 1), |_| {
             met.wait();
             Ok(std::thread::current().name().map(str::to_owned))
         })
