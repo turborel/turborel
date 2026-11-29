@@ -38,7 +38,7 @@ The claim follows SQL-86 §3.4.
 | Facilities | Direct processing of SQL statements through the Rust binding (`Session`, `Params`). §3.4 leaves the method and time of binding to the implementation. The module language and embedded SQL (COBOL, FORTRAN, Pascal, PL/I) are not claimed. |
 | Environment [§4.6, §4.7] | A database kept in a directory (`Database::open_files`) keeps its schemas and committed changes, and is recovered after a failure [§4.16]. A database made with `Database::new` is held in memory and ends with the process. |
 | SQL/MM Full-Text | The public types and routines of ISO/IEC 13249-2:2002 (CD, SC32 N0640) §12.1, built in, with the choices that part leaves to an implementation listed [below](#sqlmm-full-text) [§12.2]. |
-| SQL/MM Spatial | The types and routines of ISO/IEC 13249-3:2016 (DIS, SC32 N2593), with topology, networks, shortest paths and linear referencing, built in. What is not built yet, and the choices that part leaves to an implementation, are listed [below](#sqlmm-spatial). No claim of its §23 is made yet. |
+| SQL/MM Spatial | The types and routines of ISO/IEC 13249-3:2016 (DIS, SC32 N2593), with topology, networks, shortest paths and linear referencing, built in. What is not built yet, and the choices that part leaves to an implementation, are listed [below](#sqlmm-spatial). No claim of its §23 is made. |
 | Simple feature access | The SQL option of OGC 06-104r4 (ISO 19125-2), "SQL with Geometry Types", conformance class (gS, f, 3D, M, tS) of Annex A.4, listed [below](#simple-feature-access-sql-option). |
 | Limits | SQL-86 sets one limit of its own, 18 characters in an `<identifier>` [§5.3 SR3], which SQL-92 raises to 128. A statement past one of this implementation's [limits](#limits) is refused, most with SQLCODE -900 ("valid, but not processed") and the rest with the condition the standard names for that limit. |
 
@@ -2486,7 +2486,7 @@ column answers that comparison.
 
 | Value | Turborel |
 |---|---|
-| FT_MaxTextLength [§5.1.1 DR2] | 32,767 characters. A value is held inline, as every extension type's is; past it, SQLSTATE 22001 |
+| FT_MaxTextLength [§5.1.1 DR2] | 32,767 characters. A value is held inline, as every extension type's is. Past it is SQLSTATE 22001 |
 | FT_MaxPatternLength [§5.3.1 DR1] | 32,767 characters |
 | FT_MaxLanguageLength [§5.1.1 DR4] | 32 |
 | FT_DefaultLanguage [§5.1.1 DR5] | ENGLISH |
@@ -2495,7 +2495,7 @@ column answers that comparison.
 | FT_RankDeterminism [§5.1.1 DR6] | NOT DETERMINISTIC. A rank moves with its index's statistics, which a statement reads once, so it is fixed within a statement |
 | Thesauri [§8.3 D1] | Those whose names FT_THESAURUS's tables hold, made by the user with clause 8's definitions; at most 65,535 relations a statement, the greatest array |
 | Comparison of FULLTEXT values | §5.1.1 defines none. Two compare by language, then by text in code point order, and are equal only of the same language and text |
-| Casts | A character string casts to FULLTEXT in ENGLISH and FULLTEXT to a character string as its text [§5.1.10]. A string is no FULLTEXT by assignment; it is an FT_PATTERN by assignment |
+| Casts | A character string casts to FULLTEXT in ENGLISH and FULLTEXT to a character string as its text [§5.1.10]. A string is no FULLTEXT by assignment, but it is an FT_PATTERN by assignment |
 | A null string [§5.1.9] | FULLTEXT(NULL) is null, not a value of null contents |
 | A document of no characters [§5.1.2 D3c ii] | Contains gives 0 and Rank 0, of every pattern, NOT patterns too. A document of characters but no words matches a NOT pattern [§6.4.2] |
 | Nulls | A null document gives null before its pattern is read, then a null pattern null |
@@ -2504,37 +2504,37 @@ column answers that comparison.
 
 | Choice | Turborel |
 |---|---|
-| Words [§5.3.1 D3a, D3b] | Separated by white space; any character but an unescaped `"`, `""` being one `"` |
-| Language specification [§5.3.1 D3c] | A name just before the quote, in any case; else the document's language |
-| Normalization [§4.5, §6.4.5] | A word with no wild card is cut as a document is, so `"e-mail"` is the phrase e mail; a run between wild cards is normalized. Such a phrase inside a NEAR list is SQLSTATE 2FF01 |
+| Words [§5.3.1 D3a, D3b] | Separated by white space. A word holds any character but an unescaped `"`, `""` being one `"` |
+| Language specification [§5.3.1 D3c] | A name just before the quote, in any case, else the document's language |
+| Normalization [§4.5, §6.4.5] | A word with no wild card is cut as a document is, so `"e-mail"` is the phrase e mail. A run between wild cards is normalized. Such a phrase inside a NEAR list is SQLSTATE 2FF01 |
 | Escapes | An escape before anything but itself, `%` or `_` is 2FF01, as is an escape not one character |
-| Optional words | A phrase part of unescaped `%` alone; a phrase of optional words alone is 2FF01 |
+| Optional words | A phrase part of unescaped `%` alone. A phrase of optional words alone is 2FF01 |
 | Stop words [§4.4.2, §6.6.2] | Never 2FF01. A pattern of stop words alone is 2FF03. A lone stop word matches nothing, and inside a phrase matches any stop word of the document |
 | A literal of another language [§6.4.2, §6.5.2] | LIKE over normalized text, its stop words, normalization and stems of its own language |
 | A single letter of a bigram language | Matches each word of the document holding it (RULES.md D329) |
-| Phrases | May cross a sentence's end; in a context condition a match lies wholly in one unit |
+| Phrases | May cross a sentence's end. In a context condition a match lies wholly in one unit |
 | IS ABOUT [§6.17.2] | Any word of the phrase that is not a stop word |
-| SOUNDS LIKE [§6.9.5] | American Soundex of the word's ASCII letters; a word of none matches itself only |
+| SOUNDS LIKE [§6.9.5] | American Soundex of the word's ASCII letters. A word of none matches itself only |
 | FUZZY FORM OF [§6.10.5] | Optimal string alignment distance at most 1, or 2 of a word of 8 or more characters |
-| Thesaurus terms | Deduplicated, read in the start term's language and matched literally; names compared trimmed of blanks; synonyms transitive [§6.13.5]. A start term of a bigram language is its pairs joined back (RULES.md D329) |
-| Nesting | At most 100 levels, else 2FF01; a thesaurus expansion adds at most 64 |
+| Thesaurus terms | Deduplicated, read in the start term's language and matched literally; names compared trimmed of blanks, synonyms transitive [§6.13.5]. A start term of a bigram language is its pairs joined back (RULES.md D329) |
+| Nesting | At most 100 levels, else 2FF01. A thesaurus expansion adds at most 64 |
 
 ### Tokenizing [§5.1.4–§5.1.8]
 
 | Choice | Turborel |
 |---|---|
-| Stop words | Left out of every result, as two of them need compare equal [§5.1.5 D4]; ordinals count them [D7–D9] |
-| TokenizePosition units [§5.1.5 D2] | CHARACTERS, WORDS, SENTENCE(S), PARAGRAPH(S), in any case; another gives null [D5b] |
-| Segmentize units [§5.1.6 D2] | SENTENCE and PARAGRAPH; another gives null, as the draft names no condition |
-| CHARACTERS places | POSITION the word's first character from 1, CORRVAL its length as written; 0 of other units |
-| Segments | From the previous segment's end to the white space after its last word, trimmed, in SELF's language; only sentences and paragraphs holding a word count |
-| Arrays | At most 65,535 elements, else SQLSTATE 2202F; a document of no words gives an empty array |
+| Stop words | Left out of every result, as two of them need compare equal [§5.1.5 D4]. Ordinals count them [D7–D9] |
+| TokenizePosition units [§5.1.5 D2] | CHARACTERS, WORDS, SENTENCE(S), PARAGRAPH(S), in any case. Another gives null [D5b] |
+| Segmentize units [§5.1.6 D2] | SENTENCE and PARAGRAPH. Another gives null, as the draft names no condition |
+| CHARACTERS places | POSITION the word's first character from 1, CORRVAL its length as written, and 0 of other units |
+| Segments | From the previous segment's end to the white space after its last word, trimmed, in SELF's language. Only sentences and paragraphs holding a word count |
+| Arrays | At most 65,535 elements, else SQLSTATE 2202F. A document of no words gives an empty array |
 
 ### Readings of the draft
 
 | Text | Reading |
 |---|---|
-| Proximity, §4.2.5.1 against §6.8.2 | §6.8.2. A distance is the difference of positions in the unit; IN ORDER means the second at or after the first, so two words of one sentence are in order both ways under SENTENCES; WITHIN 0 WORDS is one word, which may match both lists; under CHARACTERS the distance is the characters between the words |
+| Proximity, §4.2.5.1 against §6.8.2 | §6.8.2. A distance is the difference of positions in the unit. IN ORDER means the second at or after the first, so two words of one sentence are in order both ways under SENTENCES. WITHIN 0 WORDS is one word, which may match both lists. Under CHARACTERS the distance is the characters between the words |
 | Bare lists beside NEAR | Accepted, as §4.2.5.1's example and §5.3.1 D5f write them, though the grammar asks for parentheses |
 | Units [§5.3.1 D3f] | Singular and plural after WITHIN and IN SAME. CHARACTERS and WORDS after IN SAME are 2FF01 |
 | FUZZY FORM OF | Of a `<word>`, as the grammar says, though D5j speaks of phrases |
@@ -2550,12 +2550,12 @@ Rank's value is implementation-dependent [§5.1.3]. It is BM25
 words match, outside NOT, of idf × tf(k1+1) / (tf + k1(1 − b + b·len/avg)),
 with idf = ln(1 + (N − df + 0.5)/(df + 0.5)). k1 and b are the index's
 FULLTEXT.K1 (1.2) and FULLTEXT.B (0.75). The statistics are those of the
-full-text index of the document's column, the first by name of several;
-of no index, every idf is 1.
+full-text index of the document's column, the first by name of several.
+Of no index, every idf is 1.
 
 `Database::register_ranking` adds a ranking, named by an upper-case
 identifier, which an index names by FULLTEXT.RANKING (default BM25,
-changed in place). An unknown name is SQLCODE -103; a ranking giving a
+changed in place). An unknown name is SQLCODE -103, and a ranking giving a
 weight above its own bound is -910. `ORDER BY RANK(doc, p) DESC FETCH
 FIRST n ROWS ONLY`, with a CONTAINS lookup of the same column, reads the
 index best first and stops early. A character string or CLOB document
@@ -2563,14 +2563,15 @@ index best first and stops early. A character string or CLOB document
 
 ### Not implemented
 
-FT_DEFINITION_SCHEMA's base tables [§10] are a model only; the
+FT_DEFINITION_SCHEMA's base tables [§10] are a model only. The
 information schema views are system tables of the same columns.
+
+---
 
 ## SQL/MM Spatial
 
 ISO/IEC 13249-3:2016, cited by its draft international standard (DIS,
-SC32 N2593), is built in (RULES.md D119 to D132,
-over D85). A bare `§` in this part is of that text. The code cites it
+SC32 N2593), is built in (RULES.md D119 to D132, over D85). A bare `§` in this part is of that text. The code cites it
 as `[ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §N]`.
 
 The manual is [doc/sql/10-spatial.md](doc/sql/10-spatial.md) for the
@@ -2580,15 +2581,14 @@ and [doc/sql/18-spatial-networks.md](doc/sql/18-spatial-networks.md).
 The guide is [doc/data/02-spatial.md](doc/data/02-spatial.md).
 
 The standard has no feature IDs. §23.3 lists lettered claims instead,
-and no claim of §23 is made yet. What is not built is said in each
+and no claim of §23 is made. What is not built is said in each
 section below. What Turborel adds beyond the standard is under
 [Geometry representations](#geometry-representations).
 
 ### Types and the model [§4–§10]
 
-The geometry types are built in (`src/geometry.rs`, RULES.md D85,
-D119, D120). They are ST_GEOMETRY, also named
-GEOMETRY, and its 26 subtypes of §4.2. A value of any type and
+The geometry types are built in (`src/geometry.rs`, RULES.md D85, D119,
+D120). They are ST_GEOMETRY, also named GEOMETRY, and its 26 subtypes of §4.2. A value of any type and
 coordinate dimension is read from and written to WKB [§5.1.68] and
 stored canonically. No registration is needed.
 
