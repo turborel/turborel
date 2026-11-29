@@ -12,7 +12,7 @@ mod steps;
 pub(super) use runs::LOOP_TAKES;
 pub(super) use steps::{Table, holds};
 
-use super::class::{CharSet, fixed_escape, not_newline};
+use super::class::{CharSet, not_newline, spaces};
 use super::flags::{Flag, Flags};
 use super::onepass::OnePass;
 use super::parse::{MAX_NESTING, Node, Parsed, Quantity};
@@ -181,7 +181,7 @@ impl Compiler {
             Node::Empty => {}
             Node::Set(set) => self.set(set)?,
             Node::Dot => self.dot()?,
-            Node::Space => self.crlf_or(Inst::Set(fixed_escape('s').unwrap_or_default()))?,
+            Node::Space => self.crlf_or(Inst::Set(spaces()))?,
             Node::Start => {
                 self.emit(Inst::LineStart(self.lines))?;
             }

@@ -153,14 +153,20 @@ pub(super) fn fixed_escape(letter: char) -> Option<CharSet> {
     let name_start = || CharSet::of(NAME_START.to_vec());
     let name = || name_start().union(&CharSet::of(NAME_MORE.to_vec()));
     match letter {
-        's' => Some(CharSet::chars(&SPACES)),
-        'S' => Some(CharSet::chars(&SPACES).complement()),
+        's' => Some(spaces()),
+        'S' => Some(spaces().complement()),
         'i' => Some(name_start()),
         'I' => Some(name_start().complement()),
         'c' => Some(name()),
         'C' => Some(name().complement()),
         _ => None,
     }
+}
+
+/// [ISO/IEC 9075-2:2023 §9.28 GR9a ii] The set `\s` matches one
+/// character at a time.
+pub(super) fn spaces() -> CharSet {
+    CharSet::chars(&SPACES)
 }
 
 /// The set the wildcard `.` matches one character at a time without the
