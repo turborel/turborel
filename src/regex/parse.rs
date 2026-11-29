@@ -127,25 +127,13 @@ pub(super) enum Escaped {
 /// to count.
 pub(super) fn parse(pattern: &str, flags: Flags, table: &Table, line_feeds: bool) -> Result<Parsed> {
     let text = if flags.has(Flag::Extended) { super::flags::stripped(pattern) } else { pattern.to_owned() };
-    let mut p = Parser {
-        chars: text.chars().collect(),
-        at: 0,
-        caseless: flags.has(Flag::Caseless),
-        table,
-        opened: 0,
-        closed: Vec::new(),
-        back_references: false,
-        dialect: if line_feeds { Dialect::XQuery1 } else { Dialect::Sql },
-    };
+    let dialect = if line_feeds { Dialect::XQuery1 } else { Dialect::Sql };
+    let mut p = Parser::new(&text, flags.has(Flag::Caseless), table, dialect);
     let node = if flags.has(Flag::Literal) {
         // [F&O 3.1 §5.6.2] Under the flag q each character is itself.
         Node::Concat(p.chars.clone().into_iter().map(|c| Node::Set(p.cased(CharSet::single(c)))).collect())
     } else {
-        let node = p.reg_exp(0)?;
-        if p.peek().is_some() {
-            return Err(p.invalid("a ')' closes no group"));
-        }
-        node
+        p.whole()?
     };
     Ok(Parsed { node, groups: p.opened, back_references: p.back_references, line_feeds })
 }
@@ -161,25 +149,27 @@ pub(super) fn parse(pattern: &str, flags: Flags, table: &Table, line_feeds: bool
 /// SQLSTATE 2201S if it is no such regular expression; SQLCODE -900 as
 /// `parse` says.
 pub(super) fn parse_schema(pattern: &str, table: &Table) -> Result<Parsed> {
-    let mut p = Parser {
-        chars: pattern.chars().collect(),
-        at: 0,
-        caseless: false,
-        table,
-        opened: 0,
-        closed: Vec::new(),
-        back_references: false,
-        dialect: Dialect::Schema,
-    };
-    let node = p.reg_exp(0)?;
-    if p.peek().is_some() {
-        return Err(p.invalid("a ')' closes no group"));
-    }
+    let mut p = Parser::new(pattern, false, table, Dialect::Schema);
+    let node = p.whole()?;
     let anchored = Node::Concat(vec![Node::Start, Node::Group(Box::new(node), None), Node::End]);
     Ok(Parsed { node: anchored, groups: p.opened, back_references: false, line_feeds: false })
 }
 
-impl Parser<'_> {
+impl<'t> Parser<'t> {
+    /// A parser of `pattern` in `dialect`, at its start.
+    fn new(pattern: &str, caseless: bool, table: &'t Table, dialect: Dialect) -> Parser<'t> {
+        Parser { chars: pattern.chars().collect(), at: 0, caseless, table, opened: 0, closed: Vec::new(), back_references: false, dialect }
+    }
+
+    /// The whole pattern, a regular expression no `)` follows.
+    fn whole(&mut self) -> Result<Node> {
+        let node = self.reg_exp(0)?;
+        if self.peek().is_some() {
+            return Err(self.invalid("a ')' closes no group"));
+        }
+        Ok(node)
+    }
+
     pub(super) fn peek(&self) -> Option<char> {
         self.chars.get(self.at).copied()
     }
