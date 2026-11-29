@@ -140,8 +140,8 @@ fn debug_is_of_routines_alone() {
         "GRANT DEBUG ON MODULE SHOP TO B",
         "GRANT DEBUG ON FUNCTION SHOP_F TO B",
     ] {
-        if refused.contains("SHOP") {
-            a.run("CREATE MODULE SHOP FUNCTION SHOP_F () RETURNS INTEGER CONTAINS SQL RETURN 1; END MODULE").ok();
+        if refused.contains("MODULE SHOP") {
+            a.run("CREATE MODULE SHOP FUNCTION SHOP_F () RETURNS INTEGER CONTAINS SQL RETURN 1; END MODULE").unwrap();
             a.commit().unwrap();
         }
         assert_eq!(a.run(refused).unwrap_err().code, Code::SyntaxRule, "{refused}");

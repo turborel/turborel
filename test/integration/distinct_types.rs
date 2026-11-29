@@ -77,7 +77,7 @@ fn a_definition_is_refused_by_its_rules_11_51() {
     let a = db.session("A");
     let refused = |sql: &str| {
         let (code, msg) = refusal(a.run(sql));
-        let _ = a.rollback();
+        a.rollback().unwrap();
         (code, msg)
     };
     assert_eq!(refused("CREATE TYPE B.X AS INTEGER").0, Code::SyntaxRule, "SR1");

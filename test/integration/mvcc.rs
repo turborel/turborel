@@ -154,8 +154,9 @@ fn phantoms_are_refused_at_commit() {
     let scratch = Scratch::new("mvcc-phantom");
     let (db, _files, a, b) = accounts(&scratch);
     db.create_index("T_V", "A.T", &["V"], "btree").unwrap();
-    for (counting, sql) in [("a scan", "SELECT COUNT(*) FROM T WHERE K > 0"), ("an index", "SELECT COUNT(*) FROM T WHERE V = 99")] {
-        let _ = values(&a, sql);
+    let counts = [("a scan", "SELECT COUNT(*) FROM T WHERE K > 0", "2"), ("an index", "SELECT COUNT(*) FROM T WHERE V = 99", "0")];
+    for (counting, sql, counted) in counts {
+        assert_eq!(values(&a, sql), [counted], "{counting}");
         run(&b, "INSERT INTO T (K, V) SELECT MAX(K) + 1, 99 FROM T").unwrap_or_else(|_| run(&b, "INSERT INTO T VALUES (9, 99)").unwrap());
         b.commit().unwrap();
         run(&a, "INSERT INTO T VALUES (100, 1)").unwrap();
@@ -174,12 +175,12 @@ fn phantoms_are_refused_at_commit() {
 fn a_scan_reads_the_rows_all_its_conditions_match() {
     let scratch = Scratch::new("mvcc-conjunction");
     let (_db, _files, a, b) = accounts(&scratch);
-    let _ = values(&a, "SELECT COUNT(*) FROM T WHERE K > 0 AND V < 50");
+    assert_eq!(values(&a, "SELECT COUNT(*) FROM T WHERE K > 0 AND V < 50"), ["2"]);
     run(&b, "INSERT INTO T VALUES (50, 99)").unwrap();
     b.commit().unwrap();
     run(&a, "INSERT INTO T VALUES (100, 1)").unwrap();
     a.commit().unwrap();
-    let _ = values(&a, "SELECT COUNT(*) FROM T WHERE K > 0 AND V < 50");
+    assert_eq!(values(&a, "SELECT COUNT(*) FROM T WHERE K > 0 AND V < 50"), ["3"]);
     run(&b, "INSERT INTO T VALUES (60, 5)").unwrap();
     b.commit().unwrap();
     run(&a, "INSERT INTO T VALUES (101, 1)").unwrap();

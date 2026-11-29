@@ -46,7 +46,7 @@ fn query(s: &Session, sql: &str) -> Vec<String> {
 fn refused(s: &Session, sql: &str, cited: &str) {
     let e = if sql.starts_with("SELECT") { s.open_cursor(sql).err() } else { s.run(sql).err() };
     let e = e.unwrap_or_else(|| panic!("{sql} was not refused"));
-    let _ = s.rollback();
+    s.rollback().unwrap();
     let msg = e.to_string();
     assert_eq!(e.code, Code::SyntaxRule, "{sql}: {msg}");
     assert!(msg.contains(cited), "{sql}: {msg} does not cite {cited}");

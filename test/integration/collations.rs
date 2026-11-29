@@ -403,7 +403,7 @@ fn a_drop_collation_failing_on_a_later_table_only_rolls_back() {
     a.commit().unwrap();
     assert_eq!(a.run("DROP COLLATION A.TIGHT CASCADE").err().map(|e| e.code), Some(Code::Constraint), "equal once padded");
     assert_eq!(a.commit().err().map(|e| e.code), Some(Code::CommitFailed));
-    a.rollback().ok();
+    a.rollback().unwrap();
     assert_eq!(query(&a, "SELECT C FROM T1"), ["kept"]);
     assert_eq!(query(&a, "SELECT COUNT(*) FROM T2"), ["2"]);
     assert_eq!(query(&a, "SELECT COLLATION FOR (C) FROM T1"), ["A.TIGHT"]);

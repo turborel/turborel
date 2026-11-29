@@ -117,7 +117,7 @@ fn a_revoke_usage_failing_on_a_later_table_only_rolls_back() {
     let a = db.session("A");
     assert_eq!(refused(a.run("REVOKE USAGE ON COLLATION A.FOLD FROM B CASCADE")).0, Some(Code::Constraint), "equal once padded");
     assert_eq!(a.commit().err().map(|e| e.code), Some(Code::CommitFailed));
-    a.rollback().ok();
+    a.rollback().unwrap();
     assert_eq!(query(&b, "SELECT C FROM T WHERE C = 'BOB'"), ["Bob"]);
     assert_eq!(query(&b, "SELECT COUNT(*) FROM U"), ["2"]);
 }
@@ -144,7 +144,7 @@ fn a_referencing_table_is_checked_once_its_parent_reverts() {
         let a = db.session("A");
         let statement = if revoking { "REVOKE USAGE ON COLLATION A.FOLD FROM B CASCADE" } else { "DROP COLLATION A.FOLD CASCADE" };
         assert_eq!(refused(a.run(statement)).0, Some(Code::Constraint), "bob is not Bob by the default");
-        a.rollback().ok();
+        a.rollback().unwrap();
         b.run("UPDATE C SET K = 'Bob'").unwrap();
         b.commit().unwrap();
         a.run(statement).unwrap();
@@ -169,7 +169,7 @@ fn a_one_sided_revert_checks_the_key_again() {
     a.run("INSERT INTO CH VALUES ('bob')").unwrap();
     a.commit().unwrap();
     assert_eq!(refused(a.run("REVOKE USAGE ON COLLATION A.FOLD FROM B CASCADE")).0, Some(Code::Constraint));
-    a.rollback().ok();
+    a.rollback().unwrap();
     a.run("UPDATE CH SET K = 'Bob'").unwrap();
     a.run("REVOKE USAGE ON COLLATION A.FOLD FROM B CASCADE").unwrap();
     a.commit().unwrap();

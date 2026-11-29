@@ -76,6 +76,7 @@ fn agree(s: &Session, what: &str) {
 /// How many compacted adjacencies hold memory of the budget, as its
 /// owner, G, sees them.
 fn compacted(db: &Database, s: &Session) -> usize {
+    // Made the first call. Every call after is refused, as G is there.
     let _ = db.create_user("G", b"g");
     db.set_owner("G").unwrap();
     let held =
