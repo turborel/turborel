@@ -27,7 +27,7 @@ use super::pipeline::Pipeline;
 use super::probe::{PARTS, part_of};
 use super::rows::morsel_rows;
 use super::run::Morsels;
-use super::{Held, Limit};
+use super::{Held, Limit, PLACE_BITS};
 use crate::db::State;
 use crate::error::Result;
 use crate::exec::Db;
@@ -40,10 +40,6 @@ use crate::storage::Row;
 use crate::txn::TxId;
 use crate::value::{Decimal, Value};
 use merged::Merged;
-
-/// \[DESIGN\] The bits of a row's place its place in its morsel takes,
-/// more than any morsel's rows need.
-const PLACE_BITS: u32 = 32;
 
 /// The rows of each partition, held in lists that spill.
 type Parts = Vec<HeldRows<Row>>;

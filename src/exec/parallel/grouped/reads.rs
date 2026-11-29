@@ -4,14 +4,11 @@
 //! number above its row's place, so the groups of every partition merge
 //! into the order the serial grouping gives them.
 
+use super::super::PLACE_BITS;
 use super::super::batched::ByBatch;
 use super::Grouping;
 use crate::exec::batch::{Read, read_for};
 use crate::exec::group::unpadded_keys;
-
-/// \[DESIGN\] The bits of a group's number its row's place in its morsel
-/// takes, more than any morsel's rows need.
-const PLACE_BITS: u32 = 32;
 
 /// \[DESIGN\] (RULES.md D354) What `grouping` reads of each batch of a pipeline
 /// read `by` batch, if it reads them so. Of DISTINCT it reads every column of

@@ -67,6 +67,12 @@ use crate::spill::Grant;
 use crate::storage::Row;
 use crate::txn::{Stop, TxId};
 
+/// \[DESIGN\] The low bits of a row's number its place in its morsel
+/// takes, its morsel's number above them, more than any morsel's rows
+/// need. A partitioned part's rows and a grouping's groups are numbered
+/// so, and merge into the order the plan run alone gives them.
+const PLACE_BITS: u32 = 32;
+
 /// What a part holds, or that it gave way to the plan run alone.
 pub(in crate::exec) enum Held<T> {
     Kept(T),
