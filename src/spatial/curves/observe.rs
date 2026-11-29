@@ -106,7 +106,12 @@ pub fn is_simple<G: Geodesy>(curve: &Curve, metric: Metric, geo: &G) -> Result<b
     let Some(p) = path(curve, geo)? else {
         return Ok(true);
     };
-    let points: Vec<V3> = linearize(&p, &Tolerance::DEFAULT, geo)?.into_iter().map(Coord::space).collect();
+    simple_path(&p, metric, geo)
+}
+
+/// Whether the path's linearization is simple.
+fn simple_path<G: Geodesy>(p: &Path, metric: Metric, geo: &G) -> Result<bool> {
+    let points: Vec<V3> = linearize(p, &Tolerance::DEFAULT, geo)?.into_iter().map(Coord::space).collect();
     Ok(super::simple::is_simple(&points, metric))
 }
 
@@ -120,7 +125,13 @@ pub fn is_ring<G: Geodesy>(curve: &Curve, metric: Metric, geo: &G) -> Result<boo
     if curve.is_empty() {
         return Ok(false);
     }
-    Ok(is_closed(curve, metric, geo)? && is_simple(curve, metric, geo)?)
+    let Some(p) = path(curve, geo)? else {
+        return Ok(false);
+    };
+    if !closed(&p, metric) {
+        return Ok(false);
+    }
+    Ok(matches!(curve, Curve::Circle(_)) || simple_path(&p, metric, geo)?)
 }
 
 /// ST_CurveToLine, §7.1.10, at `tolerance`. The empty curve gives the
@@ -179,13 +190,23 @@ pub fn distance_to_point<G: Geodesy>(curve: &Curve, point: Coord, metric: Metric
     let Some(p) = path(curve, geo)? else {
         return Ok(None);
     };
+    distance_on_path(&p, point, metric, geo).map(Some)
+}
+
+/// The length along `p` from its start to the first place it passes
+/// through `point`.
+///
+/// # Errors
+///
+/// SQLSTATE 2FF80 when it does not pass through the point.
+fn distance_on_path<G: Geodesy>(p: &Path, point: Coord, metric: Metric, geo: &G) -> Result<f64> {
     let target = project(point.space(), metric);
     let tolerance = ON_CURVE * norm(target).max(1.0);
     let mut before = Sum::default();
     for piece in &p.pieces {
         for t in candidates(piece, target, metric, geo)? {
             if norm(sub(project(piece.point(t, geo)?, metric), target)) <= tolerance {
-                return Ok(Some(before.value() + piece.length_to(t, metric, geo)?));
+                return Ok(before.value() + piece.length_to(t, metric, geo)?);
             }
         }
         before.add(piece.length(metric, geo)?);
@@ -265,7 +286,7 @@ pub fn perp_points<G: Geodesy>(curve: &Curve, point: Coord, geo: &G) -> Result<O
     let Some(p) = path(curve, geo)? else {
         return Ok(None);
     };
-    if distance_to_point(curve, point, Metric::Plane, geo).is_ok() {
+    if distance_on_path(&p, point, Metric::Plane, geo).is_ok() {
         return Ok(Some(vec![Foot::Point(point)]));
     }
     let target = project(point.space(), Metric::Plane);
