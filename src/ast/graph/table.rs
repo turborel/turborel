@@ -2,7 +2,7 @@
 //! §7.6] that matches a graph pattern in a property graph and gives a row
 //! of its COLUMNS per match, per node or per step of a path.
 
-use super::{GraphPattern, GraphVariable};
+use super::{GraphPattern, GraphVariable, ParenthesizedPath, PathExpression};
 use crate::ast::{SearchCondition, Subquery, SystemTimeKind, SystemTimeRead, TableName, ValueExpression};
 
 /// GRAPH_TABLE ( `<graph reference>` MATCH `<graph pattern>` \[`<rows
@@ -152,28 +152,52 @@ impl GraphPattern {
     /// its properties' values and its selectors' costs.
     pub fn operands<'a>(&'a self, conditions: &mut Vec<&'a SearchCondition>, values: &mut Vec<&'a ValueExpression>) {
         conditions.extend(&self.where_clause);
-        let mut todo: Vec<&super::PathExpression> = Vec::new();
+        let mut todo: Vec<&PathExpression> = Vec::new();
         for path in &self.paths {
             prefix_cost(path.prefix.as_ref(), values);
             todo.push(&path.expression);
         }
         prefix_cost(self.keep.as_ref(), values);
         conditions.extend(self.segments.iter().map(|s| &s.condition));
-        while let Some(expression) = todo.pop() {
-            for factor in expression.terms().iter().flat_map(|t| &t.factors) {
-                let element = match &factor.primary {
-                    super::PathPrimary::Node(e) => e,
-                    super::PathPrimary::Edge(e) => &e.filler,
-                    super::PathPrimary::Parenthesized(p) => {
-                        conditions.extend(&p.where_clause);
-                        prefix_cost(p.prefix.as_ref(), values);
-                        todo.push(&p.expression);
-                        continue;
-                    }
-                };
-                conditions.extend(&element.where_clause);
-                values.extend(element.properties.iter().map(|p| &p.value));
-            }
+        expression_operands(todo, conditions, values);
+    }
+}
+
+impl ParenthesizedPath {
+    /// Calls `f` with each subquery of its conditions and values, not
+    /// those nested in them. It is the pattern of an EXISTS IN PATH, whose
+    /// subqueries are those of the condition it is in.
+    pub fn for_each_subquery<'a>(&'a self, f: &mut dyn FnMut(&'a Subquery)) {
+        let (mut conditions, mut values) = (Vec::new(), Vec::new());
+        conditions.extend(&self.where_clause);
+        prefix_cost(self.prefix.as_ref(), &mut values);
+        expression_operands(vec![&self.expression], &mut conditions, &mut values);
+        conditions.into_iter().for_each(|c| c.for_each_subquery(f));
+        values.into_iter().for_each(|v| v.for_each_subquery(f));
+    }
+}
+
+/// Adds to `conditions` and `values` those of the path patterns `todo`,
+/// their parenthesized path patterns' among them.
+fn expression_operands<'a>(
+    mut todo: Vec<&'a PathExpression>,
+    conditions: &mut Vec<&'a SearchCondition>,
+    values: &mut Vec<&'a ValueExpression>,
+) {
+    while let Some(expression) = todo.pop() {
+        for factor in expression.terms().iter().flat_map(|t| &t.factors) {
+            let element = match &factor.primary {
+                super::PathPrimary::Node(e) => e,
+                super::PathPrimary::Edge(e) => &e.filler,
+                super::PathPrimary::Parenthesized(p) => {
+                    conditions.extend(&p.where_clause);
+                    prefix_cost(p.prefix.as_ref(), values);
+                    todo.push(&p.expression);
+                    continue;
+                }
+            };
+            conditions.extend(&element.where_clause);
+            values.extend(element.properties.iter().map(|p| &p.value));
         }
     }
 }

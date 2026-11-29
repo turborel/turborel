@@ -3,7 +3,7 @@
 //! of its own.
 
 use super::{CaseExpression, Predicate, SearchCondition, Subquery, ValueExpression, WhenOperand};
-use crate::ast::{PeriodOperand, SetArg};
+use crate::ast::{GraphPredicate, PeriodOperand, SetArg};
 
 impl ValueExpression {
     /// Calls `f` with each value expression this one is made of. These are
@@ -191,7 +191,8 @@ impl SearchCondition {
         self.for_each_value(&mut |v| v.for_each_subquery(f));
     }
 
-    /// Calls `f` with each subquery its predicates apply to.
+    /// Calls `f` with each subquery its predicates apply to, and those of
+    /// the pattern of each EXISTS IN PATH in it.
     fn for_each_own_subquery<'a>(&'a self, f: &mut dyn FnMut(&'a Subquery)) {
         match self {
             SearchCondition::Or(a, b) | SearchCondition::And(a, b) => {
@@ -199,7 +200,14 @@ impl SearchCondition {
                 b.for_each_own_subquery(f);
             }
             SearchCondition::Not(a) | SearchCondition::Is(a, ..) => a.for_each_own_subquery(f),
-            SearchCondition::Predicate(p, _) => p.subquery().into_iter().for_each(f),
+            SearchCondition::Predicate(p, _) => {
+                p.subquery().into_iter().for_each(&mut *f);
+                if let Predicate::Graph(g) = &**p
+                    && let GraphPredicate::InPath { pattern, .. } = &**g
+                {
+                    pattern.for_each_subquery(f);
+                }
+            }
             SearchCondition::Predicand(..) => {}
         }
     }
