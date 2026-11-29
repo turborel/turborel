@@ -76,6 +76,8 @@ impl Packer<'_> {
     /// identical entries made one counted entry; none of no entries.
     pub(super) fn pack_held(&mut self, entries: &mut Vec<Entry>) -> Result<Option<Entry>> {
         entries.sort_unstable_by(|a, b| ordered(a, b, X));
+        // Bounds compare by their bits, and their zeros are made one sign,
+        // so this identity is the spilled load's (`coalesced`).
         entries.dedup_by(|next, kept| {
             let same = next.bounds == kept.bounds && next.id == kept.id;
             if same {
