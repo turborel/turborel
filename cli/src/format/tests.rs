@@ -123,6 +123,20 @@ fn rows_are_expanded() {
     assert!(written(&auto, None, false).starts_with(" NAME"), "no screen, no expansion");
 }
 
+/// Verifies: [DESIGN] RULES.md D213. Automatic expansion counts a
+/// separator by the columns of the screen it takes, so a separator of one
+/// character beyond ASCII expands rows just where a one-byte one does.
+/// Regression test (R-TEST-7). The separator was counted in bytes, so rows
+/// were expanded that fit the screen.
+#[test]
+fn a_separator_is_measured_in_columns() {
+    let with = |separator: &str| Layout { separator: separator.into(), expanded: Expanded::Auto, ..layout(Style::Unaligned) };
+    for screen in 0..20 {
+        let wide = written(&with("\u{2192}"), Some(screen), false);
+        assert_eq!(wide, written(&with(";"), Some(screen), false).replace(';', "\u{2192}"), "a screen {screen} wide");
+    }
+}
+
 /// Verifies: [DESIGN] RULES.md D213. Wrapped columns are made to fit the
 /// screen, their values wrapped within them.
 #[test]

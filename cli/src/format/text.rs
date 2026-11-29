@@ -43,9 +43,11 @@ pub(crate) fn escaped(value: &str) -> String {
 }
 
 /// Writes the header, the columns' names, unless rows alone are asked for
-/// or rows are expanded.
+/// or rows are expanded. A row's width counts the separator in the
+/// columns of the screen it takes, as a value's is.
 pub(super) fn columns(p: &mut Printer<'_>) {
-    let sep = separator(p).len().saturating_mul(p.shapes.len().saturating_sub(1));
+    let between = separator(p).to_owned();
+    let sep = p.widths.of(&between).saturating_mul(p.shapes.len().saturating_sub(1));
     p.decide(p.shapes.iter().map(|s| s.width).fold(sep, usize::saturating_add));
     if p.expanded || p.layout.tuples_only {
         return;
