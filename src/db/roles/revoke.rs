@@ -62,6 +62,13 @@ fn dropping(name: &str) -> impl Fn(&RoleAuthorization) -> bool + '_ {
     move |x: &RoleAuthorization| x.role == name || x.grantee.as_deref() == Some(name) || x.grantor == name
 }
 
+/// What REVOKE of `revoked` from `grantees` by `a` identifies
+/// [ISO/IEC 9075-2:2023 §12.7 GR1b]. That is each authorization of a role
+/// named, to a grantee named, by `a`.
+fn revoking<'a>(a: &'a str, revoked: &'a [(String, usize)], grantees: &'a [Option<String>]) -> impl Fn(&RoleAuthorization) -> bool + 'a {
+    move |x: &RoleAuthorization| x.grantor == a && grantees.contains(&x.grantee) && revoked.iter().any(|(named, _)| *named == x.role)
+}
+
 /// [ISO/IEC 9075-2:2023 §12.7 GR5] Whether `d` directly depends on `rd`,
 /// in `roles`.
 fn depends(roles: &Roles, rd: &RoleAuthorization, d: &RoleAuthorization) -> bool {
@@ -116,8 +123,7 @@ impl State {
                 return Err(SqlError::new(Code::Privilege, msg).or_at(*at));
             }
         }
-        let of =
-            |x: &RoleAuthorization| x.grantor == a && grantees.contains(&x.grantee) && revoked.iter().any(|(named, _)| *named == x.role);
+        let of = revoking(a, revoked, grantees);
         let outcome = self.role_revoked(&Identified { of: &of, admin_option, gone: None })?;
         self.made(outcome, behavior, false)
     }
@@ -249,9 +255,7 @@ impl State {
         match r {
             crate::ast::RoleStatement::Revoke { admin_option, roles: revoked, grantees, grantor, .. } => {
                 let a = super::grantor_of(cell, *grantor)?;
-                let of = |x: &RoleAuthorization| {
-                    x.grantor == a && grantees.contains(&x.grantee) && revoked.iter().any(|(named, _)| *named == x.role)
-                };
+                let of = revoking(&a, revoked, grantees);
                 self.role_revoked(&Identified { of: &of, admin_option: *admin_option, gone: None }).map(Some)
             }
             crate::ast::RoleStatement::Drop { name: (name, _), .. } => {
