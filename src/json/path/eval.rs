@@ -31,8 +31,8 @@ use std::cell::{Cell, OnceCell};
 use std::collections::HashMap;
 
 use super::ast::{Accessor, Expr, Mode, Path, Predicate};
-use crate::error::{Code, Result, SqlError, SqlState};
-use crate::json::{Item, MAX_NESTING, Scalar};
+use crate::error::{Code, Result, SqlError};
+use crate::json::{Item, MAX_NESTING, Scalar, exception};
 use crate::value::{DecFloat, Decimal, Value};
 
 impl Path {
@@ -333,12 +333,6 @@ fn predicate_variables(predicate: &Predicate, variables: &[&str]) -> Result<()> 
             predicate_variables(right, variables)
         }
     }
-}
-
-/// The data exception `state` of a General Rule, its message `cited`
-/// beginning with the rule.
-fn exception(state: SqlState, cited: &str) -> SqlError {
-    SqlError::new(Code::Data, cited).with_state(state)
 }
 
 /// An SQL/JSON scalar that is a number [§4.48.3], exact, approximate or

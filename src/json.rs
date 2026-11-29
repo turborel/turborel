@@ -73,7 +73,7 @@ pub use table::{Cursor, Formatted, JsonTable, PlanNode, Primitive, Slot, TableCo
 pub use text::Keys;
 pub(crate) use text::parse;
 
-use crate::error::{Code, SqlError};
+use crate::error::{Code, SqlError, SqlState};
 
 /// \[DESIGN\] How deep arrays and objects nest at most in an SQL/JSON item,
 /// so every walk of one, parsing JSON text, comparing and serializing, is
@@ -82,6 +82,13 @@ use crate::error::{Code, SqlError};
 /// (D18). The value is no measurement. It is twice the path language's
 /// bound, `json::path::MAX_PATH_NESTING`, which is 64.
 pub(crate) const MAX_NESTING: usize = 128;
+
+/// The data exception `state` of a General Rule, its message `cited`
+/// beginning with the rule: an exception condition of the path language
+/// and of the query operators alike.
+fn exception(state: SqlState, cited: &str) -> SqlError {
+    SqlError::new(Code::Data, cited).with_state(state)
+}
 
 /// The error of an SQL/JSON item beyond turborel's limits, `why` (RULES.md
 /// D18).

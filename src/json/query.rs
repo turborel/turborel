@@ -33,7 +33,7 @@ pub use json_query::{QueryOptions, Quotes, json_query, serialize_sequence};
 pub use value::{Taken, ValueBehavior, cast_sequence, json_value, json_value_taken};
 pub use wrapper::{QueryBehavior, Wrapper, sequence_to_item};
 
-use super::{Item, Keys, Path, Scalar, parse};
+use super::{Item, Keys, Path, Scalar, exception, parse};
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::functions::lobs::like::held_text;
 use crate::value::lob::LobKind;
@@ -260,12 +260,6 @@ fn binary_text() -> SqlError {
         Code::Unsupported,
         "[DESIGN] JSON text in a binary string, FORMAT JSON ENCODING, is valid SQL but is not implemented (RULES.md D18)",
     )
-}
-
-/// The data exception `state` of a General Rule, its message `cited`
-/// beginning with the rule.
-fn exception(state: SqlState, cited: &str) -> SqlError {
-    SqlError::new(Code::Data, cited).with_state(state)
 }
 
 /// [§9.48 GR5, §9.44 GR5b, §9.49 GR6a] The value of TEMPST, a General
