@@ -57,7 +57,7 @@ pub use split::Splitter;
 /// The usage text.
 pub const USAGE: &str = "usage: turborel [options]
 
-  -h, --host HOST        the server's host (default 127.0.0.1)
+  -h, --host HOST        the server's host (default localhost)
   -p, --port PORT        its port (default 7422)
       --socket PATH      the server's Unix socket, instead; on Windows, its named
                          pipe, as \\\\.\\pipe\\turborel

@@ -496,7 +496,7 @@ TLS or a local socket, and never over plain TCP.
 
 ```
 turborel> \conninfo
-Connected to turborel 0.0.0 (alpha) as ANN, at 127.0.0.1:7422.
+Connected to turborel 0.0.0 (alpha) as ANN, at localhost:7422.
 turborel> \c - BOB
 Connected to turborel 0.0.0 (alpha) as BOB, by the connection TURBOREL_1.
 ```

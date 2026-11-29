@@ -12,8 +12,9 @@ use turborel_client::timeouts::Timeouts;
 mod output;
 pub use output::{Environment, Settings};
 
-/// The host connected to, unless one is named.
-pub const DEFAULT_HOST: &str = "127.0.0.1";
+/// The host connected to, unless one is named. It is the client's own
+/// default, the loopback by name.
+pub const DEFAULT_HOST: &str = turborel_client::settings::DEFAULT_HOST;
 /// The port connected to, unless one is named. It is the server's own
 /// default.
 pub const DEFAULT_PORT: u16 = 7422;

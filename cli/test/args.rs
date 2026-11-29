@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use std::time::Duration;
 
-use turborel_cli::{Command, Credentials, DEFAULT_PORT, Importing, Input, Options, PASSWORD_VARIABLE, Server, Tls, parse};
+use turborel_cli::{Command, Credentials, DEFAULT_HOST, DEFAULT_PORT, Importing, Input, Options, PASSWORD_VARIABLE, Server, Tls, parse};
 use turborel_client::import::{Dialect, Import};
 use turborel_client::timeouts::{CONNECT_WITHIN, Timeouts};
 
@@ -22,13 +22,13 @@ fn parsed(line: &[&str], vars: &[(&str, &str)]) -> Result<Options, String> {
 }
 
 /// Verifies: [DESIGN] RULES.md D46. With nothing named, the client reaches
-/// 127.0.0.1 at port 7422 over TCP, as the user of the environment,
+/// localhost at port 7422 over TCP, as the user of the environment,
 /// trusted, and reads standard input. A null is shown as nothing. It
 /// waits 30 seconds to connect and log in, and for replies without limit.
 #[test]
 fn defaults_reach_the_local_server() {
     let options = parsed(&[], &[("USER", "ann")]).unwrap();
-    assert_eq!(options.server, Server::Tcp { host: "127.0.0.1".into(), port: DEFAULT_PORT, tls: None });
+    assert_eq!(options.server, Server::Tcp { host: DEFAULT_HOST.into(), port: DEFAULT_PORT, tls: None });
     assert_eq!(DEFAULT_PORT, 7422);
     assert_eq!((options.user.as_str(), options.inputs.as_slice(), options.null.as_str()), ("ann", [Input::Standard].as_slice(), ""));
     assert!(matches!(options.credentials, Credentials::Trust));
@@ -95,7 +95,7 @@ fn a_certificate_is_presented() {
     let options = parsed(&line, &[("USER", "u")]).unwrap();
     let identity = Some((PathBuf::from("c.pem"), PathBuf::from("k.pem")));
     let tls = Some(Tls { roots: Some(PathBuf::from("ca.pem")), system: false, name: None, identity: identity.clone() });
-    assert_eq!(options.server, Server::Tcp { host: "127.0.0.1".into(), port: DEFAULT_PORT, tls });
+    assert_eq!(options.server, Server::Tcp { host: DEFAULT_HOST.into(), port: DEFAULT_PORT, tls });
     assert!(matches!(options.credentials, Credentials::Certificate));
     let with_password = parsed(&line, &[("USER", "u"), (PASSWORD_VARIABLE, "x")]).unwrap();
     assert!(matches!(with_password.credentials, Credentials::Given(_)));

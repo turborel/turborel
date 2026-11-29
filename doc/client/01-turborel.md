@@ -16,7 +16,7 @@ as a table as they come, and each statement's outcome.
 
 | Option | Meaning |
 |---|---|
-| `-h`, `--host HOST` | the server's host; 127.0.0.1 by default |
+| `-h`, `--host HOST` | the server's host; localhost by default |
 | `-p`, `--port PORT` | its port; 7422 by default |
 | `--socket PATH` | the server's Unix socket instead; on Windows its named pipe, as `\\.\pipe\turborel` |
 | `--tls FILE` | connect over TLS, trusting the certificates of the PEM file FILE |
@@ -105,7 +105,7 @@ turborel 0.0.0 (alpha), the command-line client
 Copyright 2026, Turborel Inc.
 Distributed under the BSD-2-Clause Plus Patent License.
 
-Connected to turborel 0.0.0 (alpha) at 127.0.0.1:7422, as ANN.
+Connected to turborel 0.0.0 (alpha) at localhost:7422, as ANN.
 End each statement with a semicolon; end of input (Ctrl-D) quits.
 
 turborel> SELECT ID, NAME
