@@ -6903,8 +6903,8 @@ graph's base edge tables are each given such an index as the
 transaction creating the graph commits, as an index is built outside a
 transaction (D34), unless one already keeps their ends. A GRAPH_TABLE
 follows an edge table through the index chosen as it is bound, and
-reads each entry's row again: an entry may be of a version the reader
-does not see, or of ends changed since. Without one, an edge table's
+reads each entry's row again, since an entry may be of a version the
+reader does not see, or of ends changed since. Without one, an edge table's
 edges are listed by a scan the first time the search follows one.
 
 #### D142. GRAPH_TABLE is a lateral collection derived table searched by PathSearch
@@ -6916,46 +6916,58 @@ variable of the union of its tables' properties and hidden columns of
 its identity, table and, of an edge, its ends. Each path pattern is
 compiled to the automaton of `graph/nfa.rs` and searched by PathSearch
 (`graph/search.rs`) over a view of the element tables, from every
-vertex of the tables a match may start at. A base table is read where
-it is stored. A view, or a table read FOR SYSTEM_TIME, is read once
-into the statement, as is one read AS OF SCN n. An SCN is a transaction
-timestamp's microseconds of UTC, which a history keeps (D82), since the
-logical timestamps of D29 are kept with no row. The bindings of the
-path patterns are joined on
-the variables they share and kept by the match mode (§7.3). Element
-WHERE clauses are prefilters, run as the search binds the element. A
-prefilter that reads a later variable outside a quantifier is run on
-the walk's group. Inside a quantifier it is deferred. The thread keeps
-in a register the element and the values it read, and the filter is
-tested where the variables it waits for are bound, or with them null
-as the scope that declares them ends (`graph/run/deferred.rs`). A path
-function in a prefilter is of the path so far, which the thread keeps in
-a register of its own, a subpath's marks in it. A prefilter that reads
-another path pattern's variable has its path pattern searched after
-that one, once for each of its bindings, and a match joins only the
-bindings each was searched with (`exec/graph_table/correlated.rs`).
+vertex of the tables a match may start at.
+
+A base table is read where it is stored. A view, or a table read FOR
+SYSTEM_TIME, is read once into the statement, as is one read AS OF SCN
+n. An SCN is a transaction timestamp's microseconds of UTC, which a
+history keeps (D82). The logical timestamps of D29 are kept with no row,
+so they cannot serve.
+
+The bindings of the path patterns are joined on the variables they
+share and kept by the match mode (§7.3). Element WHERE clauses are
+prefilters, run as the search binds the element.
+
+- A prefilter that reads a later variable outside a quantifier is run
+  on the walk's group.
+- Inside a quantifier it is deferred. The thread keeps in a register the
+  element and the values it read, and the filter is tested where the
+  variables it waits for are bound, or with them null as the scope that
+  declares them ends (`graph/run/deferred.rs`).
+- A path function in a prefilter is of the path so far, which the thread
+  keeps in a register of its own, a subpath's marks in it.
+- A prefilter that reads another path pattern's variable has its path
+  pattern searched after that one, once for each of its bindings, and a
+  match joins only the bindings each was searched with
+  (`exec/graph_table/correlated.rs`).
+
 EXISTS IN PATH p is a path pattern of its own, its variables and
 prefilters the GRAPH_TABLE's, and a path function of p. The automaton is
 run along p's elements from each of p's vertices (`graph/within.rs`).
+
 LINE_GRAPH (g, L) is a graph descriptor made as the GRAPH_TABLE is
-bound, each edge table of L a vertex table and each pair of them that
-meets at a vertex an edge table of a query's rows (`binder/graph/line.rs`).
-An element table of a query's rows, of LINE_GRAPH or CREATE PROPERTY
-GRAPH ... AS, keeps its query's text in the catalog. It is read as a
-derived table of the query, as a view is. A set function of a group variable is a slot of the
-match row, as is each path function. A subpath variable is two hidden
-variables of its path pattern, bound to the vertices where its
-parenthesized pattern begins and ends, so its path functions are of
-the binding between them. A set function, PREV or FIRST in a
-parenthesized WHERE is a slot the prefilter computes as it runs, of the
-group, PREV or FIRST register of the automaton (§11.1). FOR EACH
-SEGMENT is a postfilter of two edge variables of its own. The search is bounded by OPTIONS
-and else by the settings GRAPH.* (§20). Passing a bound fails with
-54061 (GRF-0061), or, ON LIMIT TRUNCATE, keeps the paths found and warns
-01W61. A pattern the binder plans as a join (D147) or matches by the
-worst-case optimal join (D148) is not searched, and the search's limits
-do not bound it. EXPLAIN shows each path's automaton and algorithm and
-how each edge table is followed.
+bound. Each edge table of L is a vertex table, and each pair of them
+that meets at a vertex is an edge table of a query's rows
+(`binder/graph/line.rs`). An element table of a query's rows, of
+LINE_GRAPH or of CREATE PROPERTY GRAPH ... AS, keeps its query's text in
+the catalog. It is read as a derived table of the query, as a view is.
+
+A set function of a group variable is a slot of the match row, as is
+each path function. A subpath variable is two hidden variables of its
+path pattern, bound to the vertices where its parenthesized pattern
+begins and ends, so its path functions are of the binding between them.
+A set function, PREV or FIRST in a parenthesized WHERE is a slot the
+prefilter computes as it runs, of the group, PREV or FIRST register of
+the automaton (§11.1). FOR EACH SEGMENT is a postfilter of two edge
+variables of its own.
+
+The search is bounded by OPTIONS, and else by the settings GRAPH.*
+(§20). Passing a bound fails with 54061 (GRF-0061), or, ON LIMIT
+TRUNCATE, keeps the paths found and warns 01W61. A pattern the binder
+plans as a join (D147) or matches by the worst-case optimal join (D148)
+is not searched, and the search's limits do not bound it. EXPLAIN shows
+each path's automaton and algorithm and how each edge table is
+followed.
 
 #### D143. A node or edge table is a base table with hidden pseudo-columns, and its schema's SYS_GRAPH is described from them
 
@@ -7032,7 +7044,7 @@ one, and a property graph over them (D140), all or none. A typed graph
 refuses what its type lacks (GRF-0053). The statements take command
 codes -30 to -34.
 
-#### D145. Graph algorithms run on a CSR of dense vertex numbers, in fixed morsels, the same result on any number of threads
+#### D145. Graph algorithms run on a CSR of dense vertex numbers, in fixed morsels, the same result on any number of threads, and INTO PROPERTY merges their results
 
 The functions of schema GRAPH_ALGO (GS §18) [EXTENSION] run on a graph
 of compressed sparse rows (`graph/algo/csr.rs`) built from the rows of
@@ -7050,13 +7062,15 @@ element table and key (`db/ptf/graph/shape.rs`), so vertex tables of
 meeting keys and keys of several columns stay apart. Of SYS_GRAPH, a
 vertex is its `$NODE_ID` (D143).
 
-Each algorithm cuts its work into morsels of 1024 vertices taken by
-scoped threads (`parallel.rs`, a MAKERS file), and joins their results
+Each algorithm cuts its work into morsels of 1024 vertices
+(`parallel::MORSEL`) taken by scoped threads, and joins their results
 in morsel order. Sums are made in the same order on any width, so floats
 agree to the bit, counts and labels exactly. Randomized algorithms
 (BETWEENNESS's sample, LOUVAIN's visiting order) draw from SplitMix64 of
 their SEED. Label propagation is synchronous and takes the least label
 of a tie. The threads are EXECUTOR.GRAPH_THREADS, 1 by default.
+`graph/algo/parallel.rs` is one of the files the xtask thread check lets
+start a thread (`xtask/src/threads.rs`, `MAKERS`).
 
 Every array is charged to a `Memory` of MEMORY.WORK_BYTES before it is
 made and given back as it drops. Past it the run fails with -918. A run
@@ -7066,8 +7080,10 @@ fails as a defect, so no input, and no mutation, makes it run forever.
 
 A run reads its table arguments in the statement's snapshot and through
 its privileges (GS §18 R18.1, R18.2). Each run is noted in
-INFORMATION_SCHEMA.GRAPH_ALGO_RUNS, the latest 1000, each user seeing
-their own and the owner all. INTO PROPERTY is a MERGE into the vertex
+INFORMATION_SCHEMA.GRAPH_ALGO_RUNS, which keeps the latest 1000
+(`graph_runs::KEPT`). Each user sees their own, and the owner sees all.
+
+INTO PROPERTY is a MERGE into the vertex
 table, its column added first by ALTER TABLE if missing, in the
 statement's transaction. Of a property graph's result it is one MERGE
 per vertex table, each reading its own vertices' keys back from their
@@ -7102,31 +7118,45 @@ write one, and never change results.
 
 A GRAPH_TABLE (GS §16 R16.2) whose path patterns are concatenations of
 element patterns, reading no table before it, is bound as a derived
-table: the join of one scan per element variable, filtered by the
-edges' ends, the prefilters, the restrictors, the match mode and the
-postfilter, and projected to its COLUMNS (`binder/graph/joins.rs`). The
-match row a search fills is rebuilt over the join's columns, so the
-bound expressions are read unchanged. A variable that may bind several
-tables, or an edge that may lie either way, gives one join of each
-choice, at most 64, and the GRAPH_TABLE is their UNION ALL. Each edge
-of a table of no adjacency index scans that table whole in each join,
-where a search reads it once, so past 4 such scans the pattern is
-searched. A self-loop
-an edge pattern may walk both ways counts once, as the search counts
-it. The planner orders the join (D35), so the start point and the
-direction come from its estimates. An index join probing an adjacency
-index is shown as Expand from the edge's source, Expand (reverse) from
-its destination, through the reverse entries an index kept both ways
-holds, and ExpandInto when both ends are bound
-(`physical/indexed/expand.rs`). An adjacency index holds no entry of a
-null end, so the join tests each end that may be null IS NOT NULL, as
-its equalities imply, and the planner probes the index of a table read
-under such tests. A pattern with a selector, a COST, a
-group's set function or a path function, ONE ROW PER VERTEX or STEP,
-OPTIONS limits or a search hint (GRAPH_START, GRAPH_DIRECTION,
-USE_ADJACENCY, PATH_ALGO), a view or a table read FOR SYSTEM_TIME, a
-subquery, or a restrictor over a variable written twice stays with the
-search. A join is not bounded by GRAPH.* or 54061.
+table (`binder/graph/joins.rs`). The table is the join of one scan per
+element variable, filtered by the edges' ends, the prefilters, the
+restrictors, the match mode and the postfilter, and projected to its
+COLUMNS. The match row a search fills is rebuilt over the join's
+columns, so the bound expressions are read unchanged.
+
+A variable that may bind several tables, or an edge that may lie either
+way, gives one join of each choice, at most 64 (`MOST_BRANCHES`), and the
+GRAPH_TABLE is their UNION ALL. Each edge of a table of no adjacency
+index scans that table whole in each join, where a search reads it
+once, so past 4 such scans (`MOST_EDGE_SCANS`) the pattern is searched.
+A self-loop an edge pattern may walk both ways counts once, as the
+search counts it.
+
+The planner orders the join (D35), so the start point and the direction
+come from its estimates. An index join probing an adjacency index is
+shown in three forms (`physical/indexed/expand.rs`).
+
+- Expand follows an edge from its source.
+- Expand (reverse) follows it from its destination, through the reverse
+  entries of an index kept both ways.
+- ExpandInto tests an edge whose ends are both bound.
+
+An adjacency index holds no entry of a null end, so the join tests each
+end that may be null IS NOT NULL, as its equalities imply, and the
+planner probes the index of a table read under such tests.
+
+These patterns stay with the search:
+
+- a pattern with a selector, a COST, a group's set function or a path
+  function;
+- ONE ROW PER VERTEX or STEP;
+- OPTIONS limits or a search hint (GRAPH_START, GRAPH_DIRECTION,
+  USE_ADJACENCY, PATH_ALGO);
+- a view or a table read FOR SYSTEM_TIME;
+- a subquery;
+- a restrictor over a variable written twice.
+
+A join is not bounded by GRAPH.* or 54061.
 
 #### D148. Cyclic patterns take a worst-case optimal join; small quantifiers unroll
 
@@ -7136,64 +7166,80 @@ generic join unless the hint NO_WCOJ is written (`graph/wcoj.rs`). Its
 vertex variables are bound one at a time, each next the one tied to
 most bound ones, its candidates the intersection of their sorted
 neighbour lists. The edges are bound last, and each path's bindings are
-joined by the executor as searched ones are. A quantifier of at most
-three iterations, of a body that is rigid itself and within no other
-quantifier, is unrolled into a join per count of iterations, at most 16
-in all (`binder/graph/joins/rigid.rs`). Node patterns it makes adjacent
-are one vertex, an anonymous one taking the other's variable, and two
-named ones keep the search. Of comma-separated path patterns, one
-written as an earlier one is, anonymous elements aside, is searched
-once (`logical/graph/common.rs`), and an edge pattern written twice in
-a join is joined once. EXPLAIN shows the worst-case optimal join and
-each path searched once.
+joined by the executor as searched ones are.
+
+A quantifier of at most three iterations (`MOST_UNROLLED`), of a body
+that is rigid itself and within no other quantifier, is unrolled into a
+join per count of iterations, at most 16 in all (`MOST_UNROLLINGS`,
+`binder/graph/joins/rigid.rs`). Node patterns it makes adjacent are one
+vertex, an anonymous one taking the other's variable. Two named ones
+keep the search.
+
+Of comma-separated path patterns, one written as an earlier one is,
+anonymous elements aside, is searched once (`logical/graph/common.rs`).
+An edge pattern written twice in a join is joined once. EXPLAIN shows
+the worst-case optimal join and each path searched once.
 
 #### D149. A label index numbers an element table's rows for label bitmaps
 
 A graph's labels belong to its element tables, never to a row, so the
 label index is of a table and the bitmaps are the graph's, made by the
-executor. The `labels` method (`index/labels.rs`) keeps an entry of each
-row version under the row's NOT NULL key in a pager file's B-link tree,
-and numbers the rows densely in memory, of the memory budget, made as
-the index is first read. A row keeps its number while one of its
-versions has an entry. Maintenance numbers them again once more than
-max(64, an eighth) of the numbers are of rows gone. CREATE LABEL INDEX
-ON GRAPH (`db/graphs/indexes.rs`) is the CREATE INDEX of the method on
-one element table's key, or on each base element table's. A
-GRAPH_TABLE (`exec/graph_table/labels.rs`) places each indexed table's
-numbers after those before it at a word's boundary and keeps, of each
+executor.
+
+The `labels` method (`index/labels.rs`) keeps an entry of each row
+version under the row's NOT NULL key in a pager file's B-link tree. It
+numbers the rows densely in memory, charged to the memory budget, as the
+index is first read. A row keeps its number while one of its versions
+has an entry. Maintenance numbers them again once more than the greater
+of 64 (`numbered::LEAST_DEAD`) and an eighth of the numbers are of rows
+gone. CREATE LABEL INDEX ON GRAPH (`db/graphs/indexes.rs`) is the CREATE
+INDEX of the method on one element table's key, or on each base element
+table's.
+
+A GRAPH_TABLE (`exec/graph_table/labels.rs`) places each indexed table's
+numbers after those before it at a word's boundary. It keeps, of each
 label, a bitmap of every table carrying it. A reached element's labels
-are its bits, and a path's starts are the rows whose bits its first
-node pattern's label expression holds of, each checked as seen by the
-reader without its columns read. The bitmaps hold a table all or none,
-so the tests give what the tables' labels give, and the rows are the
-same with the index or without.
+are its bits. A path's starts are the rows whose bits its first node
+pattern's label expression holds of, each checked as seen by the reader
+without its columns read. The bitmaps hold a table all or none, so the
+tests give what the tables' labels give, and the rows are the same with
+the index or without.
 
 #### D150. A reachability index prunes a search's starts by landmark labels
 
 The `reachability` method (`index/reachability.rs`) keeps an edge
 table's edges, source key then destination key of the same types, in a
-pager file's B-link tree. In memory, of the memory budget, it keeps
-pruned landmark labels of the edges (Yano et al., CIKM 2013), ranked by
-degree, made as it is first read. An edge added is added to them
-exactly: if its source reaches its destination nothing changes, else the
-source becomes a hub of the vertices reaching it and of those it now
-reaches. An edge taken back, its last version collected or its insert
-undone, drops the labels until maintenance makes them again, and the
-index answers nothing meanwhile. An entry kept may be of a version a
-reader does not see, so the labels say more reach than is visible,
-never less. CREATE REACHABILITY INDEX ON GRAPH (`db/graphs/indexes.rs`)
-is the CREATE INDEX of the method with REACHABILITY.SOURCE_COLUMNS the
-source key's count. A path pattern is pruned (`logical/graph/indexes.rs`)
-when it has a quantifier, its edges are all of the indexed table,
-followed one way, between vertices of one vertex table that both ends
-reference by the same columns, and its last node pattern has a WHERE of
-its own element alone. Before the search, that WHERE is run on each
-vertex of the table, and a start of the table is kept if it is one of
-those kept or reaches one (`exec/graph_table/reach.rs`). A WHERE that
-fails keeps the vertex as an end. A start of another table is kept.
-Every match of a start dropped would end at a vertex it reaches, so the
-matches are those found without the index. EXPLAIN names the indexes
+pager file's B-link tree. In memory, charged to the memory budget, it
+keeps pruned landmark labels of the edges (Yano et al., "Fast and
+scalable reachability queries on graphs by pruned labeling with
+landmarks and paths", CIKM 2013), ranked by degree, made as it is first
 read.
+
+An edge added is added to the labels exactly. If its source reaches its
+destination nothing changes. Else the source becomes a hub of the
+vertices reaching it and of those it reaches through the new edge. An
+edge taken back, its last version collected or its insert undone, drops
+the labels until maintenance makes them again, and the index answers
+nothing meanwhile. An entry kept may be of a version a reader does not
+see, so the labels say more reach than is visible, never less.
+
+CREATE REACHABILITY INDEX ON GRAPH (`db/graphs/indexes.rs`) is the
+CREATE INDEX of the method with REACHABILITY.SOURCE_COLUMNS the source
+key's count. A path pattern is pruned (`logical/graph/indexes.rs`) when
+all of these hold:
+
+- it has a quantifier;
+- its edges are all of the indexed table, followed one way;
+- they join vertices of one vertex table that both ends reference by the
+  same columns;
+- its last node pattern has a WHERE of its own element alone.
+
+Before the search, that WHERE is run on each vertex of the table, and a
+start of the table is kept if it is one of those kept or reaches one
+(`exec/graph_table/reach.rs`). A WHERE that fails keeps the vertex as an
+end. A start of another table is kept. Every match of a start dropped
+would end at a vertex it reaches, so the matches are those found without
+the index. EXPLAIN names the indexes read.
 
 #### D151. A graph's statistics are made of its tables', and choose where a search starts
 
@@ -7202,7 +7248,7 @@ element table, an edge table's out-degree and in-degree distributions,
 the statistics of each property that is a column alone, and the edges
 of each label transition. They take no pass of their own. They are
 made, as they are asked for, of the statistics of the graph's tables
-(D31), each column's of which now keeps how often its values repeat
+(D31). Each column's statistics keep how often its values repeat
 (`stats/frequencies.rs`). A degree distribution is its endpoint
 column's. Of an endpoint of several columns it is that of its column of
 the most distinct values, its maximum the least of its columns' maxima,
@@ -7227,37 +7273,43 @@ label transitions estimate a search's step (D152).
 #### D152. A search expands a frontier at once and chooses MS-BFS and workers by cost
 
 A breadth-first search (BFS, MS-BFS, ALL SHORTEST, and each level on
-workers) asks the view for the hops of up to 1,024 states of a level at
-once (`GraphView::expand`, `graph/search/expand.rs`). The GRAPH_TABLE
-store reads their vertices' rows in id order, asks each edge table's
-adjacency index for all their lists together (`Adjacency::steps_many`),
-and reads each edge row they name once, in id order, then checks it as
-D141 says (`exec/graph_table/store/expand.rs`). The index reads the lists
-of its compacted adjacency in one pass in vertex-number order, decoding
-each other end once, and the others of its tree in key order
-(`index/adjacency/batch.rs`). A vertex's hops are those it has alone, and
-states are still taken in the level's order, so results do not change.
+workers) asks the view for the hops of up to 1024 states of a level at
+once (`EXPAND_BATCH`, `GraphView::expand`, `graph/search/expand.rs`).
+The GRAPH_TABLE store reads their vertices' rows in id order. It asks
+each edge table's adjacency index for all their lists together
+(`Adjacency::steps_many`), reads each edge row they name once, in id
+order, and checks it as D141 says (`exec/graph_table/store/expand.rs`).
+The index reads the lists of its compacted adjacency in one pass in
+vertex-number order, decoding each other end once, and the others of its
+tree in key order (`index/adjacency/batch.rs`). A vertex's hops are
+those it has alone, and states are taken in the level's order, so the
+results are those of a search of one state at a time.
 
 The selector and restrictors name an algorithm's family
-(`graph/search/choice.rs`). Of ANY SHORTEST or ANY from many starts, MS-BFS
-runs when a batch of 64 starts times each one's estimated reach is at
-least the graph's vertices, so their searches overlap; else BFS from each
-start, whose states cost less. A start's reach is the average degree's
-powers summed up to MAX_PATH_LENGTH, at most every vertex, of the size the
-view reports (`GraphView::size`, the element tables' row counts). The
-degree is of the edges a step may follow: the edges of the label
-transitions (D151) of source, edge and destination labels its edge
-pattern and the node patterns written beside it match, each way the
-edge pattern walks, the most of any step, once the statistics count
-them (`binder/graph/sizing.rs`). An edge's label expression of `!` or
-`&` falls back to every edge, and a node's, or a side with no node
-pattern, matches any label. Workers
-are used when EXECUTOR.GRAPH_THREADS is above 1, the estimated states
-reach GRAPH.PARALLEL_MIN_STATES, and there is more than one piece of
-work. A PATH_ALGO hint (GS §16 R16.8) chooses within the family, and is
-refused with -103 (GRF-0070) where it cannot answer the pattern. EXPLAIN
-shows the choice and the estimate, from the row counts as the statement
-was bound; the executor chooses again from the counts as it runs.
+(`graph/search/choice.rs`). Of ANY SHORTEST or ANY from many starts,
+MS-BFS runs when a batch of up to 64 starts (`multi::LANES`) times each
+one's estimated reach is at least the graph's vertices, so their
+searches overlap. Else BFS runs from each start, whose states cost
+less.
+
+A start's reach is the average degree's powers summed, up to
+MAX_PATH_LENGTH levels and at most 64 (`MOST_LEVELS`), and at most every
+vertex, of the size the view reports (`GraphView::size`, the element
+tables' row counts). The degree is of the edges a step may follow, once
+the statistics count them (`binder/graph/sizing.rs`). Those are the
+edges of the label transitions (D151) of the source, edge and
+destination labels that its edge pattern and the node patterns written
+beside it match, each way the edge pattern walks, the most of any step.
+An edge's label expression of `!` or `&` counts every edge, and a
+node's, or a side with no node pattern, matches any label.
+
+Workers are used when EXECUTOR.GRAPH_THREADS is above 1, the estimated
+states reach GRAPH.PARALLEL_MIN_STATES, and there is more than one piece
+of work. A PATH_ALGO hint (GS §16 R16.8) chooses within the family, and
+is refused with -103 (GRF-0070) where it cannot answer the pattern.
+EXPLAIN shows the choice and the estimate, from the row counts as the
+statement was bound. The executor chooses again from the counts as it
+runs.
 
 #### D167. An external plug-in is a process spoken to in protocol 1 over its pipes
 
