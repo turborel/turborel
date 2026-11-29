@@ -35,11 +35,6 @@ fn ends(ordpath: &[u8]) -> Result<Vec<usize>> {
     Ok(ends)
 }
 
-/// The key after every key beginning with `prefix`.
-fn past(prefix: &[u8]) -> Bound<Vec<u8>> {
-    after(prefix)
-}
-
 impl Answering<'_> {
     /// Whether an element of the query's relation, `related`, of the paths
     /// `paths`, stands in it to the node of ORDPATH `node` of `row`.
@@ -60,22 +55,22 @@ impl Answering<'_> {
                 let reached = ends.len().saturating_sub(usize::from(!own));
                 for &end in ends.iter().skip(1).take(reached.saturating_sub(1)) {
                     let at = below(node.get(..end).unwrap_or_default());
-                    if self.met((Bound::Included([&at[..], &[0]].concat()), past(&[&at[..], &[0]].concat())), paths, None)? {
+                    if self.met((Bound::Included([&at[..], &[0]].concat()), after(&[&at[..], &[0]].concat())), paths, None)? {
                         return Ok(true);
                     }
                 }
                 Ok(false)
             }
             Relation::Following => {
-                let (Bound::Excluded(from) | Bound::Included(from)) = past(&below(node)) else { return Ok(false) };
-                self.met((Bound::Included(from), past(&entries)), paths, None)
+                let (Bound::Excluded(from) | Bound::Included(from)) = after(&below(node)) else { return Ok(false) };
+                self.met((Bound::Included(from), after(&entries)), paths, None)
             }
             Relation::FollowingSibling => {
                 if attribute {
                     return Ok(false);
                 }
-                let (Bound::Excluded(from) | Bound::Included(from)) = past(&below(node)) else { return Ok(false) };
-                self.met((Bound::Included(from), past(&below(parent))), paths, Some(ends.len()))
+                let (Bound::Excluded(from) | Bound::Included(from)) = after(&below(node)) else { return Ok(false) };
+                self.met((Bound::Included(from), after(&below(parent))), paths, Some(ends.len()))
             }
             Relation::Preceding => self.preceding(&entries, (node, &ends), paths),
             Relation::PrecedingSibling => {
