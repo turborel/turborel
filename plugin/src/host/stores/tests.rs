@@ -9,7 +9,7 @@ use super::*;
 fn a_key_without_its_value_is_refused() {
     let given = vec![b"k1".to_vec(), b"v1".to_vec(), b"k2".to_vec(), b"v2".to_vec()];
     assert_eq!(pairs_of(given).unwrap(), [(b"k1".to_vec(), b"v1".to_vec()), (b"k2".to_vec(), b"v2".to_vec())]);
-    assert!(pairs_of(Vec::new()).unwrap().is_empty());
+    assert_eq!(pairs_of(Vec::new()).unwrap(), Vec::<(Vec<u8>, Vec<u8>)>::new());
     let odd = pairs_of(vec![b"k1".to_vec(), b"v1".to_vec(), b"k2".to_vec()]).unwrap_err();
     assert_eq!(odd.state, "38000");
 }
