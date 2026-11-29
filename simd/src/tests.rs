@@ -90,7 +90,7 @@ fn every_set_finds_the_first_place_of_a_needle_at_every_place() {
             let base: Vec<u8> = (0..len).map(|n| letter(1, n)).collect();
             for width in 1..=40_usize {
                 let needle: Vec<u8> = (0..width).map(|n| letter(u64::try_from(width).unwrap().wrapping_add(2), n)).collect();
-                found_at_every_place(&simd, &base, &needle);
+                found_at_every_place(simd, &base, &needle);
             }
         }
     }
@@ -99,7 +99,7 @@ fn every_set_finds_the_first_place_of_a_needle_at_every_place() {
 /// Searches `base` for `needle` by `simd`, not placed, then placed at each
 /// place alone and with a second copy at the last place, against a naive
 /// search.
-fn found_at_every_place(simd: &Simd, base: &[u8], needle: &[u8]) {
+fn found_at_every_place(simd: Simd, base: &[u8], needle: &[u8]) {
     let naive = |haystack: &[u8]| haystack.windows(needle.len()).position(|w| w == needle);
     let (level, len, width) = (simd.level(), base.len(), needle.len());
     assert_eq!(simd.find_bytes(base, needle), naive(base), "{level:?} none placed, {len} {width}");
