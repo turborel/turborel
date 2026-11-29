@@ -1,13 +1,13 @@
 //! \[DESIGN\] What a debugger and its target share (RULES.md D1005 to
-//! D1007, D1010, D1011): the breakpoints, how the target is to go on, the
-//! frames of the programs it runs, its pause, and the events the debugger
-//! has not read yet, behind one lock, with a condition variable each side
-//! waits on.
+//! D1007, D1010, D1011). It holds the breakpoints, how the target is to go
+//! on, the frames of the programs it runs, its pause, and the events the
+//! debugger has not read yet. They are behind one lock, with a condition
+//! variable each side waits on.
 //!
 //! The target's thread alone pushes and pops frames and pauses. The
 //! debugger's sets and clears breakpoints, gives its word to a pause,
 //! waits for events and detaches. A frame is pushed only by the thread
-//! whose frames the stack holds, while it holds any: a function a query
+//! whose frames the stack holds, while it holds any. A function a query
 //! evaluates on a thread of its own runs with no frame and no pause, so
 //! the stack stays one thread's calls (RULES.md D1012).
 
@@ -102,8 +102,8 @@ impl Link {
     // The target's side
     // ---------------------------------------------------------------------
 
-    /// `frame` pushed, its depth's index given: none if the stack holds
-    /// another thread's frames, or the debugger has gone.
+    /// Pushes `frame` and gives its depth's index. It gives none if the
+    /// stack holds another thread's frames, or the debugger has gone.
     pub(crate) fn push(&self, frame: Frame) -> Option<usize> {
         let mut shared = lock_builtin(&self.shared);
         let me = std::thread::current().id();
@@ -132,8 +132,8 @@ impl Link {
     }
 
     /// Why the statement of the frame `index`, of the routine or trigger
-    /// `name`, beginning at `at`, pauses, if it does: by the step under way,
-    /// else by a breakpoint there (RULES.md D1007).
+    /// `name`, beginning at `at`, pauses, if it does. It pauses by the step
+    /// under way, else by a breakpoint there (RULES.md D1007).
     pub(crate) fn stops(&self, index: usize, name: Option<&QualifiedName>, at: usize) -> Option<Reason> {
         let shared = lock_builtin(&self.shared);
         let depth = index.saturating_add(1);
@@ -151,14 +151,14 @@ impl Link {
         found.map(|b| Reason::Breakpoint(b.number))
     }
 
-    /// The target paused for `reason` in the frame `index`: the debugger
-    /// told, and its word waited for, at most `most`, or until `interrupted`
-    /// says the statement is cancelled. Then it goes on as told, else to a
-    /// breakpoint (RULES.md D1010, D1011).
+    /// The target paused for `reason` in the frame `index`. The debugger is
+    /// told, and its word waited for, at most `most`, or until
+    /// `interrupted` says the statement is cancelled. Then it goes on as
+    /// told, else to a breakpoint (RULES.md D1010, D1011).
     ///
     /// # Errors
     ///
-    /// The cancellation's; SQLCODE -910 if the link's lock is poisoned.
+    /// The cancellation's, and SQLCODE -910 if the link's lock is poisoned.
     pub(crate) fn pause(&self, (index, reason): (usize, Reason), most: Duration, interrupted: &dyn Fn() -> Result<()>) -> Result<()> {
         let began = Instant::now();
         let mut shared = self.shared()?;
@@ -218,7 +218,7 @@ impl Link {
     // ---------------------------------------------------------------------
 
     /// A breakpoint of `routine` at `line`, of the characters `span`, on
-    /// `condition` if given: its number.
+    /// `condition` if given. It returns its number.
     ///
     /// # Errors
     ///
@@ -292,8 +292,8 @@ impl Link {
         Ok(self.shared()?.paused.clone())
     }
 
-    /// The next event the debugger has not read: waited for at most
-    /// `most`; none if none came.
+    /// The next event the debugger has not read, waited for at most
+    /// `most`, and none if none came.
     ///
     /// # Errors
     ///
@@ -322,8 +322,8 @@ impl Link {
         Ok(self.shared()?.ended)
     }
 
-    /// The debugger detached: its breakpoints gone, the target, if paused,
-    /// going on, and no frame pushed from now on.
+    /// The debugger detached. Its breakpoints are gone, the target, if
+    /// paused, goes on, and no frame is pushed from now on.
     pub(crate) fn detach(&self) {
         let mut shared = lock_builtin(&self.shared);
         shared.detached = true;

@@ -1,10 +1,10 @@
 //! \[DESIGN\] A run of a program as a frame of its debugger's stack
-//! (RULES.md D1003, D1007, D1008): pushed as its first statement is
-//! looked at with a debugger attached, popped as the run ends.
+//! (RULES.md D1003, D1007, D1008). It is pushed as its first statement is
+//! looked at with a debugger attached, and popped as the run ends.
 //!
 //! Each statement is found by where it is held, as a program kept finds
-//! its statements' plans (`routines/kept.rs`): the steps are walked once,
-//! as the frame is pushed, in the order the binder noted where each
+//! its statements' plans (`db/routines/kept.rs`). The steps are walked
+//! once, as the frame is pushed, in the order the binder noted where each
 //! begins (`Program::places`), and each step's address is given its place.
 
 use std::collections::HashMap;
@@ -28,14 +28,14 @@ pub(crate) struct Tracked {
     places: HashMap<usize, usize>,
 }
 
-/// Where `step` is held: the same while its program is.
+/// Where `step` is held, the same while its program is.
 fn address(step: &Step) -> usize {
     std::ptr::from_ref(step).addr()
 }
 
 /// \[EXTENSION\] Whether `debugger` may see into a run of what `origin`
-/// names in `catalog`: as the owner of its schema, or of a routine as one
-/// who holds DEBUG on it (RULES.md D1008). A control statement run directly
+/// names in `catalog`. It may as the owner of its schema, or of a routine
+/// as one who holds DEBUG on it (RULES.md D1008). A control statement run directly
 /// is of no routine, and is seen into by none.
 pub(crate) fn may_debug(catalog: &dyn Catalog, debugger: &str, origin: Option<&Origin>) -> bool {
     let Some(origin) = origin else { return false };
@@ -50,8 +50,8 @@ pub(crate) fn may_debug(catalog: &dyn Catalog, debugger: &str, origin: Option<&O
 
 impl Tracked {
     /// A run of `program`, pushed on the stack of `link`, seen into if
-    /// `visible`; none if the stack is another thread's or the debugger has
-    /// gone.
+    /// `visible`. It is none if the stack is another thread's or the
+    /// debugger has gone.
     pub(crate) fn enter(link: Arc<Link>, program: &Program, visible: bool) -> Option<Tracked> {
         let origin = program.origin.clone();
         let name = origin.as_ref().map(|o| o.name.clone());
@@ -69,8 +69,8 @@ impl Tracked {
 
     /// \[EXTENSION\] A statement of a triggered action of `origin` run
     /// alone, not as a program's step, pushed on the stack of `link` as a
-    /// frame of its own, seen into if `visible`; none as `enter` (RULES.md
-    /// D1014).
+    /// frame of its own, seen into if `visible`, and none as `enter` gives
+    /// none (RULES.md D1014).
     pub(crate) fn alone(link: Arc<Link>, origin: Origin, visible: bool) -> Option<Tracked> {
         let name = Some(origin.name.clone());
         let index = link.push(Frame { origin: Some(origin), visible, ..Frame::default() })?;
