@@ -9,8 +9,6 @@
 //! unknown [X3.135-1986 §5.11 GR1], so what the scan keeps is what the
 //! filter keeps, and the comparison is judged exactly (RULES.md D1266).
 
-use std::cmp::Ordering;
-
 use super::{judged_type, rows};
 use crate::engine::columns::group::{Group, Seal};
 use crate::engine::columns::scan::{Reading, column_of_run};
@@ -37,7 +35,7 @@ impl Pair {
         let Conjunct::Paired { left, op, right } = conjunct else { return None };
         let text = |t: &DataType| matches!(t, DataType::Character { .. } | DataType::Varying { .. } | DataType::Distinct(_));
         let judged = |c: &usize| types.get(*c).is_some_and(|t| judged_type(t) && !text(t));
-        (judged(left) && judged(right)).then(|| Pair { at, left: *left, op: *op, right: *right })
+        (judged(left) && judged(right)).then_some(Pair { at, left: *left, op: *op, right: *right })
     }
 
     /// Its bit among the conjuncts judged exactly (`Vetted::bit`).
@@ -94,7 +92,6 @@ impl Pair {
 /// null by `nulls`, hold to `op`.
 fn by_units(op: CompOp, (x, y): (&[i64], &[i64]), nulls: (Option<&Mask>, Option<&Mask>), given: Option<&[u32]>) -> Vec<u32> {
     let null = |m: Option<&Mask>, r: usize| m.is_some_and(|m| m.get(r));
-    let order = |r: usize| x.get(r).zip(y.get(r)).map(|(p, q)| p.cmp(q)).unwrap_or(Ordering::Equal);
-    let keeps = |r: usize| !null(nulls.0, r) && !null(nulls.1, r) && x.get(r).is_some() && op.holds(order(r));
+    let keeps = |r: usize| !null(nulls.0, r) && !null(nulls.1, r) && x.get(r).zip(y.get(r)).is_some_and(|(p, q)| op.holds(p.cmp(q)));
     rows(x.len(), given).iter().copied().filter(|&r| keeps(index(r))).collect()
 }

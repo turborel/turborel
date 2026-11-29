@@ -126,6 +126,9 @@ pub struct Judgment {
     pairs: Vec<Pair>,
 }
 
+/// The columns decoded whole to judge a run, each by its number.
+type Decoded = Vec<(usize, Column)>;
+
 /// \[DESIGN\] What judging a run gave: the places of its rows kept, from its
 /// first, ascending; and each column decoded whole to judge it, by its
 /// number, which the run gives as decoded if every row is kept.
@@ -273,7 +276,7 @@ impl Judgment {
         group: &Group,
         (pages, prepared): Reading<'_, '_, S>,
         (types, (from, to)): (&[DataType], (u32, u32)),
-        (mut kept, decoded, reached): (Option<Vec<u32>>, &mut Vec<(usize, Column)>, &mut Reached),
+        (mut kept, decoded, reached): (Option<Vec<u32>>, &mut Decoded, &mut Reached),
     ) -> Result<Option<Vec<u32>>> {
         for pair in &self.pairs {
             if kept.as_ref().is_some_and(Vec::is_empty) {
