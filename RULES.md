@@ -26179,10 +26179,10 @@ A grouping whose key's columns are all codes of dictionaries takes a
 row by its codes' place in a memo (D1161), and the first row of a place
 is hashed and looked up as any row is. A column store's run of texts
 brings entries of its own (D1316), so the memo is made anew a run and
-nearly every entry of the run is once the first of its place. Each was
-hashed by the path that hashes a batch's rows, called for one row. A
-selection of one row was made, the key's columns walked, the column's
-kind told and the entry found by its code, and the hash itself was the
+nearly every entry of the run is once the first of its place. Hashed by
+the path that hashes a batch's rows, called for one row, each would
+make a selection of one row, walk the key's columns, tell the column's
+kind and find the entry by its code, and the hash itself would be the
 lesser part of the call.
 
 - As the memo is made anew it hashes each dictionary's entries in one
@@ -26205,11 +26205,10 @@ lesser part of the call.
   meets is hashed once by either path, and the rows given meet at most
   a place each. The kernel hashes a text at a time, so an entry costs
   the pass what its text's hash costs, and costs a row hashed alone
-  that and the call besides, at every length measured. So hashing whole
+  that and the call besides, at every length. So hashing whole
   is never more work than hashing alone would be of rows each of a
   place of its own. Rows a condition keeps few of meet few of a run's
-  entries. They are below the bound, and their entries are hashed alone
-  as before.
+  entries. They are below the bound, and their entries are hashed alone.
 - Where the rows given repeat entries, the pass hashes entries that no
   row of the batch is the first of, never more than the rows given. A
   run of a store holds an entry no row of it uses only of a dictionary
@@ -26228,7 +26227,7 @@ is given alone and with the hash its text is given in a vector of
 texts, of one column and two, in either order, of selected rows, a
 null, an empty text, texts that differ by trailing spaces, a long text,
 padded and unpadded. Another shows the bound by the rows given, not the
-batch's, and a dictionary of codes kept to the old path, the groups the
+batch's, and a dictionary of codes hashed a row alone, the groups the
 same either way.
 
 #### D1337. A group that lies whole at one place of a Made is finished there, with no state made of it
@@ -26237,15 +26236,13 @@ A wide partition reads its groups of one entry where they lie, in the
 Mades it adopted (D1300). An entry is what a Made holds for a partition
 to look up once, a morsel's group, a row handed on ungrouped (D1260) or
 a run of rows of one key (D1323), so such a group may hold the state of
-many rows, and its whole state lies at one place of one Made. To give
-the result a table gives of it, the reader merged each such state into
-a state fed nothing, as a table makes a new group's, and finished that.
-Of a grouping nearly every group of which is such a group, a sort's
-first rows by set functions (D1256) made and filled a second column of
-states for every set function of every group, to read a count or to
-find that no sum raises.
+many rows, and its whole state lies at one place of one Made. Merging
+each such state into a state fed nothing, as a table makes a new
+group's, and finishing that, a sort's first rows by set functions
+(D1256) would make and fill a second column of states for every set
+function of every group, to read a count or to find that no sum raises.
 
-A column of counts, of exact totals or of best strings is now read
+So a column of counts, of exact totals or of best strings is read
 where the group lies (`exec/table/states/placed.rs`). Merged into a
 state fed nothing, such a state leaves its count, its total, its scale
 and its string as they were, whichever form the column holds its totals
@@ -26280,14 +26277,13 @@ which raises either way.
 #### D1338. The partitions of a grouping share the bound of a sort's first rows, and judge their groups by it before the sort
 
 A sort's first rows picked of a grouping by set functions (D1256) are
-taken a partition at a time. Each partition's thread made the sort
-keys' results of every group of its own and gave them all to its sort,
-which wrote a key of each to compare it with the greatest it held. Of
-a grouping of many groups nearly every one of those keys was of a group
-no partition would keep, and a partition knew nothing of the rows
-another already held.
+taken a partition at a time. Were each partition's thread to give the
+sort keys' results of every group of its own to its sort, which writes a
+key of each to compare it with the greatest it holds, nearly every one
+of those keys would be of a group no partition keeps, as a partition
+knows nothing of the rows another already holds.
 
-The partitions now share one bound of the sort's first key
+So the partitions share one bound of the sort's first key
 (`exec/parallel/grouped/top/bound.rs`), the bound the morsels of a sort
 run in parallel share (D1241, `Threshold::among`). It is made where a
 serial sort would tell its scan one (`sort::topped_of`, D379), of a key
@@ -26312,10 +26308,10 @@ sort's other keys and the first rows' numbers decide of it. A null is
 left out, as the bound is told only of a key whose nulls sort last and
 holds as many rows that are not null. The bound only narrows, and a
 batch judged by a bound read before another partition narrowed it only
-keeps more. So the rows a statement returns and their order are as
-before, in whatever order the partitions' threads run. Every set
-function is still finished of every group before its batch is judged,
-so an error a group raises is raised as before (D1256). What does
+keeps more. So the rows a statement returns and their order are those
+of no bound, in whatever order the partitions' threads run. Every set
+function is finished of every group before its batch is judged, so an
+error a group raises is raised with no bound too (D1256). What does
 differ from one run to the next is how many rows each partition keeps
 for the statement's thread, which an analyzed plan counts over the part
 (D1254), as it counts fewer rows of a scan judged by a bound (D1241).
@@ -26331,13 +26327,11 @@ the rows kept.
 
 What reads a wide partition's groups where they lie (D1300) is given,
 for each Made the partition adopted, the places of the groups that lie
-in it. The partition made those lists anew for each reader, from the
-lists of its sub-parts, a place of each group pushed to its Made's
-list. Of a grouping nearly every entry of which is a new group, every
-list so made was the run of places the Made already holds for the
-partition.
+in it. Of a grouping nearly every entry of which is a new group, a list
+made anew for each reader from the lists of its sub-parts would be the
+run of places the Made already holds for the partition.
 
-A wide partition now remembers of each Made whether it was handed the
+So a wide partition remembers of each Made whether it was handed the
 Made's own run of a partition whole, and how many entries that is
 (`exec/table/made/wide.rs`, `Segment::whole`,
 `wide/read.rs`, `whole_of`). It is, where the places handed are the
@@ -26346,7 +26340,7 @@ at the same address. While as many groups still lie in the Made as it
 handed, none of its entries met a group and none was met again, so the
 groups that lie in it are that run, and the reader is given the Made
 to read by it (`Lying::places`). The places of the groups that lie in
-any other Made are listed as before, and where no Made needs a list
+any other Made are listed from the sub-parts' lists, and where no Made needs a list
 the sub-parts' lists are not read at all. The order a Made's groups
 are read in is then the Made's, where a list has a sub-part's after
 another's. A sort's first rows cut ties by the first rows' numbers, so
@@ -26369,11 +26363,10 @@ of a frame of reference, where a value read alone is one read. Of a
 chunk of runs it is not. A position's run is found by a search of the
 runs' ends, as many reads as the runs' count has bits, and then its
 value is read. A grouping under a condition that keeps a small share of
-the rows, over columns kept as runs of a few rows, read most of its
-values so, a search a row, and a profile showed those searches as the
-largest single cost of reading the rows it kept.
+the rows, over columns kept as runs of a few rows, would read most of
+its values so, a search a row.
 
-Of a chunk of runs the positions are now weighed against its runs, not
+So of a chunk of runs the positions are weighed against its runs, not
 its rows (`engine/columns/runs.rs`, `Runs::ints_at`). The runs of the
 first and the last position are found, which tells how many runs the
 positions span. Reading the positions alone takes, for each, the bits of
@@ -26385,21 +26378,22 @@ the second, the span's runs are unpacked once, into the vectors the scan
 keeps (D1315), and the positions are walked along them, each position's
 run the first whose end is past it, looked for from the run of the
 position before. No row is written. Where the positions are fewer than
-that, each is found by its own search as before, the first's and the
+that, each is found by its own search, the first's and the
 last's by the two searches already made.
 
-Positions that follow one another are read as a range as before, and a
-chunk of another encoding is read as before. The values and the nulls
-are those read before.
+Positions that follow one another are read as a range, and a chunk of
+another encoding is read by `packed::dense`. The values and the nulls
+are those of every position read alone.
 
 #### D1341. A cast of a vector of datetimes chooses its rule once, and drops a fraction by a constant
 
-A cast of a vector of datetimes (D1320) called one function a row. That
-function asked at every row which rule of §6.10 the two types name,
-computed the row's day whether or not the rule reads it, and cut the
-fraction past the precision by dividing by a number read from the cast.
-In a statement that reads a field of a timestamp shown in the session's
-displacement, the cast then cost more than the field.
+A cast of a vector of datetimes (D1320) chooses which rule of §6.10 the
+two types name once a vector, not once a row. It computes a row's day
+only where the rule reads it, and cuts the fraction past the precision
+by a constant. A function called a row, asking the rule, computing the
+day and dividing by a number read from the cast, would make the cast
+cost more than the field in a statement that reads a field of a
+timestamp shown in the session's displacement.
 
 - The rule is chosen once a vector (`functions/over_vectors/datetimes.rs`,
   `Cast::rows`). Each rule has a loop of its own over the vector's
@@ -26415,7 +26409,7 @@ displacement, the cast then cost more than the field.
   vector whose year leaves 0001 to 9999 where a null's slot may be the
   one that does (D1289), and the loops are held to it.
 
-Every result is the one before this decision. A unit test holds each
+Every result is that of the cast of each row alone. A unit test holds each
 rule's loop to the cast of each row alone, of every pair of datetime
 types a cast takes, to each precision, over the first and last
 instants, the ends of a day, the least and greatest words and nulls'
