@@ -55,6 +55,23 @@ pub(super) enum Stop {
 /// What running a statement gives.
 type Ran = std::result::Result<(Flow, Completion), Stop>;
 
+/// What an iteration of the loop of label `label` that ran as `ran` does
+/// next. It goes on, none, after the next statement, its completion
+/// `completed`, or after ITERATE of its label [§14.8 GR1]. It ends, as
+/// after the loop, on LEAVE of its label [§14.9 GR2]. Any other flow
+/// leaves the loop too, as it is.
+fn iteration(ran: (Flow, Completion), label: usize, completed: &mut Completion) -> Option<(Flow, Completion)> {
+    match ran {
+        (Flow::Next, c) => {
+            *completed = c;
+            None
+        }
+        (Flow::Iterate(l), c) => (l != label).then_some((Flow::Iterate(l), c)),
+        (Flow::Leave(l), c) => Some((if l == label { Flow::Next } else { Flow::Leave(l) }, c)),
+        done @ (Flow::Return(_), _) => Some(done),
+    }
+}
+
 /// A compound statement being executed, and its mark, if it is ATOMIC.
 pub(super) struct Scope<'p, M> {
     pub(super) block: &'p Block,
@@ -298,8 +315,8 @@ impl<'p, H: Host> Run<'p, '_, H> {
             (ran, None) => ran,
         };
         match ran? {
-            (Flow::Leave(label), completion) if label == b.label => Ok((Flow::Next, completion)),
-            done => Ok(done),
+            (Flow::Leave(label), completion) => Ok((if label == b.label { Flow::Next } else { Flow::Leave(label) }, completion)),
+            done @ (Flow::Next | Flow::Iterate(_) | Flow::Return(_), _) => Ok(done),
         }
     }
 
@@ -347,11 +364,13 @@ impl<'p, H: Host> Run<'p, '_, H> {
         }
         match &b.otherwise {
             Some(steps) => self.list(steps),
-            None if case => {
+            None => {
+                if !case {
+                    return Ok((Flow::Next, Completion::Success));
+                }
                 let msg = "[ISO/IEC 9075-4:2006 draft §14.6 GR1b, GR2b] no WHEN of the CASE statement is true, and it has no ELSE";
                 Err(Stop::Raised(SqlError::new(Code::Data, msg).with_state(SqlState::CASE_NOT_FOUND).or_at(b.at)))
             }
-            None => Ok((Flow::Next, Completion::Success)),
         }
     }
 
@@ -366,11 +385,8 @@ impl<'p, H: Host> Run<'p, '_, H> {
             {
                 return Ok((Flow::Next, completed));
             }
-            match self.list(&l.statements)? {
-                (Flow::Leave(label), c) if label == l.label => return Ok((Flow::Next, c)),
-                (Flow::Next, c) => completed = c,
-                (Flow::Iterate(label), _) if label == l.label => {}
-                done => return Ok(done),
+            if let Some(done) = iteration(self.list(&l.statements)?, l.label, &mut completed) {
+                return Ok(done);
             }
             if let Repeating::Until(c) = &l.kind
                 && leaves::truth(self.host, c, self.frame).map_err(Stop::Raised)?
@@ -403,11 +419,8 @@ impl<'p, H: Host> Run<'p, '_, H> {
             for (slot, value) in f.slots.iter().zip(row) {
                 self.frame.set_slot(*slot, value).map_err(Stop::Raised)?;
             }
-            match self.list(&f.statements)? {
-                (Flow::Leave(label), c) if label == f.label => return Ok((Flow::Next, c)),
-                (Flow::Next, c) => completed = c,
-                (Flow::Iterate(label), _) if label == f.label => {}
-                done => return Ok(done),
+            if let Some(done) = iteration(self.list(&f.statements)?, f.label, &mut completed) {
+                return Ok(done);
             }
         }
     }
