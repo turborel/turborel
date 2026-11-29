@@ -8,8 +8,9 @@
 //! FLOAT16's every kind of bit pattern and INT8's extremes among them. CRCs
 //! are of every short length and some long ones. Each output is compared
 //! with the portable body's bit for bit, and a NaN distance with a NaN. A
-//! failure names its seed. `KERNEL_SEEDS_FROM=SEED KERNEL_SEEDS=1` in the
-//! environment runs that seed alone (`seeds`).
+//! failure names its seed. `KERNEL_SEEDS_FROM=SEED KERNEL_SEEDS=1 cargo
+//! test -p turborel-simd every_available_set_gives_the_portable_results`
+//! runs that seed alone (`seeds`).
 #![allow(
     clippy::unwrap_used,
     clippy::panic,
