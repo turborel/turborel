@@ -8,6 +8,7 @@ use crate::error::Code;
 use crate::json::parse_path;
 use crate::value::datetime::{Clocked, Field};
 use crate::value::interval::{Interval, Qualifier};
+use crate::value::json::Json;
 use crate::value::lob::{CHUNK_OCTETS, Lob};
 use crate::value::{Binary, Spelled, compare};
 
@@ -125,6 +126,17 @@ fn an_argument_format_json_is_parsed() {
     gives(&text("0"), "lax $[*] ? (exists ($x))", &[("x", Value::Null, true)], "[]");
     gives(&text("0"), "lax $x", &[("x", text("\"s\""), true)], r#"["s"]"#);
     assert_eq!(error(&text("0"), "lax 1", &[("x", text("[1,"), true)]).sqlstate().as_str(), "22032");
+}
+
+/// Verifies: [ISO/IEC 9075-2:2023 §9.46 GR5] an argument FORMAT
+/// JSON that is no JSON text is SQLSTATE 22032 of a context item of the
+/// JSON type too, whose path the stored form serves. A regression test:
+/// the fast path once returned before the arguments were parsed.
+#[test]
+fn an_argument_is_parsed_of_a_json_context_item() {
+    let context = Value::Json(Json::parse("[1]", Keys::Any).unwrap());
+    assert_eq!(error(&context, "lax $", &[("x", text("{"), true)]).sqlstate().as_str(), "22032");
+    assert_eq!(error(&text("[1]"), "lax $", &[("x", text("{"), true)]).sqlstate().as_str(), "22032");
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §10.12 SR6] an argument

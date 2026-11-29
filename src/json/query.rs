@@ -112,6 +112,13 @@ pub struct Passing<'a> {
 pub fn process(common: &CommonSyntax<'_>) -> Result<Option<Vec<Item>>> {
     let names: Vec<&str> = common.passing.iter().map(|argument| argument.name).collect();
     common.path.check_variables(&names)?;
+    // [§9.46 GR5] The arguments are made items before the path is read, so
+    // an argument's exception is raised of a JSON context item too, though
+    // the fast path below reads no variable.
+    let mut variables = Vec::with_capacity(common.passing.len());
+    for argument in common.passing {
+        variables.push((argument.name.to_owned(), passed(argument)?));
+    }
     // [DESIGN] A value of the JSON type is read in place, its path
     // evaluated on its stored form if `binary::fast_path` takes its shape.
     if let Value::Json(j) = common.context
@@ -120,10 +127,6 @@ pub fn process(common: &CommonSyntax<'_>) -> Result<Option<Vec<Item>>> {
         return Ok(Some(seq));
     }
     let Some(context) = json_input(common.context, CONTEXT_RULE, Keys::Any)? else { return Ok(None) };
-    let mut variables = Vec::with_capacity(common.passing.len());
-    for argument in common.passing {
-        variables.push((argument.name.to_owned(), passed(argument)?));
-    }
     common.path.evaluate(&context, &variables).map(Some)
 }
 
