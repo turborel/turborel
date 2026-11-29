@@ -432,8 +432,9 @@ impl Zones {
         // Of the zones there are now. A row of one added meanwhile is past
         // them.
         let zones = self.slots.len();
+        let mut bounds = Vec::new();
         for (at, slot) in self.slots.first(zones).enumerate() {
-            if passes(&lock_builtin(&slot.zone), &tests) {
+            if passes(&lock_builtin(&slot.zone), &tests, &mut bounds) {
                 joined(&mut ranges, at);
             }
         }
@@ -459,13 +460,14 @@ impl Zones {
         let tests = prepared(conditions, &self.kept);
         let step = zones.div_ceil(SAMPLED).max(1);
         let (mut all, mut read_rows, mut sampled) = (0.0_f64, 0.0_f64, 0.0_f64);
+        let mut bounds = Vec::new();
         for slot in self.slots.first(zones).step_by(step) {
             sampled += 1.0_f64;
             let zone = lock_builtin(&slot.zone);
             // A zone not known holds as many rows as a block may.
             let rows = if zone.known { f64::from(zone.rows) } else { f64::from(u32::try_from(ZONE_ROWS).unwrap_or(u32::MAX)) };
             all += rows;
-            if passes(&zone, &tests) {
+            if passes(&zone, &tests, &mut bounds) {
                 read_rows += rows;
             }
         }
@@ -506,8 +508,9 @@ enum Test<'c> {
     Any,
     /// Of one column, kept at this place.
     One(&'c Conjunct, usize),
-    /// Of several, each kept, with each column and its place.
-    Many(&'c Conjunct, Vec<(usize, usize)>),
+    /// Of several, each kept, with each column and its place, and the
+    /// bounds' width the conjunct reads, one past its last column.
+    Many(&'c Conjunct, Vec<(usize, usize)>, usize),
 }
 
 /// The tests of `conditions`, of the columns `kept`.
@@ -522,15 +525,21 @@ fn prepared<'c>(conditions: &'c Conjunction, kept: &[usize]) -> Vec<Test<'c>> {
             match places.as_deref() {
                 None => Test::Any,
                 Some(&[(_, at)]) => Test::One(c, at),
-                Some(_) => Test::Many(c, places.unwrap_or_default()),
+                Some(_) => {
+                    let places = places.unwrap_or_default();
+                    let width = places.iter().map(|&(column, _)| column).max().map_or(0, |last| last.saturating_add(1));
+                    Test::Many(c, places, width)
+                }
             }
         })
         .collect()
 }
 
 /// Whether a row of `zone` may pass each of `tests`. Every row of a zone
-/// not known may.
-fn passes(zone: &Zone, tests: &[Test<'_>]) -> bool {
+/// not known may. A test of several columns lays their bounds out in
+/// `bounds`, which the caller keeps from zone to zone so it is allocated
+/// once a scan.
+fn passes(zone: &Zone, tests: &[Test<'_>], bounds: &mut Vec<Option<(Value, Value)>>) -> bool {
     if !zone.known {
         return true;
     }
@@ -538,15 +547,15 @@ fn passes(zone: &Zone, tests: &[Test<'_>]) -> bool {
         Test::Any => true,
         Test::One(Conjunct::Null { not: false, .. }, at) => zone.nulls.get(*at).copied().unwrap_or(true),
         Test::One(c, at) => c.may_match_range(zone.bounds.get(*at).and_then(Option::as_ref)),
-        Test::Many(c, places) => {
-            let width = places.iter().map(|&(column, _)| column).max().map_or(0, |last| last.saturating_add(1));
-            let mut bounds: Vec<Option<(Value, Value)>> = vec![None; width];
+        Test::Many(c, places, width) => {
+            bounds.clear();
+            bounds.resize(*width, None);
             for &(column, at) in places {
                 if let (Some(slot), Some(b)) = (bounds.get_mut(column), zone.bounds.get(at)) {
                     slot.clone_from(b);
                 }
             }
-            c.may_match(&bounds)
+            c.may_match(bounds)
         }
     })
 }
