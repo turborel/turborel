@@ -3,7 +3,7 @@
 //! each extension's sink queues it (RULES.md D222).
 
 use super::Database;
-use crate::diagnostics::{Event, Extension, Level};
+use crate::diagnostics::{Diagnostics, Event, Extension, Level};
 use crate::error::Result;
 use crate::settings;
 use crate::sync::read;
