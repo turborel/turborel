@@ -424,3 +424,15 @@ fn tin_elements_can_be_empty() {
     let whole = "ST_TINELEMENT('breakline', 7, 'b', ST_LINEFROMTEXT('LINESTRING Z (0 0 1, 1 1 1)'))";
     assert_eq!(one(&a, &format!("{whole}.ST_ISEMPTY(), {whole}.ST_ELEMENTID()")), "0,7");
 }
+
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §17.1.3 to §17.1.6
+/// Description 4a] a mutator of an element given the null value raises
+/// null argument (2FF03). Regression test. The null value gave null,
+/// because every routine of TINs was taken to be null-call.
+#[test]
+fn an_element_mutator_refuses_the_null_value() {
+    let (_db, a) = session();
+    for mutator in ["ST_ELEMENTTYPE", "ST_ELEMENTID", "ST_ELEMENTTAG", "ST_ELEMENTGEOMETRY"] {
+        assert_eq!(state(&a, &format!("VALUES {mutator}({SPOTS}, NULL)")), "2FF03", "{mutator}");
+    }
+}
