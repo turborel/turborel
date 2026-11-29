@@ -34,8 +34,8 @@ use crate::catalog::{IndexDesc, QualifiedName};
 use crate::db::embedding::{delimited, model_named, written};
 use crate::error::{Code, Result, SqlError};
 use crate::index::vector::hybrid::{
-    CHUNKER_OPTION, CHUNKS_SUFFIX, HYBRID_METHOD, MODE_OPTION, MODEL_OPTION, PIPELINE_SUFFIX, STATE_OPTION, STATES, VECTORS_SUFFIX, embeds,
-    vector_part,
+    BUILDING, CHUNKER_OPTION, CHUNKS_SUFFIX, DROPPING, HYBRID_METHOD, MODE_OPTION, MODEL_OPTION, PIPELINE_SUFFIX, STATE_OPTION,
+    VECTORS_SUFFIX, embeds, vector_part,
 };
 use crate::value::Value;
 use crate::vector::chunk::{Spec, quote};
@@ -193,7 +193,7 @@ impl Session {
     /// was made is dropped.
     fn embedded_made(&self, spec: &IndexSpec, of: &Embedding) -> Result<()> {
         Session::kept_free(&*self.db.snapshot()?, spec)?;
-        let building = IndexSpec { options: in_state(&spec.options, STATES[1]), ..spec.clone() };
+        let building = IndexSpec { options: in_state(&spec.options, BUILDING), ..spec.clone() };
         self.db.noted(self.db.make_index(&building))?;
         let made = self.kept_made(spec, of).and_then(|()| self.state_set(&spec.name, None));
         if made.is_err() {
@@ -233,7 +233,7 @@ impl Session {
         if !embeds(&ix.method, &ix.options) {
             return self.db.drop_index(&ix.name);
         }
-        self.state_set(&ix.name, Some(STATES[2]))?;
+        self.state_set(&ix.name, Some(DROPPING))?;
         self.kept_undone(&ix.name, &ix.table.auth)
     }
 
