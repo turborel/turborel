@@ -32,19 +32,16 @@ impl State {
     /// if anything references it [SR4]; -910 if, with `cascade`, a column of
     /// it is still there.
     pub(in crate::db) fn drop_user_type(&mut self, qn: &QualifiedName, cascade: bool) -> Result<Dropped> {
-        match self.catalog.structured_type(qn).cloned() {
-            // [SR4c to SR4e, SR4f iv] What a structured type has more.
-            Some(d) => {
-                if !cascade {
-                    self.structured_unreferenced(&d)?;
-                }
+        // [SR4c to SR4e, SR4f iv] What a structured type has more.
+        if let Some(d) = self.catalog.structured_type(qn).cloned() {
+            if !cascade {
+                self.structured_unreferenced(&d)?;
             }
-            None => {
-                self.user_type_named(qn, "§11.59 SR3")?;
-                // [SR4e, SR4f iv] Its transform groups and casts.
-                if !cascade {
-                    self.no_transform_or_cast(qn)?;
-                }
+        } else {
+            self.user_type_named(qn, "§11.59 SR3")?;
+            // [SR4e, SR4f iv] Its transform groups and casts.
+            if !cascade {
+                self.no_transform_or_cast(qn)?;
             }
         }
         let gone = self.types_based_on(qn);
