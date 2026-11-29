@@ -318,8 +318,9 @@ impl RecordFormat {
             }
             (Some(bytes), Place::Variable(_), false) => out.extend_from_slice(bytes),
             (Some(bytes), Place::Variable(_), true) => {
+                let length = reference_length(bytes.len())?;
                 out.extend_from_slice(&store(i, bytes)?.to_le_bytes());
-                out.extend_from_slice(&u32::try_from(bytes.len()).unwrap_or(u32::MAX).to_le_bytes());
+                out.extend_from_slice(&length.to_le_bytes());
                 flag = OUTSIDE;
             }
         }
@@ -547,6 +548,14 @@ fn reference(field: &[u8], column: usize) -> Result<Reference> {
         return Err(malformed());
     }
     Ok(Reference { column, at, length })
+}
+
+/// The length a reference holds of a value `len` bytes long. The value is
+/// refused before it is stored if a `u32` cannot hold it, so a reference
+/// never records a length cut short.
+fn reference_length(len: usize) -> Result<u32> {
+    u32::try_from(len)
+        .map_err(|_| SqlError::new(Code::Unsupported, format!("[DESIGN] a value of {len} bytes is longer than a value out of line may be")))
 }
 
 /// Where column `i`'s null bit is. That is the byte's offset in the record,

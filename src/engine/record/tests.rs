@@ -304,3 +304,16 @@ fn listed_columns_are_appended_in_their_order() {
     assert_eq!(format.decode_listed_with(&[9, 9], &[0], &mut not_fetched, &mut out).err().map(|e| e.code), Some(Code::Corrupt));
     assert_eq!(out.len(), 7, "as it was");
 }
+
+/// Verifies: [DESIGN] RULES.md D31, values out of line. A reference holds
+/// its value's length as a `u32`. A value longer than that is refused with
+/// SQLCODE -900 and is not cut to `u32::MAX`. This is a regression test.
+/// The length was cut, so a value past 4 GiB would read back short.
+#[test]
+fn a_value_too_long_for_its_reference_is_refused() {
+    assert_eq!(reference_length(7).unwrap(), 7);
+    assert_eq!(reference_length(usize::try_from(u32::MAX).unwrap()).unwrap(), u32::MAX);
+    if let Some(past) = usize::try_from(u32::MAX).unwrap().checked_add(1) {
+        assert_eq!(reference_length(past).err().map(|e| e.code), Some(Code::Unsupported));
+    }
+}
