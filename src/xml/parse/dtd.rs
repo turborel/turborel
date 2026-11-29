@@ -20,7 +20,7 @@ use std::rc::Rc;
 
 use super::Parser;
 use super::attlist::Declared;
-use super::refs::predefined;
+use super::refs::{REFERENCED_ONLY, predefined};
 use crate::error::Result;
 use crate::xml::chars::{is_pubid_char, is_space};
 use crate::xml::{MAX_NESTING, beyond};
@@ -400,7 +400,7 @@ impl Parser {
             Value::External | Value::Unparsed => String::new(),
         };
         let escaped = referenced(&text) == character;
-        let plain = text.chars().map(u32::from).eq(character) && name != "lt" && name != "amp";
+        let plain = text.chars().map(u32::from).eq(character) && !REFERENCED_ONLY.contains(&name);
         if escaped || plain {
             Ok(())
         } else {
