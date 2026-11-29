@@ -17407,273 +17407,302 @@ replays leave as its primary does.
 
 #### D930. A kept plan of one index range is run where it is kept, its rows handed up through its filters, projections, sort, limit and set functions with no operator built
 
-A kept plan that was no point read (D752) was opened for each run. The
-plan was copied, an operator was built for each of its nodes, each boxed
-as a stream of rows, and the rows were pulled through them. A query of a
-procedure's body that counts a dozen rows of an index range spent more
-on opening its plan than on reading them.
+A kept plan that is no point read (D752) is opened for each run. The
+plan is copied, an operator is built for each of its nodes, each boxed
+as a stream of rows, and the rows are pulled through them. For a query
+of a procedure's body that counts a dozen rows of an index range, that
+costs more than reading them.
 
-A kept plan may now be a direct range read (`exec/range.rs`,
+So a kept plan may be a direct range read (`exec/range.rs`,
 `Kept::range`). It is one index scan under any of a filter, a
 projection, OFFSET and FETCH FIRST of a count, a sort and a grouping,
 with expressions that read their row alone. A subquery, a routine
 invoked or a sequence generator leaves the plan to the executor, as do
-a percentage and WITH TIES. What it needs of the plan is taken once, as
-the plan is first asked for it, and each run reads the statement's
-values where they are.
+a percentage and WITH TIES. What the read needs of the plan is taken
+once, as the plan is first asked for it, and each run reads the
+statement's values where they are.
 
 The range is read as the index scan reads it in place (D821). Its probe
-is placed with the run's values, the index is searched for its entries
-as the tree holds them, and each row is read of the columns listed alone
-(D862) into a row kept with the plan, through what the table keeps from
-read to read. The row is checked against its entry's key as bytes. Its
-values are put in a row as wide as the table, kept with the plan too and
-lent upward, so the expressions of the plan read their columns where the
-plan numbered them. A covering read of a row every reader sees is made
-of its entry's key, as before (D34). The read is told to the table by
-the condition of the key's columns and the probe, entries are counted
-for the statement and the index, a cancel is looked for at each entry,
-and the entry of a row gone for every reader is taken back (D837), all
-as the scan does. An index by a sort key, an expression or a projection
-of its keys, a global index, a probe whose keys must each be checked, a
-scan that decides a conjunct and a located scan are not read so.
+is placed with the run's values, and the index is searched for its
+entries as the tree holds them. Each row is read of the columns listed
+alone (D862) into a row kept with the plan, through what the table
+keeps from read to read. The row is checked against its entry's key as
+bytes. Its values are put in a row as wide as the table, kept with the
+plan too and lent upward, so the expressions of the plan read their
+columns where the plan numbered them. A covering read of a row every
+reader sees is made of its entry's key (D34).
+
+The rest is as the scan does it. The read is told to the table by the
+condition of the key's columns and the probe. Entries are counted for
+the statement and the index, a cancel is looked for at each entry, and
+the entry of a row gone for every reader is taken back (D837). These
+scans are not read so:
+
+- an index by a sort key, an expression or a projection of its keys;
+- a global index;
+- a probe whose keys must each be checked;
+- a scan that decides a conjunct;
+- a located scan.
 
 Each row is handed to what the plan puts over the range, by a call and
-not through a stream. A filter judges it, a projection makes its row of
-it, and FETCH FIRST stops the read once its rows are given, but for an
-input that can raise, which is read to its end as before. A grouping by
-no column folds each row into its set functions and gives its one row
-at the end, a DISTINCT function's values kept in a bag of the
-statement's work area as the grouping keeps them (`range/fold.rs`). A
-sort gives each row to the executor's sorter as it is read, so rows
-past the work area are written as sorted runs (D38). A grouping by a
-column, and a sort that keeps its first rows alone, take the rows read
-and then group or sort them by the executor's own functions, so their
-order and their groups are the executor's. They hold 1024 rows at most.
-A range of more reads nothing direct and is run by the executor, whose
-operators hold their rows in work areas, and so is every run of that
-plan after it.
+not through a stream. A filter judges it, and a projection makes its
+row of it. FETCH FIRST stops the read once its rows are given, but an
+input that can raise is read to its end. A grouping by no column folds
+each row into its set functions and gives its one row at the end. A
+DISTINCT function's values are kept in a bag of the statement's work
+area as the grouping keeps them (`range/fold.rs`). A sort gives each
+row to the executor's sorter as it is read, so rows past the work area
+are written as sorted runs (D38).
+
+A grouping by a column, and a sort that keeps its first rows alone,
+take the rows read and then group or sort them by the executor's own
+functions. So their order and their groups are the executor's. They
+hold 1024 rows at most (`MOST_HELD`), a few hundred kilobytes of rows
+of a hundred bytes. A range of more reads nothing direct and is run by
+the executor, whose operators hold their rows in work areas. So is
+every later run of that plan.
 
 A leaf of a kept program whose plan is kept and is such a read runs it
 (`kept/leaves.rs`), compiled or interpreted. A compiled SELECT INTO
 asks its leaf's plan for it with no plan opened, its tables locked and
 its snapshot taken as the session takes them (`compiled/evaluated.rs`).
-A plan still learning, or one whose tables moved, runs as before and
-learns as before (D414). A read that finds it is not read direct with
-its values gives nothing, and the plan is opened and run.
+A plan still learning, or one whose tables moved, runs and learns
+through the executor (D414). A read that finds it is not read direct
+with its values gives nothing, and the plan is opened and run.
 
 EXECUTOR.POINT_OPERATIONS OFF runs every kept plan through the
 executor, a direct range read as a point read.
 
 #### D931. A cursor of a kept plan that is a direct range read holds its rows as it opens, a range that gives rows as fetched only while it is short
 
-A cursor's rows are read from its plan as it is fetched from, but a plan
+A cursor's rows are read from its plan as it is fetched from. A plan
 that can raise an exception is read in full at OPEN, and a cursor is
 settled, its rows read, before its transaction changes a table it reads
 (`db/stream.rs`).
 
-A cursor whose plan kept is a direct range read (D930) now reads it as
-it opens and holds the rows for its fetches (`db/stream/ranged.rs`). A
-plan that can raise was read at OPEN already. A plan that sorts or
-groups read its whole range before its first row. Any other gave its
-rows as they were fetched, so a cursor closed early read few. Its range
-is read direct only while it has no more than 128 rows, about the rows
-of a few leaves of an index. A longer one is left to the executor, its
-first rows read twice that once, and so is every range of that plan
-from then on. A plan that cannot raise fails only by its
-reading, at the first fetch, so one whose direct read fails is left to
-the executor, which fails there as before.
+A cursor whose kept plan is a direct range read (D930) reads it as it
+opens and holds the rows for its fetches (`db/stream/ranged.rs`). That
+changes nothing for a plan that can raise, which is read at OPEN
+anyway, or for a plan that sorts or groups, which reads its whole range
+before its first row. Any other plan gives its rows as they are
+fetched, so a cursor closed early reads few. Its range is read direct
+only while it has no more than 128 rows (`MOST_AHEAD`), about the rows
+of a few leaves of an index. A longer one is left to the executor,
+which reads its first rows a second time, and so is every later range
+of that plan. A plan that cannot raise fails only by its reading, at
+the first fetch. So one whose direct read fails is left to the
+executor, which fails at the same place.
 
 The rows a cursor holds from OPEN are those a settled cursor holds, so
-it sees no change its transaction makes after, as before. They are held
-up to the bytes a cursor may hold and spilled past them (D38).
+it sees no change its transaction makes after. They are held up to the
+bytes a cursor may hold and spilled past them (D38).
 
 #### D932. An index join whose probe is a whole unique key is run, in a direct read, as nested point reads
 
-An index join built an operator that bound a probe for each row of its
-left operand, searched its index through a boxed iterator of decoded
-keys, read each entry's row whole of the columns used, and made each
-pair by copying the left row (`exec/join/indexed.rs`). A join of a
-range's rows each with the one row of a unique key spent most of its
-time there.
+The index join operator binds a probe for each row of its left operand,
+searches its index through a boxed iterator of decoded keys, reads each
+entry's row whole of the columns used, and makes each pair by copying
+the left row (`exec/join/indexed.rs`). For a join of a range's rows,
+each with the one row of a unique key, that is most of the cost.
 
-A direct read (D930) now takes an inner index join whose probe fixes
+So a direct read (D930) takes an inner index join whose probe fixes
 every column of a unique index by columns of its left operand
 (`join/indexed/direct.rs`). Its left operand is the range, filtered or
 projected to columns, constants and the statement's values. The probe
-of each left row is read as a point read reads (D881), made once with
-the plan. The row's values of the key are its values, its index is
-probed by the whole key with nothing boxed, and the row found is read of the columns
-the statement reads alone into a row kept with the plan. The pair is
-made in a row kept for the run. The left row's values are moved into
-it, as a unique key pairs a left row once, and the rest of the join's
-condition is judged of the pair as the join judges it.
+of each left row is read as a point read reads (D881), and is made
+once with the plan. The row's values of the key are its values. Its
+index is probed by the whole key with nothing boxed, and the row found
+is read of the columns the statement reads alone into a row kept with
+the plan. The pair is made in a row kept for the run. The left row's
+values are moved into it, as a unique key pairs a left row once, and
+the rest of the join's condition is judged of the pair as the join
+judges it.
 
 A point read casts each value to its key column's type, where the join
-places it as it is, so the probe is not a point read itself. So the join is taken only if each key column takes
-what its left column gives unchanged, which is a value of the column's
-own type or a constant the cast leaves as it was. A left row with a null
-for a key column pairs with nothing and reads nothing, as in the join.
-Each probe is told to its table, counted for its index and looked to
-for a cancel as a probe of the join is. Its rows are not counted among
-the rows the statement read, as the join's are not, so a procedure's
-ROWS_READ is the same on both paths. An outer, semi or anti join, a probe
-of part of a key, of a range or by a function, a spatial join and a
-located one are the executor's.
+places it as it is, so the probe is not a point read itself. So the
+join is taken only if each key column takes what its left column gives
+unchanged. That is a value of the column's own type, or a constant the
+cast leaves as it was. A left row with a null for a key column pairs
+with nothing and reads nothing, as in the join. Each probe is told to
+its table, counted for its index and looked to for a cancel as a probe
+of the join is. Its rows are not counted among the rows the statement
+read, as the join's are not, so a procedure's ROWS_READ is the same on
+both paths.
+
+These joins are the executor's:
+
+- an outer, semi or anti join;
+- a probe of part of a key, of a range or by a function;
+- a spatial join;
+- a located join.
 
 #### D933. A compiled SELECT INTO of set functions over the delta table of a change run straight folds them over the rows it wrote
 
-A change of a compiled program ran straight on its table only if the
-query over its delta table was a select list over the table's row
-(D841). A query of set functions, as a sum over the rows an UPDATE
-wrote, ran the general path. That path binds the rows as a table, opens
-the query's kept plan over them and builds its grouping.
+A change of a compiled program runs straight on its table if the query
+over its delta table is a select list over the table's row (D841). A
+query of set functions, as a sum over the rows an UPDATE wrote, runs
+with the change too (`compiled/folded.rs`). On the general path it
+would bind the rows as a table, open the query's kept plan over them
+and build its grouping.
 
-Such a query now runs with the change (`compiled/folded.rs`). It is a
-grouping by no column of the delta table's rows alone, under a select
-list that reads its row alone. The change's rows are collected as its
-write functions write them, as before, and each set function is fed
-each row as a direct read's are (D930, `exec/range/fold.rs`). The
+The query is a grouping by no column of the delta table's rows alone,
+under a select list that reads its row alone. The change's rows are
+collected as its write functions write them, and each set function is
+fed each row as a direct read's are (D930, `exec/range/fold.rs`). The
 select list is then evaluated over the one row of their values, which
 there is even of no rows, and assigned. A change by a whole unique key
 that is written straight (D880) folds its one row the same way. The
 columns the functions' arguments read are those the delta table shows,
 so an increment of another column may still be reserved (D849).
 
-A grouping by a column, a set function with a filter or an inverse
-distribution, and an argument or a select list that reads a subquery,
-a routine or a sequence generator leave the statement to the general
-path, as does every case that left a change to it before.
+These leave the statement to the general path:
 
-A point UPDATE written as a patch reads of its row only the columns
-its statement needs (D917), and the rest of the row it holds after is
-null. Under a fold, the select list reads the row of the functions'
-values, so its columns say nothing of the delta table's row. What the
-point UPDATE reads for its delta table is then the columns the
-functions' arguments read at that execution, their CASEs judged as
-D918 judges a select list's. So a COUNT or a MAX of a column the
-UPDATE neither sets nor keys an index by sees that column's value, as
-it does on the general path.
+- a grouping by a column;
+- a set function with a filter or an inverse distribution;
+- an argument or a select list that reads a subquery, a routine or a
+  sequence generator;
+- every case that leaves a change of D841 to the general path.
+
+A point UPDATE written as a patch reads of its row only the columns its
+statement needs (D917), and the rest of the row it holds after is null.
+Under a fold, the select list reads the row of the functions' values,
+so its columns say nothing of the delta table's row. What the point
+UPDATE reads for its delta table is then the columns the functions'
+arguments read at that execution, their CASEs judged as D918 judges a
+select list's. So a COUNT or a MAX of a column the UPDATE neither sets
+nor keys an index by sees that column's value, as it does on the
+general path.
 
 #### D940. A prepared CALL found kept runs its procedure's compiled program over a frame the session keeps, its arguments assigned to their slots
 
-A prepared CALL kept its binding (D793), its procedure's text was read
-once (D406) and its body ran compiled (D841). Each execution still did
-around the body what a first execution does. It filled a VALUES plan
-with its arguments and evaluated it as a row. It built the procedure's
-scope from the catalog's description, parameter by parameter, and
-copied it to look for the program. It looked the procedure up by its
-specific name and compared its text. It made a frame of the arguments,
-copied that into a second frame with the variables, and copied the
-parameters back after. The body's own statements aside, that was most
-of what a short procedure cost.
+A prepared CALL keeps its binding (D793), its procedure's text is read
+once (D406), and its body runs compiled (D841). The general path of an
+execution still does around the body what a first execution does. It
+fills a VALUES plan with its arguments and evaluates it as a row. It
+looks the procedure up by its specific name and compares its text. It
+makes a frame of the arguments, copies that into a second frame with
+the variables, and copies the parameters back after. For a short
+procedure that is most of the cost.
 
-Now the binding holds the procedure's scope, made as the CALL is bound,
-and how each parameter takes its value where every argument is a `?` of
-the parameter's type or a constant (`routines/call.rs`, `Given`). Once
-an execution has run the CALL as any is run, the session keeps beside
-that binding the body's program as it keeps it, whether the body is
-ATOMIC and runs at a savepoint level of its own, the owner its context
-runs as, and a frame (`routines/direct.rs`). An execution that finds the
-same binding kept takes them and runs the compiled program over the
-frame. Each `?` is cast to its parameter's type, as a kept plan's slot
-is filled, and assigned to the parameter's slot. Each variable's slot is
-set to the null value. The output parameters are read from the frame.
-No plan is filled, no row is evaluated, no scope is built, and the frame
-is neither made nor copied.
+So the binding holds the procedure's scope, made as the CALL is bound.
+It also holds how each parameter takes its value where every argument
+is a `?` of the parameter's type or a constant (`routines/call.rs`,
+`Given`). Once an execution has run the CALL by the general path, the
+session keeps beside that binding the following (`routines/direct.rs`):
+
+- the body's program as it keeps it;
+- whether the body is ATOMIC and runs at a savepoint level of its own;
+- the owner its context runs as;
+- a frame.
+
+An execution that finds the same binding kept takes them and runs the
+compiled program over the frame. Each `?` is cast to its parameter's
+type, as a kept plan's slot is filled, and assigned to the parameter's
+slot. Each variable's slot is set to the null value. The output
+parameters are read from the frame. No plan is filled, no row is
+evaluated, no scope is built, and the frame is neither made nor copied.
 
 The binding found kept was kept with the definitions, authorization,
-schema, time zone and settings that hold now (D45). The program was kept
-with those that held when the session took it beside the binding, and
-the binding was kept with them too. So the program is the one a lookup
-would find now. A CALL bound again is another binding and finds nothing
-beside it, and runs as any CALL until it is kept in turn. The session
-keeps this for a fixed number of bindings and forgets the oldest.
+schema, time zone and settings that hold at the execution (D45). The
+program was kept with those that held when the session took it beside
+the binding, and the binding was kept with them too. So the program is
+the one a lookup would find. A CALL bound again is another binding and
+finds nothing beside it. It runs by the general path until it is kept
+in turn. The session keeps this for 16 bindings (`MOST_KEPT_CALLS`)
+and forgets the oldest.
 
-A value cast to its parameter's type with no warning is assigned to that
-type unchanged where the type is an exact number, a character string, a
-truth value, a date, or an array of one of these. The cast gave it the
-type's scale, length or cardinality already. Such a value is not
-assigned again, so an array is copied once. A value of another type is
-assigned after its cast as before.
+A value cast to its parameter's type with no warning is assigned to
+that type unchanged where the type is an exact number, a character
+string, a truth value, a date, or an array of one of these. The cast
+gave it the type's scale, length or cardinality already. Such a value
+is not assigned again, so an array is copied once. A value of another
+type is assigned after its cast.
 
-Everything else runs as any CALL does and gives what it gave. That is an
-argument that is an expression or reads a table, an output parameter
-whose target is no `?`, a body that is one statement, a program not
-compiled or not kept, and an execution whose argument's cast raises a
-warning or an exception. Such an execution has run nothing when it turns
-warning or an exception. A binding found kept is of a procedure with an
-SQL routine body, so a procedure written in Rust is looked for only
-where none is found. Such an execution has run nothing when it turns
-to the general path, so the condition raised is that path's own. The
-general path itself now takes the scope from the binding and builds a
-program's frame of scopes only when it binds the program.
+Everything else runs by the general path and gives what it gives. That
+is the following:
+
+- an argument that is an expression or reads a table;
+- an output parameter whose target is no `?`;
+- a body that is one statement;
+- a program not compiled or not kept;
+- an execution whose argument's cast raises a warning or an exception.
+
+A binding found kept is of a procedure with an SQL routine body, so a
+procedure written in Rust is looked for only where none is found. Such
+an execution has run nothing when it turns to the general path, so the
+condition raised is that path's own. The general path takes the scope
+from the binding too, and builds a program's frame of scopes only when
+it binds the program.
 
 #### D941. An execution's values that hold no large object are taken as given, not read for locators
 
-Each execution of a prepared statement read its values for large objects
-sent by their locators (`db/lobs.rs`), which made a copy of every value,
-arrays element by element. It then made a second copy of them all only
-to count them.
+Each execution of a prepared statement may be given large objects by
+their locators (`db/lobs.rs`). Reading the values for them copies every
+value, arrays element by element.
 
-Now the values are looked at first (`prepared/locators.rs`). A large
-object, a structured value, and an array, multiset or row that holds one
-at any depth are read for locators as before. Where there is none, the
-values are copied once into the execution's parameters. The count is
-checked without a copy. The values an execution runs with are the same.
+So the values are looked at first (`prepared/locators.rs`). A large
+object, a structured value, and an array, multiset or row that holds
+one at any depth are read for locators. Where there is none, the values
+are copied once into the execution's parameters. Their count is checked
+with no copy made. The values an execution runs with are the same
+either way.
 
 #### D942. A point change whose increments may be reserved reserves them where it reads its row
 
 A compiled program's UPDATE by a whole unique key runs straight on its
-table (D841), but one whose increments may be reserved (D452, D849) was
-handed to the general path, which alone took reservations. TPROC-C's
-Payment adds to the warehouse's and the district's year to date this
-way, so its two cheapest changes were its dearest. The general path
-collected the row, noted it for the statement's end and gave it to the
-delta table's collector to be read back.
+table (D841). One whose increments may be reserved (D452, D849), as an
+UPDATE that adds to a running total, reserves the increments itself
+(`write/direct.rs`, `escrowed`). On the general path the row would be
+collected, noted for the statement's end, and given to the delta
+table's collector to be read back.
 
-Now the point change reserves the increments itself
-(`write/direct.rs`, `escrowed`). It takes the locks the general path
-takes, reads the row by its point read, makes the candidate row,
-derives the increments from it and reserves them by the same
-`State::reserve_row`, guarding the same columns. The statement ends as
-a point change that wrote no row ends. The delta table's row is the
-candidate row, which shows the columns read and the sums not yet
-applied, as the general path's collector held it. Nothing is written
-until the transaction commits.
+The point change takes the locks the general path takes and reads the
+row by its point read. It makes the candidate row, derives the
+increments from it, and reserves them by the same `State::reserve_row`,
+guarding the same columns. The statement ends as a point change that
+wrote no row ends. The delta table's row is the candidate row, which
+shows the columns read and the sums not yet applied, as the general
+path's collector holds it. Nothing is written until the transaction
+commits.
 
 What is reserved, what is guarded, what waits for it and when it is
-applied are those of D452 and D849 unchanged. A reservation that is not
-taken hands the change to the general path as before. That is a row
-changed since it was read, a sum that would leave the column's type, or
-an increment that is not what made the candidate row. The general path
-then reserves or writes it as it always did.
+applied are those of D452 and D849. A reservation that is not taken
+hands the change to the general path, which then reserves or writes
+it. That is one of the following:
+
+- a row changed since it was read;
+- a sum that would leave the column's type;
+- an increment that is not what made the candidate row.
 
 #### D943. A compiled body nothing of which reads the diagnostics area places no statement's condition there
 
-A compiled program emptied the diagnostics area as each statement began
-and placed the statement's condition there as it ended (D841), as the
-interpreter does. That was done for every assignment, every IF, and
-every turn of a loop, and was a good part of what such a statement cost.
-In most bodies nothing reads what was placed.
+The interpreter empties the diagnostics area as each statement begins
+and places the statement's condition there as it ends. Done for every
+assignment, every IF and every turn of a loop of a compiled program
+(D841), that is a good part of what such a statement costs. In most
+bodies nothing reads what is placed.
 
 The area a procedure's statements write is the procedure's own. Its
 context takes a new one as it is pushed and gives the caller's back as
-it returns (`db/nested.rs`), so nothing after the CALL reads it. Within
-the body it is read by GET DIAGNOSTICS, and kept on the stack as a
-handler is activated. A triggered action and a function invoked have
-areas of their own.
+it returns (`db/nested.rs`), so nothing after the CALL reads it
+[ISO/IEC 9075-2:2023 §9.18 GR14]. Within the body it is read by GET
+DIAGNOSTICS, and kept on the stack as a handler is activated. A
+triggered action and a function invoked have areas of their own.
 
 So a compiled program is looked at once, as it is compiled
-(`compiled/run.rs`, `unread`). If none of its statements is GET
-DIAGNOSTICS, no compound statement of it has a handler, and each
-statement the session runs for it is an INSERT, MERGE, UPDATE, DELETE,
-SELECT, OPEN, FETCH or CLOSE, its statements leave the area as it is.
-Each still empties the warnings heard as it begins, as emptying the area
-does, and the run empties them once more as it ends, as its last
-statement's condition would. Any other program runs as before. The
-values, rows, exceptions and completions of the CALL are the same, since
-none of them is read from the area.
+(`compiled/run.rs`, `unread`). Its statements leave the area as it is
+if all of the following hold:
+
+- none of its statements is GET DIAGNOSTICS;
+- no compound statement of it has a handler;
+- each statement the session runs for it is an INSERT, MERGE, UPDATE,
+  DELETE, SELECT, OPEN, FETCH or CLOSE.
+
+Each statement still empties the warnings heard as it begins, as
+emptying the area does. The run empties them once more as it ends, as
+its last statement's condition would. Any other program places each
+statement's condition. The values, rows, exceptions and completions of
+the CALL are the same, since none of them is read from the area.
 
 #### D950. A read by key finds its entry in a leaf's bytes with no node made of them, and trusts a leaf of its tree that holds the key
 
