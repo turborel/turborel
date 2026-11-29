@@ -1,5 +1,6 @@
-//! FreshDiskANN updates: an index built by inserts, counted entries,
-//! tombstones and consolidation, failure leftovers, concurrent writers.
+//! FreshDiskANN updates. They cover an index built by inserts, counted
+//! entries, tombstones and consolidation, failure leftovers, and
+//! concurrent writers.
 
 use super::*;
 use crate::disk::pager::PageId;
@@ -11,7 +12,7 @@ fn empty(dims: u32, degree: u32, pq: bool) -> DiskAnn {
 }
 
 /// Verifies: [EXTENSION] An index built only by inserts (as online CREATE
-/// INDEX fills one) reaches 95% recall@10; once it holds
+/// INDEX fills one) reaches 95% recall@10. Once it holds
 /// `Tuning::train_at` nodes, maintenance trains its codes and recall stays.
 #[test]
 fn an_index_built_by_inserts_reaches_recall_and_trains_its_codes() {
@@ -30,9 +31,9 @@ fn an_index_built_by_inserts_reaches_recall_and_trains_its_codes() {
     assert!(!index.maintain().unwrap());
 }
 
-/// Verifies: [DESIGN] Entries are counted: a repeat is one node of count
-/// two, removed by two removes; removing an absent entry changes nothing;
-/// inserting a removed entry brings its tombstone back to life.
+/// Verifies: [DESIGN] Entries are counted. A repeat is one node of count
+/// two, removed by two removes. Removing an absent entry changes nothing.
+/// Inserting a removed entry brings its tombstone back to life.
 #[test]
 fn entries_are_counted_and_tombstones_come_back() {
     let index = empty(4, 8, false);
@@ -59,9 +60,9 @@ fn entries_are_counted_and_tombstones_come_back() {
 }
 
 /// Verifies: [EXTENSION] (FreshDiskANN Algorithm 4) Tombstoned rows are
-/// never returned; once a fifth of the nodes are dead consolidation is
-/// due, frees them all, repairs the edges into them so recall over the
-/// rest stays at 95%, and new inserts reuse the freed slots.
+/// never returned. Once a fifth of the nodes are dead, consolidation is
+/// due. It frees them all and repairs the edges into them, so recall over
+/// the rest stays at 95%. New inserts reuse the freed slots.
 #[test]
 fn consolidation_frees_tombstones_and_keeps_recall() {
     let (points, queries) = dataset(1500, 60, (16, 15), 4);
@@ -97,10 +98,10 @@ fn consolidation_frees_tombstones_and_keeps_recall() {
     assert!(all >= 0.95_f64, "recall@10 after reinserting {all}");
 }
 
-/// Verifies: [DESIGN] (D19) A node an insert left unfinished, as a failure
-/// before its row map entry and live flag would, is never returned nor
-/// found by `rows`; consolidation frees it, while a node an insert still
-/// holds is left alone.
+/// Verifies: [DESIGN] (R-ERR-5) A node an insert left unfinished, as a
+/// failure before its row map entry and live flag would, is never returned
+/// nor found by `rows`. Consolidation frees it, while a node an insert
+/// still holds is left alone.
 #[test]
 fn unfinished_nodes_are_invisible_and_freed() {
     let index = empty(4, 8, false);
@@ -129,9 +130,9 @@ fn unfinished_nodes_are_invisible_and_freed() {
 }
 
 /// Verifies: [DESIGN] Concurrent writers each insert their rows through
-/// shared nodes' optimistic edge updates and per-node latches; every row
-/// is then found by `rows` and the graph keeps 90% recall. Checked after
-/// joining, however the threads were scheduled (R-TEST-5).
+/// shared nodes' optimistic edge updates and per-node latches. Every row
+/// is then found by `rows`, and the graph keeps 90% recall. This is checked
+/// after joining, however the threads were scheduled (R-TEST-5).
 #[test]
 fn concurrent_inserts_keep_every_row() {
     let (points, queries) = dataset(1200, 40, (8, 12), 6);
@@ -184,11 +185,11 @@ fn a_search_list_grows_past_the_dead() {
     }
 }
 
-/// Verifies: [EXTENSION] (FreshDiskANN Algorithm 4) consolidation with
-/// no dead node changes nothing; with the medoid dead, the live node
-/// nearest it becomes the medoid and searches find the rest; with every
-/// node dead, no medoid is left, a search finds nothing, and an insert
-/// starts the graph again.
+/// Verifies: [EXTENSION] (FreshDiskANN Algorithm 4) Consolidation with no
+/// dead node changes nothing. With the medoid dead, the live node nearest
+/// it becomes the medoid, and searches find the rest. With every node dead
+/// no medoid is left, a search finds nothing, and an insert starts the
+/// graph again.
 #[test]
 fn consolidation_replaces_a_dead_medoid() {
     let index = empty(4, 8, false);

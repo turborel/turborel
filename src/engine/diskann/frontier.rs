@@ -1,8 +1,8 @@
-//! \[DESIGN\] A search's state: the candidate list L, kept sorted and
-//! bounded [DiskANN, NeurIPS 2019 Algorithm 1, "update L to retain closest
-//! L points"], and a visited array stamped by generation, so one array
-//! serves query after query with no clearing. A node is visited when its
-//! stamp is the current generation's.
+//! \[DESIGN\] A search's state. The candidate list L is kept sorted and
+//! bounded, as the paper says to "update L to retain closest L points"
+//! [DiskANN, NeurIPS 2019 Algorithm 1]. The visited array is stamped by
+//! generation, so one array serves query after query with no clearing. A
+//! node is visited when its stamp is the current generation's.
 
 use crate::error::Result;
 use crate::memory::{MemoryBudget, Reservation};
@@ -49,8 +49,9 @@ impl Visited {
         Ok(())
     }
 
-    /// Marks `id` visited; whether it was not before. Nodes past the array
-    /// (made since the search started) count as visited, so not entered.
+    /// Marks `id` visited, and gives whether it was not before. Nodes past
+    /// the array, made since the search started, count as visited, so they
+    /// are not entered.
     pub(super) fn visit(&mut self, id: u32) -> bool {
         let generation = self.generation;
         let Some(stamp) = usize::try_from(id).ok().and_then(|at| self.stamps.get_mut(at)) else { return false };
@@ -60,7 +61,8 @@ impl Visited {
     }
 }
 
-/// One candidate: its guiding distance, its node, whether expanded.
+/// One candidate, with its guiding distance, its node, and whether it was
+/// expanded.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Entry {
     pub(super) distance: f32,
@@ -92,8 +94,9 @@ impl Frontier {
         self.first_open = self.first_open.min(at);
     }
 
-    /// Up to `width` nearest unexpanded candidates, now marked expanded
-    /// [DiskANN, NeurIPS 2019 §3.3: "the W closest points in L \ V"].
+    /// Up to `width` nearest unexpanded candidates, now marked expanded.
+    /// These are "the W closest points in L \ V" [DiskANN, NeurIPS 2019
+    /// §3.3].
     pub(super) fn take(&mut self, width: usize, out: &mut Vec<Entry>) {
         out.clear();
         let mut at = self.first_open;
@@ -110,11 +113,11 @@ impl Frontier {
         }
     }
 
-    /// Gives expanded `id` its full-precision `distance` in place of its
-    /// guiding one, moving it to its place by it. The read that expanded
-    /// it brought its vector, so the list is ordered, and cut to L, by
-    /// exact distances wherever they are known, not by coarse codes
-    /// [DiskANN, NeurIPS 2019 §3.5, the re-rank folded into the list].
+    /// Gives expanded `id` its exact `distance` in place of its guiding
+    /// one, and moves it to its place by it. The read that expanded it
+    /// brought its vector. So the list is ordered, and cut to L, by exact
+    /// distances wherever they are known, not by coarse codes. This folds
+    /// the paper's re-rank into the list [DiskANN, NeurIPS 2019 §3.5].
     pub(super) fn settle(&mut self, id: u32, distance: f32) {
         let Some(from) = self.items.iter().position(|e| e.id == id) else { return };
         let entry = self.items.remove(from);
@@ -164,7 +167,7 @@ mod tests {
     }
 
     /// Verifies: [DESIGN] [DiskANN, NeurIPS 2019 §3.5] An expanded entry
-    /// takes its full-precision distance and moves to its place by it,
+    /// takes its exact distance and moves to its place by it,
     /// the unexpanded entries still taken nearest first; a farther exact
     /// distance lets a nearer candidate in ahead of it, and one past L
     /// drops it from the list.

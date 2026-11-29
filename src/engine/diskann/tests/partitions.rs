@@ -1,11 +1,11 @@
-//! Local partitioned indexes: one graph per partition key.
+//! Local partitioned indexes, with one graph per partition key.
 
 use super::*;
 
-/// Verifies: [EXTENSION] A partitioned index keeps one graph a key: a
-/// search of one partition returns only its rows, a search of all merges
-/// them nearest first and keeps the k nearest overall, and the index
-/// reopens with every partition.
+/// Verifies: [EXTENSION] A partitioned index keeps one graph a key. A
+/// search of one partition returns only its rows. A search of all merges
+/// them nearest first and keeps the k nearest overall. The index reopens
+/// with every partition.
 #[test]
 fn partitions_search_alone_or_merged_and_reopen() {
     let points = clustered(900, 8, 9, 10);
@@ -34,12 +34,12 @@ fn partitions_search_alone_or_merged_and_reopen() {
     assert_eq!(reopened.search(&q, &ten(), None).unwrap().0, all);
 }
 
-/// Verifies: [EXTENSION] a load past the build memory inserts the rest,
-/// and a later load into partitions already filled inserts its entries;
-/// a partition opened of another layout is refused as corrupt, SQLCODE
-/// -916; a search within a radius keeps every entry within it; tuning
-/// changes in every partition, maintenance reaches each, and a dropped
-/// index frees every page.
+/// Verifies: [EXTENSION] A load past the build memory inserts the rest,
+/// and a later load into partitions already filled inserts its entries. A
+/// partition opened of another layout is refused as corrupt, SQLCODE -916.
+/// A search within a radius keeps every entry within it. Tuning changes in
+/// every partition, maintenance reaches each, and a dropped index frees
+/// every page.
 #[test]
 fn partitions_load_past_memory_retune_and_free() {
     let points = clustered(400, 8, 4, 11);

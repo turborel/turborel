@@ -1,12 +1,12 @@
-//! \[DESIGN\] Building a whole index from its entries: "run Vamana on a
-//! dataset P and store the resulting graph on an SSD" [DiskANN, NeurIPS
-//! 2019 §3.1]. Entries are numbered and written as nodes without edges as
-//! they come, a seeded reservoir sample kept for k-means, and their
-//! vectors kept in memory while they fit the build
-//! memory (reserved of the budget). Then two Vamana passes in memory
-//! (`vamana.rs`), or, past the memory, the merged build (`merged.rs`),
-//! give the edges; the codes are trained and written, the row map is
-//! loaded sorted, and the cache is made.
+//! \[DESIGN\] Building a whole index from its entries. The paper says to
+//! "run Vamana on a dataset P and store the resulting graph on an SSD"
+//! [DiskANN, NeurIPS 2019 §3.1]. Entries are numbered as they come. A
+//! seeded reservoir sample of them is kept for k-means. Their vectors are
+//! kept in memory while they fit the build memory, reserved of the budget,
+//! and past it they are written as nodes without edges. Then two Vamana
+//! passes in memory (`vamana.rs`) give the edges, or, past the memory, the
+//! merged build (`merged.rs`) does. Last, the codes are trained and
+//! written, the row map is loaded sorted, and the cache is made.
 
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
@@ -29,7 +29,8 @@ use super::vamana::{self, Build};
 const RESERVED_AS: &str = "the build of a DiskANN index";
 /// Reservations grow by at least this, 1 MiB, so a build reserves rarely.
 const RESERVE_STEP: usize = 1 << 20;
-/// Bytes a node costs a build beside its vector: row, count, list slot.
+/// Bytes a node costs a build beside its vector, for its row, count and
+/// list slot.
 const NODE_OVERHEAD: usize = 32;
 
 /// Entries read so far.
@@ -45,14 +46,16 @@ struct Loaded {
 }
 
 impl DiskAnn {
-    /// Builds the index, empty, from `entries`: (vector, row id) pairs,
+    /// Builds the index, empty, from `entries` of (vector, row id) pairs,
     /// repeats counted. Nothing else may use it until this returns.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if it is not empty, for a vector of other dimensions
-    /// or a metric that broke its contract; -918 if the budget refuses
-    /// the merged build's clusters; the entries' own; the buffer pool's.
+    /// SQLCODE -910 if it is not empty, for a vector of other dimensions,
+    /// or for a metric that broke its contract. SQLCODE -900 if two vectors
+    /// of one row share a hash, or past 2^32 - 2 nodes. SQLCODE -918 if the
+    /// budget refuses the merged build's clusters. The entries' own errors,
+    /// and the buffer pool's.
     pub fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>) -> Result<()> {
         if lock_builtin(&self.inner.alloc).next != 0 {
             return Err(SqlError::new(Code::Api, "[DESIGN] a DiskANN index is loaded only while it is empty"));
@@ -91,7 +94,7 @@ impl DiskAnn {
         self.refresh_cache()
     }
 
-    /// Takes one entry: a count on a node already made, or a new node.
+    /// Takes one entry, as a count on a node already made or as a new node.
     fn take(&self, loaded: &mut Loaded, vector: &[f32], row: u64, (random, memory): (&mut Random, usize)) -> Result<()> {
         let mut stored = Vec::new();
         self.inner.shape.vector_bytes(vector, &mut stored);

@@ -1,5 +1,5 @@
-//! \[DESIGN\] IEEE 754 binary16 node vectors, by bits: a node of FLOAT16
-//! coordinates is half the bytes, so twice as many share a page and a hop
+//! \[DESIGN\] IEEE 754 binary16 node vectors, by bits. A node of FLOAT16
+//! coordinates is half the bytes, so twice as many share a page, and a hop
 //! of a wider vector stays one read [DiskANN, NeurIPS 2019 §3.2]. The
 //! conversion rounds to nearest, ties to even, without `as` (R-NUM-2).
 
@@ -15,7 +15,7 @@ const MANTISSA_32: u32 = 23;
 const MANTISSA_16: u32 = 10;
 /// The mantissa bits binary16 drops of binary32's.
 const DROPPED: u32 = MANTISSA_32 - MANTISSA_16;
-/// A binary32 exponent field of all ones: infinity or NaN.
+/// A binary32 exponent field of all ones, which is infinity or NaN.
 const EXPONENT_32: u32 = 0xFF;
 /// A binary16 exponent field of all ones.
 const EXPONENT_16: u32 = 0x1F;
@@ -46,7 +46,8 @@ pub(super) fn to_half(value: f32) -> u16 {
 }
 
 /// The magnitude bits of a finite binary32 of exponent `field` rounded to
-/// binary16: overflow to infinity, underflow through subnormals to zero.
+/// binary16. Overflow gives infinity, and underflow goes through the
+/// subnormals to zero.
 fn finite(field: u32, mantissa: u32) -> u32 {
     let exponent = i32::try_from(field).unwrap_or(0_i32).saturating_sub(BIAS_32);
     if field == 0 || exponent < MIN_NORMAL_16.saturating_sub(i32::try_from(MANTISSA_16).unwrap_or(0_i32)).saturating_sub(1) {

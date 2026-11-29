@@ -1,8 +1,8 @@
-//! \[DESIGN\] The graph's seeded pseudo-random numbers: SplitMix64 (Steele,
-//! Lea and Flood, "Fast Splittable Pseudorandom Number Generators", OOPSLA
-//! 2014). Vamana's random initial graph and its random permutation
-//! [DiskANN, NeurIPS 2019 Algorithm 3] come from the seed kept in the meta
-//! page, never from a clock, so a build is the same on every run.
+//! \[DESIGN\] The graph's seeded pseudo-random numbers, by SplitMix64
+//! (Steele, Lea and Flood, "Fast Splittable Pseudorandom Number
+//! Generators", OOPSLA 2014). Vamana's random initial graph and its random
+//! permutation [DiskANN, NeurIPS 2019 Algorithm 3] come from the seed kept
+//! in the meta page, never from a clock, so a build is the same on every run.
 
 /// SplitMix64's increment, the golden ratio's odd 64-bit fraction.
 const GAMMA: u64 = 0x9E37_79B9_7F4A_7C15;

@@ -1,9 +1,8 @@
-//! \[EXTENSION\] A local partitioned index: one DiskANN graph for each
-//! value of a partition key, held under one index, beyond the paper. A
-//! B-link tree maps each partition key's bytes to its graph's meta page;
-//! a search asks the partitions named, or all, and merges their results
-//! by distance. An unpartitioned index is the one partition of the empty
-//! key.
+//! \[EXTENSION\] A local partitioned index, beyond the paper. It holds one
+//! DiskANN graph for each value of a partition key under one index. A
+//! B-link tree maps each partition key's bytes to its graph's meta page. A
+//! search asks the partitions named, or all, and merges their results by
+//! distance. An unpartitioned index is the one partition of the empty key.
 //!
 //! A load buffers each partition's entries while they fit the build
 //! memory, then builds each partition whole; entries past it are inserted
@@ -194,8 +193,8 @@ impl Partitions {
     }
 
     /// Searches the partitions of `keys`, or all, and merges their
-    /// results nearest first: the k nearest overall, or all within the
-    /// radius. The stats add up the partitions'.
+    /// results nearest first. It keeps the k nearest overall, or all
+    /// within the radius. The stats add up the partitions'.
     ///
     /// # Errors
     ///
@@ -220,8 +219,8 @@ impl Partitions {
     }
 
     /// Builds the index, empty, from (partition key, vector, row id)
-    /// entries: each partition whole while the entries fit the build
-    /// memory, the rest inserted.
+    /// entries. Each partition is built whole while the entries fit the
+    /// build memory, and the rest are inserted.
     ///
     /// # Errors
     ///

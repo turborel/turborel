@@ -1,14 +1,15 @@
-//! \[EXTENSION\] Maintenance, beyond the paper: FreshDiskANN's delete
-//! consolidation (Singh et al., 2021, Algorithm 4), and training the
-//! codes of an index made by inserts.
+//! \[EXTENSION\] Maintenance, beyond the paper. It is FreshDiskANN's delete
+//! consolidation (Singh et al., 2021, Algorithm 4), and the training of
+//! the codes of an index made by inserts.
 //!
-//! Consolidation, once dead nodes pass `Tuning::consolidate_percent` of
-//! the nodes: each dead node D (tombstoned, or unfinished by a failed
-//! insert) is marked as being freed and taken out of the row map, so no
-//! insert brings it back; then each live p with an edge into D gets
-//! RobustPrune(p, (N_out(p) \ D) ∪ ⋃_{d ∈ N_out(p) ∩ D} N_out(d) \ D, α, R);
-//! then D's slots go to the free list. A medoid in D is replaced first by
-//! the live node nearest it, found by a search.
+//! Consolidation is due once the dead nodes reach
+//! `Tuning::consolidate_percent` of the nodes. A dead node is tombstoned,
+//! or unfinished by a failed insert. Each dead node D is first marked as
+//! being freed and taken out of the row map, so no insert brings it back.
+//! Then each live p with an edge into D gets RobustPrune(p, (N_out(p) \ D)
+//! ∪ ⋃_{d ∈ N_out(p) ∩ D} N_out(d) \ D, α, R). Last, D's slots go to the
+//! free list. A medoid in D is first replaced by the live node nearest it,
+//! found by a search.
 
 use std::collections::HashSet;
 use std::sync::atomic::Ordering;
@@ -31,8 +32,8 @@ pub(super) const SAMPLE: usize = 65_536;
 const MEDOID_LIST: usize = 32;
 
 impl DiskAnn {
-    /// Whether maintenance has work: consolidation, codes to train, or
-    /// the hot-node cache to make again.
+    /// Whether maintenance has work. The work is consolidation, codes to
+    /// train, or the hot-node cache to make again.
     pub fn maintenance_due(&self) -> bool {
         self.consolidation_due() || self.training_due() || self.cache_due()
     }
@@ -53,7 +54,7 @@ impl DiskAnn {
     ///
     /// # Errors
     ///
-    /// The quantizer's or metric's; the buffer pool's. A failed pass
+    /// The quantizer's or metric's, and the buffer pool's. A failed pass
     /// leaves the graph searchable and is tried again later.
     pub fn maintain(&self) -> Result<bool> {
         if self.training_due() {
@@ -116,7 +117,7 @@ impl DiskAnn {
     }
 
     /// Marks every dead node as being freed and takes it out of the row
-    /// map; the set marked.
+    /// map. Gives the set marked.
     fn mark_dead(&self) -> Result<HashSet<u32>> {
         let next = lock_builtin(&self.inner.alloc).next;
         let mut dead = HashSet::new();
