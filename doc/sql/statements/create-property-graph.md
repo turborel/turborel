@@ -78,9 +78,8 @@ the keys and endpoints as written, the user vouching for them. An edge
 whose endpoint matches no vertex is then passed over by a query.
 
 The graph is its schema owner's. Defined with the owner's rights, a
-query of it needs SELECT on the graph alone; WITH INVOKER RIGHTS
-*(extension)*, it
-needs SELECT on each table it reads too.
+query of it needs SELECT on the graph alone. WITH INVOKER RIGHTS
+*(extension)*, it needs SELECT on each table it reads too.
 
 An element table may be a query in parentheses in place of a table,
 and AS VERTICES FROM ... EDGES FROM ... writes each such. Its rows are
@@ -102,9 +101,9 @@ undoes it.
    without a schema is of the session's default schema.
 2. No table, view or graph of the schema has the name, but with OR
    REPLACE a graph's, or with IF NOT EXISTS.
-3. Each element table is a base table or a view, of its user's SELECT;
-   no alias is written twice.
-4. Each element table has a key, written or found; each edge has its
+3. Each element table is a base table or a view, of its user's SELECT.
+   No alias is written twice.
+4. Each element table has a key, written or found. Each edge has its
    endpoints' vertex tables among the graph's vertex tables, and its
    endpoint columns are as many as those they match, of comparable
    types.

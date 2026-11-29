@@ -100,15 +100,15 @@ OK
 ```
 
 The one stop of zone 2 is Cedar. The search is not run from Elm, which
-the index says reaches no stop of zone 2; its EXPLAIN shows
+the index says reaches no stop of zone 2. Its EXPLAIN shows
 `path 1: starts pruned by reachability index TRANSIT_LEG_REACHABILITY`.
 Cedar is kept as a start, being one of the ends, and finds no path of
 one leg or more back to itself.
 
 ## STANDARD
 
-The property graph implementation standard has no such statement: it
-is an extension (RULES.md D150).
+The property graph implementation standard has no such statement, so
+it is an extension (RULES.md D150).
 
 ## SEE ALSO
 
