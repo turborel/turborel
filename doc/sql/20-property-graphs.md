@@ -504,7 +504,7 @@ SELECT COUNT(*) AS PATHS FROM GRAPH_TABLE (BANK
 ```
 
 ```
-turborel: SQLCODE -900 (SQLSTATE 54061): [GS §20] GRF-0061: the path search passed MAX_PATH_LENGTH, 1
+turborel: SQLCODE -900 (SQLSTATE 54061): GRF-0061: the path search passed MAX_PATH_LENGTH, 1 [GS §20]
 ```
 
 ## Plans
