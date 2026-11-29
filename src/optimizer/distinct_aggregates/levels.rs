@@ -255,7 +255,7 @@ fn first(grouping: &Grouping<'_>, shape: &Shape, layout: &Layout, projected: Log
             let filter = match (layout.marker.map(at), own) {
                 (Some(m), Some(c)) => Some(Cond::Value(when(marked(m, layout.plain), Expr::Truth(Box::new(c)), Value::Bool(false)))),
                 (Some(m), None) => Some(marked(m, layout.plain)),
-                (None, own) => own,
+                (None, own @ (Some(_) | None)) => own,
             };
             let arg = a.arg.clone().map(|e| map_expr_columns(e, &at));
             AggCall { func, arg, filter, distinct: false, result: PART_TYPE, label: format!("{PARTIAL} {}", a.label), ..a.clone() }

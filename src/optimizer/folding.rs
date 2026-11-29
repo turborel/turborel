@@ -81,7 +81,7 @@ fn fold_cond(c: &Cond, budget: &Arc<MemoryBudget>) -> Option<Cond> {
         | Cond::In(..) => None,
         Cond::Or(a, b) | Cond::And(a, b) => match (fold_cond(a, budget), fold_cond(b, budget)) {
             (None, None) => None,
-            (left, right) => {
+            (left @ (Some(_) | None), right @ (Some(_) | None)) => {
                 let left = Box::new(left.unwrap_or_else(|| (**a).clone()));
                 let right = Box::new(right.unwrap_or_else(|| (**b).clone()));
                 Some(if matches!(c, Cond::Or(..)) { Cond::Or(left, right) } else { Cond::And(left, right) })
