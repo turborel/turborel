@@ -97,7 +97,7 @@ pub(crate) fn shared_of(desc: &IndexDesc, group: &str, list: &str) -> Shared {
         Some(_) | None => 0,
     };
     let own_list = desc.options.iter().any(|(name, _)| name.eq_ignore_ascii_case(list));
-    let accuracy = u8::try_from(count(TARGET_ACCURACY)).ok().filter(|a| (1..=100).contains(a) && !own_list);
+    let accuracy = Some(count(TARGET_ACCURACY)).filter(|a| (1..=PERCENT).contains(a) && !own_list).and_then(|a| u8::try_from(a).ok());
     let normalized = matches!(value(NORMALIZED), Some(Value::Char(w)) if w.trim().eq_ignore_ascii_case(ON));
     Shared { accuracy, code_bytes: usize::try_from(count(PQ_BYTES)).unwrap_or(0), normalized }
 }
