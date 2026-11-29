@@ -163,7 +163,10 @@ fn expandable<'e>(e: &'e WithElement, on: &[usize], place: usize) -> Result<(&'e
         return Err(not_expandable(e, "the second operand of its UNION is not a <query specification> [SR3j xi 2]"));
     };
     if !matches!(union.corresponding, Correspondence::Position) {
-        let msg = format!("a <search or cycle clause> of a UNION CORRESPONDING, as query {}'s is, is not supported", e.name);
+        let msg = format!(
+            "[DESIGN] a <search or cycle clause> of a UNION CORRESPONDING, as query {}'s is, is not supported (RULES.md D70)",
+            e.name
+        );
         return Err(SqlError::new(Code::Unsupported, msg).or_at(e.at));
     }
     Ok((union, step))

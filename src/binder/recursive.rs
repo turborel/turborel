@@ -165,7 +165,10 @@ fn typed(cx: Context<'_>, members: &[Member<'_>], queries: &Queries<'_>) -> Resu
         settled = next;
     }
     let names: Vec<&str> = members.iter().map(|m| m.element.name.as_str()).collect();
-    Err(SqlError::new(Code::Unsupported, format!("recursive queries {} whose types do not settle are not supported", names.join(", "))))
+    Err(SqlError::new(
+        Code::Unsupported,
+        format!("[DESIGN] recursive queries {} whose types do not settle are not supported (RULES.md D67)", names.join(", ")),
+    ))
 }
 
 /// Whether every member that member `k` of `members` references has
