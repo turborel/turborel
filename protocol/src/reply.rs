@@ -22,7 +22,7 @@ use crate::diagnostics::Notice;
 use crate::fields::{
     column, counted, failure, flag, parameter, put_column, put_count, put_failure, put_flag, put_parameter, put_row, put_strs, row, strs,
 };
-use crate::tail::{CONDITIONS, GENERATED, MORE, POSITION, ROWS as INSERTED, TIME, Tail, put_long, put_mark};
+use crate::tail::{CONDITIONS, GENERATED, MORE, POSITION, ROWS as COUNTED, TIME, Tail, put_long, put_mark};
 use crate::{CancelKey, Column, Completed, DebugReply, Failure, KEY_BYTES, LobReply, Timing, broken, frame};
 
 const CHALLENGE: u8 = b'C';
@@ -145,7 +145,7 @@ impl Reply {
                 put_flag(b, c.active);
                 put_long(b, POSITION, c.position);
                 put_mark(b, MORE, c.more);
-                put_long(b, INSERTED, c.rows);
+                put_long(b, COUNTED, c.rows);
                 put_generated(b, &c.generated);
                 put_conditions(b, &c.conditions);
                 put_time(b, c.time);
@@ -230,7 +230,7 @@ impl Reply {
         let (sqlcode, sqlstate, active) = (r.u32().ok()?.cast_signed(), r.str().ok()?, flag(&mut r).ok()?);
         let mut c = Completed { sqlcode, sqlstate, active, ..Completed::default() };
         let mut tail = Tail::new();
-        while let Ok(Some(tag)) = tail.next(&mut r, &[POSITION, MORE, INSERTED, GENERATED, CONDITIONS, TIME]) {
+        while let Ok(Some(tag)) = tail.next(&mut r, &[POSITION, MORE, COUNTED, GENERATED, CONDITIONS, TIME]) {
             match tag {
                 POSITION => c.position = Some(r.u64().ok()?),
                 MORE => c.more = true,
@@ -264,11 +264,11 @@ fn completed(r: &mut Reader<'_>) -> Result<Completed> {
     let (sqlcode, sqlstate, active) = (r.u32()?.cast_signed(), r.str()?, flag(r)?);
     let mut c = Completed { sqlcode, sqlstate, active, ..Completed::default() };
     let mut tail = Tail::new();
-    while let Some(tag) = tail.next(r, &[POSITION, MORE, INSERTED, GENERATED, CONDITIONS, TIME])? {
+    while let Some(tag) = tail.next(r, &[POSITION, MORE, COUNTED, GENERATED, CONDITIONS, TIME])? {
         match tag {
             POSITION => c.position = Some(r.u64()?),
             MORE => c.more = true,
-            INSERTED => c.rows = Some(r.u64()?),
+            COUNTED => c.rows = Some(r.u64()?),
             GENERATED => c.generated = generated(r)?,
             CONDITIONS => c.conditions = conditions(r)?,
             _ => c.time = Some(Timing { total: r.u64()?, queued: r.u64()?, locks: r.u64()? }),
