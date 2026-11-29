@@ -118,8 +118,9 @@ waits, so the setting can always be cleared, to 0.
 A node whose database is opened again, as it starts after a stop or a
 crash, or as it stops serving as primary, holds what it held. The
 records its group had committed that it had applied are applied again
-as it opens, before it takes a login. A login while it is being opened
-is refused with SQLSTATE 08004, and a session begun before it was
+as it opens, before it takes a login. A login while it is being opened,
+or one it was opened again during, is refused with SQLSTATE 08004, never
+as a wrong password, and a session begun before it was
 opened again fails its next request with SQLSTATE 08006, a connection
 lost, so its client connects again.
 

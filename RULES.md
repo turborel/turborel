@@ -898,6 +898,7 @@ verification approach DO-178C expects (§8).
 | D1421 | A member added is numbered above every number the group gave, and a member leaving is removed once a record of the new epoch commits |
 | D1423 | A replica steps each frame after the ticks due before it arrived |
 | D1425 | A replica's database work runs on a job apart from its consensus |
+| D1427 | A login the database was opened again during is rejected as a connection, never refused as a wrong password |
 | D1429 | A replica whose journal failed is started again in place from its files |
 
 ### The project
@@ -27482,6 +27483,33 @@ timeout, its primary heard meanwhile, and it starts no view change. A
 primary promoting its database for as long sends its heartbeats
 meanwhile. A mutation carries out the database's work on the inputs'
 job, as before.
+
+#### D1427. A login the database was opened again during is rejected as a connection, never refused as a wrong password
+
+A node of a group listed a user in INFORMATION_SCHEMA.USERS and then
+refused its login with SQLSTATE 28000, the user or the password wrong,
+while the other nodes took it. Its database was deposed and opened again
+in place as views changed. A login checks the user's verifier as its
+exchange begins, and an opening in place begins from the state before
+the database was first opened, which has no users. An exchange that
+read the users then was checked against a decoy and refused as a wrong
+password, and counted as a failed login of its address. D1413 refuses a
+login while the database is opened again, but only one that begins
+then.
+
+A login now keeps the service it began in (`Database::login_service`).
+An exchange that refuses it is first asked whether the database was
+opened again since, or is being opened (`Database::refuse_reopened_since`).
+If it was, the login is rejected with SQLCODE -919, SQLSTATE 08004, as
+one that begins during a reopen is, and no failure is counted, since the
+refusal says nothing of the password. A login accepted needs no such
+check, its session refused as of an earlier service (D1413) or of a user
+dropped (D43).
+
+The test begins a login on a following database, opens it again in
+place, and finds the login rejected with 08004, and one begun after it
+taken, the user there. A mutation lets a login begun before a reopen
+through.
 
 #### D1429. A replica whose journal failed is started again in place from its files
 

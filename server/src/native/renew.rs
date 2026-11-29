@@ -81,13 +81,15 @@ pub(super) async fn change_user(
 ) -> Result<()> {
     let (given, mechanism, initial) = asked;
     let (logins, db) = (services.logins(), services.database());
+    // As a Hello's login, none while it is opened again (RULES.md D1413, D1427).
+    let opened = db.login_service()?;
     logins.wait_turn(db, peer).await;
     let (user, authenticator) = super::admitted(services, VERSION, &given, &mechanism).inspect_err(|e| {
         logins.failed(db, peer);
         told::hello_refused(db, (&given, peer, &mechanism), e);
     })?;
     let exchange = authenticator.begin(&user, peer);
-    let exchanging = super::exchanged(&mut lent.wire, (peer, present), services, (exchange, initial));
+    let exchanging = super::exchanged(&mut lent.wire, (peer, present), services, (exchange, initial, opened));
     let authorization = services.login(Instant::now(), exchanging).await?;
     super::not_a_role(services, &authorization)?;
     let member = db.is_user(&authorization)?.then(|| authorization.clone());
