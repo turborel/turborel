@@ -65,7 +65,7 @@ pub const SPLIT_PAIRS: [Mutation; 10] = [
         package: Package::Core,
         breaks: "the second's tables of a partition's sub-parts are not merged, so the partition keeps the first sub-part's groups alone (RULES.md D1326)",
         file: REGROUPED,
-        original: "            table.absorb_whole(&made)?;",
+        original: "            table.absorb_keeping_firsts(&made)?;",
         replacement: "            drop(made);",
         integration: &[],
         unit: &[MERGED_ALONE],
