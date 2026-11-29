@@ -10,6 +10,7 @@
 //! name character [§9.1 GR4e].
 
 use super::chars::{COLON, Version, is_name_char, is_name_start};
+use crate::error::Result;
 use crate::regex::unicode::Table;
 
 /// [§9.1 GR2] The escape variant of a mapping.
@@ -71,7 +72,7 @@ pub fn name_of_parts(parts: &[&str]) -> String {
 /// The character the escape at the start of `rest`, `_x` then `digits`
 /// hexits then `_`, stands for, if it is one of an assigned character
 /// [§9.3 GR2a i, GR2b i], and how many characters the escape is.
-fn unescaped(rest: &[char], digits: usize, table: Option<&Table>) -> Option<(char, usize)> {
+fn unescaped(rest: &[char], digits: usize, table: &Table) -> Option<(char, usize)> {
     let width = digits.checked_add(3)?;
     let escape = rest.get(..width)?;
     let [first, second, hexits @ .., last] = escape else { return None };
@@ -80,7 +81,7 @@ fn unescaped(rest: &[char], digits: usize, table: Option<&Table>) -> Option<(cha
     }
     let code = u32::from_str_radix(&hexits.iter().collect::<String>(), 16).ok()?;
     let c = char::from_u32(code)?;
-    table.is_some_and(|t| t.assigned(c)).then_some((c, width))
+    table.assigned(c).then_some((c, width))
 }
 
 /// [§9.3] The SQL identifier the XML Name `name` maps to. Each escape
@@ -89,20 +90,24 @@ fn unescaped(rest: &[char], digits: usize, table: Option<&Table>) -> Option<(cha
 /// \[GR2a ii, GR2b ii\] It is implementation-defined what an escape of a
 /// code point that is no assigned character maps to, and here it is kept
 /// as it is written.
-#[must_use]
-pub fn identifier_of(name: &str) -> String {
-    let table = Table::read().ok();
+///
+/// # Errors
+///
+/// SQLCODE -916 if the table of Unicode characters that tells which are
+/// assigned is damaged.
+pub fn identifier_of(name: &str) -> Result<String> {
+    let table = Table::read()?;
     let chars: Vec<char> = name.chars().collect();
     let mut identifier = String::new();
     let mut at = 0_usize;
     while let Some(&c) = chars.get(at) {
         let rest = chars.get(at..).unwrap_or_default();
-        let read = unescaped(rest, 4, table.as_ref()).or_else(|| unescaped(rest, 6, table.as_ref()));
+        let read = unescaped(rest, 4, &table).or_else(|| unescaped(rest, 6, &table));
         let (character, width) = read.unwrap_or((c, 1));
         identifier.push(character);
         at = at.saturating_add(width);
     }
-    identifier
+    Ok(identifier)
 }
 
 /// [§9.3 GR5] The `<delimited identifier>` `"SQLI"` of the identifier

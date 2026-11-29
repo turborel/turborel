@@ -52,15 +52,15 @@ fn multi_part_names_9_2() {
 /// back as it was mapped.
 #[test]
 fn names_map_back_to_identifiers_9_3() {
-    assert_eq!(identifier_of("a_x0020_b"), "a b");
-    assert_eq!(identifier_of("_x003a_a"), ":a");
-    assert_eq!(identifier_of("a_x0F0000_"), "a\u{F0000}");
-    assert_eq!(identifier_of("_x0378_"), "_x0378_", "unassigned");
-    assert_eq!(identifier_of("_xD800_"), "_xD800_", "a surrogate");
-    assert_eq!(identifier_of("_x00zz_ _x41 _x0041"), "_x00zz_ _x41 _x0041");
+    assert_eq!(identifier_of("a_x0020_b").unwrap(), "a b");
+    assert_eq!(identifier_of("_x003a_a").unwrap(), ":a");
+    assert_eq!(identifier_of("a_x0F0000_").unwrap(), "a\u{F0000}");
+    assert_eq!(identifier_of("_x0378_").unwrap(), "_x0378_", "unassigned");
+    assert_eq!(identifier_of("_xD800_").unwrap(), "_xD800_", "a surrogate");
+    assert_eq!(identifier_of("_x00zz_ _x41 _x0041").unwrap(), "_x00zz_ _x41 _x0041");
     for identifier in ["my column", ":x", "_x", "xml1", "1 2:3", "a.b", "é\u{1F600}", "_x0041_"] {
-        assert_eq!(identifier_of(&name_of(identifier, Escape::Full)), identifier, "{identifier}");
-        assert_eq!(identifier_of(&name_of(identifier, Escape::Partial)), identifier, "{identifier}");
+        assert_eq!(identifier_of(&name_of(identifier, Escape::Full)).unwrap(), identifier, "{identifier}");
+        assert_eq!(identifier_of(&name_of(identifier, Escape::Partial)).unwrap(), identifier, "{identifier}");
     }
 }
 
@@ -69,7 +69,7 @@ fn names_map_back_to_identifiers_9_3() {
 /// of it, in double quotes, each double quote it holds doubled.
 #[test]
 fn the_mapping_is_a_delimited_identifier_9_3() {
-    assert_eq!(delimited(&identifier_of("_x0020_a")), "\" a\"");
+    assert_eq!(delimited(&identifier_of("_x0020_a").unwrap()), "\" a\"");
     assert_eq!(delimited("say \"hi\""), "\"say \"\"hi\"\"\"");
     assert_eq!(delimited(""), "\"\"");
 }
