@@ -1,13 +1,13 @@
-//! \[DESIGN\] What a thread keeps beside its bindings (RULES.md D142):
-//! the path so far, for a prefilter's path function [GS §6.9], and the
-//! elements of an element pattern whose prefilter reads a variable bound
-//! after it, tested as that variable is bound [GS §6.8].
+//! \[DESIGN\] What a thread keeps beside its bindings (RULES.md D142). It
+//! keeps the path so far, for a prefilter's path function [GS §6.9]. It
+//! keeps the elements of an element pattern whose prefilter reads a
+//! variable bound after it, tested as that variable is bound [GS §6.8].
 //!
 //! A deferred element is kept with a snapshot of what its prefilter
-//! reads as it is bound: the path's length so far, and the last element
-//! of each register the prefilter reads, or a sign of none. When the
-//! variables it waits for are all bound, each element kept is tested,
-//! the snapshot read for the rest; one false ends the thread. An element
+//! reads as it is bound. That is the path's length so far, and the last
+//! element of each register the prefilter reads, or a sign of none. When
+//! the variables it waits for are all bound, each element kept is tested,
+//! the snapshot read for the rest. One false ends the thread. An element
 //! still kept as its waiting scope begins again, or as the pattern is
 //! matched, is tested with what it waits for unbound, as a null.
 
@@ -17,16 +17,16 @@ use crate::graph::nfa::Test;
 use crate::graph::program::{Bound, Resolved, absent, is_absent, marked};
 use crate::graph::view::{ElementId, TableId};
 
-/// The registers of a read a snapshot keeps: its own, PREV and FIRST.
+/// The registers of a read a snapshot keeps, its own, PREV and FIRST.
 const KEPT: usize = 3;
 
-/// The places of a kept element's entry before its reads': the element
+/// The places of a kept element's entry before its reads', the element
 /// and the path's length.
 const HEAD: usize = 2;
 
 impl Runner<'_> {
-    /// `thread` with `element` bound by `test`, none if a join fails: its
-    /// path register extended, and its element kept if its prefilter is
+    /// `thread` with `element` bound by `test`, none if a join fails. Its
+    /// path register is extended, and its element kept if its prefilter is
     /// deferred.
     pub(super) fn bound(&self, test: &Test, thread: &Thread, element: ElementId) -> Option<Thread> {
         let mut bound = bind(test, thread, element)?;

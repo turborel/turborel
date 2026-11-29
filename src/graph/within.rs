@@ -1,9 +1,9 @@
-//! \[EXTENSION\] EXISTS IN PATH [GS §11.2]: whether a pattern matches the
-//! subgraph of a path's elements, in path order. The pattern's automaton
-//! is run along the path from each of its vertices, each step the next
-//! edge of the path to its next vertex alone, until a thread accepts;
-//! the path is finite, so no selector or restrictor is needed for it to
-//! end (RULES.md D142).
+//! \[EXTENSION\] EXISTS IN PATH [GS §11.2] says whether a pattern matches
+//! the subgraph of a path's elements, in path order. The pattern's
+//! automaton is run along the path from each of its vertices. Each step
+//! takes the next edge of the path to its next vertex alone, until a
+//! thread accepts. The path is finite, so no selector or restrictor is
+//! needed for the run to end (RULES.md D142).
 
 use super::nfa::Nfa;
 use super::program::{PathPattern, Selector};

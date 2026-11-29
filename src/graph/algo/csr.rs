@@ -1,12 +1,12 @@
-//! \[DESIGN\] The graph an algorithm runs on: compressed sparse rows of
-//! dense vertex numbers, built from the edges, each a source, a
+//! \[DESIGN\] The graph an algorithm runs on. It is compressed sparse rows
+//! of dense vertex numbers, built from the edges, each a source, a
 //! destination and perhaps a weight. Each vertex has a span of its
 //! outgoing edges and one of its incoming edges, each sorted by the other
 //! end, so every run reads them in the same order whatever order the
-//! edges came in. A parallel edge or a loop is kept as given; the
-//! undirected form an algorithm of undirected graphs reads
-//! (`Undirected`) has neither, a pair's edges one neighbour of summed
-//! weight.
+//! edges came in. A parallel edge or a loop is kept as given. The
+//! undirected form that algorithms of undirected graphs read
+//! (`Undirected`) has neither. There a pair's edges are one neighbour of
+//! summed weight.
 
 use std::cmp::Ordering;
 
@@ -20,11 +20,11 @@ pub type Vertex = u32;
 /// The bytes an edge takes as the builder holds it.
 const EDGE_BYTES: usize = size_of::<(Vertex, Vertex, f64)>();
 
-/// The directions an edge is kept in: each edge is in one span of each.
+/// The directions an edge is kept in. Each edge is in one span of each.
 const DIRECTIONS: usize = 2;
 
 /// The bytes a neighbour takes in the undirected form, a number and a
-/// weight; a vertex there takes as many, an offset and its loops.
+/// weight. A vertex there takes as many, an offset and its loops.
 const NEIGHBOUR_BYTES: usize = size_of::<Vertex>() + size_of::<f64>();
 
 /// The bytes of a vertex's offsets, one in each direction.
@@ -33,7 +33,7 @@ const OFFSET_BYTES: usize = DIRECTIONS * size_of::<u32>();
 /// A loop is in both of its vertex's spans, so is met twice.
 const LOOP_SIDES: f64 = 2.0_f64;
 
-/// `v` as a place in an array: a number past any array if it fits none.
+/// `v` as a place in an array, or a number past any array if it fits none.
 pub(crate) fn ix(v: Vertex) -> usize {
     usize::try_from(v).unwrap_or(usize::MAX)
 }
@@ -43,7 +43,7 @@ pub(crate) fn vertex(i: usize) -> Vertex {
     Vertex::try_from(i).unwrap_or(Vertex::MAX)
 }
 
-/// A count as a float: exact, as a graph's counts are 32-bit.
+/// A count as a float. It is exact, as a graph's counts are 32-bit.
 pub(crate) fn real(n: usize) -> f64 {
     f64::from(u32::try_from(n).unwrap_or(u32::MAX))
 }
@@ -53,8 +53,8 @@ fn too_big(what: &str) -> SqlError {
     SqlError::new(Code::Resources, format!("[DESIGN] a graph algorithm's graph has more {what} than 4294967294"))
 }
 
-/// One direction's spans: of each vertex its run of `ends`, the other
-/// end of each edge, and their weights if weighted.
+/// One direction's spans. Each vertex has its run of `ends`, the other
+/// end of each of its edges, and their weights if weighted.
 #[derive(Debug, Default)]
 struct Side {
     offsets: Vec<u32>,
@@ -82,8 +82,8 @@ impl Side {
         self.weights.as_ref().map(|w| w.get(lo..hi).unwrap_or_default())
     }
 
-    /// The spans of `n` vertices of `edges`, sorted by `key`: the first of
-    /// the pair whose span it is, then the other end.
+    /// The spans of `n` vertices of `edges`, which come sorted by `key`.
+    /// A key is the vertex whose span holds the edge, then the other end.
     fn of(n: usize, edges: &[(Vertex, Vertex, f64)], weighted: bool, key: fn(&(Vertex, Vertex, f64)) -> (Vertex, Vertex)) -> Result<Side> {
         let mut offsets = vec![0_u32; n.saturating_add(1)];
         for e in edges {
@@ -247,10 +247,10 @@ pub fn graph(
     b.build()
 }
 
-/// A graph's undirected form: of each vertex its neighbours, sorted, no
-/// vertex twice nor itself, each of the summed weights of the edges
-/// between them in either direction (of an unweighted graph, their
-/// count).
+/// A graph's undirected form. Of each vertex it holds its neighbours,
+/// sorted, no vertex twice nor itself. Each has the summed weights of the
+/// edges between them in either direction, or their count of an
+/// unweighted graph.
 #[derive(Debug)]
 pub struct Undirected<'m> {
     offsets: Vec<u32>,
@@ -290,7 +290,7 @@ impl Undirected<'_> {
         self.loops.get(ix(v)).copied().unwrap_or(0.0_f64)
     }
 
-    /// Its entries: each edge's two ends, in each other's neighbours.
+    /// The number of its entries. Each pair of neighbours is two, one in each one's list.
     pub fn entries(&self) -> usize {
         self.neighbours.len()
     }
@@ -301,8 +301,8 @@ impl Undirected<'_> {
     }
 }
 
-/// One morsel's part of an undirected form: its neighbours, their
-/// weights, each vertex's degree and loops.
+/// One morsel's part of an undirected form. It holds its neighbours, their
+/// weights, and each vertex's degree and loops.
 type Part = (Vec<Vertex>, Vec<f64>, Vec<u32>, Vec<f64>);
 
 /// The undirected form of `g`.
@@ -337,8 +337,8 @@ fn undirected<'c, C: Cancel>(g: &Graph<'_>, control: &Control<'c, C>) -> Result<
 }
 
 /// Pushes the neighbours of `v` in `g` and their weights, merging its
-/// outgoing and incoming spans, each sorted; its loops' weight, which
-/// each loop gives once though it is in both spans.
+/// outgoing and incoming spans, each sorted. It returns its loops' weight.
+/// Each loop counts once though it is in both spans.
 fn merged(g: &Graph<'_>, v: Vertex, neighbours: &mut Vec<Vertex>, weights: &mut Vec<f64>) -> f64 {
     let ones_out = vec![1.0_f64; g.out(v).len()];
     let ones_in = vec![1.0_f64; g.ins(v).len()];

@@ -1,5 +1,5 @@
-//! \[DESIGN\] The states of a search of walks: a vertex and a set of
-//! threads, each numbered once, with the notes of their letters.
+//! \[DESIGN\] The states of a search of walks. A state is a vertex and a
+//! set of threads, each numbered once, with the notes of their letters.
 //!
 //! Of an automaton whose threads hold no registers or counters, the
 //! plain one of most patterns, a set's states are found in dense arrays
@@ -17,15 +17,15 @@ use crate::graph::program::CostFn;
 use crate::graph::run::{Runner, Successor, Thread};
 use crate::graph::view::{ElementId, GraphView};
 
-/// \[DESIGN\] The bytes a state is counted as: its entries in the maps,
-/// its parent and its letter.
+/// \[DESIGN\] The bytes a state is counted as, for its entries in the
+/// maps, its parent and its letter.
 pub(super) const STATE_BYTES: usize = 96;
 
 /// \[DESIGN\] The bytes each thread of a state's set is counted as.
 pub(super) const THREAD_BYTES: usize = 48;
 
-/// \[DESIGN\] The rows of a table whose states a dense array holds: 16
-/// MiB of each set and table at most.
+/// \[DESIGN\] The rows of a table whose states a dense array holds. That
+/// is 16 MiB of each set and table at most.
 const DENSE_ROWS: u64 = 1 << 22;
 
 /// \[DESIGN\] The tables whose states dense arrays hold.
@@ -66,7 +66,7 @@ impl Dense {
 /// What a step of a search costs.
 #[derive(Clone, Copy)]
 pub(crate) enum Costs<'s> {
-    /// 1 an edge: a search by length.
+    /// 1 an edge, for a search by length.
     Length,
     /// The COST expression's [GS §7.2].
     Hook(&'s CostFn),
@@ -121,7 +121,7 @@ pub(super) struct States {
 }
 
 impl States {
-    /// The states of a search of `nfa`: in dense arrays if it is plain.
+    /// The states of a search of `nfa`, in dense arrays if it is plain.
     pub(super) fn of(nfa: &Nfa) -> States {
         States { dense: nfa.plain().then(Dense::default), ..States::default() }
     }
@@ -206,8 +206,8 @@ fn bare(t: &Thread) -> bool {
     t.counters.is_empty() && t.registers.is_empty() && t.marks.is_empty()
 }
 
-/// Whether the sets `a` and `b` are one: of bare threads, by their
-/// instructions alone.
+/// Whether the sets `a` and `b` are one. Bare threads are compared by
+/// their instructions alone.
 fn same(a: &[Thread], b: &[Thread]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(t, u)| if bare(t) && bare(u) { t.pc == u.pc } else { t == u })
 }

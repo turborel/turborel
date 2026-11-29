@@ -1,10 +1,10 @@
-//! \[DESIGN\] PathSearch-BiBFS [GS §15]: ANY SHORTEST with both ends
-//! bound, by breadth-first searches from the start forwards and from the
-//! end backwards over the product of the graph and the automaton, each
-//! level taken from the smaller frontier, until they meet.
+//! \[DESIGN\] PathSearch-BiBFS [GS §15] finds ANY SHORTEST with both ends
+//! bound. It runs breadth-first searches from the start forwards and from
+//! the end backwards over the product of the graph and the automaton. Each
+//! level is taken from the smaller frontier, until they meet.
 //!
 //! The automaton is run backwards, so its states must be instructions
-//! alone: a pattern with no registers, counters or restrictors. A state
+//! alone. So the pattern has no registers, counters or restrictors. A state
 //! is a vertex and an instruction waiting to follow an edge, or the end.
 //! The walk found is spelled out again forwards, along its elements, to
 //! give its letters.
@@ -19,10 +19,10 @@ use crate::graph::nfa::Instr;
 use crate::graph::run::{Runner, Thread};
 use crate::graph::view::{ElementId, Hop};
 
-/// A state: a vertex and an instruction.
+/// A state, a vertex and an instruction.
 type State = (ElementId, usize);
 
-/// One side's search: each state's distance and the step it was reached by.
+/// One side's search, each state's distance and the step it was reached by.
 #[derive(Default)]
 struct Side {
     seen: HashMap<State, (usize, Option<(State, ElementId)>)>,
@@ -41,8 +41,8 @@ impl Side {
     }
 }
 
-/// For each instruction an edge's leads to: the edge instructions it may
-/// follow, whatever the vertex's tests.
+/// For each instruction an edge instruction leads to, the edge
+/// instructions it may come after, whatever the vertex's tests.
 fn reverse(runner: &Runner<'_>) -> HashMap<usize, Vec<usize>> {
     let nfa = runner.nfa;
     let mut before: HashMap<usize, Vec<usize>> = HashMap::new();
@@ -85,7 +85,7 @@ fn reach_ignoring_tests(nfa: &crate::graph::nfa::Nfa, pc: usize) -> Vec<usize> {
     out
 }
 
-/// The forward level of `side`: each state's steps along its edges.
+/// The forward level of `side`, each state's steps along its edges.
 fn forward(runner: &mut Runner<'_>, side: &mut Side, distance: usize, meter: &mut Meter) -> Result<()> {
     for (vertex, pc) in std::mem::take(&mut side.frontier) {
         meter.check()?;
@@ -102,7 +102,7 @@ fn forward(runner: &mut Runner<'_>, side: &mut Side, distance: usize, meter: &mu
     Ok(())
 }
 
-/// The backward level of `side`: the states each state's is reached from.
+/// The backward level of `side`, the states each of its states is reached from.
 fn backward(
     runner: &mut Runner<'_>,
     before: &HashMap<usize, Vec<usize>>,
@@ -202,7 +202,8 @@ fn spell(runner: &mut Runner<'_>, (ahead, behind): (&Side, &Side), state: State)
 }
 
 /// Spells the letters of `steps` from `threads` into `letters`, trying
-/// each way of binding them, depth first: whether one ends accepted.
+/// each way of binding them, depth first. It says whether one ends
+/// accepted.
 fn along(
     runner: &mut Runner<'_>,
     notes: &mut Notes,

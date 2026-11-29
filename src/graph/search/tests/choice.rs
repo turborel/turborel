@@ -1,7 +1,7 @@
-//! How a search is chosen: MS-BFS or BFS from each start by cost, workers
-//! when the work pays for them, a PATH_ALGO hint within its family, and a
-//! frontier's hops asked of the view at once; the results the same every
-//! way.
+//! How a search is chosen. It is MS-BFS or BFS from each start by cost,
+//! with workers when the work pays for them, and a PATH_ALGO hint within
+//! its family. A frontier's hops are asked of the view at once. The
+//! results are the same every way.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -34,8 +34,8 @@ fn sorted(paths: &[PathBinding]) -> Vec<Vec<ElementId>> {
     all
 }
 
-/// `n` vertices, each even one with an edge to the next: every start
-/// reaches one vertex but itself.
+/// `n` vertices, each even one with an edge to the next. So each start
+/// reaches at most one vertex besides itself.
 fn pairs(n: u32) -> InMemoryGraph {
     let mut g = InMemoryGraph::new();
     let vertices: Vec<ElementId> = (0..n).map(|_| g.vertex(0, &[])).collect();
@@ -60,7 +60,7 @@ fn reach_is_estimated_from_the_degree() {
     assert_eq!(reach(GraphSize { vertices: 0, edges: 0 }, None), 1);
 }
 
-/// Verifies: [EXTENSION] [GS §15]: of ANY SHORTEST from many starts,
+/// Verifies: [EXTENSION] [GS §15] of ANY SHORTEST from many starts,
 /// MS-BFS is chosen when a batch's reaches cover the graph, BFS from each
 /// start when they do not; each finds the walks the other does.
 #[test]
@@ -81,7 +81,7 @@ fn multi_source_is_chosen_by_cost() {
     assert_eq!(batched.len(), 3_000);
 }
 
-/// Verifies: [EXTENSION] [GS §17]: a search runs on its workers only when
+/// Verifies: [EXTENSION] [GS §17] a search runs on its workers only when
 /// there are more than one and its estimated states reach
 /// GRAPH.PARALLEL_MIN_STATES; its results are the same either way.
 #[test]
@@ -115,7 +115,7 @@ fn hinted(
     Ok(PathSearch::new(&path, &g, options(1, 0, Some(hint)))?.plan(starts, ends)?.algorithm)
 }
 
-/// Verifies: [EXTENSION] [GS §16 R16.8]: PATH_ALGO chooses an algorithm
+/// Verifies: [EXTENSION] [GS §16 R16.8] PATH_ALGO chooses an algorithm
 /// of the family the selector and restrictors call for, and is refused,
 /// SQLCODE -103 (GRF-0070), when none of it answers the pattern.
 #[test]

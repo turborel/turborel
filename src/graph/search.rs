@@ -1,5 +1,5 @@
-//! \[DESIGN\] PathSearch [GS §14 step 6, §15]: a path pattern's automaton
-//! run over a graph from its start vertices, by the algorithm its
+//! \[DESIGN\] PathSearch [GS §14 step 6, §15] runs a path pattern's
+//! automaton over a graph from its start vertices, by the algorithm its
 //! selector and restrictors call for, then its postfilter [GS §6.8 R6.4].
 //!
 //! Restrictors apply during the search [GS §7.1], selectors to each
@@ -10,9 +10,9 @@
 //! gives its paths as it finds them; the others once found.
 //!
 //! ANY, ANY k, ANY SHORTEST and SHORTEST k are not deterministic [GS §7.2
-//! R7.2]: they give the first paths found. Edges are followed in the
+//! R7.2]. They give the first paths found. Edges are followed in the
 //! order of their element ids, so the first found is the same on every
-//! run; DETERMINISTIC_PATHS also orders the starts and each start's
+//! run. DETERMINISTIC_PATHS also orders the starts and each start's
 //! paths by element ids.
 
 mod bfs;
@@ -186,8 +186,8 @@ impl<'v> PathSearch<'v> {
     }
 
     /// \[GS §16 R16.9\] EXPLAIN of a search of `starts` starts and `ends`
-    /// ends on a graph of `size`, if known: its plan, then its automaton;
-    /// or why its hint is refused.
+    /// ends on a graph of `size`, if known. It shows its plan, then its
+    /// automaton, or why its hint is refused.
     pub fn explain_for(&self, starts: usize, ends: Option<usize>, size: Option<GraphSize>) -> String {
         match self.plan_for(starts, ends, size) {
             Ok(plan) => format!("{plan}\n{}", self.nfa),
@@ -250,7 +250,7 @@ impl<'v> PathSearch<'v> {
         Ok(Matches { inner: Inner::Ready(found.into_iter().flatten().collect::<Vec<_>>().into_iter()), postfilter, truncated })
     }
 
-    /// `starts`, each once: in element order if deterministic.
+    /// `starts`, each once, in element order if deterministic.
     fn order(&self, starts: &[ElementId]) -> Vec<ElementId> {
         let mut seen = HashSet::new();
         let mut ordered: Vec<ElementId> = starts.iter().copied().filter(|s| seen.insert(*s)).collect();
@@ -272,7 +272,7 @@ impl<'v> PathSearch<'v> {
             }
             return Ok(all);
         }
-        // A search truncated by a limit ends: the starts after get nothing.
+        // A search truncated by a limit ends, so the starts after get nothing.
         let mut all = Vec::with_capacity(starts.len());
         for &start in starts {
             if meter.truncated() {

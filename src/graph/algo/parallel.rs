@@ -1,17 +1,17 @@
-//! \[DESIGN\] The algorithms' parallel runs: work cut into morsels, ranges
-//! of vertices or of other items of a fixed size, that the run's threads
-//! take one at a time from a shared count, so a thread whose morsels are
-//! of few edges takes more of them and skewed degrees even out. Each
-//! morsel's result is kept by its place, not by the thread that made it,
-//! and a run's results are combined in morsel order, so they are the
-//! same whatever the width, the same sums summed in the same order.
+//! \[DESIGN\] The algorithms' parallel runs. Work is cut into morsels,
+//! ranges of vertices or of other items of a fixed size. The run's threads
+//! take them one at a time from a shared count, so a thread whose morsels
+//! are of few edges takes more of them and skewed degrees even out. Each
+//! morsel's result is kept by its place, not by the thread that made it.
+//! A run's results are combined in morsel order, so they are the same
+//! whatever the width, the same sums summed in the same order.
 //!
 //! The threads are scoped to the call that starts them
-//! (`std::thread::scope`), named, and joined before it returns: they
-//! live no longer than the statement's own call into the algorithm, so
-//! they are not the thread manager's background work (RULES.md D55,
-//! R-SAFE-5), which this file is listed beside as a place that starts
-//! threads. The caller's own thread runs morsels too.
+//! (`std::thread::scope`), named, and joined before it returns. They live
+//! no longer than the statement's own call into the algorithm, so they
+//! are not the thread manager's background work (RULES.md D55, R-SAFE-5).
+//! The thread check lists this file as a place that starts threads. The
+//! caller's own thread runs morsels too.
 
 use std::ops::Range;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -20,9 +20,9 @@ use std::thread::{Builder, scope};
 use super::control::{Cancel, Control};
 use crate::error::{Code, Result, SqlError};
 
-/// The vertices of a morsel of per-vertex work: enough that taking one
-/// costs little beside its work, few enough that a run of a few
-/// thousand vertices still spreads over its threads.
+/// The vertices of a morsel of per-vertex work. They are enough that
+/// taking one costs little beside its work, and few enough that a run of a
+/// few thousand vertices still spreads over its threads.
 pub(crate) const MORSEL: usize = 1024;
 
 /// The prefix of a run's threads' names, each followed by its number.
@@ -35,7 +35,7 @@ fn span(k: usize, size: usize, n: usize) -> Range<usize> {
 }
 
 /// Runs `work` on each morsel of `0..n`, of `size` items, on up to the
-/// control's width threads; the results in morsel order. The cancel is
+/// control's width threads, and gives the results in morsel order. The cancel is
 /// checked before each morsel, and a morsel's error stops the run.
 ///
 /// # Errors
@@ -79,10 +79,10 @@ pub(crate) fn morsels<T: Send, C: Cancel>(
     Ok(all.into_iter().map(|(_, t)| t).collect())
 }
 
-/// Runs `work` on each morsel as `morsels` does, `fold` given each result
-/// in morsel order as the run goes, at most a width's results held at
-/// once: for results too big to keep one of each morsel, as the sums of
-/// a morsel's sources are.
+/// Runs `work` on each morsel as `morsels` does, and gives `fold` each
+/// result in morsel order as the run goes. At most a width's results are
+/// held at once. It serves results too big to keep one of each morsel, as
+/// the sums of a morsel's sources are.
 ///
 /// # Errors
 ///

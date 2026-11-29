@@ -1,13 +1,14 @@
-//! \[DESIGN\] MS-BFS [GS §15, §17]: ANY SHORTEST from up to 64 starts at
-//! once, one breadth-first search whose frontier and seen sets are 64-lane
-//! bitsets over its states, after Then et al.'s multi-source BFS. A state
+//! \[DESIGN\] MS-BFS [GS §15, §17] finds ANY SHORTEST from up to 64 starts
+//! at once. It is one breadth-first search whose frontier and seen sets are
+//! 64-lane bitsets over its states, after Then et al.'s multi-source BFS
+//! ("The More the Merrier", PVLDB 8(4), 2014). A state
 //! reached at one level from several starts is expanded once for all of
 //! them.
 //!
 //! Each lane keeps, of the parents it reaches a state from at a level,
-//! the one a search of its own would: the earliest of its level, the
-//! earliest of its steps. So each start's walks are the ones `bfs.rs`
-//! finds, however the lanes share the work.
+//! the one a search of its own would. That is the earliest of its level,
+//! and of that parent the earliest of its steps. So each start's walks are
+//! the ones `bfs.rs` finds, however the lanes share the work.
 
 use std::collections::{HashMap, HashSet};
 
@@ -19,14 +20,14 @@ use crate::graph::limits::Meter;
 use crate::graph::run::{Runner, Thread};
 use crate::graph::view::ElementId;
 
-/// The starts a batch searches at once: the lanes of a word.
+/// The starts a batch searches at once, the lanes of a word.
 pub const LANES: usize = 64;
 
-/// The place a lane reaches a state from at a level: its parent's rank
-/// in the lane's level, and the step's among the parent's.
+/// The place a lane reaches a state from at a level. It is its parent's
+/// rank in the lane's level, and the step's rank among the parent's.
 type Key = (usize, usize);
 
-/// A state a lane reaches at a level: its key, the state, its parent and letter.
+/// A state a lane reaches at a level, with its key, the state, its parent and letter.
 type Reached = (Key, u32, Option<u32>, Letter);
 
 /// One batch's states, lanes, parents and ranks.
@@ -58,8 +59,8 @@ impl Batch {
         Ok((node, meter.state(self.states.bytes(node))?))
     }
 
-    /// Settles a level: each lane's new states, by their keys, get their
-    /// parents, ranks and ends. Gives the next frontier.
+    /// Settles a level. Each lane's new states, by their keys, get their
+    /// parents, ranks and ends. It gives the next frontier.
     fn settle(&mut self, ctx: &Context<'_>, candidates: HashMap<(u32, usize), (Key, Option<u32>, Letter)>) -> HashMap<u32, u64> {
         let mut by_lane: Vec<Vec<Reached>> = vec![Vec::new(); self.found.len()];
         for ((node, lane), (key, parent, letter)) in candidates {
@@ -132,8 +133,8 @@ fn offer(
     }
 }
 
-/// ANY SHORTEST from each of `starts`, at most `LANES` of them: the
-/// walks of each start, in the order of the starts.
+/// ANY SHORTEST from each of `starts`, at most `LANES` of them. It gives
+/// the walks of each start, in the order of the starts.
 ///
 /// # Errors
 ///

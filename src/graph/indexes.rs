@@ -1,7 +1,7 @@
 //! \[DESIGN\] What the label and reachability index methods give a path
 //! search (RULES.md D149, D150), as `adjacency.rs` is what the adjacency
-//! method gives: the members of an element table by dense id, and whether
-//! vertices reach others by an edge table's edges.
+//! method gives. They are the members of an element table by dense id, and
+//! whether vertices reach others by an edge table's edges.
 
 use std::collections::HashMap;
 
@@ -13,8 +13,9 @@ use crate::storage::RowId;
 pub const WORD_BITS: usize = 64;
 
 /// \[DESIGN\] The rows of an element table a label index holds, each
-/// numbered densely: its rows by number and a bitmap of the numbers in use.
-/// A row may be of a version a reader does not see (RULES.md D34).
+/// numbered densely. It keeps its rows by number and a bitmap of the
+/// numbers in use.
+/// A row may be of a version a reader does not see (RULES.md D149).
 #[derive(Debug, Clone, Default)]
 pub struct MemberSet {
     /// Each number's row.
@@ -79,8 +80,9 @@ impl MemberSet {
 
 /// \[DESIGN\] An element table's members, as a label index keeps them.
 pub trait Members: Send + Sync {
-    /// The rows it holds now, numbered, if it can give them: none if its
-    /// memory budget refused them, and the table is then read instead.
+    /// The rows it holds now, numbered, if it can give them. It gives none
+    /// if its memory budget refused them, and the table is then read
+    /// instead.
     ///
     /// # Errors
     ///
@@ -95,9 +97,9 @@ pub trait Members: Send + Sync {
 pub trait Reachability: Send + Sync {
     /// Of each of `starts`, whether it reaches one of `ends` by following
     /// edges from source to destination, or, if `reverse`, from
-    /// destination to source, in zero or more steps: each vertex named by
-    /// its key, of the index's source columns' types. None if the index
-    /// cannot answer now, as after a delete until its maintenance.
+    /// destination to source, in zero or more steps. Each vertex is named
+    /// by its key, of the index's source columns' types. It is none if the
+    /// index cannot answer now, as after a delete until its maintenance.
     ///
     /// # Errors
     ///

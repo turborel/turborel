@@ -12,7 +12,7 @@ pub enum Direction {
     In,
 }
 
-/// One edge followed from a vertex: the edge's row and the other endpoint's key.
+/// One edge followed from a vertex, with the edge's row and the other endpoint's key.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Step {
     /// The edge's row in its table.
@@ -31,8 +31,8 @@ pub trait Adjacency: Send + Sync {
     /// The index's storage fails, or `vertex` is not a key of the vertex's columns.
     fn steps(&self, vertex: &Key, direction: Direction, out: &mut Vec<Step>) -> Result<()>;
     /// Pushes onto `out`, for each of `vertices` in order, its steps as
-    /// `steps` gives them: a frontier's lists read at once, which an index
-    /// may read in one pass over what it holds.
+    /// `steps` gives them. A frontier's lists are read at once, so an
+    /// index may read them in one pass over what it holds.
     ///
     /// # Errors
     ///

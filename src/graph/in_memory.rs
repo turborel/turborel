@@ -1,7 +1,7 @@
-//! \[DESIGN\] A property graph held in memory [GS §3]: vertices and
-//! edges with labels, integer and text properties and a cost. Path
-//! searches are tested and measured on it, and a graph built from a
-//! query's rows may be held so.
+//! \[DESIGN\] A property graph held in memory [GS §3]. It holds vertices
+//! and edges with labels, integer and text properties and a cost. Path
+//! searches are tested and measured on it, and EXPLAIN describes a
+//! search against an empty one, before any store is read.
 
 use std::collections::HashMap;
 
@@ -25,7 +25,7 @@ struct Held {
     properties: Vec<(String, Property)>,
 }
 
-/// One edge: its endpoints, labels, properties and cost.
+/// One edge, its endpoints, labels, properties and cost.
 #[derive(Clone, Debug)]
 struct HeldEdge {
     ends: Endpoints,

@@ -1,13 +1,13 @@
-//! \[DESIGN\] A graph pattern's matches [GS §6.4, §7.3] [P1 §6.5]: the
-//! path bindings of its path patterns, each found by its own search,
-//! joined on the singleton variables they share by name, then kept or
-//! dropped by the match mode.
+//! \[DESIGN\] A graph pattern's matches [GS §6.4, §7.3] [P1 §6.5]. They
+//! are the path bindings of its path patterns, each found by its own
+//! search, joined on the singleton variables they share by name, then
+//! kept or dropped by the match mode.
 //!
 //! The match mode is applied after each path pattern's selector, as the
-//! final WHERE is (implementation-defined reading): DIFFERENT EDGES and
-//! DIFFERENT VERTICES drop a match binding one element at two places,
-//! unless one singleton variable binds both, the join that makes them
-//! one. A group variable binding one edge twice is a repeat.
+//! final WHERE is. That is an implementation-defined reading. DIFFERENT
+//! EDGES and DIFFERENT VERTICES drop a match binding one element at two
+//! places, unless one singleton variable binds both, the join that makes
+//! them one. A group variable binding one edge twice is a repeat.
 
 use std::collections::HashSet;
 
@@ -28,7 +28,7 @@ fn singletons<'b>(pattern: &'b PathPattern, binding: &PathBinding) -> Vec<(&'b s
     pattern.variables.iter().zip(0_u32..).filter_map(|(v, id)| binding.singleton(id).map(|e| (v.name.as_str(), e))).collect()
 }
 
-/// The group variables of `pattern`: those within a quantifier that may
+/// The group variables of `pattern`, those within a quantifier that may
 /// repeat its body [GS §6.6]. Their places are not joins.
 fn group_variables(pattern: &PathPattern) -> HashSet<VarId> {
     let mut out = HashSet::new();
@@ -46,7 +46,7 @@ fn group_variables(pattern: &PathPattern) -> HashSet<VarId> {
     out
 }
 
-/// Whether `bindings` agree on every variable they share.
+/// Whether `singletons` agree on every variable name they share.
 fn joins(singletons: &[Vec<(&str, ElementId)>]) -> bool {
     let all: Vec<&(&str, ElementId)> = singletons.iter().flatten().collect();
     all.iter().all(|(name, element)| all.iter().all(|(other, e)| other != name || e == element))
@@ -80,8 +80,8 @@ fn admits(mode: MatchMode, bindings: &[(&PathPattern, &PathBinding)]) -> bool {
     })
 }
 
-/// \[GS §6.4\] The matches of a graph pattern of `paths` under `mode`:
-/// for each, the index of its binding of each path pattern.
+/// \[GS §6.4\] The matches of a graph pattern of `paths` under `mode`.
+/// Each match is the index of its binding of each path pattern.
 pub fn matches(paths: &[PathMatches<'_>], mode: MatchMode) -> Vec<Vec<usize>> {
     let mut out = Vec::new();
     let mut choice = vec![0_usize; paths.len()];

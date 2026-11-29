@@ -1,7 +1,7 @@
-//! \[DESIGN\] PathSearch-AllShort [GS §15]: ALL SHORTEST and SHORTEST k
-//! GROUP by a breadth-first search keeping, for each state reached at
-//! each length, every state and letter it is reached from: a predecessor
-//! DAG whose walks to an end are its walks of that length.
+//! \[DESIGN\] PathSearch-AllShort [GS §15] finds ALL SHORTEST and
+//! SHORTEST k GROUP by a breadth-first search. For each state reached at
+//! each length it keeps every state and letter it is reached from. That is
+//! a predecessor DAG whose walks to an end are its walks of that length.
 //!
 //! A state is kept at its k shortest lengths alone. A walk to an end at
 //! one of the end's k shortest lengths has its every prefix at one of
@@ -74,8 +74,8 @@ impl Dag<'_, '_> {
     }
 
     /// The record of `vertex` and `threads` at `length`, reached from
-    /// `pred` by `letter`: added to this level's, or made if its state has
-    /// fewer than k lengths. Whether the search goes on.
+    /// `pred` by `letter`. It is added to this level's, or made if its state
+    /// has fewer than k lengths. It says whether the search goes on.
     fn reach(
         &mut self,
         level: &mut HashMap<u32, u32>,

@@ -1,14 +1,14 @@
 //! \[EXTENSION\] The library's functions as SQL invokes them (RULES.md
-//! D145): each algorithm's name in schema GRAPH_ALGO, its
+//! D145). This file holds each algorithm's name in schema GRAPH_ALGO, its
 //! parameters and its result's columns, and a run of one on the rows of
 //! its table arguments, each vertex its key value (`keys.rs`).
 //!
-//! An invocation's first argument is the graph: a table argument whose
-//! first two columns are each edge's source and destination keys. The
-//! parameter VERTICES, a table argument too, adds the vertices its first
-//! column holds, so a vertex of no edge is one. A graph's name in place of
-//! the table is the seam a graph of the catalog plugs in at: its edge
-//! tables' endpoint keys are the same two columns.
+//! An invocation's first argument is the graph. It is a table argument
+//! whose first two columns are each edge's source and destination keys.
+//! The parameter VERTICES, a table argument too, adds the vertices its
+//! first column holds, so a vertex of no edge is one. A graph of the
+//! catalog named in place of the table is read as the same two columns,
+//! its edge tables' endpoint keys.
 
 use super::keys::Keys;
 use super::{
@@ -70,9 +70,9 @@ pub const ALGORITHMS: [Algorithm; 12] = [
 /// What a parameter takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
-    /// The edges: a table argument.
+    /// The edges, a table argument.
     Edges,
-    /// More vertices: a table argument, its first column their keys.
+    /// More vertices, a table argument, its first column their keys.
     Vertices,
     /// A vertex's key.
     Start,
@@ -84,7 +84,7 @@ pub enum Kind {
     Cost,
 }
 
-/// A parameter: its name and what it takes.
+/// A parameter, its name and what it takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Parameter {
     /// Its name, which a named argument gives.
@@ -147,7 +147,7 @@ impl Algorithm {
         ALGORITHMS.into_iter().find(|a| a.name() == name)
     }
 
-    /// Its parameters, in order: the edges first, the vertices last.
+    /// Its parameters in order, the edges first and the vertices last.
     pub fn parameters(self) -> &'static [Parameter] {
         match self {
             Algorithm::PageRank => &[EDGES, DAMPING, ITERATIONS, TOLERANCE, VERTICES],
@@ -233,8 +233,8 @@ impl Arguments {
     }
 }
 
-/// The rows of a run's table arguments: its edges, its vertices if
-/// given, and the edges' cost column if named.
+/// The rows of a run's table arguments. They are its edges, its vertices
+/// if given, and the edges' cost column if named.
 pub struct Input<'r> {
     /// The edges' rows, each's source and destination keys first.
     pub edges: &'r [Row],
@@ -244,8 +244,7 @@ pub struct Input<'r> {
     pub cost: Option<usize>,
 }
 
-/// What a run read and gave: the graph's vertices and edges and its
-/// result's rows.
+/// The sizes of the graph a run read, its vertices and its edges.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Sizes {
     /// The graph's vertices.
@@ -254,10 +253,10 @@ pub struct Sizes {
     pub edges: usize,
 }
 
-/// [GS §18] `algorithm` run on `input` with `arguments` under `control`:
-/// its result's rows, each a vertex's key and its value, or a pair's two
-/// keys and their similarity, in the order of the vertices' keys; and the
-/// graph's sizes.
+/// [GS §18] `algorithm` run on `input` with `arguments` under `control`.
+/// It gives its result's rows, each a vertex's key and its value, or a
+/// pair's two keys and their similarity, in the order of the vertices'
+/// keys. It gives the graph's sizes too.
 ///
 /// # Errors
 ///

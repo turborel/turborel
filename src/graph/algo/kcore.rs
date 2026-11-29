@@ -1,19 +1,19 @@
-//! \[EXTENSION\] K_CORE (the graph standard's §18, `GRAPH_ALGO.K_CORE(g)`):
-//! each vertex's core number in the graph's undirected form, the
-//! greatest k such that it is in a subgraph whose every vertex has k
+//! \[EXTENSION\] K_CORE (the graph standard's §18, `GRAPH_ALGO.K_CORE(g)`)
+//! gives each vertex's core number in the graph's undirected form. That is
+//! the greatest k such that it is in a subgraph whose every vertex has k
 //! neighbours in it (Seidman, "Network structure and minimum degree",
 //! Social Networks 5, 1983).
 //!
 //! The cores are peeled level by level (Matula and Beck, "Smallest-last
 //! ordering and clustering and graph coloring algorithms", J. ACM 30,
 //! 1983, in the rounds of Dhulipala, Blelloch and Shun's Julienne, SPAA
-//! 2017): at level k, every vertex left of degree k or less is removed,
-//! its core number k; removing it takes one from each neighbour left's
-//! degree, and a neighbour whose degree falls to k is removed in the
-//! next round of the level. A round's vertices are cut into morsels, the
-//! degrees atomic: a neighbour's fall to k is seen by the one decrement
-//! that makes it, so it joins the next round once. Core numbers are
-//! unique, so every width gives the same.
+//! 2017). At level k, every vertex left of degree k or less is removed
+//! with core number k. Removing it takes one from the degree of each
+//! neighbour left, and a neighbour whose degree falls to k is removed in
+//! the next round of the level. A round's vertices are cut into morsels,
+//! and the degrees are atomic. A neighbour's fall to k is seen by the one
+//! decrement that makes it, so it joins the next round once. Core numbers
+//! are unique, so every width gives the same.
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -26,11 +26,11 @@ use crate::error::Result;
 /// The core number of a vertex not yet removed.
 const LEFT: u32 = u32::MAX;
 
-/// The arrays of a vertex held: its degree and its core number.
+/// The arrays held for each vertex, its degree and its core number.
 const ARRAYS: usize = 2;
 
-/// Takes one from `w`'s degree: whether it fell to `k`, which only the
-/// decrement from k + 1 sees.
+/// Takes one from `w`'s degree, and says whether it fell to `k`. Only the
+/// decrement from k + 1 sees that.
 fn falls(degrees: &[AtomicU32], w: Vertex, k: u32) -> bool {
     degrees.get(ix(w)).map(|d| d.fetch_sub(1, Ordering::AcqRel)) == Some(k.saturating_add(1))
 }

@@ -1,19 +1,20 @@
-//! \[EXTENSION\] LOUVAIN (the graph standard's §18, `GRAPH_ALGO.LOUVAIN(g)`):
-//! communities of the graph's undirected form by the method of Blondel,
-//! Guillaume, Lambiotte and Lefebvre ("Fast unfolding of communities in
-//! large networks", J. Stat. Mech., 2008). Each level moves each vertex
-//! in turn to the neighbouring community of the greatest gain of
-//! modularity, of the resolution γ of Reichardt and Bornholdt, until a
-//! pass moves none or gains less than the tolerance; then each community
-//! becomes a vertex of the next level, its edges summed, its own edges a
-//! loop. It stops when a level moves no vertex or after `levels` levels.
+//! \[EXTENSION\] LOUVAIN (the graph standard's §18, `GRAPH_ALGO.LOUVAIN(g)`)
+//! finds communities of the graph's undirected form by the method of
+//! Blondel, Guillaume, Lambiotte and Lefebvre ("Fast unfolding of
+//! communities in large networks", J. Stat. Mech., 2008). Each level moves
+//! each vertex in turn to the neighbouring community of the greatest gain
+//! of modularity, of the resolution γ of Reichardt and Bornholdt. It stops
+//! when a pass moves none or gains less than the tolerance. Then each
+//! community becomes a vertex of the next level, its edges summed and its
+//! own edges a loop. The run stops when a level moves no vertex or after
+//! `levels` levels.
 //!
 //! The order a level visits its vertices in is the seed's (`random.rs`),
 //! so a seed gives the same communities on every run. A level's moves
-//! are made one after another, each seeing the last; the next level's
+//! are made one after another, each seeing the last. The next level's
 //! graph is built in morsels of communities, each summing its members'
-//! edges in their order, and the modularity is summed by morsel and the
-//! morsels' sums in order, so every width gives the same communities and
+//! edges in their order. The modularity is summed by morsel and the
+//! morsels' sums in order. So every width gives the same communities and
 //! the same modularity to the bit. Each community is labelled by its
 //! least vertex.
 
@@ -26,7 +27,7 @@ use crate::error::Result;
 
 /// The resolution of plain modularity.
 pub const RESOLUTION: f64 = 1.0_f64;
-/// \[DESIGN\] The most levels: few graphs need more than a handful.
+/// \[DESIGN\] The most levels. Few graphs need more than a handful.
 pub const LEVELS: u32 = 10;
 /// \[DESIGN\] The least gain of modularity a pass of moves must make for
 /// another to follow.
@@ -37,14 +38,14 @@ const PASSES: u32 = 100;
 const LOOP_ENDS: f64 = 2.0_f64;
 /// A community not yet numbered.
 const UNSET: Vertex = Vertex::MAX;
-/// The arrays of a vertex a level holds: its strength, community,
+/// The arrays of a vertex a level holds. They are its strength, community,
 /// community's total, scratch weight, loops and offset.
 const ARRAYS: usize = 6;
 
 /// LOUVAIN's parameters.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Louvain {
-    /// The resolution γ, more than 0: higher gives smaller communities.
+    /// The resolution γ, more than 0. A higher one gives smaller communities.
     pub resolution: f64,
     /// The most levels.
     pub levels: u32,
@@ -60,8 +61,8 @@ impl Default for Louvain {
     }
 }
 
-/// LOUVAIN's result: each vertex's community, by its least vertex; their
-/// modularity; and the levels that moved vertices.
+/// LOUVAIN's result. It holds each vertex's community by its least vertex,
+/// their modularity, and the levels that moved vertices.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Communities {
     /// The community of each vertex.
@@ -72,8 +73,8 @@ pub struct Communities {
     pub levels: u32,
 }
 
-/// One level's graph: of each vertex its neighbours and their weights,
-/// and its loops.
+/// One level's graph. Each vertex has its neighbours, their weights and
+/// its loops.
 #[derive(Debug, Clone, Default)]
 struct Level {
     offsets: Vec<usize>,
@@ -108,7 +109,7 @@ impl Level {
         ns.iter().copied().zip(self.weights.get(lo..hi).unwrap_or_default().iter().copied())
     }
 
-    /// The strength of `i`: its edges' weights, its loops' twice.
+    /// The strength of `i`, its edges' weights and its loops' twice.
     fn strength(&self, i: usize) -> f64 {
         self.edges(i).map(|(_, w)| w).sum::<f64>() + LOOP_ENDS * self.loops.get(i).copied().unwrap_or(0.0_f64)
     }
@@ -150,8 +151,8 @@ pub fn louvain<C: Cancel>(u: &Undirected<'_>, p: &Louvain, control: &Control<'_,
     Ok(Communities { labels, modularity, levels })
 }
 
-/// A level's moves, pass after pass: each vertex's community, if any
-/// vertex moved.
+/// A level's moves, pass after pass. It gives each vertex's community, if
+/// any vertex moved.
 fn moving<C: Cancel>(level: &Level, p: &Louvain, random: &mut Random, control: &Control<'_, C>) -> Result<Option<Vec<Vertex>>> {
     let n = level.vertices();
     let strengths: Vec<f64> = (0..n).map(|i| level.strength(i)).collect();
@@ -203,9 +204,9 @@ struct Moves {
 
 impl Moves {
     /// Moves `i`, of `strength`, of a level of `total` strength, to the
-    /// community of the greatest gain at `resolution`, its own unless
-    /// another's is greater, the first found between equals: whether it
-    /// moved.
+    /// community of the greatest gain at `resolution`. That is its own
+    /// unless another's is greater, and the first found between equals. It
+    /// says whether `i` moved.
     fn best(&mut self, level: &Level, i: Vertex, (strength, total, resolution): (f64, f64, f64)) -> bool {
         for (j, w) in level.edges(ix(i)) {
             let c = self.community.get(ix(j)).copied().unwrap_or(UNSET);
@@ -266,7 +267,7 @@ fn quality(level: &Level, community: &[Vertex], totals: &[f64], (total, resoluti
 }
 
 /// Each vertex's community numbered densely, in the order of their least
-/// vertices; and how many.
+/// vertices, and how many there are.
 fn renumbered(community: &[Vertex]) -> (Vec<Vertex>, usize) {
     let mut numbers = vec![UNSET; community.len()];
     let mut next = 0_u32;
@@ -310,9 +311,9 @@ fn aggregate<C: Cancel>(level: &Level, (dense, count): (&[Vertex], usize), contr
     Ok(next)
 }
 
-/// Of community `c` of `members`, its vertex of the next level: its
-/// loops, its own members' loops and the edges among them; and its
-/// edges to the other communities, summed, by community.
+/// The vertex of the next level that community `c` of `members` becomes.
+/// Its loops are its members' loops and the edges among them. Its edges
+/// to the other communities are summed by community.
 fn community(level: &Level, dense: &[Vertex], (c, members): (usize, &[usize])) -> (f64, Vec<(Vertex, f64)>) {
     let (mut loops, mut inner) = (0.0_f64, 0.0_f64);
     let mut out: Vec<(Vertex, f64)> = Vec::new();

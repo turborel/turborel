@@ -1,14 +1,14 @@
-//! \[DESIGN\] PathSearch-KShort and PathSearch-Dijkstra [GS §15]: SHORTEST
-//! k, ANY k, CHEAPEST k, ANY CHEAPEST and ALL CHEAPEST by a best-first
-//! search of walks, Dijkstra's order on the product of the graph and the
-//! automaton, each state taken from the queue at most k times: the
-//! k-shortest-walks method of Eppstein's line. The i-th cheapest walk to
-//! an end extends one of the k cheapest to each state on it, or the end
-//! would have k cheaper walks, so the first k taken at an end are its k
-//! cheapest. Lengths are costs of 1 an edge.
+//! \[DESIGN\] PathSearch-KShort and PathSearch-Dijkstra [GS §15] find
+//! SHORTEST k, ANY k, CHEAPEST k, ANY CHEAPEST and ALL CHEAPEST by a
+//! best-first search of walks. It takes Dijkstra's order on the product of
+//! the graph and the automaton, each state taken from the queue at most k
+//! times. That is the k-shortest-walks method of Eppstein's line. The
+//! i-th cheapest walk to an end extends one of the k cheapest to each
+//! state on it, or the end would have k cheaper walks, so the first k
+//! taken at an end are its k cheapest. Lengths are costs of 1 an edge.
 //!
 //! ALL CHEAPEST takes a state again only at the cost it was first taken
-//! at, and no walk through a state twice at one cost: a cycle of cost 0
+//! at, and no walk through a state twice at one cost. A cycle of cost 0
 //! would otherwise give endless walks of the least cost.
 
 use std::cmp::{Ordering, Reverse};
@@ -60,8 +60,8 @@ pub(super) fn edge_cost(ctx: &Context<'_>, edge: ElementId) -> Result<f64> {
     if c.is_finite() && c >= 0.0 { Ok(c) } else { Err(cost_error(c)) }
 }
 
-/// One walk in the queue: its state, the entry it extends, its letter
-/// and cost.
+/// One walk in the queue, its state, the entry it extends, its cost and
+/// its length.
 struct Entry {
     node: u32,
     parent: Option<u32>,
@@ -117,8 +117,9 @@ impl Ranked<'_, '_> {
         false
     }
 
-    /// Whether entry `entry`, taken from the queue, is expanded: its state
-    /// taken fewer than k times, or for ALL CHEAPEST at its least cost.
+    /// Whether a walk to state `node` at `cost`, taken from the queue, is
+    /// expanded. It is if the state was taken fewer than k times, or, for
+    /// ALL CHEAPEST, if `cost` is the state's least.
     fn take(&mut self, node: u32, cost: f64) -> bool {
         let (k, all) = (self.k, self.selector == Selector::AllCheapest);
         let taken = self.taken.entry(node).or_insert((0, cost));

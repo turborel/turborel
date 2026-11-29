@@ -1,6 +1,6 @@
-//! How searches run: in parallel, from many starts at once, under limits,
-//! cancelled, out of memory, and as EXPLAIN shows them; and match modes
-//! over every restrictor and selector.
+//! How searches run. They run in parallel, from many starts at once, under
+//! limits, cancelled, out of memory, and as EXPLAIN shows them. Match modes
+//! are checked over every restrictor and selector.
 
 use std::sync::Arc;
 
@@ -33,7 +33,7 @@ fn elements(paths: &[PathBinding]) -> Vec<Vec<ElementId>> {
     paths.iter().map(|p| p.elements.clone()).collect()
 }
 
-/// Verifies: [EXTENSION] [GS §17] [GS §7.2 R7.2]: with DETERMINISTIC_PATHS,
+/// Verifies: [EXTENSION] [GS §17] [GS §7.2 R7.2] with DETERMINISTIC_PATHS,
 /// a search on 4 workers, by morsels of starts or level by level, gives
 /// what it gives on one, path for path, for every algorithm.
 #[test]
@@ -51,7 +51,7 @@ fn parallel_searches_equal_sequential() {
     ];
     for (restrictor, selector) in cases {
         let path = reach(restrictor, selector);
-        // Restricted searches list paths, many more than walks: a small graph.
+        // Restricted searches list paths, many more than walks, so they get a small graph.
         let g = if restrictor == Restrictor::Walk { &g } else { &small };
         let all = g.vertices();
         for starts in [&all[..], &all[..1]] {
@@ -68,7 +68,7 @@ fn parallel_searches_equal_sequential() {
     assert_eq!(plan(30, None).parallelism, Parallelism::Sequential, "one batch of MS-BFS");
 }
 
-/// Verifies: [EXTENSION] [GS §15, §17]: MS-BFS from up to 64 starts at
+/// Verifies: [EXTENSION] [GS §15, §17] MS-BFS from up to 64 starts at
 /// once gives each start the walks a search of its own gives.
 #[test]
 fn multi_source_equals_one_search_per_start() {
@@ -86,7 +86,7 @@ fn multi_source_equals_one_search_per_start() {
     assert_eq!(elements(&batch), elements(&alone));
 }
 
-/// Verifies: [EXTENSION] [GS §15]: from one start to one end, ANY SHORTEST
+/// Verifies: [EXTENSION] [GS §15] from one start to one end, ANY SHORTEST
 /// runs BiBFS, which finds a walk as short as BFS does, or none if BFS does.
 #[test]
 fn bidirectional_equals_breadth_first() {
@@ -106,8 +106,8 @@ fn bidirectional_equals_breadth_first() {
     }
 }
 
-/// Verifies: [EXTENSION] [GS §15]: with no selector, the depth-first
-/// search gives each path as it is found: the first of the trails of a
+/// Verifies: [EXTENSION] [GS §15] with no selector, the depth-first
+/// search gives each path as it is found. The first of the trails of a
 /// complete graph of 12 vertices, too many to list, come at once.
 #[test]
 fn depth_first_streams_its_paths() {
@@ -129,7 +129,7 @@ fn limited(limits: Limits) -> SearchOptions {
     SearchOptions { limits, stop: Some(Arc::new(Stop::default())), ..SearchOptions::default() }
 }
 
-/// Verifies: [EXTENSION] [GS §20]: MAX_SEARCH_STATES ON LIMIT ERROR is
+/// Verifies: [EXTENSION] [GS §20] MAX_SEARCH_STATES ON LIMIT ERROR is
 /// GRF-0061, SQLCODE -900, SQLSTATE 54061; ON LIMIT TRUNCATE ends the
 /// search with what it has and raises warning 01W61.
 #[test]
@@ -151,7 +151,7 @@ fn search_state_limit_errors_or_truncates() {
     assert_eq!(stop.warnings().take().map(|s| s.to_string()), Some("01W61".to_owned()));
 }
 
-/// Verifies: [EXTENSION] [GS §20]: MAX_PATH_LENGTH and
+/// Verifies: [EXTENSION] [GS §20] MAX_PATH_LENGTH and
 /// MAX_PATHS_PER_PARTITION, truncating, keep paths within them; as errors,
 /// they are GRF-0061; the streaming DFS truncates as the others do.
 #[test]
@@ -175,7 +175,7 @@ fn length_and_partition_limits() {
     }
 }
 
-/// Verifies: [EXTENSION] [GS §20] (RULES.md D44): a cancelled statement's
+/// Verifies: [EXTENSION] [GS §20] (RULES.md D44) a cancelled statement's
 /// search ends with SQLCODE -920, sequential, parallel or streaming.
 #[test]
 fn cancel_ends_every_search() {
@@ -195,7 +195,7 @@ fn cancel_ends_every_search() {
     }
 }
 
-/// Verifies: [EXTENSION] [GS §20]: past its work area a search reserves of
+/// Verifies: [EXTENSION] [GS §20] past its work area a search reserves of
 /// the budget, failing with -918 when the budget or the area is spent.
 #[test]
 fn memory_past_the_work_area() {
@@ -211,7 +211,7 @@ fn memory_past_the_work_area() {
     assert_eq!(budget.reserved(), 0, "the reservation is given back");
 }
 
-/// Verifies: [EXTENSION] [GS §7.2] GRF-0034: a negative or NaN cost is
+/// Verifies: [EXTENSION] [GS §7.2] GRF-0034 a negative or NaN cost is
 /// SQLCODE -301, SQLSTATE 22W34, for every CHEAPEST search.
 #[test]
 fn negative_cost_is_grf_0034() {
@@ -233,7 +233,7 @@ fn negative_cost_is_grf_0034() {
     }
 }
 
-/// Verifies: [EXTENSION] [GS §7.2]: a k of 0 is SQLCODE -103.
+/// Verifies: [EXTENSION] [GS §7.2] a k of 0 is SQLCODE -103.
 #[test]
 fn zero_k_is_refused() {
     let g = InMemoryGraph::new();
@@ -243,7 +243,7 @@ fn zero_k_is_refused() {
     }
 }
 
-/// Verifies: [EXTENSION] [GS §16 R16.9]: EXPLAIN shows the algorithm, its
+/// Verifies: [EXTENSION] [GS §16 R16.9] EXPLAIN shows the algorithm, its
 /// workers and the automaton.
 #[test]
 fn explain_shows_algorithm_and_automaton() {
@@ -262,10 +262,10 @@ fn explain_shows_algorithm_and_automaton() {
     assert!(trail.explain(100, None).starts_with("PathSearch-DFS by cost: 100 starts"));
 }
 
-/// Verifies: [EXTENSION] [GS §7.3] [GS §6.4]: for every restrictor and
+/// Verifies: [EXTENSION] [GS §7.3] [GS §6.4] for every restrictor and
 /// selector, the match modes keep of two path patterns' matches those a
-/// direct check keeps: DIFFERENT EDGES no edge twice, DIFFERENT VERTICES
-/// no vertex twice, the shared singleton `y` joining.
+/// direct check keeps. DIFFERENT EDGES keeps no edge twice and DIFFERENT
+/// VERTICES no vertex twice, the shared singleton `y` joining.
 #[test]
 fn match_modes_over_restrictors_and_selectors() {
     let g = random_graph(61, 5, 300, 10);
@@ -290,7 +290,7 @@ fn match_modes_over_restrictors_and_selectors() {
     }
 }
 
-/// Verifies: [EXTENSION] [GS §7.3]: a group variable binding one edge
+/// Verifies: [EXTENSION] [GS §7.3] a group variable binding one edge
 /// twice, a self-loop followed twice, is a repeat DIFFERENT EDGES drops,
 /// not a join; a singleton bound twice to one vertex is a join.
 #[test]

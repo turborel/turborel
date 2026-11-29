@@ -2,14 +2,15 @@
 //! termination rules checked as they are chosen [GS §7.4].
 //!
 //! A variable repeated within one iteration, or within the path outside
-//! any quantifier, joins on itself [GS §6.4] [P1 §6.4]: its register holds
-//! its first binding and a later one must equal it. A prefilter reads a
+//! any quantifier, joins on itself [GS §6.4] [P1 §6.4]. Its register holds
+//! its first binding, and a later one must equal it. A prefilter reads a
 //! variable through the register of the innermost scope holding both the
 //! prefilter and every place the variable is bound, a group if a
 //! quantifier lies between [P1 §4.4]. `PREV(x)` reads x's binding in the
 //! previous iteration of the quantifier around the prefilter [GS §11.1
-//! R11.2], and `FIRST(x)` its binding in the first. Only what is read or joined on is kept, so a thread of a
-//! pattern with neither is an instruction alone.
+//! R11.2], and `FIRST(x)` its binding in the first. Only what is read or
+//! joined on is kept, so a thread of a pattern with neither is an
+//! instruction alone.
 
 use std::collections::HashMap;
 
@@ -21,7 +22,7 @@ use crate::graph::program::{ElementTest, Filter, Read, Restrictor, Selector, Var
 /// registers, and the deferred prefilters.
 pub(super) type Finished = (Vec<Test>, Vec<Scope>, (usize, usize), Vec<Pending>);
 
-/// A numbered scope: its parent, kind, restrictor and prefilter.
+/// A numbered scope, its parent, kind, restrictor and prefilter.
 type Numbered = (Option<usize>, ScopeKind, Restrictor, Option<Filter>);
 
 /// The registers chosen for a pattern.
@@ -39,7 +40,7 @@ pub(super) struct Registers {
     path: Option<usize>,
     /// The subpath marks a prefilter's path function reads.
     marks: Vec<VarId>,
-    /// Each deferred prefilter: its test, its register and the scope
+    /// Each deferred prefilter, its test, its register, and the scope
     /// holding it and every variable it waits for.
     pending: Vec<(usize, usize, usize)>,
 }
@@ -138,8 +139,8 @@ impl Registers {
         }
     }
 
-    /// The registers a prefilter of `scope` reads, its element pattern's
-    /// variable `own` none: read as the element tested.
+    /// The registers a prefilter of `scope` reads. Its element pattern's
+    /// own variable `own` needs none, as it is read as the element tested.
     fn reads(
         &mut self,
         filter: &Filter,
@@ -232,9 +233,10 @@ impl Registers {
     }
 
     /// \[GS §11.1 R11.2\] The PREV or FIRST register of `read`'s variable
-    /// for a prefilter of `scope`: kept by the innermost quantifier around
-    /// it, set from the register of the variable in its iteration as each
-    /// iteration begins, FIRST's only if not set yet.
+    /// for a prefilter of `scope`. It is kept by the innermost quantifier
+    /// around it and set from the register of the variable in its
+    /// iteration as each iteration begins. FIRST's is set only if not set
+    /// yet.
     fn iteration_of(&mut self, read: Read, scope: usize, scopes: &[Numbered]) {
         let var = read.var;
         let chain = self.ancestors(scope);
@@ -317,7 +319,7 @@ impl Registers {
         (compiled_tests, compiled_scopes, (slots.len(), self.count), pending)
     }
 
-    /// A test compiled: the registers its binding goes to, and the
+    /// A test compiled, with the registers its binding goes to and the
     /// restricted scopes an edge's is within.
     fn test(
         &self,
@@ -334,7 +336,7 @@ impl Registers {
         Test { var: test.var, labels: test.labels.clone(), filter, binds, slots: restricted, path, defer: None, triggers: Vec::new() }
     }
 
-    /// A scope compiled: what it clears and sets as it begins.
+    /// A scope compiled, with what it clears and sets as it begins.
     fn scope(&self, scope: usize, numbered: &Numbered, (sites, slots): (&HashMap<VarId, Vec<usize>>, &HashMap<usize, usize>)) -> Scope {
         let iterations: Vec<usize> = (0..self.parents.len()).filter(|&s| self.parents.get(s).copied().flatten() == Some(scope)).collect();
         let owned = |s: &usize| *s == scope || (matches!(numbered.1, ScopeKind::Quantifier { .. }) && iterations.contains(s));

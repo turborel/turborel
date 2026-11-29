@@ -1,10 +1,10 @@
 //! Randomized cross-checks against brute force, on graphs of a fixed
-//! seed: each algorithm's result is what a naive method computes from
+//! seed. Each algorithm's result is what a naive method computes from
 //! the definition.
 
 use super::*;
 
-/// The graphs each check runs on: (vertices, edges).
+/// The graphs each check runs on, as (vertices, edges).
 const SIZES: [(usize, usize); 4] = [(12, 20), (30, 60), (40, 160), (25, 25)];
 
 /// Each graph's seed.
@@ -90,9 +90,8 @@ fn components_equal_closures() {
     });
 }
 
-/// Verifies: [EXTENSION] [GS §18] BFS_LEVELS and unweighted SSSP give
-/// each vertex its distance by Floyd and Warshall's all-pairs distances;
-/// SSSP of random integer costs, none negative and some, gives its
+/// Verifies: [EXTENSION] [GS §18] BFS_LEVELS, unweighted SSSP, and SSSP of
+/// random integer costs, none negative and some, give each vertex its
 /// distance by Bellman-Ford's relaxation of every edge n times.
 #[test]
 fn traversals_equal_brute_force() {
@@ -134,8 +133,8 @@ fn relaxed(n: usize, edges: &[(Vertex, Vertex, f64)]) -> Vec<f64> {
     d
 }
 
-/// Whether an edge still relaxes after n rounds: a negative cycle 0
-/// reaches.
+/// Whether an edge still relaxes after n rounds, so a negative cycle is
+/// reached from 0.
 fn relaxes_after(n: usize, edges: &[(Vertex, Vertex, f64)]) -> bool {
     let d = relaxed(n, edges);
     edges.iter().any(|&(s, t, w)| d[u(s)] + w < d[u(t)])

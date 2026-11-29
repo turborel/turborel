@@ -1,8 +1,8 @@
 //! \[DESIGN\] A selector applied to the paths of one start as a search
-//! of paths finds them [GS §7.2] [P1 §5.1]: per end, the partition of the
-//! start and that end, the paths it keeps of those offered in order of
-//! length or cost, and whether it is complete, so a search whose ends
-//! are given may stop.
+//! of paths finds them [GS §7.2] [P1 §5.1]. For each end it keeps the
+//! partition of the start and that end, the paths it keeps of those
+//! offered in order of length or cost, and whether it is complete, so a
+//! search whose ends are given may stop.
 
 use std::collections::HashSet;
 
@@ -14,7 +14,7 @@ use crate::graph::limits::Meter;
 use crate::graph::program::Selector;
 use crate::graph::view::ElementId;
 
-/// One partition: its end, the paths kept, and their measures, each once.
+/// One partition, its end, the paths kept, and their measures, each once.
 struct Part {
     end: ElementId,
     kept: Vec<PathBinding>,

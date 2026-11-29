@@ -1,7 +1,7 @@
-//! Tests of the graph algorithms [GS §18]: hand-computed results on small
-//! graphs (`cases.rs`), brute-force oracles on random graphs of a fixed
-//! seed (`oracles.rs`), the same result on every width, the budget and
-//! the cancel (`runs.rs`).
+//! Tests of the graph algorithms [GS §18]. They check hand-computed
+//! results on small graphs (`cases.rs`) and brute-force oracles on random
+//! graphs of a fixed seed (`oracles.rs`). They check the same result on
+//! every width, the budget and the cancel (`runs.rs`).
 
 mod cases;
 mod oracles;

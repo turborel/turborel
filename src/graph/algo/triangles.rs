@@ -1,16 +1,17 @@
 //! \[EXTENSION\] TRIANGLE_COUNT and LOCAL_CLUSTERING (the graph standard's
 //! §18, `GRAPH_ALGO.TRIANGLE_COUNT(g)`, `GRAPH_ALGO.LOCAL_CLUSTERING(g)`),
-//! of the graph's undirected form: the triangles each vertex is a corner
-//! of, and the share of its neighbours' pairs that are neighbours too.
+//! of the graph's undirected form. They give the triangles each vertex is a
+//! corner of, and the share of its neighbours' pairs that are neighbours
+//! too.
 //!
 //! The count is the oriented one of Schank and Wagner ("Finding,
 //! counting and listing all triangles in large graphs", WEA 2005; the
-//! "forward" algorithm): each edge is kept once, from the endpoint of
-//! lower degree (of lower number between equals) to the other, so each
+//! "forward" algorithm). Each edge is kept once, from the endpoint of
+//! lower degree (of lower number between equals) to the other. So each
 //! vertex keeps at most the square root of twice the edges, and each
 //! triangle is found once, at its first corner, by intersecting two
-//! such sorted lists. A morsel of first corners is counted alone, each
-//! triangle added to its three corners' atomic counts, which are exact
+//! such sorted lists. A morsel of first corners is counted alone. Each
+//! triangle is added to its three corners' atomic counts, which are exact
 //! whatever order they come in.
 
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -20,11 +21,11 @@ use super::csr::{Undirected, Vertex, ix, real, vertex};
 use super::parallel::{MORSEL, morsels};
 use crate::error::Result;
 
-/// The orders of a pair: d(d - 1) counts each pair of d neighbours in
-/// both.
+/// The orders of a pair. The product d(d - 1) counts each pair of d
+/// neighbours in both.
 const ORDERS: f64 = 2.0_f64;
 
-/// The ends of an edge: each is in two vertices' neighbours.
+/// The ends of an edge. Each edge is in two vertices' neighbours.
 const ENDS: usize = 2;
 
 /// The triangles each vertex of `u` is a corner of.
@@ -69,7 +70,7 @@ pub fn triangle_count<C: Cancel>(u: &Undirected<'_>, control: &Control<'_, C>) -
     Ok(counts.into_iter().map(AtomicU64::into_inner).collect())
 }
 
-/// The vertices of both sorted lists `a` and `b`, in order.
+/// The vertices of both sorted lists `first` and `second`, in order.
 pub(crate) fn common<'a>(first: &'a [Vertex], second: &'a [Vertex]) -> impl Iterator<Item = Vertex> + 'a {
     let (mut left, mut right) = (first.iter().peekable(), second.iter().peekable());
     std::iter::from_fn(move || {
@@ -93,8 +94,8 @@ pub(crate) fn common<'a>(first: &'a [Vertex], second: &'a [Vertex]) -> impl Iter
 }
 
 /// The local clustering coefficient of each vertex of `u`, of its
-/// `triangles`: its triangles over the pairs of its neighbours, 0 of a
-/// vertex of fewer than two.
+/// `triangles`. It is its triangles over the pairs of its neighbours, or 0
+/// of a vertex of fewer than two.
 pub fn local_clustering(u: &Undirected<'_>, triangles: &[u64]) -> Vec<f64> {
     (0..u.vertices())
         .map(|v| {
