@@ -330,8 +330,14 @@ fn answering(bucket: Vec<(Vec<u8>, Vec<u8>)>, types: &[DataType], probe: &Probe)
 impl Index for HashIndex {
     fn insert(&self, key: Key, row: RowId) -> Result<()> {
         let encoded = self.encoded(&key)?;
-        self.keys.added(&encoded);
-        self.table.insert(&encoded, &row.to_be_bytes())
+        let value = row.to_be_bytes();
+        let inserted = self.table.insert(&encoded, &value);
+        // Counted only if held. An insert can fail before its entry is
+        // added, or after it, as the table grows.
+        if inserted.is_ok() || self.table.get(&encoded).is_ok_and(|held| held.iter().any(|v| *v == value)) {
+            self.keys.added(&encoded);
+        }
+        inserted
     }
 
     /// Counted only if there, because a scan may have taken an entry back

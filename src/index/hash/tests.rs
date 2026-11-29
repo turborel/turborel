@@ -221,3 +221,6 @@ fn a_key_of_many_rows_is_read_a_page_at_a_time() {
     assert_eq!(index.estimate(&eq(exact(8, 0))), Some(1));
     assert_eq!(budget.reserved(), 0, "the spill given back");
 }
+
+// Unit tests of an insert whose read fails (RULES.md R-TEST-1).
+mod failing;
