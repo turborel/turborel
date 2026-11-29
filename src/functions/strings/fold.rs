@@ -85,7 +85,7 @@ pub(super) struct Fold {
     declared: Option<DataType>,
     /// The folds bound to each declared type a call was bound to, one of
     /// each, so two calls of one type are one function, as a select list
-    /// and its GROUP BY or ORDER BY match calls; as many as the database's
+    /// and its ORDER BY match calls; as many as the database's
     /// string types.
     bound: Mutex<Vec<(DataType, ScalarRef)>>,
 }

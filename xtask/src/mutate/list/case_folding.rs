@@ -26,7 +26,7 @@ pub const CASE_FOLDING: [Mutation; 5] = [
         file: "src/functions/strings/fold.rs",
         original: "    if s.is_ascii() {\n        return Ok(s.chars().map(ascii).collect());",
         replacement: "    if true {\n        return Ok(s.chars().map(ascii).collect());",
-        integration: &[EVERY, "case_folding::an_index_and_a_grouping_of_a_fold_take_the_full_fold"],
+        integration: &[EVERY, "case_folding::an_index_and_an_ordering_of_a_fold_take_the_full_fold"],
         unit: &[FOLDS, VECTORS],
     },
     Mutation {
@@ -56,7 +56,7 @@ pub const CASE_FOLDING: [Mutation; 5] = [
         file: "src/functions/strings/fold.rs",
         original: "        if let Some((_, f)) = bound.iter().find(|(t, _)| t == s) {",
         replacement: "        if let Some((_, f)) = bound.iter().find(|_| false) {",
-        integration: &["case_folding::an_index_and_a_grouping_of_a_fold_take_the_full_fold"],
+        integration: &["case_folding::an_index_and_an_ordering_of_a_fold_take_the_full_fold"],
         unit: &[BOUND],
     },
     Mutation {

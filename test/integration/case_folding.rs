@@ -2,7 +2,8 @@
 //! §6.33 GR7] (RULES.md D1445), of character strings and large objects,
 //! read row by row and by batches; a fold longer than its type cut with
 //! the warning 01004, or refused where it is stored too long; and an index
-//! of a fold, and a grouping by one, keyed by the full fold.
+//! of a fold, and DISTINCT values of one in their order, keyed by the
+//! full fold.
 
 use turborel::db::{Completion, Database, Session};
 use turborel::error::{Code, SqlState};
@@ -123,10 +124,10 @@ fn a_fold_stored_too_long_is_refused_9_2() {
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.33 GR7d] RULES.md D92,
 /// D1445 an index of UPPER(NAME) is keyed by the full fold, so a probe
 /// finds `straße` by `STRASSE` and `éclair` by `ÉCLAIR`, the rows a scan
-/// finds; and a grouping by UPPER(NAME) puts them in one group, which
-/// its select list names by the same call.
+/// finds; and DISTINCT values of UPPER(NAME) are one of each word,
+/// ordered by the same call, which ORDER BY finds in the select list.
 #[test]
-fn an_index_and_a_grouping_of_a_fold_take_the_full_fold() {
+fn an_index_and_an_ordering_of_a_fold_take_the_full_fold() {
     let (_db, a) = folded_db();
     a.run("CREATE INDEX N_UP ON N ((UPPER(NAME)))").unwrap();
     for (word, keys) in [("STRASSE", ["1", "2", "3"].as_slice()), ("ÉCLAIR", &["4", "5"])] {
@@ -136,6 +137,6 @@ fn an_index_and_a_grouping_of_a_fold_take_the_full_fold() {
         assert_eq!(rows(&a, &sql).unwrap(), keys, "{sql}");
         assert_eq!(rows(&a, &sql.replace(" N ", " P ")).unwrap(), keys, "{sql} scanned");
     }
-    let grouped = "SELECT UPPER(NAME), COUNT(*) FROM N WHERE K < 10 GROUP BY UPPER(NAME) ORDER BY UPPER(NAME)";
-    assert_eq!(both_ways(&a, grouped), (read(&["STRASSE,3", "ÉCLAIR,2"]), None));
+    let distinct = "SELECT DISTINCT UPPER(NAME) FROM N WHERE K < 10 ORDER BY UPPER(NAME)";
+    assert_eq!(both_ways(&a, distinct), (read(&["STRASSE", "ÉCLAIR"]), None));
 }

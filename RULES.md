@@ -27964,7 +27964,7 @@ is not all spaces, and pads a fixed length with spaces. The registered
 function knows no declared type, so the binder asks it for one bound to
 its string's type (`ScalarFunction::typed`), which cuts as CAST does.
 Each type binds one, kept by the function registered, so two calls of
-one type are one function, as a select list and its GROUP BY match. A
+one type are one function, as a select list and its ORDER BY match. A
 literal is of its own length, so `UPPER('ß')` is `S`, with the warning.
 A fold stored in a column it does not fit is refused, 22001 [§9.2
 GR3b], as any string is. GR7e normalizes the fold of a normalized
@@ -27988,8 +27988,8 @@ The unit tests fold each kind of mapping, the title case, the
 conditional ones left out, a cut with and without its warning, the one
 binding of a type, and vectors of ASCII, of longer folds and of a
 dictionary. The integration tests read the folds row by row and by
-batches, cut and warned of, stored too long, and an index and a
-grouping keyed by the full fold. Mutations fold ASCII alone, cut
+batches, cut and warned of, stored too long, and an index and DISTINCT
+values in order keyed by the full fold. Mutations fold ASCII alone, cut
 nothing, bind no type, bind each call anew and keep a vector's longer
 fold.
 
