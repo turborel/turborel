@@ -129,6 +129,40 @@ fn is_directory(entries: &BTreeMap<PathBuf, Entry>, path: &Path) -> bool {
     is_root(path) || matches!(entries.get(path), Some(Entry::Directory))
 }
 
+/// Whether `from` may be renamed `to`, as the operating system allows. The
+/// root is never renamed, and `from` must exist and `to`'s directory too. A
+/// file replaces a file. A directory replaces only an empty directory, and
+/// never goes inside itself.
+fn check_rename(entries: &BTreeMap<PathBuf, Entry>, from: &Path, to: &Path) -> Result<()> {
+    if is_root(from) || is_root(to) {
+        return Err(failed("rename", from, "the root is not renamed"));
+    }
+    if !to.parent().is_some_and(|dir| is_directory(entries, dir)) {
+        return Err(failed("rename", from, "the directory it goes to does not exist"));
+    }
+    let holds = |dir: &Path| entries.keys().any(|p| p.parent() == Some(dir));
+    match (entries.get(from), entries.get(to)) {
+        (None, _) => Err(failed("rename", from, "it does not exist")),
+        (Some(Entry::File(_)), Some(Entry::Directory)) => Err(failed("rename", from, "a directory is in the way")),
+        (Some(Entry::Directory), Some(Entry::File(_))) => Err(failed("rename", from, "a file is in the way")),
+        (Some(Entry::Directory), Some(Entry::Directory)) => {
+            if holds(to) {
+                Err(failed("rename", from, "the directory in the way is not empty"))
+            } else {
+                Ok(())
+            }
+        }
+        (Some(Entry::Directory), None) => {
+            if to.starts_with(from) {
+                Err(failed("rename", from, "a directory cannot go inside itself"))
+            } else {
+                Ok(())
+            }
+        }
+        (Some(Entry::File(_)), Some(Entry::File(_)) | None) => Ok(()),
+    }
+}
+
 impl FileSystem for MemoryFileSystem {
     fn open(&self, path: &Path, mode: OpenMode) -> Result<Box<dyn DiskFile>> {
         let mut entries = lock_builtin(&self.entries);
@@ -187,6 +221,43 @@ impl FileSystem for MemoryFileSystem {
         }
         // A BTreeMap keeps its keys sorted.
         Ok(entries.keys().filter(|p| p.parent() == Some(path)).cloned().collect())
+    }
+
+    fn rename(&self, from: &Path, to: &Path) -> Result<()> {
+        let mut entries = lock_builtin(&self.entries);
+        if from == to && entries.contains_key(from) {
+            return Ok(());
+        }
+        check_rename(&entries, from, to)?;
+        let moved: Vec<PathBuf> = entries.keys().filter(|p| p.starts_with(from)).cloned().collect();
+        if matches!(entries.get(to), Some(Entry::File(_))) {
+            entries.remove(to);
+        } else {
+            entries.retain(|p, _| !p.starts_with(to));
+        }
+        for old in moved {
+            let rest = old.strip_prefix(from).ok().filter(|rest| !rest.as_os_str().is_empty());
+            let new = rest.map_or_else(|| to.to_path_buf(), |tail| to.join(tail));
+            if let Some(entry) = entries.remove(&old) {
+                entries.insert(new, entry);
+            }
+        }
+        Ok(())
+    }
+
+    fn remove_tree(&self, path: &Path) -> Result<()> {
+        let mut entries = lock_builtin(&self.entries);
+        if is_root(path) {
+            return Err(failed("remove", path, "it is the root"));
+        }
+        match entries.get(path) {
+            Some(Entry::Directory) => {
+                entries.retain(|p, _| !p.starts_with(path));
+                Ok(())
+            }
+            Some(Entry::File(_)) => Err(failed("remove", path, "it is not a directory")),
+            None => Err(failed("remove", path, "it does not exist")),
+        }
     }
 
     fn sync_dir(&self, path: &Path) -> Result<()> {
@@ -324,6 +395,37 @@ mod tests {
         assert_eq!(budget.reserved(), 10, "held while open");
         drop(file);
         assert_eq!(budget.reserved(), 0);
+    }
+
+    /// Verifies: [DESIGN] RULES.md D30, D162, `MemoryFileSystem::rename`
+    /// and `remove_tree`. A directory renamed takes all it holds, a file
+    /// replaces a file, and a tree removed leaves nothing below it. What
+    /// the operating system refuses is refused with SQLCODE -915. Nothing
+    /// reaches the disk.
+    ///
+    /// Regression test (R-TEST-7): both went to the operating system's
+    /// rename and removal, whatever the memory held.
+    #[test]
+    fn trees_are_renamed_and_removed_in_memory() {
+        let fs = MemoryFileSystem::new();
+        let code = |r: Result<()>| r.err().map(|e| e.code);
+        fs.create_dir_all(Path::new("/staged/sub")).unwrap();
+        fs.open(Path::new("/staged/sub/f"), OpenMode::CreateNew).unwrap().write_all_at(b"kept", 0).unwrap();
+        drop(fs.open(Path::new("/staged/g"), OpenMode::CreateNew).unwrap());
+        fs.rename(Path::new("/staged"), Path::new("/live")).unwrap();
+        assert!(!fs.exists(Path::new("/staged")).unwrap());
+        let mut read = vec![0_u8; 4];
+        fs.open(Path::new("/live/sub/f"), OpenMode::ReadOnly).unwrap().read_at(&mut read, 0).unwrap();
+        assert_eq!(read, b"kept");
+        fs.rename(Path::new("/live/g"), Path::new("/live/sub/f")).unwrap();
+        assert_eq!(fs.open(Path::new("/live/sub/f"), OpenMode::ReadOnly).unwrap().size().unwrap(), 0, "replaced");
+        assert_eq!(code(fs.rename(Path::new("/missing"), Path::new("/x"))), Some(Code::Io));
+        assert_eq!(code(fs.rename(Path::new("/live"), Path::new("/live/sub/inside"))), Some(Code::Io));
+        assert_eq!(code(fs.rename(Path::new("/live/sub/f"), Path::new("/live"))), Some(Code::Io));
+        assert_eq!(code(fs.remove_tree(Path::new("/live/sub/f"))), Some(Code::Io));
+        fs.remove_tree(Path::new("/live")).unwrap();
+        assert_eq!(fs.read_dir(Path::new("/")).unwrap(), Vec::<PathBuf>::new());
+        assert_eq!(code(fs.remove_tree(Path::new("/live"))), Some(Code::Io));
     }
 
     /// A file system in memory noting the directories it syncs.
