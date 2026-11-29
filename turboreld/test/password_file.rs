@@ -61,9 +61,7 @@ fn serving(line: &[String], socket: &Path, work: impl FnOnce(&Path)) {
     let thread = std::thread::spawn(move || {
         turboreld::run(&config, |_| tell.send(()).unwrap(), (async { drop(stopped.await) }, std::future::pending()))
     });
-    if told.recv().is_err() {
-        panic!("it stopped before it listened: {:?}", thread.join().unwrap());
-    }
+    assert!(told.recv().is_ok(), "it stopped before it listened: {:?}", thread.join().unwrap());
     work(socket);
     stop.send(()).unwrap();
     thread.join().unwrap().unwrap();
