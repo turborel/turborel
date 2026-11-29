@@ -1,18 +1,19 @@
 //! \[DESIGN\] The headers of frozen row groups held in memory (RULES.md
-//! D31, D1090): a group's header, read from its pages, is kept while it
-//! was read recently, so a group a query reads again is not read again; of
-//! a store's tables together, as many bytes as its setting says at most
-//! (`COLUMNSTORE.HEADER_CACHE_BYTES`, by default `BUDGET_SHARE` of the
-//! memory budget), as `Group::bytes` reckons them. What it holds is
-//! reserved of the database's memory budget, a `CHUNK` at a time; a header
-//! the budget has no room for is read each time it is needed.
+//! D31, D1090). A group's header, read from its pages, is kept while it
+//! was read recently, so a group a query reads again is not read again.
+//! The headers of a store's tables together take at most the bytes its
+//! setting says (`COLUMNSTORE.HEADER_CACHE_BYTES`, by default
+//! `BUDGET_SHARE` of the memory budget), as `Group::bytes` reckons them.
+//! What it holds is reserved of the database's memory budget, a `CHUNK` at
+//! a time. A header the budget has no room for is read each time it is
+//! needed.
 //!
 //! A header held is kept in its group's own `Slot`, which the group's
-//! entry of its table's directory holds, so reading one held takes no lock
-//! of the cache and looks nothing up: scans and fetches of many threads
-//! share no word but the group's own. The cache keeps the bytes, and gives
-//! headers up in the order they were put, passing over once each one read
-//! since it was last passed over, so those read lately stay.
+//! entry of its table's directory holds. So reading one held takes no lock
+//! of the cache and looks nothing up, and scans and fetches of many
+//! threads share no word but the group's own. The cache keeps the bytes.
+//! It gives headers up in the order they were put, and passes over once
+//! each one read since it was last passed over, so those read lately stay.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -27,12 +28,12 @@ use crate::sync::lock_builtin;
 use crate::value::{Decimal, Value};
 
 /// \[DESIGN\] The most bytes of headers a store holds beside a budget of
-/// the default size: 16 MiB, the headers of about 90 groups of 65,536 rows
-/// of sixteen columns.
+/// the default size. 16 MiB holds the headers of about 90 groups of 65,536
+/// rows of sixteen columns.
 pub const HEADER_CACHE_BYTES: usize = 16 << 20;
 /// \[DESIGN\] The share of the memory budget a store's headers take at
-/// most by default, as a divisor: a 64th, which `HEADER_CACHE_BYTES` is of
-/// the default budget (`memory::DEFAULT_BUDGET`), so a database given more
+/// most by default, as a divisor. `HEADER_CACHE_BYTES` is a 64th of the
+/// default budget (`memory::DEFAULT_BUDGET`), and a database given more
 /// memory holds the headers of as much more data (RULES.md D1090).
 pub const BUDGET_SHARE: usize = 64;
 /// The value of the setting that says the bound is `BUDGET_SHARE` of the
@@ -43,7 +44,7 @@ const BY_BUDGET: i128 = -1;
 const HEADER_CACHE_SETTING: &str = "HEADER_CACHE_BYTES";
 
 /// The name of the setting of the most bytes of headers the store `store`
-/// holds: `COLUMNSTORE.HEADER_CACHE_BYTES`.
+/// holds, as `COLUMNSTORE.HEADER_CACHE_BYTES`.
 pub fn setting_name(store: &str) -> String {
     format!("{}.{HEADER_CACHE_SETTING}", store.to_ascii_uppercase())
 }
@@ -62,9 +63,9 @@ pub fn declared(store: &str) -> Definition {
     }
 }
 
-/// The most bytes of headers a store holds, its setting `said` and the
-/// memory budget of `budget` bytes: what the setting says, or of -1
-/// `BUDGET_SHARE` of the budget.
+/// The most bytes of headers a store holds, given its setting `said` and a
+/// memory budget of `budget` bytes. It is what the setting says, or
+/// `BUDGET_SHARE` of the budget if the setting is -1.
 pub fn bound(said: i128, budget: usize) -> usize {
     if said < 0 {
         return budget.checked_div(BUDGET_SHARE).unwrap_or(0);
@@ -72,11 +73,11 @@ pub fn bound(said: i128, budget: usize) -> usize {
     usize::try_from(said).unwrap_or(usize::MAX)
 }
 
-/// \[DESIGN\] The bytes reserved of the budget at once: 1 MiB.
+/// \[DESIGN\] The bytes reserved of the budget at once, 1 MiB.
 const CHUNK: usize = 1 << 20;
 
-/// \[DESIGN\] Where a group's header is held, if it is: the group's own,
-/// read with no lock of the cache (see the module's documentation).
+/// \[DESIGN\] Where a group's header is held, if it is. Each group has its
+/// own, read with no lock of the cache (see the module's documentation).
 #[derive(Default)]
 pub struct Slot {
     group: RwLock<Option<Arc<Group>>>,
@@ -85,7 +86,7 @@ pub struct Slot {
 }
 
 impl Slot {
-    /// The header, if it is held: as read now.
+    /// The header, if it is held, counted as read now.
     pub fn get(&self) -> Option<Arc<Group>> {
         let group = self.group.read().ok()?.clone()?;
         // Written only as it changes, so readers of one group at once
@@ -96,7 +97,7 @@ impl Slot {
         Some(group)
     }
 
-    /// The header, if it is held: not counted as a read.
+    /// The header, if it is held, not counted as a read.
     pub fn peek(&self) -> Option<Arc<Group>> {
         self.group.read().ok()?.clone()
     }
@@ -108,7 +109,7 @@ impl Slot {
     }
 }
 
-/// A header held: its slot, its bytes, and when it was put.
+/// A header held, with its slot, its bytes, and when it was put.
 struct Held {
     slot: Arc<Slot>,
     bytes: usize,
@@ -120,7 +121,7 @@ struct Held {
 struct Headers {
     by_page: HashMap<(FileId, PageId), Held>,
     /// The headers in the order they were put, or passed over, each with
-    /// when it was put: one given up or put again since is not there.
+    /// when it was put. An entry given up or put again since is passed by.
     queue: VecDeque<(u64, (FileId, PageId))>,
     /// The bytes of the headers held.
     bytes: usize,
@@ -164,8 +165,8 @@ impl HeaderCache {
     }
 
     /// Holds `group`, the header of page `page` of file `file`, in `slot`,
-    /// giving up others as it must; none if it is larger than the cache,
-    /// or the budget has no room for it.
+    /// giving up others as it must. It is not held if it is larger than
+    /// the cache, or the budget has no room for it.
     pub fn put(&self, (file, page): (FileId, PageId), slot: &Arc<Slot>, group: &Arc<Group>) {
         let (bytes, most) = (group.bytes(), self.most.load(Ordering::Relaxed));
         if bytes > most {
@@ -178,7 +179,7 @@ impl HeaderCache {
         while headers.reserved_bytes() < headers.bytes.saturating_add(bytes) {
             match budget.as_ref().map(|b| b.reserve(CHUNK, "the headers of frozen row groups")) {
                 Some(Ok(more)) => headers.reserved.push(more),
-                // No budget yet: held within the cache's bound alone.
+                // With no budget yet, it is held within the cache's bound alone.
                 None => break,
                 Some(Err(_)) => {
                     if !headers.oldest() {
@@ -195,8 +196,8 @@ impl HeaderCache {
         headers.by_page.insert((file, page), Held { slot: Arc::clone(slot), bytes, tick });
     }
 
-    /// Gives up the header of page `page` of file `file`, if it holds it:
-    /// its group is no more.
+    /// Gives up the header of page `page` of file `file`, if it holds it,
+    /// because its group is no more.
     pub fn forget(&self, key: (FileId, PageId)) {
         lock_builtin(&self.headers).forget(key);
     }
@@ -214,8 +215,8 @@ impl Headers {
     }
 
     /// Gives up the header put longest ago of those not read since they
-    /// were last passed over, each read passed over once: whether there
-    /// was one to give up.
+    /// were last passed over, each one read passed over once. It returns
+    /// whether there was one to give up.
     fn oldest(&mut self) -> bool {
         // Each header is passed over at most once, so twice their number
         // of looks finds one, whatever is read meanwhile.
@@ -285,11 +286,11 @@ mod tests {
         cache.put((FILE, PageId(page)), &slots[usize::try_from(page).unwrap()], &group(page));
     }
 
-    /// Verifies: [DESIGN] RULES.md D31, D1090, headers held: a header put
-    /// is given back by its slot, and none other; past its bound, the
-    /// header put longest ago and not read since is given up first, one
-    /// read since kept; a header larger than the bound is not held; one
-    /// forgotten is given up, its bytes too.
+    /// Verifies: [DESIGN] RULES.md D31, D1090, headers held. A header put
+    /// is given back by its slot, and none other. Past its bound, the
+    /// header put longest ago and not read since is given up first, and
+    /// one read since is kept. A header larger than the bound is not held.
+    /// One forgotten is given up, its bytes too.
     #[test]
     fn headers_not_read_lately_go_first() {
         let size = group(0).bytes();
@@ -311,11 +312,11 @@ mod tests {
         assert!(slots[4].get().is_none());
     }
 
-    /// Verifies: [DESIGN] RULES.md D1090, headers held: a header read is
+    /// Verifies: [DESIGN] RULES.md D1090, headers held. A header read is
     /// passed over once, not for ever, so when every header held was read
-    /// the one put longest ago is given up; a header looked at without
-    /// being read (`Slot::peek`) is not kept by it; and a header put
-    /// again is held once.
+    /// the one put longest ago is given up. A header looked at without
+    /// being read (`Slot::peek`) is not kept by it. A header put again is
+    /// held once.
     #[test]
     fn a_header_read_is_passed_over_once() {
         let size = group(0).bytes();
@@ -333,11 +334,11 @@ mod tests {
         assert!(slots[3].peek().is_some() && slots[4].peek().is_some());
     }
 
-    /// Verifies: [DESIGN] RULES.md D31, D36, D1090, headers held: a bound
+    /// Verifies: [DESIGN] RULES.md D31, D36, D1090, headers held. A bound
     /// lowered gives up headers until the cache holds no more, and bounds
-    /// those put after; raised, it holds more again; 0 holds none. Its
-    /// setting is named under the store's name, and says its bytes, or of
-    /// -1 a 64th of the memory budget.
+    /// those put after. Raised, it holds more again, and 0 holds none. Its
+    /// setting is named under the store's name. It says its bytes, or a
+    /// 64th of the memory budget if -1.
     #[test]
     fn a_bound_changed_takes_effect_at_once() {
         let size = group(0).bytes();
@@ -363,9 +364,9 @@ mod tests {
         assert_eq!(bound(-1, 64_usize << 30_u32), 1_usize << 30_u32);
     }
 
-    /// Verifies: [DESIGN] RULES.md D31, D38, headers held: what the cache
+    /// Verifies: [DESIGN] RULES.md D31, D38, headers held. What the cache
     /// holds is reserved of the budget a chunk at a time, and given back
-    /// as it gives headers up; with no room in the budget, a header is not
+    /// as it gives headers up. With no room in the budget, a header is not
     /// held.
     #[test]
     fn headers_are_reserved_of_the_budget() {
