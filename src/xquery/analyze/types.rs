@@ -189,10 +189,22 @@ impl Analysis<'_> {
     /// Whether `name` of `arity` is a constructor function's [XQuery
     /// §3.12.5]. That is one of one argument, named by an atomic type of the
     /// in-scope schema types, a built-in one or one of an imported schema.
+    /// `xs:NOTATION` and `xdt:anyAtomicType` are not instantiable, so they
+    /// have none.
     pub(super) fn constructor(&self, name: &QName, arity: usize) -> bool {
         let built_in = matches!(name.uri.as_deref(), Some(XS_NAMESPACE | XDT_NAMESPACE))
-            && SchemaType::named(name.uri.as_deref(), &name.local).is_some_and(|t| t.is_atomic());
+            && SchemaType::named(name.uri.as_deref(), &name.local).is_some_and(|t| instantiable(&t));
         arity == 1 && (built_in || self.imported_type(name).is_some_and(|t| t.is_atomic()))
+    }
+}
+
+/// Whether the built-in type `t` is atomic and has a constructor function
+/// [XQuery §3.12.5].
+fn instantiable(t: &SchemaType) -> bool {
+    match t {
+        SchemaType::Atomic(a) => !matches!(a.primitive(), Primitive::Notation),
+        SchemaType::Defined(d) => d.atomic(),
+        SchemaType::AnyAtomicType | SchemaType::AnyType | SchemaType::Untyped | SchemaType::AnySimpleType | SchemaType::List(_) => false,
     }
 }
 

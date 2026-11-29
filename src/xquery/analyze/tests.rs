@@ -69,6 +69,7 @@ fn static_errors() {
 /// schema or module has is err:XQST0059, and a library module as a query
 /// err:XPST0003. An option of an unbound prefix is err:XPST0081, and one of
 /// another namespace is ignored. A cast to `xs:NOTATION` is err:XPST0080.
+/// A call of `xs:NOTATION` is err:XPST0017, as the type has no constructor.
 #[test]
 fn static_errors_of_types_and_prologs() {
     assert_eq!(code_of("1 instance of schema-element(a)"), "err:XPST0008");
@@ -79,6 +80,7 @@ fn static_errors_of_types_and_prologs() {
     assert_eq!(code_of("declare option q:o 'v'; 1"), "err:XPST0081");
     assert_eq!(run("declare option xs:o 'v'; 1"), "1");
     assert_eq!(code_of("1 cast as xs:NOTATION"), "err:XPST0080");
+    assert_eq!(code_of("xs:NOTATION('a')"), "err:XPST0017");
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR2, GR3] [XQuery §2.5.4.1,
