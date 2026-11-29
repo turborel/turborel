@@ -11838,38 +11838,43 @@ taken (`db/lobs/writing.rs`). An octet that is not UTF-8 is refused
 with 22021 by the Append that sends it, which the client's finish sends
 for what it holds. Once one Append is refused, every later one is, and
 so is the value's use, with that error, so no part of a refused value
-is ever stored. The protocol has no request that ends a value, so a
-value that ends within a character is refused, 22021, as it is used. A
-character large object never holds what is not UTF-8, which every read
-of it relies on (§4.2.1).
+is ever stored.
 
-#### D393. A reply value the client cannot take fails its request alone, the rest of its replies read past; a malformed frame loses the connection
+The protocol has no request that ends a value, so a value that ends
+within a character is refused, 22021, as it is used. A character large
+object never holds what is not UTF-8, which every read of it relies on
+[ISO/IEC 9075-2:2023 §4.2.1].
+
+#### D393. A reply value the client cannot take fails its request alone, the rest of its replies read past, and a malformed frame loses the connection
 
 A reply's frame is read whole by its length before it is decoded, so a
 value in it the client cannot take leaves the stream in step. Damaged
 JSON, JSON nested too deep, a truth byte other than 0 or 1, a units byte
 of neither kind and a malformed condition of a Complete are such values.
 They fail with the value's own SQLCODE, -916 or another not of class 08.
-The client kept the connection then but left the rest of the request's
-replies unread, so the next request took a stale Complete as its own.
 
 Losing the connection would be safe but costs a session for a value
-that one statement held. So the client fails the request with the
-value's error and first reads past the rest of its replies, up to the
-one that ends them, each taken as ever (a Notice to its handler, a
-Status to the settings, the last reply's state noted). Which reply is
-last is told by its kind, by the order a statement's replies keep. A
-Description, Rows, a Notice or a Status has more after it, a Complete
-has if its tail says more (tag 5), and any other reply is the last
-(`Reply::ends_request`). A Describe of a cursor is answered by a
-Description alone, which its reader knows (`Answer::One`). A Complete
-that does not decode whole still gives its head, its SQLCODE, SQLSTATE,
-whether a transaction is active and whether more follow. They come
-before a condition, the one field of it the client may fail to take
-(`Reply::completed_head`). So the session's state is noted as the whole
-Complete would note it. The rule is one place, the reading of a frame
-(`frames.rs`), so a statement's rows, a cursor's batches, a Complete's
-conditions, LOB reads, pipelines and imports all follow it.
+that one statement held. Keeping it and leaving the rest of the
+request's replies unread would let the next request take a stale
+Complete as its own. So the client fails the request with the value's
+error and first reads past the rest of its replies, up to the one that
+ends them. Each is taken as any reply is. A Notice goes to its handler,
+a Status to the settings, and the last reply's state is noted.
+
+Which reply is last is told by its kind, by the order a statement's
+replies keep (`Reply::ends_request`). A Description, Rows, a Notice or a
+Status has more after it. A Complete has more if its tail says so (tag
+5), and any other reply is the last. A Describe of a cursor is answered
+by a Description alone, which its reader knows (`Answer::One`).
+
+A Complete that does not decode whole still gives its head, its SQLCODE,
+SQLSTATE, whether a transaction is active and whether more follow
+(`Reply::completed_head`). These come before a condition, the one field
+of it the client may fail to take. So the session's state is noted as
+the whole Complete would note it. The rule is in one place, the reading
+of a frame (`client/src/frames.rs`), so a statement's rows, a cursor's
+batches, a Complete's conditions, LOB reads, pipelines and imports all
+follow it.
 
 A frame that is itself malformed loses the connection (SQLSTATE 08006),
 as the protocol says. A header too long, a body cut short, a compressed
@@ -11885,70 +11890,67 @@ Terminate waits for the server to close, so a commit at the session's
 end that fails is reported. A stream's waits are bounded on the stream
 itself (`Bound`, D42), never through a second handle on its socket. A
 connection the client makes knows its stream's type and bounds the wait
-at the read timeout, else TERMINATE_WITHIN. A stream given to
-`Connection::open` is any type that reads and writes, and was not
-bounded, so Terminate waited on it without limit.
+at the read timeout, else at `TERMINATE_WITHIN`.
 
 The standard library cannot bound a blocking read of a stream it does
 not know. A thread reading for it would need the stream to be `Send`,
 could not be stopped once the limit ran out, and would be a thread the
 client starts outside the thread manager (R-SAFE-5). So the bound stays
-the stream's own, and `Connection::open_within` takes any stream that
-implements `Bound`, a program's own type too, its waits bounded as
-`Timeouts` say and Terminate's as above. A stream given to `open` waits
-as its maker set it, Terminate's answer too, and the manual says so. A
-named pipe on Windows, which the standard library cannot bound, is
-bounded only as it opens.
+the stream's own. `Connection::open_within` takes any stream that
+implements `Bound`, a program's own type too, and bounds its waits as
+`Timeouts` say and Terminate's as above. A stream given to
+`Connection::open` is any type that reads and writes, and it waits as
+its maker set it, Terminate's answer too. The manual says so. A named
+pipe on Windows, which the standard library cannot bound, is bounded
+only as it opens.
 
 What the server sends before it closes is read a frame at a time, each
 of at most the longest reply taken. A Notice, a Status or a Pong is
-read past, an Error is reported, and any other reply loses the
-connection as an answer Terminate does not have. The client had read
-the bytes whole and decoded them as one reply, so a Notice before the
-Error left bytes after it and failed with SQLSTATE 08006 in place of
-the Error.
+read past, and an Error is reported. Any other reply loses the
+connection as an answer Terminate does not have. Read as one reply, the
+bytes of a Notice and an Error would leave bytes after the Notice and
+fail with SQLSTATE 08006 in place of the Error.
 
 #### D396. A column's declared type is told in a Description's and a Prepared's tail, with `declared-types`, and values are written as ever
 
 A data type's tag says how a column's values are written, and one tag
 stands for several declared types. SMALLINT, INTEGER, BIGINT, DECIMAL
-and NUMERIC are all exact numeric, tag 2, as their descriptors keep
-the name apart [ISO/IEC 9075:1992 §6.1, §21.3.5] (`Spelled`). REAL, DOUBLE
+and NUMERIC are all exact numeric, tag 2, as their descriptors keep the
+name apart [ISO/IEC 9075:1992 §6.1, §21.3.5] (`Spelled`). REAL, DOUBLE
 PRECISION and FLOAT are all approximate numeric, tag 3, and a distinct
-type goes as its source type (D69). Every other tag is one type. A
-client was told INTEGER as DECIMAL(10, 0), and a program showing its
-columns showed it so.
+type goes as its source type (D69). Every other tag is one type. By the
+tag alone a client would take INTEGER for DECIMAL(10, 0), and a program
+showing its columns would show it so.
 
-A tag of its own for each name would change what a client of today
+A tag of its own for each name would change what an existing client
 reads of every number, and values of one type would be written under
 several tags. So the tags stay, and the declared type is told beside
 them. With the capability `declared-types` (D185) a Description and a
 Prepared end with tail tag 19, a count, then of each column its type's
 name, as the Information Schema's DATA_TYPE gives it, and its type as
-SQL writes it (`declared.rs`). The name serves a program that shows a
-type's name, and the text one that shows it whole, a distinct type's
-schema and name or an array's element too. A client not granted it is
-sent the columns alone, the bytes of before, and a Rows reply is the
-same bytes either way. The protocol stays version 1.
+SQL writes it (`protocol/src/declared.rs`). The name serves a program
+that shows a type's name, and the text one that shows it whole, a
+distinct type's schema and name or an array's element too. A client not
+granted it is sent the columns alone, and a Rows reply is the same bytes
+either way. The protocol stays version 1.
 
 The server tells it only to a client granted it, so it is decided once
-where the columns are described (`described` in `native/requests.rs`).
-The client library asks for it by default, as for every capability but
-compression, and a column's `type_written` gives the declared type where
-told, else the type its tag says. The command-line client's `\gdesc`
-prepares a statement, shows each column's name and that text, and runs
-nothing.
+where the columns are described (`described` in
+`server/src/native/requests.rs`). The client library asks for it by
+default, as for every capability but compression. A column's
+`type_written` gives the declared type where told, else the type its tag
+says. The command-line client's `\gdesc` prepares a statement, shows
+each column's name and that text, and runs nothing.
 
 #### D397. Status CATALOG is never empty, as CATALOG.NAME takes no null
 
-The protocol's reference said Status CATALOG is empty if CATALOG.NAME
-is null. CATALOG.NAME is an identifier setting (`Kind::Identifier`).
-Its value, or its default, set to a null is refused (SQLCODE -910),
-and so is one of spaces alone or longer than an identifier, so it is
-always 1 to 128 characters. A reset gives it its default, TURBOREL,
-again. So a null never reaches the Status, and the reference says the
-value is never empty. The general rule of a Status, empty for a null,
-stays for the settings a session may set, which can be null.
+CATALOG.NAME is an identifier setting (`Kind::Identifier`). Its value,
+or its default, set to a null is refused (SQLCODE -910), and so is one
+of spaces alone or longer than an identifier, so it is always 1 to 128
+characters. A reset gives it its default, TURBOREL, again. So a null
+never reaches the Status, and the protocol's reference says the value
+is never empty. The general rule of a Status, empty for a null, stays
+for the settings a session may set, which can be null.
 
 #### D398. The protocol's sample frames are a file its tests make from its encoders, and fail on any difference
 
@@ -11957,18 +11959,21 @@ decoder with, and frames written by hand drift from what the code
 sends. So the frames beside the reference
 (`doc/client/05-protocol-frames.tsv`) are made by a test of the
 protocol crate from the encoders the server and the client use
-(`tests/frames.rs`). Each frame is decoded again and must encode to the
-same bytes, and the test fails if the file differs, leaving the frames
-it should hold in the temporary directory to copy over. The repository
-has no mode that writes a checked-in file from a test, so none is added.
+(`protocol/src/tests/frames.rs`). Each frame is decoded again and must
+encode to the same bytes. The test fails if the file differs, and it
+leaves the frames the file should hold in the temporary directory to
+copy over. The repository has no mode that writes a checked-in file
+from a test, so none is added.
 
 The file is plain text with fixed fields, so a decoder in any language
-reads it without a parser. Each line is a frame, its direction, a
-unique name, the capabilities it needs, its bytes in hexadecimal and
-what it means, apart by tabs, and a line beginning with `#` is a
-comment. It covers every request and reply, every value and data type
-tag, each tail field, each Status the reference names, a Notice and an
-Error with and without diagnostics, compressed frames, and the edges a
+reads it without a parser. Each line is a frame, and its fields are set
+apart by tabs. They are its direction, a unique name, the capabilities
+it needs, its bytes in hexadecimal and what it means. A line beginning
+with `#` is a comment.
+
+The file covers every request and reply, every value and data type tag,
+each tail field, each Status the reference names, a Notice and an Error
+with and without diagnostics, compressed frames, and the edges a
 decoder meets. A plug-in's type is read without its kind by a reader
 with no registry, so its sample is checked to decode alone.
 
@@ -11976,82 +11981,104 @@ with no registry, so its sample is checked to decode alone.
 
 ALTER COLUMN … SET NOT NULL [ISO/IEC 9075-2:2023 §11.15, Feature F383]
 gives the column a NOT NULL constraint, a table constraint of a name the
-database makes, as a column definition's NOT NULL is, so the
+database makes, as a column definition's NOT NULL is. So the
 Information Schema shows it and DROP CONSTRAINT drops it. Of a column
 already known not null it does nothing [GR1]. The rows are checked as
-ADD CONSTRAINT checks them [ISO/IEC 9075:1992 §11.16 GR2]. The ALTER
-holds the table's exclusive lock, so no transaction writes the table
-while it runs, and one that has written it and not ended keeps the lock
-from it. A row any snapshot may see once the ALTER commits is a row
-committed before the lock is held, so the scan under it finds every
-null. A null fails the ALTER with SQLSTATE 23000, which changes nothing.
-The action is logged as written (D33), so recovery and a standby make
-the constraint again. The rows are not checked again there, as they
-were when it ran.
+ADD CONSTRAINT checks them [ISO/IEC 9075:1992 §11.16 GR2].
+
+The ALTER holds the table's exclusive lock, so no transaction writes the
+table while it runs, and one that has written it and not ended keeps
+the lock from it. A row any snapshot may see once the ALTER commits is
+a row committed before the lock is held, so the scan under it finds
+every null. A null fails the ALTER with SQLSTATE 23000, which changes
+nothing. The action is logged as written (D33), so recovery and a
+standby make the constraint again. The rows are not checked again
+there, as they were checked when it ran.
 
 #### D400. DROP NOT NULL drops the column's own NOT NULL constraints, cascading, and leaves a domain's
 
-ALTER COLUMN … DROP NOT NULL [§11.16] drops every NOT NULL constraint
-of the table on the column alone, as DROP CONSTRAINT … CASCADE does
-[GR1c], so what depends on the key it made of a UNIQUE goes with it. A
-NOT NULL of the column's domain is the domain's, and stays. The
-column's nullability is then that of what is left. It is refused of a
-column of the primary key [SR4], one that bounds an application-time
-period [SR3] or a system-time period [SR2], and of an identity column
-[§11.12 SR6]. A system-versioned table's columns are altered by no
-ALTER COLUMN (D83), so §11.12 SR2 refuses those first.
+ALTER COLUMN … DROP NOT NULL [ISO/IEC 9075-2:2023 §11.16] drops every
+NOT NULL constraint of the table on the column alone, as DROP
+CONSTRAINT … CASCADE does [GR1c], so what depends on the key it made of
+a UNIQUE goes with it. A NOT NULL of the column's domain is the
+domain's, and stays. The column's nullability is then that of what is
+left.
+
+It is refused of a column of the primary key [SR4], of one that bounds
+an application-time period [SR3] or a system-time period [SR2], and of
+an identity column [§11.12 SR6]. A system-versioned table's columns are
+altered by no ALTER COLUMN (D83), so §11.12 SR2 refuses those first.
 
 #### D401. SET DATA TYPE widens only, copies the rows to a new storage generation and makes the indexes again
 
-ALTER COLUMN … SET DATA TYPE [§11.19, Feature F382] takes a predefined
-type of the same kind of no lesser length, precision, scale or
-qualifier [SR13 to SR15], so every value stored is assigned to it
-without loss. A column of a domain has the domain's type and is given
-no other, by design. The other refusals are the Syntax Rules': a
-self-referencing column [SR3], one that bounds a period [SR4, SR5], an
-identity column [§11.12 SR6], and one that a CHECK of more columns or
-an assertion [SR6], a trigger's column list or action [SR7], a
-routine's body [SR8], a view's query [SR9] or a generation expression
-[SR10] references. A routine's body is also read by its tokens, as a
-column's RENAME reads it, so a column its counting misses still
-refuses it.
+ALTER COLUMN … SET DATA TYPE [ISO/IEC 9075-2:2023 §11.19, Feature F382]
+takes a predefined type of the same kind of no lesser length,
+precision, scale or qualifier [SR13 to SR15], so every value stored is
+assigned to it without loss. A column of a domain has the domain's type
+and is given no other, by design.
+
+The other refusals are the Syntax Rules'. It is refused of a
+self-referencing column [SR3], of one that bounds a period [SR4, SR5],
+of an identity column [§11.12 SR6], and of a column referenced by any
+of these:
+
+- a CHECK of more columns or an assertion [SR6];
+- a trigger's column list or action [SR7];
+- a routine's body [SR8];
+- a view's query [SR9];
+- a generation expression [SR10].
+
+A routine's body is also read by its tokens, as a column's RENAME reads
+it, so a column its counting misses still refuses it.
 
 The new type changes the stored form of a value, so the table gets a
-new storage generation, as ADD COLUMN gives it (D33). Its rows are
-read a row at a time from a scan of the old one and inserted in the new
-one by the transaction's own logged writes, each value assigned to the
-new type [GR1], so no table's rows are held in memory. The copy fires
-no trigger, being no SQL-data change statement [§4.46.1]. Its indexes
-are made again over the new generation, and its CHECKs of the column
-alone bound again. ROLLBACK drops the new generation, recovery replays
-the copy's writes at the generation the ALTER's record names, and a
-standby applies the same records.
+new storage generation, as ADD COLUMN gives it (D33). Its rows are read
+a row at a time from a scan of the old one and inserted in the new one
+by the transaction's own logged writes, each value assigned to the new
+type [GR1]. So no table's rows are held in memory. The copy fires no
+trigger, being no SQL-data change statement [§4.46.1]. Its indexes are
+made again over the new generation, and its CHECKs of the column alone
+bound again. ROLLBACK drops the new generation, recovery replays the
+copy's writes at the generation the ALTER's record names, and a standby
+applies the same records.
 
-#### D402. A table is renamed into a new generation, refused while a text names it; its trigger's ON clause and generator follow
+#### D402. A table is renamed into a new generation, refused while a text names it, and its trigger's ON clause and generator follow
 
-SQL:2023 renames no table [§11.10], so ALTER TABLE … RENAME TO … is an
-extension. The new name is of the table's schema and of no table, view
-or property graph of it [ISO/IEC 9075:1992 §11.3 SR2], else SQLCODE
--103. Only the schema's owner alters the table [§11.10 AR1]. A log
-record of a row change names its table by its name, so the table is
-renamed into a new storage generation of the new name, its rows copied
-as SET DATA TYPE copies them (D401) and its indexes made again. The
-generation is written in the action logged, as GENERATION n, which only
-the log's parser reads, so recovery gives the table the generation it
-had though the names retired are not kept.
+SQL:2023 renames no table [ISO/IEC 9075-2:2023 §11.10], so ALTER TABLE …
+RENAME TO … is an extension. The new name is of the table's schema and
+of no table, view or property graph of it [ISO/IEC 9075:1992 §11.3
+SR2], else SQLCODE -103. Only the schema's owner alters the table
+[§11.10 AR1].
+
+A log record of a row change names its table by its name. So the table
+is renamed into a new storage generation of the new name, its rows
+copied as SET DATA TYPE copies them (D401) and its indexes made again.
+The generation is written in the action logged, as GENERATION n, which
+only the log's parser reads. So recovery gives the table the generation
+it had, though the names retired are not kept.
 
 Stored SQL text is not rewritten, as a column's RENAME rewrites none
-(D83). While a view, a CHECK or domain constraint that reads the table,
-an assertion, a trigger's action or condition, a routine, a property
-graph, a generation expression or an index expression names the table,
-the rename is refused, a test of the texts' tokens and so conservative.
-What refers to the table by its descriptor follows it: constraints and
+(D83). The rename is refused while any of these names the table, by a
+test of the texts' tokens, which is conservative:
+
+- a view;
+- a CHECK or domain constraint that reads the table;
+- an assertion;
+- a trigger's action or condition;
+- a routine;
+- a property graph;
+- a generation expression;
+- an index expression.
+
+What refers to the table by its descriptor follows it. Constraints and
 indexes keep their names, a foreign key of another table references the
-new name, privileges are held on it, and a trigger's subject table is
-it, the ON clause of its text written again so. An identity column's
-generator keeps the name it was made with (D63), so its values go on.
+new name, and privileges are held on it. A trigger's subject table is
+it, and the ON clause of its text is written again so. An identity
+column's generator keeps the name it was made with (D63), so its values
+go on.
+
 A typed, temporary, system-versioned or partitioned table, a node or
-edge table, one a vector pipeline keeps and one of a column registered
+edge table, one a vector pipeline keeps, and one of a column registered
 with a spatial or linear referencing system are known by name
 elsewhere, so none is renamed.
 
