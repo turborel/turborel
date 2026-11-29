@@ -283,3 +283,18 @@ fn type_contract_keys_and_literals() {
     assert_eq!(VECTOR.descriptor(&open).name, NAME);
     assert_eq!(VECTOR.position(&v), None);
 }
+
+/// Verifies: [EXTENSION] vector_standard §4.1 R4.1 a sparse value its
+/// format rounds to zero is not stored, so the image reads back as
+/// canonical. Regression test: it was stored as a zero entry, which the
+/// canonical check drops, so the stored image was refused as corrupt.
+#[test]
+fn a_sparse_value_rounded_to_zero_is_not_stored() {
+    for (element, tiny) in [(Element::Float32, 1e-50_f64), (Element::Float16, 1e-8_f64)] {
+        let v = Vector::sparse(element, 4, vec![(1, tiny), (2, 3.0_f64)]).unwrap();
+        let image = v.encode().unwrap();
+        let read = build::canonical(&image).unwrap();
+        assert_eq!(read.stored(), 1_u32, "{element:?}");
+        assert_eq!(read.index(0), Some(2_u32), "{element:?}");
+    }
+}

@@ -169,11 +169,14 @@ impl Vector {
             Entries::Dense(values) => pack(self.element, values.iter().copied(), &mut out, &mut squares)?,
             Entries::Sparse(pairs) => {
                 flags |= FLAG_SPARSE;
-                out.extend_from_slice(&u32::try_from(pairs.len()).unwrap_or(u32::MAX).to_le_bytes());
-                for (at, _) in pairs {
+                // A value its format rounds to zero is not stored, so the
+                // image stays the one its decoding makes again (R4.1).
+                let kept: Vec<&(u32, f64)> = pairs.iter().filter(|(_, v)| !rounds_to_zero(self.element, *v)).collect();
+                out.extend_from_slice(&u32::try_from(kept.len()).unwrap_or(u32::MAX).to_le_bytes());
+                for (at, _) in &kept {
                     out.extend_from_slice(&at.to_le_bytes());
                 }
-                pack(self.element, pairs.iter().map(|(_, v)| *v), &mut out, &mut squares)?;
+                pack(self.element, kept.iter().map(|(_, v)| *v), &mut out, &mut squares)?;
             }
         }
         let norm = single(squares.sqrt());
@@ -195,6 +198,16 @@ impl Vector {
     /// As `encode`.
     pub fn value(&self) -> Result<Value> {
         self.encode().map(value_of)
+    }
+}
+
+/// Whether `element` stores `x` as zero. Only the float formats round a
+/// value that is not zero to zero. The others refuse what is not integral.
+fn rounds_to_zero(element: Element, x: f64) -> bool {
+    match element {
+        Element::Float32 => single(x) == 0.0_f32,
+        Element::Float16 => half(half_bits(x)) == 0.0_f32,
+        Element::Float64 | Element::Int8 | Element::Binary => false,
     }
 }
 
