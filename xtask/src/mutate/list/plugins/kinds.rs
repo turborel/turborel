@@ -103,7 +103,7 @@ pub const PLUGIN_KINDS: [Mutation; 12] = [
         name: "plugin-sinks-untold",
         package: Package::Core,
         breaks: "an extension's sink of events is told nothing",
-        file: "src/db/database.rs",
+        file: "src/db/database/events.rs",
         original: "                sink.event(event);\n",
         replacement: "                drop(sink);\n",
         integration: &["plugin_kinds::credentials_and_diagnostics"],

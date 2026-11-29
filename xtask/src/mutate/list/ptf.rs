@@ -88,7 +88,7 @@ pub const PTF: [Mutation; 15] = [
         package: Package::Core,
         breaks: "a component procedure's private variables are not kept for the next [§9.27 GR3b]",
         file: "src/db/ptf/compile.rs",
-        original: "    area.private = out.get(..private).map(<[Value]>::to_vec).unwrap_or_default();",
+        original: "    area.private = kept.to_vec();",
         replacement: "    area.private.truncate(private);",
         integration: &["ptf_components::private_parameters_pass_through_the_components_9_25"],
         unit: &[],

@@ -31,7 +31,7 @@ pub const REKEY: [Mutation; 8] = [
         package: Package::Core,
         breaks: "the catalog appends to its file, in the old formats, after they change",
         file: "src/db/catalog_file.rs",
-        original: "        if active.records < compact_after && !active.broken && !self.switch.swap(false, Ordering::AcqRel) {",
+        original: "        if active.records < compact_after && !active.broken && !self.switch.load(Ordering::Acquire) {",
         replacement: "        if active.records < compact_after && !active.broken {",
         integration: &["rekeying::files_follow_the_formats_set_at_once"],
         unit: &[],
