@@ -11,20 +11,13 @@
 //! those not yet dropped, and is exact once they are.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::error::Result;
+use crate::sync::stripe_of;
 
 /// The stripes the counts are kept in.
 const STRIPES: usize = 16;
-
-/// The stripe the next thread to count takes.
-static NEXT_STRIPE: AtomicUsize = AtomicUsize::new(0);
-
-std::thread_local! {
-    /// This thread's stripe.
-    static STRIPE: usize = NEXT_STRIPE.fetch_add(1, Ordering::Relaxed).checked_rem(STRIPES).unwrap_or_default();
-}
 
 /// \[DESIGN\] What an index's method knows of its size, each part none if
 /// it does not know it cheaply.
@@ -64,7 +57,7 @@ impl Uses {
     /// Adds `searches` searches, which gave `entries` entries, to this
     /// thread's stripe.
     pub(crate) fn add(&self, searches: u64, entries: u64) {
-        if let Some(stripe) = STRIPE.with(|&at| self.stripes.get(at)) {
+        if let Some(stripe) = self.stripes.get(stripe_of(STRIPES)) {
             stripe.searches.fetch_add(searches, Ordering::Relaxed);
             stripe.entries.fetch_add(entries, Ordering::Relaxed);
         }

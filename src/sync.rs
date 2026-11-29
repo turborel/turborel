@@ -117,17 +117,23 @@ mod tests {
 /// for each stripe by a checkpoint or an index build as it publishes,
 /// which is rare next to the commits taking one. A local sweep from 8 to
 /// 256 could not rank them above its noise (the commit's message).
-const GATE_STRIPES: u64 = 64;
+const GATE_STRIPES: usize = 64;
 
-/// The stripe the next thread to take a gate is given.
-static NEXT_STRIPE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// The number the next thread to take a stripe of anything is given.
+static NEXT_THREAD: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 std::thread_local! {
     /// The gates this thread holds, by address: taking one again is free.
     static HELD: std::cell::RefCell<Vec<usize>> = const { std::cell::RefCell::new(Vec::new()) };
-    /// This thread's stripe of every gate: given in turn, so threads at
-    /// once take different stripes.
-    static STRIPE: u64 = NEXT_STRIPE.fetch_add(1, std::sync::atomic::Ordering::Relaxed) % GATE_STRIPES;
+    /// This thread's number, given in turn as it first takes a stripe.
+    static THREAD: usize = NEXT_THREAD.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// \[DESIGN\] This thread's stripe of `stripes`. Threads are numbered in
+/// turn, so any run of `stripes` threads takes as many stripes, none
+/// shared, and threads at once take different ones.
+pub(crate) fn stripe_of(stripes: usize) -> usize {
+    THREAD.with(|&n| n.checked_rem(stripes).unwrap_or_default())
 }
 
 /// A stripe, alone on its cache line, so taking one never slows a thread
@@ -202,8 +208,7 @@ impl Gate {
         if HELD.with(|held| held.borrow().contains(&me)) {
             return Entered { held: None };
         }
-        let stripe = usize::try_from(STRIPE.with(|s| *s)).ok().and_then(|i| self.stripes.get(i));
-        let Some(stripe) = stripe else { return Entered { held: None } };
+        let Some(stripe) = self.stripes.get(stripe_of(GATE_STRIPES)) else { return Entered { held: None } };
         let guard = stripe.0.read().unwrap_or_else(PoisonError::into_inner);
         HELD.with(|held| held.borrow_mut().push(me));
         Entered { held: Some((me, guard)) }

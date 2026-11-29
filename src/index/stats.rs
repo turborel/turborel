@@ -30,25 +30,18 @@
 //! threads writing the index share no counter.
 
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU8, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU8, AtomicU64, Ordering};
 
 use crate::bytes::{Put, Reader};
 use crate::error::Result;
 use crate::stats::parts::{REGISTERS, count, estimate_of, hash_of, placed};
+use crate::sync::stripe_of;
 
 /// An index's entries' keys, each in bytes.
 pub(crate) type Keys<'a> = Box<dyn Iterator<Item = Result<Vec<u8>>> + 'a>;
 
 /// The stripes the entries are counted in.
 const STRIPES: usize = 16;
-
-/// The stripe the next thread to count takes.
-static NEXT_STRIPE: AtomicUsize = AtomicUsize::new(0);
-
-thread_local! {
-    /// This thread's stripe.
-    static STRIPE: usize = NEXT_STRIPE.fetch_add(1, Ordering::Relaxed).checked_rem(STRIPES).unwrap_or_default();
-}
 
 /// A stripe of the entries, on a cache line of its own. It holds the
 /// entries added, less those taken, on the threads of the stripe, so it
@@ -167,7 +160,7 @@ impl KeyCounts {
 
     /// Adds `n` to this thread's stripe of the entries.
     fn count_entries(&self, n: i64) {
-        if let Some(stripe) = STRIPE.with(|&at| self.entries.get(at)) {
+        if let Some(stripe) = self.entries.get(stripe_of(STRIPES)) {
             stripe.0.fetch_add(n, Ordering::Relaxed);
         }
     }
