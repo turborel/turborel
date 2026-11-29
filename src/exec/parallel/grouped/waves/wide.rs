@@ -235,20 +235,6 @@ impl Merging {
             Merging::Wide(wide) => wide.frozen().map(Kept::Wide),
         }
     }
-
-    /// Its groups as a table, a wide partition's gathered, in the order
-    /// of their first rows.
-    ///
-    /// # Errors
-    ///
-    /// As `Accumulator::merge`; SQLCODE -910 if an accumulator writes no
-    /// state.
-    pub(super) fn into_table(self) -> Result<GroupTable> {
-        match self {
-            Merging::Table(table) => Ok(*table),
-            Merging::Wide(wide) => wide.into_table(),
-        }
-    }
 }
 
 /// The groups a partition of `grouping` gives of `merged`, finished, as
@@ -313,12 +299,19 @@ fn merged_while_a_table<'a>(
 /// before, taken up, then the morsels of `wave` merged in order, as a
 /// table until it goes wide (`merged_while_a_table`) and wide from then
 /// on, which `widen` counts, if its groups are read where they lie
-/// (`lies`) or `widen` says whatever reads them.
+/// (`lies`) or `widen` says whatever reads them. A table merges with its
+/// new groups' texts where they lie in the wave's chunks if `share`
+/// (`shared.rs`, RULES.md D1411).
 ///
 /// # Errors
 ///
 /// As `Accumulator::merge`; a sum past 128 bits.
-pub(super) fn thawed_and_merged(grouping: &Grouping, (frozen, p): (&Frozen, usize), wave: &[Arc<Made>], widen: &Widen) -> Result<Merging> {
+pub(super) fn thawed_and_merged(
+    grouping: &Grouping,
+    (frozen, p): (&Frozen, usize),
+    (wave, share): (&[Arc<Made>], bool),
+    widen: &Widen,
+) -> Result<Merging> {
     let read = grouping.read.as_ref().ok_or_else(|| broken("a grouping by batch reads no batch"))?;
     let (aggs, seed) = (&grouping.spec.aggs, &grouping.seed);
     let past = if widen.every || lies(grouping) { widen.past } else { usize::MAX };
@@ -331,6 +324,9 @@ pub(super) fn thawed_and_merged(grouping: &Grouping, (frozen, p): (&Frozen, usiz
     let handed: usize = wave.iter().map(|made| made.groups_of(p)).sum();
     let mut rest = wave.iter().filter(|made| made.groups_of(p) > 0);
     if let Merging::Table(mut table) = merging {
+        if share {
+            table.share_texts();
+        }
         // Each of the wave's groups may be new, so a table's room for
         // them is made once, no more than it holds before it goes wide.
         if let Some(first) = wave.first() {

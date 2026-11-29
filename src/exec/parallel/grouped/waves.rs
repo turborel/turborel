@@ -34,6 +34,7 @@
 //! where the tables followed runs, and a morsel now and then still makes a table, at
 //! gaps that double while none reduces, so data that begins to reduce is seen.
 
+mod shared;
 mod sided;
 mod spilled;
 mod split;
@@ -52,10 +53,11 @@ use crate::exec::batch::morsel_groups;
 use crate::exec::table::{GroupTable, Made};
 use crate::exec::{Runner, broken};
 use crate::txn::TxId;
+use shared::{Shared, Sharing, kept_part};
 use spilled::Spilled;
 pub(super) use spilled::given_of;
 use split::finished_wave;
-use wide::{Kept, WIDE, Widen, fine_of, thawed_and_merged};
+use wide::{Kept, WIDE, Widen, fine_of};
 
 /// \[DESIGN\] (RULES.md D1407) The partitions a grouping's morsels hand
 /// their groups among, 128. A sweep of 64, 128 and 256 measured 128
@@ -200,6 +202,8 @@ pub(super) struct How {
     /// \[DESIGN\] (RULES.md D1300) When a partition goes wide, and the
     /// waves merged into wide partitions.
     pub(super) widen: Widen,
+    /// \[DESIGN\] (RULES.md D1411) Which chunks a wave's merge keeps shared.
+    pub(super) sharing: Sharing,
     /// The waves the partitions merged, and the times their tables were
     /// written to the spill.
     pub(super) counted: (AtomicUsize, AtomicUsize),
@@ -213,6 +217,7 @@ impl Default for How {
             lead: LEAD_PER_THREAD,
             parts: PARTS,
             widen: Widen::read_as_they_lie(WIDE),
+            sharing: Sharing::Bound,
             counted: (AtomicUsize::new(0), AtomicUsize::new(0)),
         }
     }
@@ -471,7 +476,9 @@ impl Waves<'_> {
     fn merged(&mut self) -> Result<bool> {
         let wave = std::mem::take(&mut self.wave);
         let parts = (self.grouping, &self.frozen, self.spilled.as_ref());
-        let Some(held) = frozen_wave(parts, wave, self.run, (self.how.parts, self.how.widen.clone()))? else { return Ok(false) };
+        let Some(held) = frozen_wave(parts, wave, self.run, (self.how.parts, self.how.widen.clone(), self.how.sharing))? else {
+            return Ok(false);
+        };
         self.how.counted.0.fetch_add(1, Ordering::Relaxed);
         self.limit.give(self.wave_bytes.saturating_add(self.parts_bytes));
         (self.wave_bytes, self.parts_bytes, self.waved) = (0, held, true);
@@ -528,7 +535,7 @@ impl Waves<'_> {
             return Ok(Held::GaveWay);
         }
         let Some(spilled) = self.spilled.clone() else {
-            let led = (self.how.parts, self.how.widen.clone());
+            let led = (self.how.parts, self.how.widen.clone(), self.how.sharing);
             let runs = finished_wave((self.grouping, &self.frozen), self.wave, self.run, led)?;
             return Ok(Held::Kept((runs, Vec::new())));
         };
@@ -546,7 +553,9 @@ impl Waves<'_> {
 /// partitions are held there, a partition past `widen` groups wide
 /// (`wide.rs`): the bytes the partitions held in memory hold; none if one
 /// could not be written. The run leads its reader by `wide` partitions a
-/// thread (RULES.md D1282).
+/// thread (RULES.md D1282). A wave of texts is merged in two passes, its
+/// chunks shared and settled as `sharing` says (`shared.rs`, RULES.md
+/// D1411).
 ///
 /// # Errors
 ///
@@ -555,15 +564,15 @@ fn frozen_wave(
     (grouping, frozen, spilled): (&Arc<Grouping>, &Frozen, Option<&Arc<Spilled>>),
     wave: Vec<Arc<Made>>,
     (db, tx, degree): (&Db, TxId, usize),
-    (wide, widen): (usize, Widen),
+    (wide, widen, sharing): (usize, Widen, Sharing),
 ) -> Result<Option<usize>> {
     let (grouping, kept, wave, spilled) = (Arc::clone(grouping), Arc::clone(frozen), Arc::new(wave), spilled.cloned());
+    let shared = Shared::merged((&grouping, &kept), &wave, (db, tx, degree), (wide, &widen, sharing))?;
     let freeze = Box::new(move |p: usize| {
-        let merged = thawed_and_merged(&grouping, (&kept, p), &wave, &widen)?;
+        let again = kept_part(shared.as_deref(), &grouping, (&kept, p), &wave, &widen)?;
         if let Some(spilled) = &spilled {
-            return Ok(spilled.write(p, &merged.into_table()?.frozen()?)?.then_some(0));
+            return Ok(spilled.write(p, &again.into_made(&grouping)?)?.then_some(0));
         }
-        let again = merged.frozen()?;
         let bytes = again.bytes();
         if let Some(slot) = kept.get(p) {
             *slot.lock().unwrap_or_else(PoisonError::into_inner) = Some(again);

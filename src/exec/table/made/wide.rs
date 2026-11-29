@@ -111,6 +111,16 @@ impl Adopted {
         let parts = self.parts.iter().map(|part| part.listed_bytes().saturating_add(part.own.bytes())).sum::<usize>();
         segments.saturating_add(parts).saturating_add(self.lying.capacity().saturating_mul(size_of::<usize>()))
     }
+
+    /// \[DESIGN\] (RULES.md D1411) Its sub-parts' own groups, frozen.
+    pub(in crate::exec) fn mades(&self) -> impl Iterator<Item = &Made> {
+        self.parts.iter().map(|part| &part.own)
+    }
+
+    /// As `mades`, to settle them.
+    pub(in crate::exec) fn mades_mut(&mut self) -> impl Iterator<Item = &mut Made> {
+        self.parts.iter_mut().map(|part| &mut part.own)
+    }
 }
 
 impl Wide {

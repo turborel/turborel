@@ -137,6 +137,9 @@ pub(in crate::exec) struct GroupTable<S: Columns = Vec<States>> {
     /// \[DESIGN\] (RULES.md D1313) How its groups lie by partition, of a
     /// table written so (`made/apart.rs`), until it is handed on.
     placed: Option<made::Placed>,
+    /// \[DESIGN\] (RULES.md D1411) Whether a merge shares the chunks
+    /// that its new groups' texts lie in, until it is settled.
+    shares: bool,
 }
 
 impl GroupTable {
@@ -160,6 +163,7 @@ impl GroupTable {
             merging: (Vec::new(), Vec::new()),
             apart: false,
             placed: None,
+            shares: false,
         }
     }
 
@@ -211,6 +215,7 @@ impl GroupTable<()> {
             merging: (Vec::new(), Vec::new()),
             apart: false,
             placed: None,
+            shares: false,
         }
     }
 }

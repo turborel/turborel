@@ -31,6 +31,7 @@ mod written;
 pub(super) use written::written_alone;
 mod columns;
 mod placed;
+mod shared;
 mod texts;
 mod words;
 use texts::Chunks;
@@ -310,12 +311,16 @@ impl Lane {
 
     /// \[DESIGN\] (RULES.md D1110, D1255) Appends the values at `places`
     /// of `other` as new groups': integers of its scale in one loop,
-    /// texts each copied once into its chunks, any other a value at a
-    /// time.
-    fn extend(&mut self, other: &Lane, places: &[u32]) {
+    /// texts each copied once into its chunks or, if `share`, their
+    /// chunks shared (RULES.md D1411), any other a value at a time.
+    fn extend(&mut self, other: &Lane, places: &[u32], share: bool) {
         self.reserve(other, places.len());
         if let (Data::Texts(texts), Data::Texts(theirs)) = (&mut self.data, &other.data) {
-            texts.extend(theirs, places);
+            if share {
+                texts.extend_shared(theirs, places);
+            } else {
+                texts.extend(theirs, places);
+            }
             self.nulls.extend(places.iter().map(|&i| other.is_null(crate::storage::mask::index(i))));
             self.nulled |= other.nulled;
             return;
@@ -361,7 +366,7 @@ impl Lane {
             return self;
         }
         let mut lane = Lane { unpadded: self.unpadded, ..Lane::default() };
-        lane.extend(&self, places);
+        lane.extend(&self, places, false);
         lane
     }
 
@@ -517,10 +522,10 @@ impl Keys {
     }
 
     /// Appends the keys at `places` of `other` as new groups', a lane
-    /// at a time.
-    pub(super) fn extend(&mut self, other: &Keys, places: &[u32]) {
+    /// at a time, texts in chunks shared if `share` (RULES.md D1411).
+    pub(super) fn extend(&mut self, other: &Keys, places: &[u32], share: bool) {
         for (lane, theirs) in self.lanes.iter_mut().zip(&other.lanes) {
-            lane.extend(theirs, places);
+            lane.extend(theirs, places, share);
         }
     }
 

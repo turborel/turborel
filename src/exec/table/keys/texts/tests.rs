@@ -52,7 +52,7 @@ fn a_chunk_has_room_for_what_the_lane_holds_within_its_bounds() {
     while texts.held < MOST.saturating_mul(4) {
         assert!(texts.push(&line));
     }
-    let rooms: Vec<usize> = texts.buffers.iter().map(String::capacity).collect();
+    let rooms: Vec<usize> = texts.buffers.iter().map(|chunk| chunk.capacity()).collect();
     assert_eq!(rooms.first(), Some(&FIRST));
     assert_eq!(texts.room, rooms.iter().sum::<usize>(), "every chunk's room is counted");
     assert_eq!(rooms.last(), Some(&MOST));
@@ -62,7 +62,7 @@ fn a_chunk_has_room_for_what_the_lane_holds_within_its_bounds() {
     }
     let (mut long, longer) = (Chunks::default(), "z".repeat(MOST.saturating_add(1)));
     assert!(long.push("a") && long.push(&longer) && long.push("b"));
-    assert_eq!(long.buffers.iter().map(String::capacity).collect::<Vec<_>>(), [FIRST, MOST.saturating_add(1)]);
+    assert_eq!(long.buffers.iter().map(|chunk| chunk.capacity()).collect::<Vec<_>>(), [FIRST, MOST.saturating_add(1)]);
     assert_eq!((long.get(0), long.get(1), long.get(2)), (Some("a"), Some(longer.as_str()), Some("b")));
     assert_eq!(place(&long, 2), place(&long, 0).wrapping_add(1), "b follows a in the open chunk");
 }
@@ -103,7 +103,7 @@ fn a_lane_shortened_lets_its_last_chunks_go() {
     texts.shorten(20);
     assert_eq!(texts.buffers.len(), 1);
     assert!(texts.bytes() < bytes);
-    assert_eq!(texts.room, texts.buffers.iter().map(String::capacity).sum::<usize>(), "the room let go is no longer counted");
+    assert_eq!(texts.room, texts.buffers.iter().map(|chunk| chunk.capacity()).sum::<usize>(), "the room let go is no longer counted");
     assert!(texts.push("after"));
     let kept: Vec<String> = (0..20).map(text_of).collect();
     assert_eq!((0..20).map(|g| texts.get(g).unwrap()).collect::<Vec<_>>(), kept);
@@ -156,7 +156,7 @@ fn texts_of_another_lane_are_appended_and_spare_room_is_given_back() {
     let held = into.held;
     assert_eq!(into.room, FIRST);
     into.shrink();
-    assert_eq!((into.buffers.iter().map(String::capacity).sum::<usize>(), into.room), (held, held));
+    assert_eq!((into.buffers.iter().map(|chunk| chunk.capacity()).sum::<usize>(), into.room), (held, held));
     assert!(into.push("more"));
     assert_eq!((into.buffers.len(), into.get(4), into.get(1)), (2, Some("more"), Some(text_of(499).as_str())));
 }
@@ -171,7 +171,12 @@ fn the_room_of_a_chunk_is_counted_when_it_is_made() {
     assert_eq!(texts.bytes(), 0);
     assert!(texts.push("a"));
     let told = texts.spans.capacity().saturating_mul(size_of::<Span>());
-    assert_eq!(texts.bytes(), FIRST.saturating_add(told).saturating_add(texts.buffers.capacity().saturating_mul(size_of::<String>())));
+    assert_eq!(
+        texts.bytes(),
+        FIRST
+            .saturating_add(told)
+            .saturating_add(texts.buffers.capacity().saturating_mul(size_of::<Arc<String>>().saturating_add(size_of::<usize>())))
+    );
     let mut known = Chunks::with_room(6);
     assert_eq!(known.room, 6);
     assert!(known.push("abc") && known.push("") && known.push("def"));
@@ -328,7 +333,7 @@ fn lanes_of_texts_are_appended_and_gathered_as_their_groups_were() {
     let (from, places) = (made(), [49_u32, 2, 0, 7, 31]);
     let mut into = Lane::default();
     into.push(Cell::Text("first"));
-    into.extend(&from, &places);
+    into.extend(&from, &places, false);
     assert!(matches!(into.data, Data::Texts(_)));
     let gathered = made().gathered(&places);
     for (at, &g) in places.iter().enumerate() {
@@ -341,4 +346,49 @@ fn lanes_of_texts_are_appended_and_gathered_as_their_groups_were() {
     assert!(into.is_null(2) && !into.is_null(1), "the null appended is told");
     assert!(gathered.is_null(1) && !gathered.is_null(0));
     assert!(!into.equal(2, Cell::Text(""), &mut scratch), "a null is not the empty text in its place");
+}
+
+/// Verifies: [DESIGN] (RULES.md D1411) texts appended with their chunks
+/// shared are read where the other lane wrote them, no byte copied, and
+/// no lane writes to a chunk it shares: the lane that wrote it appends
+/// its next text to a chunk of its own, as does the lane that shares it,
+/// and the lane that wrote it, cut back and filled again, leaves the
+/// texts the other reads as they were. Settled with no chunk kept, the
+/// texts are the same, each copied once into a chunk held alone, and the
+/// shared chunk is let go. Kept, by a lane that takes every text the
+/// chunks it shares hold of it, each chunk is charged its whole room.
+#[test]
+fn a_chunk_shared_is_never_written_and_settles_to_the_same_texts() {
+    let mut from = Chunks::default();
+    (0..300).for_each(|g| assert!(from.push(&text_of(g))));
+    let places = [5_u32, 0, 299, 17];
+    let given: Vec<Option<String>> = places.iter().map(|&g| Some(text_of(index(g)))).collect();
+    let texts = |lane: &Chunks| (1..5).map(|g| lane.get(g).map(str::to_owned)).collect::<Vec<_>>();
+    let (mut kept, mut settled) = (Chunks::default(), Chunks::default());
+    for lane in [&mut kept, &mut settled] {
+        assert!(lane.push("own"));
+        lane.extend_shared(&from, &places);
+    }
+    for (at, &g) in places.iter().enumerate() {
+        assert_eq!(place(&kept, at.saturating_add(1)), place(&from, index(g)), "group {g} shared where it lies");
+    }
+    let (theirs, mine) = (from.buffers.len(), kept.buffers.len());
+    assert!(from.push("after") && kept.push("mine after"));
+    assert_eq!((from.buffers.len(), kept.buffers.len()), (theirs.saturating_add(1), mine), "the writer opens a chunk of its own");
+    assert_eq!((from.get(300), kept.get(5)), (Some("after"), Some("mine after")));
+    settled.settle(&|_, _| None);
+    assert_eq!((texts(&settled), settled.get(0)), (given.clone(), Some("own")), "settled, its own texts with them");
+    assert!(settled.buffers.iter().all(|chunk| Arc::strong_count(chunk) == 1), "no chunk shared after");
+    assert!((1..5).all(|g| from.buffers.iter().all(|chunk| !chunk.as_bytes().as_ptr_range().contains(&place(&settled, g)))), "copied");
+    from.shorten(0);
+    (0_usize..400).for_each(|_| assert!(from.push("overwritten")));
+    assert_eq!(texts(&kept), given, "the writer cut back and filled again");
+    let mut taken = std::collections::BTreeMap::new();
+    kept.chunk_octets(&mut |at, _, octets| {
+        taken.insert(at, octets);
+    });
+    let (first, rooms) = (kept.room, kept.buffers.iter().map(|chunk| chunk.capacity()).sum::<usize>());
+    kept.settle(&|at, _| taken.get(&at).copied());
+    assert!(first > 0 && kept.room == rooms, "a lane that takes every text it shares is charged each chunk's room: {}", kept.room);
+    assert_eq!(texts(&kept), given, "kept where they lie");
 }
