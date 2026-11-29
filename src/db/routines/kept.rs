@@ -34,7 +34,7 @@ pub(in crate::db) use leaves::{KeptRuns, LeafPlans, point_of};
 /// The procedures a session keeps the bodies of, by specific name, and
 /// the prepared CALLs it runs straight (`direct.rs`).
 #[derive(Debug, Default)]
-pub(in crate::db) struct KeptRoutines(HashMap<QualifiedName, Arc<KeptRoutine>>, pub(super) super::direct::KeptCalls);
+pub(in crate::db) struct KeptRoutines(pub(super) HashMap<QualifiedName, Arc<KeptRoutine>>, pub(super) super::direct::KeptCalls);
 
 /// A procedure's text, read, and its body's program once bound.
 #[derive(Debug)]
