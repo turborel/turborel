@@ -101,13 +101,8 @@ const FALSE_TEXT: &str = "false";
 /// identifier. `:{?NAME}` gives `true` if it is set, else `false`. It is
 /// none if the colon begins no reference, or one to a variable not set.
 pub fn reference(chars: &[char], at: usize, vars: &Variables) -> Option<(String, usize)> {
-    let rest: String = chars.get(at..).unwrap_or_default().iter().collect();
-    if let Some(inner) = rest.strip_prefix(DEFINED_OPEN)
-        && let Some((name, _)) = inner.split_once(DEFINED_CLOSE)
-        && is_name(name)
-    {
-        let text = if vars.get(name).is_some() { TRUE_TEXT } else { FALSE_TEXT };
-        let used = DEFINED_OPEN.len().saturating_add(name.chars().count()).saturating_add(1);
+    if let Some((name, used)) = defined(chars, at) {
+        let text = if vars.get(&name).is_some() { TRUE_TEXT } else { FALSE_TEXT };
         return Some((text.to_owned(), at.saturating_add(used)));
     }
     let after = at.saturating_add(1);
@@ -123,6 +118,23 @@ pub fn reference(chars: &[char], at: usize, vars: &Variables) -> Option<(String,
         Some(_) => (identifier(value), end.saturating_add(1)),
         None => (value.to_owned(), end),
     })
+}
+
+/// The name of the `:{?NAME}` at `at` in `chars`, and how many characters
+/// it takes, if one is there. Only the name's own characters are read, so
+/// a line of many colons is read in time linear in its length.
+fn defined(chars: &[char], at: usize) -> Option<(String, usize)> {
+    let open = DEFINED_OPEN.chars().count();
+    if !DEFINED_OPEN.chars().enumerate().all(|(i, o)| chars.get(at.saturating_add(i)) == Some(&o)) {
+        return None;
+    }
+    let start = at.saturating_add(open);
+    let len = chars.get(start..).unwrap_or_default().iter().take_while(|c| is_name_char(**c)).count();
+    let end = start.saturating_add(len);
+    let name: String = chars.get(start..end).unwrap_or_default().iter().collect();
+    let closed = chars.get(end) == Some(&DEFINED_CLOSE);
+    let used = open.saturating_add(len).saturating_add(1);
+    (closed && is_name(&name)).then_some((name, used))
 }
 
 /// How much of a failure is told.
