@@ -14,7 +14,7 @@ use turborel::params::Params;
 use turborel::physical::Injected;
 
 use crate::common::{Rng, exec, rows, sorted};
-use crate::join_order_workload::imdb;
+use crate::join_order_workload::films;
 use crate::random_queries::{DEFAULT_SEED, Outcome, agree, query, schema};
 
 /// The random queries run, fewer than their own test runs, as each runs
@@ -77,10 +77,10 @@ fn drawn(names: &[String], pairs: &[(usize, usize)], seed: u64) -> Injected {
 
 /// Each pair of `sql`'s relations a conjunct of its WHERE joins.
 fn joined_pairs(sql: &str) -> Vec<(usize, usize)> {
-    let relations = imdb::relations(sql);
+    let relations = films::relations(sql);
     let mut pairs = Vec::new();
-    for conjunct in imdb::conjuncts(sql) {
-        let reads: Vec<usize> = (0..relations.len()).filter(|&r| imdb::reads(&conjunct, relations[r].1)).collect();
+    for conjunct in films::conjuncts(sql) {
+        let reads: Vec<usize> = (0..relations.len()).filter(|&r| films::reads(&conjunct, relations[r].1)).collect();
         if let [a, b] = reads[..]
             && !pairs.contains(&(a, b))
         {
@@ -114,11 +114,11 @@ fn tried(s: &Session, sql: &str, given: Injected) -> (String, Result<Vec<String>
 /// and they plan a third of the queries otherwise at least once.
 #[test]
 fn every_plan_the_workload_may_take_gives_its_rows() {
-    let db = imdb::load(TITLES);
+    let db = films::load(TITLES);
     let s = db.session("IMDB");
     let mut changed = 0;
-    for (name, sql) in imdb::queries() {
-        let names: Vec<String> = imdb::relations(sql).iter().map(|(_, alias)| alias.to_uppercase()).collect();
+    for (name, sql) in films::queries() {
+        let names: Vec<String> = films::relations(sql).iter().map(|(_, alias)| alias.to_uppercase()).collect();
         assert!(names.len() >= 2, "{name}");
         let pairs = joined_pairs(sql);
         let (plan, rows) = under(&s, sql, Injected::new());
@@ -141,7 +141,7 @@ fn every_plan_the_workload_may_take_gives_its_rows() {
 /// none given, and a self join's two correlation names are two relations.
 #[test]
 fn small_joins_give_their_rows_under_any_cardinalities() {
-    let db = imdb::load(TITLES);
+    let db = films::load(TITLES);
     let s = db.session("IMDB");
     let queries = [
         (
@@ -204,7 +204,7 @@ const IMPLIED: &str = "SELECT akt.id, mi.id FROM aka_title AS akt, movie_info AS
 /// product of them would pass.
 #[test]
 fn relations_of_one_class_join_by_its_implied_key() {
-    let db = imdb::load(TITLES);
+    let db = films::load(TITLES);
     let s = db.session("IMDB");
     let (_, rows) = under(&s, IMPLIED, Injected::new());
     assert_ne!(rows, Vec::<String>::new());

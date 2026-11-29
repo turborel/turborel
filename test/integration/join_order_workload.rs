@@ -1,4 +1,5 @@
-//! The join-order workload over an IMDB-shaped schema (RULES.md D308).
+//! The join-order workload over a schema of films and the people who make
+//! them (RULES.md D308).
 //! Each of its 100 queries over a small generated database gives the same
 //! rows with its joins enumerated as ordered greedily [X3.135-1986 §5.20
 //! GR2b, §5.22].
@@ -11,7 +12,7 @@ use crate::common::{exec, sorted};
 // The benchmark's database and queries, the plan-space test's too
 // (`plan_space.rs`).
 #[path = "../../bench/joins/imdb.rs"]
-pub(super) mod imdb;
+pub(super) mod films;
 
 /// Titles of the small database.
 const TITLES: u64 = 300;
@@ -27,9 +28,9 @@ fn planned(s: &Session, word: &str, sql: &str) -> Vec<String> {
 /// correlated, gives a fifth of them rows to find even at this size.
 #[test]
 fn every_query_agrees_with_the_greedy_order() {
-    let db = imdb::load(TITLES);
+    let db = films::load(TITLES);
     let s = db.session("IMDB");
-    let queries = imdb::queries();
+    let queries = films::queries();
     assert_eq!(queries.len(), 100);
     let mut found = 0;
     for (name, sql) in queries {
@@ -54,10 +55,10 @@ fn reduced(s: &Session, word: &str, sql: &str) -> Vec<String> {
 /// most queries' plans show such semi joins.
 #[test]
 fn every_query_agrees_reduced_to_semi_joins() {
-    let db = imdb::load(TITLES);
+    let db = films::load(TITLES);
     let s = db.session("IMDB");
     let mut reduced_some = 0;
-    for (name, sql) in imdb::queries() {
+    for (name, sql) in films::queries() {
         for word in ["ADAPTIVE", "GREEDY"] {
             exec(&s, &format!("SET PLANNER.JOIN_ENUMERATION = '{word}'")).unwrap();
             let on = reduced(&s, "ON", sql);
@@ -79,7 +80,7 @@ fn every_query_agrees_reduced_to_semi_joins() {
 /// read.
 #[test]
 fn only_duplicate_blind_set_functions_are_reduced() {
-    let db = imdb::load(TITLES);
+    let db = films::load(TITLES);
     let s = db.session("IMDB");
     let applied = |sql: &str| s.physical_plan(sql, &turborel::params::Params::new()).unwrap().contains("Semi");
     let from = "FROM title AS t, movie_keyword AS mk, keyword AS k WHERE mk.movie_id = t.id AND mk.keyword_id = k.id";
