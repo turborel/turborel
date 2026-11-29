@@ -95,6 +95,22 @@ fn the_operands_are_checked_10_14() {
     assert!(session().prepare("SELECT JSON_EXISTS(C, 'lax $ ? (@ starts with $X)' PASSING C AS X) FROM T").is_ok());
 }
 
+/// Verifies: [ISO/IEC 9075-2:2023 §6.35 SR1a, SR3] JSON_QUERY of a JSON
+/// value returns JSON only if no RETURNING is written. A written type equal
+/// to the implicit one is kept, so OMIT QUOTES is taken with it, and refused
+/// -103 without it. Regression test. The written type was once taken as
+/// implicit and refused.
+#[test]
+fn a_written_implicit_type_is_kept_6_35() {
+    let db = Database::new();
+    db.schema("CREATE SCHEMA AUTHORIZATION S CREATE TABLE D (J JSON)").unwrap();
+    let s = db.session("S");
+    let max = crate::value::MAX_CHARACTER_LENGTH;
+    assert!(s.prepare(&format!("SELECT JSON_QUERY(J, 'lax $' RETURNING VARCHAR({max}) OMIT QUOTES) FROM D")).is_ok());
+    let e = s.prepare("SELECT JSON_QUERY(J, 'lax $' OMIT QUOTES) FROM D").map(|_| panic!("prepared")).unwrap_err();
+    assert_eq!(e.sqlcode(), -103_i32);
+}
+
 /// Verifies: [ISO/IEC 9075-2:2023 §9.48 GR4c iii, GR5d] a DEFAULT that
 /// can raise is bound as the lazy CASE, one that cannot as an argument;
 /// JSON_QUERY is never lazy. MC/DC of `lazy_value` covers DEFAULT absent,

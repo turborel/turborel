@@ -91,7 +91,8 @@ impl Binder<'_> {
         let (exprs, types) = self.arguments(&*f.0, &operands, scope)?;
         self.json_operands(j, &path, &exprs, &types)?;
         let inputs = types.get(..=common.passing.len()).unwrap_or_default();
-        let (f, operation) = match json_returned(&operation, inputs)? {
+        let written = matches!(&j.clauses, JsonClauses::Query { returning: Some(_), .. });
+        let (f, operation) = match json_returned(&operation, written, inputs)? {
             Some(json) => (ScalarRef(Arc::new(JsonCall::new(&common.path, path.clone(), passing.clone(), json.clone()))), json),
             None => (f, operation),
         };
@@ -164,15 +165,16 @@ fn operation(clauses: &JsonClauses) -> Result<(JsonOperation, Vec<&ValueExpressi
 
 /// [§6.35 SR1a] JSON_QUERY's `operation` returning JSON, if it returns
 /// the implicit type and the context item or an argument, of `inputs`,
-/// is of the JSON type; none if it is unchanged. Its returned type is
-/// `IMPLICIT_RETURNING` only if no `<JSON output clause>` is written.
+/// is of the JSON type; none if it is unchanged. It returns the implicit
+/// type only if no `<JSON output clause>` is `written`. A written type equal
+/// to `IMPLICIT_RETURNING` is kept as written.
 ///
 /// # Errors
 ///
 /// SQLCODE -103 if it returns JSON and OMIT QUOTES is written \[SR3\].
-fn json_returned(operation: &JsonOperation, inputs: &[DataType]) -> Result<Option<JsonOperation>> {
+fn json_returned(operation: &JsonOperation, written: bool, inputs: &[DataType]) -> Result<Option<JsonOperation>> {
     let JsonOperation::Query { returning, wrapper, quotes, on_empty, on_error } = operation else { return Ok(None) };
-    let implicit = *returning == IMPLICIT_RETURNING && inputs.iter().any(|t| matches!(t, DataType::Json));
+    let implicit = !written && inputs.iter().any(|t| matches!(t, DataType::Json));
     if (implicit || *returning == DataType::Json) && *quotes == Quotes::Omit {
         return Err(rule("[ISO/IEC 9075-2:2023 §6.35 SR3] JSON_QUERY RETURNING JSON keeps its quotes, KEEP QUOTES"));
     }
