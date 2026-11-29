@@ -21,6 +21,7 @@ struct Interrupting {
     to: Arc<Mutex<Vec<u8>>>,
     /// The flushes done.
     flushed: Arc<AtomicUsize>,
+    /// Whether the next call is interrupted.
     next: bool,
 }
 
@@ -94,7 +95,7 @@ impl Transport for Interrupting {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1047: a read, a write or a flush a
+/// Verifies: [DESIGN] RULES.md D1047. A read, a write or a flush a
 /// signal interrupts is made again, and is no failure of the connection.
 /// A wire over a stream whose every call is interrupted once takes the
 /// request sent and sends its reply whole, flushed once.

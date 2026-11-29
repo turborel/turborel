@@ -1,6 +1,6 @@
 //! A client that speaks the protocol by hand, for what the client library
-//! does not do: requests pipelined, many sent before their replies are
-//! read, and replies counted by their frames, not decoded, so the
+//! does not do. It pipelines requests, many sent before their replies are
+//! read. It counts replies by their frames and does not decode them, so the
 //! figures are the server's and the transport's.
 
 use std::io::{BufReader, Read, Write};
@@ -14,7 +14,7 @@ use turborel_protocol::{HEADER, Request, VERSION};
 use crate::local::{self, Local};
 use crate::served::{Kind, Served};
 
-/// A reply's kind that ends a request's replies: Complete.
+/// Complete, a reply's kind that ends a request's replies.
 const COMPLETE: u8 = b'K';
 /// Error, which ends them too.
 const ERROR: u8 = b'E';

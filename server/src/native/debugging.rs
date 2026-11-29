@@ -1,7 +1,7 @@
 //! \[EXTENSION\] A connection that debugs another's session (RULES.md
-//! D1030 to D1034): the debugger it holds while attached, and what it
-//! hears of its target, sent to its client unasked while the connection
-//! waits for a request, never within a request's replies (D1032).
+//! D1030 to D1034). It holds the debugger while attached. What it hears of
+//! its target is sent to its client unasked while the connection waits for
+//! a request, never within a request's replies (D1032).
 //!
 //! The database's debugger is waited on, blocking, a slice at a time
 //! (`SLICE`), on a thread of the runtime's for blocking work, apart from
@@ -23,24 +23,24 @@ use super::lent::Lent;
 use crate::server::Services;
 use crate::shown::Present;
 
-/// \[DESIGN\] RULES.md D1033: the longest one wait for the debugger's
-/// next event blocks its thread, as often as a connection whose request
-/// runs is looked at for its client gone (`LOOK_AGAIN`). A debugger
-/// detached goes once the wait under way ends, so its target hears of
-/// the detach within it.
+/// \[DESIGN\] The longest one wait for the debugger's next event blocks its
+/// thread (RULES.md D1033). It is as long as a connection whose request runs
+/// waits to be looked at for its client gone (`LOOK_AGAIN`). A debugger
+/// detached goes once the wait under way ends, so its target hears of the
+/// detach within it.
 const SLICE: Duration = Duration::from_millis(100);
 
-/// What a wait for the debugger's next event gives back: the session
-/// that judged its breakpoints' conditions, and the event, if one came.
+/// What a wait for the debugger's next event gives back. It is the session
+/// that judged its breakpoints' conditions, and the event if one came.
 type Waited = (Session, Result<Option<Event>>);
 
 /// \[EXTENSION\] What a connection attached as a debugger holds.
 pub(crate) struct Debugging {
     /// The database's debugger, shared with the wait under way.
     pub(super) debugger: Arc<Debugger>,
-    /// \[DESIGN\] RULES.md D1033: a session of the debugger's user, apart
-    /// from the connection's, in which the wait judges a breakpoint's
-    /// condition; none while a wait has it.
+    /// \[DESIGN\] A session of the debugger's user, apart from the
+    /// connection's, in which the wait judges a breakpoint's condition
+    /// (RULES.md D1033). It is none while a wait has it.
     judge: Option<Session>,
     /// The wait for its next event under way, if one is.
     waiting: Option<JoinHandle<Waited>>,
@@ -59,10 +59,10 @@ impl Debugging {
         Debugging { debugger: Arc::new(debugger), judge: Some(judge), waiting: None }
     }
 
-    /// The debugger's next event: the wait under way, if one is, else a
-    /// new one, slice after slice until one comes. Dropped before it is
-    /// done, the wait under way stays, so its event is the next this
-    /// gives.
+    /// The debugger's next event. It comes of the wait under way, if one
+    /// is, and otherwise of a new one, slice after slice until one comes.
+    /// If this is dropped before it is done, the wait under way stays, so
+    /// its event is the next this gives.
     ///
     /// # Errors
     ///
@@ -98,16 +98,16 @@ pub(super) enum Heard {
     Event,
 }
 
-/// \[EXTENSION\] RULES.md D1032: the client's next request on `lent`'s
-/// wire, waited for as `Services::idle_since` says from `since`, in a
-/// transaction or not; or, of a connection attached as a debugger, an
-/// event of its target's that came first, sent to the client, the read
-/// then dropped, as nothing of it was taken. The debugger goes once its
-/// target ends, or its wait fails, the client told Ended.
+/// \[EXTENSION\] The client's next request on `lent`'s wire, waited for as
+/// `Services::idle_since` says from `since`, in a transaction or not
+/// (RULES.md D1032). A connection attached as a debugger may hear an event
+/// of its target's first. The event is sent to the client, and the read is
+/// dropped, as nothing of it was taken. The debugger goes once its target
+/// ends or its wait fails, and the client is told Ended.
 ///
 /// # Errors
 ///
-/// A write of the event failed: the connection is gone.
+/// A write of the event failed, so the connection is gone.
 pub(super) async fn heard(
     lent: &mut Lent,
     (services, present): (&Services, &Present),

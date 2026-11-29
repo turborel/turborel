@@ -1,6 +1,6 @@
 //! \[DESIGN\] What cancels each connection's statements, by its key
-//! (RULES.md D45): a client cancels the statement another connection of
-//! its runs with the key it was given at login (`Services::cancel`), and a
+//! (RULES.md D45). A client cancels the statement another connection of
+//! its runs with the key it was given at login (`Services::cancel`). A
 //! server hurrying to stop cancels every session's.
 
 use std::collections::HashMap;
@@ -22,7 +22,7 @@ pub struct Registered {
 }
 
 impl Registered {
-    /// \[DESIGN\] The key, cancelling `stop`'s statements from now on: a
+    /// \[DESIGN\] The key, cancelling `stop`'s statements from now on. A
     /// session reset keeps its client's key (RULES.md D189).
     pub fn rebind(&self, stop: Arc<Stop>) {
         self.cancels.locked().insert(self.key, stop);
@@ -37,8 +37,8 @@ impl Drop for Registered {
 
 impl Cancels {
     /// \[DESIGN\] A new key, of the system's randomness, that cancels
-    /// `stop`'s statements from another connection (RULES.md D45); kept
-    /// until what is returned is dropped.
+    /// `stop`'s statements from another connection (RULES.md D45). It is
+    /// kept until what is returned is dropped.
     ///
     /// # Errors
     ///
@@ -51,14 +51,15 @@ impl Cancels {
         Ok(Registered { cancels: Arc::clone(self), key })
     }
 
-    /// Cancels the statement the session of `key` runs, if it is one's.
+    /// Cancels the statement the session of `key` runs, if a session has
+    /// that key.
     pub(crate) fn cancel(&self, key: &CancelKey) {
         if let Some(stop) = self.locked().get(key) {
             stop.cancel();
         }
     }
 
-    /// Cancels the statement every session runs: the sessions'.
+    /// Cancels the statement every session runs, and counts the sessions.
     pub(crate) fn cancel_all(&self) -> u64 {
         let cancels = self.locked();
         cancels.values().for_each(|stop| stop.cancel());

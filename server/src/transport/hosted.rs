@@ -1,16 +1,16 @@
-//! \[EXTENSION\] A host plug-in's listener (RULES.md D254): connections a
-//! program takes however it takes them, their bytes relayed in protocol
-//! frames, no socket passed between processes.
+//! \[EXTENSION\] A host plug-in's listener (RULES.md D254). It serves
+//! connections a program takes however it takes them. Their bytes are
+//! relayed in protocol frames, and no socket is passed between processes.
 //!
 //! Each connection keeps a process of the program for as long as it is
 //! open, so PLUGINS.PROCESSES bounds how many are open at once. ACCEPT
-//! waits in the program WAIT_MS for a client, asked again until one
-//! comes, so a call never outlasts PLUGINS.CALL_TIMEOUT_MS while no
-//! client does. The bytes then pass
-//! in RELAY calls, each carrying what the server wrote and answered by
-//! what the client sent, or by nothing once the program waited WAIT_MS
-//! for it: one call an exchange while the client talks, one each WAIT_MS
-//! while it is quiet.
+//! waits in the program `WAIT_MS` for a client, and is asked again until
+//! one comes. So a call never outlasts PLUGINS.CALL_TIMEOUT_MS while no
+//! client comes. The bytes then pass in RELAY calls. Each carries what the
+//! server wrote, and is answered by what the client sent, or by nothing
+//! once the program waited `WAIT_MS` for it. So there is one call an
+//! exchange while the client talks, and one each `WAIT_MS` while it is
+//! quiet.
 
 use std::io;
 use std::net::SocketAddr;
@@ -60,7 +60,7 @@ impl Listener for HostListener {
             let taken = tokio::task::spawn_blocking(move || accepted(&link, &quitting)).await.map_err(io::Error::other)?;
             drop(quit);
             if running.running().is_err() {
-                // The node stopped: no connection comes again, and the
+                // The node stopped. No connection comes again, and the
                 // server is stopped as its operator hears (RULES.md D229).
                 std::future::pending::<()>().await;
             }
@@ -86,9 +86,10 @@ impl Drop for Quit {
     }
 }
 
-/// A connection the program took, on the process kept for it, and who
-/// from: a TCP address if the program names one, else this machine.
-/// Asked again each WAIT_MS until one comes, or `quit` is set.
+/// A connection the program took, on the process kept for it, and who it
+/// is from. That is a TCP address if the program names one, else this
+/// machine. It is asked again each `WAIT_MS` until one comes, or `quit` is
+/// set.
 fn accepted(link: &HostLink, quit: &AtomicBool) -> Result<(HostLease, Peer)> {
     let lease = link.lease()?;
     let from = loop {
@@ -132,8 +133,8 @@ async fn pump(lease: Arc<HostLease>, mut ours: DuplexStream) {
     }
 }
 
-/// One RELAY: `sent` to the client, after `waits` milliseconds at most
-/// for it; whether it closed, and what it sent.
+/// One RELAY of `sent` to the client, with a wait of `waits` milliseconds
+/// at most for it. It returns whether the client closed, and what it sent.
 fn relay(lease: &HostLease, waits: u32, sent: &[u8]) -> Result<(bool, Vec<u8>)> {
     let mut payload = Vec::with_capacity(sent.len().saturating_add(8));
     payload.put_u32(waits);

@@ -1,7 +1,7 @@
-//! \[DESIGN\] The native protocol's settings (RULES.md D194, D196): the
-//! shortest frame sent compressed, read as each connection is granted
-//! compression, and the log position a session waits for before each
-//! statement, a session's own to set.
+//! \[DESIGN\] The native protocol's settings (RULES.md D194, D196). One is
+//! the shortest frame sent compressed, read as each connection is granted
+//! compression. The other is the log position a session waits for before
+//! each statement, a session's own to set.
 
 use turborel::db::Session;
 use turborel::settings::{Definition, Effect, Kind};
@@ -12,12 +12,13 @@ use turborel_protocol::compress::DEFAULT_THRESHOLD;
 use super::{connected, whole};
 
 /// \[DESIGN\] The bytes of the shortest frame sent compressed to a client
-/// granted compression; 0, compression is not granted (RULES.md D196).
+/// granted compression, or 0 if compression is not granted (RULES.md
+/// D196).
 pub const COMPRESSION_MIN_BYTES: &str = "SERVER.COMPRESSION_MIN_BYTES";
 /// \[DESIGN\] The log position a session's statements wait for its
 /// database to have applied before they run, as a replica's session reads
-/// what a commit on the primary made, bounded by STATEMENT.TIMEOUT_MS; 0,
-/// none (RULES.md D194).
+/// what a commit on the primary made, bounded by STATEMENT.TIMEOUT_MS, or
+/// 0 for none (RULES.md D194).
 pub const READ_AFTER: &str = "REPLICATION.READ_AFTER";
 
 /// The native protocol's settings, as `declare` declares them.
@@ -42,7 +43,7 @@ pub(super) fn definitions() -> [Definition; 2] {
     ]
 }
 
-/// The position `session`'s statements wait for (`READ_AFTER`): 0 for
+/// The position `session`'s statements wait for (`READ_AFTER`). It is 0 for
 /// none, or if the setting cannot be read.
 pub fn read_after(session: &Session) -> u64 {
     let Ok(Value::Exact(d)) = session.setting(READ_AFTER) else { return 0 };

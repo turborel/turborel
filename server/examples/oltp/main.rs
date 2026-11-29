@@ -1,15 +1,16 @@
-//! The OLTP workloads of `bench/oltp.rs`, through the native protocol: the
-//! same cases, each database served by a server in this process, as
-//! `turboreld` serves it, and each terminal a connection of its own over
+//! The OLTP workloads of `bench/oltp.rs`, through the native protocol. The
+//! cases are the same. Each database is served by a server in this process,
+//! as `turboreld` serves it. Each terminal is a connection of its own over
 //! loopback TCP, so the protocol's and the network's cost is added back.
 //! `TURBOREL_OLTP_MODE=embedded` runs them in this process instead, as the
 //! core's bench does.
 //!
 //! The benchmarks of `bench/` are targets of the core crate, which depends
-//! on nothing (RULES.md D3), so one that needs the server and the client is
+//! on nothing (RULES.md D3). So one that needs the server and the client is
 //! an example of the server's crate, on the same harness (RULES.md
-//! R-BENCH-1): `TURBOREL_OLTP_MODE=protocol cargo run --release -p
-//! turborel-server --example oltp`, with the settings of `bench/oltp/settings.rs`.
+//! R-BENCH-1). It runs by `TURBOREL_OLTP_MODE=protocol cargo run --release
+//! -p turborel-server --example oltp`, with the settings of
+//! `bench/oltp/settings.rs`.
 
 #![allow(
     clippy::unwrap_used,

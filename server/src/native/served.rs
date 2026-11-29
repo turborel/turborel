@@ -1,8 +1,8 @@
-//! \[DESIGN\] Where a connection's requests run (RULES.md D767): each with
-//! a worker's permit taken first, on the connection's home
-//! (`native/home.rs`) while it has one, else on any free thread of the
-//! blocking pool, as every request ran before homes. Its session's end, once
-//! a connection, runs on any free thread (`native.rs`).
+//! \[DESIGN\] Where a connection's requests run (RULES.md D767). Each takes
+//! a worker's permit first. It runs on the connection's home
+//! (`native/home.rs`) while it has one, and otherwise on any free thread of
+//! the blocking pool. A session's end runs on any free thread too
+//! (`native.rs`).
 
 use super::home::{Home, Job, KEPT};
 use super::lent::{Loan, Running};
@@ -33,16 +33,17 @@ impl Served {
         loan.run(work, &running, permit, limits);
     }
 
-    /// Runs it on any free thread of the blocking pool. Not waited for: the
-    /// loan comes back as it is done; a runtime stopping drops it unrun,
-    /// which gives the loan back failed.
+    /// Runs it on any free thread of the blocking pool. It is not waited
+    /// for, as the loan comes back once it is done. A runtime stopping drops
+    /// it unrun, which gives the loan back failed.
     fn apart(self) {
         drop(tokio::task::spawn_blocking(move || self.run_on(false)));
     }
 }
 
-/// Runs `served` on the connection's `home`; on a new home if it has none,
-/// or its home retired, and a place is free (`Services::hot`); else apart.
+/// Runs `served` on the connection's `home`. A connection with no home, or
+/// whose home retired, gets a new one if a place is free (`Services::hot`).
+/// Otherwise `served` runs apart.
 pub(super) fn homed(home: &mut Option<Home<Served>>, services: &Services, served: Served) {
     let Some(served) = sent(home.as_ref(), served) else { return };
     *home = services.hot().map(|place| Home::open(place, KEPT));

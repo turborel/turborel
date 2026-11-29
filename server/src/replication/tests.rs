@@ -1,5 +1,5 @@
-//! Unit tests of a node's settings (RULES.md R-TEST-1): the members
-//! named, and a node refused before it opens.
+//! Unit tests of a node's settings (RULES.md R-TEST-1), the members named
+//! and a node refused before it opens.
 
 use turborel::db::Database;
 use turborel::error::Code;
@@ -10,7 +10,7 @@ use super::net::{host_and_port, members_of, within};
 use super::prepare;
 use crate::settings::{self, MEMBERS, REPLICA, REPLICATION_CA, REPLICATION_TLS, TLS_CERTIFICATE, TLS_KEY};
 
-/// `s` as a value: a whole number if it is one, else text.
+/// `s` as a value, a whole number if it is one and otherwise text.
 fn value(s: &str) -> Value {
     s.parse::<i128>().map_or_else(|_| Value::Char(s.into()), |n| Value::Exact(Decimal::new(n, 0)))
 }
@@ -27,11 +27,11 @@ fn configured(given: &[(&str, &str)]) -> Database {
     db
 }
 
-/// Verifies: [EXTENSION] RULES.md D57: REPLICATION.MEMBERS names each
-/// member by its number and host:port, by commas, spaces around them
-/// ignored, in the order of the numbers; an entry without `=`, a number
-/// 0, a number named twice, or an address without a port is refused
-/// (SQLCODE -910); none named is no member.
+/// Verifies: [EXTENSION] RULES.md D57. REPLICATION.MEMBERS names each
+/// member by its number and host:port, separated by commas, with spaces
+/// around them ignored, in the order of the numbers. An entry without `=`,
+/// a number 0, a number named twice, or an address without a port is
+/// refused (SQLCODE -910). None named is no member.
 #[test]
 fn members_are_named_by_number_and_address() {
     let members = members_of(" 2 = db2.example.com:7423, 1=localhost:7423 ,3=[::1]:7423").unwrap();
@@ -45,11 +45,12 @@ fn members_are_named_by_number_and_address() {
     assert_eq!(members.get(&ReplicaId(1)).map(String::as_str), Some("localhost:7423"));
 }
 
-/// Verifies: [EXTENSION] RULES.md D57: a database whose
-/// REPLICATION.REPLICA is 0 is not replicated, and prepared as nothing;
-/// one whose number is no member, whose members are malformed, or whose
-/// TLS is ON without its files named, is refused (SQLCODE -910) before
-/// it opens; with TLS OFF, it is prepared, its log storage the group's.
+/// Verifies: [EXTENSION] RULES.md D57. A database whose
+/// REPLICATION.REPLICA is 0 is not replicated, and prepared as nothing. One
+/// whose number is no member, whose members are malformed, or whose TLS is
+/// ON without its files named, is refused (SQLCODE -910) before it opens.
+/// TLS files named but missing are refused with -915. With TLS OFF, it is
+/// prepared, its log storage the group's.
 #[test]
 fn a_node_is_refused_before_it_opens_if_its_settings_are_wrong() {
     assert!(prepare(&configured(&[]), std::path::Path::new("/db"), false).unwrap().is_none(), "not replicated");
@@ -72,9 +73,9 @@ fn a_node_is_refused_before_it_opens_if_its_settings_are_wrong() {
     assert_eq!(Transport::members(&*prepared.transport), [ReplicaId(1), ReplicaId(2)]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D57: an attempt to connect is given up
+/// Verifies: [EXTENSION] RULES.md D57. An attempt to connect is given up
 /// when its time is out, however long the system would go on, so a link
-/// down is made again within a view timeout; a connection made or refused
+/// down is made again within a view timeout. A connection made or refused
 /// in time is told as it is. Without the limit, Windows's retries of a
 /// connection to a port not yet listening outlasted a view timeout, and a
 /// healthy primary was given up.

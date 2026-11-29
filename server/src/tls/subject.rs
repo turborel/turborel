@@ -1,10 +1,11 @@
 //! \[DESIGN\] The common name of a certificate's subject (RFC 5280
-//! §4.1.2.6), which the authenticator `certificate` maps to a user: read
-//! from the DER of a certificate TLS has verified, by walking its fields
-//! to the subject's, and refused if there is not exactly one. Only the
-//! lengths and tags of DER [ITU-T X.690 §8.1] are read; the signature and
-//! everything else were checked by rustls; the reading is the protocol's
-//! (`turborel_protocol::der`), which the channel binding of SCRAM shares.
+//! §4.1.2.6), which the authenticator `certificate` maps to a user. It is
+//! read from the DER of a certificate TLS has verified, by walking its
+//! fields to the subject's. It is refused if there is not exactly one. Only
+//! the lengths and tags of DER [ITU-T X.690 §8.1] are read, because rustls
+//! checked the signature and everything else. The reading is the
+//! protocol's (`turborel_protocol::der`), which the channel binding of SCRAM
+//! shares.
 //!
 //! ```text
 //! Certificate     SEQUENCE { tbsCertificate, signatureAlgorithm, signature }
@@ -21,13 +22,14 @@ const SET: u8 = 0x31;
 /// \[DESIGN\] DER's tag of a certificate's version, `[0]` explicit
 /// [RFC 5280 §4.1].
 const VERSION: u8 = 0xa0;
-/// \[DESIGN\] The DER of id-at-commonName, 2.5.4.3 [RFC 5280 Appendix A.1]:
-/// its body, without tag and length.
+/// \[DESIGN\] The DER of id-at-commonName, 2.5.4.3 [RFC 5280 Appendix A.1],
+/// as its body without tag and length.
 const COMMON_NAME: &[u8] = &[0x55, 0x04, 0x03];
 /// \[DESIGN\] The string tags a common name is taken in [RFC 5280
-/// §4.1.2.4]: UTF8String, PrintableString and IA5String, each of UTF-8.
+/// §4.1.2.4]. They are UTF8String, PrintableString and IA5String, each of
+/// UTF-8.
 const STRINGS: &[u8] = &[0x0c, 0x13, 0x16];
-/// The fields of tbsCertificate before the subject, but the version.
+/// The fields of tbsCertificate before the subject, other than the version.
 const BEFORE_SUBJECT: usize = 4;
 
 /// The body of the subject of the certificate `der`.
@@ -63,8 +65,8 @@ fn common_names(mut name: &[u8]) -> Option<Vec<&[u8]>> {
 }
 
 /// The one common name of the subject of the certificate `der`, if it has
-/// exactly one, of UTF-8; none if it has none, more, or `der` is not a
-/// certificate.
+/// exactly one, of UTF-8. It is none if it has none or more, or `der` is not
+/// a certificate.
 pub fn common_name(der: &[u8]) -> Option<String> {
     let names = common_names(subject(der)?)?;
     let [one] = names.as_slice() else { return None };
@@ -104,11 +106,11 @@ mod tests {
 
     const ORG: &[u8] = &[0x55, 0x04, 0x0a];
 
-    /// Verifies: [DESIGN] RULES.md D42, D43: a certificate's one common name
+    /// Verifies: [DESIGN] RULES.md D42, D43. A certificate's one common name
     /// is read, among other attributes, in UTF8String, PrintableString or
-    /// IA5String, with a version or without, its lengths short or long;
-    /// none with no common name, two, one of another string type, or not
-    /// UTF-8.
+    /// IA5String, with a version or without, its lengths short or long. It
+    /// is none with no common name, two, one of another string type, or one
+    /// not UTF-8.
     #[test]
     fn the_one_common_name_is_read() {
         let one = certificate(&[(ORG, 0x0c, "Example"), (COMMON_NAME, 0x0c, "ann")], true);
@@ -124,10 +126,10 @@ mod tests {
         assert_eq!(common_name(&bad), None, "not UTF-8");
     }
 
-    /// Verifies: [DESIGN] RULES.md R-ERR-1: DER not of a certificate gives
-    /// no name, never a panic: empty, cut short at each byte, a length of
-    /// more than four bytes, or of none, a subject's attribute not a
-    /// sequence.
+    /// Verifies: [DESIGN] RULES.md R-ERR-1. DER not of a certificate gives
+    /// no name, and never a panic. The cases are empty DER, DER cut short at
+    /// each byte, a length of more than four bytes or of none, and a
+    /// subject's attribute not a sequence.
     #[test]
     fn malformed_der_gives_no_name() {
         let whole = certificate(&[(COMMON_NAME, 0x0c, "ann")], true);

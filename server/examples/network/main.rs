@@ -1,19 +1,19 @@
-//! How fast the server's transport is (RULES.md D42, D45): over loopback
-//! TCP, the local transport (a Unix socket, or a named pipe on
-//! Windows) and TLS, the round trip of a trivial query, many
+//! How fast the server's transport is (RULES.md D42, D45). It runs over
+//! loopback TCP, the local transport (a Unix socket, or a named pipe on
+//! Windows) and TLS. It measures the round trip of a trivial query, many
 //! small queries with and without pipelining, a large result streamed,
-//! bulk inserts through prepared statements, the setup of a connection,
-//! plain and TLS, trusted and by SCRAM, and hundreds of connections at
+//! bulk inserts through prepared statements, the setup of a connection
+//! (plain and TLS, trusted and by SCRAM), and hundreds of connections at
 //! once. Each server runs in this process on a runtime of its own, as
-//! `turboreld`'s, over an in-memory database, so the figures are the
+//! `turboreld`'s does, over an in-memory database. So the figures are the
 //! transport's and the protocol's, not a disk's.
 //!
-//! The benchmarks of `bench/` are targets of the core crate, which
-//! depends on nothing (RULES.md D3), so one that needs the server and the
-//! client is an example of the server's crate, run on the same harness
-//! (RULES.md R-BENCH-1): `cargo xtask bench network`. Its results are
-//! kept and compared as every benchmark's are.
-//! `TURBOREL_NETWORK_ONLY=stream,small` runs those workloads alone.
+//! The benchmarks of `bench/` are targets of the core crate, which depends
+//! on nothing (RULES.md D3). So one that needs the server and the client is
+//! an example of the server's crate, run on the same harness (RULES.md
+//! R-BENCH-1) by `cargo xtask bench network`. Its results are kept and
+//! compared as every benchmark's are. `TURBOREL_NETWORK_ONLY=stream,small`
+//! runs those workloads alone.
 
 #![allow(
     clippy::unwrap_used,

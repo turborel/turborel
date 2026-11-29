@@ -1,40 +1,40 @@
-//! \[DESIGN\] TLS (RULES.md D26, D42): rustls, its cryptography from
-//! aws-lc-rs, securing a listener's connections.
+//! \[DESIGN\] TLS (RULES.md D26, D42). rustls, with its cryptography from
+//! aws-lc-rs, secures a listener's connections.
 //!
-//! A client may speak TLS or not on the same port: a TLS record of a
-//! handshake begins with the byte 22 (RFC 8446 §5.1), and no message of
-//! the native protocol does, so the first byte tells them apart. With TLS
-//! offered, a client without it is served in the clear; with TLS required,
+//! A client may speak TLS or not on the same port. A TLS record of a
+//! handshake begins with the byte 22 (RFC 8446 §5.1), and no message of the
+//! native protocol does, so the first byte tells them apart. With TLS
+//! offered, a client without it is served in the clear. With TLS required,
 //! it is refused (SQLSTATE 08004), and told why. The handshake runs in the
-//! connection's own task, so a slow client never holds up the others.
-//! After it, the worker answering a request reads and writes the session
-//! itself, as it does a socket in the clear (`tls/direct.rs`, RULES.md
-//! D230).
+//! connection's own task, so a slow client never holds up the others. After
+//! it, the worker answering a request reads and writes the session itself,
+//! as it does a socket in the clear (`tls/direct.rs`, RULES.md D230).
 //!
-//! TLS 1.2 and 1.3, rustls's safe defaults. With SERVER.TLS_CLIENT_CA, a
-//! client may present a certificate, verified against those authorities
-//! (rustls's `WebPkiClientVerifier`), its subject's common name then known
-//! to the authenticators (`Peer::certificate`, `certificate.rs`); one
-//! presenting none is served as before, one presenting another's fails its
-//! handshake.
+//! It takes TLS 1.2 and 1.3, rustls's safe defaults. With
+//! SERVER.TLS_CLIENT_CA, a client may present a certificate, verified
+//! against those authorities (rustls's `WebPkiClientVerifier`). Its
+//! subject's common name is then known to the authenticators
+//! (`Peer::certificate`, `certificate.rs`). One presenting none is served
+//! as without SERVER.TLS_CLIENT_CA. One presenting a certificate those
+//! authorities do not verify fails its handshake.
 //!
 //! Each connection secured knows its channel bindings, for
-//! SCRAM-SHA-256-PLUS (`scram.rs`): `tls-server-end-point` of the
-//! certificate it was presented [RFC 5929 §4] (`Peer::end_point`),
+//! SCRAM-SHA-256-PLUS (`scram.rs`). One is `tls-server-end-point` of the
+//! certificate it was presented [RFC 5929 §4] (`Peer::end_point`). It is
 //! computed once as the files are taken, and kept beside the configuration
 //! they make, so a connection has the binding of the very certificate its
-//! handshake presented; and over TLS 1.3 `tls-exporter` [RFC 9266 §2]
-//! (`Peer::exporter`), the keying material its session exports, of the
-//! label RFC 9266 registers and an empty context. Over TLS 1.2 there is no
-//! `tls-exporter`: RFC 9266 §2 defines it there only with the extended
-//! master secret, which rustls does not report. rustls never renegotiates,
-//! which RFC 9266 §4.2 forbids of it.
+//! handshake presented. The other, over TLS 1.3, is `tls-exporter` [RFC
+//! 9266 §2] (`Peer::exporter`). It is the keying material its session
+//! exports, of the label RFC 9266 registers and an empty context. Over TLS
+//! 1.2 there is no `tls-exporter`, because RFC 9266 §2 defines it there
+//! only with the extended master secret, which rustls does not report.
+//! rustls never renegotiates, which RFC 9266 §4.2 forbids of it.
 //!
-//! Its files are taken again without a restart (`Tls::reload`): when the
-//! settings naming them change, as the next connection is secured, and
-//! when the program asks, as `turboreld` does on SIGHUP. The connections
-//! after are secured by the new ones; those secured go on as they are. A
-//! reload that fails keeps the files it had, and is told
+//! Its files are taken again without a restart (`Tls::reload`). That is
+//! done when the settings naming them change, as the next connection is
+//! secured, and when the program asks, as `turboreld` does on SIGHUP. The
+//! connections after are secured by the new ones, and those secured go on
+//! as they are. A reload that fails keeps the files it had, and is told
 //! (`Event::TlsReloadFailed`).
 
 mod direct;
@@ -63,8 +63,8 @@ use crate::transport::{Direct, Transport};
 
 pub use subject::common_name;
 
-/// \[DESIGN\] The first byte of a TLS record of a handshake: its content
-/// type, handshake(22) [RFC 8446 §5.1].
+/// \[DESIGN\] The first byte of a TLS record of a handshake, its content
+/// type handshake(22) [RFC 8446 §5.1].
 const HANDSHAKE: u8 = 22;
 
 /// What a connection is, once its first byte is read.
@@ -89,9 +89,9 @@ pub struct Handshaken {
     pub exporter: Option<Vec<u8>>,
 }
 
-/// The channel binding `tls-exporter` of `connection` [RFC 9266 §2]: its
-/// keying material of the label `EXPORTER_LABEL`, a zero-length context
-/// and 32 bytes; over TLS 1.3 alone, none else.
+/// The channel binding `tls-exporter` of `connection` [RFC 9266 §2]. It is
+/// its keying material of the label `EXPORTER_LABEL`, a zero-length context
+/// and `EXPORTER_BYTES` bytes. It is none but over TLS 1.3.
 fn exporter(connection: &rustls::ServerConnection) -> Option<Vec<u8>> {
     if connection.protocol_version() != Some(rustls::ProtocolVersion::TLSv1_3) {
         return None;
@@ -107,12 +107,12 @@ pub struct Files {
     /// The PEM file of its private key.
     pub key: String,
     /// The PEM file of the authorities a client's certificate is verified
-    /// against; empty, none asked for.
+    /// against, or empty if none is asked for.
     pub authorities: String,
 }
 
 impl Files {
-    /// The files `db`'s settings name: SERVER.TLS_CERTIFICATE,
+    /// The files `db`'s settings name, SERVER.TLS_CERTIFICATE,
     /// SERVER.TLS_KEY and SERVER.TLS_CLIENT_CA.
     pub fn of(db: &Database) -> Files {
         Files {
@@ -128,16 +128,16 @@ impl Files {
     }
 }
 
-/// Where a TLS's files are named: the database whose settings name them,
-/// and the files it last tried to take.
+/// Where a TLS's files are named. It holds the database whose settings name
+/// them, and the files it last tried to take.
 struct Source {
     db: Database,
     tried: Mutex<Files>,
 }
 
 /// A configuration, and the channel binding of the certificate it
-/// presents: taken together, so a connection has the one its handshake
-/// presented, though a reload replaces them.
+/// presents. They are taken together, so a connection has the one its
+/// handshake presented, though a reload replaces them.
 struct Offered {
     config: Arc<ServerConfig>,
     end_point: Option<Vec<u8>>,
@@ -160,14 +160,15 @@ pub struct Tls {
     source: Option<Source>,
 }
 
-/// What a lock guards, though a panic poisoned it: it is replaced whole.
+/// What a lock guards, though a panic poisoned it, because it is replaced
+/// whole.
 fn whole<T>(locked: std::sync::LockResult<T>) -> T {
     locked.unwrap_or_else(PoisonError::into_inner)
 }
 
 /// The configuration of a server whose certificate chain is `chain`, the
-/// first its own, and whose private key is `key`; asking a client for a
-/// certificate of `authorities`, if given, and serving one that presents
+/// first its own, and whose private key is `key`. It asks a client for a
+/// certificate of `authorities`, if given, and serves one that presents
 /// none.
 ///
 /// # Errors
@@ -191,8 +192,8 @@ pub fn server_config(
     Ok(Arc::new(config.with_single_cert(chain, key)?))
 }
 
-/// \[EXTENSION\] The configuration of a replica's listener (RULES.md D57):
-/// presenting `chain` and `key`, and taking only a peer presenting a
+/// \[EXTENSION\] The configuration of a replica's listener (RULES.md D57).
+/// It presents `chain` and `key`, and takes only a peer presenting a
 /// certificate `authorities` verify, so every frame comes from a member.
 ///
 /// # Errors
@@ -211,8 +212,8 @@ pub fn mutual_config(
 }
 
 /// \[EXTENSION\] The configuration a replica connects to another with
-/// (RULES.md D57): trusting `authorities`, and presenting `chain` and
-/// `key`, so the other takes it as a member.
+/// (RULES.md D57). It trusts `authorities`, and presents `chain` and `key`,
+/// so the other takes it as a member.
 ///
 /// # Errors
 ///
@@ -229,7 +230,7 @@ pub fn presenting_config(
 }
 
 /// \[EXTENSION\] The certificate chain of the PEM file `chain` and the
-/// private key of the PEM file `key`: a replica's identity (RULES.md D57).
+/// private key of the PEM file `key`, a replica's identity (RULES.md D57).
 ///
 /// # Errors
 ///
@@ -241,8 +242,8 @@ pub fn identity(chain: &str, key: &str) -> io::Result<(Vec<CertificateDer<'stati
     Ok((chain, private))
 }
 
-/// \[EXTENSION\] The authorities of the PEM file `path`, named: one
-/// certificate at least.
+/// \[EXTENSION\] The authorities of the PEM file `path`, which must be
+/// named and hold one certificate at least.
 ///
 /// # Errors
 ///
@@ -256,7 +257,7 @@ fn invalid(what: &str, e: impl std::fmt::Display) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, format!("{what}: {e}"))
 }
 
-/// The certificates of the PEM file `path`: one at least.
+/// The certificates of the PEM file `path`, one at least.
 fn certificates(path: &str) -> io::Result<Vec<CertificateDer<'static>>> {
     let found = CertificateDer::pem_file_iter(Path::new(path)).map_err(|e| invalid(path, e))?;
     let found = found.collect::<Result<Vec<_>, _>>().map_err(|e| invalid(path, e))?;
@@ -308,10 +309,10 @@ fn noted(db: &Database, files: &Files) -> io::Result<Vec<Noted>> {
 }
 
 impl Tls {
-    /// TLS by `config`, which presents `certificate`, its chain's first,
-    /// as `server_config` makes it of that chain; `required` if a client in
-    /// the clear is refused. The certificate's channel binding is offered
-    /// to SCRAM-SHA-256-PLUS.
+    /// TLS by `config`, which presents `certificate`, its chain's first, as
+    /// `server_config` makes it of that chain. It is `required` if a client
+    /// in the clear is refused. The certificate's channel binding is
+    /// offered to SCRAM-SHA-256-PLUS.
     pub fn new(config: Arc<ServerConfig>, certificate: &CertificateDer<'_>, required: bool) -> Tls {
         Tls::offering(Offered::of(config, certificate), required)
     }
@@ -332,8 +333,9 @@ impl Tls {
         Ok(Tls::offering(load(files)?, required))
     }
 
-    /// It, its files as `db`'s settings name them, shown among `db`'s
-    /// files, taken again when the settings change or `reload` asks.
+    /// It, with its files as `db`'s settings name them, shown among `db`'s
+    /// files. They are taken again when the settings change or `reload`
+    /// asks.
     ///
     /// # Errors
     ///
@@ -344,10 +346,10 @@ impl Tls {
         Ok(Tls { notes: Mutex::new(notes), source: Some(Source { db: db.clone(), tried: Mutex::new(files) }), ..self })
     }
 
-    /// Takes its files again, as its database's settings name them, for
-    /// the connections after; told either way, and, failing, keeping those
-    /// it had. Whether it took them; false of a TLS not of a database's
-    /// settings.
+    /// Takes its files again, as its database's settings name them, for the
+    /// connections after. It is told either way, and keeps those it had if
+    /// it fails. It returns whether it took them, and false for a TLS not
+    /// of a database's settings.
     pub fn reload(&self) -> bool {
         let Some(source) = &self.source else { return false };
         let files = Files::of(&source.db);
@@ -381,8 +383,8 @@ impl Tls {
         self.required
     }
 
-    /// `transport`, secured by TLS if its client begins a handshake, else
-    /// as it is; the byte read to tell is read again.
+    /// `transport`, secured by TLS if its client begins a handshake, else as
+    /// it is. The byte read to tell is read again.
     ///
     /// # Errors
     ///
@@ -394,8 +396,9 @@ impl Tls {
             return Ok(Secured::Plain(Box::new(prefixed)));
         }
         self.refresh();
-        // The configuration and its binding at once: a reload after leaves
-        // this connection both of the certificate it was presented.
+        // The configuration and its binding are taken at once, so a reload
+        // after leaves this connection both of the certificate it was
+        // presented.
         let offered = Arc::clone(&*whole(self.offered.read()));
         let acceptor = TlsAcceptor::from(Arc::clone(&offered.config));
         let secured = acceptor.accept(prefixed).await?;
@@ -426,8 +429,7 @@ impl Transport for Prefixed {
     }
 }
 
-/// The TLS state is the runtime's: a thread cannot read or write through
-/// it itself.
+/// The byte put back is read first, then the stream's own.
 impl AsyncRead for Prefixed {
     fn poll_read(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<io::Result<()>> {
         if buf.remaining() > 0
