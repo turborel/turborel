@@ -316,13 +316,16 @@ impl XmlValue {
 
     /// \[DESIGN\] The octets that stand for it where a value has a key of
     /// its identity, which no XML value has in SQL [§10.9 SR1]. They are
-    /// its stored form, if it is held, or stored in its row.
+    /// its stored form however it is held, so one value held as its
+    /// sequence, as text, or stored in its row or out of it has one key. A
+    /// stored form that cannot be read gives none, and a text that does not
+    /// parse its own octets, as neither has a stored form to give.
     #[must_use]
     pub fn octets(&self) -> Vec<u8> {
         match &self.0 {
             Form::Held(sequence) => xml::encode(sequence),
-            Form::Stored(lob) => lob.inline().map(<[u8]>::to_vec).unwrap_or_default(),
-            Form::Text(text) => text.as_bytes().to_vec(),
+            Form::Stored(lob) => lob.inline().map(<[u8]>::to_vec).or_else(|| read_whole(lob)).unwrap_or_default(),
+            Form::Text(text) => self.sequence().map_or_else(|_| text.as_bytes().to_vec(), |sequence| xml::encode(&sequence)),
         }
     }
 
@@ -352,6 +355,12 @@ impl XmlValue {
             Form::Held(_) | Form::Text(_) => None,
         }
     }
+}
+
+/// The stored form `lob` holds out of row, read whole if it is at most
+/// `MAX_STORED` octets and can be read.
+fn read_whole(lob: &Lob) -> Option<Vec<u8>> {
+    lob.bounded(u64::try_from(MAX_STORED).unwrap_or(u64::MAX)).ok().flatten()
 }
 
 impl super::DataType {
@@ -414,6 +423,13 @@ mod tests {
         XmlValue::of(Sequence::document(xml::parse("<a/>", Syntax::Content, Whitespace::Preserve).unwrap()))
     }
 
+    /// A stored form held in two parts, so out of row and read only whole.
+    fn out_of_row(bytes: &[u8]) -> XmlValue {
+        let (head, tail) = bytes.split_at(1);
+        let part = |b: &[u8]| crate::value::lob::Part::Inline(Arc::from(b), u64::try_from(b.len()).unwrap());
+        XmlValue::stored(Lob::of_parts(LobKind::Binary, vec![part(head), part(tail)]))
+    }
+
     /// Verifies: [ISO/IEC 9075-14:2006 draft §4.2.3] [DESIGN] a value held
     /// stored counts as annotated only if each of its elements is, as a
     /// validation leaves it. It is a regression test, as an untyped value
@@ -431,5 +447,19 @@ mod tests {
         let typed = XmlValue::of(Sequence::new(vec![Item::Node(node)]));
         assert!(typed.annotated().unwrap());
         assert!(XmlValue::stored(typed.lob().unwrap()).annotated().unwrap());
+    }
+
+    /// Verifies: [ISO/IEC 9075-14:2006 draft §10.9 SR1] [DESIGN] one value
+    /// has one identity key however it is held, its stored form. It is a
+    /// regression test, as a value stored out of row once had none, so any
+    /// two such shared one, and a value held as text had its text.
+    #[test]
+    fn one_value_has_one_identity_key_in_every_form() {
+        let key = untyped().octets();
+        assert_eq!(XmlValue::serialized("<a/>").octets(), key);
+        assert_eq!(XmlValue::stored(Lob::of_octets(&key)).octets(), key);
+        assert_eq!(out_of_row(&key).octets(), key);
+        let other = XmlValue::serialized("<b/>").octets();
+        assert_ne!(out_of_row(&other).octets(), key);
     }
 }
