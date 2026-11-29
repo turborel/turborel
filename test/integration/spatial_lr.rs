@@ -230,7 +230,7 @@ fn catalog_survives_recovery() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.1.1, §15.3.1,
-/// §15.5.1 Definitional Rules, §20.5, Annex A.1] the limits of linear
+/// §15.5.1 Definitional Rules, §15.10.1, §20.5, Annex A.1] the limits of linear
 /// referencing are reported as ST_SIZINGS rows; a name of more characters
 /// than its limit is refused as it is assigned to the parameter (22001).
 #[test]
@@ -268,6 +268,10 @@ fn sizings_are_the_limits_enforced() {
     let edge =
         "NEW ST_LRDIRECTEDEDGE(3, 1, ST_LRMEASURE(0), CAST(NULL AS VARCHAR(8)), CAST(NULL AS ST_STARTVALUE ARRAY[2]), 'G', 'topo', 5)";
     assert_eq!(state(&a, &format!("SELECT {edge}.ST_TOPOORNETNAME('{}') FROM D", "t".repeat(129))), "22001");
+    // Regression test: a referent's type took 128 characters, where
+    // §15.10.1 declares CHARACTER VARYING(30).
+    assert_eq!(rows(&a, &format!("SELECT ST_REFERENT('r', '{}').ST_REFERENTTYPE() FROM D", "p".repeat(30))).unwrap(), ["p".repeat(30)]);
+    assert_eq!(state(&a, &format!("SELECT ST_REFERENT('r', '{}') FROM D", "p".repeat(31))), "22001");
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.6.8, RULES.md

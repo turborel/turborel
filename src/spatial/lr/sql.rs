@@ -41,8 +41,11 @@ pub const UNIT_LENGTH: u32 = 64;
 /// ST_MaxConstraintLength [§15.1.1 DR5].
 pub const CONSTRAINT_LENGTH: u32 = 256;
 /// The length of ST_LRMType and ST_LEType, CHARACTER VARYING(128)
-/// [§15.1.1], and of a referent's type.
+/// [§15.1.1].
 pub const TYPE_LENGTH: u32 = 128;
+/// The length of a referent's type, ST_PrivateReferentType CHARACTER
+/// VARYING(30) [§15.10.1].
+pub const REFERENT_TYPE_LENGTH: u32 = 30;
 /// ST_MaxFeatureIDLength [§15.3.1 DR4].
 pub const FEATURE_ID_LENGTH: u32 = 128;
 /// ST_MaxReferentNameLength [§15.10.1 DR1], the length of a referent's

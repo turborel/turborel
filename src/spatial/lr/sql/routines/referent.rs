@@ -8,7 +8,7 @@
 
 use super::super::args::{Args, P, geom_out, lr_out, or_null, text, vectors_out};
 use super::super::routine::{Routine, called, null_call};
-use super::super::{DESCRIPTION_LENGTH, NAME_LENGTH, TYPE_LENGTH};
+use super::super::{DESCRIPTION_LENGTH, NAME_LENGTH, REFERENT_TYPE_LENGTH};
 use super::{LATERAL, MEASURE, POSITION, REFERENT, VECTOR, VERTICAL};
 use crate::error::Result;
 use crate::geometry::model::Kind as GeomKind;
@@ -16,7 +16,7 @@ use crate::spatial::lr::{LatOffsetExp, LrValue, Referent, VectorOffsetExp, VerOf
 use crate::value::Value;
 
 const NAME: P = P::Text(NAME_LENGTH);
-const KIND: P = P::Text(TYPE_LENGTH);
+const KIND: P = P::Text(REFERENT_TYPE_LENGTH);
 const POINT: P = P::Geo(GeomKind::Point);
 const GEOMETRY: P = P::Geo(GeomKind::Geometry);
 const DESCRIPTION: P = P::Text(DESCRIPTION_LENGTH);
