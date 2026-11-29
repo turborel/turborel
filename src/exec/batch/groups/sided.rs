@@ -8,7 +8,7 @@
 
 use super::super::{Kept, Read, lanes};
 use super::coded::{Memo, grouped};
-use super::morsel::hashed;
+use super::morsel::{hashed, ran_by};
 use crate::error::Result;
 use crate::exec::Runner;
 use crate::exec::table::{GroupTable, Seed};
@@ -38,7 +38,12 @@ pub(in crate::exec) fn side_groups(
     for (batch, rows) in held {
         let rows = rows.as_ref().map(Sel::as_slice);
         let at = (batch, read.groups.as_slice(), rows);
-        if !grouped((&mut table, &mut memo), at, (first, seed, runner.kernels()), &mut hashes) {
+        let coded = grouped((&mut table, &mut memo), at, (first, seed, runner.kernels()), &mut hashes);
+        // Of a key stored as runs, each run fed whole (RULES.md D1438).
+        if !coded && ran_by(&mut table, at, (&read.taken, (first, seed, runner)), &mut hashes)? {
+            continue;
+        }
+        if !coded {
             hashed(&mut table, at, (first, seed, runner), &mut hashes);
         }
         let fed = lanes(&read.taken, batch, rows);

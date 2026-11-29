@@ -26,6 +26,7 @@ mod best;
 mod few;
 mod merged;
 mod quiet;
+mod ran;
 mod stated;
 mod totals;
 mod written;
@@ -33,6 +34,7 @@ mod written;
 use super::super::Pending;
 use super::{Boxed, columns_of};
 pub(in crate::exec) use best::Best;
+pub(in crate::exec) use ran::{Ran, ran};
 use totals::Totals;
 
 /// Exact states: of which function, each group's total (of SUM and AVG)

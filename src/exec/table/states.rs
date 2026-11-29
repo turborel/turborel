@@ -39,7 +39,7 @@ use super::Pending;
 pub(super) use boxed::Boxed;
 pub(in crate::exec) use carried::Carried;
 pub(super) use parts::merge_column;
-pub(in crate::exec) use typed::Typed;
+pub(in crate::exec) use typed::{Ran, Typed, ran};
 
 /// \[DESIGN\] The bytes an accumulator a group holds, near enough: as
 /// `exec/group.rs` counts a set function's state.
@@ -143,6 +143,29 @@ impl States {
     /// null was passed over; none, nothing made, of states that are fed.
     pub(super) fn set_apart(&mut self, take: &Taken, held: &[(Batch, Option<Sel>)], sources: &[(u32, u32)]) -> Option<bool> {
         if let States::Typed(typed) = self { typed.set_apart(take, held, sources) } else { None }
+    }
+
+    /// \[DESIGN\] (RULES.md D1438) Whether its column takes runs of
+    /// `batch`'s rows of one group each as `take` says
+    /// (`Typed::takes_runs`).
+    pub(super) fn takes_runs(&self, at: (&Batch, &Taken)) -> bool {
+        match self {
+            States::Typed(typed) | States::Part(typed) => typed.takes_runs(at),
+            States::Carried(_) | States::Boxed(_) => false,
+        }
+    }
+
+    /// \[DESIGN\] (RULES.md D1438) Feeds each of `runs` of `batch`'s rows
+    /// to its group as `take` says, if its column takes them so.
+    ///
+    /// # Errors
+    ///
+    /// A sum past 128 bits.
+    pub(super) fn feed_runs(&mut self, runs: &[Ran], at: (&Batch, &Taken), runner: &Runner) -> Result<()> {
+        match self.column_mut() {
+            Some(typed) => typed.feed_runs(runs, at, runner),
+            None => Ok(()),
+        }
     }
 
     /// Adds a group's, fed nothing.
