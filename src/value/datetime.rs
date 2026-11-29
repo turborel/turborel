@@ -1,16 +1,16 @@
-//! [ISO/IEC 9075:1992 §4.5.1] A datetime's value: a date, a time, or a
-//! timestamp, of the Gregorian calendar, years 0001 to 9999 [§6.1 Table
-//! 10], seconds to the microsecond.
+//! [ISO/IEC 9075:1992 §4.5.1] A datetime's value. It is a date, a time or
+//! a timestamp of the Gregorian calendar, of years 0001 to 9999 [§6.1
+//! Table 10], with seconds to the microsecond.
 //!
 //! A time or timestamp is kept in UTC [§4.5.1], with a time zone
-//! displacement: its own, of a type WITH TIME ZONE; else the SQL-session's,
-//! implied [§6.1 GR5], which the value carries only as it is shown. A date
-//! has none. So two values of one instant compare equal whatever their
-//! displacements.
+//! displacement. Of a type WITH TIME ZONE the displacement is its own.
+//! Else it is the SQL-session's, implied [§6.1 GR5], which the value
+//! carries only as it is shown. A date has none. So two values of one
+//! instant compare equal whatever their displacements.
 //!
-//! `utc` is microseconds: of a timestamp, from 0001-01-01 00:00:00 UTC; of a
-//! time, from midnight UTC, within a day; of a date, its midnight's, from
-//! 0001-01-01.
+//! `utc` counts microseconds. Of a timestamp it counts from 0001-01-01
+//! 00:00:00 UTC. Of a time it counts from midnight UTC, within a day. Of a
+//! date it is its midnight's, from 0001-01-01.
 
 use std::cell::Cell;
 use std::cmp::Ordering;
@@ -23,16 +23,17 @@ pub const MICROS_PER_MINUTE: i64 = 60 * MICROS_PER_SECOND;
 /// Microseconds in a day.
 pub const MICROS_PER_DAY: i64 = 24 * 60 * MICROS_PER_MINUTE;
 /// [ISO/IEC 9075:1992 §6.1 SR26] The greatest `<time fractional seconds
-/// precision>`, implementation-defined, at least 6: microseconds.
+/// precision>`, implementation-defined and at least 6, so microseconds.
 pub const MAX_TIME_PRECISION: u32 = 6;
 /// [ISO/IEC 9075-2:2023 §4.7.2, §6.1 Table 13] The least time zone
-/// displacement, implementation-defined (IL061), not greater than -12:00:
-/// -12:59, in minutes, as SQL-92 has it [ISO/IEC 9075:1992 §5.3 SR25].
+/// displacement, implementation-defined (IL061) and not greater than
+/// -12:00. It is -12:59, in minutes, as SQL-92 has it [ISO/IEC 9075:1992
+/// §5.3 SR25].
 pub const MIN_DISPLACEMENT: i16 = -(12 * 60 + 59);
-/// [ISO/IEC 9075-2:2023 §4.7.2, §6.1 Table 13] The greatest,
-/// implementation-defined (IL062), not less than +14:00: +14:00, the
-/// easternmost zone in use. SQL-92's +13:00 [ISO/IEC 9075:1992 §5.3 SR25]
-/// gives way to it (RULES.md D32).
+/// [ISO/IEC 9075-2:2023 §4.7.2, §6.1 Table 13] The greatest time zone
+/// displacement, implementation-defined (IL062) and not less than +14:00.
+/// It is +14:00, the easternmost zone in use. SQL-92's +13:00 [ISO/IEC
+/// 9075:1992 §5.3 SR25] gives way to it (RULES.md D32).
 pub const MAX_DISPLACEMENT: i16 = 14 * 60;
 /// Days from 0001-01-01 to 1970-01-01.
 const UNIX_EPOCH_DAYS: i64 = 719_162;
@@ -43,10 +44,10 @@ pub const LAST_INSTANT: i64 = (LAST_DAY + 1) * MICROS_PER_DAY - 1;
 /// The microseconds from 0001-01-01 to 9999-12-31.
 pub const LAST_DATE: i64 = LAST_DAY * MICROS_PER_DAY;
 
-/// What the SQL-session gives a statement's datetimes: the instant it
-/// runs at, as a timestamp's `utc` [ISO/IEC 9075:1992 §6.8 GR3], and its
-/// time zone displacement, in minutes [§4.5.1]. By default, 0001-01-01 in
-/// UTC.
+/// What the SQL-session gives a statement's datetimes. It is the instant
+/// the statement runs at, as a timestamp's `utc` [ISO/IEC 9075:1992 §6.8
+/// GR3], and the session's time zone displacement in minutes [§4.5.1]. By
+/// default it is 0001-01-01 in UTC.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Now {
     /// The instant.
@@ -57,18 +58,18 @@ pub struct Now {
 
 impl Now {
     /// Its instant as a TIMESTAMP WITH TIME ZONE of the most precision, in
-    /// its displacement: the value of the slot a statement kept reads it
-    /// from (RULES.md D613).
+    /// its displacement. It is the value of the slot a kept statement reads
+    /// it from (RULES.md D613).
     pub fn timestamp(self) -> Datetime {
         let precision = u8::try_from(MAX_TIME_PRECISION).unwrap_or(u8::MAX);
         Datetime { moment: Moment::Timestamp, utc: self.utc, zone: self.zone, zoned: true, precision }
     }
 }
 
-/// \[DESIGN\] `Now` as a statement is bound with it: reading its instant
-/// notes, where a note is asked for, that the binding holds the instant, so
-/// a plan made of it is not kept for another execution (RULES.md D45). Its
-/// displacement is read freely: what keeps a plan compares it.
+/// \[DESIGN\] `Now` as a statement is bound with it. Reading its instant
+/// notes, where a note is asked for, that the binding holds the instant,
+/// so a plan made of it is not kept for another execution (RULES.md D45).
+/// Its displacement is read freely, because what keeps a plan compares it.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Clocked<'a> {
     now: Now,
@@ -87,7 +88,7 @@ impl<'a> Clocked<'a> {
         self.now
     }
 
-    /// Notes the instant read: of a value made of it elsewhere, as a
+    /// Notes the instant read, for a value made of it elsewhere, such as a
     /// column's default.
     pub fn note(self) {
         if let Some(read) = self.read {
@@ -112,7 +113,7 @@ impl From<Now> for Clocked<'_> {
     }
 }
 
-/// Which datetime type a value is of [ISO/IEC 9075:1992 §4.5.1]: which
+/// Which datetime type a value is of [ISO/IEC 9075:1992 §4.5.1], so which
 /// fields it has.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Moment {
@@ -131,8 +132,8 @@ pub struct Datetime {
     pub moment: Moment,
     /// Microseconds in UTC, as the module's documentation says.
     pub utc: i64,
-    /// Its time zone displacement in minutes: its own if `zoned`, else the
-    /// one it is shown in.
+    /// Its time zone displacement in minutes. It is its own if `zoned`,
+    /// else the one it is shown in.
     pub zone: i16,
     /// Whether it is of a type WITH TIME ZONE.
     pub zoned: bool,
@@ -140,8 +141,8 @@ pub struct Datetime {
     pub precision: u8,
 }
 
-/// The fields of a datetime as written: its local microseconds, as `utc`
-/// holds them, and its time zone displacement, if written.
+/// The fields of a datetime as written. They are its local microseconds,
+/// as `utc` holds them, and its time zone displacement, if written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Written {
     /// Which fields.
@@ -218,8 +219,8 @@ fn digits(text: &[u8], at: usize, count: usize) -> Option<i64> {
     part.iter().try_fold(0_i64, |n, &b| b.is_ascii_digit().then(|| n.saturating_mul(10).saturating_add(i64::from(b.saturating_sub(b'0')))))
 }
 
-/// [ISO/IEC 9075:1992 §5.3] `<date value>`, YYYY-MM-DD [SR21, SR22], at
-/// the start of `text`: its days from 0001-01-01.
+/// [ISO/IEC 9075:1992 §5.3] The days from 0001-01-01 of the `<date
+/// value>`, YYYY-MM-DD [SR21, SR22], at the start of `text`.
 fn date_value(text: &[u8]) -> Option<i64> {
     let (year, month, day) = (digits(text, 0, 4)?, digits(text, 5, 2)?, digits(text, 8, 2)?);
     let dashes = text.get(4) == Some(&b'-') && text.get(7) == Some(&b'-');
@@ -227,10 +228,10 @@ fn date_value(text: &[u8]) -> Option<i64> {
     valid.then(|| days_from_civil(year, month, day))
 }
 
-/// [ISO/IEC 9075:1992 §5.3] `<time value>`, HH:MM:SS\[.F...\], then an
-/// optional `<time zone interval>`, ±HH:MM, all of `text`: its
-/// microseconds, its displacement and its fraction's digits. Seconds run
-/// to 59: no leap second is taken.
+/// [ISO/IEC 9075:1992 §5.3] The microseconds, displacement and fraction
+/// digits of `text`, all of it a `<time value>`, HH:MM:SS\[.F...\], then
+/// an optional `<time zone interval>`, ±HH:MM. Seconds run to 59, so no
+/// leap second is taken.
 fn time_value(text: &[u8]) -> Option<(i64, Option<i16>, u32)> {
     let (hour, minute, second) = (digits(text, 0, 2)?, digits(text, 3, 2)?, digits(text, 6, 2)?);
     if text.get(2) != Some(&b':') || text.get(5) != Some(&b':') || hour > 23 || minute > 59 || second > 59 {
@@ -253,9 +254,9 @@ fn time_value(text: &[u8]) -> Option<(i64, Option<i16>, u32)> {
     Some((seconds.saturating_mul(MICROS_PER_SECOND).saturating_add(micros), zone, precision))
 }
 
-/// [ISO/IEC 9075:1992 §5.3] `<time zone interval>`, ±HH:MM, all of
-/// `text`, from `MIN_DISPLACEMENT` to `MAX_DISPLACEMENT` [ISO/IEC
-/// 9075-2:2023 §5.3 SR43]: in minutes.
+/// [ISO/IEC 9075:1992 §5.3] The minutes of `text`, all of it a `<time
+/// zone interval>`, ±HH:MM, from `MIN_DISPLACEMENT` to `MAX_DISPLACEMENT`
+/// [ISO/IEC 9075-2:2023 §5.3 SR43].
 fn displacement(text: &[u8]) -> Option<i16> {
     let negative = match text.first()? {
         b'+' => false,
@@ -278,15 +279,15 @@ pub fn parse_displacement(text: &str) -> Option<i16> {
 }
 
 /// The range of time zone displacements in words, `from -12:59 to
-/// +14:00`, as a message tells it: made of the bounds, so it never
+/// +14:00`, as a message tells it. It is made of the bounds, so it never
 /// disagrees with them.
 pub fn displacement_range() -> String {
     format!("from {} to {}", Datetime::displacement_text(MIN_DISPLACEMENT), Datetime::displacement_text(MAX_DISPLACEMENT))
 }
 
 /// [ISO/IEC 9075:1992 §5.3] The fields `text` writes, the body of a
-/// literal of `moment`: a `<date string>`'s, a `<time string>`'s or a
-/// `<timestamp string>`'s, without its quotes; none if it writes no valid
+/// literal of `moment`. It is a `<date string>`, a `<time string>` or a
+/// `<timestamp string>` without its quotes. None if it writes no valid
 /// datetime [SR21, SR22; ISO/IEC 9075-2:2023 §5.3 SR43].
 pub fn parse(moment: Moment, text: &str) -> Option<Written> {
     let bytes = text.as_bytes();
@@ -319,7 +320,7 @@ impl Datetime {
         Datetime { moment, utc, zone: if moment == Moment::Date { 0 } else { zone }, zoned, precision }
     }
 
-    /// Its local microseconds: `utc` in its displacement.
+    /// Its local microseconds, `utc` in its displacement.
     pub fn local(&self) -> i64 {
         let local = self.utc.saturating_add(i64::from(self.zone).saturating_mul(MICROS_PER_MINUTE));
         if self.moment == Moment::Time { floor_rem(local, MICROS_PER_DAY) } else { local }
@@ -340,9 +341,9 @@ impl Datetime {
         Datetime { utc, precision: u8::try_from(precision.min(MAX_TIME_PRECISION)).unwrap_or(0), ..*self }
     }
 
-    /// The value of `field` of it, as shown: YEAR, MONTH, DAY, HOUR or
-    /// MINUTE a whole number, SECOND in microseconds [ISO/IEC 9075:1992
-    /// §6.6 GR3a i]; none if it has no such field.
+    /// The value of `field` of it, as shown. YEAR, MONTH, DAY, HOUR and
+    /// MINUTE are whole numbers, and SECOND is in microseconds [ISO/IEC
+    /// 9075:1992 §6.6 GR3a i]. None if it has no such field.
     pub fn field(&self, field: Field) -> Option<i64> {
         let local = self.local();
         let (date, time) = (floor_div(local, MICROS_PER_DAY), floor_rem(local, MICROS_PER_DAY));
@@ -359,17 +360,17 @@ impl Datetime {
         }
     }
 
-    /// The date it falls on, as shown: its local days from 0001-01-01.
+    /// The date it falls on, as shown, in local days from 0001-01-01.
     pub fn days(&self) -> i64 {
         floor_div(self.local(), MICROS_PER_DAY)
     }
 
-    /// The time of day it is, as shown: local microseconds from midnight.
+    /// The time of day it is, as shown, in local microseconds from midnight.
     pub fn time_of_day(&self) -> i64 {
         floor_rem(self.local(), MICROS_PER_DAY)
     }
 
-    /// The SQL key word of its type: DATE, TIME or TIMESTAMP.
+    /// The SQL key word of its type, DATE, TIME or TIMESTAMP.
     pub fn key_word(&self) -> &'static str {
         match self.moment {
             Moment::Date => "DATE",
@@ -378,8 +379,8 @@ impl Datetime {
         }
     }
 
-    /// [ISO/IEC 9075:1992 §8.2 GR5] Its order against `other`'s, of the
-    /// same fields: of their instants in UTC.
+    /// [ISO/IEC 9075:1992 §8.2 GR5] Its order against `other`, of the same
+    /// fields, as their instants in UTC order.
     pub fn compare(&self, other: &Datetime) -> Option<Ordering> {
         (self.moment == other.moment).then(|| self.utc.cmp(&other.utc))
     }
@@ -409,9 +410,9 @@ pub enum Field {
 }
 
 /// [ISO/IEC 9075:1992 §6.10 GR5e] Its shortest literal's string, the
-/// fields as shown: YYYY-MM-DD, HH:MM:SS with as many digits of the
-/// fraction as its precision, and its displacement if of a type WITH TIME
-/// ZONE.
+/// fields as shown. They are YYYY-MM-DD, HH:MM:SS with as many digits of
+/// the fraction as its precision, and its displacement if of a type WITH
+/// TIME ZONE.
 impl fmt::Display for Datetime {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (year, month, day) = civil_from_days(self.days());
@@ -440,8 +441,8 @@ impl fmt::Display for Datetime {
 }
 
 /// [ISO/IEC 9075:1992 §4.5.1, §6.1 GR5] Each time and timestamp of a type
-/// without time zone in `row`, as a value retrieved shows it: in the
-/// SQL-session's displacement, `zone`.
+/// without time zone in `row`, as a value retrieved shows it, in the
+/// SQL-session's displacement `zone`.
 pub fn show_in(row: &mut [crate::value::Value], zone: i16) {
     for v in row {
         if let crate::value::Value::Datetime(d) = v
@@ -454,7 +455,7 @@ pub fn show_in(row: &mut [crate::value::Value], zone: i16) {
 }
 
 /// The instant `unix_micros`, microseconds from 1970-01-01 00:00:00 UTC,
-/// as a timestamp's `utc`: from 0001-01-01.
+/// as a timestamp's `utc`, which counts from 0001-01-01.
 pub fn utc_of_unix(unix_micros: i64) -> i64 {
     unix_micros.saturating_add(UNIX_EPOCH_DAYS.saturating_mul(MICROS_PER_DAY))
 }
