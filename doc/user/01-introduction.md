@@ -6,16 +6,16 @@
 
 Turborel (TUR-boh-rel) is a relational database system. It keeps data in
 tables, of rows and columns, and answers questions of them asked in SQL.
-It keeps the data safe: a change committed survives a crash, and many
+It keeps the data safe. A change committed survives a crash, and many
 users may read and change it at once, each seeing it as if alone.
 
 It runs as a server, `turboreld`, that many clients connect to at once,
-or as a library a program embeds. This guide is of SQL, and the same
-for both; the [Operator's Guide](../operator/README.md) is of running
-the server, and the [Client Reference](../client/README.md) of the
-programs that connect to it.
+or as a library a program embeds. This guide is of SQL, which is the
+same for both. The [Operator's Guide](../operator/README.md) is of
+running the server, and the [Client Reference](../client/README.md) is
+of the programs that connect to it.
 
-Turborel is in alpha: its SQL, its programs and its files may change in
+Turborel is in alpha. Its SQL, its programs and its files may change in
 any release until 1.0.0 ([Versions](../appendix/f-versions.md)).
 
 ## The SQL it speaks
@@ -34,9 +34,11 @@ sets other than SQL_TEXT, it refuses, saying so.
 
 [Getting Started](02-getting-started.md) connects, makes a table and
 queries it. [Concepts](03-concepts.md) gives the ideas the rest rests
-on: schemas, tables, privileges. Then a chapter each of querying,
-changing data, transactions, constraints, dates and times, temporary
-tables, and errors. Each chapter shows SQL as typed to the client, and
-what it gives back; the [SQL Reference](../sql/README.md) gives each
-statement whole. Text searched by its words, and shapes on a map, have
-guides of their own in [Specialized Data](../data/README.md).
+on, which are schemas, tables and privileges. Then comes a chapter each
+of querying, changing data, transactions, constraints, dates and times,
+temporary tables, errors, and debugging routines.
+
+Each chapter shows SQL as typed to the client, and what it gives back.
+The [SQL Reference](../sql/README.md) gives each statement whole. Text
+searched by its words, shapes on a map, JSON, vectors, XML and graphs
+have guides of their own in [Specialized Data](../data/README.md).
