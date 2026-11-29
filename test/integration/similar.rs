@@ -38,12 +38,17 @@ fn similar_under_a_collation_8_6() {
     let db = setup();
     let s = db.session("APP");
     assert_eq!(rows(&s, "VALUES ('ab  ' SIMILAR TO 'ab', 'ab' SIMILAR TO 'ab   ')"), expected(&["TRUE,TRUE"]));
-    exec(&s, "CREATE COLLATION BYTES FOR SQL_TEXT FROM UCS_BASIC NO PAD").unwrap();
-    exec(&s, "CREATE TABLE TIGHT (K INTEGER, S VARCHAR(8) COLLATE BYTES)").unwrap();
-    exec(&s, "INSERT INTO TIGHT VALUES (1, 'ab  '), (2, 'ab')").unwrap();
+    db.schema(
+        "CREATE SCHEMA AUTHORIZATION A
+           CREATE COLLATION BYTES FOR SQL_TEXT FROM UCS_BASIC NO PAD
+           CREATE TABLE TIGHT (K INTEGER, S VARCHAR(8) COLLATE A.BYTES)",
+    )
+    .unwrap();
+    let a = db.session("A");
+    exec(&a, "INSERT INTO TIGHT VALUES (1, 'ab  '), (2, 'ab')").unwrap();
     let q = "SELECT K FROM TIGHT WHERE S SIMILAR TO 'ab'";
-    assert_eq!(fetched(&s, q).map_err(|e| e.to_string()), Ok(1));
-    assert_eq!(rows(&s, q), expected(&["2"]));
+    assert_eq!(fetched(&a, q).map_err(|e| e.to_string()), Ok(1));
+    assert_eq!(rows(&a, q), expected(&["2"]));
     assert_eq!(rows(&s, "SELECT ID FROM T WHERE NAME SIMILAR TO 'ANN' OR NAME SIMILAR TO 'BOB {2}' ORDER BY ID"), expected(&["1", "2"]));
     let q = "SELECT C SIMILAR TO 'ab', C SIMILAR TO 'ab {4}', C SIMILAR TO 'b%' FROM (VALUES (CAST('ab  ' AS CLOB))) AS V (C)";
     assert_eq!(rows(&s, q), expected(&["TRUE,TRUE,FALSE"]));
@@ -110,7 +115,7 @@ fn case_when_similar_and_normalized_6_12() {
     assert_eq!(rows(&s, q), expected(&["1,a   ", "2,b   ", "3,none"]));
     let q = "SELECT CASE W WHEN IS NFC NORMALIZED THEN 'nfc' WHEN IS NOT NFKD NORMALIZED THEN 'no' WHEN IS NORMALIZED THEN 'never' \
              ELSE 'nfd' END FROM (VALUES ('é'), ('e\u{301}'), ('\u{FB01}')) AS V (W) ORDER BY 1";
-    assert_eq!(rows(&s, q), expected(&["nfc", "nfc", "nfd"]));
+    assert_eq!(rows(&s, q), expected(&["nfc  ", "nfc  ", "nfd  "]));
     exec(&s, "CREATE TABLE WORDS (SIMILAR INTEGER, NORMALIZED INTEGER)").unwrap();
     exec(&s, "INSERT INTO WORDS VALUES (1, 2)").unwrap();
     let q = "SELECT CASE 2 WHEN SIMILAR THEN 'similar' WHEN NORMALIZED THEN 'normalized' END FROM WORDS";

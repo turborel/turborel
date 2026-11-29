@@ -183,7 +183,7 @@ operand is null.
 
 ```sql
 SELECT ID FROM STAFF WHERE NAME SIMILAR TO '(Ada|Grace)' ORDER BY ID;
-SELECT ID FROM STAFF WHERE NAME SIMILAR TO '[A-E]%[^r]' ORDER BY ID;
+SELECT ID FROM STAFF WHERE NAME SIMILAR TO '[A-E]%[^e]a' ORDER BY ID;
 SELECT ID FROM STAFF WHERE DEPT NOT SIMILAR TO 'E{1}N_';
 SELECT ID FROM STAFF WHERE NAME SIMILAR TO 'a{0}';
 ```
@@ -209,7 +209,9 @@ turborel: SQLCODE -301 (SQLSTATE 2201B): the pattern of SIMILAR is not a regular
 A string is similar to a pattern if it equals one of the pattern's
 strings under its collation. Under one of PAD SPACE, the default's,
 spaces at the end count for nothing, so `'ab  '` is similar to `'ab'`
-and `'ab'` to `'ab  '`, and a CHAR column's padding matches. Under
+and `'ab'` to `'ab  '`, and a CHAR column's padding matches. So too
+`'Edsger'` is similar to `'%[^r]'`, as `'Edsger '` is one of its
+strings and equals `'Edsger'`. Under
 UCS_BASIC or SQL_TEXT of NO PAD they count. A range of a bracket is of
 the characters whose code points lie between its ends, so SIMILAR is
 refused under any other collation (SQLCODE -103). A pattern that is no
