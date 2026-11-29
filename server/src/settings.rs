@@ -46,9 +46,9 @@ pub const TRUST_LOCAL: &str = "SERVER.TRUST_LOCAL";
 /// The PBKDF2 iterations of a password's verifier made from the server's
 /// start on.
 pub const PASSWORD_ITERATIONS: &str = "SERVER.PASSWORD_ITERATIONS";
-/// \[DESIGN\] The default of `PASSWORD_ITERATIONS`, OWASP's least for
-/// PBKDF2-HMAC-SHA256.
-pub const DEFAULT_PASSWORD_ITERATIONS: NonZeroU32 = NonZeroU32::new(600_000).unwrap();
+/// \[DESIGN\] The default of `PASSWORD_ITERATIONS`, the protocol's own,
+/// which a client that makes verifiers takes too.
+pub const DEFAULT_PASSWORD_ITERATIONS: NonZeroU32 = turborel_protocol::DEFAULT_ITERATIONS;
 /// \[DESIGN\] The fewest `PASSWORD_ITERATIONS`, for tests and for machines
 /// too slow for more. Below it, a password is too quickly guessed.
 pub const MIN_PASSWORD_ITERATIONS: NonZeroU32 = NonZeroU32::new(10_000).unwrap();

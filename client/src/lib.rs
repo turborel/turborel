@@ -31,6 +31,8 @@ pub mod timeouts;
 pub mod told;
 
 pub use cancel::Canceller;
+/// The iterations a password's verifier is made with by default.
+pub use turborel_protocol::DEFAULT_ITERATIONS;
 /// The capabilities a client asks for and a server grants (RULES.md D185).
 pub use turborel_protocol::capability;
 /// The cryptography of extension packages (`turborel_protocol::packages`).

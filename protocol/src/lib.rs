@@ -159,6 +159,10 @@ pub const VERSION: u32 = 1;
 /// \[DESIGN\] The TCP port a server listens on, and a client connects to,
 /// unless told another.
 pub const DEFAULT_PORT: u16 = 7422;
+/// \[DESIGN\] The iterations of PBKDF2-HMAC-SHA256 a password's verifier
+/// is made with by default, OWASP's least for it. The server's
+/// SERVER.PASSWORD_ITERATIONS and a client that makes verifiers take it.
+pub const DEFAULT_ITERATIONS: std::num::NonZeroU32 = std::num::NonZeroU32::new(600_000).unwrap();
 /// A frame's header, its kind and its body's length.
 pub const HEADER: usize = 5;
 /// \[DESIGN\] The default of the longest body either side reads. A longer
