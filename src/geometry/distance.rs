@@ -9,6 +9,7 @@ use super::crossing::segments;
 use super::robust::distance::{point, segment};
 use super::shape::{Point, Shape};
 use crate::error::Result;
+use crate::geometry::{EXPONENT_MASK, FRACTION_BITS};
 use crate::spatial::{Bounds, DIMENSIONS};
 
 /// A deliberately conservative domain for an error-free distance scan.
@@ -59,11 +60,6 @@ fn lines(left: &[Point], right: &[Point]) -> f64 {
 /// its hierarchy.
 const SEARCH_PAIRS: usize = 4_096;
 
-// IEEE 754 binary64 layout, for a unit in the last place.
-/// The stored fraction bits of a binary64 number.
-const FRACTION_BITS: u32 = 52;
-/// The biased exponent field of a binary64 number, once shifted down.
-const EXPONENT_MASK: u64 = 0x7ff;
 /// The relative widening of a search beyond its best measure, 2^-20. It is
 /// far more than a measure's relative rounding.
 const SLACK: f64 = 9.536_743_164_062_5e-7;
