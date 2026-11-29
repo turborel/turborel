@@ -7505,14 +7505,17 @@ none adds a protocol message.
 Typed lines are edited by the client's own line editor, as no
 dependency is taken for one (`line.rs`). It decodes keys from the bytes
 a terminal sends, keeps a buffer with a cursor, searches a history
-backwards and completes by Tab. The `stty` program puts the terminal in
-raw mode. It is run through `std::process::Command` with the terminal
+backwards and completes by Tab.
+
+The `stty` program puts the terminal in raw mode. It is run through `std::process::Command` with the terminal
 as its input, and only where `std::io::IsTerminal` holds for standard
 input and output and `stty` saves their modes. A guard puts the modes
 back after each line, also when a panic unwinds, so a statement runs
 with the terminal as it was and Ctrl-C cancels it (D44). Elsewhere
 lines are read whole. No code is written for one platform, so a
-platform without `stty` reads lines whole. A statement typed over
+platform without `stty` reads lines whole.
+
+A statement typed over
 several lines is one history entry, kept in the file as one line with
 its line breaks escaped. An entry that begins with a space is not kept.
 Completion reads the names of tables, columns, schemas and users from
@@ -7529,11 +7532,13 @@ cannot end its literal or identifier. `:{?NAME}` is whether the
 variable is set. The splitter substitutes them as it reads, so a value
 may hold a statement's end only where it is written as text. A variable
 not set, and the colons of `::`, are left as written. The client's own
-settings are variables too (AUTOCOMMIT, STOP_ON_ERROR,
-ECHO, QUIET, FETCH_COUNT, VERBOSITY,
-SAFE_UPDATES, the prompts and the history's). Each statement sets
-ROW_COUNT, ERROR, SQLSTATE and the last failure's message and SQLSTATE.
-`\if`, `\elif`, `\else` and `\endif` nest to 64 deep (R-CF-6). In a
+settings are variables too (AUTOCOMMIT, STOP_ON_ERROR, ECHO, QUIET,
+FETCH_COUNT, VERBOSITY, SAFE_UPDATES, the prompts and the history's).
+Each statement sets ROW_COUNT, ERROR, SQLSTATE and the last failure's
+message and SQLSTATE.
+
+`\if`, `\elif`, `\else` and `\endif` nest to 64 deep
+(`conditional::MAX_DEPTH`, R-CF-6). In a
 branch not taken only those commands are read. A value neither true nor
 false opens its block as false, and the client says so.
 
@@ -7548,7 +7553,9 @@ needs no second pass. Rows held before they are written, as the
 describe commands' are, are as wide as their values. A value's width is
 its terminal columns. A combining mark, a format or a control character
 takes none, and a character of the wide East Asian blocks takes two, as
-the regex engine's Unicode classes tell. On a screen, output taller
+the regex engine's Unicode classes tell.
+
+On a screen, output taller
 than the screen goes through `TURBOREL_PAGER`, `PAGER` or a `less`
 found in PATH. The pager starts only once the first screen is full, so
 a short result never starts one.
@@ -7566,43 +7573,52 @@ The system's schemas are left out unless `S` asks for them.
 
 #### D215. A script's outcome is its exit status, and its statements may be steered from results
 
-How a run ended is its exit status (`run.rs`, `Outcome`). It is 0 when
-every statement succeeded, 1 when one failed and the run went on or the
-run could not begin, 2 when the connection was lost, and 3 when
-STOP_ON_ERROR ended it at a statement that failed. So a caller tells a
-stopped script from a lost server. `--single-transaction` runs a script
-as one transaction, committed if all succeeded and rolled back if any
-failed. The client takes no savepoint around a statement, since a
-failed statement leaves no effect and its transaction goes on (R-ERR-5).
-`\i` and
-`\ir` include files, at most 16 deep (R-CF-6), `\ir` from the
-including file's directory. `\o` and `\g` send results to a file or a
-program. `\gset` stores one row as variables, and `\gexec` runs each
-value as a statement. `\watch` runs one again on an interval until
-Ctrl-C, reading the count of presses from the handler (D44). `\e` edits
-the statement begun in the editor the environment names. In a session
-typed at a screen, each statement's line shows the round trip the
-client measured, and then the time the server reports for it, split
-into planning, execution and waiting as far as the server splits it. The server
-reports it in the statement's completion (D240), its waits for locks as
-the waiting, and the time the request waited for a worker after it as
-queued (`Statements::server_time`). Of a server that reports none, the
-line shows the round trip alone.
+How a run ended is its exit status (`run.rs`, `Outcome`).
+
+- 0 means every statement succeeded.
+- 1 means a statement failed and the run went on, or the run could not
+  begin.
+- 2 means the connection was lost.
+- 3 means STOP_ON_ERROR ended the run at a statement that failed.
+
+So a caller tells a stopped script from a lost server.
+`--single-transaction` runs a script as one transaction, committed if
+all succeeded and rolled back if any failed. The client takes no
+savepoint around a statement, since a failed statement leaves no effect
+and its transaction goes on (R-ERR-5).
+
+`\i` and `\ir` include files, at most 16 deep (`run::MAX_INCLUDES`,
+R-CF-6), `\ir` from the including file's directory. `\o` and `\g` send
+results to a file or a program. `\gset` stores one row as variables, and
+`\gexec` runs each value as a statement. `\watch` runs one again on an
+interval until Ctrl-C, reading the count of presses from the handler
+(D44). `\e` edits the statement begun in the editor the environment
+names.
+
+In a session typed at a screen, each statement's line shows the round
+trip the client measured, and then the time the server reports for it.
+That time is split into planning, execution and waiting as far as the
+server splits it. The server reports it in the statement's completion
+(D240), its waits for locks as the waiting, and the time the request
+waited for a worker as queued (`Statements::server_time`). Of a server
+that reports none, the line shows the round trip alone.
 
 #### D216. `\import` goes by bulk copy, and `\export` streams a query's rows, in the protocol's frames if asked
 
-`\import` is `--import` (D59) from a line of the session.
-`\export` writes a table's or a query's rows to a file as the server
-streams them. It writes CSV, quoting values that would read back as a
-null, so `\import` reads back what `\export` wrote. It also writes
-tab-separated text, refusing a value that format cannot hold, and
-with `native` the protocol's own frames, which keep every value's type
-(D195, `Statements::export_native`). `\import` goes by the protocol's
-bulk copy where the server grants `copy`, a batch to a copy that
-commits it, and through a prepared INSERT with one transaction a batch
-where it does not, or where `skip` passes bad rows over
-(`turborel_client::import`). The rows of `\export` come by a query as
-the server streams them.
+`\import` is `--import` (D59) from a line of the session. `\export`
+writes a table's or a query's rows to a file as the server streams them,
+by a query. It writes one of three formats.
+
+- CSV, quoting values that would read back as a null, so `\import` reads
+  back what `\export` wrote.
+- Tab-separated text, refusing a value that format cannot hold.
+- With `native`, the protocol's own frames, which keep every value's
+  type (D195, `Statements::export_native`).
+
+`\import` goes by the protocol's bulk copy where the server grants
+`copy`, a batch to a copy that commits it. Where it does not, or where
+`skip` passes bad rows over, it goes through a prepared INSERT with one
+transaction a batch (`turborel_client::import`).
 
 #### D217. The prompt, the connection commands and `\password` are built on SQL, the verifier made by the client
 
@@ -7610,35 +7626,46 @@ The prompt's escapes show the user, the catalog, the default schema,
 whether the user is the owner, and whether a transaction is active
 (`prompt.rs`). The catalog and the owner are read from the Information
 Schema only for a prompt that shows them, and again after a statement
-that may change them; the schema is tracked from SET SCHEMA. Of a
-server that grants `status`, the catalog, the owner, the user and the
-schema are what its session status last told (CATALOG, OWNER,
-AUTHORIZATION and SCHEMA, D190), and nothing is probed. Each notice the
-server sends with a statement (D187), and each warning among the
-conditions its completion carries but the one it completed with, which
-its result names, is told after it as failures are, its SQLSTATE and
-message, then its detail and hint. `\c` runs CONNECT and then DISCONNECT of the connection before
-through the SQL-agent (D46). `\password` makes the SCRAM-SHA-256
-verifier the server keeps (D43), PBKDF2 and HMAC written over the
-SHA-256 the client links (`password.rs`), and sends it by `ALTER USER
-... PASSWORD VERIFIER`; a server that does not take that form is sent
-the password only over TLS or a local socket, never plain TCP.
+that may change them. The schema is tracked from SET SCHEMA. Of a server
+that grants `status`, the catalog, the owner, the user and the schema
+are what its session status last told (CATALOG, OWNER, AUTHORIZATION and
+SCHEMA, D190), and nothing is probed.
+
+The server may send notices with a statement (D187), and its completion
+may carry warnings besides the condition it completed with, which its
+result names. Each is told after the statement as failures are, its
+SQLSTATE and message, then its detail and hint.
+
+`\c` runs CONNECT, and then DISCONNECT of the connection it replaces,
+through the SQL-agent (D46).
+
+`\password` makes the SCRAM-SHA-256 verifier the server keeps (D43), by
+PBKDF2 and HMAC written over the SHA-256 the client links
+(`password.rs`). It sends the verifier by `ALTER USER ... PASSWORD
+VERIFIER`. A server that does not take that form is sent the password
+only over TLS or a local socket, never over plain TCP.
 
 #### D218. `turborel admin` maps each command onto statements the server runs
 
 `turborel admin COMMAND` (`admin.rs`) is a session like any other, and
-each command is one or two statements. It shows through the
-Information Schema's SERVER, CONNECTIONS and SETTINGS, and changes
+each command is one or two statements. It shows through the Information
+Schema's SERVER, CONNECTIONS, SETTINGS and HOST_PLUGINS, and changes
 through END CONNECTION, CANCEL CONNECTION, SET DATABASE, CREATE SCHEMA,
 DROP SCHEMA and ALTER USER. So every command is authorized as its
-statement is, and none needs a protocol message of its own. There are
-eleven commands, `ping`, `status`, `processlist`, `kill`, `cancel`,
-`variables`, `password`, `create-schema`, `drop-schema`, `version` and
-`tls`. Dropping a schema asks first, unless `--yes`, and is refused
-without a terminal to ask at. `ping` sends the protocol's Ping (D189),
-which the server answers with no worker, and runs a statement that
-reads nothing only of a server that does not take it; `tls` names new files,
-and files changed in place are taken on SIGHUP.
+statement is, and none needs a protocol message of its own.
+
+There are twelve commands, `ping`, `status`, `processlist`,
+`host-plugins`, `kill`, `cancel`, `variables`, `password`,
+`create-schema`, `drop-schema`, `version` and `tls`.
+
+- Dropping a schema asks first, unless `--yes` is given, and is refused
+  without a terminal to ask at.
+- `ping` sends the protocol's Ping (D189), which the server answers with
+  no worker. Only of a server that does not take it does `ping` run a
+  statement that reads nothing.
+- `tls` sets SERVER.TLS_CERTIFICATE and SERVER.TLS_KEY to new files,
+  taken for the next connections. Files changed in place are taken on
+  SIGHUP.
 
 #### D219. The client adds `\G`, `\tee`, tab-separated output, safe updates, a delimiter and statement help
 
@@ -7651,7 +7678,7 @@ words outside literals and comments (`words.rs`), so a slip at the
 prompt changes no row. `\delimiter` ends statements with another text,
 so a routine's body may be typed with its semicolons. `\h` writes a
 statement's syntax from the pages of `doc/sql/statements`, compiled
-into the client, so it describes the release it came with; a test holds
+into the client, so it describes the release it came with. A test holds
 the list to the directory.
 
 #### D220. Every sound extension point is a kind of plug-in, and no call is made per comparison
