@@ -201,7 +201,9 @@ fn a_top_bound_skips_chunks_past_it() {
 }
 
 /// Verifies: [DESIGN] RULES.md D31, frozen row groups. A group of no rows,
-/// or of rows not of its types, is refused. A header of another format,
+/// of rows not of its types, or of more or fewer ids than rows, is refused
+/// with SQLCODE -910. Without that check, two ids of one row wrote a group
+/// whose ids are not its rows' (R-TEST-7). A header of another format,
 /// of other columns, or cut short, is refused with SQLCODE -916.
 #[test]
 fn what_groups_refuse() {
@@ -211,6 +213,10 @@ fn what_groups_refuse() {
     assert_eq!(Group::write(&pages, &TYPES, (&[], none), (&[], &[], &[])).err().map(|e| e.code), Some(Code::Api));
     let wrong = vec![vec![Value::Char("x".into()), Value::Null, int(1)]];
     assert!(Group::write(&pages, &TYPES, (&[1], &wrong), (&[], &[], &[])).is_err(), "not of its types");
+    let one = vec![row(1)];
+    for ids in [&[1_u64, 2][..], &[]] {
+        assert_eq!(Group::write(&pages, &TYPES, (ids, &one), (&[], &[], &[])).err().map(|e| e.code), Some(Code::Api), "{ids:?}");
+    }
     let group = written(&pages, (1, 1), 10);
     assert_eq!(read(&pages, group.header[0], &TYPES[..2], None).err().map(|e| e.code), Some(Code::Corrupt), "other columns");
     let mut written_pages = Vec::new();

@@ -38,14 +38,18 @@ impl Group {
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if the rows are not of the types, -900 if there are too
-    /// many, or an error of the pages. Nothing written is then kept.
+    /// SQLCODE -910 if the rows are not of the types or not one for each id,
+    /// -900 if there are too many, or an error of the pages. Nothing written
+    /// is then kept.
     pub fn write<S: Seal, R: AsRef<[Value]>>(
         pages: &Pages<'_, S>,
         types: &[DataType],
         (ids, rows): (&[RowId], &[R]),
         (order, bloom, named): (&[usize], &[usize], &[usize]),
     ) -> Result<Group> {
+        if ids.len() != rows.len() {
+            return Err(SqlError::new(Code::Api, "[DESIGN] a group's rows are not one for each of its ids"));
+        }
         let fields = (0..types.len())
             .zip(types)
             .map(|(at, t)| Fields::of(t, rows.iter().map(|r| r.as_ref().get(at).unwrap_or(&Value::Null))))
