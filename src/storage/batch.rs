@@ -584,7 +584,7 @@ pub fn batches_of(rows: Rows, columns: &[usize]) -> Batches {
                 None => break,
             }
         }
-        (batch.rows > 0).then_some(Ok(batch))
+        Some(Ok(batch))
     }))
 }
 
