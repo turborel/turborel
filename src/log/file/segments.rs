@@ -227,7 +227,7 @@ impl FileLog {
     /// (`Log::write_buffered`, RULES.md D921). A segment before it wrote its
     /// own as it was sealed.
     pub(super) fn write_held(&self) -> Result<()> {
-        let active = Arc::clone(&self.active.read().map_err(crate::sync::poisoned)?);
+        let active = Arc::clone(&*self.active.read().map_err(crate::sync::poisoned)?);
         self.written(&active)
     }
 

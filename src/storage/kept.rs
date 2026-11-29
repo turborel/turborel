@@ -164,12 +164,13 @@ fn same_lob(x: &Lob, y: &Lob) -> bool {
 /// Whether parts `p` and `q` of large objects are the same.
 fn same_part(p: &Part, q: &Part) -> bool {
     match (p, q) {
-        (Part::Inline(x, m), Part::Inline(y, n)) => x == y && m == n,
-        (Part::Slice(s), Part::Slice(t)) => {
-            Arc::ptr_eq(&s.source, &t.source) && (s.octet, s.char, s.octets, s.chars) == (t.octet, t.char, t.octets, t.chars)
+        (Part::Inline(left, left_chars), Part::Inline(right, right_chars)) => left == right && left_chars == right_chars,
+        (Part::Slice(left), Part::Slice(right)) => {
+            Arc::ptr_eq(&left.source, &right.source)
+                && (left.octet, left.char, left.octets, left.chars) == (right.octet, right.char, right.octets, right.chars)
         }
-        (Part::Locator(x), Part::Locator(y)) => x == y,
-        (Part::Reference(x), Part::Reference(y)) => x == y,
+        (Part::Locator(left), Part::Locator(right)) => left == right,
+        (Part::Reference(left), Part::Reference(right)) => left == right,
         (_, _) => false,
     }
 }
