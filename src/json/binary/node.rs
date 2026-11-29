@@ -256,9 +256,9 @@ impl<'a> Node<'a> {
             DECIMAL => {
                 let units = i128::from(i64::from_le_bytes(array_at(body, 0)?));
                 let [scale] = array_at::<1>(body, LONG)?;
-                Value::Exact(Decimal::new(units, u32::from(scale)))
+                exact(units, u32::from(scale))?
             }
-            WIDE => Value::Exact(Decimal::new(i128::from_le_bytes(array_at(body, 0)?), u32::from_le_bytes(array_at(body, WIDE_WORD)?))),
+            WIDE => exact(i128::from_le_bytes(array_at(body, 0)?), u32::from_le_bytes(array_at(body, WIDE_WORD)?))?,
             DECFLOAT => {
                 let coefficient = i128::from_le_bytes(array_at(body, 0)?);
                 let exponent = i64::from(i32::from_le_bytes(array_at(body, WIDE_WORD)?));
@@ -316,7 +316,7 @@ impl<'a> Node<'a> {
             DATETIME => {
                 datetime_at(self.body())?;
             }
-            DECFLOAT => {
+            DECIMAL | WIDE | DECFLOAT => {
                 self.scalar()?;
             }
             ARRAY => self.check_elements(depth)?,
@@ -372,6 +372,13 @@ impl<'a> Node<'a> {
         }
         Ok(())
     }
+}
+
+/// The exact number of `units` and `scale` read from a node. Every exact
+/// number written holds at most `MAX_EXACT_PRECISION` digits and scale
+/// (`Decimal::checked`), so one past them is of damaged octets.
+fn exact(units: i128, scale: u32) -> Result<Value> {
+    Decimal::new(units, scale).checked().map(Value::Exact).map_err(|_| corrupt("an exact number is out of range"))
 }
 
 /// The string whose length is at `at` of `body`, and the octets it takes.
