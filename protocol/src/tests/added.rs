@@ -1,7 +1,7 @@
-//! Unit tests of what version 1 gained after its first form: capabilities,
-//! tails, the messages added, diagnostics and compressed frames, each read
-//! back as written and refused past its bounds (RULES.md R-TEST-1,
-//! R-TEST-2).
+//! Unit tests of what version 1 gained after its first form (RULES.md
+//! R-TEST-1, R-TEST-2). Capabilities, tails, the messages added,
+//! diagnostics and compressed frames each read back as written and are
+//! refused past their bounds.
 
 use turborel::error::{Code, SqlError, SqlState, Subject};
 use turborel::value::Value;
@@ -28,7 +28,7 @@ fn attributes(n: usize) -> Attributes {
     (0..n).map(|i| (format!("A{i}"), "v".to_owned())).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D185: a set of capabilities is made of the
+/// Verifies: [DESIGN] RULES.md D185. A set of capabilities is made of the
 /// names this side knows, others left out; it is granted as those both
 /// have, and listed in a fixed order whatever order they were asked in.
 #[test]
@@ -44,7 +44,7 @@ fn capabilities_are_the_names_both_know() {
     assert_eq!(Capabilities::NONE.names(), Vec::<String>::new());
 }
 
-/// Verifies: [DESIGN] RULES.md D185, D188, D189, D191, D192, D195: every
+/// Verifies: [DESIGN] RULES.md D185, D188, D189, D191, D192, D195. Every
 /// request added, and every tail of one of the first form, reads back as
 /// written; a request whose tail is empty is byte for byte its first form.
 #[test]
@@ -86,12 +86,13 @@ fn added_requests_read_back_as_written() {
     assert_eq!(encoded(&marked), [b'Q', 6, 0, 0, 0, 0, 0, 0, 0, 0, 2], "tag 2, multi, no field");
 }
 
-/// Verifies: [DESIGN] RULES.md D185, D191: a tail's tags come in increasing
+/// Verifies: [DESIGN] RULES.md D185, D191. A tail's tags come in increasing
 /// order, once each, each one its message takes; attributes are at most
 /// `MAX_ATTRIBUTES`, each name 1 to `MAX_ATTRIBUTE_NAME` bytes and each
 /// value at most `MAX_ATTRIBUTE_VALUE`; Describe of a statement names
-/// cursor 0. Each refused as a connection failure. Boundaries: exactly
-/// the most attributes, and the longest name and value, are taken.
+/// cursor 0. Each breach is refused as a connection failure. At the
+/// bounds, exactly the most attributes, and the longest name and value,
+/// are taken.
 #[test]
 fn tails_and_attributes_are_bounded() {
     let query = |attributes: Attributes| encoded(&Request::Query { sql: "S".into(), ends: false, attributes, multi: false });
@@ -136,8 +137,8 @@ fn failure(diagnostics: Option<Box<Diagnostics>>) -> Failure {
     Failure { sqlcode: -803, sqlstate: "23505".into(), message: "m".into(), rule: None, position: None, active: true, diagnostics }
 }
 
-/// Verifies: [DESIGN] RULES.md D186, D187, D189, D190, D192, D194, D195, D197, D198, D240:
-/// every reply added, and every tail of one of the first form, reads back
+/// Verifies: [DESIGN] RULES.md D186, D187, D189, D190, D192, D194, D195, D197, D198, D240.
+/// Every reply added, and every tail of one of the first form, reads back
 /// as written; a Complete whose tail is empty is byte for byte its first
 /// form.
 #[test]
@@ -183,8 +184,8 @@ fn added_replies_read_back_as_written() {
     assert!(Reply::decode(b'K', short).is_err(), "a generated value cut short");
 }
 
-/// Verifies: [DESIGN] RULES.md D186: a failure's diagnostics come from what
-/// its error names: the schema and table, the constraint, the column, its
+/// Verifies: [DESIGN] RULES.md D186. A failure's diagnostics come from what
+/// its error names. They are the schema and table, the constraint, the column, its
 /// detail, hint and data type, and the trigger or routine it was raised in
 /// as its context; its severity is FATAL where it ends the connection, else
 /// ERROR; one about nothing has its severity alone; `plain` drops them.
@@ -219,11 +220,11 @@ fn frames(text: &str, n: usize) -> Vec<u8> {
     bytes
 }
 
-/// Verifies: [DESIGN] RULES.md D196: a frame of at least the threshold is
+/// Verifies: [DESIGN] RULES.md D196. A frame of at least the threshold is
 /// sent compressed, as a `z` frame of its kind, its body's length and its
 /// body's zlib stream, which inflates back to it; a frame below the
 /// threshold, or that would come out no shorter, is sent as it is.
-/// Boundary: a frame of exactly the threshold is compressed.
+/// At the bound, a frame of exactly the threshold is compressed.
 #[test]
 fn frames_past_a_threshold_are_compressed() {
     let bytes = frames("SELECT 1 FROM T; ", 200);
@@ -259,11 +260,11 @@ fn frames_past_a_threshold_are_compressed() {
     assert!(squeezed == sent, "no shorter compressed: {} of {}", squeezed.len(), sent.len());
 }
 
-/// Verifies: [DESIGN] RULES.md D193, D196: a compressed frame is inflated
+/// Verifies: [DESIGN] RULES.md D193, D196. A compressed frame is inflated
 /// no further than the length it declares, itself at most the longest body
 /// taken; one declaring more, inflating to another length, holding another
 /// compressed frame, or not a zlib stream, is a connection failure.
-/// Boundary: a length of exactly the longest taken inflates.
+/// At the bound, a length of exactly the longest taken inflates.
 #[test]
 fn compressed_frames_are_inflated_within_bounds() {
     let body = vec![b'x'; 5000];

@@ -4,7 +4,7 @@ use super::{MAX_BODY, Reply, unframed};
 use crate::Column;
 use turborel::value::types::uuid::{UuidType, octets_of, uuid_value};
 
-/// Verifies: [EXTENSION] RULES.md D184: a UUID column's type is the tag
+/// Verifies: [EXTENSION] RULES.md D184. A UUID column's type is the tag
 /// 27 alone, and a UUID value the tag then its 16 octets, counted as its
 /// kind writes them; both read back as UUID with no type registry, as a
 /// client reads them, and encode again the same.
@@ -33,7 +33,7 @@ fn uuids_travel_under_their_own_tag() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D184: a UUID value whose octets are
+/// Verifies: [EXTENSION] RULES.md D184. A UUID value whose octets are
 /// not 16 is refused as malformed, not read as a UUID.
 #[test]
 fn a_short_uuid_is_refused() {

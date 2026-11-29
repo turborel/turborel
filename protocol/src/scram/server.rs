@@ -1,8 +1,8 @@
 //! \[DESIGN\] The server's side of SCRAM-SHA-256 and SCRAM-SHA-256-PLUS (RFC
-//! 5802 §3, §6, §7): the client's first message read, its channel binding
-//! weighed against what the server offers, the server's sent, and the
-//! client's proof checked against StoredKey and its binding against the
-//! connection's, the server's signature its answer.
+//! 5802 §3, §6, §7). It reads the client's first message and weighs its
+//! channel binding against what the server offers. It sends the server's
+//! first. It checks the client's proof against StoredKey and its binding
+//! against the connection's, and answers with the server's signature.
 
 use std::num::NonZeroU32;
 
@@ -18,12 +18,12 @@ use super::{
 /// another type [RFC 5802 §7: `"p=" cb-name`].
 const OTHER_BINDING: &str = "p=";
 
-/// What a server offers an exchange [RFC 5802 §6]: whether the client
-/// asked for the mechanism bound to its channel, SCRAM-SHA-256-PLUS, and
-/// the channel bindings its connection has: over TLS,
+/// What a server offers an exchange [RFC 5802 §6]. It says whether the
+/// client asked for the mechanism bound to its channel, SCRAM-SHA-256-PLUS,
+/// and which channel bindings its connection has. Over TLS that is
 /// `tls-server-end-point` of a certificate that defines one (`end_point`),
-/// and over TLS 1.3 `tls-exporter` [RFC 9266 §2]. Of the two, the server
-/// takes the one the client names [RFC 5802 §6.1].
+/// and over TLS 1.3 also `tls-exporter` [RFC 9266 §2]. Of the two, the
+/// server takes the one the client names [RFC 5802 §6.1].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Offer<'a> {
     /// Whether the mechanism is SCRAM-SHA-256-PLUS.
@@ -46,8 +46,8 @@ pub struct First {
 }
 
 /// The flag of the GS2 header `message` begins with, and the message
-/// without that header [RFC 5802 §7]: another binding type, or another
-/// identity, refused.
+/// without that header [RFC 5802 §7]. Another binding type, or another
+/// identity, is refused.
 fn flag_of(message: &str) -> Result<(Flag, &str)> {
     let flags =
         [(GS2_NONE, Flag::Unbound), (GS2_UNOFFERED, Flag::Unoffered), (GS2_END_POINT, Flag::EndPoint), (GS2_EXPORTER, Flag::Exporter)];
@@ -63,19 +63,19 @@ fn flag_of(message: &str) -> Result<(Flag, &str)> {
     Err(refused("the client asks for another identity, or its header is malformed"))
 }
 
-/// The data of a binding of the connection, `data`; refused, saying
-/// `why`, if it has none [RFC 5802 §6: "the server does not support the
-/// indicated channel binding type"].
+/// The data of a binding of the connection, `data`. It is refused, saying
+/// `why`, if it has none, as "the server does not support the indicated
+/// channel binding type" [RFC 5802 §6].
 fn offered(data: Option<&[u8]>, why: &str) -> Result<Vec<u8>> {
     data.map(<[u8]>::to_vec).ok_or_else(|| refused(why))
 }
 
 /// The channel binding the GS2 header of `message` asks for, of the data
-/// `offer` binds, and the message without it [RFC 5802 §6]: the PLUS
+/// `offer` binds, and the message without it [RFC 5802 §6]. The PLUS
 /// mechanism binds the channel, by the type the client names, and the
-/// other does not; a client that could bind, but believes the server
-/// offers none, is refused where the server offers either type, as a
-/// mechanism list stripped of the PLUS one would be.
+/// other does not. A client that could bind, but believes the server
+/// offers none, is refused where the server offers either type, as it
+/// would be after a mechanism list stripped of the PLUS one.
 fn binding_of<'m>(message: &'m str, offer: Offer<'_>) -> Result<(Channel, &'m str)> {
     let (flag, bare) = flag_of(message)?;
     let plus = "scram-sha-256-plus binds the channel: its header is p=tls-exporter or p=tls-server-end-point";
@@ -117,11 +117,11 @@ impl First {
     ///
     /// # Errors
     ///
-    /// SQLSTATE 28000 if it is malformed: not UTF-8, its header asking for
-    /// another identity, or a channel binding `offer` does not offer, or
-    /// none where the server offers one it could have taken, its user not
-    /// a saslname, its nonce not printable, or with attributes beyond the
-    /// user and nonce.
+    /// SQLSTATE 28000 if it is malformed. It may be not UTF-8, or its header
+    /// may ask for another identity, or a channel binding `offer` does not
+    /// offer, or none where the server offers one it could have taken. Its
+    /// user may not be a saslname, its nonce may not be printable, or it may
+    /// have attributes beyond the user and nonce.
     pub fn read(client_first: &[u8], offer: Offer<'_>) -> Result<First> {
         let message = text(client_first)?;
         let (channel, bare) = binding_of(message, offer)?;
@@ -137,8 +137,8 @@ impl First {
     }
 }
 
-/// Whether `name` is a saslname [RFC 5802 §7]: a `=` only in `=2C` or
-/// `=3D`. An empty one is taken, the protocol's Hello naming the user.
+/// Whether `name` is a saslname [RFC 5802 §7], a `=` only in `=2C` or
+/// `=3D`. An empty one is taken, because the protocol's Hello names the user.
 fn is_saslname(name: &str) -> bool {
     name.split('=').skip(1).all(|after| after.starts_with("2C") || after.starts_with("3D"))
 }

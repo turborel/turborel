@@ -1,5 +1,5 @@
-//! Unit tests of CopyColumns (RULES.md D1148): rows by column read back as
-//! written, byte for byte, and every malformed column refused before
+//! Unit tests of CopyColumns (RULES.md D1148). Rows by column read back as
+//! written, byte for byte, and every malformed column is refused before
 //! anything takes it.
 
 use turborel::storage::lanes::{Lane, Lanes};
@@ -11,14 +11,14 @@ use crate::*;
 /// The kind of CopyColumns.
 const COPY_COLUMNS: u8 = b'O';
 
-/// Two rows of two columns: 1 and "a,b"; null and the empty string.
+/// Two rows of two columns, 1 and "a,b", then null and the empty string.
 fn two_rows() -> Lanes {
     let numbers = Lane { nulls: vec![0b10], ends: vec![1, 1], bytes: b"1".to_vec() };
     let names = Lane { nulls: vec![0], ends: vec![3, 3], bytes: b"a,b".to_vec() };
     Lanes { rows: 2, columns: vec![numbers, names] }
 }
 
-/// A column as written: its nulls, its ends' count, its ends, its text.
+/// A column as written, its nulls, its ends' count, its ends and its text.
 type Column<'a> = (&'a [u8], u32, &'a [u32], &'a [u8]);
 
 /// The body of a CopyColumns of `rows` rows, each column its nulls, its
@@ -37,7 +37,7 @@ fn body(rows: u32, columns: &[Column<'_>]) -> Vec<u8> {
     b
 }
 
-/// Verifies: [DESIGN] RULES.md D1148: CopyColumns reads back as written,
+/// Verifies: [DESIGN] RULES.md D1148. CopyColumns reads back as written,
 /// rows by column, each column its null bits, its ends and its text after
 /// their lengths, and is of the capability `columns`, the last of version
 /// 1's; a copy of no rows, and of rows of one null column, read back too.
@@ -60,12 +60,12 @@ fn copy_columns_reads_back_as_written() {
     assert!(Capabilities::all().has(capability::COLUMNS));
 }
 
-/// Verifies: [DESIGN] RULES.md D1148, D42: a CopyColumns is refused as a
+/// Verifies: [DESIGN] RULES.md D1148, D42. A CopyColumns is refused as a
 /// connection failure (SQLCODE -919, SQLSTATE 08006) where a column has
 /// too few or too many null bytes, a null bit past its last row, too few
 /// or too many ends, or fewer than its count, ends that fall,
 /// a null's end not where the cell before it ends, or a last end short
-/// of or past its text; and where rows have no column. Boundaries: a
+/// of or past its text, and where rows have no column. At the bounds, a
 /// column of exactly a bit and an end for each row, and its last end its
 /// text's length, is taken.
 #[test]

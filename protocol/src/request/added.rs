@@ -38,7 +38,7 @@ const CURSOR: u8 = 1;
 
 impl Request {
     /// Appends this request, one added after version 1's first form,
-    /// framed, to `out`; nothing for one of the first form.
+    /// framed, to `out`. It appends nothing for one of the first form.
     pub(super) fn encode_added(&self, out: &mut Vec<u8>) {
         match self {
             Request::Describe(described) => frame(out, DESCRIBE, |b| {
@@ -93,8 +93,8 @@ impl Request {
     }
 }
 
-/// The added request of kind `kind` `r` holds; none if no added request is
-/// of that kind.
+/// The added request of kind `kind` `r` holds. It is none if no added
+/// request is of that kind.
 pub(super) fn decode(kind: u8, r: &mut Reader<'_>) -> Result<Option<Request>> {
     Ok(Some(match kind {
         DESCRIBE => {

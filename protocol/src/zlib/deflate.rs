@@ -1,5 +1,5 @@
-//! \[EXTENSION\] Deflate, DEFLATE's encoder (RFC 1951, RULES.md D193):
-//! LZ77 with hash chains (`lz77.rs`), then blocks of dynamic Huffman
+//! \[EXTENSION\] Deflate, DEFLATE's encoder (RFC 1951, RULES.md D193). It
+//! runs LZ77 with hash chains (`lz77.rs`), then writes blocks of dynamic Huffman
 //! codes (`huffman.rs`), each sent stored instead when that comes out
 //! smaller, as data that does not compress does.
 
@@ -17,7 +17,7 @@ use lz77::Token;
 /// The input bytes a block covers at most, so a block that does not
 /// compress fits one stored block.
 const BLOCK_SPAN: usize = 32_768;
-/// A block's header bits: BFINAL, then BTYPE.
+/// The bits of BTYPE, which follows BFINAL in a block's header.
 const BTYPE_BITS: u32 = 2;
 /// BTYPE of a stored and a dynamic block.
 const STORED: u32 = 0;
@@ -28,8 +28,8 @@ const HLIT_BITS: u32 = 5;
 const HDIST_BITS: u32 = 5;
 const HCLEN_BITS: u32 = 4;
 const CODE_LENGTH_BITS: u32 = 3;
-/// A stored block's header beyond its first three bits: at most seven
-/// bits to the byte's end, then LEN and NLEN.
+/// A stored block's header beyond its first three bits. It is at most
+/// seven bits to the byte's end, then LEN and NLEN.
 const STORED_OVERHEAD_BITS: u64 = 7 + 32;
 
 /// Bits written from the least significant end of each byte.
@@ -122,7 +122,7 @@ fn stored(w: &mut Writer, raw: &[u8], last: bool) {
     w.out.extend_from_slice(raw);
 }
 
-/// A dynamic block's codes: lengths, and codes with their bits reversed.
+/// A dynamic block's codes, lengths, and codes with their bits reversed.
 struct Codes {
     literal_lengths: Vec<u8>,
     literal_reversed: Vec<u16>,
@@ -179,7 +179,7 @@ impl Codes {
         body.saturating_add(length_of(&self.literal_lengths, usize::from(END_OF_BLOCK))).saturating_add(header).saturating_add(3)
     }
 
-    /// The dynamic header: the counts, the code length code, then the
+    /// The dynamic header, the counts, the code length code, then the
     /// literal/length and distance code lengths coded by it (§3.2.7).
     fn header(&self, w: &mut Writer) {
         let hlit = used(&self.literal_lengths, MIN_LITERAL_SYMBOLS);
@@ -241,13 +241,13 @@ fn length_symbol(length: u16) -> usize {
     usize::from(FIRST_LENGTH).saturating_add(length_index(usize::from(length).min(MAX_MATCH)))
 }
 
-/// How many of `lengths` are sent: through the last nonzero, at least
+/// How many of `lengths` are sent, through the last nonzero, at least
 /// `least`.
 fn used(lengths: &[u8], least: usize) -> usize {
     lengths.iter().rposition(|l| *l != 0).map_or(0, |p| p.saturating_add(1)).max(least)
 }
 
-/// A header count as sent: less its least.
+/// A header count as sent, less its least.
 fn count_bits(n: usize, least: usize) -> u32 {
     u32::try_from(n.saturating_sub(least)).unwrap_or(0)
 }

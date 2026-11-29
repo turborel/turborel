@@ -1,8 +1,8 @@
 //! \[EXTENSION\] zlib (RFC 1950) over DEFLATE (RFC 1951), written in the
-//! tree (RULES.md D193): a two-byte header, a DEFLATE stream, and the
-//! Adler-32 of the data, most significant byte first. Pure, with no I/O
-//! and no state kept between calls, so any protocol may compress a whole
-//! message with it.
+//! tree (RULES.md D193). A stream is a two-byte header, a DEFLATE stream,
+//! and the Adler-32 of the data, most significant byte first. The code is
+//! pure, with no I/O and no state kept between calls, so any protocol may
+//! compress a whole message with it.
 //!
 //! `compress` writes LZ77 with hash chains and dynamic Huffman blocks, or
 //! stored blocks where those come out smaller. `decompress` reads every
@@ -19,7 +19,7 @@ mod tables;
 
 pub use adler::adler32;
 
-/// CMF: compression method 8 (deflate), CINFO 7 (a 32K window).
+/// CMF, of compression method 8 (deflate) and CINFO 7 (a 32K window).
 const CMF: u8 = 0x78;
 /// FLG of FLEVEL 2, the default, with FCHECK making `CMF FLG` a multiple
 /// of 31.
@@ -83,12 +83,12 @@ pub fn is_too_large(e: &SqlError) -> bool {
     e.sqlcode() == SqlError::new(Code::Resources, "").sqlcode()
 }
 
-/// A stream not of its format: SQLCODE -916.
+/// A stream not of its format (SQLCODE -916).
 fn malformed(what: &str) -> SqlError {
     SqlError::new(Code::Corrupt, format!("[DESIGN] zlib: {what}"))
 }
 
-/// A stream inflating past `limit`: SQLCODE -918.
+/// A stream inflating past `limit` (SQLCODE -918).
 fn too_large(limit: usize) -> SqlError {
     SqlError::new(Code::Resources, format!("[DESIGN] zlib: the data inflates past the {limit} bytes taken"))
 }

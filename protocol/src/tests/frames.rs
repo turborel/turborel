@@ -1,7 +1,7 @@
 //! The sample frames beside the protocol's reference
-//! (`doc/client/05-protocol-frames.tsv`, RULES.md D398): made here from
-//! the protocol's own encoders, each decoded again, and compared with the
-//! file checked in, so the file never says what the code does not.
+//! (`doc/client/05-protocol-frames.tsv`, RULES.md D398). They are made here
+//! from the protocol's own encoders, each decoded again, and compared with
+//! the file checked in, so the file never says what the code does not.
 
 mod debugged;
 mod replies;
@@ -121,10 +121,10 @@ fn rendered(samples: &[Sample]) -> String {
     text
 }
 
-/// Verifies: [DESIGN] RULES.md D398, R-DOC-8: the file of sample frames
-/// beside the protocol's reference is what the protocol's encoders make:
-/// every request and reply kind, every value and data type tag, each
-/// tail, compressed frames and the edges a decoder meets; each frame
+/// Verifies: [DESIGN] RULES.md D398, R-DOC-8. The file of sample frames
+/// beside the protocol's reference is what the protocol's encoders make.
+/// It holds every request and reply kind, every value and data type tag,
+/// each tail, compressed frames and the edges a decoder meets. Each frame
 /// decodes and encodes again the same, each name is unique, and no field
 /// holds a tab. A file that differs fails, the frames as they should be
 /// written beside the temporary directory's for the file to take.

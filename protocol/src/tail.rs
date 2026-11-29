@@ -1,11 +1,11 @@
-//! \[DESIGN\] A message's tail (RULES.md D185): the fields version 1 gained
-//! after a message's first form, each a tag and its field, in increasing
+//! \[DESIGN\] A message's tail (RULES.md D185). It holds the fields version
+//! 1 gained after a message's first form, each a tag and its field, in increasing
 //! order of tag, to the end of the body. A field is written only where
 //! the capability that adds it was granted and it says something, so a
 //! message without them is byte for byte its first form, and a peer that
 //! did not ask never reads one. A tag a message does not take, or one out
-//! of order, is a connection failure: no peer sends one it was not
-//! granted.
+//! of order, is a connection failure, because no peer sends one it was
+//! not granted.
 //!
 //! ```text
 //! tail:   { tag u8, then its field }...
@@ -14,7 +14,7 @@
 //! 3  cursor       u32: the client's number of a statement's cursor
 //! 4  position     u64: the log position of the commit
 //! 5  more         none: another statement's replies follow
-//! 6  rows         u64: the rows a statement inserted
+//! 6  rows         u64: the rows a statement counted
 //! 7  severity     string     8  detail       string
 //! 9  hint         string     10 context      string
 //! 11 schema       string     12 table        string
@@ -44,7 +44,7 @@ pub(crate) const CURSOR: u8 = 3;
 pub(crate) const POSITION: u8 = 4;
 /// More replies follow, of a Complete.
 pub(crate) const MORE: u8 = 5;
-/// The rows inserted, of a Complete.
+/// The rows a statement counted, of a Complete.
 pub(crate) const ROWS: u8 = 6;
 /// The first of a failure's or a notice's diagnostics, in the order of
 /// `Diagnostics::strings`.
@@ -111,8 +111,8 @@ pub(crate) fn put_attributes(b: &mut Vec<u8>, tag: u8, attributes: &Attributes) 
     }
 }
 
-/// Attributes, as `put_attributes` wrote them: at most `MAX_ATTRIBUTES`,
-/// each name and value within its bound.
+/// Attributes, as `put_attributes` wrote them. There are at most
+/// `MAX_ATTRIBUTES`, each name and value within its bound.
 pub(crate) fn attributes(r: &mut Reader<'_>) -> Result<Attributes> {
     let count = usize::try_from(r.u32()?).map_err(|_| r.corrupt("a count is too large"))?;
     if count > MAX_ATTRIBUTES {
@@ -131,7 +131,7 @@ pub(crate) fn attributes(r: &mut Reader<'_>) -> Result<Attributes> {
     Ok(all)
 }
 
-/// The tags of a tail, read in order: each must be one the message takes,
+/// The tags of a tail, read in order. Each must be one the message takes,
 /// past the last.
 pub(crate) struct Tail {
     last: u8,
@@ -143,8 +143,8 @@ impl Tail {
         Tail { last: 0 }
     }
 
-    /// The next tag, none at the end of the body; refused if it is not
-    /// past the last or not among `taken`.
+    /// The next tag, none at the end of the body. It is refused if it is
+    /// not past the last or not among `taken`.
     pub(crate) fn next(&mut self, r: &mut Reader<'_>, taken: &[u8]) -> Result<Option<u8>> {
         if r.at_end() {
             return Ok(None);

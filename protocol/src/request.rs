@@ -1,5 +1,5 @@
-//! What a client sends: the messages of version 1's first form, and those
-//! added since, each behind its capability (`added.rs`).
+//! What a client sends. These are the messages of version 1's first form,
+//! and those added since, each behind its capability (`added.rs`).
 
 mod added;
 mod columns;
@@ -30,9 +30,10 @@ const LOB: u8 = b'L';
 /// What Describe describes (RULES.md D188).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Described {
-    /// A prepared statement, by its number: its parameters and columns.
+    /// A prepared statement, by its number, described by its parameters
+    /// and columns.
     Statement(u32),
-    /// An open cursor of a prepared statement: its columns.
+    /// An open cursor of a prepared statement, described by its columns.
     Cursor {
         /// The statement's number.
         statement: u32,
@@ -44,9 +45,10 @@ pub enum Described {
 /// What a client sends.
 #[derive(Debug, Clone)]
 pub enum Request {
-    /// The first message: the protocol version, the user, the mechanism of
-    /// authentication and its first bytes, the capabilities the client
-    /// asks for (`capability.rs`), and the connection's attributes.
+    /// The first message. It holds the protocol version, the user, the
+    /// mechanism of authentication and its first bytes, the capabilities
+    /// the client asks for (`capability.rs`), and the connection's
+    /// attributes.
     Hello {
         /// `VERSION`, as the client speaks it.
         version: u32,
@@ -59,25 +61,25 @@ pub enum Request {
         /// The capabilities the client asks for.
         capabilities: Vec<String>,
         /// \[DESIGN\] The connection's attributes, each a name and a value,
-        /// at most `MAX_ATTRIBUTES` (RULES.md D191): shown in
+        /// at most `MAX_ATTRIBUTES` (RULES.md D191). They are shown in
         /// INFORMATION_SCHEMA.CONNECTION_ATTRIBUTES. Its tail.
         attributes: Attributes,
     },
     /// The client's answer to a Challenge.
     Answer(Vec<u8>),
-    /// A `<direct SQL statement>` [ISO/IEC 9075:1992 §20.1]: all its rows
+    /// A `<direct SQL statement>` [ISO/IEC 9075:1992 §20.1], all its rows
     /// sent.
     Query {
         /// The statement.
         sql: String,
-        /// \[EXTENSION\] Whether the transaction ends with the statement:
-        /// committed once it succeeds, rolled back if it fails, as a
+        /// \[EXTENSION\] Whether the transaction ends with the statement. It
+        /// is committed once it succeeds and rolled back if it fails, as a
         /// COMMIT or a ROLLBACK sent after it would, so a statement that
         /// is its own transaction is one request and one reply (RULES.md
         /// D45). Nothing ends if no transaction is active after it.
         ends: bool,
         /// \[DESIGN\] The request's attributes (RULES.md D191), with
-        /// `query-attributes`: read by QUERY_ATTRIBUTE. Its tail.
+        /// `query-attributes`, read by QUERY_ATTRIBUTE. Its tail.
         attributes: Attributes,
         /// \[DESIGN\] Whether `sql` is several statements, run one by one
         /// (RULES.md D192), with `multi-statement`. Its tail.
@@ -102,10 +104,10 @@ pub enum Request {
         cursor: u32,
         /// A value for each of its dynamic parameters [§17.9 GR5].
         values: Vec<Value>,
-        /// The most rows sent now, of a query: all if 0.
+        /// The most rows sent now, of a query, all if 0.
         rows: u32,
         /// \[EXTENSION\] Whether the transaction ends with the statement,
-        /// as a Query's; a query's cursor left open, its rows not all
+        /// as a Query's. A query's cursor left open, its rows not all
         /// sent, keeps it.
         ends: bool,
         /// \[DESIGN\] The request's attributes, as a Query's. Its tail.
@@ -118,7 +120,7 @@ pub enum Request {
         statement: u32,
         /// The cursor's number, as Execute gave it. Its tail.
         cursor: u32,
-        /// The most rows sent: all if 0.
+        /// The most rows sent, all if 0.
         rows: u32,
     },
     /// [ISO/IEC 9075:1992 §17.16] Closes the statement's cursor.
@@ -137,9 +139,9 @@ pub enum Request {
     /// locator (`lobs.rs`, RULES.md D79).
     Lob(LobRequest),
     /// \[DESIGN\] The first and only message of a connection that cancels
-    /// the statement another runs: the key its Ready gave.
+    /// the statement another runs, with the key its Ready gave.
     Cancel(CancelKey),
-    /// The client is done; the server closes the connection.
+    /// The client is done, and the server closes the connection.
     Terminate,
     /// \[DESIGN\] With `describe`, a prepared statement's parameters and
     /// columns, as Prepared gave them, or an open cursor's columns
@@ -168,8 +170,8 @@ pub enum Request {
     CopyIn {
         /// The table, as SQL names it.
         table: String,
-        /// Its columns the rows give values of, in order; all, in order,
-        /// if none.
+        /// Its columns the rows give values of, in order. None means all,
+        /// in order.
         columns: Vec<String>,
         /// Whether the transaction ends with the copy, as a Query's.
         ends: bool,
@@ -180,8 +182,8 @@ pub enum Request {
     /// each cell the text of a field, or null (`request/columns.rs`,
     /// RULES.md D1148).
     CopyColumns(Lanes),
-    /// \[DESIGN\] The copy's end: a Complete of the rows it inserted, or an
-    /// Error; every row undone if `abandon`.
+    /// \[DESIGN\] The copy's end. It is answered by a Complete of the rows
+    /// it inserted, or an Error, and every row is undone if `abandon`.
     CopyEnd {
         /// Whether the client gives the copy up.
         abandon: bool,
@@ -291,8 +293,8 @@ impl Request {
 }
 
 impl Request {
-    /// Appends a Hello's body to `b`, its attributes in its tail; nothing
-    /// of another request.
+    /// Appends a Hello's body to `b`, its attributes in its tail. It
+    /// appends nothing of another request.
     fn put_hello(&self, b: &mut Vec<u8>) {
         let Request::Hello { version, user, mechanism, initial, capabilities, attributes } = self else { return };
         b.put_u32(*version);
@@ -311,8 +313,8 @@ fn hello(r: &mut Reader<'_>) -> Result<Request> {
     Ok(Request::Hello { version, user, mechanism, initial, capabilities, attributes })
 }
 
-/// A request's tail, of the tags `taken`: its attributes, whether it is
-/// several statements, and its cursor, each its default if absent.
+/// A request's tail, of the tags `taken`. It gives its attributes, whether
+/// it is several statements, and its cursor, each its default if absent.
 fn tail(r: &mut Reader<'_>, taken: &[u8]) -> Result<(Attributes, bool, u32)> {
     let (mut found, mut tail) = ((Vec::new(), false, 0), Tail::new());
     while let Some(tag) = tail.next(r, taken)? {

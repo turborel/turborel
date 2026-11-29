@@ -1,6 +1,6 @@
 //! \[EXTENSION\] What a debugger is told of its target (RULES.md D1030,
-//! D1032): an event, a pause with its call stack, each frame's routine,
-//! place, parameters, variables and cursors, and a breakpoint.
+//! D1032). That is an event, a pause with its call stack, each frame's
+//! routine, place, parameters, variables and cursors, and a breakpoint.
 //!
 //! ```text
 //! event:      what u8: 0 paused, then a pause; 1 timed out; 2 cancelled;
@@ -52,7 +52,7 @@ pub(super) fn kind(r: &mut Reader<'_>) -> Result<Kind> {
     }
 }
 
-/// A qualified name: its schema, then its own.
+/// A qualified name, its schema then its own.
 pub(super) fn put_name(b: &mut Vec<u8>, n: &QualifiedName) {
     b.put_str(&n.auth);
     b.put_str(&n.ident);
@@ -100,7 +100,7 @@ pub(crate) fn event(r: &mut Reader<'_>) -> Result<Event> {
     }
 }
 
-/// A pause: why, then its frames.
+/// A pause, why and then its frames.
 pub(super) fn put_pause(b: &mut Vec<u8>, p: &Paused) {
     match p.reason {
         Reason::Breakpoint(number) => {

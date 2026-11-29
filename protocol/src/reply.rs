@@ -1,5 +1,5 @@
-//! What a server sends: the replies of version 1's first form, and those
-//! added since, each behind its capability (RULES.md D185).
+//! What a server sends. These are the replies of version 1's first form,
+//! and those added since, each behind its capability (RULES.md D185).
 //!
 //! ```text
 //! 'N' notice:     as `diagnostics.rs` says
@@ -40,15 +40,15 @@ const PONG: u8 = b'G';
 const DEBUGGED: u8 = b'V';
 const EVENT: u8 = b'W';
 
-/// What a server sends. Not comparable: its values compare as SQL
-/// says, not as data; compare the bytes they encode to.
+/// What a server sends. It is not comparable, because its values compare
+/// as SQL says and not as data. Compare the bytes they encode to.
 #[derive(Debug, Clone)]
 pub enum Reply {
     /// The next step of an authentication exchange.
     Challenge(Vec<u8>),
-    /// Authenticated: the session's authorization identifier, the key that
-    /// cancels its statements, the capabilities the server has of those the
-    /// client has, and the server's name and version.
+    /// The client is authenticated. This gives the session's authorization
+    /// identifier, the key that cancels its statements, the capabilities the
+    /// server has of those the client has, and the server's name and version.
     Ready {
         /// The session's authorization identifier.
         authorization: String,
@@ -56,20 +56,20 @@ pub enum Reply {
         key: CancelKey,
         /// The capabilities both have.
         capabilities: Vec<String>,
-        /// The server's product, version and codename, as "turborel 0.0.0
-        /// (alpha)" (`turborel::product`): told to
-        /// an authenticated client alone.
+        /// The server's product, version and codename, as
+        /// `turborel::product` writes them. Only an authenticated client is
+        /// told them.
         server: String,
     },
-    /// [ISO/IEC 9075:1992 §17.8, §17.9 GR3, GR4] A statement prepared: its
-    /// dynamic parameters' types, and its result's columns, of a query.
+    /// [ISO/IEC 9075:1992 §17.8, §17.9 GR3, GR4] A statement prepared, with
+    /// its dynamic parameters' types and, of a query, its result's columns.
     Prepared {
         /// The statement's number.
         statement: u32,
         /// Each dynamic parameter's type, in order.
         parameters: Vec<ParameterType>,
-        /// The columns of a query's rows; of a CALL, those of the output
-        /// parameters' `?`s; none of another statement.
+        /// The columns of a query's rows. Of a CALL they are those of the
+        /// output parameters' `?`s. Another statement has none.
         columns: Vec<Column>,
         /// With `parameter-modes`, of a CALL of an SQL-invoked procedure,
         /// the procedure and each `?` with its parameter's mode (RULES.md
@@ -80,9 +80,9 @@ pub enum Reply {
     Description(Vec<Column>),
     /// A batch of rows.
     Rows(Vec<Row>),
-    /// The rows asked for were sent, and the cursor has more: fetch them.
+    /// The rows asked for were sent, and the cursor has more to fetch.
     Suspended,
-    /// A statement's completion: its SQLCODE, 0 or 100, and its SQLSTATE.
+    /// A statement's completion, with its SQLCODE, 0 or 100, and its SQLSTATE.
     Complete(Completed),
     /// A statement's failure, or the connection's.
     Error(Failure),
@@ -97,7 +97,7 @@ pub enum Reply {
     Status {
         /// Its name.
         name: String,
-        /// Its value, as SQL writes it; empty for a null.
+        /// Its value, as SQL writes it, empty for a null.
         value: String,
     },
     /// \[DESIGN\] With `ping`, Ping's answer (RULES.md D189).
@@ -200,13 +200,13 @@ impl Reply {
         Ok(reply)
     }
 
-    /// \[DESIGN\] RULES.md D393: whether a reply of kind `kind` and body
-    /// `body`, decoded or not, is the last its request is answered with,
-    /// by the order of a statement's replies. A Description, Rows, a
-    /// Notice, a Status or an Event, sent unasked, has more after it; a Complete has if its tail
-    /// says more (tag 5), read as `completed_head` reads it; any other
-    /// reply ends its request's. A Describe of a cursor, answered by a
-    /// Description alone, is its reader's to know.
+    /// \[DESIGN\] Whether a reply of kind `kind` and body `body`, decoded or
+    /// not, is the last its request is answered with, by the order of a
+    /// statement's replies (RULES.md D393). A Description, Rows, a Notice,
+    /// a Status or an Event, sent unasked, has more after it. A Complete
+    /// has more if its tail says so (tag 5), read as `completed_head` reads
+    /// it. Any other reply ends its request's. A Describe of a cursor,
+    /// answered by a Description alone, is its reader's to know.
     pub fn ends_request(kind: u8, body: &[u8]) -> bool {
         match kind {
             DESCRIPTION | ROWS | NOTICE | STATUS | EVENT => false,
@@ -215,12 +215,11 @@ impl Reply {
         }
     }
 
-    /// \[DESIGN\] RULES.md D393: the head of a reply of kind `kind` and
-    /// body `body`, if it is a Complete whose head reads. That is its
-    /// SQLCODE, SQLSTATE and whether a transaction is active, and of its
-    /// tail the commit's position and whether more replies follow, which
-    /// come before any field a client may fail to take, a condition (tag
-    /// 17).
+    /// \[DESIGN\] The head of a reply of kind `kind` and body `body`, if it
+    /// is a Complete whose head reads (RULES.md D393). That is its SQLCODE,
+    /// SQLSTATE and whether a transaction is active. Of its tail it is the
+    /// commit's position and whether more replies follow. Those come before
+    /// any field a client may fail to take, such as a condition (tag 17).
     /// So a client that cannot take the rest still knows where its
     /// request's replies end and the session's state.
     pub fn completed_head(kind: u8, body: &[u8]) -> Option<Completed> {
@@ -258,8 +257,9 @@ fn columns(r: &mut Reader<'_>) -> Result<Vec<Column>> {
     Ok(all)
 }
 
-/// A Complete's body, its tail of a commit's position, more replies to
-/// come, and the rows inserted.
+/// A Complete's body. Its tail may hold a commit's position, more replies
+/// to come, the rows counted, the identity values generated, the
+/// conditions raised and the server's time.
 fn completed(r: &mut Reader<'_>) -> Result<Completed> {
     let (sqlcode, sqlstate, active) = (r.u32()?.cast_signed(), r.str()?, flag(r)?);
     let mut c = Completed { sqlcode, sqlstate, active, ..Completed::default() };
@@ -300,8 +300,8 @@ fn generated(r: &mut Reader<'_>) -> Result<Vec<String>> {
     strs(r)
 }
 
-/// Writes the conditions a statement raised, if any: each the body of an
-/// Error, so its own tail ends where it does.
+/// Writes the conditions a statement raised, if any. Each is the body of
+/// an Error as bytes, so its own tail ends where it does.
 fn put_conditions(b: &mut Vec<u8>, conditions: &[Failure]) {
     if conditions.is_empty() {
         return;

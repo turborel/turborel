@@ -1,5 +1,5 @@
 //! \[EXTENSION\] A canonical Huffman code read from its code lengths
-//! (RFC 1951 §3.2.2, RULES.md D193), decoded a bit at a time: the codes
+//! (RFC 1951 §3.2.2, RULES.md D193), decoded a bit at a time. The codes
 //! of each length are consecutive, so a code of length n is the
 //! `code - first`th symbol of that length.
 
@@ -9,7 +9,7 @@ use super::super::malformed;
 use super::super::tables::MAX_BITS;
 use super::Bits;
 
-/// A canonical code: how many codes have each length, and the symbols
+/// A canonical code, how many codes have each length, and the symbols
 /// in code order.
 pub(crate) struct Huffman {
     count: [u16; MAX_BITS + 1],
@@ -30,8 +30,8 @@ impl Huffman {
         Ok(code)
     }
 
-    /// The code of `lengths`, which must be complete unless it is empty:
-    /// the code length code's rule.
+    /// The code of `lengths`, which must be complete unless it is empty, as
+    /// the code length code's rule says.
     pub(crate) fn complete(lengths: &[u8]) -> Result<Huffman> {
         let (code, left) = Huffman::build(lengths)?;
         let empty = code.symbol.is_empty();

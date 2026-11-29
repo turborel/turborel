@@ -1,5 +1,5 @@
-//! zlib's tests: RFC vectors, streams zlib itself wrote, round trips,
-//! the inflate bound and malformed streams.
+//! zlib's tests. They cover RFC vectors, streams the reference zlib
+//! wrote, round trips, the inflate bound and malformed streams.
 
 use super::*;
 
@@ -7,7 +7,7 @@ fn hex(text: &str) -> Vec<u8> {
     text.as_bytes().chunks(2).map(|p| u8::from_str_radix(std::str::from_utf8(p).unwrap(), 16).unwrap()).collect()
 }
 
-/// 300 letters of a fixed LCG, skewed to `e`, `t` and `a`: text a
+/// 300 letters of a fixed LCG, skewed to `e`, `t` and `a`, a text a
 /// dynamic Huffman block suits.
 fn skewed() -> Vec<u8> {
     let letters = b"eeeeeeeetttttaaaaooooiinnsshhrdlu ";
@@ -33,7 +33,7 @@ fn noise(n: usize) -> Vec<u8> {
         .collect()
 }
 
-/// Verifies: [EXTENSION] RFC 1950 §8.2, §9 (RULES.md D193): Adler-32 is
+/// Verifies: [EXTENSION] RFC 1950 §8.2, §9 (RULES.md D193). Adler-32 is
 /// 1 of no bytes, and matches zlib's of "Wikipedia" and of long inputs
 /// that pass NMAX before each reduction.
 #[test]
@@ -48,7 +48,7 @@ fn adler32_matches_rfc_1950() {
 }
 
 /// Verifies: [EXTENSION] RFC 1950 §2.2, RFC 1951 §3.2.4, §3.2.6, §3.2.7
-/// (RULES.md D193): streams zlib 1.2.13 wrote, of a stored block, fixed
+/// (RULES.md D193). Streams zlib 1.2.13 wrote, of a stored block, fixed
 /// Huffman blocks and a dynamic Huffman block, inflate to their data.
 #[test]
 fn inflates_streams_zlib_wrote() {
@@ -66,10 +66,10 @@ fn inflates_streams_zlib_wrote() {
     assert_eq!(decompress(&dynamic, limit).unwrap(), skewed());
 }
 
-/// Verifies: [EXTENSION] RFC 1950 §2.2, RFC 1951 §3.2 (RULES.md D193):
-/// what `compress` writes, `decompress` reads back, for no bytes, one,
+/// Verifies: [EXTENSION] RFC 1950 §2.2, RFC 1951 §3.2 (RULES.md D193).
+/// What `compress` writes, `decompress` reads back, for no bytes, one,
 /// every byte value, text, long runs past the window and the longest
-/// match, and noise; text and runs come out smaller, and noise no more
+/// match, and noise. Text and runs come out smaller, and noise no more
 /// than stored blocks' overhead larger.
 #[test]
 fn compress_round_trips() {
@@ -88,7 +88,7 @@ fn compress_round_trips() {
     assert!(compress(&noisy).len() <= noisy.len() + 6 + 5 * 4, "noise is sent in stored blocks");
 }
 
-/// Verifies: [EXTENSION] RFC 1951 §3.2.7 (RULES.md D193): a block that
+/// Verifies: [EXTENSION] RFC 1951 §3.2.7 (RULES.md D193). A block that
 /// compresses is sent with dynamic Huffman codes, and the skewed text's
 /// stream is no longer than zlib's own at level 9 plus a tenth.
 #[test]
@@ -98,7 +98,7 @@ fn compress_writes_dynamic_blocks() {
     assert!(stream.len() <= 168 + 17, "{} bytes", stream.len());
 }
 
-/// Verifies: [EXTENSION] RULES.md D193: inflation stops at its limit, so
+/// Verifies: [EXTENSION] RULES.md D193. Inflation stops at its limit, so
 /// a megabyte of zeros, about a kilobyte compressed, is refused under a
 /// smaller limit as too large, and read under its own length.
 #[test]
@@ -115,7 +115,7 @@ fn inflate_is_bounded() {
 }
 
 /// Verifies: [EXTENSION] RFC 1950 §2.2, RFC 1951 §3.2.3, §3.2.4, §3.2.5
-/// (RULES.md D193): a stream is refused, never too large, for a method
+/// (RULES.md D193). A stream is refused, never too large, for a method
 /// other than deflate, a window past 32K, a failed header check, a
 /// preset dictionary, a wrong or missing Adler-32, bytes after it, a cut
 /// body, the reserved block type, a stored length unlike its complement,
@@ -138,7 +138,7 @@ fn malformed_streams_are_refused() {
         good[..5].to_vec(),
         hex("789c07000000000001"),
         hex("7801010f00f1ff747572626f72656c2073746f72656431df0621"),
-        // A fixed block: the literal 'a', then a match of length 3 at
+        // A fixed block holds the literal 'a', then a match of length 3 at
         // distance 2, one byte before the start.
         hex("789c4b04420000000000"),
     ];
@@ -149,7 +149,7 @@ fn malformed_streams_are_refused() {
     }
 }
 
-/// Verifies: [EXTENSION] RFC 1951 §3.2.2 (RULES.md D193): a Huffman code
+/// Verifies: [EXTENSION] RFC 1951 §3.2.2 (RULES.md D193). A Huffman code
 /// with more codes than its lengths allow is refused, a complete one and
 /// one of a single code of one bit are taken, and the code length code
 /// must be complete.
@@ -165,8 +165,8 @@ fn huffman_codes_are_checked() {
     assert!(huffman_check(&[1, 1], true).is_ok());
 }
 
-/// Verifies: [EXTENSION] RFC 1951 §3.2.5, §3.2.6, §3.2.7 (RULES.md D193):
-/// streams zlib 1.2.13 wrote of a match 32,100 bytes back, near the
+/// Verifies: [EXTENSION] RFC 1951 §3.2.5, §3.2.6, §3.2.7 (RULES.md D193).
+/// Streams zlib 1.2.13 wrote of a match 32,100 bytes back, near the
 /// window's end, at level 9, at level 1, of fixed Huffman codes alone and
 /// of run lengths alone, inflate to their data.
 #[test]
@@ -210,8 +210,8 @@ fn inflates_far_matches_zlib_wrote() {
     }
 }
 
-/// Verifies: [EXTENSION] RFC 1950 §2.2, RFC 1951 §3.2 (RULES.md D193):
-/// a stream cut short anywhere, in its header, inside a stored, fixed or
+/// Verifies: [EXTENSION] RFC 1950 §2.2, RFC 1951 §3.2 (RULES.md D193).
+/// A stream cut short anywhere, in its header, inside a stored, fixed or
 /// dynamic block, inside a dynamic block's code lengths, or in its
 /// Adler-32, is refused as malformed (SQLCODE -916), never inflated to
 /// less.
