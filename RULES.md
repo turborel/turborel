@@ -15331,138 +15331,149 @@ A subquery run EXECUTOR.DECORRELATE_AFTER_RUNS times is decorrelated
 references and builds every row it gives into a keyed table. For a
 scalar subquery over a table's key, such as a price read by an item's
 id, that build is the whole table, made again by each statement that
-runs the subquery past those runs. A run whose plan is kept as one probe
-of a whole unique key (D675) costs a single descent instead.
+runs the subquery past those runs. A run whose plan is kept as one
+probe of a whole unique key (D675) costs a single descent instead.
 
 So the runner keeps such a subquery probed past those runs
 (`exec/subquery/probed.rs`). It decorrelates it only once its probes,
-each weighed as `PROBE_ROWS` rows built, reach the rows the build would
-hold, as planning estimates them. The runs so far stand for the runs to
-come. Up to that point the probes cost no more than the build, and past
-it a build is as likely to pay as not. A subquery whose run is any other
-plan is decorrelated after EXECUTOR.DECORRELATE_AFTER_RUNS runs, as
-before. A probe plan is kept from the first run even when decorrelation
+each weighed as `PROBE_ROWS` rows built (D791), reach the rows the build
+would hold, as planning estimates them. The runs so far stand for the
+runs to come. Up to that point the probes cost no more than the build,
+and past it a build is as likely to pay as not. A subquery whose run is
+any other plan is decorrelated after EXECUTOR.DECORRELATE_AFTER_RUNS
+runs. A probe plan is kept from the first run even when decorrelation
 is due before a plan could be learned, since a unique probe needs no
 learning.
 
 #### D791. A probe of a unique key is weighed as the rows of a build it costs as much as, measured
 
-D790 weighs each probe a subquery made as `PROBE_ROWS` rows of its
-decorrelated build. That weight is measured, not chosen. The `probed`
-sweep of `bench/joins.rs` (`bench/joins/probed.rs`) runs a scalar
-subquery over a table's primary key for 100 outer rows of an UNNEST,
-never decorrelated, and the same subquery over a copy of the table with
-no index, decorrelated at its first run, over tables of 1,000, 10,000
-and 100,000 rows. The probes a second and the build's rows a second
-give the rows that cost one probe. They came to 15.6, 18.8 and 11.3.
-`PROBE_ROWS` is their geometric mean, 14.9, rounded to 15.
+D790 weighs each probe a subquery makes as `PROBE_ROWS` rows of its
+decorrelated build. That weight is measured, not chosen. A scalar
+subquery over a table's primary key is run for a hundred outer rows,
+never decorrelated. The same subquery is run over a copy of the table
+with no index, decorrelated at its first run. Both are run over tables
+of a thousand, ten thousand and a hundred thousand rows. The probes a
+second over the build's rows a second give the rows that cost one probe
+at each size. `PROBE_ROWS` is their geometric mean, rounded to 15.
 
-The spread moves the break-even point by less than a factor of two,
-and the decision falls well to one side in the cases that matter. An
-order of at most 15 lines probes an item table of 100,000 rows, and its
-runs weighed at any weight from 4 to 64 come to at most 960 rows, far
-fewer than the build would hold.
+The spread among the sizes moves the break-even point by less than a
+factor of two, and the decision falls well to one side in the cases that
+matter. An order of at most 15 lines probes an item table of 100,000
+rows. Its runs weighed at any weight from 4 to 64 come to at most 960
+rows, far fewer than the build would hold.
 
 #### D780. A session keeps its own copy of the definitions' snapshot, taken again only once one is published
 
-Each statement took the database's snapshot of its definitions by
-reading the lock it is published under and copying its `Arc`. Both write
-a line every session shares, the lock's count of readers and the
-snapshot's count of references, twice a statement. At eight threads of
-point queries each statement waited on those lines moving between
-processors, and the cost of a query grew with the threads running.
+A statement that took the database's snapshot of its definitions by
+reading the lock it is published under and copying its `Arc` would
+write two lines every session shares, the lock's count of readers and
+the snapshot's count of references. Under many threads each statement
+would wait on those lines moving between processors.
 
 So the database counts each snapshot it publishes, moving the count
-after the snapshot is in place (`database/published.rs`). A session
+after the snapshot is in place (`db/database/published.rs`). A session
 keeps a copy of its own of the last snapshot it took, the `State` cloned
 with its count. A statement reads the count, one word written only as
 definitions change, and takes its session's copy while the count is the
 same. Only once a change was published does the session read the lock
 and copy the snapshot again. The count is read before the lock, so a
-copy is never counted newer than it is. A statement of a session then
-writes to no line another session's statement writes. A copy costs one
-clone of the `State` per session per change of definitions, and its
-shared parts stay shared. `Database::snapshot` keeps reading the lock for
-the work that is not a session's statement.
+copy is never counted newer than it is.
+
+A statement of a session then writes to no line another session's
+statement writes. A copy costs one clone of the `State` per session per
+change of definitions, and its shared parts stay shared.
+`Database::snapshot` reads the lock for the work that is not a session's
+statement.
 
 #### D781. A prepared statement keeps its own copy of what its place keeps, copied again only once the place changes
 
 Statements prepared alike in many sessions share the place their plans
-are kept in (D610). Every execution read the place's lock and copied the
-`Arc`s of the kept plan and the tables it reads, so the lock's count of
-readers and those counts of references were written by every session's
-executions.
+are kept in (D610). An execution that read the place's lock and copied
+the `Arc`s of the kept plan and the tables it reads would have the
+lock's count of readers and those counts of references written by every
+session's executions.
 
 So a place counts the changes of what it keeps, under its lock
-(`prepared/shared.rs`), and each prepared statement keeps a copy of its
-own, with the count it was copied at. An execution reads the count and,
-while it is the same, takes what it needs from its copy. The copy holds
-its own `Arc`s of the parsed statement, the cursor specification, the
-physical plan and its tables, so taking them changes no count another
-session changes. A plan kept is still kept in the place, under its lock,
-and found by the other sessions at their next execution, which copies it
-then. A place shared keeps its point: a plan is bound, planned and
-learned once for all the sessions. The copy is behind a lock of the
-statement's own, which no other session takes.
+(`db/prepared/shared.rs`), and each prepared statement keeps a copy of
+its own, with the count it was copied at. An execution reads the count
+and, while it is the same, takes what it needs from its copy. The copy
+holds its own `Arc`s of the parsed statement, the cursor specification,
+the physical plan and its tables, so taking them changes no count
+another session changes.
+
+A plan kept is still kept in the place, under its lock, and found by
+the other sessions at their next execution, which copies it then. A
+place shared keeps its point, as a plan is bound, planned and learned
+once for all the sessions. The copy is behind a lock of the statement's
+own, which no other session takes.
 
 #### D782. What every transaction writes is alone on its cache lines, apart from what others read
 
-A counter every transaction writes shared its cache line with fields
-every transaction reads. The count of active transactions sat beside the
-clock and the table of what cancels each transaction's statements. The
-clock's counter of ids sat beside the durable timestamp every snapshot
-reads. So a transaction beginning took the line from every other
-transaction reading the field beside it, though they shared no data.
+A counter every transaction writes, on a cache line with fields every
+transaction reads, would make a transaction beginning take the line from
+every other transaction reading the field beside it, though they share
+no data. The count of active transactions, beside the clock and the
+table of what cancels each transaction's statements, and the clock's
+counter of ids, beside the durable timestamp every snapshot reads, are
+such counters.
 
-So each such value is alone on its cache lines (`sync/alone.rs`):
-`Alone` aligns a value to 128 bytes and pads it out. The size is derived:
-a cache line is 64 bytes, and an adjacent-line prefetcher fetches lines
-in aligned pairs, so a write to either line of a pair takes both. The
-clock's counters of ids and commits, its stable and durable timestamps,
-the count of active transactions, each shard of what cancels the
-statements of open transactions, each shard of the transactions
-holding log records, and each shard of the ends of open transactions,
-which row waits wait on, are alone. Their shards are found by an XXH3 map of
-their own, not SipHash.
-Nothing changes in what they hold or when, only where they lie.
+So each such value is alone on its cache lines (`sync/alone.rs`).
+`Alone` aligns a value to 128 bytes and pads it out. The size is
+derived. A cache line is 64 bytes, and an adjacent-line prefetcher
+fetches lines in aligned pairs, so a write to either line of a pair
+takes both.
+
+These are alone:
+
+- the clock's counters of ids and commits;
+- its stable and durable timestamps;
+- the count of active transactions;
+- each shard of what cancels the statements of open transactions;
+- each shard of the transactions holding log records;
+- each shard of the ends of open transactions, which row waits wait on.
+
+Their shards are found by an XXH3 map of their own, not SipHash. Where a
+value lies changes nothing in what it holds or when.
 
 #### D783. A transaction that changed nothing in a table takes nothing its store's transactions share as it begins or commits there
 
-A transaction joining a table made the list its changes spill to at
-once, reading the store's work areas under their lock and copying their
-`Arc`. Committing there, it made another list for the rows to stamp,
-and stored its status. A transaction that claimed no status, a reader,
-took the lock of the statuses' map for writing to find it was not there.
-A reader thus wrote the work areas' lock and count, and the map's lock,
-at each transaction, for nothing it kept.
+A transaction joining a table that made the list its changes spill to at
+once would read the store's work areas under their lock and copy their
+`Arc`. One that then committed there would make another list for the
+rows to stamp. A reader, which claims no status, would take the lock of
+the statuses' map for writing to find it was not there. So a reader
+would write the work areas' lock and count, and the map's lock, at each
+transaction, for nothing it keeps.
 
 So a transaction's list of changes is given the work areas only as its
-first change is pushed (`mvcc.rs`, `Open::changes_in`). A commit in a
-table where it changed nothing stores its status alone, with no list. A
-status claimed in no slot is looked for in the map only when the map
-holds one (`mvcc/status.rs`). The latest snapshot and the horizon the
-statuses keep are each alone on their lines, so raising one moves no
-line a commit reads the slots by.
+first change is pushed (`Open::changes_in`, `engine/rows/mvcc.rs`). A
+commit in a table where it changed nothing stores its status alone,
+with no list. A status claimed in no slot is looked for in the map only
+when the map holds one (`engine/rows/mvcc/status.rs`). The latest
+snapshot and the horizon the statuses keep are each alone on their
+lines, so raising one moves no line a commit reads the slots by.
 
 D870 does the same for the lists a commit makes in a table it wrote.
 
 #### D784. A table's open transactions are kept in shards, by id, each alone on its cache lines
 
-A table kept the bookkeeping of the transactions open in it in one map
-under one lock. Every transaction took it for writing to begin and to
-end there, and every read of a row took it to find its bookkeeping. So
-every reader of a table wrote the lock's count of readers at each row
-it read, and waited behind every begin and end.
+A table that kept the bookkeeping of the transactions open in it in one
+map under one lock would have every transaction take it for writing to
+begin and to end there, and every read of a row take it to find its
+bookkeeping. Every reader of a table would write the lock's count of
+readers at each row it reads, and wait behind every begin and end.
 
-So the map is in shards (`mvcc/opens.rs`), 32, chosen by the
-transaction's id, each under its own lock, alone on its lines with a
-count of what it holds. Transactions running at once fall in different
-shards, as ids are given in turn, so one's begin, reads and end take no
-line another's do. What asks of every transaction open in the table,
-the newest but one or the oldest, for versions undone changes appended,
-looks at each shard in turn. A transaction beginning while it looks did
-not read what it is asked for. Whether any is open, which every
-transaction's end may ask, is read from the counts alone, with no lock.
+So the map is in 32 shards (`SHARDS`, `engine/rows/mvcc/opens.rs`),
+chosen by the transaction's id, each under its own lock, alone on its
+lines with a count of what it holds. Transactions running at once fall
+in different shards, as ids are given in turn, so one's begin, reads
+and end take no line another's do.
+
+What asks of every transaction open in the table, the newest but one or
+the oldest, for versions undone changes appended, looks at each shard in
+turn. A transaction beginning while it looks did not read what it is
+asked for. Whether any is open, which every transaction's end may ask,
+is read from the counts alone, with no lock.
 
 #### D815. A fast client's request takes nothing every worker shares: the permit kept while none waits, the stage and the user read with no lock
 
