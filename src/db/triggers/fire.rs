@@ -224,8 +224,15 @@ impl Effects<'_> {
         rows: HeldRows<Row>,
     ) -> Result<HeldRows<Row>> {
         let stamp = cx.st.stamp_of(cx.tx, table)?;
-        if self.triggered.is_none() && stamp.is_none() {
-            return Ok(rows);
+        if self.triggered.is_none() {
+            let Some(stamp) = stamp else { return Ok(rows) };
+            let mut out = HeldRows::new(cx.st.list_space());
+            for row in rows {
+                let mut row = row?;
+                stamp.put(&mut row);
+                out.push(row)?;
+            }
+            return Ok(out);
         }
         let mut changes = HeldRows::new(cx.st.list_space());
         for row in rows {
@@ -234,13 +241,6 @@ impl Effects<'_> {
                 stamp.put(&mut row);
             }
             changes.push((0, Row::new(), row))?;
-        }
-        if self.triggered.is_none() {
-            let mut out = HeldRows::new(cx.st.list_space());
-            for change in changes {
-                out.push(change?.2)?;
-            }
-            return Ok(out);
         }
         let mut out = HeldRows::new(cx.st.list_space());
         for change in self.before(cx, (table, Event::Insert, &[]), changes)? {
@@ -374,15 +374,12 @@ impl Effects<'_> {
 fn altered_rows(st: &State, changes: HeldRows<(RowId, Row, Row)>, news: Vec<Option<Vec<Value>>>) -> Result<HeldRows<(RowId, Row, Row)>> {
     let mut out = HeldRows::new(st.list_space());
     for (change, new) in changes.into_iter().zip(news.into_iter().chain(std::iter::repeat(None))) {
-        let (id, old, was) = change?;
-        let row = match new {
-            Some(seen) if !was.is_empty() => {
-                let mut row = was;
-                row.splice(..seen.len().min(row.len()), seen);
-                row
-            }
-            Some(_) | None => was,
-        };
+        let (id, old, mut row) = change?;
+        if let Some(seen) = new
+            && !row.is_empty()
+        {
+            row.splice(..seen.len().min(row.len()), seen);
+        }
         out.push((id, old, row))?;
     }
     Ok(out)
