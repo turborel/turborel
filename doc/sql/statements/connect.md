@@ -45,7 +45,7 @@ the server the client's command line names.
 The `<connection name>` names the connection for SET CONNECTION and
 DISCONNECT, and is an identifier. Without AS, the connection is named
 as its address, which must then be an identifier. So `'localhost'` may
-be, and `'localhost:7492'` may not. DEFAULT makes the default
+be, and `'localhost:17492'` may not. DEFAULT makes the default
 connection, of no name, which the client makes as it starts.
 
 The `<user name>` is who connects. Without USER, it is the user the
@@ -81,12 +81,12 @@ Those the server asks. The user proves who it is, as the server asks.
 ## EXAMPLES
 
 The client is connected as ANN to one server, and BOB is a user of
-another at port 7492.
+another at port 17492.
 
 ```sql
 VALUES CURRENT_USER;
 COMMIT;
-CONNECT TO 'localhost:7492' AS 'OWNERDB' USER 'BOB';
+CONNECT TO 'localhost:17492' AS 'OWNERDB' USER 'BOB';
 VALUES CURRENT_USER;
 SET CONNECTION DEFAULT;
 ```
@@ -110,19 +110,21 @@ another connection is made current. These connections are refused, with
 none current in a transaction:
 
 ```sql
-CONNECT TO 'localhost:7492' AS 'OWNERDB';
-CONNECT TO 'localhost:7492';
-CONNECT TO 'localhost:7492' AS 'bad name';
-CONNECT TO 'localhost:7492' AS 'X2' USER '1x';
-CONNECT TO 'localhost:7492' AS OWNERDB;
+COMMIT;
+CONNECT TO 'localhost:17492' AS 'OWNERDB';
+CONNECT TO 'localhost:17492';
+CONNECT TO 'localhost:17492' AS 'bad name';
+CONNECT TO 'localhost:17492' AS 'X2' USER '1x';
+CONNECT TO 'localhost:17492' AS OWNERDB;
 ```
 
 ```
+OK
 turborel: SQLCODE -919 (SQLSTATE 08002): the connection OWNERDB is established [ISO/IEC 9075:1992 §15.1 GR7]
-turborel: SQLCODE -919 (SQLSTATE 2E000): 'localhost:7492' is not an <identifier> [ISO/IEC 9075:1992 §15.1 GR6]
+turborel: SQLCODE -919 (SQLSTATE 2E000): 'localhost:17492' is not an <identifier> [ISO/IEC 9075:1992 §15.1 GR6]
 turborel: SQLCODE -919 (SQLSTATE 2E000): 'bad name' is not an <identifier> [ISO/IEC 9075:1992 §15.1 GR6]
 turborel: SQLCODE -104 (SQLSTATE 28000): '1x' is not an <authorization identifier> [ISO/IEC 9075:1992 §15.1 GR3]
-turborel: SQLCODE -102 (SQLSTATE 42000): expected a <literal>, found OWNERDB (at character 31)
+turborel: SQLCODE -102 (SQLSTATE 42000): expected a <literal>, found OWNERDB (at character 32)
 ```
 
 A server that cannot be reached is refused too. The text of the error

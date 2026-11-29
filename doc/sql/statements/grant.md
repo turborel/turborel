@@ -207,6 +207,7 @@ UPDATE ANN.STAFF SET NAME = 'x';
 UPDATE ANN.STAFF SET SALARY = 7300;
 GRANT SELECT ON ANN.STAFF TO CAROL;
 GRANT DELETE ON ANN.STAFF TO CAROL;
+COMMIT;
 ```
 
 ```
@@ -218,6 +219,7 @@ turborel: SQLCODE -104 (SQLSTATE 42000): BOB has no UPDATE(NAME) privilege on AN
 OK
 OK
 OK, with a warning: SQLSTATE 01007
+OK
 ```
 
 BOB holds no DELETE to grant, so CAROL is given none. The privileges,

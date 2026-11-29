@@ -194,10 +194,12 @@ changed fails the checksums, so the database is refused as damaged
 encodings are.
 
 ```sql
+COMMIT;
 SET DATABASE STORAGE.CHECKSUM_KEY = 'SPARE';
 ```
 
 ```
+OK
 OK
 ```
 

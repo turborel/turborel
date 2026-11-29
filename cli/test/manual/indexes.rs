@@ -23,7 +23,8 @@ fn the_expression_index_examples_run_as_printed() {
 /// Verifies: [DESIGN] RULES.md R-DOC-8, D85. The examples of CREATE INDEX
 /// run as printed, as ANN, of its table STAFF and a view V of it, with
 /// GEOMETRY registered for its R-tree of locations. Those of ALTER INDEX
-/// and DROP INDEX, of its indexes, follow in the same session.
+/// and DROP INDEX, of its indexes, follow in the same session, once its
+/// transaction is committed.
 #[test]
 fn the_create_index_examples_run_as_printed() {
     let db = spatial_database();
@@ -34,7 +35,11 @@ fn the_create_index_examples_run_as_printed() {
     )
     .unwrap();
     let mut ann = Client::of(&db, "ANN");
-    for page in ["sql/statements/create-index.md", "sql/statements/alter-index.md", "sql/statements/drop-index.md"] {
+    assert!(ann.page("sql/statements/create-index.md") > 0, "it shows its examples' output");
+    // Its last example leaves a transaction active, which an index
+    // statement is refused in.
+    ann.set_up("COMMIT");
+    for page in ["sql/statements/alter-index.md", "sql/statements/drop-index.md"] {
         assert!(ann.page(page) > 0, "{page} shows its examples' output");
     }
 }
