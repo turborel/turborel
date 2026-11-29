@@ -16,6 +16,7 @@
 //! graph is of, or, with CASCADE, the graphs of it too.
 
 use crate::ast::{GqlGraphDefinition, GraphTypeDefinition, GraphTyping, PropertyTypeDefinition, SchemaStatement, SqlStatement};
+use crate::binder::gql::LABELS_TYPE;
 use crate::binder::qualify;
 use crate::catalog::{GqlGraphDesc, GraphTypeDesc, QualifiedName, identifier, qualified_identifier};
 use crate::db::ddl::Dropped;
@@ -108,9 +109,9 @@ fn open_statements(g: &QualifiedName) -> Vec<String> {
     let alias = identifier(&nodes.ident);
     vec![
         format!("CREATE SEQUENCE {}", qualified_identifier(&seq)),
-        format!("CREATE TABLE {nodes_t} (\"ID\" BIGINT NOT NULL PRIMARY KEY, \"LABELS\" VARCHAR(1000) NOT NULL, \"PROPS\" JSON)"),
+        format!("CREATE TABLE {nodes_t} (\"ID\" BIGINT NOT NULL PRIMARY KEY, \"LABELS\" {LABELS_TYPE} NOT NULL, \"PROPS\" JSON)"),
         format!(
-            "CREATE TABLE {edges_t} (\"ID\" BIGINT NOT NULL PRIMARY KEY, \"SRC\" BIGINT NOT NULL REFERENCES {nodes_t}, \"DST\" BIGINT NOT NULL REFERENCES {nodes_t}, \"LABELS\" VARCHAR(1000) NOT NULL, \"PROPS\" JSON, \"DIRECTED\" BOOLEAN NOT NULL)"
+            "CREATE TABLE {edges_t} (\"ID\" BIGINT NOT NULL PRIMARY KEY, \"SRC\" BIGINT NOT NULL REFERENCES {nodes_t}, \"DST\" BIGINT NOT NULL REFERENCES {nodes_t}, \"LABELS\" {LABELS_TYPE} NOT NULL, \"PROPS\" JSON, \"DIRECTED\" BOOLEAN NOT NULL)"
         ),
         format!(
             "CREATE PROPERTY GRAPH {} VERTEX TABLES ({nodes_t} KEY (\"ID\") LABEL \"NODE\" PROPERTIES (\"LABELS\", \"PROPS\")) EDGE TABLES ({edges_t} KEY (\"ID\") SOURCE KEY (\"SRC\") REFERENCES {alias} (\"ID\") DESTINATION KEY (\"DST\") REFERENCES {alias} (\"ID\") LABEL \"EDGE\" PROPERTIES (\"LABELS\", \"PROPS\", \"DIRECTED\"))",
@@ -156,12 +157,21 @@ impl Session {
         self.run(&format!("SAVEPOINT {SAVEPOINT}"))?;
         for sql in statements {
             if let Err(e) = self.run(sql) {
-                self.run(&format!("ROLLBACK TO SAVEPOINT {SAVEPOINT}"))?;
-                self.run(&format!("RELEASE SAVEPOINT {SAVEPOINT}"))?;
-                return Err(e);
+                return Err(self.undone(e));
             }
         }
         self.run(&format!("RELEASE SAVEPOINT {SAVEPOINT}"))
+    }
+
+    /// Undoes what was done since the savepoint, after `failed`, and gives
+    /// `failed`. The statement's own error is the one the user sees. An
+    /// error undoing, as when `failed` ended the transaction and its
+    /// savepoint with it, says less about what went wrong.
+    pub(super) fn undone(&self, failed: SqlError) -> SqlError {
+        // R-ERR-3. The error of undoing is dropped for `failed`, which
+        // caused it. A transaction it leaves in doubt ends as `failed` says.
+        let _ = self.run(&format!("ROLLBACK TO SAVEPOINT {SAVEPOINT}")).and_then(|_| self.run(&format!("RELEASE SAVEPOINT {SAVEPOINT}")));
+        failed
     }
 
     /// Whether CREATE GRAPH `def` is yet to make its graph's property
@@ -245,20 +255,23 @@ impl State {
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if there is no GQL graph `qn`; as the drops'.
+    /// SQLCODE -103 if there is no GQL graph `qn`. SQLCODE -910 if its
+    /// graph type is gone. As the drops'.
     pub(in crate::db) fn drop_gql_graph(&mut self, qn: &QualifiedName, cascade: bool) -> Result<Dropped> {
         let Some(g) = self.catalog.gql().gql_graph(qn).cloned() else {
             return Err(rule(format!("[EXTENSION] there is no GQL graph {qn}")));
         };
         let mut dropped = Dropped::default();
         let tables: Vec<QualifiedName> = match &g.graph_type {
-            Some(t) => match self.catalog.gql().graph_type(t) {
-                Some(d) => {
-                    let def = graph_type_of(&d.definition)?;
-                    def.edges.iter().map(|e| &e.name).chain(def.nodes.iter().map(|n| &n.name)).map(|n| graph_table(qn, n)).collect()
-                }
-                None => Vec::new(),
-            },
+            Some(t) => {
+                // DROP GRAPH TYPE drops its graphs first, so a graph's type
+                // is there while the graph is.
+                let Some(d) = self.catalog.gql().graph_type(t) else {
+                    return Err(SqlError::new(Code::Api, format!("[DESIGN] GQL graph {qn} is of graph type {t}, which is gone")));
+                };
+                let def = graph_type_of(&d.definition)?;
+                def.edges.iter().map(|e| &e.name).chain(def.nodes.iter().map(|n| &n.name)).map(|n| graph_table(qn, n)).collect()
+            }
             None => vec![graph_table(qn, EDGES), graph_table(qn, NODES)],
         };
         let mut catalog = self.catalog.duplicate();
@@ -377,4 +390,25 @@ fn type_text(qn: &QualifiedName, t: &GraphTypeDefinition) -> String {
         )
     }));
     format!("CREATE GRAPH TYPE {} {{{}}}", qualified_identifier(qn), types.join(", "))
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::db::Database;
+    use crate::error::Code;
+
+    /// Verifies: [EXTENSION] RULES.md D144. A regression test. When a
+    /// statement fails and its savepoint is already gone, the statement's
+    /// own error is given, not the error of rolling back to the savepoint.
+    /// The savepoint's error was given before the fix.
+    #[test]
+    fn the_statement_error_is_kept_over_the_savepoint_error() {
+        let db = Database::new();
+        db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER NOT NULL UNIQUE)").unwrap();
+        let s = db.session("A");
+        let release = format!("RELEASE SAVEPOINT {}", super::SAVEPOINT);
+        let statements = [release.as_str(), "INSERT INTO T VALUES (1)", "INSERT INTO T VALUES (1)"];
+        let e = s.all_or_none(statements.into_iter()).unwrap_err();
+        assert_eq!(e.code, Code::Constraint, "{}", e.msg);
+    }
 }

@@ -42,7 +42,12 @@ const ADJACENCY_SUFFIX: &str = "ADJACENCY";
 
 /// The name of the adjacency index of edge table `table`.
 pub(in crate::db) fn adjacency_name(table: &QualifiedName) -> String {
-    format!("{}.{}.{ADJACENCY_SUFFIX}", table.auth, table.ident)
+    pseudo_index_name(table, ADJACENCY_SUFFIX)
+}
+
+/// The name of the pseudo-index of `table` of the suffix `suffix`.
+fn pseudo_index_name(table: &QualifiedName, suffix: &str) -> String {
+    format!("{}.{}.{suffix}", table.auth, table.ident)
 }
 
 impl State {
@@ -176,7 +181,7 @@ impl State {
         d: &TableDesc,
         made: &dyn Fn(&str) -> Option<Arc<dyn Index>>,
     ) -> Result<Vec<(String, Arc<dyn Index>)>> {
-        let named = |suffix: &str| format!("{}.{}.{suffix}", d.name.auth, d.name.ident);
+        let named = |suffix: &str| pseudo_index_name(&d.name, suffix);
         let at = |column: &str| d.pseudo_column(column);
         let btree = self.constraint_method().to_owned();
         let wanted: Vec<(String, Vec<usize>, String)> = match d.native() {

@@ -210,10 +210,10 @@ impl Session {
         self.inner.borrow().area.generated.clone()
     }
 
-    /// \[EXTENSION\] (§4.2) The identities a node or edge table drew for
-    /// the rows the last INSERT inserted, in order.
-    pub(in crate::db) fn drawn_identities(&self) -> Vec<Value> {
-        self.inner.borrow().area.drawn.clone()
+    /// \[EXTENSION\] (§4.2) The identity a node or edge table drew for
+    /// the first row the last INSERT inserted, if it drew one.
+    pub(in crate::db) fn first_drawn_identity(&self) -> Option<Value> {
+        self.inner.borrow().area.drawn.first().cloned()
     }
 
     /// The rows the last statement changed, as ROW_COUNT tells.

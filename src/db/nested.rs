@@ -3,7 +3,7 @@
 //!
 //! As its statements run, the session's diagnostics area is one of its
 //! own, discarded after. So the statement that caused it reads its own
-//! [§15.21 GR6a, GR6k; §9.18 GR6f, GR14]. The top cell of its
+//! [§15.21 GR6a, GR6k; §9.18 GR6e, GR14]. The top cell of its
 //! authorization stack holds the owner of its schema alone, a user
 //! identifier or a role name [§15.21 GR6b; §9.18 GR6i i, GR6l ii 1,
 //! SR23b; §4.42.1.2]. The SQL-session user identifier stays as it was.

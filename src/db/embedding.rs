@@ -125,7 +125,7 @@ pub(super) fn blob_given(stmt: Arc<SqlStatement>, params: &Params) -> Result<Arc
 
 /// The plug-in `options` name by TYPE.
 fn plugin_of(options: &[ModelOption]) -> Result<String> {
-    let found = options.iter().find(|o| o.name == TYPE).ok_or_else(|| refused("a model's options name its plug-in as TYPE".to_owned()))?;
+    let found = options.iter().find(|o| o.name == TYPE).ok_or_else(|| refused("a model's options name its plug-in as TYPE"))?;
     Ok(found.value.trim().to_uppercase())
 }
 

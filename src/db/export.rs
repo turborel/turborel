@@ -132,7 +132,7 @@ impl Database {
     /// directory is of no kind the file manager knows; -915 if a file or
     /// directory cannot be read.
     pub fn export_manifest(&self) -> Result<Vec<ExportedFile>> {
-        let files = self.files()?.ok_or_else(|| api("[DESIGN] RULES.md D57: only a database opened from its files exports them"))?;
+        let files = self.exported_files()?;
         let hold = files.checkpointer.taking.hold("an export")?;
         let listed = manifest(&files);
         files.checkpointer.taking.leave(hold);
@@ -149,7 +149,7 @@ impl Database {
     ///
     /// As `export_manifest`; SQLCODE -910 if no checkpoint was recorded.
     pub fn export(&self) -> Result<Box<dyn StateSource>> {
-        let files = self.files()?.ok_or_else(|| api("[DESIGN] RULES.md D57: only a database opened from its files exports them"))?;
+        let files = self.exported_files()?;
         let hold = files.checkpointer.taking.hold("an export")?;
         // The export holds the turn from here on and leaves it as it is
         // dropped. So it is made with nothing yet, in case the rest fails.
@@ -176,6 +176,12 @@ impl Database {
         export.listed.push(ExportedFile { path: PathBuf::new(), within: PathBuf::from(RECORDS_FILE), length, owner: FileOwner::Database });
         export.open = export.listed.iter().map(|_| None).collect();
         Ok(Box::new(export))
+    }
+
+    /// The files of this database, which only a database opened from its
+    /// files exports.
+    fn exported_files(&self) -> Result<Arc<DatabaseFiles>> {
+        self.files()?.ok_or_else(|| api("[DESIGN] RULES.md D57: only a database opened from its files exports them"))
     }
 
     /// The log's records recovery from the checkpoint `image` records
@@ -268,11 +274,9 @@ impl StateSource for Export {
     }
 
     fn read(&mut self, file: usize, at: u64, into: &mut [u8]) -> Result<usize> {
-        let path = self
-            .listed
-            .get(file)
-            .map(|f| f.path.clone())
-            .ok_or_else(|| SqlError::new(Code::Api, format!("[DESIGN] RULES.md D57: the export has no file {file}")))?;
+        if file >= self.listed.len() {
+            return Err(no_file(file));
+        }
         if file.saturating_add(1) == self.listed.len() {
             let from = usize::try_from(at).unwrap_or(usize::MAX).min(self.records.len());
             let piece = self.records.get(from..).unwrap_or_default();
@@ -280,15 +284,18 @@ impl StateSource for Export {
             into.get_mut(..count).unwrap_or_default().copy_from_slice(piece.get(..count).unwrap_or_default());
             return Ok(count);
         }
-        let slot = self
-            .open
-            .get_mut(file)
-            .ok_or_else(|| SqlError::new(Code::Api, format!("[DESIGN] RULES.md D57: the export has no file {file}")))?;
+        let slot = self.open.get_mut(file).ok_or_else(|| no_file(file))?;
         if slot.is_none() {
-            *slot = Some(self.files.dir.0.open(&path, OpenMode::ReadOnly)?);
+            let path = self.listed.get(file).map(|f| &f.path).ok_or_else(|| no_file(file))?;
+            *slot = Some(self.files.dir.0.open(path, OpenMode::ReadOnly)?);
         }
         slot.as_ref().map_or(Ok(0), |opened| opened.read_at(into, at))
     }
+}
+
+/// The error of a file `file` the export does not list.
+fn no_file(file: usize) -> SqlError {
+    SqlError::new(Code::Api, format!("[DESIGN] RULES.md D57: the export has no file {file}"))
 }
 
 impl Drop for Export {

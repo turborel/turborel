@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use crate::ast::{IntoProperty, MergeStatement, SqlStatement};
 use crate::binder::qualify;
-use crate::catalog::{QualifiedName, TableDesc};
+use crate::catalog::TableDesc;
 use crate::db::{Completion, Session, State, StatementContext, rule};
 use crate::error::{At, Result};
 use crate::params::Params;
@@ -81,9 +81,4 @@ impl Session {
         self.alter_table(cx.st, cx.tx, (&table, &action, &text))?;
         self.current_state()
     }
-}
-
-/// Table `t`'s name, as SQL text.
-fn written(t: &QualifiedName) -> String {
-    format!("{}.{}", crate::catalog::identifier(&t.auth), crate::catalog::identifier(&t.ident))
 }

@@ -10,6 +10,7 @@
 //! writes the element table of an edge that joins its endpoints' tables
 //! (§4.2).
 
+use super::LABELS_LENGTH;
 use super::identities::{identity_of, key_value, open_element, table_of};
 use super::modify::Binding;
 use super::writes::{Typed, id_value, params, property_column, props_json, typed_for, written_tables};
@@ -57,7 +58,7 @@ impl Session {
             for (c, t) in var.columns() {
                 b.names.push(c);
                 b.texts.push(t.unwrap_or_default());
-                b.types.push(DataType::varying(1000));
+                b.types.push(DataType::varying(LABELS_LENGTH));
             }
             b.vars.push(var);
         }
@@ -115,7 +116,7 @@ impl Session {
             format!("{LABEL_BAR}{}{LABEL_BAR}", element.labels.join(LABEL_BAR))
         };
         let json = props_json(&Value::Null, &props.iter().map(|(k, (v, _))| (k.clone(), v.clone())).collect::<Vec<_>>())?;
-        let labels = (Value::Char(labels.as_str().into()), DataType::varying(1000));
+        let labels = (Value::Char(labels.as_str().into()), DataType::varying(LABELS_LENGTH));
         let mut values = vec![number, labels.clone(), (json.clone(), DataType::Json)];
         let table = Session::open_table(name, element.kind);
         let sql = match ends {
@@ -130,7 +131,8 @@ impl Session {
             }
         };
         self.write(&sql, &values)?;
-        Ok((id.clone(), vec![id_value(&id), labels, (json, DataType::Json)]))
+        let written = vec![id_value(&id), labels, (json, DataType::Json)];
+        Ok((id, written))
     }
 
     /// An element of a graph over tables inserted.
@@ -157,12 +159,15 @@ impl Session {
         }
         let sql = format!("SELECT {} FROM {q} WHERE {}", select.join(", "), at.join(" AND "));
         let (types, rows) = self.read_all(&sql, &key_params)?;
-        let mut row = rows.into_iter().next().unwrap_or_default().into_iter().zip(types);
+        let Some(found) = rows.into_iter().next() else {
+            return Err(SqlError::new(Code::Api, format!("[DESIGN] the row just inserted into {q} is not read back")));
+        };
+        let mut row = found.into_iter().zip(types);
         let keys: Vec<Value> = row.by_ref().take(e.key.len()).map(|(v, _)| v).collect();
         let id = identity_of(e, &keys)?;
         let labels: Vec<&str> = e.labels.iter().map(|l| l.name.as_str()).collect();
         let set = format!("{LABEL_BAR}{}{LABEL_BAR}", labels.join(LABEL_BAR));
-        let mut written = vec![id_value(&id), (Value::Char(set.into()), DataType::varying(1000))];
+        let mut written = vec![id_value(&id), (Value::Char(set.into()), DataType::varying(LABELS_LENGTH))];
         written.extend(row);
         Ok((id, written))
     }

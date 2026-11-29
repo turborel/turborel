@@ -394,34 +394,27 @@ impl Database {
         (log, cut): (&dyn Log, u64),
         mode: Mode,
     ) -> Result<(Image, Opened)> {
-        Ok(match image {
-            Some(image) if image.clean && image.through == log.end() && cut == 0 => {
-                self.attach_pager(place, Pagers::Open)?;
-                self.reopen(&image, log, mode)?;
-                (image, Opened::Reopened)
-            }
-            Some(image) => {
-                self.attach_pager(place, Pagers::Open)?;
-                let report = self.reopen(&image, log, mode)?.unwrap_or_default();
-                (image, Opened::Recovered(RecoveryReport { cut, ..report }))
-            }
+        Ok(if let Some(image) = image {
+            let clean = image.clean && image.through == log.end() && cut == 0;
+            self.attach_pager(place, Pagers::Open)?;
+            let report = self.reopen(&image, log, mode)?;
+            if clean { (image, Opened::Reopened) } else { (image, Opened::Recovered(RecoveryReport { cut, ..report.unwrap_or_default() })) }
+        } else {
             // Made, but stopped before its first image, so made again. To
             // follow, it starts from nothing, as no record is known committed.
-            None => {
-                self.attach_pager(place, Pagers::Create)?;
-                place.shadows.commit()?;
-                let mut records: Records<'_> = match mode {
-                    Mode::Serve => log.read_from(Lsn(0)),
-                    Mode::Follow => Box::new(std::iter::empty()),
-                };
-                let (report, _) = self.replay(&mut records, Definitions::All)?;
-                self.change(State::rebuild_indexes)?;
-                let defined = Snapshot::of(&*self.snapshot()?)?;
-                (
-                    Image { through: mode.end(log), start: mode.end(log), snapshot: defined, ..Image::default() },
-                    Opened::Recovered(RecoveryReport { cut, ..report }),
-                )
-            }
+            self.attach_pager(place, Pagers::Create)?;
+            place.shadows.commit()?;
+            let mut records: Records<'_> = match mode {
+                Mode::Serve => log.read_from(Lsn(0)),
+                Mode::Follow => Box::new(std::iter::empty()),
+            };
+            let (report, _) = self.replay(&mut records, Definitions::All)?;
+            self.change(State::rebuild_indexes)?;
+            let defined = Snapshot::of(&*self.snapshot()?)?;
+            (
+                Image { through: mode.end(log), start: mode.end(log), snapshot: defined, ..Image::default() },
+                Opened::Recovered(RecoveryReport { cut, ..report }),
+            )
         })
     }
 

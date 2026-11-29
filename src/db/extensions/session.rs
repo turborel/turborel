@@ -31,6 +31,10 @@ use crate::plugin::{MANIFEST_FILE, Manifest};
 
 /// What a package file's name ends with.
 const PACKAGE_SUFFIX: &str = ".tbx";
+/// The verb of the statement CREATE EXTENSION logs.
+const CREATE: &str = "CREATE";
+/// The verb of the statement ALTER EXTENSION logs, which updates it.
+const ALTER: &str = "ALTER";
 
 /// One extension to create or update, as found.
 struct Found {
@@ -93,7 +97,7 @@ impl Session {
         let found = Self::found(cx.st, d)?;
         let mut completion = Completion::Success;
         for f in found.iter().filter(|f| !cx.st.extensions.contains_key(&f.name)) {
-            completion = self.made(cx, "CREATE", f)?;
+            completion = self.made(cx, CREATE, f)?;
         }
         Ok(completion)
     }
@@ -107,7 +111,7 @@ impl Session {
             None => Self::newest(cx.st, d, &from)?,
         };
         let f = Found { name: d.name.clone(), directory, dependency: false };
-        self.made(cx, "ALTER", &f)?;
+        self.made(cx, ALTER, &f)?;
         let manifest = Manifest::parse(&read_manifest(&f.directory)?)?;
         for script in upgrade_scripts(&manifest, &from)? {
             self.run_script(cx, &f.directory.join(&script))?;
@@ -177,7 +181,7 @@ impl Session {
         let manifest = read_manifest(&directory)?;
         let digest = host.crypto().ok().filter(|_| signer.is_some() || directory.join(crate::plugin::package::DIGESTS_FILE).exists());
         let digest = digest.map(|c| hex(&c.sha256(manifest.as_bytes())));
-        let update = if verb == "ALTER" { " UPDATE" } else { "" };
+        let update = if verb == ALTER { " UPDATE" } else { "" };
         let mut text = format!("{verb} EXTENSION \"{}\"{update}", f.name.replace('"', "\"\""));
         // Writing to a String cannot fail.
         let _ = write!(text, " MANIFEST X'{}' DIRECTORY {}", hex(manifest.as_bytes()), quoted(&directory.display().to_string()));
