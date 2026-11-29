@@ -95,6 +95,9 @@ impl Ord for Queued {
     }
 }
 
+/// What Dijkstra's queue is charged as.
+const QUEUE: &str = "SSSP's queue";
+
 /// The error of a cost not a number (GRF-0034).
 fn not_a_number() -> SqlError {
     super::cost_refused("an edge's cost is not a number")
@@ -135,8 +138,10 @@ fn weight(g: &Graph<'_>, v: Vertex, k: usize) -> f64 {
 /// Dijkstra's algorithm from `start`, of costs none negative.
 fn dijkstra<C: Cancel>(g: &Graph<'_>, start: Vertex, control: &Control<'_, C>) -> Result<Vec<f64>> {
     let mut costs = vec![f64::INFINITY; g.vertices()];
+    let _settled_held = control.memory.items::<bool>(g.vertices(), "SSSP's settled vertices")?;
     let mut settled = vec![false; g.vertices()];
     let mut queue = BinaryHeap::from([Reverse(Queued(0.0_f64, start))]);
+    let mut queue_held = control.memory.items::<Reverse<Queued>>(queue.capacity(), QUEUE)?;
     if let Some(c) = costs.get_mut(ix(start)) {
         *c = 0.0_f64;
     }
@@ -158,6 +163,10 @@ fn dijkstra<C: Cancel>(g: &Graph<'_>, start: Vertex, control: &Control<'_, C>) -
                 *c = through;
                 queue.push(Reverse(Queued(through, w)));
             }
+        }
+        if queue.capacity() > queue_held.bytes().checked_div(size_of::<Reverse<Queued>>()).unwrap_or(0) {
+            drop(queue_held);
+            queue_held = control.memory.items::<Reverse<Queued>>(queue.capacity(), QUEUE)?;
         }
     }
     Ok(costs)
