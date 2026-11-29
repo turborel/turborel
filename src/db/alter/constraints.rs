@@ -85,7 +85,7 @@ impl State {
 
     /// The descriptor of index `name` of a UNIQUE constraint on `columns`
     /// of `qn`.
-    fn constraint_index(&self, qn: &QualifiedName, name: &str, columns: Vec<usize>) -> IndexDesc {
+    pub(super) fn constraint_index(&self, qn: &QualifiedName, name: &str, columns: Vec<usize>) -> IndexDesc {
         let method = self.constraint_method().to_owned();
         IndexDesc {
             name: name.to_owned(),
@@ -122,8 +122,11 @@ impl State {
         }
         match tx {
             Some(tx) => self.fill_for(tx, qn, (&*structure, &ix))?,
-            None if !built => self.fill_index(&*structure, &ix, Timestamp::MAX)?,
-            None => {}
+            None => {
+                if !built {
+                    self.fill_index(&*structure, &ix, Timestamp::MAX)?;
+                }
+            }
         }
         Ok(structure)
     }

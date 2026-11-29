@@ -36,6 +36,9 @@ use crate::value::{BIGINT_PRECISION, DataType, Decimal, MAX_CHARACTER_LENGTH, Sp
 /// \[DESIGN\] The naming authority of the conditions this implementation
 /// defines, its SQLSTATE class TB [§18.1 GR3b, GR3c].
 const IMPLEMENTATION: &str = "TURBOREL";
+/// \[DESIGN\] The SQLSTATE class of the conditions this implementation
+/// defines [ISO/IEC 9075:1992 §22.1].
+const IMPLEMENTATION_CLASS: &str = "TB";
 /// [ISO/IEC 9075:1992 §18.1 GR3f ii, GR3g i] The CATALOG_NAME of a
 /// declared local temporary table, which is <space>s, here one.
 const DECLARED_CATALOG: &str = " ";
@@ -361,7 +364,7 @@ impl Shown {
         };
         let schema_of = |named: &Option<(String, String)>| text(named.as_ref().map_or("", |(s, _)| s));
         let name_of = |named: &Option<(String, String)>| text(named.as_ref().map_or("", |(_, i)| i));
-        let origin = if condition.state.class() == "TB" { IMPLEMENTATION } else { STANDARD };
+        let origin = if condition.state.class() == IMPLEMENTATION_CLASS { IMPLEMENTATION } else { STANDARD };
         match item {
             ConditionItem::ConditionNumber => Value::Exact(Decimal::new(n, 0)),
             ConditionItem::ReturnedSqlstate => text(condition.state.as_str()),
@@ -399,9 +402,7 @@ impl Shown {
             ConditionItem::ConditionIdentifier => text(self.signalled.as_ref().map_or("", |s| &s.identifier)),
         }
     }
-}
 
-impl Shown {
     /// The parameter its routine's condition is related to, if any.
     fn parameter(&self) -> Option<&(usize, &'static str, String)> {
         self.routine.as_ref()?.parameter.as_ref()

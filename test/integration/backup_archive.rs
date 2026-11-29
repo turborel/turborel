@@ -184,3 +184,42 @@ fn backups_are_compressed_as_asked() {
     back.open_files(&os(), &scratch.path("back"), &OpenOptions::default()).unwrap();
     assert_eq!(contents(&back).len(), 1_000);
 }
+
+/// Verifies: [EXTENSION] RULES.md D163. Rounds of the archiver asked for
+/// on many threads at once take turns, so no record is archived in two
+/// segments. A regression test, as two rounds once read the same last
+/// record archived and wrote its successors twice.
+#[test]
+fn rounds_at_once_archive_each_record_once() {
+    let scratch = Scratch::new("archive-at-once");
+    let clock = Arc::new(FixedClock::at(1_000));
+    let db = Arc::new(open(&scratch.path("db"), &clock));
+    archiving(&db, &dir_target(&scratch.path("archive")));
+    base(&db, 5);
+    let threads: Vec<_> = (0..4_i64)
+        .map(|t| {
+            let db = Arc::clone(&db);
+            std::thread::spawn(move || {
+                for k in 0..20 {
+                    commit_row(&db, 1_000 + t * 100 + k);
+                    db.archive_now().unwrap();
+                }
+            })
+        })
+        .collect();
+    for t in threads {
+        t.join().unwrap();
+    }
+    db.create_user("OWNER", b"x").unwrap();
+    db.set_owner("OWNER").unwrap();
+    let ranges = "SELECT FIRST_POSITION, LAST_POSITION FROM INFORMATION_SCHEMA.ARCHIVED_SEGMENTS ORDER BY 1";
+    let found: Vec<(u64, u64)> = rows(&db.session("OWNER"), ranges)
+        .unwrap()
+        .iter()
+        .map(|r| {
+            let (first, last) = r.split_once(',').unwrap();
+            (first.parse().unwrap(), last.parse().unwrap())
+        })
+        .collect();
+    assert!(found.windows(2).all(|w| w[0].1 < w[1].0), "overlapping segments {found:?}");
+}

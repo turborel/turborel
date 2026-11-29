@@ -19,6 +19,7 @@ pub mod chain;
 mod history;
 mod points;
 mod restore;
+mod round;
 mod statements;
 mod take;
 mod verify;
@@ -59,13 +60,15 @@ pub struct Progress {
 
 /// \[EXTENSION\] What a database keeps of its backups while it runs. That
 /// is the providers of targets, the backups under way, its history once
-/// read, and the archiver's place.
+/// read, and the archiver's place and turn.
 #[derive(Default)]
 pub(crate) struct Backups {
     targets: Targets,
     pub(crate) running: Mutex<BTreeMap<String, Progress>>,
     history: Mutex<Option<history::HistoryFile>>,
     archiver: Mutex<archive::Archiver>,
+    /// The archiver's turn, so two rounds never write one record twice.
+    rounds: round::Rounds,
     /// Ids given, so two backups begun in one microsecond differ.
     taken: AtomicU64,
 }

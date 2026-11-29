@@ -94,8 +94,8 @@ pub(in crate::db) fn depends(cause: Cause, dependent: Dependent, what: &str) -> 
         (Cause::Versioning, Dependent::View) => "§11.30 SR3a",
         (Cause::Versioning, Dependent::Check | Dependent::Domain) => "§11.30 SR3b",
         (Cause::Versioning, Dependent::Assertion) => "§11.30 SR3c",
-        (Cause::Versioning, Dependent::Routine) => "§11.30 SR3d",
-        (Cause::Versioning, Dependent::Trigger) => "§11.30 SR3e",
+        (Cause::Versioning, Dependent::Routine) => "§11.30 SR3d, SR3e",
+        (Cause::Versioning, Dependent::Trigger) => "§11.30 SR3f",
     };
     let on = match cause {
         Cause::Constraint => "depends on the constraint, so it is dropped only with CASCADE",

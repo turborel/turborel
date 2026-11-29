@@ -105,7 +105,24 @@ pub(super) fn narrowed(dtc: &DataType, d: &DataType) -> Option<&'static str> {
         (DataType::Interval(_), _) => (false, "SR15h, SR15i"),
         (DataType::Boolean, _) => (*d == DataType::Boolean, "SR15j"),
         // [SR15k] Of any other, the type it is.
-        _ => (d == dtc, "SR15k"),
+        (
+            DataType::Character { .. }
+            | DataType::Varying { .. }
+            | DataType::DecFloat { .. }
+            | DataType::Binary { .. }
+            | DataType::VarBinary { .. }
+            | DataType::Lob { .. }
+            | DataType::Array(_)
+            | DataType::Multiset(_)
+            | DataType::Row(_)
+            | DataType::Distinct(_)
+            | DataType::Structured(_)
+            | DataType::Reference(_)
+            | DataType::Json
+            | DataType::Xml(_)
+            | DataType::Extension(_),
+            _,
+        ) => (d == dtc, "SR15k"),
     };
     (!kept).then_some(clause)
 }

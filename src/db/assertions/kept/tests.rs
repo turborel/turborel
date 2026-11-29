@@ -44,7 +44,9 @@ fn totals_add_and_take_back() {
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.5 GR2b ii, iv]; [DESIGN]
 /// RULES.md D51. A change moves SUM's value as its sum's sign, and AVG's
 /// as the sign of its sum less the bound times its count, at the larger
-/// scale, or past 128 bits as approximate numbers, whose sign is then sure.
+/// scale, exactly past 128 bits. A regression test (R-TEST-7), as past
+/// 128 bits the sign was once taken from approximate numbers, and near
+/// values of 39 digits read as equal.
 #[test]
 fn a_change_moves_a_value_by_its_sign() {
     let sum = totalled(false, CompOp::Le, Decimal::new(10, 0));
@@ -60,6 +62,10 @@ fn a_change_moves_a_value_by_its_sign() {
     assert_eq!(moves(&avg, &totals(-1, 0, Some((-3, 0)))), Move::Down);
     let far = totalled(true, CompOp::Le, Decimal::new(i128::MAX.checked_div(10).unwrap(), 0));
     assert_eq!(moves(&far, &totals(1_000, 0, Some((0, 0)))), Move::Down, "past 128 bits");
+    let near = totalled(true, CompOp::Le, Decimal::new(i128::MAX.checked_sub(2).unwrap(), 1));
+    assert_eq!(moves(&near, &totals(10, 0, Some((i128::MAX.checked_sub(1).unwrap(), 0)))), Move::Up, "exact past 128 bits");
+    let same = totalled(true, CompOp::Le, Decimal::new(i128::MAX.checked_sub(1).unwrap(), 1));
+    assert_eq!(moves(&same, &totals(10, 0, Some((i128::MAX.checked_sub(1).unwrap(), 0)))), Move::Still, "equal past 128 bits");
 }
 
 /// Verifies: [DESIGN] RULES.md D29, D51. A change recorded as read is the

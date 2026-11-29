@@ -218,31 +218,46 @@ impl CatalogStore for CatalogFile {
 
 impl CatalogFile {
     /// Writes `bytes`, a record framed, to `active`, durably. Once it holds
-    /// `compact_after` records, or an append to it failed, `bytes` goes
-    /// alone to the other file, made anew, which `active` then is.
+    /// `compact_after` records, an append to it failed, or its formats are
+    /// to change, `bytes` goes alone to the other file, made anew, which
+    /// `active` then is.
     fn write(&self, active: &mut Active, bytes: &[u8], compact_after: usize) -> Result<()> {
-        if active.records < compact_after && !active.broken && !self.switch.swap(false, Ordering::AcqRel) {
+        if active.records < compact_after && !active.broken && !self.switch.load(Ordering::Acquire) {
             let appended = active.blocks.append(bytes).and_then(|_| active.blocks.sync(Durability::Full));
             if let Err(e) = appended {
                 active.broken = true;
                 return Err(e);
             }
             active.records = active.records.saturating_add(1);
-        } else {
-            let which = 1_usize.saturating_sub(active.which);
-            let (path, old) = (self.dir.join(name(which)), self.dir.join(name(active.which)));
-            if self.fs.exists(&path)? {
-                self.fs.remove(&path)?;
-            }
-            let (hash, pipeline) = lock_builtin(&self.formats).clone();
-            let blocks = BlockFile::create(&*self.fs, &path, hash, pipeline, BlockOptions::default())?;
-            blocks.append(bytes)?;
-            blocks.sync(Durability::Full)?;
-            self.fs.sync_dir(&self.dir)?;
-            self.fs.remove(&old)?;
-            self.fs.sync_dir(&self.dir)?;
-            *active = Active { blocks, which, records: 1, broken: false };
+            return Ok(());
         }
+        // A switch of formats asked for is taken before the formats are
+        // read, so one asked for meanwhile stays asked. It is asked again if
+        // the new file is not made, so no record goes on in the old formats.
+        let asked = self.switch.swap(false, Ordering::AcqRel);
+        let made = self.compacted(active, bytes);
+        if made.is_err() && asked {
+            self.switch.store(true, Ordering::Release);
+        }
+        made
+    }
+
+    /// Writes `bytes` alone to the other file, made anew in the current
+    /// formats, and removes `active`'s, which the new file then is.
+    fn compacted(&self, active: &mut Active, bytes: &[u8]) -> Result<()> {
+        let which = 1_usize.saturating_sub(active.which);
+        let (path, old) = (self.dir.join(name(which)), self.dir.join(name(active.which)));
+        if self.fs.exists(&path)? {
+            self.fs.remove(&path)?;
+        }
+        let (hash, pipeline) = lock_builtin(&self.formats).clone();
+        let blocks = BlockFile::create(&*self.fs, &path, hash, pipeline, BlockOptions::default())?;
+        blocks.append(bytes)?;
+        blocks.sync(Durability::Full)?;
+        self.fs.sync_dir(&self.dir)?;
+        self.fs.remove(&old)?;
+        self.fs.sync_dir(&self.dir)?;
+        *active = Active { blocks, which, records: 1, broken: false };
         Ok(())
     }
 }

@@ -155,3 +155,88 @@ fn a_record_is_written_with_no_lock_held() {
     assert!(got.iter().all(|g| *g == (Some(b"first".to_vec()), Some(Code::Api))), "{got:?}");
     assert_eq!(store.last().as_deref(), Some(&b"second"[..]));
 }
+
+/// A file system in memory whose directory syncs fail while `failing` is
+/// set, so a new file of the store is not made.
+#[derive(Default)]
+struct FailingSync {
+    files: MemoryFileSystem,
+    failing: AtomicBool,
+}
+
+impl FileSystem for FailingSync {
+    fn open(&self, path: &Path, mode: crate::disk::io::OpenMode) -> Result<Box<dyn crate::disk::io::DiskFile>> {
+        self.files.open(path, mode)
+    }
+    fn remove(&self, path: &Path) -> Result<()> {
+        self.files.remove(path)
+    }
+    fn exists(&self, path: &Path) -> Result<bool> {
+        self.files.exists(path)
+    }
+    fn create_dir_all(&self, path: &Path) -> Result<()> {
+        self.files.create_dir_all(path)
+    }
+    fn read_dir(&self, path: &Path) -> Result<Vec<PathBuf>> {
+        self.files.read_dir(path)
+    }
+    fn sync_dir(&self, path: &Path) -> Result<()> {
+        if self.failing.load(Ordering::Acquire) {
+            return Err(SqlError::new(Code::Io, "[DESIGN] a test's directory sync fails"));
+        }
+        self.files.sync_dir(path)
+    }
+    fn lock(&self, path: &Path) -> Result<crate::disk::io::FileLock> {
+        self.files.lock(path)
+    }
+}
+
+/// An encoding that copies its input, so a pipeline of it differs from
+/// none.
+struct Copied;
+
+impl crate::disk::encoding::Encoding for Copied {
+    fn id(&self) -> crate::disk::encoding::EncodingId {
+        crate::disk::encoding::EncodingId(77)
+    }
+    fn name(&self) -> &'static str {
+        "copied"
+    }
+    fn overhead(&self, _: &str) -> usize {
+        0
+    }
+    fn encode(&self, _: u64, input: &[u8], out: &mut Vec<u8>) -> Result<()> {
+        out.extend_from_slice(input);
+        Ok(())
+    }
+    fn decode(&self, _: u64, input: &[u8], out: &mut Vec<u8>) -> Result<()> {
+        out.extend_from_slice(input);
+        Ok(())
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D25. A switch of formats asked for is
+/// still asked for while the new file cannot be made, and is done by the
+/// record after. A file compacted as it was full takes the new formats, so
+/// the next record is not compacted again. Regression test (R-TEST-7). The
+/// request was cleared before the new file was made, and a full file's
+/// compaction left it standing.
+#[test]
+fn a_switch_of_formats_stands_until_its_file_is_made() {
+    let fs = Arc::new(FailingSync::default());
+    fs.create_dir_all(Path::new(DIR)).unwrap();
+    let files: Arc<dyn FileSystem> = fs.clone();
+    let store = CatalogFile::create(files, Path::new(DIR).to_path_buf(), (hash(), Pipeline::none())).unwrap();
+    store.record(b"first", COMPACT_AFTER).unwrap();
+    let copied: Arc<dyn crate::disk::encoding::Encoding> = Arc::new(Copied);
+    store.set_formats(hash(), Pipeline::new(vec![copied]).unwrap());
+    fs.failing.store(true, Ordering::Release);
+    assert!(store.record(b"second", COMPACT_AFTER).is_err());
+    assert_eq!(store.formats_behind(), 1, "still asked for");
+    fs.failing.store(false, Ordering::Release);
+    store.record(b"third", COMPACT_AFTER).unwrap();
+    assert_eq!(store.formats_behind(), 0, "done");
+    store.set_formats(hash(), Pipeline::none());
+    store.record(b"fourth", 0).unwrap();
+    assert_eq!(store.formats_behind(), 0, "the full file's compaction took the new formats");
+}
