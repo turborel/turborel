@@ -173,10 +173,10 @@ verification approach DO-178C expects (§8).
 | D142 | GRAPH_TABLE is a lateral collection derived table searched by PathSearch |
 | D143 | A node or edge table is a base table with hidden pseudo-columns, and its schema's SYS_GRAPH is described from them |
 | D144 | GQL is translated to SQL clause by clause, and its MATCH is a GRAPH_TABLE |
-| D145 | Graph algorithms run on a CSR of dense vertex numbers, in fixed morsels, the same result on any number of threads |
+| D145 | Graph algorithms run on a CSR of dense vertex numbers, in fixed morsels, the same result on any number of threads, and INTO PROPERTY merges their results |
 | D146 | Each graph compatibility syntax compiles to the GPML pattern and binds through the one GRAPH_TABLE binder |
 | D147 | A rigid graph pattern is a join of its element tables, its edges Expand |
-| D148 | Cyclic patterns take a worst-case optimal join; small quantifiers unroll |
+| D148 | Cyclic patterns take a worst-case optimal join, and small quantifiers unroll |
 | D149 | A label index numbers an element table's rows for label bitmaps |
 | D150 | A reachability index prunes a search's starts by landmark labels |
 | D151 | A graph's statistics are made of its tables', and choose where a search starts |
@@ -269,7 +269,7 @@ verification approach DO-178C expects (§8).
 | D253 | A host plug-in's jobs run as the database's own |
 | D254 | A host plug-in serves connections, their bytes relayed, and ends them by id |
 | D255 | The points that are no kind, each for its reason |
-| D260 | turborel has no registry; packages are files, distributed by the operator |
+| D260 | Turborel has no registry, and packages are files the operator distributes |
 | D261 | Install resolves among the package files given and the packages installed |
 | D262 | The lock holds each package file's digest and license, and install reproduces it from files |
 | D263 | `turborel extension new` writes a starter project that builds as written, on the SDK |
@@ -281,7 +281,7 @@ verification approach DO-178C expects (§8).
 | D270 | A replication or archive plug-in is a host plug-in, fail-stop, and its death stops the node |
 | D271 | A plug-in transport carries whole frames, taken as the driver turns |
 | D272 | A plug-in journal acknowledges what it names durable, and a plug-in transfer stages chunks it checks |
-| D273 | A plug-in consensus steps whole in one call, made again from its journal, VR still built in |
+| D273 | A plug-in consensus steps whole in one call, made again from its journal, VR built in |
 | D274 | A plug-in archive is a target reached before any database opens, its errors the call's own |
 | D275 | An optimizer rule is a plug-in kind over a plan form of its own, format 1 |
 | D276 | A rule runs in the phase its manifest names, in a fixed order, for bounded passes |
@@ -289,7 +289,7 @@ verification approach DO-178C expects (§8).
 | D278 | An engine's or index's statistics are asked once, kept, and asked again when stale |
 | D279 | A plug-in asks the database's statistics by its call's privileges |
 | D280 | A manifest declares settings under its extension's name, typed as built-in ones, created, changed and retired with it |
-| D281 | An extension's settings take its scopes; a host plug-in's are the node's, the host's alone to set |
+| D281 | An extension's settings take its scopes, and a host plug-in's are the node's, the host's alone to set |
 | D282 | A plug-in reads the settings a call runs with in a SETTINGS frame before it, and writes none but its own |
 | D283 | BUFFER EVICTION programs the pool's evictor, never called by the pool, and its death stops the node |
 | D284 | An eviction policy is weights of one score, read with no lock, with ranges weighed and pages kept |
@@ -311,12 +311,12 @@ verification approach DO-178C expects (§8).
 | D305 | Three session settings govern join enumeration |
 | D306 | EXPLAIN shows the join order chosen and the algorithm that chose it |
 | D307 | An enumerated plan replaces the FROM clause's only when estimated cheaper by the gain |
-| D308 | A join-order workload runs on a generated IMDB-shaped database |
+| D308 | A join-order workload runs on a generated database of skewed and correlated data |
 | D309 | Interesting orders are kept through the enumeration |
 | D310 | Correlated subqueries are unnested as the plan is optimized, by the dependent join of Neumann and Kemper |
 | D311 | Unnesting takes the subqueries of a WHERE, a HAVING or a select list that are always evaluated, or that cannot raise |
 | D312 | The general case pushes the dependent join with the domain of bindings down every operator |
-| D313 | An unnested subquery is joined to the outer rows with one counted row for each binding, so a scalar subquery of two rows still fails |
+| D313 | An unnested subquery is joined to the outer rows with one counted row for each binding, so a scalar subquery of two rows fails |
 | D314 | Simple unnesting pulls equalities up, and only from a subquery no part of which can raise |
 | D315 | A quantified comparison is EXISTS where unknown is false, and counted where it is not |
 | D316 | An SQL function that returns one value is inlined when it is deterministic and reads no more than SQL-data |
@@ -334,11 +334,11 @@ verification approach DO-178C expects (§8).
 | D320 | A language stems by Snowball's own program, run by an interpreter of the Snowball language |
 | D321 | A language is a built-in profile of normalization, stems, stop words and cutting, named in English |
 | D322 | French, Italian, Catalan and Irish take elisions off their words, and Catalan joins a middle dot |
-| D323 | Scripts written without spaces are read as character bigrams; no dictionary segmentation is built in |
+| D323 | Scripts written without spaces are read as character bigrams, and no dictionary segmentation is built in |
 | D324 | A full-text index keeps the languages of its documents, and a search reads a pattern in each |
 | D325 | A stemmed language keeps accents and composes its words, and Turkish folds the dotted and dotless I |
 | D326 | Each stemmer is tested on a sample of Snowball's own vocabulary or on the project's own list, the whole checked outside the tree |
-| D327 | A document's language is its FullText value's or its index's, TEXT_MATCHES's its index's; no language is detected |
+| D327 | A document's language is its FullText value's or its index's, TEXT_MATCHES's its index's, and no language is detected |
 | D328 | A plug-in serves a language by the LANGUAGE kind, named where a built-in one is, a batch a call |
 | D329 | A single letter of a bigram language matches the bigrams holding it, and thesaurus terms are joined back |
 | D330 | LOCALTIME and LOCALTIMESTAMP are words, read as the functions only standing alone |
@@ -376,7 +376,7 @@ verification approach DO-178C expects (§8).
 | D370 | One estimator gives every plan node its rows, from the base tables under its columns |
 | D371 | The optimizer tries the rules again at a node a rule rewrote, within a budget of rewrites |
 | D372 | A grouping's rows are its groups, by Cardenas' formula over its columns' distinct values |
-| D373 | A part of a condition that can raise, or a sort key, of one operand of a join is computed as that operand's column, over a guard when it can raise; declared types tell what cannot |
+| D373 | A part of a condition that can raise, or a sort key, of one operand of a join is computed as that operand's column, over a guard when it can raise, and declared types tell what cannot |
 | D374 | A filter goes into a set operation's operands and below a window's partitions, and FETCH FIRST into UNION ALL's operands, when the rows are the same |
 | D375 | A join is removed when it gives each row of the other operand once and nothing above reads it, by a unique key or a referential constraint not deferrable |
 | D376 | EXPLAIN ANALYZE runs a query and shows each operator's rows beside its estimate |
@@ -10324,7 +10324,7 @@ For the project's own lists that guards the interpreter against change,
 and their agreement with Snowball itself rests on the full run of D320,
 made outside the tree.
 
-#### D327. A document's language is its FullText value's or its index's, and no language is detected
+#### D327. A document's language is its FullText value's or its index's, TEXT_MATCHES's its index's, and no language is detected
 
 The standard gives a FullText value its language as data
 [§5.1.1, §5.1.9], so a document's language is given per row, and a
