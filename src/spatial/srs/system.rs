@@ -178,8 +178,12 @@ fn same_system(a: &CoordinateSystem, b: &CoordinateSystem) -> bool {
 }
 
 fn same_geographic(a: &Geographic, b: &Geographic) -> bool {
-    let units =
-        same_unit(&a.angular_unit, &b.angular_unit) && a.linear_unit.as_ref().map(|u| u.factor) == b.linear_unit.as_ref().map(|u| u.factor);
+    let linear = match (&a.linear_unit, &b.linear_unit) {
+        (Some(x), Some(y)) => same_unit(x, y),
+        (None, None) => true,
+        (Some(_), None) | (None, Some(_)) => false,
+    };
+    let units = same_unit(&a.angular_unit, &b.angular_unit) && linear;
     same_datum(&a.datum, &b.datum)
         && same_meridian(&a.prime_meridian, a.angular_unit.factor, &b.prime_meridian, b.angular_unit.factor)
         && units
@@ -210,11 +214,14 @@ fn same_unit(a: &Unit, b: &Unit) -> bool {
     same(a.factor, b.factor)
 }
 
+/// The axes of a system with a height, two and the up axis.
+const WITH_HEIGHT: usize = 3;
+
 /// The directions of `axes`, where no AXIS items mean `defaults`. A trailing
 /// up axis is the height every system may carry, so it is dropped.
 fn directions(axes: &[Axis], defaults: &[Direction]) -> Vec<Direction> {
     let mut out: Vec<Direction> = if axes.is_empty() { defaults.to_vec() } else { axes.iter().map(|axis| axis.direction).collect() };
-    if out.len() == 3 && out.last() == Some(&Direction::Up) {
+    if out.len() == WITH_HEIGHT && out.last() == Some(&Direction::Up) {
         out.pop();
     }
     out
