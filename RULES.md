@@ -26140,7 +26140,16 @@ again, on one thread, while the other threads had finished theirs.
 - The second's tables of a partition's sub-parts are merged, in the
   order of the sub-parts, each group's states added and its number the
   least of the two (`exec/parallel/grouped/regrouped.rs`,
-  `merged_seconds`). They are then finished as the partition's second
+  `merged_seconds`). A group whose first row a later sub-part holds
+  takes that sub-part's key too (`exec/table/made.rs`,
+  `absorb_keeping_firsts`), so a group's value is that of its first
+  row, as the partition's table merged whole keeps it, where the values
+  of its first groups are equal but unlike, as strings that differ by
+  trailing spaces are [ISO/IEC 9075-2:2023 §7.13 GR2]. Before, it kept
+  the first sub-part's value, which a plan that split the partition and
+  one that did not gave differently. That was the same from run to run
+  of one plan, as the sub-parts are merged in their order whatever
+  order they end in. They are then finished as the partition's second
   table is, its first rows of a sort, else the groups its HAVING
   condition keeps, put in the order of their numbers.
 - Only a pair whose second grouping reads the first's groups as a
