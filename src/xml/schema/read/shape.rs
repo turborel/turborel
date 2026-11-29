@@ -16,7 +16,7 @@ use super::super::invalid;
 use super::attrs::At;
 use super::documents::Doc;
 use crate::error::Result;
-use crate::xml::{Kind, NodeId};
+use crate::xml::NodeId;
 
 /// A stage of an element's children, the names that may occur in it and
 /// whether more than one may.
@@ -201,8 +201,7 @@ pub(super) fn check(doc: &Doc) -> Result<()> {
         }
         let children = at.children()?;
         stages(local, rule.stages, &children)?;
-        let next: Vec<(NodeId, &str)> = children.iter().map(|(c, _)| (c.node, local)).collect();
-        stack.extend(next.into_iter().filter(|&(c, _)| tree.kind(c) == Some(Kind::Element)));
+        stack.extend(children.iter().map(|(c, _)| (c.node, local)));
     }
     Ok(())
 }
