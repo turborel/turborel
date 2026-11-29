@@ -2,13 +2,21 @@
 //! alignment from 1 to 4096 bytes is allocated aligned and freed, zeroed
 //! memory reads zero though the memory before it was written, resizes keep
 //! their contents, and many threads allocate and free through it as the
-//! test binary's own global allocator (RULES.md R-TEST-1, R-TEST-2).
+//! test binary's own global allocator, and the options built in are those
+//! jemalloc runs with (RULES.md R-TEST-1, R-TEST-2).
 
 use std::alloc::{GlobalAlloc, Layout};
 use std::sync::mpsc;
 use std::thread;
 
 use super::*;
+
+// jemalloc's control interface, by the name its prefix gives it, for
+// reading the options it runs with.
+unsafe extern "C" {
+    #[link_name = "_tr_je_mallctl"]
+    fn mallctl(name: *const std::ffi::c_char, old: *mut c_void, old_len: *mut usize, new: *mut c_void, new_len: usize) -> c_int;
+}
 
 // The test binary allocates through jemalloc too, so the harness and the
 // threads below run on it.
@@ -194,4 +202,17 @@ fn flags_ask_an_alignment_only_beyond_what_jemalloc_gives() {
     assert_eq!(flags(32, 64), 5_i32);
     assert_eq!(flags(16, 1), 4_i32);
     assert_eq!(flags(4096, 1 << 20), 12_i32);
+}
+
+/// Verifies: [DESIGN] RULES.md D765: jemalloc runs with no arena for huge
+/// allocations, as `MALLOC_CONF` builds it in, its oversize threshold read
+/// back as 0 where jemalloc's own default is 8 MiB.
+#[test]
+fn the_options_built_in_are_those_jemalloc_runs_with() {
+    let (mut threshold, mut len) = (usize::MAX, size_of::<usize>());
+    // SAFETY: the name is a NUL-terminated string, and `old` points to a
+    // `usize` of `len` bytes, the size jemalloc writes for this option.
+    let read = unsafe { mallctl(c"opt.oversize_threshold".as_ptr(), (&raw mut threshold).cast(), &raw mut len, std::ptr::null_mut(), 0) };
+    assert_eq!((read, len), (0_i32, size_of::<usize>()));
+    assert_eq!(threshold, 0_usize);
 }

@@ -3548,12 +3548,38 @@ namespace of their own, so none collides with the C library's `malloc`.
 On macOS it is built without its zone, which would make it the
 process's default zone, so nothing else in the process is routed to it
 unasked. jemalloc's
-statistics stay compiled in, as it ships them. jemalloc's options are its
-own defaults. `build.rs` holds the options built in (`MALLOC_CONF`, given
-to configure's `--with-malloc-conf` when not empty), and an operator's
+statistics stay compiled in, as it ships them. `build.rs` holds the
+options built in (`MALLOC_CONF`, given to configure's
+`--with-malloc-conf` when not empty), and an operator's
 `_TR_JE_MALLOC_CONF` overrides them for a run, as jemalloc reads its
 environment after them. The build needs a C
 compiler, `sh` and make, GNU make on the BSDs.
+
+One option differs from jemalloc's defaults, `oversize_threshold:0`.
+jemalloc serves each allocation of its oversize threshold or more, 8 MiB
+by default, from an arena of its own for huge allocations, and that arena
+decays nothing, so it hands a freed allocation's pages back to the system
+at once. An analytical statement's partitioned group tables grow past
+8 MiB by doubling, so each doubling freed pages straight back to the
+system, and the next statement faulted the same memory in again. On the
+analytical statements profiled hot, that arena purged about two thirds of
+the pages jemalloc handed back, and the hot run's page faults matched the
+pages purged. With the threshold at 0 there is no such arena, and those
+allocations decay as any other does, over `dirty_decay_ms`. The hot runs'
+page faults fell to a third or less, and peak memory grew by less than a
+tenth.
+
+The decay was swept around that setting. With `dirty_decay_ms` at 1000,
+5000, 10000 (jemalloc's default) and 30000, at 1000 and 5000 the pages
+were handed back between statements and faulted in again. 30000 faulted
+no fewer pages than 10000 and held more memory, peak and idle, so the
+default stays. Setting `muzzy_decay_ms` to 5000 as well, in place of
+jemalloc's 0, faulted more pages and ran no faster, so it stays 0. An arena
+per CPU (`percpu_arena:percpu`), in place of jemalloc's arenas assigned to
+threads, was measured with the threshold at 0 and is not taken, as it
+changed neither faults nor time beyond noise. The threshold is no setting
+of turborel's own, as its best value was the same for every statement
+measured.
 
 `Jemalloc`, the crate's `GlobalAlloc`, allocates by `mallocx`, resizes by
 `rallocx` and frees by `sdallocx`, which is told the size and so spares
