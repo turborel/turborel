@@ -28,6 +28,7 @@ use crate::functions::ScalarFunction;
 use crate::spatial::solids::ops::SetOp;
 use crate::system::UNIT_NAME_LENGTH;
 use crate::value::{CharUnits, DOUBLE_PRECISION, DataType, Spelled, Value};
+use relations::Relation;
 
 const INTEGER: DataType = DataType::Exact { precision: 10, scale: 0, spelled: Spelled::Integer };
 const DOUBLE: DataType = DataType::Approximate { precision: DOUBLE_PRECISION, spelled: Spelled::DoublePrecision };
@@ -374,9 +375,9 @@ impl SolidFunction {
             Self::Difference => relations::set(SetOp::Difference, g, rest),
             Self::SymDifference => relations::set(SetOp::SymDifference, g, rest),
             Self::Distance => relations::distance(g, rest, systems),
-            Self::Equals => relations::relation(0, g, rest),
-            Self::Disjoint => relations::relation(1, g, rest),
-            Self::Intersects => relations::relation(2, g, rest),
+            Self::Equals => relations::relation(Relation::Equals, g, rest),
+            Self::Disjoint => relations::relation(Relation::Disjoint, g, rest),
+            Self::Intersects => relations::relation(Relation::Intersects, g, rest),
             Self::IsSimple => relations::is_simple(g),
             Self::Boundary => relations::boundary(g),
             Self::LocateAlong | Self::LocateBetween => relations::locate(g, rest),
