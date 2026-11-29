@@ -165,6 +165,15 @@ pub fn as_text(v: &LrValue) -> Result<String> {
     Ok(text)
 }
 
+/// The well-known text of `v` as it is shown, of any length.
+///
+/// # Errors
+///
+/// As `as_text`, but for its length.
+pub(crate) fn shown(v: &LrValue) -> Result<String> {
+    write::value(v)
+}
+
 /// [§5.1.67] The geometry of well-known text `text`, of SRID 0.
 ///
 /// # Errors

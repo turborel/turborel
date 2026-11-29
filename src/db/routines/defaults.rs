@@ -37,7 +37,7 @@ fn default_params(catalog: &dyn Catalog, desc: &SqlRoutineDesc) -> Params {
     Params::of_routine(Vec::new(), Arc::new(scope))
 }
 
-/// [ISO/IEC 9075-2:2023 §11.60 SR16e i, iii, §9.2 SR2] The default `value`
+/// [ISO/IEC 9075-2:2023 §11.60 SR16e i, iii, §9.2 SR3] The default `value`
 /// of the parameter `p`, bound in `cx`: the null value, or a value
 /// expression of a type the parameter's takes by store assignment.
 ///
@@ -52,7 +52,7 @@ fn bind_default(cx: Context<'_>, p: &SqlParameter, value: &SqlArgument) -> Resul
         return Ok(assigned);
     }
     Err(rule(format!(
-        "[ISO/IEC 9075-2:2023 §11.60 SR16e i, §9.2 SR2] the <parameter default> of parameter {} ({}) is a {t}, which cannot be stored \
+        "[ISO/IEC 9075-2:2023 §11.60 SR16e i, §9.2 SR3] the <parameter default> of parameter {} ({}) is a {t}, which cannot be stored \
          in it",
         p.name, p.data_type
     )))

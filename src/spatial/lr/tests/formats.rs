@@ -90,17 +90,12 @@ fn stored_form_round_trips() {
     }
 }
 
-/// Verifies: [DESIGN] bytes the encoder did not write are corruption
-/// (SQLCODE -916), never a panic.
+/// Verifies: [DESIGN] bytes of another version or of a type that is not
+/// instantiable are corruption (SQLCODE -916), never a panic. Bytes cut
+/// short or followed by more are tested of every sample in `truncated`.
 #[test]
 fn bad_bytes_are_corrupt() {
     let good = LrValue::PositionExp(PositionExp::of_ids(1, 2, full_distance())).encode().unwrap();
-    for cut in 0..good.len() {
-        assert_eq!(LrValue::decode(&good[..cut]).unwrap_err().code, Code::Corrupt);
-    }
-    let mut trailing = good.clone();
-    trailing.push(0);
-    assert_eq!(LrValue::decode(&trailing).unwrap_err().code, Code::Corrupt);
     let mut version = good.clone();
     version[0] = 2;
     assert_eq!(LrValue::decode(&version).unwrap_err().code, Code::Corrupt);
@@ -249,4 +244,18 @@ fn stored_form_checks_its_codes() {
     four[2..6].copy_from_slice(&4_u32.to_le_bytes());
     four.extend(four[6..].to_vec().repeat(3));
     assert_eq!(LrValue::decode(&four).unwrap_err().code, Code::Corrupt);
+}
+
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.14] text that
+/// begins with no key word of a value is invalid well-known text (2FF22),
+/// whose message names every key word a value begins with. Regression
+/// test: it named four of the eight and not the parenthesis.
+#[test]
+fn text_of_no_key_word_names_them_all() {
+    let all = units();
+    let e = from_text("NONSENSE", LrKind::LrMeasure, &Catalog::of_units(&all)).unwrap_err();
+    assert_eq!(e.sqlstate(), SqlState::SPATIAL_INVALID_WKT);
+    for word in ["POSEXP", "LINEARELEMENT", "LRM,", "DISEXP", "MEASURE", "LATERALOFFSET", "VERTICALOFFSET", "VECTOROFFSETS", "or ("] {
+        assert!(e.msg.contains(word), "{}", e.msg);
+    }
 }

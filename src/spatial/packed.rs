@@ -49,15 +49,14 @@ pub(crate) struct Cursor {
 }
 
 impl Packed {
-    /// Includes construction scratch and every retained allocation. The
-    /// caller reserves this before creating the hierarchy.
+    /// Includes every retained allocation. The caller reserves this before
+    /// creating the hierarchy.
     pub(crate) fn bytes(rows: usize) -> usize {
         let nodes = slots(rows);
         size_of::<Self>()
             .saturating_add(rows.saturating_mul(size_of::<Item>()))
             .saturating_add(nodes.saturating_mul(size_of::<Node>()))
             .saturating_add(rows.saturating_mul(Masks::ENTRY_BYTES))
-            .saturating_add(ROWS.saturating_mul(size_of::<Option<Bounds>>()))
     }
 
     /// The hierarchy over `rectangles`, each row its position there.
@@ -115,12 +114,7 @@ fn build(items: &mut [Item], nodes: &mut Vec<Node>, start: usize, depth: u32) ->
     }
     let bounds = items.iter().map(|item| item.bounds).reduce(Bounds::union).ok_or_else(broken)?;
     let at = nodes.len();
-    let masks = if items.len() <= ROWS {
-        let leaves: Vec<_> = items.iter().map(|item| Some(item.bounds)).collect();
-        Some(Masks::new(&leaves).ok_or_else(broken)?)
-    } else {
-        None
-    };
+    let masks = if items.len() <= ROWS { Some(Masks::of_bounds(items.iter().map(|item| &item.bounds)).ok_or_else(broken)?) } else { None };
     let leaf = masks.is_some();
     nodes.push(Node { bounds, after: at.saturating_add(1), start, masks });
     if !leaf {

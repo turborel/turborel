@@ -255,7 +255,7 @@ pub(crate) fn assignment_type(params: &Params, t: &ParameterSpecification) -> Re
 /// §6.4 SR8b].
 fn check_target(c: &OutColumn, t: &ParameterSpecification, params: &Params, type_rule: &str) -> Result<()> {
     let target = element::target_type(params, t, target_type(params, t)?)?;
-    // [ISO/IEC 9075-2:2023 §9.2 SR2] a new transition variable column, or
+    // [ISO/IEC 9075-2:2023 §9.2 SR3] a new transition variable column, or
     // an SQL parameter, is a site of store assignment.
     let site = match t.kind {
         TargetKind::Parameter => None,
@@ -270,7 +270,7 @@ fn check_target(c: &OutColumn, t: &ParameterSpecification, params: &Params, type
             return Ok(());
         }
         let of = if t.element.is_some() { "an element of " } else { "" };
-        let msg = format!("[ISO/IEC 9075-2:2023 §9.2 SR2] a {} column cannot be stored in {of}{site} {} ({target})", c.data_type, t.name);
+        let msg = format!("[ISO/IEC 9075-2:2023 §9.2 SR3] a {} column cannot be stored in {of}{site} {} ({target})", c.data_type, t.name);
         return Err(rule(msg));
     }
     // [ISO/IEC 9075:1992 §9.1 SR2] a character string to a character

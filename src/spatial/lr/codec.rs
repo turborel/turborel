@@ -35,20 +35,21 @@ const PRESENT: u8 = 1;
 ///
 /// # Errors
 ///
-/// SQLCODE -900 of a value nested past `MAX_DEPTH`.
+/// SQLCODE -900 of a value nested past `MAX_DEPTH`, and of an ARRAY of
+/// more elements than its count holds.
 pub(crate) fn encode(v: &LrValue) -> Result<Vec<u8>> {
     let mut out = vec![VERSION, v.kind().code()];
     match v {
-        LrValue::Lrm(l) => put_lrm(&mut out, l),
+        LrValue::Lrm(l) => put_lrm(&mut out, l)?,
         LrValue::LinearElement(e) => put_element_body(&mut out, e, 0)?,
         LrValue::PositionExp(p) => put_position(&mut out, p, 0)?,
         LrValue::LrMeasure(m) => put_measure(&mut out, m),
         LrValue::StartValue(s) => put_start(&mut out, s),
-        LrValue::DistanceExp(d) => put_distance(&mut out, d),
+        LrValue::DistanceExp(d) => put_distance(&mut out, d)?,
         LrValue::Referent(r) => put_referent(&mut out, r, 0)?,
         LrValue::LatOffsetExp(o) => put_offset(&mut out, o.distance.as_ref(), o.geometry.as_ref(), o.description.as_deref()),
         LrValue::VerOffsetExp(o) => put_offset(&mut out, o.distance.as_ref(), o.geometry.as_ref(), o.description.as_deref()),
-        LrValue::VectorOffsetExp(o) => put_vectors(&mut out, o),
+        LrValue::VectorOffsetExp(o) => put_vectors(&mut out, o)?,
     }
     Ok(out)
 }
@@ -165,8 +166,12 @@ fn get_opt_geom(r: &mut Reader<'_>) -> Result<Option<Geom>> {
 }
 
 /// The cardinality of an ARRAY.
-fn put_count(out: &mut Vec<u8>, n: usize) {
-    out.put_u32(u32::try_from(n).unwrap_or(u32::MAX));
+fn put_count(out: &mut Vec<u8>, n: usize) -> Result<()> {
+    let count = u32::try_from(n).map_err(|_| {
+        crate::error::SqlError::new(crate::error::Code::Unsupported, format!("[DESIGN] an ARRAY of {n} elements is too long to store"))
+    })?;
+    out.put_u32(count);
+    Ok(())
 }
 
 /// The cardinality `put_count` wrote. A count larger than the bytes left
@@ -187,14 +192,14 @@ fn kind_of(r: &mut Reader<'_>) -> Result<LrKind> {
 // ---------------------------------------------------------------------------
 
 /// [§15.1.1] An ST_LRM.
-fn put_lrm(out: &mut Vec<u8>, l: &Lrm) {
+fn put_lrm(out: &mut Vec<u8>, l: &Lrm) -> Result<()> {
     put_i32(out, l.id);
     out.put_str(&l.name);
     out.put_str(&l.lrm_type);
     out.put_str(&l.units);
     put_present(out, l.constraints.is_some());
     if let Some(cs) = &l.constraints {
-        put_count(out, cs.len());
+        put_count(out, cs.len())?;
         for c in cs {
             put_opt_str(out, c.as_deref());
         }
@@ -202,6 +207,7 @@ fn put_lrm(out: &mut Vec<u8>, l: &Lrm) {
     put_opt_str(out, l.offset_units.as_deref());
     put_opt_str(out, l.lateral_direction.as_deref());
     put_opt_str(out, l.vertical_direction.as_deref());
+    Ok(())
 }
 
 /// The ST_LRM `put_lrm` wrote.
@@ -258,7 +264,7 @@ fn put_element_body(out: &mut Vec<u8>, e: &LinearElement, depth: usize) -> Resul
     put_opt_str(out, b.element_type.as_deref());
     put_present(out, b.start_values.is_some());
     if let Some(svs) = &b.start_values {
-        put_count(out, svs.len());
+        put_count(out, svs.len())?;
         for s in svs {
             put_start(out, s);
         }
@@ -268,7 +274,7 @@ fn put_element_body(out: &mut Vec<u8>, e: &LinearElement, depth: usize) -> Resul
             out.put_str(&f.feature_id);
             put_present(out, f.referents.is_some());
             if let Some(rs) = &f.referents {
-                put_count(out, rs.len());
+                put_count(out, rs.len())?;
                 for referent in rs {
                     put_referent(out, referent, next)?;
                 }
@@ -345,10 +351,9 @@ fn put_position(out: &mut Vec<u8>, p: &PositionExp, depth: usize) -> Result<()> 
     put_i32(out, p.lrm_id);
     put_present(out, p.lrm.is_some());
     if let Some(l) = &p.lrm {
-        put_lrm(out, l);
+        put_lrm(out, l)?;
     }
-    put_distance(out, &p.distance);
-    Ok(())
+    put_distance(out, &p.distance)
 }
 
 /// The ST_PositionExp `put_position` wrote.
@@ -367,7 +372,7 @@ fn get_position(r: &mut Reader<'_>, depth: usize) -> Result<PositionExp> {
 }
 
 /// [§15.9.1] An ST_DistanceExp.
-fn put_distance(out: &mut Vec<u8>, d: &DistanceExp) {
+fn put_distance(out: &mut Vec<u8>, d: &DistanceExp) -> Result<()> {
     put_measure(out, &d.along);
     put_opt_str(out, d.from_feature.as_deref());
     put_opt_str(out, d.from_name.as_deref());
@@ -383,8 +388,9 @@ fn put_distance(out: &mut Vec<u8>, d: &DistanceExp) {
     }
     put_present(out, d.vector.is_some());
     if let Some(o) = &d.vector {
-        put_vectors(out, o);
+        put_vectors(out, o)?;
     }
+    Ok(())
 }
 
 /// The ST_DistanceExp `put_distance` wrote.
@@ -446,13 +452,14 @@ fn get_offset(r: &mut Reader<'_>) -> Result<(Option<LrMeasure>, Option<Geom>, Op
 }
 
 /// [§15.13.1] An ST_VectorOffsetExp.
-fn put_vectors(out: &mut Vec<u8>, o: &VectorOffsetExp) {
-    put_count(out, o.vectors.len());
+fn put_vectors(out: &mut Vec<u8>, o: &VectorOffsetExp) -> Result<()> {
+    put_count(out, o.vectors.len())?;
     for v in &o.vectors {
         put_opt_f64(out, v.x);
         put_opt_f64(out, v.y);
         put_opt_f64(out, v.z);
     }
+    Ok(())
 }
 
 /// The ST_VectorOffsetExp `put_vectors` wrote.

@@ -233,7 +233,9 @@ impl Read<'_, '_> {
     }
 
     /// [§15.9.1] An ST_DistanceExp, through the constructor of
-    /// §15.9.2 Description 30 or, of a vector offset, 32.
+    /// §15.9.2 Description 30 or, of a vector offset, 32. A vector offset
+    /// with a lateral or vertical offset is refused as ST_VectorOffsetExp
+    /// refuses it [§15.9.10 Description 4].
     fn disexp(&self, node: &Node) -> Result<DistanceExp> {
         let along = self.measure(child(node, DISTANCE_ALONG)?)?;
         let names = ReferentNames {
@@ -242,9 +244,6 @@ impl Read<'_, '_> {
             towards_feature: opt_text(node, TOWARDS_FEATURE),
             towards_name: opt_text(node, TOWARDS_NAME),
         };
-        if let Some(v) = node.child(VECTOR_OFFSET) {
-            return DistanceExp::new_vector(Some(along), names, Some(vectors(v)?));
-        }
         let lateral = match node.child(LATERAL_OFFSET) {
             Some(o) => {
                 let (distance, geometry, description) = self.offset(o)?;
@@ -259,7 +258,10 @@ impl Read<'_, '_> {
             }
             None => None,
         };
-        DistanceExp::new(Some(along), names, lateral, vertical)
+        let Some(v) = node.child(VECTOR_OFFSET) else { return DistanceExp::new(Some(along), names, lateral, vertical) };
+        let offsets = DistanceExp { lateral, vertical, ..DistanceExp::along(along.clone()) };
+        DistanceExp::with_vector_offset_exp(Some(&offsets), None)?;
+        DistanceExp::new_vector(Some(along), names, Some(vectors(v)?))
     }
 
     /// [§15.11.1, §15.12.1] An offset expression's attributes.

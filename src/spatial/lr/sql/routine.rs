@@ -4,8 +4,9 @@
 
 use std::borrow::Borrow;
 
+use super::super::MAX_ARRAY;
 use super::CONSTRAINT_LENGTH;
-use super::args::{Args, MAX_ARRAY, P};
+use super::args::{Args, P, text_of};
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::value::Value;
 
@@ -55,8 +56,9 @@ impl Routine {
     }
 
     /// Checks the arguments `values` as its parameters take them. A
-    /// character string of more characters than its parameter's length,
-    /// past trailing spaces, raises 22001. An array of more elements than
+    /// character string or large object of more characters than its
+    /// parameter's length, past trailing spaces, raises 22001. An array of
+    /// more elements than
     /// its parameter's cardinality raises 2202F. Each is as storing it
     /// would raise [ISO/IEC 9075-2:2023 §9.2 GR3b v, GR3b xxii 2B].
     ///
@@ -65,9 +67,16 @@ impl Routine {
     /// SQLSTATE 22001 or 2202F.
     pub fn check_lengths(&self, values: &[Value]) -> Result<()> {
         for (p, v) in self.params.iter().zip(values) {
-            let Value::Char(text) = v else { continue };
-            if let P::Text(n) = p {
+            let P::Text(n) = p else { continue };
+            if let Value::Char(text) = v {
                 fits(text, *n)?;
+                continue;
+            }
+            // A character large object is checked as a string is, so its
+            // length is not lost to its type.
+            let read = text_of(v)?;
+            if let Some(text) = read {
+                fits(&text, *n)?;
             }
         }
         for (p, v) in self.params.iter().zip(values) {

@@ -69,20 +69,26 @@ struct Distribution {
     /// The sum of both groups' margins over every legal distribution of
     /// the axis, not of this one alone.
     margin: f64,
+}
+
+/// The least overlap and then area found so far, of the order `pass` and
+/// a left group of `at` entries.
+struct Best {
     overlap: f64,
     area: f64,
+    pass: usize,
+    at: usize,
 }
 
 /// The distribution of least overlap, then least area, of the entries
 /// sorted along `axis` by lower and by upper coordinate, its left group of
 /// a size in `range`.
 fn axis(bounds: &[Bounds], axis: Axis, range: std::ops::RangeInclusive<usize>) -> Result<Distribution> {
-    let mut best: Option<Distribution> = None;
+    let mut best: Option<Best> = None;
     let mut margin = 0.0_f64;
-    for upper in [false, true] {
-        let mut order: Vec<_> = (0..bounds.len()).collect();
-        order.sort_by(|&a, &b| coordinate(bounds.get(a), axis, upper).total_cmp(&coordinate(bounds.get(b), axis, upper)).then(a.cmp(&b)));
-        let suffix = suffixes(bounds, &order)?;
+    let orders = [false, true].map(|upper| sorted(bounds, axis, upper));
+    for (pass, order) in orders.iter().enumerate() {
+        let suffix = suffixes(bounds, order)?;
         let mut left = None;
         for (position, &index) in order.iter().enumerate() {
             let entry = bounds.get(index).copied().ok_or_else(|| invalid("a split entry is missing"))?;
@@ -96,14 +102,22 @@ fn axis(bounds: &[Bounds], axis: Axis, range: std::ops::RangeInclusive<usize>) -
                 let area = area(merged) + area(right);
                 let better = best.as_ref().is_none_or(|b| overlap.total_cmp(&b.overlap).then(area.total_cmp(&b.area)) == Ordering::Less);
                 if better {
-                    best = Some(Distribution { split: Split { order: order.clone(), at }, margin: 0.0_f64, overlap, area });
+                    best = Some(Best { overlap, area, pass, at });
                 }
             }
         }
     }
-    let mut best = best.ok_or_else(|| invalid("a split has no legal distribution"))?;
-    best.margin = margin;
-    Ok(best)
+    let best = best.ok_or_else(|| invalid("a split has no legal distribution"))?;
+    let order = orders.into_iter().nth(best.pass).ok_or_else(|| invalid("a split order is missing"))?;
+    Ok(Distribution { split: Split { order, at: best.at }, margin })
+}
+
+/// The entries' indices sorted along `axis` by lower or `upper`
+/// coordinate, an index breaking a tie.
+fn sorted(bounds: &[Bounds], axis: Axis, upper: bool) -> Vec<usize> {
+    let mut keyed: Vec<(f64, usize)> = bounds.iter().enumerate().map(|(i, b)| (coordinate(b, axis, upper), i)).collect();
+    keyed.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+    keyed.into_iter().map(|(_, i)| i).collect()
 }
 
 /// The union of each suffix of `order`, element `i` the union from `i` on.
@@ -120,8 +134,8 @@ fn suffixes(bounds: &[Bounds], order: &[usize]) -> Result<Vec<Bounds>> {
     Ok(suffix)
 }
 
-fn coordinate(bounds: Option<&Bounds>, axis: Axis, upper: bool) -> f64 {
-    let Some(b) = bounds else { return 0.0_f64 };
+/// The lower or `upper` coordinate of `b` along `axis`.
+fn coordinate(b: &Bounds, axis: Axis, upper: bool) -> f64 {
     match (axis, upper) {
         (Axis::X, false) => b.min_x,
         (Axis::X, true) => b.max_x,

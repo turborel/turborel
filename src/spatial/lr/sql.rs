@@ -21,12 +21,12 @@ mod routines;
 
 use std::sync::Arc;
 
-pub use args::MAX_ARRAY;
+pub use super::MAX_ARRAY;
 pub use catalog::procedures;
 pub use kind::{data_type_of, kinds, of_data_type};
 
-use super::{Catalog, LrKind, LrValue, from_gml, from_text, from_text_or_gml, linear_units};
-use crate::error::Result;
+use super::{Catalog, LrKind, LrValue, STANDARD, from_gml, from_text, from_text_or_gml, linear_units};
+use crate::error::{Result, SqlError, SqlState};
 use crate::functions::ScalarFunction;
 use crate::spatial::formats::gml::Srs;
 use crate::system::SRS_SEED;
@@ -41,8 +41,11 @@ pub const UNIT_LENGTH: u32 = 64;
 /// ST_MaxConstraintLength [§15.1.1 DR5].
 pub const CONSTRAINT_LENGTH: u32 = 256;
 /// The length of ST_LRMType and ST_LEType, CHARACTER VARYING(128)
-/// [§15.1.1], and of a referent's type.
+/// [§15.1.1].
 pub const TYPE_LENGTH: u32 = 128;
+/// The length of a referent's type, ST_PrivateReferentType CHARACTER
+/// VARYING(30) [§15.10.1].
+pub const REFERENT_TYPE_LENGTH: u32 = 30;
 /// ST_MaxFeatureIDLength [§15.3.1 DR4].
 pub const FEATURE_ID_LENGTH: u32 = 128;
 /// ST_MaxReferentNameLength [§15.10.1 DR1], the length of a referent's
@@ -124,7 +127,8 @@ fn text_arg(a: &Args<'_>) -> Result<String> {
 ///
 /// As `from_text_or_gml`.
 fn from_text_or_gml_arg(a: &Args<'_>, kind: LrKind) -> Result<Value> {
-    kind::to_value(&from_text_or_gml(&text_arg(a)?, kind, &a.catalog, &SeededSrs)?)
+    let read = from_text_or_gml(&text_arg(a)?, kind, &a.catalog, &SeededSrs).map_err(|e| of_function(e, kind));
+    kind::to_value(&read?)
 }
 
 /// [§15.1.11 and its peers] The function of the well-known text.
@@ -142,5 +146,60 @@ fn from_text_arg(a: &Args<'_>, kind: LrKind) -> Result<Value> {
 ///
 /// As `from_gml`.
 fn from_gml_arg(a: &Args<'_>, kind: LrKind) -> Result<Value> {
-    kind::to_value(&from_gml(&text_arg(a)?, kind, &a.catalog, &SeededSrs)?)
+    let read = from_gml(&text_arg(a)?, kind, &a.catalog, &SeededSrs).map_err(|e| of_function(e, kind));
+    kind::to_value(&read?)
+}
+
+/// The function of the GML representation of `kind`, if it has one.
+fn gml_function(kind: LrKind) -> Option<&'static str> {
+    match kind {
+        LrKind::Lrm => Some("§15.1.12"),
+        LrKind::LinearElement => Some("§15.2.10"),
+        LrKind::LrFeature => Some("§15.3.6"),
+        LrKind::LrCurve => Some("§15.4.7"),
+        LrKind::LrDirectedEdge => Some("§15.5.7"),
+        LrKind::PositionExp => Some("§15.6.10"),
+        LrKind::DistanceExp => Some("§15.9.12"),
+        LrKind::LrMeasure
+        | LrKind::StartValue
+        | LrKind::Referent
+        | LrKind::LatOffsetExp
+        | LrKind::VerOffsetExp
+        | LrKind::VectorOffsetExp => None,
+    }
+}
+
+/// `e`, citing Description 2a of the function of the GML representation
+/// of `kind` if it is an invalid GML representation (2FF24). The reader
+/// does not know which function called it.
+fn of_function(e: SqlError, kind: LrKind) -> SqlError {
+    let Some(clause) = gml_function(kind) else { return e };
+    if e.sqlstate() != SqlState::SPATIAL_INVALID_GML {
+        return e;
+    }
+    let msg = format!("[{STANDARD} {clause} Description 2a] {}", e.msg.split_once("] ").map_or(e.msg.as_str(), |(_, detail)| detail));
+    SqlError { msg, ..e }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.4.7
+    /// Description 2a, §15.1.12] An invalid GML representation (2FF24)
+    /// read by ST_LRCurveFromGML cites that function. Another error keeps
+    /// its own. Regression test: every such error cited §15.1.12,
+    /// the function of an LRM.
+    #[test]
+    fn invalid_gml_cites_the_function_called() {
+        let units = linear_units();
+        let e = from_gml("<LinearElement/>", LrKind::LrCurve, &Catalog::of_units(&units), &SeededSrs).unwrap_err();
+        let cited = of_function(e, LrKind::LrCurve);
+        assert_eq!(cited.sqlstate(), SqlState::SPATIAL_INVALID_GML);
+        let prefix = "[ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.4.7 Description 2a] invalid GML representation";
+        assert!(cited.msg.starts_with(prefix), "{}", cited.msg);
+        let other = SqlError::new(crate::error::Code::Data, "[ISO/IEC 9075-2:2023 §9.2 GR3] another");
+        assert_eq!(of_function(other, LrKind::LrCurve).rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.2 GR3"));
+        assert!(of_function(cited, LrKind::LrMeasure).msg.starts_with(prefix));
+    }
 }

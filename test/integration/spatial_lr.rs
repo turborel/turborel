@@ -25,8 +25,7 @@ const ROAD: &str = "NEW ST_LRCurve(1, 1, ST_LRMeasure(0), CAST(NULL AS VARCHAR(8
 /// The distance 25 metres along.
 const D25: &str = "ST_DistanceExp(ST_LRMeasure(25, 'metre'))";
 
-const DEFINE: &str =
-    "CALL ST_DEFINELRM('KM', 1, 'ACME', 7, 'LRM LRMID 1, LRMNAME \"km\", LRMTYPE \"absolute\", LRMUOM \"metre\"', 'posts')";
+const DEFINE: &str = "CALL ST_DEFINELRM('KM', 1, 'ACME', 7, 'LRMID 1, LRMNAME \"km\", LRMTYPE \"absolute\", LRMUOM \"metre\"', 'posts')";
 const LRMS: &str = "SELECT LRM_NAME, LRMID, AUTH_NAME, AUTH_ID, DESCRIPTION, LRM.ST_LRMTYPE() FROM ST_INFORMTN_SCHEMA.ST_LRMS";
 const COLUMNS: &str = "SELECT TABLE_NAME, COLUMN_NAME, LRMID FROM ST_INFORMTN_SCHEMA.ST_LR_COLUMNS ORDER BY COLUMN_NAME";
 
@@ -145,8 +144,9 @@ fn features_edges_referents_and_offsets() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §21.1, §21.2,
-/// §15.6.8] an LRM defined and a column registered are rows of ST_LRMS
-/// and ST_LR_COLUMNS, undone by ROLLBACK; the tables' constraints are
+/// §21.2.3 Description 5, §15.6.8] an LRM defined and a column
+/// registered are rows of ST_LRMS and ST_LR_COLUMNS, undone by ROLLBACK.
+/// A definition of the key word LRM is refused. The tables' constraints are
 /// kept; a position expression naming its element and LRM by identifier
 /// is located through them, and ST_LRPosition finds one of the default
 /// LRM.
@@ -165,9 +165,13 @@ fn catalog_defines_methods_and_columns() {
     let code = |sql: &str| a.run(sql).unwrap_err().code;
     assert_eq!(code(DEFINE), Code::Constraint);
     assert_eq!(
-        code("CALL ST_DEFINELRM('M2', 2, 'ACME', 8, 'LRM LRMID 3, LRMNAME \"x\", LRMTYPE \"absolute\", LRMUOM \"metre\"', 'x')"),
+        code("CALL ST_DEFINELRM('M2', 2, 'ACME', 8, 'LRMID 3, LRMNAME \"x\", LRMTYPE \"absolute\", LRMUOM \"metre\"', 'x')"),
         Code::Constraint
     );
+    // Regression test: DEFINITION was read with the key word LRM, which
+    // §21.2.3 Description 5 leaves out of an `<lrm representation>`.
+    let keyword = "CALL ST_DEFINELRM('M3', 3, 'ACME', 9, 'LRM LRMID 3, LRMNAME \"y\", LRMTYPE \"absolute\", LRMUOM \"metre\"', 'y')";
+    assert_eq!(a.run(keyword).unwrap_err().sqlstate().as_str(), "2FF22");
     assert_eq!(code("CALL ST_REGISTERLRCOLUMN('A', 'T', 'ID', 1)"), Code::SyntaxRule);
     assert_eq!(code("CALL ST_REGISTERLRCOLUMN('A', 'T', 'C', 9)"), Code::Constraint);
     a.run("CALL ST_REGISTERLRCOLUMN('A', 'T', 'C', 1)").unwrap();
@@ -210,10 +214,8 @@ fn catalog_survives_recovery() {
     a.commit().unwrap();
     a.run("ALTER TABLE T DROP COLUMN D RESTRICT").unwrap();
     a.commit().unwrap();
-    a.run(
-        "CALL ST_DEFINELRM('LOST', 9, 'ACME', 9, 'LRM LRMID 9, LRMNAME \"l\", LRMTYPE \"absolute\", LRMUOM \"metre\"', 'never committed')",
-    )
-    .unwrap();
+    a.run("CALL ST_DEFINELRM('LOST', 9, 'ACME', 9, 'LRMID 9, LRMNAME \"l\", LRMTYPE \"absolute\", LRMUOM \"metre\"', 'never committed')")
+        .unwrap();
     let crashed = a;
     drop(db);
     let db = open();
@@ -230,7 +232,7 @@ fn catalog_survives_recovery() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.1.1, §15.3.1,
-/// §15.5.1 Definitional Rules, §20.5, Annex A.1] the limits of linear
+/// §15.5.1 Definitional Rules, §15.10.1, §20.5, Annex A.1] the limits of linear
 /// referencing are reported as ST_SIZINGS rows; a name of more characters
 /// than its limit is refused as it is assigned to the parameter (22001).
 #[test]
@@ -262,9 +264,16 @@ fn sizings_are_the_limits_enforced() {
     let lrm = format!("ST_LRMFROMTEXT('{}')", KM.replace('\'', "''"));
     assert_eq!(rows(&a, &format!("SELECT {lrm}.ST_LRMNAME('{}').ST_LRMNAME() FROM D", "n".repeat(128))).unwrap(), ["n".repeat(128)]);
     assert_eq!(state(&a, &format!("SELECT {lrm}.ST_LRMNAME('{}') FROM D", "n".repeat(129))), "22001");
+    // Regression test: a CLOB argument's length was not checked, so a
+    // name of 129 characters was taken.
+    assert_eq!(state(&a, &format!("SELECT {lrm}.ST_LRMNAME(CAST('{}' AS CLOB)) FROM D", "n".repeat(129))), "22001");
     let edge =
         "NEW ST_LRDIRECTEDEDGE(3, 1, ST_LRMEASURE(0), CAST(NULL AS VARCHAR(8)), CAST(NULL AS ST_STARTVALUE ARRAY[2]), 'G', 'topo', 5)";
     assert_eq!(state(&a, &format!("SELECT {edge}.ST_TOPOORNETNAME('{}') FROM D", "t".repeat(129))), "22001");
+    // Regression test: a referent's type took 128 characters, where
+    // §15.10.1 declares CHARACTER VARYING(30).
+    assert_eq!(rows(&a, &format!("SELECT ST_REFERENT('r', '{}').ST_REFERENTTYPE() FROM D", "p".repeat(30))).unwrap(), ["p".repeat(30)]);
+    assert_eq!(state(&a, &format!("SELECT ST_REFERENT('r', '{}') FROM D", "p".repeat(31))), "22001");
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.6.8, RULES.md

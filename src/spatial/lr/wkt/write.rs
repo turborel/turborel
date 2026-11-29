@@ -153,7 +153,9 @@ fn posexp(p: &PositionExp, depth: usize) -> Result<String> {
 
 /// [§15.14.4] `<distance expression text representation>`. A vector
 /// offset is written only of a value of no lateral and no vertical offset,
-/// the values §15.9.10 Description 4 lets have one.
+/// the values §15.9.10 Description 4 lets have one. A referent's feature
+/// id is written only with its referent name, as `<from referent>` and
+/// `<towards referent>` have no form of a feature id alone.
 fn disexp(d: &DistanceExp, depth: usize) -> Result<String> {
     deeper(depth)?;
     let mut out = format!("{DISEXP} {MEASURE} {}", measure(&d.along));
