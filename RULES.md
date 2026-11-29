@@ -11459,7 +11459,7 @@ rows past the greatest held not taken, so only those the run keeps are
 sorted and made. Of more, nearly every row of a morsel is taken, so the
 morsel is sorted whole by its keys and only its first rows made.
 
-#### D381. A column keeps its most common values and a histogram of the rest, read with the changes since its pass; an index estimates a range by its share of the tree
+#### D381. A column keeps its most common values and a histogram of the rest, read with the changes since its pass, and an index estimates a range by its share of the tree
 
 A statistics pass keeps, of each column, up to 32 values
 (`COMMON_VALUES`) that its sample holds at least twice and at least one
