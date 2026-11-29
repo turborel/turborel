@@ -137,11 +137,11 @@ pub fn workloads(bench: &Bench) {
             measured(bench, &s, (&format!("{name}{label}"), &sql.replace("{t}", table)), degrees);
         }
         // The selective joins again without runtime filters, on one thread.
-        let _ = s.run("SET EXECUTOR.RUNTIME_FILTERS = 'OFF'");
+        s.run("SET EXECUTOR.RUNTIME_FILTERS = 'OFF'").unwrap();
         for (name, sql) in QUERIES.iter().take(2).chain(QUERIES.iter().skip(9)) {
             measured(bench, &s, (&format!("{name}{label}, no runtime filter"), &sql.replace("{t}", table)), &[1]);
         }
-        let _ = s.run("SET EXECUTOR.RUNTIME_FILTERS TO DEFAULT");
+        s.run("SET EXECUTOR.RUNTIME_FILTERS TO DEFAULT").unwrap();
         s.run("SET MEMORY.WORK_BYTES = 4194304").unwrap();
         let (name, sql) = QUERIES[2];
         measured(bench, &s, (&format!("{name}{label}, 4 MiB work area"), &sql.replace("{t}", table)), &[1]);
