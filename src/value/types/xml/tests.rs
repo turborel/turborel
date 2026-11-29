@@ -145,8 +145,9 @@ fn xmlschema_types_written_and_described_6_1() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §4.2.3] [DESIGN] RULES.md D106. A
 /// site of a type of XMLSCHEMA takes a value each of whose elements a
-/// validation typed, or one a table holds stored, and the null value. A
-/// value untyped, as one sent as text, is SQLSTATE 2201R.
+/// validation typed, and the null value. A value untyped is SQLSTATE
+/// 2201R, whether sent as text or held stored. It is a regression test,
+/// as a stored value once counted as typed whatever it held.
 #[test]
 fn a_site_of_xmlschema_takes_what_validation_made() {
     let t = DataType::Xml(XmlType::Content(named("S", None, None)));
@@ -156,7 +157,7 @@ fn a_site_of_xmlschema_takes_what_validation_made() {
     let stored = XmlValue::stored(Lob::of_octets(&crate::xml::encode(&Sequence::document(
         parse("<a/>", Syntax::Content, Whitespace::Preserve).unwrap(),
     ))));
-    assert!(XML.assign(Value::Xml(stored), &t, "test").is_ok());
+    assert_eq!(XML.assign(Value::Xml(stored), &t, "test").unwrap_err().sqlstate(), SqlState::VALIDATION_FAILURE);
     assert!(XML.assign(Value::Null, &t, "test").unwrap().is_null());
 }
 

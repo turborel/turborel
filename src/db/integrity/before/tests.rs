@@ -51,9 +51,10 @@ fn matched(before: &mut Before, values: &[Value]) -> (Vec<RowId>, usize) {
 /// RULES.md D38: the rows of a table as it was that referencing values
 /// matched, those not null equal, are found through a lookup of the
 /// columns they are not null in, made by one pass over its rows the first
-/// time and read no more after; a value not exactly of its column's type
-/// (an approximate number for an INTEGER) compares with each row, finding
-/// the same; values all null match none.
+/// time and read no more after. An approximate number equal to an integer
+/// takes that integer's key. One with a fraction, not exactly of an
+/// INTEGER, compares with each row and finds none. Values all null match
+/// none.
 #[test]
 fn lookups_find_what_comparing_each_finds() {
     let mut q = before();
@@ -64,22 +65,22 @@ fn lookups_find_what_comparing_each_finds() {
     assert_eq!((on_a.len(), on_a.last()), (ROWS.checked_add(1).unwrap(), Some(&1000_u64)), "a lookup of A alone");
     assert_eq!(reads, ALL);
     assert_eq!(matched(&mut q, &[Value::Null, int(7)]), (vec![7_u64, 1001_u64], ALL));
-    assert_eq!(matched(&mut q, &[int(1), Value::Approx(5.0_f64)]), (vec![5_u64], ALL), "compared");
+    assert_eq!(matched(&mut q, &[int(1), Value::Approx(5.0_f64)]), (vec![5_u64], 0_usize), "an equal integer's key");
     assert_eq!(matched(&mut q, &[int(1), Value::Approx(5.5_f64)]), (vec![], ALL));
     assert_eq!(matched(&mut q, &[Value::Null, Value::Null]), (vec![], 0_usize), "none");
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.8 GR3b i, GR4]; [DESIGN]
-/// RULES.md D38: a table as it was with a value not exactly of its
-/// column's type (an approximate number in an INTEGER column) makes no
-/// lookup of that column: each row is compared, each time, finding what
-/// equals.
+/// RULES.md D38. A table as it was with a value not exactly of its
+/// column's type (an approximate number with a fraction in an INTEGER
+/// column) makes no lookup of that column. Each row is compared, each
+/// time, finding what equals.
 #[test]
 fn a_value_not_of_its_type_makes_no_lookup() {
     let mut q = before();
-    q.rows.push((2000_u64, vec![int(1), Value::Approx(3.0_f64)])).unwrap();
+    q.rows.push((2000_u64, vec![int(1), Value::Approx(3.5_f64)])).unwrap();
     let all = ALL.checked_add(1).unwrap();
-    assert_eq!(matched(&mut q, &[int(1), int(3)]), (vec![3_u64, 2000_u64], all.checked_mul(2).unwrap()), "a pass, then compared");
+    assert_eq!(matched(&mut q, &[int(1), int(3)]), (vec![3_u64], all.checked_mul(2).unwrap()), "a pass, then compared");
     assert_eq!(matched(&mut q, &[int(1), int(4)]), (vec![4_u64], all), "compared again");
 }
 
