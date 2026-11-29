@@ -19098,7 +19098,7 @@ ANALYZE counts the part by its filter (D378).
 
 Matched a specifier at a time, a pattern is begun again one character
 on at each character where it fails after a `%`. Of a pattern as
-`'%special%requests%'` over long strings that is a comparison or more
+`'%red%green%'` over long strings that is a comparison or more
 for every character of every string.
 
 So a pattern of no `_` is split once into its pieces, the strings
@@ -19923,7 +19923,7 @@ equating strings, whose equal strings may differ as values.
 
 A pattern of no `_` is matched by its pieces (D1074). The library's
 substring search makes its searcher again for each value it searches.
-Of a pattern as `'%special%requests%'` over many short comments the
+Of a pattern as `'%red%green%'` over many short comments the
 making would take a large part of the matching's time.
 
 So each piece between the first and the last is made once, as its
@@ -19972,7 +19972,7 @@ step and haystacks of few letters.
 The arena is searched of a filter's conjunct when it judges at least
 half the batch's rows, and of a program's LIKE, by which NOT LIKE is
 judged. Neither searches a store's dictionaries, whose entries are each
-matched once (D31). A pattern of no piece between, as `'PROMO%'`,
+matched once (D31). A pattern of no piece between, as `'PRE%'`,
 compares only a value's ends. A pattern with `_` has no pieces. So each
 is matched a value at a time. A scan that decodes each value into its
 own buffer matches it by its bytes (`BytesLike`), the pieces made once
@@ -20027,10 +20027,10 @@ first page, and their pages are counted as runs are added and removed
 (`disk/pager/free.rs`). The smallest run that holds a request is the
 first of those by size at least the request's, the first by page of
 runs of one size. That is the run a pass would find. A request no run
-holds grows the file, the free run that ends it taken first (D30). The runs by size and the count
-are those of the runs after every change, which a unit test checks
-through merges, splits and the run that ends the file taken and
-released.
+holds grows the file, the free run that ends it taken first (D30). The
+runs by size and the count are those of the runs after every change,
+which a unit test checks through merges, splits and the run that ends
+the file taken and released.
 
 #### D1123. The second grouping of a pair is made in the executor's table, of the first's groups given as a batch
 
@@ -20415,7 +20415,7 @@ cannot see the gaps.
 A HAVING condition judged by a grouping's part (D1073) is judged of a
 group's row, its keys and each set function's value. A condition that
 compares the grouping's one set function with a constant, as `HAVING
-SUM(L_QUANTITY) > 300`, needs only that value. So such a condition is
+SUM(QUANTITY) > 300`, needs only that value. So such a condition is
 judged of the value as it is finished, by the comparison the condition
 makes, and the row is made only of a group kept
 (`GroupTable::finished_above`). Every group's value is finished, so a
@@ -20678,9 +20678,9 @@ A table a trigger, a foreign key or an assertion reads takes no load
 at all (D532). Any other table, and every write that is no load, a
 single row's INSERT or a few rows', goes to the tree. TREE sends every
 load through the table's tree, to be written again as it freezes and
-then by the checkpoints. GROUPS sends a
-load to groups whether or not the table qualifies for extents. Where a load's rows land changes no result of any statement,
-only how often they are written.
+then by the checkpoints. GROUPS sends a load to groups whether or not
+the table qualifies for extents. Where a load's rows land changes no
+result of any statement, only how often they are written.
 
 #### D1148. A load given by column is parsed into each column's type and written as a group with no row of values
 
@@ -21085,8 +21085,8 @@ out the mark of the state it replaces (`standby/import.rs`).
 
 #### D1165. What each column takes, by the encoding of its chunks, is shown, and a tree's bytes are counted
 
-TABLE_STATISTICS shows a table's bytes, and INFORMATION_SCHEMA.COLUMN_STORAGE
-(`system/column_storage.rs`) shows what each column takes and how its
+TABLE_STATISTICS shows a table's bytes, and
+INFORMATION_SCHEMA.COLUMN_STORAGE (`system/column_storage.rs`) shows what each column takes and how its
 chunks are encoded. So a table taking ten times the bytes it might can
 be told apart by column, and a table never analyzed, of either store,
 shows its bytes.
@@ -21518,11 +21518,11 @@ two functions and one layout.
   octets do, a prefix the less.
 - Strings alike in the octets a field holds are compared whole by their
   octets, where they lie in their vectors (`vectors::compare_cells`) or
-  as values (`SortKey::cmp`, which `compare_rows` calls). These order
-  through them: a sort of batches held or spilled, the merge of its
-  runs, a top-N of batches or of rows, a sort run in parallel and its
-  splitters, a merge of ordered inputs and a SCROLL cursor's sort of its
-  rows' keys.
+  as values (`SortKey::cmp`, which `compare_rows` calls). A sort of
+  batches held or spilled, the merge of its runs, a top-N of batches or
+  of rows, a sort run in parallel and its splitters, a merge of ordered
+  inputs and a SCROLL cursor's sort of its rows' keys all order through
+  them.
 - A string's 8-byte prefix (`sort/prefix.rs`) is of the padded order, so
   a key by octets has none. Where the keys have no normal form, as with
   a key of a DECFLOAT beside it, the rows are compared whole.
