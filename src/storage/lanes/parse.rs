@@ -120,7 +120,8 @@ impl Fast {
 pub fn parse(t: &DataType, lane: &Lane, rows: usize) -> Result<Records> {
     lane.check(rows)?;
     let fast = Fast::of(t);
-    let mut out = Records { bytes: Vec::with_capacity(lane.bytes.len()), ends: Vec::with_capacity(rows), nulls: vec![0; rows.div_ceil(8)] };
+    let nulls = vec![0; rows.div_ceil(super::CELLS_PER_BYTE)];
+    let mut out = Records { bytes: Vec::with_capacity(lane.bytes.len()), ends: Vec::with_capacity(rows), nulls };
     for n in 0..rows {
         let written = match lane.cell(n)? {
             None => false,

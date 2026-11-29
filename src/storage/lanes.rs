@@ -11,6 +11,15 @@ use crate::value::{CharString, Value};
 mod parse;
 pub use parse::parse;
 
+// The null bitmap of a lane, a bit for each cell, eight to a byte.
+
+/// The cells a byte of a null bitmap holds the bits of.
+pub(crate) const CELLS_PER_BYTE: usize = 8;
+/// The shift that takes a cell's place to its byte, log2 of `CELLS_PER_BYTE`.
+const BYTE_SHIFT: u32 = 3;
+/// The mask that takes a cell's place to its bit within its byte.
+const BIT_WITHIN: usize = CELLS_PER_BYTE.wrapping_sub(1);
+
 /// The cells of one column, as text.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Lane {
@@ -76,13 +85,13 @@ impl Records {
 
 /// Whether the bit of value `n` is set in the null bitmap `nulls`.
 pub fn is_null_in(nulls: &[u8], n: usize) -> bool {
-    nulls.get(n >> 3_u32).is_some_and(|b| b & (1_u8 << (n & 7)) != 0)
+    nulls.get(n >> BYTE_SHIFT).is_some_and(|b| b & (1_u8 << (n & BIT_WITHIN)) != 0)
 }
 
 /// Sets the bit of value `n` in the null bitmap `nulls`, if it has one.
 pub fn set_null(nulls: &mut [u8], n: usize) {
-    if let Some(b) = nulls.get_mut(n >> 3_u32) {
-        *b |= 1_u8 << (n & 7);
+    if let Some(b) = nulls.get_mut(n >> BYTE_SHIFT) {
+        *b |= 1_u8 << (n & BIT_WITHIN);
     }
 }
 
@@ -120,7 +129,7 @@ impl Lane {
     ///
     /// SQLCODE -921 if it holds another number of ends or of null bits.
     pub fn check(&self, rows: usize) -> Result<()> {
-        if self.ends.len() != rows || self.nulls.len() != rows.div_ceil(8) {
+        if self.ends.len() != rows || self.nulls.len() != rows.div_ceil(CELLS_PER_BYTE) {
             return Err(malformed("a column has another number of cells than the copy has rows"));
         }
         Ok(())
@@ -131,7 +140,7 @@ impl Lane {
     /// Its cells from `from`, `count` of them, as a lane of their own.
     fn part(&self, from: usize, count: usize) -> Lane {
         let start = from.checked_sub(1).and_then(|p| self.ends.get(p)).copied().unwrap_or(0);
-        let mut part = Lane { nulls: vec![0; count.div_ceil(8)], ..Lane::default() };
+        let mut part = Lane { nulls: vec![0; count.div_ceil(CELLS_PER_BYTE)], ..Lane::default() };
         for n in 0..count {
             let end = self.ends.get(from.saturating_add(n)).copied().unwrap_or(start);
             part.ends.push(end.saturating_sub(start));
@@ -149,7 +158,7 @@ impl Lane {
     fn append(&mut self, held: usize, other: &Lane, rows: usize) -> Result<()> {
         let base = u32::try_from(self.bytes.len()).map_err(|_| malformed("a column is too long"))?;
         self.bytes.extend_from_slice(&other.bytes);
-        self.nulls.resize(held.saturating_add(rows).div_ceil(8), 0);
+        self.nulls.resize(held.saturating_add(rows).div_ceil(CELLS_PER_BYTE), 0);
         for n in 0..rows {
             let end = other.ends.get(n).copied().unwrap_or(0).checked_add(base).ok_or_else(|| malformed("a column is too long"))?;
             self.ends.push(end);
