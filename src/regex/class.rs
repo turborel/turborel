@@ -43,7 +43,7 @@ const NAME_START: [(u32, u32); 16] = [
 
 /// [XML 1.0 Fifth Edition §2.3 \[4a\]] What NameChar adds to
 /// NameStartChar, for `\c`.
-const NAME_MORE: [(u32, u32); 6] = [(0x2D, 0x2E), (0x30, 0x39), (0xB7, 0xB7), (0x300, 0x36F), (0x203F, 0x2040), (0x3A, 0x3A)];
+const NAME_MORE: [(u32, u32); 5] = [(0x2D, 0x2E), (0x30, 0x39), (0xB7, 0xB7), (0x300, 0x36F), (0x203F, 0x2040)];
 
 /// A set of characters, as the ranges of their code points. The ranges are
 /// sorted and apart, and each first is no greater than its last.
