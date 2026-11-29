@@ -54,7 +54,7 @@ pub const PSM: [Mutation; 23] = [
         package: Package::Core,
         breaks: "LEAVE of an outer label stops at the innermost compound statement [§14.9 GR1]",
         file: "src/exec/program/run.rs",
-        original: "            (Flow::Leave(label), completion) if label == b.label => Ok((Flow::Next, completion)),",
+        original: "            (Flow::Leave(label), completion) => Ok((if label == b.label { Flow::Next } else { Flow::Leave(label) }, completion)),",
         replacement: "            (Flow::Leave(_), completion) => Ok((Flow::Next, completion)),",
         integration: &["psm_control::labels_leave_and_iterate_14_9"],
         unit: &[],
