@@ -138,17 +138,15 @@ impl Session {
     }
 
     /// [ISO/IEC 9075-2:2023 §9.17 GR12] An index's, a user's or SET
-    /// DATABASE's statement runs in no transaction of its own. It changes
-    /// the definitions as an SQL-schema statement does, so it is refused
-    /// when the transaction active, or else the one the next begins, is
-    /// READ ONLY.
+    /// DATABASE's statement changes the definitions as an SQL-schema
+    /// statement does, so it is refused while the current transaction is
+    /// READ ONLY. It begins no transaction, so with none active it runs.
     ///
     /// # Errors
     ///
-    /// SQLCODE -917 if that transaction is READ ONLY.
-    pub(super) fn may_define(&self, st: &State) -> Result<()> {
-        let mode = self.transaction_mode().or_else(|| self.next.get()).unwrap_or_else(|| TransactionMode::of(self.isolation(st)));
-        if mode.access == AccessMode::ReadOnly {
+    /// SQLCODE -917 if the transaction active is READ ONLY.
+    pub(super) fn may_define(&self) -> Result<()> {
+        if self.transaction_mode().is_some_and(|m| m.access == AccessMode::ReadOnly) {
             return fail(Code::TransactionState, "[ISO/IEC 9075-2:2023 §9.17 GR12] the transaction is READ ONLY".to_owned());
         }
         Ok(())
@@ -384,7 +382,7 @@ impl Session {
     /// of its kind or range, or names what is not registered; the other
     /// errors of `Database::set_setting`.
     pub(super) fn set_database(&self, st: &State, name: &str, value: Option<&ValueSpecification>, params: &Params) -> Result<()> {
-        self.may_define(st)?;
+        self.may_define()?;
         self.as_owner("SET DATABASE")?;
         let settings = &st.settings;
         let Some(definition) = settings.key(name).and_then(|k| settings.definition(k)) else {
