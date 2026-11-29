@@ -350,6 +350,7 @@ impl PhysicalPlanner<'_> {
         (l, r): (&Realized, &Realized),
         (conds, rows): (&[Cond], f64),
     ) -> Option<Realized> {
+        let outer = equi_kind(kind)?;
         let &[rel] = r.layout.as_slice() else { return None };
         let leaf = cx.query.leaves.get(rel)?;
         let (pairs, rest) = cx.split_keys((&l.layout, &r.layout), conds);
@@ -369,7 +370,7 @@ impl PhysicalPlanner<'_> {
         let width = cx.width(&l.layout);
         // The key's next column bounded by outer values (`indexed/bounded.rs`).
         let (probing, rest) = self.bounded(probing, rest, (width, &type_at));
-        let join = Equijoin { width, keys: &pairs, rest, outer: equi_kind(kind) };
+        let join = Equijoin { width, keys: &pairs, rest, outer };
         let plan = index_join(probing, join, (l.plan.clone(), rows), Shown::of(names.as_deref()));
         // A semi join's columns are its left's alone.
         let layout = if join_alone(kind) { l.layout.clone() } else { layout };
@@ -438,13 +439,16 @@ fn is_key(c: &Cond, (left, right): (usize, usize)) -> bool {
     (*first, *second) == (left, right) || (*first, *second) == (right, left)
 }
 
-/// Which rows of its left an index join of kind `kind` gives.
-fn equi_kind(kind: Kind) -> EquiKind {
+/// Which rows of its left an index join of kind `kind` gives. A full join
+/// is none, as it keeps the right's unmatched rows, which no probe of the
+/// right's index finds.
+pub(super) fn equi_kind(kind: Kind) -> Option<EquiKind> {
     match kind {
-        Kind::Inner | Kind::Full => EquiKind::Inner,
-        Kind::Left => EquiKind::Left,
-        Kind::Semi => EquiKind::Semi,
-        Kind::Anti => EquiKind::Anti,
+        Kind::Inner => Some(EquiKind::Inner),
+        Kind::Left => Some(EquiKind::Left),
+        Kind::Semi => Some(EquiKind::Semi),
+        Kind::Anti => Some(EquiKind::Anti),
+        Kind::Full => None,
     }
 }
 

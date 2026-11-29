@@ -328,3 +328,16 @@ fn stars_are_taken_only_within_the_budget() {
     let other = starred(&six, &few, &all_keyed, with_first);
     assert!(other.connected(bit(0), bit(5)) && other.connected(bit(0), bit(3)) && !other.connected(bit(1), bit(3)));
 }
+
+/// Verifies: [DESIGN] RULES.md D540. An index join gives the left rows its
+/// kind asks for, and a full join has no index join, as no probe of the
+/// right's index finds the right's unmatched rows.
+#[test]
+fn a_full_join_has_no_index_join() {
+    use crate::physical::indexed::EquiKind;
+    assert_eq!(super::realize::equi_kind(Kind::Inner), Some(EquiKind::Inner));
+    assert_eq!(super::realize::equi_kind(Kind::Left), Some(EquiKind::Left));
+    assert_eq!(super::realize::equi_kind(Kind::Semi), Some(EquiKind::Semi));
+    assert_eq!(super::realize::equi_kind(Kind::Anti), Some(EquiKind::Anti));
+    assert_eq!(super::realize::equi_kind(Kind::Full), None);
+}
