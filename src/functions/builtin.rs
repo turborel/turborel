@@ -194,8 +194,8 @@ impl ScalarFunction for TableCall {
         let (own, queried) = args.split_at(self.arguments.min(args.len()));
         let read = queried.iter().map(rows_of).collect::<Result<Vec<_>>>()?;
         let made = self.function.rows(own, &read)?;
-        if made.len() > usize::try_from(MAX_ARRAY_CARDINALITY).unwrap_or(usize::MAX).saturating_mul(1024) {
-            return Err(SqlError::new(Code::Unsupported, format!("{} returns more rows than a table function may", self.name())));
+        if made.len() > usize::try_from(MAX_ARRAY_CARDINALITY).unwrap_or(usize::MAX).saturating_mul(TABLE_ROWS_PER_ARRAY) {
+            return Err(SqlError::new(Code::Unsupported, format!("[DESIGN] {} returns more rows than a table function may", self.name())));
         }
         let width = self.function.columns().len();
         let rows = made.into_iter().map(|row| check_width(row, width, self.name())).collect::<Result<Vec<_>>>()?;
@@ -205,6 +205,10 @@ impl ScalarFunction for TableCall {
         false
     }
 }
+
+/// \[DESIGN\] The most rows a table function may return, as a multiple of
+/// `MAX_ARRAY_CARDINALITY`.
+const TABLE_ROWS_PER_ARRAY: usize = 1024;
 
 /// \[EXTENSION\] The invocation of a table function as a function
 /// (`TableFunction::scalar`). Its value is the first column of its first
@@ -218,7 +222,7 @@ impl ScalarFunction for ValueCall {
     }
     fn return_type(&self, _: &[DataType]) -> Result<DataType> {
         let first = self.0.function.columns().into_iter().next();
-        first.map(|(_, t)| t).ok_or_else(|| SqlError::new(Code::Api, format!("{} returns no column", self.name())))
+        first.map(|(_, t)| t).ok_or_else(|| SqlError::new(Code::Api, format!("[DESIGN] {} returns no column", self.name())))
     }
     fn call(&self, args: &[Value]) -> Result<Value> {
         let Value::Multiset(rows) = self.0.call(args)? else { return Ok(Value::Null) };
@@ -233,7 +237,7 @@ impl ScalarFunction for ValueCall {
 /// A row a table function made, of `width` columns, as a row value.
 fn check_width(row: Vec<Value>, width: usize, name: &str) -> Result<Value> {
     if row.len() != width {
-        return Err(SqlError::new(Code::Api, format!("{name} made a row of {} columns, not {width}", row.len())));
+        return Err(SqlError::new(Code::Api, format!("[DESIGN] {name} made a row of {} columns, not {width}", row.len())));
     }
     Ok(Value::Row(row.into()))
 }
@@ -244,7 +248,9 @@ fn rows_of(v: &Value) -> Result<Vec<Vec<Value>>> {
     if v.is_null() {
         return Ok(Vec::new());
     }
-    let Value::Multiset(items) = v else { return Err(SqlError::new(Code::Corrupt, format!("a table function read {v:?}, no multiset"))) };
+    let Value::Multiset(items) = v else {
+        return Err(SqlError::new(Code::Corrupt, format!("[DESIGN] a table function read {v:?}, no multiset")));
+    };
     Ok(items.iter().map(|item| if let Value::Row(fields) = item { fields.to_vec() } else { vec![item.clone()] }).collect())
 }
 

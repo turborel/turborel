@@ -104,9 +104,6 @@ impl ScalarFunction for Mutator {
         *slot = value;
         Ok(Value::Structured(Arc::new(Structured::new(Arc::clone(&s.of), attributes.into()))))
     }
-    fn deterministic(&self) -> bool {
-        true
-    }
 }
 
 /// [ISO/IEC 9075-2:2023 §11.51 GR3] The constructor function of a type.
@@ -159,9 +156,6 @@ impl ScalarFunction for Treat {
         }
         let msg = format!("[ISO/IEC 9075-2:2023 §6.17 GR1b] a value of most specific type {} is no value of {}", s.of, self.result);
         fail_with(Code::Data, SqlState::INVALID_TARGET_TYPE, msg)
-    }
-    fn deterministic(&self) -> bool {
-        true
     }
 }
 
@@ -224,9 +218,6 @@ impl ScalarFunction for TypeTest {
         let Some(s) = structured(args.first(), TYPE_PREDICATE)? else { return Ok(Value::Null) };
         Ok(Value::Bool(self.types.iter().any(|t| *t == *s.of)))
     }
-    fn deterministic(&self) -> bool {
-        true
-    }
 }
 
 /// [ISO/IEC 9075-2:2023 §6.33 GR15] SPECIFICTYPE, the name of a value's
@@ -254,9 +245,6 @@ impl ScalarFunction for SpecificType {
         let Some(s) = structured(args.first(), SPECIFICTYPE)? else { return Ok(Value::Null) };
         Ok(Value::Char(format!("{}.{}.{}", quoted(&self.catalog), quoted(&s.of.schema), quoted(&s.of.name)).into()))
     }
-    fn deterministic(&self) -> bool {
-        true
-    }
 }
 
 /// \[DESIGN\] A value of a structured type with its comparison key, the
@@ -280,9 +268,6 @@ impl ScalarFunction for Keyed {
         let Some(s) = structured(args.first(), KEYED)? else { return Ok(Value::Null) };
         let key = args.get(1).cloned().unwrap_or(Value::Null);
         Ok(Value::Structured(Arc::new(Structured { key: Some(key), ..s.clone() })))
-    }
-    fn deterministic(&self) -> bool {
-        true
     }
 }
 
@@ -310,9 +295,6 @@ impl ScalarFunction for Instanced {
             None | Some(Value::Null) => Ok(Value::Null),
             Some(other) => fail(Code::Api, format!("[DESIGN] an instance of {} was made of {other}, not a row", self.of)),
         }
-    }
-    fn deterministic(&self) -> bool {
-        true
     }
 }
 
