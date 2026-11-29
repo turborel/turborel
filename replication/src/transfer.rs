@@ -131,7 +131,7 @@ fn manifest_read(r: &mut Reader<'_>, staging: &Path) -> Result<(Vec<u8>, Vec<Exp
     let count = r.u32()?;
     let mut files = Vec::new();
     for n in 0..count {
-        let (within, length, owner) = (within(r.str()?)?, r.u64()?, r.str()?);
+        let (within, length, owner) = (within(&r.str()?)?, r.u64()?, r.str()?);
         let owner = if owner.is_empty() { FileOwner::Database } else { FileOwner::Plugin(owner) };
         files.push(ExportedFile { path: staging.join(n.to_string()), within, length, owner });
     }
