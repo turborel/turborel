@@ -206,7 +206,8 @@ impl Outer {
     /// \[DESIGN\] (RULES.md D1326) The second's table of the groups of
     /// `seconds`, the frozen second tables of a partition's sub-parts
     /// (`second_table`), merged in their order, the first's keys hashed by
-    /// `seed`: each group's states merged and its number the least, and
+    /// `seed`: each group's states merged, its number the least and its
+    /// key that number's, and
     /// those of a pair's side then taken once (RULES.md D1324).
     ///
     /// # Errors
@@ -219,8 +220,10 @@ impl Outer {
         let mut tables = seconds.into_iter();
         let first = tables.next().ok_or_else(|| broken("a partition split into no sub-part"))?;
         let mut table = GroupTable::thawed(first, &self.spec.aggs, &seed)?;
+        // Each group's key is its first row's, whichever sub-part holds it,
+        // as the partition's table merged whole keeps it.
         for made in tables {
-            table.absorb_whole(&made)?;
+            table.absorb_keeping_firsts(&made)?;
         }
         // A pair's side is taken once, of the groups of every sub-part.
         if let Some(side) = &self.side {

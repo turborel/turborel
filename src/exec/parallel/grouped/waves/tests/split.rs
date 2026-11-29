@@ -196,3 +196,54 @@ fn a_split_partition_gives_its_groups_in_the_order_of_their_numbers() {
         assert_eq!(parted.rows, alone.rows, "grant {grant}");
     }
 }
+
+/// T, kept by column, of `ROWS` rows in morsels of 1,000: S is one of
+/// `'h'` and `'h '`, equal under the column's collation that pads with
+/// spaces, by turns in nine rows of ten, `'h'` first, and else one of
+/// 40 other values; U a value of its own every third row.
+fn padded() -> (Database, Session) {
+    let db = Database::new();
+    db.schema(
+        "CREATE SCHEMA AUTHORIZATION A
+           CREATE TABLE T (K INTEGER NOT NULL, S VARCHAR(8) NOT NULL, U INTEGER NOT NULL) USING columnstore",
+    )
+    .unwrap();
+    let a = db.session("A");
+    for first in (0..ROWS).step_by(1000) {
+        let s = |k: i64| match (k.rem_euclid(10), k.rem_euclid(2)) {
+            (3, _) => format!("g{}", k.div_euclid(10).rem_euclid(40)),
+            (_, 0) => "h".to_owned(),
+            (_, _) => "h ".to_owned(),
+        };
+        let values: Vec<String> = (first..first.saturating_add(1000)).map(|k| format!("({k}, '{}', {})", s(k), k.div_euclid(3))).collect();
+        a.run(&format!("INSERT INTO T VALUES {}", values.join(", "))).unwrap();
+    }
+    a.commit().unwrap();
+    db.maintain().unwrap();
+    set(&db, "EXECUTOR.MORSEL_ROWS", 1000);
+    set(&db, "EXECUTOR.WORKERS", 3);
+    (db, a)
+}
+
+/// Verifies: [DESIGN] RULES.md D1326 [ISO/IEC 9075-2:2023 §7.13 GR2] a
+/// split partition's group of the second keeps the value of its first
+/// row, whichever sub-part holds it, where its first groups' values are
+/// equal but unlike, as strings that differ by trailing spaces are. The
+/// sub-parts' second tables merged in the order of the sub-parts kept the
+/// value of the first sub-part's group, `'h '` where a later sub-part
+/// held the group of the first row, `'h'`; this test failed so before
+/// the fix (R-TEST-7). Each grant gives the rows of one thread.
+#[test]
+fn a_split_partition_keeps_the_value_of_its_groups_first_row() {
+    let (db, a) = padded();
+    let sql = "SELECT S, COUNT(DISTINCT U) FROM T GROUP BY S";
+    set(&db, "MEMORY.WORK_BYTES", HELD);
+    let alone = pair_waved(&a, sql, (NONE, 1, false)).expect("held whole");
+    assert_eq!((alone.rows.len(), alone.splits), (41, true), "{:?}", alone.rows);
+    for grant in [HELD, WAVED] {
+        set(&db, "MEMORY.WORK_BYTES", grant);
+        let parted = pair_waved(&a, sql, (NONE, 3, false)).expect("held");
+        assert!(parted.runs > 1, "merged by partition: {}", parted.runs);
+        assert_eq!(parted.rows, alone.rows, "grant {grant}");
+    }
+}

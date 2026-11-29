@@ -275,6 +275,49 @@ impl GroupTable {
         self.absorb_places(made, made.places_of(part))
     }
 
+    /// \[DESIGN\] (RULES.md D1326) As `absorb_whole`, a group whose
+    /// first row `made` holds, earlier than its own, given `made`'s key
+    /// too: so each group keeps the key of its first row, whichever Made
+    /// held it, where keys equal but unlike, as strings that differ by
+    /// trailing spaces, are one group, as one table taking every group in
+    /// the order of its first row keeps it. A row's number is its own, so
+    /// a group's first equal to `made`'s after the merge is `made`'s.
+    ///
+    /// # Errors
+    ///
+    /// As `absorb`.
+    pub(in crate::exec) fn absorb_keeping_firsts(&mut self, made: &Made) -> Result<()> {
+        let before = self.hashes.len();
+        self.absorb_whole(made)?;
+        let firsts = &self.firsts;
+        let won = |(i, &g): (usize, &u32)| {
+            let g = crate::storage::mask::index(g);
+            (g < before && firsts.get(g).is_some_and(|&first| made.firsts.get(i) == Some(&first))).then_some((g, narrow(i)))
+        };
+        let mut taken: Vec<(usize, u32)> = self.merging.0.iter().enumerate().filter_map(won).collect();
+        if !taken.is_empty() {
+            taken.sort_unstable();
+            self.keys = self.keys_taking(made, &taken);
+        }
+        Ok(())
+    }
+
+    /// Its keys, each group of `taken` given the key `made` holds at the
+    /// place beside it, in the order of the groups.
+    fn keys_taking(&self, made: &Made, taken: &[(usize, u32)]) -> Keys {
+        let mut keys = Keys::with_room(self.keys.width(), self.hashes.len()).of_seed(&self.seed);
+        let mut from = 0_usize;
+        for &(g, i) in taken {
+            let own: Vec<u32> = (from..g).map(narrow).collect();
+            keys.extend(&self.keys, &own, false);
+            keys.extend(&made.keys, &[i], false);
+            from = g.saturating_add(1);
+        }
+        let rest: Vec<u32> = (from..self.hashes.len()).map(narrow).collect();
+        keys.extend(&self.keys, &rest, false);
+        keys
+    }
+
     /// Merges every group of `made`, frozen whole, into its own, in their
     /// order, as `absorb` merges a partition's.
     ///
