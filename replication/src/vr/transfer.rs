@@ -224,27 +224,35 @@ impl Vr {
             return;
         }
         match self.status {
-            Status::Normal if m.view == self.view => self.append_state(m, out),
-            Status::Transfer if m.view >= self.view => {
-                // \[DESIGN\] Fetching, a replica takes the log of a later
-                // view too. The view moved on as it fetched, and the log
-                // after its commit-number is the later view's all the same.
-                self.view = m.view;
-                self.take_state(m, out);
-            }
-            Status::Transfer if self.behind_epoch() => {
-                // Behind the mark its epoch began at, it takes the log of
-                // an earlier view too, through the mark, committed. Then it
-                // takes part in the view change the group is in, which
-                // waits on it.
-                if m.after <= self.commit && self.install(m.after, (m.log, m.marks), out) {
-                    self.asked = None;
-                    let known = m.commit.min(self.op());
-                    self.commit = self.commit.max(known);
-                    self.after_commit(out);
+            Status::Normal => {
+                if m.view == self.view {
+                    self.append_state(m, out);
                 }
             }
-            Status::Normal | Status::Transfer | Status::ViewChange | Status::Recovering | Status::Leaving | Status::Removed => {}
+            Status::Transfer => {
+                if m.view >= self.view {
+                    // \[DESIGN\] Fetching, a replica takes the log of a later
+                    // view too. The view moved on as it fetched, and the log
+                    // after its commit-number is the later view's all the same.
+                    self.view = m.view;
+                    self.take_state(m, out);
+                } else if self.behind_epoch() {
+                    self.take_earlier_state(m, out);
+                }
+            }
+            Status::ViewChange | Status::Recovering | Status::Leaving | Status::Removed => {}
+        }
+    }
+
+    /// Takes the state `m` of an earlier view, behind the mark this
+    /// replica's epoch began at, through the mark, committed. Then it takes
+    /// part in the view change the group is in, which waits on it.
+    fn take_earlier_state(&mut self, m: NewState, out: &mut Vec<Output>) {
+        if m.after <= self.commit && self.install(m.after, (m.log, m.marks), out) {
+            self.asked = None;
+            let known = m.commit.min(self.op());
+            self.commit = self.commit.max(known);
+            self.after_commit(out);
         }
     }
 

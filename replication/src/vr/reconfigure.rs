@@ -107,47 +107,57 @@ impl Vr {
         if epoch > self.epoch {
             return self.later_epoch(epoch, from, &message, out);
         }
+        let (earlier, kind) = (epoch < self.epoch, message.kind());
         match message {
-            Message::GetState(m) if m.replica == from && epoch < self.epoch => self.on_get_state(m, epoch, out),
-            Message::GetState(m) if m.replica == from => self.tell_left(from, out),
+            Message::GetState(m) => {
+                if m.replica == from && earlier {
+                    self.on_get_state(m, epoch, out);
+                } else if m.replica == from || earlier {
+                    self.tell_left(from, out);
+                } else {
+                    self.refuse_outsider(from, (epoch, kind), out);
+                }
+            }
             // The answer of the replica this one asked for the state, one
-            // leaving the epoch, which answers as a member does.
-            Message::NewState(m) if self.source == Some(from) => self.on_new_state(m, out),
-            Message::NeedState(m) if self.source == Some(from) => self.on_need_state(from, &m, out),
-            // An answer to a GETSTATE or RECOVERY this replica sent before
+            // leaving the epoch, which answers as a member does. Another is
+            // an answer to a GETSTATE or RECOVERY this replica sent before
             // it entered the epoch, come late from a replica that left it.
-            // Or its EPOCHSTARTED, a nudge come late, which a member needs
-            // not.
-            Message::NewState(_) | Message::NeedState(_) | Message::RecoveryResponse(_) | Message::EpochStarted(_) => {}
-            Message::GetState(_)
-            | Message::Prepare(_)
+            Message::NewState(m) => {
+                if self.source == Some(from) {
+                    self.on_new_state(m, out);
+                }
+            }
+            Message::NeedState(m) => {
+                if self.source == Some(from) {
+                    self.on_need_state(from, &m, out);
+                }
+            }
+            // An EPOCHSTARTED is a nudge come late, which a member needs not.
+            Message::RecoveryResponse(_) | Message::EpochStarted(_) => {}
+            Message::Prepare(_)
             | Message::PrepareOk(_)
             | Message::Commit(_)
             | Message::StartViewChange(_)
             | Message::DoViewChange(_)
-            | Message::StartView(_)
-                if epoch < self.epoch =>
-            {
-                self.tell_left(from, out);
+            | Message::StartView(_) => {
+                if earlier {
+                    self.tell_left(from, out);
+                } else {
+                    self.refuse_outsider(from, (epoch, kind), out);
+                }
             }
-            Message::GetState(_)
-            | Message::Prepare(_)
-            | Message::PrepareOk(_)
-            | Message::Commit(_)
-            | Message::StartViewChange(_)
-            | Message::DoViewChange(_)
-            | Message::StartView(_)
-            | Message::Recovery(_) => {
-                let why = format!(
-                    "[EXTENSION] RULES.md D57: a {} of epoch {epoch} from replica {}, no member of epoch {}, which this replica is {:?} in",
-                    message.kind(),
-                    from.0,
-                    self.epoch,
-                    self.status
-                );
-                refuse(from, &why, out);
-            }
+            Message::Recovery(_) => self.refuse_outsider(from, (epoch, kind), out),
         }
+    }
+
+    /// Refuses a frame of `kind` of `epoch` from `from`, no member of this
+    /// replica's epoch.
+    fn refuse_outsider(&self, from: ReplicaId, (epoch, kind): (u64, &str), out: &mut Vec<Output>) {
+        let why = format!(
+            "[EXTENSION] RULES.md D57: a {kind} of epoch {epoch} from replica {}, no member of epoch {}, which this replica is {:?} in",
+            from.0, self.epoch, self.status
+        );
+        refuse(from, &why, out);
     }
 
     /// The commit-number having advanced, each mark committed and not yet

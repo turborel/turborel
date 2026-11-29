@@ -294,29 +294,25 @@ impl Fetching for Fetch {
         }
         let export = r.u64()?;
         match r.u8()? {
-            MANIFEST if self.image.is_none() => {
-                self.export = Some(export);
-                let (image, files) = manifest_read(&mut r, &self.dir)?;
-                self.image = Some(image);
-                self.files = files;
-                self.open_next(0)?;
-            }
-            PIECE_OF if self.image.is_some() && self.export != Some(export) => self.restart()?,
-            PIECE_OF if self.image.is_some() => {
-                let (file, at) = (usize::try_from(r.u32()?).unwrap_or(usize::MAX), r.u64()?);
-                let piece = r.bytes()?;
-                r.finish()?;
-                let Some((open, written)) = self.open.as_ref().filter(|(o, _)| *o == file && at == self.at) else { return Ok(false) };
-                written.write_all_at(piece, at)?;
-                self.at = at.saturating_add(u64::try_from(piece.len()).unwrap_or(u64::MAX));
-                if self.at >= self.files.get(*open).map_or(0, |f| f.length) || piece.is_empty() {
-                    written.sync(Durability::Full)?;
-                    let next = open.saturating_add(1);
-                    self.open = None;
-                    self.open_next(next)?;
+            MANIFEST => {
+                if self.image.is_none() {
+                    self.export = Some(export);
+                    let (image, files) = manifest_read(&mut r, &self.dir)?;
+                    self.image = Some(image);
+                    self.files = files;
+                    self.open_next(0)?;
                 }
             }
-            MANIFEST | PIECE_OF => {}
+            PIECE_OF => match (self.image.is_some(), self.export == Some(export)) {
+                (false, _) => {}
+                (true, false) => self.restart()?,
+                (true, true) => {
+                    let written = self.piece(&mut r)?;
+                    if !written {
+                        return Ok(false);
+                    }
+                }
+            },
             other => return Err(r.corrupt(&format!("{other} is the tag of no answer"))),
         }
         self.waited = ASK_AGAIN_TICKS;
@@ -332,6 +328,25 @@ impl Fetching for Fetch {
 }
 
 impl Fetch {
+    /// Writes the piece `r` holds, of the file open, the next file opened
+    /// once it is whole. False if it is of no file open, or not where the
+    /// fetch is in it.
+    fn piece(&mut self, r: &mut Reader<'_>) -> Result<bool> {
+        let (file, at) = (usize::try_from(r.u32()?).unwrap_or(usize::MAX), r.u64()?);
+        let piece = r.bytes()?;
+        r.finish()?;
+        let Some((open, written)) = self.open.as_ref().filter(|(o, _)| *o == file && at == self.at) else { return Ok(false) };
+        written.write_all_at(piece, at)?;
+        self.at = at.saturating_add(u64::try_from(piece.len()).unwrap_or(u64::MAX));
+        if self.at >= self.files.get(*open).map_or(0, |f| f.length) || piece.is_empty() {
+            written.sync(Durability::Full)?;
+            let next = open.saturating_add(1);
+            self.open = None;
+            self.open_next(next)?;
+        }
+        Ok(true)
+    }
+
     /// The fetch begun again, from the manifest, because the export served
     /// changed under it, and its pieces must be of one.
     fn restart(&mut self) -> Result<()> {
