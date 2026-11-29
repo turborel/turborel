@@ -23,8 +23,6 @@ use crate::error::Result;
 use crate::storage::{Conjunction, Row, RowId};
 
 /// \[DESIGN\] The rows a scan reads of a group at a time, a vector.
-const VECTOR: u32 = 2048;
-/// The same, as a count of rows.
 pub(super) const VECTOR_ROWS: usize = 2048;
 
 /// What a merged scan gives, the rows a reader sees or only the frozen
@@ -138,7 +136,7 @@ impl Merged {
             for (from, to) in candidates {
                 let mut at = from;
                 while at < to {
-                    let end = at.saturating_add(VECTOR).min(to);
+                    let end = at.saturating_add(u32::try_from(VECTOR_ROWS).unwrap_or(u32::MAX)).min(to);
                     self.runs.push_back((at, end));
                     at = end;
                 }

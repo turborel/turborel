@@ -100,6 +100,12 @@ pub const SYSTEM_CACHE_BYTES: u64 = 4 << 30;
 /// \[DESIGN\] Bytes of a row's entry in the tree besides its record, for
 /// its key, its version and its slot.
 const ENTRY_BYTES: f64 = 32.0;
+/// \[DESIGN\] The page content a table's file is priced at if its pool
+/// cannot say, which it can for every table's file, a pager's.
+const PRICED_PAGE: usize = 4096;
+/// \[DESIGN\] The rows a page is priced as holding before statistics give
+/// a row's width.
+const PRICED_PAGE_ROWS: f64 = 100.0;
 /// \[DESIGN\] The cost of a frozen row scanned for none of its columns, a
 /// row of the tree's costing 1, and the cost more if all are read
 /// (`bench/analytics.rs`).
@@ -512,16 +518,16 @@ impl RowTable {
     /// The share of its fetches' pages the buffer pool holds. Once its tree
     /// has counted `LEAST_LOOKUPS`, it is as the lookups found them
     /// (`BLinkTree::missed_share`). Before that, it is the pool's bytes over
-    /// the table's, sized by its statistics' width, else as if a page held a
-    /// hundred rows. A table of no row is held whole.
+    /// the table's, sized by its statistics' width, else as if a page held
+    /// `PRICED_PAGE_ROWS` rows. A table of no row is held whole.
     pub(super) fn held_share(&self) -> f64 {
         if let Some(missed) = self.tree.missed_share(LEAST_LOOKUPS) {
             return 1.0_f64 - missed;
         }
         let count = |n: usize| f64::from(u32::try_from(n).unwrap_or(u32::MAX));
-        let page = count(self.pool.capacity(self.file).unwrap_or(4096));
+        let page = count(self.pool.capacity(self.file).unwrap_or(PRICED_PAGE));
         let pool = count(self.pool.frames()) * page;
-        let width = self.gathered.get().map_or(page / 100.0_f64, |s| s.width.max(1.0_f64));
+        let width = self.gathered.get().map_or(page / PRICED_PAGE_ROWS, |s| s.width.max(1.0_f64));
         let table = count(self.counted.live.load(Ordering::Acquire)) * (width + ENTRY_BYTES);
         if table > 0.0_f64 { (pool / table).min(1.0_f64) } else { 1.0_f64 }
     }
@@ -531,7 +537,8 @@ impl RowTable {
     /// STORAGE.SYSTEM_CACHE_BYTES. It holds all if none are past the pool.
     fn cached_share(&self) -> f64 {
         let pages = |n: u64| crate::stats::parts::count(n);
-        let page = self.pool.capacity(self.file).ok().and_then(|c| u64::try_from(c).ok()).unwrap_or(4096).max(1);
+        let page = self.pool.capacity(self.file).unwrap_or(PRICED_PAGE);
+        let page = u64::try_from(page).unwrap_or(u64::MAX).max(1);
         let cache = pages(self.system_cache.load(Ordering::Acquire).checked_div(page).unwrap_or(u64::MAX));
         let frames = pages(u64::try_from(self.pool.frames()).unwrap_or(u64::MAX));
         let past = pages(self.pool.pages_in_use(self.file).unwrap_or(0)) - frames;
