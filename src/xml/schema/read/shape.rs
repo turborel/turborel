@@ -48,21 +48,9 @@ const fn many(names: &'static [&'static str]) -> Stage {
 const ANNOTATION: Stage = once(&["annotation"]);
 /// The attributes and attribute wildcard of a type or attribute group.
 const ATTRIBUTES: [Stage; 2] = [many(&["attribute", "attributeGroup"]), once(&["anyAttribute"])];
-/// The facets of a simple content restriction [Schema2 §4.3].
-const FACETS: Stage = many(&[
-    "minExclusive",
-    "minInclusive",
-    "maxExclusive",
-    "maxInclusive",
-    "totalDigits",
-    "fractionDigits",
-    "length",
-    "minLength",
-    "maxLength",
-    "enumeration",
-    "whiteSpace",
-    "pattern",
-]);
+/// The facets of a simple content restriction [Schema2 §4.3], those the
+/// reader of simple types reads.
+const FACETS: Stage = many(&super::simple::FACETS);
 /// The content model of complex content.
 const MODEL: Stage = once(&["group", "all", "choice", "sequence"]);
 /// The particles of a choice or sequence.
