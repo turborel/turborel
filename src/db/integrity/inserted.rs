@@ -23,7 +23,7 @@ use std::collections::{HashMap, HashSet};
 use super::Effects;
 use crate::catalog::{ConstraintDesc, ConstraintKind, ForeignKey, QualifiedName, TableDesc};
 use crate::db::State;
-use crate::error::{Code, Result, Subject};
+use crate::error::{Code, Result};
 use crate::exec::{Heard, eval_cond};
 use crate::logical::{Cond, Truth, cond_columns};
 use crate::storage::Row;
@@ -130,13 +130,7 @@ impl RowsChecked<'_> {
     /// for one it breaks [ISO/IEC 9075:1992 §18.1 GR3f].
     pub(in crate::db) fn check(&mut self, (st, tx): (&State, &Txn), row: &Row) -> Result<()> {
         for &c in &self.rows {
-            st.check_row_values(tx, (self.desc, c), row, &mut self.bound).map_err(|e| {
-                if e.code == Code::Constraint && e.about_nothing() {
-                    e.about(Subject::constraint(c.name.parts(), self.desc.name.parts()))
-                } else {
-                    e
-                }
-            })?;
+            st.check_row_values(tx, (self.desc, c), row, &mut self.bound).map_err(|e| super::broken(e, (self.desc, c)))?;
         }
         Ok(())
     }
