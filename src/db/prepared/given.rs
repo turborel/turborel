@@ -13,6 +13,18 @@ use crate::storage::Row;
 use crate::storage::lanes::Lanes;
 use crate::value::{DataType, Value};
 
+/// The types of `p`'s parameters, as its rows' values are conformed to.
+fn input_types(p: &Prepared) -> Vec<DataType> {
+    p.inputs.iter().map(|t| t.clone().data_type()).collect()
+}
+
+/// SQLSTATE 07001, of an execution for many rows given none that does not
+/// end a load.
+fn no_rows() -> SqlError {
+    let msg = "[DESIGN] an execution for many rows is given at least one, unless it ends a load";
+    SqlError::new(Code::Dynamic, msg).with_state(SqlState::USING_CLAUSE_MISMATCH)
+}
+
 impl Session {
     /// \[EXTENSION\] How many rows a load under way in its transaction
     /// writes as one group (RULES.md D533), none if it writes none so. A
@@ -39,7 +51,7 @@ impl Session {
         if p.kind != Kind::Statement {
             return Err(super::super::write::not_given());
         }
-        let types: Vec<DataType> = p.inputs.iter().map(|t| t.clone().data_type()).collect();
+        let types = input_types(p);
         let mut given = Vec::with_capacity(rows.len());
         for row in rows {
             Self::one_each(p, row.len())?;
@@ -49,10 +61,11 @@ impl Session {
         }
         let first = match given.first() {
             Some(first) => first.clone(),
-            None if load == Load::Ending => vec![Value::Null; types.len()],
             None => {
-                let msg = "[DESIGN] an execution for many rows is given at least one, unless it ends a load";
-                return Err(SqlError::new(Code::Dynamic, msg).with_state(SqlState::USING_CLAUSE_MISMATCH));
+                if load != Load::Ending {
+                    return Err(no_rows());
+                }
+                vec![Value::Null; types.len()]
             }
         };
         let mut params = Params::executing(p.outputs.expanded(first)).implying(p.implicit.clone()).giving(given, load);
@@ -76,13 +89,12 @@ impl Session {
             return Err(super::super::write::not_given());
         }
         if lanes.rows == 0 && load != Load::Ending {
-            let msg = "[DESIGN] an execution for many rows is given at least one, unless it ends a load";
-            return Err(SqlError::new(Code::Dynamic, msg).with_state(SqlState::USING_CLAUSE_MISMATCH));
+            return Err(no_rows());
         }
         if lanes.rows > 0 {
             Self::one_each(p, lanes.columns.len())?;
         }
-        let types: Vec<DataType> = p.inputs.iter().map(|t| t.clone().data_type()).collect();
+        let types = input_types(p);
         let first = vec![Value::Null; types.len()];
         let mut params = Params::executing(p.outputs.expanded(first)).implying(p.implicit.clone()).giving_lanes(lanes, types, load);
         self.inner.borrow_mut().dynamic.positioned = None;
