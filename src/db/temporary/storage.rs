@@ -118,6 +118,14 @@ impl Rows_ {
 
     /// The rows, made if they are not, for transaction `tx` to write.
     fn write(&self, tx: TxId) -> Result<Arc<dyn TableStorage>> {
+        // A writer passed `Uses::may_write` as it began, and no other alters
+        // the table while it has the rows open (`Uses::alter`). So a row it
+        // writes again takes no lock of the registry.
+        if lock_builtin(&self.writers).contains(&tx)
+            && let Some(rows) = self.made()
+        {
+            return Ok(rows);
+        }
         let rows = self.make(tx)?;
         let mut writers = lock_builtin(&self.writers);
         if !writers.contains(&tx) {
