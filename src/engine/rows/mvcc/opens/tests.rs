@@ -1,9 +1,9 @@
 //! Unit tests of the shards of a table's open transactions (RULES.md
-//! D784, R-TEST-1): which no API shows.
+//! D784, R-TEST-1), which no API shows.
 
 use super::*;
 
-/// What `Opens::begin` makes: a reader's bookkeeping at snapshot 0.
+/// What `Opens::begin` makes here, a reader's bookkeeping at snapshot 0.
 fn open() -> Open {
     Open {
         snapshot: 0,
@@ -18,10 +18,10 @@ fn open() -> Open {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D784: transactions next to each other fall
-/// in shards of their own, each found, counted and ended in its own; the
-/// newest but one and the oldest are found across them, and none open is
-/// told by the counts. MC/DC of beginning: open already or not.
+/// Verifies: [DESIGN] RULES.md D784. Transactions next to each other fall
+/// in shards of their own, and each is found, counted and ended in its
+/// own. The newest but one and the oldest are found across them. MC/DC of
+/// beginning covers open already or not.
 #[test]
 fn open_transactions_are_kept_in_shards_of_their_own() {
     let opens = Opens::default();

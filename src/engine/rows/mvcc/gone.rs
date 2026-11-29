@@ -1,5 +1,5 @@
-//! \[DESIGN\] (RULES.md D1321) An older row version the undo store could
-//! not give back, told with what the store knew, so that one failure is
+//! \[DESIGN\] An older row version the undo store could not give back,
+//! told with what the store knew (RULES.md D1321), so that one failure is
 //! enough to read. The message names who went back and from where, then
 //! lists the versions walked. Each version shows its maker as written and
 //! as its transaction's status reads it, ending at the position not found.
@@ -47,6 +47,7 @@ impl RowTable {
             return err;
         }
         let mut told = String::new();
+        // Writing to a `String` cannot fail, here and below.
         let _ = match walker {
             Walker::Reading(Reader::At { tx, snapshot }) => write!(told, "; read by transaction {tx} at {snapshot}"),
             Walker::Reading(Reader::Latest) => write!(told, "; read as the latest committed"),
@@ -73,9 +74,10 @@ impl RowTable {
         self.lost(err, &newest, walker)
     }
 
-    /// Writes to `told` the versions found going back from `from`: each
-    /// its position, maker as written and maker as read, to the first
-    /// position not found, the chain's end, or `LISTED` versions.
+    /// Writes to `told` the versions found going back from `from`. Each is
+    /// told by its position, its maker as written and its maker as read. It
+    /// stops at the first position not found, at the chain's end, or after
+    /// `LISTED` versions. Writing to a `String` cannot fail.
     fn walked(&self, from: &[u8], told: &mut String) {
         if from.is_empty() {
             return told.push_str("; no version walked");

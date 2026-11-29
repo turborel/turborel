@@ -1,8 +1,8 @@
 //! A row's change by a transaction through the row store's trait methods
-//! (`TableStorage::update`, `delete`, `write_newest`): its version written,
-//! its zone widened, and its counts kept; and the columns it kept, whose
-//! index entries its version shares with the one it replaced (RULES.md
-//! D443).
+//! (`TableStorage::update`, `delete`, `write_newest`). Its version is
+//! written, its zone widened, and its counts kept. The columns it kept are
+//! noted too, whose index entries its version shares with the one it
+//! replaced (RULES.md D443).
 
 use std::sync::atomic::Ordering;
 
@@ -16,10 +16,11 @@ use crate::sync::lock_builtin;
 use crate::txn::{NO_TRANSACTION, TxId};
 
 impl RowTable {
-    /// Row `id` made `row` by `tx`, or deleted with none, its newest
-    /// committed version checked as `past` says: the row it replaced,
-    /// decoded from the version the write replaced, so the row is not read
-    /// before it is written (RULES.md D417); none outside a transaction.
+    /// Makes row `id` `row` for `tx`, or deletes it with none, its newest
+    /// committed version checked as `past` says. It answers the row it
+    /// replaced, decoded from the version the write replaced, so the row is
+    /// not read before it is written (RULES.md D417). It answers none
+    /// outside a transaction.
     pub(in crate::engine::rows) fn write_over(&self, tx: TxId, id: RowId, row: Option<&Row>, past: Past) -> Result<Option<Row>> {
         let Some(row) = row else {
             let replaced = self.write_version(tx, id, None, past)?;
@@ -44,9 +45,9 @@ impl RowTable {
     }
 
     /// \[DESIGN\] As `write_over` of a row made `row`, for a caller that
-    /// reads only the columns `read` of the row replaced (RULES.md D875):
-    /// that row with those decoded and every other null, so an update pays
-    /// for the columns its statement uses of it. Its zone reads the columns
+    /// reads only the columns `read` of the row replaced (RULES.md D875).
+    /// It answers that row with those decoded and every other null, so an
+    /// update pays only for the columns its statement uses of it. Its zone reads the columns
     /// it keeps from the version's bytes itself (`widen_past`).
     pub(in crate::engine::rows) fn write_over_reading(
         &self,
@@ -66,9 +67,9 @@ impl RowTable {
         widened.and(old).map(|old| old.map(|(was, _)| was))
     }
 
-    /// \[DESIGN\] `TableStorage::replace_set` (RULES.md D875): row `id`
-    /// made `row` by `tx`, the row it replaced given with its columns
-    /// `read` alone decoded. A deletion, and a write outside any
+    /// \[DESIGN\] `TableStorage::replace_set` (RULES.md D875). Row `id` is
+    /// made `row` by `tx`, and the row it replaced is given with only its
+    /// columns `read` decoded. A deletion, and a write outside any
     /// transaction, which reads the row before it writes, give it whole as
     /// `replace` does. With a `patch`, `row` holds the values of the
     /// columns set alone, and the record is made of the one it replaces
@@ -113,9 +114,9 @@ impl RowTable {
     }
 
     /// Notes `unchanged` on `tx`'s last change, if it replaced a version of
-    /// row `id`; the columns noted: none for a change already spilled, or
-    /// another's, whose entries are then each version's own
-    /// (`TableStorage::keep_entries`).
+    /// row `id`, and answers the columns noted. They are none for a change
+    /// already spilled, or another's, whose entries are then each version's
+    /// own (`TableStorage::keep_entries`).
     pub(in crate::engine::rows) fn keep_columns(&self, tx: TxId, id: RowId, unchanged: u64) -> u64 {
         if tx == NO_TRANSACTION || unchanged == 0 {
             return 0;
@@ -129,10 +130,10 @@ impl RowTable {
     }
 
     /// The row of `replaced`, the version of row `id` a write replaced, if
-    /// it found one, and whether that version is a deletion: its values
-    /// out of line are freed only as the transaction ends, so they are
-    /// still there to read. It is decoded once, for the write's caller and
-    /// its zone alike (RULES.md D835), only the columns `read` if given.
+    /// it found one, and whether that version is a deletion. Its values out
+    /// of line are freed only as the transaction ends, so they are still
+    /// there to read. It is decoded once, for the write's caller and its
+    /// zone alike (RULES.md D835), with only the columns `read` if given.
     pub(super) fn replaced(&self, id: RowId, replaced: Option<&[u8]>, read: Option<&[usize]>) -> Result<Option<(Row, bool)>> {
         let decoded = |bytes| {
             let version = Version::parse(bytes)?;
@@ -143,8 +144,8 @@ impl RowTable {
 }
 
 /// Of the row a write replaced, as `RowTable::replaced` decoded it, the
-/// values its zone is widened over: none of a deletion, or of a version
-/// not read.
+/// values its zone is widened over. They are none of a deletion, or of a
+/// version not read.
 fn live(old: &Result<Option<(Row, bool)>>) -> Option<&Row> {
     old.as_ref().ok()?.as_ref().filter(|(_, deleted)| !deleted).map(|(row, _)| row)
 }

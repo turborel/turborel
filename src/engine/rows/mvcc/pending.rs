@@ -1,9 +1,9 @@
 //! \[DESIGN\] The rows of the versions awaiting collection, read as they
-//! are pulled (RULES.md D29, D38): for an index build, the versions it
-//! needs entries for, and for a checkpoint, those whose entries recovery
-//! takes back. The garbage lists are copied a segment at a time, the lock
-//! on them taken for each, so commits adding garbage wait for one segment
-//! at most; and each version is read as its row is pulled. The reader's
+//! are pulled (RULES.md D29, D38). An index build reads the versions it
+//! needs entries for, and a checkpoint those whose entries recovery takes
+//! back. The garbage lists are copied a segment at a time, the lock on them
+//! taken for each, so commits adding garbage wait for one segment at most.
+//! Each version is read as its row is pulled. The reader's
 //! caller holds collection of the table back meanwhile (`TableLock`), so
 //! no list it reads is removed.
 
@@ -18,12 +18,12 @@ use crate::storage::{Garbage, Kept, Row, RowId};
 use crate::sync::lock_builtin;
 use crate::txn::Timestamp;
 
-/// Which versions a reader takes: given when each became garbage, and
+/// Which versions a reader takes, given when each became garbage and
 /// whether its transaction made it itself.
 type Keep = Box<dyn Fn(Timestamp, bool) -> bool + Send>;
 
-/// The reader: the timestamps of the garbage lists it reads, where it is
-/// among them, and the versions of the segment last copied.
+/// The reader. It holds the timestamps of the garbage lists it reads,
+/// where it is among them, and the versions of the segment last copied.
 struct Pending {
     table: Arc<RowTable>,
     keep: Keep,
@@ -75,7 +75,8 @@ impl RowTable {
 }
 
 impl Pending {
-    /// Copies the next segment with a version it takes; whether one was.
+    /// Copies segments until one holds a version it takes, and answers
+    /// whether one did.
     fn fill(&mut self) -> Result<bool> {
         while let Some(&at) = self.timestamps.get(self.at) {
             let items = {

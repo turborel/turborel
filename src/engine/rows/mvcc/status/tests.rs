@@ -1,12 +1,15 @@
+//! Unit tests of the status table (RULES.md D440, R-TEST-1). They show its
+//! slots and its map, which no API shows.
+
 use super::*;
 
-/// Ids of one stripe that share a slot: `SLOTS` of the stripe's ids apart,
+/// Ids of one stripe that share a slot, `SLOTS` of the stripe's ids apart,
 /// which are 64 apart (RULES.md D844).
 const SHARED: u64 = 64 * SLOTS;
 
-/// Verifies: [DESIGN] RULES.md D440: a transaction is open until its
-/// commit's one store, then committed at its timestamp; one rolled back is
-/// forgotten and read as open; claiming again changes nothing.
+/// Verifies: [DESIGN] RULES.md D440. A transaction is open until its
+/// commit's one store, then committed at its timestamp. One rolled back is
+/// forgotten and read as open. Claiming again changes nothing.
 #[test]
 fn a_commit_is_one_store() {
     let statuses = Statuses::default();
@@ -21,12 +24,13 @@ fn a_commit_is_one_store() {
     assert_eq!(statuses.committed(7), None, "never claimed");
 }
 
-/// Verifies: [DESIGN] RULES.md D440: two transactions of one stripe
-/// `SLOTS` ids of it apart share a slot; the second waits on the map
-/// while the first is unstamped, or stamped but not yet before the horizon, and each reads as its own; the
-/// slot is claimed again once the horizon passes the first's mark, the
-/// first then read as open. MC/DC of `free`: owner none, claiming, count
-/// above none, mark none, mark not before the horizon, each taken alone.
+/// Verifies: [DESIGN] RULES.md D440. Two transactions of one stripe,
+/// `SLOTS` ids of it apart, share a slot. The second waits on the map while
+/// the first is unstamped, or stamped but not yet before the horizon, and
+/// each reads as its own. The slot is claimed again once the horizon passes
+/// the first's mark, and the first then reads as open. MC/DC of `free`
+/// takes alone each of owner none, claiming, count above none, mark none,
+/// and mark not before the horizon.
 #[test]
 fn a_slot_is_claimed_again_only_past_the_horizon() {
     let statuses = Statuses::default();
@@ -59,7 +63,7 @@ fn a_slot_is_claimed_again_only_past_the_horizon() {
     assert_eq!(statuses.overflowing.load(Ordering::SeqCst), 0, "b is past the horizon");
 }
 
-/// Verifies: [DESIGN] RULES.md D440: a commit stamped in one table of two
+/// Verifies: [DESIGN] RULES.md D440. A commit stamped in one table of two
 /// is not free until the second is stamped too, and a table with nothing
 /// to stamp counts as stamped.
 #[test]
@@ -79,7 +83,7 @@ fn every_table_of_a_commit_is_stamped_first() {
     assert_eq!(slot.pending.load(Ordering::SeqCst), 0, "never below none");
 }
 
-/// Verifies: [DESIGN] RULES.md D440: a transaction in the map commits,
+/// Verifies: [DESIGN] RULES.md D440. A transaction in the map commits,
 /// stamps and rolls back there as in a slot.
 #[test]
 fn the_map_keeps_statuses_as_slots_do() {
@@ -102,10 +106,10 @@ fn the_map_keeps_statuses_as_slots_do() {
     assert_eq!(statuses.committed(2 + SHARED), None);
 }
 
-/// Verifies: [DESIGN] RULES.md D783: the commit of a transaction that
+/// Verifies: [DESIGN] RULES.md D783. The commit of a transaction that
 /// claimed no status, a reader's, takes no lock of the map while none
-/// overflows: it returns though another holds the map. MC/DC of looking
-/// in the map: overflowing or not.
+/// overflows. It returns though another holds the map. MC/DC of looking in
+/// the map covers overflowing or not.
 #[test]
 fn a_readers_commit_takes_no_lock() {
     let statuses = std::sync::Arc::new(Statuses::default());
@@ -124,7 +128,7 @@ fn a_readers_commit_takes_no_lock() {
     assert_eq!(statuses.committed(13), None, "looked for in the map, not there");
 }
 
-/// Verifies: [DESIGN] RULES.md D440, D844: the ids one thread is given, 64
+/// Verifies: [DESIGN] RULES.md D440, D844. The ids one thread is given, 64
 /// apart on its stripe, take every slot in turn, and two stripes' ids given
 /// at once take slots apart.
 #[test]

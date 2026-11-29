@@ -1,6 +1,6 @@
 //! A transaction's bookkeeping in a table as its reads find it (RULES.md
-//! D29): who it is as a reader, and what it read, if its reads are
-//! checked. A scan of rows by id keeps the bookkeeping it found in its
+//! D29). It tells who the transaction is as a reader, and records what it
+//! read if its reads are checked. A scan of rows by id keeps the bookkeeping it found in its
 //! `Near`, and the thread keeps what it last found (`found.rs`, D871), so
 //! a read or a write after the first finds it without the table's map of
 //! open transactions, which every reader of the table shares.
@@ -42,13 +42,14 @@ impl RowTable {
     }
 
     /// Records what `tx` read, as `read` gives it, if its reads are
-    /// checked: given only then, so a read not checked copies nothing.
+    /// checked. `read` is called only then, so a read not checked copies
+    /// nothing.
     pub(in crate::engine::rows) fn note_read(&self, tx: TxId, read: impl FnOnce() -> Read) -> Result<()> {
         if tx == NO_TRANSACTION {
             return Ok(());
         }
         let open = self.open_of(tx)?;
-        // Not checked, nothing is recorded, and no lock taken to find so.
+        // A read not checked records nothing, and takes no lock to find that.
         if open.unchecked().is_none() {
             self.record(&mut lock_builtin(&open), read);
         }
