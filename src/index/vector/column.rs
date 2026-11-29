@@ -16,7 +16,7 @@ use crate::catalog::{IndexDesc, QualifiedName};
 use crate::error::{Code, Result, SqlError};
 use crate::index::{Key, KeyProjection, NearestQuery, NearestSupport};
 use crate::value::{Binary, DataType, Value};
-use crate::vector::{Element, fixed_shape, shape_of, to_f32, vector};
+use crate::vector::{Element, VectorRef, fixed_shape, shape_of, to_f32, vector};
 
 /// The SQLCODE -900 refusal of a vector index method `method`.
 pub(crate) fn refused(method: &str, detail: &str) -> SqlError {
@@ -48,20 +48,19 @@ impl Column {
         if value.is_null() {
             return Ok(None);
         }
-        let v = vector(value)?;
-        if v.dims != self.dims || v.element != self.element || v.indices.is_some() {
-            return Err(refused(method, "was given a vector not of its column's dimensions and format"));
-        }
-        let mut out = Vec::with_capacity(self.width());
-        to_f32(v, &mut out);
-        Ok(Some(out))
+        let floats = self.shaped(vector(value)?);
+        floats.map(Some).ok_or_else(|| refused(method, "was given a vector not of its column's dimensions and format"))
     }
 
     /// The `f32`s of a query value, if it is a vector of this shape. Else
     /// it gives none and the search is declined, for the scan to raise
     /// what the call raises (D15).
     pub(crate) fn query(self, value: &Value) -> Option<Vec<f32>> {
-        let v = vector(value).ok()?;
+        self.shaped(vector(value).ok()?)
+    }
+
+    /// The `f32`s of `v`, if it is a dense vector of this shape.
+    fn shaped(self, v: VectorRef<'_>) -> Option<Vec<f32>> {
         if v.dims != self.dims || v.element != self.element || v.indices.is_some() {
             return None;
         }
