@@ -1,13 +1,15 @@
-//! The analytic queries the kernels run in, A/B (RULES.md D570): two
-//! databases of the same rows, in a column store table and a row store
-//! one, one on `Simd::detect()`, one on the portable kernels, each query run on one then the other in turn,
-//! on one thread; nanoseconds a row read, the median of the rounds, and
-//! the speed of the detected level against the portable one. Run with
-//! `cargo run --release -p turborel-simd --example queries`; `ROUNDS` sets
-//! the rounds (default 7), `ONLY` a substring of the queries' names,
-//! `DEGREE` the threads a query runs on (default 1), `KERNELS` set to
-//! `PORTABLE` puts both databases on the portable kernels, an A/A or a
-//! build compared with another.
+//! The analytic queries the kernels run in, A/B (RULES.md D570). Two
+//! databases hold the same rows, in a column store table and a row store
+//! one. One runs on `Simd::detect()` and one on the portable kernels. Each
+//! query runs on one and then the other in turn, on one thread. It prints
+//! the nanoseconds a row read, the median of the rounds, and the speed of
+//! the detected level against the portable one.
+//!
+//! Run it with `cargo run --release -p turborel-simd --example queries`.
+//! `ROUNDS` sets the rounds (default 7), and `ONLY` a substring of the
+//! queries' names. `DEGREE` sets the threads a query runs on (default 1).
+//! `KERNELS` set to `PORTABLE` puts both databases on the portable kernels,
+//! for an A/A run or a build compared with another.
 #![allow(
     clippy::unwrap_used,
     clippy::as_conversions,

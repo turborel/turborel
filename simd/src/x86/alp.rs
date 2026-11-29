@@ -1,9 +1,10 @@
 //! \[DESIGN\] Decimals made approximate numbers on AVX2 and AVX-512
-//! (RULES.md D353, D570): each n, of magnitude below 2^51, made an `f64`
-//! by adding its bits to those of 2^52 + 2^51 and taking that number away,
-//! then multiplied by its chunk's factors or divided by its power, four or
-//! eight a step: the portable body's operations in its order, no fused
-//! multiply, so every value is bit for bit the portable one's. A function
+//! (RULES.md D353, D570). Each n, of magnitude below 2^51, is made an `f64`
+//! by adding its bits to those of 2^52 + 2^51 and taking that number away.
+//! It is then multiplied by its chunk's factors or divided by its power,
+//! four or eight a step. These are the portable body's operations in its
+//! order, with no fused multiply, so every value is bit for bit the
+//! portable one's. A function
 //! of a set is called only by an `Isa` of it, made only where the
 //! processor has it (`x86::isa`).
 

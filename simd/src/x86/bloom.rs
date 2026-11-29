@@ -4,13 +4,13 @@
 //! stops at the first unset, a branch on each bit that a filter holding
 //! few of the probes' keys cannot predict. Here four hashes (AVX2) or
 //! eight (AVX-512) have their block picked and their four words and bits
-//! made a vector at a time: the block by a multiply of 32 bits of the
-//! hash's high 28 and the count of blocks, as `block_of` scales them, the
-//! words and bits by shifts of its four 9-bit fields. The words are then
-//! read one at a time, as a vector gather measured slower than loads of a
-//! word at a time on these processors (`x86.rs`, `gather_i64`), every bit
-//! tested with no branch, and each hash's place written and kept only if
-//! all four are set. A function of a set is called only by an `Isa` of
+//! made a vector at a time. The block comes of a multiply of 32 bits of the
+//! hash's high 28 and the count of blocks, as `block_of` scales them. The
+//! words and bits come of shifts of its four 9-bit fields. The words are
+//! then read one at a time, as a vector gather measured slower than loads
+//! of a word at a time (`x86.rs`, `gather_i64`). Every bit is tested with
+//! no branch, and each hash's place is written and kept only if all four
+//! are set. A function of a set is called only by an `Isa` of
 //! it, made only where the processor has it (`x86::isa`).
 
 use std::arch::x86_64::{
@@ -29,23 +29,23 @@ const FIELD: u64 = 9;
 const BLOCK_SHIFT: u32 = 36;
 
 /// How far the product of those bits and the count of blocks is turned
-/// to give the block: the 28 bits they are.
+/// to give the block, the 28 bits they are.
 const SCALED: u32 = 28;
 
 /// Bits a key sets in its block.
 const PROBES: usize = 4;
 
 /// Appends to `out` the places from `from` on among `hashes` that the
-/// filter of `words` may hold, in order, by the portable test: those past
-/// the last full vector.
+/// filter of `words` may hold, in order, by the portable test. These are
+/// the places past the last full vector.
 fn tail(words: &[u64], hashes: &[u64], from: usize, out: &mut Vec<u32>) {
     let places = (from..).map(|n| u32::try_from(n).unwrap_or(u32::MAX));
     out.extend(hashes.get(from..).unwrap_or_default().iter().zip(places).filter(|&(&h, _)| bloom::may_hold(words, h)).map(|(_, n)| n));
 }
 
 /// The count of a filter's blocks, if it has one and a multiply of 32
-/// bits scales a hash's bits to it as `block_of` does; of more, which no
-/// filter made has, the portable probe judges the hashes.
+/// bits scales a hash's bits to it as `block_of` does. Of more blocks,
+/// which no filter made has, the portable probe judges the hashes.
 fn blocks_of(words: &[u64]) -> Option<u64> {
     let blocks = words.as_chunks::<BLOCK_WORDS>().0.len();
     u32::try_from(blocks).ok().filter(|&b| b > 0).map(u64::from)
@@ -57,7 +57,7 @@ fn shift_of(n: usize) -> u64 {
 }
 
 /// Whether every one of a hash's four bits `bits` is set in the words of
-/// `words` at `at`: 1 if so, else 0, by no branch.
+/// `words` at `at`, as 1 if so and 0 if not, by no branch.
 fn held(words: &[u64], at: [u64; PROBES], bits: [u64; PROBES]) -> usize {
     let set = |n: usize| {
         let word = at.get(n).and_then(|&w| words.get(usize::try_from(w).unwrap_or(usize::MAX))).copied().unwrap_or(0);
@@ -102,7 +102,7 @@ fn splat256(w: u64) -> __m256i {
 }
 
 /// Of each hash of `h`, the place among the words of its block's first
-/// word, of `count` blocks, on AVX2: `block_of`'s scaling, times 8.
+/// word, of `count` blocks, on AVX2. This is `block_of`'s scaling, times 8.
 #[target_feature(enable = "avx2")]
 fn base_avx2(h: __m256i, count: __m256i) -> __m256i {
     let scaled = _mm256_mul_epu32(_mm256_srli_epi64::<{ BLOCK_SHIFT.cast_signed() }>(h), count);
@@ -143,7 +143,7 @@ fn splat512(w: u64) -> __m512i {
 }
 
 /// Of each hash of `h`, the place among the words of its block's first
-/// word, of `count` blocks, on AVX-512: `block_of`'s scaling, times 8.
+/// word, of `count` blocks, on AVX-512, as `base_avx2`.
 #[target_feature(enable = "avx512f")]
 fn base_avx512(h: __m512i, count: __m512i) -> __m512i {
     let scaled = _mm512_mul_epu32(_mm512_srli_epi64::<BLOCK_SHIFT>(h), count);

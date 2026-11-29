@@ -1,16 +1,16 @@
-//! \[DESIGN\] What every set's selections share (RULES.md D570): a vector's
-//! rows judged a chunk of 2,048 at a time into words of truth bits, 64
-//! rows a word, by the set's compares; the null words taken out of them;
-//! then the places of the bits set written by the set's stores, eight or
-//! sixteen places a store from a table of each byte's bits
-//! (`offsets`), the count of places moved on by the byte's bits set, as
-//! Polychroniou, Raghavan and Ross (SIGMOD 2015) §4 write a selection's
+//! \[DESIGN\] What every set's selections share (RULES.md D570). A
+//! vector's rows are judged a chunk of 2,048 at a time into words of truth
+//! bits, 64 rows a word, by the set's compares. The null words are taken
+//! out of them. The places of the bits set are then written by the set's
+//! stores, eight or sixteen places a store from a table of each byte's
+//! bits (`offsets`). The count of places moves on by the byte's bits set,
+//! as Polychroniou, Raghavan and Ross (SIGMOD 2015) §4 write a selection's
 //! places with no branch a row.
 
 use turborel::storage::Mask;
 use turborel::value::CompOp;
 
-/// Words of truth bits a chunk is judged into: 2,048 rows.
+/// Words of truth bits a chunk is judged into, 2,048 rows.
 pub(crate) const CHUNK_WORDS: usize = 32;
 
 /// Bits in a word.
@@ -22,12 +22,13 @@ pub(crate) const WORD_SHIFT: u32 = 6;
 /// Rows in a chunk.
 pub(crate) const CHUNK_ROWS: usize = CHUNK_WORDS * WORD_BITS;
 
-/// Places a set's store may write past the last place it keeps: sixteen,
-/// AVX-512's, the widest.
+/// Places a set's store may write past the last place it keeps. It is
+/// sixteen, AVX-512's, the widest.
 pub(crate) const SLACK: usize = 16;
 
-/// \[DESIGN\] Of each byte, the places of its bits set, lowest first, the
-/// rest 0: the eight places a byte's rows give, stored whole. Made once.
+/// \[DESIGN\] Of each byte, the places of its bits set, lowest first, and
+/// the rest 0. These are the eight places a byte's rows give, stored
+/// whole. The table is made once.
 pub(crate) fn offsets() -> &'static [[u8; 8]; 256] {
     static TABLE: std::sync::OnceLock<[[u8; 8]; 256]> = std::sync::OnceLock::new();
     TABLE.get_or_init(|| {
@@ -46,10 +47,10 @@ fn null_word(nulls: Option<&Mask>, w: usize) -> u64 {
 }
 
 /// Appends to `out` the rows below `len`, not null, whose truth bit
-/// `truth` sets: each chunk's words by `truth(from, words)`, its rows from
-/// `from` with no bit past `len` set; their places by `emit(words, from,
-/// slots)`, which writes them to the start of `slots`, given room for all
-/// the chunk's rows and `SLACK` more, and returns how many it wrote.
+/// `truth` sets. `truth(from, words)` sets each chunk's words, its rows
+/// from `from`, with no bit past `len` set. `emit(words, from, slots)`
+/// writes their places to the start of `slots` and returns how many it
+/// wrote. It is given room for all the chunk's rows and `SLACK` more.
 pub(crate) fn select_rows(
     len: usize,
     nulls: Option<&Mask>,
@@ -77,7 +78,7 @@ pub(crate) fn select_rows(
 
 /// The places of the bits set of `words`, from row `base`, written to
 /// `slots` one at a time with no branch a row, as the portable loop
-/// writes them: where a set's store has no room left.
+/// writes them. It serves where a set's store has no room left.
 pub(crate) fn emit_scalar(words: &[u64], base: u32, slots: &mut [u32]) -> usize {
     let mut k = 0_usize;
     for (n, &w) in (0_u32..).zip(words) {
@@ -107,7 +108,7 @@ pub(crate) fn holds_i64(op: CompOp, v: i64, c: i64) -> bool {
 }
 
 /// Whether `v op c` holds, as the portable loop judges an approximate
-/// number: no NaN is equal, unequal, less or greater than any number.
+/// number. No NaN is equal, unequal, less or greater than any number.
 pub(crate) fn holds_f64(op: CompOp, v: f64, c: f64) -> bool {
     match op {
         CompOp::Eq => v.partial_cmp(&c).is_some_and(std::cmp::Ordering::is_eq),
@@ -125,8 +126,8 @@ pub(crate) fn tail_bits<T: Copy>(tail: &[T], at: u32, holds: impl Fn(T) -> bool)
     (at..).zip(tail).fold(0, |w, (bit, &v)| w | u64::from(holds(v)).wrapping_shl(bit))
 }
 
-/// Of the rows of `values` from `from`, at most a chunk, their truth bits
-/// into `words`.
+/// The rows of `values` from `from` whose truth bits go into `words`, at
+/// most a chunk.
 pub(crate) fn chunk_of<'a, T>(values: &'a [T], from: usize, words: &[u64]) -> &'a [T] {
     let rows = words.len().saturating_mul(WORD_BITS);
     values.get(from..).unwrap_or_default().get(..rows).unwrap_or_else(|| values.get(from..).unwrap_or_default())
@@ -137,8 +138,8 @@ pub(crate) fn too_long(len: usize) -> bool {
     u32::try_from(len).is_err()
 }
 
-/// `Kernels::select_mask` of all rows: the bits as they are, none past the
-/// rows, their places by `emit`, a set's stores.
+/// `Kernels::select_mask` of all rows. The bits are taken as they are,
+/// none past the rows, and their places written by `emit`, a set's stores.
 pub(crate) fn select_mask(bits: &[u64], nulls: Option<&Mask>, out: &mut Vec<u32>, emit: impl FnMut(&[u64], u32, &mut [u32]) -> usize) {
     let count = nulls.map_or_else(|| bits.len().saturating_mul(WORD_BITS), Mask::len);
     if too_long(count) {
@@ -159,9 +160,9 @@ pub(crate) fn select_mask(bits: &[u64], nulls: Option<&Mask>, out: &mut Vec<u32>
     select_rows(count, nulls, out, (truth, emit));
 }
 
-/// `Kernels::select_codes` of all rows: each code's bit of `keep` read
-/// into its word, their places by `emit`, a set's stores: on NEON, as x86
-/// runs the portable body for it.
+/// `Kernels::select_codes` of all rows. Each code's bit of `keep` is read
+/// into its word, and their places are written by `emit`, a set's stores.
+/// Only NEON runs it, as x86 runs the portable body for it.
 #[cfg(target_arch = "aarch64")]
 pub(crate) fn select_codes(
     (codes, keep): (&[u32], &[u64]),

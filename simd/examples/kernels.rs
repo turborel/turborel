@@ -1,11 +1,13 @@
 //! How fast each kernel runs at each level this processor has, beside the
-//! portable bodies (RULES.md D570, R-BENCH-2): nanoseconds a row, the
-//! median of repeated runs, of vectors of a few sizes, selections at a
-//! low and a middle selectivity; distances of vectors of a few
-//! dimensions, a row an element, and CRC-32C of a few lengths, a row a
-//! byte. Run with `cargo run --release -p
-//! turborel-simd --example kernels`; `ONLY` set to a kernel's name runs
-//! that one alone.
+//! portable bodies (RULES.md D570, R-BENCH-2). It prints nanoseconds a row,
+//! the median of repeated runs. Hashes, selections, sums, extremes,
+//! gathers and decimals run on vectors of a few sizes, and selections at a
+//! low and a middle selectivity. Distances run on vectors of a few
+//! dimensions, a row an element. CRC-32C runs on a few lengths, a row a
+//! byte.
+//!
+//! Run it with `cargo run --release -p turborel-simd --example kernels`.
+//! `ONLY` set to a kernel's name runs that one alone.
 #![allow(
     clippy::unwrap_used,
     clippy::as_conversions,
@@ -42,7 +44,7 @@ const DIMS: [usize; 4] = [96, 128, 768, 1536];
 /// The lengths of the inputs CRC-32C is measured on.
 const CRC_BYTES: [usize; 4] = [64, 4096, 8192, 1 << 20];
 
-/// Rows run per measurement, about: small sizes repeat.
+/// Rows run per measurement, about. Small sizes repeat.
 const ROWS_A_RUN: usize = 1 << 22;
 
 /// Runs of each measurement, the median taken.
@@ -60,8 +62,8 @@ impl Rng {
     }
 }
 
-/// Nanoseconds a row of `run`, which reads `rows` rows a call: the median
-/// of `RUNS` runs of enough calls to read about `ROWS_A_RUN` rows.
+/// Nanoseconds a row of `run`, which reads `rows` rows a call. It is the
+/// median of `RUNS` runs of enough calls to read about `ROWS_A_RUN` rows.
 fn timed(rows: usize, mut run: impl FnMut()) -> f64 {
     let calls = (ROWS_A_RUN / rows.max(1)).max(1);
     let mut each: Vec<f64> = (0..RUNS)
@@ -77,7 +79,7 @@ fn timed(rows: usize, mut run: impl FnMut()) -> f64 {
     each[RUNS / 2]
 }
 
-/// The kernels measured: the portable ones, then each level.
+/// The kernels measured, the portable ones and then each level.
 fn sets() -> Vec<(String, Box<dyn Kernels>)> {
     let mut sets: Vec<(String, Box<dyn Kernels>)> = vec![("PORTABLE".to_owned(), Box::new(Portable))];
     for level in Simd::levels().into_iter().filter(|l| *l != Level::Portable) {
@@ -86,16 +88,16 @@ fn sets() -> Vec<(String, Box<dyn Kernels>)> {
     sets
 }
 
-/// Prints a line of a kernel's case: its time a row at each set, and each
-/// set's speed against the portable one.
+/// Prints a line of a kernel's case. It holds its time a row at each set
+/// and each set's speed against the portable one.
 fn line(name: &str, case: &str, size: usize, sets: &[(String, Box<dyn Kernels>)], mut run: impl FnMut(&dyn Kernels)) {
     let times: Vec<f64> = sets.iter().map(|(_, k)| timed(size, || run(k.as_ref()))).collect();
     let cells: Vec<String> = sets.iter().zip(&times).map(|((n, _), t)| format!("{n} {t:.3} ({:.2}x)", times[0] / t)).collect();
     println!("{name:<12} {case:<14} {size:>8}  {}", cells.join("  "));
 }
 
-/// The hashes' lines: of integers all and a half selected, joins of a
-/// key's columns, and texts short (8 bytes) and long (300).
+/// The hashes' lines. They hash integers all and a half selected, join a
+/// key's columns, and hash texts short (8 bytes) and long (300).
 fn hashes(wanted: &dyn Fn(&str) -> bool, (size, ints, sel): (usize, &[i64], &[u32]), sets: &[(String, Box<dyn Kernels>)], rng: &mut Rng) {
     let mut out = Vec::with_capacity(size + 16);
     if wanted("hash_i64") {
@@ -132,8 +134,9 @@ fn hashes(wanted: &dyn Fn(&str) -> bool, (size, ints, sel): (usize, &[i64], &[u3
     }
 }
 
-/// The sums' and extremes' lines: of all rows, nulls, a half picked,
-/// picks either side of the share a masked run takes, and a few picks.
+/// The sums' and extremes' lines. They run of all rows, nulls, a half
+/// picked, picks either side of the share a masked run takes, and a few
+/// picks.
 fn aggregates(
     wanted: &dyn Fn(&str) -> bool,
     (size, ints, sel): (usize, &[i64], &[u32]),

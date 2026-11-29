@@ -1,15 +1,15 @@
 //! \[DESIGN\] UTF-8 judged on AVX2 (RULES.md D1175), 32 bytes a step, as
 //! Keiser and Lemire, "Validating UTF-8 In Less Than One Instruction Per
-//! Byte" (2021), §5 judge it: each byte's high nibble, the byte before's
-//! high and low nibbles each look up a set of the errors their pair may
-//! be, and the three sets' common bits are the pair's errors, but for
-//! the third and fourth bytes of a character, which the bytes two and
-//! three back say must be continuations. A step of no byte past 127
-//! looks nothing up. Where a step's last bytes begin a character it does
-//! not end, the next step must end it, and the last bytes of the text
-//! must end every character, the bytes past them taken as zeros. The text
-//! is judged as `str::from_utf8` judges it, the contract tests hold, and
-//! only then given as a `str`. A function of the set is called only by an
+//! Byte" (2021), §5 judge it. Each byte's high nibble and the byte
+//! before's high and low nibbles each look up a set of the errors their
+//! pair may be. The three sets' common bits are the pair's errors. The
+//! third and fourth bytes of a character are judged apart, as the bytes
+//! two and three back say they must be continuations. A step of no byte
+//! past 127 looks nothing up. Where a step's last bytes begin a character
+//! it does not end, the next step must end it. The last bytes of the text
+//! must end every character, with the bytes past them taken as zeros. The
+//! text is judged as `str::from_utf8` judges it, as the contract tests
+//! hold, and only then is it given as a `str`. A function of the set is called only by an
 //! `Isa` of it, made only where the processor has it (`x86::isa`).
 
 use std::arch::x86_64::{
@@ -31,7 +31,7 @@ const SURROGATE: u8 = 1 << 4;
 /// 0xC0 or 0xC1 and a continuation.
 const OVERLONG_2: u8 = 1 << 5;
 /// A lead past 0xF4 and a continuation below 0x90, or 0xF0 and one
-/// below 0x90: of the pair alone the two are not told apart.
+/// below 0x90. Of the pair alone the two are not told apart.
 const TOO_LARGE_1000: u8 = 1 << 6;
 /// As `TOO_LARGE_1000`.
 const OVERLONG_4: u8 = 1 << 6;
@@ -120,22 +120,21 @@ pub(super) fn utf8_avx2(bytes: &[u8]) -> Option<&str> {
     // SAFETY: an `Isa` of AVX2 is made only where the processor has it
     // (`x86::isa`), and only such a one calls this.
     let valid = unsafe { avx2(bytes) };
-    // SAFETY: `avx2` holds bytes UTF-8 only where `str::from_utf8` does,
-    // as the contract tests hold it of every lead, continuation and their
-    // errors at every place of a step and across steps.
+    // SAFETY: `avx2` holds bytes UTF-8 only where `str::from_utf8` does.
+    // It runs the paper's method, and the contract
+    // tests hold it of every lead, continuation and their errors at every
+    // place of a step and across steps.
     valid.then(|| unsafe { std::str::from_utf8_unchecked(bytes) })
 }
 
-/// `Kernels::text` on AVX2 and AVX-512 (RULES.md D1252): every octet is
+/// `Kernels::text` on AVX2 and AVX-512 (RULES.md D1252). Every octet is
 /// judged as `utf8_avx2` judges, and the vector is then the string.
 pub(super) fn text_avx2(octets: Vec<u8>) -> Option<String> {
     // SAFETY: an `Isa` of AVX2 is made only where the processor has it
     // (`x86::isa`), and only such a one calls this.
     let valid = unsafe { avx2(&octets) };
-    // SAFETY: every octet of the vector was just judged, and `avx2`
-    // holds bytes UTF-8 only where `str::from_utf8` does, as the
-    // contract tests hold it of every lead, continuation and their
-    // errors at every place of a step and across steps.
+    // SAFETY: every octet of the vector was just judged, as `utf8_avx2`'s
+    // are.
     valid.then(|| unsafe { String::from_utf8_unchecked(octets) })
 }
 

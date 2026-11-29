@@ -1,9 +1,10 @@
 //! \[DESIGN\] CRC-32C by an instruction that carries the register over a
-//! word (RULES.md D572): SSE4.2's `crc32` on x86-64, the CRC extension's
-//! `crc32cx` on AArch64. One register's chain waits on each instruction,
-//! so a long input is read as three streams at once, each from its own
-//! register, joined by the register change of the zero bytes that follow
-//! each, from tables made once by the portable body. A CRC's register is
+//! word (RULES.md D572). It is SSE4.2's `crc32` on x86-64 and the CRC
+//! extension's `crc32cx` on AArch64. One register's chain waits on each
+//! instruction, so a long input is read as three streams at once, each
+//! from its own register. They are joined by the register change of the
+//! zero bytes that follow each, from tables made once by the portable
+//! body. A CRC's register is
 //! linear in the bits before it, so the joined register is the one the
 //! bytes give one after another, exactly the portable body's.
 
@@ -34,7 +35,7 @@ struct Shifts {
     short: Box<Shift>,
 }
 
-/// The tables, made at the first long input.
+/// The tables, made at the first input of a short round or more.
 fn shifts() -> &'static Shifts {
     static SHIFTS: OnceLock<Shifts> = OnceLock::new();
     SHIFTS.get_or_init(|| Shifts { long: shift_of(LONG), short: shift_of(SHORT) })

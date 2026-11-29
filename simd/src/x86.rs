@@ -1,12 +1,12 @@
-//! \[DESIGN\] Kernels on x86-64 (RULES.md D570): the instruction sets a
-//! `Simd` may hold, each made only of a level the processor has, and each
-//! kernel's choice among its bodies by the set. SSE2 is every x86-64
+//! \[DESIGN\] Kernels on x86-64 (RULES.md D570). This module holds the
+//! instruction sets a `Simd` may hold, each made only of a level the
+//! processor has, and each kernel's choice among its bodies by the set. SSE2 is every x86-64
 //! processor's, and the compiler already builds the portable bodies for
 //! it, so a kernel no SSE2 instruction speeds runs its portable body
-//! there; AVX2 and AVX-512 have their own bodies (`select.rs`, `sum.rs`,
-//! `alp.rs`, `distance.rs`, `find.rs`, `skip.rs`), XXH3's loops theirs at
-//! each set (`xxh3.rs`), and CRC-32C SSE4.2's `crc32`, which both levels
-//! have (`crate::crc`).
+//! there. AVX2 and AVX-512 have their own bodies (`select.rs`, `sum.rs`,
+//! `alp.rs`, `bloom.rs`, `hash.rs`, `distance.rs`, `find.rs`, `skip.rs`,
+//! and AVX2's `utf8.rs`), XXH3's loops theirs at each set (`xxh3.rs`), and
+//! CRC-32C runs on SSE4.2's `crc32`, which both levels have (`crate::crc`).
 
 use std::arch::x86_64::_mm_crc32_u64;
 use turborel::hash::xxhash::{ACC_NB, Scalar, Stripe, Stripes as _, keyed};
@@ -29,8 +29,8 @@ mod sum;
 mod utf8;
 pub(crate) mod xxh3;
 
-/// \[DESIGN\] The instructions a `Simd` runs on: made only by `isa`, of a
-/// level the processor has, so a `#[target_feature]` function of its set
+/// \[DESIGN\] The instructions a `Simd` runs on. They are made only by
+/// `isa`, of a level the processor has, so a `#[target_feature]` function of its set
 /// called on it runs on instructions the processor has.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Isa {
@@ -69,8 +69,8 @@ fn has_avx512() -> bool {
         && std::arch::is_x86_feature_detected!("avx512cd")
 }
 
-/// The instructions of `level`, if the processor has them: the only maker
-/// of an `Isa` but the portable one.
+/// The instructions of `level`, if the processor has them. This is the only
+/// maker of an `Isa` but the portable one.
 pub(crate) fn isa(level: Level) -> Option<Isa> {
     match level {
         Level::Portable => Some(Isa::Portable),
@@ -81,7 +81,7 @@ pub(crate) fn isa(level: Level) -> Option<Isa> {
     }
 }
 
-/// `Kernels::select_i64`: of all rows on AVX2 or AVX-512, of a selection
+/// `Kernels::select_i64`, of all rows on AVX2 or AVX-512, of a selection
 /// by the portable body, whose loads are each a row's.
 pub(crate) fn select_i64(isa: Isa, values: &[i64], pred: (CompOp, i64), given: Given<'_>, out: &mut Vec<u32>) {
     let (nulls, None) = given else { return portable::select::select_i64(values, pred, given, out) };
@@ -111,7 +111,7 @@ pub(crate) fn select_mask(isa: Isa, bits: &[u64], given: Given<'_>, out: &mut Ve
     }
 }
 
-/// `Kernels::select_codes`: by the portable body at every set, whose
+/// `Kernels::select_codes`, by the portable body at every set, whose
 /// lookups of a code's bit a row at a time measured faster than truth
 /// words made of the same lookups and written by the set's stores
 /// (RULES.md D570).
@@ -119,9 +119,9 @@ pub(crate) fn select_codes(_isa: Isa, codes: &[u32], keep: &[u64], given: Given<
     portable::select::select_codes(codes, keep, given, out);
 }
 
-/// `Kernels::sum_i64`: of all rows on AVX2 or AVX-512; of a selection
+/// `Kernels::sum_i64`, of all rows on AVX2 or AVX-512. Of a selection
 /// that picks at least a quarter of the rows it spans, the loop of all
-/// rows masked to the rows picked; of fewer, by the portable body, whose
+/// rows masked to the rows picked. Of fewer, by the portable body, whose
 /// loads are each a picked row's (RULES.md D570).
 pub(crate) fn sum_i64(isa: Isa, values: &[i64], sel: Option<&[u32]>) -> i128 {
     match (isa, sel) {
@@ -146,7 +146,7 @@ pub(crate) fn min_max_i64(isa: Isa, values: &[i64], given: Given<'_>) -> Option<
     }
 }
 
-/// `Kernels::bloom_probe`: four or eight hashes' words and bits a step
+/// `Kernels::bloom_probe`, four or eight hashes' words and bits a step
 /// on AVX2 or AVX-512, each tested with no branch (RULES.md D1087).
 pub(crate) fn bloom_probe(isa: Isa, words: &[u64], hashes: &[u64], out: &mut Vec<u32>) {
     match isa {
@@ -156,14 +156,14 @@ pub(crate) fn bloom_probe(isa: Isa, words: &[u64], hashes: &[u64], out: &mut Vec
     }
 }
 
-/// `Kernels::gather_i64`: by the portable body at every set, whose loads
+/// `Kernels::gather_i64`, by the portable body at every set, whose loads
 /// a row at a time measured faster than the vector gathers of AVX2 at
 /// every size (RULES.md D570).
 pub(crate) fn gather_i64(_isa: Isa, values: &[i64], sel: &[u32], out: &mut Vec<i64>) {
     portable::gather::gather_i64(values, sel, out);
 }
 
-/// `Kernels::hash_i64`: four or eight words a step on AVX2 or AVX-512,
+/// `Kernels::hash_i64`, four or eight words a step on AVX2 or AVX-512,
 /// a selection's gathered first.
 pub(crate) fn hash_i64(isa: Isa, values: &[i64], seed: u64, sel: Option<&[u32]>, out: &mut Vec<u64>) {
     match isa {
@@ -173,7 +173,7 @@ pub(crate) fn hash_i64(isa: Isa, values: &[i64], seed: u64, sel: Option<&[u32]>,
     }
 }
 
-/// `Kernels::combine_i64`: four or eight joins a step on AVX2 or AVX-512.
+/// `Kernels::combine_i64`, four or eight joins a step on AVX2 or AVX-512.
 pub(crate) fn combine_i64(isa: Isa, hashes: &mut [u64], next: &[u64], seed: u64) {
     match isa {
         Isa::Portable | Isa::Sse2 => portable::hash::combine_i64(hashes, next, seed),
@@ -182,7 +182,7 @@ pub(crate) fn combine_i64(isa: Isa, hashes: &mut [u64], next: &[u64], seed: u64)
     }
 }
 
-/// `Kernels::alp_decode`: four or eight values a step on AVX2 or AVX-512.
+/// `Kernels::alp_decode`, four or eight values a step on AVX2 or AVX-512.
 pub(crate) fn alp_decode(isa: Isa, words: &mut [i64], scale: AlpScale) {
     match isa {
         Isa::Portable | Isa::Sse2 => portable::alp::alp_decode(words, scale),
@@ -191,7 +191,7 @@ pub(crate) fn alp_decode(isa: Isa, words: &mut [i64], scale: AlpScale) {
     }
 }
 
-/// `Kernels::normalize_i64`: the portable body at every set, whose
+/// `Kernels::normalize_i64`, the portable body at every set, whose
 /// byte swap is one instruction a key and whose stores are each a key's.
 pub(crate) fn normalize_i64(
     _isa: Isa,
@@ -234,7 +234,7 @@ pub(crate) fn xxh3_scramble(isa: Isa, acc: &mut [u64; ACC_NB], key: &Stripe) {
     }
 }
 
-/// `Kernels::distance_f32`: sixteen lanes a chunk on AVX2 or AVX-512.
+/// `Kernels::distance_f32`, sixteen lanes a chunk on AVX2 or AVX-512.
 pub(crate) fn distance_f32(isa: Isa, a: &[f32], b: &[f32], term: DistanceTerm) -> f32 {
     let ((ca, ra), (cb, rb)) = (a.as_chunks::<LANES>(), b.as_chunks::<LANES>());
     let (starts, chunks) = ((ca.as_ptr().cast(), cb.as_ptr().cast()), ca.len().min(cb.len()));
@@ -264,7 +264,7 @@ pub(crate) fn cosine_f32(isa: Isa, a: &[f32], b: &[f32]) -> (f32, f32, f32) {
     distances::finish_cosine(lanes, (ra, rb))
 }
 
-/// `Kernels::distance_packed`, as `distance_f32`: FLOAT16 widened by F16C
+/// `Kernels::distance_packed`, as `distance_f32`, with FLOAT16 widened by F16C
 /// or AVX-512's conversion.
 pub(crate) fn distance_packed(isa: Isa, a: &[u8], b: &[u8], shape: (Packed, DistanceTerm)) -> f32 {
     let (format, term) = shape;
@@ -302,7 +302,7 @@ pub(crate) fn distance_i8(isa: Isa, a: &[u8], b: &[u8], term: DistanceTerm) -> i
     distances::finish_i8(lanes, (ra, rb), term)
 }
 
-/// `Kernels::crc32c`: SSE4.2's `crc32` at AVX2 and AVX-512, whose levels
+/// `Kernels::crc32c`, SSE4.2's `crc32` at AVX2 and AVX-512, whose levels
 /// have it (`has_avx2`).
 pub(crate) fn crc32c(isa: Isa, register: u32, data: &[u8]) -> u32 {
     match isa {
@@ -323,7 +323,7 @@ fn crc32c_sse42(register: u32, data: &[u8]) -> u32 {
     crate::crc::crc32c_by(word, register, data)
 }
 
-/// `Kernels::find_bytes`: 32 or 64 places a step on AVX2 or AVX-512, each
+/// `Kernels::find_bytes`, 32 or 64 places a step on AVX2 or AVX-512, each
 /// marked by its first and last byte (RULES.md D1119).
 pub(crate) fn find_bytes(isa: Isa, haystack: &[u8], needle: &[u8]) -> Option<usize> {
     match isa {
@@ -333,7 +333,7 @@ pub(crate) fn find_bytes(isa: Isa, haystack: &[u8], needle: &[u8]) -> Option<usi
     }
 }
 
-/// `Kernels::find_block`: the places a step of `find_bytes` compares,
+/// `Kernels::find_block`, the places a step of `find_bytes` compares,
 /// 32 or 64 on AVX2 or AVX-512, none of the portable body (RULES.md D1358).
 pub(crate) fn find_block(isa: Isa) -> usize {
     match isa {
@@ -343,7 +343,7 @@ pub(crate) fn find_block(isa: Isa) -> usize {
     }
 }
 
-/// `Kernels::skip_codes`: 64 codes a step on AVX2 or AVX-512, each
+/// `Kernels::skip_codes`, 64 codes a step on AVX2 or AVX-512, each
 /// judged by two table look-ups of a set (RULES.md D1359).
 pub(crate) fn skip_codes(isa: Isa, codes: &[u8], len: usize, stops: &Stops) -> (usize, bool) {
     match isa {
@@ -353,7 +353,7 @@ pub(crate) fn skip_codes(isa: Isa, codes: &[u8], len: usize, stops: &Stops) -> (
     }
 }
 
-/// `Kernels::skip_block`: the codes a step of `skip_codes` judges, 64 on
+/// `Kernels::skip_block`, the codes a step of `skip_codes` judges, 64 on
 /// AVX2 or AVX-512, none of the portable body (RULES.md D1359).
 pub(crate) fn skip_block(isa: Isa) -> usize {
     match isa {
@@ -362,7 +362,7 @@ pub(crate) fn skip_block(isa: Isa) -> usize {
     }
 }
 
-/// `Kernels::utf8`: 32 bytes a step on AVX2, which AVX-512's level has
+/// `Kernels::utf8`, 32 bytes a step on AVX2, which AVX-512's level has
 /// too (RULES.md D1175).
 pub(crate) fn utf8(isa: Isa, bytes: &[u8]) -> Option<&str> {
     match isa {
@@ -371,7 +371,7 @@ pub(crate) fn utf8(isa: Isa, bytes: &[u8]) -> Option<&str> {
     }
 }
 
-/// `Kernels::text`: judged as `utf8` judges, 32 bytes a step on AVX2,
+/// `Kernels::text`, judged as `utf8` judges, 32 bytes a step on AVX2,
 /// which AVX-512's level has too (RULES.md D1252).
 pub(crate) fn text(isa: Isa, octets: Vec<u8>) -> Option<String> {
     match isa {

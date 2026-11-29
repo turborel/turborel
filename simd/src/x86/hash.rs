@@ -1,13 +1,14 @@
 //! \[DESIGN\] Hashes of words and joins of a key's hashes on AVX2 and
 //! AVX-512 (RULES.md D573), each lane's exactly XXH3-64's as
 //! `hash::xxhash::Words` makes it. A word's hash is `XXH3_rrmxmx` of it
-//! turned by half and flipped: two 64-bit multiplies, one instruction on
-//! AVX-512 DQ, three of 32 bits on AVX2. A join is XXH3-64 of 16 bytes,
-//! whose 128-bit product is four multiplies of 32 bits and its halves
-//! joined. The integers are gathered as words a block at a time, then
-//! hashed in place while the block is in the first cache; the few past the last full vector by `Words`. A
-//! function of a set is called only by an `Isa` of it, made only where the
-//! processor has it (`x86::isa`).
+//! turned by half and flipped. It takes two 64-bit multiplies, each one
+//! instruction on AVX-512 DQ and three of 32 bits on AVX2. A join is
+//! XXH3-64 of 16 bytes, whose 128-bit product is four multiplies of 32 bits
+//! and its halves joined. The integers are gathered as words a block at a
+//! time, then hashed in place while the block is in the first cache. The
+//! few past the last full vector are hashed by `Words`. A function of a set
+//! is called only by an `Isa` of it, made only where the processor has it
+//! (`x86::isa`).
 
 use std::arch::x86_64::{
     __m256i, __m512i, _mm_setr_epi8, _mm256_add_epi64, _mm256_and_si256, _mm256_loadu_si256, _mm256_mul_epu32, _mm256_or_si256,
@@ -68,7 +69,8 @@ pub(super) fn hash_i64_avx512(values: &[i64], seed: u64, sel: Option<&[u32]>, ou
     let words = Words::new(seed);
     blocks(values, sel, out, |fresh| {
         // SAFETY: an `Isa` of AVX-512 is made only where the processor has
-        // it (`x86::isa`), and only such a one calls this.
+        // AVX-512 F, BW and DQ (`x86::has_avx512`), and only such a one
+        // calls this.
         unsafe { words_avx512(fresh, &words) }
     });
 }
@@ -104,7 +106,7 @@ fn splat512(w: u64) -> __m512i {
 }
 
 /// The low 64 bits of each lane of `a` times `(m, m_high)`, `m`'s word and
-/// its high half: three multiplies of 32 bits.
+/// its high half, by three multiplies of 32 bits.
 #[target_feature(enable = "avx2")]
 fn mul_avx2(a: __m256i, (m, m_high): (__m256i, __m256i)) -> __m256i {
     let low = _mm256_mul_epu32(a, m);
@@ -163,8 +165,8 @@ fn words_avx512(words: &mut [u64], hashed: &Words) {
     }
 }
 
-/// `XXH3_mul128_fold64` of each lane of `a` and `b`, on AVX2: the 128-bit
-/// product of four of 32 bits, its halves xored.
+/// `XXH3_mul128_fold64` of each lane of `a` and `b`, on AVX2. The 128-bit
+/// product is made of four of 32 bits, and its halves are xored.
 #[target_feature(enable = "avx2")]
 fn fold_avx2(a: __m256i, b: __m256i) -> __m256i {
     let low_half = splat256(LOW);

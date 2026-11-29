@@ -1,24 +1,24 @@
 //! \[DESIGN\] Kernels on vector instructions for turborel (RULES.md D354,
 //! D460, D570). The core forbids `unsafe` (R-SAFE-1), and intrinsics need
-//! it, so the kernels that run on them live in this crate: SSE2, AVX2 and
-//! AVX-512 on x86-64 (`x86/`), NEON on AArch64 (`aarch64/`), the widest
-//! the processor has chosen as it runs, and CRC-32C on the instructions
-//! of each that carry its register (`crc.rs`). Every kernel gives exactly what
-//! the core's portable body gives, and the tests hold each level the
-//! processor has to the kernels' contract and to the portable bodies, of
-//! random inputs of every length and alignment.
+//! it, so the kernels that run on them live in this crate. They are SSE2,
+//! AVX2 and AVX-512 on x86-64 (`x86/`) and NEON on AArch64 (`aarch64/`).
+//! The widest level the processor has is chosen as it runs. CRC-32C runs on
+//! each set's instructions that carry its register (`crc.rs`). Every kernel
+//! gives exactly what the core's portable body gives. The tests hold each
+//! level the processor has to the kernels' contract and to the portable
+//! bodies, on random inputs of every length and alignment.
 //!
 //! `turboreld` registers `Simd::detect()` as a database's
 //! kernels (`Database::register_kernels`); EXECUTOR.KERNELS = 'PORTABLE'
 //! sets them aside. A method these kernels have no body for is the
 //! portable one, `Kernels`' default.
 //!
-//! A `Simd` exists only of a level the processor has: `detect` and
+//! A `Simd` exists only of a level the processor has. `detect` and
 //! `with_level` are its only makers, and the instruction set it holds
 //! (`arch::Isa`) is made only by `arch::isa`, of a level detected. Each
-//! `unsafe` call of a `#[target_feature]` function rests on that, and each
-//! load or store of a vector on the bytes of a reference it reads or
-//! writes, a SAFETY comment on each block.
+//! `unsafe` call of a `#[target_feature]` function rests on that. Each
+//! load or store of a vector rests on the bytes of a reference it reads or
+//! writes. A SAFETY comment on each block says which.
 
 use turborel::hash::xxhash::{ACC_NB, Seeded, Stripe, Stripes};
 use turborel::kernels::portable::skip::Stops;
@@ -53,8 +53,8 @@ pub enum Level {
     Portable,
     /// SSE2, which every x86-64 processor has.
     Sse2,
-    /// AVX2, with what every processor of it has beside it (x86-64-v3:
-    /// BMI1, BMI2, POPCNT, LZCNT, FMA, F16C, SSE4.2).
+    /// AVX2, with what every processor of it has beside it, the rest of
+    /// x86-64-v3 (BMI1, BMI2, POPCNT, LZCNT, FMA, F16C, SSE4.2).
     Avx2,
     /// AVX-512 Foundation, BW, DQ, VL and CD, on top of AVX2's (x86-64-v4).
     Avx512,
@@ -209,7 +209,7 @@ impl Kernels for Simd {
     }
 }
 
-/// XXH3 of long inputs on these kernels: `hash::xxhash::xxh3_64_on(&simd, ...)`.
+/// XXH3 of long inputs on these kernels, as `hash::xxhash::xxh3_64_on(&simd, ...)` takes them.
 impl Stripes for Simd {
     fn accumulate(&self, acc: &mut [u64; ACC_NB], stripes: &[Stripe], secret: &[u8]) {
         self.xxh3_accumulate(acc, stripes, secret);
@@ -219,7 +219,7 @@ impl Stripes for Simd {
     }
 }
 
-// Unit tests: every level against the portable bodies, and the kernels'
-// contract (RULES.md R-TEST-1, R-TEST-2).
+// The unit tests hold every level to the portable bodies and to the
+// kernels' contract (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests;

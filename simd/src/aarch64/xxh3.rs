@@ -1,7 +1,8 @@
-//! \[DESIGN\] XXH3's loops on AArch64 NEON (`xxhash.h`'s
-//! `XXH3_accumulate_512_neon` and `XXH3_scrambleAcc_neon`): each register
-//! holds two lanes, its input's halves swapped by `vextq_u64`, and a
-//! lane's 32-bit halves multiplied and added at once by `vmlal_u32`. Each
+//! \[DESIGN\] XXH3's loops on AArch64 NEON (RULES.md D460), ported from
+//! `xxhash.h`'s `XXH3_accumulate_512_neon` and `XXH3_scrambleAcc_neon`.
+//! Each register holds two lanes, its input's halves swapped by
+//! `vextq_u64`. A lane's 32-bit halves are multiplied and added at once by
+//! `vmlal_u32`. Each
 //! function here is called only by a `Simd` of NEON, which exists only
 //! where the processor has it.
 //!
