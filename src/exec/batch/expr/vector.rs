@@ -1,9 +1,9 @@
-//! \[DESIGN\] The vectors expression nodes give and take (RULES.md D362).
-//! A vector is a batch's column read in place, one made, or a constant,
-//! of every one of the rows its node is evaluated of, in order. A column of a batch of
-//! which a filter kept some rows is gathered first, those rows alone, of
-//! the same kind, so every node reads its operands densely. Integers
-//! known as runs stay known as the runs of the rows gathered.
+//! \[DESIGN\] The vectors expression nodes give and take (RULES.md D362). A
+//! vector is a batch's column read in place, one made, or a constant, of every
+//! one of the rows its node is evaluated of, in order. A column of a batch of
+//! which a filter kept some rows is gathered first, those rows alone, of the
+//! same kind, so every node reads its operands densely. Integers known as runs
+//! stay known as the runs of the rows gathered.
 
 use crate::storage::mask::index;
 use crate::storage::{Bools, Column, Datetimes, Floats, Ints, Mask, Texts};

@@ -13,12 +13,11 @@ use crate::exec::group::unpadded_keys;
 /// takes, more than any morsel's rows need.
 const PLACE_BITS: u32 = 32;
 
-/// \[DESIGN\] (RULES.md D354) What `grouping` reads of each batch of a
-/// pipeline read `by` batch, if it reads them so. Of DISTINCT it reads
-/// every column of batches holding every column of the rows. Else it
-/// reads its grouping columns and set functions as a grouping by batch reads them, no seed
-/// among them, nor a collation but one whose key is the text itself
-/// (RULES.md D1183).
+/// \[DESIGN\] (RULES.md D354) What `grouping` reads of each batch of a pipeline
+/// read `by` batch, if it reads them so. Of DISTINCT it reads every column of
+/// batches holding every column of the rows. Else it reads its grouping columns
+/// and set functions as a grouping by batch reads them, no seed among them, nor
+/// a collation but one whose key is the text itself (RULES.md D1183).
 pub(super) fn read_of(grouping: &Grouping, by: &ByBatch) -> Option<Read> {
     if grouping.distinct {
         let whole = by.layout.iter().copied().eq(0..by.width);

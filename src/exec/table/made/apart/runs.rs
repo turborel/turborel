@@ -154,10 +154,10 @@ impl Runs {
         })
     }
 
-    /// Notes in `pending` every row kept of batch `b`, each to be fed to
-    /// the entry of its run, the entries of the batch at `places` in
-    /// their order, and nothing else. It returns whether the batch is held an entry
-    /// a run. Of one held an entry a row nothing is noted.
+    /// Notes in `pending` every row kept of batch `b`, each to be fed to the
+    /// entry of its run, the entries of the batch at `places` in their order,
+    /// and nothing else. It returns whether the batch is held an entry a run.
+    /// Of one held an entry a row nothing is noted.
     pub(super) fn take(&self, b: usize, pending: &mut Pending, places: &[u32]) -> bool {
         let Some(told) = self.told(b) else { return false };
         let count = told.count();

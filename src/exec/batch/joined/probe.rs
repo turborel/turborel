@@ -102,11 +102,11 @@ pub(super) fn probed(
     narrowed((left, rest, keys), (Joined { left_columns, right_columns, kind, scratch, runner: Runner::new(db, tx) }, places), work, db, tx)
 }
 
-/// The batches of an inner hash join of `left` and a right operand past
-/// the work area, `rest`, on `keys`, its pairs kept by `joined`, the keys'
-/// columns at `places` of a left batch. They are both operands' rows of the columns
-/// their batches hold alone, the keys at their places among them, the
-/// right built of them in `work`, or partitioned.
+/// The batches of an inner hash join of `left` and a right operand past the
+/// work area, `rest`, on `keys`, its pairs kept by `joined`, the keys' columns
+/// at `places` of a left batch. They are both operands' rows of the columns
+/// their batches hold alone, the keys at their places among them, the right
+/// built of them in `work`, or partitioned.
 ///
 /// # Errors
 ///

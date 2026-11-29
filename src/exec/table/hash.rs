@@ -1,12 +1,12 @@
-//! \[DESIGN\] (RULES.md D356, D357) The hashes a grouping's table finds
-//! its groups by. A key's hash is of its value as grouping compares it,
-//! whatever vector holds it. An exact number's is of its normalized units
-//! and scale, so 1.0 and 1 hash alike. An approximate number's is of its
-//! bits, -0 as 0. A datetime's is of its instant in UTC. A character
-//! string's is of its text less its trailing spaces. A null's is a
-//! constant. Any other value's is of the bytes `spill::put_norm` gives of it. So a key hashes alike of a
-//! vector of integers and of values, and the tables of a grouping's
-//! morsels agree on every key's partition.
+//! \[DESIGN\] (RULES.md D356, D357) The hashes a grouping's table finds its
+//! groups by. A key's hash is of its value as grouping compares it, whatever
+//! vector holds it. An exact number's is of its normalized units and scale, so
+//! 1.0 and 1 hash alike. An approximate number's is of its bits, -0 as 0. A
+//! datetime's is of its instant in UTC. A character string's is of its text
+//! less its trailing spaces. A null's is a constant. Any other value's is of
+//! the bytes `spill::put_norm` gives of it. So a key hashes alike of a vector
+//! of integers and of values, and the tables of a grouping's morsels agree on
+//! every key's partition.
 //!
 //! Every hash is XXH3-64 by the database's seed (RULES.md D573). A word's
 //! is of its 8 bytes, little-endian, and a text's of its bytes. Keys of

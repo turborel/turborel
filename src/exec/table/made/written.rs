@@ -33,8 +33,8 @@ impl Made {
         self.places_of(part)
     }
 
-    /// Appends the groups at `places`, in that order, and returns whether every lane
-    /// and set function could write them.
+    /// Appends the groups at `places`, in that order, and returns whether every
+    /// lane and set function could write them.
     pub(in crate::exec) fn put_groups(&self, places: &[u32], out: &mut Vec<u8>) -> bool {
         let words = |words: &[u64], to: &mut Vec<u8>| {
             for &i in places {

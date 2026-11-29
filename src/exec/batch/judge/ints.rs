@@ -1,11 +1,10 @@
-//! \[DESIGN\] (RULES.md D31) A conjunct judged over a vector of exact
-//! numbers as integers (`storage::Ints`), no value made of each. Its
-//! constants are folded once to the integers' scale, then compared as
-//! integers, as `Decimal::cmp_value` compares them [X3.135-1986 §5.11
-//! GR4]. An IN list's are kept in order and looked into
-//! (`storage::listed`, RULES.md D1295). A null is true of no comparison
-//! [§5.11 GR2], and of IS NULL only [§5.15]. A constant not exact, or one too large to scale, is
-//! judged of the values instead.
+//! \[DESIGN\] (RULES.md D31) A conjunct judged over a vector of exact numbers
+//! as integers (`storage::Ints`), no value made of each. Its constants are
+//! folded once to the integers' scale, then compared as integers, as
+//! `Decimal::cmp_value` compares them [X3.135-1986 §5.11 GR4]. An IN list's are
+//! kept in order and looked into (`storage::listed`, RULES.md D1295). A null is
+//! true of no comparison [§5.11 GR2], and of IS NULL only [§5.15]. A constant
+//! not exact, or one too large to scale, is judged of the values instead.
 
 use super::Judged;
 use crate::kernels::Kernels;

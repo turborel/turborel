@@ -1,12 +1,12 @@
-//! \[DESIGN\] (RULES.md D356) Columns of states of the built-in set
-//! functions. COUNT's holds counts. SUM's, AVG's, MAX's and MIN's of
-//! integers of one scale hold a total or best value and a count a group,
-//! the total in 64 bits while its column's totals fit them and in 128 once
-//! one does not (`typed/totals.rs`, RULES.md D1308). SUM's and AVG's of
-//! approximate numbers hold a `Wide` sum and a count a group. MAX's and
-//! MIN's of character strings hold a string a group (`typed/best.rs`,
-//! RULES.md D1290). Each is fed only the vectors it holds. Any other turns it into accumulators
-//! (`states.rs`). A sum past 128 bits raises as SUM's accumulator does.
+//! \[DESIGN\] (RULES.md D356) Columns of states of the built-in set functions.
+//! COUNT's holds counts. SUM's, AVG's, MAX's and MIN's of integers of one scale
+//! hold a total or best value and a count a group, the total in 64 bits while
+//! its column's totals fit them and in 128 once one does not
+//! (`typed/totals.rs`, RULES.md D1308). SUM's and AVG's of approximate numbers
+//! hold a `Wide` sum and a count a group. MAX's and MIN's of character strings
+//! hold a string a group (`typed/best.rs`, RULES.md D1290). Each is fed only
+//! the vectors it holds. Any other turns it into accumulators (`states.rs`). A
+//! sum past 128 bits raises as SUM's accumulator does.
 
 use crate::bytes::Reader;
 use crate::error::{Code, Result, fail};
@@ -397,8 +397,8 @@ impl Exact {
     }
 
     /// Feeds each row of `pending` its value of `value` at its place of
-    /// `places`, warnings heard by `runner`. It returns whether it could, false, fed
-    /// none, if any is not a null or an exact number of the scale.
+    /// `places`, warnings heard by `runner`. It returns whether it could,
+    /// false, fed none, if any is not a null or an exact number of the scale.
     fn feed_values<'v>(
         &mut self,
         value: impl Fn(usize) -> &'v Value,
@@ -534,8 +534,8 @@ impl Exact {
 
 impl Approx {
     /// Feeds each row of `pending` its number of the column `take` names of
-    /// `batch`, in order, warnings heard by `runner`. It returns whether it could,
-    /// false of any vector but numbers or nulls.
+    /// `batch`, in order, warnings heard by `runner`. It returns whether it
+    /// could, false of any vector but numbers or nulls.
     fn feed(&mut self, pending: &Pending, (batch, take): (&Batch, &Taken), runner: &Runner) -> bool {
         let Taken::Column(c) = take else { return false };
         match batch.columns.get(*c) {

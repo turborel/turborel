@@ -58,8 +58,8 @@ const FEW_FIRST: usize = crate::storage::BATCH_ROWS;
 /// \[DESIGN\] The keys sampled of each run to cut the ranges at.
 const SAMPLES_PER_RUN: usize = 64;
 
-/// A sort's runs written to its spill area. It holds the sorter, and the work area
-/// whose spill area holds them.
+/// A sort's runs written to its spill area. It holds the sorter, and the work
+/// area whose spill area holds them.
 type Spilling = (Sorter, Work);
 
 /// [X3.135-1986 §8.3 GR3b] The rows of the sort `plan` over a stream,
@@ -223,14 +223,14 @@ fn held_runs(
     Ok((runs, spilled))
 }
 
-/// Morsel `m` of `pipeline`, sorted by `keys`, its first `most` rows
-/// alone if given. It is sorted by its batches if it is read by batch and they hold
-/// every column of its rows, else as its rows (RULES.md D380). Of few
-/// first rows it raises `bound`, the bound of the first key every morsel
-/// shares, if given (RULES.md D1241). A run that holds the morsel whole
-/// is charged to `limit` as it is read. Past the grant, the morsel is given as its rows, those gathered and the rest of
-/// its read, or as its run if that outgrew the grant once sorted (RULES.md
-/// D1150).
+/// Morsel `m` of `pipeline`, sorted by `keys`, its first `most` rows alone if
+/// given. It is sorted by its batches if it is read by batch and they hold
+/// every column of its rows, else as its rows (RULES.md D380). Of few first
+/// rows it raises `bound`, the bound of the first key every morsel shares, if
+/// given (RULES.md D1241). A run that holds the morsel whole is charged to
+/// `limit` as it is read. Past the grant, the morsel is given as its rows,
+/// those gathered and the rest of its read, or as its run if that outgrew the
+/// grant once sorted (RULES.md D1150).
 ///
 /// # Errors
 ///
@@ -292,8 +292,8 @@ enum Made {
     Past(Past),
 }
 
-/// A sort's morsel past the grant. That is its run, if it outgrew the
-/// grant once sorted, else its rows, those its thread gathered and the rest of its
+/// A sort's morsel past the grant. That is its run, if it outgrew the grant
+/// once sorted, else its rows, those its thread gathered and the rest of its
 /// read, for the reader to write as they are read.
 enum Past {
     Sorted(Run),

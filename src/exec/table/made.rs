@@ -1,12 +1,12 @@
 //! \[DESIGN\] (RULES.md D293, D356) A morsel's groups as a grouping run in
-//! parallel hands them to its merge. It holds each group's key, hash,
-//! first row's number and states, the states of accumulators written, as they cannot
-//! go to another thread, and the groups of each partition by their places.
-//! A group's partition is of the high bits of its hash, the same of a key
-//! in every morsel (`hash.rs`). Each partition is merged by a thread of
-//! its own into a table made anew, its morsels in order, each group found
-//! by the hash it came with, no key hashed again, and its states merged
-//! slot by slot where both are columns of one kind (`states.rs`).
+//! parallel hands them to its merge. It holds each group's key, hash, first
+//! row's number and states, the states of accumulators written, as they cannot
+//! go to another thread, and the groups of each partition by their places. A
+//! group's partition is of the high bits of its hash, the same of a key in
+//! every morsel (`hash.rs`). Each partition is merged by a thread of its own
+//! into a table made anew, its morsels in order, each group found by the hash
+//! it came with, no key hashed again, and its states merged slot by slot where
+//! both are columns of one kind (`states.rs`).
 
 use crate::error::Result;
 use crate::logical::AggCall;
@@ -337,14 +337,14 @@ impl GroupTable {
     }
 
     /// \[DESIGN\] (RULES.md D1110, D1275) Merges the groups at `places` of
-    /// `made` into its own, a column at a time and in one pass over them.
-    /// Each is looked up by its key and hash, and one that is new given its
-    /// slot at once (`looked_up`). Then the new groups' keys, first rows
-    /// and states are appended lane by lane. Then each set function's
-    /// states are merged in one loop. The groups, their numbers and their slots are
-    /// those that finding or making them one at a time gives, of a table's
-    /// groups, no two of a key, and of rows handed on ungrouped, which may
-    /// share one (`Made::repeats`).
+    /// `made` into its own, a column at a time and in one pass over them. Each
+    /// is looked up by its key and hash, and one that is new given its slot at
+    /// once (`looked_up`). Then the new groups' keys, first rows and states are
+    /// appended lane by lane. Then each set function's states are merged in one
+    /// loop. The groups, their numbers and their slots are those that finding
+    /// or making them one at a time gives, of a table's groups, no two of a
+    /// key, and of rows handed on ungrouped, which may share one
+    /// (`Made::repeats`).
     fn absorb_places(&mut self, made: &Made, places: &[u32]) -> Result<()> {
         let (mut groups, mut fresh) = std::mem::take(&mut self.merging);
         groups.clear();

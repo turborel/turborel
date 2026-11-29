@@ -1,8 +1,8 @@
-//! \[DESIGN\] (RULES.md D1226) The states of a set function of a table's
-//! groups written to a spill and read back as they were. A column of
-//! states is written as its kind writes it (`typed/written.rs`, `carried/written.rs`),
-//! and states written by their accumulators as those bytes, each group's
-//! one after another.
+//! \[DESIGN\] (RULES.md D1226) The states of a set function of a table's groups
+//! written to a spill and read back as they were. A column of states is written
+//! as its kind writes it (`typed/written.rs`, `carried/written.rs`), and states
+//! written by their accumulators as those bytes, each group's one after
+//! another.
 
 use crate::bytes::{Put, Reader};
 use crate::error::Result;

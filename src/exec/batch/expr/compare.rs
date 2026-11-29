@@ -1,14 +1,14 @@
-//! \[DESIGN\] Predicates over vectors, each giving truth values a bit a
-//! row, Unknown null (RULES.md D362). A comparison [X3.135-1986 §5.11] of
-//! exact numbers compares their integers at the greater scale, as
+//! \[DESIGN\] Predicates over vectors, each giving truth values a bit a row,
+//! Unknown null (RULES.md D362). A comparison [X3.135-1986 §5.11] of exact
+//! numbers compares their integers at the greater scale, as
 //! `Decimal::cmp_value` does [GR4]. One of approximate numbers compares by
-//! `f64::partial_cmp`, NaN unknown, as `value::compare` does. Character
-//! strings compare as `compare_strings` pads them. Datetimes of one type
-//! compare by their instants, and of two types are unknown [ISO/IEC
-//! 9075:1992 §8.2 GR5]. Truth values put False below True. Anything else
-//! compares each row's values as a row's evaluation compares them (`compared_read`). A null
-//! makes a comparison unknown [GR2]. IS DISTINCT FROM, LIKE of a constant
-//! pattern and IN a list apply their rows' rules to each row's values.
+//! `f64::partial_cmp`, NaN unknown, as `value::compare` does. Character strings
+//! compare as `compare_strings` pads them. Datetimes of one type compare by
+//! their instants, and of two types are unknown [ISO/IEC 9075:1992 §8.2 GR5].
+//! Truth values put False below True. Anything else compares each row's values
+//! as a row's evaluation compares them (`compared_read`). A null makes a
+//! comparison unknown [GR2]. IS DISTINCT FROM, LIKE of a constant pattern and
+//! IN a list apply their rows' rules to each row's values.
 
 use std::cmp::Ordering;
 

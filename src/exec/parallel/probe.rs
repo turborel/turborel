@@ -1,18 +1,17 @@
-//! \[DESIGN\] The built operand of a hash join run in parallel (RULES.md
-//! D292, D368). Its rows are read by its morsels on up to the degree's
-//! threads if it is a part run in parallel, each morsel's gathered into a
-//! batch, else by batch on the statement's thread if it gives batches
-//! (RULES.md D1050), else row by row. Then they are joined in order into one batch and put
-//! in a join's table (`batch/joined/shared.rs`), which every morsel of
-//! the probing pipeline then reads at once, as no thread writes it again.
-//! Leis et al., "Morsel-Driven Parallelism" (2014), §4.2, build one table
-//! of every row.
-//! An operand read by its morsels, of more rows than one holds, is put
-//! together by those threads too (`parallel/build.rs`, RULES.md D1080),
-//! its table in parts of the hashes' high bits, each part made by one
-//! thread of its own rows, so no insertion is atomic, a thing the core
-//! cannot make without `unsafe` (RULES.md R-SAFE-1). Any other is put
-//! together by the statement's thread, a pass over the hashes.
+//! \[DESIGN\] The built operand of a hash join run in parallel (RULES.md D292,
+//! D368). Its rows are read by its morsels on up to the degree's threads if it
+//! is a part run in parallel, each morsel's gathered into a batch, else by
+//! batch on the statement's thread if it gives batches (RULES.md D1050), else
+//! row by row. Then they are joined in order into one batch and put in a join's
+//! table (`batch/joined/shared.rs`), which every morsel of the probing pipeline
+//! then reads at once, as no thread writes it again. Leis et al.,
+//! "Morsel-Driven Parallelism" (2014), §4.2, build one table of every row. An
+//! operand read by its morsels, of more rows than one holds, is put together by
+//! those threads too (`parallel/build.rs`, RULES.md D1080), its table in parts
+//! of the hashes' high bits, each part made by one thread of its own rows, so
+//! no insertion is atomic, a thing the core cannot make without `unsafe`
+//! (RULES.md R-SAFE-1). Any other is put together by the statement's thread, a
+//! pass over the hashes.
 //!
 //! A row with a null key is left out, as none matches it [X3.135-1986
 //! §5.11 GR2], but of a key on which a null matches a null [ISO/IEC
@@ -99,11 +98,11 @@ pub(super) enum Built {
 }
 
 /// The operand `right` of a hash join on `keys`, built. It is built by its
-/// morsels on up to `degree` threads if it is a part run in parallel,
-/// else read by the statement's thread. It is none if its rows outgrow
-/// `limit`, the join then giving way to the serial one, which partitions
-/// them (RULES.md D38). Of one read by its morsels it is its passes, if `passes`, the most it may
-/// take, is given (RULES.md D1240).
+/// morsels on up to `degree` threads if it is a part run in parallel, else read
+/// by the statement's thread. It is none if its rows outgrow `limit`, the join
+/// then giving way to the serial one, which partitions them (RULES.md D38). Of
+/// one read by its morsels it is its passes, if `passes`, the most it may take,
+/// is given (RULES.md D1240).
 ///
 /// # Errors
 ///

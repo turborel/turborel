@@ -21,8 +21,8 @@ use crate::exec::{RowIter, Runner, broken, eval, eval_cond};
 use crate::logical::Truth;
 use crate::storage::{Row, Rows};
 
-/// A row waiting at a probe. It holds the probe's table and place among the steps,
-/// the row, and the numbers of the built rows it matches not yet joined.
+/// A row waiting at a probe. It holds the probe's table and place among the
+/// steps, the row, and the numbers of the built rows it matches not yet joined.
 type Waiting = (Arc<Table>, usize, Row, std::vec::IntoIter<usize>);
 
 /// The rows of a morsel, taken through its branch's steps as they are

@@ -1,16 +1,16 @@
 //! \[DESIGN\] (RULES.md D356) The keys of a table's groups, a lane each
-//! grouping column. A lane holds each group's value of it as its first row gave it, in
-//! a vector of its type, integers of one scale, approximate numbers,
-//! datetimes, truth values or texts, and of any other type the values
-//! with the bytes `spill::put_norm` gives of each. Two keys are equal as
-//! those bytes are, as `exec/group.rs` and the spill key them. Integers of
-//! the lane's scale compare by their units, approximate numbers by their bits with
-//! -0 as 0, datetimes by their instant, texts without their trailing
-//! spaces, nulls equal to each other alone. A value a lane's type cannot
-//! hold, an integer of another scale or a value of another type, turns
-//! the lane into values once, its groups' rewritten, so the lanes never
-//! disagree with those bytes. A group's value is given as its first row
-//! gave it, a CHARACTER string with its spaces, a datetime in its zone.
+//! grouping column. A lane holds each group's value of it as its first row gave
+//! it, in a vector of its type, integers of one scale, approximate numbers,
+//! datetimes, truth values or texts, and of any other type the values with the
+//! bytes `spill::put_norm` gives of each. Two keys are equal as those bytes
+//! are, as `exec/group.rs` and the spill key them. Integers of the lane's scale
+//! compare by their units, approximate numbers by their bits with -0 as 0,
+//! datetimes by their instant, texts without their trailing spaces, nulls equal
+//! to each other alone. A value a lane's type cannot hold, an integer of
+//! another scale or a value of another type, turns the lane into values once,
+//! its groups' rewritten, so the lanes never disagree with those bytes. A
+//! group's value is given as its first row gave it, a CHARACTER string with its
+//! spaces, a datetime in its zone.
 //!
 //! \[DESIGN\] (RULES.md D1274) A lane of integers is compared by its
 //! words where the key gives words (`words.rs`), and a lane that holds

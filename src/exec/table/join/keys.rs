@@ -1,17 +1,17 @@
-//! \[DESIGN\] (RULES.md D368, D369, D1288) The hashes of a join's keys, of
-//! a batch's rows a vector at a time. A key's hash is of a word every two
-//! values a join matches share. A number's word is the number itself if
-//! it is a whole number 64 bits hold (`whole_word`), and else the bits of
-//! its nearest `f64`, -0 as 0. Two numbers match by their algebraic value
+//! \[DESIGN\] (RULES.md D368, D369, D1288) The hashes of a join's keys, of a
+//! batch's rows a vector at a time. A key's hash is of a word every two values
+//! a join matches share. A number's word is the number itself if it is a whole
+//! number 64 bits hold (`whole_word`), and else the bits of its nearest `f64`,
+//! -0 as 0. Two numbers match by their algebraic value
 //! (`value::compare_numbers`), so an exact number of any scale, a decimal
-//! floating-point number and an approximate one that match have one word,
-//! and whole numbers apart have words apart, where the nearest `f64` is
-//! one for 1,024 of them near 2^63. A character string's hash is of its
-//! text less its trailing spaces. A datetime's is of its instant, a truth
-//! value's of itself, and a null's, on a key whose nulls match, a
-//! constant. Any other value's is of its bucket's bytes (`value::key_bucket`). A row
-//! whose key has no bucket, a null on a key whose nulls match nothing, or
-//! a large object, matches no row and is marked a miss.
+//! floating-point number and an approximate one that match have one word, and
+//! whole numbers apart have words apart, where the nearest `f64` is one for
+//! 1,024 of them near 2^63. A character string's hash is of its text less its
+//! trailing spaces. A datetime's is of its instant, a truth value's of itself,
+//! and a null's, on a key whose nulls match, a constant. Any other value's is
+//! of its bucket's bytes (`value::key_bucket`). A row whose key has no bucket,
+//! a null on a key whose nulls match nothing, or a large object, matches no row
+//! and is marked a miss.
 //!
 //! A vector of integers is hashed without a value made: an integer of
 //! fewer than 51 bits is its `f64` exactly by adding it to 1.5 × 2^52 in
@@ -21,10 +21,10 @@
 //! of texts coded by a dictionary hashes each entry once.
 //!
 //! Words are mixed by the hash of the grouping's table (`table/hash.rs`),
-//! seeded at random as the database opens. A text is hashed by SipHash-1-3 keyed by
-//! that seed instead, once a table's probes found many rows of one hash
-//! and another key (RULES.md D369), as a text may be made to collide
-//! under the hash of words whatever the seed.
+//! seeded at random as the database opens. A text is hashed by SipHash-1-3
+//! keyed by that seed instead, once a table's probes found many rows of one
+//! hash and another key (RULES.md D369), as a text may be made to collide under
+//! the hash of words whatever the seed.
 
 use super::super::hash::{Seed, canonical};
 use super::direct::NULL_NUMBER;
@@ -131,10 +131,10 @@ impl KeyHashes {
 }
 
 /// \[DESIGN\] (RULES.md D1080) The hashes of the keys whose `numbers` were
-/// given as to a direct table (`Hashing::direct`), as a hashed table
-/// hashes them by `seed`. A number's word is hashed, and a null's is the hash of a
-/// null, so a build that asked its keys' numbers first, to see whether
-/// they are dense, hashes none of its vectors again.
+/// given as to a direct table (`Hashing::direct`), as a hashed table hashes
+/// them by `seed`. A number's word is hashed, and a null's is the hash of a
+/// null, so a build that asked its keys' numbers first, to see whether they are
+/// dense, hashes none of its vectors again.
 pub(in crate::exec) fn numbers_hashed(numbers: &[u64], seed: &Seed) -> Vec<u64> {
     numbers.iter().map(|&bits| if bits == NULL_NUMBER { seed.null() } else { seed.word(bits) }).collect()
 }

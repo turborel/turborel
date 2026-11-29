@@ -78,8 +78,8 @@ pub(super) struct Pass<'a> {
 }
 
 impl Pass<'_> {
-    /// The hash a sub-part's slots place `key`, of hash `hash`, by. That is `hash`,
-    /// or its keyed hash once the partition places by those.
+    /// The hash a sub-part's slots place `key`, of hash `hash`, by. That is
+    /// `hash`, or its keyed hash once the partition places by those.
     fn placed_by(&mut self, hash: u64, key: Key<'_>, width: usize) -> u64 {
         if !*self.keyed {
             return hash;

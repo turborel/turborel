@@ -17,13 +17,13 @@
 //! or one nested past `MAX_DEPTH`, is evaluated a row at a time
 //! (`rows.rs`).
 //!
-//! A batch whose evaluation would raise an error, or a warning, gives
-//! none. The caller evaluates that batch again a row at a time, in order,
-//! so the error raised is the first row's and the rows before it come
-//! first, as row by row (RULES.md D15). Integer arithmetic sets a flag of
-//! the batch on overflow or on a result past `NARROW_EXACT_PRECISION`
-//! digits. Any flag gives none, and the rows compute it in 128 bits.
-//! Nothing a vector path computes is seen but through its result, so evaluating a batch twice changes nothing.
+//! A batch whose evaluation would raise an error, or a warning, gives none. The
+//! caller evaluates that batch again a row at a time, in order, so the error
+//! raised is the first row's and the rows before it come first, as row by row
+//! (RULES.md D15). Integer arithmetic sets a flag of the batch on overflow or
+//! on a result past `NARROW_EXACT_PRECISION` digits. Any flag gives none, and
+//! the rows compute it in 128 bits. Nothing a vector path computes is seen but
+//! through its result, so evaluating a batch twice changes nothing.
 
 mod arith;
 mod calls;

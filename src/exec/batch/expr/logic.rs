@@ -9,10 +9,10 @@ use super::vector::{Vector, nulls as nulls_of, some};
 use crate::logical::Truth;
 use crate::storage::{Bools, Column, Mask};
 
-/// The truth values of each of `count` rows of `v`. Truth values are taken
-/// as they are, the bit of a null cleared, and a constant once. Other
-/// values are read as a row's evaluation reads a BOOLEAN value's truth, a null Unknown [ISO/IEC 9075-2:2023
-/// §4.6.1] (`Truth::of`).
+/// The truth values of each of `count` rows of `v`. Truth values are taken as
+/// they are, the bit of a null cleared, and a constant once. Other values are
+/// read as a row's evaluation reads a BOOLEAN value's truth, a null Unknown
+/// [ISO/IEC 9075-2:2023 §4.6.1] (`Truth::of`).
 pub(super) fn truths(v: Vector<'_>, count: usize) -> Bools {
     match v {
         Vector::Owned(Column::Bools(b)) => made(&b.bits, b.nulls),

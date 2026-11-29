@@ -1,12 +1,12 @@
-//! \[DESIGN\] (RULES.md D1438) A column of states fed runs of rows of one
-//! group each, a run a group and its rows from one place of a batch to
-//! another, as a grouping that looked each run up once gives them. Each
-//! run's count, or its sum and count, made over its rows in a register
-//! and taken into its group once, with no list of a group a row made
-//! first. It takes runs of COUNT, and of SUM and AVG of integers of one scale, as the
-//! column takes them row by row (`Typed::feed`). This is the run-length
-//! aggregation of Abadi, Madden and Ferreira (SIGMOD 2006): an operator
-//! given a run of equal values does its work once for the run.
+//! \[DESIGN\] (RULES.md D1438) A column of states fed runs of rows of one group
+//! each, a run a group and its rows from one place of a batch to another, as a
+//! grouping that looked each run up once gives them. Each run's count, or its
+//! sum and count, made over its rows in a register and taken into its group
+//! once, with no list of a group a row made first. It takes runs of COUNT, and
+//! of SUM and AVG of integers of one scale, as the column takes them row by row
+//! (`Typed::feed`). This is the run-length aggregation of Abadi, Madden and
+//! Ferreira (SIGMOD 2006): an operator given a run of equal values does its
+//! work once for the run.
 
 use super::super::super::narrow;
 use super::{Exact, Typed, add_count, null_at};

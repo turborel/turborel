@@ -12,15 +12,15 @@
 //! the order it would of one table. A row whose key matches nothing, a
 //! null's, is left out, as the table leaves it out.
 //!
-//! A part's rows are held in a list of its share of a pass's bytes and
-//! written to a spill area past it (`exec/held.rs`). The keys of every
-//! row are kept beside them, so the runtime filters the scans of the
-//! probing side are told are those of the whole operand, as of a table
-//! built whole (RULES.md D369). Once read, the parts are put in passes of
-//! no more than a pass's bytes each; a part past them is split by its
-//! cells, its hash's next bits. A build whose passes, or whose projected
-//! passes as its morsels are read, pass the most `cost/spill.rs` allows
-//! (`pass_limit`), or a cell past a pass's bytes, gives way, its lists dropped with the spill areas they hold.
+//! A part's rows are held in a list of its share of a pass's bytes and written
+//! to a spill area past it (`exec/held.rs`). The keys of every row are kept
+//! beside them, so the runtime filters the scans of the probing side are told
+//! are those of the whole operand, as of a table built whole (RULES.md D369).
+//! Once read, the parts are put in passes of no more than a pass's bytes each;
+//! a part past them is split by its cells, its hash's next bits. A build whose
+//! passes, or whose projected passes as its morsels are read, pass the most
+//! `cost/spill.rs` allows (`pass_limit`), or a cell past a pass's bytes, gives
+//! way, its lists dropped with the spill areas they hold.
 
 use std::sync::Arc;
 
@@ -110,10 +110,10 @@ impl PassMask {
     }
 }
 
-/// The probing rows a pass keeps. They are those whose keys, of the columns `left`,
-/// hashed as the built rows were, fall in its cells, and those of a key
-/// that matches nothing in the first pass alone, so a LEFT join or an
-/// antijoin gives each once.
+/// The probing rows a pass keeps. They are those whose keys, of the columns
+/// `left`, hashed as the built rows were, fall in its cells, and those of a key
+/// that matches nothing in the first pass alone, so a LEFT join or an antijoin
+/// gives each once.
 pub(in crate::exec::parallel) struct Keep {
     mask: PassMask,
     first: bool,
@@ -276,10 +276,10 @@ impl Spilling {
         Hashing { seed: &self.seed, keyed: self.keyed.unwrap_or(false), direct: false, kernels: None }
     }
 
-    /// Adds the rows of `batch`, charged `charged` to the grant, which it
-    /// gives back. It returns whether the build goes on, its keys within the grant
-    /// and its passes, as projected of `done` morsels of `count`, within
-    /// the most.
+    /// Adds the rows of `batch`, charged `charged` to the grant, which it gives
+    /// back. It returns whether the build goes on, its keys within the grant
+    /// and its passes, as projected of `done` morsels of `count`, within the
+    /// most.
     ///
     /// # Errors
     ///

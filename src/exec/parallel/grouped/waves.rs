@@ -97,9 +97,9 @@ const PROBE_EVERY: usize = 16;
 /// The parts of a ratio told in a thousand.
 const MILLE: usize = 1000;
 
-/// \[DESIGN\] (RULES.md D1260, D1325) What the morsels' tables tell. That is the groups a thousand rows
-/// looked up left in the table made last, none while no table is made yet. The workers count it, and no
-/// estimate enters it.
+/// \[DESIGN\] (RULES.md D1260, D1325) What the morsels' tables tell. That is
+/// the groups a thousand rows looked up left in the table made last, none while
+/// no table is made yet. The workers count it, and no estimate enters it.
 struct Reduction {
     left: AtomicUsize,
     /// The last morsel whose table reduced its rows, the first of none.
@@ -114,9 +114,10 @@ impl Reduction {
         Reduction { left: AtomicUsize::new(0), since: AtomicUsize::new(0), runs: AtomicBool::new(false) }
     }
 
-    /// Whether morsel `m` hands its rows on ungrouped, and then whether a run each, as the table made last
-    /// followed runs. It does if that table left more than `APART_PER_MILLE` groups a thousand rows looked
-    /// up and `m` is not one of those that probe.
+    /// Whether morsel `m` hands its rows on ungrouped, and then whether a run
+    /// each, as the table made last followed runs. It does if that table left
+    /// more than `APART_PER_MILLE` groups a thousand rows looked up and `m` is
+    /// not one of those that probe.
     fn apart(&self, m: usize) -> Option<bool> {
         // A probe at 16, 32, 64 and so on morsels past the last table that reduced, as only those are a power of two.
         let past = m.saturating_sub(self.since.load(Ordering::Relaxed));
@@ -165,9 +166,10 @@ impl Handed {
 /// longer lead only holds more.
 const LEAD_PER_THREAD: usize = 16;
 
-/// \[DESIGN\] (RULES.md D1247, D1260) Morsels a test names by their
-/// numbers, to be handed whole or to hand their rows on ungrouped,
-/// whatever their groups and the grouping's. A statement names none. Its morsels are handed as `waved_as` and `Reduction` say.
+/// \[DESIGN\] (RULES.md D1247, D1260) Morsels a test names by their numbers, to
+/// be handed whole or to hand their rows on ungrouped, whatever their groups
+/// and the grouping's. A statement names none. Its morsels are handed as
+/// `waved_as` and `Reduction` say.
 pub(super) type Forced = Option<fn(usize) -> bool>;
 
 /// How a grouping's waves are run. The default is as a statement runs
@@ -212,9 +214,9 @@ impl Default for How {
     }
 }
 
-/// A grouping's waves as its morsels come. They hold the partitions'
-/// groups frozen, the wave not yet merged, the table the statement's thread merges, and
-/// the bytes each holds of the grant.
+/// A grouping's waves as its morsels come. They hold the partitions' groups
+/// frozen, the wave not yet merged, the table the statement's thread merges,
+/// and the bytes each holds of the grant.
 struct Waves<'a> {
     grouping: &'a Arc<Grouping>,
     run: (&'a Db, TxId, usize),
@@ -539,14 +541,13 @@ impl Waves<'_> {
     }
 }
 
-/// Merges the morsels of `wave` into each partition's groups on up to
-/// `degree` threads, each frozen again, or written to `spilled` if the
-/// partitions are held there, a partition past `widen` groups wide
-/// (`wide.rs`). It returns the bytes the partitions held in memory hold,
-/// or none if one could not be written. The run leads its reader by `wide` partitions a
-/// thread (RULES.md D1282). A wave of texts is merged in two passes, its
-/// chunks shared and settled as `sharing` says (`shared.rs`, RULES.md
-/// D1411).
+/// Merges the morsels of `wave` into each partition's groups on up to `degree`
+/// threads, each frozen again, or written to `spilled` if the partitions are
+/// held there, a partition past `widen` groups wide (`wide.rs`). It returns the
+/// bytes the partitions held in memory hold, or none if one could not be
+/// written. The run leads its reader by `wide` partitions a thread (RULES.md
+/// D1282). A wave of texts is merged in two passes, its chunks shared and
+/// settled as `sharing` says (`shared.rs`, RULES.md D1411).
 ///
 /// # Errors
 ///

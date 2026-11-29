@@ -108,11 +108,11 @@ impl<T: Deref<Target = SharedTable>> Probing<T> {
         Ok(())
     }
 
-    /// Pairs left row `r`, the one it pairs now, with the built rows its
-    /// key matches, from the first it has not looked at, into `pairs`. It
-    /// returns whether it looked at them all, not stopped as `pairs` filled. A key
-    /// of one column of integers is compared in its units, and of a
-    /// direct table found by them (RULES.md D1083).
+    /// Pairs left row `r`, the one it pairs now, with the built rows its key
+    /// matches, from the first it has not looked at, into `pairs`. It returns
+    /// whether it looked at them all, not stopped as `pairs` filled. A key of
+    /// one column of integers is compared in its units, and of a direct table
+    /// found by them (RULES.md D1083).
     fn row_paired(&mut self, r: usize, pairs: &mut Pairs) -> Result<bool, SqlError> {
         let table = &*self.table;
         let units = table.unit_keys(&self.batch, &self.left);

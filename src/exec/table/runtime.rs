@@ -207,8 +207,8 @@ impl RuntimeFilter {
         self.bloom.is_some() || self.keys.is_some() || self.bitmap.is_some()
     }
 
-    /// Whether it still judges rows, as it does not once its first `TRIED` batches
-    /// kept more than `KEEP_MOST` tenths of theirs.
+    /// Whether it still judges rows. It stops once its first `TRIED`
+    /// batches kept more than `KEEP_MOST` tenths of theirs.
     pub(in crate::exec) fn judging(&self) -> bool {
         if self.batches.load(Ordering::Relaxed) < TRIED {
             return true;
@@ -217,11 +217,11 @@ impl RuntimeFilter {
         kept.saturating_mul(TENTHS) <= judged.saturating_mul(KEEP_MOST)
     }
 
-    /// The rows of `batch` at `rows`, or of all, whose key, of its column
-    /// at `at`, the filter may hold, in order. Of an exact key they are
-    /// those in its range, if `range` asks. Then, if `bloom` asks, those its bitmap
-    /// or key set holds, of a vector of exact numbers, else those its
-    /// Bloom filter holds.
+    /// The rows of `batch` at `rows`, or of all, whose key, of its column at
+    /// `at`, the filter may hold, in order. Of an exact key they are those in
+    /// its range, if `range` asks. Then, if `bloom` asks, those its bitmap or
+    /// key set holds, of a vector of exact numbers, else those its Bloom filter
+    /// holds.
     ///
     /// # Errors
     ///
@@ -329,9 +329,9 @@ fn at_scale(units: i64, from: u32, to: u32) -> Option<i64> {
 type KeySet = (Option<Vec<i64>>, Option<Vec<(i64, i64)>>);
 
 /// The distinct values of `ints` not null, ascending, if no more than
-/// `KEYSET_MAX`, and the spans a scan is told of them. Each is a span, or
-/// of more, they are the spans between the `SPANS - 1` widest gaps of more than one
-/// unit, none if there is no such gap (RULES.md D600).
+/// `KEYSET_MAX`, and the spans a scan is told of them. Each is a span, or of
+/// more, they are the spans between the `SPANS - 1` widest gaps of more than
+/// one unit, none if there is no such gap (RULES.md D600).
 fn keyset_of(ints: &crate::storage::Ints) -> KeySet {
     let mut keys: Vec<i64> = ints.units.iter().enumerate().filter(|&(r, _)| !ints.is_null(r)).map(|(_, &u)| u).collect();
     keys.sort_unstable();

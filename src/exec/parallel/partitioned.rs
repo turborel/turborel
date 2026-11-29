@@ -224,9 +224,9 @@ fn morsel_parts(pipeline: &Arc<Pipeline>, m: usize, (db, tx): (&Db, TxId), how: 
     Ok(tally.taken((parts, width)))
 }
 
-/// Runs the plan `each` makes of each partition's rows on a thread of up
-/// to `degree`, each in a share of `bytes`. It gives their rows, by partition, each
-/// partition's held in a list of its share of `bytes` that spills.
+/// Runs the plan `each` makes of each partition's rows on a thread of up to
+/// `degree`, each in a share of `bytes`. It gives their rows, by partition,
+/// each partition's held in a list of its share of `bytes` that spills.
 fn per_part(
     parts: Parts,
     (db, tx, degree): (&Db, TxId, usize),

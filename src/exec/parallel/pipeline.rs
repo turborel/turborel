@@ -173,9 +173,9 @@ impl Pipeline {
 }
 
 /// Adds to `out` the branch of a scan of `columns` of `table`, filtered by
-/// `cond` if given, its conjuncts the engine can judge told it, in morsels
-/// of about `rows` rows. It returns whether it could be split. A table of no storage
-/// of its own, as a view of the catalog's, is read alone.
+/// `cond` if given, its conjuncts the engine can judge told it, in morsels of
+/// about `rows` rows. It returns whether it could be split. A table of no
+/// storage of its own, as a view of the catalog's, is read alone.
 fn scan_branch(
     db: &State,
     (table, columns): (&QualifiedName, &[usize]),

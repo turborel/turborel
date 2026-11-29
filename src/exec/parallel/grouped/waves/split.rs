@@ -5,21 +5,20 @@
 //! share puts them all in one partition, and that partition's merge and
 //! second grouping ran on one thread while the others had none left.
 //!
-//! The groups the wave hands each partition and those it holds are
-//! counted first, no estimate. A partition that holds more than a
-//! thread's share of all of them, `degree` threads sharing them, is
-//! split into the fewest sub-parts, a power of two, of which each would
-//! hold no more than a share if spread evenly. A sub-part is named by
-//! bits of its groups' whole keys' hashes (`table/made/split.rs`), which
-//! the partition was not found by. So every group of the first falls in
-//! one sub-part, and each sub-part is a unit of work. Its groups are
-//! merged into a table of its own, then grouped again by the second. The second's tables of a partition's
-//! sub-parts are merged, a group's states added and its number the
-//! least, and finished as the partition's table would have been. This is
-//! the split of a skewed partition into smaller ones that the threads
-//! share, as DeWitt, Naughton, Schneider and Seshadri, "Practical Skew
-//! Handling in Parallel Joins" (VLDB 1992, section 3), assign a heavy
-//! key's tuples to several virtual processors.
+//! The groups the wave hands each partition and those it holds are counted
+//! first, no estimate. A partition that holds more than a thread's share of all
+//! of them, `degree` threads sharing them, is split into the fewest sub-parts,
+//! a power of two, of which each would hold no more than a share if spread
+//! evenly. A sub-part is named by bits of its groups' whole keys' hashes
+//! (`table/made/split.rs`), which the partition was not found by. So every
+//! group of the first falls in one sub-part, and each sub-part is a unit of
+//! work. Its groups are merged into a table of its own, then grouped again by
+//! the second. The second's tables of a partition's sub-parts are merged, a
+//! group's states added and its number the least, and finished as the
+//! partition's table would have been. This is the split of a skewed partition
+//! into smaller ones that the threads share, as DeWitt, Naughton, Schneider and
+//! Seshadri, "Practical Skew Handling in Parallel Joins" (VLDB 1992, section
+//! 3), assign a heavy key's tuples to several virtual processors.
 //!
 //! \[DESIGN\] (RULES.md D1435) A partition is split where it holds more
 //! than a part of a share, `PIECES` parts to a share, and the units are

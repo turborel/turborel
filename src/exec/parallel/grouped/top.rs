@@ -26,17 +26,17 @@
 //! value of them is kept. A key that names a grouping column sorts every
 //! column of the groups.
 //!
-//! \[DESIGN\] (RULES.md D1281) Of a pair of groupings run as one part
-//! (RULES.md D1113), the rows asked are the second's groups. A partition's
-//! thread makes the second's table of its groups of the first (RULES.md
-//! D1123) and takes its first rows from that table, as it does from the
-//! table of a grouping alone (`of_part`). A group of the second is
-//! numbered by its first group of the first, the first row of its own,
-//! and lies in one partition whole, so the number as the last key orders
-//! any two of them as the plan run alone gives them. It does so where
-//! each partition makes the second in a table and the second crosses no
-//! partition (`fits`). A partition whose groups of the first are not in
-//! the order of their first rows makes the second's of rows, and keeps the first of those under the same keys (`of_groups`).
+//! \[DESIGN\] (RULES.md D1281) Of a pair of groupings run as one part (RULES.md
+//! D1113), the rows asked are the second's groups. A partition's thread makes
+//! the second's table of its groups of the first (RULES.md D1123) and takes its
+//! first rows from that table, as it does from the table of a grouping alone
+//! (`of_part`). A group of the second is numbered by its first group of the
+//! first, the first row of its own, and lies in one partition whole, so the
+//! number as the last key orders any two of them as the plan run alone gives
+//! them. It does so where each partition makes the second in a table and the
+//! second crosses no partition (`fits`). A partition whose groups of the first
+//! are not in the order of their first rows makes the second's of rows, and
+//! keeps the first of those under the same keys (`of_groups`).
 //!
 //! \[EXTENSION\] (RULES.md D378, D1254) An analyzed plan counts the
 //! projection and the grouping, and the first rows are taken under those
@@ -375,12 +375,11 @@ impl Top {
     }
 }
 
-/// Whether `grouping` gives the first rows asked of it from its tables.
-/// It does if its groups are made by batch, so every partition is finished through
-/// its table, and each group's row is a table's own, with no HAVING
-/// condition over it. Of a pair the table is the second grouping's, where
-/// each partition makes one of its own groups whole (RULES.md D1281,
-/// `Outer::in_tables`).
+/// Whether `grouping` gives the first rows asked of it from its tables. It does
+/// if its groups are made by batch, so every partition is finished through its
+/// table, and each group's row is a table's own, with no HAVING condition over
+/// it. Of a pair the table is the second grouping's, where each partition makes
+/// one of its own groups whole (RULES.md D1281, `Outer::in_tables`).
 pub(super) fn fits(grouping: &Grouping) -> bool {
     let plain = grouping.having.is_none() && grouping.outer.as_ref().is_none_or(Outer::in_tables);
     grouping.read.is_some() && plain && !grouping.distinct && !grouping.spec.groups.is_empty()

@@ -73,8 +73,8 @@ impl Typed {
     }
 
     /// Merges each group at `places` of `other` into the group of `groups`
-    /// beside it, if both are of one kind and scale. It returns whether they were,
-    /// nothing merged if not.
+    /// beside it, if both are of one kind and scale. It returns whether they
+    /// were, nothing merged if not.
     ///
     /// # Errors
     ///

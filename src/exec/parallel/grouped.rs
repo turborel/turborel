@@ -314,8 +314,8 @@ pub(in crate::exec) fn grouped_batches(
     runs::batches((done.runs, done.given), (columns, ordered), &done.limit).map(Held::Kept)
 }
 
-/// A grouping's partitions finished. It holds the grouping, each
-/// partition's groups, those read back from the spill, and the grant that holds them.
+/// A grouping's partitions finished. It holds the grouping, each partition's
+/// groups, those read back from the spill, and the grant that holds them.
 struct Finished {
     grouping: Arc<Grouping>,
     runs: Vec<Run>,
@@ -443,8 +443,8 @@ fn handed(parts: Vec<(usize, Vec<Piece>)>, chunks: &mut [Chunks], limit: &Limit)
     true
 }
 
-/// The bytes `made`, a morsel's pieces of one partition, hold. They are
-/// counted by the worker that made them, so the statement's thread only adds them up.
+/// The bytes `made`, a morsel's pieces of one partition, hold. They are counted
+/// by the worker that made them, so the statement's thread only adds them up.
 fn pieces_bytes(made: &[Piece]) -> usize {
     made.iter()
         .map(|p| {

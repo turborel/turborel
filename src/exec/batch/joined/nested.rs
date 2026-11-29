@@ -1,13 +1,13 @@
-//! \[DESIGN\] The product of two streams [X3.135-1986 §5.20 GR2b] by
-//! batches (RULES.md D31). Its right operand is read first and held as
-//! vectors while it fits the work area (`held.rs`), else as the row path
-//! holds it, in a run of the spill area (`exec/join/rescan.rs`). Each of
-//! the left operand's batches is paired with it, its rows joined with every right row,
-//! a batch of the pairs made at a time. Held in memory, each left row is
-//! paired with the right's rows in turn, as the row path pairs them, the
-//! right's columns gathered of its vectors. In a run, the run is read once for each left batch, each right row paired with every row
-//! of the batch, where no order of the left's is asked for (`in_order`),
-//! else once for each left row.
+//! \[DESIGN\] The product of two streams [X3.135-1986 §5.20 GR2b] by batches
+//! (RULES.md D31). Its right operand is read first and held as vectors while it
+//! fits the work area (`held.rs`), else as the row path holds it, in a run of
+//! the spill area (`exec/join/rescan.rs`). Each of the left operand's batches
+//! is paired with it, its rows joined with every right row, a batch of the
+//! pairs made at a time. Held in memory, each left row is paired with the
+//! right's rows in turn, as the row path pairs them, the right's columns
+//! gathered of its vectors. In a run, the run is read once for each left batch,
+//! each right row paired with every row of the batch, where no order of the
+//! left's is asked for (`in_order`), else once for each left row.
 
 use std::sync::Arc;
 

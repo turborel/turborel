@@ -1,10 +1,10 @@
-//! \[DESIGN\] A semi join or an antijoin of streams, hashed (RULES.md
-//! D540). The right operand is read first and held as vectors within the
-//! work area, or past it in a table of the spill area (`held.rs`). Each
-//! left batch's rows are looked up among its rows by their keys until one matches,
-//! the condition beyond the keys judged of the pair as a LEFT join's is
-//! (`probe.rs`). A left batch is given on, those of its rows kept, or of an
-//! antijoin those not, selected, so no value is copied.
+//! \[DESIGN\] A semi join or an antijoin of streams, hashed (RULES.md D540).
+//! The right operand is read first and held as vectors within the work area, or
+//! past it in a table of the spill area (`held.rs`). Each left batch's rows are
+//! looked up among its rows by their keys until one matches, the condition
+//! beyond the keys judged of the pair as a LEFT join's is (`probe.rs`). A left
+//! batch is given on, those of its rows kept, or of an antijoin those not,
+//! selected, so no value is copied.
 //!
 //! A semi join keeps only left rows whose keys the right holds, so, as an
 //! inner join, it hands the left's scan a runtime filter of each key

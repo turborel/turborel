@@ -142,8 +142,8 @@ pub(super) fn exprs_raise(exprs: &[Expr], input: &Plan, db: &State) -> bool {
     exprs.iter().any(|e| e.can_raise() && can_raise_typed(e, &|c| column_type(input, c, db)))
 }
 
-/// Whether the set function `a`, over the rows of `input`, raises nothing
-/// of its own whatever rows it is given. Those are COUNT, MIN and MAX, and SUM and
+/// Whether the set function `a`, over the rows of `input`, raises nothing of
+/// its own whatever rows it is given. Those are COUNT, MIN and MAX, and SUM and
 /// AVG of exact values whose sum the declared types keep within an exact
 /// number's digits (RULES.md D1060).
 pub(super) fn quiet(a: &AggCall, input: &Plan, db: &State) -> bool {

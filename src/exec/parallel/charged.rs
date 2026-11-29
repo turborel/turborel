@@ -109,14 +109,14 @@ impl Tally {
         Arc::new(Tally { limit: limit.clone(), ahead: ahead.cloned(), taken, rows, past })
     }
 
-    /// Charges `bytes` more, and returns whether the grant holds them. Once it does
-    /// not, the morsel is past it.
+    /// Charges `bytes` more, and returns whether the grant holds them. Once it
+    /// does not, the morsel is past it.
     pub(super) fn add(&self, bytes: usize) -> bool {
         self.added(bytes, 0)
     }
 
-    /// Charges `bytes` and `rows` more, and returns whether the grant holds the bytes
-    /// and the rows ahead of the reader the rows. Once they do not, the
+    /// Charges `bytes` and `rows` more, and returns whether the grant holds the
+    /// bytes and the rows ahead of the reader the rows. Once they do not, the
     /// morsel is past them.
     fn added(&self, bytes: usize, rows: usize) -> bool {
         if let Some(ahead) = &self.ahead {
@@ -180,10 +180,10 @@ impl Tally {
 /// at the grant shared by every thread once a batch, not once a row.
 const CHARGED_ROWS: usize = crate::storage::BATCH_ROWS;
 
-/// Items of `inner` charged to a tally, every `every` of them at once,
-/// their bytes as `bytes` counts them and their rows as `rows` does, and
-/// what is left once they end. They end after the item of the first charge the grant does not hold,
-/// which the tally then says (`Tally::past`).
+/// Items of `inner` charged to a tally, every `every` of them at once, their
+/// bytes as `bytes` counts them and their rows as `rows` does, and what is left
+/// once they end. They end after the item of the first charge the grant does
+/// not hold, which the tally then says (`Tally::past`).
 struct Charged<T> {
     inner: Box<dyn Iterator<Item = Result<T>> + Send>,
     tally: Arc<Tally>,
@@ -415,7 +415,8 @@ impl<T: Send + 'static> Iterator for Flow<T> {
             match item {
                 Some(Ok(item)) => return Some(Ok(item)),
                 Some(Err(e)) => {
-                    // A failed morsel ends its run, so a cursor cut short stays failed.
+                    // A failed morsel ends its run, so a cursor cut short stays
+                    // failed.
                     self.ended = true;
                     return Some(Err(e));
                 }

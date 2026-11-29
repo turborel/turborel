@@ -1,12 +1,12 @@
-//! \[DESIGN\] (RULES.md D389) A pipeline run in parallel read by batch by
-//! an operator that is not one, as an outer join's operand. Its morsels
-//! are taken through its steps by batch on up to the degree's threads, as a
-//! part's rows are (`parallel.rs`), and their batches given in the order
-//! of their morsels, each morsel's in order, so the operator reads them
-//! as it would the stream's run alone, each morsel's gathered within the
-//! part's grant, or read by the operator as it is given if it outgrows it
-//! (`parallel/charged.rs`, RULES.md D1150). The operator then reads the part
-//! by batch, not a row at a time, as it reads the plan alone. A pipeline whose morsels are not read by batch
+//! \[DESIGN\] (RULES.md D389) A pipeline run in parallel read by batch by an
+//! operator that is not one, as an outer join's operand. Its morsels are taken
+//! through its steps by batch on up to the degree's threads, as a part's rows
+//! are (`parallel.rs`), and their batches given in the order of their morsels,
+//! each morsel's in order, so the operator reads them as it would the stream's
+//! run alone, each morsel's gathered within the part's grant, or read by the
+//! operator as it is given if it outgrows it (`parallel/charged.rs`, RULES.md
+//! D1150). The operator then reads the part by batch, not a row at a time, as
+//! it reads the plan alone. A pipeline whose morsels are not read by batch
 //! gives way to its plan alone.
 
 use std::sync::Arc;

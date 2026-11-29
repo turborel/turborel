@@ -170,13 +170,13 @@ impl Outer {
         }
     }
 
-    /// \[DESIGN\] (RULES.md D1123) Whether it groups `first`, a
-    /// partition's groups of the first grouping, in the executor's table
-    /// (`regrouped_table`). It does if it reads them as a batch, and they
-    /// are in the order of their first rows, the order its set functions take them
-    /// in. Of a pair with a side it always does, as the first's groups
-    /// hold no part a row could give, and puts them in that order itself
-    /// (RULES.md D1324).
+    /// \[DESIGN\] (RULES.md D1123) Whether it groups `first`, a partition's
+    /// groups of the first grouping, in the executor's table
+    /// (`regrouped_table`). It does if it reads them as a batch, and they are
+    /// in the order of their first rows, the order its set functions take them
+    /// in. Of a pair with a side it always does, as the first's groups hold no
+    /// part a row could give, and puts them in that order itself (RULES.md
+    /// D1324).
     pub(super) fn tabled(&self, first: &GroupTable) -> bool {
         self.read.is_some() && (self.side.is_some() || first.in_order())
     }
@@ -190,13 +190,13 @@ impl Outer {
         self.read.is_some() && self.crossing.is_none()
     }
 
-    /// \[DESIGN\] (RULES.md D1326) Whether a partition's groups of the
-    /// first may be grouped again a sub-part at a time, the second's
-    /// tables of the sub-parts then merged. It may if it reads them as a
-    /// batch in a table, crosses no partition, and its set functions merged in any
-    /// order give what merging them in their rows' order gives, each that
-    /// merges a part of `firsts`, the first's set functions beside its
-    /// `width` keys, judged by that part.
+    /// \[DESIGN\] (RULES.md D1326) Whether a partition's groups of the first
+    /// may be grouped again a sub-part at a time, the second's tables of the
+    /// sub-parts then merged. It may if it reads them as a batch in a table,
+    /// crosses no partition, and its set functions merged in any order give
+    /// what merging them in their rows' order gives, each that merges a part of
+    /// `firsts`, the first's set functions beside its `width` keys, judged by
+    /// that part.
     pub(super) fn splits(&self, firsts: &[AggCall], width: usize) -> bool {
         let Some(read) = self.read.as_ref().filter(|_| self.in_tables()) else { return false };
         let sided = self.side.as_ref().map_or(&[][..], Side::from);

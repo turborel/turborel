@@ -1,23 +1,22 @@
-//! \[DESIGN\] Groups made by batch (RULES.md D31, D38, D356). They are held
-//! in the work area in the executor's table (`exec/table.rs`), in the
-//! order their first rows came, each its grouping values and its set
-//! functions. Each batch's keys are hashed a vector at a time, and each
-//! row's group is found or made by its key in the vectors, no key copied
-//! unless its group is new. Each set function's states are fed the
-//! batch's rows in one loop, or each group's rows are gathered in order
-//! and fed to its accumulator a vector at a time. Past the work area, the
-//! rows of the groups not held are written by batch. Of each batch, those
-//! of each partition are one record, of their vectors (`spilled.rs`). Each partition
-//! is grouped again the same way. Of one that outgrows the work area
-//! again, once the groups held first fill it, if every set function can
-//! write its state (`Accumulator::write_state`) and they took enough rows
-//! each (`PARTIAL_GAIN`), the later half of them is written as pieces, a
-//! piece a group's first row's number, grouping values and states, and
-//! their room holds groups partly made of the rows past those held,
-//! written as pieces once it is full. None is made partly once those took
-//! too few rows each. Pieces are merged in the order they were written
-//! (`Accumulator::merge`), so each set function takes its values in the
-//! order it would without them.
+//! \[DESIGN\] Groups made by batch (RULES.md D31, D38, D356). They are held in
+//! the work area in the executor's table (`exec/table.rs`), in the order their
+//! first rows came, each its grouping values and its set functions. Each
+//! batch's keys are hashed a vector at a time, and each row's group is found or
+//! made by its key in the vectors, no key copied unless its group is new. Each
+//! set function's states are fed the batch's rows in one loop, or each group's
+//! rows are gathered in order and fed to its accumulator a vector at a time.
+//! Past the work area, the rows of the groups not held are written by batch. Of
+//! each batch, those of each partition are one record, of their vectors
+//! (`spilled.rs`). Each partition is grouped again the same way. Of one that
+//! outgrows the work area again, once the groups held first fill it, if every
+//! set function can write its state (`Accumulator::write_state`) and they took
+//! enough rows each (`PARTIAL_GAIN`), the later half of them is written as
+//! pieces, a piece a group's first row's number, grouping values and states,
+//! and their room holds groups partly made of the rows past those held, written
+//! as pieces once it is full. None is made partly once those took too few rows
+//! each. Pieces are merged in the order they were written
+//! (`Accumulator::merge`), so each set function takes its values in the order
+//! it would without them.
 
 mod alike;
 mod coded;

@@ -110,12 +110,12 @@ fn said(read: VettedBatches, said: &Arc<Said>) -> Batches {
     }))
 }
 
-/// The batches of a scan of `what`, columns of `storage` and the
-/// conjuncts it is told, the columns `deferred` leaves unread late and
-/// those it reads for their lengths alone measured (RULES.md D361,
-/// D1267). For a filter whose conjuncts it was told, which hears `to`,
-/// each batch comes with what the scan judged of it
-/// (`TableStorage::scan_vetted`). For any other reader, every row of each kept and nothing heard.
+/// The batches of a scan of `what`, columns of `storage` and the conjuncts it
+/// is told, the columns `deferred` leaves unread late and those it reads for
+/// their lengths alone measured (RULES.md D361, D1267). For a filter whose
+/// conjuncts it was told, which hears `to`, each batch comes with what the scan
+/// judged of it (`TableStorage::scan_vetted`). For any other reader, every row
+/// of each kept and nothing heard.
 pub(super) fn scanned(
     storage: Arc<dyn TableStorage>,
     tx: TxId,

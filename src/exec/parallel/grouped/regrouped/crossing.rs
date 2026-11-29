@@ -1,14 +1,14 @@
-//! \[DESIGN\] (RULES.md D1133, D1228) What a second grouping that crosses
-//! the first's partitions keeps of them. Each partition's thread gives its
-//! groups of the second, each with its first and its states written, and
-//! they are held, charged to a work grant of the second grouping's own,
-//! for the statement's thread to merge. Once they pass the grant, those
-//! held and every partition's after go to the spill instead, each to one
-//! of `probe::PARTS` runs by the hash of its key, so the groups of one key share a
-//! run. At the end each run is read back and merged alone, its groups
-//! finished, kept as the HAVING condition keeps them, and written to a run
-//! of their own in the order of their firsts, which the statement's
-//! thread merges as it reads them (`grouped.rs`, `Ordered`).
+//! \[DESIGN\] (RULES.md D1133, D1228) What a second grouping that crosses the
+//! first's partitions keeps of them. Each partition's thread gives its groups
+//! of the second, each with its first and its states written, and they are
+//! held, charged to a work grant of the second grouping's own, for the
+//! statement's thread to merge. Once they pass the grant, those held and every
+//! partition's after go to the spill instead, each to one of `probe::PARTS`
+//! runs by the hash of its key, so the groups of one key share a run. At the
+//! end each run is read back and merged alone, its groups finished, kept as the
+//! HAVING condition keeps them, and written to a run of their own in the order
+//! of their firsts, which the statement's thread merges as it reads them
+//! (`grouped.rs`, `Ordered`).
 
 use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;
@@ -33,8 +33,8 @@ use crate::value::{Binary, Value};
 /// each set function's state written.
 pub(super) type Written = (u64, Row, Vec<Vec<u8>>);
 
-/// The groups of the second grouping merged. They are those held in
-/// memory, in the order of their firsts, and runs of them read back from the spill.
+/// The groups of the second grouping merged. They are those held in memory, in
+/// the order of their firsts, and runs of them read back from the spill.
 pub(super) type Merged = (Vec<Vec<(u64, Row)>>, Vec<Given>);
 
 /// A second grouping crossing the first's partitions. It holds the

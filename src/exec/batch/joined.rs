@@ -300,10 +300,10 @@ fn outer_batches(plan: Plan, db: &Db, tx: TxId) -> Result<Batches> {
     outer::joined(Joining { kind, keys, cond, own, widths }, (*left, *right), db, tx)
 }
 
-/// The rows of `plan`, a subtree that gives batches. They are made of
-/// them, each of its width, its columns the batches do not hold null, if
-/// every table it reads reads by batch. Else they are read row by row, as a table that makes each
-/// row of a batch gives them as fast so.
+/// The rows of `plan`, a subtree that gives batches. They are made of them,
+/// each of its width, its columns the batches do not hold null, if every table
+/// it reads reads by batch. Else they are read row by row, as a table that
+/// makes each row of a batch gives them as fast so.
 fn operand_rows(plan: Plan, db: &Db, tx: TxId) -> RowIter {
     if !stream::reads_by_batch(&plan, db) {
         return execute(plan, db, tx);
@@ -391,13 +391,13 @@ pub(super) fn ordered(plan: &Plan) -> bool {
     in_order(plan)
 }
 
-/// Whether the rows of `plan`, a subtree that gives batches, are asked for
-/// in an order, as the planner relies on (`physical.rs`) where a batch
-/// comes in none (RULES.md D31). A scan's are in its table's
-/// (`TableStorage::scan_ordered`), and a join's and a semi join's in its
-/// left operand's. A plan that gives no batches is taken to be, so its order is kept, as are an
-/// index scan's and an index or merge join's, which a stream gathers
-/// (`told.rs`). A grouping by hash gives its groups in none, and so
+/// Whether the rows of `plan`, a subtree that gives batches, are asked for in
+/// an order, as the planner relies on (`physical.rs`) where a batch comes in
+/// none (RULES.md D31). A scan's are in its table's
+/// (`TableStorage::scan_ordered`), and a join's and a semi join's in its left
+/// operand's. A plan that gives no batches is taken to be, so its order is
+/// kept, as are an index scan's and an index or merge join's, which a stream
+/// gathers (`told.rs`). A grouping by hash gives its groups in none, and so
 /// does a DISTINCT by hash.
 fn in_order(plan: &Plan) -> bool {
     match plan {

@@ -243,7 +243,8 @@ impl Iterator for Streamed {
                 Ok(Some(rows)) => self.rows = rows.into_iter(),
                 Ok(None) => return None,
                 Err(e) => {
-                    // A failed morsel ends its run, so a cursor cut short stays failed.
+                    // A failed morsel ends its run, so a cursor cut short stays
+                    // failed.
                     self.ended = true;
                     return Some(Err(e));
                 }
@@ -259,13 +260,13 @@ mod tests {
     use crate::db::Database;
     use crate::exec::Db;
 
-    /// Verifies: [DESIGN] RULES.md D1155: whether a part will pass its
+    /// Verifies: [DESIGN] RULES.md D1155 whether a part will pass its
     /// grant is told by the morsels its reader has taken. Morsels gathered
     /// ahead of it, all charged, do not count as the first read one's,
     /// while the read ones, of which the rest would pass the grant, do.
     ///
-    /// Decision: the morsels read would fit, or not; others are held, or
-    /// not.
+    /// Decision: the morsels read would fit, or not, and others are held,
+    /// or not.
     #[test]
     fn a_part_is_on_course_by_the_morsels_read() {
         let db = Database::new();

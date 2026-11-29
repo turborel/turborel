@@ -27,8 +27,8 @@ use crate::exec::batch::{
 use crate::exec::{RowIter, broken};
 use crate::txn::TxId;
 
-/// How a pipeline's morsels are read by batch. It holds each branch's
-/// steps over its batches, and the columns of the rows the batches of every branch
+/// How a pipeline's morsels are read by batch. It holds each branch's steps
+/// over its batches, and the columns of the rows the batches of every branch
 /// hold at its end, and the width of those rows.
 pub(super) struct ByBatch {
     steps: Vec<Vec<Shaped>>,

@@ -215,8 +215,8 @@ impl JoinTable {
         usize::try_from(h.checked_shr(self.shift).unwrap_or(0)).unwrap_or(0)
     }
 
-    /// The numbers of the rows whose hash is `h`, in the order they were
-    /// built. They are those its key may match, compared then (`keys_equal`). Of a
+    /// The numbers of the rows whose hash is `h`, in the order they were built.
+    /// They are those its key may match, compared then (`keys_equal`). Of a
     /// direct table, `h` the number of the key (RULES.md D601).
     pub(in crate::exec) fn candidates(&self, h: u64) -> Candidates<'_> {
         if let Some(dense) = &self.dense {

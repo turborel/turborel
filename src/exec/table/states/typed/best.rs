@@ -208,10 +208,10 @@ impl Best {
         eliminated(any, runner);
     }
 
-    /// Feeds each group of `groups` the value `value` gives at the place
-    /// of `places` beside it, a null eliminated heard by `runner`. It returns whether
-    /// it could, false, fed nothing, if any is neither a character string
-    /// nor a null.
+    /// Feeds each group of `groups` the value `value` gives at the place of
+    /// `places` beside it, a null eliminated heard by `runner`. It returns
+    /// whether it could, false, fed nothing, if any is neither a character
+    /// string nor a null.
     fn feed_values<'v>(&mut self, value: impl Fn(usize) -> &'v Value, (places, groups): (&[u32], &[u32]), runner: &Runner) -> bool {
         let fits = |v: &Value| v.is_null() || matches!(v, Value::Char(_));
         if !places.iter().all(|&at| fits(value(index(at)))) {

@@ -1,12 +1,12 @@
-//! \[DESIGN\] (RULES.md D1186) The states of a part of a set function
-//! (D341) kept in a column. A grouping whose groups are the parts of
-//! another, as the first of the two DISTINCT_AGGREGATES makes, computes
-//! PARTIAL of each set function. A part of COUNT, SUM, AVG, MAX or MIN is
-//! kept as that function's column of states is (`typed.rs`). It is fed,
-//! grown, merged, written and sent to another thread as the function's
-//! own, as a part's state is its function's. Only what a group gives
-//! differs. It gives the part, its state after the tag of one, or its result where it writes no
-//! state, the bytes the part's accumulator gives (`functions::part_value`).
+//! \[DESIGN\] (RULES.md D1186) The states of a part of a set function (D341)
+//! kept in a column. A grouping whose groups are the parts of another, as the
+//! first of the two DISTINCT_AGGREGATES makes, computes PARTIAL of each set
+//! function. A part of COUNT, SUM, AVG, MAX or MIN is kept as that function's
+//! column of states is (`typed.rs`). It is fed, grown, merged, written and sent
+//! to another thread as the function's own, as a part's state is its
+//! function's. Only what a group gives differs. It gives the part, its state
+//! after the tag of one, or its result where it writes no state, the bytes the
+//! part's accumulator gives (`functions::part_value`).
 //!
 //! \[DESIGN\] (RULES.md D1280) The second grouping of the two takes a
 //! part's column as the column it is. It keeps the function's states in a

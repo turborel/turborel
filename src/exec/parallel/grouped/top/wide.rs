@@ -89,13 +89,12 @@ fn lying_batch(lying: &[Lying], span: Span, (sorted_by, aggs): (&[usize], &[AggC
     Ok(Some((Batch { columns, rows }, kept)))
 }
 
-/// The batch a sort by the set functions at `sorted_by` reads of `own`,
-/// a sub-part's table of its own. It holds those functions' results,
-/// each group's first row's number, and its number among the partition's groups read
-/// so, from `base` on. Every other set function is finished of each
-/// group for the error it may raise, no value kept. The batch is given
-/// with the rows `judge` keeps of it, and none is given if it keeps
-/// none.
+/// The batch a sort by the set functions at `sorted_by` reads of `own`, a
+/// sub-part's table of its own. It holds those functions' results, each group's
+/// first row's number, and its number among the partition's groups read so,
+/// from `base` on. Every other set function is finished of each group for the
+/// error it may raise, no value kept. The batch is given with the rows `judge`
+/// keeps of it, and none is given if it keeps none.
 fn own_batch(own: &GroupTable, sorted_by: &[usize], base: usize, judge: &Judge) -> Result<Option<Kept>> {
     let mut columns = sorted_by.iter().map(|&agg| own.results_of(agg)).collect::<Result<Vec<Column>>>()?;
     own.checked_but(sorted_by)?;

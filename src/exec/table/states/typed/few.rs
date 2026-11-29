@@ -66,10 +66,10 @@ impl Summing for i128 {
     }
 }
 
-/// Adds to `totals` and `counts`, a group each, the integers of `rows`,
-/// by lanes. It returns whether a total overflowed 128 bits, or none,
-/// nothing added, of more than `FEW` groups. Narrow totals whose batch leaves 64 bits are
-/// widened and fed it again (RULES.md D1308).
+/// Adds to `totals` and `counts`, a group each, the integers of `rows`, by
+/// lanes. It returns whether a total overflowed 128 bits, or none, nothing
+/// added, of more than `FEW` groups. Narrow totals whose batch leaves 64 bits
+/// are widened and fed it again (RULES.md D1308).
 pub(super) fn summed(totals: &mut Totals, counts: &mut [i64], rows: Rows<'_>) -> Option<bool> {
     if totals.len() > FEW || counts.len() != totals.len() {
         return None;

@@ -1,17 +1,16 @@
-//! \[DESIGN\] (RULES.md D1127) A filter's scalar subqueries that read
-//! nothing of its rows, made constants as its first row is judged. Such a
-//! subquery has one value for the statement [ISO/IEC 9075:1992 §7.11
-//! GR1], which its runner keeps, yet the condition holding it was judged
-//! a row at a time, as no vector holds a subquery. A filter evaluates
-//! both operands of every AND and OR of each row it judges (RULES.md
-//! D15), so its first row runs each subquery that is an operand of a
-//! comparison, of IS NULL or of IS DISTINCT FROM, or of arithmetic, a
-//! monadic minus or a cast under one. Running them as that row is judged,
-//! and judging every row with their values in their places, gives each
-//! row the truth it had and the statement the errors it had. A filter
-//! that judges no row runs none. One whose subquery raises an error is
-//! judged a row at a time, so its first row raises what it would. A subquery under CASE, a function or another predicate is
-//! left, as a row may not reach it.
+//! \[DESIGN\] (RULES.md D1127) A filter's scalar subqueries that read nothing
+//! of its rows, made constants as its first row is judged. Such a subquery has
+//! one value for the statement [ISO/IEC 9075:1992 §7.11 GR1], which its runner
+//! keeps, yet the condition holding it was judged a row at a time, as no vector
+//! holds a subquery. A filter evaluates both operands of every AND and OR of
+//! each row it judges (RULES.md D15), so its first row runs each subquery that
+//! is an operand of a comparison, of IS NULL or of IS DISTINCT FROM, or of
+//! arithmetic, a monadic minus or a cast under one. Running them as that row is
+//! judged, and judging every row with their values in their places, gives each
+//! row the truth it had and the statement the errors it had. A filter that
+//! judges no row runs none. One whose subquery raises an error is judged a row
+//! at a time, so its first row raises what it would. A subquery under CASE, a
+//! function or another predicate is left, as a row may not reach it.
 
 use crate::error::Result;
 use crate::exec::{Runner, eval};

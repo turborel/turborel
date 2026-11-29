@@ -1,11 +1,11 @@
 //! \[DESIGN\] Approximate arithmetic over vectors (RULES.md D362). An
-//! approximate operand and a number give an approximate number
-//! [X3.135-1986 §5.9 SR5]. Each exact operand is made its nearest `f64` as a row's evaluation makes
-//! it (`Decimal::to_f64`), then added, subtracted, multiplied or divided
-//! in `f64` as `value::arith` does. A divisor of 0, or a result not
+//! approximate operand and a number give an approximate number [X3.135-1986
+//! §5.9 SR5]. Each exact operand is made its nearest `f64` as a row's
+//! evaluation makes it (`Decimal::to_f64`), then added, subtracted, multiplied
+//! or divided in `f64` as `value::arith` does. A divisor of 0, or a result not
 //! finite, which a row's evaluation raises as an error of the range of
-//! approximate numbers [GR5], sets a flag of the batch, of a row not null,
-//! and gives none.
+//! approximate numbers [GR5], sets a flag of the batch, of a row not null, and
+//! gives none.
 
 use super::ints::{Exact, exact};
 use super::vector::{Vector, either};

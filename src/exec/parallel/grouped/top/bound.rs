@@ -1,15 +1,15 @@
-//! \[DESIGN\] (RULES.md D1338) The bound the partitions of a grouping
-//! share of a sort's first rows picked by set functions (RULES.md
-//! D1256). Each partition's thread sorts its own groups' results for
-//! their first rows. The partitions share one bound of the sort's first key, the bound the morsels of a
-//! sort run in parallel share (RULES.md D1241). Each partition's sort
-//! offers it the first keys of the rows it holds and raises it once it
-//! holds as many as are asked, and each batch of results a partition
-//! makes is judged against it before the sort is given it, as a scan
-//! judges its rows. A group whose result is past the bound is past the
-//! greatest of as many rows as are asked, whichever partitions hold
-//! them, and is left out with no key written. One equal to it is kept,
-//! as the sort's other keys and the first rows' numbers decide of it.
+//! \[DESIGN\] (RULES.md D1338) The bound the partitions of a grouping share of
+//! a sort's first rows picked by set functions (RULES.md D1256). Each
+//! partition's thread sorts its own groups' results for their first rows. The
+//! partitions share one bound of the sort's first key, the bound the morsels of
+//! a sort run in parallel share (RULES.md D1241). Each partition's sort offers
+//! it the first keys of the rows it holds and raises it once it holds as many
+//! as are asked, and each batch of results a partition makes is judged against
+//! it before the sort is given it, as a scan judges its rows. A group whose
+//! result is past the bound is past the greatest of as many rows as are asked,
+//! whichever partitions hold them, and is left out with no key written. One
+//! equal to it is kept, as the sort's other keys and the first rows' numbers
+//! decide of it.
 //!
 //! The bound only narrows, and a batch judged by a bound read before
 //! another partition narrowed it only keeps more, so the rows the
@@ -27,13 +27,12 @@ use crate::logical::{Most, SortKey};
 use crate::storage::bound::{Bound, rescaled_bound};
 use crate::storage::{BATCH_ROWS, Column, Condition, Conjunct, Sel, Threshold};
 
-/// \[DESIGN\] (RULES.md D1338, D1365) The bound of the first of `keys`,
-/// a sort's own, that the partitions share of its first `most` rows,
-/// not yet set. There is one of a key whose nulls sort last, as a bound says nothing
-/// of nulls, or of a key `never_null`, whose results hold no null to
-/// sort first or last, and of no more rows than a batch holds, as a
-/// sort run in parallel shares one (`sort::topped_of`, RULES.md D379,
-/// D1241).
+/// \[DESIGN\] (RULES.md D1338, D1365) The bound of the first of `keys`, a
+/// sort's own, that the partitions share of its first `most` rows, not yet set.
+/// There is one of a key whose nulls sort last, as a bound says nothing of
+/// nulls, or of a key `never_null`, whose results hold no null to sort first or
+/// last, and of no more rows than a batch holds, as a sort run in parallel
+/// shares one (`sort::topped_of`, RULES.md D379, D1241).
 pub(super) fn shared(keys: &[SortKey], most: usize, never_null: bool) -> Option<Arc<Threshold>> {
     let first = keys.first().map(|key| SortKey { nulls_first: key.nulls_first && !never_null, ..*key });
     let (_, alone) = topped_of(first.as_slice(), Most { rows: most, ties: false }, None);

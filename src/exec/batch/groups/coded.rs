@@ -63,8 +63,8 @@ fn coded(column: Option<&Column>) -> Option<&Texts> {
 
 impl Memo {
     /// Readies it for the rows `rows`, or all, of `batch`, grouped by its
-    /// columns `at`, each row placed. It returns whether every column is coded and
-    /// their places are few enough. Made anew, its entries are hashed as
+    /// columns `at`, each row placed. It returns whether every column is coded
+    /// and their places are few enough. Made anew, its entries are hashed as
     /// `how` says, if they are few enough for the rows (`hashed`).
     pub(super) fn ready(&mut self, batch: &Batch, at: &[usize], rows: Option<&[u32]>, how: How<'_>) -> bool {
         let ready = self.holds(batch, at, (rows.map_or(batch.rows, <[u32]>::len), how));

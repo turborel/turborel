@@ -1,21 +1,21 @@
 //! \[DESIGN\] An outer join of streams probed by batches (RULES.md D31,
 //! [ISO/IEC 9075:1992 §7.5]). It is a FULL or RIGHT one, or a LEFT one the
-//! simple probe does not take (`probe.rs`), whose condition can raise an
-//! error or whose operand has a condition of its own. Its right operand
-//! is read first and held. On keys it is held as vectors while they fit the work
-//! area (`held.rs`), each row's place kept by key, a row of its values
-//! made only where a condition is judged of it. On none it is held as the row path
-//! holds it (`exec/join/outer.rs`), every row a candidate of each left
-//! row. Each of the left operand's batches probes it, a flag kept of each
-//! right row, whether it matched. Once the left is read, the right rows that matched none, those of a null key among them,
-//! are given after nulls if the right is preserved.
+//! simple probe does not take (`probe.rs`), whose condition can raise an error
+//! or whose operand has a condition of its own. Its right operand is read first
+//! and held. On keys it is held as vectors while they fit the work area
+//! (`held.rs`), each row's place kept by key, a row of its values made only
+//! where a condition is judged of it. On none it is held as the row path holds
+//! it (`exec/join/outer.rs`), every row a candidate of each left row. Each of
+//! the left operand's batches probes it, a flag kept of each right row, whether
+//! it matched. Once the left is read, the right rows that matched none, those
+//! of a null key among them, are given after nulls if the right is preserved.
 //!
-//! The conditions are judged as the row path judges them. An operand's own condition of each of its
-//! rows once the other is known to have one, a row it is not true of
-//! matching none (RULES.md D15), the right's of each right row as the left
-//! gives its first. The condition of each pair of equal keys, or of every
-//! pair on no keys, of a row of the pair's values. A right operand past the
-//! work area is joined as the row path joins it, partitioned or from a run,
+//! The conditions are judged as the row path judges them. An operand's own
+//! condition of each of its rows once the other is known to have one, a row it
+//! is not true of matching none (RULES.md D15), the right's of each right row
+//! as the left gives its first. The condition of each pair of equal keys, or of
+//! every pair on no keys, of a row of the pair's values. A right operand past
+//! the work area is joined as the row path joins it, partitioned or from a run,
 //! its rows gathered into batches. Where no order is asked of the join, each
 //! pair of partitions' rows as they are joined (`Rowwise::unordered`).
 
@@ -81,9 +81,9 @@ pub(super) fn joined(joining: Joining, (left, right): (Plan, Plan), db: &Db, tx:
     }
 }
 
-/// Where in a left batch the join reads its left rows' columns. Of each
-/// key it holds its left column's place with its right column. Of each left column
-/// its conditions read, its place with the column.
+/// Where in a left batch the join reads its left rows' columns. Of each key it
+/// holds its left column's place with its right column. Of each left column its
+/// conditions read, its place with the column.
 struct Read {
     keys: Vec<JoinKey>,
     columns: Vec<(usize, usize)>,

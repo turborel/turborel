@@ -91,8 +91,8 @@ impl Chunks {
         self.buffers.get(index(span.chunk))?.get(index(span.from)..index(span.to))
     }
 
-    /// Appends `text` as a new group's, and returns whether the lane can tell where
-    /// it lies, which it cannot of a text of four gibibytes or more.
+    /// Appends `text` as a new group's, and returns whether the lane can tell
+    /// where it lies, which it cannot of a text of four gibibytes or more.
     pub(super) fn push(&mut self, text: &str) -> bool {
         let span = self.written(text);
         span.inspect(|&span| self.spans.push(span)).is_some()

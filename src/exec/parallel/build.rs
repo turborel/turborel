@@ -44,8 +44,8 @@ pub(super) struct Crew<'d> {
     pub(super) degree: usize,
 }
 
-/// A run of an operand's rows hashed. It holds its keys' hashes, or their numbers,
-/// and what the numbers say of a direct table, if they were asked.
+/// A run of an operand's rows hashed. It holds its keys' hashes, or their
+/// numbers, and what the numbers say of a direct table, if they were asked.
 type Hashed = (KeyHashes, Option<Span>);
 
 /// What a thread makes of a table as its last run. That is a part of it,

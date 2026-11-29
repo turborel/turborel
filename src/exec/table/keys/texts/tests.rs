@@ -42,10 +42,10 @@ fn a_text_written_never_moves() {
 }
 
 /// Verifies: [DESIGN] (RULES.md D1255) a lane's first chunk has room for
-/// `FIRST` bytes, each chunk after it for as much text as the lane holds, and none
-/// for more than the most a chunk is made with. A text longer than that
-/// has a chunk of its own, of its length, and the texts after it go on in
-/// the chunk that was open.
+/// `FIRST` bytes, each chunk after it for as much text as the lane holds, and
+/// none for more than the most a chunk is made with. A text longer than that
+/// has a chunk of its own, of its length, and the texts after it go on in the
+/// chunk that was open.
 #[test]
 fn a_chunk_has_room_for_what_the_lane_holds_within_its_bounds() {
     let (mut texts, line) = (Chunks::default(), "y".repeat(64));

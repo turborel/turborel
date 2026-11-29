@@ -1,25 +1,23 @@
 //! \[DESIGN\] (RULES.md D600) Operators run row by row whose rows a stream
-//! gathers into batches, so a hash join over them runs by batch and its
-//! runtime filters reach below them. An index scan judges a filter of
-//! the rows it finds, its probe of every entry bounded by the filter's
-//! range where its index's key begins with the filter's column, a number
-//! (`bounded`). An inner index join, not spatial, takes a filter of a
-//! column of its left operand to it, so a left row the filter drops
-//! probes nothing. An inner merge join takes a filter of either
-//! operand's column to that operand, and of its key to the other
-//! operand's key too. A grouping by batch whose set functions raise
-//! nothing takes a filter of a grouping column to its input, as a
-//! group the filter drops gives no row the join keeps (Yang et al.,
-//! "Predicate Transfer", CIDR 2024, §3). Those are COUNT, MIN and MAX, and SUM and
-//! AVG of exact values whose sum the declared types keep within an exact
-//! number's digits (RULES.md D1060, D1062). Any other SUM or AVG can
-//! overflow, so a grouping of one keeps every row (RULES.md D15). A set
-//! function of a column that may hold a null warns of one it eliminates
-//! [ISO/IEC 9075-2:2023 §10.9 GR4b], so a grouping of one judges the
-//! filter of its input's batches itself and warns if a row it dropped
-//! held a null there, as it would of every row
-//! (`runtime::applied_warning`). Each join passes a filter only if the
-//! rest of its condition cannot raise (`runtime::passed`).
+//! gathers into batches, so a hash join over them runs by batch and its runtime
+//! filters reach below them. An index scan judges a filter of the rows it
+//! finds, its probe of every entry bounded by the filter's range where its
+//! index's key begins with the filter's column, a number (`bounded`). An inner
+//! index join, not spatial, takes a filter of a column of its left operand to
+//! it, so a left row the filter drops probes nothing. An inner merge join takes
+//! a filter of either operand's column to that operand, and of its key to the
+//! other operand's key too. A grouping by batch whose set functions raise
+//! nothing takes a filter of a grouping column to its input, as a group the
+//! filter drops gives no row the join keeps (Yang et al., "Predicate Transfer",
+//! CIDR 2024, §3). Those are COUNT, MIN and MAX, and SUM and AVG of exact
+//! values whose sum the declared types keep within an exact number's digits
+//! (RULES.md D1060, D1062). Any other SUM or AVG can overflow, so a grouping of
+//! one keeps every row (RULES.md D15). A set function of a column that may hold
+//! a null warns of one it eliminates [ISO/IEC 9075-2:2023 §10.9 GR4b], so a
+//! grouping of one judges the filter of its input's batches itself and warns if
+//! a row it dropped held a null there, as it would of every row
+//! (`runtime::applied_warning`). Each join passes a filter only if the rest of
+//! its condition cannot raise (`runtime::passed`).
 //!
 //! (RULES.md D1072) A grouping that takes no filter is gathered too, and
 //! one run in parallel, alone or under its HAVING condition, so a join
