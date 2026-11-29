@@ -120,6 +120,18 @@ fn restriction_of_counts() {
     assert!(restricted(built(AtomicType::Integer), vec![Facet::FractionDigits(0)]).is_ok());
 }
 
+/// Verifies: [ISO/IEC 9075-14:2006 draft §9.5 GR8] [Schema2 §2.5.2.1,
+/// §4.3.12.4] a restriction's fractionDigits is no more than its base's,
+/// so its value space stays a subset of the base's. Regression: a step
+/// could raise it, and the derived type took values its base refuses.
+#[test]
+fn fraction_digits_never_widen() {
+    let two = of(AtomicType::Decimal, vec![Facet::FractionDigits(2)]);
+    refusals(vec![(two.clone(), vec![Facet::FractionDigits(5)], "§4.3.12.4 fractionDigits valid restriction")]);
+    assert!(restricted(two.clone(), vec![Facet::FractionDigits(2)]).is_ok());
+    assert!(restricted(two, vec![Facet::FractionDigits(1)]).is_ok());
+}
+
 /// Verifies: [ISO/IEC 9075-14:2006 draft §9.5 GR8d] [Schema2 §4.3.5.5,
 /// §4.3.4.2, §4.3.7.2, §4.3.7.4 to §4.3.10.4] a restriction's bounds,
 /// enumeration and patterns: values of the base's value space, its bounds
