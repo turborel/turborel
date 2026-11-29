@@ -1,10 +1,10 @@
 //! \[DESIGN\] How searches and insertions read the graph. The metric, the
 //! codec and a search's filter are plug-in calls, and no lock of the index
-//! may be held across one (RULES.md R-ERR-4): a filter evaluates rows of a
+//! may be held across one (RULES.md R-ERR-4). A filter evaluates rows of a
 //! table, and may reach the index again. So a read of the shared graph
-//! (`Shared`) takes the read lock for one hop only, copies the neighbour
-//! ids, rows and vectors or codes it needs into buffers, lets the lock go,
-//! and only then decodes, measures and filters them.
+//! (`Shared`) takes the read lock for one hop only. It copies the
+//! neighbour ids, rows and vectors or codes it needs into buffers, and lets
+//! the lock go. Only then does it decode, measure and filter them.
 //!
 //! Node ids are stable while the graph grows, as nodes are only appended;
 //! maintenance alone renumbers them, swapping in a graph of a new epoch.
@@ -22,14 +22,14 @@ use super::scratch::Visited;
 use crate::error::{Code, SqlError};
 use crate::sync::read;
 
-/// \[DESIGN\] The tries of a search or change that maintenance keeps
-/// renumbering the graph under, or another writer keeps changing a list
-/// under, before it gives up: maintenance is rare, so a few suffice.
+/// \[DESIGN\] The tries of a search or change before it gives up, when
+/// maintenance keeps renumbering the graph under it or another writer
+/// keeps changing a list under it. Maintenance is rare, so a few suffice.
 pub const TRIES: u32 = 16;
 
 /// Why a read of the graph stopped.
 pub enum Halt {
-    /// Maintenance renumbered the graph: start again.
+    /// Maintenance renumbered the graph, so the read starts again.
     Moved,
     /// A failure, such as a poisoned lock.
     Failed(SqlError),
@@ -49,22 +49,23 @@ pub fn contended() -> SqlError {
     SqlError::new(Code::Api, "[DESIGN] an HNSW index kept changing under a search or change of it")
 }
 
-/// What a neighbour gives a hop's callback: its id, its row if it is
-/// live, and its vector, decoded, with its squared norm.
+/// What a neighbour gives a hop's callback. It gives its id, its row if
+/// it is live, and its vector, decoded, with its squared norm.
 pub type Each<'a> = dyn FnMut(u32, Option<u64>, Probe<'_>) + 'a;
 
 /// A graph as searches and insertions read it.
 pub trait Source {
     /// Each vector's dimensions.
     fn dims(&self) -> usize;
-    /// The entry node and the top layer: `NONE` if the graph is empty.
+    /// The entry node and the top layer. The node is `NONE` if the graph
+    /// is empty.
     ///
     /// # Errors
     ///
     /// `Halt::Moved` if the graph was renumbered; a poisoned lock.
     fn entry(&mut self) -> Step<(u32, u8)>;
-    /// Gives `each` every neighbour of node `at.0` on layer `at.1` that `visited` has
-    /// not seen, marking it.
+    /// Gives `each` every neighbour of node `at.0` on layer `at.1` that
+    /// `visited` has not seen, and marks it.
     ///
     /// # Errors
     ///
@@ -108,7 +109,7 @@ fn live_row(g: &Graph, id: u32) -> Option<u64> {
     g.is_live(id).then(|| g.rows.get(slot(id)).copied().unwrap_or(0))
 }
 
-/// A graph read directly: one nothing else sees.
+/// A graph read directly, one that nothing else sees.
 pub struct Owned<'g> {
     graph: &'g Graph,
     buf: Vec<f32>,

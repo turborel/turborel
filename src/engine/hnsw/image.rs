@@ -1,13 +1,15 @@
-//! \[DESIGN\] An HNSW graph's image in pages, format 1: what a checkpoint
-//! keeps of the INMEMORY NEIGHBOR GRAPH so the index is read again, not
-//! built again, when the database opens (vector design document §10.1,
-//! R14.6). Compact, as it is read whole at open: counts and ids as LEB128
-//! varints, each neighbour list sorted and written as gaps, so a list of
-//! near ids takes a byte or two an id; vectors as their floats or codes.
+//! \[DESIGN\] An HNSW graph's image in pages, format 1. It is what a
+//! checkpoint keeps of the INMEMORY NEIGHBOR GRAPH, so the index is read
+//! again, not built again, when the database opens (vector design document
+//! §10.2, R14.6). It is compact, as it is read whole at open. Counts and
+//! ids are LEB128 varints. Each neighbour list is sorted and written as
+//! gaps, so a list of near ids takes a byte or two an id. Vectors are
+//! their floats or codes.
 //!
-//! The stream: whether a codec is kept, and its bytes; the node count,
-//! the entry plus one (0 for none), the top layer; then per node its row,
-//! count, top layer, vector hash, vector or code, and a list per layer.
+//! The stream starts with whether a codec is kept, and its bytes. Then come
+//! the node count, the entry plus one (0 for none), and the top layer. Then
+//! each node gives its row, count, top layer, vector hash, vector or code,
+//! and a list per layer.
 
 use std::sync::Arc;
 
@@ -17,8 +19,8 @@ use super::measure::Quantizer;
 use super::random::MAX_LEVEL;
 use crate::error::Result;
 
-/// Writes `graph`'s image to `w`, its codec's bytes `bytes`, written by
-/// the codec before, as no plug-in is called under the graph's lock.
+/// Writes `graph`'s image to `w`. Its codec's bytes are `bytes`, written
+/// by the codec before, as no plug-in is called under the graph's lock.
 ///
 /// # Errors
 ///
@@ -87,7 +89,7 @@ pub struct Shape<'a> {
 ///
 /// # Errors
 ///
-/// The buffer pool's; SQLCODE -916 for a malformed image; `reserve`'s.
+/// The buffer pool's, SQLCODE -916 for a malformed image, and `reserve`'s.
 pub fn read(r: &mut Reader<'_>, shape: &Shape<'_>, reserve: &mut dyn FnMut(usize) -> Result<()>) -> Result<Graph> {
     let store = match (r.u8()?, shape.quantizer) {
         (0, _) => Store::Full(Vec::new()),

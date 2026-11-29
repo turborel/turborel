@@ -1,9 +1,9 @@
-//! \[DESIGN\] Deletion repair, beyond Malkov and Yashunin, who define none:
-//! a tombstone stays a waypoint until maintenance, which gives each live
-//! node that links to one new links, chosen by the heuristic of Algorithm
-//! 4 from its live neighbours and the tombstones' live neighbours, so the
-//! paths through the tombstone survive it; then the graph is made again
-//! of its live nodes alone, renumbered.
+//! \[DESIGN\] Deletion repair, beyond Malkov and Yashunin, who define none.
+//! A tombstone stays a waypoint until maintenance. Maintenance gives each
+//! live node that links to one new links. They are chosen by the heuristic
+//! of Algorithm 4 from its live neighbours and the tombstones' live
+//! neighbours, so the paths through the tombstone survive it. Then the
+//! graph is made again of its live nodes alone, renumbered.
 
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -49,7 +49,7 @@ impl Graph {
         }
         let mut base = take(&mut s.base);
         let mut src = Owned::new(self, take(&mut s.owned));
-        // A direct read never halts: it takes no lock and sees no epoch.
+        // A direct read never halts, as it takes no lock and sees no epoch.
         let _ = src.node(p, &mut base).and_then(|_| src.vectors(&s.ids, &mut s.vecs));
         measured(metric, &base, self.dims, s);
         let _ = select(&mut src, metric, &base, (level, build, true), s);
@@ -66,9 +66,9 @@ impl Graph {
         s.spare = ids;
     }
 
-    /// The graph of its live nodes alone, renumbered in order, links to
-    /// tombstones dropped; its entry the old one if live, else a live node
-    /// of the highest layer.
+    /// The graph of its live nodes alone, renumbered in order, with links
+    /// to tombstones dropped. Its entry is the old one if live, else a live
+    /// node of the highest layer.
     pub fn compacted(&self) -> Graph {
         let store = match &self.store {
             Store::Full(_) => Store::Full(Vec::with_capacity(self.live.saturating_mul(self.dims))),
@@ -108,13 +108,14 @@ impl Graph {
         out
     }
 
-    /// \[DESIGN\] Links each node no path from the entry reaches on layer
-    /// 0 from one that is reached (RULES.md D97): one of its own
-    /// neighbours, else the entry, in place of the last of that list
-    /// another list also holds, if full. A tombstone's repair may leave
-    /// such a node, as its lists drop the tombstones' edges, and two nodes
-    /// let go of by others' lists may hold only each other. Round after
-    /// round, as a node linked again leads to others.
+    /// \[DESIGN\] Links each node that no path from the entry reaches on
+    /// layer 0 from one that is reached (RULES.md D97). The parent is one
+    /// of its own neighbours, else the entry. If the parent's list is full,
+    /// the link takes the place of the last node in it that another list
+    /// also holds. A tombstone's repair may leave such a node, as its lists
+    /// drop the tombstones' edges. Two nodes let go of by others' lists may
+    /// hold only each other. It works round after round, as a node linked
+    /// again leads to others.
     fn reattach(&mut self) {
         let mut seen = Vec::new();
         let mut queue = VecDeque::new();
@@ -143,7 +144,8 @@ impl Graph {
         }
     }
 
-    /// Links node `u` from a node `seen` marks: whether one had a place.
+    /// Links node `u` from a node `seen` marks. Gives whether one had a
+    /// place.
     fn adopt(&mut self, u: u32, seen: &[bool]) -> bool {
         let parents: Vec<u32> = self.links(u, 0).iter().copied().chain(std::iter::once(self.entry)).collect();
         for y in parents.into_iter().filter(|y| seen.get(slot(*y)).copied().unwrap_or(false)) {
@@ -166,8 +168,8 @@ impl Graph {
     }
 }
 
-/// \[DESIGN\] The most rounds `Graph::reattach` links nodes again in:
-/// a node cut off is linked in the round after the one that reaches a
-/// neighbour of it, and chains of more than a few are not met, so 16
-/// bounds the work; a node left over is linked at the next maintenance.
+/// \[DESIGN\] The most rounds `Graph::reattach` links nodes again in. A node
+/// cut off is linked in the round after the one that reaches a neighbour of
+/// it. Chains of more than a few are not met, so 16 bounds the work. A node
+/// left over is linked at the next maintenance.
 const REATTACH_ROUNDS: usize = 16;

@@ -1,5 +1,5 @@
-//! The graph kept in pages: its image, its change log replayed, a log
-//! record cut short, a bulk load, and pages freed.
+//! The graph kept in pages. The tests cover its image, its change log
+//! replayed, a log record cut short, a bulk load, and pages freed.
 
 use super::*;
 
@@ -15,8 +15,8 @@ fn reopened(hnsw: &Hnsw, budget: &Arc<MemoryBudget>, quantizer: Option<Arc<dyn Q
 }
 
 /// Verifies: [EXTENSION] the INMEMORY NEIGHBOR GRAPH survives reopening
-/// (R14.6): opened from its pages after a save, the index answers every
-/// query as before, its counts the same.
+/// (R14.6). Opened from its pages after a save, the index answers every
+/// query as before, with the same counts.
 #[test]
 fn hnsw_image_survives_reopen() {
     let dims = 16;
@@ -31,7 +31,7 @@ fn hnsw_image_survives_reopen() {
 
 /// Verifies: [EXTENSION] changes after the last image are replayed from
 /// the change log at open, so a checkpoint the method did not take loses
-/// none: inserts and removes since the save are there after reopening.
+/// none. Inserts and removes since the save are there after reopening.
 #[test]
 fn hnsw_log_replays_changes_since_the_image() {
     let dims = 8;
@@ -105,8 +105,8 @@ fn hnsw_load_builds_and_saves() {
     assert_eq!(reopened(&hnsw, &budget, None).err().map(|e| e.code), Some(Code::Corrupt), "opened with another quantizer");
 }
 
-/// Verifies: [DESIGN] the image is compact: neighbour lists as varint
-/// gaps take fewer bytes than fixed four-byte ids would.
+/// Verifies: [DESIGN] The image is compact. Neighbour lists as varint gaps
+/// take fewer bytes than fixed four-byte ids would.
 #[test]
 fn hnsw_image_lists_are_compressed() {
     let dims = 4;

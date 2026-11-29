@@ -1,9 +1,10 @@
 //! \[DESIGN\] HNSW changes and their log. Each insert and remove is
 //! appended to the change log before the graph changes, under the graph's
 //! exclusive lock, so the log's order is the graph's. An insert's search
-//! and neighbour selection run before, with no lock held (R-ERR-4). A change whose log
-//! record cannot be written makes none (RULES.md D19); once written, the
-//! graph's change cannot fail, its memory reserved before.
+//! and neighbour selection run before, with no lock held (R-ERR-4). A
+//! change whose log record cannot be written makes none (R-ERR-5). Once the
+//! record is written, the graph's change cannot fail, as its memory was
+//! reserved before.
 //!
 //! Opening reads the image, then replays the log over it. A record cut
 //! short at the log's end, which a checkpoint taken during an append may
@@ -30,9 +31,9 @@ use crate::sync::{lock, read, write};
 
 use super::measure::Metric;
 
-/// A log record of an insert: its row, then its vector.
+/// A log record of an insert. It holds the row and then the vector.
 const INSERT: u8 = 1;
-/// A log record of a remove: its row, then its vector's hash.
+/// A log record of a remove. It holds the row and then the vector's hash.
 const REMOVE: u8 = 2;
 /// \[DESIGN\] The bytes the graph's reservation grows by at once, so a
 /// node's insert seldom asks the budget.
@@ -74,9 +75,9 @@ impl Inner {
         Ok(())
     }
 
-    /// Inserts `(vector, row)` into `graph`, one nothing else sees, as
-    /// a load or a replay builds: counted once more if there; the bytes
-    /// of the node added, if one was.
+    /// Inserts `(vector, row)` into `graph`, one that nothing else sees, as
+    /// a load or a replay builds. An entry already there is counted once
+    /// more. Gives the bytes of the node added, if one was.
     pub(super) fn insert_owned(&self, graph: &mut Graph, (vector, hash, row): (&[f32], u64, u64)) -> Option<usize> {
         if let Some(id) = graph.find(hash, row, vector) {
             graph.count(id, true);
@@ -88,7 +89,7 @@ impl Inner {
         stored(graph.codec(), vector, &mut s);
         let (query, code) = (take(&mut s.query), take(&mut s.code));
         let mut src = Owned::new(graph, take(&mut s.owned));
-        // A direct read never halts: it takes no lock and sees no epoch.
+        // A direct read never halts, as it takes no lock and sees no epoch.
         let _ = plan(&mut src, &self.metric, (&query, level), &build, &mut s);
         s.owned = src.done();
         let payload = if graph.codec().is_some() { Payload::Code(&code) } else { Payload::Floats(vector) };
@@ -107,9 +108,9 @@ impl Inner {
         Some(graph.node_bytes(level))
     }
 
-    /// Plans the insert of a node of `vector` and layer `level`
-    /// with no lock held, into `s.plan`: the epoch it read and the entry
-    /// it searched from, or none if it must start again.
+    /// Plans the insert of a node of `vector` and layer `level` with no
+    /// lock held, into `s.plan`. Gives the epoch it read and the entry it
+    /// searched from, or none if it must start again.
     fn planned(&self, vector: &[f32], level: u8, s: &mut Scratch) -> Result<Option<(u64, u32)>> {
         let mut src = Shared::new(&self.graph, take(&mut s.hop))?;
         let epoch = src.epoch;
@@ -126,14 +127,14 @@ impl Inner {
     }
 
     /// Chooses node `e`'s list on `level` again with `new` among the
-    /// candidates, as its back edge did not fit: computed with no lock
-    /// held, written only if the list is still as read, else again, until
-    /// it is: a back edge is the way searches reach `new`, so none is
-    /// dropped. Each try lost is another writer's change of the list made,
-    /// so the writers as a whole make progress. Maintenance swaps in no
-    /// graph while a writer is past the fence (`fence.rs`), so the graph is
-    /// not renumbered under a back edge; were it, `new` would be in the
-    /// repaired graph as its copy found it.
+    /// candidates, as its back edge did not fit. The list is computed with
+    /// no lock held and written only if it is still as read. Else it is
+    /// computed again, until it is written. A back edge is the way searches
+    /// reach `new`, so none is dropped. Each try lost is another writer's
+    /// change of the list made, so the writers as a whole make progress.
+    /// Maintenance swaps in no graph while a writer is past the fence
+    /// (`fence.rs`), so the graph is not renumbered under a back edge. Were
+    /// it, `new` would be in the repaired graph as its copy found it.
     fn back_edge(&self, (e, level, new): (u32, u8, u32), s: &mut Scratch) -> Result<()> {
         let build = self.build();
         loop {
@@ -186,10 +187,10 @@ impl Hnsw {
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 for a vector of the wrong length or a metric giving
-    /// no finite distance, or an index maintenance kept renumbering; -918
-    /// if the budget refuses its memory; the buffer pool's. A failed
-    /// insert adds nothing.
+    /// SQLCODE -910 for a vector of the wrong length, a metric giving no
+    /// finite distance, an entry inserted 2^32 - 1 times, or an index that
+    /// maintenance kept renumbering. SQLCODE -918 if the budget refuses its
+    /// memory. The buffer pool's. A failed insert adds nothing.
     pub fn insert(&self, vector: &[f32], row: u64) -> Result<()> {
         let inner = &*self.inner;
         inner.metric.check(vector, inner.dims)?;
@@ -208,7 +209,7 @@ impl Hnsw {
         done
     }
 
-    /// One try of `insert`: whether it was done, or must start again.
+    /// One try of `insert`. Gives whether it was done, or must start again.
     fn try_insert(&self, vector: &[f32], (hash, row): (u64, u64), s: &mut Scratch) -> Result<bool> {
         let inner = &*self.inner;
         let level = level_of(inner.seed, row, hash, inner.m);
@@ -249,12 +250,12 @@ impl Hnsw {
         Ok(())
     }
 
-    /// Takes back one entry of `row` under `vector`, if there is one: its
+    /// Takes back one entry of `row` under `vector`, if there is one. Its
     /// node is a tombstone once none is left.
     ///
     /// # Errors
     ///
-    /// The buffer pool's; a failed remove takes back nothing.
+    /// The buffer pool's. A failed remove takes back nothing.
     pub fn remove(&self, vector: &[f32], row: u64) -> Result<()> {
         let inner = &*self.inner;
         let hash = vector_hash(vector);
@@ -271,14 +272,14 @@ impl Hnsw {
     }
 
     /// The index whose meta page is `meta`, as it was when its pages were
-    /// last written: its image read and its log replayed. Its options
-    /// that change in place come from `tuning`; the rest from its pages.
+    /// last written. Its image is read and its log replayed. Its options
+    /// that change in place come from `tuning`, and the rest from its pages.
     ///
     /// # Errors
     ///
-    /// SQLCODE -916 for malformed pages, or a metric or quantizer not the
-    /// one it was made with; -918 if the budget refuses its graph; the
-    /// buffer pool's.
+    /// SQLCODE -916 for malformed pages, or for a metric or quantizer not
+    /// the one it was made with. SQLCODE -918 if the budget refuses its
+    /// graph. The buffer pool's.
     pub fn open(
         pool: Arc<BufferPool>,
         (file, meta): (FileId, PageId),
@@ -313,9 +314,9 @@ impl Hnsw {
         Ok(hnsw)
     }
 
-    /// Replays the log from `head` over the graph read: taken out of the
-    /// index, which nothing else holds yet, so the metric and codec run
-    /// with no lock held (R-ERR-4).
+    /// Replays the log from `head` over the graph read. The graph is taken
+    /// out of the index, which nothing else holds yet, so the metric and
+    /// codec run with no lock held (R-ERR-4).
     fn replay(&self, head: PageId) -> Result<()> {
         let inner = &*self.inner;
         let mut graph = self.taken()?;
