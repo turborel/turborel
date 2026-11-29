@@ -83,7 +83,9 @@ impl Expr {
     pub fn invokes_modifying(&self) -> bool {
         let mut work = vec![self];
         while let Some(e) = work.pop() {
-            if matches!(e, Expr::Invoked(i) if i.modifies) {
+            if let Expr::Invoked(i) = e
+                && i.modifies
+            {
                 return true;
             }
             e.for_each_child(&mut |child| work.push(child));
