@@ -242,7 +242,7 @@ impl Windowed {
         Ok((rows, Partition { keys, len, nulls: nulls.unwrap_or((len, len)) }, lists))
     }
 
-/// The values a row's frames are found by. They are its range key `key`,
+    /// The values a row's frames are found by. They are its range key `key`,
     /// and then of each call at its slot, of `row`, an aggregate's
     /// argument, null of COUNT(*) [§10.9 GR4], or the columns it reads if
     /// it holds nested window functions. They are LEAD or LAG's extent and

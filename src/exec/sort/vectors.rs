@@ -410,7 +410,7 @@ mod tests {
         Ok(made.iter().map(|r| r.iter().map(ToString::to_string).collect::<Vec<_>>().join(",")).collect())
     }
 
-/// Verifies: [DESIGN] (RULES.md D31) [X3.135-1986 §8.3 GR3b] a key whose
+    /// Verifies: [DESIGN] (RULES.md D31) [X3.135-1986 §8.3 GR3b] a key whose
     /// values are not all of one kind sorts the rows by their values alone,
     /// as `compare_rows` does, stably. Exact numbers of two scales compare
     /// by value. A key not among a batch's columns is refused with SQLCODE
