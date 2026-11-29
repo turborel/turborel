@@ -34,10 +34,9 @@
 //! never checked (`txn.rs`).
 //!
 //! Commit stores the commit timestamp in the store's status table, which
-//! makes every version the transaction wrote committed at once. Each
-//! version is stamped with it after the transaction's locks are released,
-//! and is read through the status table until then (RULES.md D440,
-//! `stamps.rs`, `status.rs`).
+//! makes every version the transaction wrote committed at once (RULES.md
+//! D440). Each is stamped after the transaction's locks are released
+//! (`stamps.rs`, `status.rs`).
 //!
 //! Rollback puts back the entries its changes replaced, newest first. A
 //! failed statement does so back to its savepoint. What an undone change
@@ -196,9 +195,9 @@ struct Open {
     /// (`TableStorage::preserving`). Then no commit is checked against it,
     /// nor it against any.
     preserving: bool,
-    /// The large objects it made (`rows/lobs/owned.rs`).
+    /// The large objects it made, and those a version it wrote names
+    /// (`rows/lobs/owned.rs`).
     made: Xxh3Set<u64>,
-    /// The large objects a version it wrote names.
     adopted: Xxh3Set<u64>,
 }
 
@@ -271,10 +270,9 @@ pub(super) struct Versions {
     /// the one undoing, or under `NO_TRANSACTION` if there was none. Each
     /// list spills, and is released once none of those is open.
     undone: Mutex<BTreeMap<TxId, SpillList<Dead>>>,
-    /// The earliest timestamp of the garbage, and of the validated, each
-    /// stored under its list's lock. 0 means unknown, and `u64::MAX` none.
-    /// A horizon before both has nothing to collect, and every
-    /// transaction's end finds that without a lock.
+    /// The earliest timestamp of the garbage, and of the validated, stored
+    /// under their locks (0 unknown, `u64::MAX` none). A horizon before both
+    /// has nothing to collect, which every end finds without a lock.
     garbage_due: AtomicU64,
     validated_due: AtomicU64,
     /// The versions filed as garbage and not yet collected, which make a
@@ -347,15 +345,13 @@ impl Versions {
     /// Where a list of its spills.
     fn space(&self) -> ListSpace {
         let areas = self.work.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
-        // Its lists hold row ids, positions and raw versions, never a value
-        // to decode, so they need no types.
+        // Its lists hold no value to decode, so they need no types.
         ListSpace { limit: self.held(), batch: DEFAULT_SPILL_BATCH, areas, types: TypeRegistry::default() }
     }
 
-    /// Where a list that will never hold more than `bytes` spills. While
-    /// they are within the bytes held it never would, so it is given no
-    /// place, and the work areas every session shares are not taken
-    /// (RULES.md D870). Else it spills as `space` says.
+    /// Where a list that will never hold more than `bytes` spills. Within
+    /// the bytes held it never would, so it takes none of the work areas
+    /// every session shares (RULES.md D870). Else it spills as `space` says.
     fn space_within(&self, bytes: usize) -> ListSpace {
         if bytes <= self.held() { ListSpace::default() } else { self.space() }
     }
@@ -424,8 +420,7 @@ impl RowTable {
 
     /// The record of the version of the row whose newest version is
     /// `newest` that `reader` sees, if it sees the row. It is the bytes of
-    /// the version the walk ends at, narrowed and not copied out
-    /// (`undo/held.rs`).
+    /// the walk's last version, narrowed, not copied (`undo/held.rs`).
     pub(super) fn visible_from(&self, newest: impl Into<Held>, reader: Reader) -> Result<Option<Held>> {
         let mut bytes = newest.into();
         loop {
@@ -556,10 +551,9 @@ impl RowTable {
         Ok(Newest { row, pending: Some(pending), writer: Some(by), stamp: 0 })
     }
 
-    /// Of `newest_of`, the writer and the stamp alone. They come from the
-    /// newest version's maker, with no older version read nor any row
-    /// decoded, as a refused writer needs no more to decide whether to wait
-    /// (RULES.md D747).
+    /// Of `newest_of`, the writer and the stamp alone, from the newest
+    /// version's maker. No older version is read nor any row decoded, as a
+    /// refused writer needs no more to decide whether to wait (RULES.md D747).
     pub(super) fn writer_of(&self, tx: TxId, id: RowId) -> Result<(Option<TxId>, Timestamp)> {
         let Some(newest) = self.tree.get(&key(id))? else { return Ok((None, 0)) };
         Ok(match self.maker(&Version::parse(&newest)?) {
