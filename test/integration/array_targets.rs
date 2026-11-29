@@ -1,7 +1,7 @@
-//! Array element assignment (Feature S097) [ISO/IEC 9075-2:2023 §6.4]: a
+//! Array element assignment (Feature S097) [ISO/IEC 9075-2:2023 §6.4]. A
 //! SELECT INTO or CALL target `A[i]`, of an SQL parameter's array or a
-//! BEFORE trigger's new row column's, which assigns one element of it
-//! [§14.7 GR4b ii 1, §10.4 GR10b ii 1].
+//! BEFORE trigger's new row column's, assigns one element of it [§14.7
+//! GR4b ii 1, §10.4 GR10b ii 1].
 
 use turborel::db::{Database, Session};
 use turborel::error::{Code, SqlState};
@@ -166,7 +166,8 @@ fn a_call_assigns_an_element_10_4() {
 /// ii 1] a BEFORE trigger's action assigns an element of a new row
 /// column's array, by SELECT INTO and by CALL, of an array type or of a
 /// distinct type whose source is one; of a null array, SQLSTATE 2200E. Its
-/// position is a literal, there being no SQL parameter (SQLCODE -103).
+/// position must be a literal, as a trigger has no SQL parameter, so a
+/// position of a new row's column is refused (SQLCODE -103).
 #[test]
 fn a_trigger_assigns_an_element_of_the_new_row_6_4() {
     let db = defined();

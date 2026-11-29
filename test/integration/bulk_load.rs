@@ -1,8 +1,8 @@
-//! \[EXTENSION\] Indexes built whole by a load (RULES.md D532): an INSERT
-//! of a batch of rows or more, or a bulk copy's executions, into a table
-//! whose indexes are empty, each but a unique one held back and built from
-//! its sorted entries as the load ends: answering, estimating, undone and
-//! recovered as one its rows went into one at a time.
+//! \[EXTENSION\] Indexes built whole by a load (RULES.md D532). An INSERT
+//! of a batch of rows or more, or a bulk copy's executions, goes into a
+//! table whose indexes are empty. Each index but a unique one is held back
+//! and built from its sorted entries as the load ends. It answers, is
+//! estimated, undone and recovered as one its rows went into one at a time.
 
 use turborel::db::{Database, Opened, Prepared, Session};
 use turborel::error::Code;
@@ -15,8 +15,8 @@ use crate::common::{Scratch, count, exec, reopened_after_crash};
 /// The rows a load gives T.
 const ROWS: i64 = 12_000;
 
-/// S.T, on the store `using`: a key, an index of (A, B) whose values come
-/// in no order, a CHECK, and its statistics gathered only when asked.
+/// S.T, on the store `using`, of a key, an index of (A, B) whose values
+/// come in no order, and a CHECK, its statistics gathered only when asked.
 fn table(using: &str) -> Database {
     let db = Database::new();
     db.set_job_policy(JobPolicy::Manual).unwrap();
@@ -29,7 +29,7 @@ fn table(using: &str) -> Database {
     db
 }
 
-/// The values of row `k` of T: A scrambled, so the index is written out of
+/// The values of row `k` of T, A scrambled, so the index is written out of
 /// key order.
 fn values(k: i64) -> [i64; 4] {
     [k, (k * 7919) % 101, k % 7, k % 37]
@@ -84,12 +84,11 @@ fn estimated_alike(loaded: &Database, alone: &Database, using: &str) {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D34, D35, D532: an index built whole by a
-/// load answers as one its rows went into one at a time; its plans are of
-/// the same shape, its count of distinct keys the same, and its estimate
-/// of each range within a tenth of the other's, its pages being fuller.
-/// An index not empty as a load begins takes its entries in the rows'
-/// order, and is estimated alike exactly. Of each store.
+/// Verifies: [DESIGN] RULES.md D34, D35, D532. An index built whole by a
+/// load answers as one its rows went into one at a time. Its plans are of
+/// the same shape, and each estimate is within a tenth of the other's, its
+/// pages being fuller. An index not empty as a load begins takes its
+/// entries in the rows' order, and answers alike. Of each store.
 #[test]
 fn an_index_built_by_a_load_is_estimated_as_one_built_row_by_row() {
     for using in ["", "USING columnstore"] {
@@ -101,7 +100,7 @@ fn an_index_built_by_a_load_is_estimated_as_one_built_row_by_row() {
         }
         assert_eq!(found(&loaded.session("S")), found(&alone.session("S")), "{using}");
         estimated_alike(&loaded, &alone, using);
-        // A second load finds the index full: row by row, estimated alike.
+        // A second load finds the index not empty, so its entries go in row by row.
         inserted(&loaded.session("S"), (ROWS, 2 * ROWS), ROWS);
         inserted(&alone.session("S"), (ROWS, 2 * ROWS), ROWS);
         assert_eq!(found(&loaded.session("S")), found(&alone.session("S")), "{using}");
@@ -123,12 +122,12 @@ fn insert(s: &Session) -> Prepared {
     s.prepare("INSERT INTO T (K, A, B, C) VALUES (?, ?, ?, ?)").unwrap()
 }
 
-/// Verifies: [X3.135-1986 §8.7 GR1c, §4.16]; [EXTENSION] RULES.md D532: a
+/// Verifies: [X3.135-1986 §8.7 GR1c, §4.16]; [EXTENSION] RULES.md D532. A
 /// load of many executions holds its index's entries back until its last,
-/// which may be given no rows; an execution that fails in it is undone
-/// whole, its entries with it, and the load goes on; a rollback undoes a
-/// load whole, and the index, empty, is loaded again; a duplicate key is
-/// refused as each row goes in, the unique index being held back never.
+/// which may be given no rows. An execution that fails in it is undone
+/// whole, its entries with it, and the load goes on. A rollback undoes a
+/// load whole, and the index, empty, is loaded again. A duplicate key is
+/// refused as each row goes in, since the unique index is never held back.
 /// Of each store.
 #[test]
 fn a_load_of_many_executions_builds_its_index_as_it_ends() {
@@ -157,11 +156,11 @@ fn a_load_of_many_executions_builds_its_index_as_it_ends() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D532: a database crashed with a load
+/// Verifies: [DESIGN] RULES.md D25, D532. A database crashed with a load
 /// committed and another under way, its index's entries held back, is
 /// recovered to the committed load, found through the index and by a
-/// scan, and none of the other's rows; recovered from the log alone and
-/// from a checkpoint and the log after it. Of each store.
+/// scan, and none of the other's rows. It is recovered from the log alone
+/// and from a checkpoint and the log after it. Of each store.
 #[test]
 fn a_load_crashed_midway_leaves_its_index_whole() {
     for (using, checkpoint) in [("", false), ("", true), ("USING columnstore", false), ("USING columnstore", true)] {
@@ -200,13 +199,14 @@ fn found_both_ways(s: &Session) -> (usize, usize) {
     (count(s, "SELECT K FROM T WHERE A = 3 AND B = 3"), count(s, "SELECT K FROM T WHERE A + 0 = 3 AND B + 0 = 3"))
 }
 
-/// Verifies: [X3.135-1986 §4.16, §8.7 GR1c]; [EXTENSION] RULES.md D532: a
+/// Verifies: [X3.135-1986 §4.16, §8.7 GR1c]; [EXTENSION] RULES.md D532. A
 /// copy failing at its 5000th row, its savepoint rolled back as a copy's
-/// is, leaves its table as it was and the index it held back empty, which
-/// then takes a load, rows one at a time and a load after, as an index no load
-/// failed into does, estimated alike. A reader in another transaction
-/// meanwhile is not kept waiting and finds none of an open load's rows,
-/// by the index or by a scan, and every row through both once it commits.
+/// is, leaves its table as it was and the index it held back empty. The
+/// index then takes a load, rows one at a time and a load after, as an
+/// index no load failed into does, estimated alike. A reader in another
+/// transaction meanwhile is not kept waiting and finds none of an open
+/// load's rows, by the index or by a scan, and every row through both once
+/// it commits.
 /// A statement of the loading transaction that is no part of the load
 /// ends it first, so it finds through the index every row it inserted.
 /// Of each store.
@@ -242,7 +242,7 @@ fn a_failed_copy_leaves_its_index_empty_and_no_reader_misses_an_entry() {
     }
 }
 
-/// Verifies: [X3.135-1986 §4.16]; [EXTENSION] RULES.md D532: a load of
+/// Verifies: [X3.135-1986 §4.16]; [EXTENSION] RULES.md D532. A load of
 /// many executions committed without the one that ends it is ended as it
 /// commits, so its index holds every row it inserted.
 #[test]
