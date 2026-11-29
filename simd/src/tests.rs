@@ -84,30 +84,31 @@ fn each_set_hashes_a_large_input_as_the_portable_loops() {
 fn every_set_finds_the_first_place_of_a_needle_at_every_place() {
     use turborel::hash::xxhash::xxh3_64_with_seed;
     let letter = |seed: u64, n: usize| b'a'.saturating_add(u8::from(xxh3_64_with_seed(&n.to_le_bytes(), seed) & 1 == 1));
-    let naive = |haystack: &[u8], needle: &[u8]| haystack.windows(needle.len()).position(|w| w == needle);
     for level in Simd::levels() {
         let simd = Simd::with_level(level).unwrap();
         for len in 0..=300_usize {
             let base: Vec<u8> = (0..len).map(|n| letter(1, n)).collect();
             for width in 1..=40_usize {
                 let needle: Vec<u8> = (0..width).map(|n| letter(u64::try_from(width).unwrap().wrapping_add(2), n)).collect();
-                assert_eq!(simd.find_bytes(&base, &needle), naive(&base, &needle), "{level:?} none placed, {len} {width}");
-                for at in 0..=len.saturating_sub(width) {
-                    if width > len {
-                        break;
-                    }
-                    let mut haystack = base.clone();
-                    haystack.get_mut(at..at.saturating_add(width)).unwrap().copy_from_slice(&needle);
-                    assert_eq!(simd.find_bytes(&haystack, &needle), naive(&haystack, &needle), "{level:?} at {at}, {len} {width}");
-                    let end = len.saturating_sub(width);
-                    haystack.get_mut(end..).unwrap().copy_from_slice(&needle);
-                    assert_eq!(
-                        simd.find_bytes(&haystack, &needle),
-                        naive(&haystack, &needle),
-                        "{level:?} at {at} and {end}, {len} {width}"
-                    );
-                }
+                found_at_every_place(&simd, &base, &needle);
             }
         }
+    }
+}
+
+/// Searches `base` for `needle` by `simd`, not placed, then placed at each
+/// place alone and with a second copy at the last place, against a naive
+/// search.
+fn found_at_every_place(simd: &Simd, base: &[u8], needle: &[u8]) {
+    let naive = |haystack: &[u8]| haystack.windows(needle.len()).position(|w| w == needle);
+    let (level, len, width) = (simd.level(), base.len(), needle.len());
+    assert_eq!(simd.find_bytes(base, needle), naive(base), "{level:?} none placed, {len} {width}");
+    let Some(end) = len.checked_sub(width) else { return };
+    for at in 0..=end {
+        let mut haystack = base.to_vec();
+        haystack.get_mut(at..at.saturating_add(width)).unwrap().copy_from_slice(needle);
+        assert_eq!(simd.find_bytes(&haystack, needle), naive(&haystack), "{level:?} at {at}, {len} {width}");
+        haystack.get_mut(end..).unwrap().copy_from_slice(needle);
+        assert_eq!(simd.find_bytes(&haystack, needle), naive(&haystack), "{level:?} at {at} and {end}, {len} {width}");
     }
 }
