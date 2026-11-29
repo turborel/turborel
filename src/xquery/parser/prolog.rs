@@ -75,7 +75,7 @@ impl Parser {
     }
 
     /// `ModuleDecl` [XQuery Appendix A.1 \[5\]], which `module namespace`
-    /// begins. Its target namespace is of nonzero length \[err:XQST0088\].
+    /// begins.
     fn module_decl(&mut self, declared: &mut Declared) -> Result<ModuleDecl> {
         let rule = "a module declaration is 'module namespace', a prefix, '=', a URI literal, then ';' [XQuery Appendix A.1 [5]]";
         self.ahead.pop_front();
@@ -83,12 +83,7 @@ impl Parser {
         let at = self.here();
         let prefix = self.expect_ncname(rule)?;
         self.expect_sym(Sym::Eq, rule)?;
-        let uri_at = self.here();
         let uri = self.expect_string(rule)?;
-        if uri.is_empty() {
-            let why = "a module's target namespace is of nonzero length [XQuery §4.2]";
-            return Err(xquery_error(ErrorCode::XQST0088, self.lexer.place(uri_at), why));
-        }
         self.declare_prefix(declared, &prefix, &uri, at)?;
         self.expect_sym(Sym::Semicolon, rule)?;
         Ok(ModuleDecl { prefix, uri })

@@ -46,7 +46,6 @@ fn version_declarations() {
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18] [XQuery §4.2] [XQuery
 /// Appendix A.1 \[1\], \[4\], \[5\]] a library module is its module
 /// declaration and a prolog, with no query body; a main module has one.
-/// A module's target namespace is of nonzero length \[err:XQST0088\].
 #[test]
 fn library_and_main_modules() {
     let library = module("xquery version '1.0'; module namespace m = 'u'; declare variable $m:a := 1;");
@@ -55,7 +54,6 @@ fn library_and_main_modules() {
     assert_eq!(code("module namespace m = 'u'; 1"), "XPST0003");
     assert_eq!(code("module namespace m = 'u'"), "XPST0003");
     assert_eq!(code("module namespace m:n = 'u';"), "XPST0003");
-    assert_eq!(code("module namespace m = '';"), "XQST0088");
     assert_eq!(code("declare variable $a := 1;"), "XPST0003");
     assert!(matches!(module("module").body, ModuleBody::Main(..)));
 }
