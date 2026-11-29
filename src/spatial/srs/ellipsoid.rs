@@ -224,8 +224,8 @@ pub struct Shift {
 
 impl Shift {
     /// The shift TOWGS84 `helmert` gives, in the position vector
-    /// convention of EPSG method 9606:
-    /// X' = T + (1 + ds) R X with R = [[1, −rz, ry], [rz, 1, −rx], [−ry, rx, 1]].
+    /// convention of EPSG method 9606. It is `X' = T + (1 + ds) R X` with
+    /// `R = [[1, −rz, ry], [rz, 1, −rx], [−ry, rx, 1]]`.
     pub fn new(helmert: &Helmert) -> Shift {
         let [rx, ry, rz] = helmert.rotation.map(|r| r * ARC_SECOND);
         let s = 1.0_f64 + helmert.scale * PPM;
@@ -248,11 +248,12 @@ impl Shift {
     }
 }
 
+/// The product of matrix `m` and vector `v`.
 fn apply(m: &[[f64; 3]; 3], v: [f64; 3]) -> [f64; 3] {
     m.map(|row| row.iter().zip(v).map(|(a, b)| a * b).sum())
 }
 
-/// The inverse of `m` by its adjugate: each entry is a cofactor over the
+/// The inverse of `m` by its adjugate. Each entry is a cofactor over the
 /// determinant. The matrix is close to the identity, so its determinant
 /// is far from zero.
 fn invert(m: [[f64; 3]; 3]) -> [[f64; 3]; 3] {

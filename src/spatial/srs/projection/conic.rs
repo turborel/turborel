@@ -1,4 +1,4 @@
-//! Conic projections of EPSG Guidance Note 7-2: Lambert Conic Conformal
+//! Conic projections of EPSG Guidance Note 7-2. They are Lambert Conic Conformal
 //! with one standard parallel (9801) or two (9802), and Albers Equal Area
 //! (9822). A cone with its apex at the south pole has a negative cone
 //! constant n, which flips the radius and angle of the inverse formulas.
@@ -25,7 +25,7 @@ fn polar(n: f64, dx: f64, dy: f64) -> (f64, f64) {
     ((sign * dx).atan2(sign * dy), sign * dx.hypot(dy))
 }
 
-/// Lambert Conic Conformal: r = a F k0 t^n with t = e^−ψ.
+/// Lambert Conic Conformal, with r = a F k0 t^n and t = e^−ψ.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LambertConic {
     ellipsoid: Ellipsoid,
@@ -38,9 +38,9 @@ pub struct LambertConic {
 }
 
 impl LambertConic {
-    /// 1SP: n = sin φ0 and the origin's scale factor k0. 2SP: n from the
-    /// two standard parallels, the second defaulting to the first, and
-    /// the false origin at the latitude of origin.
+    /// 1SP takes n = sin φ0 and the origin's scale factor k0. 2SP takes n
+    /// from the two standard parallels, the second defaulting to the
+    /// first, and the false origin at the latitude of origin.
     ///
     /// # Errors
     ///
@@ -80,7 +80,7 @@ impl LambertConic {
     }
 }
 
-/// Albers Equal Area: ρ = a √(C − n q)/n.
+/// Albers Equal Area, with ρ = a √(C − n q)/n.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Albers {
     ellipsoid: Ellipsoid,
@@ -92,7 +92,7 @@ pub struct Albers {
 }
 
 impl Albers {
-    /// n = (m1² − m2²)/(q2 − q1), C = m1² + n q1; one parallel, or two
+    /// n = (m1² − m2²)/(q2 − q1) and C = m1² + n q1. One parallel, or two
     /// equal ones, give n = sin φ1.
     ///
     /// # Errors

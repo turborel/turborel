@@ -1,7 +1,8 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.3.12, §12.3.13]
-//! ST_NewLinkHeal and ST_ModLinkHeal: two links joined at a node no other
-//! link ends at, that node removed, into one link in the direction of the
-//! first: a new link, or the first link itself.
+//! ST_NewLinkHeal and ST_ModLinkHeal. Two links that meet at a node no
+//! other link ends at are joined into one link in the direction of the
+//! first, and that node is removed. The one link is new, or the first
+//! link itself.
 
 use super::points::{coords_of, joined, linestring, reversed};
 use super::{Link, Network, damaged, fault};
@@ -17,8 +18,8 @@ pub enum Heal {
     Modify,
 }
 
-/// [Description 2f iii 5] How the two links meet, CASE 1 to 4: the
-/// common node is the first's end and the second's start, both ends, both
+/// [Description 2f iii 5] How the two links meet, CASE 1 to 4. The common
+/// node is the first's end and the second's start, both ends, both
 /// starts, or the first's start and the second's end.
 #[derive(Debug, Clone, Copy)]
 enum Meet {
@@ -56,12 +57,12 @@ fn healed_ends(how: Meet, l1: &Link, l2: &Link) -> (i32, i32) {
 }
 
 /// [Description 2f v 7 I] The curve of the link healed of curves `g1` and
-/// `g2`, which meet as `how`: none if either is none.
+/// `g2`, which meet as `how`. It is none if either is none.
 ///
 /// # Errors
 ///
 /// SQLSTATE 2FF25 (mixed coordinate dimensions) if the two curves'
-/// dimensions differ; the linearizer's.
+/// dimensions differ, and the linearizer's errors.
 fn healed_curve(how: Meet, g1: Option<&Geom>, g2: Option<&Geom>, rule: &str) -> Result<Option<Geom>> {
     let (Some(g1), Some(g2)) = (g1, g2) else { return Ok(None) };
     let dims = g1.dims;
@@ -80,14 +81,14 @@ fn healed_curve(how: Meet, g1: Option<&Geom>, g2: Option<&Geom>, rule: &str) -> 
 
 impl Network {
     /// [§12.3.12, §12.3.13] Links `first` and `second` healed into one, as
-    /// `how` says: the new link's identifier, or none if the first is kept.
-    /// Reading: a link healed with itself is SQLSTATE 2FF41, as it is no
-    /// pair of links to connect.
+    /// `how` says. It returns the new link's identifier, or none if the
+    /// first is kept. A link healed with itself is SQLSTATE 2FF41, as it is
+    /// no pair of links to connect.
     ///
     /// # Errors
     ///
-    /// SQLSTATE 2FF45 (non-existent link); 2FF41 (non-connected links);
-    /// 2FF53 (other links connected); 2FF25.
+    /// SQLSTATE 2FF45 (non-existent link), 2FF41 (non-connected links),
+    /// 2FF53 (other links connected) and 2FF25.
     pub fn heal(&mut self, (first, second): (i32, i32), how: Heal) -> Result<Option<i32>> {
         let rule = match how {
             Heal::New => "§12.3.12 Description 2f",

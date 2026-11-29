@@ -1,4 +1,4 @@
-//! Requirements of the transform pipeline of ST_Transform: geographic and
+//! Requirements of the transform pipeline of ST_Transform. They cover geographic and
 //! geocentric conversion and the Helmert shift against the worked
 //! examples of EPSG Guidance Note 7-2, axis order, prime meridians, units,
 //! and the failures F15 covers.

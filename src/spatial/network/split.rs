@@ -1,7 +1,7 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.3.8 to §12.3.11] A link
-//! split at a new node: of a logical network, ST_NewLogLinkSplit and
-//! ST_ModLogLinkSplit; of a spatial one, ST_NewGeoLinkSplit and
-//! ST_ModGeoLinkSplit, which cut the link's curve at the node's point.
+//! split at a new node. ST_NewLogLinkSplit and ST_ModLogLinkSplit split a
+//! link of a logical network. ST_NewGeoLinkSplit and ST_ModGeoLinkSplit
+//! split one of a spatial network and cut its curve at the node's point.
 //! Each makes either two new links in place of the one split, or keeps
 //! the link split as the first part and adds one, all in the direction of
 //! the link split.
@@ -31,8 +31,8 @@ impl Network {
         self.nodes.insert(id, point);
         let first = Link { start: old.start, end: id, geometry: parts.0 };
         let second = Link { start: id, end: old.end, geometry: parts.1 };
-        // [§12.3.8 Description 2e iii 5] New identifiers: the first is
-        // found before the link split is removed, so neither is its.
+        // [§12.3.8 Description 2e iii 5] The first new identifier is found
+        // before the link split is removed, so neither new one is its.
         let id1 = self.new_link_id()?;
         match how {
             Split::New => {
@@ -50,12 +50,12 @@ impl Network {
     }
 
     /// [§12.3.8, §12.3.9] Logical link `link` split by a new node of no
-    /// geometry, as `how` says; the new node's identifier.
+    /// geometry, as `how` says. It returns the new node's identifier.
     ///
     /// # Errors
     ///
-    /// SQLSTATE 2FF45 (non-existent link); 2FF49 (not a logical link) if
-    /// the link has geometry.
+    /// SQLSTATE 2FF45 (non-existent link), and 2FF49 (not a logical link)
+    /// if the link has geometry.
     pub fn split_logical(&mut self, link: i32, how: Split) -> Result<i32> {
         let rule = match how {
             Split::New => "§12.3.8 Description 2e",
@@ -71,13 +71,13 @@ impl Network {
     }
 
     /// [§12.3.10, §12.3.11] Link `link` split by a new node at `point`, its
-    /// curve cut there, as `how` says; the new node's identifier.
+    /// curve cut there, as `how` says. It returns the new node's identifier.
     ///
     /// # Errors
     ///
-    /// SQLSTATE 2FF45 (non-existent link); 2FF38 (link has null geometry);
+    /// SQLSTATE 2FF45 (non-existent link), 2FF38 (link has null geometry),
     /// 2FF55 (point not on link) if the point is not within the link's
-    /// curve; 2FF10.
+    /// curve, and 2FF10.
     pub fn split_spatial(&mut self, link: i32, point: &Geom, how: Split) -> Result<i32> {
         let (rule, systems) = match how {
             Split::New => ("§12.3.10 Description 2f", "§12.3.10 Description 3"),

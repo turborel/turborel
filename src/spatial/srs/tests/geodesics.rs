@@ -1,4 +1,4 @@
-//! Requirements of the geodesic distance: the inverse and direct problems
+//! Requirements of the geodesic distance. They cover the inverse and direct problems
 //! against published solutions (Karney 2013 and the GeographicLib
 //! documentation, Vincenty 1975), and the distance from a point to a
 //! geodesic segment.
@@ -13,7 +13,7 @@ fn bessel() -> Geodesic {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 §5.1.41 Description 2a iv] the
-/// geodetic distance between points is the shortest geodesic: Wellington
+/// geodetic distance between points is the shortest geodesic. Wellington
 /// to Salamanca and JFK to Heathrow match the GeographicLib solutions to
 /// the millimetre and their azimuths to 10⁻⁸ degree.
 #[test]
@@ -30,7 +30,7 @@ fn inverse_matches_the_published_solutions() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 §5.1.41 Description 2a iv] the
-/// special cases: a meridian, the equator, equatorial antipodes (whose
+/// special cases of a meridian, the equator, equatorial antipodes (whose
 /// shortest geodesic runs over a pole) and coincident points.
 #[test]
 fn inverse_handles_meridians_equator_and_antipodes() {
@@ -84,7 +84,7 @@ fn direct_inverts_the_inverse() {
     assert!((lat - 90.0_f64).abs() < 1e-8_f64 && lon.abs() < 1e-8_f64, "{lon} {lat}");
 }
 
-/// Verifies: [ISO/IEC 13249-3:2016 §5.1.41 Description 2a iv] the
+/// Verifies: [ISO/IEC 13249-3:2016 §7.1.2 Description 2a ii] the
 /// geodetic ST_Length of a path is the sum of its geodesic segments.
 #[test]
 fn length_sums_the_segments() {
@@ -95,7 +95,7 @@ fn length_sums_the_segments() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 §5.1.41 Description 2a iv] the least
-/// distance from a point to a geodesic segment: interior feet (MC/DC:
+/// distance from a point to a geodesic segment. It covers interior feet (MC/DC,
 /// both end slopes point inward), each endpoint nearest (the slope at A
 /// points away, then the slope at B), and a degenerate segment.
 #[test]

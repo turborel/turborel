@@ -96,7 +96,8 @@ impl Bounds {
     }
 
     /// The smallest rectangle enclosing both rectangles. It is safe to
-    /// publish this before inserting a child: enlargement adds candidates.
+    /// publish this before inserting a child, because enlargement only
+    /// adds candidates.
     #[must_use]
     pub fn union(self, other: Bounds) -> Bounds {
         Bounds {
@@ -128,7 +129,7 @@ impl Bounds {
 
     /// A lower bound on Euclidean distance, for best-first traversal.
     /// Enlarging either rectangle cannot increase it. Each positive
-    /// operation rounds down; overflowing squares saturate, weakening the
+    /// operation rounds down. Overflowing squares saturate, weakening the
     /// Euclidean term while the largest axis gap remains a lower bound.
     pub fn distance_lower_bound(self, other: Bounds) -> f64 {
         let x = down((self.min_x - other.max_x).max(other.min_x - self.max_x));

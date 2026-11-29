@@ -1,12 +1,13 @@
 //! The coordinate transform of ST_Transform (ISO/IEC 13249-3:2016 (DIS,
 //! SC32 N2593) §5.1.6), from one `<spatial reference system>` to another.
-//! §5.1.6 Description 3d leaves the transform implementation-defined;
-//! this one is the following pipeline.
+//! §5.1.6 Description 3d leaves the transform implementation-defined.
+//! This one is the following pipeline.
 //!
 //! 1. Coordinates are put in east, north, up order by the source's AXIS
 //!    items, or by the default order of each kind of system when it has
-//!    none: longitude then latitude, easting then northing, and X, Y, Z.
-//! 2. A projected system is unprojected; units become metres and radians
+//!    none. Those are longitude then latitude, easting then northing, and
+//!    X, Y, Z.
+//! 2. A projected system is unprojected. Units become metres and radians,
 //!    and longitudes are taken from Greenwich, not the prime meridian.
 //! 3. If the two datums differ, the point goes through geocentric X, Y, Z
 //!    with each datum's TOWGS84 Helmert shift to WGS 84 and back. A WGS 84
@@ -15,9 +16,9 @@
 //! 4. The target's steps are applied in reverse.
 //!
 //! A z coordinate is an ellipsoidal height in the system's linear unit,
-//! metres when it has none; m coordinates pass through unchanged (§5.1.6
+//! metres when it has none. M coordinates pass through unchanged. §5.1.6
 //! Description 6 asks them considered, and a datum change does not alter
-//! a measure). Without z, heights are taken as zero and dropped.
+//! a measure. Without z, heights are taken as zero and dropped.
 
 use std::f64::consts::PI;
 
@@ -75,8 +76,8 @@ enum Point {
 pub struct Transform {
     from: Frame,
     to: Frame,
-    /// None if the datums are the same; else each side's shift to WGS 84,
-    /// none for WGS 84 itself.
+    /// None if the datums are the same. Otherwise it holds each side's
+    /// shift to WGS 84, none for WGS 84 itself.
     shift: Option<(Option<Shift>, Option<Shift>)>,
 }
 
@@ -99,8 +100,8 @@ fn is_north(direction: Direction) -> bool {
     matches!(direction, Direction::North | Direction::South)
 }
 
-/// The order of `list`: an east and a north axis in either order, then
-/// an up or down axis.
+/// The order of `list`. It is an east and a north axis in either order,
+/// then an up or down axis.
 fn axes(list: &[Axis]) -> Outcome<Axes> {
     let mut out = Axes { swap: false, signs: [1.0_f64; 3] };
     let mut iter = list.iter().map(|axis| axis.direction);
@@ -121,7 +122,7 @@ fn axes(list: &[Axis]) -> Outcome<Axes> {
     Ok(out)
 }
 
-/// The prime meridian's longitude in radians; a geocentric system has no
+/// The prime meridian's longitude in radians. A geocentric system has no
 /// angular unit, so its `<longitude>` is read in degrees.
 fn meridian(pm: &PrimeMeridian, angular: Option<f64>) -> f64 {
     pm.longitude * angular.unwrap_or(DEGREE_RADIANS)
@@ -174,7 +175,7 @@ fn is_wgs84(datum: &Datum) -> bool {
         && close(datum.spheroid.inverse_flattening, WGS84_INVERSE_FLATTENING)
 }
 
-/// The datum's shift to WGS 84: some shift, or none for WGS 84 itself.
+/// The datum's shift to WGS 84, or none for WGS 84 itself.
 fn to_wgs84(datum: &Datum) -> Outcome<Option<Shift>> {
     if let Some(helmert) = &datum.to_wgs84 {
         return Ok(Some(Shift::new(helmert)));
@@ -185,7 +186,8 @@ fn to_wgs84(datum: &Datum) -> Outcome<Option<Shift>> {
     Err(failed(&format!("the datum {} has no TOWGS84 and is not WGS 84", datum.name)))
 }
 
-/// Whether two datums are the same: one name, one spheroid, one shift.
+/// Whether two datums are the same, of one name, one spheroid and one
+/// shift.
 fn same_datum(a: &Datum, b: &Datum) -> bool {
     normalize(&a.name) == normalize(&b.name)
         && a.spheroid.semi_major.to_bits() == b.spheroid.semi_major.to_bits()
@@ -237,14 +239,14 @@ impl Transform {
     }
 
     /// Every point of `coordinates`, laid out `stride` values per point
-    /// with x and y first and z third when `has_z`; any further values,
+    /// with x and y first and z third when `has_z`. Any further values, the
     /// m coordinates, are left as they are.
     ///
     /// # Errors
     ///
-    /// As [`Transform::apply`] and [`Transform::apply_2d`]; on failure the
-    /// coordinates are unchanged. F02 invalid argument if `stride` is too
-    /// small for the coordinates.
+    /// As [`Transform::apply`] and [`Transform::apply_2d`], and on failure
+    /// the coordinates are unchanged. F02 invalid argument if `stride` is
+    /// too small for the coordinates.
     pub fn apply_all(&self, coordinates: &mut [f64], stride: usize, has_z: bool) -> Outcome<()> {
         let mut out = coordinates.to_vec();
         for point in out.chunks_mut(stride.max(1)) {

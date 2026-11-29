@@ -267,8 +267,8 @@ fn a_network_of_a_collection() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.3.17, §12.3.18]
-/// the checks of a network: empty is 2FF31; each kind of row, in the
-/// Description's order.
+/// the checks of a network. An empty one is 2FF31, and each kind of row
+/// comes in the Description's order.
 #[test]
 fn checks_of_a_network() {
     let empty = Network::default();
@@ -296,8 +296,8 @@ fn checks_of_a_network() {
     assert_eq!(logical_problems(&logical).unwrap(), []);
 }
 
-/// Verifies: [DESIGN] the rows a routine changed: inserted, updated and
-/// deleted, of both tables, deletions first.
+/// Verifies: [DESIGN] the rows a routine changed are those inserted,
+/// updated and deleted, of both tables, deletions first.
 #[test]
 fn changes_of_a_routine() {
     let before = corner();

@@ -1,10 +1,10 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.3] The routines that
-//! change a network, each a procedure written in Rust: those the text
-//! defines as procedures are invoked by CALL, those it defines as
-//! functions in a value expression that may invoke a function that
-//! possibly modifies SQL-data (RULES.md D125). Each reads
-//! the network's views, makes its change to the network read, checking in
-//! the order its Description gives, and writes the rows that changed.
+//! change a network, each a procedure written in Rust (RULES.md D125).
+//! Those the text defines as procedures are invoked by CALL. Those it
+//! defines as functions are invoked in a value expression that may invoke
+//! a function that possibly modifies SQL-data. Each reads the network's
+//! views, makes its change to the network read, checking in the order its
+//! Description gives, and writes the rows that changed.
 
 use std::sync::Arc;
 
@@ -97,8 +97,8 @@ enum Param {
     Collection,
 }
 
-/// The rules of a null argument after the network's name, by position:
-/// the Description's 2d, then 2e.
+/// The rules of a null argument after the network's name, by position.
+/// They are the Description's 2d, then 2e.
 const NULL_RULES: [&str; 2] = ["2d", "2e"];
 
 impl NetRoutine {
@@ -189,7 +189,7 @@ impl NetRoutine {
     }
 
     /// Its change of `net`, of its arguments `args`, the network's name
-    /// first; the identifier it returns, if it returns one.
+    /// first. It returns the identifier the routine returns, if any.
     fn edit(self, net: &mut Network, args: &[Value]) -> Result<Option<i32>> {
         let geom = |k: usize| optional_geometry(args.get(k));
         Ok(match self {
@@ -212,7 +212,7 @@ impl NetRoutine {
         })
     }
 
-    /// It run of `args` in `cx`: the identifier it returns, if any.
+    /// Its run of `args` in `cx`, giving the identifier it returns, if any.
     fn run(self, args: &[Value], cx: &mut dyn ProcedureContext) -> Result<Option<i32>> {
         let name = network_name(args.first(), self.rule())?;
         match self {

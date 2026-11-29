@@ -1,15 +1,16 @@
 //! The parsed form of a `<spatial reference system>` of ISO/IEC 13249-3:2016
-//! (DIS, SC32 N2593) §14.1.9: projected, geographic and geocentric
-//! coordinate systems and the datum, spheroid, prime meridian, unit,
-//! projection and parameter items they are made of.
+//! (DIS, SC32 N2593) §14.1.9. It holds projected, geographic and
+//! geocentric coordinate systems and the datum, spheroid, prime meridian,
+//! unit, projection and parameter items they are made of.
 //!
 //! Beyond the grammar it carries three items of the OGC coordinate
 //! transformation text the reference systems in use are written in, each
-//! an \[EXTENSION\]: AUTHORITY on any item, TOWGS84 in DATUM (the seven
-//! Helmert parameters a datum shift needs; the grammar has no other way
-//! to relate two datums) and AXIS in each coordinate system.
+//! an \[EXTENSION\]. They are AUTHORITY on any item, TOWGS84 in DATUM and
+//! AXIS in each coordinate system. TOWGS84 holds the seven Helmert
+//! parameters a datum shift needs, as the grammar has no other way to
+//! relate two datums.
 
-/// An AUTHORITY item: the organization and its code for the item.
+/// An AUTHORITY item, the organization and its code for the item.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Authority {
     /// The organization, such as EPSG.
@@ -18,7 +19,7 @@ pub struct Authority {
     pub code: String,
 }
 
-/// A `<unit>`: a name and the metres or radians per unit (§14.1.9 m).
+/// A `<unit>`, a name and the metres or radians per unit (§14.1.9 m).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Unit {
     /// `<unit name>`.
@@ -42,7 +43,7 @@ pub struct Spheroid {
     pub authority: Option<Authority>,
 }
 
-/// TOWGS84: the seven-parameter Helmert transformation from the datum to
+/// TOWGS84, the seven-parameter Helmert transformation from the datum to
 /// WGS 84, in the position vector convention (EPSG method 9606).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Helmert {
@@ -98,7 +99,7 @@ pub enum Direction {
     Other,
 }
 
-/// An AXIS item: a name and a direction.
+/// An AXIS item, a name and a direction.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Axis {
     /// The axis name.
@@ -112,8 +113,8 @@ pub struct Axis {
 pub struct Parameter {
     /// `<parameter name>`.
     pub name: String,
-    /// `<value>`: angles in the geographic system's angular unit, lengths in
-    /// the projected system's linear unit.
+    /// `<value>`, angles in the geographic system's angular unit and lengths
+    /// in the projected system's linear unit.
     pub value: f64,
 }
 
@@ -220,7 +221,7 @@ impl CoordinateSystem {
         }
     }
 
-    /// The `<linear unit>` lengths are measured in: a projected or
+    /// The `<linear unit>` lengths are measured in. It is a projected or
     /// geocentric system's own, or a geographic system's optional one.
     /// §5.1.41 Description 2b makes ST_Distance return values in it.
     pub fn linear_unit(&self) -> Option<&Unit> {

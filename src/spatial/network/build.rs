@@ -1,14 +1,15 @@
-//! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.3.14 to §12.3.16] A
-//! network made whole: of a topology's nodes and edges (ST_LogiNetFromTGeo,
-//! ST_SpatNetFromTGeo), or of a collection of geometry values
-//! (ST_SpatNetFromGeom).
+//! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.3.16] A network made
+//! whole of a collection of geometry values (ST_SpatNetFromGeom). The
+//! networks of a topology's nodes and edges (§12.3.14, §12.3.15) are made
+//! by the SQL layer (`sql/routines/whole.rs`).
 //!
-//! Readings of ST_SpatNetFromGeom [§12.3.16 Description 2h iii 1]: each
-//! curve of the collection, at any depth, is a link from a node at its
-//! start point to a node at its end point, in its direction; each point is
-//! a node; a point where nodes are already is that node, as ST_Equals
-//! finds two points one; and curves are not cut where they cross, as a
-//! network is no planar graph (a road may bridge another). Nodes are
+//! These are the readings of ST_SpatNetFromGeom [§12.3.16 Description 2h
+//! iii 1]. Each curve of the collection, at any depth, is a link from a
+//! node at its start point to a node at its end point, in its direction.
+//! Each point is a node. A point where a node already is makes no new
+//! node, as ST_Equals finds the two points one. Curves are not cut where
+//! they cross, as a network is no planar graph (a road may bridge
+//! another). Nodes are
 //! numbered from 1 in the order the collection first reaches them, links
 //! from 1 in the order of their curves. An empty element is left out. A
 //! surface or solid has no network primitive of its own, so it is
@@ -97,8 +98,8 @@ impl Network {
     ///
     /// # Errors
     ///
-    /// SQLSTATE 2FF02 of a surface or solid; a curve's that is not well
-    /// formed.
+    /// SQLSTATE 2FF02 of a surface or solid, and the error of a curve that
+    /// is not well formed.
     pub fn add_geometry(&mut self, g: &Geom) -> Result<()> {
         let mut nodes = Nodes::default();
         for part in parts(g)? {

@@ -1,7 +1,7 @@
 //! The series of Karney, "Algorithms for geodesics" (J. Geodesy 87,
 //! 2013), carried to sixth order in the expansion parameter ε and the
-//! third flattening n: A1 and C1 (eqs. 17, 18), C1' (eq. 21), A2 and C2
-//! (eqs. 42, 43), A3 and C3 (eqs. 24, 25) and C4 (eq. 63). Each block of a
+//! third flattening n. They are A1 and C1 (eqs. 17, 18), C1' (eq. 21), A2
+//! and C2 (eqs. 42, 43), A3 and C3 (eqs. 24, 25) and C4 (eq. 63). Each block of a
 //! table is a polynomial's coefficients, highest degree first, then its
 //! divisor, as the paper's reference implementation lays them out.
 
@@ -10,7 +10,7 @@ use super::math::polyval;
 
 /// The order of every series.
 pub(super) const ORDER: usize = 6;
-/// Coefficients of C3, of C4.
+/// The numbers of coefficients of C3 and of C4.
 pub(super) const C3_SIZE: usize = 15;
 pub(super) const C4_SIZE: usize = 21;
 /// The order of the series of A1 and A2 in ε², half the order.
@@ -31,14 +31,14 @@ const C1P: [f64; 18] = [
 const A2: [f64; 5] = [-11.0, -28.0, -192.0, 0.0, 256.0];
 /// C2[l]/ε^l in ε².
 const C2: [f64; 18] = [1.0, 2.0, 16.0, 32.0, 35.0, 64.0, 384.0, 2048.0, 15.0, 80.0, 768.0, 7.0, 35.0, 512.0, 63.0, 1280.0, 77.0, 2048.0];
-/// A3: coefficients of ε^5 down to ε^0, each a polynomial in n.
+/// A3, as coefficients of ε^5 down to ε^0, each a polynomial in n.
 const A3: [f64; 18] = [-3.0, 128.0, -2.0, -3.0, 64.0, -1.0, -3.0, -1.0, 16.0, 3.0, -1.0, -2.0, 8.0, 1.0, -1.0, 2.0, 1.0, 1.0];
-/// C3[l], l = 1 to 5: coefficients of ε^5 down to ε^l, polynomials in n.
+/// C3[l], l = 1 to 5, as coefficients of ε^5 down to ε^l, polynomials in n.
 const C3: [f64; 45] = [
     3.0, 128.0, 2.0, 5.0, 128.0, -1.0, 3.0, 3.0, 64.0, -1.0, 0.0, 1.0, 8.0, -1.0, 1.0, 4.0, 5.0, 256.0, 1.0, 3.0, 128.0, -3.0, -2.0, 3.0,
     64.0, 1.0, -3.0, 2.0, 32.0, 7.0, 512.0, -10.0, 9.0, 384.0, 5.0, -9.0, 5.0, 192.0, 7.0, 512.0, -14.0, 7.0, 512.0, 21.0, 2560.0,
 ];
-/// C4[l], l = 0 to 5: coefficients of ε^5 down to ε^l, polynomials in n.
+/// C4[l], l = 0 to 5, as coefficients of ε^5 down to ε^l, polynomials in n.
 const C4: [f64; 77] = [
     97.0, 15015.0, 1088.0, 156.0, 45045.0, -224.0, -4784.0, 1573.0, 45045.0, -10656.0, 14144.0, -4576.0, -858.0, 45045.0, 64.0, 624.0,
     -4576.0, 6864.0, -3003.0, 15015.0, 100.0, 208.0, 572.0, 3432.0, -12012.0, 30030.0, 45045.0, 1.0, 9009.0, -2944.0, 468.0, 135_135.0,

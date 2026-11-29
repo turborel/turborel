@@ -1,4 +1,4 @@
-//! Normal cylindrical projections of EPSG Guidance Note 7-2: Mercator
+//! Normal cylindrical projections of EPSG Guidance Note 7-2. They are Mercator
 //! variants A (9804) and B (9805), Popular Visualisation Pseudo Mercator
 //! (1024), and Equidistant Cylindrical, ellipsoidal (1028) and spherical
 //! (1029).
@@ -22,9 +22,9 @@ pub struct Mercator {
 }
 
 impl Mercator {
-    /// Variant A takes its scale factor at the equator; variant B its
-    /// standard parallel φ1, k0 = cos φ1/√(1 − e² sin² φ1); Pseudo
-    /// Mercator neither. The origin is on the equator.
+    /// Variant A takes its scale factor at the equator. Variant B takes its
+    /// standard parallel φ1, with k0 = cos φ1/√(1 − e² sin² φ1). Pseudo
+    /// Mercator takes neither. The origin is on the equator.
     ///
     /// # Errors
     ///
@@ -61,8 +61,9 @@ impl Mercator {
     }
 }
 
-/// Equidistant Cylindrical: northing the meridian arc from the equator,
-/// easting scaled to be true along the standard parallel φ1.
+/// Equidistant Cylindrical. Its northing is the meridian arc from the
+/// equator, and its easting is scaled to be true along the standard
+/// parallel φ1.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Equidistant {
     ellipsoid: Ellipsoid,
@@ -84,7 +85,7 @@ impl Equidistant {
         Equidistant { ellipsoid: *e, krueger: Krueger::new(e), params: *params, parallel, spherical }
     }
 
-    /// The meridian arc to `phi`: A μ, μ the rectifying latitude.
+    /// The meridian arc to `phi`, A μ with μ the rectifying latitude.
     fn arc(&self, phi: f64) -> f64 {
         if self.spherical {
             return self.ellipsoid.a * phi;

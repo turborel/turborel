@@ -1,4 +1,4 @@
-//! Requirements at the edges of the reference system engine: every
+//! Requirements at the edges of the reference system engine. They cover every
 //! subcondition's code, ellipsoids at their limits, malformed definitions,
 //! axes the transform cannot take, projections of no valid parameters,
 //! and geodesics short, nearly antipodal and on a flattened ellipsoid.
@@ -36,7 +36,7 @@ fn transform_fault(text: &str) -> Condition {
     Transform::new(&system(WGS84), &system(text)).expect_err("a fault").condition
 }
 
-/// Verifies: [ISO/IEC 13249-3:2016 §4.2, Table 16] each subcondition has
+/// Verifies: [ISO/IEC 13249-3:2016 §22 Table 16] each subcondition has
 /// its subclass code and name, and a fault shows them both.
 #[test]
 fn every_subcondition_has_its_code() {
@@ -188,7 +188,7 @@ fn geodesics_short_antipodal_and_flattened() {
     assert!(polar[1] > 0.0_f64 && polar[1] < 90.0_f64, "{polar:?}");
 }
 
-/// Verifies: [ISO/IEC 13249-3:2016 §8.1.2 Description 2a iv] a geodesic
+/// Verifies: [ISO/IEC 13249-3:2016 §8.1.2 Description 2a ii] a geodesic
 /// ring enclosing more than half the ellipsoid has the area of its
 /// complement, of the sign its direction gives, and the reversed ring the
 /// opposite area.

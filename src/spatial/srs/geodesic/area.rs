@@ -1,6 +1,7 @@
-//! The perimeter and area of a geodesic polygon, Karney 2013 §6: the sum
-//! of the areas S12 between each edge and the equator, corrected by a
-//! multiple of the ellipsoid's area when the polygon encircles a pole.
+//! The perimeter and area of a geodesic polygon (Karney 2013 §6). The area
+//! is the sum of the areas S12 between each edge and the equator,
+//! corrected by a multiple of the ellipsoid's area when the polygon
+//! encircles a pole.
 
 use super::super::HALF;
 use super::Geodesic;
