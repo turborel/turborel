@@ -13545,8 +13545,13 @@ INSERT of 4096 rows or more, or a bulk copy's executions
 (`Session::execute_prepared_rows` with `Load`).
 
 The load takes the table's lock alone first, so no other transaction
-writes the table until this one ends. Its rows are not seen by others'
-readers, who so miss no entry. The entries are kept only as the undo
+writes the table until this one ends. A reader of a table whose engine
+isolates its transactions itself, as the row store does, takes no table
+lock (`lock_to_read`, `txn/access.rs`), so it reads on through the load.
+It sees none of the load's rows, as the load's transaction has not
+committed, and so misses no entry held back. A reader of a table whose
+engine leaves its locks to the coordinator takes the table's lock shared
+and waits for the load's transaction to end. The entries are kept only as the undo
 entries that would take them out, from the load's mark in the undo log
 (`txn/undo/loading.rs`). So a statement that fails takes its entries
 with its undo, and one undone back past the mark undoes the load.
