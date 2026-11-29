@@ -252,6 +252,12 @@ impl Binder<'_> {
                 || self.db.catalog.user_types().into_iter().any(|t| {
                     t.name.auth == s.auth && [Routine::ToDistinct, Routine::ToSource].iter().any(|w| t.routine(*w).specific == s.ident)
                 })
+                || self
+                    .db
+                    .catalog
+                    .structured_types()
+                    .into_iter()
+                    .any(|t| t.name.auth == s.auth && t.constructor.as_ref().is_some_and(|c| c.specific == s.ident))
         };
         match fixed.iter().find(|s| !there(s)) {
             Some(gone) => Err(rule(format!("[ISO/IEC 9075-2:2023 §11.62 GR1] the routine of specific name {gone} it invokes is dropped"))),

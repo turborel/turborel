@@ -27,7 +27,7 @@ use std::sync::Arc;
 
 use super::{Binder, Scope, rule};
 use crate::ast::{ColumnSpecification, RowValue, StructuredExpression, TypeList, TypeName, ValueExpression};
-use crate::catalog::StructuredDesc;
+use crate::catalog::{QualifiedName, StructuredDesc};
 use crate::error::{At, Result};
 use crate::functions::{Constructed, ScalarFunction, ScalarRef};
 use crate::logical::{Cond, Expr};
@@ -64,6 +64,12 @@ impl Binder<'_> {
             return Err(rule(format!("[ISO/IEC 9075-2:2023 §6.20 SR2] {} is not instantiable", t.name)));
         }
         let args = t.attributes.iter().map(|a| self.attribute_default(a)).collect::<Result<Vec<Expr>>>()?;
+        // [§4.35.2] A definition invokes it as it does any routine, so it is
+        // the one subject routine of its invocations as the definition is
+        // bound again (`candidates.rs`).
+        if let Some(c) = &t.constructor {
+            super::invocation::note_specific(self.invoked, &QualifiedName { auth: t.name.auth.clone(), ident: c.specific.clone() });
+        }
         let result = t.data_type();
         let constructed = Constructed { of: Arc::new(udt_name(t)), result: result.clone() };
         Ok((call(constructed, args), result))
