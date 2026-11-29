@@ -54,11 +54,16 @@ fn timeouts_cancels_and_limits() {
     assert_eq!(running(&s, "EXAMPLE"), "0");
     db.set_setting("PLUGINS.CALL_TIMEOUT_MS", &number(0)).unwrap();
     let canceller = s.canceller();
+    let (done, finished) = std::sync::mpsc::channel::<()>();
+    // Cancelled again and again, so a cancel before the call begins is not
+    // the only one.
     let cancelling = std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(300));
-        canceller.cancel();
+        while finished.recv_timeout(Duration::from_millis(10)).is_err() {
+            canceller.cancel();
+        }
     });
     let stopped = failed(&s, "VALUES (HANG())");
+    done.send(()).unwrap();
     cancelling.join().unwrap();
     assert_eq!(stopped.code, Code::Cancelled);
     assert_eq!(rows(&s, "VALUES (CHARACTER_LENGTH(HUGE(100)))").unwrap(), ["100"]);

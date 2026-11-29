@@ -12,7 +12,7 @@ use turborel::db::Database;
 use turborel::txn::LockWait;
 use turborel::value::Value;
 
-use crate::common::rows;
+use crate::common::{rows, until_waiting};
 
 /// How many sessions write the one row at once.
 const SESSIONS: usize = 32;
@@ -75,8 +75,6 @@ fn many_writers_of_one_row_lose_nothing_and_are_never_refused_4_28() {
 #[test]
 fn a_procedure_statement_after_a_wait_reads_what_was_committed_4_28() {
     let db = database();
-    // Its increment waits for the row's writer, not reserved (RULES.md D452).
-    db.set_setting("TRANSACTION.ESCROW", &Value::Char("OFF".into())).unwrap();
     let a = db.session("A");
     a.run(
         "CREATE PROCEDURE P () MODIFIES SQL DATA BEGIN DECLARE X INTEGER; \
@@ -126,7 +124,7 @@ fn a_checked_column_written_after_a_wait_commits_4_28() {
         second.run("UPDATE C SET V = V + 1 WHERE K = 1").map_err(|e| e.msg)?;
         second.commit().map_err(|e| e.msg)
     });
-    thread::sleep(Duration::from_millis(50));
+    until_waiting(&db, 1);
     first.commit().unwrap();
     assert_eq!(waiting.join().unwrap(), Ok(()));
     assert_eq!(rows(&first, "SELECT V FROM C").unwrap(), ["2"]);

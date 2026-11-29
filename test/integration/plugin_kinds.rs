@@ -14,6 +14,7 @@ mod overlays;
 
 use turborel::db::{Database, Session};
 use turborel::error::Code;
+use turborel::threads::JobPolicy;
 
 use crate::common::{Scratch, exec, failed, rows};
 use crate::plugins::fixture::{allow, install, manifest};
@@ -91,18 +92,15 @@ fn rankings_collations_and_quantizers() {
     }
     let before = calls(&s);
     s.commit().unwrap();
+    db.set_job_policy(JobPolicy::Manual).unwrap();
     let options = "DISKANN.METRIC = EUCLIDEAN, DISKANN.QUANTIZER = FIRSTS, DISKANN.PQ_BYTES = 2, DISKANN.TRAIN_AT = 100";
     s.run(&format!("CREATE INDEX V_E ON V (E) USING DISKANN WITH ({options})")).unwrap();
     let approx = "SELECT K FROM V ORDER BY VECTOR_DISTANCE(E, '[120, 1, 0, 1]', EUCLIDEAN) FETCH APPROX FIRST 3 ROWS ONLY";
-    let trained = (0..50).any(|_| {
-        assert!(rows(&s, approx).unwrap().contains(&"120".to_owned()), "the nearest found, before training and after");
-        s.commit().unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(100));
-        let now = calls(&s);
-        s.commit().unwrap();
-        now > before
-    });
-    assert!(trained, "maintenance asked the quantizer to train");
+    assert!(rows(&s, approx).unwrap().contains(&"120".to_owned()), "the nearest found before training");
+    s.commit().unwrap();
+    db.maintain().unwrap();
+    assert!(calls(&s) > before, "maintenance asked the quantizer to train");
+    s.commit().unwrap();
     let found = rows(&s, approx).unwrap();
     assert!(found.contains(&"120".to_owned()), "searched by its codes, reranked: {found:?}");
 }
