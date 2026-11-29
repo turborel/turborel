@@ -38,6 +38,7 @@ mod effects;
 mod job;
 mod log;
 mod reads;
+mod restart;
 mod seams;
 mod transfer;
 
@@ -53,6 +54,7 @@ use turborel::log::marks::{ByteMarks, place};
 pub use self::job::{APPLY_LABEL, DriverJob, JOB_LABEL};
 pub use self::log::{GroupLog, GroupLogs, Joined, Make, OpenJournal, Retention};
 use self::reads::{Gate, Reads};
+pub use self::restart::Remake;
 pub use self::seams::{Arrived, Blocking, Inbox, Ticker, Ticks, Unwatched, Wait, Watch};
 use self::transfer::Served;
 use crate::transfer::{ANSWER, Fetching, REQUEST, StateTransfer};

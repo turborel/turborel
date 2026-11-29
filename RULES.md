@@ -898,6 +898,7 @@ verification approach DO-178C expects (§8).
 | D1421 | A member added is numbered above every number the group gave, and a member leaving is removed once a record of the new epoch commits |
 | D1423 | A replica steps each frame after the ticks due before it arrived |
 | D1425 | A replica's database work runs on a job apart from its consensus |
+| D1429 | A replica whose journal failed is started again in place from its files |
 
 ### The project
 
@@ -27481,6 +27482,39 @@ timeout, its primary heard meanwhile, and it starts no view change. A
 primary promoting its database for as long sends its heartbeats
 meanwhile. A mutation carries out the database's work on the inputs'
 job, as before.
+
+#### D1429. A replica whose journal failed is started again in place from its files
+
+A write or sync of a replica's journal that fails, as a full disk makes
+it, halts its driver (D57). The consensus counted on what failed, so
+the driver took nothing more, and its job failed at every turn until
+the node was started again. A disk filled for a few seconds on three
+members of five, at different times, so left the group with no majority
+until each server was restarted, though each had room again.
+
+A failed journal may hold less than the consensus thinks, and a sync
+that failed claims nothing durable (D25), so nothing of the replica's
+memory is kept. Its job starts it again in place as its node would
+start (`DriverJob::restarting`, `driver/restart.rs`). The journal is let
+go, opened again from its files, a torn write cut as a crash would leave
+it, and the consensus is made from what that holds. A replica of VR so
+starts again from its persisted state, or recovers from the group with a
+new nonce if it holds none [VRR §4.3]. Its database is deposed and
+opened again in place, holding the records its journal knows committed
+(D1413), and its commits that failed stay in doubt. Only a failure of
+I/O (SQLCODE -915) is started again this way. A defect stays a halt, and
+a replica served by host plug-ins stops its node as before (D270).
+
+The first try is at once. Each try, one that fails or one that starts
+it, waits twice as long before the next, up to 64 ticks, so a disk still
+full costs a reopen of the journal every few seconds, not every tick.
+The wait goes back to a tick once the driver has run that long unfailed.
+
+The test makes a replica alone whose journal's appends fail, has a
+commit fail, and finds its job starts it again once they succeed. It
+serves again, holds the commit before and not the one that failed, and
+takes commits again. A mutation never starts a driver failed of I/O
+again.
 
 ## 2. Project layout
 

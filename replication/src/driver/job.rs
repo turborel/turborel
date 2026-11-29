@@ -11,15 +11,24 @@
 //! can take longer than a view timeout, the replica still hears its
 //! primary, answers its PREPAREs and, as primary, sends its heartbeats, so
 //! the database's work alone starts no view change.
+//!
+//! \[DESIGN\] One given what makes its driver again (`DriverJob::restarting`)
+//! starts a driver failed of I/O again in place (RULES.md D1429), first at
+//! once and then after twice as long each time, up to `MOST_WAITS` of its
+//! interval, until it moves on again.
 
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use turborel::db::Database;
 use turborel::error::Result;
 use turborel::threads::{BackgroundJob, JobHandle};
 
-use super::Driver;
+use super::{Driver, Remake};
+
+/// \[DESIGN\] The most intervals a job waits between tries to start its
+/// driver again (RULES.md D1429).
+const MOST_WAITS: u32 = 64;
 
 /// \[EXTENSION\] The label of a replica's driver job and thread.
 pub const JOB_LABEL: &str = "turborel-replica";
@@ -35,6 +44,10 @@ pub struct DriverJob {
     every: Duration,
     /// The job carrying out what the database is asked.
     apply: JobHandle,
+    /// What starts the driver again, failed of I/O, if anything does.
+    remake: Option<Remake>,
+    /// When it may try that next, and how long it waits after.
+    next: Mutex<(Instant, Duration)>,
 }
 
 /// The job carrying out what a replica's database is asked.
@@ -50,8 +63,46 @@ impl DriverJob {
     ///
     /// `Database::add_job`'s.
     pub fn add(db: &Database, driver: &Arc<Driver>, every: Duration) -> Result<JobHandle> {
+        DriverJob::added(db, driver, every, None)
+    }
+
+    /// \[DESIGN\] As `add`, the driver started again by `remake` once it
+    /// fails of I/O (RULES.md D1429).
+    ///
+    /// # Errors
+    ///
+    /// `Database::add_job`'s.
+    pub fn restarting(db: &Database, driver: &Arc<Driver>, every: Duration, remake: Remake) -> Result<JobHandle> {
+        DriverJob::added(db, driver, every, Some(remake))
+    }
+
+    /// The jobs of `add`, starting the driver again by `remake` if given.
+    fn added(db: &Database, driver: &Arc<Driver>, every: Duration, remake: Option<Remake>) -> Result<JobHandle> {
         let apply = db.add_job(Arc::new(ApplyJob(Arc::clone(driver))))?;
-        db.add_job(Arc::new(DriverJob { driver: Arc::clone(driver), every, apply }))
+        let next = Mutex::new((Instant::now(), every));
+        db.add_job(Arc::new(DriverJob { driver: Arc::clone(driver), every, apply, remake, next }))
+    }
+
+    /// The driver started again if it failed and it is time to try, else
+    /// how long until it is; none if it did not fail. A try that fails, or
+    /// one that starts it, waits twice as long before the next.
+    fn started_again(&self, remake: &Remake) -> Result<Option<Duration>> {
+        let mut next = self.next.lock().unwrap_or_else(PoisonError::into_inner);
+        let now = Instant::now();
+        let most = self.every.saturating_mul(MOST_WAITS);
+        if self.driver.failed().is_none() {
+            if next.0.checked_add(most).is_some_and(|calm| now > calm) {
+                *next = (now, self.every);
+            }
+            return Ok(None);
+        }
+        if now < next.0 {
+            return Ok(Some(next.0.saturating_duration_since(now)));
+        }
+        let wait = next.1;
+        *next = (now.checked_add(wait).unwrap_or(now), wait.saturating_mul(2).min(most));
+        drop(next);
+        Ok(if self.driver.start_again(remake)? { None } else { Some(self.every) })
     }
 }
 
@@ -61,6 +112,11 @@ impl BackgroundJob for DriverJob {
     }
 
     fn run(&self, db: &Database) -> Result<Option<Duration>> {
+        if let Some(remake) = &self.remake
+            && let Some(wait) = self.started_again(remake)?
+        {
+            return Ok(Some(wait));
+        }
         self.driver.move_on()?;
         if self.driver.owes() {
             db.request_job(self.apply, Duration::ZERO);

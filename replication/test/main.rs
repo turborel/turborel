@@ -30,6 +30,7 @@ mod plugged;
 mod processes;
 mod reconfigure;
 mod recovery;
+mod restart;
 mod retention;
 mod simulation;
 mod transfer;

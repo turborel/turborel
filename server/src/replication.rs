@@ -281,7 +281,13 @@ impl Prepared {
             }));
         }
         driver.join(holds)?;
-        let job = DriverJob::add(db, &driver, self.tick)?;
+        // A driver whose journal failed, as of a full disk, is started
+        // again from its files (RULES.md D1429); one of host plug-ins
+        // stops its node instead.
+        let job = match self.logs.remake().filter(|_| !plugs.any()) {
+            Some(remake) => DriverJob::restarting(db, &driver, self.tick, remake)?,
+            None => DriverJob::add(db, &driver, self.tick)?,
+        };
         self.transport.serve(runtime, db, db.job_asker(job))?;
         db.register_system_table(Box::new(Replicas(Arc::clone(&self.links), Arc::clone(&driver))))?;
         db.request_job(job, Duration::ZERO);

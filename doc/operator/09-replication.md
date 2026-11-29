@@ -134,6 +134,16 @@ gives the database what the group committed, promotes it or opens it
 again. While the database is opened again, the replica goes on hearing
 its primary, so that work, however long, starts no view change.
 
+A replica whose journal cannot be written, as when its disk is full,
+stops taking part, and `turborel-replica` tells the failure
+(SQLCODE -915) as the job's. It then starts the replica again in place,
+as starting the node would: the journal opened again from its files, the
+replica rejoining the group, and the database opened again holding what
+the group committed. While the disk stays full each try fails, and the
+next waits twice as long, up to 64 ticks of REPLICATION.TICK_MS. Once
+the journal can be written the replica serves again, with no restart of
+the server. A commit whose journal write failed stays in doubt.
+
 ## Commands on a replicated database
 
 A replicated database is managed through its primary, in SQL: users and
