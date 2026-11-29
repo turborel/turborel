@@ -119,14 +119,8 @@ fn words_at<S: Seal>(
     // The vectors a chunk's runs are unpacked into, kept from run to run
     // (RULES.md D1315), given back before anything is answered.
     let mut unpacked = std::mem::take(&mut prepared.unpacked);
-    let (mut rest, mut read) = (positions, Ok(Some(())));
-    for zone in zones {
-        let end = zone.run.first.saturating_add(zone.run.rows);
-        let (these, after) = rest.split_at(rest.partition_point(|&p| p < end));
-        rest = after;
-        if these.is_empty() {
-            continue;
-        }
+    let mut read = Ok(Some(()));
+    for (zone, these) in asked_of(zones, positions) {
         let held = prepared.with(pages, (column, zone, t), |chunk, made| {
             Ok(words_of((chunk, made, pages.kernels), (zone.run.first, these), (&mut units, &mut nulls), (&mut span, &mut unpacked)))
         });
@@ -188,7 +182,7 @@ pub(super) fn words_of(
 
 /// Each chunk of `zones` asked for one of `positions`, ascending, with
 /// the positions asked of it.
-fn asked_of<'z, 'p>(zones: &'z [Zone], positions: &'p [u32]) -> impl Iterator<Item = (&'z Zone, &'p [u32])> {
+pub(super) fn asked_of<'z, 'p>(zones: &'z [Zone], positions: &'p [u32]) -> impl Iterator<Item = (&'z Zone, &'p [u32])> {
     let mut rest = positions;
     zones.iter().filter_map(move |zone| {
         let end = zone.run.first.saturating_add(zone.run.rows);
@@ -246,15 +240,7 @@ pub fn values_at<S: Seal>(
 ) -> Result<Vec<Value>> {
     let mut out = Vec::with_capacity(positions.len());
     let Some(zones) = group.zones(column)? else { return Ok(vec![Value::Null; positions.len()]) };
-    let mut rest = positions;
-    for zone in zones {
-        let end = zone.run.first.saturating_add(zone.run.rows);
-        let here = rest.partition_point(|&p| p < end);
-        let (these, after) = rest.split_at(here);
-        rest = after;
-        if these.is_empty() {
-            continue;
-        }
+    for (zone, these) in asked_of(zones, positions) {
         prepared.with(pages, (column, zone, t), |chunk, _| {
             for &position in these {
                 out.push(chunk.value(usize::try_from(position.saturating_sub(zone.run.first)).unwrap_or(usize::MAX), t)?);

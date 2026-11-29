@@ -6,7 +6,7 @@
 
 use super::super::group::{Group, LENGTH, Seal, Zone};
 use super::super::padding;
-use super::positions::words_of;
+use super::positions::{asked_of, words_of};
 use super::{Reading, nulls_of, zone_words};
 use crate::error::Result;
 use crate::index::Probe;
@@ -37,14 +37,7 @@ pub fn octets_at<S: Seal>(
     }
     let Some(zones) = group.zones(column)? else { return Ok(None) };
     let (mut units, mut nulls) = (Vec::with_capacity(positions.len()), Mask::default());
-    let mut rest = positions;
-    for zone in zones {
-        let end = zone.run.first.saturating_add(zone.run.rows);
-        let (these, after) = rest.split_at(rest.partition_point(|&p| p < end));
-        rest = after;
-        if these.is_empty() {
-            continue;
-        }
+    for (zone, these) in asked_of(zones, positions) {
         let places: Vec<usize> = these.iter().map(|&p| usize::try_from(p.saturating_sub(zone.run.first)).unwrap_or(usize::MAX)).collect();
         let held = prepared.with(pages, (column, zone, t), |chunk, _| Ok(chunk.octets(&places, (&mut units, &mut nulls))))?;
         if held.is_none() {
@@ -67,14 +60,8 @@ fn lane_at<S: Seal>(lane: &[Zone], (pages, prepared): Reading<'_, '_, S>, key: u
     let (mut units, mut nulls) = (Vec::with_capacity(positions.len()), Mask::default());
     let mut span = (Vec::new(), Mask::default());
     let mut unpacked = std::mem::take(&mut prepared.unpacked);
-    let (mut rest, mut read) = (positions, Ok(Some(())));
-    for zone in lane {
-        let end = zone.run.first.saturating_add(zone.run.rows);
-        let (these, after) = rest.split_at(rest.partition_point(|&p| p < end));
-        rest = after;
-        if these.is_empty() {
-            continue;
-        }
+    let mut read = Ok(Some(()));
+    for (zone, these) in asked_of(lane, positions) {
         let held = prepared.with(pages, (key, zone, &LENGTH), |chunk, made| {
             Ok(words_of((chunk, made, pages.kernels), (zone.run.first, these), (&mut units, &mut nulls), (&mut span, &mut unpacked)))
         });
