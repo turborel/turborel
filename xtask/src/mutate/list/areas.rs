@@ -94,6 +94,7 @@ mod vetted;
 // Unnesting's, UUID's and xxHash's mutations, here as `list.rs` holds no more
 // modules.
 mod first_groups;
+mod found_tail;
 mod group_tables;
 mod grouped_parts;
 mod kernels;
@@ -392,9 +393,9 @@ fn closing() -> [&'static [Mutation]; 45] {
 /// The newest areas, in order: when a partition goes wide's, a lane read
 /// whole's, the groups counted with no row fed's, a morsel's groups by
 /// sub-part's, the runs handed on an entry each's, a group's tables of
-/// symbols' and the partitions split into sub-parts', as `closing` holds
-/// no more.
-fn grouping() -> [&'static [Mutation]; 7] {
+/// symbols', the partitions split into sub-parts' and the substring
+/// search's last step's, as `closing` holds no more.
+fn grouping() -> [&'static [Mutation]; 8] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -403,6 +404,7 @@ fn grouping() -> [&'static [Mutation]; 7] {
         &handed_runs::HANDED_RUNS,
         &group_tables::GROUP_TABLES,
         &split_pairs::SPLIT_PAIRS,
+        &found_tail::FOUND_TAIL,
     ]
 }
 

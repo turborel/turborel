@@ -68,3 +68,46 @@ fn each_set_hashes_a_large_input_as_the_portable_loops() {
         assert_eq!(xxhash::xxh3_128_on(&simd, &input, 0), xxh3_128(&input), "{level:?}");
     }
 }
+
+/// Verifies: [DESIGN] RULES.md D1119, D1383: the substring search of every
+/// instruction set this processor has finds the first place a naive search
+/// finds, of haystacks of every length from 0 to 300 of two letters, with a
+/// needle of every length from 1 to 40 placed at every place, alone and
+/// with a second copy at the last place, and with none. A needle placed
+/// past the last whole step is found by the last step, loaded over places
+/// the steps before searched, and one placed below that step's first place
+/// is found once, as the first, not again nor after a later copy.
+///
+/// Decision: the needle is placed or not, before the last step, across its
+/// first place or in it; a second copy follows it or not.
+#[test]
+fn every_set_finds_the_first_place_of_a_needle_at_every_place() {
+    use turborel::hash::xxhash::xxh3_64_with_seed;
+    let letter = |seed: u64, n: usize| b'a'.saturating_add(u8::from(xxh3_64_with_seed(&n.to_le_bytes(), seed) & 1 == 1));
+    let naive = |haystack: &[u8], needle: &[u8]| haystack.windows(needle.len()).position(|w| w == needle);
+    for level in Simd::levels() {
+        let simd = Simd::with_level(level).unwrap();
+        for len in 0..=300_usize {
+            let base: Vec<u8> = (0..len).map(|n| letter(1, n)).collect();
+            for width in 1..=40_usize {
+                let needle: Vec<u8> = (0..width).map(|n| letter(u64::try_from(width).unwrap().wrapping_add(2), n)).collect();
+                assert_eq!(simd.find_bytes(&base, &needle), naive(&base, &needle), "{level:?} none placed, {len} {width}");
+                for at in 0..=len.saturating_sub(width) {
+                    if width > len {
+                        break;
+                    }
+                    let mut haystack = base.clone();
+                    haystack.get_mut(at..at.saturating_add(width)).unwrap().copy_from_slice(&needle);
+                    assert_eq!(simd.find_bytes(&haystack, &needle), naive(&haystack, &needle), "{level:?} at {at}, {len} {width}");
+                    let end = len.saturating_sub(width);
+                    haystack.get_mut(end..).unwrap().copy_from_slice(&needle);
+                    assert_eq!(
+                        simd.find_bytes(&haystack, &needle),
+                        naive(&haystack, &needle),
+                        "{level:?} at {at} and {end}, {len} {width}"
+                    );
+                }
+            }
+        }
+    }
+}
