@@ -108,7 +108,8 @@ impl Txn {
     /// # Errors
     ///
     /// SQLCODE -910 if the transaction's state is poisoned. The spill
-    /// area's, reading the entries back. Else `ending`'s.
+    /// area's error if reading the entries back fails. Otherwise any
+    /// error `ending` returns.
     pub(crate) fn end_load(&self, ending: Ending<'_>) -> Result<()> {
         let (loading, mut tail, targets, types) = {
             let mut st = self.state()?;
