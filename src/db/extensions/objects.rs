@@ -78,10 +78,10 @@ impl State {
     fn register_object(&mut self, installed: &Installed, d: &Declared, b: &Bridged) -> Result<()> {
         match b {
             Bridged::Ranking(r) => {
-                self.unshared(installed, d.kind, &d.name, self.rankings.registered(&d.name))?;
+                self.unshared(installed, d.kind, &d.name, self.rankings.registered(&d.name)?)?;
                 let r = Arc::clone(r);
                 let r: Arc<dyn Ranking> = r;
-                self.rankings.add_extension(&r);
+                self.rankings.add_extension(&r)?;
             }
             Bridged::Quantizer(q) => {
                 self.unshared(installed, d.kind, &d.name, self.vectors.registered_quantizer(&d.name))?;
