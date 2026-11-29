@@ -13,8 +13,9 @@ use crate::error::Result;
 /// (CONFORMANCE.md).
 pub(super) const MAX_STEPS: u64 = 10_000_000;
 
-/// Work left, a way to try or a slot to put back on going back.
-enum Job {
+/// Work left, a way to try or a slot to put back on going back. The
+/// matcher of short texts keeps the same (`regex/bounded.rs`).
+pub(super) enum Job {
     Try(usize, usize),
     Restore(usize, Option<usize>),
 }

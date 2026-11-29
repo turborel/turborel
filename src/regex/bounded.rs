@@ -34,6 +34,7 @@
 //! octet that ends it where there is one, and marks the positions it
 //! passed a word at a time.
 
+use super::backtrack::Job;
 use super::compile::{Inst, LOOP_TAKES, MAX_INSTRUCTIONS, Program, holds};
 use super::pike::{Slots, Thread};
 use super::text::{Lines, PAST_ASCII, Text, line_end, line_start, one};
@@ -60,12 +61,6 @@ const OCTET: usize = 8;
 
 /// The bits of a word of marks.
 const WORD: usize = 64;
-
-/// Work left, a way to try or a slot to put back on going back.
-enum Job {
-    Try(usize, usize),
-    Restore(usize, Option<usize>),
-}
 
 /// How many positions a search from `from` reads that reads no character
 /// at `end` or after, the text's length or where its match is known to
