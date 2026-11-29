@@ -7,7 +7,7 @@
 //! setting its manifest declares is a row of type SETTING (RULES.md D281).
 //! Host plug-ins are the node's, so only the database's owner sees them.
 
-use super::{INFORMATION_SCHEMA, Seen, SystemTable, cardinal, identifier, number, text, text_column, yes};
+use super::{Seen, SystemTable, cardinal, identifier, number, text, text_column, yes};
 use crate::catalog::ColumnDesc;
 use crate::error::Result;
 use crate::plugin::package::license::License;
@@ -33,10 +33,6 @@ fn count(n: u64) -> Value {
 }
 
 impl SystemTable for HostPlugins {
-    fn schema(&self) -> &'static str {
-        INFORMATION_SCHEMA
-    }
-
     fn name(&self) -> &'static str {
         "HOST_PLUGINS"
     }

@@ -17,7 +17,7 @@
 
 use std::sync::Arc;
 
-use super::{INFORMATION_SCHEMA, Seen, SystemTable, cardinal, identifier, number, text, text_column, yes};
+use super::{Seen, SystemTable, cardinal, identifier, number, text, text_column, yes};
 use crate::catalog::ColumnDesc;
 use crate::error::Result;
 use crate::storage::Row;
@@ -57,10 +57,6 @@ fn optional(t: Option<&str>) -> Value {
 }
 
 impl SystemTable for Extensions {
-    fn schema(&self) -> &'static str {
-        INFORMATION_SCHEMA
-    }
-
     fn name(&self) -> &'static str {
         "EXTENSIONS"
     }
@@ -86,10 +82,6 @@ impl SystemTable for Extensions {
 }
 
 impl SystemTable for Objects {
-    fn schema(&self) -> &'static str {
-        INFORMATION_SCHEMA
-    }
-
     fn name(&self) -> &'static str {
         "EXTENSION_OBJECTS"
     }
@@ -121,10 +113,6 @@ impl SystemTable for Objects {
 }
 
 impl SystemTable for Packages {
-    fn schema(&self) -> &'static str {
-        INFORMATION_SCHEMA
-    }
-
     fn name(&self) -> &'static str {
         "EXTENSION_PACKAGES"
     }

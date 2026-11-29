@@ -18,7 +18,7 @@
 
 use std::sync::Arc;
 
-use super::{INFORMATION_SCHEMA, SYSTEM_GRANTOR, Seen, SystemTable, cardinal, catalog_name, identifier, number, text, text_column, yes};
+use super::{SYSTEM_GRANTOR, Seen, SystemTable, cardinal, catalog_name, identifier, number, text, text_column, yes};
 use crate::catalog::{ColumnDesc, ModelDesc, QualifiedName, owner_of, sole};
 use crate::error::Result;
 use crate::storage::Row;
@@ -62,10 +62,6 @@ fn executes(seen: &Seen<'_>, m: &ModelDesc) -> bool {
 }
 
 impl SystemTable for Models {
-    fn schema(&self) -> &'static str {
-        INFORMATION_SCHEMA
-    }
-
     fn name(&self) -> &'static str {
         "EMBEDDING_MODELS"
     }
@@ -98,10 +94,6 @@ impl SystemTable for Models {
 }
 
 impl SystemTable for Privileges {
-    fn schema(&self) -> &'static str {
-        INFORMATION_SCHEMA
-    }
-
     fn name(&self) -> &'static str {
         "EMBEDDING_MODEL_PRIVILEGES"
     }
@@ -135,10 +127,6 @@ impl SystemTable for Privileges {
 }
 
 impl SystemTable for Pipelines {
-    fn schema(&self) -> &'static str {
-        INFORMATION_SCHEMA
-    }
-
     fn name(&self) -> &'static str {
         "VECTOR_PIPELINES"
     }
@@ -165,10 +153,6 @@ impl SystemTable for Pipelines {
 }
 
 impl SystemTable for Queue {
-    fn schema(&self) -> &'static str {
-        INFORMATION_SCHEMA
-    }
-
     fn name(&self) -> &'static str {
         "EMBEDDING_QUEUE"
     }
