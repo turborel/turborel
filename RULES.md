@@ -1,26 +1,28 @@
-# turborel rules
+# Turborel rules
 
-How turborel is designed, written and verified. Every change follows these
-rules; `cargo xtask verify` checks those a tool can check, and review
+How Turborel is designed, written and verified. Every change follows these
+rules. `cargo xtask verify` checks those a tool can check, and review
 checks the rest.
 
-Rules (R-…) say how code and tests are written. **shall** is mandatory,
-and a departure needs a recorded deviation (§6). **should** is expected, and
-a reviewer may accept a reasoned exception.
+Rules (R-…) say how code and tests are written. A rule that says
+**shall** is mandatory, and a departure from it needs a recorded deviation
+(§6). A rule that says **should** is expected, and a reviewer may accept a
+reasoned exception.
 
-Decisions (D1…) record how the system is built and why. Change one only by
-changing this file in a reviewed commit. A decision says what was chosen and
-why, and the module it names holds the mechanism.
+Decisions (D1…) record how the system is built and why. A decision says
+what was chosen and why, and the module it names holds the mechanism. A
+decision changes only by a change to this file in a reviewed commit.
 
-Cite both by ID in code, tests, reviews and commit messages, as in
+Code, tests, reviews and commit messages cite both by ID, as in
 `RULES.md D29` or `R-ERR-2`.
 
 Before changing code, read §3 (code rules), §4 (test rules) and the
-decisions covering your area. What turborel implements of the standards is
-in [CONFORMANCE.md](CONFORMANCE.md), and open work is in [TODO.md](TODO.md).
+decisions covering your area. [CONFORMANCE.md](CONFORMANCE.md) says what
+Turborel implements of the standards, and [TODO.md](TODO.md) holds the
+open work.
 
-The rules serve as the *Software Code Standards* and the core of the
-verification approach DO-178C expects (§8).
+The rules serve as the *Software Code Standards* that DO-178C expects, and
+as the core of its verification approach (§8).
 
 [1 Decisions](#1-decisions) · [2 Layout](#2-project-layout) ·
 [3 Code](#3-code-rules) · [4 Tests](#4-test-rules) ·
@@ -30148,52 +30150,71 @@ lets a loop stand before a literal it does not stop at.
 ## 2. Project layout
 
 ```
-Cargo.toml              workspace and package; lint levels (D10)
-clippy.toml             lint thresholds
+Cargo.toml              workspace and package, lint levels (D10)
+clippy.toml             lint thresholds (D10)
 rustfmt.toml            formatting (D9)
 rust-toolchain.toml     pinned toolchain (D8)
 .cargo/config.toml      the `cargo xtask` alias
+.githooks/pre-commit    runs `cargo xtask verify` before each commit (D21)
+.gitattributes          text checked out with LF line ends everywhere
 Dockerfile              the server's image (D241)
 .dockerignore           what the image's build does not read
-README.md               what turborel is; how to build and test it
+README.md               what Turborel is, and how to build and test it
 RULES.md                this file
 CONFORMANCE.md          what is implemented of the standards, and the
                         choices they leave to an implementation
 TODO.md                 open work
+VERSIONING.md           how releases are numbered (R-PROC-5)
 CONTRIBUTING.md         changes, commit messages, pull requests, issues
+CLA.md                  the contributor license agreement
+LICENSE                 the license, BSD-2-Clause Plus Patent
+TRADEMARK.md            the use of the name and the logos
 SECURITY.md             how to report a vulnerability
 AGENTS.md               the guide for coding agents
 CLAUDE.md               points Claude Code to AGENTS.md
-.github/                CI (workflows/), issue forms, pull request
-                        template
-src/                    the library (lib.rs); one concept per module
-protocol/src/           the native wire protocol: messages, codec (D42)
-client/src/             the client: a connection over the protocol (D42)
+artwork/                the logos
+.github/                CI (workflows/), issue forms, labels, the pull
+                        request template
+src/                    the library (lib.rs), one concept per module
+protocol/src/           the native wire protocol, its messages and
+                        codec (D42)
+client/src/             the client, a connection over the protocol (D42)
 server/src/             the server, as a library (D42)
 server/test/            the server's integration tests, with a client
-turboreld/src/          the server program: command line, signals (D42)
+server/examples/        benchmarks through the protocol, on the
+                        harness of bench/ (R-BENCH-1)
+turboreld/src/          the server program, its command line and
+                        signals (D42)
 turboreld/test/         the program's integration tests
 cli/src/                the command-line client `turborel` (D46)
 cli/test/               its integration tests
+plugin/src/             the SDK for external plug-ins (D167, D220)
+plugin/examples/        the example plug-in the extension tests start
 lz4/src/                LZ4 compression, an encoding plug-in (D48)
 aes/src/                encryption (AES-256-GCM, ChaCha20-Poly1305) and
                         cryptographic hash functions (D26, D48)
-support/src/            fixtures shared by the crates' tests (R-TEST-10)
+simd/src/               the kernels in vector instructions (D460)
+simd/examples/          benchmarks of the kernels
+jemalloc/               the server program's allocator, over the C
+                        source vendored in vendor/ (D765)
 replication/src/        the replication crate (D57)
+replication/test/       its integration tests
+support/src/            fixtures shared by the crates' tests
+                        (R-TEST-10), and the tools in bin/
 doc/                    the manual (R-DOC-8)
-test/integration/       the integration test binary: public API only
+test/integration/       the library's integration test binary, public
+                        API only (D5)
   main.rs               crate root and module list
   common.rs             shared fixtures and helpers
   <area>.rs             one module per area
 bench/                  benchmarks, run by `cargo xtask bench`
   harness.rs            the harness every benchmark uses
-xtask/                  project tools: verify, coverage, trace, bench,
-                        mutate
+xtask/                  project tools, run as `cargo xtask` (D7)
 ```
 
-`Cargo.toml` declares each test and benchmark target with its path, with
-discovery off, so the directories are `test/` and `bench/`. Every other file
-under a target's directory is a module of that target.
+Each `Cargo.toml` declares its test and benchmark targets by path, with
+discovery off, so the directories are `test/` and `bench/`. Every other
+file under a target's directory is a module of that target.
 
 ---
 
@@ -30204,20 +30225,20 @@ under a target's directory is a module of that target.
 | ID | Rule | Checked by |
 |---|---|---|
 | R-STYLE-1 | Code **shall** be formatted by `rustfmt`. | `cargo fmt --check` |
-| R-STYLE-2 | Code **shall** pass clippy `pedantic` and restriction lints, `-D warnings`. | clippy |
-| R-STYLE-3 | Names **shall** follow Rust API Guidelines casing; code implementing a production is named after it: `QuerySpecification`, `query_specification`. | review |
-| R-STYLE-4 | Modules are `foo.rs`, submodules in `foo/`; no `mod.rs`. | `mod_module_files` |
-| R-STYLE-5 | No wildcard imports, except `use super::*` in unit tests. | `wildcard_imports` |
+| R-STYLE-2 | Code **shall** pass clippy's `pedantic` lints and the restriction lints `Cargo.toml` turns on, with `-D warnings`. | clippy |
+| R-STYLE-3 | Names **shall** follow the casing of the Rust API Guidelines. Code implementing a production is named after it, as `QuerySpecification` or `query_specification`. | review |
+| R-STYLE-4 | A module is `foo.rs`, and its submodules are in `foo/`. No file is a `mod.rs`. | `mod_module_files` |
+| R-STYLE-5 | No import is a wildcard, but `use super::*` in unit tests. | `wildcard_imports` |
 | R-STYLE-6 | A name **shall not** shadow an unrelated binding. | `shadow_unrelated` |
-| R-STYLE-7 | No `dbg!`; production code **shall not** print. | `dbg_macro`, `print_stdout`, `print_stderr` |
+| R-STYLE-7 | No code uses `dbg!`, and production code **shall not** print. | `dbg_macro`, `print_stdout`, `print_stderr` |
 
 ### R-SIZE: short functions and files
 
 | ID | Rule | Checked by |
 |---|---|---|
 | R-SIZE-1 | A function **shall** have at most 50 lines of code. | `too_many_lines` |
-| R-SIZE-2 | A source file **shall** have at most 600 lines; split by the standard's clauses or pipeline stages. | `cargo xtask file-length` |
-| R-SIZE-3 | A function **shall** take at most 5 parameters, at most 1 a `bool`; else use a struct, tuple or enum. | `too_many_arguments`, `fn_params_excessive_bools` |
+| R-SIZE-2 | A source file **shall** have at most 600 lines. A longer one is split by the standard's clauses or by the stages of a pipeline. | `cargo xtask file-length` |
+| R-SIZE-3 | A function **shall** take at most 5 parameters, and at most 1 of them a `bool`. More are passed as a struct, tuple or enum. | `too_many_arguments`, `fn_params_excessive_bools` |
 | R-SIZE-4 | A module **should** hold one concept, stated in its `//!` doc. | review |
 
 ### R-DOC: comments and documentation
@@ -30225,65 +30246,65 @@ under a target's directory is a module of that target.
 | ID | Rule | Checked by |
 |---|---|---|
 | R-DOC-1 | Every public item **shall** have a doc comment, with `# Errors` if it returns `Result` and `# Panics` if it can panic. | `missing_docs`, `missing_errors_doc`, `missing_panics_doc` |
-| R-DOC-2 | Comments **shall** say *why*: the rule implemented, the choice made, the invariant relied on. | review |
+| R-DOC-2 | Comments **shall** say *why*. They name the rule implemented, the choice made or the invariant relied on. | review |
 | R-DOC-3 | Documentation **shall** build without warnings. | `cargo doc` with `-D warnings` |
-| R-DOC-4 | Behaviour the standard governs **shall** cite it as printed: `[X3.135-1986 §8.6 GR2]`, `[ISO/IEC 9075:1992 §11.19 SR13]`, `[ISO/IEC 9075-2:2023 §9.15 SR4e]`. Implementation-defined choices say so and state the choice. Beyond the standards: `[EXTENSION]`; ungoverned internals: `[DESIGN]`. BNF in doc comments goes in backticks. | review |
-| R-DOC-5 | No commented-out code, no `TODO` or `FIXME` comments: open work goes in TODO.md, and code never cites TODO.md. | review; `cargo xtask verify` |
-| R-DOC-6 | Every file **shall** start with a `//!` doc giving its responsibility and clauses implemented. | review |
+| R-DOC-4 | Behaviour the standard governs **shall** cite it as printed, as in `[X3.135-1986 §8.6 GR2]`, `[ISO/IEC 9075:1992 §11.19 SR13]` or `[ISO/IEC 9075-2:2023 §9.15 SR4e]`. An implementation-defined choice says so and states the choice. Behaviour beyond the standards is tagged `[EXTENSION]`, and internals no standard governs are tagged `[DESIGN]`. BNF in doc comments goes in backticks. | review |
+| R-DOC-5 | No code is commented out, and no comment says `TODO` or `FIXME`. Open work goes in TODO.md, and code never cites TODO.md. | review; `cargo xtask verify` |
+| R-DOC-6 | Every file **shall** start with a `//!` doc giving its responsibility and the clauses it implements. | review |
 | R-DOC-7 | Each implementation-defined choice **shall** be listed in CONFORMANCE.md with its implementing file. | review |
-| R-DOC-8 | A change visible to a user, operator or program **shall** update the manual, `doc/`, in the same commit: every page stating what changed, in its format (statement pages: NAME, SYNOPSIS, DESCRIPTION, RULES, PRIVILEGES, ERRORS, EXAMPLES, STANDARD, SEE ALSO; chapters: sections). New statements, settings, program options and events get a page or entry. Claims are checked against the code; examples are run, with the changed output pasted. | review |
-| R-DOC-9 | README.md's "What it has" **shall** name each area of capability a user would look for in one short line that says what can be done and nothing of how it is built, in no more than 24 lines. A major feature of an area already named extends that line by a few words or leaves it alone, and a line is added only for a new area. How a feature works belongs to the manuals, and CONFORMANCE.md lists every feature. | review |
+| R-DOC-8 | A change visible to a user, operator or program **shall** update the manual, `doc/`, in the same commit. Every page stating what changed is updated in its format. A statement's page has the sections NAME, SYNOPSIS, DESCRIPTION, RULES, PRIVILEGES, ERRORS, EXAMPLES, STANDARD and SEE ALSO, and a chapter has sections. A new statement, setting, program option or event gets a page or an entry. Claims are checked against the code, and examples are run with the changed output pasted. | review |
+| R-DOC-9 | README.md's "What it has" **shall** name each area of capability a user would look for, in one short line that says what can be done and nothing of how it is built, in no more than 24 lines. A major feature of an area already named extends that line by a few words or leaves it alone, and a line is added only for a new area. How a feature works belongs to the manual, and CONFORMANCE.md lists every feature. | review |
 
 ### R-CONST: no magic numbers or strings
 
 | ID | Rule | Checked by |
 |---|---|---|
-| R-CONST-1 | Production numeric literals other than `0` or `1` **shall** be named `const`s, documenting the value's source. | review; `default_numeric_fallback` |
-| R-CONST-2 | Strings matched or looked up (key words, plug-in names, settings, paths) **shall** be named `const`s, defined once. Messages for people are not, but cite their rule (R-ERR-2). | review |
+| R-CONST-1 | Numeric literals in production code other than `0` or `1` **shall** be named `const`s, each documenting the source of its value. | review; `default_numeric_fallback` |
+| R-CONST-2 | Strings that are matched or looked up, such as key words, plug-in names, settings and paths, **shall** be named `const`s, defined once. Messages for people are not, but they cite their rule (R-ERR-2). | review |
 | R-CONST-3 | Related constants **shall** live together in the concept's module, under a header naming their source. | review |
-| R-CONST-4 | Tests may use literal fixtures; expected values restating a constant **should** use it. | review |
+| R-CONST-4 | Tests may use literal fixtures. An expected value that restates a constant **should** use it. | review |
 
 ### R-ERR: errors, not panics
 
 | ID | Rule | Checked by |
 |---|---|---|
-| R-ERR-1 | Production code **shall not** panic: no `unwrap`, `expect`, `panic!`, `unreachable!`, `todo!`, `unimplemented!`, indexing, slicing or `process::exit`. | clippy restriction lints |
-| R-ERR-2 | Every failure **shall** be a `SqlError` with a SQLCODE and a plain-words message. In source, a message begins with the broken rule, `"[X3.135-1986 §8.3 SR6] ..."`, kept apart as the error's `rule`; or, if no standard governs, `[DESIGN]` or `[EXTENSION]`, which the error drops. Format errors name tokens instead (D24). | review; `error.rs` tests |
-| R-ERR-3 | No `Result` **shall** be silently discarded: `let _ = fallible()` needs a comment on why the error cannot matter. | `unused_must_use`; review |
-| R-ERR-4 | A `RefCell` borrow or lock guard **shall** be scoped to the block needing it, never held across a plug-in call or any call that could take it again. A poisoned lock is reported (SQLCODE -910), never unwrapped. | review |
-| R-ERR-5 | A failed statement **shall** leave no effect [X3.135-1986 §3.3]; writes go through the transaction coordinator's undo. | tests |
+| R-ERR-1 | Production code **shall not** panic. It uses no `unwrap`, `expect`, `panic!`, `unreachable!`, `todo!`, `unimplemented!`, indexing, slicing or `process::exit`. | clippy restriction lints |
+| R-ERR-2 | Every failure **shall** be a `SqlError` with a SQLCODE and a message in plain words. In source a message begins with the rule it breaks, as `"[X3.135-1986 §8.3 SR6] ..."`, and the error keeps that rule apart as its `rule`. Where no standard governs, the message begins with `[DESIGN]` or `[EXTENSION]`, which the error drops. Format errors name tokens instead (D24). | review; `error.rs` tests |
+| R-ERR-3 | No `Result` **shall** be silently discarded. A `let _ = fallible()` needs a comment on why the error cannot matter. | `unused_must_use`; review |
+| R-ERR-4 | A `RefCell` borrow or a lock guard **shall** be scoped to the block that needs it, and never held across a plug-in call or any call that could take it again. A poisoned lock is reported as SQLCODE -910, never unwrapped. | review |
+| R-ERR-5 | A failed statement **shall** leave no effect [X3.135-1986 §3.3]. Its writes go through the transaction coordinator's undo. | tests |
 
 ### R-NUM: arithmetic and conversions
 
 | ID | Rule | Checked by |
 |---|---|---|
-| R-NUM-1 | Integer arithmetic **shall** be explicit about overflow: `checked_*`, `wrapping_*`, `saturating_*` or `overflowing_*`. | `arithmetic_side_effects` |
-| R-NUM-2 | `as` **shall not** be used on numbers; use `From`, `TryFrom` or a checked helper. | `as_conversions`, `cast_*` |
-| R-NUM-3 | A divisor **shall** be shown non-zero, and `MIN / -1` handled. | `integer_division`; review |
+| R-NUM-1 | Integer arithmetic **shall** be explicit about overflow, by `checked_*`, `wrapping_*`, `saturating_*` or `overflowing_*`. | `arithmetic_side_effects` |
+| R-NUM-2 | `as` **shall not** be used on numbers. Code uses `From`, `TryFrom` or a checked helper. | `as_conversions`, `cast_*` |
+| R-NUM-3 | A divisor **shall** be shown to be non-zero, and `MIN / -1` handled. | `integer_division`; review |
 | R-NUM-4 | Floats **shall not** be compared for equality except by the standard's comparison rules in `value.rs`. | `float_cmp`; review |
-| R-NUM-5 | A numeric literal whose type would default **shall** carry a suffix or typed binding. | `default_numeric_fallback` |
+| R-NUM-5 | A numeric literal whose type would default **shall** carry a suffix or a typed binding. | `default_numeric_fallback` |
 
 ### R-CF: control flow testable to MC/DC
 
 | ID | Rule | Checked by |
 |---|---|---|
-| R-CF-1 | A boolean decision **shall** have at most 4 conditions; else extract a named predicate. | review |
-| R-CF-2 | Cognitive complexity **shall** be at most 15, block nesting at most 5. | `cognitive_complexity`, `excessive_nesting` |
+| R-CF-1 | A boolean decision **shall** have at most 4 conditions. One with more is split by a named predicate. | review |
+| R-CF-2 | Cognitive complexity **shall** be at most 15, and block nesting at most 5. | `cognitive_complexity`, `excessive_nesting` |
 | R-CF-3 | A `match` on an enum **shall** list every variant, with no `_`. | `wildcard_enum_match_arm` |
 | R-CF-4 | Conditions **shall** have no side effects, except R-DEV-5's consuming idioms. | review |
-| R-CF-5 | Or-patterns **should** appear only at a pattern's root, and match guards **should** be avoided: both hide conditions from MC/DC test design. | review |
-| R-CF-6 | Recursion **shall** be bounded by a named depth constant, failing with a `SqlError` past it. | review; tests |
+| R-CF-5 | Or-patterns **should** appear only at a pattern's root, and match guards **should** be avoided. Both hide conditions from MC/DC test design. | review |
+| R-CF-6 | Recursion **shall** be bounded by a named depth constant, and fail with a `SqlError` past it. | review; tests |
 
 ### R-SAFE: language subset and resources
 
 | ID | Rule | Checked by |
 |---|---|---|
-| R-SAFE-1 | No `unsafe` code, but in the crate `turborel-simd` (D460), where each block **shall** follow a check of the processor's features and carry a SAFETY comment, and in the crate `turborel-jemalloc` (D765), where each block **shall** be one call of jemalloc and carry a SAFETY comment. | `unsafe_code = "forbid"`; `undocumented_unsafe_blocks` in `simd/` and `jemalloc/` |
-| R-SAFE-2 | No `mem::forget`, `process::exit` or global mutable state. | `mem_forget`, `exit`; review |
-| R-SAFE-3 | `dyn Trait` **shall** appear only at the extension points listed atop `src/db.rs`, the traits they hand out, the storage foundation's traits (D30), and row streams, and at a boundary that keeps a proof of `Send` or `Sync` within the compiler's default recursion limit, marked `[DESIGN]`. Each extension trait **shall** document its contract; every built-in implementation **shall** pass the same contract tests. | review; tests |
-| R-SAFE-4 | Each dependency **shall** have a §1 decision covering rationale, version, license and review; only cryptography and compression plug-ins, the server crate, the command-line client and the server program's allocator, jemalloc's vendored source among them, may have any (D3, D26, D42, D46, D48, D765). | review |
-| R-SAFE-5 | No thread **shall** be started except through the thread manager (`src/threads.rs`, D55), and none unnamed. | xtask; review |
-| R-SAFE-6 | Every hash table, filter, partitioner, sketch, sampler and digest **shall** hash by XXH3 or XXH64 (`src/hash/xxhash.rs`), a checksum by them or the CRC family, and an attacker's keys by SipHash where D357 falls back to it; none by an identity, a bare multiply, FNV or a mix of its own (D460). | review only: clippy cannot tell a hash from arithmetic |
+| R-SAFE-1 | No code is `unsafe`, but in two crates. In `turborel-simd` (D460) each block **shall** follow a check of the processor's features and carry a SAFETY comment. In `turborel-jemalloc` (D765) each block **shall** be one call of jemalloc and carry a SAFETY comment. | `unsafe_code = "forbid"`; `undocumented_unsafe_blocks` in `simd/` and `jemalloc/` |
+| R-SAFE-2 | No code uses `mem::forget`, `process::exit` or global mutable state. | `mem_forget`, `exit`; review |
+| R-SAFE-3 | `dyn Trait` **shall** be used only where the implementation is chosen at run time, where a closure is kept, or off the hot path. The uses are these: the extension points listed atop `src/db.rs` and the traits they hand out; the storage foundation's traits (D30); an internal strategy that a statement, a type or a setting chooses; a capability an object may or may not offer (`Option<&dyn …>`); a callback through a method of a trait object, since such a method cannot be generic; a closure kept in a value or passed down a recursion; a callback off the hot path; a row stream; and a boundary marked `[DESIGN]` that keeps a proof of `Send` or `Sync` within the compiler's default recursion limit. Where the type is known at compile time on a hot path, the code **shall** be generic instead. Each extension trait **shall** document its contract, and every built-in implementation **shall** pass the same contract tests. | review; tests |
+| R-SAFE-4 | Each dependency **shall** have a §1 decision covering its rationale, version, license and review. Only the crates and features D3 lists may have any (D26, D42, D46, D48, D765). | review |
+| R-SAFE-5 | No thread **shall** be started but through the thread manager (`src/threads.rs`, D55), and none without a name. | xtask; review |
+| R-SAFE-6 | Every hash table, filter, partitioner, sketch, sampler and digest **shall** hash by XXH3 or XXH64 (`src/hash/xxhash.rs`). A checksum is one of them or of the CRC family, and an attacker's keys are hashed by SipHash where D357 falls back to it. Nothing hashes by an identity, a bare multiply, FNV or a mix of its own (D460). | review only, as clippy cannot tell a hash from arithmetic |
 
 ---
 
@@ -30293,15 +30314,16 @@ under a target's directory is a module of that target.
 
 | ID | Rule | Checked by |
 |---|---|---|
-| R-TEST-1 | Each test **shall** sit at the lowest level showing its requirement: unit (`#[cfg(test)] mod tests`, private logic), integration (`test/integration/`, public API only) or doc (examples in `///` docs). | review |
-| R-TEST-2 | Tests **shall** derive from requirements, not code: normal-range (boundaries included) and robustness (invalid inputs, exact SQLCODE expected). | review |
-| R-TEST-3 | A test's name **shall** say the behaviour checked; an integration test may end in its clause: `fetch_targets_8_6`. | review |
-| R-TEST-4 | Test code may `unwrap`, index and panic: a panic is a failure. Every other rule applies. | lints |
-| R-TEST-5 | Tests **shall** be deterministic and independent: no clock, randomness, network beyond loopback (the server's tests, D42) or order dependence; each builds its own `Database`. Case generators use a fixed seed, so every run makes the same cases (`test/integration/random_queries.rs`). | review |
-| R-TEST-7 | Every fixed defect **shall** get a regression test, failing without the fix, its doc comment saying so. | review |
+| R-TEST-1 | Each test **shall** sit at the lowest level that shows its requirement. A unit test (`#[cfg(test)] mod tests`) shows private logic. An integration test, in a crate's test binary (D5), uses the public API only. A doc test is an example in a `///` doc. | review |
+| R-TEST-2 | Tests **shall** derive from requirements, not from code. They cover the normal range, boundaries included, and robustness, with invalid inputs and the exact SQLCODE expected. | review |
+| R-TEST-3 | A test's name **shall** say the behaviour checked. An integration test's name may end in its clause, as `fetch_targets_8_6`. | review |
+| R-TEST-4 | Tests may `unwrap`, index and panic, since a panic is a failure. Every other rule applies. | lints |
+| R-TEST-5 | Tests **shall** be deterministic and independent. No test reads a clock, uses randomness, reaches a network beyond loopback (the server's tests, D42) or depends on the order tests run in, and each builds its own `Database`. A case generator uses a fixed seed, so every run makes the same cases (`test/integration/random_queries.rs`). | review |
+| R-TEST-7 | Every fixed defect **shall** get a regression test that fails without the fix, and its doc comment says so. | review |
 | R-TEST-8 | New decisions of two or more conditions **shall** have tests showing MC/DC, naming the condition pairs in doc comments. | review |
-| R-TEST-9 | Tests **should** be mutation-checked periodically. `cargo xtask mutate [NAME]` applies each mutation in `xtask/src/mutate/list.rs` and its submodules (package, file, snippet occurring once, replacement, tests that must fail) in turn, runs its tests, restores the file, and reports uncaught mutations and named tests that passed. Run it when changing a mechanism the list breaks; a new mechanism adds a mutation. | `cargo xtask mutate`, periodic; `verify` checks each mutation still applies |
-| R-TEST-10 | A fixture or helper shared by modules **shall** be written once: in the test binary's `common.rs`, or, if shared by crates, in `turborel-test-support` (`support/`). Tests use `#[test]`, no other framework. | review |
+| R-TEST-9 | Tests **should** be mutation-checked periodically. `cargo xtask mutate [NAME]` applies in turn each mutation in `xtask/src/mutate/list.rs` and its submodules, which names its package, its file, a snippet occurring once there, the replacement and the tests that must fail. It runs those tests, restores the file, and reports each mutation not caught and each named test that passed. Run it when changing a mechanism the list breaks, and add a mutation for a new mechanism. | `cargo xtask mutate`, periodically; `verify` checks that each mutation still applies |
+| R-TEST-10 | A fixture or helper shared by modules **shall** be written once, in the test binary's `common.rs`, or in `turborel-test-support` (`support/`) when crates share it. Tests use `#[test]` and no other framework. | review |
+| R-TEST-11 | A change that adds or extends a feature a case generator can reach **shall** extend that generator, and what it compares, in the same change. The generators are the random queries (`test/integration/random_queries.rs`), the replication simulator (`support/src/replication/sim.rs`) and the kernels' differential tests (`support/src/differential.rs`). | review |
 
 R-TEST-6 was withdrawn with the golden-file tests (D6).
 
@@ -30309,7 +30331,7 @@ R-TEST-6 was withdrawn with the golden-file tests (D6).
 
 | ID | Rule | Checked by |
 |---|---|---|
-| R-TRACE-1 | Every test **shall** have a `/// Verifies:` paragraph starting with a tag: `[X3.135-1986 §…]`, `[ISO/IEC 9075…]` of any part, `[ISO/IEC 13249…]` (SQL/MM) of any part, `[OGC 06-10…]` (Simple feature access) of either part, `[EXTENSION]`, `[DESIGN]` or `[TOOL] R-…`. | `cargo xtask verify` |
+| R-TRACE-1 | Every test **shall** have a `/// Verifies:` paragraph that starts with one of these tags: `[X3.135-1986 §…]`, `[ISO/IEC 9075…]` of any part, `[ISO/IEC 13249…]` (SQL/MM) of any part, `[OGC 06-10…]` (Simple feature access) of either part, `[EXTENSION]`, `[DESIGN]` or `[TOOL] R-…`. | `cargo xtask verify` |
 | R-TRACE-2 | Code implementing a requirement **shall** cite it (R-DOC-4). `cargo xtask trace '§8.6'` lists a clause's tests. | review; `xtask trace` |
 | R-TRACE-3 | CONFORMANCE.md **shall** change with the change implementing or changing a clause. | review |
 
@@ -30317,8 +30339,8 @@ R-TEST-6 was withdrawn with the golden-file tests (D6).
 
 | ID | Rule | Checked by |
 |---|---|---|
-| R-BENCH-1 | Every benchmark **shall** run on `bench/harness.rs`: benchmarks hold workloads; the harness times, reports and keeps them, and holds what they share. | review |
-| R-BENCH-2 | Benchmarks measure, not test: no timing assertions; `verify` skips them. A performance claim **shall** cite `cargo xtask bench --compare` against the prior code. | review |
+| R-BENCH-1 | Every benchmark **shall** run on `bench/harness.rs`. A benchmark holds its workload, and the harness times, reports and keeps it, and holds what benchmarks share. | review |
+| R-BENCH-2 | Benchmarks measure and do not test. They make no timing assertions, and `verify` does not run them. A performance claim **shall** cite `cargo xtask bench --compare` against the prior code. | review |
 
 ---
 
@@ -30326,16 +30348,16 @@ R-TEST-6 was withdrawn with the golden-file tests (D6).
 
 | ID | Rule | Checked by |
 |---|---|---|
-| R-COV-1 | Coverage **shall** be measured by `cargo xtask coverage` over unit and integration tests, for `src/`. On the pinned toolchain, doc tests are excluded and unit-test modules count as covered code. | `xtask coverage` |
-| R-COV-2 | Coverage **shall not** fall below the floors in `xtask/src/baseline.rs`; a change raising it **should** raise them. | `xtask coverage` |
-| R-COV-3 | Target: 100 % statement, decision and MC/DC coverage (D2). Close gaps by requirements-based tests, removing dead code, or documenting deactivated code; never by requirement-less tests. | review |
+| R-COV-1 | Coverage **shall** be measured by `cargo xtask coverage` over unit and integration tests, of the `src/` of each crate `xtask/src/coverage.rs` names. The test support crate is not measured. On the pinned toolchain doc tests are left out, and unit-test modules count as covered code. | `xtask coverage` |
+| R-COV-2 | Coverage **shall not** fall below the floors in `xtask/src/baseline.rs`. A change that raises it **should** raise them. | `xtask coverage` |
+| R-COV-3 | The target is 100 % statement, decision and MC/DC coverage (D2). A gap is closed by a test derived from a requirement, by removing dead code or by documenting deactivated code, and never by a test with no requirement. | review |
 | R-COV-4 | MC/DC **shall** be shown by test design (R-TEST-8) and checked in review (D22). | review |
 | R-COV-5 | A coverage tool used for credit **shall** first be qualified (DO-330, TQL-5). | process |
 
-Stable rustc gives region, line and function coverage, approximating
-statement coverage. Branch coverage needs nightly, and MC/DC can't be
-measured (D22). Masking MC/DC is acceptable (CAST-6), which matters for
-Rust's short-circuit `&&` and `||`.
+Stable rustc gives region, line and function coverage, which approximate
+statement coverage. Branch coverage needs a nightly compiler, and stable
+rustc cannot measure MC/DC (D22). CAST-6 accepts masking MC/DC, which
+matters for Rust's short-circuit `&&` and `||`.
 
 ---
 
@@ -30343,11 +30365,11 @@ Rust's short-circuit `&&` and `||`.
 
 | ID | Rule | Checked by |
 |---|---|---|
-| R-DEV-1 | Every `#[allow]` and `#[expect]` **shall** carry a `reason` citing the rule and justification. | `allow_attributes_without_reason` |
-| R-DEV-2 | Lint baseline counts **shall never** rise, nor lints be added; record lower counts with `cargo xtask lint-audit --write` (D11, D20). | `cargo xtask lint-audit` |
-| R-DEV-3 | Permanent deviations, each with its reason in code: printing in `xtask`; test-code allowances (R-TEST-4); `as` in the two float roundings std lacks (`value::round_to_single`, `value::decimal::nearest_f64`); `Code::sqlcode`, an enum whose discriminant is its SQLCODE. | lints |
-| R-DEV-4 | Production code **should** use `#[expect]`, not `#[allow]`, so an unneeded deviation fails the build. | review |
-| R-DEV-5 | A condition may consume input if it is one call, alone or under `!`, whose only effect is consuming the input decided on: the parser's `accept_*`, `pop_front`, `pop`, `Option::take` (D16). Never inside `&&`, `\|\|` or a match guard. | review |
+| R-DEV-1 | Every `#[allow]` and `#[expect]` **shall** carry a `reason` citing the rule and the justification. | `allow_attributes_without_reason` |
+| R-DEV-2 | Lint baseline counts **shall never** rise, and no lint is added to them. A lower count is recorded with `cargo xtask lint-audit --write` (D11, D20). | `cargo xtask lint-audit` |
+| R-DEV-3 | These deviations are permanent, each with its reason in code: printing in the command-line programs (`xtask`, `turboreld`, `turborel` and the test support crate's tools in `support/src/bin/`); the allowances of test code (R-TEST-4) and of benchmark code (`bench/` and the benchmarks in `server/examples/` and `simd/examples/`); `as` in the two float roundings std lacks (`value::round_to_single`, `value::decimal::nearest_f64`); and `Code::sqlcode`, an enum whose discriminant is its SQLCODE. | lints |
+| R-DEV-4 | Production code **should** use `#[expect]`, not `#[allow]`, so that an unneeded deviation fails the build. | review |
+| R-DEV-5 | A condition may consume input if it is one call, alone or under `!`, whose only effect is to consume the input decided on. The calls are the parser's `accept_*`, `pop_front`, `pop` and `Option::take` (D16). Such a call never stands inside `&&`, `\|\|` or a match guard. | review |
 
 ---
 
@@ -30355,26 +30377,28 @@ Rust's short-circuit `&&` and `||`.
 
 | ID | Rule | Checked by |
 |---|---|---|
-| R-PROC-1 | `cargo xtask verify` **shall** pass before every commit: format, lints, lint baselines, docs, file length, traceability and citations, no merge conflict marker in a source or document, threads, the claimed features SQL_FEATURES shows, every test. `--coverage` adds coverage. | pre-commit hook; CI |
+| R-PROC-1 | `cargo xtask verify` **shall** pass before every commit. It checks the format, the lints and their baselines, the docs, file length, traceability, citations of TODO.md, merge conflict markers in sources and documents, threads, and the features SQL_FEATURES claims. It builds the server program on each allocator an operator may choose (D765), and runs every test. `--coverage` adds coverage. | pre-commit hook; CI |
 | R-PROC-2 | Every change **shall** be reviewed against the checklist below. | review |
-| R-PROC-3 | Commits **should** be small and single-purpose, in CONTRIBUTING.md's form (`area: summary`, then why), citing rules applied or changed. | review |
-| R-PROC-4 | A threshold change **shall** change RULES.md, `clippy.toml` and `xtask` together. | review |
-| R-PROC-5 | A release's crates **shall** be published together at its number, from a pushed commit passing `cargo xtask verify --coverage`, dry run first, per VERSIONING.md. | review |
+| R-PROC-3 | Commits **should** be small and single-purpose, in CONTRIBUTING.md's form (`area: summary`, then why), citing the rules applied or changed. | review |
+| R-PROC-4 | A change of a threshold **shall** change RULES.md, `clippy.toml` and `xtask` together. | review |
+| R-PROC-5 | A release's crates **shall** be published together at its number, from a pushed commit that passes `cargo xtask verify --coverage`, with a dry run first, as VERSIONING.md says. | review |
 | R-TOOL-1 | Project automation **shall** be Rust in `xtask/`, never shell scripts (D7). | review |
-| R-TOOL-2 | `xtask` **shall** follow these rules, use only std, and test its own decisions (`[TOOL]` requirements). | `xtask verify` |
-| R-CM-1 | The toolchain is pinned (D8), and the Dockerfile's build image with it (D241); a change **shall** be its own commit, changing both, passing `cargo xtask verify --coverage`. | review |
+| R-TOOL-2 | `xtask` **shall** follow these rules, use only std, and test its own decisions as `[TOOL]` requirements. | `xtask verify` |
+| R-CM-1 | The toolchain is pinned (D8), and the Dockerfile's build image with it (D241). A change of it **shall** be a commit of its own that changes both and passes `cargo xtask verify --coverage`. | review |
 | R-CM-2 | `Cargo.lock` and the baselines **shall** be under version control. | review |
 
 The review checklist:
 
-- requirement cited in code (R-DOC-4) and tests (R-TRACE-1);
-- normal-range and robustness tests (R-TEST-2); MC/DC pairs for new
-  decisions (R-TEST-8);
-- no magic numbers or strings (R-CONST);
+- the requirement is cited in code (R-DOC-4) and in tests (R-TRACE-1);
+- there are normal-range and robustness tests (R-TEST-2), and MC/DC pairs
+  for new decisions (R-TEST-8);
+- a case generator that can reach the feature is extended (R-TEST-11);
+- no number or string is magic (R-CONST);
 - comments explain why (R-DOC-2);
-- conditions without side effects (R-CF-4); borrows and locks scoped
-  (R-ERR-4);
-- CONFORMANCE.md updated (R-TRACE-3), and TODO.md where open work
+- conditions have no side effects (R-CF-4), and borrows and locks are
+  scoped (R-ERR-4);
+- the manual is updated (R-DOC-8);
+- CONFORMANCE.md is updated (R-TRACE-3), and TODO.md where open work
   changed.
 
 ---
@@ -30382,373 +30406,98 @@ The review checklist:
 ## 8. DO-178C
 
 These rules make the code and its verification acceptable DO-178C inputs,
-but not certifiable alone. Certification belongs to a process run under
-plans agreed with the authority. Meeting DO-178C as written here also meets
-DO-178B.
+but they are not certifiable alone. Certification belongs to a process run
+under plans agreed with the authority. Meeting DO-178C as written here also
+meets DO-178B.
 
 | DO-178C item | Covered by |
 |---|---|
 | Software Code Standards (11.8) | §3 |
-| High-level requirements | The standards' clauses; CONFORMANCE.md is their status |
-| Derived requirements | `[EXTENSION]` and `[DESIGN]` tags |
+| High-level requirements | The standards' clauses, whose status is CONFORMANCE.md |
+| Derived requirements | The tags `[EXTENSION]` and `[DESIGN]` |
 | Requirements-based testing (6.4.2) | R-TEST-2 |
 | Traceability, requirements ↔ code ↔ tests | R-DOC-4, R-TRACE |
-| Structural coverage (6.4.4.2) | R-COV; statement coverage approximated by regions, MC/DC by design |
+| Structural coverage (6.4.4.2) | R-COV, statement coverage approximated by regions and MC/DC shown by design |
 | Dead and deactivated code (6.4.4.3) | R-COV-3, R-DOC-5 |
 | Configuration management of tools and baselines | R-CM |
 | DO-332, dynamic dispatch | R-SAFE-3 |
 
 These items are outside the rules.
 
-1. Plans (PSAC, SDP, SVP, SCMP, SQAP) are not written. This file feeds the
-   SDP and SVP.
+1. The plans (PSAC, SDP, SVP, SCMP, SQAP) are not written. This file
+   feeds the SDP and the SVP.
 2. Doc comments and unit tests stand in for low-level requirements.
 3. Data and control coupling analysis is not done.
 4. Source to object code traceability (Level A) is not done.
-5. The compiler and coverage tools are not qualified (R-COV-5).
+5. The compiler and the coverage tools are not qualified (R-COV-5).
 6. Independence of verification needs an organisation, not a rule.
-7. The engine heap-allocates throughout, a DO-332 vulnerability area, so
-   airborne use needs bounded allocation or analysis.
+7. The engine allocates on the heap throughout, a vulnerability area of
+   DO-332, so airborne use needs bounded allocation or an analysis of it.
 
-These rules were adopted on 2026-10-23 with a code audit. Every finding
-was fixed that week, and lint baselines and over-long files were paid down.
+These rules were adopted on 2026-10-23 with an audit of the code. No file
+carries a lint baseline (`xtask/lint-baseline.txt`), and none is over the
+length limit (`xtask/src/baseline.rs`).
 
 ---
 
 ## 9. References
 
-- ANSI X3.135-1986, *Database Language SQL* (FIPS PUB 127), and ISO/IEC
-  9075:1992, *Database Language SQL*: the requirements.
+The standards are the requirements (§8). Their clauses are cited as
+R-DOC-4 says.
+
+- ANSI X3.135-1986, *Database Language SQL*, adopted as FIPS PUB 127.
+- ISO/IEC 9075:1992, *Database Language SQL*.
+- ISO/IEC 9075-2:2023, *SQL/Foundation*.
+- ISO/IEC 9075-4 (*SQL/PSM*) and ISO/IEC 9075-11 (*Information and
+  Definition Schemas*), written from their 2006 drafts.
+- ISO/IEC 9075-14, *SQL/XML*, written from its 2006 draft, and the W3C
+  texts it names. These are XML 1.0 (third edition) and 1.1, Namespaces
+  in XML 1.0 and 1.1, the XML Information Set, the XQuery 1.0 and XPath
+  2.0 data model and Formal Semantics, and XSLT 2.0 and XQuery 1.0
+  Serialization.
+- ISO/IEC 13249-2:2002, *SQL/MM Part 2, Full-Text*, written from its
+  committee draft, SC32 N0640.
+- ISO/IEC 13249-3:2016, *SQL/MM Part 3, Spatial*, written from its draft
+  international standard, SC32 N2593.
+- OGC 06-103r4 and 06-104r4, *Simple feature access*, Part 1 (common
+  architecture) and Part 2 (SQL option).
+- ISO/IEC 39075:2024, *GQL*.
+- The property graph implementation standard, version 1.0 of
+  2026-11-17, the project's working design text for property graphs, in
+  `graph_implementation_standard.txt` in the repository's root. It is
+  cited as `[GS §…]`.
+- The vector data type implementation standard, version 2.0 of
+  2026-11-17, the project's working design text for vectors, in
+  `vector_standard.txt` in the repository's root. It is cited as
+  `vector_standard §…`.
+
+The rules draw on these.
+
 - RTCA DO-178C, *Software Considerations in Airborne Systems and Equipment
-  Certification*, and DO-178B; supplements DO-330 (tool qualification) and
-  DO-332 (object-oriented technologies). CAST-6, *Rationale for Accepting
-  Masking MC/DC in Certification Projects*.
-- [Safety-Critical Rust Coding Guidelines](https://coding-guidelines.arewesafetycriticalyet.org/):
-  gui_dCquvqE1csI3 (overflow), gui_ADHABsmK9FXz (`as`), gui_kMbiWbn8Z6g5
-  (division by zero).
+  Certification*, and DO-178B, with the supplements DO-330 (tool
+  qualification) and DO-332 (object-oriented technologies). CAST-6,
+  *Rationale for Accepting Masking MC/DC in Certification Projects*.
+- [Safety-Critical Rust Coding Guidelines](https://coding-guidelines.arewesafetycriticalyet.org/),
+  the guidelines gui_dCquvqE1csI3 (overflow), gui_ADHABsmK9FXz (`as`) and
+  gui_kMbiWbn8Z6g5 (division by zero).
 - [What does it take to ship Rust in safety-critical?](https://blog.rust-lang.org/2026/01/14/what-does-it-take-to-ship-rust-in-safety-critical/),
   Rust blog, 2026-01-14. [Ferrocene](https://ferrocene.dev/en), a
   qualified Rust toolchain.
 - *The Rust Programming Language*, ch. 11; *The Cargo Book*; the Rust API
   Guidelines; the Rust Reference on integer overflow.
-- ISO/IEC 9075-14, *SQL/XML*, written from its 2006 draft, and the W3C
-  texts it names: XML 1.0 (third edition) and 1.1, Namespaces in XML 1.0
-  and 1.1, the XML Information Set, the XQuery 1.0 and XPath 2.0 data
-  model and Formal Semantics, and XSLT 2.0 and XQuery 1.0 Serialization.
+
+The decisions draw on these papers, among others they name.
+
 - S. Pal, I. Cseri, O. Seeliger, G. Schaller, L. Giakoumakis and V.
   Zolotov, "Indexing XML Data Stored in a Relational Database", VLDB
-  2004: tokenized names, and the XML indexes (D106).
+  2004, for tokenized names and the XML indexes (D106).
 - P. L. Lehman and S. B. Yao, "Efficient Locking for Concurrent Operations
-  on B-Trees", ACM TODS 6(4), 1981: the B-link tree.
+  on B-Trees", ACM TODS 6(4), 1981, for the B-link tree.
 - W. Litwin, "Linear Hashing: A New Tool for File and Table Addressing",
-  VLDB 1980: the hash table.
+  VLDB 1980, for the hash table.
 - R. N. Williams, *A Painless Guide to CRC Error Detection Algorithms*
   (1993); G. Cook, [CRC RevEng catalogue](https://reveng.sourceforge.io/crc-catalogue/all.htm);
   M. E. Kounavis and F. L. Berry, *A Systematic Approach to Building High
   Performance Software-based CRC Generators* (2005); D. V. Sarwate,
-  *Computation of Cyclic Redundancy Checks via Table Look-Up* (1988).
-
-#### D1351. An exact number of scale 0 is hashed as it is, and units within 64 bits are normalized in 64 bits
-
-A key's hash is of its value as grouping compares it, so an exact
-number is hashed by its normalized form, its units with no trailing zero
-below the point, and 5, 5.0 and 5.00 hash alike (D356). The form was
-made by `Decimal::normalized` over 128-bit units for every key. Its loop
-tests the scale before it divides, but the remainder by ten has no side
-effect and may be computed first, and over 128 bits it is a call. So a
-grouping by an integer or by a NUMERIC of scale 0 paid a 128-bit
-division a group where it hashes the groups of a morsel's table for
-their partitions.
-
-- A number of scale 0 is normalized already and is hashed as it is.
-- Units within 64 bits lose their trailing zeros in 64-bit arithmetic,
-  where a division by ten is a multiplication.
-- Units past 64 bits are normalized by `Decimal::normalized` as before.
-
-The hash of every value is the one it had, so values of any scale, of
-an expression or of a column, in a vector of integers or of values,
-hash alike as they compare, and the partitions a key goes to are those
-it went to. The unit test holds the hash of a corpus of units and
-scales, the edges of 64 bits among them, to the one `Decimal::normalized`
-gives.
-
-#### D447. A unique constraint added in a transaction fills its index with every version
-
-ALTER TABLE ADD UNIQUE inside a transaction filled the constraint's
-index with only the rows the transaction saw. Collection takes back an
-entry for each older version it removes, so once those versions went, a
-row whose older version had the same key lost its entry, and the
-constraint stopped finding it.
-
-Of an engine keeping versions, the index is now filled as CREATE INDEX
-fills one, with every committed version a reader may still see, and the
-fill noted for D443. The transaction holds the table's exclusive lock,
-so nothing commits meanwhile. Each row the transaction changed itself
-adds an entry of the row as it left it. Rolling back removes the index
-with the rest of the statement.
-
-#### D448. SERIALIZABLE certifies by column, and skips the check when no one read
-
-A row store's SERIALIZABLE check (D29) counted a read of a row as a
-read of all of it. A transaction that read one column of a row then
-failed beside one that changed another column of it. An order entry
-that reads a warehouse's tax fails beside every payment that adds to the
-warehouse's year-to-date total.
-
-Each read now carries the columns it consumed, as a 64-bit mask (bit 63
-stands for every column past 62).
-- A read by row id carries the columns it decoded.
-- A scan carries its columns, its condition's and its order's.
-- An index probe carries the index's columns. A covering scan consumes
-  no others, and any other scan reads each chosen row by id, with its
-  own columns.
-- A read that cannot say which columns it consumed, or that decoded
-  none, carries every column.
-
-A write conflicts with a read only if the columns its change changed meet
-those the read consumed. A read that consumed no changed column read the
-same values from both versions, so there is no dependency to order (Adya,
-1999, §3). The changed columns are found by comparing the row's versions
-before and after the change, decoded only when a read's mask does not
-already decide (D444). An insertion or a deletion changes every column.
-A condition whose columns meet no changed column is not matched against
-the images at all.
-
-A write of the value a column already holds changes nothing a read could
-see, so it meets no read. The standard defines a serializable execution
-as one with "the same effect as some serial execution" of the same
-transactions [ISO/IEC 9075-2:2023 §4.43.4]. A read that consumed only
-columns another transaction left as they were returns the same rows and
-values before that transaction and after it, so either order is a serial
-execution with the same effect. Two transactions where each reads only
-columns the other leaves alone both commit, though each wrote a row the
-other read.
-
-The check also skips the scan of the transactions kept for it when the
-transaction validated read nothing and no kept transaction read
-anything. A count of those that read, under the same lock, says so.
-
-The transactions kept for the check are held in the order of their
-commits, and a validation walks only those committed after its snapshot.
-Either order it could miss needs the other's commit after that snapshot,
-so the rest can be passed over unread. A transaction validated after one
-that commits later, as two commits at once may be, takes its place among
-them. A collection drops those at or before its horizon from the front.
-The walk then costs what commits meanwhile, however far a long reader or
-a collection not yet due leaves the horizon behind.
-
-#### D449. A row's turn passed wakes only the waiter whose turn it is
-
-D442 queued a row's waiters on the writer's end in ticket order, all
-asleep on one signal. Each turn passed, and the writer's end, woke every
-waiter, though only one could go on. With many sessions on a hot row,
-each write woke the whole line, and every waiter took the queue's lock
-only to sleep again.
-
-Each waiter now sleeps on a signal of its own, kept with its ticket in
-the queue. The writer's end, a turn passed and a ticket given up each
-wake the one waiter whose ticket is served next, if it is asleep. One
-not yet asleep finds its turn when it looks, under the queue's lock. The
-order stays D442's. A waiter still wakes now and then by itself, to look
-for a cancel or its timeout.
-
-#### D450. A served session's transactions are collected once their reply is sent
-
-A transaction's end collected the garbage of its tables (D29, D445)
-before its commit or rollback returned, so a client waited for the
-collection as well as the commit.
-
-A session may now leave that collection until its reply is sent
-(`Session::collect_after_reply`). Its transactions' ends then only note
-their tables as awaiting collection, and the session collects them with
-`Session::collect`. The server turns this on for every session it
-serves, and collects once it has flushed the replies of a request. A
-request whose reply is held for the next, pipelined, leaves it to that
-one. Until then the noted tables await collection as any other does.
-The maintenance job's pass collects them (D920), and a checkpoint waits
-for them (`gc_waiting`). The horizon rule is unchanged, so no version a
-snapshot can read is removed; collection only comes a little later.
-
-#### D451. A table is collected a batch of commits at a time
-
-Every transaction's end that found a table's garbage past the horizon
-collected it (D29, D445), so a table written by many sessions was
-collected after nearly every commit, each time for one commit's garbage,
-and paid the collection's fixed costs each time.
-
-An end now collects a table only when the collection is due
-(`TableStorage::collection_due`). It is due once the horizon is 64
-commits past its earliest garbage, or once 4096 versions filed as garbage
-await collection, or while versions undone by rollbacks wait. Those are
-released as soon as the readers that may go back to them end (D29), and
-rollbacks are rare. Until then the table stays awaiting collection, and
-a later end of a transaction that wrote it looks again. A checkpoint's
-collection (`gc_waiting`) and the maintenance job's pass (D920) take
-everything, due or not. Versions left unstamped wait with the garbage,
-a reader resolving an unstamped version by its transaction's status.
-The horizon rule is unchanged, so no version a snapshot can
-read is removed. A table keeps at most a batch of commits' garbage
-more than it did, in lists counted against the memory budget as before
-(D38, D870).
-
-The rule held at first only of a busy table. With no transaction open
-in a table its collection was due at once, as after every end in a quiet
-database. D920 took that case out, so one session writing alone
-collects in batches too.
-
-Eager pruning at write, releasing a superseded version's undo slot as a
-writer passes it, was rejected. The slot belongs to its commit's garbage,
-whose collection reads the version to take its index entries back.
-Releasing it at write would move that index work onto the writer, before
-its reply, the work D450 moved after it.
-
-#### D452. A READ COMMITTED UPDATE that only adds to a column reserves its increments, applied as its transaction commits
-
-A searched UPDATE such as `SET YTD = YTD + ?` held its row from the
-statement to its transaction's end, so every other transaction adding
-to that row waited the whole of it.
-
-Such an UPDATE now reserves its increment instead (`db/escrow.rs`,
-`txn/escrow.rs`), where TRANSACTION.ESCROW is ON, as it is by default.
-Its transaction applies its reservations as it commits, before its
-commit record, each row's as one ordinary write of the row over its
-newest version. A crash before then loses only what was never
-committed, and recovery replays the application as any other write.
-
-It applies only where nothing could see a sum before it is applied.
-
-- The transaction reads at READ COMMITTED and waits for locks.
-- Every SET item adds to or subtracts from an exact numeric column a
-  value that reads no row, table, routine or sequence.
-- The condition reads no table and none of those columns.
-- The table's engine keeps versions. It is not typed or partitioned and
-  has no trigger, delta table, view check, portion, generated column,
-  CHECK or assertion.
-- No key, index or domain names the column.
-
-The increment is reserved only while the column's value plus every
-increment reserved on it, the positive ones together and the negative
-ones together, stays within the column's type. Otherwise the row is
-written as any other, after the reservations, so an overflow raises at
-its own statement.
-
-A reservation guards its column and those its condition reads. Another
-transaction's write that changes one of them, or deletes the row, waits
-for the reserver as for a held row. A write of other columns goes on.
-The write looks for reservations and is made while no reservation of
-the row is being taken, and a reservation is taken and the row looked
-at again while no write of it is being made. Each then finds the
-other, and no write waits for a reserver while it holds the row, which
-the reserver's application would wait for in turn. A
-transaction reads its own sums. Before one of its statements reads a
-column it reserved on, it applies its reservations on that table, and
-undoing the statement puts them back. A rollback or a rollback to a
-savepoint takes back the reservations made since.
-
-A procedure's increment through a delta table that shows none of the
-columns it adds to is reserved too (D849).
-
-#### D453. A transaction that wrote nothing collects no table, and a served session collects the tables it wrote
-
-The end of a transaction that wrote nothing collected the tables awaiting
-collection, since its end may move the horizon (D29). Once a served
-session collects after its reply (D450), every session's request did
-so. Many sessions ending at once then took the collection's locks in
-turn, though only one could collect a table (D445) and the others
-found nothing left to do. Such ends were then let collect one at a time,
-the others passing by.
-
-Such an end now collects nothing (D920). A table awaits collection
-almost always once tables are collected in batches (D451), so every
-such end would walk the set of them to find none due. The end asks for
-the maintenance job instead, whose pass collects the set, and a
-transaction that wrote collects its own tables when a batch is due.
-
-A served session's collection after its reply collects the tables its
-own transactions wrote since it last collected, as their ends would
-have. Before, its transactions only noted their tables in the set, and
-its collection was one of the ends that collected the set, so at many
-writing sessions one session at a time collected every table. That one
-fell behind the commits, each pass took longer for the garbage left
-meanwhile, and a table's transactions kept for validation (D448) grew to
-thousands. The tables a session wrote are kept with its cancel flag,
-each once, and taken by its collection. Each is collected as at a
-transaction's end, one collector at a time and only when due (D445,
-D451), so sessions writing different tables collect them at once.
-
-#### D454. A READ COMMITTED write waits for a row in demand as long as it takes, and a procedure's statement reads at a snapshot of its own
-
-At READ COMMITTED a statement that would change a row another
-transaction is changing waits for that transaction to end. It then
-writes the version committed, if its search condition still holds of
-it [ISO/IEC 9075:1992 §4.28]. The write is refused only on the lock
-timeout, a deadlock or a cancel. A row many transactions change at once
-used to refuse a waiter after 64 refused tries in all, each holder
-passing it counting two or three. The waiter was then told SQLCODE -911.
-
-Now a try counts only when nothing was committed since the last one.
-A recheck of a version committed after the last one rechecked resets
-the count, and a wait for a writer leads to such a recheck unless the
-writer rolled back. The bound still stops
-an engine whose answers disagree from looping forever. After each wait
-the row is read again at once, so the waiter goes straight to the
-version committed meanwhile without first failing at its old snapshot.
-REPEATABLE READ and SERIALIZABLE keep their one snapshot and are
-refused once a later commit is found, as before.
-
-Reading at a snapshot for each statement, each statement of a
-procedure's body reads at one taken as it begins. The same holds for a
-control statement run directly. A statement after one that waited for a
-row therefore reads what was committed meanwhile, and does not walk the
-older versions back to the CALL's snapshot. A function's or a triggered
-action's statements keep the snapshot of the statement that runs them,
-which is still reading. No statement takes a new snapshot while a
-cursor of the session is open, as with any other statement.
-
-#### D455. A row a transaction wrote is no read of another's change at its validation
-
-The end of every statement checks its constraints with its reads
-checked, so a CHECK or NOT NULL check of a row the statement wrote reads
-that row. At commit a transaction is refused when another committed a
-change to a row it read after its snapshot. A READ COMMITTED update that
-waited for a row's writer and wrote the version it committed (D454) was
-therefore refused as it committed, with SQLSTATE 40001, whenever the
-column it set had a check. Every keyed update of a row in demand with a
-checked column hit it.
-
-Validation now leaves out a row the reader wrote itself, either way. The
-reader held that row from its write to its commit, so the other changed
-it before the write, and the write judged that change already. Under one
-snapshot it refused the write. At READ COMMITTED it wrote over the
-version committed. A read of a row the reader did not write, a scan, a
-condition or a region is checked as before. A transaction that wrote
-more rows than are tracked keeps no rows of its writes, and is checked
-as before.
-
-#### D456. A row waited for is claimed for the first in its line
-
-Row waiters queue on the end of the row's writer in the order they began
-(D442), and a write made after a turn moves the row's line to the new
-writer's end (D743). Between a writer's end and its first waiter's write,
-though, the row had no open writer. A transaction that came later could
-write it straight through, ahead of every waiter, which then queued
-again behind it. On a row in demand that repeated at every commit.
-
-Now a transaction that waits for a row claims it for itself, unless the
-row is claimed already. The claim names the line and its first waiter.
-A write that finds the row claimed by another's line queues in that
-line behind the waiters there before it writes, even once the line's
-writer has ended. In the graph of waits it waits for the line's writer
-alone, as every waiter in a line does. Counting the first waiter as well
-kept that edge once the claim passed on, and two waiters each found the
-other ahead of it, a cycle that was not there. The first waiter's own
-writes, and those of the line's writer, are not held. A write the first waiter makes hands the
-claim to the first waiter moved to its end with the line. One that gives
-up its turn or its place passes the claim to the next waiter for the row
-in the line, and the last leaves the row unclaimed. A claim whose first
-waiter has ended is dropped when found. Increments applied by escrow
-(D452) are not held, as they do not hold the row. While no row is
-claimed a write finds none from one counter, without a look.
-
-A claim holds back a newcomer once the line's writer has ended only if
-its first waiter was overtaken once already (D851).
+  *Computation of Cyclic Redundancy Checks via Table Look-Up* (1988). These
+  are for the CRCs.
