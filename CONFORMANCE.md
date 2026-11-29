@@ -2370,7 +2370,7 @@ supported:
 | Schema documents read | Schema1 §2.4, §4.2, §4.3.2, §5.1 | A schema is read from schema documents, each a `<schema>` that is its tree's element (`xml/schema/read.rs`). `<include>`, `<redefine>` and `<import>` find documents among those the schema is read with alone, by schema location, or for an import by namespace; none is fetched, so Turborel is a processor in conformance to the XML Representation of Schemas, not a fully conforming one. A location naming no such document adds no components [§4.2.1]. The XML Schema namespace's components are its built-in ones, named without an `<import>`. |
 | Missing sub-components | Schema1 §5.3 | None, as a reference that resolves to nothing is refused as the schema is read. |
 | The Schema for Schemas | Schema1 §5.1, Appendix A | Each element of a schema document is checked against the attributes of no namespace and the order of children its XML Representation Summary gives (`xml/schema/read/shape.rs`), not validated against the Schema for Schemas. |
-| Simple type definitions | Schema1 §3.14, Schema2 §4.1.2 | The built-in datatypes of XML Schema Part 2, the lists `xs:NMTOKENS`, `xs:IDREFS` and `xs:ENTITIES` among them, and each `<simpleType>` of the schema documents, by restriction with facets, by list or by union, read whole when first named (`xml/schema/read/simple.rs`); a restriction of simple content with facets or a `<simpleType>` makes its own. A simple type's {final} is read by [Schema1 §3.14.2], so `#all` of final or finalDefault is extension, restriction, list and union. finalDefault lists extension, restriction, list and union. [Schema1 Appendix A] lets it list the first two alone, but [Schema2 §4.1.2] reads list and union from it into a simple type's {final}, so Turborel takes all four, a complex type's and an element declaration's {final} keeping extension and restriction of them [Schema1 §3.4.2, §3.3.2]. blockDefault gives an element declaration's {disallowed substitutions} substitution, extension and restriction, and a complex type's {prohibited substitutions} extension and restriction [Schema1 §3.3.2, §3.4.2]. `xs:NOTATION` named as a type is refused, and a type restricting it must give an enumeration, as Part 2 asks [Schema2 §3.2.19]. |
+| Simple type definitions | Schema1 §3.14, Schema2 §4.1.2 | The built-in datatypes of XML Schema Part 2, the lists `xs:NMTOKENS`, `xs:IDREFS` and `xs:ENTITIES` among them, and each `<simpleType>` of the schema documents, by restriction with facets, by list or by union, read whole when first named (`xml/schema/read/simple.rs`); a restriction of simple content with facets or a `<simpleType>` makes its own. A simple type's {final} is read by [Schema1 §3.14.2], so `#all` of final or finalDefault is extension, restriction, list and union. finalDefault may list extension, restriction, list and union. The Schema for Schemas [Schema1 Appendix A] lets it list the first two alone, but [Schema2 §4.1.2] reads list and union from it into a simple type's {final}, so Turborel takes all four, a complex type's and an element declaration's {final} keeping extension and restriction of them [Schema1 §3.4.2, §3.3.2]. blockDefault gives an element declaration's {disallowed substitutions} substitution, extension and restriction, and a complex type's {prohibited substitutions} extension and restriction [Schema1 §3.3.2, §3.4.2]. `xs:NOTATION` named as a type is refused, and a type restricting it must give an enumeration, as Part 2 asks [Schema2 §3.2.19]. |
 | Typed values of unions | XQueryDM §3.3.1.2 | A node of a union type, or of a list of one, is annotated with the union, its typed value read as the kind of the atomic values validating it gave. One of an atomic type, more of a list of that type. A list whose items are of several kinds is annotated with each item's kind in order, the member type that validated it, so its typed value is each item of its own type [XQueryDM §3.3.1.3]. |
 | Typed values of qualified names | XQueryDM §3.3.1.3, §3.3.3 | A node of `xs:QName` or `xs:NOTATION`, of a type derived from one, or of a list of them, has a typed value whose namespace URI is the one its prefix, or the default namespace of none, is bound to among the namespaces in scope of its element [Schema2 §3.2.18 NOTE]; a parentless attribute's has none. |
 | Unique Particle Attribution | Schema1 §3.8.6, Appendix H | Checked on the automaton of each content model (`xml/schema/automaton.rs`), its transitions labelled by particle. One particle reached by two paths, as a group referred to twice, is one particle. Occurrence ranges unfold to at most 4,096 particles and the automaton to 16,384 states, SQLCODE -900 past either. |
@@ -2756,6 +2756,10 @@ when declared, with SQLCODE -103.
   least that applies). A multipoint element is a row of its points'
   numbers (D3g covers only line strings and polygons, and D5c reads
   them back). Hole rows use item '<type> hole'.
+- ST_TINTable(name, columns..., maxsidelength) reads the VISIBILITY
+  column but ignores its value. A triangle's visibility follows from
+  the elements read, as D5 builds the TIN of them alone
+  (`src/geometry/solids/table.rs`).
 - ST_TINTable() is the table function `TABLE(ST_TINTABLE(tin))`. A
   method returning a table cannot be a scalar method, so there is no
   `tin.ST_TINTable()` method form.
@@ -2794,6 +2798,14 @@ when declared, with SQLCODE -103.
   meet only along their boundaries [§9.2.1 Description 8 to 10].
   ST_IsSimple of a solid is that second test, in space, as z is what
   makes a solid simple.
+- §10.1.2 Descriptions 10 and 14 give a collection made of a geometry
+  or an array of them, with no SRID, the SRID 0, and Description 10
+  names its argument `acurve` for `ageometry`. The collection takes the
+  SRID of its elements instead, 0 of none, so
+  `NEW ST_GeomCollection(ST_Point(1, 2, 4326))` is of SRID 4326 and
+  not 2FF10 (`src/geometry/mutators/constructors/assembled.rs`). The
+  other collection types follow their Descriptions, and an element of
+  another SRID than the one given is 2FF10.
 - CAST of a character string to a geometry type reads it as
   ST_GeomFromText does, of any type and coordinate dimension.
 - Negative zero is read as zero before a value is checked, so a ring
@@ -2813,7 +2825,7 @@ The reference systems are those of ST_SPATIAL_REFERENCE_SYSTEMS
 | Geodetic measures | §5.1.41 | Distance, length and area of a geographic system by the geodesics of Karney, "Algorithms for geodesics" (J. Geodesy 87, 2013) (`src/spatial/srs/geodesic.rs`). |
 | Units | §19.4, §20.4 | 12 seeded units. A unit form converts through them. SRID 0 measures in metres. A geographic system has no linear unit and gives 2FF14. |
 | Registered columns | §4.11, §20.2 | A column registered with a system holds only values of that system, checked as each row is written and when it is registered, SQLSTATE 23000. |
-| The ST_SpatialRefSys type | §14.1 | Built in (`src/geometry/support/systems.rs`), as the row ST_SpatialRefSys of [Formats, angles, directions and support types](#formats-angles-directions-and-support-types-16-18) says. |
+| The ST_SpatialRefSys type | §14.1 | Built in (`src/geometry/support/systems.rs`), as the row ST_SpatialRefSys of [Formats, angles, directions and support types](#formats-angles-directions-and-support-types-1618) says. |
 
 #### Readings of the standard
 
@@ -3023,6 +3035,7 @@ and ST_ValidSpatialNet are table functions.
 |---|---|
 | §12.1, §12.2 tables | A network is a schema with base tables ST_NET_NODE and ST_NET_LINK under views ST_NODE and ST_LINK (§12.2.1, the tables are a model) |
 | §12.3 Definitional Rule 1 | ST_MaxNetworkName is 128. A longer name fails on assignment (22001) |
+| §12.3.17, §12.3.18 | The ERROR column of ST_ValidLogicalNet and ST_ValidSpatialNet is CHARACTER VARYING(30), as is that of ST_ValidateTopoGeo (`src/spatial/network/sql/tables.rs`, `src/spatial/topology/sql/tables.rs`) |
 | §12.3 Description 2b, 2c | Views not there are 2FF64, not readable 2FF65 |
 | §12.3.2, §12.3.3, §12.3.6 | Moving or removing a node or link that is not there does nothing |
 | §12.3.5 | `anothernode` read as `alink`. A link not there is 2FF58 |
@@ -3107,7 +3120,7 @@ D130).
   Column names are matched exactly, as delimited identifiers.
 - The table and column names must be known when the query is bound,
   that is literals or parameters known then. A column reference gives
-  SyntaxRule.
+  SQLCODE -103.
 - A table, view or column that is not there, or not readable, gives
   2FF02.
 - Nodes are curve end points keyed by their XY bits, with -0 taken as 0.
@@ -3122,7 +3135,7 @@ D130).
 - A `from` or `to` point that is no curve's end gives 2FF02. An empty
   table gives no rows, and so does a pair of points with no path.
 - Every tied shortest path is returned. Paths are simple, sorted by
-  their id lists. Ties are exact f64 equality of the sums.
+  their id lists. Ties are exact binary64 equality of the sums.
 - The path from a point to itself is an empty array of weight 0.
 - Limits are MAX_PATHS = 65535 (the array's cardinality) and MAX_STEPS =
   2^26 walk steps. Past either the query fails with SQLCODE -900
@@ -3161,6 +3174,12 @@ and the §21 catalog tables and views ST_LRMS and ST_LR_COLUMNS
   table §21 never defines. ST_LRMS is used.
 - §21 names its schema ST_DEFN_SCHEMA. The tables are in
   ST_DEFINITION_SCHEMA, beside those of §20.
+- §15.10.2 Description 8 calls ST_Referent of four arguments null-call,
+  yet its rules 8a and 8b read null arguments. The rules are followed,
+  so the constructor is not null-call. A null name or type is 2FF03
+  (Description 8a), a null position or location is kept, and the three shorter constructors of
+  Descriptions 2, 4 and 6 are this one with NULL for what they leave
+  out (`src/spatial/lr/referent.rs`).
 - An offset vector has no spatial reference system. A vector given to
   ST_VectorOffsetExp or ST_Vectors(ST_Vector ARRAY) loses its SRID, and
   ST_Vectors() gives vectors of SRID 0. A null element is the empty
