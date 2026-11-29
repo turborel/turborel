@@ -8,7 +8,7 @@
 
 use std::cmp::Ordering;
 
-use super::Restriction;
+use super::{Restriction, meets};
 use crate::logical::{Cond, Expr};
 use crate::value::{CompOp, DataType, Value, assign, compare};
 
@@ -91,7 +91,8 @@ fn narrowed(a: Option<Restriction>, b: Option<Restriction>) -> Option<Restrictio
         (Restriction::Null, Restriction::Null) => Restriction::Null,
         (Restriction::Null, _) | (_, Restriction::Null) => Restriction::Equal(Vec::new()),
         (Restriction::Equal(values), other) | (other, Restriction::Equal(values)) => {
-            Restriction::Equal(values.into_iter().filter(|v| within(v, &other)).collect())
+            // Each value of a list is typed, so not null (`typed`).
+            Restriction::Equal(values.into_iter().filter(|v| meets(v, Some(&other))).collect())
         }
         (Restriction::Range { low, high }, Restriction::Range { low: low2, high: high2 }) => {
             Restriction::Range { low: tighter(low, low2, Ordering::Greater), high: tighter(high, high2, Ordering::Less) }
@@ -105,24 +106,6 @@ fn either(a: Restriction, b: Restriction) -> Option<Restriction> {
     let (Restriction::Equal(mut values), Restriction::Equal(more)) = (a, b) else { return None };
     values.extend(more);
     Some(Restriction::Equal(values))
-}
-
-/// Whether `v` meets `r`.
-fn within(v: &Value, r: &Restriction) -> bool {
-    match r {
-        Restriction::Equal(values) => values.iter().any(|w| compare(v, w) == Some(Ordering::Equal)),
-        Restriction::Null => false,
-        Restriction::Range { low, high } => {
-            let above = low.as_ref().is_none_or(|(l, inclusive)| meets(compare(v, l), Ordering::Greater, *inclusive));
-            let below = high.as_ref().is_none_or(|(h, inclusive)| meets(compare(v, h), Ordering::Less, *inclusive));
-            above && below
-        }
-    }
-}
-
-/// Whether a comparison's result is `wanted`, or equal if `inclusive`.
-fn meets(found: Option<Ordering>, wanted: Ordering, inclusive: bool) -> bool {
-    found == Some(wanted) || inclusive && found == Some(Ordering::Equal)
 }
 
 /// Of two ends, the one further `toward` the other end, which is the
