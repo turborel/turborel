@@ -18827,371 +18827,397 @@ or the instant [ISO/IEC 9075:1992 §11.5 GR1c, GR1d].
 #### D903. A kept plan whose rows are made of its slots' values alone is read where it is kept
 
 The executor takes a plan whole, and each operator it opens owns its
-part. So every execution of a kept plan that is no point read ran a
-copy of it (`physical::Kept::opened`), and of an INSERT's query the copy
-was opened as a stream whose rows were held once before a candidate row
-was made of each.
+part. So an execution of a kept plan that is no point read runs a copy
+of it (`physical::Kept::opened`). Of an INSERT's query the copy is
+opened as a stream, and its rows are held once before a candidate row
+is made of each.
 
-A projection of a collection derived table over nothing before it reads
-no table of its own. An order's lines unnested from its arrays are such
-a query. Its rows are the elements of the collections its slots hold,
-each given to the projection's expressions. A kept INSERT now reads such
-a plan where it is kept (`exec/lent.rs`, `write/inserted.rs`), lent by
-`Kept::lent`, with no copy made and no operator opened.
+A projection of a collection derived table over nothing before it
+reads no table of its own. The items of a list unnested from its
+arrays are such a query. Its rows are the elements of the collections
+its slots hold, each given to the projection's expressions. A kept
+INSERT reads such a plan where it is kept (`exec/lent.rs`,
+`write/inserted.rs`). It is lent by `Kept::lent`, with no copy made and
+no operator opened.
 
 The rows are made as the operators make them. The collections are
-evaluated once and a row made for each ordinal (`unnest::of_row`, the
-operator's own function). Each expression is evaluated over it in turn,
-its subqueries run by one runner that keeps what they settled with the
-plan (D793), and a row's draws of a sequence generator are one. A cancel
-is looked for before the rows are made and as each is given. The plan's
-tables are locked first, as a stream locks them. Every row is found
-before a candidate row is made of any, as a plan that can raise has its
-rows read as it opens, so the error a statement is refused for is the
-same.
+evaluated once and a row is made for each ordinal (`unnest::of_row`,
+the operator's own function). Each expression is evaluated over the
+row in turn. Its subqueries are run by one runner that keeps what they
+settled with the plan (D793), and a row's draws of a sequence generator
+are one. A cancel is looked for before the rows are made and as each is
+given. The plan's tables are locked first, as a stream locks them.
+Every row is found before a candidate row is made of any, as a plan
+that can raise has its rows read as it opens. So a statement is refused
+for the same error either way.
 
-A plan filled and prepared again at each execution, a point read, a
-projection of its input's columns as they are, a JSON table, a
-GRAPH_TABLE, a collection derived table over other rows and every other
-operator are opened by the executor as before.
+The executor opens every other plan. That is a plan filled and prepared
+again at each execution, a point read, a projection of its input's
+columns as they are, a JSON table, a GRAPH_TABLE, a collection derived
+table over other rows, and every other operator.
 
 #### D910. A value that is one of a type already is read, cast and assigned as it is, an array with no element copied
 
 A slot of a kept plan is read cast to its type (D610), since a `?`'s
 value comes as the caller gave it. An SQL parameter or variable is a
-slot too (D406), and holds a value of its declared type already, as
-store assignment put it there. Each read of one cast it again. Of an
-array that made a new array, each element cast and copied, to take one
-element of it. A procedure that walks three array parameters in a loop
-made three arrays at every turn.
+slot too (D406). It holds a value of its declared type already, as
+store assignment put it there. Casting it at each read would cost a
+new array, each element cast and copied, to take one element of an
+array.
 
-`value::held` says whether a value is one of a type already, so that
-CAST to the type [ISO/IEC 9075-2:2023 §6.13] and store assignment to it
-[§9.2] both give the value itself and raise neither an exception nor a
-warning. It answers for the null value, an exact number of the type's
-scale within its precision, a character string of a fixed type's length
-or within a varying type's, a truth value, and an array within the
-maximum cardinality whose elements are each so. Of any other value it
-says no, and the value is cast or assigned as before. A unit test holds
-it to what `cast_warned` and `assign` give.
+`value::held` says whether a value is one of a type already. For such
+a value CAST to the type [ISO/IEC 9075-2:2023 §6.13] and store
+assignment to it [§9.2] both give the value itself and raise neither an
+exception nor a warning. It answers yes for the following:
 
-Where it says yes, the cast is not made. An array is cast and assigned
-as it is where each element is held (`ArrayKind::cast`, `assign`), with
-no element copied. A slot read gives its value with no cast
-(`exec/eval.rs`). An operand of an operator, a comparison or a call
-that is a slot holding such a value, or an outer reference, is borrowed
-where the statement holds it (`eval/called.rs`), so `A[i]` of an array
+- the null value of an exact number, character string, truth value or
+  array type;
+- an exact number of the type's scale within its precision;
+- a character string of a fixed type's length, or within a varying
+  type's length;
+- a truth value;
+- an array within the maximum cardinality whose elements are each so,
+  nested no deeper than `MAX_TYPE_NESTING` (R-CF-6).
+
+Of any other value it says no, and the value is cast or assigned in
+full. A unit test holds it to what `cast_warned` and `assign` give.
+
+Where it says yes, the cast is not made. An array whose elements are
+each held is cast and assigned as it is (`ArrayKind::cast`, `assign`),
+with no element copied. A slot read gives its value with no cast
+(`exec/eval.rs`). An operand of an operator, a comparison or a call is
+borrowed where the statement holds it (`eval/called.rs`) if it is an
+outer reference or a slot holding such a value. So `A[i]` of an array
 in a slot reads one element. The check reads each element of an array
 and allocates nothing.
 
 #### D911. A point change places its probe once, each value read over the slots where they are
 
-A kept UPDATE or DELETE whose plan is a point read (D752) learned
-whether its values place its probe (`Kept::places`, D793) by evaluating
-each probe value that may raise, and threw the values away. The point
-read then placed the probe and evaluated them all again. Each
-evaluation copied the value's expression, replaced its slots by
-constants cast to their types, and evaluated the copy.
+A kept UPDATE or DELETE whose plan is a point read (D752) learns
+whether its values place its probe (`Kept::places`, D793). It does so
+by evaluating each probe value that may raise.
 
-A probe value is now read over the slots where they are
-(`physical/kept.rs`, `read`). A slot alone is its value, cast unless
-held of its type (D910). A sum, a difference or an element of an array
-is evaluated as it stands, its slots read as an execution reads them.
-If that raises anything, or the slot's own cast warns, the value is
-found as before by filling a copy, which raises what it raised. So a
-value that places gives the same value by less work, and one that does
-not takes the old path whole.
+A probe value is read over the slots where they are
+(`physical/kept.rs`, `read`). A slot alone is its value, cast unless it
+is held of its type (D910). A sum, a difference or an element of an
+array is evaluated as it stands, its slots read as an execution reads
+them. If that raises anything, or the slot's own cast warns, the value
+is found by filling a copy of the expression with its slots' values as
+constants. The copy raises what it raises. So a value that places gives
+the same value with no copy made, and one that does not takes the full
+path.
 
 The plan of a point change places its probe once
-(`prepared/plans/point.rs`). Placed, every value raised nothing, so the
-values place it, and the change carries the probe to its read
+(`prepared/plans/point.rs`). Once it is placed, no value raised, so the
+values place it. The change carries the placed probe to its read
 (`PointRead::entry_under`), which looks under it and places nothing. A
-probe that does not place is judged as before. If a value that may
-raise raised, the change runs the plan made with its values. If
-another did, the read places the probe again and raises the error where
-it raised it before.
+probe that does not place is judged in full. If a value that may raise
+raised, the change runs the plan made with its values. If another did,
+the read places the probe again and raises the error where the full
+path raises it.
 
 #### D912. A point change makes its candidate row of the row it read
 
 The candidate row of an UPDATE is a copy of the object row with each
-SET value [X3.135-1986 §8.12 GR2, GR3]. A point change (D841) read its
-row, copied every value the update leaves into a new row, and dropped
-the row it read. A row of many strings was copied whole to change one
-number.
+SET value [X3.135-1986 §8.12 GR2, GR3]. A point change (D841) makes it
+of the row it read, with no copy of the values the update leaves.
 
 `assignment::candidate_of` takes the row itself. It computes every SET
 value from the row and assigns each to its column's type, in the order
-written, before any takes its place, so each is computed from the
-object row before any value of it is updated, and raises what
+written, before any takes its place. So each is computed from the
+object row before any value of it is updated, and it raises what
 `candidate` raises in the same order. Then each value takes its
 column's place, and the generated columns are computed of the row so
 made [ISO/IEC 9075-2:2023 §15.14 GR9]. A row another transaction
-changed first is still recomputed from the version it committed by
+changed first is recomputed from the version it committed by
 `candidate`, which copies.
 
 #### D913. A compiled program's row of values is evaluated over the frame's slots where they hold values of their types
 
 A leaf of a program that is one row of values reads its variables and
 parameters as outer references, each bound to the frame's slot (D841).
-Each evaluation read every outer value out of the frame into a list,
-then evaluated the row over the list, then wrapped the row in a list of
-rows to give its first value. A WHILE condition over two integers
-allocated three times at each test.
+Evaluated as bound, the row reads every outer value out of the frame
+into a list, is evaluated over the list, and is wrapped in a list of
+rows to give its first value.
 
 As it is compiled, such a row is also written over the slots
 themselves, each outer reference replaced by the slot it names
 (`compiled/valued.rs`, `Direct`). At each evaluation, if every slot it
 reads holds a value of its type (D910), the row so written is evaluated
-over the frame. Each slot read then gives what the outer value was, as
-its cast gives it as it is and raises nothing, so the row has the same
-values and raises the same. If any slot holds another value, the row is
-evaluated as bound, its outer values read first and cast once each. A
-row of one value read so is given with no row made of it.
+over the frame. Each slot read then gives what the outer value would
+be, as its cast gives it as it is and raises nothing. So the row has
+the same values and raises the same. If any slot holds another value,
+the row is evaluated as bound, its outer values read first and cast
+once each. A row of one value read over the slots is given with no row
+made of it.
 
 #### D914. A compiled program appends in place where it assigns an array its own concatenation with one element
 
-`SET A = A || ARRAY[x]` read `A`, made an array of its elements and
-`x` [ISO/IEC 9075-2:2023 §6.47 GR2], and assigned it to `A` element by
-element [§9.2 GR3b xxii]. Each step copied every element, so a loop
-that gathers a value at each turn copied what it had gathered twice a
-turn.
+`SET A = A || ARRAY[x]` makes an array of `A`'s elements and `x`
+[ISO/IEC 9075-2:2023 §6.47 GR2] and assigns it to `A` element by
+element [§9.2 GR3b xxii]. Done as written, each step copies every
+element twice, so a loop that gathers a value at each turn would copy
+all it has gathered at every turn.
 
 The compiled program recognises the assignment as it is compiled
 (`compiled/append.rs`). Its one target is an SQL variable or parameter
-of an array type as a whole. Its source is the concatenation of that
-same variable, as it is or cast to an array type of its element type
-and no smaller maximum cardinality, with an array constructor of one
-element, of the element type or cast to an array of it. A function says
-which of these operations it is (`ScalarFunction::array_operation`), so
-no name is matched.
+of an array type as a whole. Its source is the concatenation of two
+operands. The first is that same variable, as it is or cast to an array
+type of its element type and no smaller maximum cardinality. The second
+is an array constructor of one element, of the element type or cast to
+an array of it. A function says which of these operations it is
+(`ScalarFunction::array_operation`), so no name is matched.
 
 At each run, if `A` holds an array of its type with room for one
 element more, the assignment as bound would leave its elements as they
 are and put `x` after them, cast and assigned to the element type. So
 `x` alone is evaluated, cast as the constructor's array is cast, and
-assigned by the rule that assigns the array, raising what each raises
-at the place the assignment raises it. The array is taken out of the
-frame (`Params::take_slot`), so nothing else holds it, and gives its
-elements to the longer array, moved. An array that is null, full or
-not of its type is assigned as bound. That keeps the null result, the
-null element dropped past the maximum cardinality, and the error of any
-other element there [§9.2 GR3b xxii 2].
+assigned by the rule that assigns the array. It raises what each step
+raises, at the place the assignment raises it. The array is taken out
+of the frame (`Params::take_slot`), so nothing else holds it, and its
+elements are moved to the longer array.
+
+An array that is null, full or not of its type is assigned as bound.
+That keeps the null result, the null element dropped past the maximum
+cardinality, and the error of any other element there [§9.2 GR3b xxii
+2].
 
 #### D915. A record is made of another record's bytes where an update sets some of its columns
 
-A row's record was always encoded from the row whole (D31). An update
-of one number in a row of many strings decoded every string into a
-value of its own and encoded each again, to write bytes that were
-already in the record it replaced.
+A row's record is encoded from the row whole (D31). An update of one
+number in a row of many strings would then decode every string and
+encode each again, to write bytes already in the record it replaces.
 
 Every column of a record is found from the format alone. So
 `RecordFormat::patched` (`record/patched.rs`) makes the record of the
 row after from the record of the row before and the values of the
 columns set. It copies the header, the null bitmap, the fixed part and
-the ends, sets or clears the null bit of each column set, and writes
-its fixed field, zeros for NULL. If a column set is of varying width
-it builds the ends and the variable bytes again, the bytes of each
-column kept copied as they lie and those of each column set written by
+the ends. It sets or clears the null bit of each column set and writes
+its fixed field, zeros for NULL. If a column set is of varying width it
+builds the ends and the variable bytes again. The bytes of each column
+kept are copied as they lie. Those of each column set are written by
 the encoder that writes them in a whole record, so a CHARACTER string
 loses its trailing spaces there too. No column kept is decoded.
 
 The record made is, byte for byte, the one `encode_spilling` writes of
-the same row, which a unit test holds for every kind of column. Where
-that cannot be so, no record is made and the caller encodes the row
-whole. That is a record that keeps a value out of line, whose
-reference a whole write stores again. It is a record not of this
-format, such as a sealed one. And it is a record the spill would not
-keep whole once changed, with a value past the threshold or longer
-than the most a row may take.
+the same row, and a unit test holds this for every kind of column.
+Where that cannot be so, no record is made and the caller encodes the
+row whole. These are the cases:
+
+- a record that keeps a value out of line, whose reference a whole
+  write stores again;
+- a record not of this format, such as a sealed one;
+- a record the spill would not keep whole once changed, with a value
+  past the threshold or longer than the most a row may take.
 
 #### D916. The row store writes an update told the columns it sets as a patch of the row's newest version
 
-`TableStorage::replace_set` (D875) took the row after whole. It now
-also takes a patch (`storage::Patch`), if its caller holds only the
-values of the columns set, and the row then keeps every other column
-as the table holds it.
+`TableStorage::replace_set` (D875) takes the row after whole, and also
+takes a patch (`storage::Patch`) when its caller holds only the values
+of the columns set. The row then keeps every other column as the table
+holds it.
 
 An update's log record holds the row after whole (D475), and only the
-table holds the columns the update did not set. So the patch carries
-an image for the table to fill (`storage::AfterImage`), the values of
-the row after in column order, each as the log's codec writes it, and
-where those of the columns set lie. The log record is made of the
-image and of the values those columns had before
-(`log::record::put_update_record_image`), and is the bytes the record
-of the two rows whole would be.
+table holds the columns the update did not set. So the patch carries an
+image for the table to fill (`storage::AfterImage`). It holds the
+values of the row after in column order, each as the log's codec writes
+it, and where those of the columns set lie. The log record is made of
+the image and of the values those columns had before
+(`log::record::put_update_record_image`). It is the same bytes as the
+record of the two rows whole.
 
 The row store's write reads the row's newest version before it writes,
 to check it against what another transaction wrote. Told the columns
-set, it makes the new record of that version's record (D915) and
-writes it over the version it read, which the tree replaces only if it
-is still the entry (`mvcc/patch.rs`, `write_found`). A write succeeds
-only over the version its transaction sees, so the record patched is
-the one a whole encode of the row the statement read would give. The
-version's header, the version before it in the undo store, the change
-noted for rollback and the counts are those of `replace_set` as it
-was. The zone is widened by the columns it keeps, decoded of the new
+set, it makes the new record of that version's record (D915). It writes
+it over the version it read, which the tree replaces only if it is
+still the entry (`mvcc/patch.rs`, `write_found`). A write succeeds only
+over the version its transaction sees, so the record patched is the one
+a whole encode of the row the statement read would give. The version's
+header, the version before it in the undo store, the change noted for
+rollback and the counts are those a whole `replace_set` gives.
+
+The zone is widened by the columns the row keeps, decoded of the new
 record, as the caller holds no other value. The image is made of the
 new record too (`record/image.rs`). Each value is decoded and written
-by the codec, but a character string, the one kind whose value is an
-allocation of its own, which is written from the record's bytes, a
+by the codec. A character string is the exception, as its value is an
+allocation of its own. It is written from the record's bytes, a
 CHARACTER one with the spaces its record leaves out.
 
-A record not made so is written as before, the row read whole, given
-the columns set (`Patch::whole`) and encoded, its image that of the
-row whole. That is a table
-whose rows are sealed (D30) or hold large objects, whose owners a
-write finds in the row (D79), a frozen row, a write outside any
-transaction, and the records D915 does not make. The trait's default
-does the same for an engine that is not the row store, so every engine
-gives the row the same values.
+A record not made so is written whole. The row is read whole, given the
+columns set (`Patch::whole`) and encoded, and its image is that of the
+row whole. This holds for the following:
+
+- a table whose rows are sealed (D30);
+- a table whose rows hold large objects, whose owners a write finds in
+  the row (D79);
+- a frozen row;
+- a write outside any transaction;
+- the records D915 does not make.
+
+The trait's default writes whole too for an engine that is not the row
+store, so every engine gives the row the same values.
 
 #### D917. A point UPDATE reads of its row the columns it needs alone and holds the values it sets
 
-A compiled program's point UPDATE (D841) read its row whole, as its
-write took the whole row after. With D916 its write takes the values
-set, so the statement reads of the row only what it uses.
+A compiled program's point UPDATE (D841) writes the values it sets
+(D916), so the statement reads of the row only what it uses. Those are
+the following columns:
 
-Those are the columns its SET values read, the columns it sets, the
-columns its table's index keys read, and the columns its caller reads
-of the row written, a delta table's select list (D918). The read asks
-its table for them alone (`PointRead::entry_reading`) and gets a row
-of the table's width with every other column null. The candidate row
-(D912), the row constraints and the index entries all read columns
-of that list, and the log record is made of the image the table gives
-of the row after (D916) and the columns set of the row before (D875),
-so each gives what it gave of the row whole. An UPDATE that sets a column
-of an index key is patched too. Its row holds every column of every
-key, so the new entry is made of it, and the old one is kept for the
-versions that still have it (D443).
+- the columns its SET values read;
+- the columns it sets;
+- the columns its table's index keys read;
+- the columns its caller reads of the row written, a delta table's
+  select list (D918).
+
+The read asks its table for them alone (`PointRead::entry_reading`) and
+gets a row of the table's width with every other column null. The
+candidate row (D912), the row constraints and the index entries all
+read columns of that list. The log record is made of the image the
+table gives of the row after (D916) and the columns set of the row
+before (D875). So each gives what it gives of the row whole. An UPDATE
+that sets a column of an index key is patched too. Its row holds every
+column of every key, so the new entry is made of it, and the old one is
+kept for the versions that still have it (D443).
 
 A statement is read and written so only where nothing reads another
-column (`Straight::inputs`, `Writing::patched`). Its SET values read
-the row alone, with no subquery, routine or sequence generator. It has
-no generated column. Its row constraints are NOT NULL, each of a
-column it sets. Its table has no system-time period, no partition and
-no registered spatial column, each index's key columns have a bit, and
-its engine undoes its own changes and keeps versions (D875). Any other
-statement reads its row whole and writes as before. A row another
-transaction changed first is rechecked and written from the version
-committed, whole, as before (D29).
+column (`Straight::inputs`, `Writing::patched`). That is, all of the
+following hold:
+
+- its SET values read the row alone, with no subquery, routine or
+  sequence generator;
+- it has no generated column;
+- its row constraints are NOT NULL, each of a column it sets;
+- its table has no system-time period, no partition and no registered
+  spatial column;
+- each index's key columns have a bit;
+- its engine undoes its own changes and keeps versions (D875).
+
+Any other statement reads its row whole and writes it whole. A row
+another transaction changed first is rechecked and written whole from
+the version committed (D29).
 
 #### D918. A delta table's select list reads the columns of the CASE result its frame's values choose
 
 `SELECT CASE d WHEN 1 THEN c1 ... WHEN 10 THEN c10 END INTO v FROM
 FINAL TABLE (UPDATE ...)` reads one of ten columns, chosen by a
-variable. The columns its select list reads were taken as all ten, so
-D917 would decode ten strings to give one.
+variable. Taking all ten as read would make D917 decode ten strings to
+give one.
 
 A CASE gives the result of its first WHEN that is true and evaluates
 no other [ISO/IEC 9075:1992 §6.9 GR2]. Before the row is read,
 `compiled/change/read.rs` judges each WHEN whose condition is of
-constants and the frame's values alone, cast, negated or in
-arithmetic, and takes the columns of the result the CASE will give.
-Such a condition reads no table, draws no value, runs no routine and
-raises no warning, and it is judged with no session behind it, so
-judging it twice shows nowhere. A condition of any other shape, or one
-that fails, leaves the CASE reading all its columns, and the error is
-raised where the select list is evaluated. The list so found is only
-what the point UPDATE reads of its row. Whether an increment may be
-reserved (D849) still goes by all the columns the list may read.
+constants and the frame's values alone, cast, negated or in arithmetic.
+It takes the columns of the result the CASE will give. Such a condition
+reads no table, draws no value, runs no routine and raises no warning.
+It is judged with no session behind it, so judging it twice shows
+nowhere. A condition of any other shape, or one that fails, leaves the
+CASE reading all its columns, and the error is raised where the select
+list is evaluated. The list so found is only what the point UPDATE
+reads of its row. Whether an increment may be reserved (D849) goes by
+all the columns the list may read.
 
 #### D920. A commit collects a table only once a batch is due, quiet or busy, and the maintenance job's pass collects what a batch leaves
 
-With no transaction open in a table, its collection was due at every
-end (D451), so a session writing alone collected each table it wrote at
-every commit, for that one commit's garbage. Each collection entered the
-gate, found the table's lock and storage by name, took the locks of its
-garbage, of its undone versions, of its commits to stamp and of its
-validated transactions, split the garbage list, and truncated the undo
-store. In an order entry workload at one session that was near a third
-of each commit, and it was the committer that paid it, before its reply.
+With no transaction open in a table, its collection would be due at
+every end (D451). A session writing alone would then collect each table
+it wrote at every commit, for that one commit's garbage. Each
+collection enters the gate, finds the table's lock and storage by name,
+and takes the locks of its garbage, of its undone versions, of its
+commits to stamp and of its validated transactions. It splits the
+garbage list and truncates the undo store. The committer would pay all
+of that before its reply.
 
-A transaction's end now collects a table it joined only when a batch is
+So a transaction's end collects a table it joined only when a batch is
 due, whether or not the table is quiet (`RowTable::due_at`,
-`txn/collect.rs`). One collection then takes the garbage of many commits
-with one set of locks. A table left with garbage is noted as awaiting
-collection, once (D795). The end of a transaction looks only at the
-tables it joined. It no longer walks the set of tables awaiting, and the
-end of a transaction that wrote nothing collects nothing (D453).
+`txn/collect.rs`). One collection then takes the garbage of many
+commits with one set of locks. A table left with garbage is noted as
+awaiting collection, once (D795). The end of a transaction looks only
+at the tables it joined, not at the set of tables awaiting. The end of
+a transaction that wrote nothing collects nothing (D453).
 
 What a batch leaves is collected by the maintenance job
 (`db/maintenance.rs`). An end that leaves a table awaiting asks for the
-job a second later, once until its pass begins. The pass collects every
-table awaiting as far as the horizon lets, due or not, waiting for a
-collection under way, and then does the maintenance noted. A run of the
-job before the second is up, as for maintenance a commit noted, makes
-no pass. Commits of a busy table note maintenance nearly every time, and
-a pass with each run would be a collection at every commit again, on the
-job's thread.
-`Database::maintain` does the same at once. Under JOBS.POLICY MANUAL the
-program's `run_due` runs the pass, and under PAUSED it waits for the
-policy to change, a batch that comes due being collected meanwhile.
+job a second later (`AGAIN`), once until its pass begins. The pass
+collects every table awaiting as far as the horizon lets, due or not,
+waiting for a collection under way, and then does the maintenance
+noted. A run of the job before the second is up, as for maintenance a
+commit noted, makes no pass. Commits of a busy table note maintenance
+nearly every time, and a pass with each run would be a collection at
+every commit again, on the job's thread.
 
-The bound is 64 commits past a table's earliest garbage, the bound D451
-chose for a busy table. A sweep of it on the in-repo order entry bench
-at one session, over 1, 4, 16, 64, 256 and 1024 commits, counted the
-allocations a commit makes, which no load on the machine moves. They
-fall from 1 to 4 to 16 to 64 and are level from there, and a commit's
-time follows them within the spread of the runs. A larger batch saves
-nothing more and holds more versions, so the bound stays the one rule
-for quiet and busy tables. The sweep's figures are in the commit that
-made the change.
+`Database::maintain` makes the pass at once. Under JOBS.POLICY MANUAL
+the program's `run_due` runs the pass. Under PAUSED the pass waits for
+the policy to change, and a batch that comes due meanwhile is collected
+by the end that finds it long due (D925).
+
+A batch is due once the horizon is 64 commits past a table's earliest
+garbage (`COLLECT_AFTER`), the bound D451 chose for a busy table, or
+once 4096 versions are filed (`COLLECT_ITEMS`). The bound comes from a
+sweep of the batch size that counted the allocations a commit makes,
+which no load on the machine moves. They fall as the batch grows to 64
+commits and are level past it, and a commit's time follows them. A
+larger batch saves nothing more and holds more versions, so the one
+bound serves quiet and busy tables alike.
 
 The semantics hold for these reasons.
 
-- The horizon rule is unchanged. A collection removes only what commits
-  at or before the horizon superseded, so no reader, at any isolation
-  level, meets a version collected too early. A batch only comes later.
+- The horizon rule is that of D451. A collection removes only what
+  commits at or before the horizon superseded, so no reader, at any
+  isolation level, meets a version collected too early. A batch only
+  comes later.
 - The garbage a table holds is bounded by a batch, 64 commits or 4096
-  versions, whichever comes first, beyond what a lagging horizon keeps
-  as before. Its lists are counted against the memory budget and spill
-  as before (D38, D870).
-- A table no transaction writes again is collected by the pass, within
-  a second of the end that left it, so its zones become visible to all
+  versions, whichever comes first, beyond what a lagging horizon keeps.
+  Its lists are counted against the memory budget and spill (D38,
+  D870).
+- A table no transaction writes again is collected by the pass within a
+  second of the end that left it. So its zones become visible to all
   and its undo store is truncated without another commit.
-- Maintenance is noted as before. An end notes a table whose engine has
-  some due whether or not it collected it.
-- A checkpoint and a close collect every table, waiting, as before.
+- An end notes a table whose engine has maintenance due whether or not
+  it collected it.
+- A checkpoint and a close collect every table, waiting.
 
 #### D921. The log holds a segment's records in a buffer, and a commit that does not wait for its sync makes no write of its own
 
-A commit wrote its records to the log's segment with one positional
-write (D470, D882), whether or not it then waited for a sync. With
-LOG.COMMIT_SYNC OFF that write was the one call into the system a commit
-made, and many sessions' writes took the file's lock in turn.
+Each commit appends its records to the log's segment (D470, D882). With
+LOG.COMMIT_SYNC OFF a write of its own would be the one call into the
+system a commit makes, and many sessions' writes would take the file's
+lock in turn.
 
-The database's file log now writes its segments through a buffer
-(`log/file/buffered.rs`, `FileLogOptions::buffer`, 64 KiB). An append
-copies its records into the buffer and returns. The buffer is written to
-the segment, in one write for the records of many commits, when it
-fills, when a sync, a rotation or a cut of the segment needs the file
-whole, when the log is dropped, when the log sync job runs
-(`Log::write_buffered`), and with the first append made a second after
-the oldest record it holds. Records are read back from the buffer from
-the moment they are appended, so the undo of a statement, a reader of the
-log and recovery's replay find them as before. A position is given as
-before, by the block file, so the order of records is unchanged.
+So the database's file log writes its segments through a buffer
+(`log/file/buffered.rs`, `FileLogOptions::buffer`). Its size is
+`LOG_BUFFER`, 64 KiB. An append copies its records into the buffer and
+returns. The buffer is written to the segment, in one write for the
+records of many commits, at each of these times:
+
+- when it fills;
+- when a sync, a rotation or a cut of the segment needs the file whole;
+- when the log is dropped;
+- when the log sync job runs (`Log::write_buffered`);
+- with the first append made a second after the oldest record it holds
+  (`WRITE_AFTER`).
+
+Records are read back from the buffer from the moment they are
+appended. So the undo of a statement, a reader of the log and
+recovery's replay all find them. A position is given by the block file,
+so the order of records is that of the appends.
 
 A commit that waits (LOG.COMMIT_SYNC ON) appends and then syncs. Its
 sync writes the buffer, its own records and those of the commits before
-it together, and syncs the segment, so a lone committer still makes one
-write and one sync, and a group commit one write and one sync for the
+it together, and syncs the segment. So a lone committer makes one write
+and one sync, and a group commit makes one write and one sync for the
 group. A log that syncs nothing (LOG.DURABILITY NONE) still writes the
 buffer at each sync asked of it. Under LOG.SYNC_AFTER_MS 0 the log sync
-job is asked for a second after a commit left unsynced and only has the
-log write its buffer.
+job is asked for a second after a commit left unsynced, and it only has
+the log write its buffer.
 
-What a failure may lose is what LOG.COMMIT_SYNC OFF promised before. A
-commit that did not wait is lost by a failure before the log's next
+A commit that does not wait is lost by a failure before the log's next
 sync, with every commit after it, so recovery finds a prefix of the
-commits (D25). The log's next sync comes within LOG.SYNC_AFTER_MS as
-before. One case changes inside that promise. A failure of the process
-alone, the system going on, used to keep such a commit once its record
-was written, and now loses it while the record is still in the buffer,
-which is at most a second while commits come, or until the log sync job
-runs, a second after the commit by default. A failure of the system
-loses the same commits as before, those not synced. A commit that waits
-is durable when it returns, as before, under either failure.
+commits (D25). The log's next sync comes within LOG.SYNC_AFTER_MS. A
+failure of the process alone, the system going on, loses such a commit
+while its record is still in the buffer. That is at most a second while
+commits come, or until the log sync job runs, a second after the commit
+by default. A failure of the system loses those commits not synced. A
+commit that waits is durable when it returns, under either failure.
 
 A write of the buffer that fails is kept by the file, and every later
 append, sync and cut of the segment fails with it. The log then fails
@@ -19200,445 +19226,471 @@ again, as after any failed write of the log (D25).
 
 A segment keeps zeros written past its records so that a commit's sync
 carries no growth of the file (`disk/block/fill.rs`). While no commit
-waits for a sync those zeros bought nothing, and every byte of the log
-was written twice, the zeros being most of the time a commit spent in
-the system. A buffered log's segments are now refilled only once the
-segment has been synced since its last refill
-(`BlockOptions::ahead_once_synced`). A database whose commits wait keeps
-its zeros as before, one whose commits do not writes them once after
+waits for a sync those zeros buy nothing, and every byte of the log
+would be written twice. So a buffered log's segments are refilled only
+once the segment has been synced since its last refill
+(`BlockOptions::ahead_once_synced`). A database whose commits wait
+keeps its zeros. One whose commits do not wait writes them once after
 each sync of the log sync job, and a block past the zeros is written
 past the file's end, as in a file given none.
 
 The undo stores, the replicated journal and a log a program opens for
 itself are not buffered. Their options leave the buffer at 0.
 
-The buffer is 64 KiB. A sweep on the in-repo order entry bench at one
-session, of none, 4, 16, 64 and 256 KiB, showed no difference between
-the sizes beyond the spread of the runs, and little against none. At one
-session a commit's write of its own is a small write over zeros already
-there. What the buffer takes away is that write from each commit, and
-with it the file's lock each session's commit took in turn. 64 KiB
-holds the records of some tens of order entry commits, and stays under
-half of the zeros a segment keeps written ahead (`DEFAULT_FILL_AHEAD`),
-so a refill of those never passes through it. The sweep's figures are
-in the commit that made the change.
+The size of the buffer matters little. What it takes away is a write
+from each commit, and with it the file's lock each session's commit
+would take in turn, and a buffer of any size does that. 64 KiB holds
+the records of many small commits, each of a row or a few. It stays
+well under half of
+the zeros a segment keeps written ahead (`DEFAULT_FILL_AHEAD`, 1 MiB),
+so a refill of those never passes through it.
 
 #### D922. A commit takes its participants without copying them, and names the tables it wrote only for the embedders
 
-A commit of a transaction that wrote copied its list of participants, to
-keep the list for a rollback should the commit fail, and its session
-named every table it wrote, a copy of each name, for the queue of
-embeddings after commit, which reads the names only while a column
-waits for an embedder. An order entry's new order writes five tables,
-so each of its commits made eleven allocations for names nothing read.
+A commit of a transaction that wrote takes its list of participants
+with no copy made. It gives the list back to the transaction before the
+rollback of a commit that fails (`txn/end.rs`), so a failed commit
+rolls back in the same participants.
 
-The commit now takes the list, and gives it back to the transaction
-before the rollback of a commit that fails (`txn/end.rs`). The session
-names the tables written only while the embedders watch (`db.rs`), read
-once the commit has ended, as the queue's mark was. Nothing else changes:
-a failed commit rolls back in the same participants, and a commit while
-a column waits for an embedder marks the same tables.
+The queue of embeddings after commit reads the names of the tables a
+commit wrote, and only while a column waits for an embedder. So the
+session names the tables written only while the embedders watch
+(`db.rs`), and the names are read once the commit has ended, as the
+queue's mark is. A commit while a column waits for an embedder marks
+the same tables it would mark with every name made.
 
 #### D923. Increments reserved are applied by a write told the columns they add to
 
 A transaction's increments reserved are applied as it commits, each
-row's as one write of the row (D452). That write went the general way.
-The table's storage, lock, seal and indexes were found again for each
-row, the column types were copied for each table, the row replaced was
-read whole a second time by the write, each index's key was compared
-between the two versions, and the log record was made from both rows
-whole.
+row's as one write of the row (D452). The general write would find the
+table's storage, lock, seal and indexes again for each row, copy the
+column types for each table, read the row replaced whole a second time,
+compare each index's key between the two versions, and make the log
+record from both rows whole.
 
-The application now finds what a table's writes need once
+The application finds what a table's writes need once
 (`State::writing`), tells it the columns the increments add to
 (`Writing::setting`), and makes each row's write as a point UPDATE
 written straight makes its own (D875, `db/escrow.rs`). Of the row
-replaced the write reads those columns alone, it looks at no index,
-since no key or index names a column an increment is reserved on, and
-its log record is made of those columns, the bytes a record of the rows
+replaced the write reads those columns alone. It looks at no index,
+since no key or index names a column an increment is reserved on. Its
+log record is made of those columns, the bytes a record of the rows
 whole holds. The increments are added using the column types of the
 table's description, which is not copied. A table whose column reserved
-on lies past the last a mask tells apart is written whole, as before.
+on lies past the last a mask tells apart is written whole.
 
 The semantics hold for these reasons.
 
-- The row written is the row the general write wrote: the newest version
-  with the sums in its columns, recomputed over a version another
-  transaction committed first.
-- The write still passes the reservations of others, waits for a row
-  another transaction is writing, and is undone with its statement, as
-  the same `change_row` makes it.
-- The log holds the same record, so recovery replays it to the same row.
+- The row written is the row the general write writes. It is the newest
+  version with the sums in its columns, recomputed over a version
+  another transaction committed first.
+- The write passes the reservations of others, waits for a row another
+  transaction is writing, and is undone with its statement, as the same
+  `change_row` makes it.
+- The log holds the same record, so recovery replays it to the same
+  row.
 
 #### D924. A commit's rows that one leaf holds are stamped with the leaf latched once
 
 A commit stamps each row it wrote first, from the leaf its write left
-the entry in (D440, D843). Each stamp latched its leaf, searched it and
-wrote. A transaction that inserts a run of rows, as an order's lines,
-leaves them in one leaf, and latched and searched that leaf once a row.
+the entry in (D440, D843). A transaction that inserts a run of rows, as
+the items of one list, leaves them in one leaf.
 
-The rows of a commit are now sorted by the leaf their writes named, and
+So the rows of a commit are sorted by the leaf their writes named, and
 those of one leaf are stamped under one hold of it
-(`BLinkTree::change_placed_run`, `mvcc/stamps.rs`). A row the node no
-longer holds, as after a split moved it right, ends the run, and it and
-the rows after it are stamped one at a time as before, by the leaf or
-by a descent.
+(`BLinkTree::change_placed_run`, `mvcc/stamps.rs`). The leaf is
+latched and searched once for the run, not once a row. A row the node
+does not hold, as after a split moved it right, ends the run. It and
+the rows after it are stamped one at a time, by the leaf or by a
+descent.
 
-Leaving the stamps to the first reader or to collection was weighed and
-not done. The statuses of a store's transactions (D440) already let a
-reader resolve a version left unstamped, and a slot is taken again only
-once every table of its commit is stamped, so readers would be safe. A
-checkpoint is not. Its image must hold stamps, since recovery resolves
-an unstamped version by the log, and redoes only commits whose records
-lie after the checkpoint (`db/recovery.rs`). Stamps left to collection
-would have every checkpoint stamp each table's backlog with the gate
-shut, and a stamp made long after its write goes down from the root
-whenever a leaf of its tree was retired meanwhile (D843). The stamp of a version a later writer
-replaces first is saved either way, as that writer appends it stamped.
+Stamps are not left to the first reader or to collection. The statuses
+of a store's transactions (D440) let a reader resolve a version left
+unstamped, and a slot is taken again only once every table of its
+commit is stamped, so readers would be safe. A checkpoint would not be.
+Its image must hold stamps, since recovery resolves an unstamped
+version by the log and redoes only commits whose records lie after the
+checkpoint (`db/recovery.rs`). Stamps left to collection would have
+every checkpoint stamp each table's backlog with the gate shut. A stamp
+made long after its write also goes down from the root whenever a leaf
+of its tree was retired meanwhile (D843). The stamp of a version a
+later writer replaces first is saved either way, as that writer appends
+it stamped.
 
-The semantics are unchanged. Each row is stamped as it was, a version
-another writer replaced meanwhile left alone, a deletion filed as
-garbage, and a row that cannot be stamped queued for collection.
+Each row is stamped as a lone stamp would stamp it. A version another
+writer replaced meanwhile is left alone, a deletion is filed as
+garbage, and a row that cannot be stamped is queued for collection.
 
 #### D925. A batch due is collected by the maintenance job's pass, and by a commit only once it is long due
 
-A commit that found a table's batch due collected it (D451, D920). The
-fixed costs of a collection were then paid once a batch, but the work a
-version takes, its undo slot released, its values freed, its index
-entries and its deleted row taken out of their trees, was still the
-committer's, before its reply.
+A collection's fixed costs are paid once a batch (D451, D920). The work
+a version takes is not. Its undo slot is released, its values freed,
+and its index entries and its deleted row taken out of their trees. A
+commit that collected a batch due would do that work before its reply.
 
-The end of a transaction that finds a batch due now leaves the table
-noted and asks for the maintenance job at once, whose pass collects
+So the end of a transaction that finds a batch due leaves the table
+noted and asks for the maintenance job at once. The job's pass collects
 every table awaiting (`txn/collect.rs`, `db/maintenance.rs`). The end
-collects a table itself only once its batch has been due for 256 commits
-of the horizon, four batches, or 4096 versions wait, or a rollback's
-versions do. So the versions a table holds are bounded as before when
-the job does not run, as under JOBS.POLICY PAUSED, or falls behind many
-sessions' commits, and the committers then take the work back. A
-session that collects once its reply is sent collects its tables' batches
-itself, after the reply, as before (D450, D453).
+collects a table itself only in these cases:
+
+- its batch has been due for 256 commits of the horizon, four batches
+  (`COLLECT_BEHIND`);
+- 4096 versions wait;
+- a rollback's versions wait.
+
+So the versions a table holds stay bounded when the job does not run,
+as under JOBS.POLICY PAUSED, or falls behind many sessions' commits.
+The committers then take the work back. A session that collects once
+its reply is sent collects its tables' batches itself, after the reply
+(D450, D453).
 
 Four batches is a derivation, not a sweep. A pass that keeps up takes a
-batch within the one after it, so the bound is not met while it does,
-and four leaves the job's thread time to be woken and to run while
-bounding the versions held to five batches.
+batch within the one after it, so the bound is not met while it does.
+Four leaves the job's thread time to be woken and to run, while the
+versions held stay bounded to five batches.
 
 The work is not less. It is the job's thread's, not the committer's, so
 a commit is shorter and the database uses more of a second processor
 while commits come. The semantics hold as D920's do. The horizon rule
-is unchanged, and a collection only comes at another moment.
+is the same, and a collection only comes at another moment.
 
 #### D926. A database following takes back the entries its image's checkpoint saw awaiting collection as it replays them, and notes what a replay leaves
 
 A checkpoint logs the index entries of the versions awaiting collection
 after its position (`Change::Stale`), and recovery from it takes them
 back (D25). An export carries the records recovery reads through the
-checkpoint's position, not those after it (D57), so a database
-following that installed one held the image's stale entries and met
-their records only as it replayed what came after, which it passed
-over. Its tables then kept an entry more for each such version for
-good. Before D920 a checkpoint seldom found a version awaiting
-collection; with commits leaving a batch for later, most do, and the
-replication simulation's replicas held an entry more than their
-primaries.
+checkpoint's position, not those after it (D57). A database following
+that installed one holds the image's stale entries, and meets their
+records only as it replays what comes after. With commits leaving a
+batch for later (D920), most checkpoints find versions awaiting
+collection. If the replay passed those records over, the replica's
+tables would keep an entry more for each such version for good.
 
-A database following now replays the log knowing the checkpoint its
+So a database following replays the log knowing the checkpoint its
 image came from (`Definitions::Following`, `recovery/stale.rs`). A
-stale entry that names it is mended as `State::mend_indexes` mends a
-row a change touched: every entry of the row under the key taken back,
-then the entry of its version now made again if that version has the
-key. A change of the row replayed in an earlier call may have mended
-its entries under that key already, so taking back one entry, as
-recovery does before it redoes the changes after, could take the
-row's own. Every other reading of the log passes such an entry over as
-before.
+stale entry that names that checkpoint is mended as
+`State::mend_indexes` mends a row a change touched. Every entry of the
+row under the key is taken back, and then the entry of its version is
+made again if that version has the key. Taking back one entry, as
+recovery does before it redoes the changes after, would not do here. A
+change of the row replayed in an earlier call may have mended its
+entries under that key already, so that could take the row's own entry.
+Every other reading of the log passes such an entry over.
 
 A replay ends no transaction, so no end leaves the tables it changed
-noted as awaiting collection (D920). Its end now notes each table
-whose versions await collection (`State::note_replayed`), and a
-standby's asks for the maintenance job, so a replica collects what its
+noted as awaiting collection (D920). So the end of a replay notes each
+table whose versions await collection (`State::note_replayed`), and a
+standby's asks for the maintenance job. A replica collects what its
 replays leave as its primary does.
 
 #### D930. A kept plan of one index range is run where it is kept, its rows handed up through its filters, projections, sort, limit and set functions with no operator built
 
-A kept plan that was no point read (D752) was opened for each run. The
-plan was copied, an operator was built for each of its nodes, each boxed
-as a stream of rows, and the rows were pulled through them. A query of a
-procedure's body that counts a dozen rows of an index range spent more
-on opening its plan than on reading them.
+A kept plan that is no point read (D752) is opened for each run. The
+plan is copied, an operator is built for each of its nodes, each boxed
+as a stream of rows, and the rows are pulled through them. For a query
+of a procedure's body that counts a dozen rows of an index range, that
+costs more than reading them.
 
-A kept plan may now be a direct range read (`exec/range.rs`,
+So a kept plan may be a direct range read (`exec/range.rs`,
 `Kept::range`). It is one index scan under any of a filter, a
 projection, OFFSET and FETCH FIRST of a count, a sort and a grouping,
 with expressions that read their row alone. A subquery, a routine
 invoked or a sequence generator leaves the plan to the executor, as do
-a percentage and WITH TIES. What it needs of the plan is taken once, as
-the plan is first asked for it, and each run reads the statement's
-values where they are.
+a percentage and WITH TIES. What the read needs of the plan is taken
+once, as the plan is first asked for it, and each run reads the
+statement's values where they are.
 
 The range is read as the index scan reads it in place (D821). Its probe
-is placed with the run's values, the index is searched for its entries
-as the tree holds them, and each row is read of the columns listed alone
-(D862) into a row kept with the plan, through what the table keeps from
-read to read. The row is checked against its entry's key as bytes. Its
-values are put in a row as wide as the table, kept with the plan too and
-lent upward, so the expressions of the plan read their columns where the
-plan numbered them. A covering read of a row every reader sees is made
-of its entry's key, as before (D34). The read is told to the table by
-the condition of the key's columns and the probe, entries are counted
-for the statement and the index, a cancel is looked for at each entry,
-and the entry of a row gone for every reader is taken back (D837), all
-as the scan does. An index by a sort key, an expression or a projection
-of its keys, a global index, a probe whose keys must each be checked, a
-scan that decides a conjunct and a located scan are not read so.
+is placed with the run's values, and the index is searched for its
+entries as the tree holds them. Each row is read of the columns listed
+alone (D862) into a row kept with the plan, through what the table
+keeps from read to read. The row is checked against its entry's key as
+bytes. Its values are put in a row as wide as the table, kept with the
+plan too and lent upward, so the expressions of the plan read their
+columns where the plan numbered them. A covering read of a row every
+reader sees is made of its entry's key (D34).
+
+The rest is as the scan does it. The read is told to the table by the
+condition of the key's columns and the probe. Entries are counted for
+the statement and the index, a cancel is looked for at each entry, and
+the entry of a row gone for every reader is taken back (D837). These
+scans are not read so:
+
+- an index by a sort key, an expression or a projection of its keys;
+- a global index;
+- a probe whose keys must each be checked;
+- a scan that decides a conjunct;
+- a located scan.
 
 Each row is handed to what the plan puts over the range, by a call and
-not through a stream. A filter judges it, a projection makes its row of
-it, and FETCH FIRST stops the read once its rows are given, but for an
-input that can raise, which is read to its end as before. A grouping by
-no column folds each row into its set functions and gives its one row
-at the end, a DISTINCT function's values kept in a bag of the
-statement's work area as the grouping keeps them (`range/fold.rs`). A
-sort gives each row to the executor's sorter as it is read, so rows
-past the work area are written as sorted runs (D38). A grouping by a
-column, and a sort that keeps its first rows alone, take the rows read
-and then group or sort them by the executor's own functions, so their
-order and their groups are the executor's. They hold 1024 rows at most.
-A range of more reads nothing direct and is run by the executor, whose
-operators hold their rows in work areas, and so is every run of that
-plan after it.
+not through a stream. A filter judges it, and a projection makes its
+row of it. FETCH FIRST stops the read once its rows are given, but an
+input that can raise is read to its end. A grouping by no column folds
+each row into its set functions and gives its one row at the end. A
+DISTINCT function's values are kept in a bag of the statement's work
+area as the grouping keeps them (`range/fold.rs`). A sort gives each
+row to the executor's sorter as it is read, so rows past the work area
+are written as sorted runs (D38).
+
+A grouping by a column, and a sort that keeps its first rows alone,
+take the rows read and then group or sort them by the executor's own
+functions. So their order and their groups are the executor's. They
+hold 1024 rows at most (`MOST_HELD`), about 100 KiB of rows of a
+hundred bytes. A range of more reads nothing direct and is run by
+the executor, whose operators hold their rows in work areas. So is
+every later run of that plan.
 
 A leaf of a kept program whose plan is kept and is such a read runs it
 (`kept/leaves.rs`), compiled or interpreted. A compiled SELECT INTO
 asks its leaf's plan for it with no plan opened, its tables locked and
 its snapshot taken as the session takes them (`compiled/evaluated.rs`).
-A plan still learning, or one whose tables moved, runs as before and
-learns as before (D414). A read that finds it is not read direct with
-its values gives nothing, and the plan is opened and run.
+A plan still learning, or one whose tables moved, runs and learns
+through the executor (D414). A read that finds it is not read direct
+with its values gives nothing, and the plan is opened and run.
 
 EXECUTOR.POINT_OPERATIONS OFF runs every kept plan through the
 executor, a direct range read as a point read.
 
 #### D931. A cursor of a kept plan that is a direct range read holds its rows as it opens, a range that gives rows as fetched only while it is short
 
-A cursor's rows are read from its plan as it is fetched from, but a plan
+A cursor's rows are read from its plan as it is fetched from. A plan
 that can raise an exception is read in full at OPEN, and a cursor is
 settled, its rows read, before its transaction changes a table it reads
 (`db/stream.rs`).
 
-A cursor whose plan kept is a direct range read (D930) now reads it as
-it opens and holds the rows for its fetches (`db/stream/ranged.rs`). A
-plan that can raise was read at OPEN already. A plan that sorts or
-groups read its whole range before its first row. Any other gave its
-rows as they were fetched, so a cursor closed early read few. Its range
-is read direct only while it has no more than 128 rows, about the rows
-of a few leaves of an index. A longer one is left to the executor, its
-first rows read twice that once, and so is every range of that plan
-from then on. A plan that cannot raise fails only by its
-reading, at the first fetch, so one whose direct read fails is left to
-the executor, which fails there as before.
+A cursor whose kept plan is a direct range read (D930) reads it as it
+opens and holds the rows for its fetches (`db/stream/ranged.rs`). That
+changes nothing for a plan that can raise, which is read at OPEN
+anyway, or for a plan that sorts or groups, which reads its whole range
+before its first row. Any other plan gives its rows as they are
+fetched, so a cursor closed early reads few. Its range is read direct
+only while it has no more than 128 rows (`MOST_AHEAD`), about the rows
+of a few leaves of an index. A longer one is left to the executor,
+which reads its first rows a second time, and so is every later range
+of that plan. A plan that cannot raise fails only by its reading, at
+the first fetch. So one whose direct read fails is left to the
+executor, which fails at the same place.
 
 The rows a cursor holds from OPEN are those a settled cursor holds, so
-it sees no change its transaction makes after, as before. They are held
-up to the bytes a cursor may hold and spilled past them (D38).
+it sees no change its transaction makes after. They are held up to the
+bytes a cursor may hold and spilled past them (D38).
 
 #### D932. An index join whose probe is a whole unique key is run, in a direct read, as nested point reads
 
-An index join built an operator that bound a probe for each row of its
-left operand, searched its index through a boxed iterator of decoded
-keys, read each entry's row whole of the columns used, and made each
-pair by copying the left row (`exec/join/indexed.rs`). A join of a
-range's rows each with the one row of a unique key spent most of its
-time there.
+The index join operator binds a probe for each row of its left operand,
+searches its index through a boxed iterator of decoded keys, reads each
+entry's row whole of the columns used, and makes each pair by copying
+the left row (`exec/join/indexed.rs`). For a join of a range's rows,
+each with the one row of a unique key, that is most of the cost.
 
-A direct read (D930) now takes an inner index join whose probe fixes
+So a direct read (D930) takes an inner index join whose probe fixes
 every column of a unique index by columns of its left operand
 (`join/indexed/direct.rs`). Its left operand is the range, filtered or
 projected to columns, constants and the statement's values. The probe
-of each left row is read as a point read reads (D881), made once with
-the plan. The row's values of the key are its values, its index is
-probed by the whole key with nothing boxed, and the row found is read of the columns
-the statement reads alone into a row kept with the plan. The pair is
-made in a row kept for the run. The left row's values are moved into
-it, as a unique key pairs a left row once, and the rest of the join's
-condition is judged of the pair as the join judges it.
+of each left row is read as a point read reads (D881), and is made
+once with the plan. The row's values of the key are its values. Its
+index is probed by the whole key with nothing boxed, and the row found
+is read of the columns the statement reads alone into a row kept with
+the plan. The pair is made in a row kept for the run. The left row's
+values are moved into it, as a unique key pairs a left row once, and
+the rest of the join's condition is judged of the pair as the join
+judges it.
 
 A point read casts each value to its key column's type, where the join
-places it as it is, so the probe is not a point read itself. So the join is taken only if each key column takes
-what its left column gives unchanged, which is a value of the column's
-own type or a constant the cast leaves as it was. A left row with a null
-for a key column pairs with nothing and reads nothing, as in the join.
-Each probe is told to its table, counted for its index and looked to
-for a cancel as a probe of the join is. Its rows are not counted among
-the rows the statement read, as the join's are not, so a procedure's
-ROWS_READ is the same on both paths. An outer, semi or anti join, a probe
-of part of a key, of a range or by a function, a spatial join and a
-located one are the executor's.
+places it as it is, so the probe is not a point read itself. So the
+join is taken only if each key column takes what its left column gives
+unchanged. That is a value of the column's own type, or a constant the
+cast leaves as it was. A left row with a null for a key column pairs
+with nothing and reads nothing, as in the join. Each probe is told to
+its table, counted for its index and looked to for a cancel as a probe
+of the join is. Its rows are not counted among the rows the statement
+read, as the join's are not, so a procedure's ROWS_READ is the same on
+both paths.
+
+These joins are the executor's:
+
+- an outer, semi or anti join;
+- a probe of part of a key, of a range or by a function;
+- a spatial join;
+- a located join.
 
 #### D933. A compiled SELECT INTO of set functions over the delta table of a change run straight folds them over the rows it wrote
 
-A change of a compiled program ran straight on its table only if the
-query over its delta table was a select list over the table's row
-(D841). A query of set functions, as a sum over the rows an UPDATE
-wrote, ran the general path. That path binds the rows as a table, opens
-the query's kept plan over them and builds its grouping.
+A change of a compiled program runs straight on its table if the query
+over its delta table is a select list over the table's row (D841). A
+query of set functions, as a sum over the rows an UPDATE wrote, runs
+with the change too (`compiled/folded.rs`). On the general path it
+would bind the rows as a table, open the query's kept plan over them
+and build its grouping.
 
-Such a query now runs with the change (`compiled/folded.rs`). It is a
-grouping by no column of the delta table's rows alone, under a select
-list that reads its row alone. The change's rows are collected as its
-write functions write them, as before, and each set function is fed
-each row as a direct read's are (D930, `exec/range/fold.rs`). The
+The query is a grouping by no column of the delta table's rows alone,
+under a select list that reads its row alone. The change's rows are
+collected as its write functions write them, and each set function is
+fed each row as a direct read's are (D930, `exec/range/fold.rs`). The
 select list is then evaluated over the one row of their values, which
 there is even of no rows, and assigned. A change by a whole unique key
 that is written straight (D880) folds its one row the same way. The
 columns the functions' arguments read are those the delta table shows,
 so an increment of another column may still be reserved (D849).
 
-A grouping by a column, a set function with a filter or an inverse
-distribution, and an argument or a select list that reads a subquery,
-a routine or a sequence generator leave the statement to the general
-path, as does every case that left a change to it before.
+These leave the statement to the general path:
 
-A point UPDATE written as a patch reads of its row only the columns
-its statement needs (D917), and the rest of the row it holds after is
-null. Under a fold, the select list reads the row of the functions'
-values, so its columns say nothing of the delta table's row. What the
-point UPDATE reads for its delta table is then the columns the
-functions' arguments read at that execution, their CASEs judged as
-D918 judges a select list's. So a COUNT or a MAX of a column the
-UPDATE neither sets nor keys an index by sees that column's value, as
-it does on the general path.
+- a grouping by a column;
+- a set function with a filter or an inverse distribution;
+- an argument or a select list that reads a subquery, a routine or a
+  sequence generator;
+- every case that leaves a change of D841 to the general path.
+
+A point UPDATE written as a patch reads of its row only the columns its
+statement needs (D917), and the rest of the row it holds after is null.
+Under a fold, the select list reads the row of the functions' values,
+so its columns say nothing of the delta table's row. What the point
+UPDATE reads for its delta table is then the columns the functions'
+arguments read at that execution, their CASEs judged as D918 judges a
+select list's. So a COUNT or a MAX of a column the UPDATE neither sets
+nor keys an index by sees that column's value, as it does on the
+general path.
 
 #### D940. A prepared CALL found kept runs its procedure's compiled program over a frame the session keeps, its arguments assigned to their slots
 
-A prepared CALL kept its binding (D793), its procedure's text was read
-once (D406) and its body ran compiled (D841). Each execution still did
-around the body what a first execution does. It filled a VALUES plan
-with its arguments and evaluated it as a row. It built the procedure's
-scope from the catalog's description, parameter by parameter, and
-copied it to look for the program. It looked the procedure up by its
-specific name and compared its text. It made a frame of the arguments,
-copied that into a second frame with the variables, and copied the
-parameters back after. The body's own statements aside, that was most
-of what a short procedure cost.
+A prepared CALL keeps its binding (D793), its procedure's text is read
+once (D406), and its body runs compiled (D841). The general path of an
+execution still does around the body what a first execution does. It
+fills a VALUES plan with its arguments and evaluates it as a row. It
+looks the procedure up by its specific name and compares its text. It
+makes a frame of the arguments, copies that into a second frame with
+the variables, and copies the parameters back after. For a short
+procedure that is most of the cost.
 
-Now the binding holds the procedure's scope, made as the CALL is bound,
-and how each parameter takes its value where every argument is a `?` of
-the parameter's type or a constant (`routines/call.rs`, `Given`). Once
-an execution has run the CALL as any is run, the session keeps beside
-that binding the body's program as it keeps it, whether the body is
-ATOMIC and runs at a savepoint level of its own, the owner its context
-runs as, and a frame (`routines/direct.rs`). An execution that finds the
-same binding kept takes them and runs the compiled program over the
-frame. Each `?` is cast to its parameter's type, as a kept plan's slot
-is filled, and assigned to the parameter's slot. Each variable's slot is
-set to the null value. The output parameters are read from the frame.
-No plan is filled, no row is evaluated, no scope is built, and the frame
-is neither made nor copied.
+So the binding holds the procedure's scope, made as the CALL is bound.
+It also holds how each parameter takes its value where every argument
+is a `?` of the parameter's type or a constant (`routines/call.rs`,
+`Given`). Once an execution has run the CALL by the general path, the
+session keeps beside that binding the following (`routines/direct.rs`):
+
+- the body's program as it keeps it;
+- whether the body is ATOMIC and runs at a savepoint level of its own;
+- the owner its context runs as;
+- a frame.
+
+An execution that finds the same binding kept takes them and runs the
+compiled program over the frame. Each `?` is cast to its parameter's
+type, as a kept plan's slot is filled, and assigned to the parameter's
+slot. Each variable's slot is set to the null value. The output
+parameters are read from the frame. No plan is filled, no row is
+evaluated, no scope is built, and the frame is neither made nor copied.
 
 The binding found kept was kept with the definitions, authorization,
-schema, time zone and settings that hold now (D45). The program was kept
-with those that held when the session took it beside the binding, and
-the binding was kept with them too. So the program is the one a lookup
-would find now. A CALL bound again is another binding and finds nothing
-beside it, and runs as any CALL until it is kept in turn. The session
-keeps this for a fixed number of bindings and forgets the oldest.
+schema, time zone and settings that hold at the execution (D45). The
+program was kept with those that held when the session took it beside
+the binding, and the binding was kept with them too. So the program is
+the one a lookup would find. A CALL bound again is another binding and
+finds nothing beside it. It runs by the general path until it is kept
+in turn. The session keeps this for 16 bindings (`MOST_KEPT_CALLS`)
+and forgets the oldest.
 
-A value cast to its parameter's type with no warning is assigned to that
-type unchanged where the type is an exact number, a character string, a
-truth value, a date, or an array of one of these. The cast gave it the
-type's scale, length or cardinality already. Such a value is not
-assigned again, so an array is copied once. A value of another type is
-assigned after its cast as before.
+A value cast to its parameter's type with no warning is assigned to
+that type unchanged where the type is an exact number, a character
+string, a truth value, a date, or an array of one of these. The cast
+gave it the type's scale, length or cardinality already. Such a value
+is not assigned again, so an array is copied once. A value of another
+type is assigned after its cast.
 
-Everything else runs as any CALL does and gives what it gave. That is an
-argument that is an expression or reads a table, an output parameter
-whose target is no `?`, a body that is one statement, a program not
-compiled or not kept, and an execution whose argument's cast raises a
-warning or an exception. Such an execution has run nothing when it turns
-warning or an exception. A binding found kept is of a procedure with an
-SQL routine body, so a procedure written in Rust is looked for only
-where none is found. Such an execution has run nothing when it turns
-to the general path, so the condition raised is that path's own. The
-general path itself now takes the scope from the binding and builds a
-program's frame of scopes only when it binds the program.
+Everything else runs by the general path and gives what it gives. That
+is the following:
+
+- an argument that is an expression or reads a table;
+- an output parameter whose target is no `?`;
+- a body that is one statement;
+- a program not compiled or not kept;
+- an execution whose argument's cast raises a warning or an exception.
+
+A binding found kept is of a procedure with an SQL routine body, so a
+procedure written in Rust is looked for only where none is found. Such
+an execution has run nothing when it turns to the general path, so the
+condition raised is that path's own. The general path takes the scope
+from the binding too, and builds a program's frame of scopes only when
+it binds the program.
 
 #### D941. An execution's values that hold no large object are taken as given, not read for locators
 
-Each execution of a prepared statement read its values for large objects
-sent by their locators (`db/lobs.rs`), which made a copy of every value,
-arrays element by element. It then made a second copy of them all only
-to count them.
+Each execution of a prepared statement may be given large objects by
+their locators (`db/lobs.rs`). Reading the values for them copies every
+value, arrays element by element.
 
-Now the values are looked at first (`prepared/locators.rs`). A large
-object, a structured value, and an array, multiset or row that holds one
-at any depth are read for locators as before. Where there is none, the
-values are copied once into the execution's parameters. The count is
-checked without a copy. The values an execution runs with are the same.
+So the values are looked at first (`prepared/locators.rs`). A large
+object, a structured value, and an array, multiset or row that holds
+one at any depth are read for locators. Where there is none, the values
+are copied once into the execution's parameters. Their count is checked
+with no copy made. The values an execution runs with are the same
+either way.
 
 #### D942. A point change whose increments may be reserved reserves them where it reads its row
 
 A compiled program's UPDATE by a whole unique key runs straight on its
-table (D841), but one whose increments may be reserved (D452, D849) was
-handed to the general path, which alone took reservations. TPROC-C's
-Payment adds to the warehouse's and the district's year to date this
-way, so its two cheapest changes were its dearest. The general path
-collected the row, noted it for the statement's end and gave it to the
-delta table's collector to be read back.
+table (D841). One whose increments may be reserved (D452, D849), as an
+UPDATE that adds to a running total, reserves the increments itself
+(`write/direct.rs`, `escrowed`). On the general path the row would be
+collected, noted for the statement's end, and given to the delta
+table's collector to be read back.
 
-Now the point change reserves the increments itself
-(`write/direct.rs`, `escrowed`). It takes the locks the general path
-takes, reads the row by its point read, makes the candidate row,
-derives the increments from it and reserves them by the same
-`State::reserve_row`, guarding the same columns. The statement ends as
-a point change that wrote no row ends. The delta table's row is the
-candidate row, which shows the columns read and the sums not yet
-applied, as the general path's collector held it. Nothing is written
-until the transaction commits.
+The point change takes the locks the general path takes and reads the
+row by its point read. It makes the candidate row, derives the
+increments from it, and reserves them by the same `State::reserve_row`,
+guarding the same columns. The statement ends as a point change that
+wrote no row ends. The delta table's row is the candidate row, which
+shows the columns read and the sums not yet applied, as the general
+path's collector holds it. Nothing is written until the transaction
+commits.
 
 What is reserved, what is guarded, what waits for it and when it is
-applied are those of D452 and D849 unchanged. A reservation that is not
-taken hands the change to the general path as before. That is a row
-changed since it was read, a sum that would leave the column's type, or
-an increment that is not what made the candidate row. The general path
-then reserves or writes it as it always did.
+applied are those of D452 and D849. A reservation that is not taken
+hands the change to the general path, which then reserves or writes
+it. That is one of the following:
+
+- a row changed since it was read;
+- a sum that would leave the column's type;
+- an increment that is not what made the candidate row.
 
 #### D943. A compiled body nothing of which reads the diagnostics area places no statement's condition there
 
-A compiled program emptied the diagnostics area as each statement began
-and placed the statement's condition there as it ended (D841), as the
-interpreter does. That was done for every assignment, every IF, and
-every turn of a loop, and was a good part of what such a statement cost.
-In most bodies nothing reads what was placed.
+The interpreter empties the diagnostics area as each statement begins
+and places the statement's condition there as it ends. Done for every
+assignment, every IF and every turn of a loop of a compiled program
+(D841), that is a good part of what such a statement costs. In most
+bodies nothing reads what is placed.
 
 The area a procedure's statements write is the procedure's own. Its
 context takes a new one as it is pushed and gives the caller's back as
-it returns (`db/nested.rs`), so nothing after the CALL reads it. Within
-the body it is read by GET DIAGNOSTICS, and kept on the stack as a
-handler is activated. A triggered action and a function invoked have
-areas of their own.
+it returns (`db/nested.rs`), so nothing after the CALL reads it
+[ISO/IEC 9075-2:2023 §9.18 GR14]. Within the body it is read by GET
+DIAGNOSTICS, and kept on the stack as a handler is activated. A
+triggered action and a function invoked have areas of their own.
 
 So a compiled program is looked at once, as it is compiled
-(`compiled/run.rs`, `unread`). If none of its statements is GET
-DIAGNOSTICS, no compound statement of it has a handler, and each
-statement the session runs for it is an INSERT, MERGE, UPDATE, DELETE,
-SELECT, OPEN, FETCH or CLOSE, its statements leave the area as it is.
-Each still empties the warnings heard as it begins, as emptying the area
-does, and the run empties them once more as it ends, as its last
-statement's condition would. Any other program runs as before. The
-values, rows, exceptions and completions of the CALL are the same, since
-none of them is read from the area.
+(`compiled/run.rs`, `unread`). Its statements leave the area as it is
+if all of the following hold:
+
+- none of its statements is GET DIAGNOSTICS;
+- no compound statement of it has a handler;
+- each statement the session runs for it is an INSERT, MERGE, UPDATE,
+  DELETE, SELECT, OPEN, FETCH or CLOSE.
+
+Each statement still empties the warnings heard as it begins, as
+emptying the area does. The run empties them once more as it ends, as
+its last statement's condition would. Any other program places each
+statement's condition. The values, rows, exceptions and completions of
+the CALL are the same, since none of them is read from the area.
 
 #### D950. A read by key finds its entry in a leaf's bytes with no node made of them, and trusts a leaf of its tree that holds the key
 
-A fetch of a row by id from an index's entry read the leaf noted for the
-row (D500), parsed every field of its header (`Node::parse`), compared
-the key with the leaf's first key and its high key to learn the leaf
-answers for it, and then searched its slots. The first key and the high
-key are each a cache line the fetch has no other use for.
+A fetch of a row by id from an index's entry reads the leaf noted for
+the row (D500). Parsing every field of the leaf's header
+(`Node::parse`), and comparing the key with the leaf's first key and
+its high key to learn the leaf answers for it, would touch two cache
+lines the fetch has no other use for.
 
-A read by key now looks for its key in the leaf's bytes as they are
+So a read by key looks for its key in the leaf's bytes as they are
 (`engine/tree/node/lean.rs`). It reads the header's level, flags, tree,
 prefix and count, bounds the slots by the header's hints (D847), and
 compares heads before tails, as `Node::search` does, with no node
@@ -19646,50 +19698,53 @@ built. A key found in a leaf of its tree that is in the tree, not
 marked taken out, is the key's entry, with no check of the leaf's
 range.
 
-A split and a merge move keys only right (D814), and write the leaf
-they move them to before they take them from the first, under the
-first's latch, so a key in two leaves at once has one value in both,
+A split and a merge move keys only right (D814). They write the leaf
+they move keys to before they take the keys from the first, under the
+first's latch. So a key in two leaves at once has one value in both,
 and a key found in any leaf of the tree is found where a descent would
 find it. A key not found in a leaf noted or remembered says nothing, as
-it may lie right of the leaf or left of it, and the read goes on as
-before, checking the leaf's range. A read from the leaf it last read,
-or from the copy of it its `Near` keeps (D806), tries the slot after
-the last one found first, with one comparison, and the copy keeps no
-header parsed for it (D808).
+it may lie right of the leaf or left of it. The read then goes on in
+full, checking the leaf's range. A read from the leaf it last read, or
+from the copy of it its `Near` keeps (D806), first tries the slot after
+the last one found, with one comparison. The copy keeps no header
+parsed for it (D808).
 
 #### D951. A page read hashes its page once, for the thread's leaf copies and the pool's hint alike
 
-A read of a leaf hashed its page with XXH3 to find the thread's copy of
-it (D858), again to find the pool's hint slot for it, and a third time
-to note it among the thread's leaves. The three hashes are of the same
-two words. The pool now gives the hash it places a page by
-(`BufferPool::page_hash`), and takes it back in `read_resident_at` and
-`read_stamped_at`, so a leaf read hashes its page once. A hint found
-through the hash is still checked against the frame's page, as a stale
-hint always was.
+A read of a leaf hashes its page with XXH3 to find the thread's copy of
+it (D858), to find the pool's hint slot for it, and to note it among
+the thread's leaves. The three hashes are of the same two words. So the
+pool gives the hash it places a page by (`BufferPool::page_hash`) and
+takes it back in `read_resident_at` and `read_stamped_at`, and a leaf
+read hashes its page once. A hint found through the hash is checked
+against the frame's page, as any hint may be stale.
 
 #### D954. A transaction whose reads are not checked reads its snapshot with no lock of its bookkeeping
 
-Every read of a row by a transaction took the lock of its bookkeeping
-in the table (`Mutex<Open>`, D871) to read its snapshot and to record
-the read where its reads are checked for serializability. A transaction
-whose reads are not checked, at READ COMMITTED or preserving, records
-nothing, and needs of its bookkeeping only the snapshot. The
-bookkeeping now carries that snapshot in an atomic word beside its lock
-(`Opened::unchecked`), a value no clock gives while its reads are
-checked. The word is set under the lock as the snapshot and the mode
-are, after them, and read with no lock. A read not checked takes the
-snapshot from the word and records nothing. One checked takes the lock
-as before. A snapshot only moves forward, so a read that finds the word
-just before a change of mode reads at a snapshot the transaction held a
-moment before, as it would had it read a moment earlier.
+A read of a row by a transaction needs its snapshot, and a read checked
+for serializability records itself in the transaction's bookkeeping in
+the table (`Mutex<Open>`, D871). A transaction whose reads are not
+checked, at READ COMMITTED or preserving, records nothing and needs of
+its bookkeeping only the snapshot.
+
+So the bookkeeping carries that snapshot in an atomic word beside its
+lock (`Opened::unchecked`). While the reads are checked the word holds
+a value no clock gives. The word is set under the lock as the snapshot
+and the mode are, after them, and is read with no lock. A read not
+checked takes the snapshot from the word and records nothing. One
+checked takes the lock. A snapshot only moves forward. So a read that
+finds the word just before a change of mode reads at a snapshot the
+transaction held a moment before, as it would had it read a moment
+earlier.
 
 #### D955. A read by key finds its leaf through the thread's copies of the inner nodes, with no node made of them
 
-A descent read each inner node from the thread's copy of it (D807), but
-parsed the copy's header into a node, searched it through fallible
-steps, and counted its holders, at each level of each fetch. A read
-by key and a probe from a key now first walk the copies alone
+A descent reads each inner node from the thread's copy of it (D807).
+Parsing the copy's header into a node, searching it through fallible
+steps and counting its holders at each level would cost each fetch
+more than the search.
+
+So a read by key and a probe from a key first walk the copies alone
 (`BLinkTree::leaf_by_copies`). Each level's copy must be current, be an
 inner node of the tree not taken out whose range holds the key, and be
 at the level its parent says. The child is found in the copy's bytes as
@@ -19697,317 +19752,321 @@ D950 finds an entry. The leaf reached is the one a descent that latched
 each node at that moment would reach, so its range begins before the
 key. A key it does not hold, within its high key, is not in the tree.
 Where a copy is missing or changed, as past a split not yet posted, the
-walk gives up and the read descends as before. The walk goes down at
-most 16 levels, more than a tree of 4 KiB pages has.
+walk gives up and the read descends by the latched path. The walk goes
+down at most 16 levels (`LEVELS`), more than a tree of 4 KiB pages has.
 
 #### D956. An integer of an integer column is written as its key with no anchor made of it
 
-A probe of a whole key (D881) made each value's anchor (`anchor_into`),
-a value rounded down at the column's scale and checked for exactness,
-and then encoded the anchor, building a value and comparing scales for
-each integer of the key. An exact number at its column's scale, of a
-column whose values 64 bits hold, and within 64 bits, is its own
-anchor, exactly. Its key is now written straight from its units
+A probe of a whole key (D881) anchors each value (`anchor_into`). The
+anchor is the value rounded down at the column's scale and checked for
+exactness, and is then encoded, which builds a value and compares
+scales for each integer of the key. An exact number at its column's
+scale, of a column whose values 64 bits hold, and within 64 bits, is
+its own anchor, exactly. So its key is written straight from its units
 (`value/types/exact.rs`, `narrow_key`), the bytes `encode_key` writes.
-Every other value is anchored as before.
+Every other value is anchored.
 
 #### D960. A character string of at most 32 octets is held in its value, a longer one in a buffer its clones share
 
-`Value::Char` held a `String`, so every character column of every row
-read, cloned, cast, padded or assigned took an allocation and gave it
-back. A row of STOCK has eleven character columns. On the order entry
-path the padding of a CHARACTER read from its record alone was over a
-third of all allocations, and the clones of values a seventh.
+If a character string's value held a `String`, every character column
+of every row read, cloned, cast, padded or assigned would take an
+allocation and give it back. So a character string is a `CharString`
+(`value/chars.rs`). One of at most 32 octets of UTF-8 (`INLINE`) is
+held in the value itself, an array and a length. A longer one is an
+`Arc<str>`, never changed, so a clone of it adds to a count and copies
+nothing.
 
-A character string is now a `CharString` (`value/chars.rs`). One of at
-most 32 octets of UTF-8 is held in the value itself, an array and a
-length. A longer one is an `Arc<str>`, never changed, so a clone of it
-adds to a count and copies nothing. A `Value` is 48 octets, as it was.
-Its tag takes the first octet, and the 40 past its alignment hold the
-widest values, a large object and an XML value. A character string
-takes those 40 and no more.
+A `Value` is 48 octets. Its tag takes the first octet, and the 40 past
+its alignment hold the widest values, a large object and an XML value.
+A character string takes those 40 and no more.
 
-The crate has no unsafe code (R-SAFE-1), so the text of a string held
+The crate has no unsafe code (R-SAFE-1). So the text of a string held
 in the value can only be handed out as a `str` through
 `str::from_utf8`, each time. That check reads sixteen octets at a time
 only from an aligned address. So the array is aligned as a word is, and
 the check reads the whole of it, the string and the zeros past it. The
-zeros are UTF-8, so the array is UTF-8 exactly when the string is, and
-the string is then cut at its length, which ends a character. Aligning
-the array leaves it 32 octets of the 40, where an unaligned one would
-have 38. Measured over strings of 2 to 38 ASCII octets, an aligned
-array of 32 checked whole costs the same whatever the length, and less
-than either array checked to its length. Characters of two octets cost
-the same in each form, and the octets of either form read with no check
-cost least. The aligned array of 32 was chosen. In the order entry
-load every string fits it but the data of customers and about seven in
-ten of the data of stock and of items.
+zeros are UTF-8, so the array is UTF-8 exactly when the string is. The
+string is then cut at its length, which ends a character. Aligning the
+array leaves it 32 octets of the 40, where an unaligned one would have
+38. The aligned array checked whole costs the same whatever the
+string's length, and less than either array checked to the length.
+Characters of two octets cost the same in each form, and the octets of
+either form read with no check cost least. So the aligned array of 32
+is the one chosen.
 
-So a string is shown to be UTF-8 once, where it is made, and the paths
+A string is shown to be UTF-8 once, where it is made, and the paths
 taken for every row read its octets, not its text. A record is decoded
 and encoded, a key encoded, two strings compared, trailing spaces left
 out and characters counted over the octets. A CHARACTER padded to its
 length is built in the value where it fits. A longer one of at most 256
-octets is built on the stack and copied to its buffer, the one
-allocation. Two strings concatenated are joined in the value where both
-fit. `CharString` lends its text by `Deref`, compares and orders by its
-octets, and hashes as its text does, so equal text is equal and hashes
-equal in either form and a table keyed by strings is asked by a `str`.
+octets (`STACKED`) is built on the stack and copied to its buffer, the
+one allocation. Two strings concatenated are joined in the value where
+both fit. `CharString` lends its text by `Deref`, compares and orders
+by its octets, and hashes as its text does. So equal text is equal and
+hashes equal in either form, and a table keyed by strings is asked by a
+`str`.
 
-What a statement returns is unchanged. Comparison, collation, padding,
-truncation, the limits of length, the errors and the encodings on the
-wire and in a record are those of the text, whatever holds it.
+What a statement returns does not depend on the form. Comparison,
+collation, padding, truncation, the limits of length, the errors and
+the encodings on the wire and in a record are those of the text,
+whatever holds it.
 
 #### D961. A binary string of at most 22 octets is held in its value, a longer one in a buffer its clones share
 
-A binary string held its octets in a box, so each one read from a
-record, cloned or cut took an allocation, as a character string did
-before D960. A reference value holds a binary string too.
+A binary string held in a box would take an allocation each time one
+is read from a record, cloned or cut. A reference value holds a binary
+string too.
 
-`Binary` now holds at most 22 octets in the value itself and a longer
-string in an `Arc<[u8]>` its clones share (`value/binary.rs`). It needs
-no check to lend its octets, so the array is not aligned and the
-capacity is what leaves a `Binary` three words. That is the width of
-the `String` a normalized key and a bucket hold, so nothing that holds
-a binary string grows. A UUID's sixteen octets and a reference's fit.
-`Binary::of` makes one of a slice, with no vector between, where a
-record, a key or a message is read. It compares, orders and hashes by
-its octets, whatever holds them.
+So `Binary` holds at most 22 octets (`INLINE`) in the value itself and
+a longer string in an `Arc<[u8]>` its clones share
+(`value/binary.rs`). It needs no check to lend its octets, so the array
+is not aligned. Its capacity is what leaves a `Binary` three words.
+That is the width of the `String` a normalized key and a bucket hold,
+so nothing that holds a binary string grows. A UUID's sixteen octets
+and a reference's fit. `Binary::of` makes one of a slice, with no
+vector between, where a record, a key or a message is read. It
+compares, orders and hashes by its octets, whatever holds them.
 
-The other values that a row of an order entry table holds allocate
-nothing. An exact number is its units and its scale, a decimal
-floating-point number its coefficient and exponent, a datetime its
-instant, zone and precision, an interval its units and qualifier, a
-truth value itself. A large object, a value of the JSON type, an
-array, a multiset, a row, a structured value and an XML value were
-already shared by count.
+The other values a row commonly holds allocate nothing. An exact
+number is its units and its scale, and a decimal floating-point number
+its coefficient and exponent. A datetime is its instant, zone and
+precision, an interval its units and qualifier, and a truth value
+itself. A large object, a value of the JSON type, an array, a multiset,
+a row, a structured value and an XML value are shared by count.
 
 ### Conditions
 
 #### D970. A numeric literal no number type holds breaks a Syntax Rule, and text of such a number cast or given is out of range
 
-An exact numeric literal of more than 38 digits, and an approximate one
-beyond the range of DOUBLE PRECISION, were refused as valid SQL beyond a
-limit (D18), SQLCODE -900 and SQLSTATE 0A000. The same number given as
-a parameter or computed was 22003, and text of it cast was 22018, as
-though it were no number at all.
-
-SQL:2023 settles each case. "There shall be an exact numeric type
-capable of representing the value" of an exact literal [ISO/IEC
-9075-2:2023 §5.3 SR29], and an approximate one shall be within the
-range of the approximate types [SR30], whose NOTE 130 calls overflow its
-one syntax error. The maximum precision is implementation-defined, but
-the rule a literal past it breaks is a Syntax Rule, so the literal is
-SQLCODE -103 and syntax error or access rule violation, 42000 (D971),
-whether the statement is run directly, prepared or sent by a client.
-Underflow, a literal too near zero for its type, is no error [NOTE 130]
-and is read as zero.
+SQL:2023 settles each case of a number too large to hold. "There shall
+be an exact numeric type capable of representing the value" of an
+exact literal [ISO/IEC 9075-2:2023 §5.3 SR29]. An approximate one shall
+be within the range of the approximate types [SR30], and NOTE 130 calls
+overflow its one syntax error. The maximum precision, 38 digits, is
+implementation-defined, but the rule a literal past it breaks is a
+Syntax Rule. So an exact literal of more than 38 digits, or an
+approximate one beyond the range of DOUBLE PRECISION, is SQLCODE -103,
+syntax error or access rule violation, 42000 (D971). That holds whether
+the statement is run directly, prepared or sent by a client. It is not
+a limit of D18. Underflow, a literal too near zero for its type, is no
+error [NOTE 130] and is read as zero.
 
 A value is another matter. A cast of text reads the `<signed numeric
 literal>` it holds and casts that [§6.13 GR8b ii, GR9b ii], as a value
-of the target type, so text of more whole digits than 38 is a value an
-exact type does not fit, 22003 [GR8a ii], as a parameter or a result
-out of range is, and cast to DOUBLE PRECISION is the nearest number
-[GR9a i]. It is read as an approximate number, as no exact one holds
-it, and text past every approximate number's range is 22003 cast to
-any type [GR9a ii]. Text that is no literal stays 22018 [GR8b i]. A
-fraction's digits past those its whole digits leave of 38 are
-truncated as the text is read, as every exact target truncates them,
-so a long fraction is no error.
+of the target type. So text of more than 38 whole digits is a value no
+exact type fits, 22003 [GR8a ii], as a parameter or a result out of
+range is. Cast to DOUBLE PRECISION it is the nearest number [GR9a i].
+It is read as an approximate number, as no exact one holds it, and text
+past every approximate number's range is 22003 cast to any type [GR9a
+ii]. Text that is no literal is 22018 [GR8b i]. A fraction's digits
+past those its whole digits leave of 38 are truncated as the text is
+read, as every exact target truncates them, so a long fraction is no
+error.
 
 A numeric literal of the SQL/JSON path language has the value of the
-`<signed numeric literal>` of its characters [§9.45 GR1a], so one no
+`<signed numeric literal>` of its characters [§9.45 GR1a]. So one no
 number holds breaks a Syntax Rule as that literal would, SQLCODE -103.
 
 #### D971. A statement that breaks a Format, Syntax Rule or Access Rule is SQLSTATE 42000, prepared or run directly
 
-SQL-92 gives the condition three classes: 42, and 2A when a statement
-is invoked directly [ISO/IEC 9075:1992 §3.3.4.3, §20.1 GR5] and 37 when
-it is prepared [§17.6 GR4]. Turborel raised 2A000 of a statement run
-and 37000 of one prepared, so a query naming a missing table was 2A000
-run and 37000 prepared.
+SQL-92 gives the condition three classes. It is 42 in general, 2A when
+a statement is invoked directly [ISO/IEC 9075:1992 §3.3.4.3, §20.1
+GR5], and 37 when it is prepared [§17.6 GR4].
 
 SQL:2023 has the one class. A `<direct SQL statement>` that breaks a
 Format, Syntax Rule or Access Rule raises syntax error or access rule
 violation, 42000 [ISO/IEC 9075-2:2023 §22.1 GR6a], and so does a
-`<preparable statement>` that does [§20.7 GR6c]. Its table of
-SQLSTATE values has no class 2A or 37 [§24.1, Table 39], and classes
-beginning with 2 or 3 are the standard's to define, so turborel may not
-keep them as its own. Turborel reads the standards as one language, the
-newer prevailing (doc/README.md), so every such error is 42000:
-of PREPARE, EXECUTE IMMEDIATE, `Session::prepare`, a client's prepared
-statement and a statement run directly alike.
+`<preparable statement>` that does [§20.7 GR6c]. Its table of SQLSTATE
+values has no class 2A or 37 [§24.1, Table 39]. Classes beginning with
+2 or 3 are the standard's to define, so Turborel may not keep them as
+its own. Turborel reads the standards as one language, the newer
+prevailing (doc/README.md). So every such error is 42000, of PREPARE,
+EXECUTE IMMEDIATE, `Session::prepare`, a client's prepared statement
+and a statement run directly alike.
 
-The SQLCODE still tells which rule is broken, -101 a token, -102 a
-Format, -103 a Syntax Rule and -104 a privilege. GET DIAGNOSTICS fills the names
-of what was referenced of a condition of class 42 [§23.1 GR4h].
+The SQLCODE tells which rule is broken. It is -101 for a token, -102
+for a Format, -103 for a Syntax Rule and -104 for a privilege. GET
+DIAGNOSTICS fills the names of what was referenced of a condition of
+class 42 [§23.1 GR4h].
 
 #### D972. The check of threads finds scoped threads, imports of what starts them, and passes over the files of modules of tests
 
 `cargo xtask verify` checks R-SAFE-5 by reading production sources for
-what starts a thread (`xtask/src/threads.rs`). It knew `thread::spawn`,
-`thread::Builder` and a runtime's builders, so a scoped thread,
-`std::thread::scope` and `spawn_scoped`, or a starter imported and
-called by its bare name, passed unseen. It told tests apart by a file's
-path and by an inline `#[cfg(test)]` module, so a module of tests in a
-file of its own, as `src/engine/rows/zones/costs.rs`, read as
-production code.
+what starts a thread (`xtask/src/threads.rs`, `STARTS`). It finds
+`thread::spawn`, `thread::Builder`, a scoped thread (`thread::scope`
+and `spawn_scoped`) and a runtime's builders. It also finds any `use
+std::thread::` that names `spawn`, `Builder` or `scope`, so a starter
+imported and called by its bare name is seen.
 
-The check now finds scoped threads and any `use std::thread::` that
-names `spawn`, `Builder` or `scope`. It reads each production file's
-`#[cfg(test)]` declarations of `mod name;` and passes over the file each
-names and that file's submodules, as tests may start their own threads.
-A module whose body is inline is passed over to its closing brace as
-before, and the line after a declaration of a file's module is read, as
-it was not.
+Tests may start their own threads. So the check passes over a file of
+tests, told apart by its path, and an inline `#[cfg(test)]` module, to
+its closing brace. It reads each production file's `#[cfg(test)]`
+declarations of `mod name;` and passes over the file each names and
+that file's submodules, as `src/engine/rows/zones/costs.rs` is. The
+line after such a declaration is read.
 
 ### The client
 
 #### D975. An export writes each large object as its value, read by its locator a chunk at a time between a cursor's fetches
 
-An export wrote a large object by its text, which for one the server
-sent by its locator is a description of it, not its value. A large
-object longer than SERVER.LOB_INLINE_BYTES comes by its locator, which
-names it until the transaction it was sent in ends, and is read by Lob
-requests. No request can go out while a statement's replies are coming,
-so an export read all at once could not read them before holding every
-row.
+A large object longer than SERVER.LOB_INLINE_BYTES comes by its
+locator, which names it until the transaction it was sent in ends, and
+is read by Lob requests. Its text is a description of it, not its
+value. No request can go out while a statement's replies are coming,
+so an export read all at once could not read its large objects before
+holding every row.
 
-`Connection::export_with` writes rows by a `Layout`: `Delimited` for CSV
-and tab-separated text, `Native` for the protocol's frames, or the
-program's own. It prepares the query. A query whose columns may hold a
-large object, one of a large object type or of a composite type of one,
-a structured type or an extension's, opens its cursor and fetches 256
-rows at a time within the transaction. That is a reply's longest body
-over the longest value sent whole, so a batch held while its large
-objects are read is at most a reply's body for each such column. Each
-batch is written before the next is fetched.
+`Connection::export_with` writes rows by a `Layout`. That is
+`Delimited` for CSV and tab-separated text, `Native` for the protocol's
+frames, or the program's own. It prepares the query. A query whose
+columns may hold a large object opens its cursor and fetches 256 rows
+at a time within the transaction (`EXPORT_ROWS`). Such a column is one
+of a large object type, or of a composite type of one, a structured
+type or an extension's. 256 is a reply's longest body over the longest
+value sent whole. So a batch held while its large objects are read is
+at most a reply's body for each such column. Each batch is written
+before the next is fetched.
 
 A large object a column holds is read a chunk at a time as it is
-written, its locator freed once read, so the server holds no more than a
-batch's. One within a row, an array, a multiset or a structured value is
-read whole, as its value's text needs it all. A query whose columns hold
-none is executed once and its Rows replies written as they come, as
-before. Under autocommit, a transaction the export began is committed
-once its last large object is read, or rolled back if the export failed.
-A failed write closes the cursor and leaves the connection of use.
+written, and its locator is freed once read, so the server holds no
+more than a batch's. One within a row, an array, a multiset or a
+structured value is read whole, as its value's text needs it all. A
+query whose columns hold none is executed once and its Rows replies
+are written as they come. Under autocommit, a transaction the export
+began is committed once its last large object is read, or rolled back
+if the export failed. A failed write closes the cursor and leaves the
+connection of use.
 
-In delimited text a CLOB or NCLOB is written as its text, and a BLOB, as
-every binary string, as its octets in upper case hexits, two to each,
-as a `<binary string literal>` writes them between its quotes
-[ISO/IEC 9075-2:2023 §5.3]. One streamed is quoted in CSV whatever it
-holds, as what it holds is not known ahead, and each chunk is cut where
-a character ends. Text refuses a chunk that holds the delimiter or a
-line break. The command-line client's `\export` writes by `Delimited`
-too, its lines ended by LF.
+In delimited text a CLOB or NCLOB is written as its text. A BLOB, as
+every binary string, is written as its octets in upper case hexits,
+two to each, as a `<binary string literal>` writes them between its
+quotes [ISO/IEC 9075-2:2023 §5.3]. One streamed is quoted in CSV
+whatever it holds, as what it holds is not known ahead, and each chunk
+is cut where a character ends. Text refuses a chunk that holds the
+delimiter or a line break. The command-line client's `\export` writes
+by `Delimited` too, its lines ended by LF.
 
 Native rows keep every value. A Rows frame holds at most a reply's
 longest body. A large object sent by a locator is written in it as a
-locator numbered within that frame from 1, depth first, and its octets
+locator numbered within that frame from 1, depth first. Its octets
 follow the frame in Lob Data frames of at most a chunk each, as many as
 its length takes. `read_native` checks the numbers and holds each value
-whole. The protocol is unchanged.
+whole. The export adds nothing to the protocol.
 
 #### D976. An import reads a binary string column's field as its octets' hexits, as an export writes them
 
 A delimited file's field is a character string, which the server casts
-to its column's type, and a character string is not cast to a binary
-string [ISO/IEC 9075-2:2023 §6.13 SR7]. So no BINARY, VARBINARY or BLOB
-column could be imported, nor what an export wrote of one read back.
-An import now reads a field for a binary string column as the octets
-its hexits write, two to each, of either case, spaces passed over, as a
-`<binary string literal>` reads them [§5.3 SR4], before it is sent.
+to its column's type. A character string is not cast to a binary string
+[ISO/IEC 9075-2:2023 §6.13 SR7]. So an import reads a field for a
+BINARY, VARBINARY or BLOB column as the octets its hexits write, before
+it is sent. The hexits are two to each octet, of either case, spaces
+passed over, as a `<binary string literal>` reads them [§5.3 SR4].
 Anything else, or an odd number of hexits, fails the row with SQLSTATE
-22018. A BLOB longer than a value sent whole then goes by a locator, a
-piece at a time, as a CLOB's field does, and the bulk copy takes a
-BINARY or VARBINARY column's value as a binary string.
+22018. What an export wrote of such a column is so read back (D975).
+
+A BLOB longer than a value sent whole goes by a locator, a piece at a
+time, as a CLOB's field does. The bulk copy takes a BINARY or VARBINARY
+column's value as a binary string.
 
 #### D977. Each `?` of a prepared CALL is described with its parameter's mode and ordinal position and the procedure's specific name
 
-`Prepared::parameters` gave the types of the input `?`s alone, so a
-program could not tell which `?` of a CALL was an OUT parameter's, nor
-which parameter any was of. It now gives every `?` in the order
-written, a `DynamicParameter` of its type, its mode and its ordinal
-position, and `inputs` gives the types of those an execution takes
-values for, which callers that pass values use. Of a CALL of an
-SQL-invoked procedure each `?` an argument simply contains has the mode
-and the position of that argument's parameter, and `procedure` gives
-the procedure's specific name [ISO/IEC 9075-2:2023 §20.10 GR7e].
+`Prepared::parameters` gives every `?` in the order written, a
+`DynamicParameter` of its type, its mode and its ordinal position.
+`inputs` gives the types of those an execution takes values for, which
+callers that pass values use. Of a CALL of an SQL-invoked procedure,
+each `?` an argument simply contains has the mode and the position of
+that argument's parameter. `procedure` gives the procedure's specific
+name [ISO/IEC 9075-2:2023 §20.10 GR7e]. So a program can tell which `?`
+of a CALL is an OUT parameter's, and which parameter any is of.
 
 The parser keeps, of each argument, the numbers of the `?`s read within
-it, so several of an IN argument's expression each take that
-parameter's, and named arguments keep the order they are written in. A
-`?` of any other statement is IN, of no position, and so is one of a
-procedure written in Rust, which has no specific name. DESCRIBE INPUT
-and DESCRIBE OUTPUT set PARAMETER_MODE to Table 33's code, 1 IN, 2
-INOUT and 4 OUT, PARAMETER_ORDINAL_POSITION, and the three
-PARAMETER_SPECIFIC items, of each top-level item of a CALL, and SET
-DESCRIPTOR sets none of them [§20.5 SR3a]. A parameter left to its
+it. So several `?`s of an IN argument's expression each take that
+parameter's mode and position, and named arguments keep the order they
+are written in. A `?` of any other statement is IN, of no position, and
+so is one of a procedure written in Rust, which has no specific name.
+
+DESCRIBE INPUT and DESCRIBE OUTPUT set these items of each top-level
+item of a CALL:
+
+- PARAMETER_MODE, to Table 33's code, 1 IN, 2 INOUT and 4 OUT;
+- PARAMETER_ORDINAL_POSITION;
+- the three PARAMETER_SPECIFIC items.
+
+SET DESCRIPTOR sets none of them [§20.5 SR3a]. A parameter left to its
 default value holds no `?` (D979).
 
 #### D978. With `parameter-modes`, a Prepared of a CALL carries its procedure and each `?` with its parameter's mode, tag 20
 
 A Prepared's head lists the input `?`s alone, those an Execute gives
-values for, and its columns the output ones, so a client could not tell
-a `?`'s mode nor match the two lists. A client that asks for
-`parameter-modes` and is granted it is sent, in a Prepared of a CALL of
-an SQL-invoked procedure, tail tag 20 after tag 19: the procedure's
-specific name, then every `?` of the statement in the order written,
-its mode's code, its parameter's ordinal position from 1, and its type.
-A mode of no code of Table 33, a position of 0, or the tag before tag
-19 fails the connection. The head is unchanged, so a client not granted
-it reads what it always read, and the protocol's version stays 1. The
-OUT and INOUT values still come back as the one row of the statement's
-columns, which `Statement::parameters` now matches by mode. The
-client's `parameters` gives the modes told, else the inputs, each IN.
+values for, and its columns the output ones. From those a client could
+not tell a `?`'s mode nor match the two lists.
+
+So a client that asks for `parameter-modes` and is granted it is sent
+tail tag 20 after tag 19, in a Prepared of a CALL of an SQL-invoked
+procedure (`protocol/src/called.rs`). It holds the procedure's specific
+name, then every `?` of the statement in the order written. Each `?`
+has its mode's code, its parameter's ordinal position from 1, and its
+type. A mode of no code of Table 33, a position of 0, or the tag before
+tag 19 fails the connection. The head is the same with or without it,
+so a client not granted it reads the head alone, and the protocol's
+version stays 1. The OUT and INOUT values come back as the one row of
+the statement's columns, which `Statement::parameters` matches by mode.
+The client's `parameters` gives the modes told, else the inputs, each
+IN.
 
 #### D979. A procedure's IN and INOUT parameters take their defaults by DEFAULT, by an argument left out, or by a name not named
 
-A `<parameter default>` of a procedure's IN or INOUT parameter (Features
-T522 and T523) is read, a value expression or NULL, with no host or
-dynamic parameter [ISO/IEC 9075-2:2023 §11.60 SR19], and an OUT
-parameter's is refused [SR16e ii]. The routine descriptor keeps its text
-as written [GR3c vi], logged and checkpointed with the rest, and
-PARAMETERS shows it as PARAMETER_DEFAULT, a last column, as the 2006
-draft's view has none. It is bound as the body is, under the owner of
-the procedure's schema, in a scope of the routine's path and horizon and
-of no parameter, its type one the parameter's takes by store assignment
-[SR16e i]. The tables, columns and routines it names join the body's,
-after the body's SQL-data access is checked, so a drop of one is refused
-without CASCADE [§11.23 SR7d, §11.31 SR7f, §11.62 SR4c ii].
+A `<parameter default>` of a procedure's IN or INOUT parameter
+(Features T522 and T523) is read. It is a value expression or NULL,
+with no host or dynamic parameter [ISO/IEC 9075-2:2023 §11.60 SR19].
+An OUT parameter's default is refused [SR16e ii]. The routine
+descriptor keeps its text as written [GR3c vi], logged and
+checkpointed with the rest. PARAMETERS shows it as PARAMETER_DEFAULT, a
+last column, as the 2006 draft's view has none.
 
-A CALL's candidates are the procedures of the name with at least as many
-parameters as arguments, each parameter past those written, or named by
-none, of a default [§9.18 SR9b, SR9d], and of those of the schema first
-in the path the one of fewest parameters is invoked [SR9e to SR9g]. Such
-a parameter, and one given DEFAULT, takes its default, bound again from
-the kept text as at definition and evaluated in the row of the CALL's
-arguments, so the compiled and the direct paths take it as any argument;
-with no default it is null [GR3b ii]. An INOUT parameter given DEFAULT
-has no target, so its value out goes nowhere [SR9h iii 2]. NULL of an IN
-parameter is the null value, as it is of a procedure written in Rust,
-whose parameters have no default. A function's default stays refused,
-SQLCODE -900 (T525).
+The default is bound as the body is, under the owner of the
+procedure's schema, in a scope of the routine's path and horizon and of
+no parameter. Its type must be one the parameter's takes by store
+assignment [SR16e i]. The tables, columns and routines it names join
+the body's, after the body's SQL-data access is checked. So a drop of
+one is refused without CASCADE [§11.23 SR7d, §11.31 SR7f, §11.62 SR4c
+ii].
+
+A CALL's candidates are the procedures of the name with at least as
+many parameters as arguments. Each parameter past those written, or
+named by none, must have a default [§9.18 SR9b, SR9d]. Of those of the
+schema first in the path, the one of fewest parameters is invoked [SR9e
+to SR9g]. Such a parameter, and one given DEFAULT, takes its default.
+The default is bound again from the kept text as at definition and
+evaluated in the row of the CALL's arguments, so the compiled and the
+direct paths take it as any argument. With no default it is null [GR3b
+ii]. An INOUT parameter given DEFAULT has no target, so its value out
+goes nowhere [SR9h iii 2]. NULL of an IN parameter is the null value,
+as it is of a procedure written in Rust, whose parameters have no
+default. A function's default is refused, SQLCODE -900 (T525).
 
 ### Plans
 
 #### D980. EXPLAIN without ANALYZE shows a data change's plan as EXPLAIN ANALYZE shows it, running nothing
 
-`EXPLAIN` alone now takes INSERT, UPDATE, DELETE and MERGE, searched
-or positioned, read so when INSERT, UPDATE or DELETE, or MERGE followed
-by INTO or WITH, follows EXPLAIN. No query begins with a table named
-EXPLAIN followed by those words, so nothing read before is read
-otherwise. The statement is parsed and bound as running it would bind
-it, and the plan of the rows it reads is made by the planner that runs
-it, then described as EXPLAIN ANALYZE describes it (D622,
+`EXPLAIN` alone takes INSERT, UPDATE, DELETE and MERGE, searched or
+positioned. It reads the statement so when INSERT, UPDATE or DELETE,
+or MERGE followed by INTO or WITH, follows EXPLAIN. No query begins
+with a table named EXPLAIN followed by those words, so no query is read
+otherwise for it.
+
+The statement is parsed and bound as running it would bind it. The
+plan of the rows it reads is made by the planner that runs it, and is
+then described as EXPLAIN ANALYZE describes it (D622,
 `db/explain/unrun.rs`). The text is that of EXPLAIN ANALYZE without
-what ran: a line naming the statement and its table, the plan below
-it, and lines that say what the change would do beside (D983, D984).
+what ran. It is a line naming the statement and its table, the plan
+below it, and lines that say what the change would do beside (D983,
+D984).
 
 A row of values that reads nothing has no plan, as it is evaluated
 (D419), so its INSERT shows the head line alone. A positioned change
-shows its cursor's row in place of a plan, its cursor declared, open
-or not, as preparing it needs it declared. A change an INSTEAD OF
+shows its cursor's row in place of a plan. Its cursor must be declared,
+open or not, as preparing it needs it declared. A change an INSTEAD OF
 trigger takes in place shows the trigger. A program reaches the same
 text by `Session::explain`, its parameters given values as a module's
 procedure gives them. Only the physical stage is shown, as EXPLAIN
@@ -20015,108 +20074,128 @@ ANALYZE shows only it.
 
 #### D981. EXPLAIN of a data change needs the privileges preparing it needs
 
-[ISO/IEC 9075-2:2023 §20.7 GR6] has preparing a statement check its
-Format, Syntax Rules and Access Rules, and nothing more. EXPLAIN of a
-change binds it as preparing binds it, through the same binder, so it
-is refused by the code preparing gives without a privilege its access
-rules need, and shown with them. Its General Rules are not applied, so
-it is shown in a READ ONLY transaction, where the change itself is
-refused, and a trigger's or a referential action's privileges, which
-are their owners', are not looked at.
+Preparing a statement checks its Format, Syntax Rules and Access Rules,
+and nothing more [ISO/IEC 9075-2:2023 §20.7 GR6]. EXPLAIN of a change
+binds it as preparing binds it, through the same binder. So without a
+privilege its access rules need it is refused by the code preparing
+gives, and with them it is shown. Its General Rules are not applied.
+So it is shown in a READ ONLY transaction, where the change itself is
+refused. A trigger's or a referential action's privileges, which are
+their owners', are not looked at.
 
 #### D982. EXPLAIN of a data change reads, locks and writes nothing, so no trigger fires
 
 EXPLAIN of a change takes none of the locks running it takes, of its
-table to be written or of the tables it reads, and runs none of its
+table to be written or of the tables it reads. It runs none of its
 plan, its triggers, its actions or its checks. It opens a transaction
 as EXPLAIN of a query does, which reads no row. So a second session
 writes the rows the change would write while the first's transaction
-is open, waiting for none, the files of the database are byte for byte
-as they were, its rows, indexes and log alike, and no trigger fires.
+is open, waiting for none. The files of the database, its rows,
+indexes and log alike, are byte for byte what they were, and no
+trigger fires.
 
 #### D983. EXPLAIN of a data change names the indexes it maintains, the actions that cascade and the triggers that fire
 
 After the plan, `-- maintains:` names each index of the table whose
-entries the change would write (`db/explain/unrun/effects.rs`): every
-one of an INSERT or a DELETE; of an UPDATE, each whose key reads a
-column it sets or a generated column computed from one, every global
-index over a partition, and every index where a BEFORE row trigger may
-set any column (D875). An index of no column set keeps its entries. A
-`-- cascades:` line names each referential action that writes the rows
-referencing the table [ISO/IEC 9075-2:2023 §15.18]: CASCADE, SET NULL
-or SET DEFAULT of a DELETE, and of an UPDATE of a referenced column.
-The tables they write are followed in turn, each table and event once,
-so the list ends. A `-- trigger:` line names each trigger, but INSTEAD
-OF ones, that a change of the table or of a table the actions write
-would activate [§4.46.2], its column list read as the state change's
-columns, once each, in the order the definitions list them. A NO
-ACTION or RESTRICT rule writes nothing and is not named.
+entries the change would write (`db/explain/unrun/effects.rs`). Those
+are every index of an INSERT or a DELETE. Of an UPDATE they are the
+following:
+
+- each index whose key reads a column it sets, or a generated column
+  computed from one;
+- every global index over a partition;
+- every index, where a BEFORE row trigger may set any column (D875).
+
+An index of no column set keeps its entries.
+
+A `-- cascades:` line names each referential action that writes the
+rows referencing the table [ISO/IEC 9075-2:2023 §15.18]. That is
+CASCADE, SET NULL or SET DEFAULT of a DELETE, and of an UPDATE of a
+referenced column. The tables they write are followed in turn, each
+table and event once, so the list ends. A NO ACTION or RESTRICT rule
+writes nothing and is not named.
+
+A `-- trigger:` line names each trigger, but INSTEAD OF ones, that a
+change of the table or of a table the actions write would activate
+[§4.46.2]. Its column list is read as the state change's columns. Each
+is named once, in the order the definitions list them.
 
 #### D984. EXPLAIN of a data change says whether a point path runs it when prepared or in a procedure
 
 A last line, `-- point path:`, says how a path past the executor's
-operators would run the change. A searched UPDATE or DELETE whose plan
-is one read of a whole unique key runs as that read when its plan is
-kept, by a prepared statement or a procedure's body (D752), unless
-EXECUTOR.POINT_OPERATIONS is OFF, and the line names the index. One
-whose table no trigger or referential action reaches, whose
-constraints its end may check of the row alone, writes that row
-straight when a procedure's body runs compiled (D841), and an INSERT
-of VALUES or of a query specification does too (D901), unless
-EXECUTOR.COMPILED_PROCEDURES is OFF. The judgement is that of the
-compiled program's own, from the statement's shape and its table
-(`routines/program/compiled/change.rs`). A row of values evaluated
-says so (D419). None of these is `none`. A statement run directly
-plans its rows each time, so the line tells what its prepared or
-procedure's form gains.
+operators would run the change.
+
+- A searched UPDATE or DELETE whose plan is one read of a whole unique
+  key runs as that read when its plan is kept, by a prepared statement
+  or a procedure's body (D752). The line names the index. This holds
+  unless EXECUTOR.POINT_OPERATIONS is OFF.
+- A change whose table no trigger or referential action reaches, and
+  whose constraints its end may check of the row alone, writes that row
+  straight when a procedure's body runs compiled (D841). So does an
+  INSERT of VALUES or of a query specification (D901). This holds
+  unless EXECUTOR.COMPILED_PROCEDURES is OFF.
+- A row of values evaluated says so (D419).
+- Any other change shows `none`.
+
+The judgement is the compiled program's own, from the statement's
+shape and its table (`routines/program/compiled/change.rs`). A
+statement run directly plans its rows each time, so the line tells what
+its prepared or procedure's form gains.
 
 ### Statistics views
 
 #### D990. COLUMN_STATISTICS shows what the planner's statistics hold of each column, its values as text, to those holding a privilege on the column
 
-The standard has no view of the statistics a planner keeps, and it lets an
-implementation add objects to INFORMATION_SCHEMA [ISO/IEC 9075:1992 §21.1].
-A tool tuning queries needs them, so INFORMATION_SCHEMA.COLUMN_STATISTICS
-has a row of each column of each base table (`system/column_stats.rs`).
-The row shows the rows the last pass found and when it was made (D991),
-the share NULL, the distinct values, the average width of a row read for
-the column, the least and greatest values, the most common values with
-the share of the rows each holds, and the histogram's bounds. Each figure
-is read through `State::statistics`, so it is what the planner reads. The
-distinct values of a column an index keys alone are the index's count
-(D383), and the width is what the engine answers for the column, of a row
-store the whole row's. A table's engine knowing none shows NULL in each.
-No correlation of a column with its rows' order is kept, so none is shown.
+The standard has no view of the statistics a planner keeps, and it lets
+an implementation add objects to INFORMATION_SCHEMA [ISO/IEC 9075:1992
+§21.1]. A tool tuning queries needs them. So
+INFORMATION_SCHEMA.COLUMN_STATISTICS has a row of each column of each
+base table (`system/column_stats.rs`). The row shows the following:
 
-A view's column has one declared type in every row, and a table's columns
-have many. So a value is shown as a character string, its text as the
-client shows it, from which a CAST to the column's own type reads it back
-[ISO/IEC 9075-2:2023 §6.13]. Its `<literal>` was tried first, but an
-array of literals quotes each string twice over, which no reader wants.
-The most common values and the bounds are arrays of these texts, and the
-shares an array of DECIMAL(18, 4). A text is cut at 4,096 characters, as
-a statement's text in STATEMENT_STATISTICS is.
+- the rows the last pass found, and when it was made (D991);
+- the share NULL;
+- the distinct values;
+- the average width of a row read for the column;
+- the least and greatest values;
+- the most common values, with the share of the rows each holds;
+- the histogram's bounds.
 
-Reading the view reads the statistics as a plan does. Ones not gathered
-become due, and the database's maintenance gathers them, so a tool that
-opens the view sees them soon after (D473).
+Each figure is read through `State::statistics`, so it is what the
+planner reads. The distinct values of a column an index keys alone are
+the index's count (D383). The width is what the engine answers for the
+column, of a row store the whole row's. A table's engine knowing none
+shows NULL in each. No correlation of a column with its rows' order is
+kept, so none is shown.
+
+A view's column has one declared type in every row, and a table's
+columns have many. So a value is shown as a character string, its text
+as the client shows it, from which a CAST to the column's own type
+reads it back [ISO/IEC 9075-2:2023 §6.13]. Its `<literal>` would not
+do, as an array of literals quotes each string twice over. The most
+common values and the bounds are arrays of these texts, and the shares
+an array of DECIMAL(18, 4). A text is cut at 4,096 characters
+(`TEXT_LENGTH`), as a statement's text in STATEMENT_STATISTICS is.
+
+Reading the view reads the statistics as a plan does. Ones not
+gathered become due, and the database's maintenance gathers them, so a
+tool that opens the view sees them soon after (D473).
 
 The owner and a user granted MONITOR (D520) see every column, as in
-TABLE_STATISTICS (D522). Any other user sees the columns on which it
-holds a column privilege, SELECT, INSERT, UPDATE or REFERENCES [ISO/IEC
-9075-2:2023 §4.42.2], SELECT on the table counting for each column. That
-is how COLUMNS shows the columns accessible to a user [ISO/IEC 9075:1992
-§21.2.9]. DELETE alone is on no column and shows none. A table none of
-whose columns is shown is not asked for its statistics.
+TABLE_STATISTICS (D522). Any other user sees the columns on which they
+hold a column privilege, SELECT, INSERT, UPDATE or REFERENCES [ISO/IEC
+9075-2:2023 §4.42.2], SELECT on the table counting for each column.
+That is how COLUMNS shows the columns accessible to a user [ISO/IEC
+9075:1992 §21.2.9]. DELETE alone is on no column and shows none. A
+table none of whose columns is shown is not asked for its statistics.
 
 #### D991. A table's lock stamps when its statistics were last gathered, as a pass the engine counts is seen
 
 An engine has no clock of the database's, so it cannot stamp its own
 passes with the instant CURRENT_TIMESTAMP would read. It counts them
 instead (`TableStorage::statistics_passes`, none by default). The row
-store adds one as each pass stores its statistics. The database reads the
-count before and after it has the engine gather, by ANALYZE
-(`Database::analyze`) or by its maintenance, and stores its clock's
+store adds one as each pass stores its statistics. The database reads
+the count before and after it has the engine gather, by ANALYZE
+(`Database::analyze`) or by its maintenance. It stores its clock's
 instant in the table's lock if the count moved. The stamp sits beside
 the commit and compaction stamps of D522, which every snapshot shares.
 TRUNCATE TABLE gives a table a new storage and a new lock, so its
@@ -20127,191 +20206,218 @@ statistics and their stamp both begin again from none.
 The planner estimates an equality on all of an index's columns by the
 distinct keys the index counts (D35, D383). INDEX_STATISTICS shows them
 in DISTINCT_KEYS, through `State::distinct_keys`, rounded to a whole
-number, NULL while the index has not counted them. Asking makes a count
-due as a plan's asking does.
+number. It is NULL while the index has not counted them. Asking makes a
+count due as a plan's asking does.
 
 ### The routine debugger
 
 #### D1000. DEBUG is a routine's privilege of its own, granted and revoked as EXECUTE is
 
 The routine debugger lets one session stop another's routine and read
-its parameters and variables. That reads the data the routine was given,
-so it needs a privilege, and none of the standard's says it. EXECUTE
-lets its holder run a routine, not watch another's run of it.
+its parameters and variables. That reads the data the routine was
+given, so it needs a privilege, and none of the standard's says it.
+EXECUTE lets its holder run a routine, not watch another's run of it.
 
-DEBUG is an `<action>` of GRANT and REVOKE *(extension)*, written beside
-EXECUTE or alone, on a routine named as ROUTINE, FUNCTION or PROCEDURE,
-by its name, its parameters' types or its specific name. It is read as
-a word, not a reserved key word, so no name written before it is lost.
-A routine's descriptor keeps it in a list of its own beside EXECUTE's
-(`SqlRoutineDesc.debug`), written in the catalog's bytes after EXECUTE's
-and so in a checkpoint's snapshot; the log holds the statement's text,
-as of any GRANT. Granting needs it held with grant option, else the
-warning 01007; a revoke takes the grants named and, by the rule of
-§12.7 GR9, those made by a grant option it takes, refused with RESTRICT
-(2B000). It abandons no definition, as none needs DEBUG to bind.
-ROUTINE_PRIVILEGES shows each grant with PRIVILEGE_TYPE DEBUG, and
-dropping a role or a user takes its grants as it takes EXECUTE's. Of a
-table, a module or another object it is refused (SQLCODE -103).
+DEBUG is an `<action>` of GRANT and REVOKE *(extension)*. It is written
+beside EXECUTE or alone, on a routine named as ROUTINE, FUNCTION or
+PROCEDURE, by its name, its parameters' types or its specific name. It
+is read as a word, not a reserved key word, so no name written before
+it is lost. A routine's descriptor keeps it in a list of its own beside
+EXECUTE's (`SqlRoutineDesc.debug`). The list is written in the
+catalog's bytes after EXECUTE's, and so in a checkpoint's snapshot. The
+log holds the statement's text, as of any GRANT.
+
+Granting needs DEBUG held with grant option, else the warning 01007. A
+revoke takes the grants named and, by the rule of [ISO/IEC 9075-2:2023
+§12.7 GR9], those made by a grant option it takes. With RESTRICT that
+is refused (2B000). It abandons no definition, as none needs DEBUG to
+bind. ROUTINE_PRIVILEGES shows each grant with PRIVILEGE_TYPE DEBUG.
+Dropping a role or a user takes its grants as it takes EXECUTE's. DEBUG
+of a table, a module or another object is refused (SQLCODE -103).
 
 #### D1001. The owner of a routine holds DEBUG on it by owning it, as the owner of a domain holds USAGE
 
 The owner's EXECUTE is a grant from `_SYSTEM`, made as the routine is
-defined, grantable only if its body needs nothing it holds without
-grant option [ISO/IEC 9075-2:2023 §11.60 GR1]. DEBUG needs no such rule.
-A grant from `_SYSTEM` would also put a row in ROUTINE_PRIVILEGES for
-every routine, changing what the view shows of every database. So the
-owner holds DEBUG with grant option by owning the routine's schema
-(`catalog::usage_held`), the list keeps only grants, and the view shows
-only what was granted.
+defined. It is grantable only if its body needs nothing the owner holds
+without grant option [ISO/IEC 9075-2:2023 §11.60 GR1]. DEBUG needs no
+such rule. A grant from `_SYSTEM` would also put a row in
+ROUTINE_PRIVILEGES for every routine, changing what the view shows of
+every database. So the owner holds DEBUG with grant option by owning
+the routine's schema (`catalog::usage_held`). The list keeps only
+grants, and the view shows only what was granted.
 
 #### D1002. ALL PRIVILEGES on a routine stays EXECUTE alone
 
 ALL PRIVILEGES is every privilege its grantor may grant on the object
-[§12.3]. Were DEBUG among them, a statement of the standard would grant
-and revoke what the standard does not define, and ROUTINE_PRIVILEGES
-would show rows a database of the standard's privileges never had. So
-ALL PRIVILEGES on a routine grants and revokes EXECUTE, and DEBUG is
-granted and revoked only by name.
+[ISO/IEC 9075-2:2023 §12.3]. Were DEBUG among them, a statement of the
+standard would grant and revoke what the standard does not define.
+ROUTINE_PRIVILEGES would then show rows a database of the standard's
+privileges never had. So ALL PRIVILEGES on a routine grants and revokes
+EXECUTE, and DEBUG is granted and revoked only by name.
 
 #### D1003. A program notes where each of its statements begins, in the order its steps are walked
 
 A debugger names a place by a character of the routine's text, as an
-error does (`SqlError::at`). The parser keeps, beside each statement of
-an `<SQL statement list>` and each handler's action, where it begins
-(`ast::StatementList`), and the binder pushes each place as it binds the
+error does (`SqlError::at`). The parser keeps where each statement of
+an `<SQL statement list>` and each handler's action begins
+(`ast::StatementList`). The binder pushes each place as it binds the
 statement, in the very order `Step::steps` walks a program's steps, the
 body first (`Program::places`). A frame pushed while a debugger is
 attached walks the steps once and gives each step's address its place,
 as a program kept finds its statements' plans by address. No program
-with no debugger attached reads the list, and binding pays a push per
+with no debugger attached reads the list, and binding pays one push per
 statement.
 
 #### D1004. A program knows the routine or trigger it is the body of
 
 A frame shows what routine it runs, and a breakpoint names one, so a
-program carries its origin (`debugger::Origin`): of a procedure, from
-the routine kept (`KeptRoutine::origin`); of a function or a procedure a
-function invokes, from its descriptor as its body is bound inline; of a
-triggered action, the trigger the session pushed last. A control
-statement run directly has none, and no debugger sees into it.
+program carries its origin (`debugger::Origin`). It is found as
+follows:
+
+- of a procedure, from the routine kept (`KeptRoutine::origin`);
+- of a function, or of a procedure a function invokes, from its
+  descriptor as its body is bound inline;
+- of a triggered action, the trigger the session pushed last.
+
+A control statement run directly has none, and no debugger sees into
+it.
 
 #### D1005. A debugger's link hangs on its target's Stop, looked at by one flag
 
-A `Session` is of one thread; another may hold only its `Stop`, as a
-server does to cancel its statements. So a debugger and its target share
-a link (`debugger::Link`) hung on the target's Stop (`stop/debugged.rs`):
-an atomic flag, and behind a lock the link itself. Each statement a
-program runs looks at the flag first (`Run::debugged`). With none
-attached that is one relaxed load and one branch, and nothing else is
-made. Attached, the run pushes a frame on the link's stack as its first
-statement is looked at, and pops it as it ends.
+A `Session` is of one thread. Another thread may hold only its `Stop`,
+as a server does to cancel its statements. So a debugger and its target
+share a link (`debugger::Link`) hung on the target's Stop
+(`stop/debugged.rs`). It is an atomic flag and, behind a lock, the link
+itself. Each statement a program runs looks at the flag first
+(`Run::debugged`). With none attached that is one relaxed load and one
+branch, and nothing else is made. Attached, the run pushes a frame on
+the link's stack as its first statement is looked at, and pops it as it
+ends.
 
 #### D1006. A debugged session runs its procedures interpreted
 
-Compiled procedures (D841) and the straight CALL of a prepared one run
-their bodies with no step to pause at. A session with a debugger
-attached runs them interpreted. `compiled_procedures` and `call_direct`
-each look at the same flag first, and the interpreted path gives the
-same results (D841), so only the time differs. Detached, the next call
-runs compiled again.
+Compiled procedures (D841) and the straight CALL of a prepared one
+(D940) run their bodies with no step to pause at. So a session with a
+debugger attached runs them interpreted. `compiled_procedures` and
+`call_direct` each look at the same flag first. The interpreted path
+gives the same results (D841), so only the time differs. Detached, the
+next call runs compiled again.
 
-#### D1007. Breakpoints are by line of a routine's text; steps by the depth of the frame
+#### D1007. Breakpoints are by line of a routine's text, and steps by the depth of the frame
 
 A debugger sets a breakpoint where a user reads one, a line of the
-routine's text as its definition holds it; the line is kept as the span
+routine's text as its definition holds it. The line is kept as the span
 of characters it holds, and a statement that begins in it pauses there.
-A compound statement does not, as its first statement does. A step is
-kept as the depth it pauses at: into, at the next statement of any
-frame; over, of a frame no deeper; out, of a frame shallower; continue,
-at a breakpoint. The interrupt asks for a pause at the next statement,
-as into does.
+A compound statement does not pause, as its first statement does.
+
+A step is kept as the depth it pauses at:
+
+- into pauses at the next statement of any frame;
+- over pauses at the next statement of a frame no deeper;
+- out pauses at the next statement of a frame shallower;
+- continue pauses at a breakpoint.
+
+The interrupt asks for a pause at the next statement, as into does.
 
 #### D1008. A debugger sees into, and pauses in, only what its user may debug
 
 DEBUG shows the values of a routine's variables, which its owner may
 not want shown (D1000). The debugger runs as the user its session was
-when it attached; of a routine its frames are seen into only if that
-user holds DEBUG on it, owner included (D1001); of a trigger only if it
-owns the trigger's schema, as no privilege is granted on a trigger. A
-frame not seen into shows its name alone and never pauses, and a step
-into it pauses at the next statement that may.
+when it attached. A routine's frames are seen into only if that user
+holds DEBUG on it, the owner included (D1001). A trigger's frames are
+seen into only if the user owns the trigger's schema, as no privilege
+is granted on a trigger. A frame not seen into shows its name alone and
+never pauses. A step into it pauses at the next statement that may.
 
 #### D1009. A breakpoint's condition is evaluated by the debugger's session over the paused frame's values
 
 The target, paused, should run nothing for the debugger, as it may be
 inside a statement. So the debugger's own session evaluates a
-breakpoint's condition, as the search condition of a query of one row
-whose columns are the paused frame's parameters and variables, named as
-they are and cast to their types, given their values as dynamic
-parameters. Where it is not true the debugger tells the target to go on
-and the wait goes on, so the pause is never an event.
+breakpoint's condition. It is the search condition of a query of one
+row whose columns are the paused frame's parameters and variables,
+named as they are and cast to their types, given their values as
+dynamic parameters. Where it is not true the debugger tells the target
+to go on and the wait goes on, so the pause is never an event.
 
-#### D1010. Detaching, dropping the debugger and the target's end let the target go on; a cancel ends the pause
+#### D1010. Detaching, dropping the debugger and the target's end let the target go on, and a cancel ends the pause
 
-Nothing a debugger does may leave its target stuck. Detaching, which
-dropping the debugger does, as a server does when its connection drops,
-clears its breakpoints and lets a pause go on as if nothing had paused
-it; the target's next debugger may attach. The target session's end
-tells its debugger (`Event::Ended`), whose waits then return at once. A
-paused statement cancelled fails as cancelled (SQLCODE -920), as a lock
-wait does, the pause looking at its Stop as a lock wait does, every 20
-ms, and the debugger is told (`Event::Cancelled`).
+Nothing a debugger does may leave its target stuck.
+
+- Detaching clears the debugger's breakpoints and lets a pause go on as
+  if nothing had paused it. Dropping the debugger detaches, as a server
+  does when its connection drops. The target's next debugger may
+  attach.
+- The target session's end tells its debugger (`Event::Ended`), whose
+  waits then return at once.
+- A paused statement cancelled fails as cancelled (SQLCODE -920), as a
+  lock wait does. The pause looks at its Stop as a lock wait does,
+  every 20 ms (`PAUSE_POLL`), and the debugger is told
+  (`Event::Cancelled`).
 
 #### D1011. A pause ends by itself after DEBUGGER.PAUSE_TIMEOUT_MS, a database setting
 
-A paused session holds its locks, and a debugger may go quiet. The
-pause waits at most DEBUGGER.PAUSE_TIMEOUT_MS, then goes on to its next
-breakpoint and tells the debugger (`Event::TimedOut`). Its default, five
-minutes, is long enough to read a frame and short enough that no lock is
-held for long. It is the database's setting, not a session's, so the
-session paused cannot lengthen it; 0 goes on at once.
+A paused session holds its locks, and a debugger may go quiet. So the
+pause waits at most DEBUGGER.PAUSE_TIMEOUT_MS. It then goes on to its
+next breakpoint and tells the debugger (`Event::TimedOut`). Its
+default, five minutes, is long enough to read a frame and short enough
+that no lock is held for long. It is the database's setting, not a
+session's, so the session paused cannot lengthen it. A value of 0 goes
+on at once.
 
 #### D1012. The stack is one thread's, and a function run on another thread is not debugged
 
 A function a parallel query evaluates may run on a worker thread of its
-own, with no frame beneath it and no way to stop its siblings. The link
-holds the thread whose frames its stack holds, while it holds any; a
-frame of another thread is not pushed, and its run is not debugged. So
-the stack is always one thread's calls, from the outermost down.
+own, with no frame beneath it and no way to stop its siblings. So the
+link holds the thread whose frames its stack holds, while it holds any.
+A frame of another thread is not pushed, and its run is not debugged.
+The stack is always one thread's calls, from the outermost down.
 
 #### D1013. A debugger's request its target's state refuses fails with SQLSTATE TBD01
 
-Attaching to oneself, to a session with a debugger attached, resuming
-what is not paused, and clearing a breakpoint there is none of are
-misuses of the interface, not errors of an SQL statement. Each fails
-with SQLCODE -910 and SQLSTATE TBD01 of class TB, the implementation's
-own; a breakpoint in no routine, or past its last line, is -103, as a
-name of no object is, and in one its user may not debug, -104.
+These are misuses of the interface, not errors of an SQL statement:
+
+- attaching to oneself;
+- attaching to a session with a debugger attached;
+- resuming what is not paused;
+- clearing a breakpoint where there is none.
+
+Each fails with SQLCODE -910 and SQLSTATE TBD01, of class TB, the
+implementation's own. A breakpoint in no routine, or past its last
+line, is -103, as a name of no object is. One in a routine its user
+may not debug is -104.
 
 #### D1014. Each statement of a plain triggered action pauses as a frame of its trigger of its own
 
 A triggered action of statements alone, BEGIN ATOMIC with no
 declaration, runs its statements one by one, each as a statement runs
-directly [ISO/IEC 9075-2:2023 §11.49], not as a program, so no step of a
-program begins them. Compiling it as one program instead would change
-how it runs with no debugger attached. So the parser keeps where each
-statement begins (`TriggerDefinition::action`, a `StatementList`), and
-as each begins with a debugger attached the trigger's run pushes a frame
-of the trigger for it alone (`Tracked::alone`), showing that place, its
-line and the transition variables, and pausing there as a program's
-statement would; the frame is popped as the statement ends, so a routine
-it invokes is a frame above it. A control statement among them is a
-program, whose own frame does that. With none attached each statement
-costs the one look at the flag (D1005).
+directly [ISO/IEC 9075-2:2023 §11.49]. It is not a program, so no step
+of a program begins them. Compiling it as one program would change how
+it runs with no debugger attached.
+
+So the parser keeps where each statement begins
+(`TriggerDefinition::action`, a `StatementList`). As each begins with
+a debugger attached, the trigger's run pushes a frame of the trigger
+for it alone (`Tracked::alone`). The frame shows that place, its line
+and the transition variables, and pauses there as a program's
+statement would. It is popped as the statement ends, so a routine the
+statement invokes is a frame above it. A control statement among them
+is a program, whose own frame does that. With none attached each
+statement costs the one look at the flag (D1005).
 
 #### D1015. A statement first looks at how many debuggers the process has attached, a static
 
-The session's flag (D1005) is reached through its host: of a function a
-query evaluates, through the query's runner, whose `Stop` it finds by
-its transaction, under a lock, the first time it is asked. Asked as each
-statement of a function begins, that lookup would cost a function's
-invocation what it never paid before. So the process counts the
-debuggers attached (`stop/debugged.rs`, `ATTACHED`), raised as one
-attaches and lowered as it detaches or its target ends, and a statement,
-a CALL and a triggered action's statement look at that static first, one
-relaxed load. With none attached, no host is asked, no session's state
-is reached and nothing is made. Only while one is anywhere does a
+The session's flag (D1005) is reached through its host. Of a function
+a query evaluates, it is reached through the query's runner, whose
+`Stop` it finds by its transaction, under a lock, the first time it is
+asked. Asked as each statement of a function begins, that lookup would
+add to every invocation of a function.
+
+So the process counts the debuggers attached (`stop/debugged.rs`,
+`ATTACHED`). The count is raised as one attaches and lowered as it
+detaches or its target ends. A statement, a CALL and a triggered
+action's statement look at that static first, one relaxed load. With
+none attached, no host is asked, no session's state is reached and
+nothing is made. Only while a debugger is attached anywhere does a
 statement look at its own session's flag.
 
 #### D1030. The routine debugger's messages are one request and one reply behind the capability `debugger`, and an Event sent unasked
@@ -20330,7 +20436,7 @@ call, keep the protocol's list of kinds short, and a client that has
 the capability reads every one of them.
 
 The messages carry the database's own types (`Kind`, `Action`,
-`Paused`, `Frame`, `Event`), so what the client reads is what the
+`Paused`, `Frame`, `Event`). So what the client reads is what the
 database's debugger gave, with no copy of its own to keep in step. A
 breakpoint is the protocol's `DebugBreakpoint`, since the database's
 keeps the span of its line to itself. Values go as a Rows reply's do.
@@ -20343,18 +20449,18 @@ CONNECTION name it by too (D42). Attach finds that connection's session
 through the `Stop` the server keeps of it (`Present::session_of`), the
 handle another thread may hold of a session.
 
-A user attaches to the sessions of its own connections. The database's
-owner, and a user granted MONITOR, attach to any, as they see every
-connection in CONNECTIONS (D520, `Session::may_monitor`). An ID of
-another user's connection is refused as an ID of none (08003), so a
-user learns nothing of connections it cannot see. Attaching shows
+A user attaches to the sessions of their own connections. The
+database's owner, and a user granted MONITOR, attach to any, as they
+see every connection in CONNECTIONS (D520, `Session::may_monitor`). An
+ID of another user's connection is refused as an ID of none (08003). So
+a user learns nothing of connections they cannot see. Attaching shows
 nothing by itself. What a debugger sees of the routines its target runs
 is what its user owns or holds DEBUG on (D1000, D1008).
 
 #### D1032. An Event is sent only while the debugger's connection waits for a request, and a client takes it wherever it reads a reply
 
 A request's replies come in a fixed order (D393), and an Event within
-them would break it. The server sends an Event only from the
+them would break it. So the server sends an Event only from the
 connection's task as it waits for the client's next request
 (`native/debugging.rs`). A request that comes first is read, and the
 event waits until the request is answered.
@@ -20370,37 +20476,37 @@ of them.
 
 The database's debugger is waited on by blocking (`Debugger::wait`). A
 worker held for the wait would take a worker from the statements of
-every connection while a debugger is attached, so the wait runs on a
+every connection while a debugger is attached. So the wait runs on a
 thread of the runtime's for blocking work, as the watch of a client
 gone does (D335).
 
-Each wait lasts at most a slice of 100 milliseconds, the time a
-connection whose request runs is looked at again. A request that comes
-first drops the read of it, but not the wait, which is kept and looked
-at again once the connection next waits, so an event a wait took is
-never lost. The debugger is dropped once a Detach or the connection's
-end lets go of it and the wait under way ends, so its target hears of
-the detach within a slice.
+Each wait lasts at most a slice of 100 milliseconds (`SLICE`), the time
+after which a connection whose request runs is looked at again. A
+request that comes first drops the read of the wait, but not the wait.
+The wait is kept and looked at again once the connection next waits,
+so an event a wait took is never lost. The debugger is dropped once a
+Detach or the connection's end lets go of it and the wait under way
+ends. So its target hears of the detach within a slice.
 
-A wait judges a breakpoint's condition in a session (D1009), and the
+A wait judges a breakpoint's condition in a session (D1009). The
 connection's own session is lent to workers for its requests, so it
-cannot be lent to the wait as well. The server opens a second session
-of the debugger's user as it attaches, and the wait holds it while it
-runs. A condition reads the frame's values, which are the same in
-either session.
+cannot be lent to the wait as well. So the server opens a second
+session of the debugger's user as it attaches, and the wait holds it
+while it runs. A condition reads the frame's values, which are the same
+in either session.
 
 #### D1034. A connection learns its own ID by a Debug request, so Ready keeps its first form
 
 A program that debugs its own other connection must know that
 connection's ID. CONNECTIONS shows the IDs, but two connections of one
-user look alike there. Ready could carry the ID in a tail, but Ready has
-no tail in the first form, and every client reads it. A Debug request,
-Identify, answers with the connection's ID instead, under the same
+user look alike there. Ready could carry the ID in a tail, but Ready
+has no tail in the first form, and every client reads it. So a Debug
+request, Identify, answers with the connection's ID, under the same
 capability.
 
 #### D1035. The client's debugger is methods of its connection, the events kept in it until read
 
-The client's `Connection` gains `debug_id`, `debug_attach`,
+The client's `Connection` has the methods `debug_id`, `debug_attach`,
 `debug_detach`, `debug_break`, `debug_clear`, `debug_breakpoints`,
 `debug_resume`, `debug_interrupt`, `debug_stack` and `debug_wait`
 (`client/src/debug.rs`). Each is one request and its reply, as the
@@ -20408,22 +20514,24 @@ other calls are. A connection is blocking, so the events the server
 sends wait in it (`Told::events`). `debug_wait` gives the first kept,
 or waits for the next frame for at most the time it is given. Waiting
 looks for the first octet of a frame with the stream's timeout set to
-that time, and reads nothing of it, so a timeout loses no frame and
-the connection goes on.
+that time, and reads nothing of it. So a timeout loses no frame and the
+connection goes on.
 
 #### D1036. The command-line client drives the debugger by `\debug` and a word, one call each
 
 The client's commands that act on its connection, as `\conninfo` and
-`\password`, are backslash commands (D210). The debugger is one command,
-`\debug`, and a word after it for each call. `\debug wait` waits for the
-next event, so a script reads the target's pauses in order. A
-breakpoint's condition is the rest of its line, taken as typed, so its
-quotes are SQL's, not the command's. A pause is written as its call
+`\password`, are backslash commands (D210). The debugger is one
+command, `\debug`, and a word after it for each call. `\debug wait`
+waits for the next event, so a script reads the target's pauses in
+order.
+
+A breakpoint's condition is the rest of its line, taken as typed, so
+its quotes are SQL's, not the command's. A pause is written as its call
 stack, the innermost frame first, as a debugger shows it. The routine's
 name is read as SQL reads an identifier, folded to upper case unless
-quoted. A breakpoint is shown by the specific name of the routine it
-is in, as the engine keeps it, so an overloaded name's breakpoints
-are told apart.
+quoted. A breakpoint is shown by the specific name of the routine it is
+in, as the engine keeps it, so an overloaded name's breakpoints are
+told apart.
 
 ### Defects a review of comments found
 
@@ -20432,32 +20540,27 @@ are told apart.
 A direct read takes an inner index join whose probe fixes every column
 of an index (D932), and reads each left row's probe as a point read
 does. The read stops at the first row it finds with the key, as a
-unique key has one row at most. The join was taken of any index whose
-every column the probe fixed, and `Direct::of` never asked whether the
-index was unique. A kept query joining a range's rows with a table by
-an index that is not unique, on all its columns, gave each left row its
-key's first row alone. Of three rows a key, the executor gave twelve
-pairs of four left rows and the direct read four.
+unique key has one row at most. Of an index that is not unique, that
+would give each left row its key's first row alone.
 
-The join is now taken only of an index that is unique
-(`join/indexed/direct.rs`). Any other is the executor's, whose probe
-gives every row of the key.
+So the join is taken only of an index that is unique
+(`join/indexed/direct.rs`, `Direct::of`). Any other is the executor's,
+whose probe gives every row of the key.
 
 #### D1041. A filter goes below a projection only if each of its expressions is deterministic
 
 `PushFilterThroughProject` moves a filter below a projection with each
 column of its condition replaced by the projection's expression for it
-(D35). The expression is then evaluated once for the condition and again
-for the projection's row. The rule asked only that neither the condition
-nor an expression could raise an error (D15). A function call was taken
-as able to raise, so none was replaced. Since then a function may say
-that no call of it raises (`ScalarFunction::raise_free`), and a call of
-one is replaced. One that is also not deterministic gave the condition
-one value and the row another. A filter of a derived table's column
-equal to 2, the column a call counting its calls, gave a row whose
-column was 4.
+(D35). The expression is then evaluated once for the condition and
+again for the projection's row. The rule asks that neither the
+condition nor an expression can raise an error (D15). A function may
+say that no call of it raises (`ScalarFunction::raise_free`), and a
+call of one may then be replaced. If it is also not deterministic, the
+condition would see one value and the row another. A filter of a
+derived table's column equal to 2, the column a call counting its
+calls, would give a row whose column is 4.
 
-The rule now also asks that every expression of the projection is
+So the rule also asks that every expression of the projection is
 deterministic and changes nothing (`unnesting::expr_pure`), as
 unnesting asks of what it evaluates again (D317). It asks it of all of
 them, read by the condition or not, as each is evaluated of fewer rows
@@ -20465,76 +20568,63 @@ once the filter is below.
 
 #### D1042. COPY DESCRIPTOR with TYPE copies a reference type's SCOPE components, each a character string
 
-COPY DESCRIPTOR with TYPE sets the target item's type components to the
-source's, SCOPE_CATALOG, SCOPE_SCHEMA and SCOPE_NAME among them
-[ISO/IEC 9075-2:2023 §20.6 GR7h iii 2]. The list of components copied
-(`dynamic/ptf.rs`) was written when there were no reference types and
-left the three out, so an item copied from one describing REF(PERSON)
-SCOPE PEOPLE named its referenced type and no scope.
+COPY DESCRIPTOR with TYPE sets the target item's type components to
+the source's, SCOPE_CATALOG, SCOPE_SCHEMA and SCOPE_NAME among them
+[ISO/IEC 9075-2:2023 §20.6 GR7h iii 2]. So the list of components
+copied (`dynamic/ptf.rs`) holds the three. An item copied from one
+describing REF(PERSON) SCOPE PEOPLE names its referenced type and its
+scope.
 
-The three are also character strings [§20.1 Table 29]. They were not
-among the fields `is_text` names, so GET DESCRIPTOR took only an exact
-numeric target for one and then failed to assign it its name, and one
-not set read as 0. They are now copied with the other type components,
-read into a character string, and read as an empty string where not
-set, as a type's other names are.
+The three are also character strings [§20.1 Table 29], so they are
+among the fields `is_text` names. GET DESCRIPTOR reads one into a
+character string target. One not set reads as an empty string, as a
+type's other names do.
 
 #### D1043. A slow statement's text is withheld only while an encryption is in use, not for a compression of the spill areas
 
 A slow statement is told without its text while anything of the
 database is encrypted, so no value meant for an encrypted table reaches
-a log in the clear (D40, D48). The test was whether the spill areas'
-pipeline had any stage (`db/slow.rs`). SPILL.ENCODINGS naming a
-compression alone gave it one, so a database with nothing encrypted lost
-the text of every slow statement.
-
-The test is now whether that pipeline holds an encryption
-(`Pipeline::confidential`). It does while the database's files or a
-table are encrypted, whose encryption the spill areas take (D48), or
-while SPILL.ENCODINGS names one itself.
+a log in the clear (D40, D48). The test is whether the spill areas'
+pipeline holds an encryption (`db/slow.rs`, `Pipeline::confidential`).
+It does while the database's files or a table are encrypted, whose
+encryption the spill areas take (D48), or while SPILL.ENCODINGS names
+one itself. A pipeline of a compression alone keeps the text, so a
+database with nothing encrypted tells every slow statement's text.
 
 #### D1044. An IVF directory whose write fails frees the pages it made
 
 `lists::write_directory` makes the directory's pages and then writes
-each. It freed the pages made when making one failed, and not when a
-write of one failed, as its page could not be held or read back. Its
-callers free only the pages it returns, so those pages stayed in use
-with nothing referring to them.
-
-Both steps now fail through one place that frees every page made
-(`engine/ivf/lists.rs`). A free that fails still leaks its page alone,
-as before.
+each. Its callers free only the pages it returns. So both steps, making
+a page and writing one, fail through one place that frees every page
+made (`engine/ivf/lists.rs`). A write fails where its page cannot be
+held or read back. A free that fails leaks its page alone.
 
 #### D1045. A range join is costed as a plan of no order
 
 Join enumeration keeps the cheapest plan of each order of a set's rows
-(D303). A range join was offered with its left operand's order
-(`enumerate/methods.rs`), and its plan gives rows in no order
+(D303). A range join's plan gives rows in no order
 (`physical/range/planned.rs`), as the plan made of it says
-(`ranged.rs`). The rows were right, as a sort is added by the order of
-the plan made. The costs were not. A range join stood as the plan of an
-order it does not give, in place of the nested loop or the join that
-does, and was chosen for an ORDER BY or a merge join at a cost without
-the sort it then needed.
-
-A range join is now offered as a plan of no order.
+(`ranged.rs`). So a range join is offered as a plan of no order
+(`enumerate/methods.rs`). Offered with its left operand's order, it
+would stand as the plan of an order it does not give, in place of the
+nested loop or the join that does. It would then be chosen for an
+ORDER BY or a merge join at a cost without the sort it needs.
 
 #### D1046. A correlated subquery stays probed past its runs only if its kept plan is one probe of a whole unique key
 
-D790 keeps a subquery probed past EXECUTOR.DECORRELATE_AFTER_RUNS while
-its probes, each weighed as `PROBE_ROWS` rows, come to fewer than its
-build's rows, if its run is one probe of a whole unique key. The test
-was that its plan was kept (`subquery/probed.rs`). A plan is kept at
-once if it is such a probe, and also once it is learned over its runs
-(D675), which any plan may be when the setting is `MOST_LEARNING_RUNS`
-or more. A learned plan that reads many rows a run, a range of an index
-or a whole table, was weighed as one descent and stayed probed for
-many times the runs it should have.
+D790 keeps a subquery probed past EXECUTOR.DECORRELATE_AFTER_RUNS
+while its probes, each weighed as `PROBE_ROWS` rows, come to fewer than
+its build's rows, if its run is one probe of a whole unique key. A plan
+is kept at once if it is such a probe. It is also kept once it is
+learned over its runs (D675), which any plan may be when the setting is
+`MOST_LEARNING_RUNS` or more. So being kept does not say a plan is one
+probe. A learned plan that reads a range of an index or a whole table
+would be weighed as one descent and stay probed far too long.
 
-The runner now asks the kept plan whether it is one probe of a whole
-unique key (`physical::keepable`), found once and kept with the plan.
-A subquery whose kept plan is any other is decorrelated after the
-setting's runs, as D790 says.
+So the runner asks the kept plan whether it is one probe of a whole
+unique key (`subquery/probed.rs`, `physical::keepable`), found once and
+kept with the plan. A subquery whose kept plan is any other is
+decorrelated after the setting's runs, as D790 says.
 
 #### D1047. A read, a write, an accept or a connect a signal interrupts is made again, and is no failure of a connection
 
@@ -20543,25 +20633,29 @@ A call that waits in the system under a timeout returns
 process is frozen and thawed, with nothing read, written or lost. The
 standard library's `read_exact`, `write_all` and `read_to_end` make the
 call again. A single `read`, `fill_buf`, `flush` or connect does not.
-The client's Terminate waits for the server's close by one `fill_buf`
-under its read timeout, and reported "cannot receive: Interrupted
-system call" (SQLSTATE 08006) for a server that had answered nothing
-wrong.
+Unmade again, the client's Terminate, which waits for the server's
+close by one `fill_buf` under its read timeout, would report "cannot
+receive: Interrupted system call" (SQLSTATE 08006) of a server that
+answered nothing wrong.
 
-Every such call is now made again while it is interrupted. In the
-client that is `timeouts::uninterrupted`, around Terminate's wait for
-the close, the debugger's wait for an event, the flush after a
-request's bytes and after a Cancel's, the TLS handshake's steps, and a
-connect by TCP or by a local socket, which makes its socket anew. In
-the server the thread that reads and writes a connection itself already
-made an interrupted read or write again (`native/wire.rs`), and now its
-flush too, which over TLS writes the session's last records. An accept
-that is interrupted is asked again at once, with no failure told and no
+So every such call is made again while it is interrupted. In the client
+that is `timeouts::uninterrupted`, around the following:
+
+- Terminate's wait for the close;
+- the debugger's wait for an event;
+- the flush after a request's bytes and after a Cancel's;
+- the TLS handshake's steps;
+- a connect by TCP or by a local socket, which makes its socket anew.
+
+In the server, the thread that reads and writes a connection itself
+makes an interrupted read, write or flush again (`native/wire.rs`).
+Over TLS the flush writes the session's last records. An accept that is
+interrupted is asked again at once, with no failure told and no
 backoff, for clients (`server.rs`) and for the members of a cluster
-(`replication/net.rs`).
+(`server/src/replication/net.rs`).
 
 The reads and writes through the runtime are of sockets that do not
-block, which wait nowhere a signal could interrupt, and the replication
+block, which wait nowhere a signal could interrupt. The replication
 crate reads and writes no socket itself. A wait made again begins its
 timeout again, so a call interrupted waits at most its timeout after
 the last signal.
@@ -20571,154 +20665,157 @@ the last signal.
 #### D1050. A hash join of a part builds an operand that gives batches of its vectors, not of rows made one by one
 
 A hash join probed by a part run in parallel builds its right operand
-before the probing side is split (D292). An operand that was itself a
-part was read by its morsels. Any other was read through the row
-executor, one row of values at a time, and its rows pushed into vectors
-of values. Over the column store that undid everything its scan by
-batch does. No condition was judged on the encoded column, no column
-was decoded late, and every value of every row the scan read was made,
-kept or not. Such an operand is the usual one, as D291 keeps a filtered
-scan of the column store off the workers. So a join whose built operand
-was a filtered scan of a large table ran slower in a part
-than alone, where the serial join reads the operand by batch.
+before the probing side is split (D292). An operand that is itself a
+part is read by its morsels. Read through the row executor, one row of
+values at a time, any other operand over the column store would undo
+what its scan by batch does. No condition would be judged on the
+encoded column, no column decoded late, and every value of every row
+the scan read would be made, kept or not. Such an operand is the usual
+one, as D291 keeps a filtered scan of the column store off the workers.
 
-Now an operand that gives batches (`stream::layout`) and whose tables
-read by batch is read by `stream::whole_batches`, as the serial join
+So an operand that gives batches (`stream::layout`), and whose tables
+read by batch, is read by `stream::whole_batches`, as the serial join
 reads it. Each batch's kept rows are held as vectors of their kinds and
-charged to the part's grant, and the operand gives way past it as
-before. The table then hashes typed vectors, so keys of whole numbers
-dense in their span get a direct table (D601), which vectors of values
-never did. An operand that gives no batches, as a grouping or VALUES,
-and any operand while EXECUTOR.BATCHES is off, is read row by row as
-before.
+charged to the part's grant, and the operand gives way past it. The
+table then hashes typed vectors, so keys of whole numbers dense in
+their span get a direct table (D601). An operand that gives no batches,
+as a grouping or VALUES, is read row by row, and so is any operand
+while EXECUTOR.BATCHES is off.
 
 #### D1051. A hash join's built operand reading the column store is a part of its own
 
 D291 keeps a scan, filter or projection of a column store table off the
 workers, since a part's rows are made one by one where it hands them to
-the statement's thread. That reason does not hold of the operand a hash
-join of a part builds. Its morsels are read by batch on the workers and
-each morsel's kept rows are gathered into a batch of vectors
-(`exec/parallel/probe.rs`), with no row made. So the planner marks such
-an operand, if it is a pipeline, by its rows alone, whatever store its
-tables are of (`physical/parallel.rs`, `built`). An operand below
-EXECUTOR.PARALLEL_MIN_ROWS is no part and is read by batch on the
+the statement's thread. That reason does not hold of the operand a
+hash join of a part builds. Its morsels are read by batch on the
+workers, and each morsel's kept rows are gathered into a batch of
+vectors (`exec/parallel/probe.rs`), with no row made. So the planner
+marks such an operand, if it is a pipeline, by its rows alone, whatever
+store its tables are of (`physical/parallel.rs`, `built`). An operand
+below EXECUTOR.PARALLEL_MIN_ROWS is no part and is read by batch on the
 statement's thread (D1050). An operand that is not a pipeline is walked
-for its parts as before.
+for its parts.
 
 #### D1052. A column store's split judges its table's zones once for all its morsels
 
 A morsel of a column store table reads its groups, then the rows of its
 tree within its row ids, of the zones the scan's condition may match
-(D354). Each morsel asked the table's zones for those ranges itself, a
-pass over every zone of the table under each zone's lock, though it
-keeps only the few within its own ids. A scan of a large table in
-thousands of morsels so made thousands of passes over all its zones,
-and its threads spent a large share of their time there and on those
-locks. A split of the row store judged the zones once, as it was made
-(`engine/rows/split.rs`).
+(D354). If each morsel asked the table's zones for those ranges itself,
+each would make a pass over every zone of the table under each zone's
+lock, though it keeps only the few within its own ids. A scan of a
+large table in thousands of morsels would make thousands of such
+passes.
 
-Now a split of either store does. It holds the ranges the condition
-may match as they were when it was split, and hands each morsel those
-within its ids. A zone that would pass only later holds no row the
-split's reader sees, as its rows were written after the reader's
-snapshot, so each morsel still reads every row it would have.
+So a split of either store judges the zones once, as it is made
+(`engine/rows/split.rs`). It holds the ranges the condition may match
+as they were when it was split, and hands each morsel those within its
+ids. A zone that would pass only later holds no row the split's reader
+sees, as its rows were written after the reader's snapshot. So each
+morsel reads every row it would read by asking the zones itself.
 
 #### D1053. A join's built operand keeps datetimes and truth values as vectors, and is joined of its parts' words
 
 A hash join holds its built operand as one batch joined of the batches
 read (`Batch::joined`, D38). Integers of one scale, approximate numbers
-and character strings stayed vectors of their kind. A column of dates,
-times, timestamps or truth values became a vector of values, one made
-for each built row, so every row a probe gathered of it cloned a value
-and every expression over it above the join left the vectors. And each
-vector was put together a row at a time through the kind of its part,
-its nulls looked for in every row.
+and character strings stay vectors of their kind. So do datetimes of
+one type and truth values (`storage/batch/joined.rs`). Held as a vector
+of values, a column of them would have one value made for each built
+row. Every row a probe gathered of it would clone a value, and every
+expression over it above the join would leave the vectors.
 
-Now datetimes of one type and truth values stay vectors of their kind
-(`storage/batch/joined.rs`). A vector of integers, approximate numbers
-or datetimes is made of its parts' words, a part all of whose rows are
-kept, in order, copied whole, and truth values a word of bits at a
-time. Nulls are looked for only if some part holds a mask of them or
-lacks the column. Datetimes of two types, or with displacements in
-some parts alone, are joined as values, as before.
+A vector of integers, approximate numbers or datetimes is made of its
+parts' words. A part all of whose rows are kept, in order, is copied
+whole, and truth values are copied a word of bits at a time. Nulls are
+looked for only if some part holds a mask of them or lacks the column.
+Datetimes of two types, or with displacements in some parts alone, are
+joined as values.
+
 ### Subquery plans
 
 #### D1060. SUM and AVG of exact values whose sum the declared types keep within 38 digits raise nothing, so their subqueries are unnested as COUNT's are
 
 Unnesting asks of each subquery whether running it can raise an error
-(D15, D311, D314). Its answer took every arithmetic operator and every
-set function but COUNT, MAX and MIN as able to. A correlated subquery of
-SUM or AVG was therefore never pulled up by its equalities (D314). It
-took the general case (D312), which reads the outer rows a second time
-for the domain of bindings and joins the subquery's table with it before
-grouping. IN and EXISTS of a subquery that held such a subquery were
-not made semi joins (D541).
+(D15, D311, D314). Were every arithmetic operator and every set
+function but COUNT, MAX and MIN taken as able to raise, a correlated
+subquery of SUM or AVG would never be pulled up by its equalities
+(D314). It would take the general case (D312), which reads the outer
+rows a second time for the domain of bindings and joins the subquery's
+table with it before grouping. IN and EXISTS of a subquery that held
+such a subquery would not be made semi joins (D541).
 
-The answer is now typed (`optimizer/unnesting/pure.rs`,
+So the answer is typed (`optimizer/unnesting/pure.rs`,
 `logical/raises.rs`). A condition or expression of a plan is judged by
 the declared types of the columns it reads, as filter pushdown judges
 one (D373). A set function is judged so too
-(`logical/raises/totals.rs`). SUM judges its sum once, finished, against
-38 digits, and keeps it on the way in 128 bits (D15). A statement reads
-fewer than 2^63 rows, the bound COUNT already rests on (D552), and 2^63
-has 19 digits. The sum of exact values of precision p therefore has at
-most p + 19 digits at their scale. While p + 19 is at most 38 the sum
-fits finished, and fits the 128 bits on the way, as 10^38 is less than
-2^127. AVG keeps the same sum, and its mean has its values' digits
-before the point and two more after it, so it fits as well. SUM and AVG
-of such an argument raise nothing. Of an approximate argument, an
-interval, a wider exact one, or a column whose type is not known, they
-are taken as raising, as before.
+(`logical/raises/totals.rs`). The argument runs as follows.
+
+1. SUM judges its sum once, finished, against 38 digits, and keeps it on
+   the way in 128 bits (D15).
+2. A statement reads fewer than 2^63 rows, the bound COUNT rests on
+   (D552), and 2^63 has 19 digits.
+3. So the sum of exact values of precision p has at most p + 19 digits
+   at their scale.
+4. While p + 19 is at most 38 the sum fits finished. It fits the 128
+   bits on the way, as 10^38 is less than 2^127.
+5. AVG keeps the same sum, and its mean has its values' digits before
+   the point and two more after it, so it fits as well.
+
+So SUM and AVG of such an argument raise nothing. Of an approximate
+argument, an interval, a wider exact one, or a column whose type is not
+known, they are taken as raising.
 
 A column a grouping computes has a type for this judgment. A grouping
-column has its input column's type. A SUM has p + 19 digits, an AVG
-p + 2 digits at scale s + 2, MAX and MIN their argument's type and COUNT
-its result's. So `0.2 * AVG(Q)` over a column of 15 digits is known to
-fit, and the projection over the grouping raises nothing.
+column has its input column's type. A SUM has p + 19 digits, and an AVG
+p + 2 digits at scale s + 2. MAX and MIN have their argument's type and
+COUNT its result's. So `0.2 * AVG(Q)` over a column of 15 digits is
+known to fit, and the projection over the grouping raises nothing.
 
-A scalar subquery inside the plan judged was taken as raising, for the
-cardinality error of a second row. It is now judged by its own plan. One
-whose shape gives one row at most, an ungrouped set function's, raises
-what that plan raises, judged the same way. Any other still counts as
-raising.
+A scalar subquery inside the plan judged may raise the cardinality
+error of a second row, so it is judged by its own plan. One whose shape
+gives one row at most, an ungrouped set function's, raises what that
+plan raises, judged the same way. Any other counts as raising.
 
-The effect is on plans alone. A subquery such as
-`(SELECT 0.2 * AVG(Q) FROM L WHERE L.K = P.K)` is grouped once by K and
-joined to the outer rows on K. A subquery whose sum could pass 38 digits
-keeps the general case, and is computed for the outer rows' bindings
-and no others, so a key no outer row has raises nothing (D15).
+The effect is on plans alone. A subquery such as `(SELECT 0.2 * AVG(Q)
+FROM L WHERE L.K = P.K)` is grouped once by K and joined to the outer
+rows on K. A subquery whose sum could pass 38 digits keeps the general
+case. It is computed for the outer rows' bindings and no others, so a
+key no outer row has raises nothing (D15).
 
 #### D1061. A WHERE conjunct over both operands of an outer join that is never true of a null operand makes the join the join it is
 
-`push_filter_into_outer_join` made an outer join inner when a WHERE
-conjunct over the columns of the operand given nulls alone was not true
-of nulls. It evaluated that conjunct once on a row of nulls. A conjunct
-over both operands' columns, as `T.A < U.B` is, was left, since the
-preserved operand's values are not known. A LEFT join filtered by such
-a comparison stayed an outer join, which no join order moves and no
-parallel pipeline probes. The join an unnested scalar subquery makes
-(D313) is the common case, as its comparison reads the outer row and the
-subquery's value.
+`push_filter_into_outer_join` makes an outer join inner when a WHERE
+conjunct over the columns of the operand given nulls alone is not true
+of nulls. It evaluates that conjunct once on a row of nulls. That
+cannot judge a conjunct over both operands' columns, as `T.A < U.B` is,
+since the preserved operand's values are not known. A LEFT join
+filtered by such a comparison would stay an outer join, which no join
+order moves and no parallel pipeline probes. The join an unnested
+scalar subquery makes (D313) is the common case, as its comparison
+reads the outer row and the subquery's value.
 
-Such a conjunct is now bounded instead of evaluated
-(`optimizer/outer/rejecting.rs`). The rules that make a value null and a
-condition unknown whatever else it reads give the truth values it may
-have while one operand's columns are all null. A column of that operand
-is null. Monadic minus, arithmetic and CAST of a null are null. A
-comparison or LIKE of a null is unknown, and IS NULL of one is true.
-AND, OR, NOT and IS follow their truth tables over the sets of values
-their operands may have. A CASE is the result of its first WHEN that can
-only be true, passing over a WHEN that cannot be true, and is null if
-every result it may still give is null. Anything else may be any value.
+So such a conjunct is bounded instead of evaluated
+(`optimizer/outer/rejecting.rs`). The rules that make a value null and
+a condition unknown, whatever else it reads, give the truth values it
+may have while one operand's columns are all null. They are these:
+
+- a column of that operand is null;
+- monadic minus, arithmetic and CAST of a null are null;
+- a comparison or LIKE of a null is unknown, and IS NULL of one is true;
+- AND, OR, NOT and IS follow their truth tables over the sets of values
+  their operands may have;
+- a CASE is the result of its first WHEN that can only be true, passing
+  over a WHEN that cannot be true, and is null if every result it may
+  still give is null;
+- anything else may be any value.
+
 A conjunct that cannot be true is never true of the rows the join gives
-nulls, so the join gives none that the WHERE keeps, and it is made the
+nulls. So the join gives none that the WHERE keeps. It is made the
 inner join, or of a FULL join the join preserving the other operand.
 
 A rule that moves an outer join onto the one operand of a product its
 condition reads leaves the WHERE clause over the product. The join
-unnesting makes is moved so, onto the table its keys come from. The same
-bound is therefore applied to an outer join that is an operand of the
+unnesting makes is moved so, onto the table its keys come from. So the
+same bound is applied to an outer join that is an operand of the
 product a WHERE filters (`optimizer/outer/within.rs`). Each row of the
 product holds one row of the join, so a conjunct never true of the
 join's null rows keeps none of them there either.
@@ -20726,189 +20823,207 @@ join's null rows keeps none of them there either.
 The bound is sound and not complete. A function call is not looked
 into, so `COALESCE(U.B, 0)` keeps the outer join, as it must. The value
 an unnested COUNT has of no row is 0, given by a CASE, and that CASE is
-seen to give a value, so its join stays outer as well. As before, the
-rule applies only to a WHERE condition that cannot raise (D15). That is
-now judged by the declared types of the join's columns, as a filter
-pushed into a product is (D373), so `T.A < U.B + 1` over INTEGER columns
-moves as well.
+seen to give a value, so its join stays outer as well. The rule applies
+only to a WHERE condition that cannot raise (D15). That is judged by
+the declared types of the join's columns, as a filter pushed into a
+product is (D373). So `T.A < U.B + 1` over INTEGER columns moves as
+well.
 
 #### D1062. A runtime filter goes below a projection and into a grouping that the declared types prove raise nothing, and to the grouping's scan when its arguments hold no null
 
 A hash join's runtime filter goes down its probe side through each
 operator that passes the column on and raises no error (D369, D600). A
 row the filter drops below an operator is never evaluated there, so the
-operator must be one that cannot raise (D15). The executor judged that
-by `Expr::can_raise`, which takes every arithmetic operator as able to
-raise, and it took a grouping of SUM or AVG as able to overflow. The
-join that unnesting makes of a subquery of SUM or AVG (D1060) has a
-grouping of the whole inner table on one side, under a projection such
-as `0.2 * AVG(Q)`. No filter reached that grouping, so it grouped every
+operator must be one that cannot raise (D15). Judged by
+`Expr::can_raise` alone, every arithmetic operator would be able to
+raise, and a grouping of SUM or AVG able to overflow. The join that
+unnesting makes of a subquery of SUM or AVG (D1060) has a grouping of
+the whole inner table on one side, under a projection such as `0.2 *
+AVG(Q)`. With no filter reaching that grouping, it would group every
 row of the table to keep the few groups the other side has keys for.
 
-The executor now judges both by the declared types
+So the executor judges both by the declared types
 (`exec/batch/typed.rs`). The type of a column of a physical plan is
 found through scans, filters, projections of columns, inner hash joins
 and groupings, as D1060 types a logical plan's. A projection passes a
 filter of a column it moves when none of its expressions can raise by
-those types. A grouping takes a filter of a grouping column when each of
-its set functions is COUNT, MIN or MAX, or a SUM or AVG whose sum the
-types keep within 38 digits. Any other SUM or AVG keeps every row, as
-before.
+those types. A grouping takes a filter of a grouping column when each
+of its set functions is COUNT, MIN or MAX, or a SUM or AVG whose sum
+the types keep within 38 digits. Any other SUM or AVG keeps every row.
 
 A set function of a column warns of a null it eliminates [ISO/IEC
-9075-2:2023 §10.9 GR4b], so a grouping of one judged the filter itself,
+9075-2:2023 §10.9 GR4b]. So a grouping of one judges the filter itself,
 above its scan, to warn of a null in a row the filter dropped (D600).
-The scan then read and decoded every row. A column declared NOT NULL has
-no null to eliminate and no warning to keep. When every column the set
-functions take is such a column, the filter is told to the grouping's
-scans, which judge it before they decode the other columns.
+The scan then reads and decodes every row. A column declared NOT NULL
+has no null to eliminate and no warning to keep. So when every column
+the set functions take is such a column, the filter is told to the
+grouping's scans, which judge it before they decode the other columns.
 
 #### D1063. A grouping run in parallel takes the runtime filters of its grouping columns, judged of each morsel's batches
 
-A grouping read by batches took a runtime filter of a grouping column
-to its input (D600, D1062), but only run alone. A grouping over a large
-table is run in parallel (D293), and a part run in parallel took no
-filter from a join above it. The join read the part's groups row by row
-and dropped the groups its other operand has no key for after every one
-was made. A join of a few keys with a grouping of a whole table, as
-unnesting makes of a correlated subquery of a set function (D1060), paid
-for every group.
+A grouping read by batches run alone takes a runtime filter of a
+grouping column to its input (D600, D1062). A grouping over a large
+table is run in parallel (D293). If a part run in parallel took no
+filter from a join above it, the join would read the part's groups row
+by row and drop the groups its other operand has no key for after every
+one was made. A join of a few keys with a grouping of a whole table, as
+unnesting makes of a correlated subquery of a set function (D1060),
+would pay for every group.
 
-A hash join now reads such a part by batch, as it reads the grouping run
+So a hash join reads such a part by batch, as it reads the grouping run
 alone, and tells it its filters (`exec/batch/parted.rs`). The part's
 pipeline is told the filters of the grouping's input columns
 (`Pipeline::told`). Their ranges go down to the scans, as the ranges of
-the pipeline's own joins do (D389), so a morsel outside them is skipped.
-A step right after each scan they reach judges the filters of each
-morsel's batches, their key sets and Bloom filters too. D389 left those out of a
-morsel's scan because the probe of the filter's join follows in the same
-morsel and drops the rows anyway. Here no probe follows. The grouping
-follows, so each row the step drops is one the grouping does not hash.
-The columns no step reads before that one are decoded of the rows it
-keeps alone (D361).
+the pipeline's own joins do (D389), so a morsel outside them is
+skipped. A step right after each scan they reach judges the filters of
+each morsel's batches, their key sets and Bloom filters too. D389
+leaves those out of a morsel's scan because the probe of the filter's
+join follows in the same morsel and drops the rows anyway. Here no
+probe follows. The grouping follows, so each row the step drops is one
+the grouping does not hash. The columns no step reads before that one
+are decoded of the rows it keeps alone (D361).
 
 The filters are told only when no set function takes a column that may
 hold a null. One that does warns of a null it eliminates, and a morsel
-has no one place to raise the warning of a row it dropped, so that
-grouping is told none and groups every row, as before. A part that gives
-way is grouped alone with the filters, as D600 has it. The groups come
-in the order of their first rows either way.
+has no one place to raise the warning of a row it dropped. So that
+grouping is told none and groups every row. A part that gives way is
+grouped alone with the filters, as D600 has it. The groups come in the
+order of their first rows either way.
 
 #### D1064. A conjunct of a correlated subquery that cannot raise is judged of the rows a semi join keeps
 
 When a conjunct of WHERE or HAVING is made a semi join or an antijoin
-(D541), the node's other conjuncts filter the join's left operand, below
-the join, so each is judged of every row as it was (D15). A conjunct
-that compares with a correlated subquery was placed there too. Its
-subquery was then unnested over every row of the operand, grouping the
-whole inner table and joining it with the whole operand, before the semi
+(D541), the node's other conjuncts filter the join's left operand,
+below the join. So each is judged of every row (D15). A conjunct that
+compares with a correlated subquery, placed there, would have its
+subquery unnested over every row of the operand. That would group the
+whole inner table and join it with the whole operand, before the semi
 join dropped most of the rows.
 
-Such a conjunct now filters the rows the semi join keeps, above the
-join, if it cannot raise, by the typed judgment of D1060. A conjunct
+So such a conjunct filters the rows the semi join keeps, above the
+join, if it cannot raise by the typed judgment of D1060. A conjunct
 that cannot raise may be judged of any rows. Its subquery is then
-unnested over the rows the semi join keeps alone, so the join with its
+unnested over the rows the semi join keeps alone. So the join with its
 grouping has those few rows on one side, and their keys reach the
 grouping as a runtime filter (D1062, D1063).
 
-Three cases stay as they were. A conjunct that can raise stays below,
-judged of every row. A conjunct of no subquery, or of an uncorrelated
-one, stays below, where it is cheap and may be told to a scan. Beside an
-antijoin every conjunct stays below, as an antijoin often keeps most of
-its rows and the conjunct may keep few.
+Three cases stay below the join:
+
+- a conjunct that can raise, judged of every row;
+- a conjunct of no subquery, or of an uncorrelated one, where it is
+  cheap and may be told to a scan;
+- every conjunct beside an antijoin, as an antijoin often keeps most of
+  its rows and the conjunct may keep few.
 
 #### D1065. An uncorrelated NOT IN or ALL that is a conjunct is an antijoin
 
-The semi join rule took every correlated subquery of existence, and of
-the uncorrelated ones the IN and SOME conjuncts alone (D541). An
-uncorrelated `x NOT IN (SELECT ...)` or `x <> ALL (SELECT ...)` stayed a
-nested subquery. The executor reads such a subquery once, but then
-judges the comparison of every outer row against the rows it holds, on
+The semi join rule takes every correlated subquery of existence, and of
+the uncorrelated ones the IN and SOME conjuncts (D541). It is offered
+an uncorrelated `x NOT IN (SELECT ...)` or `x <> ALL (SELECT ...)` too
+(`found::negated`). Left nested, such a subquery is read once, but the
+comparison of every outer row against the rows it holds is judged on
 one thread.
 
-The rule is now offered those conjuncts too (`found::negated`). NOT of a
-comparison with SOME is the antijoin on `(x op y) IS NOT FALSE`, a
-comparison with ALL the antijoin on `(x op y) IS NOT TRUE`, and NOT of
-one with ALL a semi join, as D541 makes them of a correlated subquery,
-so a null on either side still decides as the standard's truth tables
-say. The join is made only of a subquery that is pure and cannot raise,
-as before. One that is refused is offered to no other rule and stays
-nested, read once, since the general unnesting of an uncorrelated
-subquery would gain nothing over that.
+The joins are made as D541 makes them of a correlated subquery:
+
+- NOT of a comparison with SOME is the antijoin on `(x op y) IS NOT
+  FALSE`;
+- a comparison with ALL is the antijoin on `(x op y) IS NOT TRUE`;
+- NOT of a comparison with ALL is a semi join.
+
+So a null on either side decides as the standard's truth tables say.
+The join is made only of a subquery that is pure and cannot raise. One
+that is refused is offered to no other rule and stays nested, read
+once, since the general unnesting of an uncorrelated subquery would
+gain nothing over that.
 
 #### D1066. A DISTINCT by hash under a join is read by batch as the grouping by every column it is
 
-A stream gathered the rows of a grouping that takes filters, so a hash
-join read it by batch and told it its runtime filters (D600). A DISTINCT
-had no such reading. An operand that held one, run alone or in
-parallel, gave a join no batches, and an index join over a DISTINCT gave
-none either, as it needs its left operand's width. The join above then
-ran row by row with every operand of it, and told no filter to any of
-them. The semi join a planner makes of `x IN (SELECT ...)` by probing
-an index from the subquery's distinct rows is such an operand, so the
-join beside it lost the filters D1062 and D1063 give a grouping.
+A stream gathers the rows of a grouping that takes filters, so a hash
+join reads it by batch and tells it its runtime filters (D600). An
+operand that held a DISTINCT with no such reading, run alone or in
+parallel, would give a join no batches. An index join over a DISTINCT
+would give none either, as it needs its left operand's width. The join
+above would then run row by row with every operand of it, and tell no
+filter to any of them. The semi join a planner makes of `x IN (SELECT
+...)`, by probing an index from the subquery's distinct rows, is such
+an operand.
 
-A DISTINCT by hash is now read as the grouping of its rows by every
-column, no set function, which the executor already makes of it
+So a DISTINCT by hash is read as the grouping of its rows by every
+column, with no set function, which the executor makes of it
 (`batch::distinct_grouping`). A join reads it by batch and tells its
 input the filters of any of its columns, run alone
 (`told::grouped_batches`) or in parallel (`parted.rs`). A row the
 filter drops would give a distinct row the join keeps no row of. Its
 rows come in no order the plan relies on, as a grouping's by hash, so a
 join's left operand takes them as they come. A DISTINCT whose input
-comes in order, compared row by row (D550), is read as before.
+comes in order, compared row by row (D550), is read row by row.
+
 #### D1067. An IN list of a computed expression is judged by its set from two constants on, the expression computed once
 
-An `<in predicate>` of constants is bound as an OR of equalities, and an
-OR of eight or more of one column is judged by a set (D31). Of fewer the
+An `<in predicate>` of constants is bound as an OR of equalities
+(`binder/predicates.rs`). The planner reads it as such, as a probe of
+each value of an index or a scan told the list. A filter that judges it
+row by row judges an OR of eight or more equalities of one column
+(`IN_SET_LEAST`) by a set of its values' buckets (`logical/sets.rs`,
+`value::bucket`), made once as the plan is made. A row's value is
+looked for in its bucket, not compared with every value. Of fewer the
 OR stays, as comparing a column with each constant costs no more than
-finding its bucket. Of an expression that is no column the OR stayed
-whatever its length. An OR evaluates every operand (D15), so
-`SUBSTRING(C FROM 1 FOR 2) IN ('13', '31', '23', '29', '30', '18', '17')`
-computed the substring seven times for each row, each a string made and
-dropped.
+finding its bucket.
 
-Such an OR is now judged by its set from two constants on
-(`logical/sets.rs`). The set computes the expression once and compares
-its value with each constant, or finds its bucket of eight or more. The
-count needs no measurement, as one computation is less than two of the
-same. The expression is of columns and constants by deterministic
-functions, arithmetic and casts alone, and the same in every equality,
-function for function and constant for constant. It then has one value
-for a row and raises one error, however often it is computed, so the
+A row's judgment is that of the OR [X3.135-1986 §5.13 GR2, §5.18 GR2].
+It is true if the value equals one of the constants, as SQL compares
+them, a string padded with spaces [§5.11 GR5] and numbers by algebraic
+value [GR4]. Else it is unknown if the value or one of the list is null
+[§5.11 GR2], and else false.
+
+An OR evaluates every operand (D15). So of an expression that is no
+column, as `SUBSTRING(C FROM 1 FOR 2) IN ('13', '31', '23')`, the OR
+would compute the expression once for each constant, each a string made
+and dropped. Such an OR is judged by its set from two constants on. The
+set computes the expression once and compares its value with each
+constant, or finds its bucket where there are eight or more. Two needs
+no measurement, as one computation is less than two of the same.
+
+The expression is of columns and constants by deterministic functions,
+arithmetic and casts alone, and is the same in every equality, function
+for function and constant for constant. It then has one value for a
+row and raises one error, however often it is computed. So the
 condition's value and its error are those of the OR.
 
 #### D1070. A semi join planned to build its left builds it by batch too, its right read by morsels that mark the held rows
 
 The planner builds the left operand of a semi join or an antijoin when
-it has fewer rows than the right (D540). Read by batch, the join built
-its right whatever the plan said. So EXISTS of an order's line items
-held every line item, on the statement's thread, and past the work area
-as rows in a table of the spill area. A join planned to build its left
-now does so by batch (`exec/batch/joined/semi/marked.rs`). The left is
-held as one batch in a join's table (D368), a mark beside each row. The
-right is read once, each of its rows marking the held rows it matches.
-The held rows are then given in their order, those marked, or of an
-antijoin those not. A held row of a null key is in no table, so no row
-marks it, as the join that builds its right finds no match for it.
+it has fewer rows than the right (D540). Built on its right instead,
+EXISTS of an account's payments would hold every payment, on the
+statement's thread, and past the work area as rows in a table of the
+spill area.
+
+So a join planned to build its left does so by batch too
+(`exec/batch/joined/semi/marked.rs`). The left is held as one batch in
+a join's table (D368), a mark beside each row. The right is read once,
+each of its rows marking the held rows it matches. The held rows are
+then given in their order, those marked, or of an antijoin those not. A
+held row of a null key is in no table, so no row marks it, as the join
+that builds its right finds no match for it.
 
 The right operand is told a runtime filter of each key (D369), of an
 antijoin too. A right row whose key no held row has marks none, so
-leaving it out changes no mark. It is told one only of a left of no more
-rows than a filter lists the keys of (D600). The scan then reads little
-but those keys' rows. Of a larger left the filter is a range and a few
-spans. Judging them costs each row read a comparison, and spares it only
-a look into the held rows' table, which costs as little. Measured on the
-EXISTS of line items, the filter of a larger left made the query slower.
+leaving it out changes no mark. A filter of a left of no more rows than
+a filter lists the keys of (D600) tells the scan each key, so it reads
+little but those keys' rows. Of a larger left the filter is a range and
+a Bloom filter. It stays in a core's cache, and spares each row it
+drops a look into the held rows' table, a read from memory once that
+table is past the cache (D1087).
 
-The right operand of such a join is a part run in parallel when it is a
-stream of rows enough (`physical/parallel.rs`), though a serial scan by
-batch serves a reader of rows better (D291). Its morsels' batches mark
-on the threads that read them (`exec/parallel/each.rs`), and no row is
-made of them. A mark is only ever set, and the held rows are read after
-every morsel ended, so the rows given do not depend on the threads. The
-first morsel that fails, in the order of their numbers, is the error
-raised (D15).
+The right operand of such a join is a part run in parallel when it is
+a stream of rows enough (`physical/parallel.rs`), though a serial scan
+by batch serves a reader of rows better (D291). Its morsels' batches
+mark on the threads that read them (`exec/parallel/each.rs`), and no
+row is made of them. A mark is only ever set, and the held rows are
+read after every morsel ended, so the rows given do not depend on the
+threads. The first morsel that fails, in the order of their numbers, is
+the error raised (D15).
 
 A left operand asked for in an order is read, held and given in it. One
 past the work area gives way to the join that builds its right, the
@@ -20918,36 +21033,36 @@ reads it by batch.
 
 #### D1071. A hashed semi join of streams read row by row is made of its batches
 
-An operator that reads its input a row at a time, as a sort of rows not
-held whole does, ran a semi join under it by the row path. Its operands
-were then read a row at a time, of the column store too, each value
-decoded alone, on one thread. A hashed semi join or antijoin of streams
-every table of which reads by batch is now made of its batches whoever
-reads it (`exec/join/semi.rs`), while EXECUTOR.BATCHES is on, and its
-rows made of them. Its operands are read by batch, and by morsels where
-D1070 says so. The rows are the row path's, in the left's order where
-one is asked.
+An operator that reads its input a row at a time, as a sort of rows
+not held whole does, would run a semi join under it by the row path.
+Its operands would then be read a row at a time, of the column store
+too, each value decoded alone, on one thread. So a hashed semi join or
+antijoin of streams every table of which reads by batch is made of its
+batches whoever reads it (`exec/join/semi.rs`), while EXECUTOR.BATCHES
+is on, and its rows are made of them. Its operands are read by batch,
+and by morsels where D1070 says so. The rows are the row path's, in the
+left's order where one is asked.
 
 #### D1072. A join reads a grouping by batch whatever its set functions, and a grouping run in parallel too
 
-A stream gathered a grouping's rows into batches only if the grouping
-took runtime filters, one of COUNT, MIN and MAX (D600). A join over any
-other grouping, as one of SUM, had an operand that gave no batches, so
-the whole join ran a row at a time, its other operand's table read row
-by row and told no filter. A grouping not streamed is now gathered
-whatever its set functions (`exec/batch/told.rs`), and so is a grouping
-that is a part run in parallel, alone or under its HAVING condition
-(D1073), its rows made by the part's threads. A grouping of SUM or AVG
-still takes no filter to its input (D15, D600). A filter told it is
-judged of the batches it gives.
+A join over a grouping that gave no batches would run whole a row at a
+time, its other operand's table read row by row and told no filter. So
+a grouping not streamed is gathered into batches whatever its set
+functions (`exec/batch/told.rs`). So is a grouping that is a part run
+in parallel, alone or under its HAVING condition (D1073), its rows made
+by the part's threads. A grouping of SUM or AVG takes no filter to its
+input unless D1062 proves it raises nothing (D15, D600). A filter told
+it is judged of the batches it gives.
 
 #### D1073. A HAVING condition that cannot raise is judged by its grouping's part
 
-A grouping run in parallel gave every group to the statement's thread,
-which merged the partitions' groups in the order of their first rows
-(D293) and then judged the HAVING condition of each. Of a grouping of
-many groups few of which the condition keeps, that thread did most of
-the work. A filter over a grouping not streamed is now a part with it
+A grouping run in parallel gives every group to the statement's thread,
+which merges the partitions' groups in the order of their first rows
+(D293). If that thread then judged the HAVING condition of each, then
+of a grouping of many groups few of which the condition keeps, it would
+do most of the work.
+
+So a filter over a grouping not streamed is a part with it
 (`physical/parallel.rs`) if its condition cannot raise and a worker can
 evaluate it alone. The thread that finishes a partition's groups judges
 the condition of each (`exec/parallel/grouped.rs`), and only the groups
@@ -20959,245 +21074,257 @@ ANALYZE counts the part by its filter (D378).
 
 #### D1074. A LIKE pattern of no `_` is matched by its pieces, each searched for as a substring
 
-A pattern was matched a specifier at a time, and at each character
-where it failed after a `%` it was begun again one character on. Of a
-pattern as `'%special%requests%'` over long strings that is a comparison
-or more for every character of every string. A pattern of no `_` is now
-split once into its pieces, the strings between its `%`s
-(`value/like/pieces.rs`). A value matches if it begins with the first
-piece, ends with the last past the first, and holds the pieces between
-in order and apart in what lies between the two. Each is looked for by
-the library's substring search from where the piece before it ended,
-and the first place found is taken, which leaves the most to the pieces
-after it. A piece is whole characters, so it is searched for among the
-value's bytes. A pattern with `_` is matched as before. The rows are
-those the standard's rule gives [X3.135-1986 §5.14 GR5], as a test
-compares the two matchers over patterns and values.
+Matched a specifier at a time, a pattern is begun again one character
+on at each character where it fails after a `%`. Of a pattern as
+`'%red%green%'` over long strings that is a comparison or more
+for every character of every string.
+
+So a pattern of no `_` is split once into its pieces, the strings
+between its `%`s (`value/like/pieces.rs`). A value matches if it begins
+with the first piece, ends with the last past the first, and holds the
+pieces between in order and apart in what lies between the two. Each is
+looked for by the library's substring search from where the piece
+before it ended. The first place found is taken, which leaves the most
+to the pieces after it. A piece is whole characters, so it is searched
+for among the value's bytes. A pattern with `_` is matched a specifier
+at a time. The rows are those the standard's rule gives [X3.135-1986
+§5.14 GR5], and a test compares the two matchers over patterns and
+values.
 
 #### D1075. A hashed semi join's or antijoin's probe is a step of its left operand's pipeline
 
-A pipeline run in parallel ended at every join but an inner hash join
-(D292). So a semi join or an antijoin that builds its right, the smaller
-operand, was probed on the statement's thread, and so ran the grouping
-over it. Its probe is now a step of its left operand's pipeline
-(`exec/parallel/pipeline.rs`), as an inner join's is. The right operand
-is built once for every morsel (`exec/batch/joined/shared.rs`). Each
-batch of a morsel keeps the rows a built row matches, or of an antijoin
-those none matches, selected (`exec/batch/joined/semi/step.rs`), and a
-pipeline read a row at a time judges each row so.
+A pipeline run in parallel ends at a join unless the join can be a step
+of it (D292). Were a semi join or an antijoin that builds its right,
+the smaller operand, to end it, it would be probed on the statement's
+thread, and so would the grouping over it.
+
+So its probe is a step of its left operand's pipeline
+(`exec/parallel/pipeline.rs`), as an inner hash join's is. The right
+operand is built once for every morsel
+(`exec/batch/joined/shared.rs`). Each batch of a morsel keeps selected
+the rows a built row matches, or of an antijoin those none matches
+(`exec/batch/joined/semi/step.rs`). A pipeline read a row at a time
+judges each row so.
 
 The first built row that matches decides. A left row of a null key
 matches nothing. A semi join tells its left's scans its keys' runtime
-filters, an antijoin none (D369). The rows a morsel keeps and their
-order are the serial join's, so the part gives the plan's rows in its
-order (D290). A join whose condition beyond its keys a worker cannot
-evaluate alone ends its pipeline as before. One planned to build its
-left is no step. Its right is the part (D1070).
+filters, and an antijoin tells none (D369). The rows a morsel keeps and
+their order are the serial join's, so the part gives the plan's rows in
+its order (D290). A join whose condition beyond its keys a worker
+cannot evaluate alone ends its pipeline. One planned to build its left
+is no step, and its right is the part (D1070).
 
 #### D1076. A LEFT outer join's probe on its keys alone is a step of its left operand's pipeline
 
-A LEFT outer join ended every pipeline (D292), so the join and the
-grouping over it ran on the statement's thread, as the count of each
-customer's orders did. A LEFT join that matches on its keys alone, with
-no condition beyond them and none of an operand's own (D15), is now a
+A LEFT outer join that ended every pipeline (D292) would run, with the
+grouping over it, on the statement's thread, as a count of each
+account's payments does. So a LEFT join that matches on its keys alone,
+with no condition beyond them and none of an operand's own (D15), is a
 step of its left operand's pipeline (`exec/parallel/pipeline.rs`). Its
-right operand is built once for every morsel, and each left row is
-joined with the built rows of its key, or with nulls if none has it
-(`exec/batch/joined/shared/outer.rs`), which depends on no other morsel.
+right operand is built once for every morsel. Each left row is joined
+with the built rows of its key, or with nulls if none has it
+(`exec/batch/joined/shared/outer.rs`), which depends on no other
+morsel.
 
 A morsel gives the rows the serial join gives of its rows, in their
 order, so the part gives the plan's rows in its order (D290). The join
 tells its left no runtime filter, as it gives every left row. Its built
 operand, and that of a semi join that is a step (D1075), is a part run
-in parallel by its rows alone, its morsels gathered by batch into the
-join's table, so a condition of its own, as a LIKE, is judged on the
-part's threads. A LEFT join with a condition beyond its keys, and a
-RIGHT or FULL join, whose unmatched right rows no one morsel knows, end
-their pipelines as before.
+in parallel by its rows alone. Its morsels are gathered by batch into
+the join's table, so a condition of its own, as a LIKE, is judged on
+the part's threads. These end their pipelines:
+
+- a LEFT join with a condition beyond its keys;
+- a RIGHT or FULL join, whose unmatched right rows no one morsel knows.
 
 #### D1077. NOT IN of columns that hold no null is an antijoin hashed on their equality
 
-NOT IN is the antijoin on `(x = y) IS NOT FALSE`, which a null on either
-side satisfies (D541). That condition is no equality of columns, so the
-join was a nested loop, every outer row read against every row of the
-subquery, and an uncorrelated NOT IN made an antijoin (D1065) ran far
-longer than its subquery run once. Of a column of each operand declared
-to hold no null, `x = y` is never unknown, so the condition is `x = y`,
-and the rule that makes the antijoin writes it so
-(`optimizer/unnesting/filled.rs`). The join is then hashed on it, and a
-step of its left operand's pipeline (D1075). A column that may hold a
-null on either side keeps the condition as it was, so NOT IN keeps its
-exact meaning.
+NOT IN is the antijoin on `(x = y) IS NOT FALSE`, which a null on
+either side satisfies (D541). That condition is no equality of
+columns, so the join would be a nested loop, every outer row read
+against every row of the subquery. An uncorrelated NOT IN made an
+antijoin (D1065) would then run far longer than its subquery run once.
+
+Of a column of each operand declared to hold no null, `x = y` is never
+unknown, so the condition is `x = y`. The rule that makes the antijoin
+writes it so (`optimizer/unnesting/filled.rs`). The join is then hashed
+on it, and is a step of its left operand's pipeline (D1075). A column
+that may hold a null on either side keeps the condition as it is, so
+NOT IN keeps its exact meaning.
+
 #### D1080. A hash join's operand read by its morsels is put together by those threads, its table in parts of the hashes' high bits
 
 A hash join probed by a part run in parallel reads an operand that is
-itself a part by its morsels, on the workers (D292, D1051). What
-followed ran on the statement's thread alone while the workers waited.
-The morsels' batches were joined into one batch, a copy of every vector.
-Every key was hashed. The table was made in three passes over the
-hashes, the second a write at random for each row (D368). Each key was
-hashed again for its runtime filter (D369). Of an operand of millions
-of rows this was the longest stretch of the join that one thread ran,
-and a chain of joins ran one such stretch after another.
+itself a part by its morsels, on the workers (D292, D1051). Putting the
+operand together then takes these steps:
 
-Now an operand read by its morsels that holds more rows than a morsel
-is put together by the threads that read it, in four runs of morsels
-(`exec/parallel/build.rs`). A vector of the batch is joined by one
-thread (`Batch::joined_at`), so as many threads copy as the batch has
-vectors. The keys are hashed a run of EXECUTOR.MORSEL_ROWS rows at a
-time, a run to a thread. Each run's rows are then sorted by part. Last
-each part of the table is made by one thread, and each key's runtime
-filter by another beside them.
+- the morsels' batches are joined into one batch, a copy of every
+  vector;
+- every key is hashed;
+- the table is made in three passes over the hashes, the second a write
+  at random for each row (D368);
+- each key's runtime filter is made (D369).
 
-The table is in 64 parts (`exec/table/join/parted.rs`), as many as a
-parallel grouping has partitions (D357). A hashed table's slot is the
-high bits of a hash, so the rows whose hashes share their 6 highest
-bits own a run of slots that no other row is placed in. Each part is
-then a table of its own, with its directory, its rows and their hashes,
-and a probe finds its part by those bits before its slot. A direct
-table (D601) is parted the same way by the high bits of a key's place
-in the span. Whether the keys are dense is known only once every run
-has given its least and greatest key, so such keys are first asked as
-numbers and, if they prove not dense, hashed from those numbers with no
-vector read again. No thread writes what another reads, so nothing is
-placed atomically and the core needs no `unsafe` (R-SAFE-1).
+On one thread, while the workers wait, this would be the longest
+stretch of the join, and a chain of joins would run one such stretch
+after another.
+
+So an operand read by its morsels that holds more rows than a morsel is
+put together by the threads that read it, in four runs of morsels
+(`exec/parallel/build.rs`).
+
+1. A vector of the batch is joined by one thread (`Batch::joined_at`),
+   so as many threads copy as the batch has vectors.
+2. The keys are hashed a run of EXECUTOR.MORSEL_ROWS rows at a time, a
+   run to a thread.
+3. Each run's rows are sorted by part.
+4. Each part of the table is made by one thread, and each key's runtime
+   filter by another beside them.
+
+The table is in 64 parts (`BUILD_PARTS`, `exec/table/join/parted.rs`),
+as many as a parallel grouping has partitions (D357). A hashed table's
+slot is the high bits of a hash. So the rows whose hashes share their 6
+highest bits (`PART_BITS`) own a run of slots that no other row is
+placed in. Each part is then a table of its own, with its directory,
+its rows and their hashes, and a probe finds its part by those bits
+before its slot. A direct table (D601) is parted the same way, by the
+high bits of a key's place in the span. Whether the keys are dense is
+known only once every run has given its least and greatest key. So
+such keys are first asked as numbers and, if they prove not dense,
+hashed from those numbers with no vector read again. No thread writes
+what another reads, so nothing is placed atomically and the core needs
+no `unsafe` (R-SAFE-1).
 
 A run's rows are sorted by part by a counting sort that keeps their
 order, and a part takes the runs in order. So a slot's rows and a key's
-rows are in the order the operand gave them, as in the table one
-thread makes, and a probe finds the same rows in the same order of
-either. The table one thread makes is the same structure of one part.
+rows are in the order the operand gave them, as in the table one thread
+makes, and a probe finds the same rows in the same order of either. The
+table one thread makes is the same structure of one part.
 
-An operand of no more rows than a morsel, a part of degree 1, and an
-operand that is not read by its morsels (D1050) are built by the
-statement's thread as before. The first took one thread's work to
-read, and the others have no threads of their own. No setting turns
-this on or off, as the result is the same and the threads are those
-the part already has.
+These are built by the statement's thread:
+
+- an operand of no more rows than a morsel, which takes one thread's
+  work to read;
+- a part of degree 1, which has no threads of its own;
+- an operand that is not read by its morsels (D1050).
+
+No setting turns this on or off, as the result is the same and the
+threads are those the part already has.
 
 #### D1081. A pipeline run in parallel carries the probing table's unread columns late across a hash join's probe
 
 The serial stream carries the columns of an inner hash join's left
 operand that no operator reads as the places of their rows, through
 the join, and decodes them of the rows the join kept (D361). A pipeline
-run in parallel did so only up to its first probe (D366). At a probe it
-counted every column as read, so a morsel decoded every column the
+run in parallel does so too (D366), across its probes. Were a probe to
+count every column as read, a morsel would decode every column the
 pipeline carries, of every row its filters kept, before the first join
-dropped any. A scan of a large table probing a selective operand so
-decoded, gathered and copied its other columns for rows the join then
-dropped, and again at each join after it.
+dropped any.
 
-Now a probe step counts as read the columns of its keys alone
-(`Deferred::left_of`), as the serial join does, and as dropping rows.
-The other columns of the probing table that no later step reads go
-through each probe as places, which a probe's gather composes with its
-pairs (`Late::gathered`), and are decoded at the pipeline's end of the
-rows every join kept (`morsel_kept`). The built operand's columns are
-held as vectors as before. A column a later filter, projection or
-probe reads is decoded at the scan as before.
+So a probe step counts as read the columns of its keys alone
+(`Deferred::left_of`), as the serial join does, and counts as dropping
+rows. The other columns of the probing table that no later step reads
+go through each probe as places, which a probe's gather composes with
+its pairs (`Late::gathered`). They are decoded at the pipeline's end,
+of the rows every join kept (`morsel_kept`). The built operand's
+columns are held as vectors. A column a later filter, projection or
+probe reads is decoded at the scan.
 
 #### D1082. A grouping by a deterministic expression has no more groups than the columns it reads take values together
 
 The distinct values of a column are counted by its table's statistics,
 found through the nodes that pass columns on (D370). A column that is
-an expression of a projection has no table, so it was counted as one
-value for every row of the plan. A grouping by such a key, as by the
-year of a date or by a sum of two columns, was then estimated at as
-many groups as rows. With that many groups a sort of the rows and a
-streamed grouping costs less than a hashed one (D550), so a grouping of
-millions of joined rows into a few hundred groups was planned as a
-sort of every row, and its hash table would have been sized for a
-group a row.
+an expression of a projection has no table. Counted as one value for
+every row of the plan, a grouping by such a key, as by the year of a
+date or by a sum of two columns, would be estimated at as many groups
+as rows. With that many groups a sort of the rows and a streamed
+grouping costs less than a hashed one (D550). So a grouping of many
+joined rows into a few hundred groups would be planned as a sort of
+every row, and its hash table sized for a group a row.
 
-Now a grouping or DISTINCT counts an expression that is deterministic
+So a grouping or DISTINCT counts an expression that is deterministic
 and changes nothing (`expr_pure`, D1041) by the columns it reads
-(`cardinality/lineage.rs`, `computed_of`, `grouped_distinct`). It is a function of them, so
-it takes at most as many values as they take together: the product of
-their distinct values, and no more than the plan's rows. An expression
-that reads no column takes one value. The bound goes through
-expressions of expressions, to the depth estimates walk (D370). An
-expression that is not deterministic may give a value of its own for
-every row and is counted as before.
+(`cardinality/lineage.rs`, `computed_of`, `grouped_distinct`). It is a
+function of them, so it takes at most as many values as they take
+together. That is the product of their distinct values, and no more
+than the plan's rows. An expression that reads no column takes one
+value. The bound goes through expressions of expressions, to the depth
+estimates walk (D370). An expression that is not deterministic may give
+a value of its own for every row, and is counted as the plan's rows.
 
 The bound is not tight. A year takes far fewer values than its date
-does. It is still the plan's rows or fewer, which is what it was, so no
-estimate of groups grows by it. What the expression does to the values
-is read of its table's sample (D1279).
+does. It is still the plan's rows or fewer, so no estimate of groups
+grows by it. What the expression does to the values is read of its
+table's sample (D1279).
 
-The distinct values a join's equality is estimated by are counted as
-before, an expression's as its plan's rows. Join orders rest on those
-counts, and what bounding them would do to the orders chosen was not
-measured, so the bound is the grouping's alone.
+The distinct values a join's equality is estimated by are not bounded
+so. An expression's are counted as its plan's rows. Join orders rest on
+those counts, and what bounding them would do to the orders chosen is
+not known, so the bound is the grouping's alone.
 
 #### D1083. A parallel probe holds its pairs as row numbers gathered on the kernels, and pairs a key of one column of integers in its units
 
-A morsel's batch probing a shared table (D292) made its pairs as two
-lists of optional places, 16 bytes each, and gathered every vector of
-the joined batch through them one option at a time. The serial join
-holds its pairs as row numbers of 32 bits and gathers integers on the
-vector kernels (D570). Each pair was also compared through
-`keys_equal`, which asks both vectors' kinds again for every pair and
-every key column, and each probing key was made a double and hashed
-even for a direct table, which finds a key by its place alone (D601).
+The serial join holds its pairs as row numbers of 32 bits and gathers
+integers on the vector kernels (D570). A morsel's batch probing a
+shared table (D292) does the same. Its pairs are row numbers too,
+gathered by `Column::gathered_by` on the statement's kernels.
 
-Now the shared table's pairs are row numbers too, gathered by
-`Column::gathered_by` on the statement's kernels. A key of one column
-of integers, of one scale in the batch and in the built operand, on
-which a null matches nothing, is paired in its units
+A key of one column of integers, of one scale in the batch and in the
+built operand, on which a null matches nothing, is paired in its units
 (`exec/batch/joined/shared/paired.rs`). Equal units of one scale are
 equal numbers, so a probing row's units are compared with a built
-row's as they stand. Of a direct table of whole numbers a probing row
-finds its key's rows by its units less the least key
-(`JoinTable::rows_of`), with no double made and no hash. Every row at a
-place holds that key, so nothing is compared. A null probing row pairs
-with none.
+row's as they stand. There is no call of `keys_equal`, which asks both
+vectors' kinds again for every pair and every key column, and no
+probing key made a double and hashed. Of a direct table of whole
+numbers, a probing row finds its key's rows by its units less the least
+key (`JoinTable::rows_of`), with no double made and no hash. Every row
+at a place holds that key, so nothing is compared. A null probing row
+pairs with none.
 
-Every other key is paired as before: keys of several columns, of
-texts, of integers of scales apart, which match when rescaled, and a
-key whose nulls match. The pairs, and their order, are the same of
-either.
+Every other key is paired through `keys_equal`. That is a key of
+several columns, of texts, or of integers of scales apart, which match
+when rescaled, and a key whose nulls match. The pairs, and their order,
+are the same either way.
 
 #### D1084. Integers known as runs are judged by walking their runs and the rows asked of together
 
-A column store's scan and a filter judge a conjunct of integers known as
-runs once a run (D31, D360). Each judgment made the list of every row
-asked of first, even of all of a run's rows, then found each run's rows
-in it by a binary search, and gave the rows kept one at a time. A key
-of a fact table read in its order, as an order's number in its lines,
-is runs of a few rows each. A join's runtime filter tells its scan the
-key's least and greatest built values (D600), so every row of such a
-key was judged that way, and the judging took more of a query than the
-probe did.
+A column store's scan and a filter judge a conjunct of integers known
+as runs once a run (D31, D360). A key of a fact table read in its
+order, as an account's number in its payments, is runs of a few rows each.
+A join's runtime filter tells its scan the key's least and greatest
+built values (D600), so every row of such a key is judged that way.
+Making the list of every row asked of first, then finding each run's
+rows in it by a binary search, would cost more than the probe.
 
-Now the runs and the rows asked of are walked together, both ascending
+So the runs and the rows asked of are walked together, both ascending
 (`storage/batch/runs.rs`). Each run is met once and each row once. No
 list of every row is made when all are asked of, since a kept run is
-given on as the span of its places. A run that holds no row asked of
-is not judged. The rows kept, and their order, are what judging each
-row gives. A comparison of integers known as runs is still judged once
-a run, not by the kernel over every row, which was measured the slower
-of the two.
+given on as the span of its places. A run that holds no row asked of is
+not judged. The rows kept, and their order, are what judging each row
+gives. A comparison of integers known as runs is judged once a run, not
+by the kernel over every row, which is the slower of the two.
 
 #### D1086. An equality of an expression of each operand's columns is a hash join on the keys computed once a row
 
 A hash join's keys are columns (D35). A condition equating sort keys of
-a collation of a column of each operand had them made columns of its
-operands, computed by a projection under the join, which another takes
-away above it (D60). Any other equality of expressions, as
-`Q.K = X.TAG + X.K`, found no key, and the join was a nested loop that
-computed both sides for every pair, even at degree 1.
+a collation of a column of each operand has them made columns of its
+operands. They are computed by a projection under the join, which
+another takes away above it (D60). The same is done of any equality,
+or IS NOT DISTINCT FROM, of an expression of the left operand's
+columns alone with one of the right's alone, as `Q.K = X.TAG + X.K`
+(`physical/collated.rs`). Both being columns alone, the join keys them
+as they are. Without a key, the join would be a nested loop that
+computes both sides for every pair.
 
-Now any equality, or IS NOT DISTINCT FROM, of an expression of the left
-operand's columns alone with one of the right's alone is lifted so
-(`physical/collated.rs`), unless both are columns alone, which the join
-keys as they are. Each key is computed once a row of its operand, the
-join is planned as any, by either store and in parallel, and its rows
-are the nested loop's. A null key matches none, or a null if the
-condition is IS NOT DISTINCT FROM. An expression lifted is
-deterministic and holds no subquery, so a row's key is the value the
-condition compares of it with every row of the other operand. A
-condition that can raise an exception condition by its columns'
-declared types is not hashed at all (D776), so computing the key of a
+Each key is computed once a row of its operand. The join is planned as
+any, by either store and in parallel, and its rows are the nested
+loop's. A null key matches none, or a null if the condition is IS NOT
+DISTINCT FROM. An expression lifted is deterministic and holds no
+subquery. So a row's key is the value the condition compares of it
+with every row of the other operand.
+
+A condition that can raise an exception condition by its columns'
+declared types is not hashed at all (D776). So computing the key of a
 row that no pair holds raises nothing the nested loop would not. An
 outer join keeps such a condition whole too, as its keys would be
 computed of every row of an operand even when the other has none.
@@ -21207,37 +21334,37 @@ computed of every row of an operand even when the other has none.
 A probe of a hash join's table reads one word of its directory at a
 random place for every probing row. A table past the last level of
 cache makes that read a trip to memory, and most of a probe's time
-waits on it, even for the rows no built row matches. Laying out the
-table another way (located a batch at a time, a slot of one row
-holding its row and key) left that read where it was and gained
-nothing when measured.
+waits on it, even for the rows no built row matches. Another layout of
+the table, located a batch at a time or a slot of one row holding its
+row and key, leaves that read where it is.
 
 A parallel build of one key sums its keys in a Bloom filter as it is
-built (D1080). A probe of such a table (`batch/joined/shared/probing.rs`)
-now first asks that filter of its batch's hashes, on the kernels, and
-reads the directory only at the places it passes. The filter takes a
-byte a key and stays in a core's cache, so a probing row of no match
-costs a read from cache instead of one from memory. A table that fits
-in a thread's share of the last level, 4 MiB (36 MiB shared by 8
-threads on the reference machine, rounded down), is not screened, as
-its directory read is a cache read already. The filter judges itself
-as a runtime filter does (D369). After its first batches, if it kept
-most rows, it stops being asked. The pairs a probe gives are those it
-gives unscreened, as the filter keeps every row whose key the table
-may hold, and a LEFT join's row it drops is paired with nulls as one
-that matched no built row.
+built (D1080). So a probe of such a table
+(`batch/joined/shared/probing.rs`) first asks that filter of its
+batch's hashes, on the kernels, and reads the directory only at the
+places it passes. The filter takes a byte a key and stays in a core's
+cache. So a probing row of no match costs a read from cache in place of
+one from memory.
+
+A table that fits in a thread's share of the last level of cache is not
+screened, as its directory read is a cache read already. That share is
+taken as 4 MiB (`SCREENED_BYTES`), the last level of a processor of
+several cores divided among its threads. The filter judges itself as a
+runtime filter does (D369). After its first batches, if it kept most
+rows, it stops being asked. The pairs a probe gives are those it gives
+unscreened, as the filter keeps every row whose key the table may hold.
+A LEFT join's row it drops is paired with nulls, as one that matched no
+built row.
 
 The kernels screen hashes by the filter's blocks with one vector of
-blocks at a time on x86 (`simd/src/x86/bloom.rs`), with AVX2 or
-AVX-512 as the machine has, and the portable code elsewhere; a hash
-passes the same filter on every kernel.
+blocks at a time on x86 (`simd/src/x86/bloom.rs`), with AVX2 or AVX-512
+as the machine has, and by the portable code elsewhere. A hash passes
+the same filter on every kernel.
 
-A semi join that builds its left (D1070) gave its right's scan no
-runtime filter when it held more keys than a filter lists, on the
-reasoning that the scan's comparison costs as much as the probe it
-spares. Past the cache that probe is a read from memory, so it now
-tells the scan its filter of a range and a Bloom filter whatever the
-number of its keys.
+A semi join that builds its left (D1070) tells its right's scan a
+filter of a range and a Bloom filter whatever the number of its keys.
+Past the cache the probe that filter spares is a read from memory,
+which costs more than the scan's comparison.
 
 ### Planning statistics
 
@@ -21245,29 +21372,33 @@ number of its keys.
 
 The maintenance thread gathers a table's statistics whenever they are
 due (D35), so they may appear between two readings of one statement.
-One planning's estimator asked each table's once (D370), but other
-steps of the same statement asked the state afresh. The optimizer's
-rule that groups an outer join's right operand first (D1112) made an
-estimator for each of the three estimates it weighs. The marking of
-parallel parts asked whether a grouping's columns are counted (D355),
-predicate transfer asked the distinct values of each step's column
-(D667), and a prepared statement's plan learned recorded which of its
-tables had statistics only after it was planned (D839). A table
-gathered in between was weighed with statistics by one step and without
-by another, and a plan made with the defaults was kept as if made with
-the statistics, so it was not learned again once they were known.
+Several steps of planning read them:
 
-Each statement now plans through one snapshot
-(`physical/cardinality/seen.rs`). It asks a table's statistics and rows,
-and an index's distinct keys, the first time a step wants them and keeps
-them for every step after. The optimizer's rules read them through their
-context, and the physical planner's estimator, the marking of parallel
-parts, predicate transfer and the measure of a plan learned read them
-too. An execution of a prepared statement that plans with its values and
-with its slots plans both through one snapshot, so the two plans it
-compares are made of one state, and the plan it keeps is measured from
-what they saw. Statistics gathered after the snapshot asked are seen by
-the statement's next planning, and a plan kept without them is learned
+- the estimator (D370);
+- the optimizer's rule that groups an outer join's right operand first
+  (D1112), which weighs three estimates;
+- the marking of parallel parts, which asks whether a grouping's
+  columns are counted (D355);
+- predicate transfer, which asks the distinct values of each step's
+  column (D667);
+- the measure of a prepared statement's plan learned, which records
+  which of its tables had statistics (D839).
+
+Were each to ask the state afresh, a table gathered in between would be
+weighed with statistics by one step and without by another. A plan made
+with the defaults would be kept as if made with the statistics, and so
+not learned again once they were known.
+
+So each statement plans through one snapshot
+(`physical/cardinality/seen.rs`). It asks a table's statistics and
+rows, and an index's distinct keys, the first time a step wants them,
+and keeps them for every step after. The optimizer's rules read them
+through their context, and every step above reads them too. An
+execution of a prepared statement that plans with its values and with
+its slots plans both through one snapshot. So the two plans it compares
+are made of one state, and the plan it keeps is measured from what they
+saw. Statistics gathered after the snapshot asked are seen by the
+statement's next planning, and a plan kept without them is learned
 again then (D839). A subquery planned as the statement runs plans
 through a snapshot of its own.
 
@@ -21275,338 +21406,320 @@ through a snapshot of its own.
 
 #### D1090. A group's header is held by its entry of the directory and read with no lock of the cache, whose bound is a share of the memory budget
 
-The headers of frozen row groups were held in one map behind one mutex,
-ordered by when each was last read (D31). Every read of a header held
-took the mutex and moved the header in an ordered tree, so the scans of
-a parallel query, a group each, met on it once a group. Its bound was
-16 MiB whatever the database's memory. A header of a table of sixteen
-columns takes about 180 KiB, so the cache held some ninety of the 915
-groups of a table of sixty million rows. A scan of the table then read
-and parsed every header again on every query, and a join that fetched
-rows by id from groups all over the table parsed a header for most of
-its fetches.
+The headers of frozen row groups are cached (D31). One map behind one
+mutex, ordered by when each header was last read, would have every read
+of a header take the mutex and move the header in an ordered tree. The
+scans of a parallel query, a group each, would meet on it once a group.
+And a bound too small for a large table would have a scan read and
+parse every header again on every query, and a join that fetches rows
+by id from groups all over the table parse a header for most of its
+fetches.
 
-A header held is now kept in a slot of its group's entry of the
-directory. A read of it takes the slot's own lock shared and looks
-nothing up, so readers of different groups share no word. The cache
-keeps the bytes and a queue of the headers in the order they were put.
-When it must give one up it takes the first of the queue, but passes
-over once each header read since it was last passed over, so the
-headers read lately stay. The order is no longer exactly by last read,
-which cost the shared ordered tree.
+So a header held is kept in a slot of its group's entry of the
+directory (`engine/columns/cache.rs`). A read of it takes the slot's own
+lock shared and looks nothing up, so readers of different groups share
+no word. The cache keeps the bytes and a queue of the headers in the
+order they were put. When it must give one up it takes the first of the
+queue, but passes over once each header read since it was last passed
+over, so the headers read lately stay. The order is not exactly by last
+read, which would cost the shared ordered tree.
 
 COLUMNSTORE.HEADER_CACHE_BYTES is -1 by default, which bounds the cache
-at a 64th of MEMORY.BUDGET_BYTES. That is the share the old 16 MiB was
-of the default budget of 1 GiB, so a database of the default settings
-holds what it held, and one given more memory holds the headers of as
-much more data. A value of 0 or more is the bound in bytes as before.
-What the cache holds is still reserved of the budget (D38).
+at a 64th of MEMORY.BUDGET_BYTES (`BUDGET_SHARE`). That is 16 MiB of the
+default budget of 1 GiB (`HEADER_CACHE_BYTES`), and a database given
+more memory holds the headers of as much more data. A value of 0 or
+more is the bound in bytes. What the cache holds is reserved of the
+budget (D38).
 
-#### D1091. A frozen row read by its id reads the one chunk of each column asked for, and is priced as measured
+#### D1091. A frozen row read by its id reads the one chunk of each column asked for
 
-A read of a frozen row by its id found the chunk of each column by
-looking at the column's chunks one after another, made a row of the
-table's width for a read of a few listed columns, and listed every
-column's place for each read. It now finds the chunk by halving, as a
-column's chunks are in the order of their rows, and a read of listed
-columns appends their values alone (`TableStorage::get_listed`, D862).
-
-The planner priced a frozen fetch a tenth more than a fetch of the
-tree's, a figure never measured. `bench/fetch.rs` now reads the same
-table from the tree and from two groups of the column store with every
-header held. FROZEN_FETCH is set from its case of four columns read by
-scattered ids against the tree's case of scattered ids, as a join or an
-index scan fetches a few columns, each a page of its own
-(`engine/rows/frozen.rs`). A fetch of one column costs less than that,
-and one of every column more.
+A read of a frozen row by its id finds the chunk of each column by
+halving, as a column's chunks are in the order of their rows. A read of
+listed columns appends their values alone (`TableStorage::get_listed`,
+D862), with no row of the table's width made and no list of every
+column's place. How the planner prices such a fetch is D1097's.
 
 #### D1092. A table opened gathers its first statistics on the thread of the plan that asks, and a sampled pass costs its sample
 
-A table opened has no statistics, and they were left to the maintenance
-thread once a plan had asked for them (D35, D473). The first plans
-after a start were therefore made without them, on the fixed
-selectivities. A grouping of a table of sixty million rows was planned
-as a sort and a streamed grouping on one thread, where the plan made
-with statistics groups it in parts, and joins planned so were worse.
+A table opened with no statistics saved (D1093) has none. Were they
+left to the maintenance thread once a plan had asked for them (D35,
+D473), the first plans after a start would be made without them, on the
+fixed selectivities. A grouping of a large table would be planned as a
+sort and a streamed grouping on one thread, where the plan made with
+statistics groups it in parts, and joins planned so would be worse.
 
-The plan that first asks for the statistics of a table opened now
-gathers them itself, and plans asking meanwhile wait for that pass, so
+So the plan that first asks for the statistics of a table opened
+gathers them itself, and plans asking meanwhile wait for that pass. So
 it is made once and no plan is made without them. The pass is bounded
 whatever the table holds, as a table of more than twice the sample's
 rows is sampled (D31). If it fails, the statistics are due for the
-maintenance thread as before. A table made in this run, and every later
-pass, are as they were, so D473 still keeps a table no plan reads from
-being gathered.
+maintenance thread. A table made in this run, and every later pass, are
+gathered by the maintenance thread, so D473 keeps a table no plan reads
+from being gathered.
 
-For the bound to hold of the column store a sampled pass had to cost
-its sample. It read the header of every group and listed and hashed
-every row id of every group to find those sampled. It now takes the
-runs of row ids chosen, passes over a group none of them lies in with
-its header unread, and of a group whose rows are every id of its range
-in order reckons a run's places from its ids
+For the bound to hold of the column store a sampled pass must cost its
+sample, not read the header of every group or list and hash every row
+id. So it takes the runs of row ids chosen, passes over a group none of
+them lies in with its header unread, and of a group whose rows are
+every id of its range in order reckons a run's places from its ids
 (`engine/rows/frozen/sampled.rs`).
 
 #### D1093. A table's statistics are saved with its pages at each checkpoint, sealed as its rows are, and are a table opened's from the first
 
-A table's statistics were kept in memory alone, so a database opened
-had none, and the first plan of each table read a sample of it before
-it could be made (D1092). A server started therefore paid a pass of
-every table its first statements named, and what a pass had learned of
-a column growing with insertion (D381) was lost at each start.
+Statistics kept in memory alone would be lost at each start. The first
+plan of each table would then read a sample of it before it could be
+made (D1092), and what a pass learned of a column growing with
+insertion (D381) would be lost.
 
-The row store now saves them. A table's meta page names a page of its
+So the row store saves them. A table's meta page names a page of its
 own for them, of any length, written at the checkpoint after each pass
 that gathered them (`engine/rows/stats/saved.rs`), and read as the
-table is opened. It holds every number the pass found, and each value,
-a bound, a histogram's bound, a common value or a sampled row's, as a
-record of the table's own format (`engine/rows/stats/image.rs`), so
-nothing new describes a value. A table opened with statistics saved
-plans by them at once and makes no first pass. The rows it holds more
-or fewer than they found count as changes since, so a table that
-changed much after its last pass is due as it would have been. A table
-with none saved gathers its first as D1092 says. An index's count of
-its keys was already kept, with its locator (D35).
+table is opened. It holds every number the pass found, and each value
+as a record of the table's own format (`engine/rows/stats/image.rs`).
+Those values are a bound, a histogram's bound, a common value or a
+sampled row's, so nothing new describes a value. A table opened with
+statistics saved plans by them at once and makes no first pass. The
+rows it holds more or fewer than they found count as changes since. So
+a table that changed much after its last pass is due as it would have
+been. A table with none saved gathers its first as D1092 says. An
+index's count of its keys is kept with its locator (D35).
 
 The page holds a sample of the table's rows, so it follows the table's
-protections. It is sealed by the table's encodings (D30, D48), its
-page number the context, with a bit of its own, and passes through
-the file's encodings as every page does. Statistics that cannot be
-sealed, their encodings not registered, are saved empty. The page is
-freed with the table's other pages when the table is dropped, and a
-table truncated is a new table with no such page.
+protections. It is sealed by the table's encodings (D30, D48), its page
+number the context, with a bit of its own, and passes through the
+file's encodings as every page does. Statistics that cannot be sealed,
+their encodings not registered, are saved empty. The page is freed with
+the table's other pages when the table is dropped, and a table
+truncated is a new table with no such page.
 
-Statistics are advice, so no failure of them fails a table. A page
-that is empty, that cannot be opened, or that is not what was saved is
-read as no statistics, and the table gathers them again.
+Statistics are advice, so no failure of them fails a table. A page that
+is empty, that cannot be opened, or that is not what was saved is read
+as no statistics, and the table gathers them again.
 
-The meta page gains one word, the statistics page. A meta page written
-before, which ends at the large objects' tree, is read as naming none,
-so a database written before this decision opens as it is and has its
-statistics saved at its next checkpoint. A build from before this
-decision refuses a meta page of the new length as not a table's of its
-format (SQLCODE -916), and does not misread it. Formats stay 1.
+The statistics page is one word of the meta page. A meta page that ends
+at the large objects' tree is read as naming none, and has its
+statistics saved at its next checkpoint. A build that knows only that
+shorter meta page refuses the longer one as not a table's of its format
+(SQLCODE -916), and does not misread it. Formats stay 1.
 
 #### D1094. A chunk whose page passed through no encoding is read in the pool by each run, and is not copied out of it
 
-A scan opened each chunk once for all its runs (D352) by copying the
+A scan opens each chunk once for all its runs (D352). Copying the
 chunk's bytes out of the buffer pool into a buffer of its own, since
-the page was not held between runs. On a scan of a few narrow columns
-that copy was the largest cost after decoding, a page copied for every
-page decoded.
+the page is not held between runs, would copy a page for every page
+decoded.
 
-A chunk whose page passed through no encoding is now read where it
-lies. What D352 keeps of a chunk, its table of symbols and its
-dictionary's entries, is still made once and kept. Its bytes are not.
-Each run finds the page in the pool again, holds it while it decodes
-its rows of it, and lets it go (`engine/columns/prepared.rs`). Finding
-a page the pool holds is a hash and a latch, which costs less
-than copying the page, and a run of a vector of rows touches a chunk
-once or twice. A group's pages are not written again while a reader
-holds the group, and a run never reads a second page while it holds
-one, so the page is held for one decode and by nothing that waits.
+So a chunk whose page passed through no encoding is read where it lies.
+What D352 keeps of a chunk, its table of symbols and its dictionary's
+entries, is made once and kept. Its bytes are not. Each run finds the
+page in the pool again, holds it while it decodes its rows of it, and
+lets it go (`engine/columns/prepared.rs`). Finding a page the pool
+holds is a hash and a latch, which costs less than copying the page,
+and a run of a vector of rows touches a chunk once or twice. A group's
+pages are not written again while a reader holds the group, and a run
+never reads a second page while it holds one. So the page is held for
+one decode and by nothing that waits.
 
-A chunk whose page its table's encodings open is read as before, its
-opened bytes kept for its runs, as opening it once is what D352 saves.
-Which a page is is known as it is read, page by page, so a table whose
-encodings changed reads each page as it was written. No format
-changes.
+A chunk whose page its table's encodings open has its opened bytes kept
+for its runs, as opening it once is what D352 saves. Which a page is is
+known as it is read, page by page, so a table whose encodings changed
+reads each page as it was written. No format changes.
 
 #### D1097. A fetch of a frozen row is priced by the number of columns it reads
 
-The planner priced a fetch of a frozen row as one of four columns
-(D1091), whatever it read. A frozen row read by its id reads one chunk
-of each column asked for, each on a page of its own, so a fetch of one
-column costs less than a fetch of the tree's row and one of every
-column of a wide table more. One figure could not be
-right for both, and a join that fetched one column of a frozen table
-was priced as if it read four.
+A frozen row read by its id reads one chunk of each column asked for,
+each on a page of its own (D1091). So a fetch of one column costs less
+than a fetch of the tree's row, and one of every column of a wide table
+costs more. One figure could not be right for both.
 
-`TableStorage::fetch_cost` is now given the number of columns read,
-and every planner's and executor's caller passes the columns its plan
-reads. A frozen row costs `FROZEN_FETCH` to find its group and place
+So `TableStorage::fetch_cost` is given the number of columns read, and
+every planner's and executor's caller passes the columns its plan
+reads. A frozen row costs `FROZEN_FETCH` to find its group and place,
 and `FROZEN_FETCH_COLUMN` for each column read, against a fetch of the
 tree's row costing 1 (`engine/rows/frozen.rs`). The two are the line
-through the cases of `bench/fetch.rs` that read one and four columns of
-a frozen table by scattered ids, against its case of the tree's row
+through the cases of `bench/fetch.rs` that read one and four columns
+of a frozen table by scattered ids, against its case of the tree's row
 read by scattered ids. Its cases of eight and of all seventeen columns
 lie near that line, the seventeen, wide texts among them, a little
-above it, so a column's cost is taken as one whatever its type. A
-table whose rows are
-in its tree reads them whole, and its fetch costs the same whatever is
-read. So does that of an engine that does not keep its columns apart,
-the default.
+above it. So a column's cost is taken as one whatever its type.
+
+A table whose rows are in its tree reads them whole, and its fetch
+costs the same whatever is read. So does that of an engine that does
+not keep its columns apart, the default.
 
 #### D1098. A join hashes a vector of integers of scale 0 by a loop with no branch, the kernels' hash of words, as their buckets hash
 
-A join hashed each integer of a key's vector one at a time (D368). It
-checked the row for a null, widened the units to 128 bits, looked up the
-power of 10 of the scale, made the nearest `f64` by `MAGIC` and divided
-it by that power, then hashed the bits as a word. A profile of TPC-H's
-ninth query put about a twelfth of its cycles on hashing keys, almost
-all of them integers of scale 0.
+Hashed one at a time as its bucket is (D368), each integer of a key's
+vector would be checked for a null, widened to 128 bits, given the
+power of 10 of its scale, made the nearest `f64` by `MAGIC` and divided
+by that power, and then hashed as a word. Integers of scale 0 are the
+common key.
 
-A vector of scale 0 is now hashed in two loops with no branch
-(`table/join/keys.rs`, `integers_hashed`). The first makes each row's
-`f64` by `MAGIC`, which is exact below 2^51 in magnitude and is the
-nearest `f64` the bucket gives, and notes whether any row is that wide.
-The second hashes the bits as words on the statement's kernels
-(`Kernels::hash_i64`), the XXH3-64 of 8 bytes that `Seed::word` gives,
-seeded alike (`Seed::word_seed`). Without kernels it hashes each by
-`Seed::word`, and for a direct table (D601) it gives the bits. A null is
-then given a null's hash and marked a miss unless nulls match
-(`nulls_marked`). A vector holding a value of 2^51 or more is hashed as
-before, as is one of another scale.
+So a vector of scale 0 is hashed in two loops with no branch
+(`table/join/keys.rs`, `integers_hashed`).
 
-Every hash is the one the bucket gives, so a table built one way and
+1. The first makes each row's `f64` by `MAGIC`, which is exact below
+   2^51 in magnitude and is the nearest `f64` the bucket gives. It
+   notes whether any row is that wide.
+2. The second hashes the bits as words on the statement's kernels
+   (`Kernels::hash_i64`), the XXH3-64 of 8 bytes that `Seed::word`
+   gives, seeded alike (`Seed::word_seed`). Without kernels it hashes
+   each by `Seed::word`, and for a direct table (D601) it gives the
+   bits.
+
+A null is then given a null's hash and marked a miss unless nulls match
+(`nulls_marked`). A vector holding a value of 2^51 or more is hashed one
+value at a time, as is one of another scale.
+
+Every hash is the one the bucket gives. So a table built one way and
 probed the other, a runtime filter and a Bloom filter (D369, D1087) all
 agree. A key of integers need not be one on both sides. The probe and
 build of a shared table pass the statement's kernels. Every other
 hashing passes none and takes the loop of words.
 
-#### D1099. A join keeps a vector of texts as codes of a dictionary: a built operand's parts of one, and a built operand's texts of no more rows than a batch
+#### D1099. A join keeps a vector of texts as codes of a dictionary, a built operand's parts of one, and a built operand's texts of no more rows than a batch
 
-A join gathered a vector of texts at its pairs by reading each row's
-text and copying it. It put the parts of its built operand together the
-same way, so a store's dictionary codes became texts at the first join.
-Every join above then read a row's end and its bytes at random from a
-vector that could hold millions of rows. A profile of TPC-H's ninth
-query put about a sixth of its last-level cache misses on those reads.
-They gathered a nation's name, of 25 values, from a built operand of
-three million rows.
+Gathered as texts at its pairs, a vector of texts would have each
+row's text read and copied, and a store's dictionary codes would become
+texts at the first join. Every join above would then read a row's end
+and its bytes at random from a vector that could hold millions of rows.
+A small dictionary, as a country's name, gathered from a large built
+operand is the common case.
 
-A vector of texts of a dictionary now keeps it (`storage/batch/coded.rs`).
-The parts of a built operand whose vectors are codes of one dictionary,
-the same entries for all, make a vector of their codes (`of_codes`), and
-parts of two dictionaries or of texts are put together as texts as
-before. A built operand of no more rows than a batch holds, 2,048, makes
-each vector of texts that is not coded a dictionary once as the table is
-made, each row an entry (`dictionaries`). A join gathers that
-vector as codes of it, a built row's code its row, a pick of none, past
-the end or of a null a null (`Column::gathered_coded`). Both the probe of
-a held operand (`batch/joined/pairs.rs`) and a shared table's
+So a vector of texts of a dictionary keeps it
+(`storage/batch/coded.rs`). The parts of a built operand whose vectors
+are codes of one dictionary, the same entries for all, make a vector of
+their codes (`of_codes`). Parts of two dictionaries or of texts are put
+together as texts. A built operand of no more rows than a batch holds,
+2,048 (`BATCH_ROWS`), makes each vector of texts that is not coded a
+dictionary once as the table is made, each row an entry
+(`dictionaries`). A join gathers that vector as codes of it, a built
+row's code its row (`Column::gathered_coded`). A pick of none, past the
+end or of a null is a null. Both the probe of a held operand
+(`batch/joined/pairs.rs`) and a shared table's
 (`batch/joined/shared.rs`) do so. A join above gathers four bytes a row
 of it, and puts its parts together as codes.
 
-Coded vectors were already given by a store's scan, and every reader of a
+Coded vectors are given by a store's scan too, and every reader of a
 batch's vectors reads them. Conditions, hashes, comparisons, groupings
 and sorts take each entry once, and none takes two codes for unequal
-texts. So entries that repeat a text, as a built operand's rows may, are
-read as a store's are, and a grouping by a name finds one group for each
-text (D1161).
+texts. So entries that repeat a text, as a built operand's rows may,
+are read as a store's are, and a grouping by a name finds one group for
+each text (D1161).
 
 The bound is derived from the batch, not tuned. A reader of codes takes
 each entry once per batch, so entries no more than a batch's rows cost
-it no more than reading the batch's rows as texts would. A batch of codes
-is charged its entries as well as its codes, so entries no more than a
-full batch of the same texts keep the charge at that batch's plus four
-bytes a row. The dictionary a table makes is a copy of at most a batch of
-its texts, charged to no grant.
+it no more than reading the batch's rows as texts would. A batch of
+codes is charged its entries as well as its codes. So entries no more
+than a full batch of the same texts keep the charge at that batch's
+plus four bytes a row. The dictionary a table makes is a copy of at
+most a batch of its texts, charged to no grant.
 
-A built operand of a row more is gathered as texts, as it was before, so
-past the bound a join costs what it did and never more. The step at the
-bound is the gain, not a loss.
+A built operand of a row more is gathered as texts. So past the bound
+a join costs what gathering texts costs and never more.
 
 #### D1100. A group's shadow bits are trusted only once the entries the tree held as it was published are marked
 
-A group is put in the directory first, and the entries the tree holds in
-its range of row ids are marked in its shadow bits after, so that a
+A group is put in the directory first, and the entries the tree holds
+in its range of row ids are marked in its shadow bits after. So a
 writer either finds the group or is found by the mark (D510). Between
-the two a reader could take the group with no bit set, and a scan by
-batch then read nothing of the tree over the group's range, and left
+the two a reader could take the group with no bit set. A scan by batch
+would then read nothing of the tree over the group's range, and leave
 that range out of the tree's rows it reads last
-(`engine/rows/frozen/batches.rs`). It missed every row of the range the
-group does not hold. A freeze leaves such rows out when their commit is
-not yet stamped on their entries as it reads them (D440), which a commit
-does a leaf at a time, so a freeze racing a commit made a group whose
-range held some of the commit's rows in the tree alone. The scan also
-read the frozen value of a row updated, and the row of one deleted, just
-before the group was published. A count read this way was of no state
-ever committed.
+(`engine/rows/frozen/batches.rs`). It would miss every row of the range
+the group does not hold.
 
-A group's bits are now settled only when its mark has read the tree
+Such rows exist. A freeze leaves rows out when their commit is not yet
+stamped on their entries as it reads them (D440), which a commit does a
+leaf at a time. So a freeze racing a commit makes a group whose range
+holds some of the commit's rows in the tree alone. The scan would also
+read the frozen value of a row updated, and the row of one deleted,
+just before the group was published. A count read so would be of no
+state ever committed.
+
+So a group's bits are settled only when its mark has read the tree
 (`engine/rows/frozen/shadow_bits.rs`). Until then every bit is taken as
-set, so a scan reads the tree over the group's range whole, as it did
-before there were bits, and a group is not said to have no bit. A reader
-reads that the bits are settled before it reads any of them, so the bits
-it trusts hold every mark made by then. A table opened settles its
-groups' bits once it has marked them. Publishing is two steps, the group
-put in the directory and its bits marked (`engine/rows/frozen/freeze.rs`),
-so a test reads between them.
+set. A scan then reads the tree over the group's range whole, as a
+group with no bits would have it read, and a group is not said to have
+no bit. A reader reads that the bits are settled before it reads any of
+them, so the bits it trusts hold every mark made by then. A table
+opened settles its groups' bits once it has marked them. Publishing is
+two steps, the group put in the directory and its bits marked
+(`engine/rows/frozen/freeze.rs`), so a test reads between them.
 
-Rejected was marking the bits before the group is in the directory,
-which misses the writer that writes between the mark and the directory.
-Rejected too was holding the directory's lock while the tree is read,
-which would stop every reader and writer of the table for as long as the
-mark takes. A scan in row id order, a morsel's by row and a scan in the
+Two other ways are rejected. Marking the bits before the group is in
+the directory misses the writer that writes between the mark and the
+directory. Holding the directory's lock while the tree is read would
+stop every reader and writer of the table for as long as the mark
+takes. A scan in row id order, a morsel's by row and a scan in the
 groups' order merge the tree's entries with the groups' rows by row id
-and never read the bits, so they were not at fault.
+and never read the bits, so they need none of this.
 
 #### D1110. A grouping run in parallel merges each morsel's groups a column at a time, into tables made with room
 
 A grouping run in parallel groups each morsel in a table of its own and
-merges the morsels' groups by partition (D293, D356). Each group was
-merged alone. Its key was read as a cell and compared and appended by
-its kind, and each set function's state was merged by its kind, group
-after group. Each morsel's table and each partition's grew a vector a
-group at a time, and a morsel's groups were split among the partitions
-into a vector a partition. Of a grouping of many groups, as one by an
-order's key over its line items, the merge and the allocator took more
-time than grouping the rows did.
+merges the morsels' groups by partition (D293, D356). Merged group by
+group, each key would be read as a cell and compared and appended by
+its kind, and each set function's state merged by its kind. Of a
+grouping of many groups, as one by an account's key over its payments,
+the merge and the allocator would take more time than grouping the rows
+does.
 
-A partition now merges a morsel's groups a column at a time
+So a partition merges a morsel's groups a column at a time
 (`exec/table/made.rs`). Each group is looked up by the hash it came
 with. A morsel's groups are of distinct keys, so those not found are
-all new, and they are appended lane by lane, integers in one loop, and
-then placed. Each set function's states are then merged in one loop,
-the kind of the two columns and their scale compared once
+all new. They are appended lane by lane, integers in one loop, and then
+placed. Each set function's states are then merged in one loop, the
+kind of the two columns and their scale compared once
 (`exec/table/states/typed/merged.rs`). Columns of different kinds, and
-accumulators, merge group by group as before. A table placed by keyed
-hashes (D357) makes its new groups one by one, and one whose probe
-grows long as new groups are placed turns keyed with every group
-placed.
+accumulators, merge group by group. A table placed by keyed hashes
+(D357) makes its new groups one by one. One whose probe grows long as
+new groups are placed turns keyed with every group placed.
 
 A morsel's table is made with room for the groups the morsel last
 grouped made, so its vectors and slots are made once. A partition's
 table is given room for every group of the wave it merges. The places
 of a morsel's groups are kept partition after partition in one vector,
-counted and then placed, in place of a vector a partition. None of
-this changes a group, its number or the order the groups are given in.
+counted and then placed, in place of a vector a partition. None of this
+changes a group, its number or the order the groups are given in.
 
 #### D1111. A HAVING condition judged by its grouping's part is judged of a group before the group takes a row
 
-A part that judges its grouping's HAVING condition (D1073) finished
-every group into a row of its own and then dropped the rows the
-condition was not true of. Of many groups few of which are kept, the
-rows made and freed cost more than judging them. Each group's row is
-now made in the room of one row, the condition is judged of it there,
-and only a group kept takes a row of its own (`exec/table.rs`). The
-groups kept, their rows and their order are as before.
+A part that judges its grouping's HAVING condition (D1073) makes each
+group's row in the room of one row and judges the condition of it
+there (`exec/table.rs`). Only a group kept takes a row of its own. Of
+many groups few of which are kept, a row made and freed for each would
+cost more than judging them. The groups kept, their rows and their
+order are those of finishing every group into a row first.
 
 #### D1112. A grouping over a LEFT outer join groups the join's right operand first by its keys
 
 A grouping by the left operand's columns over a LEFT outer join, as the
-count of each customer's orders, read every pair the join made, and the
-join held every row of its right operand. The rule
-`group_before_outer_join` (`optimizer/pregrouped.rs`) now groups the
-right operand first, by its columns of the join's equalities, and
-computes each set function of each of those groups. The join then
-holds a row a key, a left row matches one group at most, and the
-grouping above merges what the groups below computed: MAX and MIN
-their greatest and least, COUNT their sum. A projection above gives a
-count of 0 where the sum is null, of a left row no group matched, in
-COUNT's type.
+count of each account's payments, would read every pair the join made,
+and the join would hold every row of its right operand. So the rule
+`group_before_outer_join` (`optimizer/pregrouped.rs`) groups the right
+operand first, by its columns of the join's equalities, and computes
+each set function of each of those groups. The join then holds a row a
+key, and a left row matches one group at most. The grouping above
+merges what the groups below computed, MAX and MIN their greatest and
+least, COUNT their sum. A projection above gives a count of 0 where the
+sum is null, of a left row no group matched, in COUNT's type.
 
-The rule takes a join whose condition is equalities of a column of
-each operand alone, and set functions that are COUNT, MAX or MIN of a
-column of the right operand declared to hold no null, neither DISTINCT
-nor filtered. The right operand is a table's rows, as they are or
-filtered by a condition that cannot raise. So the grouping below warns
-of no null, and the grouping above warns of the null of a left row no
-group matched, as the function did of that row before. Nothing that
-could raise is evaluated of a row it was not before (D15). MAX and MIN
-are taken of exact numbers alone. COUNT(*), which counts a left row
-nothing matched, SUM and AVG, whose sums of parts could pass a bound
-their whole does not, and every other shape are left as they were.
+The rule takes a join and a grouping such that all of these hold:
+
+- the join's condition is equalities of a column of each operand alone;
+- the set functions are COUNT, MAX or MIN of a column of the right
+  operand declared to hold no null, neither DISTINCT nor filtered;
+- MAX and MIN are of exact numbers;
+- the right operand is a table's rows, as they are or filtered by a
+  condition that cannot raise.
+
+So the grouping below warns of no null, and the grouping above warns of
+the null of a left row no group matched, as the function does of that
+row without the rule. Nothing that could raise is evaluated of a row it
+would not be evaluated of (D15). COUNT(*), which counts a left row
+nothing matched, is left as it is. So are SUM and AVG, whose sums of
+parts could pass a bound their whole does not, and every other shape.
 
 Grouping the right operand first costs a row grouped for each of its
 rows. It spares the join every row beyond one a key, and the grouping
@@ -21619,121 +21732,135 @@ are taken as its table's rows (D370), so the rule then leaves the plan.
 
 DISTINCT_AGGREGATES (D340) makes a query of DISTINCT set functions two
 groupings, the first by the grouping columns and each argument, the
-second by the grouping columns alone. Only the first was a part run in
-parallel (D293). Its groups, as many as the query's rows nearly, were
-merged in order on the statement's thread, which then grouped them
-again a row at a time while the workers waited.
+second by the grouping columns alone. Were only the first a part run in
+parallel (D293), its groups, nearly as many as the query's rows, would
+be merged in order on the statement's thread, which would then group
+them again a row at a time while the workers waited.
 
-A grouping over another is now one part when the second groups by some
-of the first's grouping columns and no others, neither by a collation
-nor with groups of empty grouping sets, its set functions none DISTINCT
-nor an inverse distribution function and each evaluated by a worker
-alone, and the first's states merge (`physical::first_level`). The
-first's groups are split among the partitions by the hash of their
+So a grouping over another is one part (`physical::first_level`) when
+all of these hold:
+
+- the second groups by some of the first's grouping columns and no
+  others;
+- it groups neither by a collation nor with groups of empty grouping
+  sets;
+- none of its set functions is DISTINCT or an inverse distribution
+  function, and a worker evaluates each alone;
+- the first's states merge.
+
+The first's groups are split among the partitions by the hash of their
 values of the second's columns alone (`GroupTable::made`), the same of
-a value in every morsel, so each partition holds every group of the
+a value in every morsel. So each partition holds every group of the
 first that a group of the second takes.
 
 The thread finishing a partition orders its groups by their first rows
-and groups them again (`exec/parallel/grouped/regrouped.rs`), each set
-function taking its values in that order, as the serial plan feeds
-them. A group of the second is numbered by its first group of the
-first, so the statement's thread merges only the second's groups, in
-the order the plan run alone gives them. A HAVING condition over the
-pair is judged of the second's groups by the same thread. A join's
-runtime filters (D1063) are of the second's columns, so the part's
-pipeline is told none. The results, their order and the warnings are as
-before. EXPLAIN shows both groupings under one `Parallel`, and EXPLAIN
-ANALYZE counts the first's groups as its partitions finish them.
+and groups them again (`exec/parallel/grouped/regrouped.rs`). Each set
+function takes its values in that order, as the serial plan feeds them.
+A group of the second is numbered by its first group of the first, so
+the statement's thread merges only the second's groups, in the order
+the plan run alone gives them. A HAVING condition over the pair is
+judged of the second's groups by the same thread. A join's runtime
+filters (D1063) are of the second's columns, so the part's pipeline is
+told none. The results, their order and the warnings are those of the
+serial plan. EXPLAIN shows both groupings under one `Parallel`, and
+EXPLAIN ANALYZE counts the first's groups as its partitions finish
+them.
 
-A grouping by no column is left as it was, as its one group would be
-one partition's and one thread's.
+A grouping by no column is not taken, as its one group would be one
+partition's and one thread's.
 
 #### D1114. An index nested-loop join over a part run in parallel probes its index on the part's threads
 
-An index nested-loop join probed its index for each row of its left
-operand on the statement's thread, though that operand held a part run
-in parallel and so many rows. A semi join by an index over an inner one
-over such a part, as of a correlated EXISTS, made every probe and every
-joined row there while the workers waited.
+An index nested-loop join whose left operand holds a part run in
+parallel has many left rows. Probed on the statement's thread, every
+probe and every joined row would be made there while the workers wait.
+A semi join by an index over an inner one over such a part, as of a
+correlated EXISTS, is such a join.
 
-Such a join now probes on the part's threads (`exec/parallel/looped.rs`).
-The statement's thread reads the left operand's rows, a wave of
-morsels at a time, four for each thread, and each morsel is joined by a
-thread through the join and every index join below it of the chain, as
-one thread joins them. A morsel of probes takes a sixteenth of
-EXECUTOR.MORSEL_ROWS of left rows, a probe costing a walk of the index
-and a read of its row. A sweep of 1, 4, 16 and 64 measured 16 the
-fastest. The morsels' rows are given in the order of their numbers, so
-each left row's matches come where they would alone, and the first
-error in that order is the one raised, after the rows before it.
+So such a join probes on the part's threads
+(`exec/parallel/looped.rs`). The statement's thread reads the left
+operand's rows, a wave of morsels at a time, four for each thread
+(`WAVE_PER_THREAD`). Each morsel is joined by a thread through the join
+and every index join below it of the chain, as one thread joins them. A
+morsel of probes takes a sixteenth of EXECUTOR.MORSEL_ROWS of left rows
+(`PROBE_SHARE`), as a probe costs a walk of the index and a read of its
+row, about as much as sixteen rows scanned. The share was found by a
+sweep of the divisor. The morsels' rows are given in the order of their
+numbers, so each left row's matches come where they would alone. The
+first error in that order is the one raised, after the rows before it.
 
 A join takes part if it gives each left row's rows as it reads that
 row, an inner, LEFT, semi or antijoin, and a worker evaluates its
-condition alone, as of a part's pipeline (D291). A FULL join, which
-gives the table's unmatched rows at the end, a spatial join and a probe
-by a function's predicate, which a statement's prepared budget bounds,
-stay on the statement's thread, as does a join over a left operand that
-holds no part. The degree is the greatest of the parts the left operand
-holds.
+condition alone, as of a part's pipeline (D291). These stay on the
+statement's thread:
+
+- a FULL join, which gives the table's unmatched rows at the end;
+- a spatial join;
+- a probe by a function's predicate, which a statement's prepared
+  budget bounds;
+- a join over a left operand that holds no part.
+
+The degree is the greatest of the parts the left operand holds.
 
 #### D1115. A semi join that builds its left holds a left run in parallel by the threads that read it
 
-A semi join or an antijoin that builds its left (D1070) read its left
-operand's batches on the statement's thread, though that operand was a
-part run in parallel. Each batch's kept rows were gathered into a
-batch of their own, then all of them joined into one, hashed and put
-in the join's table there, while the workers that read the part waited.
-Of a wide left of many rows, as the lines and suppliers of an order
-waiting on its suppliers are, that thread ran a stretch of the join
-alone between the left's reading and the right's.
+A semi join or an antijoin that builds its left (D1070) may have a left
+operand that is a part run in parallel. On the statement's thread, each
+batch's kept rows would be gathered into a batch of their own, all of
+them joined into one, hashed and put in the join's table, while the
+workers that read the part waited. Of a wide left of many rows that
+thread would run a stretch of the join alone between the left's reading
+and the right's.
 
-Such a left is now held by the threads that read it
+So such a left is held by the threads that read it
 (`exec/parallel/held.rs`). Each morsel's kept rows are gathered into
-one batch by the thread that read them, and the statement's thread
-takes the morsels' batches in the order of their numbers, so the rows
-are held in the order the part alone gives them. They are put in their
+one batch by the thread that read them. The statement's thread takes
+the morsels' batches in the order of their numbers, so the rows are
+held in the order the part alone gives them. They are put in their
 table by those threads too, as a hash join's built operand is (D1080).
 
 Each morsel's rows are charged to the join's work grant as its thread
 gathers them (D1150). Once a morsel outgrows the grant, or the rows
-taken are on course to, the batches taken so far are given on, then the
-rest in order, to the join that builds its right, a morsel past the
-grant read again by the statement's thread a batch at a time, so every
-left row is read once and in order. The
-first morsel that fails, in the order of their numbers, is the error
-raised, after the rows before it are taken (D15). A pipeline whose
-morsels are not read by batch, or whose batches hold other columns
-than the plan's, and a left asked for in an order are read as before.
+taken are on course to, the batches taken so far are given on to the
+join that builds its right, and then the rest in order. A morsel past
+the grant is read again by the statement's thread a batch at a time,
+so every left row is read once and in order. The first morsel that
+fails, in the order of their numbers, is the error raised, after the
+rows before it are taken (D15).
+
+These are held by the statement's thread:
+
+- a pipeline whose morsels are not read by batch;
+- a pipeline whose batches hold other columns than the plan's;
+- a left asked for in an order.
 
 #### D1116. An analyzed grouping over another that crosses its partitions passes the counts of the projections between them
 
 EXPLAIN ANALYZE wraps each operator in a count (D378). Of a grouping
-crossing another's partitions (D1133), as a query groups customers by
-their count of orders, a projection between the two was wrapped too.
-The pair was found by the projections down from the second grouping,
-and a count is no projection, so the part no longer saw a pair. It took
-the rows for a pipeline, met the first grouping, which is no step of
-one, and failed with "a part run in parallel is not a pipeline". The
-query ran, and its analysis failed.
+crossing another's partitions (D1133), as a query groups accounts by
+their count of payments, a projection between the two is wrapped too.
+The pair is found by the projections down from the second grouping,
+and a count is no projection. So the projections between the two are
+found under their counts (`physical::between`), and an analyzed plan
+runs the part the plan run alone runs. Found otherwise, the part would
+take the rows for a pipeline, meet the first grouping, which is no step
+of one, and fail with "a part run in parallel is not a pipeline".
 
-The projections between the two are now found under their counts
-(`physical::between`), so an analyzed plan runs the part the plan run
-alone runs. A partition's thread takes each group of the first through
-the projections, so each projection's count is given a row for each
-group of the first, as the first grouping's own count is, and is shown
-with no time of its own, as a step of a pipeline is.
+A partition's thread takes each group of the first through the
+projections. So each projection's count is given a row for each group
+of the first, as the first grouping's own count is, and is shown with
+no time of its own, as a step of a pipeline is.
 
 #### D1117. A grouping over a LEFT outer join by a key of its left table, its right grouped first, is a projection of the joined rows
 
 D1112 groups the right operand of a LEFT join first, by its columns of
 the join's equalities, and merges what those groups computed in the
 grouping above, by the left operand's columns. Of a query that groups
-its customers by their key, each group above held one joined row, and
-the grouping hashed and merged every row into a group of its own to
-give them back as they were.
+its accounts by their key, each group above holds one joined row.
+Hashing and merging every row into a group of its own would give them
+back as they were.
 
-The grouping above is now a projection of the joined rows
+So the grouping above is a projection of the joined rows
 (`optimizer/pregrouped.rs`) when each of its groups holds exactly one
 of them. That holds when all of the following hold:
 
@@ -21745,200 +21872,197 @@ of them. That holds when all of the following hold:
    left rows are then alike in the grouping columns, as grouping
    compares them [ISO/IEC 9075-2:2023 §11.7 GR2, §8.9].
 3. Each column the join equates, of either operand, is an exact number.
-   Two exact numbers equal by the join's comparison are one value, so
+   Two exact numbers equal by the join's comparison are one value. So
    the groups of the right operand's keys, which differ in that value,
    differ by the join's comparison too. A left row matches at most one
-   of them, and the LEFT join gives it once: joined with that group, or
+   of them, and the LEFT join gives it once, joined with that group, or
    with nulls if it matches none [§7.10 GR1].
 
 A group of one row computes each set function over that one row. MAX
-and MIN of one value are that value. The grouping above computed MAX
+and MIN of one value are that value. The grouping above computes MAX
 and MIN of the group's MAX and MIN, and the sum of its counts for
 COUNT, so each is the value the group below computed. A left row no
-group matched has null in each, as the grouping above found it. COUNT
+group matched has null in each, as the grouping above finds it. COUNT
 gives that row 0, as D1112 has it, and MAX and MIN give null. The
-grouping above raised the warning that a null value was eliminated
+grouping above raises the warning that a null value was eliminated
 (01003) of that null [§10.9 GR4b]. The projection raises it of the same
 row, by an expression that warns as it gives the null, so the
-statement's warning is the one it was.
+statement's warning is the same.
 
-COUNT of a column that may hold a null is left as it was, by D1112's
-own condition. A right row whose column is null counts nothing below,
-and its warning would differ. The projection changes nothing below.
-Every other shape keeps the grouping above: grouping columns that hold
-no key, a key that may hold a null, a deferrable key, a key or a
+COUNT of a column that may hold a null is not taken, by D1112's own
+condition. A right row whose column is null counts nothing below, and
+its warning would differ. The projection changes nothing below. Every
+other shape keeps the grouping above. That is grouping columns that
+hold no key, a key that may hold a null, a deferrable key, a key or a
 grouping of a collation, a left operand that is a join, and a join
 equating strings, whose equal strings may differ as values.
 
 #### D1118. A LIKE pattern's pieces are each made once into a finder that marks eight places at a time
 
-A pattern of no `_` is matched by its pieces (D1074), each piece between
-its first and its last searched for by the library's substring search.
-That search made its searcher again for each value it searched, so of
-a pattern as `'%special%requests%'` over many short comments the making
-took a large part of the matching's time.
+A pattern of no `_` is matched by its pieces (D1074). The library's
+substring search makes its searcher again for each value it searches.
+Of a pattern as `'%red%green%'` over many short comments the
+making would take a large part of the matching's time.
 
-Each piece between is now made once, as its pattern is, into a finder
-(`value/like/finder.rs`). The finder reads the eight bytes from a place
-of the value and the eight bytes the piece's length less one further on
-as two words. It marks each of the eight places whose byte is the
-piece's first and whose byte that far on is its last, by the test of a
-word for zero bytes. That test marks every zero byte and at times a
-byte above one, so a mark is a candidate, which is compared with the
-whole piece. No place that holds the piece goes unmarked. The places
-past the last whole word are compared one at a time. The first place
-that holds the piece is taken, as the substring search took it, so the
-rows are those D1074 gives, as a test compares the finder with that
-search over pieces and values.
+So each piece between the first and the last is made once, as its
+pattern is, into a finder (`value/like/finder.rs`). The finder reads as
+two words the eight bytes from a place of the value and the eight bytes
+the piece's length less one further on. It marks each of the eight
+places whose byte is the piece's first and whose byte that far on is
+its last, by the test of a word for zero bytes. That test marks every
+zero byte and at times a byte above one, so a mark is a candidate,
+which is compared with the whole piece. No place that holds the piece
+goes unmarked. The places past the last whole word are compared one at
+a time. The first place that holds the piece is taken, as the substring
+search takes it. So the rows are those D1074 gives, and a test compares
+the finder with that search over pieces and values.
 
 #### D1119. A LIKE of a piece between two `%`s searches a batch's whole text at once, on vector instructions where the processor has them
 
-A batch keeps its strings one after another in one arena, each row's end
-noted. A pattern of a piece between two `%`s, as
-`'%special%requests%'`, was matched a value at a time, each value's
-pieces searched for alone (D1074, D1118). A comment is a few dozen
-bytes, so the search spent much of itself starting, finishing a word
-and comparing the bytes past its last whole word one at a time.
+A batch keeps its strings one after another in one arena, each row's
+end noted. A comment is a few dozen bytes. Searched a value at a time
+(D1074, D1118), much of the search would be spent starting, finishing a
+word and comparing the bytes past its last whole word one at a time.
 
-The longest piece between is now searched for in the batch's whole
+So the longest piece between is searched for in the batch's whole
 arena by a kernel, `Kernels::find_bytes` (`value/like/arena.rs`). A
 place found is in the row whose end is the first past it. If the piece
 ends past that row's end, the row does not hold it there. Otherwise the
 row is matched whole by its pieces, as a value alone is, and the search
 goes on from the row's end. A row the search never stops in lacks the
 piece, and any value that matches holds every piece, so no such row
-matches. The rows are those a match of each value alone gives, as a
-test compares the two over rows that hold the piece across their ends,
+matches. The rows are those a match of each value alone gives. A test
+compares the two over rows that hold the piece across their ends,
 twice, out of order and not at all.
 
-The kernel's portable body is the search of D1118, moved to the
-kernels (`kernels/portable/find.rs`), and a value alone is still
-searched by it. On AVX2 and AVX-512 the kernel loads the 32 or 64 bytes
-from a place and as many from the needle's length less one further on,
-compares them with the needle's first and last bytes, and compares each
-place where both are equal with the whole needle, in order
-(`simd/src/x86/find.rs`). The places past the last whole step are left
-to the portable body. NEON has no instruction that gathers a compare's
-lanes into a mask of bits, so it runs the portable body. The contract
-and differential tests hold each set to the portable body, of needles
-of every length to past a step and haystacks of few letters.
+The kernel's portable body is the search of D1118
+(`kernels/portable/find.rs`), and a value alone is searched by it. On
+AVX2 and AVX-512 the kernel loads the 32 or 64 bytes from a place and as
+many from the needle's length less one further on. It compares them
+with the needle's first and last bytes, and compares each place where
+both are equal with the whole needle, in order (`simd/src/x86/find.rs`).
+The places past the last whole step are left to the portable body. NEON
+has no instruction that gathers a compare's lanes into a mask of bits,
+so it runs the portable body. The contract and differential tests hold
+each set to the portable body, of needles of every length to past a
+step and haystacks of few letters.
 
 The arena is searched of a filter's conjunct when it judges at least
-half the batch's rows, and of a program's LIKE, which NOT LIKE is
-judged by. Neither searches a store's dictionaries, whose entries are
-each matched once (D31). A pattern of no piece between, as `'PROMO%'`,
-compares only a value's ends, and a pattern with `_` has no pieces, so
-each is matched a value at a time as before. A scan that decodes each
-value into its own buffer matches it by its bytes (`BytesLike`), the
-pieces made once for its conjunct.
+half the batch's rows, and of a program's LIKE, by which NOT LIKE is
+judged. Neither searches a store's dictionaries, whose entries are each
+matched once (D31). A pattern of no piece between, as `'PRE%'`,
+compares only a value's ends. A pattern with `_` has no pieces. So each
+is matched a value at a time. A scan that decodes each value into its
+own buffer matches it by its bytes (`BytesLike`), the pieces made once
+for its conjunct.
 
 #### D1120. The sums and counts of a grouping of few groups are fed by lanes, and a batch's dictionary places made a column at a time
 
 A grouping of few groups, as one of a table's lines into four, gives
-each group many rows in turn. A typed SUM, AVG or COUNT state added
-each row's value to its group's total, and the add of one row waited on
-the store of the row before it of the same group. Each row also matched
-the set function's kind, and COUNT(*) asked a boxed closure whether the
-row was null.
+each group many rows in turn. Fed a row at a time, a typed SUM, AVG or
+COUNT state adds each row's value to its group's total, and the add of
+one row waits on the store of the row before it of the same group.
 
-A sum of at most 64 groups, of a vector with no null, is now fed in
-lanes. Rows go in turn to four partial totals and counts of each group,
-so the adds of a lane do not wait on the others, and the partials are
-added to the groups' states once the batch is fed
-(`exec/table/states/typed/few.rs`). COUNT(*) of at most 64 groups
-counts its rows the same way. A sum of at most 2^63 numbers below 2^63
-each stays below 2^126, so no partial or total reaches the 128 bits the
-states sum in; the overflow is still checked, and the totals are those
-the rows fed one at a time give. A vector with a null, or more groups,
-is fed a row at a time as before.
+So a sum of at most 64 groups (`FEW`), of a vector with no null, is fed
+in lanes (`exec/table/states/typed/few.rs`). Rows go in turn to four
+partial totals and counts of each group (`LANES`), so the adds of a
+lane do not wait on the others. The partials are added to the groups'
+states once the batch is fed. COUNT(*) of at most 64 groups counts its
+rows the same way. A sum of at most 2^63 numbers below 2^63 each stays
+below 2^126, so no partial or total reaches the 128 bits the states sum
+in. The overflow is still checked, and the totals are those the rows
+fed one at a time give. A vector with a null, or more groups, is fed a
+row at a time.
 
-A row's group is below 64 in every table fed so, so its place among
-the partials is masked to six bits, and no row checks its place. A
-partial count holds no more rows than the batch, so it is added to with
-no check of its width, and the totals are added to saturated as
-before. The rows of each turn of four are fed apart from those the last
-turn leaves, so the loop of a turn is unrolled. A row of COUNT(\*) then
-costs a load, an add and a store. A loop of the rows that checked
-both, and took the last turn with the others, ran one compare and one
-branch more a row, and spanned three of the 32-byte windows the
-processor decodes from, or two, as the code before it was laid out, so
-the same instructions cost more or less as unrelated code moved.
+A row's group is below 64 in every table fed so, so its place among the
+partials is masked to six bits, and no row checks its place. A partial
+count holds no more rows than the batch, so it is added to with no
+check of its width, and the totals are added to saturated. The rows of
+each turn of four are fed apart from those the last turn leaves, so the
+loop of a turn is unrolled. A row of COUNT(\*) then costs a load, an
+add and a store. A loop that checked both and took the last turn with
+the others would run one compare and one branch more a row. It would
+also span two or three of the 32-byte windows the processor decodes
+from as unrelated code moved, so its cost would change with the layout
+of other code.
 
-Grouping by dictionary codes (D1161) made each row's place by asking
-each key column for its vector and code, row by row. The places of a
-batch's rows are now made a column at a time, each column's codes read
-in one loop into a vector of places, and the rows then look their
-places up in the memo (`exec/batch/groups/coded.rs`).
+Grouping by dictionary codes (D1161) makes the places of a batch's rows
+a column at a time. Each column's codes are read in one loop into a
+vector of places, and the rows then look their places up in the memo
+(`exec/batch/groups/coded.rs`). No row asks each key column for its
+vector and code.
 
 #### D1122. The pager's free list finds the smallest free run that holds a request by its runs kept by size, and counts its free pages as they change
 
-A spill area keeps its pages in a pager file of its own (D38), and a
+A spill area keeps its pages in a pager file of its own (D38). A
 grouping or sort that spills takes and frees pages there a page at a
-time, so its free list holds many runs. The list found the smallest
-free run that held a request by a pass over every run, and counted its
-free pages by another, at each page taken.
+time, so its free list holds many runs. A pass over every run to find
+the smallest that holds a request, and another to count the free pages,
+would be made at each page taken.
 
-The free runs are now kept by size and first page beside the map by
-first page, and their pages counted as runs are added and removed
+So the free runs are kept by size and first page beside the map by
+first page, and their pages are counted as runs are added and removed
 (`disk/pager/free.rs`). The smallest run that holds a request is the
 first of those by size at least the request's, the first by page of
-runs of one size, which is the run the pass found. A request no run
-holds is made as before (D30). The runs by size and the count are
-those of the runs after every change, which a unit test checks through
-merges, splits and the run that ends the file taken and released.
+runs of one size. That is the run a pass would find. A request no run
+holds grows the file, the free run that ends it taken first (D30). The
+runs by size and the count are those of the runs after every change,
+which a unit test checks through merges, splits and the run that ends
+the file taken and released.
 
 #### D1123. The second grouping of a pair is made in the executor's table, of the first's groups given as a batch
 
-A pair of groupings run as one part (D1113) finished each partition in
-three steps. The first grouping's table gave each of its groups as a row
-of values, the rows were put in the order of their first rows, and the
-second grouping keyed each row by the bytes of its grouping values in a
-map of accumulators, one a group. Of a DISTINCT set function the first
-grouping holds nearly a group a row of the query, so the part made a
-row, a key and a probe of the map for each, where the first grouping
-itself had made none.
+A pair of groupings run as one part (D1113) finishes each partition.
+Of a DISTINCT set function the first grouping holds nearly a group a
+row of the query. Giving each of its groups as a row of values, ordering
+the rows, and keying each by the bytes of its grouping values in a map
+of accumulators would make a row, a key and a probe of the map for
+each, where the first grouping itself made none.
 
-A table now gives its groups as one batch, a group a row in the order
+So a table gives its groups as one batch, a group a row in the order
 the groups were made (`exec/table/given.rs`). The lanes of its keys are
-the columns as they are, integers, approximate numbers and texts in
-vectors of their types with their nulls a mask, any other lane its
-values. Each set function's results are a column after them, COUNT's
-counts as integers and every other function's as its accumulator
-finishes each group, so each value is the one the group's row held. A
-set function that fails raises what the rows raised, the error of the
-first group that fails.
+the columns as they are. Integers, approximate numbers and texts are in
+vectors of their types with their nulls a mask, and any other lane is
+its values. Each set function's results are a column after them,
+COUNT's counts as integers and every other function's as its
+accumulator finishes each group. So each value is the one the group's
+row would hold. A set function that fails raises what the rows raise,
+the error of the first group that fails.
 
 The second grouping reads that batch as a grouping by batch reads a
-scan's (`exec/parallel/grouped/second.rs`). Its keys are hashed a vector
-at a time, each row's group is found or made by its key in the vectors,
-and each set function's states are fed the rows in one loop, in columns
-where a column holds them (D356). A group of the second is numbered by
-its first group of the first, as before, so the statement's thread
+scan's (`exec/parallel/grouped/second.rs`). Its keys are hashed a
+vector at a time, and each row's group is found or made by its key in
+the vectors. Each set function's states are fed the rows in one loop,
+in columns where a column holds them (D356). A group of the second is
+numbered by its first group of the first, so the statement's thread
 merges the partitions' groups in the plan's order.
 
-It does so when three things hold. The second crosses no partition
-(D1133). Each of its set functions is one a grouping by batch reads
-(D354), which a filtered one is not. And the first's groups lie in the
-order of their first rows, which the table tells of its numbers
-(`GroupTable::in_order`) and which holds when its morsels were merged in
-order. That is the order the plan run alone feeds each set function in,
-so a set function whose result depends on that order gives the plan's
-result. Any other pair, and a
-pipeline read a row at a time, is grouped again of rows as before
-(`regrouped.rs`). The batch is made only as the last wave finishes a
-partition, so what the part holds and when it gives way are unchanged.
+It does so when three things hold:
+
+- the second crosses no partition (D1133);
+- each of its set functions is one a grouping by batch reads (D354),
+  which a filtered one is not;
+- the first's groups lie in the order of their first rows, which the
+  table tells of its numbers (`GroupTable::in_order`), and which holds
+  when its morsels were merged in order.
+
+That is the order the plan run alone feeds each set function in. So a
+set function whose result depends on that order gives the plan's
+result. Any other pair, and a pipeline read a row at a time, is grouped
+again of rows (`regrouped.rs`). The batch is made only as the last wave
+finishes a partition, so what the part holds and when it gives way do
+not change.
 
 #### D1124. The first rows of a sort over a grouping run in parallel are taken from its partitions' tables
 
 A sort of which only the first rows are asked for (D379), over a
-grouping run in parallel, read every group back. Each partition's thread
-made a row of values of each of its groups, the statement's thread
-merged the partitions' rows in the order of their first rows, and the
-sort kept its few. Of a grouping of many groups nearly all of that work,
-and all of the memory the rows took, which no grant was charged, was for
-rows the sort dropped.
+grouping run in parallel, needs few of the groups. Were each partition
+to make a row of values of each of its groups, and the statement's
+thread to merge them all before the sort kept its few, nearly all of
+that work, and all of the memory the rows took, which no grant is
+charged, would be for rows the sort drops.
 
-Each partition's thread now takes the first rows from its own table
+So each partition's thread takes the first rows from its own table
 (`exec/parallel/grouped/top.rs`). The table gives its groups as a batch
 (D1123), the columns the projection over the grouping names in its
 order, and each group's first row's number as a column after them. The
@@ -21949,287 +22073,300 @@ thread sorts the partitions' rows the same way, gives the first asked
 for, and leaves the number out.
 
 The plan run alone sorts the groups stably, in the order of their first
-rows, so of two groups of equal keys the one whose first row came
+rows. So of two groups of equal keys the one whose first row came
 earlier comes first. The number as the last key orders any two groups
-so, in whatever partitions they are. The rows given and their order are
-therefore the plan's.
+so, in whatever partitions they are. So the rows given and their order
+are the plan's.
 
 It does so of a grouping by hash, alone at the top of its part, whose
 groups are made by batch, under a projection of its columns and of
-constants alone, or none. A sort that asks the peers of its last row (WITH TIES) is not
-taken so, as the number would part groups that are peers. Neither is one
-over a HAVING condition, a projection that computes a value or DISTINCT;
-the sort reads those groups as before. A pair of groupings (D1113) gives
-them from the second's tables (D1281). A
-grouping whose groups are made of rows gives its groups in order, which
-are projected and sorted. A part that gives way is grouped alone and its
-rows projected and sorted, the part not tried again.
+constants alone, or none. These are read from the merged groups:
+
+- a sort that asks the peers of its last row (WITH TIES), as the number
+  would part groups that are peers;
+- a sort over a HAVING condition, a projection that computes a value or
+  DISTINCT.
+
+A pair of groupings (D1113) gives them from the second's tables
+(D1281). A grouping whose groups are made of rows gives its groups in
+order, which are projected and sorted. A part that gives way is grouped
+alone and its rows projected and sorted, the part not tried again.
 
 #### D1125. A partition of a grouping run in parallel gives its table's groups as a batch, a row made of a group as it is given
 
-Each partition of a grouping run in parallel finished its table into a
-row of values a group, every row made before the first was read. The
-rows were held beside the tables they were made of, in memory charged to
-no grant (D38), so a grouping of very many groups held several times its
-grant, and its threads spent their time growing the vectors of rows.
+Finishing each partition's table into a row of values a group, every
+row made before the first is read, would hold the rows beside the
+tables they were made of, in memory charged to no grant (D38). A
+grouping of very many groups would hold several times its grant.
 
-A partition of a grouping with no HAVING condition and no second
-grouping over it now gives its table's groups as one batch (D1123) and
+So a partition of a grouping with no HAVING condition and no second
+grouping over it gives its table's groups as one batch (D1123) and
 their first rows' numbers (`exec/parallel/grouped/runs.rs`). The batch
-is the table's own vectors, which the grant was charged as the table was
-made, so the part holds nothing more to give its groups. The statement's
-thread still takes the partitions' groups in the order of their first
-rows, as a merge of sorted runs takes them, and makes a row of a group
-only as that group is given. A run read to its end gives back what it
-held.
+is the table's own vectors, which the grant was charged as the table
+was made, so the part holds nothing more to give its groups. The
+statement's thread takes the partitions' groups in the order of their
+first rows, as a merge of sorted runs takes them, and makes a row of a
+group only as that group is given. A run read to its end gives back
+what it held.
 
-A grouping under a HAVING condition, a pair of groupings (D1113), a
-grouping whose groups are made of rows, and a table whose groups are not
-in the order of their first rows give rows as before. So does a
-partition asked a sort's first rows (D1124), which are few, and one
-whose groups go to the grouping's spill (D1226), which writes them there
-as rows.
+These give rows of values:
+
+- a grouping under a HAVING condition;
+- a pair of groupings (D1113);
+- a grouping whose groups are made of rows;
+- a table whose groups are not in the order of their first rows;
+- a partition asked a sort's first rows (D1124), which are few;
+- a partition whose groups go to the grouping's spill (D1226), which
+  writes them there as rows.
 
 #### D1126. SUBSTRING of a constant start and length, and IN a list of strings, are evaluated of a vector's text
 
 A function with no body over vectors is called for each row of a batch
-with the row's values (D363). SUBSTRING had none, so a filter such as
-`SUBSTRING(C FROM 1 FOR 2) IN ('13', '31')` made a value of every string
-of the column, a vector of characters and a string for each call, and a
-value of each result to look for in the list (D1067).
+with the row's values (D363). For a filter such as `SUBSTRING(C FROM 1
+FOR 2) IN ('13', '31')` that would make a value of every string of the
+column, a vector of characters and a string for each call, and a value
+of each result to look for in the list (D1067).
 
-SUBSTRING now has a body over vectors (`functions/strings/slices.rs`). Of
-a vector of character strings and a start and a length that are
-constants, each string's slice is copied from the vector's text into the
-result's. The slice is the one the call gives [ISO/IEC 9075:1992 §6.7
-GR1], placed by the same rule, the octets of a string of one octet a
-character and the characters of any other. The entries of a dictionary
-are sliced once each and the rows keep their codes, while the entries
-are no more than the rows. Of more entries each row is sliced, as most
-entries would be sliced for no row.
+So SUBSTRING has a body over vectors (`functions/strings/slices.rs`).
+Of a vector of character strings and a start and a length that are
+constants, each string's slice is copied from the vector's text into
+the result's. The slice is the one the call gives [ISO/IEC 9075:1992
+§6.7 GR1], placed by the same rule. That is the octets of a string of
+one octet a character, and the characters of any other. The entries of
+a dictionary are sliced once each and the rows keep their codes, while
+the entries are no more than the rows. Of more entries each row is
+sliced, as most entries would be sliced for no row.
 
 The body gives none wherever a row's call could differ from a slice,
-and the rows are then called one by one as before. That is a start or a
-length that is no constant or is null, a negative length, which raises
-an error of every string not null [§6.7 GR1d], and a count in octets of
-a string that holds a character of several, whose cut characters the
-call leaves out.
+and the rows are then called one by one. That is one of the following:
+
+- a start or a length that is no constant or is null;
+- a negative length, which raises an error of every string not null
+  [§6.7 GR1d];
+- a count in octets of a string that holds a character of several,
+  whose cut characters the call leaves out.
 
 IN a list whose constants are character strings, nulls aside, is judged
 of a vector's text too (`exec/batch/expr/compare.rs`). A string is
 looked for without its trailing spaces among the constants without
-theirs, as two strings are equal if they are equal so [X3.135-1986 §5.11
-GR5], which a long list already did for a column (D31). A list of any
-length keeps that set. A dictionary's entries are each judged once.
+theirs, as two strings are equal if they are equal so [X3.135-1986
+§5.11 GR5]. A list of any length keeps that set (D1131). A dictionary's
+entries are each judged once.
 
 #### D1127. A filter's scalar subquery with no outer reference is run as its first row is judged, and the filter judged with its value a constant
 
-A scalar subquery that reads nothing of the rows around it has one value
-for the statement [ISO/IEC 9075:1992 §7.11 GR1], and its runner runs it
-once (`exec/subquery.rs`). A filter that held one was still judged a row
-at a time whole. No vector holds a subquery, and a filter that can raise
-is judged over vectors only if all of it can be (D15, D362). So
-`C > (SELECT AVG(C) FROM T)` beside any other conjunct made a row of
-every row of every batch.
+A scalar subquery that reads nothing of the rows around it has one
+value for the statement [ISO/IEC 9075:1992 §7.11 GR1], and its runner
+runs it once (`exec/subquery.rs`). No vector holds a subquery, and a
+filter that can raise is judged over vectors only if all of it can be
+(D15, D362). So a filter that held one would be judged a row at a time
+whole. `C > (SELECT AVG(C) FROM T)` beside any other conjunct would
+make a row of every row of every batch.
 
-A filter read by batch now runs such subqueries as its first row is
+So a filter read by batch runs such subqueries as its first row is
 judged, and judges every row with their values in their places
 (`exec/batch/judge/bound.rs`). The condition is then of columns and
 constants, judged by the kernels and programs that judge any other.
 
-The errors are those the filter raised before. A filter evaluates both
-operands of every AND and OR of each row it judges (D15), so its first
-row runs each subquery that is an operand of a comparison, of IS NULL or
-of IS DISTINCT FROM, or of arithmetic, a monadic minus or a cast under
-one. Those alone are made constants. A subquery under CASE, a function,
-LIKE, IN or a quantified predicate is left where it is, as a row may not
-reach it. A batch of which no row is judged runs none. If a subquery
-raises an error, the batch is judged a row at a time by the condition as
-it was written, so the first row raises what it raised, after the error
-of any operand before the subquery.
+The errors are those of the filter judged a row at a time. A filter
+evaluates both operands of every AND and OR of each row it judges
+(D15). So its first row runs each subquery that is an operand of a
+comparison, of IS NULL or of IS DISTINCT FROM, or of arithmetic, a
+monadic minus or a cast under one. Those alone are made constants. A
+subquery under CASE, a function, LIKE, IN or a quantified predicate is
+left where it is, as a row may not reach it. A batch of which no row is
+judged runs none. If a subquery raises an error, the batch is judged a
+row at a time by the condition as it was written. So the first row
+raises what it would raise, after the error of any operand before the
+subquery.
 
 #### D1128. A subquery run once for its statement is planned as a statement is, its parts in parallel
 
 A statement's plan has its parts marked to run in parallel (D291) and
 its chains of joins given predicate transfer (D665) as it is compiled
-(`db/compiled.rs`). A subquery's plan is made as it is first run, by its
-runner (`exec/subquery.rs`), which marked nothing. So a subquery with no
-outer reference read its tables on the statement's thread alone, however
-many rows they held, while the same tables in the statement around it
-were read by every worker. A view read in a statement and again in such
-a subquery of it was computed the second time on one thread.
+(`db/compiled.rs`). A subquery's plan is made as it is first run, by
+its runner (`exec/subquery.rs`). Unmarked, a subquery with no outer
+reference would read its tables on the statement's thread alone,
+however many rows they held, while the same tables in the statement
+around it were read by every worker.
 
-The runner now marks the plan of a subquery it runs once for the
-statement as a statement's is marked (`physical::parallel_run`). That is
-a subquery with no outer reference, and one decorrelated, which is run
-once without its equalities (D35). The statement's thread runs it, as
-no part's worker evaluates a subquery (D291), so its parts take workers
-as a statement's parts do and give way as they do.
+So the runner marks the plan of a subquery it runs once for the
+statement as a statement's is marked (`physical::parallel_run`). That
+is a subquery with no outer reference, and one decorrelated, which is
+run once without its equalities (D35). The statement's thread runs it,
+as no part's worker evaluates a subquery (D291). So its parts take
+workers as a statement's parts do, and give way as they do.
 
 A run asked for its first rows alone, as EXISTS and a scalar subquery
 ask, stops as it has them, and parts read morsels ahead of the rows
-taken. Such a run is marked only if its plan reads its input whole
+taken. So such a run is marked only if its plan reads its input whole
 before its first row, under a grouping or DISTINCT not streamed or a
-sort, where stopping early saves nothing. A run that reads every row, as
-IN and a quantified comparison ask, is always marked. A subquery run
-again for each set of outer values is planned as before.
+sort, where stopping early saves nothing. A run that reads every row,
+as IN and a quantified comparison ask, is always marked. A subquery run
+again for each set of outer values is not marked.
 
 #### D1129. A grouping that a filter's input and a subquery of its condition compute alike is computed once
 
-A view or a WITH query is bound in each place it is read, and each place
-is planned and run. A statement that compares a view's rows with a set
-function of the same view, as
-`... FROM V WHERE V.TOTAL = (SELECT MAX(TOTAL) FROM V)` does, grouped the
-view's tables twice, once for the statement and once for the subquery.
+A view or a WITH query is bound in each place it is read, and each
+place is planned and run. A statement that compares a view's rows with
+a set function of the same view, as `... FROM V WHERE V.TOTAL =
+(SELECT MAX(TOTAL) FROM V)` does, would group the view's tables twice,
+once for the statement and once for the subquery.
 
-As a filter is opened, the subqueries of its condition that have no
+So as a filter is opened, the subqueries of its condition that have no
 outer reference are planned, as their run would plan them
 (`exec/shared.rs`). The groupings by hash of the filter's input and of
-those plans are written out, operator by operator, with their tables,
-the columns read of each, their conditions, expressions, join keys,
-grouping columns and set functions (`exec/shared/written.rs`). Costs,
-estimates, labels and the marks of parts run in parallel are left out.
-Two groupings written alike are the same operators over the same tables,
-and one statement reads them, so they give the same rows. Each place
-such a grouping stands becomes a reader of one cell (`Plan::Shared`).
-The reader that opens first runs the grouping and keeps its rows, in
-memory within its work area and in a run of the spill area past it
-(D38). Each reader reads them from there. The plans made of the
-subqueries go to the runner, which runs them and plans nothing again.
+those plans are written out, operator by operator
+(`exec/shared/written.rs`). The writing holds their tables, the columns
+read of each, their conditions, expressions, join keys, grouping
+columns and set functions. Costs, estimates, labels and the marks of
+parts run in parallel are left out. Two groupings written alike are the
+same operators over the same tables, and one statement reads them, so
+they give the same rows.
 
-Only a plan that gives the same rows each time it runs is written. That
-is one of scans of whole tables in no order, filters, projections, hash
-joins and groupings by hash of COUNT, SUM, AVG, MAX and MIN, with
-expressions of columns and constants by deterministic functions that
-raise no warning, and no subquery, outer reference, parameter, sequence
-or routine. The same grouping under another filter, or reading other
-columns, is written otherwise and is another grouping.
+Each place such a grouping stands becomes a reader of one cell
+(`Plan::Shared`). The reader that opens first runs the grouping and
+keeps its rows, in memory within its work area and in a run of the
+spill area past it (D38). Each reader reads them from there. The plans
+made of the subqueries go to the runner, which runs them and plans
+nothing again.
 
-Nothing runs that did not run before, and nothing runs sooner. A reader
-runs the grouping as it is opened, where its own plan ran it, and a
-place never opened runs nothing, so the errors and warnings are those of
-the plans run apart (D15). A grouping that raises an error keeps no
-rows, and each reader that runs it raises the error. The executor makes
-the readers of copies of the plans it runs. The planner makes none, so
-no kept plan, no plan shown and no part run in parallel holds one, and
-no cell outlives its execution.
+Only a plan that gives the same rows each time it runs is written. Its
+operators are scans of whole tables in no order, filters, projections,
+hash joins, and groupings by hash of COUNT, SUM, AVG, MAX and MIN. Its
+expressions are of columns and constants by deterministic functions
+that raise no warning, with no subquery, outer reference, parameter,
+sequence or routine. The same grouping under another filter, or reading
+other columns, is written otherwise and is another grouping.
+
+Nothing runs that would not run apart, and nothing runs sooner. A
+reader runs the grouping as it is opened, where its own plan would run
+it, and a place never opened runs nothing. So the errors and warnings
+are those of the plans run apart (D15). A grouping that raises an error
+keeps no rows, and each reader that runs it raises the error. The
+executor makes the readers of copies of the plans it runs. The planner
+makes none, so no kept plan, no plan shown and no part run in parallel
+holds one, and no cell outlives its execution.
 
 A reader is told no runtime filter (D1062, D1063), as each reader is
 given every row. A grouping read once is not made a reader and takes
-its filters as before. A join computed alike in two places under
-different groupings is still run in each.
+its filters. A join computed alike in two places under different
+groupings is run in each.
 
 #### D1130. A LIKE of a prefix and `%` is estimated by the sampled strings with the prefix when the sample holds enough of them
 
-A LIKE whose pattern is a prefix and `%` was estimated by the share of
-the range of strings beginning with the prefix, by the column's common
-values and histogram (D381), and at least an equality's. A histogram's
-bucket of strings places a value within it by the characters where its
-bounds part. A prefix of a word, whose strings fill part of a bucket
-whose bounds part at its first characters, was placed in almost no
-share of it. So `P_NAME LIKE 'forest%'`, a ninety-second of a table of
-words drawn from a list, was estimated at one row. The plan made with
-that estimate read the rows it joins by an index, one probe for each of
-thousands of rows, where a hash join had read them in a part of the
-time.
+A LIKE whose pattern is a prefix and `%` may be estimated by the share
+of the range of strings beginning with the prefix, by the column's
+common values and histogram (D381), and at least an equality's. A
+histogram's bucket of strings places a value within it by the
+characters where its bounds part. A prefix of a word, whose strings
+fill part of a bucket whose bounds part at its first characters, is
+placed in almost no share of it. So a prefix that holds a large share
+of a table of words drawn from a list would be estimated at one row. A
+plan made with that estimate would read the rows it joins by an index,
+one probe for each of thousands of rows, where a hash join is far
+cheaper.
 
-The share is now that of the table's sample of rows whose string begins
-with the prefix, as the sample holds at least `SAMPLE_HITS` of them or
-is the whole table (`physical/estimate/like.rs`). That is the share a
-conjunction the sample can tell is given (D382). Of fewer, the range is
-estimated as before. A pattern with more than `%` after its prefix takes
-this share times what the sample says the rest keeps of it, as before.
+So the share is that of the table's sample of rows whose string begins
+with the prefix, when the sample holds at least `SAMPLE_HITS` of them,
+eight, or is the whole table (`physical/estimate/like.rs`). That is the
+share a conjunction the sample can tell is given (D382). Of fewer, the
+range is estimated by the histogram. A pattern with more than `%` after
+its prefix takes this share times what the sample says the rest keeps
+of it.
 
 #### D1131. A chunk's varying texts are judged UTF-8 once for the range read, and IN a list of strings looks for a string by halving them
 
 A chunk of the column store holds its strings as octets, and a batch
-holds them as text (D361). Of a chunk of varying fields, each field read
-was judged UTF-8 by itself before it was copied into the batch's text.
-The octets from the start of the first field read to the end of the last
-are now judged once, and each field is a slice of them
+holds them as text (D361). Of a chunk of varying fields, the octets
+from the start of the first field read to the end of the last are
+judged UTF-8 once, and each field is a slice of them
 (`engine/columns/encoded.rs`). Strings that are each UTF-8 are UTF-8
-together, and a field that begins or ends within a character gives no
-text as before, so the batch is the one each judgment gave.
+together. A field that begins or ends within a character gives no
+text, as it would judged alone. So the batch is the one each judgment
+alone would give. D1252 takes this to the run. The octets of every
+chunk a run reads are judged once together (`engine/columns/texts.rs`),
+and a run of varying fields is copied there at once.
 
-D1252 took this to the run. The octets of every chunk a run reads are
-judged once together (`engine/columns/texts.rs`), and a run of varying
-fields is copied there at once.
-
-IN a list of strings judged of a vector's text (D1126) compared a
-string of a short list with each constant, each made unpadded again for
-each row, and hashed it for a longer one. The constants are now unpadded
-once as the set is made, sorted and each kept once
-(`logical/sets.rs`), and a string is looked for by halving them, which
-compares it with as many as that takes. A string is found if it equals
-one without trailing spaces [X3.135-1986 §5.11 GR5], as before.
+IN a list of strings judged of a vector's text (D1126) has its
+constants unpadded once as the set is made, sorted and each kept once
+(`logical/sets.rs`). A string is looked for by halving them, which
+compares it with as many as that takes. No constant is unpadded again
+for each row. A string is found if it equals one without trailing
+spaces [X3.135-1986 §5.11 GR5].
 
 #### D1132. A filter whose scalar subqueries raise nothing and warn of nothing runs in parallel, each bound once before the morsels
 
-A filter holding a subquery stayed on the statement's thread, as a
-worker runs no subquery, so the part below it was its scan alone and the
-filter judged every row it gave by itself. A scalar subquery that reads
-nothing of the filter's rows has one value for the statement [ISO/IEC
-9075:1992 §7.11 GR1], and of those a filter's first row runs (D1127) it
-is now judged whether running it is seen by anything but its value
-(`optimizer/unnesting/quiet.rs`). It raises no error if it gives one
-row at most and the typed judgment of D1060 finds nothing in its plan
-that raises, of the declared types of the columns it reads. It raises
-no warning if its plan holds no subquery, invocation or carried
-warning, no parameter, no window and no join but a product, and each set function
-takes no argument or a column that holds no null, so no null is
-eliminated [ISO/IEC 9075:1992 §6.5 GR1b]: one declared so, or one a
-filter below the set function compares or judges IS NOT NULL, which
-keeps no row of a null there.
+A worker runs no subquery (D291). So a filter holding a subquery would
+stay on the statement's thread, the part below it would be its scan
+alone, and the filter would judge every row it gave by itself.
+
+A scalar subquery that reads nothing of the filter's rows has one value
+for the statement [ISO/IEC 9075:1992 §7.11 GR1]. Of those a filter's
+first row runs (D1127), it is judged whether running it is seen by
+anything but its value (`optimizer/unnesting/quiet.rs`).
+
+- It raises no error if it gives one row at most and the typed judgment
+  of D1060 finds nothing in its plan that raises, of the declared types
+  of the columns it reads.
+- It raises no warning if its plan holds no subquery, invocation or
+  carried warning, no parameter, no window and no join but a product.
+  Each set function must take no argument or a column that holds no
+  null, so no null is eliminated [ISO/IEC 9075:1992 §6.5 GR1b]. That is
+  a column declared so, or one a filter below the set function compares
+  or judges IS NOT NULL, which keeps no row of a null there.
 
 A filter whose every subquery is such a one, and that is calm with them
-made constants, is a step of the part below it (`physical/parallel.rs`).
-As the part's pipeline is made, on the statement's thread before any
-morsel starts, each is run and made its constant
-(`exec/parallel/pipeline.rs`), and the workers judge the filter of each
-morsel. A filter that judges no row ran no subquery before, and runs
-one now, which nothing sees. The rows are those the filter kept, and a
-subquery the judgment cannot clear leaves its filter as it was, so the
-errors and warnings are the serial run's (D15).
+made constants, is a step of the part below it
+(`physical/parallel.rs`). As the part's pipeline is made, on the
+statement's thread before any morsel starts, each subquery is run and
+made its constant (`exec/parallel/pipeline.rs`). The workers judge the
+filter of each morsel. A filter that judges no row runs its subqueries
+all the same, which nothing sees. The rows are those the filter keeps.
+A subquery the judgment cannot clear leaves its filter on the
+statement's thread, so the errors and warnings are the serial run's
+(D15).
 
 SUBSTRING of a column of a character string type, of a constant start
-and of no length or a constant one not negative, is now judged to raise
-nothing (`functions/strings.rs`), as only a substring of negative length
-raises [ISO/IEC 9075:1992 §6.7 GR1d]. A comparison with a quiet
-subquery, which reads no parameter, is not made a semi join (D773). Run
-once and compared as a constant it costs no join, and the filter
-holding it runs in the part below it. One compared with a column an
-index of its table holds, or one that reads a parameter, as a
-transaction's bound of keys does, is joined as before, so the index may
-be probed from its row (`optimizer/unnesting/scalar.rs`).
+and of no length or a constant one not negative, is judged to raise
+nothing (`functions/strings.rs`). Only a substring of negative length
+raises [ISO/IEC 9075:1992 §6.7 GR1d].
 
-The left of a semi join that builds its left is now marked as a hash
-join's built operand is. It is held by batch whatever its store, so a
-table kept by column is read in parallel there too.
+A comparison with a quiet subquery, which reads no parameter, is not
+made a semi join (D773). Run once and compared as a constant it costs
+no join, and the filter holding it runs in the part below it. One
+compared with a column an index of its table holds, or one that reads a
+parameter, as a transaction's bound of keys does, is joined, so the
+index may be probed from its row (`optimizer/unnesting/scalar.rs`).
+
+The left of a semi join that builds its left is marked as a hash join's
+built operand is. It is held by batch whatever its store, so a table
+kept by column is read in parallel there too.
 
 #### D1133. A count over another grouping's groups crosses its partitions, each partition's counts merged by the statement's thread
 
 A grouping over another runs as one part when it groups by some of the
 first's grouping columns (D1113). A grouping that groups by a set
 function's result of the first, or by an expression a projection
-between the two computes, as a query groups customers by their count
-of orders, stayed above the part. Each of the first's groups came to
-the statement's thread as a row, went through the projections and was
-grouped again there, a row at a time.
+between the two computes, as a query groups accounts by their count of
+payments, does not fit that rule. Above the part, each of the first's
+groups would come to the statement's thread as a row, go through the
+projections and be grouped again there, a row at a time.
 
-Such a grouping whose set functions are COUNT alone now runs in the
-part too (`physical::crosses`). Its partitions are the first's, by the
-whole key. The thread that finishes a partition takes its groups of the
+So such a grouping whose set functions are COUNT alone runs in the part
+too (`physical::crosses`). Its partitions are the first's, by the whole
+key. The thread that finishes a partition takes its groups of the
 first, in the order of their first rows, through the projections and
 groups them again, and writes each group's states
 (`exec/parallel/grouped/regrouped.rs`). The statement's thread merges
-the states of each group of the partitions and numbers it by the least
-of their numbers, the first row of the group of all, so the groups come
-in the order the serial grouping gives them.
+the states of each group of the partitions. It numbers the group by the
+least of their numbers, the first row of the group of all, so the
+groups come in the order the serial grouping gives them.
 
 Its HAVING condition is judged after the merge. A count is the same
 whatever order its rows are counted in. Another set function's state,
 as a sum of approximate numbers or an extreme of values a collation
-holds equal, could differ by the order its partitions are merged in, so
+holds equal, could differ by the order its partitions are merged in. So
 a grouping of one stays above the part. A projection that fails in a
 partition gives the part way to the serial plan, which meets the rows
 in their order and raises what it raises (D15).
@@ -22240,328 +22377,358 @@ A grouping run in parallel merges each partition's groups of the
 morsels, each group looked up in the partition's table before it is
 made. A grouping by one integer column of a table kept in the order of
 that column, as a query groups lines by their order, has morsels of
-keys apart from one another, so a morsel's lookups mostly miss. A
-partition's table was made to keep the least and greatest of its keys,
-and a morsel's groups lying wholly below or above them were made with
-no lookup.
+keys apart from one another, so a morsel's lookups mostly miss.
 
-That cannot work. A partition merges its morsels in the order they
-are handed over, which is the order the threads finish them, not the
-order of their keys. So a morsel mostly lands in a gap between the
-morsels merged before it, inside their least and greatest keys though
-apart from every key there, and one pair of keys cannot see the gaps.
-It was taken out. Every morsel's groups are looked up, as before.
+Every morsel's groups are looked up all the same. A partition's table
+does not keep the least and greatest of its keys to make a morsel's
+groups below or above them with no lookup. A partition merges its
+morsels in the order they are handed over, which is the order the
+threads finish them, not the order of their keys. So a morsel mostly
+lands in a gap between the morsels merged before it, inside their least
+and greatest keys though apart from every key there. One pair of keys
+cannot see the gaps.
 
 #### D1135. A HAVING condition comparing a grouping's one set function with a constant is judged of that value alone
 
-A HAVING condition judged by a grouping's part (D1073) finished every
-group's row, its keys and each set function's value, and judged the
-condition of it. A condition that compares the grouping's one set
-function with a constant, as `HAVING SUM(L_QUANTITY) > 300`, needs only
-that value. Such a condition is now judged of the value as it is
-finished, by the comparison the condition makes, and the row is made
-only of a group kept (`GroupTable::finished_above`). Every group's
-value is still finished, so a set function that raises as it finishes
-raises as it did.
+A HAVING condition judged by a grouping's part (D1073) is judged of a
+group's row, its keys and each set function's value. A condition that
+compares the grouping's one set function with a constant, as `HAVING
+SUM(QUANTITY) > 300`, needs only that value. So such a condition is
+judged of the value as it is finished, by the comparison the condition
+makes, and the row is made only of a group kept
+(`GroupTable::finished_above`). Every group's value is finished, so a
+set function that raises as it finishes raises as it would.
 
 #### D1136. A file the process has no descriptor left for closes one of the database's, and FILES.MAX_OPEN is 512
 
-A load of a wide table failed past a few million rows with "too many
-open files". Its log kept a segment for each 64 MiB written since the
-last checkpoint, each open through the file manager (D56), and the
-manager let 1024 be open, which is all a process gets by default. The
-manager stayed under its limit while the process ran out, and the spill
-file an execution then needed could not be opened.
+A log keeps a segment for each 64 MiB written since the last checkpoint,
+by default (`DEFAULT_SEGMENT_SIZE`), each open through the file manager
+(D56). A long load into a wide table opens many. A manager that let as
+many files be open as a process gets by default would stay under its
+limit while the process ran out, and the spill file an execution then
+needed could not be opened.
 
-Two changes keep a database within what the system allows. The default
-of FILES.MAX_OPEN is 512, half the usual limit, leaving the other half
-for connections and the server's own files. And an open the system
-refuses for want of a descriptor (EMFILE or ENFILE on Unix,
-ERROR_TOO_MANY_OPEN_FILES on Windows) is SQLCODE -918 from
-`OsFileSystem`, which the manager answers as it answers its own limit.
-It closes a file of the database's not in use and tries again, or waits
-for one to be done (`files/spent.rs`). Only when the database holds no
-other descriptor is the error returned. A limit lower than FILES.MAX_OPEN
-then slows the work, through files closed and opened again, but no
-statement fails for it. The server does not raise its own limit. The
-engine has to live within whatever the operator gives it.
+Two rules keep a database within what the system allows.
+
+- The default of FILES.MAX_OPEN is 512 (`DEFAULT_MAX_OPEN`), half the
+  usual limit of 1024, leaving the other half for connections and the
+  server's own files.
+- An open the system refuses for want of a descriptor (EMFILE or ENFILE
+  on Unix, ERROR_TOO_MANY_OPEN_FILES on Windows) is SQLCODE -918 from
+  `OsFileSystem` (`disk/io.rs`, `not_opened`). The manager answers it
+  as it answers its own limit. It closes a file of the database's not
+  in use and tries again, or waits for one to be done
+  (`files/spent.rs`). Only when the database holds no other descriptor
+  is the error returned.
+
+A limit lower than FILES.MAX_OPEN then slows the work, through files
+closed and opened again, but no statement fails for it. The server does
+not raise its own limit. The engine lives within whatever the operator
+gives it.
 
 #### D1137. CHECKPOINT.AFTER_BYTES counts the bytes written to the log too
 
-A checkpoint came due after CHECKPOINT.AFTER_CHANGES row changes, or
-CHECKPOINT.AFTER_BYTES written to the tables file's side file. A load
-into a large pool writes almost nothing to the side file, and wide rows
-make each change many bytes, so the log grew by tens of gigabytes, its
-segments all kept, before the changes came due. Recovery after a crash
-then replayed all of it.
+A checkpoint comes due after CHECKPOINT.AFTER_CHANGES row changes, or
+after CHECKPOINT.AFTER_BYTES written to the tables file's side file or
+to the log (`Transactions::bytes_since_checkpoint`). A load into a large
+pool writes almost nothing to the side file, and wide rows make each
+change many bytes. Counting the side file alone, the log would grow by
+CHECKPOINT.AFTER_CHANGES wide rows, its segments all kept, before the
+changes came due, and recovery after a crash would replay all of it.
 
-The log's bytes now count as well (`Transactions::bytes_since_checkpoint`),
-and a checkpoint is due once either the side file or the log has grown by
-CHECKPOINT.AFTER_BYTES since the last. The log's position is noted as a
-checkpoint captures what it holds, as the row changes are, so a checkpoint
-that fails counts them still. The log tells its bytes from that position
-on (D1231). The log a checkpoint lets go of, and the recovery after it,
-are then bounded by the setting whatever the shape of the rows.
+So a checkpoint is due once either the side file or the log has grown
+by CHECKPOINT.AFTER_BYTES since the last. The log's position is noted
+as a checkpoint captures what it holds, as the row changes are, so a
+checkpoint that fails counts them still. The log tells its bytes from
+that position on (D1231). The log a checkpoint lets go of, and the
+recovery after it, are then bounded by the setting whatever the shape
+of the rows.
 
 #### D1138. The rows an execution of a load is given are held, never spilled
 
-An execution of a prepared INSERT given many rows, as the client's
-import sends them, held them in a list that spills past 4 MiB (D298). A
-batch of 65,536 rows of a wide table is tens of megabytes, so each
-execution made a spill area, wrote the batch to it and read it straight
-back. A load made thousands of spill files that way, one descriptor
-each while it lasted.
+An execution of a prepared INSERT may be given many rows, as the
+client's import sends them. A list that spilled past 4 MiB
+(`WORK_FLOOR`, D298) would have each execution of a wide batch make a
+spill area, write the batch to it and read it straight back. A load
+would make thousands of spill files that way, one descriptor each while
+it lasted.
 
 Those rows are already in memory, in the request that gave them, so the
-list that holds them as candidates is never more than as many again. It
-is held whole (`db/write/given.rs`). No spill area is made for it, and
-the batch size a client chooses bounds what it holds. Rows a statement
-reads itself, as an INSERT from a query, are held as before.
+list that holds them as candidates is never more than as many again.
+So it is held whole (`db/write/given.rs`). No spill area is made for
+it, and the batch size a client chooses bounds what it holds. Rows a
+statement reads itself, as an INSERT from a query, are held in a list
+that spills.
 
 #### D1139. A checkpoint's captures go to its sealed batch's side file, not memory
 
 A checkpoint marks each dirty page of the pool owed and captures it
-after writers go on (D590). Each capture was put into the sealed batch
-in memory, held until the batch was committed. During a load nearly
-every frame of the pool is dirty, so one checkpoint held a copy of most
-of the pool beside the pool, outside MEMORY.BUDGET_BYTES. With a pool of
-48 GiB that copy took tens of gigabytes, and the server was killed for
-memory.
+after writers go on (D590). During a load nearly every frame of the
+pool is dirty. Held in memory until the batch is committed, the
+captures of one checkpoint would be a copy of most of the pool beside
+the pool, outside MEMORY.BUDGET_BYTES.
 
-A capture is now appended as a block to the sealed batch's side file
+So a capture is appended as a block to the sealed batch's side file
 (`Side::append_captured`, `disk/shadow/side.rs`), where the granules of
-its other blocks already are. It is newer than every block before it,
-as a capture is, and the commit copies it into the file as it copies
-the others. A crash before the commit block finds a side file with no
-commit, which recovery throws away, as before. A capture the side file
-refuses, as one whose sync failed, is held in memory as before, so the
-failure is met by the commit, which a later checkpoint takes again,
-rather than stopping checkpoints until the database is reopened, as a
-capture lost does (D590). The checkpoint's memory
-is then the copies writers and frees make while it walks, and the walk
-writes each capture to disk as it goes.
+its other blocks are. It is newer than every block before it, as a
+capture is, and the commit copies it into the file as it copies the
+others. A crash before the commit block finds a side file with no
+commit, which recovery throws away.
+
+A capture the side file refuses, as one whose sync failed, is held in
+memory. So the failure is met by the commit, which a later checkpoint
+takes again. A capture lost would stop checkpoints until the database
+is reopened (D590). The checkpoint's memory is then the copies writers
+and frees make while it walks, and the walk writes each capture to disk
+as it goes.
 
 #### D1140. A value out of line of an entry a freeze takes out is freed only once no read may still fetch it
 
 A freeze takes the tree's entries of the rows it froze out once no
-reader holds a directory from before their group (D31), and it freed
-each entry's values kept out of line at once. A read does not fetch
-such a value under the leaf's latch (D869). It copies the entry out and
-fetches the value after. A scan that took the new directory before the
-group's shadow bits were settled reads the tree over the group's range
-whole (D1100), and a read by row id reads the tree before any group,
-holding no directory at all. Either could copy an entry, the freeze
-then take it out and free its value's page, and the read fetch a page
-freed, or one a later row had taken. A scan by batch after a large load
-then failed with a page not allocated.
+reader holds a directory from before their group (D31). A read does not
+fetch a value kept out of line under the leaf's latch (D869). It copies
+the entry out and fetches the value after. Two reads hold no such
+directory. A scan that took the new directory before the group's
+shadow bits were settled reads the tree over the group's range whole
+(D1100). A read by row id reads the tree before any group, holding no
+directory at all. Either could copy an entry, the freeze then take it
+out and free its value's page, and the read fetch a page freed, or one
+a later row had taken.
 
-The pages of the values of the entries taken out are now held, with the
+So the pages of the values of the entries taken out are held, with the
 directory that stood as they were taken out, and freed once no reader
 holds it (`free_unread`, `rows/frozen/freeze.rs`), in the order they
 were held. The directory is then put again as another of the same
-groups (`Directory::again`), so a read that begins after, which cannot
+groups (`Directory::again`). So a read that begins after, which cannot
 find the entries, holds up no free. A scan holds its directory as it is
 made. A read by row id, and the newest version UNIQUE reads, take the
 directory first and hold it until the values are fetched
 (`Frozen::pinned`). A table that has never frozen rows takes nothing,
-so its reads still share no word.
+so its reads share no word.
 
 #### D1141. A log record as long as the buffer reaches its segment after the bytes the buffer holds
 
-A segment's file is written through a buffer (D921), and a write as long
-as the buffer went to the file at once, leaving what the buffer held.
-That suits the zeros written ahead (D796), but a record so long went to
-the file past bytes the buffer still held. Under LOG.DURABILITY NONE
-nothing syncs the buffer, so a new segment's header could stay held while
-megabytes of long records reached the file behind it. A server killed for
-memory in a load into a column store left such a segment, its header
+A segment's file is written through a buffer (D921). A write as long as
+the buffer may go to the file at once, leaving what the buffer holds.
+That suits the zeros written ahead (D796). A record so long, though,
+would reach the file past bytes the buffer still held. Under
+LOG.DURABILITY NONE nothing syncs the buffer, so a new segment's header
+could stay held while long records reached the file behind it. A
+failure of the process would then leave a segment whose header is
 zeros, and the database could not be opened again.
 
-A write as long as the buffer now has what is held written first, unless
-it is all zeros, which may still go to the file alone
+So a write as long as the buffer has what is held written first,
+unless it is all zeros, which may go to the file alone
 (`log/file/buffered.rs`). The file then never holds a record past bytes
-held, so a failure of the process loses only the log's tail, which
+held. So a failure of the process loses only the log's tail, which
 recovery cuts as it cuts a torn end.
 
 #### D1142. Loads into a column store table at once each write their own groups, no lock taken alone
 
-A load into groups (D533) took the table's lock alone, and the table
-noted one transaction as its loader. A second load at once waited for
-the lock, or, if it began while the first was noted, wrote its rows
-through the tree. The first load's next batch then found rows past the
-last group and went to the tree as well. A client importing with six
-streams so wrote nearly every row through the tree, and the freeze then
-had them all to do.
+A load into groups (D533) by one transaction at a time would make a
+second load wait for the table's lock, or write its rows through the
+tree. The first load's next batch would then find rows past the last
+group and go to the tree as well. A client importing over several
+streams would so write nearly every row through the tree, and the
+freeze would then have them all to do.
 
-The table now notes every transaction loading it, and each writes its
+So the table notes every transaction loading it, and each writes its
 own groups (`frozen/stamped.rs`). A group takes its row ids as one run
 (`RowTable::next_ids`), so the groups of loads at once never share a
 range. A load that holds back no index takes no lock beyond its
-insert's (`db/write/bulk/load.rs`). A load that holds back an index still
+insert's (`db/write/bulk/load.rs`). A load that holds back an index
 takes the lock alone, since others' readers would miss its entries
 (D532). Each group is stamped with its transaction, undone with it and
-recovered as before. A row another transaction writes through the tree
+recovered with it. A row another transaction writes through the tree
 meanwhile lies between groups and is read as any row of the tree. The
 freeze takes rows past the last group only, so it stays in the tree.
+
 #### D1143. A clean close keeps the groups of every load committed, settled or not
 
-A group a load writes (D533) is stamped with its transaction, and keeps
+A group a load writes (D533) is stamped with its transaction. It keeps
 that stamp after the commit until the maintenance thread finds the
 commit before every snapshot. A directory stored meanwhile names the
 transaction as open, and opened again the table holds such a group
 apart for recovery to keep or drop. A database closed cleanly is
-reopened with no recovery, so nothing kept those groups, and a load's
-rows since its groups last settled were lost. A load whose groups had
-settled lost only its last batch, the group written after the last
-commit the maintenance thread saw.
+reopened with no recovery, so without more nothing would keep those
+groups.
 
-Reopened after a clean close to serve, each table now keeps every group
-held apart as committed (`db/recovery.rs`, `settle_closed_loads`). A
-clean close is taken with no transaction open, and a load rolled back
-takes its groups out of the directory, so each group stored is of a load
-that committed. A crash still leaves recovery to judge each group by
-the transactions it redoes, as before. A replica opened to follow keeps
-its groups apart, its loads being the primary's.
+So, reopened after a clean close to serve, each table keeps every
+group held apart as committed (`db/recovery/groups.rs`,
+`settle_closed_loads`). A clean close is taken with no transaction
+open, and a load rolled back takes its groups out of the directory. So
+each group stored is of a load that committed. After a crash recovery
+judges each group by the transactions it redoes. A replica opened to
+follow keeps its groups apart, its loads being the primary's.
 
 #### D1144. A chunk of a column is sized once, in the plan found as its values were fitted
 
-A group's column was cut into chunks one at a time (D31). Each chunk's
-values were added to a sizer until the next passed the page, the sizer
-asked after every value which encoding took fewest bytes. A new sizer
-then took the same values again to choose that encoding for the chunk.
-The width the column's values share was found again over the whole
-column for each chunk, and each value was copied twice before it was
-written. A load of wide rows spent most of its time there.
+A group's column is cut into chunks one at a time (D31). Each chunk's
+values are added to a sizer until the next passes the page, the sizer
+asked after every value which encoding takes fewest bytes. The plan
+found as the last value that fits was added is the plan a sizer of
+those values chooses. So it is kept and the chunk is written in it
+(`Fields::chunks`), with no second sizer taking the same values again.
 
-The plan found as the last value that fits was added is the plan a
-sizer of those values chooses, so it is kept and the chunk is written
-in it (`Fields::chunks`). The width is found once, as the fields are
-made. The sizer weighs each encoding as it finds it, keeping the first
-of the fewest bytes as before, with no list made, and keeps its
-dictionary's entries by XXH3. The fields are made of the values as they
-are, not of copies. Each chunk is the same, byte for byte.
+The width the column's values share is found once, as the fields are
+made, not again for each chunk. The sizer weighs each encoding as it
+finds it, keeping the first of the fewest bytes, with no list made, and
+keeps its dictionary's entries by XXH3. The fields are made of the
+values as they are, not of copies. Each chunk is the same, byte for
+byte, as a chunk sized afresh.
 
 #### D1145. A load sorts its group's rows by reference, none copied
 
 A load written straight to groups (D533) sorts each group's rows by
-COLUMNSTORE.ORDER before it writes them. It sorted copies of them, every
-value of every row copied, since the rows given are still logged and
-indexed after. Writing a group reads each row's values only, so the
-group is now written of the rows where they are, sorted by reference
-(`frozen/stamped.rs`); the freeze, which owns the rows it freezes,
-sorts them as before. The group written is the same.
+COLUMNSTORE.ORDER before it writes them. The rows given are still
+logged and indexed after, so they cannot be moved. Writing a group
+reads each row's values only. So the group is written of the rows where
+they are, sorted by reference (`frozen/stamped.rs`), with no value
+copied. The freeze, which owns the rows it freezes, sorts the rows
+themselves. The group written is the same either way.
 
 #### D1146. A load writes its groups to segments of its own, never through the buffer pool
 
-A load straight to groups (D533) wrote each group's pages through the
-buffer pool as dirty frames of the data file, and each checkpoint wrote
-them again by way of its shadow file. Several loads at once held most
-of the pool as dirty frames, the server's memory grew with them, and
-every byte was written three times. A load into a table of the column
-store of no index now writes each group it makes as an extent of a
-segment (`rows/frozen/extents.rs`). A segment is a block file of the
-database's `groups` directory, `g<table>-<n>`, and each loading stream
-takes one no other stream appends to, so its groups follow one another.
-The group is framed in memory as it is written, each page a block
-numbered by its offset within the extent, after a head block that names
-its rows, its length and a digest of the rest (`group/sink.rs`). The
-directory names a group by its segment, its offset and its length.
-The pool reads an extent's blocks as it reads any block file's, clean,
-and a scan reads ahead of it a megabyte at a time.
+A load straight to groups (D533) through the buffer pool would hold
+each group's pages as dirty frames of the data file, and each
+checkpoint would write them again by way of its shadow file. Several
+loads at once would hold most of the pool as dirty frames, and every
+byte would be written three times.
 
-A segment takes no more extents past 1 GiB. Below, it should hold some
-fifty of the largest groups, some 20 MB each; above, a segment is given
-back only whole, once no group stored names it, so its size bounds the
-space a table's dropped groups can hold.
+So a load into a table of the column store of no index writes each
+group it makes as an extent of a segment (`rows/frozen/extents.rs`). A
+segment is a block file of the database's `groups` directory,
+`g<table>-<n>`. Each loading stream takes one no other stream appends
+to, so its groups follow one another. The group is framed in memory as
+it is written, each page a block numbered by its offset within the
+extent, after a head block that names its rows, its length and a digest
+of the rest (`group/sink.rs`). The directory names a group by its
+segment, its offset and its length. The pool reads an extent's blocks
+as it reads any block file's, clean. A scan asks the pool to read the
+group's pages ahead, as many as the pool's window has room for
+(`columns/ahead.rs`, STORAGE.READ_AHEAD_PAGES).
+
+A segment takes no more extents past 1 GiB (`SEGMENT_BYTES`). The
+bound trades the files a large table takes against the space its
+dropped groups hold. A group holds at most COLUMNSTORE.GROUP_ROWS
+rows, 65,536 by default (`DEFAULT_GROUP_ROWS`), so a segment of 1 GiB
+holds many groups even of a wide table, and a large table takes few
+files. A segment is given back only whole, once no group stored names
+it, so its size bounds the space a table's dropped groups can hold.
 
 The group is logged as one record, its extent the record's last field
 (GROUP_LOADED), in place of a record of its rows. So its bytes are
 written twice, to its segment and to the log. The log must carry them,
 since a standby and a recovery to a point in time from the archive have
 only the log to make the group from. The record is written from the
-extent's own buffer, which went to the segment, its head apart, so the
-group is copied for neither (`Txn::log_parts`). Recovery redoes a
-committed load's group by appending its extent to a segment of the
-table again, wherever it lands, as its pages are numbered within it; a
-table of no segments, of a database in memory following one on disk,
-writes the group again on pages. A group too large for one block of
-the log, past half its longest, goes to pages and is logged as rows.
+extent's own buffer, which went to the segment, its head apart. So the
+group is copied for neither (`Txn::log_parts`).
+
+Recovery redoes a committed load's group by appending its extent to a
+segment of the table again, wherever it lands, as its pages are
+numbered within it. A table of no segments, of a database in memory
+following one on disk, writes the group again on pages. A group too
+large for one block of the log, past half its longest, goes to pages
+and is logged as rows.
 
 A checkpoint syncs each segment appended to since the last before its
-batch is committed, then removes each segment no stored directory
+batch is committed. It then removes each segment no stored directory
 names, no stream holds and no reader still reads. Opened, a table cuts
 each segment it names to the end of the last group named in it, so a
-crash's torn extent and the groups no checkpoint named are gone, and
-removes its other segments; recovery appends the committed ones again
-from the log. A dropped table's segments go once a checkpoint after the
-drop is committed. An export and a backup carry the segments as files
-of the database.
+crash's torn extent and the groups no checkpoint named are gone. It
+removes its other segments, and recovery appends the committed ones
+again from the log. A dropped table's segments go once a checkpoint
+after the drop is committed. An export and a backup carry the segments
+as files of the database.
 
-A table with an index keeps its groups on pages and logs its rows, so
-recovery takes back its index entries from the rows' images as before.
-The row store and a write of a single row are untouched. The store's
-format is new and its versions stay 1, so data loaded before must be
-loaded again.
+A load by column into a table of keys and indexes that D1235 admits
+writes and logs its group as an extent too, and each index then takes
+the group's entries at once (`db/write/bulk/keyed.rs`). Recovery mends
+those entries a group at a time. The entries of the rows the extent
+holds are taken back, and those an index lacks are added
+(`db/recovery/groups.rs`, D1235). A load of rows into a table with an
+index goes to its tree. The row store and a write of a single row are
+not touched. Formats stay 1.
 
 #### D1147. A load into a table that qualifies for extents goes to groups unless told otherwise
 
-COLUMNSTORE.LOAD was TREE unless set, so a load into the column store
-went through the table's tree and was written again as it froze, and
-then by the checkpoints, unless the table asked for GROUPS. It is now
-DEFAULT unless set. A load (D532) under DEFAULT goes straight to groups
-(D533), as extents of segments (D1146), if its table qualifies for
-them: no index, no constraint but NOT NULL (and, since D1148, CHECKs
-that read no other table), and no column of a large object; a table a trigger, a foreign key or an assertion reads loads
-none at all, as before. Any other table, and every write that is no
-load, a single row's INSERT or a few rows', goes to the tree. TREE and
-GROUPS set stay what they were, either way. Where a load's rows land
-changes no result of any statement, only how often they are written.
+COLUMNSTORE.LOAD takes DEFAULT, TREE or GROUPS, and is DEFAULT unless
+set. A load (D532) under DEFAULT goes straight to groups (D533), as
+extents of segments (D1146), if its table qualifies for them. A table
+qualifies if all of these hold:
+
+- it has no index;
+- it has no constraint but NOT NULL and CHECKs that read no other table
+  (D1148);
+- it has no column of a large object.
+
+A table a trigger, a foreign key or an assertion reads takes no load
+at all (D532). Any other table, and every write that is no load, a
+single row's INSERT or a few rows', goes to the tree. TREE sends every
+load through the table's tree, to be written again as it freezes and
+then by the checkpoints. GROUPS sends a load to groups whether or not
+the table qualifies for extents. Where a load's rows land changes no
+result of any statement, only how often they are written.
 
 #### D1148. A load given by column is parsed into each column's type and written as a group with no row of values
 
-A bulk copy sent each row as values of text, which the server cast one
-cell at a time, gathered as rows, and then took apart again by column
-to write the group. Most of a load's time went to making, casting,
-copying and freeing values that the group never keeps. A copy may now
-send its rows by column as text (the `columns` capability). The server
-parses each column straight into its type, writing each value as its
-type writes it in a record, end to end, and the group is written from
-those columns, its chunks from their records as they are, its zones,
-filters and sketches read from them, and its rows sorted by position.
-No row of values is made.
+A bulk copy of rows of values of text would have the server cast them
+one cell at a time, gather them as rows, and then take them apart again
+by column to write the group. Most of a load's time would go to making,
+casting, copying and freeing values that the group never keeps.
+
+So a copy may send its rows by column as text (the `columns`
+capability). The server parses each column straight into its type,
+writing each value as its type writes it in a record, end to end. The
+group is written from those columns. Its chunks are made from their
+records as they are, its zones, filters and sketches read from them,
+and its rows sorted by position. No row of values is made.
 
 The rows go so only where nothing they need is given a row alone. That
-is an INSERT into a base table, through no view WITH CHECK OPTION, of no
-identity, generated or self-referencing column; rows checked as they go
-in, so no trigger, deferred constraint or assertion reads the table; a
-table that qualifies for extents (D1147), or since D1235 one of keys and
-indexes, whose load writes groups; and columns of numbers, character strings, datetimes and truth values. A
-column the copy does not name takes its default, the same for each
+is, all of these hold:
+
+- the statement is an INSERT into a base table, through no view WITH
+  CHECK OPTION;
+- the table has no identity, generated or self-referencing column;
+- the rows are checked as they go in, so no trigger, deferred
+  constraint or assertion reads the table;
+- the table qualifies for extents (D1147), or is one of keys and
+  indexes whose load writes groups (D1235);
+- the columns are of numbers, character strings, datetimes and truth
+  values.
+
+A column the copy does not name takes its default, the same for each
 row. A NOT NULL constraint is checked by its column's nulls, and a
-CHECK by the columns it reads alone. A CHECK that reads no other table
-no longer keeps a table from qualifying for extents, since it is
+CHECK by the columns it reads alone. So a CHECK that reads no other
+table does not keep a table from qualifying for extents, since it is
 checked as the rows go in either way.
 
 A cell is parsed straight to its record only where the result is sure
-to be the record of the value the cast of its text gives; any other
-cell (one with spaces, an exponent, more digits than the scale or a
-form not plainly its type's) is cast as a value given is. A cast that
-warns, a cell that is no value of its type, or a row that breaks a
-constraint fails the execution, and the copy then inserts those rows
-as rows, one at a time, which names the row and the rule as before.
-Where a load's rows go by column changes no result of any statement.
+to be the record of the value the cast of its text gives. Any other
+cell is cast as a value given is. That is one with spaces, an exponent,
+more digits than the scale, or a form not plainly its type's. A cast
+that warns, a cell that is no value of its type, or a row that breaks a
+constraint fails the execution. The copy then inserts those rows as
+rows, one at a time, which names the row and the rule. Whether a load's
+rows go by column changes no result of any statement.
 
 With `columns`, granted with `copy`, CopyColumns sends a batch of a
 copy's rows by column as text. It holds the count of rows, then of each
 column a bit for each row set where its cell is null, where each cell's
 text ends, and the cells' UTF-8 end to end. A cell is a field's text as
-the file holds it, its quotes taken off, so it is what CopyData would
+the file holds it, its quotes taken off. So it is what CopyData would
 carry as a character string, and a null what it would carry as null. A
-frame is checked whole before anything takes it, with a byte of null
-bits for each eight rows and no bit past the last, an end for each row,
-ends that never fall, a null's end where the cell before it ends, the
-last end the text's length, and a column for a frame of rows, so a
-false count cannot make the server hold more than it was sent.
+frame is checked whole before anything takes it. It must have the
+following:
+
+- a byte of null bits for each eight rows and no bit past the last;
+- an end for each row;
+- ends that never fall;
+- a null's end where the cell before it ends;
+- the last end the text's length;
+- a column for a frame of rows.
+
+So a false count cannot make the server hold more than it was sent.
 
 The client library's import goes by column where `columns` is granted,
 no bad row is to be skipped, no column is a large object's or a binary
@@ -22574,26 +22741,29 @@ into octets before it sends them (D976).
 
 `--jobs N` imports one file over N connections at once. The file is
 split into N contiguous ranges of bytes of about equal size, each
-beginning just after a line break, the first after the header, and each
+beginning just after a line break, the first after the header. Each
 job imports its range on a connection of its own. Contiguous ranges
 keep each job's records a run of the file's, so its groups hold
 neighbouring rows, as rows striped across jobs would not. Splitting
 reads only the header and, from each range's share of the bytes, up to
-the next line break, so the jobs begin at once: a pass over the file
-before them, even on a thread a range, made the built-in import slower
-than as many split streams. Of CSV, each range's quotes are counted
-side by side, on a thread a range, beside the jobs; a range begins
-within a quoted field just when the quotes before it are odd in number
-[RFC 4180 §2 rules 5-7]. A batch commits as its last record is read, so
-each job reads that record of its first batch, or the end of a batch of
-all, only once the count is told: a range found to begin within a
-quoted field is found before any row is committed, and the import is
-refused saying to use one job, its jobs' failures not told. The lines
-and records before a range are counted only when a job tells a record,
-so it is told by its place in the whole file. Standard input and any
-file that is not a regular one cannot be read in ranges, and are
-refused. The rows said are every job's, and a job that fails stops the
-others at their next record. Each job's connection is proved by the
+the next line break. So the jobs begin at once. A pass over the file
+before them, even on a thread a range, would delay every job by a read
+of the whole file.
+
+Of CSV, each range's quotes are counted side by side, on a thread a
+range, beside the jobs. A range begins within a quoted field just when
+the quotes before it are odd in number [RFC 4180 §2 rules 5-7]. A batch
+commits as its last record is read. So each job reads that record of
+its first batch, or the end of a batch of all, only once the count is
+told. A range found to begin within a quoted field is then found before
+any row is committed, and the import is refused saying to use one job,
+its jobs' failures not told.
+
+The lines and records before a range are counted only when a job tells
+a record, so it is told by its place in the whole file. Standard input
+and any file that is not a regular one cannot be read in ranges, and
+are refused. The rows said are every job's, and a job that fails stops
+the others at their next record. Each job's connection is proved by the
 password typed for the first, not asked for again. Ctrl-C cancels each
 job's statement and stops each at its next record, and the import is
 told once.
@@ -22601,604 +22771,611 @@ told once.
 #### D1149. A load's group held in memory is charged to the budget until it is logged
 
 A group a load writes to a segment (D1146) is framed whole in memory,
-some 20 MB of a wide table's 65,536 rows, and held until its record is
-in the log. Its bytes are charged to the budget of the work areas from
-when it is framed until its record is written, and the load fails with
-SQLCODE -918 if the budget cannot hold them, as a work area's grant
-does (D38). So the memory of loads at once is bounded by one group in
-flight a stream, and is seen by the budget. The rows of the batch each
-group is made of are held as the statement's held rows, which spill
-within their own grant as before.
+its rows at most COLUMNSTORE.GROUP_ROWS, 65,536 by default
+(`DEFAULT_GROUP_ROWS`), and held until its record is in the log. Its
+bytes are charged to the budget of the work areas from when it is framed
+until its record is written. The load fails with SQLCODE -918 if the
+budget cannot hold them, as a work area's grant does (D38). So the
+memory of loads at once is bounded by one group in flight a stream, and
+is seen by the budget. The rows of the batch each group is made of are
+held as the statement's held rows, which spill within their own grant.
 
 #### D1150. A morsel's rows are made as they are read and charged to the part's grant as they are gathered
 
-A morsel's rows were taken through its pipeline's steps and gathered
-whole before the first was read, by every thread and for every morsel
-running ahead of the reader, three times the degree, and none of it was
-charged to the part's work grant (D38, D298). A join whose keys each
-match thousands of rows makes millions of rows of one morsel of 16,384,
-so a plan that joined two tables on a key of few values, as a plan made
-before any statistics may, grew the server past its memory budget until
-the kernel killed it. A morsel read row by row is now made a row at a
-time as it is asked for (`exec/parallel/rows.rs`). A probe's matches of
-a row are held as their built rows' numbers, each joined as it is read.
+A morsel's rows taken through its pipeline's steps and gathered whole
+before the first was read, by every thread and for every morsel running
+ahead of the reader, would be held outside the part's work grant (D38,
+D298). A join whose keys each match thousands of rows makes millions of
+rows of one morsel of 16,384 (`DEFAULT_MORSEL_ROWS`). So a plan that
+joined two tables on a key of few values, as a plan made before any
+statistics may, would grow the server past its memory budget.
+
+So a morsel read row by row is made a row at a time as it is asked for
+(`exec/parallel/rows.rs`). A probe's matches of a row are held as their
+built rows' numbers, each joined as it is read.
 
 What a thread gathers of a morsel is charged to the grant a batch's
-worth at a time, and stays charged until the reader has taken it, so the
+worth at a time. It stays charged until the reader has taken it, so the
 morsels running ahead are held within the grant too
 (`exec/parallel/charged.rs`). A morsel that outgrows the grant is given
 up and its charge given back. A stream's reader then reads the rest of
 that morsel's read as its thread left it, after the rows the thread
-gathered, a row or a batch at a time, holding none, while the threads go
-on with those after it. It never reads the morsel again, since a split's
+gathered, a row or a batch at a time, holding none. The threads go on
+with those after it. It never reads the morsel again, since a split's
 part is read once.
 
-An index scan's entries are taken by the morsel that reads them. A sort
-writes the rows its thread gathered and then the rest of that read to
-its runs, or the morsel's run if it outgrew the grant only once sorted;
-a window's or a set operation's partitions put its rows in their lists,
-which spill; a join's build gives way to the serial join, which
-partitions. A grouping's morsel is fed its rows as they are made and
-holds its groups alone. Every answer, and its order, is the one the plan
-gives alone.
+An index scan's entries are taken by the morsel that reads them. Each
+reader of a morsel that outgrew the grant holds it as follows:
+
+- a sort writes the rows its thread gathered and then the rest of that
+  read to its runs, or to the morsel's run if it outgrew the grant only
+  once sorted;
+- a window's or a set operation's partitions put its rows in their
+  lists, which spill;
+- a join's build gives way to the serial join, which partitions;
+- a grouping's morsel is fed its rows as they are made and holds its
+  groups alone.
+
+Every answer, and its order, is the one the plan gives alone.
 
 #### D1151. A probe of a table built for a pipeline's morsels makes its pairs a batch at a time
 
-A probe by batch of a table a pipeline's morsels share (D368) gave every
-pair of a left batch at once, its rows times their keys' rows, a list
-of batches held before the first was read. It now makes them as they
-are asked for (`exec/batch/joined/shared/probing.rs`), a batch of at
-most `BATCH_ROWS` pairs at a time, and keeps where it stopped, the left
-row and how many of its key's built rows it looked at, a run of a key's
-rows taken up again in one step. The pairs come in the order they did,
-those before an error first, then the error. A LEFT join's probe (D1076)
-is made so too, a row no built row matches paired with nulls, and a key
-of one column of integers is paired in its units (D1083), of a direct
-table taken up at its place among its key's rows.
+A probe by batch of a table a pipeline's morsels share (D368) makes its
+pairs as they are asked for (`exec/batch/joined/shared/probing.rs`), a
+batch of at most `BATCH_ROWS` pairs at a time. All the pairs of a left
+batch at once would be its rows times their keys' rows, a list of
+batches held before the first was read. The probe keeps where it
+stopped, the left row and how many of its key's built rows it looked
+at, and takes up a run of a key's rows again in one step. The pairs
+come in the order all at once would give them, those before an error
+first, then the error. A LEFT join's probe (D1076) is made so too, a row
+no built row matches paired with nulls. A key of one column of integers
+is paired in its units (D1083), and of a direct table it is taken up at
+its place among its key's rows.
 
 #### D1153. A stream's morsels ahead of its reader hold no more rows than they scan
 
-The morsels a stream's threads gathered and its reader had not taken
-were charged to the part's work grant (D1150), so a result read at a
-client's pace held up to MEMORY.WORK_BYTES of rows it had not sent, 32
-GiB where the grant is set so, and each statement so read took as much
-of the budget. A grant is for what must hold its input, a build, a sort
-or a grouping, and a stream holds its rows only to keep its threads
-busy while its reader takes them.
+A grant is for what must hold its input, a build, a sort or a grouping.
+A stream holds its rows only to keep its threads busy while its reader
+takes them. Charged to the part's work grant alone (D1150), a result
+read at a client's pace could hold up to MEMORY.WORK_BYTES of rows it
+had not sent, and each statement so read would take as much of the
+budget.
 
-The rows a stream's morsels hold ahead of its reader are now counted
-too, shared by its threads (`exec/parallel/charged.rs`): at most the
-rows the morsels a run takes past the one its reader waits for scan,
-two a thread (D290), each of EXECUTOR.MORSEL_ROWS. A morsel that gives
-no more rows than it scans is gathered whole, as before. One whose
-joins multiply its rows past what is left is given up and read by the
-reader as it is given, as a morsel past the grant is (D1150), so a
-result of billions of rows holds a few morsels' rows whatever the
+So the rows a stream's morsels hold ahead of its reader are counted
+too, shared by its threads (`exec/parallel/charged.rs`). They are at
+most the rows scanned by the morsels a run takes past the one its
+reader waits for, two a thread (D290), each of EXECUTOR.MORSEL_ROWS. A
+morsel that gives no more rows than it scans is gathered whole. One
+whose joins multiply its rows past what is left is given up and read
+by the reader as it is given, as a morsel past the grant is (D1150). So
+a result of billions of rows holds a few morsels' rows whatever the
 grant. A thread never waits for the reader. A worker so held would hold
 its thread from every other statement while a client is slow.
 
 #### D1154. A hash join of streams probed by batch stops at each batch of pairs it makes
 
-A hash join of streams run by batch (D31) probed its right operand with
-every row of a left batch before it gave a pair, its pairs made into
-batches held until read. A left batch of 2,048 rows whose keys each
-match thousands of right rows so held millions of pairs at once, and
-one whose keys each match a million held billions, past any grant.
+A hash join of streams run by batch (D31) that probed its right operand
+with every row of a left batch before it gave a pair would hold its
+pairs until read. A left batch of 2,048 rows whose keys each match many
+right rows would hold their product at once, past any grant.
 
-The probe now stops at the left row after which a batch of pairs is
+So the probe stops at the left row after which a batch of pairs is
 made, and takes the batch up there again once that batch is read
-(`exec/batch/joined/probe.rs`); its keys are hashed once, as its first
+(`exec/batch/joined/probe.rs`). Its keys are hashed once, as its first
 row is probed. A batch so holds the pairs of one left row at most past
 the batch made, and those of a row are no more than the right rows,
 held within the work area. A FULL or RIGHT join's probe, and a LEFT
 join's the simple probe does not take, stop so too
-(`exec/batch/joined/outer.rs`). The pairs come in the order they did,
-those before an error first, then the error, as before. A probe of a
-table its morsels share stops so already (D1151).
+(`exec/batch/joined/outer.rs`). The pairs come in the order a probe of
+the whole batch gives them, those before an error first, then the
+error. A probe of a table its morsels share stops so as well (D1151).
 
 #### D1155. Whether a part run in parallel will pass its grant is told by the morsels its reader has taken
 
 A join's build, a sort, a grouping and a held join operand each look,
 as a morsel is taken, at whether the morsels left would pass the work
-grant if each held as much as those so far, so a part that will give way
-does so after its first morsels. What the part holds was divided by the
-morsels taken, which was right while only the reader charged them. Since
-D1150 a build's and a sort's threads charge a morsel as they gather it,
-so the part holds the morsels gathered ahead of the reader too, up to two
-a thread, and a first morsel taken while sixteen more were gathered was
-counted as seventeen. A part that fit its grant then gave way or not by
-how fast each thread was, and the plan ran again alone. Each caller now
-gives the bytes of the morsels taken (`Limit::on_course`), and what the
-part held before its morsels is read before a thread starts on one.
+grant if each held as much as those so far. So a part that will give
+way does so after its first morsels. A build's and a sort's threads
+charge a morsel as they gather it (D1150), so the part holds the
+morsels gathered ahead of the reader too, up to two a thread. Divided
+by the morsels taken, what the part holds would count a first morsel
+taken while sixteen more were gathered as seventeen. A part that fits
+its grant would then give way or not by how fast each thread was.
+
+So each caller gives the bytes of the morsels taken
+(`Limit::on_course`), and what the part held before its morsels is read
+before a thread starts on one.
 
 #### D1157. A column no statistics count is of no more values than a key NOT NULL its class equates, declared alone
 
 A column whose table has no statistics is taken as a key, of its rows'
 distinct values (D302). A class of equalities keeps one row in as many
-as each of its columns but the least distinct has values, so a column
-of 1.5 million rows equated with a key of 25 was counted as 1.5 million
-values. Customers and suppliers of one nation, joined through the
-nations, were estimated at the suppliers' rows where each customer
-meets 4,000 of them, and a plan made before the first statistics joined
-them first, 6 billion rows. D1152 bounded such a column by the least
-counted or keyed column of its class. A count of statistics then moved
-the bound, a sketch a little under a key's rows lowered the other
-column to it, and a join order followed which tables the background job
-had reached. It was taken back.
+as each of its columns but the least distinct has values. So a large
+column equated with a key of 30 values would be counted as many values
+as it has rows. Authors and readers of one country, joined through
+the countries, would be estimated at the readers' rows where each
+author meets thousands of them. A plan made before the first
+statistics would then join them first.
 
-Each column of a class whose distinct values neither statistics count
-nor a key of its relation proves is now counted of no more values than
-the least key the class equates that is declared alone on a column NOT
-NULL, by a PRIMARY KEY, a UNIQUE constraint or a unique index
-(`physical/cardinality/composite.rs`), for the estimates and the
-enumeration alike. Such a key's values are its table's rows, whatever
-filters read it, known of the catalog and the engine's count before any
-statistics. So the bound is the same whichever tables statistics have
-counted. The bound rests on containment, the assumption the module
-already makes of a guess joined with a key. The columns a class equates
-are taken to hold values of one domain, the key's. A referential constraint makes
-it exact. A UNIQUE of a column that may be null bounds nothing, nor does
-a statistics count, and a class of no such key is left as it was.
+A bound by the least counted or keyed column of the class would move as
+statistics were counted, and a join order would follow which tables the
+background job had reached. So each column of a class whose distinct
+values neither statistics count nor a key of its relation proves is
+counted of no more values than the least key the class equates that is
+declared alone on a column NOT NULL. The key is a PRIMARY KEY, a UNIQUE
+constraint or a unique index (`physical/cardinality/composite.rs`). The
+bound serves the estimates and the enumeration alike.
+
+Such a key's values are its table's rows, whatever filters read it,
+known of the catalog and the engine's count before any statistics. So
+the bound is the same whichever tables statistics have counted. The
+bound rests on containment, the assumption the module makes of a guess
+joined with a key. The columns a class equates are taken to hold values
+of one domain, the key's. A referential constraint makes it exact. A
+UNIQUE of a column that may be null bounds nothing, nor does a
+statistics count, and a class of no such key is not bounded.
 
 #### D1158. A plan asking for a table's first statistics while the maintenance thread gathers them waits for that pass
 
 D1092 has the plan that first asks for the statistics of a table opened
 gather them, and plans asking meanwhile wait on the lock that pass
-holds. The maintenance thread's pass of the same table did not take
-that lock. A plan asking while it ran saw the pass under way, noted its
-own as tried and was made without statistics, on the fixed
-selectivities, so the first plans after a start could differ by
-whether the maintenance thread happened to be gathering.
-
-A pass of a table opened, by the maintenance thread too, now holds the
-lock the asking plan's holds, taken before the flag that says a pass
-runs. A plan asking for the first statistics during it waits for the
-pass and is given what it gathered. Plans that find statistics never
-take the lock, so later passes do not hold them up
-(`engine/rows/stats.rs`).
+holds. A pass of a table opened by the maintenance thread holds the
+same lock, taken before the flag that says a pass runs
+(`engine/rows/stats.rs`). So a plan asking for the first statistics
+during it waits for the pass and is given what it gathered. Without the
+lock such a plan would see the pass under way, note its own as tried
+and be made on the fixed selectivities. The first plans after a start
+would then differ by whether the maintenance thread happened to be
+gathering. Plans that find statistics never take the lock, so later
+passes do not hold them up.
 
 #### D1159. A plan costs its spills at the grant of a statement running alone
 
-The planner costs what an operator spills past its grant (D651), and took
-the grant as the executor would give it at that moment (D683). That is
-half of what the grants' share has free, after the grants other
-statements hold and after the standing reservations. Two things moved it
-that have nothing to do with the statement. Every grant held beside it
-halved it, so a grouping of sixty thousand rows was hashed over a scan
-when planned alone and streamed over its key's index in order when
-planned beside two others. The kept undo is a standing reservation that
-grows and shrinks with the writes (D746), so the same statement on an
-idle database was costed at a grant that depended on what had run
-before. One query was planned two ways, and a benchmark run and its
-rerun could time different plans.
+The planner costs what an operator spills past its grant (D651). The
+grant the executor gives at a moment (D683) is half of what the
+grants' share has free, after the grants other statements hold and
+after the standing reservations. Two things move it that have nothing
+to do with the statement. Every grant held beside it halves it, so a
+grouping could be hashed over a scan when planned alone and streamed
+over its key's index in order when planned beside two others. The kept
+undo is a standing reservation that grows and shrinks with the writes
+(D746), so the same statement on an idle database would be costed at a
+grant that depends on what had run before.
 
-The planner now costs at the grant a statement running alone would be
-given. No grant is taken as held, and each standing reservation is taken
-at the bound it may grow to, a buffer pool at its bytes and the kept
-undo at its share of the budget (`Reservation::stand_up_to`,
+So the planner costs at the grant a statement running alone would be
+given. No grant is taken as held, and each standing reservation is
+taken at the bound it may grow to, a buffer pool at its bytes and the
+kept undo at its share of the budget (`Reservation::stand_up_to`,
 `MemoryBudget::planned`). The plan then depends on the settings alone,
-and EXPLAIN shows the plan the statement runs. The executor still takes
-what is free when an operator starts (`spill/grant.rs`), and spills or
-gives way as it must. So beside other statements an operator may spill
-more than it was costed for. That was chosen over a plan that changes
-with its neighbours.
+and EXPLAIN shows the plan the statement runs. The executor takes what
+is free when an operator starts (`spill/grant.rs`), and spills or gives
+way as it must. So beside other statements an operator may spill more
+than it was costed for. That is chosen over a plan that changes with
+its neighbours.
 
 #### D1160. A prepared cursor's values are cast to their types as it opens, whether its plan is kept or made with them
 
 A value given for a `?` is cast to the parameter's type [ISO/IEC
 9075:1992 §17.9 GR5f]. A plan made with the values casts each as it is
-made, so a value that does not cast raised at OPEN. A plan kept reads
-its values where they are and casts one as it reads it (D610). That is
-at OPEN for a plan that can raise, which is read whole then (D931), and
-at the first FETCH for another. So the moment a cursor raised followed
-whether its plan was kept yet, and a plan learned before its table had
-statistics is learned again once they are known (D839), which the
-maintenance thread decides as it runs. The same cursor raised at OPEN
-in one run and at FETCH in another.
+made. A plan kept reads its values where they are and casts one as it
+reads it (D610). That is at OPEN for a plan that can raise, which is
+read whole then (D931), and at the first FETCH for another. Whether a
+plan is kept yet depends on when it is learned (D839), which the
+maintenance thread decides as it runs. So a cast failing at the plan
+would raise at OPEN in one run and at FETCH in another.
 
-Each value is now cast as the cursor opens (`db/prepared.rs`), and the
+So each value is cast as the cursor opens (`db/prepared.rs`), and the
 first that does not cast raises CAST's error there, before any plan is
 looked for. A value already of its type is not cast again. The plans
-still cast each value as they read it, which then raises nothing.
+cast each value as they read it, which then raises nothing.
 
 #### D1161. Rows whose grouping columns are all codes of dictionaries are grouped by their codes
 
 The column store gives a character string column's rows as codes of a
-dictionary its batches share (`storage::Coded`). A grouping of a morsel
-read each row's text of its code to hash it, read it again for each
-group it was compared with, and compared the texts. A grouping by two
-such columns of a few values each spent most of its time there.
+dictionary its batches share (`storage::Coded`). A grouping that read
+each row's text of its code to hash it, and read it again for each
+group it was compared with, would spend most of its time on texts.
 
-A morsel's rows whose grouping columns are all coded are now grouped by
-their codes (`exec/batch/groups/coded.rs`). Each row's codes, a null's a
-place after its dictionary's codes, are its place in a memo of the
-groups its codes have gone to. A row whose place has a group goes to it,
-no key hashed, read or compared. The first row of a place is hashed and
-its group found or made by its key as before. So two codes whose texts
-are equal as keys, a text and the same with trailing spaces, find one
+So a morsel's rows whose grouping columns are all coded are grouped by
+their codes (`exec/batch/groups/coded.rs`). Each row's codes, a null's
+a place after its dictionary's codes, are its place in a memo of the
+groups its codes have gone to. A row whose place has a group goes to
+it, no key hashed, read or compared. The first row of a place is hashed
+and its group found or made by its key. So two codes whose texts are
+equal as keys, a text and the same with trailing spaces, find one
 group, and a group's text is copied once, as it is made. The memo holds
 while the batches come of the same dictionaries and is made anew when
 one differs.
 
 A grouping by a column that is not coded, as a mix of a coded column
-and one of integers, is grouped as before, and so is one whose places
-pass 65,536. That memo is 256 KiB of group numbers, an eighth of the
-2 MiB a performance core of the benchmark machine caches next to it, and the
-groupings it is for, by a column or two of few values, take a small
-part of it.
+and one of integers, is grouped by its keys. So is one whose places
+pass 65,536 (`MOST_PLACES`). That memo is 256 KiB of group numbers, a
+small part of the cache a core holds next to it, and the groupings it
+is for, by a column or two of few values, take a small part of it.
 
 A grouping on one thread groups so too (`exec/batch/groups.rs`). Its
 memo holds only groups it holds, as a row of a group written past the
-work area is found by its key, and it forgets them as the work area is
+work area is found by its key. It forgets them as the work area is
 split and the groups held after the split are moved.
 
 #### D1162. A late column of rows kept in order is decoded of their places, none searched for
 
-A late column (D361) resolved of the rows a filter kept listed their
-places, sorted them if they were not in order, took out those given
-twice, and then searched the places decoded for each row's, to gather
-the values to the rows. Of a column no join gathered, the rows a filter
-keeps are ascending, each once, and so are their places, so the search
-found the `k`th row's value at the `k`th place every time. Of a scan of
-a large table filtered by a comparison of two of its columns, that
-search was the most of the samples outside the join.
+A late column (D361) is resolved of the rows a filter kept. Of a column
+no join gathered, the rows a filter keeps are ascending, each once, and
+so are their places. Listing the places, sorting them, taking out those
+given twice and searching the places decoded for each row's would find
+the `k`th row's value at the `k`th place every time.
 
-Such a column is now resolved of its rows' places as they come, and the
+So such a column is resolved of its rows' places as they come, and the
 `k`th row kept takes the `k`th value decoded (`storage/batch/late.rs`).
 Rows given out of order or more than once, and a column a join
-gathered, are resolved as before.
+gathered, are resolved by listing, sorting and searching the places.
 
 #### D1163. A zone settled visible to every reader is saved so, and opens settled
 
 A row store table's zones are saved at each checkpoint with its pages
-(D31), but whether a zone's rows were visible to every reader (D34) was
-kept in memory alone. A table opened had every zone unsettled, and the
-maintenance thread read each zone's rows again to settle it, at every
-start. Of a large table that is a pass over all its rows, which the
-read-ahead thread fed from disk while queries ran, pushing their pages
-out of the cache.
+(D31). If whether a zone's rows were visible to every reader (D34) were
+kept in memory alone, a table opened would have every zone unsettled.
+The maintenance thread would read each zone's rows again to settle it,
+at every start. Of a large table that is a pass over all its rows,
+which would push the pages of queries out of the cache.
 
-A zone settled visible is now saved with a flag of its own
+So a zone settled visible is saved with a flag of its own
 (`zones/saved.rs`), and the table opened has it settled visible. Its
 rows were committed at or before the horizon when it was settled, none
-a deletion, no version left to collect, and every reader after the
-table opens sees what was committed before it closed. A write after
-the save clears the flag before its index entries are written and
-marks the zone's segment to be saved again, and a row recovery writes
-does so too. A zone saved unsettled, or not visible, opens unsettled
-as before, and is summed up or settled once a zone of its table is
-asked for (D1212). So a table reaches its steady state once, after the
-first checkpoint that follows its zones' settling, and keeps it from
-start to start.
+a deletion, no version left to collect. Every reader after the table
+opens sees what was committed before it closed. A write after the save
+clears the flag before its index entries are written, and marks the
+zone's segment to be saved again. A row recovery writes does so too. A
+zone saved unsettled, or not visible, opens unsettled, and is summed up
+or settled once a zone of its table is asked for (D1212). So a table
+reaches its steady state once, after the first checkpoint that follows
+its zones' settling, and keeps it from start to start.
 
 #### D1164. A start that changes nothing records no catalog image
 
-Each start recorded two catalog images: one, not clean, as the
-database opened, so a crash from then on was recovered, and one, clean,
-as it closed, after logging a checkpoint record. With nothing changed
-the catalog file grew by two images a start until it compacted.
+A start that recorded a catalog image as the database opened, not
+clean, so a crash from then on is recovered, and another, clean, as it
+closed, would grow the catalog file by two images a start with nothing
+changed.
 
-A database reopened clean now records nothing as it opens. It makes the
+So a database reopened clean records nothing as it opens. It makes the
 file `opened` in its directory, durably, before anything else runs, and
 its clean close takes it out once its image is durable
 (`db/files/running.rs`). Opened while the file is there, its last image
-is taken as not clean, and it is recovered from it as from the image
-the open recorded before. The log alone cannot tell a crash. A
-transaction open at the crash may have logged nothing yet. A database
-recovered, or made, records its image again, not clean, as before.
+is taken as not clean, and it is recovered from it. The log alone
+cannot tell a crash, as a transaction open at the crash may have logged
+nothing yet. A database recovered, or made, records its image, not
+clean.
 
 A close that finds the log where the last clean image left it logs no
-checkpoint record, and a checkpoint or close whose image is the one
+checkpoint record. A checkpoint or close whose image is the one
 recorded last, but for a higher id given, records none
 (`db/checkpoint.rs`, `db/image.rs`). The ids given since are held by
-nothing kept, as no record was logged. An image now lists its tables
-and indexes by name, not in the order a map held them, so the same
+nothing kept, as no record was logged. An image lists its tables and
+indexes by name, not in the order a map holds them, so the same
 database is the same bytes. A catalog in other formats than its
 settings say is recorded again, so it moves on to them.
 
 The settings a database is started with, as a server's configuration
-gives them, are set again at each start, and each was logged, so the log
-moved on and the close recorded an image. A setting set to the value it
-already has is no longer logged (`db/settings.rs`).
+gives them, are set again at each start. A setting set to the value it
+already has is not logged (`db/settings.rs`). So a start that changes
+no setting moves the log on by nothing, and its close records no image.
 
 The mark is a kind of file the database knows (`FileKind::Opened`,
 `files/classes.rs`), so an export of a running database is not refused.
 No copy carries it. An export, and the backup and the state transfer
-taken from it, records its image not clean, so the database restored or
+taken from it, records its image not clean. So the database restored or
 installed from it recovers as from any copy of one running
 (`db/export.rs`). A database following that installs an export takes
 out the mark of the state it replaces (`standby/import.rs`).
 
 #### D1165. What each column takes, by the encoding of its chunks, is shown, and a tree's bytes are counted
 
-TABLE_STATISTICS showed a table's bytes as its frozen groups' pages plus
-its tree's rows times their mean width, so a table never analyzed, of
-either store, showed none. Nothing showed what a column takes, or how
-its chunks were encoded, so a table taking ten times the bytes it might
-could not be told apart by column.
+TABLE_STATISTICS shows a table's bytes, and
+INFORMATION_SCHEMA.COLUMN_STORAGE (`system/column_storage.rs`) shows
+what each column takes and how its chunks are encoded. So a table
+taking ten times the bytes it might can be told apart by column, and a
+table never analyzed, of either store, shows its bytes.
 
-A tree's bytes are now its pages, counted (`BLinkTree::pages`). Its
-nodes above the leaves are read, each level by its right links, and its
-leaves counted as the level above names them, none read. The view
-INFORMATION_SCHEMA.COLUMN_STORAGE (`system/column_storage.rs`) has a row
-of each column and each way its values are kept. Of a column store's
-groups, it is the chunks of one encoding, with their count, rows, bytes
-encoded and the bytes of the pages they take. Each chunk's kind and
-length are read from the chunk itself (`rows/sizes.rs`), so groups any
-build wrote show them, and no group's format changes; reading the view
-reads every group's pages. Of a tree's rows, of either store, it is ROW.
-A VARCHAR column's lengths lane (D1319) is listed as rows of the column
-with the encoding LENGTHS, whatever encodes its chunks. Those rows count
-the column's rows again, so a sum of ROW_COUNT by column leaves LENGTHS
-out, and a sum of bytes that takes them in is what the column takes with
-its lane.
-TABLE_STATISTICS reads no chunk
-(`TableStorage::sizes`, asked without the columns).
+A tree's bytes are its pages, counted (`BLinkTree::pages`). Its nodes
+above the leaves are read, each level by its right links, and its
+leaves are counted as the level above names them, none read.
 
-A tree keeps each row whole, so of its rows COLUMN_STORAGE shows their
-number and no bytes; the tree's bytes are the table's. Every sum of
-bytes is checked. A size past what a column of counts holds (`BIGINT`)
-is the null value, never a bound reached and shown.
+COLUMN_STORAGE has a row of each column and each way its values are
+kept.
+
+- Of a column store's groups, a row is the chunks of one encoding, with
+  their count, rows, bytes encoded and the bytes of the pages they
+  take. Each chunk's kind and length are read from the chunk itself
+  (`rows/sizes.rs`), so groups any build wrote show them, and no
+  group's format changes. Reading the view reads every group's pages.
+- Of a tree's rows, of either store, the encoding is ROW. A tree keeps
+  each row whole, so of its rows the view shows their number and no
+  bytes. The tree's bytes are the table's.
+- A VARCHAR column's lengths lane (D1319) is listed as rows of the
+  column with the encoding LENGTHS, whatever encodes its chunks. Those
+  rows count the column's rows again. So a sum of ROW_COUNT by column
+  leaves LENGTHS out, and a sum of bytes that takes them in is what the
+  column takes with its lane.
+
+TABLE_STATISTICS reads no chunk (`TableStorage::sizes`, asked without
+the columns). Every sum of bytes is checked. A size past what a column
+of counts holds (`BIGINT`) is the null value, never a bound reached and
+shown.
 
 #### D1166. A count past 2^32 is itself, as an estimate and as a sum of bytes
 
-A count of things as an `f64` (`stats::parts::count`) stopped at the most
-a `u32` holds, and the ceiling of an estimate as a count
-(`linearize::count`, `parallel::rows_of`) took that same bound as its
-cap. A table's bytes past 4 GB were then 4 GB, so its mean width, its
-bytes over its rows, was short by as many times, and the planner priced
-its sorts and hashes (`cost/spill.rs`) as if far smaller. An estimate of
-more than 2^32 rows or bytes was counted as the most a count holds, and
-a table's bytes so estimated were shown as that bound plus its frozen
-pages.
+A count of things as an `f64` (`stats::parts::count`) is exact to 2^53
+and the nearest `f64` past it, its high and low words each converted.
+The ceiling of an estimate as a count (`linearize::count`,
+`parallel::rows_of`) is the most a count holds only of one reaching it.
 
-A count is now exact to 2^53 and the nearest `f64` past it, its high and
-low words each converted. The ceiling of an estimate is the most a
-count holds only of one reaching it.
+A count capped at the most a `u32` holds would cut a table's bytes past
+2^32 to 2^32. Its mean width, its bytes over its rows, would then be
+short by as many times, and the planner would price its sorts and
+hashes (`cost/spill.rs`) as if the table were far smaller. An estimate
+of more than 2^32 rows or bytes would likewise be counted as that
+bound.
 
 #### D1167. Each operator carries only the columns read above it
 
-A scan reads the columns its statement uses, and each operator carried
-every column its input gave. A column a filter alone reads, or a join's
-key, was copied into each row of every join above it, though nothing
-read it again. A query that matches the names of its parts with LIKE
-copied each name once for every line item joined to the part, at
-every join, and each join's keys at every join above.
+A scan reads the columns its statement uses. If each operator carried
+every column its input gave, a column a filter alone reads, or a join's
+key, would be copied into each row of every join above it, though
+nothing read it again.
 
-A plan is now walked from the top, once it is planned, with the columns
+So a plan is walked from the top, once it is planned, with the columns
 of each operator's rows read above it (`physical/blind/pruned.rs`). The
-plan's own columns are all read. A scan reads those and the ones it is
-ordered by. A filter reads its condition's columns, a sort its keys', a
-grouping its groups' and its set functions', and a join its keys' and
-its conditions'. A projection's column moved is read only if one above
-reads it. Any other expression reads its columns whether or not it is
-read, so no error it raises is lost. An operator with a subquery reads
-every column of its input, as the subquery may read the row, and so
-does one of any other kind; the inputs below it are walked as plans of
-their own. A located scan, whose row's id follows its columns, reads
-them all.
+plan's own columns are all read. The walk takes these as read:
 
-An operand of a join, built or probing, or the input of a sort, that
-gives a column neither it nor one above reads is put under a projection
-of its columns giving that column null, or, if it is a projection of
-columns, gives the null itself. An operand whose columns holding a
-value are not known here, as an index's scan, is left as it is, and the
-join over it is the one put under the projection. The join or the sort
-carries a vector of nulls in its place, which costs nothing to copy.
+- a scan reads those and the ones it is ordered by;
+- a filter reads its condition's columns;
+- a sort reads its keys';
+- a grouping reads its groups' and its set functions';
+- a join reads its keys' and its conditions'.
+
+A projection's column moved is read only if one above reads it. Any
+other expression reads its columns whether or not it is read, so no
+error it raises is lost. An operator with a subquery reads every column
+of its input, as the subquery may read the row, and so does one of any
+other kind. The inputs below it are walked as plans of their own. A
+located scan, whose row's id follows its columns, reads them all.
+
+An operand of a join, built or probing, or the input of a sort, may give
+a column neither it nor one above reads. It is then put under a
+projection of its columns giving that column null, or, if it is a
+projection of columns, it gives the null itself. An operand whose
+columns holding a value are not known here, as an index's scan, is left
+as it is, and the join over it is the one put under the projection. The
+join or the sort carries a vector of nulls in its place, which costs
+nothing to copy.
 
 Such a vector is charged to a work area only once its values are made
-(`storage/batch/held.rs`). It was charged a value a row, so an operand
-mostly of nulls outgrew its work area and was joined row by row. A filter's
-column or a join's key drops out after its operator. Every column keeps its
-place, so nothing above is renumbered and the plan's columns and their
-order are as they were. EXPLAIN shows each such projection, the columns
-kept by name and the others as NULL. A projection of columns and the
-null value moves its vectors and makes a vector of nulls
-(`exec/batch/picks.rs`), so it costs a pipeline no more than a move.
-The plan is pruned in place, so the walk of a deep plan holds little
-on the stack. The texts gathered of a vector are found once and copied
-into a buffer made at their length (`storage/batch/gathered.rs`), not
-one grown as they are copied.
+(`storage/batch/held.rs`). Charged a value a row, an operand mostly of
+nulls would outgrow its work area. A filter's column or a join's key
+drops out after its operator. Every column keeps its place, so nothing
+above is renumbered and the plan's columns and their order are the
+same. EXPLAIN shows each such projection, the columns kept by name and
+the others as NULL. A projection of columns and the null value moves
+its vectors and makes a vector of nulls (`exec/batch/picks.rs`), so it
+costs a pipeline no more than a move. The plan is pruned in place, so
+the walk of a deep plan holds little on the stack. The texts gathered
+of a vector are found once and copied into a buffer made at their
+length (`storage/batch/gathered.rs`), not one grown as they are copied.
 
 #### D1170. A morsel of set functions of no grouping feeds one set of states by vectors, no row hashed
 
-Set functions of no grouping run in parallel were grouped as any
-grouping by batch is (D293, D356). Each morsel's table hashed every row
-on a key of no columns, found the one group by it, compared the key and
-took the row for the group, and then fed the group's states. So each
-row cost a hash, a probe, a compare and three pushes, and a sum of a
-column on eight threads took longer than it did on one.
+Set functions of no grouping run in parallel (D293, D356), grouped as
+any grouping by batch is, would hash every row of each morsel's table
+on a key of no columns, find the one group by it, compare the key and
+take the row for the group. So each row would cost a hash, a probe, a
+compare and three pushes.
 
-A morsel of no grouping columns now feeds one set of accumulators each
+So a morsel of no grouping columns feeds one set of accumulators each
 batch's vectors, as a set function of no grouping run alone is fed
 (`exec/batch.rs`, `exec/batch/groups/morsel.rs`). The vector kernels
 that sum a column, the null lane that counts it and the extremes taken
 a vector at a time all apply. Once the morsel's batches are fed, each
 state is written into the morsel's one group, which is made of its
-first row, numbered as before. The morsels' groups are then merged in
-morsel order as before, so a function keeping its first value keeps the
-first row's, and a grant refused gives way as before.
+first row and numbered as a grouping numbers it. The morsels' groups
+are then merged in morsel order. So a function keeping its first value
+keeps the first row's, and a grant refused gives way as any grouping's
+does.
 
 A morsel of no rows makes no group, and the set functions of no rows
-are one row as before. A set function whose accumulator writes no
-state, as a sum or an average of approximate or DECFLOAT numbers, is
-not run in parallel at all (D53, `physical/parallel.rs`). Its total
-depends on the order its values are added in, so partial totals merged
-would differ from the plan run alone. It keeps its serial plan, fed in
-the input's order, and a morsel that met one anyway would be grouped as
-before. DISTINCT and filtered set functions are not read by batch, so
-they never come here.
+are one row. A set function whose accumulator writes no state, as a sum
+or an average of approximate or DECFLOAT numbers, is not run in
+parallel at all (D53, `physical/parallel.rs`). Its total depends on the
+order its values are added in, so partial totals merged would differ
+from the plan run alone. It keeps its serial plan, fed in the input's
+order, and a morsel that met one anyway would be grouped by its key.
+DISTINCT and filtered set functions are not read by batch, so they
+never come here.
 
 #### D1171. A chunk of runs gives its values and its runs' ends of one reading, unpacked a block at a time
 
 A column whose chunks keep their values as runs (D31), as a table's
-sorted key does, was read for a batch twice over. Its values were
-written out run by run, each run's value and end read alone, and then
-each run's end was found again for the batch's runs (D1084). A value or
-an end read alone takes its bytes into a window of its own, so each run
-cost four such reads and the copies they make, and the vector of ends
-grew an entry at a time.
+sorted key does, is read for a batch's values and for its runs' ends
+(D1084). Read twice over, a value or an end read alone takes its bytes
+into a window of its own. So each run would cost four such reads and
+the copies they make.
 
-A chunk of runs now gives both of one reading (`engine/columns/runs.rs`,
+So a chunk of runs gives both of one reading (`engine/columns/runs.rs`,
 `engine/columns/scan.rs`). The runs from the one of the range's first
 position to the one of its last are found by two searches. Their values
 and ends are unpacked a block at a time, as a frame of reference is
 (D352). Each run's value then fills its rows among the range, and its
 end is pushed beside them, the vectors made room for once. A chunk of
-one value gives one run, as before. A chunk of another encoding gives
-its values as before, and the batch then holds no runs. The values,
-their nulls and the runs' ends are those read apart before.
+one value gives one run. A chunk of another encoding gives its values
+alone, and the batch then holds no runs. The values, their nulls and
+the runs' ends are those read apart.
+
 #### D1172. COUNT of a column known not null, or of a literal not null, counts rows and reads no value
 
-COUNT of a column read every value of the column, decoded a chunk at a
-time, though of a column declared NOT NULL its count is the count of the
-rows. So a COUNT, not DISTINCT, of a column known to hold no null, or of
-a literal that is not the null value, is rewritten to COUNT(*) (rule
-`count_rows_of_values`, `optimizer/counted_rows.rs`), its filter clause,
-type and label kept. A column is known so as `unnesting::never_null`
-traces it, declared NOT NULL through the operators that pass it on as it
-is and add no row of nulls, never through an outer join. Taking out the
-nulls of such a value takes out none and raises no warning
-[X3.135-1986 §5.8 GR1], so the count and the warnings are as they were
-[GR4]. The rows are then counted with no value read. A bare count of a
-table is answered by what its storage counts (D351, D1180), and of
-batches each batch adds its rows. The column, read by nothing else,
-drops out of the scan (D1167). A column that may hold a null is left, as
-its nulls are not counted and their taking out warns.
+COUNT of a column known to hold no null is the count of the rows, and
+reading its values would decode them a chunk at a time for nothing. So a
+COUNT, not DISTINCT, of such a column, or of a literal that is not the
+null value, is rewritten to COUNT(*) (rule `count_rows_of_values`,
+`optimizer/counted_rows.rs`). Its filter clause, type and label are
+kept.
+
+A column is known so as `unnesting::never_null` traces it. It is
+declared NOT NULL through the operators that pass it on as it is and
+add no row of nulls, never through an outer join. Taking out the nulls
+of such a value takes out none and raises no warning [X3.135-1986 §5.8
+GR1], so the count and the warnings are the same [GR4]. The rows are
+then counted with no value read. A bare count of a table is answered by
+what its storage counts (D351, D1180), and of batches each batch adds
+its rows. The column, read by nothing else, drops out of the scan
+(D1167). A column that may hold a null is not rewritten, as its nulls
+are not counted and their taking out warns.
 
 #### D1173. A group's header is read for the columns its reader asks for, the others passed over undecoded
 
 A group's header holds each column's chunks, each chunk with its count
 of nulls, its least and greatest values, and the same of each of its
-parts of 1,024 rows. A header was read whole: every column's bounds
-decoded as values, its texts made strings, whatever the query read. A
-table of a hundred columns and wide strings takes about 1.6 MB a group
-so decoded, and of a table of a hundred million rows its headers take
-more than the cache holds by default (D1090). Each scan then read and
-decoded every header again, and a header read for one query was given up
-before the next.
+parts of 1,024 rows (`PART_ROWS`). Read whole, every column's bounds
+would be decoded as values and its texts made strings, whatever the
+query read. A table of a hundred columns and wide strings would hold
+every column's bounds of every group so decoded, and a large table's
+headers more than the cache holds by default (D1090). Each scan would
+then read and decode every header again.
 
-A header is now read for the columns its reader asks for (`group::read`,
+So a header is read for the columns its reader asks for (`group::read`,
 `group/wanted.rs`). A scan asks for the columns it reads and those its
 condition reads, a fetch by row id for the columns it fetches, and a
 count for none. Every other column's chunks are passed over by their
 lengths, none of their bounds decoded, and the group holds none of
 them. A header held that lacks a column asked for is read again for it
 and the columns it held, and held in its place, so the cache counts
-what each holds as it is. A group asked for a column its header was not
-read for fails with SQLCODE -910, never taking it for a column with no
-chunks, which is one added after the group was written and reads as
-nulls. The pages of a group, its summary and its rewriting read every
-column, and ask for all. The format is unchanged, so no table is loaded
-again.
+what each holds as it is.
+
+A group asked for a column its header was not read for fails with
+SQLCODE -910. It never takes it for a column with no chunks, which is
+one added after the group was written and reads as nulls. The pages of
+a group, its summary and its rewriting read every column, and ask for
+all. The format does not change.
 
 #### D1175. A column's texts are judged UTF-8 by the database's kernels, on AVX2 32 bytes a step
 
 A batch holds a column's strings as text (D361), and text read of the
-store is judged UTF-8 before it is given as a `str`: the varying fields
-read, once for their range (D1131), and the texts an FSST chunk decodes,
-once for the run of them. The core forbids `unsafe` (R-SAFE-1), so it
-cannot take octets for text without judging them, though only text was
-written. The standard library judges a byte at a time past the first
-octet above 127, so text of other scripts than Latin, as of the titles
-and phrases of a web log, took the judging longer than the reading.
+store is judged UTF-8 before it is given as a `str`. That is the
+varying fields read, once for their range (D1131), and the texts an
+FSST chunk decodes, once for the run of them. The core forbids `unsafe`
+(R-SAFE-1), so it cannot take octets for text without judging them,
+though only text was written. The standard library judges a byte at a
+time past the first octet above 127. So text of other scripts than
+Latin would take longer to judge than to read.
 
-The judging is now a kernel (`Kernels::utf8`, D354), its portable body
+So the judging is a kernel (`Kernels::utf8`, D354), its portable body
 `str::from_utf8`. `turborel-simd` judges 32 bytes a step on AVX2 and on
 AVX-512's level, as Keiser and Lemire, "Validating UTF-8 In Less Than
-One Instruction Per Byte" (2021), §5, judge them. Each byte's high
-nibble and the byte before's high and low nibbles each look up the
-errors their pair may make, the errors all three allow are the pair's,
-and the bytes two and three back say where a continuation must be. A
-step of no octet above 127 looks nothing up. A step whose last bytes
-begin a character the next must end, and the text's end must end every
-character (`simd/src/x86/utf8.rs`).
+One Instruction Per Byte" (2021), §5, judge them
+(`simd/src/x86/utf8.rs`). The method runs as follows:
+
+- each byte's high nibble and the byte before's high and low nibbles
+  each look up the errors their pair may make, and the errors all three
+  allow are the pair's;
+- the bytes two and three back say where a continuation must be;
+- a step of no octet above 127 looks nothing up;
+- a step's last bytes may begin a character the next step must end, and
+  the text's end must end every character.
 
 The text so judged is given as a `str` only where `str::from_utf8`
 gives one. The contract tests (`turborel-test-support`, `kernels.rs`)
-hold every set to it, of every pair of octets and every lead of three
-and four with every second octet at each place on and across a lane's
-and a step's edges, of text cut within its characters, and of octets of
-no structure. A column's texts read by the varying fields, an FSST
+hold every set to it. They cover every pair of octets, every lead of
+three and four with every second octet at each place on and across a
+lane's and a step's edges, text cut within its characters, and octets
+of no structure. A column's texts read by the varying fields, an FSST
 chunk, a constant or a dictionary are judged by the set the table
 opened with (D570). A dictionary's entries, made text as its chunk is
-opened, are judged once from the first entry's start to the last's end,
-each entry then a slice of them, as the varying fields are (D1131).
+opened, are judged once from the first entry's start to the last's
+end, each entry then a slice of them, as the varying fields are
+(D1131).
 
 #### D1180. A bare COUNT(*) of a table that holds groups adds its groups' rows from its directory and reads only the tree
 
-A table that froze rows or held groups was counted by its scan. A count
-of all its rows then read every group's header and every chunk's run
-of row positions, on every core, as a scan of no column does. D351's
-zone counts do not apply to it. A freeze takes out the tree's entries
-of rows it froze without a change of their zones, so a zone's rows are
-not the table's.
+A count of all the rows of a table that froze rows or held groups,
+counted by its scan, would read every group's header and every chunk's
+run of row positions, as a scan of no column does. D351's zone counts
+do not apply to it. A freeze takes out the tree's entries of rows it
+froze without a change of their zones, so a zone's rows are not the
+table's.
 
-Such a table now answers `TableStorage::count` from its directory
-(`rows/frozen/counts.rs`). The directory is taken first, of the groups
-the reader sees (D533's stamps), as a scan by batch takes it before it
-reads the tree. Each group adds the rows its summary holds. The tree is
-read over the group's shadow bits alone (D1100), the same ids the scan
-reads there. Each entry the reader sees adds a row, and each of the
-group's own rows such an entry stands for takes one away, found by the
-group's row ids, which are read only then. Then the tree's entries
-outside every group's range are read, each the reader sees adding one.
-So a count is the scan's at every isolation level, of frozen rows
-updated and deleted, of rows frozen while it counts and of rows not yet
-frozen, and a group no entry shadows costs an addition. Under
+So such a table answers `TableStorage::count` from its directory
+(`rows/frozen/counts.rs`).
+
+1. The directory is taken first, of the groups the reader sees (D533's
+   stamps), as a scan by batch takes it before it reads the tree.
+2. Each group adds the rows its summary holds.
+3. The tree is read over the group's shadow bits alone (D1100), the
+   same ids the scan reads there. Each entry the reader sees adds a
+   row. Each of the group's own rows such an entry stands for takes one
+   away, found by the group's row ids, which are read only then.
+4. The tree's entries outside every group's range are read, each the
+   reader sees adding one.
+
+So a count is the scan's at every isolation level. That holds of frozen
+rows updated and deleted, of rows frozen while it counts and of rows
+not yet frozen. A group no entry shadows costs an addition. Under
 SERIALIZABLE the read is noted as the whole table's, as D351's is.
 
 The plan, EXPLAIN's line and the planner's choice not to split the
-count are D351's, now of the column store too. Rejected: summing the
-summaries' rows alone, which counts rows deleted or changed since the
-freeze; a count kept per group of its rows still live, which every
-delete of a frozen row would have to write and which is no snapshot's.
+count are D351's, of the column store too. Two other ways are rejected.
+Summing the summaries' rows alone counts rows deleted or changed since
+the freeze. A count kept per group of its rows still live would have to
+be written by every delete of a frozen row, and is no snapshot's.
 
 #### D1181. MIN and MAX of a table that holds groups take each group no entry shadows from its summary
 
-`SELECT MIN(EventDate), MAX(EventDate) FROM hits` read every value of
-the column, on every core. Yet a group's summary, held in memory, keeps
-each column's nulls and its least and greatest values that are not null
-(D31), exact as the group was written.
+A group's summary, held in memory, keeps each column's nulls and its
+least and greatest values that are not null (D31), exact as the group
+was written. So `SELECT MIN(D), MAX(D) FROM T` need not read every
+value of the column.
 
-`TableStorage::summarized` gives the rows a scan of some columns with no
-condition gives, in pieces (`rows/frozen/summarized.rs`). The directory
-is taken first, as D1180's is. A group whose shadow bits are all clear
-has no entry of the tree over its rows, so the reader sees each of them
-as frozen, and it is given whole: its rows, and of each column asked
-for its nulls and bounds, none of its values read. The other groups and
-the tree's rows past them are given by batch, by the scan itself
-(`Batched` over those groups alone, its tree's rows those outside every
-group), so each row the scan gives is given once. Under SERIALIZABLE the
-read is noted as the scan's of those columns is. The row store gives
-none, its zones' bounds being kept as rows change, not exact.
+`TableStorage::summarized` gives the rows a scan of some columns with
+no condition gives, in pieces (`rows/frozen/summarized.rs`). The
+directory is taken first, as D1180's is. A group whose shadow bits are
+all clear has no entry of the tree over its rows, so the reader sees
+each of them as frozen. It is given whole, its rows, and of each column
+asked for its nulls and bounds, none of its values read. The other
+groups and the tree's rows past them are given by batch, by the scan
+itself (`Batched` over those groups alone, its tree's rows those
+outside every group). So each row the scan gives is given once. Under
+SERIALIZABLE the read is noted as the scan's of those columns is. The
+row store gives none, as its zones' bounds are kept as rows change and
+are not exact.
 
-The executor feeds an aggregation of one group, over a bare scan, whose
-set functions are each COUNT(*), MIN or MAX, at least one of a column,
-the pieces in place of the scan's batches (`exec/batch/count.rs`). A
-piece given whole adds its rows to each COUNT(*), its least to each MIN
-and its greatest to each MAX, and its nulls raise the warning of a null
-taken out [X3.135-1986 §5.8 GR1]. A batch is fed as the scan's is. MIN
-and MAX are fed so only of a column of exact numbers or a datetime.
+The executor feeds the pieces in place of the scan's batches
+(`exec/batch/count.rs`) to an aggregation of one group, over a bare
+scan, whose set functions are each COUNT(*), MIN or MAX, at least one
+of a column. A piece given whole adds its rows to each COUNT(*), its
+least to each MIN and its greatest to each MAX. Its nulls raise the
+warning of a null taken out [X3.135-1986 §5.8 GR1]. A batch is fed as
+the scan's is.
 
-A summary's bounds are compared as values are, and a text's MIN and MAX
-are taken by its collation (§9.15), while an approximate number's
-bounds would also need NaN and signed zero ordered as the set functions
-order them. A bare COUNT(*) stays D1180's. EXPLAIN adds the line `--
-summarized by storage: <table>`, and the planner keeps the aggregation
-whole, as D351 keeps a count. Rejected: COUNT of a column from a
-group's rows less its nulls, whose accumulator takes values, not
-counts; keeping bounds of a group exact as its rows are deleted, which
-every delete of a frozen row would have to write.
+MIN and MAX are fed so only of a column of exact numbers or a datetime.
+A summary's bounds are compared as values are. A text's MIN and MAX are
+taken by its collation [ISO/IEC 9075-2:2023 §9.15], and an approximate
+number's bounds would also need NaN and signed zero ordered as the set
+functions order them. A bare COUNT(*) stays D1180's. EXPLAIN adds the
+line `-- summarized by storage: <table>`, and the planner keeps the
+aggregation whole, as D351 keeps a count.
+
+Two other ways are rejected. COUNT of a column from a group's rows less
+its nulls would need an accumulator that takes counts, not values.
+Keeping a group's bounds exact as its rows are deleted would have to be
+written by every delete of a frozen row.
 
 #### D1183. A collation of NO PAD that orders strings as their octets do is compared in place, no sort key made
 
-A comparison under any collation but the default made a sort key of each
-operand (D60), a binary string, and every operator that reads vectors
-gave way to rows for it. Under UCS_BASIC or SQL_TEXT with NO PAD the key
-is the text's own octets, so a key was built of each row to say what the
-row already said. A table whose character columns were all of such a
-collation ran its text queries slower than under the default.
+A comparison under any collation but the default makes a sort key of
+each operand (D60), a binary string, and every operator that reads
+vectors gives way to rows for it. Under UCS_BASIC or SQL_TEXT with NO
+PAD the key is the text's own octets. A key built of each row would say
+what the row already says.
 
 The two pad characteristics differ in two cases alone [ISO/IEC
 9075-2:2023 §4.3.2, §8.2 GR3b]. Strings that differ only in trailing
@@ -23208,15 +23385,15 @@ spaces, with a character below a space, the longer is the less padded
 and the greater unpadded. Everything else orders alike.
 
 The plan keeps its marks (`Expr::SortKey`, `Aggregate.collations`), so
-every rule of the optimizer reads it as before, and an index on such a
-column still holds sort keys, which are the strings' octets, so no index
-and no format changes. What changed is how the marks are carried out
-where `CollationRef::is_octets` holds.
+every rule of the optimizer reads them. An index on such a column holds
+sort keys, which are the strings' octets, so no index and no format
+changes. Where `CollationRef::is_octets` holds, the marks are carried
+out as follows.
 
 - A comparison of a marked column with a constant is judged over the
-  column's vector in place (`Judged::Unpadded`) and told to the scan
-  (`Conjunct::Unpadded`, `logical::compared_unpadded`), which judges it of
-  texts, of a dictionary's entries and of texts coded by symbols
+  column's vector in place (`Judged::Unpadded`). It is told to the scan
+  (`Conjunct::Unpadded`, `logical::compared_unpadded`), which judges it
+  of texts, of a dictionary's entries and of texts coded by symbols
   (`Symbols::compare_unpadded`). IN is an OR of them, NOT IN and BETWEEN
   ANDs of them.
 - A zone's least and greatest are in the padded order. Equal octets are
@@ -23226,80 +23403,88 @@ where `CollationRef::is_octets` holds.
   dictionary's order, a sketch and a Bloom filter take no such constant.
 - GROUP BY, and DISTINCT bound as a grouping, read by batches and in
   parallel. The grouping's seed says which key columns are unpadded
-  (`Seed::unpadded`), and a table made by it hashes those strings whole
+  (`Seed::unpadded`). A table made by it hashes those strings whole
   (`Kernels::hash_texts_unpadded`) and compares their octets
   (`Lane::equal`).
-- MAX and MIN compare the strings' octets (`CollatedAcc`), a vector of
-  them where it lies since D1290.
-- ORDER BY, a join's keys and COUNT(DISTINCT) still take a key, made of a
-  vector of texts in one pass as the text's octets (`calls::octets`), which
-  sort, join and compare as binary strings do. A sort by a column reads
-  the column in place since D1185.
-- LIKE never pads [§8.5 SR3d], so under UCS_BASIC or SQL_TEXT of either
-  pad characteristic its operands are no longer folded
+- MAX and MIN compare the strings' octets (`CollatedAcc`), of a vector
+  of them where it lies (D1290).
+- ORDER BY, a join's keys and COUNT(DISTINCT) take a key, made of a
+  vector of texts in one pass as the text's octets (`calls::octets`),
+  which sort, join and compare as binary strings do. A sort by a column
+  reads the column in place (D1185).
+- LIKE never pads [§8.5 SR3d]. So under UCS_BASIC or SQL_TEXT of either
+  pad characteristic its operands are not folded
   (`binder::collation::like_under`), and a constant pattern stays one.
 
-Which collation a comparison takes is §9.15's, unchanged. Two columns of
-different collations are refused [SR4e], and an explicit COLLATE on one
-side wins, so a join's keys are of one pad characteristic.
+Which collation a comparison takes is §9.15's. Two columns of different
+collations are refused [SR4e], and an explicit COLLATE on one side
+wins, so a join's keys are of one pad characteristic.
 
-These still compare sort keys, made a row at a time, and so are correct
-and no faster than before. Each is tested by
-`unpadded_collations::the_rest_compare_sort_keys_unpadded`. They are a
-window's partition and order, UNION, INTERSECT and EXCEPT, IN and a
-quantified comparison of a subquery, a comparison of rows, NULLIF and a
-simple CASE, GREATEST and LEAST, a grouping streamed in an index's order,
-and a range read of an index. A second grouping over a first run in
-parallel was among them until D1184. A join's condition under a collation is not
-moved by the join order's search (`enumerate/extract.rs`), as before.
+The following compare sort keys made a row at a time, and so are
+correct but gain nothing. Each is tested by
+`unpadded_collations::the_rest_compare_sort_keys_unpadded`. They are
+these:
+
+- a window's partition and order;
+- UNION, INTERSECT and EXCEPT;
+- IN and a quantified comparison of a subquery;
+- a comparison of rows;
+- NULLIF and a simple CASE;
+- GREATEST and LEAST;
+- a grouping streamed in an index's order;
+- a range read of an index.
+
+A second grouping over a first run in parallel runs as D1184 says. A
+join's condition under a collation is not moved by the join order's
+search (`enumerate/extract.rs`).
 
 #### D1184. A DISTINCT set function's pair of groupings under a collation of octets runs as one part
 
-A DISTINCT set function is computed by two groupings, one over the other
-(D340), and a part runs the pair whole, each partition's thread making
-both (D1113, D1123). `first_level` refused the pair if either grouping
-named a collation, so a query grouping by a column of a collation of NO
-PAD that orders strings as their octets do (D1183) ran its first grouping
-in parallel and its second above the part, a row at a time on the
-statement's thread, keyed by bytes made of each group.
+A DISTINCT set function is computed by two groupings, one over the
+other (D340), and a part runs the pair whole, each partition's thread
+making both (D1113, D1123). If `first_level` refused a pair either
+grouping of which named a collation, a query grouping by a column of a
+collation of NO PAD that orders strings as their octets do (D1183)
+would run its second grouping above the part. That is a row at a time
+on the statement's thread, keyed by bytes made of each group.
 
-The pair is now a part's if each column of either grouping is by no
+So the pair is a part's if each column of either grouping is by no
 collation or by one whose key is the text itself, and each column the
-second groups by is by the same in the first (`keyed_alike`). The rewrite
-gives the first the second's collations, so its pairs always agree. One
-written by hand whose second groups a column padded and whose first
-groups it unpadded, or the other way round, stays above the part, as does
-a pair under any other collation. The agreement is what keeps the
-partitions right. A partition's groups of the first are split by the
-first's own hashes of the second's columns (`Keys::hash_of`, by the
-seed's flags), so two groups that one group of the second takes are in
-one partition only if the first holds equal every string the second
-holds equal.
+second groups by is by the same in the first (`keyed_alike`). The
+rewrite gives the first the second's collations, so its pairs always
+agree. One written by hand whose second groups a column padded and
+whose first groups it unpadded, or the other way round, stays above the
+part, as does a pair under any other collation.
+
+The agreement is what keeps the partitions right. A partition's groups
+of the first are split by the first's own hashes of the second's
+columns (`Keys::hash_of`, by the seed's flags). So two groups that one
+group of the second takes are in one partition only if the first holds
+equal every string the second holds equal.
 
 The second grouping groups as its own collations say. Made in a table
 (D1123), it is handed the seed flagged by its own key's columns
 (`Seed::unpadded`), so its keys are hashed whole and compared by their
 octets. Made of rows, and of one that crosses the partitions (D1133),
 merged on the statement's thread, a group's key is `group_key`'s under
-its collations, the strings' octets, where it was the padded bytes
-before. A second that crosses the partitions takes any mix of the two
-kinds, since its groups are merged by its own keys whatever the
-partitions were split by.
+its collations, the strings' octets. A second that crosses the
+partitions takes any mix of the two kinds, since its groups are merged
+by its own keys whatever the partitions were split by.
 
-Nothing a query answers changes. `'a'` and `'a '` under such a collation
-were two groups before and are two groups now, counted by more threads.
+Nothing a query answers depends on this. `'a'` and `'a '` under such a
+collation are two groups either way.
+
 #### D1185. A sort by a column under a collation of NO PAD by octets reads the column in place, its key marked to order by octets
 
 ORDER BY under a collation sorts by a column the projection under the
-sort makes, each row's sort key [ISO/IEC 9075-2:2023 §10.10]. D1183 left
-that key in place where the collation's key is the text itself
-(`CollationRef::is_octets`), made of a vector of texts in one pass. It
-was still a binary string made of every row, held as a value beside its
-row, and a projection that computes reads every column of its input, so
-none was read late and each row's other columns were decoded before the
-sort chose its first rows.
+sort makes, each row's sort key [ISO/IEC 9075-2:2023 §10.10]. Where the
+collation's key is the text itself (`CollationRef::is_octets`), that
+key would be a binary string made of every row, held as a value beside
+its row. A projection that computes reads every column of its input, so
+none would be read late, and each row's other columns would be decoded
+before the sort chose its first rows.
 
-A sort key now says whether it orders its column's character strings by
+So a sort key says whether it orders its column's character strings by
 their octets (`SortKey::octets`, `logical/sort_key.rs`). Only the
 physical plan's pruning sets it (`physical/blind/pruned/octets.rs`), so
 no rule of the optimizer and no choice of the planner sees a key that
@@ -23307,9 +23492,9 @@ has it. Walking the plan from the top (D1167), a sort over a projection
 whose key column is the sort key of a column under such a collation,
 read by none above the sort, is keyed by the column instead, by octets.
 The key reads the first column of the projection that moves the column,
-and the place the key was made in, now read by none, is given null. With
-no such column the key's own place moves it. The projection is then one
-of columns, so it makes no value, the columns the keys do not read are
+and the place the key was made in, read by none, is given null. With no
+such column the key's own place moves it. The projection is then one of
+columns, so it makes no value, the columns the keys do not read are
 read late, and EXPLAIN shows NULL where the key was.
 
 Every way a sort runs honours the mark, as all compare through the same
@@ -23317,259 +23502,266 @@ two functions and one layout.
 
 - The normal key (D364) of a string of such a key is a binary string's
   field, its first octets padded with zeros and then its length
-  (`normal::seen_as`, `encode::value`), so the bytes order as the octets
-  do, a prefix the less.
+  (`normal::seen_as`, `encode::value`). So the bytes order as the
+  octets do, a prefix the less.
 - Strings alike in the octets a field holds are compared whole by their
   octets, where they lie in their vectors (`vectors::compare_cells`) or
   as values (`SortKey::cmp`, which `compare_rows` calls). A sort of
   batches held or spilled, the merge of its runs, a top-N of batches or
   of rows, a sort run in parallel and its splitters, a merge of ordered
-  inputs and a SCROLL cursor's sort of its rows' keys order through
-  these.
+  inputs and a SCROLL cursor's sort of its rows' keys all order through
+  them.
 - A string's 8-byte prefix (`sort/prefix.rs`) is of the padded order, so
-  a key by octets has none. Where the keys have no normal form, a key of
-  a DECFLOAT beside it, the rows are compared whole.
-- The bound a top-N tells its scan (D379) held exact numbers and
-  datetimes alone, so none was told of a key by octets. D1187 tells one
-  that holds a string.
+  a key by octets has none. Where the keys have no normal form, as with
+  a key of a DECFLOAT beside it, the rows are compared whole.
+- The bound a top-N tells its scan (D379) of a key by octets is D1187's.
 
-A key stays made, and the sort as it was, where the mark would be
+A key stays made, and the sort sorts by it, where the mark would be
 wrong or is not known to be right. A key column read above the sort is
 kept, as its rows would hold strings where binary strings are read.
 FETCH FIRST WITH TIES reads its sort's keys of the rows it is given to
-find the last row's peers [§7.17 GR7d i], so the pruning now counts
-those columns as read above the sort, and its key stays made. A key of
-an expression that is no column, a collation that pads or orders by
+find the last row's peers [§7.17 GR7d i]. So the pruning counts those
+columns as read above the sort, and its key stays made. A key of an
+expression that is no column, a collation that pads or orders by
 anything but scalar values, and a sort whose input is no projection are
 left alone. Each refusal is tested
 (`pruned::octets::tests::a_key_read_above_or_not_of_octets_stays_made`,
 `octets_sorts::ties_and_expressions_sort_by_octets_7_17`).
+
 #### D1186. A part of a built-in set function is kept in that function's column of states, and gives its part of each group
 
 A query with a DISTINCT set function is computed by two groupings
 (D340), and its set functions without DISTINCT are computed in parts
 (D341). The first grouping computes PARTIAL of each, whose value of a
-group is the function's state as bytes, and the second merges them. The
-first grouping has a group for every distinct value of every group of
-the second, by far the more groups of the two. D356 keeps COUNT, SUM,
-AVG, MAX and MIN in columns of states, a slot a group, fed a batch's
-rows in one loop. PARTIAL told the table nothing of what it is a part
-of (`AggregateFunction::columnar` gives none of it), so each group of
-the first grouping held an accumulator of each part on the heap, and a
-batch's rows were sorted by group and fed to each group's accumulator in
-turn.
+group is the function's state as bytes, and the second merges them.
+The first grouping has a group for every distinct value of every group
+of the second, by far the more groups of the two. D356 keeps COUNT,
+SUM, AVG, MAX and MIN in columns of states, a slot a group, fed a
+batch's rows in one loop. A part that told the table nothing of what it
+is a part of would have each group hold an accumulator of each part on
+the heap, a batch's rows sorted by group and fed to each group's
+accumulator in turn.
 
-A part now tells the built-in function it is a part of and that
-function's result type (`AggregateFunction::part_of`, none by default),
-and the table keeps its states in that function's column
-(`States::Part`, `exec/table/states/parts.rs`). A part's accumulator
-forwards everything it is fed, merged and asked to write to its
-function's, so the column is fed, grown, merged with another table's,
-written past a work area and sent to another thread as the function's
-own column is, by the same code. Two things differ.
+So a part tells the built-in function it is a part of and that
+function's result type (`AggregateFunction::part_of`, none by default).
+The table keeps its states in that function's column (`States::Part`,
+`exec/table/states/parts.rs`). A part's accumulator forwards everything
+it is fed, merged and asked to write to its function's. So the column
+is fed, grown, merged with another table's, written past a work area
+and sent to another thread as the function's own column is, by the same
+code. Two things differ.
 
-- What a group gives is its part, the function's state after the tag of
-  a state, or its result after the tag of a result where the function
-  writes no state, as a sum of approximate numbers does. The part's
-  accumulator and the column both make it by `functions::part_value`, so
-  the bytes are the same whichever held the group.
-- A column fed values it does not hold, integers of another scale, turns
-  into the part's accumulators, each holding the function's accumulator
-  the group would have had (`functions::part_acc`). A column that comes
-  back from another thread is a part's again (`States::thawed`). One read
-  back from a spill (D1226) is read as the column of the function the
-  part is of (`Typed::read`).
+- What a group gives is its part. That is the function's state after
+  the tag of a state, or its result after the tag of a result where the
+  function writes no state, as a sum of approximate numbers does. The
+  part's accumulator and the column both make it by
+  `functions::part_value`, so the bytes are the same whichever held the
+  group.
+- A column fed values it does not hold, integers of another scale,
+  turns into the part's accumulators, each holding the function's
+  accumulator the group would have had (`functions::part_acc`). A column
+  that comes back from another thread is a part's again
+  (`States::thawed`). One read back from a spill (D1226) is read as the
+  column of the function the part is of (`Typed::read`).
 
-A group's state was written by making the accumulator the group would
-have had and asking it. A grouping of parts writes every group's state
-as it gives its groups, so that made an accumulator of each on the heap
-after all. A count's, a sum's and a mean's state are now written by the
-accumulator's own code of the slot the column holds, with none made on
-the heap (`typed/stated.rs`, `functions::count_written`,
-`sum_written`, `avg_written`). An extreme's still goes through its
-accumulator.
+A grouping of parts writes every group's state as it gives its groups.
+Writing it by making the accumulator the group would have had would
+make an accumulator of each on the heap after all. So a count's, a
+sum's and a mean's state are written by the accumulator's own code of
+the slot the column holds, with none made on the heap
+(`typed/stated.rs`, `functions::count_written`, `sum_written`,
+`avg_written`). An extreme's goes through its accumulator.
 
-The second grouping is as it was. It reads each part as a binary string
-and merges it into its own accumulator, of which there are few.
+The second grouping reads each part as a binary string and merges it
+into its own accumulator, of which there are few.
 
 #### D1187. A top-N by a key that orders strings by their octets tells its scan a bound that holds a string, judged of each row by octets
 
 D379's bound holds the first key of the last row a sort of its first
-rows keeps, and D1241 has the scan judge it of each row. It held exact
-numbers and datetimes. A sort by a column under a collation of NO PAD
-by octets (D1185) was told none, so a FETCH FIRST by such a column
-gave its sort every row its filter kept, and the sort made a key of
-each to drop nearly all of them.
+rows keeps, and D1241 has the scan judge it of each row. A sort by a
+column under a collation of NO PAD by octets (D1185) told no bound
+would be given every row its filter kept, and would make a key of each
+to drop nearly all of them. So such a sort tells one.
 
 - A bound of a key marked `octets` holds a character string
-  (`Threshold::by_octets`, made by `sort::topped_of`). It narrows by
-  the strings' octets, a prefix the less, as the sort compares them
-  (`SortKey::cmp`), and a bound shared by the morsels of a sort run in
+  (`Threshold::by_octets`, made by `sort::topped_of`). It narrows by the
+  strings' octets, a prefix the less, as the sort compares them
+  (`SortKey::cmp`). A bound shared by the morsels of a sort run in
   parallel counts the first keys offered in that order
   (`Threshold::among`, `Threshold::offer`). A value that is no string
   neither sets nor counts.
 - The test it is of a row (`Threshold::row_test`) is a comparison of
   octets with the string it holds (`Conjunct::Unpadded`), at most it of
   an ascending key and at least it of a descending one. The scan judges
-  it as it judges any such comparison (D1183), once an entry of a
-  dictionary and then by the rows' codes, of texts coded by symbols in
-  place with no text decoded, and of plain texts where they lie. A null
-  is left out, as D1241 says of every bound.
+  it as it judges any such comparison (D1183). It is judged once an
+  entry of a dictionary and then by the rows' codes, of texts coded by
+  symbols in place with no text decoded, and of plain texts where they
+  lie. A null is left out, as D1241 says of every bound.
 - It passes over a group or a part only where that is proved right
-  (`Threshold::may_match`, `threshold/octets.rs`). Their least and
-  greatest are kept in the padded order, which differs from the order
-  of octets in two cases alone (D1183). A string and the same with
-  spaces after it are one value padded and apart by octets, the shorter
-  the less. And a string that goes on past another with an octet below
-  a space, after any spaces, is the less padded and the greater by
-  octets. So a range whose ends look past the bound may hold a row at
-  or before it by octets, and comparing the ends with the bound as
-  values would lose rows. Each rule reads the first octet at which the
-  range's end and the bound differ, both having one there. Of a
-  descending key the range is past the bound if its greatest has the
-  lesser octet there. Of an ascending key it is past the bound if its
-  least has the greater octet there, that octet is above a space, and
-  no octet of the least before it is below a space. A range whose end
-  is a prefix of the bound, or the bound of it, is never passed over.
-  `octets.rs` gives the proof, and a test tries both rules over every
-  string of at most four octets of a tab, a space and two letters, as
-  a zone's contents and as the bound
-  (`a_zone_passed_over_holds_no_string_at_or_before_the_bound`).
+  (`Threshold::may_match`, `threshold/octets.rs`).
 
-The zones of a column of such a collation are not rebuilt in the order
-of octets. A zone's least and greatest are written once, when a group
-is frozen, as values of the column's type, and every other reader of
-them compares values padded, a comparison of the column under the
-default collation among them, which a column of any collation may
-still be asked. Keeping a second pair of ends by octets for such a
-column is a change of the store's format and is not made here. The
-rules above take from the ends that exist what they can prove.
+A group's or a part's least and greatest are kept in the padded order,
+which differs from the order of octets in two cases alone (D1183). A
+string and the same with spaces after it are one value padded and apart
+by octets, the shorter the less. And a string that goes on past another
+with an octet below a space, after any spaces, is the less padded and
+the greater by octets. So a range whose ends look past the bound may
+hold a row at or before it by octets, and comparing the ends with the
+bound as values would lose rows.
 
-What D1241 says of when a bound is read holds here unchanged. The
-bound only narrows, a run judged by a bound read before the sort last
-narrowed it keeps more rows and never fewer, and the sort judges every
-row it is given. So the rows given, their order and the errors are as
-before, and EXPLAIN ANALYZE counts fewer rows of the scan.
+Each rule reads the first octet at which the range's end and the bound
+differ, both having one there.
+
+- Of a descending key the range is past the bound if its greatest has
+  the lesser octet there.
+- Of an ascending key it is past the bound if its least has the greater
+  octet there, that octet is above a space, and no octet of the least
+  before it is below a space.
+- A range whose end is a prefix of the bound, or the bound of it, is
+  never passed over.
+
+`octets.rs` gives the proof. A test tries both rules over every string
+of at most four octets of a tab, a space and two letters, as a zone's
+contents and as the bound
+(`a_zone_passed_over_holds_no_string_at_or_before_the_bound`).
+
+The zones of a column of such a collation are not kept in the order of
+octets. A zone's least and greatest are written once, when a group is
+frozen, as values of the column's type. Every other reader of them
+compares values padded, a comparison of the column under the default
+collation among them, which a column of any collation may be asked.
+Keeping a second pair of ends by octets for such a column would change
+the store's format. The rules above take from the ends that exist what
+they can prove.
+
+What D1241 says of when a bound is read holds here. The bound only
+narrows. A run judged by a bound read before the sort last narrowed it
+keeps more rows and never fewer, and the sort judges every row it is
+given. So the rows given, their order and the errors do not depend on
+the bound, and EXPLAIN ANALYZE counts fewer rows of the scan.
 
 #### D1188. A regular expression with no back-reference is matched by an automaton for where it ends and by a matcher that marks for what it captured
 
 D61's matcher of a program with no back-reference keeps a list of
 threads at each position, each with a copy of what it has captured, and
-follows every thread at every character (`regex/pike.rs`). A copy of the
-captures was made on the heap for each thread at each position, a string
-was turned into a vector of characters before it was searched, and a
-function called for each row began all of it again. TRANSLATE_REGEX of a
-column spent nearly all its time there.
+follows every thread at every character (`regex/pike.rs`). It makes a
+copy of the captures on the heap for each thread at each position, and
+turns a string into a vector of characters before it is searched. A
+function called for each row would begin all of it again.
 
-Three things replace that path. None changes what matches. Each is held
-to the matcher of threads by tests over patterns of every instruction
-and texts from every starting position, with captures and without.
+Three matchers are put beside it. None changes what matches. Each is
+held to the matcher of threads by tests over patterns of every
+instruction and texts from every starting position, with captures and
+without.
 
-- `regex/bounded.rs` follows one way at a time, going back to the last
-  fork on failing, with one set of captures put back as it goes back. It
-  marks each instruction at each position it meets and gives up a way
-  that meets a mark. That is right because whether a match is found from
-  an instruction at a position depends on those two alone, on nothing
-  captured and not on where the search began. The way that met them
-  first is preferred to every later one and found no match from there,
-  or the search would have ended. So the marks are kept from one
-  starting position to the next, and a search of every start takes time
-  within the product of the text's length and the program's. A
-  back-reference breaks this, as what it matches depends on what was
-  captured, so a program with one never runs here
-  (`Regex::matcher`, tested by
-  `it_is_given_programs_of_no_back_reference_and_texts_within_its_marks`).
-  The marks are a bit each, `MARKS_MOST` of them at most. A sweep of
-  `bench/regex.rs` at five budgets found no length of text at which the
-  matcher of threads ran a text faster, to the largest budget swept, so
-  the budget is of what a search holds and is derived from that. It is
-  the octets the matcher of threads takes for its two lists of threads
-  of the longest program, what they captured not counted, so a search
-  here never holds more than a search there may. Past it the matcher of
-  threads runs. A program whose first instruction is `^` of the whole
-  string is tried from the string's start alone, as a way from any
-  later start fails at that instruction.
-- `regex/dfa.rs` is an automaton made as texts are read (Thompson, 1968).
-  A state is the ordered list of threads at a position, cut after the
-  first that matches, and whether a match was found before it. The state
-  a character leads to is kept once found. It gives where the preferred
-  match ends, not where it begins nor what it captured. `^` and `$` of
-  the whole string are judged at the first state and after the last. The
-  wildcard of the flag `s`, any character but a CR before an LF [ISO/IEC
-  9075-2:2023 §9.28 GR9a i], reads a CR before an LF as a character of
-  its own. A program with `^` or `$` of each line, or a back-reference,
-  has no automaton. Its states' steps, keys and threads are counted in
-  octets, and past `OCTETS_MOST`, as many as a search's marks may take,
-  it gives up and the search goes on without it. An automaton that still
-  meets new states there follows its texts no faster than the matchers.
-- `regex/searcher.rs` puts them together for text after text. A search
-  that asks only whether there is a match asks the automaton. A search
-  for captures runs the matcher that marks, which reads no further than
-  the end the automaton gave if it was asked. The automaton before such a
-  search is a pass more over a text that matches and the whole search of
-  one that does not. On the bench those balance where about half the
-  texts have no match, so the searcher counts what a window of its
-  searches found and asks the automaton first only while at least half
-  found none. The window is 64 searches. A share is known from n
-  searches to within 1/(2√n) near one half, one sixteenth of 64, so a
-  share two such errors from the half is taken for the other side about
-  once in forty windows, and nearer the half the two ways cost nearly
-  the same. It is one thirty-second of a vector's rows, so the first
-  window of a vector, which asks unasked, is a few hundredths of its
-  searches.
+The first is `regex/bounded.rs`. It follows one way at a time, going
+back to the last fork on failing, with one set of captures put back as
+it goes back. It marks each instruction at each position it meets and
+gives up a way that meets a mark. That is right because whether a match
+is found from an instruction at a position depends on those two alone,
+on nothing captured and not on where the search began. The way that met
+them first is preferred to every later one and found no match from
+there, or the search would have ended. So the marks are kept from one
+starting position to the next, and a search of every start takes time
+within the product of the text's length and the program's.
 
-The automaton's states are worth keeping only across texts, and a scalar
-function's call is given one row and nothing to keep them in. So they
-live in a searcher, which a call over a vector makes for the vector
-(D363), with the marks, the captures and the forks left to try of the
-matcher that marks, which a search clears and uses again. TRANSLATE_REGEX
-has such a call, taken when its subject is a vector of texts and its
-other operands are constants, and LIKE_REGEX has one, taken when its
-value is a vector of texts and its pattern and flag are constants. Each
-compiles the pattern and makes the searcher once for the vector, and
-TRANSLATE_REGEX reads the replacement once. No state is kept in the
-function, in the thread or in the session. A search of one text alone
-makes no automaton, which would be made only to be dropped. A call over
-a vector that fails gives way to the calls of each row, which raise what
-a row raises (D363).
+A back-reference breaks this, as what it matches depends on what was
+captured. So a program with one never runs here (`Regex::matcher`,
+tested by
+`it_is_given_programs_of_no_back_reference_and_texts_within_its_marks`).
+The marks are a bit each, `MARKS_MOST` of them at most. The matcher of
+threads ran no text faster at any budget a sweep of `bench/regex.rs`
+tried. So the budget is set by what a search holds. It is the octets
+the matcher of threads takes for its two lists of threads of the
+longest program, what they captured not counted. So a search here never
+holds more than a search there may. Past it the matcher of threads
+runs. A program whose first instruction is `^` of the whole string is
+tried from the string's start alone, as a way from any later start
+fails at that instruction.
+
+The second is `regex/dfa.rs`, an automaton made as texts are read
+(Thompson, 1968). A state is the ordered list of threads at a position,
+cut after the first that matches, and whether a match was found before
+it. The state a character leads to is kept once found. It gives where
+the preferred match ends, not where it begins nor what it captured. `^`
+and `$` of the whole string are judged at the first state and after the
+last. The wildcard of the flag `s`, any character but a CR before an LF
+[ISO/IEC 9075-2:2023 §9.28 GR9a i], reads a CR before an LF as a
+character of its own. A program with `^` or `$` of each line, or a
+back-reference, has no automaton. Its states' steps, keys and threads
+are counted in octets. Past `OCTETS_MOST`, as many as a search's marks
+may take, it gives up and the search goes on without it. An automaton
+that still meets new states there follows its texts no faster than the
+matchers.
+
+The third is `regex/searcher.rs`, which puts them together for text
+after text. A search that asks only whether there is a match asks the
+automaton. A search for captures runs the matcher that marks, which
+reads no further than the end the automaton gave if it was asked. The
+automaton before such a search is a pass more over a text that matches,
+and the whole search of one that does not. The two balance where about
+half the texts have no match. So the searcher counts what a window of
+its searches found, and asks the automaton first only while at least
+half found none.
+
+The window is 64 searches (`WINDOW`). A share is known from n searches
+to within 1/(2√n) near one half, one sixteenth of 64. So a share two
+such errors from the half is taken for the other side about once in
+forty windows, and nearer the half the two ways cost nearly the same.
+It is one thirty-second of a vector's rows, so the first window of a
+vector, which asks unasked, is a few hundredths of its searches.
+
+The automaton's states are worth keeping only across texts, and a
+scalar function's call is given one row and nothing to keep them in. So
+they live in a searcher, which a call over a vector makes for the
+vector (D363). The searcher also holds the marks, the captures and the
+forks left to try of the matcher that marks, which a search clears and
+uses again. TRANSLATE_REGEX has such a call, taken when its subject is
+a vector of texts and its other operands are constants. LIKE_REGEX has
+one, taken when its value is a vector of texts and its pattern and flag
+are constants. Each compiles the pattern and makes the searcher once
+for the vector, and TRANSLATE_REGEX reads the replacement once. No
+state is kept in the function, in the thread or in the session. A
+search of one text alone makes no automaton, which would be made only
+to be dropped. A call over a vector that fails gives way to the calls
+of each row, which raise what a row raises (D363).
 
 TRANSLATE_REGEX replaces a match as fn:replace replaces the match as a
-string of its own [ISO/IEC 9075-2:2023 §9.29], which was a second search
-of every match. That search finds the same groups where the match is the
-whole subject, which is that string, and where no instruction of the
-program reads beside the character it matches, no `^`, no `$`, no
-wildcard that looks for an LF after a CR and no back-reference. The way
-that matched then reads the same characters in both, and every way
-preferred to it failed on characters the string has too. So
-`Regex::matches_alone` says which matches are replaced from their own
-groups, and only the others are searched again. `(^a)|(a)` after a `b`
-is one of the others. It matches `a` by its second group and that `a`
-alone by its first.
+string of its own [ISO/IEC 9075-2:2023 §9.29], a second search of every
+match. That search finds the same groups where the match is the whole
+subject, which is that string. It finds them too where no instruction
+of the program reads beside the character it matches, that is, no `^`,
+no `$`, no wildcard that looks for an LF after a CR and no
+back-reference. The way that matched then reads the same characters in
+both, and every way preferred to it failed on characters the string has
+too. So `Regex::matches_alone` says which matches are replaced from
+their own groups, and only the others are searched again. `(^a)|(a)`
+after a `b` is one of the others. It matches `a` by its second group
+and that `a` alone by its first.
 
 Once a match of a subject is replaced the pattern is known to match no
-zero-length string, which `Regex::replacement` refuses, so no match
-begins at the subject's end and TRANSLATE_REGEX searches for none there.
-That search of each subject found nothing every time, which told the
-searcher that half its searches find nothing and kept it asking its
-automaton before every search of subjects that all match.
+zero-length string, which `Regex::replacement` refuses. So no match
+begins at the subject's end, and TRANSLATE_REGEX searches for none
+there. A search there would find nothing every time, and would tell the
+searcher that half its searches find nothing.
 
-A subject whose characters are all ASCII's is matched where it lies, its
-octets its characters (`regex::Ascii`), so no vector of characters is
-made of it.
+A subject whose characters are all ASCII's is matched where it lies,
+its octets its characters (`regex::Ascii`), so no vector of characters
+is made of it.
 
-A pattern that ends `.*$` under the flag `s` takes the rest of any text.
-Its program ends with a greedy loop of the wildcard that matches every
-character, CRLF as one, and then asks only that the string ends
+A pattern that ends `.*$` under the flag `s` takes the rest of any
+text. Its program ends with a greedy loop of the wildcard that matches
+every character, CRLF as one, and then asks only that the string ends
 (`regex/compile/rest.rs`). From the loop's first instruction the way
 preferred takes every character to the string's end, where `$` holds,
-whatever the characters are, and no way preferred to it matches, since
-the loop's fork takes its other branch only where the first fails. So
-the matcher that marks goes from that instruction to the string's end
-and walks no character between. The loop is found in the instructions,
-by its shape, and only where nothing but closing groups and the match
-follows `$`. A reluctant loop, a loop of a class, `$` of each line and a
-loop in a branch are walked as before, and so is every loop on the first
-matchers, which the corpus holds this one to.
+whatever the characters are. No way preferred to it matches, since the
+loop's fork takes its other branch only where the first fails. So the
+matcher that marks goes from that instruction to the string's end and
+walks no character between. The loop is found in the instructions, by
+its shape, and only where nothing but closing groups and the match
+follows `$`. A reluctant loop, a loop of a class, `$` of each line and
+a loop in a branch are walked character by character, and so is every
+loop on the first matchers, which the corpus holds this one to.
 
 OCCURRENCES_REGEX, POSITION_REGEX and SUBSTRING_REGEX take the matcher
 that marks and the text in place through the same `Regex` methods, each
@@ -23578,52 +23770,52 @@ call of a row a search of one text alone.
 The first matchers stay, and a search falls to them where the new ones
 do not hold. A program with a back-reference runs on the matcher that
 counts its steps and has no automaton. One with `^` or `$` of each line
-has no automaton. A text whose marks would pass `MARKS_MOST` runs on the
-matcher of threads. A corpus of several hundred patterns made of atoms,
-quantifiers, alternation, groups, anchors and back-references under the
-flags, in every text of at most three characters of two letters, CR, LF
-and a letter of two octets, from every position, holds a searcher kept
-across the texts to the first matchers
-(`over_a_corpus_a_searcher_finds_what_the_first_matchers_find`).
+has no automaton. A text whose marks would pass `MARKS_MOST` runs on
+the matcher of threads. A corpus holds a searcher kept across the texts
+to the first matchers
+(`over_a_corpus_a_searcher_finds_what_the_first_matchers_find`). It is
+several hundred patterns made of atoms, quantifiers, alternation,
+groups, anchors and back-references under the flags. Each is tried in
+every text of at most three characters of two letters, CR, LF and a
+letter of two octets, from every position.
 
 #### D1189. A character string of any characters is matched where it lies, by the octets its characters begin at, and a match over a vector takes no memory of its own
 
-D1188 matched a string of ASCII where it lay. Of any other string it
-made a vector of characters first, four octets for each character,
-allotted, filled and freed for every subject. And each match found gave
-its captures as a copy of the searcher's slots and its match vector as
-a vector made anew, two more pieces of memory a match.
+D1188 matches a string of ASCII where it lies. A vector of characters
+made of any other string would take four octets for each character,
+allotted, filled and freed for every subject. And a match whose
+captures were a copy of the searcher's slots, and whose match vector
+was made anew, would take two more pieces of memory.
 
-A text's positions are now its own to step (`Text::after`,
+So a text's positions are its own to step (`Text::after`,
 `Text::before`). Of a vector of characters and of a large object they
-count characters, as before. Of a string read where it lies (`Utf8`)
-a position is the octet a character begins at. The character there is
-decoded as it is read, one of ASCII by a single test of its octet, and
-the position after it is past its octets. No matcher adds one to a
-position to pass a character. The matcher that marks, the matcher of
-threads, the automaton and the matcher that counts its steps all step
-by the text, and so does a search of one match after another past a
-match of no characters. Where a match is known to end is a position of
-the same text, so the marks, which are of positions, need no change.
+count characters. Of a string read where it lies (`Utf8`) a position is
+the octet a character begins at. The character there is decoded as it
+is read, one of ASCII by a single test of its octet, and the position
+after it is past its octets. No matcher adds one to a position to pass
+a character. The matcher that marks, the matcher of threads, the
+automaton and the matcher that counts its steps all step by the text,
+and so does a search of one match after another past a match of no
+characters. Where a match is known to end is a position of the same
+text, so the marks, which are of positions, need no change.
 
 A back-reference under the flag `i` is matched by case variants, and a
 variant may take other octets than the character captured, as the
 Kelvin sign takes three where `k` takes one. So the matcher that counts
 reads what was captured and what is matched against it a character of
-each in turn, each by its own positions, and what it matched is as long
-as the positions it passed (`backtrack.rs`, `again`).
+each in turn, each by its own positions. What it matched is as long as
+the positions it passed (`backtrack.rs`, `again`).
 
 A regular expression function's subject that is a character string is
 read where it lies, whatever its characters (`subject.rs`,
-`Body::Utf8`). Its positions are octets, so a start position given in
+`Body::Utf8`). Its positions are octets. So a start position given in
 octets is the octet itself, moved to the next character if it falls
 within one, and one given in characters is found by passing that many
 characters. A position found is counted back into the units asked for.
 The first position, which most calls ask for, is the first character's
 in either units and needs no count. What lies between two positions is
 cut out of the string as it is. TRANSLATE_REGEX copies the spans
-between its matches that way, where it wrote each character of a vector
-again.
+between its matches that way.
 
 A search leaves where its match's groups are in the searcher's own
 memory (`bounded::Scratch`). `Searcher::find_into` reads them into a
@@ -23633,12 +23825,13 @@ match found there takes no memory of its own. `find_in`, which gives a
 match vector of its own, is that with a vector made for it.
 
 A value that is no character string, a number given as a subject, is
-still made a vector of characters, and a large object is read a chunk
-at a time as before. Nothing any function gives changes. The corpus of
-D1188 holds every search of a text read where it lies, from every
-position, on each matcher and through the searcher, to the matchers
-over the text's characters, with each match after another and what
-replaces it (`over_a_corpus_a_searcher_finds_what_the_first_matchers_find`,
+made a vector of characters, and a large object is read a chunk at a
+time. Nothing any function gives depends on this. The corpus of D1188
+holds every search of a text read where it lies to the matchers over
+the text's characters. That is from every position, on each matcher
+and through the searcher, with each match after another and what
+replaces it
+(`over_a_corpus_a_searcher_finds_what_the_first_matchers_find`,
 `a_text_of_longer_characters_read_where_it_lies_matches_as_its_characters`).
 
 #### D1190. A greedy loop of one class before a character outside it is run through by the matcher that marks, no fork kept
@@ -23646,84 +23839,91 @@ replaces it (`over_a_corpus_a_searcher_finds_what_the_first_matchers_find`,
 The matcher that marks (D1188) follows a loop as it follows any fork.
 At each character it marks the fork, keeps the way out of the loop to
 try later, and marks and follows the loop's instructions, five of them
-for a loop of one class. A pattern that takes a part of a text up to a
-delimiter, as `[^/]+/` takes a host name, spent most of its search
-there, and nearly every way out it kept failed at its first
-instruction.
+for a loop of one class. Of a pattern that takes a part of a text up to
+a delimiter, as `[^/]+/` takes a host name, nearly every way out kept
+would fail at its first instruction.
 
-A program now knows the loops it runs through (`compile/runs.rs`,
+So a program knows the loops it runs through (`compile/runs.rs`,
 `Program::runs`). Such a loop is greedy and of one instruction that
-matches a character by what the character is alone, and the next
-character asked for after the loop, positions kept for groups between
-them or not, is one that instruction never matches. `[^/]+/`, `a*b` and
+matches a character by what the character is alone. The next character
+asked for after the loop, positions kept for groups between them or
+not, is one that instruction never matches. `[^/]+/`, `a*b` and
 `(\d+)\.` each have one. At a position where the loop's instruction
 matches the character, the way out comes to that next instruction with
 the same character and fails. Where the loop's instruction fails, the
 way out is the only way. So the first way that can match leaves the
-loop at the first character it does not take, and every way out before
-that fails at once and changes nothing, no group's position either, as
-a way that fails puts back what it kept.
+loop at the first character it does not take. Every way out before that
+fails at once and changes nothing, no group's position either, as a way
+that fails puts back what it kept.
 
 The matcher that marks follows such a loop to that character with no
 fork kept (`bounded.rs`, `through`). It marks the loop's fork at each
-position it passes, as following the forks did, so a way that comes to
-the loop at a position passed before stops there and a search still
+position it passes, as following the forks would. So a way that comes
+to the loop at a position passed before stops there, and a search still
 takes time within the product of the text's length and the program's.
 It reads no further than where a match is known to end.
 
-A loop stays a loop of forks where the proof does not hold. That is a
-reluctant loop, a loop of more than one instruction, a loop of the
-wildcard that looks for an LF after a CR, and a loop followed by an
-assertion, a fork, a back-reference or the match before any character
-is asked for. The other matchers follow every loop as before, and the
-corpus of D1188 holds the matcher that marks to them over patterns
-with such loops and without
-(`a_loop_of_a_class_before_a_character_outside_it_is_run_through`).
+A loop stays a loop of forks where the proof does not hold. That is one
+of the following:
+
+- a reluctant loop;
+- a loop of more than one instruction;
+- a loop of the wildcard that looks for an LF after a CR;
+- a loop followed by an assertion, a fork, a back-reference or the
+  match before any character is asked for.
+
+The other matchers follow every loop by its forks. The corpus of D1188
+holds the matcher that marks to them over patterns with such loops and
+without (`a_loop_of_a_class_before_a_character_outside_it_is_run_through`).
 
 #### D1200. The groups of far more values than rows are the rows, the formula computed without its power
 
 The groups n rows fall into by columns of D distinct combinations are
-D(1 - (1 - 1/D)^n) (D370). The power was computed by its logarithm and
-taken from 1. Once D passes 2^53 times n the power is nearer 1 than a
-number tells, the difference is nothing, and the groups were clamped to
-one. A grouping by seven columns of a customer, their distinct counts
-multiplied to about 10^30, was estimated at one group where it made
-381,105, and every choice above it was made for one row.
+D(1 - (1 - 1/D)^n) (D370). Computed as the power by its logarithm and
+taken from 1, the difference is nothing once D passes 2^53 times n, as
+the power is then nearer 1 than a number tells. The groups would then
+be clamped to one, and every choice above the grouping made for one
+row.
 
-The difference is now computed whole, as -expm1(n ln(1 - 1/D)), which
+So the difference is computed whole, as -expm1(n ln(1 - 1/D)), which
 keeps the digits of a value near nothing (`cardinality/groups.rs`). Its
-limits are the formula's. One value gives one group, since the logarithm
-is then negative infinity and the difference 1. As many values as rows
-give 1 - 1/e of them. Far more values than rows give the rows, each
-meeting a value of its own. A product of distinct counts past every
-number is taken as the greatest one, so the formula never multiplies
-nothing by infinity. The result stays within one group and n.
+limits are the formula's.
+
+- One value gives one group, since the logarithm is then negative
+  infinity and the difference 1.
+- As many values as rows give 1 - 1/e of them.
+- Far more values than rows give the rows, each meeting a value of its
+  own.
+
+A product of distinct counts past every number is taken as the greatest
+one, so the formula never multiplies nothing by infinity. The result
+stays within one group and n.
 
 #### D1201. A grouping column functionally dependent on the others is carried, not grouped by
 
 A grouping by a table's key and other columns of that table, as a
-report by customer that shows the customer's name and address, hashed
-and compared every column written, the wide ones too, though the key
-alone tells the groups apart. The rule `reduce_grouping_keys`
-(`optimizer/dependent_keys.rs`) now leaves out of the grouping columns
-each one the others determine, and carries its value as the set function
-that keeps a group's first row's value of a column
-(`functions/any_value.rs`), which is what a query that references such a
-column without grouping by it gets [ISO/IEC 9075-2:2023 §6.7 GR1e]. A
+report by account that shows the account's name and address, would
+hash and compare every column written, the wide ones too, though the
+key alone tells the groups apart. So the rule `reduce_grouping_keys`
+(`optimizer/dependent_keys.rs`) leaves out of the grouping columns each
+one the others determine. It carries its value as the set function that
+keeps a group's first row's value of a column
+(`functions/any_value.rs`), which is what a query that references such
+a column without grouping by it gets [ISO/IEC 9075-2:2023 §6.7 GR1e]. A
 projection above puts the columns where they were.
 
 It is sound by the standard's own definition. A dependency A ↦ B holds
 if two rows not distinct in A are not distinct in B [§4.26.1], and two
 rows are of one group if they are not distinct in every grouping column
 [§9.12]. So rows grouped by A alone fall into the groups A and B
-together made, each group has the rows it had, in the same number, and
+together made. Each group has the rows it had, in the same number, and
 every set function, DISTINCT, filtered or ordered, is given what it was
-given. Nothing is evaluated of a row or a group it was not before (D15).
-HAVING, ORDER BY and the select list read the carried column at the
-place the grouping column had.
+given. Nothing is evaluated of a row or a group it would not be
+otherwise (D15). HAVING, ORDER BY and the select list read the carried
+column at the place the grouping column had.
 
-The dependencies are the known functional dependencies of the grouping's
-input, found by the rules the binder already follows for column
+The dependencies are the known functional dependencies of the
+grouping's input, found by the rules the binder follows for column
 references (`binder/dependencies.rs`), with these conditions.
 
 - A key is a PRIMARY KEY, or a UNIQUE constraint of columns known not
@@ -23731,23 +23931,23 @@ references (`binder/dependencies.rs`), with these conditions.
   that may be null determines nothing, as two rows null in it are not
   distinct and may differ elsewhere.
 - An equality AND-component of a WHERE or an inner join's ON makes each
-  of two columns determine the other [§4.26.12], so a key reaches the
+  of two columns determine the other [§4.26.12]. So a key reaches the
   columns of a table joined on its key, and theirs in turn.
 - Of an outer join, a dependency of the operand extended with nulls
-  holds only where a column of its determinant is known not null, and
-  the condition adds what §4.26.7 gives of the preserved operand's
-  columns. A FULL join's condition adds nothing.
+  holds only where a column of its determinant is known not null. The
+  condition adds what §4.26.7 gives of the preserved operand's columns.
+  A FULL join's condition adds nothing.
 - Only the strict dependencies are used (`dependencies/strict.rs`).
-  Character strings equal but for trailing spaces or by a collation,
-  two approximate zeros and datetimes of one instant in two zones are
-  not distinct, yet an expression tells them apart. A dependency on the
-  columns an expression or a generation expression reads is kept only
-  of exact numbers, truth values and datetimes of no zone. An equality
+  Character strings equal but for trailing spaces or by a collation, two
+  approximate zeros and datetimes of one instant in two zones are not
+  distinct, yet an expression tells them apart. So a dependency on the
+  columns an expression or a generation expression reads is kept only of
+  exact numbers, truth values and datetimes of no zone. An equality
   counts only where it compares both columns by their own values under
-  one relation, so not an approximate number with an exact one. An
-  outer join's condition counts only if each AND-component that reads
-  the preserved operand is such an equality or reads such types alone.
-  An ordinality column determines nothing, and nothing is known of a
+  one relation, so not an approximate number with an exact one. An outer
+  join's condition counts only if each AND-component that reads the
+  preserved operand is such an equality or reads such types alone. An
+  ordinality column determines nothing, and nothing is known of a
   grouping made by a collation.
 - A column takes part only if the grouping groups by it as its own
   values are told apart, by its base column's collation or by none of
@@ -23765,154 +23965,168 @@ Of two columns that determine each other the first written is kept.
 
 The rule is a late one. The optimizer applies the late rules once the
 others have reached their fixpoint, and does not apply the others again
-(`Optimizer::add_late`). The rules that move a HAVING condition of
-grouping columns into WHERE (D15), turn a join under a grouping into a
-semi join (D542) or group below an outer join (D1112) read the grouping
-as it was written first, and a column carried is none of theirs.
+(`Optimizer::add_late`). These rules read the grouping as it was
+written first, and a column carried is none of theirs:
+
+- the rule that moves a HAVING condition of grouping columns into WHERE
+  (D15);
+- the rule that turns a join under a grouping into a semi join (D542);
+- the rule that groups below an outer join (D1112).
 
 A grouping read by batches keeps the values it carries in a column of
 them, a value a group, its first row's, read of the batch's column in
-place (`exec/table/states/carried.rs`). An accumulator a group was given
-a row made of the value of every row, and had each batch's rows sorted
-by group to be fed them. A group written, merged or finished is as its
-accumulator writes, merges and finishes it, and a column given what is
-no column read in place turns into accumulators.
+place (`exec/table/states/carried.rs`). No accumulator is given a row
+made of the value of every row, and no batch's rows are sorted by group
+to feed them. A group written, merged or finished is as its accumulator
+would write, merge and finish it. A column given what is no column read
+in place turns into accumulators.
 
 #### D1202. Columns a grouping carries of a table joined on its key are fetched after FETCH FIRST
 
-A report of the twenty customers of the greatest revenue, showing each
-one's name, address and comment, carried those wide columns through
-every row of its joins and every group, and kept twenty of them. The
-rule `fetch_dependents_late` (`optimizer/late_fetch.rs`) now reads them
-after the FETCH FIRST. Where a table below the grouping has a key the
-grouping columns determine, by the strict dependencies of D1201, every
-row of a group is of one row of that table, so the group's value of any
-column of the table is that row's. The grouping then carries the key's
-columns in place of the others, unless it groups by them already, and
-above the FETCH FIRST the rows kept are joined to the table again on
-the key, which gives the columns left out.
+A report of the twenty accounts of the greatest sum paid, showing each
+one's name, address and note, would carry those wide columns through
+every row of its joins and every group, and keep twenty of them. So the
+rule `fetch_dependents_late` (`optimizer/late_fetch.rs`) reads them
+after the FETCH FIRST.
+
+Where a table below the grouping has a key the grouping columns
+determine, by the strict dependencies of D1201, every row of a group is
+of one row of that table. So the group's value of any column of the
+table is that row's. The grouping then carries the key's columns in
+place of the others, unless it groups by them already. Above the FETCH
+FIRST the rows kept are joined to the table again on the key, which
+gives the columns left out.
 
 The table stays joined below, reading its key and what the joins
 compare, for the rows it leaves out. The grouping, its groups and what
-each set function is given are as they were, so nothing is evaluated of
-a row or a group it was not before (D15). A group has one value of the
-key, and it is not null, as the key's columns are NOT NULL, of a PRIMARY
-KEY or UNIQUE constraint not deferrable, and the table's row reached
-the group through filters and inner joins alone. So the join above finds
-exactly one row for each row kept, the one its group's rows were of. It
-neither adds nor loses a row, and the value it gives is the one the
-grouping would have carried. A join may give its rows in another order,
-so the rows are sorted again above it by the same keys.
+each set function is given do not change, so nothing is evaluated of a
+row or a group it would not be otherwise (D15). A group has one value
+of the key, and it is not null. The key's columns are NOT NULL, of a
+PRIMARY KEY or UNIQUE constraint not deferrable, and the table's row
+reached the group through filters and inner joins alone. So the join
+above finds exactly one row for each row kept, the one its group's rows
+were of. It neither adds nor loses a row, and the value it gives is the
+one the grouping would have carried. A join may give its rows in
+another order, so the rows are sorted again above it by the same keys.
 
 The rule takes a FETCH FIRST of a constant count of ROWS ONLY, with or
 without OFFSET, over a sort or none, over select lists and HAVING
 conditions, over a grouping by its columns' own values that makes no
 group before any row. A column is fetched late only if nothing between
-the grouping and the FETCH FIRST reads it but to hand it on. A sort key,
-a HAVING condition or an expression of the select list that reads it
-needs it of every group, and it stays carried while the others are
-fetched. WITH TIES and PERCENT keep a number of rows no constant gives,
-and are left. A table an outer join extends with nulls has no row for
-some groups, and is left. A table whose key the grouping columns do not
-determine may give a group rows of several of its own, and is left.
+the grouping and the FETCH FIRST reads it but to hand it on. A sort
+key, a HAVING condition or an expression of the select list that reads
+it needs it of every group, and it stays carried while the others are
+fetched. These are left:
+
+- WITH TIES and PERCENT, which keep a number of rows no constant gives;
+- a table an outer join extends with nulls, which has no row for some
+  groups;
+- a table whose key the grouping columns do not determine, which may
+  give a group rows of several of its own.
 
 Fetching n rows of a table of r rows by its key reads n log2(r) keys of
-a tree of them, or the r rows once more, whichever is fewer, and
-carrying a column reads it once for each row the grouping groups. A
-column is fetched where the fetch so counted reads fewer rows than the
-grouping is estimated to group.
+a tree of them, or the r rows once more, whichever is fewer. Carrying a
+column reads it once for each row the grouping groups. A column is
+fetched where the fetch so counted reads fewer rows than the grouping
+is estimated to group.
 
 The grouping itself is not moved below the joins that only add such
 columns, though grouping first would spare those joins most of their
-rows. A join that may leave a row out, having no NOT NULL foreign key
-onto the key or having a filter on its table, would then have the
-grouping compute its set functions of groups the query never formed,
-and one that may raise, as a SUM whose total is not bounded within the
-digits an exact number has (D1060), would raise where the query does
-not (D15). Grouping first is sound only where every such join keeps
-every row, or no set function and no argument can raise. Fetching late
-needs neither.
+rows. A join may leave a row out, having no NOT NULL foreign key onto
+the key or having a filter on its table. The grouping would then
+compute its set functions of groups the query never formed. One that
+may raise, as a SUM whose total is not bounded within the digits an
+exact number has (D1060), would raise where the query does not (D15).
+Grouping first is sound only where every such join keeps every row, or
+no set function and no argument can raise. Fetching late needs neither.
 
 #### D1203. A set function compared with a constant keeps the groups its column's statistics give
 
-A HAVING condition that compares a set function with a constant kept a
-third of the groups, the default of an order comparison of which nothing
-is known (D31), whatever was compared. The orders whose quantities sum
-past 300, 624 of 15 million, were taken for 5 million, and the table
-joined to them was read into the hash table those few rows then probed.
+A HAVING condition that compares a set function with a constant would
+keep a third of the groups, the default of an order comparison of which
+nothing is known (D31), whatever was compared. A condition that keeps a
+few groups of millions would then be taken for millions, and a table
+joined to them read into a hash table those few rows probe.
 
-The share is now estimated from the statistics of the column the
+So the share is estimated from the statistics of the column the
 function is of (`cardinality/having.rs`). A grouping of n rows into G
-groups has m = n / G rows a group. A group has one row at least, and
-the rows past it are taken as a Poisson number of mean m - 1, each row's
+groups has m = n / G rows a group. A group has one row at least. The
+rows past it are taken as a Poisson number of mean m - 1, each row's
 value of the column drawn alike and apart from the others, the
-independence the estimator assumes of rows everywhere. With F the
+independence the estimator assumes of rows everywhere. Let F be the
 column's distribution, as its statistics give the share of its values a
-comparison keeps, and mu and s2 its mean and variance:
+comparison keeps, and mu and s2 its mean and variance. Then:
 
 - MAX is at most c in F(c)^m of the groups and MIN above c in
   (1 - F(c))^m, each being of m values, and the other comparisons are
-  their complements.
-- COUNT(*) has mean m and variance m - 1.
-- SUM is a sum of a number of values that has mean m and variance
-  m - 1, so it has mean m mu and variance m s2 + (m - 1) mu^2.
+  their complements;
+- COUNT(*) has mean m and variance m - 1;
+- SUM is a sum of a number of values that has mean m and variance m - 1,
+  so it has mean m mu and variance m s2 + (m - 1) mu^2;
 - AVG has mean mu and variance s2 / m.
 
 The share of COUNT, SUM and AVG past c is the normal tail of those two
-moments, Q((c - mean) / deviation), which the central limit theorem gives
-a sum of values drawn alike. Q is half the complementary error function,
-computed by the rational approximation of Abramowitz and Stegun's
-formula 7.1.26. Of a column with nulls, m counts the values not null,
-and COUNT of the column has variance m. The mean and variance are those
-of the column's most common values, each at its share, and of its
+moments, Q((c - mean) / deviation), which the central limit theorem
+gives a sum of values drawn alike. Q is half the complementary error
+function, computed by the rational approximation of Abramowitz and
+Stegun's formula 7.1.26. Of a column with nulls, m counts the values not
+null, and COUNT of the column has variance m. The mean and variance are
+those of the column's most common values, each at its share, and of its
 histogram, whose buckets hold equal shares, each spread evenly between
-its bounds; of no histogram, of values spread evenly between the least
-and the greatest. No constant is tuned.
+its bounds. Of no histogram they are of values spread evenly between
+the least and the greatest. No constant is tuned.
 
 It is given only of a set function of a column alone, neither DISTINCT
-nor filtered, whose table's statistics were gathered, with bounds of the
-column among them. A set function of an expression, a comparison of two
-set functions or with a parameter not yet a value, and an equality keep
-the defaults. One group at least is kept.
+nor filtered, whose table's statistics were gathered, with bounds of
+the column among them. These keep the defaults:
+
+- a set function of an expression;
+- a comparison of two set functions, or with a parameter not yet a
+  value;
+- an equality.
+
+One group at least is kept.
 
 The estimate may be low, as of a column whose values are far from a
 normal sum's. It decides which operand of a hash join is built, the one
 estimated to give fewer rows (`physical/join.rs`), and whether an index
-join is weighed, and nothing reads it as a bound. The upper bound of the
-rows stays the grouping's, so an index join is weighed at the estimate
+join is weighed. Nothing reads it as a bound. The upper bound of the
+rows stays the grouping's. So an index join is weighed at the estimate
 times PLANNER.ESTIMATE_MARGIN, at most that bound, and taken only if it
 is the lesser regret there too (D386). A hash join's table is sized by
 the rows it is given, never by the estimate, and one that outgrows its
-work area is partitioned (D38). So an estimate a hundred times low builds
-the larger operand and costs a slower join, with no memory granted on
-its word and no wrong result. An index join weighed at the margin's
-times the estimate is exposed past it. Of rows a hundred times the
-estimate it makes a hundred times the probes, where the margin weighed
-eight.
+work area is partitioned (D38). So an estimate a hundred times low
+builds the larger operand and costs a slower join, with no memory
+granted on its word and no wrong result. An index join weighed at the
+margin times the estimate is exposed past it. Of rows a hundred times
+the estimate it makes a hundred times the probes, where the margin, 8
+by default (`DEFAULT_ESTIMATE_MARGIN`), weighed eight.
 
 #### D1204. A relation whose column of a class of equalities is a key of it is joined to the class's other relations by the implied key, within the enumeration's budget
 
 The enumeration joins two sets only where an edge of the graph joins
-them, and the graph had an edge only for a conjunct or an operator. So
-of `p.k = l.k AND ps.k = l.k` it never joined `p` to `ps` alone, though
-the class of the three columns (D302) makes `p.k = ps.k` true of every
-row the query keeps and D387 joins two such sets by that key. Where `p`
-is filtered and `l` is the largest table, joining `p` to `ps` first and
-`l` to their few rows is the cheaper plan, and no order of the stated
+them. With an edge only for a conjunct or an operator, of `t.k = v.k
+AND u.k = v.k` it would never join `t` to `u` alone. Yet the class of
+the three columns (D302) makes `t.k = u.k` true of every row the query
+keeps, and D387 joins two such sets by that key. Where `t` is filtered
+and `v` is the largest table, joining `t` to `u` first and `v` to
+their few rows is the cheaper plan, and no order of the stated
 conjuncts gives it.
 
-A relation whose column of a class is a key of it now has an edge to
+So a relation whose column of a class is a key of it has an edge to
 each other relation of the class (`enumerate/graph/implied.rs`). A key
 is what the estimates take for one (`cardinality/keys.rs`, D384). That
 is a PRIMARY KEY or UNIQUE constraint of the one column, not deferrable
 and of no period, a grouping by the column alone, or DISTINCT of it
 alone. A key matches at most one row of its relation to a row of the
-other, so the join gives no more rows than the other relation has, and
+other. So the join gives no more rows than the other relation has, and
 fewer where the keyed one is filtered. A column that is no key gets no
 edge, as its join may multiply rows and its edges are what made D387's
-clique. A UNIQUE column that may be null is a key here. A null equals
-nothing [X3.135-1986 §5.11 GR2], so its rows of a null join no row, by
-the implied key as by the stated ones, and its other rows are each of a
+clique.
+
+A UNIQUE column that may be null is a key here. A null equals nothing
+[X3.135-1986 §5.11 GR2], so its rows of a null join no row, by the
+implied key as by the stated ones, and its other rows are each of a
 value of their own. A deferrable constraint is none, as it may be
 broken until it is checked [ISO/IEC 9075-2:2023 §4.25.2].
 
@@ -23920,20 +24134,20 @@ The edge is of no operator and no conjunct. A join made over it alone
 judges the equality the class implies of a column of each side
 (`Model::implied_keys`), by a hash, merge or index join as cost
 chooses, and is an inner join like any other. The rows are those of the
-query as written [X3.135-1986 §5.20 GR2b]. The implied equality holds of
-every row the stated ones keep, since the stated ones are equalities of
-bare columns under one comparison, which is transitive, numbers of
-exact and approximate types comparing by algebraic value [§5.11 GR4].
-An equality by a collation is no bare column's and enters no class.
-Each stated conjunct is still judged where its relations first meet,
-so the join of `p` and `ps` to `l` judges both stated equalities. The
-rows do not rest on the key. Were it broken, the join would only give
-more rows than estimated, the same ones any other order gives. A chain
-with an outer join, a semi join or an antijoin has no class (D387), so
-no such edge.
+query as written [X3.135-1986 §5.20 GR2b]. The implied equality holds
+of every row the stated ones keep, since the stated ones are equalities
+of bare columns under one comparison, which is transitive. Numbers of
+exact and approximate types compare by algebraic value [§5.11 GR4]. An
+equality by a collation is no bare column's and enters no class. Each
+stated conjunct is judged where its relations first meet, so the join
+of `t` and `u` to `v` judges both stated equalities. The rows do not
+rest on the key. Were it broken, the join would only give more rows
+than estimated, the same ones any other order gives. A chain with an
+outer join, a semi join or an antijoin has no class (D387), so no such
+edge.
 
-The edges of a relation are a star, and a class each relation of which
-is keyed, as tables split one to one on a shared key are, would have a
+The edges of a relation are a star. A class each relation of which is
+keyed, as tables split one to one on a shared key are, would have a
 star from each, a clique. Twelve such relations chained by their keys
 have 286 pairs of sets to join as written and 261,625 as a clique. So a
 star is taken only while the work exact dynamic programming does of the
@@ -23941,57 +24155,58 @@ graph with it stays within PLANNER.DP_BUDGET (`Graph::work`). The work
 is the connected subgraphs the enumeration meets and the pairs it
 joins, counted by its own traversal with no table and stopped past the
 budget. The connected subgraphs alone would not do, as a clique of
-twelve has 4,095 of them and passes no budget of 10,000. The stars are
-offered from the relation of fewest estimated rows, whose join reduces
-most, and one that passes the budget is undone and the next offered. A
-graph past the budget with no star takes none. So a chain with stars
-does at most the budget's work, the adaptive switch (D304) never leaves
-exact dynamic programming for a star, and a chain no star fits is
-planned as it was. A rule taking a star only from a filtered relation
-was not taken. It bounds nothing, as twelve filtered relations are a
-clique still, and a relation with no filter of its own may be reduced
-by a join below, as a nation is by its region.
+twelve has 4,095 of them and passes no budget of 10,000
+(`DEFAULT_DP_BUDGET`).
+
+The stars are offered from the relation of fewest estimated rows, whose
+join reduces most. One that passes the budget is undone and the next
+offered. A graph past the budget with no star takes none. So a chain
+with stars does at most the budget's work, and the adaptive switch
+(D304) never leaves exact dynamic programming for a star. A chain no
+star fits is planned with no implied edge. A star taken only from a
+filtered relation would bound nothing, as twelve filtered relations are
+a clique still. And a relation with no filter of its own may be reduced
+by a join below, of a filtered table it is joined to.
 
 #### D1205. The unique index of a deferrable constraint is no key to the estimates
 
-The estimates take a table's keys from the catalog (D384): the columns
-of each UNIQUE or PRIMARY KEY constraint not deferrable, and of each
-unique index. But every such constraint has a unique index, a
-deferrable one too, and that index holds two rows of one key from the
+The estimates take a table's keys from the catalog (D384). They are the
+columns of each UNIQUE or PRIMARY KEY constraint not deferrable, and of
+each unique index. But every such constraint has a unique index, a
+deferrable one too. That index holds two rows of one key from the
 statement that breaks the constraint until its check [ISO/IEC
-9075-2:2023 §4.25.2]. So a deferrable key was taken for a key through
-its index, against D384's own words. A column of it was counted as of
-one row a value, and its join as giving no more rows than its other
+9075-2:2023 §4.25.2]. Taken through its index, a deferrable key would
+be a key against D384's own words. A column of it would be counted as
+of one row a value, and its join as giving no more rows than its other
 side.
 
-The index of a deferrable constraint is now left out of a table's keys
-(`cardinality/keys.rs`), told by its columns, which are the
+So the index of a deferrable constraint is left out of a table's keys
+(`cardinality/keys.rs`). It is told by its columns, which are the
 constraint's, with its period's if it has one. Only estimates read
 these keys, a row bound, a class's distinct values, the choice of a
-hash or an index join, and the implied edges (D1204), so no query gave
-wrong rows. The rules that rewrite a query by a key read the
+hash or an index join, and the implied edges (D1204). So no query's
+rows depend on them. The rules that rewrite a query by a key read the
 constraints themselves and pass a deferrable one by (D1117, D1201,
 D1202).
 
 #### D1206. An inner hash join hashes one equality a column, the others of that column judged of the matched rows or, where the operand's joins imply them, not at all
 
-A hash join took every equality of a column of each operand for a key.
-Of `l.a = s.x AND l.a = ps.y`, as a join over an implied edge judges
-(D1204), both were keys, though they are of one column of `l`. Each row
-of either operand then hashed and compared `a` twice, and the scan of
-`l` was told two runtime filters of the one column (D369).
+Of `v.a = w.x AND v.a = u.y`, as a join over an implied edge judges
+(D1204), both equalities are of one column of `v`. Taken both for keys,
+each row of either operand would hash and compare `a` twice, and the
+scan of `v` would be told two runtime filters of the one column (D369).
 
-An inner hash join now hashes at most one key of each left column and
-one of each right column (`physical/join/single.rs`). The equalities are
-taken in the order of the distinct values of their more distinct column,
-most first, which is how the estimates count the pairs an equality
-keeps (D302), so the key kept is the one that leaves the fewest pairs to
-judge. Equalities of equal counts are taken in the order stated, so a
-plan does not change with nothing. One is a key unless a key already
-taken is of its left column or of its right column. So an equality that
-shares no column with a key is always a key, and of
-`l.a = r.x AND l.b = r.y AND l.a = r.y` the first two are hashed where
-they rank first. The keys keep the order stated.
+So an inner hash join hashes at most one key of each left column and
+one of each right column (`physical/join/single.rs`). The equalities
+are taken in the order of the distinct values of their more distinct
+column, most first. That is how the estimates count the pairs an
+equality keeps (D302), so the key kept is the one that leaves the
+fewest pairs to judge. Equalities of equal counts are taken in the
+order stated, so a plan does not change with nothing. One is a key
+unless a key already taken is of its left column or of its right
+column. So an equality that shares no column with a key is always a
+key, and of `l.a = r.x AND l.b = r.y AND l.a = r.y` the first two are
+hashed where they rank first. The keys keep the order stated.
 
 An equality that is not a key is judged of the matched rows, in the
 filter over the join, which of an inner join is its condition and is
@@ -24002,203 +24217,207 @@ A key on which a null matches a null is judged as NOT (a IS DISTINCT
 FROM b) [ISO/IEC 9075-2:2023 §8.15 SR6].
 
 Such an equality is not judged at all where it is implied. Take the key
-`l.a = s.x` and the equality `l.a = ps.y`, the right operand a join that
-judged `ps.y = s.x`. That equality is true of every row of the right
-operand, and the key is true of every matched pair, so `l.a = ps.y` is
+`v.a = w.x` and the equality `v.a = u.y`, the right operand a join that
+judged `u.y = w.x`. That equality is true of every row of the right
+operand, and the key is true of every matched pair. So `v.a = u.y` is
 true of every matched pair too. Both are true, so no value of the three
-is null, and equality of bare columns is transitive, numbers of exact
-and approximate types comparing by algebraic value [§5.11 GR4], as D1204
-relies on. The mirror holds of two left columns and one right. The
-planner knows what an operand's joins judged by construction. Each
+is null, and equality of bare columns is transitive, as D1204 relies
+on. The mirror holds of two left columns and one right.
+
+The planner knows what an operand's joins judged by construction. Each
 realized subtree carries the equalities of columns its inner joins
-judged (`Realized::equated`, `enumerate/realize.rs`), a LEFT join, a
-semi join and an antijoin passing their left's and a FULL join none,
-and an equality is implied only by a chain of those. An equality still
-to be judged above, or one a relation's own filter holds, implies
-nothing here, and the equality stays in the filter.
+judged (`Realized::equated`, `enumerate/realize.rs`). A LEFT join, a
+semi join and an antijoin pass their left's, and a FULL join none. An
+equality is implied only by a chain of those. An equality still to be
+judged above, or one a relation's own filter holds, implies nothing
+here, and the equality stays in the filter.
 
 The join planned without the enumeration (`physical/join.rs`) has no
-such record, and reads the same from the logical plans of its operands
+such record. It reads the same from the logical plans of its operands
 (`equated_in`). A conjunct of a filter is true of every row the filter
-gives, whatever plan runs it, so the equalities of columns in the
-filters over an operand, and through each product in those over its
-left operand, whose columns are the product's first, hold of each of
-its rows. An equality these do not imply goes to the filter over the
-join. One they imply stays a hash key of this join, and is not dropped
-as the enumerated join drops it. A chain of tables each joined to the
-first by one value shows why. Predicate transitivity (D404) adds the
-equality of each pair, so join `i` of the chain has `i` equalities of
-one column of its right operand, each implied by the filters below.
-Filtered, they would put each join under a filter that keeps every row,
-a pass over its rows and two more calls a level as the chain is read.
-Dropped, they would leave each key column unread above its join, and
-the join's operand would be put under a projection that gives it null
-(D1167), two more calls a level too. Either way the deepest chain the
-parser accepts took more than the stack it is read within, measured by
-its test (`pruned_columns.rs`). Kept as keys they cost a hash and a
-comparison of a column a level and no call, as before this decision.
+gives, whatever plan runs it. So the equalities of columns in the
+filters over an operand hold of each of its rows, and through each
+product in those over its left operand, whose columns are the
+product's first. An equality these do not imply goes to the filter
+over the join. One they imply stays a hash key of this join, and is not
+dropped as the enumerated join drops it.
+
+A chain of tables each joined to the first by one value shows why it
+stays a key. Predicate transitivity (D404) adds the equality of each
+pair, so join `i` of the chain has `i` equalities of one column of its
+right operand, each implied by the filters below. Filtered, they would
+put each join under a filter that keeps every row, a pass over its rows
+and two more calls a level as the chain is read. Dropped, they would
+leave each key column unread above its join, and the join's operand
+would be put under a projection that gives it null (D1167), two more
+calls a level too. Either way the deepest chain the parser accepts
+would take more than the stack it is read within, as its test shows
+(`pruned_columns.rs`). Kept as keys they cost a hash and a comparison
+of a column a level and no call.
 
 Outer joins, semi joins, antijoins and mark joins keep every equality
 as a key. They judge a condition beyond their keys of each pair inside
-the match, a row at a time, and a semi join with such a condition no
-longer keeps only the first row of each key (D540), so a key moved
-there would trade a hashed column for a condition judged pair by pair.
-A filter above an outer join would be wrong besides, as it would drop
-the rows the join preserves. Index and merge joins hash nothing and are
-as they were.
+the match, a row at a time. A semi join with such a condition does not
+keep only the first row of each key (D540). So a key moved there would
+trade a hashed column for a condition judged pair by pair. A filter
+above an outer join would be wrong besides, as it would drop the rows
+the join preserves. Index and merge joins hash nothing and are not
+touched.
 
 A runtime filter is made of each key, from the values of its built
 column, and told of its left column (D369). Fewer keys make fewer
-filters, each still holding every built value of its column, so each
-keeps every row that matches. Predicate transfer steps along the same
-keys (D665) and takes fewer steps, each sound alone. The cost model
-needs no change. It prices each row hashed once whatever its keys
+filters, each holding every built value of its column, so each keeps
+every row that matches. Predicate transfer steps along the same keys
+(D665) and takes fewer steps, each sound alone. The cost model needs
+nothing more. It prices each row hashed once whatever its keys
 (`HASH_ROW`), and counts a join's runtime filter once a class of
-equalities (D653), which is now what runs.
+equalities (D653), which is what runs.
 
 #### D1208. Sorting a grouping's input first is weighed by the rows of the input as built
 
 A grouping under an ORDER BY of its keys whose input is in no such
 order is streamed over a sort of its rows where that costs less than
-hashing them and sorting the groups (D550). The rows weighed were the
-estimator's count of the grouping's logical input, the statement as
-written. The plan built for that input is another matter. Its joins
+hashing them and sorting the groups (D550). The estimator's count of
+the grouping's logical input, the statement as written, and the count
+of the plan built for that input can be far apart. That plan's joins
 were enumerated and chosen by the model's count of each set of them
-(D303), and that count is the one its operators carry. The two can be
-far apart. Of a join of a table to two readings of another under an OR
-of two pairs of their values, the count as written came out far under
-the plan's, and the plan's was the nearer to the rows the statement
-gave. By the lower count every row was thought a group of its own, a
-sort of the rows looked the cheaper, and the grouping sorted every
-joined row where, by the same weights and the plan's count, hashing
-them into their few groups costs less.
+(D303), and that count is the one its operators carry. A condition and
+the conditions derived from it counted as independent may put the count
+as written far under the plan's, and the plan's nearer to the rows the
+statement gives. By the lower count every row would be thought a group
+of its own, and a sort of the rows would look the cheaper.
 
-The comparison now takes the rows the built input is estimated to give
+So the comparison takes the rows the built input is estimated to give
 (`Plan::est`, `physical/streamed.rs`), and the logical count only of a
-plan that carries none. The rule of the choice and its weights are as
-they were. The grouping's own estimate of its groups was left made of
-the logical count, which D1278 changes. Why the two counts part is the
-estimator's matter, a condition and the conditions derived from it
-counted as independent, and is not settled here.
+plan that carries none. The rule of the choice is D550's. D1278 prices
+each form as it would run, and weighs the groups of the rows built, as
+the estimator's formula counts them of that many rows and never more
+than it counts of the logical input. Why the two counts part is the
+estimator's matter, and is not settled here.
 
 #### D1212. A table opened has its zones summed up only once one is asked for
 
-A table opened with zones not known, stale or unsettled was noted for
-maintenance as the database opened (D31, D1163), whether or not
-anything read it. A table warmed once (D868) and closed before its
-zones were summed up was then summed up at every start, by a pass that
-decodes every row of each zone not known, on the cores the sessions run
-on and through the buffer pool they read through, until some start
-lasted long enough to finish it. A session that read other tables alone
-paid for it. Its queries shared their cores with the pass, and the pool
-filled with pages none of them read.
+A table opened with zones not known, stale or unsettled (D31, D1163)
+would, if noted for maintenance as the database opened, be summed up at
+every start, whether or not anything read it. The pass decodes every
+row of each zone not known, on the cores the sessions run on and
+through the buffer pool they read through. A session that read other
+tables alone would pay for it.
 
-A table now notes whether a zone of it was asked for since it was made
+So a table notes whether a zone of it was asked for since it was made
 or opened (`rows/zones/cold.rs`). The asks are those that warm a cold
-table (D868), which are a scan told a condition of a column kept, a
-read asking whether a row is visible to every reader, a count of its
-rows, and a plan weighing an index-only read. The zones of a table opened are wanted by the
-maintenance thread only once one was asked for (`rows/zones/summed.rs`),
-as its statistics are gathered only once a plan read them (D473). The
-table opened tells its database of its first ask (`spill/asks.rs`), through
-the work areas its store is attached to. A note is set and the
-maintenance job asked for, and the job, finding the note, notes each
-table with maintenance due. A transaction that wrote notes its tables
-as it ends, as before, but one that read alone collects nothing and
-notes none, and its commit is the path of every read by key, so nothing
-is asked there. The telling stands in for the noting the database's
-opening did, so a table opened is summed up as it was before, only
-later. The thread sums the zones up from then on, 64 a
-call, with the rests of D771. What it summed up is saved by each checkpoint as
-before, so a table closed part summed up goes on from there once asked
-again. A zone saved settled visible opens so (D1163), asked or not.
+table (D868):
 
-A table made in this session is as before. One of the row store is
-cold until asked, and one of the column store is warm and asked from
-its first row. Its
-first ask tells nothing. A read that warms it leaves its zones for the
-commit of the next write to it, as before, so the maintenance thread
-does not start beside the statements of a session that only read a
-table it made, and the plans made of such a table do not change with
-when the thread ran. With the telling, a join was planned by an index
-or not, and read direct or not, from one run to the next. A write
-to a table opened and not asked keeps its zones, as a warm table's
-writes do, and leaves them due until one is asked for.
-`Database::maintain` sums up every table's zones now, asked or not, so
-a program that wants a database settled before it is used, or copied,
-calls it. An ask after the first reads one flag and writes nothing, so
-a read by an index, which asks of each row, costs what it did, and the
-commit of a transaction that read alone is as it was.
+- a scan told a condition of a column kept;
+- a read asking whether a row is visible to every reader;
+- a count of its rows;
+- a plan weighing an index-only read.
+
+The zones of a table opened are wanted by the maintenance thread only
+once one was asked for (`rows/zones/summed.rs`), as its statistics are
+gathered only once a plan read them (D473). The table opened tells its
+database of its first ask (`spill/asks.rs`), through the work areas its
+store is attached to. A note is set and the maintenance job asked for.
+The job, finding the note, notes each table with maintenance due. A
+transaction that wrote notes its tables as it ends. One that read alone
+collects nothing and notes none, and its commit is the path of every
+read by key, so nothing is asked there. The thread sums the zones up
+from then on, 64 a call (`MOST_SUMMED`), with the rests of D771. What
+it summed up is saved by each checkpoint, so a table closed part summed
+up goes on from there once asked again. A zone saved settled visible
+opens so (D1163), asked or not.
+
+A table made in this session tells nothing at its first ask. One of the
+row store is cold until asked. One of the column store is warm and
+asked from its first row. A read that warms it leaves its zones for the
+commit of the next write to it. So the maintenance thread does not
+start beside the statements of a session that only read a table it
+made, and the plans made of such a table do not change with when the
+thread ran. Were that first ask told, a join could be planned by an
+index or not, and read direct or not, from one run to the next.
+
+A write to a table opened and not asked keeps its zones, as a warm
+table's writes do, and leaves them due until one is asked for.
+`Database::maintain` sums up every table's zones, asked or not. So a
+program that wants a database settled before it is used, or copied,
+calls it. An ask after the first reads one flag and writes nothing. So
+a read by an index, which asks of each row, costs no more, and the
+commit of a transaction that read alone does no more.
 
 A load into an empty table of the row store does not begin warm, though
-its zones would then be known as its rows are written and no pass
-would be owed later. Every write after the load would keep its zone,
-the cost D868 took from tables written and read by key alone, and an
-order entry's tables are loaded in bulk too. The pass is paid once, by
-the table whose zones are asked for.
+its zones would then be known as its rows are written and no pass would
+be owed later. Every write after the load would keep its zone, the cost
+D868 took from tables written and read by key alone, and such tables
+are often loaded in bulk too. The pass is paid once, by the table whose
+zones are asked for.
 
 #### D1215. A FETCH FIRST with no ORDER BY over a grouping asks it for that many groups, and the grouping makes no more
 
 Without ORDER BY the order of a query expression's rows is
 implementation-dependent [ISO/IEC 9075-2:2023 §7.17 GR5a] (US036), and
 OFFSET and FETCH FIRST remove and keep rows by that order [GR6, GR7d
-ii]. So of a grouping under them any of its rows answer, as long as each
-is a row of the grouped table, a whole group with its set functions of
-every row of it [§7.13 GR2b]. A grouping by hash made every group of
-its input all the same, and the limit over it took the first few and
-dropped the rest, so a statement asking ten groups of a table of many
-millions of them built and merged a table of them all.
+ii]. So of a grouping under them any of its rows answer, as long as
+each is a row of the grouped table, a whole group with its set
+functions of every row of it [§7.13 GR2b]. A grouping by hash that made
+every group of its input, the limit over it taking the first few, would
+build and merge a table of them all to give ten.
 
-The limit already tells a sort or an ordered scan how many of its first
-rows are asked for, through projections that raise nothing and through
-a part run in parallel (`exec/limit/bounded.rs`). It now asks a
-grouping it reaches the same way for that many groups, OFFSET's count
-added to FETCH FIRST's (`Plan::Aggregate`'s `first`). A sort between
-them is told instead, and a filter, as a HAVING condition is, stops the
-count, since the condition is judged of whole groups and the first
-groups met may not be the ones it keeps. The count is a permission. A
-grouping that ignores it gives every group and the limit keeps the
-first, so each path that is not taught it stays right.
+The limit tells a sort or an ordered scan how many of its first rows
+are asked for, through projections that raise nothing and through a
+part run in parallel (`exec/limit/bounded.rs`). It asks a grouping it
+reaches the same way for that many groups, OFFSET's count added to
+FETCH FIRST's (`Plan::Aggregate`'s `first`). A sort between them is
+told instead. A filter, as a HAVING condition is, stops the count,
+since the condition is judged of whole groups and the first groups met
+may not be the ones it keeps. The count is a permission. A grouping
+that ignores it gives every group and the limit keeps the first, so
+each path that is not taught it stays right.
 
-A row passed over is one no General Rule judges of the answer given,
-yet evaluating it could have raised an exception or a warning, which
-D15 does not let a plan lose. So a grouping is asked only if it is read
-by batch, groups by some column, makes no group before its rows as
-grouping sets do, is not streamed, and each set function counts rows or
-takes a column and raises nothing whatever rows it is given, as D1063
-asks of a grouping a join's runtime filter is told
-(`exec/batch/first.rs`). A set function of a column that may hold a null
-is refused too, as a null eliminated is a warning [§10.9 GR7a]. A
-DISTINCT or filtered set function is not read by batch, and an
+A row passed over is one no General Rule judges of the answer given.
+Yet evaluating it could have raised an exception or a warning, which
+D15 does not let a plan lose. So a grouping is asked only if all of
+these hold (`exec/batch/first.rs`):
+
+- it is read by batch;
+- it groups by some column, and makes no group before its rows as
+  grouping sets do;
+- it is not streamed;
+- each set function counts rows or takes a column, and raises nothing
+  whatever rows it is given, as D1063 asks of a grouping a join's
+  runtime filter is told;
+- no set function is of a column that may hold a null, as a null
+  eliminated is a warning [§10.9 GR7a].
+
+A DISTINCT or filtered set function is not read by batch, and an
 expression as argument is evaluated of every row, so neither is asked.
 
-What a physical plan says it can raise (`Plan::can_raise`, D552) is left
-as it is, every SUM and AVG taken as raising, since it reads no declared
-type. The test above reads them (`exec/batch/typed.rs`, D1060), so a
-grouping whose SUM is of exact values that cannot pass its range is
-asked all the same, and the limit over it, which reads on for an
-exception, finds no group more to read.
+What a physical plan says it can raise (`Plan::can_raise`, D552) takes
+every SUM and AVG as raising, since it reads no declared type. The test
+above reads them (`exec/batch/typed.rs`, D1060). So a grouping whose
+SUM is of exact values that cannot pass its range is asked all the
+same, and the limit over it, which reads on for an exception, finds no
+group more to read.
 
 Run alone (`exec/batch/groups.rs`), the grouping makes groups until it
-holds as many as asked for, then finds each row's group among them or
-passes the row over. Every row of a group it holds reaches it, so each
-group is whole. If a group is written past the work area before that
-many are held, nothing is passed over from then on, as a row passed over
-could be of a group already written.
+holds as many as asked for. It then finds each row's group among them
+or passes the row over. Every row of a group it holds reaches it, so
+each group is whole. If a group is written past the work area before
+that many are held, nothing is passed over from then on, as a row
+passed over could be of a group already written.
 
 Run in parallel (`exec/parallel/grouped/first.rs`), no morsel may keep
 the first keys it meets, as another morsel would keep others and a
-group would lack the rows of the morsels that dropped it. The
+group would lack the rows of the morsels that dropped it. So the
 statement's thread first groups the first morsel by its keys alone and
 keeps the first groups made, as many as asked for. Of each grouping
 column it makes a runtime filter of the kept groups' values, as a hash
-join makes of its built keys (D369), a null among them matching a null,
-and the grouping's input is told them as D1063 tells a join's. The
-scans skip what the filters' ranges exclude, and each morsel drops the
-rows a filter excludes before the grouping reads them. A filter drops
-no row whose value it was made of, so every row of a kept group is
-grouped. A row every column of which passes, though no kept group has
-its key, makes one group more, whole as well, which the limit drops.
+join makes of its built keys (D369), a null among them matching a null.
+The grouping's input is told them as D1063 tells a join's. The scans
+skip what the filters' ranges exclude, and each morsel drops the rows a
+filter excludes before the grouping reads them. A filter drops no row
+whose value it was made of, so every row of a kept group is grouped. A
+row every column of which passes, though no kept group has its key,
+makes one group more, whole as well, which the limit drops.
 
 The kept groups are the ones the part gives first when nothing is
 fixed. A group is numbered by its first row, morsel then place, and
@@ -24206,230 +24425,249 @@ groups are given in that order (D293). The kept groups' first rows are
 in the first morsel, before the first row of any other group there and
 before every row of a later morsel. The first morsel is the first
 morsel of the first scan the pipeline reads, whatever filter is over
-it. That these are also the groups the plan run alone gives is true
-where the scan run alone reads its rows in the morsels' order, which
-this decision does not rely on. Any groups are an answer.
+it. These are also the groups the plan run alone gives where the scan
+run alone reads its rows in the morsels' order, which this decision
+does not rely on. Any groups are an answer.
 
-Nothing is fixed, and the part runs as before, when the first morsel
-makes fewer groups than asked for, when the input is not scans under
-filters and projections, whose pipeline is made twice at no cost, or
-when EXECUTOR.RUNTIME_FILTERS is off. The first morsel is read twice.
-Telling a part over a join, and choosing the groups from later morsels
-when a filter empties the first, are left out.
+Nothing is fixed, and the part makes every group, in these cases:
 
-Tests in `test/integration/first_groups.rs`: the groups given are whole
-groups of the grouping, of each count, alone and in parallel, of both
-stores; a part gives the groups of its first rows, the null group whole;
-HAVING, grouping sets, a DISTINCT set function and a sort give whole
-groups; a null eliminated, a sum past its range and a division by zero
-in a later group are raised still; and groups past the work area are
-whole. Mutations in `xtask/src/mutate/list/areas/first_groups.rs`.
+- the first morsel makes fewer groups than asked for;
+- the input is not scans under filters and projections, whose pipeline
+  is made twice at no cost;
+- EXECUTOR.RUNTIME_FILTERS is off.
+
+The first morsel is read twice. A part over a join is not told, and the
+groups are not chosen from later morsels when a filter empties the
+first.
+
+The tests are in `test/integration/first_groups.rs`, and the mutations
+in `xtask/src/mutate/list/areas/first_groups.rs`. The tests show the
+following:
+
+- the groups given are whole groups of the grouping, of each count,
+  alone and in parallel, of both stores;
+- a part gives the groups of its first rows, the null group whole;
+- HAVING, grouping sets, a DISTINCT set function and a sort give whole
+  groups;
+- a null eliminated, a sum past its range and a division by zero in a
+  later group are raised;
+- groups past the work area are whole.
+
 #### D1216. SUM of a value and a constant is computed from the value's sum and count, shared among such sums
 
-A statement of many sums of one column, each with a constant of its
-own added, evaluated each sum's argument a row, one vector of the
-column and its constant a batch for each. Repeats of one call were
-shared already, by their label, as the binder registers them. Calls
-whose arguments differ by a constant shared nothing.
+A statement of many sums of one column, each with a constant of its own
+added, would evaluate each sum's argument a row, one vector of the
+column and its constant a batch for each. Repeats of one call are
+shared by their label, as the binder registers them. Calls whose
+arguments differ by a constant share nothing by label.
 
 The sum of x + c over the rows where x is not null is the sum of x and
-c times the number of those rows. The rule `share_shifted_sums`
-(`optimizer/shifted.rs`) rewrites SUM(x + c) and SUM(c + x) as SUM(x) +
-c * COUNT(x), SUM(x - c) as SUM(x) - c * COUNT(x) and SUM(c - x) as
-c * COUNT(x) - SUM(x), in a projection over the grouping, which then
-computes one SUM(x) and one COUNT(x) for all of them, found by their
-labels among the calls the statement wrote. Both are fed the column as
-it is.
+c times the number of those rows. So the rule `share_shifted_sums`
+(`optimizer/shifted.rs`) rewrites, in a projection over the grouping,
+as follows:
+
+- SUM(x + c) and SUM(c + x) as SUM(x) + c * COUNT(x);
+- SUM(x - c) as SUM(x) - c * COUNT(x);
+- SUM(c - x) as c * COUNT(x) - SUM(x).
+
+The grouping then computes one SUM(x) and one COUNT(x) for all of them,
+found by their labels among the calls the statement wrote. Both are fed
+the column as it is.
 
 The rewrite holds only where the two forms cannot differ, in value, in
 null or in what they raise (D15).
 
 It takes exact numbers, x of an exact type and c an exact literal.
 Exact arithmetic is exact, and both forms have the scale of x + c, the
-greater of the two scales. An approximate or DECFLOAT x or c is left, as
-their sums round and the two forms round apart.
+greater of the two scales. An approximate or DECFLOAT x or c is left,
+as their sums round and the two forms round apart.
 
 c is a literal that is not null, so x + c is null exactly where x is.
 COUNT(x) is then the number of values summed [ISO/IEC 9075-2:2023 §10.9
-GR7a, GR7c], the nulls eliminated raise the same warning, and of no
+GR7a, GR7c], and the nulls eliminated raise the same warning. Of no
 value SUM(x) is null [GR7d ii], so the value computed of it is null and
 not c times 0.
 
 SUM raises once its result is past the range of its type [GR7d vi], 38
-digits at the argument's scale, summed on the way in 128 bits and judged
-once (D15). D1060's `total_fits` shows that a SUM cannot raise when its
-argument's declared digits and the 19 digits that count a statement's
-rows are within 38. The rule takes a SUM only if that holds of x + c and
-of x. Then SUM(x + c), SUM(x), c * COUNT(x) and their sum or difference
-are all within 38 digits, and x + c is within its own, so neither form
-raises, and no appeal to an order of evaluation is made. A SUM of a
-wider value is left.
+digits at the argument's scale, summed on the way in 128 bits and
+judged once (D15). D1060's `total_fits` shows that a SUM cannot raise
+when its argument's declared digits and the 19 digits that count a
+statement's rows are within 38. The rule takes a SUM only if that holds
+of x + c and of x. Then SUM(x + c), SUM(x), c * COUNT(x) and their sum
+or difference are all within 38 digits, and x + c is within its own. So
+neither form raises, and no appeal to an order of evaluation is made. A
+SUM of a wider value is left.
 
 A filter clause goes to both shared calls, which are shared among the
 sums of one value under one filter. DISTINCT is left. So is AVG, which
 truncates its quotient toward zero at two digits past its argument's
-scale [X3.135-1986 §5.8 SR9c], so AVG(x + c) is not AVG(x) + c where the
-mean is below zero. Of -1, -1 and 1 with c of 1 the first is 0.66 and
-the second 0.67.
+scale [X3.135-1986 §5.8 SR9c]. So AVG(x + c) is not AVG(x) + c where
+the mean is below zero. Of -1, -1 and 1 with c of 1 the first is 0.66
+and the second 0.67.
 
 x is columns and constants under arithmetic, negation and casts, so one
 evaluation of it for a row stands for each the sums made. A call or a
 subquery in it leaves the SUM as written. A grouping that makes groups
 before its rows, as grouping sets do, is left.
 
-Tests in `test/integration/rewrites/shifted.rs`: each form gives what it
-gives with the rule off, of both stores, by batches and row by row, with
-nulls and their warning, scales, a filter clause, groups, a group of
-nulls alone and no rows, and the plan shows one sum and one count; each
-case left is left and gives the same; and the mean's counterexample.
-Mutations `shifted-sum-minus-added`, `shifted-sum-unbounded`,
+The tests are in `test/integration/rewrites/shifted.rs`. They show the
+following:
+
+- each form gives what it gives with the rule off, of both stores, by
+  batches and row by row, with nulls and their warning, scales, a
+  filter clause, groups, a group of nulls alone and no rows, and the
+  plan shows one sum and one count;
+- each case left is left and gives the same;
+- the mean's counterexample.
+
+The mutations are `shifted-sum-minus-added`, `shifted-sum-unbounded`,
 `shifted-sum-distinct` and `shifted-sum-unshared`.
+
 #### D1218. A sort that reads its input whole passes it no row goal
 
 A FETCH FIRST tells the plan under it how many of its first rows are
-read (D552), and a node that gives its rows as it reads them passes the
-count to its input, which is then priced by the share of it read. A
-sort passed it on as it was, on the ground that an input read in the
-sort's order gives the sort's first rows as its own. That holds of such
-an input alone. When the input did not give the order, the planner put
-a sort over it and kept the plan it had made of the input under the
-goal, though the sort reads every row of it before it gives one.
+read (D552). A node that gives its rows as it reads them passes the
+count to its input, which is then priced by the share of it read. An
+input read in the sort's order gives the sort's first rows as its own,
+so a sort may pass the goal to such an input. Any other input the sort
+reads whole before it gives a row. Planned under the goal, a grouping
+under ORDER BY a set function with FETCH FIRST would be planned for a
+few rows. It would pick a grouping streamed over an ordered read,
+priced at the rows of the few groups asked, and then read the whole
+table on one thread.
 
-So a statement that sorts a grouping's results and keeps the first few,
-ORDER BY a set function with FETCH FIRST, planned its grouping for a
-few rows. Of a table kept in the order of the grouping column that
-picked the grouping streamed over the ordered read, priced at the rows
-of the few groups asked, over the grouping by hash run in parallel, and
-then read the whole table on one thread, a row at a time.
+So the planner builds a sort's input under the goal, and if that plan
+does not give the sort's order, builds it again with no goal
+(`physical/ordered.rs`, `read_for_sort`). A grouping asked an order by
+every one of its columns does the same one level down. Its input built
+under the goal is hashed, or sorted and streamed, when it does not give
+the order, and so that input too is built again with no goal
+(`physical/streamed.rs`, `grouped`). An input that gives the order
+keeps the goal, and a streamed grouping under FETCH FIRST with no sort
+between stops its read (D551).
 
-The planner now builds a sort's input under the goal as before, and if
-that plan does not give the sort's order, builds it again with no goal
-(`physical/ordered.rs` `read_for_sort`). A grouping asked an order by
-every one of its columns did the same one level down, its input built
-under the goal and then hashed, or sorted and streamed, when it did not
-give the order. That input too is built again with no goal
-(`physical/streamed.rs` `grouped`). An input that gives the order keeps
-the goal, and a streamed grouping under FETCH FIRST with no sort between
-stops its read as before (D551).
+Each node `goals::passes` lets a goal through is one whose executor
+reads as the goal assumes.
 
-Each node `goals::passes` lets a goal through was read against what its
-executor does. A scan, a projection and a filter give rows as they read
-them. A product and a hash join probe by their left operand and build
-their right, which is planned whole. UNION ALL reads its operands in
-turn. A grouping or DISTINCT passes a goal only to an input read in its
-keys' order, and plans a hashed one's input whole. A window, a set
-operation other than UNION ALL, an outer, semi or mark join stop it.
-The sort was the one that passed a goal to an input it reads whole. The
-other places that put a sort over a plan, a window's, a row pattern's, a
-merge join's operand and a partitioned table's part, are under nodes
-that stop the goal or over a read of one table, whose plan a goal
-changes only when it is read in an order asked.
+- A scan, a projection and a filter give rows as they read them.
+- A product and a hash join probe by their left operand and build their
+  right, which is planned whole.
+- UNION ALL reads its operands in turn.
+- A grouping or DISTINCT passes a goal only to an input read in its
+  keys' order, and plans a hashed one's input whole.
+- A window, a set operation other than UNION ALL, and an outer, semi or
+  mark join stop it.
 
-Tests in `test/integration/streamed_grouping.rs`: the grouping under a
+The other places that put a sort over a plan are a window's, a row
+pattern's, a merge join's operand and a partitioned table's part. They
+are under nodes that stop the goal, or over a read of one table, whose
+plan a goal changes only when it is read in an order asked.
+
+The tests are in `test/integration/streamed_grouping.rs`, and the
+mutation is `row-goal-under-sort`. They show that the grouping under a
 sort and FETCH FIRST is the plan of the same statement without FETCH
-FIRST, a part run in parallel, under HAVING too, and a grouping whose
-own order is asked stays streamed with no sort. Mutation
-`row-goal-under-sort`. The second site, the grouping's input built again
-in `grouped`, has no test that tells it from the code before and no
-mutation. Its input under a goal differs from its input with none only
-when something below the grouping plans otherwise for a few rows, as a
-join's left operand may, and no statement was found whose plan shows
-that difference there. It was changed by reading, as the same defect.
+FIRST, a part run in parallel, under HAVING too. A grouping whose own
+order is asked stays streamed with no sort. The second site, the
+grouping's input built again in `grouped`, has no test and no mutation
+that tell it apart. Its input under a goal differs from its input with
+none only when something below the grouping plans otherwise for a few
+rows, as a join's left operand may. No statement is known whose plan
+shows that difference there. It follows the first site by reading.
 
 #### D1219. COUNT(DISTINCT) of no GROUP BY runs as one part, a string argument under a collation of octets grouped as it is
 
-A DISTINCT set function is computed by two groupings (D340), and a part
+A DISTINCT set function is computed by two groupings (D340). A part
 runs the pair whole where the second groups by some of the first's
-columns (D1113) or counts across its partitions (D1133). A second
-grouping by no column was left above the part. So of COUNT(DISTINCT x)
-with no GROUP BY, every group of the first, one a distinct value, was
-made a row by its partition's thread, the partitions' rows were merged
-in the order of their first rows, and the statement's thread counted
-them one at a time while the workers waited.
+columns (D1113) or counts across its partitions (D1133). Of
+COUNT(DISTINCT x) with no GROUP BY, the second grouping is by no
+column. Left above the part, every group of the first, one a distinct
+value, would be made a row by its partition's thread, and the
+statement's thread would count them one at a time while the workers
+waited.
 
-Such a second grouping whose set functions are COUNT alone now crosses
+So such a second grouping whose set functions are COUNT alone crosses
 the partitions as D1133's does (`physical::crosses`). Its one group
 takes groups of every partition. Each partition's thread counts its
 own, and the statement's thread merges the counts
 (`exec/parallel/grouped/regrouped.rs`). A count is the same whatever
-order its values are taken in. Of no rows the merge still gives one
-group, COUNT of it 0. A HAVING condition is judged of the merged group.
+order its values are taken in. Of no rows the merge gives one group,
+COUNT of it 0. A HAVING condition is judged of the merged group.
 Another set function there, as SUM(DISTINCT), takes its values in the
-order of their first rows, so its second grouping stays above the part,
+order of their first rows. So its second grouping stays above the part,
 as does one with groups of empty grouping sets.
 
 A second grouping that crosses the partitions with no projection
-between the two now reads each partition's groups of the first as a
-batch from their table (D1123, `grouped/second.rs`) and writes each of
-its groups' states for the merge. No row is made of a group of the
-first. One over a projection makes rows as before, as the projection is
-evaluated of each.
+between the two reads each partition's groups of the first as a batch
+from their table (D1123, `grouped/second.rs`). It writes each of its
+groups' states for the merge. No row is made of a group of the first.
+One over a projection makes rows, as the projection is evaluated of
+each.
 
 The binder gives a DISTINCT function of a string under a collation the
-string's sort key for its argument, so the rewrite's projection made a
-binary string of every row and the first grouping keyed its groups by
-those values. Where the collation's key is the text itself (D1183), the
-rewrite now groups by the string under that collation
-(`optimizer/distinct_aggregates.rs`, `Slot::of`), which a table hashes
-and compares in place. Two strings are in one group exactly when their
-keys are equal, so the groups are the same. COUNT then counts the
-strings, as a key is null exactly when its string is. Any other
-function takes the key, made of each group in the second grouping, as
-it took it before. An argument under any other collation is grouped by
-its key as before.
+string's sort key for its argument. Where the collation's key is the
+text itself (D1183), the rewrite groups by the string under that
+collation instead (`optimizer/distinct_aggregates.rs`, `Slot::of`),
+which a table hashes and compares in place. No binary string is made of
+every row. Two strings are in one group exactly when their keys are
+equal, so the groups are the same. COUNT then counts the strings, as a
+key is null exactly when its string is. Any other function takes the
+key, made of each group in the second grouping. An argument under any
+other collation is grouped by its key.
 
-Results, their warnings and the row of no rows are as before. EXPLAIN
-shows both groupings under one `Parallel`.
+Results, their warnings and the row of no rows do not depend on this.
+EXPLAIN shows both groupings under one `Parallel`.
+
 #### D1220. A parent that reads by batch takes a parallel grouping's groups as batches made of its partitions' own
 
 A join that builds or probes over a grouping run in parallel, and a
-pipeline whose source is one, read the grouping by batch (D1063, D1072).
-They were given its rows gathered: each group made a row of values, the
-partitions' rows merged in the order of their first rows, and the rows
-put back into batches, every column a vector of values whatever its
-type.
+pipeline whose source is one, read the grouping by batch (D1063,
+D1072). Given its rows gathered, each group would be made a row of
+values, the partitions' rows merged in the order of their first rows,
+and the rows put back into batches, every column a vector of values
+whatever its type.
 
-Where every partition gives its table's groups as a batch (D1125), the
-parent is now given batches made of those
+So where every partition gives its table's groups as a batch (D1125),
+the parent is given batches made of those
 (`exec/parallel/grouped/runs.rs`, `Merged`). The statement's thread
-takes the partitions' groups in the order of their first rows, as before,
-and puts each group's values straight into the next batch's vectors, in
-lanes of the columns' types as a table keeps its keys (D356). No row is
-made of a group, and what reads the batches finds integers and texts in
-vectors of their types.
+takes the partitions' groups in the order of their first rows, and puts
+each group's values straight into the next batch's vectors, in lanes of
+the columns' types as a table keeps its keys (D356). No row is made of
+a group, and what reads the batches finds integers and texts in vectors
+of their types.
 
-The groups and their order are those the rows gave, so the parent's
-result is unchanged. A grouping any of whose partitions gives rows, one
-under a HAVING condition or a pair among them (D1125), or reads a run
-back from the spill (D1226), gives its rows gathered as before. A part
-that gives way is grouped alone and its rows gathered.
+The groups and their order are those the rows give, so the parent's
+result is the same. These give their rows gathered:
+
+- a grouping any of whose partitions gives rows, as one under a HAVING
+  condition or a pair (D1125);
+- a grouping that reads a run back from the spill (D1226);
+- a part that gives way, which is grouped alone.
 
 #### D1221. A join that builds of a grouping on keys holding every grouping column is handed its partitions' groups in any order
 
 A grouping run in parallel gives its groups in the order of their first
-rows, as the plan run alone does, whatever partition made each. A parent
-that reads by batch was given them so too (D1220). The statement's
-thread took the partitions' groups one at a time, the earliest first row
-next, and put each into a new batch. Of a grouping of very many groups
-that was one thread's work on every group, done after the part's threads
-had finished.
+rows, as the plan run alone does, whatever partition made each. A
+parent that reads by batch is given them so too (D1220). The
+statement's thread takes the partitions' groups one at a time, the
+earliest first row next, and puts each into a new batch. Of a grouping
+of very many groups that is one thread's work on every group, done
+after the part's threads have finished.
 
-A join did not read the grouping it builds of by batch at all. It asked
-whether the operand's tables read by batch, which a grouping by hash
-answers only as the operand of a join inside it, so the join took the
-groups a row at a time, each made by the statement's thread (D1125), and
-put the rows back into a batch for its table. A join now reads such an
-operand by batch (`exec/batch/parted.rs`, `built_by_batch`), a grouping
-by hash run in parallel alone or under projections, whatever its tables
-are read by, as its partitions give batches either way.
+A join reads the grouping it builds of by batch
+(`exec/batch/parted.rs`, `built_by_batch`), a grouping by hash run in
+parallel alone or under projections, whatever its tables are read by,
+as its partitions give batches either way. Asking whether the operand's
+tables read by batch would not do. A grouping by hash answers that only
+as the operand of a join inside it, and the join would take the groups
+a row at a time.
 
 A hash join that builds of the grouping keeps no order of what it
 builds. It finds the built rows by their keys. Where the join's keys
 hold every grouping column, no two groups share a key, so a probing row
-finds one group at most, and the order the groups were built in shows in
-no row the join gives. Such a join now asks the grouping for its groups
-in any order (`exec/batch/parted.rs`, `keyed_whole`), and the grouping
-hands it each partition's batch as it is, one after another
+finds one group at most. The order the groups were built in then shows
+in no row the join gives. So such a join asks the grouping for its
+groups in any order (`exec/batch/parted.rs`, `keyed_whole`). The
+grouping hands it each partition's batch as it is, one after another
 (`exec/parallel/grouped/runs.rs`, `Handed`). No group is compared with
 another's first row and none is copied to a batch between.
 
@@ -24438,13 +24676,14 @@ found it. They are an inner join, a LEFT join that probes, and a semi
 join, read alone (`exec/batch/joined/held.rs`, `read_keyed`) or as a
 step of a pipeline run in parallel (`exec/parallel/probe.rs`). A RIGHT
 or FULL join gives its unmatched built rows in the order built, and a
-product pairs them in it, so they read the groups in order as before.
+product pairs them in it, so they read the groups in order.
 
 The request is kept narrow, so that no result's order can differ from
 the plan's run alone.
 
-- Every grouping column must be a key's right column. A join on some of
-  them finds several groups of a key and gives them in the order built.
+- Every grouping column must be a key's right column. A join on some
+  of them finds several groups of a key and gives them in the order
+  built.
 - Every grouping column must be grouped by the default collation. Two
   strings are then one group exactly where the join finds them equal
   [X3.135-1986 §5.11 GR5]. A column grouped by another collation may
@@ -24457,7 +24696,7 @@ the plan's run alone.
   `Deferred`).
 - A DISTINCT, a grouping under a HAVING condition, a pair of groupings,
   and one any of whose partitions gives rows or reads a run back from
-  the spill (D1125, D1226) give their groups in order as before.
+  the spill (D1125, D1226) give their groups in order.
 
 #### D1225. A node stopped waits for its driver's turn in flight before its database is deposed
 
