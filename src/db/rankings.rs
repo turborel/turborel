@@ -1,9 +1,9 @@
-//! \[EXTENSION\] The rankings of full-text search (RULES.md D87): BM25,
-//! built in, and those registered (`Database::register_ranking`), which an
-//! index names by FULLTEXT.RANKING and Rank scores by.
+//! \[EXTENSION\] The rankings of full-text search (RULES.md D87). BM25 is
+//! built in, and others are registered (`Database::register_ranking`). An
+//! index names one by FULLTEXT.RANKING, and Rank scores by it.
 //!
 //! The registry is shared, not copied with each change of the database's
-//! state, so a full-text index method attached before a ranking is
+//! state. So a full-text index method attached before a ranking is
 //! registered sees it at the next CREATE or ALTER INDEX.
 
 use std::sync::{Arc, PoisonError, RwLock, Weak};
@@ -14,14 +14,16 @@ use crate::error::{Code, Result, SqlError};
 use crate::fulltext::rank::{Ranking, Rankings, built_in, named};
 use crate::lexer::authorization_identifier;
 
-/// The rankings registered, beside the built-in; and \[EXTENSION\] those
-/// of extensions, held by the states that hold them (RULES.md D221).
+/// The rankings registered, beside the built-in one. \[EXTENSION\] It also
+/// holds those of extensions, held weakly because the states that hold the
+/// extensions hold them (RULES.md D169, D221).
 #[derive(Clone, Default)]
 pub(crate) struct SharedRankings(Arc<RwLock<Vec<Arc<dyn Ranking>>>>, Arc<RwLock<Vec<Weak<dyn Ranking>>>>);
 
 impl SharedRankings {
-    /// Every ranking, the built-in first, as they are registered when it is
-    /// called: what a full-text index method reads (`with_rankings`).
+    /// Every ranking, the built-in first, as they are registered when the
+    /// closure is called. A full-text index method reads this
+    /// (`with_rankings`).
     pub(crate) fn closure(&self) -> Rankings {
         let (shared, extension) = (Arc::clone(&self.0), Arc::clone(&self.1));
         let builtin = built_in();

@@ -1,13 +1,13 @@
 //! \[EXTENSION\] An invocation of a function of GRAPH_ALGO as a plan runs
-//! it (RULES.md D145): the library's algorithm run on its table
-//! arguments' rows (`graph/algo/library.rs`), on as many threads as
-//! EXECUTOR.GRAPH_THREADS says, its arrays held within MEMORY.WORK_BYTES,
-//! stopped as the statement is cancelled; each run noted in
+//! it (RULES.md D145). The library's algorithm runs on its table arguments'
+//! rows (`graph/algo/library.rs`). It runs on as many threads as
+//! EXECUTOR.GRAPH_THREADS says, holds its arrays within MEMORY.WORK_BYTES,
+//! and stops when the statement is cancelled. Each run is noted in
 //! INFORMATION_SCHEMA.GRAPH_ALGO_RUNS (`system/graph_runs.rs`).
 //!
 //! The rows are the statement's, read in its snapshot, so the graph is a
-//! consistent one [GS §18 R18.1], and through the privileges and the
-//! views its table arguments are read with [R18.2].
+//! consistent one [GS §18 R18.1]. They are read through the privileges and
+//! the views its table arguments are read with [R18.2].
 
 mod shape;
 
@@ -54,8 +54,8 @@ fn no_column(cost: &str) -> SqlError {
 }
 
 impl GraphCall {
-    /// The place among the edges' columns of the column `cost` names: as
-    /// written, else of its upper case.
+    /// The place among the edges' columns of the column `cost` names. It is
+    /// looked for as written, then in upper case.
     fn cost_column(&self, cost: &str) -> Result<usize> {
         let at = |name: &str| self.edge_columns.iter().position(|c| c == name);
         at(cost).or_else(|| at(&cost.to_uppercase())).ok_or_else(|| no_column(cost))
@@ -78,7 +78,7 @@ impl GraphCall {
     /// The run's (`library::run`); SQLCODE -301 (GRF-0034) if COST names
     /// no column of the edges.
     pub(crate) fn run(&self, values: Vec<Value>, inputs: &[Vec<Row>], (db, tx): (&Arc<State>, TxId)) -> Result<Vec<Row>> {
-        // An invocation its statement reads again, of the rows it gave.
+        // An invocation the statement already ran gives the rows it gave then.
         let call = format!("{}({}) {:?}", self.algorithm.name(), self.shown(&values), self.edge_columns);
         if let Some(rows) = db.ran.graph_runs.held(tx, &call) {
             return Ok(rows.to_vec());

@@ -1,25 +1,23 @@
 //! \[DESIGN\] What prepared statements keep, shared by every session of a
-//! database (RULES.md D610): a statement prepared alike in two sessions,
-//! of one text, with one collation and its parameters of the same types,
-//! finds one place for what it keeps. A plan kept there is taken by each
-//! execution whose definitions, authorization, schema, time zone and
-//! settings are those it was kept with (`plans.rs`'s `Key`), so it is
-//! dropped by a change of the definitions or privileges, and a learned
-//! plan by its tables' rows moving (`Learnt::now`).
+//! database (RULES.md D610). Statements prepared alike in two sessions find
+//! one place for what they keep. They are alike if they have one text, one
+//! collation and parameters of the same types. A plan kept there is taken
+//! by each execution whose `Key` (`plans.rs`) is the one it was kept with.
+//! So a change of the definitions or privileges drops it, and a learned
+//! plan is dropped once its tables' rows move (`Learnt::now`).
 //!
-//! The places are found by an XXH3 hash of what the statements were
-//! prepared alike in, and that is compared whole, so two statements of one
-//! hash share no place unless they are alike. A place is held by the
-//! statements prepared with it: once none is, it is gone, and its entry is
-//! cleared as its hash is next found.
+//! The places are found by an XXH3 hash of what makes statements alike.
+//! That is then compared whole, so two statements of one hash share no
+//! place unless they are alike. The statements prepared with a place hold
+//! it. Once none does, it is gone, and its entry is cleared the next time
+//! its hash is found.
 //!
-//! An execution reads no line another session's execution writes
-//! (RULES.md D781): its statement keeps a copy of its own of what its
-//! place keeps, with the count of the changes of the place it was copied
-//! at, and copies it again only once that count has moved. The copy holds
-//! its own shared parts, so taking them changes no count of references
-//! another session's executions change; the place's lock is taken only to
-//! keep a plan, and to copy what was kept.
+//! An execution reads no cache line another session's execution writes
+//! (RULES.md D781). Its statement keeps its own copy of what its place
+//! keeps, with the place's count of changes as it was copied. It copies
+//! again only once that count has moved. The copy holds its own shared
+//! parts, so taking them touches no reference count other sessions touch.
+//! The place's lock is taken only to keep a plan and to copy what was kept.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock, Weak};
@@ -53,8 +51,8 @@ impl Place {
 pub(super) struct Own(Mutex<Option<(u64, Option<Kept>)>>);
 
 impl Own {
-    /// What `get` takes of its copy of what `place` keeps: copied again
-    /// first if the place changed since.
+    /// What `get` takes of its copy of what `place` keeps. The copy is made
+    /// again first if the place changed since.
     ///
     /// # Errors
     ///
@@ -64,8 +62,8 @@ impl Own {
         let changes = place.changes.load(Ordering::Acquire);
         if own.as_ref().is_none_or(|(at, _)| *at != changes) {
             let kept = read(&place.kept)?;
-            // The count read before what it kept: a keep landing between
-            // the two is copied again at the next read, never missed.
+            // The count is read before what is kept. A keep that lands
+            // between the two is copied at the next read, never missed.
             *own = Some((changes, kept.as_ref().map(copy)));
         }
         Ok(get(own.as_ref().and_then(|(_, kept)| kept.as_ref())))
@@ -98,8 +96,8 @@ pub(crate) struct Shared {
 }
 
 impl Shared {
-    /// The place of a statement prepared alike in `alike`: found, or made
-    /// for it, if none is held.
+    /// The place of a statement prepared alike in `alike`. It is found, or
+    /// made if none is held.
     pub(in crate::db) fn place(&self, alike: String) -> Arc<Place> {
         let Ok(mut places) = lock(&self.places) else {
             return Arc::new(Place { alike, kept: RwLock::default(), changes: AtomicU64::default() });
@@ -119,9 +117,9 @@ impl Shared {
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D610: statements prepared alike share a
-    /// place, others not, and a place none holds is gone. MC/DC of finding
-    /// one: alike or not, held or not.
+    /// Verifies: [DESIGN] RULES.md D610. Statements prepared alike share a
+    /// place and others do not. A place none holds is gone. MC/DC of finding
+    /// one covers alike or not, and held or not.
     #[test]
     fn statements_prepared_alike_share_a_place_while_one_is_held() {
         let shared = Shared::default();

@@ -1,7 +1,8 @@
 //! \[DESIGN\] The row changes recovery reads from the log (RULES.md D25,
-//! D38), kept in a list that spills (`spill/list.rs`) so recovery holds a
-//! work area's bytes of them however long the log it reads: undone newest
-//! first, redone oldest first, then read twice more to mend the indexes.
+//! D38). They are kept in a list that spills (`spill/list.rs`), so recovery
+//! holds a work area's bytes of them however long the log it reads. They
+//! are undone newest first, redone oldest first, then read twice more to
+//! mend the indexes.
 //!
 //! ```text
 //! change: position u64 | transaction u64 | table | generation u32 |
@@ -34,7 +35,7 @@ pub(in crate::db) struct RowChange {
     pub(super) group: Option<(RowId, Vec<u8>)>,
 }
 
-/// The row changes recovery read: where an index reopened from a
+/// The row changes recovery read. They show where an index reopened from a
 /// checkpoint may be wrong (`State::mend_indexes`).
 pub(in crate::db) type Touched = SpillList<RowChange>;
 
@@ -75,8 +76,8 @@ pub(super) fn encode_change(change: &RowChange) -> Vec<u8> {
     out
 }
 
-/// The change of a record `encode_change` made, its values of types beyond
-/// the standard found among `types`.
+/// The change of a record `encode_change` made. Values of types beyond the
+/// standard ones are found among `types`.
 pub(super) fn decode_change(record: &[u8], types: &TypeRegistry) -> Result<RowChange> {
     let mut r = Reader::new(record, "recovered row change").with_types(types);
     let (lsn, tx) = (Lsn(r.u64()?), r.u64()?);

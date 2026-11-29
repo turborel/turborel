@@ -1,5 +1,5 @@
-//! Unit tests of the plans a prepared statement keeps (RULES.md D45):
-//! what is kept of a physical plan, and when, which no API shows.
+//! Unit tests of the plans a prepared statement keeps (RULES.md D45). They
+//! check what is kept of a physical plan, and when, which no API shows.
 
 use super::*;
 use crate::db::Database;
@@ -32,10 +32,11 @@ fn spatial_table() -> (Database, Session) {
     (db, s)
 }
 
-/// Verifies: [DESIGN] D45, D85: preparing a geometry operand must not
-/// prevent an indexed plan from learning. This regresses comparisons of
-/// the prepared function's object identity with its original function.
-/// Changed values, NULL, EMPTY and reference errors survive reuse.
+/// Verifies: [DESIGN] RULES.md D45, D85. Preparing a geometry operand does
+/// not stop an indexed plan from learning. Changed values, NULL, EMPTY and
+/// reference system errors stay correct as the plan is reused. Regression:
+/// the prepared function was compared by identity with its original
+/// function, so the plan never learned.
 #[test]
 fn geometry_index_plans_learn_despite_scalar_preparation() {
     use crate::geometry::Geometry;
@@ -62,10 +63,10 @@ fn geometry_index_plans_learn_despite_scalar_preparation() {
     assert_eq!(query.plans_made(), 1);
 }
 
-/// Verifies: [DESIGN] D53, D85: constant folding reaches a set
-/// function's argument as it reaches a select list: a sum of distances to
+/// Verifies: [DESIGN] RULES.md D53, D85. Constant folding reaches a set
+/// function's argument as it reaches a select list. A sum of distances to
 /// a constant polygon is folded and prepared, and sums the ordinary
-/// measures.
+/// distances.
 #[test]
 fn set_function_arguments_are_folded_and_prepared() {
     use crate::geometry::Geometry;
@@ -83,9 +84,9 @@ fn set_function_arguments_are_folded_and_prepared() {
     assert!((sum - expected).abs() <= expected * 1e-12_f64, "{sum} against {expected}");
 }
 
-/// Verifies: [DESIGN] D15, D45, D85: a nearest plan learns with one
-/// distance parameter, fills its measure and filter on reuse, and keeps
-/// NULL, EMPTY and SRID-changing arguments correct after specialization.
+/// Verifies: [DESIGN] RULES.md D15, D45, D85. A nearest plan learns with
+/// one distance parameter and fills its measure and filter on reuse.
+/// NULL, EMPTY and arguments of another SRID stay correct once it is kept.
 #[test]
 fn nearest_geometry_plans_learn_and_fill_each_execution() {
     use crate::geometry::Geometry;
@@ -117,8 +118,8 @@ fn nearest_geometry_plans_learn_and_fill_each_execution() {
 }
 
 /// A database with the table `A.P` (A, B, C INTEGER) of 1,200 rows, A
-/// from 0 to 119, ten rows of each, B from 0 to 9 in each, its primary key
-/// (A, B); and a session of `A`.
+/// from 0 to 119 with ten rows of each, B from 0 to 9 in each, its primary
+/// key (A, B). And a session of `A`.
 fn table() -> (Database, Session) {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE P (A INTEGER NOT NULL, B INTEGER NOT NULL, C INTEGER, PRIMARY KEY (A, B))")
@@ -133,12 +134,12 @@ fn table() -> (Database, Session) {
     (db, s)
 }
 
-/// Verifies: [DESIGN] RULES.md D45: a prepared query's physical plan is
-/// kept once an execution finds it one probe fixing a whole unique key,
-/// after the execution that bound it; a range query's, made with its
-/// slots, once `LEARNED_RUNS` executions after that one have planned it of
-/// one shape with their values and with their slots, the bounds of its
-/// probe slots; neither binds again.
+/// Verifies: [DESIGN] RULES.md D45. A prepared query's physical plan that
+/// is one probe fixing a whole unique key is kept by the execution after
+/// the one that bound it. A range query's plan, made with its slots as the
+/// bounds of its probe, is kept once `LEARNED_RUNS` executions after that
+/// one have planned it of one shape with their values and with their
+/// slots. Neither binds again.
 #[test]
 fn a_point_plan_is_kept_at_once_and_a_range_plan_once_learned() {
     let (_db, s) = table();
@@ -159,10 +160,9 @@ fn a_point_plan_is_kept_at_once_and_a_range_plan_once_learned() {
     assert_eq!([point.plans_made(), range.plans_made()], [1, 1]);
 }
 
-/// Verifies: [DESIGN] RULES.md D45: a query whose values choose its paths
+/// Verifies: [DESIGN] RULES.md D45. A query whose values choose its paths
 /// in turn, an index's probe for a few rows and a scan for all of them,
-/// keeps no plan, and stops learning after `MOST_LEARNING_RUNS`
-/// executions.
+/// keeps no plan. It stops learning after `MOST_LEARNING_RUNS` executions.
 #[test]
 fn a_query_whose_values_choose_its_paths_stops_learning() {
     let (_db, s) = table();
@@ -177,10 +177,10 @@ fn a_query_whose_values_choose_its_paths_stops_learning() {
     assert_eq!(range.plans_made(), 1);
 }
 
-/// Verifies: [DESIGN] RULES.md D45, D613: a plan learned that reads a
-/// table whole is learned again once the table gains more rows than its
-/// statistics are gathered again for, the execution that finds it so
-/// planned with its values.
+/// Verifies: [DESIGN] RULES.md D45, D613. A plan learned that reads a table
+/// whole is learned again once the table gains enough rows to have its
+/// statistics gathered again. The execution that finds this is planned
+/// with its values.
 #[test]
 fn a_learned_plan_is_learned_again_once_its_table_grows() {
     let (_db, s) = table();
@@ -195,12 +195,11 @@ fn a_learned_plan_is_learned_again_once_its_table_grows() {
     assert!(physical(&range).contains("Learning { last: None, agreed: 0, runs: 0 }"), "{}", physical(&range));
 }
 
-/// Verifies: [DESIGN] RULES.md D45: a prepared UPDATE or DELETE whose
+/// Verifies: [DESIGN] RULES.md D45, D422. A prepared UPDATE or DELETE whose
 /// object rows are one probe fixing a whole unique key keeps that plan,
-/// made with its slots, from the execution that bound it, and fills it at
-/// each execution, writing the row its values name and no other; one
-/// whose object rows' paths follow its values learns (D422). Neither binds
-/// again.
+/// made with its slots, from the execution that bound it. It fills the plan
+/// at each execution and writes the row its values name and no other. One
+/// whose object rows' paths follow its values learns. Neither binds again.
 #[test]
 fn a_point_write_keeps_its_plan_and_a_range_write_none() {
     let (_db, s) = table();
@@ -222,14 +221,15 @@ fn a_point_write_keeps_its_plan_and_a_range_write_none() {
     assert_eq!([update.plans_made(), delete.plans_made(), range.plans_made()], [1, 1, 1]);
 }
 
-/// Verifies: [DESIGN] D34, D85: a scan deciding a spatial conjunct of each
-/// entry, chosen under a count or a projection reading no other column,
-/// yields the rows a filter would: of an intersection with a triangle and
-/// of a distance within a constant of it, over points, counted of no row
-/// read where every reader sees the rows; a projection reading the column
-/// or another conjunct reading it reads each row; a row another session
-/// has not committed is not counted, though that session counts it; nor
-/// is a row the session deleted, until it takes that back.
+/// Verifies: [DESIGN] RULES.md D34, D85. A scan that decides a spatial
+/// conjunct of each index entry yields the rows a filter would. It is chosen
+/// under a count, or under a projection that reads no other column. The
+/// conjuncts are an intersection with a triangle and a distance within a
+/// constant of it, over points. Where every reader sees the rows, they are
+/// counted without reading a row. A projection or another conjunct that
+/// reads the column reads each row. A row another session has not
+/// committed is not counted, though that session counts it. Nor is a row
+/// the session deleted, until it rolls back.
 #[test]
 fn scans_decide_spatial_conjuncts_of_their_entries() {
     use crate::geometry::Geometry;
@@ -241,8 +241,8 @@ fn scans_decide_spatial_conjuncts_of_their_entries() {
         let query = session.prepare(sql).unwrap();
         session.open_prepared(&query, std::slice::from_ref(&triangle)).unwrap().fetch().unwrap().unwrap()[0].to_string()
     };
-    // The points (n, n) on or inside the triangle have n from 10 to 15;
-    // within 1 of it, (9, 9) too, 0.71 away; (16, 16) is 1.41 away.
+    // The points (n, n) on or inside the triangle have n from 10 to 15.
+    // Within 1 of it lies (9, 9) too, 0.71 away. (16, 16) is 1.41 away.
     for (sql, expected) in [
         ("SELECT COUNT(*) FROM P WHERE ST_INTERSECTS(G, ?) = 1", "6"),
         ("SELECT COUNT(*) FROM P WHERE 1 = ST_INTERSECTS(?, G)", "6"),
@@ -276,9 +276,9 @@ fn scans_decide_spatial_conjuncts_of_their_entries() {
     assert_eq!(count(&s, sql), "6");
 }
 
-/// ORDER_LINE and STOCK of one warehouse, as TPC-C makes them: 100,000
-/// items in stock and a district of 5,000 orders of ten lines each, their
-/// statistics gathered.
+/// ORDER_LINE and STOCK of one warehouse of an order-entry workload. There
+/// are 100,000 items in stock and a district of 5,000 orders of ten lines
+/// each, with their statistics gathered.
 fn order_lines() -> (Database, Session) {
     let db = Database::new();
     db.schema(
@@ -302,13 +302,13 @@ fn order_lines() -> (Database, Session) {
     (db, s)
 }
 
-/// Verifies: [DESIGN] RULES.md D760: TPC-C's STOCK-LEVEL query as its
-/// procedure runs it, its warehouse one slot, its order a slot bounding
-/// the order's lines by it and by it less 20, is planned with its slots,
-/// to be kept, as an index nested-loop join probing STOCK's key for the
-/// twenty orders' lines, not a hash join reading STOCK whole, the join
-/// costed as in the plan made with its values: the slot less 20 is read
-/// as its value less 20, not as an unknown bound.
+/// Verifies: [DESIGN] RULES.md D760. The stock-level query is run as its
+/// procedure runs it. Its warehouse is one slot. Its order is a slot that
+/// bounds the lines by it and by it less 20. Planned with its slots, to be
+/// kept, it is an index nested-loop join probing STOCK's key for the twenty
+/// orders' lines, not a hash join reading STOCK whole. The join is costed
+/// as in the plan made with its values, because the slot less 20 is read as
+/// its value less 20, not as an unknown bound.
 #[test]
 fn the_stock_level_query_with_slots_probes_stock() {
     let (db, s) = order_lines();
@@ -336,11 +336,11 @@ fn the_stock_level_query_with_slots_probes_stock() {
     assert_eq!(join(&plan), join(&made), "its join costed as with its values");
 }
 
-/// Verifies: [DESIGN] RULES.md D761: the STOCK-LEVEL query prepared with a
-/// `?` of its own for each warehouse, so no equality of the two tables'
-/// warehouses is known, keeps the plan that probes STOCK's key, its
-/// warehouse fixed by STOCK's own filter and its item by each line; not a
-/// hash join reading STOCK whole.
+/// Verifies: [DESIGN] RULES.md D761. The stock-level query is prepared with
+/// a `?` of its own for each warehouse, so no equality of the two tables'
+/// warehouses is known. It keeps the plan that probes STOCK's key, not a
+/// hash join reading STOCK whole. STOCK's own filter fixes the warehouse,
+/// and each line fixes the item.
 #[test]
 fn a_prepared_stock_level_query_keeps_its_probes_by_its_own_warehouse() {
     let (_db, s) = order_lines();
@@ -368,11 +368,11 @@ fn holders(p: &Prepared) -> Option<usize> {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D781: statements prepared alike in two
-/// sessions share what their place keeps, each through a copy of its own:
-/// their executions take no count of the place's plan, and what one
-/// session keeps is found by the other's next execution, which keeps
-/// nothing again. MC/DC of copying again: the place changed or not.
+/// Verifies: [DESIGN] RULES.md D781. Statements prepared alike in two
+/// sessions share what their place keeps, each through a copy of its own.
+/// Their executions take no count of the place's plan. What one session
+/// keeps is found by the other's next execution, which keeps nothing
+/// again. MC/DC of copying again covers the place changed and not changed.
 #[test]
 fn executions_read_their_own_copy_of_what_the_place_keeps() {
     let (db, s) = table();
@@ -396,20 +396,20 @@ fn executions_read_their_own_copy_of_what_the_place_keeps() {
     assert_eq!([theirs.plans_made(), mine.plans_made()], [1, 0], "bound once, by the first");
 }
 
-/// What `p`'s place keeps parsed: its statement, and its query's
+/// Whether `p`'s place keeps its statement parsed, and its query's
 /// specification.
 fn parsed_kept(p: &Prepared) -> (bool, bool) {
     let kept = read(&p.plans.kept.kept).unwrap();
     kept.as_ref().map_or((false, false), |k| (k.statement.is_some(), k.specification.is_some()))
 }
 
-/// Verifies: [DESIGN] RULES.md D1419, D610, D174: a text holding a delta
+/// Verifies: [DESIGN] RULES.md D1419, D610, D174. A text holding a delta
 /// table, prepared alike in two sessions, is kept parsed by no place they
-/// share, a query's or an INSERT's, as each run gives the delta table rows
-/// of its own; each session is told the identity value of its own row.
-/// Regression: kept, the parsed text's delta table was one slot for every
-/// session, so a run given its rows could bind over another session's,
-/// given meanwhile, and two concurrent inserts were told one value.
+/// share, whether a query or an INSERT. Each run gives the delta table rows
+/// of its own, and each session is told the identity value of its own row.
+/// Regression. The kept parsed text's delta table was one slot for every
+/// session. A run could bind over the rows another session gave meanwhile,
+/// so two concurrent inserts were told one value.
 #[test]
 fn a_text_over_a_delta_table_is_kept_parsed_by_no_shared_place() {
     let db = Database::new();

@@ -1,7 +1,7 @@
 //! \[DESIGN\] The control statements of a compiled program run (RULES.md
-//! D841): compound statements, IF and CASE, the iterated statements, FOR,
-//! and the statements of local cursors, as the interpreter runs them
-//! [ISO/IEC 9075-4:2006 draft Clause 14].
+//! D841). These are compound statements, IF and CASE, the iterated
+//! statements, FOR, and the statements of local cursors. Each runs as the
+//! interpreter runs it [ISO/IEC 9075-4:2006 draft Clause 14].
 
 use std::sync::Arc;
 
@@ -15,9 +15,9 @@ use crate::params::local_key;
 use crate::value::{Value, assign};
 
 impl<'a> Exec<'a> {
-    /// [§14.1] The compound statement `b`: ATOMIC, at a savepoint level of
-    /// its own, established as it begins and destroyed as it ends [GR1,
-    /// GR6].
+    /// [§14.1] The compound statement `b`. If ATOMIC, it runs at a
+    /// savepoint level of its own, established as it begins and destroyed
+    /// as it ends [GR1, GR6].
     pub(super) fn block(&mut self, b: &'a Block) -> Ran {
         if b.atomic {
             self.host.open_level(true);
@@ -29,10 +29,10 @@ impl<'a> Exec<'a> {
         ran
     }
 
-    /// [§14.1] The compound statement `b`: its variables created [§14.4
-    /// GR1], its cursors declared, its statements run in scope of its
-    /// handlers; its cursors destroyed after [GR4, GR5]. ATOMIC, it is
-    /// undone if an exception ends it [GR1].
+    /// [§14.1] The compound statement `b`. Its variables are created
+    /// [§14.4 GR1] and its cursors declared. Its statements run in scope of
+    /// its handlers. Its cursors are destroyed after [GR4, GR5]. If ATOMIC,
+    /// it is undone if an exception ends it [GR1].
     fn block_within(&mut self, b: &'a Block) -> Ran {
         let mark = if b.atomic { self.host.mark().map_err(Stop::Raised)? } else { None };
         if let Err(e) = self.enter(b) {
@@ -95,9 +95,9 @@ impl<'a> Exec<'a> {
         local_key(&cursor.key, self.frame.execution())
     }
 
-    /// [§14.6, §14.7] IF, or a CASE statement if `case`: the statements of
-    /// the first branch whose condition is true, else ELSE's; of CASE with
-    /// none, SQLSTATE 20000 [§14.6 GR1b, GR2b].
+    /// [§14.6, §14.7] IF, or a CASE statement if `case`. It runs the
+    /// statements of the first branch whose condition is true, else ELSE's.
+    /// A CASE with neither raises SQLSTATE 20000 [§14.6 GR1b, GR2b].
     pub(super) fn branches(&mut self, b: &'a Branches, case: bool) -> Ran {
         for (condition, nodes) in &b.arms {
             if self.truth(condition).map_err(Stop::Raised)? {
@@ -114,8 +114,9 @@ impl<'a> Exec<'a> {
         Err(Stop::Raised(SqlError::new(Code::Data, msg).with_state(SqlState::CASE_NOT_FOUND).or_at(b.at)))
     }
 
-    /// [§14.10 to §14.12] LOOP, WHILE or REPEAT `l`: WHILE's condition read
-    /// before each iteration, REPEAT's after, ITERATE's too [§14.8 GR1].
+    /// [§14.10 to §14.12] LOOP, WHILE or REPEAT `l`. WHILE's condition is
+    /// read before each iteration. REPEAT's is read after, also after an
+    /// ITERATE [§14.8 GR1].
     pub(super) fn looped(&mut self, l: &'a Looped) -> Ran {
         let mut completed = Completion::Success;
         loop {
@@ -138,9 +139,9 @@ impl<'a> Exec<'a> {
         }
     }
 
-    /// [§14.13] FOR `f`: its cursor declared and opened, and for each row
-    /// it fetches, its columns assigned to the variables and its
-    /// statements run; the cursor destroyed after.
+    /// [§14.13] FOR `f`. Its cursor is declared and opened. For each row it
+    /// fetches, its columns are assigned to the variables and its
+    /// statements run. The cursor is destroyed after.
     pub(super) fn for_each(&mut self, f: &'a ForEach) -> Ran {
         let cursor = self.cursor_of(f.cursor).map_err(Stop::Raised)?;
         let key = self.key(cursor);
@@ -169,8 +170,8 @@ impl<'a> Exec<'a> {
         }
     }
 
-    /// [§12.2 to §12.4] OPEN, FETCH or CLOSE of a local cursor: FETCH past
-    /// its rows no data, its targets not assigned.
+    /// [§12.2 to §12.4] OPEN, FETCH or CLOSE of a local cursor. FETCH past
+    /// its rows gives no data, and its targets are not assigned.
     pub(super) fn cursor(&mut self, c: &CursorStep) -> Result<Completion> {
         let cursor = self.cursor_of(c.cursor)?;
         let key = self.key(cursor);
@@ -193,7 +194,7 @@ impl<'a> Exec<'a> {
 }
 
 /// What a statement labelled `label` gives, its statements having given
-/// `ran`: LEAVE of it the next statement's flow.
+/// `ran`. LEAVE of it becomes the next statement's flow.
 fn ended(ran: (Flow, Completion), label: usize) -> (Flow, Completion) {
     match ran {
         (Flow::Leave(left), done) => (if left == label { Flow::Next } else { Flow::Leave(left) }, done),
@@ -201,10 +202,10 @@ fn ended(ran: (Flow, Completion), label: usize) -> (Flow, Completion) {
     }
 }
 
-/// Of an iteration of the statement labelled `label`, whose statements
-/// gave `ran`: the completion to go on with, of the next iteration; none
-/// if ITERATE of it began the next one; else, as an error, what ends the
-/// iterated statement.
+/// What an iteration of the statement labelled `label` gives, its
+/// statements having given `ran`. It is the completion to go on with into
+/// the next iteration. None if ITERATE of it began the next one. Else, as
+/// an error, what ends the iterated statement.
 fn iterated(ran: (Flow, Completion), label: usize) -> std::result::Result<Option<Completion>, (Flow, Completion)> {
     match ran {
         (Flow::Next, c) => Ok(Some(c)),

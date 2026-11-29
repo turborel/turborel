@@ -1,11 +1,11 @@
 //! \[EXTENSION\] CALL of a procedure written in Rust, built in or
-//! registered (`functions/builtin.rs`): one invoked by its name,
-//! unqualified, which no schema holds. Its arguments are bound to its
+//! registered (`functions/builtin.rs`). Such a procedure is invoked by its
+//! unqualified name, and no schema holds it. Its arguments are bound to its
 //! parameters' types and evaluated as an SQL-invoked procedure's are
-//! [ISO/IEC 9075-2:2023 §9.18 GR3, GR4]; it then runs in the caller's
-//! SQL-session and transaction, its statements the session's, as the
-//! current user, and its changes to the catalog staged with the
-//! transaction's, undone if it rolls back (RULES.md D125).
+//! [ISO/IEC 9075-2:2023 §9.18 GR3, GR4]. It then runs in the caller's
+//! SQL-session and transaction as the current user, and its statements are
+//! the session's. Its changes to the catalog are staged with the
+//! transaction's, and undone if it rolls back (RULES.md D125).
 
 use std::sync::Arc;
 
@@ -38,13 +38,13 @@ impl Session {
     }
 
     /// [ISO/IEC 9075-2:2023 §9.18 GR3, GR4] CALL of `p`, in `cx` with
-    /// `params`: its arguments evaluated and assigned to its parameters'
-    /// types, then it run in the session.
+    /// `params`. Its arguments are evaluated and assigned to its parameters'
+    /// types, then it runs in the session.
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if it takes no such count of arguments; an argument's;
-    /// the procedure's.
+    /// SQLCODE -103 if it takes no such count of arguments. An argument's,
+    /// and the procedure's.
     pub(in crate::db) fn rust_call(
         &self,
         cx: StatementContext<'_>,
@@ -57,8 +57,8 @@ impl Session {
         let row = Session::query_rows(cx, logical)?.into_iter().next().unwrap_or_default();
         let values =
             row.into_iter().zip(&types).map(|(v, t)| assign(v, t, "ISO/IEC 9075-2:2023 §9.18 GR4c i")).collect::<Result<Vec<_>>>()?;
-        // [ISO/IEC 9075-2:2023 §4.41.5] a CALL that fails has no effect:
-        // its rows, then the definitions it staged.
+        // [ISO/IEC 9075-2:2023 §4.41.5] A CALL that fails has no effect.
+        // Its rows are undone, then the definitions it staged.
         let staged = self.inner.borrow().staged.as_ref().map_or(0, super::super::ddl::Staged::len);
         let mark = cx.tx.mark()?;
         if let Err(e) = p.call(&values, &mut InSession { session: self, tx: cx.tx }) {
@@ -73,7 +73,7 @@ impl Session {
 
     /// \[EXTENSION\] The value of `p`, a procedure written in Rust invoked
     /// as a function, of the parameters' values `values`, run in the
-    /// session and transaction of `cx`; its changes are the statement's.
+    /// session and transaction of `cx`. Its changes are the statement's.
     ///
     /// # Errors
     ///
@@ -97,9 +97,9 @@ impl Session {
     ///
     /// # Errors
     ///
-    /// As `SpatialCatalog::applied`; SQLCODE -103 if a column registered
-    /// is of no table, or of no geometry type, or of a type whose SRID is
-    /// not the system's [§20.2 COLUMN_EXISTS]; the lock's.
+    /// As `SpatialCatalog::applied`. SQLCODE -103 if a column registered is
+    /// of no table, or of no geometry type, or of a type whose SRID is not
+    /// the system's [§20.2 COLUMN_EXISTS]. The lock's.
     pub(in crate::db) fn define_spatial(&self, tx: &crate::txn::Txn, change: SpatialChange) -> Result<()> {
         let before = self.definitions(self.db.snapshot()?)?;
         before.acquire_name(tx, &QualifiedName { auth: SPATIAL_LOCK.to_owned(), ident: SPATIAL_LOCK.to_owned() }, LockMode::Exclusive)?;
@@ -113,8 +113,8 @@ impl Session {
         }
         let mut next = State::clone(&fresh);
         next.apply_change(&Change::Spatial(change.clone()), None)?;
-        // [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §4.11] the rows a column
-        // holds are of the system it is registered with.
+        // [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §4.11] The rows a column
+        // holds must be of the system it is registered with.
         if let SpatialChange::Register(c) = &change
             && let Some(desc) = next.catalog.table(&c.table)
         {
@@ -128,14 +128,15 @@ impl Session {
 }
 
 /// [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §20.2] That column `column`
-/// of `table` may be registered with the system named `srs`, or not, by
-/// `user`: the table is there, its schema `user`'s, the column of a
-/// geometry type [COLUMN_EXISTS, Description 2], and of a type of an SRID,
-/// that SRID the system's.
+/// of `table` may be registered with the system named `srs`, or
+/// unregistered, by `user`. The table must be there and its schema
+/// `user`'s. The column must be of a geometry type [COLUMN_EXISTS,
+/// Description 2], and if its type fixes an SRID, that SRID must be the
+/// system's.
 ///
 /// # Errors
 ///
-/// SQLCODE -103 if not; -104 if the schema is not `user`'s.
+/// SQLCODE -103 if not. -104 if the schema is not `user`'s.
 fn registrable(st: &State, (table, column, srs): (&QualifiedName, &str, Option<&str>), user: &str) -> Result<()> {
     let desc = st.catalog.table(table).ok_or_else(|| rule(format!("[ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §20.2] no table {table}")))?;
     if owner_of(&*st.catalog, &table.auth) != user {
@@ -170,13 +171,14 @@ fn registrable(st: &State, (table, column, srs): (&QualifiedName, &str, Option<&
 }
 
 /// [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §21.2.2] That column `column`
-/// of `table` may be registered with a linear referencing method, or not,
-/// by `user`: the table is there, its schema `user`'s, the column of a
-/// linear referencing type [COLUMN_EXISTS, Description 2].
+/// of `table` may be registered with a linear referencing method, or
+/// unregistered, by `user`. The table must be there and its schema
+/// `user`'s, and the column must be of a linear referencing type
+/// [COLUMN_EXISTS, Description 2].
 ///
 /// # Errors
 ///
-/// SQLCODE -103 if not; -104 if the schema is not `user`'s.
+/// SQLCODE -103 if not. -104 if the schema is not `user`'s.
 fn lr_registrable(st: &State, (table, column): (&QualifiedName, &str), user: &str) -> Result<()> {
     let at = "[ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §21.2.2";
     let desc = st.catalog.table(table).ok_or_else(|| rule(format!("{at}] no table {table}")))?;
@@ -200,9 +202,9 @@ fn lr_registrable(st: &State, (table, column): (&QualifiedName, &str), user: &st
 ///
 /// # Errors
 ///
-/// SQLCODE -103 if it takes no such count of arguments; an argument's.
-/// NULL or DEFAULT is the null value, as no parameter of one has a
-/// default value [§9.18 GR3b ii 1] (Feature T522).
+/// SQLCODE -103 if it takes no such count of arguments. An argument's.
+/// NULL or DEFAULT is the null value, because no parameter of such a
+/// procedure has a default value [§9.18 GR3b ii 1] (Feature T522).
 pub(in crate::db) fn rust_arguments(cx: Context<'_>, p: &dyn Procedure, call: &CallStatement) -> Result<(Vec<Expr>, Vec<DataType>)> {
     if p.returns(call.arguments.len()).is_some() {
         return Err(rule(format!("[ISO/IEC 9075-2:2023 §10.4 SR2] {} is a function, which no CALL invokes", p.name())));
@@ -222,11 +224,11 @@ pub(in crate::db) fn rust_arguments(cx: Context<'_>, p: &dyn Procedure, call: &C
         inputs.push(e);
         bound.push(of);
     }
-    // [§9.6] the arguments' types choose among its parameters' types.
+    // [§9.6] The arguments' types choose among its parameters' types.
     Ok((inputs, p.overload(&bound).unwrap_or(types)))
 }
 
-/// What a procedure written in Rust runs in: the session and transaction
+/// What a procedure written in Rust runs in, the session and transaction
 /// of its CALL.
 struct InSession<'s> {
     session: &'s Session,
@@ -243,8 +245,8 @@ impl InSession<'_> {
 
 impl ProcedureContext for InSession<'_> {
     fn run(&mut self, sql: &str, args: &[Value]) -> Result<()> {
-        // [ISO/IEC 9075:1992 §20.1 GR6b ii, iii] a <schema definition>,
-        // made in the transaction as a session's own is.
+        // [ISO/IEC 9075:1992 §20.1 GR6b ii, iii] A <schema definition> is
+        // made in the transaction, as a session's own is.
         let words: Vec<String> = sql.split_whitespace().take(2).map(str::to_ascii_uppercase).collect();
         if words == ["CREATE", "SCHEMA"] {
             let st = self.state()?;

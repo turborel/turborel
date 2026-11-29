@@ -1,4 +1,4 @@
-//! Unit tests: which changes of a compiled program may run straight on
+//! Unit tests of which changes of a compiled program may run straight on
 //! their table (RULES.md D841, R-TEST-8).
 
 use std::collections::HashSet;
@@ -24,13 +24,13 @@ fn shaped(text: &str) -> &'static str {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D841, a searched UPDATE and DELETE, an
+/// Verifies: [DESIGN] RULES.md D841. A searched UPDATE and DELETE, an
 /// INSERT of a query reading no delta table, and a SELECT ... INTO of an
 /// UPDATE's FINAL or NEW TABLE or of a DELETE's OLD TABLE alone may run
-/// straight; each other change runs the general path. MC/DC pairs of the
-/// SELECT ... INTO: its delta table's result against its statement (NEW
-/// of a DELETE, OLD of an UPDATE, an INSERT's), and a WHERE, a GROUP BY or
-/// a second table reference beside it.
+/// straight. Each other change runs the general path. MC/DC pairs of the
+/// SELECT ... INTO cover its delta table's result against its statement
+/// (NEW of a DELETE, OLD of an UPDATE, an INSERT's), and a WHERE, a GROUP
+/// BY or a second table reference beside it.
 #[test]
 fn the_shapes_that_run_straight() {
     for (text, shape) in [

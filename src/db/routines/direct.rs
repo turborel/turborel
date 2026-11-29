@@ -75,9 +75,10 @@ impl Session {
     ///
     /// # Errors
     ///
-    /// SQLCODE -900 past `MAX_NESTING` contexts; the body's.
+    /// SQLCODE -900 past `MAX_NESTING` contexts. The body's.
     pub(super) fn call_direct(&self, cx: StatementContext<'_>, bound: &Arc<BoundCall>, params: &mut Params) -> Result<Option<()>> {
-        // [EXTENSION] Compiled code does not pause: debugged, it is interpreted (RULES.md D1006).
+        // [EXTENSION] Compiled code does not pause, so a CALL being debugged
+        // is interpreted (RULES.md D1006).
         let Some(given) = bound.given.as_deref().filter(|_| !self.stop.debugged().on()) else { return Ok(None) };
         let Some((running, spare)) = self.kept_call(bound) else { return Ok(None) };
         let Some(mut frame) = framed(bound, given, (&running, spare), params.dynamic_values()) else { return Ok(None) };
@@ -87,7 +88,7 @@ impl Session {
             let pushed = self.push(&desc.name, (running.owner.clone(), desc.schema.clone()), level);
             pushed.and_then(|_pushed| self.run_framed(cx, &running.program, &mut frame, running.atomic))
         };
-        // [ISO/IEC 9075-2:2023 §20.7 GR7a] a `?`'s value its output's.
+        // [ISO/IEC 9075-2:2023 §20.7 GR7a] A `?` takes its output's value.
         let given_back = ran.and_then(|()| {
             let out = frame.dynamic_values();
             bound.dynamic.iter().try_for_each(|(k, index)| params.set_dynamic(*index, out.get(*k).cloned().unwrap_or(Value::Null)))
@@ -153,8 +154,8 @@ impl Session {
 /// The frame of `running`'s program for an execution of `bound` with
 /// `slots`, the values of its `?`s, in `spare` if it is of the program's
 /// size. Each parameter's slot holds its argument's value as `given`
-/// gives it, each variable's the null value. None if an argument is not
-/// given its parameter's type cleanly.
+/// gives it, and each variable's slot holds the null value. None if an
+/// argument is not given its parameter's type cleanly.
 fn framed(bound: &BoundCall, given: &[Given], (running, spare): (&Running, Option<Box<Params>>), slots: &[Value]) -> Option<Box<Params>> {
     let program = &running.program.program;
     let size = program.base.saturating_add(program.variables.len());

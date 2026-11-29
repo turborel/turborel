@@ -1,6 +1,6 @@
-//! \[DESIGN\] A procedure's program compiled (RULES.md D841): a node of
-//! code for each step of the bound program, with what the step needs as
-//! it runs found once, as it is compiled.
+//! \[DESIGN\] A procedure's program compiled (RULES.md D841). Each step of
+//! the bound program becomes a node of code. What the step needs as it
+//! runs is found once, as it is compiled.
 
 use std::sync::Arc;
 
@@ -56,7 +56,8 @@ pub(super) struct Block {
     pub(super) statements: Vec<Node>,
 }
 
-/// [§14.4] A variable: its slot, declared type and initial value.
+/// [ISO/IEC 9075-4:2006 draft §14.4] A variable, with its slot, declared
+/// type and initial value.
 #[derive(Debug)]
 pub(super) struct Variable {
     pub(super) slot: usize,
@@ -68,7 +69,7 @@ pub(super) struct Variable {
 #[derive(Debug)]
 pub(super) enum Begun {
     Null,
-    /// The empty collection: a multiset if true, else an array.
+    /// The empty collection. It is a multiset if true, else an array.
     Empty(bool),
     Value(Valued),
 }
@@ -112,8 +113,8 @@ pub(super) struct Looped {
     pub(super) statements: Vec<Node>,
 }
 
-/// [§14.13] FOR compiled: its cursor is the session's, as the
-/// interpreter opens it.
+/// [§14.13] FOR compiled. Its cursor is the session's, as the interpreter
+/// opens it.
 #[derive(Debug)]
 pub(super) struct ForEach {
     pub(super) label: usize,
@@ -130,8 +131,8 @@ pub(super) struct Signal {
     pub(super) items: Vec<Valued>,
 }
 
-/// [ISO/IEC 9075-2:2023 §14.7] SELECT INTO compiled: its query, read as a
-/// point read once it is one, and its targets.
+/// [ISO/IEC 9075-2:2023 §14.7] SELECT INTO compiled. It holds its query,
+/// read as a point read once it is one, and its targets.
 #[derive(Debug)]
 pub(super) struct Into {
     pub(super) query: Valued,
