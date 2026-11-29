@@ -69,10 +69,27 @@ fn invalid(locator: u32) -> SqlError {
 
 impl Locators {
     /// A new locator, naming `entry`.
-    fn assign(&mut self, entry: Entry) -> u32 {
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -918 if every locator is in use.
+    fn assign(&mut self, entry: Entry) -> Result<u32> {
+        self.assign_within(entry, MOST_LOCATOR)
+    }
+
+    /// A new locator of at most `most`, naming `entry`. The search for one
+    /// not in use ends, because it is made only while one is free.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -918 if every locator up to `most` is in use.
+    fn assign_within(&mut self, entry: Entry, most: u32) -> Result<u32> {
+        if !u32::try_from(self.entries.len()).is_ok_and(|n| n < most) {
+            return Err(SqlError::new(Code::Resources, format!("[DESIGN] the session holds {most} locators, every one there is")));
+        }
         let mut next = self.last;
         loop {
-            next = if next >= MOST_LOCATOR { 1 } else { next.saturating_add(1) };
+            next = if next >= most { 1 } else { next.saturating_add(1) };
             if !self.entries.contains_key(&next) {
                 break;
             }
@@ -81,7 +98,7 @@ impl Locators {
         self.entries.insert(next, entry);
         self.order.insert(next, self.issued);
         self.issued = self.issued.wrapping_add(1);
-        next
+        Ok(next)
     }
 
     /// How many locators it has given. Those given from now on are counted
@@ -149,7 +166,11 @@ impl Session {
     /// [ISO/IEC 9075-2:2023 §4.37.5] A new locator of `lob`, valid until
     /// the transaction ends. It names a value the session read, as a
     /// server sends one too long to send whole.
-    pub fn locator_of(&self, lob: Lob) -> u32 {
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -918 if every locator is in use.
+    pub fn locator_of(&self, lob: Lob) -> Result<u32> {
         if table_kept(&lob)
             && let Some(tx) = self.inner.borrow().tx.as_ref()
         {
@@ -171,7 +192,11 @@ impl Session {
 
     /// \[DESIGN\] A new locator of an empty large object of `kind`, which
     /// `append_lob` adds to, as a client makes one a piece at a time.
-    pub fn create_lob(&self, kind: LobKind) -> u32 {
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -918 if every locator is in use.
+    pub fn create_lob(&self, kind: LobKind) -> Result<u32> {
         self.locators.borrow_mut().assign(Entry::Writing(Appender::new(kind)))
     }
 

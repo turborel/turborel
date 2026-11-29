@@ -22,8 +22,8 @@ fn store() -> TempLobStore {
 #[test]
 fn locators_end_with_their_transaction_unless_held() {
     let mut locators = Locators::default();
-    let a = locators.assign(Entry::Value { lob: Lob::of_text("a"), holdable: false });
-    let b = locators.assign(Entry::Value { lob: Lob::of_text("b"), holdable: true });
+    let a = locators.assign(Entry::Value { lob: Lob::of_text("a"), holdable: false }).unwrap();
+    let b = locators.assign(Entry::Value { lob: Lob::of_text("b"), holdable: true }).unwrap();
     assert!(a != 0 && b != 0 && a != b);
     locators.ended(true);
     assert!(locators.value(a).is_err(), "not held: ended by the commit");
@@ -79,4 +79,19 @@ fn values_sent_by_locators_are_found() {
     let [Value::Array(items), Value::Lob(kept)] = &*fields else { panic!() };
     let [Value::Lob(l)] = &**items else { panic!() };
     assert_eq!((l.inline(), kept.inline()), (Some(&b"found"[..]), Some(&b"kept"[..])));
+}
+
+/// Verifies: [DESIGN] RULES.md D79. A regression test. Once every locator
+/// is in use, another is refused with SQLCODE -918 instead of searched for
+/// without end. One freed is given again.
+#[test]
+fn a_locator_past_the_last_free_one_is_refused() {
+    let mut locators = Locators::default();
+    let entry = || Entry::Value { lob: Lob::of_text("a"), holdable: false };
+    let a = locators.assign_within(entry(), 2).unwrap();
+    let b = locators.assign_within(entry(), 2).unwrap();
+    assert_eq!((a, b), (1, 2));
+    assert_eq!(locators.assign_within(entry(), 2).unwrap_err().code, Code::Resources);
+    locators.ended(false);
+    assert_eq!(locators.assign_within(entry(), 2).unwrap(), 1, "the search wraps to a free one");
 }
