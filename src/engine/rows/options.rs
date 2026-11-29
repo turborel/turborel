@@ -48,14 +48,32 @@ const LAYOUT: &str = "COLUMNSTORE.LAYOUT";
 const IMPRINTS: &str = "COLUMNSTORE.IMPRINTS";
 const SKETCH: &str = "COLUMNSTORE.SKETCH";
 const LOAD: &str = "COLUMNSTORE.LOAD";
+/// COLUMNSTORE.LOAD's choice of GROUPS for a table that qualifies, else TREE.
+const LOAD_DEFAULT: &str = "DEFAULT";
+/// COLUMNSTORE.LOAD's choice of loads through the tree.
+const LOAD_TREE: &str = "TREE";
+/// COLUMNSTORE.LOAD's choice of loads straight to frozen groups.
+const LOAD_GROUPS: &str = "GROUPS";
 /// What COLUMNSTORE.LOAD takes.
-const LOADS: &[&str] = &["DEFAULT", "TREE", "GROUPS"];
+const LOADS: &[&str] = &[LOAD_DEFAULT, LOAD_TREE, LOAD_GROUPS];
+/// COLUMNSTORE.COMPRESSION's choice of each chunk's smallest encoding.
+const AUTO: &str = "AUTO";
+/// COLUMNSTORE.COMPRESSION's choice of values as they are.
+const NONE: &str = "NONE";
 /// What COLUMNSTORE.COMPRESSION takes.
-const COMPRESSIONS: &[&str] = &["AUTO", "NONE"];
+const COMPRESSIONS: &[&str] = &[AUTO, NONE];
+/// COLUMNSTORE.LAYOUT's choice of pages of one column each.
+const COLUMNS: &str = "COLUMNS";
+/// COLUMNSTORE.LAYOUT's choice of pages of a range of rows each.
+const PAX: &str = "PAX";
 /// What COLUMNSTORE.LAYOUT takes.
-const LAYOUTS: &[&str] = &["COLUMNS", "PAX"];
+const LAYOUTS: &[&str] = &[COLUMNS, PAX];
+/// COLUMNSTORE.IMPRINTS's choice of keeping them.
+const ON: &str = "ON";
+/// COLUMNSTORE.IMPRINTS's choice of keeping none.
+const OFF: &str = "OFF";
 /// What COLUMNSTORE.IMPRINTS takes.
-const SWITCH: &[&str] = &["ON", "OFF"];
+const SWITCH: &[&str] = &[ON, OFF];
 /// \[DESIGN\] The default of COLUMNSTORE.REWRITE_FRACTION. A fifth of a
 /// group's rows are changed, deleted or added to before it is written again.
 pub const DEFAULT_REWRITE_FRACTION: f64 = 0.2;
@@ -313,7 +331,7 @@ fn columns_declared(cols: Columns) -> Vec<TableOption> {
             "The share of a frozen group's rows changed, deleted or added to, past which a table of the column store writes the group again with them; 0 for never.",
         ),
         TableOption::new(
-            (COMPRESSION, Kind::Choice(COMPRESSIONS), Value::Char(if cols.compress { "AUTO" } else { "NONE" }.into())),
+            (COMPRESSION, Kind::Choice(COMPRESSIONS), Value::Char(if cols.compress { AUTO } else { NONE }.into())),
             Rebuild::No,
             "Whether a table of the column store compresses the chunks of the groups it freezes from then on: AUTO, each in the encoding that takes fewest bytes; NONE, its values as they are.",
         ),
@@ -328,7 +346,7 @@ fn columns_declared(cols: Columns) -> Vec<TableOption> {
             "The columns, by commas, of which a table of the column store keeps a Bloom filter of each 1024 rows of each group it freezes, so an equality or IN on one skips the rows that cannot hold its values, groups frozen before written again so in the background; none if empty.",
         ),
         TableOption::new(
-            (LAYOUT, Kind::Choice(LAYOUTS), Value::Char(if cols.pax { "PAX" } else { "COLUMNS" }.into())),
+            (LAYOUT, Kind::Choice(LAYOUTS), Value::Char(if cols.pax { PAX } else { COLUMNS }.into())),
             Rebuild::No,
             "How a table of the column store lays out the groups it freezes: COLUMNS, each column's values on pages of their own, so a scan of a few columns reads only theirs; PAX, each page a range of rows, a chunk of each column on it, so a row read whole reads one page. Groups frozen before are written again so in the background.",
         ),
@@ -343,7 +361,7 @@ fn columns_declared(cols: Columns) -> Vec<TableOption> {
 fn skipping_declared(cols: Columns) -> Vec<TableOption> {
     vec![
         TableOption::new(
-            (IMPRINTS, Kind::Choice(SWITCH), Value::Char(if cols.imprints { "ON" } else { "OFF" }.into())),
+            (IMPRINTS, Kind::Choice(SWITCH), Value::Char(if cols.imprints { ON } else { OFF }.into())),
             Rebuild::No,
             "Whether a table of the column store keeps, of the groups it freezes from then on, imprints of each column of exact numbers, datetimes or character strings: of each 64 rows, the bins of the group's values they fall in, so a comparison, IN or LIKE prefix skips stretches of rows that cannot match within 1024; ON or OFF.",
         ),
@@ -426,11 +444,11 @@ pub(super) fn resolved(desc: &TableDesc, base: TableOptions) -> TableOptions {
         freeze_rows: count(FREEZE_ROWS).unwrap_or(c.freeze_rows),
         freeze_delay: count(FREEZE_DELAY).and_then(|n| u32::try_from(n).ok()).unwrap_or(c.freeze_delay),
         rewrite_fraction: set(REWRITE_FRACTION).and_then(Value::as_f64).unwrap_or(c.rewrite_fraction),
-        compress: set(COMPRESSION).map_or(c.compress, |v| v.to_string().trim_end() != "NONE"),
+        compress: set(COMPRESSION).map_or(c.compress, |v| v.to_string().trim_end() != NONE),
         order: set(ORDER).map_or(c.order, |v| order_of(desc, v)),
         bloom: set(BLOOM).map_or(c.bloom, |v| places_of(desc, v)),
-        pax: set(LAYOUT).map_or(c.pax, |v| v.to_string().trim_end() == "PAX"),
-        imprints: set(IMPRINTS).map_or(c.imprints, |v| v.to_string().trim_end() != "OFF"),
+        pax: set(LAYOUT).map_or(c.pax, |v| v.to_string().trim_end() == PAX),
+        imprints: set(IMPRINTS).map_or(c.imprints, |v| v.to_string().trim_end() != OFF),
         sketch: set(SKETCH).map_or(c.sketch, |v| places_of(desc, v)),
         load: set(LOAD).map_or(c.load, |v| load_of(&v.to_string())),
     });
@@ -440,17 +458,17 @@ pub(super) fn resolved(desc: &TableDesc, base: TableOptions) -> TableOptions {
 /// The name COLUMNSTORE.LOAD shows of `load`.
 fn load_name(load: LoadTo) -> &'static str {
     match load {
-        LoadTo::Default => "DEFAULT",
-        LoadTo::Tree => "TREE",
-        LoadTo::Groups => "GROUPS",
+        LoadTo::Default => LOAD_DEFAULT,
+        LoadTo::Tree => LOAD_TREE,
+        LoadTo::Groups => LOAD_GROUPS,
     }
 }
 
 /// The place COLUMNSTORE.LOAD set to `name` says.
 fn load_of(name: &str) -> LoadTo {
     match name.trim_end() {
-        "GROUPS" => LoadTo::Groups,
-        "TREE" => LoadTo::Tree,
+        LOAD_GROUPS => LoadTo::Groups,
+        LOAD_TREE => LoadTo::Tree,
         _ => LoadTo::Default,
     }
 }
