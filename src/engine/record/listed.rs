@@ -1,9 +1,9 @@
 //! \[DESIGN\] A record's columns decoded as they are listed (RULES.md
-//! D862): the values of the columns asked for, in the order asked, appended
-//! to a row the caller holds, so a read of a few columns of a wide table
-//! makes no row of the table's width, and one read after another reuses
-//! the row's room. The record is checked once, and each column is then
-//! found from the format alone, the others never looked at.
+//! D862). The values of the columns asked for are appended, in the order
+//! asked, to a row the caller holds. A read of a few columns of a wide table
+//! so makes no row of the table's width, and one read after another reuses
+//! the row's room. The record is checked once. Each column is then found
+//! from the format alone, and the others are never looked at.
 
 use super::{Field, RecordFormat, Reference, corrupt, decode_value};
 use crate::error::Result;
@@ -11,13 +11,13 @@ use crate::value::Value;
 
 impl RecordFormat {
     /// Appends to `out` the value of each column of `columns` of a record,
-    /// in their order, got by `fetch` if it is out of line: NULL for one
-    /// that is not a column of the record (RULES.md D751). No other column
+    /// in their order, got by `fetch` if it is out of line. A column that is
+    /// not one of the record's gives NULL (RULES.md D751). No other column
     /// is decoded, and no value is made for one.
     ///
     /// # Errors
     ///
-    /// As `decode_with`; `out` is then as it was.
+    /// As `decode_with`, with `out` then as it was.
     pub fn decode_listed_with(
         &self,
         bytes: &[u8],

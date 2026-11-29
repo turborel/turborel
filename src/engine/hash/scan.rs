@@ -1,14 +1,14 @@
 //! \[DESIGN\] Scans of a linear hash table (`engine/hash.rs`), a bucket at
 //! a time, so a scan holds no more than one bucket's entries.
 //!
-//! * **Buckets**, exactly: a scan of every entry stops the shape changing
+//! * A scan of buckets (`scan`) is exact. It stops the shape changing
 //!   while it lives, so each entry held throughout is in one bucket it
-//!   reads, once. It waits for a change of shape under way to end; one due
-//!   meanwhile is left to the writer after it, as when another is under
-//!   way, the chains growing meanwhile. Writers go on: a bucket is read
+//!   reads, once. It waits for a change of shape under way to end. A split
+//!   or merge due meanwhile is not made, as when another is under way, and
+//!   the chains grow longer meanwhile. Writers go on, as a bucket is read
 //!   under its stripe's lock, released before the next is read.
-//! * **Keys**, for statistics: the shape may change meanwhile, so a split
-//!   may move an entry past the scan, or before it.
+//! * A scan of keys (`keys`) is for statistics. The shape may change
+//!   meanwhile, so a split may move an entry past the scan, or before it.
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -17,7 +17,7 @@ use super::{Entry, HashTable};
 use crate::error::Result;
 use crate::sync::lock_builtin;
 
-/// A scan under way: the shape is not changed until it is dropped.
+/// A scan under way. The shape is not changed until it is dropped.
 pub(super) struct Scanning(pub(super) Arc<HashTable>);
 
 impl Drop for Scanning {
@@ -40,8 +40,8 @@ impl HashTable {
         Ok(self.chain(self.head(b)?)?.1.into_iter().map(|(_, e)| e).collect())
     }
 
-    /// Its shape held, not changed until what this gives is dropped: once a
-    /// change of shape under way has ended.
+    /// Its shape held, not changed until what this gives is dropped. It
+    /// returns once a change of shape under way has ended.
     pub(super) fn held(self: Arc<Self>) -> Scanning {
         self.scans.fetch_add(1, Ordering::SeqCst);
         // A change of shape begun before holds the directory to its end.
@@ -49,8 +49,8 @@ impl HashTable {
         Scanning(self)
     }
 
-    /// Every entry, a bucket at a time, each bucket's in the order added;
-    /// the shape not changing until what it gives is dropped. Entries
+    /// Every entry, a bucket at a time, each bucket's in the order added.
+    /// The shape does not change until what it gives is dropped. Entries
     /// added or removed meanwhile may or may not be given.
     pub fn scan(self: Arc<Self>) -> impl Iterator<Item = Result<Vec<(Vec<u8>, Vec<u8>)>>> + Send {
         let scanning = self.held();
@@ -67,8 +67,9 @@ impl HashTable {
     }
 
     /// Every entry's key, bucket by bucket, each bucket read under its
-    /// stripe's lock alone, so writers go on meanwhile: for statistics, as
-    /// a bucket split during the scan may move an entry past it, or before.
+    /// stripe's lock alone, so writers go on meanwhile. It is for
+    /// statistics, as a bucket split during the scan may move an entry past
+    /// it, or before.
     pub fn keys(&self) -> impl Iterator<Item = Result<Vec<u8>>> + '_ {
         let (mut b, mut pending) = (0_u64, Vec::new().into_iter());
         std::iter::from_fn(move || {

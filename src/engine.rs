@@ -1,18 +1,24 @@
-//! \[DESIGN\] The built-in storage engines (RULES.md D31): a row store and a
-//! column store, which freezes rows written to the row store into groups of
-//! each column's values, over the storage foundation (D30). Built bottom up:
+//! \[DESIGN\] The built-in storage engines and the paged structures of the
+//! built-in index methods, over the storage foundation (RULES.md D30). There
+//! are two engines (D31). The row store keeps a table as records. The column
+//! store freezes rows written to the row store into groups of each column's
+//! values. The modules are built bottom up.
 //!
-//! * `record`: a row's bytes, by its columns' types, any column found
-//!   without decoding the rest;
-//! * `key`: index keys as bytes that sort as SQL compares their values;
-//! * `tree`: a B-link tree over the buffer pool, keyed by bytes, for
-//!   tables (by row id) and indexes (by key, then row id);
-//! * `hash`: a hash table over the buffer pool, by linear hashing, for the
-//!   hash index method and operators that spill;
-//! * `rows`: the row-store layout, a table as a tree of records keyed by
-//!   row id, long values out of line;
-//! * `columns`: the column layout's frozen row groups, each column's
-//!   values in chunks of their own, under a table of the row store.
+//! * `record` holds a row's bytes by its columns' types. Any column is found
+//!   without decoding the rest.
+//! * `key` makes index keys as bytes that sort as SQL compares their values.
+//! * `locks` holds the node locks of the paged R-link tree and DiskANN graph.
+//! * `tree` is a B-link tree over the buffer pool, keyed by bytes. Tables use
+//!   it by row id, and indexes by key, then row id.
+//! * `hash` is a hash table over the buffer pool, by linear hashing. The hash
+//!   index method and operators that spill use it.
+//! * `rows` is the row-store layout. A table is a tree of records keyed by
+//!   row id, with long values out of line.
+//! * `columns` holds the column layout's frozen row groups. Each column's
+//!   values are in chunks of their own, under a table of the row store.
+//! * `rtree` is a paged R-link tree for the spatial index method.
+//! * `diskann`, `hnsw`, `ivf` and `sparse` are the paged structures of the
+//!   vector index methods.
 
 pub mod columns;
 pub mod diskann;
@@ -42,13 +48,13 @@ use crate::sync::lock_builtin;
 use crate::value::DataType;
 
 /// \[DESIGN\] The bytes of the buffer pool of a pager file in memory, 2
-/// MiB: its pages are in memory anyway, so the pool only spares their
+/// MiB. Its pages are in memory anyway, so the pool only spares their
 /// encoding and checksum.
 pub const MEMORY_POOL_BYTES: usize = 2 << 20;
 
 /// A pager file in a file system of its own in memory, in a buffer pool of
-/// its own, both drawing on `budget`, held by `what`: where the built-in engine
-/// and indexes of a database kept nowhere else put their pages.
+/// `MEMORY_POOL_BYTES` of its own. Both draw on `budget` and are held by
+/// `what`. Tests put pages kept nowhere else in it.
 ///
 /// # Errors
 ///
@@ -103,7 +109,8 @@ impl MemoryPages {
         *lock_builtin(&self.budget) = budget;
     }
 
-    /// The attached host budget, also used by optional index read buffers.
+    /// The budget their pool draws on. The index methods that share these
+    /// pages reserve their work buffers of it too.
     pub(crate) fn budget(&self) -> Arc<MemoryBudget> {
         Arc::clone(&lock_builtin(&self.budget))
     }
@@ -159,7 +166,7 @@ impl MemoryPages {
 }
 
 /// The width of a column's value in a record's fixed part, if it has one,
-/// as its kind says: character strings are variable.
+/// as its kind says. Character strings have none, as they vary in length.
 pub(crate) fn fixed_width(data_type: &DataType) -> Option<usize> {
     data_type.kind().record_width(data_type)
 }
