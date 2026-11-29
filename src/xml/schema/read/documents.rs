@@ -106,16 +106,14 @@ pub(super) fn gather(primary: &Source, library: &Library) -> Result<Vec<Doc>> {
         let place = if let Some(place) = found {
             place
         } else {
-            {
-                if docs.len() >= MAX_DOCUMENTS {
-                    return Err(beyond("it is read from too many schema documents"));
-                }
-                seen.push((Arc::clone(&doc.tree), doc.tns.clone()));
-                let place = docs.len();
-                queue.extend(reached(&mut doc, place, library)?);
-                docs.push(doc);
-                place
+            if docs.len() >= MAX_DOCUMENTS {
+                return Err(beyond("it is read from too many schema documents"));
             }
+            seen.push((Arc::clone(&doc.tree), doc.tns.clone()));
+            let place = docs.len();
+            queue.extend(reached(&mut doc, place, library)?);
+            docs.push(doc);
+            place
         };
         if let Some((by, node)) = next.by {
             docs.get_mut(by).into_iter().for_each(|d| d.redefines.push((node, place)));
