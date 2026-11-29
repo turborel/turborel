@@ -48,7 +48,8 @@ pub(super) fn messages(mut input: impl Read + Send + 'static) -> std::io::Result
                 most = limit_of(h.max_message_bytes);
             }
             let failed = message.is_err();
-            if to.send(message).is_err() || failed {
+            let heard = to.send(message).is_ok();
+            if failed || !heard {
                 return;
             }
         }
