@@ -177,7 +177,8 @@ fn of_function(e: SqlError, kind: LrKind) -> SqlError {
     if e.sqlstate() != SqlState::SPATIAL_INVALID_GML {
         return e;
     }
-    SqlError { rule: Some(format!("{STANDARD} {clause} Description 2a")), ..e }
+    let msg = format!("[{STANDARD} {clause} Description 2a] {}", e.msg.split_once("] ").map_or(e.msg.as_str(), |(_, detail)| detail));
+    SqlError { msg, ..e }
 }
 
 #[cfg(test)]
@@ -195,9 +196,10 @@ mod tests {
         let e = from_gml("<LinearElement/>", LrKind::LrCurve, &Catalog::of_units(&units), &SeededSrs).unwrap_err();
         let cited = of_function(e, LrKind::LrCurve);
         assert_eq!(cited.sqlstate(), SqlState::SPATIAL_INVALID_GML);
-        assert_eq!(cited.rule.as_deref(), Some("ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.4.7 Description 2a"));
+        let prefix = "[ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.4.7 Description 2a] invalid GML representation";
+        assert!(cited.msg.starts_with(prefix), "{}", cited.msg);
         let other = SqlError::new(crate::error::Code::Data, "[ISO/IEC 9075-2:2023 §9.2 GR3] another");
         assert_eq!(of_function(other, LrKind::LrCurve).rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.2 GR3"));
-        assert!(of_function(cited, LrKind::LrMeasure).rule.is_some_and(|r| r.ends_with("§15.4.7 Description 2a")));
+        assert!(of_function(cited, LrKind::LrMeasure).msg.starts_with(prefix));
     }
 }
