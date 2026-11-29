@@ -66,16 +66,18 @@ impl Ellipsoid {
         if !(a > 0.0_f64 && a.is_finite() && rf.is_finite() && (sphere || rf > 1.0_f64)) {
             return Err(Fault::argument("[ISO/IEC 13249-3:2016 §14.1.9 Description 1k] an ellipsoid needs a > 0 and 1/f of 0 or above 1"));
         }
-        let f = if sphere { 0.0_f64 } else { 1.0_f64 / rf };
-        let e2 = f * (TWO - f);
-        Ok(Ellipsoid { a, f, b: a * (1.0_f64 - f), e2, e: e2.sqrt(), ep2: e2 / (1.0_f64 - e2), n: f / (TWO - f) })
+        Ok(Ellipsoid::derived(a, if sphere { 0.0_f64 } else { 1.0_f64 / rf }))
     }
 
     /// WGS 84.
     pub fn wgs84() -> Ellipsoid {
-        let f = 1.0_f64 / WGS84_INVERSE_FLATTENING;
+        Ellipsoid::derived(WGS84_SEMI_MAJOR, 1.0_f64 / WGS84_INVERSE_FLATTENING)
+    }
+
+    /// The ellipsoid of semi-major axis `a` and flattening `f`, with the
+    /// quantities derived from them.
+    fn derived(a: f64, f: f64) -> Ellipsoid {
         let e2 = f * (TWO - f);
-        let a = WGS84_SEMI_MAJOR;
         Ellipsoid { a, f, b: a * (1.0_f64 - f), e2, e: e2.sqrt(), ep2: e2 / (1.0_f64 - e2), n: f / (TWO - f) }
     }
 
