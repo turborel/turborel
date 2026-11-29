@@ -267,6 +267,6 @@ fn a_call_counts_its_arguments() {
     let two =
         Expr::Arith(call(vec![Expr::Column(7), Expr::Column(2)]), crate::value::ArithOp::Add, Box::new(Expr::Outer(0, String::new())));
     let one = Expr::Arith(call(vec![Expr::Column(7)]), crate::value::ArithOp::Add, Box::new(Expr::Neg(Box::new(Expr::Column(5)))));
-    let key = |e: &Expr| fingerprint::key_of_expr("kept", e, &|_| {});
+    let key = |e: &Expr| key_of_expr("kept", e, &|_| {});
     assert_ne!(key(&two), key(&one));
 }
