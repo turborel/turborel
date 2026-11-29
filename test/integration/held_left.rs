@@ -5,11 +5,10 @@
 //! work area and past it.
 
 use turborel::db::{Database, Session};
-use turborel::params::Params;
 use turborel::threads::JobPolicy;
 use turborel::value::{Decimal, Value};
 
-use crate::common::{exec, rows};
+use crate::common::{exec, rows, serial_then_parallel};
 
 /// Tables O, orders, of 5000 rows, and L, their lines, of 9000, of the
 /// column store in groups of 2048, and OW and LW, of the row store,
@@ -70,19 +69,6 @@ fn set(s: &Session, settings: &[&str]) {
     }
 }
 
-/// The rows of a query, or the code it failed with.
-type Rows = Result<Vec<String>, turborel::error::Code>;
-
-/// The rows of `sql` holding its left on one thread, then its rows on 4
-/// threads in morsels of 256 rows, and its plan then.
-fn both(s: &Session, sql: &str) -> (Rows, Rows, String) {
-    exec(s, "SET EXECUTOR.DEGREE = 1").unwrap();
-    let alone = rows(s, sql);
-    set(s, &["SET EXECUTOR.DEGREE = 4", "SET EXECUTOR.MORSEL_ROWS = 256", "SET EXECUTOR.PARALLEL_MIN_ROWS = 0"]);
-    let shown = s.physical_plan(sql, &Params::new()).unwrap_or_else(|e| panic!("{sql}: {e}"));
-    (alone, rows(s, sql), shown)
-}
-
 /// Whether `shown`, a plan, has a semi join or an antijoin that builds
 /// its left, its left a part run in parallel.
 fn held_by_parts(shown: &str) -> bool {
@@ -101,7 +87,7 @@ fn a_left_held_by_its_parts_gives_its_rows_in_order() {
     for (o, l) in [("O", "L"), ("OW", "LW")] {
         for shape in SHAPES {
             let sql = shape.replace("{o}", o).replace("{l}", l);
-            let (alone, together, shown) = both(&a, &sql);
+            let (alone, together, shown) = serial_then_parallel(&a, &sql);
             assert!(held_by_parts(&shown), "{sql}\n{shown}");
             assert!(alone.as_ref().is_ok_and(|r| !r.is_empty()), "{sql}: {alone:?}");
             assert_eq!(alone, together, "{sql}");
@@ -155,7 +141,7 @@ fn a_left_held_by_its_parts_raises_as_alone() {
                AND EXISTS (SELECT * FROM {l} WHERE {l}.K = {o}.K AND {l}.A < {l}.B)"
         );
         db.set_setting("MEMORY.WORK_BYTES", &Value::Exact(Decimal::new(1 << 30, 0))).unwrap();
-        let (alone, together, shown) = both(&a, &sql);
+        let (alone, together, shown) = serial_then_parallel(&a, &sql);
         assert!(held_by_parts(&shown), "{shown}");
         assert_eq!(alone, Err(turborel::error::Code::Data), "{shown}");
         assert_eq!(alone, together, "{shown}");
