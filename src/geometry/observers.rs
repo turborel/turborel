@@ -25,6 +25,7 @@ use crate::functions::ScalarFunction;
 use crate::spatial::curves::observe::Position;
 use crate::spatial::formats::model::{from_geom, to_geom};
 use crate::spatial::formats::tree::{Body, Geometry};
+use crate::spatial::srs::geodetic::Geodetic;
 use crate::value::{DOUBLE_PRECISION, DataType, Decimal, Spelled, Value};
 
 /// INTEGER.
@@ -134,6 +135,17 @@ pub trait Observer: Copy + std::fmt::Debug + Send + Sync + 'static {
     /// The engines' exceptions; SQLCODE -103 of an argument of a wrong
     /// type.
     fn of(self, g: &Geom, value: &Geometry, rest: &[Value]) -> Result<Warned>;
+    /// Its unit form's result of SELF `g`, read as `value`, of a geographic
+    /// system measured by `geo`, its lengths in metres. None if it has no
+    /// geodetic form, which leaves the unit form unsupported.
+    ///
+    /// # Errors
+    ///
+    /// As `of`.
+    fn geodetic(self, g: &Geom, value: &Geometry, rest: &[Value], geo: &Geodetic) -> Result<Option<Warned>> {
+        let _ = (g, value, rest, geo);
+        Ok(None)
+    }
 }
 
 /// An observer as a routine.
@@ -208,6 +220,11 @@ impl<T: Observer> Routine<T> {
         let (given, unit) = rest.split_at_checked(self.0.parameters().len()).unwrap_or((rest, &[]));
         let [Value::Char(unit)] = unit else { return self.0.of(&g, &value, rest) };
         let of = (g.srid, systems);
+        if let Some(geo) = super::routines::geodetic::of(g.srid, systems)?
+            && let Some(warned) = self.geodetic(&g, &value, (given, unit), &geo)?
+        {
+            return Ok(warned);
+        }
         match self.0.unit() {
             Unit::None => Err(signature(self.0.name())),
             Unit::Result => {
@@ -218,6 +235,24 @@ impl<T: Observer> Routine<T> {
             Unit::Argument => {
                 let distance = super::routines::length_of(number(given.first(), self.0.name())?, of, unit)?;
                 self.0.of(&g, &value, &[Value::Approx(distance)])
+            }
+        }
+    }
+}
+
+impl<T: Observer> Routine<T> {
+    /// The geodetic unit form of `g` in the unit `name`, none if it has none.
+    fn geodetic(&self, g: &Geom, value: &Geometry, (given, name): (&[Value], &str), geo: &Geodetic) -> Result<Option<Warned>> {
+        match self.0.unit() {
+            Unit::None => Ok(None),
+            Unit::Result => {
+                let Some((result, warning)) = self.0.geodetic(g, value, given, geo)? else { return Ok(None) };
+                let Value::Approx(metres) = result else { return Ok(Some((result, warning))) };
+                Ok(Some((Value::Approx(super::routines::metres_in(metres, name)?), warning)))
+            }
+            Unit::Argument => {
+                let metres = super::routines::metres_of(number(given.first(), self.0.name())?, name)?;
+                self.0.geodetic(g, value, &[Value::Approx(metres)], geo)
             }
         }
     }

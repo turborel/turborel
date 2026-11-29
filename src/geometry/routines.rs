@@ -9,13 +9,14 @@
 //! says so, for the empty set mostly.
 
 mod eval;
+pub(super) mod geodetic;
 mod results;
 mod transform;
 mod units;
 
 pub use transform::Transform;
 pub(crate) use units::length_factors;
-pub(super) use units::{fault, length_in, length_of};
+pub(super) use units::{fault, length_in, length_of, metres_in, metres_of};
 
 use super::model::Kind;
 use super::{GeometryFunction, data_type, data_type_of, fixed_srid, of_data_type};

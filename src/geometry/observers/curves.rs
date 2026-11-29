@@ -8,6 +8,7 @@ use super::{Observer, Parameter, Returns, Unit, Warned, array, double, found, in
 use crate::error::{Result, SqlState};
 use crate::geometry::model::{Dims, Geom, Kind};
 use crate::geometry::representations::spatial;
+use crate::geometry::routines::geodetic;
 use crate::spatial::curves::circular;
 use crate::spatial::curves::geodesy::Planar;
 use crate::spatial::curves::linearize::Tolerance;
@@ -16,6 +17,7 @@ use crate::spatial::curves::piece::Metric;
 use crate::spatial::curves::types::{Coord, Curve};
 use crate::spatial::formats::model::from_geom;
 use crate::spatial::formats::tree::{Body, Collection, Geometry};
+use crate::spatial::srs::geodetic::Geodetic;
 use crate::value::Value;
 
 /// The curve of `value`, which a method of a curve type takes.
@@ -129,6 +131,22 @@ impl Observer for CurveMethod {
             },
         };
         Ok((result, None))
+    }
+
+    fn geodetic(self, g: &Geom, value: &Geometry, rest: &[Value], geo: &Geodetic) -> Result<Option<Warned>> {
+        let result = match self {
+            Self::PointAtDistance => {
+                let c = curve(value, self.name())?;
+                let at = geodetic::point_at_distance(c, number(rest.first(), self.name())?, geo)?;
+                at.map_or(Ok(Value::Null), |p| part(g, g.dims, Body::Point(Some(p))))?
+            }
+            Self::DistanceToPoint => match point_argument(rest.first(), self.name())? {
+                Some(p) => Value::Approx(geodetic::distance_to_point(curve(value, self.name())?, [p.x, p.y], geo)?),
+                None => Value::Null,
+            },
+            Self::StartPoint | Self::EndPoint | Self::IsClosed | Self::CurveToLine | Self::PerpPoints => return Ok(None),
+        };
+        Ok(Some((result, None)))
     }
 }
 

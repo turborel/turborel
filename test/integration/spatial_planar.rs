@@ -147,8 +147,8 @@ fn validity_simplicity_and_rings() {
 /// Verifies: [ISO/IEC 13249-3:2016 §7.1.2, §8.1.2 to §8.1.8, §10.3.5,
 /// §10.5.3 to §10.5.9] the measures of curves and surfaces with their
 /// unit forms, the centroid and a point on the surface, the null value of
-/// an empty value, another type refused (2FF02), and a geographic system
-/// refusing a planar unit form (2FF14).
+/// an empty value, another type refused (2FF02), and a unit that is no
+/// linear unit (2FF14).
 #[test]
 fn measures_and_their_units() {
     let db = database();
@@ -167,7 +167,6 @@ fn measures_and_their_units() {
     let a = db.session("A");
     assert_eq!(state(&a, "VALUES ST_AREA(ST_POINT(0, 0))"), "2FF02");
     assert_eq!(state(&a, "VALUES ST_LENGTH(ST_POINT(0, 0, 4326), 'METRE')"), "2FF02");
-    assert_eq!(state(&a, "VALUES ST_DISTANCE(ST_POINT(0, 0, 4326), ST_POINT(1, 1, 4326), 'METRE')"), "2FF14");
     assert_eq!(state(&a, "VALUES ST_DISTANCE(ST_POINT(0, 0), ST_POINT(1, 1), 'FURLONG')"), "2FF14");
 }
 
