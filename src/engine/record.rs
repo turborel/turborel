@@ -41,6 +41,8 @@
 
 use std::borrow::Cow;
 
+use listed::fetched;
+
 use super::fixed_width;
 use crate::error::{Code, Result, SqlError};
 use crate::storage::Row;
@@ -539,21 +541,6 @@ impl RecordFormat {
         let at = self.ends_at().checked_add(n.checked_mul(END_BYTES)?)?;
         Some(u32::from_le_bytes(<[u8; END_BYTES]>::try_from(record.get(at..at.checked_add(END_BYTES)?)?).ok()?))
     }
-}
-
-/// The bytes `fetch` gives of the value out of line `reference` names.
-///
-/// # Errors
-///
-/// SQLCODE -916 if they are not as long as the reference says, and
-/// `fetch`'s errors.
-fn fetched(reference: Reference, fetch: &mut impl FnMut(Reference) -> Result<Vec<u8>>) -> Result<Vec<u8>> {
-    let bytes = fetch(reference)?;
-    if bytes.len() != reference.length {
-        let column = reference.column;
-        return Err(corrupt(&format!("column {column}'s value out of line is not of the length its reference says")));
-    }
-    Ok(bytes)
 }
 
 /// The reference in `field`, column `column`'s.
