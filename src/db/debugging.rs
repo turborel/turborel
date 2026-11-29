@@ -67,15 +67,14 @@ impl Session {
     }
 
     /// The specific name and text of the routine of `kind`, or of the
-    /// trigger, `name`, if this session's user may debug it. Its schema is
-    /// this session's default if not given.
-    fn debugged_text(&self, kind: Kind, name: &QualifiedName) -> Result<(QualifiedName, String)> {
+    /// trigger, `name`, if `user` may debug it. Its schema is this
+    /// session's default if not given.
+    fn debugged_text(&self, kind: Kind, name: &QualifiedName, user: &str) -> Result<(QualifiedName, String)> {
         let st = self.current_state()?;
         let catalog: &dyn Catalog = &*st.catalog;
         let auth = if name.auth.is_empty() { self.default_schema() } else { name.auth.clone() };
         let name = QualifiedName { auth, ident: name.ident.clone() };
-        let user = self.auth().clone();
-        let who = sole(catalog, &user);
+        let who = sole(catalog, user);
         let no_debug = || SqlError::new(Code::Privilege, format!("[EXTENSION] {user} holds no DEBUG on {name}"));
         if kind == Kind::Trigger {
             let t = catalog.trigger(&name).ok_or_else(|| no_such(kind, &name))?;
@@ -121,8 +120,8 @@ impl Debugger {
     /// begins on that line where `condition` is true, if given. That is a
     /// `<search condition>` over the frame's parameters and variables
     /// (RULES.md D1009). The name's schema, if empty, is `session`'s
-    /// default. The user `session` runs as must be one that may debug the
-    /// routine.
+    /// default. The user the debugger was attached as must be one that may
+    /// debug the routine (RULES.md D1008).
     ///
     /// # Errors
     ///
@@ -135,7 +134,7 @@ impl Debugger {
         line: u32,
         condition: Option<&str>,
     ) -> Result<Breakpoint> {
-        let (specific, text) = session.debugged_text(kind, name)?;
+        let (specific, text) = session.debugged_text(kind, name, &self.link.debugger()?)?;
         let span =
             line_span(&text, line).ok_or_else(|| SqlError::new(Code::SyntaxRule, format!("[EXTENSION] {specific} has no line {line}")))?;
         let number = self.link.break_at(specific.clone(), (line, span), condition.map(str::to_owned))?;
