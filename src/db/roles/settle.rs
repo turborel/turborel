@@ -220,7 +220,7 @@ impl State {
     /// collations on which a schema's owner lost USAGE.
     pub(super) fn lost_in(&self, after: &State, grant: Option<String>) -> Lost {
         let mut abandoned = self.abandoned_in(after, &|e| e.code == Code::Privilege);
-        joined(&mut abandoned, self.abandoned(&*after.catalog));
+        abandoned.absorb(self.abandoned(&*after.catalog));
         let mut types = Vec::new();
         for t in after.catalog.user_types() {
             let owner = owner_of(&*after.catalog, &t.name.auth);
@@ -256,24 +256,4 @@ impl State {
         }
         found
     }
-}
-
-/// `more` added to `into`, each not there already.
-pub(super) fn joined(into: &mut Abandoned, more: Abandoned) {
-    fn add<T: PartialEq>(into: &mut Vec<T>, more: Vec<T>) {
-        for m in more {
-            if !into.contains(&m) {
-                into.push(m);
-            }
-        }
-    }
-    add(&mut into.grants, more.grants);
-    add(&mut into.views, more.views);
-    add(&mut into.owners, more.owners);
-    add(&mut into.constraints, more.constraints);
-    add(&mut into.domain_constraints, more.domain_constraints);
-    add(&mut into.assertions, more.assertions);
-    add(&mut into.columns, more.columns);
-    add(&mut into.triggers, more.triggers);
-    add(&mut into.routines, more.routines);
 }

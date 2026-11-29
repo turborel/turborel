@@ -66,6 +66,21 @@ fn a_privilege_a_role_granted_falls_with_its_role_12_7() {
     assert_eq!(rows(&c, "SELECT K FROM C.V"), Err(Code::SyntaxRule), "the view was dropped");
 }
 
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §12.7 GR12s ii]; [DESIGN]
+/// RULES.md D143. A property graph whose owner loses SELECT on what it
+/// reads, as a role's grant falls with the role, goes with CASCADE.
+/// Regression test. The graphs abandoned were dropped from what a role's
+/// revoke loses, so the graph stood.
+#[test]
+fn a_graph_falls_with_the_role_that_granted_what_it_reads_12_7() {
+    let db = chained();
+    committed(&db, "C", &["CREATE PROPERTY GRAPH C.G VERTEX TABLES (A.T)"]);
+    let graphs = "SELECT PROPERTY_GRAPH_NAME FROM INFORMATION_SCHEMA.PROPERTY_GRAPHS";
+    assert_eq!(rows(&db.session("C"), graphs), Ok(vec!["G".to_owned()]));
+    committed(&db, "OWNER", &["REVOKE R2 FROM R1 CASCADE"]);
+    assert_eq!(rows(&db.session("C"), graphs), Ok(Vec::new()), "the graph was dropped");
+}
+
 /// `owned`, with role R granted to B WITH ADMIN OPTION, and by B to C.
 fn administered() -> Database {
     let db = owned();
