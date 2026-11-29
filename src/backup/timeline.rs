@@ -17,7 +17,7 @@
 use std::sync::Arc;
 
 use super::object::{ObjectIn, Reading, Writing, write_one};
-use super::target::BackupTarget;
+use super::target::{BackupTarget, SEPARATOR};
 use super::{ARCHIVE, HISTORY_SUFFIX};
 use crate::bytes::{Put, Reader};
 use crate::error::{Code, Result, SqlError};
@@ -87,7 +87,7 @@ pub fn segments(target: &dyn BackupTarget, timeline: u32) -> Result<Vec<Segment>
 /// The target's.
 pub fn highest(target: &dyn BackupTarget) -> Result<Option<u32>> {
     let names = target.list(ARCHIVE)?;
-    let timeline = |n: &String| n.strip_prefix(ARCHIVE)?.get(..8)?.parse::<u32>().ok();
+    let timeline = |n: &String| n.strip_prefix(ARCHIVE)?.split([SEPARATOR, '.']).next()?.parse::<u32>().ok();
     Ok(names.iter().filter_map(timeline).max())
 }
 
@@ -162,5 +162,22 @@ mod tests {
         bytes.put_u32(1);
         bytes.put_u64(7);
         assert_eq!(decode(&bytes).unwrap(), vec![(1, Lsn(7))]);
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D165, the archive's timelines. The
+    /// highest is read whole from a segment's or a history's name, though
+    /// it has more than the 8 digits its name pads it to.
+    #[test]
+    fn the_highest_timeline_is_read_whole() {
+        let target = super::super::MemoryTarget::new("memory:t");
+        assert_eq!(highest(&target).unwrap(), None);
+        for name in [segment_name(2, Lsn(1), Lsn(2)), history_name(123_456_789)] {
+            let upload = target.begin(&name).unwrap();
+            target.finish(upload).unwrap();
+        }
+        assert_eq!(highest(&target).unwrap(), Some(123_456_789));
+        let upload = target.begin(&segment_name(u32::MAX, Lsn(1), Lsn(2))).unwrap();
+        target.finish(upload).unwrap();
+        assert_eq!(highest(&target).unwrap(), Some(u32::MAX));
     }
 }
