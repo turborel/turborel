@@ -224,27 +224,12 @@ fn holds(bytes: &[u8], filter: Option<Filter>, hashes: &[(u64, u64)]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::borrow::Cow;
-
     use super::*;
-    use crate::engine::{MEMORY_POOL_BYTES, memory_file};
-    use crate::memory::MemoryBudget;
+    use crate::engine::columns::fixture::{file, plain_pages};
     use crate::value::Decimal;
 
     fn int(n: i128) -> Value {
         Value::Exact(Decimal::new(n, 0))
-    }
-
-    /// Pages stored as they are given.
-    struct Plain;
-
-    impl Seal for Plain {
-        fn seal(&self, _: u64, content: &[u8]) -> Result<Vec<u8>> {
-            Ok(content.to_vec())
-        }
-        fn open<'a>(&self, _: u64, stored: &'a [u8]) -> Result<Cow<'a, [u8]>> {
-            Ok(Cow::Borrowed(stored))
-        }
     }
 
     /// Verifies: [DESIGN] RULES.md D31, Bloom filters. A filter of a full
@@ -275,19 +260,8 @@ mod tests {
     /// filter, or one past its page's end, may hold any value.
     #[test]
     fn filters_are_packed_on_pages() {
-        let (pool, file) = memory_file(&MemoryBudget::new(MEMORY_POOL_BYTES << 4_i32), "a test").unwrap();
-        let pages = Pages {
-            pool: &pool,
-            file,
-            capacity: 4000,
-            sealing: &Plain,
-            compress: true,
-            pax: false,
-            imprints: true,
-            kernels: &crate::kernels::Portable,
-            base: 0,
-            sink: None,
-        };
+        let (pool, file) = file();
+        let pages = plain_pages(&pool, file, 4000);
         let filters: Vec<Vec<u8>> = (0..7_i128).map(|n| filter_of(&[int(n)], FILTER_BYTES)).collect();
         let mut written = Vec::new();
         let places = write_filters(&pages, &filters, &mut written).unwrap();

@@ -56,18 +56,7 @@ type Image = (Vec<u8>, Vec<(u64, Vec<u8>)>, String);
 /// shown.
 fn write_one(rows: &[Row], (by_rows, pax): (bool, bool), places: (&[usize], &[usize], &[usize])) -> Image {
     let (pool, file) = file();
-    let pages = Pages {
-        pool: &pool,
-        file,
-        capacity: 2048,
-        sealing: &Plain,
-        compress: true,
-        pax,
-        imprints: true,
-        kernels: &crate::kernels::Portable,
-        base: 0,
-        sink: None,
-    };
+    let pages = Pages { pax, ..plain_pages(&pool, file, 2048) };
     let ids: Vec<RowId> = (1..=u64::try_from(rows.len()).unwrap()).collect();
     let group = if by_rows {
         Group::write(&pages, &ALL, (&ids, rows), places).unwrap()
@@ -111,18 +100,7 @@ fn a_group_of_records_is_the_group_of_its_rows() {
 #[test]
 fn records_not_of_the_group_are_refused() {
     let (pool, file) = file();
-    let pages = Pages {
-        pool: &pool,
-        file,
-        capacity: 1024,
-        sealing: &Plain,
-        compress: true,
-        pax: false,
-        imprints: true,
-        kernels: &crate::kernels::Portable,
-        base: 0,
-        sink: None,
-    };
+    let pages = plain_pages(&pool, file, 1024);
     let rows: Vec<Row> = (0..10).map(wide_row).collect();
     let mut columns = columns_of(&rows);
     let ids: Vec<RowId> = (1..=10).collect();

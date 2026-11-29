@@ -1,11 +1,11 @@
 //! Unit tests of frozen row groups (`group.rs`) and of reading them
 //! (`scan.rs`).
 
-use std::borrow::Cow;
 use std::sync::Arc;
 
 use super::*;
 use crate::disk::buffer::BufferPool;
+use crate::engine::columns::fixture::{INTEGER, Plain, file, plain_pages};
 use crate::engine::columns::scan::{candidates, read_candidates, rows};
 use crate::engine::{MEMORY_POOL_BYTES, memory_file};
 use crate::index::Probe;
@@ -20,28 +20,11 @@ mod tabled;
 mod truncated;
 mod wanted;
 
-const INTEGER: DataType = DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Integer };
 const TEXT: DataType = DataType::varying(100);
 const TYPES: [DataType; 3] = [INTEGER, TEXT, INTEGER];
 
 fn int(n: i128) -> Value {
     Value::Exact(Decimal::new(n, 0))
-}
-
-/// Pages stored as they are given.
-struct Plain;
-
-impl Seal for Plain {
-    fn seal(&self, _: u64, content: &[u8]) -> Result<Vec<u8>> {
-        Ok(content.to_vec())
-    }
-    fn open<'a>(&self, _: u64, stored: &'a [u8]) -> Result<Cow<'a, [u8]>> {
-        Ok(Cow::Borrowed(stored))
-    }
-}
-
-fn file() -> (Arc<BufferPool>, FileId) {
-    memory_file(&MemoryBudget::new(MEMORY_POOL_BYTES << 4_i32), "a test").unwrap()
 }
 
 /// Row `n`. It holds K = n, a text of n mod 13 characters with every
@@ -90,18 +73,7 @@ fn written(pages: &Pages<'_, Plain>, (first, step): (u64, u64), count: i128) -> 
 #[test]
 fn groups_read_back() {
     let (pool, file) = file();
-    let pages = Pages {
-        pool: &pool,
-        file,
-        capacity: 1024,
-        sealing: &Plain,
-        compress: true,
-        pax: false,
-        imprints: true,
-        kernels: &crate::kernels::Portable,
-        base: 0,
-        sink: None,
-    };
+    let pages = plain_pages(&pool, file, 1024);
     for (first, step) in [(100_u64, 1_u64), (7, 3)] {
         let group = written(&pages, (first, step), 4000);
         assert_eq!(group.ids.is_empty(), step == 1, "ids kept only if not every one");
@@ -141,18 +113,7 @@ fn two_columns_keep_the_parts_the_first_may_match(group: &Group, pages: &Pages<'
 #[test]
 fn scans_skip_chunks_a_condition_cannot_match() {
     let (pool, file) = file();
-    let pages = Pages {
-        pool: &pool,
-        file,
-        capacity: 512,
-        sealing: &Plain,
-        compress: true,
-        pax: false,
-        imprints: true,
-        kernels: &crate::kernels::Portable,
-        base: 0,
-        sink: None,
-    };
+    let pages = plain_pages(&pool, file, 512);
     let group = written(&pages, (1, 1), 4000);
     let between = Condition {
         columns: vec![2],
@@ -207,18 +168,7 @@ fn scans_skip_chunks_a_condition_cannot_match() {
 #[test]
 fn a_top_bound_skips_chunks_past_it() {
     let (pool, file) = file();
-    let pages = Pages {
-        pool: &pool,
-        file,
-        capacity: 512,
-        sealing: &Plain,
-        compress: true,
-        pax: false,
-        imprints: false,
-        kernels: &crate::kernels::Portable,
-        base: 0,
-        sink: None,
-    };
+    let pages = Pages { imprints: false, ..plain_pages(&pool, file, 512) };
     let group = written(&pages, (1, 1), 4000);
     let read = |t: &Arc<Threshold>| {
         let told = Conjunction(vec![Conjunct::Dynamic { column: 0, threshold: Arc::clone(t) }]);
@@ -255,18 +205,7 @@ fn a_top_bound_skips_chunks_past_it() {
 #[test]
 fn what_groups_refuse() {
     let (pool, file) = file();
-    let pages = Pages {
-        pool: &pool,
-        file,
-        capacity: 1024,
-        sealing: &Plain,
-        compress: true,
-        pax: false,
-        imprints: true,
-        kernels: &crate::kernels::Portable,
-        base: 0,
-        sink: None,
-    };
+    let pages = plain_pages(&pool, file, 1024);
     let none: &[Row] = &[];
     assert_eq!(Group::write(&pages, &TYPES, (&[], none), (&[], &[], &[])).err().map(|e| e.code), Some(Code::Api));
     let wrong = vec![vec![Value::Char("x".into()), Value::Null, int(1)]];
@@ -290,18 +229,7 @@ fn what_groups_refuse() {
 #[test]
 fn groups_of_rows_out_of_order_read_back() {
     let (pool, file) = file();
-    let pages = Pages {
-        pool: &pool,
-        file,
-        capacity: 1024,
-        sealing: &Plain,
-        compress: true,
-        pax: false,
-        imprints: true,
-        kernels: &crate::kernels::Portable,
-        base: 0,
-        sink: None,
-    };
+    let pages = plain_pages(&pool, file, 1024);
     let count = 4000_u64;
     let ids: Vec<RowId> = (0..count).map(|n| n.checked_mul(7).unwrap().checked_rem(count).unwrap().checked_add(100).unwrap()).collect();
     let all: Vec<Row> = (0..4000).map(row).collect();
@@ -333,18 +261,7 @@ fn count_of(runs: &[(u32, u32)]) -> u32 {
 #[test]
 fn groups_skip_parts_by_their_filters() {
     let (pool, file) = file();
-    let pages = Pages {
-        pool: &pool,
-        file,
-        capacity: 1024,
-        sealing: &Plain,
-        compress: true,
-        pax: false,
-        imprints: false,
-        kernels: &crate::kernels::Portable,
-        base: 0,
-        sink: None,
-    };
+    let pages = Pages { imprints: false, ..plain_pages(&pool, file, 1024) };
     let ids: Vec<RowId> = (1..=4000_u64).collect();
     let all: Vec<Row> = (0..4000).map(row).collect();
     let group = Group::write(&pages, &TYPES, (&ids, &all), (&[], &[0, 1], &[])).unwrap();
@@ -381,18 +298,7 @@ fn groups_skip_parts_by_their_filters() {
 #[test]
 fn summaries_read_back() {
     let (pool, file) = file();
-    let pages = Pages {
-        pool: &pool,
-        file,
-        capacity: 1024,
-        sealing: &Plain,
-        compress: true,
-        pax: false,
-        imprints: true,
-        kernels: &crate::kernels::Portable,
-        base: 0,
-        sink: None,
-    };
+    let pages = plain_pages(&pool, file, 1024);
     let group =
         Group::write(&pages, &TYPES, (&(1..=4000_u64).collect::<Vec<_>>(), &(0..4000).map(row).collect::<Vec<_>>()), (&[1], &[0], &[]))
             .unwrap();
@@ -434,18 +340,7 @@ fn summaries_read_back() {
 #[test]
 fn pax_groups_read_back_as_columns_do() {
     let (pool, file) = file();
-    let columns = Pages {
-        pool: &pool,
-        file,
-        capacity: 1024,
-        sealing: &Plain,
-        compress: true,
-        pax: false,
-        imprints: false,
-        kernels: &crate::kernels::Portable,
-        base: 0,
-        sink: None,
-    };
+    let columns = Pages { imprints: false, ..plain_pages(&pool, file, 1024) };
     let pax = Pages { pax: true, ..columns };
     let (by_columns, hybrid) = (written(&columns, (100, 1), 4000), written(&pax, (100, 1), 4000));
     assert!(hybrid.pax && !by_columns.pax && read(&pax, hybrid.header[0], &TYPES, None).unwrap().pax);

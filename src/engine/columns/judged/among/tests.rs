@@ -5,14 +5,13 @@ use std::sync::Arc;
 
 use super::super::super::group::{Group, Pages};
 use super::super::super::prepared::Prepared;
-use super::super::tests::{Plain, file, pages};
+use super::super::tests::{INTEGER, Plain, file, pages};
 use super::super::{Judgment, KEPT_SHARE};
 use super::*;
 use crate::index::Probe;
 use crate::storage::{Condition, Conjunct, Conjunction, Held, Mask, Row};
-use crate::value::{CompOp, DataType, Decimal, Spelled, Value};
+use crate::value::{CompOp, DataType, Decimal, Value};
 
-const INTEGER: DataType = DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Integer };
 /// K, a number of its row; Q, the same for four rows running; T, a text.
 const TYPES: [DataType; 3] = [INTEGER, INTEGER, DataType::varying(20)];
 const ROWS: u32 = 10_000;

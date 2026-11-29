@@ -2,27 +2,11 @@
 //! They check a sum near what a count holds, and a group's columns by
 //! encoding with the table of symbols it holds of one.
 
-use std::borrow::Cow;
-
 use super::{Held, LENGTHS, add_column, add_table, within};
-use crate::engine::columns::group::{Group, Pages, Seal};
-use crate::engine::{MEMORY_POOL_BYTES, memory_file};
-use crate::error::Result;
-use crate::memory::MemoryBudget;
+use crate::engine::columns::fixture::{INTEGER, file, plain_pages};
+use crate::engine::columns::group::{Group, Pages};
 use crate::storage::{ColumnSizes, Row};
-use crate::value::{DataType, Decimal, Spelled, Value};
-
-/// Pages stored as they are given.
-struct Plain;
-
-impl Seal for Plain {
-    fn seal(&self, _: u64, content: &[u8]) -> Result<Vec<u8>> {
-        Ok(content.to_vec())
-    }
-    fn open<'a>(&self, _: u64, stored: &'a [u8]) -> Result<Cow<'a, [u8]>> {
-        Ok(Cow::Borrowed(stored))
-    }
-}
+use crate::value::{DataType, Decimal, Value};
 
 /// Verifies: [DESIGN] RULES.md D1342, D1165, a column's bytes by
 /// encoding. In a group whose texts are coded by its table of symbols, the
@@ -33,20 +17,9 @@ impl Seal for Plain {
 /// One of a column with no chunk of the encoding yet is shown with none.
 #[test]
 fn a_groups_table_of_symbols_is_counted_once_with_its_chunks() {
-    let (pool, file) = memory_file(&MemoryBudget::new(MEMORY_POOL_BYTES << 4_i32), "sizes").unwrap();
-    let pages = Pages {
-        pool: &pool,
-        file,
-        capacity: 1024,
-        sealing: &Plain,
-        compress: true,
-        pax: false,
-        imprints: false,
-        kernels: &crate::kernels::Portable,
-        base: 0,
-        sink: None,
-    };
-    let types = [DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Integer }, DataType::varying(200)];
+    let (pool, file) = file();
+    let pages = Pages { imprints: false, ..plain_pages(&pool, file, 1024) };
+    let types = [INTEGER, DataType::varying(200)];
     let address = |n: u32| Value::Char(format!("https://www.example{}.org/catalog/item-{n}.html", n % 40).into());
     let rows: Vec<Row> = (0..1500_u32).map(|n| vec![Value::Exact(Decimal::new(i128::from(n), 0)), address(n)]).collect();
     let ids: Vec<u64> = (1..=1500).collect();

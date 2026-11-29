@@ -6,18 +6,7 @@ use crate::engine::columns::scan::octets_at;
 
 /// Pages of 1,024 bytes of `pool`'s `file`, in the hybrid layout if `pax`.
 fn pages(pool: &BufferPool, file: FileId, pax: bool) -> Pages<'_, Plain> {
-    Pages {
-        pool,
-        file,
-        capacity: 1024,
-        sealing: &Plain,
-        compress: true,
-        pax,
-        imprints: true,
-        kernels: &crate::kernels::Portable,
-        base: 0,
-        sink: None,
-    }
+    Pages { pax, ..plain_pages(pool, file, 1024) }
 }
 
 /// The octet length of row `n`'s text, or none of a null.

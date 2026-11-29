@@ -4,15 +4,14 @@
 use super::super::super::group::{Group, Pages, Zone};
 use super::super::super::prepared::Prepared;
 use super::super::Judgment;
-use super::super::tests::{Plain, file, pages};
+use super::super::tests::{INTEGER, Plain, file, pages};
 use super::*;
 use crate::index::Probe;
 use crate::storage::mask::index;
 use crate::storage::{Column, Condition, Conjunct, Conjunction, Datetimes, Row};
+use crate::value::Decimal;
 use crate::value::datetime::Moment;
-use crate::value::{Decimal, Spelled};
 
-const INTEGER: DataType = DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Integer };
 /// K is a number of its row. V is the same, null at row `NULL_ROW`. C is
 /// one number, D a day every hundred rows, and T a text.
 const TYPES: [DataType; 5] = [INTEGER, INTEGER, INTEGER, DataType::Date, DataType::varying(20)];

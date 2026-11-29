@@ -4,35 +4,21 @@ use std::borrow::Cow;
 
 use super::*;
 use crate::disk::buffer::{BufferPool, FileId};
+use crate::engine::columns::fixture::{INTEGER, Plain, file};
 use crate::engine::columns::group::Group;
 use crate::engine::columns::scan::{floats, ints, ints_at, rows, texts, texts_at, values, values_at};
-use crate::engine::{MEMORY_POOL_BYTES, memory_file};
-use crate::memory::MemoryBudget;
 use crate::storage::{Row, Texts};
 use crate::value::{Decimal, Spelled, Value};
 
 mod mixed;
 mod wide;
 
-const INTEGER: DataType = DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Integer };
 const TEXT: DataType = DataType::varying(100);
 const DOUBLE: DataType = DataType::Approximate { precision: 53, spelled: Spelled::DoublePrecision };
 /// K, a number of runs, a text of 30 values, a price, a text alike in its
 /// parts, and a frame of reference of 24 bits.
 const TYPES: [DataType; 6] = [INTEGER, INTEGER, TEXT, DOUBLE, TEXT, INTEGER];
 const ROWS: u32 = 5000;
-
-/// Pages stored as they are given.
-struct Plain;
-
-impl Seal for Plain {
-    fn seal(&self, _: u64, content: &[u8]) -> Result<Vec<u8>> {
-        Ok(content.to_vec())
-    }
-    fn open<'a>(&self, _: u64, stored: &'a [u8]) -> Result<Cow<'a, [u8]>> {
-        Ok(Cow::Borrowed(stored))
-    }
-}
 
 /// Row `n`, every eleventh value of each column but K null.
 fn row(n: u32) -> Row {
@@ -46,10 +32,6 @@ fn row(n: u32) -> Row {
         null(Value::Char(format!("customer{n}@mail{}.example.com", n % 7).into())),
         null(i(n.wrapping_mul(3001) % 16_000_000)),
     ]
-}
-
-fn file() -> (std::sync::Arc<BufferPool>, FileId) {
-    memory_file(&MemoryBudget::new(MEMORY_POOL_BYTES << 4_i32), "a test").unwrap()
 }
 
 /// Pages opened by an encoding, each byte stored flipped.
@@ -66,6 +48,7 @@ impl Seal for Flipped {
 
 /// A group of `ROWS` rows, its pages of 2,048 bytes, sealed by `sealing`.
 fn group<'a, S: Seal>(pool: &'a BufferPool, file: FileId, sealing: &'a S) -> (Pages<'a, S>, Group) {
+    // A type-changing struct update is not stable, so the fields are given whole.
     let pages = Pages {
         pool,
         file,

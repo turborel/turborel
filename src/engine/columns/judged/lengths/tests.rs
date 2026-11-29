@@ -7,15 +7,14 @@ use std::sync::Arc;
 
 use super::super::super::group::Group;
 use super::super::super::prepared::Prepared;
-use super::super::tests::{file, pages};
+use super::super::tests::{INTEGER, file, pages};
 use super::super::{Judgment, Pred};
 use super::{kept_of_lane, proved};
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::storage::mask::index;
 use crate::storage::{Conjunct, Conjunction, Ints, Mask, Row};
-use crate::value::{CompOp, DataType, Decimal, Spelled, Value};
+use crate::value::{CompOp, DataType, Decimal, Value};
 
-const INTEGER: DataType = DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Integer };
 const TEXT: DataType = DataType::varying(100);
 const OPS: [CompOp; 6] = [CompOp::Eq, CompOp::Ne, CompOp::Lt, CompOp::Le, CompOp::Gt, CompOp::Ge];
 

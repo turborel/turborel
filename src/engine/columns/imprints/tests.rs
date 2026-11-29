@@ -2,21 +2,16 @@
 //! their words, and that a scan narrowed by them never leaves out a row its
 //! condition matches, of scattered, sorted and skewed values and nulls.
 
-use std::borrow::Cow;
 use std::cmp::Ordering;
-use std::sync::Arc;
 
 use super::*;
-use crate::disk::buffer::{BufferPool, FileId};
+use crate::engine::columns::fixture::{INTEGER, file, plain_pages};
 use crate::engine::columns::group::read;
 use crate::engine::columns::scan::{candidates, read_candidates, read_ordered};
-use crate::engine::{MEMORY_POOL_BYTES, memory_file};
 use crate::index::Probe;
-use crate::memory::MemoryBudget;
 use crate::storage::{Condition, Row, RowId};
-use crate::value::{CompOp, Decimal, Spelled};
+use crate::value::{CompOp, Decimal};
 
-const INTEGER: DataType = DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Integer };
 const TEXT: DataType = DataType::varying(20);
 const TYPES: [DataType; 3] = [INTEGER, TEXT, INTEGER];
 /// Rows of each group tested.
@@ -24,22 +19,6 @@ const ROWS: i128 = 6000;
 
 fn int(n: i128) -> Value {
     Value::Exact(Decimal::new(n, 0))
-}
-
-/// Pages stored as they are given.
-struct Plain;
-
-impl Seal for Plain {
-    fn seal(&self, _: u64, content: &[u8]) -> Result<Vec<u8>> {
-        Ok(content.to_vec())
-    }
-    fn open<'a>(&self, _: u64, stored: &'a [u8]) -> Result<Cow<'a, [u8]>> {
-        Ok(Cow::Borrowed(stored))
-    }
-}
-
-fn file() -> (Arc<BufferPool>, FileId) {
-    memory_file(&MemoryBudget::new(MEMORY_POOL_BYTES << 4_i32), "a test").unwrap()
 }
 
 /// Row `n` of a group whose first column is as `shape` makes it of `n`.
@@ -97,18 +76,7 @@ fn conditions() -> Vec<Conjunct> {
 #[test]
 fn imprints_never_leave_out_a_matching_row() {
     let (pool, file) = file();
-    let pages = Pages {
-        pool: &pool,
-        file,
-        capacity: 4096,
-        sealing: &Plain,
-        compress: true,
-        pax: false,
-        imprints: true,
-        kernels: &crate::kernels::Portable,
-        base: 0,
-        sink: None,
-    };
+    let pages = plain_pages(&pool, file, 4096);
     for (s, shape) in SHAPES.into_iter().enumerate() {
         let all: Vec<Row> = (0..ROWS).map(|n| row(n, shape)).collect();
         let ids: Vec<RowId> = (1..=u64::try_from(ROWS).unwrap()).collect();
@@ -180,18 +148,7 @@ fn masks_are_of_the_bins_a_condition_may_match() {
 #[test]
 fn conjuncts_are_ordered_narrowest_first() {
     let (pool, file) = file();
-    let pages = Pages {
-        pool: &pool,
-        file,
-        capacity: 4096,
-        sealing: &Plain,
-        compress: true,
-        pax: false,
-        imprints: true,
-        kernels: &crate::kernels::Portable,
-        base: 0,
-        sink: None,
-    };
+    let pages = plain_pages(&pool, file, 4096);
     let all: Vec<Row> = (0..ROWS).map(|n| row(n, SHAPES[1])).collect();
     let ids: Vec<RowId> = (1..=u64::try_from(ROWS).unwrap()).collect();
     let group = Group::write(&pages, &TYPES, (&ids, &all), (&[], &[], &[])).unwrap();

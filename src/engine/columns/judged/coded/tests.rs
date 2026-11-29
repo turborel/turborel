@@ -7,13 +7,12 @@ use super::super::super::group::{Group, Pages};
 use super::super::super::prepared::Prepared;
 use super::super::super::{Chunk, Fields};
 use super::super::Judgment;
-use super::super::tests::{Plain, file, pages};
+use super::super::tests::{INTEGER, Plain, file, pages};
 use super::*;
 use crate::index::Probe;
 use crate::storage::{Condition, Conjunct, Conjunction, Row, Threshold};
-use crate::value::{CompOp, DataType, Decimal, LikePattern, Spelled, Value};
+use crate::value::{CompOp, DataType, Decimal, LikePattern, Value};
 
-const INTEGER: DataType = DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Integer };
 const URL: DataType = DataType::varying(100);
 const TYPES: [DataType; 2] = [INTEGER, URL];
 const ROWS: u32 = 7000;

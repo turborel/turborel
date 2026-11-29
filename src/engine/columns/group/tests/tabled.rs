@@ -30,18 +30,7 @@ fn line(n: u32) -> Row {
 }
 
 fn pages_of(pool: &BufferPool, file: FileId, pax: bool) -> Pages<'_, Plain> {
-    Pages {
-        pool,
-        file,
-        capacity: 1024,
-        sealing: &Plain,
-        compress: true,
-        pax,
-        imprints: false,
-        kernels: &crate::kernels::Portable,
-        base: 0,
-        sink: None,
-    }
+    Pages { pax, imprints: false, ..plain_pages(pool, file, 1024) }
 }
 
 /// A group of `ROWS` rows of `line`, and the rows.

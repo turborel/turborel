@@ -19,18 +19,7 @@ fn chunks(group: &Group) -> Vec<Option<String>> {
 #[test]
 fn headers_read_for_some_columns_hold_theirs_alone() {
     let (pool, file) = file();
-    let pages = Pages {
-        pool: &pool,
-        file,
-        capacity: 1024,
-        sealing: &Plain,
-        compress: true,
-        pax: false,
-        imprints: true,
-        kernels: &crate::kernels::Portable,
-        base: 0,
-        sink: None,
-    };
+    let pages = plain_pages(&pool, file, 1024);
     let group = written(&pages, (100, 1), 4000);
     let all = read(&pages, group.header[0], &TYPES, None).unwrap();
     let whole = chunks(&all);

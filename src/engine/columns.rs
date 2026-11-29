@@ -34,6 +34,8 @@ mod bloom;
 pub mod cache;
 mod encoded;
 mod fields;
+#[cfg(test)]
+pub(crate) mod fixture;
 mod fsst;
 pub mod group;
 pub mod imprints;

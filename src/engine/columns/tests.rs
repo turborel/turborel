@@ -2,6 +2,7 @@
 
 use super::encoded::{ALP, CONSTANT, DICTIONARY, FIXED, FRAME, FSST, RUNS, VARYING};
 use super::*;
+use crate::engine::columns::fixture::INTEGER;
 use crate::value::{Decimal, Spelled};
 
 mod pinned;
@@ -33,7 +34,6 @@ fn int(n: i128) -> Value {
     Value::Exact(Decimal::new(n, 0))
 }
 
-const INTEGER: DataType = DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Integer };
 const TEXT: DataType = DataType::varying(100);
 const CHAR: DataType = DataType::character(20);
 

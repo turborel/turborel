@@ -1,53 +1,23 @@
 //! Unit tests of the conjuncts a column store's scan judges (`judged.rs`).
 
-use std::borrow::Cow;
 use std::sync::Arc;
 
 use super::super::encoded::Body;
-use super::super::group::{Pages, Seal};
+use super::super::group::Pages;
 use super::super::{Chunk, Fields};
 use super::*;
 use crate::disk::buffer::{BufferPool, FileId};
-use crate::engine::{MEMORY_POOL_BYTES, memory_file};
-use crate::error::Result;
-use crate::memory::MemoryBudget;
+use crate::engine::columns::fixture::plain_pages;
+pub(super) use crate::engine::columns::fixture::{INTEGER, Plain, file};
 use crate::storage::Coded;
-use crate::value::Spelled;
 use crate::value::datetime::Moment;
 
 const TEXT: DataType = DataType::varying(100);
 
-/// Pages stored as they are given, for the judged conjuncts' tests.
-pub(super) struct Plain;
-
-impl Seal for Plain {
-    fn seal(&self, _: u64, content: &[u8]) -> Result<Vec<u8>> {
-        Ok(content.to_vec())
-    }
-    fn open<'a>(&self, _: u64, stored: &'a [u8]) -> Result<Cow<'a, [u8]>> {
-        Ok(Cow::Borrowed(stored))
-    }
-}
-
-/// A file in memory to write a test's group in.
-pub(super) fn file() -> (Arc<BufferPool>, FileId) {
-    memory_file(&MemoryBudget::new(MEMORY_POOL_BYTES << 4_i32), "a test").unwrap()
-}
-
-/// The pages of `pool`'s `file`, chunks compressed if `compress`.
+/// The pages of `pool`'s `file`, chunks compressed if `compress`, with
+/// no imprints.
 pub(super) fn pages(pool: &BufferPool, file: FileId, compress: bool) -> Pages<'_, Plain> {
-    Pages {
-        pool,
-        file,
-        capacity: 8192,
-        sealing: &Plain,
-        compress,
-        pax: false,
-        imprints: false,
-        kernels: &crate::kernels::Portable,
-        base: 0,
-        sink: None,
-    }
+    Pages { compress, imprints: false, ..plain_pages(pool, file, 8192) }
 }
 
 /// A conjunct comparing column 0 with `value` by `op`.
@@ -248,8 +218,7 @@ fn texts_coded_by_symbols_compare_padded() {
 /// it does not judge.
 #[test]
 fn the_scan_judges_conjuncts_of_one_column() {
-    let integer = DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Integer };
-    let types = [integer, TEXT, DataType::Json];
+    let types = [INTEGER, TEXT, DataType::Json];
     let two = Conjunct::Condition(Condition { columns: vec![0, 1], probe: Probe::Compare { op: CompOp::Eq, value: Value::Null } });
     let of_json = Conjunct::Null { column: 2, not: false };
     let judged =

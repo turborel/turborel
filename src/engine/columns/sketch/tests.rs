@@ -2,39 +2,17 @@
 //! padded texts, the edges drawn and the codes given, and a group's sketches written and
 //! read back.
 
-use std::borrow::Cow;
-use std::sync::Arc;
-
 use super::*;
-use crate::disk::buffer::{BufferPool, FileId};
+use crate::engine::columns::fixture::{INTEGER, Plain, file, plain_pages};
 use crate::engine::columns::group::{Group, read};
-use crate::engine::{MEMORY_POOL_BYTES, memory_file};
-use crate::memory::MemoryBudget;
 use crate::storage::Row;
-use crate::value::{CharUnits, Decimal, Spelled, compare_strings};
+use crate::value::{CharUnits, Decimal, compare_strings};
 
-const INTEGER: DataType = DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Integer };
 const URL: DataType = DataType::varying(100);
 const CHARACTER: DataType = DataType::Character { length: 12, units: CharUnits::Characters };
 /// K, a text of many values, a text of few, and a CHARACTER string.
 const TYPES: [DataType; 4] = [INTEGER, URL, URL, CHARACTER];
 const ROWS: u32 = 6000;
-
-/// Pages stored as they are given.
-struct Plain;
-
-impl Seal for Plain {
-    fn seal(&self, _: u64, content: &[u8]) -> Result<Vec<u8>> {
-        Ok(content.to_vec())
-    }
-    fn open<'a>(&self, _: u64, stored: &'a [u8]) -> Result<Cow<'a, [u8]>> {
-        Ok(Cow::Borrowed(stored))
-    }
-}
-
-fn file() -> (Arc<BufferPool>, FileId) {
-    memory_file(&MemoryBudget::new(MEMORY_POOL_BYTES << 4_i32), "a test").unwrap()
-}
 
 /// A text of many values, as a column of web addresses holds, every
 /// seventeenth null, every fifth one address, some ending in spaces.
@@ -144,18 +122,7 @@ fn group(pages: &Pages<'_, Plain>, named: &[usize]) -> Group {
 #[test]
 fn groups_keep_sketches_of_texts_coded_by_symbols() {
     let (pool, file) = file();
-    let pages = Pages {
-        pool: &pool,
-        file,
-        capacity: 8192,
-        sealing: &Plain,
-        compress: true,
-        pax: false,
-        imprints: false,
-        kernels: &crate::kernels::Portable,
-        base: 0,
-        sink: None,
-    };
+    let pages = Pages { imprints: false, ..plain_pages(&pool, file, 8192) };
     let sketched = group(&pages, &[0, 1, 2, 3]);
     let has: Vec<bool> = sketched.sketches.iter().map(|e| !e.is_empty()).collect();
     assert_eq!(has, [false, true, false, false]);
