@@ -129,7 +129,11 @@ impl Members {
     pub fn count(&self, asked: usize, kept: usize) {
         // Nothing is written past the first runs, so the threads of a
         // statement do not pass its counts between them for every run.
-        if self.runs.load(Ordering::Relaxed) < self.tried && self.runs.fetch_add(1, Ordering::Relaxed) < self.tried {
+        if self.runs.load(Ordering::Relaxed) >= self.tried {
+            return;
+        }
+        let counted = self.runs.fetch_add(1, Ordering::Relaxed);
+        if counted < self.tried {
             self.asked.fetch_add(asked, Ordering::Relaxed);
             self.kept.fetch_add(kept, Ordering::Relaxed);
         }
