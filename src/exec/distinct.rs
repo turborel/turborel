@@ -120,9 +120,12 @@ fn firsts(partition: Records, (depth, sources): (usize, &mut Vec<Records>), (wor
                 bytes = bytes.saturating_add(held);
                 out.push(&record)?;
             }
-        } else if seen.contains(&k) {
             continue;
-        } else if again {
+        }
+        if seen.contains(&k) {
+            continue;
+        }
+        if again {
             let parts = match &mut parts {
                 Some(parts) => parts,
                 None => parts.insert(Partitioner::of(work)?),
