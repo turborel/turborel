@@ -7,8 +7,9 @@
 //! in the caller's transaction, as a definition does:
 //!
 //! - `ST_DEFINELRM(name, id, organization, organization id, definition,
-//!   description)`, `definition` the well-known text of the ST_LRM value
-//!   whose ST_LRMID is `id` [§21.2.3 Description 8, 9];
+//!   description)`, `definition` the `<lrm representation>` of the ST_LRM
+//!   value whose ST_LRMID is `id`, its text without the key word LRM
+//!   [§21.2.3 Description 5, 8, 9];
 //! - `ST_DROPLRM(name)`;
 //! - `ST_REGISTERLRCOLUMN(schema, table, column, lrm id)`;
 //! - `ST_UNREGISTERLRCOLUMN(schema, table, column)`.
@@ -26,6 +27,7 @@
 use std::fmt::Write as _;
 use std::sync::Arc;
 
+use super::super::wkt::LRM;
 use super::super::{Catalog, LinearElement, LrKind, LrValue, Lrm, from_text, linear_units};
 use super::args::{INTEGER, P, text_of};
 use super::kind::{of_data_type, of_value};
@@ -161,7 +163,10 @@ impl LrProcedure {
         };
         let definition = text(args.get(4))?.ok_or_else(|| required(table, "DEFINITION"))?;
         let units = linear_units();
-        let LrValue::Lrm(lrm) = from_text(&definition, LrKind::Lrm, &Catalog::of_units(&units))? else {
+        // [Description 5] DEFINITION is an `<lrm representation>`, the text
+        // of an ST_LRM value without its key word LRM.
+        let whole = format!("{LRM} {definition}");
+        let LrValue::Lrm(lrm) = from_text(&whole, LrKind::Lrm, &Catalog::of_units(&units))? else {
             return Err(SqlError::new(Code::Corrupt, "[DESIGN] the text of an ST_LRM read as another type"));
         };
         if lrm.id != id {

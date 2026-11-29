@@ -236,7 +236,7 @@ fn casts_to_linear_referencing_types() {
 #[test]
 fn define_lrm_arguments_and_array_limits() {
     let (_db, a) = session();
-    let definition = "'LRM LRMID 1, LRMNAME \"km\", LRMTYPE \"absolute\", LRMUOM \"metre\"'";
+    let definition = "'LRMID 1, LRMNAME \"km\", LRMTYPE \"absolute\", LRMUOM \"metre\"'";
     let unnamed = format!("CALL ST_DEFINELRM(CAST(NULL AS VARCHAR(5)), 1, 'ACME', 7, {definition}, 'd')");
     assert_eq!(a.run(&unnamed).unwrap_err().sqlstate().as_str(), "23000");
     let half = format!("CALL ST_DEFINELRM('Y', 1, 'ACME', CAST(NULL AS INTEGER), {definition}, 'd')");

@@ -16,7 +16,7 @@ fn database() -> Database {
     db.set_setting("SQL.FUNCTION_CALLS", &Value::Char("ON".into())).unwrap();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (ID INTEGER, C ST_LRCURVE)").unwrap();
     let a = db.session("A");
-    a.run("CALL ST_DEFINELRM('KM', 1, 'ACME', 7, 'LRM LRMID 1, LRMNAME \"km\", LRMTYPE \"absolute\", LRMUOM \"metre\"', 'posts')").unwrap();
+    a.run("CALL ST_DEFINELRM('KM', 1, 'ACME', 7, 'LRMID 1, LRMNAME \"km\", LRMTYPE \"absolute\", LRMUOM \"metre\"', 'posts')").unwrap();
     let curve = |id: i32, kind: &str, to: i32| {
         format!(
             "NEW ST_LRCurve({id}, 1, ST_LRMeasure(0), {kind}, CAST(NULL AS ST_STARTVALUE ARRAY[2]), \
