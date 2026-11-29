@@ -28,7 +28,7 @@ use crate::value::CompOp;
 use crate::value::xml::XmlValue;
 use reading::Reading;
 
-use crate::xml::{Atomic, AtomicType, Event, Events, MAX_STORED, QName, cast};
+use crate::xml::{Atomic, AtomicType, Event, Events, MAX_STORED, QName, cast, double};
 
 /// Bits of steps. Bit k is for step k, from 1, and bit 0 for none, at the
 /// item.
@@ -220,11 +220,7 @@ fn holds(comparison: &Comparison, text: &str) -> Result<bool> {
         Literal::String(s) | Literal::Untyped(s) => Some(text.cmp(s.as_str())),
         Literal::Number(n) => {
             let cast = cast(&Atomic::new(AtomicType::UntypedAtomic, text), AtomicType::Double)?;
-            let number = match &*cast.lexical {
-                "INF" => f64::INFINITY,
-                "-INF" => f64::NEG_INFINITY,
-                lexical => lexical.parse::<f64>().unwrap_or(f64::NAN),
-            };
+            let number = double(&cast.lexical).unwrap_or(f64::NAN);
             number.partial_cmp(n)
         }
     };

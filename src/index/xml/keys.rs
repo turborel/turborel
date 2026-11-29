@@ -21,7 +21,7 @@ use std::ops::Bound;
 use super::Method;
 use crate::error::{Code, Result, SqlError};
 use crate::storage::RowId;
-use crate::xml::{Atomic, AtomicType, cast};
+use crate::xml::{Atomic, AtomicType, cast, double};
 
 // The spaces of an index's tree, by their first byte.
 /// The dictionary's names, an expanded name to its token.
@@ -146,11 +146,7 @@ pub(super) fn number_value(number: f64) -> Vec<u8> {
 pub(super) fn number_of(text: &[u8], whole: bool) -> Option<f64> {
     let text = std::str::from_utf8(text).ok().filter(|_| whole)?;
     let cast = cast(&Atomic::new(AtomicType::UntypedAtomic, text), AtomicType::Double).ok()?;
-    match &*cast.lexical {
-        "INF" => Some(f64::INFINITY),
-        "-INF" => Some(f64::NEG_INFINITY),
-        lexical => lexical.parse::<f64>().ok(),
-    }
+    double(&cast.lexical)
 }
 
 /// The two value keys of a node whose string value begins `text`, whole
