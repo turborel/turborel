@@ -267,6 +267,7 @@ mod log_buffer;
 mod log_durability;
 mod log_sync;
 mod looped_parts;
+mod made_discarded;
 mod manifest_settings;
 mod marked_semi;
 mod measured_columns;

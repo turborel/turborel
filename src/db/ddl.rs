@@ -432,8 +432,11 @@ impl Session {
     /// logged.
     pub(super) fn stage(&self, st: &Arc<State>, tx: &Txn, changed: Changed) -> Result<()> {
         let Changed { next, change: logged, made } = changed;
-        tx.log_change(logged.clone())?;
-        tx.wrote_definitions()?;
+        // What was made is never published if the change is not logged.
+        if let Err(e) = tx.log_change(logged.clone()).and_then(|()| tx.wrote_definitions()) {
+            made.iter().for_each(Made::discard);
+            return Err(e);
+        }
         let mut inner = self.inner.borrow_mut();
         let base = inner.staged.as_ref().map_or(st.generation, |s| s.base);
         let mut staged = inner.staged.take().unwrap_or(Staged { state: Arc::clone(st), base, changes: Vec::new(), made: Vec::new() });
