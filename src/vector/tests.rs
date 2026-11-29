@@ -4,6 +4,7 @@
 mod aggregates;
 mod functions;
 mod kernels;
+mod limits;
 mod quantizers;
 mod text;
 mod truncated;

@@ -19,7 +19,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use super::{Embedder, ModelShape, OnError, PURPOSES, data, text_of};
+use super::{Embedder, ModelShape, OnError, asked, purpose_named, text_of, values_of};
 use crate::catalog::QualifiedName;
 use crate::error::Result;
 use crate::functions::ScalarFunction;
@@ -81,9 +81,7 @@ impl BoundModel {
     ///
     /// SQLCODE -301 if it names none.
     pub fn prefix(&self, word: &str) -> Result<&'static str> {
-        let wanted = word.trim().to_ascii_uppercase();
-        let (_, purpose) = PURPOSES.iter().find(|(w, _)| *w == wanted).ok_or_else(|| data("takes 'query' or 'document' as a purpose"))?;
-        Ok(self.embedder.prefix(*purpose))
+        Ok(self.embedder.prefix(purpose_named(word)?))
     }
 
     /// The vectors of `texts`, in order, the plug-in asked BATCH_SIZE at a
@@ -104,17 +102,10 @@ impl BoundModel {
 
     /// The vectors of `texts`, at most a batch, as `embed` gives them.
     fn embedded(&self, texts: &[&str]) -> Result<Vec<Value>> {
-        let tries = match self.on_error {
-            OnError::Retry(more) => more.saturating_add(1),
-            OnError::Fail | OnError::Null => 1,
+        let last = match asked(self.embedder.as_ref(), self.on_error, texts) {
+            Ok(found) => return values_of(&self.name, self.shape(), texts.len(), &found),
+            Err(last) => last,
         };
-        let mut last = data("a model was never asked");
-        for _ in 0..tries {
-            match self.embedder.embed(texts) {
-                Ok(found) => return self.checked(texts.len(), &found),
-                Err(error) => last = error,
-            }
-        }
         match (self.on_error, texts) {
             (OnError::Null, [_]) => Ok(vec![Value::Null]),
             // Each alone, so one text the model refuses nulls only its own.
@@ -123,19 +114,6 @@ impl BoundModel {
             }
             (OnError::Fail | OnError::Retry(_), _) => Err(last),
         }
-    }
-
-    /// The values of `found`, if it is a vector of the shape for each of
-    /// `count` texts.
-    fn checked(&self, count: usize, found: &[crate::vector::Vector]) -> Result<Vec<Value>> {
-        let shape = self.shape();
-        if found.len() != count {
-            return Err(data(&format!("the model {} gave {} vectors for {count} texts", self.name, found.len())));
-        }
-        found
-            .iter()
-            .map(|v| if shape.fits(v) { v.value() } else { Err(data(&format!("the model {} gave a vector not of its shape", self.name))) })
-            .collect()
     }
 
     /// The vector of `text`, one embedded ahead or else asked of the
@@ -158,9 +136,14 @@ impl BoundModel {
     ///
     /// As `embed`.
     pub fn prime(&self, texts: &[String]) -> Result<()> {
-        let held = lock(&self.primed)?.len();
-        let room = MOST_PRIMED.saturating_sub(held);
-        let wanted: Vec<&str> = texts.iter().map(String::as_str).take(room).collect();
+        let wanted: Vec<&str> = {
+            let primed = lock(&self.primed)?;
+            let room = MOST_PRIMED.saturating_sub(primed.len());
+            texts.iter().map(String::as_str).filter(|t| !primed.contains_key(*t)).take(room).collect()
+        };
+        if wanted.is_empty() {
+            return Ok(());
+        }
         let values = self.embed(&wanted)?;
         let mut primed = lock(&self.primed)?;
         for (text, v) in wanted.into_iter().zip(values) {

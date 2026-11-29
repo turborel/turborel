@@ -91,7 +91,7 @@ impl IvfMethod {
         }
         let held = Held::new(IvfEngine { ivf, probes: AtomicUsize::new(o.config.probes), dims: column.width() });
         self.place.keep(&held);
-        Ok(Box::new(VectorIndex::new(held, column, (&metric.0, &metric.1), o.shared)))
+        Ok(Box::new(VectorIndex::new(held, column, metric, o.shared)))
     }
 }
 

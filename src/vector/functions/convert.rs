@@ -77,7 +77,7 @@ impl Convert {
                     Some(name) => Layout::named(name).ok_or_else(|| mismatch(&format!("unknown vector layout {name}")))?,
                     None => v.layout(),
                 };
-                let written = text::write_as(v, layout);
+                let written = text::write_as(v, layout)?;
                 if matches!(self, Convert::FromVectorClob) {
                     return Ok(Value::Lob(Lob::of_text(&written)));
                 }

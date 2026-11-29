@@ -22,6 +22,7 @@ use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use super::ask::Ask;
 use super::column::{Column, entry_key, projection, refused};
 use super::options::{Shared, serves, shared_of, unit_radius};
+use super::place::Measured;
 use crate::bytes::{Put, Reader};
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::pager::PageId;
@@ -30,7 +31,8 @@ use crate::index::{Entries, Index, IndexSizes, Key, KeyOrder, KeyProjection, Nea
 use crate::memory::MemoryBudget;
 use crate::spill::{Area, WorkAreas};
 use crate::storage::RowId;
-use crate::vector::metric::{EUCLIDEAN_SQUARED, L2_SQUARED};
+use crate::value::Value;
+use crate::vector::metric::{EUCLIDEAN_SQUARED, L2_SQUARED, VectorMetric, spot_check};
 
 /// The version of a vector index's locator (format versions stay 1).
 const LOCATOR_VERSION: u8 = 1;
@@ -112,6 +114,9 @@ pub(crate) struct VectorIndex<E: Engine> {
     column: Column,
     /// The metric it orders by, upper case.
     metric: String,
+    /// The metric `measured` names, whose declared properties are
+    /// spot-checked on a sample when the index is built (R8.3).
+    measuring: Arc<dyn VectorMetric>,
     /// The metric its engine measures by: `metric`, or of a column
     /// declared normalized, the one it orders as there (`options.rs`).
     measured: String,
@@ -124,14 +129,17 @@ pub(crate) struct VectorIndex<E: Engine> {
 }
 
 impl<E: Engine> VectorIndex<E> {
-    /// An index of `column` ordered by the metric `metric` names and
-    /// measured by `measured`, over `held`, its shared options `shared`.
-    pub(crate) fn new(held: Arc<Held<E>>, column: Column, (metric, measured): (&str, &str), shared: Shared) -> VectorIndex<E> {
+    /// An index of `column` ordered by the metric `by` names first
+    /// and measured by the one it holds, over `held`, its shared options
+    /// `shared`.
+    pub(crate) fn new(held: Arc<Held<E>>, column: Column, by: Measured, shared: Shared) -> VectorIndex<E> {
+        let Measured { metric: measuring, names: (metric, measured) } = by;
         VectorIndex {
             held,
             column,
-            metric: metric.to_owned(),
-            measured: measured.to_owned(),
+            metric,
+            measuring,
+            measured,
             normalized: shared.normalized,
             accuracy: AtomicU8::new(shared.accuracy.unwrap_or(0)),
             projection: projection(),
@@ -140,6 +148,21 @@ impl<E: Engine> VectorIndex<E> {
 
     fn engine(&self) -> &E {
         &self.held.engine
+    }
+
+    /// The declared properties of a metric not built in checked on
+    /// `sample`, the first vectors the index is built of (R8.3). The
+    /// built-in metrics' properties are their tests'.
+    ///
+    /// # Errors
+    ///
+    /// VEC-0021, SQLCODE -910, if one fails.
+    fn spot_checked(&self, sample: &[Value]) -> Result<()> {
+        if crate::vector::is_built_in(self.measuring.name()) {
+            return Ok(());
+        }
+        let views = sample.iter().map(crate::vector::vector).collect::<Result<Vec<_>>>()?;
+        spot_check(&*self.measuring, &views)
     }
 
     /// The vector of `key`, or none for a null.
@@ -258,12 +281,33 @@ impl<E: Engine> Index for VectorIndex<E> {
         Ok(false)
     }
     fn load(&self, entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>, _work: (&WorkAreas, Area)) -> Result<()> {
-        let mut vectors = entries.filter_map(|entry| match entry.and_then(|(key, row)| Ok((self.floats(&key)?, row))) {
-            Ok((Some(v), row)) => Some(Ok((v, row))),
-            Ok((None, _)) => None,
-            Err(error) => Some(Err(error)),
-        });
-        self.engine().load(&mut vectors)
+        let mut sample: Vec<Value> = Vec::new();
+        {
+            let mut vectors = entries.filter_map(|entry| {
+                let read = entry.and_then(|(key, row)| {
+                    kept(&key, &mut sample);
+                    Ok((self.floats(&key)?, row))
+                });
+                match read {
+                    Ok((Some(v), row)) => Some(Ok((v, row))),
+                    Ok((None, _)) => None,
+                    Err(error) => Some(Err(error)),
+                }
+            });
+            self.engine().load(&mut vectors)?;
+        }
+        self.spot_checked(&sample)
+    }
+    // A CREATE INDEX build's: inserted one by one, as by default, and its
+    // metric spot-checked as at a load (R8.3).
+    fn load_beside_writers(&self, entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>, _work: (&WorkAreas, Area)) -> Result<()> {
+        let mut sample: Vec<Value> = Vec::new();
+        for entry in entries {
+            let (key, row) = entry?;
+            kept(&key, &mut sample);
+            self.insert(key, row)?;
+        }
+        self.spot_checked(&sample)
     }
     fn remove(&self, key: &Key, row: RowId) -> Result<()> {
         match self.floats(key)? {
@@ -331,6 +375,20 @@ impl<E: Engine> Index for VectorIndex<E> {
         let group = E::METHOD.to_ascii_uppercase();
         self.accuracy.store(shared_of(on.1, &group, E::LIST_OPTION).accuracy.unwrap_or(0), Ordering::Relaxed);
         self.engine().retune(on.1);
+    }
+}
+
+/// \[DESIGN\] How many vectors a build keeps to spot-check its metric on
+/// (R8.3). The check measures every triple, so it stays small.
+const SPOT_SAMPLE: usize = 8;
+
+/// Keeps the vector of `key` in `sample`, while it holds fewer than
+/// `SPOT_SAMPLE`.
+fn kept(key: &Key, sample: &mut Vec<Value>) {
+    if sample.len() < SPOT_SAMPLE
+        && let Some(value) = key.0.first().filter(|v| !v.is_null())
+    {
+        sample.push(value.clone());
     }
 }
 

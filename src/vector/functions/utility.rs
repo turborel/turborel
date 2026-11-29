@@ -9,9 +9,9 @@ use crate::error::{Result, SqlState};
 use crate::kernels::Portable;
 use crate::value::types::MAX_ARRAY_CARDINALITY;
 use crate::value::{DataType, Decimal, Value};
-use crate::vector::build::{Entries, Vector};
+use crate::vector::build::{Entries, Vector, dims_fault};
 use crate::vector::terms::norm;
-use crate::vector::{Element, Layout, VectorRef, data_type, image, mismatch};
+use crate::vector::{Element, Layout, VectorRef, data_type, image, mismatch, out_of_range};
 
 /// The sum of magnitudes, one of VECTOR_NORM's norms (§6.4).
 const NORM1: &str = "NORM1";
@@ -222,12 +222,19 @@ fn concat(a: VectorRef<'_>, b: VectorRef<'_>) -> Result<Value> {
         values.extend(Vector::of(b).values());
         return Vector::dense(a.element, values)?.value();
     }
-    let shifted = |v: VectorRef<'_>, by: u32| -> Vec<(u32, f64)> {
-        (0..v.dims).filter_map(|d| Some((d.saturating_add(by), v.at(d)?))).filter(|(_, x)| *x != 0.0_f64).collect()
-    };
+    if let Some(fault) = dims_fault(dims, a.element, Layout::Sparse) {
+        return Err(out_of_range(&fault));
+    }
     let mut pairs = shifted(a, 0);
     pairs.extend(shifted(b, a.dims));
     Vector::sparse(a.element, dims, pairs)?.value()
+}
+
+/// The values of `v` that are not zero, each at its dimension plus `by`.
+/// Only the stored values are walked, so a sparse vector of many
+/// dimensions costs its stored ones alone.
+fn shifted(v: VectorRef<'_>, by: u32) -> Vec<(u32, f64)> {
+    (0..v.stored()).filter_map(|i| Some((v.index(i)?.saturating_add(by), v.value(i)?))).filter(|(_, x)| *x != 0.0_f64).collect()
 }
 
 fn property(v: VectorRef<'_>, name: &str) -> Result<Value> {

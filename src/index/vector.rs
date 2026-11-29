@@ -26,7 +26,7 @@ pub(crate) use ask::Ask;
 pub(crate) use column::{Column, approximate_support, column_of, default_desc, entry_key, plain, projection};
 pub(crate) use index::{Engine, Held, VectorIndex, located};
 pub(crate) use options::{Shared, serves, shared, shared_of};
-pub(crate) use place::{Named, Place};
+pub(crate) use place::{Measured, Named, Place};
 
 use super::{DISKANN_METHOD, HNSW_METHOD, IVF_METHOD};
 use crate::disk::buffer::{BufferPool, FileId};

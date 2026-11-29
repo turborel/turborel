@@ -167,14 +167,14 @@ impl VectorMetric for BuiltIn {
     }
 
     fn lower_bound(&self, query: VectorRef<'_>, low: &[f32], high: &[f32]) -> Option<f64> {
-        let mut gaps = (0..query.dims).zip(low.iter().zip(high)).map(|(d, (lo, hi))| {
+        let gaps = (0..query.dims).zip(low.iter().zip(high)).map(|(d, (lo, hi))| {
             let q = query.at(d).unwrap_or_default();
             (f64::from(*lo) - q).max(q - f64::from(*hi)).max(0.0)
         });
         match self {
             BuiltIn::Euclidean => Some(gaps.map(|g| g * g).sum::<f64>().sqrt()),
             BuiltIn::EuclideanSquared => Some(gaps.map(|g| g * g).sum()),
-            BuiltIn::Manhattan => Some(gaps.by_ref().sum()),
+            BuiltIn::Manhattan => Some(gaps.sum()),
             BuiltIn::Cosine | BuiltIn::Dot | BuiltIn::Hamming | BuiltIn::Jaccard => None,
         }
     }

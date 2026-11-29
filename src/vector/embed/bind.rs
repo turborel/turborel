@@ -199,7 +199,11 @@ impl Embedders {
         } else {
             let stand_in: Arc<dyn Embedder> = Arc::new(Unregistered { name: desc.plugin.clone(), shape: made });
             let (version, batch, on_error) = own_options(&desc.options, DEFAULT_BATCH, OnError::Fail)?;
-            (stand_in, (version.unwrap_or(0), batch, on_error))
+            // Without VERSION the stand-in's version is the one any plug-in
+            // gives by default, so a tag made before the plug-in is
+            // registered matches one made after (R12.5).
+            let version = version.unwrap_or_else(|| stand_in.version());
+            (stand_in, (version, batch, on_error))
         };
         let shape = embedder.shape();
         if shape != made {
