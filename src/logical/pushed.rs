@@ -396,11 +396,11 @@ mod tests {
     /// Verifies: [DESIGN] RULES.md D1266 each conjunct of a condition
     /// knows the place of the conjunct a scan is told that is it: a
     /// comparison, a LIKE after the two bounds of its prefix, which are
-    /// not it, NOT IN, an OR of one column, IS NULL and NOT LIKE, each
-    /// counted on from those told before; a LIKE with `_`, told as its
-    /// bounds alone, an OR of two columns and a comparison of two
-    /// columns have none; and of a condition that can raise an error,
-    /// which is told nothing, none has.
+    /// not it, NOT IN, an OR of one column, IS NULL, a comparison of two
+    /// columns (RULES.md D1461) and NOT LIKE, each counted on from those
+    /// told before; a LIKE with `_`, told as its bounds alone, and an OR
+    /// of two columns have none; and of a condition that can raise an
+    /// error, which is told nothing, none has.
     #[test]
     fn each_conjunct_knows_the_place_of_the_one_told_that_is_it() {
         let eq = |c: usize, v: i128| Cond::Compare(Expr::Column(c), CompOp::Eq, Expr::Const(int(v)));
@@ -421,13 +421,14 @@ mod tests {
         ];
         let cond = conjuncts.iter().cloned().reduce(and).unwrap();
         let places: Vec<Option<usize>> = told_conjuncts(&cond).into_iter().map(|(_, place)| place).collect();
-        assert_eq!(places, [Some(0), Some(3), None, Some(6), Some(7), None, Some(8), None, Some(9)]);
+        assert_eq!(places, [Some(0), Some(3), None, Some(6), Some(7), None, Some(8), Some(9), Some(10)]);
         let told = conjuncts_told(&cond);
-        assert_eq!(told.len(), 10, "{told:?}");
+        assert_eq!(told.len(), 11, "{told:?}");
         assert!(matches!((&told[1], &told[2], &told[3]), (Conjunct::Condition(_), Conjunct::Condition(_), Conjunct::Like { .. })));
         assert!(matches!((&told[4], &told[5]), (Conjunct::Condition(_), Conjunct::Condition(_))), "the bounds of `a_c%` alone");
         assert!(matches!((&told[6], &told[7], &told[8]), (Conjunct::NotIn { .. }, Conjunct::Any(_), Conjunct::Null { .. })));
-        assert!(matches!(&told[9], Conjunct::Like { like, .. } if like.not()));
+        assert!(matches!(&told[9], Conjunct::Paired { left: 0, op: CompOp::Lt, right: 1 }));
+        assert!(matches!(&told[10], Conjunct::Like { like, .. } if like.not()));
         let each: Vec<&Cond> = told_conjuncts(&cond).into_iter().map(|(conjunct, _)| conjunct).collect();
         assert_eq!(format!("{each:?}"), format!("{:?}", conjuncts.iter().collect::<Vec<_>>()), "every operand of the ANDs, in order");
         let raising = and(eq(1, 5), like("a!x%", Some("!")));
