@@ -17860,228 +17860,235 @@ a row, a structured value and an XML value are shared by count.
 
 #### D970. A numeric literal no number type holds breaks a Syntax Rule, and text of such a number cast or given is out of range
 
-An exact numeric literal of more than 38 digits, and an approximate one
-beyond the range of DOUBLE PRECISION, were refused as valid SQL beyond a
-limit (D18), SQLCODE -900 and SQLSTATE 0A000. The same number given as
-a parameter or computed was 22003, and text of it cast was 22018, as
-though it were no number at all.
-
-SQL:2023 settles each case. "There shall be an exact numeric type
-capable of representing the value" of an exact literal [ISO/IEC
-9075-2:2023 §5.3 SR29], and an approximate one shall be within the
-range of the approximate types [SR30], whose NOTE 130 calls overflow its
-one syntax error. The maximum precision is implementation-defined, but
-the rule a literal past it breaks is a Syntax Rule, so the literal is
-SQLCODE -103 and syntax error or access rule violation, 42000 (D971),
-whether the statement is run directly, prepared or sent by a client.
-Underflow, a literal too near zero for its type, is no error [NOTE 130]
-and is read as zero.
+SQL:2023 settles each case of a number too large to hold. "There shall
+be an exact numeric type capable of representing the value" of an
+exact literal [ISO/IEC 9075-2:2023 §5.3 SR29]. An approximate one shall
+be within the range of the approximate types [SR30], and NOTE 130 calls
+overflow its one syntax error. The maximum precision, 38 digits, is
+implementation-defined, but the rule a literal past it breaks is a
+Syntax Rule. So an exact literal of more than 38 digits, or an
+approximate one beyond the range of DOUBLE PRECISION, is SQLCODE -103,
+syntax error or access rule violation, 42000 (D971). That holds whether
+the statement is run directly, prepared or sent by a client. It is not
+a limit of D18. Underflow, a literal too near zero for its type, is no
+error [NOTE 130] and is read as zero.
 
 A value is another matter. A cast of text reads the `<signed numeric
 literal>` it holds and casts that [§6.13 GR8b ii, GR9b ii], as a value
-of the target type, so text of more whole digits than 38 is a value an
-exact type does not fit, 22003 [GR8a ii], as a parameter or a result
-out of range is, and cast to DOUBLE PRECISION is the nearest number
-[GR9a i]. It is read as an approximate number, as no exact one holds
-it, and text past every approximate number's range is 22003 cast to
-any type [GR9a ii]. Text that is no literal stays 22018 [GR8b i]. A
-fraction's digits past those its whole digits leave of 38 are
-truncated as the text is read, as every exact target truncates them,
-so a long fraction is no error.
+of the target type. So text of more than 38 whole digits is a value no
+exact type fits, 22003 [GR8a ii], as a parameter or a result out of
+range is. Cast to DOUBLE PRECISION it is the nearest number [GR9a i].
+It is read as an approximate number, as no exact one holds it, and text
+past every approximate number's range is 22003 cast to any type [GR9a
+ii]. Text that is no literal is 22018 [GR8b i]. A fraction's digits
+past those its whole digits leave of 38 are truncated as the text is
+read, as every exact target truncates them, so a long fraction is no
+error.
 
 A numeric literal of the SQL/JSON path language has the value of the
-`<signed numeric literal>` of its characters [§9.45 GR1a], so one no
+`<signed numeric literal>` of its characters [§9.45 GR1a]. So one no
 number holds breaks a Syntax Rule as that literal would, SQLCODE -103.
 
 #### D971. A statement that breaks a Format, Syntax Rule or Access Rule is SQLSTATE 42000, prepared or run directly
 
-SQL-92 gives the condition three classes: 42, and 2A when a statement
-is invoked directly [ISO/IEC 9075:1992 §3.3.4.3, §20.1 GR5] and 37 when
-it is prepared [§17.6 GR4]. Turborel raised 2A000 of a statement run
-and 37000 of one prepared, so a query naming a missing table was 2A000
-run and 37000 prepared.
+SQL-92 gives the condition three classes. It is 42 in general, 2A when
+a statement is invoked directly [ISO/IEC 9075:1992 §3.3.4.3, §20.1
+GR5], and 37 when it is prepared [§17.6 GR4].
 
 SQL:2023 has the one class. A `<direct SQL statement>` that breaks a
 Format, Syntax Rule or Access Rule raises syntax error or access rule
 violation, 42000 [ISO/IEC 9075-2:2023 §22.1 GR6a], and so does a
-`<preparable statement>` that does [§20.7 GR6c]. Its table of
-SQLSTATE values has no class 2A or 37 [§24.1, Table 39], and classes
-beginning with 2 or 3 are the standard's to define, so turborel may not
-keep them as its own. Turborel reads the standards as one language, the
-newer prevailing (doc/README.md), so every such error is 42000:
-of PREPARE, EXECUTE IMMEDIATE, `Session::prepare`, a client's prepared
-statement and a statement run directly alike.
+`<preparable statement>` that does [§20.7 GR6c]. Its table of SQLSTATE
+values has no class 2A or 37 [§24.1, Table 39]. Classes beginning with
+2 or 3 are the standard's to define, so turborel may not keep them as
+its own. Turborel reads the standards as one language, the newer
+prevailing (doc/README.md). So every such error is 42000, of PREPARE,
+EXECUTE IMMEDIATE, `Session::prepare`, a client's prepared statement
+and a statement run directly alike.
 
-The SQLCODE still tells which rule is broken, -101 a token, -102 a
-Format, -103 a Syntax Rule and -104 a privilege. GET DIAGNOSTICS fills the names
-of what was referenced of a condition of class 42 [§23.1 GR4h].
+The SQLCODE tells which rule is broken. It is -101 for a token, -102
+for a Format, -103 for a Syntax Rule and -104 for a privilege. GET
+DIAGNOSTICS fills the names of what was referenced of a condition of
+class 42 [§23.1 GR4h].
 
 #### D972. The check of threads finds scoped threads, imports of what starts them, and passes over the files of modules of tests
 
 `cargo xtask verify` checks R-SAFE-5 by reading production sources for
-what starts a thread (`xtask/src/threads.rs`). It knew `thread::spawn`,
-`thread::Builder` and a runtime's builders, so a scoped thread,
-`std::thread::scope` and `spawn_scoped`, or a starter imported and
-called by its bare name, passed unseen. It told tests apart by a file's
-path and by an inline `#[cfg(test)]` module, so a module of tests in a
-file of its own, as `src/engine/rows/zones/costs.rs`, read as
-production code.
+what starts a thread (`xtask/src/threads.rs`, `STARTS`). It finds
+`thread::spawn`, `thread::Builder`, a scoped thread (`thread::scope`
+and `spawn_scoped`) and a runtime's builders. It also finds any `use
+std::thread::` that names `spawn`, `Builder` or `scope`, so a starter
+imported and called by its bare name is seen.
 
-The check now finds scoped threads and any `use std::thread::` that
-names `spawn`, `Builder` or `scope`. It reads each production file's
-`#[cfg(test)]` declarations of `mod name;` and passes over the file each
-names and that file's submodules, as tests may start their own threads.
-A module whose body is inline is passed over to its closing brace as
-before, and the line after a declaration of a file's module is read, as
-it was not.
+Tests may start their own threads. So the check passes over a file of
+tests, told apart by its path, and an inline `#[cfg(test)]` module, to
+its closing brace. It reads each production file's `#[cfg(test)]`
+declarations of `mod name;` and passes over the file each names and
+that file's submodules, as `src/engine/rows/zones/costs.rs` is. The
+line after such a declaration is read.
 
 ### The client
 
 #### D975. An export writes each large object as its value, read by its locator a chunk at a time between a cursor's fetches
 
-An export wrote a large object by its text, which for one the server
-sent by its locator is a description of it, not its value. A large
-object longer than SERVER.LOB_INLINE_BYTES comes by its locator, which
-names it until the transaction it was sent in ends, and is read by Lob
-requests. No request can go out while a statement's replies are coming,
-so an export read all at once could not read them before holding every
-row.
+A large object longer than SERVER.LOB_INLINE_BYTES comes by its
+locator, which names it until the transaction it was sent in ends, and
+is read by Lob requests. Its text is a description of it, not its
+value. No request can go out while a statement's replies are coming,
+so an export read all at once could not read its large objects before
+holding every row.
 
-`Connection::export_with` writes rows by a `Layout`: `Delimited` for CSV
-and tab-separated text, `Native` for the protocol's frames, or the
-program's own. It prepares the query. A query whose columns may hold a
-large object, one of a large object type or of a composite type of one,
-a structured type or an extension's, opens its cursor and fetches 256
-rows at a time within the transaction. That is a reply's longest body
-over the longest value sent whole, so a batch held while its large
-objects are read is at most a reply's body for each such column. Each
-batch is written before the next is fetched.
+`Connection::export_with` writes rows by a `Layout`. That is
+`Delimited` for CSV and tab-separated text, `Native` for the protocol's
+frames, or the program's own. It prepares the query. A query whose
+columns may hold a large object opens its cursor and fetches 256 rows
+at a time within the transaction (`EXPORT_ROWS`). Such a column is one
+of a large object type, or of a composite type of one, a structured
+type or an extension's. 256 is a reply's longest body over the longest
+value sent whole. So a batch held while its large objects are read is
+at most a reply's body for each such column. Each batch is written
+before the next is fetched.
 
 A large object a column holds is read a chunk at a time as it is
-written, its locator freed once read, so the server holds no more than a
-batch's. One within a row, an array, a multiset or a structured value is
-read whole, as its value's text needs it all. A query whose columns hold
-none is executed once and its Rows replies written as they come, as
-before. Under autocommit, a transaction the export began is committed
-once its last large object is read, or rolled back if the export failed.
-A failed write closes the cursor and leaves the connection of use.
+written, and its locator is freed once read, so the server holds no
+more than a batch's. One within a row, an array, a multiset or a
+structured value is read whole, as its value's text needs it all. A
+query whose columns hold none is executed once and its Rows replies
+are written as they come. Under autocommit, a transaction the export
+began is committed once its last large object is read, or rolled back
+if the export failed. A failed write closes the cursor and leaves the
+connection of use.
 
-In delimited text a CLOB or NCLOB is written as its text, and a BLOB, as
-every binary string, as its octets in upper case hexits, two to each,
-as a `<binary string literal>` writes them between its quotes
-[ISO/IEC 9075-2:2023 §5.3]. One streamed is quoted in CSV whatever it
-holds, as what it holds is not known ahead, and each chunk is cut where
-a character ends. Text refuses a chunk that holds the delimiter or a
-line break. The command-line client's `\export` writes by `Delimited`
-too, its lines ended by LF.
+In delimited text a CLOB or NCLOB is written as its text. A BLOB, as
+every binary string, is written as its octets in upper case hexits,
+two to each, as a `<binary string literal>` writes them between its
+quotes [ISO/IEC 9075-2:2023 §5.3]. One streamed is quoted in CSV
+whatever it holds, as what it holds is not known ahead, and each chunk
+is cut where a character ends. Text refuses a chunk that holds the
+delimiter or a line break. The command-line client's `\export` writes
+by `Delimited` too, its lines ended by LF.
 
 Native rows keep every value. A Rows frame holds at most a reply's
 longest body. A large object sent by a locator is written in it as a
-locator numbered within that frame from 1, depth first, and its octets
+locator numbered within that frame from 1, depth first. Its octets
 follow the frame in Lob Data frames of at most a chunk each, as many as
 its length takes. `read_native` checks the numbers and holds each value
-whole. The protocol is unchanged.
+whole. The export adds nothing to the protocol.
 
 #### D976. An import reads a binary string column's field as its octets' hexits, as an export writes them
 
 A delimited file's field is a character string, which the server casts
-to its column's type, and a character string is not cast to a binary
-string [ISO/IEC 9075-2:2023 §6.13 SR7]. So no BINARY, VARBINARY or BLOB
-column could be imported, nor what an export wrote of one read back.
-An import now reads a field for a binary string column as the octets
-its hexits write, two to each, of either case, spaces passed over, as a
-`<binary string literal>` reads them [§5.3 SR4], before it is sent.
+to its column's type. A character string is not cast to a binary string
+[ISO/IEC 9075-2:2023 §6.13 SR7]. So an import reads a field for a
+BINARY, VARBINARY or BLOB column as the octets its hexits write, before
+it is sent. The hexits are two to each octet, of either case, spaces
+passed over, as a `<binary string literal>` reads them [§5.3 SR4].
 Anything else, or an odd number of hexits, fails the row with SQLSTATE
-22018. A BLOB longer than a value sent whole then goes by a locator, a
-piece at a time, as a CLOB's field does, and the bulk copy takes a
-BINARY or VARBINARY column's value as a binary string.
+22018. What an export wrote of such a column is so read back (D975).
+
+A BLOB longer than a value sent whole goes by a locator, a piece at a
+time, as a CLOB's field does. The bulk copy takes a BINARY or VARBINARY
+column's value as a binary string.
 
 #### D977. Each `?` of a prepared CALL is described with its parameter's mode and ordinal position and the procedure's specific name
 
-`Prepared::parameters` gave the types of the input `?`s alone, so a
-program could not tell which `?` of a CALL was an OUT parameter's, nor
-which parameter any was of. It now gives every `?` in the order
-written, a `DynamicParameter` of its type, its mode and its ordinal
-position, and `inputs` gives the types of those an execution takes
-values for, which callers that pass values use. Of a CALL of an
-SQL-invoked procedure each `?` an argument simply contains has the mode
-and the position of that argument's parameter, and `procedure` gives
-the procedure's specific name [ISO/IEC 9075-2:2023 §20.10 GR7e].
+`Prepared::parameters` gives every `?` in the order written, a
+`DynamicParameter` of its type, its mode and its ordinal position.
+`inputs` gives the types of those an execution takes values for, which
+callers that pass values use. Of a CALL of an SQL-invoked procedure,
+each `?` an argument simply contains has the mode and the position of
+that argument's parameter. `procedure` gives the procedure's specific
+name [ISO/IEC 9075-2:2023 §20.10 GR7e]. So a program can tell which `?`
+of a CALL is an OUT parameter's, and which parameter any is of.
 
 The parser keeps, of each argument, the numbers of the `?`s read within
-it, so several of an IN argument's expression each take that
-parameter's, and named arguments keep the order they are written in. A
-`?` of any other statement is IN, of no position, and so is one of a
-procedure written in Rust, which has no specific name. DESCRIBE INPUT
-and DESCRIBE OUTPUT set PARAMETER_MODE to Table 33's code, 1 IN, 2
-INOUT and 4 OUT, PARAMETER_ORDINAL_POSITION, and the three
-PARAMETER_SPECIFIC items, of each top-level item of a CALL, and SET
-DESCRIPTOR sets none of them [§20.5 SR3a]. A parameter left to its
+it. So several `?`s of an IN argument's expression each take that
+parameter's mode and position, and named arguments keep the order they
+are written in. A `?` of any other statement is IN, of no position, and
+so is one of a procedure written in Rust, which has no specific name.
+
+DESCRIBE INPUT and DESCRIBE OUTPUT set these items of each top-level
+item of a CALL:
+
+- PARAMETER_MODE, to Table 33's code, 1 IN, 2 INOUT and 4 OUT;
+- PARAMETER_ORDINAL_POSITION;
+- the three PARAMETER_SPECIFIC items.
+
+SET DESCRIPTOR sets none of them [§20.5 SR3a]. A parameter left to its
 default value holds no `?` (D979).
 
 #### D978. With `parameter-modes`, a Prepared of a CALL carries its procedure and each `?` with its parameter's mode, tag 20
 
 A Prepared's head lists the input `?`s alone, those an Execute gives
-values for, and its columns the output ones, so a client could not tell
-a `?`'s mode nor match the two lists. A client that asks for
-`parameter-modes` and is granted it is sent, in a Prepared of a CALL of
-an SQL-invoked procedure, tail tag 20 after tag 19: the procedure's
-specific name, then every `?` of the statement in the order written,
-its mode's code, its parameter's ordinal position from 1, and its type.
-A mode of no code of Table 33, a position of 0, or the tag before tag
-19 fails the connection. The head is unchanged, so a client not granted
-it reads what it always read, and the protocol's version stays 1. The
-OUT and INOUT values still come back as the one row of the statement's
-columns, which `Statement::parameters` now matches by mode. The
-client's `parameters` gives the modes told, else the inputs, each IN.
+values for, and its columns the output ones. From those a client could
+not tell a `?`'s mode nor match the two lists.
+
+So a client that asks for `parameter-modes` and is granted it is sent
+tail tag 20 after tag 19, in a Prepared of a CALL of an SQL-invoked
+procedure (`protocol/src/called.rs`). It holds the procedure's specific
+name, then every `?` of the statement in the order written. Each `?`
+has its mode's code, its parameter's ordinal position from 1, and its
+type. A mode of no code of Table 33, a position of 0, or the tag before
+tag 19 fails the connection. The head is the same with or without it,
+so a client not granted it reads the head alone, and the protocol's
+version stays 1. The OUT and INOUT values come back as the one row of
+the statement's columns, which `Statement::parameters` matches by mode.
+The client's `parameters` gives the modes told, else the inputs, each
+IN.
 
 #### D979. A procedure's IN and INOUT parameters take their defaults by DEFAULT, by an argument left out, or by a name not named
 
-A `<parameter default>` of a procedure's IN or INOUT parameter (Features
-T522 and T523) is read, a value expression or NULL, with no host or
-dynamic parameter [ISO/IEC 9075-2:2023 §11.60 SR19], and an OUT
-parameter's is refused [SR16e ii]. The routine descriptor keeps its text
-as written [GR3c vi], logged and checkpointed with the rest, and
-PARAMETERS shows it as PARAMETER_DEFAULT, a last column, as the 2006
-draft's view has none. It is bound as the body is, under the owner of
-the procedure's schema, in a scope of the routine's path and horizon and
-of no parameter, its type one the parameter's takes by store assignment
-[SR16e i]. The tables, columns and routines it names join the body's,
-after the body's SQL-data access is checked, so a drop of one is refused
-without CASCADE [§11.23 SR7d, §11.31 SR7f, §11.62 SR4c ii].
+A `<parameter default>` of a procedure's IN or INOUT parameter
+(Features T522 and T523) is read. It is a value expression or NULL,
+with no host or dynamic parameter [ISO/IEC 9075-2:2023 §11.60 SR19].
+An OUT parameter's default is refused [SR16e ii]. The routine
+descriptor keeps its text as written [GR3c vi], logged and
+checkpointed with the rest. PARAMETERS shows it as PARAMETER_DEFAULT, a
+last column, as the 2006 draft's view has none.
 
-A CALL's candidates are the procedures of the name with at least as many
-parameters as arguments, each parameter past those written, or named by
-none, of a default [§9.18 SR9b, SR9d], and of those of the schema first
-in the path the one of fewest parameters is invoked [SR9e to SR9g]. Such
-a parameter, and one given DEFAULT, takes its default, bound again from
-the kept text as at definition and evaluated in the row of the CALL's
-arguments, so the compiled and the direct paths take it as any argument;
-with no default it is null [GR3b ii]. An INOUT parameter given DEFAULT
-has no target, so its value out goes nowhere [SR9h iii 2]. NULL of an IN
-parameter is the null value, as it is of a procedure written in Rust,
-whose parameters have no default. A function's default stays refused,
-SQLCODE -900 (T525).
+The default is bound as the body is, under the owner of the
+procedure's schema, in a scope of the routine's path and horizon and of
+no parameter. Its type must be one the parameter's takes by store
+assignment [SR16e i]. The tables, columns and routines it names join
+the body's, after the body's SQL-data access is checked. So a drop of
+one is refused without CASCADE [§11.23 SR7d, §11.31 SR7f, §11.62 SR4c
+ii].
+
+A CALL's candidates are the procedures of the name with at least as
+many parameters as arguments. Each parameter past those written, or
+named by none, must have a default [§9.18 SR9b, SR9d]. Of those of the
+schema first in the path, the one of fewest parameters is invoked [SR9e
+to SR9g]. Such a parameter, and one given DEFAULT, takes its default.
+The default is bound again from the kept text as at definition and
+evaluated in the row of the CALL's arguments, so the compiled and the
+direct paths take it as any argument. With no default it is null [GR3b
+ii]. An INOUT parameter given DEFAULT has no target, so its value out
+goes nowhere [SR9h iii 2]. NULL of an IN parameter is the null value,
+as it is of a procedure written in Rust, whose parameters have no
+default. A function's default is refused, SQLCODE -900 (T525).
 
 ### Plans
 
 #### D980. EXPLAIN without ANALYZE shows a data change's plan as EXPLAIN ANALYZE shows it, running nothing
 
-`EXPLAIN` alone now takes INSERT, UPDATE, DELETE and MERGE, searched
-or positioned, read so when INSERT, UPDATE or DELETE, or MERGE followed
-by INTO or WITH, follows EXPLAIN. No query begins with a table named
-EXPLAIN followed by those words, so nothing read before is read
-otherwise. The statement is parsed and bound as running it would bind
-it, and the plan of the rows it reads is made by the planner that runs
-it, then described as EXPLAIN ANALYZE describes it (D622,
+`EXPLAIN` alone takes INSERT, UPDATE, DELETE and MERGE, searched or
+positioned. It reads the statement so when INSERT, UPDATE or DELETE,
+or MERGE followed by INTO or WITH, follows EXPLAIN. No query begins
+with a table named EXPLAIN followed by those words, so no query is read
+otherwise for it.
+
+The statement is parsed and bound as running it would bind it. The
+plan of the rows it reads is made by the planner that runs it, and is
+then described as EXPLAIN ANALYZE describes it (D622,
 `db/explain/unrun.rs`). The text is that of EXPLAIN ANALYZE without
-what ran: a line naming the statement and its table, the plan below
-it, and lines that say what the change would do beside (D983, D984).
+what ran. It is a line naming the statement and its table, the plan
+below it, and lines that say what the change would do beside (D983,
+D984).
 
 A row of values that reads nothing has no plan, as it is evaluated
 (D419), so its INSERT shows the head line alone. A positioned change
-shows its cursor's row in place of a plan, its cursor declared, open
-or not, as preparing it needs it declared. A change an INSTEAD OF
+shows its cursor's row in place of a plan. Its cursor must be declared,
+open or not, as preparing it needs it declared. A change an INSTEAD OF
 trigger takes in place shows the trigger. A program reaches the same
 text by `Session::explain`, its parameters given values as a module's
 procedure gives them. Only the physical stage is shown, as EXPLAIN
@@ -18089,60 +18096,73 @@ ANALYZE shows only it.
 
 #### D981. EXPLAIN of a data change needs the privileges preparing it needs
 
-[ISO/IEC 9075-2:2023 §20.7 GR6] has preparing a statement check its
-Format, Syntax Rules and Access Rules, and nothing more. EXPLAIN of a
-change binds it as preparing binds it, through the same binder, so it
-is refused by the code preparing gives without a privilege its access
-rules need, and shown with them. Its General Rules are not applied, so
-it is shown in a READ ONLY transaction, where the change itself is
-refused, and a trigger's or a referential action's privileges, which
-are their owners', are not looked at.
+Preparing a statement checks its Format, Syntax Rules and Access Rules,
+and nothing more [ISO/IEC 9075-2:2023 §20.7 GR6]. EXPLAIN of a change
+binds it as preparing binds it, through the same binder. So without a
+privilege its access rules need it is refused by the code preparing
+gives, and with them it is shown. Its General Rules are not applied.
+So it is shown in a READ ONLY transaction, where the change itself is
+refused. A trigger's or a referential action's privileges, which are
+their owners', are not looked at.
 
 #### D982. EXPLAIN of a data change reads, locks and writes nothing, so no trigger fires
 
 EXPLAIN of a change takes none of the locks running it takes, of its
-table to be written or of the tables it reads, and runs none of its
+table to be written or of the tables it reads. It runs none of its
 plan, its triggers, its actions or its checks. It opens a transaction
 as EXPLAIN of a query does, which reads no row. So a second session
 writes the rows the change would write while the first's transaction
-is open, waiting for none, the files of the database are byte for byte
-as they were, its rows, indexes and log alike, and no trigger fires.
+is open, waiting for none. The files of the database, its rows,
+indexes and log alike, are byte for byte what they were, and no
+trigger fires.
 
 #### D983. EXPLAIN of a data change names the indexes it maintains, the actions that cascade and the triggers that fire
 
 After the plan, `-- maintains:` names each index of the table whose
-entries the change would write (`db/explain/unrun/effects.rs`): every
-one of an INSERT or a DELETE; of an UPDATE, each whose key reads a
-column it sets or a generated column computed from one, every global
-index over a partition, and every index where a BEFORE row trigger may
-set any column (D875). An index of no column set keeps its entries. A
-`-- cascades:` line names each referential action that writes the rows
-referencing the table [ISO/IEC 9075-2:2023 §15.18]: CASCADE, SET NULL
-or SET DEFAULT of a DELETE, and of an UPDATE of a referenced column.
-The tables they write are followed in turn, each table and event once,
-so the list ends. A `-- trigger:` line names each trigger, but INSTEAD
-OF ones, that a change of the table or of a table the actions write
-would activate [§4.46.2], its column list read as the state change's
-columns, once each, in the order the definitions list them. A NO
-ACTION or RESTRICT rule writes nothing and is not named.
+entries the change would write (`db/explain/unrun/effects.rs`). Those
+are every index of an INSERT or a DELETE. Of an UPDATE they are the
+following:
+
+- each index whose key reads a column it sets, or a generated column
+  computed from one;
+- every global index over a partition;
+- every index, where a BEFORE row trigger may set any column (D875).
+
+An index of no column set keeps its entries.
+
+A `-- cascades:` line names each referential action that writes the
+rows referencing the table [ISO/IEC 9075-2:2023 §15.18]. That is
+CASCADE, SET NULL or SET DEFAULT of a DELETE, and of an UPDATE of a
+referenced column. The tables they write are followed in turn, each
+table and event once, so the list ends. A NO ACTION or RESTRICT rule
+writes nothing and is not named.
+
+A `-- trigger:` line names each trigger, but INSTEAD OF ones, that a
+change of the table or of a table the actions write would activate
+[§4.46.2]. Its column list is read as the state change's columns. Each
+is named once, in the order the definitions list them.
 
 #### D984. EXPLAIN of a data change says whether a point path runs it when prepared or in a procedure
 
 A last line, `-- point path:`, says how a path past the executor's
-operators would run the change. A searched UPDATE or DELETE whose plan
-is one read of a whole unique key runs as that read when its plan is
-kept, by a prepared statement or a procedure's body (D752), unless
-EXECUTOR.POINT_OPERATIONS is OFF, and the line names the index. One
-whose table no trigger or referential action reaches, whose
-constraints its end may check of the row alone, writes that row
-straight when a procedure's body runs compiled (D841), and an INSERT
-of VALUES or of a query specification does too (D901), unless
-EXECUTOR.COMPILED_PROCEDURES is OFF. The judgement is that of the
-compiled program's own, from the statement's shape and its table
-(`routines/program/compiled/change.rs`). A row of values evaluated
-says so (D419). None of these is `none`. A statement run directly
-plans its rows each time, so the line tells what its prepared or
-procedure's form gains.
+operators would run the change.
+
+- A searched UPDATE or DELETE whose plan is one read of a whole unique
+  key runs as that read when its plan is kept, by a prepared statement
+  or a procedure's body (D752). The line names the index. This holds
+  unless EXECUTOR.POINT_OPERATIONS is OFF.
+- A change whose table no trigger or referential action reaches, and
+  whose constraints its end may check of the row alone, writes that row
+  straight when a procedure's body runs compiled (D841). So does an
+  INSERT of VALUES or of a query specification (D901). This holds
+  unless EXECUTOR.COMPILED_PROCEDURES is OFF.
+- A row of values evaluated says so (D419).
+- Any other change shows `none`.
+
+The judgement is the compiled program's own, from the statement's
+shape and its table (`routines/program/compiled/change.rs`). A
+statement run directly plans its rows each time, so the line tells what
+its prepared or procedure's form gains.
 
 ### Statistics views
 
