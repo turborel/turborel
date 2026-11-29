@@ -133,8 +133,10 @@ impl Database {
         Ok((target, archived))
     }
 
-    /// A round of the archiver, as the module says.
+    /// A round of the archiver, as the module says. Rounds take turns, so
+    /// `archive_now` and the job never read the same last archived.
     fn archive_round(&self, asked: &Asked) -> Result<Option<Lsn>> {
+        let _turn = self.backups().rounds.take()?;
         let log = self.snapshot()?.log.clone().ok_or_else(|| api("[EXTENSION] a database kept in files has a log"))?;
         let (target, archived) = self.archive_place(asked, &*log)?;
         if let Some(files) = self.files()? {
