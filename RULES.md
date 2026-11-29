@@ -13395,6 +13395,22 @@ MONITOR, GRANT MONITOR TO a user and REVOKE, and a role of that name
 another user created gives nothing. Any other user sees their own
 connections alone.
 
+The server's three tables of its connections are narrowed as follows.
+
+- CONNECTIONS shows every connection to the owner and to a user who may
+  monitor (`may_monitor`), and to any other user their own connections
+  alone (`server/src/shown.rs`).
+- CONNECTION_ATTRIBUTES shows its rows to the database's owner alone,
+  and to every other user, MONITOR or not, no row
+  (`server/src/shown/attributes.rs`).
+- SERVER shows its one row of counts to the owner alone, and to every
+  other user no row (`server/src/shown.rs`).
+
+A monitor needs what each session runs and waits on, which CONNECTIONS
+gives. A client's attributes are what its program chose to send, and
+the server's counts are of the whole server, so either can carry what a
+monitor need not see, and the owner alone sees them.
+
 #### D521. Statements are tallied by normalized text and user, each session in its own tallies
 
 INFORMATION_SCHEMA.STATEMENT_STATISTICS shows each statement run since
@@ -15671,7 +15687,7 @@ published since it last was (`server/src/native/seen.rs`,
 shares, set with no lock. The session's settings told in Status are read
 from its own snapshot (D780).
 
-#### D795. A transaction's end writes the shared collection state only when it changes, and what every transaction reads never shares a line with what every one writes
+#### D795. A transaction's end writes the shared collection state only when it changes, what every transaction reads never shares a line with what every one writes, and the checkpoint's gate has a stripe a thread
 
 A writing transaction's end deals with the database's set of tables
 awaiting collection, the table's last change instant, the table's
