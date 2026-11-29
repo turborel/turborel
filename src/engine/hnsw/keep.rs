@@ -1,7 +1,7 @@
 //! \[DESIGN\] Keeping an HNSW index. This writes its image (`save`), loads
 //! it in bulk, maintains it, and frees its pages when it is dropped.
 //! Maintenance follows the vector design document's §10.6 and R10.10.
-//! Tombstones are repaired and dropped once they reach a fifth of the
+//! Tombstones are repaired and dropped once they exceed a fifth of the
 //! nodes. A quantizer is trained once enough rows are in. A long change
 //! log is folded into a new image.
 
@@ -19,8 +19,13 @@ use crate::error::{Code, Result, SqlError};
 use crate::memory::Reservation;
 use crate::sync::{lock, read, write};
 
-/// \[DESIGN\] Tombstones are dropped at one node in five (R10.10's 20%).
+/// \[DESIGN\] Tombstones are dropped past one node in five (R10.10's 20%).
 const DEAD_SHARE: usize = 5;
+/// Whether `graph`'s tombstones exceed R10.10's 20% of its nodes.
+fn tombstones_due(graph: &Graph) -> bool {
+    graph.dead > 0 && graph.dead.saturating_mul(DEAD_SHARE) > graph.len()
+}
+
 /// \[DESIGN\] The fewest log records past which maintenance writes a new
 /// image, so a small index does not write one a change.
 const LOG_LEAST: u64 = 4_096;
@@ -185,14 +190,14 @@ impl Hnsw {
         Ok(())
     }
 
-    /// Whether maintenance is due. It is due for tombstones at a fifth of
+    /// Whether maintenance is due. It is due for tombstones past a fifth of
     /// the nodes, for a quantizer to train, or for a long log.
     pub fn maintenance_due(&self) -> bool {
         let inner = &*self.inner;
         let Ok(graph) = read(&inner.graph) else { return false };
         let records = lock(&inner.log).map_or(0, |log| log.1);
         let nodes = u64::try_from(graph.len()).unwrap_or(u64::MAX);
-        let dead = graph.dead > 0 && graph.dead.saturating_mul(DEAD_SHARE) >= graph.len();
+        let dead = tombstones_due(&graph);
         let untrained = inner.quantizer.is_some() && graph.code_bytes().is_none() && graph.live >= inner.train_rows;
         dead || untrained || records > LOG_LEAST.max(nodes.checked_div(LOG_SHARE).unwrap_or(0))
     }
@@ -216,7 +221,7 @@ impl Hnsw {
                 self.train(&mut copy, &flat)?;
                 changed = true;
             }
-            if copy.dead > 0 && copy.dead.saturating_mul(DEAD_SHARE) >= copy.len() {
+            if tombstones_due(&copy) {
                 let mut s = inner.scratch.take();
                 copy.repair(&inner.metric, &inner.build(), &mut s);
                 inner.scratch.give(s);
@@ -246,7 +251,7 @@ impl Hnsw {
         let inner = &*self.inner;
         let graph = read(&inner.graph)?;
         let untrained = inner.quantizer.is_some() && graph.code_bytes().is_none() && graph.live >= inner.train_rows;
-        let dead = graph.dead > 0 && graph.dead.saturating_mul(DEAD_SHARE) >= graph.len();
+        let dead = tombstones_due(&graph);
         if !(untrained || dead) {
             return Ok(None);
         }

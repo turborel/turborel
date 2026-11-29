@@ -2,8 +2,8 @@
 //! consolidation (Singh et al., 2021, Algorithm 4), and the training of
 //! the codes of an index made by inserts.
 //!
-//! Consolidation is due once the dead nodes reach
-//! `Tuning::consolidate_percent` of the nodes. A dead node is tombstoned,
+//! Consolidation is due once the dead nodes exceed
+//! `Tuning::consolidate_percent` of the nodes (R10.10). A dead node is tombstoned,
 //! or unfinished by a failed insert. Each dead node D is first marked as
 //! being freed and taken out of the row map, so no insert brings it back.
 //! Then each live p with an edge into D gets RobustPrune(p, (N_out(p) \ D)
@@ -41,7 +41,7 @@ impl DiskAnn {
     fn consolidation_due(&self) -> bool {
         let (live, dead) = (self.inner.live.load(Ordering::Acquire), self.inner.dead.load(Ordering::Acquire));
         let percent = self.tuning().map_or(0, |t| u64::from(t.consolidate_percent));
-        dead > 0 && dead.saturating_mul(PERCENT) >= live.saturating_add(dead).saturating_mul(percent)
+        dead > 0 && dead.saturating_mul(PERCENT) > live.saturating_add(dead).saturating_mul(percent)
     }
 
     fn training_due(&self) -> bool {

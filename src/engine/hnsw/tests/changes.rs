@@ -217,3 +217,20 @@ fn hnsw_nodes_keep_the_norms_searches_read() {
     }
     assert_ne!(graph.norm(0).to_bits(), squared_norm(&vectors[0]).to_bits());
 }
+
+/// Verifies: [EXTENSION] (R10.10) Maintenance is due once the tombstones
+/// exceed 20% of the nodes, not when they reach it. Two of ten leave it
+/// not due, and three make it due. This is a regression test. Before the
+/// fix, two of ten made it due.
+#[test]
+fn hnsw_maintenance_is_due_past_a_fifth_dead() {
+    let dims = 4;
+    let flat = clustered(10, dims, 2, 3);
+    let (hnsw, _budget) = built(&flat, dims, None);
+    for (i, v) in flat.chunks_exact(dims).enumerate().take(2) {
+        hnsw.remove(v, row(i)).unwrap();
+    }
+    assert!(!hnsw.maintenance_due());
+    hnsw.remove(&flat[2 * dims..3 * dims], row(2)).unwrap();
+    assert!(hnsw.maintenance_due());
+}

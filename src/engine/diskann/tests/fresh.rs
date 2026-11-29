@@ -59,9 +59,10 @@ fn entries_are_counted_and_tombstones_come_back() {
 }
 
 /// Verifies: [EXTENSION] (FreshDiskANN Algorithm 4) Tombstoned rows are
-/// never returned. Once a fifth of the nodes are dead, consolidation is
-/// due. It frees them all and repairs the edges into them, so recall over
-/// the rest stays at 95%. New inserts reuse the freed slots.
+/// never returned. Once more than a fifth of the nodes are dead,
+/// consolidation is due. It frees them all and repairs the edges into
+/// them, so recall over the rest stays at 95%. New inserts reuse the freed
+/// slots.
 #[test]
 fn consolidation_frees_tombstones_and_keeps_recall() {
     let (points, queries) = dataset(1500, 60, (16, 15), 4);
@@ -243,4 +244,23 @@ fn an_entry_past_an_empty_probe_is_found() {
     assert_eq!(index.rows(&a).unwrap(), [7]);
     index.remove(&a, 7).unwrap();
     assert_eq!(index.rows(&a).unwrap(), Vec::<u64>::new());
+}
+
+/// Verifies: [EXTENSION] (R10.10) Consolidation is due once the dead nodes
+/// exceed 20% of the nodes, not when they reach it. Two dead of ten leave
+/// it not due, and three make it due. This is a regression test. Before
+/// the fix, two of ten made it due.
+#[test]
+fn consolidation_is_due_past_a_fifth_dead() {
+    let index = empty(4, 8, false);
+    let points: Vec<[f32; 4]> = (0..10_u8).map(|i| [f32::from(i), 0.0, 1.0, 2.0]).collect();
+    for (row, p) in (0_u64..).zip(&points) {
+        index.insert(p, row).unwrap();
+    }
+    for (row, p) in (0_u64..2).zip(&points) {
+        index.remove(p, row).unwrap();
+    }
+    assert!(!index.maintenance_due());
+    index.remove(&points[2], 2).unwrap();
+    assert!(index.maintenance_due());
 }

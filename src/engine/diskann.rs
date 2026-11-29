@@ -229,7 +229,8 @@ pub mod defaults {
     pub const CLUSTERS: u32 = 40;
     /// ℓ [§3.1].
     pub const COPIES: u32 = 2;
-    /// FreshDiskANN consolidates once a fifth of the nodes are dead.
+    /// Consolidation is due once more than a fifth of the nodes are dead
+    /// (R10.10).
     pub const CONSOLIDATE_PERCENT: u32 = 20;
     /// Nodes before an index built by inserts trains its codes. That is
     /// enough for 256 centroids of each subspace to see several points

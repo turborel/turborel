@@ -19,7 +19,7 @@
 //! meanwhile holds the old image or the new, never part of one.
 //!
 //! Writers take the graph exclusively, and readers share it. Removes leave
-//! tombstones. Maintenance repairs and drops them once they reach a fifth
+//! tombstones. Maintenance repairs and drops them once they exceed a fifth
 //! of the nodes (R10.10). A quantizer, if named, is trained once enough
 //! rows are in. The nodes then keep codes, decoded as they are measured.
 
