@@ -162,7 +162,6 @@ impl Snapshot {
         schemas.sort();
         let users = st.users.entries().map(|(n, v)| (n.clone(), v.clone())).collect();
         let assertions = st.catalog.assertions().into_iter().cloned().collect();
-        let sequences: Vec<SequenceDesc> = st.catalog.sequences().into_iter().cloned().collect();
         let (epochs, counters) = settled_counters(st)?;
         Ok(Snapshot {
             schemas,
@@ -174,7 +173,7 @@ impl Snapshot {
             views,
             indexes,
             privileges,
-            sequences,
+            sequences: st.catalog.sequences().into_iter().cloned().collect(),
             user_types: st.catalog.user_types().into_iter().cloned().collect(),
             settings: st.settings.database_values(),
             users,
