@@ -95,11 +95,15 @@ fn present(name: &str, dir: &Path, written: &str) -> Result<Option<Present>, Str
     Ok(Some(Present { name: name.to_owned(), version, dir: dir.to_path_buf(), manifest, how: installed_how(dir) }))
 }
 
-/// What the package in `dir` declares of its license. It is none if its
-/// manifest cannot be read.
-pub(super) fn license_of(dir: &Path) -> License {
-    let text = std::fs::read_to_string(dir.join(MANIFEST_FILE)).unwrap_or_default();
-    Manifest::parse(&text).map(|m| License::of(&m)).unwrap_or_default()
+/// What the package in `dir` declares of its license.
+///
+/// # Errors
+///
+/// Its manifest cannot be read, or is malformed.
+pub(super) fn license_of(dir: &Path) -> Result<License, String> {
+    let file = dir.join(MANIFEST_FILE);
+    let text = std::fs::read_to_string(&file).map_err(|e| format!("cannot read {}: {e}", file.display()))?;
+    Manifest::parse(&text).map(|m| License::of(&m)).map_err(|e| format!("{}: {e}", dir.display()))
 }
 
 /// The package `name` of `version` installed, if it is.

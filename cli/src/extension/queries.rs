@@ -99,7 +99,7 @@ pub(super) fn info(cx: &Context, typed: &str, out: &mut dyn Write) -> Result<(),
         let requires = if requires.is_empty() { "nothing".to_owned() } else { requires.join(", ") };
         let signer = verify_installed(&p.dir, &Crypto, &cx.trust).map_err(|e| e.to_string())?;
         let signer = signer.as_deref().unwrap_or("no key trusted");
-        let license = installed::license_of(&p.dir).told();
+        let license = installed::license_of(&p.dir)?.told();
         say(out, &format!("  {} installed {how}, requires {requires}, signed by {signer}, {license}", p.version))?;
     }
     Ok(())

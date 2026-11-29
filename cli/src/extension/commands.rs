@@ -122,7 +122,7 @@ fn take(
             (dir, *digest)
         }
         Origin::Installed(dir) => {
-            let digest = locked.map_or_else(|| digest_of_installed(dir), |l| l.digest);
+            let digest = locked.map_or_else(|| digest_of_installed(dir), |l| Ok(l.digest))?;
             (dir.clone(), digest)
         }
     };
@@ -130,7 +130,7 @@ fn take(
     if how == Installed::Explicit || locked.is_none_or(|l| l.wanted.is_none()) {
         mark(&dir, how).map_err(|e| e.to_string())?;
     }
-    let license = license_of(&dir);
+    let license = license_of(&dir)?;
     Ok(Locked {
         name: c.name.clone(),
         version: c.version.clone(),
@@ -142,9 +142,25 @@ fn take(
 }
 
 /// What stands for the digest of a package installed with no file given.
-/// It is the digest of its digests file, which names every file's.
-fn digest_of_installed(dir: &Path) -> [u8; 32] {
-    Crypto.sha256(&std::fs::read(dir.join(DIGESTS_FILE)).unwrap_or_default())
+/// It is the digest of its digests file, which names every file's. A
+/// package put in place by hand has none, as `verify_installed` takes it,
+/// and stands for the digest of nothing.
+///
+/// # Errors
+///
+/// Its digests file is there and cannot be read.
+fn digest_of_installed(dir: &Path) -> Result<[u8; 32], String> {
+    let file = dir.join(DIGESTS_FILE);
+    match std::fs::read(&file) {
+        Ok(bytes) => Ok(Crypto.sha256(&bytes)),
+        Err(e) => {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                Ok(Crypto.sha256(&[]))
+            } else {
+                Err(format!("cannot read {}: {e}", file.display()))
+            }
+        }
+    }
 }
 
 /// Installs exactly what `lock` names. Each package installed already is
