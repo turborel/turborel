@@ -1,6 +1,6 @@
 //! \[DESIGN\] Which versions own a table's large objects, and when each is
 //! freed (RULES.md D79). Every object belongs to one row, and the versions
-//! that name it are one run of that row's history, unbroken: a version
+//! that name it are one run of that row's history, unbroken. A version
 //! names an object only if it made it or the version it replaces names it
 //! too. So a value of another row, an older version, a variable or another
 //! table is copied into objects of its own as it is written (`keep_lobs`),
@@ -10,7 +10,7 @@
 //! What a change drops, the objects the version it replaced names and the
 //! new one does not, is found as it is written and kept with the change.
 //! At commit it is garbage with the version it was dropped from, freed once
-//! no snapshot reads that version (`mvcc/gc.rs`); a change undone frees
+//! no snapshot reads that version (`mvcc/gc.rs`). A change undone frees
 //! what its version named and the one put back does not. Each object a
 //! transaction makes is one of its changes, so a rollback frees it, and one
 //! no version it wrote names, made for an attempt that then failed, is
@@ -48,7 +48,7 @@ impl RowTable {
     }
 
     /// Of row `id`'s version of record `old` replaced by one of record
-    /// `new`, or by a deletion: the objects `old` names and `new` does not,
+    /// `new`, or by a deletion, the objects `old` names and `new` does not,
     /// and those `new` names and `old` does not.
     pub(in crate::engine::rows) fn owned_change(&self, id: RowId, old: &[u8], new: Option<&[u8]>) -> Result<(Vec<u64>, Vec<u64>)> {
         if self.lobs.columns().is_empty() {
@@ -68,10 +68,10 @@ impl RowTable {
         }
     }
 
-    /// Makes each large object of `row` one this table keeps for it: one
-    /// short enough is held in the record, one the version it replaces,
-    /// the newest of row `replacing`, names is shared, and any other is
-    /// copied into objects made for it, `log` given each to keep and log.
+    /// Makes each large object of `row` one this table keeps for it. One
+    /// short enough is held in the record. One the version it replaces, the
+    /// newest of row `replacing`, names is shared. Any other is copied into
+    /// objects made for it, and `log` is given each to keep and log.
     pub(in crate::engine::rows) fn keep_lobs(&self, tx: TxId, replacing: Option<RowId>, row: &mut Row, log: LobLog<'_>) -> Result<()> {
         if self.lobs.columns().is_empty() {
             return Ok(());
@@ -110,7 +110,7 @@ impl RowTable {
     }
 
     /// Copies `lob` into objects of this table, a chunk at a time, each
-    /// given to `log` to keep and log: a value reading them.
+    /// given to `log` to keep and log. Returns a value reading them.
     fn write_lob(&self, tx: TxId, lob: &Lob, log: LobLog<'_>) -> Result<Lob> {
         if self.lobs.make_tree()? {
             self.write_meta()?;
@@ -148,8 +148,8 @@ impl RowTable {
         Ok(self.lobs.stored(kind, directory, (lob.octets(), lob.chars())))
     }
 
-    /// A new object of `body`, made by `tx`, kept and logged by `log`: its
-    /// id.
+    /// A new object of `body`, made by `tx`, kept and logged by `log`.
+    /// Returns its id.
     fn new_object(&self, tx: TxId, body: &[u8], log: LobLog<'_>) -> Result<u64> {
         let id = self.next_id()?;
         log(id, body, &mut || self.lobs.put(id, body))?;
@@ -160,7 +160,7 @@ impl RowTable {
     }
 
     /// Of a version written by `tx` that names the objects `added` the one
-    /// it replaces does not: refused unless `tx` made each, so no two
+    /// it replaces does not. It is refused unless `tx` made each, so no two
     /// rows' versions share one.
     pub(in crate::engine::rows) fn owns(&self, tx: TxId, added: &[u64]) -> Result<()> {
         if added.is_empty() || tx == NO_TRANSACTION {
@@ -173,7 +173,7 @@ impl RowTable {
     }
 
     /// Keeps object `id` of `body`, read from the log as recovery replays
-    /// it, if it is not kept: ids given from now on are past it.
+    /// it, if it is not kept. Ids given from now on are past it.
     pub(in crate::engine::rows) fn apply_object(&self, id: u64, body: &[u8]) -> Result<()> {
         self.reserve_past(id)?;
         self.next.fetch_max(id.saturating_add(1), std::sync::atomic::Ordering::SeqCst);
@@ -187,11 +187,11 @@ impl RowTable {
     }
 
     /// Frees the objects recovery may have left that no row's newest
-    /// version names: those it made from the log, those named by versions
-    /// it replaced, and those awaiting collection at the checkpoint it
-    /// began from. Each is looked for in the newest versions of the rows
-    /// it touched, as no other's names one, a directory naming its
-    /// segments.
+    /// version names. Those are the objects it made from the log, those
+    /// named by versions it replaced, and those awaiting collection at the
+    /// checkpoint it began from. Each is looked for in the newest versions
+    /// of the rows it touched, as no other's names one. A directory names
+    /// its segments.
     pub(in crate::engine::rows) fn sweep_objects(&self) -> Result<()> {
         let (candidates, touched) = self.lobs.take_candidates();
         if candidates.is_empty() {
@@ -207,7 +207,7 @@ impl RowTable {
     }
 
     /// Adds to `named` the objects row `id`'s newest version names, its
-    /// directories and their segments; none if it is deleted or gone.
+    /// directories and their segments. None if it is deleted or gone.
     fn named_by(&self, id: RowId, named: &mut crate::hash::xxhash::Xxh3Set<u64>) -> Result<()> {
         let Some(newest) = self.tree.get(&key(id))? else { return Ok(()) };
         let version = Version::parse(&newest)?;

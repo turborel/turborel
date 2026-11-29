@@ -1,22 +1,23 @@
-//! \[DESIGN\] The large objects of a row-store table (RULES.md D31, D79): a
-//! space of objects that never change once made, each named by an id the
-//! table gives as it gives row ids (`rows/ids.rs`), so no two share one and
-//! none is given twice, and found by a B-link tree of its own, id to page
-//! (`engine/tree.rs`), made with the table's first object. The log names an
-//! object by its id, never by its page, which a crash may give again.
+//! \[DESIGN\] The large objects of a row-store table (RULES.md D31, D79).
+//! They are a space of objects that never change once made. Each is named
+//! by an id the table gives as it gives row ids (`rows/ids.rs`), so no two
+//! share one and none is given twice. Each is found by a B-link tree of its
+//! own, id to page (`engine/tree.rs`), made with the table's first object.
+//! The log names an object by its id, never by its page, which a crash may
+//! give again.
 //!
-//! * A **segment** holds at most a chunk of a value's octets
-//!   (`value::lob::CHUNK_OCTETS`), a character large object's cut at a
-//!   character's boundary, in one page.
-//! * A **directory** holds a value's kind and its segments' ids and sizes,
-//!   in order: the value's id is its directory's.
+//! * A segment holds at most a chunk of a value's octets
+//!   (`value::lob::CHUNK_OCTETS`), in one page. A character large object's
+//!   chunk is cut at a character's boundary.
+//! * A directory holds a value's kind and its segments' ids and sizes, in
+//!   order. The value's id is its directory's.
 //! * Each object's page begins with its id, checked on every read, and its
-//!   body is sealed as the table's records are (`rows/sealing.rs`), so a
-//!   page freed and given to another object is refused, never read as this
+//!   body is sealed as the table's records are (`rows/sealing.rs`). A page
+//!   freed and given to another object is so refused, never read as this
 //!   one.
 //!
 //! Objects pass through the buffer pool, never kept in a frame
-//! (`disk/buffer/pool/passing.rs`): a frame is charged one page, and a
+//! (`disk/buffer/pool/passing.rs`), as a frame is charged one page and a
 //! chunk is many.
 //!
 //! A record names a value by its directory's id, octets and characters
@@ -35,7 +36,7 @@
 //! one is freed, is `rows/lobs/owned.rs`'s.
 
 mod owned;
-// Unit tests: objects kept, shared, copied and freed (RULES.md R-TEST-1).
+// Unit tests of objects kept, shared, copied and freed (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;
 
@@ -54,7 +55,7 @@ use crate::error::{Code, Result, SqlError};
 use crate::value::DataType;
 use crate::value::lob::{Chunk, Directory, Kept, Lob, LobKind, LobSource, Part};
 
-/// Bytes of an object's page before its body: its id.
+/// Bytes of an object's page before its body, which hold its id.
 const HEAD: usize = 8;
 /// The first octet of a segment's body.
 const SEGMENT: u8 = 0;
@@ -64,7 +65,7 @@ const DIRECTORY: u8 = 1;
 const ENTRY: usize = 16;
 
 /// \[DESIGN\] The longest large object a record holds itself, not as
-/// objects of its own (RULES.md D79): one longer, or one not held in
+/// objects of its own (RULES.md D79). One longer, or one not held in
 /// memory, is kept as objects.
 pub(super) const IN_RECORD_OCTETS: u64 = 4096;
 
@@ -75,7 +76,7 @@ static SPACES: AtomicU64 = AtomicU64::new(1);
 pub(super) struct LobSpace {
     pool: Arc<BufferPool>,
     file: FileId,
-    /// Its tree, once made: by the table's first object, or as it opens.
+    /// Its tree, once made by the table's first object, or as it opens.
     tree: OnceLock<BLinkTree>,
     /// Held while the tree is made.
     making: Mutex<()>,
@@ -84,7 +85,7 @@ pub(super) struct LobSpace {
     tag: u64,
     /// The table's columns of large objects, and their kinds.
     columns: Vec<(usize, LobKind)>,
-    /// Set when the table is dropped: its objects are freed when the last
+    /// Set when the table is dropped. Its objects are freed when the last
     /// value reading them goes.
     discarded: AtomicBool,
     /// What recovery may free (`owned.rs`).
@@ -139,8 +140,8 @@ impl LobSpace {
         self.discarded.store(true, Ordering::Release);
     }
 
-    /// Makes its tree if it has none: whether it made it, so the table's
-    /// meta page is written to name it.
+    /// Makes its tree if it has none, and returns whether it made it, so
+    /// the table's meta page is written to name it.
     pub(super) fn make_tree(&self) -> Result<bool> {
         if self.tree.get().is_some() {
             return Ok(false);
@@ -159,7 +160,7 @@ impl LobSpace {
         self.tree.get().ok_or_else(|| corrupt("a large object is named where the table keeps none"))
     }
 
-    /// Keeps `body` as object `id`, if no object of that id is kept: the
+    /// Keeps `body` as object `id`, if no object of that id is kept. The
     /// log's record of it may be read again (`rows/recovery.rs`).
     pub(super) fn put(&self, id: u64, body: &[u8]) -> Result<()> {
         let mut stored = Vec::with_capacity(HEAD.saturating_add(body.len()).saturating_add(self.sealing.overhead()));
@@ -181,7 +182,7 @@ impl LobSpace {
     /// # Errors
     ///
     /// SQLCODE -301, SQLSTATE 0F001, if there is none, as one freed by a
-    /// transaction's rollback has none; SQLCODE -916 if its page is not
+    /// transaction's rollback has none. SQLCODE -916 if its page is not
     /// its own.
     fn get(&self, id: u64) -> Result<Vec<u8>> {
         let Some(entry) = self.tree()?.get(&key(id))? else { return Err(gone(id)) };
@@ -194,9 +195,10 @@ impl LobSpace {
         Ok(self.sealing.plain_value(id, content.get(HEAD..).unwrap_or_default())?.into_owned())
     }
 
-    /// Frees object `id`, a directory's segments first, if it is kept: a
+    /// Frees object `id`, a directory's segments first, if it is kept. A
     /// free again finds nothing, so it may be asked for more than once.
-    /// One that cannot be freed is left: what freed it never fails for it.
+    /// One that cannot be freed is left, so what freed it never fails for
+    /// it.
     pub(super) fn free(&self, id: u64) {
         let Some(tree) = self.tree.get() else { return };
         if let Ok(body) = self.get(id)
@@ -282,9 +284,9 @@ impl Drop for LobSpace {
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §4.37.5] SQLSTATE 0F001: a large object no
-/// longer kept, read as a locator is once invalid, by a value read in a
-/// transaction that has ended, or of a transaction rolled back since.
+/// [ISO/IEC 9075-2:2023 §4.37.5] SQLSTATE 0F001, a large object no
+/// longer kept. It is read as a locator is once invalid, by a value read in
+/// a transaction that has ended, or of a transaction rolled back since.
 fn gone(id: u64) -> SqlError {
     SqlError::new(
         Code::Data,

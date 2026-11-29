@@ -1,9 +1,10 @@
-//! Unit tests of a table's large objects (RULES.md D79, R-TEST-1): kept
-//! in chunks and read back; shared by the versions of one row, copied for
-//! another; what a change drops freed once collected, what a rollback
-//! undoes freed at once, what a failed attempt made freed at commit; the
-//! pages of a dropped table's objects freed with it; and recovery's
-//! objects kept as the log has them, the unnamed swept.
+//! Unit tests of a table's large objects (RULES.md D79, R-TEST-1). Objects
+//! are kept in chunks and read back. They are shared by the versions of one
+//! row, and copied for another. What a change drops is freed once
+//! collected, what a rollback undoes is freed at once, and what a failed
+//! attempt made is freed at commit. The pages of a dropped table's objects
+//! are freed with it. Recovery's objects are kept as the log has them, and
+//! the unnamed are swept.
 
 use std::sync::Arc;
 
@@ -70,11 +71,11 @@ fn text(table: &RowTable, tx: u64, id: u64) -> String {
     String::from_utf8(l.reader().read(0, l.octets()).unwrap()).unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D79: a long value is kept as a directory
-/// and a chunk's segments, each logged once, read back whole; a short
-/// one is held in the record and makes no object; a version writing back
+/// Verifies: [DESIGN] RULES.md D79. A long value is kept as a directory
+/// and a chunk's segments, each logged once, and read back whole. A short
+/// one is held in the record and makes no object. A version writing back
 /// the value it replaces shares its objects, and one taking another row's
-/// copies it; a change dropping a value frees its objects once the commit
+/// copies it. A change dropping a value frees its objects once the commit
 /// is collected, not before, while a reader of the older version may read
 /// them.
 #[test]
@@ -119,10 +120,10 @@ fn versions_of_a_row_share_its_objects_and_free_what_they_drop() {
     assert_eq!(text(&table, NO_TRANSACTION, other), first);
 }
 
-/// Verifies: [DESIGN] RULES.md D79: a rollback frees the objects its
-/// transaction made, of rows it wrote or of none; a commit frees those it made for no
-/// version it wrote, as for an attempt that failed; a version naming an
-/// object of another row is refused (SQLCODE -910).
+/// Verifies: [DESIGN] RULES.md D79. A rollback frees the objects its
+/// transaction made, of rows it wrote or of none. A commit frees those it
+/// made for no version it wrote, as for an attempt that failed. A version
+/// naming an object of another row is refused (SQLCODE -910).
 #[test]
 fn undone_and_unwritten_objects_are_freed() {
     let (table, _) = table();
@@ -146,10 +147,10 @@ fn undone_and_unwritten_objects_are_freed() {
     assert_eq!(text(&table, NO_TRANSACTION, id), long(300_000, 'c'));
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D79: recovery keeps each object the
-/// log holds once, however often it is read; and its sweep frees those no
+/// Verifies: [DESIGN] RULES.md D25, D79. Recovery keeps each object the
+/// log holds once, however often it is read. Its sweep frees those no
 /// row's newest version names, of a transaction that never committed or a
-/// version replaced, keeping those named.
+/// version replaced, and keeps those named.
 #[test]
 fn recovery_keeps_logged_objects_and_sweeps_the_unnamed() {
     let (table, _) = table();
@@ -180,7 +181,7 @@ fn recovery_keeps_logged_objects_and_sweeps_the_unnamed() {
     assert_eq!(text(&table, NO_TRANSACTION, 7), long(300_000, 'e'));
 }
 
-/// Verifies: [DESIGN] RULES.md D79: a dropped table's objects are freed
+/// Verifies: [DESIGN] RULES.md D79. A dropped table's objects are freed
 /// when the last value reading them goes, not before.
 #[test]
 fn a_dropped_tables_objects_go_with_the_last_reader() {
@@ -203,9 +204,10 @@ fn a_dropped_tables_objects_go_with_the_last_reader() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §4.2.3] [DESIGN] RULES.md D79,
-/// D106: an XML value held as its sequence is kept as its stored form: a
-/// long one as the table's objects, each chunk logged once, read back the
-/// same value; a short one in its record, making no object.
+/// D106. An XML value held as its sequence is kept as its stored form. A
+/// long one is kept as the table's objects, each chunk logged once, and
+/// reads back the same value. A short one is kept in its record and makes
+/// no object.
 #[test]
 fn xml_values_are_kept_as_large_objects() {
     use crate::value::xml::{XmlType, XmlValue};
