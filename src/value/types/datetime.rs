@@ -329,7 +329,12 @@ impl SqlType for Chronon {
     }
 
     fn value(&self, r: &mut Reader<'_>) -> Result<Value> {
-        let (zoned, precision) = (r.u8()? == 1, r.u8()?);
+        let zoned = match r.u8()? {
+            0 => false,
+            1 => true,
+            other => return Err(r.corrupt(&format!("a datetime's time zone flag is {other}, not 0 or 1"))),
+        };
+        let precision = r.u8()?;
         let zone = u16::try_from(r.u32()?).map_err(|_| r.corrupt("a time zone displacement is out of range"))?.cast_signed();
         let utc = i64::from_be_bytes(r.u64()?.to_be_bytes());
         Ok(Value::Datetime(Datetime { moment: self.moment, utc, zone, zoned, precision }))

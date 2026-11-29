@@ -151,6 +151,26 @@ fn floor_units(d: &Decimal, scale: u32) -> i128 {
     pow10(d.scale.saturating_sub(scale)).map_or(if d.units < 0 { -1 } else { 0 }, |f| d.units.div_euclid(f))
 }
 
+/// The units of `x` at `scale` rounded down, clamped to 128 bits, and
+/// whether they are `x`'s own. Rust writes `x` at `scale` digits after the
+/// point correctly rounded from its exact value, so the floor is the
+/// nearest or the one below it, as comparing them by value tells. None of
+/// NaN, which is no number.
+fn floor_of_approximate(x: f64, scale: u32) -> Option<(i128, bool)> {
+    if x.is_nan() {
+        return None;
+    }
+    let places = usize::try_from(scale).ok()?;
+    let digits: String = format!("{x:.places$}").chars().filter(char::is_ascii_digit).collect();
+    let Ok(magnitude) = digits.parse::<i128>() else { return Some((if x < 0.0_f64 { i128::MIN } else { i128::MAX }, false)) };
+    let nearest = if x < 0.0_f64 { magnitude.saturating_neg() } else { magnitude };
+    Some(match compare_numbers(&Value::Exact(Decimal::new(nearest, scale)), &Value::Approx(x))? {
+        Ordering::Equal => (nearest, true),
+        Ordering::Less => (nearest, false),
+        Ordering::Greater => (nearest.saturating_sub(1), false),
+    })
+}
+
 /// `units` within 64 bits, clamped.
 fn narrowed(units: i128) -> i64 {
     i64::try_from(units).unwrap_or(if units < 0 { i64::MIN } else { i64::MAX })
@@ -372,14 +392,32 @@ impl SqlType for Exact {
         Ok(Value::Exact(Decimal::new(i128::from(units), scale)))
     }
 
-    /// Rounded down at the column's scale, within the bits it is kept in.
+    /// Rounded down at the column's scale, within the bits it is kept in,
+    /// an approximate number from its exact binary value.
     fn anchor(&self, v: &Value, t: &DataType) -> Option<(Value, bool)> {
-        let Value::Exact(d) = v else { return None };
         let scale = shape(t).1;
-        let floor = floor_units(d, scale);
+        let (floor, whole) = match v {
+            Value::Exact(d) => (floor_units(d, scale), wide_units_at(d, scale).is_ok()),
+            Value::Approx(x) => floor_of_approximate(*x, scale)?,
+            Value::Null
+            | Value::Char(_)
+            | Value::DecFloat(_)
+            | Value::Binary(_)
+            | Value::Lob(_)
+            | Value::Bool(_)
+            | Value::Datetime(_)
+            | Value::Interval(_)
+            | Value::Array(_)
+            | Value::Multiset(_)
+            | Value::Structured(_)
+            | Value::Reference(_)
+            | Value::Row(_)
+            | Value::Json(_)
+            | Value::Extension(_)
+            | Value::Xml(_) => return None,
+        };
         let units = if wide(t) { floor } else { i128::from(narrowed(floor)) };
-        let exact = wide_units_at(d, scale).ok() == Some(units);
-        Some((Value::Exact(Decimal::new(units, scale)), exact))
+        Some((Value::Exact(Decimal::new(units, scale)), whole && units == floor))
     }
 }
 

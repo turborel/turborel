@@ -445,3 +445,20 @@ fn numbers_compare_with_decfloat_either_way() {
         assert!(decfloat.comparable(&number), "{decfloat} with {number}");
     }
 }
+
+/// Verifies: [ISO/IEC 9075-2:2023 §6.13 GR5d, GR6c, §10.9 GR3b] CAST to a
+/// multiset type takes a multiset or an array of as many elements as a
+/// multiset holds, and refuses one of more (SQLSTATE 2200Q). A regression
+/// test: a value of more, read back or of a plug-in, was cast whole.
+#[test]
+fn a_multiset_cast_keeps_its_cardinality_limit() {
+    let t = DataType::multiset(DataType::Boolean);
+    let most = usize::try_from(MAX_MULTISET_CARDINALITY).unwrap();
+    let of = |n: usize| -> Arc<[Value]> { vec![Value::Bool(true); n].into() };
+    assert!(MULTISET.cast(Value::Multiset(of(most)), &t).is_ok());
+    assert!(MULTISET.cast(Value::Array(of(most)), &t).is_ok());
+    let over = most.checked_add(1).unwrap();
+    for v in [Value::Multiset(of(over)), Value::Array(of(over))] {
+        assert_eq!(MULTISET.cast(v, &t).unwrap_err().sqlstate().as_str(), "2200Q");
+    }
+}

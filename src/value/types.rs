@@ -54,6 +54,7 @@ pub use boolean::{BOOLEAN, BOOLEAN_NAME, Boolean};
 pub use character::{CHARACTER, Character};
 pub use datetime::{Chronon, DATE, TIME, TIME_ZONED, TIMESTAMP, TIMESTAMP_ZONED};
 pub(crate) use decfloat::arith as decfloat_arith;
+pub(crate) use decfloat::compare_decfloat_exact;
 pub use decfloat::{DECFLOAT, DECFLOAT_NAME, DecFloatKind};
 pub use descriptor::{Descriptor, XmlSchemaNamed};
 pub use distinct::{DISTINCT, DistinctKind, DistinctType, USER_DEFINED_NAME};

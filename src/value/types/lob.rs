@@ -67,12 +67,11 @@ fn length_of(t: &DataType) -> (u64, CharUnits) {
 /// character string's text, or a binary string's octets, is held inline.
 pub(crate) fn as_lob(v: &Value, kind: LobKind) -> Option<Lob> {
     match (v, kind) {
-        (Value::Lob(l), _) if l.kind() == kind => Some(l.clone()),
+        (Value::Lob(l), _) => (l.kind() == kind).then(|| l.clone()),
         (Value::Char(s), LobKind::Character) => Some(Lob::of_text(s)),
         (Value::Binary(b), LobKind::Binary) => Some(Lob::of_octets(b.bytes())),
         (
             Value::Null
-            | Value::Lob(_)
             | Value::Char(_)
             | Value::Binary(_)
             | Value::Exact(_)
@@ -268,9 +267,11 @@ impl LobType {
 
     /// The name of a type of it, of `units`, by `name`.
     fn written_as(&self, length: u64, units: CharUnits) -> String {
-        match units {
-            CharUnits::Octets if self.kind == LobKind::Character => format!("{}({length} OCTETS)", self.name()),
-            CharUnits::Characters | CharUnits::Octets => format!("{}({length})", self.name()),
+        match (units, self.kind) {
+            (CharUnits::Octets, LobKind::Character) => format!("{}({length} OCTETS)", self.name()),
+            (CharUnits::Characters, LobKind::Character | LobKind::Binary) | (CharUnits::Octets, LobKind::Binary) => {
+                format!("{}({length})", self.name())
+            }
         }
     }
 }
@@ -365,10 +366,10 @@ impl SqlType for LobType {
     /// Its literal, if held inline, as a character string literal or a
     /// binary string literal.
     fn literal(&self, v: &Value) -> String {
-        match (as_lob(v, self.kind), self.kind) {
-            (Some(l), LobKind::Character) if l.inline().is_some() => format!("'{}'", l.to_string().replace('\'', "''")),
-            (Some(l), LobKind::Binary) if l.inline().is_some() => format!("X'{l}'"),
-            (Some(_) | None, LobKind::Character | LobKind::Binary) => v.to_string(),
+        let Some(l) = as_lob(v, self.kind).filter(|l| l.inline().is_some()) else { return v.to_string() };
+        match self.kind {
+            LobKind::Character => format!("'{}'", l.to_string().replace('\'', "''")),
+            LobKind::Binary => format!("X'{l}'"),
         }
     }
 
@@ -397,7 +398,7 @@ impl SqlType for LobType {
     /// its value is one whole reference, as a row the log carries holds
     /// (`engine/rows/lobs.rs`).
     fn put_value(&self, v: &Value, out: &mut Vec<u8>) {
-        put_lob(v, out);
+        put_lob_value(v, out);
     }
 
     fn value(&self, r: &mut Reader<'_>) -> Result<Value> {
@@ -422,11 +423,12 @@ impl SqlType for LobType {
     /// As `put_value`. A table has made it held inline, or a reference to
     /// the large object it keeps.
     fn encode_record(&self, v: &Value, t: &DataType) -> Result<Vec<u8>> {
-        if !matches!(v, Value::Lob(l) if l.kind() == self.kind) {
+        let of_kind = if let Value::Lob(l) = v { l.kind() == self.kind } else { false };
+        if !of_kind {
             return Err(SqlError::new(Code::Api, format!("[DESIGN] {v} is not a value of a column of type {t}")));
         }
         let mut out = Vec::new();
-        put_lob(v, &mut out);
+        put_lob(v, &mut out)?;
         Ok(out)
     }
 
@@ -451,35 +453,58 @@ impl SqlType for LobType {
 
 /// Writes `v`, a large object, as a record, the log and the catalog keep
 /// it. That is its octets if held inline, or the id of the large object
-/// its table keeps, with its octets and characters. A value of neither
-/// form, which a table never hands on, is written as no octets.
-pub(crate) fn put_lob(v: &Value, out: &mut Vec<u8>) {
-    let Value::Lob(l) = v else {
+/// its table keeps, with its octets and characters.
+///
+/// # Errors
+///
+/// SQLCODE -910 if `v` is no large object, or one of neither form, which
+/// a table never hands on: its octets are not at hand to write. SQLCODE
+/// -900 if it is held inline and longer than a length holds.
+pub(crate) fn put_lob(v: &Value, out: &mut Vec<u8>) -> Result<()> {
+    let Value::Lob(l) = v else { return Err(SqlError::new(Code::Api, format!("[DESIGN] {v} is not a large object"))) };
+    if let Some(bytes) = l.inline() {
+        // `MAX_LOB_LENGTH` octets are one more than a length holds. What
+        // was written of it is taken back then.
+        let start = out.len();
+        out.put_u8(IN_ROW);
+        return out.try_put_bytes(bytes).inspect_err(|_| out.truncate(start));
+    }
+    let Some(id) = kept_id(l) else {
+        return Err(SqlError::new(
+            Code::Api,
+            "[DESIGN] a large object neither held inline nor kept whole by a table has no record form (RULES.md D79)",
+        ));
+    };
+    out.put_u8(KEPT);
+    out.put_u64(id);
+    out.put_u64(l.octets());
+    out.put_u64(l.chars());
+    Ok(())
+}
+
+/// `put_lob` in a form that cannot fail, as `SqlType::put_value` is. A
+/// value `put_lob` refuses is written as no octets, and a record of one is
+/// refused (`encode_record`).
+pub(crate) fn put_lob_value(v: &Value, out: &mut Vec<u8>) {
+    if put_lob(v, out).is_err() {
         out.put_u8(IN_ROW);
         out.put_bytes(&[]);
-        return;
-    };
-    match (l.inline(), l.parts()) {
-        (Some(bytes), _) => {
-            out.put_u8(IN_ROW);
-            out.put_bytes(bytes);
+    }
+}
+
+/// The id its table keeps `l` by, if `l` is one whole reference, or one
+/// whole slice of a source a table keeps.
+fn kept_id(l: &Lob) -> Option<u64> {
+    match l.parts() {
+        [Part::Reference(id)] => Some(*id),
+        [Part::Slice(s)] => {
+            if s.whole() {
+                s.source.kept().map(|k| k.id)
+            } else {
+                None
+            }
         }
-        (None, [Part::Reference(id)]) => {
-            out.put_u8(KEPT);
-            out.put_u64(*id);
-            out.put_u64(l.octets());
-            out.put_u64(l.chars());
-        }
-        (None, [Part::Slice(s)]) if s.whole() && s.source.kept().is_some() => {
-            out.put_u8(KEPT);
-            out.put_u64(s.source.kept().map_or(0, |k| k.id));
-            out.put_u64(l.octets());
-            out.put_u64(l.chars());
-        }
-        (None, _) => {
-            out.put_u8(IN_ROW);
-            out.put_bytes(&[]);
-        }
+        [Part::Inline(..) | Part::Locator(_)] | [] | [_, _, ..] => None,
     }
 }
 

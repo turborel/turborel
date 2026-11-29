@@ -88,7 +88,8 @@ fn kinds_are_named_as_written() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §5.3, §21.3.5] a datetime
 /// kind's literal, text, position and descriptor; its value's bytes read
-/// back, a displacement out of range corrupt, a record of the wrong bytes
+/// back, a displacement out of range or a time zone flag neither 0 nor 1
+/// corrupt, a record of the wrong bytes
 /// none. `SqlType::cast` is CAST in UTC. CURRENT_TIME is the instant's time.
 #[test]
 fn kinds_keep_their_values() {
@@ -107,6 +108,11 @@ fn kinds_keep_their_values() {
     bad.put_u32(70_000);
     bad.put_u64(0);
     assert_eq!(TIME_ZONED.value(&mut Reader::new(&bad, "value")).unwrap_err().code, Code::Corrupt);
+    // A regression test: a flag of 2 was read as of no time zone.
+    let mut flagged = vec![2, 0];
+    flagged.put_u32(0);
+    flagged.put_u64(0);
+    assert_eq!(TIME_ZONED.value(&mut Reader::new(&flagged, "value")).unwrap_err().code, Code::Corrupt, "a zone flag neither 0 nor 1");
     let zoned = DataType::Time { precision: 1, zoned: true };
     assert!(TIME_ZONED.decode_record(&[0; 3], &zoned).is_none() && TIME_ZONED.decode_record(&[0; 9], &zoned).is_none());
     assert_eq!(TIME_ZONED.record_width(&zoned), Some(10));

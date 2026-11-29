@@ -12,7 +12,10 @@ use crate::bytes::{Put, Reader};
 use crate::error::{Code, Result, SqlError, SqlState, fail_with};
 use crate::value::cast::{NumericLiteral, numeric_parts, uncastable};
 use crate::value::comparison::{compare_numbers, number_bucket};
-use crate::value::{ArithOp, Bucket, DEFAULT_DECFLOAT_PRECISION, DataType, DecFloat, Value, assignment_rule, unassignable};
+use crate::value::{
+    ArithOp, Bucket, DEFAULT_DECFLOAT_PRECISION, DataType, DecFloat, Decimal, MAX_DECFLOAT_PRECISION, Value, assignment_rule, pow10,
+    unassignable,
+};
 
 /// [ISO/IEC 9075-2:2023 §6.1] DECFLOAT, the name of `<decimal
 /// floating-point type>`. It is no key word here, since it was none in
@@ -254,12 +257,13 @@ impl SqlType for DecFloatKind {
         Ok(Value::DecFloat(d))
     }
 
-    /// Itself, of an exact number too, which a DECFLOAT value holds
-    /// exactly. None of an approximate one.
+    /// Itself. Of an exact number, the greatest DECFLOAT value not above
+    /// it (`floor_of`), which is it unless it has more digits than a
+    /// DECFLOAT value holds. None of an approximate one.
     fn anchor(&self, v: &Value, _: &DataType) -> Option<(Value, bool)> {
         match v {
             Value::DecFloat(_) => Some((v.clone(), true)),
-            Value::Exact(d) => Some((Value::DecFloat(DecFloat::of_decimal(d)?), true)),
+            Value::Exact(d) => floor_of(d).map(|(floor, exact)| (Value::DecFloat(floor), exact)),
             Value::Null
             | Value::Char(_)
             | Value::Approx(_)
@@ -278,6 +282,32 @@ impl SqlType for DecFloatKind {
             | Value::Xml(_) => None,
         }
     }
+}
+
+/// The greatest DECFLOAT value not above `d`, and whether it is `d`. An
+/// exact number of more digits than `MAX_DECFLOAT_PRECISION` loses the
+/// digits past them, rounded toward negative infinity, so that it compares
+/// with every DECFLOAT value but the floor as the floor does. None if the
+/// exponent is out of range, which no exact number's is.
+pub(crate) fn floor_of(d: &Decimal) -> Option<(DecFloat, bool)> {
+    let over = d.digits().saturating_sub(MAX_DECFLOAT_PRECISION);
+    let unit = pow10(over)?;
+    let (kept, lost) = (d.units.checked_div_euclid(unit)?, d.units.checked_rem_euclid(unit)?);
+    let exponent = i64::from(over).checked_sub(i64::from(d.scale))?;
+    Some((DecFloat::new(kept, exponent, MAX_DECFLOAT_PRECISION)?, lost == 0))
+}
+
+/// [ISO/IEC 9075-2:2023 §8.2 GR2] `d` and the exact number `exact`
+/// compared by value. The floor of `exact` decides it. An exact number of
+/// more digits than DECFLOAT holds lies above its floor and below the
+/// DECFLOAT value next after it, so it is greater than a `d` equal to the
+/// floor.
+pub(crate) fn compare_decfloat_exact(d: &DecFloat, exact: &Decimal) -> Option<Ordering> {
+    let (floor, whole) = floor_of(exact)?;
+    Some(match (d.cmp(&floor), whole) {
+        (Ordering::Equal, false) => Ordering::Less,
+        (order, _) => order,
+    })
 }
 
 /// The value of `coefficient` and `exponent` read back, if it is one in
