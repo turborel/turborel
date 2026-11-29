@@ -64,10 +64,13 @@ pub enum Keys {
     Unique,
 }
 
-/// A JSON text being read.
-struct Reader {
-    chars: Vec<char>,
+/// A JSON text being read, in place. `at` is the octet of `text` next,
+/// always at a character's start, and `read` how many characters are
+/// before it, which an error's position counts.
+struct Reader<'a> {
+    text: &'a str,
     at: usize,
+    read: usize,
     keys: Keys,
 }
 
@@ -84,7 +87,7 @@ struct Reader {
 /// number of turborel's holds exactly (`exact`, `approximate`); SQLCODE
 /// -900 if arrays and objects nest deeper than `MAX_NESTING`.
 pub fn parse(text: &str, keys: Keys) -> Result<Item> {
-    let mut reader = Reader { chars: text.chars().collect(), at: 0, keys };
+    let mut reader = Reader { text, at: 0, read: 0, keys };
     reader.ws();
     let item = reader.value(0)?;
     reader.ws();
@@ -178,15 +181,18 @@ pub(super) fn paired(high: u32, low: u32) -> Option<char> {
     char::from_u32(SUPPLEMENTARY.wrapping_add(above).wrapping_add(low.wrapping_sub(*LOW_SURROGATES.start())))
 }
 
-impl Reader {
+impl Reader<'_> {
     /// The character next, if one is.
     fn peek(&self) -> Option<char> {
-        self.chars.get(self.at).copied()
+        self.text.get(self.at..).and_then(|rest| rest.chars().next())
     }
 
-    /// Past the character next.
+    /// Past the character next, if one is.
     fn bump(&mut self) {
-        self.at = self.at.saturating_add(1);
+        if let Some(c) = self.peek() {
+            self.at = self.at.saturating_add(c.len_utf8());
+            self.read = self.read.saturating_add(1);
+        }
     }
 
     /// Whether `c` is next, taken if it is.
@@ -208,7 +214,7 @@ impl Reader {
     /// The error of a string that is no JSON text, `why`, where the
     /// reader is.
     fn invalid(&self, why: &str) -> SqlError {
-        let character = self.at.saturating_add(1);
+        let character = self.read.saturating_add(1);
         SqlError::new(
             Code::Data,
             format!("[ISO/IEC 9075-2:2023 §9.42 GR3a iii 1] the string is not a JSON text: {why} (at character {character})"),
@@ -426,8 +432,7 @@ impl Reader {
             let _minus = self.accept('-');
         }
         self.digits("a digit follows a number's exponent")?;
-        let text: String = self.chars.get(start..self.at).map_or_else(String::new, |read| read.iter().collect());
-        approximate(&text)
+        approximate(self.text.get(start..self.at).unwrap_or_default())
     }
 
     /// [RFC 8259 §6] `1*DIGIT`, the digits next, one at least, else the
