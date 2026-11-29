@@ -380,7 +380,7 @@ pub(super) fn count_value(count: u64) -> Vec<u8> {
 ///
 /// SQLCODE -916 if they are not one.
 pub(super) fn count_of(bytes: &[u8]) -> Result<u64> {
-    <[u8; ROW_BYTES]>::try_from(bytes).map(u64::from_le_bytes).map_err(|_| corrupt())
+    <[u8; size_of::<u64>()]>::try_from(bytes).map(u64::from_le_bytes).map_err(|_| corrupt())
 }
 
 /// Appends `value` to `out` as a variable-length integer, seven bits a
