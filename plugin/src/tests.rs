@@ -274,6 +274,24 @@ fn frames_are_served() {
     assert!(matches!(&all[2], Message::Error { call: 2, state, .. } if state == "38T04"), "{all:?}");
 }
 
+/// Verifies: [EXTENSION] RULES.md D167, D170. A frame longer than the
+/// PLUGINS.MAX_MESSAGE_BYTES HELLO gave is refused, and `serve_on` fails
+/// with the reason. This is a regression test. The reader once took any
+/// frame up to 1 GiB and ended in silence at one it could not read.
+#[test]
+fn a_frame_past_the_limit_hello_gave_is_an_error() {
+    let hello =
+        Hello { protocol: 1, extension: "T".into(), capabilities: vec![], max_message_bytes: 200, max_call_bytes: 0, memory_bytes: 0 };
+    let mut input = Vec::new();
+    write_message(&mut input, &Message::Hello(hello)).unwrap();
+    let long = Message::Call(Call { call: 1, kind: 1, op: p::SCALAR_CALL, object: "TWICE".into(), payload: vec![0; 300] });
+    write_message(&mut input, &long).unwrap();
+    let mut output = Vec::new();
+    let refused = serve_on(plugin(), std::io::Cursor::new(input), &mut output).unwrap_err();
+    assert!(refused.to_string().contains("200"), "{refused}");
+    assert_eq!(messages_of(&output).len(), 1, "only the WELCOME was written");
+}
+
 /// An advisor keeping the pages its setting KEEP names from page 0, and
 /// answering the report's interval as its recency.
 struct Keeping;

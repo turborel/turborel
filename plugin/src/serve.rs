@@ -15,6 +15,7 @@ use turborel::plugin::payload::statistics::{self, Asked};
 use turborel::plugin::wire::{BATCH, CANCEL_CAPABILITY, Call, Hello, Message, SETTINGS_CAPABILITY, SQL_CAPABILITY, Welcome, write_message};
 use turborel::value::Value;
 
+use super::input::Input;
 use super::registry::Plugin;
 use super::{Answer, IndexAnswer, PluginError, TableAnswer, dispatch};
 
@@ -166,16 +167,30 @@ impl Cx<'_> {
 /// The database's side of a served plug-in, its messages, and what was
 /// read while a call ran that is not for it.
 struct Pipes<W: Write> {
-    from: Receiver<Message>,
+    from: Receiver<Input>,
     to: W,
     backlog: VecDeque<Message>,
     cancelled: Vec<u64>,
+    /// Why the input was refused, once it was.
+    failed: Option<String>,
 }
 
 impl<W: Write> Pipes<W> {
     /// The next message, none at the end.
     fn next(&mut self) -> Option<Message> {
-        self.backlog.pop_front().or_else(|| self.from.recv().ok())
+        self.backlog.pop_front().or_else(|| self.read())
+    }
+
+    /// The next message read, none at the end or once the input is refused.
+    fn read(&mut self) -> Option<Message> {
+        match self.from.recv() {
+            Ok(Ok(m)) => Some(m),
+            Ok(Err(why)) => {
+                self.failed = Some(why);
+                None
+            }
+            Err(_) => None,
+        }
     }
 
     /// Writes `m`.
@@ -186,11 +201,11 @@ impl<W: Write> Pipes<W> {
 
 impl<W: Write> Link for Pipes<W> {
     fn cancelled(&mut self, call: u64) -> bool {
-        while let Ok(m) = self.from.try_recv() {
-            if let Message::Cancel { call: asked } = m {
-                self.cancelled.push(asked);
-            } else {
-                self.backlog.push_back(m);
+        while let Ok(got) = self.from.try_recv() {
+            match got {
+                Ok(Message::Cancel { call: asked }) => self.cancelled.push(asked),
+                Ok(m) => self.backlog.push_back(m),
+                Err(why) => self.failed = Some(why),
             }
         }
         self.cancelled.contains(&call)
@@ -219,12 +234,12 @@ impl<W: Write> Pipes<W> {
     fn asked(&mut self, asked: &Message) -> Answer<Message> {
         self.send(asked).map_err(|e| PluginError::external(&e.to_string()))?;
         loop {
-            match self.from.recv() {
-                Ok(m @ (Message::SqlDone { .. } | Message::StatisticsDone { .. })) => return Ok(m),
-                Ok(Message::Error { state, message, .. }) => return Err(PluginError { state, message }),
-                Ok(Message::Cancel { call: other }) => self.cancelled.push(other),
-                Ok(other) => self.backlog.push_back(other),
-                Err(_) => return Err(PluginError::external("the database closed the pipe")),
+            match self.read() {
+                Some(m @ (Message::SqlDone { .. } | Message::StatisticsDone { .. })) => return Ok(m),
+                Some(Message::Error { state, message, .. }) => return Err(PluginError { state, message }),
+                Some(Message::Cancel { call: other }) => self.cancelled.push(other),
+                Some(other) => self.backlog.push_back(other),
+                None => return Err(PluginError::external("the database closed the pipe")),
             }
         }
     }
@@ -236,6 +251,8 @@ impl<W: Write> Pipes<W> {
 /// # Errors
 ///
 /// If a pipe fails, or the thread reading the input cannot be started.
+/// Also if the database sends a frame longer than the limit HELLO gave,
+/// or one that is no message.
 pub fn serve(plugin: Plugin) -> std::io::Result<()> {
     serve_on(plugin, std::io::stdin(), std::io::stdout())
 }
@@ -247,7 +264,7 @@ pub fn serve(plugin: Plugin) -> std::io::Result<()> {
 /// As `serve`.
 pub fn serve_on(mut plugin: Plugin, input: impl Read + Send + 'static, output: impl Write) -> std::io::Result<()> {
     let from = super::input::messages(input)?;
-    let mut pipes = Pipes { from, to: output, backlog: VecDeque::new(), cancelled: Vec::new() };
+    let mut pipes = Pipes { from, to: output, backlog: VecDeque::new(), cancelled: Vec::new(), failed: None };
     let mut limits = Limits::default();
     while let Some(m) = pipes.next() {
         match m {
@@ -272,7 +289,7 @@ pub fn serve_on(mut plugin: Plugin, input: impl Read + Send + 'static, output: i
             | Message::StatisticsDone { .. } => {}
         }
     }
-    Ok(())
+    pipes.failed.map_or(Ok(()), |why| Err(std::io::Error::other(why)))
 }
 
 /// WELCOME of `hello`. It gives protocol 1, what it takes of what the host
