@@ -22366,63 +22366,68 @@ zones are asked for.
 Without ORDER BY the order of a query expression's rows is
 implementation-dependent [ISO/IEC 9075-2:2023 §7.17 GR5a] (US036), and
 OFFSET and FETCH FIRST remove and keep rows by that order [GR6, GR7d
-ii]. So of a grouping under them any of its rows answer, as long as each
-is a row of the grouped table, a whole group with its set functions of
-every row of it [§7.13 GR2b]. A grouping by hash made every group of
-its input all the same, and the limit over it took the first few and
-dropped the rest, so a statement asking ten groups of a table of many
-millions of them built and merged a table of them all.
+ii]. So of a grouping under them any of its rows answer, as long as
+each is a row of the grouped table, a whole group with its set
+functions of every row of it [§7.13 GR2b]. A grouping by hash that made
+every group of its input, the limit over it taking the first few, would
+build and merge a table of them all to give ten.
 
-The limit already tells a sort or an ordered scan how many of its first
-rows are asked for, through projections that raise nothing and through
-a part run in parallel (`exec/limit/bounded.rs`). It now asks a
-grouping it reaches the same way for that many groups, OFFSET's count
-added to FETCH FIRST's (`Plan::Aggregate`'s `first`). A sort between
-them is told instead, and a filter, as a HAVING condition is, stops the
-count, since the condition is judged of whole groups and the first
-groups met may not be the ones it keeps. The count is a permission. A
-grouping that ignores it gives every group and the limit keeps the
-first, so each path that is not taught it stays right.
+The limit tells a sort or an ordered scan how many of its first rows
+are asked for, through projections that raise nothing and through a
+part run in parallel (`exec/limit/bounded.rs`). It asks a grouping it
+reaches the same way for that many groups, OFFSET's count added to
+FETCH FIRST's (`Plan::Aggregate`'s `first`). A sort between them is
+told instead. A filter, as a HAVING condition is, stops the count,
+since the condition is judged of whole groups and the first groups met
+may not be the ones it keeps. The count is a permission. A grouping
+that ignores it gives every group and the limit keeps the first, so
+each path that is not taught it stays right.
 
-A row passed over is one no General Rule judges of the answer given,
-yet evaluating it could have raised an exception or a warning, which
-D15 does not let a plan lose. So a grouping is asked only if it is read
-by batch, groups by some column, makes no group before its rows as
-grouping sets do, is not streamed, and each set function counts rows or
-takes a column and raises nothing whatever rows it is given, as D1063
-asks of a grouping a join's runtime filter is told
-(`exec/batch/first.rs`). A set function of a column that may hold a null
-is refused too, as a null eliminated is a warning [§10.9 GR7a]. A
-DISTINCT or filtered set function is not read by batch, and an
+A row passed over is one no General Rule judges of the answer given.
+Yet evaluating it could have raised an exception or a warning, which
+D15 does not let a plan lose. So a grouping is asked only if all of
+these hold (`exec/batch/first.rs`):
+
+- it is read by batch;
+- it groups by some column, and makes no group before its rows as
+  grouping sets do;
+- it is not streamed;
+- each set function counts rows or takes a column, and raises nothing
+  whatever rows it is given, as D1063 asks of a grouping a join's
+  runtime filter is told;
+- no set function is of a column that may hold a null, as a null
+  eliminated is a warning [§10.9 GR7a].
+
+A DISTINCT or filtered set function is not read by batch, and an
 expression as argument is evaluated of every row, so neither is asked.
 
-What a physical plan says it can raise (`Plan::can_raise`, D552) is left
-as it is, every SUM and AVG taken as raising, since it reads no declared
-type. The test above reads them (`exec/batch/typed.rs`, D1060), so a
-grouping whose SUM is of exact values that cannot pass its range is
-asked all the same, and the limit over it, which reads on for an
-exception, finds no group more to read.
+What a physical plan says it can raise (`Plan::can_raise`, D552) takes
+every SUM and AVG as raising, since it reads no declared type. The test
+above reads them (`exec/batch/typed.rs`, D1060). So a grouping whose
+SUM is of exact values that cannot pass its range is asked all the
+same, and the limit over it, which reads on for an exception, finds no
+group more to read.
 
 Run alone (`exec/batch/groups.rs`), the grouping makes groups until it
-holds as many as asked for, then finds each row's group among them or
-passes the row over. Every row of a group it holds reaches it, so each
-group is whole. If a group is written past the work area before that
-many are held, nothing is passed over from then on, as a row passed over
-could be of a group already written.
+holds as many as asked for. It then finds each row's group among them
+or passes the row over. Every row of a group it holds reaches it, so
+each group is whole. If a group is written past the work area before
+that many are held, nothing is passed over from then on, as a row
+passed over could be of a group already written.
 
 Run in parallel (`exec/parallel/grouped/first.rs`), no morsel may keep
 the first keys it meets, as another morsel would keep others and a
-group would lack the rows of the morsels that dropped it. The
+group would lack the rows of the morsels that dropped it. So the
 statement's thread first groups the first morsel by its keys alone and
 keeps the first groups made, as many as asked for. Of each grouping
 column it makes a runtime filter of the kept groups' values, as a hash
-join makes of its built keys (D369), a null among them matching a null,
-and the grouping's input is told them as D1063 tells a join's. The
-scans skip what the filters' ranges exclude, and each morsel drops the
-rows a filter excludes before the grouping reads them. A filter drops
-no row whose value it was made of, so every row of a kept group is
-grouped. A row every column of which passes, though no kept group has
-its key, makes one group more, whole as well, which the limit drops.
+join makes of its built keys (D369), a null among them matching a null.
+The grouping's input is told them as D1063 tells a join's. The scans
+skip what the filters' ranges exclude, and each morsel drops the rows a
+filter excludes before the grouping reads them. A filter drops no row
+whose value it was made of, so every row of a kept group is grouped. A
+row every column of which passes, though no kept group has its key,
+makes one group more, whole as well, which the limit drops.
 
 The kept groups are the ones the part gives first when nothing is
 fixed. A group is numbered by its first row, morsel then place, and
@@ -22430,230 +22435,249 @@ groups are given in that order (D293). The kept groups' first rows are
 in the first morsel, before the first row of any other group there and
 before every row of a later morsel. The first morsel is the first
 morsel of the first scan the pipeline reads, whatever filter is over
-it. That these are also the groups the plan run alone gives is true
-where the scan run alone reads its rows in the morsels' order, which
-this decision does not rely on. Any groups are an answer.
+it. These are also the groups the plan run alone gives where the scan
+run alone reads its rows in the morsels' order, which this decision
+does not rely on. Any groups are an answer.
 
-Nothing is fixed, and the part runs as before, when the first morsel
-makes fewer groups than asked for, when the input is not scans under
-filters and projections, whose pipeline is made twice at no cost, or
-when EXECUTOR.RUNTIME_FILTERS is off. The first morsel is read twice.
-Telling a part over a join, and choosing the groups from later morsels
-when a filter empties the first, are left out.
+Nothing is fixed, and the part makes every group, in these cases:
 
-Tests in `test/integration/first_groups.rs`: the groups given are whole
-groups of the grouping, of each count, alone and in parallel, of both
-stores; a part gives the groups of its first rows, the null group whole;
-HAVING, grouping sets, a DISTINCT set function and a sort give whole
-groups; a null eliminated, a sum past its range and a division by zero
-in a later group are raised still; and groups past the work area are
-whole. Mutations in `xtask/src/mutate/list/areas/first_groups.rs`.
+- the first morsel makes fewer groups than asked for;
+- the input is not scans under filters and projections, whose pipeline
+  is made twice at no cost;
+- EXECUTOR.RUNTIME_FILTERS is off.
+
+The first morsel is read twice. A part over a join is not told, and the
+groups are not chosen from later morsels when a filter empties the
+first.
+
+The tests are in `test/integration/first_groups.rs`, and the mutations
+in `xtask/src/mutate/list/areas/first_groups.rs`. The tests show the
+following:
+
+- the groups given are whole groups of the grouping, of each count,
+  alone and in parallel, of both stores;
+- a part gives the groups of its first rows, the null group whole;
+- HAVING, grouping sets, a DISTINCT set function and a sort give whole
+  groups;
+- a null eliminated, a sum past its range and a division by zero in a
+  later group are raised;
+- groups past the work area are whole.
+
 #### D1216. SUM of a value and a constant is computed from the value's sum and count, shared among such sums
 
-A statement of many sums of one column, each with a constant of its
-own added, evaluated each sum's argument a row, one vector of the
-column and its constant a batch for each. Repeats of one call were
-shared already, by their label, as the binder registers them. Calls
-whose arguments differ by a constant shared nothing.
+A statement of many sums of one column, each with a constant of its own
+added, would evaluate each sum's argument a row, one vector of the
+column and its constant a batch for each. Repeats of one call are
+shared by their label, as the binder registers them. Calls whose
+arguments differ by a constant share nothing by label.
 
 The sum of x + c over the rows where x is not null is the sum of x and
-c times the number of those rows. The rule `share_shifted_sums`
-(`optimizer/shifted.rs`) rewrites SUM(x + c) and SUM(c + x) as SUM(x) +
-c * COUNT(x), SUM(x - c) as SUM(x) - c * COUNT(x) and SUM(c - x) as
-c * COUNT(x) - SUM(x), in a projection over the grouping, which then
-computes one SUM(x) and one COUNT(x) for all of them, found by their
-labels among the calls the statement wrote. Both are fed the column as
-it is.
+c times the number of those rows. So the rule `share_shifted_sums`
+(`optimizer/shifted.rs`) rewrites, in a projection over the grouping,
+as follows:
+
+- SUM(x + c) and SUM(c + x) as SUM(x) + c * COUNT(x);
+- SUM(x - c) as SUM(x) - c * COUNT(x);
+- SUM(c - x) as c * COUNT(x) - SUM(x).
+
+The grouping then computes one SUM(x) and one COUNT(x) for all of them,
+found by their labels among the calls the statement wrote. Both are fed
+the column as it is.
 
 The rewrite holds only where the two forms cannot differ, in value, in
 null or in what they raise (D15).
 
 It takes exact numbers, x of an exact type and c an exact literal.
 Exact arithmetic is exact, and both forms have the scale of x + c, the
-greater of the two scales. An approximate or DECFLOAT x or c is left, as
-their sums round and the two forms round apart.
+greater of the two scales. An approximate or DECFLOAT x or c is left,
+as their sums round and the two forms round apart.
 
 c is a literal that is not null, so x + c is null exactly where x is.
 COUNT(x) is then the number of values summed [ISO/IEC 9075-2:2023 §10.9
-GR7a, GR7c], the nulls eliminated raise the same warning, and of no
+GR7a, GR7c], and the nulls eliminated raise the same warning. Of no
 value SUM(x) is null [GR7d ii], so the value computed of it is null and
 not c times 0.
 
 SUM raises once its result is past the range of its type [GR7d vi], 38
-digits at the argument's scale, summed on the way in 128 bits and judged
-once (D15). D1060's `total_fits` shows that a SUM cannot raise when its
-argument's declared digits and the 19 digits that count a statement's
-rows are within 38. The rule takes a SUM only if that holds of x + c and
-of x. Then SUM(x + c), SUM(x), c * COUNT(x) and their sum or difference
-are all within 38 digits, and x + c is within its own, so neither form
-raises, and no appeal to an order of evaluation is made. A SUM of a
-wider value is left.
+digits at the argument's scale, summed on the way in 128 bits and
+judged once (D15). D1060's `total_fits` shows that a SUM cannot raise
+when its argument's declared digits and the 19 digits that count a
+statement's rows are within 38. The rule takes a SUM only if that holds
+of x + c and of x. Then SUM(x + c), SUM(x), c * COUNT(x) and their sum
+or difference are all within 38 digits, and x + c is within its own. So
+neither form raises, and no appeal to an order of evaluation is made. A
+SUM of a wider value is left.
 
 A filter clause goes to both shared calls, which are shared among the
 sums of one value under one filter. DISTINCT is left. So is AVG, which
 truncates its quotient toward zero at two digits past its argument's
-scale [X3.135-1986 §5.8 SR9c], so AVG(x + c) is not AVG(x) + c where the
-mean is below zero. Of -1, -1 and 1 with c of 1 the first is 0.66 and
-the second 0.67.
+scale [X3.135-1986 §5.8 SR9c]. So AVG(x + c) is not AVG(x) + c where
+the mean is below zero. Of -1, -1 and 1 with c of 1 the first is 0.66
+and the second 0.67.
 
 x is columns and constants under arithmetic, negation and casts, so one
 evaluation of it for a row stands for each the sums made. A call or a
 subquery in it leaves the SUM as written. A grouping that makes groups
 before its rows, as grouping sets do, is left.
 
-Tests in `test/integration/rewrites/shifted.rs`: each form gives what it
-gives with the rule off, of both stores, by batches and row by row, with
-nulls and their warning, scales, a filter clause, groups, a group of
-nulls alone and no rows, and the plan shows one sum and one count; each
-case left is left and gives the same; and the mean's counterexample.
-Mutations `shifted-sum-minus-added`, `shifted-sum-unbounded`,
+The tests are in `test/integration/rewrites/shifted.rs`. They show the
+following:
+
+- each form gives what it gives with the rule off, of both stores, by
+  batches and row by row, with nulls and their warning, scales, a
+  filter clause, groups, a group of nulls alone and no rows, and the
+  plan shows one sum and one count;
+- each case left is left and gives the same;
+- the mean's counterexample.
+
+The mutations are `shifted-sum-minus-added`, `shifted-sum-unbounded`,
 `shifted-sum-distinct` and `shifted-sum-unshared`.
+
 #### D1218. A sort that reads its input whole passes it no row goal
 
 A FETCH FIRST tells the plan under it how many of its first rows are
-read (D552), and a node that gives its rows as it reads them passes the
-count to its input, which is then priced by the share of it read. A
-sort passed it on as it was, on the ground that an input read in the
-sort's order gives the sort's first rows as its own. That holds of such
-an input alone. When the input did not give the order, the planner put
-a sort over it and kept the plan it had made of the input under the
-goal, though the sort reads every row of it before it gives one.
+read (D552). A node that gives its rows as it reads them passes the
+count to its input, which is then priced by the share of it read. An
+input read in the sort's order gives the sort's first rows as its own,
+so a sort may pass the goal to such an input. Any other input the sort
+reads whole before it gives a row. Planned under the goal, a grouping
+under ORDER BY a set function with FETCH FIRST would be planned for a
+few rows. It would pick a grouping streamed over an ordered read,
+priced at the rows of the few groups asked, and then read the whole
+table on one thread.
 
-So a statement that sorts a grouping's results and keeps the first few,
-ORDER BY a set function with FETCH FIRST, planned its grouping for a
-few rows. Of a table kept in the order of the grouping column that
-picked the grouping streamed over the ordered read, priced at the rows
-of the few groups asked, over the grouping by hash run in parallel, and
-then read the whole table on one thread, a row at a time.
+So the planner builds a sort's input under the goal, and if that plan
+does not give the sort's order, builds it again with no goal
+(`physical/ordered.rs`, `read_for_sort`). A grouping asked an order by
+every one of its columns does the same one level down. Its input built
+under the goal is hashed, or sorted and streamed, when it does not give
+the order, and so that input too is built again with no goal
+(`physical/streamed.rs`, `grouped`). An input that gives the order
+keeps the goal, and a streamed grouping under FETCH FIRST with no sort
+between stops its read (D551).
 
-The planner now builds a sort's input under the goal as before, and if
-that plan does not give the sort's order, builds it again with no goal
-(`physical/ordered.rs` `read_for_sort`). A grouping asked an order by
-every one of its columns did the same one level down, its input built
-under the goal and then hashed, or sorted and streamed, when it did not
-give the order. That input too is built again with no goal
-(`physical/streamed.rs` `grouped`). An input that gives the order keeps
-the goal, and a streamed grouping under FETCH FIRST with no sort between
-stops its read as before (D551).
+Each node `goals::passes` lets a goal through is one whose executor
+reads as the goal assumes.
 
-Each node `goals::passes` lets a goal through was read against what its
-executor does. A scan, a projection and a filter give rows as they read
-them. A product and a hash join probe by their left operand and build
-their right, which is planned whole. UNION ALL reads its operands in
-turn. A grouping or DISTINCT passes a goal only to an input read in its
-keys' order, and plans a hashed one's input whole. A window, a set
-operation other than UNION ALL, an outer, semi or mark join stop it.
-The sort was the one that passed a goal to an input it reads whole. The
-other places that put a sort over a plan, a window's, a row pattern's, a
-merge join's operand and a partitioned table's part, are under nodes
-that stop the goal or over a read of one table, whose plan a goal
-changes only when it is read in an order asked.
+- A scan, a projection and a filter give rows as they read them.
+- A product and a hash join probe by their left operand and build their
+  right, which is planned whole.
+- UNION ALL reads its operands in turn.
+- A grouping or DISTINCT passes a goal only to an input read in its
+  keys' order, and plans a hashed one's input whole.
+- A window, a set operation other than UNION ALL, and an outer, semi or
+  mark join stop it.
 
-Tests in `test/integration/streamed_grouping.rs`: the grouping under a
+The other places that put a sort over a plan are a window's, a row
+pattern's, a merge join's operand and a partitioned table's part. They
+are under nodes that stop the goal, or over a read of one table, whose
+plan a goal changes only when it is read in an order asked.
+
+The tests are in `test/integration/streamed_grouping.rs`, and the
+mutation is `row-goal-under-sort`. They show that the grouping under a
 sort and FETCH FIRST is the plan of the same statement without FETCH
-FIRST, a part run in parallel, under HAVING too, and a grouping whose
-own order is asked stays streamed with no sort. Mutation
-`row-goal-under-sort`. The second site, the grouping's input built again
-in `grouped`, has no test that tells it from the code before and no
-mutation. Its input under a goal differs from its input with none only
-when something below the grouping plans otherwise for a few rows, as a
-join's left operand may, and no statement was found whose plan shows
-that difference there. It was changed by reading, as the same defect.
+FIRST, a part run in parallel, under HAVING too. A grouping whose own
+order is asked stays streamed with no sort. The second site, the
+grouping's input built again in `grouped`, has no test and no mutation
+that tell it apart. Its input under a goal differs from its input with
+none only when something below the grouping plans otherwise for a few
+rows, as a join's left operand may. No statement is known whose plan
+shows that difference there. It follows the first site by reading.
 
 #### D1219. COUNT(DISTINCT) of no GROUP BY runs as one part, a string argument under a collation of octets grouped as it is
 
-A DISTINCT set function is computed by two groupings (D340), and a part
+A DISTINCT set function is computed by two groupings (D340). A part
 runs the pair whole where the second groups by some of the first's
-columns (D1113) or counts across its partitions (D1133). A second
-grouping by no column was left above the part. So of COUNT(DISTINCT x)
-with no GROUP BY, every group of the first, one a distinct value, was
-made a row by its partition's thread, the partitions' rows were merged
-in the order of their first rows, and the statement's thread counted
-them one at a time while the workers waited.
+columns (D1113) or counts across its partitions (D1133). Of
+COUNT(DISTINCT x) with no GROUP BY, the second grouping is by no
+column. Left above the part, every group of the first, one a distinct
+value, would be made a row by its partition's thread, and the
+statement's thread would count them one at a time while the workers
+waited.
 
-Such a second grouping whose set functions are COUNT alone now crosses
+So such a second grouping whose set functions are COUNT alone crosses
 the partitions as D1133's does (`physical::crosses`). Its one group
 takes groups of every partition. Each partition's thread counts its
 own, and the statement's thread merges the counts
 (`exec/parallel/grouped/regrouped.rs`). A count is the same whatever
-order its values are taken in. Of no rows the merge still gives one
-group, COUNT of it 0. A HAVING condition is judged of the merged group.
+order its values are taken in. Of no rows the merge gives one group,
+COUNT of it 0. A HAVING condition is judged of the merged group.
 Another set function there, as SUM(DISTINCT), takes its values in the
-order of their first rows, so its second grouping stays above the part,
+order of their first rows. So its second grouping stays above the part,
 as does one with groups of empty grouping sets.
 
 A second grouping that crosses the partitions with no projection
-between the two now reads each partition's groups of the first as a
-batch from their table (D1123, `grouped/second.rs`) and writes each of
-its groups' states for the merge. No row is made of a group of the
-first. One over a projection makes rows as before, as the projection is
-evaluated of each.
+between the two reads each partition's groups of the first as a batch
+from their table (D1123, `grouped/second.rs`). It writes each of its
+groups' states for the merge. No row is made of a group of the first.
+One over a projection makes rows, as the projection is evaluated of
+each.
 
 The binder gives a DISTINCT function of a string under a collation the
-string's sort key for its argument, so the rewrite's projection made a
-binary string of every row and the first grouping keyed its groups by
-those values. Where the collation's key is the text itself (D1183), the
-rewrite now groups by the string under that collation
-(`optimizer/distinct_aggregates.rs`, `Slot::of`), which a table hashes
-and compares in place. Two strings are in one group exactly when their
-keys are equal, so the groups are the same. COUNT then counts the
-strings, as a key is null exactly when its string is. Any other
-function takes the key, made of each group in the second grouping, as
-it took it before. An argument under any other collation is grouped by
-its key as before.
+string's sort key for its argument. Where the collation's key is the
+text itself (D1183), the rewrite groups by the string under that
+collation instead (`optimizer/distinct_aggregates.rs`, `Slot::of`),
+which a table hashes and compares in place. No binary string is made of
+every row. Two strings are in one group exactly when their keys are
+equal, so the groups are the same. COUNT then counts the strings, as a
+key is null exactly when its string is. Any other function takes the
+key, made of each group in the second grouping. An argument under any
+other collation is grouped by its key.
 
-Results, their warnings and the row of no rows are as before. EXPLAIN
-shows both groupings under one `Parallel`.
+Results, their warnings and the row of no rows do not depend on this.
+EXPLAIN shows both groupings under one `Parallel`.
+
 #### D1220. A parent that reads by batch takes a parallel grouping's groups as batches made of its partitions' own
 
 A join that builds or probes over a grouping run in parallel, and a
-pipeline whose source is one, read the grouping by batch (D1063, D1072).
-They were given its rows gathered: each group made a row of values, the
-partitions' rows merged in the order of their first rows, and the rows
-put back into batches, every column a vector of values whatever its
-type.
+pipeline whose source is one, read the grouping by batch (D1063,
+D1072). Given its rows gathered, each group would be made a row of
+values, the partitions' rows merged in the order of their first rows,
+and the rows put back into batches, every column a vector of values
+whatever its type.
 
-Where every partition gives its table's groups as a batch (D1125), the
-parent is now given batches made of those
+So where every partition gives its table's groups as a batch (D1125),
+the parent is given batches made of those
 (`exec/parallel/grouped/runs.rs`, `Merged`). The statement's thread
-takes the partitions' groups in the order of their first rows, as before,
-and puts each group's values straight into the next batch's vectors, in
-lanes of the columns' types as a table keeps its keys (D356). No row is
-made of a group, and what reads the batches finds integers and texts in
-vectors of their types.
+takes the partitions' groups in the order of their first rows, and puts
+each group's values straight into the next batch's vectors, in lanes of
+the columns' types as a table keeps its keys (D356). No row is made of
+a group, and what reads the batches finds integers and texts in vectors
+of their types.
 
-The groups and their order are those the rows gave, so the parent's
-result is unchanged. A grouping any of whose partitions gives rows, one
-under a HAVING condition or a pair among them (D1125), or reads a run
-back from the spill (D1226), gives its rows gathered as before. A part
-that gives way is grouped alone and its rows gathered.
+The groups and their order are those the rows give, so the parent's
+result is the same. These give their rows gathered:
+
+- a grouping any of whose partitions gives rows, as one under a HAVING
+  condition or a pair (D1125);
+- a grouping that reads a run back from the spill (D1226);
+- a part that gives way, which is grouped alone.
 
 #### D1221. A join that builds of a grouping on keys holding every grouping column is handed its partitions' groups in any order
 
 A grouping run in parallel gives its groups in the order of their first
-rows, as the plan run alone does, whatever partition made each. A parent
-that reads by batch was given them so too (D1220). The statement's
-thread took the partitions' groups one at a time, the earliest first row
-next, and put each into a new batch. Of a grouping of very many groups
-that was one thread's work on every group, done after the part's threads
-had finished.
+rows, as the plan run alone does, whatever partition made each. A
+parent that reads by batch is given them so too (D1220). The
+statement's thread takes the partitions' groups one at a time, the
+earliest first row next, and puts each into a new batch. Of a grouping
+of very many groups that is one thread's work on every group, done
+after the part's threads have finished.
 
-A join did not read the grouping it builds of by batch at all. It asked
-whether the operand's tables read by batch, which a grouping by hash
-answers only as the operand of a join inside it, so the join took the
-groups a row at a time, each made by the statement's thread (D1125), and
-put the rows back into a batch for its table. A join now reads such an
-operand by batch (`exec/batch/parted.rs`, `built_by_batch`), a grouping
-by hash run in parallel alone or under projections, whatever its tables
-are read by, as its partitions give batches either way.
+A join reads the grouping it builds of by batch
+(`exec/batch/parted.rs`, `built_by_batch`), a grouping by hash run in
+parallel alone or under projections, whatever its tables are read by,
+as its partitions give batches either way. Asking whether the operand's
+tables read by batch would not do. A grouping by hash answers that only
+as the operand of a join inside it, and the join would take the groups
+a row at a time.
 
 A hash join that builds of the grouping keeps no order of what it
 builds. It finds the built rows by their keys. Where the join's keys
 hold every grouping column, no two groups share a key, so a probing row
-finds one group at most, and the order the groups were built in shows in
-no row the join gives. Such a join now asks the grouping for its groups
-in any order (`exec/batch/parted.rs`, `keyed_whole`), and the grouping
-hands it each partition's batch as it is, one after another
+finds one group at most. The order the groups were built in then shows
+in no row the join gives. So such a join asks the grouping for its
+groups in any order (`exec/batch/parted.rs`, `keyed_whole`). The
+grouping hands it each partition's batch as it is, one after another
 (`exec/parallel/grouped/runs.rs`, `Handed`). No group is compared with
 another's first row and none is copied to a batch between.
 
@@ -22662,13 +22686,14 @@ found it. They are an inner join, a LEFT join that probes, and a semi
 join, read alone (`exec/batch/joined/held.rs`, `read_keyed`) or as a
 step of a pipeline run in parallel (`exec/parallel/probe.rs`). A RIGHT
 or FULL join gives its unmatched built rows in the order built, and a
-product pairs them in it, so they read the groups in order as before.
+product pairs them in it, so they read the groups in order.
 
 The request is kept narrow, so that no result's order can differ from
 the plan's run alone.
 
-- Every grouping column must be a key's right column. A join on some of
-  them finds several groups of a key and gives them in the order built.
+- Every grouping column must be a key's right column. A join on some
+  of them finds several groups of a key and gives them in the order
+  built.
 - Every grouping column must be grouped by the default collation. Two
   strings are then one group exactly where the join finds them equal
   [X3.135-1986 §5.11 GR5]. A column grouped by another collation may
@@ -22681,7 +22706,7 @@ the plan's run alone.
   `Deferred`).
 - A DISTINCT, a grouping under a HAVING condition, a pair of groupings,
   and one any of whose partitions gives rows or reads a run back from
-  the spill (D1125, D1226) give their groups in order as before.
+  the spill (D1125, D1226) give their groups in order.
 
 #### D1225. A node stopped waits for its driver's turn in flight before its database is deposed
 
