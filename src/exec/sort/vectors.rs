@@ -30,7 +30,7 @@ use crate::logical::SortKey;
 use crate::spill::SpillRun;
 use crate::storage::{BATCH_ROWS, Batch, Cell, Column, Row};
 use crate::txn::{Stop, TxId};
-use crate::value::{Value, sort_cmp};
+use crate::value::{Value, compare_strings, sort_cmp};
 
 /// A sort's batches held, each beside its rows given, the places of its
 /// rows, and its kernels (`Held::parts`).
@@ -372,8 +372,10 @@ fn text_of(cell: Cell<'_>) -> Option<&[u8]> {
 }
 
 /// The order of the values of cells `x` and `y`, as `sort_cmp` orders the
-/// values, integers of one scale by their units, values as they are read,
-/// others made.
+/// values. Integers of one scale compare by their units, and texts,
+/// numbers, datetimes and truth values of a vector as `compare` compares
+/// their values, none made. Values compare as they are read, and others
+/// made.
 fn cell_cmp(x: Cell<'_>, y: Cell<'_>) -> Ordering {
     match (x, y) {
         (Cell::Exact(units, scale), Cell::Exact(other, other_scale)) => {
@@ -383,6 +385,10 @@ fn cell_cmp(x: Cell<'_>, y: Cell<'_>) -> Ordering {
                 sort_cmp(&x.to_value(), &y.to_value())
             }
         }
+        (Cell::Text(s), Cell::Text(t)) => compare_strings(s, t),
+        (Cell::Approx(a), Cell::Approx(b)) => a.partial_cmp(&b).unwrap_or(Ordering::Equal),
+        (Cell::Datetime(a), Cell::Datetime(b)) => a.compare(&b).unwrap_or(Ordering::Equal),
+        (Cell::Bool(a), Cell::Bool(b)) => a.cmp(&b),
         (Cell::Value(v), Cell::Value(w)) => sort_cmp(v, w),
         (Cell::Exact(..) | Cell::Value(_) | Cell::Approx(_) | Cell::Text(_) | Cell::Datetime(_) | Cell::Bool(_) | Cell::Null, _) => {
             sort_cmp(&x.to_value(), &y.to_value())
@@ -433,13 +439,21 @@ mod tests {
 
     /// Verifies: [DESIGN] (RULES.md D31) cells compare as their values do,
     /// integers of one scale by their units and of two by value, values in
-    /// place, texts padded, and nulls as ORDER BY places them.
+    /// place, texts padded, numbers, datetimes and truth values of vectors
+    /// as their values, and nulls as ORDER BY places them.
     #[test]
     fn cells_compare_as_their_values() {
+        let at =
+            |utc: i64| crate::value::Datetime { moment: crate::value::datetime::Moment::Date, utc, zone: 0, zoned: false, precision: 0 };
         let pairs = [
             (Cell::Exact(15_i64, 1_u32), Cell::Exact(2_i64, 0_u32)),
             (Cell::Exact(3_i64, 0_u32), Cell::Exact(2_i64, 0_u32)),
             (Cell::Text("a"), Cell::Text("a  ")),
+            (Cell::Text("b"), Cell::Text("a ")),
+            (Cell::Approx(1.0_f64), Cell::Approx(-2.5_f64)),
+            (Cell::Approx(f64::NAN), Cell::Approx(1.0_f64)),
+            (Cell::Bool(false), Cell::Bool(true)),
+            (Cell::Datetime(at(172_800_000_000)), Cell::Datetime(at(86_400_000_000))),
             (Cell::Approx(1.0_f64), Cell::Null),
             (Cell::Null, Cell::Exact(1_i64, 0_u32)),
         ];
