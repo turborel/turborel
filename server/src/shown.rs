@@ -155,8 +155,8 @@ impl Shown {
 
     /// Cancels what the connection `id` runs. False if it is not served.
     fn cancel(&self, id: u64) -> bool {
-        let Some(entry) = self.locked().get(&id).cloned() else { return false };
-        if let Some(stop) = &entry.stop {
+        let Some(stop) = self.locked().get(&id).map(|e| e.stop.clone()) else { return false };
+        if let Some(stop) = stop {
             stop.cancel();
         }
         true
@@ -165,11 +165,11 @@ impl Shown {
     /// Ends the connection `id`, and cancels what it runs. False if it is
     /// not served.
     fn end(&self, id: u64) -> bool {
-        let Some(entry) = self.locked().get(&id).cloned() else { return false };
+        let Some((end, stop)) = self.locked().get(&id).map(|e| (Arc::clone(&e.end), e.stop.clone())) else { return false };
         // Its connection may have gone since, and then there is nothing to
         // end.
-        let _ = entry.end.send(true);
-        if let Some(stop) = &entry.stop {
+        let _ = end.send(true);
+        if let Some(stop) = stop {
             stop.cancel();
         }
         true
