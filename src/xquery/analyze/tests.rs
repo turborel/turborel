@@ -115,3 +115,14 @@ fn function_parameters_differ_by_expanded_name() {
     assert_eq!(code_of(&format!("{prolog} declare function local:f($p:a, $q:a) external; 1")), "err:XQST0039");
     assert_eq!(run(&format!("{prolog} declare function local:f($p:a, $a) {{ $p:a + $a }}; local:f(1, 2)")), "3");
 }
+
+/// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR3] [XQuery §3.8.1] a for
+/// clause's variable and its positional variable have distinct expanded
+/// QNames \[err:XQST0089\], two prefixes bound to one namespace naming one.
+/// Regression: the positional variable hid the variable instead.
+#[test]
+fn positional_variables_differ_from_their_variables() {
+    assert_eq!(code_of("for $x at $x in ('a', 'b') return $x"), "err:XQST0089");
+    assert_eq!(code_of("declare namespace p = 'u'; declare namespace q = 'u'; for $p:x at $q:x in 1 return 1"), "err:XQST0089");
+    assert_eq!(run("for $x at $y in ('a', 'b') return $y"), "1 2");
+}

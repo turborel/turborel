@@ -118,6 +118,9 @@ impl ErrorCode {
     /// [XQuery Appendix F] Strict validation finds no top-level element
     /// declaration.
     pub const XQDY0084: ErrorCode = ErrorCode("XQDY0084");
+    /// [XQuery Appendix F] A for clause's variable and its positional
+    /// variable have one expanded QName.
+    pub const XQST0089: ErrorCode = ErrorCode("XQST0089");
     /// [XQueryFO Appendix C] Division by zero.
     pub const FOAR0001: ErrorCode = ErrorCode("FOAR0001");
     /// [XQueryFO Appendix C] Numeric operation overflow or underflow.

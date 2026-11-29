@@ -4,23 +4,42 @@
 //! §3.8.1].
 
 use super::super::ast::{
-    CaseClause, Direction, EmptyOrder, Flwor, FlworClause, OrderSpec, QName as Lexical, Quantified, Quantifier, Typeswitch,
+    CaseClause, Direction, EmptyOrder, Flwor, FlworClause, ForBinding, OrderSpec, QName as Lexical, Quantified, Quantifier, Typeswitch,
 };
 use super::super::collation::Collator;
 use super::super::error::{ErrorCode, error};
 use super::super::plan::{Clause, FlworOp, Op, OrderKey, QuantifiedOp, TypeswitchOp};
 use super::Analysis;
-use super::scope::{Unprefixed, Var};
+use super::scope::{Unprefixed, Var, display};
 use crate::error::Result;
+use crate::xml::QName;
 
 impl Analysis<'_> {
     /// `name` bound to a new slot of the frame for what follows. Gives the
     /// slot.
     fn bind_new(&mut self, name: &Lexical) -> Result<usize> {
         let expanded = self.scope.name(name, Unprefixed::None)?;
+        Ok(self.bind_slot(expanded))
+    }
+
+    /// The expanded QName `name` bound to a new slot of the frame for what
+    /// follows. Gives the slot.
+    fn bind_slot(&mut self, name: QName) -> usize {
         let slot = self.scope.slot();
-        self.scope.bind(expanded, Var::Local(slot));
-        Ok(slot)
+        self.scope.bind(name, Var::Local(slot));
+        slot
+    }
+
+    /// The expanded QNames of the variable and the positional variable of
+    /// `b`, which differ \[err:XQST0089\] [XQuery §3.8.1].
+    fn for_names(&self, b: &ForBinding) -> Result<(QName, Option<QName>)> {
+        let var = self.scope.name(&b.var, Unprefixed::None)?;
+        let position = b.position.as_ref().map(|p| self.scope.name(p, Unprefixed::None)).transpose()?;
+        if position.as_ref().is_some_and(|p| p.same(&var)) {
+            let why = format!("a for clause names its variable and its positional variable ${} [XQuery §3.8.1]", display(&var));
+            return Err(error(ErrorCode::XQST0089, &why));
+        }
+        Ok((var, position))
     }
 
     /// A FLWOR expression [XQuery §3.8].
@@ -52,8 +71,9 @@ impl Analysis<'_> {
                 for b in bindings {
                     let input = self.expr(&b.input)?;
                     let declared = b.declared.as_ref().map(|t| self.sequence_type(t)).transpose()?;
-                    let slot = self.bind_new(&b.var)?;
-                    let position = b.position.as_ref().map(|p| self.bind_new(p)).transpose()?;
+                    let (var, position) = self.for_names(b)?;
+                    let slot = self.bind_slot(var);
+                    let position = position.map(|p| self.bind_slot(p));
                     bound = bound.saturating_add(if position.is_some() { 2 } else { 1 });
                     out.push(Clause::For(slot, position, declared, input));
                 }
