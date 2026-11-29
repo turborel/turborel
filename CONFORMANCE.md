@@ -2581,8 +2581,9 @@ and [doc/sql/18-spatial-networks.md](doc/sql/18-spatial-networks.md).
 The guide is [doc/data/02-spatial.md](doc/data/02-spatial.md).
 
 The standard has no feature IDs. §23.3 lists lettered claims instead,
-and no claim of §23 is made. What is not built is said in each
-section below. What Turborel adds beyond the standard is under
+and no claim of §23 is made. §23.3 2e iii names a cast method
+ST_ToGeodesicString, which §5.1.55 defines as ST_ToGeodesic, the name
+Turborel builds. What is not built is said in each section below. What Turborel adds beyond the standard is under
 [Geometry representations](#geometry-representations).
 
 ### Types and the model [§4–§10]
@@ -3427,21 +3428,20 @@ XMLMAP ( { TABLE <table name> | SCHEMA <schema name> | CATALOG }
 | ENCODING BASE64, HEX | ENCODING | HEX |
 
 Its value is the XML value the draft's XMLPARSE makes of XS and XD,
-which XMLSERIALIZE writes as XSR and XDR: of METADATA the XML Schema
-document, of XML(DOCUMENT(UNTYPED)); of DATA the data, of
+which XMLSERIALIZE writes as XSR and XDR. Of METADATA it is the XML
+Schema document, of XML(DOCUMENT(UNTYPED)); of DATA the data, of
 XML(DOCUMENT(UNTYPED)), or of a table AS FOREST XML(CONTENT(UNTYPED));
 of both, the schema document's document node then the data's, of
 XML(SEQUENCE). A target namespace of `xml`'s or `xmlns`'s, or holding a
-character no XML character, a table that is a query a `<with clause>`
-names, and XMLMAP in a constraint are SQLCODE -103; a schema that is not
-there SQLSTATE 3F000.
+character that is no XML character, a table that is a query a `<with
+clause>` names, and XMLMAP in a constraint are SQLCODE -103. A schema
+that is not there is SQLSTATE 3F000.
 
 ### Geometry representations
 
 GEOMETRY is a second name of ST_GEOMETRY, the root type of
 [SQL/MM Spatial](#sqlmm-spatial) (`src/geometry.rs`, RULES.md D85,
-D120). This section lists what Turborel adds beyond that
-standard. The types and functions are built in, so every database has
+D120). This section lists what Turborel adds beyond that standard. The types and functions are built in, so every database has
 them. Sessions call the functions by name while SQL.FUNCTION_CALLS is
 ON, its default. They are deterministic, so a CHECK, assertion, domain
 constraint or generated column may call them, and keeps its calls when
@@ -3473,118 +3473,162 @@ ST_DROPLRM, ST_REGISTERLRCOLUMN and ST_UNREGISTERLRCOLUMN are
 extensions, since the standard defines the tables but no procedure
 (RULES.md D121, D131).
 
-ST_INTERSECTS and the other relationships are exact
-(`src/spatial/planar`, RULES.md D126). A filter comparing
-one of them to 1 can use an R-tree on a `GEOMETRY(srid)` column with a
-constant or parameter query geometry (`physical/access/spatial.rs`,
-`index/rtree/geometry.rs`). Envelope candidates are rechecked against
-the visible geometry and full condition. Mixed-reference parameters
-fall back to all entries, preserving runtime errors.
-Inner joins between two columns constrained to the same SRID can probe
-one geometry index for each outer row (`physical/indexed/spatial.rs`).
-Both table orders and column projections are considered; the complete ON
-condition rechecks each visible pair. Other raising conjuncts and raising
-inner filters prevent this path. LEFT, RIGHT and FULL outer joins probe
-it too, keeping the rows no probe matched with nulls
-(`physical/indexed/spatial/outer.rs`, `exec/join/indexed/preserved.rs`).
+#### Index use
+
+ST_INTERSECTS and the other relationships are exact (`src/spatial/planar`,
+RULES.md D126). A filter comparing one of them to 1 can use an R-tree on
+a `GEOMETRY(srid)` column with a constant or parameter query geometry
+(`physical/access/spatial.rs`, `index/rtree/geometry.rs`). Envelope
+candidates are rechecked against the visible geometry and the full
+condition. Parameters of mixed reference systems fall back to all
+entries, so runtime errors are kept.
+
 ST_Relate of a constant pattern asking the values to meet, and
-ST_Distance compared `<` or `<=` with a limit, in any unit that converts,
-read a window, the distance's widened by the limit
+ST_Distance compared `<` or `<=` with a limit, in any unit that
+converts, read a window, the distance's widened by the limit
 (`index/rtree/geometry/within.rs`, RULES.md D135). A value of another
 SRID, or a tree whose distances may overflow, reads every entry, so the
 error is raised as a scan raises it. The ON condition or filter must be
-one of these relationships or a distance limit, as no envelope test of
-its own is in SQL/MM, and a distance compared `>` or `>=` reads the
-table. A join of two columns of one SRID,
-each with an R-tree, on ST_Intersects or a meeting relationship, may
-descend both trees together, pairing the entries whose envelopes meet,
-inner or outer, when both tables' statistics put the pairs at a quarter
-an outer row or fewer, each pair rechecked against the visible rows, the outer
-operand's filter and the full condition
+one of these relationships or a distance limit, as SQL/MM has no
+envelope test of its own. A distance compared `>` or `>=` reads the
+table.
+
+Inner joins between two columns constrained to the same SRID can probe
+one geometry index for each outer row (`physical/indexed/spatial.rs`).
+Both table orders and column projections are considered, and the
+complete ON condition rechecks each visible pair. Other conjuncts that
+may raise, and inner filters that may raise, prevent this path. LEFT,
+RIGHT and FULL outer joins probe it too, keeping the rows no probe
+matched with nulls (`physical/indexed/spatial/outer.rs`,
+`exec/join/indexed/preserved.rs`).
+
+A join of two columns of one SRID, each with an R-tree, on
+ST_Intersects or a meeting relationship, may descend both trees
+together and pair the entries whose envelopes meet, inner or outer. It
+does so when both tables' statistics put the pairs at a quarter of a
+pair an outer row or fewer. Each pair is rechecked against the visible
+rows, the outer operand's filter and the full condition
 (`physical/indexed/spatial/paired.rs`, `exec/join/indexed/paired.rs`,
 RULES.md D138).
+
 Under SERIALIZABLE, a filter's search and each join probe record the
-envelope window they read, not the whole table, and a change conflicts
-when its old or new envelope meets one (`exec/read.rs`,
-`storage/region.rs`, RULES.md D134).
+envelope window they read, not the whole table. A change conflicts when
+its old or new envelope meets one (`exec/read.rs`, `storage/region.rs`,
+RULES.md D134).
+
+#### Planning spatial access
+
 Choosing between a scan and a spatial probe is planning only, outside
-the standards. A geometry column's statistics keep a grid of its
-envelopes, its mean vertices and its clustering. A broad window's rows
-are estimated from the grid, and every path is priced for the spatial
-calls it evaluates and a probe for how closely its rows lie, as EXPLAIN
-shows. The filter over the access estimates the same rows
-(`stats/envelopes.rs`, `physical/access/geometric.rs`,
-`physical/access/filter.rs`, RULES.md D137). No result depends on the choice.
+the standards, and no result depends on the choice. A geometry column's
+statistics keep a grid of its envelopes, its mean vertices and its
+clustering. A broad window's rows are estimated from the grid. Every
+path is priced for the spatial calls it evaluates, and a probe for how
+closely its rows lie, as EXPLAIN shows. The filter over the access
+estimates the same rows (`stats/envelopes.rs`,
+`physical/access/geometric.rs`, `physical/access/filter.rs`, RULES.md
+D137).
+
 An unordered inner join whose remaining outer rows fit its memory
-budgets can choose a single visible table scan when index estimates price
-it below repeated probes (`exec/join/indexed/adaptive.rs`). A temporary
-spatial hierarchy prunes groups; four boundary masks per leaf select
-envelope candidates; exact geometry relationships and the remaining ON condition
-still decide every result. Memory refusal resumes the buffered input
-through probes. Input past MEMORY.WORK_BYTES is spilled, and when a scan
-still costs less, both inputs are partitioned by a grid of envelopes and
-joined a cell at a time, each pair produced only in the cell of its
-reference point (`exec/join/indexed/adaptive/spilled.rs`, RULES.md D138). Snapshot visibility and serializable reads use the
-same storage contracts as ordinary scans.
-Optional setup waits until completed probes have read at least a table's
-worth of candidates, avoiding repeated estimates for a selective join.
-Column-only projections can be built directly from the two source rows
-after exact intersection refinement (`exec/join/indexed/refined.rs`).
-Repeated columns and their order are preserved; additional ON conditions
+budgets can choose a single visible table scan when index estimates
+price it below repeated probes (`exec/join/indexed/adaptive.rs`). Its
+setup waits until completed probes have read at least a table's worth
+of candidates, so a selective join is not estimated over and over.
+
+- A temporary spatial hierarchy prunes groups, and four boundary masks
+  per leaf select envelope candidates. Exact geometry relationships and
+  the remaining ON condition still decide every result.
+- When memory is refused, the buffered input resumes through probes.
+- Input past MEMORY.WORK_BYTES is spilled. When a scan still costs less,
+  both inputs are partitioned by a grid of envelopes and joined a cell
+  at a time, each pair produced only in the cell of its reference point
+  (`exec/join/indexed/adaptive/spilled.rs`, RULES.md D138).
+- Snapshot visibility and serializable reads use the same storage
+  contracts as ordinary scans.
+
+Projections of columns alone can be built directly from the two source
+rows after exact intersection refinement (`exec/join/indexed/refined.rs`).
+Repeated columns and their order are kept, and further ON conditions
 still evaluate before projection. This changes row construction only.
-For the proven same-SRID adaptive join, the relationship and its residuals
-cannot raise a SQL expression error. Its cursor streams unless another
-part of the plan can raise; such plans still evaluate eagerly before OPEN
-returns (`physical/raising.rs`, D15). Stored-data errors are not suppressed.
-Column-only spatial output gives its first row directly, then uses at most
-64 rows of lookahead, reserving
-its buffer within the memory budgets. Refusal preserves the current row
-after its buffered prefix and resumes direct streaming. Storage errors
-remain ordered after their preceding rows (`db/stream/chunks.rs`).
+
+For an adaptive join proven of one SRID, the relationship and its
+residuals cannot raise an SQL expression error. Its cursor streams
+unless another part of the plan can raise. Such plans still evaluate
+eagerly before OPEN returns (`physical/raising.rs`, RULES.md D15).
+Errors of stored data are not suppressed. Spatial output of columns
+alone gives its first row directly, then uses at most 64 rows of
+lookahead, reserving its buffer within the memory budgets. A refusal
+keeps the current row after its buffered prefix and resumes direct
+streaming. Storage errors stay ordered after the rows before them
+(`db/stream/chunks.rs`).
+
+#### Distances
+
 ST_DISTANCE returns the approximate minimum Cartesian distance in
 coordinate units, zero for intersections and NULL for an empty set
 (OGC 06-103r4 §6.1.2.4, `src/geometry/distance.rs`). The same SRID and
-polygon validity requirements apply. Outward-rounded interval filters
-fall back to exact dyadic arithmetic for uncertain endpoint classifications
-and perpendicular determinants; the final magnitude is approximate.
-Distance norms have explicit axis/L1 bounds and binary scale factors.
-Finite geometry distances cannot fall below their conservative envelope
-bound, which never increases when either envelope expands (`src/spatial.rs`).
-Unrepresentable final distances raise 22003.
-Relationship calls may retain a decoded constant operand with a database
-memory reservation. Polygon and MultiPolygon constants can additionally
-retain per-ring Y-interval trees for point location
-(`src/geometry/prepared/locator.rs`). They use the same exact crossings,
-closed boundaries and hole rules as ordinary evaluation; an insufficient
-budget leaves the decoded operand without an index. A single, closed,
-axis-aligned rectangular ring without holes can classify a point directly
-against its closed bounds (`src/geometry/prepared/rectangle.rs`). Prepared
-distance reuses that intersection decision and keeps the ordinary
-separation kernel. Indexed joins can prepare their outer geometry once
-per probe, preserving the full ON condition and runtime errors.
-Reused physical plans prepare calls with each
-execution's arguments when constant folding is enabled; failed preparation
-preserves ordinary evaluation, including lazy branches and runtime errors.
-Indexed geometry plans can learn despite different prepared function
-objects: probe shapes compare the declared spatial semantics, retaining
-ordinary function identity checks for other predicates.
-The index extension API can return geometry distance candidates in monotone
-envelope-bound order (`Index::nearest`, `src/index/nearest.rs`). Its finite
-range certificate includes every root split sibling and may decline a
-request before output. ST_DISTANCE with NULLS LAST and a known OFFSET
-plus FETCH FIRST count, ONLY or WITH TIES, can select these candidates on
-a fixed-SRID geometry column (`physical/nearest.rs`, `exec/nearest.rs`),
-of a distance in a unit too, each bound converted as the measure is.
-Ascending reads the nearest first, descending the farthest first by
-upper bounds (RULES.md D135). PERCENT and NULLS FIRST read the table.
-The full filter and visible geometry are evaluated before ranking; a
-strict cutoff keeps distance ties for the final SQL sort. Exhausted
-candidates are supplemented with qualifying NULL distances when needed.
-Uncertified requests and an unaffordable threshold heap scan before output.
-WITH TIES, PERCENT and other orders retain ordinary plans. Serializable
-reads, cancellation, prepared values and runtime errors are preserved.
+polygon validity requirements apply.
+
+- Interval filters rounded outward fall back to exact dyadic arithmetic
+  for uncertain classifications of endpoints and for perpendicular
+  determinants. The final magnitude is approximate.
+- Distance norms have explicit bounds of an axis and of L1, and binary
+  scale factors.
+- A finite distance of geometries cannot fall below its conservative
+  envelope bound, which never increases when either envelope expands
+  (`src/spatial.rs`).
+- A final distance that cannot be represented raises 22003.
+
+#### Prepared operands
+
+A relationship call may keep a decoded constant operand under a memory
+reservation of the database. A Polygon or MultiPolygon constant can
+also keep a tree of Y intervals per ring for point location
+(`src/geometry/prepared/locator.rs`). These use the same exact
+crossings, closed boundaries and hole rules as ordinary evaluation. A
+budget too small leaves the decoded operand without an index.
+
+A single closed rectangular ring along the axes, without holes, can
+classify a point directly against its closed bounds
+(`src/geometry/prepared/rectangle.rs`). A prepared distance reuses that
+intersection decision and keeps the ordinary separation kernel.
+Indexed joins can prepare their outer geometry once per probe, keeping
+the full ON condition and runtime errors.
+
+Physical plans that are reused prepare calls with each execution's
+arguments when constant folding is enabled. A preparation that fails
+keeps ordinary evaluation, lazy branches and runtime errors included.
+Indexed geometry plans can learn across different prepared function
+objects, as probe shapes compare the declared spatial semantics. Other
+predicates keep the ordinary checks of function identity.
+
+#### Nearest neighbours
+
+The index extension API can return candidates of geometry distance in
+order of a monotone envelope bound (`Index::nearest`,
+`src/index/nearest.rs`). Its certificate of a finite range includes
+every sibling of a root split, and it may decline a request before
+output.
+
+ST_DISTANCE with NULLS LAST and a known OFFSET and FETCH FIRST count,
+ONLY or WITH TIES, can select these candidates on a geometry column of
+a fixed SRID (`physical/nearest.rs`, `exec/nearest.rs`). This holds of
+a distance in a unit too, each bound converted as the measure is.
+Ascending order reads the nearest first, and descending order the
+farthest first by upper bounds (RULES.md D135). PERCENT, NULLS FIRST
+and other orders keep ordinary plans and read the table.
+
+- The full filter and the visible geometry are evaluated before
+  ranking. A strict cutoff keeps ties of distance for the final SQL
+  sort.
+- When the candidates run out, qualifying NULL distances are added as
+  needed.
+- A request without a certificate, or a threshold heap that cannot be
+  afforded, scans before output.
+- Serializable reads, cancellation, prepared values and runtime errors
+  are kept.
+
 Simple feature access (ISO 19125-2) is claimed in its own part,
-[below](#simple-feature-access-sql-option).
+[above](#simple-feature-access-sql-option).
 
 ### Indexes
 
