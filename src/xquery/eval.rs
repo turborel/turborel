@@ -100,7 +100,8 @@ struct Frame {
 impl Frame {
     /// A frame of `slots` slots, each the empty sequence, one shared.
     fn new(slots: usize) -> Frame {
-        Frame { slots: vec![Rc::new(Vec::new()); slots] }
+        let empty = Rc::new(Vec::new());
+        Frame { slots: (0..slots).map(|_| Rc::clone(&empty)).collect() }
     }
 
     /// The value of `slot`.
