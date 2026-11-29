@@ -10,7 +10,7 @@
 //! durations XQuery adds are of the namespace `xdt`, not XML Schema's, so
 //! no schema document names them.
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use super::beyond;
 use super::component::{
@@ -160,14 +160,25 @@ pub fn is_id(schema: &Schema, s: Simple) -> bool {
 pub fn simple_type(schema: &Schema, s: Simple) -> Result<Option<Arc<SimpleType>>> {
     let ty = match s {
         Simple::AnySimple => return Ok(None),
-        Simple::Atomic(t) => Arc::new(SimpleType::built_in(t)),
+        Simple::Atomic(t) => built_in(t),
         Simple::List(t) => match BUILT_IN_LISTS.iter().find(|(item, ..)| *item == t) {
             Some((_, list, _)) => Arc::new(SimpleType::built_in_list(*list)),
-            None => Arc::new(SimpleType::list(Arc::new(SimpleType::built_in(t)))?),
+            None => Arc::new(SimpleType::list(built_in(t))?),
         },
         Simple::Defined(id) => Arc::clone(&schema.simple(id).ok_or_else(|| beyond("a simple type definition is missing"))?.def),
     };
     Ok(Some(ty))
+}
+
+/// \[DESIGN\] The datatype of each built-in atomic type, made when first
+/// asked for. String Valid of every attribute and element value of a
+/// built-in type asks for one, so it is made once, not at each.
+static BUILT_IN: OnceLock<Vec<(AtomicType, Arc<SimpleType>)>> = OnceLock::new();
+
+/// The datatype of built-in atomic type `t`, shared.
+fn built_in(t: AtomicType) -> Arc<SimpleType> {
+    let all = BUILT_IN.get_or_init(|| AtomicType::all().map(|a| (a, Arc::new(SimpleType::built_in(a)))).collect());
+    all.iter().find(|(a, _)| *a == t).map_or_else(|| Arc::new(SimpleType::built_in(t)), |(_, ty)| Arc::clone(ty))
 }
 
 /// String Valid [Schema1 §3.14.4], of `text`, an initial value, read
