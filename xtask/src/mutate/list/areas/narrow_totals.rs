@@ -5,7 +5,8 @@
 //! groups that leaves them kept wrapped or not fed again, a narrow column
 //! passed over for its errors at any bound, a wide column charged as a
 //! narrow one, a column read back wide whatever it holds, and one
-//! gathered into the other form, and a run of rows counted as one.
+//! gathered into the other form, and a run of rows counted as one. And
+//! of a run fed whole to its group (D1438): its nulls counted as values.
 
 use super::super::{Mutation, Package};
 
@@ -26,6 +27,9 @@ const TAKEN: &str = "exec::table::states::typed::totals::tests::a_narrow_column_
 
 /// Narrow totals of few groups fed a batch that leaves 64 bits.
 const LANES: &str = "exec::table::states::typed::few::tests::narrow_totals_a_batch_leaves_are_widened_and_fed_it_once";
+
+/// Runs fed whole against the rows fed one at a time (RULES.md D1438).
+const RAN: &str = "exec::table::ran::tests::runs_fed_whole_are_the_rows_fed_one_at_a_time";
 
 /// Columns fed past 64 bits against their accumulators.
 const FED: &str = "exec::table::states::tests::widened::totals_fed_past_64_bits_are_their_accumulators";
@@ -50,7 +54,7 @@ const SPILLED: &str =
 const ALONE: &str = "spilled_groups::sums_that_leave_64_bits_come_as_alone_in_memory_and_spilled";
 
 /// Mechanisms whose removal must fail the requirements of the two forms.
-pub const NARROW_TOTALS: [Mutation; 12] = [
+pub const NARROW_TOTALS: [Mutation; 13] = [
     Mutation {
         name: "narrow-total-add-wraps",
         package: Package::Core,
@@ -170,5 +174,15 @@ pub const NARROW_TOTALS: [Mutation; 12] = [
         replacement: "Totals::Narrow(totals) => Totals::Wide(order.iter().map(|&i| i128::from(totals.get(index(i)).copied().unwrap_or(0))).collect()),",
         integration: &[],
         unit: &[CHARGED, PARTS],
+    },
+    Mutation {
+        name: "run-nulls-counted",
+        package: Package::Core,
+        breaks: "a run fed whole to a count of values counts its nulls too (RULES.md D1438)",
+        file: "src/exec/table/states/typed/ran.rs",
+        original: "add_count(counts, index(g), held);",
+        replacement: "add_count(counts, index(g), held.max(i64::from(to.saturating_sub(from))));",
+        integration: &[],
+        unit: &[RAN],
     },
 ];

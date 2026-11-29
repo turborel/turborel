@@ -25,6 +25,7 @@ mod join;
 mod keys;
 mod made;
 mod merged;
+mod ran;
 mod runtime;
 mod sided;
 mod slots;
@@ -38,6 +39,7 @@ pub(in crate::exec) use keys::{Key, Keys};
 pub(in crate::exec) use made::{Adopted, FINE, Lying, Made, PIECE, Run as WaveRun, Runs, Wide};
 pub(in crate::exec) use runtime::RuntimeFilter;
 pub(in crate::exec) use sided::Sides;
+pub(in crate::exec) use states::ran;
 
 use crate::error::Result;
 use crate::exec::Runner;

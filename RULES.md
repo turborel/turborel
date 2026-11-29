@@ -895,6 +895,7 @@ verification approach DO-178C expects (§8).
 | D1433 | A value read alone of bit-packed bytes is read by one load of a fixed length where its window lies whole in them |
 | D1435 | The last wave's units are split to a part of a thread's share and taken largest first |
 | D1436 | The ends of the runs of rows alike are gathered with no branch on each row's mark |
+| D1438 | A grouping by a key stored as runs feeds each run of rows to its group whole, each set function once a run |
 | D1440 | A HAVING condition comparing one of a grouping's set functions with a constant is judged of that value alone, whatever the others |
 | D1444 | An anchored pattern of literals, optional literals, loops left at one octet and the rest is matched as steps over the octets |
 
@@ -27394,6 +27395,51 @@ The runs found, and the groups and results of every grouping, are
 unchanged. The tests gather the ends of runs of one row, of one run of
 all, of one row, of none, and of runs of many rows on the branch. A
 mutation takes every row to end a run.
+
+#### D1438. A grouping by a key stored as runs feeds each run of rows to its group whole, each set function once a run
+
+A grouping by batch looks a run of rows of one key up once (D1323), and
+a column of states adds a run of one group in a register (D1392). Yet
+each row of the run was still listed with its group and its place, and
+each set function walked that list again to find the runs. The side of
+a count of distinct users by region, of a sum, a count and a mean
+beside (D1324), groups every row of a hundred million by region in
+runs of a few rows. Its set functions took 16 per cent of the query's
+samples and its grouping 13, 6 of them in the grouping's own loop,
+which lists each row.
+
+Now a batch whose rows are all given, whose key makes fewer runs than
+rows, of a table each of whose set functions takes runs, is grouped a
+run at a time with no list (`ran_by`, `exec/batch/groups/morsel.rs`).
+Each run's group is found once, and each set function takes each run
+once (`Typed::feed_runs`, `exec/table/states/typed/ran.rs`): COUNT(*)
+its rows, COUNT of a vector of integers those not null, and SUM and
+AVG of integers of the column's scale, and their parts (D1186), the
+run's sum in 128 bits and how many values it holds, taken as a row's
+value is (`Exact::take`). So a total widens past 64 bits, and a sum
+past 128 raises, as before. A run of nulls alone takes no value, and a
+null passed over warns as before. Any other function, or values of
+another scale or form, and the batch is grouped and fed a row at a
+time as before. The groups, their first rows' numbers and their
+results are those fed a row at a time.
+
+This is the run-length aggregation of Abadi, Madden and Ferreira,
+"Integrating Compression and Execution in Column-Oriented Database
+Systems" (SIGMOD 2006): an operator given a run of equal
+values does its work once for the run, not once for each value.
+
+Of a web log of a hundred million rows, that count of distinct users by
+region took 0.472, 0.478, 0.512 and 0.517 seconds against 0.554, 0.554,
+0.588 and 0.519 before, in rounds that alternate the two builds, and
+3.6 to 3.7 CPU seconds against 4.1 to 4.4. Five other statements of the
+web log, groupings and sorts among them, ran as before.
+
+The unit test feeds a batch whose key comes in runs, a group's runs
+apart, to counts of rows and of values, sums, means and the parts of a
+sum and a mean, across nulls and a run of nulls alone, by runs and a
+row at a time, and finds the same groups and results; and none fed by
+runs beside the greatest value. A mutation counts a run's nulls as
+values.
 
 #### D1440. A HAVING condition comparing one of a grouping's set functions with a constant is judged of that value alone, whatever the others
 
