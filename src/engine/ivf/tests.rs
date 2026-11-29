@@ -272,6 +272,27 @@ fn ivf_load_trains_at_once() {
     assert!(mean_recall(&probing(&ivf, None), &flat, dims, &|_| true) >= 0.9_f64);
 }
 
+/// Verifies: [EXTENSION] (vector design document R10.10) a trained index is
+/// due maintenance once its tombstones exceed 20% of its entries, not when
+/// they reach it. It is a regression test. Before the fix one tombstone in
+/// five made it due.
+#[test]
+fn ivf_is_due_once_tombstones_exceed_a_fifth() {
+    let dims = 8;
+    let flat = clustered(1_000, dims, 10, 37);
+    let (ivf, _budget) = built(&flat, dims, None);
+    ivf.maintain().unwrap();
+    assert!(ivf.shape().unwrap().0 > 1);
+    assert!(!ivf.maintenance_due());
+    for (i, v) in flat.chunks_exact(dims).enumerate().take(200) {
+        ivf.remove(v, row(i)).unwrap();
+    }
+    assert_eq!(ivf.counts().unwrap(), (800, 200));
+    assert!(!ivf.maintenance_due(), "exactly a fifth");
+    ivf.remove(&flat[dims * 200..dims * 201], row(200)).unwrap();
+    assert!(ivf.maintenance_due(), "past a fifth");
+}
+
 /// Verifies: [EXTENSION] an index trains as many lists as its rows can
 /// train, and trains again as it grows fourfold, its automatic count of
 /// lists following sqrt(N).

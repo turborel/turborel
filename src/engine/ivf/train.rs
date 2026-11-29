@@ -24,7 +24,8 @@ use crate::error::{Code, Result, SqlError};
 use crate::memory::Reservation;
 use crate::sync::{lock, lock_builtin, read, write};
 
-/// \[DESIGN\] Tombstones are dropped past one entry in five (R10.10's 20%).
+/// \[DESIGN\] Tombstones are dropped once they exceed one entry in five
+/// (R10.10's 20%).
 const DEAD_SHARE: u64 = 5;
 
 /// A training sample, the lists to train, the codec now, and the room the
@@ -74,7 +75,7 @@ impl Ivf {
         let rows = u64::try_from(MIN_LISTS.saturating_mul(TRAIN_PER_LIST)).unwrap_or(u64::MAX);
         let untrained = state.trained_on == 0 && state.live >= rows;
         let grown = state.trained_on > 0 && state.live >= state.trained_on.saturating_mul(RETRAIN_GROWTH);
-        let dead = state.dead > 0 && state.dead.saturating_mul(DEAD_SHARE) >= state.live.saturating_add(state.dead);
+        let dead = state.dead > 0 && state.dead.saturating_mul(DEAD_SHARE) > state.live.saturating_add(state.dead);
         let set = inner.tuning.lists.load(Relaxed);
         let relisted = state.trained_on > 0 && set != 0 && set != state.target;
         untrained || grown || dead || relisted
