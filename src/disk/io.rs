@@ -350,13 +350,22 @@ fn failed(what: &str, path: &Path, e: &stdio::Error) -> SqlError {
     SqlError::new(Code::Io, format!("[DESIGN] could not {what} {}: {e}", path.display()))
 }
 
+/// Windows's `ERROR_TOO_MANY_OPEN_FILES`, no handle left to the process.
+#[cfg(any(unix, windows))]
+const ERROR_TOO_MANY_OPEN_FILES: i32 = 4;
+/// Unix's `ENFILE`, no descriptor left to the system.
+#[cfg(any(unix, windows))]
+const ENFILE: i32 = 23;
+/// Unix's `EMFILE`, no descriptor left to the process.
+#[cfg(any(unix, windows))]
+const EMFILE: i32 = 24;
+
 /// The error of `path` not opened. It is SQLCODE -918 if the process or
 /// the system has no descriptor left for it (RULES.md D1136), which the
 /// file manager answers by closing one of its own, and -915 otherwise.
 #[cfg(any(unix, windows))]
 pub(crate) fn not_opened(path: &Path, e: &stdio::Error) -> SqlError {
-    // EMFILE and ENFILE on Unix, ERROR_TOO_MANY_OPEN_FILES on Windows.
-    let spent: &[i32] = if cfg!(windows) { &[4] } else { &[23, 24] };
+    let spent: &[i32] = if cfg!(windows) { &[ERROR_TOO_MANY_OPEN_FILES] } else { &[ENFILE, EMFILE] };
     if e.raw_os_error().is_some_and(|code| spent.contains(&code)) {
         return SqlError::new(Code::Resources, format!("[DESIGN] could not open {}: no file descriptor is left: {e}", path.display()));
     }
