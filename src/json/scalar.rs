@@ -1,4 +1,4 @@
-//! [ISO/IEC 9075-2:2023 §6.41] JSON_SCALAR, `<JSON scalar>`: the value of
+//! [ISO/IEC 9075-2:2023 §6.41] JSON_SCALAR, `<JSON scalar>`, the value of
 //! the JSON type that is an SQL/JSON scalar of an SQL value (Feature
 //! T801).
 
@@ -20,8 +20,8 @@ const SCALAR_TEXT: &str = "the operand of JSON_SCALAR";
 /// A call of `<JSON scalar>`, of one argument.
 pub struct JsonScalar;
 
-/// [§6.41 SR2] Whether JSON_SCALAR takes an operand of type `t`: a
-/// character string, a number, a truth value or a datetime.
+/// [§6.41 SR2] Whether JSON_SCALAR takes an operand of type `t`, which is
+/// a character string, a number, a truth value or a datetime.
 pub fn scalar_operand(t: &DataType) -> bool {
     t.is_character() || t.is_numeric() || t.is_datetime() || matches!(t, DataType::Boolean)
 }
@@ -52,7 +52,7 @@ impl ScalarFunction for JsonScalar {
         let [value] = args else {
             return Err(SqlError::new(Code::Api, "[DESIGN] JSON_SCALAR is called with other arguments than one"));
         };
-        let value = match value {
+        let made = match value {
             Value::Null => return Ok(Value::Null),
             Value::Lob(lob) => match lob.kind() {
                 LobKind::Character => Value::Char(held_text(lob, SCALAR_TEXT)?.into()),
@@ -75,7 +75,8 @@ impl ScalarFunction for JsonScalar {
             | Value::Xml(_)
             | Value::Extension(_) => value.clone(),
         };
-        let scalar = Scalar::new(value.clone()).ok_or_else(|| unscalar(&value))?;
+        // The error names the operand as given, so `made` is not cloned.
+        let scalar = Scalar::new(made).ok_or_else(|| unscalar(value))?;
         Json::of_item(&Item::Scalar(scalar)).map(Value::Json)
     }
 }

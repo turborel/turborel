@@ -1,13 +1,13 @@
 //! The FullText methods [ISO/IEC 13249-2:2002 (CD, SC32 N0640) §5.1.9],
 //! the Language attribute's observer [§5.1.1 Description 1a] and
 //! FullText_to_Character [§5.1.10], as scalar functions called with the
-//! function-call syntax: FULLTEXT(string [, language]), LANGUAGE(SELF) and
-//! FULLTEXT_TO_CHARACTER(text).
+//! function-call syntax. They are FULLTEXT(string [, language]),
+//! LANGUAGE(SELF) and FULLTEXT_TO_CHARACTER(text).
 //!
 //! The FullText value of a null string is, by the draft, one of a null
-//! Contents [§5.1.9 Definition]. \[DESIGN\] It is the null value here: every
-//! public routine of a value of a null Contents gives what it gives of a
-//! null value [§5.1.2 Description 3c i, §5.1.3 Description 3b i, §5.1.10].
+//! Contents [§5.1.9 Definition]. \[DESIGN\] It is the null value here.
+//! Every public routine of a value of a null Contents gives what it gives
+//! of a null value [§5.1.2 Description 3c i, §5.1.3 Description 3b i, §5.1.10].
 
 use super::fulltext::parts;
 use super::{FT_DEFAULT_LANGUAGE, FT_MAX_LANGUAGE_LENGTH, FT_MAX_TEXT_LENGTH, FullTextType, full_text, is_type};
@@ -32,8 +32,8 @@ pub const ROUTINES: [FullTextRoutine; 3] = [FullTextRoutine::Construct, FullText
 /// A FullText routine.
 #[derive(Debug, Clone, Copy)]
 pub enum FullTextRoutine {
-    /// FULLTEXT(string [, language]), the FullText methods [§5.1.9]: the
-    /// value of `string`, in `language`, else in FT_DefaultLanguage.
+    /// FULLTEXT(string [, language]), the FullText methods [§5.1.9]. It is
+    /// the value of `string` in `language`, else in FT_DefaultLanguage.
     Construct,
     /// FULLTEXT_TO_CHARACTER(text), its text [§5.1.10].
     ToCharacter,
@@ -85,8 +85,8 @@ impl FullTextRoutine {
         }
     }
 
-    /// Whether `t` is the type of its argument: a character string of the
-    /// FullText method, a FullText value of the others.
+    /// Whether `t` is the type of its argument. That is a character string
+    /// for the FullText method and a FullText value for the others.
     fn takes(self, t: &DataType) -> bool {
         match self {
             Self::Construct => t.is_character(),
@@ -94,8 +94,8 @@ impl FullTextRoutine {
         }
     }
 
-    /// The FullText method [§5.1.9]: of a language, checked first, as the
-    /// method signals before it makes a value; of a null string, null.
+    /// The FullText method [§5.1.9]. The language is checked first, as the
+    /// method signals before it makes a value. A null string gives null.
     fn construct(args: &[Value]) -> Result<Value> {
         let (string, language) = match args {
             [string] => (string, FT_DEFAULT_LANGUAGE),

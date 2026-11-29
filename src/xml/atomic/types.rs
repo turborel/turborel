@@ -1,18 +1,19 @@
 //! The built-in datatypes of XML Schema [Schema2 §3.2, §3.3] and the
-//! three atomic types XQuery adds [XQueryDM §2.6.2]: each type's name,
-//! the type it is derived from, the primitive type a cast treats it as,
+//! three atomic types XQuery adds [XQueryDM §2.6.2]. For each type it holds
+//! its name, the type it is derived from, the primitive type a cast treats it as,
 //! its whiteSpace facet, the facets it fixes (an integer type's bounds,
 //! the productions a string type's literals match), and the fundamental
 //! facets of its value space [Schema2 Appendix C.1].
 //!
-//! \[DESIGN\] RULES.md D106: the types are a table, one row each, so a type
-//! is never described in two places.
+//! \[DESIGN\] The types are a table, one row each, so a type is never
+//! described in two places (RULES.md D106).
 
 use super::super::sequence::AtomicType;
 
-/// The type a cast treats as primitive [XQueryFO §17.1]: the 19 primitive
-/// types of [Schema2 §3.2], and `xdt:untypedAtomic`, `xs:integer` and the
-/// two durations, treated as primitive there.
+/// The type a cast treats as primitive [XQueryFO §17.1]. It is one of the
+/// 19 primitive types of [Schema2 §3.2], or `xdt:untypedAtomic`,
+/// `xs:integer` or one of the two durations, which are treated as
+/// primitive there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Primitive {
     /// `xdt:untypedAtomic`.
@@ -80,14 +81,14 @@ pub enum WhiteSpace {
 pub enum Ordered {
     /// No order relation is defined.
     False,
-    /// A partial order: two values may be incomparable.
+    /// A partial order, so two values may be incomparable.
     Partial,
     /// A total order.
     Total,
 }
 
 /// What the literals of a type derived from `xs:token` match besides its
-/// base's [Schema2 Appendix A]: the patterns of `xs:language`,
+/// base's [Schema2 Appendix A]. These are the patterns of `xs:language`,
 /// `xs:NMTOKEN`, `xs:Name` and `xs:NCName`, each the production it names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Production {
@@ -159,8 +160,8 @@ const fn integer(kind: AtomicType, name: &'static str, base: AtomicType, bounds:
     Row { kind, name, base: Some(base), primitive: Primitive::Integer, production: Production::None, bounds }
 }
 
-/// [Schema2 §3.2, §3.3, Appendix A] [XQueryDM §2.6.2] Every atomic type:
-/// its name, its base type, and what a cast treats it as.
+/// [Schema2 §3.2, §3.3, Appendix A] [XQueryDM §2.6.2] Every atomic type,
+/// with its name, its base type, and what a cast treats it as.
 const TYPES: [Row; 44] = [
     plain(AtomicType::String, "xs:string", None, Primitive::String),
     plain(AtomicType::UntypedAtomic, "xdt:untypedAtomic", None, Primitive::Untyped),
@@ -212,7 +213,8 @@ const TYPES: [Row; 44] = [
 const MISSING: Row = plain(AtomicType::UntypedAtomic, "xdt:untypedAtomic", None, Primitive::Untyped);
 
 /// \[DESIGN\] How many types deep the built-in types are derived at most,
-/// `xs:byte` from `xs:decimal` the deepest, so a walk up from a type ends.
+/// `xs:unsignedByte` from `xs:decimal` the deepest at six, so a walk up
+/// from a type ends.
 const MAX_DERIVATION: usize = 8;
 
 impl AtomicType {
@@ -273,10 +275,11 @@ impl AtomicType {
         false
     }
 
-    /// Its whiteSpace facet [Schema2 §4.3.6, Appendix A]: preserve of
+    /// Its whiteSpace facet [Schema2 §4.3.6, Appendix A]. It is preserve of
     /// `xs:string` and `xdt:untypedAtomic`, which no validation normalizes
-    /// [XQueryDM §2.6.4]; replace of `xs:normalizedString`; collapse of
-    /// every other type, fixed but of those derived from `xs:string`.
+    /// [XQueryDM §2.6.4], and replace of `xs:normalizedString`. It is
+    /// collapse of every other type, fixed but of those derived from
+    /// `xs:string`.
     #[must_use]
     pub fn white_space(self) -> WhiteSpace {
         if self == AtomicType::String || self == AtomicType::UntypedAtomic {
@@ -290,9 +293,10 @@ impl AtomicType {
 }
 
 impl Primitive {
-    /// The primitive type of [Schema2 §3.2] it is or is derived from:
-    /// `xs:decimal` of `xs:integer`, `xs:duration` of the two durations;
-    /// `xdt:untypedAtomic` its own, as it is derived from none of them.
+    /// The primitive type of [Schema2 §3.2] it is or is derived from. That
+    /// is `xs:decimal` of `xs:integer` and `xs:duration` of the two
+    /// durations. `xdt:untypedAtomic` is its own, as it is derived from
+    /// none of them.
     #[must_use]
     pub fn schema(self) -> Primitive {
         match self {
@@ -321,16 +325,18 @@ impl Primitive {
         }
     }
 
-    /// Whether a value of it is cast as its string [XQueryFO §17.1.1]:
-    /// `xs:string`, a type derived from it, or `xdt:untypedAtomic`.
+    /// Whether a value of it is cast as its string [XQueryFO §17.1.1], as
+    /// one of `xs:string`, a type derived from it, or `xdt:untypedAtomic`
+    /// is.
     #[must_use]
     pub fn textual(self) -> bool {
         matches!(self, Primitive::String | Primitive::Untyped)
     }
 
-    /// [Schema2 Appendix C.1, §4.2.2.1] Its ordered fundamental facet:
-    /// total of the numbers, partial of the durations, dates and times,
-    /// which a type derived from one inherits; false of the rest.
+    /// [Schema2 Appendix C.1, §4.2.2.1] Its ordered fundamental facet. It
+    /// is total of the numbers and partial of the durations, dates and
+    /// times, which a type derived from one inherits. It is false of the
+    /// rest.
     #[must_use]
     pub fn ordered(self) -> Ordered {
         match self {
@@ -357,7 +363,7 @@ impl Primitive {
         }
     }
 
-    /// [Schema2 Appendix C.1, §4.2.5.1] Its numeric fundamental facet:
+    /// [Schema2 Appendix C.1, §4.2.5.1] Its numeric fundamental facet,
     /// true of the numbers alone.
     #[must_use]
     pub fn numeric(self) -> bool {

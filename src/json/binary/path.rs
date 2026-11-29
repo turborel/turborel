@@ -1,15 +1,15 @@
 //! \[DESIGN\] A path of members and subscripts evaluated on a stored
-//! document in place [ISO/IEC 9075-2:2023 §9.46 GR11g ii 1 to 4], so a
-//! JSON_VALUE or JSON_QUERY of a value of the JSON type reads only the
+//! document in place [ISO/IEC 9075-2:2023 §9.46 GR11g ii 1 to 4], so an
+//! SQL/JSON query operator of a value of the JSON type reads only the
 //! nodes on its way and makes an item of what it selects alone.
 //!
 //! The path is to be lax, its wff `$` followed by member accessors,
 //! wildcard member accessors, wildcard array accessors and array accessors
 //! whose subscripts are integer literals, the shapes most paths have. Each
 //! op is applied as the evaluator applies it in lax mode
-//! (`json/path/eval/accessors.rs`): a member accessor unwraps an array of
+//! (`json/path/eval/accessors.rs`). A member accessor unwraps an array of
 //! its base and skips what is no object or has no member of its key,
-//! taking the first of a key (UA075); an array accessor wraps what is no
+//! taking the first of a key (UA075). An array accessor wraps what is no
 //! array and takes the elements there are. Any other path is evaluated
 //! on the item the document is, as JSON text's is.
 
@@ -128,7 +128,7 @@ fn apply<'a>(op: &Op<'_>, seq: &[Node<'a>]) -> Result<Vec<Node<'a>>> {
     Ok(out)
 }
 
-/// [§9.46 GR8] Unwrap of `seq`: each array's elements, one level.
+/// [§9.46 GR8] Unwrap of `seq`, each array's elements, one level.
 fn unwrapped<'a>(seq: &[Node<'a>]) -> Result<Vec<Node<'a>>> {
     let mut out = Vec::with_capacity(seq.len());
     for node in seq {
@@ -141,8 +141,8 @@ fn unwrapped<'a>(seq: &[Node<'a>]) -> Result<Vec<Node<'a>>> {
 }
 
 /// [§9.46 GR11g ii 3] The elements of `node`, wrapped if no array, that
-/// the subscripts `list` select, appended to `out`: of a range, those
-/// within the array.
+/// the subscripts `list` select, appended to `out`. Of a range, those
+/// within the array are taken.
 fn select<'a>(node: Node<'a>, list: &[(i128, i128)], out: &mut Vec<Node<'a>>) -> Result<()> {
     let wrapped = node.kind()? != NodeKind::Array;
     let len = if wrapped { 1 } else { node.len()?.unwrap_or(0) };

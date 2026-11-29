@@ -70,7 +70,7 @@ fn names_qnames_and_wildcards() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR2a] [XQuery Appendix
 /// A.2] [XQuery Appendix A.1.2, xml-version] names are `NCName`s of the
-/// XML version whose lexical rules apply: a character XML 1.1 opened to
+/// XML version whose lexical rules apply. A character XML 1.1 opened to
 /// names, as U+0221 that Unicode 2.0 had not assigned, is a name
 /// character by XML 1.1's rules and begins no token by XML 1.0's.
 #[test]
@@ -109,8 +109,8 @@ fn numeric_literals() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18] [XQuery Appendix A.2.4.1]
 /// [XQuery Appendix A.2.2] a numeric literal and a name or number right
-/// after it are two non-delimiting terminals with no separator: `10div 3`
-/// and `10div3` are syntax errors, `10 div 3` is not; `1e` is a number
+/// after it are two non-delimiting terminals with no separator. So `10div 3`
+/// and `10div3` are syntax errors and `10 div 3` is not, and `1e` is a number
 /// and a name together.
 #[test]
 fn a_numeric_literal_is_separated_from_what_follows() {
@@ -123,9 +123,9 @@ fn a_numeric_literal_is_separated_from_what_follows() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18] [XQuery Appendix A.2.1
-/// \[144\] to \[147\]] [XQuery §3.1.1] string literals: in either quote,
-/// the quote doubled standing for one, and predefined entity and
-/// character references replaced; the other quote and line ends as they
+/// \[144\] to \[147\]] [XQuery §3.1.1] string literals in either quote. The
+/// quote doubled stands for one, and predefined entity and character
+/// references are replaced. The other quote and line ends stay as they
 /// are.
 #[test]
 fn string_literals() {
@@ -144,8 +144,8 @@ fn string_literals() {
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18] [XQuery Appendix A.2.1
 /// \[145\], \[153\]] [XML §4.1 \[66\]] an `&` in a string literal begins a
 /// predefined entity reference or a character reference to a `Char` of
-/// the version whose rules apply, closed by `;`: XML 1.1 has `&#x1;`,
-/// XML 1.0 not; neither has `&#0;`, an undeclared entity, or an `&`
+/// the version whose rules apply, closed by `;`. XML 1.1 has `&#x1;` and
+/// XML 1.0 does not. Neither has `&#0;`, an undeclared entity, or an `&`
 /// alone.
 #[test]
 fn references_in_string_literals() {
@@ -163,8 +163,8 @@ fn references_in_string_literals() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18] [XQuery Appendix A.2.1
 /// \[151\]] [XQuery Appendix A.1.3, grammar-note: comments] comments
-/// separate tokens, and nest: one ends at the `:)` that balances its
-/// `(:`; an unbalanced one is a syntax error, even where a `:)` is in a
+/// separate tokens, and they nest. One ends at the `:)` that balances its
+/// `(:`. An unbalanced one is a syntax error, even where a `:)` is in a
 /// string literal within it.
 #[test]
 fn comments_nest() {
@@ -196,9 +196,9 @@ fn delimiting_terminals_longest_first() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18] [XQuery Appendix A.1
-/// \[66\], \[67\]] [XQuery Appendix A.2.4.2] a pragma is read whole, its
-/// whitespace explicit: `(#`, whitespace, a QName, and its contents as
-/// written to the first `#)`, comments not recognized in it.
+/// \[66\], \[67\]] [XQuery Appendix A.2.4.2] a pragma is read whole, and its
+/// whitespace is explicit. It is `(#`, whitespace, a QName, and its contents
+/// as written to the first `#)`. Comments are not recognized in it.
 #[test]
 fn pragmas() {
     let pragma = |prefix: Option<&str>, local: &str, contents: &str| {
@@ -213,9 +213,9 @@ fn pragmas() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18] [XQuery Appendix A.2.3]
-/// line ends are normalized before the text is read: CR LF and CR alone
-/// to LF; by XML 1.1's rules NEL and LINE SEPARATOR too, which XML 1.0's
-/// keep.
+/// line ends are normalized before the text is read. CR LF and CR alone
+/// become LF. By XML 1.1's rules NEL and LINE SEPARATOR do too, and XML 1.0's
+/// keep them.
 #[test]
 fn line_ends_are_normalized() {
     assert_eq!(tokens("'a\r\nb\rc'"), vec![string("a\nb\nc")]);

@@ -5,9 +5,9 @@ use crate::xml::Node;
 use crate::xml::schema::{INVALID, Mode, UNDECLARED, validate};
 
 /// What validating `text` by the permanently registered XML Schema of
-/// `namespace`, strictly, gives: `VALID`, or its failure's code.
+/// `namespace`, strictly, gives, `VALID` or its failure's code.
 fn validated(namespace: &str, text: &str) -> &'static str {
-    let schema = components(namespace).unwrap();
+    let schema = components(namespace).unwrap().unwrap();
     let node = Node::root(parse(text, Syntax::Document, Whitespace::Preserve).unwrap());
     validate(&schema, &node, Mode::Strict).unwrap().map_or_else(|f| f.code, |_| VALID)
 }
@@ -24,10 +24,10 @@ const VALID: &str = "valid";
 #[test]
 fn each_permanent_schema_reads() {
     for namespace in [XS_NAMESPACE, XSI_NAMESPACE, SQLXML_NAMESPACE] {
-        assert!(components(namespace).is_some(), "{namespace}");
+        assert!(components(namespace).unwrap().is_some(), "{namespace}");
     }
-    assert!(components("urn:x").is_none());
-    let xs = components(XS_NAMESPACE).unwrap();
+    assert!(components("urn:x").unwrap().is_none());
+    let xs = components(XS_NAMESPACE).unwrap().unwrap();
     for element in ["schema", "element", "complexType", "simpleType", "restriction", "minInclusive", "annotation"] {
         assert!(xs.element_names.contains_key(&super::super::Expanded::new(Some(XS_NAMESPACE), element)), "{element}");
     }
@@ -76,7 +76,7 @@ fn sql_xml_and_instance_schemas_validate() {
 #[test]
 fn the_catalogs_constants_match_the_components() {
     for p in &crate::catalog::xml_schemas::PERMANENT {
-        let schema = components(p.target_namespace).unwrap();
+        let schema = components(p.target_namespace).unwrap().unwrap();
         for namespace in p.namespaces {
             let mut listed: Vec<&str> = namespace.elements.to_vec();
             listed.sort_unstable();

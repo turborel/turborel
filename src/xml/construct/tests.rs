@@ -16,7 +16,7 @@ fn atomic(lexical: &str) -> Item {
     Item::Atomic(Atomic::new(AtomicType::String, lexical))
 }
 
-/// The one tree of `value`, a document node.
+/// The shape of the one tree of `value`, a document node.
 fn made(value: &Sequence) -> String {
     let [Item::Node(node)] = value.items() else { panic!("one node") };
     assert_eq!(node.kind(), Some(Kind::Document));
@@ -24,10 +24,10 @@ fn made(value: &Sequence) -> String {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.13 GR8] [XQuery §3.7.3.3,
-/// §3.7.1.3] `document { $EXPR }`: a new document node whose children
-/// are copies of the nodes of $EXPR, a document node's children in its
-/// place; adjacent atomic values one text node, a space apart, merged
-/// with text next to them; no text node empty.
+/// §3.7.1.3] `document { $EXPR }` makes a new document node whose children
+/// are copies of the nodes of $EXPR, with a document node's children in
+/// its place. Adjacent atomic values become one text node, a space apart,
+/// merged with text next to them, and no text node is empty.
 #[test]
 fn a_document_node_of_the_content() {
     let doc = tree("<!--c--><a x='1'>t<b/></a>u");
@@ -72,8 +72,8 @@ fn copies_keep_namespaces_and_ids() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.13 GR8] [XQuery §3.7.3.3] an
-/// attribute in the content is a type error, err:XPTY0004: SQLSTATE
-/// 10000, XQuery error.
+/// attribute in the content is a type error, err:XPTY0004, which is
+/// SQLSTATE 10000, XQuery error.
 #[test]
 fn an_attribute_is_refused() {
     let doc = tree("<a x='1'/>");

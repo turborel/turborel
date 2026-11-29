@@ -1,8 +1,8 @@
 //! \[EXTENSION\] Whether a path calls an item method of the session's
-//! time zone [ISO/IEC 9075-2:2023 §9.46 GR11g ii 6]: `datetime()`, whose
-//! string without a time zone is taken in it (`Path::zone`), and
-//! `time_tz()` and `timestamp_tz()`, so a call of the path is no key part
-//! of an index (RULES.md D92).
+//! time zone [ISO/IEC 9075-2:2023 §9.46 GR11g ii 6]. Those are
+//! `datetime()`, whose string without a time zone is taken in it
+//! (`Path::zone`), and `time_tz()` and `timestamp_tz()`. A call of such a
+//! path is no key part of an index (RULES.md D92).
 
 use super::{Accessor, Expr, Method, Path, Predicate};
 

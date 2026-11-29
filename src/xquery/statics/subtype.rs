@@ -2,20 +2,26 @@
 //!
 //! \[DESIGN\] RULES.md D106: \[XQueryFS\] defines `Type1 <: Type2` by the
 //! values that match each, and leaves its computation to automata. The
-//! types the rules compare a type with are of few shapes, so each is
-//! decided by its own: a choice of item types and an occurrence indicator,
-//! `prime · quantifier`, exactly, by the item types and the occurrence of
-//! the type compared; a sequence of attributes then other nodes, as an
-//! element constructor's content is, by the order of the attributes in it
-//! too; an interleaving of item types none of which another matches, as a
-//! document test's content is, part by part. A choice is a subtype if
-//! each of its alternatives is. A comparison of any other shape is false,
-//! so the analysis rejects, never admits, what it cannot decide.
+//! types the rules compare a type with are of few shapes, and each shape is
+//! decided by its own rule.
+//!
+//! - A choice of item types and an occurrence indicator, `prime ·
+//!   quantifier`, is decided exactly, by the item types and the occurrence
+//!   of the type compared.
+//! - A sequence of attributes then other nodes, as an element
+//!   constructor's content is, is decided by the order of the attributes
+//!   in it too.
+//! - An interleaving of item types none of which another matches, as a
+//!   document test's content is, is decided part by part.
+//!
+//! A choice is a subtype if each of its alternatives is. A comparison of
+//! any other shape is false, so the analysis rejects, never admits, what it
+//! cannot decide.
 
-use super::names::name_within;
 use std::sync::Arc;
 
 use super::super::types::{SchemaType, value_derives};
+use super::names::name_within;
 use super::types::{Atom, Item, Occ, Type, deeper, prime, quantifier};
 use crate::error::Result;
 use crate::xml::{AtomicType, Primitive};
@@ -58,9 +64,9 @@ fn subtype_at(a: &Type, b: &Type, depth: usize) -> Result<bool> {
     }
 }
 
-/// `b` as `prime · quantifier`, if it is exactly that [XQueryFS §8.4]:
-/// an item type, the empty or none type, a choice of item types and the
-/// empty type, or such a type with an occurrence indicator.
+/// `b` as `prime · quantifier`, if it is exactly that [XQueryFS §8.4]. It
+/// is so if it is an item type, the empty or none type, a choice of item
+/// types and the empty type, or such a type with an occurrence indicator.
 fn factor(b: &Type, depth: usize) -> Result<Option<(Vec<Item>, Occ)>> {
     let next = deeper(depth)?;
     Ok(match b {
@@ -113,9 +119,10 @@ fn any_of(x: &Item, items: &[Item], depth: usize, related: fn(&Item, &Item, usiz
 }
 
 /// `a <: (attributes, nodes)` of a sequence `parts` of two factored types,
-/// the first of attributes alone, the second of none [XQueryFS §4.7.3.1]:
-/// each item type of `a` one of theirs, as many attributes and as many
-/// others as each allows, and no attribute after another node.
+/// the first of attributes alone, the second of none [XQueryFS §4.7.3.1].
+/// Each item type of `a` is one of theirs, it has as many attributes and
+/// as many others as each allows, and no attribute comes after another
+/// node.
 fn attributes_then_nodes(a: &Type, parts: &[Type], depth: usize) -> Result<bool> {
     let [first, second] = parts else { return Ok(false) };
     let (Some((attributes, q1)), Some((others, q2))) = (factor(first, depth)?, factor(second, depth)?) else { return Ok(false) };
@@ -131,8 +138,8 @@ fn attributes_then_nodes(a: &Type, parts: &[Type], depth: usize) -> Result<bool>
 }
 
 /// `a <: (p1 & p2 & ...)` of factored parts no item type of one of which
-/// another's matches: each item type of `a` one of theirs, and as many of
-/// each part's as it allows.
+/// another's matches. Each item type of `a` is one of theirs, and `a` has
+/// as many of each part's as it allows.
 fn interleaved(a: &Type, parts: &[Type], depth: usize) -> Result<bool> {
     let mut factored = Vec::with_capacity(parts.len());
     for p in parts {
@@ -235,12 +242,12 @@ fn order(t: &Type, depth: usize) -> Result<Order> {
     })
 }
 
-/// Whether item type `x` is a subtype of `y` [XQueryFS §8.3.2]: of an
-/// atomic type derived from the other's; of an element or attribute type
-/// whose name the other's includes and whose type derives from the
-/// other's [XQueryFS §8.1.1], nillable only if the other is; of a document
-/// type whose content's type is a subtype of the other's; of a node kind,
-/// the same kind.
+/// Whether item type `x` is a subtype of `y` [XQueryFS §8.3.2]. An atomic
+/// type is if it derives from the other. An element or attribute type is if
+/// the other's name includes its name, its type derives from the other's
+/// [XQueryFS §8.1.1], and it is nillable only if the other is. A document
+/// type is if its content's type is a subtype of the other's. Another node
+/// kind is if the kinds are the same.
 ///
 /// # Errors
 ///
@@ -256,11 +263,11 @@ pub fn item_sub(x: &Item, y: &Item, depth: usize) -> Result<bool> {
     })
 }
 
-/// Whether atomic type `a` derives from `b` [XQueryFS §8.1.1, §3.5.1]: a
-/// user-defined one from another by its derivation, its name's type in
-/// the other's schema derived from it as a value's is [XQuery §2.5.4.2],
-/// and from a built-in type as the built-in type it restricts does; a
-/// built-in type from no user-defined one.
+/// Whether atomic type `a` derives from `b` [XQueryFS §8.1.1, §3.5.1]. A
+/// user-defined one derives from another by its derivation, its name's
+/// type in the other's schema derived from it as a value's is [XQuery
+/// §2.5.4.2]. It derives from a built-in type as the built-in type it
+/// restricts does. A built-in type derives from no user-defined one.
 #[must_use]
 pub fn atom_sub(a: &Atom, b: &Atom) -> bool {
     match (a, b) {
@@ -276,10 +283,10 @@ pub fn atom_sub(a: &Atom, b: &Atom) -> bool {
     }
 }
 
-/// [XQueryFS §8.5.1] `a` can be promoted to `b`: as many items as `b`
-/// allows, each of a type promoted to one of `b`'s, as `prime(Type1) can
-/// be promoted to prime(Type2)` and `quantifier(Type1) <=
-/// quantifier(Type2)` ask; of a `b` of another shape, `a <: b`.
+/// [XQueryFS §8.5.1] `a` can be promoted to `b`. It has as many items as
+/// `b` allows, each of a type promoted to one of `b`'s, as `prime(Type1)
+/// can be promoted to prime(Type2)` and `quantifier(Type1) <=
+/// quantifier(Type2)` ask. For a `b` of another shape it is `a <: b`.
 ///
 /// # Errors
 ///
@@ -291,24 +298,22 @@ pub fn can_promote(a: &Type, b: &Type) -> Result<bool> {
     }
 }
 
-/// Whether item type `x` can be promoted to `y` [XQueryFS §8.5.1]: it is
-/// a subtype of it; or `xdt:untypedAtomic`, promoted to any atomic type;
-/// or derived from `xs:decimal`, promoted to `xs:float` and `xs:double`,
-/// or from `xs:float`, to `xs:double`.
+/// Whether item type `x` can be promoted to `y` [XQueryFS §8.5.1]. It can
+/// if it is a subtype of it. `xdt:untypedAtomic` is promoted to any atomic
+/// type. A type derived from `xs:decimal` is promoted to `xs:float` and
+/// `xs:double`, and one derived from `xs:float` to `xs:double`.
 fn promoted(x: &Item, y: &Item, depth: usize) -> Result<bool> {
     if item_sub(x, y, depth)? {
         return Ok(true);
     }
     let (Item::Atomic(a), Item::Atomic(to)) = (x, y) else { return Ok(false) };
     let Some(from) = a.built_in() else { return Ok(false) };
-    let to_primitive = match to {
-        Atom::Of(t) => Some(t.primitive()),
-        Atom::Any | Atom::Numeric | Atom::Defined(_) => None,
-    };
+    // A number is promoted to `xs:float` or `xs:double` itself, not to a
+    // type a schema derives from one.
     Ok(match from.primitive() {
         Primitive::Untyped => true,
-        Primitive::Decimal | Primitive::Integer => matches!(to_primitive, Some(Primitive::Float | Primitive::Double)) && is_builtin(to),
-        Primitive::Float => to_primitive == Some(Primitive::Double) && is_builtin(to),
+        Primitive::Decimal | Primitive::Integer => matches!(to, Atom::Of(AtomicType::Float | AtomicType::Double)),
+        Primitive::Float => matches!(to, Atom::Of(AtomicType::Double)),
         Primitive::String
         | Primitive::Boolean
         | Primitive::Double
@@ -329,10 +334,4 @@ fn promoted(x: &Item, y: &Item, depth: usize) -> Result<bool> {
         | Primitive::QName
         | Primitive::Notation => false,
     })
-}
-
-/// Whether `to` is `xs:float` or `xs:double` itself, to which a number is
-/// promoted, not a type derived from one.
-fn is_builtin(to: &Atom) -> bool {
-    matches!(to, Atom::Of(AtomicType::Float | AtomicType::Double))
 }

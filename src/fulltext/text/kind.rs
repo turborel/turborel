@@ -1,5 +1,5 @@
-//! What each character of a document is to the tokenizer: part of a word,
-//! an ideograph, a joiner, a sentence terminator, a closer, a blank or a
+//! What each character of a document is to the tokenizer. It is part of a
+//! word, an ideograph, a joiner, a sentence terminator, a closer, a blank or a
 //! line terminator [ISO/IEC 13249-2:2002 (CD, SC32 N0640) §4.1].
 //!
 //! The kinds come from the Unicode 13.0 General Category table the regular
@@ -7,6 +7,7 @@
 //! canonical decompositions of the collation table
 //! (`value/collation/table.rs`), each read once for the process.
 
+use std::borrow::Cow;
 use std::sync::OnceLock;
 
 use super::language::Fold;
@@ -290,9 +291,9 @@ impl Tables {
     }
 
     /// `word` normalized [§4.5], ASCII lowered without a lookup, as the
-    /// tables would: each character simply case folded,
-    /// canonically decomposed and folded again, nonspacing marks taken out,
-    /// and U+2019 written as an apostrophe.
+    /// tables would. Each character is simply case folded, canonically
+    /// decomposed and folded again. Nonspacing marks are taken out, and
+    /// U+2019 is written as an apostrophe.
     pub(super) fn normalize(&self, word: &str) -> String {
         let mut out = String::with_capacity(word.len());
         let mut parts = Vec::new();
@@ -321,9 +322,9 @@ impl Tables {
 }
 
 impl Tables {
-    /// Whether `c` is a letter a language read as bigrams pairs: a letter
-    /// of an ideograph or kana block, among them the prolonged sound mark,
-    /// or of a script written without spaces (D323).
+    /// Whether `c` is a letter a language read as bigrams pairs. Such a
+    /// letter is of an ideograph or kana block, among them the prolonged
+    /// sound mark, or of a script written without spaces (D323).
     pub(super) fn is_unit(&self, c: char) -> bool {
         self.letters.contains(c) && (in_ideograph_block(c) || in_blocks(c, &NO_SPACE_BLOCKS))
     }
@@ -348,7 +349,7 @@ impl Tables {
     /// form `form`. Turkish folds the word composed, so `I` and a combining
     /// dot above are `İ`.
     fn composed(&self, word: &str, dotted: bool, form: Form) -> String {
-        let source = if dotted { normalized(word, Form::Nfc).unwrap_or_else(|_| word.to_owned()) } else { word.to_owned() };
+        let source = if dotted { Cow::Owned(normalized(word, Form::Nfc).unwrap_or_else(|_| word.to_owned())) } else { Cow::Borrowed(word) };
         let folded: String = source
             .chars()
             .map(|c| {

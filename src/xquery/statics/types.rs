@@ -1,6 +1,6 @@
-//! The types of the static typing [XQueryFS §2.4]: item types, the
-//! content models built of them, and the prime types and quantifiers of
-//! [XQueryFS §8.4] that approximate a type by a choice of item types and
+//! The types of the static typing [XQueryFS §2.4]. They are item types,
+//! the content models built of them, and the prime types and quantifiers
+//! of [XQueryFS §8.4] that approximate a type by a choice of item types and
 //! an occurrence indicator.
 //!
 //! \[DESIGN\] RULES.md R-CF-6: a type nests as the query and the schemas
@@ -10,29 +10,34 @@
 use std::fmt;
 use std::sync::Arc;
 
+use super::super::error::beyond;
 use super::super::plan::Namespace;
 use super::super::types::{Defined, SchemaType};
 use super::names::{Narrowed, except_written, namespaces_written};
 use crate::error::Result;
 use crate::xml::AtomicType;
 
-/// \[DESIGN\] How deep a type nests at most (RULES.md R-CF-6): a type is
+/// \[DESIGN\] How deep a type nests at most (RULES.md R-CF-6). A type is
 /// built of the query's expressions, bounded by `xquery::MAX_NESTING`, and
-/// of content models, bounded by `xml::schema::MAX_DEPTH`; past this a
-/// walk of it is SQLCODE -900 (D18). The value is no measurement: it is
+/// of content models, bounded by `xml::schema::MAX_DEPTH`. Past this a
+/// walk of it is SQLCODE -900 (D18). The value is no measurement. It is
 /// past both bounds together.
 pub const MAX_TYPE_DEPTH: usize = 256;
 
-/// The error past `MAX_TYPE_DEPTH`.
+/// The depth one below `depth`, or the error past `MAX_TYPE_DEPTH`.
+///
+/// # Errors
+///
+/// SQLCODE -900 past `MAX_TYPE_DEPTH`.
 pub fn deeper(depth: usize) -> Result<usize> {
     let next = depth.saturating_add(1);
     if next > MAX_TYPE_DEPTH {
-        return Err(super::beyond("a static type nests deeper than turborel's limit"));
+        return Err(beyond("a static type nests deeper than turborel's limit"));
     }
     Ok(next)
 }
 
-/// An occurrence indicator [XQueryFS §2.4.3]: `One` the auxiliary 1 of
+/// An occurrence indicator [XQueryFS §2.4.3]. `One` is the auxiliary 1 of
 /// [XQueryFS §8.4].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Occ {
@@ -70,13 +75,14 @@ impl Occ {
     }
 
     /// [XQueryFS §8.4] The choice `|` and the product `·` of two, which the
-    /// tables give alike: none if either allows none, many if either many.
+    /// tables give alike. It allows none if either allows none, and many if
+    /// either allows many.
     #[must_use]
     pub fn times(self, other: Occ) -> Occ {
         Occ::of((self.zero() || other.zero(), self.many() || other.many()))
     }
 
-    /// [XQueryFS §8.5.1] `<=`: whether each number of items it allows the
+    /// [XQueryFS §8.5.1] `<=`, whether each number of items it allows the
     /// other allows.
     #[must_use]
     pub fn within(self, other: Occ) -> bool {
@@ -95,7 +101,7 @@ pub enum Atom {
     Of(AtomicType),
     /// [XQuery §2.5.4.2] A user-defined atomic type of a schema, of an
     /// imported schema's sequence type or cast, or the type of a node's
-    /// typed value: a value of it is a value of the built-in type it
+    /// typed value. A value of it is a value of the built-in type it
     /// restricts annotated with its name (`xml::Atomic::annotation`).
     Defined(Arc<Defined>),
 }
@@ -113,7 +119,7 @@ impl Atom {
     }
 }
 
-/// The name of an element or attribute type [XQueryFS §2.4.2]: a QName, or
+/// The name of an element or attribute type [XQueryFS §2.4.2], a QName or
 /// a wildcard of its namespace, its local name, or both.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Name {
@@ -143,8 +149,8 @@ impl Name {
     }
 }
 
-/// An element or attribute type [XQueryFS §2.4.2]: its name, whether it is
-/// nillable, and its type reference. A reference to a global declaration
+/// An element or attribute type [XQueryFS §2.4.2], with its name, whether
+/// it is nillable, and its type reference. A reference to a global declaration
 /// is held resolved to the name, nillable and type it declares.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Node {
@@ -152,7 +158,7 @@ pub struct Node {
     pub name: Name,
     /// Whether it is nillable; never of an attribute.
     pub nillable: bool,
-    /// Its type reference: `of type T`.
+    /// Its type reference, `of type T`.
     pub of: SchemaType,
 }
 
@@ -184,18 +190,19 @@ pub enum Type {
     None,
     /// An item type.
     Item(Item),
-    /// `,`: a sequence.
+    /// `,`, a sequence.
     Seq(Vec<Type>),
-    /// `|`: a choice.
+    /// `|`, a choice.
     Choice(Vec<Type>),
-    /// `&`: an interleaving.
+    /// `&`, an interleaving.
     All(Vec<Type>),
     /// A type and an occurrence indicator other than one.
     Occur(Box<Type>, Occ),
 }
 
 impl Type {
-    /// `t` with occurrence `occ`; a choice of no items' empty or none.
+    /// `t` with occurrence `occ`. The empty type stays empty, and `none`
+    /// becomes empty if `occ` allows none.
     #[must_use]
     pub fn occur(t: Type, occ: Occ) -> Type {
         match (t, occ) {
@@ -225,8 +232,8 @@ impl Type {
         Type::atomic(AtomicType::Boolean)
     }
 
-    /// [XQueryFS §8.4] `PrimeType · Occurrence` of `items`: their choice,
-    /// of none `empty` if `occ` allows none, else `none`.
+    /// [XQueryFS §8.4] `PrimeType · Occurrence` of `items`, their choice.
+    /// Of no items it is `empty` if `occ` allows none, else `none`.
     #[must_use]
     pub fn of_prime(items: Vec<Item>, occ: Occ) -> Type {
         let mut items = items;
@@ -238,7 +245,8 @@ impl Type {
         Type::occur(t, occ)
     }
 
-    /// A choice of `types`.
+    /// A choice of `types`. A choice of none holds no item, so it counts as
+    /// the empty type (`quantifier`).
     #[must_use]
     pub fn choice(types: Vec<Type>) -> Type {
         let mut types = types;
@@ -253,7 +261,7 @@ impl Type {
     }
 }
 
-/// [XQueryFS §8.4] prime(`t`): the choice of the item types in it, each
+/// [XQueryFS §8.4] prime(`t`), the choice of the item types in it, each
 /// once, in the order met.
 ///
 /// # Errors
@@ -282,12 +290,12 @@ pub fn prime(t: &Type) -> Result<Vec<Item>> {
 
 /// [XQueryFS §8.4] quantifier(`t`).
 ///
-/// \[DESIGN\] [XQuery §5.2.3.1] [XQueryFS §6.1.1] a static typing
-/// extension, implementation-defined: the quantifier is that of the least
-/// and most items `t`'s values hold, each none, one or many, so the empty
-/// type adds none to a sequence, where [XQueryFS §8.4]'s `?` of `empty`
-/// makes `(empty, Type)` of `+`; it is within \[XQueryFS\]'s, so a type
-/// it gives is a subtype of the one \[XQueryFS\] gives.
+/// \[DESIGN\] [XQuery §5.2.3.1] [XQueryFS §6.1.1] This is a static typing
+/// extension, and implementation-defined. The quantifier is that of the
+/// least and most items `t`'s values hold, each none, one or many. So the
+/// empty type adds none to a sequence, where [XQueryFS §8.4]'s `?` of
+/// `empty` makes `(empty, Type)` of `+`. It is within \[XQueryFS\]'s, so a
+/// type it gives is a subtype of the one \[XQueryFS\] gives.
 ///
 /// # Errors
 ///
@@ -345,7 +353,7 @@ pub fn factored(t: &Type) -> Result<Type> {
 }
 
 /// Whether `t` is the empty type, `t <: empty` with no item type in it, of
-/// a value none or empty, as [XQuery §2.3.1] err:XPST0005 asks; `none`
+/// a value none or empty, as [XQuery §2.3.1] err:XPST0005 asks. `none`
 /// alone, of what never returns, is not.
 ///
 /// # Errors

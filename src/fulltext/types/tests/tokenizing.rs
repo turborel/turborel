@@ -1,12 +1,14 @@
 //! Unit tests of TOKENIZE, TOKENIZEPOSITION, SEGMENTIZE, TOKENIZEANDSTEM
-//! and TOKENIZEPOSITIONANDSTEM: their words, places and segments, units,
-//! nulls, errors and declarations.
+//! and TOKENIZEPOSITIONANDSTEM. They cover their words, places and
+//! segments, units, nulls, errors and declarations.
 
 use super::super::{
     fulltext,
-    tokenizing::{FT_MAX_ARRAY_LENGTH, Tokenizing, token_position_type},
+    tokenizing::{FT_MAX_ARRAY_LENGTH, FT_MAX_TOKEN_LENGTH, NORMALIZED_CHARS, Tokenizing, token_position_type},
 };
 use super::*;
+use crate::fulltext::text::MAX_WORD_CHARS;
+use crate::fulltext::{Language, normalize_in};
 
 fn tokenize(f: Tokenizing, args: &[Value]) -> Value {
     f.call(args).unwrap()
@@ -110,8 +112,8 @@ fn units_not_taken_give_null() {
 
 /// Verifies: [ISO/IEC 13249-2:2002 §5.1.6 Description 4] SEGMENTIZE gives
 /// one FullText value per sentence or paragraph, in order, in SELF's
-/// language, holding its text: its terminator and quotes kept, its
-/// surrounding white space trimmed, the last running to the end.
+/// language, holding its text. Its terminator and quotes are kept, its
+/// surrounding white space trimmed, and the last runs to the end.
 #[test]
 fn segmentize_gives_sentences_and_paragraphs() {
     let doc = full_text(Language::None, "  Hello world. \"Yes,\" he said! Bye.\n\nNext one ...").unwrap();
@@ -141,9 +143,9 @@ fn nulls_and_empty_values() {
 }
 
 /// Verifies: [ISO/IEC 13249-2:2002 §5.1.1 Definition, §5.1.4-§5.1.8
-/// Definition, §5.2.1, §7.1] the result types: arrays of FT_MaxArrayLength
-/// of character strings, of (TOKEN, POSITION, CORRVAL) rows or of FullText
-/// values; a call not of a FullText value and the unit it takes is
+/// Definition, §5.2.1, §7.1] the result types are arrays of
+/// FT_MaxArrayLength of character strings, of (TOKEN, POSITION, CORRVAL)
+/// rows or of FullText values. A call not of a FullText value and the unit it takes is
 /// refused, as a SyntaxRule error.
 #[test]
 fn declarations_and_signatures() {
@@ -166,4 +168,21 @@ fn declarations_and_signatures() {
     assert_eq!(Tokenizing::TokenizePosition.call(&[english("a")]).unwrap_err().code, Code::SyntaxRule);
     assert!(Tokenizing::Tokenize.call(&[text("not a FullText value")]).is_err());
     assert!(Tokenizing::Tokenize.deterministic());
+}
+
+/// Verifies: [ISO/IEC 13249-2:2002 §7.1 DR1] FT_MaxTokenLength holds the
+/// longest normalized word. No character normalizes to more than
+/// `NORMALIZED_CHARS` in a language composed for compatibility, U+FDFA
+/// to as many, so a word of `MAX_WORD_CHARS` of them fits. A regression
+/// test. The length was sized for canonical decomposition alone, a
+/// quarter of what composition for compatibility makes of U+FDFA.
+#[test]
+fn the_longest_normalized_word_fits_the_token_type() {
+    let most = usize::try_from(NORMALIZED_CHARS).unwrap();
+    let length = |s: &str| normalize_in(Language::Japanese, s).chars().count();
+    assert_eq!(length("\u{FDFA}"), most);
+    let longest = (0..=u32::from(char::MAX)).filter_map(char::from_u32).map(|c| length(c.encode_utf8(&mut [0; 4]))).max();
+    assert_eq!(longest, Some(most));
+    let word = "\u{FDFA}".repeat(usize::try_from(MAX_WORD_CHARS).unwrap());
+    assert!(length(&word) <= usize::try_from(FT_MAX_TOKEN_LENGTH).unwrap());
 }

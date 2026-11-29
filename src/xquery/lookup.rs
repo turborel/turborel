@@ -1,37 +1,38 @@
-//! \[EXTENSION\] RULES.md D106: a query reduced to the query of an XML
-//! index (`index::xml::XmlQuery`) that selects every value of one node
-//! the query's value is not empty of [ISO/IEC 9075-14:2006 draft §8.4 GR2],
-//! so a planner may read only the rows the index gives, each checked by
-//! the query itself, or answered by the index where it is exact.
+//! \[EXTENSION\] RULES.md D106. A query is reduced here to the query of an
+//! XML index (`index::xml::XmlQuery`). The index's query selects every
+//! value of one node of which the query's value is not empty [ISO/IEC
+//! 9075-14:2006 draft §8.4 GR2]. So a planner may read only the rows the
+//! index gives. The query itself checks each, or the index answers it
+//! where the reduction is exact.
 //!
 //! A query reduces if its body is one path [XQuery §3.2] from the context
-//! item or `/` whose steps `steps.rs` takes: of the child, descendant and
-//! attribute axes over names or `*`, `//`, and of the self and parent
-//! axes, and a last step of the ancestor, following and preceding axes
-//! or of a kind test, its lookup then not exact.
-//! Each step's predicates are conditions of its node, their conjuncts
-//! [XQuery §3.6] each a relative path of such steps, or a general or value
-//! comparison of one, or of `.`, with a literal [XQuery §3.5.1, §3.5.2]
-//! (`conditions.rs`). Anything else reduces to none: a planner then reads
-//! every row.
+//! item or `/` whose steps `steps.rs` takes. Those are steps of the child,
+//! descendant and attribute axes over names or `*`, `//`, and steps of the
+//! self and parent axes. A last step may also be of the ancestor,
+//! following or preceding axis, or a kind test, and the lookup is then not
+//! exact. Each step's predicates are conditions of its node
+//! (`conditions.rs`). Each of their conjuncts [XQuery §3.6] is a relative
+//! path of such steps, or a general or value comparison of one, or of `.`,
+//! with a literal [XQuery §3.5.1, §3.5.2]. Anything else reduces to none,
+//! and a planner then reads every row.
 //!
-//! The path's steps are the lookup's, and a last step that relates an
-//! element to the node before is its relation (`steps.rs`). The last
-//! step's comparisons of `.` are the lookup's comparisons; else, of no
-//! relation, one of its other conditions, a
-//! relative path whose steps are child steps if one is, continues the
-//! lookup, as `a[b op v]` selects an `a` with a `b` the comparison holds
-//! of, as `a/b op v` does: its lookup is `a/b` and the comparison. Every
-//! other condition is a filter of the node of its step
-//! (`index::xml::XmlFilter`), as in `/BOOK[@ISBN = "1"]/SECTION`. A
-//! condition of `.` of a step before the last reduces to none.
+//! The path's steps are the lookup's. A last step that relates an element
+//! to the node before it is the lookup's relation (`steps.rs`). The last
+//! step's comparisons of `.` are the lookup's comparisons. If it has none
+//! and there is no relation, one of its other conditions continues the
+//! lookup, a relative path of child steps if there is one. So `a[b op v]`
+//! selects an `a` with a `b` the comparison holds of, as `a/b op v` does,
+//! and its lookup is `a/b` and the comparison. Every other condition is a
+//! filter of the node of its step (`index::xml::XmlFilter`), as in
+//! `/BOOK[@ISBN = "1"]/SECTION`. A condition of `.` of a step before the
+//! last reduces the query to none.
 //!
 //! A general comparison with a string literal, by the codepoint
 //! collation, or with a number is kept, as an index keys a node's value
-//! as a string and as an `xs:double` (RULES.md D106); any other is left
+//! as a string and as an `xs:double` (RULES.md D106). Any other is left
 //! to the check of each row. A comparison with a number may fail to cast a
-//! node's value [err:FORG0001], and a value comparison of more than one
-//! node, or of a string with a number, fails [err:XPTY0004]: the lookup of
+//! node's value [err:FORG0001]. A value comparison of more than one node,
+//! or of a string with a number, fails [err:XPTY0004]. So the lookup of
 //! its path, the filter's or the query's own, gives every row it may fail
 //! of (`Reduction::raising`).
 
@@ -44,16 +45,17 @@ use crate::index::xml::{MAX_FILTERS, MAX_STEPS, PathPattern, Target, XmlFilter, 
 use conditions::Branch;
 use steps::{Twig, twig};
 
-/// \[EXTENSION\] RULES.md D106: a query reduced to an XML index's query.
+/// \[EXTENSION\] A query reduced to an XML index's query (RULES.md D106).
 #[derive(Debug, Clone)]
 pub struct Reduction {
-    /// The index's query: of a value of one node, a row none of its
-    /// lookups gives (`XmlQuery::lookups`) is one the query's value is
-    /// empty of with no error, unless it may raise one (`raising`).
+    /// The index's query. Of a value of one node, a row none of its
+    /// lookups gives (`XmlQuery::lookups`) is one of which the query's
+    /// value is empty with no error, unless it may raise one (`raising`).
     pub query: XmlQuery,
     /// Whether the query's evaluation of a value of one node raises no
-    /// error: of no comparison but those with a string. A row such a
-    /// query may fail of, the lookups `raising` give (RULES.md D15).
+    /// error, as it has no comparison but those with a string. If it may
+    /// raise one, the lookups `raising` names give each row it may fail of
+    /// (RULES.md D15).
     pub raise_free: bool,
     /// Whether the index's query is the query's own test, its every
     /// comparison kept and raising no error, its every filter's anchor
@@ -61,16 +63,18 @@ pub struct Reduction {
     /// needs no check (`XmlQuery::matches`).
     pub exact: bool,
     /// The places among the query's lookups (`XmlQuery::lookups`) of those
-    /// of a comparison that may raise an error: the rows every row the
-    /// query may fail of is among, with every row it holds of. None if it
-    /// raises none: a row it holds of is then one every lookup gives.
+    /// of a comparison that may raise an error. Every row the query may
+    /// fail of is among the rows they give, with every row it holds of. It
+    /// is empty if the query raises none, and a row it holds of is then
+    /// one every lookup gives.
     pub raising: Vec<usize>,
 }
 
 impl Query {
     /// The query reduced to an XML index's query, if it is a path the
-    /// module's documentation describes; none if not, or if its prolog
-    /// declares a variable or a function.
+    /// module's documentation describes. It is none if not, or if the query
+    /// has a global variable or a declared function, whether of its prolog,
+    /// of a module it imports, or a variable passed in.
     #[must_use]
     pub fn reduced(&self) -> Option<Reduction> {
         let plan = &self.0;
@@ -82,7 +86,8 @@ impl Query {
     }
 }
 
-/// A condition of a step, a branch, with the step it is of: 0 the item.
+/// A condition of a step, a branch, with the place of its step, 0 for the
+/// context item or `/`.
 type Placed = (usize, Branch);
 
 /// A path reduced, from the context item or `/`, which of a value's one
@@ -117,9 +122,10 @@ fn reduce(path: &PathOp) -> Option<Reduction> {
     finished(reduction)
 }
 
-/// The last step's conditions of `.` made the lookup's comparisons, or
-/// else one of its other conditions, of child steps if one is, made the
-/// rest of the lookup's path; the last step's place, taken from `placed`.
+/// The last step's conditions of `.` made the lookup's comparisons. Else
+/// one of its other conditions, of child steps if one is, is made the rest
+/// of the lookup's path. Each condition used is taken from `placed`. It
+/// gives the last step's place, or none if the query does not reduce.
 fn continued(reduction: &mut Reduction, placed: &mut Vec<Placed>) -> Option<usize> {
     let last = reduction.query.lookup.pattern.steps.len();
     let own = |(at, branch): &Placed| *at == last && branch.pattern.steps.is_empty();
@@ -152,9 +158,10 @@ fn continued(reduction: &mut Reduction, placed: &mut Vec<Placed>) -> Option<usiz
     Some(last)
 }
 
-/// `branch`'s comparisons made those of the lookup `lookup`, of the
-/// query's lookups (`XmlQuery::lookups`): the query's own, 0, or a
-/// filter's, and its kind of comparison noted.
+/// `branch`'s comparisons made those of the lookup `lookup` of the
+/// query's lookups (`XmlQuery::lookups`), 0 the query's own and the rest
+/// its filters'. Whether they were all kept, and whether they may raise an
+/// error, is noted.
 fn kept(reduction: &mut Reduction, lookup: usize, branch: Branch) {
     reduction.exact &= !branch.dropped;
     if branch.raises {
@@ -183,9 +190,9 @@ fn filtered(reduction: &mut Reduction, (at, branch): Placed, last: usize) -> Opt
     Some(())
 }
 
-/// The reduction, its exactness of its filters' anchors too; none if a
-/// lookup of it is past `MAX_STEPS` steps, or it has more filters than
-/// `MAX_FILTERS`.
+/// The reduction, exact only if its filters' anchors are fixed too. It is
+/// none if a lookup of it is past `MAX_STEPS` steps, or it has more
+/// filters than `MAX_FILTERS`.
 fn finished(mut reduction: Reduction) -> Option<Reduction> {
     let query = &reduction.query;
     if query.filters.len() > MAX_FILTERS || query.lookups().iter().any(|l| l.pattern.steps.len() > MAX_STEPS) {
@@ -195,6 +202,6 @@ fn finished(mut reduction: Reduction) -> Option<Reduction> {
     Some(reduction)
 }
 
-// Unit tests: each shape reduced, or not (RULES.md R-TEST-1).
+// Unit tests of each shape, reduced or not (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

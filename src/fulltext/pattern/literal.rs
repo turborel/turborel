@@ -1,18 +1,19 @@
 //! A `<word>` or `<phrase>` as a pattern writes it, read into a `Literal`
-//! [ISO/IEC 13249-2:2002 (CD, SC32 N0640) §5.3.1 Description 3a, 3b]:
-//! its escapes taken out, its wild cards marked, its words normalized.
+//! [ISO/IEC 13249-2:2002 (CD, SC32 N0640) §5.3.1 Description 3a, 3b].
+//! Its escapes are taken out, its wild cards marked and its words
+//! normalized.
 //!
 //! The choices this standard leaves to the implementation are these.
 //!
 //! - A `<word separator>` is any white space [§5.3.1 Description 3b], so
 //!   `"International Standard"` is a phrase of two words.
 //! - Each word is normalized as the tokenizer normalizes a document's
-//!   [§4.5, §6.4.5], its wild cards kept: each run of characters between
+//!   [§4.5, §6.4.5], its wild cards kept. Each run of characters between
 //!   wild cards is normalized by itself. A word with no wild card is cut
 //!   as the tokenizer cuts a document, so one it reads as several words
 //!   is a phrase of them.
 //! - A part of a phrase that is one or more `%` alone is an optional word
-//!   [§5.3.1 NOTE 13]; one written with the escape character is the
+//!   [§5.3.1 NOTE 13]. One written with the escape character is the
 //!   character `%` [§5.3.1 NOTE 11].
 
 use crate::error::Result;
@@ -25,8 +26,8 @@ const ANY: char = '%';
 /// The wild card for one character [§5.3.1 NOTE 12].
 const ONE: char = '_';
 
-/// A word or phrase as written: its characters inside the quotes, where
-/// they begin, and its escape character, if it has one.
+/// A word or phrase as written. It holds its characters inside the
+/// quotes, where they begin, and its escape character, if it has one.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Written<'t> {
     /// The `<word representation>` or `<phrase representation>`.
@@ -91,8 +92,8 @@ pub(super) fn literal(written: Written<'_>, language: Language, stemmed: bool) -
     Ok(Literal { language, stemmed, parts: split })
 }
 
-/// The word `mask` as the tokenizer would read it in a document: the words
-/// it cuts it into, its characters between them dropped, so `"e-mail"` is
+/// The word `mask` as the tokenizer would read it in a document. It is the
+/// words the tokenizer cuts it into, its characters between them dropped, so `"e-mail"` is
 /// the phrase `e mail` and `"Standard."` the word `standard` [§4.5]. A
 /// word with a wild card, or one the tokenizer finds no word in, is kept.
 fn words(mask: Mask, language: Language) -> Result<Vec<Part>> {
@@ -143,7 +144,7 @@ fn piece(c: char) -> Piece {
     }
 }
 
-/// `chars` normalized: each run of characters between wild cards
+/// `chars` normalized. Each run of characters between wild cards is
 /// normalized as a document's words are in `language` [§4.5].
 fn normalized(chars: &[MaskChar], language: Language) -> Mask {
     let mut out = Vec::with_capacity(chars.len());
@@ -162,14 +163,14 @@ fn normalized(chars: &[MaskChar], language: Language) -> Mask {
     Mask(out)
 }
 
-/// Whether `mask` is a stop word of `language`: a word with no wild card
-/// that the language takes for one [§4.4.2].
+/// Whether `mask` is a stop word of `language`. It must be a word with no
+/// wild card that the language takes for one [§4.4.2].
 pub(super) fn is_stop_word(mask: &Mask, language: Language) -> bool {
     mask.text().is_some_and(|text| is_stop(language, &text))
 }
 
-/// The literal of the thesaurus term `term` in `language`: its words, as
-/// the tokenizer cuts and normalizes them, each matched as written, so a
+/// The literal of the thesaurus term `term` in `language`. Its words are
+/// as the tokenizer cuts and normalizes them, each matched as written, so a
 /// `%` or `_` in a term is no wild card. None if it has no word.
 ///
 /// # Errors

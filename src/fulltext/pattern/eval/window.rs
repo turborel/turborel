@@ -2,15 +2,15 @@
 //! [ISO/IEC 13249-2:2002 (CD, SC32 N0640) §6.8.2, §6.18.2].
 //!
 //! - Proximity follows §6.8.2, the normative clause, over the informal
-//!   window of §4.2.5.1. Each place has a position in the unit: the word's
-//!   ordinal for WORDS, its sentence's for SENTENCES, its paragraph's for
+//!   window of §4.2.5.1. Each place has a position in the unit. It is the
+//!   word's ordinal for WORDS, its sentence's for SENTENCES, its paragraph's for
 //!   PARAGRAPHS and its first character's offset for CHARACTERS
 //!   [§5.1.5 Description 4b]. The distance from a match to one not before
 //!   it is the second's position less the first's, less the first's
 //!   `corrVal` [§5.1.5 Description 4c], which for CHARACTERS is
-//!   implementation-defined: here the first's length, so the distance is
-//!   the characters between the two words. IN ORDER takes the matches of
-//!   the first list as the first; ANY ORDER either. So WITHIN 0 WORDS is
+//!   implementation-defined. Here it is the first's length, so the
+//!   distance is the characters between the two words. IN ORDER takes the
+//!   matches of the first list as the first, ANY ORDER either. So WITHIN 0 WORDS is
 //!   the same word, WITHIN 1 WORDS the next, and WITHIN 0 SENTENCES the
 //!   same sentence. A word may match both lists.
 //! - A phrase a thesaurus term expands to is at the place of its first word
@@ -33,8 +33,8 @@ fn position(place: Place, unit: Unit) -> i64 {
     })
 }
 
-/// The position in `unit` a distance after `span` is counted from: its
-/// last token's, plus that token's length for CHARACTERS.
+/// The position in `unit` a distance after `span` is counted from. It is
+/// its last token's, plus that token's length for CHARACTERS.
 fn end(span: Span, unit: Unit) -> i64 {
     let last = position(span.last, unit);
     match unit {

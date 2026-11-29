@@ -72,7 +72,9 @@ pub(crate) fn importable_schemas(catalog: &dyn Catalog, kept: &dyn Fn(&Qualified
     });
     let lasting = PERMANENT.iter().filter_map(|p| {
         let name = p.qualified();
-        let schema = components(p.target_namespace).filter(|_| kept(&name))?;
+        // One whose documents do not read is left out, as a registered one
+        // not read is; validating by it raises the error (`components`).
+        let schema = components(p.target_namespace).ok().flatten().filter(|_| kept(&name))?;
         let read =
             InScopeSchema { namespace: p.target_namespace.to_owned(), name: name.to_string(), location: p.location.to_owned(), schema };
         Some((name, read))

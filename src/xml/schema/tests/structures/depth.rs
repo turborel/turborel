@@ -1,22 +1,13 @@
-//! Tests of how deeply what reading a schema and validating by it
-//! recurses through nests (RULES.md R-CF-6, D18): the deepest schema of
-//! each shape reading recurses through, read, its content models compiled
-//! and checked and its non-determinism found, within half of a thread's
-//! default stack, one level more SQLCODE -900; and a document nested as
-//! deeply as a tree may be, validated by a recursive declaration, which
-//! nothing recurses through.
+//! Tests of how deeply reading a schema and validating by it recurse
+//! through nests (RULES.md R-CF-6, D18). For each shape reading recurses
+//! through, the deepest schema accepted is read within half of a thread's
+//! default stack. Its content models are compiled and checked and its
+//! non-determinism found there too. One level more is SQLCODE -900. A
+//! document nested as deeply as a tree may be is validated by a recursive
+//! declaration, and nothing recurses through it.
 
 use super::*;
 use crate::xml::{MAX_NESTING, Node};
-
-/// Half of a thread's default stack of 2 MiB, which the deepest case of
-/// each shape runs within.
-const HALF_DEFAULT_STACK: usize = 1024 * 1024;
-
-/// The value of `run` on a thread of `HALF_DEFAULT_STACK`.
-fn on_half_stack<T: Send + 'static>(run: impl FnOnce() -> T + Send + 'static) -> T {
-    std::thread::Builder::new().name("schema-depth".to_owned()).stack_size(HALF_DEFAULT_STACK).spawn(run).unwrap().join().unwrap()
-}
 
 /// `n` local element declarations, each of an anonymous complex type of a
 /// sequence holding the next, in a global one.
@@ -78,8 +69,8 @@ fn attribute_group_references(n: usize) -> String {
 type Shape = fn(usize) -> String;
 
 /// The most levels of `shape` a schema is read of, on a thread of half a
-/// default stack: each read, and its non-determinism found, until one
-/// level more is SQLCODE -900.
+/// default stack. Each schema is read and its non-determinism found,
+/// until one level more is SQLCODE -900.
 fn deepest(shape: Shape) -> usize {
     on_half_stack(move || {
         let mut n = 1_usize;
@@ -96,15 +87,16 @@ fn deepest(shape: Shape) -> usize {
     })
 }
 
-/// Verifies: [DESIGN] RULES.md R-CF-6, D18, D106: of each shape reading a
-/// schema recurses through, local declarations in anonymous types (three
-/// levels of `MAX_DEPTH` each: the element, its type and its group),
-/// model groups, derivations, model group references (two each: the
-/// definition and its group) and attribute group references, the deepest
-/// schema accepted, within four of its levels of `MAX_DEPTH`, is read,
-/// its content models compiled and checked and its non-determinism found
-/// within half of a thread's default stack, and one level more is SQLCODE
-/// -900, never a stack overflow.
+/// Verifies: [DESIGN] RULES.md R-CF-6, D18, D106. The shapes reading a
+/// schema recurses through are local declarations in anonymous types,
+/// model groups, derivations, model group references and attribute group
+/// references. A local declaration takes three levels of `MAX_DEPTH` (the
+/// element, its type and its group), and a group reference two (the
+/// definition and its group). Of each shape, the deepest schema accepted
+/// is within four of its levels of `MAX_DEPTH`. It is read, its content
+/// models compiled and checked and its non-determinism found, within half
+/// of a thread's default stack. One level more is SQLCODE -900, never a
+/// stack overflow.
 #[test]
 fn reading_nests_within_half_a_stack() {
     let shapes: [(&str, Shape, usize); 5] = [
@@ -122,14 +114,14 @@ fn reading_nests_within_half_a_stack() {
 }
 
 /// The variable whose presence makes `bases_are_read_first` read its
-/// schema in this process: the child process it started.
+/// schema in this process. It marks the child process the test started.
 const CHILD: &str = "TURBOREL_SCHEMA_DEPTH_CHILD";
 
-/// Verifies: [DESIGN] RULES.md R-CF-6, D106: a complex type's base is read
+/// Verifies: [DESIGN] RULES.md R-CF-6, D106. A complex type's base is read
 /// before the type, not within the frames of reading it, so the deepest
 /// chain of derivations accepted is read within half of a thread's
 /// default stack. The chain is read in a child process this test starts,
-/// as a stack overflow aborts the process it happens in: an overflow
+/// as a stack overflow aborts the process it happens in. So an overflow
 /// fails this test rather than the run of every test.
 #[test]
 fn bases_are_read_first() {
@@ -155,11 +147,12 @@ fn nested_document(n: usize) -> String {
     [open, "</e>".repeat(n)].concat()
 }
 
-/// Verifies: [DESIGN] RULES.md R-CF-6, D106: a document of elements nested
+/// Verifies: [DESIGN] RULES.md R-CF-6, D106. A document of elements nested
 /// `MAX_NESTING` deep, each declared by one recursive declaration of an
-/// ID and a unique constraint, is validated as a document node, its
-/// identity constraints and IDs checked, within half of a thread's default
-/// stack, as nothing recurses: valid, and with two IDs equal not.
+/// ID and a unique constraint, is validated as a document node. Its
+/// identity constraints and IDs are checked within half of a thread's
+/// default stack, as nothing recurses. It is valid, and with two IDs equal
+/// it is not.
 #[test]
 fn validation_nests_within_half_a_stack() {
     let body = r#"<xs:element name="e"><xs:complexType><xs:sequence><xs:element ref="e" minOccurs="0"/></xs:sequence>

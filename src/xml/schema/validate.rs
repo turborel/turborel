@@ -1,9 +1,10 @@
 //! Validation of a literal against a simple type [Schema2 §4.1.4
-//! Datatype Valid] [Schema1 §3.1.4, §3.14.4]: its white space normalized,
-//! matched against each step's patterns, mapped to a value of the
-//! type's lexical space, and that value checked against each other facet
-//! [Schema2 §4.3]; and the cast of an atomic value as a type derived by
-//! restriction, as XQuery casts one [XQueryFO §17.1.1, §17.4, §17.5].
+//! Datatype Valid] [Schema1 §3.1.4, §3.14.4]. Its white space is
+//! normalized, it is matched against each step's patterns and mapped to a
+//! value of the type's lexical space, and that value is checked against
+//! each other facet [Schema2 §4.3]. Also here is the cast of an atomic
+//! value as a type derived by restriction, as XQuery casts one [XQueryFO
+//! §17.1.1, §17.4, §17.5].
 //!
 //! A literal or value that is not valid is an XQuery error, err:FORG0001,
 //! as a cast reports it [XQueryFO §17.1.1]; SQLSTATE 10000. A value a
@@ -13,26 +14,37 @@
 use std::cmp::Ordering;
 
 use super::{MAX_TYPE_NESTING, SimpleType, Variety};
-use crate::error::{Code, Result, SqlError};
+use crate::error::{Code, Result, SqlError, SqlState};
 use crate::xml::{Atomic, canonical, cast, compare, digits, equal, from_lexical, length, normalize, xquery_error};
+
+/// The XQuery error code of a literal or value not valid for a type
+/// [XQueryFO §17.1.1], with which its message ends.
+const FORG0001: &str = "err:FORG0001";
 
 /// The error of `literal`, or a value written so, not valid for `ty`, as
 /// the facet `why` says.
 fn not_valid(ty: &SimpleType, literal: &str, why: &str) -> SqlError {
-    xquery_error(&format!("'{literal}' is not valid for {}: {why}", ty.name), "[Schema2 §4.1.4] [XQueryFO §17.1.1] err:FORG0001")
+    xquery_error(&format!("'{literal}' is not valid for {}: {why}", ty.name), &format!("[Schema2 §4.1.4] [XQueryFO §17.1.1] {FORG0001}"))
 }
 
-/// Whether two values of a type's value space are one: the same atomic
+/// Whether `e` says a literal or value is not valid, err:FORG0001, rather
+/// than that a limit or another error was met reading it.
+pub(super) fn is_not_valid(e: &SqlError) -> bool {
+    e.sqlstate() == SqlState::XQUERY_ERROR && e.msg.ends_with(FORG0001)
+}
+
+/// Whether two values of a type's value space are one, the same atomic
 /// values in order [Schema2 §4.2.1].
 fn same(a: &[Atomic], b: &[Atomic]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(x, y)| equal(x, y))
 }
 
 impl SimpleType {
-    /// [Schema2 §4.1.4 Datatype Valid] The value `literal` denotes in it:
-    /// one atomic value of an atomic type, or of the atomic or list member
-    /// of a union that first validates it [Schema2 §2.5.1.3]; the items of
-    /// a list, its normalized literal split at its spaces.
+    /// [Schema2 §4.1.4 Datatype Valid] The value `literal` denotes in it.
+    /// Of an atomic type it is one atomic value. Of a union it is the value
+    /// of the atomic or list member that first validates it [Schema2
+    /// §2.5.1.3]. Of a list it is the items, its normalized literal split
+    /// at its spaces.
     ///
     /// # Errors
     ///
@@ -42,9 +54,9 @@ impl SimpleType {
         self.validate_at(literal, 0).map(|(_, values)| values)
     }
 
-    /// `validate`, and the normalized value of `literal` [Schema1 §3.1.4]:
-    /// as its whiteSpace facet normalizes it; a union's as the member that
-    /// validates it does.
+    /// `validate`, and the normalized value of `literal` [Schema1 §3.1.4],
+    /// as its whiteSpace facet normalizes it. A union's is as the member
+    /// that validates it normalizes it.
     ///
     /// # Errors
     ///
@@ -86,12 +98,20 @@ impl SimpleType {
 
     /// The literal `literal` normalized by, and its value in, the first of
     /// `members` that validates it [Schema2 §2.5.1.3], matched against the
-    /// union's own patterns.
+    /// union's own patterns. A member's error other than err:FORG0001, a
+    /// limit met, is the union's, as it may hide the member validating it.
     fn member_value(&self, literal: &str, members: &[std::sync::Arc<SimpleType>], depth: usize) -> Result<(String, Vec<Atomic>)> {
         for member in members {
-            if let Ok((normalized, values)) = member.validate_at(literal, depth.saturating_add(1)) {
-                self.patterns(&normalized, literal)?;
-                return Ok((normalized, values));
+            match member.validate_at(literal, depth.saturating_add(1)) {
+                Ok((normalized, values)) => {
+                    self.patterns(&normalized, literal)?;
+                    return Ok((normalized, values));
+                }
+                Err(e) => {
+                    if !is_not_valid(&e) {
+                        return Err(e);
+                    }
+                }
             }
         }
         Err(not_valid(self, literal, "no member type validates it"))
@@ -185,20 +205,20 @@ impl SimpleType {
         Ok(())
     }
 
-    /// `value` cast as this type, an atomic one [XQueryFO §17.1.1, §17.2]:
-    /// a string or untyped value validated as a literal, its patterns
-    /// matched before it is cast; another value cast as the built-in type
-    /// this is derived from, then checked against its facets, its patterns
-    /// matched against the canonical representation of the value as of its
-    /// own primitive type [XQueryFO §17.4], or as of this type's if they
-    /// differ [XQueryFO §17.5]. The value made is of this type, if it is a
-    /// schema's [XQuery §3.12.3].
+    /// `value` cast as this type, an atomic one [XQueryFO §17.1.1, §17.2].
+    /// A string or untyped value is validated as a literal, so its patterns
+    /// are matched before it is cast. Another value is cast as the built-in
+    /// type this is derived from, then checked against its facets. Its
+    /// patterns are matched against the canonical representation of the
+    /// value as of its own primitive type [XQueryFO §17.4], or as of this
+    /// type's if they differ [XQueryFO §17.5]. The value made is of this
+    /// type, if it is a schema's [XQuery §3.12.3].
     ///
     /// # Errors
     ///
-    /// SQLSTATE 10000, XQuery error: of a list or union, which no value is
-    /// cast as, err:XPST0051 [XQuery §2.5.4.2]; as `cast` refuses the cast;
-    /// of a value the facets refuse, err:FORG0001.
+    /// SQLSTATE 10000, XQuery error. A list or union, which no value is
+    /// cast as, is err:XPST0051 [XQuery §2.5.4.2]. A cast `cast` refuses
+    /// fails as it does, and a value the facets refuse is err:FORG0001.
     pub fn cast(&self, value: &Atomic) -> Result<Atomic> {
         let Some(target) = self.atomic() else {
             return Err(xquery_error(&format!("{} is no atomic type", self.name), "[XQuery §2.5.4.2] err:XPST0051"));

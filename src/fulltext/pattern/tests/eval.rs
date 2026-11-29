@@ -99,10 +99,10 @@ fn boolean_operators() {
     assert!(!holds(r#"("test" | "nothing") & "nowhere""#, second));
 }
 
-/// Verifies: [ISO/IEC 13249-2:2002 §6.8.2, §5.1.5] WORDS: the distance is
-/// the difference of ordinals, at most the distance given; IN ORDER takes
-/// the first list's word first, ANY ORDER either; a word may match both
-/// lists; a stop word of a list is ignored.
+/// Verifies: [ISO/IEC 13249-2:2002 §6.8.2, §5.1.5] in WORDS the distance
+/// is the difference of ordinals, at most the distance given. IN ORDER
+/// takes the first list's word first, ANY ORDER either. A word may match
+/// both lists. A stop word of a list is ignored.
 #[test]
 fn proximity_in_words() {
     let doc = "alpha beta gamma delta";
@@ -117,7 +117,7 @@ fn proximity_in_words() {
 }
 
 /// Verifies: [ISO/IEC 13249-2:2002 §6.8.2, §5.1.5 Description 4c]
-/// CHARACTERS: the distance is the characters between the end of one word
+/// in CHARACTERS the distance is the characters between the end of one word
 /// and the start of the other, in either order for ANY ORDER.
 #[test]
 fn proximity_in_characters() {
@@ -131,10 +131,10 @@ fn proximity_in_characters() {
     assert!(!holds(r#""alpha" NEAR "beta" WITHIN 0 CHARACTERS IN ORDER"#, doc));
 }
 
-/// Verifies: [ISO/IEC 13249-2:2002 §6.8.2, §4.2.5.1] SENTENCES: the
+/// Verifies: [ISO/IEC 13249-2:2002 §6.8.2, §4.2.5.1] in SENTENCES the
 /// distance is the difference of sentence ordinals, 0 the same sentence,
-/// so IN ORDER does not order words of one sentence; as the example of
-/// §4.2.5.1 gives it.
+/// so IN ORDER does not order words of one sentence. This is as the
+/// example of §4.2.5.1 gives it.
 #[test]
 fn proximity_in_sentences() {
     let doc = "Alpha one. Beta two. Gamma three.";
@@ -149,7 +149,7 @@ fn proximity_in_sentences() {
     assert!(!holds(r#"("Standards", "International") NEAR "recognition" WITHIN 0 SENTENCES IN ORDER"#, first));
 }
 
-/// Verifies: [ISO/IEC 13249-2:2002 §6.8.2] PARAGRAPHS: the distance is the
+/// Verifies: [ISO/IEC 13249-2:2002 §6.8.2] in PARAGRAPHS the distance is the
 /// difference of paragraph ordinals, in order and in either.
 #[test]
 fn proximity_in_paragraphs() {
@@ -220,8 +220,9 @@ fn fuzzy() {
     assert!(!holds(r#"FUZZY FORM OF "standard""#, "stnadrads"));
 }
 
-/// Verifies: [ISO/IEC 13249-2:2002 §6.17.2] IS ABOUT, as implemented: a
-/// document holding any word of the phrase that is not a stop word.
+/// Verifies: [ISO/IEC 13249-2:2002 §6.17.2] IS ABOUT, as implemented,
+/// holds of a document holding any word of the phrase that is not a stop
+/// word.
 #[test]
 fn about() {
     assert!(holds(r#"IS ABOUT "International Standard on text search""#, "a standard"));
@@ -230,9 +231,10 @@ fn about() {
 
 /// Verifies: [ISO/IEC 13249-2:2002 §6.4.2, §6.5.2, §4.4.1] a literal of
 /// another language than the document's matches by the same comparison,
-/// its stop words its own and the document's the document's: a word that
-/// is a stop word of the document's language is matched by nothing, and
-/// a stop word of the phrase's language only by one of the document's.
+/// with its own stop words, and the document with its own. A word that is
+/// a stop word of the document's language is matched by nothing. A stop
+/// word of the phrase's language is matched only by a stop word of the
+/// document's.
 #[test]
 fn languages() {
     let none = |pattern: &str, doc: &str| contains(&p(pattern), doc.chars().map(Ok), Language::None).unwrap();

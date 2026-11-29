@@ -1,10 +1,12 @@
-//! SQL/JSON [ISO/IEC 9075-2:2023 §4.48]: the SQL/JSON data model the
+//! SQL/JSON [ISO/IEC 9075-2:2023 §4.48], the SQL/JSON data model the
 //! SQL/JSON functions and the SQL/JSON path language work on [§4.48.3].
 //!
 //! An SQL/JSON item is a scalar, the SQL/JSON null, an array or an object
 //! (`json/item.rs`). A scalar is an SQL value, so that items are compared
 //! and computed with as SQL values are (`value.rs`). A JSON text is parsed
-//! to the item it is by RFC 8259's grammar (`json/text.rs`) [§9.42].
+//! to the item it is by RFC 8259's grammar (`json/text.rs`) [§9.42]. A
+//! value of the JSON type [§4.8] holds an item in a stored form read in
+//! place (`json/binary.rs`, RULES.md D89).
 //! An SQL/JSON path expression, which says what the SQL/JSON query
 //! operators take of an item, is parsed to its syntax tree by the lexical
 //! rules and Format of the SQL/JSON path language (`json/path.rs`) [§9.45,
@@ -31,7 +33,11 @@
 //! JSON_ARRAY [§6.34] and JSON_OBJECTAGG and JSON_ARRAYAGG [§10.11] are
 //! `json_object`, `json_array`, `json_array_by_query` and the accumulator
 //! `JsonObjectAgg` (`json/construct.rs`), of their inputs already
-//! evaluated, returning JSON text.
+//! evaluated, returning JSON text or a value of the JSON type. JSON_TABLE
+//! [§7.11] is `JsonTable` (`json/table.rs`). JSON ( ) [§6.40], JSON_SCALAR
+//! [§6.41] and JSON_SERIALIZE [§6.37] are the scalar functions `JsonParse`,
+//! `JsonScalar` and `JsonSerialize` (`json/parse_fn.rs`, `json/scalar.rs`,
+//! `json/serialize_fn.rs`).
 
 pub mod binary;
 mod construct;
@@ -67,16 +73,22 @@ pub use table::{Cursor, Formatted, JsonTable, PlanNode, Primitive, Slot, TableCo
 pub use text::Keys;
 pub(crate) use text::parse;
 
-use crate::error::{Code, SqlError};
+use crate::error::{Code, SqlError, SqlState};
 
 /// \[DESIGN\] How deep arrays and objects nest at most in an SQL/JSON item,
 /// so every walk of one, parsing JSON text, comparing and serializing, is
 /// bounded (RULES.md R-CF-6, D84). RFC 8259 §9 lets a parser limit the
 /// depth of nesting and §9.42 sets none, so one deeper is SQLCODE -900
-/// (D18). The value is no measurement: it is twice the
-/// path language's bound, `json::path::MAX_PATH_NESTING`, 64; no stack has
-/// been measured for an item this deep.
+/// (D18). The value is no measurement. It is twice the path language's
+/// bound, `json::path::MAX_PATH_NESTING`, which is 64.
 pub(crate) const MAX_NESTING: usize = 128;
+
+/// The data exception `state` of a General Rule, its message `cited`
+/// beginning with the rule: an exception condition of the path language
+/// and of the query operators alike.
+fn exception(state: SqlState, cited: &str) -> SqlError {
+    SqlError::new(Code::Data, cited).with_state(state)
+}
 
 /// The error of an SQL/JSON item beyond turborel's limits, `why` (RULES.md
 /// D18).

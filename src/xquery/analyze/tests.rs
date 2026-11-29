@@ -1,5 +1,5 @@
-//! Tests of the static analysis of queries [XQuery §2.2.3.1]: the static
-//! context and the static errors it raises.
+//! Tests of the static analysis of queries [XQuery §2.2.3.1]. They test the
+//! static context and the static errors it raises.
 
 use crate::xquery::testing::{code_of, collations, evaluate, run, shown};
 use crate::xquery::{Environment, Library, Query};
@@ -46,11 +46,11 @@ fn statement_namespaces() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR3] [XQuery §2.2.3.1,
-/// Appendix F] the static errors the analysis raises, each SQLSTATE 10000:
-/// an unbound prefix err:XPST0081, an undefined variable err:XPST0008, an
-/// unknown function err:XPST0017, a pragma unrecognized of no expression
-/// err:XQST0079, a schema element test err:XPST0008, a schema import of
-/// no registered XML Schema err:XQST0059.
+/// Appendix F] the static errors the analysis raises, each SQLSTATE 10000.
+/// An unbound prefix is err:XPST0081, an undefined variable err:XPST0008,
+/// an unknown function err:XPST0017, and a pragma unrecognized of no
+/// expression err:XQST0079. A pragma unrecognized with one is its
+/// expression.
 #[test]
 fn static_errors() {
     assert_eq!(code_of("q:f()"), "err:XPST0081");
@@ -64,9 +64,12 @@ fn static_errors() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR3] [XQuery §2.5.4.3,
 /// §2.5.4.4, §4.16, §4.11, §4, §3.12.3] the static errors of types,
-/// imports, modules and options: an import of a namespace no registered
-/// schema or module has err:XQST0059, a library module as a query
-/// err:XPST0003.
+/// imports, modules and options. A schema element test or a type name of
+/// no declaration is err:XPST0008. An import of a namespace no registered
+/// schema or module has is err:XQST0059, and a library module as a query
+/// err:XPST0003. An option of an unbound prefix is err:XPST0081, and one of
+/// another namespace is ignored. A cast to `xs:NOTATION` is err:XPST0080.
+/// A call of `xs:NOTATION` is err:XPST0017, as the type has no constructor.
 #[test]
 fn static_errors_of_types_and_prologs() {
     assert_eq!(code_of("1 instance of schema-element(a)"), "err:XPST0008");
@@ -77,11 +80,12 @@ fn static_errors_of_types_and_prologs() {
     assert_eq!(code_of("declare option q:o 'v'; 1"), "err:XPST0081");
     assert_eq!(run("declare option xs:o 'v'; 1"), "1");
     assert_eq!(code_of("1 cast as xs:NOTATION"), "err:XPST0080");
+    assert_eq!(code_of("xs:NOTATION('a')"), "err:XPST0017");
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR2, GR3] [XQuery §2.5.4.1,
 /// §2.5.4.2, §2.5.4.5, §2.5.4.6] the kind tests of attributes and
-/// documents: attribute() of any name, of a name, of a type its
+/// documents. They are attribute() of any name, of a name, of a type its
 /// annotation derives from; document-node(element()) of its element;
 /// empty-sequence() of no item; a schema attribute test, as no attribute
 /// is declared in scope, err:XPST0008.
@@ -97,4 +101,28 @@ fn kind_tests_of_attributes_and_documents() {
                      () instance of empty-sequence(), 1 instance of empty-sequence()";
     assert_eq!(run(documents), "true true true false");
     assert_eq!(code_of("1 instance of schema-attribute(a)"), "err:XPST0008");
+}
+
+/// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR3] [XQuery §4.15] a
+/// function declaration's parameters have distinct expanded QNames
+/// \[err:XQST0039\]. Two written with prefixes bound to one namespace are
+/// one name, of a function with a body or an external one. Regression:
+/// only names the same as written were refused.
+#[test]
+fn function_parameters_differ_by_expanded_name() {
+    let prolog = "declare namespace p = 'u'; declare namespace q = 'u';";
+    assert_eq!(code_of(&format!("{prolog} declare function local:f($p:a, $q:a) {{ 1 }}; 1")), "err:XQST0039");
+    assert_eq!(code_of(&format!("{prolog} declare function local:f($p:a, $q:a) external; 1")), "err:XQST0039");
+    assert_eq!(run(&format!("{prolog} declare function local:f($p:a, $a) {{ $p:a + $a }}; local:f(1, 2)")), "3");
+}
+
+/// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR3] [XQuery §3.8.1] a for
+/// clause's variable and its positional variable have distinct expanded
+/// QNames \[err:XQST0089\], two prefixes bound to one namespace naming one.
+/// Regression: the positional variable hid the variable instead.
+#[test]
+fn positional_variables_differ_from_their_variables() {
+    assert_eq!(code_of("for $x at $x in ('a', 'b') return $x"), "err:XQST0089");
+    assert_eq!(code_of("declare namespace p = 'u'; declare namespace q = 'u'; for $p:x at $q:x in 1 return 1"), "err:XQST0089");
+    assert_eq!(run("for $x at $y in ('a', 'b') return $y"), "1 2");
 }

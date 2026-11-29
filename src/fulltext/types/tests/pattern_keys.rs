@@ -1,14 +1,14 @@
-//! Unit tests of FT_Pattern as a column's type: its index keys, groups,
-//! assignment and description.
+//! Unit tests of FT_Pattern as a column's type. They cover its index keys,
+//! groups, assignment and description.
 
 use super::*;
 use crate::value::types::Descriptor;
 
-/// Verifies: [DESIGN] RULES.md D15, an FT_Pattern value as an index key:
-/// its key reads back to an equal value, keys order as the values do, a
+/// Verifies: [DESIGN] RULES.md D15, an FT_Pattern value as an index key.
+/// Its key reads back to an equal value, keys order as the values do, a
 /// value is its own anchor, and a value of another type is refused, as a
-/// key and as a record (SQLCODE -910); a key of no FT_Pattern payload is
-/// corrupt (SQLCODE -902).
+/// key and as a record (SQLCODE -910). A key of no FT_Pattern payload is
+/// corrupt (SQLCODE -916).
 #[test]
 fn ft_pattern_keys_read_back_and_order() {
     let t = FtPatternType::data_type();
@@ -34,10 +34,10 @@ fn ft_pattern_keys_read_back_and_order() {
 }
 
 /// Verifies: [ISO/IEC 13249-2:2002 §5.3.1] FT_Pattern as a column's
-/// type: it is written FT_PATTERN and described by that name; equal
-/// values are of one group and others of another; it has no position on a
-/// number line; a pattern or the null value is assigned to it as it is,
-/// a value of another type refused, 22 class.
+/// type. It is written FT_PATTERN and described by that name. Equal
+/// values are of one group and others of another. It has no position on
+/// a number line. A pattern or the null value is assigned to it as it is,
+/// and a value of another type is refused, 22 class.
 #[test]
 fn ft_pattern_columns_group_assign_and_describe() {
     let t = FtPatternType::data_type();

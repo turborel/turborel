@@ -1,6 +1,6 @@
-//! Tests of what the constructor functions share: an input made an item,
-//! a name made a key, the limits on members and elements; and the helpers
-//! the tests of the constructors share.
+//! Tests of what the constructor functions share. They are an input made
+//! an item, a name made a key, and the limits on members and elements. The
+//! helpers the tests of the constructors share are here too.
 
 use super::*;
 use crate::json::parse;

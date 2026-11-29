@@ -1,6 +1,6 @@
 //! Robustness of the stored form of a JSON value holding every kind of
-//! scalar: cut short or damaged, it is refused by whatever reads it, or
-//! read as some document, never a panic.
+//! scalar. Cut short or damaged, it is refused by whatever reads it, or
+//! read as some document. It never panics.
 
 use super::*;
 use crate::value::Datetime;
@@ -110,4 +110,22 @@ fn a_damaged_member_count_is_refused() {
     assert_eq!(root(&bytes).unwrap().members().unwrap_err().sqlcode(), -916_i32);
     assert_eq!(decode(&bytes).unwrap_err().sqlcode(), -916_i32);
     assert_eq!(validate(&bytes).unwrap_err().sqlcode(), -916_i32);
+}
+
+/// Verifies: [DESIGN] RULES.md D89, R-ERR-2: an exact number whose scale
+/// is damaged past `MAX_EXACT_PRECISION`, of the narrow form and the wide
+/// one, is refused with SQLCODE -916 as it is validated and decoded.
+/// Regression: validate checked a wide node's length alone, so such a
+/// number read back as a decimal no other path makes.
+#[test]
+fn a_damaged_scale_is_refused() {
+    let wide = Decimal::new(i128::from(i64::MAX).checked_mul(1000).unwrap(), 3);
+    let mut bytes = encode(&scalar(Value::Exact(wide))).unwrap();
+    bytes[18..22].copy_from_slice(&u32::MAX.to_le_bytes());
+    let mut narrow = encode(&scalar(Value::Exact(Decimal::new(-125, 2)))).unwrap();
+    narrow[10] = 200;
+    for bad in [bytes, narrow] {
+        assert_eq!(validate(&bad).unwrap_err().sqlcode(), -916_i32);
+        assert_eq!(decode(&bad).unwrap_err().sqlcode(), -916_i32);
+    }
 }

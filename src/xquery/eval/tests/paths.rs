@@ -60,11 +60,14 @@ fn node_tests() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR2] [XQuery §3.2.2,
 /// §3.3.2] a predicate of a number keeps the item at that position, else
-/// by its effective boolean value; predicates in turn; a filter
-/// expression's positions those of its primary expression's order.
+/// by its effective boolean value; an integer written with a leading zero,
+/// negative or zero keeps the item at its value or none; predicates in
+/// turn; a filter expression's positions those of its primary
+/// expression's order.
 #[test]
 fn predicates() {
     assert_eq!(run("(1 to 10)[. mod 3 = 0], (1 to 10)[3], (1 to 10)[3.5], (1 to 10)[xs:double(2)]"), "3 6 9 3 2");
+    assert_eq!(run("(1 to 10)[02], count((1 to 3)[-1]), count((1 to 3)[0])"), "2 0 0");
     assert_eq!(run("(1 to 10)[. gt 2][2], (1 to 5)[position() gt 3]"), "4 4 5");
     assert_eq!(of("string($d/r/a[@i = '3']/@i), count($d/r/*[c])"), "3 1");
 }
@@ -85,7 +88,7 @@ fn path_errors() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR1a ii] [XQuery §2.4.1]
-/// a document passed as the context item: `/` is its root, and the
+/// a document passed as the context item. `/` is its root, and the
 /// nodes of two trees are in one stable order, all of one tree before
 /// all of the other.
 #[test]

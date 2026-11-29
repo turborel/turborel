@@ -1,6 +1,7 @@
-//! Tests of library modules and module imports [XQuery §4.2, §4.11]: the
-//! modules a module import finds, each module's own static context, what
-//! is imported and what is not, and the static errors of modules.
+//! Tests of library modules and module imports [XQuery §4.2, §4.11]. They
+//! test the modules a module import finds, each module's own static
+//! context, what is imported and what is not, and the static errors of
+//! modules.
 
 use std::sync::Arc;
 
@@ -61,11 +62,10 @@ fn code<T: std::fmt::Debug>(result: Result<T>) -> String {
 const DOUBLING: &str = "module namespace m = 'urn:m'; declare variable $m:v := 2; declare function m:twice($x) { $x * $m:v };";
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18] [XQuery §4.2, §4.11,
-/// §4.14, §4.15] a module import binds its
-/// prefix to the target namespace and adds the module's functions and
-/// variables to the importing module's static context, its functions
-/// called and its variables read as its own are; a library module's
-/// function calls those of the modules it imports.
+/// §4.14, §4.15] a module import binds its prefix to the target namespace
+/// and adds the module's functions and variables to the importing module's
+/// static context, its functions called and its variables read as its own
+/// are; a library module's function calls those of the modules it imports.
 #[test]
 fn imported_functions_and_variables_are_called_and_read() {
     let m = registered("M", "", DOUBLING, &[]);
@@ -76,11 +76,10 @@ fn imported_functions_and_variables_are_called_and_read() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18] [XQuery §4.11] each
-/// module has its own static context: a
-/// library module's function constructs by its own construction mode,
-/// not the importing module's, and sees no namespace the statement
-/// declares [ISO/IEC 9075-14:2006 draft §10.20 SR2d]; and module imports
-/// are not transitive.
+/// module has its own static context. A library module's function
+/// constructs by its own construction mode, not the importing module's,
+/// and sees no namespace the statement declares [ISO/IEC 9075-14:2006
+/// draft §10.20 SR2d]. Module imports are not transitive.
 #[test]
 fn each_module_has_its_own_static_context() {
     let strip = "module namespace s = 'urn:s'; declare construction strip; declare function s:e() { <a>{<b/>}</a> };";
@@ -95,7 +94,7 @@ fn each_module_has_its_own_static_context() {
     assert_eq!(code(compiled(through, vec![u], vec![m], &[])), "err:XPST0017");
 }
 
-/// Verifies: [EXTENSION] RULES.md D106 [XQuery §4.11]: of the modules of
+/// Verifies: [EXTENSION] RULES.md D106 [XQuery §4.11] of the modules of
 /// a target namespace, a module import imports the one whose location or
 /// name, alone or qualified, is a location hint, else the one of the
 /// least name; a library module importing its own target namespace
@@ -116,9 +115,8 @@ fn location_hints_choose_among_modules_of_a_namespace() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18] [XQuery §4.11] a module
-/// imported by two others is analysed
-/// once into the query, its variable evaluated once, so the query does not
-/// declare its functions twice.
+/// imported by two others is analysed once into the query, its variable
+/// evaluated once, so the query does not declare its functions twice.
 #[test]
 fn a_module_imported_twice_is_analysed_once() {
     let c = registered("C", "", "module namespace c = 'urn:c'; declare variable $c:n := <n/>; declare function c:n() { $c:n };", &[]);
@@ -131,14 +129,14 @@ fn a_module_imported_twice_is_analysed_once() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR3] [XQuery §4.11, §4.2,
-/// §4.14, §4.15, Appendix F] the static
-/// errors of module imports: a namespace imported twice err:XQST0047, one
-/// no module has err:XQST0059, a function of the name and arity of one
-/// imported err:XQST0034, a variable of the name of one imported
-/// err:XQST0049; and of library modules: a function or variable not in
-/// the target namespace err:XQST0048, a variable whose initializing
-/// expression depends on itself err:XQST0054, each found as a module
-/// importing it is analysed.
+/// §4.14, §4.15, Appendix F] the static errors of module imports. A
+/// namespace imported twice is err:XQST0047, one no module has
+/// err:XQST0059, a function of the name and arity of one imported
+/// err:XQST0034, a variable of the name of one imported err:XQST0049. The
+/// static errors of library modules are also found as a module importing
+/// them is analysed. A function or variable not in the target namespace is
+/// err:XQST0048, and a variable whose initializing expression depends on
+/// itself err:XQST0054.
 #[test]
 fn the_static_errors_of_modules() {
     let m = || vec![registered("M", "", DOUBLING, &[])];
@@ -158,10 +156,10 @@ fn the_static_errors_of_modules() {
     assert_eq!(code(compiled("import module 'urn:m'; 1", vec![registered("C", "", circular, &[])], Vec::new(), &[])), "err:XQST0054");
 }
 
-/// Verifies: [DESIGN] RULES.md R-CF-6, D106 [XQuery §4.11, Appendix F]: a
-/// cycle of module imports not all of one namespace is
-/// err:XQST0073; a chain of imports longer than `MAX_IMPORT_DEPTH` is
-/// SQLCODE -900, and one as long is analysed.
+/// Verifies: [DESIGN] RULES.md R-CF-6, D106 [XQuery §4.11, Appendix F] a
+/// cycle of module imports not all of one namespace is err:XQST0073; a
+/// chain of imports longer than `MAX_IMPORT_DEPTH` is SQLCODE -900, and one
+/// as long is analysed.
 #[test]
 fn cycles_and_chains_of_imports() {
     let a = registered("A", "", "module namespace a = 'urn:a'; import module 'urn:b'; declare function a:f() { 1 };", &["B"]);
@@ -184,7 +182,7 @@ fn cycles_and_chains_of_imports() {
     assert_eq!(chain(super::super::MAX_IMPORT_DEPTH + 1).unwrap_err().sqlcode(), -900_i32);
 }
 
-/// Verifies: [EXTENSION] RULES.md D106 [XQuery §4.2, §4.11]: a library
+/// Verifies: [EXTENSION] RULES.md D106 [XQuery §4.2, §4.11] a library
 /// module is analysed as it is registered, giving its target namespace and
 /// the modules it imported; a main module is no library module and a
 /// library module no query, err:XPST0003; a query names the modules it
@@ -220,7 +218,7 @@ fn library_modules_are_analysed_as_registered() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18] [XQuery §4.11, §4.15] a
-/// cycle of modules of one namespace is allowed: each is analysed once,
+/// cycle of modules of one namespace is allowed. Each is analysed once,
 /// the functions of each calling the other's, recursively, and their
 /// variables read across the cycle; of three modules too; a query
 /// importing the cycle at either module calls both; calls across the

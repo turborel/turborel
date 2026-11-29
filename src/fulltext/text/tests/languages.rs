@@ -1,6 +1,6 @@
-//! Unit tests of the languages (RULES.md D320 to D329): their names,
-//! stemmers and stop words; normalization in each; elisions and the
-//! Catalan middle dot; and the character bigrams of the scripts written
+//! Unit tests of the languages (RULES.md D320 to D329). They cover their
+//! names, stemmers and stop words, normalization in each, elisions and the
+//! Catalan middle dot, and the character bigrams of the scripts written
 //! without spaces.
 
 use super::tokens_in;
@@ -27,11 +27,10 @@ fn every_language_is_named_and_reads() {
         assert_eq!(Language::named(&language.name().to_ascii_lowercase()).ok(), Some(*language));
         assert_eq!(language.stems(), language.stemmer().is_some(), "{}", language.name());
         assert!(language.stems() != language.reads_bigrams() || *language == Language::None, "{}", language.name());
-        assert_eq!(language.has_stop_words(), !stop_list(*language).is_empty(), "{}", language.name());
     }
     assert_eq!(all.iter().filter(|language| language.stems()).count(), 35);
     assert_eq!(all.iter().filter(|language| language.reads_bigrams()).count(), 7);
-    assert_eq!(all.iter().filter(|language| language.has_stop_words()).count(), 17);
+    assert_eq!(all.iter().filter(|language| !stop_list(**language).is_empty()).count(), 17);
     assert!(Language::named("KLINGON").is_err());
 }
 
@@ -125,7 +124,7 @@ fn single_letters_are_known() {
 }
 
 /// Verifies: [EXTENSION] (RULES.md D324) a set of languages holds those
-/// added, listed in the order of their names.
+/// added, listed in the order `Language::all` gives them.
 #[test]
 fn language_sets_hold_their_languages() {
     let set = Languages::of(Language::French).with(Language::English).with(Language::Burmese);

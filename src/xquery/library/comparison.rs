@@ -1,11 +1,12 @@
 //! The value comparison of two atomic values [XQuery §3.5.1], by the
-//! operators [XQuery Appendix B.2] maps it to: numbers by
-//! `op:numeric-equal`, strings by a collation, booleans, durations, dates
-//! and times in the implicit time zone, binary values, QNames and NOTATION
-//! [XQueryFO §6.3, §7.3, §9.2, §10.4, §11.2.1, §12.1, §13.1]. It is what
-//! `fn:index-of`, `fn:distinct-values`, `fn:deep-equal`, `fn:max` and
-//! `fn:min` compare by [XQueryFO §15]; an untyped value is compared as a
-//! string, as `fn:distinct-values` says [XQueryFO §15.1.6].
+//! operators [XQuery Appendix B.2] maps it to. Numbers compare by
+//! `op:numeric-equal`, and strings by a collation. Booleans, durations,
+//! binary values, QNames and NOTATION compare by their operators, and
+//! dates and times by theirs in the implicit time zone [XQueryFO §6.3,
+//! §7.3, §9.2, §10.4, §11.2.1, §12.1, §13.1]. It is what `fn:index-of`,
+//! `fn:distinct-values`, `fn:deep-equal`, `fn:max` and `fn:min` compare
+//! by [XQueryFO §15]. An untyped value is compared as a string, as
+//! `fn:distinct-values` says [XQueryFO §15.1.6].
 
 use std::cmp::Ordering;
 
@@ -136,10 +137,11 @@ pub fn value_order(a: &Atomic, b: &Atomic, collation: &Collator, zone: i32) -> R
     })
 }
 
-/// How `a` compares with `b` by a value comparison [XQuery §3.5.1]: by
-/// the operator the operator mapping names [XQuery Appendix B.2], for `eq`
-/// and `ne` alone if `equality`; unequal values of no order told apart as
-/// less; none if they are unordered, a NaN.
+/// How `a` compares with `b` by a value comparison [XQuery §3.5.1], by
+/// the operator the operator mapping names [XQuery Appendix B.2]. If
+/// `equality` it is for `eq` and `ne` alone, and unequal values, a NaN
+/// among them, are told apart as less. Else it is none if they are
+/// unordered, as a NaN is.
 ///
 /// # Errors
 ///

@@ -1,14 +1,14 @@
 //! \[EXTENSION\] The functions a query calls that it does not declare
-//! [XQuery §3.1.5]: the built-in functions of \[XQueryFO\], and functions
-//! a plug-in registers (`Database::register_xquery_function`), each an
-//! `XQueryFunction` in a `Library`, which an `external` function
-//! declaration [XQuery §4.15] and a call by its expanded QName and arity
-//! reach.
+//! [XQuery §3.1.5]. They are the built-in functions of \[XQueryFO\] and
+//! the functions a plug-in registers (`Database::register_xquery_function`).
+//! Each is an `XQueryFunction` in a `Library`. A call by its expanded QName
+//! and arity reaches it, and so does an `external` function declaration
+//! [XQuery §4.15].
 //!
 //! The built-in functions are every function of XQuery 1.0 Functions and
 //! Operators, the library `xquery::library` (`functions/builtin.rs`).
-//! The constructor functions of the atomic types are no functions of the
-//! library: a call of one is a cast [XQuery §3.12.5].
+//! The constructor functions of the atomic types are not in the library.
+//! A call of one is a cast [XQuery §3.12.5].
 
 mod builtin;
 
@@ -47,7 +47,7 @@ pub const FN_NAMESPACE: &str = "http://www.w3.org/2005/xpath-functions";
 pub trait XQueryFunction: Send + Sync {
     /// Its name, an expanded QName in a namespace [XQuery §2.1.1].
     fn name(&self) -> &QName;
-    /// The types of its parameters, one for each: its arity is their
+    /// The types of its parameters, one for each. Its arity is their
     /// number.
     fn parameters(&self) -> &[SeqType];
     /// The type of its result.
@@ -79,7 +79,7 @@ pub trait XQueryFunction: Send + Sync {
 pub struct Context<'a> {
     /// The context item, if one is defined.
     pub(super) item: Option<&'a Item>,
-    /// The context position and size, of a context item.
+    /// The context position, of a context item.
     pub(super) position: usize,
     /// The context size.
     pub(super) size: usize,
@@ -123,7 +123,7 @@ impl Context<'_> {
         self.size
     }
 
-    /// The current dateTime [XQuery §2.1.2]: one instant through the
+    /// The current dateTime [XQuery §2.1.2], one instant through the
     /// query, with a time zone.
     #[must_use]
     pub fn now(&self) -> Moment {
@@ -166,15 +166,17 @@ impl Context<'_> {
     }
 }
 
-/// A function's name in a library: its namespace and local name.
-type Key = (Option<Box<str>>, Box<str>);
+/// The functions of one namespace in a library, by local name.
+type Locals = HashMap<Box<str>, Vec<Arc<dyn XQueryFunction>>>;
 
 /// \[EXTENSION\] The functions a query may call by name that it does not
 /// declare: the built-in functions and those registered, each of a name
 /// and arity alone.
 #[derive(Clone)]
 pub struct Library {
-    functions: HashMap<Key, Vec<Arc<dyn XQueryFunction>>>,
+    /// The functions by namespace URI, the empty string of none, then by
+    /// local name. A lookup by a name borrowed makes no key.
+    functions: HashMap<Box<str>, Locals>,
 }
 
 impl Default for Library {
@@ -196,7 +198,7 @@ impl Library {
     pub fn builtin() -> Library {
         let mut library = Library { functions: HashMap::new() };
         for f in builtin::all() {
-            library.functions.entry(key(&*f)).or_default().push(f);
+            library.push(f);
         }
         library
     }
@@ -206,30 +208,30 @@ impl Library {
     /// # Errors
     ///
     /// SQLCODE -910 if it is in no namespace, or a function of its name
-    /// takes one of the arities it takes: none is replaced, so no query's
+    /// takes one of the arities it takes. None is replaced, so no query's
     /// calls change under it.
     pub fn add(&mut self, f: Arc<dyn XQueryFunction>) -> Result<()> {
         let name = f.name();
         if name.uri.as_deref().is_none_or(str::is_empty) {
             return Err(SqlError::new(Code::Api, format!("[EXTENSION] the XQuery function {} is in no namespace", name.local)));
         }
-        let key = key(&*f);
         let n = f.parameters().len();
         let clashes = |g: &Arc<dyn XQueryFunction>| takes(&**g, n) || takes(&*f, g.parameters().len());
-        if self.functions.get(&key).is_some_and(|others| others.iter().any(clashes)) {
-            let (uri, local) = key;
-            let uri = uri.unwrap_or_default();
-            let why = format!("[EXTENSION] an XQuery function {{{uri}}}{local} of {n} parameters is registered already");
+        if self.named(name).is_some_and(|others| others.iter().any(clashes)) {
+            let uri = name.uri.as_deref().unwrap_or_default();
+            let why = format!("[EXTENSION] an XQuery function {{{uri}}}{} of {n} parameters is registered already", name.local);
             return Err(SqlError::new(Code::Api, why));
         }
-        self.functions.entry(key).or_default().push(f);
+        self.push(f);
         Ok(())
     }
 
     /// \[EXTENSION\] `f` taken away, as an extension that brought it goes
     /// (RULES.md D222).
     pub fn remove(&mut self, f: &Arc<dyn XQueryFunction>) {
-        if let Some(all) = self.functions.get_mut(&key(&**f)) {
+        let name = f.name();
+        let all = self.functions.get_mut(name.uri.as_deref().unwrap_or_default()).and_then(|locals| locals.get_mut(&*name.local));
+        if let Some(all) = all {
             all.retain(|g| !Arc::ptr_eq(g, f));
         }
     }
@@ -238,20 +240,25 @@ impl Library {
     /// if the library has one.
     #[must_use]
     pub fn find(&self, name: &QName, arity: usize) -> Option<Arc<dyn XQueryFunction>> {
-        let found = self.functions.get(&(name.uri.clone(), name.local.clone()))?;
-        found.iter().find(|f| takes(&***f, arity)).cloned()
+        self.named(name)?.iter().find(|f| takes(&***f, arity)).cloned()
     }
 
     /// Its functions' hooks for their settings (RULES.md D36).
     pub fn configurables(&self) -> impl Iterator<Item = &dyn Configurable> {
-        self.functions.values().flatten().filter_map(|f| f.configurable())
+        self.functions.values().flat_map(HashMap::values).flatten().filter_map(|f| f.configurable())
     }
-}
 
-/// The name of `f`.
-fn key(f: &dyn XQueryFunction) -> Key {
-    let name = f.name();
-    (name.uri.clone(), name.local.clone())
+    /// The functions of the expanded QName `name`, of any arity.
+    fn named(&self, name: &QName) -> Option<&[Arc<dyn XQueryFunction>]> {
+        self.functions.get(name.uri.as_deref().unwrap_or_default())?.get(&*name.local).map(Vec::as_slice)
+    }
+
+    /// `f` added beside the functions of its name.
+    fn push(&mut self, f: Arc<dyn XQueryFunction>) {
+        let name = f.name();
+        let (uri, local) = (name.uri.clone().unwrap_or_default(), name.local.clone());
+        self.functions.entry(uri).or_default().entry(local).or_default().push(f);
+    }
 }
 
 #[cfg(test)]

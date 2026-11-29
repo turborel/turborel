@@ -1,5 +1,5 @@
-//! SQL/JSON items [ISO/IEC 9075-2:2023 §4.48.3]: scalars, the SQL/JSON
-//! null, arrays and objects, and when two of them are equivalent.
+//! SQL/JSON items [ISO/IEC 9075-2:2023 §4.48.3], which are scalars, the
+//! SQL/JSON null, arrays and objects, and when two of them are equivalent.
 
 use crate::error::Result;
 use crate::value::{DecFloat, Decimal, Value};
@@ -11,19 +11,19 @@ pub enum Item {
     Null,
     /// An SQL/JSON scalar.
     Scalar(Scalar),
-    /// An SQL/JSON array: its elements, in order.
+    /// An SQL/JSON array, its elements in order.
     Array(Vec<Item>),
-    /// An SQL/JSON object: its members. The standard gives them no order;
-    /// they are kept in the order they were given, two of one key both.
+    /// An SQL/JSON object, its members. The standard gives them no order.
+    /// They are kept in the order they were given, two of one key both.
     Object(Vec<Member>),
 }
 
-/// [§4.48.3] An SQL/JSON scalar: a non-null character string, number,
+/// [§4.48.3] An SQL/JSON scalar, a non-null character string, number,
 /// truth value or datetime.
 #[derive(Debug, Clone)]
 pub struct Scalar(Value);
 
-/// [§4.48.3] An SQL/JSON member: a key and the value bound to it.
+/// [§4.48.3] An SQL/JSON member, a key and the value bound to it.
 #[derive(Debug, Clone)]
 pub struct Member {
     /// The key.
@@ -73,6 +73,12 @@ impl From<bool> for Scalar {
     }
 }
 
+impl From<f64> for Scalar {
+    fn from(number: f64) -> Scalar {
+        Scalar(Value::Approx(number))
+    }
+}
+
 impl From<Decimal> for Scalar {
     fn from(number: Decimal) -> Scalar {
         Scalar(Value::Exact(number))
@@ -101,14 +107,14 @@ impl Item {
         if let Item::Object(members) = self { Some(members) } else { None }
     }
 
-    /// [§4.48.3] Whether the two items are equivalent: equal scalars, two
-    /// SQL/JSON nulls, arrays whose corresponding elements are equivalent,
-    /// or objects whose members pair off, one to one, by equivalent keys
-    /// and bound values. Exactly then are their comparison keys
-    /// (`binary::document_key`) the same: of a string its code points, no
-    /// space padded; of a number its value; of an object its members
-    /// ordered by key and value, so a bijection is found whatever order
-    /// either keeps.
+    /// [§4.48.3] Whether the two items are equivalent. They are equal
+    /// scalars, two SQL/JSON nulls, arrays whose corresponding elements are
+    /// equivalent, or objects whose members pair off, one to one, by
+    /// equivalent keys and bound values. Exactly then are their comparison
+    /// keys (`binary::document_key`) the same. A string's key is its code
+    /// points, not space padded, and a number's is its value. An object's
+    /// key orders its members by key and value, so a bijection is found
+    /// whatever order either keeps.
     ///
     /// # Errors
     ///

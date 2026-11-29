@@ -11,21 +11,15 @@
 //! them all once, as it keeps one of each character of ASCII, and a
 //! matcher that goes back tests one by its instruction alone, decoding
 //! none. That is the automaton's classes of the input it cannot tell
-//! apart (Cox, "Regular Expression Matching in the Wild", 2010: the
-//! bytes a program treats alike share a step), here of the characters
-//! past ASCII.
+//! apart, here of the characters past ASCII. In Cox, "Regular Expression
+//! Matching in the Wild", 2010, the bytes a program treats alike share a
+//! step.
 
 use super::Inst;
-use crate::regex::class::CharSet;
+use crate::regex::class::{AFTER_SURROGATES, BEFORE_SURROGATES, CharSet, LAST};
 
 /// The first character past ASCII.
 const FIRST_PAST: u32 = 0x80;
-
-/// The last character before the surrogates, which are no characters.
-const BEFORE_SURROGATES: u32 = 0xD7FF;
-
-/// The first character after them.
-const AFTER_SURROGATES: u32 = 0xE000;
 
 /// Of each instruction of `insts`, whether it matches every character
 /// past ASCII, if each that matches a character by what it is matches
@@ -59,14 +53,14 @@ fn every(inst: &Inst) -> Option<bool> {
 /// Whether `set` holds every character past ASCII, false if it holds
 /// none of them, and none if it holds some alone.
 fn of_set(set: &CharSet) -> Option<bool> {
-    let past = CharSet::of(vec![(FIRST_PAST, BEFORE_SURROGATES), (AFTER_SURROGATES, u32::from(char::MAX))]);
+    let past = CharSet::of(vec![(FIRST_PAST, BEFORE_SURROGATES), (AFTER_SURROGATES, LAST)]);
     if past.apart(set) {
         return Some(false);
     }
     past.minus(set).ranges().is_empty().then_some(true)
 }
 
-// Unit tests: which programs tell the characters past ASCII apart, and
-// what the matchers find of them (RULES.md R-TEST-1).
+// Unit tests of which programs tell the characters past ASCII apart, and
+// of what the matchers find of them (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

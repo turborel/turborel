@@ -9,8 +9,8 @@ use crate::json::{Keys, parse};
 use crate::value::lob::LobKind;
 use crate::value::{CharUnits, Spelled, compare};
 
-/// JSON_VALUE of `context` and `path`, `passing` as `on` takes it, of the
-/// other operands as given.
+/// JSON_VALUE of `context` and `path`, with no arguments, of the other
+/// operands as given.
 fn value_of(context: &Value, path: &str, returning: &DataType, on_empty: &ValueBehavior, on_error: &ValueBehavior) -> Result<Warned> {
     on(context, path, &[], |common| json_value(common, returning, on_empty, on_error))
 }

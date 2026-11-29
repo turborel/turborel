@@ -2,7 +2,7 @@
 //! the parts of a QName, and the namespaces in scope of an element, which
 //! are `xml`'s and those it and its ancestors declare [XQueryDM §5.7].
 //!
-//! \[DESIGN\] RULES.md D106: a QName's lexical form is read by XML 1.1's
+//! \[DESIGN\] RULES.md D106. A QName's lexical form is read by XML 1.1's
 //! names, as XMLQUERY reads its query [ISO/IEC 9075-14:2006 draft §6.18
 //! GR2a].
 
@@ -98,12 +98,12 @@ fn qname(_: &Context<'_>, args: &[Sequence]) -> Result<Sequence> {
 /// err:XPTY0004 of an operand that is no QName.
 pub fn qname_equal(a: &Atomic, b: &Atomic, collation: &Collator) -> Result<bool> {
     let (x, y) = (as_qname(a)?, as_qname(b)?);
-    Ok(x.namespace == y.namespace && collation.equal(parts(&x).1, parts(&y).1))
+    Ok(x.namespace == y.namespace && collation.equal(parts(x).1, parts(y).1))
 }
 
 /// `a`, which must be an `xs:QName`.
-fn as_qname(a: &Atomic) -> Result<Atomic> {
-    if a.kind == AtomicType::QName { Ok(a.clone()) } else { Err(wrong_type("an xs:QName", &format!("it is an {}", a.kind.name()))) }
+fn as_qname(a: &Atomic) -> Result<&Atomic> {
+    if a.kind == AtomicType::QName { Ok(a) } else { Err(wrong_type("an xs:QName", &format!("it is an {}", a.kind.name()))) }
 }
 
 /// The QName of `args`'s first; none of the empty sequence.

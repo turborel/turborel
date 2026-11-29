@@ -1,6 +1,6 @@
-//! The names of element and attribute types as sets of QNames: whether
-//! every name one matches another matches (`name_within`), and the names
-//! both match (`names_both`).
+//! The names of element and attribute types as sets of QNames. It says
+//! whether every name one matches another matches (`name_within`), and
+//! which names both match (`names_both`).
 //!
 //! \[EXTENSION\] RULES.md D106: [XQueryFS §2.4.2] writes a name as a QName
 //! or `*`, and its schema mapping does not handle a wildcard's namespace
@@ -9,7 +9,7 @@
 //! allows [Schema1 §3.10.4 Wildcard allows Namespace Name], and past the
 //! names an attribute wildcard does not match, those of the attribute
 //! uses beside it and of `xsi`'s four attributes [Schema1 §3.4.4
-//! Element Locally Valid (Complex Type) 3]: each value of such a type
+//! Element Locally Valid (Complex Type) 3]. Each value of such a type
 //! is of one of those names, so a type is as precise as the constraint.
 
 use std::fmt::Write;
@@ -27,7 +27,7 @@ pub enum Namespaces {
 }
 
 /// What narrows a name of namespace `Any` past its namespace and local
-/// name: the namespaces it is in, and the names it does not match.
+/// name. It holds the namespaces it is in, and the names it does not match.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Narrowed {
     /// The namespaces it is in, if not every one.
@@ -36,7 +36,7 @@ pub struct Narrowed {
     pub except: Vec<(Namespace, Box<str>)>,
 }
 
-/// A namespace's place in order: none first, then by URI.
+/// A namespace's place in order, none first and then by URI.
 fn key(ns: &Namespace) -> Option<&str> {
     match ns {
         Namespace::Any | Namespace::Absent => None,
@@ -100,7 +100,7 @@ fn except(name: &Name) -> &[(Namespace, Box<str>)] {
 }
 
 /// The name of the namespaces `set` and local name `local`, but the
-/// QNames `except`; none if it matches none.
+/// QNames `except`. It is none if it matches none.
 #[must_use]
 pub fn narrowed(set: Namespaces, local: Option<Box<str>>, except: Vec<(Namespace, Box<str>)>) -> Option<Name> {
     let (namespace, namespaces) = match set {
@@ -169,6 +169,7 @@ pub fn namespaces_written(set: &Namespaces) -> String {
 #[must_use]
 pub fn except_written(name: &Name) -> String {
     except(name).iter().fold(String::new(), |mut out, (ns, local)| {
+        // Writing to a `String` cannot fail.
         let _ = write!(out, " except {{{}}}{local}", key(ns).unwrap_or(""));
         out
     })

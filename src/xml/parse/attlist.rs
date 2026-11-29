@@ -1,11 +1,11 @@
 //! Attribute-list declarations [XML §3.3 \[52\], \[53\], §3.3.1, §3.3.2] and the values of
-//! attributes [XML §2.3 \[10\], §3.3.3]: a value normalized by its type,
-//! which a declaration gives, and an attribute a declaration defaults
-//! added to the elements that do not specify it [XQueryDM §6.2.3]
+//! attributes [XML §2.3 \[10\], §3.3.3]. A value is normalized by its type,
+//! which a declaration gives. An attribute a declaration defaults is added
+//! to the elements that do not specify it [XQueryDM §6.2.3]
 //! [ISO/IEC 9075-14:2006 draft §10.16 GR7d].
 //!
-//! Only what the data model keeps is kept of a declaration: whether the
-//! type is CDATA, ID, IDREF or IDREFS, or another, which normalizes as a
+//! Only what the data model keeps is kept of a declaration. That is whether
+//! the type is CDATA, ID, IDREF or IDREFS, or another, which normalizes as a
 //! list of tokens, and its default. A processor that does not validate
 //! checks no validity constraint [XML §5.1].
 
@@ -48,13 +48,13 @@ pub(super) struct Declared {
     /// Its name as written.
     pub(super) name: String,
     pub(super) kind: Kind,
-    /// Its default, normalized, if it has one: none if `#REQUIRED` or
-    /// `#IMPLIED` [XML §3.3.2 \[60\]].
+    /// Its default, normalized, if it has one. It has none if `#REQUIRED`
+    /// or `#IMPLIED` [XML §3.3.2 \[60\]].
     pub(super) default: Option<String>,
 }
 
-/// `value` normalized as a value of a type other than CDATA: no leading
-/// or trailing space, and each run of spaces one [XML §3.3.3].
+/// `value` normalized as a value of a type other than CDATA [XML §3.3.3].
+/// It has no leading or trailing space, and each run of spaces is one.
 pub(super) fn tokenized(value: &str) -> String {
     value.split(' ').filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" ")
 }
@@ -62,7 +62,7 @@ pub(super) fn tokenized(value: &str) -> String {
 impl Parser {
     /// An attribute-list declaration read after its `<!ATTLIST` [XML §3.3
     /// \[52\]], its attributes declared unless the parser no longer
-    /// processes declarations [XML §5.1]; the first declaration of an
+    /// processes declarations [XML §5.1]. The first declaration of an
     /// attribute binds [XML §3.3].
     pub(super) fn attlist_decl(&mut self) -> Result<()> {
         self.require_space("[XML §3.3 [52]]")?;
@@ -141,7 +141,7 @@ impl Parser {
         if any { Ok(()) } else { Err(self.malformed(&format!("{rule} requires a name token here [XML §2.3 [7]]"))) }
     }
 
-    /// A `DefaultDecl` [XML §3.3.2 \[60\]]: the default, normalized for
+    /// A `DefaultDecl` [XML §3.3.2 \[60\]], as the default normalized for
     /// `kind`, its references expanded if `expand`.
     fn default_decl(&mut self, kind: Kind, expand: bool) -> Result<Option<String>> {
         if self.eat("#REQUIRED") || self.eat("#IMPLIED") {
@@ -155,10 +155,11 @@ impl Parser {
     }
 
     /// An `AttValue` read from its opening quote, normalized as CDATA
-    /// [XML §2.3 \[10\], §3.3.3]: each white space character a space, each
-    /// character reference its character, each entity reference its
-    /// replacement text, normalized alike, if `expand`; else checked and
-    /// dropped, as a declaration not processed has none [XML §5.1].
+    /// [XML §2.3 \[10\], §3.3.3]. Each white space character becomes a
+    /// space and each character reference its character. If `expand`, each
+    /// entity reference becomes its replacement text, normalized alike.
+    /// Else it is checked and dropped, as a declaration not processed has
+    /// none [XML §5.1].
     ///
     /// # Errors
     ///
@@ -191,9 +192,9 @@ impl Parser {
         }
     }
 
-    /// A reference in an attribute value read after its `&`: its
-    /// character added to `value`, or its entity's replacement text read
-    /// next, if `expand`.
+    /// A reference in an attribute value read after its `&`. Its character
+    /// is added to `value`, or, if `expand`, its entity's replacement text
+    /// is read next.
     fn attribute_reference(&mut self, value: &mut String, expand: bool) -> Result<()> {
         if self.eat("#") {
             value.push(self.char_reference()?);

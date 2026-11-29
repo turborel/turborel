@@ -1,15 +1,15 @@
 //! Simple type definitions read from `<simpleType>` [Schema1 §3.14.2]
-//! [Schema2 §4.1.2]: derived by restriction with facets [Schema2 §4.3],
-//! by list or by union; the constraints on their representations [Schema1
-//! §3.14.3] and on their bases' and item and member types' {final}
-//! [Schema1 §3.14.6]; and the simple type a restriction of simple content
-//! derives [Schema1 §3.4.2].
+//! [Schema2 §4.1.2]. They are derived by restriction with facets [Schema2
+//! §4.3], by list or by union. Also here are the constraints on their
+//! representations [Schema1 §3.14.3] and on their bases' and item and
+//! member types' {final} [Schema1 §3.14.6], and the simple type a
+//! restriction of simple content derives [Schema1 §3.4.2].
 //!
 //! \[DESIGN\] A simple type definition is read whole when first named, as
 //! it names no type but simple ones, so one named while it is being read
 //! is a circular definition. Its datatype is made by `SimpleType`'s
 //! `restrict`, `list` and `union`, which keep the rules of the facets
-//! themselves [Schema2 §4.1.5, §4.3]: Derivation Valid (Restriction,
+//! themselves [Schema2 §4.1.5, §4.3]. Derivation Valid (Restriction,
 //! Simple) [Schema1 §3.14.6 cos-st-restricts] is those rules and the
 //! {final} checked here. Reading recurses through the types a definition
 //! names, so the functions it passes through hold a datatype only behind
@@ -21,7 +21,7 @@ use std::sync::Arc;
 use super::super::assess::simple_type_name;
 use super::super::builtin::simple_type;
 use super::super::component::{Derivations, Expanded, Simple, SimpleId, SimpleTypeDef, TypeDef};
-use super::super::{Facet, FacetSpec, MAX_CHAIN, SimpleType, Variety, beyond, invalid};
+use super::super::{Facet, FacetSpec, MAX_CHAIN, SimpleType, beyond, invalid};
 use super::attrs::At;
 use super::build::{Builder, Place, State};
 use super::element::annotation;
@@ -45,8 +45,8 @@ pub(super) const FACETS: [&str; 12] = [
     "pattern",
 ];
 
-/// What a `<restriction>`, `<list>` or `<union>` derives: the {base type
-/// definition}, the {member type definitions} and the datatype.
+/// What a `<restriction>`, `<list>` or `<union>` derives, by the {base
+/// type definition}, the {member type definitions} and the datatype.
 type Derived = (Simple, Vec<Simple>, Arc<SimpleType>);
 
 /// The error of a redefinition of a simple type that does not restrict
@@ -151,9 +151,9 @@ impl Builder<'_> {
     }
 
     /// What `<restriction>` `at` of document `doc` derives [Schema2
-    /// §4.1.2.1]: its base, named or its `<simpleType>`, restricted by its
-    /// facets; of a redefinition named `own`, its base named so [Schema1
-    /// §4.2.2 src-redefine.5].
+    /// §4.1.2.1]. It is its base, named or its `<simpleType>`, restricted
+    /// by its facets. Of a redefinition named `own`, the base must be
+    /// named so [Schema1 §4.2.2 src-redefine.5].
     ///
     /// # Errors
     ///
@@ -189,25 +189,17 @@ impl Builder<'_> {
     ///
     /// SQLSTATE 22000 if `base` is the simple ur-type [Schema1 §3.14.1],
     /// `xs:NOTATION` and no enumeration is given [Schema2 §3.2.19], or its
-    /// {final} has restriction [Schema1 §3.14.6 st-props-correct.3], or of
-    /// a list list, of a union union \[4.2\]; as `SimpleType::restrict`.
+    /// {final} has restriction [Schema1 §3.14.6 st-props-correct.3]; as
+    /// `SimpleType::restrict`. A {final} of list or union governs the use of
+    /// a type as an item or member type (`usable`), not its restriction.
     fn restricted(&self, base: Simple, facets: &[FacetSpec]) -> Result<Arc<SimpleType>> {
         let enumerated = facets.iter().any(|f| matches!(f.facet, Facet::Enumeration(_)));
         if base == Simple::Atomic(AtomicType::Notation) && !enumerated {
             return Err(invalid("[Schema2 §3.2.19]", "a type restricting NOTATION specifies an enumeration"));
         }
         let ty = self.datatype(base, "[Schema1 §3.14.1]", "the simple ur-type is the base of no user-defined simple type")?;
-        let final_ = self.schema.simple_final(base);
-        let (method, rule) = match ty.variety() {
-            Variety::Atomic(_) => (Derivations::RESTRICTION, "[Schema1 §3.14.6 st-props-correct.3]"),
-            Variety::List(_) => (Derivations::LIST, "[Schema1 §3.14.6 st-props-correct.4.2.1]"),
-            Variety::Union(_) => (Derivations::UNION, "[Schema1 §3.14.6 st-props-correct.4.2.2]"),
-        };
-        if final_.has(Derivations::RESTRICTION) {
+        if self.schema.simple_final(base).has(Derivations::RESTRICTION) {
             return Err(invalid("[Schema1 §3.14.6 st-props-correct.3]", &format!("{} is final for restriction", ty.name())));
-        }
-        if method != Derivations::RESTRICTION && final_.has(method) {
-            return Err(invalid(rule, &format!("{} is final for its variety", ty.name())));
         }
         SimpleType::restrict(&ty, facets).map(Arc::new)
     }
@@ -222,8 +214,8 @@ impl Builder<'_> {
         simple_type(&self.schema, s)?.ok_or_else(|| invalid(rule, why))
     }
 
-    /// The {member type definitions} of simple type `s`: none but of a
-    /// union.
+    /// The {member type definitions} of simple type `s`. Only a union has
+    /// any.
     fn members_of(&self, s: Simple) -> Vec<Simple> {
         match s {
             Simple::Defined(id) => self.schema.simple(id).map(|d| d.members.clone()).unwrap_or_default(),
@@ -231,8 +223,8 @@ impl Builder<'_> {
         }
     }
 
-    /// Whether simple type `s` may be used by `method`, list or union: its
-    /// {final} has it not [Schema1 §3.14.1].
+    /// Whether simple type `s` may be used by `method`, list or union. It
+    /// may if its {final} does not hold that method [Schema1 §3.14.1].
     ///
     /// # Errors
     ///
@@ -245,7 +237,7 @@ impl Builder<'_> {
         Ok(())
     }
 
-    /// What `<list>` `at` of document `doc` derives [Schema2 §4.1.2.2]:
+    /// What `<list>` `at` of document `doc` derives [Schema2 §4.1.2.2],
     /// the list of its item type, named or its `<simpleType>`.
     ///
     /// # Errors
@@ -268,7 +260,7 @@ impl Builder<'_> {
         Ok((Simple::AnySimple, Vec::new(), list_of(ty)?))
     }
 
-    /// What `<union>` `at` of document `doc` derives [Schema2 §4.1.2.3]:
+    /// What `<union>` `at` of document `doc` derives [Schema2 §4.1.2.3],
     /// the union of its memberTypes, then its `<simpleType>`s, each union
     /// among them replaced by its members.
     ///
@@ -302,9 +294,9 @@ impl Builder<'_> {
 
     /// [Schema1 §3.4.2 {content type} clause 1] The content type of a
     /// `<restriction>` of simple content, of children `children` in
-    /// document `doc`, whose base's content type is `content`: the simple
-    /// type of its `<simpleType>` \[1.1\], else `content` \[1.2\], restricted
-    /// by its facets; that type itself if it gives none.
+    /// document `doc`, whose base's content type is `content`. It is the
+    /// simple type of its `<simpleType>` \[1.1\], else `content` \[1.2\],
+    /// restricted by its facets, or that type itself if it gives none.
     ///
     /// # Errors
     ///
@@ -330,11 +322,14 @@ impl Builder<'_> {
 }
 
 /// `def`, at place `id`, its datatype annotated with the name its values
-/// are of [XQueryDM §3.3.1.2]: its own, or an anonymous one's made from
-/// its place, as nodes of it are annotated.
+/// are of [XQueryDM §3.3.1.2]. The name is its own, or of an anonymous
+/// one made from its place, as nodes of it are annotated. Its datatype is
+/// moved out first, so it is copied only if shared.
 fn annotated(def: SimpleTypeDef, id: SimpleId) -> SimpleTypeDef {
-    let name = simple_type_name(&def, id);
-    SimpleTypeDef { def: Arc::new(Arc::unwrap_or_clone(Arc::clone(&def.def)).annotated_as(name)), ..def }
+    let annotation = simple_type_name(&def, id);
+    let SimpleTypeDef { name, namespace, base, final_, members, def: datatype, annotation: at } = def;
+    let typed = Arc::new(Arc::unwrap_or_clone(datatype).annotated_as(annotation));
+    SimpleTypeDef { name, namespace, base, final_, members, def: typed, annotation: at }
 }
 
 /// `def` named `name`.
@@ -415,7 +410,7 @@ fn count(at: &At<'_>, value: &str) -> Result<u64> {
     read.lexical.parse::<u64>().map_err(|_| beyond(&format!("the value {value} of <{}> is past what 64 bits hold", at.local())))
 }
 
-/// The value `value` of `<whiteSpace>` `at` [Schema2 §4.3.6.2]: preserve,
+/// The value `value` of `<whiteSpace>` `at` [Schema2 §4.3.6.2], preserve,
 /// replace or collapse.
 ///
 /// # Errors

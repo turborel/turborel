@@ -1,6 +1,8 @@
-//! The errors XQuery names that a query's text alone shows [XQuery §2.3.1,
-//! Appendix F], raised as SQL/XML's exception condition XQuery error
-//! [ISO/IEC 9075-14:2006 draft §6.18 GR3], and where in the text each is.
+//! The errors XQuery names [XQuery §2.3.1, Appendix F], raised as SQL/XML's
+//! exception condition XQuery error [ISO/IEC 9075-14:2006 draft §6.18 GR3].
+//! Those a query's text alone shows are here, with where in the text each
+//! is. The errors of analysis, imports among it, and of evaluation are in
+//! `error/codes.rs`.
 
 mod codes;
 
@@ -75,18 +77,6 @@ impl ErrorCode {
     /// [XQuery Appendix F] A module import's target namespace is of zero
     /// length.
     pub const XQST0088: ErrorCode = ErrorCode("XQST0088");
-    /// [XQuery Appendix F] The schemas a prolog imports are not valid
-    /// together.
-    pub const XQST0012: ErrorCode = ErrorCode("XQST0012");
-    /// [XQuery Appendix F] Two schema components imported define one name
-    /// in one symbol space.
-    pub const XQST0035: ErrorCode = ErrorCode("XQST0035");
-    /// [XQuery Appendix F] Two schema imports of a prolog specify one target
-    /// namespace.
-    pub const XQST0058: ErrorCode = ErrorCode("XQST0058");
-    /// [XQuery Appendix F] No schema or module of the target namespace a
-    /// schema or module import specifies is found.
-    pub const XQST0059: ErrorCode = ErrorCode("XQST0059");
 
     /// The code as Appendix F prints it, without its prefix.
     #[must_use]
@@ -121,8 +111,8 @@ impl Place {
 }
 
 /// The XQuery error `code` at `place`, `why` saying which rule of
-/// \[XQuery\] the text breaks: SQL/XML's exception condition XQuery error
-/// [ISO/IEC 9075-14:2006 draft §6.18 GR3].
+/// \[XQuery\] the text breaks. It is SQL/XML's exception condition XQuery
+/// error [ISO/IEC 9075-14:2006 draft §6.18 GR3].
 pub(super) fn xquery_error(code: ErrorCode, place: Place, why: &str) -> SqlError {
     SqlError::new(
         Code::Data,
@@ -133,7 +123,7 @@ pub(super) fn xquery_error(code: ErrorCode, place: Place, why: &str) -> SqlError
 
 /// The XQuery error `code` raised as a query is analysed in its static
 /// context or evaluated, `why` saying which rule of \[XQuery\] or
-/// \[XQueryFO\] it breaks: SQL/XML's exception condition XQuery error
+/// \[XQueryFO\] it breaks. It is SQL/XML's exception condition XQuery error
 /// [ISO/IEC 9075-14:2006 draft §6.18 GR3], its message naming the code.
 #[must_use]
 pub fn error(code: ErrorCode, why: &str) -> SqlError {
@@ -142,7 +132,7 @@ pub fn error(code: ErrorCode, why: &str) -> SqlError {
 
 /// The XQuery error whose QName is written `name`, `err:` and its code of
 /// the namespace of \[XQuery\]'s errors or the URI `NS#LP` of another
-/// [XQueryFO §3], as fn:error raises one a query names: SQL/XML's
+/// [XQueryFO §3], as fn:error raises one a query names. It is SQL/XML's
 /// exception condition XQuery error [ISO/IEC 9075-14:2006 draft §6.18
 /// GR3].
 pub(super) fn named_error(name: &str, why: &str) -> SqlError {
@@ -151,9 +141,16 @@ pub(super) fn named_error(name: &str, why: &str) -> SqlError {
 }
 
 /// The error of a query whose evaluation passes one of turborel's limits,
-/// `why` (RULES.md D18, D106): SQLCODE -900.
+/// `why` (RULES.md D18, D106). It is SQLCODE -900.
 pub(super) fn beyond(why: &str) -> SqlError {
     SqlError::new(Code::Unsupported, format!("[DESIGN] the XQuery evaluation is beyond turborel's limits: {why}"))
+}
+
+/// The error of a plan naming a `what` it does not have, or reading a
+/// variable before it is bound, which no compiled plan does (SQLCODE
+/// -910).
+pub(super) fn missing(what: &str) -> SqlError {
+    SqlError::new(Code::Api, format!("[DESIGN] a plan calls or reads a {what} it does not have"))
 }
 
 /// The error of a query nested deeper than `MAX_NESTING`, at `place`

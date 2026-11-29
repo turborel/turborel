@@ -1,6 +1,7 @@
 //! Unit tests of what a program knows of each instruction's step
-//! (RULES.md D1311): where two ways can meet, the characters of ASCII an
-//! instruction matches, and the octet that ends a loop run through.
+//! (RULES.md D1311, D1312). They cover where two ways can meet, the
+//! characters of ASCII an instruction matches, the octet that ends a loop
+//! run through, and the straight runs.
 
 use super::super::LOOP_TAKES;
 use super::*;

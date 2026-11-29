@@ -1,17 +1,17 @@
-//! The nodes of the data model [XQueryDM §6]: document, element,
+//! The nodes of the data model [XQueryDM §6]. They are document, element,
 //! attribute, text, comment and processing instruction nodes, each in a
 //! tree of nodes made together. A namespace binding is kept on the
 //! element that declares it, as the data model lets an implementation
 //! "preserve the relevant bindings" rather than make namespace nodes
-//! [XQueryDM §6.2.3, §6.4.1]; the bindings in scope of an element are
+//! [XQueryDM §6.2.3, §6.4.1]. The bindings in scope of an element are
 //! those of it and its ancestors.
 //!
-//! \[DESIGN\] RULES.md D106: a tree holds its nodes in document order, an
-//! element's attributes right after it and before its children [XQueryDM
-//! §2.4], so a node's index is its place in document order. Each node
+//! \[DESIGN\] A tree holds its nodes in document order, an element's
+//! attributes right after it and before its children [XQueryDM §2.4]
+//! (RULES.md D106). So a node's index is its place in document order. Each node
 //! links to its parent, its first child and its next sibling. Element and
-//! attribute names, and processing instructions' targets, are tokenized:
-//! each is kept once in the tree's table of names, as Pal et al. keep
+//! attribute names, and processing instructions' targets, are tokenized.
+//! Each is kept once in the tree's table of names, as Pal et al. keep
 //! tags (RULES.md §9). The characters of every text, comment, processing
 //! instruction and attribute are kept in one buffer of the tree.
 
@@ -23,13 +23,13 @@ pub use typed::{Annotation, Typing, ValueType};
 
 use std::ops::Range;
 
-/// A node of a tree: its index, which is its place in document order.
+/// A node of a tree, as its index, which is its place in document order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct NodeId(u32);
 
 impl NodeId {
-    /// The root of every tree, its first node: the document node of a
-    /// tree a parse makes.
+    /// The root of every tree, its first node, which is the document node
+    /// of a tree a parse makes.
     pub const ROOT: NodeId = NodeId(0);
 
     /// The node at `index`, if a tree may hold one there.
@@ -62,7 +62,7 @@ pub enum Kind {
 }
 
 /// An expanded QName with the prefix it was written with [XQueryDM §2.1,
-/// §3.3.3]: two are the same name if their namespace URIs and local names
+/// §3.3.3]. Two are the same name if their namespace URIs and local names
 /// are, whatever their prefixes.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct QName {
@@ -81,16 +81,24 @@ impl QName {
         QName { prefix: None, uri: None, local: local.into() }
     }
 
+    /// The octets of its prefix, namespace URI and local name, which a
+    /// tree's `MAX_TEXT` counts.
+    #[must_use]
+    pub fn octets(&self) -> usize {
+        let part = |p: &Option<Box<str>>| p.as_ref().map_or(0, |p| p.len());
+        self.local.len().saturating_add(part(&self.prefix)).saturating_add(part(&self.uri))
+    }
+
     /// Whether `self` and `other` are the same expanded QName [XQueryDM
-    /// §3.3.3]: their namespace URIs and local names alike.
+    /// §3.3.3], their namespace URIs and local names alike.
     #[must_use]
     pub fn same(&self, other: &QName) -> bool {
         self.uri == other.uri && self.local == other.local
     }
 }
 
-/// A namespace binding an element declares [XQueryDM §6.2.3]: a prefix,
-/// or none for the default namespace, and its URI; an empty URI undeclares
+/// A namespace binding an element declares [XQueryDM §6.2.3], as a prefix,
+/// or none for the default namespace, and its URI. An empty URI undeclares
 /// the prefix, or the default namespace, in the element's scope
 /// [Namespaces 1.0 §5.2] [Namespaces 1.1 §6.1].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -126,8 +134,8 @@ pub const SQLXML_PREFIX: &str = "sqlxml";
 /// `9075`.
 pub const SQLXML_NAMESPACE: &str = "http://standards.iso.org/iso/9075/2003/sqlxml";
 
-/// The index of no node or name: a node with no parent, child, sibling or
-/// name.
+/// The index of no node or name, linked from a node with no parent,
+/// child, sibling or name.
 const NONE: u32 = u32::MAX;
 
 /// A node of a tree.
@@ -143,8 +151,8 @@ struct Node {
     attributes: u32,
     /// Its bindings, a range of the tree's, for an element.
     bindings: Range<u32>,
-    /// Its characters, a range of the tree's text: a text, comment or
-    /// attribute node's content, a processing instruction's.
+    /// Its characters, a range of the tree's text. They are a text, comment,
+    /// attribute or processing instruction node's content.
     text: Range<u32>,
     /// Whether it is an ID [XQueryDM §5.5].
     is_id: bool,
@@ -153,12 +161,13 @@ struct Node {
     /// Whether it is nilled [XQueryDM §5.9], of an element.
     nilled: bool,
     /// Its type annotation, an index into the tree's annotations, or
-    /// `NONE` of a node no schema typed: `xdt:untyped` of an element,
-    /// `xdt:untypedAtomic` of an attribute [XQueryDM §6.2.3, §6.3.3].
+    /// `NONE` of a node no schema typed. Such a node is `xdt:untyped` of an
+    /// element and `xdt:untypedAtomic` of an attribute [XQueryDM §6.2.3,
+    /// §6.3.3].
     annotation: u32,
 }
 
-/// A tree of nodes [XQueryDM §6]: what a parse, or a constructor, makes.
+/// A tree of nodes [XQueryDM §6], which a parse or a constructor makes.
 /// It never changes once made.
 #[derive(Debug, Clone, Default)]
 pub struct Tree {
@@ -186,11 +195,11 @@ impl Tree {
         (link != NONE).then_some(NodeId(link)).filter(|id| id.index() < self.nodes.len())
     }
 
-    /// \[DESIGN\] How many octets it holds, about: its nodes, names,
+    /// \[DESIGN\] About how many octets it holds in its nodes, names,
     /// bindings and text, for what a spill counts.
     #[must_use]
     pub fn held_bytes(&self) -> usize {
-        let names: usize = self.names.iter().map(|n| n.local.len().saturating_add(n.uri.as_ref().map_or(0, |u| u.len()))).sum();
+        let names: usize = self.names.iter().map(QName::octets).sum();
         let bindings: usize = self.bindings.iter().map(|b| b.uri.len().saturating_add(size_of::<Binding>())).sum();
         self.nodes.len().saturating_mul(size_of::<Node>()).saturating_add(names).saturating_add(bindings).saturating_add(self.text.len())
     }
@@ -233,8 +242,8 @@ impl Tree {
         self.node(id).and_then(|n| self.linked(n.first_child))
     }
 
-    /// The next sibling of `id`, if it has one: the child after it of its
-    /// parent.
+    /// The next sibling of `id`, if it has one, which is the child after it
+    /// of its parent.
     #[must_use]
     pub fn next_sibling(&self, id: NodeId) -> Option<NodeId> {
         self.node(id).and_then(|n| self.linked(n.next_sibling))
@@ -260,8 +269,8 @@ impl Tree {
     }
 
     /// The characters of text, comment, attribute or processing
-    /// instruction `id`: its content [XQueryDM §6.3, §6.5, §6.6, §6.7];
-    /// none of another node.
+    /// instruction `id`, its content [XQueryDM §6.3, §6.5, §6.6, §6.7]. It
+    /// is empty of another node.
     #[must_use]
     pub fn content(&self, id: NodeId) -> &str {
         self.node(id).and_then(|n| self.text.get(wide(n.text.start)..wide(n.text.end))).unwrap_or_default()
@@ -286,8 +295,9 @@ impl Tree {
     }
 
     /// The type annotation of element or attribute `id` [XQueryDM §5.14],
-    /// none of one no schema typed: `xdt:untyped` of an element,
-    /// `xdt:untypedAtomic` of an attribute [XQueryDM §6.2.3, §6.3.3].
+    /// or none of one no schema typed. Such a node is `xdt:untyped` of an
+    /// element and `xdt:untypedAtomic` of an attribute [XQueryDM §6.2.3,
+    /// §6.3.3].
     #[must_use]
     pub fn annotation(&self, id: NodeId) -> Option<&Annotation> {
         self.node(id).and_then(|n| self.annotations.get(wide(n.annotation)))
@@ -299,9 +309,9 @@ impl Tree {
         !self.annotations.is_empty()
     }
 
-    /// The string value of `id` [XQueryDM §5.13]: of a document or element
-    /// node, the contents of its text node descendants in document order
-    /// [§6.1.3, §6.2.3]; of another node, its content.
+    /// The string value of `id` [XQueryDM §5.13]. Of a document or element
+    /// node it is the contents of its text node descendants in document
+    /// order [§6.1.3, §6.2.3]. Of another node it is its content.
     #[must_use]
     pub fn string_value(&self, id: NodeId) -> String {
         match self.kind(id) {
@@ -313,8 +323,9 @@ impl Tree {
         }
     }
 
-    /// The descendants of `id` but its attributes, in document order: the
-    /// nodes after it in the tree up to the first that is not below it.
+    /// The descendants of `id` but their attributes, in document order.
+    /// They are the nodes after it in the tree up to the first that is not
+    /// below it.
     pub fn descendants(&self, id: NodeId) -> impl Iterator<Item = NodeId> + '_ {
         let end = self.following(id).map_or(self.nodes.len(), NodeId::index);
         (id.index().saturating_add(1)..end).filter_map(NodeId::at).filter(move |&d| self.kind(d) != Some(Kind::Attribute))
@@ -325,9 +336,14 @@ impl Tree {
         (0..self.nodes.len()).filter_map(NodeId::at)
     }
 
-    /// The first node after `id` in document order that is not below it:
-    /// its next sibling, or the next sibling of the nearest ancestor that
-    /// has one.
+    /// Its nodes from `id` on, `id` first, in document order.
+    pub fn nodes_from(&self, id: NodeId) -> impl Iterator<Item = NodeId> + '_ {
+        (id.index()..self.nodes.len()).filter_map(NodeId::at)
+    }
+
+    /// The first node after `id` in document order that is not below it.
+    /// That is its next sibling, or the next sibling of the nearest
+    /// ancestor that has one.
     #[must_use]
     pub fn following(&self, id: NodeId) -> Option<NodeId> {
         let mut at = Some(id);
@@ -342,9 +358,9 @@ impl Tree {
     }
 
     /// The namespace bindings in scope of element `id` [XQueryDM §5.7,
-    /// §6.4.1]: `xml`'s, then each of its ancestors' declarations from the
-    /// root down, the nearer overriding; an undeclared prefix, or default
-    /// namespace, is not in scope.
+    /// §6.4.1]. They are `xml`'s, then each of its ancestors' declarations
+    /// from the root down, the nearer overriding. An undeclared prefix, or
+    /// default namespace, is not in scope.
     #[must_use]
     pub fn in_scope(&self, id: NodeId) -> Vec<(Option<&str>, &str)> {
         let mut chain: Vec<NodeId> = std::iter::successors(Some(id), |&a| self.parent(a)).collect();

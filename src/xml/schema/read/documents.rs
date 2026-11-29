@@ -1,6 +1,6 @@
-//! The schema documents a schema is read from [Schema1 §4.2]: the one
-//! given, and those it includes, redefines and imports, found in the
-//! library and each read once [Schema1 §4.2.1 NOTE].
+//! The schema documents a schema is read from [Schema1 §4.2]. They are
+//! the one given and those it includes, redefines and imports, found in
+//! the library and each read once [Schema1 §4.2.1 NOTE].
 //!
 //! \[DESIGN\] A schema location that names no document of the library,
 //! and an import of a namespace no document of the library has, add no
@@ -43,7 +43,7 @@ pub(super) struct Doc {
     pub location: Option<Box<str>>,
     /// Its `<schema>` element.
     pub root: NodeId,
-    /// The target namespace of its components: its targetNamespace, or
+    /// The target namespace of its components, its targetNamespace or
     /// that of the document including or redefining it if it has none
     /// [Schema1 §4.2.1 clause 3.2].
     pub tns: Option<Box<str>>,
@@ -57,9 +57,10 @@ pub(super) struct Doc {
     pub elements_qualified: bool,
     /// blockDefault, of every method.
     pub block_default: Derivations,
-    /// finalDefault, of every method: extension and restriction, which
-    /// [Schema1 Appendix A] lets it list, and list and union, which
-    /// [Schema2 §4.1.2] reads from it into a simple type's {final}.
+    /// finalDefault, of every method. It may hold extension and
+    /// restriction, which [Schema1 Appendix A] lets it list, and list and
+    /// union, which [Schema2 §4.1.2] reads from it into a simple type's
+    /// {final}.
     pub final_default: Derivations,
     /// The namespaces it imports [Schema1 §3.15.3 clause 4].
     pub imports: Vec<Option<Box<str>>>,
@@ -68,7 +69,7 @@ pub(super) struct Doc {
     pub redefines: Vec<(NodeId, usize)>,
 }
 
-/// The target namespace of a document read: its own, or that of the
+/// The target namespace of a document read, its own or that of the
 /// document including or redefining it.
 #[derive(Debug, Clone)]
 enum Reached {
@@ -78,7 +79,7 @@ enum Reached {
     Into(Option<Box<str>>),
 }
 
-/// A document to read, as it was reached: its source, and the target
+/// A document to read, as it was reached, with its source and the target
 /// namespace an including or redefining document gives it.
 struct Pending<'a> {
     source: &'a Source,
@@ -87,8 +88,8 @@ struct Pending<'a> {
     by: Option<(usize, NodeId)>,
 }
 
-/// The documents of the schema `primary` corresponds to [Schema1 §4.2]:
-/// it first, then each it reaches, each once.
+/// The documents of the schema `primary` corresponds to [Schema1 §4.2],
+/// it first and then each it reaches, each once.
 ///
 /// # Errors
 ///
@@ -105,16 +106,14 @@ pub(super) fn gather(primary: &Source, library: &Library) -> Result<Vec<Doc>> {
         let place = if let Some(place) = found {
             place
         } else {
-            {
-                if docs.len() >= MAX_DOCUMENTS {
-                    return Err(beyond("it is read from too many schema documents"));
-                }
-                seen.push((Arc::clone(&doc.tree), doc.tns.clone()));
-                let place = docs.len();
-                queue.extend(reached(&mut doc, place, library)?);
-                docs.push(doc);
-                place
+            if docs.len() >= MAX_DOCUMENTS {
+                return Err(beyond("it is read from too many schema documents"));
             }
+            seen.push((Arc::clone(&doc.tree), doc.tns.clone()));
+            let place = docs.len();
+            queue.extend(reached(&mut doc, place, library)?);
+            docs.push(doc);
+            place
         };
         if let Some((by, node)) = next.by {
             docs.get_mut(by).into_iter().for_each(|d| d.redefines.push((node, place)));
@@ -176,7 +175,7 @@ fn open(source: &Source, into: Reached) -> Result<Doc> {
 }
 
 /// Whether the form attribute `local` of `at` is qualified [Schema1
-/// §3.15.2]: unqualified if absent.
+/// §3.15.2]. It is unqualified if absent.
 ///
 /// # Errors
 ///
@@ -263,8 +262,9 @@ pub(in crate::xml::schema) fn tree_namespace(tree: &Tree) -> Option<&str> {
 
 /// The namespace `<import>` `at` imports into a document of target
 /// namespace `own`, and the document of the library it finds for it
-/// [Schema1 §4.2.3]: the one at its schema location if that has the
-/// namespace, else the first that has; none of the XML Schema namespace.
+/// [Schema1 §4.2.3]. That is the one at its schema location if that has
+/// the namespace, else the first that has. There is none of the XML
+/// Schema namespace.
 ///
 /// # Errors
 ///
@@ -281,7 +281,8 @@ fn import<'a>(at: &At<'_>, own: Option<&str>, library: &'a Library) -> Result<(O
     if let Some(source) = at.attr("schemaLocation").and_then(|l| library.at(l))
         && declared_namespace(source) != namespace
     {
-        return Err(invalid("[Schema1 §4.2.3 src-import.3.1]", "an imported document has the namespace imported"));
+        let clause = if namespace.is_some() { "src-import.3.1" } else { "src-import.3.2" };
+        return Err(invalid(&format!("[Schema1 §4.2.3 {clause}]"), "an imported document has the namespace imported"));
     }
     let found = if namespace == Some(XS_NAMESPACE) {
         None

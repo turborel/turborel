@@ -8,27 +8,28 @@ use crate::xml::{Item, Kind};
 const DTD: &str = "<!DOCTYPE r [<!ATTLIST e id ID #IMPLIED ref IDREF #IMPLIED refs IDREFS #IMPLIED>]>\
     <r><e id='a'>A</e><e id='b' ref='a'>B</e><e id='c' refs='a  b'>C</e><e id='a2'/></r>";
 
-/// The string values of the nodes of `value`.
-fn values(value: &crate::xml::Sequence) -> Vec<String> {
-    texts(value)
-}
-
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR3] [XQueryFO §15.5.2]
 /// `fn:id`: the elements of the document with each IDREF token as their
-/// ID, in document order, once each; tokens no NCName ignored; a node not
-/// in a document err:FODC0001; no context item err:FONC0001.
+/// ID, in document order, once each, of an ID value two elements have the
+/// first alone; tokens no NCName ignored; a node not
+/// in a document err:FODC0001; no context item err:FONC0001; an empty
+/// second argument err:XPTY0004, of `fn:id` and `fn:idref` both.
 #[test]
 fn ids() {
     let doc = document(DTD);
-    assert_eq!(values(&call("id", &[s(" b  a "), one(&doc)]).unwrap()), ["A", "B"]);
-    assert_eq!(values(&call("id", &[seq(&[s("c"), s("1x a")]), one(&doc)]).unwrap()), ["A", "C"]);
+    assert_eq!(texts(&call("id", &[s(" b  a "), one(&doc)]).unwrap()), ["A", "B"]);
+    assert_eq!(texts(&call("id", &[seq(&[s("c"), s("1x a")]), one(&doc)]).unwrap()), ["A", "C"]);
     assert!(call("id", &[s("z"), one(&doc)]).unwrap().items().is_empty());
+    let twice = document("<!DOCTYPE r [<!ATTLIST e id ID #IMPLIED>]><r><e id='d'>1</e><e id='d'>2</e></r>");
+    assert_eq!(texts(&call("id", &[s("d"), one(&twice)]).unwrap()), ["1"]);
     assert!(call("id", &[empty(), one(&doc)]).unwrap().items().is_empty());
     let at = focus().at(Item::Node(doc.clone()), 1, 1);
-    assert_eq!(values(&call_in(&at, "id", &[s("c")]).unwrap()), ["C"]);
+    assert_eq!(texts(&call_in(&at, "id", &[s("c")]).unwrap()), ["C"]);
     assert_eq!(code(call("id", &[s("a")])), "FONC0001");
     let alone = crate::xml::text("x").unwrap();
     assert_eq!(code(call("id", &[s("a"), alone])), "FODC0001");
+    assert_eq!(code(call("id", &[s("a"), empty()])), "XPTY0004");
+    assert_eq!(code(call("idref", &[s("a"), empty()])), "XPTY0004");
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR3] [XQueryFO §15.5.3]
@@ -40,8 +41,8 @@ fn idrefs() {
     let found = call("idref", &[s("a"), one(&doc)]).unwrap();
     let kinds: Vec<_> = found.items().iter().map(|i| if let Item::Node(n) = i { n.kind() } else { None }).collect();
     assert_eq!(kinds, [Some(Kind::Attribute), Some(Kind::Attribute)]);
-    assert_eq!(values(&found), ["a", "a b"]);
-    assert_eq!(values(&call("idref", &[seq(&[s("a"), s("b")]), one(&doc)]).unwrap()), ["a", "a b"]);
+    assert_eq!(texts(&found), ["a", "a b"]);
+    assert_eq!(texts(&call("idref", &[seq(&[s("a"), s("b")]), one(&doc)]).unwrap()), ["a", "a b"]);
     assert!(call("idref", &[s("a b"), one(&doc)]).unwrap().items().is_empty());
 }
 

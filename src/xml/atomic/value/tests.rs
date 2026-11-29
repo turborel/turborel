@@ -1,5 +1,5 @@
-//! Tests of the value spaces: equality, order, canonical forms, lengths
-//! and digits.
+//! Tests of the value spaces, their equality, order, canonical forms,
+//! lengths and digits.
 
 use std::cmp::Ordering;
 
@@ -17,9 +17,10 @@ fn order(kind: AtomicType, a: &str, b: &str) -> Option<Ordering> {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §3.1.3.2] [Schema2 §2.3.1,
 /// §3.2.3.2, §3.2.4.2, §3.2.7.2, §3.2.8.2, §3.3.13.2, §3.3.14.2] the
-/// canonical representation of a value: a decimal's period, an integer's
-/// none, the -0 of `xs:nonPositiveInteger`, a float's mantissa and
-/// exponent, a date and time or time in UTC with Z; the string otherwise.
+/// canonical representation of a value. A decimal has its period and an
+/// integer has none. The zero of `xs:nonPositiveInteger` is -0. A float
+/// has its mantissa and exponent. A date and time or a time is in UTC with
+/// Z. Any other value is its string.
 #[test]
 fn canonical_representations() {
     let cases = [
@@ -49,11 +50,10 @@ fn canonical_representations() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §3.1.3.45] [Schema2 §3.2.3,
-/// §3.2.4, §4.2.1, §4.2.2] equality and the total orders: decimals and
-/// integers one value space, ordered by sign and size; floats with -0
-/// below 0 and NaN equal to itself above INF; values of different
-/// primitive types, or of a type with no order, never ordered, equal
-/// only when the same.
+/// §3.2.4, §4.2.1, §4.2.2] equality and the total orders. Decimals and
+/// integers are one value space, ordered by sign and size. Floats have -0
+/// below 0, and NaN equal to itself and above INF. Values of different
+/// primitive types are never ordered.
 #[test]
 fn equality_and_the_total_orders() {
     assert_eq!(compare(&of(AtomicType::Decimal, "1.50"), &of(AtomicType::Integer, "2")), Some(Ordering::Less));
@@ -71,8 +71,8 @@ fn equality_and_the_total_orders() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §3.1.3.45] [Schema2 §4.2.1,
-/// §4.2.2] the types with no order: a value equal to the same value
-/// alone, of the same primitive type; never ordered.
+/// §4.2.2] a value of a type with no order is equal to the same value of
+/// the same primitive type alone, and is never otherwise ordered.
 #[test]
 fn equality_without_order() {
     assert_eq!(order(AtomicType::String, "a", "a"), Some(Ordering::Equal));
@@ -88,9 +88,10 @@ fn equality_without_order() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §3.1.3.45] [Schema2 §3.2.7.3,
 /// §3.2.8, §3.2.9, §3.2.10 to §3.2.14] the partial order of dates and
-/// times: by instants in UTC when both or neither have a time zone; else
-/// determinate only beyond fourteen hours, the examples of §3.2.7.3; the
-/// Gregorian types by their starting instants.
+/// times. They are ordered by instants in UTC when both or neither have a
+/// time zone. Else the order is determinate only beyond fourteen hours,
+/// as in the examples of §3.2.7.3. The Gregorian types are ordered by
+/// their starting instants.
 #[test]
 fn the_partial_order_of_dates_and_times() {
     let dt = |a, b| order(AtomicType::DateTime, a, b);
@@ -112,9 +113,10 @@ fn the_partial_order_of_dates_and_times() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §3.1.3.45] [Schema2 §3.2.6.2,
 /// Appendix E] [XQueryFO §10.4.7] the partial order of durations, by
-/// adding each to four dateTimes: the table of §3.2.6.2, a year against
-/// days and months against days; less at two of them and greater at the
-/// others, indeterminate; equal of the same months and seconds.
+/// adding each to four dateTimes. The cases are the table of §3.2.6.2, a
+/// year against days and months against days. Less at two of them and
+/// greater at the others is indeterminate. Durations of the same months
+/// and seconds are equal.
 #[test]
 fn the_partial_order_of_durations() {
     let d = |a, b| order(AtomicType::Duration, a, b);
@@ -145,9 +147,9 @@ fn the_partial_order_of_durations() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §9.5 GR8a, GR8b, GR8c] [Schema2
-/// §4.3.1, §4.3.11.3, §4.3.12.3] the units the facets count: characters
-/// of a string or URI, octets of binary data, none of a QName; the total
-/// and fraction digits of a decimal.
+/// §4.3.1, §4.3.11.3, §4.3.12.3] the units the facets count. They are the
+/// characters of a string or URI and the octets of binary data, and none
+/// of a QName. A decimal has total and fraction digits.
 #[test]
 fn lengths_and_digits() {
     assert_eq!(length(&of(AtomicType::String, "abç")), Some(3));
@@ -180,12 +182,12 @@ fn qualified_names_are_equal_by_namespace_and_local_name() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §10.22] [Schema2 §4.2.1,
 /// §3.2.3, §3.2.4, §3.2.6.2, §3.2.7.3] two values have one equality key
-/// exactly when they are equal: decimals and integers of one value,
-/// zero and its minus, not-a-number and itself, floats' zeros not, date
-/// and times of one instant in different time zones, one of a time zone
-/// and one of none not, durations of the same months and microseconds,
-/// a string and a URI of the same characters not, qualified names of one
-/// namespace and local name.
+/// exactly when they are equal. That holds of decimals and integers of
+/// one value, zero and its minus, not-a-number and itself, and the two
+/// zeros of a float, which differ. It holds of dates and times of one
+/// instant in different time zones, and of one with a time zone and one
+/// without, which differ. It holds of durations, of a string and a URI of
+/// the same characters, which differ, and of qualified names.
 #[test]
 fn equality_keys_agree_with_equality() {
     let qname = |uri: &str, lexical: &str| Atomic::qname(Some(uri), lexical);

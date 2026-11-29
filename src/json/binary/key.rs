@@ -1,7 +1,7 @@
 //! The comparison key of a value of the JSON type [ISO/IEC 9075-2:2023
-//! §4.8.2, §8.2 GR10]: octets that, compared as unsigned octets from the
-//! first, order SQL/JSON values as §8.2 GR10 orders them, the same octets
-//! exactly when the values are equivalent [§4.48.3]. Equality (Feature
+//! §4.8.2, §8.2 GR10]. It is octets that, compared as unsigned octets from
+//! the first, order SQL/JSON values as §8.2 GR10 orders them. They are the
+//! same octets exactly when the values are equivalent [§4.48.3]. Equality (Feature
 //! T879), grouping (T880), ordering (T881) and multiset element grouping
 //! (T882) of JSON values compare these keys, so each is a total order and
 //! transitive.
@@ -107,8 +107,8 @@ const SIGN_BIT: u64 = 1 << 63;
 const F64_EXPONENT_MASK: u64 = 0x7FF;
 /// Where an f64's exponent begins, after its fraction.
 const F64_FRACTION_BITS: u32 = 52;
-/// The biased exponent of an f64 below which it has fraction digits: its
-/// bias and its fraction's bits. One of exponent `e` is a multiple of
+/// The biased exponent of an f64 below which it has fraction digits. It
+/// is its bias and its fraction's bits. One of exponent `e` is a multiple of
 /// 2^(e − this), so has this − `e` binary, and as many decimal, digits after
 /// its point.
 const F64_POINT: u64 = 1075;
@@ -221,8 +221,8 @@ fn put_string(s: &str, out: &mut Vec<u8>) {
     out.push(END);
 }
 
-/// Appends the key of the approximate number `x`: of its exact decimal
-/// value if finite.
+/// Appends the key of the approximate number `x`, which is that of its
+/// exact decimal value if it is finite.
 fn approximate_key(x: f64, out: &mut Vec<u8>) {
     if !x.is_finite() {
         out.push(NUMBER_KEY);
@@ -285,10 +285,11 @@ fn next(rest: &mut &[u8]) -> Result<u8> {
 }
 
 /// An SQL/JSON item whose key begins `rest`, which then holds the octets
-/// after it: one equivalent to the item the key was made of, its object's
-/// members in the key's order, a number of the key's digits exact if an
-/// exact number holds them, else decimal floating-point, else
-/// approximate, and a datetime a timestamp of no time zone.
+/// after it. It is equivalent to the item the key was made of. Its
+/// objects' members are in the key's order. A number of the key's digits
+/// is exact if an exact number holds them, else decimal floating-point,
+/// else approximate. A datetime is a timestamp of no time zone, or a
+/// time.
 ///
 /// # Errors
 ///
@@ -337,7 +338,7 @@ fn item_within(rest: &mut &[u8], depth: usize) -> Result<Item> {
     }
 }
 
-/// The digits of a second's fraction of a datetime read from a key: its
+/// The digits of a second's fraction of a datetime read from a key, its
 /// instant's microseconds.
 const INSTANT_PRECISION: u8 = 6;
 
@@ -393,9 +394,10 @@ fn number_of_key(rest: &mut &[u8]) -> Result<Value> {
     number_of_digits(negative, &digits, exponent)
 }
 
-/// The number `0.digits` × 10^`exponent`, negated if `negative`: exact if
-/// an exact number holds it, else decimal floating-point if one holds its
-/// digits, else approximate, the nearest.
+/// The number `0.digits` × 10^`exponent`, negated if `negative`. It is
+/// exact if a JSON text's exact number holds it, of at most
+/// `JSON_EXACT_DIGITS` digits and scale, else decimal floating-point if
+/// one holds its digits, else approximate, the nearest.
 fn number_of_digits(negative: bool, digits: &str, exponent: i64) -> Result<Value> {
     if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
         return Err(malformed("a number's digits are not digits"));
@@ -403,9 +405,10 @@ fn number_of_digits(negative: bool, digits: &str, exponent: i64) -> Result<Value
     let count = i64::try_from(digits.len()).unwrap_or(i64::MAX);
     let scale = count.saturating_sub(exponent);
     let precision = u32::try_from(count.max(exponent)).unwrap_or(u32::MAX);
-    if let (Ok(scale), true) = (u32::try_from(scale), precision <= JSON_EXACT_DIGITS) {
+    let places = u32::try_from(scale).ok().filter(|places| *places <= JSON_EXACT_DIGITS);
+    if let (Some(places), true) = (places, precision <= JSON_EXACT_DIGITS) {
         let units: i128 = digits.parse().map_err(|_| malformed("a number's digits are not digits"))?;
-        return Ok(Value::Exact(Decimal::new(if negative { units.saturating_neg() } else { units }, scale)));
+        return Ok(Value::Exact(Decimal::new(if negative { units.saturating_neg() } else { units }, places)));
     }
     if let Some(d) = DecFloat::of_digits(negative, digits, scale.saturating_neg(), MAX_DECFLOAT_PRECISION)
         .filter(|_| u32::try_from(digits.len()).is_ok_and(|n| n <= MAX_DECFLOAT_PRECISION))

@@ -5,8 +5,8 @@ use std::cell::RefCell;
 use super::*;
 use crate::error::{Code, Result, SqlError};
 
-/// A thesaurus in memory: for a thesaurus, a relation and a term, its
-/// terms. It records the levels it is asked for.
+/// A thesaurus in memory. It gives the terms of a thesaurus, a relation
+/// and a term. It records the levels it is asked for.
 #[derive(Default)]
 struct Double {
     /// (thesaurus, relation, term, terms).
@@ -56,7 +56,7 @@ fn holds_expanded(pattern: &str, document: &str) -> bool {
     contains(&expanded(pattern, &cs()), document.chars().map(Ok), Language::English).unwrap()
 }
 
-/// Verifies: [ISO/IEC 13249-2:2002 §6.13.5 DR5, §5.3.1 Description 5m,
+/// Verifies: [ISO/IEC 13249-2:2002 §6.13.5 Description 5, §5.3.1 Description 5m,
 /// §4.2.3.2] a synonym expansion is the OR of the starting term and its
 /// synonyms, each once, the term not repeated though the thesaurus lists
 /// it; it matches a document holding any of them.
@@ -79,7 +79,7 @@ fn phrases_expand_to_phrases() {
     assert!(holds_expanded(r#"THESAURUS "cs" EXPAND SYNONYM TERM OF "rule of thumb""#, "conventions, and heuristics"));
 }
 
-/// Verifies: [ISO/IEC 13249-2:2002 §6.11.5 DR6, §6.12.5 DR6, §6.15.5 DR5]
+/// Verifies: [ISO/IEC 13249-2:2002 §6.11.5 Description 6, §6.12.5 Description 6, §6.15.5 Description 5]
 /// BROADER, NARROWER and RELATED give the term with its terms, the term
 /// alone for a term or a thesaurus the tables do not hold; FOR n LEVELS
 /// passes the count, and its absence none.
@@ -102,7 +102,7 @@ fn hierarchies_and_levels() {
     assert_eq!(*double.levels.borrow(), vec![Some(2), None, None, None]);
 }
 
-/// Verifies: [ISO/IEC 13249-2:2002 §6.14.5 DR4, DR5, §6.16.5 DR3, DR4]
+/// Verifies: [ISO/IEC 13249-2:2002 §6.14.5 Description 4, 5, §6.16.5 Description 3, 4]
 /// PREFERRED and TOP give their terms without the starting term, and the
 /// starting term only when there are none.
 #[test]

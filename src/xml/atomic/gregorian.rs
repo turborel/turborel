@@ -1,22 +1,23 @@
-//! The Gregorian types [Schema2 §3.2.10 to §3.2.14]: `xs:gYearMonth`,
-//! `xs:gYear`, `xs:gMonthDay`, `xs:gDay` and `xs:gMonth`, each a period
+//! The Gregorian types [Schema2 §3.2.10 to §3.2.14], `xs:gYearMonth`,
+//! `xs:gYear`, `xs:gMonthDay`, `xs:gDay` and `xs:gMonth`. Each is a period
 //! held as its starting instant, the date its fields and a template give
 //! the fields it has not [XQueryFO §10.4.17 to §10.4.21].
 //!
-//! \[DESIGN\] RULES.md D106: the template year of a recurring value is
-//! 1972, a leap year, so --02-29 is a value, and its template month
-//! December, of 31 days, so ---31 is; XQueryFO's templates for equality
+//! \[DESIGN\] The template year of a recurring value is 1972, a leap year,
+//! so --02-29 is a value (RULES.md D106). Its template month is December,
+//! of 31 days, so ---31 is a value too. XQueryFO's templates for equality
 //! name them.
 
 use super::moment::{Moment, Shape};
-use crate::value::datetime::civil_from_days;
+use crate::value::datetime::{civil_from_days, days_from_civil};
 
 /// [XQueryFO §10.4.19 to §10.4.21] The year of the template of the
 /// recurring types.
-const TEMPLATE_YEAR: &str = "1972";
+const TEMPLATE_YEAR: i64 = 1972;
 /// [XQueryFO §10.4.21] The month of the template of `xs:gDay`.
-const TEMPLATE_MONTH: &str = "12";
-/// The first day of a month, and the first month of a year.
+const TEMPLATE_MONTH: i64 = 12;
+/// The first day of a month, and the first month of a year, as a field
+/// writes it.
 const FIRST: &str = "01";
 /// The digits of a month's or a day's field.
 const FIELD: usize = 2;
@@ -60,18 +61,19 @@ impl Moment {
     }
 
     /// The value of the Gregorian type of `shape` of its date's fields and
-    /// its time zone [XQueryFO §17.1.5].
+    /// its time zone [XQueryFO §17.1.5]. Its date's fields are of a date
+    /// within the limits, and a template's year is a leap year and its
+    /// month of 31 days, so they make a date as they are.
     pub(super) fn to_gregorian(self, shape: Shape) -> Moment {
         let (year, month, day) = civil_from_days(self.days);
-        let date = match shape {
-            Shape::GYearMonth => format!("{year:04}-{month:02}-{FIRST}"),
-            Shape::GYear => format!("{year:04}-{FIRST}-{FIRST}"),
-            Shape::GMonthDay => format!("{TEMPLATE_YEAR}-{month:02}-{day:02}"),
-            Shape::GDay => format!("{TEMPLATE_YEAR}-{TEMPLATE_MONTH}-{day:02}"),
-            Shape::GMonth => format!("{TEMPLATE_YEAR}-{month:02}-{FIRST}"),
+        let (year, month, day) = match shape {
+            Shape::GYearMonth => (year, month, 1),
+            Shape::GYear => (year, 1, 1),
+            Shape::GMonthDay => (TEMPLATE_YEAR, month, day),
+            Shape::GDay => (TEMPLATE_YEAR, TEMPLATE_MONTH, day),
+            Shape::GMonth => (TEMPLATE_YEAR, month, 1),
             Shape::Date | Shape::Time | Shape::DateTime => return self,
         };
-        let days = Moment::parse(&date, Shape::Date).ok().flatten().map_or(self.days, |m| m.days);
-        Moment { shape, days, micros: 0, zone: self.zone }
+        Moment { shape, days: days_from_civil(year, month, day), micros: 0, zone: self.zone }
     }
 }

@@ -1,7 +1,7 @@
 //! The value of a column of a `<JSON table primitive>` in the row of one
-//! SQL/JSON item [ISO/IEC 9075-2:2023 §7.11 GR1e ii 1 to 3]: its ordinal,
-//! or its path's SQL/JSON sequence of the item, with no PASSING clause,
-//! cast to its type [§9.48] or serialized to it [§9.49].
+//! SQL/JSON item [ISO/IEC 9075-2:2023 §7.11 GR1e ii 1 to 3]. It is its
+//! ordinal, or its path's SQL/JSON sequence of the item, with no PASSING
+//! clause, cast to its type [§9.48] or serialized to it [§9.49].
 //!
 //! \[DESIGN\] A DEFAULT's `<value expression>` is evaluated only when its
 //! behavior gives the column's value, so a DEFAULT that would raise an
@@ -30,12 +30,14 @@ pub(super) fn value(
         // [GR1e ii 1] j.
         TableColumn::Ordinality => Ok((Value::Exact(Decimal::new(i128::try_from(ordinal).unwrap_or(i128::MAX), 0)), None)),
         // [GR1e ii 2 B, C] the path of the item, ALREADY PARSED, cast.
-        TableColumn::Regular { path, to, on_empty, on_error } => regular(path.evaluate(item, &[]), to, (*on_empty, *on_error), defaults),
+        TableColumn::Regular { path, to, on_empty, on_error } => {
+            regular(path.evaluate_checked(item, &[]), to, (*on_empty, *on_error), defaults)
+        }
         // [GR1e ii 3 B, C II] the path of the item, serialized.
         TableColumn::Formatted(f) => {
             let options =
                 QueryOptions { returning: &f.returning, wrapper: f.wrapper, quotes: f.quotes, on_empty: f.on_empty, on_error: f.on_error };
-            serialize_sequence(f.path.evaluate(item, &[]), &options)
+            serialize_sequence(f.path.evaluate_checked(item, &[]), &options)
         }
     }
 }

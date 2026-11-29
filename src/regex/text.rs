@@ -1,9 +1,9 @@
-//! \[DESIGN\] What a regular expression is matched against: a text read a
-//! character at a time by its position, a string's characters in memory
-//! or a character large object read a chunk at a time (`regex/lob_text.rs`,
-//! RULES.md D79); and what the matchers ask of one, a character, a line
-//! boundary of UTS #18 RL1.6 [ISO/IEC 9075-2:2023 §9.28 GR9a i], whether
-//! an instruction matches.
+//! \[DESIGN\] What a regular expression is matched against, and what the
+//! matchers ask of it. It is a text read a character at a time by its
+//! position, a string's characters in memory or a character large object
+//! read a chunk at a time (`regex/lob_text.rs`, RULES.md D79). The matchers
+//! ask of it a character, a line boundary of UTS #18 RL1.6 [ISO/IEC
+//! 9075-2:2023 §9.28 GR9a i], and whether an instruction matches.
 //!
 //! A position is where a character begins, and the text says which
 //! position is after a character and which before (`Text::after`,
@@ -29,8 +29,8 @@ pub trait Text {
     ///
     /// # Errors
     ///
-    /// As reading the text fails: SQLCODE -910 of a large object whose
-    /// chunk cannot be read.
+    /// As reading the text fails, such as SQLCODE -910 of a large object
+    /// whose chunk cannot be read.
     fn at(&self, at: usize) -> Result<Option<char>>;
     /// Characters `from` to `to`, if it holds them in memory together, so
     /// a back-reference compares them at once; none if it reads them one
@@ -71,7 +71,7 @@ impl Text for [char] {
 }
 
 /// \[DESIGN\] (RULES.md D1188) A string of ASCII characters alone, read
-/// where it lies: its octets are its characters, so no vector of
+/// where it lies. Its octets are its characters, so no vector of
 /// characters is made of it to match it.
 #[derive(Debug, Clone, Copy)]
 pub struct Ascii<'t>(&'t str);
@@ -115,9 +115,7 @@ const HIGH_BITS: u64 = 0x8080_8080_8080_8080;
 /// \[DESIGN\] (RULES.md D1346) Whether every octet of `octets` is one of
 /// ASCII, read a word at a time to its last whole word with no test
 /// between words, the few octets after it one at a time. A subject's
-/// octets are tested so once a call of a regular expression function,
-/// and one of a hundred octets read an octet at a time past its first
-/// sixty-four cost about as much as the call's search.
+/// octets are tested so once a call of a regular expression function.
 pub(super) fn all_ascii(octets: &[u8]) -> bool {
     let (words, rest) = octets.as_chunks::<8>();
     let high = words.iter().fold(0_u64, |seen, word| seen | u64::from_ne_bytes(*word));
@@ -157,7 +155,7 @@ pub(super) const PAST_ASCII: u8 = 0x80;
 
 /// The bits that mark an octet as one that goes on a character, and
 /// their value in such an octet.
-const GOES_ON: (u8, u8) = (0xC0, 0x80);
+pub(super) const GOES_ON: (u8, u8) = (0xC0, 0x80);
 
 impl<'t> Utf8<'t> {
     /// `text`, read where it lies.
@@ -213,8 +211,8 @@ impl Text for Utf8<'_> {
     }
 }
 
-/// Characters `from` to `to` of a text, a text of their own: what
-/// fn:replace replaces within one match [ISO/IEC 9075-2:2023 §9.29].
+/// Characters `from` to `to` of a text, as a text of their own. fn:replace
+/// replaces within one match so [ISO/IEC 9075-2:2023 §9.29].
 pub struct Window<'t, T: Text + ?Sized> {
     text: &'t T,
     from: usize,
@@ -286,10 +284,10 @@ pub(super) enum Lines {
     EachLineFeed,
 }
 
-/// \[F&O 3.1 §5.6.1.1, §5.6.2; §9.28 GR9a i\] Whether `^` matches at `at`:
-/// the string's start; and multi-line, after a newline sequence but at the
-/// string's end, or of `EachLineFeed` after a line feed [XQueryFO
-/// §7.6.1.1].
+/// \[F&O 3.1 §5.6.1.1, §5.6.2; §9.28 GR9a i\] Whether `^` matches at `at`.
+/// It matches at the string's start. Multi-line, it matches after a newline
+/// sequence but not at the string's end, or of `EachLineFeed` after a line
+/// feed [XQueryFO §7.6.1.1].
 pub(super) fn line_start<T: Text + ?Sized>(text: &T, at: usize, lines: Lines) -> Result<bool> {
     if at == 0 {
         return Ok(true);
@@ -306,10 +304,11 @@ pub(super) fn line_start<T: Text + ?Sized>(text: &T, at: usize, lines: Lines) ->
     }
 }
 
-/// \[F&O 3.1 §5.6.1.1, §5.6.2; §9.28 GR9a i\] Whether `$` matches at `at`:
-/// the string's end; and multi-line, before a newline sequence, the
-/// string's end only if no newline ends it; or of `EachLineFeed` before a
-/// line feed, and at the string's end [XQueryFO §7.6.1.1].
+/// \[F&O 3.1 §5.6.1.1, §5.6.2; §9.28 GR9a i\] Whether `$` matches at `at`.
+/// It matches at the string's end. Multi-line, it matches before a newline
+/// sequence, and at the string's end only if no newline ends it. Of
+/// `EachLineFeed` it matches before a line feed and at the string's end
+/// [XQueryFO §7.6.1.1].
 pub(super) fn line_end<T: Text + ?Sized>(text: &T, at: usize, lines: Lines) -> Result<bool> {
     let end = text.len();
     match lines {
@@ -344,13 +343,13 @@ pub(super) fn one<T: Text + ?Sized>(inst: &Inst, text: &T, at: usize) -> Result<
     })
 }
 
-// Unit tests: a string read where it lies against its characters
+// Unit tests of a string read where it lies against its characters
 // (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D1346: the test of every octet being
+    /// Verifies: [DESIGN] RULES.md D1346 the test of every octet being
     /// one of ASCII, a word at a time, says what the test of each octet
     /// says, of every length to past five words and an octet past ASCII
     /// at every place, in a whole word and in the few octets after the
@@ -370,12 +369,12 @@ mod tests {
         assert!(Ascii::of("http://a.test/abcdefghé").is_none());
     }
 
-    /// Verifies: [DESIGN] RULES.md D1347: where the first octet past ASCII
+    /// Verifies: [DESIGN] RULES.md D1347 where the first octet past ASCII
     /// lies, read a word at a time from any place, is where the first one
-    /// read an octet at a time lies: of every length to past five words,
-    /// an octet past ASCII at every place or none, two of them side by side
-    /// in one word and apart, the empty
-    /// string, and a place past the end.
+    /// read an octet at a time lies. That holds of every length to past five
+    /// words, an octet past ASCII at every place or none, two of them side
+    /// by side in one word and apart, the empty string, and a place past
+    /// the end.
     #[test]
     fn the_first_octet_past_ascii_is_found_a_word_at_a_time() {
         let naive = |octets: &[u8], from: usize| (from..octets.len()).find(|&at| !octets[at].is_ascii()).unwrap_or(octets.len().max(from));
@@ -402,7 +401,7 @@ mod tests {
         assert_eq!(first_past_ascii("aé".as_bytes(), 1), 1_usize);
     }
 
-    /// Verifies: [DESIGN] RULES.md D1189: a string read where it lies
+    /// Verifies: [DESIGN] RULES.md D1189 a string read where it lies
     /// gives at each position the character that begins there, of one,
     /// two, three or four octets, and none within a character or past
     /// its end; the position after a character and the one before a

@@ -1,10 +1,10 @@
-//! An element assessed [Schema1 §3.3.4]: the declaration or type it is
-//! assessed by (Schema-Validity Assessment (Element)), then Element
-//! Locally Valid (Element) — abstract, `xsi:nil`, `xsi:type`, value
-//! constraints — and Element Locally Valid (Type); an element of a simple
-//! type or of simple content made whole at once, one of complex content
-//! opened for its children. Its annotation is its type's [XQueryDM
-//! §3.3.1.1].
+//! An element assessed [Schema1 §3.3.4]. First the declaration or type it
+//! is assessed by is found (Schema-Validity Assessment (Element)). Then
+//! come Element Locally Valid (Element), which checks abstract, `xsi:nil`,
+//! `xsi:type` and value constraints, and Element Locally Valid (Type). An
+//! element of a simple type or of simple content is made whole at once,
+//! and one of complex content is opened for its children. Its annotation
+//! is its type's [XQueryDM §3.3.1.1].
 
 use super::super::automaton::Automaton;
 use super::super::builtin::{self, string_valid};
@@ -18,10 +18,10 @@ use super::run::{Assess, Content, Frame, Run};
 use super::{Failure, Mode, Step, UNDECLARED};
 use crate::xml::{Annotation, AtomicType, ElementStart, Kind, NodeId, QName, Typing, ValueType, XS_NAMESPACE, XSI_NAMESPACE};
 
-/// [Schema1 §3.2.7] The local names of the built-in attributes of the
-/// XML Schema instance namespace.
+/// [Schema1 §3.2.7] The local name of `xsi:type`, a built-in attribute of
+/// the XML Schema instance namespace.
 pub(super) const XSI_TYPE: &str = "type";
-/// `xsi:nil`.
+/// [Schema1 §3.2.7] The local name of `xsi:nil`.
 pub(super) const XSI_NIL: &str = "nil";
 /// \[DESIGN\] The prefix of the local name an anonymous complex type
 /// definition is annotated with, `#anonymous-` and its place, which no
@@ -61,12 +61,13 @@ pub(in crate::xml::schema) fn simple_type_name(def: &SimpleTypeDef, id: SimpleId
 }
 
 /// How the typed value of a node of simple type `s` of `schema`, of value
-/// `value` if it has one, is determined [XQueryDM §3.3.1.2]: by its
-/// atomic type, or a list's atomic item type; else, as a union's member
-/// varies from node to node, by the kind of the atomic values validating
-/// the node gave, one of an atomic type, more of a list, none the empty
-/// sequence; a list whose items are of several kinds, of a union, each
-/// item of its own [XQueryDM §3.3.1.3] [Schema2 §2.5.1.3].
+/// `value` if it has one, is determined [XQueryDM §3.3.1.2]. Its atomic
+/// type, or a list's atomic item type, determines it. A union's member
+/// varies from node to node, so there the atomic values validating the
+/// node gave determine it. One value is of an atomic type, more are of a
+/// list, and none are the empty sequence. A list whose items are of
+/// several kinds, of a union, types each item by its own [XQueryDM
+/// §3.3.1.3] [Schema2 §2.5.1.3].
 pub(super) fn simple_typing(schema: &Schema, s: Simple, value: Option<&Typed>) -> Typing {
     let id = match s {
         Simple::AnySimple => return Typing::AnySimple,
@@ -187,7 +188,7 @@ impl<'s> Run<'s> {
         }
     }
 
-    /// [Schema1 §3.3.4 cvc-elt] Element Locally Valid (Element): element
+    /// [Schema1 §3.3.4 cvc-elt] Element Locally Valid (Element), of element
     /// `input` by declaration `decl`, of `xsi:type` `local` if it has one.
     fn by_declaration(
         &mut self,
@@ -220,9 +221,9 @@ impl<'s> Run<'s> {
     }
 
     /// [Schema1 §3.3.4 cvc-elt.3] Whether element `input` is nilled by
-    /// `decl`: its `xsi:nil` is true, which only a nillable declaration
-    /// allows, and then it has no element or character child and no fixed
-    /// value constraint.
+    /// `decl`. It is when its `xsi:nil` is true, which only a nillable
+    /// declaration allows. A nilled element has no element or character
+    /// child and no fixed value constraint.
     fn nil(&self, input: NodeId, decl: &ElementDecl) -> Step<bool> {
         let Some(text) = self.xsi(input, XSI_NIL) else { return Ok(false) };
         if !decl.nillable {
@@ -245,7 +246,7 @@ impl<'s> Run<'s> {
         Ok(true)
     }
 
-    /// [Schema1 §3.3.4 cvc-type] Element Locally Valid (Type): element
+    /// [Schema1 §3.3.4 cvc-type] Element Locally Valid (Type), of element
     /// `input` by type `t`, as declaration `declared` asks if it has one.
     pub(super) fn by_type(&mut self, input: NodeId, t: TypeDef, declared: Option<Declared<'s>>) -> Step<Option<Frame<'s>>> {
         let (content, abstract_) = match t {
@@ -294,14 +295,19 @@ impl<'s> Run<'s> {
 
     /// Element `input` of simple type, or of complex type `t` of simple
     /// content `s`, made whole [Schema1 §3.3.4 cvc-type.3.1, §3.4.4
-    /// cvc-complex-type.2.2]: no element child, its normalized value valid
-    /// against `s`, or its default if it has no character child [Schema1
-    /// §3.3.5], its fixed value matched [cvc-elt.5.2.2.2.2]; its children
-    /// a text node of its schema normalized value then its comments and
-    /// processing instructions [XQueryDM §6.2.4].
+    /// cvc-complex-type.2.2]. It has no element child, by the rule of its
+    /// kind of type \[3.1.2, 2.2\]. Its normalized value
+    /// is valid against `s`, or its default is if it has no character child
+    /// [Schema1 §3.3.5], and its fixed value is matched [cvc-elt.5.2.2.2.2].
+    /// Its children made are a text node of its schema normalized value,
+    /// then its comments and processing instructions [XQueryDM §6.2.4].
     fn simple_element(&mut self, input: NodeId, (t, s): (TypeDef, Simple), attrs: Attrs, declared: Option<Declared<'s>>) -> Step<()> {
         if self.tree.children(input).any(|c| self.tree.kind(c) == Some(Kind::Element)) {
-            return Err(Failure::new("[Schema1 §3.4.4 cvc-complex-type.2.2]", "an element of simple content has no element child").into());
+            let rule = match t {
+                TypeDef::Simple(_) => "[Schema1 §3.3.4 cvc-type.3.1.2]",
+                TypeDef::Complex(_) => "[Schema1 §3.4.4 cvc-complex-type.2.2]",
+            };
+            return Err(Failure::new(rule, "an element of simple content has no element child").into());
         }
         let nil = declared.is_some_and(|d| d.nil);
         let value = if nil { None } else { Some(self.simple_value(input, s, declared)?) };
@@ -319,8 +325,8 @@ impl<'s> Run<'s> {
         Ok(())
     }
 
-    /// The value of element `input` of simple content `s`: its default if
-    /// it has no character child and its declaration has a value
+    /// The value of element `input` of simple content `s`. It is its
+    /// default if it has no character child and its declaration has a value
     /// constraint [Schema1 §3.3.4 cvc-elt.5.1], else its initial value
     /// read against `s` and checked against a fixed value \[5.2\].
     fn simple_value(&self, input: NodeId, s: Simple, declared: Option<Declared<'s>>) -> Step<Typed> {
@@ -354,10 +360,12 @@ impl<'s> Run<'s> {
             TypeDef::Complex(c) => self.schema.complex(c).map(|d| (c, d)),
             TypeDef::Simple(_) => None,
         };
+        // A nilled element has no child, as `nil` showed, so its content is
+        // empty whatever its type's.
         let (content, mixed) = match def.filter(|_| !nil) {
             Some((ComplexId::ANY_TYPE, _)) => (Content::Any(Assess::Lax), true),
             Some((c, d)) => (self.model(c), matches!(d.content, ContentType::Mixed(_))),
-            None => (if nil { Content::Nil } else { Content::Empty }, false),
+            None => (Content::Empty, false),
         };
         let value = declared.and_then(|d| d.decl.value.as_ref()).filter(|_| mixed);
         Ok(Frame { next: self.tree.first_child(input), content, mixed, value, text: String::new(), filled: false })
@@ -367,15 +375,15 @@ impl<'s> Run<'s> {
     /// against.
     fn model(&self, c: ComplexId) -> Content<'s> {
         match self.schema.automaton(c) {
-            Some(a @ Automaton::Dfa { .. }) => Content::Model(a, a.start()),
+            Some(a @ Automaton::Dfa { .. }) => Content::Model(a, Automaton::start()),
             Some(Automaton::All { leaves, optional }) => Content::All(leaves, *optional, vec![false; leaves.len()]),
             None => Content::Empty,
         }
     }
 
     /// Element `input` not assessed, if `how` is skip, or laxly assessed
-    /// by the ur-type [Schema1 §3.3.4]: annotated `xs:anyType`, its
-    /// attributes and children assessed as `how` says.
+    /// by the ur-type [Schema1 §3.3.4]. It is annotated `xs:anyType`, and
+    /// its attributes and children are assessed as `how` says.
     fn unassessed(&mut self, input: NodeId, how: Assess) -> Step<Option<Frame<'s>>> {
         let attrs = self.other_attributes(input, how)?;
         self.start(input, attrs, (Annotation::any_type(), false))?;

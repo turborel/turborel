@@ -1,5 +1,5 @@
-//! The FT_Pattern type [ISO/IEC 13249-2:2002 (CD, SC32 N0640) §5.3.1]: a
-//! linear search pattern, `CREATE TYPE FT_Pattern AS CHARACTER
+//! The FT_Pattern type [ISO/IEC 13249-2:2002 (CD, SC32 N0640) §5.3.1]. It
+//! is a linear search pattern, `CREATE TYPE FT_Pattern AS CHARACTER
 //! VARYING(FT_MaxPatternLength) FINAL`, a distinct type of a character
 //! string. An extension type's values are its own (RULES.md D53), so an
 //! FT_Pattern value is a version octet then its text in UTF-8.
@@ -7,9 +7,10 @@
 //! A character string is stored in it by store assignment, as
 //! Contains(CHARACTER VARYING) and Rank(CHARACTER VARYING) cast their
 //! pattern to it [§5.1.2, §5.1.3 Definition], so one function of each name
-//! takes either. It casts from and to a character string, its text, and
-//! compares with its own values alone, as their texts do in code-point
-//! order, as a distinct type's values compare as their source's.
+//! takes either. It casts from and to a character string, which is its
+//! text. It compares only with its own values. They compare as their texts
+//! do, in code-point order, as a distinct type's values compare as their
+//! source's.
 
 use std::cmp::Ordering;
 use std::sync::Arc;
@@ -33,7 +34,7 @@ pub struct FtPatternType;
 /// The kind of FT_Pattern values.
 pub static FT_PATTERN_TYPE: FtPatternType = FtPatternType;
 
-/// It, as a type of it holds it.
+/// The type as a `&dyn SqlType`, so `kind` can lend a `'static` reference to it.
 static FT_PATTERN_KIND: &dyn SqlType = &FT_PATTERN_TYPE;
 
 /// The kind of FT_PATTERN, as the type registry holds it.
@@ -116,7 +117,7 @@ impl SqlType for FtPatternType {
 
     /// A character string of at most FT_MaxPatternLength characters casts
     /// to the FT_Pattern value of its text; an FT_Pattern value to itself.
-    /// The text is not read as a `<search expression>` here: Contains and
+    /// The text is not read as a `<search expression>` here. Contains and
     /// Rank read it [§5.1.2 Description 3a].
     fn cast(&self, v: Value, _: &DataType) -> Result<Value> {
         if v.is_null() || payload(&v, FT_PATTERN).is_some() {

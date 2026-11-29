@@ -7,21 +7,21 @@
 //!
 //! \[DESIGN\] RULES.md D106: \[XQueryFS\] Appendix B.2 restates XQuery's
 //! operator mapping but leaves rows out (`xs:duration`'s equality, `idiv`
-//! of numbers but integers, `xs:anyURI`); the evaluation follows XQuery's,
+//! of numbers but integers, `xs:anyURI`). The evaluation follows XQuery's,
 //! so the static typing does too. `fs:convert-operand`'s static rules type
-//! an untyped operand and a numeric one; another atomic operand it returns
+//! an untyped operand and a numeric one. Another atomic operand it returns
 //! unchanged, as its dynamic semantics says [XQueryFS §7.1.1].
 
 use super::super::ast::Comparator;
 use super::super::plan::Arith;
 use super::type_error;
-use super::types::{Atom, Item, Type, prime, quantifier};
+use super::types::{Atom, Item, Occ, Type, prime, quantifier};
 use crate::error::Result;
 use crate::xml::{AtomicType, Primitive};
 
-/// An operand's atomic types: each alternative of a union of optional
-/// atomic types [XQueryFS Appendix B.2], none of the empty type; and
-/// whether it may be the empty sequence.
+/// An operand's atomic types, each alternative of a union of optional
+/// atomic types [XQueryFS Appendix B.2], and none of the empty type. It
+/// also says whether the operand may be the empty sequence.
 pub struct Split {
     /// The atomic types, none if the operand is `empty`.
     pub atoms: Vec<Atom>,
@@ -30,8 +30,8 @@ pub struct Split {
 }
 
 /// `t` as a union of optional atomic types [XQueryFS Appendix B.2], an
-/// `fs:numeric` one each of its three; none if it is not one, as of more
-/// than one item or of a node.
+/// `fs:numeric` one as each of its three. It is none if `t` is not one, as
+/// a type of more than one item or of a node is not.
 ///
 /// # Errors
 ///
@@ -53,9 +53,9 @@ pub fn split(t: &Type) -> Result<Option<Split>> {
 }
 
 /// What `fs:convert-operand` makes of an atomic operand of type `a`, the
-/// other of type `other` [XQueryFS §7.1.1]: an untyped one a string if
-/// the other is untyped, a double if it is numeric, else of the other's
-/// type; any other unchanged.
+/// other of type `other` [XQueryFS §7.1.1]. An untyped one becomes a
+/// string if the other is untyped, a double if it is numeric, and else of
+/// the other's type. Any other is unchanged.
 #[must_use]
 pub fn convert(a: &Atom, other: &Atom) -> Atom {
     if *a != Atom::Of(AtomicType::UntypedAtomic) {
@@ -90,10 +90,10 @@ pub fn numeric_at(at: usize) -> AtomicType {
 }
 
 /// The primitive type a row of the operator mapping matches `a` by
-/// [XQuery Appendix B.2]: of `xs:anyURI` `xs:string`, to which it is
-/// promoted [XQuery Appendix B.1]; of a user-defined type, the built-in
-/// type's it restricts, as operators take its values [XQuery §2.5.4.2];
-/// none of `xdt:anyAtomicType` and `fs:numeric`.
+/// [XQuery Appendix B.2]. For `xs:anyURI` it is `xs:string`, to which it
+/// is promoted [XQuery Appendix B.1]. For a user-defined type it is that
+/// of the built-in type it restricts, as operators take its values [XQuery
+/// §2.5.4.2]. It is none for `xdt:anyAtomicType` and `fs:numeric`.
 fn primitive(a: &Atom) -> Option<Primitive> {
     let t = a.built_in()?;
     let p = t.primitive();
@@ -111,7 +111,7 @@ enum Operand {
 
 /// The rows of [XQuery Appendix B.2] of dates, times and durations, each
 /// its operator, operands and type.
-const TEMPORAL: [(Arith, Operand, Operand, AtomicType); 24] = {
+const TEMPORAL: [(Arith, Operand, Operand, AtomicType); 30] = {
     use AtomicType as T;
     use Operand::{Numeric as N, Of};
     use Primitive::{Date as D, DateTime as Dt, DayTimeDuration as Dd, Time as Ti, YearMonthDuration as Ym};
@@ -140,15 +140,6 @@ const TEMPORAL: [(Arith, Operand, Operand, AtomicType); 24] = {
         (Arith::Subtract, Of(Dd), Of(Dd), T::DayTimeDuration),
         (Arith::Multiply, Of(Ym), N, T::YearMonthDuration),
         (Arith::Multiply, N, Of(Ym), T::YearMonthDuration),
-    ]
-};
-
-/// More rows of [XQuery Appendix B.2] of durations.
-const DURATIONS: [(Arith, Operand, Operand, AtomicType); 6] = {
-    use AtomicType as T;
-    use Operand::{Numeric as N, Of};
-    use Primitive::{DayTimeDuration as Dd, YearMonthDuration as Ym};
-    [
         (Arith::Multiply, Of(Dd), N, T::DayTimeDuration),
         (Arith::Multiply, N, Of(Dd), T::DayTimeDuration),
         (Arith::Divide, Of(Ym), N, T::YearMonthDuration),
@@ -167,8 +158,8 @@ fn matches(o: Operand, a: &Atom) -> bool {
 }
 
 /// [XQuery Appendix B.2] The type of `op` of operands of `a` and `b`, if
-/// the operator mapping has a row of them: of two numbers the first
-/// numeric type both convert to, `xs:decimal` of `div` of two integers
+/// the operator mapping has a row of them. Of two numbers it is the first
+/// numeric type both convert to, `xs:decimal` of `div` of two integers,
 /// and `xs:integer` of `idiv`.
 #[must_use]
 pub fn arithmetic(op: Arith, a: &Atom, b: &Atom) -> Option<AtomicType> {
@@ -180,7 +171,7 @@ pub fn arithmetic(op: Arith, a: &Atom, b: &Atom) -> Option<AtomicType> {
             Arith::Add | Arith::Subtract | Arith::Multiply | Arith::Modulo => numeric_at(wider),
         });
     }
-    TEMPORAL.iter().chain(DURATIONS.iter()).find(|(o, x, y, _)| *o == op && matches(*x, a) && matches(*y, b)).map(|r| r.3)
+    TEMPORAL.iter().find(|(o, x, y, _)| *o == op && matches(*x, a) && matches(*y, b)).map(|r| r.3)
 }
 
 /// [XQuery Appendix B.2] The primitive types `lt`, `le`, `gt` and `ge`
@@ -230,9 +221,9 @@ pub fn is_equality(op: Comparator) -> bool {
 }
 
 /// The type of a binary operator of operand types `left` and `right`, each a
-/// union of optional atomic types [XQueryFS Appendix B.2]: of each pair of
-/// their atomic types, `typed`'s type, the empty type if either is
-/// `empty`, optional if either may be empty.
+/// union of optional atomic types [XQueryFS Appendix B.2]. It is the choice
+/// of `typed`'s type of each pair of their atomic types. It is the empty
+/// type if either is `empty`, and optional if either may be empty.
 ///
 /// # Errors
 ///
@@ -244,8 +235,9 @@ pub fn binary(left: &Type, right: &Type, what: &str, typed: &dyn Fn(&Atom, &Atom
             "an operand of {what} is of {left} and {right}, not each of one atomic value or none [XQueryFS Appendix B.2]"
         )));
     };
-    // [XQueryFS §8.4] Of an operand of no value at all, `none`, as of
-    // fn:error, none; else of one of the empty type, the empty type.
+    // [XQueryFS §8.4] If an operand has no value at all, `none`, as of
+    // fn:error, the result is `none`. Else, if one is of the empty type,
+    // so is the result.
     let never = |s: &Split| s.atoms.is_empty() && !s.optional;
     if never(&lefts) || never(&rights) {
         return Ok(Type::None);
@@ -270,6 +262,6 @@ pub fn binary(left: &Type, right: &Type, what: &str, typed: &dyn Fn(&Atom, &Atom
             }
         }
     }
-    let occ = if lefts.optional || rights.optional { super::types::Occ::Optional } else { super::types::Occ::One };
+    let occ = if lefts.optional || rights.optional { Occ::Optional } else { Occ::One };
     Ok(Type::of_prime(out, occ))
 }

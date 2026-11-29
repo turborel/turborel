@@ -1,4 +1,4 @@
-//! Tests of writing a tree back as text into a writer that fails: each
+//! Tests of writing a tree back as text into a writer that fails. Each
 //! failure of the writer ends the text, and what was written before it
 //! is the start of the whole text.
 
@@ -30,8 +30,8 @@ impl Write for Failing {
     }
 }
 
-/// Writes the module `text` into a writer failing at each write in turn:
-/// each fails, and leaves the start of the whole text written.
+/// Writes the module `text` into a writer failing at each write in turn.
+/// Each fails, and leaves the start of the whole text written.
 fn fails_at_each_write(text: &str) {
     let module = parse(text, Version::V11).unwrap_or_else(|e| panic!("{text}: {e}"));
     let whole = module.to_string();
@@ -85,7 +85,7 @@ const QUERIES: &[&str] = &[
 /// Verifies: [DESIGN] a query written back as text into a writer that
 /// fails stops at the failure, at every write of every expression,
 /// prolog declaration, constructor and sequence type, and passes the
-/// failure on: what was written is the start of the whole text, never
+/// failure on. What was written is the start of the whole text, never
 /// more.
 #[test]
 fn writer_failures_end_the_text() {

@@ -115,7 +115,7 @@ fn ignorable_units_before_and_after() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR3] [XQueryFO §7.5]
-/// RULES.md D106: by `UNICODE`, units of more than one character: a
+/// RULES.md D106 units of more than one character by `UNICODE`. A
 /// precomposed character matches its decomposition, a character's marks
 /// are never split from it, a completely ignorable character is left out
 /// of a minimal match; by the Czech tailoring the contraction `ch` is one

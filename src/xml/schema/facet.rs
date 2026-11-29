@@ -1,5 +1,5 @@
-//! The constraining facets [Schema2 §4.3]: those a derivation step
-//! specifies, the set a type has, its own merged with its base's
+//! The constraining facets [Schema2 §4.3]. This holds those a derivation
+//! step specifies, the set a type has, its own merged with its base's
 //! [Schema2 §4.1.1], and which apply to which types [Schema2 §4.1.5].
 
 use std::fmt;
@@ -10,7 +10,7 @@ use crate::xml::{Atomic, AtomicType, Primitive, WhiteSpace};
 use super::Variety;
 
 /// A constraining facet as a derivation step specifies it [Schema2
-/// §4.1.2.1]: its value, a literal of the base type for those whose
+/// §4.1.2.1], with its value, a literal of the base type for those whose
 /// values are of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Facet {
@@ -20,9 +20,9 @@ pub enum Facet {
     MinLength(u64),
     /// [Schema2 §4.3.3] maxLength.
     MaxLength(u64),
-    /// [Schema2 §4.3.4] pattern: a regular expression.
+    /// [Schema2 §4.3.4] pattern, a regular expression.
     Pattern(Box<str>),
-    /// [Schema2 §4.3.5] enumeration: one value.
+    /// [Schema2 §4.3.5] enumeration, one value.
     Enumeration(Box<str>),
     /// [Schema2 §4.3.6] whiteSpace.
     WhiteSpace(WhiteSpace),
@@ -160,10 +160,10 @@ const OF_DECIMAL: [FacetKind; 9] = [
 ];
 
 /// [Schema2 §4.1.5 applicable facets] Whether `kind` may be among the
-/// facets of a type of `variety`: by the table of its {base type
-/// definition}'s primitive type, of a list or union its own row. No facet
-/// applies to `xdt:untypedAtomic`, from which no type is derived
-/// [XQueryDM §2.6.2].
+/// facets of a type of `variety`. An atomic type is looked up by the row
+/// of its {base type definition}'s primitive type, and a list or union by
+/// its own row. No facet applies to `xdt:untypedAtomic`, from which no
+/// type is derived [XQueryDM §2.6.2].
 #[must_use]
 pub fn applicable(variety: &Variety, kind: FacetKind) -> bool {
     let kinds: &[FacetKind] = match variety {
@@ -206,7 +206,7 @@ pub struct Held<T> {
     pub fixed: bool,
 }
 
-/// A pattern facet's value: its regular expression, and that compiled.
+/// A pattern facet's value, its regular expression and that compiled.
 #[derive(Debug, Clone)]
 pub struct Pattern {
     /// The regular expression as written.
@@ -216,8 +216,8 @@ pub struct Pattern {
 }
 
 /// A type's set of facets, its own merged with its base's [Schema2
-/// §4.1.1, §4.1.2.1]. The patterns are kept by derivation step: those of
-/// a step are ORed, those of steps ANDed [Schema2 §4.3.4.3]. The
+/// §4.1.1, §4.1.2.1]. The patterns are kept by derivation step. Those of
+/// a step are ORed, and those of steps ANDed [Schema2 §4.3.4.3]. The
 /// enumeration is its last step's, each value a list of atomic values,
 /// of one atomic value but of a list type.
 #[derive(Debug, Clone, Default)]
@@ -249,11 +249,12 @@ pub struct Facets {
 }
 
 impl Facets {
-    /// The facets the built-in type `t` has [Schema2 Appendix A]: its
-    /// whiteSpace, fixed but of `xs:string` and the types derived from it;
-    /// of `xs:integer` and the types derived from it, fractionDigits 0,
-    /// fixed, and the bounds it fixes. The patterns of the types derived
-    /// from `xs:token` are part of their lexical spaces (`xml/atomic.rs`).
+    /// The facets the built-in type `t` has [Schema2 Appendix A]. It has
+    /// its whiteSpace, fixed but of `xs:string` and the types derived from
+    /// it. `xs:integer` and the types derived from it also have
+    /// fractionDigits 0, fixed, and the bounds each fixes. The patterns of
+    /// the types derived from `xs:token` are part of their lexical spaces
+    /// (`xml/atomic.rs`).
     #[must_use]
     pub fn built_in(t: AtomicType) -> Facets {
         let fixed = !t.derives_from(AtomicType::String);
@@ -268,8 +269,8 @@ impl Facets {
         facets
     }
 
-    /// The bound `kind` names: maxInclusive, maxExclusive, minExclusive or
-    /// minInclusive; none of another facet.
+    /// The bound `kind` names, of maxInclusive, maxExclusive, minExclusive
+    /// or minInclusive. It is none of another facet.
     #[must_use]
     pub fn bound(&self, kind: FacetKind) -> Option<&Held<Atomic>> {
         match kind {

@@ -1,13 +1,13 @@
 //! Element and document constructors evaluated [XQuery §3.7.1, §3.7.3.1,
-//! §3.7.3.3]: the content read into pieces, attributes before the rest,
-//! adjacent text one, each node of an enclosed expression copied by the
-//! construction and copy-namespaces modes [XQuery §3.7.1.3], and the
-//! element built with its bindings [XQuery §3.7.4]. The other nodes'
+//! §3.7.3.3]. The content is read into pieces, attributes before the rest
+//! and adjacent text as one. Each node of an enclosed expression is copied
+//! by the construction and copy-namespaces modes [XQuery §3.7.1.3], and the
+//! element is built with its bindings [XQuery §3.7.4]. The other nodes'
 //! constructors are in `construct/nodes.rs`.
 //!
-//! \[DESIGN\] RULES.md D106: a direct element nested in another is built in
-//! place, in the tree of the element it is in, so nothing is copied twice;
-//! each is one level deeper, within `MAX_DEPTH`. The trees one evaluation
+//! \[DESIGN\] RULES.md D106. A direct element nested in another is built in
+//! place, in the tree of the element it is in, so nothing is copied twice.
+//! Each is one level deeper, within `MAX_DEPTH`. The trees one evaluation
 //! constructs hold `xml::MAX_STORED` octets together at most.
 
 mod names;
@@ -19,7 +19,8 @@ use super::sequence::atomize;
 use super::{Evaluator, Focus, Frame, Seq};
 use crate::error::Result;
 use crate::xml::{
-    Annotation, Binding, Builder, Construction, Copying, ElementStart, Item, Kind, MAX_STORED, Node, QName, Specified, Tree, is_xml_id,
+    Annotation, Binding, Builder, Construction, Copying, ElementStart, Item, Kind, MAX_STORED, Node, QName, Specified, Tree, is_space,
+    is_xml_id,
 };
 
 /// The one separator of adjacent atomic values made a text node or an
@@ -32,18 +33,18 @@ enum Piece<'p> {
     Attribute(Specified),
     /// Text, adjacent text joined.
     Text(String),
-    /// A node to copy: an element, comment or processing instruction.
+    /// A node to copy, an element, comment or processing instruction.
     Copy(Node),
     /// A direct element constructor nested, built in place.
     Element(&'p DirectElement),
     /// A direct comment constructor nested.
     Comment(&'p str),
-    /// A direct processing instruction constructor nested: its target and
-    /// content.
+    /// A direct processing instruction constructor nested, as its target
+    /// and content.
     Pi(&'p str, &'p str),
 }
 
-/// `piece` added after `out`'s pieces: text to the text before it.
+/// `piece` added after `out`'s pieces, text joined to the text before it.
 fn push<'p>(out: &mut Vec<Piece<'p>>, piece: Piece<'p>) {
     if let (Some(Piece::Text(before)), Piece::Text(more)) = (out.last_mut(), &piece) {
         before.push_str(more);
@@ -61,13 +62,14 @@ pub(super) fn joined(items: &[Item]) -> Result<String> {
     Ok(atomize(items)?.iter().map(|a| &*a.lexical).collect::<Vec<_>>().join(SEPARATOR))
 }
 
-/// `value` of an attribute named `xml:id`, its spaces collapsed [XQuery
-/// §3.7.1.1]: none at either end, a run of them one.
+/// `value` of an attribute named `xml:id`, its white space collapsed as
+/// `xs:ID`'s is [XQuery §3.7.1.1]. Each tab, carriage return and line feed
+/// is a space. None is left at either end, and a run of them is one.
 pub(super) fn id_value(name: &QName, value: String) -> String {
     if !is_xml_id(name) {
         return value;
     }
-    value.split(' ').filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")
+    value.split(is_space).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")
 }
 
 impl Evaluator<'_> {
@@ -111,9 +113,10 @@ impl Evaluator<'_> {
     }
 
     /// The pieces of the items `value` of an enclosed expression [XQuery
-    /// §3.7.1.3], added to `out`: each run of atomic values a text of
-    /// their strings a space apart; a document node its children; a text
-    /// node its text; an attribute copied; another node to copy.
+    /// §3.7.1.3], added to `out`. Each run of atomic values is a text of
+    /// their strings a space apart. A document node gives its children, a
+    /// text node its text, an attribute a copy, and another node a node to
+    /// copy.
     fn pieces_of(&self, value: Seq, out: &mut Vec<Piece<'_>>) -> Result<()> {
         let mut run: Vec<String> = Vec::new();
         for item in value {
@@ -144,15 +147,16 @@ impl Evaluator<'_> {
         Ok(())
     }
 
-    /// A direct element constructor [XQuery §3.7.1]: an element standing
-    /// alone, declaring the bindings of the constructors it is within.
+    /// A direct element constructor [XQuery §3.7.1]. It is an element
+    /// standing alone, declaring the bindings of the constructors it is
+    /// within.
     pub(super) fn direct_element(&self, e: &DirectElement, frame: &mut Frame, focus: &Focus) -> Result<Seq> {
         let mut builder = Builder::parentless();
         self.build_element(&mut builder, e, (frame, focus), None)?;
         self.built(builder)
     }
 
-    /// `e` built in `builder` [XQuery §3.7.1]: in the scope `scope` of the
+    /// `e` built in `builder` [XQuery §3.7.1], in the scope `scope` of the
     /// element it is built in, or standing alone if none.
     fn build_element(
         &self,
@@ -199,9 +203,9 @@ impl Evaluator<'_> {
 
     /// The element of `name`, `attributes` and the bindings `declared`
     /// started in `builder` with the attributes among `pieces` [XQuery
-    /// §3.7.1.3]: an attribute after another piece err:XQTY0024, two of
-    /// one name err:XQDY0025; its names bound in `scope` [XQuery §3.7.4].
-    /// The pieces left, and the bindings it declares.
+    /// §3.7.1.3]. An attribute after another piece is err:XQTY0024, and two
+    /// of one name err:XQDY0025. Its names are bound in `scope` [XQuery
+    /// §3.7.4]. It gives the pieces left, and the bindings it declares.
     fn start<'p>(
         builder: &mut Builder,
         (name, mut attributes, mut declared): (QName, Vec<Specified>, Vec<Binding>),
@@ -252,7 +256,7 @@ impl Evaluator<'_> {
         }
     }
 
-    /// A computed element constructor [XQuery §3.7.3.1]: its name, fixed
+    /// A computed element constructor [XQuery §3.7.3.1], of its name, fixed
     /// or computed, and its content, as an enclosed expression's.
     pub(super) fn computed_element(&self, e: &ComputedElement, frame: &mut Frame, focus: &Focus) -> Result<Seq> {
         let name = match &e.name {
@@ -274,7 +278,7 @@ impl Evaluator<'_> {
         self.built(builder)
     }
 
-    /// `document` [XQuery §3.7.3.3]: a document node of its content's
+    /// `document` [XQuery §3.7.3.3], a document node of its content's
     /// pieces, of no attribute \[err:XPTY0004\].
     pub(super) fn document(&self, content: &Op, frame: &mut Frame, focus: &Focus) -> Result<Seq> {
         let mut pieces = Vec::new();

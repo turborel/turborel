@@ -1,15 +1,15 @@
 //! \[DESIGN\] (RULES.md D1188) The matcher of a program with no
-//! back-reference over a text short enough: it tries each way in the order
+//! back-reference over a text short enough. It tries each way in the order
 //! preferred, going back to the last fork on failing, as a backtracking
-//! matcher does, but follows an instruction at a position once in a
-//! search, whichever way led there, so it takes time at most the product
+//! matcher does. But it follows an instruction at a position once in a
+//! search, whichever way led there. So it takes time at most the product
 //! of the text's length and the program's, as `regex/pike.rs` does, with
 //! one thread, no list of threads and no copy of what a thread captured.
 //!
 //! A way that reaches an instruction at a position reached before is
 //! given up. That is right because whether a match is found from an
-//! instruction at a position depends on those two alone: on nothing
-//! captured, and not on where the search began. The way that reached them
+//! instruction at a position depends on those two alone. It depends on
+//! nothing captured, and not on where the search began. The way that reached them
 //! first is preferred to every later one, and it found no match from
 //! there, or the search would have ended. So the marks are kept from one
 //! starting position to the next, and a search of every start is still
@@ -17,8 +17,8 @@
 //! matches depends on what was captured, so a program with one never runs
 //! here (`Regex::matcher`).
 //!
-//! The match found is the one `pike.rs` finds: the leftmost, and of those
-//! the one alternation's order and the quantifiers' greed prefer. An
+//! The match found is the one `pike.rs` finds. That is the leftmost, and of
+//! those the one alternation's order and the quantifiers' greed prefer. An
 //! iteration that matches nothing comes back to its fork at the position
 //! it left, which is marked, so it is given up as `pike.rs` gives it up.
 //!
@@ -34,19 +34,19 @@
 //! octet that ends it where there is one, and marks the positions it
 //! passed a word at a time.
 
+use super::backtrack::Job;
 use super::compile::{Inst, LOOP_TAKES, MAX_INSTRUCTIONS, Program, holds};
 use super::pike::{Slots, Thread};
 use super::text::{Lines, PAST_ASCII, Text, line_end, line_start, one};
 use crate::error::Result;
 use crate::kernels::portable::find::find_bytes;
 
-/// \[DESIGN\] (RULES.md D1188) The most marks a search keeps, a bit each:
-/// as many octets as the threads of the matcher of threads take for the
-/// longest program, its two lists of `MAX_INSTRUCTIONS` threads each,
-/// what they captured not counted. So a search here never holds more
-/// than a search there may, and the budget is of what a search holds: a
-/// sweep of `bench/regex.rs` found no length of text within it at which
-/// the matcher of threads ran the text faster.
+/// \[DESIGN\] (RULES.md D1188) The most marks a search keeps, a bit each.
+/// They take as many octets as the threads of the matcher of threads take
+/// for the longest program, its two lists of `MAX_INSTRUCTIONS` threads
+/// each, what they captured not counted. So a search here never holds more
+/// than a search there may. D1188 says why the budget is of what a search
+/// holds.
 pub(super) const MARKS_MOST: usize = MARKS_OCTETS * OCTET;
 
 /// The octets of `MARKS_MOST` marks.
@@ -61,12 +61,6 @@ const OCTET: usize = 8;
 
 /// The bits of a word of marks.
 const WORD: usize = 64;
-
-/// Work left: a way to try, or a slot to put back on going back.
-enum Job {
-    Try(usize, usize),
-    Restore(usize, Option<usize>),
-}
 
 /// How many positions a search from `from` reads that reads no character
 /// at `end` or after, the text's length or where its match is known to
@@ -125,17 +119,17 @@ struct Search<'a, T: Text + ?Sized> {
     kept: &'a mut Scratch,
 }
 
-/// Whether every match of `program` begins at the text's start: its first
-/// instruction after the one that keeps where the match begins is `^` of
-/// the whole string, so a way from any later start fails there.
+/// Whether every match of `program` begins at the text's start. It does if
+/// its first instruction after the one that keeps where the match begins
+/// is `^` of the whole string, so a way from any later start fails there.
 fn anchored(program: &Program) -> bool {
     matches!(program.insts.get(1), Some(Inst::LineStart(Lines::Whole)))
 }
 
 /// The first match of `program`, which has no back-reference, in `text`
 /// beginning at `from` or after, of `positions` positions (`positions`),
-/// no character read past them: each slot of where its groups are if
-/// `capture`, else none of them, as `pike::search` gives them. Of fewer
+/// no character read past them. It sets each slot of where its groups are
+/// if `capture`, else none of them, as `pike::search` gives them. Of fewer
 /// positions than the text has, the match is one known to end within
 /// them (`regex/dfa.rs`), so a way that reads past them is not it. A
 /// program whose matches all begin at the text's start is tried from
@@ -189,7 +183,8 @@ impl<T: Text + ?Sized> Search<'_, T> {
         }
     }
 
-    /// Marks instruction `pc` at `at`: whether it was not marked before.
+    /// Marks instruction `pc` at `at`, and says whether it was not marked
+    /// before.
     /// One past the marks counts as marked, so it is not followed.
     fn mark(&mut self, pc: usize, at: usize) -> bool {
         let bit = self.bit(pc, at);
@@ -202,10 +197,10 @@ impl<T: Text + ?Sized> Search<'_, T> {
     }
 
     /// Of the loop that takes the rest of any text (`compile/rest.rs`), if
-    /// `pc` is its first instruction: the instruction after it and the
-    /// string's end, where the way preferred from here goes, whatever the
-    /// characters between, so none of them is walked; no end if the match
-    /// is known to end before the string does.
+    /// `pc` is its first instruction, the instruction after it and the
+    /// string's end. The way preferred from here goes there, whatever the
+    /// characters between, so none of them is walked. There is no end if the
+    /// match is known to end before the string does.
     fn rest(&self, pc: usize) -> Option<(usize, Option<usize>)> {
         let (_, after) = self.program.passed.rest.filter(|(first, _)| *first == pc)?;
         let end = self.text.len();
@@ -258,9 +253,9 @@ impl<T: Text + ?Sized> Search<'_, T> {
 
     /// \[DESIGN\] (RULES.md D1311) Of the loop whose fork is `pc`, met at
     /// `met` in a text read by its octets, the position it comes to in
-    /// one pass over them: the first octet that ends it, if one octet
-    /// alone does (`Passed::ends`), found a word at a time; else the
-    /// first octet that is no character of ASCII its instruction matches.
+    /// one pass over them. That is the first octet that ends it, if one
+    /// octet alone does (`Passed::ends`), found a word at a time. Else it is
+    /// the first octet that is no character of ASCII its instruction matches.
     /// It is `met` of any other text, and never past the last position
     /// the search reads to.
     fn passed(&self, pc: usize, met: usize) -> usize {
@@ -281,9 +276,9 @@ impl<T: Text + ?Sized> Search<'_, T> {
     }
 
     /// Where the way goes on after `inst`, the instruction at `pc`, one
-    /// that matches a character, met at `at`: past the character it
-    /// matches there; none if it matches none, or the search reads no
-    /// further. \[DESIGN\] (RULES.md D1312) Of a text read by its octets
+    /// that matches a character, met at `at`. It goes on past the character
+    /// it matches there, and nowhere if it matches none or the search reads
+    /// no further. \[DESIGN\] (RULES.md D1312) Of a text read by its octets
     /// a straight run from `pc` (`compile/steps.rs`) is compared with the
     /// octets there at once, and the way goes on past the run.
     fn taken(&self, (pc, inst): (usize, &Inst), at: usize) -> Result<Option<(usize, usize)>> {
@@ -303,9 +298,10 @@ impl<T: Text + ?Sized> Search<'_, T> {
     }
 
     /// \[DESIGN\] (RULES.md D1311) Whether `inst`, the instruction at
-    /// `pc`, one that matches a character, matches the one at `at`: of a
-    /// text read by its octets, a character of ASCII by the instruction's
-    /// table of them, if it matches by what the character is alone. And
+    /// `pc`, one that matches a character, matches the one at `at`. Of a
+    /// text read by its octets, a character of ASCII is tested by the
+    /// instruction's table of them, if it matches by what the character is
+    /// alone. And
     /// (RULES.md D1345) one past ASCII by whether the instruction matches
     /// all of them, of a program that tells none of them from another,
     /// so the character is not decoded.
@@ -397,7 +393,7 @@ impl<T: Text + ?Sized> Search<'_, T> {
 }
 
 /// \[DESIGN\] (RULES.md D1311) Sets the bits `first` up to `end`, not
-/// `end` itself, of `marks`: whether none of them was set before. If one
+/// `end` itself, of `marks`, and says whether none of them was set before. If one
 /// was, the bits before the first such are set and no other, as marking
 /// them one by one up to it would leave them. A bit past the marks counts
 /// as set.
@@ -425,6 +421,6 @@ fn ones(n: usize) -> u64 {
     u32::try_from(n).ok().and_then(|n| 1_u64.checked_shl(n)).map_or(u64::MAX, |bit| bit.wrapping_sub(1))
 }
 
-// Unit tests: the match found against `pike.rs`'s (RULES.md R-TEST-1).
+// Unit tests of the match found, against `pike.rs`'s (RULES.md R-TEST-1).
 #[cfg(test)]
 pub(super) mod tests;

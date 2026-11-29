@@ -2,19 +2,19 @@
 //! types of the in-scope schema types [XQuery §2.5.1], the sequence types
 //! a value is matched against [XQuery §2.5.3, §2.5.4], and the matching.
 //!
-//! \[DESIGN\] RULES.md D106: a node no schema validated has the type
-//! annotation `xdt:untyped`, of an element, or `xdt:untypedAtomic`, of an
-//! attribute [XQuery §2.2.1]; one a validation typed has its type's, a
-//! built-in type's matched by the built-in hierarchy, a registered XML
-//! Schema's by that schema's derivations if a schema import brought it
-//! into the in-scope schema types (`types/defined.rs`), else as derived
-//! from `xs:anyType` alone. An atomic value is of an
-//! `xml::AtomicType`, every built-in atomic type of XML Schema and XQuery
-//! one; the hierarchy above them is `xdt:anyAtomicType`,
-//! `xs:anySimpleType` and `xs:anyType` [XQueryFO §1.6]. A value of a
-//! user-defined atomic type is annotated with its name, matched by that
-//! type's derivation in an imported schema, and by the built-in hierarchy
-//! of the built-in type it restricts.
+//! \[DESIGN\] RULES.md D106. A node no schema validated has the type
+//! annotation `xdt:untyped` if it is an element, or `xdt:untypedAtomic`
+//! if it is an attribute [XQuery §2.2.1]. A node a validation typed has
+//! its type's annotation. A built-in type's is matched by the built-in
+//! hierarchy. A registered XML Schema's is matched by that schema's
+//! derivations if a schema import brought it into the in-scope schema
+//! types (`types/defined.rs`), and else as derived from `xs:anyType`
+//! alone. An atomic value is of an `xml::AtomicType`, and every built-in
+//! atomic type of XML Schema and XQuery is one. The hierarchy above them
+//! is `xdt:anyAtomicType`, `xs:anySimpleType` and `xs:anyType` [XQueryFO
+//! §1.6]. A value of a user-defined atomic type is annotated with its
+//! name. It is matched by that type's derivation in an imported schema,
+//! and by the built-in hierarchy of the built-in type it restricts.
 
 use std::fmt;
 use std::sync::Arc;
@@ -125,9 +125,11 @@ impl SchemaType {
     }
 }
 
-/// \[DESIGN\] How many types deep the hierarchy is at most: `xs:byte`'s
-/// eight atomic types, then `xdt:anyAtomicType`, `xs:anySimpleType` and
-/// `xs:anyType`, so a walk up from a type ends (RULES.md R-CF-6).
+/// \[DESIGN\] A bound on how many types deep the hierarchy is, so a walk up
+/// from a type ends (RULES.md R-CF-6). The deepest chain is ten types.
+/// They are the seven atomic types from `xs:unsignedByte` up to
+/// `xs:decimal`, then `xdt:anyAtomicType`, `xs:anySimpleType` and
+/// `xs:anyType`.
 const MAX_DERIVATION: usize = 12;
 
 impl fmt::Display for SchemaType {
@@ -151,8 +153,9 @@ impl fmt::Display for SchemaType {
 pub struct ElementKind {
     /// The name it matches, none for any.
     pub name: Option<QName>,
-    /// The names it matches besides `name`: of a schema element test, those
-    /// of the substitution group its element heads [XQuery §2.5.4.4].
+    /// The names it matches besides `name`. Of a schema element test they
+    /// are those of the substitution group its element heads [XQuery
+    /// §2.5.4.4].
     pub substitutes: Vec<QName>,
     /// The type its annotation derives from, none for any.
     pub annotation: Option<SchemaType>,
@@ -199,8 +202,8 @@ pub enum ItemKind {
     Item,
     /// An atomic type.
     Atomic(SchemaType),
-    /// \[XQueryFO §1.4\] "numeric", of the signatures of functions: an
-    /// `xs:integer`, `xs:decimal`, `xs:float` or `xs:double`, to which
+    /// \[XQueryFO §1.4\] "numeric", of the signatures of functions. It is
+    /// an `xs:integer`, `xs:decimal`, `xs:float` or `xs:double`, to which
     /// an untyped atomic value is cast as `xs:double` [XQuery §3.1.5].
     Numeric,
     /// A kind test.
@@ -333,13 +336,19 @@ fn annotation_derives(node: &Node, untyped: &SchemaType, expected: &SchemaType, 
 /// `test`, among comments and processing instructions [XQuery §2.5.4.2].
 fn document_matches(test: &ElementKind, node: &Node) -> bool {
     let tree = node.tree();
-    let children: Vec<_> = tree.children(node.id()).collect();
-    let others = children.iter().all(|&c| matches!(tree.kind(c), Some(Kind::Element | Kind::Comment | Kind::ProcessingInstruction)));
-    let elements: Vec<_> = children.into_iter().filter(|&c| tree.kind(c) == Some(Kind::Element)).collect();
-    match elements.as_slice() {
-        [only] => others && element_matches(test, &node.at(*only)),
-        _ => false,
+    let mut element = None;
+    for child in tree.children(node.id()) {
+        match tree.kind(child) {
+            Some(Kind::Element) => {
+                if element.replace(child).is_some() {
+                    return false;
+                }
+            }
+            Some(Kind::Comment | Kind::ProcessingInstruction) => {}
+            Some(Kind::Document | Kind::Attribute | Kind::Text) | None => return false,
+        }
     }
+    element.is_some_and(|only| element_matches(test, &node.at(only)))
 }
 
 mod defined;

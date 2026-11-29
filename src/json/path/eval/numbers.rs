@@ -1,9 +1,14 @@
 //! The SQL numeric functions the item methods `ceiling()`, `floor()` and
 //! `abs()` and the operator `%` compute with [ISO/IEC 9075-2:2023 §9.46
-//! GR11g ii 6 C IV to VI, GR11i iii 2 C]: CEILING, FLOOR, ABS and MOD, by
-//! the General Rules of `<numeric value function>` [§6.31 GR8, GR9, GR15,
-//! GR16]. \[DESIGN\] turborel's SQL has none of these functions yet, so they
-//! are defined here, of the numbers an SQL/JSON item may be.
+//! GR11g ii 6 C IV to VI, GR11i iii 2 C]. They are CEILING, FLOOR, ABS and
+//! MOD, by the General Rules of `<numeric value function>` [§6.31 GR8, GR9,
+//! GR15, GR16]. \[DESIGN\] They are defined here, of the numbers an
+//! SQL/JSON item may be, apart from the SQL functions of
+//! `functions/numeric.rs`, whose results differ on purpose. The path's MOD
+//! takes operands as `modulo` says. Its CEILING, FLOOR and ABS of an
+//! approximate number give no negative zero, and keep an infinity an
+//! argument passed, where the SQL functions keep a negative zero and
+//! refuse an infinite result.
 
 use super::Number;
 use crate::error::{Code, Result, SqlError, SqlState};
@@ -18,7 +23,7 @@ enum Toward {
     Ceiling,
 }
 
-/// [§6.31 GR16] CEILING (`n`): the least whole number not below it, of
+/// [§6.31 GR16] CEILING (`n`), the least whole number not below it, of
 /// scale 0 if exact \[SR20\].
 ///
 /// # Errors
@@ -28,7 +33,7 @@ pub(super) fn ceiling(n: Number) -> Result<Value> {
     whole(n, Toward::Ceiling)
 }
 
-/// [§6.31 GR15] FLOOR (`n`): the greatest whole number not above it, of
+/// [§6.31 GR15] FLOOR (`n`), the greatest whole number not above it, of
 /// scale 0 if exact \[SR20\].
 ///
 /// # Errors
@@ -42,7 +47,7 @@ pub(super) fn floor(n: Number) -> Result<Value> {
 fn whole(n: Number, toward: Toward) -> Result<Value> {
     match n {
         Number::Exact(d) => Ok(Value::Exact(Decimal::new(rounded(d.units, i64::from(d.scale).saturating_neg(), toward), 0))),
-        // Plus zero, so that one between -1 and 0 is 0, not -0: every
+        // Plus zero, so that one between -1 and 0 is 0, not -0. Every
         // number of the result type is one, and 0 is the one a negative
         // number above -1 rounds up to [§6.31 GR16b i].
         Number::Approx(x) => Ok(Value::Approx(
@@ -75,7 +80,7 @@ fn rounded(c: i128, e: i64, toward: Toward) -> i128 {
     }
 }
 
-/// [§6.31 GR8] ABS (`n`): `n` if not negative, else −1 × `n`, which an
+/// [§6.31 GR8] ABS (`n`), `n` if not negative, else −1 × `n`, which an
 /// exact number of at most 38 digits always holds.
 pub(super) fn abs(n: Number) -> Value {
     match n {
@@ -85,19 +90,19 @@ pub(super) fn abs(n: Number) -> Value {
     }
 }
 
-/// [§6.31 GR9] MOD (`n`, `m`): the whole number of the sign of `n`, of
-/// magnitude below `m`'s, that `n` is above a whole multiple of `m`;
+/// [§6.31 GR9] MOD (`n`, `m`), the whole number of the sign of `n`, of
+/// magnitude below `m`'s, that `n` is above a whole multiple of `m`. It is
 /// decimal floating-point if either is, else exact of scale 0 \[SR12\].
-/// \[SR12\] Each is to be exact of scale 0 or decimal floating-point;
-/// \[DESIGN\] of an SQL/JSON item, whose type is its value's, an exact or
-/// decimal floating-point number that is whole is taken, of any scale, so
-/// `4.0 % 3` is 1. An approximate number, `5e0` too, is of no type SR12
-/// allows, and neither is a number that is not whole. A Syntax Rule
-/// broken in the General Rules of a path is no Syntax Rule of the
-/// statement's, and the calculation of §9.46 GR11i iii 2 C cannot be
-/// made, so it is an exception condition, as the path's others are: the
-/// standard names no subclass for it, so it is data exception with no
-/// subclass, SQLSTATE 22000.
+///
+/// \[SR12\] Each operand is to be exact of scale 0 or decimal
+/// floating-point. \[DESIGN\] An SQL/JSON item's type is its value's, so
+/// an exact or decimal floating-point number that is whole is taken, of
+/// any scale, and `4.0 % 3` is 1. An approximate number, `5e0` too, is of
+/// no type SR12 allows, and neither is a number that is not whole. Such an
+/// operand breaks no Syntax Rule of the statement, but the calculation of
+/// §9.46 GR11i iii 2 C cannot be made. So it is an exception condition,
+/// as the path's others are. The standard names no subclass for it, so it
+/// is data exception with no subclass, SQLSTATE 22000.
 ///
 /// # Errors
 ///

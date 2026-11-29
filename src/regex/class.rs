@@ -1,10 +1,16 @@
-//! Character classes [XSD 1.1 Part 2 §G.4]: sets of characters, as the
-//! sorted ranges of their code points, and the sets the character class
-//! escapes and the wildcard name [§G.4.2.5], with ISO/IEC 9075-2:2023 §9.28
-//! GR9a's newlines.
+//! Character classes [XSD 1.1 Part 2 §G.4]. A class is a set of characters,
+//! kept as the sorted ranges of their code points. Here too are the sets the
+//! character class escapes and the wildcard name [§G.4.2.5], with
+//! ISO/IEC 9075-2:2023 §9.28 GR9a's newlines.
 
 /// The last code point.
-const LAST: u32 = 0x10_FFFF;
+pub(super) const LAST: u32 = 0x10_FFFF;
+
+/// The last character before the surrogates, which are no characters.
+pub(super) const BEFORE_SURROGATES: u32 = 0xD7FF;
+
+/// The first character after them.
+pub(super) const AFTER_SURROGATES: u32 = 0xE000;
 
 /// [UTS #18 RL1.6] The characters a newline sequence is made of, alone
 /// each one: LF, VT, FF, CR, NEL, LINE SEPARATOR and PARAGRAPH SEPARATOR.
@@ -37,10 +43,10 @@ const NAME_START: [(u32, u32); 16] = [
 
 /// [XML 1.0 Fifth Edition §2.3 \[4a\]] What NameChar adds to
 /// NameStartChar, for `\c`.
-const NAME_MORE: [(u32, u32); 6] = [(0x2D, 0x2E), (0x30, 0x39), (0xB7, 0xB7), (0x300, 0x36F), (0x203F, 0x2040), (0x3A, 0x3A)];
+const NAME_MORE: [(u32, u32); 5] = [(0x2D, 0x2E), (0x30, 0x39), (0xB7, 0xB7), (0x300, 0x36F), (0x203F, 0x2040)];
 
-/// A set of characters: the ranges of their code points, sorted, apart,
-/// and each first no greater than its last.
+/// A set of characters, as the ranges of their code points. The ranges are
+/// sorted and apart, and each first is no greater than its last.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct CharSet {
     ranges: Vec<(u32, u32)>,
@@ -81,6 +87,11 @@ impl CharSet {
     /// Its characters and `other`'s.
     pub(super) fn union(&self, other: &CharSet) -> CharSet {
         CharSet::of(self.ranges.iter().chain(&other.ranges).copied().collect())
+    }
+
+    /// Every character.
+    pub(super) fn every() -> CharSet {
+        CharSet { ranges: vec![(0, LAST)] }
     }
 
     /// Every character not in it.
@@ -142,8 +153,8 @@ pub(super) fn fixed_escape(letter: char) -> Option<CharSet> {
     let name_start = || CharSet::of(NAME_START.to_vec());
     let name = || name_start().union(&CharSet::of(NAME_MORE.to_vec()));
     match letter {
-        's' => Some(CharSet::chars(&SPACES)),
-        'S' => Some(CharSet::chars(&SPACES).complement()),
+        's' => Some(spaces()),
+        'S' => Some(spaces().complement()),
         'i' => Some(name_start()),
         'I' => Some(name_start().complement()),
         'c' => Some(name()),
@@ -152,8 +163,14 @@ pub(super) fn fixed_escape(letter: char) -> Option<CharSet> {
     }
 }
 
+/// [ISO/IEC 9075-2:2023 §9.28 GR9a ii] The set `\s` matches one
+/// character at a time.
+pub(super) fn spaces() -> CharSet {
+    CharSet::chars(&SPACES)
+}
+
 /// The set the wildcard `.` matches one character at a time without the
-/// flag `s`: every character but a newline's [§9.28 GR9a i].
+/// flag `s`. It is every character but a newline's [§9.28 GR9a i].
 pub(super) fn not_newline() -> CharSet {
     CharSet::chars(&NEWLINES).complement()
 }

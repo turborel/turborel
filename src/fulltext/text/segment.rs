@@ -1,5 +1,5 @@
-//! The segmenter: one character at a time, where words begin and end and
-//! where sentences and paragraphs end [ISO/IEC 13249-2:2002 (CD, SC32
+//! The segmenter. It finds, one character at a time, where words begin
+//! and end and where sentences and paragraphs end [ISO/IEC 13249-2:2002 (CD, SC32
 //! N0640) §4.1, §5.1.5]. It holds at most the word being read and one
 //! joiner, or the last two letters of a run read as bigrams, never the
 //! document.
@@ -101,8 +101,8 @@ impl Unit {
     }
 }
 
-/// The run being read as bigrams: its letter before the last, if it has
-/// more than one, and its last.
+/// The run being read as bigrams. It keeps its letter before the last, if
+/// it has more than one, and its last.
 #[derive(Debug)]
 struct Run {
     previous: Option<Unit>,
@@ -199,8 +199,9 @@ impl Segmenter {
         self.language.reads_bigrams() && tables.is_unit(c)
     }
 
-    /// The character `seen` after a letter of the run: a mark of it, the
-    /// next letter, which gives the pair before it, or the run's end.
+    /// The character `seen` after a letter of the run. It is a mark of that
+    /// letter, the next letter, which gives the pair before it, or the
+    /// run's end.
     fn extend_run(&mut self, tables: &Tables, seen: Seen) -> Option<Token> {
         let unit = self.unit(tables, seen.c);
         let run = self.run.as_mut()?;
@@ -220,7 +221,7 @@ impl Segmenter {
         Some(self.token(tables, &text, previous.start, length))
     }
 
-    /// The run ended: its last pair, or its one letter.
+    /// The run ended. It gives its last pair, or its one letter.
     fn end_run(&mut self, tables: &Tables) -> Option<Token> {
         let Run { previous, current } = self.run.take()?;
         let Some(previous) = previous else { return Some(self.token(tables, &current.text, current.start, current.length)) };
@@ -351,8 +352,9 @@ impl Segmenter {
         Some(self.token(tables, &text, word.start.saturating_add(as_u32(cut)), word.length.saturating_sub(as_u32(cut))))
     }
 
-    /// The characters of `text`'s elision with its apostrophe: an article
-    /// or pronoun its language elides, before its first apostrophe.
+    /// The characters of `text`'s elision with its apostrophe. An elision
+    /// is an article or pronoun its language elides, before its first
+    /// apostrophe.
     fn elided(&self, tables: &Tables, text: &str) -> Option<usize> {
         if self.profile.elisions.is_empty() {
             return None;
@@ -384,15 +386,15 @@ fn continues(kind: Kind) -> bool {
     matches!(kind, Kind::Letter | Kind::Number | Kind::Mark)
 }
 
-/// Whether a character of `kind` after `word` may join it to what follows:
-/// connector punctuation, or an apostrophe after a letter, but never after
-/// an ideograph, which is a word by itself.
+/// Whether a character of `kind` after `word` may join it to what follows.
+/// Connector punctuation may, and an apostrophe after a letter. Neither
+/// may after an ideograph, which is a word by itself.
 fn joiner(kind: Kind, word: &Word) -> bool {
     !word.ideograph && (kind == Kind::Connector || (kind == Kind::Apostrophe && word.letter))
 }
 
 /// Whether a joiner of `joiner` kind joins the word to a character of
-/// `kind`: a connector to any word character, an apostrophe to a letter.
+/// `kind`. A connector joins any word character, an apostrophe a letter.
 fn joins(joiner: Kind, kind: Kind) -> bool {
     if joiner == Kind::Apostrophe { kind == Kind::Letter } else { continues(kind) }
 }

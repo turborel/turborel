@@ -3,9 +3,11 @@
 use super::super::super::testing::{code_of, run};
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR2] [XQuery §3.7.1,
-/// §3.7.1.3] a direct element of attributes and content: enclosed atomic
-/// values a text a space apart, adjacent text one, nodes copied, a
-/// document node its children, attributes of the content before the rest.
+/// §3.7.1.3] a direct element of attributes and content. Enclosed atomic
+/// values are a text a space apart, adjacent text is one, nodes are copied,
+/// a document node gives its children, and attributes of the content come
+/// before the rest. The white space of an `xml:id`, tabs and line ends
+/// too, collapses to single spaces.
 #[test]
 fn direct_elements() {
     assert_eq!(run("<a>{1, 2, 3}</a>"), "<a>1 2 3</a>");
@@ -17,6 +19,8 @@ fn direct_elements() {
     assert_eq!(run("let $b := <b><c/></b> return (<a>{$b}</a>/b is $b, count(<a>{$b}</a>/b/c))"), "false 1");
     assert_eq!(run("<a x=' y\tz'/>/@x/string()"), " y z");
     assert_eq!(run("<a xml:id=' p  q '/>/@xml:id/string()"), "p q");
+    assert_eq!(run("<a xml:id='{\"p\t\nq \"}'/>/@xml:id/string()"), "p q");
+    assert_eq!(run("string(attribute xml:id {'\tp\r q'})"), "p q");
     assert_eq!(code_of("<a>{'x', attribute b {1}}</a>"), "err:XQTY0024");
     assert_eq!(code_of("<a b='1'>{attribute b {2}}</a>"), "err:XQDY0025");
     assert_eq!(code_of("<a p:b='1' q:b='2' xmlns:p='u' xmlns:q='u'/>"), "err:XQST0040");
@@ -73,6 +77,20 @@ fn computed_constructors() {
     assert_eq!(code_of("processing-instruction p { '?>' }"), "err:XQDY0026");
     assert_eq!(code_of("processing-instruction { '1a' } {}"), "err:XQDY0041");
     assert_eq!(code_of("document { attribute a {1} }"), "err:XPTY0004");
+}
+
+/// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR2, GR3] [XQuery
+/// §3.7.3.5] a computed processing instruction's name expression is, atomized,
+/// one value of `xs:NCName`, `xs:string` or `xdt:untypedAtomic`
+/// \[err:XPTY0004\], cast to `xs:NCName` \[err:XQDY0041\]. Regression: a
+/// number or two strings was err:XQDY0041.
+#[test]
+fn computed_pi_targets_are_typed() {
+    assert_eq!(run("processing-instruction { <x> p </x> } { 'q' }, processing-instruction { xs:NCName('r') } { 's' }"), "<?p q?><?r s?>");
+    assert_eq!(code_of("processing-instruction { 1 } { 'q' }"), "err:XPTY0004");
+    assert_eq!(code_of("processing-instruction { 'a', 'b' } { 'q' }"), "err:XPTY0004");
+    assert_eq!(code_of("processing-instruction { () } { 'q' }"), "err:XPTY0004");
+    assert_eq!(code_of("processing-instruction { 'a b' } { 'q' }"), "err:XQDY0041");
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR2] [XQuery §3.7.1.3,

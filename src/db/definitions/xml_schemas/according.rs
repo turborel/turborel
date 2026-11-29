@@ -95,7 +95,7 @@ impl State {
         may_use(&*self.catalog, &name, who)?;
         let not_read = || SqlError::new(Code::Api, format!("[DESIGN] registered XML Schema {name} is not read"));
         let (target_namespace, read) = if let Some(p) = permanent(&name) {
-            (p.target_namespace.to_owned(), components(p.target_namespace).ok_or_else(not_read)?)
+            (p.target_namespace.to_owned(), components(p.target_namespace)?.ok_or_else(not_read)?)
         } else {
             let desc = self.catalog.xml_schema(&name).ok_or_else(|| missing(&name))?;
             (desc.target_namespace.clone(), desc.schema.clone().ok_or_else(not_read)?)

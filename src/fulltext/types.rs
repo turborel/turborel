@@ -1,9 +1,9 @@
 //! The public types and routines of full text [ISO/IEC 13249-2:2002 (CD,
-//! SC32 N0640) §4.6.1, §12.1]: FullText (`types/fulltext.rs`) and
-//! FT_Pattern (`types/ft_pattern.rs`), types beyond SQL's own through its
-//! one type contract (RULES.md D53); the FullText methods and
-//! FullText_to_Character (`types/routines.rs`); and Contains and Rank
-//! (`types/search.rs`). The routines are scalar functions called as
+//! SC32 N0640) §4.6.1, §12.1]. The types are FullText
+//! (`types/fulltext.rs`) and FT_Pattern (`types/ft_pattern.rs`), types
+//! beyond SQL's own through its one type contract (RULES.md D53). The
+//! routines are the FullText methods and FullText_to_Character
+//! (`types/routines.rs`), and Contains and Rank (`types/search.rs`). The routines are scalar functions called as
 //! `f(SELF, ...)`. All are built in, as the full-text index method is
 //! (RULES.md D87), so a database knows them without registration.
 //!
@@ -25,7 +25,7 @@ pub use fulltext::{FULLTEXT_TYPE, FullTextType, full_text};
 pub use routines::{FULLTEXT_TO_CHARACTER, FullTextRoutine, LANGUAGE, ROUTINES};
 pub use search::{Contains, Rank};
 
-/// The text of a pattern: a character string's, or an FT_Pattern value's.
+/// The text of a pattern, a character string's or an FT_Pattern value's.
 pub(crate) fn pattern_of(v: &Value) -> Option<&str> {
     if let Value::Char(text) = v { Some(text.as_str()) } else { ft_pattern::pattern_text(v) }
 }
@@ -42,20 +42,20 @@ use crate::value::{Binary, DataType, MAX_CHARACTER_LENGTH, SqlType, Value};
 // DR1]
 // ---------------------------------------------------------------------------
 
-/// FT_MaxTextLength [§5.1.1 DR2], implementation-defined: the longest
-/// character string, in characters, as the value is kept inline.
+/// FT_MaxTextLength [§5.1.1 DR2], implementation-defined. It is the
+/// longest character string, in characters, as the value is kept inline.
 pub const FT_MAX_TEXT_LENGTH: u32 = MAX_CHARACTER_LENGTH;
 
-/// FT_MaxPatternLength [§5.3.1 DR1], implementation-dependent: the longest
-/// character string, in characters, so every CHARACTER VARYING a
+/// FT_MaxPatternLength [§5.3.1 DR1], implementation-dependent. It is the
+/// longest character string, in characters, so every CHARACTER VARYING a
 /// Contains(CHARACTER VARYING) is given casts to FT_Pattern [§5.1.2].
 pub const FT_MAX_PATTERN_LENGTH: u32 = MAX_CHARACTER_LENGTH;
 
-/// FT_MaxLanguageLength [§5.1.1 DR4], implementation-defined: a
+/// FT_MaxLanguageLength [§5.1.1 DR4], implementation-defined. A
 /// language's name, as LANGUAGE gives it, is at most this long.
 pub const FT_MAX_LANGUAGE_LENGTH: u32 = 32;
 
-/// FT_DefaultLanguage [§5.1.1 DR5], implementation-defined: ENGLISH.
+/// FT_DefaultLanguage [§5.1.1 DR5], implementation-defined. It is ENGLISH.
 pub const FT_DEFAULT_LANGUAGE: Language = Language::English;
 
 /// The full-text types, built in as the full-text index is (RULES.md D87):
@@ -64,8 +64,8 @@ pub fn types() -> [&'static &'static dyn SqlType; 2] {
     [fulltext::kind(), ft_pattern::kind()]
 }
 
-/// The functions of full text, built in: the FullText routines, those
-/// that tokenize, Contains and Rank.
+/// The functions of full text, built in. They are the FullText routines,
+/// those that tokenize, Contains and Rank.
 pub fn functions() -> Vec<Arc<dyn ScalarFunction>> {
     let mut out: Vec<Arc<dyn ScalarFunction>> =
         Vec::with_capacity(ROUTINES.len().saturating_add(SEARCHES).saturating_add(tokenizing::TOKENIZING.len()));
@@ -104,7 +104,7 @@ fn mismatch(v: &Value, name: &str) -> SqlError {
     SqlError::new(Code::Api, format!("[DESIGN] {v} is not a {name} value"))
 }
 
-/// The error of `text`, longer than `most` characters [ISO/IEC 9075:1992
+/// The error of a `what` longer than `most` characters [ISO/IEC 9075:1992
 /// §6.10 GR5c ii].
 fn too_long(what: &str, most: u32) -> SqlError {
     SqlError::new(Code::Data, format!("[ISO/IEC 9075:1992 §6.10 GR5c ii] a {what} is longer than {most} characters"))
@@ -117,8 +117,8 @@ fn fits(text: &str, most: u32) -> bool {
     text.len() <= most || text.chars().count() <= most
 }
 
-/// The key of `bytes`: compared as unsigned bytes, as `bytes` compare,
-/// and no other's prefix.
+/// The key of `bytes`. Keys compare as unsigned bytes, as `bytes` compare,
+/// and none is another's prefix.
 fn put_key(bytes: &[u8], out: &mut Vec<u8>) {
     Binary::of(bytes).put_key(out);
 }

@@ -15,15 +15,14 @@ fn constants_and_negation() {
     assert_eq!(text(call("not", &[empty()])), "true");
 }
 
-/// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR3] [XQueryFO §9.2.1 to
-/// §9.2.3] the operators on booleans, false less than true; an operand
+/// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR3] [XQueryFO §9.2.1,
+/// §9.2.2] the operators on booleans, false less than true; an operand
 /// of another type err:XPTY0004.
 #[test]
 fn boolean_operators() {
     let (t, f) = (Atomic::new(AtomicType::Boolean, "true"), Atomic::new(AtomicType::Boolean, "false"));
     assert!(boolean_equal(&t, &t).unwrap() && !boolean_equal(&t, &f).unwrap());
     assert!(boolean_less_than(&f, &t).unwrap() && !boolean_less_than(&t, &f).unwrap() && !boolean_less_than(&t, &t).unwrap());
-    assert!(boolean_greater_than(&t, &f).unwrap() && !boolean_greater_than(&f, &t).unwrap());
     assert!(boolean_equal(&Atomic::new(AtomicType::UntypedAtomic, "1"), &t).unwrap());
     assert!(boolean_equal(&Atomic::new(AtomicType::Integer, "1"), &t).is_err());
 }

@@ -65,8 +65,9 @@ fn processing_instructions_6_17() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §10.14 GR2, §6.12 GR1 to GR4]
-/// the concatenation of XML values: every item of each in order, the null
-/// values skipped; the null value if every one is, or there is none.
+/// the concatenation of XML values is every item of each in order, the
+/// null values skipped. It is the null value if every one is, or if there
+/// is none.
 #[test]
 fn concatenation_10_14() {
     let a = Sequence::document(parse("<a/>", Syntax::Content, Whitespace::Preserve).unwrap());

@@ -1,6 +1,5 @@
-//! Tests of the document type declaration: entities, attribute lists,
-//! element types, notations, parameter entities and conditional
-//! sections.
+//! Tests of the document type declaration, its entities, attribute lists,
+//! element types, notations, parameter entities and conditional sections.
 
 use super::super::tests::{bad, content, doc};
 use super::super::{Syntax, Whitespace};
@@ -81,9 +80,9 @@ fn attribute_lists() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §10.16 GR2] [XML §3.2 \[45\],
-/// \[46\], §3.2.1 \[47\] to \[50\], §3.2.2 \[51\], §4.7 \[82\],
-/// \[83\]] element type declarations and notation
-/// declarations are read and checked by their grammar.
+/// \[46\], §3.2.1 \[47\] to \[50\], §3.2.2 \[51\], §4.7 \[82\], \[83\]]
+/// element type declarations and notation declarations are read and
+/// checked by their grammar.
 #[test]
 fn element_and_notation_declarations() {
     let good = "<!DOCTYPE a [<!ELEMENT a (b|(c,d+)*)?><!ELEMENT b EMPTY><!ELEMENT c ANY><!ELEMENT d (#PCDATA|b)*><!ELEMENT e (#PCDATA)><!ELEMENT f ( #PCDATA )*><!ELEMENT g (h)><!NOTATION n PUBLIC 'p'><!NOTATION m PUBLIC 'p' 's'><!NOTATION o SYSTEM 's'>]><a/>";

@@ -1,6 +1,6 @@
-//! An assessment run: the validation root and its children walked in
-//! document order on a stack of the elements open, the tree of the
-//! post-schema-validation infoset built as they are [XQueryDM §3.3].
+//! An assessment run. The validation root and its children are walked in
+//! document order on a stack of the elements open, and the tree of the
+//! post-schema-validation infoset is built as they are [XQueryDM §3.3].
 
 use super::super::automaton::{Automaton, StateId};
 use super::super::component::{ElementId, Schema, ValueConstraint};
@@ -15,7 +15,7 @@ use crate::xml::{Builder, Kind, Node, NodeId, Tree};
 pub(super) enum Assess {
     /// By a context-determined declaration.
     Decl(ElementId),
-    /// mustFind: by its top-level declaration, or its `xsi:type`, one of
+    /// mustFind, by its top-level declaration or its `xsi:type`, one of
     /// which it must have [Schema1 §3.10.4 clause 2].
     Strict,
     /// By its top-level declaration or `xsi:type` if it has one, else laxly
@@ -32,21 +32,19 @@ pub(super) enum Assess {
 pub(super) enum Content<'s> {
     /// A content model's automaton, and its state.
     Model(&'s Automaton, StateId),
-    /// An all group: its element declarations, each with its {min occurs},
+    /// An all group, its element declarations, each with its {min occurs},
     /// whether the group may be absent, and which have come.
     All(&'s [(ElementId, u64)], bool, Vec<bool>),
-    /// Empty content: no element and no character child [Schema1 §3.4.4
-    /// clause 2.1].
+    /// Empty content, of no element and no character child [Schema1 §3.4.4
+    /// clause 2.1]. A nilled element's content is empty too, its children
+    /// refused before [Schema1 §3.3.4 cvc-elt.3.2.1].
     Empty,
-    /// A nilled element: no element and no character child [Schema1
-    /// §3.3.4 cvc-elt.3.2.1].
-    Nil,
-    /// The ur-type's content, laxly assessed or skipped: any element and
-    /// text [Schema1 §3.4.7].
+    /// The ur-type's content, laxly assessed or skipped, of any element
+    /// and text [Schema1 §3.4.7].
     Any(Assess),
 }
 
-/// An element open: the next of its children to read, what they are
+/// An element open, with the next of its children to read, what they are
 /// checked against, whether text may be among them, and what its value
 /// constraint asks of it.
 #[derive(Debug)]
@@ -55,8 +53,8 @@ pub(super) struct Frame<'s> {
     pub next: Option<NodeId>,
     /// What its children are checked against.
     pub content: Content<'s>,
-    /// Whether its content is mixed: text other than white space may be
-    /// among its children.
+    /// Whether its content is mixed, so text other than white space may
+    /// be among its children.
     pub mixed: bool,
     /// Its declaration's value constraint, of a mixed element [Schema1
     /// §3.3.4 cvc-elt.5].
@@ -79,11 +77,13 @@ pub(super) struct Run<'s> {
     pub out: Builder,
     /// The IDs and IDREFs met [Schema1 §3.15.5].
     pub ids: Ids,
-    /// Whether the ID/IDREF table and identity constraints are checked:
-    /// not of an element node [XQuery §3.13].
+    /// Whether the ID/IDREF table and identity constraints are checked.
+    /// They are not of an element node [XQuery §3.13].
     pub whole: bool,
     /// Each element made, by its place in the tree made, and the
-    /// declaration that validated it.
+    /// declaration that validated it. They are pushed as the elements
+    /// start, so in document order, sorted by place, as the identity
+    /// constraints' binary searches rely on (`assess/identity.rs`).
     pub decls: Vec<(NodeId, ElementId)>,
     /// The declaration validating the element about to be made.
     pub decls_pending: Option<ElementId>,

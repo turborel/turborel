@@ -1,8 +1,8 @@
 //! The names of constructed nodes [XQuery §3.7.3.1, §3.7.3.2] and the
-//! namespace bindings they need [XQuery §3.7.4]: a name expression's value
-//! resolved to an expanded QName, and each name of a constructed element
-//! and its attributes given a binding in its scope, a prefix bound to
-//! another URI on the element made anew.
+//! namespace bindings they need [XQuery §3.7.4]. A name expression's value
+//! is resolved to an expanded QName. Each name of a constructed element and
+//! its attributes is given a binding in its scope, and a prefix bound to
+//! another URI on the element is made anew.
 
 use super::super::super::error::{ErrorCode, error};
 use super::super::super::plan::StaticNames;
@@ -11,8 +11,8 @@ use super::super::sequence::atomize;
 use crate::error::Result;
 use crate::xml::{AtomicType, Binding, QName, Version, XML_PREFIX, is_space, qname_parts};
 
-/// \[DESIGN\] Implementation-dependent [XQuery §3.7.4]: what a prefix made
-/// for a name is, this then a number.
+/// \[DESIGN\] Implementation-dependent [XQuery §3.7.4]. A prefix made for a
+/// name is this, then a number.
 const MADE_PREFIX: &str = "ns";
 
 /// The URI `prefix`, none for the default namespace, is bound to by
@@ -38,12 +38,12 @@ fn made_prefix(scope: &[Binding], declared: &[Binding], like: Option<&str>) -> B
 }
 
 /// `name`, of an element if not `attribute`, given a binding in the scope
-/// of the element made [XQuery §3.7.4]: of the bindings `scope` it is in,
-/// and those it declares, `declared`, to which a binding it needs is
-/// added: its prefix's, or the default namespace's of an element; an
-/// element in no namespace undeclaring a default namespace in scope; its
-/// prefix made anew if the element binds it to another URI, or if it is an
-/// attribute's in a namespace with none.
+/// of the element made [XQuery §3.7.4]. The scope is the bindings `scope`
+/// it is in and those it declares, `declared`. A binding it needs is added
+/// to `declared`, its prefix's, or the default namespace's of an element.
+/// An element in no namespace undeclares a default namespace in scope. Its
+/// prefix is made anew if the element binds it to another URI, or if it is
+/// an attribute's in a namespace with none.
 pub(super) fn bind(scope: &[Binding], declared: &mut Vec<Binding>, name: &mut QName, attribute: bool) {
     let Some(uri) = name.uri.clone().filter(|u| !u.is_empty()) else {
         name.prefix = None;
@@ -69,11 +69,11 @@ pub(super) fn bind(scope: &[Binding], declared: &mut Vec<Binding>, name: &mut QN
 }
 
 /// The expanded QName a name expression's value gives [XQuery §3.7.3.1,
-/// §3.7.3.2]: one atomic value \[err:XPTY0004\]; an `xs:QName` itself; a
-/// string or untyped value that is a lexical QName \[err:XQDY0074\], its
-/// prefix bound by `names`,
-/// unprefixed in the default element/type namespace of an element,
-/// none of an attribute.
+/// §3.7.3.2]. The value is one atomic value \[err:XPTY0004\]. An `xs:QName`
+/// is itself. A string or untyped value is a lexical QName
+/// \[err:XQDY0074\], its prefix bound by `names`. Unprefixed it is in the
+/// default element/type namespace of an element, and in none of an
+/// attribute.
 pub(super) fn computed(value: &Seq, names: &StaticNames) -> Result<QName> {
     let atomized = atomize(value)?;
     let [name] = atomized.as_slice() else {

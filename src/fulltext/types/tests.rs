@@ -1,6 +1,6 @@
 //! Unit tests of FullText, FT_Pattern and their routines (RULES.md
-//! R-TEST-1): payloads, order, keys and casts; the routines' nulls and
-//! errors.
+//! R-TEST-1). They cover payloads, order, keys and casts, and the
+//! routines' nulls and errors.
 
 use std::cmp::Ordering;
 
@@ -57,12 +57,12 @@ fn fulltext_values_order_and_round_trip() {
 }
 
 /// Verifies: [DESIGN] a stored FullText payload is refused unless it is
-/// one `encode` writes: an unknown version, a language spelled otherwise
-/// or unknown, text not in UTF-8.
+/// one `encode` writes. The cases are an unknown version, a language
+/// spelled otherwise or unknown, and text not in UTF-8.
 #[test]
 fn noncanonical_payloads_are_refused() {
     let t = FullTextType::data_type();
-    let good = crate::fulltext::value::encode(Language::English, "x");
+    let good = crate::fulltext::value::encode(Language::English, "x").unwrap();
     assert!(FULLTEXT_TYPE.decode_record(&good, &t).is_some());
     let mut lower = good.clone();
     lower[2] = b'e';
@@ -105,10 +105,10 @@ fn fulltext_casts_from_and_to_text() {
     assert!(FULLTEXT_TYPE.comparable(&t) && !FULLTEXT_TYPE.comparable(&FtPatternType::data_type()));
 }
 
-/// Verifies: [ISO/IEC 13249-2:2002 §5.3.1] FT_Pattern: a character string
-/// is assigned and cast to one of at most FT_MaxPatternLength characters
-/// (22001 past it), whose text it shows; its payload is checked as read;
-/// it compares with its own values alone.
+/// Verifies: [ISO/IEC 13249-2:2002 §5.3.1] a character string of at most
+/// FT_MaxPatternLength characters is assigned and cast to an FT_Pattern
+/// (22001 past it), whose text it shows. Its payload is checked as read.
+/// It compares with its own values alone.
 #[test]
 fn ft_pattern_is_a_character_string() {
     let t = FtPatternType::data_type();
@@ -167,8 +167,9 @@ fn observers_give_language_and_text() {
 }
 
 /// Verifies: [ISO/IEC 13249-2:2002 §5.1.1, §5.1.9, §5.1.10] the routines'
-/// declarations: argument and result types, other arities and types
-/// refused with SQLCODE -103, each deterministic and no index predicate.
+/// declarations. They give argument and result types and refuse other
+/// arities and types with SQLCODE -103. Each is deterministic and no
+/// index predicate.
 #[test]
 fn routines_declare_their_types() {
     let ft = FullTextType::data_type();
@@ -194,7 +195,7 @@ fn routines_declare_their_types() {
 }
 
 /// Verifies: [DESIGN] a value of another extension kind is no FullText
-/// or FT_Pattern value: its record and key are refused (SQLCODE -910).
+/// or FT_Pattern value. Its record and key are refused (SQLCODE -910).
 #[test]
 fn other_kinds_are_refused() {
     let other = Value::Extension(ExtensionValue { kind: &FT_PATTERN_TYPE, bytes: Arc::from(&[1u8, b'a'][..]) });

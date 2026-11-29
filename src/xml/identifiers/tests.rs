@@ -3,8 +3,8 @@
 use super::*;
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §9.1 GR4e, GR4f] an identifier
-/// maps to an XML Name: a character no XML 1.1 name holds, or none begins
-/// with, escaped by its code, four hexits or six; any other as it is.
+/// maps to an XML Name. A character no XML 1.1 name holds, or none begins
+/// with, is escaped by its code, four hexits or six. Any other is as it is.
 #[test]
 fn identifiers_map_to_names_9_1() {
     let partial = |s: &str| name_of(s, Escape::Partial);
@@ -35,8 +35,8 @@ fn escape_variants_9_1() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §9.2] a multi-part name maps to
-/// one XML Name: each part fully escaped, its periods escaped, joined by
-/// periods.
+/// one XML Name. Each part is fully escaped, its periods are escaped, and
+/// the parts are joined by periods.
 #[test]
 fn multi_part_names_9_2() {
     assert_eq!(name_of_parts(&["S", "T.U", "a:b"]), "S.T_x002E_U.a_x003A_b");
@@ -45,30 +45,31 @@ fn multi_part_names_9_2() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §9.3 GR2] [DESIGN] an XML Name
-/// maps back to an identifier: each escape of four or six hexits, of
-/// either case, of an assigned character read as it; one of no assigned
-/// character, or not an escape, kept as written (implementation-defined
-/// GR2a ii, GR2b ii); each identifier read back as it was mapped.
+/// maps back to an identifier. Each escape of four or six hexits, of
+/// either case, of an assigned character is read as it. One of no
+/// assigned character, or text that is not an escape, is kept as written
+/// (implementation-defined, GR2a ii, GR2b ii). Each identifier is read
+/// back as it was mapped.
 #[test]
 fn names_map_back_to_identifiers_9_3() {
-    assert_eq!(identifier_of("a_x0020_b"), "a b");
-    assert_eq!(identifier_of("_x003a_a"), ":a");
-    assert_eq!(identifier_of("a_x0F0000_"), "a\u{F0000}");
-    assert_eq!(identifier_of("_x0378_"), "_x0378_", "unassigned");
-    assert_eq!(identifier_of("_xD800_"), "_xD800_", "a surrogate");
-    assert_eq!(identifier_of("_x00zz_ _x41 _x0041"), "_x00zz_ _x41 _x0041");
+    assert_eq!(identifier_of("a_x0020_b").unwrap(), "a b");
+    assert_eq!(identifier_of("_x003a_a").unwrap(), ":a");
+    assert_eq!(identifier_of("a_x0F0000_").unwrap(), "a\u{F0000}");
+    assert_eq!(identifier_of("_x0378_").unwrap(), "_x0378_", "unassigned");
+    assert_eq!(identifier_of("_xD800_").unwrap(), "_xD800_", "a surrogate");
+    assert_eq!(identifier_of("_x00zz_ _x41 _x0041").unwrap(), "_x00zz_ _x41 _x0041");
     for identifier in ["my column", ":x", "_x", "xml1", "1 2:3", "a.b", "é\u{1F600}", "_x0041_"] {
-        assert_eq!(identifier_of(&name_of(identifier, Escape::Full)), identifier, "{identifier}");
-        assert_eq!(identifier_of(&name_of(identifier, Escape::Partial)), identifier, "{identifier}");
+        assert_eq!(identifier_of(&name_of(identifier, Escape::Full)).unwrap(), identifier, "{identifier}");
+        assert_eq!(identifier_of(&name_of(identifier, Escape::Partial)).unwrap(), identifier, "{identifier}");
     }
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §9.3 GR5] [ISO/IEC 9075:1992
 /// §5.2] the identifier an XML Name maps to is the delimited identifier
-/// of it: in double quotes, each double quote it holds doubled.
+/// of it, in double quotes, each double quote it holds doubled.
 #[test]
 fn the_mapping_is_a_delimited_identifier_9_3() {
-    assert_eq!(delimited(&identifier_of("_x0020_a")), "\" a\"");
+    assert_eq!(delimited(&identifier_of("_x0020_a").unwrap()), "\" a\"");
     assert_eq!(delimited("say \"hi\""), "\"say \"\"hi\"\"\"");
     assert_eq!(delimited(""), "\"\"");
 }

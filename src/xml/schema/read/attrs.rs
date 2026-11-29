@@ -25,7 +25,7 @@ const METHODS: [(&str, Derivations); 5] = [
     ("union", Derivations::UNION),
 ];
 
-/// An element of a schema document: its tree and node.
+/// An element of a schema document, by its tree and node.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct At<'a> {
     /// The tree.
@@ -123,8 +123,8 @@ impl<'a> At<'a> {
         }
     }
 
-    /// Its minOccurs and maxOccurs [Schema1 §3.9.2]: 1 each if absent,
-    /// maxOccurs none if unbounded.
+    /// Its minOccurs and maxOccurs [Schema1 §3.9.2]. Each is 1 if absent,
+    /// and maxOccurs is none if unbounded.
     ///
     /// # Errors
     ///
@@ -155,10 +155,10 @@ impl<'a> At<'a> {
         derivation_set(&value, allowed).ok_or_else(|| self.bad(local, &value))
     }
 
-    /// Its attribute `local` as `derivations` reads it, but `#all` the
-    /// methods `all`, wider than those it may list: of a finalDefault, as
-    /// a simple type's {final} reads it, and of a simple type's final
-    /// [Schema1 §3.14.2].
+    /// Its attribute `local` as `derivations` reads it, but with `#all`
+    /// read as the methods `all`, wider than those it may list. This is how
+    /// a simple type's {final} reads a finalDefault and the type's own
+    /// final [Schema1 §3.14.2].
     ///
     /// # Errors
     ///

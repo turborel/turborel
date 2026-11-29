@@ -1,5 +1,5 @@
 //! \[DESIGN\] The matcher of a program with a back-reference, which no
-//! automaton matches: it tries each way in the order preferred, going back
+//! automaton matches. It tries each way in the order preferred, going back
 //! to the last fork on failing. Its time can grow exponentially with the
 //! string, so it stops past `MAX_STEPS` (RULES.md D61, D18).
 
@@ -9,12 +9,13 @@ use super::text::{Text, line_end, line_start, one};
 use super::unicode::Table;
 use crate::error::Result;
 
-/// [DESIGN] The most instructions a search with back-references follows,
-/// about a tenth of a second's work (CONFORMANCE.md).
+/// [DESIGN] The most instructions a search with back-references follows
+/// (CONFORMANCE.md).
 pub(super) const MAX_STEPS: u64 = 10_000_000;
 
-/// Work left: a way to try, or a slot to put back on going back.
-enum Job {
+/// Work left, a way to try or a slot to put back on going back. The
+/// matcher of short texts keeps the same (`regex/bounded.rs`).
+pub(super) enum Job {
     Try(usize, usize),
     Restore(usize, Option<usize>),
 }
@@ -110,7 +111,7 @@ impl<T: Text + ?Sized> Search<'_, T> {
     }
 
     /// Where `inst`, neither a fork, a jump nor the match, leaves the
-    /// search at `at`: none if it fails there.
+    /// search at `at`, none if it fails there.
     fn advance(&mut self, inst: &Inst, at: usize) -> Result<Option<usize>> {
         let held = |ok: bool| ok.then_some(at);
         Ok(match inst {
@@ -133,8 +134,8 @@ impl<T: Text + ?Sized> Search<'_, T> {
 
     /// [F&O 3.1 §5.6.1.4, §5.6.2] How many characters group `group`'s
     /// capture matches at `at`, each the same or, under the flag `i`, a
-    /// case variant: none if they do not; nothing captured matching the
-    /// empty string. The capture and what is at `at` are read a character
+    /// case variant. None if they do not. A group that captured nothing
+    /// matches the empty string. The capture and what is at `at` are read a character
     /// of each in turn, so neither is held whole, each by the positions
     /// of its own characters, as a case variant may take other octets
     /// than the character captured (RULES.md D1189). The count is of

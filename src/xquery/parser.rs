@@ -11,7 +11,7 @@
 //! `parser/direct.rs`, and sequence types and kind tests in
 //! `parser/types.rs`.
 //!
-//! \[DESIGN\] RULES.md R-CF-6: every recursion passes through an
+//! \[DESIGN\] RULES.md R-CF-6. Every recursion passes through an
 //! `ExprSingle` or a direct element constructor, each of which counts one
 //! level deeper, so the parser refuses a query nested past `MAX_NESTING`
 //! with SQLCODE -900 before its stack can overflow.
@@ -214,16 +214,16 @@ impl Parser {
         self.lexer.error(at, &format!("{found} is not what the grammar allows here: {rule}"))
     }
 
-    /// Goes on reading at `at` in another state: the tokens looked ahead
+    /// Goes on reading at `at` in another state. The tokens looked ahead
     /// to are dropped, as the lexer reads what follows `at` again.
     fn reread_from(&mut self, at: usize) {
         self.ahead.clear();
         self.lexer.seek(at);
     }
 
-    /// Runs `parse` one level deeper, refusing to past `MAX_NESTING`
-    /// (RULES.md R-CF-6). A failure deepens nothing, so the depth needs no
-    /// restoring on one.
+    /// Runs `parse` one level deeper, refusing to go past `MAX_NESTING`
+    /// (RULES.md R-CF-6). The depth is restored after `parse`, whether it
+    /// fails or not.
     fn nested<T>(&mut self, parse: impl FnOnce(&mut Self) -> Result<T>) -> Result<T> {
         if self.depth >= MAX_NESTING {
             let at = self.here();

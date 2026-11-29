@@ -1,7 +1,7 @@
-//! Paths compiled [XQuery §3.2]: a leading `/` the root of the context
-//! node's tree, each `//` a `descendant-or-self::node()` step [XQuery
-//! §3.2.4], each abbreviated step its axis, and each name test's QName
-//! expanded [XQuery §3.2.1.2].
+//! Paths compiled [XQuery §3.2]. A leading `/` is the root of the context
+//! node's tree, and each `//` a `descendant-or-self::node()` step [XQuery
+//! §3.2.4]. Each abbreviated step gets its axis, and each name test's QName
+//! is expanded [XQuery §3.2.1.2].
 
 use super::super::ast::{ForwardAxis, KindTest, NameTest, NodeTest, Path, ReverseAxis, Root, Separator, Step, StepExpr};
 use super::super::error::ErrorCode;
@@ -58,10 +58,10 @@ impl Analysis<'_> {
         }
     }
 
-    /// A node test resolved [XQuery §3.2.1.2]: a name test's prefix bound
-    /// \[err:XPST0008\], an unprefixed name of an axis whose principal node
-    /// kind is element in the default element/type namespace, else in
-    /// none.
+    /// A node test resolved [XQuery §3.2.1.2]. A name test's prefix must be
+    /// bound \[err:XPST0008\]. An unprefixed name of an axis whose principal
+    /// node kind is element is in the default element/type namespace, else
+    /// in none.
     fn node_test(&self, test: &NodeTest, principal: Kind) -> Result<StepTest> {
         let unprefixed = if principal == Kind::Element { Unprefixed::Element } else { Unprefixed::None };
         Ok(match test {

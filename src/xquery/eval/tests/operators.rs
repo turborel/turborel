@@ -1,8 +1,8 @@
 //! Tests of the operators past the common cases [XQuery §3.4, §3.5,
-//! §3.12] [XQuery Appendix B.2]: each kind of number and its errors, each
-//! combination of dates, times and durations the operator mapping has or
-//! lacks, the comparisons of each type, and the conversions of the type
-//! expressions.
+//! §3.12] [XQuery Appendix B.2]. They test each kind of number and its
+//! errors, each combination of dates, times and durations the operator
+//! mapping has or lacks, the comparisons of each type, and the conversions
+//! of the type expressions.
 
 use super::super::super::testing::{code_of, run};
 

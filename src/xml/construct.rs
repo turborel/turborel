@@ -2,9 +2,9 @@
 //! [XQuery §3.7.3.3], as XMLDOCUMENT evaluates it [ISO/IEC 9075-14:2006
 //! draft §6.13 GR8].
 //!
-//! \[DESIGN\] RULES.md D106: the content sequence is built as it is read,
-//! into a tree of its own (`Builder`), each node copied by the tree's
-//! links, so nothing recurses.
+//! \[DESIGN\] The content sequence is built as it is read, into a tree of
+//! its own (`Builder`). Each node is copied by the tree's links, so nothing
+//! recurses (RULES.md D106).
 
 use super::sequence::{Item, Sequence};
 use super::tree::{Builder, Copying, Kind};
@@ -25,11 +25,11 @@ fn attribute_in_content() -> SqlError {
 }
 
 /// The document node `document { $EXPR }` makes of `value`, the value of
-/// $EXPR [XQuery §3.7.3.3]: each run of adjacent atomic values a text
-/// node of their lexical forms a space apart, which casting each to
-/// `xs:string` gives [XQueryFO §17.1.2]; each node copied, a document node
-/// replaced by its children; adjacent text one text node, and no text node
-/// empty [XQuery §3.7.1.3] [XQueryDM §6.7.3].
+/// $EXPR [XQuery §3.7.3.3]. Each run of adjacent atomic values becomes a
+/// text node of their lexical forms a space apart, the forms casting each
+/// to `xs:string` gives [XQueryFO §17.1.2]. Each node is copied, and a
+/// document node is replaced by its children. Adjacent text becomes one
+/// text node, and no text node is empty [XQuery §3.7.1.3] [XQueryDM §6.7.3].
 ///
 /// # Errors
 ///
@@ -40,7 +40,7 @@ pub fn document(value: &Sequence) -> Result<Sequence> {
     document_as(value, Copying::PRESERVE)
 }
 
-/// As `document`, each node copied by `mode`: `Copying::UNVALIDATED` makes
+/// As `document`, each node copied by `mode`. `Copying::UNVALIDATED` makes
 /// an unvalidated document node, as XMLDOCUMENT of XML(CONTENT(UNTYPED))
 /// and CAST BY VALUE to an UNTYPED type do [ISO/IEC 9075-14:2006 draft
 /// §10.19, §6.13 GR9a, §6.5 GR1b i 3].

@@ -1,7 +1,8 @@
 //! An SQL/JSON path expression parsed [ISO/IEC 9075-2:2023 §9.46 F, SR3,
-//! SR5, SR6], by recursive descent over its tokens (`json/path/lex.rs`):
-//! the `<JSON path expression>`, its mode and its `<JSON path wff>`s.
-//! Predicates are parsed in `json/path/parse/predicate.rs`.
+//! SR5, SR6], by recursive descent over its tokens (`json/path/lex.rs`).
+//! Here are the `<JSON path expression>`, its mode and its `<JSON path
+//! wff>`s. Predicates are parsed in `json/path/parse/predicate.rs`, item
+//! methods in `json/path/parse/method.rs`.
 //!
 //! \[DESIGN\] Parentheses, filters, subscripts, signs and negations nest at
 //! most `MAX_PATH_NESTING` deep around what is read, so the parser's recursion
@@ -42,9 +43,9 @@ fn written(symbol: Symbol) -> String {
     format!("'{text}'")
 }
 
-/// `token` as an error shows what it found (RULES.md D24): a symbol as
-/// written, an identifier as it is, a string literal's value quoted, a
-/// number as its value; none, the text's end.
+/// `token` as an error shows what it found (RULES.md D24). A symbol is
+/// shown as written, an identifier as it is, a string literal's value
+/// quoted, and a number as its value. None is shown as the text's end.
 fn shown(token: Option<&Token>) -> String {
     match token {
         Some(Token::Symbol(symbol)) => written(*symbol),
@@ -55,8 +56,8 @@ fn shown(token: Option<&Token>) -> String {
     }
 }
 
-/// A node parsed, and its height: how many nodes are on the longest way
-/// down from it, itself counted.
+/// A node parsed, and its height. That is how many nodes are on the
+/// longest way down from it, itself counted.
 struct Built<T> {
     node: T,
     height: usize,
@@ -79,7 +80,7 @@ fn built<T>(node: T, below: usize) -> Result<Built<T>> {
 struct Parser<'a> {
     tokens: Vec<Lexeme>,
     at: usize,
-    /// How many characters the text has: where its end is.
+    /// How many characters the text has, which is where its end is.
     end: usize,
     /// How many `<JSON path predicate>`s hold what is read \[SR5\].
     predicates: usize,
@@ -91,9 +92,9 @@ struct Parser<'a> {
 }
 
 /// [§9.46 SR3] The `<JSON path expression>` that `text` is, by the
-/// lexical rules of §9.45, its `<JSON datetime template>`s to read
-/// character strings in the SQL-session `now` gives: its instant read only
-/// if one takes the current year or month [§9.51 GR5].
+/// lexical rules of §9.45. Its `<JSON datetime template>`s are to read
+/// character strings in the SQL-session `now` gives. The session's instant
+/// is read only if a template takes the current year or month [§9.51 GR5].
 ///
 /// # Errors
 ///
@@ -188,7 +189,7 @@ impl Parser<'_> {
         table.iter().find(|(symbol, _)| self.is(*symbol)).map(|(_, value)| *value)
     }
 
-    /// The error of a path that does not conform to the Format: at the
+    /// The error of a path that does not conform to the Format. At the
     /// token next, `expected` was to be.
     fn expected(&self, expected: &str) -> SqlError {
         syntax(self.here(), expected, &shown(self.peek()))
@@ -213,7 +214,7 @@ impl Parser<'_> {
         Err(self.expected("a <JSON path mode>, strict or lax"))
     }
 
-    /// `<JSON path wff>`, `depth` deep: a `<JSON additive expression>`.
+    /// `<JSON path wff>`, `depth` deep, which is a `<JSON additive expression>`.
     fn wff(&mut self, depth: usize) -> Result<Built<Expr>> {
         let first = self.multiplicative(depth)?;
         self.additive_rest(first, depth)
@@ -249,7 +250,7 @@ impl Parser<'_> {
         Ok(left)
     }
 
-    /// `<JSON unary expression>`: a sign binds less tightly than an
+    /// `<JSON unary expression>`. A sign binds less tightly than an
     /// accessor op, so it signs the whole `<JSON accessor expression>`.
     fn unary(&mut self, depth: usize) -> Result<Built<Expr>> {
         let Some(sign) = self.operator(&SIGNS) else { return self.accessor(depth) };
@@ -296,7 +297,7 @@ impl Parser<'_> {
     }
 
     /// The `<JSON path primary>` that the special symbol `symbol`, at
-    /// character `at` and read, begins: `@`, or a parenthesized wff.
+    /// character `at` and read, begins. It is `@` or a parenthesized wff.
     fn primary_symbol(&mut self, symbol: Symbol, depth: usize, at: usize) -> Result<Built<Expr>> {
         if symbol == Symbol::At {
             if self.predicates == 0 {
@@ -315,7 +316,7 @@ impl Parser<'_> {
     }
 
     /// The `<JSON path primary>` the identifier `name`, at character `at`
-    /// and read, is [§9.45 SR4]: a variable, a literal, or `last`.
+    /// and read, is [§9.45 SR4]. It is a variable, a literal, or `last`.
     fn variable(&self, name: &str, at: usize) -> Result<Built<Expr>> {
         if let Some(rest) = name.strip_prefix(DOLLAR) {
             let variable = if rest.is_empty() { Expr::Context } else { Expr::Variable(rest.to_owned()) };
@@ -354,7 +355,7 @@ impl Parser<'_> {
     }
 
     /// The `<JSON path key name>` or `<JSON method>` that the identifier
-    /// `name`, at character `at`, begins: a method if `(` follows it
+    /// `name`, at character `at`, begins. It is a method if `(` follows it
     /// [NOTE 483].
     fn key_or_method(&mut self, name: String, at: usize) -> Result<Accessor> {
         if name.starts_with(DOLLAR) {
@@ -367,7 +368,8 @@ impl Parser<'_> {
     }
 
     /// `<JSON array accessor>` or `<JSON wildcard array accessor>`, its
-    /// `[` read: the accessor, and the height of its tallest subscript.
+    /// `[` read. It gives the accessor and the height of its tallest
+    /// subscript.
     fn array_accessor(&mut self, depth: usize) -> Result<(Accessor, usize)> {
         if self.accept(Symbol::Asterisk) {
             self.expect(Symbol::RightBracket)?;
@@ -394,8 +396,8 @@ impl Parser<'_> {
         Ok((Accessor::Subscripts(list), height))
     }
 
-    /// `<JSON filter expression>`, its `?` read: the accessor, and the
-    /// height of its predicate.
+    /// `<JSON filter expression>`, its `?` read. It gives the accessor and
+    /// the height of its predicate.
     fn filter(&mut self, depth: usize) -> Result<(Accessor, usize)> {
         self.expect(Symbol::LeftParen)?;
         let inner = depth.saturating_add(1);

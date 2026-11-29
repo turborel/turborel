@@ -1,15 +1,15 @@
-//! Numbers and truth values [Schema2 §3.2.2 to §3.2.5, §3.3.13]: their
+//! Numbers and truth values [Schema2 §3.2.2 to §3.2.5, §3.3.13]. This is their
 //! lexical forms, the strings casting them to `xs:string` gives [XQueryFO
 //! §17.1.2], and casts among them [XQueryFO §17.1.3, §17.1.6].
 //!
-//! \[DESIGN\] RULES.md D106: an `xs:decimal` or `xs:integer` is kept as its
-//! digits, so it has no limit; an `xs:float` as the `f64` its single
-//! precision value widens to.
+//! \[DESIGN\] An `xs:decimal` or `xs:integer` is kept as its digits, so it
+//! has no limit (RULES.md D106). An `xs:float` is kept as the `f64` its
+//! single precision value widens to.
 
 use std::num::FpCategory;
 
 use super::types::Primitive;
-use super::{Atomic, xquery_error};
+use super::{Atomic, Exact, xquery_error};
 use crate::error::Result;
 
 /// [XQueryFO §17.1.2] The least magnitude a float or double is written
@@ -32,8 +32,8 @@ fn digits(s: &str) -> bool {
 }
 
 /// The sign and the digits before and after the period of `text`, if it
-/// is a lexical form of `xs:decimal`: a sign perhaps, then digits with a
-/// period perhaps among them, one digit at least [Schema2 §3.2.3.1].
+/// is a lexical form of `xs:decimal`. That is a sign perhaps, then digits
+/// with a period perhaps among them, one digit at least [Schema2 §3.2.3.1].
 pub(super) fn parts(text: &str) -> Option<(bool, &str, &str)> {
     let (negative, body) = match text.strip_prefix('-') {
         Some(rest) => (true, rest),
@@ -45,9 +45,9 @@ pub(super) fn parts(text: &str) -> Option<(bool, &str, &str)> {
 }
 
 /// The string of the decimal of the sign `negative` and the digits
-/// `whole` and `fraction` [XQueryFO §17.1.2]: of an integer its digits,
-/// else its canonical form [Schema2 §3.2.3.2], no zero leading or
-/// trailing; never negative zero.
+/// `whole` and `fraction` [XQueryFO §17.1.2]. An integer is its digits,
+/// and any other decimal its canonical form [Schema2 §3.2.3.2], with no
+/// zero leading or trailing. It is never negative zero.
 fn decimal_text(negative: bool, whole: &str, fraction: &str) -> String {
     let whole = whole.trim_start_matches('0');
     let whole = if whole.is_empty() { "0" } else { whole };
@@ -63,15 +63,15 @@ pub fn decimal(text: &str) -> Option<String> {
 }
 
 /// The string of the `xs:integer` of `text`, if it is a lexical form of
-/// one: a sign perhaps, then digits [Schema2 §3.3.13.1, §3.3.13.2].
+/// one, a sign perhaps, then digits [Schema2 §3.3.13.1, §3.3.13.2].
 pub fn integer(text: &str) -> Option<String> {
     let (negative, whole, _) = parts(text).filter(|_| !text.contains('.'))?;
     Some(decimal_text(negative, whole, ""))
 }
 
-/// The `xs:double` of `text`, if it is a lexical form of one: a decimal's,
-/// then E or e and an integer's perhaps, or a special value's [Schema2
-/// §3.2.5.1].
+/// The `xs:double` of `text`, if it is a lexical form of one. That is a
+/// decimal's, then E or e and an integer's perhaps, or a special value's
+/// [Schema2 §3.2.5.1].
 pub fn double(text: &str) -> Option<f64> {
     if let Some((_, x)) = SPECIAL.iter().find(|(literal, _)| *literal == text) {
         return Some(*x);
@@ -98,9 +98,10 @@ fn single(text: &str) -> Option<f64> {
 }
 
 /// The string of the float, if `single`, or double `x` [XQueryFO
-/// §17.1.2]: NaN, INF, -INF, 0 or -0; a decimal's from a millionth to
-/// below a million; else the canonical form [Schema2 §3.2.4.2, §3.2.5.2],
-/// its mantissa the fewest digits that read back as `x`.
+/// §17.1.2]. It is NaN, INF, -INF, 0 or -0 of those values, and a
+/// decimal's from a millionth to below a million. Else it is the canonical
+/// form [Schema2 §3.2.4.2, §3.2.5.2], its mantissa the fewest digits that
+/// read back as `x`.
 pub fn real_text(x: f64, single: bool) -> String {
     match x.classify() {
         FpCategory::Nan => return "NaN".to_owned(),
@@ -128,9 +129,9 @@ fn exponent_form(x: f64, single: bool) -> String {
 }
 
 /// The canonical representation of the float, if `single`, or double `x`
-/// [Schema2 §3.2.4.2, §3.2.5.2]: NaN, INF or -INF; else a mantissa of one
-/// digit before its period and one after it at least, E, and an exponent,
-/// 0.0E0 or -0.0E0 of a zero.
+/// [Schema2 §3.2.4.2, §3.2.5.2]. It is NaN, INF or -INF of those values.
+/// Else it is a mantissa of one digit before its period and one after it
+/// at least, E, and an exponent, which is 0.0E0 or -0.0E0 of a zero.
 pub fn real_canonical(x: f64, single: bool) -> String {
     match x.classify() {
         FpCategory::Nan | FpCategory::Infinite => real_text(x, single),
@@ -158,7 +159,7 @@ pub fn boolean_text(b: bool) -> String {
 
 /// A number or truth value, as a cast among them reads it.
 enum Number {
-    /// An `xs:decimal` or `xs:integer`: its string.
+    /// An `xs:decimal` or `xs:integer`, as its string.
     Exact(Box<str>),
     /// An `xs:float` or `xs:double`.
     Real(f64),
@@ -201,18 +202,20 @@ fn not_finite(x: f64) -> crate::error::SqlError {
     xquery_error(&format!("{} has no value of a decimal", real_text(x, false)), "[XQueryFO §17.1.3.3] err:FOCA0002")
 }
 
-/// The truth value of `n` [XQueryFO §17.1.6]: false of zero and NaN.
+/// The truth value of `n` [XQueryFO §17.1.6], false of zero and NaN.
 fn truth(n: &Number) -> bool {
     match n {
-        Number::Exact(t) => &**t != "0",
+        // Any lexical form of zero, not the canonical one alone, as an
+        // `Atomic` may be made of any.
+        Number::Exact(t) => Exact::parse(t).is_none_or(|e| !e.is_zero()),
         Number::Real(x) => !matches!(x.classify(), FpCategory::Zero | FpCategory::Nan),
         Number::Truth(b) => *b,
     }
 }
 
-/// The string of `n` cast as an `xs:decimal` [XQueryFO §17.1.3.3]: of a
-/// float or double, the shortest decimal that reads back as it; of a truth
-/// value, 1 or 0.
+/// The string of `n` cast as an `xs:decimal` [XQueryFO §17.1.3.3]. A float
+/// or double is the shortest decimal that reads back as it, and a truth
+/// value is 1 or 0.
 fn exact(n: Number) -> Result<String> {
     match n {
         Number::Exact(t) => Ok(t.into_string()),
@@ -228,8 +231,9 @@ fn exact(n: Number) -> Result<String> {
 }
 
 /// `n` as a double, or a float if `single` [XQueryFO §17.1.3.1,
-/// §17.1.3.2]: of a decimal, the number its string writes; of a float or
-/// double, as a float its mantissa truncated; of a truth value, 1 or 0.
+/// §17.1.3.2]. A decimal is the number its string writes. A float or
+/// double cast as a float has its mantissa truncated. A truth value is 1
+/// or 0.
 fn real(n: &Number, single_precision: bool) -> f64 {
     let written = match n {
         Number::Exact(t) => t.to_string(),
@@ -248,8 +252,9 @@ fn real(n: &Number, single_precision: bool) -> f64 {
 const FRACTION_BITS: u32 = 52;
 /// The bits of a double's biased exponent, after its fraction.
 const EXPONENT_MASK: u64 = 0x7FF;
-/// The exponent of a double's least subnormal, 2^-1074, and what its
-/// biased exponent less one is to an exponent of an integer mantissa.
+/// The exponent of a double's least subnormal, 2^-1074. Added to a normal
+/// double's biased exponent less one, it gives the exponent of its
+/// integer mantissa.
 const DOUBLE_LEAST_EXPONENT: i64 = -1074;
 /// [XQueryFO §17.1.3.1] A float's mantissa is below 2^24.
 const FLOAT_MANTISSA_BITS: u32 = 24;
@@ -260,11 +265,12 @@ const FLOAT_LEAST_EXPONENT: i32 = -149;
 /// The radix of a mantissa's exponent.
 const TWO: f64 = 2.0;
 
-/// [XQueryFO §17.1.3.1] The float a double `x` casts to: `x` as m × 2^e,
-/// m halved, its bits truncated on the right, until it is below 2^24, e
-/// raised as often; an infinity past 2^104; below 2^-149 its bits
-/// truncated further, so a float's subnormals are reached and a value below
-/// them is a zero, of `x`'s sign. NaN, infinities and zeros are themselves.
+/// [XQueryFO §17.1.3.1] The float a double `x` casts to. Write `x` as
+/// m × 2^e. Halve m, truncating its bits on the right, until it is below
+/// 2^24, and raise e as often. Past 2^104 the result is an infinity. Below
+/// 2^-149 the bits are truncated further, so a float's subnormals are
+/// reached, and a value below them is a zero. Each result has `x`'s sign.
+/// NaN, infinities and zeros are themselves.
 fn truncated_single(x: f64) -> f64 {
     if !x.is_finite() || x.classify() == FpCategory::Zero {
         return x;
@@ -287,8 +293,8 @@ fn truncated_single(x: f64) -> f64 {
         return sign * f64::INFINITY;
     }
     if exponent < FLOAT_LEAST_EXPONENT {
-        // A float below 2^-126 is a subnormal, m × 2^-149 of m below 2^23:
-        // the same truncation of m's bits makes it one, or a zero below.
+        // A float below 2^-126 is a subnormal, m × 2^-149 of m below 2^23.
+        // The same truncation of m's bits makes it one, or a zero below.
         let excess = u32::try_from(FLOAT_LEAST_EXPONENT.saturating_sub(exponent)).unwrap_or(u32::MAX);
         mantissa = mantissa.checked_shr(excess).unwrap_or(0);
         return sign * f64::from(u32::try_from(mantissa).unwrap_or(0)) * TWO.powi(FLOAT_LEAST_EXPONENT);

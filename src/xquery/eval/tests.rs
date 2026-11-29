@@ -1,6 +1,7 @@
-//! Tests of the evaluation of queries [XQuery §3]: primary expressions,
-//! sequences, arithmetic, comparisons and logic here; paths, FLWOR
-//! expressions, types and constructors in the modules below.
+//! Tests of the evaluation of queries [XQuery §3]. Primary expressions,
+//! sequences, arithmetic, comparisons and logic are tested here. Paths,
+//! FLWOR expressions, types and constructors are tested in the modules
+//! below.
 
 mod constructors;
 mod depth;
@@ -27,7 +28,7 @@ fn literals_and_sequences() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR2] [XQuery §3.4]
 /// [XQueryFO §6.2] arithmetic promotes its operands to their common type
-/// [XQuery Appendix B]: integers stay integers, `div` of integers is a
+/// [XQuery Appendix B]. Integers stay integers, `div` of integers is a
 /// decimal, `idiv` truncates, `mod` takes the dividend's sign; an untyped
 /// operand is cast to xs:double; an empty operand gives the empty
 /// sequence.
@@ -66,7 +67,7 @@ fn arithmetic_errors() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR2] [XQuery §3.4]
 /// [XQueryFO §10.6, §10.8] dates and durations add and subtract by the
-/// operator mapping: a month added pins the day to the month's last;
+/// operator mapping. A month added pins the day to the month's last;
 /// dates subtract to a dayTimeDuration; durations multiply and divide.
 #[test]
 fn arithmetic_of_dates_and_durations() {
@@ -112,8 +113,8 @@ fn general_and_node_comparisons() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR2] [XQuery §3.6, §3.10,
-/// §2.4.3] `and`, `or`, `if` and fn:not by the effective boolean value:
-/// of a node first true, of a string whether it is empty, of a number
+/// §2.4.3] `and`, `or`, `if` and fn:not by the effective boolean value. It
+/// is true of a node first, of a string whether it is empty, of a number
 /// whether it is neither zero nor NaN; of two atomic values
 /// err:FORG0006.
 #[test]
@@ -223,7 +224,7 @@ fn core_functions() {
     assert_eq!(code_of("fn:count(1, 2)"), "err:XPST0017");
 }
 
-/// Verifies: [DESIGN] RULES.md D44, D106: an evaluation looks whether its
+/// Verifies: [DESIGN] RULES.md D44, D106 an evaluation looks whether its
 /// statement was cancelled as each tuple of a FLWOR expression is made,
 /// and fails with the cancellation's error.
 #[test]

@@ -1,10 +1,11 @@
 //! The structure the Schema for Schemas gives the elements of a schema
-//! document [Schema1 §5.1, Appendix A]: the attributes of no namespace
-//! each may have, and the order its children of the XML Schema namespace
-//! come in, as each XML Representation Summary of [Schema1 §3] shows them.
+//! document [Schema1 §5.1, Appendix A]. It is the attributes of no
+//! namespace each may have, and the order its children of the XML Schema
+//! namespace come in, as each XML Representation Summary of [Schema1 §3]
+//! shows them.
 //!
 //! \[DESIGN\] A schema document is checked against this table, not
-//! validated against the Schema for Schemas itself: each element's
+//! validated against the Schema for Schemas itself. Each element's
 //! children are a sequence of stages, each a set of names that may occur
 //! once or any number of times. The contents of `<appinfo>` and
 //! `<documentation>`, which may be anything, are not checked. What a stage
@@ -15,9 +16,9 @@ use super::super::invalid;
 use super::attrs::At;
 use super::documents::Doc;
 use crate::error::Result;
-use crate::xml::{Kind, NodeId};
+use crate::xml::NodeId;
 
-/// A stage of an element's children: the names that may occur in it, and
+/// A stage of an element's children, the names that may occur in it and
 /// whether more than one may.
 #[derive(Debug, Clone, Copy)]
 struct Stage {
@@ -25,7 +26,7 @@ struct Stage {
     many: bool,
 }
 
-/// What an element may have: its attributes of no namespace, and the
+/// What an element may have, its attributes of no namespace and the
 /// stages of its children.
 #[derive(Debug, Clone, Copy)]
 struct Rule {
@@ -47,21 +48,9 @@ const fn many(names: &'static [&'static str]) -> Stage {
 const ANNOTATION: Stage = once(&["annotation"]);
 /// The attributes and attribute wildcard of a type or attribute group.
 const ATTRIBUTES: [Stage; 2] = [many(&["attribute", "attributeGroup"]), once(&["anyAttribute"])];
-/// The facets of a simple content restriction [Schema2 §4.3].
-const FACETS: Stage = many(&[
-    "minExclusive",
-    "minInclusive",
-    "maxExclusive",
-    "maxInclusive",
-    "totalDigits",
-    "fractionDigits",
-    "length",
-    "minLength",
-    "maxLength",
-    "enumeration",
-    "whiteSpace",
-    "pattern",
-]);
+/// The facets of a simple content restriction [Schema2 §4.3], those the
+/// reader of simple types reads.
+const FACETS: Stage = many(&super::simple::FACETS);
 /// The content model of complex content.
 const MODEL: Stage = once(&["group", "all", "choice", "sequence"]);
 /// The particles of a choice or sequence.
@@ -69,30 +58,35 @@ const PARTICLES: Stage = many(&["element", "group", "choice", "sequence", "any"]
 /// The children of `<annotation>` alone.
 const ANNOTATION_ONLY: &[Stage] = &[ANNOTATION];
 
-/// Stages of the children of an element of [Schema1 §3].
+/// [Schema1 §3.15.2] The stages of the children of `<schema>`.
 const STAGES_0: [Stage; 2] = [
     many(&["include", "import", "redefine", "annotation"]),
     many(&["simpleType", "complexType", "group", "attributeGroup", "element", "attribute", "notation", "annotation"]),
 ];
-/// Stages of the children of an element of [Schema1 §3].
+/// [Schema1 §4.2.2] The stages of the children of `<redefine>`.
 const STAGES_1: [Stage; 1] = [many(&["annotation", "simpleType", "complexType", "group", "attributeGroup"])];
-/// Stages of the children of an element of [Schema1 §3].
+/// [Schema1 §3.13.2] The stages of the children of `<annotation>`.
 const STAGES_2: [Stage; 1] = [many(&["appinfo", "documentation"])];
-/// Stages of the children of an element of [Schema1 §3].
+/// [Schema1 §3.3.2] The stages of the children of `<element>`.
 const STAGES_3: [Stage; 3] = [ANNOTATION, once(&["simpleType", "complexType"]), many(&["unique", "key", "keyref"])];
-/// Stages of the children of an element of [Schema1 §3].
+/// [Schema1 §3.2.2] [Schema2 §4.1.2.2] The stages of the children of
+/// `<attribute>` and of `<list>`.
 const STAGES_4: [Stage; 2] = [ANNOTATION, once(&["simpleType"])];
-/// Stages of the children of an element of [Schema1 §3].
+/// [Schema1 §3.4.2] The stages of the children of `<simpleContent>` and
+/// `<complexContent>`.
 const STAGES_5: [Stage; 2] = [ANNOTATION, once(&["restriction", "extension"])];
-/// Stages of the children of an element of [Schema1 §3].
+/// [Schema1 §3.4.2, §3.6.2] The stages of the children of a simple
+/// content `<extension>` and of a top-level `<attributeGroup>`.
 const STAGES_6: [Stage; 3] = [ANNOTATION, ATTRIBUTES[0], ATTRIBUTES[1]];
-/// Stages of the children of an element of [Schema1 §3].
+/// [Schema1 §3.4.2] The stages of the children of a complex content
+/// `<restriction>` or `<extension>`.
 const STAGES_7: [Stage; 4] = [ANNOTATION, MODEL, ATTRIBUTES[0], ATTRIBUTES[1]];
-/// Stages of the children of an element of [Schema1 §3].
+/// [Schema1 §3.7.2] The stages of the children of a top-level `<group>`.
 const STAGES_8: [Stage; 2] = [ANNOTATION, once(&["all", "choice", "sequence"])];
-/// Stages of the children of an element of [Schema1 §3].
+/// [Schema1 §3.8.2] The stages of the children of `<all>`.
 const STAGES_9: [Stage; 2] = [ANNOTATION, many(&["element"])];
-/// Stages of the children of an element of [Schema1 §3].
+/// [Schema1 §3.8.2] The stages of the children of `<choice>` and
+/// `<sequence>`.
 const STAGES_10: [Stage; 2] = [ANNOTATION, PARTICLES];
 
 /// [Schema1 §3.15.2] `<schema>`.
@@ -207,8 +201,7 @@ pub(super) fn check(doc: &Doc) -> Result<()> {
         }
         let children = at.children()?;
         stages(local, rule.stages, &children)?;
-        let next: Vec<(NodeId, &str)> = children.iter().map(|(c, _)| (c.node, local)).collect();
-        stack.extend(next.into_iter().filter(|&(c, _)| tree.kind(c) == Some(Kind::Element)));
+        stack.extend(children.iter().map(|(c, _)| (c.node, local)));
     }
     Ok(())
 }

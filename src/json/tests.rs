@@ -1,4 +1,4 @@
-//! Tests of the SQL/JSON data model: what an item is, and which are
+//! Tests of the SQL/JSON data model, what an item is and which are
 //! equivalent.
 
 use super::*;

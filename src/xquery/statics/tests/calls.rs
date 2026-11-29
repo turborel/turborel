@@ -12,11 +12,11 @@ fn each(cases: &[(&str, &str)]) {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 SR6] [XQueryFS §7.2.1 to
 /// §7.2.9] the rounding functions keep their argument's numeric type, of
-/// one number or none; fn:boolean of what has an effective boolean value;
-/// fn:collection and fn:doc of documents; fn:data and
-/// fn:distinct-values of atomic values; fn:unordered and fn:reverse their
-/// argument's type, of none the empty type; fn:error of none, so a
-/// branch of it adds nothing; fn:position and fn:last of a focus alone.
+/// one number or none. fn:boolean takes what has an effective boolean
+/// value. fn:collection and fn:doc give documents. fn:data and
+/// fn:distinct-values give atomic values. fn:unordered and fn:reverse keep
+/// their argument's type, and of none the empty type. fn:error is of none,
+/// so a branch of it adds nothing. fn:position and fn:last need a focus.
 #[test]
 fn rules_of_their_own_7_2_1_to_7_2_9() {
     each(&[
@@ -48,12 +48,13 @@ fn rules_of_their_own_7_2_1_to_7_2_9() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 SR6] [XQueryFS §7.2.10 to
-/// §7.2.16] fn:min, fn:max, fn:avg and fn:sum of values of one comparable
-/// or summable type, numbers promoted, durations and dates as well, of
-/// none optional, fn:sum's zero promoted; fn:remove, fn:subsequence and
-/// fn:insert-before of their arguments' item types; fn:zero-or-one,
-/// fn:one-or-more and fn:exactly-one of the occurrence each gives, of
-/// the empty type `none`, which arithmetic keeps.
+/// §7.2.16] fn:min, fn:max, fn:avg and fn:sum take values of one comparable
+/// or summable type. Numbers are promoted, and durations and dates work as
+/// well. Of none they are optional, and fn:sum's zero is promoted.
+/// fn:remove, fn:subsequence and fn:insert-before keep their arguments'
+/// item types. fn:zero-or-one, fn:one-or-more and fn:exactly-one give the
+/// occurrence each names. Of the empty type they give `none`, which
+/// arithmetic keeps.
 #[test]
 fn rules_of_their_own_7_2_10_to_7_2_16() {
     each(&[
@@ -91,10 +92,10 @@ fn rules_of_their_own_7_2_10_to_7_2_16() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 SR6] [XQueryFS §4.1.5,
 /// §8.5.1] [XQueryFO] a built-in function of no rule of its own is typed
-/// by its signature: its arguments' types promoted to its parameters',
-/// of as many values, its result the signature's, so a constructor
-/// function's optional value is no argument of one value; a variadic
-/// function takes its least number of arguments or more; one of no
+/// by its signature. Its arguments' types are promoted to its parameters',
+/// of as many values, and its result is the signature's. So a constructor
+/// function's optional value is no argument of one value. A variadic
+/// function takes its least number of arguments or more. A call of no
 /// signature of its arity is err:XPST0017.
 #[test]
 fn signatures_type_the_other_functions() {

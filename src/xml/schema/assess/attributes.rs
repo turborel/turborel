@@ -1,9 +1,9 @@
-//! The attributes of an element assessed [Schema1 §3.4.4 clauses 3 to 5]:
-//! each by the attribute use of its name, else by the type's attribute
-//! wildcard and its {process contents}; the required ones present; the
-//! defaults of those absent added [Schema1 §3.4.5]; and the four
-//! attributes of the XML Schema instance namespace by their built-in
-//! declarations [Schema1 §3.2.7].
+//! The attributes of an element assessed [Schema1 §3.4.4 clauses 3 to 5].
+//! Each is assessed by the attribute use of its name, else by the type's
+//! attribute wildcard and its {process contents}. The required ones must
+//! be present, and the defaults of those absent are added [Schema1
+//! §3.4.5]. The four attributes of the XML Schema instance namespace are
+//! assessed by their built-in declarations [Schema1 §3.2.7].
 
 use super::super::builtin::{is_id, string_valid};
 use super::super::component::{AttributeDecl, AttributeUse, ComplexId, Process, Simple, TypeDef, Typed, ValueKind, Wildcard};
@@ -17,7 +17,7 @@ const SCHEMA_LOCATION: &str = "schemaLocation";
 /// [Schema1 §3.2.7] The local name of `xsi:noNamespaceSchemaLocation`.
 const NO_NAMESPACE_SCHEMA_LOCATION: &str = "noNamespaceSchemaLocation";
 
-/// The attributes of an element made: each as specified, and the
+/// The attributes of an element made, each as specified, and the
 /// annotation of each, none of one not assessed.
 #[derive(Debug, Default)]
 pub(super) struct Attrs {
@@ -72,7 +72,8 @@ impl Run<'_> {
     }
 
     /// [Schema1 §3.3.4 cvc-type.3.1.1] The attributes of `element`, of a
-    /// simple type: those of the XML Schema instance namespace alone.
+    /// simple type. Such an element has those of the XML Schema instance
+    /// namespace alone.
     pub(super) fn simple_attributes(&mut self, element: NodeId) -> Step<Attrs> {
         let mut out = Attrs::default();
         for a in self.tree.attributes(element) {
@@ -124,8 +125,7 @@ impl Run<'_> {
     /// by attribute use `u` [Schema1 §3.2.4 cvc-attribute, §3.5.4 cvc-au].
     fn by_use(&mut self, element: NodeId, a: NodeId, u: &AttributeUse, out: &mut Attrs) -> Step<()> {
         let Some(decl) = self.schema.attribute(u.decl) else { return Ok(()) };
-        self.by_attribute_declaration(element, a, decl, out)?;
-        let value = self.read(decl.type_def, self.tree.content(a), element)?;
+        let value = self.by_attribute_declaration(element, a, decl, out)?;
         if let Some(fixed) = u.value.as_ref().filter(|v| v.kind == ValueKind::Fixed)
             && !value.equal(&fixed.value)
         {
@@ -135,9 +135,10 @@ impl Run<'_> {
     }
 
     /// [Schema1 §3.2.4 cvc-attribute] Attribute `a` of `element` by
-    /// declaration `decl`: its normalized value valid, its fixed value
-    /// matched; its IDs and IDREFs noted [Schema1 §3.15.5].
-    fn by_attribute_declaration(&mut self, element: NodeId, a: NodeId, decl: &AttributeDecl, out: &mut Attrs) -> Step<()> {
+    /// declaration `decl`. Its normalized value must be valid and its
+    /// fixed value matched, and its IDs and IDREFs are noted [Schema1
+    /// §3.15.5]. The result is its value.
+    fn by_attribute_declaration(&mut self, element: NodeId, a: NodeId, decl: &AttributeDecl, out: &mut Attrs) -> Step<Typed> {
         let value = self.read(decl.type_def, self.tree.content(a), element)?;
         if let Some(fixed) = decl.value.as_ref().filter(|v| v.kind == ValueKind::Fixed)
             && !value.equal(&fixed.value)
@@ -148,13 +149,13 @@ impl Run<'_> {
         let name = self.tree.name(a).cloned().unwrap_or_else(|| QName::local(""));
         let typed = annotation(self.schema, TypeDef::Simple(decl.type_def), Some(&value));
         out.push(name, value.normalized.to_string(), Some(typed));
-        Ok(())
+        Ok(value)
     }
 
     /// [Schema1 §3.4.4 cvc-complex-type.3.2] Attribute `a` of `element`,
-    /// which no attribute use names, by `wildcard` [Schema1 §3.10.4]:
-    /// whether it was validated by a declaration of an ID type, a wild ID
-    /// \[5\].
+    /// which no attribute use names, by `wildcard` [Schema1 §3.10.4]. The
+    /// result is whether it was validated by a declaration of an ID type,
+    /// a wild ID \[5\].
     fn by_wildcard(&mut self, element: NodeId, a: NodeId, wildcard: Option<&Wildcard>, out: &mut Attrs) -> Step<bool> {
         let name = expanded(self.tree, a);
         let Some(w) = wildcard else {
@@ -176,9 +177,10 @@ impl Run<'_> {
     }
 
     /// Attribute `a` of `element` assessed as `how` says [Schema1 §3.10.4,
-    /// §3.2.4 cvc-assess-attr]: by its top-level declaration if it has one
-    /// and is not skipped, which strict assessment requires; else kept as
-    /// it is, not assessed. Whether its declaration is of an ID type.
+    /// §3.2.4 cvc-assess-attr]. It is assessed by its top-level declaration
+    /// if it has one and is not skipped, which strict assessment requires.
+    /// Else it is kept as it is, not assessed. The result is whether its
+    /// declaration is of an ID type.
     fn other_attribute(&mut self, element: NodeId, a: NodeId, how: Assess, out: &mut Attrs) -> Step<bool> {
         let name = expanded(self.tree, a);
         let found = self.schema.attribute_names.get(&name).and_then(|&d| self.schema.attribute(d)).filter(|_| how != Assess::Skip);

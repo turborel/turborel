@@ -2,7 +2,7 @@
 //! those that test their cardinality [XQueryFO §15.2], `fn:count`
 //! [XQueryFO §15.4.1], and `op:to` [XQueryFO §15.5.1].
 //!
-//! \[DESIGN\] RULES.md D106: `fn:distinct-values` keeps the first of each
+//! \[DESIGN\] RULES.md D106. `fn:distinct-values` keeps the first of each
 //! set of equal values, in the order they come, and `fn:unordered` gives
 //! its items in the order they came, each an order [XQueryFO §15.1.6,
 //! §15.1.11] leaves to the implementation.
@@ -73,7 +73,7 @@ fn distinct_values(focus: &Context<'_>, args: &[Sequence]) -> Result<Sequence> {
     let collation = collator(focus, args, 1)?;
     let mut kept: Vec<Atomic> = Vec::new();
     for value in atomized(arg(args, 0))? {
-        // [DESIGN] RULES.md D44: each value is compared with those kept,
+        // [DESIGN] RULES.md D44. Each value is compared with those kept,
         // so the statement's cancellation is looked at as it goes.
         focus.check()?;
         let mut seen = false;

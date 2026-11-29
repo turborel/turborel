@@ -1,25 +1,26 @@
 //! The document type declaration [XML §2.8 \[28\] to \[29\]] and the
-//! declarations of its internal subset: entities [XML §4.2], attribute
+//! declarations of its internal subset. They are entities [XML §4.2], attribute
 //! lists (`attlist.rs`), element types [XML §3.2] and notations [XML
 //! §4.7], with the parameter entities it references between them and the
 //! conditional sections their replacement texts hold [XML §3.4].
 //!
 //! [ISO/IEC 9075-14:2006 draft §10.16 GR7c, GR7d] The internal subset's
-//! entities are expanded and its attribute defaults applied. \[GR7e\]
-//! implementation-defined: the external subset is not read. A processor
-//! that does not read it, or a parameter entity referenced, processes no
-//! entity or attribute-list declaration after the first reference it does
-//! not read, unless the document is standalone [XML §5.1]. Element type
-//! declarations are checked and not kept: a processor that does not
-//! validate needs none, and the data model takes no element content
-//! white space from them, which [XQueryDM §6.7.3] leaves optional.
+//! entities are expanded and its attribute defaults applied. \[GR7e\] It
+//! is implementation-defined what is read, and here the external subset is
+//! not read. A processor that does not read it, or a parameter entity
+//! referenced, processes no entity or attribute-list declaration after the
+//! first reference it does not read, unless the document is standalone
+//! [XML §5.1]. Element type declarations are checked and not kept. A
+//! processor that does not validate needs none, and the data model takes
+//! no element content white space from them, which [XQueryDM §6.7.3]
+//! leaves optional.
 
 use std::collections::HashMap;
 use std::rc::Rc;
 
 use super::Parser;
 use super::attlist::Declared;
-use super::refs::predefined;
+use super::refs::{REFERENCED_ONLY, predefined};
 use crate::error::Result;
 use crate::xml::chars::{is_pubid_char, is_space};
 use crate::xml::{MAX_NESTING, beyond};
@@ -95,8 +96,8 @@ impl Dtd {
         self.attributes.get(element).map(Vec::as_slice).unwrap_or_default()
     }
 
-    /// `declared` declared for `element`, unless it is already: the first
-    /// declaration binds [XML §3.3].
+    /// `declared` declared for `element`, unless it is already, as the
+    /// first declaration binds [XML §3.3].
     pub(super) fn declare_attribute(&mut self, element: &str, declared: Declared) {
         let list = self.attributes.entry(element.to_owned()).or_default();
         if !list.iter().any(|d| d.name == declared.name) {
@@ -243,8 +244,8 @@ impl Parser {
     }
 
     /// A parameter entity reference between declarations read after its
-    /// `%` [XML §2.8 \[28a\]]: an internal entity's replacement text read
-    /// next; any other not read, so declarations after it are not
+    /// `%` [XML §2.8 \[28a\]]. An internal entity's replacement text is read
+    /// next. Any other is not read, so declarations after it are not
     /// processed [XML §5.1].
     fn declaration_separator(&mut self) -> Result<()> {
         let name = self.reference_name()?;
@@ -258,8 +259,8 @@ impl Parser {
         }
     }
 
-    /// A conditional section read after its `<![` [XML §3.4 \[61\]]: its
-    /// keyword written, or the replacement text of a parameter entity.
+    /// A conditional section read after its `<![` [XML §3.4 \[61\]]. Its
+    /// keyword is written, or is the replacement text of a parameter entity.
     fn conditional_section(&mut self) -> Result<()> {
         self.space();
         let keyword: String = if self.eat("%") {
@@ -351,8 +352,8 @@ impl Parser {
     }
 
     /// An `EntityValue` read from its opening quote [XML §2.3 \[9\]], as
-    /// its replacement text: each character reference its character, and
-    /// each entity reference kept as written [XML §4.5].
+    /// its replacement text. Each character reference becomes its
+    /// character, and each entity reference is kept as written [XML §4.5].
     ///
     /// # Errors
     ///
@@ -389,9 +390,9 @@ impl Parser {
     }
 
     /// The error unless the predefined entity `name` is declared as XML
-    /// requires: `lt` and `amp` as a character reference to their
-    /// character, the others as theirs or a reference to it [XML §4.6].
-    /// Its meaning is the predefined one either way.
+    /// requires. `lt` and `amp` must be a character reference to their
+    /// character, and the others their character or a reference to it [XML
+    /// §4.6]. Its meaning is the predefined one either way.
     fn predefined_declaration(&self, name: &str, value: &Value) -> Result<()> {
         let character = predefined(name).map(u32::from);
         let text: String = match value {
@@ -399,7 +400,7 @@ impl Parser {
             Value::External | Value::Unparsed => String::new(),
         };
         let escaped = referenced(&text) == character;
-        let plain = text.chars().map(u32::from).eq(character) && name != "lt" && name != "amp";
+        let plain = text.chars().map(u32::from).eq(character) && !REFERENCED_ONLY.contains(&name);
         if escaped || plain {
             Ok(())
         } else {
@@ -447,7 +448,7 @@ impl Parser {
     }
 
     /// The rest of a `children` content model after its first `(` [XML
-    /// §3.2.1 \[47\] to \[50\]]: choices and sequences, each of one
+    /// §3.2.1 \[47\] to \[50\]]. It is choices and sequences, each of one
     /// separator, nested at most `MAX_NESTING` deep.
     fn children(&mut self) -> Result<()> {
         let mut groups: Vec<Option<char>> = vec![None];
@@ -469,7 +470,7 @@ impl Parser {
         }
     }
 
-    /// The groups a content particle ends, and the separator after it;
+    /// The groups a content particle ends, and the separator after it, and
     /// whether it ended the model.
     fn after_particle(&mut self, groups: &mut Vec<Option<char>>) -> Result<bool> {
         loop {

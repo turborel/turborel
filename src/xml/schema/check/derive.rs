@@ -1,9 +1,9 @@
-//! Derivations of type definitions [Schema1 §3.4.6, §3.14.6]: Type
-//! Derivation OK (Complex) and (Simple), the constraints on complex types
+//! Derivations of type definitions [Schema1 §3.4.6, §3.14.6]. This holds
+//! Type Derivation OK (Complex) and (Simple), the constraints on complex types
 //! derived by extension and by restriction, and substitution groups
 //! [Schema1 §3.3.6].
 //!
-//! \[DESIGN\] Implementation-defined: every type definition is validly
+//! \[DESIGN\] Implementation-defined. Every type definition is validly
 //! derived from `xs:anyType`, the ur-type, from which every type is
 //! derived [Schema1 §2.2.1.1], though Type Derivation OK (Simple) takes a
 //! built-in primitive type's base to be the simple ur-type alone. Clause
@@ -28,8 +28,8 @@ fn as_set(method: Method) -> Derivations {
     }
 }
 
-/// One step up from type definition `t`: its derivation method and base;
-/// none of the ur-type.
+/// One step up from type definition `t`, its derivation method and base.
+/// It is none of the ur-type.
 fn step(schema: &Schema, t: TypeDef) -> Option<(Method, TypeDef)> {
     match t {
         TypeDef::Complex(ComplexId::ANY_TYPE) => None,
@@ -40,12 +40,13 @@ fn step(schema: &Schema, t: TypeDef) -> Option<(Method, TypeDef)> {
     }
 }
 
-/// Type Derivation OK (Complex) and (Simple) [Schema1 §3.4.6, §3.14.6]:
-/// whether `d` is validly derived from `b` given the derivation methods
-/// `blocked`: `d` is `b`; or no step of the chain from `d` up to `b` is
-/// by a method in `blocked`, a list's or union's base being the simple
-/// ur-type \[2.2.3\]; or `b` is a union and `d` so derived from one of
-/// its members \[2.2.4\]; or `b` is the ur-type.
+/// Type Derivation OK (Complex) and (Simple) [Schema1 §3.4.6, §3.14.6].
+/// Whether `d` is validly derived from `b` given the derivation methods
+/// `blocked`. It is if `d` is `b`, or if no step of the chain from `d` up
+/// to `b` is by a method in `blocked`, a list's or union's base being the
+/// simple ur-type \[2.2.3\]. It is also if `b` is a union and `d` so
+/// derived from one of its members \[2.2.4\], or if `b` is the ur-type and
+/// `d` a simple type.
 #[must_use]
 pub fn type_derives(schema: &Schema, d: TypeDef, b: TypeDef, blocked: Derivations) -> bool {
     if d == b {
@@ -83,10 +84,10 @@ fn chain_avoids(schema: &Schema, d: TypeDef, b: TypeDef, blocked: Derivations) -
 }
 
 /// [Schema1 §3.3.6 cos-equiv-derived-ok-rec] Substitution Group OK
-/// (Transitive): whether element declaration `d` may stand for `c` given
-/// blocking constraint `blocking`: no substitution blocked, `c` reached by
-/// `d`'s substitution group affiliations, and no method of the
-/// derivation of `d`'s type from `c`'s in `blocking`, `c`'s type's
+/// (Transitive). Whether element declaration `d` may stand for `c` given
+/// blocking constraint `blocking`. It may if no substitution is blocked
+/// and `d`'s substitution group affiliations reach `c`. No method of the
+/// derivation of `d`'s type from `c`'s may be in `blocking`, `c`'s type's
 /// {prohibited substitutions} or an intermediate type's.
 #[must_use]
 pub fn substitutable(schema: &Schema, d: ElementId, c: ElementId, blocking: Derivations) -> bool {
@@ -106,7 +107,7 @@ pub fn substitutable(schema: &Schema, d: ElementId, c: ElementId, blocking: Deri
     reached && derived_avoiding(schema, dd.type_def, cd.type_def, blocking)
 }
 
-/// The {prohibited substitutions} of `t`: of a simple type, none.
+/// The {prohibited substitutions} of `t`. A simple type has none.
 fn prohibited(schema: &Schema, t: TypeDef) -> Derivations {
     match t {
         TypeDef::Complex(c) => schema.complex(c).map_or(Derivations::NONE, |c| c.prohibited),
@@ -124,7 +125,8 @@ fn derived_avoiding(schema: &Schema, d: TypeDef, c: TypeDef, blocking: Derivatio
         if at == c {
             return true;
         }
-        let Some((method, base)) = step(schema, at) else { return c == TypeDef::Complex(ComplexId::ANY_TYPE) };
+        // The chain ends at the ur-type, which is not `c`, as `at` is not.
+        let Some((method, base)) = step(schema, at) else { return false };
         if blocked.has(as_set(method)) {
             return false;
         }
@@ -155,8 +157,8 @@ pub fn substitution(schema: &Schema, e: ElementId) -> Result<()> {
     Ok(())
 }
 
-/// The constraints on complex type definition `id` [Schema1 §3.4.6]:
-/// ct-props-correct, and Derivation Valid (Extension) or (Restriction,
+/// The constraints on complex type definition `id` [Schema1 §3.4.6],
+/// ct-props-correct and Derivation Valid (Extension) or (Restriction,
 /// Complex).
 ///
 /// # Errors
@@ -219,8 +221,8 @@ fn extension(schema: &Schema, def: &ComplexType) -> Result<()> {
 }
 
 /// [Schema1 §3.9.6 cos-particle-extend] Whether particle `e` is a valid
-/// extension of `b`: the same, or a sequence once whose first particle is
-/// `b`.
+/// extension of `b`. It is if it is `b`, or a sequence occurring once
+/// whose first particle is `b`.
 fn valid_extension(schema: &Schema, e: &super::super::component::Particle, b: &super::super::component::Particle) -> bool {
     if e == b {
         return true;
@@ -247,8 +249,10 @@ fn restriction(schema: &Schema, def: &ComplexType, restrictions: Restrictions) -
     super::attributes_restrict(schema, (&def.attribute_uses, def.wildcard.as_ref()), (&base.attribute_uses, base.wildcard.as_ref()))
         .map_err(|clause| invalid(&format!("[Schema1 §3.4.6 {clause}]"), "a restriction's attributes restrict its base's"))?;
     let ok = match (&def.content, &base.content) {
+        // \[5.1\] by Type Derivation OK (Simple), a member of a union base
+        // included [Schema1 §3.14.6 2.2.4].
         (ContentType::Simple(s), ContentType::Simple(t)) => {
-            chain_avoids(schema, TypeDef::Simple(*s), TypeDef::Simple(*t), Derivations::NONE)
+            type_derives(schema, TypeDef::Simple(*s), TypeDef::Simple(*t), Derivations::NONE)
         }
         (ContentType::Simple(_), ContentType::Mixed(p)) | (ContentType::Empty, ContentType::Mixed(p) | ContentType::ElementOnly(p)) => {
             emptiable(schema, p)

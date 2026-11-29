@@ -12,10 +12,11 @@ use super::super::invalid;
 use super::attrs::At;
 use super::documents::Doc;
 use crate::error::Result;
-use crate::xml::{Kind as NodeKind, NodeId, XS_NAMESPACE};
+use crate::xml::{Kind as NodeKind, NodeId, Tree, XS_NAMESPACE};
 
-/// A symbol space of top-level components [Schema1 §2.5]: type
-/// definitions, simple and complex together, and each other kind.
+/// A symbol space of top-level components [Schema1 §2.5]. Type
+/// definitions, simple and complex, share one, and each other kind has
+/// its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Space {
     /// Type definitions.
@@ -48,9 +49,9 @@ impl Space {
     }
 }
 
-/// Where a top-level component is represented: a document's place and its
-/// element; for one a `<redefine>` replaces, the definition it replaces
-/// too [Schema1 §4.2.2].
+/// Where a top-level component is represented, by a document's place and
+/// its element. Of one a `<redefine>` replaces, it also holds the
+/// definition replaced [Schema1 §4.2.2].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Entry {
     /// The document.
@@ -66,14 +67,17 @@ pub(super) struct Entry {
 pub(super) struct Index {
     /// The components.
     pub entries: BTreeMap<(Space, Expanded), Entry>,
-    /// The identity-constraint definitions, by name: the document and the
-    /// `<key>`, `<keyref>` or `<unique>` element of each.
+    /// The identity-constraint definitions, by name, with the document and
+    /// the `<key>`, `<keyref>` or `<unique>` element of each.
     pub constraints: BTreeMap<Expanded, (usize, NodeId)>,
 }
 
 /// The local names of the elements of identity-constraint definitions
 /// [Schema1 §3.11.2].
 const IDENTITY: [&str; 3] = ["key", "keyref", "unique"];
+
+/// The local name of the element of an annotation [Schema1 §3.13.2].
+const ANNOTATION: &str = "annotation";
 
 impl Index {
     /// The index of `docs`.
@@ -100,11 +104,11 @@ impl Index {
         Ok(index)
     }
 
-    /// `entry`, of `space`, named by the name attribute of `at` in `doc`;
-    /// none of a type definition of the XML Schema namespace that is a
-    /// built-in one, as the Schema for Schemas and Part 2's schema of the
-    /// datatypes represent those, present in every schema by definition
-    /// [Schema1 §3.4.7, §3.14.7].
+    /// `entry`, of `space`, added under the name attribute of `at` in `doc`.
+    /// A type definition of the XML Schema namespace that is a built-in one
+    /// is not added. The Schema for Schemas and Part 2's schema of the
+    /// datatypes represent those, which are present in every schema by
+    /// definition [Schema1 §3.4.7, §3.14.7].
     ///
     /// # Errors
     ///
@@ -129,7 +133,7 @@ impl Index {
         let tree = &doc.tree;
         for node in tree.descendants(doc.root).filter(|&n| tree.kind(n) == Some(NodeKind::Element)) {
             let at = At::new(tree, node);
-            if !at.xs_name().is_some_and(|l| IDENTITY.contains(&l)) {
+            if !at.xs_name().is_some_and(|l| IDENTITY.contains(&l)) || annotated(tree, doc.root, node) {
                 continue;
             }
             let name = name_of(doc, &at)?;
@@ -170,8 +174,22 @@ impl Index {
     }
 }
 
+/// Whether `node` lies within an `<annotation>` below `root`. Its
+/// `<appinfo>` and `<documentation>` may hold any XML, which represents no
+/// component [Schema1 §3.13.2].
+fn annotated(tree: &Tree, root: NodeId, node: NodeId) -> bool {
+    let mut up = tree.parent(node);
+    while let Some(n) = up.filter(|&n| n != root) {
+        if At::new(tree, n).xs_name() == Some(ANNOTATION) {
+            return true;
+        }
+        up = tree.parent(n);
+    }
+    false
+}
+
 /// The {name} and {target namespace} of the top-level component `at` of
-/// `doc` [Schema1 §3.x.2]: its name attribute, of the document's target
+/// `doc` [Schema1 §3.x.2], its name attribute in the document's target
 /// namespace.
 ///
 /// # Errors

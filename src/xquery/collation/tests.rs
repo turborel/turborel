@@ -6,8 +6,8 @@ use super::{CODEPOINT, Collator, SQL_COLLATION};
 use crate::xquery::testing::{UNSPLIT, collations};
 
 /// Verifies: [EXTENSION] [XQueryFO §7.3.1] RULES.md D60: the codepoint
-/// collation compares by code points; a database's collation is named by
-/// `SQL_COLLATION` and its name, and compares by its sort keys; another
+/// collation compares by code points. A database's collation is named by
+/// `SQL_COLLATION` and its name, and compares by its sort keys. Another
 /// URI names none.
 #[test]
 fn collations_by_uri() {
@@ -22,7 +22,7 @@ fn collations_by_uri() {
     assert!(format!("{codepoint:?}").contains(CODEPOINT));
 }
 
-/// Units as a test reads them: each one's characters and its weights at
+/// Units as a test reads them, each one's characters and its weights at
 /// each level.
 type Split = Vec<((usize, usize), Vec<Vec<u8>>)>;
 
@@ -33,10 +33,10 @@ fn split(collator: &Collator, text: &str) -> Split {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR3] [XQueryFO §7.3.2,
-/// §7.5] RULES.md D60: strings equal by a collation's sort keys of no
-/// padding; the collation units of a string its characters, weighed by
-/// their code points or folded by a collation of one character at a time;
-/// a collation that does not split strings into units err:FOCH0004.
+/// §7.5] RULES.md D60: strings are equal by a collation's sort keys with no
+/// padding. The collation units of a string are its characters, weighed by
+/// their code points or folded by a collation of one character at a time.
+/// A collation that does not split strings into units raises err:FOCH0004.
 #[test]
 fn equality_and_collation_units() {
     let all = collations();
@@ -52,14 +52,14 @@ fn equality_and_collation_units() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR3] [XQueryFO §7.5]
-/// RULES.md D60, D106: `UNICODE` splits a string into units each a
-/// character its steps begin at and the marks after it, of four levels;
-/// a precomposed character and its decomposition one unit of the same
-/// weights; a completely ignorable character a unit of no weights, but
-/// at the string's start, where marks begin a unit too; a Hangul
-/// syllable one unit; a contraction S2.1.1 makes past a mark one unit, the
-/// next character beginning its own; a tailoring's contraction one unit,
-/// its letters alone units elsewhere.
+/// RULES.md D60, D106: `UNICODE` splits a string into units of four levels.
+/// Each unit is a character its steps begin at and the marks after it. A
+/// precomposed character and its decomposition are one unit of the same
+/// weights. A completely ignorable character is a unit of no weights. At
+/// the string's start a mark begins a unit too. A Hangul
+/// syllable is one unit. A contraction S2.1.1 makes past a mark is one
+/// unit, and the next character begins its own. A tailoring's contraction
+/// is one unit, and its letters are units alone elsewhere.
 #[test]
 fn units_of_unicode_and_tailorings() {
     let all = collations();

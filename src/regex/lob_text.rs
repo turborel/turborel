@@ -1,5 +1,5 @@
 //! \[DESIGN\] A character large object as a text the matchers read by
-//! position (RULES.md D61, D79): its characters are read a chunk at a time,
+//! position (RULES.md D61, D79). Its characters are read a chunk at a time,
 //! the two chunks read last kept decoded, so a search holds at most two
 //! chunks' characters whatever the value's length. The chunk of a
 //! character is found from the source's directory of characters per
@@ -9,9 +9,9 @@
 //! chunk before or an assertion reading the character before, does not
 //! read either again and again.
 
-use std::cell::RefCell;
+use std::cell::{RefCell, RefMut};
 
-use super::text::Text;
+use super::text::{GOES_ON, Text};
 use crate::error::Result;
 use crate::value::lob::{CHUNK_OCTETS, Lob, LobKind, Part, Slice, broken};
 
@@ -150,6 +150,11 @@ impl<'a> LobText<'a> {
     pub fn lob(&self) -> &'a Lob {
         self.lob
     }
+
+    /// The two chunks read last, borrowed to read or change.
+    fn kept(&self) -> Result<RefMut<'_, Kept>> {
+        self.held.try_borrow_mut().map_err(|_| broken("a large object's text was read within its own read"))
+    }
 }
 
 impl Text for LobText<'_> {
@@ -161,17 +166,22 @@ impl Text for LobText<'_> {
         if at >= self.len {
             return Ok(None);
         }
-        let mut held = self.held.try_borrow_mut().map_err(|_| broken("a large object's text was read within its own read"))?;
-        let kept = &mut *held;
-        if let Some(c) = kept.latest.as_ref().and_then(|h| h.get(at)) {
-            return Ok(Some(c));
+        {
+            let mut held = self.kept()?;
+            let kept = &mut *held;
+            if let Some(c) = kept.latest.as_ref().and_then(|h| h.get(at)) {
+                return Ok(Some(c));
+            }
+            if let Some(c) = kept.before.as_ref().and_then(|h| h.get(at)) {
+                std::mem::swap(&mut kept.latest, &mut kept.before);
+                return Ok(Some(c));
+            }
         }
-        if let Some(c) = kept.before.as_ref().and_then(|h| h.get(at)) {
-            std::mem::swap(&mut kept.latest, &mut kept.before);
-            return Ok(Some(c));
-        }
+        // The chunk is read with the chunks kept not borrowed, as reading
+        // it calls the source, which may be a plug-in (RULES.md R-ERR-4).
         let loaded = self.load(at)?;
         let c = loaded.get(at);
+        let mut kept = self.kept()?;
         kept.before = kept.latest.replace(loaded);
         if c.is_none() {
             return Err(broken("a chunk holds fewer characters than its directory says"));
@@ -181,12 +191,12 @@ impl Text for LobText<'_> {
 }
 
 /// Where in UTF-8 `bytes` each piece of about a chunk's octets begins, at
-/// a character's boundary: its character and octet.
+/// a character's boundary, as its character and octet.
 fn marks(bytes: &[u8]) -> Vec<(u64, usize)> {
     let mut marks = vec![(0_u64, 0_usize)];
     let (mut char, mut last) = (0_u64, 0_usize);
     for (i, b) in bytes.iter().enumerate() {
-        if b & 0xC0 == 0x80 {
+        if b & GOES_ON.0 == GOES_ON.1 {
             continue;
         }
         if i.saturating_sub(last) >= CHUNK_OCTETS {
@@ -200,7 +210,7 @@ fn marks(bytes: &[u8]) -> Vec<(u64, usize)> {
 
 /// How many characters begin in UTF-8 `bytes`.
 fn leads(bytes: &[u8]) -> u64 {
-    u64::try_from(bytes.iter().filter(|&&b| b & 0xC0 != 0x80).count()).unwrap_or(u64::MAX)
+    u64::try_from(bytes.iter().filter(|&&b| b & GOES_ON.0 != GOES_ON.1).count()).unwrap_or(u64::MAX)
 }
 
 /// `bytes` decoded.
@@ -209,7 +219,8 @@ fn decoded(bytes: &[u8]) -> Result<&str> {
 }
 
 /// Of a part held inline in `bytes`, marked by `marks`, the piece its
-/// character `at` is in: the character it begins at, and its characters.
+/// character `at` is in. It is given as the character it begins at, and
+/// its characters.
 fn inline_piece(bytes: &[u8], marks: &[(u64, usize)], at: u64) -> Result<(u64, Vec<char>)> {
     let m = marks.partition_point(|(c, _)| *c <= at).checked_sub(1).ok_or_else(|| broken("an inline part has no first mark"))?;
     let (Some(&(char, lo)), hi) = (marks.get(m), marks.get(m.saturating_add(1)).map_or(bytes.len(), |next| next.1)) else {
@@ -220,8 +231,8 @@ fn inline_piece(bytes: &[u8], marks: &[(u64, usize)], at: u64) -> Result<(u64, V
 }
 
 /// Of slice `s`, the part of the chunk of its source its character `at`
-/// is in that is within it: the character of the slice it begins at, and
-/// its characters.
+/// is in that is within it. It is given as the character of the slice it
+/// begins at, and its characters.
 fn slice_chunk(s: &Slice, at: u64) -> Result<(u64, Vec<char>)> {
     let directory = s.source.directory()?;
     let (k, _, start) = directory.by_char(s.char.saturating_add(at)).ok_or_else(|| broken("a slice goes past its source's chunks"))?;

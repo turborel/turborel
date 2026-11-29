@@ -1,12 +1,11 @@
 //! The XML declaration of a document [XML §2.8 \[23\] to \[26\], §2.9
 //! \[32\]] and the text declaration of an external parsed entity [XML
-//! §4.3.1 \[77\], §4.3.3 \[80\], \[81\]]: one grammar read once at the
-//! start of the text, then
-//! judged as either, since content may be a document or an entity
-//! [ISO/IEC 9075-14:2006 draft §10.16 GR4, GR5].
+//! §4.3.1 \[77\], §4.3.3 \[80\], \[81\]]. Both are one grammar, read once
+//! at the start of the text, then judged as either, since content may be
+//! a document or an entity [ISO/IEC 9075-14:2006 draft §10.16 GR4, GR5].
 //!
 //! The encoding a declaration names is checked as an `EncName` and not
-//! otherwise used: a character string is characters already, and a
+//! otherwise used. A character string is characters already, and a
 //! binary string is decoded by its encoding before it is parsed
 //! (`encoding.rs`).
 
@@ -17,9 +16,17 @@ use crate::error::Result;
 use crate::xml::chars::{VERSION_10, VERSION_11, Version, is_space};
 
 /// The target that begins a declaration.
-const OPEN: &str = "<?xml";
+pub(super) const OPEN: &str = "<?xml";
 /// What ends a declaration.
-const CLOSE: &str = "?>";
+pub(super) const CLOSE: &str = "?>";
+// [XML §2.8 [24], §4.3.3 [80], §2.9 [32]] The names of a declaration's
+// parts.
+/// The version's.
+const VERSION: &str = "version";
+/// The encoding's.
+pub(super) const ENCODING: &str = "encoding";
+/// The standalone document declaration's.
+const STANDALONE: &str = "standalone";
 /// [XML §2.9 \[32\]] The standalone document declaration's values.
 const YES: &str = "yes";
 /// The other.
@@ -34,19 +41,20 @@ pub(super) struct Declaration {
     version: Option<Version>,
     /// Its `EncodingDecl`, if it has one.
     encoding: Option<String>,
-    /// Its `SDDecl`, if it has one: whether it says yes.
+    /// Its `SDDecl`, if it has one, as whether it says yes.
     standalone: Option<bool>,
 }
 
 impl Declaration {
-    /// Why it is no XML declaration, if it is not: one has a version
-    /// [XML §2.8 \[23\]].
+    /// Why it is no XML declaration, if it is not. An XML declaration has a
+    /// version [XML §2.8 \[23\]].
     pub(super) fn as_xml_declaration(&self) -> std::result::Result<(), &'static str> {
         if self.present && self.version.is_none() { Err("an XML declaration has a version [XML §2.8 [23]]") } else { Ok(()) }
     }
 
-    /// Why it is no text declaration, if it is not: one has an encoding
-    /// and no standalone document declaration [XML §4.3.1 \[77\]].
+    /// Why it is no text declaration, if it is not. A text declaration has
+    /// an encoding and no standalone document declaration [XML §4.3.1
+    /// \[77\]].
     pub(super) fn as_text_declaration(&self) -> std::result::Result<(), &'static str> {
         if !self.present {
             Ok(())
@@ -67,7 +75,7 @@ impl Declaration {
 
 impl Parser {
     /// The declaration `chars` begins with, if any, and how many of its
-    /// characters it takes; the parser set to its version, 1.0 if it
+    /// characters it takes. The parser is set to its version, 1.0 if it
     /// names none [XML §2.8].
     pub(super) fn declaration(&mut self, chars: &[char]) -> Result<(Declaration, usize)> {
         let opens = chars.iter().take(OPEN.len()).copied().eq(OPEN.chars());
@@ -88,15 +96,15 @@ impl Parser {
         self.expect(OPEN, "[XML §2.8 [23]]")?;
         let mut declaration = Declaration { present: true, ..Declaration::default() };
         let mut spaced = self.space();
-        if spaced && self.eat("version") {
+        if spaced && self.eat(VERSION) {
             declaration.version = Some(self.version_number()?);
             spaced = self.space();
         }
-        if spaced && self.eat("encoding") {
+        if spaced && self.eat(ENCODING) {
             declaration.encoding = Some(self.encoding_name()?);
             spaced = self.space();
         }
-        if spaced && self.eat("standalone") {
+        if spaced && self.eat(STANDALONE) {
             let value = self.pseudo_attribute("[XML §2.9 [32]]")?;
             declaration.standalone = match value.as_str() {
                 YES => Some(true),
@@ -113,8 +121,8 @@ impl Parser {
         Ok(declaration)
     }
 
-    /// The value of a pseudo-attribute, after its name: `Eq` and a quoted
-    /// value [XML §2.8 \[25\]].
+    /// The value of a pseudo-attribute, after its name, read as `Eq` and a
+    /// quoted value [XML §2.8 \[25\]].
     fn pseudo_attribute(&mut self, rule: &str) -> Result<String> {
         self.space();
         self.expect("=", rule)?;
@@ -134,7 +142,7 @@ impl Parser {
         }
     }
 
-    /// The `VersionNum` [XML §2.8 \[24\], \[26\]]: 1.0 or 1.1, the versions
+    /// The `VersionNum` [XML §2.8 \[24\], \[26\]], 1.0 or 1.1, the versions
     /// turborel reads.
     fn version_number(&mut self) -> Result<Version> {
         let value = self.pseudo_attribute("[XML §2.8 [24]]")?;
@@ -145,7 +153,7 @@ impl Parser {
         }
     }
 
-    /// The `EncName` [XML §4.3.3 \[80\], \[81\]]: a Latin letter, then Latin
+    /// The `EncName` [XML §4.3.3 \[80\], \[81\]], a Latin letter, then Latin
     /// letters, digits, '.', '_' and '-'.
     fn encoding_name(&mut self) -> Result<String> {
         let value = self.pseudo_attribute("[XML §4.3.3 [80]]")?;

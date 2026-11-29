@@ -664,19 +664,21 @@ XMLNAME_TO_IDENTIFIER and IDENTIFIER_TO_XMLNAME
   each fully escaped and its periods escaped, joined by periods.
 - `identifier_of(name)` gives the characters of the identifier an XML
   Name stands for, each escape of an assigned character read as that
-  character.
+  character. It fails, SQLCODE -916, only if the built-in table of
+  Unicode characters is damaged.
 - `delimited(identifier)` gives the delimited identifier of those
   characters, in double quotes, each double quote doubled.
 
 ```rust
 use turborel::xml::{Escape, delimited, identifier_of, name_of, name_of_parts};
 
-fn main() {
+fn main() -> Result<(), turborel::error::SqlError> {
     assert_eq!(name_of("my column", Escape::Partial), "my_x0020_column");
     assert_eq!(name_of("a:b", Escape::Full), "a_x003A_b");
     assert_eq!(name_of_parts(&["S", "T.1"]), "S.T_x002E_1");
-    assert_eq!(identifier_of("my_x0020_column"), "my column");
-    assert_eq!(delimited(&identifier_of("say_x0020__x0022_hi_x0022_")), "\"say \"\"hi\"\"\"");
+    assert_eq!(identifier_of("my_x0020_column")?, "my column");
+    assert_eq!(delimited(&identifier_of("say_x0020__x0022_hi_x0022_")?), "\"say \"\"hi\"\"\"");
+    Ok(())
 }
 ```
 

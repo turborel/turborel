@@ -1,26 +1,27 @@
 //! Decimals of any number of digits, as the operators on `xs:decimal` and
-//! `xs:integer` reckon with them [XQueryFO §6.2]: sums, differences,
-//! products, quotients truncated to a number of digits, remainders, and
-//! the roundings of [XQueryFO §6.4].
+//! `xs:integer` reckon with them [XQueryFO §6.2]. They give sums,
+//! differences, products, quotients truncated to a number of digits,
+//! remainders, and the roundings of [XQueryFO §6.4].
 //!
-//! \[DESIGN\] RULES.md D106: a value is its sign, its digits, least
-//! significant first, and how many of them follow the period, none zero
-//! at either end, so each value has one form. Its digits are bounded by
-//! `MAX_DIGITS`, an implementation-defined limit [XQueryFO §6.2]: an
+//! \[DESIGN\] RULES.md D106. A value is its sign, its digits, least
+//! significant first, and how many of them follow the period. No digit is
+//! a zero most significant, and no digit after the period is a zero least
+//! significant, so each value has one form. Its digits are bounded by
+//! `MAX_DIGITS`, an implementation-defined limit [XQueryFO §6.2]. An
 //! operation of an operand or result past it overflows, err:FOAR0002.
 
 use std::cmp::Ordering;
 
-/// \[DESIGN\] The most digits a decimal an operator reads or makes has:
-/// past them it overflows [XQueryFO §6.2], so a product or quotient is
-/// reckoned in bounded time and memory (RULES.md D18). The value is no
-/// measurement: it is far past the 18 digits [Schema2 §3.2.3] asks of a
+/// \[DESIGN\] The most digits a decimal an operator reads or makes has.
+/// Past them it overflows [XQueryFO §6.2], so a product or quotient is
+/// reckoned in bounded time and memory (RULES.md D18). The value is not
+/// measured. It is far past the 18 digits [Schema2 §3.2.3] asks of a
 /// minimally conforming processor.
 pub const MAX_DIGITS: usize = 1024;
 
 /// \[DESIGN\] The digits after the period a quotient of decimals keeps at
-/// least, more digits truncated [XQueryFO §6.2]: as many as a minimally
-/// conforming processor's decimals have in all [Schema2 §3.2.3].
+/// least, more digits truncated [XQueryFO §6.2]. It is as many as a
+/// minimally conforming processor's decimals have in all [Schema2 §3.2.3].
 pub const DIVISION_SCALE: usize = 18;
 
 /// The radix of the digits.
@@ -33,7 +34,8 @@ const HALF: u8 = 5;
 pub struct Decimal {
     /// Whether it is less than zero; never of zero.
     negative: bool,
-    /// Its digits, least significant first, none zero at either end.
+    /// Its digits, least significant first. None is a zero most
+    /// significant, nor a zero least significant after the period.
     digits: Vec<u8>,
     /// How many of its digits follow the period.
     scale: usize,
@@ -77,17 +79,25 @@ fn add_magnitudes(a: &[u8], b: &[u8]) -> Vec<u8> {
     trimmed(out)
 }
 
-/// The difference of two magnitudes, `a` not less than `b`.
-fn subtract_magnitudes(a: &[u8], b: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(a.len());
+/// `a` less `b`, in place, `a` not less than `b`.
+fn subtract_in_place(a: &mut Vec<u8>, b: &[u8]) {
     let mut borrow = 0_u8;
-    for (at, &digit) in a.iter().enumerate() {
+    for (at, digit) in a.iter_mut().enumerate() {
         let take = b.get(at).copied().unwrap_or(0).wrapping_add(borrow);
-        let (value, under) = if digit >= take { (digit.wrapping_sub(take), 0) } else { (digit.wrapping_add(RADIX).wrapping_sub(take), 1) };
-        out.push(value);
+        let (value, under) = if *digit >= take { (digit.wrapping_sub(take), 0) } else { (digit.wrapping_add(RADIX).wrapping_sub(take), 1) };
+        *digit = value;
         borrow = under;
     }
-    trimmed(out)
+    while a.last() == Some(&0) {
+        a.pop();
+    }
+}
+
+/// The difference of two magnitudes, `a` not less than `b`.
+fn subtract_magnitudes(a: &[u8], b: &[u8]) -> Vec<u8> {
+    let mut out = a.to_vec();
+    subtract_in_place(&mut out, b);
+    out
 }
 
 /// The order of two magnitudes.
@@ -124,16 +134,22 @@ fn shifted(digits: &[u8], places: usize) -> Vec<u8> {
     out
 }
 
-/// The quotient of two magnitudes, truncated, `divisor` not zero.
+/// The quotient of two magnitudes, truncated, `divisor` not zero. The
+/// remainder is below the divisor after each step, so it is at most one
+/// digit longer, and each step shifts it and takes the divisor from it in
+/// place.
 fn divide_magnitudes(dividend: &[u8], divisor: &[u8]) -> Vec<u8> {
     let mut quotient = Vec::with_capacity(dividend.len());
-    let mut remainder: Vec<u8> = Vec::new();
+    let mut remainder: Vec<u8> = Vec::with_capacity(divisor.len().saturating_add(1));
     for &digit in dividend.iter().rev() {
-        remainder.insert(0, digit);
-        remainder = trimmed(remainder);
+        // Of a zero remainder a zero digit would be a zero most
+        // significant.
+        if !remainder.is_empty() || digit != 0 {
+            remainder.insert(0, digit);
+        }
         let mut count = 0_u8;
         while compare_magnitudes(&remainder, divisor) != Ordering::Less {
-            remainder = subtract_magnitudes(&remainder, divisor);
+            subtract_in_place(&mut remainder, divisor);
             count = count.wrapping_add(1);
         }
         quotient.push(count);
@@ -322,14 +338,14 @@ impl Decimal {
             return Decimal::of(self.negative, kept, places);
         }
         // Past MAX_DIGITS the result is too long anyway, so it is not made
-        // longer: its length alone tells the caller so.
+        // longer. Its length alone tells the caller so.
         let places = usize::try_from(precision.unsigned_abs()).unwrap_or(usize::MAX).min(MAX_DIGITS.saturating_add(1));
         Decimal::of(self.negative, shifted(&kept, places), 0)
     }
 
     /// Whether a rounding by `mode` adds one to the magnitude kept, its last
-    /// digit `last`, of the digits dropped `(first, rest)`: their first,
-    /// and whether any after it is not zero.
+    /// digit `last`, of the digits dropped `(first, rest)`. That is their
+    /// first, and whether any after it is not zero.
     fn rounds_up(&self, mode: Rounding, (first, rest): (u8, bool), last: u8) -> bool {
         let dropped = first != 0 || rest;
         let half = first.cmp(&HALF).then(if rest { Ordering::Greater } else { Ordering::Equal });
@@ -360,7 +376,7 @@ impl Decimal {
         out
     }
 
-    /// It as the nearest `i128`, if it is an integer within one.
+    /// It as an `i128`, if it is an integer within that type's range.
     #[must_use]
     pub fn to_i128(&self) -> Option<i128> {
         if !self.is_integer() {

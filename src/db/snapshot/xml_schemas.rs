@@ -39,7 +39,7 @@ pub(in crate::db) fn read_registered(
         sources.push(Source { location: Some(desc.location.as_str().into()), tree: Arc::clone(&own.0) });
         names.push(desc.name.clone());
     }
-    if let Some(own) = components(SQLXML_NAMESPACE).as_ref().and_then(|s| s.documents.first()) {
+    if let Some(own) = components(SQLXML_NAMESPACE)?.as_ref().and_then(|s| s.documents.first()) {
         sources.push(Source { location: Some(SQLXML_LOCATION.into()), tree: Arc::clone(&own.0) });
     }
     let schema = read(&Source { location: Some(location.into()), tree }, &Library::new(sources.clone()))?;

@@ -23,11 +23,9 @@ fn nodes(value: &Sequence) -> Result<Vec<Node>> {
         .collect()
 }
 
-/// `nodes` in document order, each once.
-fn ordered(mut nodes: Vec<Node>) -> Result<Sequence> {
-    nodes.sort_by(Node::document_order);
-    nodes.dedup_by(|a, b| a.is(b));
-    items(nodes.into_iter().map(Item::Node).collect())
+/// The sequence of `nodes` in document order, each once.
+fn ordered(nodes: Vec<Node>) -> Result<Sequence> {
+    items(sorted(nodes).into_iter().map(Item::Node).collect())
 }
 
 /// `nodes` in document order, each once, to be searched.

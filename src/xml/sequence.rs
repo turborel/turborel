@@ -1,9 +1,10 @@
-//! XML values: XQuery sequences [ISO/IEC 9075-14:2006 draft §4.2.3], each
-//! item a node of a tree or an atomic value [XQueryDM §2.5].
+//! XML values, which are XQuery sequences [ISO/IEC 9075-14:2006 draft
+//! §4.2.3]. Each item is a node of a tree or an atomic value [XQueryDM
+//! §2.5].
 //!
-//! \[DESIGN\] RULES.md D106: a node is its tree, shared, and its place in
-//! it, so the nodes of one tree in many values are the same nodes, and
-//! their identity holds [XQueryDM §2.3]; a copy makes a tree of its own
+//! \[DESIGN\] A node is its tree, shared, and its place in it (RULES.md
+//! D106). So the nodes of one tree in many values are the same nodes, and
+//! their identity holds [XQueryDM §2.3]. A copy makes a tree of its own
 //! (§10.18).
 
 use std::sync::Arc;
@@ -25,7 +26,8 @@ impl Node {
         Node { tree, id }
     }
 
-    /// The root of `tree`: the document node, of a tree a parse makes.
+    /// The root of `tree`, which is the document node of a tree a parse
+    /// makes.
     #[must_use]
     pub fn root(tree: Tree) -> Node {
         Node { tree: Arc::new(tree), id: NodeId::ROOT }
@@ -43,8 +45,7 @@ impl Node {
         self.id
     }
 
-    /// Its kind, a document node's if its tree does not have it, which no
-    /// node made by `new` or `root` is.
+    /// Its kind, none if its tree has no node of its place.
     #[must_use]
     pub fn kind(&self) -> Option<Kind> {
         self.tree.kind(self.id)
@@ -63,12 +64,13 @@ impl Node {
         Node { tree: Arc::clone(&self.tree), id }
     }
 
-    /// Where `self` is in document order beside `other` [XQueryDM §2.4]:
-    /// of one tree, by their places in it; of two, by where their trees
-    /// are held. \[DESIGN\] RULES.md D106: the order of trees is
-    /// implementation-dependent, but stable and all of a tree's nodes
-    /// together [XQuery §2.4.1], as a tree is held at one address while a
-    /// node of it is, and every node holds its tree.
+    /// Where `self` is in document order beside `other` [XQueryDM §2.4].
+    /// Nodes of one tree are ordered by their places in it, and nodes of
+    /// two by where their trees are held. \[DESIGN\] The order of trees is
+    /// implementation-dependent, but stable and with all of a tree's nodes
+    /// together [XQuery §2.4.1] (RULES.md D106). That holds because a tree
+    /// stays at one address while a node of it lives, and every node holds
+    /// its tree.
     #[must_use]
     pub fn document_order(&self, other: &Node) -> std::cmp::Ordering {
         if Arc::ptr_eq(&self.tree, &other.tree) {
@@ -77,12 +79,12 @@ impl Node {
         Arc::as_ptr(&self.tree).addr().cmp(&Arc::as_ptr(&other.tree).addr())
     }
 
-    /// Its typed value [XQueryDM §5.15]: of an element or attribute a
-    /// validation typed, what its type annotation reads from its string
-    /// value (`Tree::typed_value`), and of one no schema typed its string
-    /// value, untyped [§6.2.3, §6.3.3]; of a comment or processing
-    /// instruction its content, a string [§6.5, §6.6]; of a document or
-    /// text node its string value, untyped [§6.1, §6.7].
+    /// Its typed value [XQueryDM §5.15]. An element or attribute a
+    /// validation typed has what its type annotation reads from its string
+    /// value (`Tree::typed_value`). One no schema typed has its string
+    /// value, untyped [§6.2.3, §6.3.3]. A comment or processing instruction
+    /// has its content, a string [§6.5, §6.6]. A document or text node has
+    /// its string value, untyped [§6.1, §6.7].
     ///
     /// # Errors
     ///
@@ -99,8 +101,8 @@ impl Node {
     }
 }
 
-/// The type of an atomic value [XQueryDM §2.6.2]: each atomic built-in
-/// datatype of XML Schema [Schema2 §3.2, §3.3], and the three XQuery adds,
+/// The type of an atomic value [XQueryDM §2.6.2]. It is an atomic built-in
+/// datatype of XML Schema [Schema2 §3.2, §3.3], or one of the three XQuery adds,
 /// `xdt:untypedAtomic` and the two durations (`xml/atomic/types.rs`). A
 /// value of a type an XML Schema derives from one is of the built-in type
 /// it is derived from, with the facets checked (`xml/schema.rs`), and
@@ -198,19 +200,19 @@ pub enum AtomicType {
     PositiveInteger,
 }
 
-/// An atomic value [XQueryDM §2.6.4]: its type and its canonical lexical
-/// form, which casting it to `xs:string` gives [XQueryFO §17.1.2].
+/// An atomic value [XQueryDM §2.6.4], as its type and its canonical
+/// lexical form, which casting it to `xs:string` gives [XQueryFO §17.1.2].
 ///
-/// \[DESIGN\] RULES.md D106: a value of a user-defined atomic type, one an
-/// XML Schema derives by restriction [XQueryDM §2.6.1], is held as a value
-/// of the built-in type it restricts, its value space a subset of that
-/// type's [Schema2 §2.5.2.1], with the name of its own type, its type
-/// annotation:
-/// so it is compared, cast and computed as a value of the built-in type,
-/// and matched by its own type's derivation [XQuery §2.5.4.2].
+/// \[DESIGN\] A value of a user-defined atomic type, one an XML Schema
+/// derives by restriction [XQueryDM §2.6.1], is held as a value of the
+/// built-in type it restricts (RULES.md D106). Its value space is a subset
+/// of that type's [Schema2 §2.5.2.1]. It carries the name of its own type
+/// as its type annotation. So it is compared, cast and computed as a value
+/// of the built-in type, and matched by its own type's derivation [XQuery
+/// §2.5.4.2].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Atomic {
-    /// Its type: the built-in type it is of, or its user-defined type
+    /// Its type, the built-in type it is of or its user-defined type
     /// restricts.
     pub kind: AtomicType,
     /// Its canonical lexical form.
@@ -262,9 +264,16 @@ pub enum Item {
 
 /// An XQuery sequence, the value of an XML value that is not null
 /// [ISO/IEC 9075-14:2006 draft §4.2.3].
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct Sequence {
     items: Vec<Item>,
+}
+
+impl Default for Sequence {
+    /// The empty sequence, as `Sequence::empty` makes it.
+    fn default() -> Sequence {
+        Sequence::empty()
+    }
 }
 
 impl Sequence {
@@ -274,7 +283,8 @@ impl Sequence {
         Sequence { items }
     }
 
-    /// The empty sequence.
+    /// The empty sequence. It is `Default`'s value too, made here as a
+    /// `const fn` for constants of it.
     #[must_use]
     pub const fn empty() -> Sequence {
         Sequence { items: Vec::new() }
@@ -287,8 +297,9 @@ impl Sequence {
         Sequence { items: vec![Item::Node(Node::root(tree))] }
     }
 
-    /// \[DESIGN\] How many octets it holds, about: each item's tree, counted
-    /// by every item that shares it, so never too few, or atomic value.
+    /// \[DESIGN\] About how many octets it holds. A node counts its whole
+    /// tree, so a tree that many items share is counted by each and the sum
+    /// is never too low. An atomic value counts its lexical form.
     #[must_use]
     pub fn held_bytes(&self) -> usize {
         self.items
@@ -334,9 +345,14 @@ impl Sequence {
     pub fn is_document(&self) -> bool {
         self.only_document().is_some_and(|d| {
             let tree = d.tree();
-            let kinds: Vec<Option<Kind>> = tree.children(d.id()).map(|c| tree.kind(c)).collect();
-            let elements = kinds.iter().filter(|&&k| k == Some(Kind::Element)).count();
-            elements == 1 && kinds.iter().all(|&k| matches!(k, Some(Kind::Element | Kind::Comment | Kind::ProcessingInstruction)))
+            // One pass over the children, counting the elements, none of
+            // them of another kind.
+            let elements = tree.children(d.id()).try_fold(0_usize, |elements, c| match tree.kind(c) {
+                Some(Kind::Element) => elements.checked_add(1),
+                Some(Kind::Comment | Kind::ProcessingInstruction) => Some(elements),
+                Some(Kind::Document | Kind::Attribute | Kind::Text) | None => None,
+            });
+            elements == Some(1)
         })
     }
 }

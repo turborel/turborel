@@ -1,6 +1,6 @@
-//! SQL/XML [ISO/IEC 9075-14:2006 draft §4.2]: XML values, which are
-//! XQuery sequences [§4.2.3], and what makes them. Part 14 is cited by its
-//! 2006 draft, and the W3C texts it names by its own reference keys
+//! The XML values of SQL/XML [ISO/IEC 9075-14:2006 draft §4.2] and what
+//! makes them. An XML value is an XQuery sequence [§4.2.3]. Part 14 is cited by its
+//! 2006 draft, and the W3C texts it names by their own reference keys
 //! [§2.2], at the editions it names: [XML 1.0] Third Edition, [XML 1.1],
 //! [Namespaces 1.0] of 1999 and [Namespaces 1.1], \[Infoset\] Second
 //! Edition, \[XQueryDM\] the data model of XQuery 1.0 and XPath 2.0 as a
@@ -14,10 +14,10 @@
 //! XQuery's computed document constructor (`xml/construct.rs`) [§6.13].
 //! Atomic values are cast as XQuery casts them (`xml/atomic.rs`) [§6.6].
 //!
-//! \[DESIGN\] RULES.md D106: a tree is an arena of its nodes in document
-//! order, element and attribute names tokenized into a table of the tree,
-//! text in one buffer. Every walk of a tree follows its links, so none
-//! recurses, and elements nest at most `MAX_NESTING` deep.
+//! \[DESIGN\] A tree is an arena of its nodes in document order (RULES.md
+//! D106). Element and attribute names are tokenized into a table of the
+//! tree, and its text is in one buffer. Every walk of a tree follows its
+//! links, so none recurses, and elements nest at most `MAX_NESTING` deep.
 
 mod atomic;
 mod chars;
@@ -33,7 +33,7 @@ mod stored;
 mod tree;
 
 pub use atomic::{
-    EqualityKey, Exact, LAST_YEAR, Moment, Ordered, Primitive, Production, Shape, WhiteSpace, base64, base64_text, canonical, cast,
+    EqualityKey, Exact, LAST_YEAR, MONTHS, Moment, Ordered, Primitive, Production, Shape, WhiteSpace, base64, base64_text, canonical, cast,
     compare, day_time_text, digits, double, duration_units, duration_value, equal, equality_key, from_lexical, hex, hex_text, length,
     normalize, real_text, xquery_error, year_month_text,
 };
@@ -62,7 +62,7 @@ use crate::error::{Code, SqlError};
 /// \[DESIGN\] How deep elements nest at most in a tree, so a walk of one
 /// that keeps a stack of its ancestors keeps a bounded one (RULES.md
 /// R-CF-6, D106). [XML 1.0] sets no limit, so a text nested deeper is
-/// SQLCODE -900 (D18). The value is no measurement: it is a bound past
+/// SQLCODE -900 (D18). The value is no measurement. It is a bound past
 /// the nesting of the documents and messages an application stores.
 pub const MAX_NESTING: usize = 512;
 
@@ -77,8 +77,8 @@ pub const MAX_TEXT: usize = 16 * 1024 * 1024;
 
 /// \[DESIGN\] How many nodes and namespace bindings a tree has at most, so
 /// a text of little but markup, which `MAX_TEXT` does not bound, makes a
-/// tree of bounded size (RULES.md D18, D106). The value is no measurement:
-/// it is the nodes of the largest documents an application stores, each
+/// tree of bounded size (RULES.md D18, D106). The value is no measurement.
+/// It is the nodes of the largest documents an application stores, each
 /// element a few nodes.
 pub const MAX_NODES: usize = 1 << 20;
 

@@ -1,10 +1,10 @@
 //! Arithmetic and the sequence operators evaluated [XQuery §3.4, §3.3.1,
-//! §3.3.3]: each arithmetic operand atomized, one value or none, an
-//! untyped one cast to `xs:double`, then the operator of \[XQueryFO\] the
-//! operator mapping names [XQuery Appendix B.2], the library's (`op`);
-//! ranges of integers by `op:to`; and the union, intersection and
-//! difference of node sequences by `op:union`, `op:intersect` and
-//! `op:except`.
+//! §3.3.3]. Each arithmetic operand is atomized to one value or none, an
+//! untyped one cast to `xs:double`. Then the operator of \[XQueryFO\] that
+//! the operator mapping names [XQuery Appendix B.2] is applied, the
+//! library's (`op`). Ranges of integers are made by `op:to`. The union,
+//! intersection and difference of node sequences are made by `op:union`,
+//! `op:intersect` and `op:except`.
 
 use super::super::error::{ErrorCode, error};
 use super::super::library::op;
@@ -15,7 +15,7 @@ use super::{Evaluator, Focus, Frame, Seq};
 use crate::error::Result;
 use crate::xml::{Atomic, AtomicType, Item, Primitive, Sequence};
 
-/// What an arithmetic operand is: none, or one atomic value.
+/// What an arithmetic operand is, none or one atomic value.
 type Operand = Option<Atomic>;
 
 /// An operator of two atomic values.
@@ -43,11 +43,8 @@ enum Kind {
 
 /// The kind of `a`.
 fn kind(a: &Atomic) -> Kind {
-    let p = a.kind.primitive();
-    if p.numeric() {
-        return Kind::Number;
-    }
-    match p {
+    match a.kind.primitive() {
+        Primitive::Decimal | Primitive::Integer | Primitive::Float | Primitive::Double => Kind::Number,
         Primitive::Date => Kind::Date,
         Primitive::Time => Kind::Time,
         Primitive::DateTime => Kind::DateTime,
@@ -56,10 +53,6 @@ fn kind(a: &Atomic) -> Kind {
         Primitive::Untyped
         | Primitive::String
         | Primitive::Boolean
-        | Primitive::Decimal
-        | Primitive::Integer
-        | Primitive::Float
-        | Primitive::Double
         | Primitive::Duration
         | Primitive::GYearMonth
         | Primitive::GYear
@@ -185,8 +178,9 @@ impl Evaluator<'_> {
         if swapped { function(right, left) } else { function(left, right) }
     }
 
-    /// A unary operator [XQuery §3.4]: of a number, `-` op:numeric-unary-
-    /// minus and `+` op:numeric-unary-plus [XQueryFO §6.2.7, §6.2.8].
+    /// A unary operator [XQuery §3.4]. Of a number, `-` is
+    /// op:numeric-unary-minus and `+` op:numeric-unary-plus [XQueryFO
+    /// §6.2.7, §6.2.8].
     pub(super) fn unary(&self, negate: bool, operand_op: &Op, frame: &mut Frame, focus: &Focus) -> Result<Seq> {
         let Some(a) = operand(&self.eval(operand_op, frame, focus)?)? else { return Ok(Vec::new()) };
         if kind(&a) != Kind::Number {
@@ -197,9 +191,9 @@ impl Evaluator<'_> {
         Ok(vec![Item::Atomic(result)])
     }
 
-    /// A range [XQuery §3.3.1]: each operand converted as an argument of
-    /// type `xs:integer?`; none if either is none; else op:to of them
-    /// [XQueryFO §15.5.1].
+    /// A range [XQuery §3.3.1]. Each operand is converted as an argument of
+    /// type `xs:integer?`. It is none if either is none, and else op:to of
+    /// them [XQueryFO §15.5.1].
     pub(super) fn range(&self, operands: &[Op; 2], frame: &mut Frame, focus: &Focus) -> Result<Seq> {
         let [from, to] = operands;
         let from = range_operand(&self.eval(from, frame, focus)?)?;
@@ -208,7 +202,7 @@ impl Evaluator<'_> {
         Ok(op::to(&from, &to)?.into_items())
     }
 
-    /// `union` [XQuery §3.3.3]: op:union of its operands, left to right
+    /// `union` [XQuery §3.3.3], op:union of its operands, left to right
     /// [XQueryFO §15.3.2].
     pub(super) fn union(&self, operands: &[Op], frame: &mut Frame, focus: &Focus) -> Result<Seq> {
         let mut value = Sequence::default();
@@ -219,8 +213,10 @@ impl Evaluator<'_> {
         Ok(value.into_items())
     }
 
-    /// `intersect` and `except` [XQuery §3.3.3], left to right: op:intersect
-    /// and op:except [XQueryFO §15.3.3, §15.3.4].
+    /// `intersect` and `except` [XQuery §3.3.3], left to right, by
+    /// op:intersect and op:except [XQueryFO §15.3.3, §15.3.4]. The first
+    /// operand is put in document order with no duplicates by a union with
+    /// the empty sequence.
     pub(super) fn intersect_except(
         &self,
         first: &Op,
@@ -237,7 +233,7 @@ impl Evaluator<'_> {
     }
 }
 
-/// An arithmetic operand [XQuery §3.4]: atomized, none or one value
+/// An arithmetic operand [XQuery §3.4]. It is atomized to none or one value
 /// \[err:XPTY0004\], an untyped one cast to `xs:double` \[err:FORG0001\].
 fn operand(items: &[Item]) -> Result<Operand> {
     let mut atomized = atomize(items)?;
@@ -248,8 +244,8 @@ fn operand(items: &[Item]) -> Result<Operand> {
     if a.kind == AtomicType::UntypedAtomic { cast_atomic(&a, AtomicType::Double).map(Some) } else { Ok(Some(a)) }
 }
 
-/// An operand of a range [XQuery §3.3.1]: atomized, none or one value
-/// \[err:XPTY0004\], which op:to converts as an `xs:integer`.
+/// An operand of a range [XQuery §3.3.1]. It is atomized to none or one
+/// value \[err:XPTY0004\], which op:to converts as an `xs:integer`.
 fn range_operand(items: &[Item]) -> Result<Operand> {
     let mut atomized = atomize(items)?;
     if atomized.len() > 1 {

@@ -1,10 +1,10 @@
-//! A document as Contains, Rank and a full-text index read it: the text
-//! of a FullText value [ISO/IEC 13249-2:2002 (CD, SC32 N0640) §5.1.1],
-//! with its language, or a character string's or character large
-//! object's, of none (RULES.md D87).
+//! A document as Contains, Rank and a full-text index read it. It is the
+//! text of a FullText value [ISO/IEC 13249-2:2002 (CD, SC32 N0640) §5.1.1]
+//! with its language, or the text of a character string or character
+//! large object with none (RULES.md D87).
 //!
-//! A FullText value's payload is a version byte, its language's name, a
-//! byte long then its bytes, and the text in UTF-8.
+//! A FullText value's payload is a version byte, the length of its
+//! language's name in one byte, the name, then the text in UTF-8.
 
 use crate::bytes::Reader;
 use crate::error::{Code, Result, SqlError};
@@ -27,14 +27,14 @@ pub(crate) struct Document<'v> {
     pub chars: DocChars<'v>,
 }
 
-/// The document `value` holds: of a FullText value, its text and
-/// language; of a character string or character large object, its
-/// characters; none if it is null.
+/// The document `value` holds. Of a FullText value it is its text and
+/// language. Of a character string or character large object it is its
+/// characters. It is none if `value` is null.
 ///
 /// # Errors
 ///
-/// SQLCODE -900 if it is no text; -916 if a FullText payload is
-/// malformed.
+/// SQLCODE -910 if it is no text, -900 if it is a value of another
+/// extension type, -916 if a FullText payload is malformed.
 pub(crate) fn document(value: &Value) -> Result<Option<Document<'_>>> {
     let Value::Extension(e) = value else {
         return Ok(chars_of(value)?.map(|chars| Document { language: None, chars }));
@@ -47,14 +47,22 @@ pub(crate) fn document(value: &Value) -> Result<Option<Document<'_>>> {
 }
 
 /// The payload of a FullText value of `text` in `language`.
-pub fn encode(language: Language, text: &str) -> Vec<u8> {
+///
+/// # Errors
+///
+/// SQLCODE -910 if the language's name is longer than its byte of length
+/// counts. A name is at most FT_MaxLanguageLength characters, so none is.
+pub fn encode(language: Language, text: &str) -> Result<Vec<u8>> {
     let name = language.name().as_bytes();
+    let length = u8::try_from(name.len()).map_err(|_| {
+        SqlError::new(Code::Api, format!("[DESIGN] the language name {} is too long for a FullText value", language.name()))
+    })?;
     let mut bytes = Vec::with_capacity(text.len().saturating_add(name.len()).saturating_add(2));
     bytes.push(VERSION);
-    bytes.push(u8::try_from(name.len()).unwrap_or(u8::MAX));
+    bytes.push(length);
     bytes.extend_from_slice(name);
     bytes.extend_from_slice(text.as_bytes());
-    bytes
+    Ok(bytes)
 }
 
 /// The language and text of a FullText payload.

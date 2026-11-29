@@ -1,4 +1,4 @@
-//! An SQL/JSON path expression evaluated [ISO/IEC 9075-2:2023 §9.46 GR]:
+//! An SQL/JSON path expression evaluated [ISO/IEC 9075-2:2023 §9.46 GR],
 //! the SQL/JSON sequence its `<JSON path wff>` gives of a context item and
 //! the values of its named variables.
 //!
@@ -6,17 +6,17 @@
 //! `SqlError` a wff's evaluation returns \[GR11\]. \[DESIGN\] An item of a
 //! sequence that is the context item, a variable's or one within them is
 //! borrowed of it, not copied, so that each keeps its place, which
-//! `keyvalue()` identifies an object by (`Identity`); an item made by the
-//! evaluation is owned. This file evaluates the
-//! primaries \[GR11a to GR11f\] and defines Wrap and Unwrap \[GR7, GR8\];
-//! the accessor ops are in `eval/accessors.rs` \[GR11g ii 1 to 5\], the item
+//! `keyvalue()` identifies an object by (`Identity`). An item made by the
+//! evaluation is owned. This file evaluates the primaries \[GR11a to
+//! GR11f\] and defines Unwrap \[GR8\]. The accessor ops and Wrap \[GR7\]
+//! are in `eval/accessors.rs` \[GR11g ii 1 to 5\], the item
 //! methods in `eval/methods.rs` \[GR11g ii 6\], with the SQL numeric
 //! functions they and `%` compute with in `eval/numbers.rs`, the signs and
 //! operators in `eval/arithmetic.rs` \[GR11h to GR11j\], and the predicates of
 //! filters in `eval/predicate.rs` \[GR12\].
 //!
 //! Evaluation recurses over the syntax tree, a call for each node on the
-//! way down; the parser builds no tree more than the path module's
+//! way down. The parser builds no tree more than the path module's
 //! `MAX_PATH_NESTING` nodes deep (`Path`), so the recursion is bounded by it
 //! (RULES.md R-CF-6).
 
@@ -31,17 +31,17 @@ use std::cell::{Cell, OnceCell};
 use std::collections::HashMap;
 
 use super::ast::{Accessor, Expr, Mode, Path, Predicate};
-use crate::error::{Code, Result, SqlError, SqlState};
-use crate::json::{Item, MAX_NESTING, Scalar};
+use crate::error::{Code, Result, SqlError};
+use crate::json::{Item, MAX_NESTING, Scalar, exception};
 use crate::value::{DecFloat, Decimal, Value};
 
 impl Path {
     /// [§9.46 GR] The SQL/JSON sequence the path gives of the context item
     /// `context` \[GR11a\], its named variables valued as `variables` says,
     /// each the name it has after its `$` and the SQL/JSON sequence it is
-    /// \[GR11b\]: one item, or none, of a `FORMAT JSON` argument that is the
-    /// null value \[GR11b i 1 A\]. \[DESIGN\] A name is the variable's if it
-    /// is the same string; the first of a name is taken.
+    /// \[GR11b\]. That is one item, or none of a `FORMAT JSON` argument that
+    /// is the null value \[GR11b i 1 A\]. \[DESIGN\] A name is the variable's
+    /// if it is the same string, and the first of a name is taken.
     ///
     /// # Errors
     ///
@@ -55,6 +55,19 @@ impl Path {
     /// digits of a second's fraction than turborel's maximum.
     pub fn evaluate(&self, context: &Item, variables: &[(String, Vec<Item>)]) -> Result<Vec<Item>> {
         self.check_variables(&variables.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>())?;
+        self.evaluate_checked(context, variables)
+    }
+
+    /// `evaluate` of a path whose named variables have been checked to be
+    /// among those of `variables` [§9.46 SR4], as `query::process` and the
+    /// binder of JSON_TABLE check them, so the walk is not made again of
+    /// each row.
+    ///
+    /// # Errors
+    ///
+    /// As `evaluate`, but -103 of a variable not passed only as the
+    /// evaluation reads it.
+    pub(crate) fn evaluate_checked(&self, context: &Item, variables: &[(String, Vec<Item>)]) -> Result<Vec<Item>> {
         let identity = Identity::new(context, variables);
         let evaluator = Evaluator { mode: self.mode, zone: self.zone, context, variables, identity: &identity, current: None, last: None };
         Ok(evaluator.wff(&self.expr)?.into_iter().map(Cow::into_owned).collect())
@@ -71,11 +84,11 @@ impl Path {
     }
 }
 
-/// An SQL/JSON sequence evaluated: each item borrowed of the context item
+/// An SQL/JSON sequence evaluated, each item borrowed of the context item
 /// or a variable if it is one of theirs, else owned.
 type Seq<'a> = Vec<Cow<'a, Item>>;
 
-/// What a wff is evaluated with: the mode, the SQL-session's displacement
+/// What a wff is evaluated with. That is the mode, the SQL-session's displacement
 /// (`Path::zone`), the context item, the named variables, the identities
 /// of their objects, the current item of the innermost filter \[GR11c\],
 /// and the last subscript of the current array of the innermost array
@@ -109,7 +122,7 @@ impl<'a> Evaluator<'a> {
     }
 
     /// The evaluator of a subscript, of an array of `len` elements the
-    /// current array: `last` is `len` − 1 \[GR11d, NOTE 494\].
+    /// current array. Its `last` is `len` − 1 \[GR11d, NOTE 494\].
     fn with_array(&self, len: usize) -> Evaluator<'a> {
         Evaluator { last: Some(i128::try_from(len).map_or(i128::MAX, |n| n.saturating_sub(1))), ..*self }
     }
@@ -175,8 +188,8 @@ fn elements(item: Cow<'_, Item>) -> std::result::Result<Seq<'_>, Cow<'_, Item>> 
     }
 }
 
-/// [§9.46 GR8] Unwrap(`seq`): each item that is an array, its elements in
-/// order; one level only.
+/// [§9.46 GR8] Unwrap(`seq`). Each item that is an array is replaced by
+/// its elements in order, one level only.
 fn unwrap(seq: Seq<'_>) -> Seq<'_> {
     let mut unwrapped = Vec::with_capacity(seq.len());
     for item in seq {
@@ -189,11 +202,12 @@ fn unwrap(seq: Seq<'_>) -> Seq<'_> {
 }
 
 /// [§9.46 GR11g ii 6 C VIII 1 c i] What identifies each object `keyvalue()`
-/// is given: \[DESIGN\] its place in a walk of the context item and
-/// then of each variable's items in turn, each item counted before those
-/// within it, from 0, if it is one of theirs; else, an object the
-/// evaluation made, a number past them all, a new one each time it is
-/// asked. The places are counted the first time one is asked for.
+/// is given. \[DESIGN\] An object of the context item or a variable is
+/// identified by its place in a walk of the context item and then of each
+/// variable's items in turn, each item counted before those within it,
+/// from 0. An object the evaluation made is given a number past them all,
+/// a new one each time it is asked. The places are counted the first time
+/// one is asked for.
 struct Identity<'a> {
     /// The context item.
     context: &'a Item,
@@ -211,7 +225,7 @@ impl<'a> Identity<'a> {
         Identity { context, variables, places: OnceCell::new(), made: Cell::new(0) }
     }
 
-    /// The identity of an item: its place, if it is `borrowed` of the
+    /// The identity of an item. It is its place if it is `borrowed` of the
     /// context item or a variable, else, made by the path, a new one.
     fn of(&self, borrowed: Option<&Item>) -> u64 {
         let (places, count) = self.places.get_or_init(|| {
@@ -284,8 +298,8 @@ fn not_passed(name: &str) -> SqlError {
     )
 }
 
-/// [§9.46 SR4] That `variables` names every named variable of `expr`:
-/// checked of the whole path before it is evaluated, so a filter, which
+/// [§9.46 SR4] That `variables` names every named variable of `expr`. It
+/// is checked of the whole path before it is evaluated, so a filter, which
 /// takes an exception for Unknown, does not hide it.
 fn named_variables(expr: &Expr, variables: &[&str]) -> Result<()> {
     match expr {
@@ -334,13 +348,7 @@ fn predicate_variables(predicate: &Predicate, variables: &[&str]) -> Result<()> 
     }
 }
 
-/// The data exception `state` of a General Rule, its message `cited`
-/// beginning with the rule.
-fn exception(state: SqlState, cited: &str) -> SqlError {
-    SqlError::new(Code::Data, cited).with_state(state)
-}
-
-/// An SQL/JSON scalar that is a number [§4.48.3]: exact, approximate or
+/// An SQL/JSON scalar that is a number [§4.48.3], exact, approximate or
 /// decimal floating-point.
 #[derive(Debug, Clone, Copy)]
 enum Number {
@@ -388,7 +396,7 @@ fn number(item: &Item) -> Option<Number> {
 }
 
 /// The number the SQL/JSON sequence `seq` is, if it is a singleton
-/// numeric value: one item, a number.
+/// numeric value, one item that is a number.
 fn singleton_number(seq: &[Cow<'_, Item>]) -> Option<Number> {
     let [only] = seq else { return None };
     number(only)
@@ -399,7 +407,7 @@ fn string(item: &Item) -> Option<&str> {
     if let Value::Char(s) = item.as_scalar()?.value() { Some(s) } else { None }
 }
 
-/// The SQL value `value` as an SQL/JSON item: the null value as the
+/// The SQL value `value` as an SQL/JSON item, the null value as the
 /// SQL/JSON null, as of a variable \[GR11b ii 2\].
 fn item(value: Value) -> Item {
     Scalar::new(value).map_or(Item::Null, Item::Scalar)

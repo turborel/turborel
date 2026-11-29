@@ -1,18 +1,18 @@
-//! Axis steps typed [XQueryFS §4.2.1]: the axis applied to the type of the
-//! context item [XQueryFS §8.2.2.1], then the node test [XQueryFS
-//! §8.2.3.1], each to each item type of what it is applied to, the
-//! structure of the type kept.
+//! Axis steps typed [XQueryFS §4.2.1]. The axis is applied to the type of
+//! the context item [XQueryFS §8.2.2.1], then the node test [XQueryFS
+//! §8.2.3.1]. Each is applied to each item type of what it is applied to,
+//! and the structure of the type is kept.
 //!
 //! The following-sibling and preceding-sibling axes are typed as their
-//! normalization, the parent's children [XQueryFS §4.2.1.1]; the following
-//! and preceding axes as theirs, the descendants or self of the siblings
-//! of the ancestors or self. The descendant and ancestor axes are the
+//! normalization, the parent's children [XQueryFS §4.2.1.1]. The following
+//! and preceding axes are typed as theirs, the descendants or self of the
+//! siblings of the ancestors or self. The descendant and ancestor axes are the
 //! closures of the child and parent axes, each item type met once
 //! [XQueryFS §8.2.2.1.7, §8.2.2.1.9].
 
+use super::super::error::beyond;
 use super::super::plan::{Axis, StepTest};
 use super::super::types::NodeKind;
-use super::beyond;
 use super::expand::expand;
 use super::names::names_both;
 use super::sequence::{any_document, any_element, node_type};
@@ -21,9 +21,9 @@ use super::types::{Item, Name, Node, Occ, Type, prime};
 use crate::error::Result;
 
 /// \[DESIGN\] How many item types the closure of an axis meets at most,
-/// so it ends (RULES.md R-CF-6): a schema's element declarations are
-/// finite, and each item type is met once; past this SQLCODE -900 (D18).
-/// The value is no measurement.
+/// so it ends (RULES.md R-CF-6). A schema's element declarations are
+/// finite, and each item type is met once. Past this it is SQLCODE -900
+/// (D18). The value is no measurement.
 pub const MAX_CLOSURE: usize = 4096;
 
 /// [XQueryFS §4.2.1] `Axis NodeTest` of the context item's type `focus`.
@@ -107,8 +107,8 @@ fn one(item: &Item, axis: Basic) -> Result<Type> {
 }
 
 /// [XQueryFS §8.2.2.1.7 to §8.2.2.1.10] The closure of the child or parent
-/// axis `by` of `t`, with `t`'s own item types if `and_self`: item types
-/// added until one more application adds none, each once.
+/// axis `by` of `t`, with `t`'s own item types if `and_self`. Item types
+/// are added until one more application adds none, each once.
 fn closure(t: &Type, by: Basic, and_self: bool) -> Result<Type> {
     let start = prime(t)?;
     let mut seen: Vec<Item> = if and_self { start.clone() } else { Vec::new() };
@@ -138,9 +138,9 @@ fn node_test(item: &Item, test: &StepTest, attribute: bool) -> Result<Type> {
     }
 }
 
-/// [XQueryFS §8.2.3.1.1] A name test of item type `item`: of a node of the
-/// principal node kind, of the names both match, the most specific; of
-/// any other, or of names none matches, the empty type.
+/// [XQueryFS §8.2.3.1.1] A name test of item type `item`. Of a node of the
+/// principal node kind it keeps the names both match, the most specific.
+/// Of any other, or of names none matches, it is the empty type.
 fn name_test(item: &Item, test: &Name, attribute: bool) -> Type {
     let node = match (item, attribute) {
         (Item::Element(n), false) | (Item::Attribute(n), true) => n,
@@ -154,12 +154,12 @@ fn name_test(item: &Item, test: &Name, attribute: bool) -> Type {
 }
 
 /// [XQueryFS §8.2.3.1.2] A kind test of item type `item`, the test
-/// normalized to `test`: the item type if each of its values matches;
-/// optional, the test's item type if each value of that is the item's;
-/// optional, of an element or attribute, what both admit, the names both
-/// match and the type derived from the other; of a document type, the
-/// document of its content's elements the test admits; else the empty
-/// type.
+/// normalized to `test`. It is the item type if each of its values
+/// matches. It is the test's item type, optional, if each value of that is
+/// the item's. Of an element or attribute it is what both admit, optional,
+/// with the names both match and the type derived from the other. Of a
+/// document type it is the document of its content's elements the test
+/// admits. Else it is the empty type.
 fn kind_test(item: &Item, test: &Type) -> Result<Type> {
     let wanted = prime(test)?;
     let mut out = Vec::new();
@@ -180,7 +180,7 @@ fn kind_test(item: &Item, test: &Type) -> Result<Type> {
 }
 
 /// What both `item` and `t` admit, of two elements, two attributes or two
-/// documents that neither is a subtype of the other.
+/// documents neither of which is a subtype of the other.
 fn admitted(item: &Item, t: &Item) -> Result<Option<Type>> {
     let both = |a: &Node, b: &Node| -> Option<Node> {
         let name = names_both(&a.name, &b.name)?;

@@ -1,8 +1,8 @@
-//! Particle Valid (Restriction) [Schema1 §3.9.6 cos-particle-restrict]:
-//! whether a particle restricts another, after the heads of substitution
-//! groups are read as choices of their members \[2.1\] and pointless
-//! groups are dropped \[2.2\], by the case its kind and the base's name in
-//! the table of [Schema1 §3.9.6].
+//! Particle Valid (Restriction) [Schema1 §3.9.6 cos-particle-restrict].
+//! Whether a particle restricts another is decided after the heads of
+//! substitution groups are read as choices of their members \[2.1\] and
+//! pointless groups are dropped \[2.2\]. The case that decides it is the
+//! one its kind and the base's name in the table of [Schema1 §3.9.6].
 
 use super::super::automaton::substitution_group;
 use super::super::component::{Compositor, Derivations, ElementId, Particle, Schema, Scope, Term, ValueKind, Wildcard};
@@ -10,10 +10,10 @@ use super::super::{MAX_DEPTH, invalid};
 use super::type_derives;
 use crate::error::Result;
 
-/// The verdict of a check: the constraint broken, if one is.
+/// The verdict of a check, the constraint broken if one is.
 type Verdict = std::result::Result<(), String>;
 
-/// A particle read for the check: its occurrence range and kind.
+/// A particle read for the check, with its occurrence range and kind.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Node {
     min: u64,
@@ -64,9 +64,9 @@ fn top(schema: &Schema, p: &Particle) -> Result<Option<Node>> {
     })
 }
 
-/// `p`, within a group of `parent` if any, read for the check: what is
-/// left of it once pointless groups are dropped [Schema1 §3.9.6 clause
-/// 2.2], and a substitution group's head as a choice of its members
+/// `p`, within a group of `parent` if any, read for the check. It is what
+/// is left of it once pointless groups are dropped [Schema1 §3.9.6 clause
+/// 2.2], with a substitution group's head read as a choice of its members
 /// \[2.1\].
 fn node(schema: &Schema, p: &Particle, parent: Option<Compositor>, depth: usize) -> Result<Vec<Node>> {
     if depth > MAX_DEPTH {
@@ -232,8 +232,8 @@ fn ns_compat(schema: &Schema, (r, re): (&Node, ElementId), (b, w): (&Node, &Wild
 
 /// [Schema1 §3.9.6 rcase-Recurse, rcase-RecurseLax] Whether group `r`
 /// restricts group `b` of the same compositor by an order-preserving
-/// mapping of its particles to `b`'s; with `strict`, those of `b` mapped
-/// to by none emptiable.
+/// mapping of its particles to `b`'s. With `strict`, those of `b` that
+/// none maps to must be emptiable.
 fn ordered(schema: &Schema, (r, rs): (&Node, &[Node]), (b, bs): (&Node, &[Node]), (strict, depth): (bool, usize)) -> Verdict {
     let case = if strict { "rcase-Recurse" } else { "rcase-RecurseLax" };
     if !range_ok((r.min, r.max), (b.min, b.max)) {
@@ -276,8 +276,8 @@ fn unordered(schema: &Schema, (r, rs): (&Node, &[Node]), (b, bs): (&Node, &[Node
 }
 
 /// [Schema1 §3.9.6 rcase-MapAndSum] Whether sequence `r` restricts choice
-/// `b`: each of its particles restricts one of `b`'s, and its range
-/// times its length is within `b`'s.
+/// `b`. It does if each of its particles restricts one of `b`'s, and its
+/// range times its length is within `b`'s.
 fn map_and_sum(schema: &Schema, (r, rs): (&Node, &[Node]), (b, bs): (&Node, &[Node]), depth: usize) -> Verdict {
     if !rs.iter().all(|q| bs.iter().any(|base| valid(schema, q, base, depth).is_ok())) {
         return Err("rcase-MapAndSum.1".into());
