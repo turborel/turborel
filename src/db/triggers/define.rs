@@ -329,11 +329,10 @@ impl State {
             // may hold the dynamic statements of a PTF component procedure
             // on the names of its PTF data area. Their operands are its own
             // SQL variables, parameters and literals, found as it was read.
-            SqlStatement::Dynamic(_) => of_procedure(params).then_some(()).ok_or_else(refused),
-            // [ISO/IEC 9075-2:2023 §9.18 GR8b iv 2] (Feature T272) A
-            // procedure's body may hold a savepoint statement, and a
-            // triggered action may not [§15.21 GR6e iii].
-            SqlStatement::Savepoint(_) => of_procedure(params).then_some(()).ok_or_else(refused),
+            // [§9.18 GR8b iv 2] (Feature T272) A procedure's body may hold a
+            // savepoint statement too, and a triggered action may not
+            // [§15.21 GR6e iii].
+            SqlStatement::Dynamic(_) | SqlStatement::Savepoint(_) => of_procedure(params).then_some(()).ok_or_else(refused),
             SqlStatement::Return(_)
             | SqlStatement::Close(_)
             | SqlStatement::SetCollation(_)
