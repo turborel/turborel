@@ -259,3 +259,19 @@ fn a_rescan_marks_a_removed_backup_gone_once() {
     assert_eq!(db.rescan_target(&location).unwrap().gone, 1);
     assert_eq!(db.rescan_target(&location).unwrap().gone, 0, "marked gone once");
 }
+
+/// Verifies: [EXTENSION] RULES.md D160, D166. A backup whose first entry
+/// the history cannot take fails, and is not left under way. A regression
+/// test, as it once stayed in the list of backups running.
+#[test]
+fn a_backup_the_history_refuses_is_not_left_running() {
+    let scratch = Scratch::new("backup-history-refused");
+    let (fs, faults) = crate::faults::FaultyFs::with_faults();
+    let db = Database::new();
+    db.open_files(&fs, &scratch.path("db"), &OpenOptions::default()).unwrap();
+    base(&db, 10);
+    faults.inject(crate::faults::Rule::fail(crate::faults::Op::Sync).on("turborel-backup"));
+    let location = dir_target(&scratch.path("t"));
+    assert!(db.backup(&BackupOptions { location, ..BackupOptions::default() }).is_err());
+    assert!(db.backups_running().is_empty(), "no backup left under way");
+}

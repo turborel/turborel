@@ -281,10 +281,13 @@ impl Copying<'_> {
 }
 
 impl Database {
-    /// Notes a backup begun, as under way and in the history.
+    /// Notes a backup begun, as under way and in the history. If the
+    /// history cannot take it, it is not left under way.
     fn begin_backup(&self, entry: &BackupEntry, total: u64) -> Result<()> {
         lock_builtin(&self.backups().running).insert(entry.id.clone(), Progress { entry: entry.clone(), done: 0, total });
-        self.record_history(Entry::Backup(entry.clone()))
+        self.record_history(Entry::Backup(entry.clone())).inspect_err(|_| {
+            lock_builtin(&self.backups().running).remove(&entry.id);
+        })
     }
 
     /// Counts `bytes` more copied of backup `id`.
