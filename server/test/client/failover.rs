@@ -40,7 +40,7 @@ fn a_dead_address_is_passed_for_the_next() {
     let mut c = settings(&format!("turborel://X@{first},{}/?tls_mode=disable", server.address)).connect().unwrap();
     {
         let Some(Target::Tcp(at)) = c.target() else { panic!("{:?}", c.target()) };
-        assert!(*at == server.address, "{:?}", c.target());
+        assert_eq!(*at, server.address, "{:?}", c.target());
     }
     assert_eq!(rows(&c.query("SELECT COUNT(*) FROM T").unwrap()), ["0"]);
     let none = settings(&format!("turborel://X@{first},{second}/?tls_mode=disable&connect_timeout=2")).connect().unwrap_err();

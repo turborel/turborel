@@ -61,7 +61,7 @@ fn a_request_that_ends_its_transaction_commits_or_rolls_back() {
     let counted = run(&mut held, query("SELECT COUNT(*) FROM T", true));
     {
         let Reply::Rows(rows) = &counted[1] else { panic!("the second insert undone: {counted:?}") };
-        assert!(rows[0][0].to_string() == "1", "the second insert undone: {counted:?}");
+        assert_eq!(rows[0][0].to_string(), "1", "the second insert undone: {counted:?}");
     }
     assert!(matches!(counted.as_slice(), [Reply::Description(_), Reply::Rows(_), Reply::Complete(Completed { active: false, .. })]));
 }

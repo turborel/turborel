@@ -187,7 +187,7 @@ fn several_statements_run_in_one_request() {
     assert_eq!(ran.outcomes.len(), 2, "{ran:?}");
     {
         let Outcome::Rows { rows, .. } = &ran.outcomes[1] else { panic!("not the value expected") };
-        assert!(rows.len() == 1);
+        assert_eq!(rows.len(), 1);
     }
     assert_eq!(state(ran.failure.as_ref().unwrap()).0, "42000", "the third stopped the rest");
     assert_eq!(rows(&c.query("SELECT COUNT(*) FROM T").unwrap()), ["1"]);

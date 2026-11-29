@@ -123,7 +123,7 @@ fn prepared_statements_are_refused_saying_why() {
     raw.send(&Request::Deallocate { statement: 9 });
     {
         let Some(Reply::Error(f)) = raw.receive() else { panic!("not the value expected") };
-        assert!(f.sqlstate == "26000");
+        assert_eq!(f.sqlstate, "26000");
     }
     raw.send(&Request::Prepare { statement: 1, sql: "SELECT K FROM T".into() });
     assert!(matches!(raw.receive(), Some(Reply::Prepared { statement: 1, .. })));
@@ -133,12 +133,12 @@ fn prepared_statements_are_refused_saying_why() {
     raw.send(&Request::Deallocate { statement: 1 });
     {
         let Some(Reply::Error(f)) = raw.receive() else { panic!("open") };
-        assert!(f.sqlstate == "24000", "open");
+        assert_eq!(f.sqlstate, "24000", "open");
     }
     raw.send(&Request::Prepare { statement: 1, sql: "SELECT 1 FROM T".into() });
     {
         let Some(Reply::Error(f)) = raw.receive() else { panic!("prepared again, its cursor open [§17.6 GR6]") };
-        assert!(f.sqlstate == "24000", "prepared again, its cursor open [§17.6 GR6]");
+        assert_eq!(f.sqlstate, "24000", "prepared again, its cursor open [§17.6 GR6]");
     }
     assert_eq!(rows(&c.query("SELECT COUNT(*) FROM T").unwrap()), ["3"], "the connection goes on");
 }
@@ -178,7 +178,7 @@ fn requests_sent_together_are_each_answered_in_their_turn() {
         assert!(matches!(raw.receive(), Some(Reply::Description(_))));
         {
             let Some(Reply::Rows(r)) = raw.receive() else { panic!("not the value expected") };
-            assert!(r[0][0].to_string() == "40");
+            assert_eq!(r[0][0].to_string(), "40");
         }
         assert!(matches!(raw.receive(), Some(Reply::Complete(Completed { sqlcode: 0, .. }))));
     }
@@ -221,7 +221,7 @@ fn requests_are_answered_in_order() {
     assert!(matches!(raw.receive(), Some(Reply::Complete(Completed { sqlcode: 0, .. }))));
     {
         let Some(Reply::Error(f)) = raw.receive() else { panic!("past the limit") };
-        assert!(f.sqlcode == -918, "past the limit");
+        assert_eq!(f.sqlcode, -918, "past the limit");
     }
     assert!(matches!(raw.receive(), Some(Reply::Prepared { statement: 7, .. })), "its own place");
 }
@@ -255,7 +255,7 @@ fn a_request_may_end_its_transaction_with_its_statement() {
     raw.send(&Request::Execute { statement: 1, values: vec![], rows: 0, ends: true, cursor: 0, attributes: Vec::new() });
     {
         let Some(Reply::Rows(r)) = raw.receive() else { panic!("rolled back") };
-        assert!(r[0][0].to_string() == "4", "rolled back");
+        assert_eq!(r[0][0].to_string(), "4", "rolled back");
     }
     assert!(matches!(raw.receive(), Some(Reply::Complete(Completed { active: false, .. }))));
     c.set_autocommit(true);

@@ -42,7 +42,7 @@ fn a_pipeline_answers_each_request_in_order() {
     let outcomes = pipeline.run().unwrap();
     {
         let Piped::Done(o) = &outcomes[0] else { panic!("{outcomes:?}") };
-        assert!(done(o) == 0, "{outcomes:?}");
+        assert_eq!(done(o), 0, "{outcomes:?}");
     }
     {
         let Piped::Failed(f) = &outcomes[1] else { panic!("{outcomes:?}") };
@@ -50,7 +50,7 @@ fn a_pipeline_answers_each_request_in_order() {
     }
     {
         let Piped::Done(o) = &outcomes[2] else { panic!("{outcomes:?}") };
-        assert!(done(o) == 0, "{outcomes:?}");
+        assert_eq!(done(o), 0, "{outcomes:?}");
     }
     let Piped::Done(read) = &outcomes[3] else { panic!("{outcomes:?}") };
     assert_eq!(rows(read), ["1,a", "2,v"]);

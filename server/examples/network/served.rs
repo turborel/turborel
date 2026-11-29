@@ -29,7 +29,7 @@ pub const BIG_ROWS: usize = 100_000;
 const BIG_TEXT: &str = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-.";
 /// SCRAM's iterations, the least SERVER.PASSWORD_ITERATIONS takes, so
 /// the client's key derivation does not hide the exchange.
-const ITERATIONS: u32 = turborel_server::settings::MIN_PASSWORD_ITERATIONS.get();
+const ITERATIONS: u32 = settings::MIN_PASSWORD_ITERATIONS.get();
 /// The password of ANN.
 pub const PASSWORD: &str = "ann's";
 /// Connections each server takes, past those the benchmark opens at once.

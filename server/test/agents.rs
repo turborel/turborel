@@ -63,7 +63,7 @@ fn an_agent_holds_connections_to_servers() {
     assert_eq!((agent.current_name(), agent.canceller().is_some()), (None, true), "the default connection");
     {
         let Ok(Outcome::Rows { rows, .. }) = agent.query("SELECT K FROM X.T") else { panic!("not the value expected") };
-        assert!(rows.len() == 1);
+        assert_eq!(rows.len(), 1);
     }
     agent.query("COMMIT").unwrap();
     assert_eq!(agent.query("CONNECT TO 'elsewhere' AS 'E'").unwrap_err().sqlstate, "08004", "refused");
@@ -80,7 +80,7 @@ fn an_agent_holds_connections_to_servers() {
     assert_eq!(agent.query("SELECT K FROM X.T").unwrap_err().sqlstate, "08006");
     {
         let Ok(Outcome::Done(c)) = agent.query("DISCONNECT CURRENT") else { panic!("a warning") };
-        assert!(c.sqlstate == "01002", "a warning");
+        assert_eq!(c.sqlstate, "01002", "a warning");
     }
     assert_eq!((agent.current_name(), agent.is_lost()), (None, false), "none current");
     let failed = agent.terminate().unwrap_err();

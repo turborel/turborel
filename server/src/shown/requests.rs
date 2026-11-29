@@ -111,7 +111,7 @@ mod tests {
         let running = requests.running(Some(&attributes));
         {
             let Value::Char(v) = function.call(&name).unwrap() else { panic!("not the value expected") };
-            assert!(v == "00-1-2-01");
+            assert_eq!(v, "00-1-2-01");
         }
         assert!(matches!(function.call(&[Value::Char("other".into())]).unwrap(), Value::Null));
         assert!(matches!(function.call(&[Value::Null]).unwrap(), Value::Null));

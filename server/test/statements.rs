@@ -154,11 +154,11 @@ fn errors_reach_the_client_as_the_database_gives_them() {
     assert!(matches!(raw.receive(), Some(Reply::Description(_))));
     {
         let Some(Reply::Rows(rows)) = raw.receive() else { panic!("the row read before") };
-        assert!(rows.len() == 1, "the row read before");
+        assert_eq!(rows.len(), 1, "the row read before");
     }
     {
         let Some(Reply::Error(failure)) = raw.receive() else { panic!("not the value expected") };
-        assert!(failure.sqlcode == -915);
+        assert_eq!(failure.sqlcode, -915);
     }
     assert_eq!(done(&c.query("INSERT INTO T (K) VALUES (1)").unwrap()), 0);
     assert_eq!(rows(&c.query("SELECT K FROM T ORDER BY K").unwrap()), ["0", "1"]);
@@ -183,12 +183,12 @@ fn rows_come_in_batches_after_their_description() {
         raw.send(&Request::Query { sql: "SELECT K FROM T ORDER BY K".into(), ends: false, attributes: Vec::new(), multi: false });
         {
             let Some(Reply::Description(columns)) = raw.receive() else { panic!("not the value expected") };
-            assert!(columns.len() == 1);
+            assert_eq!(columns.len(), 1);
         }
         for size in sizes {
             {
                 let Some(Reply::Rows(rows)) = raw.receive() else { panic!("not the value expected") };
-                assert!(rows.len() == size);
+                assert_eq!(rows.len(), size);
             }
         }
         assert!(matches!(raw.receive(), Some(Reply::Complete(Completed { sqlcode: 0, .. }))));
