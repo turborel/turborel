@@ -163,7 +163,7 @@ pub(super) fn lateral_item(correlation: &str, at: usize, columns: Vec<ColumnDesc
 /// of a row type, then the ordinal, `NORD`, exact numeric of scale 0
 /// [SR8l]; named by the derived column list [SR8m i], else each field by
 /// its name and the rest by its position [SR8m ii], no name twice
-/// [§7.6 SR4, ISO/IEC 9075:1992 §6.3 SR6].
+/// [§7.6 SR12b ii 1 A, ISO/IEC 9075:1992 §6.3 SR6].
 fn columns_of(types: &[DataType], u: &UnnestTable) -> Result<Vec<ColumnDesc>> {
     let mut named: Vec<(Option<String>, DataType)> = Vec::new();
     for t in types {
@@ -316,8 +316,9 @@ fn joined(binder: &Binder<'_>, j: &Join, begins: usize, prefix: Option<Placed>) 
             };
             return Ok(commons(j, Placed { plan, base }, begins));
         }
-        // [GR1d] the rows of a LEFT join's second operand, a collection
-        // derived table, that its condition makes true, else nulls.
+        // [ISO/IEC 9075:1992 §7.5 GR1c, GR5b] the rows of a LEFT join's second
+        // operand, a collection derived table, that its condition makes true,
+        // else nulls.
         JoinKind::Left => {
             if let Some(found) = unnest_of(&j.right, items).filter(|_| j.partitioned[1].is_none()) {
                 let plan = unnested(binder, found, (left.plan, base), Some(on))?;
@@ -330,7 +331,7 @@ fn joined(binder: &Binder<'_>, j: &Join, begins: usize, prefix: Option<Placed>) 
         }
         JoinKind::Right => (OuterJoin::Right, left),
         JoinKind::Full => (OuterJoin::Full, left),
-        // [GR1a, GR5e] UNION: no pair of rows is a row of it.
+        // [ISO/IEC 9075:1992 §7.5 GR1a, GR5e] UNION: no pair of rows is a row of it.
         JoinKind::Union => {
             let right = placed(binder, &j.right, None)?;
             let (l, r) = (Box::new(left.plan), Box::new(right.plan));

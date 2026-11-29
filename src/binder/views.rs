@@ -1,12 +1,12 @@
 //! [X3.135-1986 §6.5] Viewed tables, where a query or a data-changing
 //! statement names one. Whether a view is materialized is
-//! implementor-defined [GR1]: here it is not. Its `<query expression>`
-//! [ISO/IEC 9075:1992 §11.19] is bound where it is named, with the view's `<authorization
-//! identifier>` [X3.135-1986 §5.4 SR2, §6.6 SR3a i], into the plan of the
-//! query naming it, so the optimizer sees through it.
+//! implementor-defined [GR1]. Here it is not. Its `<query expression>`
+//! [ISO/IEC 9075:1992 §11.19] is bound where it is named, with the view's
+//! `<authorization identifier>` [X3.135-1986 §5.4 SR2, §6.6 SR3a i], into
+//! the plan of the query naming it, so the optimizer sees through it.
 //!
 //! An updatable view [SR3] is read as the base table its rows are derived
-//! from [GR2]: its columns are columns of that table's rows, and the
+//! from [GR2]. Its columns are columns of that table's rows, and the
 //! conditions of the views between are a filter on them. So a cursor over
 //! it, an index on the base table, and INSERT, UPDATE and DELETE through it
 //! work as on the table itself. Any other view is its bound plan.
@@ -382,8 +382,8 @@ pub struct WriteTarget {
 /// # Errors
 ///
 /// `name` is not defined [X3.135-1986 §5.4 SR5], or is a read-only table,
-/// which the rule `read_only` (e.g. "X3.135-1986 §8.7 SR2") forbids. A view's instant read is
-/// noted in `noted`, if given (`Clocked`).
+/// which the rule `read_only` (e.g. "X3.135-1986 §8.7 SR2") forbids. A
+/// view's instant read is noted in `noted`, if given (`Clocked`).
 pub fn write_target(
     db: &State,
     name: &QualifiedName,
@@ -548,7 +548,8 @@ fn updates(cx: Context<'_>, spec: &QuerySpecification, reads: &[QualifiedName]) 
     if reads.contains(leaf) {
         return Ok(None);
     }
-    // [EXTENSION] (§4.2) of which a node or edge table's pseudo-columns are none.
+    // [EXTENSION] (§4.2) Of `*`, every column but a node or edge table's
+    // hidden pseudo-columns.
     let all = || desc.columns.iter().enumerate().filter(|(_, c)| !c.hidden()).map(|(k, _)| k).collect::<Vec<_>>();
     let map = match &spec.select_list {
         SelectList::Star => Some(all()),
@@ -556,8 +557,9 @@ fn updates(cx: Context<'_>, spec: &QuerySpecification, reads: &[QualifiedName]) 
             .iter()
             .map(|v| match v {
                 SelectSublist::Derived(SelectItem { value: ValueExpression::Column(cs), .. }) => desc.column(&cs.column).map(|c| vec![c]),
-                // [ISO/IEC 9075-2:2023 §11.32 SR] no column of the leaf is
-                // a field of a row, so neither is updatable through it.
+                // [ISO/IEC 9075-2:2023 §7.16 SR23, SR25c] a value that is
+                // not a column, a field of a row among them, has no
+                // counterpart in the leaf, so the view is not updatable.
                 SelectSublist::Derived(_) | SelectSublist::Fields { .. } => None,
                 SelectSublist::All(_) => Some(all()),
             })

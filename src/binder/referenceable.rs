@@ -7,7 +7,7 @@
 //! hierarchical `<query expression>`: its own rows and, after them, each
 //! proper subview's own rows, cut to its columns by name, as UNION ALL
 //! CORRESPONDING does \[§9.38 GR3\]; named with ONLY, its own rows alone
-//! \[GR2b ii\]. A data change through one is refused (`views/referenceable.rs`).
+//! \[GR2b ii\]. A data change through one is refused (`writable`).
 //!
 //! \[DESIGN\] A user-defined reference's octets are its representation
 //! type's value as `value::codec` writes it, and a derived one's those of
@@ -34,8 +34,8 @@ use crate::value::{Binary, DataType, Value, cast};
 
 /// The name a self-referencing column's value is shown with.
 const REFERENCE: &str = "REF";
-/// \[DESIGN\] The most casts in one another a self-referencing column's
-/// cast is searched through for its leaf column (RULES.md R-CF-6).
+/// \[DESIGN\] How many nested casts a self-referencing column's cast is
+/// searched through for its leaf column (RULES.md R-CF-6).
 const MAX_CASTS: usize = 256;
 
 /// An internal error: a referenceable view not as its definition made it.

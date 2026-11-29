@@ -11,7 +11,7 @@
 //!
 //! The expansion's sequence column of DEPTH FIRST and its path column are
 //! arrays that grow by a row each iteration. Of the anchor's ARRAY of one
-//! row [§6.49 SR2], and taking that type [§7.17 SR17c], they could not
+//! row [§6.49 SR2], and taking that type [§7.17 SR19b ii 2 C], they could not
 //! grow, so they are of the greatest maximum cardinality (IL008) instead,
 //! and BREADTH FIRST's level is INTEGER, not the type of the literal 0
 //! (RULES.md D70).
@@ -66,8 +66,8 @@ pub(super) fn expanded(w: &WithQuery, arcs: &[Vec<usize>]) -> Result<Option<Expa
 }
 
 /// [ISO/IEC 9075-2:2023 §7.17 SR3k] Refuses the element `e`, of a list
-/// bound without recursion, if it has a `<search or cycle clause>`: it is
-/// not recursive, so not expandable.
+/// bound without recursion, if it has a `<search or cycle clause>`. Such
+/// an element is not recursive, so it is not expandable.
 ///
 /// # Errors
 ///

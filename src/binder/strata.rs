@@ -412,8 +412,8 @@ impl<'w> Rules<'w> {
 
     /// [ISO/IEC 9075-2:2023 §7.17 SR3j vii 1] Which operand of the UNION
     /// of `e`'s query is its non-recursive operand, if `e`'s query is an
-    /// anchor expression. One whose UNION of CORRESPONDING without BY is
-    /// not supported, nor one whose anchor's UNION is within its body.
+    /// anchor expression. An anchor whose UNION is CORRESPONDING without BY
+    /// is not supported. Nor is one whose UNION lies deeper in its body.
     pub(super) fn anchor(&self, e: &'w WithElement) -> Result<Option<Side>> {
         let (mut q, mut scope) = (&e.query, Vec::new());
         // [SR3j vii 1 A] Its body, after its <with clause> and before its

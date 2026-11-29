@@ -69,9 +69,10 @@ fn comparable(x: &[(Expr, DataType)], y: &[DataType], clause: &str) -> Result<()
     Ok(())
 }
 
-/// [ISO/IEC 9075-2:2023 §9.14 SR1a, SR1b, SR3] The fields of `x`, compared
-/// by `op` in `what`, are not array-ordered unless `op` is = or <>, an
-/// equality operation [§9.11].
+/// [ISO/IEC 9075-2:2023 §9.14 SR1a to SR1c, SR3] The fields of `x`,
+/// compared by `op` in `what`, are operands of an ordering operation, of
+/// no type SR3 refuses, unless `op` is = or <>, an equality operation
+/// [§9.11].
 fn ordered(db: &crate::db::State, x: &[(Expr, DataType)], op: CompOp, what: &str) -> Result<()> {
     if matches!(op, CompOp::Eq | CompOp::Ne) {
         return Ok(());
@@ -172,7 +173,7 @@ impl Binder<'_> {
             Predicate::Overlaps(left, right) => self.overlaps(left, right, scope)?,
             Predicate::Period(op, left, right) => self.period_predicate(*op, (left, right), scope)?,
             Predicate::InList { value, list, not } => self.in_list(value, list, *not, scope)?,
-            // [§8.4 SR3, SR4] "R IN S" is "R = ANY S".
+            // [ISO/IEC 9075:1992 §8.4 SR3, SR4] "R IN S" is "R = ANY S".
             Predicate::InSubquery { value, subquery, not } => {
                 negated(self.quantified(value, (CompOp::Eq, Quantifier::Some), subquery, scope)?, *not)
             }
@@ -194,7 +195,8 @@ impl Binder<'_> {
             Predicate::Exists(s) => Cond::Exists(self.subquery(s, scope, Use::Exists)?.0),
             Predicate::Unique { subquery: s, nulls_distinct } => self.unique(s, *nulls_distinct, scope)?,
             Predicate::Match { value, unique, match_type, subquery } => {
-                // [§17.6 GR5t] a `?` takes its subquery column's type.
+                // [ISO/IEC 9075:1992 §17.6 GR5t] a `?` takes its subquery
+                // column's type.
                 let (s, types) = self.subquery(subquery, scope, Use::Rows)?;
                 let x = self.row_as(value, &types, scope)?;
                 comparable(&x, &types, "ISO/IEC 9075:1992 §8.10 SR1, SR2")?;

@@ -153,7 +153,9 @@ pub fn bind_merge(
     let items = std::iter::once(item).chain(src.items.iter().cloned()).collect();
     let both = Binder::new(cx, None, (items, names.clone(), visible), BTreeSet::new());
     let alone = Binder::new(cx, None, (src.items.clone(), names.clone(), src.visible.clone()), BTreeSet::new());
-    // [SR19b] SC1, T being no system-versioned table.
+    // [SR19] SC1, the ON condition. A system-versioned table's historical
+    // rows are kept in its history, so every row read is current and the
+    // condition SR19a adds holds of it.
     let sc1 = clauses::condition(&both, &stmt.on)?;
     let scopes = clauses::Scopes { both: &both, source: &alone, base: &write.base, flags: tw.saturating_add(src.width) };
     let (bound, flagged) = clauses::bind_clauses(&scopes, &stmt.clauses, inserts)?;

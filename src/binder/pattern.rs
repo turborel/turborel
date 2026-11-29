@@ -219,8 +219,8 @@ impl Recognizing {
         ))
     }
 
-    /// `expr` of `variable`'s current row: RUNNING LAST (`expr`) [§6.27
-    /// SR8].
+    /// `expr` of `variable`'s current row: RUNNING LAST (`expr`) [§6.7
+    /// SR7b i 4, §6.27 SR8].
     fn running_last(&self, expr: Expr, variable: usize) -> usize {
         let zero = Expr::Const(Value::Exact(Decimal::new(0, 0)));
         let navigated = Navigated { expr, variable, final_: false, last: true, logical: zero.clone(), next: false, physical: zero };
@@ -314,7 +314,7 @@ impl Binder<'_> {
     fn offset(&self, written: Option<&ValueExpression>, implied: i128) -> Result<Expr> {
         let Some(v) = written else { return Ok(Expr::Const(Value::Exact(Decimal::new(implied, 0)))) };
         let ValueExpression::Value(spec) = v else {
-            // Deactivated: the parser reads an offset as a `<simple value
+            // Unreachable: the parser reads an offset as a `<simple value
             // specification>` or a `?` alone (`number_of_rows`).
             return Err(rule(OFFSET));
         };
@@ -451,7 +451,7 @@ impl Binder<'_> {
         collation: Option<crate::value::collation::CollationRef>,
     ) -> (Expr, DataType) {
         // An ordered set function of a measure is bound in the invariant
-        // groups, which no other set function is in [§10.9 SR12d, SR14].
+        // groups, which no other set function is in [§10.9 SR14].
         let ours = |r: &&Recognizing| std::ptr::eq(g, std::ptr::from_ref(&r.measure)) || std::ptr::eq(g, std::ptr::from_ref(&r.invariant));
         let Some(r) = self.recognizing.as_deref().filter(ours) else {
             return super::set_functions::registered(g, call, collation);

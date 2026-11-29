@@ -36,8 +36,8 @@ const NO_SET_FUNCTION: &str = "[ISO/IEC 9075-2:2023 §7.6 SR9d] a <point in time
 ///
 /// SQLCODE -103 if the table is not system-versioned \[SR9d i\], or a
 /// point in time is no datetime, or references a column or an SQL
-/// parameter \[SR9d iii\], or holds a set function; or, but AS OF
-/// CURRENT_TIMESTAMP, in a constraint [§9.16 SR1s, §11.9 CR2].
+/// parameter \[SR9d iii\], or holds a set function; or if it is in a
+/// constraint and not AS OF CURRENT_TIMESTAMP [§9.16 SR1s, §11.9 CR2].
 pub(super) fn system_time_source(
     b: &Bounds<'_>,
     (name, desc, source): (&QualifiedName, TableDesc, Source),

@@ -2,10 +2,11 @@
 //! `<result offset clause>` and `<fetch first clause>`, bound: its body
 //! sorted by its keys (`binder/order_by.rs`), then the rows OFFSET passes
 //! over and FETCH FIRST keeps of them. Each count is a `<simple value
-//! specification>`, or \[EXTENSION\] a `<dynamic parameter
-//! specification>` of type INTEGER, as NTILE's count is [§20.7 GR5a
-//! xxxii], and of a percentage DOUBLE PRECISION, as `100.0E0`, by which
-//! GR7b ii divides it, is; so it is of no column, and is evaluated once.
+//! specification>`, so it is of no column and is evaluated once.
+//! \[EXTENSION\] A `<dynamic parameter specification>` as a row count is
+//! of type INTEGER, as NTILE's count is [§20.7 GR5a xxxii]. As a
+//! percentage it is DOUBLE PRECISION, the type of the `100.0E0` that
+//! GR7b ii divides it by.
 
 use std::collections::BTreeSet;
 
@@ -72,11 +73,11 @@ fn limit_of(cx: Context<'_>, o: &OrderedQuery) -> Result<Option<Limit>> {
     Ok(Some(Limit { offset, fetch: Some(fetch) }))
 }
 
-/// \[EXTENSION\] Whether the search `f` asks for is one it may: an
-/// approximate search finds a number of nearest rows, so neither their
-/// peers (WITH TIES) nor a share of all (PERCENT), which an index that
-/// may miss rows cannot count; and a target accuracy is of APPROX alone
-/// (the vector design document §9.2).
+/// \[EXTENSION\] Whether the search `f` asks for is one it may. An
+/// approximate search finds a number of nearest rows. An index that may
+/// miss rows cannot count their peers (WITH TIES) nor a share of all
+/// (PERCENT), so neither is asked of it. A target accuracy is of APPROX
+/// alone (the vector design document §9.2).
 fn searched(f: &FetchFirst, percent: bool) -> Result<()> {
     let approximate = matches!(f.search, Search::Approximate(_));
     if approximate && (f.ties || percent) {

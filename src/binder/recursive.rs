@@ -12,16 +12,16 @@
 //! A member's work table has its query's columns [GR2c ii 1]. An anchor's
 //! column that is recursively derived, of which a column of a member is an
 //! underlying column of the recursive operand's column, is of the
-//! non-recursive operand's type; another, of the type both operands' give
+//! non-recursive operand's type; another, of the type both operands give
 //! it [SR19b ii 2]. Its columns are found again until they settle, each
 //! taken to be possibly nullable, which is never wrong. What the recursive
 //! operand's columns are drawn from is found as a view's are
 //! (`binder/underlying.rs`), each member's work table drawn from itself.
 //!
 //! A stratum of one member whose recursive operand distributes over its
-//! UNION, as an iteration over only the rows the last added would read
-//! them, is found so (`Fixpoint::Delta`); another, as the General Rules
-//! say (`Fixpoint::Whole`).
+//! UNION is found by an iteration over only the rows the last step added
+//! (`Fixpoint::Delta`). Another is found as the General Rules say
+//! (`Fixpoint::Whole`).
 
 use super::case::set_type;
 use super::set_operations::{aligned, assembled, bind_query_expression, conform, result_collation};
@@ -366,7 +366,7 @@ fn planned(
 /// rows each adds; else as the General Rules say.
 fn iteration(mut plans: Vec<LogicalPlan>, members: &[Member<'_>]) -> Fixpoint<LogicalPlan> {
     let (Some(side), true) = (members.first().and_then(|m| m.anchor), plans.len() == 1) else { return Fixpoint::Whole(plans) };
-    // Of ORDER BY or OFFSET, its rows are sorted or passed over whole.
+    // A plan of ORDER BY or OFFSET is no bare UNION, so it is found whole.
     let Some(top) = plans.pop() else { return Fixpoint::Whole(plans) };
     let LogicalPlan::SetOp { op: SetOp::Union, all, compared: None, left, right } = top else { return Fixpoint::Whole(vec![top]) };
     let (anchor, step) = match side {
@@ -384,10 +384,10 @@ fn iteration(mut plans: Vec<LogicalPlan>, members: &[Member<'_>]) -> Fixpoint<Lo
 }
 
 /// Whether `plan`, a recursive operand, distributes over the UNION ALL of
-/// the rows of its stratum's work table, or over UNION if `distinct`: each
-/// node over the work table reads it through one input, and keeps each row
-/// of that input as often as it would of the input alone, or, `distinct`,
-/// keeps it or not as it would.
+/// the rows of its stratum's work table, or over UNION if `distinct`. It
+/// does if each node over the work table reads it through one input and
+/// keeps each row of that input as often as it would of the input alone.
+/// Of `distinct`, the node need only keep the row or not as it would.
 fn distributes(plan: &LogicalPlan, distinct: bool) -> bool {
     if !reads_work(plan) {
         return true;

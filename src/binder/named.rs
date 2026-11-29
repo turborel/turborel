@@ -1,7 +1,8 @@
 //! [ISO/IEC 9075-2:2023 §9.18 SR4, SR9d, SR9h i 2, SR10c i] The `<named argument
 //! specification>`s of a `<routine invocation>` (Features T521 and T524):
-//! all its arguments named or none, no name twice, and, of a candidate
-//! routine, each argument put at its parameter's place. A function's
+//! all its arguments named or none, and, of a candidate routine, each
+//! argument put at its parameter's place. The parser refuses a name
+//! written twice \[SR4\]. A function's
 //! parameter has no default value (Feature T525), so a candidate function
 //! is one whose every parameter is named; of a procedure, one whose every
 //! parameter is named or has a default value (Features T522 and T523)

@@ -4,7 +4,7 @@
 //! reference>`.
 //!
 //! The trigger's scope encloses each statement of its action [§11.49
-//! SR12]: a name of a table or correlation name of the statement is found
+//! SR7f]. A table name or correlation name of the statement is found
 //! first, and a transition variable or table name only where none is.
 //! Both come from the action's parameters (`params/transition.rs`), so a
 //! view or constraint the action reads, bound where it was defined, sees
@@ -74,7 +74,7 @@ impl Binder<'_> {
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §7.6 SR6] The table `t` names, if it is a
+/// [ISO/IEC 9075-2:2023 §7.6 SR9a ii, GR2b] The table `t` names, if it is a
 /// transition table name: its rows, those of the state change the action
 /// is invoked for, the subject table's columns, its first at `offset`.
 pub(super) fn transition_item(b: &Bounds<'_>, t: &NamedTable, offset: usize) -> Option<FromItem> {

@@ -2,7 +2,7 @@
 //! whose column references are looked up in its own FROM clause first and
 //! then, outward, in those of the queries that contain it, the most local
 //! scope first [X3.135-1986 §5.7 SR3]. A reference found outward is an
-//! "outer reference" [X3.135-1986 §5.7 SR4]: it is bound as a slot,
+//! "outer reference" [X3.135-1986 §5.7 SR4]. It is bound as a slot,
 //! `Expr::Outer`, and the subquery keeps the expression over the enclosing
 //! query's rows (or groups) that fills it (`logical/subquery.rs`).
 
@@ -73,7 +73,7 @@ fn same_slot(a: &Expr, b: &Expr) -> bool {
 /// [X3.135-1986 §5.8 SR5, §5.21 SR3, §5.23 GR3; ISO/IEC 9075:1992 §6.5
 /// SR4, SR5, §7.8 GR3] A set function over an outer reference `v`, the
 /// only column reference of its argument. Its argument source is the
-/// group of the query its column is of: it is bound there, as the
+/// group of the query its column is of. It is bound there, as the
 /// enclosing query sees it, and its value fills a slot here. It must be
 /// in that query's select list, which it makes aggregated if it is not
 /// grouped (`bind_selected`), or in a subquery of its HAVING clause.
@@ -220,12 +220,12 @@ impl Binder<'_> {
             return Ok(variable);
         }
         let Some(outer) = self.outer else {
-            // [ISO/IEC 9075-2:2023 §11.49 SR12] the trigger's scope, which
+            // [ISO/IEC 9075-2:2023 §11.49 SR7f] the trigger's scope, which
             // encloses its action's.
             if let Some(field) = self.transition_variable(cs)? {
                 return Ok(field);
             }
-            // [ISO/IEC 9075-2:2023 §6.6 SR8] the procedure's, which
+            // [ISO/IEC 9075-2:2023 §6.6 SR9a ii 1 C, SR9b i] the routine's, which
             // encloses its body's.
             if let Some(field) = self.sql_parameter(cs)? {
                 return Ok(field);
@@ -414,8 +414,8 @@ impl Binder<'_> {
     /// [X3.135-1986 §5.24; ISO/IEC 9075:1992 §7.11] `<subquery>` `s` in
     /// `scope`, used as `usage` says: bound, and the types of its columns.
     /// SQL-92 lifts SQL-86's rules that a subquery has one column
-    /// [X3.135-1986 §5.24 SR2a] and, compared, no grouping [SR9]: those of
-    /// Entry SQL alone [ISO/IEC 9075:1992 §7.11, Leveling Rules].
+    /// [X3.135-1986 §5.24 SR2a] and, when compared, no grouping [SR9].
+    /// Only Entry SQL keeps them [ISO/IEC 9075:1992 §7.11, Leveling Rules].
     pub(super) fn subquery(&self, s: &ast::Subquery, scope: Scope<'_>, usage: Use) -> Result<(Arc<Subquery>, Vec<DataType>)> {
         self.subquery_at(s, scope, usage).or_at(s.at)
     }
@@ -473,7 +473,7 @@ impl Binder<'_> {
     /// collations of the sort keys of the query `s`, of the row of each
     /// row's value and sort keys, over its rows sorted and limited first,
     /// if its query has OFFSET or FETCH FIRST, so its values are aggregated
-    /// in its order [§6.49 NOTE 207, ISO/IEC 9075-2:2023 §6.34 GR4]; its
+    /// in its order [ISO/IEC 9075-2:2023 §6.49 NOTE 207, §6.34 GR4]; its
     /// query of degree one, as the rule `cited` of `word` says.
     pub(super) fn query_aggregate(
         &self,

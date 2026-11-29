@@ -220,7 +220,7 @@ pub(super) fn plan(
     let second_operand = with_parts(marked(right, second.is_some()), left_parts, true);
     // The join's condition, its second operand's columns moved after the
     // first's partitions; then each partitioning column not distinct from
-    // its partition's [GR4b ii 2), GR4c i 2)].
+    // its partition's [GR4b i 2), GR4c i 2)].
     let moved = map_cond_columns(on, &|c| if c < layout.left { c } else { layout.right_column(c.saturating_sub(layout.left)) });
     let mut conds = vec![moved];
     for (i, (&at, col)) in left_at.iter().zip(first.iter().flat_map(|p| &p.columns)).enumerate() {
@@ -246,7 +246,7 @@ pub(super) fn plan(
     LogicalPlan::Project { exprs: lefts.chain(rights).collect(), input: Box::new(joined) }
 }
 
-/// [ISO/IEC 9075-2:2023 §7.10 GR4b ii 2), GR4c i 2)] The partitions of
+/// [ISO/IEC 9075-2:2023 §7.10 GR4b i 2), GR4c i 2)] The partitions of
 /// `operand` by its columns `at`, of `columns`: their values DISTINCT, so
 /// no two values of one partition are distinct, by each column's
 /// collation.
@@ -255,8 +255,9 @@ fn partitions(binder: &Binder<'_>, operand: &LogicalPlan, at: &[usize], columns:
     distinct(projected, (binder.db, binder.session_collation), columns)
 }
 
-/// `operand`, with a column after its own that is never null if `mark`:
-/// whether a row of the outer join is of a row of it.
+/// `operand`, with a column after its own if `mark`, never null in its
+/// rows. In a row of the outer join that column tells whether the row is
+/// of a row of `operand`.
 fn marked(operand: LogicalPlan, mark: bool) -> LogicalPlan {
     if !mark {
         return operand;

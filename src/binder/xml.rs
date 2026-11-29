@@ -53,7 +53,7 @@ pub const IMPLICIT_RETURNING: Returning = Returning::Content;
 /// [§6.13 SR3a] implementation-defined: the declared type of XMLDOCUMENT
 /// RETURNING CONTENT, XML(CONTENT(UNTYPED)), so the publishing operators
 /// make what an UNTYPED column takes; §10.19 makes its value so, its nodes'
-/// types dropped \[GR9a\].
+/// types dropped \[GR2b\].
 pub const DOCUMENT_CONTENT: XmlType = XmlType::Content(Typing::Untyped);
 
 impl Binder<'_> {

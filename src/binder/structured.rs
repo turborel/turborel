@@ -1,4 +1,4 @@
-//! [ISO/IEC 9075-2:2023 §6.18 to §6.24, §8.19] Expressions and predicates
+//! [ISO/IEC 9075-2:2023 §6.17 to §6.24, §8.19] Expressions and predicates
 //! of user-defined types and references, bound (RULES.md D81).
 //!
 //! An observer, a mutator and a type's constructor function are built-in
@@ -51,7 +51,7 @@ pub(super) fn udt_name(t: &StructuredDesc) -> UdtName {
 }
 
 impl Binder<'_> {
-    /// [ISO/IEC 9075-2:2023 §11.51 GR3, §4.9.3.4] The invocation of the
+    /// [ISO/IEC 9075-2:2023 §11.51 GR3c, §4.9.3.3] The invocation of the
     /// constructor function of `t`: an instance of it each of whose
     /// attributes is its default, null if it has none.
     ///
@@ -134,7 +134,7 @@ impl Binder<'_> {
         }
         if let DataType::Distinct(d) = &t {
             let of = UdtName::new(&d.schema, &d.name);
-            // [§6.18 SR, §9.19 SR6a] a distinct type has no proper supertype.
+            // [§9.19 SR6a, §9.18 SR10e] A distinct type has no proper supertype.
             if let Some(written) = as_type
                 && self.db.resolve_type(written, (self.schema, self.who()))?.0 != t
             {
@@ -237,8 +237,9 @@ impl Binder<'_> {
             return Err(rule(format!("[ISO/IEC 9075-2:2023 §6.18, §9.18 SR10a] a value of a registered type has no supertype for {name}")));
         }
         let args = std::iter::once(subject.clone()).chain(args.iter().cloned()).collect();
-        // A call by name, as SQL.FUNCTION_CALLS takes it or not, would
-        // refuse a method written as the standard writes it.
+        // The call is marked an extension, so it binds whatever
+        // SQL.FUNCTION_CALLS is. A method written as the standard writes it
+        // is never refused.
         let call = ValueExpression::Call { schema: None, name: name.to_owned(), args, at, extension: true };
         self.value_expression(&call, scope)
     }

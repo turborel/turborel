@@ -44,8 +44,8 @@ pub struct Compile {
     pub tx: TxId,
 }
 
-/// \[DESIGN\] Where no statement runs, as a definition is bound: a PTF
-/// describe component procedure that reads SQL-data reads none there.
+/// \[DESIGN\] Where no statement runs, as a definition is bound. A PTF
+/// describe component procedure that reads SQL-data fails there.
 struct Undescribed;
 
 impl Subqueries for Undescribed {
@@ -198,10 +198,10 @@ fn named(
 /// [§7.6 SR12a iv 2, SR15a ii] Of the table arguments `tables`, the
 /// columns each gives a `<PTF derived table>` whose proper result columns
 /// `columns` holds: of PASS THROUGH all its columns, else its partitioning
-/// columns, in its order. Gives the columns of the node that holds them
-/// after the proper ones, and the place among them of each of
-/// `columns`, which takes those of each range variable, each one of
-/// `ranges` too.
+/// columns, in its order. Gives the columns of the node, the proper ones
+/// first, and the place in the node of each column of `columns`.
+/// `columns` takes the columns of each range variable in turn, and
+/// `ranges` takes each range variable.
 fn derived(tables: &[tables::BoundTable], columns: &mut Vec<ColumnDesc>, ranges: &mut Vec<Range>) -> (Vec<ColumnDesc>, Vec<usize>) {
     let mut node: Vec<ColumnDesc> = columns.clone();
     let mut order: Vec<usize> = (0..columns.len()).collect();
@@ -270,8 +270,8 @@ pub(super) fn ptf_reference(b: Bounds<'_>, t: &PtfTable, start: usize, from: &mu
         }
     };
     if !first_named {
-        // [§7.6 SR7d i] Of RETURNS ONLY PASS THROUGH, no correlation name:
-        // an item of no name and no column holds the plan.
+        // [§7.6 SR7d i] Of RETURNS ONLY PASS THROUGH there is no
+        // correlation name, so an item of no name and no column holds the plan.
         let source = Source::Derived(plan.take().unwrap_or(LogicalPlan::Values { rows: Vec::new(), types: Vec::new() }));
         from.items.push(item(None, Vec::new(), offset, source));
         ids.push(from.items.len().saturating_sub(1));

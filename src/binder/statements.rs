@@ -77,7 +77,7 @@ fn single_ungrouped_table(te: &TableExpression) -> bool {
 /// [X3.135-1986 §8.10] the `<query specification>` of a `<select statement>`.
 /// SQL-86's rule that it have no GROUP BY or HAVING, and identify no
 /// grouped view [X3.135-1986 §8.10 SR2], is Entry SQL's alone [ISO/IEC
-/// 9075:1992 §13.5, Leveling Rules]: that it gives one row at most is
+/// 9075:1992 §13.5, Leveling Rules]. That it gives one row at most is
 /// checked as it runs.
 ///
 /// # Errors
@@ -107,7 +107,7 @@ pub const UPDATE_POSITIONED_RULE: AssignRule = AssignRule { rule: "ISO/IEC 9075:
 /// `col`? As `assignable` says. SQL-86's rules that a string be no longer
 /// than the column and only an exact number go to an exact column
 /// [X3.135-1986 §8.7 SR6, §8.11 SR8, §8.12 SR6] are Entry SQL's [ISO/IEC
-/// 9075:1992 §13.8, §13.9, §13.10, Leveling Rules]: a longer string is
+/// 9075:1992 §13.8, §13.9, §13.10, Leveling Rules]. A longer string is
 /// checked as it is stored [§9.2 GR3b].
 ///
 /// # Errors
@@ -379,7 +379,7 @@ fn bind_set_clause(
         return Ok((position, Some(binder.mutated_value((sc, at, &col.data_type), &current, rules.set_function)?)));
     }
     let value = match &sc.value {
-        // NULL: SQL-86 refuses it for a NOT NULL column [X3.135-1986 §8.11
+        // SQL-86 refuses NULL for a NOT NULL column [X3.135-1986 §8.11
         // SR8a, §8.12 SR6a]; SQL-92 has no such rule, NOT NULL being a CHECK
         // constraint [ISO/IEC 9075:1992 §11.4 SR9a], checked as the statement
         // ends [§4.10].
@@ -452,7 +452,7 @@ fn settable(table: &TableDesc, base: Option<&ColumnDesc>, sc: &SetClause) -> Res
 pub fn bind_write(
     cx: Context<'_>,
     kind: WriteKind,
-    // [ISO/IEC 9075-2:2023 §14.9 SR8, §14.14 SR8] ONLY of a table that is
+    // [ISO/IEC 9075-2:2023 §14.9 GR6a, §14.14 GR5a] ONLY of a table that is
     // not typed is the table's name alone; of a typed table, its own rows,
     // which are all this binds (`bind_member_write` binds a subtable's).
     (table, only): (&TableName, bool),
@@ -488,7 +488,7 @@ pub fn bind_searched_write(
     Ok(w)
 }
 
-/// [ISO/IEC 9075-2:2023 §14.9 GR4, §14.14 GR6; §15.7, §15.13] The UPDATE
+/// [ISO/IEC 9075-2:2023 §14.9 GR6b, §14.14 GR5b; §15.8, §15.14] The UPDATE
 /// or DELETE of a typed table `table`, named without ONLY, as it changes
 /// the rows of its proper subtable `member`: their superrows in it, read
 /// and written by its columns and privileges, which are the member's first

@@ -32,7 +32,7 @@ use crate::logical::{Block, Contained, Cursor, Declared, Expr, Initial, Leaf, Lo
 use crate::params::{Params, RoutineScope, ScopedVariable, Transitions};
 use crate::value::{DataType, Value};
 
-/// A leaf has no set function of the frame: it is of one row.
+/// A leaf is of one row, so no set function is of the frame.
 const ONE_ROW: &str =
     "[ISO/IEC 9075-4:2006 draft §14.5] a value of an SQL control statement is of no table, so no set function is of its frame";
 
@@ -48,9 +48,9 @@ pub(crate) struct Frame {
     pub(crate) transitions: Option<Arc<Transitions>>,
     /// Of a function, its result type, which RETURN's value takes.
     pub(crate) returns: Option<DataType>,
-    /// Whether it is the body of a function, or of a procedure one invokes,
-    /// which runs where no SQL-session may run its statements: so each
-    /// CALL is bound with it (`psm/inline.rs`).
+    /// Whether it is the body of a function, or of a procedure one invokes.
+    /// Such a body runs where no SQL-session may run its statements, so
+    /// each CALL is bound with it (`psm/inline.rs`).
     pub(crate) inline: bool,
     /// \[DESIGN\] The routine or trigger it is the body of, if it is one
     /// (RULES.md D1004).
@@ -354,10 +354,10 @@ impl ProgramBinder<'_> {
         self.leaf_in(query, at, false)
     }
 
-    /// `leaf`, a table value constructor that `hosts` a function that
-    /// possibly modifies SQL-data if so: a value of the program, which no
-    /// rule keeps from invoking one [ISO/IEC 9075-2:2023 §4.35.2], but a
-    /// simple CASE statement's operand [§14.6 SR1a].
+    /// `leaf`, whose table value constructor may invoke a function that
+    /// possibly modifies SQL-data if `hosts` is true. A value of the
+    /// program may invoke one [ISO/IEC 9075-2:2023 §4.35.2]. Only the
+    /// operand of a simple CASE statement may not [§14.6 SR1a].
     fn leaf_in(&self, query: QueryExpression, at: usize, hosts: bool) -> Result<(Leaf, Vec<OutColumn>)> {
         let params = self.params();
         let cx = Context { params: &params, ..self.cx };

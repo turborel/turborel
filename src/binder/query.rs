@@ -41,9 +41,10 @@ pub(super) enum Nesting<'a> {
 }
 
 impl<'a> Nesting<'a> {
-    /// How an operand of a set operation it binds is bound: as it is, but
-    /// for the `*` of a subquery under EXISTS, which only a `<query
-    /// specification>` the subquery is has [ISO/IEC 9075:1992 §7.9 SR3a].
+    /// How an operand of a set operation it binds is bound. It is bound as
+    /// it is, but with no `*` replaced. Only a subquery under EXISTS that is
+    /// itself a `<query specification>` has its `*` replaced [ISO/IEC
+    /// 9075:1992 §7.9 SR3a].
     pub(super) fn operand(&self) -> Nesting<'a> {
         match self {
             Nesting::Query => Nesting::Query,
@@ -175,8 +176,8 @@ fn selected_and_keys(
 
 /// [X3.135-1986 §5.25 GR2, GR3] The select list `exprs`, of `columns`, of
 /// the rows `plan`, grouped by `grouping` and `having` if so, DISTINCT if
-/// `once`: of a grouped windowed query, its groups are [ISO/IEC 9075-2:2023
-/// §9.20 SR22] (`grouping_sets::grouped`).
+/// `once`. A grouped windowed query is made DISTINCT where its groups are
+/// built [ISO/IEC 9075-2:2023 §9.20 SR22] (`grouping_sets::grouped`).
 fn selected_plan(
     binder: &Binder<'_>,
     plan: LogicalPlan,
@@ -259,11 +260,12 @@ fn select_items(binder: &Binder<'_>, list: &SelectList) -> Result<Vec<SelectItem
 }
 
 /// The select list `selected` of a query of table expression `te`, bound
-/// with its grouping, if the query is `grouped` or its select list has a set
-/// function of its own: or, if a subquery of it has a set function over an
-/// outer reference to the query, which aggregates it [ISO/IEC 9075:1992
-/// §6.5 SR5a, §7.9 SR7], bound again as one group. The grouping it is bound
-/// with, its expressions and its columns.
+/// with its grouping if the query is `grouped` or its select list has a set
+/// function of its own. A subquery of it may have a set function over an
+/// outer reference to the query, which aggregates the query [ISO/IEC
+/// 9075:1992 §6.5 SR5a, §7.9 SR7]. Then the list is bound again as one
+/// group. Gives the grouping it is bound with, its expressions and its
+/// columns.
 fn bind_selected(
     binder: &Binder<'_>,
     selected: &[SelectItem],
@@ -323,7 +325,7 @@ fn bind_select_list(binder: &Binder<'_>, select: &[SelectItem], scope: Scope<'_>
 fn bound_select_list(binder: &Binder<'_>, select: &[SelectItem], scope: Scope<'_>) -> Result<(Vec<Expr>, Vec<OutColumn>)> {
     let mut exprs = Vec::new();
     let mut columns = Vec::new();
-    // Bound again, aggregated, it notes them again (`bind_selected`).
+    // A list bound again as one group notes its uses again (`bind_selected`).
     let noted = binder.selected.zip(binder.uses);
     if let Some((selected, _)) = noted {
         selected.borrow_mut().clear();

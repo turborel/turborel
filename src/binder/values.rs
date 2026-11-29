@@ -31,7 +31,7 @@ pub fn value_specification(v: &ValueSpecification, user: Principal<'_>, params: 
         }
         // [ISO/IEC 9075-2:2023 §5.3 SR20] BINARY of its octets, IV191.
         ValueSpecification::Literal(Literal::Binary(b)) => (Value::Binary(b.clone()), DataType::Binary { length: b.len() }),
-        // [ISO/IEC 9075:1992 §5.3 SR15-SR18] here of UTC: a statement's
+        // [ISO/IEC 9075:1992 §5.3 SR15-SR18] Here of UTC. A statement's
         // binder gives its session's displacement (`Binder::value_specification`).
         ValueSpecification::Literal(Literal::Datetime(w)) => datetime::literal(w, 0)?,
         // [ISO/IEC 9075:1992 §5.3 SR20] of its qualifier.

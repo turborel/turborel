@@ -51,8 +51,8 @@ pub(super) fn bind_query_expression(cx: Context<'_>, q: &QueryExpression, nestin
 /// [X3.135-1986 §8.7; ISO/IEC 9075:1992 §13.8] The `<query expression>` of
 /// an INSERT into `columns`, the object columns. SQL-86's rule that it not
 /// read the table inserted into [X3.135-1986 §8.7 SR2] is Intermediate
-/// SQL's [ISO/IEC 9075:1992 §13.8, Leveling Rules]: it is evaluated before
-/// any row is inserted \[GR3\].
+/// SQL's [ISO/IEC 9075:1992 §13.8, Leveling Rules]. The query is evaluated
+/// before any row is inserted \[GR3\].
 ///
 /// # Errors
 ///
@@ -64,14 +64,15 @@ pub fn bind_insert_query(cx: Context<'_>, query: &QueryExpression, columns: &[Ob
     // So do those of one with its ORDER BY, OFFSET or FETCH FIRST, which
     // it still constitutes [§7.17].
     let draws = matches!(query.unordered(), QueryExpression::Values(_) | QueryExpression::Spec(_));
-    // [§15.11 SR1, §7.17 SR25] its VALUES, a <contextually typed table
+    // [§14.11 Format, §7.17 SR25] its VALUES, a <contextually typed table
     // value constructor>, and no <query expression>, may invoke a function
     // that possibly modifies SQL-data.
     let hosts = matches!(query, QueryExpression::Values(_));
     let bound = bind_query_expression(Context { draws, hosts, ..cx }, query, &Nesting::Source { columns })?;
-    // A time or timestamp without time zone, of the session's displacement
-    // as a column WITH TIME ZONE takes it [§6.1 GR5].
-    // [ISO/IEC 9075-2:2023 §9.2 GR2] or by an appropriate cast.
+    // A time or timestamp without time zone takes the session's
+    // displacement in a column WITH TIME ZONE [ISO/IEC 9075:1992 §6.1 GR5].
+    // Another value is stored by an appropriate cast [ISO/IEC 9075-2:2023
+    // §9.2 GR2].
     let catalog = &*cx.db.catalog;
     let cast = |c: &OutColumn, o: &ObjectColumn| crate::binder::assignment_cast(catalog, &c.data_type, &o.desc.data_type);
     let wanted = columns.len() == bound.columns.len()
@@ -140,7 +141,7 @@ fn values(cx: Context<'_>, rows: &[ValuesRow], nesting: &Nesting<'_>) -> Result<
         } else if let Some(distinct @ DataType::Distinct(_)) = object {
             // [ISO/IEC 9075-2:2023 §9.5 SR3l, §9.2 SR3] Into a column of a
             // distinct type, the type of its values alone, each then
-            // assigned to the column: no other is brought together with it.
+            // assigned to the column. No other type is brought together with it.
             if types.is_empty() { distinct } else { set_type(&types, "§7.2 GR2, §7.10 SR12b ii")? }
         } else {
             types.extend(object);
@@ -226,7 +227,7 @@ impl Binder<'_> {
     /// [ISO/IEC 9075-2:2023 §9.2] The value `e`, of type `t`, of a row of
     /// VALUES stored in the column `object`, if it is of one: by the
     /// appropriate user-defined cast to its type where `t` is not
-    /// assignable to it [GR2], which it must be else [SR2]; and its type.
+    /// assignable to it [GR2], which it must be else [SR3]; and its type.
     fn stored_value(
         &self,
         (e, t): (Expr, DataType),
@@ -338,9 +339,9 @@ fn set_operation(cx: Context<'_>, s: &SetOperation, nesting: &Nesting<'_>) -> Re
     combined(cx, s, left, right)
 }
 
-/// `set_operation`'s work once its operands are bound. Never inlined into
-/// it, whose frame each operand that is a set operation adds to the stack
-/// again (RULES.md R-CF-6).
+/// `set_operation`'s work once its operands are bound. It is never inlined
+/// into `set_operation`, whose frame each nested set operation adds to the
+/// stack again, so that frame stays small (RULES.md R-CF-6).
 #[inline(never)]
 fn combined(cx: Context<'_>, s: &SetOperation, left: Bound, right: Bound) -> Result<Bound> {
     let (left, right) = aligned(&cx, s, (left, right))?;
@@ -395,7 +396,7 @@ pub(super) fn aligned(cx: &Context<'_>, s: &SetOperation, (left, right): (Bound,
 ///
 /// # Errors
 ///
-/// As `structured::keyed_columns`', of a column of a structured type.
+/// As `structured::keyed_columns` fails, of a column of a structured type.
 pub(super) fn assembled(cx: &Context<'_>, s: &SetOperation, (left, right): (Bound, Bound), columns: Vec<OutColumn>) -> Result<Bound> {
     let op = match s.op {
         SetOperator::Union => SetOp::Union,

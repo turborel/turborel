@@ -156,7 +156,7 @@ impl Portioned {
     ///
     /// SQLCODE -103 if a point in time is no datetime, references a column
     /// of the table, or invokes a function possibly non-deterministic or
-    /// modifying SQL-data \[SR7a ii, SR7a iii\].
+    /// modifying SQL-data [§14.9 SR7a ii, iii; §14.14 SR7a iii, iv].
     pub(super) fn bind(&self, binder: &Binder<'_>, scope: Scope<'_>) -> Result<Pieces> {
         for (point, item) in &self.points {
             let (e, t) = binder.value_expression(point, scope)?;

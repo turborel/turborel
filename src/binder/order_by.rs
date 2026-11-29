@@ -60,8 +60,8 @@ impl Ordered {
         Bound { plan: self.plan, columns: self.all }
     }
 
-    /// Its rows sorted and limited, if it has a limit, of every column
-    /// still: so its keys are still of its columns, by which `ARRAY` orders
+    /// Its rows sorted and limited, if it has a limit, with every column
+    /// kept. So its keys are still of its columns, by which `ARRAY` orders
     /// its elements again (`binder/subquery.rs`).
     pub(super) fn limited(mut self) -> Ordered {
         if self.limit.is_some() {
@@ -369,7 +369,7 @@ fn result_named(binder: &Binder<'_>, columns: &[OutColumn], cs: &ColumnSpecifica
 /// `order_by` that sort it: of a simple table query, one after a `<with
 /// clause>` too, in its scope, keys of its table expression's columns; of
 /// any other, of its result's \[SR26 d i 1\]. Its select list draws values
-/// if `draws` [§6.14 SR1a ii].
+/// if `draws` [§6.14 SR1a].
 ///
 /// # Errors
 ///
@@ -496,8 +496,8 @@ fn over_result(cx: Context<'_>, columns: &[OutColumn], v: &ValueExpression) -> R
 }
 
 /// [ISO/IEC 9075-2:2023 §7.17 SR26 d i 6] While a select item added for
-/// the sort is bound, the select items the result's columns' names name:
-/// such a name, unqualified, is that item's value.
+/// the sort is bound, an unqualified name of a column of the result
+/// stands for the value of that column's select item.
 #[derive(Default)]
 pub(super) struct SortNames {
     /// Each name of one column of the result, and its select item's value.

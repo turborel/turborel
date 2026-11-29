@@ -9,9 +9,9 @@
 //! checked of the parsed path. A PASSING argument's `<identifier>` is
 //! equivalent to a named variable's `<JSON path identifier>` \[SR4\] if its
 //! value, a `<regular identifier>` in upper case or a `<delimited
-//! identifier>`'s body [ISO/IEC 9075:1992 §5.2 SR10, SR11], is the
-//! variable's name, which the path language writes case-sensitively: so
-//! `PASSING 1 AS x` is `$X`, and `PASSING 1 AS "x"` is `$x`. Each is a
+//! identifier>`'s body [ISO/IEC 9075:1992 §5.2 SR10, SR13], is the
+//! variable's name. The path language writes that name case-sensitively,
+//! so `PASSING 1 AS x` is `$X`, and `PASSING 1 AS "x"` is `$x`. Each is a
 //! potential source of non-determinism [§9.16 SR1g, SR1h, SR1al], so a
 //! constraint or a generation expression does not contain one.
 //!

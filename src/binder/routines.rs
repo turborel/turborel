@@ -3,7 +3,7 @@
 //! from its source type, and FNSDT, to it (RULES.md D69). A name not
 //! qualified is found in the schema the statement's names are of, the
 //! SQL-path [§9.18 SR10b] (ID047); a routine of the name is found before
-//! a function registered [EXTENSION] (RULES.md D53). Which function of a
+//! a function registered [EXTENSION] (RULES.md D53, D74). Which function of a
 //! name a call invokes is chosen among these and the schema's SQL-invoked
 //! functions (`invocation/candidates.rs`).
 //!
@@ -90,11 +90,11 @@ impl Binder<'_> {
     /// [ISO/IEC 9075-2:2023 §6.13 AR2] That the statement's authorization
     /// identifier holds EXECUTE on the cast function of CAST from `from`
     /// to `to`, if a distinct type's: FNUDT to it, FNSDT from it
-    /// [§11.51 GR2d, GR2e]. A CAST of a type to itself invokes none.
+    /// [§11.51 GR2b]. A CAST of a type to itself invokes none.
     ///
     /// # Errors
     ///
-    /// SQLCODE -104 if it does not; -103 if the type is no longer there.
+    /// SQLCODE -104 if it does not; -103 if there is no such type.
     pub(super) fn cast_function(&self, from: &DataType, to: &DataType) -> Result<()> {
         if from == to {
             return Ok(());

@@ -29,11 +29,11 @@ impl Binder<'_> {
     }
 
     /// The position in the FROM row of column `i` of `item`, which the
-    /// query uses: in a constraint, of a named table or view, one it holds
-    /// REFERENCES on [ISO/IEC 9075:1992 §11.9 AR1a], a derived table's
-    /// columns being of no `<table name>`, and its query's checked as they
-    /// are bound. Noted among its uses, if it is of a named table or view,
-    /// under the name it has there.
+    /// query uses. In a constraint, a column of a named table or view must
+    /// be one REFERENCES is held on [ISO/IEC 9075:1992 §11.9 AR1a]. A
+    /// derived table's columns are of no `<table name>`, and the columns
+    /// its query reads are checked as they are bound. A column of a named
+    /// table or view is noted among the uses, under the name it has there.
     pub(super) fn note(&self, item: &FromItem, i: usize) -> Result<usize> {
         if self.purpose == Purpose::Constraint {
             if !item.table.auth.is_empty() {
