@@ -18,7 +18,7 @@ use turborel::error::{Code, Result, SqlError};
 use turborel::log::{Log, LogCapabilities, Lsn, MemoryLog, Records};
 use turborel::txn::LockWait;
 
-use crate::common::{exec, rows, until_waiting};
+use crate::common::{exec, rows};
 
 /// A memory log each of whose syncs takes `pause` (RULES.md D6, a
 /// test-local plug-in), so a commit's sync is long beside its work. Its
@@ -159,7 +159,7 @@ fn lost_update(db: &Database, level: &str) -> bool {
             s.commit().unwrap();
         }
     });
-    until_waiting(db, 1);
+    thread::sleep(Duration::from_millis(20));
     other.commit().unwrap();
     waiting.join().unwrap();
     one(&other, "SELECT V FROM T WHERE K = 1") != "12"
