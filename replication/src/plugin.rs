@@ -135,12 +135,13 @@ impl Stopping {
     }
 }
 
-/// A RESULT's string.
+/// A RESULT's string. It is a function of its own, as `Reader::str` is of
+/// one reader's lifetime and `Stopping::ask` takes a reader of any.
 pub(crate) fn text(r: &mut Reader<'_>) -> Result<String> {
     r.str()
 }
 
-/// A RESULT's byte.
+/// A RESULT's byte, by a function of its own as `text` is.
 pub(crate) fn byte(r: &mut Reader<'_>) -> Result<u8> {
     r.u8()
 }
