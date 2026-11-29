@@ -362,16 +362,14 @@ impl<'p, H: Host> Run<'p, '_, H> {
                 return self.list(steps);
             }
         }
-        match &b.otherwise {
-            Some(steps) => self.list(steps),
-            None => {
-                if !case {
-                    return Ok((Flow::Next, Completion::Success));
-                }
-                let msg = "[ISO/IEC 9075-4:2006 draft §14.6 GR1b, GR2b] no WHEN of the CASE statement is true, and it has no ELSE";
-                Err(Stop::Raised(SqlError::new(Code::Data, msg).with_state(SqlState::CASE_NOT_FOUND).or_at(b.at)))
-            }
+        if let Some(steps) = &b.otherwise {
+            return self.list(steps);
         }
+        if !case {
+            return Ok((Flow::Next, Completion::Success));
+        }
+        let msg = "[ISO/IEC 9075-4:2006 draft §14.6 GR1b, GR2b] no WHEN of the CASE statement is true, and it has no ELSE";
+        Err(Stop::Raised(SqlError::new(Code::Data, msg).with_state(SqlState::CASE_NOT_FOUND).or_at(b.at)))
     }
 
     /// [§14.10 to §14.12] LOOP, WHILE or REPEAT `l`. WHILE's condition is read
