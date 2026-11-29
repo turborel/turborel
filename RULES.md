@@ -17706,13 +17706,13 @@ the CALL are the same, since none of them is read from the area.
 
 #### D950. A read by key finds its entry in a leaf's bytes with no node made of them, and trusts a leaf of its tree that holds the key
 
-A fetch of a row by id from an index's entry read the leaf noted for the
-row (D500), parsed every field of its header (`Node::parse`), compared
-the key with the leaf's first key and its high key to learn the leaf
-answers for it, and then searched its slots. The first key and the high
-key are each a cache line the fetch has no other use for.
+A fetch of a row by id from an index's entry reads the leaf noted for
+the row (D500). Parsing every field of the leaf's header
+(`Node::parse`), and comparing the key with the leaf's first key and
+its high key to learn the leaf answers for it, would touch two cache
+lines the fetch has no other use for.
 
-A read by key now looks for its key in the leaf's bytes as they are
+So a read by key looks for its key in the leaf's bytes as they are
 (`engine/tree/node/lean.rs`). It reads the header's level, flags, tree,
 prefix and count, bounds the slots by the header's hints (D847), and
 compares heads before tails, as `Node::search` does, with no node
@@ -17720,50 +17720,53 @@ built. A key found in a leaf of its tree that is in the tree, not
 marked taken out, is the key's entry, with no check of the leaf's
 range.
 
-A split and a merge move keys only right (D814), and write the leaf
-they move them to before they take them from the first, under the
-first's latch, so a key in two leaves at once has one value in both,
+A split and a merge move keys only right (D814). They write the leaf
+they move keys to before they take the keys from the first, under the
+first's latch. So a key in two leaves at once has one value in both,
 and a key found in any leaf of the tree is found where a descent would
 find it. A key not found in a leaf noted or remembered says nothing, as
-it may lie right of the leaf or left of it, and the read goes on as
-before, checking the leaf's range. A read from the leaf it last read,
-or from the copy of it its `Near` keeps (D806), tries the slot after
-the last one found first, with one comparison, and the copy keeps no
-header parsed for it (D808).
+it may lie right of the leaf or left of it. The read then goes on in
+full, checking the leaf's range. A read from the leaf it last read, or
+from the copy of it its `Near` keeps (D806), first tries the slot after
+the last one found, with one comparison. The copy keeps no header
+parsed for it (D808).
 
 #### D951. A page read hashes its page once, for the thread's leaf copies and the pool's hint alike
 
-A read of a leaf hashed its page with XXH3 to find the thread's copy of
-it (D858), again to find the pool's hint slot for it, and a third time
-to note it among the thread's leaves. The three hashes are of the same
-two words. The pool now gives the hash it places a page by
-(`BufferPool::page_hash`), and takes it back in `read_resident_at` and
-`read_stamped_at`, so a leaf read hashes its page once. A hint found
-through the hash is still checked against the frame's page, as a stale
-hint always was.
+A read of a leaf hashes its page with XXH3 to find the thread's copy of
+it (D858), to find the pool's hint slot for it, and to note it among
+the thread's leaves. The three hashes are of the same two words. So the
+pool gives the hash it places a page by (`BufferPool::page_hash`) and
+takes it back in `read_resident_at` and `read_stamped_at`, and a leaf
+read hashes its page once. A hint found through the hash is checked
+against the frame's page, as any hint may be stale.
 
 #### D954. A transaction whose reads are not checked reads its snapshot with no lock of its bookkeeping
 
-Every read of a row by a transaction took the lock of its bookkeeping
-in the table (`Mutex<Open>`, D871) to read its snapshot and to record
-the read where its reads are checked for serializability. A transaction
-whose reads are not checked, at READ COMMITTED or preserving, records
-nothing, and needs of its bookkeeping only the snapshot. The
-bookkeeping now carries that snapshot in an atomic word beside its lock
-(`Opened::unchecked`), a value no clock gives while its reads are
-checked. The word is set under the lock as the snapshot and the mode
-are, after them, and read with no lock. A read not checked takes the
-snapshot from the word and records nothing. One checked takes the lock
-as before. A snapshot only moves forward, so a read that finds the word
-just before a change of mode reads at a snapshot the transaction held a
-moment before, as it would had it read a moment earlier.
+A read of a row by a transaction needs its snapshot, and a read checked
+for serializability records itself in the transaction's bookkeeping in
+the table (`Mutex<Open>`, D871). A transaction whose reads are not
+checked, at READ COMMITTED or preserving, records nothing and needs of
+its bookkeeping only the snapshot.
+
+So the bookkeeping carries that snapshot in an atomic word beside its
+lock (`Opened::unchecked`). While the reads are checked the word holds
+a value no clock gives. The word is set under the lock as the snapshot
+and the mode are, after them, and is read with no lock. A read not
+checked takes the snapshot from the word and records nothing. One
+checked takes the lock. A snapshot only moves forward. So a read that
+finds the word just before a change of mode reads at a snapshot the
+transaction held a moment before, as it would had it read a moment
+earlier.
 
 #### D955. A read by key finds its leaf through the thread's copies of the inner nodes, with no node made of them
 
-A descent read each inner node from the thread's copy of it (D807), but
-parsed the copy's header into a node, searched it through fallible
-steps, and counted its holders, at each level of each fetch. A read
-by key and a probe from a key now first walk the copies alone
+A descent reads each inner node from the thread's copy of it (D807).
+Parsing the copy's header into a node, searching it through fallible
+steps and counting its holders at each level would cost each fetch
+more than the search.
+
+So a read by key and a probe from a key first walk the copies alone
 (`BLinkTree::leaf_by_copies`). Each level's copy must be current, be an
 inner node of the tree not taken out whose range holds the key, and be
 at the level its parent says. The child is found in the copy's bytes as
@@ -17771,90 +17774,87 @@ D950 finds an entry. The leaf reached is the one a descent that latched
 each node at that moment would reach, so its range begins before the
 key. A key it does not hold, within its high key, is not in the tree.
 Where a copy is missing or changed, as past a split not yet posted, the
-walk gives up and the read descends as before. The walk goes down at
-most 16 levels, more than a tree of 4 KiB pages has.
+walk gives up and the read descends by the latched path. The walk goes
+down at most 16 levels (`LEVELS`), more than a tree of 4 KiB pages has.
 
 #### D956. An integer of an integer column is written as its key with no anchor made of it
 
-A probe of a whole key (D881) made each value's anchor (`anchor_into`),
-a value rounded down at the column's scale and checked for exactness,
-and then encoded the anchor, building a value and comparing scales for
-each integer of the key. An exact number at its column's scale, of a
-column whose values 64 bits hold, and within 64 bits, is its own
-anchor, exactly. Its key is now written straight from its units
+A probe of a whole key (D881) anchors each value (`anchor_into`). The
+anchor is the value rounded down at the column's scale and checked for
+exactness, and is then encoded, which builds a value and compares
+scales for each integer of the key. An exact number at its column's
+scale, of a column whose values 64 bits hold, and within 64 bits, is
+its own anchor, exactly. So its key is written straight from its units
 (`value/types/exact.rs`, `narrow_key`), the bytes `encode_key` writes.
-Every other value is anchored as before.
+Every other value is anchored.
 
 #### D960. A character string of at most 32 octets is held in its value, a longer one in a buffer its clones share
 
-`Value::Char` held a `String`, so every character column of every row
-read, cloned, cast, padded or assigned took an allocation and gave it
-back. A row of STOCK has eleven character columns. On the order entry
-path the padding of a CHARACTER read from its record alone was over a
-third of all allocations, and the clones of values a seventh.
+If a character string's value held a `String`, every character column
+of every row read, cloned, cast, padded or assigned would take an
+allocation and give it back. So a character string is a `CharString`
+(`value/chars.rs`). One of at most 32 octets of UTF-8 (`INLINE`) is
+held in the value itself, an array and a length. A longer one is an
+`Arc<str>`, never changed, so a clone of it adds to a count and copies
+nothing.
 
-A character string is now a `CharString` (`value/chars.rs`). One of at
-most 32 octets of UTF-8 is held in the value itself, an array and a
-length. A longer one is an `Arc<str>`, never changed, so a clone of it
-adds to a count and copies nothing. A `Value` is 48 octets, as it was.
-Its tag takes the first octet, and the 40 past its alignment hold the
-widest values, a large object and an XML value. A character string
-takes those 40 and no more.
+A `Value` is 48 octets. Its tag takes the first octet, and the 40 past
+its alignment hold the widest values, a large object and an XML value.
+A character string takes those 40 and no more.
 
-The crate has no unsafe code (R-SAFE-1), so the text of a string held
+The crate has no unsafe code (R-SAFE-1). So the text of a string held
 in the value can only be handed out as a `str` through
 `str::from_utf8`, each time. That check reads sixteen octets at a time
 only from an aligned address. So the array is aligned as a word is, and
 the check reads the whole of it, the string and the zeros past it. The
-zeros are UTF-8, so the array is UTF-8 exactly when the string is, and
-the string is then cut at its length, which ends a character. Aligning
-the array leaves it 32 octets of the 40, where an unaligned one would
-have 38. Measured over strings of 2 to 38 ASCII octets, an aligned
-array of 32 checked whole costs the same whatever the length, and less
-than either array checked to its length. Characters of two octets cost
-the same in each form, and the octets of either form read with no check
-cost least. The aligned array of 32 was chosen. In the order entry
-load every string fits it but the data of customers and about seven in
-ten of the data of stock and of items.
+zeros are UTF-8, so the array is UTF-8 exactly when the string is. The
+string is then cut at its length, which ends a character. Aligning the
+array leaves it 32 octets of the 40, where an unaligned one would have
+38. The aligned array checked whole costs the same whatever the
+string's length, and less than either array checked to the length.
+Characters of two octets cost the same in each form, and the octets of
+either form read with no check cost least. So the aligned array of 32
+is the one chosen.
 
-So a string is shown to be UTF-8 once, where it is made, and the paths
+A string is shown to be UTF-8 once, where it is made, and the paths
 taken for every row read its octets, not its text. A record is decoded
 and encoded, a key encoded, two strings compared, trailing spaces left
 out and characters counted over the octets. A CHARACTER padded to its
 length is built in the value where it fits. A longer one of at most 256
-octets is built on the stack and copied to its buffer, the one
-allocation. Two strings concatenated are joined in the value where both
-fit. `CharString` lends its text by `Deref`, compares and orders by its
-octets, and hashes as its text does, so equal text is equal and hashes
-equal in either form and a table keyed by strings is asked by a `str`.
+octets (`STACKED`) is built on the stack and copied to its buffer, the
+one allocation. Two strings concatenated are joined in the value where
+both fit. `CharString` lends its text by `Deref`, compares and orders
+by its octets, and hashes as its text does. So equal text is equal and
+hashes equal in either form, and a table keyed by strings is asked by a
+`str`.
 
-What a statement returns is unchanged. Comparison, collation, padding,
-truncation, the limits of length, the errors and the encodings on the
-wire and in a record are those of the text, whatever holds it.
+What a statement returns does not depend on the form. Comparison,
+collation, padding, truncation, the limits of length, the errors and
+the encodings on the wire and in a record are those of the text,
+whatever holds it.
 
 #### D961. A binary string of at most 22 octets is held in its value, a longer one in a buffer its clones share
 
-A binary string held its octets in a box, so each one read from a
-record, cloned or cut took an allocation, as a character string did
-before D960. A reference value holds a binary string too.
+A binary string held in a box would take an allocation each time one
+is read from a record, cloned or cut. A reference value holds a binary
+string too.
 
-`Binary` now holds at most 22 octets in the value itself and a longer
-string in an `Arc<[u8]>` its clones share (`value/binary.rs`). It needs
-no check to lend its octets, so the array is not aligned and the
-capacity is what leaves a `Binary` three words. That is the width of
-the `String` a normalized key and a bucket hold, so nothing that holds
-a binary string grows. A UUID's sixteen octets and a reference's fit.
-`Binary::of` makes one of a slice, with no vector between, where a
-record, a key or a message is read. It compares, orders and hashes by
-its octets, whatever holds them.
+So `Binary` holds at most 22 octets (`INLINE`) in the value itself and
+a longer string in an `Arc<[u8]>` its clones share
+(`value/binary.rs`). It needs no check to lend its octets, so the array
+is not aligned. Its capacity is what leaves a `Binary` three words.
+That is the width of the `String` a normalized key and a bucket hold,
+so nothing that holds a binary string grows. A UUID's sixteen octets
+and a reference's fit. `Binary::of` makes one of a slice, with no
+vector between, where a record, a key or a message is read. It
+compares, orders and hashes by its octets, whatever holds them.
 
-The other values that a row of an order entry table holds allocate
-nothing. An exact number is its units and its scale, a decimal
-floating-point number its coefficient and exponent, a datetime its
-instant, zone and precision, an interval its units and qualifier, a
-truth value itself. A large object, a value of the JSON type, an
-array, a multiset, a row, a structured value and an XML value were
-already shared by count.
+The other values a row commonly holds allocate nothing. An exact
+number is its units and its scale, and a decimal floating-point number
+its coefficient and exponent. A datetime is its instant, zone and
+precision, an interval its units and qualifier, and a truth value
+itself. A large object, a value of the JSON type, an array, a multiset,
+a row, a structured value and an XML value are shared by count.
 
 ### Conditions
 
