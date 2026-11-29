@@ -317,10 +317,10 @@ fn a_lane_read_whole_gives_every_rows_length() {
 /// the run's rows, or not; the group keeps a lane, or not.
 #[test]
 fn a_lanes_runs_judged_with_no_length_written_keep_the_rows_compared_so() {
-    let runs = |n: usize| Value::Char(["word", ""][(n / 100) % 2].into());
+    let runs = |n: usize| Value::Char(["word", ""][n.checked_div(100).unwrap_or(0) % 2].into());
     let nulled = |n: usize| if n == 4321 { Value::Null } else { runs(n) };
     let often = |n: usize| Value::Char(["one", "three", ""][n % 3].into());
-    let length = |n: u32| if (n / 100) % 2 == 0 { 4 } else { 0 };
+    let length = |n: u32| if n.checked_div(100).unwrap_or(0).is_multiple_of(2) { 4 } else { 0 };
     for op in OPS {
         let keeps = |l: i64| op.holds(l.cmp(&0));
         let wanted = |(from, to): (u32, u32)| -> Vec<u32> { (from..to).filter(|&n| keeps(length(n))).map(|n| n - from).collect() };

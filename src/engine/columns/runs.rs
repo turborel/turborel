@@ -182,12 +182,7 @@ impl<'a> Runs<'a> {
         if from == to {
             return Some(());
         }
-        let (first, last) = (self.run_of(from)?, self.run_of(to.checked_sub(1)?)?.checked_add(1)?);
-        let Unpacked { values, ends: run_ends } = unpacked;
-        values.clear();
-        run_ends.clear();
-        unpack_words(self.values, (self.bits, self.least), (first, last), values)?;
-        unpack_words(self.ends, (bits_for(u64::try_from(self.count).ok()?), 0), (first, last), run_ends)?;
+        let Unpacked { values, ends: run_ends } = self.unpacked_of((from, to), unpacked)?;
         // Room for the rows and for the line of a last run shorter than
         // one, so that no run's write grows the vector.
         let start = out.len();
@@ -197,6 +192,20 @@ impl<'a> Runs<'a> {
             out.truncate(start);
         }
         spread
+    }
+
+    /// The values and ends of the runs from the one of position `from` to
+    /// the one of the last before `to`, unpacked a block at a time into
+    /// `unpacked`, what it held before cleared (RULES.md D1315). None if
+    /// the runs are not those of the positions, or `from` is `to`.
+    fn unpacked_of<'u>(&self, (from, to): (usize, usize), unpacked: &'u mut Unpacked) -> Option<&'u mut Unpacked> {
+        let (first, last) = (self.run_of(from)?, self.run_of(to.checked_sub(1)?)?.checked_add(1)?);
+        let Unpacked { values, ends: run_ends } = &mut *unpacked;
+        values.clear();
+        run_ends.clear();
+        unpack_words(self.values, (self.bits, self.least), (first, last), values)?;
+        unpack_words(self.ends, (bits_for(u64::try_from(self.count).ok()?), 0), (first, last), run_ends)?;
+        Some(unpacked)
     }
 
     /// \[DESIGN\] (RULES.md D1430) The rows at positions `from` to `to`
@@ -218,12 +227,7 @@ impl<'a> Runs<'a> {
         if from == to {
             return Some(());
         }
-        let (first, last) = (self.run_of(from)?, self.run_of(to.checked_sub(1)?)?.checked_add(1)?);
-        let Unpacked { values, ends: run_ends } = unpacked;
-        values.clear();
-        run_ends.clear();
-        unpack_words(self.values, (self.bits, self.least), (first, last), values)?;
-        unpack_words(self.ends, (bits_for(u64::try_from(self.count).ok()?), 0), (first, last), run_ends)?;
+        let Unpacked { values, ends: run_ends } = self.unpacked_of((from, to), unpacked)?;
         let (start, mut at) = (kept.len(), from);
         let place = |p: usize| u32::try_from(p.checked_sub(from)?).ok()?.checked_add(base);
         let ranged = values.iter().zip(run_ends.iter()).try_for_each(|(&value, &end)| {
