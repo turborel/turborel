@@ -2111,51 +2111,58 @@ A multiset type [ISO/IEC 9075-2:2023 §4.12.3] is a kind of the `SqlType`
 contract beside arrays (D53, D68, `value/types/multiset.rs`). A value
 holds its elements behind one shared pointer, as an array does, in the
 order they were made, which nothing reads. A multiset has at most
-`MAX_MULTISET_CARDINALITY` elements, 65535, as an array may. An
-operation that would pass it is multiset value overflow, SQLSTATE 2200Q
-[§10.9 GR3b], raised as the limit is passed, so nothing holds more.
+`MAX_MULTISET_CARDINALITY` (65535) elements, as an array may. An
+operation that would pass that is multiset value overflow, SQLSTATE 2200Q
+[§10.9 GR3b]. It is raised as the limit is passed, so nothing holds more.
 
 Equality [§8.2 GR1b iii] and SUBMULTISET [§8.17 GR3c] ask whether the
-elements of one pair with those of another, each pair equal, or each
-equal or unknown. Searching pairings is factorial, so neither does. The
-elements holding no null fall into classes of equal elements, found by
-their buckets, and two equal elements are interchangeable, so the
-classes pair whole by their counts. What they leave, with the elements
-holding a null, pairs by a maximum bipartite matching whose edges join
-elements whose equality is not false, a null element matching any
-(`value/multisets.rs`). Kuhn's augmenting paths run on a stack of their
-own, so the matching recurses not at all (R-CF-6). The grouping
-operations, SET, IS A SET, MULTISET UNION DISTINCT, EXCEPT, INTERSECT and
-INTERSECTION, count classes of elements not distinct from one another
-[§8.15], nulls in one class, and keep each element's first operand
-first.
+elements of one multiset pair with those of another, each pair equal, or
+each pair equal or unknown. Searching the pairings is factorial, so
+neither does that (`value/multisets.rs`).
 
-Each grouping operation refuses a multiset whose elements are ordered
-or grouped by nothing [§9.13 SR3], arrays, multisets and large objects
-among them (SQLCODE -103), so the classes never compare such elements.
-A multiset is itself grouped and ordered by nothing. ORDER BY, GROUP BY,
+- The elements that hold no null fall into classes of equal elements,
+  found by their buckets. Two equal elements are interchangeable, so the
+  classes pair whole by their counts.
+- What the classes leave, with the elements that hold a null, pairs by a
+  maximum bipartite matching. Its edges join elements whose equality is
+  not false, and a null element matches any.
+- Kuhn's augmenting paths run on a stack of their own, so the matching
+  does not recurse (R-CF-6).
+
+The grouping operations are SET, IS A SET, MULTISET UNION DISTINCT,
+EXCEPT, INTERSECT and INTERSECTION. They count classes of elements that
+are not distinct from one another [§8.15], with the nulls in one class,
+and keep each element of the first operand first.
+
+Each grouping operation refuses a multiset whose elements are ordered or
+grouped by nothing [§9.13 SR3], arrays, multisets and large objects among
+them (SQLCODE -103). So the classes never compare such elements. A
+multiset is itself grouped and ordered by nothing. ORDER BY, GROUP BY,
 DISTINCT, keys, MAX and `<` refuse one, and a distinct type whose source
-is a multiset has ordering form NONE. Its bucket and its normalized key
-are its elements' summed, so two equal multisets in any order share
-them, though no key of a multiset is ever stored.
+is a multiset has ordering form NONE. A multiset's bucket and its
+normalized key are its elements' summed. So two equal multisets in any
+order share them, though no key of a multiset is ever stored.
 
 MULTISET, MEMBER, SUBMULTISET, ELEMENT, COLLECT, FUSION and INTERSECTION
-are no key words of SQL-92, so each is read as a word where it is one
-and a column may be named so (`parser/multisets.rs`). MULTISET and
-UNION, EXCEPT or INTERSECT are an operator only after a whole operand,
-where no column stands. MULTISET INTERSECT binds tighter than UNION and EXCEPT [§6.50]. COLLECT
-( X ) aggregates the row ( X ), as ARRAY_AGG does, so a null X stays an
-element; a multiset value constructor by query is COLLECT of its rows,
-the empty multiset of none [§6.52 GR3]. UNNEST takes one multiset alone
-and no ordinality [§7.6 SR8e].
+are not key words of SQL-92. So each is read as a word where it is one,
+and a column may be named so (`parser/multisets.rs`). MULTISET followed
+by UNION, EXCEPT or INTERSECT is an operator only after a whole operand,
+where no column stands. MULTISET INTERSECT binds tighter than UNION and
+EXCEPT [§6.50].
 
-A CHECK, assertion or generation refuses what §9.16 calls a potential
-source of non-determinism. Of multisets that is a grouping operation or
-SET over elements of a character string, distinct or zoned datetime
-type, whose equal values may differ [§9.16 SR1n, SR1o, SR1aq]. Elements
-of a character set use its default collation, as arrays' do. The
-protocol carries a multiset as tag 22 (D45), and a descriptor area as
-TYPE 55 with its element's item after it [§20.1 Table 30].
+COLLECT ( X ) aggregates the row ( X ), as ARRAY_AGG does, so a null X
+stays an element. A multiset value constructor by query is COLLECT of its
+rows, and the empty multiset if there are none [§6.52 GR3]. UNNEST takes
+one multiset alone and no ordinality [§7.6 SR8e].
+
+A CHECK, an assertion or a generation refuses what §9.16 calls a
+potential source of non-determinism. Of multisets, that is a grouping
+operation or SET over elements of a character string, distinct or zoned
+datetime type, whose equal values may differ [§9.16 SR1n, SR1o, SR1aq].
+Elements of a character set use its default collation, as the elements
+of arrays do. The protocol carries a multiset as tag 22 (D45), and a
+descriptor area as TYPE 55 with its element's item after it
+[§20.1 Table 30].
 
 #### D81. Structured types: values name their type, typed tables keep their own rows, references are octets
 
