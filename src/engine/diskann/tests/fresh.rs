@@ -217,3 +217,30 @@ fn consolidation_replaces_a_dead_medoid() {
     index.insert(&points[3], 3).unwrap();
     assert_eq!(index.search(&points[3], &ten()).unwrap().0.len(), 1);
 }
+
+/// Verifies: [DESIGN] A row map entry past an empty probe is found. This
+/// is the state consolidation leaves when it frees the node at a row's
+/// first probe and a second vector of that row shares its hash. The entry
+/// is moved to the second probe here, as no two test vectors share an
+/// XXH3 hash. A repeat insert counts the node, and a remove takes the
+/// reference back. This is a regression test. Before the fix, the lookup
+/// stopped at the empty first probe, so the insert made a second node and
+/// the remove did nothing.
+#[test]
+fn an_entry_past_an_empty_probe_is_found() {
+    let index = empty(4, 8, false);
+    let a = [1.0_f32, 2.0, 3.0, 4.0];
+    index.insert(&a, 7).unwrap();
+    let mut stored = Vec::new();
+    index.inner.shape.vector_bytes(&a, &mut stored);
+    let hash = rowmap::hash_of(&stored);
+    let (first, second) = (rowmap::key(hash, 7), rowmap::key(hash.wrapping_add(1), 7));
+    let value = index.inner.rowmap.delete(&first).unwrap().unwrap();
+    assert!(index.inner.rowmap.insert(&second, &value).unwrap());
+    index.insert(&a, 7).unwrap();
+    assert_eq!((index.counts().live, index.counts().allocated), (1, 1));
+    index.remove(&a, 7).unwrap();
+    assert_eq!(index.rows(&a).unwrap(), [7]);
+    index.remove(&a, 7).unwrap();
+    assert_eq!(index.rows(&a).unwrap(), Vec::<u64>::new());
+}
