@@ -1,19 +1,15 @@
 //! Unit tests of a LIKE judged of texts coded by symbols in place
 //! (`coded.rs`, RULES.md D1251).
 
-use std::borrow::Cow;
 use std::sync::Arc;
 
-use super::super::super::group::{Group, Pages, Seal};
+use super::super::super::group::{Group, Pages};
 use super::super::super::prepared::Prepared;
 use super::super::super::{Chunk, Fields};
 use super::super::Judgment;
+use super::super::tests::{Plain, file, pages};
 use super::*;
-use crate::disk::buffer::{BufferPool, FileId};
-use crate::engine::{MEMORY_POOL_BYTES, memory_file};
-use crate::error::Result;
 use crate::index::Probe;
-use crate::memory::MemoryBudget;
 use crate::storage::{Condition, Conjunct, Conjunction, Row, Threshold};
 use crate::value::{CompOp, DataType, Decimal, LikePattern, Spelled, Value};
 
@@ -21,38 +17,6 @@ const INTEGER: DataType = DataType::Exact { precision: 9, scale: 0, spelled: Spe
 const URL: DataType = DataType::varying(100);
 const TYPES: [DataType; 2] = [INTEGER, URL];
 const ROWS: u32 = 7000;
-
-/// Pages stored as they are given.
-struct Plain;
-
-impl Seal for Plain {
-    fn seal(&self, _: u64, content: &[u8]) -> Result<Vec<u8>> {
-        Ok(content.to_vec())
-    }
-    fn open<'a>(&self, _: u64, stored: &'a [u8]) -> Result<Cow<'a, [u8]>> {
-        Ok(Cow::Borrowed(stored))
-    }
-}
-
-fn file() -> (Arc<BufferPool>, FileId) {
-    memory_file(&MemoryBudget::new(MEMORY_POOL_BYTES << 4_i32), "a test").unwrap()
-}
-
-/// The pages of `pool`'s `file`, chunks compressed if `compress`.
-fn pages(pool: &BufferPool, file: FileId, compress: bool) -> Pages<'_, Plain> {
-    Pages {
-        pool,
-        file,
-        capacity: 8192,
-        sealing: &Plain,
-        compress,
-        pax: false,
-        imprints: false,
-        kernels: &crate::kernels::Portable,
-        base: 0,
-        sink: None,
-    }
-}
 
 /// A web address a row, every nineteenth null, every fourth one address.
 fn url(n: u32) -> Value {

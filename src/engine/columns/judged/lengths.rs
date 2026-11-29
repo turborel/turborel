@@ -132,7 +132,6 @@ pub(super) fn proved(group: &Group, pred: &Pred, (from, to): (u32, u32)) -> bool
 }
 
 // Unit tests of the conjunct judged of lengths and of what is held of a
-// run, and the fixture a scan's tests of octets share (RULES.md R-TEST-1,
-// R-TEST-10).
+// run (RULES.md R-TEST-1).
 #[cfg(test)]
-pub(super) mod tests;
+mod tests;

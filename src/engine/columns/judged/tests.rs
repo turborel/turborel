@@ -1,15 +1,54 @@
 //! Unit tests of the conjuncts a column store's scan judges (`judged.rs`).
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use super::super::encoded::Body;
+use super::super::group::{Pages, Seal};
 use super::super::{Chunk, Fields};
 use super::*;
+use crate::disk::buffer::{BufferPool, FileId};
+use crate::engine::{MEMORY_POOL_BYTES, memory_file};
+use crate::error::Result;
+use crate::memory::MemoryBudget;
 use crate::storage::Coded;
 use crate::value::Spelled;
 use crate::value::datetime::Moment;
 
 const TEXT: DataType = DataType::varying(100);
+
+/// Pages stored as they are given, for the judged conjuncts' tests.
+pub(super) struct Plain;
+
+impl Seal for Plain {
+    fn seal(&self, _: u64, content: &[u8]) -> Result<Vec<u8>> {
+        Ok(content.to_vec())
+    }
+    fn open<'a>(&self, _: u64, stored: &'a [u8]) -> Result<Cow<'a, [u8]>> {
+        Ok(Cow::Borrowed(stored))
+    }
+}
+
+/// A file in memory to write a test's group in.
+pub(super) fn file() -> (Arc<BufferPool>, FileId) {
+    memory_file(&MemoryBudget::new(MEMORY_POOL_BYTES << 4_i32), "a test").unwrap()
+}
+
+/// The pages of `pool`'s `file`, chunks compressed if `compress`.
+pub(super) fn pages(pool: &BufferPool, file: FileId, compress: bool) -> Pages<'_, Plain> {
+    Pages {
+        pool,
+        file,
+        capacity: 8192,
+        sealing: &Plain,
+        compress,
+        pax: false,
+        imprints: false,
+        kernels: &crate::kernels::Portable,
+        base: 0,
+        sink: None,
+    }
+}
 
 /// A conjunct comparing column 0 with `value` by `op`.
 fn compare(op: CompOp, value: Value) -> Conjunct {

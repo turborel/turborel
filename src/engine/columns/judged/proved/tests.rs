@@ -1,17 +1,12 @@
 //! Unit tests of a comparison a run's parts prove (`proved.rs`, RULES.md
 //! D1293).
 
-use std::borrow::Cow;
-use std::sync::Arc;
-
-use super::super::super::group::{Group, Pages, Seal, Zone};
+use super::super::super::group::{Group, Pages, Zone};
 use super::super::super::prepared::Prepared;
 use super::super::Judgment;
+use super::super::tests::{Plain, file, pages};
 use super::*;
-use crate::disk::buffer::{BufferPool, FileId};
-use crate::engine::{MEMORY_POOL_BYTES, memory_file};
 use crate::index::Probe;
-use crate::memory::MemoryBudget;
 use crate::storage::mask::index;
 use crate::storage::{Column, Condition, Conjunct, Conjunction, Datetimes, Row};
 use crate::value::datetime::Moment;
@@ -25,37 +20,6 @@ const ROWS: u32 = 20_000;
 const NULL_ROW: u32 = 6000;
 const ONE: i128 = 7;
 const OTHER: i128 = 8;
-
-/// Pages stored as they are given.
-struct Plain;
-
-impl Seal for Plain {
-    fn seal(&self, _: u64, content: &[u8]) -> Result<Vec<u8>> {
-        Ok(content.to_vec())
-    }
-    fn open<'a>(&self, _: u64, stored: &'a [u8]) -> Result<Cow<'a, [u8]>> {
-        Ok(Cow::Borrowed(stored))
-    }
-}
-
-fn file() -> (Arc<BufferPool>, FileId) {
-    memory_file(&MemoryBudget::new(MEMORY_POOL_BYTES << 4_i32), "a test").unwrap()
-}
-
-fn pages(pool: &BufferPool, file: FileId) -> Pages<'_, Plain> {
-    Pages {
-        pool,
-        file,
-        capacity: 8192,
-        sealing: &Plain,
-        compress: true,
-        pax: false,
-        imprints: false,
-        kernels: &crate::kernels::Portable,
-        base: 0,
-        sink: None,
-    }
-}
 
 fn number(n: i128) -> Value {
     Value::Exact(Decimal::new(n, 0))
@@ -140,7 +104,7 @@ fn part_holding(group: &Group, column: usize, row: u32) -> (u32, u32) {
 #[test]
 fn a_comparison_is_proved_at_the_bounds_its_parts_reach_and_not_past_them() {
     let (pool, file) = file();
-    let pages = pages(&pool, file);
+    let pages = pages(&pool, file, true);
     let (group, _) = group(&pages);
     let b = second_chunk(&group, 0);
     let (run, least, greatest) = ((b, add(b, 2048)), i128::from(b), i128::from(add(b, 2047)));
@@ -176,7 +140,7 @@ fn a_comparison_is_proved_at_the_bounds_its_parts_reach_and_not_past_them() {
 #[test]
 fn a_part_that_holds_a_null_proves_nothing() {
     let (pool, file) = file();
-    let pages = pages(&pool, file);
+    let pages = pages(&pool, file, true);
     let (group, _) = group(&pages);
     let (from, to) = part_holding(&group, 1, NULL_ROW);
     let before = part_holding(&group, 1, sub(from, 1));
@@ -201,7 +165,7 @@ fn a_part_that_holds_a_null_proves_nothing() {
 #[test]
 fn what_is_proved_of_a_run_is_true_of_each_of_its_rows() {
     let (pool, file) = file();
-    let pages = pages(&pool, file);
+    let pages = pages(&pool, file, true);
     let (group, rows) = group(&pages);
     let b = second_chunk(&group, 0);
     let null = part_holding(&group, 1, NULL_ROW);
@@ -256,7 +220,7 @@ fn what_is_proved_of_a_run_is_true_of_each_of_its_rows() {
 #[test]
 fn rows_no_chunk_holds_prove_nothing() {
     let (pool, file) = file();
-    let pages = pages(&pool, file);
+    let pages = pages(&pool, file, true);
     let (whole, _) = group(&pages);
     let b = second_chunk(&whole, 0);
     let across = (sub(b, 1024), add(b, 1024));

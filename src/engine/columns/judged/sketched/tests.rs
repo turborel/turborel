@@ -1,18 +1,12 @@
 //! Unit tests of conjuncts judged by a sketch's codes (`sketched.rs`).
 
-use std::borrow::Cow;
-use std::sync::Arc;
-
-use super::super::super::group::{Group, Pages, Seal};
+use super::super::super::group::{Group, Pages};
 use super::super::super::prepared::Prepared;
 use super::super::super::sketch::Bin;
 use super::super::Judgment;
+use super::super::tests::{Plain, file, pages};
 use super::*;
-use crate::disk::buffer::{BufferPool, FileId};
-use crate::engine::{MEMORY_POOL_BYTES, memory_file};
-use crate::error::Result;
 use crate::index::Probe;
-use crate::memory::MemoryBudget;
 use crate::storage::{Condition, Conjunct, Conjunction, Row};
 use crate::value::{CompOp, DataType, Decimal, Spelled, Value};
 
@@ -20,22 +14,6 @@ const INTEGER: DataType = DataType::Exact { precision: 9, scale: 0, spelled: Spe
 const URL: DataType = DataType::varying(100);
 const TYPES: [DataType; 2] = [INTEGER, URL];
 const ROWS: u32 = 7000;
-
-/// Pages stored as they are given.
-struct Plain;
-
-impl Seal for Plain {
-    fn seal(&self, _: u64, content: &[u8]) -> Result<Vec<u8>> {
-        Ok(content.to_vec())
-    }
-    fn open<'a>(&self, _: u64, stored: &'a [u8]) -> Result<Cow<'a, [u8]>> {
-        Ok(Cow::Borrowed(stored))
-    }
-}
-
-fn file() -> (Arc<BufferPool>, FileId) {
-    memory_file(&MemoryBudget::new(MEMORY_POOL_BYTES << 4_i32), "a test").unwrap()
-}
 
 /// A web address, every nineteenth null, every fourth one address, some
 /// ending in spaces.
@@ -48,6 +26,15 @@ fn url(n: u32) -> Value {
     }
     let pad = if n.is_multiple_of(11) { " " } else { "" };
     Value::Char(format!("http://site{}.example/page{}{pad}", n.wrapping_mul(7919) % 300, n.wrapping_mul(104_729) % 50_000).into())
+}
+
+/// A group of `ROWS` rows of a number and `url`'s text, the text
+/// sketched if `sketch`, with its rows.
+fn group(pages: &Pages<'_, Plain>, sketch: bool) -> (Group, Vec<Row>) {
+    let ids: Vec<u64> = (1..=u64::from(ROWS)).collect();
+    let rows: Vec<Row> = (0..ROWS).map(|n| vec![Value::Exact(Decimal::new(i128::from(n), 0)), url(n)]).collect();
+    let named: &[usize] = if sketch { &[1] } else { &[] };
+    (Group::write(pages, &TYPES, (&ids, &rows), (&[], &[], named)).unwrap(), rows)
 }
 
 fn compare(op: CompOp, c: &str) -> Conjunct {
@@ -122,8 +109,7 @@ fn codes_say_what_their_values_say() {
     let point = compare(CompOp::Eq, strs[0]);
     let all = verdicts(&edges, &pred(&point)).unwrap();
     assert!(edges.bins().all(|(code, _)| all.of(code) != Verdict::Check), "a point compares none");
-    let (_, bin) = edges.bins().find(|(_, b)| matches!(b, Bin::Point(_))).unwrap();
-    assert!(matches!(bin, Bin::Point(_)));
+    assert!(edges.bins().any(|(_, b)| matches!(b, Bin::Point(_))), "a point among the bins");
     let of_number = Conjunct::Condition(Condition {
         columns: vec![1],
         probe: Probe::Compare { op: CompOp::Eq, value: Value::Exact(Decimal::new(1, 0)) },
@@ -154,22 +140,9 @@ fn kept(group: &Group, pages: &Pages<'_, Plain>, conjunct: &Conjunct) -> Vec<Vec
 #[test]
 fn scans_by_sketches_keep_what_values_keep() {
     let (pool, file) = file();
-    let pages = Pages {
-        pool: &pool,
-        file,
-        capacity: 8192,
-        sealing: &Plain,
-        compress: true,
-        pax: false,
-        imprints: false,
-        kernels: &crate::kernels::Portable,
-        base: 0,
-        sink: None,
-    };
-    let ids: Vec<u64> = (1..=u64::from(ROWS)).collect();
-    let rows: Vec<Row> = (0..ROWS).map(|n| vec![Value::Exact(Decimal::new(i128::from(n), 0)), url(n)]).collect();
-    let sketched = Group::write(&pages, &TYPES, (&ids, &rows), (&[], &[], &[1])).unwrap();
-    let plain = Group::write(&pages, &TYPES, (&ids, &rows), (&[], &[], &[])).unwrap();
+    let pages = pages(&pool, file, true);
+    let (sketched, rows) = group(&pages, true);
+    let (plain, _) = group(&pages, false);
     assert!(!sketched.sketches[1].is_empty(), "a sketch");
     let texts = constants(&sketched.sketches[1]);
     let strs: Vec<&str> = texts.iter().map(String::as_str).collect();
@@ -195,22 +168,9 @@ fn scans_by_sketches_keep_what_values_keep() {
 #[test]
 fn a_run_judged_by_a_sketch_is_not_said_judged_exactly() {
     let (pool, file) = file();
-    let pages = Pages {
-        pool: &pool,
-        file,
-        capacity: 8192,
-        sealing: &Plain,
-        compress: true,
-        pax: false,
-        imprints: false,
-        kernels: &crate::kernels::Portable,
-        base: 0,
-        sink: None,
-    };
-    let ids: Vec<u64> = (1..=u64::from(ROWS)).collect();
-    let rows: Vec<Row> = (0..ROWS).map(|n| vec![Value::Exact(Decimal::new(i128::from(n), 0)), url(n)]).collect();
-    let sketched = Group::write(&pages, &TYPES, (&ids, &rows), (&[], &[], &[1])).unwrap();
-    let plain = Group::write(&pages, &TYPES, (&ids, &rows), (&[], &[], &[])).unwrap();
+    let pages = pages(&pool, file, true);
+    let (sketched, _) = group(&pages, true);
+    let (plain, _) = group(&pages, false);
     let texts = constants(&sketched.sketches[1]);
     let judgment = Judgment::of(Some(&Conjunction(vec![compare(CompOp::Gt, &texts[0])])), &TYPES);
     let said = |group: &Group| {
@@ -232,21 +192,8 @@ fn a_run_judged_by_a_sketch_is_not_said_judged_exactly() {
 #[test]
 fn few_rows_asked_for_are_compared_without_the_sketch() {
     let (pool, file) = file();
-    let pages = Pages {
-        pool: &pool,
-        file,
-        capacity: 8192,
-        sealing: &Plain,
-        compress: true,
-        pax: false,
-        imprints: false,
-        kernels: &crate::kernels::Portable,
-        base: 0,
-        sink: None,
-    };
-    let ids: Vec<u64> = (1..=u64::from(ROWS)).collect();
-    let rows: Vec<Row> = (0..ROWS).map(|n| vec![Value::Exact(Decimal::new(i128::from(n), 0)), url(n)]).collect();
-    let group = Group::write(&pages, &TYPES, (&ids, &rows), (&[], &[], &[1])).unwrap();
+    let pages = pages(&pool, file, true);
+    let (group, rows) = group(&pages, true);
     let conjunct = compare(CompOp::Ge, "http://site150");
     let judgment = Judgment::of(Some(&Conjunction(vec![conjunct.clone()])), &TYPES);
     for (step, read) in [(16, false), (3, true)] {
