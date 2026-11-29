@@ -122,11 +122,19 @@ pub(super) fn skip(s: &SkipTo, variables: &[Variable]) -> Result<Skip> {
 
 /// [ISO/IEC 9075-2:2023 §7.9 SR10, SR12, SR17] Of each primary row pattern
 /// variable of `variables`, its definition of `common`, bound by `binder`
-/// with `r`; none for TRUE.
+/// with `r`; none for TRUE. `r` is told a definition is bound while they
+/// are, and is told so no more after, whether they bind or not.
 pub(super) fn defines(binder: &Binder<'_>, r: &Recognizing, common: &PatternCommon, variables: &[Variable]) -> Result<Defines> {
+    r.defining(true);
+    let defined = definitions(binder, r, common, variables);
+    r.defining(false);
+    defined
+}
+
+/// The definitions `defines` gives, bound while `r` is told a definition is.
+fn definitions(binder: &Binder<'_>, r: &Recognizing, common: &PatternCommon, variables: &[Variable]) -> Result<Defines> {
     let primaries = variables.len().saturating_sub(common.subsets.len()).saturating_sub(1);
     let mut defines: Defines = std::iter::repeat_with(|| None).take(primaries).collect();
-    r.defining(true);
     for d in &common.defines {
         let refused = |text: String| SqlError::at(Code::SyntaxRule, d.at, text);
         let Some(k) = variables.iter().take(primaries).position(|v| v.name == d.name) else {
@@ -140,7 +148,6 @@ pub(super) fn defines(binder: &Binder<'_>, r: &Recognizing, common: &PatternComm
         let values = r.take_slots();
         *slot = Some(Slotted { expr: expr?, values });
     }
-    r.defining(false);
     Ok(defines)
 }
 
