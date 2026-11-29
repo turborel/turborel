@@ -28132,16 +28132,16 @@ R-TEST-6 was withdrawn with the golden-file tests (D6).
 
 | ID | Rule | Checked by |
 |---|---|---|
-| R-COV-1 | Coverage **shall** be measured by `cargo xtask coverage` over unit and integration tests, for `src/`. On the pinned toolchain, doc tests are excluded and unit-test modules count as covered code. | `xtask coverage` |
-| R-COV-2 | Coverage **shall not** fall below the floors in `xtask/src/baseline.rs`; a change raising it **should** raise them. | `xtask coverage` |
-| R-COV-3 | Target: 100 % statement, decision and MC/DC coverage (D2). Close gaps by requirements-based tests, removing dead code, or documenting deactivated code; never by requirement-less tests. | review |
+| R-COV-1 | Coverage **shall** be measured by `cargo xtask coverage` over unit and integration tests, of the `src/` of each crate `xtask/src/coverage.rs` names. The test support crate is not measured. On the pinned toolchain doc tests are left out, and unit-test modules count as covered code. | `xtask coverage` |
+| R-COV-2 | Coverage **shall not** fall below the floors in `xtask/src/baseline.rs`. A change that raises it **should** raise them. | `xtask coverage` |
+| R-COV-3 | The target is 100 % statement, decision and MC/DC coverage (D2). A gap is closed by a test derived from a requirement, by removing dead code or by documenting deactivated code, and never by a test with no requirement. | review |
 | R-COV-4 | MC/DC **shall** be shown by test design (R-TEST-8) and checked in review (D22). | review |
 | R-COV-5 | A coverage tool used for credit **shall** first be qualified (DO-330, TQL-5). | process |
 
-Stable rustc gives region, line and function coverage, approximating
-statement coverage. Branch coverage needs nightly, and MC/DC can't be
-measured (D22). Masking MC/DC is acceptable (CAST-6), which matters for
-Rust's short-circuit `&&` and `||`.
+Stable rustc gives region, line and function coverage, which approximate
+statement coverage. Branch coverage needs a nightly compiler, and stable
+rustc cannot measure MC/DC (D22). CAST-6 accepts masking MC/DC, which
+matters for Rust's short-circuit `&&` and `||`.
 
 ---
 
@@ -28149,11 +28149,11 @@ Rust's short-circuit `&&` and `||`.
 
 | ID | Rule | Checked by |
 |---|---|---|
-| R-DEV-1 | Every `#[allow]` and `#[expect]` **shall** carry a `reason` citing the rule and justification. | `allow_attributes_without_reason` |
-| R-DEV-2 | Lint baseline counts **shall never** rise, nor lints be added; record lower counts with `cargo xtask lint-audit --write` (D11, D20). | `cargo xtask lint-audit` |
-| R-DEV-3 | Permanent deviations, each with its reason in code: printing in `xtask`; test-code allowances (R-TEST-4); `as` in the two float roundings std lacks (`value::round_to_single`, `value::decimal::nearest_f64`); `Code::sqlcode`, an enum whose discriminant is its SQLCODE. | lints |
-| R-DEV-4 | Production code **should** use `#[expect]`, not `#[allow]`, so an unneeded deviation fails the build. | review |
-| R-DEV-5 | A condition may consume input if it is one call, alone or under `!`, whose only effect is consuming the input decided on: the parser's `accept_*`, `pop_front`, `pop`, `Option::take` (D16). Never inside `&&`, `\|\|` or a match guard. | review |
+| R-DEV-1 | Every `#[allow]` and `#[expect]` **shall** carry a `reason` citing the rule and the justification. | `allow_attributes_without_reason` |
+| R-DEV-2 | Lint baseline counts **shall never** rise, and no lint is added to them. A lower count is recorded with `cargo xtask lint-audit --write` (D11, D20). | `cargo xtask lint-audit` |
+| R-DEV-3 | These deviations are permanent, each with its reason in code: printing in the command-line programs (`xtask`, `turboreld`, `turborel` and the test support crate's tools in `support/src/bin/`); the allowances of test code (R-TEST-4) and of benchmark code (`bench/` and the benchmarks in `server/examples/` and `simd/examples/`); `as` in the two float roundings std lacks (`value::round_to_single`, `value::decimal::nearest_f64`); and `Code::sqlcode`, an enum whose discriminant is its SQLCODE. | lints |
+| R-DEV-4 | Production code **should** use `#[expect]`, not `#[allow]`, so that an unneeded deviation fails the build. | review |
+| R-DEV-5 | A condition may consume input if it is one call, alone or under `!`, whose only effect is to consume the input decided on. The calls are the parser's `accept_*`, `pop_front`, `pop` and `Option::take` (D16). Such a call never stands inside `&&`, `\|\|` or a match guard. | review |
 
 ---
 
@@ -28161,26 +28161,28 @@ Rust's short-circuit `&&` and `||`.
 
 | ID | Rule | Checked by |
 |---|---|---|
-| R-PROC-1 | `cargo xtask verify` **shall** pass before every commit: format, lints, lint baselines, docs, file length, traceability and citations, no merge conflict marker in a source or document, threads, the claimed features SQL_FEATURES shows, every test. `--coverage` adds coverage. | pre-commit hook; CI |
+| R-PROC-1 | `cargo xtask verify` **shall** pass before every commit. It checks the format, the lints and their baselines, the docs, file length, traceability, citations of TODO.md, merge conflict markers in sources and documents, threads, and the features SQL_FEATURES claims. It builds the server program on each allocator an operator may choose (D765), and runs every test. `--coverage` adds coverage. | pre-commit hook; CI |
 | R-PROC-2 | Every change **shall** be reviewed against the checklist below. | review |
-| R-PROC-3 | Commits **should** be small and single-purpose, in CONTRIBUTING.md's form (`area: summary`, then why), citing rules applied or changed. | review |
-| R-PROC-4 | A threshold change **shall** change RULES.md, `clippy.toml` and `xtask` together. | review |
-| R-PROC-5 | A release's crates **shall** be published together at its number, from a pushed commit passing `cargo xtask verify --coverage`, dry run first, per VERSIONING.md. | review |
+| R-PROC-3 | Commits **should** be small and single-purpose, in CONTRIBUTING.md's form (`area: summary`, then why), citing the rules applied or changed. | review |
+| R-PROC-4 | A change of a threshold **shall** change RULES.md, `clippy.toml` and `xtask` together. | review |
+| R-PROC-5 | A release's crates **shall** be published together at its number, from a pushed commit that passes `cargo xtask verify --coverage`, with a dry run first, as VERSIONING.md says. | review |
 | R-TOOL-1 | Project automation **shall** be Rust in `xtask/`, never shell scripts (D7). | review |
-| R-TOOL-2 | `xtask` **shall** follow these rules, use only std, and test its own decisions (`[TOOL]` requirements). | `xtask verify` |
-| R-CM-1 | The toolchain is pinned (D8), and the Dockerfile's build image with it (D241); a change **shall** be its own commit, changing both, passing `cargo xtask verify --coverage`. | review |
+| R-TOOL-2 | `xtask` **shall** follow these rules, use only std, and test its own decisions as `[TOOL]` requirements. | `xtask verify` |
+| R-CM-1 | The toolchain is pinned (D8), and the Dockerfile's build image with it (D241). A change of it **shall** be a commit of its own that changes both and passes `cargo xtask verify --coverage`. | review |
 | R-CM-2 | `Cargo.lock` and the baselines **shall** be under version control. | review |
 
 The review checklist:
 
-- requirement cited in code (R-DOC-4) and tests (R-TRACE-1);
-- normal-range and robustness tests (R-TEST-2); MC/DC pairs for new
-  decisions (R-TEST-8);
-- no magic numbers or strings (R-CONST);
+- the requirement is cited in code (R-DOC-4) and in tests (R-TRACE-1);
+- there are normal-range and robustness tests (R-TEST-2), and MC/DC pairs
+  for new decisions (R-TEST-8);
+- a case generator that can reach the feature is extended (R-TEST-11);
+- no number or string is magic (R-CONST);
 - comments explain why (R-DOC-2);
-- conditions without side effects (R-CF-4); borrows and locks scoped
-  (R-ERR-4);
-- CONFORMANCE.md updated (R-TRACE-3), and TODO.md where open work
+- conditions have no side effects (R-CF-4), and borrows and locks are
+  scoped (R-ERR-4);
+- the manual is updated (R-DOC-8);
+- CONFORMANCE.md is updated (R-TRACE-3), and TODO.md where open work
   changed.
 
 ---
@@ -28188,68 +28190,90 @@ The review checklist:
 ## 8. DO-178C
 
 These rules make the code and its verification acceptable DO-178C inputs,
-but not certifiable alone. Certification belongs to a process run under
-plans agreed with the authority. Meeting DO-178C as written here also meets
-DO-178B.
+but they are not certifiable alone. Certification belongs to a process run
+under plans agreed with the authority. Meeting DO-178C as written here also
+meets DO-178B.
 
 | DO-178C item | Covered by |
 |---|---|
 | Software Code Standards (11.8) | §3 |
-| High-level requirements | The standards' clauses; CONFORMANCE.md is their status |
-| Derived requirements | `[EXTENSION]` and `[DESIGN]` tags |
+| High-level requirements | The standards' clauses, whose status is CONFORMANCE.md |
+| Derived requirements | The tags `[EXTENSION]` and `[DESIGN]` |
 | Requirements-based testing (6.4.2) | R-TEST-2 |
 | Traceability, requirements ↔ code ↔ tests | R-DOC-4, R-TRACE |
-| Structural coverage (6.4.4.2) | R-COV; statement coverage approximated by regions, MC/DC by design |
+| Structural coverage (6.4.4.2) | R-COV, statement coverage approximated by regions and MC/DC shown by design |
 | Dead and deactivated code (6.4.4.3) | R-COV-3, R-DOC-5 |
 | Configuration management of tools and baselines | R-CM |
 | DO-332, dynamic dispatch | R-SAFE-3 |
 
 These items are outside the rules.
 
-1. Plans (PSAC, SDP, SVP, SCMP, SQAP) are not written. This file feeds the
-   SDP and SVP.
+1. The plans (PSAC, SDP, SVP, SCMP, SQAP) are not written. This file
+   feeds the SDP and the SVP.
 2. Doc comments and unit tests stand in for low-level requirements.
 3. Data and control coupling analysis is not done.
 4. Source to object code traceability (Level A) is not done.
-5. The compiler and coverage tools are not qualified (R-COV-5).
+5. The compiler and the coverage tools are not qualified (R-COV-5).
 6. Independence of verification needs an organisation, not a rule.
-7. The engine heap-allocates throughout, a DO-332 vulnerability area, so
-   airborne use needs bounded allocation or analysis.
+7. The engine allocates on the heap throughout, a vulnerability area of
+   DO-332, so airborne use needs bounded allocation or an analysis of it.
 
-These rules were adopted on 2026-10-23 with a code audit. Every finding
-was fixed that week, and lint baselines and over-long files were paid down.
+These rules were adopted on 2026-10-23 with an audit of the code. No file
+carries a lint baseline (`xtask/lint-baseline.txt`), and none is over the
+length limit (`xtask/src/baseline.rs`).
 
 ---
 
 ## 9. References
 
-- ANSI X3.135-1986, *Database Language SQL* (FIPS PUB 127), and ISO/IEC
-  9075:1992, *Database Language SQL*: the requirements.
+The standards are the requirements (§8). Their clauses are cited as
+R-DOC-4 says.
+
+- ANSI X3.135-1986, *Database Language SQL*, adopted as FIPS PUB 127.
+- ISO/IEC 9075:1992, *Database Language SQL*.
+- ISO/IEC 9075-2:2023, *SQL/Foundation*.
+- ISO/IEC 9075-4 (*SQL/PSM*) and ISO/IEC 9075-11 (*Information and
+  Definition Schemas*), written from their 2006 drafts.
+- ISO/IEC 9075-14, *SQL/XML*, written from its 2006 draft, and the W3C
+  texts it names. These are XML 1.0 (third edition) and 1.1, Namespaces
+  in XML 1.0 and 1.1, the XML Information Set, the XQuery 1.0 and XPath
+  2.0 data model and Formal Semantics, and XSLT 2.0 and XQuery 1.0
+  Serialization.
+- ISO/IEC 13249-2:2002, *SQL/MM Part 2, Full-Text*, written from its
+  committee draft, SC32 N0640.
+- ISO/IEC 13249-3:2016, *SQL/MM Part 3, Spatial*, written from its draft
+  international standard, SC32 N2593.
+- OGC 06-103r4 and 06-104r4, *Simple feature access*, Part 1 (common
+  architecture) and Part 2 (SQL option).
+- ISO/IEC 39075:2024, *GQL*.
+
+The rules draw on these.
+
 - RTCA DO-178C, *Software Considerations in Airborne Systems and Equipment
-  Certification*, and DO-178B; supplements DO-330 (tool qualification) and
-  DO-332 (object-oriented technologies). CAST-6, *Rationale for Accepting
-  Masking MC/DC in Certification Projects*.
-- [Safety-Critical Rust Coding Guidelines](https://coding-guidelines.arewesafetycriticalyet.org/):
-  gui_dCquvqE1csI3 (overflow), gui_ADHABsmK9FXz (`as`), gui_kMbiWbn8Z6g5
-  (division by zero).
+  Certification*, and DO-178B, with the supplements DO-330 (tool
+  qualification) and DO-332 (object-oriented technologies). CAST-6,
+  *Rationale for Accepting Masking MC/DC in Certification Projects*.
+- [Safety-Critical Rust Coding Guidelines](https://coding-guidelines.arewesafetycriticalyet.org/),
+  the guidelines gui_dCquvqE1csI3 (overflow), gui_ADHABsmK9FXz (`as`) and
+  gui_kMbiWbn8Z6g5 (division by zero).
 - [What does it take to ship Rust in safety-critical?](https://blog.rust-lang.org/2026/01/14/what-does-it-take-to-ship-rust-in-safety-critical/),
   Rust blog, 2026-01-14. [Ferrocene](https://ferrocene.dev/en), a
   qualified Rust toolchain.
 - *The Rust Programming Language*, ch. 11; *The Cargo Book*; the Rust API
   Guidelines; the Rust Reference on integer overflow.
-- ISO/IEC 9075-14, *SQL/XML*, written from its 2006 draft, and the W3C
-  texts it names: XML 1.0 (third edition) and 1.1, Namespaces in XML 1.0
-  and 1.1, the XML Information Set, the XQuery 1.0 and XPath 2.0 data
-  model and Formal Semantics, and XSLT 2.0 and XQuery 1.0 Serialization.
+
+The decisions draw on these papers, among others they name.
+
 - S. Pal, I. Cseri, O. Seeliger, G. Schaller, L. Giakoumakis and V.
   Zolotov, "Indexing XML Data Stored in a Relational Database", VLDB
-  2004: tokenized names, and the XML indexes (D106).
+  2004, for tokenized names and the XML indexes (D106).
 - P. L. Lehman and S. B. Yao, "Efficient Locking for Concurrent Operations
-  on B-Trees", ACM TODS 6(4), 1981: the B-link tree.
+  on B-Trees", ACM TODS 6(4), 1981, for the B-link tree.
 - W. Litwin, "Linear Hashing: A New Tool for File and Table Addressing",
-  VLDB 1980: the hash table.
+  VLDB 1980, for the hash table.
 - R. N. Williams, *A Painless Guide to CRC Error Detection Algorithms*
   (1993); G. Cook, [CRC RevEng catalogue](https://reveng.sourceforge.io/crc-catalogue/all.htm);
   M. E. Kounavis and F. L. Berry, *A Systematic Approach to Building High
   Performance Software-based CRC Generators* (2005); D. V. Sarwate,
-  *Computation of Cyclic Redundancy Checks via Table Look-Up* (1988).
+  *Computation of Cyclic Redundancy Checks via Table Look-Up* (1988). These
+  are for the CRCs.
