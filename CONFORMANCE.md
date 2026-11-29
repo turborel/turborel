@@ -722,6 +722,12 @@ NUMERIC(P, 0), P the greatest precision, as SUBSTRING's length is [92
 five names are no key words of SQL-92, so each stays an identifier, a
 function before a parenthesis.
 
+TRIM (FROM s), with FROM but neither a `<trim specification>` nor a
+trim character, is taken as TRIM (BOTH FROM s), trimming spaces of a
+character string and X'00' of a binary string. §6.33 SR14a i 1 and
+SR22a i 1 ask for one of the two, as SQL-92 does [92 §6.7 SR6a], so
+this is marked \[EXTENSION\] (`parser/primary/strings.rs`).
+
 ### Optional maximum lengths
 
 Feature T081 (optional string types maximum length). CHARACTER VARYING,
@@ -5116,7 +5122,7 @@ The SQLSTATE classes are §22.1, in `error/state.rs` and `db/completion.rs`.
 |---|---|---|
 | §4.19 the size of the diagnostics area, and the order of its conditions | One condition, the statement's, successful completion too [§4.18] | `db/area.rs` |
 | IA079, 2023 §9.17 GR22 whether condition areas past the first are occupied | None. Of 09000 [§15.21 GR6m], the cause's condition is left out, MORE Y, its SQLSTATE and message within the 09000's | `db/area.rs`, `db/triggers/run.rs` |
-| §18.1 GR1e ROW_COUNT after other statements; Table 21's L; GR3b, GR3c an implementation's class origin; GR3k MESSAGE_TEXT | 0; the longest character string (L is never reached); TURBOREL for class TB; the error's message with its rule, empty for a completion | `db/area.rs` |
+| §18.1 GR1e ROW_COUNT after other statements; Table 21's L; GR3b, GR3c an implementation's class origin; GR3k MESSAGE_TEXT | ROW_COUNT is 0. L is the longest character string, and it is never reached. The class origin of class TB is TURBOREL. MESSAGE_TEXT is the error's message with its rule, empty for a completion | `db/area.rs` |
 | §14.1 GR6, GR7 diagnostics area limit | A statement reports one condition, so any limit of 1 or more holds | `db/session.rs` |
 | 2023 §23.1 Table 37, Table 38, IL205, the maximum length of a character string item | 32,767 characters, the longest character string varying | `db/area.rs` |
 | 2023 §23.1 GR2d, GR2e, Table 39, IE005, IV190, IV212, the identifiers and codes of this implementation's statements | Each statement's first words, and a negative code of its own, -1 to -14, as the manual's page of GET DIAGNOSTICS lists them | `db/area/commands.rs` |
