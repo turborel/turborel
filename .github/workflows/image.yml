@@ -1,7 +1,9 @@
-# The server's image (RULES.md D241): built once verify has passed on main,
-# each platform on a runner of its own architecture, and published to
-# ghcr.io as nightly and by commit. A pull request that touches the
-# Dockerfile builds it and publishes nothing.
+# The server's image (RULES.md D241). It is built once verify has passed on
+# main, each platform on a runner of its own architecture, and published to
+# ghcr.io as nightly and by commit. Every build is started and queried
+# before anything is pushed. A pull request that touches the image, or a
+# run started by hand on a branch other than main, builds and tests it and
+# publishes nothing.
 name: image
 
 on:
@@ -14,7 +16,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: image-${{ github.event.pull_request.number || 'main' }}
+  group: image-${{ github.event.pull_request.number || github.ref_name }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions: {}
@@ -22,6 +24,8 @@ permissions: {}
 env:
   IMAGE: ghcr.io/${{ github.repository }}
   SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+  # Only main publishes. A workflow_run is always of main.
+  PUBLISH: ${{ github.event_name == 'workflow_run' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') }}
 
 jobs:
   build:
@@ -42,24 +46,48 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.SHA }}
+          persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        if: github.event_name != 'pull_request'
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ github.token }}
-      - name: Build
-        if: github.event_name == 'pull_request'
+      - name: Build for the test
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           platforms: linux/${{ matrix.arch }}
-          push: false
+          load: true
+          tags: turborel:test
+      # The image as the documentation runs it. The owner is made through
+      # standard input, as a shell-less image allows. The server then takes
+      # it over its Unix socket, which needs no TLS, and answers a query.
+      - name: Start the image and query it
+        env:
+          TURBOREL_PASSWORD: smoke-test
+        run: |
+          docker volume create turborel-smoke
+          printf '%s\n' "$TURBOREL_PASSWORD" | docker run -i --rm -v turborel-smoke:/var/lib/turborel turborel:test \
+            --dir /var/lib/turborel/data user add smoke --owner
+          docker run -d --name turborel-smoke -v turborel-smoke:/var/lib/turborel turborel:test \
+            --dir /var/lib/turborel/data --set SERVER.HOST=0.0.0.0 --set SERVER.SOCKET=/var/lib/turborel/socket
+          for _ in $(seq 60); do
+            if docker logs turborel-smoke 2>&1 | grep -q 'listening at'; then break; fi
+            sleep 1
+          done
+          docker logs turborel-smoke
+          answer=$(docker exec -e TURBOREL_PASSWORD turborel-smoke /usr/local/bin/turborel \
+            --socket /var/lib/turborel/socket -U smoke -c 'VALUES 1')
+          echo "$answer"
+          echo "$answer" | grep -qw 1
+          docker stop turborel-smoke
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: env.PUBLISH == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
       # Untagged until publish has both platforms. The revision label is how
-      # publish tells an older build from a newer.
+      # publish tells an older build from a newer. The build reuses the
+      # cache of the one above.
       - name: Build and push by digest
-        if: github.event_name != 'pull_request'
+        if: env.PUBLISH == 'true'
         id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -69,14 +97,14 @@ jobs:
             org.opencontainers.image.revision=${{ env.SHA }}
             org.opencontainers.image.version=nightly
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
-      - if: github.event_name != 'pull_request'
+      - if: env.PUBLISH == 'true'
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
         run: |
           mkdir -p digests
           touch "digests/${DIGEST#sha256:}"
       - uses: actions/upload-artifact@v4
-        if: github.event_name != 'pull_request'
+        if: env.PUBLISH == 'true'
         with:
           name: digest-${{ matrix.arch }}
           path: digests/*
@@ -84,7 +112,7 @@ jobs:
           retention-days: 1
 
   publish:
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'workflow_run' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     needs: build
     runs-on: ubuntu-latest
     permissions:

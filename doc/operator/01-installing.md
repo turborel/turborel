@@ -30,15 +30,43 @@ describes. As an alpha, a build may not open a database another made
 
 The nightly is also a container image, `ghcr.io/turborel/turborel:nightly`,
 for Linux on x86-64 and arm64. It holds `turboreld` and `turborel` and
-nothing else. The data lives in `/var/lib/turborel`; keep it on a volume.
+nothing else. It runs as user 65532. The data lives in
+`/var/lib/turborel`, which should be kept on a volume.
+
+A new database has no users, so its owner is made first. The image has
+no shell. The password is given on standard input, which `docker run -i`
+passes through.
 
 ```
-docker run -d -p 7422:7422 -v turborel:/var/lib/turborel ghcr.io/turborel/turborel:nightly
+printf '%s\n' "$PASSWORD" | docker run -i --rm -v turborel:/var/lib/turborel \
+    ghcr.io/turborel/turborel:nightly --dir /var/lib/turborel/data user add ann --owner
+```
+
+A client outside the container sends its password only over TLS
+([Users and Authentication](05-users.md#passwords)). The server is given
+a certificate and its key from a directory mounted read-only.
+
+```
+docker run -d -p 7422:7422 -v turborel:/var/lib/turborel -v /etc/turborel/tls:/tls:ro \
+    ghcr.io/turborel/turborel:nightly --dir /var/lib/turborel/data --set SERVER.HOST=0.0.0.0 \
+    --set SERVER.TLS=REQUIRED --set SERVER.TLS_CERTIFICATE=/tls/cert.pem --set SERVER.TLS_KEY=/tls/key.pem
+turborel -h localhost -U ann --tls /etc/turborel/tls/ca.pem
+```
+
+A client inside the container needs no TLS. It reaches the server over a
+Unix socket.
+
+```
+docker run -d --name turborel -v turborel:/var/lib/turborel ghcr.io/turborel/turborel:nightly \
+    --dir /var/lib/turborel/data --set SERVER.SOCKET=/var/lib/turborel/socket
+docker exec -it turborel turborel --socket /var/lib/turborel/socket -U ann
 ```
 
 Arguments after the image name go to `turboreld`
-([Running the Server](02-turboreld.md)). To stay on one build, use its
-tag `sha-<commit>` instead of `nightly`.
+([Running the Server](02-turboreld.md)), and they replace the image's
+own, so `--dir` is always given. To stay on one build, use its tag
+`sha-<commit>` instead of `nightly`. Each image build on main is started
+and queried before it is published.
 
 ## Building from source
 
