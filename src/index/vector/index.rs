@@ -37,7 +37,8 @@ const LOCATOR_VERSION: u8 = 1;
 /// What a search's candidates reserve their memory as.
 const CANDIDATES: &str = "an approximate search's candidates";
 /// Bytes a candidate costs, near enough, for its distance, key and row.
-const CANDIDATE_BYTES: usize = 64;
+/// The sparse inverted index's candidates cost as much.
+pub(crate) const CANDIDATE_BYTES: usize = 64;
 
 /// \[EXTENSION\] What a vector index method's engine does, in the terms
 /// of `Index`, for `VectorIndex`.

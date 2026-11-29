@@ -25,7 +25,7 @@ use std::sync::Arc;
 
 use crate::engine::sparse::{Ask, Found, SparseTree, SparseVector};
 use crate::error::{Code, Result};
-use crate::index::vector::{Ask as Asked, entry_key};
+use crate::index::vector::{Ask as Asked, CANDIDATE_BYTES, entry_key};
 use crate::index::{NearestQuery, NearestSupport, NeighbourEntries, RowFilter, same_metric};
 use crate::memory::MemoryBudget;
 use crate::value::{DataType, Value};
@@ -34,8 +34,6 @@ use crate::vector::{Element, Layout, Shape, shape_of, single, vector_of};
 
 /// What a search's candidates reserve their memory as.
 const CANDIDATES: &str = "an inverted index's approximate candidates";
-/// Bytes a candidate costs, near enough, for its distance, key and row.
-const CANDIDATE_BYTES: usize = 64;
 
 /// The dimension count and format a column of `t` fixes, if it is a
 /// VECTOR column of SPARSE layout fixing both.
