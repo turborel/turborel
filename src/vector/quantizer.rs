@@ -93,15 +93,6 @@ pub fn built_in_quantizers() -> Quantizers {
     Arc::new(built_ins)
 }
 
-/// The built-in quantizers, then `extra`.
-pub fn quantizers_with(extra: Vec<Arc<dyn Quantizer>>) -> Quantizers {
-    Arc::new(move || {
-        let mut all = built_ins();
-        all.extend(extra.iter().cloned());
-        all
-    })
-}
-
 /// The quantizer named `name`, in any case.
 pub fn quantizer_named(quantizers: &Quantizers, name: &str) -> Option<Arc<dyn Quantizer>> {
     quantizers().into_iter().find(|q| q.name().eq_ignore_ascii_case(name.trim()))

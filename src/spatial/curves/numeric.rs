@@ -64,13 +64,6 @@ pub fn flat(a: V3) -> V3 {
     [x, y, 0.0]
 }
 
-/// The planar cross product a.x b.y - a.y b.x.
-pub fn cross2(a: V3, b: V3) -> f64 {
-    let [ax, ay, _] = a;
-    let [bx, by, _] = b;
-    ax.mul_add(by, -(ay * bx))
-}
-
 /// a + t (b - a).
 pub fn lerp(a: f64, b: f64, t: f64) -> f64 {
     t.mul_add(b - a, a)
@@ -261,7 +254,6 @@ mod tests {
         assert!(!same([1.0_f64, 1.0_f64, 0.0_f64], [1.0_f64, 1.001_f64, 0.0_f64]));
         assert_eq!(lerp(2.0, 4.0, 0.25), 2.5_f64);
         assert_eq!(axpy([1.0_f64, 1.0_f64, 1.0_f64], 2.0, [1.0_f64, 2.0_f64, 3.0_f64]), [3.0_f64, 5.0_f64, 7.0_f64]);
-        assert_eq!(cross2([1.0_f64, 0.0_f64, 9.0_f64], [0.0_f64, 2.0_f64, 9.0_f64]), 2.0_f64);
         assert_eq!(flat([1.0_f64, 2.0_f64, 3.0_f64]), [1.0_f64, 2.0_f64, 0.0_f64]);
         assert_eq!(add(scale([1.0_f64, 2.0_f64, 3.0_f64], 2.0), sub([0.0_f64; 3], [1.0_f64; 3])), [1.0_f64, 3.0_f64, 5.0_f64]);
     }

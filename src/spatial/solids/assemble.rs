@@ -20,9 +20,6 @@ use super::triangulate::{dominant, newell};
 use super::{after, before, pick};
 use crate::geometry::model::{Body, Collection, Curve, Rings, Surface};
 
-/// A polygon of rounded points, its rings exterior first, each closed.
-pub type Face = Vec<Vec<P3>>;
-
 /// The body of the result `pieces` at `scale`.
 pub fn body(pieces: &Pieces, scale: Scale) -> Body {
     let mut parts: Vec<Body> = Vec::new();

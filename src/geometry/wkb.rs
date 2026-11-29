@@ -24,11 +24,7 @@ const NEGATIVE_ZERO: u64 = 0x8000_0000_0000_0000;
 /// The writer's byte order and floating representations are checked as
 /// they are read, avoiding a second allocation and encoding for comparison.
 pub(super) fn read_canonical(bytes: &[u8]) -> Result<Shape> {
-    checked::<true>(bytes)
-}
-
-fn checked<const CANONICAL: bool>(bytes: &[u8]) -> Result<Shape> {
-    let mut reader = Binary::<CANONICAL> { rest: bytes, parts: 0 };
+    let mut reader = Binary { rest: bytes, parts: 0 };
     let shape = reader.geometry(1)?;
     if !reader.rest.is_empty() {
         return Err(invalid("bytes follow the WKB geometry"));
@@ -36,12 +32,12 @@ fn checked<const CANONICAL: bool>(bytes: &[u8]) -> Result<Shape> {
     Ok(shape)
 }
 
-struct Binary<'a, const CANONICAL: bool> {
+struct Binary<'a> {
     rest: &'a [u8],
     parts: usize,
 }
 
-impl<const CANONICAL: bool> Binary<'_, CANONICAL> {
+impl Binary<'_> {
     fn charge(&mut self, count: usize) -> Result<()> {
         self.parts = self.parts.saturating_add(count);
         limited(self.parts, MAX_PARTS)
@@ -73,16 +69,14 @@ impl<const CANONICAL: bool> Binary<'_, CANONICAL> {
     }
 
     fn canonical_coordinates(&self, width: usize) -> Result<()> {
-        if CANONICAL {
-            let ordinates = self.rest.get(..width).ok_or_else(|| invalid("WKB ends too soon"))?;
-            // Geometry headers already require NDR in this mode. A
-            // contiguous pass keeps the coordinate parser's hot loop free
-            // of a second per-ordinate representation branch (D85).
-            let (chunks, _) = ordinates.as_chunks::<ORDINATE_BYTES>();
-            let negative = chunks.contains(&NEGATIVE_ZERO.to_le_bytes());
-            if negative {
-                return Err(invalid("noncanonical WKB coordinate"));
-            }
+        let ordinates = self.rest.get(..width).ok_or_else(|| invalid("WKB ends too soon"))?;
+        // Geometry headers already require NDR. A contiguous pass keeps
+        // the coordinate parser's hot loop free of a second per-ordinate
+        // representation branch (D85).
+        let (chunks, _) = ordinates.as_chunks::<ORDINATE_BYTES>();
+        let negative = chunks.contains(&NEGATIVE_ZERO.to_le_bytes());
+        if negative {
+            return Err(invalid("noncanonical WKB coordinate"));
         }
         Ok(())
     }
@@ -107,7 +101,7 @@ impl<const CANONICAL: bool> Binary<'_, CANONICAL> {
             // Other geometry coordinates must be finite. Only an EMPTY
             // point needs the extra NaN representation check (D85).
             let other_nan = p.iter().any(|v| v.to_bits() != EMPTY_ORDINATE);
-            if CANONICAL && other_nan {
+            if other_nan {
                 return Err(invalid("noncanonical WKB empty point"));
             }
             Ok(Shape::Point(None))
@@ -125,7 +119,7 @@ impl<const CANONICAL: bool> Binary<'_, CANONICAL> {
             NDR => true,
             _ => return Err(invalid("WKB byte order is neither 0 nor 1")),
         };
-        if CANONICAL && !little {
+        if !little {
             return Err(invalid("stored WKB must be little-endian"));
         }
         let code = self.uint(little)?;
