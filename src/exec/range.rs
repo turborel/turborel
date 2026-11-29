@@ -45,11 +45,11 @@ use scan::Scan;
 /// the recursion of `Node::of` and `Node::run` (RULES.md R-CF-6).
 const MOST_DEPTH: usize = 12;
 
-/// \[DESIGN\] The most rows a direct read holds outside a work area,
-/// before it groups them or keeps the first of them sorted. A range
-/// of more is left to the executor, whose operators hold their rows in
-/// work areas that spill (RULES.md D38), and its plan is read direct no
-/// more.
+/// \[DESIGN\] (RULES.md D930) The most rows a direct read holds outside a
+/// work area, before it groups them or keeps the first of them sorted. A
+/// range of more is left to the executor, whose operators hold their rows
+/// in work areas that spill (RULES.md D38), and its plan is read direct
+/// no more.
 const MOST_HELD: usize = 1024;
 
 /// Where a direct read runs, the state and transaction it reads in, its

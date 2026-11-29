@@ -68,9 +68,10 @@ pub(super) fn first(keys: &[SortKey], input: RowIter, most: Most, db: &State, tx
     }
 }
 
-/// \[DESIGN\] (RULES.md D380) A sort of its input's first rows reads the
+/// \[DESIGN\] (RULES.md D379) A sort of its input's first rows reads the
 /// columns its keys do not late once it keeps fewer than one in this many
-/// of the rows estimated.
+/// of the rows estimated, as a column decoded of most of its rows costs
+/// more than one decoded whole.
 const LATE_SHARE: usize = 4;
 
 /// Of a sort by `keys` of the first `most` rows of an input of `est` rows
