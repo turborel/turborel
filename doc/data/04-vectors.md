@@ -105,9 +105,9 @@ OK
 (2 rows)
 ```
 
-FETCH FIRST without APPROX is always exact, and reads every row as
-before. [CREATE VECTOR INDEX](../sql/statements/create-vector-index.md)
-has the methods and how they are tuned.
+FETCH FIRST without APPROX is always exact, and reads every row. [CREATE
+VECTOR INDEX](../sql/statements/create-vector-index.md) has the methods
+and how they are tuned.
 
 ## Choosing a metric
 
@@ -168,9 +168,9 @@ SELECT R.TITLE FROM RECIPES AS R, (SELECT AVG(EMBEDDING) FROM RECIPES WHERE ID I
 (3 rows)
 ```
 
-Arithmetic moves a vector: the tomato soup, less what makes it a soup
+Arithmetic moves a vector. The tomato soup, less what makes it a soup
 and more what makes a dessert, is nearest the desserts. A distance
-operator binds less tightly than `+` and `-`, so the sum is measured:
+operator binds less tightly than `+` and `-`, so the sum is measured.
 
 ```sql
 SELECT R.TITLE FROM RECIPES AS R, RECIPES AS SOUP WHERE SOUP.ID = 1

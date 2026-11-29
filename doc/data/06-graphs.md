@@ -3,10 +3,10 @@
 [Specialized Data](README.md)
 
 A bank keeps its accounts and the transfers between them in two tables,
-and wants to follow money as it moves: who sent to whom, along which
-paths, and by the shortest or cheapest. This guide presents the tables
-as a property graph, matches patterns of accounts and transfers with
-GRAPH_TABLE, finds paths of several transfers, and indexes the
+and wants to follow money as it moves. It asks who sent to whom, along
+which paths, and by the shortest or cheapest. This guide presents the
+tables as a property graph, matches patterns of accounts and transfers
+with GRAPH_TABLE, finds paths of several transfers, and indexes the
 transfers so the search follows them quickly. The
 [reference](../sql/20-property-graphs.md) gives every rule.
 
