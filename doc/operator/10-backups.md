@@ -8,13 +8,13 @@ A backup is a copy of a database kept in a directory, taken while it
 serves. Readers and writers go on as it is taken, and checkpoints wait
 until it is done. Restored, it holds every transaction committed before
 it ended and no other, as the database would after a crash at that
-moment. A backup is taken three ways, all alike:
+moment. A backup is taken in three ways, all alike.
 
-- by SQL, [BACKUP DATABASE](../sql/statements/backup-database.md), run
-  by the database's owner;
-- by a program that embeds the database, `Database::backup`
-  ([Embedding](../client/03-embedding.md#backups));
-- by a client of the server, which runs the statement.
+- By SQL, [BACKUP DATABASE](../sql/statements/backup-database.md), run
+  by the database's owner.
+- By a program that embeds the database, with `Database::backup`
+  ([Embedding](../client/03-embedding.md#backups)).
+- By a client of the server, which runs the statement.
 
 A backup goes to a target, named by its location. A location of no
 scheme, or `dir:PATH`, is a directory, made if it is not there. A
@@ -26,14 +26,17 @@ each by its id, which begins with the time it was taken.
 A full backup copies every file of the database, in chunks of 64 KiB,
 with the checkpoint it began from and the log's records written while
 it ran. INCREMENTAL copies only the chunks that differ from those of the
-backup it follows, the newest in the target or the one FROM names.
-Restored, it takes the others from the backups before it, back to a
-full one. A backup is in its target once its manifest is, written last,
-so one that fails, is cancelled or is cut short by a crash leaves
-nothing a restore would take for a backup. What it wrote is removed as
-it fails, and after a crash its objects stay until removed by hand.
+backup it follows, the newest in the target or the one FROM names. When
+it is restored, it takes the other chunks from the backups before it,
+back to a full one.
 
-Run by ANN, the database's owner:
+A backup is in its target once its manifest is, and the manifest is
+written last. So a backup that fails, is cancelled or is cut short by a
+crash leaves nothing a restore would take for a backup. What it wrote is
+removed as it fails, and after a crash its objects stay until removed by
+hand.
+
+Here ANN, the database's owner, takes a backup.
 
 ```sql
 CREATE SCHEMA AUTHORIZATION ANN CREATE TABLE ORDERS (ID INTEGER PRIMARY KEY, ITEM VARCHAR(20));
@@ -69,9 +72,9 @@ and recorded CANCELLED.
 
 A backup of an encrypted database is encrypted as its files are,
 through the encodings STORAGE.ENCODINGS names and the same keys, and
-checked by the same checksum, so a backup is no easier to read than the
-database ([Encryption](07-encryption.md)). With BACKUP.COMPRESSION ON,
-its objects are compressed with LZ4 first, which the server registers.
+checked by the same checksum. So a backup is no easier to read than the
+database ([Encryption](07-encryption.md)). With BACKUP.COMPRESSION ON, its
+objects are first compressed with LZ4, which the server registers.
 
 ## Verifying a backup
 
@@ -94,9 +97,9 @@ that failed, and the program exits with a failure.
 A backup is restored into a directory not there yet, with no server
 running, by `turboreld --dir PATH --restore TARGET`, or by
 `Database::restore`. The files are put together in `PATH.restoring`,
-the database recovered there, and the directory renamed to PATH once it
-is whole, so a restore cut short leaves no database at PATH, and the
-next restore removes what it left.
+the database is recovered there, and the directory is renamed to PATH
+once it is whole. So a restore cut short leaves no database at PATH, and
+the next restore removes what it left.
 
 ```
 $ turboreld --dir /var/lib/turborel/main --keys /etc/turborel/keys --restore /var/backups/main
@@ -109,23 +112,23 @@ The restored database is then served as any other.
 
 A backup alone restores the database as it was when the backup ended.
 With the log archived, a restore goes on past it, to any later moment
-the archive holds. The settings of the archive:
+the archive holds. These settings govern the archive.
 
 | Setting | Meaning |
 |---|---|
-| ARCHIVE.MODE | ON, the log is archived; OFF, its default, it is not |
+| ARCHIVE.MODE | ON archives the log. OFF, the default, does not |
 | ARCHIVE.TARGET | the target the log is archived to |
 | ARCHIVE.SEGMENT_BYTES | the bytes of records gathered into one segment, 16 MiB by default |
 | ARCHIVE.TIMEOUT_MS | how long records wait for a segment to fill before they are archived anyway, a minute by default |
 | ARCHIVE.RETENTION_SECONDS | how long a segment is kept, for ever by default |
-| ARCHIVE.TIMELINE | the timeline archived to, which a restore sets |
+| ARCHIVE.TIMELINE | the timeline archived to, 1 by default, which a restore sets |
 
 The job `turborel-archive` archives the records as they are made
 durable, a segment an object. While ARCHIVE.MODE is ON, a checkpoint
 keeps every record the archive lacks, so a target out of reach holds
 the log back rather than losing it. Set ARCHIVE.MODE OFF to let it go.
 A segment older than ARCHIVE.RETENTION_SECONDS is removed once the
-newest backup in the archive's target no longer needs its records.
+newest backup in the archive's target does not need its records.
 
 ```sql
 SET DATABASE ARCHIVE.TARGET = 'memory:archive';
@@ -152,7 +155,8 @@ OK
 ## Recovery to a point in time
 
 `--archive TARGET` restores the backup and then recovers it through the
-archive's records, to their end, or to the point one option names:
+archive's records, to their end, or to the point one of these options
+names.
 
 | Option | Stops |
 |---|---|
@@ -191,8 +195,9 @@ given, through the timelines it branched from.
 ## The backup history
 
 The database keeps the history of its backups, archived segments,
-restore points and restores, durably, beside its files. These views of the Information Schema show
-it to the database's owner, and a non-owner sees no rows.
+restore points and restores, durably, beside its files. These views of
+the Information Schema show it to the database's owner. Any other user
+sees no rows.
 
 | View | Rows |
 |---|---|
@@ -201,12 +206,12 @@ it to the database's owner, and a non-owner sees no rows.
 | RESTORE_POINTS | each restore point, its position and time |
 
 A backup's STATE is RUNNING while it is taken, then COMPLETED, FAILED or
-CANCELLED. One the history shows running that no longer is, cut short by
-a crash, is INTERRUPTED. A database restored from a backup has the
+CANCELLED. A backup the history shows as running that a crash cut short
+is INTERRUPTED. A database restored from a backup has the
 history the backup took with it.
 [RESCAN BACKUP TARGET](../sql/statements/rescan-backup-target.md) adds
 what a target holds that the history lacks, and marks GONE each backup
-the target no longer holds.
+the history has that the target does not hold.
 
 ## Adding a target
 
@@ -216,14 +221,14 @@ database registers a provider with `Database::register_target_provider`
 before it takes a backup, and the scheme then names its targets in SQL
 and settings alike ([Embedding](../client/03-embedding.md#backups)). A
 provider of object storage, a tape library or a remote service is
-written so. An extension whose manifest declares a TARGET serves the
+written in this way. An extension whose manifest declares a TARGET serves the
 scheme it names the same way, from its own process, when no registered
 provider has that scheme ([Plug-ins](../client/04-plugins.md)).
 
 The target's methods are few, each of strings, integers and chunks of
 bytes, so a plug-in may serve them from another process. An object is
-written by an upload begun, its chunks sent, and the upload finished,
-when the object exists, durably, or abandoned. An object is read by
+written by beginning an upload, sending its chunks, and then finishing
+the upload, after which the object exists durably, or abandoning it. An object is read by
 ranges, listed by prefix, and removed. An object is never replaced. The
 backup writes nothing a target must understand, and every object is
 checked as it is read back, so a target that loses or damages one is
