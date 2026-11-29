@@ -16,7 +16,7 @@
 //! one relation gives each row of the other operand at most the most rows
 //! of one value of that relation's column it equates.
 
-use super::bits::{Set, bit, members};
+use super::bits::{Set, bit};
 use super::conflicts::Kind;
 use super::space::Applied;
 use crate::physical::CostModel;
@@ -325,6 +325,6 @@ impl Model {
 
     /// Whether a relation of `s` holds `column`.
     pub(super) fn holds(&self, s: Set, column: usize) -> bool {
-        self.rel_of(column).is_some_and(|r| members(s).any(|m| m == r))
+        self.rel_of(column).is_some_and(|r| bit(r) & s != 0)
     }
 }
