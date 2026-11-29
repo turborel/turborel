@@ -22,7 +22,7 @@ use crate::disk::encoding::{Encoding, Pipeline};
 use crate::disk::io::Durability;
 use crate::error::{Code, Result, SqlError};
 use crate::hash::HashFunction;
-use crate::settings::{self, CHECKSUM, CHECKSUM_KEY, ENCODINGS, Effect, LOG_SEGMENT_BYTES, PAGE_BYTES, POOL_BYTES, Settings};
+use crate::settings::{self, CHECKSUM, CHECKSUM_KEY, ENCODINGS, Effect, Key, LOG_SEGMENT_BYTES, PAGE_BYTES, POOL_BYTES, Settings};
 use crate::value::Value;
 
 /// \[EXTENSION\] How a database's files are written and read. New files
@@ -64,6 +64,11 @@ pub(super) struct FileLayout {
     pub(super) durability: Durability,
 }
 
+/// The name the setting `key` of `values` holds, or none, empty.
+fn named(values: &Settings, key: Key) -> String {
+    if let Value::Char(s) = values.get(key) { s.to_string() } else { String::new() }
+}
+
 impl State {
     /// The layout `values` give, its names those registered.
     ///
@@ -72,9 +77,8 @@ impl State {
     /// SQLCODE -910 if a hash function or encoding they name is not
     /// registered, or a size is out of range.
     pub(super) fn layout(&self, values: &Settings) -> Result<FileLayout> {
-        let named = |key| if let Value::Char(s) = values.get(key) { s.to_string() } else { String::new() };
         let hash = self.checksum_hash(values)?;
-        let pipeline = self.encodings.named(&named(ENCODINGS))?;
+        let pipeline = self.encodings.named(&named(values, ENCODINGS))?;
         let size = |key, what: &str| u64::try_from(values.integer(key)).map_err(|_| api(format!("[DESIGN] {what} is out of range")));
         let encodings = self.encodings.for_files(&pipeline)?;
         let formats = FileFormats { hash, pipeline, hashes: self.hashes.clone(), encodings };
@@ -97,9 +101,8 @@ impl State {
     /// SQLCODE -910 if the function is not registered, or a key is named
     /// and the function is not keyed, or cannot take it.
     pub(super) fn checksum_hash(&self, values: &Settings) -> Result<Arc<dyn HashFunction>> {
-        let named = |key| if let Value::Char(s) = values.get(key) { s.to_string() } else { String::new() };
         let hash = self.checksum_function(values)?;
-        let key = named(CHECKSUM_KEY);
+        let key = named(values, CHECKSUM_KEY);
         if key.is_empty() {
             return Ok(hash);
         }
@@ -117,7 +120,7 @@ impl State {
     ///
     /// SQLCODE -910 if it is not registered.
     pub(super) fn checksum_function(&self, values: &Settings) -> Result<Arc<dyn HashFunction>> {
-        let checksum = if let Value::Char(s) = values.get(CHECKSUM) { s.to_string() } else { String::new() };
+        let checksum = named(values, CHECKSUM);
         self.hashes
             .iter()
             .find(|h| h.name().eq_ignore_ascii_case(&checksum))
