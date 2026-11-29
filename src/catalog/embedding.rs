@@ -156,14 +156,14 @@ impl Embeddings {
     pub fn put_model(&mut self, model: ModelDesc) {
         self.models.retain(|m| m.name != model.name);
         self.models.push(model);
-        self.models.sort_by_key(|m| m.name.to_string());
+        self.models.sort_by_cached_key(|m| m.name.to_string());
     }
 
     /// `pipeline` recorded, in place of one of its name.
     pub fn put_pipeline(&mut self, pipeline: PipelineDesc) {
         self.pipelines.retain(|p| p.name != pipeline.name);
         self.pipelines.push(pipeline);
-        self.pipelines.sort_by_key(|p| p.name.to_string());
+        self.pipelines.sort_by_cached_key(|p| p.name.to_string());
     }
 
     /// The model `name` forgotten.
