@@ -1,8 +1,8 @@
 //! \[EXTENSION\] A state transfer served by a host plug-in (kind 34,
-//! RULES.md D272). The program makes and reads the frames; the host keeps
-//! the export and the staging. Serving, the export is told the program
-//! once (EXPORT) and each request answered by SERVE, which asks for the
-//! pieces of the export's files it needs, one a call. Fetching, the
+//! RULES.md D272). The program makes and reads the frames, and the host
+//! keeps the export and the staging. Serving, the export is told the
+//! program once (EXPORT) and each request answered by SERVE, which asks
+//! for the pieces of the export's files it needs, one a call. Fetching, the
 //! program's requests are sent and its answers taken (BEGIN, TAKE), and
 //! once done the export is copied out of the program in chunks (FETCHED,
 //! CHUNK), each checked by its digest and staged in the database's
@@ -28,7 +28,7 @@ use super::{Pipe, Stopping};
 use crate::ReplicaId;
 use crate::transfer::{ANSWER, ASK_AGAIN_TICKS, Fetching, PIECE, REQUEST, Staged, StateTransfer, owner_name};
 
-/// \[DESIGN\] The pieces SERVE may ask for one answer at most: a program
+/// \[DESIGN\] The pieces SERVE may ask for one answer at most. A program
 /// asking more is taken as looping, and breaks the protocol.
 const PIECES_AN_ANSWER: usize = 64;
 
@@ -135,7 +135,7 @@ fn clear(fs: &dyn FileSystem, dir: &Path) -> Result<()> {
     Ok(())
 }
 
-/// A fetch of a plug-in's under way: the requests it gives, sent again
+/// A fetch of a plug-in's under way. The requests it gives are sent again
 /// after `ASK_AGAIN_TICKS` ticks without an answer.
 struct PluginFetch {
     pipe: Arc<Stopping>,
@@ -229,7 +229,7 @@ impl PluginFetch {
     }
 }
 
-/// CHUNK's answer: the bytes and their digest.
+/// CHUNK's answer, the bytes and their digest.
 fn chunk_read(r: &mut Reader<'_>) -> Result<(Vec<u8>, u64)> {
     Ok((r.bytes()?.to_vec(), r.u64()?))
 }

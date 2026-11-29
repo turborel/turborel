@@ -1,4 +1,4 @@
-//! Unit tests: replication's inputs, outputs, events and what a journal
+//! Unit tests of replication's inputs, outputs, events and what a journal
 //! recovered, each taken to what protocol 1 carries and back unchanged
 //! (RULES.md D272, D273, R-TEST-1).
 
@@ -9,7 +9,7 @@ fn members() -> Configuration {
     vec![Member { id: ReplicaId(1), address: "a:1".into() }, Member { id: ReplicaId(2), address: "b:2".into() }]
 }
 
-/// Verifies: [EXTENSION] RULES.md D273: every input of a consensus is
+/// Verifies: [EXTENSION] RULES.md D273. Every input of a consensus is
 /// taken to protocol 1's and back as it was.
 #[test]
 fn each_input_crosses_and_comes_back() {
@@ -29,7 +29,7 @@ fn each_input_crosses_and_comes_back() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D273: every output of a consensus, its
+/// Verifies: [EXTENSION] RULES.md D273. Every output of a consensus, its
 /// roles and events among them, is taken to protocol 1's and back as it
 /// was.
 #[test]
@@ -70,7 +70,7 @@ fn each_output_crosses_and_comes_back() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D272: what a journal recovered, its
+/// Verifies: [EXTENSION] RULES.md D272. What a journal recovered, its
 /// state, records and marks, is taken to a held state and back as it was.
 #[test]
 fn what_a_journal_recovered_crosses_and_comes_back() {

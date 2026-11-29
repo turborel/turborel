@@ -1,10 +1,11 @@
 //! \[EXTENSION\] A journal served by a host plug-in (kind 33, RULES.md
-//! D272): each write one call, and a record taken as durable only once
-//! SYNC or FLUSH names it. The bridge keeps the records persisted and not
-//! yet named, in order, and a program naming one it was not given, or out
+//! D272). Each write is one call, and a record is taken as durable only
+//! once SYNC or FLUSH names it. The bridge keeps the records persisted and
+//! not yet named, in order. A program naming one it was not given, or out
 //! of the order they were persisted, breaks the protocol and the replica
-//! stops: no record is acknowledged that the journal was not given, and a
-//! program that ends mid-write acknowledges none.
+//! stops. So no record is acknowledged that the journal was not given, and
+//! a program that ends mid-write acknowledges none. It keeps no delivered
+//! position (`Journal::delivered`'s default, RULES.md D1413).
 
 use std::collections::VecDeque;
 
@@ -41,7 +42,7 @@ impl PluginJournal {
         Ok((PluginJournal { pipe, durable, waiting: VecDeque::new() }, recovered_from(got)))
     }
 
-    /// A write: operation `op` of `payload`, answered by nothing.
+    /// A write, operation `op` of `payload`, answered by nothing.
     fn write(&self, op: u8, payload: Vec<u8>) -> Result<()> {
         self.pipe.ask(op, payload, |_| Ok(()))
     }

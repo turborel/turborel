@@ -1,9 +1,9 @@
 //! \[EXTENSION\] A consensus served by a host plug-in (kind 35, RULES.md
-//! D273): the protocol's state in its program's process, each input one
-//! STEP, whose RESULT carries every output of it, so the driver carries
-//! out all of a step's outputs or, the program having ended, none. A
+//! D273). The protocol's state is in its program's process. Each input is
+//! one STEP, whose RESULT carries every output of it, so the driver
+//! carries out all of a step's outputs, or none if the program ended. A
 //! step that fails answers nothing and keeps the failure, which the
-//! driver reads (`Consensus::failed`) and halts on; the replica, started
+//! driver reads (`Consensus::failed`) and halts on. The replica, started
 //! again, makes its consensus again from its journal (OPEN), as after a
 //! crash. The contract of `Consensus` is the program's to keep, as VR
 //! keeps it.
@@ -54,7 +54,7 @@ impl Consensus for PluginConsensus {
         let mut payload = Vec::new();
         put_input(&mut payload, &input_to(input));
         // A failure is kept by the pipe, and read by the driver after the
-        // step: no output of a step that failed is carried out.
+        // step, so no output of a step that failed is carried out.
         if let Ok(answered) = self.pipe.ask(CONSENSUS_STEP, payload, outputs) {
             out.extend(answered.into_iter().map(output_from));
         }
