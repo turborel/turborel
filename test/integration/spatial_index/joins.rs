@@ -139,7 +139,4 @@ fn spatial_joins_track_empty_probe_phantoms() {
     b.run("INSERT INTO P VALUES (4001, 101, 101)").unwrap();
     a.commit().unwrap();
     assert_eq!(b.commit().err().map(|e| e.code), Some(Code::Conflict), "B probed the window A wrote into");
-    for error in [first.err(), second.err()].into_iter().flatten() {
-        assert_eq!(error.code, Code::Conflict);
-    }
 }

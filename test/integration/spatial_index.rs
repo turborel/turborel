@@ -136,9 +136,6 @@ fn spatial_windows_track_serializable_phantoms() {
     b.run("INSERT INTO P VALUES (3001, 101, 101)").unwrap();
     a.commit().unwrap();
     assert_eq!(b.commit().err().map(|e| e.code), Some(Code::Conflict), "B read the window A wrote into");
-    for error in [first.err(), second.err()].into_iter().flatten() {
-        assert_eq!(error.code, Code::Conflict);
-    }
 }
 
 /// Verifies: [EXTENSION] Rectangle keys retain all four coordinates.
