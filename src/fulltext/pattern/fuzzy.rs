@@ -1,10 +1,10 @@
-//! FUZZY FORM OF [ISO/IEC 13249-2:2002 (CD, SC32 N0640) §6.10]: which
+//! FUZZY FORM OF [ISO/IEC 13249-2:2002 (CD, SC32 N0640) §6.10]. Which
 //! words are spelled like a word is implementation-dependent [§6.10.5
 //! Description 2]. Here a word is spelled like another within an edit
 //! distance of `SHORT_EDITS`, or `LONG_EDITS` for a word of
 //! `LONG_WORD_CHARS` characters or more, counted on the pattern's word.
 //! The distance is the restricted Damerau–Levenshtein distance (optimal
-//! string alignment) over characters of the normalized words: each
+//! string alignment) over characters of the normalized words. Each
 //! insertion, deletion, substitution or swap of two neighbours is one
 //! edit, and no character is edited twice.
 
@@ -26,7 +26,7 @@ pub(crate) fn within(a: &[char], b: &[char], edits: usize) -> bool {
 }
 
 /// The restricted Damerau–Levenshtein distance of `a` and `b`, by rows of
-/// the usual table: `row[j]` is the distance of the first `i` characters of
+/// the usual table. `row[j]` is the distance of the first `i` characters of
 /// `a` and the first `j` of `b`.
 fn distance(a: &[char], b: &[char]) -> usize {
     let mut before: Vec<usize> = Vec::new();
@@ -55,7 +55,7 @@ fn distance(a: &[char], b: &[char]) -> usize {
     previous.last().copied().unwrap_or(0)
 }
 
-// Unit tests: distances and the limits (RULES.md R-TEST-1).
+// Unit tests of distances and the limits (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;

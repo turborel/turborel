@@ -1,4 +1,4 @@
-//! \[DESIGN\] Parsing a Snowball program (RULES.md D320): its
+//! \[DESIGN\] Parsing a Snowball program (RULES.md D320). This reads its
 //! declarations, routine and grouping definitions and `backwardmode`
 //! blocks, as the Snowball compiler's analyser reads them (snowballstem.org,
 //! `compiler/analyser.c`). Commands are read in `command.rs`, arithmetic
@@ -51,7 +51,7 @@ const DECLARATIONS: [(Key, Kind); 6] = [
 struct Parser {
     tokens: Vec<Lexed>,
     next: usize,
-    /// Each name declared: its kind and its place among those of its kind.
+    /// Each name declared, with its kind and its place among those of its kind.
     names: HashMap<String, (Kind, usize)>,
     routines: Vec<Option<Routine>>,
     groupings: Vec<Option<Vec<char>>>,
@@ -198,7 +198,7 @@ impl Parser {
         if nested { Err(damaged(self.line(), "backwardmode is not closed")) } else { Ok(()) }
     }
 
-    /// The declaration `key` begins: names in parentheses.
+    /// The declaration `key` begins, a list of names in parentheses.
     fn declare(&mut self, key: Key) -> Result<()> {
         let Some((_, kind)) = DECLARATIONS.iter().find(|(declares, _)| *declares == key) else {
             return Err(damaged(self.line(), &format!("{key:?} begins no declaration")));
@@ -234,7 +234,7 @@ impl Parser {
         place
     }
 
-    /// `backwardmode ( ... )`: definitions of routines run backward.
+    /// `backwardmode ( ... )`, whose definitions are of routines run backward.
     fn backwardmode(&mut self) -> Result<()> {
         self.expect_sym(Sym::Bra)?;
         self.backward = true;
@@ -243,8 +243,8 @@ impl Parser {
         Ok(())
     }
 
-    /// `define`: a routine, `define r as C`, or a grouping, `define g` and
-    /// strings and groupings joined by `+` and `-`.
+    /// `define`. It defines a routine, `define r as C`, or a grouping,
+    /// `define g` and strings and groupings joined by `+` and `-`.
     fn define(&mut self) -> Result<()> {
         let name = self.expect_name()?;
         if let Ok(place) = self.resolve(&name, Kind::Grouping) {
@@ -268,7 +268,7 @@ impl Parser {
         Ok(())
     }
 
-    /// A grouping's characters: its parts joined, sorted.
+    /// A grouping's characters, its parts joined and sorted.
     fn grouping(&mut self) -> Result<Vec<char>> {
         let mut chars = self.grouping_part()?;
         loop {
@@ -286,8 +286,8 @@ impl Parser {
         Ok(chars)
     }
 
-    /// A part of a grouping: a literal string's characters, or a grouping
-    /// defined already.
+    /// A part of a grouping. It is a literal string's characters or a
+    /// grouping defined already.
     fn grouping_part(&mut self) -> Result<Vec<char>> {
         match self.advance() {
             Some(Token::Text(text)) => Ok(text),

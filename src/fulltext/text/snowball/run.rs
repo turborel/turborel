@@ -2,7 +2,7 @@
 //! semantics of Snowball's manual (snowballstem.org, `compiler/
 //! snowman.html`) as its generated code and runtime carry them out
 //! (`compiler/generator_python.c`, `python/snowballstemmer/
-//! basestemmer.py`): each command signals success or failure, and the
+//! basestemmer.py`). Each command signals success or failure. The
 //! commands that try something put the cursor back where they found it.
 //!
 //! The string is held as characters, so the cursor, the limits and the
@@ -14,7 +14,7 @@
 //! A run is stopped, and the word left unstemmed, when it nests deeper
 //! than `MAX_DEPTH`, takes more than `MAX_STEPS` commands, or does what
 //! Snowball calls an error, as a slice out of order or an integer
-//! overflow; the shipped programs do none of these.
+//! overflow. The shipped programs do none of these.
 
 mod among;
 mod edit;
@@ -33,7 +33,7 @@ const MAX_STEPS: u64 = 1 << 22;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Halt;
 
-/// A command's signal: success or failure, or a stop.
+/// A command's signal. It is success, failure or a stop.
 type Signal = Result<bool, Halt>;
 
 /// The string a command works on and its places.
@@ -76,7 +76,7 @@ struct Machine<'p> {
     steps: u64,
 }
 
-/// The stem of `word` by `program`: the word as its routine `stem`
+/// The stem of `word` by `program`. It is the word as its routine `stem`
 /// leaves it, or the word itself if the run stops.
 pub(super) fn stem(program: &Program, word: &str) -> String {
     let s: Vec<char> = word.chars().collect();
@@ -158,7 +158,7 @@ impl<'p> Machine<'p> {
         }
     }
 
-    /// The cursor, saved: as its distance from the limit, running backward.
+    /// The cursor, saved. Running backward it is kept as its distance from the limit.
     fn save(&self) -> usize {
         if self.backward { self.env.l.saturating_sub(self.env.c) } else { self.env.c }
     }
@@ -183,7 +183,7 @@ impl<'p> Machine<'p> {
         Ok(true)
     }
 
-    /// `or`: each command from the cursor until one succeeds.
+    /// `or`. Each command runs from the cursor until one succeeds.
     fn or(&mut self, commands: &'p [Command]) -> Signal {
         let saved = self.save();
         for command in commands {
@@ -195,7 +195,7 @@ impl<'p> Machine<'p> {
         Ok(false)
     }
 
-    /// `and`: each command from the cursor, all succeeding.
+    /// `and`. Each command runs from the cursor, and all must succeed.
     fn and(&mut self, commands: &'p [Command]) -> Signal {
         let saved = self.save();
         for (n, command) in commands.iter().enumerate() {
@@ -209,7 +209,7 @@ impl<'p> Machine<'p> {
         Ok(true)
     }
 
-    /// `not C`: success if C fails, the cursor put back.
+    /// `not C`. It succeeds if C fails, and then puts the cursor back.
     fn not(&mut self, inner: &'p Command) -> Signal {
         let saved = self.save();
         if self.run(inner)? {
@@ -219,7 +219,7 @@ impl<'p> Machine<'p> {
         Ok(true)
     }
 
-    /// `try C`: success, the cursor put back if C fails.
+    /// `try C`. It succeeds, and puts the cursor back if C fails.
     fn attempt(&mut self, inner: &'p Command) -> Signal {
         let saved = self.save();
         if !self.run(inner)? {
@@ -228,7 +228,7 @@ impl<'p> Machine<'p> {
         Ok(true)
     }
 
-    /// `test C`: C's signal, the cursor put back if it succeeds.
+    /// `test C`. It gives C's signal, and puts the cursor back if C succeeds.
     fn test(&mut self, inner: &'p Command) -> Signal {
         let saved = self.save();
         if !self.run(inner)? {
@@ -238,7 +238,7 @@ impl<'p> Machine<'p> {
         Ok(true)
     }
 
-    /// `do C`: success, the cursor put back.
+    /// `do C`. It succeeds, and puts the cursor back.
     fn run_do(&mut self, inner: &'p Command) -> Signal {
         let saved = self.save();
         self.run(inner)?;
@@ -246,8 +246,9 @@ impl<'p> Machine<'p> {
         Ok(true)
     }
 
-    /// `goto C` and `gopast C`: C tried at each place until it succeeds,
-    /// the cursor left before it, for `goto`, or after it.
+    /// `goto C` and `gopast C`. C is tried at each place until it
+    /// succeeds. `goto` leaves the cursor before what C matched, `gopast`
+    /// after it.
     fn go(&mut self, inner: &'p Command, before: bool) -> Signal {
         loop {
             let saved = self.save();
@@ -264,7 +265,7 @@ impl<'p> Machine<'p> {
         }
     }
 
-    /// `repeat C`: C until it fails, the cursor put back from that try.
+    /// `repeat C`. C runs until it fails. The cursor is put back from that try.
     fn repeat(&mut self, inner: &'p Command) -> Signal {
         loop {
             let saved = self.save();
@@ -275,7 +276,7 @@ impl<'p> Machine<'p> {
         }
     }
 
-    /// `loop AE C`: C as many times as AE, each succeeding.
+    /// `loop AE C`. C runs AE times, and each must succeed.
     fn run_loop(&mut self, count: &Ae, inner: &'p Command) -> Signal {
         let mut left = self.eval(count)?;
         while left > 0 {
@@ -287,7 +288,7 @@ impl<'p> Machine<'p> {
         Ok(true)
     }
 
-    /// `atleast AE C`: `repeat C`, succeeding if C did at least AE times.
+    /// `atleast AE C`. It is `repeat C`, and succeeds if C did at least AE times.
     fn atleast(&mut self, count: &Ae, inner: &'p Command) -> Signal {
         let mut left = self.eval(count)?;
         loop {
@@ -300,8 +301,8 @@ impl<'p> Machine<'p> {
         }
     }
 
-    /// `backwards C`: C run backward from the limit, the backward limit
-    /// the cursor, which C leaves where it found it if it succeeds.
+    /// `backwards C`. C runs backward from the limit, with the cursor as
+    /// the backward limit. If C succeeds the cursor is left where it was.
     fn backwards(&mut self, inner: &'p Command) -> Signal {
         let forward = !self.backward;
         self.env.lb = self.env.c;
@@ -316,8 +317,8 @@ impl<'p> Machine<'p> {
         Ok(false)
     }
 
-    /// `setlimit C1 for C2`: C2 with the limit where C1 leaves the cursor,
-    /// from the cursor where it was.
+    /// `setlimit C1 for C2`. C2 runs from the cursor where it was, with the
+    /// limit where C1 leaves the cursor.
     fn setlimit(&mut self, limit: &'p Command, inner: &'p Command) -> Signal {
         let saved = self.save();
         if !self.run(limit)? {
@@ -338,7 +339,7 @@ impl<'p> Machine<'p> {
         Ok(signal)
     }
 
-    /// `next`: the cursor a character on, failing at the limit.
+    /// `next`. It moves the cursor a character on, and fails at the limit.
     fn step(&mut self) -> bool {
         if self.backward {
             if self.env.c <= self.env.lb {
@@ -354,8 +355,8 @@ impl<'p> Machine<'p> {
         true
     }
 
-    /// `hop AE`: the cursor AE characters on, failing past the limit or
-    /// for less than none.
+    /// `hop AE`. It moves the cursor AE characters on. It fails past the
+    /// limit or for less than none.
     fn hop(&mut self, count: &Ae) -> Signal {
         let Ok(count) = usize::try_from(self.eval(count)?) else { return Ok(false) };
         let to = if self.backward {
@@ -369,7 +370,7 @@ impl<'p> Machine<'p> {
         }))
     }
 
-    /// `tomark AE`: the cursor to AE, failing if it is past it already.
+    /// `tomark AE`. It moves the cursor to AE, and fails if it is past it already.
     fn tomark(&mut self, at: &Ae) -> Signal {
         let Ok(at) = usize::try_from(self.eval(at)?) else { return Ok(false) };
         let behind = if self.backward { self.env.c < at } else { self.env.c > at };
@@ -380,14 +381,14 @@ impl<'p> Machine<'p> {
         Ok(true)
     }
 
-    /// `tolimit`: the cursor to the limit.
+    /// `tolimit`. It moves the cursor to the limit.
     fn tolimit(&mut self) -> bool {
         self.env.c = self.limit();
         true
     }
 
-    /// `[`, or `]` if `right`: the slice's start, or end, at the cursor;
-    /// the other end of it, running backward.
+    /// `[`, or `]` if `right`. It puts the slice's start, or end, at the
+    /// cursor. Running backward it puts the other end there.
     fn slice_end(&mut self, right: bool) -> bool {
         if right == self.backward {
             self.env.bra = self.env.c;
@@ -459,8 +460,8 @@ impl<'p> Machine<'p> {
         })
     }
 
-    /// `$s C`: C run forward on the string variable `s`, which keeps
-    /// what C leaves of it; the string and its places put back after.
+    /// `$s C`. C runs forward on the string variable `s`, which keeps what
+    /// C leaves of it. The string and its places are put back after.
     fn on_string(&mut self, variable: usize, inner: &'p Command) -> Signal {
         let string = std::mem::take(self.strings.get_mut(variable).ok_or(Halt)?);
         let l = string.len();
@@ -477,7 +478,7 @@ impl<'p> Machine<'p> {
     }
 }
 
-/// `left op right`, as C computes it: division truncated toward zero.
+/// `left op right`, as C computes it. Division truncates toward zero.
 fn arith(left: i64, op: Arith, right: i64) -> Result<i64, Halt> {
     match op {
         Arith::Add => left.checked_add(right),

@@ -1,6 +1,6 @@
-//! Unit tests of the languages (RULES.md D320 to D329): their names,
-//! stemmers and stop words; normalization in each; elisions and the
-//! Catalan middle dot; and the character bigrams of the scripts written
+//! Unit tests of the languages (RULES.md D320 to D329). They cover their
+//! names, stemmers and stop words, normalization in each, elisions and the
+//! Catalan middle dot, and the character bigrams of the scripts written
 //! without spaces.
 
 use super::tokens_in;
@@ -125,7 +125,7 @@ fn single_letters_are_known() {
 }
 
 /// Verifies: [EXTENSION] (RULES.md D324) a set of languages holds those
-/// added, listed in the order of their names.
+/// added, listed in the order `Language::all` gives them.
 #[test]
 fn language_sets_hold_their_languages() {
     let set = Languages::of(Language::French).with(Language::English).with(Language::Burmese);

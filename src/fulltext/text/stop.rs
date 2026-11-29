@@ -1,6 +1,6 @@
 //! The stop words a document's tokens are marked by [ISO/IEC 13249-2:2002
-//! (CD, SC32 N0640) §4.4.2]: implementation-defined, by default its
-//! language's, Snowball's list of the language (snowballstem.org,
+//! (CD, SC32 N0640) §4.4.2]. They are implementation-defined. By default
+//! they are the language's, Snowball's list of the language (snowballstem.org,
 //! `algorithms/<language>/stop.txt`, kept in `stop/` under Snowball's BSD
 //! license, whose notice is `stop/COPYING`) normalized as the language
 //! normalizes its words. An index may keep its own stop words instead, or
@@ -26,9 +26,9 @@ pub enum StopWords {
 }
 
 impl StopWords {
-    /// The stop words listed in `text`, an option's value: its words split
-    /// at commas, each trimmed and normalized as `language` normalizes its
-    /// words, empty ones dropped. A list with no word is `StopWords::None`.
+    /// The stop words listed in `text`, an option's value. Its words are
+    /// split at commas, each trimmed and normalized as `language`
+    /// normalizes its words, and empty ones dropped. A list with no word is `StopWords::None`.
     pub fn parse(text: &str, language: Language) -> StopWords {
         let words: BTreeSet<String> =
             text.split(LIST_SEPARATOR).map(str::trim).filter(|word| !word.is_empty()).map(|word| normalize_in(language, word)).collect();

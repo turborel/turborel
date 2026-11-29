@@ -1,5 +1,5 @@
-//! Unit tests of search patterns: reading them, expanding them and
-//! evaluating them over small documents.
+//! Unit tests of search patterns. They cover reading them, expanding them
+//! and evaluating them over small documents.
 
 mod errors;
 mod eval;
@@ -19,7 +19,7 @@ fn err(text: &str) -> SqlError {
     parse(text, Language::English).expect_err(text)
 }
 
-/// The mask of `word`: `%` and `_` its wild cards.
+/// The mask of `word`, with `%` and `_` its wild cards.
 fn mask(word: &str) -> Mask {
     Mask(
         word.chars()

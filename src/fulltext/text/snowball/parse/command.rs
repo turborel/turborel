@@ -130,7 +130,7 @@ impl Parser {
         }
     }
 
-    /// The command a name is: a boolean's test, a routine's call, a
+    /// The command a name is. It is a boolean's test, a routine's call, a
     /// grouping's test or a string variable's match.
     fn name_command(&mut self, name: &str) -> Result<Command> {
         let Some((kind, place)) = self.names.get(name).copied() else {
@@ -151,7 +151,7 @@ impl Parser {
         self.resolve(&name, kind)
     }
 
-    /// A string a command takes: a literal, or a string variable.
+    /// A string a command takes. It is a literal or a string variable.
     pub(super) fn text(&mut self) -> Result<Text> {
         match self.advance() {
             Some(Token::Text(text)) => Ok(Text::Literal(text)),
@@ -160,8 +160,8 @@ impl Parser {
         }
     }
 
-    /// A list of commands, its `(` taken, to its `)`: one command alone,
-    /// else their sequence.
+    /// A list of commands, its `(` taken, to its `)`. One command is
+    /// itself, more are their sequence.
     fn list(&mut self) -> Result<Command> {
         let mut commands = Vec::new();
         while !self.accept_sym(Sym::Ket) {
@@ -221,8 +221,8 @@ impl Parser {
         Ok(Command::Substring(among))
     }
 
-    /// `$`: `$(AE1 op AE2)`, `$s C` of a string variable, or `$x op AE` of
-    /// an integer one.
+    /// `$`. It begins `$(AE1 op AE2)`, `$s C` of a string variable, or
+    /// `$x op AE` of an integer one.
     fn dollar(&mut self) -> Result<Command> {
         if self.accept_sym(Sym::Bra) {
             let left = self.ae()?;
@@ -267,7 +267,7 @@ impl Parser {
             .ok_or_else(|| damaged(line, "expected a comparison"))
     }
 
-    /// The `<-` just taken, read as `<` then `-`: its minus put back.
+    /// The `<-` just taken, read as `<` then `-`. Its minus is put back.
     fn split_slice_from(&mut self) {
         self.next = self.next.saturating_sub(1);
         if let Some(lexed) = self.tokens.get_mut(self.next) {

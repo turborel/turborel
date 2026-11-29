@@ -1,6 +1,6 @@
 //! Unit tests of TOKENIZE, TOKENIZEPOSITION, SEGMENTIZE, TOKENIZEANDSTEM
-//! and TOKENIZEPOSITIONANDSTEM: their words, places and segments, units,
-//! nulls, errors and declarations.
+//! and TOKENIZEPOSITIONANDSTEM. They cover their words, places and
+//! segments, units, nulls, errors and declarations.
 
 use super::super::{
     fulltext,
@@ -110,8 +110,8 @@ fn units_not_taken_give_null() {
 
 /// Verifies: [ISO/IEC 13249-2:2002 §5.1.6 Description 4] SEGMENTIZE gives
 /// one FullText value per sentence or paragraph, in order, in SELF's
-/// language, holding its text: its terminator and quotes kept, its
-/// surrounding white space trimmed, the last running to the end.
+/// language, holding its text. Its terminator and quotes are kept, its
+/// surrounding white space trimmed, and the last runs to the end.
 #[test]
 fn segmentize_gives_sentences_and_paragraphs() {
     let doc = full_text(Language::None, "  Hello world. \"Yes,\" he said! Bye.\n\nNext one ...").unwrap();
@@ -141,9 +141,9 @@ fn nulls_and_empty_values() {
 }
 
 /// Verifies: [ISO/IEC 13249-2:2002 §5.1.1 Definition, §5.1.4-§5.1.8
-/// Definition, §5.2.1, §7.1] the result types: arrays of FT_MaxArrayLength
-/// of character strings, of (TOKEN, POSITION, CORRVAL) rows or of FullText
-/// values; a call not of a FullText value and the unit it takes is
+/// Definition, §5.2.1, §7.1] the result types are arrays of
+/// FT_MaxArrayLength of character strings, of (TOKEN, POSITION, CORRVAL)
+/// rows or of FullText values. A call not of a FullText value and the unit it takes is
 /// refused, as a SyntaxRule error.
 #[test]
 fn declarations_and_signatures() {

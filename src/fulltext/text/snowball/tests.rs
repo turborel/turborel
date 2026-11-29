@@ -1,6 +1,6 @@
-//! Unit tests of the Snowball interpreter (RULES.md D320): programs read,
-//! damaged ones refused at their line, and runs that would not end left
-//! with the word as it was. The stemmers against Snowball's vocabularies
+//! Unit tests of the Snowball interpreter (RULES.md D320). They cover
+//! programs read, damaged ones refused at their line, and runs that would
+//! not end left with the word as it was. The stemmers against Snowball's vocabularies
 //! are in `text/tests/vocabulary.rs`.
 
 use super::*;

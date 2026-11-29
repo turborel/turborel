@@ -1,11 +1,11 @@
-//! SOUNDS LIKE [ISO/IEC 13249-2:2002 (CD, SC32 N0640) §6.9]: which words
+//! SOUNDS LIKE [ISO/IEC 13249-2:2002 (CD, SC32 N0640) §6.9]. Which words
 //! sound like a word is implementation-dependent [§6.9.5 Description 2].
 //! Here two words sound alike when their American Soundex codes are equal,
-//! the code of the U.S. National Archives: the first letter, then a digit
-//! for each later consonant sound, three digits in all.
+//! the code of the U.S. National Archives. A code is the first letter,
+//! then a digit for each later consonant sound, three digits in all.
 //!
 //! - Letters are the ASCII letters of the normalized word, so `é` counts
-//!   as `e`; other characters are passed over.
+//!   as `e`. Other characters are passed over.
 //! - b f p v are 1; c g j k q s x z are 2; d t are 3; l is 4; m n are 5;
 //!   r is 6. Vowels and y are no digit but part letters of the same digit;
 //!   h and w are no digit and part nothing.
@@ -22,11 +22,11 @@ const PAD: char = '0';
 /// What a letter is to Soundex.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Sound {
-    /// A consonant, its digit.
+    /// A consonant, with its digit.
     Digit(char),
-    /// A vowel or y: no digit, and it parts letters of the same digit.
+    /// A vowel or y. It has no digit, and it parts letters of the same digit.
     Vowel,
-    /// h or w: no digit, and it parts nothing.
+    /// h or w. It has no digit, and it parts nothing.
     Silent,
 }
 
@@ -71,7 +71,7 @@ pub(crate) fn soundex(word: &str) -> Option<String> {
     Some(code)
 }
 
-// Unit tests: the codes the U.S. National Archives gives as examples
+// Unit tests of the codes the U.S. National Archives gives as examples
 // (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
