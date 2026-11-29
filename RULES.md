@@ -10012,18 +10012,24 @@ outer reference and becomes D's product with it
 first, and each outer reference becomes the column of D of its slot.
 
 A filter, a projection and DISTINCT keep D's columns. A grouping groups
-by them too. A grouping of no grouping columns has a row even of no
+by them too.
+
+A grouping of no grouping columns has a row even of no
 rows, so it is computed over the left outer join of D with its rows,
 each set function taking only the rows the join found, by a marker that
 is null on the row of nulls. A binding with no rows then has its group,
 COUNT of it 0, which is the COUNT bug of Werner Kiessling, "On Semantic
 Reefs and Efficient Processing of Correlation Queries with Aggregates"
-(VLDB 1985) handled. A product or an inner join gives D to the side that
+(VLDB 1985) handled.
+
+A product or an inner join gives D to the side that
 reads outer references, or to both, joined on D. An outer join gives D
 to its preserved side alone when only that side reads them, else to
 both, joined on D in its condition, a FULL join's binding that of
 whichever side the row has. A set operator gives D to both operands and
-compares its columns with theirs. A window partitions by D too. ORDER BY
+compares its columns with theirs.
+
+A window partitions by D too. ORDER BY
 with OFFSET or FETCH FIRST of constant counts keeps each binding's rows
 by ROW_NUMBER partitioned by D (the 2025 paper's §4.4). A VALUES of one
 row becomes a projection of D, and a collection derived table moves
@@ -10037,7 +10043,7 @@ D of a product whose one side holds every binding is made of that side
 alone, with a row that the other side has rows, so D has the same
 bindings without the product being made.
 
-#### D313. An unnested subquery is joined to the outer rows with one counted row for each binding, so a scalar subquery of two rows still fails
+#### D313. An unnested subquery is joined to the outer rows with one counted row for each binding, so a scalar subquery of two rows fails
 
 The node's rows, each with its binding's keys, are LEFT joined with a
 row for each binding the subquery has rows for
@@ -10045,13 +10051,16 @@ row for each binding the subquery has rows for
 its columns null, and a WHERE that rejects those nulls makes the join
 inner or anti (`PushFilterIntoOuterJoin`). EXISTS reads a marker of the
 binding's row. A scalar subquery reads the count of its rows and the
-first row's values, kept by the internal set function SINGLE_VALUE. The
-internal function SINGLE raises SQLCODE -811 where the count is past 1,
+first row's values, kept by the internal set function SINGLE_VALUE.
+
+The internal function SINGLE raises SQLCODE -811 where the count is past 1,
 evaluated where the subquery stood [ISO/IEC 9075:1992 §7.11 GR1], so the
-error comes from the same rows as before and not from bindings no row
-reads. A binding with no row reads nulls [§6.11 GR2], or, of a subquery
+error comes from the rows the nested subquery would raise it of, and not
+from bindings no row reads. A binding with no row reads nulls [§6.11 GR2], or, of a subquery
 made a grouping by its keys (D314), the value its select list has over
-no row. A subquery of one row for each binding, a set function of no
+no row.
+
+A subquery of one row for each binding, a set function of no
 grouping under projections, needs no count, and its value is read as
 it is. With no SINGLE that can raise, the WHERE's other conjuncts may
 then move below the join (D15), so a join of the node's tables beside
@@ -10104,8 +10113,8 @@ of that statement alone, of no variable, cursor or handler. The function
 is deterministic, possibly modifies no SQL-data, is no null-call function
 and no method, and its arguments are deterministic. Every parameter is
 read where nothing may leave it unread, so each argument's error is
-raised as invoking the function raised it before its body ran [§9.18
-GR4]. Any other function is invoked as before.
+raised as invoking the function raises it before its body runs [§9.18
+GR4]. Any other function is invoked.
 
 #### D317. EXPLAIN shows the unnested plan, and both rules have their own settings
 
@@ -10114,16 +10123,17 @@ applied, and the optimized and physical plans show the joins made, the
 COUNT(*) and SINGLE_VALUE of each binding, and SINGLE where the
 subquery stood. OPTIMIZER.UNNEST_SUBQUERIES and OPTIMIZER.INLINE_FUNCTIONS,
 ON by default, switch the rules as every rule's setting does (D35). With
-both OFF a subquery runs for each binding as before.
+both OFF a subquery runs for each binding, as D35 runs it.
 
 #### D318. Side effects, non-deterministic functions, UNIQUE, MATCH and a few operators keep a subquery nested
 
 Unnesting changes how often and for which rows each part of a subquery
-runs, so it applies only where that can't be seen. A subquery stays
+runs, so it applies only where that cannot be seen. A subquery stays
 nested if it or its outer expressions invoke a function that is not
 deterministic or that may modify SQL-data, take a sequence's next value
 or read a located table (`optimizer/unnesting/pure.rs`). The general
 case also needs the node's rows to be such, as D reads them again.
+
 UNIQUE and MATCH stay nested, as do a recursive query, a row pattern, a
 polymorphic table function, GRAPH_TABLE, a grouping with seeds, FETCH
 WITH TIES, PERCENT, APPROX or EXACT, and a conditional subquery that can
