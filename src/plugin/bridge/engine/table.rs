@@ -170,6 +170,12 @@ impl TableStorage for PluginTable {
     fn capabilities(&self) -> TxCapabilities {
         TxCapabilities { undo: Undo::Native, concurrency: Concurrency::Coordinator, persistence: Persistence::Logged }
     }
+    fn kept_elsewhere(&self) -> bool {
+        // Its rows are in the program's care, outside the database's
+        // directory, and the log holds only what came after the program's
+        // checkpoint. A state transfer would carry none (RULES.md D57).
+        true
+    }
     fn begin(&self, tx: TxId, _snapshot: Timestamp) -> Result<()> {
         let stopped = self.stopped();
         lock_builtin(&self.0.open).entry(tx).or_insert_with(|| Overlay { stopped, ..Overlay::default() });

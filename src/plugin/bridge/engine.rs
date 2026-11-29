@@ -25,6 +25,10 @@
 //! position with its rows; OPEN gives it back, and recovery replays the
 //! log from there, each change one APPLY of a row, idempotent. A table
 //! damaged takes no checkpoint, so the next open recovers it.
+//!
+//! Its rows are kept outside the database's directory, so no state
+//! transfer carries them (`TableStorage::kept_elsewhere`), and a
+//! replicated database makes no table of it (RULES.md D57).
 
 mod scan;
 mod table;

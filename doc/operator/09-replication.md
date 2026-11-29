@@ -165,6 +165,15 @@ A replicated database is managed through its primary, in SQL.
  The commands on a database's directory,
 `user`, `reseal` and `rekey`, refuse one that is replicated.
 
+A replicated database holds only tables whose state is in its directory
+and its log, which is what a node fetching the primary's database
+receives. A table of a plug-in's storage engine keeps its rows in the
+plug-in's program, outside the directory, where no transfer reaches.
+So a replicated database refuses to make one (SQLCODE -900, SQLSTATE
+TBR02), and a database holding one does not start as a replica, is not
+promoted and serves no transfer, each refused the same way, until the
+table is dropped. The built-in engines' tables are all carried.
+
 ## Changing the members
 
 The group's members are changed while it runs, by the owner, on the

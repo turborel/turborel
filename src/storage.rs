@@ -1,14 +1,11 @@
-//! \[DESIGN\] Row storage. "The physical representation of a value is implementor-defined" [X3.135-1986 §4.2], so
-//! how rows are kept is an extension point.
-//! A `StorageEngine` makes a `TableStorage` for each base table. An engine hands back rows by id, scans them, prices
-//! those operations, and declares what it can do inside a transaction. No planner or executor knows which it is.
+//! \[DESIGN\] Row storage. "The physical representation of a value is implementor-defined" [X3.135-1986 §4.2], so how rows are kept is an
+//! extension point. A `StorageEngine` makes a `TableStorage` for each base table. An engine hands back rows by id, scans them, prices those
+//! operations, and declares what it can do inside a transaction. No planner or executor knows which it is.
 //!
-//! Every method takes `&self`: an engine guards its own state, which is the shape a thread-safe engine needs.
-//! Every data method takes the `TxId`, which is also the transaction's logical start timestamp, and commit hands
-//! each engine the transaction's commit timestamp (RULES.md D29), so an engine with its own concurrency control
-//! (say, multi-versioning) can show each transaction what it should see.
-//! Two engines of one code are built in (`engine/rows.rs`, RULES.md D31), "rowstore", the default, and
-//! "columnstore", freezing rows by column.
+//! Every method takes `&self`: an engine guards its own state, which is the shape a thread-safe engine needs. Every data method takes the
+//! `TxId`, which is also the transaction's logical start timestamp, and commit hands each engine the transaction's commit timestamp
+//! (RULES.md D29), so an engine with its own concurrency control (say, multi-versioning) can show each transaction what it should see. Two
+//! engines of one code are built in (`engine/rows.rs`, RULES.md D31), "rowstore", the default, and "columnstore", freezing rows by column.
 
 mod batch;
 mod condition;
@@ -402,8 +399,7 @@ pub trait TableStorage: Send + Sync {
     fn settled_share(&self) -> Option<f64> {
         None
     }
-    /// \[DESIGN\] (RULES.md D34) An entry of a version of row `id` that
-    /// `gc`'s `removed` could not take back now is (`txn/owed.rs`).
+    /// \[DESIGN\] (RULES.md D34) An entry of a version of row `id` that `gc`'s `removed` could not take back now is (`txn/owed.rs`).
     /// Default: nothing.
     fn taken_back(&self, _id: RowId) {}
     /// \[DESIGN\] (RULES.md D29) `tx`'s writes here from now on keep what
@@ -464,6 +460,12 @@ pub trait TableStorage: Send + Sync {
     /// Default: 0, the engine keeping nothing, as memory.
     fn durable_through(&self) -> Lsn {
         Lsn(0)
+    }
+    /// \[DESIGN\] Whether it keeps state outside its database's directory and log, which no state transfer carries (RULES.md D57).
+    /// By default it is as its persistence says (`Persistence::kept_elsewhere`). A logged table whose engine keeps its rows
+    /// elsewhere says yes.
+    fn kept_elsewhere(&self) -> bool {
+        self.capabilities().persistence.kept_elsewhere()
     }
     /// The rows of the versions superseded by commits at or before `as_of` not yet collected, whose index entries
     /// `gc` would take back, with their ids and what their successors kept (RULES.md D443), read as pulled: what a

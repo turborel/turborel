@@ -19,7 +19,7 @@ use turborel_replication::{Lsn, Member, ReplicaId, StateTransfer, Transport, sta
 use turborel_test_support::Scratch;
 
 /// The example's program, as the workspace's build made it.
-fn program() -> PathBuf {
+pub(crate) fn program() -> PathBuf {
     let exe = std::env::current_exe().unwrap();
     let debug = exe.parent().and_then(Path::parent).unwrap();
     let built = debug.join("examples").join(format!("plugin_example{}", std::env::consts::EXE_SUFFIX));

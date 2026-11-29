@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use turborel::catalog::TableDesc;
-use turborel::db::{Database, OpenOptions, Opened};
+use turborel::db::{Database, OpenOptions, Opened, Standby};
 use turborel::disk::block::{BlockFile, BlockOptions};
 use turborel::disk::io::OsFileSystem;
 use turborel::error::{Code, Result};
@@ -141,6 +141,35 @@ fn a_forced_engine_has_uncommitted_changes_undone() {
     let report = back.recover(log).unwrap();
     assert_eq!((report.redone, report.undone), (1, 2));
     assert_eq!(sorted(&back.session("A"), "SELECT K, V FROM T"), ["1,kept"]);
+}
+
+/// Verifies: [DESIGN] RULES.md D57. What a table keeps outside its
+/// database's directory and log is by default as its persistence says. A
+/// database a group keeps, promoted, makes a logged or scratch table of an
+/// engine, and refuses a forced or external one (SQLCODE -900, SQLSTATE
+/// TBR02), which no state transfer carries. A database that holds an
+/// external table is not promoted.
+#[test]
+fn a_replicated_database_makes_tables_its_log_and_files_carry() {
+    use Persistence::{External, Forced, Logged, None as Unkept};
+    for (persistence, kept) in [(Logged, false), (Forced, true), (External, true), (Unkept, false)] {
+        let db = Database::new();
+        db.register_engine(Box::new(Shared::new(persistence))).unwrap();
+        db.set_transaction_policy(turborel::txn::Policy::Permissive).unwrap();
+        db.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
+        db.place_table("A.T", "shared").unwrap();
+        db.promote(Arc::new(MemoryLog::new())).unwrap();
+        let made = db.session("A").run("CREATE TABLE T (K INTEGER)");
+        let refused = made.err().map(|e| (e.code, e.sqlstate().as_str().to_owned()));
+        assert_eq!(refused, kept.then(|| (Code::Unsupported, "TBR02".to_owned())), "{persistence:?}");
+    }
+    let holding = Database::new();
+    holding.register_engine(Box::new(Shared::new(External))).unwrap();
+    holding.set_transaction_policy(turborel::txn::Policy::Permissive).unwrap();
+    holding.place_table("A.T", "shared").unwrap();
+    holding.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER)").unwrap();
+    let refused = holding.promote(Arc::new(MemoryLog::new())).unwrap_err();
+    assert_eq!((refused.code, refused.sqlstate().as_str()), (Code::Unsupported, "TBR02"), "{refused}");
 }
 
 /// Verifies: [DESIGN] RULES.md D25 (recovery). A database that already holds

@@ -2994,8 +2994,15 @@ over records the next opener had written. The mutation
 #### D57. Replicated state is the log, the catalog and the durable files, as opaque bytes
 
 All durable state is in the `Log`, in the `CatalogStore` or in files
-registered as durable (D56). A feature that keeps state elsewhere
-declares an export hook, or is refused when replicated (SQLCODE -910).
+registered as durable (D56). A table whose engine keeps state elsewhere,
+as a plug-in's engine keeps its rows in its program's care, says so
+(`TableStorage::kept_elsewhere`). By default that follows its
+persistence. A logged table is carried by the log and the database's
+files, a scratch one keeps nothing, and a forced or external one keeps
+state elsewhere. No engine can give such state to an export, so a
+database a group keeps makes no such table. A database that holds one is
+not exported, opened to follow, given a group's records or promoted
+(SQLCODE -900, SQLSTATE TBR02, `db/standby/elsewhere.rs`).
 Replication orders, stores and moves these bytes undecoded, and only the
 core's one replay, `Database::replay`, interprets them. So no SQL
 feature needs a change to replication.
@@ -3045,7 +3052,9 @@ These choices were approved with this decision:
   lost;
 - no at-most-once delivery for SQL clients;
 - stale snapshot reads on backups, with a least position;
-- state transfer by the durable files that the file manager knows.
+- state transfer by the durable files that the file manager knows;
+- a table kept outside the directory and the log refused when
+  replicated, with no hook for an engine to export its own state.
 
 These checks hold the design in place, and each fails the build or
 `verify`:
@@ -9775,7 +9784,10 @@ A rollback after `validate`, as another
 participant refuses, applies the rows read before. If that fails too,
 the table is damaged (SQLSTATE 38T10), refuses every call, takes no
 checkpoint, and is recovered from the log when the database opens
-again.
+again. Its rows are kept outside the database's directory, and the log
+holds only what came after the program's checkpoint. So no state
+transfer carries them, and a replicated database makes no table of a
+plug-in engine (D57).
 
 #### D226. A plug-in index method answers the searches it declares, and every entry is rechecked
 

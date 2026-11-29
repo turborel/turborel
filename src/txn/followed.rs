@@ -94,4 +94,8 @@ pub(crate) struct Following {
     pub(crate) image: Lsn,
     /// The last position it took.
     pub(crate) replayed: Lsn,
+    /// Whether a group keeps its log, as it does once it is opened to
+    /// follow, replays or is promoted (RULES.md D57). It then makes no table that keeps
+    /// state outside its directory and log (`db/standby/elsewhere.rs`).
+    pub(crate) replicated: bool,
 }

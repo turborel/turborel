@@ -315,6 +315,7 @@ own. A SIGNAL statement may raise any SQLSTATE a program chooses.
 | TBB02 | A restore's recovery target is not among the records the backup and the archive hold *(extension)* |
 | TBD01 | A debugger's request its target's state does not allow: attached already, not paused, or no such breakpoint *(extension)* |
 | TBR01 | A session's REPLICATION.READ_AFTER names a log position the database did not apply within STATEMENT.TIMEOUT_MS *(extension)* |
+| TBR02 | A table of an engine that keeps its state outside the database's directory and log, as a plug-in's engine does, which no state transfer carries. It is refused as it is made in a replicated database, and the database is not exported, started as a replica or promoted while it holds one. SQLCODE -900 *(extension)* |
 
 An error of the rules of a statement's form, its names or its privileges
 is class 42, whether the statement is run directly or prepared, by

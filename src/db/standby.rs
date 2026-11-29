@@ -44,7 +44,13 @@
 //! `standby/import.rs`) and opens again in place from it, following from
 //! the first record of the oldest transaction open at the checkpoint
 //! (`image.start`).
+//!
+//! A table that keeps state outside the database's directory and log is
+//! refused in a database a group keeps. The database is not opened to
+//! follow, given records, promoted or exported while one exists
+//! (`standby/elsewhere.rs`).
 
+mod elsewhere;
 mod import;
 mod merge;
 mod reopen;
@@ -79,7 +85,9 @@ pub trait Standby: Send + Sync {
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if it was deposed; the replay's (SQLCODE -916 for a
+    /// SQLCODE -910 if it was deposed; -900, SQLSTATE TBR02, if it holds a
+    /// table keeping state outside its directory and log, or a record makes
+    /// one (`standby/elsewhere.rs`); the replay's (SQLCODE -916 for a
     /// malformed record), none of the records then taken.
     fn replay(&self, records: &mut dyn Iterator<Item = Result<(Lsn, Vec<u8>)>>) -> Result<Lsn>;
     /// Serves as primary, writing to `log` from the next transaction on, so
@@ -89,8 +97,10 @@ pub trait Standby: Send + Sync {
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if it was deposed; `log`'s, appending or syncing an
-    /// abort record. It then still follows, the transactions still open.
+    /// SQLCODE -910 if it was deposed; -900, SQLSTATE TBR02, if it holds a
+    /// table keeping state outside its directory and log; `log`'s,
+    /// appending or syncing an abort record. It then still follows, the
+    /// transactions still open.
     fn promote(&self, log: Arc<dyn Log>) -> Result<()>;
     /// Stops serving, so it takes no change until it is opened again. Its
     /// commits in doubt stay so (RULES.md D25).
@@ -120,7 +130,8 @@ pub trait Standby: Send + Sync {
     /// # Errors
     ///
     /// SQLCODE -910 if it was not opened from its files, or recorded no
-    /// checkpoint; -915 if a file cannot be read.
+    /// checkpoint; -900, SQLSTATE TBR02, if it holds a table keeping state
+    /// outside its directory and log; -915 if a file cannot be read.
     fn export(&self) -> Result<Box<dyn StateSource>>;
     /// \[EXTENSION\] Installs `source`, an export of the primary's
     /// database, in place of its own state, deposed or following. Its
@@ -201,6 +212,7 @@ impl Standby for Database {
             (Arc::clone(&st.tx), st.list_space())
         };
         refuse_deposed(tx.held(), "replays a log")?;
+        self.join_group("given a group's records")?;
         // Taking turns with a checkpoint of what it follows.
         let turn = tx.replaying.take("a replay")?;
         let (encodings, types) = self.openers()?;
@@ -233,6 +245,7 @@ impl Standby for Database {
     fn promote(&self, log: Arc<dyn Log>) -> Result<()> {
         let tx = Arc::clone(&self.snapshot()?.tx);
         refuse_deposed(tx.held(), "is promoted")?;
+        self.join_group("promoted")?;
         let open: Vec<TxId> = lock_builtin(&tx.followed).keys().copied().collect();
         let mut ends = Vec::new();
         for &id in &open {

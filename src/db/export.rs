@@ -4,7 +4,10 @@
 //!
 //! Every file in the directory must be of a kind the file manager knows
 //! (`files/classes.rs`). A file of no kind known is refused, because an
-//! export would leave its state behind. The manifest lists the durable
+//! export would leave its state behind. So is a database that holds a
+//! table that keeps state outside its directory and log
+//! (`TableStorage::kept_elsewhere`, `db/standby/elsewhere.rs`), which no
+//! engine can give an export. The manifest lists the durable
 //! files, each with its length and owner, as the last checkpoint left
 //! them. It leaves out the log's and the catalog's files, which their own
 //! stores carry, and the mark of running, which the image recorded not
@@ -147,8 +150,11 @@ impl Database {
     ///
     /// # Errors
     ///
-    /// As `export_manifest`; SQLCODE -910 if no checkpoint was recorded.
+    /// As `export_manifest`; SQLCODE -910 if no checkpoint was recorded;
+    /// -900, SQLSTATE TBR02, if a table keeps state outside its directory
+    /// and log (`TableStorage::kept_elsewhere`).
     pub fn export(&self) -> Result<Box<dyn StateSource>> {
+        self.snapshot()?.refuse_kept_elsewhere("exported")?;
         let files = self.exported_files()?;
         let hold = files.checkpointer.taking.hold("an export")?;
         // The export holds the turn from here on and leaves it as it is
