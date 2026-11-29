@@ -429,17 +429,7 @@ impl State {
         // Of as many names as the table has indexes, and one more, one is free.
         let names = self.catalog.indexes(&next.name).len().saturating_add(added.len());
         for columns in added {
-            let ix = IndexDesc {
-                name: self.free_index_name(next, names, &kept)?,
-                table: next.name.clone(),
-                columns,
-                method: self.constraint_method().to_owned(),
-                unique: true,
-                options: Vec::new(),
-                collations: Vec::new(),
-                nulls: false,
-                expressions: Vec::new(),
-            };
+            let ix = self.constraint_index(&next.name, &self.free_index_name(next, names, &kept)?, columns);
             kept.push(self.with_derived(ix, next)?);
         }
         let mut out = Vec::new();
