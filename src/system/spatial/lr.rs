@@ -1,13 +1,13 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §21] The SQL/MM Linear
-//! Referencing Information and Definition Schemas: the base tables
+//! Referencing Information and Definition Schemas. They are the base tables
 //! ST_LR_COLUMNS and ST_LRMS of ST_DEFINITION_SCHEMA, made from the
 //! definitions as a statement reads them, as §20's are, and the views of
 //! ST_INFORMTN_SCHEMA over them.
 //!
 //! * ST_LR_COLUMNS lists each column of a table or view whose declared
-//!   type is a linear referencing type [§21.2.2 Description 2], with the
-//!   method its registration names (`ST_REGISTERLRCOLUMN`), none if it
-//!   has none [Description 3].
+//!   type is a linear referencing type [§21.2.2 Description 2]. It gives
+//!   the method the column's registration names (`ST_REGISTERLRCOLUMN`),
+//!   or none if it has none [Description 3].
 //! * ST_LRMS lists each method defined (`ST_DEFINELRM`).
 
 use super::{int, integer};
