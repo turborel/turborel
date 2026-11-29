@@ -62,6 +62,7 @@
 
 mod following;
 mod overdue;
+mod record;
 mod taking;
 
 pub use overdue::OVERDUE;
@@ -84,6 +85,7 @@ use crate::storage::{Kept, Row, RowId, TableStorage};
 use crate::sync::{lock, lock_builtin};
 use crate::threads::{Turn, Turned};
 use crate::txn::{NO_TRANSACTION, Persistence, Sharing, TableLock, Timestamp};
+use record::checkpoint_record;
 
 impl Database {
     /// \[DESIGN\] Takes a checkpoint now, as the module's documentation
@@ -338,14 +340,14 @@ impl State {
     /// logs none, so L is where that close's image names (RULES.md D1164).
     fn capture_checkpoint(&self, ending: Ending) -> Result<(Image, u64)> {
         let clean = ending != Ending::NotClean;
-        let log = self.log.clone().ok_or_else(|| api("[DESIGN] a database opened from its files has a log"))?;
+        let log = self.file_log()?;
         self.checkpoint_refused()?;
         // [DESIGN] RULES.md D470. The records open transactions hold are
         // written before L, as the changes the image holds were made
         // before it.
         self.tx.write_held()?;
         if ending == Ending::Clean {
-            let at = log.append(&Record { tx: NO_TRANSACTION, change: Change::Checkpoint }.encode())?;
+            let at = checkpoint_record(&*log)?;
             self.tx.sync(&*log, at)?;
         }
         // [DESIGN] RULES.md D57. A follower's records after those replayed
@@ -394,6 +396,8 @@ impl State {
         self.plugins.hold()?;
         let captured = self.engines.values().try_for_each(|engine| engine.checkpoint(through)).and_then(|()| self.plugins.seal());
         if captured.is_err() {
+            // The capture's error is the one reported, as it is the cause.
+            // A release that fails leaves what was held in memory.
             let _ = self.plugins.release();
         }
         captured
@@ -460,7 +464,7 @@ impl State {
     /// reads them, and before the checkpoint record whose sync makes them
     /// durable before the image is recorded.
     fn log_stale(&self, stale: &Stale, through: Lsn) -> Result<()> {
-        let log = self.log.clone().ok_or_else(|| api("[DESIGN] a database opened from its files has a log"))?;
+        let log = self.file_log()?;
         for (storage, indexes, lock, name) in &stale.tables {
             if !indexes.is_empty() {
                 let sharing: Vec<Sharing> = indexes.iter().map(|ix| Sharing::of(ix, lock)).collect();
@@ -488,8 +492,8 @@ impl State {
     /// `record_and_truncate` does steps 5 to 7.
     fn complete_checkpoint(&self, files: &DatabaseFiles, image: Image) -> Result<()> {
         if !image.clean {
-            let log = self.log.clone().ok_or_else(|| api("[DESIGN] a database opened from its files has a log"))?;
-            let at = log.append(&Record { tx: NO_TRANSACTION, change: Change::Checkpoint }.encode())?;
+            let log = self.file_log()?;
+            let at = checkpoint_record(&*log)?;
             self.tx.sync(&*log, at)?;
         }
         self.record_and_truncate(files, image)
@@ -500,8 +504,8 @@ impl State {
     /// before L, and the stale entries, are durable before the image is
     /// recorded.
     fn sync_checkpoint_record(&self, turn: Turned<'_>, image: &Image) -> Result<()> {
-        let log = self.log.clone().ok_or_else(|| api("[DESIGN] a database opened from its files has a log"))?;
-        let at = if image.clean { None } else { Some(log.append(&Record { tx: NO_TRANSACTION, change: Change::Checkpoint }.encode())?) };
+        let log = self.file_log()?;
+        let at = if image.clean { None } else { Some(checkpoint_record(&*log)?) };
         drop(turn);
         at.map_or(Ok(()), |at| self.tx.sync(&*log, at))
     }
@@ -510,7 +514,7 @@ impl State {
     /// durable, the image is recorded with the tables' locators, and the
     /// log is truncated.
     fn record_and_truncate(&self, files: &DatabaseFiles, image: Image) -> Result<()> {
-        let log = self.log.clone().ok_or_else(|| api("[DESIGN] a database opened from its files has a log"))?;
+        let log = self.file_log()?;
         let image = self.record_image(files, image)?;
         let logged = self.storage.values().filter(|s| s.capabilities().persistence == Persistence::Logged);
         let needed = logged.map(|s| s.durable_through()).fold(image.start, Ord::min);

@@ -3,7 +3,7 @@
 //! filling of one is here too \[§17.9 GR2-GR4\].
 
 use super::descriptor::{Descriptor, Item, code, exact, is_text, matches};
-use super::{Name, dynamic_error, value_of, whole};
+use super::{Name, dynamic_error, field_whole, past_index, value_of, whole};
 use crate::ast::{
     DescriptorItem, ExtendedName, GetDescriptor, HeaderItem, ParameterSpecification, Scope, SetDescriptor, TargetKind, ValueSpecification,
 };
@@ -163,14 +163,15 @@ pub(crate) struct Operands<'a, V: Fn(&ValueSpecification, &Params) -> Result<(Va
 
 impl<V: Fn(&ValueSpecification, &Params) -> Result<(Value, DataType)>> Operands<'_, V> {
     /// The value of `v`, exact with scale 0 as `rule` says it is, as an
-    /// `i64`. One past its range is taken as `i64::MAX`.
+    /// `i64`.
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if it is not exact with scale 0.
+    /// SQLCODE -103 if it is not exact with scale 0. SQLSTATE 22003 if it
+    /// is past the range of a field (`field_whole`).
     pub(crate) fn whole(&self, v: &ValueSpecification, params: &Params, rule: &str) -> Result<i64> {
         match (self.value)(v, params)? {
-            (Value::Exact(d), DataType::Exact { scale: 0, .. }) => Ok(i64::try_from(d.units).unwrap_or(i64::MAX)),
+            (Value::Exact(d), DataType::Exact { scale: 0, .. }) => field_whole(d.units),
             (_, _) => Err(SqlError::new(Code::SyntaxRule, format!("[ISO/IEC 9075:1992 {rule}] the value is exact numeric with scale 0"))),
         }
     }
@@ -217,7 +218,7 @@ impl Session {
     /// `MAX_DESCRIPTORS` already.
     pub(super) fn allocate_descriptor(&self, name: &ExtendedName, max: Option<&ValueSpecification>, params: &Params) -> Result<Completion> {
         let key = self.descriptor_name(name, params, "§17.2 GR1")?;
-        let occurrences = max.map_or(Ok(DEFAULT_OCCURRENCES), |v| whole(self, v, params, "§17.2 SR1"))?;
+        let occurrences = max.map_or(Ok(DEFAULT_OCCURRENCES), |v| whole(self, v, params, "§17.2 SR1").map_err(past_index))?;
         let held = self.inner.borrow().dynamic.descriptors.len();
         if self.inner.borrow().dynamic.descriptors.contains_key(&key) {
             return Err(dynamic_error(
@@ -322,7 +323,7 @@ pub(crate) fn get_from<V: Fn(&ValueSpecification, &Params) -> Result<(Value, Dat
 ) -> Result<Completion> {
     let (number, items) = match info {
         GetDescriptor::Header(header) => return got_header(area, header, params),
-        GetDescriptor::Value { number, items } => (read.whole(number, params, "§17.4 SR1")?, items),
+        GetDescriptor::Value { number, items } => (read.whole(number, params, "§17.4 SR1").map_err(past_index)?, items),
     };
     if !(1..=area.occurrences).contains(&number) {
         return Err(bad_index(number, area.occurrences, "§17.4 GR3"));
@@ -395,27 +396,37 @@ pub(crate) fn set_into<V: Fn(&ValueSpecification, &Params) -> Result<(Value, Dat
             area.count = read.whole(v, params, "§17.5 SR2")?;
             return Ok(());
         }
-        SetDescriptor::Value { number, items } => (read.whole(number, params, "§17.5 SR1")?, items),
+        SetDescriptor::Value { number, items } => (read.whole(number, params, "§17.5 SR1").map_err(past_index)?, items),
     };
     if !(1..=area.occurrences).contains(&number) {
         return Err(bad_index(number, area.occurrences, "§17.5 GR2"));
     }
+    // The item is copied out once, its fields set in order, and put back
+    // before DATA, the last, is set against them.
+    let mut item = area.item(number);
+    let mut changed = false;
     for f in SET_ORDER {
         let Some((_, v)) = items.iter().find(|(set, _)| *set == f) else { continue };
         let (value, t) = (read.value)(v, params)?;
         if f == DescriptorItem::Data {
-            set_data(area, number, (value, &t), read.catalog)?;
-            continue;
+            if changed {
+                area.items.insert(number, std::mem::take(&mut item));
+            }
+            return set_data(area, number, (value, &t), read.catalog);
         }
         if !of_field_type(f, &t, false) {
             return Err(wrong_type("§17.5 SR3", &format!("the value of {} is not of its type", f.name())));
         }
+        // A numeric field holds what an `i64` does, so it is read back exact.
+        let held = if let Value::Exact(d) = &value { Some(field_whole(d.units)?) } else { None };
         if f == DescriptorItem::Level {
-            let Value::Exact(d) = &value else { return Err(wrong_type("§17.5 SR3", "the value of LEVEL is not of its type")) };
-            area.level_may_be(number, i64::try_from(d.units).unwrap_or(i64::MIN))?;
+            let Some(level) = held else { return Err(wrong_type("§17.5 SR3", "the value of LEVEL is not of its type")) };
+            area.level_may_be(number, level)?;
         }
-        let mut item = area.item(number);
         set_field(&mut item, f, value, read.catalog);
+        changed = true;
+    }
+    if changed {
         area.items.insert(number, item);
     }
     Ok(())

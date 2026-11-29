@@ -183,7 +183,7 @@ impl State {
         // A generated column is no definition a drop takes away alone. Its
         // table keeps it, as it keeps a column of such a type.
         let generated = std::mem::take(&mut abandoned.columns).into_iter().map(|(table, _)| table);
-        typed.extend(generated.collect::<Vec<_>>());
+        typed.extend(generated);
         // The registered XQuery modules that import one, and what depends
         // on them, go with it as a definition naming one does.
         let importing: Vec<QualifiedName> = (self.catalog.xquery_modules().into_iter())

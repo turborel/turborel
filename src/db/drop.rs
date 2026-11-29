@@ -44,7 +44,7 @@ impl State {
     /// As each kind's drop says.
     pub(super) fn drop_object(&mut self, object: &DropTarget, cascade: bool) -> Result<Dropped> {
         let dropped = self.drop_one(object, cascade)?;
-        // [EXTENSION] (§4.2) The implicit graph is made again of what is
+        // [EXTENSION] (RULES.md D143) The implicit graph is made again of what is
         // left.
         self.refresh_sys_graphs()?;
         Ok(dropped)
@@ -280,7 +280,8 @@ impl State {
         // [EXTENSION] Its GQL graphs and graph types go first, with their
         // tables. What graphs are left is then asked again.
         let mut dropped = self.drop_schema_gql(auth)?;
-        dropped.absorb(self.drop_graphs(&self.schema_graphs(auth))?);
+        let left = self.schema_graphs(auth);
+        dropped.absorb(self.drop_graphs(&left)?);
         let named = |c: &&ConstraintDesc| c.name.auth == auth && c.domain.is_none();
         let of_tables: Vec<(QualifiedName, QualifiedName)> = (self.catalog.tables().into_iter())
             .filter(|t| t.name.auth != auth)

@@ -445,6 +445,7 @@ impl State {
         let owner = owner_of(&*self.catalog, &qn.auth).to_owned();
         let mut dropped = Dropped::default();
         let mut catalog = self.catalog.duplicate();
+        let own: Vec<QualifiedName> = domain.constraints.iter().map(|c| c.name.clone()).collect();
         for t in self.catalog.tables().into_iter().filter(|t| t.columns.iter().any(|c| of_domain(c, qn)) || casts_any(t, qn)) {
             let mut next = t.clone();
             for c in next.columns.iter_mut().filter(|c| of_domain(c, qn)) {
@@ -456,13 +457,13 @@ impl State {
             // [GR1c ii] The domain's owner may add a constraint to a table
             // of a schema it owns.
             let kept = owner_of(&*self.catalog, &t.name.auth) == owner;
-            let own: Vec<QualifiedName> = domain.constraints.iter().map(|c| c.name.clone()).collect();
             next.constraints.retain(|c| (kept || !c.domain.as_ref().is_some_and(|d| own.contains(d))) && !casts_check(c, qn));
             next.constraints.iter_mut().filter(|c| c.domain.as_ref().is_some_and(|d| own.contains(d))).for_each(|c| c.domain = None);
             dropped.names.push(t.name.clone());
             catalog.replace_table(next);
         }
-        for other in self.catalog.domains().into_iter().filter(|d| d.name != *qn) {
+        let casting = |d: &&DomainDesc| d.name != *qn && d.constraints.iter().any(|c| casts_check(c, qn));
+        for other in self.catalog.domains().into_iter().filter(casting) {
             let mut next = other.clone();
             next.constraints.retain(|c| !casts_check(c, qn));
             catalog.put_domain(next);

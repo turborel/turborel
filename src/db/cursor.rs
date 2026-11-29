@@ -66,9 +66,9 @@ impl Session {
                 let storage = cx.st.storage_of(table)?;
                 // The cursor's current row, if it is of the table `w` was
                 // bound for (`Session::positioned_member`).
-                let live = match u.current() {
-                    Some((of, id)) if of == table => storage.get(cx.tx.id, id)?.map(|_| id),
-                    Some(_) | None => None,
+                let live = match u.current().filter(|(of, _)| *of == table) {
+                    Some((_, id)) => storage.get(cx.tx.id, id)?.map(|_| id),
+                    None => None,
                 };
                 match live {
                     Some(id) => Ok(id),
@@ -389,15 +389,15 @@ impl Session {
             check_targets(&bound.columns, targets, params, "§8.10 SR3", "§8.10 SR4")?;
             selected(cx, bound.plan)?
         };
-        match rows.as_slice() {
+        let mut rows = rows;
+        match (rows.pop(), rows.is_empty()) {
             // [X3.135-1986 §8.10 GR2] No row, so the targets are not assigned.
-            [] => Ok(Completion::NoData),
-            [row] => {
-                let mut row = row.clone();
+            (None, _) => Ok(Completion::NoData),
+            (Some(mut row), true) => {
                 show_in(&mut row, self.now.get().zone);
                 assign_targets(&row, targets, params, "X3.135-1986 §8.10 GR8", "X3.135-1986 §8.10 GR9")
             }
-            [_, _, ..] => fail(Code::Cardinality, "[X3.135-1986 §8.10 GR2] the result has more than one row"),
+            (Some(_), false) => fail(Code::Cardinality, "[X3.135-1986 §8.10 GR2] the result has more than one row"),
         }
     }
 

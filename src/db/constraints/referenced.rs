@@ -22,12 +22,12 @@ pub(super) fn referenced_columns(
     // [ISO/IEC 9075-2:2023 §11.8 SR4] A unique constraint WITHOUT OVERLAPS
     // is referenced only by a temporal foreign key, because its columns
     // alone are no key.
-    let keys = parent.constraints.iter().filter_map(|c| match &c.kind {
+    let mut keys = parent.constraints.iter().filter_map(|c| match &c.kind {
         ConstraintKind::Unique { columns, primary, period, .. } => Some((columns, *primary, period.as_deref())),
         ConstraintKind::NotNull(_) | ConstraintKind::ForeignKey(_) | ConstraintKind::Check { .. } | ConstraintKind::Connection(_) => None,
     });
     let Some(written) = written else {
-        return match keys.into_iter().find(|k| k.1) {
+        return match keys.find(|k| k.1) {
             Some((columns, _, None)) => Ok(columns.clone()),
             Some((_, _, Some(_))) => Err(rule(format!(
                 "[ISO/IEC 9075-2:2023 §11.8 SR4b] the PRIMARY KEY of {target} is WITHOUT OVERLAPS of a period, which a foreign key with no column list does not reference"
@@ -38,7 +38,6 @@ pub(super) fn referenced_columns(
     };
     let positions =
         Described::new((target, &target.auth, Within::Session), &parent.columns, Vec::new()).positions(written, "§11.8 SR2a")?;
-    let mut keys = keys;
     let found = keys.any(|(u, _, period)| period == keyed && u.len() == positions.len() && u.iter().all(|c| positions.contains(c)));
     if !found {
         let (cited, of) = keyed.map_or(("ISO/IEC 9075:1992 §11.8 SR2a", String::new()), |p| {

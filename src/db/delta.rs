@@ -66,11 +66,16 @@ impl Collector {
     /// known.
     pub(super) fn of_base(st: &State, base: &QualifiedName, (result, shown): (DeltaResult, Option<u64>)) -> Collector {
         let width = st.catalog.table(base).map_or(0, |t| t.columns.len());
-        let members = delta_members(st, base);
+        Collector::new(st, base.clone(), (0..width).collect(), (result, shown))
+    }
+
+    /// The collector of the rows of `base` a statement changes, whose
+    /// subject table's columns are `map`'s columns of it, for a delta table
+    /// of result `result` whose reader shows the columns of `shown`.
+    fn new(st: &State, base: QualifiedName, map: Vec<usize>, (result, shown): (DeltaResult, Option<u64>)) -> Collector {
+        let members = delta_members(st, &base);
         let rows = Mutex::new(HeldRows::new(st.list_space()));
-        let map = (0..width).collect();
-        let gathered = Gathered { table: base.clone(), members, map, result, rows, claimed: AtomicBool::new(false), shown };
-        Collector(Arc::new(gathered))
+        Collector(Arc::new(Gathered { table: base, members, map, result, rows, claimed: AtomicBool::new(false), shown }))
     }
 
     /// The rows it gathered, taken.
@@ -194,11 +199,7 @@ impl Session {
     /// SQLCODE -103 as `check_shape` or `delta_subject` refuses it. Any of
     /// the statement's.
     pub(super) fn run_delta(&self, st: &Arc<State>, tx: &Txn, spec: &CursorSpecification, params: &Params) -> Result<bool> {
-        let deltas = spec.query.deltas();
-        for d in &deltas {
-            self.run_delta_table(st, tx, d, (params, None))?;
-        }
-        Ok(!deltas.is_empty())
+        self.run_deltas(st, tx, &spec.query.deltas(), params)
     }
 
     /// Runs the statements of the delta tables that `stmt`, an INSERT or a
@@ -209,8 +210,17 @@ impl Session {
     ///
     /// As `run_delta`.
     pub(super) fn run_change_deltas(&self, st: &Arc<State>, tx: &Txn, stmt: &SqlStatement, params: &Params) -> Result<bool> {
-        let deltas = stmt.deltas();
-        for d in &deltas {
+        self.run_deltas(st, tx, &stmt.deltas(), params)
+    }
+
+    /// Runs the statement of each of `deltas` in the statement of `tx`.
+    /// True if there is one.
+    ///
+    /// # Errors
+    ///
+    /// As `run_delta`.
+    fn run_deltas(&self, st: &Arc<State>, tx: &Txn, deltas: &[&DeltaTable], params: &Params) -> Result<bool> {
+        for d in deltas {
             self.run_delta_table(st, tx, d, (params, None))?;
         }
         Ok(!deltas.is_empty())
@@ -235,17 +245,14 @@ impl Session {
         let name = qualify(subject, &self.default_schema());
         let (base, map, columns) = self.delta_subject(st, &name, params)?;
         self.may_run(st, &d.statement)?;
-        let members = delta_members(st, &base);
-        let rows = Mutex::new(HeldRows::new(st.list_space()));
-        let gathered = Gathered { table: base, members, map, result: d.result, rows, claimed: AtomicBool::new(false), shown: None };
-        let collector = Collector(Arc::new(gathered));
+        let collector = Collector::new(st, base, map, (d.result, None));
         // A delta table of the statement of another's keeps the other's
         // collector, given back once it ran.
         let outer = self.inner.borrow_mut().delta.replace(collector.clone());
         let ran = self.run_statement(StatementContext { st, tx }, &d.statement, &mut params.clone(), keeping);
         self.inner.borrow_mut().delta = outer;
         ran?;
-        let held = std::mem::replace(&mut *lock_builtin(&collector.0.rows), HeldRows::new(st.list_space()));
+        let held = collector.taken(st);
         // A query kept over them reads them where it was bound (RULES.md D793).
         d.rows.give((Keeping::delta_rows(keeping, held)?, name, columns));
         Ok(())

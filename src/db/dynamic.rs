@@ -101,16 +101,43 @@ pub(super) fn value_of(session: &Session, v: &ValueSpecification, params: &Param
 }
 
 /// The value of `v`, exact with scale 0, as `rule` says it is, as an
-/// `i64`, the greatest if it is past it.
+/// `i64`.
 ///
 /// # Errors
 ///
-/// SQLCODE -103 if it is not exact with scale 0.
+/// SQLCODE -103 if it is not exact with scale 0. SQLSTATE 22003 if it is
+/// past the range of a field (`field_whole`).
 pub(super) fn whole(session: &Session, v: &ValueSpecification, params: &Params, rule: &str) -> Result<i64> {
     match value_of(session, v, params)? {
-        (Value::Exact(d), crate::value::DataType::Exact { scale: 0, .. }) => Ok(i64::try_from(d.units).unwrap_or(i64::MAX)),
+        (Value::Exact(d), crate::value::DataType::Exact { scale: 0, .. }) => field_whole(d.units),
         (_, _) => Err(SqlError::new(Code::SyntaxRule, format!("[ISO/IEC 9075:1992 {rule}] the value is exact numeric with scale 0"))),
     }
+}
+
+/// [ISO/IEC 9075:1992 §17.1] `units` as an exact numeric field of a
+/// descriptor area holds it. The fields' precision is
+/// implementation-defined. Here they are 64-bit binary integers.
+///
+/// # Errors
+///
+/// SQLSTATE 22003 if `units` is past that range.
+pub(super) fn field_whole(units: i128) -> Result<i64> {
+    i64::try_from(units).map_err(|_| {
+        let msg = format!("[ISO/IEC 9075:1992 §17.1] {units} is past the range of a descriptor's field, a 64-bit integer");
+        SqlError::new(Code::Data, msg).with_state(SqlState::NUMERIC_VALUE_OUT_OF_RANGE)
+    })
+}
+
+/// `e`, or of one past an `i64` read as an item number or a number of
+/// occurrences, the error of an index past every area's occurrences. Such
+/// a value is no item, and more than an area may have [ISO/IEC 9075:1992
+/// §17.2 GR3, §17.4 GR3, §17.5 GR2].
+pub(super) fn past_index(e: SqlError) -> SqlError {
+    if e.state == Some(SqlState::NUMERIC_VALUE_OUT_OF_RANGE) {
+        let msg = format!("[ISO/IEC 9075:1992 §17.2 GR3, §17.4 GR3, §17.5 GR2] an item number or count past any area's: {}", e.msg);
+        return dynamic_error(SqlState::INVALID_DESCRIPTOR_INDEX, msg);
+    }
+    e
 }
 
 impl Session {

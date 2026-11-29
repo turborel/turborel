@@ -85,7 +85,7 @@ impl Descriptor {
     /// to an item of LEVEL `level` \[§20.1 SR3\]. The caller makes sure it
     /// follows that item before any of LEVEL `level` or less.
     fn below(&self, k: i64, bound: i64, level: i64) -> bool {
-        k <= bound && self.item(k).level() == level.saturating_add(1)
+        k <= bound && self.level_of(k) == level.saturating_add(1)
     }
 
     /// [ISO/IEC 9075-2:2023 §20.1 SR6, SR8] The type item `n`, of the first
@@ -140,7 +140,7 @@ impl Descriptor {
     /// represents at `depth`, of the first `bound`. Also the number of the
     /// item after it.
     fn element(&self, n: i64, (bound, depth): (i64, usize), catalog: &str) -> Option<(DataType, i64)> {
-        let level = self.item(n).level();
+        let level = self.level_of(n);
         let first = n.saturating_add(1);
         if !self.below(first, bound, level) {
             return None;
@@ -157,7 +157,7 @@ impl Descriptor {
         let mut out = Vec::new();
         let mut n = 1_i64;
         while n <= self.count {
-            if self.item(n).level() != 0 {
+            if self.level_of(n) != 0 {
                 return None;
             }
             let (t, next) = self.represented(n, self.count, catalog)?;
@@ -242,7 +242,7 @@ impl Descriptor {
     /// Whether item `n` is subordinate to an item of TYPE ARRAY or MULTISET
     /// [§20.1 SR3].
     pub(super) fn under_collection(&self, n: i64) -> bool {
-        let mut level = self.item(n).level();
+        let mut level = self.level_of(n);
         for k in (1..n).rev() {
             let item = self.item(k);
             if item.level() < level {
@@ -306,7 +306,7 @@ impl Descriptor {
     ///
     /// SQLSTATE 0700E if either fails.
     fn rows_closed(&self, n: i64, v: i64) -> Result<()> {
-        let mut level = self.item(n.saturating_sub(1)).level();
+        let mut level = self.level_of(n.saturating_sub(1));
         let mut parent_found = v == 0;
         for k in (1..n).rev() {
             let item = self.item(k);
@@ -314,7 +314,7 @@ impl Descriptor {
                 continue;
             }
             level = item.level();
-            let fields = (k.saturating_add(1)..n).filter(|&j| self.item(j).level() == level.saturating_add(1)).count();
+            let fields = (k.saturating_add(1)..n).filter(|&j| self.level_of(j) == level.saturating_add(1)).count();
             let degree = usize::try_from(item.number(DescriptorItem::Degree)).unwrap_or(0);
             let row = item.code() == code::ROW;
             if row && level >= v && fields != degree {

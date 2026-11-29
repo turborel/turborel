@@ -38,12 +38,13 @@ impl State {
     /// one namespace.
     pub(in crate::db) fn alter_xquery_module(&mut self, schema: &str, m: &XQueryModuleDefinition) -> Result<Defined> {
         let qn = qualify(&m.name, schema);
-        let Some(old) = self.catalog.xquery_module(&qn).cloned() else {
+        let kept = self.catalog.xquery_module(&qn).map(|old| (old.location.clone(), old.usage.clone(), old.stamps.created));
+        let Some((location, usage, created)) = kept else {
             return Err(rule(format!("[EXTENSION] there is no registered XQuery module {qn}")).or_at(m.name.at));
         };
-        let location = m.location.clone().unwrap_or(old.location);
-        let (mut desc, locks) = self.described(&qn, m, (location, old.usage))?;
-        desc.stamps.created = old.stamps.created;
+        let location = m.location.clone().unwrap_or(location);
+        let (mut desc, locks) = self.described(&qn, m, (location, usage))?;
+        desc.stamps.created = created;
         let mut after = self.clone();
         let mut catalog = after.catalog.duplicate();
         catalog.put_xquery_module(desc);

@@ -274,6 +274,28 @@ fn a_period_keeps_its_columns_11_23_11_26() {
     ok(&s, &["ALTER TABLE T DROP COLUMN K CASCADE", "ALTER TABLE T DROP PERIOD FOR P CASCADE", "ALTER TABLE T DROP CONSTRAINT SN CASCADE"]);
 }
 
+/// Verifies: [ISO/IEC 9075-2:2023 §11.26 SR10, SR11b, SR11c]
+/// A constraint of a system-versioned table is dropped. Its system-time
+/// period's columns are known not nullable as they are generated, not by
+/// a constraint, so no drop changes them. A regression test. Before, the
+/// check of an application-time period's columns also ran for
+/// SYSTEM_TIME, so no constraint of such a table could be dropped.
+#[test]
+fn a_constraint_of_a_versioned_table_is_dropped_11_26() {
+    let db = database();
+    let s = db.session("A");
+    ok(
+        &s,
+        &[
+            "CREATE TABLE LEDGER (ID INTEGER, AMOUNT INTEGER CONSTRAINT POSITIVE CHECK (AMOUNT > 0), \
+              S TIMESTAMP(6) GENERATED ALWAYS AS ROW START, E TIMESTAMP(6) GENERATED ALWAYS AS ROW END, \
+              PERIOD FOR SYSTEM_TIME (S, E)) WITH SYSTEM VERSIONING",
+            "ALTER TABLE LEDGER DROP CONSTRAINT POSITIVE RESTRICT",
+            "INSERT INTO LEDGER (ID, AMOUNT) VALUES (1, -5)",
+        ],
+    );
+}
+
 /// Verifies: [ISO/IEC 9075-2:2023 §4.16.1]
 /// A period's descriptor is kept across reopening, from the log and from
 /// a checkpoint: its constraint still judges rows and its columns still

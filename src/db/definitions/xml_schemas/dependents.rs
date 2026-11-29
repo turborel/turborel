@@ -103,8 +103,12 @@ impl State {
                     abandoned.constraints.push((t.name.clone(), c.clone()));
                 }
             }
-            let generated = t.columns.iter().filter(|c| c.generation().is_some_and(|g| on(&g.horizon)));
-            abandoned.columns.extend(generated.map(|c| (t.name.clone(), c.name.clone())));
+            for c in t.columns.iter().filter(|c| c.generation().is_some_and(|g| on(&g.horizon))) {
+                let named = (t.name.clone(), c.name.clone());
+                if !abandoned.columns.contains(&named) {
+                    abandoned.columns.push(named);
+                }
+            }
         }
         for d in catalog.domains().into_iter().filter(|d| within(&d.name.auth)) {
             for c in d.constraints.iter().filter(|c| checks(c)) {

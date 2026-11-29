@@ -86,7 +86,9 @@ pub(super) fn exact(n: i64) -> Value {
     Value::Exact(Decimal::new(i128::from(n), 0))
 }
 
-/// The value of the `usize` `n`, at most `i64::MAX`.
+/// The value of the `usize` `n`, a count or length of a value held in
+/// memory. Such a value is at most `isize::MAX` bytes, so `i64::MAX` is
+/// never reached on a 64-bit target.
 pub(super) fn number(n: usize) -> i64 {
     i64::try_from(n).unwrap_or(i64::MAX)
 }
@@ -106,7 +108,9 @@ impl Item {
         }
     }
 
-    /// The value of the numeric field `f`.
+    /// The value of the numeric field `f`. Each is set from an `i64`, by
+    /// `set_number` or by SET DESCRIPTOR through `field_whole`, so it is
+    /// read back exact.
     pub(super) fn number(&self, f: DescriptorItem) -> i64 {
         match self.fields.get(&f) {
             Some(Value::Exact(d)) => i64::try_from(d.units).unwrap_or(i64::MIN),
@@ -175,9 +179,7 @@ impl Item {
 
     /// Puts the three-part name of SQL_TEXT in the fields `fields`.
     fn sql_text(&mut self, fields: [DescriptorItem; 3], catalog: &str) {
-        for (f, part) in fields.into_iter().zip([catalog, INFORMATION_SCHEMA, SQL_TEXT]) {
-            self.set(f, Value::Char(part.into()));
-        }
+        self.names(fields, [catalog, INFORMATION_SCHEMA, SQL_TEXT]);
     }
 
     /// [ISO/IEC 9075:1992 §17.5 GR5a] Puts the SQL-session's default
@@ -219,6 +221,7 @@ impl Item {
     /// OCTET_LENGTH is `octets`. A character one also takes its character
     /// set and collation.
     fn describe_lob(&mut self, kind: crate::value::lob::LobKind, length: u64, octets: i64, catalog: &str) {
+        // At most MAX_LOB_LENGTH, so it is exact.
         self.set_number(DescriptorItem::Length, i64::try_from(length).unwrap_or(i64::MAX));
         self.set_number(DescriptorItem::OctetLength, octets);
         if kind == crate::value::lob::LobKind::Character {
@@ -513,7 +516,7 @@ fn matches_at(described: &DataType, t: &DataType, target: bool, depth: usize) ->
         return matches_at(&m.element, &its.element, target, depth.saturating_add(1));
     }
     let named = std::mem::discriminant(&spelling(described)) == std::mem::discriminant(&spelling(t));
-    match (described.clone(), t.clone()) {
+    match (described, t) {
         (DataType::Exact { precision, scale, .. }, DataType::Exact { precision: its_precision, scale: its_scale, .. }) => {
             named
                 && (matches!(spelling(t), Spelled::Integer | Spelled::Smallint | Spelled::Bigint)
@@ -566,6 +569,12 @@ impl Descriptor {
     /// A copy of its `n`-th item descriptor area, or an undefined one.
     pub(super) fn item(&self, n: i64) -> Item {
         self.items.get(&n).cloned().unwrap_or_default()
+    }
+
+    /// LEVEL of its `n`-th item descriptor area, read in place. An
+    /// undefined one's is 0.
+    pub(super) fn level_of(&self, n: i64) -> i64 {
+        self.items.get(&n).map_or(0, Item::level)
     }
 
     /// [ISO/IEC 9075:1992 §17.9 GR3c-e, GR4c-e; ISO/IEC 9075-2:2023 §20.10

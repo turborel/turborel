@@ -237,9 +237,7 @@ impl State {
         let from = self.collation_of(&c.from, sole(&*self.catalog, auth))?;
         let source = self.collation_named(&from).ok_or_else(|| SqlError::new(Code::Api, format!("[DESIGN] no collation {from}")))?;
         let desc = CollationDesc { name, base: source.collation.name().to_owned(), pad: c.pad.unwrap_or(source.pad), usage: Vec::new() };
-        let mut catalog = self.catalog.duplicate();
-        catalog.put_collation(desc);
-        self.catalog = Arc::from(catalog);
+        self.put_collation(desc);
         Ok(Defined::default())
     }
 
@@ -325,9 +323,8 @@ impl State {
     }
 
     /// The descriptor of the collation `qn`, one a definition made.
-    fn made_collation(&self, qn: &QualifiedName) -> Result<CollationDesc> {
-        let found = self.catalog.collation(qn).cloned();
-        found.ok_or_else(|| {
+    fn made_collation(&self, qn: &QualifiedName) -> Result<&CollationDesc> {
+        self.catalog.collation(qn).ok_or_else(|| {
             SqlError::new(Code::SyntaxRule, format!("[ISO/IEC 9075-2:2023 §10.7 SR1] no collation {qn} that a definition made"))
         })
     }
@@ -387,12 +384,10 @@ fn changed_collation<'u>(kept: &[(String, String)], now: &[(String, String)], us
 /// naming `qn` by its schema, as a collation a definition made is named.
 pub(super) fn collates(text: &str, qn: &QualifiedName) -> bool {
     let Ok(tokens) = lex(text) else { return false };
+    let (auth, ident) = (Tok::Identifier(qn.auth.clone()), Tok::Identifier(qn.ident.clone()));
     tokens.windows(4).any(|w| {
         let [collate, schema, period, name] = w else { return false };
-        collate.tok == Tok::KeyWord(kw::COLLATE)
-            && schema.tok == Tok::Identifier(qn.auth.clone())
-            && period.tok == Tok::Delimiter(delim::PERIOD)
-            && name.tok == Tok::Identifier(qn.ident.clone())
+        collate.tok == Tok::KeyWord(kw::COLLATE) && schema.tok == auth && period.tok == Tok::Delimiter(delim::PERIOD) && name.tok == ident
     })
 }
 
