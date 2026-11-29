@@ -62,7 +62,7 @@ fn catalog_finds_by_id() {
     let lrms = [lrm(1, ABSOLUTE)];
     let feature = LrFeature::new(parts(7, 1), Some("F".to_owned())).unwrap();
     let elements = [LinearElement::Curve(road()), LinearElement::Feature(feature)];
-    let cat = Catalog { units: &all, lrms: &lrms, elements: &elements, metres_per_unit: 1.0_f64 };
+    let cat = Catalog { units: &all, lrms: &lrms, elements: &elements, metres_per_unit: 1.0_f64, systems: None };
     assert_eq!(cat.lrm(1).map(|l| l.id), Some(1_i32));
     assert!(cat.lrm(2).is_none());
     assert_eq!(cat.element(7).map(LinearElement::kind), Some(LrKind::LrFeature));

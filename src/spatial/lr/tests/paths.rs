@@ -57,7 +57,7 @@ fn along(p: &PositionExp) -> f64 {
 fn lr_position_in_each_lrm_type() {
     let all = units();
     let lrms = lrms();
-    let cat = Catalog { units: &all, lrms: &lrms, elements: &[], metres_per_unit: 1.0_f64 };
+    let cat = Catalog { units: &all, lrms: &lrms, elements: &[], metres_per_unit: 1.0_f64, systems: None };
     let at = point(30.0_f64, 4.0_f64);
     for id in [1_i32, 2_i32, 3_i32] {
         let p = curve(1, id, road().curve).lr_position(Some(&at), &cat).unwrap();
@@ -78,7 +78,7 @@ fn lr_position_in_each_lrm_type() {
 fn lr_position_gives_vertical_offsets() {
     let all = units();
     let lrms = lrms();
-    let cat = Catalog { units: &all, lrms: &lrms, elements: &[], metres_per_unit: 1.0_f64 };
+    let cat = Catalog { units: &all, lrms: &lrms, elements: &[], metres_per_unit: 1.0_f64, systems: None };
     let flat = line(&[0.0_f64, 0.0_f64, 0.0_f64, 100.0_f64, 0.0_f64, 0.0_f64], Dims::Xyz);
     let vertical = |p: &PositionExp| p.distance_exp().ver_offset_exp().and_then(VerOffsetExp::offset_ver_dist).map(LrMeasure::measure);
     let up = curve(1, 6, flat.clone()).lr_position(Some(&point_z(30.0_f64, 0.0_f64, 2.0_f64)), &cat).unwrap();
@@ -98,7 +98,7 @@ fn lr_position_gives_vertical_offsets() {
 fn locating_exceptions() {
     let all = units();
     let lrms = lrms();
-    let cat = Catalog { units: &all, lrms: &lrms, elements: &[], metres_per_unit: 1.0_f64 };
+    let cat = Catalog { units: &all, lrms: &lrms, elements: &[], metres_per_unit: 1.0_f64, systems: None };
     let base = Catalog::of_units(&all);
     let lost = Referent::new(Some("lost".to_owned()), Some("post".to_owned()), None, None, &base).unwrap();
     let feature = LrFeature::new_with_referents(parts(9, 3), Some("F1".to_owned()), Some(vec![lost])).unwrap();
@@ -124,7 +124,7 @@ fn referent_of_mixed_reference_systems() {
     let all = units();
     let lrms = lrms();
     let elements = [LinearElement::Curve(road())];
-    let cat = Catalog { units: &all, lrms: &lrms, elements: &elements, metres_per_unit: 1.0_f64 };
+    let cat = Catalog { units: &all, lrms: &lrms, elements: &elements, metres_per_unit: 1.0_f64, systems: None };
     let at25 = PositionExp::of_ids(1, 1, DistanceExp::along(m(25.0_f64)));
     let elsewhere = point(25.0_f64, 0.0_f64).with_srid(4326);
     let r = Referent::new(Some("r".to_owned()), Some("post".to_owned()), Some(elsewhere), Some(at25), &cat);

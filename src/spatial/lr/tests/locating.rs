@@ -24,7 +24,7 @@ fn lrms() -> Vec<Lrm> {
 fn at(lrm_id: i32, d: DistanceExp, elements: &[LinearElement]) -> Result<Vec<f64>> {
     let all = units();
     let lrms = lrms();
-    let cat = Catalog { units: &all, lrms: &lrms, elements, metres_per_unit: 1.0_f64 };
+    let cat = Catalog { units: &all, lrms: &lrms, elements, metres_per_unit: 1.0_f64, systems: None };
     let p = PositionExp::of_ids(1, lrm_id, d);
     road().point(Some(&p), &cat).map(|g| ordinates(&g))
 }
@@ -42,7 +42,7 @@ fn absolute_measures() {
     assert!(near(&at(1, DistanceExp::along(unitless), &[]).unwrap(), &[40.0_f64, 0.0_f64]));
     let all = units();
     let lrms = lrms();
-    let cat = Catalog { units: &all, lrms: &lrms, elements: &[], metres_per_unit: 1.0_f64 };
+    let cat = Catalog { units: &all, lrms: &lrms, elements: &[], metres_per_unit: 1.0_f64, systems: None };
     let started = ElementParts { start_values: Some(vec![StartValue::new(1, m(10.0_f64))]), ..parts(1, 1) };
     let c = LrCurve::new(started, Some(road().curve)).unwrap();
     let p = PositionExp::of_ids(1, 1, DistanceExp::along(m(25.0_f64)));
@@ -57,7 +57,7 @@ fn absolute_measures() {
 fn interpolative_measures() {
     let all = units();
     let lrms = lrms();
-    let cat = Catalog { units: &all, lrms: &lrms, elements: &[], metres_per_unit: 1.0_f64 };
+    let cat = Catalog { units: &all, lrms: &lrms, elements: &[], metres_per_unit: 1.0_f64, systems: None };
     let long = curve(2, 2, line(&[0.0_f64, 0.0_f64, 200.0_f64, 0.0_f64], Dims::Xy));
     let p = PositionExp::of_ids(2, 2, DistanceExp::along(m(25.0_f64)));
     assert!(near(&ordinates(&long.point(Some(&p), &cat).unwrap()), &[50.0_f64, 0.0_f64]));
@@ -74,7 +74,7 @@ fn interpolative_measures() {
 fn local_interpolative_measures() {
     let all = units();
     let lrms = lrms();
-    let cat = Catalog { units: &all, lrms: &lrms, elements: &[], metres_per_unit: 1.0_f64 };
+    let cat = Catalog { units: &all, lrms: &lrms, elements: &[], metres_per_unit: 1.0_f64, systems: None };
     let measured = curve(3, 4, line(&[0.0_f64, 0.0_f64, 10.0_f64, 100.0_f64, 0.0_f64, 20.0_f64], Dims::Xym));
     let p = PositionExp::of_ids(3, 4, DistanceExp::along(LrMeasure::new(15.0_f64)));
     assert!(near(&ordinates(&measured.point(Some(&p), &cat).unwrap()), &[50.0_f64, 0.0_f64, 15.0_f64]));
@@ -122,7 +122,7 @@ fn relative_measures() {
 fn point_exceptions() {
     let all = units();
     let lrms = lrms();
-    let cat = Catalog { units: &all, lrms: &lrms, elements: &[], metres_per_unit: 1.0_f64 };
+    let cat = Catalog { units: &all, lrms: &lrms, elements: &[], metres_per_unit: 1.0_f64, systems: None };
     assert_eq!(state(road().point(None, &cat)), SqlState::SPATIAL_NULL_ARGUMENT);
     let other = PositionExp::of_ids(2, 1, DistanceExp::along(m(1.0_f64)));
     assert_eq!(state(road().point(Some(&other), &cat)), SqlState::SPATIAL_INVALID_ARGUMENT);
@@ -161,7 +161,7 @@ fn offsets_move_the_place() {
 fn lr_position_inverts_point() {
     let all = units();
     let lrms = lrms();
-    let cat = Catalog { units: &all, lrms: &lrms, elements: &[], metres_per_unit: 1.0_f64 };
+    let cat = Catalog { units: &all, lrms: &lrms, elements: &[], metres_per_unit: 1.0_f64, systems: None };
     let offsets = curve(1, 5, road().curve);
     let p = offsets.lr_position(Some(&point(30.0_f64, 4.0_f64)), &cat).unwrap();
     assert_eq!((p.linear_element_id(), p.lrm_id()), (1_i32, 5_i32));
@@ -190,7 +190,7 @@ fn equality() {
     let all = units();
     let lrms = lrms();
     let elements = [LinearElement::Curve(road())];
-    let cat = Catalog { units: &all, lrms: &lrms, elements: &elements, metres_per_unit: 1.0_f64 };
+    let cat = Catalog { units: &all, lrms: &lrms, elements: &elements, metres_per_unit: 1.0_f64, systems: None };
     let km = LrMeasure { measure: 0.025_f64, units: Some(KILOMETRE.to_owned()) };
     let a = PositionExp::of_ids(1, 1, DistanceExp::along(m(25.0_f64)));
     let b = PositionExp::of_ids(1, 1, DistanceExp::along(km.clone()));
@@ -213,7 +213,7 @@ fn referent_position_and_location() {
     let all = units();
     let lrms = lrms();
     let elements = [LinearElement::Curve(road())];
-    let cat = Catalog { units: &all, lrms: &lrms, elements: &elements, metres_per_unit: 1.0_f64 };
+    let cat = Catalog { units: &all, lrms: &lrms, elements: &elements, metres_per_unit: 1.0_f64, systems: None };
     let at25 = PositionExp::of_ids(1, 1, DistanceExp::along(m(25.0_f64)));
     let name = || Some("r".to_owned());
     assert!(Referent::new(name(), name(), Some(point(25.0_f64, 0.0_f64)), Some(at25.clone()), &cat).is_ok());
@@ -238,7 +238,7 @@ fn translate_to_instance() {
     let rail = LinearElement::Curve(curve(3, 1, line(&[20.0_f64, 0.0_f64, 120.0_f64, 0.0_f64], Dims::Xy)));
     let off = LinearElement::Curve(curve(4, 1, line(&[0.0_f64, 10.0_f64, 100.0_f64, 10.0_f64], Dims::Xy)));
     let elements = [LinearElement::Curve(road())];
-    let cat = Catalog { units: &all, lrms: &lrms, elements: &elements, metres_per_unit: 1.0_f64 };
+    let cat = Catalog { units: &all, lrms: &lrms, elements: &elements, metres_per_unit: 1.0_f64, systems: None };
     let source = PositionExp::of_ids(1, 1, DistanceExp::along(m(25.0_f64)));
     let me = LinearElement::Curve(road());
     let d = me.translate_to_inst(Some(&source), Some(&rail), None, &cat).unwrap();
@@ -266,7 +266,7 @@ fn translate_to_type() {
         typed(3_i32, &[20.0_f64, 0.0_f64, 120.0_f64, 0.0_f64]),
         typed(4_i32, &[0.0_f64, 10.0_f64, 100.0_f64, 10.0_f64]),
     ];
-    let cat = Catalog { units: &all, lrms: &lrms, elements: &elements, metres_per_unit: 1.0_f64 };
+    let cat = Catalog { units: &all, lrms: &lrms, elements: &elements, metres_per_unit: 1.0_f64, systems: None };
     let source = PositionExp::of_ids(1, 1, DistanceExp::along(m(25.0_f64)));
     let me = LinearElement::Curve(road());
     let found = me.translate_to_type(Some(&source), Some("rail"), None, &cat).unwrap();
@@ -286,7 +286,7 @@ fn translate_a_place_of_another_element() {
     let all = units();
     let lrms = lrms();
     let elements = [LinearElement::Curve(road())];
-    let cat = Catalog { units: &all, lrms: &lrms, elements: &elements, metres_per_unit: 1.0_f64 };
+    let cat = Catalog { units: &all, lrms: &lrms, elements: &elements, metres_per_unit: 1.0_f64, systems: None };
     let source = PositionExp::of_ids(1, 1, DistanceExp::along(m(25.0_f64)));
     let rail = LinearElement::Curve(curve(3, 1, line(&[20.0_f64, 0.0_f64, 120.0_f64, 0.0_f64], Dims::Xy)));
     let d = rail.translate_to_inst(Some(&source), Some(&LinearElement::Curve(road())), None, &cat).unwrap();
@@ -311,9 +311,36 @@ fn translate_to_type_is_bounded() {
     let source = PositionExp::of_ids(1, 1, DistanceExp::along(m(25.0_f64)));
     let me = LinearElement::Curve(road());
     let mut elements: Vec<LinearElement> = std::iter::once(LinearElement::Curve(road())).chain((0..MAX_POSITION_EXPS).map(typed)).collect();
-    let cat = Catalog { units: &all, lrms: &lrms, elements: &elements, metres_per_unit: 1.0_f64 };
+    let cat = Catalog { units: &all, lrms: &lrms, elements: &elements, metres_per_unit: 1.0_f64, systems: None };
     assert_eq!(me.translate_to_type(Some(&source), Some("rail"), None, &cat).unwrap().len(), MAX_POSITION_EXPS);
     elements.push(typed(MAX_POSITION_EXPS));
-    let past = Catalog { units: &all, lrms: &lrms, elements: &elements, metres_per_unit: 1.0_f64 };
+    let past = Catalog { units: &all, lrms: &lrms, elements: &elements, metres_per_unit: 1.0_f64, systems: None };
     assert_eq!(state(me.translate_to_type(Some(&source), Some("rail"), None, &past)), SqlState::ARRAY_DATA_RIGHT_TRUNCATION);
+}
+
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.9.1 Description
+/// 15] a distance is turned into the coordinates of the curve's system,
+/// whose `<linear unit>` is here the foot. So 1 m along is 1/0.3048 units.
+/// Regression test: every system's unit was taken to be the metre, so the
+/// place was 1 unit along.
+#[test]
+fn a_distance_is_in_the_unit_of_the_curve_system() {
+    use crate::catalog::{SpatialCatalog, SpatialRefSysDesc};
+    const FEET: i32 = 990_001;
+    let definition = concat!(
+        r#"PROJCS["Mercator in feet",GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563]],"#,
+        r#"PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433]],PROJECTION["Popular_Visualisation_Pseudo_Mercator"],"#,
+        r#"PARAMETER["central_meridian",0],PARAMETER["scale_factor",1],PARAMETER["false_easting",0],"#,
+        r#"PARAMETER["false_northing",0],UNIT["foot",0.3048]]"#
+    );
+    let system =
+        SpatialRefSysDesc { name: "FEET".to_owned(), id: FEET, organization: None, definition: definition.to_owned(), description: None };
+    let systems = SpatialCatalog::of(vec![system], Vec::new());
+    let all = units();
+    let lrms = lrms();
+    let cat = Catalog { units: &all, lrms: &lrms, elements: &[], metres_per_unit: 1.0_f64, systems: Some(&systems) };
+    let g = Geom::new(FEET, Dims::Xy, Body::Curve(Curve::LineString(vec![0.0_f64, 0.0_f64, 100.0_f64, 0.0_f64]))).unwrap();
+    let feet = curve(1, 1, g);
+    let p = PositionExp::of_ids(1, 1, DistanceExp::along(m(1.0_f64)));
+    assert!(near(&ordinates(&feet.point(Some(&p), &cat).unwrap()), &[1.0_f64 / 0.3048_f64, 0.0_f64]));
 }

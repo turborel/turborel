@@ -117,6 +117,7 @@ impl LrCurve {
 ///
 /// As `LrCurve::lr_position`.
 pub(crate) fn distance_to(curve: &LrCurve, lrm: &Lrm, at: &Vertex, cat: &Catalog<'_>) -> Result<(DistanceExp, f64)> {
+    let cat = &cat.on(curve.curve.srid);
     let path = Path::of_curve(&curve.curve)?;
     let foot = path.foot(at.x, at.y);
     let along = Along { curve, path: &path, lrm, cat };
@@ -175,6 +176,8 @@ fn same_measure(a: &PositionExp, b: &PositionExp, cat: &Catalog<'_>) -> Option<b
         return None;
     }
     let lrm = a.lrm.as_ref().or_else(|| cat.lrm(a.lrm_id))?;
+    let element = a.element.as_deref().or_else(|| cat.element(a.element_id));
+    let cat = &element.and_then(LinearElement::as_curve).map_or(*cat, |c| cat.on(c.curve.srid));
     let ma = to_coords(&a.distance.along, &lrm.units, cat).ok()?;
     let mb = to_coords(&b.distance.along, &lrm.units, cat).ok()?;
     Some((ma - mb).abs() <= RELATIVE_TOLERANCE * ma.abs().max(mb.abs()).max(1.0_f64))
@@ -236,6 +239,7 @@ pub(crate) fn locate(pe: &PositionExp, cat: &Catalog<'_>, depth: usize) -> Resul
 pub(crate) fn locate_on(curve: &LrCurve, pe: &PositionExp, cat: &Catalog<'_>, depth: usize) -> Result<Located> {
     let next = deeper(depth)?;
     let lrm = pe.lrm.as_ref().or_else(|| cat.lrm(pe.lrm_id)).ok_or_else(|| no_lrm(pe.lrm_id, "§15.6.1 Description 4"))?;
+    let cat = &cat.on(curve.curve.srid);
     let path = Path::of_curve(&curve.curve)?;
     let along = Along { curve, path: &path, lrm, cat };
     let station = along.station(&pe.distance, next)?;

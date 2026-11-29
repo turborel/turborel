@@ -14,6 +14,7 @@ use super::args::Args;
 use super::catalog::{self, Read};
 use super::routine::Routine;
 use super::routines;
+use crate::catalog::SpatialCatalog;
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::functions::{AppendedQuery, CallContext, JsonProbe, ScalarFunction, ScalarRef};
 use crate::geometry::SpatialOperation;
@@ -85,12 +86,13 @@ impl LrFunction {
     }
 
     /// The value of a call of `values` and the completion condition it
-    /// raises.
+    /// raises. The call knows the systems of `systems`, the statement's
+    /// catalog, if it is given.
     ///
     /// # Errors
     ///
     /// The routine's; SQLCODE -103 if no routine takes the values.
-    fn run(&self, values: &[Value], temp: Option<&dyn TempLobs>) -> Result<(Value, Option<SqlState>)> {
+    fn run(&self, values: &[Value], temp: Option<&dyn TempLobs>, systems: Option<&SpatialCatalog>) -> Result<(Value, Option<SqlState>)> {
         let Some((routine, appended)) = self.by_values(values) else {
             return match &self.fallback {
                 Some(f) => f.call_warned(values, temp),
@@ -103,7 +105,7 @@ impl LrFunction {
             return Ok((Value::Null, None));
         }
         let read = Read::of(read)?;
-        let catalog = Catalog { units: &UNITS, lrms: &read.lrms, elements: &read.elements, metres_per_unit: 1.0_f64 };
+        let catalog = Catalog { units: &UNITS, lrms: &read.lrms, elements: &read.elements, metres_per_unit: 1.0_f64, systems };
         let args = Args { values: given, catalog, warning: Cell::new(None) };
         let v = (routine.run)(&args)?;
         Ok((v, args.warning.get()))
@@ -154,13 +156,13 @@ impl ScalarFunction for LrFunction {
     }
 
     fn call(&self, args: &[Value]) -> Result<Value> {
-        self.run(args, None).map(|(v, _)| v)
+        self.run(args, None, None).map(|(v, _)| v)
     }
 
     fn call_with(&self, args: &[Value], temp: Option<&dyn TempLobs>) -> Result<Value> {
         match self.other(args) {
             Some(f) => f.call_with(args, temp),
-            None => self.run(args, temp).map(|(v, _)| v),
+            None => self.run(args, temp, None).map(|(v, _)| v),
         }
     }
 
@@ -174,7 +176,7 @@ impl ScalarFunction for LrFunction {
     fn call_in(&self, args: &[Value], cx: &dyn CallContext) -> Result<Value> {
         match self.other(args) {
             Some(f) => f.call_in(args, cx),
-            None => self.run(args, cx.temp_lobs()).map(|(v, _)| v),
+            None => self.run(args, cx.temp_lobs(), cx.spatial()).map(|(v, _)| v),
         }
     }
 
@@ -188,7 +190,7 @@ impl ScalarFunction for LrFunction {
     }
 
     fn call_warned(&self, args: &[Value], temp: Option<&dyn TempLobs>) -> Result<(Value, Option<SqlState>)> {
-        self.run(args, temp)
+        self.run(args, temp, None)
     }
 
     /// ST_DefaultMeasure raises a warning [§15.2.4 Description 4], as may
