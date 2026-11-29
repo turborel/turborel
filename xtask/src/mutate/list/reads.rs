@@ -7,7 +7,7 @@
 use super::{Mutation, Package};
 
 /// The mutations of the reads, in the order they run.
-pub const READS: [Mutation; 49] = [
+pub const READS: [Mutation; 48] = [
     Mutation {
         name: "zone-write-visible",
         package: Package::Core,
