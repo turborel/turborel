@@ -168,7 +168,7 @@ impl Span<'_> {
         } else {
             approximate_floor(wbc, operands)
         };
-        let Some(floor) = floor else { return out_of_range() };
+        let Some(floor) = floor else { return unrepresentable() };
         // Rounding keeps the bucket inside the range; see the module's doc.
         Ok(floor.min(wbc.saturating_sub(1)).max(0).saturating_add(1))
     }
@@ -267,6 +267,18 @@ fn out_of_range<T>() -> Result<T> {
         Code::Data,
         SqlState::NUMERIC_VALUE_OUT_OF_RANGE,
         "[ISO/IEC 9075-2:2023 §6.31 GR17d ii] the width bucket count plus 1 is past the type of the width bucket count",
+    )
+}
+
+/// [§6.31 GR17d iii, GR17e iii] The bucket inside the range past what the
+/// arithmetic holds, 22003. Exact operands whose digits at one scale are
+/// past 128 bits, or a DECFLOAT quotient outside the range of DECFLOAT,
+/// give no bucket.
+fn unrepresentable<T>() -> Result<T> {
+    fail_with(
+        Code::Data,
+        SqlState::NUMERIC_VALUE_OUT_OF_RANGE,
+        "[ISO/IEC 9075-2:2023 §6.31 GR17d iii, GR17e iii] the width bucket operands need more digits than the arithmetic holds",
     )
 }
 

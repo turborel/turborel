@@ -151,3 +151,16 @@ fn types_are_syntax_rule_21_6_31() {
     assert_eq!(f.parameter_type(1, &known), Some(ParameterType::Of(INTEGER)));
     assert_eq!(f.parameter_type(0, &[None, None, None, Some(INTEGER)]), None);
 }
+
+/// Verifies: [ISO/IEC 9075-2:2023 §6.31 GR17d iii] exact operands whose
+/// digits at one scale are past 128 bits give no bucket, 22003, and the
+/// message says the operands need more digits, not that WBC+1 is past the
+/// count's type. Regression test (R-TEST-7) of that failure given the
+/// reason of GR17d ii.
+#[test]
+fn operands_too_wide_to_compute_say_so_6_31() {
+    let f = bound(INTEGER);
+    let e = f.call(&[exact(1, 37), exact(0, 0), exact(100_000_000_000_000_000_000, 0), exact(4, 0)]).unwrap_err();
+    assert_eq!(e.state, Some(SqlState::NUMERIC_VALUE_OUT_OF_RANGE));
+    assert!(e.to_string().contains("need more digits") && !e.to_string().contains("count plus 1"), "{e}");
+}
