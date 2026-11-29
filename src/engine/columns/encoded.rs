@@ -53,7 +53,7 @@ pub(super) const ALP: u8 = 7;
 pub(super) const FSST: u8 = 8;
 /// The bytes of a field frame of reference, or runs, take.
 pub(super) const FRAMED: usize = 8;
-/// The most entries of a dictionary: as many as a code of 16 bits names.
+/// The most entries of a dictionary, as many as a code of 16 bits names.
 const MOST_ENTRIES: usize = 1 << 16;
 /// The bits of a code of the most entries.
 const MOST_CODE_BITS: u32 = 16;

@@ -10,8 +10,8 @@ use super::super::tests::records_of;
 use super::*;
 
 /// The lengths of the runs a test's chunk holds, in turn. They are of one
-/// row, of fewer rows than a line, of a line, of a row more, of two lines and
-/// about, and of several.
+/// row, of fewer rows than a line, of a line, of a row more, of two lines
+/// and about, and of several.
 const LENGTHS: [usize; 12] = [1, 2, 3, 7, 8, 9, 1, 15, 16, 17, 40, 1];
 
 /// The value of the `r`th run of a test's chunk, no two runs in a row of
@@ -56,8 +56,7 @@ fn ends_of(values: &[i64], (from, to): (usize, usize), base: usize) -> Vec<usize
 /// edge and at the chunk's, and of a last run of one row and of several
 /// lines. It holds by vectors kept from one reading to the next, which
 /// hold nothing of the reading before, and by vectors of the reading's
-/// own. Past
-/// the chunk's end nothing is read.
+/// own. Past the chunk's end nothing is read.
 #[test]
 fn runs_written_a_line_at_a_time_are_their_rows_values() {
     let values = held(3);
@@ -113,8 +112,9 @@ fn runs_that_are_not_the_positions_leave_the_rows_as_they_were() {
 /// Verifies: [DESIGN] RULES.md D1340, D360 the values at positions that
 /// ascend are those the positions hold, read along the runs or each by
 /// its own search, pushed after what the vector held. That holds of
-/// positions in one run and in runs apart, at a run's first row and its last, the chunk's
-/// first and last, by vectors kept from one reading to the next. A
+/// positions in one run and in runs apart, at a run's first row and its
+/// last, and at the chunk's first and last, by vectors kept from one
+/// reading to the next. A
 /// position past the chunk's end gives nothing and leaves the vector.
 ///
 /// The decision weighs the positions' reads alone, one for each bit of the

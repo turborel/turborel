@@ -14,15 +14,16 @@ use super::{Body, FRAMED, WORD, integer};
 use crate::kernels::Kernels;
 
 /// \[DESIGN\] (RULES.md D1287) The bytes of a field of an exact number of
-/// a type of more digits than 64 bits always hold: its units in 128 bits
+/// a type of more digits than 64 bits always hold, its units in 128 bits
 /// (`value/types/exact.rs`). No other type whose values are read as
 /// integers writes a field so wide, as approximate numbers and datetimes
 /// of no time zone take 8 bytes, so a field of this width read here is
 /// such a number's.
 const WIDE: usize = 16;
 
-/// \[DESIGN\] (RULES.md D1287) The units a field holds, as an integer: of
-/// 8 bytes, as they are; of 16, if 64 bits hold them. None of units past
+/// \[DESIGN\] (RULES.md D1287) The units a field holds, as an integer. A
+/// field of 8 bytes gives them as they are, and one of 16 if 64 bits hold
+/// them. None of units past
 /// 64 bits, which must not be cut to them, or of another width.
 fn narrowed(field: &[u8]) -> Option<i64> {
     match <[u8; WIDE]>::try_from(field) {

@@ -59,7 +59,7 @@ fn compare(column: usize, op: CompOp, value: Value) -> Conjunct {
     Conjunct::Condition(Condition { columns: vec![column], probe: Probe::Compare { op, value } })
 }
 
-/// The conditions tried: comparisons of each kind, a range, IN, NOT IN,
+/// The conditions tried, comparisons of each kind, a range, IN, NOT IN,
 /// an OR, a prefix of texts, IS NULL and a condition of two columns.
 fn conditions() -> Vec<Conjunct> {
     let range = Probe::Range { equal: Vec::new(), low: Box::new((CompOp::Ge, int(100))), high: Box::new((CompOp::Lt, int(160))) };
