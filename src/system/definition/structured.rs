@@ -1,13 +1,16 @@
 //! [ISO/IEC 9075-2:2023 §4.9.3, §4.9.4, §11.51, §11.52] The Definition
 //! Schema's tables of structured types, as ISO/IEC 9075-11:2006 draft
-//! §6.6, §6.23, §6.29 and §6.30 define them. ATTRIBUTES has one row for
-//! each attribute of each structured type, inherited ones first, in their
-//! order [§4.9.3.1]; DIRECT_SUPERTYPES one for each type of a direct
-//! supertype; METHOD_SPECIFICATIONS one for each method specification a
-//! type's definition holds, the observer and mutator of each attribute it
-//! defines first [§11.51 SR10g], then its own; and
-//! METHOD_SPECIFICATION_PARAMETERS one for each parameter of each, its
-//! unaugmented list, SELF not among them.
+//! §6.6, §6.23, §6.29 and §6.30 define them.
+//!
+//! * ATTRIBUTES has one row for each attribute of each structured type,
+//!   inherited ones first, in their order [§4.9.3.1].
+//! * DIRECT_SUPERTYPES has one for each type of a direct supertype.
+//! * METHOD_SPECIFICATIONS has one for each method specification a
+//!   structured or distinct type's definition holds. The observer and
+//!   mutator of each attribute it defines come first [§11.51 SR10g], then
+//!   its own.
+//! * METHOD_SPECIFICATION_PARAMETERS has one for each parameter of each,
+//!   of its unaugmented list, so SELF is not among them.
 //!
 //! Each row holds the columns of the data type descriptor it names, as a
 //! row of ELEMENT_TYPES does (`definition/descriptors.rs`). Of the object
@@ -21,7 +24,7 @@
 //! IS_DETERMINISTIC and its to-sql and from-sql routines are null [§6.30
 //! Description 10a], and no type of it is passed AS LOCATOR. CREATED and
 //! LAST_ALTERED are its creation and last-altered timestamps [§6.30
-//! Description 13, 14]: of an observer or mutator, those of its routine,
+//! Description 13, 14]. Those of an observer or mutator are its routine's,
 //! made with its attribute. CREATE METHOD makes a method's body a routine
 //! descriptor with timestamps of its own [ISO/IEC 9075-2:2023 §11.60 GR4,
 //! GR5], which ROUTINES shows, and alters no method specification.
@@ -72,7 +75,8 @@ pub(super) struct Spec<'a> {
     pub(super) kind: MethodKind,
     /// Whether it is an overriding method specification.
     pub(super) overriding: bool,
-    /// Its unaugmented parameters, each its name, if it has one, and type.
+    /// Its unaugmented parameters, each as its name, if it has one, and its
+    /// type.
     pub(super) parameters: Vec<(Option<&'a str>, DataType)>,
     /// Its result type.
     pub(super) returns: DataType,
@@ -81,13 +85,13 @@ pub(super) struct Spec<'a> {
     /// RETURNS NULL ON NULL INPUT.
     pub(super) null_call: bool,
     /// Its creation and last-altered timestamps [ISO/IEC 9075-2:2023
-    /// §4.9.7]: of an observer or mutator, those of its routine.
+    /// §4.9.7]. Those of an observer or mutator are its routine's.
     pub(super) stamps: Stamps,
 }
 
-/// [§11.51 SR10g] The method specifications of `s`: the observer and the
-/// mutator of each attribute it defines, which take no parameter and one,
-/// ATTR; then its own, each it holds once.
+/// [§11.51 SR10g] The method specifications of `host`. The observer and
+/// the mutator of each attribute it defines come first. They take no
+/// parameter and one, ATTR. Then come its own, each it holds once.
 pub(super) fn specs(host: MethodHost<'_>) -> Vec<Spec<'_>> {
     let named = |ident: &str| QualifiedName { auth: host.name().auth.clone(), ident: ident.to_owned() };
     let mut all = Vec::new();
@@ -126,10 +130,11 @@ pub(super) fn specs(host: MethodHost<'_>) -> Vec<Spec<'_>> {
 }
 
 /// The objects whose descriptors ELEMENT_TYPES, FIELDS and
-/// REFERENCED_TYPES show those subordinate to, of the structured types:
-/// each attribute's type, a user-defined reference type's representation
-/// type, and each method specification's result type and parameters'
-/// types, as `user_types::heads` gives them.
+/// REFERENCED_TYPES show those subordinate to, as `user_types::heads`
+/// gives them. For a structured type they are each attribute's type and a
+/// user-defined reference type's representation type. For a structured or
+/// distinct type they are each method specification's result type and
+/// parameters' types.
 pub(super) fn heads(seen: &Seen<'_>) -> Vec<(QualifiedName, &'static str, String, DataType)> {
     const UDT: &str = "USER-DEFINED TYPE";
     let mut heads = Vec::new();
@@ -149,7 +154,8 @@ pub(super) fn heads(seen: &Seen<'_>) -> Vec<(QualifiedName, &'static str, String
 }
 
 /// The DTD_IDENTIFIER of the result type of the method specification at
-/// `at` among its type's, from 0.
+/// `at` among its type's, counted from 0. It is `METHOD_DTD` then `at`
+/// plus 1.
 fn method_dtd(at: usize) -> String {
     format!("{METHOD_DTD}{}", at.saturating_add(1))
 }
@@ -170,10 +176,10 @@ fn attributes_columns() -> Vec<ColumnDesc> {
 }
 
 /// [§6.6 Description 1 to 6] Each attribute of each structured type, at
-/// its ordinal position, from 1; its default as written, TRUNCATED if
-/// longer than CHARACTER_DATA holds; whether a derived representation of
-/// its type's reference type names it; and its type's descriptor, of its
-/// collation.
+/// its ordinal position from 1. A row has its default as written, which is
+/// TRUNCATED if longer than CHARACTER_DATA holds. It has whether a derived
+/// representation of its type's reference type names it, and its type's
+/// descriptor, of its collation.
 fn attributes(seen: &Seen<'_>) -> Vec<Row> {
     let catalog = catalog_name(seen);
     let mut rows = Vec::new();
@@ -231,8 +237,8 @@ fn methods_columns() -> Vec<ColumnDesc> {
     described(columns).done()
 }
 
-/// Each user-defined type that may have method specifications: the
-/// structured types, then the distinct types.
+/// Each user-defined type that may have method specifications. The
+/// structured types come first, then the distinct types.
 fn hosts<'a>(seen: &'a Seen<'_>) -> Vec<MethodHost<'a>> {
     let catalog = &*seen.state.catalog;
     catalog
@@ -243,8 +249,8 @@ fn hosts<'a>(seen: &'a Seen<'_>) -> Vec<MethodHost<'a>> {
         .collect()
 }
 
-/// The heads of the method specifications of `host`: of each its result
-/// type, and of each parameter its type, as `heads` gives them.
+/// The heads of the method specifications of `host`, as `heads` gives
+/// them. They are each one's result type and each parameter's type.
 fn method_heads(host: MethodHost<'_>, heads: &mut Vec<(QualifiedName, &'static str, String, DataType)>) {
     for (at, m) in specs(host).into_iter().enumerate() {
         heads.push((host.name().clone(), "USER-DEFINED TYPE", method_dtd(at), m.returns));
@@ -255,9 +261,9 @@ fn method_heads(host: MethodHost<'_>, heads: &mut Vec<(QualifiedName, &'static s
 }
 
 /// [§6.30 Description 1 to 12] Each method specification of each
-/// structured or distinct type: static, overriding, a constructor's or not; of
-/// LANGUAGE SQL; its SQL-data access and null-call indications; and its
-/// result type's descriptor.
+/// structured or distinct type. A row tells whether it is static,
+/// overriding and a constructor. It is of LANGUAGE SQL. It has its SQL-data
+/// access and null-call indications, and its result type's descriptor.
 fn methods(seen: &Seen<'_>) -> Vec<Row> {
     let catalog = catalog_name(seen);
     let mut rows = Vec::new();
@@ -292,9 +298,9 @@ fn method_parameters_columns() -> Vec<ColumnDesc> {
     described(columns).done()
 }
 
-/// [§6.29 Description 1 to 9] Each parameter of each method specification,
-/// an input parameter at its ordinal position, from 1, of no RESULT, with
-/// its name, null if it has none, and its type's descriptor.
+/// [§6.29 Description 1 to 9] Each parameter of each method specification.
+/// Each is an input parameter at its ordinal position from 1, not RESULT.
+/// A row has its name, null if it has none, and its type's descriptor.
 fn method_parameters(seen: &Seen<'_>) -> Vec<Row> {
     let catalog = catalog_name(seen);
     let mut rows = Vec::new();

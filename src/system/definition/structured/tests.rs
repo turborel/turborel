@@ -20,7 +20,7 @@ fn s(ident: &str) -> QualifiedName {
     QualifiedName { auth: "S".to_owned(), ident: ident.to_owned() }
 }
 
-/// A routine of a type, its specific name `specific`.
+/// A routine `name` of a type, of the specific name `specific`.
 fn routine(name: &str, specific: &str) -> RoutineDesc {
     RoutineDesc { name: name.to_owned(), specific: specific.to_owned(), execute: Vec::new(), stamps: crate::catalog::Stamps::default() }
 }
@@ -79,15 +79,16 @@ fn structured(name: &str, reference: RefRepresentation) -> StructuredDesc {
     }
 }
 
-/// Schema S of tables PEOPLE, typed of PERSON, its BOSS of REF(PERSON)
-/// SCOPE PEOPLE, and STAFF, typed of EMPLOYEE, a subtable of PEOPLE;
-/// SELECT on PEOPLE and USAGE on PERSON granted to R. PERSON has
-/// attributes NAME and BOSS and methods GREETING and RENAMED, SELF AS
-/// RESULT, of a body; EMPLOYEE, final, not instantiable, of a derived
-/// representation, inherits them, adds PAY, overrides GREETING and has a
-/// static MAKE; POINT, of a user-defined representation, is ordered FULL
-/// BY MAP, has a transform group G, and a cast from INTEGER by MAKE_POINT,
-/// AS ASSIGNMENT.
+/// Schema S of tables PEOPLE and STAFF. PEOPLE is typed of PERSON, its
+/// BOSS of REF(PERSON) SCOPE PEOPLE. STAFF is typed of EMPLOYEE, a subtable
+/// of PEOPLE. SELECT on PEOPLE and USAGE on PERSON are granted to R.
+///
+/// PERSON has attributes NAME and BOSS and methods GREETING and RENAMED,
+/// SELF AS RESULT, of a body. EMPLOYEE, final, not instantiable, of a
+/// derived representation, inherits them, adds PAY, overrides GREETING and
+/// has a static MAKE. POINT, of a user-defined representation, is ordered
+/// FULL BY MAP. It has a transform group G, and a cast from INTEGER by
+/// MAKE_POINT, AS ASSIGNMENT.
 fn state() -> State {
     let db = Database::new();
     db.schema(
@@ -138,9 +139,9 @@ fn state() -> State {
 }
 
 /// The body of PERSON's method RENAMED, of type `person`, of a parameter
-/// N of type `name`: a routine like `maker`, made after it, of a method's
-/// own text, so its body binds as the Definition Schema's tables of usage
-/// bind it.
+/// N of type `name`. It is a routine like `maker`, made after it, of a
+/// method's own text, so its body binds as the Definition Schema's tables
+/// of usage bind it.
 fn renamed_body(maker: &SqlRoutineDesc, person: DataType, name: &DataType) -> SqlRoutineDesc {
     let mut body = maker.clone();
     (body.name, body.specific, body.created) = (s("RENAMED"), s("RENAMED_1"), maker.created.saturating_add(1));
@@ -179,7 +180,7 @@ fn picked(st: &State, name: &str, columns: &[&str], first: &str) -> Vec<String> 
     rows.filter(|r| first.is_empty() || r[0] == first).map(|r| r.join("|")).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D37, `SystemTable`: of structured types and
+/// Verifies: [DESIGN] RULES.md D37, `SystemTable`. Of structured types and
 /// typed tables too, each table of the Definition Schema gives rows of its
 /// columns' degree and types, none null in a NOT NULL column, and every
 /// view of the Information Schema binds.
@@ -193,11 +194,11 @@ fn every_table_keeps_the_contract_of_structured_types() {
 }
 
 /// Verifies: [ISO/IEC 9075-11:2006 draft §6.61 Description 2 to 10;
-/// ISO/IEC 9075-2:2023 §4.13] USER_DEFINED_TYPES shows each structured
+/// ISO/IEC 9075-2:2023 §4.9.5] USER_DEFINED_TYPES shows each structured
 /// type, instantiable and final or not, of the ordering the catalog holds
-/// or NONE, and its reference type's representation, of a user-defined
-/// one REF_DTD_IDENTIFIER and its type's descriptor. MC/DC of the
-/// ordering: one held, of a routine or not, and none.
+/// or NONE, and its reference type's representation. A user-defined one
+/// has REF_DTD_IDENTIFIER and its type's descriptor. MC/DC of the
+/// ordering covers one held, of a routine or not, and none.
 #[test]
 fn structured_types_are_described() {
     let columns = [
@@ -227,8 +228,9 @@ fn structured_types_are_described() {
 
 /// Verifies: [ISO/IEC 9075-11:2006 draft §6.6 Description 1 to 6] ATTRIBUTES
 /// shows a subtype's attributes, inherited first, at their ordinal
-/// positions; a default as written; whether a derived representation names
-/// one; and a reference type's referenced type and scope.
+/// positions. It shows a default as written, whether a derived
+/// representation names one, and a reference type's referenced type and
+/// scope.
 #[test]
 fn attributes_are_described() {
     let columns = [
@@ -255,8 +257,8 @@ fn attributes_are_described() {
 /// Verifies: [ISO/IEC 9075-11:2006 draft §6.29, §6.30; ISO/IEC 9075-2:2023
 /// §11.51 SR10g] METHOD_SPECIFICATIONS shows the observer and mutator of
 /// each attribute a type defines, then its own specifications, static,
-/// overriding or neither, of LANGUAGE SQL and so of no IS_DETERMINISTIC;
-/// METHOD_SPECIFICATION_PARAMETERS each one's unaugmented parameters.
+/// overriding or neither, of LANGUAGE SQL and so of no IS_DETERMINISTIC.
+/// METHOD_SPECIFICATION_PARAMETERS shows each one's unaugmented parameters.
 #[test]
 fn method_specifications_are_described() {
     let columns = [
@@ -293,8 +295,8 @@ fn method_specifications_are_described() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.51 GR4, GR5, §12.3] UDT_PRIVILEGES
 /// shows TYPE USAGE and UNDER on each structured type, the owner's of
-/// "_SYSTEM", grantable, and each granted; TRANSFORMS each function of a
-/// transform group the catalog holds [§11.67].
+/// "_SYSTEM", grantable, and each granted. TRANSFORMS shows each function
+/// of a transform group the catalog holds [§11.67].
 #[test]
 fn type_privileges_and_transforms_are_described() {
     let columns = ["GRANTOR", "GRANTEE", "UDT_NAME", "PRIVILEGE_TYPE", "IS_GRANTABLE"];
@@ -311,7 +313,7 @@ fn type_privileges_and_transforms_are_described() {
 /// observer and mutator an INSTANCE METHOD of its type, the constructor
 /// function a FUNCTION of none, an SQL-invoked method's body of its kind
 /// and type, and a cast function's cast, AS ASSIGNMENT. MC/DC of
-/// IS_USER_DEFINED_CAST: a function of a cast, a function of none.
+/// IS_USER_DEFINED_CAST covers a function of a cast and one of none.
 #[test]
 fn routines_of_structured_types_are_described() {
     let columns = [
@@ -352,8 +354,8 @@ fn routines_of_structured_types_are_described() {
 
 /// Verifies: [ISO/IEC 9075-11:2006 draft §6.20, §6.22, §6.50 Description
 /// 3, 5, 6, 8] TABLES shows a typed table's self-referencing column, how
-/// its values are made and its type; COLUMNS which column is
-/// self-referencing; DIRECT_SUPERTABLES a subtable's direct supertable.
+/// its values are made and its type. COLUMNS shows which column is
+/// self-referencing, and DIRECT_SUPERTABLES a subtable's direct supertable.
 #[test]
 fn typed_tables_are_described() {
     let st = state();
@@ -371,7 +373,7 @@ fn typed_tables_are_described() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.3 GR7, §12.2 GR6] TABLE_METHOD_PRIVILEGES
-/// shows, of each SELECT on a typed table, one on each method of its type
+/// shows, for each SELECT on a typed table, one on each method of its type
 /// and its supertypes, of the same grantor, grantee and grantability.
 #[test]
 fn table_method_privileges_are_described() {
@@ -384,9 +386,9 @@ fn table_method_privileges_are_described() {
 }
 
 /// Verifies: [ISO/IEC 9075-11:2006 draft §6.32 Description 1, 2]
-/// REFERENCED_TYPES shows the referenced type of each reference type: of a
-/// column's, of an attribute's, of a method specification's result type
-/// and of a routine's parameter's.
+/// REFERENCED_TYPES shows the referenced type of each reference type. That
+/// is a column's, an attribute's, a method specification's result type's
+/// and a routine's parameter's.
 #[test]
 fn referenced_types_are_described() {
     let columns = ["OBJECT_NAME", "OBJECT_TYPE", "REFERENCE_TYPE_IDENTIFIER", "DTD_IDENTIFIER", "DATA_TYPE", "USER_DEFINED_TYPE_NAME"];

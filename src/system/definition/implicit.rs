@@ -1,10 +1,10 @@
 //! [ISO/IEC 9075-2:2023 §11.51 GR2, GR3, §11.52 GR5, GR6] The routines a
 //! user-defined type's definition makes, as ROUTINES, PARAMETERS and
-//! ROUTINE_PRIVILEGES show them (`definition/routines.rs`). Of a distinct
-//! type, its two functions FNUDT and FNSDT [§11.51 GR2b]. Of a structured
-//! type, the observer and mutator of each attribute it defines, SQL-invoked
-//! methods [§11.52 GR5, GR6], and its constructor function if it is
-//! instantiable [§11.51 GR3c].
+//! ROUTINE_PRIVILEGES show them (`definition/routines.rs`). A distinct
+//! type makes its two functions FNUDT and FNSDT [§11.51 GR2b]. A structured
+//! type makes the observer and mutator of each attribute it defines, which
+//! are SQL-invoked methods [§11.52 GR5, GR6], and its constructor function
+//! if it is instantiable [§11.51 GR3c].
 //!
 //! Each has the characteristics its implicit `<SQL-invoked routine>` gives
 //! it or leaves implicit [§11.60 SR]. FNUDT and FNSDT are DETERMINISTIC
@@ -55,22 +55,22 @@ pub(super) struct Implicit<'a> {
     pub(super) cast: Option<bool>,
     /// The type's schema, whose owner holds EXECUTE on it.
     pub(super) schema: &'a str,
-    /// EXECUTE on it: each grant.
+    /// Each grant of EXECUTE on it.
     pub(super) execute: &'a [UsageDesc],
-    /// Its creation and last-altered timestamps: those of the statement
-    /// that defined the type, or of its attribute [ISO/IEC 9075-2:2023
-    /// §11.60 GR5].
+    /// Its creation and last-altered timestamps. They are those of the
+    /// statement that defined the type, or of its attribute [ISO/IEC
+    /// 9075-2:2023 §11.60 GR5].
     pub(super) stamps: Stamps,
 }
 
 /// The ROUTINE_TYPE of a method of kind `kind` [ISO/IEC 9075-11:2006 draft
-/// §6.40 Description 5]: INSTANCE, STATIC or CONSTRUCTOR METHOD.
+/// §6.40 Description 5]. It is INSTANCE, STATIC or CONSTRUCTOR METHOD.
 pub(super) fn method_type(kind: MethodKind) -> String {
     format!("{} METHOD", kind.name())
 }
 
-/// Every routine the types' definitions make: each distinct type's two
-/// functions, then each structured type's.
+/// Every routine the types' definitions make. Each distinct type's two
+/// functions come first, then each structured type's.
 pub(super) fn implicit<'a>(seen: &'a Seen<'_>) -> Vec<Implicit<'a>> {
     let mut all = Vec::new();
     for t in seen.state.catalog.user_types() {
@@ -98,8 +98,8 @@ pub(super) fn implicit<'a>(seen: &'a Seen<'_>) -> Vec<Implicit<'a>> {
     all
 }
 
-/// The routines of the structured type `s`: the observer and mutator of
-/// each attribute it defines, then its constructor function.
+/// The routines of the structured type `s`. They are the observer and
+/// mutator of each attribute it defines, then its constructor function.
 fn structured<'a>(s: &'a StructuredDesc, all: &mut Vec<Implicit<'a>>) {
     let named = |ident: &str| QualifiedName { auth: s.name.auth.clone(), ident: ident.to_owned() };
     let method = |r: &'a crate::catalog::RoutineDesc, parameters, result| Implicit {
