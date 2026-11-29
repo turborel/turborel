@@ -25,7 +25,8 @@ pub(super) const STATE_BYTES: usize = 96;
 pub(super) const THREAD_BYTES: usize = 48;
 
 /// \[DESIGN\] The rows of a table whose states a dense array holds. That
-/// is 16 MiB of each set and table at most.
+/// is 16 MiB of each set and table at most, charged to the search's work
+/// area as the array grows.
 const DENSE_ROWS: u64 = 1 << 22;
 
 /// \[DESIGN\] The tables whose states dense arrays hold.
@@ -38,6 +39,9 @@ const ABSENT: u32 = u32::MAX;
 #[derive(Default)]
 struct Dense {
     by_set: Vec<Vec<Vec<u32>>>,
+    /// The bytes the arrays have grown by since the search last counted
+    /// them.
+    grown: usize,
 }
 
 impl Dense {
@@ -48,17 +52,22 @@ impl Dense {
             return None;
         }
         let (s, t, r) = (index(set), index(vertex.table), usize::try_from(vertex.row).ok()?);
+        let mut grown = 0_usize;
         if self.by_set.len() <= s {
+            grown = grown.saturating_add(s.saturating_add(1).saturating_sub(self.by_set.len()).saturating_mul(size_of::<Vec<Vec<u32>>>()));
             self.by_set.resize_with(s.saturating_add(1), Vec::new);
         }
         let tables = self.by_set.get_mut(s)?;
         if tables.len() <= t {
+            grown = grown.saturating_add(t.saturating_add(1).saturating_sub(tables.len()).saturating_mul(size_of::<Vec<u32>>()));
             tables.resize_with(t.saturating_add(1), Vec::new);
         }
         let rows = tables.get_mut(t)?;
         if rows.len() <= r {
+            grown = grown.saturating_add(r.saturating_add(1).saturating_sub(rows.len()).saturating_mul(size_of::<u32>()));
             rows.resize(r.saturating_add(1), ABSENT);
         }
+        self.grown = self.grown.saturating_add(grown);
         rows.get_mut(r)
     }
 }
@@ -163,9 +172,12 @@ impl States {
         (fresh, true)
     }
 
-    /// The bytes state `node` is counted as.
-    pub(super) fn bytes(&self, node: u32) -> usize {
-        STATE_BYTES.saturating_add(self.threads(node).len().saturating_mul(THREAD_BYTES))
+    /// The bytes new state `node` is counted as. They are its own, and what
+    /// the dense arrays grew by to hold it, so the arrays are charged to
+    /// the search's work area as its states are.
+    pub(super) fn bytes(&mut self, node: u32) -> usize {
+        let grown = self.dense.as_mut().map_or(0, |d| std::mem::take(&mut d.grown));
+        STATE_BYTES.saturating_add(self.threads(node).len().saturating_mul(THREAD_BYTES)).saturating_add(grown)
     }
 
     /// The vertex of state `node`.
@@ -229,3 +241,6 @@ pub(super) fn walk_to(parents: &[(Option<u32>, Letter)], at: u32, notes: &Notes)
     letters.reverse();
     PathBinding::of(&letters, notes)
 }
+
+#[cfg(test)]
+mod tests;
