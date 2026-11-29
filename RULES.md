@@ -386,8 +386,8 @@ as the core of its verification approach (§8).
 | D378 | An operator is counted by a wrapper only an analyzed plan holds, a batch at a time and once a thread, timed by the database's clock |
 | D379 | A top-N reads its other columns late and tells the scan the bound of its first key, so groups past it are not read |
 | D380 | A whole sort gives batches, writes integer keys by a kernel, looks for a cancel as it gives rows, and spills its runs run in parallel |
-| D381 | A column keeps its most common values and a histogram of the rest, read with the changes since its pass; an index estimates a range by its share of the tree |
-| D382 | A table keeps a sample of its rows, which estimates a conjunction that goes together or that no synopsis answers; other conjuncts combine by exponential backoff |
+| D381 | A column keeps its most common values and a histogram of the rest, read with the changes since its pass, and an index estimates a range by its share of the tree |
+| D382 | A table keeps a sample of its rows, which estimates a conjunction that goes together or that no synopsis answers, and other conjuncts combine by exponential backoff |
 | D383 | An index's distinct keys are its columns' joint distinct values, and a column alone in a key takes its index's count |
 | D384 | Two relations joined on several columns, or on a key or a referential constraint, are estimated by the joint distinct values of the columns as a pair |
 | D385 | Each estimate has an upper bound from the most rows of one value and keys, and is never above it |
@@ -397,7 +397,7 @@ as the core of its verification approach (§8).
 | D390 | A `?` in the rows of an INSERT takes its object column's type |
 | D391 | A `?` whose value its cast cuts warns 01004 |
 | D392 | A character large object a client writes is checked as each Append comes |
-| D393 | A reply value the client cannot take fails its request alone, the rest of its replies read past; a malformed frame loses the connection |
+| D393 | A reply value the client cannot take fails its request alone, the rest of its replies read past, and a malformed frame loses the connection |
 | D394 | Terminate waits at most its limit on a stream that bounds itself, a program's own too, and reads past a Notice to its Error |
 | D396 | A column's declared type is told in a Description's and a Prepared's tail, with `declared-types`, and values are written as ever |
 | D397 | Status CATALOG is never empty, as CATALOG.NAME takes no null |
@@ -405,8 +405,8 @@ as the core of its verification approach (§8).
 | D399 | SET NOT NULL adds a named NOT NULL constraint, checked of the rows every snapshot sees under the table's lock |
 | D400 | DROP NOT NULL drops the column's own NOT NULL constraints, cascading, and leaves a domain's |
 | D401 | SET DATA TYPE widens only, copies the rows to a new storage generation and makes the indexes again |
-| D402 | A table is renamed into a new generation, refused while a text names it; its trigger's ON clause and generator follow |
-| D403 | A B-tree index not a constraint's holds keys with a null |
+| D402 | A table is renamed into a new generation, refused while a text names it, and its trigger's ON clause and generator follow |
+| D403 | A B-tree index that is not unique holds keys with a null |
 | D404 | Columns of two tables equal to one value are equated for a join |
 | D405 | A statement planned asks the system nothing |
 | D406 | A procedure's body is kept between CALLs |
@@ -425,11 +425,11 @@ as the core of its verification approach (§8).
 | D421 | A row's constraint that cannot be deferred is checked as the statement's end gathers its checks |
 | D422 | A kept UPDATE or DELETE learns its object rows' plan with slots as a query does |
 | D440 | A commit is one store in a status table, and its versions are stamped after its locks are released |
-| D441 | A commit releases its locks before its sync; snapshots read at the durable timestamp, and replies wait for what they rest on |
+| D441 | A commit releases its locks before its sync, snapshots read at the durable timestamp, and replies wait for what they rest on |
 | D442 | Row waits queue on the writer's own end in order, and shared table locks are held in stripes |
 | D443 | An update shares the index entries of the version it replaced where it keeps every column the key reads |
 | D444 | A validated transaction's images are decoded only when a reader's conditions are checked against them |
-| D445 | One transaction's end collects a table at a time; the others pass it over |
+| D445 | One transaction's end collects a table at a time, and the others pass it over |
 | D446 | A row's write starts from the leaf its read of the newest version found |
 | D447 | A unique constraint added in a transaction fills its index with every version |
 | D448 | SERIALIZABLE certifies by column, and skips the check when no one read |
@@ -441,7 +441,7 @@ as the core of its verification approach (§8).
 | D454 | A READ COMMITTED write waits for a row in demand as long as it takes, and a procedure's statement reads at a snapshot of its own |
 | D455 | A row a transaction wrote is no read of another's change at its validation |
 | D456 | A row waited for is claimed for the first in its line |
-| D460 | Every hash is xxHash's XXH3 or XXH64, ported bit for bit, its loops vectorized in `turborel-simd`; XXH3-64 is the default checksum |
+| D460 | Every hash is xxHash's XXH3 or XXH64, ported bit for bit, its loops vectorized in `turborel-simd`, and XXH3-64 is the default checksum |
 | D470 | A transaction's log records are held until its commit and written with its commit record in one write |
 | D471 | A side file holds each page written back whole as one block, read back unchecked, checked where a crash leaves it |
 | D472 | A page written back again is written over its side-file block with no lock held |
@@ -455,13 +455,13 @@ as the core of its verification approach (§8).
 | D500 | B-link nodes keep a prefix, key heads and hints, and index entries carry a hint to their row's table leaf |
 | D501 | An index fetch checks a row's key in place, and a search decodes a key once for its entries |
 | D502 | Each frame keeps a version word, and descents read inner nodes from per-thread copies it validates |
-| D503 | A writer owns a node through its frame; keys in order go to the rightmost leaf with no descent; a leaf writers wait for splits early |
+| D503 | A writer owns a node through its frame, keys in order go to the rightmost leaf with no descent, and a leaf writers wait for splits early |
 | D510 | A frozen group keeps shadow bits of the rows the tree may have entries for, and a column store table keeps zones of its tree's rows |
 | D511 | A frozen group keeps column imprints of 64 rows, and a scan judges its conjuncts narrowest first |
 | D512 | A chunk's dictionary of texts keeps its entries in order, and a scan judges a condition of it by codes |
 | D520 | CONNECTIONS shows what each session runs and waits on, and the role MONITOR sees every session |
 | D521 | Statements are tallied by normalized text and user, each session in its own tallies |
-| D522 | Tables show their rows, bytes, last change and compaction; indexes their searches, counted in stripes |
+| D522 | Tables show their rows, bytes, last change and compaction, and indexes their searches, counted in stripes |
 | D525 | A frozen group keeps column sketches of the texts COLUMNSTORE.SKETCH names, and a scan keeps or leaves a row by its code |
 | D530 | The rows of an INSERT and of a bulk copy go in together, a batch at a time, one log record each |
 | D531 | Rows inserted together are read where their statement holds them, and each batch takes one undo entry an index |
@@ -471,7 +471,7 @@ as the core of its verification approach (§8).
 | D551 | A streamed grouping makes one group at a time and keeps no set function's state between two asks for rows |
 | D552 | A FETCH FIRST's row goal passes through filters, projections, joins that keep their left order, UNION ALL and streamed groupings to an ordered read |
 | D560 | Window functions run over batches, partitions and peers found by a kernel over the sort's keys, giving way to the rows' form for errors and the work area |
-| D570 | Each kernel has a body for every vector set, chosen once by the set detected; the column store decodes and judges on the registered set |
+| D570 | Each kernel has a body for every vector set, chosen once by the set detected, and the column store decodes and judges on the registered set |
 | D571 | A vector distance is summed by the registered kernels in 16 lanes, the portable order, no fused multiply |
 | D572 | CRC-32/ISCSI checksums by the kernels' CRC-32C, the processor's instruction where it has one |
 | D573 | A grouping's keys hash by XXH3-64 of the database's seed, a word as 8 bytes, a text trimmed, columns joined as 16 bytes, on the kernels |
@@ -480,10 +480,10 @@ as the core of its verification approach (§8).
 | D582 | PLANNER.RANGE_JOINS turns range joins on and off |
 | D590 | A checkpoint captures its pages copy on write, writers held only while it notes them |
 | D591 | A page read or written shares no lock or counter with every other I/O of its file |
-| D600 | A hash join's runtime filter goes down both operands of an inner hash join below it by their keys, and below index scans, index and merge joins and groupings of COUNT, MIN and MAX; a build of few keys is judged as a set and told the scan as spans |
+| D600 | A hash join's runtime filter goes down both operands of an inner hash join below it by their keys, and below index scans, index and merge joins and groupings of COUNT, MIN and MAX, and a build of few keys is judged as a set and told the scan as spans |
 | D601 | A hash join of one key of whole numbers dense in their span finds a probe's rows at its key's place, and its runtime filter is a bitmap of the span |
 | D610 | A kept plan is shared and never filled, its slots read where they are, and statements prepared alike share what they keep |
-| D613 | A kept statement or body plans nothing again in a steady state: its instant is a slot, its probes take slot arithmetic, and a plan of index probes is learned again only once a probe outgrows it |
+| D613 | A kept statement or body plans nothing again in a steady state, its instant a slot, its probes taking slot arithmetic, and a plan of index probes learned again only once a probe outgrows it |
 | D620 | EXPLAIN ANALYZE shows what an operator spilled, by notes a pull makes the thread's and a spill area takes as it is made |
 | D621 | EXPLAIN ANALYZE shows an operator's batches and mean rows, and of an index read its entries, leaf pages, fetches and rechecks |
 | D622 | EXPLAIN ANALYZE runs INSERT, UPDATE, DELETE and MERGE in the session's transaction and counts the plan of the rows they read |
@@ -496,7 +496,7 @@ as the core of its verification approach (§8).
 | D683 | Work grants share half of what the buffer pools leave of the budget |
 | D695 | Exact numbers hold 38 digits, and BIGINT, counts and a column of 18 or fewer keep 64 bits |
 | D696 | The precision of an exact sum, difference or product is the digits its operands' types give, up to 38 |
-| D697 | A quotient keeps integer room: scale max(6, s1 + p2 + 1), by long division of 128-bit units |
+| D697 | A quotient keeps integer room, scale max(6, s1 + p2 + 1), by long division of 128-bit units |
 | D698 | A column of more than 18 digits is kept in 128 bits by both stores and their keys, and read as values |
 | D699 | A batch computes exact numbers in 64 bits, and a batch with a result past 18 digits by rows in 128 |
 | D740 | Commits waiting for a sync form a group whose leader syncs once for all, marks them durable in one pass and wakes each alone |
@@ -536,15 +536,14 @@ as the core of its verification approach (§8).
 | D782 | What every transaction writes is alone on its cache lines, apart from what others read |
 | D783 | A transaction that changed nothing in a table takes nothing its store's transactions share as it begins or commits there |
 | D784 | A table's open transactions are kept in shards, by id, each alone on its cache lines |
-| D805 | A pool finds its files with no lock and no reference count moved |
-| D795 | A transaction's end writes the shared collection state only when it changes, and what every transaction reads never shares a line with what every one writes |
+| D795 | A transaction's end writes the shared collection state only when it changes, what every transaction reads never shares a line with what every one writes, and the checkpoint's gate is striped by thread |
 | D796 | A log appender whose block is written before those ahead of it files it, and whoever publishes up to it publishes every filed block that follows and wakes their appenders at once |
-| D815 | A fast client's request takes nothing every worker shares: the permit kept while none waits, the stage and the user read with no lock |
+| D815 | A fast client's request takes nothing every worker shares, the permit kept while none waits, the stage and the user read with no lock |
 | D792 | A SELECT ... INTO of a kept program keeps the plan of the change its delta table reads |
 | D793 | A kept SELECT ... INTO keeps its query over a delta table, a kept INSERT its query's plan, and a kept write probes by an array's element |
 | D810 | A checkpoint tells how long it took, how long writers waited for it, and the pages it wrote |
 | D811 | A commit closes its side file and writes its file in runs of granules |
-| D812 | Withdrawn: a checkpoint's commits are not spread, as spreading them cost throughput |
+| D812 | A checkpoint's commits are made at once, not spread over the time between checkpoints |
 | D813 | A pool's test reading a page fails first if a frame is left latched exclusively |
 | D814 | A leaf a delete leaves sparse merges into its right neighbour when the two fit in three quarters of a page |
 | D822 | An update's log record writes the columns it changed in place, and a scan's batch has room for its rows before it gathers them |
@@ -655,10 +654,10 @@ as the core of its verification approach (§8).
 | D1004 | A program knows the routine or trigger it is the body of |
 | D1005 | A debugger's link hangs on its target's Stop, looked at by one flag |
 | D1006 | A debugged session runs its procedures interpreted |
-| D1007 | Breakpoints are by line of a routine's text; steps by the depth of the frame |
+| D1007 | Breakpoints are by line of a routine's text, and steps by the depth of the frame |
 | D1008 | A debugger sees into, and pauses in, only what its user may debug |
 | D1009 | A breakpoint's condition is evaluated by the debugger's session over the paused frame's values |
-| D1010 | Detaching, dropping the debugger and the target's end let the target go on; a cancel ends the pause |
+| D1010 | Detaching, dropping the debugger and the target's end let the target go on, and a cancel ends the pause |
 | D1011 | A pause ends by itself after DEBUGGER.PAUSE_TIMEOUT_MS, a database setting |
 | D1012 | The stack is one thread's, and a function run on another thread is not debugged |
 | D1013 | A debugger's request its target's state refuses fails with SQLSTATE TBD01 |
@@ -708,13 +707,13 @@ as the core of its verification approach (§8).
 | D1087 | A probe of a join table past a thread's share of the cache is screened by its key's Bloom filter, and a semi join of many held keys filters its right |
 | D1089 | A statement's planning reads each table's statistics, rows and index keys once, and every step of it reads them so |
 | D1090 | A group's header is held by its entry of the directory and read with no lock of the cache, whose bound is a share of the memory budget |
-| D1091 | A frozen row read by its id reads the one chunk of each column asked for, and is priced as measured |
+| D1091 | A frozen row read by its id reads the one chunk of each column asked for |
 | D1092 | A table opened gathers its first statistics on the thread of the plan that asks, and a sampled pass costs its sample |
 | D1093 | A table's statistics are saved with its pages at each checkpoint, sealed as its rows are, and are a table opened's from the first |
 | D1094 | A chunk whose page passed through no encoding is read in the pool by each run, and is not copied out of it |
 | D1097 | A fetch of a frozen row is priced by the number of columns it reads |
 | D1098 | A join hashes a vector of integers of scale 0 by a loop with no branch, the kernels' hash of words, as their buckets hash |
-| D1099 | A join keeps a vector of texts as codes of a dictionary: a built operand's parts of one, and a built operand's texts of no more rows than a batch |
+| D1099 | A join keeps a vector of texts as codes of a dictionary, a built operand's parts of one, and a built operand's texts of no more rows than a batch |
 | D1100 | A group's shadow bits are trusted only once the entries the tree held as it was published are marked |
 | D1110 | A grouping run in parallel merges each morsel's groups a column at a time, into tables made with room |
 | D1111 | A HAVING condition judged by its grouping's part is judged of a group before the group takes a row |
@@ -29005,6 +29004,30 @@ over rows of one code in one group and in two, a code met again after
 another bettered it and a null row, to an accumulator of each group's
 strings in order.
 
+#### D1351. An exact number of scale 0 is hashed as it is, and units within 64 bits are normalized in 64 bits
+
+A key's hash is of its value as grouping compares it, so an exact
+number is hashed by its normalized form, its units with no trailing zero
+below the point, and 5, 5.0 and 5.00 hash alike (D356). The form was
+made by `Decimal::normalized` over 128-bit units for every key. Its loop
+tests the scale before it divides, but the remainder by ten has no side
+effect and may be computed first, and over 128 bits it is a call. So a
+grouping by an integer or by a NUMERIC of scale 0 paid a 128-bit
+division a group where it hashes the groups of a morsel's table for
+their partitions.
+
+- A number of scale 0 is normalized already and is hashed as it is.
+- Units within 64 bits lose their trailing zeros in 64-bit arithmetic,
+  where a division by ten is a multiplication.
+- Units past 64 bits are normalized by `Decimal::normalized` as before.
+
+The hash of every value is the one it had, so values of any scale, of
+an expression or of a column, in a vector of integers or of values,
+hash alike as they compare, and the partitions a key goes to are those
+it went to. The unit test holds the hash of a corpus of units and
+scales, the edges of 64 bits among them, to the one `Decimal::normalized`
+gives.
+
 #### D1357. A chunk is read by the run that opens it under the one pin and parse that open it
 
 D352 keeps the chunks a scan opens for the runs after, and D1094 keeps
@@ -29591,8 +29614,10 @@ It starts its own once its timer runs out, or joins at once one its
 primary started. A later view needs a quorum, which shares a member with
 the quorum that echoed the beat, and that member takes part only a view
 timeout after it heard the beat, which came after the beat was sent. The
-lease is at most half the view timeout, so it lapses first even if the
-primary's clock runs at half the backups' rate. A backup cut off alone
+lease is at most half the view timeout, which leaves a margin for clock
+drift between members, and `replication/src/vr` refuses options with a
+longer one. The lease so lapses first even if the primary's clock runs
+at half the backups' rate. A backup cut off alone
 from its primary therefore does not move the others while they hear the
 primary, which still has a quorum.
 
