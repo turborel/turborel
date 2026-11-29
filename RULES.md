@@ -9778,7 +9778,9 @@ and no pair that cannot join. Of a hypergraph, where a conjunct reads
 more than two relations or an outer join's predicate does, it is DPhyp,
 after Moerkotte and Neumann, "Dynamic Programming Strikes Back", 2008,
 whose neighbourhood takes a hyperedge's least relation as its
-representative (`enumerate/dphyp.rs`). Both are one algorithm here, run
+representative (`enumerate/dphyp.rs`).
+
+Both are one algorithm here, run
 on the graph the chain gives, and EXPLAIN names the one that ran (D306).
 Sets are bit sets of 128 relations, so a larger chain, or one of fewer
 than three relations, is left to the greedy left-deep order of
@@ -9795,7 +9797,9 @@ is the LEFT join of its operands swapped. A filter conjunct goes into a
 LEFT join's preserved operand only, since the optimizer has already
 moved the rest where they may go (`optimizer/outer.rs`). A conjunct that
 would have to stay over an outer join leaves the chain to the greedy
-order. Which joins of two sets keep the result is decided by the
+order.
+
+Which joins of two sets keep the result is decided by the
 conflict detector CD-C of Moerkotte, Fender and Eich, "On the Correct
 and Complete Enumeration of the Core Search Space", 2013
 (`enumerate/conflicts.rs`). Of each pair of operators where
@@ -9807,21 +9811,24 @@ valid order is searched and no invalid one. An entry the tables give
 only if a predicate rejects nulls is taken only if both predicates
 reject nulls on every table they read. That condition implies each
 footnote's, so a conflict wrongly assumed narrows the search and never
-admits a wrong plan. Semi and antijoins are not operators of the
-logical plan yet, as subqueries stay conditions until unnesting makes
-them joins, and the tables gain their rows when it does.
+admits a wrong plan. Semi joins and antijoins are join kinds of their
+own, reordered under the same conflict rules (D540).
 
 #### D302. Join rows are estimated from distinct values, by classes of equalities, at least one row
 
 A relation's rows are the planner's estimate of it (D370), from the
-statistics of the table, a plug-in engine's among them (D278). An equality of a column of two relations keeps one pair in
+statistics of the table, a plug-in engine's among them (D278).
+
+An equality of a column of two relations keeps one pair in
 as many as the more distinct column has values, as Selinger et al.,
 "Access Path Selection in a Relational Database Management System",
 1979, §4 has it. Equalities chained through one value form a class, by
 union of their columns (`cardinality/joins.rs`). A set of relations
 keeps one row in as many as each member column in it but the least
 distinct has values, so an equality that others imply is not counted
-again, and every way of joining a set gives it the same rows. Other
+again, and every way of joining a set gives it the same rows.
+
+Other
 conjuncts keep their default fractions, independent as a table's
 filters are. A LEFT join gives at least its left's rows and a FULL join
 at least each operand's. Every join gives at least one row if its
@@ -9835,11 +9842,10 @@ that holds for both.
 A relation's read is estimated the same way. An index counts the entries
 a probe selects up to a limit (`index/blink.rs`). Past the limit the
 planner falls back to the table's statistics, and the estimate is never
-fewer than the count already made (`BTreeMethod::MOST_COUNTED`). A guess that
-treats an index's first columns as independent can be a hundred times
-too few where they go together, as a warehouse and a district do. Then a
-shorter key prefix would win over a longer index prefix that matches the
-query better.
+fewer than the count already made (`BTreeMethod::MOST_COUNTED`). A
+guess that takes an index's first columns as independent can be far too
+few where their values go together. Then a shorter key prefix would win
+over a longer index prefix that matches the query better.
 
 #### D303. Each join's method is chosen with its order, and a merge join is one of them
 
@@ -9849,15 +9855,18 @@ of order and method together. A hash join reads both operands and
 hashes each row once (`HASH_ROW`), building the operand of fewer
 estimated rows (`enumerate/realize.rs`). An index nested-loop join of an
 inner or LEFT join probes, for each left row, an index of the right
-operand's table where the right operand is one relation (D35). A merge
-join is offered of an inner or LEFT join on an equality whose columns
+operand's table where the right operand is one relation (D35).
+
+A merge join is offered of an inner or LEFT join on an equality whose columns
 are exact numbers or dates, whose order is the order their equality
 compares by, and only where one operand already has a plan in the key's
 order, from an index or a table kept in order, as an interesting order
 pays (D309). Where both operands would be sorted the hash join is taken.
 A nested loop pairs every row where no equality joins the sets. Each
 join adds the rows it gives to the cost, as Cout does, and a merge join
-the pairs its key matches beyond them (D1232). The merge join
+the pairs its key matches beyond them (D1232).
+
+The merge join
 (`exec/join/merge.rs`) pairs each left row with the run of right rows of
 its key. The run is read once and held while left rows of that key come,
 in memory until it outgrows the work area and then in a run of the spill
@@ -9877,6 +9886,7 @@ IKKBZ over a spanning tree of the most selective edges, after Ibaraki
 and Kameda, "On the Optimal Nesting Order for Computing N-Relational
 Joins", 1984, and Krishnamurthy, Boral and Zaniolo, "Optimization of
 Nonrecursive Queries", 1986, and plans by DP each run of that order.
+
 Larger graphs, and hypergraphs past the budget, are planned by GOO-DP
 (`enumerate/goo.rs`). Greedy operator ordering, after Fegaras, "A New
 Heuristic for Optimizing Large Queries", 1998, joins the pair of least
@@ -9916,22 +9926,24 @@ by more than the gain to reorder it. The plan's columns are restored to
 the FROM clause's order by a projection over it, so nothing above the
 chain sees the order.
 
-#### D308. A join-order workload runs on a generated IMDB-shaped database
+#### D308. A join-order workload runs on a generated database of skewed and correlated data
 
 The joins benchmark runs a join-order workload of the project's own, 100
-queries (`bench/joins/workload.sql`) over a database made from a fixed
-seed in the shape of the public IMDB data (`bench/joins/imdb.rs`). It is
-planned alone and planned and run, under each enumeration. Each query is
-a star or a chain of 4 to 17 tables joined by their foreign keys, with
-selective filters and MIN of a few columns, the shapes that make join
-order matter, as Leis et al., "How Good Are Query Optimizers, Really?",
-2015 show. The queries are written fresh for turborel, not taken from
-any published benchmark. The generated data keeps what makes such
-queries hard. References from the fact tables skew toward a few movies
-and people, values are correlated across tables through each movie's
-theme, and string values are drawn from those the queries compare with,
-so the queries find rows. An integration test runs all 100 over a small
-database and requires the same rows under both settings
+queries (`bench/joins/workload.sql`), over a database made from a fixed
+seed in the shape of a public database of films and the people who make
+them (`bench/joins/`). The workload is planned alone, and planned and
+run, under each enumeration. Each query is a star or a chain of 4 to 17
+tables joined by their foreign keys, with selective filters and MIN of a
+few columns. These are the shapes that make join order matter, as Leis
+et al., "How Good Are Query Optimizers, Really?", 2015 show. The queries
+are written for Turborel, not taken from any published benchmark.
+
+The generated data keeps what makes such queries hard. References from
+the fact tables skew toward a few films and people, values are
+correlated across tables through each film's theme, and string values
+are drawn from those the queries compare with, so the queries find
+rows. An integration test runs all 100 over a small database and
+requires the same rows under both settings
 (`test/integration/join_order_workload.rs`).
 
 #### D309. Interesting orders are kept through the enumeration
