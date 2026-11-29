@@ -166,7 +166,7 @@ impl SystemTable for Queue {
 
     fn rows(&self, seen: &Seen<'_>) -> Result<Vec<Row>> {
         let count = |n: u64| number(usize::try_from(n).unwrap_or(usize::MAX));
-        let error = |e: &str| text(&e.chars().take(usize::try_from(TEXT_LENGTH).unwrap_or(0)).collect::<String>());
+        let error = |e: &str| text(&e.chars().take(usize::try_from(TEXT_LENGTH).unwrap_or(usize::MAX)).collect::<String>());
         let mut rows = Vec::new();
         for s in seen.state.embedders.queue()?.into_iter().filter(|s| owns(seen, &s.schema) || seen.is_owner()) {
             let mut row = vec![text(&s.schema), text(&s.table), text(&s.column), text(&s.model)];
