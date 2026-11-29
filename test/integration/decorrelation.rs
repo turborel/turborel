@@ -5,8 +5,8 @@
 mod functions;
 mod mark;
 mod semi;
+mod supply;
 mod totals;
-mod tpch;
 
 use turborel::db::{Database, Session};
 use turborel::error::Code;
