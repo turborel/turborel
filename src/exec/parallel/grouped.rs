@@ -185,24 +185,24 @@ impl Grouping {
         self.ended(groups, runner)
     }
 
-    /// \[DESIGN\] (RULES.md D1135) Of `cond`, a HAVING condition that
-    /// compares the one set function of a grouping by some columns with a
-    /// constant, the comparison, the set function's value first: judged
-    /// of each group's value alone (`GroupTable::finished_above`).
-    fn bounded<'a>(&self, cond: &'a Cond) -> Option<(CompOp, &'a Value)> {
+    /// \[DESIGN\] (RULES.md D1135, D1440) Of `cond`, a HAVING condition
+    /// that compares one set function of a grouping by some columns with
+    /// a constant, which set function it is and the comparison, the set
+    /// function's value first: judged of each group's value alone
+    /// (`GroupTable::finished_above`).
+    fn bounded<'a>(&self, cond: &'a Cond) -> Option<(usize, CompOp, &'a Value)> {
         let Cond::Compare(a, op, b) = cond else { return None };
-        let one = self.spec.aggs.len() == 1 && !self.distinct && !self.spec.groups.is_empty();
+        let grouped = !self.distinct && !self.spec.groups.is_empty();
         let at = self.spec.groups.len();
-        let column = |e: &Expr| if let Expr::Column(c) = e { *c == at } else { false };
-        if let Expr::Const(v) = b
-            && column(a)
-        {
-            return one.then_some((*op, v));
+        let set = |e: &Expr| {
+            let Expr::Column(c) = e else { return None };
+            c.checked_sub(at).filter(|f| *f < self.spec.aggs.len() && grouped)
+        };
+        if let (Some(f), Expr::Const(v)) = (set(a), b) {
+            return Some((f, *op, v));
         }
-        if let Expr::Const(v) = a
-            && column(b)
-        {
-            return one.then_some((op.flip(), v));
+        if let (Expr::Const(v), Some(f)) = (a, set(b)) {
+            return Some((f, op.flip(), v));
         }
         None
     }

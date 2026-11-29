@@ -892,6 +892,7 @@ verification approach DO-178C expects (§8).
 | D1409 | A partition goes wide ahead of the count where a sample of its entries is mostly new |
 | D1411 | A wave's merge shares the chunks its new groups' texts lie in, and keeps one shared only where the partitions take half of it |
 | D1430 | A comparison with the empty string of a whole run judges its lane's runs with no length written for a row |
+| D1440 | A HAVING condition comparing one of a grouping's set functions with a constant is judged of that value alone, whatever the others |
 
 ### The project
 
@@ -27251,6 +27252,44 @@ run cut inside runs and over a run of one run, for each operator. They
 also check a run with a null, a run before the null, a lane not kept as
 runs and a group with no lane. Mutations turn a run's comparison, and
 let a chunk with a null be judged of its runs.
+
+#### D1440. A HAVING condition comparing one of a grouping's set functions with a constant is judged of that value alone, whatever the others
+
+D1135 judged a HAVING condition that compares a set function with a
+constant of that value alone, but only of a grouping of one set
+function. A grouping of more, as `SELECT K, AVG(L), COUNT(*), MIN(R)
+FROM T GROUP BY K HAVING COUNT(*) > 100000`, finished each group's row,
+its grouping values and every set function's value, and judged the
+condition of it. Most groups fail such a condition, and of each the
+grouping values were read out of the table's lanes, a string copied
+into a value of its own, the mean divided and the least string copied,
+all to be dropped.
+
+Now the condition is read as the set function it names among the
+grouping's, wherever it lies, and the comparison, its sides turned if
+the constant is first (`Grouping::bounded`). Each group's value of that
+set function is finished and compared, and only a group kept is given
+its grouping values and its other set functions' values
+(`GroupTable::finished_above`). Every other set function is still
+finished of every group for the error it may raise, as D1256 finishes
+the groups a sort's first rows leave out (`GroupTable::checked_but`). A
+count and the least or greatest string raise nothing and are passed
+over, and an exact total is finished only where it is large enough to
+raise. So the statement raises what it raised, as D15 asks.
+
+The technique is the late materialization of Abadi, Myers, DeWitt and
+Madden, "Materialization Strategies in a Column-Oriented DBMS" (ICDE
+2007): a predicate is judged of the one column it reads, and the tuple
+is put together only of the positions it keeps.
+
+The unit test reads the set function each condition names, of
+groupings of one and of two, on either side of the comparison, and of
+none where the condition reads two columns, and shows the groups are
+given by `finished_above` of a table that lacks the second set
+function. The integration tests compare the groups kept run in parallel
+with those run alone, of conditions on the first of two set functions
+and on the second of three. A mutation judges the condition of the value alone
+only of a grouping of one set function.
 
 ## 2. Project layout
 
