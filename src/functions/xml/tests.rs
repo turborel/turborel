@@ -80,3 +80,17 @@ fn text_past_the_limit_is_refused() {
     assert_eq!(xml_text(&Value::Binary(Binary::of(b"<a/>"))).unwrap(), None);
     assert_eq!(xml_text(&Value::Char("<a/>".into())).unwrap().as_deref(), Some("<a/>"));
 }
+
+/// Verifies: [DESIGN] RULES.md R-ERR-2 a character large object whose
+/// octets are not UTF-8 is refused as a broken large object, SQLCODE
+/// -910, as every other reader of one refuses it. Regression (R-TEST-7)
+/// for XMLPARSE reporting it as corrupt, SQLCODE -916, unlike the rest.
+#[test]
+fn a_character_large_object_not_utf8_is_broken() {
+    use crate::value::lob::{Lob, LobKind, Part};
+    let lob = Lob::of_parts(LobKind::Character, vec![Part::Inline(Arc::from(&[0xFF_u8][..]), 1)]);
+    let e = parser(Syntax::Content).call(&[Value::Lob(lob.clone())]).unwrap_err();
+    assert_eq!(e.sqlcode(), -910_i32, "{e}");
+    assert!(e.to_string().contains("a large object is broken"), "{e}");
+    assert_eq!(xml_text(&Value::Lob(lob)).unwrap_err().sqlcode(), -910_i32);
+}

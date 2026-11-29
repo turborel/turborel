@@ -63,7 +63,8 @@ fn too_long() -> SqlError {
 /// # Errors
 ///
 /// SQLCODE -900 if it is longer. Otherwise as a large object is read.
-/// SQLCODE -910 if `v` is no string.
+/// SQLCODE -910 if `v` is no string, or a character large object whose
+/// octets are not UTF-8.
 pub fn xml_text(v: &Value) -> Result<Option<String>> {
     Ok(match input(v)? {
         Some(Input::Text(text)) => Some(text),
@@ -91,7 +92,7 @@ fn input(v: &Value) -> Result<Option<Input>> {
         let bytes = l.bounded(most)?.ok_or_else(too_long)?;
         if l.kind() == crate::value::lob::LobKind::Character {
             let text =
-                String::from_utf8(bytes).map_err(|_| SqlError::new(Code::Corrupt, "[DESIGN] a character large object is not UTF-8"))?;
+                String::from_utf8(bytes).map_err(|_| crate::value::lob::broken("a character large object's octets are not UTF-8"))?;
             Input::Text(text)
         } else {
             Input::Octets(bytes)
