@@ -18,6 +18,8 @@
 //! what holds the lane charges its grant with room before a text fills
 //! it.
 
+use std::sync::Arc;
+
 use crate::storage::mask::index;
 
 /// \[DESIGN\] The room of a lane's first chunk, in bytes. A lane of a few
@@ -57,15 +59,21 @@ struct Span {
 /// A lane's texts in chunks, and where each group's lies.
 #[derive(Debug, Default)]
 pub(super) struct Chunks {
-    /// The chunks, each made with its room and never grown.
-    buffers: Vec<String>,
+    /// The chunks, each made with its room and never grown. A chunk is
+    /// shared where another lane's chunk was taken whole as one of these
+    /// (`extend_shared`, RULES.md D1411); only a chunk held alone is
+    /// written to.
+    buffers: Vec<Arc<String>>,
+    /// What each chunk is charged: its room, of one made here, or twice
+    /// the octets of the texts it was shared for, of one shared.
+    charged: Vec<usize>,
     /// Each group's text, a null's empty.
     spans: Vec<Span>,
     /// The chunk texts are appended to.
     open: usize,
     /// The bytes of text its chunks hold.
     held: usize,
-    /// The bytes of room its chunks were made with.
+    /// The bytes its chunks are charged, the sum of `charged`.
     room: usize,
 }
 
@@ -76,7 +84,8 @@ impl Chunks {
     pub(super) fn with_room(bytes: usize) -> Chunks {
         let mut texts = Chunks::default();
         let room = bytes.min(index(u32::MAX));
-        texts.buffers.push(String::with_capacity(room));
+        texts.buffers.push(Arc::new(String::with_capacity(room)));
+        texts.charged.push(room);
         texts.room = room;
         texts
     }
@@ -90,18 +99,25 @@ impl Chunks {
     /// Appends `text` as a new group's: whether the lane can tell where
     /// it lies, which it cannot of a text of four gibibytes or more.
     pub(super) fn push(&mut self, text: &str) -> bool {
-        if u32::try_from(text.len()).is_err() {
-            return false;
-        }
-        let fits = self.buffers.get(self.open).is_some_and(|chunk| chunk.capacity().saturating_sub(chunk.len()) >= text.len());
+        let span = self.written(text);
+        span.inspect(|&span| self.spans.push(span)).is_some()
+    }
+
+    /// Writes `text` to a chunk held alone and gives where it lies there.
+    fn written(&mut self, text: &str) -> Option<Span> {
+        u32::try_from(text.len()).ok()?;
+        let fits = self
+            .buffers
+            .get_mut(self.open)
+            .and_then(Arc::get_mut)
+            .is_some_and(|chunk| chunk.capacity().saturating_sub(chunk.len()) >= text.len());
         let at = if fits { self.open } else { self.opened(text.len()) };
-        let Some(chunk) = self.buffers.get_mut(at) else { return false };
+        let chunk = self.buffers.get_mut(at).and_then(Arc::get_mut)?;
         let from = chunk.len();
         chunk.push_str(text);
-        let (Ok(place), Ok(start), Ok(end)) = (u32::try_from(at), u32::try_from(from), u32::try_from(chunk.len())) else { return false };
-        self.spans.push(Span { chunk: place, from: start, to: end });
+        let span = Span { chunk: u32::try_from(at).ok()?, from: u32::try_from(from).ok()?, to: u32::try_from(chunk.len()).ok()? };
         self.held = self.held.saturating_add(text.len());
-        true
+        Some(span)
     }
 
     /// Makes the chunk a text of `len` bytes is appended to, and gives
@@ -111,7 +127,8 @@ impl Chunks {
     fn opened(&mut self, len: usize) -> usize {
         let at = self.buffers.len();
         let room = if len > MOST { len } else { self.held.clamp(FIRST, MOST).max(len) };
-        self.buffers.push(String::with_capacity(room));
+        self.buffers.push(Arc::new(String::with_capacity(room)));
+        self.charged.push(room);
         self.room = self.room.saturating_add(room);
         if len <= MOST {
             self.open = at;
@@ -121,7 +138,7 @@ impl Chunks {
 
     /// Appends a null's place, an empty text where the next would begin.
     pub(super) fn push_null(&mut self) {
-        let end = self.buffers.get(self.open).map_or(0, String::len);
+        let end = self.buffers.get(self.open).map_or(0, |chunk| chunk.len());
         let told = u32::try_from(self.open).ok().zip(u32::try_from(end).ok());
         self.spans.push(told.map_or_else(Span::default, |(chunk, at)| Span { chunk, from: at, to: at }));
     }
@@ -137,6 +154,91 @@ impl Chunks {
                 self.push_null();
             }
         }
+    }
+
+    /// \[DESIGN\] (RULES.md D1411) As `extend`, but no text is copied:
+    /// each chunk of `other` a text of theirs lies in is shared as one of
+    /// these, once a call, and the group told where its text lies there.
+    /// Such a chunk is charged twice the octets of the texts taken of it,
+    /// what the bound of `settle` lets the lanes that share it hold.
+    pub(super) fn extend_shared(&mut self, other: &Chunks, places: &[u32]) {
+        self.spans.reserve(places.len());
+        let mut shared: Vec<Option<u32>> = vec![None; other.buffers.len()];
+        for &i in places {
+            let Some((span, slot)) = other.spans.get(index(i)).and_then(|&span| Some((span, shared.get_mut(index(span.chunk))?))) else {
+                self.push_null();
+                continue;
+            };
+            let Some(place) = slot.or_else(|| self.taken(other.buffers.get(index(span.chunk))?)) else {
+                self.push_null();
+                continue;
+            };
+            *slot = Some(place);
+            let octets = index(span.to.saturating_sub(span.from));
+            if let Some(charge) = self.charged.get_mut(index(place)) {
+                *charge = charge.saturating_add(octets.saturating_mul(2));
+            }
+            self.room = self.room.saturating_add(octets.saturating_mul(2));
+            self.held = self.held.saturating_add(octets);
+            self.spans.push(Span { chunk: place, ..span });
+        }
+    }
+
+    /// Shares `chunk` as one of these, charged nothing yet: its place.
+    fn taken(&mut self, chunk: &Arc<String>) -> Option<u32> {
+        let place = u32::try_from(self.buffers.len()).ok()?;
+        self.buffers.push(Arc::clone(chunk));
+        self.charged.push(0);
+        Some(place)
+    }
+
+    /// Gives `each` the address of each of its chunks.
+    pub(super) fn addresses(&self, each: &mut impl FnMut(usize)) {
+        self.buffers.iter().for_each(|chunk| each(Arc::as_ptr(chunk).addr()));
+    }
+
+    /// \[DESIGN\] (RULES.md D1411) Gives `each` every chunk, shared or
+    /// not, told by its address, with its room and the octets of its
+    /// groups' texts that lie there.
+    pub(super) fn chunk_octets(&self, each: &mut impl FnMut(usize, usize, usize)) {
+        let mut octets = vec![0_usize; self.buffers.len()];
+        for span in &self.spans {
+            if let Some(sum) = octets.get_mut(index(span.chunk)) {
+                *sum = sum.saturating_add(index(span.to.saturating_sub(span.from)));
+            }
+        }
+        for (chunk, octets) in self.buffers.iter().zip(octets) {
+            each(Arc::as_ptr(chunk).addr(), chunk.capacity(), octets);
+        }
+    }
+
+    /// \[DESIGN\] (RULES.md D1411) Copies, into chunks held alone, the
+    /// texts of every chunk that `keep` does not keep, told its address
+    /// and its room, and lets that chunk go: of those it shares, as the
+    /// chunks it made are kept. A text copied
+    /// is a group's still, where its span tells, so nothing that reads
+    /// the group by its number reads it elsewhere.
+    pub(super) fn settle(&mut self, keep: &impl Fn(usize, usize) -> bool) {
+        let copied: Vec<bool> = self.buffers.iter().map(|chunk| !keep(Arc::as_ptr(chunk).addr(), chunk.capacity())).collect();
+        if !copied.contains(&true) {
+            return;
+        }
+        let olds: Vec<Arc<String>> = self.buffers.iter().map(Arc::clone).collect();
+        for g in 0..self.spans.len() {
+            let Some(span) = self.spans.get(g).copied().filter(|span| copied.get(index(span.chunk)).copied().unwrap_or(false)) else {
+                continue;
+            };
+            let text = olds.get(index(span.chunk)).and_then(|chunk| chunk.get(index(span.from)..index(span.to))).unwrap_or("");
+            let moved = self.written(text).unwrap_or_default();
+            self.held = self.held.saturating_sub(text.len());
+            if let Some(slot) = self.spans.get_mut(g) {
+                *slot = moved;
+            }
+        }
+        for ((chunk, charge), _) in self.buffers.iter_mut().zip(&mut self.charged).zip(&copied).filter(|(_, copied)| **copied) {
+            (*chunk, *charge) = (Arc::new(String::new()), 0);
+        }
+        self.room = self.charged.iter().fold(0, |sum, &charge| sum.saturating_add(charge));
     }
 
     /// Puts its groups in the order of `places`, each the number of a
@@ -156,10 +258,11 @@ impl Chunks {
     pub(super) fn shrink(&mut self) {
         self.spans.shrink_to_fit();
         self.buffers.shrink_to_fit();
-        if let Some(chunk) = self.buffers.get_mut(self.open) {
-            let before = chunk.capacity();
+        self.charged.shrink_to_fit();
+        if let (Some(chunk), Some(charge)) = (self.buffers.get_mut(self.open).and_then(Arc::get_mut), self.charged.get_mut(self.open)) {
             chunk.shrink_to_fit();
-            self.room = self.room.saturating_sub(before).saturating_add(chunk.capacity());
+            self.room = self.room.saturating_sub(*charge).saturating_add(chunk.capacity());
+            *charge = chunk.capacity();
         }
     }
 
@@ -175,19 +278,22 @@ impl Chunks {
             return;
         };
         self.buffers.truncate(index(chunk).saturating_add(1));
-        if let Some(last) = self.buffers.last_mut() {
+        self.charged.truncate(self.buffers.len());
+        // A chunk shared with another lane is left whole.
+        if let Some(last) = self.buffers.last_mut().and_then(Arc::get_mut) {
             last.truncate(index(to));
         }
         self.open = self.open.min(self.buffers.len().saturating_sub(1));
-        self.held = self.buffers.iter().map(String::len).sum();
-        self.room = self.buffers.iter().map(String::capacity).sum();
+        self.held = self.buffers.iter().map(|chunk| chunk.len()).sum();
+        self.room = self.charged.iter().sum();
     }
 
     /// The bytes it holds: its chunks' room, and what tells where each
     /// group's text lies.
     pub(super) fn bytes(&self) -> usize {
         let told = self.spans.capacity().saturating_mul(size_of::<Span>());
-        self.room.saturating_add(told).saturating_add(self.buffers.capacity().saturating_mul(size_of::<String>()))
+        let chunks = self.buffers.capacity().saturating_mul(size_of::<Arc<String>>().saturating_add(size_of::<usize>()));
+        self.room.saturating_add(told).saturating_add(chunks)
     }
 
     /// The bytes of text of the groups at `places`.
@@ -203,7 +309,8 @@ impl Chunks {
     pub(super) fn joined(mut self) -> (String, Vec<usize>) {
         let follow = |end: u32, span: &Span| (span.from == end).then_some(span.to);
         if self.buffers.len() == 1 && self.spans.iter().try_fold(0_u32, follow).is_some() {
-            let mut text = self.buffers.pop().unwrap_or_default();
+            let mut text =
+                self.buffers.pop().map(|chunk| Arc::try_unwrap(chunk).unwrap_or_else(|shared| (*shared).clone())).unwrap_or_default();
             text.truncate(self.spans.last().map_or(0, |span| index(span.to)));
             return (text, self.spans.iter().map(|span| index(span.to)).collect());
         }

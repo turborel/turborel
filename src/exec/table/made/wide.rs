@@ -133,6 +133,16 @@ impl Wide {
         Wide { lying: Vec::new(), segments: Vec::new(), parts: vec![part], bits: 0, keyed: by_keys, aggs, seed, width, scratch: Vec::new() }
     }
 
+    /// \[DESIGN\] (RULES.md D1411) Its sub-parts' own tables.
+    pub(in crate::exec) fn tables(&self) -> impl Iterator<Item = &GroupTable> {
+        self.parts.iter().map(|part| &part.own)
+    }
+
+    /// As `tables`, to settle them.
+    pub(in crate::exec) fn tables_mut(&mut self) -> impl Iterator<Item = &mut GroupTable> {
+        self.parts.iter_mut().map(|part| &mut part.own)
+    }
+
     /// How many groups.
     pub(in crate::exec) fn len(&self) -> usize {
         self.parts.iter().map(|part| part.hashes.len()).sum()

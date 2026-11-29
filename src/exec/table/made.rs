@@ -16,6 +16,7 @@ use super::states::{Sent, States};
 use super::{GroupTable, Key, Keys, Seed, narrow};
 
 mod apart;
+mod shared;
 mod split;
 mod wide;
 mod written;
@@ -312,7 +313,7 @@ impl GroupTable {
         groups.reserve(places.len());
         fresh.reserve(places.len());
         let (looked, long) = self.looked_up(made, places, (&mut groups, &mut fresh));
-        self.keys.extend(&made.keys, &fresh);
+        self.keys.extend(&made.keys, &fresh, self.shares);
         self.firsts.extend(fresh.iter().map(|&i| made.firsts.get(crate::storage::mask::index(i)).copied().unwrap_or(u64::MAX)));
         self.states.iter_mut().for_each(|states| states.grow_by(fresh.len()));
         if long {

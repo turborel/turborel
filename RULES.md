@@ -887,6 +887,7 @@ verification approach DO-178C expects (§8).
 | D1391 | A count of the groups of a pair's first grouping by no column is read of its table, with no batch made of its groups |
 | D1405 | A morsel of a grouping whose partitions may go wide hands each partition's groups on by the sub-parts of the hash bits below it |
 | D1407 | A grouping hands its groups among 128 partitions, a join among 64 |
+| D1411 | A wave's merge shares the chunks its new groups' texts lie in, and keeps one shared only where the partitions take half of it |
 
 ### The project
 
@@ -26949,6 +26950,65 @@ The count changes no group, first row or result, only which partition a
 group is merged in, so no requirement fails without it and no mutation
 removes it, nor the room made once. The groupings' tests, run with them, hold the same
 groups, first rows and results as before.
+
+#### D1411. A wave's merge shares the chunks its new groups' texts lie in, and keeps one shared only where the partitions take half of it
+
+A partition merging a wave copied the text of each group new to it from
+the Made's chunk into its own (D1255). Of a grouping of millions of
+distinct texts, nearly every group is new to its partition once, so
+that copy was a third of the merge in a profile, as large as the
+compares of the keys found. A Made holds the texts of every partition's
+groups in its chunks (D1313), so which of its chunks are mostly new
+texts is known only once every partition has merged it.
+
+A chunk is now shared by count of its references (`keys/texts.rs`,
+`Chunks`), and written only by a lane that holds it alone. A wave whose
+Mades hold texts is merged in two passes (`waves/shared.rs`). In the
+first, each partition merges as before, but a new group's text is not
+copied: the chunk it lies in is shared by the partition's lane, once a
+merge, and the group told where its text lies there. The octets each
+partition took of each chunk of the wave are added to the wave's sums.
+In the second, once the sums are whole, a chunk is kept shared where
+the partitions took at least half its room, and every other is settled.
+Its texts are copied into chunks the lane holds alone, each group's
+span rewritten in the same step, and the chunk let go. Only the keys'
+lanes point into a chunk. A set function's state, of MIN of a text as
+of any other, holds its own value, so nothing else is rewritten. The
+partition then freezes, goes to the spill or finishes as before.
+
+So the chunks held past a wave are at most twice the texts they are
+held for. A lane is charged twice the octets it took of each chunk it
+shares, so the partitions together are charged at least each kept
+chunk's room, and the statement's grant counts it as it counts a chunk
+made (D1372). A later Made's lookups in the first pass compare with
+the texts an earlier Made gave, where they lie, as copies would read.
+A chunk shared in one wave, held by a partition frozen and thawed for
+the next, is one of no Made of that wave and is kept. A partition
+written to the spill writes its texts wherever they lie, and reads them
+back into one chunk of its own (D1226).
+
+The share is the immutable buffers that Pai, Druschel and Zwaenepoel,
+"IO-Lite" (OSDI 1999), hand by reference count among those that read
+them. Which chunks are copied out is the cleaning of Rosenblum and
+Ousterhout's log-structured file system (SOSP 1991, section 3.4), which
+copies the live data out of segments mostly dead. The half is derived,
+not measured: it is the most a chunk may hold past its texts if what is
+held is to be at most twice the distinct texts, the bound asked of the
+merge.
+
+A grouping whose Mades hold no text, of integer keys alone, is merged
+in one pass as before, so it waits on no barrier between the passes.
+A partition split among sub-parts in the last wave (D1326) copies its
+texts as before.
+
+The tests merge waves of texts with every chunk kept shared, none
+shared, and as the bound says, held in memory, over several waves and
+through the spill, and find the same groups, first rows and results.
+They check that every chunk kept holds at most twice the texts the
+partitions take of it, that a lane never writes to a chunk it shares,
+and that partitions holding shared chunks are spilled and read back
+whole. Mutations keep every chunk whatever is taken of it, and count
+no octet into the wave's sums.
 
 ## 2. Project layout
 

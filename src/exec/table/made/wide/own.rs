@@ -26,7 +26,7 @@ impl GroupTable {
     pub(super) fn take_up(&mut self, made: &Made, places: &[u32]) -> Result<()> {
         let from = self.hashes.len();
         let word = |words: &[u64], i: u32, missing: u64| words.get(index(i)).copied().unwrap_or(missing);
-        self.keys.extend(&made.keys, places);
+        self.keys.extend(&made.keys, places, false);
         self.hashes.extend(places.iter().map(|&i| word(&made.hashes, i, 0)));
         self.firsts.extend(places.iter().map(|&i| word(&made.firsts, i, u64::MAX)));
         self.states.iter_mut().for_each(|states| states.grow_by(places.len()));

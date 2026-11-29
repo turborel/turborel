@@ -39,6 +39,7 @@ use super::super::regrouped::Outer;
 use super::super::runs::Run;
 use super::Frozen;
 use super::PARTS;
+use super::shared::{Shared, Sharing, merged_part};
 use super::wide::{Kept, Widen, kept_of, thawed_and_merged};
 use crate::error::Result;
 use crate::exec::table::{GroupTable, Made};
@@ -97,11 +98,11 @@ pub(super) fn finished_wave(
     (grouping, frozen): (&Arc<Grouping>, &Frozen),
     wave: Vec<Arc<Made>>,
     (db, tx, degree): (&Db, TxId, usize),
-    (wide, widen): (usize, Widen),
+    (wide, widen, sharing): (usize, Widen, Sharing),
 ) -> Result<Vec<Run>> {
     let splits = |outer: &Outer| outer.splits(&grouping.spec.aggs, grouping.spec.groups.len());
     if !grouping.outer.as_ref().is_some_and(splits) {
-        return whole_wave((grouping, frozen), wave, (db, tx, degree), (wide, widen));
+        return whole_wave((grouping, frozen), wave, (db, tx, degree), (wide, widen, sharing));
     }
     let units = Arc::new(units(&held_of(frozen, &wave), degree));
     let taken = Arc::new(taken_of(frozen, &units));
@@ -114,7 +115,7 @@ pub(super) fn finished_wave(
             let held = taken_for.get(unit.part).and_then(Option::as_ref);
             return sub_merged(&grouping_for, (held, &wave_for), unit, &runner);
         }
-        let merged = thawed_and_merged(&grouping_for, (&kept, unit.part), &wave_for, &widen)?;
+        let merged = thawed_and_merged(&grouping_for, (&kept, unit.part), (&wave_for, false), &widen)?;
         kept_of(&grouping_for, merged, &runner).map(Piece::Run)
     });
     let pieces = Morsels::led(db, tx, (units.len(), degree), finish, Some(Lead::unmetered(wide))).collect::<Result<Vec<_>>>()?;
@@ -122,7 +123,8 @@ pub(super) fn finished_wave(
 }
 
 /// As `finished_wave`, each partition one unit, of a grouping no
-/// partition of which is split.
+/// partition of which is split; a wave of texts in two passes, its
+/// chunks shared as `sharing` says (`shared.rs`, RULES.md D1411).
 ///
 /// # Errors
 ///
@@ -131,11 +133,12 @@ fn whole_wave(
     (grouping, frozen): (&Arc<Grouping>, &Frozen),
     wave: Vec<Arc<Made>>,
     (db, tx, degree): (&Db, TxId, usize),
-    (wide, widen): (usize, Widen),
+    (wide, widen, sharing): (usize, Widen, Sharing),
 ) -> Result<Vec<Run>> {
     let (grouping, kept, wave, db_for) = (Arc::clone(grouping), Arc::clone(frozen), Arc::new(wave), db.clone());
+    let shared = Shared::merged((&grouping, &kept), &wave, (db, tx, degree), (wide, &widen, sharing))?;
     let finish = Box::new(move |p: usize| {
-        let merged = thawed_and_merged(&grouping, (&kept, p), &wave, &widen)?;
+        let merged = merged_part(shared.as_deref(), &grouping, (&kept, p), &wave, &widen)?;
         kept_of(&grouping, merged, &Runner::new(&db_for, tx))
     });
     Morsels::led(db, tx, (PARTS, degree), finish, Some(Lead::unmetered(wide))).collect()

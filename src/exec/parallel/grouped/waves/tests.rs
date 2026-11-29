@@ -20,6 +20,7 @@ use crate::txn::NO_TRANSACTION;
 use crate::value::{Decimal, Value};
 
 mod runs;
+mod shared;
 mod split;
 
 /// Rows of T.
