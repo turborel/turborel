@@ -479,3 +479,31 @@ fn ivf_directory_pages_are_freed_when_their_write_fails() {
     let (read, of) = lists::read_directory(&pool, file, directory[0], given.len()).unwrap();
     assert_eq!((read.len(), read.last().map(|l| l.live), of), (given.len(), given.last().map(|l| l.live), directory));
 }
+
+/// Verifies: [DESIGN] RULES.md D38. An insert whose append fails counts no
+/// room for the entry it did not make. In a pool of one frame the meta page
+/// is read, so the append must read its list's last page back, and that
+/// read fails. It is a regression test. Before the fix the room counted for
+/// the entry's place stayed counted.
+#[test]
+fn ivf_failed_insert_counts_no_memory() {
+    let budget = MemoryBudget::new(usize::MAX);
+    let fail = Arc::new(AtomicUsize::new(0));
+    let fs = FailingFiles { inner: MemoryFileSystem::new(), fail: Arc::clone(&fail) };
+    let hash = Arc::new(Crc::new(CRC32_ISCSI).unwrap());
+    let pager = Arc::new(Pager::create(&fs, Path::new("/vectors"), hash, Pipeline::none(), 8192).unwrap());
+    let pool = Arc::new(BufferPool::in_budget(&budget, (8192, 8192), "a pool of one frame").unwrap());
+    let file = pool.add_pager(pager);
+    let ivf = Ivf::create(Arc::clone(&pool), file, &config(4), (euclidean(), None), &budget).unwrap();
+    for (i, v) in [1.0_f32, 2.0, 3.0].into_iter().enumerate() {
+        ivf.insert(&[v; 4], row(i)).unwrap();
+    }
+    drop(pool.read(file, ivf.meta().0).unwrap());
+    let counted = || ivf.inner.memory.lock().unwrap().1;
+    let before = counted();
+    fail.store(1, Ordering::SeqCst);
+    let error = ivf.insert(&[9.0; 4], row(9)).unwrap_err();
+    assert_eq!((error.code, fail.load(Ordering::SeqCst)), (Code::Io, 0), "the read of the list's last page failed: {error}");
+    assert_eq!(counted(), before);
+    assert_eq!(ivf.counts().unwrap(), (3, 0));
+}

@@ -229,7 +229,12 @@ impl Ivf {
             return Ok(());
         }
         grow(&mut *lock(&inner.memory)?, LOCATE_BYTES)?;
-        state.append_new(pages, (row, 1, hash), (&p.payload, &p.stored), at)?;
+        if let Err(error) = state.append_new(pages, (row, 1, hash), (&p.payload, &p.stored), at) {
+            // A failed append locates no entry, so the room counted for it goes.
+            let mut memory = lock(&inner.memory)?;
+            memory.1 = memory.1.saturating_sub(LOCATE_BYTES);
+            return Err(error);
+        }
         state.changes = state.changes.wrapping_add(1);
         Ok(())
     }
