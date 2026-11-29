@@ -39,14 +39,14 @@ fn part(of: &AggCall) -> AggCall {
 fn batch() -> Batch {
     let keys = Ints::new(vec![5, 5, 5, 7, 7, 5, 9, 9, 9, 9, 7, 7], 0, None).with_runs(vec![3, 5, 6, 10, 12]);
     let nulls: Vec<bool> = (0_u32..12_u32).map(|r| [4_u32, 5_u32, 9_u32].contains(&r)).collect();
-    let values = Ints::new((0_i64..12_i64).map(|r| r * 3 - 10).collect(), 0, Some(Mask::from_bools(&nulls)));
+    let values = Ints::new((0_i64..12_i64).map(|r| r.wrapping_mul(3).wrapping_sub(10)).collect(), 0, Some(Mask::from_bools(&nulls)));
     Batch { columns: vec![Column::Ints(keys), Column::Ints(values)], rows: 12 }
 }
 
 /// The groups of `batch()` by its key, of `aggs` taken as `taken` says,
 /// fed by runs if `runs`, else a row at a time, finished and shown; or
-/// none if fed by runs where one of them takes none.
-fn grouped(aggs: &[AggCall], taken: &[Taken], runs: bool) -> Option<Vec<String>> {
+/// no group if fed by runs where one of them takes none.
+fn grouped(aggs: &[AggCall], taken: &[Taken], runs: bool) -> Vec<String> {
     let db = Arc::new(crate::db::State::with_builtins(Box::new(crate::catalog::MemoryCatalog::default())));
     let runner = Runner::new(&db, NO_TRANSACTION);
     let (batch, seed) = (batch(), Seed::fixed(0x5A1E));
@@ -55,7 +55,7 @@ fn grouped(aggs: &[AggCall], taken: &[Taken], runs: bool) -> Option<Vec<String>>
     hash_rows(&batch, (&[0], None), (&seed, &Portable), &mut hashes);
     if runs {
         if !table.takes_ran(&batch, taken) {
-            return None;
+            return Vec::new();
         }
         let ends = [3_usize, 5, 6, 10, 12];
         let mut from = 0_usize;
@@ -74,7 +74,7 @@ fn grouped(aggs: &[AggCall], taken: &[Taken], runs: bool) -> Option<Vec<String>>
         let fed = lanes(taken, &batch, None);
         table.feed(&batch, (taken, &fed), (&mut Row::new(), &runner)).unwrap();
     }
-    Some(table.finished().unwrap().iter().map(|group| format!("{group:?}")).collect())
+    table.finished().unwrap().iter().map(|group| format!("{group:?}")).collect()
 }
 
 /// Verifies: [DESIGN] RULES.md D1438, D1392 [X3.135-1986 §5.8 GR1, GR4b]:
@@ -88,12 +88,12 @@ fn runs_fed_whole_are_the_rows_fed_one_at_a_time() {
     let (sum, avg) = (call("SUM", Some(1)), call("AVG", Some(1)));
     let aggs = [call("COUNT", None), sum.clone(), avg.clone(), call("COUNT", Some(1)), part(&sum), part(&avg)];
     let taken = [Taken::Count, Taken::Column(1), Taken::Column(1), Taken::Column(1), Taken::Column(1), Taken::Column(1)];
-    let by_rows = grouped(&aggs, &taken, false).unwrap();
+    let by_rows = grouped(&aggs, &taken, false);
     assert_eq!(by_rows.len(), 3, "{by_rows:?}");
-    assert_eq!(grouped(&aggs, &taken, true), Some(by_rows), "fed by runs");
+    assert_eq!(grouped(&aggs, &taken, true), by_rows, "fed by runs");
     let summed = [call("SUM", Some(1))];
-    let alone = grouped(&summed, &[Taken::Column(1)], true).unwrap();
-    assert_eq!(Some(alone), grouped(&summed, &[Taken::Column(1)], false), "a sum alone");
+    let alone = grouped(&summed, &[Taken::Column(1)], true);
+    assert_eq!(alone, grouped(&summed, &[Taken::Column(1)], false), "a sum alone");
     let with_max = [call("COUNT", None), call("MAX", Some(1))];
-    assert_eq!(grouped(&with_max, &[Taken::Count, Taken::Column(1)], true), None, "the greatest value takes no runs");
+    assert!(grouped(&with_max, &[Taken::Count, Taken::Column(1)], true).is_empty(), "the greatest value takes no runs");
 }
