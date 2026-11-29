@@ -108,3 +108,23 @@ fn role_authorizations_are_described() {
     described.sort();
     assert_eq!(described, ["RR|O|_SYSTEM|YES", "RR|PUBLIC|O|NO", "RR|Q|O|YES"]);
 }
+
+/// Verifies: [EXTENSION] [ISO/IEC 9075-11:2006 draft §6.57] TRIGGER_TABLE_USAGE
+/// has one row of each table a triggered action reads, however often the
+/// action names it, as ROUTINE_TABLE_USAGE has of a routine's body.
+/// Regression test (R-TEST-7). The rows were those of the trigger's reads
+/// as kept, never made distinct, so the table relied on the trigger's
+/// definition keeping each read once.
+#[test]
+fn a_table_a_trigger_reads_twice_is_used_once() {
+    let db = database();
+    let s = db.session("S");
+    s.run(
+        "CREATE TRIGGER TWICE AFTER INSERT ON C FOR EACH STATEMENT \
+         DELETE FROM P WHERE K IN (SELECT K FROM P) AND K IN (SELECT K FROM P)",
+    )
+    .unwrap();
+    s.commit().unwrap();
+    let used: Vec<String> = rows_of(&db, "TRIGGER_TABLE_USAGE").into_iter().filter(|r| r.contains("|TWICE|")).collect();
+    assert_eq!(used, ["TURBOREL|S|TWICE|TURBOREL|S|P"]);
+}
