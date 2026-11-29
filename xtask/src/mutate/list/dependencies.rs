@@ -9,7 +9,12 @@
 //! KEY_MEMBER unset; and of what depends on a constraint dropped, a view,
 //! a CHECK, a domain constraint or an assertion that needs it kept, a
 //! CHECK refused but not dropped with CASCADE, or one that bound neither
-//! before nor after taken as dependent.
+//! before nor after taken as dependent; and of the potential sources of
+//! non-determinism a subquery's plan holds, OFFSET, UNION, the set
+//! functions that choose, MIN and MAX of strings, the window functions of
+//! rows and ROWS frames, DISTINCT and grouping of strings taken as
+//! deterministic, a subquery taken as none, the depth unbounded and a
+//! multiset's element type not read.
 
 use super::{Mutation, Package};
 
@@ -63,9 +68,17 @@ const KEY_GROUPS: &str = "candidate_keys::a_grouped_tables_keys_are_described_4_
 const KEY_QUERIES: &str = "candidate_keys::queries_keys_are_described_4_26_16";
 /// The test of constraints.
 const CONSTRAINT: &str = "dependencies::a_constraint_names_a_dependent_number_alone_6_7";
+/// The file of what is deterministic.
+const DETERMINISM: &str = "src/binder/dependencies/determinism.rs";
+/// The test of subqueries of potential sources of non-determinism.
+const SOURCES: &str = "candidate_keys::a_subquery_of_a_source_of_non_determinism_determines_nothing_9_16";
+/// The test of deterministic subqueries.
+const DETERMINED: &str = "candidate_keys::a_deterministic_subquery_keeps_the_key_9_16";
+/// The unit test of nodes no subquery writes.
+const NODES: &str = "binder::dependencies::determinism::tests::nodes_no_subquery_writes_are_judged";
 
 /// The mutations of functional dependencies, in the order they run.
-pub const DEPENDENCIES: [Mutation; 30] = [
+pub const DEPENDENCIES: [Mutation; 41] = [
     Mutation {
         name: "fd-deferrable-key-taken",
         package: Package::Core,
@@ -191,8 +204,8 @@ pub const DEPENDENCIES: [Mutation; 30] = [
         package: Package::Core,
         breaks: "a constraint names a dependent character string column, whose value of its group is chosen (UV070) [§6.7 GR1e]",
         file: INVARIANT,
-        original: "if self.purpose.constrains() && chosen_of_group(t) {",
-        replacement: "if self.purpose.constrains() && chosen_of_group(t) && false {",
+        original: "if self.purpose.constrains() && chosen_type(t) {",
+        replacement: "if self.purpose.constrains() && chosen_type(t) && false {",
         integration: &[CONSTRAINT],
         unit: &[],
     },
@@ -368,5 +381,115 @@ pub const DEPENDENCIES: [Mutation; 30] = [
         replacement: "reading(&a.kind) && ",
         integration: &["domains::revoking_usage_abandons_what_casts_to_the_domain_11_37"],
         unit: &[],
+    },
+    Mutation {
+        name: "determinism-offset-taken",
+        package: Package::Core,
+        breaks: "a subquery of OFFSET or FETCH FIRST is taken as deterministic [§9.16 SR1ad, SR1ae]",
+        file: DETERMINISM,
+        original: "        LogicalPlan::Limit { .. }\n        | LogicalPlan::Recognize(_)",
+        replacement: "        LogicalPlan::Limit { .. } => true,\n        LogicalPlan::Recognize(_)",
+        integration: &[SOURCES, KEY_WITHIN],
+        unit: &[PROJECTION, NODES],
+    },
+    Mutation {
+        name: "determinism-union-taken-as-all",
+        package: Package::Core,
+        breaks: "a subquery of UNION of strings is taken as deterministic, as UNION ALL is [§9.16 SR1ag]",
+        file: DETERMINISM,
+        original: "(*op == SetOp::Union && *every) ||",
+        replacement: "(*op == SetOp::Union) ||",
+        integration: &[SOURCES],
+        unit: &[NODES],
+    },
+    Mutation {
+        name: "determinism-set-functions-choose-nothing",
+        package: Package::Core,
+        breaks: "a subquery of ANY_VALUE, ARRAY_AGG or LISTAGG is taken as deterministic [§9.16 SR1ap, SR1ar, SR1as]",
+        file: DETERMINISM,
+        original: "possibly_nondeterministic(name).is_some() || (of_values",
+        replacement: "possibly_nondeterministic(name).is_some() && false || (of_values",
+        integration: &[SOURCES],
+        unit: &[],
+    },
+    Mutation {
+        name: "determinism-extremes-of-strings-taken",
+        package: Package::Core,
+        breaks: "a subquery of MAX of a character string is taken as deterministic [§9.16 SR1ao]",
+        file: DETERMINISM,
+        original: "(of_values && based_on_chosen(&a.result))",
+        replacement: "(of_values && false)",
+        integration: &[SOURCES],
+        unit: &[],
+    },
+    Mutation {
+        name: "determinism-window-functions-fixed",
+        package: Package::Core,
+        breaks: "a subquery of ROW_NUMBER is taken as deterministic [§9.16 SR1c]",
+        file: DETERMINISM,
+        original: "WindowKind::Measure(_) => false,",
+        replacement: "WindowKind::Measure(_) => true,",
+        integration: &[SOURCES],
+        unit: &[],
+    },
+    Mutation {
+        name: "determinism-rows-frame-taken",
+        package: Package::Core,
+        breaks: "a subquery of a set function over a ROWS frame is taken as deterministic [§9.16 SR1c]",
+        file: DETERMINISM,
+        original: "kind && c.frame.units != Units::Rows && c.frame.matching.is_none()",
+        replacement: "kind && c.frame.matching.is_none()",
+        integration: &[SOURCES],
+        unit: &[],
+    },
+    Mutation {
+        name: "determinism-distinct-of-strings-taken",
+        package: Package::Core,
+        breaks: "a subquery of DISTINCT of a character string is taken as deterministic [§9.16 SR1ab]",
+        file: DETERMINISM,
+        original: "LogicalPlan::Distinct { input } => told_apart(input, 0..input.width(), j),",
+        replacement: "LogicalPlan::Distinct { .. } => true,",
+        integration: &[SOURCES],
+        unit: &[],
+    },
+    Mutation {
+        name: "determinism-grouping-of-strings-taken",
+        package: Package::Core,
+        breaks: "a subquery grouping by a character string is taken as deterministic [§9.16 SR1ac]",
+        file: DETERMINISM,
+        original: "            told_apart(input, groups.iter().copied(), j) && aggs",
+        replacement: "            aggs",
+        integration: &[SOURCES],
+        unit: &[],
+    },
+    Mutation {
+        name: "determinism-subquery-taken-as-none",
+        package: Package::Core,
+        breaks: "every subquery is taken as not deterministic, as before RULES.md D1447 [§4.26.15, §9.16 SR1]",
+        file: DETERMINISM,
+        original: "Expr::Subquery(s, _) => subquery(s, j),",
+        replacement: "Expr::Subquery(..) => false,",
+        integration: &[DETERMINED, KEY_WITHIN],
+        unit: &[PROJECTION],
+    },
+    Mutation {
+        name: "determinism-depth-unbounded",
+        package: Package::Core,
+        breaks: "an expression nested past MAX_JUDGED_DEPTH is judged further (RULES.md R-CF-6)",
+        file: DETERMINISM,
+        original: "(self.depth < MAX_JUDGED_DEPTH).then(",
+        replacement: "(self.depth < usize::MAX).then(",
+        integration: &[],
+        unit: &["binder::dependencies::determinism::tests::past_the_depth_nothing_is_deterministic"],
+    },
+    Mutation {
+        name: "determinism-multiset-element-unread",
+        package: Package::Core,
+        breaks: "a multiset of a character string is taken as based on no such type [§9.16 SR1f NOTE 379]",
+        file: DETERMINISM,
+        original: "            work.push(&m.element);",
+        replacement: "            drop(m);",
+        integration: &[],
+        unit: &["binder::dependencies::determinism::tests::the_types_a_choice_shows"],
     },
 ];

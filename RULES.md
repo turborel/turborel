@@ -911,6 +911,7 @@ verification approach DO-178C expects (§8).
 | D1444 | An anchored pattern of literals, optional literals, loops left at one octet and the rest is matched as steps over the octets |
 | D1445 | A GRANT or REVOKE of USAGE on the character set SQL_TEXT is made, with a warning, PUBLIC holding it not grantable |
 | D1446 | SIMILAR's patterns are read into the XQuery matcher's tree and matched by its matchers, spaces added under PAD SPACE |
+| D1447 | A subquery is deterministic unless its plan holds a potential source of non-determinism, and what the walk cannot judge is not |
 
 ### The project
 
@@ -28040,6 +28041,80 @@ of patterns, a simple CASE's `<when operand>`s with NOT and without, of
 CHAR columns, under UCS_BASIC of NO PAD and of large objects, and each
 refusal. Mutations drop the anchor at the value's end, the added
 spaces, and the test of the form.
+
+#### D1447. A subquery is deterministic unless its plan holds a potential source of non-determinism, and what the walk cannot judge is not
+
+The known functional dependencies took every subquery, and every
+EXISTS, quantified comparison, UNIQUE and MATCH, as not deterministic.
+So `SELECT ID, (SELECT MAX(ID) FROM DEPT) FROM STAFF` had no primary
+key, all its columns its preferred candidate key, and a derived table's
+column of such a subquery was no column a grouped query over it could
+reference. But a computed column is determined by the columns its
+expression reads if the expression contains no potential source of
+non-determinism [ISO/IEC 9075-2:2023 §4.26.15], and §9.16 SR1 names
+those sources. A subquery is none of them. It is one only if its query
+holds one.
+
+Now a subquery is judged by its outer expressions and by a walk of its
+bound plan (`binder/dependencies/determinism.rs`), at every node and
+into the subqueries nested there. It is not deterministic if a node is
+OFFSET or FETCH FIRST [SR1ad, SR1ae], row pattern recognition [SR1x], a
+polymorphic table function [SR1an] or JSON_TABLE [SR1u]; a window
+function of SR1c's kinds or of a ROWS frame, or of a row pattern
+[SR1aa]; ANY_VALUE, ARRAY_AGG, which ARRAY of a query is made of, and
+LISTAGG [SR1ap, SR1l, SR1ar, SR1as], or MIN, MAX, COLLECT, FUSION and
+INTERSECTION of values based on a character string, a user-defined type
+or a datetime with time zone [SR1ao, SR1o, SR1aq]; a grouping column,
+or DISTINCT, or UNION but UNION ALL, EXCEPT or INTERSECT, of a column of
+such a type [SR1ac, SR1ab, SR1ag]; or an expression that is not
+deterministic. A view and a WITH query are bound into the plan as their
+queries, so what they hold is found [SR1p, SR1q]. The set functions are
+named by the list the CHECK constraint's rule reads
+(`binder/expression.rs`), and the types by the one predicate a grouped
+query's dependent column in a constraint is judged by
+(`binder/invariant.rs`), which now counts a structured type among the
+user-defined types it names.
+
+What the walk cannot judge is taken as possibly non-deterministic,
+never the other way. That is a column whose declared type the plan does
+not show where the type decides, a system table, whose rows are made as
+the statement runs, a recursive query (IA204), a transition table and
+the data change delta table it holds [SR1r], GRAPH_TABLE, whose paths a
+search may choose, and a judgment more than `MAX_JUDGED_DEPTH` levels
+deep (R-CF-6). A column functionally dependent on the grouping columns
+is kept as ANY_VALUE keeps a value (`functions/any_value.rs`), so it is
+judged as ANY_VALUE is, though SR1ac names only such a column of the
+types above.
+
+An expression is judged as it was, as a value of one row. A function
+call is deterministic as its function says (D133), a routine's
+invocation as its routine is declared [SR1am], NEXT VALUE FOR is not
+[SR1e]. The binder makes a constant of the statement's instant [SR1j]
+and of CURRENT_USER and the other values of the SQL-session [SR1a], and
+what depends on the SQL-session's time zone [SR1d, SR1i, SR1k, SR1ah]
+is one value through a statement. A dependency is one of the rows of a
+result, so these are one value in each, as a parameter is. GREATEST,
+LEAST and the SQL/JSON query operators are functions whose equal
+arguments give equal values [SR1f, SR1g, SR1h], so a column of one is
+determined by its arguments' columns (IE015), as before. The order
+rows are read in is what nothing fixes, and the sources the walk finds
+are those whose value depends on it, or on a routine or a draw.
+
+The rule reorders nothing. The callers are the dependencies of a
+computed column [§4.26.15], of an equality's comparand [§4.26.12 notes
+68, 69], of an outer join's condition [§4.26.7] and of a collection
+derived table's collections [§4.26.8], strict ones too (D1201). The
+optimizer's rules read only what those give, a dependency that holds,
+and unnesting judges what it moves by its own rule (D318).
+
+The integration tests describe the key of a query of each deterministic
+kind of subquery, scalar, correlated, EXISTS, IN, DISTINCT, grouping and
+UNION ALL of numbers, RANK, and a view and a WITH query of none, and of
+a subquery of each source SQL writes, the item of SR1 named. The unit
+tests judge the nodes only the optimizer makes, the types a choice
+shows, and the depth past which nothing is judged. Mutations take OFFSET
+as deterministic, UNION as UNION ALL, every set function as choosing
+nothing and every window function as fixed.
 
 ## 2. Project layout
 
