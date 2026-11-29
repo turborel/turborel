@@ -1,15 +1,15 @@
 //! The components of a schema built from the elements of its documents
-//! [Schema1 §3.x.2], each named one as it is first needed and every one
-//! in the end; a reference resolved by QName resolution (Schema Document)
-//! [Schema1 §3.15.3].
+//! [Schema1 §3.x.2]. Each named one is built as it is first needed, and
+//! every one in the end. A reference is resolved by QName resolution
+//! (Schema Document) [Schema1 §3.15.3].
 //!
 //! \[DESIGN\] A named component gets its place in the schema's table when
-//! first referred to, and is filled in when its properties are needed:
-//! a complex type's when another derives from it or uses its content, an
-//! element's when its substitution group needs its type. A component
-//! needed while it is being filled is a circular definition. Element
-//! value constraints, which may need the content type of a type still
-//! being filled, are read once every type is.
+//! first referred to, and is filled in when its properties are needed. A
+//! complex type's are needed when another derives from it or uses its
+//! content, and an element's when its substitution group needs its type.
+//! A component needed while it is being filled is a circular definition.
+//! Element value constraints, which may need the content type of a type
+//! still being filled, are read once every type is.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -27,7 +27,7 @@ use super::index::{Entry, Index, Space};
 use crate::error::{Result, SqlError};
 use crate::xml::{AtomicType, NodeId, XS_NAMESPACE};
 
-/// Where a component is represented: a document's place and an element.
+/// Where a component is represented, by a document's place and an element.
 pub(super) type Place = (usize, NodeId);
 
 /// How far a component is built.
@@ -261,9 +261,9 @@ impl<'a> Builder<'a> {
     }
 
     /// The QName of attribute `attr` of `at` in document `doc`, resolved
-    /// by QName Interpretation [Schema1 §3.15.3]: an absent namespace of a
+    /// by QName Interpretation [Schema1 §3.15.3]. An absent namespace of a
     /// document read into another's namespace is that namespace [Schema1
-    /// §4.2.1 NOTE]. None if it has no such attribute.
+    /// §4.2.1 NOTE]. It is none if `at` has no such attribute.
     ///
     /// # Errors
     ///
@@ -309,7 +309,7 @@ impl<'a> Builder<'a> {
         self.redefining.as_ref().filter(|r| r.space == space && r.name == *name).map(|r| r.original)
     }
 
-    /// The top-level component of `space` named `name`: the one it
+    /// The top-level component of `space` named `name`. It is the one it
     /// redefines if the redefinition being filled is named so, else the
     /// index's.
     pub fn entry(&mut self, space: Space, name: &Expanded) -> Option<Place> {
@@ -320,9 +320,9 @@ impl<'a> Builder<'a> {
         self.index.get(space, name).map(|e| (e.doc, e.node))
     }
 
-    /// The type definition named `name` [Schema1 §3.15.3]: a built-in one
-    /// of the XML Schema namespace, else a top-level one, of the XML Schema
-    /// namespace too in the Schema for Schemas.
+    /// The type definition named `name` [Schema1 §3.15.3]. It is a built-in
+    /// one of the XML Schema namespace, else a top-level one, which in the
+    /// Schema for Schemas may be of the XML Schema namespace too.
     ///
     /// # Errors
     ///
@@ -338,8 +338,8 @@ impl<'a> Builder<'a> {
     }
 
     /// The type definition `<simpleType>` or `<complexType>` `place`
-    /// represents: a simple one read if new (`simple_at`), a complex one's
-    /// place taken if new.
+    /// represents. A simple one is read if new (`simple_at`), and a complex
+    /// one's place is taken if new.
     ///
     /// # Errors
     ///
@@ -425,7 +425,7 @@ impl<'a> Builder<'a> {
         self.schema.complex(id).cloned().ok_or_else(|| invalid("[Schema1 §3.4.1]", "a type definition is missing"))
     }
 
-    /// The {content type} of type definition `t`: a simple type's itself.
+    /// The {content type} of type definition `t`. A simple type's is itself.
     ///
     /// # Errors
     ///

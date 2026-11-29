@@ -36,8 +36,8 @@ const IDENTITY: [&str; 3] = ["key", "keyref", "unique"];
 pub(super) struct Local {
     /// The document.
     pub doc: usize,
-    /// The scope of declarations read here: the complex type definition
-    /// being read, or absent within a named group [Schema1 §3.2.2, §3.3.2].
+    /// The scope of declarations read here, the complex type definition
+    /// being read or absent within a named group [Schema1 §3.2.2, §3.3.2].
     pub scope: Scope,
     /// The nesting so far.
     pub depth: usize,
@@ -49,13 +49,13 @@ pub(super) struct Local {
 pub(super) enum UseRead {
     /// An attribute use.
     Use(AttributeUse),
-    /// Nothing, as it is prohibited; the name it would have had, which a
-    /// restriction does not inherit [Schema1 §3.4.2 clause 3.2].
+    /// Nothing, as it is prohibited. It holds the name it would have had,
+    /// which a restriction does not inherit [Schema1 §3.4.2 clause 3.2].
     Prohibited(Expanded),
 }
 
-/// The annotation of `at` of document `doc` [Schema1 §3.13.2]: its
-/// `<annotation>` child, if it has one.
+/// The annotation of `at` of document `doc` [Schema1 §3.13.2], its
+/// `<annotation>` child if it has one.
 ///
 /// # Errors
 ///
@@ -220,8 +220,8 @@ impl Builder<'_> {
     }
 
     /// The particle a local `<element>` `at` corresponds to [Schema1
-    /// §3.3.2]: of a local declaration, or of the top-level one its ref
-    /// names; none if minOccurs and maxOccurs are 0.
+    /// §3.3.2]. It is of a local declaration, or of the top-level one its
+    /// ref names. It is none if minOccurs and maxOccurs are 0.
     ///
     /// # Errors
     ///
@@ -309,7 +309,7 @@ impl Builder<'_> {
     }
 
     /// What `<attribute>` `at` within a complex type or attribute group
-    /// corresponds to [Schema1 §3.2.2]: an attribute use, of a local
+    /// corresponds to [Schema1 §3.2.2]. It is an attribute use, of a local
     /// declaration or of the top-level one its ref names, or nothing if
     /// prohibited.
     ///

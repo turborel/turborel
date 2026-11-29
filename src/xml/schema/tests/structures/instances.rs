@@ -9,7 +9,7 @@ use crate::xml::{Item, Node, Parameters, Sequence, Version, serialize};
 const TEXT: Parameters = Parameters { version: Version::V10, declaration: false, encoding: "UTF-8", undeclare: false };
 
 /// What assessing the document `instance` against the schema of `body`
-/// strictly gives: `valid` and its text, or the rule it breaks.
+/// strictly gives, `valid` and its text or the rule it breaks.
 fn assessed(body: &str, instance: &str) -> String {
     let s = schema(body).unwrap();
     let node = Node::root(parse(instance, Syntax::Document, Whitespace::Preserve).unwrap());

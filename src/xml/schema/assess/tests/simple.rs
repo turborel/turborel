@@ -75,10 +75,10 @@ fn defined_simple_types_validate_and_annotate() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §10.22] [Schema2 §2.5.1.3,
-/// §4.1.2] [XQueryDM §3.3.1.3] a list of a union: each item validated by
-/// the first member type that takes it, the node annotated with the item
-/// types in order, so its typed value is each item of its own member
-/// type, kept so when stored and read back; an item no member takes is
+/// §4.1.2] [XQueryDM §3.3.1.3] each item of a list of a union is validated
+/// by the first member type that takes it. The node is annotated with the
+/// item types in order, so its typed value is each item of its own member
+/// type, kept so when stored and read back. An item no member takes is
 /// invalid.
 #[test]
 fn a_list_of_a_union_types_each_item() {
@@ -105,9 +105,9 @@ fn a_list_of_a_union_types_each_item() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §10.22] [Schema1 §3.3.4 cvc-id]
 /// [XQueryDM §6.2.4, §6.3.4] values of types restricting `xs:ID` and
-/// `xs:IDREF`, and of a list of the latter, are IDs and IDREFs: marked
-/// is-id and is-idrefs and checked against the ID/IDREF table; the facets
-/// of the derived ID type are applied.
+/// `xs:IDREF`, and of a list of the latter, are IDs and IDREFs. They are
+/// marked is-id and is-idrefs and checked against the ID/IDREF table, and
+/// the facets of the derived ID type are applied.
 #[test]
 fn ids_and_idrefs_of_derived_types() {
     let body = r#"<xs:simpleType name="key"><xs:restriction base="xs:ID"><xs:pattern value="k\d+"/></xs:restriction></xs:simpleType>

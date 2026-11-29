@@ -125,9 +125,8 @@ fn attribute_declarations_and_uses_are_checked() {
 }
 
 /// Verifies: [EXTENSION] [Schema1 Appendix A] use is one of optional,
-/// prohibited and required; any other value is refused. Regression test:
-/// any other value was read as optional, so a schema not valid by the
-/// schema for schemas was registered.
+/// prohibited and required. Any other value is refused, so no schema not
+/// valid by the schema for schemas is registered.
 #[test]
 fn an_attribute_use_of_no_value_of_use_is_refused() {
     let use_of = |value: &str| format!(r#"<xs:complexType name="c"><xs:attribute name="a" use="{value}"/></xs:complexType>"#);
@@ -205,10 +204,8 @@ fn particles_and_model_groups_are_checked() {
 }
 
 /// Verifies: [EXTENSION] [Schema1 Appendix A] minOccurs and maxOccurs of
-/// a type's empty model group are read, so refused if not of their types;
-/// the model group of a model group definition has neither. Regression
-/// test: both were never read, so a schema not valid by the schema for
-/// schemas was registered.
+/// a type's empty model group are read, so they are refused if not of
+/// their types. The model group of a model group definition has neither.
 #[test]
 fn occurrences_of_empty_and_defined_model_groups_are_checked() {
     each_refused(&[
@@ -293,7 +290,7 @@ fn facets_are_checked() {
     assert!(schema(&faceted("xs:int", r#"<xs:minInclusive value="1"/>"#)).is_ok());
 }
 
-/// Verifies: [DESIGN] RULES.md D18: a facet's count past what 64 bits
+/// Verifies: [DESIGN] RULES.md D18. A facet's count past what 64 bits
 /// hold is beyond turborel's limits, SQLCODE -900.
 #[test]
 fn a_facet_count_past_64_bits_is_beyond_the_limits() {

@@ -5,10 +5,11 @@
 //! and the schema that holds them [Schema1 §3.15.1]. Each property is a
 //! field named as \[Schema1\] names it.
 //!
-//! \[DESIGN\] RULES.md D106: components refer to one another by their place
-//! in the schema's tables (`ElementId`, `ComplexId` and the others), so a
-//! schema is one value, shared by the sessions that validate by it. Simple
-//! type definitions read from its documents are `component/simple.rs`.
+//! \[DESIGN\] Components refer to one another by their place in the
+//! schema's tables (`ElementId`, `ComplexId` and the others), so a schema
+//! is one value, shared by the sessions that validate by it (RULES.md
+//! D106). Simple type definitions read from its documents are
+//! `component/simple.rs`.
 
 mod simple;
 
@@ -21,8 +22,8 @@ use super::automaton::Automaton;
 use super::xpath::Path;
 use crate::xml::{Atomic, AtomicType, NodeId, Tree, equal};
 
-/// An expanded name [Schema1 §3.15.3]: a {target namespace}, absent or a
-/// namespace name, and a {name}, an NCName.
+/// An expanded name [Schema1 §3.15.3]. It is a {target namespace}, absent
+/// or a namespace name, and a {name}, an NCName.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Expanded {
     /// The namespace name, none if absent.
@@ -48,9 +49,9 @@ impl Expanded {
     }
 }
 
-/// A set of derivation methods [Schema1 §3.3.1, §3.4.1, §3.14.1]: the
-/// values of {final}, {prohibited substitutions}, {substitution group
-/// exclusions} and {disallowed substitutions}.
+/// A set of derivation methods [Schema1 §3.3.1, §3.4.1, §3.14.1]. Such
+/// sets are the values of {final}, {prohibited substitutions},
+/// {substitution group exclusions} and {disallowed substitutions}.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Derivations(u8);
 
@@ -153,9 +154,9 @@ impl ComplexId {
     pub const ANY_TYPE: ComplexId = ComplexId(0);
 }
 
-/// An annotation [Schema1 §3.13]: the `<annotation>` element of a schema
-/// document, if one is written, and the element whose attributes of other
-/// namespaces are its {attributes}. Its {application information} and
+/// An annotation [Schema1 §3.13]. It is the `<annotation>` element of a
+/// schema document, if one is written, and the element whose attributes of
+/// other namespaces are its {attributes}. Its {application information} and
 /// {user information} are the `<appinfo>` and `<documentation>` children
 /// of the `<annotation>` element.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -175,7 +176,7 @@ pub enum ValueKind {
     Fixed,
 }
 
-/// A {value constraint} [Schema1 §3.2.1, §3.3.1, §3.5.1]: a value and
+/// A {value constraint} [Schema1 §3.2.1, §3.3.1, §3.5.1], a value and
 /// whether it is a default or fixed. The value is kept as its typed value,
 /// so it is compared as a value, not a string [Schema1 §3.2.1].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -188,8 +189,8 @@ pub struct ValueConstraint {
 }
 
 /// A string as String Valid [Schema1 §3.14.4] reads it against a simple
-/// type: its normalized value [Schema1 §3.1.4] and the atomic values of
-/// its actual value, one of an atomic type, each item of a list
+/// type. It is its normalized value [Schema1 §3.1.4] and the atomic values
+/// of its actual value, one of an atomic type, each item of a list
 /// [XQueryDM §3.3.1.2].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Typed {
@@ -200,7 +201,7 @@ pub struct Typed {
 }
 
 impl Typed {
-    /// Its canonical lexical representation [Schema2 §2.3.1]: the
+    /// Its canonical lexical representation [Schema2 §2.3.1], the
     /// canonical form of each atomic value, a list's items separated by a
     /// space.
     #[must_use]
@@ -208,8 +209,9 @@ impl Typed {
         self.atoms.iter().map(|a| &*a.lexical).collect::<Vec<_>>().join(" ")
     }
 
-    /// Whether it and `other` are the same value: as many atomic values,
-    /// each equal to the other's by Equal [Schema2 §4.2.1].
+    /// Whether it and `other` are the same value. They are when they have
+    /// as many atomic values, each equal to the other's by Equal [Schema2
+    /// §4.2.1].
     #[must_use]
     pub fn equal(&self, other: &Typed) -> bool {
         self.atoms.len() == other.atoms.len() && self.atoms.iter().zip(&other.atoms).all(|(a, b)| equal(a, b))
@@ -223,7 +225,7 @@ pub enum Scope {
     Global,
     /// A complex type definition.
     Local(ComplexId),
-    /// Absent: a declaration within a named group, whose scope is the
+    /// Absent, of a declaration within a named group, whose scope is the
     /// type that uses it.
     Absent,
 }
@@ -245,9 +247,9 @@ pub struct ElementDecl {
     pub constraints: Vec<ConstraintId>,
     /// {substitution group affiliation}.
     pub substitution_group: Option<ElementId>,
-    /// {substitution group exclusions}: of extension and restriction.
+    /// {substitution group exclusions}, of extension and restriction.
     pub exclusions: Derivations,
-    /// {disallowed substitutions}: of substitution, extension and
+    /// {disallowed substitutions}, of substitution, extension and
     /// restriction.
     pub disallowed: Derivations,
     /// {abstract}.
@@ -318,8 +320,8 @@ impl ContentType {
 /// A complex type definition [Schema1 §3.4.1].
 #[derive(Debug, Clone)]
 pub struct ComplexType {
-    /// {name} and {target namespace}: a name if it is not anonymous; else
-    /// none, and the target namespace in `namespace`.
+    /// {name} and {target namespace}, if it is not anonymous. Of an
+    /// anonymous one it is none, and the target namespace is in `namespace`.
     pub name: Option<Expanded>,
     /// {target namespace} of an anonymous definition.
     pub namespace: Option<Box<str>>,
@@ -405,7 +407,7 @@ pub enum Term {
 pub struct Particle {
     /// {min occurs}.
     pub min: u64,
-    /// {max occurs}: none if unbounded.
+    /// {max occurs}, none if unbounded.
     pub max: Option<u64>,
     /// {term}.
     pub term: Term,
@@ -462,9 +464,9 @@ pub struct IdentityConstraint {
     pub name: Expanded,
     /// {identity-constraint category}.
     pub category: IdentityCategory,
-    /// {selector}: its paths, any of which selects.
+    /// {selector}, its paths, any of which selects.
     pub selector: Vec<Path>,
-    /// {fields}: each its paths.
+    /// {fields}, each its paths.
     pub fields: Vec<Vec<Path>>,
     /// {referenced key}.
     pub refer: Option<ConstraintId>,
@@ -485,8 +487,8 @@ pub struct Notation {
     pub annotation: Option<AnnotationRef>,
 }
 
-/// A schema [Schema1 §3.15.1]: its components, the top-level ones by name,
-/// and the schema documents it was read from.
+/// A schema [Schema1 §3.15.1]. It holds its components, the top-level ones
+/// by name, and the schema documents it was read from.
 #[derive(Debug, Clone, Default)]
 pub struct Schema {
     /// Every element declaration, top-level and local.
@@ -508,7 +510,7 @@ pub struct Schema {
     pub constraints: Vec<IdentityConstraint>,
     /// Every notation declaration.
     pub notations: Vec<Notation>,
-    /// {type definitions}: the named ones by name, built-ins of the XML
+    /// {type definitions}, the named ones by name, built-ins of the XML
     /// Schema namespace not among them [Schema1 §3.14.7].
     pub type_names: BTreeMap<Expanded, TypeDef>,
     /// {element declarations}, by name.
@@ -571,7 +573,7 @@ impl Schema {
     }
 
     /// The namespaces of its components [ISO/IEC 9075-14:2006 draft
-    /// §4.2.6]: each {target namespace} of a top-level component, none
+    /// §4.2.6], each {target namespace} of a top-level component, none
     /// for absent, in order.
     #[must_use]
     pub fn namespaces(&self) -> Vec<Option<&str>> {

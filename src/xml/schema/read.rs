@@ -1,16 +1,16 @@
-//! Schema documents read into a schema [Schema1 §3.x.2, §4.2]: the
-//! documents gathered by `<include>`, `<redefine>` and `<import>`
-//! (`read/documents.rs`), their top-level definitions and declarations
-//! indexed by name (`read/index.rs`), then each component built as it is
-//! first needed (`read/build.rs`), so a reference may come before what it
-//! names [Schema1 §3.1.3], and every one built in the end. The components
-//! are checked once all are built (`schema/check.rs`).
+//! Schema documents read into a schema [Schema1 §3.x.2, §4.2]. The
+//! documents are gathered by `<include>`, `<redefine>` and `<import>`
+//! (`read/documents.rs`), and their top-level definitions and declarations
+//! indexed by name (`read/index.rs`). Then each component is built as it
+//! is first needed (`read/build.rs`), so a reference may come before what
+//! it names [Schema1 §3.1.3], and every one is built in the end. The
+//! components are checked once all are built (`schema/check.rs`).
 //!
-//! \[DESIGN\] Implementation-defined choices: a schema document is a
-//! `<schema>` element that is the document element of its tree; a
+//! \[DESIGN\] Three choices are implementation-defined. A schema document
+//! is a `<schema>` element that is the document element of its tree. A
 //! reference that resolves to no component is an error as the schema is
 //! read, rather than a missing sub-component found as an item is
-//! validated [Schema1 §5.3], so a schema read is complete; components of
+//! validated [Schema1 §5.3], so a schema read is complete. Components of
 //! the XML Schema namespace are its built-in ones alone, and may be named
 //! without an `<import>` of it [Schema1 §3.14.7, §3.15.3 clause 4].
 
@@ -40,14 +40,14 @@ pub struct Source {
     /// Its schema location URI, the name an `<include>`, `<redefine>` or
     /// `<import>` finds it by; none if it has none.
     pub location: Option<Box<str>>,
-    /// Its tree: a document node whose element is a `<schema>`.
+    /// Its tree, a document node whose element is a `<schema>`.
     pub tree: Arc<Tree>,
 }
 
 /// The schema documents a schema being read may include, redefine or
-/// import [Schema1 §4.2] (`Source`): \[DESIGN\] those of the registered
-/// XML Schemas, so no resource outside the database is read [Schema1
-/// §4.3.2 clause 2, 3].
+/// import [Schema1 §4.2] (`Source`). \[DESIGN\] They are those of the
+/// registered XML Schemas, so no resource outside the database is read
+/// [Schema1 §4.3.2 clause 2, 3].
 #[derive(Debug, Clone, Default)]
 pub struct Library {
     sources: Vec<Source>,

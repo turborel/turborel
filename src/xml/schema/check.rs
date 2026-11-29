@@ -1,10 +1,10 @@
 //! The schema component constraints of a schema read [Schema1 §3.x.6,
-//! §5.1]: of particles and model groups [Schema1 §3.8.6, §3.9.6], of
-//! complex type definitions and their derivations [Schema1 §3.4.6]
-//! (`check/derive.rs`), of particles restricting others [Schema1 §3.9.6]
-//! (`check/restrict.rs`), of element declarations' substitution groups
-//! [Schema1 §3.3.6] and of attribute groups [Schema1 §3.6.6]; and each
-//! content model compiled to its automaton (`schema/automaton.rs`).
+//! §5.1]. They are those of particles and model groups [Schema1 §3.8.6,
+//! §3.9.6], of complex type definitions and their derivations [Schema1
+//! §3.4.6] (`check/derive.rs`), of particles restricting others [Schema1
+//! §3.9.6] (`check/restrict.rs`), of element declarations' substitution
+//! groups [Schema1 §3.3.6] and of attribute groups [Schema1 §3.6.6]. Each
+//! content model is also compiled to its automaton (`schema/automaton.rs`).
 
 mod derive;
 mod restrict;
@@ -194,7 +194,7 @@ pub fn attribute_uses_correct(schema: &Schema, uses: &[AttributeUse], names: &st
 }
 
 /// [Schema1 §3.9.6 cos-group-emptiable] Whether particle `p` is
-/// emptiable: its {min occurs} is 0, or its term is a group whose
+/// emptiable. It is if its {min occurs} is 0, or its term is a group whose
 /// effective total range's minimum is 0.
 #[must_use]
 pub fn emptiable(schema: &Schema, p: &Particle) -> bool {
@@ -202,9 +202,9 @@ pub fn emptiable(schema: &Schema, p: &Particle) -> bool {
 }
 
 /// [Schema1 §3.8.6 cos-seq-range, cos-choice-range] The effective total
-/// range of particle `p`: of an element declaration or wildcard, its own
-/// occurrence range; of a group, its range times the sum (all, sequence)
-/// or the least and greatest (choice) of its particles' ranges. A group
+/// range of particle `p`. Of an element declaration or wildcard it is its
+/// own occurrence range. Of a group it is its range times the sum (all,
+/// sequence) or the least and greatest (choice) of its particles' ranges. A group
 /// nested past `MAX_DEPTH` counts as emptiable and unbounded.
 #[must_use]
 pub fn range(schema: &Schema, p: &Particle, depth: usize) -> (u64, Option<u64>) {

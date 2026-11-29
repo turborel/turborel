@@ -13,7 +13,7 @@ fn document(tns: Option<&str>, body: &str) -> String {
 
 /// Verifies: [EXTENSION] [Schema1 §4.2.1 src-include.2.3, 3.2] a document
 /// of no target namespace included in one of a namespace is read into
-/// it: its components are of that namespace, and its references of no
+/// it. Its components are of that namespace, and its references of no
 /// namespace name them there.
 #[test]
 fn an_included_document_takes_its_includers_namespace() {
@@ -55,7 +55,7 @@ fn imports_resolve_among_the_library() {
 }
 
 /// Verifies: [EXTENSION] [Schema1 §4.2.2 src-redefine] the redefinition
-/// example of [Schema1 §4.2.2]: v2 redefines personName of v1 by
+/// example of [Schema1 §4.2.2]. v2 redefines personName of v1 by
 /// extending it, so both v1's addressee and v2's author are of the
 /// redefined type, whose base is v1's definition, now anonymous.
 #[test]

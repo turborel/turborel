@@ -1,6 +1,6 @@
 //! Whether a global element declaration of a schema is non-deterministic
-//! [ISO/IEC 9075-14:2006 draft §4.2.6]: whether it contains or references a
-//! wildcard whose {namespace constraint} is any or not and a namespace
+//! [ISO/IEC 9075-14:2006 draft §4.2.6]. It is when it contains or references
+//! a wildcard whose {namespace constraint} is any or not and a namespace
 //! name, and whose {process contents} is strict or lax, such as `<xs:any>`
 //! or `<xs:anyAttribute>` of `##any` or `##other` [NOTE 6].
 
@@ -15,9 +15,9 @@ fn open(w: &Wildcard) -> bool {
 
 impl Schema {
     /// [ISO/IEC 9075-14:2006 draft §4.2.6] Whether element declaration
-    /// `e` is non-deterministic: its type, the types of the elements its
-    /// content holds, and theirs, at any depth, have such a wildcard. Each
-    /// type is looked at once, so the walk ends.
+    /// `e` is non-deterministic. It is when its type, the types of the
+    /// elements its content holds, and theirs, at any depth, have such a
+    /// wildcard. Each type is looked at once, so the walk ends.
     #[must_use]
     pub fn non_deterministic(&self, e: ElementId) -> bool {
         let mut seen: BTreeSet<ComplexId> = BTreeSet::new();
@@ -62,15 +62,15 @@ impl Schema {
     }
 
     /// [ISO/IEC 9075-14:2006 draft §4.2.6] Whether namespace `ns`, none
-    /// for absent, of the schema is non-deterministic: one of its global
-    /// element declarations is.
+    /// for absent, of the schema is non-deterministic. It is when one of
+    /// its global element declarations is.
     #[must_use]
     pub fn namespace_non_deterministic(&self, ns: Option<&str>) -> bool {
         self.element_names.iter().any(|(name, &e)| name.uri.as_deref() == ns && self.non_deterministic(e))
     }
 
     /// [ISO/IEC 9075-14:2006 draft §4.2.6] Whether the schema is
-    /// non-deterministic: one of its namespaces is.
+    /// non-deterministic. It is when one of its namespaces is.
     #[must_use]
     pub fn is_non_deterministic(&self) -> bool {
         self.element_names.values().any(|&e| self.non_deterministic(e))

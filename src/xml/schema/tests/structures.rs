@@ -185,7 +185,7 @@ fn unique_particle_attribution_is_checked() {
 }
 
 /// Verifies: [EXTENSION] [Schema1 §3.8.6 cos-element-consistent] two
-/// elements of one name in one content model are of one named type: of
+/// elements of one name in one content model are of one named type. Of
 /// two types, or of an anonymous type, they are refused.
 #[test]
 fn element_declarations_consistent_is_checked() {
@@ -285,8 +285,8 @@ fn element_declarations_are_checked() {
 }
 
 /// Verifies: [EXTENSION] [Schema1 §3.4.6 cos-ct-extends.1.4] [Schema1
-/// §3.8.6 cos-nonambig] an extension of a mixed type is mixed: element-only
-/// content does not extend it, mixed content does; and extending
+/// §3.8.6 cos-nonambig] an extension of a mixed type is mixed. Element-only
+/// content does not extend it, and mixed content does. Extending
 /// `xs:anyType` by an element makes its wildcard compete with the
 /// element.
 #[test]
@@ -319,8 +319,8 @@ fn representations_follow_the_schema_for_schemas() {
     assert!(refused(r#"<xs:element name="e" minOccurs="1"/>"#).contains("no attribute minOccurs"));
 }
 
-/// Verifies: [DESIGN] RULES.md D18: a content model whose occurrence
-/// ranges unfold past `MAX_POSITIONS` positions is SQLCODE -900; one
+/// Verifies: [DESIGN] RULES.md D18. A content model whose occurrence
+/// ranges unfold past `MAX_POSITIONS` positions is SQLCODE -900, and one
 /// within it reads.
 #[test]
 fn content_models_are_bounded() {

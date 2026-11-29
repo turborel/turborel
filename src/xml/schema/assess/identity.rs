@@ -1,9 +1,9 @@
 //! The validation root's ID/IDREF table [Schema1 §3.15.5, §3.3.4
 //! cvc-id], and identity constraints [Schema1 §3.11.4
-//! cvc-identity-constraint], checked over the tree validation made: each
-//! constraint's selector and fields evaluated from each element whose
-//! declaration has it, the fields' typed values [XQueryDM §3.3.1.2] its
-//! key-sequences. Key-sequences are compared by the equality keys of their
+//! cvc-identity-constraint], checked over the tree validation made. Each
+//! constraint's selector and fields are evaluated from each element whose
+//! declaration has it, and the fields' typed values [XQueryDM §3.3.1.2]
+//! are its key-sequences. Key-sequences are compared by the equality keys of their
 //! values (`xml::equality_key`), hashed, so a constraint of many targets
 //! is checked in time near its targets' number, not its square.
 
@@ -15,8 +15,8 @@ use super::super::xpath::{Path, Step as PathStep};
 use super::{Failure, Step};
 use crate::xml::{Atomic, EqualityKey, Kind, NodeId, Tree, Typing, equality_key};
 
-/// The IDs and IDREFs of what was validated [Schema1 §3.15.5]: how many
-/// times each ID came, and each IDREF.
+/// The IDs and IDREFs of what was validated [Schema1 §3.15.5], with how
+/// many times each ID came, and each IDREF.
 #[derive(Debug, Default)]
 pub(super) struct Ids {
     ids: BTreeMap<String, usize>,
@@ -35,8 +35,8 @@ impl Ids {
         self.refs.push(value.to_owned());
     }
 
-    /// [Schema1 §3.3.4 cvc-id] Validation Root Valid (ID/IDREF): every
-    /// IDREF an ID \[1\], and no ID twice \[2\].
+    /// [Schema1 §3.3.4 cvc-id] Validation Root Valid (ID/IDREF). Every
+    /// IDREF must be an ID \[1\], and no ID may come twice \[2\].
     pub fn check(&self) -> Step<()> {
         if let Some(r) = self.refs.iter().find(|r| !self.ids.contains_key(*r)) {
             return Err(Failure::new("[Schema1 §3.3.4 cvc-id.1]", format!("IDREF '{r}' is no ID")).into());
@@ -48,14 +48,14 @@ impl Ids {
     }
 }
 
-/// A key-sequence [Schema1 §3.11.4 clause 3]: the typed value of each
+/// A key-sequence [Schema1 §3.11.4 clause 3], the typed value of each
 /// field.
 type KeySequence = Vec<Vec<Atomic>>;
 
-/// The key of a key-sequence: each field's values' equality keys, so two
+/// The key of a key-sequence, each field's values' equality keys. Two
 /// key-sequences are equal member for member, as Equal in [Schema2
-/// §4.2.1] compares values, exactly when their keys are; none if a value
-/// has no key, as such a key-sequence is equal to none.
+/// §4.2.1] compares values, exactly when their keys are. A key-sequence
+/// with a value of no key has none (`keyed`), as it is equal to none.
 #[derive(Debug)]
 struct Key(Vec<Vec<EqualityKey>>);
 
@@ -93,8 +93,9 @@ fn keyed(k: &KeySequence) -> Option<Key> {
     k.iter().map(|field| field.iter().map(equality_key).collect::<Option<Vec<_>>>()).collect::<Option<_>>().map(Key)
 }
 
-/// [Schema1 §3.11.5] A node table: each key-sequence's key, and its node,
-/// or none if two nodes have it, as such a pair is not in the table.
+/// [Schema1 §3.11.5] A node table, each key-sequence's key and its node.
+/// The node is none if two nodes have the key, as such a pair is not in
+/// the table.
 type Table = HashMap<Key, Option<NodeId>>;
 
 /// [Schema1 §3.11.4 cvc-identity-constraint] Every identity constraint of
@@ -139,17 +140,18 @@ fn satisfied(
     }
 }
 
-/// Whether no two of `qualified` have equal key-sequences: each one's key
-/// not among those before it.
+/// Whether no two of `qualified` have equal key-sequences, so each one's
+/// key is not among those before it.
 fn unique(qualified: &[(NodeId, KeySequence)]) -> bool {
     let mut seen = HashSet::new();
     qualified.iter().filter_map(|(_, k)| keyed(k)).all(|key| seen.insert(key))
 }
 
-/// [Schema1 §3.11.5] The node table of key or unique `key` at `element`:
-/// the qualified nodes of it at `element` and at each element below
-/// declared with it, `decls` being in document order, a key-sequence of
-/// two nodes marked conflicting; none if no such element is.
+/// [Schema1 §3.11.5] The node table of key or unique `key` at `element`.
+/// It holds the qualified nodes of it at `element` and at each element
+/// below declared with it, found in `decls` as they are in document
+/// order. A key-sequence of two nodes is marked conflicting. The table is
+/// none if no such element is.
 fn node_table(schema: &Schema, (tree, decls): (&Tree, &[(NodeId, ElementId)]), element: NodeId, key: ConstraintId) -> Step<Option<Table>> {
     let Some(definition) = schema.constraint(key) else { return Ok(None) };
     let end = tree.descendants(element).last().unwrap_or(element);
@@ -195,8 +197,8 @@ fn node_sets(
     Ok((targets.len(), qualified))
 }
 
-/// The key-sequence of `target`: each field's one node's typed value;
-/// none if a field selects no node.
+/// The key-sequence of `target`, each field's one node's typed value. It
+/// is none if a field selects no node.
 fn key_sequence(
     schema: &Schema,
     (tree, decls): (&Tree, &[(NodeId, ElementId)]),

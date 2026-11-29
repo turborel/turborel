@@ -2,19 +2,20 @@
 //! §3.9.4, Appendix H], checked for Unique Particle Attribution and
 //! Element Declarations Consistent [Schema1 §3.8.6].
 //!
-//! A content model is transcribed as Appendix H describes: each particle
+//! A content model is transcribed as Appendix H describes. Each particle
 //! of an element declaration or a wildcard is a position (Glushkov's
-//! construction, which needs no epsilon transitions), numeric occurrence
-//! ranges are unfolded into copies of their particle, then the automaton
-//! is made deterministic by the subset construction, its transitions
+//! construction, which needs no epsilon transitions). Numeric occurrence
+//! ranges are unfolded into copies of their particle. Then the automaton
+//! is made deterministic by the subset construction. Its transitions are
 //! labelled by particle, so the copies of one particle are one label. A
 //! state from which two different particles that overlap may be taken
-//! breaks Unique Particle Attribution. An all group is no automaton: its
-//! particles are each taken at most once, in any order [Schema1 §3.8.4].
+//! breaks Unique Particle Attribution. An all group is no automaton, as
+//! its particles are each taken at most once, in any order [Schema1
+//! §3.8.4].
 //!
-//! \[DESIGN\] RULES.md D18: a content model of more than `MAX_POSITIONS`
-//! positions once unfolded, or whose automaton has more than `MAX_STATES`
-//! states, is SQLCODE -900. `{n,m}` unfolds into `n` copies and `m-n`
+//! \[DESIGN\] A content model of more than `MAX_POSITIONS` positions once
+//! unfolded, or whose automaton has more than `MAX_STATES` states, is
+//! SQLCODE -900 (RULES.md D18). `{n,m}` unfolds into `n` copies and `m-n`
 //! nested optional ones, `{n,unbounded}` into `n` copies the last of which
 //! repeats, so a range costs its bound in positions but no more follow
 //! edges than a sequence of as many particles.
@@ -26,9 +27,9 @@ use super::{MAX_DEPTH, beyond, invalid};
 use crate::error::Result;
 
 /// \[DESIGN\] How many positions a content model has at most once its
-/// occurrence ranges are unfolded (RULES.md D18): a bound on the memory
-/// and time of its automaton, past the content models of the schemas
-/// applications write; `maxOccurs` of 1,000 on one element is within it.
+/// occurrence ranges are unfolded (RULES.md D18). It bounds the memory and
+/// time of its automaton, and is past the content models of the schemas
+/// applications write. A `maxOccurs` of 1,000 on one element is within it.
 pub const MAX_POSITIONS: usize = 4096;
 /// \[DESIGN\] How many states a content model's automaton has at most
 /// (RULES.md D18), as the subset construction may make many from few
@@ -39,7 +40,7 @@ pub const MAX_STATES: usize = 16384;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct StateId(pub usize);
 
-/// A particle of an element declaration or a wildcard: a label of the
+/// A particle of an element declaration or a wildcard, a label of the
 /// automaton.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Leaf {
@@ -49,9 +50,9 @@ pub enum Leaf {
     Wildcard(Wildcard),
 }
 
-/// A state: whether the content may end in it, and the particle each of
-/// its transitions takes, in the order of the particles, with the state
-/// it goes to.
+/// A state. It holds whether the content may end in it, and the particle
+/// each of its transitions takes, in the order of the particles, with the
+/// state it goes to.
 #[derive(Debug, Clone, Default)]
 pub struct State {
     /// Whether the content may end here.
@@ -63,22 +64,22 @@ pub struct State {
 /// The automaton of a content model.
 #[derive(Debug, Clone)]
 pub enum Automaton {
-    /// A deterministic automaton: its particles, its states, the first
-    /// the initial one, and the particles an element name may match.
+    /// A deterministic automaton, with its particles, its states, the
+    /// first the initial one, and the particles an element name may match.
     Dfa {
         /// The particles, by label.
         leaves: Vec<Leaf>,
         /// The states.
         states: Vec<State>,
         /// For each element name, the labels of the element declaration
-        /// particles it may match: the declaration's name, and those of
-        /// the members of its substitution group [Schema1 §3.9.4 clause
-        /// 2.3.3].
+        /// particles it may match. A particle matches the declaration's
+        /// name and those of the members of its substitution group
+        /// [Schema1 §3.9.4 clause 2.3.3].
         names: BTreeMap<Expanded, Vec<usize>>,
     },
-    /// An all group: its element declarations, each with its {min
+    /// An all group, with its element declarations, each with its {min
     /// occurs}, any of which may come once, in any order [Schema1 §3.8.4
-    /// clause 3]; and whether the group itself may be absent.
+    /// clause 3]. It also holds whether the group itself may be absent.
     All {
         /// The particles.
         leaves: Vec<(ElementId, u64)>,
@@ -87,7 +88,7 @@ pub enum Automaton {
     },
 }
 
-/// A fragment of the position automaton: its first and last positions,
+/// A fragment of the position automaton, with its first and last positions,
 /// and whether it matches the empty sequence.
 #[derive(Debug, Clone, Default)]
 struct Frag {
@@ -130,7 +131,7 @@ impl Glushkov {
         }
     }
 
-    /// The label of the particle at `key`, `term`.
+    /// The label of the particle at `key`, `leaf`, made if new.
     fn label(&mut self, key: (Option<usize>, usize), leaf: Leaf) -> usize {
         if let Some(&l) = self.keys.get(&key) {
             return l;
@@ -337,10 +338,10 @@ fn group_by_label(labels: &[usize], candidates: &[usize]) -> BTreeMap<usize, Vec
     out
 }
 
-/// [Schema1 §3.8.6 cos-nonambig, Appendix H] Whether the particles that
-/// may be taken next, `by_label`'s labels, overlap no two of them: no
-/// element name either matches, and no wildcard allows the namespace of
-/// one or overlaps another.
+/// [Schema1 §3.8.6 cos-nonambig, Appendix H] Whether no two of the
+/// particles that may be taken next, `by_label`'s labels, overlap. No
+/// element name may match two, and no wildcard may allow the namespace of
+/// an element's name or overlap another wildcard.
 ///
 /// # Errors
 ///
@@ -373,17 +374,17 @@ fn unique(schema: &Schema, leaves: &[Leaf], by_label: &BTreeMap<usize, Vec<usize
     Ok(())
 }
 
-/// The names element declaration `e` may match in a content model: its
-/// own, and those of its substitution group's members [Schema1 §3.3.6,
+/// The names element declaration `e` may match in a content model, its
+/// own and those of its substitution group's members [Schema1 §3.3.6,
 /// §3.9.4 clause 2.3.3].
 pub fn group_names(schema: &Schema, e: ElementId) -> Vec<&Expanded> {
     substitution_group(schema, e).into_iter().filter_map(|m| schema.element(m)).map(|d| &d.name).collect()
 }
 
 /// [Schema1 §3.3.6] The substitution group of top-level element
-/// declaration `e`: it, and every top-level declaration whose chain of
-/// substitution group affiliations reaches it within `MAX_CHAIN`; of a
-/// local declaration, it alone.
+/// declaration `e`. It is `e` and every top-level declaration whose chain
+/// of substitution group affiliations reaches `e` within `MAX_CHAIN`. Of a
+/// local declaration it is `e` alone.
 pub fn substitution_group(schema: &Schema, e: ElementId) -> Vec<ElementId> {
     let mut out = vec![e];
     if schema.element(e).is_none_or(|d| d.scope != super::component::Scope::Global) {
@@ -417,9 +418,9 @@ fn names(schema: &Schema, leaves: &[Leaf]) -> BTreeMap<Expanded, Vec<usize>> {
 }
 
 /// The automaton of `p` if its term is an all group [Schema1 §3.8.4
-/// clause 3]: its particles, which must be element declarations each of
-/// {max occurs} 0 or 1 [Schema1 §3.8.6 cos-all-limited.2], none
-/// overlapping another.
+/// clause 3]. Its particles must be element declarations, each of {max
+/// occurs} 0 or 1 [Schema1 §3.8.6 cos-all-limited.2], none overlapping
+/// another.
 ///
 /// # Errors
 ///
@@ -468,7 +469,7 @@ impl Automaton {
         }
     }
 
-    /// The transition from `state` an element of name `name` takes: the
+    /// The transition from `state` an element of name `name` takes, the
     /// particle matched and the state it goes to [Schema1 §3.9.4]. An
     /// element declaration particle whose name, or a member of whose
     /// substitution group, is `name` is taken before a wildcard, of which

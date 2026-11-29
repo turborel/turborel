@@ -23,10 +23,10 @@ fn mixed_content_and_its_value_constraints() {
     assert!(broken(body, "<r><p/><d/><f>other</f></r>").contains("cvc-elt.5.2.2.2.1"));
 }
 
-/// Verifies: [ISO/IEC 9075-14:2006 draft §10.22] [Schema1 §3.10.4] [Schema1 §3.2.4 cvc-assess-attr] attribute
-/// wildcards: strict needs a top-level declaration, lax validates by one
-/// if there is one and keeps others untyped, skip keeps every one as it
-/// is; a namespace not allowed is refused.
+/// Verifies: [ISO/IEC 9075-14:2006 draft §10.22] [Schema1 §3.10.4] [Schema1 §3.2.4 cvc-assess-attr] a strict
+/// attribute wildcard needs a top-level declaration. A lax one validates
+/// by one if there is one and keeps others untyped, and skip keeps every
+/// one as it is. A namespace not allowed is refused.
 #[test]
 fn attribute_wildcards_process_contents() {
     let body = |process: &str| {
@@ -186,14 +186,14 @@ fn block_default_blocks() {
 /// the more.
 const SIZES: [usize; 2] = [2_000, 8_000];
 
-/// The most key comparisons an item may cost: hashed, a lookup compares
-/// a key with the few of its bucket alone; comparing every pair would
-/// cost each item as many as the items before it.
+/// The most key comparisons an item may cost. Hashed, a lookup compares a
+/// key with the few of its bucket alone. Comparing every pair would cost
+/// each item as many as the items before it.
 const PER_ITEM: usize = 4;
 
-/// The key comparisons validating a document of `many` items under the
-/// constraints of `body` costs: valid, and invalid with one key twice or
-/// one reference to no key.
+/// The key comparisons that validating documents of `many` items under the
+/// constraints of `body` costs. One document is valid, one has a key twice
+/// and one has a reference to no key.
 fn comparisons(body: &str, many: usize) -> usize {
     let items = |k: &dyn Fn(usize) -> usize| {
         let to = |i: usize| many.saturating_sub(1).saturating_sub(i);
@@ -212,10 +212,10 @@ fn comparisons(body: &str, many: usize) -> usize {
 /// cvc-identity-constraint, §3.11.5] a document of many items under a
 /// key, a unique constraint and a keyref of them is validated by work
 /// linear in its items, its key-sequences hashed rather than compared
-/// pair by pair: the key comparisons counted stay within a few per item
+/// pair by pair. The key comparisons counted stay within a few per item
 /// at each size, so four times the items cost at most a bounded multiple
-/// of the work. Valid, and invalid with one key twice or one reference
-/// to no key.
+/// of the work. This holds of a valid document, and of invalid ones with
+/// one key twice or one reference to no key.
 #[test]
 fn identity_constraints_scale() {
     let body = r#"<xs:element name="r"><xs:complexType><xs:sequence>

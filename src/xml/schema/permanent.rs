@@ -2,13 +2,13 @@
 //! 9075-14:2006 draft §4.2.6 Table 1], read once from the schema documents
 //! kept beside this file (`permanent/`), so validation by them works:
 //!
-//! - The XML Schema namespace's: the Schema for Schemas as [Schema1
-//!   Appendix A] prints it (`XMLSchema.xsd`), with the schema of the
-//!   datatypes it includes as [Schema2 Appendix A] prints it
-//!   (`datatypes.xsd`), and the schema of the XML namespace it imports
-//!   (`xml.xsd`), which none of those texts prints, so turborel's own,
-//!   of `xml:lang` and `xml:space` as XML 1.0 defines them [XML 1.0
-//!   §2.10, §2.12]. Their type definitions of the built-in names are the
+//! - The XML Schema namespace's come from the Schema for Schemas as
+//!   [Schema1 Appendix A] prints it (`XMLSchema.xsd`), with the schema of
+//!   the datatypes it includes as [Schema2 Appendix A] prints it
+//!   (`datatypes.xsd`). It imports the schema of the XML namespace
+//!   (`xml.xsd`), which none of those texts prints, so that one is
+//!   turborel's own, of `xml:lang` and `xml:space` as XML 1.0 defines them
+//!   [XML 1.0 §2.10, §2.12]. Their type definitions of the built-in names are the
 //!   built-in ones they represent [Schema1 §3.4.7, §3.14.7]. \[DESIGN\]
 //!   Three of its restrictions, `xs:all`, `xs:complexRestrictionType` and
 //!   `xs:simpleRestrictionType`, have content models Particle Valid
@@ -16,12 +16,12 @@
 //!   restrictions' content models are trusted, not checked, as the text
 //!   makes the schema normative; those of every registered XML Schema are
 //!   checked.
-//! - The XML Schema instance namespace's: none of its own, as an attribute
-//!   declaration of that namespace is not allowed [Schema1 §3.2.6
-//!   xsi: Not Allowed]; its four attribute declarations are in every
+//! - The XML Schema instance namespace has none of its own, as an
+//!   attribute declaration of that namespace is not allowed [Schema1
+//!   §3.2.6 xsi: Not Allowed]. Its four attribute declarations are in every
 //!   schema by definition [Schema1 §3.2.7].
-//! - SQL/XML's: the XML Schema [ISO/IEC 9075-14:2006 draft §22.1] prints
-//!   (`sqlxml.xsd`).
+//! - SQL/XML's come from the XML Schema [ISO/IEC 9075-14:2006 draft §22.1]
+//!   prints (`sqlxml.xsd`).
 //!
 //! The notice of the two documents copied from W3C's Recommendations,
 //! `XMLSchema.xsd` and `datatypes.xsd`, is `LICENSE-W3C`, beside them;

@@ -1,7 +1,7 @@
 //! A schema's type definitions by the names nodes are annotated with
 //! [XQueryDM §3.3.1.1], and the names two schemas define from different
-//! schema documents [XQuery §4.10]: what XQuery's Schema Import Feature
-//! reads of a schema imported.
+//! schema documents [XQuery §4.10]. These are what XQuery's Schema Import
+//! Feature reads of a schema imported.
 
 use std::sync::Arc;
 

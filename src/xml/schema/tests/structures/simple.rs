@@ -14,7 +14,8 @@ fn simple<'s>(schema: &'s Schema, name: &str) -> &'s SimpleTypeDef {
 }
 
 /// `literal` read against simple type `s` of `schema` by String Valid
-/// [Schema1 §3.14.4]: its atomic values, none if it is not valid.
+/// [Schema1 §3.14.4]. It gives the atomic values, or none if the literal
+/// is not valid.
 fn read_as(schema: &Schema, s: Simple, literal: &str) -> Option<Vec<Atomic>> {
     string_valid(schema, s, literal, &[]).unwrap().map(|t| t.atoms)
 }
@@ -26,8 +27,8 @@ fn valid_for(schema: &Schema, name: &str, literal: &str) -> bool {
 }
 
 /// [Schema1 §3.14] The example of a simple type definition. Its base is
-/// written there `xs:number`, which XML Schema Part 2 has not; here the
-/// datatype of its facets, `xs:decimal` [Schema2 §4.1.5].
+/// written there `xs:number`, which XML Schema Part 2 has not. Here it is
+/// the datatype of its facets, `xs:decimal` [Schema2 §4.1.5].
 const WATER: &str = r#"<xs:simpleType name="farenheitWaterTemp">
  <xs:restriction base="xs:decimal">
   <xs:fractionDigits value="2"/>
@@ -78,9 +79,9 @@ const SIZE: &str = r#"<xs:attribute name="size">
 
 /// Verifies: [EXTENSION] [Schema2 §4.1.2.1, §4.1.2.2, §4.1.2.3] [Schema1
 /// §3.14.2] the examples of derivation by restriction (Sku), by list
-/// (listOfFloat) and by union (the font sizes) read: a list's and a
-/// union's base is the simple ur-type, a union validates by the first
-/// member that validates a literal, its value of that member's type.
+/// (listOfFloat) and by union (the font sizes) read. A list's and a
+/// union's base is the simple ur-type. A union validates by the first
+/// member that validates a literal, and its value is of that member's type.
 #[test]
 fn the_examples_of_restriction_list_and_union_read() {
     let body = format!(
@@ -227,7 +228,7 @@ fn notation_is_used_through_an_enumeration() {
     assert!(refused(r#"<xs:attribute name="a" type="xs:NOTATION"/>"#).contains("§3.2.19"));
 }
 
-/// [Schema1 §3.4.2] A price: a decimal of an attribute, and complex
+/// [Schema1 §3.4.2] A price, a decimal with an attribute, and complex
 /// types restricting its simple content.
 const PRICE: &str = r#"<xs:complexType name="price"><xs:simpleContent><xs:extension base="xs:decimal">
     <xs:attribute name="currency" type="xs:token"/></xs:extension></xs:simpleContent></xs:complexType>
@@ -303,8 +304,8 @@ fn value_constraints_of_defined_types_are_checked() {
     assert_eq!(e.value.as_ref().map(|v| v.value.canonical()), Some("5".to_owned()));
 }
 
-/// `n` simple types, each restricting the next, the last `xs:int`: `n`
-/// and one read within one another.
+/// `n` simple types, each restricting the next, then one restricting
+/// `xs:int`. All `n + 1` are read within one another.
 fn chain(n: usize) -> String {
     let mut parts: Vec<String> = (0..n)
         .zip(1_usize..)
@@ -314,9 +315,9 @@ fn chain(n: usize) -> String {
     parts.concat()
 }
 
-/// Verifies: [DESIGN] RULES.md D18, R-CF-6: simple type definitions read
+/// Verifies: [DESIGN] RULES.md D18, R-CF-6. Simple type definitions read
 /// within one another, each the base of the one before, are read
-/// `MAX_CHAIN` deep, within half of a thread's default stack; one more is
+/// `MAX_CHAIN` deep within half of a thread's default stack. One more is
 /// SQLCODE -900, never a stack overflow.
 #[test]
 fn chains_of_simple_types_are_bounded() {

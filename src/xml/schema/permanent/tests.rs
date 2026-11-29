@@ -5,7 +5,7 @@ use crate::xml::Node;
 use crate::xml::schema::{INVALID, Mode, UNDECLARED, validate};
 
 /// What validating `text` by the permanently registered XML Schema of
-/// `namespace`, strictly, gives: `VALID`, or its failure's code.
+/// `namespace`, strictly, gives, `VALID` or its failure's code.
 fn validated(namespace: &str, text: &str) -> &'static str {
     let schema = components(namespace).unwrap();
     let node = Node::root(parse(text, Syntax::Document, Whitespace::Preserve).unwrap());

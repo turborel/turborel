@@ -1,14 +1,14 @@
-//! The {namespace constraint} of a wildcard [Schema1 §3.10]: whether it
-//! allows a namespace name (Wildcard allows Namespace Name [Schema1
-//! §3.10.4]), and its intensional subset, union and intersection [Schema1
-//! §3.10.6].
+//! The {namespace constraint} of a wildcard [Schema1 §3.10]. This is
+//! whether it allows a namespace name (Wildcard allows Namespace Name
+//! [Schema1 §3.10.4]), and its intensional subset, union and intersection
+//! [Schema1 §3.10.6].
 
 use super::component::NamespaceConstraint;
 
 /// A namespace name, or absent.
 type Namespace = Option<Box<str>>;
 
-/// [Schema1 §3.10.2] The values of a namespace attribute: any namespace.
+/// [Schema1 §3.10.2] The value of a namespace attribute for any namespace.
 const ANY: &str = "##any";
 /// Any namespace but the target namespace.
 const OTHER: &str = "##other";
@@ -19,8 +19,9 @@ const LOCAL: &str = "##local";
 
 impl NamespaceConstraint {
     /// [Schema1 §3.10.4 cvc-wildcard-namespace] Whether namespace name
-    /// `ns`, none if absent, is valid with respect to it: any; not and a
-    /// namespace other than `ns`, `ns` not absent; or a set holding `ns`.
+    /// `ns`, none if absent, is valid with respect to it. It is if the
+    /// constraint is any, or not and a namespace other than `ns` with `ns`
+    /// not absent, or a set holding `ns`.
     #[must_use]
     pub fn allows(&self, ns: Option<&str>) -> bool {
         match self {
@@ -88,8 +89,8 @@ impl NamespaceConstraint {
     }
 
     /// Whether some namespace name, or absent, is allowed by both it and
-    /// `other`: their intersection is not the empty set [Schema1 Appendix
-    /// H]. Two negations of different names both allow every name but
+    /// `other`, so their intersection is not the empty set [Schema1
+    /// Appendix H]. Two negations of different names both allow every name but
     /// those two.
     #[must_use]
     pub fn overlaps(&self, other: &NamespaceConstraint) -> bool {
@@ -109,12 +110,12 @@ fn merged(a: &[Namespace], b: &[Namespace]) -> Vec<Namespace> {
 }
 
 /// [Schema1 §3.10.2] The {namespace constraint} of a namespace attribute
-/// `value`, in a schema document of target namespace `tns`: any if
-/// absent or `##any`; not and the target namespace of `##other`; else
-/// the set of the URIs it lists, `##targetNamespace` the target namespace
-/// and `##local` absent. None if it lists `##any` or `##other` among
-/// others, which the Schema for Schemas does not allow [Schema1
-/// Appendix A].
+/// `value`, in a schema document of target namespace `tns`. It is any if
+/// `value` is absent or `##any`, and not and the target namespace of
+/// `##other`. Else it is the set of the URIs `value` lists, of which
+/// `##targetNamespace` is the target namespace and `##local` absent. It is
+/// none if `value` lists `##any` or `##other` among others, which the
+/// Schema for Schemas does not allow [Schema1 Appendix A].
 #[must_use]
 pub fn namespace_constraint(value: Option<&str>, tns: Option<&str>) -> Option<NamespaceConstraint> {
     let Some(value) = value else { return Some(NamespaceConstraint::Any) };

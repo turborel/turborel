@@ -1,8 +1,8 @@
-//! Complex type definitions read from `<complexType>` [Schema1 §3.4.2]:
-//! simple content, complex content, and the shorthand of complex content
-//! restricting the ur-type; their attribute uses and attribute wildcards,
-//! and attribute group definitions [Schema1 §3.6.2], whose uses and
-//! wildcards they take in.
+//! Complex type definitions read from `<complexType>` [Schema1 §3.4.2].
+//! These are of simple content, of complex content, and of the shorthand
+//! of complex content restricting the ur-type. Also here are their
+//! attribute uses and attribute wildcards, and attribute group definitions
+//! [Schema1 §3.6.2], whose uses and wildcards they take in.
 
 use super::super::component::{
     AnnotationRef, AttributeGroupDef, AttributeGroupId, AttributeUse, ComplexId, ComplexType, Compositor, ContentType, Derivations,
@@ -134,7 +134,7 @@ impl Builder<'_> {
 
     /// The base type definition named by the base attribute of
     /// `<restriction>` or `<extension>` `at` of document `doc`, of complex
-    /// type `def`: of a redefinition, its own name [Schema1 §4.2.2
+    /// type `def`. Of a redefinition it is its own name [Schema1 §4.2.2
     /// src-redefine.5].
     ///
     /// # Errors
@@ -236,9 +236,10 @@ impl Builder<'_> {
         self.attribute_properties(def, attributes, deriving.base, local)
     }
 
-    /// The explicit content of `children` [Schema1 §3.4.2]: none if it is
-    /// empty \[1.1\], as no particle, an empty `<all>` or `<sequence>`, or
-    /// an empty `<choice>` of minOccurs 0 is; else its particle.
+    /// The explicit content of `children` [Schema1 §3.4.2]. It is none if
+    /// it is empty \[1.1\], as no particle, an empty `<all>` or
+    /// `<sequence>`, or an empty `<choice>` of minOccurs 0 is. Else it is
+    /// its particle.
     ///
     /// # Errors
     ///
@@ -246,8 +247,8 @@ impl Builder<'_> {
     fn explicit_content(&mut self, children: &[(At<'_>, &str)], local: Local) -> Result<Option<Particle>> {
         let Some((at, which)) = children.iter().find(|(_, l)| GROUPS.contains(l)) else { return Ok(None) };
         let own: Vec<(At<'_>, &str)> = at.children()?.into_iter().filter(|(_, l)| *l != "annotation").collect();
-        // [Schema1 Appendix A] minOccurs and maxOccurs are read, so of
-        // values not of their types refused, empty or not.
+        // [Schema1 Appendix A] minOccurs and maxOccurs are read so that
+        // values not of their types are refused, the group empty or not.
         let (min, _) = at.occurs()?;
         let empty = match *which {
             "all" | "sequence" => own.is_empty(),
@@ -310,7 +311,7 @@ impl Builder<'_> {
         Ok(())
     }
 
-    /// The attributes of `children` [Schema1 §3.4.2]: their `<attribute>`
+    /// The attributes of `children` [Schema1 §3.4.2], their `<attribute>`
     /// and `<attributeGroup>` uses and `<anyAttribute>`.
     ///
     /// # Errors
@@ -403,8 +404,9 @@ impl Builder<'_> {
     }
 
     /// [Schema1 §4.2.2 src-redefine.7] Attribute group `id`, at `place`,
-    /// if it redefines one: it refers to itself at most once \[7.1\], or,
-    /// referring to itself never, restricts the one it redefines \[7.2\].
+    /// checked if it redefines one. It may refer to itself once \[7.1\].
+    /// If it never refers to itself, it must restrict the one it redefines
+    /// \[7.2\].
     ///
     /// # Errors
     ///
@@ -457,9 +459,10 @@ fn pair(mixed: bool, p: Particle) -> ContentType {
 }
 
 /// The complete wildcard [Schema1 §3.4.2] of local wildcard `local` and
-/// the non-absent wildcards of attribute groups `groups`: the local one
-/// if there are none; else of the local one's, or the first group's,
-/// {process contents}, and the intersection of all their constraints.
+/// the non-absent wildcards of attribute groups `groups`. It is the local
+/// one if there are none. Else it has the local one's, or the first
+/// group's, {process contents}, and the intersection of all their
+/// constraints.
 ///
 /// # Errors
 ///

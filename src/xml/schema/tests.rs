@@ -43,8 +43,9 @@ fn lit(s: &str) -> Box<str> {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §9.5 GR8] [Schema2 §4.1.5
-/// applicable facets] the facets that apply to a type: by its primitive
-/// type's row, a list's or a union's own; none to `xdt:untypedAtomic`.
+/// applicable facets] the facets that apply to a type. They are by its
+/// primitive type's row, or a list's or a union's own. None apply to
+/// `xdt:untypedAtomic`.
 #[test]
 fn applicable_facets_by_base() {
     let atomic = |t| Variety::Atomic(t);
@@ -232,8 +233,8 @@ fn unions() {
     assert_eq!(kinds, [AtomicType::PositiveInteger, AtomicType::NmToken, AtomicType::Date]);
 }
 
-/// Verifies: [DESIGN] RULES.md R-CF-6, D18: lists and unions nest at most
-/// `MAX_TYPE_NESTING` deep, a deeper type SQLCODE -900.
+/// Verifies: [DESIGN] RULES.md R-CF-6, D18. Lists and unions nest at most
+/// `MAX_TYPE_NESTING` deep, and a deeper type is SQLCODE -900.
 #[test]
 fn nesting_is_bounded() {
     let mut t = SimpleType::built_in(AtomicType::Int);
@@ -290,7 +291,7 @@ fn casts_as_derived_types() {
     assert_eq!(Primitive::Decimal.schema(), Primitive::Decimal);
 }
 
-/// Verifies: [DESIGN] [XQueryDM §2.6.1, §3.3.1.2] [XQuery §3.12.3] RULES.md D106: a
+/// Verifies: [DESIGN] [XQueryDM §2.6.1, §3.3.1.2] [XQuery §3.12.3] RULES.md D106. A
 /// simple type of a schema annotates the values it validates and casts
 /// with its name, of a string read as a literal or of another value cast,
 /// a list's items with their item type's; a built-in type, or one made

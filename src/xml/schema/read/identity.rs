@@ -61,7 +61,7 @@ impl Builder<'_> {
     /// # Errors
     ///
     /// SQLSTATE 22000 if its refer names no key or unique, or the key has
-    /// as many fields as it [Schema1 §3.11.6 c-props-correct.2].
+    /// not as many fields as it [Schema1 §3.11.6 c-props-correct.2].
     pub fn finish_refers(&mut self) -> Result<()> {
         for (id, name) in std::mem::take(&mut self.refers) {
             let refer = self.schema.constraint_names.get(&name).copied().or_else(|| {
