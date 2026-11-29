@@ -403,7 +403,7 @@ impl Session {
         let desc = &bound.desc;
         let mut inner = Params::of_routine(values, Arc::clone(&bound.scope));
         // Its text is read once while it stays the same (RULES.md D406).
-        let routine = self.kept_routine(desc)?;
+        let routine = self.kept_routine(cx.st, desc)?;
         let body = routine.body()?;
         let owner = owner_of(&*cx.st.catalog, &desc.name.auth).to_owned();
         {

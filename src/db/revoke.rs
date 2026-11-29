@@ -23,6 +23,8 @@
 
 use std::sync::Arc;
 
+mod standing;
+
 use super::ddl::Dropped;
 use super::definitions::Defined;
 use super::generated::Column;
@@ -31,11 +33,11 @@ use super::{Completion, State, api, rule};
 use crate::ast::{AlterDomain, AlterDomainAction, DropBehavior, PrivilegeObject, RevokeStatement, TableName};
 use crate::binder::qualify;
 use crate::catalog::{
-    Actions, Catalog, ConstraintDesc, ConstraintKind, Privilege, PrivilegeDesc, QualifiedName, SYSTEM_GRANTOR, TableDesc, applicable,
-    merged, owner_of, sole,
+    Actions, Catalog, ConstraintDesc, ConstraintKind, Privilege, QualifiedName, SYSTEM_GRANTOR, TableDesc, applicable, owner_of, sole,
 };
 use crate::error::{At, Code, Result, SqlError, SqlState};
 use crate::txn::LockMode;
+pub(in crate::db) use standing::{granted, standing, with_grants};
 
 /// One privilege granted, as SQL-92's privilege descriptors are
 /// [ISO/IEC 9075:1992 §11.36 GR2, GR3].
@@ -46,62 +48,6 @@ pub(in crate::db) struct Granted {
     pub(in crate::db) table: QualifiedName,
     pub(in crate::db) privilege: Privilege,
     pub(in crate::db) grantable: bool,
-}
-
-/// Every privilege granted on every table and view of `catalog`.
-pub(in crate::db) fn granted(catalog: &dyn Catalog) -> Vec<Granted> {
-    let names = catalog.tables().into_iter().map(|t| t.name.clone()).chain(catalog.views().into_iter().map(|v| v.name.clone()));
-    let mut all = Vec::new();
-    for name in names {
-        for p in catalog.privileges(&name) {
-            all.extend(p.actions.each().into_iter().map(|privilege| Granted {
-                grantor: p.grantor.clone(),
-                grantee: p.grantee.clone(),
-                table: p.table.clone(),
-                privilege,
-                grantable: p.grantable,
-            }));
-        }
-    }
-    all
-}
-
-/// `catalog`, the privileges granted on its tables and views `grants`.
-pub(in crate::db) fn with_grants(catalog: &dyn Catalog, grants: &[&Granted]) -> Box<dyn Catalog> {
-    let mut next = catalog.duplicate();
-    let names = catalog.tables().into_iter().map(|t| t.name.clone()).chain(catalog.views().into_iter().map(|v| v.name.clone()));
-    for name in names {
-        let descs = grants.iter().filter(|g| g.table == name).map(|g| PrivilegeDesc {
-            grantor: g.grantor.clone(),
-            grantee: g.grantee.clone(),
-            table: g.table.clone(),
-            actions: Actions::of([g.privilege.clone()]),
-            grantable: g.grantable,
-        });
-        next.set_privileges(&name, merged(descs.collect()));
-    }
-    next
-}
-
-/// Which of `grants` stand in `catalog`. One stands if its grantor holds
-/// its privilege with grant option by those that stand. The set is found
-/// as a fixed point, starting from none.
-pub(in crate::db) fn standing(catalog: &dyn Catalog, grants: &[Granted]) -> Vec<bool> {
-    let mut stands = vec![false; grants.len()];
-    loop {
-        let now: Vec<&Granted> = grants.iter().zip(&stands).filter(|(_, s)| **s).map(|(g, _)| g).collect();
-        let held = with_grants(catalog, &now);
-        // [ISO/IEC 9075-2:2023 §11.49 GR6] A grant by the special grantor
-        // stands as its trigger does.
-        let holds = |g: &Granted| {
-            g.grantor == SYSTEM_GRANTOR || applicable(&*held, sole(&*held, &g.grantor), &g.table).1.each().contains(&g.privilege)
-        };
-        let next: Vec<bool> = grants.iter().map(holds).collect();
-        if next == stands {
-            return stands;
-        }
-        stands = next;
-    }
 }
 
 /// What a revoke would abandon [ISO/IEC 9075:1992 §11.37 SR11-SR16].
@@ -367,7 +313,7 @@ impl State {
         }
         for t in self.catalog.tables() {
             for c in &t.constraints {
-                if self.referenceable(after, &t.name, c) {
+                if referenceable((after, &bound), &t.name, c) {
                     continue;
                 }
                 // A copy of a domain's constraint abandons the original [SR16].
@@ -405,26 +351,6 @@ impl State {
         let dc = c.domain.as_ref()?;
         let domain = self.catalog.domains().into_iter().find(|d| d.constraints.iter().any(|k| k.name == *dc))?;
         Some((domain.name.clone(), dc.clone()))
-    }
-
-    /// Whether the owner of `table` holds in `after` the REFERENCES its
-    /// constraint `c` needs [ISO/IEC 9075:1992 §11.8 AR1, §11.9 AR1].
-    fn referenceable(&self, after: &dyn Catalog, table: &QualifiedName, c: &ConstraintDesc) -> bool {
-        match &c.kind {
-            ConstraintKind::ForeignKey(fk) => {
-                let held = applicable(after, sole(after, owner_of(after, &table.auth)), &fk.table).0;
-                fk.referenced.iter().all(|column| held.references.contains(column))
-            }
-            ConstraintKind::Check { text, names, horizon, .. } => {
-                // Bound again as its owner's in `after`, as it was defined.
-                let mut bound = self.clone();
-                bound.catalog = Arc::from(after.duplicate());
-                bound.check_condition(table, (text, names, horizon)).map_or_else(|e| e.code != Code::Privilege, |_| true)
-            }
-            // [EXTENSION] A connection's node tables are of its own schema,
-            // so its owner's.
-            ConstraintKind::NotNull(_) | ConstraintKind::Unique { .. } | ConstraintKind::Connection(_) => true,
-        }
     }
 
     /// Makes `after` the catalog, then drops with CASCADE what `abandoned`
@@ -596,4 +522,23 @@ pub(in crate::db) fn abandoning(abandoned: &Abandoned) -> SqlError {
     let msg =
         format!("[ISO/IEC 9075-2:2023 §12.7 GR12q; ISO/IEC 9075:1992 §11.37 SR18] REVOKE ... RESTRICT would abandon {}", abandoned.first());
     rule(msg).with_state(SqlState::DEPENDENT_PRIVILEGES)
+}
+
+/// Whether the owner of `table` holds in `after` the REFERENCES its
+/// constraint `c` needs [ISO/IEC 9075:1992 §11.8 AR1, §11.9 AR1].
+/// `bound` is the state with `after` as its catalog.
+fn referenceable((after, bound): (&dyn Catalog, &State), table: &QualifiedName, c: &ConstraintDesc) -> bool {
+    match &c.kind {
+        ConstraintKind::ForeignKey(fk) => {
+            let held = applicable(after, sole(after, owner_of(after, &table.auth)), &fk.table).0;
+            fk.referenced.iter().all(|column| held.references.contains(column))
+        }
+        ConstraintKind::Check { text, names, horizon, .. } => {
+            // Bound again as its owner's in `after`, as it was defined.
+            bound.check_condition(table, (text, names, horizon)).map_or_else(|e| e.code != Code::Privilege, |_| true)
+        }
+        // [EXTENSION] A connection's node tables are of its own schema,
+        // so its owner's.
+        ConstraintKind::NotNull(_) | ConstraintKind::Unique { .. } | ConstraintKind::Connection(_) => true,
+    }
 }

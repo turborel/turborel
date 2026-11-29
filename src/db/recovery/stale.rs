@@ -36,16 +36,18 @@ impl Database {
         let from_checkpoint = |through: Lsn| of_image(*definitions, through);
         match change {
             Change::Stale { through, index, row, key } => self.stale_entry(*definitions, through, (&index, row, &Key(key))),
-            Change::LobStale { through, table, ids } if from_checkpoint(through) => {
-                let st = self.snapshot()?;
-                if let Ok(storage) = st.storage_of(&table) {
-                    storage.note_stale_lobs(&ids);
+            Change::LobStale { through, table, ids } => {
+                if from_checkpoint(through) {
+                    let st = self.snapshot()?;
+                    // A table dropped since has no large objects to note.
+                    if let Ok(storage) = st.storage_of(&table) {
+                        storage.note_stale_lobs(&ids);
+                    }
                 }
                 Ok(())
             }
             Change::LobPut { table, generation, id, body } => self.replay_lob(lsn, (&table, generation), id, &body),
-            Change::LobStale { .. }
-            | Change::Insert { .. }
+            Change::Insert { .. }
             | Change::InsertRows { .. }
             | Change::GroupLoaded(_)
             | Change::Update { .. }

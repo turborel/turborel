@@ -120,14 +120,23 @@ impl LeafPlan {
 
     /// A learning run of its plan for `outer`, `learning` being what it
     /// learned before. It is planned with the values, which plan it runs,
-    /// and with slots, which plan it learns from.
+    /// and with slots, which plan it learns from. If the values do not
+    /// fill it, it keeps `learning`.
     ///
     /// # Errors
     ///
     /// As `physical`.
     fn learned(&self, st: &State, outer: &[Value], learning: Learning) -> Result<(Plan, Option<Slots>)> {
         let seen = Seen::default();
-        let (optimized, _, custom) = plan_seen((st, &seen), filled(self.slotted.clone(), outer)?);
+        let given = match filled(self.slotted.clone(), outer) {
+            Ok(given) => given,
+            Err(e) => {
+                // What it learned stays, so it goes on learning.
+                *lock(&self.kept)? = Physical::Learning(learning);
+                return Err(e);
+            }
+        };
+        let (optimized, _, custom) = plan_seen((st, &seen), given);
         let reads: Arc<[QualifiedName]> = optimized.tables().into();
         let slotted_plan = plan_slotted((st, &seen), self.slotted.clone(), outer);
         let physical = match learning.after(&custom, slotted_plan).outcome() {
@@ -357,3 +366,6 @@ fn slotted(e: Expr, places: &[(usize, DataType)]) -> Expr {
     }
     e.map_children(&mut |child| slotted(child, places))
 }
+
+#[cfg(test)]
+mod tests;

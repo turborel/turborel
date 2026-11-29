@@ -20,7 +20,7 @@ use std::time::Instant;
 use crate::catalog::QualifiedName;
 use crate::db::State;
 use crate::error::{Result, SqlError};
-use crate::graph::algo::{Algorithm, Arguments, Control, Input, Memory, Sizes, run};
+use crate::graph::algo::{Algorithm, Arguments, COST, Control, Input, Memory, Sizes, run};
 use crate::settings::{GRAPH_THREADS, MEMORY_WORK_BYTES, held_bytes};
 use crate::storage::Row;
 use crate::system::{GraphRun, Status};
@@ -108,7 +108,7 @@ impl GraphCall {
     fn found(&self, values: Vec<Value>, rows: &[Vec<Row>], (db, tx, threads): (&Arc<State>, TxId, usize)) -> Result<(Vec<Row>, Sizes)> {
         let arguments = Arguments(self.parameters.iter().copied().zip(values).collect());
         let cost =
-            arguments.0.iter().find_map(|(p, v)| if let (true, Value::Char(c)) = (*p == "COST", v) { Some(c.clone()) } else { None });
+            arguments.0.iter().find_map(|(p, v)| if let (true, Value::Char(c)) = (*p == COST.name, v) { Some(c.clone()) } else { None });
         let of_graph = self.shape.as_ref().map(|shape| shape.rows(rows)).transpose()?;
         let (edges, vertices) = match &of_graph {
             Some((edges, vertices)) => (edges.as_slice(), Some(vertices.as_slice())),

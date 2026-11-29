@@ -203,6 +203,8 @@ impl<'a> Exec<'a> {
                 Ok((_, done)) => Ok(*done),
                 Err(Stop::Raised(e) | Stop::Unhandled(e)) => Err(e.clone()),
             };
+            // `diagnosed` gives back the outcome it was given, a copy of
+            // `ran`'s, which is returned. So nothing is lost (R-ERR-3).
             let _ = self.session.diagnosed(outcome, |done| done.sqlstate());
         }
         ran

@@ -63,7 +63,8 @@ impl<'a> Exec<'a> {
     }
 
     /// [§14.4 GR1, §12.1] The variables of `b` created and its cursors
-    /// declared.
+    /// declared. If one cannot be declared, those declared before it are
+    /// destroyed, so none is left for the block's next entry.
     fn enter(&mut self, b: &'a Block) -> Result<()> {
         for v in &b.variables {
             let value = match &v.initial {
@@ -76,12 +77,27 @@ impl<'a> Exec<'a> {
             };
             self.frame.set_slot(v.slot, value)?;
         }
+        let mut declared = Vec::with_capacity(b.cursors.len());
         for c in &b.cursors {
-            let cursor = self.cursor_of(*c)?;
-            let key = self.key(cursor);
-            self.host.declare(&key, cursor)?;
+            match self.declare(*c) {
+                Ok(key) => declared.push(key),
+                Err(e) => {
+                    for key in &declared {
+                        self.host.destroy(key);
+                    }
+                    return Err(e);
+                }
+            }
         }
         Ok(())
+    }
+
+    /// The local cursor numbered `number` declared. Gives its key.
+    fn declare(&mut self, number: usize) -> Result<String> {
+        let cursor = self.cursor_of(number)?;
+        let key = self.key(cursor);
+        self.host.declare(&key, cursor)?;
+        Ok(key)
     }
 
     /// The local cursor numbered `number`, as the kept program holds it.

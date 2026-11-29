@@ -23,14 +23,6 @@ pub(in crate::db) enum Run {
     Point(Arc<Kept>),
 }
 
-/// How an execution with the values `slots` runs `plan`, a plan kept. It
-/// runs by it, as its point read with the values, if it is one. Or else it
-/// runs as `Kept::opened` opens it as it runs (`Stream::run`), so what its
-/// subqueries settled is kept with it (RULES.md D793).
-pub(in crate::db) fn run(plan: &Arc<Kept>, slots: Option<Slots>) -> (Run, Option<Slots>) {
-    (Run::Point(Arc::clone(plan)), slots)
-}
-
 /// `w`, a kept UPDATE or DELETE whose plan kept is `plan`, run with
 /// `slots`. Its object row is found by the plan's point read, if it is
 /// one, or else by the plan as `Kept::opened` opens it. It is found by a

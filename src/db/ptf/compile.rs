@@ -96,7 +96,8 @@ fn broken(rule: &str, msg: &str) -> SqlError {
 /// # Errors
 ///
 /// An argument's store assignment's; an exception of the procedure no
-/// handler of it handles.
+/// handler of it handles. SQLCODE -910 if it returns fewer values than
+/// its parameters.
 pub(crate) fn invoke(
     (procedure, component): (&Procedure, Component),
     layout: &Layout,
@@ -113,10 +114,22 @@ pub(crate) fn invoke(
     let ran = run_component(&procedure.program, values, subqueries, area);
     area.running = None;
     let out = ran?;
+    // [§9.27 GR3a ii, vi] Its private variables come first and its status
+    // variable last, each an INOUT parameter, so each has a value after.
     let private = area.private.len();
-    area.private = out.get(..private).map(<[Value]>::to_vec).unwrap_or_default();
-    area.status = out.get(status).cloned().unwrap_or(Value::Null);
+    let (Some(kept), Some(state)) = (out.get(..private), out.get(status)) else {
+        return Err(unmatched(out.len(), status.saturating_add(1)));
+    };
+    area.private = kept.to_vec();
+    area.status = state.clone();
     Ok(())
+}
+
+/// \[DESIGN\] The error of a PTF component procedure that returned `got`
+/// values for its `wanted` INOUT parameters, which its definition rules
+/// out.
+fn unmatched(got: usize, wanted: usize) -> SqlError {
+    SqlError::new(Code::Api, format!("[DESIGN] a PTF component procedure returned {got} values for its {wanted} parameters"))
 }
 
 /// [ISO/IEC 9075-2:2023 §9.25 GR20d iii, GR20i, GR20j iii] The exception

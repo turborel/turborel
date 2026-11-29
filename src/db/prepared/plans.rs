@@ -372,8 +372,7 @@ impl Keeping<'_> {
                     self.keep(|k| k.physical = Physical::Learning(Learning::default()))?;
                     return Ok(None);
                 }
-                let (run, slots) = point::run(&plan, params.dynamic_slots());
-                Ok(Some((columns, run, reads, slots)))
+                Ok(Some((columns, Run::Point(plan), reads, params.dynamic_slots())))
             }
         }
     }
@@ -407,8 +406,7 @@ impl Keeping<'_> {
         let reads: Arc<[QualifiedName]> = optimized.tables().into();
         let plan = Arc::new(prepared_plan(plan, crate::optimizer::prepared::budget(self.st))?);
         self.keep(|k| k.physical = Physical::Fixed(Arc::clone(&plan), Arc::clone(&reads), None))?;
-        let (run, slots) = point::run(&plan, params.dynamic_slots());
-        Ok((columns, run, reads, slots))
+        Ok((columns, Run::Point(plan), reads, params.dynamic_slots()))
     }
 
     /// `w`, a kept UPDATE or DELETE, run with `slots`. Its object rows are

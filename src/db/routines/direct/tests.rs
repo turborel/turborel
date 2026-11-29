@@ -457,3 +457,45 @@ fn the_calls_kept_are_bounded() {
     assert_eq!(kept(&a), (most, most, most), "run straight again");
     assert_eq!(rows(&a, "SELECT COUNT(*) FROM L"), vec![format!("{}", (most + 1) * 3 + 2)]);
 }
+
+/// The specific names of the procedures `s` keeps the bodies of.
+fn bodies(s: &Session) -> Vec<String> {
+    let mut names: Vec<String> = s.inner.borrow().routines.0.keys().map(|qn| qn.ident.clone()).collect();
+    names.sort();
+    names
+}
+
+/// Verifies: [DESIGN] RULES.md D406. A session forgets the body it kept of
+/// a procedure dropped once it keeps another. Regression test. It kept
+/// every body it ever read, so a session that made and dropped many
+/// procedures held them all.
+#[test]
+fn a_dropped_procedures_body_is_forgotten() {
+    let (_db, a) = database(false);
+    a.run("CREATE PROCEDURE ONE (IN OF_K INTEGER) MODIFIES SQL DATA BEGIN INSERT INTO L VALUES (OF_K, 1); END").unwrap();
+    a.run("CALL ONE(1)").unwrap();
+    assert_eq!(bodies(&a).len(), 1);
+    a.run("DROP PROCEDURE ONE RESTRICT").unwrap();
+    a.run("CREATE PROCEDURE TWO (IN OF_K INTEGER) MODIFIES SQL DATA BEGIN INSERT INTO L VALUES (OF_K, 2); END").unwrap();
+    a.run("CALL TWO(2)").unwrap();
+    let kept = bodies(&a);
+    assert_eq!(kept.len(), 1, "{kept:?}");
+    assert!(!kept.iter().any(|name| name.starts_with("ONE")), "{kept:?}");
+}
+
+/// Verifies: [DESIGN] RULES.md D940. An execution whose argument is not
+/// given its parameter's type cleanly runs as any CALL does, and the frame
+/// kept for the binding stays for the next. Regression test. That frame
+/// was dropped, so the next execution made a new one.
+#[test]
+fn a_frame_stays_kept_past_an_argument_not_given_cleanly() {
+    let values: Vec<Vec<Value>> = vec![
+        vec![int(1), int(2), int(1), text("a"), int(100)],
+        vec![int(2), int(3), int(2), text("b"), int(200)],
+        vec![int(3), int(1), int(3), text("c"), int(300)],
+        // Too long for VARCHAR(5), so a warning and not given cleanly.
+        vec![int(1), int(2), int(1), text("toolong"), int(400)],
+    ];
+    let (_, straight) = same(&[MOVE], "CALL MOVE(?, ?, ?, ?, ?, ?)", &values);
+    assert_eq!(straight, (1, 1, 1), "kept, run straight, and its frame still kept");
+}

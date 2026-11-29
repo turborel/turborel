@@ -63,7 +63,7 @@ use crate::index::{Index, Key};
 use crate::log::record::{Change, Record};
 use crate::log::{Log, Lsn};
 use crate::spill::Area;
-use crate::storage::{Row, RowId};
+use crate::storage::RowId;
 use crate::txn::Timestamp;
 use crate::txn::{NO_TRANSACTION, Persistence, TxId};
 use crate::value::types::TypeRegistry;
@@ -137,25 +137,22 @@ pub struct RecoveryReport {
     pub cut: u64,
 }
 
-/// The most entries of one row under one key mending takes back. It bounds
-/// a loop that should take back only a few.
+/// The most entries of one row under one key mending takes back.
 const MOST_ENTRIES: usize = 1_024;
 
-/// The key of `row`'s entry in the index `ix`, if it holds one
-/// (`IndexDesc::entry_of`).
-fn key_of(row: &Row, ix: &IndexDesc) -> Option<Key> {
-    ix.entry_of(row)
-}
-
 /// Takes back every entry of `row` under `key` in `index`.
+///
+/// # Errors
+///
+/// The index's. SQLCODE -910 if it still holds the row at the bound.
 fn take_back(index: &dyn Index, key: &Key, row: RowId) -> Result<()> {
     for _ in 0..MOST_ENTRIES {
         if !index.rows(key)?.contains(&row) {
-            break;
+            return Ok(());
         }
         index.remove(key, row)?;
     }
-    Ok(())
+    Err(SqlError::new(Code::Api, format!("[DESIGN] an index holds row {row} under one key after {MOST_ENTRIES} removals")))
 }
 
 /// Whether `change` was made in the storage its table has now. A table not
@@ -519,7 +516,7 @@ impl State {
         // A dropped table has no indexes left to mend (`Database::redo`).
         for (ix, partition) in self.table_indexes(&change.table).into_iter().filter(|(ix, _)| kept(ix)) {
             let (index, id) = (self.index_of(&ix.name)?, Self::entry_id(partition, change.row)?);
-            for key in change.before.iter().chain(&change.after).filter_map(|r| key_of(r, &ix)) {
+            for key in change.before.iter().chain(&change.after).filter_map(|r| ix.entry_of(r)) {
                 take_back(&**index, &key, id)?;
             }
         }
@@ -538,7 +535,7 @@ impl State {
         let Some(now) = self.storage_of(&change.table)?.get(NO_TRANSACTION, change.row)? else { return Ok(()) };
         for (ix, partition) in self.table_indexes(&change.table).into_iter().filter(|(ix, _)| kept(ix)) {
             let (index, id) = (self.index_of(&ix.name)?, Self::entry_id(partition, change.row)?);
-            if let Some(key) = key_of(&now, &ix).filter(|k| index.rows(k).is_ok_and(|ids| !ids.contains(&id))) {
+            if let Some(key) = ix.entry_of(&now).filter(|k| index.rows(k).is_ok_and(|ids| !ids.contains(&id))) {
                 index.insert(key, id)?;
             }
         }
@@ -579,9 +576,7 @@ impl State {
             // A later commit's timestamp is compared with that, never with an
             // id, because ids run ahead of timestamps (D844).
             let through = if as_of == Timestamp::MAX { self.tx.latest_commit() } else { as_of };
-            if let Ok(lock) = self.lock_of(&ix.table) {
-                lock.filled(&ix.name, through);
-            }
+            self.lock_of(&ix.table)?.filled(&ix.name, through);
             Arc::clone(self.storage_of(&ix.table)?).versions(self.tx.horizon(), as_of, &ix.reads())
         };
         Ok(versions.filter_map(move |read| {
@@ -598,3 +593,6 @@ impl State {
         }))
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -154,13 +154,11 @@ impl State {
     fn component(&self, d: &RoutineDesignator, (schema, owner): (&str, &str)) -> Result<QualifiedName> {
         let object = if d.specific { PrivilegeObject::SpecificRoutine(d.routine_type) } else { PrivilegeObject::Routine(d.routine_type) };
         let found = self.sql_routine_named((owner, schema), (&d.name, object, d.parameters.as_deref(), None))?;
-        match found {
-            Some(r) if !r.function() && !r.polymorphic() => Ok(r.specific),
-            Some(_) | None => {
-                let msg = format!("{} designates no SQL-invoked procedure", crate::binder::qualify(&d.name, schema));
-                Err(broken("SR10h", &msg).or_at(d.name.at))
-            }
-        }
+        let Some(r) = found.filter(|r| !r.function() && !r.polymorphic()) else {
+            let msg = format!("{} designates no SQL-invoked procedure", crate::binder::qualify(&d.name, schema));
+            return Err(broken("SR10h", &msg).or_at(d.name.at));
+        };
+        Ok(r.specific)
     }
 
     /// [ISO/IEC 9075-2:2023 §11.60 SR10h to SR10l, AR3] What the body of the

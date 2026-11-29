@@ -34,7 +34,7 @@ pub(in crate::db) use leaves::{KeptRuns, LeafPlans, point_of};
 /// The procedures a session keeps the bodies of, by specific name, and
 /// the prepared CALLs it runs straight (`direct.rs`).
 #[derive(Debug, Default)]
-pub(in crate::db) struct KeptRoutines(HashMap<QualifiedName, Arc<KeptRoutine>>, pub(super) super::direct::KeptCalls);
+pub(in crate::db) struct KeptRoutines(pub(super) HashMap<QualifiedName, Arc<KeptRoutine>>, pub(super) super::direct::KeptCalls);
 
 /// A procedure's text, read, and its body's program once bound.
 #[derive(Debug)]
@@ -156,12 +156,14 @@ impl KeptRoutine {
 
 impl Session {
     /// The procedure `desc`, its text read. It is the one kept while its
-    /// text stays the same, else it is read again and kept.
+    /// text stays the same, else it is read again and kept. As one is kept,
+    /// those whose routines `st` no longer has, or has with another text,
+    /// are forgotten, so a session keeps no more than its routines.
     ///
     /// # Errors
     ///
     /// As `binder::definition_of`.
-    pub(in crate::db) fn kept_routine(&self, desc: &SqlRoutineDesc) -> Result<Arc<KeptRoutine>> {
+    pub(in crate::db) fn kept_routine(&self, st: &State, desc: &SqlRoutineDesc) -> Result<Arc<KeptRoutine>> {
         let found = self.inner.borrow().routines.0.get(&desc.specific).cloned();
         if let Some(kept) = found.filter(|k| k.text == desc.text && k.module == desc.module) {
             return Ok(kept);
@@ -171,7 +173,9 @@ impl Session {
         let origin = Origin { kind, name: desc.specific.clone(), shown: desc.name.clone() };
         let (text, module) = (desc.text.clone(), desc.module.clone());
         let kept = Arc::new(KeptRoutine { text, module, definition, program: Mutex::new(None), origin });
-        self.inner.borrow_mut().routines.0.insert(desc.specific.clone(), Arc::clone(&kept));
+        let kept_ones = &mut self.inner.borrow_mut().routines.0;
+        kept_ones.retain(|specific, k| st.catalog.routine(specific).is_some_and(|now| now.text == k.text));
+        kept_ones.insert(desc.specific.clone(), Arc::clone(&kept));
         Ok(kept)
     }
 }

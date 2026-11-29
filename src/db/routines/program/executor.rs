@@ -47,8 +47,7 @@ use crate::value::Value;
 pub(crate) fn run_unhosted(program: &Program, mut values: Vec<Value>, subqueries: &dyn Subqueries) -> Result<Option<Value>> {
     values.resize(program.base.saturating_add(program.variables.len()), Value::Null);
     let mut frame = Params::of_routine(values, Arc::clone(&program.scope));
-    let mut host =
-        Executor { subqueries, area: Area::default(), cursors: HashMap::new(), executions: 0, ptf: None, savepoints: Levels::default() };
+    let mut host = Executor::new(subqueries, None);
     match run_program(program, &mut frame, &mut host)? {
         Ended::Returned(v) => Ok(Some(v)),
         Ended::Completed(_) => Ok(None),
@@ -72,14 +71,7 @@ pub(crate) fn run_component(
 ) -> Result<Vec<Value>> {
     values.resize(program.base.saturating_add(program.variables.len()), Value::Null);
     let mut frame = Params::of_routine(values, Arc::clone(&program.scope));
-    let mut host = Executor {
-        subqueries,
-        area: Area::default(),
-        cursors: HashMap::new(),
-        executions: 0,
-        ptf: Some(ptf),
-        savepoints: Levels::default(),
-    };
+    let mut host = Executor::new(subqueries, Some(ptf));
     run_program(program, &mut frame, &mut host)?;
     Ok(frame.dynamic_values().to_vec())
 }
@@ -118,7 +110,19 @@ impl Places for Listed<'_> {
     }
 }
 
-impl Executor<'_> {
+/// The name of the cursor whose key in its execution is `key`. The key
+/// is the name, a NUL, and the execution's number.
+fn cursor_name(key: &str) -> &str {
+    key.split('\u{0}').next().unwrap_or_default()
+}
+
+impl<'s> Executor<'s> {
+    /// A host of no cursors, savepoints or conditions yet, of the PTF data
+    /// area `ptf` if it runs a PTF component procedure.
+    fn new(subqueries: &'s dyn Subqueries, ptf: Option<&'s mut DataArea>) -> Executor<'s> {
+        Executor { subqueries, area: Area::default(), cursors: HashMap::new(), executions: 0, ptf, savepoints: Levels::default() }
+    }
+
     /// The database the function runs in.
     ///
     /// # Errors
@@ -240,7 +244,6 @@ impl Host for Executor<'_> {
     }
 
     fn fetch(&mut self, key: &str, orientation: &FetchOrientation, frame: &Params) -> Result<Option<Row>> {
-        let name = key.split('\u{0}').next().unwrap_or_default().to_owned();
         let to = match orientation {
             FetchOrientation::Absolute(_) | FetchOrientation::Relative(_) => {
                 let st = self.state()?;
@@ -252,7 +255,8 @@ impl Host for Executor<'_> {
             }
         };
         let Some(Some((found, at))) = self.cursors.get_mut(key) else {
-            return cursor_error(&name, format!("[X3.135-1986 §8.6 GR1] cursor {name} is not open"));
+            let name = cursor_name(key);
+            return cursor_error(name, format!("[X3.135-1986 §8.6 GR1] cursor {name} is not open"));
         };
         let (moved, row) = fetch(&mut Listed(found), *at, to)?;
         *at = moved;
@@ -260,14 +264,12 @@ impl Host for Executor<'_> {
     }
 
     fn close(&mut self, key: &str) -> Result<()> {
-        let name = key.split('\u{0}').next().unwrap_or_default().to_owned();
-        match self.cursors.get_mut(key) {
-            Some(open @ Some(_)) => {
-                *open = None;
-                Ok(())
-            }
-            Some(None) | None => cursor_error(&name, format!("[X3.135-1986 §8.1 GR1] cursor {name} is not open")),
+        if let Some(open @ Some(_)) = self.cursors.get_mut(key) {
+            *open = None;
+            return Ok(());
         }
+        let name = cursor_name(key);
+        cursor_error(name, format!("[X3.135-1986 §8.1 GR1] cursor {name} is not open"))
     }
 
     fn destroy(&mut self, key: &str) {
