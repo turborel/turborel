@@ -133,7 +133,10 @@ OK
 ## Table and index statistics
 
 TABLE_STATISTICS has a row for each base table, and INDEX_STATISTICS a
-row for each index. A partitioned table's row sums its partitions'.
+row for each index. A partitioned table's row sums its partitions'. A
+count past the 18 digits a column of counts holds is NULL, so ROW_COUNT,
+SEARCHES and ENTRIES_READ are nullable columns, as the counts of
+STATEMENT_STATISTICS are.
 
 | Column | |
 |---|---|

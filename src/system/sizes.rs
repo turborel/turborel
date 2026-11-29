@@ -112,7 +112,7 @@ impl SystemTable for TableStatistics {
     fn columns(&self) -> Vec<ColumnDesc> {
         let mut columns = table_columns();
         columns.push(identifier("ENGINE_NAME", true));
-        columns.push(counted("ROW_COUNT", true));
+        columns.push(counted("ROW_COUNT", false));
         columns.push(counted("BYTES", false));
         columns.push(text_column(("BYTES_ESTIMATED", YES_LENGTH), false));
         columns.push(time_column("LAST_CHANGED"));
@@ -128,7 +128,7 @@ impl SystemTable for TableStatistics {
             let sizes = sizes_of(seen, &leaves, false);
             let (changed, compacted) = stamps_of(seen, &leaves);
             let mut row = named(seen, &t.name);
-            row.extend([text(&t.engine), count(live), maybe(sizes.as_ref().map(|s| s.bytes))]);
+            row.extend([text(&t.engine), maybe(Some(live)), maybe(sizes.as_ref().map(|s| s.bytes))]);
             row.extend([sizes.map_or(Value::Null, |s| yes(s.estimated)), when(changed), when(compacted)]);
             rows.push(row);
         }
@@ -144,8 +144,7 @@ impl SystemTable for IndexStatistics {
     fn columns(&self) -> Vec<ColumnDesc> {
         let mut columns = table_columns();
         columns.extend([identifier("INDEX_NAME", true), identifier("METHOD_NAME", true)]);
-        columns.extend(["SEARCHES", "ENTRIES_READ"].into_iter().map(|n| counted(n, true)));
-        let known = ["ENTRY_COUNT", "HEIGHT", "BYTES", "DISTINCT_KEYS"];
+        let known = ["SEARCHES", "ENTRIES_READ", "ENTRY_COUNT", "HEIGHT", "BYTES", "DISTINCT_KEYS"];
         columns.extend(known.into_iter().map(|n| counted(n, false)));
         columns
     }
@@ -163,7 +162,7 @@ impl SystemTable for IndexStatistics {
                 let sizes = index.map(|index| index.sizes()).unwrap_or_default();
                 let keys = whole(index.and_then(|index| seen.state.distinct_keys(&t.name, &**index)));
                 let mut row = named(seen, &t.name);
-                row.extend([text(&ix.name), text(&ix.method), count(searches), count(entries)]);
+                row.extend([text(&ix.name), text(&ix.method), maybe(Some(searches)), maybe(Some(entries))]);
                 row.extend([maybe(sizes.entries), maybe(sizes.height), maybe(sizes.bytes), keys]);
                 rows.push(row);
             }

@@ -823,7 +823,7 @@ groups, so it is a view for looking, not for a monitor's every tick.
 |---|---|
 | ENCODING | of a column store's frozen rows, the encoding of the chunks the row counts: FIXED, VARYING, CONSTANT, FRAME, DICTIONARY, RUNS, ALP or FSST; LENGTHS for the column's lengths lane; ROW for rows still in the table's tree, and for every row of a row store |
 | CHUNKS | the chunks of that encoding, NULL of ROW |
-| ROW_COUNT | the rows those chunks hold |
+| ROW_COUNT | the rows those chunks hold, NULL past the 18 digits a column of counts holds |
 | BYTES | their bytes as encoded; of ROW, the rows times the column's mean width as the table's statistics last measured it, NULL if they never did |
 | PAGE_BYTES | the bytes of the pages the chunks take, NULL of ROW |
 

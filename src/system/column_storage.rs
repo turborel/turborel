@@ -25,7 +25,7 @@ use std::sync::Arc;
 
 use super::column_stats::on_column;
 use super::sizes::{maybe, named, shown, sizes_of};
-use super::{Seen, SystemTable, cardinal, count, counted, identifier, number, text};
+use super::{Seen, SystemTable, cardinal, counted, identifier, number, text};
 use crate::catalog::{ColumnDesc, Who, applicable};
 use crate::error::Result;
 use crate::storage::Row;
@@ -49,9 +49,7 @@ impl SystemTable for ColumnStorage {
             ["TABLE_CATALOG", "TABLE_SCHEMA", "TABLE_NAME", "COLUMN_NAME"].iter().map(|n| identifier(n, true)).collect();
         columns.push(cardinal("ORDINAL_POSITION", true));
         columns.push(identifier("ENCODING", false));
-        columns.push(counted("CHUNKS", false));
-        columns.push(counted("ROW_COUNT", true));
-        columns.extend(["BYTES", "PAGE_BYTES"].map(|n| counted(n, false)));
+        columns.extend(["CHUNKS", "ROW_COUNT", "BYTES", "PAGE_BYTES"].map(|n| counted(n, false)));
         columns
     }
 
@@ -68,7 +66,7 @@ impl SystemTable for ColumnStorage {
                 let mut row = named(seen, &t.name);
                 row.extend([text(&column.name), number(c.column.saturating_add(1))]);
                 row.push(c.encoding.map_or(Value::Null, text));
-                row.extend([maybe(c.chunks), count(c.rows), maybe(c.bytes), maybe(c.page_bytes)]);
+                row.extend([maybe(c.chunks), maybe(Some(c.rows)), maybe(c.bytes), maybe(c.page_bytes)]);
                 rows.push(row);
             }
         }
