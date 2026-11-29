@@ -375,11 +375,6 @@ impl StatementList {
     pub fn placed(&self) -> impl Iterator<Item = (usize, &SqlStatement)> {
         self.at.iter().copied().zip(&self.statements)
     }
-
-    /// Its statements, where each begins let go.
-    pub fn into_statements(self) -> Vec<SqlStatement> {
-        self.statements
-    }
 }
 
 impl std::ops::Deref for StatementList {
