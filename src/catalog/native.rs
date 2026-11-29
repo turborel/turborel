@@ -42,6 +42,8 @@ const SCHEMA_KEY: &str = "schema";
 const TABLE_KEY: &str = "table";
 /// The key of the identity's number in its table.
 const ID_KEY: &str = "id";
+/// How many members an identity's object has, one for each key above.
+const MEMBERS: usize = [TYPE_KEY, SCHEMA_KEY, TABLE_KEY, ID_KEY].len();
 /// The kind of a node's identity.
 const NODE: &str = "node";
 /// The kind of an edge's identity.
@@ -161,7 +163,7 @@ impl ElementId {
     pub fn parse(text: &str) -> Option<ElementId> {
         let item = parse(text, Keys::Unique).ok()?;
         let members = item.as_object()?;
-        if members.len() != PSEUDO_COLUMNS.len() {
+        if members.len() != MEMBERS {
             return None;
         }
         let member = |key: &str| members.iter().find(|m| m.key == key).and_then(|m| m.value.as_scalar()).map(Scalar::value);
