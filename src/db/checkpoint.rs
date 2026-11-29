@@ -538,7 +538,7 @@ impl State {
         // to move it on.
         let recorded = files.catalog.formats_behind() == 0 && files.catalog.last().is_some_and(|last| image.recorded_in(&last));
         if !recorded {
-            files.catalog.record(&image.encode(), self.compact_after())?;
+            files.catalog.record(&image.encode()?, self.compact_after())?;
         }
         Ok(image)
     }
