@@ -27323,52 +27323,6 @@ of two, past and within a part, on one thread and on several, and take
 a split partition's sub-parts and the heaviest partition, last by
 number, first. A mutation takes the units least first.
 
-#### D1440. A HAVING condition comparing one of a grouping's set functions with a constant is judged of that value alone, whatever the others
-
-D1135 judged a HAVING condition that compares a set function with a
-constant of that value alone, but only of a grouping of one set
-function. A grouping of more, as `SELECT K, AVG(L), COUNT(*), MIN(R)
-FROM T GROUP BY K HAVING COUNT(*) > 100000`, finished each group's row,
-its grouping values and every set function's value, and judged the
-condition of it. Most groups fail such a condition, and of each the
-grouping values were read out of the table's lanes, a string copied
-into a value of its own, the mean divided and the least string copied,
-all to be dropped.
-
-Now the condition is read as the set function it names among the
-grouping's, wherever it lies, and the comparison, its sides turned if
-the constant is first (`Grouping::bounded`). Each group's value of that
-set function is finished and compared, and only a group kept is given
-its grouping values and its other set functions' values
-(`GroupTable::finished_above`). Every other set function is still
-finished of every group for the error it may raise, as D1256 finishes
-the groups a sort's first rows leave out (`GroupTable::checked_but`). A
-count and the least or greatest string raise nothing and are passed
-over, and an exact total is finished only where it is large enough to
-raise. So the statement raises what it raised, as D15 asks.
-
-The technique is the late materialization of Abadi, Myers, DeWitt and
-Madden, "Materialization Strategies in a Column-Oriented DBMS" (ICDE
-2007): a predicate is judged of the one column it reads, and the tuple
-is put together only of the positions it keeps.
-
-Of a web log of a hundred million rows, a grouping of referring hosts
-by a regular expression, of a mean length, a count and a least string,
-kept where the count passes 100,000, took 1.82, 1.82, 1.84 and 1.87
-seconds before and 1.76, 1.73, 1.70 and 1.74 after, in rounds that
-alternate the two builds. Its instructions fell by 2.9% and its cycles
-by 5.1%. Groupings under no such condition, or of one set function,
-ran as before.
-
-The unit test reads the set function each condition names, of
-groupings of one and of two, on either side of the comparison, and of
-none where the condition reads two columns, and shows the groups are
-given by `finished_above` of a table that lacks the second set
-function. The integration tests compare the groups kept run in parallel
-with those run alone, of conditions on the first of two set functions
-and on the second of three. A mutation judges the condition of the value alone
-only of a grouping of one set function.
-
 #### D1436. The ends of the runs of rows alike are gathered with no branch on each row's mark
 
 A grouping by batch finds the runs of rows of one key before it looks
@@ -27414,6 +27368,52 @@ The runs found, and the groups and results of every grouping, are
 unchanged. The tests gather the ends of runs of one row, of one run of
 all, of one row, of none, and of runs of many rows on the branch. A
 mutation takes every row to end a run.
+
+#### D1440. A HAVING condition comparing one of a grouping's set functions with a constant is judged of that value alone, whatever the others
+
+D1135 judged a HAVING condition that compares a set function with a
+constant of that value alone, but only of a grouping of one set
+function. A grouping of more, as `SELECT K, AVG(L), COUNT(*), MIN(R)
+FROM T GROUP BY K HAVING COUNT(*) > 100000`, finished each group's row,
+its grouping values and every set function's value, and judged the
+condition of it. Most groups fail such a condition, and of each the
+grouping values were read out of the table's lanes, a string copied
+into a value of its own, the mean divided and the least string copied,
+all to be dropped.
+
+Now the condition is read as the set function it names among the
+grouping's, wherever it lies, and the comparison, its sides turned if
+the constant is first (`Grouping::bounded`). Each group's value of that
+set function is finished and compared, and only a group kept is given
+its grouping values and its other set functions' values
+(`GroupTable::finished_above`). Every other set function is still
+finished of every group for the error it may raise, as D1256 finishes
+the groups a sort's first rows leave out (`GroupTable::checked_but`). A
+count and the least or greatest string raise nothing and are passed
+over, and an exact total is finished only where it is large enough to
+raise. So the statement raises what it raised, as D15 asks.
+
+The technique is the late materialization of Abadi, Myers, DeWitt and
+Madden, "Materialization Strategies in a Column-Oriented DBMS" (ICDE
+2007): a predicate is judged of the one column it reads, and the tuple
+is put together only of the positions it keeps.
+
+Of a web log of a hundred million rows, a grouping of referring hosts
+by a regular expression, of a mean length, a count and a least string,
+kept where the count passes 100,000, took 1.82, 1.82, 1.84 and 1.87
+seconds before and 1.76, 1.73, 1.70 and 1.74 after, in rounds that
+alternate the two builds. Its instructions fell by 2.9% and its cycles
+by 5.1%. Groupings under no such condition, or of one set function,
+ran as before.
+
+The unit test reads the set function each condition names, of
+groupings of one and of two, on either side of the comparison, and of
+none where the condition reads two columns, and shows the groups are
+given by `finished_above` of a table that lacks the second set
+function. The integration tests compare the groups kept run in parallel
+with those run alone, of conditions on the first of two set functions
+and on the second of three. A mutation judges the condition of the value alone
+only of a grouping of one set function.
 
 #### D1444. An anchored pattern of literals, optional literals, loops left at one octet and the rest is matched as steps over the octets
 
