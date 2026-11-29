@@ -195,7 +195,8 @@ fn least<S: Docs>(heads: &mut [Option<u64>], streams: &mut [S], docno: u64) -> R
         let found = head.filter(|at| *at != u64::MAX);
         least = match (least, found) {
             (Some(l), Some(f)) => Some(l.min(f)),
-            (l, f) => l.or(f),
+            (Some(l), None) => Some(l),
+            (None, f @ (Some(_) | None)) => f,
         };
     }
     Ok(least)

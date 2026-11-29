@@ -193,7 +193,7 @@ fn both(text: Option<Box<dyn Index>>, vector: Result<Option<Box<dyn Index>>>) ->
             text.discard();
             Err(error)
         }
-        (None, vector) => {
+        (None, vector @ (Ok(_) | Err(_))) => {
             if let Ok(Some(vector)) = &vector {
                 vector.discard();
             }

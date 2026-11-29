@@ -41,16 +41,21 @@ pub(super) enum Need {
 /// `a` and `b`.
 fn and(a: Need, b: Need) -> Need {
     match (a, b) {
-        (Need::Every, other) | (other, Need::Every) => other,
+        (Need::Every, other @ (Need::Every | Need::Term(_) | Need::And(_) | Need::Or(_)))
+        | (other @ (Need::Every | Need::Term(_) | Need::And(_) | Need::Or(_)), Need::Every) => other,
         (Need::And(mut xs), Need::And(ys)) => {
             xs.extend(ys);
             Need::And(xs)
         }
-        (Need::And(mut xs), other) | (other, Need::And(mut xs)) => {
+        (Need::And(mut xs), other @ (Need::Every | Need::Term(_) | Need::And(_) | Need::Or(_)))
+        | (other @ (Need::Every | Need::Term(_) | Need::And(_) | Need::Or(_)), Need::And(mut xs)) => {
             xs.push(other);
             Need::And(xs)
         }
-        (a, b) => Need::And(vec![a, b]),
+        (
+            a @ (Need::Every | Need::Term(_) | Need::And(_) | Need::Or(_)),
+            b @ (Need::Every | Need::Term(_) | Need::And(_) | Need::Or(_)),
+        ) => Need::And(vec![a, b]),
     }
 }
 
@@ -63,11 +68,15 @@ fn or(a: Need, b: Need) -> Need {
             xs.extend(ys);
             Need::Or(xs)
         }
-        (Need::Or(mut xs), other) | (other, Need::Or(mut xs)) => {
+        (Need::Or(mut xs), other @ (Need::Every | Need::Term(_) | Need::And(_) | Need::Or(_)))
+        | (other @ (Need::Every | Need::Term(_) | Need::And(_) | Need::Or(_)), Need::Or(mut xs)) => {
             xs.push(other);
             Need::Or(xs)
         }
-        (a, b) => Need::Or(vec![a, b]),
+        (
+            a @ (Need::Every | Need::Term(_) | Need::And(_) | Need::Or(_)),
+            b @ (Need::Every | Need::Term(_) | Need::And(_) | Need::Or(_)),
+        ) => Need::Or(vec![a, b]),
     }
 }
 
