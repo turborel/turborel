@@ -11275,13 +11275,15 @@ time, inside the tree, and so is a subtree deeper than `MAX_DEPTH`.
 Integer arithmetic runs in `i64` with overflowing operations and a flag
 of the batch. An overflow, or a result of more than 18 digits, which
 64 bits do not always hold (D699), sets it, and a set flag gives no
-vector; the rows then compute it in 128 bits or raise (§5.9 GR6a).
+vector. The rows then compute it in 128 bits or raise (§5.9 GR6a).
 Approximate arithmetic sets it of a divisor of 0 or a result not finite.
 A row that is null never sets it, its slot written 0. A row that would
 raise a warning gives no vector either, as the first warning raised is
 the one kept. A batch that gives no vector is evaluated again a row at a
 time, in order, so the error or warnings raised are those row by row
-raises, after the same rows (D15). A filter that can raise is judged
+raises, after the same rows (D15).
+
+A filter that can raise is judged
 over vectors only if every conjunct can be, and a batch of which one
 gives none is judged whole by rows.
 
@@ -11320,11 +11322,17 @@ the sort, whose order as bytes is the comparator's order of the rows
 placing a null first or last, as its null ordering says, whatever the
 direction (ISO/IEC 9075-2:2023 §10.10 GR1e ii), left out if no row's
 value is null, and then the value's bytes, every one inverted of a DESC
-key. An exact number is its units at the key's greatest scale less the
-least of them, big-endian, in as few bytes as the greatest less the least
-needs; an approximate number its bits in order, negative zero as zero; a
-datetime its instant in UTC and an interval its units, as exact numbers
-are; a truth value one byte. So a key of an integer from 0 to 200,000 is
+key. The value's bytes are these:
+
+- an exact number is its units at the key's greatest scale less the
+  least of them, big-endian, in as few bytes as the greatest less the
+  least needs;
+- an approximate number is its bits in order, negative zero as zero;
+- a datetime is its instant in UTC, and an interval its units, as exact
+  numbers are;
+- a truth value is one byte.
+
+So a key of an integer from 0 to 200,000 is
 3 bytes, and three keys of a group, a nullable number and an integer fit 8.
 
 A character string is its first bytes padded with spaces, as a comparison
@@ -11339,17 +11347,19 @@ its bytes whose rest is not spaces may tie with another and differ, so
 every byte after it is zero, the two rows' keys are equal, and the sort
 compares them whole. Keys of a type with no such form (DECFLOAT, a large
 object, a composite), of kinds not alike, or of exact numbers past 128
-bits, sort as before, by a prefix of the first key and the values
-(D38).
+bits, sort by a prefix of the first key and the values (D38).
 
 Keys of at most 8 bytes are sorted as integers beside their rows' places
 by a least significant digit radix sort of 8-bit digits, which skips a
 digit every key shares, as the high digits of short keys are (Kim et al.,
-"Sort vs. Hash Revisited", PVLDB 2009); of at most 16 likewise, and
-longer ones as byte strings. The bytes every key shares first order
-nothing and are not read, so keys of strings of a long shared start are
-sorted by the bytes past it, as short keys if those are few. Every pass of the radix sort is stable and a
-comparison breaks ties by the place, so the sort is stable, as the
+"Sort vs. Hash Revisited", PVLDB 2009). Keys of at most 16 bytes are
+sorted likewise, and longer ones as byte strings. The bytes every key
+shares first order nothing and are not read, so keys of strings of a
+long shared start are sorted by the bytes past it, as short keys if
+those are few.
+
+Every pass of the radix sort is stable, and a comparison breaks ties by
+the place, so the sort is stable, as the
 standard's cursors and WITH TIES rely on. A sort's keys are made of its
 batches' vectors, a vector of one kind at a time, and the rows are made
 only as they are given or written.
@@ -11361,7 +11371,9 @@ are merged by a tree of losers (Knuth, vol. 3, §5.4.1), about log k
 comparisons a row and no heap's sift, comparing two rows' keys when both
 are of the shared layout, and their values otherwise or when their keys
 tie and may hide a difference. A tie goes to the earlier run. The chunks
-keep datetimes and truth values as vectors too. A sort run in parallel
+keep datetimes and truth values as vectors too.
+
+A sort run in parallel
 sorts each morsel's rows by their keys, moves each range's rows of every
 run to it in the runs' order and sorts the range again by its keys, which
 costs less than merging rows by the comparator and copies no row.
@@ -11389,19 +11401,19 @@ rows given are the same.
 
 A column store's scan decodes a column whole to judge a conjunct of it
 (D360). When the run keeps few rows, the scan holds their places until
-they make half a batch. It now also holds that column's values of
-those rows, gathered from the vector it decoded, an integer vector of
+they make half a batch. It also holds that column's values of those
+rows, gathered from the vector it decoded, an integer vector of
 one scale or a vector of approximate numbers
 (`frozen/batches/pending.rs`). The batch made of the rows held takes
 the column as held and decodes only the others at the places. A column
 the filter reads is so decoded once a run, to judge it, and not again
 at the rows kept. A column of another kind, or one a run judged without
-decoding it (texts compared in place), is decoded at the places as
-before. A run whose rows the tree shadows gathers its kept rows the
+decoding it (texts compared in place), is decoded at the places. A run
+whose rows the tree shadows gathers its kept rows the
 same way.
 
 Judging a run costs no more than the comparison. A conjunct the kernel
-judges makes no list of the run's rows first; the list is made only of
+judges makes no list of the run's rows first. The list is made only of
 integers known as runs, judged once a run, or of rows judged one at a
 time. The kernel judges a vector with no nulls without reading a bitmap
 (`kernels/portable/select.rs`). A group's row ids are read only if the
@@ -11415,9 +11427,9 @@ serial stream finds them (D361), walking the branch's steps from its
 end (`parallel/batched.rs`). The batches a morsel's steps keep are
 resolved before its rows are made or its groups fed, each late column
 decoded of the rows still kept. So a worker decodes what the
-statement's thread alone would. The planner still runs a column store's
-scan by batch on one thread where it serves better (D291); a pipeline
-it runs by morsels reads its late columns so.
+statement's thread alone would. The planner runs a column store's scan
+by batch on one thread where it serves better (D291), and a pipeline it
+runs by morsels reads its late columns so.
 
 #### D367. A row made of a batch makes each of its cells a value alone, not its columns' every value
 
@@ -11425,9 +11437,9 @@ A projection read by batches (`exec/batch/project.rs`) and a filter
 judged a row at a time (`exec/batch/judge.rs`) make each row's values
 of the batch's cells (`Batch::cell`). A vector of integers, numbers,
 texts or datetimes makes a value of the row read alone. Reading a
-column's values instead made every row's value of the vector the first
-time any was read, which a projection of few kept rows paid for every
-row of the batch. The values are the same either way.
+column's values would make every row's value of the vector the first
+time any is read, which a projection of few kept rows would pay for
+every row of the batch. The values are the same either way.
 
 #### D368. A hash join's right operand is put in one table of slots holding their rows side by side, tag bits in each slot's word, and probed a batch at a time
 
