@@ -337,9 +337,14 @@ impl Sequence {
     pub fn is_document(&self) -> bool {
         self.only_document().is_some_and(|d| {
             let tree = d.tree();
-            let kinds: Vec<Option<Kind>> = tree.children(d.id()).map(|c| tree.kind(c)).collect();
-            let elements = kinds.iter().filter(|&&k| k == Some(Kind::Element)).count();
-            elements == 1 && kinds.iter().all(|&k| matches!(k, Some(Kind::Element | Kind::Comment | Kind::ProcessingInstruction)))
+            // One pass over the children, counting the elements, none of
+            // them of another kind.
+            let elements = tree.children(d.id()).try_fold(0_usize, |elements, c| match tree.kind(c) {
+                Some(Kind::Element) => elements.checked_add(1),
+                Some(Kind::Comment | Kind::ProcessingInstruction) => Some(elements),
+                Some(Kind::Document | Kind::Attribute | Kind::Text) | None => None,
+            });
+            elements == Some(1)
         })
     }
 }
