@@ -2771,7 +2771,8 @@ the writers go on (D590). Recovery opens the tables again, then redoes
 and undoes from the log by the database's one replay (D57).
 
 A checkpoint falls due after CHECKPOINT.AFTER_CHANGES row changes, or
-once the data file's side file passes CHECKPOINT.AFTER_BYTES. The log is
+once the data file's side file or the log has grown by
+CHECKPOINT.AFTER_BYTES since the last one (D1137). The log is
 kept from the last checkpoint, or from the first record of the oldest
 open transaction. `Event::CheckpointOverdue` (D40) warns when it grows
 too far.
@@ -2798,8 +2799,9 @@ checkpoints are refused (SQLCODE -915), reads and rollbacks go on, and
 opening again recovers from the log.
 
 A commit whose record is written but whose sync fails is in doubt. It
-gets SQLCODE -922 (SQLSTATE 08007), and no session sees it. It keeps its
-locks and versions until the database is dropped. When the database
+gets SQLCODE -922 (SQLSTATE 08007), and no session sees it. Its locks
+were released before the sync (D441), so it keeps only its versions,
+until the database is dropped. When the database
 opens again, the commit stands if its record reached the disk, and rolls
 back otherwise.
 
