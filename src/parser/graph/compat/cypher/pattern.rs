@@ -157,8 +157,8 @@ impl Parser {
         }
         let at = self.here();
         let from = self.toks.get(self.pos).map_or(at, |t| t.end);
-        let rest: String = self.src.get(from..).unwrap_or_default().iter().collect();
-        let written: String = rest.chars().take_while(|c| c.is_ascii_digit() || *c == '.').collect();
+        let rest = self.src.get(from..).unwrap_or_default();
+        let written: String = rest.iter().take_while(|c| c.is_ascii_digit() || **c == '.').collect();
         let end = from.saturating_add(written.chars().count());
         self.advance();
         while self.here() < end {
