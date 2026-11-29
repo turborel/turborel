@@ -20,6 +20,10 @@ concurrency:
   group: nightly
   cancel-in-progress: false
 
+# No token rights unless a job names them. The builds only read the tree,
+# and publish alone writes the release.
+permissions: {}
+
 jobs:
   build:
     if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
@@ -34,10 +38,13 @@ jobs:
           - os: windows-latest
             target: x86_64-pc-windows-msvc
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
       - name: Install the pinned toolchain
         run: rustup toolchain install
       - name: Build the server and the client
