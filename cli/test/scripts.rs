@@ -3,7 +3,7 @@
 //! commands, files and outcomes.
 
 use turborel::db::Database;
-use turborel_cli::{Command, Dialer, Outcome};
+use turborel_cli::{Command, DEFAULT_HOST, Dialer, Outcome};
 use turborel_client::agent::Agent;
 
 use crate::common::{Running, Scratch, script, start};
@@ -208,7 +208,11 @@ fn the_session_is_shown_and_renewed() {
     let port = server.address.port();
     let info = script(&server, &[], "\\conninfo\n\\c - X\n\\conninfo\n\\echo :USER\n");
     let lines: Vec<&str> = info.out.lines().collect();
-    assert!(lines[0].starts_with("Connected to turborel") && lines[0].ends_with(&format!("as X, at 127.0.0.1:{port}.")), "{}", info.out);
+    assert!(
+        lines[0].starts_with("Connected to turborel") && lines[0].ends_with(&format!("as X, at {DEFAULT_HOST}:{port}.")),
+        "{}",
+        info.out
+    );
     assert!(lines[1].ends_with("as X, by the connection TURBOREL_1."), "{}", info.out);
     assert!(lines[2].ends_with("by the connection TURBOREL_1."), "{}", info.out);
     assert_eq!(lines[3], "X");
