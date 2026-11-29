@@ -27,7 +27,7 @@
 mod pages;
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -131,12 +131,28 @@ fn manifest_read(r: &mut Reader<'_>, staging: &Path) -> Result<(Vec<u8>, Vec<Exp
     let count = r.u32()?;
     let mut files = Vec::new();
     for n in 0..count {
-        let (within, length, owner) = (PathBuf::from(r.str()?), r.u64()?, r.str()?);
+        let (within, length, owner) = (within(r.str()?)?, r.u64()?, r.str()?);
         let owner = if owner.is_empty() { FileOwner::Database } else { FileOwner::Plugin(owner) };
         files.push(ExportedFile { path: staging.join(n.to_string()), within, length, owner });
     }
     r.finish()?;
     Ok((image, files))
+}
+
+/// \[DESIGN\] The path `listed` names within the database's directory, as
+/// a manifest from a peer lists it (RULES.md D57). It is refused unless
+/// each of its parts is a name, so no file is put outside the directory, by
+/// `..` or by a path from the root.
+fn within(listed: &str) -> Result<PathBuf> {
+    let path = PathBuf::from(listed);
+    let named = path.components().all(|part| matches!(part, Component::Normal(_)));
+    if listed.is_empty() || !named {
+        return Err(SqlError::new(
+            Code::Connection,
+            format!("[DESIGN] RULES.md D57: the manifest lists {listed}, no path within the directory"),
+        ));
+    }
+    Ok(path)
 }
 
 /// \[EXTENSION\] The built-in transfer of whole files, in pieces, staged
