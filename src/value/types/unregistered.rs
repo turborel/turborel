@@ -110,7 +110,7 @@ impl SqlType for Unregistered {
     fn put_params(&self, _: &DataType, _: &mut Vec<u8>) {}
 
     fn params(&self, _: &mut Reader<'_>) -> Result<DataType> {
-        Err(not_registered("a type's parameters"))
+        Err(SqlError::new(Code::Api, "[DESIGN] a type not registered here has no parameters to read"))
     }
 
     fn record_width(&self, _: &DataType) -> Option<usize> {
