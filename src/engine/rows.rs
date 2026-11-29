@@ -509,8 +509,8 @@ impl TableStorage for RowTable {
         self.apply_object(id, body)
     }
 
-    fn note_stale_lobs(&self, ids: &[u64]) {
-        self.lobs.note_candidates(ids);
+    fn note_stale_lobs(&self, ids: &[u64]) -> Result<()> {
+        self.lobs.note_candidates(ids)
     }
 
     fn recovered(&self) -> Result<()> {

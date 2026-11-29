@@ -16,12 +16,15 @@
 //! no version it wrote names, made for an attempt that then failed, is
 //! freed at its commit.
 
+use std::collections::BTreeSet;
+
 use super::{IN_RECORD_OCTETS, directory_body, segment_body};
 use crate::engine::rows::RowTable;
 use crate::engine::rows::ids::key;
 use crate::engine::rows::version::Version;
 use crate::error::{Code, Result, SqlError};
 use crate::storage::{LobLog, Row, RowId};
+use crate::sync::lock;
 use crate::txn::{NO_TRANSACTION, TxId};
 use crate::value::Value;
 use crate::value::lob::{CHUNK_OCTETS, Chunk, Lob, LobKind, count_chars};
@@ -182,8 +185,7 @@ impl RowTable {
             self.write_meta()?;
         }
         self.lobs.put(id, body)?;
-        self.lobs.note_candidates(&[id]);
-        Ok(())
+        self.lobs.note_candidates(&[id])
     }
 
     /// Frees the objects recovery may have left that no row's newest
@@ -193,7 +195,7 @@ impl RowTable {
     /// of the rows it touched, as no other's names one. A directory names
     /// its segments.
     pub(in crate::engine::rows) fn sweep_objects(&self) -> Result<()> {
-        let (candidates, touched) = self.lobs.take_candidates();
+        let (candidates, touched) = self.lobs.take_candidates()?;
         if candidates.is_empty() {
             return Ok(());
         }
@@ -233,30 +235,42 @@ fn held(lob: &Lob, kind: LobKind) -> Result<Lob> {
     }
 }
 
-/// The candidates recovery may free, and the rows it touched.
+/// The candidates recovery may free, and the rows it touched, each once,
+/// however often recovery wrote it.
 #[derive(Default)]
 pub(in crate::engine::rows) struct Candidates {
-    objects: Vec<u64>,
-    rows: Vec<RowId>,
+    pub(super) objects: Vec<u64>,
+    pub(super) rows: BTreeSet<RowId>,
 }
 
 impl super::LobSpace {
     /// Notes `ids` as objects recovery may free.
-    pub(in crate::engine::rows) fn note_candidates(&self, ids: &[u64]) {
-        if let Ok(mut c) = self.candidates.lock() {
-            c.objects.extend_from_slice(ids);
-        }
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the lock of the candidates is poisoned (R-ERR-4).
+    pub(in crate::engine::rows) fn note_candidates(&self, ids: &[u64]) -> Result<()> {
+        lock(&self.candidates)?.objects.extend_from_slice(ids);
+        Ok(())
     }
 
     /// Notes row `id` as touched by recovery.
-    pub(in crate::engine::rows) fn note_touched(&self, id: RowId) {
-        if let Ok(mut c) = self.candidates.lock() {
-            c.rows.push(id);
-        }
+    ///
+    /// # Errors
+    ///
+    /// As `note_candidates`.
+    pub(in crate::engine::rows) fn note_touched(&self, id: RowId) -> Result<()> {
+        lock(&self.candidates)?.rows.insert(id);
+        Ok(())
     }
 
     /// The candidates and rows noted, then forgotten.
-    fn take_candidates(&self) -> (Vec<u64>, Vec<RowId>) {
-        self.candidates.lock().map(|mut c| (std::mem::take(&mut c.objects), std::mem::take(&mut c.rows))).unwrap_or_default()
+    ///
+    /// # Errors
+    ///
+    /// As `note_candidates`.
+    fn take_candidates(&self) -> Result<(Vec<u64>, BTreeSet<RowId>)> {
+        let mut c = lock(&self.candidates)?;
+        Ok((std::mem::take(&mut c.objects), std::mem::take(&mut c.rows)))
     }
 }

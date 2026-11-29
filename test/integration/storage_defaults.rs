@@ -53,7 +53,7 @@ fn a_table_keeps_no_large_objects_by_default() {
     assert_eq!(logged, 0);
     assert_eq!(row[0].to_string(), "kept as it is");
     assert_eq!(t.apply_lob(7, b"body").unwrap_err().code, Code::Api);
-    t.note_stale_lobs(&[1, 2]);
+    t.note_stale_lobs(&[1, 2]).unwrap();
     t.recovered().unwrap();
     assert_eq!(t.stale_lobs().unwrap(), Vec::<u64>::new());
 }

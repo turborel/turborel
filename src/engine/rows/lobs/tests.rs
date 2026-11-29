@@ -257,3 +257,24 @@ fn a_tables_large_objects_are_sealed_with_it_or_it_is_refused() {
     assert_eq!(shared.sealed(Sealing::plain()).err().map(|e| e.code), Some(Code::Api));
     drop(reader);
 }
+
+/// Verifies: [DESIGN] RULES.md D79, R-ERR-4, R-TEST-7, recovery's
+/// candidates. A row recovery writes twice is noted once. Once their lock is
+/// poisoned, noting a candidate or a row, or taking them, fails with
+/// SQLCODE -910. Before the fix a poisoned lock dropped what was noted, and
+/// recovery's sweep then freed nothing.
+#[test]
+fn recoverys_candidates_are_noted_once_and_a_poisoned_lock_is_reported() {
+    let (table, _) = table();
+    table.lobs.note_touched(7).unwrap();
+    table.lobs.note_touched(7).unwrap();
+    assert_eq!(table.lobs.candidates.lock().unwrap().rows.len(), 1, "noted once");
+    let poisoning = std::panic::AssertUnwindSafe(|| {
+        let _held = table.lobs.candidates.lock().unwrap();
+        panic!("a thread fails holding the lock");
+    });
+    assert!(std::panic::catch_unwind(poisoning).is_err());
+    assert_eq!(table.lobs.note_candidates(&[3]).err().map(|e| e.code), Some(Code::Api));
+    assert_eq!(table.lobs.note_touched(8).err().map(|e| e.code), Some(Code::Api));
+    assert_eq!(table.sweep_objects().err().map(|e| e.code), Some(Code::Api));
+}

@@ -38,7 +38,7 @@ impl Database {
             Change::LobStale { through, table, ids } if from_checkpoint(through) => {
                 let st = self.snapshot()?;
                 if let Ok(storage) = st.storage_of(&table) {
-                    storage.note_stale_lobs(&ids);
+                    storage.note_stale_lobs(&ids)?;
                 }
                 Ok(())
             }
