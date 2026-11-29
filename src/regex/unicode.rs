@@ -124,15 +124,20 @@ impl Table {
     /// The characters whose General Category is among `wanted`, places in
     /// `CATEGORIES`.
     pub(crate) fn categories(&self, wanted: &[usize]) -> CharSet {
+        // Each run ends where the next begins, so a run wanted is kept open
+        // until the next is read, and the last ends at the last code point.
         let mut ranges = Vec::new();
+        let mut open: Option<u32> = None;
         for i in 0..self.runs.records {
             let Some((first, category)) = self.runs.pair(i) else { continue };
-            let next =
-                i.checked_add(1).filter(|n| *n < self.runs.records).and_then(|n| self.runs.u32_at(n, 0)).unwrap_or(LAST.saturating_add(1));
+            if let Some(began) = open.take() {
+                ranges.push((began, first.saturating_sub(1)));
+            }
             if usize::try_from(category).is_ok_and(|c| wanted.contains(&c)) {
-                ranges.push((first, next.saturating_sub(1)));
+                open = Some(first);
             }
         }
+        ranges.extend(open.map(|began| (began, LAST)));
         CharSet::of(ranges)
     }
 
