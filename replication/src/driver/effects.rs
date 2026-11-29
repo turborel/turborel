@@ -9,10 +9,74 @@ use std::thread;
 use turborel::db::Standby;
 use turborel::error::{Result, SqlError};
 
-use super::{Driver, Effect, misuse, position};
-use crate::{Input, Lsn};
+use super::{Core, Driver, misuse, position};
+use crate::{Input, Lsn, ReplicaEvent, ReplicaId};
+
+/// What the database is to do, as the consensus asked, in order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Effect {
+    /// Replay the records committed through this position it lacks.
+    Deliver(Lsn),
+    /// Serve as primary of the view.
+    Serve(u64),
+    /// Stop serving: deposed, and opened again.
+    Stop,
+    /// \[EXTENSION\] Answer a state transfer's request, a frame from a
+    /// replica, out of the database's export (RULES.md D57).
+    Answer(ReplicaId, Vec<u8>),
+    /// \[EXTENSION\] Install the state transfer fetched.
+    Install,
+    /// \[EXTENSION\] Retire the database: the replica is removed from the
+    /// group [VRR §7].
+    Retire,
+}
 
 impl Driver {
+    /// \[EXTENSION\] The inputs moved on (`step_inputs`); a failure halts the
+    /// driver, telling who asked.
+    ///
+    /// # Errors
+    ///
+    /// The driver's failure, or its journal's or transport's.
+    pub fn move_on(&self) -> Result<()> {
+        let moved = self.step_inputs();
+        if let Err(e) = &moved {
+            self.fail_stop(e);
+        }
+        moved
+    }
+
+    /// \[EXTENSION\] What the database `db` is asked carried out, in order,
+    /// until nothing is, unless a thread carries it out already. A failure
+    /// halts the driver, telling who asked.
+    ///
+    /// # Errors
+    ///
+    /// The driver's failure, or the database's replay, promotion while it
+    /// serves, or opening again; the driver then takes nothing.
+    pub fn carry_out(self: &Arc<Self>, db: &dyn Standby) -> Result<()> {
+        {
+            let mut applying = self.applying.lock().unwrap_or_else(PoisonError::into_inner);
+            if applying.is_some() {
+                return Ok(());
+            }
+            *applying = Some(thread::current().id());
+        }
+        let applied = self.apply(db);
+        *self.applying.lock().unwrap_or_else(PoisonError::into_inner) = None;
+        self.applied.notify_all();
+        if let Err(e) = &applied {
+            self.fail_stop(e);
+        }
+        applied
+    }
+
+    /// \[EXTENSION\] Whether the database is asked anything not yet carried
+    /// out.
+    pub fn owes(&self) -> bool {
+        !self.core.lock().unwrap_or_else(PoisonError::into_inner).pending.is_empty()
+    }
+
     /// Carries out what the database is asked, in order, until nothing is.
     pub(super) fn apply(self: &Arc<Self>, db: &dyn Standby) -> Result<()> {
         loop {
@@ -23,10 +87,7 @@ impl Driver {
                 Effect::Stop => self.stop(db)?,
                 Effect::Answer(from, frame) => self.answer(db, from, &frame)?,
                 Effect::Install => self.install(db)?,
-                Effect::Retire => {
-                    self.core()?.retired = true;
-                    db.retire()?;
-                }
+                Effect::Retire => self.retire(db)?,
             }
             self.changed.notify_all();
         }
@@ -75,6 +136,9 @@ impl Driver {
         db.replay(&mut records.into_iter().map(Ok))?;
         let mut core = self.core()?;
         core.holds = last;
+        // [DESIGN] RULES.md D1413: what the database recovers through, opened again.
+        core.delivered = core.delivered.max(last);
+        core.journal.delivered(last)?;
         core.step(Input::Applied(last))
     }
 
@@ -123,5 +187,40 @@ impl Driver {
         core.watch.stopped();
         core.holds = holds;
         core.step(Input::Opened(holds))
+    }
+
+    /// The database retired, its replica removed; then the removal told,
+    /// if the consensus told it meanwhile (RULES.md D1431).
+    fn retire(self: &Arc<Self>, db: &dyn Standby) -> Result<()> {
+        db.retire()?;
+        let mut core = self.core()?;
+        core.retired = true;
+        if std::mem::take(&mut core.removal_untold) {
+            core.watch.event(&ReplicaEvent::Removed);
+        }
+        Ok(())
+    }
+}
+
+impl Core {
+    /// \[DESIGN\] `event` told, but a replica's removal only once its
+    /// database is retired, so no statement is served after it is told
+    /// (RULES.md D1431). The retirement is carried out on the database's
+    /// job, after the consensus moved on (D1425).
+    pub(super) fn tell(&mut self, event: &ReplicaEvent) {
+        if matches!(event, ReplicaEvent::Removed) && !self.retired {
+            self.removal_untold = true;
+            return;
+        }
+        self.watch.event(event);
+    }
+
+    /// `ticks` ticks of the consensus, and of a state transfer fetched.
+    pub(super) fn ticked(&mut self, ticks: u64) -> Result<()> {
+        for _ in 0..ticks {
+            self.step(Input::Tick)?;
+            self.tick_transfer()?;
+        }
+        Ok(())
     }
 }

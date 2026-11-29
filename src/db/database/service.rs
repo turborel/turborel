@@ -9,7 +9,7 @@ use std::sync::atomic::Ordering;
 
 use super::super::standby::Opening;
 use super::{Database, State};
-use crate::error::{Code, Result, SqlError};
+use crate::error::{Code, Result, SqlError, SqlState};
 use crate::sync::lock;
 
 impl Database {
@@ -23,12 +23,66 @@ impl Database {
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if `of` is not the service it is in.
+    /// SQLCODE -919 (SQLSTATE 08006) if `of` is not the service it is in:
+    /// the session is of no further use, as a connection lost, and its
+    /// client connects again (RULES.md D1413).
     pub(in crate::db) fn refuse_earlier(&self, of: u64) -> Result<()> {
         if of == self.service() {
             return Ok(());
         }
-        Err(SqlError::new(Code::Api, "[DESIGN] RULES.md D57: the session's database was opened again since it began: begin another"))
+        let msg = "[DESIGN] RULES.md D57, D1413: the session's database was opened again since it began, so connect again";
+        Err(SqlError::new(Code::Connection, msg).with_state(SqlState::CONNECTION_FAILURE))
+    }
+
+    /// \[DESIGN\] Refuses a login while the database is being opened again
+    /// in place (RULES.md D57, D1413), as until then its users and rows are
+    /// those of its last checkpoint, or none, not those it held.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -919 (SQLSTATE 08004) while it is being opened again.
+    pub fn refuse_while_reopening(&self) -> Result<()> {
+        if !self.0.reopening.load(Ordering::Acquire) {
+            return Ok(());
+        }
+        let msg = "[DESIGN] RULES.md D57, D1413: the database is being opened again, so connect again once it is open";
+        Err(SqlError::new(Code::Connection, msg).with_state(SqlState::CONNECTION_REJECTED))
+    }
+
+    /// \[DESIGN\] The service a login begins in, refused while the database
+    /// is being opened again (`refuse_while_reopening`). Its exchange reads
+    /// the users as they are then (RULES.md D1427).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -919 (SQLSTATE 08004) while it is being opened again.
+    pub fn login_service(&self) -> Result<u64> {
+        let service = self.service();
+        self.refuse_while_reopening()?;
+        Ok(service)
+    }
+
+    /// \[DESIGN\] Refuses a login begun in service `of` that the database was
+    /// opened again since, or is being opened again (RULES.md D1427). Its
+    /// exchange may have read the users of the state a reopen begins from,
+    /// which has none, so its refusal says nothing of the user's password.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -919 (SQLSTATE 08004) if the database was or is being opened
+    /// again since the login began.
+    pub fn refuse_reopened_since(&self, of: u64) -> Result<()> {
+        if of != self.service() {
+            let msg = "[DESIGN] RULES.md D1427: the database was opened again while the login was checked, so connect again";
+            return Err(SqlError::new(Code::Connection, msg).with_state(SqlState::CONNECTION_REJECTED));
+        }
+        self.refuse_while_reopening()
+    }
+
+    /// The service begun by `restart_service` opened, so logins are taken
+    /// again.
+    pub(in crate::db) fn service_opened(&self) {
+        self.0.reopening.store(false, Ordering::Release);
     }
 
     /// Keeps how it was first opened from its files, unless it keeps one.
@@ -51,6 +105,9 @@ impl Database {
         let _turn = self.take_turn()?;
         *lock(&self.0.files)? = None;
         lock(&self.0.in_doubt)?.clear();
+        // Before the service changes, so a login that sees the new service
+        // sees it being opened.
+        self.0.reopening.store(true, Ordering::Release);
         self.0.service.fetch_add(1, Ordering::AcqRel);
         self.publish(state)
     }

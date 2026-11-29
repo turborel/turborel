@@ -99,6 +99,12 @@ impl turborel_replication::Journal for SimJournal {
         disk.due.clear();
         Ok(disk.journal.flush())
     }
+
+    fn delivered(&mut self, through: Lsn) -> Result<()> {
+        let mut disk = self.disk.lock().unwrap();
+        disk.journal.delivered(through);
+        disk.write()
+    }
 }
 
 /// The ticks due to a replica's driver, counted by the world.
@@ -108,6 +114,10 @@ pub struct SimTicks(pub(super) AtomicU64);
 impl Ticker for SimTicks {
     fn take(&self) -> u64 {
         self.0.swap(0, Ordering::AcqRel)
+    }
+
+    fn ticks_now(&self, taken: u64) -> u64 {
+        taken.saturating_add(self.0.load(Ordering::Acquire))
     }
 }
 

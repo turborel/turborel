@@ -395,3 +395,48 @@ fn executions_read_their_own_copy_of_what_the_place_keeps() {
     assert_eq!(changes(&theirs), before, "the plan the other kept found, nothing kept again");
     assert_eq!([theirs.plans_made(), mine.plans_made()], [1, 0], "bound once, by the first");
 }
+
+/// What `p`'s place keeps parsed: its statement, and its query's
+/// specification.
+fn parsed_kept(p: &Prepared) -> (bool, bool) {
+    let kept = read(&p.plans.kept.kept).unwrap();
+    kept.as_ref().map_or((false, false), |k| (k.statement.is_some(), k.specification.is_some()))
+}
+
+/// Verifies: [DESIGN] RULES.md D1419, D610, D174: a text holding a delta
+/// table, prepared alike in two sessions, is kept parsed by no place they
+/// share, a query's or an INSERT's, as each run gives the delta table rows
+/// of its own; each session is told the identity value of its own row.
+/// Regression: kept, the parsed text's delta table was one slot for every
+/// session, so a run given its rows could bind over another session's,
+/// given meanwhile, and two concurrent inserts were told one value.
+#[test]
+fn a_text_over_a_delta_table_is_kept_parsed_by_no_shared_place() {
+    let db = Database::new();
+    db.schema(
+        "CREATE SCHEMA AUTHORIZATION A CREATE TABLE I (ID BIGINT GENERATED ALWAYS AS IDENTITY, TAG INTEGER) CREATE TABLE J (ID BIGINT)",
+    )
+    .unwrap();
+    let (s, other) = (db.session("A"), db.session("A"));
+    let query = "SELECT ID FROM FINAL TABLE (INSERT INTO I (TAG) VALUES (1))";
+    let (mine, theirs) = (s.prepare(query).unwrap(), other.prepare(query).unwrap());
+    assert!(Arc::ptr_eq(&mine.plans.kept, &theirs.plans.kept), "one place");
+    for (n, (session, p)) in [(&s, &mine), (&other, &theirs), (&s, &mine)].into_iter().enumerate() {
+        let mut cursor = session.open_prepared(p, &[]).unwrap();
+        assert_eq!(cursor.fetch().unwrap().unwrap()[0].to_string(), n.saturating_add(1).to_string(), "run {n}");
+        assert!(cursor.fetch().unwrap().is_none());
+        drop(cursor);
+        session.commit().unwrap();
+    }
+    assert_eq!(parsed_kept(&mine), (false, false), "a query over a delta table");
+    let insert = "INSERT INTO J SELECT ID FROM FINAL TABLE (INSERT INTO I (TAG) VALUES (2))";
+    let (my_insert, their_insert) = (s.prepare(insert).unwrap(), other.prepare(insert).unwrap());
+    s.execute_prepared(&my_insert, &[]).unwrap();
+    s.commit().unwrap();
+    other.execute_prepared(&their_insert, &[]).unwrap();
+    other.commit().unwrap();
+    assert_eq!(parsed_kept(&their_insert), (false, false), "an INSERT of a delta table's rows");
+    let mut kept = s.open_cursor("SELECT ID FROM J ORDER BY ID").unwrap();
+    let ids: Vec<String> = std::iter::from_fn(|| kept.fetch().unwrap()).map(|row| row[0].to_string()).collect();
+    assert_eq!(ids, ["4", "5"]);
+}

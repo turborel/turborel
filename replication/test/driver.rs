@@ -92,6 +92,7 @@ fn parts(consensus: Box<dyn Consensus>, wait: Arc<dyn Wait>, watch: Arc<dyn Watc
         journal: Box::new(journal),
         first: Lsn(0),
         records: Vec::new(),
+        delivered: Lsn(0),
         retain_bytes: u64::MAX,
         transport,
         inbox: Arc::default(),
@@ -125,7 +126,7 @@ fn a_driver_job_serves_its_database() {
     let (db, holds) = opened(&fs, &driver);
     assert_eq!(holds, Lsn(0_u64));
     driver.join(holds).unwrap();
-    let job = db.add_job(Arc::new(DriverJob::new(Arc::clone(&driver), Duration::from_millis(10_u64)))).unwrap();
+    let job = DriverJob::add(&db, &driver, Duration::from_millis(10_u64)).unwrap();
     assert!(db.jobs().iter().any(|j| j.label == JOB_LABEL));
     for _ in 0_u32..20_u32 {
         db.request_job(job, Duration::ZERO);
@@ -177,8 +178,7 @@ fn a_promotion_syncs_on_the_drivers_own_thread() {
         journal.persist(Lsn(u64::try_from(i).unwrap() + 1_u64), record).unwrap();
     }
     journal.sync().unwrap();
-    let recovered =
-        turborel_replication::Recovered { state: None, first: Lsn(0), records: records.clone(), marks: std::collections::BTreeMap::new() };
+    let recovered = turborel_replication::Recovered { records: records.clone(), ..turborel_replication::Recovered::default() };
     let vr = Box::new(Vr::restart(&configuration(&[ReplicaId(1_u32)]), ReplicaId(1_u32), options(), recovered, 1_u64).unwrap());
     let wait = Arc::new(Blocking { most: Duration::from_millis(1_u64) });
     let parts = Parts {
@@ -194,7 +194,7 @@ fn a_promotion_syncs_on_the_drivers_own_thread() {
     let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
     let (db, holds) = opened(&fs, &driver);
     driver.join(holds).unwrap();
-    let job = db.add_job(Arc::new(DriverJob::new(Arc::clone(&driver), Duration::from_millis(10_u64)))).unwrap();
+    let job = DriverJob::add(&db, &driver, Duration::from_millis(10_u64)).unwrap();
     for _ in 0_u32..100_u32 {
         db.request_job(job, Duration::ZERO);
         db.run_due().unwrap();
@@ -407,4 +407,151 @@ fn the_built_in_seams() {
     assert_eq!(storage.open(&place).unwrap().map(|o| o.log.end()), Some(Lsn(1_u64)));
     assert_eq!(storage.create(&place).unwrap().end(), Lsn(1_u64));
     assert_eq!(storage.name(), "group");
+}
+
+/// Verifies: [EXTENSION] RULES.md D57, D1413: a driver that delivered the
+/// records committed to its database records so in its journal, and its
+/// log tells it (`Log::committed`); its replica made again from that
+/// journal, after a crash, has its database open holding those records,
+/// before any turn gives them again. A regression test: the database
+/// opened again held nothing its last checkpoint did not, its users and
+/// rows gone until its group gave them again.
+#[test]
+fn a_database_opened_again_holds_what_its_driver_delivered() {
+    let (records, through) = two_rows();
+    let outputs: Vec<Output> = persisted(&records).chain([Output::Deliver { through }]).collect();
+    let kept: Arc<dyn Log> = Arc::new(MemoryLog::new());
+    let (journal, _) = LogJournal::open(Arc::clone(&kept)).unwrap();
+    let driver =
+        Driver::new(Parts { journal: Box::new(journal), ..parts(Box::new(Scripted(outputs)), Arc::new(Stepping), Arc::new(Unwatched)) });
+    let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
+    let (db, holds) = opened(&fs, &driver);
+    driver.join(holds).unwrap();
+    for _ in 0..=records.len() {
+        driver.turn(&db).unwrap();
+    }
+    assert_eq!(rows(&db.session("APP"), "SELECT K FROM T ORDER BY K").unwrap(), ["1", "2"]);
+    assert_eq!(driver.log().committed(), through);
+    drop((db, driver));
+    holds_again(&fs, kept, through);
+}
+
+/// Verifies: [EXTENSION] RULES.md D1413: a primary's driver records in its
+/// journal the records its own database wrote that the group committed,
+/// so its replica made again from that journal, after a crash, has its
+/// database open holding them. A regression test: a primary killed and
+/// started again served its last checkpoint, an empty database.
+#[test]
+fn a_primary_opened_again_holds_what_its_group_committed() {
+    let (records, through) = two_rows();
+    let outputs: Vec<Output> = persisted(&records).chain([Output::Committed(through)]).collect();
+    let kept: Arc<dyn Log> = Arc::new(MemoryLog::new());
+    let (journal, _) = LogJournal::open(Arc::clone(&kept)).unwrap();
+    let driver =
+        Driver::new(Parts { journal: Box::new(journal), ..parts(Box::new(Scripted(outputs)), Arc::new(Stepping), Arc::new(Unwatched)) });
+    let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
+    let (db, holds) = opened(&fs, &driver);
+    driver.join(holds).unwrap();
+    for _ in 0..=records.len() {
+        driver.turn(&db).unwrap();
+    }
+    assert_eq!(driver.log().committed(), through);
+    drop((db, driver));
+    holds_again(&fs, kept, through);
+}
+
+/// The records of a database of schema APP whose table T was given rows 1
+/// and 2, each committed, and the position of the last.
+fn two_rows() -> (Vec<Vec<u8>>, Lsn) {
+    let source = Arc::new(MemoryLog::new());
+    let primary = Database::new();
+    let logged: Arc<dyn Log> = source.clone();
+    primary.set_log(logged).unwrap();
+    primary.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER)").unwrap();
+    let s = primary.session("APP");
+    for k in ["1", "2"] {
+        s.run(&format!("INSERT INTO T VALUES ({k})")).unwrap();
+        s.commit().unwrap();
+    }
+    let records: Vec<Vec<u8>> = source.read_from(Lsn(0_u64)).map(|r| r.unwrap().1).collect();
+    let through = Lsn(u64::try_from(records.len()).unwrap());
+    (records, through)
+}
+
+/// Each of `records` persisted, the first at 1.
+fn persisted(records: &[Vec<u8>]) -> impl Iterator<Item = Output> + '_ {
+    records.iter().enumerate().map(|(i, record)| Output::Persist { at: Lsn(u64::try_from(i).unwrap() + 1_u64), record: record.clone() })
+}
+
+/// A replica made again from the journal `kept` has its database open
+/// holding rows 1 and 2, through `through`, before any turn.
+fn holds_again(fs: &Arc<dyn FileSystem>, kept: Arc<dyn Log>, through: Lsn) {
+    let (kept_journal, recovered) = LogJournal::open(kept).unwrap();
+    assert_eq!(recovered.delivered, through);
+    let made = Parts {
+        journal: Box::new(kept_journal),
+        records: recovered.records.clone(),
+        delivered: recovered.delivered,
+        ..parts(Box::new(Scripted(Vec::new())), Arc::new(Stepping), Arc::new(Unwatched))
+    };
+    let again = Driver::new(made);
+    let (reopened, held) = opened(fs, &again);
+    assert_eq!(held, through, "through what it was given");
+    assert_eq!(rows(&reopened.session("APP"), "SELECT K FROM T ORDER BY K").unwrap(), ["1", "2"]);
+}
+
+/// Ticks a test makes due, as of a process paused while time passes.
+#[derive(Default)]
+struct Due(AtomicU64);
+
+impl Ticker for Due {
+    fn take(&self) -> u64 {
+        self.0.swap(0_u64, Ordering::AcqRel)
+    }
+    fn ticks_now(&self, taken: u64) -> u64 {
+        taken.saturating_add(self.0.load(Ordering::Acquire))
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D1417 regression, issue 72: a node opened
+/// again in the view it persisted, which names it primary, showed itself
+/// PRIMARY and answered as one before it served; and a primary paused
+/// past its lease served a read at once on resuming. Now a replica shows
+/// itself primary, its reads confirmed, only while it serves within its
+/// lease, the ticks due while its driver had no turn counted.
+#[test]
+fn a_primary_shows_itself_only_while_it_serves_within_its_lease() {
+    let told = Arc::new(Told::default());
+    let standby = Counted::default();
+    let due = Arc::new(Due::default());
+    let script = vec![Output::Lease { ticks: 3_u64 }, Output::Role(Role::Primary { view: 1_u64 })];
+    let ticker: Arc<dyn Ticker> = Arc::<Due>::clone(&due);
+    let driver = Driver::new(Parts { ticker, ..parts(Box::new(Scripted(script)), Arc::new(Stepping), watched(&told)) });
+    assert_eq!(driver.confirmed_view(), None, "not serving, whatever view it knows");
+    for _ in 0_u32..2_u32 {
+        due.0.store(1_u64, Ordering::Release);
+        driver.turn(&standby).unwrap();
+    }
+    assert_eq!(driver.confirmed_view(), Some(1_u64), "serving within its lease");
+    due.0.store(2_u64, Ordering::Release);
+    assert!(!driver.confirms_reads(), "paused past its lease, before its driver's next turn");
+    assert_eq!(driver.confirmed_view(), None);
+}
+
+/// Verifies: [DESIGN] RULES.md D1431 regression, issue 72: a replica
+/// removed was told so, its server logging it removed, while its database
+/// still served reads, as the retirement waits for the database's job
+/// (D1425). Its removal is now told only once its database is retired.
+#[test]
+fn a_replica_is_told_removed_only_once_its_database_is_retired() {
+    let told = Arc::new(Told::default());
+    let driver = scripted(vec![Output::Retire, Output::Event(ReplicaEvent::Removed)], &told);
+    let standby = Counted::default();
+    for _ in 0_u32..2_u32 {
+        driver.step_inputs().unwrap();
+    }
+    assert!(!told.0.lock().unwrap().iter().any(|e| e == "Removed"), "not told before its database is retired");
+    driver.turn(&standby).unwrap();
+    assert_eq!(standby.0.load(Ordering::SeqCst), 1_u64, "retired");
+    assert!(told.0.lock().unwrap().iter().any(|e| e == "Removed"), "told once it is");
 }

@@ -51,6 +51,20 @@ impl Session {
         Ok(self.with_injected(self.with_own(self.with_temporaries(self.definitions(published)?))))
     }
 
+    /// \[DESIGN\] Whether it is still served (RULES.md D57, D1413), not once
+    /// its database was opened again in place since it began, nor while it
+    /// is being opened again. A server asks before it looks up its user,
+    /// whom a database being opened again may not hold yet.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -919: SQLSTATE 08006 if its database was opened again since
+    /// it began, 08004 while it is being opened again.
+    pub fn check_service(&self) -> Result<()> {
+        self.db.refuse_earlier(self.service)?;
+        self.db.refuse_while_reopening()
+    }
+
     /// The published snapshot, as its own copy holds it (RULES.md D780).
     ///
     /// # Errors
@@ -87,6 +101,10 @@ impl Session {
     ///
     /// As `Txn::begin_statement` and `State::end_load`.
     pub(super) fn begin_in(&self, st: &State, tx: &Txn, continues: bool) -> Result<()> {
+        // [DESIGN] RULES.md D1417: a primary's reads confirmed by its group.
+        if let Some(log) = &st.log {
+            log.confirm_reads()?;
+        }
         if tx.begin_statement(|| !self.cursors_open())? && !continues {
             st.end_load(tx)?;
         }

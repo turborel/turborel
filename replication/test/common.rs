@@ -19,9 +19,9 @@ pub fn config(count: u32) -> Vec<Member> {
 }
 
 /// The options of the tests: a heartbeat every 2 ticks, a view change after
-/// 10, 8 records sent again.
+/// 10, 8 records sent again, reads confirmed for 5.
 pub fn options() -> VrOptions {
-    VrOptions { heartbeat_ticks: 2, view_timeout_ticks: 10, resend_records: 8 }
+    VrOptions { heartbeat_ticks: 2, view_timeout_ticks: 10, resend_records: 8, lease_ticks: 5 }
 }
 
 /// A group of `count` VR replicas, numbered from 1, with instant disks.

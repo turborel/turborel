@@ -100,11 +100,17 @@ impl Vr {
     /// that this operation and all earlier ones have prepared locally"
     /// [VRR §4.1 step 4].
     pub(super) fn acknowledge(&self, out: &mut Vec<Output>) {
+        self.acknowledge_beat(0, out);
+    }
+
+    /// `acknowledge`, echoing `beat`, the beat of the COMMIT it answers, 0
+    /// if none (`vr/lease.rs`).
+    fn acknowledge_beat(&self, beat: u64, out: &mut Vec<Output>) {
         if self.is_primary() {
             return;
         }
         let op = self.durable.min(self.op());
-        let ok = Message::PrepareOk(PrepareOk { view: self.view, op, replica: self.me });
+        let ok = Message::PrepareOk(PrepareOk { view: self.view, op, replica: self.me, beat });
         self.send(self.primary_of(self.view), &ok, out);
     }
 
@@ -118,6 +124,7 @@ impl Vr {
         let op = m.op.min(self.op());
         let acked = self.lead.acked.entry(m.replica).or_default();
         *acked = op.max(*acked);
+        self.echoed(m.replica, m.beat);
         self.try_commit(out);
     }
 
@@ -156,16 +163,17 @@ impl Vr {
         }
     }
 
-    /// [VRR §4.1 step 6]: the primary's ⟨COMMIT v, k⟩.
+    /// [VRR §4.1 step 6]: the primary's ⟨COMMIT v, k⟩. \[DESIGN\] A
+    /// backup normal in the view answers each with a PREPAREOK echoing its
+    /// beat, which confirms the primary's reads (RULES.md D1417); so too
+    /// it acknowledges again the records it holds durably past the
+    /// commit-number, which the primary of a new view, or one whose window
+    /// the backup's acknowledgement is before, waits on (`heartbeat`).
     pub(super) fn on_commit(&mut self, m: Commit, out: &mut Vec<Output>) {
         if self.in_view(m.view, out) {
-            self.learn_commit(m.commit, out);
-            // Holding records durably past the commit-number, the backup
-            // acknowledges them again: the primary of a new view, or one
-            // whose window the backup's acknowledgement is before, waits
-            // on it (`heartbeat`).
-            if self.durable > self.commit && self.status == Status::Normal {
-                self.acknowledge(out);
+            self.learn_commit(m.number, out);
+            if self.status == Status::Normal {
+                self.acknowledge_beat(m.beat, out);
             }
         }
     }
@@ -240,6 +248,7 @@ impl Vr {
     /// heartbeat, it sends again what it is waiting on an answer to; a
     /// replica recovering its RECOVERY, and nothing else.
     pub(super) fn tick(&mut self, out: &mut Vec<Output>) {
+        self.timers.now = self.timers.now.saturating_add(1);
         self.timers.beat = self.timers.beat.saturating_add(1);
         let beat = self.timers.beat >= self.options.heartbeat_ticks;
         if beat {
@@ -298,9 +307,11 @@ impl Vr {
         }
     }
 
-    /// To each backup, the records past the last it acknowledged, or if it
-    /// has them all, ⟨COMMIT v, k⟩ [VRR §4.1 step 6].
+    /// To each backup, the records past the last it acknowledged, then
+    /// ⟨COMMIT v, k⟩ [VRR §4.1 step 6] with its beat, which the backup
+    /// echoes (`vr/lease.rs`).
     fn heartbeat(&self, out: &mut Vec<Output>) {
+        let commit = Message::Commit(Commit { view: self.view, number: self.commit, beat: self.beat_now() });
         for backup in self.others() {
             // A backup heard nothing from holds the log the view began
             // with, as STARTVIEW gave it: the records after are sent
@@ -308,17 +319,22 @@ impl Vr {
             let acked = self.lead.acked.get(&backup).copied().unwrap_or(self.lead.inherited);
             // Behind what is retained, a backup learns the commit-number and
             // asks for the state (`transfer.rs`).
-            if acked >= self.op() || acked < self.log.first() {
-                self.send(backup, &Message::Commit(Commit { view: self.view, commit: self.commit }), out);
-                continue;
+            if acked < self.op() && acked >= self.log.first() {
+                self.resend(backup, acked, out);
             }
-            let last = acked.saturating_add(self.options.resend_records).min(self.op());
-            for op in acked.saturating_add(1)..=last {
-                if let Some(record) = self.record(op) {
-                    let prepare =
-                        Prepare { view: self.view, record: record.clone(), op, commit: self.commit, mark: self.log.mark(op).cloned() };
-                    self.send(backup, &Message::Prepare(prepare), out);
-                }
+            self.send(backup, &commit, out);
+        }
+    }
+
+    /// The records past `acked` sent again to `backup`, as many as the
+    /// options say.
+    fn resend(&self, backup: crate::ReplicaId, acked: u64, out: &mut Vec<Output>) {
+        let last = acked.saturating_add(self.options.resend_records).min(self.op());
+        for op in acked.saturating_add(1)..=last {
+            if let Some(record) = self.record(op) {
+                let mark = self.log.mark(op).cloned();
+                let prepare = Prepare { view: self.view, record: record.clone(), op, commit: self.commit, mark };
+                self.send(backup, &Message::Prepare(prepare), out);
             }
         }
     }
@@ -331,6 +347,10 @@ impl Vr {
         let ready = self.commit >= inherited && self.applied >= inherited && !self.reopening;
         if self.status == Status::Normal && self.is_primary() && !self.lead.serving && ready && !self.reconfiguring() {
             self.lead.serving = true;
+            // \[DESIGN\] No read confirmed until a quorum echoes a beat of
+            // this view, whatever a driver was told before (RULES.md D1417).
+            self.leased = 0;
+            out.push(Output::Lease { ticks: 0 });
             out.push(Output::Role(Role::Primary { view: self.view }));
         }
     }

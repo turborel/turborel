@@ -573,7 +573,9 @@ Terminate 'X'
 ```
 
 Ends the session, its transaction as SESSION.COMMIT_AT_END says, and the
-server closes the connection. A commit that fails is sent as an Error
+server closes the connection. A transaction that a conflict (SQLSTATE
+TB911) or a rollback (class 40) failed a statement of is rolled back
+whatever the setting says, as the client took it for failed. A commit that fails is sent as an Error
 before it closes.
 
 ### Describe 'Y'

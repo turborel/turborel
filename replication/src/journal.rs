@@ -96,6 +96,20 @@ pub trait Journal: Send {
     ///
     /// As `sync`.
     fn flush(&mut self) -> Result<Vec<Lsn>>;
+    /// \[EXTENSION\] Records that the records through `through`, which it
+    /// holds, are committed and its database was given them (RULES.md
+    /// D1413). Opened again, its `Recovered::delivered` has it, as long as
+    /// it holds them, and the database recovers through it. Made durable
+    /// with the writes after it, as a crash that loses it loses only what
+    /// the database recovers at once. Default: nothing kept, the database
+    /// then recovering from its last checkpoint alone.
+    ///
+    /// # Errors
+    ///
+    /// As `persist`.
+    fn delivered(&mut self, _through: Lsn) -> Result<()> {
+        Ok(())
+    }
 }
 
 /// What the entries of a [`LogJournal`] are called in errors.
@@ -108,6 +122,9 @@ const STATE: u8 = 3;
 const RETAIN: u8 = 4;
 /// \[EXTENSION\] A record marked a reconfiguration (`Journal::mark`).
 const MARK: u8 = 5;
+/// \[EXTENSION\] The records through a position given the database
+/// (`Journal::delivered`, RULES.md D1413).
+const DELIVERED: u8 = 6;
 
 /// A configuration as entries and frames carry it: its members, each its
 /// number and address.
@@ -154,7 +171,8 @@ pub(crate) fn read_mark(r: &mut Reader<'_>) -> Result<Mark> {
 /// it, a tag then its fields (`turborel::bytes`): a record, its position,
 /// whether the mark written just before is its, then its bytes; a
 /// truncation, the last position kept; a state, its
-/// bytes; a retention, the last position let go. Opening it reads them
+/// bytes; a retention, the last position let go; a delivery, the last
+/// position given the database. Opening it reads them
 /// all, in order, as the writes left the journal. A retention, once
 /// durable, lets the log's records before the first record kept go
 /// (`Log::truncate_before`): a file log drops its segments before it.
@@ -190,6 +208,7 @@ impl LogJournal {
         // A mark written for a record a crash lost is void.
         let last = recovered.first.0.saturating_add(u64::try_from(recovered.records.len()).unwrap_or(u64::MAX));
         recovered.marks.retain(|&marked, _| marked.0 <= last);
+        recovered.delivered = recovered.delivered.min(Lsn(last));
         Ok((LogJournal { log, unsynced: None, waiting: Vec::new(), owed: Vec::new(), written, marking: None }, recovered))
     }
 
@@ -279,6 +298,12 @@ impl Journal for LogJournal {
     fn flush(&mut self) -> Result<Vec<Lsn>> {
         self.sync()
     }
+
+    fn delivered(&mut self, through: Lsn) -> Result<()> {
+        let mut entry = vec![DELIVERED];
+        entry.put_u64(through.0);
+        self.write(&entry)
+    }
 }
 
 /// A RETAIN entry applied: the records through `through` let go, the
@@ -291,6 +316,8 @@ fn retain(recovered: &mut Recovered, written: &mut BTreeMap<u64, Lsn>, through: 
         recovered.marks = recovered.marks.split_off(&Lsn(through.saturating_add(1)));
         *written = written.split_off(&through.saturating_add(1));
     } else if through < recovered.first.0 {
+        // Begun again, the records after are another's, not known given.
+        recovered.delivered = recovered.delivered.min(Lsn(through));
         recovered.records.clear();
         recovered.marks.clear();
         recovered.first = Lsn(through);
@@ -329,7 +356,13 @@ fn apply(recovered: &mut Recovered, entry: &[u8], (at, written): (Lsn, &mut BTre
             r.finish()?;
             recovered.records.truncate(usize::try_from(after.saturating_sub(recovered.first.0)).unwrap_or(usize::MAX));
             recovered.marks.retain(|&marked, _| marked.0 <= after);
+            recovered.delivered = recovered.delivered.min(Lsn(after));
             written.split_off(&after.saturating_add(1));
+        }
+        DELIVERED => {
+            let through = r.u64()?;
+            r.finish()?;
+            recovered.delivered = recovered.delivered.max(Lsn(through));
         }
         MARK => {
             let marked = Lsn(r.u64()?);

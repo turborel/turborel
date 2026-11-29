@@ -56,19 +56,25 @@ pub(crate) struct Prepare {
     pub(crate) mark: Option<Mark>,
 }
 
-/// ⟨PREPAREOK v, n, i⟩ [VRR §4.1 step 4].
+/// ⟨PREPAREOK v, n, i⟩ [VRR §4.1 step 4]. \[DESIGN\] With the beat of
+/// the COMMIT it answers, 0 if it answers none (RULES.md D1417).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct PrepareOk {
     pub(crate) view: u64,
     pub(crate) op: u64,
     pub(crate) replica: ReplicaId,
+    pub(crate) beat: u64,
 }
 
-/// ⟨COMMIT v, k⟩ [VRR §4.1 step 6].
+/// ⟨COMMIT v, k⟩ [VRR §4.1 step 6]. \[DESIGN\] With its beat: the tick
+/// of its primary it was sent at, which a backup's PREPAREOK echoes, so
+/// the primary knows a quorum followed its view then (RULES.md D1417).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Commit {
     pub(crate) view: u64,
-    pub(crate) commit: u64,
+    /// k, the commit-number.
+    pub(crate) number: u64,
+    pub(crate) beat: u64,
 }
 
 /// ⟨STARTVIEWCHANGE v, i⟩ [VRR §4.2 step 1].
@@ -120,6 +126,8 @@ pub(crate) struct NeedState {
     pub(crate) view: u64,
     pub(crate) op: u64,
     pub(crate) configuration: Configuration,
+    /// The highest member number the group gave.
+    pub(crate) highest: u32,
     /// The position of the mark the epoch began at.
     pub(crate) began: u64,
 }
@@ -144,6 +152,8 @@ pub(crate) struct NewState {
     pub(crate) op: u64,
     pub(crate) commit: u64,
     pub(crate) configuration: Configuration,
+    /// The highest member number the group gave.
+    pub(crate) highest: u32,
     /// The position of the mark the epoch began at.
     pub(crate) began: u64,
 }
@@ -177,6 +187,8 @@ pub(crate) struct RecoveryResponse {
     pub(crate) nonce: u64,
     pub(crate) replica: ReplicaId,
     pub(crate) configuration: Configuration,
+    /// The highest member number the group gave.
+    pub(crate) highest: u32,
     /// The position of the mark the answerer's epoch began at.
     pub(crate) began: u64,
     pub(crate) log: Option<PrimaryLog>,
@@ -186,10 +198,13 @@ pub(crate) struct RecoveryResponse {
 /// frame names, told to the replicas of the old epoch that are no members
 /// of it, and to a replica behind the epoch; `configuration` the epoch's
 /// members, by which one behind reaches the sender, new to it.
+/// \[EXTENSION\] `commit` the sender's commit-number: past the mark the
+/// epoch began at, a quorum of the epoch's members took a record of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct EpochStarted {
     pub(crate) replica: ReplicaId,
     pub(crate) configuration: Configuration,
+    pub(crate) commit: u64,
 }
 
 /// \[EXTENSION\] A message between replicas, as [VRR §4] names it.
@@ -252,8 +267,9 @@ impl Message {
             Message::PrepareOk(m) => {
                 put_u64s(&mut out, PREPARE_OK, epoch, &[m.view, m.op]);
                 out.put_u32(m.replica.0);
+                out.put_u64(m.beat);
             }
-            Message::Commit(m) => put_u64s(&mut out, COMMIT, epoch, &[m.view, m.commit]),
+            Message::Commit(m) => put_u64s(&mut out, COMMIT, epoch, &[m.view, m.number, m.beat]),
             Message::StartViewChange(m) => {
                 put_u64s(&mut out, START_VIEW_CHANGE, epoch, &[m.view]);
                 out.put_u32(m.replica.0);
@@ -272,10 +288,12 @@ impl Message {
                 put_u64s(&mut out, NEW_STATE, epoch, &[m.view, m.after, m.op, m.commit, m.began]);
                 put_log(&mut out, &m.log, &m.marks);
                 put_configuration(&mut out, &m.configuration);
+                out.put_u32(m.highest);
             }
             Message::NeedState(m) => {
                 put_u64s(&mut out, NEED_STATE, epoch, &[m.view, m.op, m.began]);
                 put_configuration(&mut out, &m.configuration);
+                out.put_u32(m.highest);
             }
             Message::Recovery(m) => {
                 put_u64s(&mut out, RECOVERY, epoch, &[m.nonce]);
@@ -283,7 +301,7 @@ impl Message {
             }
             Message::RecoveryResponse(m) => put_recovery_response(&mut out, epoch, m),
             Message::EpochStarted(m) => {
-                put_u64s(&mut out, EPOCH_STARTED, epoch, &[]);
+                put_u64s(&mut out, EPOCH_STARTED, epoch, &[m.commit]);
                 out.put_u32(m.replica.0);
                 put_configuration(&mut out, &m.configuration);
             }
@@ -308,8 +326,8 @@ impl Message {
                 let record = r.bytes()?.to_vec();
                 Message::Prepare(Prepare { view, record, op, commit, mark: read_optional(&mut r)? })
             }
-            PREPARE_OK => Message::PrepareOk(PrepareOk { view: r.u64()?, op: r.u64()?, replica: ReplicaId(r.u32()?) }),
-            COMMIT => Message::Commit(Commit { view: r.u64()?, commit: r.u64()? }),
+            PREPARE_OK => Message::PrepareOk(PrepareOk { view: r.u64()?, op: r.u64()?, replica: ReplicaId(r.u32()?), beat: r.u64()? }),
+            COMMIT => Message::Commit(Commit { view: r.u64()?, number: r.u64()?, beat: r.u64()? }),
             START_VIEW_CHANGE => Message::StartViewChange(StartViewChange { view: r.u64()?, replica: ReplicaId(r.u32()?) }),
             DO_VIEW_CHANGE => do_view_change(&mut r)?,
             START_VIEW => {
@@ -321,17 +339,18 @@ impl Message {
             NEW_STATE => {
                 let (view, after, op, commit, began) = (r.u64()?, r.u64()?, r.u64()?, r.u64()?, r.u64()?);
                 let (log, marks) = log_through(&mut r, after, op)?;
-                Message::NewState(NewState { view, after, op, commit, began, log, marks, configuration: read_configuration(&mut r)? })
+                let configuration = read_configuration(&mut r)?;
+                Message::NewState(NewState { view, after, op, commit, began, log, marks, configuration, highest: r.u32()? })
             }
             NEED_STATE => {
                 let (view, op, began) = (r.u64()?, r.u64()?, r.u64()?);
-                Message::NeedState(NeedState { view, op, began, configuration: read_configuration(&mut r)? })
+                Message::NeedState(NeedState { view, op, began, configuration: read_configuration(&mut r)?, highest: r.u32()? })
             }
             RECOVERY => Message::Recovery(Recovery { nonce: r.u64()?, replica: ReplicaId(r.u32()?) }),
             RECOVERY_RESPONSE => recovery_response(&mut r)?,
             EPOCH_STARTED => {
-                let replica = ReplicaId(r.u32()?);
-                Message::EpochStarted(EpochStarted { replica, configuration: read_configuration(&mut r)? })
+                let (commit, replica) = (r.u64()?, ReplicaId(r.u32()?));
+                Message::EpochStarted(EpochStarted { replica, configuration: read_configuration(&mut r)?, commit })
             }
             other => return Err(r.corrupt(&format!("{other} is the tag of no message"))),
         };
@@ -353,6 +372,7 @@ fn put_recovery_response(out: &mut Vec<u8>, epoch: u64, m: &RecoveryResponse) {
     put_u64s(out, RECOVERY_RESPONSE, epoch, &[m.view, m.nonce, m.began]);
     out.put_u32(m.replica.0);
     put_configuration(out, &m.configuration);
+    out.put_u32(m.highest);
     out.put_u8(u8::from(m.log.is_some()));
     if let Some(taken) = &m.log {
         out.put_u64(taken.after);
@@ -365,7 +385,7 @@ fn put_recovery_response(out: &mut Vec<u8>, epoch: u64, m: &RecoveryResponse) {
 /// The rest of a RECOVERYRESPONSE, after its tag and epoch.
 fn recovery_response(r: &mut Reader<'_>) -> Result<Message> {
     let (view, nonce, began, replica) = (r.u64()?, r.u64()?, r.u64()?, ReplicaId(r.u32()?));
-    let configuration = read_configuration(r)?;
+    let (configuration, highest) = (read_configuration(r)?, r.u32()?);
     let log = if flag(r)? {
         let (after, op, commit) = (r.u64()?, r.u64()?, r.u64()?);
         let (log, marks) = log_through(r, after, op)?;
@@ -373,7 +393,7 @@ fn recovery_response(r: &mut Reader<'_>) -> Result<Message> {
     } else {
         None
     };
-    Ok(Message::RecoveryResponse(RecoveryResponse { view, nonce, replica, configuration, began, log }))
+    Ok(Message::RecoveryResponse(RecoveryResponse { view, nonce, replica, configuration, highest, began, log }))
 }
 
 /// A flag: 0 or 1.
@@ -470,6 +490,8 @@ pub(crate) struct ViewState {
     pub(crate) began: u64,
     /// The epoch's members.
     pub(crate) configuration: Configuration,
+    /// The highest member number the group gave.
+    pub(crate) highest: u32,
     /// The view-number.
     pub(crate) view: u64,
     /// The latest view in which its status was normal.
@@ -488,6 +510,7 @@ impl ViewState {
         let mut out = Vec::new();
         put_u64s(&mut out, STATE_FORMAT, self.epoch, &[self.began, self.view, self.normal_view, self.commit]);
         put_configuration(&mut out, &self.configuration);
+        out.put_u32(self.highest);
         out.put_u8(u8::from(self.removed));
         out
     }
@@ -504,13 +527,13 @@ impl ViewState {
             return Err(r.corrupt("it is of no format known"));
         }
         let (epoch, began, view, normal_view, commit) = (r.u64()?, r.u64()?, r.u64()?, r.u64()?, r.u64()?);
-        let configuration = read_configuration(&mut r)?;
+        let (configuration, highest) = (read_configuration(&mut r)?, r.u32()?);
         let removed = flag(&mut r)?;
         r.finish()?;
         if normal_view > view {
             return Err(r.corrupt("its normal view follows its view"));
         }
-        Ok(ViewState { epoch, began, configuration, view, normal_view, commit, removed })
+        Ok(ViewState { epoch, began, configuration, highest, view, normal_view, commit, removed })
     }
 }
 

@@ -230,6 +230,10 @@ pub(crate) struct TxState {
     /// be undone, and committing would commit what was left of it (RULES.md
     /// D19).
     doomed: Option<&'static str>,
+    /// The state of the first unrecoverable error a statement of it failed
+    /// with, as a conflict refused (RULES.md D1415), if one did, and its
+    /// session's end then rolls it back.
+    unrecoverable: Option<crate::error::SqlState>,
     /// Whether the first table it wrote was of a `Persistence::External`
     /// engine, once it wrote one: a write of the other kind mixes them
     /// (`txn/logging.rs`).

@@ -22,7 +22,17 @@ fn one_replica_commits_once_its_record_is_durable() {
     group.instant_disks = false;
     let opened = &group.node(PRIMARY).outputs;
     assert!(
-        matches!(opened[..], [Output::PersistState(_), Output::Epoch { .. }, Output::Event(_), Output::Role(Role::Primary { view: 0 })]),
+        matches!(
+            opened[..],
+            [
+                Output::PersistState(_),
+                Output::Epoch { .. },
+                Output::Event(_),
+                Output::Lease { ticks: 0 },
+                Output::Role(Role::Primary { view: 0 }),
+                Output::Lease { ticks: u64::MAX }
+            ]
+        ),
         "{opened:?}"
     );
     assert_eq!(group.step(PRIMARY, Input::Tick), Vec::new());
@@ -153,13 +163,16 @@ fn a_persisted_out_of_order_is_ignored() {
 }
 
 /// Verifies: [DESIGN] RULES.md D57 robustness: a group of no members, or
-/// naming one twice, a replica not among them, and options of 0 ticks or
-/// records, are refused (SQLCODE -910).
+/// naming one twice, a replica not among them, options of 0 ticks or
+/// records, and a lease of no tick or as long as a view timeout, are
+/// refused (SQLCODE -910).
 #[test]
 fn bad_configurations_are_refused() {
     let zero_heartbeat = VrOptions { heartbeat_ticks: 0, ..options() };
     let zero_timeout = VrOptions { view_timeout_ticks: 0, ..options() };
     let zero_resend = VrOptions { resend_records: 0, ..options() };
+    let zero_lease = VrOptions { lease_ticks: 0, ..options() };
+    let long_lease = VrOptions { lease_ticks: 10, ..options() };
     let cases = [
         (vec![], PRIMARY, options()),
         (vec![PRIMARY, PRIMARY], PRIMARY, options()),
@@ -167,6 +180,8 @@ fn bad_configurations_are_refused() {
         (ids(3), PRIMARY, zero_heartbeat),
         (ids(3), PRIMARY, zero_timeout),
         (ids(3), PRIMARY, zero_resend),
+        (ids(3), PRIMARY, zero_lease),
+        (ids(3), PRIMARY, long_lease),
     ];
     for (members, me, opts) in cases {
         assert_eq!(Vr::new(&configuration(&members), me, opts).unwrap_err().sqlcode(), -910_i32, "{members:?} {me:?} {opts:?}");

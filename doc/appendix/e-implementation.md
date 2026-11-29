@@ -39,7 +39,7 @@ choices:
 | What a CREATE SCHEMA needs | a session's own schema, its AUTHORIZATION its own identifier or the role it has set |
 | Whether a session may SET SESSION AUTHORIZATION | a session begun by the database's owner, to any; any other, only to its own |
 | The isolation levels | SERIALIZABLE as itself; REPEATABLE READ as snapshot isolation; READ COMMITTED and READ UNCOMMITTED with a snapshot of each statement |
-| A session's end with a transaction open | COMMIT, or ROLLBACK, as the setting SESSION.COMMIT_AT_END says |
+| A session's end with a transaction open | COMMIT, or ROLLBACK, as the setting SESSION.COMMIT_AT_END says; ROLLBACK once a conflict (TB911) or a rollback (class 40) failed a statement of it, those being the unrecoverable errors [ISO/IEC 9075:1992 §20.1 GR2a] |
 | The most savepoints of a transaction | 1,024 |
 | ROLLBACK TO SAVEPOINT: cursors, prepared statements, diagnostics | every open cursor closed, one opened before the savepoint too; no prepared statement deallocated; the diagnostics area tells of the ROLLBACK as of any statement |
 | The diagnostics area | one condition, of the last statement; MORE is N |

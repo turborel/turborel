@@ -19,6 +19,8 @@ enum Write {
     Retain(u64),
     /// The record at a position marked a reconfiguration.
     Mark(u64, Mark),
+    /// The records through a position given the database.
+    Delivered(u64),
 }
 
 /// A replica's journal.
@@ -54,6 +56,7 @@ impl Journal {
         let mut recovered = self.durable.clone();
         let last = recovered.first.0 + u64::try_from(recovered.records.len()).unwrap();
         recovered.marks.retain(|at, _| at.0 <= last);
+        recovered.delivered = recovered.delivered.min(Lsn(last));
         recovered
     }
 
@@ -138,6 +141,12 @@ impl Journal {
         self.waiting.push_back(Write::Retain(through.0));
     }
 
+    /// `delivered(through)`: the records through `through` given the
+    /// database, with its write waiting.
+    pub fn delivered(&mut self, through: Lsn) {
+        self.waiting.push_back(Write::Delivered(through.0));
+    }
+
     /// `PersistState`: the state written, and it and every write before it
     /// durable at once. The `Persisted` the records are answered with are
     /// still owed.
@@ -162,8 +171,12 @@ impl Journal {
             Write::Truncate(after) => {
                 self.durable.records.truncate(usize::try_from(after.saturating_sub(self.durable.first.0)).unwrap());
                 self.durable.marks.retain(|at, _| at.0 <= after);
+                self.durable.delivered = self.durable.delivered.min(Lsn(after));
             }
             Write::Retain(through) => {
+                if through < self.durable.first.0 {
+                    self.durable.delivered = self.durable.delivered.min(Lsn(through));
+                }
                 let mut first = self.durable.first.0;
                 retain(&mut first, &mut self.durable.records, through);
                 self.durable.first = Lsn(first);
@@ -175,6 +188,12 @@ impl Journal {
             Write::Mark(at, mark) => {
                 self.durable.marks.insert(Lsn(at), mark);
                 self.durable_marking = Some(at);
+            }
+            Write::Delivered(through) => {
+                // A mark waits for its record across it, as the file
+                // journal's does.
+                self.durable_marking = marking;
+                self.durable.delivered = self.durable.delivered.max(Lsn(through));
             }
         }
         true

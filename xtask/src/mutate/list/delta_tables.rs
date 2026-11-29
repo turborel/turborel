@@ -4,7 +4,7 @@
 use super::{Mutation, Package};
 
 /// The mutations of delta tables, in the order they run.
-pub const DELTA_TABLES: [Mutation; 11] = [
+pub const DELTA_TABLES: [Mutation; 12] = [
     Mutation {
         name: "delta-old-is-new",
         package: Package::Core,
@@ -89,9 +89,9 @@ pub const DELTA_TABLES: [Mutation; 11] = [
         name: "delta-insert-unrun",
         package: Package::Core,
         breaks: "the delta table of an INSERT's query is not run",
-        file: "src/db/delta.rs",
-        original: "            deltas = q.deltas();",
-        replacement: "            deltas = Vec::new();",
+        file: "src/ast/delta.rs",
+        original: "            return q.deltas();",
+        replacement: "            return Vec::new();",
         integration: &["delta_placement::delta_tables_in_insert_and_merge_d175"],
         unit: &[],
     },
@@ -114,5 +114,15 @@ pub const DELTA_TABLES: [Mutation; 11] = [
         replacement: "",
         integration: &["partition_deltas::delta_tables_route_to_partitions_d174"],
         unit: &[],
+    },
+    Mutation {
+        name: "delta-query-kept-parsed",
+        package: Package::Core,
+        breaks: "a query over a delta table is kept parsed in a place that sessions share, its rows one slot for all (RULES.md D1419)",
+        file: "src/db/prepared/plans.rs",
+        original: "        if let Some(k) = keeping.filter(|_| spec.query.deltas().is_empty()) {",
+        replacement: "        if let Some(k) = keeping {",
+        integration: &[],
+        unit: &["db::prepared::plans::tests::a_text_over_a_delta_table_is_kept_parsed_by_no_shared_place"],
     },
 ];

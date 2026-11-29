@@ -197,6 +197,7 @@ impl Driven {
             | Output::Epoch { .. }
             | Output::Reach(_)
             | Output::Retire
+            | Output::Lease { .. }
             | Output::Event(ReplicaEvent::ViewChanged { .. })
             | Output::Event(ReplicaEvent::Recovering)
             | Output::Event(ReplicaEvent::Recovered { .. })

@@ -49,6 +49,7 @@
 //! in `vr/frame.rs`.
 
 mod frame;
+mod lease;
 mod normal;
 mod reconfigure;
 mod recovery;
@@ -62,6 +63,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use turborel::error::{Code, Result, SqlError};
 
 use self::frame::{Marks, Message, ViewState};
+pub use self::lease::LEASE_TICKS;
 use self::recovery::Recovering;
 pub use self::standing::Standing;
 use self::window::Window;
@@ -96,11 +98,14 @@ pub struct VrOptions {
     pub view_timeout_ticks: u64,
     /// Records sent again to a backup at each heartbeat.
     pub resend_records: u64,
+    /// \[DESIGN\] Ticks a primary's reads stay confirmed from the beat a quorum last echoed (RULES.md D1417).
+    pub lease_ticks: u64,
 }
 
 impl Default for VrOptions {
     fn default() -> Self {
-        VrOptions { heartbeat_ticks: HEARTBEAT_TICKS, view_timeout_ticks: VIEW_TIMEOUT_TICKS, resend_records: RESEND_RECORDS }
+        let (heartbeat_ticks, view_timeout_ticks, resend_records) = (HEARTBEAT_TICKS, VIEW_TIMEOUT_TICKS, RESEND_RECORDS);
+        VrOptions { heartbeat_ticks, view_timeout_ticks, resend_records, lease_ticks: LEASE_TICKS }
     }
 }
 
@@ -148,6 +153,8 @@ struct Timers {
     heard: u64,
     /// Since the last heartbeat or message sent again.
     beat: u64,
+    /// Every tick taken: a primary's beats are numbered by it.
+    now: u64,
 }
 
 /// What a primary keeps of its view.
@@ -160,6 +167,8 @@ struct Lead {
     inherited: u64,
     /// Whether its database serves: `Role(Primary)` given.
     serving: bool,
+    /// Each backup's highest beat echoed, in this view (`vr/lease.rs`).
+    beats: BTreeMap<ReplicaId, u64>,
 }
 
 /// A DOVIEWCHANGE's log, a window after `after`, its marks, and numbers.
@@ -197,6 +206,8 @@ pub struct Vr {
     /// The members' numbers, in order: the primary of view v is the
     /// (v mod n)th.
     members: Vec<ReplicaId>,
+    /// The highest member number any epoch of the group gave, never given again (`vr/reconfigure.rs`).
+    highest: u32,
     me: ReplicaId,
     options: VrOptions,
     view: u64,
@@ -240,6 +251,8 @@ pub struct Vr {
     /// when it is not the primary of the view: the sender of a message of
     /// a later epoch, or of a NEEDSTATE (`vr/transfer.rs`).
     source: Option<ReplicaId>,
+    /// The tick its reads are confirmed until, as last told (`Lease`).
+    leased: u64,
 }
 
 impl Vr {
@@ -261,9 +274,13 @@ impl Vr {
         if options.heartbeat_ticks == 0 || options.view_timeout_ticks == 0 || options.resend_records == 0 {
             return Err(misuse("its options count at least one tick, and one record"));
         }
+        if !(1..options.view_timeout_ticks).contains(&options.lease_ticks) {
+            return Err(misuse("its lease lasts at least one tick, and fewer than a view timeout"));
+        }
         Ok(Vr {
             epoch: 0,
             configuration: configuration.to_vec(),
+            highest: sorted.last().map_or(0, |id| id.0),
             members: sorted,
             me,
             options,
@@ -288,6 +305,7 @@ impl Vr {
             epoch_began: 0,
             started: BTreeSet::new(),
             source: None,
+            leased: 0,
         })
     }
 
@@ -329,6 +347,7 @@ impl Vr {
             vr.members = members_of(&state.configuration);
             vr.configuration = state.configuration;
         }
+        vr.highest = vr.highest.max(state.highest);
         vr.view = state.view;
         vr.normal_view = state.normal_view;
         // What it knew committed as the state was written: the records
@@ -425,6 +444,7 @@ impl Vr {
             epoch: self.epoch,
             began: self.epoch_began,
             configuration: self.configuration.clone(),
+            highest: self.highest,
             view: self.view,
             normal_view: self.normal_view,
             commit: self.commit,
@@ -565,6 +585,7 @@ impl Consensus for Vr {
             Input::Reconfigure { record, configuration } => self.reconfigure(record, configuration, out),
         }
         self.serve(out);
+        self.tell_lease(out);
     }
 }
 

@@ -265,6 +265,9 @@ async fn authenticate(
 ) -> Result<Admitted> {
     let (version, given, mechanism, initial) = hello;
     let (logins, db) = (services.logins(), services.database());
+    // Its users are not yet those it holds (RULES.md D1413), and no failed
+    // login is counted.
+    let opened = db.login_service()?;
     logins.wait_turn(db, peer).await;
     let (user, authenticator) = match admitted(services, version, &given, &mechanism) {
         Ok(admitted) => admitted,
@@ -275,11 +278,13 @@ async fn authenticate(
         }
     };
     let exchange = authenticator.begin(&user, peer);
-    let authorization = exchanged(wire, (peer, present), services, (exchange, initial)).await?;
+    let authorization = exchanged(wire, (peer, present), services, (exchange, initial, opened)).await?;
     not_a_role(services, &authorization)?;
+    let session = db.session(&authorization);
+    // Opened again while it authenticated, its users were not those it holds.
+    session.check_service()?;
     // A user's session lasts while the user does (RULES.md D43).
     let member = db.is_user(&authorization)?.then(|| authorization.clone());
-    let session = db.session(&authorization);
     let key = services.register_cancel(session.canceller())?;
     present.stoppable(session.canceller());
     present.authenticated(&authorization);
@@ -327,12 +332,13 @@ fn admitted(services: &Services, version: u32, user: &str, mechanism: &str) -> R
 /// `initial` bytes and its answers to the challenges sent it: each step
 /// checked apart from the workers, the client's address having waited its
 /// turn after failed logins (`authenticate`), its failure counted
-/// (`logins.rs`).
+/// (`logins.rs`), unless the database was opened again since service
+/// `opened`, in which it began.
 async fn exchanged(
     wire: &mut Wire,
     (peer, present): (&Peer, &Present),
     services: &Services,
-    (begun, initial): (Box<dyn Exchange>, Vec<u8>),
+    (begun, initial, opened): (Box<dyn Exchange>, Vec<u8>, u64),
 ) -> Result<String> {
     let (logins, db) = (services.logins(), services.database());
     let (mut exchange, mut input) = (begun, initial);
@@ -351,6 +357,9 @@ async fn exchanged(
                 return Ok(authorization);
             }
             Step::Refuse(why) => {
+                // Checked against the users of a database opened again
+                // meanwhile, it says nothing of the password (RULES.md D1427).
+                db.refuse_reopened_since(opened)?;
                 logins.failed(db, peer);
                 return Err(refused(why));
             }

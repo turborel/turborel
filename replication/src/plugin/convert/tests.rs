@@ -62,6 +62,7 @@ fn each_output_crosses_and_comes_back() {
         Output::Reach(members()),
         Output::Epoch { epoch: 14, configuration: members() },
         Output::Retire,
+        Output::Lease { ticks: 5 },
     ];
     outputs.extend(events.into_iter().map(Output::Event));
     for o in outputs {
@@ -74,7 +75,7 @@ fn each_output_crosses_and_comes_back() {
 #[test]
 fn what_a_journal_recovered_crosses_and_comes_back() {
     let marks = BTreeMap::from([(Lsn(5), Mark { epoch: 2, configuration: members() })]);
-    let recovered = Recovered { state: Some(vec![1]), first: Lsn(3), records: vec![vec![4], vec![5]], marks };
+    let recovered = Recovered { state: Some(vec![1]), first: Lsn(3), records: vec![vec![4], vec![5]], marks, delivered: Lsn(0) };
     let held = recovered_to(&recovered, true);
     assert!(held.durable);
     assert_eq!(recovered_from(held), recovered);

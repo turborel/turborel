@@ -18,7 +18,7 @@ use turborel::disk::io::Durability;
 use turborel::error::{Code, Result, SqlError};
 use turborel::log::{FileLog, FileLogOptions, Log, LogCapabilities, Records};
 
-use super::{Core, Driver, Inbox, Parts, Ticker, Wait, Watch, misuse, position};
+use super::{Core, Driver, Inbox, Parts, Remake, Ticker, Wait, Watch, misuse, position};
 use crate::{Configuration, Consensus, Input, Journal, LogJournal, Lsn, Member, Recovered, ReplicaId, StateTransfer, Transport};
 
 /// \[EXTENSION\] A replica's log, over its driver: see the module's
@@ -58,7 +58,12 @@ impl Driver {
             return Err(misuse("the log's replica serves as no primary"));
         }
         core.step(Input::Reconfigure { record: record.to_vec(), configuration })?;
-        let at = core.assigned.take().ok_or_else(|| misuse("the log's replica serves as no primary, or reconfigures already"))?;
+        let at = core.assigned.take().ok_or_else(|| {
+            misuse(concat!(
+                "the log's replica serves as no primary, or reconfigures already, or a member added is numbered no higher ",
+                "than every number the group gave (RULES.md D1421)"
+            ))
+        })?;
         core.own.insert(at.0, record.to_vec());
         Ok(at)
     }
@@ -141,8 +146,22 @@ impl Log for GroupLog {
         self.driver.core.lock().unwrap_or_else(PoisonError::into_inner).end()
     }
 
+    /// \[EXTENSION\] Through where the records its database was given, or
+    /// it committed serving, are committed (RULES.md D1413), as no view
+    /// change replaces them.
+    fn committed(&self) -> Lsn {
+        let core = self.driver.core.lock().unwrap_or_else(PoisonError::into_inner);
+        core.delivered
+    }
+
     fn bytes_between(&self, from: Lsn, to: Lsn) -> u64 {
         self.driver.core.lock().unwrap_or_else(PoisonError::into_inner).bytes_between(from, to)
+    }
+
+    /// \[DESIGN\] As its driver confirms them (`driver/reads.rs`, RULES.md
+    /// D1417).
+    fn confirm_reads(&self) -> Result<()> {
+        if self.driver.confirms_reads() { Ok(()) } else { Err(super::reads::unconfirmed()) }
     }
 }
 
@@ -190,6 +209,9 @@ pub struct GroupLogs {
     /// That journal, opened to tell whether it holds anything, and kept
     /// for the driver made next.
     opened: Mutex<Option<(Box<dyn Journal>, Recovered)>>,
+    /// \[DESIGN\] On files, what makes the driver's journal and consensus
+    /// again from them, once its journal was opened (RULES.md D1429).
+    remake: Mutex<Option<Remake>>,
 }
 
 /// \[EXTENSION\] What opens a replica's journal, and gives what it holds.
@@ -222,7 +244,7 @@ struct OnFiles {
 impl GroupLogs {
     /// The log storage giving `driver`'s log.
     pub fn of(driver: Arc<Driver>) -> GroupLogs {
-        GroupLogs { driver: Mutex::new(Some(driver)), files: None, journal: None, opened: Mutex::new(None) }
+        GroupLogs { driver: Mutex::new(Some(driver)), files: None, journal: None, opened: Mutex::new(None), remake: Mutex::new(None) }
     }
 
     /// \[EXTENSION\] The log storage of replica `me` of `members`, whose
@@ -245,7 +267,7 @@ impl GroupLogs {
         new_group: bool,
     ) -> GroupLogs {
         let files = OnFiles { options, members: configuration.to_vec(), me, make, joined, retention, new_group };
-        GroupLogs { driver: Mutex::new(None), files: Some(files), journal: None, opened: Mutex::new(None) }
+        GroupLogs { driver: Mutex::new(None), files: Some(files), journal: None, opened: Mutex::new(None), remake: Mutex::new(None) }
     }
 
     /// \[EXTENSION\] It, its journal the one `journal` opens, a host
@@ -267,6 +289,34 @@ impl GroupLogs {
         self.driver.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
+    /// \[DESIGN\] What makes the driver's journal and consensus again
+    /// from its files, as its node would start, once its database was
+    /// opened on files (RULES.md D1429): none of a journal a host plug-in
+    /// serves, or of a driver given.
+    pub fn remake(&self) -> Option<Remake> {
+        self.remake.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// Keeps what makes the driver again from the file log in `place`'s
+    /// `log/`, opened with `options`, as `open` opens it.
+    fn keep_remake(&self, files: &OnFiles, place: &StorePlace<'_>, options: FileLogOptions) {
+        let (fs, dir, events) = (Arc::clone(place.fs), journal_dir(place), place.events.map(Arc::clone));
+        let (hashes, encodings) = (place.formats.hashes.clone(), place.formats.encodings.clone());
+        let (members, me, make) = (files.members.clone(), files.me, Arc::clone(&files.make));
+        let remake: Remake = Arc::new(move || {
+            let (file, _) = FileLog::open(Arc::clone(&fs), &dir, &hashes, &encodings, options.clone())?;
+            let log: Arc<dyn Log> = Arc::new(match &events {
+                Some(events) => file.telling(Arc::clone(events)),
+                None => file,
+            });
+            let (opened, recovered) = LogJournal::open(log)?;
+            let consensus = make(&members, me, Some(recovered.clone()))?;
+            let journal: Box<dyn Journal> = Box::new(opened);
+            Ok((consensus, journal, recovered))
+        });
+        *self.remake.lock().unwrap_or_else(PoisonError::into_inner) = Some(remake);
+    }
+
     /// The driver over `journal`, kept in a file log on files, made and
     /// kept, its consensus new if the journal was `created` of a new
     /// group; of a log storage of a driver given, that driver.
@@ -283,7 +333,7 @@ impl GroupLogs {
             return Ok(Arc::clone(driver));
         }
         let files = self.files.as_ref().ok_or_else(|| misuse("the log storage has no driver"))?;
-        let (first, records) = (recovered.first, recovered.records.clone());
+        let (first, records, delivered) = (recovered.first, recovered.records.clone(), recovered.delivered);
         let held = (!(created && files.new_group)).then_some(recovered);
         let consensus = (files.make)(&files.members, files.me, held)?;
         let joined = &files.joined;
@@ -292,6 +342,7 @@ impl GroupLogs {
             journal,
             first,
             records,
+            delivered,
             retain_bytes: files.retention.bytes,
             transport: Arc::clone(&joined.transport),
             inbox: Arc::clone(&joined.inbox),
@@ -355,6 +406,7 @@ impl LogStorage for GroupLogs {
         let (journal, recovery) =
             FileLog::open(Arc::clone(place.fs), &dir, &place.formats.hashes, &place.formats.encodings, files.options.clone())?;
         let driver = self.made(told(journal, place), false)?;
+        self.keep_remake(files, place, files.options.clone());
         Ok(Some(OpenedLog { log: driver.log(), cut: recovery.cut }))
     }
 
@@ -382,8 +434,10 @@ impl LogStorage for GroupLogs {
             return Ok(self.made_of(self.plugin_journal(open)?, true)?.log());
         }
         let options = FileLogOptions { pipeline: place.formats.pipeline.clone(), ..files.options.clone() };
-        let journal = FileLog::create(Arc::clone(place.fs), &journal_dir(place), Arc::clone(&place.formats.hash), options)?;
-        Ok(self.made(told(journal, place), true)?.log())
+        let journal = FileLog::create(Arc::clone(place.fs), &journal_dir(place), Arc::clone(&place.formats.hash), options.clone())?;
+        let log = self.made(told(journal, place), true)?.log();
+        self.keep_remake(files, place, options);
+        Ok(log)
     }
 }
 

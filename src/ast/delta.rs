@@ -5,7 +5,7 @@
 use std::fmt;
 use std::sync::{Arc, Mutex};
 
-use super::{SqlStatement, TableName};
+use super::{InsertSource, SqlStatement, TableName};
 use crate::catalog::{ColumnDesc, QualifiedName};
 use crate::exec::TransitionRows;
 
@@ -143,5 +143,26 @@ impl super::QueryExpression {
         for d in self.deltas() {
             d.rows.admit();
         }
+    }
+}
+
+impl SqlStatement {
+    /// \[DESIGN\] The delta tables whose statements run before it, in the
+    /// order they run: those of an INSERT's query, or a MERGE's source
+    /// (RULES.md D175); none of another statement. Each run gives them
+    /// rows of its own, so a text holding one is kept by no place a
+    /// prepared statement shares (RULES.md D1419).
+    pub fn deltas(&self) -> Vec<&DeltaTable> {
+        if let SqlStatement::Insert(i) = self
+            && let InsertSource::Query(q) = &i.source
+        {
+            return q.deltas();
+        }
+        if let SqlStatement::Merge(m) = self
+            && let super::TableReference::Delta(d) = &m.source
+        {
+            return vec![d];
+        }
+        Vec::new()
     }
 }

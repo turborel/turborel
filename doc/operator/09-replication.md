@@ -91,6 +91,19 @@ SELECT MEMBER, ADDRESS, IS_SELF, ROLE, EPOCH, VIEW_NUMBER, IS_CONNECTED, LAST_HE
 It is the owner's to read. A commit on the primary returns once a
 majority holds the change: while fewer nodes are up, commits wait.
 
+The primary serves a statement only while a majority has lately
+confirmed that it follows the primary's view. Each heartbeat the backups
+answer confirms it for half a view timeout, 5 ticks by default, so a
+primary cut off from the others stops serving within that, before they
+can choose another. Its statements then fail with SQLSTATE 08006, a
+lost connection, so the client connects again, and REPLICAS shows its
+own ROLE as UNKNOWN. Every statement asks, at every isolation level, and
+time a paused process spent stopped counts against the lease. REPLICAS
+shows a node PRIMARY only while it serves within the lease, so a node
+restarted in a view it last knew as primary shows UNKNOWN until it
+serves again. A backup that still hears its primary takes no part
+in choosing another, so a backup cut off alone does not move the group.
+
 A backup applies the log a little after the primary commits, so a
 client that wrote on the primary and reads on a backup may not see its
 write yet. A commit's completion carries the log position of its commit
@@ -102,12 +115,35 @@ for at most STATEMENT.TIMEOUT_MS, or 30 seconds if that is 0. Past it the
 statement fails with SQLSTATE TBR01, and runs nothing. A SET never
 waits, so the setting can always be cleared, to 0.
 
+A node whose database is opened again, as it starts after a stop or a
+crash, or as it stops serving as primary, holds what it held. The
+records its group had committed that it had applied are applied again
+as it opens, before it takes a login. A login while it is being opened,
+or one it was opened again during, is refused with SQLSTATE 08004, never
+as a wrong password, and a session begun before it was
+opened again fails its next request with SQLSTATE 08006, a connection
+lost, so its client connects again.
+
 The replica's life is told to the diagnostics as `replica` events
 ([Diagnostics](08-diagnostics.md)): the view entered and its primary,
 the epoch entered and its members, this node serving, stopped or
 removed, links to the other members up and down, and frames or
-connections refused. The job that runs the replica is
-`turborel-replica` ([Background work](03-databases.md#background-work)).
+connections refused. Two jobs run the replica
+([Background work](03-databases.md#background-work)). `turborel-replica`
+hears the other members and keeps time, and `turborel-replica-apply`
+gives the database what the group committed, promotes it or opens it
+again. While the database is opened again, the replica goes on hearing
+its primary, so that work, however long, starts no view change.
+
+A replica whose journal cannot be written, as when its disk is full,
+stops taking part, and `turborel-replica` tells the failure
+(SQLCODE -915) as the job's. It then starts the replica again in place,
+as starting the node would: the journal opened again from its files, the
+replica rejoining the group, and the database opened again holding what
+the group committed. While the disk stays full each try fails, and the
+next waits twice as long, up to 64 ticks of REPLICATION.TICK_MS. Once
+the journal can be written the replica serves again, with no restart of
+the server. A commit whose journal write failed stays in doubt.
 
 ## Commands on a replicated database
 
@@ -143,13 +179,18 @@ and its own number among them, once the statement has returned: it
 learns the group's state from the members as a new node does, and
 fetches the primary's database. A member's number names it for the
 life of the group and is never given again: the next node added is the
-next number.
+next number. The statement refuses a new member numbered no higher than
+every number the group has given (SQLCODE -910), even one given to a
+member since removed.
 
 A member that leaves answers the new members' requests for the state
 until a majority of them are in the new epoch, then stops, told as a
 `removed` event: its database serves nothing from then on, neither a
 change nor a read, every statement refused (SQLCODE -917), until its
-server is stopped. Its directory is of no use to the group any more.
+server is stopped. It learns this from the new members it can reach.
+Cut off from most of them, it stops once one it reaches has seen a
+change of the new epoch committed. Its directory is of no use to the
+group any more.
 
 Add or remove one member at a time, to a group whose members are all
 up and caught up: a group with a member recovering and another joining

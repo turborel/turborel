@@ -176,6 +176,15 @@ impl World {
         self.nodes[index].id
     }
 
+    /// Replica `index`, serving as primary of `view` of the epoch it last
+    /// entered, confirms reads now (`Checker::reads`): a violation noted.
+    pub(super) fn reads(&mut self, index: usize, view: u64) {
+        let node = &self.nodes[index];
+        if let Err(why) = self.checker.reads(node.id, (node.epoch, view)) {
+            self.fail(&why);
+        }
+    }
+
     /// Replica `id`, as the world keeps it.
     pub(super) fn node(&self, id: ReplicaId) -> &Node {
         self.nodes.iter().find(|n| n.id == id).unwrap()

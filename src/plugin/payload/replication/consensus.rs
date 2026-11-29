@@ -109,6 +109,8 @@ pub enum Output {
     Epoch(u64, Vec<Member>),
     /// The replica removed.
     Retire,
+    /// Reads as primary confirmed for so many ticks more (RULES.md D1417).
+    Lease(u64),
     /// An event for the operator.
     Event(Event),
 }
@@ -242,6 +244,7 @@ fn put_output(out: &mut Vec<u8>, output: &Output) {
         }
         Output::Epoch(epoch, members) => put_mark_tagged(out, 14, *epoch, members),
         Output::Retire => out.put_u8(15),
+        Output::Lease(ticks) => tagged_u64(out, 17, *ticks),
         Output::Event(event) => {
             out.put_u8(16);
             put_event(out, event);
@@ -272,6 +275,7 @@ fn output(r: &mut Reader<'_>) -> Result<Output> {
         14 => Output::Epoch(r.u64()?, configuration(r)?),
         15 => Output::Retire,
         16 => Output::Event(event(r)?),
+        17 => Output::Lease(r.u64()?),
         other => return Err(r.corrupt(&format!("no output has the tag {other}"))),
     })
 }

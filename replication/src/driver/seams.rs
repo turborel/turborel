@@ -6,7 +6,7 @@
 //! the simulator of `turborel-test-support` gives its own.
 
 use std::collections::VecDeque;
-use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use turborel::error::Result;
@@ -15,22 +15,37 @@ use super::Driver;
 use crate::{Configuration, Lsn, ReplicaEvent, ReplicaId};
 
 /// \[EXTENSION\] Frames arrived for a replica, and not yet taken by its
-/// driver: a transport puts them here, in the order they arrived.
+/// driver. A transport puts them here, in the order they arrived, each
+/// with when it arrived, so the driver steps them among the ticks of the
+/// time it did not run (RULES.md D1423).
 #[derive(Default)]
 pub struct Inbox {
-    frames: Mutex<VecDeque<(ReplicaId, Vec<u8>)>>,
+    frames: Mutex<VecDeque<Arrived>>,
     arrived: Condvar,
 }
 
+/// A frame arrived, as whom it came from, its bytes, and when.
+pub type Arrived = (ReplicaId, Vec<u8>, Instant);
+
 impl Inbox {
-    /// `frame` arrived from `from`.
+    /// `frame` arrived from `from`, now.
     pub fn push(&self, from: ReplicaId, frame: Vec<u8>) {
-        self.locked().push_back((from, frame));
+        self.push_at(from, frame, Instant::now());
+    }
+
+    /// `frame` arrived from `from` at `at`.
+    pub fn push_at(&self, from: ReplicaId, frame: Vec<u8>, at: Instant) {
+        self.locked().push_back((from, frame, at));
         self.arrived.notify_all();
     }
 
     /// The frames arrived, oldest first, taken.
     pub fn take(&self) -> Vec<(ReplicaId, Vec<u8>)> {
+        self.locked().drain(..).map(|(from, frame, _)| (from, frame)).collect()
+    }
+
+    /// The frames arrived, oldest first, each with when it arrived, taken.
+    pub fn take_arrived(&self) -> Vec<Arrived> {
         self.locked().drain(..).collect()
     }
 
@@ -48,7 +63,7 @@ impl Inbox {
     }
 
     /// The frames, locked; each change leaves them whole.
-    fn locked(&self) -> std::sync::MutexGuard<'_, VecDeque<(ReplicaId, Vec<u8>)>> {
+    fn locked(&self) -> std::sync::MutexGuard<'_, VecDeque<Arrived>> {
         self.frames.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
@@ -58,6 +73,20 @@ impl Inbox {
 pub trait Ticker: Send + Sync {
     /// The ticks due since the last call, taken.
     fn take(&self) -> u64;
+    /// \[DESIGN\] The ticks due by `at`, when a frame arrived, since the
+    /// last call, taken (RULES.md D1423). A driver steps them before the
+    /// frame and the others after it. By default none, for a ticker whose ticks
+    /// are given between frames, as a simulator's are.
+    fn take_before(&self, _at: Instant) -> u64 {
+        0
+    }
+    /// \[DESIGN\] The ticks counted by now, of which `taken` were taken:
+    /// those due counted too, so a primary's lease lapses on time while
+    /// its driver's turns are late (RULES.md D1417). Asked by its
+    /// database's reads, it takes no lock. Default: `taken`.
+    fn ticks_now(&self, taken: u64) -> u64 {
+        taken
+    }
 }
 
 /// \[EXTENSION\] Ticks of a real interval, from when they are first taken:
@@ -65,34 +94,57 @@ pub trait Ticker: Send + Sync {
 /// could not reach it yet, so none of it counts toward a view timeout.
 pub struct Ticks {
     interval: Duration,
-    /// When they were first taken, and how many have been since.
-    taken: Mutex<Option<(Instant, u64)>>,
+    /// When they were first taken.
+    began: OnceLock<Instant>,
+    /// How many have been taken since.
+    taken: Mutex<u64>,
 }
 
 impl Ticks {
     /// A tick every `interval`, from when they are first taken.
     pub fn every(interval: Duration) -> Ticks {
-        Ticks { interval, taken: Mutex::new(None) }
+        Ticks { interval, began: OnceLock::new(), taken: Mutex::new(0) }
     }
 
     /// The interval between ticks.
     pub fn interval(&self) -> Duration {
         self.interval
     }
+
+    /// The ticks passed from `began` to `at`.
+    fn passed(&self, began: Instant, at: Instant) -> u64 {
+        let nanos = self.interval.as_nanos().max(1);
+        u64::try_from(at.saturating_duration_since(began).as_nanos().checked_div(nanos).unwrap_or(0)).unwrap_or(u64::MAX)
+    }
+
+    /// The ticks due by `at` not yet taken, taken; the first call that
+    /// `begins` them starts them, taking none.
+    fn taken_by(&self, at: Instant, begins: bool) -> u64 {
+        let mut taken = self.taken.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(&began) = self.began.get() else {
+            if begins {
+                self.began.get_or_init(Instant::now);
+            }
+            return 0;
+        };
+        let passed = self.passed(began, at);
+        let due = passed.saturating_sub(*taken);
+        *taken = passed.max(*taken);
+        due
+    }
 }
 
 impl Ticker for Ticks {
     fn take(&self) -> u64 {
-        let mut state = self.taken.lock().unwrap_or_else(PoisonError::into_inner);
-        let Some((began, taken)) = &mut *state else {
-            *state = Some((Instant::now(), 0));
-            return 0;
-        };
-        let nanos = self.interval.as_nanos().max(1);
-        let passed = u64::try_from(began.elapsed().as_nanos().checked_div(nanos).unwrap_or(0)).unwrap_or(u64::MAX);
-        let due = passed.saturating_sub(*taken);
-        *taken = passed.max(*taken);
-        due
+        self.taken_by(Instant::now(), true)
+    }
+
+    fn take_before(&self, at: Instant) -> u64 {
+        self.taken_by(at.min(Instant::now()), false)
+    }
+
+    fn ticks_now(&self, taken: u64) -> u64 {
+        self.began.get().map_or(taken, |&began| self.passed(began, Instant::now()).max(taken))
     }
 }
 

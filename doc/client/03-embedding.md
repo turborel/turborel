@@ -72,7 +72,9 @@ and ROLLBACK do. A `commit` that fails with SQLCODE -922 is in doubt:
 its commit record could not be synced, so whether it committed is known
 only once the database is opened again; it is not to be run again
 before then, as it may have committed. A session dropped ends its transaction as the setting
-SESSION.COMMIT_AT_END says: committed, by default.
+SESSION.COMMIT_AT_END says, committed by default, but rolled back once a
+conflict (SQLSTATE TB911) or a rollback (class 40) failed a statement
+of it.
 
 A statement that changed a row another transaction had just committed
 returns only once that commit is durable, so nothing it tells rests on a

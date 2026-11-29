@@ -67,7 +67,8 @@ fn a_replica_losing_its_journal_recovers_from_the_primary() {
     assert_eq!(sent(&opened), vec![(PRIMARY, RECOVERY), (BACKUP, RECOVERY)]);
     // A RECOVERY frame: the tag, the epoch, the nonce, the replica; a
     // RECOVERYRESPONSE: the tag, the epoch, the view, the nonce, where the
-    // epoch began, the replica, the configuration, and the log if any.
+    // epoch began, the replica, the configuration, the highest member
+    // number the group gave, and the log if any.
     let mut stale = group.frames.front().unwrap().bytes.clone();
     stale[9] ^= 1;
     let mut other = vec![RECOVERY_RESPONSE];
@@ -75,14 +76,14 @@ fn a_replica_losing_its_journal_recovers_from_the_primary() {
     other.extend_from_slice(&stale[9..17]);
     other.extend_from_slice(&[0; 8]);
     other.extend_from_slice(&2_u32.to_le_bytes());
-    other.extend_from_slice(&[0, 0, 0, 0, 0]);
+    other.extend_from_slice(&[0; 9]);
     assert_eq!(group.step(THIRD, Input::Received { from: BACKUP, frame: other }), [], "another nonce");
     let mut with_log = vec![RECOVERY_RESPONSE];
     with_log.extend_from_slice(&[0; 16]);
     with_log.extend_from_slice(&stale[9..17]);
     with_log.extend_from_slice(&[0; 8]);
     with_log.extend_from_slice(&1_u32.to_le_bytes());
-    with_log.extend_from_slice(&[0, 0, 0, 0, 1]);
+    with_log.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0, 0, 1]);
     for number in [3_u64, 3_u64, 3_u64, 0_u64] {
         with_log.extend_from_slice(&number.to_le_bytes());
     }
@@ -134,10 +135,15 @@ fn a_replica_recovering_behind_the_primarys_window_fetches_state() {
     for number in [0_u64, 0_u64, 1_u64, 0_u64, 0_u64] {
         in_view_1.extend_from_slice(&number.to_le_bytes());
     }
-    in_view_1.extend_from_slice(&0_u32.to_le_bytes());
+    in_view_1.extend_from_slice(&[0; 8]);
     in_view_1.push(0);
-    let changing =
-        Recovered { state: Some(in_view_1), first: Lsn(0), records: vec![record("r1")], marks: std::collections::BTreeMap::new() };
+    let changing = Recovered {
+        state: Some(in_view_1),
+        first: Lsn(0),
+        records: vec![record("r1")],
+        marks: std::collections::BTreeMap::new(),
+        delivered: Lsn(0),
+    };
     let mut changing_backup = Vr::restart(&config(3), BACKUP, options(), changing, 7).unwrap();
     assert_eq!(changing_backup.standing().status, Status::ViewChange);
     let mut recovery = vec![RECOVERY];
@@ -148,7 +154,7 @@ fn a_replica_recovering_behind_the_primarys_window_fetches_state() {
     changing_backup.step(Input::Received { from: THIRD, frame: recovery }, &mut out);
     // The response: the tag, the epoch, view 0, the nonce, where the
     // epoch began, the replica, the configuration of three at no
-    // address, and no log.
+    // address, the highest member number, 3, and no log.
     let mut response = vec![RECOVERY_RESPONSE];
     response.extend_from_slice(&[0; 16]);
     response.extend_from_slice(&9_u64.to_le_bytes());
@@ -159,6 +165,7 @@ fn a_replica_recovering_behind_the_primarys_window_fetches_state() {
         response.extend_from_slice(&member.to_le_bytes());
         response.extend_from_slice(&0_u32.to_le_bytes());
     }
+    response.extend_from_slice(&3_u32.to_le_bytes());
     response.push(0);
     assert_eq!(out, [Output::Send { to: THIRD, frame: response }]);
 }

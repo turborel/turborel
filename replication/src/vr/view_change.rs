@@ -44,8 +44,10 @@ impl Vr {
     /// "A replica notices the need for a view change either based on its
     /// own timer, or because it receives a STARTVIEWCHANGE or DOVIEWCHANGE
     /// message for a view with a larger number than its own view-number"
-    /// [VRR §4.2 step 1].
-    fn notice(&mut self, view: u64, out: &mut Vec<Output>) -> bool {
+    /// [VRR §4.2 step 1]. \[DESIGN\] Not one `starter` sent while this
+    /// backup still hears its primary, whose reads a lease confirms
+    /// (`vr/lease.rs`, RULES.md D1417): its own timer starts it later.
+    fn notice(&mut self, view: u64, starter: crate::ReplicaId, out: &mut Vec<Output>) -> bool {
         // \[DESIGN\] Behind its epoch, this replica's log does not reach the
         // mark the epoch began at: what it holds is the epoch before's,
         // which a view change of this epoch must not choose, so it takes
@@ -58,6 +60,9 @@ impl Vr {
             return false;
         }
         if view > self.view {
+            if self.follows(starter) {
+                return false;
+            }
             self.start_view_change(view, out);
         }
         view == self.view && self.status == Status::ViewChange && self.change.open
@@ -68,7 +73,7 @@ impl Vr {
     /// v, l, v′, n, k, i⟩ message to the node that will be the primary in
     /// the new view."
     pub(super) fn on_start_view_change(&mut self, m: StartViewChange, out: &mut Vec<Output>) {
-        if self.notice(m.view, out) {
+        if self.notice(m.view, m.replica, out) {
             self.change.started.insert(m.replica);
             self.check_started(out);
         }
@@ -103,7 +108,7 @@ impl Vr {
         if self.normal_view == m.view && self.is_primary() {
             return;
         }
-        if self.notice(m.view, out) && self.is_primary() {
+        if self.notice(m.view, m.replica, out) && self.is_primary() {
             let candidate =
                 Candidate { after: m.after, log: m.log, marks: m.marks, normal_view: m.normal_view, op: m.op, commit: m.commit };
             self.take_candidate(m.replica, candidate, out);

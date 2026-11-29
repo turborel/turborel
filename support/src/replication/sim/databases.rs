@@ -460,7 +460,8 @@ impl Replicas {
 
     /// The primary's database, holding `expected`, held to what a database
     /// made from the committed log alone holds: a fresh one, following,
-    /// given every record the checker saw committed, in order.
+    /// given every record the checker saw committed, in order, those it
+    /// opened through left out.
     ///
     /// # Errors
     ///
@@ -476,8 +477,9 @@ impl Replicas {
             db.set_setting("JOBS.POLICY", &Value::Char("MANUAL".into()))?;
             db.set_setting("CHECKPOINT.AFTER_CHANGES", &number(i64::MAX))?;
             db.set_log_storage(Box::new(GroupLogs::of(Arc::clone(&driver))))?;
-            db.open_following(&fs, Path::new(DIR), &OpenOptions::default())?;
-            Standby::replay(&db, &mut records.into_iter().map(Ok))
+            // What the driver knows committed the database follows as it opens (RULES.md D1413).
+            let holds = db.open_following(&fs, Path::new(DIR), &OpenOptions::default())?;
+            Standby::replay(&db, &mut records.into_iter().filter(|&(at, _)| at > holds).map(Ok))
         })();
         made.map_err(|e| format!("a database made from the committed log: {e}"))?;
         let canonical = contents(&db, &READERS);

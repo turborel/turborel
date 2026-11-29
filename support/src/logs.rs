@@ -23,8 +23,12 @@
     reason = "test code: a panic is a test failure, its fixtures literal, a database rebound once dropped (RULES.md R-TEST-4)"
 )]
 
+#[path = "logs/decoded.rs"]
+mod decoded;
 #[path = "logs/run.rs"]
 mod run;
+
+pub use self::decoded::{kinds, records};
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -255,6 +259,9 @@ impl Log for Watched {
     fn bytes_between(&self, from: Lsn, to: Lsn) -> u64 {
         self.inner.bytes_between(from, to)
     }
+    fn confirm_reads(&self) -> Result<()> {
+        self.inner.confirm_reads()
+    }
 }
 
 /// The database of `setup`, logging to `log`, watched.
@@ -263,19 +270,6 @@ pub fn logged(log: Arc<dyn Log>) -> (Database, Arc<Watched>) {
     let watched = Arc::new(Watched::over(log));
     db.set_log(Arc::clone(&watched) as Arc<dyn Log>).unwrap();
     (db, watched)
-}
-
-/// The records in `log`, with their positions.
-pub fn records(log: &dyn Log) -> Vec<(Lsn, Record)> {
-    log.read_from(Lsn(0))
-        .map(|r| r.map(|(lsn, bytes)| (lsn, Record::decode(&bytes, &TypeRegistry::default()).unwrap())))
-        .collect::<Result<_>>()
-        .unwrap()
-}
-
-/// The kinds of record in `log`, in order.
-pub fn kinds(log: &dyn Log) -> Vec<String> {
-    records(log).iter().map(|(_, r)| format!("{:?}", r.change).split([' ', '{']).next().unwrap().to_owned()).collect()
 }
 
 /// A transaction's inserts, updates and deletes, logged to `log` with

@@ -233,6 +233,7 @@ fn consensus_payloads_cut_short_are_refused() {
         Output::Mark(16, 17, members_of.clone()),
         Output::Reach(members_of.clone()),
         Output::Epoch(18, members_of),
+        Output::Lease(19),
     ];
     for o in all {
         assert_eq!(whole(&written(|out| put_outputs(out, std::slice::from_ref(&o))), outputs), [o]);

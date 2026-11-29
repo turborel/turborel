@@ -20,10 +20,12 @@ fn frame(tag: u8, values: &[u64]) -> Vec<u8> {
     bytes
 }
 
-/// A log's end, after its records: no mark, and an empty configuration.
+/// A NEWSTATE's end, after its records: no mark, an empty configuration,
+/// and no member number given.
 fn no_marks_no_members(bytes: &mut Vec<u8>) {
-    bytes.extend_from_slice(&0_u32.to_le_bytes());
-    bytes.extend_from_slice(&0_u32.to_le_bytes());
+    for _ in 0_u32..3_u32 {
+        bytes.extend_from_slice(&0_u32.to_le_bytes());
+    }
 }
 
 /// A GETSTATE of view 0, op-number `op`, from `replica`.
@@ -76,7 +78,7 @@ fn misattributed_frames_are_refused() {
         (ReplicaId(9), BACKUP, prepare.clone()),
         (BACKUP, BACKUP, prepare.clone()),
         (OTHER, BACKUP, prepare),
-        (OTHER, BACKUP, frame(3, &[0, 0])),
+        (OTHER, BACKUP, frame(3, &[0, 0, 1])),
         (OTHER, PRIMARY, get_state(0, BACKUP)),
     ];
     for (from, to, bytes) in cases {
@@ -103,6 +105,7 @@ fn messages_out_of_place_are_dropped() {
     no_marks_no_members(&mut to_primary);
     let mut prepare_ok = frame(2, &[0, 1]);
     prepare_ok.extend_from_slice(&OTHER.0.to_le_bytes());
+    prepare_ok.extend_from_slice(&0_u64.to_le_bytes());
     let mut later_get_state = frame(7, &[1, 0]);
     later_get_state.extend_from_slice(&OTHER.0.to_le_bytes());
     let cases = [

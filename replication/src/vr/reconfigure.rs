@@ -31,13 +31,24 @@ impl Vr {
     /// a reconfiguration to `configuration`, as the epoch's last, and
     /// nothing more; it serves on until the mark is committed, so its
     /// database learns the commit, then is deposed as the epoch is
-    /// entered.
+    /// entered. \[DESIGN\] A configuration adding a member numbered no
+    /// higher than every number the group gave is refused, so a number
+    /// names one member for the life of the group (RULES.md D1421).
     pub(super) fn reconfigure(&mut self, record: Vec<u8>, configuration: Configuration, out: &mut Vec<Output>) {
-        if !self.lead.serving || self.reconfiguring() || configuration.is_empty() {
+        let given_again = configuration.iter().any(|m| !self.members.contains(&m.id) && m.id.0 <= self.highest);
+        if !self.lead.serving || self.reconfiguring() || configuration.is_empty() || given_again {
             out.push(Output::Event(ReplicaEvent::AppendRefused));
             return;
         }
         self.append_marked(record, Some(configuration), out);
+    }
+
+    /// The members `configuration` names adopted, the highest number the
+    /// group gave raised to theirs and to `highest`, told by a member.
+    fn adopt_members(&mut self, configuration: &Configuration, highest: u32) {
+        self.members = super::members_of(configuration);
+        self.configuration.clone_from(configuration);
+        self.highest = self.highest.max(highest).max(self.members.last().map_or(0, |id| id.0));
     }
 
     /// Whether this replica is behind its epoch: its commit-number before
@@ -177,9 +188,9 @@ impl Vr {
         }
         self.epoch = epoch;
         self.epoch_began = at;
-        let before = std::mem::replace(&mut self.members, super::members_of(&configuration));
+        let before = self.members.clone();
+        self.adopt_members(&configuration, 0);
         let leaving: Vec<ReplicaId> = before.into_iter().filter(|id| !self.members.contains(id)).collect();
-        self.configuration.clone_from(&configuration);
         self.view = 0;
         self.normal_view = 0;
         self.lead = Lead { inherited: self.op(), ..Lead::default() };
@@ -217,7 +228,7 @@ impl Vr {
     /// state of a member, which `Vr::restart` sees by the commit-number
     /// its state keeps, before the mark [VRR §7]; no member of the epoch,
     /// it is leaving it, needing no state.
-    fn adopt_behind(&mut self, began: u64, mark: Mark, out: &mut Vec<Output>) {
+    fn adopt_behind(&mut self, (began, highest): (u64, u32), mark: Mark, out: &mut Vec<Output>) {
         if mark.epoch <= self.epoch {
             return;
         }
@@ -225,8 +236,7 @@ impl Vr {
         let Mark { epoch, configuration } = mark;
         self.epoch = epoch;
         self.epoch_began = began;
-        self.members = super::members_of(&configuration);
-        self.configuration.clone_from(&configuration);
+        self.adopt_members(&configuration, highest);
         self.view = 0;
         self.normal_view = 0;
         self.started.clear();
@@ -248,7 +258,8 @@ impl Vr {
     /// EPOCHSTARTED to each of `leaving`, the members of the epoch before
     /// that are no members of this one.
     fn tell_started(&self, leaving: &[ReplicaId], out: &mut Vec<Output>) {
-        let started = Message::EpochStarted(EpochStarted { replica: self.me, configuration: self.configuration.clone() });
+        let started =
+            Message::EpochStarted(EpochStarted { replica: self.me, configuration: self.configuration.clone(), commit: self.commit });
         for &to in leaving.iter().filter(|&&id| id != self.me) {
             self.send(to, &started, out);
         }
@@ -274,19 +285,24 @@ impl Vr {
     /// in it, among which a replica leaving is not.
     pub(super) fn tell_left(&self, from: ReplicaId, out: &mut Vec<Output>) {
         if matches!(self.status, Status::Normal | Status::Leaving) {
-            let started = EpochStarted { replica: self.me, configuration: self.configuration.clone() };
+            let started = EpochStarted { replica: self.me, configuration: self.configuration.clone(), commit: self.commit };
             self.send(from, &Message::EpochStarted(started), out);
         }
     }
 
     /// An EPOCHSTARTED from a member of the epoch: leaving, this replica
-    /// is removed once a quorum of them are normal in it.
+    /// is removed once a quorum of them are normal in it, heard from
+    /// each, or told by one whose commit-number is past the mark the
+    /// epoch began at: a record of the epoch committed, which a quorum of
+    /// its members took, normal in it. \[DESIGN\] So a replica that hears
+    /// only some of the members, cut off from the rest, learns it is
+    /// removed from one that hears a quorum (RULES.md D1421).
     pub(super) fn on_epoch_started(&mut self, m: &EpochStarted, out: &mut Vec<Output>) {
         if self.status != Status::Leaving || !self.members.contains(&m.replica) {
             return;
         }
         self.started.insert(m.replica);
-        if self.started.len() >= self.quorum() {
+        if self.started.len() >= self.quorum() || m.commit > self.epoch_began {
             self.status = Status::Removed;
             self.persist_state(out);
             out.push(Output::Retire);
@@ -316,7 +332,7 @@ impl Vr {
                 // epoch, not in the one before; then its state is
                 // fetched, and the log after it from it.
                 if matches!(self.status, Status::Transfer | Status::Leaving) && self.asked == Some(m.op) {
-                    self.adopt_behind(m.began, Mark { epoch, configuration: m.configuration.clone() }, out);
+                    self.adopt_behind((m.began, m.highest), Mark { epoch, configuration: m.configuration.clone() }, out);
                     if self.status == Status::Transfer {
                         self.fetch_state_from(from, out);
                     }
@@ -374,6 +390,7 @@ impl Vr {
             return;
         }
         self.asked = None;
+        self.highest = self.highest.max(m.highest);
         // The sender entered its epoch at the mark it began at, which was
         // committed then: its log through it is committed, whatever
         // commit-number the sender knows now, made again from its journal.

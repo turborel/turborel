@@ -1,33 +1,108 @@
-//! \[EXTENSION\] The driver as a job of the thread manager (RULES.md D55,
-//! D57): added to the replica's database (`Database::add_job`), each run a
-//! turn of the driver for the database it is given, run again a tick
-//! later; a transport asks for it as frames arrive
-//! (`Database::request_job`). Labelled `turborel-replica`, it is shown
-//! among the database's jobs, INFORMATION_SCHEMA.JOBS among them.
+//! \[EXTENSION\] The driver as jobs of the thread manager (RULES.md D55,
+//! D57, D1425), added to the replica's database together (`DriverJob::add`).
+//! One moves its inputs on, run again a tick later and asked for by a
+//! transport as frames arrive (`Database::request_job`). The other carries
+//! out what the database is asked, as the first asks for it. Labelled
+//! `turborel-replica` and `turborel-replica-apply`, they are shown among
+//! the database's jobs, INFORMATION_SCHEMA.JOBS among them.
+//!
+//! \[DESIGN\] Apart, the consensus never waits for its database. While the
+//! database replays, is promoted, or is deposed and opened again, which
+//! can take longer than a view timeout, the replica still hears its
+//! primary, answers its PREPAREs and, as primary, sends its heartbeats, so
+//! the database's work alone starts no view change.
+//!
+//! \[DESIGN\] One given what makes its driver again (`DriverJob::restarting`)
+//! starts a driver failed of I/O again in place (RULES.md D1429), first at
+//! once and then after twice as long each time, up to `MOST_WAITS` of its
+//! interval, until it moves on again.
 
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use turborel::db::Database;
 use turborel::error::Result;
-use turborel::threads::BackgroundJob;
+use turborel::threads::{BackgroundJob, JobHandle};
 
-use super::Driver;
+use super::{Driver, Remake};
+
+/// \[DESIGN\] The most intervals a job waits between tries to start its
+/// driver again (RULES.md D1429).
+const MOST_WAITS: u32 = 64;
 
 /// \[EXTENSION\] The label of a replica's driver job and thread.
 pub const JOB_LABEL: &str = "turborel-replica";
 
-/// \[EXTENSION\] A replica's driver as its database's job.
+/// \[EXTENSION\] The label of the job and thread carrying out what a
+/// replica's database is asked.
+pub const APPLY_LABEL: &str = "turborel-replica-apply";
+
+/// \[EXTENSION\] A replica's driver as its database's job, moving its
+/// inputs on.
 pub struct DriverJob {
     driver: Arc<Driver>,
     every: Duration,
+    /// The job carrying out what the database is asked.
+    apply: JobHandle,
+    /// What starts the driver again, failed of I/O, if anything does.
+    remake: Option<Remake>,
+    /// When it may try that next, and how long it waits after.
+    next: Mutex<(Instant, Duration)>,
 }
 
+/// The job carrying out what a replica's database is asked.
+struct ApplyJob(Arc<Driver>);
+
 impl DriverJob {
-    /// The job of `driver`, run again `every` after each turn: its
-    /// consensus's tick.
-    pub fn new(driver: Arc<Driver>, every: Duration) -> DriverJob {
-        DriverJob { driver, every }
+    /// Adds `driver`'s jobs to `db`, its database, and gives the handle of
+    /// the one moving its inputs on, which a transport asks for as frames
+    /// arrive. That one runs again `every` after each turn, its consensus's
+    /// tick, and asks for the other as the database is asked anything.
+    ///
+    /// # Errors
+    ///
+    /// `Database::add_job`'s.
+    pub fn add(db: &Database, driver: &Arc<Driver>, every: Duration) -> Result<JobHandle> {
+        DriverJob::added(db, driver, every, None)
+    }
+
+    /// \[DESIGN\] As `add`, the driver started again by `remake` once it
+    /// fails of I/O (RULES.md D1429).
+    ///
+    /// # Errors
+    ///
+    /// `Database::add_job`'s.
+    pub fn restarting(db: &Database, driver: &Arc<Driver>, every: Duration, remake: Remake) -> Result<JobHandle> {
+        DriverJob::added(db, driver, every, Some(remake))
+    }
+
+    /// The jobs of `add`, starting the driver again by `remake` if given.
+    fn added(db: &Database, driver: &Arc<Driver>, every: Duration, remake: Option<Remake>) -> Result<JobHandle> {
+        let apply = db.add_job(Arc::new(ApplyJob(Arc::clone(driver))))?;
+        let next = Mutex::new((Instant::now(), every));
+        db.add_job(Arc::new(DriverJob { driver: Arc::clone(driver), every, apply, remake, next }))
+    }
+
+    /// The driver started again if it failed and it is time to try, else
+    /// how long until it is; none if it did not fail. A try that fails, or
+    /// one that starts it, waits twice as long before the next.
+    fn started_again(&self, remake: &Remake) -> Result<Option<Duration>> {
+        let mut next = self.next.lock().unwrap_or_else(PoisonError::into_inner);
+        let now = Instant::now();
+        let most = self.every.saturating_mul(MOST_WAITS);
+        if self.driver.failed().is_none() {
+            if next.0.checked_add(most).is_some_and(|calm| now > calm) {
+                *next = (now, self.every);
+            }
+            return Ok(None);
+        }
+        if now < next.0 {
+            return Ok(Some(next.0.saturating_duration_since(now)));
+        }
+        let wait = next.1;
+        *next = (now.checked_add(wait).unwrap_or(now), wait.saturating_mul(2).min(most));
+        drop(next);
+        Ok(if self.driver.start_again(remake)? { None } else { Some(self.every) })
     }
 }
 
@@ -37,7 +112,26 @@ impl BackgroundJob for DriverJob {
     }
 
     fn run(&self, db: &Database) -> Result<Option<Duration>> {
-        self.driver.turn(db)?;
+        if let Some(remake) = &self.remake
+            && let Some(wait) = self.started_again(remake)?
+        {
+            return Ok(Some(wait));
+        }
+        self.driver.move_on()?;
+        if self.driver.owes() {
+            db.request_job(self.apply, Duration::ZERO);
+        }
         Ok(Some(self.every))
+    }
+}
+
+impl BackgroundJob for ApplyJob {
+    fn label(&self) -> &'static str {
+        APPLY_LABEL
+    }
+
+    fn run(&self, db: &Database) -> Result<Option<Duration>> {
+        self.0.carry_out(db)?;
+        Ok(None)
     }
 }

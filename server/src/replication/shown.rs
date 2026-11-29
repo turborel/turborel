@@ -14,7 +14,7 @@ use turborel::error::Result;
 use turborel::storage::Row;
 use turborel::system::{Seen, SystemTable};
 use turborel::value::Value;
-use turborel_replication::{Member, ReplicaId};
+use turborel_replication::{Driver, Member, ReplicaId};
 
 use crate::shown::{count, counted, counted_or_null, text};
 
@@ -82,8 +82,11 @@ impl Links {
     }
 }
 
-/// \[EXTENSION\] INFORMATION_SCHEMA.REPLICAS.
-pub struct Replicas(pub(super) Arc<Links>);
+/// \[EXTENSION\] INFORMATION_SCHEMA.REPLICAS, of the node's links and
+/// driver: this node shown PRIMARY only while it serves as the primary
+/// with its reads confirmed (RULES.md D1417), else UNKNOWN, whatever view
+/// it knows.
+pub struct Replicas(pub(super) Arc<Links>, pub(super) Arc<Driver>);
 
 impl SystemTable for Replicas {
     fn name(&self) -> &'static str {
@@ -116,11 +119,7 @@ impl SystemTable for Replicas {
         let rows = members.iter().map(|(member, address)| {
             let link = links.get(member).copied().unwrap_or_default();
             let me = *member == self.0.me;
-            let role = match view {
-                Some((_, primary)) if primary == *member => "PRIMARY",
-                Some(_) => "BACKUP",
-                None => "UNKNOWN",
-            };
+            let role = role_of(view.map(|(_, primary)| primary == *member), !me || self.1.confirmed_view().is_some());
             vec![
                 count(u64::from(member.0)),
                 shown(address),
@@ -133,5 +132,16 @@ impl SystemTable for Replicas {
             ]
         });
         Ok(rows.collect())
+    }
+}
+
+/// A member's role, as the view this node knows names it: none known,
+/// UNKNOWN; its primary or not; this node, the primary, UNKNOWN too unless
+/// it serves with its reads `confirmed` (RULES.md D1417).
+fn role_of(primary: Option<bool>, confirmed: bool) -> &'static str {
+    match (primary, confirmed) {
+        (Some(true), true) => "PRIMARY",
+        (Some(false), _) => "BACKUP",
+        (Some(true), false) | (None, _) => "UNKNOWN",
     }
 }

@@ -15,11 +15,12 @@ use super::{TxId, Txn, UndoFailure};
 use crate::bytes::{Put, Reader};
 use crate::catalog::QualifiedName;
 use crate::db::State;
-use crate::error::{Code, Result, SqlError};
+use crate::error::{Code, Result, SqlError, SqlState};
 use crate::index::{Index, Key};
 use crate::memory::Undoing;
 use crate::spill::{ListItem, ListSpace, SpillList, record_row, row_bytes, row_record};
 use crate::storage::{Row, RowId, TableStorage};
+use crate::sync::lock_builtin;
 use crate::value::codec::{put_row, row as read_row};
 use crate::value::types::TypeRegistry;
 
@@ -426,12 +427,38 @@ impl State {
                 failures.push(UndoFailure { table: Some(QualifiedName::clone(&joined.table)), error, rows: true });
             }
         }
-        if !failures.is_empty() {
-            tx.state()?.doomed = Some("a statement of the transaction could not be undone");
+        {
+            let mut st = tx.state()?;
+            if !failures.is_empty() {
+                st.doomed = Some("a statement of the transaction could not be undone");
+            }
+            if unrecoverable(failure) {
+                st.unrecoverable.get_or_insert(failure.sqlstate());
+            }
         }
         tx.statement_undone();
         self.report_damage(&failures, &format!("a statement that failed with \"{failure}\""))
     }
+}
+
+impl Txn {
+    /// \[DESIGN\] RULES.md D1415: whether a statement of it failed with an
+    /// unrecoverable error (`unrecoverable`), so its session's end rolls it
+    /// back whatever SESSION.COMMIT_AT_END says [ISO/IEC 9075:1992 §20.1
+    /// GR2a].
+    pub(crate) fn failed_unrecoverably(&self) -> bool {
+        lock_builtin(&self.state).unrecoverable.is_some()
+    }
+}
+
+/// \[DESIGN\] RULES.md D1415: whether `failure`, which failed a statement,
+/// is an unrecoverable error [ISO/IEC 9075:1992 §20.1 GR2a], as the
+/// implementation determines, a conflict refused (SQLSTATE TB911) or a
+/// transaction rollback (class 40). Its client takes the transaction for
+/// failed, and none of it may then commit as the session ends.
+fn unrecoverable(failure: &SqlError) -> bool {
+    let state = failure.sqlstate();
+    state == SqlState::STATEMENT_CONFLICT || state.class() == SqlState::TRANSACTION_ROLLBACK.class()
 }
 
 // Unit tests: entries spilled and read back, a refused area, a run that
