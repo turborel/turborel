@@ -13,7 +13,7 @@ impl Parser {
     ///
     /// # Errors
     ///
-    /// `src` begins as one and is not one: a syntax error.
+    /// A syntax error if `src` begins as one and is not one.
     pub fn connection_statement(src: &str) -> Result<Option<ConnectionStatement>> {
         let tokens = lex(src)?;
         let words: Vec<&Tok> = tokens.iter().take(2).map(|t| &t.tok).collect();

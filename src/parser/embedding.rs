@@ -4,7 +4,7 @@
 //! `<embedding model definition>` ::= CREATE { EMBEDDING | EXTERNAL } MODEL
 //! `<model name>` \[FROM { FILE `<character string literal>` | BLOB
 //! `<value specification>` }\] WITH ( `<model option>` \[{, `<model
-//! option>`}...\] ), EXTERNAL MODEL the alias of §12.1 (`external`)
+//! option>`}...\] ). EXTERNAL MODEL is the alias of §12.1 (`external`).
 //!
 //! `<alter embedding model statement>` ::= ALTER EMBEDDING MODEL `<model
 //! name>` WITH ( `<model option>` \[{, `<model option>`}...\] )
@@ -51,7 +51,7 @@ const BLOB: &str = "BLOB";
 const EXTERNAL: &str = "EXTERNAL";
 /// An external model's option of its endpoint, ENDPOINT natively.
 const LOCATION: &str = "LOCATION";
-/// The native option LOCATION is.
+/// The native option that LOCATION becomes.
 const ENDPOINT: &str = "ENDPOINT";
 /// An external model's option of its kind, which is EMBEDDINGS.
 const MODEL_TYPE: &str = "MODEL_TYPE";
@@ -59,7 +59,7 @@ const MODEL_TYPE: &str = "MODEL_TYPE";
 const EMBEDDINGS: &str = "EMBEDDINGS";
 /// The plug-in an external model is of, unless TYPE names another.
 const REMOTE: &str = "REMOTE";
-/// The pipeline's clauses.
+// The words of the pipeline's clauses.
 const SOURCE: &str = "SOURCE";
 const CHUNK: &str = "CHUNK";
 const EMBED: &str = "EMBED";
@@ -179,13 +179,14 @@ impl Parser {
         Ok(ModelDefinition { name, file: path, blob, options })
     }
 
-    /// \[EXTENSION\] Of `<external model definition>` ::= CREATE EXTERNAL
+    /// \[EXTENSION\] `<external model definition>` ::= CREATE EXTERNAL
     /// MODEL `<model name>` WITH ( LOCATION = ..., API_FORMAT = ...,
-    /// MODEL_TYPE = EMBEDDINGS, MODEL = ..., CREDENTIAL = ... ), the
-    /// compatibility alias of the vector design's §12.1, and its ALTER:
-    /// `d` as an embedding model of the plug-in REMOTE, if
-    /// `made` and no TYPE is written, its LOCATION the option ENDPOINT,
-    /// MODEL_TYPE, which is EMBEDDINGS, taken away.
+    /// MODEL_TYPE = EMBEDDINGS, MODEL = ..., CREDENTIAL = ... ), the alias
+    /// of the vector design's §12.1, and its ALTER.
+    ///
+    /// It makes `d` an embedding model. LOCATION becomes the option
+    /// ENDPOINT, and MODEL_TYPE, which is EMBEDDINGS, is taken away. If
+    /// `made` and no TYPE is written, the model is of the plug-in REMOTE.
     ///
     /// # Errors
     ///

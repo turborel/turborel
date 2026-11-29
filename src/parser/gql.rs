@@ -234,7 +234,6 @@ impl Parser {
         Ok(GqlLinear { graph, clauses, result, at })
     }
 
-    /// A value expression and its tokens.
     /// \[EXTENSION\] A graph's name, read whole: GQL.GRAPH's value.
     ///
     /// # Errors
@@ -259,6 +258,7 @@ impl Parser {
         Ok(q)
     }
 
+    /// A value expression and its tokens.
     pub(super) fn gql_expression(&mut self) -> Result<GqlExpression> {
         let start = self.token_number();
         let value = self.value_expression()?;

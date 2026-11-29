@@ -158,7 +158,7 @@ impl Parser {
     fn is_predicate(&mut self, value: RowValue) -> Result<Predicate> {
         self.expect_kw(kw::IS)?;
         let not = self.accept_kw(kw::NOT);
-        // [§8.6] <null predicate> ::= <row value constructor> IS [NOT] NULL
+        // [ISO/IEC 9075:1992 §8.6] <null predicate> ::= <row value constructor> IS [NOT] NULL
         if self.accept_kw(kw::NULL) {
             return Ok(Predicate::Null { value, not });
         }
@@ -239,14 +239,14 @@ impl Parser {
     /// a `<null predicate>`.
     fn predicate_rest(&mut self, value: RowValue) -> Result<Predicate> {
         if self.accept_kw(kw::MATCH) {
-            // [§8.10] <match predicate> ::= <row value constructor> MATCH [UNIQUE] [PARTIAL | FULL] <table subquery>
+            // [ISO/IEC 9075:1992 §8.10] <match predicate> ::= <row value constructor> MATCH [UNIQUE] [PARTIAL | FULL] <table subquery>
             let unique = self.accept_kw(kw::UNIQUE);
             let match_type = if self.is_kw(kw::PARTIAL) || self.is_kw(kw::FULL) { self.match_type()? } else { MatchType::Simple };
             return Ok(Predicate::Match { value, unique, match_type, subquery: Box::new(self.subquery()?) });
         }
         let not = self.accept_kw(kw::NOT);
         if self.accept_kw(kw::BETWEEN) {
-            // [§8.3] ... [NOT] BETWEEN <row value constructor> AND <row value constructor>
+            // [ISO/IEC 9075:1992 §8.3] ... [NOT] BETWEEN <row value constructor> AND <row value constructor>
             let low = self.row_value()?;
             self.expect_kw(kw::AND)?;
             return Ok(Predicate::Between { value, low, high: self.row_value()?, not });
@@ -273,23 +273,23 @@ impl Parser {
         if not {
             return Err(self.syntax("expected BETWEEN, IN, LIKE, LIKE_REGEX, MEMBER or SUBMULTISET after NOT"));
         }
-        // [§8.11] <overlaps predicate>
+        // [ISO/IEC 9075:1992 §8.11] <overlaps predicate>
         if self.accept_kw(kw::OVERLAPS) {
             return Ok(Predicate::Overlaps(value, self.row_value()?));
         }
         let op = self.comp_op()?;
-        // [§8.7] <quantifier> ::= ALL | SOME | ANY
+        // [ISO/IEC 9075:1992 §8.7] <quantifier> ::= ALL | SOME | ANY
         if self.at_quantifier() {
             let all = self.is_kw(kw::ALL);
             self.advance();
             return Ok(Predicate::Quantified { value, op, all, subquery: Box::new(self.subquery()?) });
         }
-        // [§8.2] <comparison predicate> ::= <row value constructor> <comp op> <row value constructor>
+        // [ISO/IEC 9075:1992 §8.2] <comparison predicate> ::= <row value constructor> <comp op> <row value constructor>
         Ok(Predicate::Comparison(value, op, self.row_value()?))
     }
 
     /// Whether a `<quantifier>` is next: ALL, or SOME or ANY before a
-    /// subquery, either being of SQL:2023 a set function too [ISO/IEC
+    /// subquery. SOME and ANY are set functions of SQL:2023 too [ISO/IEC
     /// 9075-2:2023 §10.9].
     fn at_quantifier(&mut self) -> bool {
         if self.is_kw(kw::ALL) {
@@ -307,8 +307,8 @@ impl Parser {
 
     /// [ISO/IEC 9075:1992 §7.1] `<row value constructor>` ::= `<row value
     /// constructor element>` | (`<row value constructor list>`) | `<row
-    /// subquery>`. A list has two elements at least: one in parentheses is
-    /// a `<value expression>`. A `<row subquery>` is read as a `<scalar
+    /// subquery>`. A list has two elements at least, and one value in
+    /// parentheses is a `<value expression>`. A `<row subquery>` is read as a `<scalar
     /// subquery>`, a row of the subquery's degree (`binder/predicates.rs`).
     /// NULL and DEFAULT are elements only of an INSERT's VALUES [SR1].
     pub(super) fn row_value(&mut self) -> Result<RowValue> {
@@ -332,7 +332,7 @@ impl Parser {
     }
 
     /// (`<row value constructor list>`), if a list of two elements or more
-    /// begins here; else none, the position left anywhere.
+    /// begins here; else none, with the position left anywhere.
     fn row_list(&mut self) -> Result<Option<RowValue>> {
         if !self.accept_delim(delim::LEFT_PAREN) || self.is_kw(kw::SELECT) || self.is_kw(kw::WITH) {
             return Ok(None);
@@ -480,8 +480,8 @@ impl Parser {
     // =====================================================================
 
     /// [ISO/IEC 9075-2:2023 §6.29] `<value expression>` ::= `<common value
-    /// expression>` | `<boolean value expression>`: a `<search condition>`
-    /// read as a value [§6.46], one alone that is no predicate being the
+    /// expression>` | `<boolean value expression>`. It is read as a `<search
+    /// condition>` [§6.46], and a lone operand that is no predicate is the
     /// value itself. Each one read is kept by where it begins, so a
     /// parenthesized one read again as the parser backtracks is not parsed
     /// again, which would take time exponential in its nesting.

@@ -289,9 +289,9 @@ impl Parser {
         Ok(EndpointDefinition { key, vertex, references })
     }
 
-    /// The `<label and properties>` of an element table: those written, or
-    /// one of the default label of `<element table properties>` alone; none
-    /// if neither is.
+    /// The `<label and properties>` of an element table. These are those
+    /// written; or, if `<element table properties>` alone is written, one
+    /// default label with them; or none.
     fn labels_and_properties(&mut self) -> Result<Vec<LabelDefinition>> {
         let mut labels = Vec::new();
         while let Some(label) = self.label_and_properties()? {
@@ -351,7 +351,7 @@ impl Parser {
         Ok(all)
     }
 
-    /// `<derived property>`: a column alone is named after it.
+    /// `<derived property>`. A column alone is named after it.
     fn derived_property(&mut self) -> Result<DerivedProperty> {
         let at = self.here();
         let ends = matches!(self.peek_at(1), Tok::Delimiter(d) if *d == delim::COMMA || *d == delim::RIGHT_PAREN);

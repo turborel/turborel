@@ -104,8 +104,8 @@ mod vectors;
 ///
 /// X3.135-1986 specifies no such limit ([X3.135-1986 §3.4] requires conforming
 /// language to be processed according to the General Rules), so a deeper statement
-/// is valid SQL-86 that this implementation does not process: SQLCODE -900. The
-/// limit keeps every later recursive walk of the tree (binding, optimization,
+/// is valid SQL-86 that this implementation does not process, and it gets SQLCODE
+/// -900. The limit keeps every later recursive walk of the tree (binding, optimization,
 /// execution, drop) within the stack (RULES.md R-CF-6).
 ///
 /// `nesting_beyond_the_limit_is_rejected_not_a_crash` checks that the deepest
@@ -170,17 +170,17 @@ pub struct Parser {
 }
 
 /// How a parser takes a `<catalog name>` written in a qualified name or a
-/// `<column reference>` [ISO/IEC 9075:1992 §5.4]: dropped once taken,
-/// there being one catalog.
+/// `<column reference>` [ISO/IEC 9075:1992 §5.4]. A catalog name taken is
+/// dropped, since there is one catalog.
 #[derive(Debug, Clone)]
 enum Catalogs {
-    /// Refused (SQLCODE -900): a parser told of no catalog.
+    /// Refused with SQLCODE -900, by a parser told of no catalog.
     Refused,
     /// Taken if it is this one, the one catalog's name [§5.4 SR20]; else
     /// SQLCODE -103, SQLSTATE 3D000.
     Of(String),
-    /// Taken, whatever it is: the text of a definition, checked when it
-    /// was defined.
+    /// Taken whatever it is, in the text of a definition, which was checked
+    /// when it was defined.
     Kept,
 }
 
@@ -245,8 +245,8 @@ impl Parser {
     }
 
     /// This parser, taking a `<catalog name>` written in a name if it is
-    /// `catalog`, the one catalog's [ISO/IEC 9075:1992 §5.4 SR20]: as a
-    /// statement is read as it is given.
+    /// `catalog`, the one catalog's name [ISO/IEC 9075:1992 §5.4 SR20]. A
+    /// statement given to the database is read this way.
     #[must_use]
     pub fn in_catalog(mut self, catalog: &str) -> Parser {
         self.catalogs = Catalogs::Of(catalog.trim_end().to_owned());
@@ -357,7 +357,8 @@ impl Parser {
     }
 
     /// Refuses the statement as valid SQL not implemented with `e`, once it
-    /// is read whole, unless it breaks a Format first: the first such.
+    /// is read whole, unless it breaks a Format first. The first such
+    /// refusal is the one kept.
     fn refuse_later(&mut self, e: SqlError) {
         self.refused.get_or_insert(e);
     }
@@ -491,7 +492,7 @@ impl Parser {
         if let Some(stmt) = self.control_statement()? {
             return Ok(stmt);
         }
-        // \[EXTENSION\] CANCEL is no key word, nor TRUNCATE: words.
+        // [EXTENSION] CANCEL and TRUNCATE are not key words, so they are read as words.
         if let Some(stmt) = self.word_statement()? {
             return Ok(stmt);
         }
@@ -500,7 +501,7 @@ impl Parser {
             // [ISO/IEC 9075:1992 §15.1, §15.3]
             Tok::KeyWord(kw::CONNECT) => self.connect_statement()?,
             Tok::KeyWord(kw::DISCONNECT) => self.disconnect_statement()?,
-            // \[EXTENSION\] RULES.md D42.
+            // [EXTENSION] END CONNECTION (RULES.md D42).
             Tok::KeyWord(kw::END) => self.served_statement()?,
             // [ISO/IEC 9075:1992 §17] dynamic SQL in SQL text.
             Tok::KeyWord(kw::ALLOCATE | kw::DEALLOCATE) => self.allocation()?,
@@ -558,8 +559,8 @@ impl Parser {
         }
         let targets = self.target_list()?;
         let table_expression = self.table_expression()?;
-        // [ISO/IEC 9075-2:2023 §7.6] whose statement a SELECT INTO runs
-        // (RULES.md D174).
+        // [ISO/IEC 9075-2:2023 §7.6] A delta table that is the whole FROM of a
+        // SELECT INTO runs its statement (RULES.md D174).
         if let [crate::ast::TableReference::Delta(d)] = table_expression.from.as_slice() {
             d.rows.admit();
         }

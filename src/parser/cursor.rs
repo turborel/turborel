@@ -31,9 +31,9 @@ impl Parser {
         Ok(DeclareCursor { name, insensitive, scroll, specification })
     }
 
-    /// A statement beginning DECLARE: a `<temporary table declaration>`,
-    /// a `<direct SQL data statement>` [ISO/IEC 9075:1992 §20.1]; a
-    /// `<declare cursor>` is the module's, refused here.
+    /// A statement beginning DECLARE. A `<temporary table declaration>` is a
+    /// `<direct SQL data statement>` [ISO/IEC 9075:1992 §20.1]. A `<declare
+    /// cursor>` belongs to the module, and is refused here.
     pub(super) fn declare_statement(&mut self) -> Result<SqlStatement> {
         if self.next_is_kw(kw::LOCAL) {
             return Ok(SqlStatement::DeclareTable(self.temporary_table_declaration()?));

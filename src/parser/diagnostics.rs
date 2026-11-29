@@ -112,8 +112,8 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075:1992 §6.2] `<simple target specification>` ::=
-    /// `<parameter name>`, of a parameter declared: with no indicator; or
-    /// an SQL variable [ISO/IEC 9075-4:2006 draft §6.2].
+    /// `<parameter name>`, a declared parameter's with no indicator, or an
+    /// SQL variable [ISO/IEC 9075-4:2006 draft §6.2].
     fn simple_target_specification(&mut self) -> Result<ParameterSpecification> {
         // [ISO/IEC 9075-4:2006 draft §6.2] an SQL variable in scope.
         if let Some(variable) = self.variable_target() {

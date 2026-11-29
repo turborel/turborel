@@ -32,8 +32,8 @@ impl Parser {
     /// `<row type>` | `<collection type>`, `<collection type>` ::= `<array
     /// type>` | `<multiset type>`, `<array type>` ::= `<data type>` ARRAY
     /// \[`[` `<maximum cardinality>` `]`\], `<multiset type>` ::= `<data
-    /// type>` MULTISET, so ARRAY and MULTISET may follow another: nested no
-    /// deeper than `MAX_TYPE_NESTING`.
+    /// type>` MULTISET, so ARRAY and MULTISET may follow another. The type
+    /// nests no deeper than `MAX_TYPE_NESTING`.
     pub(super) fn data_type(&mut self) -> Result<DataType> {
         let at = self.here();
         let t = if self.at_row_type() { self.row_type()? } else { self.predefined_type()? };
@@ -43,8 +43,8 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075-2:2023 §6.1] Each ARRAY \[`[` `<maximum cardinality>`
-    /// `]`\] or MULTISET that follows a `<data type>`, in order: an array
-    /// written without its maximum cardinality of `MAX_ARRAY_CARDINALITY`
+    /// `]`\] or MULTISET that follows a `<data type>`, in order. An array
+    /// written without its maximum cardinality has `MAX_ARRAY_CARDINALITY`
     /// \[SR47\].
     pub(super) fn collection_suffix(&mut self) -> Result<Vec<Collection>> {
         let mut kinds = Vec::new();
@@ -67,8 +67,8 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075-2:2023 §6.1] `<maximum cardinality>` ::= `<unsigned
-    /// integer>`, then `]`: more than 0, and no more than this
-    /// implementation's (IL008).
+    /// integer>`, then `]`. It is more than 0, and no more than this
+    /// implementation's maximum (IL008).
     fn maximum_cardinality(&mut self) -> Result<u32> {
         let at = self.here();
         let max = self.positive("maximum cardinality")?;
@@ -165,8 +165,8 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075-2:2023 §6.5] The `<empty specification>` next, ARRAY
-    /// `[` `]` or MULTISET `[` `]`, read if one is: its kind, an array's
-    /// of maximum cardinality 0 \[SR1a\].
+    /// `[` `]` or MULTISET `[` `]`, read if one is. The result is its kind,
+    /// an array of maximum cardinality 0 \[SR1a\].
     pub(super) fn empty_specification(&mut self) -> Option<Collection> {
         let kind = match self.peek() {
             Tok::Identifier(n) if n == ARRAY_NAME => Collection::Array(0),
@@ -300,7 +300,7 @@ impl Parser {
     /// it, in order.
     pub(super) fn postfixed(&mut self, mut primary: ValueExpression) -> Result<ValueExpression> {
         loop {
-            // [ISO/IEC 9075-2:2023 §6.18, §6.21, §6.40] a method, a
+            // [ISO/IEC 9075-2:2023 §6.18, §6.21, §6.33] a method, a
             // dereference or SPECIFICTYPE, of a user-defined type.
             primary = match self.structured_postfix(primary)? {
                 Ok(structured) => {
@@ -311,7 +311,7 @@ impl Parser {
                 Err(primary) => primary,
             };
             // [ISO/IEC 9075-2:2023 §6.36] an op of the JSON simplified
-            // accessor SQL reads none of, and those after it.
+            // accessor that SQL has no other reading of, and those after it.
             if self.at_json_only_op() {
                 return self.json_raw_chain(primary);
             }
@@ -371,8 +371,8 @@ impl Parser {
 
     /// [ISO/IEC 9075-2:2023 §7.6] `<collection derived table>` ::= UNNEST (
     /// `<collection value expression>` \[, ...\] ) \[WITH ORDINALITY\], then
-    /// \[AS\] `<correlation name>` \[( `<derived column list>` )\], the
-    /// correlation name not optional \[SR8\].
+    /// \[AS\] `<correlation name>` \[( `<derived column list>` )\]. The
+    /// Format of `<table primary>` makes the correlation name required.
     pub(super) fn collection_derived_table(&mut self) -> Result<TableReference> {
         let at = self.here();
         self.advance();

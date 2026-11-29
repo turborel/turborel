@@ -4,11 +4,11 @@
 //! decides. A session runs them (`db/dynamic.rs`, RULES.md D58).
 //!
 //! A `<simple value specification>` or `<simple target specification>` of
-//! these statements is a parameter, written as SQL-86 writes one, an
-//! `<identifier>` declared, without an indicator [§6.2], or, of a value,
-//! a `<literal>`; so an `<identifier>` that is a parameter's name, where
-//! a name of a statement or cursor may stand, is the parameter, and makes
-//! the name an extended one.
+//! these statements is a parameter or, of a value, a `<literal>` [§6.2].
+//! A parameter is written as SQL-86 writes one, a declared `<identifier>`
+//! without an indicator. So where a statement's or cursor's name may
+//! stand, an `<identifier>` that names a parameter is the parameter, and
+//! makes the name an extended one.
 
 use super::Parser;
 use crate::ast::{
@@ -22,13 +22,13 @@ use crate::lexer::{Tok, delim, kw};
 /// USING; the clause; and where it begins.
 type Using = (bool, UsingClause, usize);
 
-/// [ISO/IEC 9075:1992 §17.5 SR3; ISO/IEC 9075-2:2023 §20.5 SR3a] The
-/// `<descriptor item name>`s a `<set descriptor statement>` shall not set.
-/// [ISO/IEC 9075-2:2023 §20.5 SR3b] The items of `NOT_SET` set of a PTF
-/// descriptor area.
+/// [ISO/IEC 9075-2:2023 §20.5 SR3b] The items of `NOT_SET` that may be set
+/// of a PTF descriptor area.
 const PTF_SET: [DescriptorItem; 4] =
     [DescriptorItem::Name, DescriptorItem::CollationCatalog, DescriptorItem::CollationSchema, DescriptorItem::CollationName];
 
+/// [ISO/IEC 9075:1992 §17.5 SR3; ISO/IEC 9075-2:2023 §20.5 SR3a, SR3b] The
+/// `<descriptor item name>`s a `<set descriptor statement>` shall not set.
 const NOT_SET: [DescriptorItem; 16] = [
     DescriptorItem::ReturnedLength,
     DescriptorItem::ReturnedCardinality,
@@ -68,8 +68,8 @@ impl Parser {
         SqlError::at(Code::SyntaxRule, at, msg)
     }
 
-    /// A `<parameter name>` [§5.4] as SQL-86 writes one: an `<identifier>`
-    /// declared, without an indicator.
+    /// A `<parameter name>` [§5.4] as SQL-86 writes one, a declared
+    /// `<identifier>` without an indicator.
     fn parameter_name(&mut self) -> Result<ParameterSpecification> {
         let at = self.here();
         let name = self.identifier()?;
@@ -181,8 +181,9 @@ impl Parser {
         Ok(Some((into, UsingClause::Arguments(self.target_list()?), at)))
     }
 
-    /// A `<using clause>` of USING alone, if one is next: \[SR1\] INTO only
-    /// in a `<dynamic fetch statement>` or a `<result using clause>`.
+    /// A `<using clause>` of USING alone, if one is next. INTO is written
+    /// only in a `<dynamic fetch statement>` or a `<result using clause>`
+    /// \[SR1\].
     fn using_only(&mut self) -> Result<Option<UsingClause>> {
         match self.using_clause()? {
             None => Ok(None),

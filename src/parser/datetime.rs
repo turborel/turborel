@@ -10,16 +10,17 @@ use crate::lexer::{Tok, delim, kw};
 use crate::value::DataType;
 use crate::value::datetime::{Field, MAX_TIME_PRECISION, Moment, parse};
 
-/// [ISO/IEC 9075-2:2023 §6.43] LOCALTIME, a `<reserved word>` there:
-/// \[DESIGN\] here a `<regular identifier>` no period follows, so the
-/// columns and names that spell it keep their meaning as CURRENT_ROLE's do
-/// (RULES.md D75, D330).
+/// [ISO/IEC 9075-2:2023 §6.43] LOCALTIME, a `<reserved word>` there.
+/// \[DESIGN\] Here it is a `<regular identifier>` that no period follows, so
+/// the columns and names that spell it keep their meaning, as CURRENT_ROLE's
+/// do (RULES.md D75, D330).
 pub(crate) const LOCALTIME: &str = "LOCALTIME";
 /// [ISO/IEC 9075-2:2023 §6.43] LOCALTIMESTAMP, read as LOCALTIME is.
 pub(crate) const LOCALTIMESTAMP: &str = "LOCALTIMESTAMP";
 
-/// [ISO/IEC 9075-2:2023 §6.1] WITHOUT, of `<with or without time zone>`,
-/// no key word of SQL-92: a word only after a time or timestamp type.
+/// [ISO/IEC 9075-2:2023 §6.1] WITHOUT, of `<with or without time zone>`.
+/// It is no key word of SQL-92, so it is a word only after a time or
+/// timestamp type.
 const WITHOUT: &str = "WITHOUT";
 
 /// The datetime type, literal or value function key word `word` names,
@@ -68,10 +69,9 @@ impl Parser {
         Ok(Literal::Datetime(written))
     }
 
-    /// Whether LOCALTIME or LOCALTIMESTAMP is next, as
-    /// `datetime_value_function` reads it, its token as wide as the word,
-    /// so not delimited by double quotes, and no period after it; and
-    /// which.
+    /// Which of LOCALTIME and LOCALTIMESTAMP is next, if one is, as
+    /// `datetime_value_function` reads it. Its token is as wide as the word,
+    /// so it is no delimited identifier, and no period follows it.
     pub(super) fn at_local_datetime(&self) -> Option<Moment> {
         let t = self.token_at(0);
         let Tok::Identifier(word) = &t.tok else { return None };
@@ -170,7 +170,7 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075:1992 §6.1 SR26] A `<time fractional seconds
-    /// precision>`: no more than this implementation's, 6.
+    /// precision>`, no more than this implementation's maximum of 6.
     fn time_precision(&mut self) -> Result<u32> {
         let at = self.here();
         let precision = self.unsigned_integer()?;

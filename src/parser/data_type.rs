@@ -1,9 +1,9 @@
 //! The `<data type>` grammar [X3.135-1986 §5.5], with SQL-92's national
 //! character, datetime and interval types [ISO/IEC 9075:1992 §6.1],
-//! SQL:2023's Boolean, binary string and decimal floating-point types
-//! [ISO/IEC 9075-2:2023 §6.1],
-//! the implementor-defined precisions and the \[DESIGN\] limits it
-//! applies.
+//! SQL:2023's Boolean, BIGINT, binary string, large object, decimal
+//! floating-point and JSON types [ISO/IEC 9075-2:2023 §6.1], and the XML
+//! type [ISO/IEC 9075-14:2006 draft §6.1]. It applies the
+//! implementor-defined precisions and the \[DESIGN\] limits.
 
 use super::Parser;
 use crate::error::{Code, Result, SqlError};
@@ -21,7 +21,8 @@ use crate::value::{
 };
 
 impl Parser {
-    /// [X3.135-1986 §5.5] `<predefined type>` [ISO/IEC 9075-2:2023 §6.1].
+    /// [X3.135-1986 §5.5] A `<data type>` that is a `<predefined type>`
+    /// [ISO/IEC 9075-2:2023 §6.1].
     pub(super) fn predefined_type(&mut self) -> Result<DataType> {
         if let Some(t) = self.named_type()? {
             return Ok(t);
@@ -34,7 +35,7 @@ impl Parser {
             kw::CHARACTER | kw::CHAR | kw::VARCHAR => {
                 let t = self.character_string_type()?;
                 // [ISO/IEC 9075:1992 §6.1] <character string type> [CHARACTER
-                // SET <character set specification>]: SQL_TEXT's taken.
+                // SET <character set specification>], of which only SQL_TEXT is taken.
                 self.character_set_clause()?;
                 Ok(t)
             }
@@ -226,8 +227,8 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075-2:2023 §6.1] `<decimal floating-point type>` ::=
-    /// DECFLOAT \[(`<precision>`)\]: of 34 digits if none is written
-    /// (ID062), of 1 to 34 (IA021) [SR23].
+    /// DECFLOAT \[(`<precision>`)\]. The precision is 34 digits if none is
+    /// written (ID062) [SR22], and 1 to 34 (IA021) [SR23].
     fn decfloat_type(&mut self) -> Result<DataType> {
         let at = self.here();
         self.advance();
@@ -275,7 +276,6 @@ impl Parser {
         matches!(self.peek(), Tok::Identifier(name) if name == BINARY_NAME || name == VARBINARY_NAME)
     }
 
-    /// `<character string type>` ::= CHARACTER \[(`<length>`)\] | CHAR \[(`<length>`)\]
     /// [ISO/IEC 9075:1992 §6.1] `<character string type>`: CHARACTER or
     /// CHAR \[(length)\]; CHARACTER VARYING, CHAR VARYING or VARCHAR
     /// \[(length)\], of this implementation's longest string if none is
@@ -394,7 +394,7 @@ impl Parser {
         if scale > precision {
             return Err(SqlError::at(Code::SyntaxRule, at, "[X3.135-1986 §5.5 SR4] <scale> shall not be greater than <precision>"));
         }
-        // [X3.135-1986 §5.5 SR6, SR7] set no maximum: a larger precision is valid
+        // [X3.135-1986 §5.5 SR6, SR7] set no maximum, so a larger precision is valid
         // SQL-86 that this implementation does not process (RULES.md D18).
         if precision > MAX_EXACT_PRECISION {
             return Err(SqlError::at(
@@ -416,7 +416,7 @@ impl Parser {
             precision = self.positive("precision")?;
             self.expect_delim(delim::RIGHT_PAREN)?;
         }
-        // [X3.135-1986 §5.5 SR10] sets no maximum: a larger precision is valid
+        // [X3.135-1986 §5.5 SR10] sets no maximum, so a larger precision is valid
         // SQL-86 that this implementation does not process (RULES.md D18).
         if precision > DOUBLE_PRECISION {
             return Err(SqlError::at(

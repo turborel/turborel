@@ -37,8 +37,8 @@ impl Parser {
     }
 
     /// Whether an `<as subquery clause>` is next: AS, or a `<column name
-    /// list>` and then AS, which no `<table element list>` is, as each of
-    /// its column definitions writes more than a name.
+    /// list>` and then AS. No `<table element list>` looks like that list,
+    /// since each of its column definitions writes more than a name.
     fn at_as_subquery(&self) -> bool {
         if self.is_kw(kw::AS) {
             return true;
@@ -83,8 +83,8 @@ impl Parser {
         };
         let at = self.here();
         self.expect_kw(kw::AS)?;
-        // <table subquery> ::= <subquery> ::= ( <query expression> ). [SR4]
-        // no parameter: a name a host parameter's is a column's here.
+        // <table subquery> ::= <subquery> ::= ( <query expression> ). The
+        // query has no parameter [SR4], so a host parameter's name names a column here.
         self.expect_delim(delim::LEFT_PAREN)?;
         let (before, params) = (self.dynamic_parameters(), mem::take(&mut self.params));
         let query = self.query_expression();

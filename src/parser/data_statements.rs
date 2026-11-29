@@ -12,7 +12,7 @@ use crate::error::Result;
 use crate::lexer::{Tok, delim, kw};
 
 /// [ISO/IEC 9075-2:2023 §14.10] The word that begins a `<truncate table
-/// statement>`: SQL:2023 reserves it, SQL-92 does not, so it stays a
+/// statement>`. SQL:2023 reserves it and SQL-92 does not, so it stays a
 /// `<regular identifier>` elsewhere.
 pub(crate) const TRUNCATE: &str = "TRUNCATE";
 /// \[EXTENSION\] The word that begins `EXPLAIN <cursor specification>`,
@@ -40,15 +40,16 @@ pub(crate) fn begins_change(first: Option<&Tok>, second: Option<&Tok>) -> bool {
     merge || matches!(first, Some(Tok::KeyWord(kw::INSERT | kw::UPDATE | kw::DELETE)))
 }
 
-/// \[EXTENSION\] Of `tokens`, those of a direct statement, where the
-/// statement of `EXPLAIN [ ANALYZE ] <cursor specification>`, or of
-/// `EXPLAIN [ ANALYZE ] <data change statement>`, begins among them, and
-/// whether ANALYZE is written, if they begin one: EXPLAIN, then a query's
-/// first token or a data change's first tokens (RULES.md D980); or
-/// EXPLAIN, ANALYZE, then a data change's first tokens, or a query's
-/// first token, of a parenthesis one that begins a query too, as a table
-/// named EXPLAIN whose correlation name ANALYZE has a list of columns is
-/// followed by a column's name.
+/// \[EXTENSION\] If the tokens of a direct statement begin `EXPLAIN [ ANALYZE ]
+/// <cursor specification>` or `EXPLAIN [ ANALYZE ] <data change statement>`,
+/// the place among them where the explained statement begins, and whether
+/// ANALYZE is written.
+///
+/// EXPLAIN is followed by a query's first token or a data change's first
+/// tokens (RULES.md D980). EXPLAIN ANALYZE is followed by the same, except
+/// that a parenthesis must also be followed by a query's first token. A
+/// table named EXPLAIN with the correlation name ANALYZE and a list of
+/// columns has a column's name after its parenthesis.
 pub(crate) fn explained<'t>(mut tokens: impl Iterator<Item = &'t Tok>) -> Option<(usize, bool)> {
     let (first, second, third, fourth) = (tokens.next(), tokens.next(), tokens.next(), tokens.next());
     if !matches!(first, Some(Tok::Identifier(w)) if w == EXPLAIN) {
@@ -66,23 +67,25 @@ pub(crate) fn explained<'t>(mut tokens: impl Iterator<Item = &'t Tok>) -> Option
 }
 
 /// Whether the tokens `first` and `second` begin a `<truncate table
-/// statement>`, not a query: TRUNCATE, then TABLE, which, reserved, no
-/// table's name is followed by in a `<joined table>`.
+/// statement>`, not a query: TRUNCATE, then TABLE. TABLE is reserved, and
+/// no table's name is followed by it in a `<joined table>`.
 fn begins_truncate(first: Option<&Tok>, second: Option<&Tok>) -> bool {
     matches!((first, second), (Some(Tok::Identifier(w)), Some(Tok::KeyWord(kw::TABLE))) if w == TRUNCATE)
 }
 
 /// [ISO/IEC 9075-2:2023 §14.12] The word that begins a `<merge
-/// statement>`: SQL:2023 reserves it, SQL-92 does not, so it stays a
+/// statement>`. SQL:2023 reserves it and SQL-92 does not, so it stays a
 /// `<regular identifier>` elsewhere.
 pub(crate) const MERGE: &str = "MERGE";
 
 /// Whether the tokens `first` and `second` begin a statement a word
-/// begins, not a query: TRUNCATE, then TABLE, or MERGE, then INTO, each
-/// reserved, which no table's name is followed by in a `<joined table>`;
-/// CALL, then a name, or RETURN [ISO/IEC 9075-2:2023 §16.1, §16.2], as a
-/// statement is read (`at_call`, `at_return`); SIGNAL, RESIGNAL, a
-/// label, or a savepoint's statement [§17.5, §17.6].
+/// begins, not a query. These are TRUNCATE then TABLE, and MERGE then INTO
+/// or WITH. TABLE, INTO and WITH are reserved, and no table's name is
+/// followed by one in a `<joined table>`. The others are CALL then a name,
+/// or RETURN [ISO/IEC 9075-2:2023 §16.1, §16.2], as a statement is read
+/// (`at_call`, `at_return`); SIGNAL, RESIGNAL or a label; a locator's
+/// statement; a savepoint's statement [§17.5, §17.6]; and a statement of
+/// backups.
 pub(crate) fn begins_word_statement(first: Option<&Tok>, second: Option<&Tok>) -> bool {
     let merge = matches!((first, second), (Some(Tok::Identifier(w)), Some(Tok::KeyWord(kw::INTO | kw::WITH))) if w == MERGE);
     let call = matches!((first, second), (Some(Tok::Identifier(w)), Some(Tok::Identifier(_) | Tok::KeyWord(_))) if w == CALL);
@@ -151,11 +154,13 @@ impl Parser {
         Ok(SqlStatement::DeleteSearched { table, only, portion, where_clause: Some(self.search_condition()?), xml })
     }
 
-    /// The statement a word, no key word, begins, if one does, read to its
-    /// end: \[EXTENSION\] CANCEL CONNECTION (`parser/served.rs`),
-    /// TRUNCATE TABLE, MERGE INTO (`parser/merge.rs`), INTO PROPERTY
-    /// (`parser/graph_algo.rs`), or SAVEPOINT or
-    /// RELEASE SAVEPOINT (`parser/savepoints.rs`).
+    /// The statement a word, not a key word, begins, if one does, read to
+    /// its end. The words are those of GQL (`parser/gql.rs`), backups
+    /// (`parser/backup.rs`), \[EXTENSION\] CANCEL CONNECTION
+    /// (`parser/served.rs`), TRUNCATE TABLE, MERGE (`parser/merge.rs`),
+    /// CALL, INTO PROPERTY (`parser/graph_algo.rs`), RETURN, COPY and PIPE
+    /// ROW of a descriptor (`parser/ptf.rs`), locators
+    /// (`parser/locators.rs`), and savepoints (`parser/savepoints.rs`).
     pub(super) fn word_statement(&mut self) -> Result<Option<SqlStatement>> {
         // [EXTENSION] EXECUTE GQL, and the statements of GQL graphs.
         let stmt = if let Some(gql) = self.gql_sql_statement()? {
@@ -239,8 +244,9 @@ impl Parser {
         }
         if portion.is_none() && self.accept_kw(kw::CURRENT) {
             self.expect_kw(kw::OF)?;
-            // [ISO/IEC 9075-14:2006 draft §14.6] of a <cursor name>, not a
-            // dynamic one, whose statement §14 does not modify.
+            // [ISO/IEC 9075-14:2006 draft §14.6] XML options are written
+            // only with a <cursor name>, since §14 does not modify the
+            // dynamic statement.
             let dynamic = if xml.is_none() { self.dynamic_current_of()? } else { None };
             if let Some(cursor) = dynamic {
                 return Ok(SqlStatement::Dynamic(Box::new(DynamicStatement::UpdatePositioned { table, only, set, cursor })));
@@ -251,7 +257,7 @@ impl Parser {
         Ok(SqlStatement::UpdateSearched { table, only, portion, set, where_clause: Some(self.search_condition()?), xml })
     }
 
-    /// [ISO/IEC 9075-2:2023 §14.9] `<target table>` ::= `<table name>` |
+    /// [ISO/IEC 9075-2:2023 §14.8] `<target table>` ::= `<table name>` |
     /// ONLY ( `<table name>` ): the table, and whether ONLY was written.
     pub(super) fn target_table(&mut self) -> Result<(TableName, bool)> {
         if self.is_kw(kw::ONLY) && matches!(self.peek_at(1), Tok::Delimiter(delim::LEFT_PAREN)) {

@@ -1,4 +1,4 @@
-//! \[EXTENSION\] The constraints of ISO/IEC 9075:1992: `<column constraint
+//! The constraints of ISO/IEC 9075:1992: `<column constraint
 //! definition>` [§11.4], `<table constraint definition>` [§11.6], with their
 //! `<constraint name definition>` and `<constraint attributes>` [§10.6]; and
 //! the `<set constraints mode statement>` [§14.2].
@@ -63,8 +63,8 @@ impl Parser {
     /// [ISO/IEC 9075-2:2023 §11.7] ( `<unique column list>` \[,
     /// `<without overlap specification>`\] ): the columns, and the period
     /// of `<application time period name>` WITHOUT OVERLAPS, if written.
-    /// WITHOUT is a reserved word of SQL:2023, read here as a word, as
-    /// SQL-92 reserves none of it (`parser/dynamic.rs`).
+    /// WITHOUT is a reserved word of SQL:2023. It is read here as a word,
+    /// since SQL-92 does not reserve it (`parser/dynamic.rs`).
     fn unique_column_list(&mut self) -> Result<(Vec<String>, Option<String>)> {
         self.expect_delim(delim::LEFT_PAREN)?;
         let mut names = vec![self.identifier()?];
@@ -249,8 +249,8 @@ impl Parser {
     }
 
     /// [§11.9] The `<search condition>` of the CHECK `text` as the
-    /// catalog keeps it, without the XML options before it: what the
-    /// Information Schema shows [ISO/IEC 9075-11:2006 draft §6.14
+    /// catalog keeps it, without the XML options before it. This is what
+    /// the Information Schema shows [ISO/IEC 9075-11:2006 draft §6.14
     /// Description 2a].
     ///
     /// # Errors

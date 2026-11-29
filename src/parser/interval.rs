@@ -45,8 +45,10 @@ impl Parser {
         Ok(field)
     }
 
-    /// A precision in parentheses, if one is next: of the leading field
-    /// more than 0 [§10.1 SR5]; each no more than this implementation's.
+    /// A precision, after its left parenthesis: of the leading field if
+    /// `leading`, else of the fraction. A leading precision is more than 0
+    /// [§10.1 SR5], and each is no more than this implementation's maximum
+    /// [§10.1 SR3, SR4].
     fn interval_precision(&mut self, leading: bool) -> Result<u32> {
         let at = self.here();
         let n = self.unsigned_integer()?;
@@ -88,9 +90,9 @@ impl Parser {
             }
             self.expect_delim(delim::RIGHT_PAREN)?;
         }
-        // TO only of a <datetime field>: a TO after it is another's, as of
-        // FOR PORTION OF ... FROM x - INTERVAL '1' DAY TO y [ISO/IEC
-        // 9075-2:2023 §14.9].
+        // TO is the qualifier's only before a <datetime field>. Another TO
+        // is something else's, as in FOR PORTION OF ... FROM x - INTERVAL
+        // '1' DAY TO y [ISO/IEC 9075-2:2023 §14.9].
         if start == Field::Second || !self.is_kw(kw::TO) || !self.field_after_to() {
             return Ok(Qualifier::new(start, start, leading, fraction));
         }
