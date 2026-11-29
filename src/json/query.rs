@@ -49,7 +49,7 @@ pub const IMPLICIT_RETURNING: DataType = DataType::varying(MAX_CHARACTER_LENGTH)
 /// `<JSON argument>` without FORMAT JSON is cast to if it is of none of
 /// the types an SQL/JSON scalar has (IV165) [§9.46 GR11b i 2 B]. It is
 /// `IMPLICIT_RETURNING`.
-const ARGUMENT_STRING: DataType = DataType::varying(MAX_CHARACTER_LENGTH);
+const ARGUMENT_STRING: DataType = IMPLICIT_RETURNING;
 
 /// The value of the SQL/JSON operator and the completion condition, a
 /// warning, a cast it made raised, if one did: string data, right
