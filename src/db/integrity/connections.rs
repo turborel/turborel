@@ -1,14 +1,14 @@
 //! \[EXTENSION\] The constraints of the node and edge tables of a schema
-//! (§4.2) at the end of a statement: a CONNECTION constraint of an edge
-//! table, satisfied by an edge whose endpoints are nodes of tables one of
-//! its clauses joins (R12.2); and a node deleted, whose edges in an edge
-//! table of its schema are deleted with it if a CONNECTION constraint
-//! with ON DELETE CASCADE of that table names its node table, and else
-//! forbid its deletion (R12.1).
+//! [GS §4.2] at the end of a statement. An edge satisfies a CONNECTION
+//! constraint of its edge table if its endpoints are nodes of tables one
+//! of its clauses joins [GS R12.2]. When a node is deleted, its edges in
+//! an edge table of its schema are deleted with it if a CONNECTION
+//! constraint with ON DELETE CASCADE of that table names its node table.
+//! Else they forbid its deletion [GS R12.1].
 //!
 //! The edges of a node are found through each edge table's adjacency
-//! index (`index/adjacency`), each row it gives read again, since it may
-//! give versions the transaction does not see.
+//! index (`index/adjacency`). Each row it gives is read again, because it
+//! may give versions the transaction does not see.
 
 use std::ops::ControlFlow;
 use std::sync::Arc;
@@ -24,9 +24,9 @@ use crate::txn::Txn;
 use crate::value::Value;
 
 impl State {
-    /// [R12.2] A row of edge table `desc` satisfies its CONNECTION
-    /// constraint `name`, `k`: its endpoints are nodes, each of a row of
-    /// its node table, of tables a clause of `k` joins.
+    /// [GS R12.2] Checks that a row of edge table `desc` satisfies its
+    /// CONNECTION constraint `name`, `k`. Its endpoints must be nodes, each
+    /// of a row of its node table, of tables a clause of `k` joins.
     pub(super) fn check_connection(&self, tx: &Txn, desc: &TableDesc, (name, k): (&QualifiedName, &Connection), row: &Row) -> Result<()> {
         let end = |column: &str| desc.pseudo_column(column).and_then(|at| row.get(at));
         let (Some(Value::Char(from)), Some(Value::Char(to))) = (end(FROM_ID), end(TO_ID)) else { return Ok(()) };
@@ -65,17 +65,17 @@ impl State {
         Ok(found)
     }
 
-    /// Whether a row deleted of `table` may have edges to act on: it is a
-    /// node table of a schema with an edge table.
+    /// Whether a row deleted of `table` may have edges to act on. It may if
+    /// `table` is a node table of a schema with an edge table.
     pub(super) fn has_edges(&self, table: &QualifiedName) -> bool {
         let edges = |t: &&TableDesc| t.name.auth == table.auth && t.native() == Some(NativeKind::Edge);
         self.catalog.table(table).is_some_and(|t| t.native() == Some(NativeKind::Node)) && self.catalog.tables().iter().any(edges)
     }
 
-    /// [R12.1] The edges of node `old`, a row deleted of node table
-    /// `node`, in each edge table of its schema: deleted, each as a row a
-    /// statement deletes, if a CONNECTION constraint of ON DELETE CASCADE
-    /// of the edge table names `node`; else GRF-0052.
+    /// [GS R12.1] Deletes the edges of node `old`, a row deleted of node
+    /// table `node`, in each edge table of its schema. Each is deleted as a
+    /// row a statement deletes, if a CONNECTION constraint of ON DELETE
+    /// CASCADE of the edge table names `node`. Else it is GRF-0052.
     pub(super) fn node_deleted(self: &Arc<Self>, tx: &Txn, (node, old): (&QualifiedName, &Row), effects: &mut Effects<'_>) -> Result<()> {
         let Some(Value::Char(id)) = self.catalog.table(node).and_then(|t| t.pseudo_column(NODE_ID)).and_then(|at| old.get(at)) else {
             return Ok(());

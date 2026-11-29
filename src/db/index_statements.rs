@@ -1,10 +1,10 @@
 //! \[EXTENSION\] CREATE INDEX, DROP INDEX and ALTER INDEX in SQL (RULES.md
-//! D34, D41): the statements of `Database::create_index`, `drop_index` and
-//! the index options. An index is built while transactions go on writing
-//! its table (`db/indexes.rs`), so these run outside a transaction, each
-//! made at once; and only
-//! by the owner of the table's schema, as ALTER TABLE [ISO/IEC 9075:1992
-//! §11.10 AR1]. An index takes no UNIQUE: a UNIQUE constraint makes its own
+//! D34, D41). They are the statements of `Database::create_index`,
+//! `drop_index` and the index options. An index is built while
+//! transactions go on writing its table (`db/indexes.rs`), so these run
+//! outside a transaction, each made at once. Only the owner of the table's
+//! schema runs them, as for ALTER TABLE [ISO/IEC 9075:1992 §11.10 AR1]. An
+//! index takes no UNIQUE, because a UNIQUE constraint makes its own
 //! [X3.135-1986 §6.4].
 
 use std::sync::Arc;
@@ -35,10 +35,10 @@ fn refused(message: &str) -> SqlError {
     SqlError::new(Code::SyntaxRule, format!("[EXTENSION] {message}"))
 }
 
-/// \[EXTENSION\] That the key parts `expressions` of index `name` on
-/// `desc`, by `method`, are admitted (RULES.md D92): each binds
-/// over the table's row and can raise nothing, and only a btree or a hash
-/// index has one. An error is at the expression.
+/// \[EXTENSION\] Checks that the key parts `expressions` of index `name` on
+/// `desc`, by `method`, are admitted (RULES.md D92). Each binds over the
+/// table's row and can raise nothing, and only a btree or a hash index has
+/// one. An error is placed at the expression.
 ///
 /// # Errors
 ///
@@ -73,10 +73,11 @@ impl Session {
     ///
     /// # Errors
     ///
-    /// SQLCODE -917 in a transaction; -104 if the session's identifier does
-    /// not own the table's schema; -103 for a table, column, method, index
-    /// or option not there, or a value not of its option's kind; those of
-    /// `Database::create_index`, `drop_index`.
+    /// SQLCODE -917 in a transaction. SQLCODE -104 if the session's
+    /// identifier does not own the table's schema. SQLCODE -103 for a
+    /// table, column, method, index or option not there, or a value not of
+    /// its option's kind. Those of `Database::create_index` and
+    /// `drop_index`.
     pub(super) fn index_statement(&self, st: &Arc<State>, stmt: &IndexStatement) -> Result<Completion> {
         self.outside_transaction()?;
         match stmt {
@@ -105,9 +106,9 @@ impl Session {
                 let nulls = method == crate::index::vector::hybrid::HYBRID_METHOD && columns.len() == 2;
                 self.index_made(st, &IndexSpec { name: name.clone(), table: qn, columns, method, options, nulls, expressions })?;
             }
-            // [GS §13.2] the CREATE INDEX it is.
+            // [GS §13.2] It runs as the CREATE INDEX it is.
             IndexStatement::Adjacency(_) => return self.index_statement(st, &self.adjacency_create(st, stmt)?),
-            // RULES.md D149, D150: the CREATE INDEX statements they are.
+            // They run as the CREATE INDEX statements they are (RULES.md D149, D150).
             IndexStatement::Labels(_) | IndexStatement::Reachability(_) => self.graph_indexes_made(st, stmt)?,
             IndexStatement::Drop { name: (name, at) } => {
                 let ix = self.index_owned(st, name).or_at(*at)?;
@@ -118,7 +119,7 @@ impl Session {
             }
             IndexStatement::Alter { name: (name, at), options } => {
                 let ix = self.index_owned(st, name).or_at(*at)?;
-                // Each option checked first, so a refusal is placed at it.
+                // Each option is checked first, so a refusal is placed at it.
                 options_of(st, &ix.method, options)?;
                 let given: Vec<(String, Option<Value>)> =
                     options.iter().map(|o| (o.name.clone(), o.value.as_ref().map(value_of))).collect();
@@ -133,13 +134,13 @@ impl Session {
     }
 
     /// \[EXTENSION\] ALTER INDEX REBUILD, MERGE DELTA, LOAD or UNLOAD of
-    /// `ix` (the vector design document §10.6): built again, of its
-    /// options and the parameters given, each named as CREATE VECTOR INDEX
-    /// names it (`parser::option_of`); its maintenance run now, as the
-    /// maintenance job runs it, until it has none to do; or its structure
-    /// taken into memory or let go.
+    /// `ix`, of the vector design document §10.6. REBUILD builds it again
+    /// of its options and the parameters given, each named as CREATE
+    /// VECTOR INDEX names it (`parser::option_of`). MERGE DELTA runs its
+    /// maintenance now, as the maintenance job runs it, until it has none
+    /// to do. LOAD takes its structure into memory, and UNLOAD lets it go.
     fn maintain_index(&self, st: &State, ix: &IndexDesc, action: &IndexMaintenance) -> Result<()> {
-        // [EXTENSION] of a template, each index it made (RULES.md D158).
+        // [EXTENSION] Of a template, each index it made is maintained (RULES.md D158).
         if st.catalog.index(&ix.name).is_none() && !matches!(action, IndexMaintenance::Rebuild(_)) {
             for made in st.made_of_template(&ix.table, &ix.name) {
                 let one = st.catalog.index(&made).cloned().ok_or_else(|| refused(&format!("there is no index {made}")))?;
@@ -160,7 +161,7 @@ impl Session {
             IndexMaintenance::MergeDelta => {
                 let index = Arc::clone(st.index_of(&ix.name)?);
                 let _turn = self.db.background().maintenance_turn.take("maintenance")?;
-                // Bounded, so an index that always finds more to do ends.
+                // The rounds are bounded, so an index that always finds more to do ends.
                 for _ in 0..MOST_MERGE_ROUNDS {
                     if !index.maintain()? {
                         break;
@@ -173,8 +174,8 @@ impl Session {
         }
     }
 
-    /// [ISO/IEC 9075:1992 §11.10 AR1] Its identifier owns the schema of
-    /// table `qn`.
+    /// [ISO/IEC 9075:1992 §11.10 AR1] Checks that the session's identifier
+    /// owns the schema of table `qn`.
     fn owns(&self, st: &State, qn: &QualifiedName) -> Result<()> {
         if self.owns_schema(st, &qn.auth) {
             return Ok(());
@@ -182,9 +183,10 @@ impl Session {
         fail(Code::Privilege, format!("[ISO/IEC 9075:1992 §11.10 AR1] {qn} is in a schema {} does not own", self.auth()))
     }
 
-    /// The index `name`, of a table whose schema its identifier owns.
+    /// The index `name`, of a table whose schema the session's identifier
+    /// owns.
     fn index_owned(&self, st: &State, name: &str) -> Result<IndexDesc> {
-        // [EXTENSION] a partitioned table's index is its template (RULES.md D158).
+        // [EXTENSION] A partitioned table's index is its template (RULES.md D158).
         let ix = st.catalog.index(name).cloned().or_else(|| st.template_index(name));
         let ix = ix.ok_or_else(|| refused(&format!("there is no index {name}")))?;
         self.owns(st, &ix.table)?;
@@ -198,12 +200,13 @@ fn method_named(st: &State, name: &str) -> Result<String> {
     found.cloned().ok_or_else(|| refused(&format!("there is no index method {name}")))
 }
 
-/// The options `given` of an index of `method`, taken of their kinds.
+/// The options `given` of an index of `method`, each checked against its
+/// kind.
 ///
 /// # Errors
 ///
-/// SQLCODE -103 for an option the method does not declare, one given
-/// twice, or a value not of its kind, at the option.
+/// SQLCODE -103, placed at the option, for an option the method does not
+/// declare, one given twice, or a value not of its kind.
 fn options_of(st: &State, method: &str, given: &[TableOptionValue]) -> Result<Vec<(String, Value)>> {
     let declared = st.index_options_of(method);
     let mut options = Vec::new();
@@ -218,10 +221,10 @@ fn options_of(st: &State, method: &str, given: &[TableOptionValue]) -> Result<Ve
     Ok(options)
 }
 
-/// \[EXTENSION\] Whether FULLTEXT.RANKING, if given, names a ranking built
-/// in or registered (`Database::register_ranking`, RULES.md D87), checked
-/// here as an ALTER INDEX changing it in place never reaches the method
-/// before it commits.
+/// \[EXTENSION\] Checks that FULLTEXT.RANKING, if given, names a ranking
+/// built in or registered (`Database::register_ranking`, RULES.md D87). It
+/// is checked here because an ALTER INDEX changing it in place never
+/// reaches the method before it commits.
 ///
 /// # Errors
 ///

@@ -1,5 +1,5 @@
-//! Unit tests of building an index again: what happens when the new one
-//! cannot take the old one's place.
+//! Unit tests of building an index again, when the new one cannot take the
+//! old one's place.
 
 use super::*;
 use crate::index::BTREE_METHOD;
@@ -17,11 +17,11 @@ fn database() -> Database {
     db
 }
 
-/// Verifies: [DESIGN] RULES.md D41: an index built again takes the place of
-/// the old one only if both are there; else SQLCODE -910, and the state is
-/// as it was. The old one cannot go meanwhile in a running database, as
-/// the build holds its table's lock, which DROP INDEX takes exclusively:
-/// this is the guard behind that.
+/// Verifies: [DESIGN] RULES.md D41. An index built again takes the place of
+/// the old one only if both are there. Else it is SQLCODE -910, and the
+/// state is as it was. The old one cannot go meanwhile in a running
+/// database, because the build holds its table's lock, which DROP INDEX
+/// takes exclusively. This test checks the guard behind that.
 #[test]
 fn an_index_takes_only_the_place_of_one_there() {
     let st = database().snapshot().unwrap();
@@ -31,10 +31,10 @@ fn an_index_takes_only_the_place_of_one_there() {
     assert!(next.catalog.index("T_K").is_some() && next.indexes.contains_key("T_K"));
 }
 
-/// Verifies: [DESIGN] RULES.md D41, D27: an index built while transactions
+/// Verifies: [DESIGN] RULES.md D41, D27. An index built while transactions
 /// write its table, whose last change fails, is taken out of the catalog
-/// and of those being built, and the error returned; the index it was to
-/// replace stands, and the table is read as before.
+/// and of those being built, and the error is returned. The index it was
+/// to replace stands, and the table is read as before.
 #[test]
 fn a_build_whose_last_change_fails_is_taken_out() {
     let db = database();

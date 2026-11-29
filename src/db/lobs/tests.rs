@@ -16,8 +16,9 @@ fn store() -> TempLobStore {
     TempLobStore::new(Arc::new(WorkAreas::new(MemoryBudget::new(64 << 20))))
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.37.5] each locator is new,
-/// never 0, and a commit ends every one but a held one, a rollback every one.
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.37.5] Each locator is new
+/// and never 0. A commit ends every one but a held one, and a rollback ends
+/// every one.
 #[test]
 fn locators_end_with_their_transaction_unless_held() {
     let mut locators = Locators::default();
@@ -31,12 +32,11 @@ fn locators_end_with_their_transaction_unless_held() {
     assert_eq!(locators.value(b).err().map(|e| e.sqlstate().as_str().to_owned()), Some("0F001".to_owned()), "a rollback ends a held one");
 }
 
-/// Verifies: [DESIGN] RULES.md D79, D392: a character large object made in
-/// pieces, characters split between them, longer than two chunks, reads
-/// back as given; a piece not UTF-8 is refused by its Append (SQLSTATE
-/// 22021), and so is every later Append and the value; one ending within
-/// a character is refused as it is made whole; a binary one takes any
-/// octets.
+/// Verifies: [DESIGN] RULES.md D79, D392. A character large object made in
+/// pieces, with characters split between them, longer than a chunk, reads
+/// back as given. A piece not UTF-8 is refused by its Append (SQLSTATE
+/// 22021), and so is every later Append and the value. One ending within a
+/// character is refused as it is made whole. A binary one takes any octets.
 #[test]
 fn a_value_is_made_a_piece_at_a_time() {
     let temp = store();
@@ -64,8 +64,8 @@ fn a_value_is_made_a_piece_at_a_time() {
     assert_eq!(octets.finish().unwrap().inline(), Some(&[0xFF, 0, 0xFE][..]));
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.37.5] a large object sent by
-/// its locator is the value it names, in an array or a row too; a value held
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.37.5] A large object sent by
+/// its locator is the value it names, in an array or a row too. A value held
 /// otherwise is left as it is.
 #[test]
 fn values_sent_by_locators_are_found() {

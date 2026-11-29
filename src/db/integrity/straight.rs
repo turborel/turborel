@@ -5,16 +5,16 @@
 //!
 //! What its statement's end checks is known from its table and the columns
 //! it gives values to [ISO/IEC 9075:1992 §10.6 GR3], as `State::checks`
-//! gathers it: of a row inserted, every constraint of its table; of a row
-//! updated, the constraints on a column given a value, UNIQUE ones too,
-//! and each CHECK without a subquery; of a row deleted, the foreign keys
-//! referencing it. Such a change runs straight only where these are all
-//! its end checks, each of the row it wrote, in the order `State::checks`
-//! makes them, the row's own first and each at once as one that cannot be
-//! deferred is, then its UNIQUE ones. A constraint that may be deferred, a
-//! foreign key referencing a column given a value or a row deleted, a
-//! CHECK reading tables and an assertion each leave the change to the
-//! general path.
+//! gathers it. A row inserted is checked by every constraint of its table.
+//! A row updated is checked by the constraints on a column given a value,
+//! UNIQUE ones too, and by each CHECK without a subquery. A row deleted is
+//! checked by the foreign keys referencing it. Such a change runs straight
+//! only where these are all its end checks, each of the row it wrote. They
+//! are made in the order `State::checks` makes them. The row's own come
+//! first, each at once as one that cannot be deferred is, and then its
+//! UNIQUE ones. A constraint that may be deferred, a foreign key
+//! referencing a column given a value or a row deleted, a CHECK reading
+//! tables and an assertion each leave the change to the general path.
 
 use std::sync::Arc;
 
@@ -34,37 +34,39 @@ use crate::txn::Txn;
 use crate::value::Value;
 
 /// The constraints a point change checks of the row it writes, each
-/// immediate and not deferrable: its row constraints, then its UNIQUE
-/// ones; and of an UPDATE, the tables its SET values read, found once.
+/// immediate and not deferrable. They are its row constraints, then its
+/// UNIQUE ones. Of an UPDATE, it keeps the tables its SET values read,
+/// found once.
 #[derive(Debug)]
 pub(in crate::db) struct Straight {
     row: Vec<ConstraintDesc>,
     /// Each UNIQUE constraint, with the unique indexes of exactly its key
     /// whose note of a row's entry inserted alone settles its check of
-    /// that row (`Txn::alone`, RULES.md D880): none where its check looks
-    /// further.
+    /// that row (`Txn::alone`, RULES.md D880). There are none where its
+    /// check looks further.
     unique: Vec<(QualifiedName, Vec<String>)>,
     set_tables: Vec<QualifiedName>,
     /// Whether a row constraint is checked of the row its statement holds
-    /// (RULES.md D880): not of a table with a system-time period, whose
-    /// rows are stamped as they are written.
+    /// (RULES.md D880). It is not of a table with a system-time period,
+    /// whose rows are stamped as they are written.
     in_hand: bool,
-    /// Whether a row constraint may read a table: any but NOT NULL.
+    /// Whether a row constraint may read a table, as any but NOT NULL may.
     reads: bool,
-    /// \[DESIGN\] (RULES.md D875) Of an UPDATE whose row before nothing
-    /// of its statement reads, the columns it sets, a bit a column: its
-    /// write may then be told them, and read no other of the row it
-    /// replaces. None of a DELETE or an INSERT, of a table with a
-    /// system-time period, whose history keeps the row before, or of a
-    /// column past the last bit. A statement written straight has no
-    /// trigger, no foreign key referencing a column it sets and no OLD
-    /// TABLE of an UPDATE, and checks its constraints of the row after.
+    /// \[DESIGN\] The columns an UPDATE sets, a bit a column, if nothing of
+    /// its statement reads its row before (RULES.md D875). Its write may
+    /// then be told them, and read no other column of the row it replaces.
+    /// It is none of a DELETE or an INSERT, of a table with a system-time
+    /// period, whose history keeps the row before, or of a column past the
+    /// last bit. A statement written straight has no trigger, no foreign
+    /// key referencing a column it sets and no OLD TABLE of an UPDATE, and
+    /// checks its constraints of the row after.
     set: Option<u64>,
-    /// \[DESIGN\] (RULES.md D917) Of such an UPDATE, the columns its SET
-    /// values read, a bit a column, if the row it writes need hold only
-    /// those, the columns set and what its caller reads of it: its SET
-    /// values read nothing but the row, it has no generated column, and
-    /// its row constraints are NOT NULL alone, each of a column it sets.
+    /// \[DESIGN\] The columns the SET values of such an UPDATE read, a bit
+    /// a column (RULES.md D917). It is some if the row it writes need hold
+    /// only those, the columns set and what its caller reads of it. That is
+    /// so if its SET values read nothing but the row, it has no generated
+    /// column, and its row constraints are NOT NULL alone, each of a column
+    /// it sets.
     inputs: Option<u64>,
 }
 
@@ -87,9 +89,9 @@ impl Straight {
 }
 
 impl State {
-    /// Of the searched UPDATE, or DELETE if `delete`, bound as `bound`, the
-    /// constraints its statement checks of the row it writes, if they are
-    /// all it checks: none if it is to run the general path.
+    /// The constraints that the searched UPDATE, or DELETE if `delete`,
+    /// bound as `bound`, checks of the row it writes, if they are all it
+    /// checks. It is none if the statement is to run the general path.
     pub(in crate::db) fn straight(&self, bound: &BoundWrite, delete: bool) -> Option<Straight> {
         let table = &bound.table;
         if !bound.checks.is_empty() || bound.portion.is_some() || bound.named != *table {
@@ -149,12 +151,13 @@ impl State {
         Some(straight)
     }
 
-    /// \[DESIGN\] RULES.md D880: the unique indexes of `desc` on exactly
-    /// the key of its UNIQUE constraint of `kind`, where `KeyCheck::row`
-    /// passes over a row whose entry in one was inserted alone: of a
-    /// constraint with no period, of a table that is no other's subtable
-    /// or partition, so the constraint's rows are its own alone. None
-    /// otherwise, and the check is made whole.
+    /// \[DESIGN\] The unique indexes of `desc` on exactly the key of its
+    /// UNIQUE constraint of `kind`, where `KeyCheck::row` passes over a row
+    /// whose entry in one was inserted alone (RULES.md D880). They are
+    /// found of a constraint with no period, of a table that is no other's
+    /// subtable or partition and has none, so the constraint's rows are
+    /// its own alone. Otherwise there are none, and the check is made
+    /// whole.
     fn settling(&self, desc: &TableDesc, kind: &ConstraintKind) -> Vec<String> {
         let ConstraintKind::Unique { columns, period: None, .. } = kind else { return Vec::new() };
         if !self.above(&desc.name).is_empty() || self.family(&desc.name).len() != 1 {
@@ -165,9 +168,9 @@ impl State {
     }
 
     /// Whether a foreign key references `table`, a row of which is deleted,
-    /// or updated giving values to `columns`, by one of them: a check or a
-    /// referential action of its statement's end [ISO/IEC 9075:1992 §11.8
-    /// GR2].
+    /// or updated giving values to `columns`, by one of them. Its
+    /// statement's end then has a check or a referential action [ISO/IEC
+    /// 9075:1992 §11.8 GR2].
     fn referenced_by(&self, table: &QualifiedName, columns: Option<&[usize]>) -> bool {
         if !self.catalog.constrained().foreign_keys {
             return false;
@@ -183,15 +186,15 @@ impl State {
 
     /// [ISO/IEC 9075:1992 §10.6 GR3] The end of the statement of `tx` that
     /// wrote the rows `ids` of `table` by a point change whose constraints
-    /// are `straight`'s: its reads checked as `end_statement` checks them,
-    /// and between, each of its rows' constraints. `held` is the one row
-    /// written, as its statement holds it, if it wrote one and holds it.
+    /// are `straight`'s. Its reads are checked as `end_statement` checks
+    /// them, and between, each of its rows' constraints. `held` is the one
+    /// row written, as its statement holds it, if it wrote one and holds it.
     ///
-    /// \[DESIGN\] RULES.md D880: a row constraint is checked of the row
-    /// held, where that is the row stored, with no read of it back; a
-    /// UNIQUE constraint of a row whose entry was inserted alone is
-    /// settled by that note; and where no check then reads a table, the
-    /// participants are not told to check reads and told again not to.
+    /// \[DESIGN\] A row constraint is checked of the row held, where that is
+    /// the row stored, with no read of it back (RULES.md D880). A UNIQUE
+    /// constraint of a row whose entry was inserted alone is settled by that
+    /// note. Where no check then reads a table, the participants are not
+    /// told to check reads and then told again not to.
     ///
     /// # Errors
     ///
@@ -208,7 +211,7 @@ impl State {
         let unsettled = |&id: &RowId| straight.unique.iter().any(|(_, alone)| !settled(tx, alone, id));
         let reads_back = held.is_none() && !straight.row.is_empty();
         if !ids.is_empty() && (straight.reads || reads_back || ids.iter().any(unsettled)) {
-            // [ISO/IEC 9075:1992 §4.28] serializable at every level.
+            // [ISO/IEC 9075:1992 §4.28] The checks are serializable at every level.
             tx.check_reads(true)?;
         }
         let checked = self.straight_checked(tx, (table, straight), ids, held);
@@ -244,9 +247,9 @@ impl State {
     }
 }
 
-/// The columns the SET values `set` read, a bit a column: none if one reads
-/// more than its row, by a subquery, a routine or a sequence generator, or
-/// a column past the last bit.
+/// The columns the SET values `set` read, a bit a column. They are none if
+/// one reads more than its row, by a subquery, a routine or a sequence
+/// generator, or reads a column past the last bit.
 fn inputs_of(set: &[(usize, Option<Expr>)]) -> Option<u64> {
     let mut read = Vec::new();
     for value in set.iter().filter_map(|(_, value)| value.as_ref()) {

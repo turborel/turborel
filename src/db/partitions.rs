@@ -1,13 +1,15 @@
 //! \[EXTENSION\] Partitioned tables in the database (RULES.md D153 to
-//! D159): the strategies registered beside the built-in ones, and what a
-//! statement asks of a table's tree: its key, bound over the table's row,
-//! and its strategy. The definitions are made in `db/partitions/define.rs`,
-//! attached and detached in `db/partitions/attach.rs`, and rows routed as
-//! they are written in `db/partitions/write.rs`.
+//! D159). This holds the strategies registered beside the built-in ones.
+//! It also gives what a statement asks of a table's tree, which is its key,
+//! bound over the table's row, and its strategy. The definitions are made
+//! in `db/partitions/define.rs`. Partitions are attached and detached in
+//! `db/partitions/attach.rs`. Rows are routed as they are written in
+//! `db/partitions/write.rs`.
 //!
 //! The registry is shared, not copied with each change of the database's
-//! state, as the rankings' is (`db/rankings.rs`): a strategy registered
-//! after a table of it was defined is found as the table is next used.
+//! state, as the rankings' registry is (`db/rankings.rs`). So a strategy
+//! registered after a table of it was defined is found as the table is
+//! next used.
 
 mod attach;
 pub(super) use cursor::{leaf_plan, partition_members};
@@ -44,7 +46,7 @@ pub(crate) struct SharedStrategies {
 }
 
 impl SharedStrategies {
-    /// The strategy named `name`: a built-in one, else one registered.
+    /// The strategy named `name`. It is a built-in one, else one registered.
     pub(crate) fn named(&self, name: &str) -> Option<Arc<dyn PartitionStrategy>> {
         if let Some(s) = builtin().into_iter().find(|s| s.name() == name) {
             return Some(s);
@@ -88,10 +90,10 @@ impl Database {
     }
 }
 
-/// A partitioned table's key, bound over its row: what routes a row and
-/// what its parts' types are.
+/// A partitioned table's key, bound over its row. It routes a row and
+/// gives its parts' types.
 pub(crate) struct BoundPartitionKey {
-    /// The key as an index's key is, its parts' values of a row
+    /// The key as an index's key is. Its parts' values of a row are
     /// `computed_key`'s (`catalog/keys.rs`).
     pub(crate) key: IndexDesc,
     /// The types of its parts.
@@ -124,7 +126,7 @@ impl State {
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if its strategy is not registered; a key expression's
+    /// SQLCODE -103 if its strategy is not registered. A key expression's
     /// binding errors.
     pub(crate) fn partition_key(&self, table: &QualifiedName) -> Result<Option<BoundPartitionKey>> {
         let Some(key) = self.catalog.partitioning().key(table).cloned() else { return Ok(None) };

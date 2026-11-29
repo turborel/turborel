@@ -1,6 +1,6 @@
 //! \[EXTENSION\] A prepared INSERT of one row of dynamic parameters
 //! executed once for many rows, each the values of its parameters
-//! (RULES.md D530): what a bulk copy does with each batch of its rows.
+//! (RULES.md D530). A bulk copy does this with each batch of its rows.
 
 use std::sync::Arc;
 
@@ -15,24 +15,25 @@ use crate::value::{DataType, Value};
 
 impl Session {
     /// \[EXTENSION\] How many rows a load under way in its transaction
-    /// writes as one group (RULES.md D533), none if it writes none so: so
-    /// a copy gives an execution that many rows, each a whole group.
+    /// writes as one group (RULES.md D533), none if it writes none so. A
+    /// copy then gives an execution that many rows, so each is a whole
+    /// group.
     pub fn load_rows(&self) -> Option<usize> {
         self.inner.borrow().tx.as_ref().and_then(|tx| tx.load_rows().ok().flatten())
     }
 
     /// \[EXTENSION\] Executes `p`, an INSERT of one row of dynamic
     /// parameters, once for all of `rows`, each the values of its
-    /// parameters: as many executions of it would, one a row, as one
-    /// statement, which fails whole if any row does. It is part `load` of
-    /// a load (RULES.md D532): an execution that ends one may be given no
-    /// rows, to end it alone.
+    /// parameters. It does what as many executions of it would, one a row,
+    /// as one statement, which fails whole if any row does. It is part
+    /// `load` of a load (RULES.md D532). An execution that ends one may be
+    /// given no rows, to end it alone.
     ///
     /// # Errors
     ///
     /// SQLSTATE 07001 if a row is not one value for each parameter [ISO/IEC
-    /// 9075:1992 §17.9 GR5a], or no row is given an execution that does not
-    /// end a load; SQLCODE -910 if `p` is not such an INSERT; as
+    /// 9075:1992 §17.9 GR5a], or if no row is given an execution that does
+    /// not end a load. SQLCODE -910 if `p` is not such an INSERT. As
     /// `execute_prepared`.
     pub fn execute_prepared_rows(&self, p: &Prepared, rows: &[Row], load: Load) -> Result<Completion> {
         if p.kind != Kind::Statement {
@@ -42,7 +43,7 @@ impl Session {
         let mut given = Vec::with_capacity(rows.len());
         for row in rows {
             Self::one_each(p, row.len())?;
-            // [ISO/IEC 9075-2:2023 §4.37.5] a large object sent by its
+            // [ISO/IEC 9075-2:2023 §4.37.5] A large object sent by its
             // locator is the value it names.
             given.push(conformed_row(self.unlocated(row)?, &types)?);
         }
@@ -61,14 +62,14 @@ impl Session {
 
     /// \[EXTENSION\] Executes `p` as `execute_prepared_rows` does, for the
     /// rows `lanes` holds by column, each cell the text of its parameter's
-    /// value (RULES.md D1148): parsed straight into each column's type and
-    /// written as a group, where the load goes straight to groups and its
-    /// table's rows need nothing a row alone gives; else as those rows,
-    /// each cell cast as a value given is.
+    /// value (RULES.md D1148). The cells are parsed straight into each
+    /// column's type and written as a group where the load goes straight to
+    /// groups and its table's rows need nothing a row alone gives. Else they
+    /// are written as those rows, each cell cast as a value given is.
     ///
     /// # Errors
     ///
-    /// As `execute_prepared_rows`; SQLSTATE 07001 if `lanes` has not a
+    /// As `execute_prepared_rows`. SQLSTATE 07001 if `lanes` has not a
     /// column for each parameter.
     pub fn execute_prepared_lanes(&self, p: &Prepared, lanes: Arc<Lanes>, load: Load) -> Result<Completion> {
         if p.kind != Kind::Statement {

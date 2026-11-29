@@ -35,12 +35,12 @@ fn partition(values: &[i128]) -> Arc<dyn TableStorage> {
     Arc::new(table)
 }
 
-/// Verifies: [EXTENSION] RULES.md D157, a global index's rows: each
-/// packed row id is read from the partition it names, whole, of some
-/// columns and as its newest version; an id of a partition no longer in
-/// the tree is no row; the rows are counted over every partition and a
-/// scan of the table itself gives none; every write through it is
-/// refused with SQLCODE -910, its rows written to its partitions.
+/// Verifies: [EXTENSION] RULES.md D157, a global index's rows. Each packed
+/// row id is read from the partition it names, whole, of some columns and
+/// as its newest version. An id of a partition no longer in the tree is no
+/// row. The rows are counted over every partition, and a scan of the table
+/// itself gives none. Every write through it is refused with SQLCODE -910,
+/// because its rows are written to its partitions.
 #[test]
 fn rows_are_read_from_the_partition_their_id_names() {
     let (one, two) = (partition(&[10, 11]), partition(&[20]));

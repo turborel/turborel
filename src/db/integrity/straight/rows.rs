@@ -1,16 +1,16 @@
-//! \[DESIGN\] RULES.md D901: the end of the statement of a compiled
-//! program's INSERT of a query's rows written straight on its table.
+//! \[DESIGN\] The end of the statement of a compiled program's INSERT of a
+//! query's rows written straight on its table (RULES.md D901).
 //!
-//! Its rows are checked as `end_straight` checks a point change's one
-//! row (D880), each as its statement holds it. Every row's own
+//! Its rows are checked as `end_straight` checks a point change's one row
+//! (RULES.md D880), each as its statement holds it. Every row's own
 //! constraints come first, row by row, then each UNIQUE constraint's rows
-//! one after another, the order `State::checks` gathers them in, so the
-//! constraint a statement breaking several is refused for is the general
-//! path's. A row whose key was its key's only entry in every unique index
-//! as it went in is passed over by each UNIQUE constraint such an entry
-//! settles. A row is read back where the row held is not the row stored,
-//! of a table with a system-time period or of a value its table keeps
-//! apart.
+//! one after another. That is the order `State::checks` gathers them in,
+//! so a statement breaking several constraints is refused for the one the
+//! general path names. A row whose key was its key's only entry in every
+//! unique index as it went in is passed over by each UNIQUE constraint
+//! such an entry settles. A row is read back where the row held is not the
+//! row stored, as of a table with a system-time period or of a value its
+//! table keeps apart.
 
 use std::sync::Arc;
 
@@ -27,7 +27,7 @@ use crate::value::Value;
 impl State {
     /// [ISO/IEC 9075:1992 §10.6 GR3] The end of the statement of `tx`
     /// that inserted `rows` into `table` straight, its constraints
-    /// `straight`'s: its reads checked as `end_statement` checks them,
+    /// `straight`'s. Its reads are checked as `end_statement` checks them,
     /// and between, each row's constraints. `gone` is each row's id, in
     /// the rows' order, and whether its key was its key's only entry in
     /// every unique index as it went in.
@@ -46,7 +46,7 @@ impl State {
         let unsettled = |&(id, alone): &(RowId, bool)| straight.unique.iter().any(|(_, by)| !settles(tx, by, (id, alone)));
         let reads_back = !in_hand && !straight.row.is_empty();
         if !gone.is_empty() && (straight.reads || reads_back || gone.iter().any(unsettled)) {
-            // [ISO/IEC 9075:1992 §4.28] serializable at every level.
+            // [ISO/IEC 9075:1992 §4.28] The checks are serializable at every level.
             tx.check_reads(true)?;
         }
         let checked = self.straight_rows_checked(tx, (table, straight), (gone, in_hand), rows);
@@ -54,8 +54,8 @@ impl State {
         checked.and(read)
     }
 
-    /// `end_straight_rows`' checks: of each row held, if `in_hand`, else
-    /// read back by its id.
+    /// `end_straight_rows`' checks. They are of each row held, if
+    /// `in_hand`, else of each row read back by its id.
     fn straight_rows_checked(
         self: &Arc<Self>,
         tx: &Txn,
@@ -88,10 +88,10 @@ impl State {
 }
 
 /// Whether the entry of row `id` settles the check of a UNIQUE constraint
-/// whose unique indexes of exactly its key are `by`: it was `alone` in
-/// every unique index as a batch put it in, or its transaction noted it
-/// alone in one of `by` (`settled`); never of a constraint no entry
-/// settles.
+/// whose unique indexes of exactly its key are `by`. It does if it was
+/// `alone` in every unique index as a batch put it in, or if its
+/// transaction noted it alone in one of `by` (`settled`). It never settles
+/// a constraint no entry settles.
 fn settles(tx: &Txn, by: &[String], (id, alone): (RowId, bool)) -> bool {
     (alone && !by.is_empty()) || settled(tx, by, id)
 }

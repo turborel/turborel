@@ -1,16 +1,18 @@
-//! \[EXTENSION\] ALTER INDEX of a hybrid index that embeds its text (the
-//! vector design document §10.6, §11.1). Its MODEL, CHUNKER and MODE, and
-//! its vector part's method, are how its chunks are made, so a change of
-//! one is a rebuild, as REBUILD PARAMETERS is: the index is set BUILDING
-//! with them, what it keeps beside it is dropped and made again of them,
-//! its text embedded again, and it is set READY. A model or chunking that
-//! could not be made is refused before anything changes. Any other option
-//! changes as ALTER INDEX changes it, a vector part's option of the index
-//! of the chunks' embeddings too. REBUILD builds that index again too.
+//! \[EXTENSION\] ALTER INDEX of a hybrid index that embeds its text, of the
+//! vector design document §10.6 and §11.1. Its MODEL, CHUNKER and MODE,
+//! and its vector part's method, say how its chunks are made. So a change
+//! of one is a rebuild, as REBUILD PARAMETERS is. The index is set
+//! BUILDING with them. What it keeps beside it is dropped and made again
+//! of them, and its text is embedded again. Then it is set READY. A model
+//! or chunking that could not be made is refused before anything changes.
+//! Any other option changes as ALTER INDEX changes it, and a vector part's
+//! option changes in the index of the chunks' embeddings too. REBUILD
+//! builds that index again too.
 //!
-//! An index of a text and a vector column takes no MODEL, CHUNKER or MODE,
-//! nor loses its MODEL, as its key would change: it is dropped and made
-//! again for that. No index's HYBRID.STATE is set but by the index.
+//! An index of a text and a vector column takes no MODEL, CHUNKER or MODE.
+//! An index of a MODEL does not lose it. Either would change its key, so
+//! the index is dropped and made again for that. Only the index itself
+//! sets its HYBRID.STATE.
 
 use super::super::indexes::IndexSpec;
 use super::super::{Session, State};
@@ -46,9 +48,9 @@ impl Session {
     ///
     /// # Errors
     ///
-    /// Those of `Database::altered_index`; SQLCODE -103 if HYBRID.STATE is
-    /// given, or an index of two columns is given a MODEL, CHUNKER or
-    /// MODE, or one of a MODEL loses it, and those of `checked`.
+    /// Those of `Database::altered_index`. SQLCODE -103 if HYBRID.STATE is
+    /// given, an index of two columns is given a MODEL, CHUNKER or MODE, or
+    /// one of a MODEL loses it. Those of `checked`.
     pub(super) fn index_altered(&self, st: &State, ix: &IndexDesc, given: &[(String, Option<Value>)], rebuilt: bool) -> Result<()> {
         if ix.method != HYBRID_METHOD {
             return self.db.altered_index(&ix.name, given, rebuilt);
@@ -79,8 +81,8 @@ impl Session {
         Ok(())
     }
 
-    /// The index `ix` of a MODEL, its options `given` set, made again as
-    /// the module says.
+    /// Makes the index `ix` of a MODEL again with its options `given` set,
+    /// as the module's documentation says.
     fn embedded_remade(&self, st: &State, ix: &IndexDesc, given: &[(String, Option<Value>)]) -> Result<()> {
         let mut building = given.to_vec();
         building.push((STATE_OPTION.to_owned(), Some(Value::Char(STATES[1].into()))));
@@ -92,18 +94,20 @@ impl Session {
             .and_then(|of| self.kept_made(&spec, &of))
             .and_then(|()| self.state_set(&ix.name, None));
         if made.is_err() {
+            // The remaking's error is the one returned. An undo that fails
+            // too leaves what the failed remaking left.
             let _ = self.kept_undone(&ix.name, &ix.table.auth);
         }
         made
     }
 
-    /// The index `ix` would be, its options `given` set: refused if its
-    /// MODEL is no model there, or its CHUNKER no chunking.
+    /// The index `ix` would be with its options `given` set. It is refused
+    /// if its MODEL is no model there, or its CHUNKER no chunking.
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if the model is not there; -301 if the chunking is
-    /// not one.
+    /// SQLCODE -103 if the model is not there. SQLCODE -301 if the chunking
+    /// is not one.
     fn checked(&self, st: &State, ix: &IndexDesc, given: &[(String, Option<Value>)]) -> Result<IndexSpec> {
         let mut options: Vec<(String, Value)> = ix.options.iter().filter(|(n, _)| !names(given, &[n.as_str()])).cloned().collect();
         options.extend(given.iter().filter_map(|(n, v)| v.clone().map(|v| (n.clone(), v))));

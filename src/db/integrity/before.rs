@@ -1,19 +1,19 @@
 //! \[EXTENSION\] A referenced table as it was before a statement [ISO/IEC
 //! 9075:1992 §11.8 GR4], for the referential actions of MATCH PARTIAL
-//! (`integrity/actions.rs`): its rows, held as a list that spills, made
-//! once for each table; and, for each set of its columns that a row's
-//! referencing values not null are compared with [GR3b i], a lookup of its
-//! rows by their values there, made by one pass over them when first
-//! needed, so the rows each row matched are found without reading the
-//! table again for each.
+//! (`integrity/actions.rs`). Its rows are held as a list that spills, made
+//! once for each table. A row's referencing values not null are compared
+//! with some set of its columns [GR3b i]. For each such set there is a
+//! lookup of its rows by their values there, made by one pass over them
+//! when first needed. So the rows each row matched are found without
+//! reading the table again for each.
 //!
 //! The lookups are a map that spills (`spill/map.rs`, RULES.md D38). Its
 //! keys are a lookup's columns' values as an index encodes them
-//! (`engine/key.rs`), the same bytes for values equal by comparison: under
-//! each, the place of its last row; under each place, its row's id and the
-//! place of the row of the key before it. A value not exactly of its
-//! column's type has no such bytes: the rows are then compared with the
-//! values one by one.
+//! (`engine/key.rs`), which are the same bytes for values equal by
+//! comparison. Under each key is the place of its last row. Under each
+//! place are its row's id and the place of the row of the key before it.
+//! A value not exactly of its column's type has no such bytes, so the
+//! rows are then compared with the values one by one.
 //!
 //! ```text
 //! head: 0 (u8), the lookup's number u32, the key -> its last row's place u64
@@ -39,13 +39,13 @@ use crate::value::{DataType, Value};
 /// The kinds of a key of the lookups' map (above).
 const HEAD: u8 = 0;
 const PLACE: u8 = 1;
-/// The place of no row: places count from 1.
+/// The place of no row, because places count from 1.
 const NONE: u64 = 0;
 
 #[cfg(test)]
 std::thread_local! {
     /// How many rows of tables as they were before a statement this thread
-    /// has read: so a test sees the reads a statement's actions make.
+    /// has read, so a test sees the reads a statement's actions make.
     pub(super) static READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
@@ -72,9 +72,9 @@ pub(super) struct Before {
 }
 
 impl Before {
-    /// [§11.8 GR3b i, GR4] The rows a row whose referencing values are
-    /// `values`, of the referenced columns `referenced`, matched: whose
-    /// values there equal those not null, one at least.
+    /// [§11.8 GR3b i, GR4] The rows that a row whose referencing values are
+    /// `values`, of the referenced columns `referenced`, matched. Their
+    /// values there equal those not null, of which there is one at least.
     ///
     /// # Errors
     ///
@@ -101,8 +101,8 @@ impl Before {
     }
 
     /// The number of the lookup on `columns`, made by a pass over the rows
-    /// if there is none yet: none if a row's value there is not exactly of
-    /// its column's type.
+    /// if there is none yet. It is none if a row's value there is not
+    /// exactly of its column's type.
     fn lookup(&mut self, columns: &[usize]) -> Result<Option<u32>> {
         if let Some(at) = self.lookups.iter().position(|(c, _)| c == columns) {
             return Ok(self.lookups.get(at).and_then(|(_, whole)| whole.then(|| u32::try_from(at).ok())).flatten());
@@ -148,8 +148,8 @@ impl Before {
 }
 
 /// The bytes of `values`, of `columns` of a table whose columns' types are
-/// `types`, as an index encodes them; none if one is not exactly of its
-/// column's type, or null.
+/// `types`, as an index encodes them. They are none if one is not exactly
+/// of its column's type, or is null.
 fn key_of<'v>(types: &[DataType], columns: &[usize], values: impl Iterator<Item = &'v Value>) -> Option<Vec<u8>> {
     let mut key = Vec::new();
     for (c, v) in columns.iter().zip(values) {
@@ -178,15 +178,15 @@ fn place_key(place: u64) -> Vec<u8> {
 }
 
 impl State {
-    /// [§11.8 GR4] `table` as it was before the statement that did
-    /// `done`, its rows held as a list that spills, in `space`: as they
-    /// are, but for the rows it changed, each as it was first, none of one
-    /// it inserted. The ids of the rows it changed are kept in a map that
-    /// spills.
+    /// [§11.8 GR4] `table` as it was before the statement that did `done`,
+    /// its rows held as a list that spills, in `space`. The rows are as
+    /// they are now, but for the rows it changed, each as it was first. A
+    /// row it inserted is left out. The ids of the rows it changed are kept
+    /// in a map that spills.
     ///
     /// # Errors
     ///
-    /// The table's; the spill area's.
+    /// The table's and the spill area's.
     pub(super) fn before_statement(
         &self,
         tx: &Txn,
@@ -204,10 +204,11 @@ impl State {
         Ok(self.before_of(table, rows, space))
     }
 
-    /// [ISO/IEC 9075-2:2023 §15.18 GR7] Of `table`, the rows the statement
-    /// that did `done` changed, as each was first, none of one it inserted:
-    /// their ids, in a map that spills, and those rows as a `Before`. With
-    /// the rows it changed not, as they are, they are the table as it was.
+    /// [ISO/IEC 9075-2:2023 §15.18 GR7] The rows of `table` the statement
+    /// that did `done` changed, each as it was first, leaving out a row it
+    /// inserted. It gives their ids, in a map that spills, and those rows as
+    /// a `Before`. With the rows it did not change, as they are, they are
+    /// the table as it was.
     ///
     /// # Errors
     ///
@@ -231,8 +232,8 @@ impl State {
 }
 
 /// The ids of the rows of `table` that `done` changed, in a map that
-/// spills, and each one's first state, none of one it inserted: what it was
-/// before the statement.
+/// spills, and each one's first state, which is what it was before the
+/// statement. A row it inserted has none.
 fn first_states(table: &QualifiedName, done: &mut HeldRows<Effect>, space: &ListSpace) -> Result<(SpillMap, HeldRows<(RowId, Row)>)> {
     let (mut changed, mut rows) = (SpillMap::new(space.clone()), HeldRows::new(space.clone()));
     done.visit(&mut |effect| {
@@ -249,8 +250,8 @@ fn first_states(table: &QualifiedName, done: &mut HeldRows<Effect>, space: &List
     Ok((changed, rows))
 }
 
-/// The table, row and old values of what `effect` did: none of a row
-/// inserted.
+/// The table, row and old values of what `effect` did. A row inserted has
+/// no old values.
 fn effect_row(effect: &Effect) -> (&QualifiedName, RowId, Option<&Row>) {
     match effect {
         Effect::Inserted { table, id } => (table, *id, None),
@@ -258,7 +259,7 @@ fn effect_row(effect: &Effect) -> (&QualifiedName, RowId, Option<&Row>) {
     }
 }
 
-// Unit tests: the rows read of a table as it was, linear in its rows and
+// Unit tests of the rows read of a table as it was, linear in its rows and
 // in those matching (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

@@ -1,12 +1,12 @@
 //! \[EXTENSION\] The ranking statistics of a full-text index of a
-//! partitioned table (RULES.md D158): its partitions' indexes' together,
-//! as one index of all their rows would hold them. The documents are the
-//! sum of theirs, their average length weighed by each one's documents,
-//! and a term's documents the sum of each one's, its most in a document
-//! the most of any. So Rank scores a row of a partition as it would score
-//! it in a table not partitioned, whichever partitions a read prunes, and
-//! the bounds a top-k read of one partition's index takes agree with the
-//! scores its rows are given.
+//! partitioned table (RULES.md D158). They are its partitions' indexes'
+//! statistics together, as one index of all their rows would hold them.
+//! The documents are the sum of theirs, and their average length is
+//! weighed by each one's documents. A term's documents are the sum of each
+//! one's, and its most in a document is the most of any. So Rank scores a
+//! row of a partition as it would score it in a table not partitioned,
+//! whichever partitions a read prunes. And the bounds a top-k read of one
+//! partition's index takes agree with the scores its rows are given.
 
 use std::sync::Arc;
 
@@ -16,8 +16,8 @@ use crate::fulltext::Language;
 use crate::fulltext::rank::{Corpus, Statistics, TermStats};
 use crate::fulltext::text::StopWords;
 
-/// The statistics of several indexes together, the first's options in
-/// force: each index's snapshot, taken once.
+/// The statistics of several indexes together, with the first's options
+/// in force. Each index's snapshot is taken once.
 struct Together {
     each: Vec<Arc<dyn Statistics>>,
     corpus: Corpus,
@@ -25,8 +25,8 @@ struct Together {
 
 impl State {
     /// The ranking statistics of the template `name`, of a partitioned
-    /// table: its indexes' together; none if it is no template or none of
-    /// its indexes ranks.
+    /// table. They are its indexes' together. There are none if it is no
+    /// template or none of its indexes ranks.
     ///
     /// # Errors
     ///

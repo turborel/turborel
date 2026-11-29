@@ -1,11 +1,12 @@
-//! \[DESIGN\] A prepared query learning its plan (RULES.md D45): each of
-//! its first executions plans it with its values, which it runs, and with
-//! its slots, its paths chosen by its values (`physical/kept.rs`). Once `LEARNED_RUNS` in a row make the
-//! two plans one shape (`physical/kept/shape.rs`), it keeps the one with
-//! slots; one whose plans keep changing stops learning after
-//! `MOST_LEARNING_RUNS`. A table the kept plan reads that gains or loses
-//! rows as its statistics would be gathered again for has it learn again,
-//! as `grown.rs` says; so does one a query that stopped learning reads.
+//! \[DESIGN\] A prepared query learning its plan (RULES.md D45). Each of
+//! its first executions plans it with its values, which it runs. It also
+//! plans it with its slots, its paths chosen by its values
+//! (`physical/kept.rs`). Once `LEARNED_RUNS` in a row make the two plans
+//! one shape (`physical/kept/shape.rs`), it keeps the one with slots. One
+//! whose plans keep changing stops learning after `MOST_LEARNING_RUNS`. A
+//! table the kept plan reads that gains or loses rows as its statistics
+//! would be gathered again for has it learn again, as `grown.rs` says. So
+//! does a table a query that stopped learning reads.
 
 use std::sync::Arc;
 
@@ -17,9 +18,9 @@ use crate::physical::{Plan, Seen, prepared_plan, same_shape};
 
 /// \[DESIGN\] The executions in a row whose plans, made with their values
 /// and with their slots, must have one shape before the one with slots is
-/// kept: five, enough that values spread over a column's range show
-/// whether they choose its paths, few enough that planning twice is soon
-/// over.
+/// kept. There are enough that values spread over a column's range show
+/// whether they choose its paths. There are few enough that planning twice
+/// is soon over.
 pub(super) const LEARNED_RUNS: u8 = 5;
 
 /// \[DESIGN\] The executions after which a query whose plans have not
@@ -30,8 +31,8 @@ pub(crate) const MOST_LEARNING_RUNS: u8 = 20;
 /// What a query learning its plan has learned (`Physical::Learning`).
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Learning {
-    /// The plan the last execution made with its slots, if of the shape of
-    /// the one made with its values.
+    /// The plan the last execution made with its slots, if it is of the
+    /// shape of the one made with its values.
     last: Option<Box<Plan>>,
     /// The executions in a row whose plans were so, each of the shape of
     /// the one before.
@@ -50,12 +51,12 @@ impl Learning {
         Learning { last: shaped.then(|| Box::new(slotted)), agreed, runs: self.runs.saturating_add(1) }
     }
 
-    /// What is kept of the query after it: its plan with slots, once
-    /// learned, reading `reads`, measured from them as they are in `st`
-    /// (`grown.rs`), its scalar calls prepared (RULES.md D610); nothing,
-    /// once learning fails, until a table it reads drifts, or of a plan
-    /// that cannot be kept. Its tables are measured as the execution that
-    /// planned it saw them, `seen` (RULES.md D1089).
+    /// What is kept of the query after it. Once learned it is its plan with
+    /// slots, reading `reads`, measured from them as they are in `st`
+    /// (`grown.rs`), with its scalar calls prepared (RULES.md D610). It is
+    /// nothing once learning fails, until a table it reads drifts. It is
+    /// nothing of a plan that cannot be kept. Its tables are measured as the
+    /// execution that planned it saw them, `seen` (RULES.md D1089).
     pub(super) fn kept(self, reads: &Arc<[QualifiedName]>, (st, seen): (&State, &Seen)) -> Physical {
         match self.outcome() {
             Learned::Kept(plan) => {
@@ -70,8 +71,8 @@ impl Learning {
         }
     }
 
-    /// What it has learned: its plan with slots, once learned; that it
-    /// stopped, once learning fails; else itself, learning on.
+    /// What it has learned. It is its plan with slots, once learned. It is
+    /// that it stopped, once learning fails. Else it is itself, learning on.
     pub(crate) fn outcome(mut self) -> Learned {
         if self.agreed >= LEARNED_RUNS
             && let Some(plan) = self.last.take()
@@ -93,7 +94,7 @@ pub(crate) enum Learned {
     Stopped,
 }
 
-// Unit tests: what a query learning its plan keeps after each execution
+// Unit tests of what a query learning its plan keeps after each execution
 // (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests {
@@ -111,12 +112,12 @@ mod tests {
         Learning { last: (agreed > 0).then(|| Box::new(scan("T"))), agreed, runs }
     }
 
-    /// Verifies: [DESIGN] RULES.md D45: an execution whose plans with its
+    /// Verifies: [DESIGN] RULES.md D45. An execution whose plans with its
     /// values and with its slots have one shape, as the last one's did,
-    /// adds one to the executions in a row; one of another shape than the
-    /// last's begins them again at one; one whose two plans differ, at
-    /// none. MC/DC pairs of continuing: the plans of one shape or not, the
-    /// last's shape the same or not, each alone.
+    /// adds one to the executions in a row. One of another shape than the
+    /// last's begins them again at one. One whose two plans differ begins
+    /// them at none. The MC/DC pairs of continuing vary each alone, the
+    /// plans of one shape or not, and the last's shape the same or not.
     #[test]
     fn executions_agree_in_a_row_while_their_plans_keep_one_shape() {
         let after = |was: Learning, custom: &str, slotted: &str| was.after(&scan(custom), scan(slotted));
@@ -129,10 +130,11 @@ mod tests {
         assert_eq!(after(Learning::default(), "T", "T").agreed, 1, "the first");
     }
 
-    /// Verifies: [DESIGN] RULES.md D45: a query keeps its plan with slots
-    /// once `LEARNED_RUNS` executions in a row agree; stops learning once
-    /// `MOST_LEARNING_RUNS` executions have not; else learns on. MC/DC
-    /// pairs of keeping: enough in a row or not, with a plan or not.
+    /// Verifies: [DESIGN] RULES.md D45. A query keeps its plan with slots
+    /// once `LEARNED_RUNS` executions in a row agree. It stops learning once
+    /// `MOST_LEARNING_RUNS` executions have not. Else it learns on. The
+    /// MC/DC pairs of keeping vary enough in a row or not, and with a plan
+    /// or not.
     #[test]
     fn a_plan_is_kept_once_learned_and_learning_stops_after_enough_runs() {
         let st = State::with_builtins(Box::new(crate::catalog::MemoryCatalog::default()));

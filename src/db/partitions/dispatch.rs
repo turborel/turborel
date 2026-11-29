@@ -1,10 +1,10 @@
 //! \[EXTENSION\] The rows a global index names, read from their partitions
-//! (RULES.md D157): a storage of the partitioned table that holds none of
-//! its own, whose every row id is a partition's id and a row's id in it
-//! (`global::packed`), so an index scan of a global index, and a key's
-//! check through it, read each row from the partition it names. A row of
-//! a partition no longer in the tree is none. Its rows are written to its
-//! partitions, never through it.
+//! (RULES.md D157). This is a storage of the partitioned table that holds
+//! no rows of its own. Its every row id is a partition's id and a row's id
+//! in it (`global::packed`). So an index scan of a global index, and a
+//! key's check through it, read each row from the partition it names. A
+//! row of a partition no longer in the tree is none. Its rows are written
+//! to its partitions, never through it.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -88,6 +88,6 @@ impl TableStorage for Dispatched {
     }
 }
 
-// Unit tests: rows read from the partition their id names, writes refused.
+// Unit tests of rows read from the partition their id names, and of writes refused.
 #[cfg(test)]
 mod tests;

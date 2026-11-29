@@ -1,9 +1,9 @@
 //! \[EXTENSION\] Rows routed to the partitions that hold them (RULES.md
-//! D155). A row written to a partitioned table goes down its tree, at each
-//! level to the partition whose bound holds its key, else the DEFAULT
-//! partition, else nowhere, and the statement fails with SQLSTATE 23T01. A
-//! row written to a partition itself must be one its bound, and each of
-//! its ancestors' bounds, holds.
+//! D155). A row written to a partitioned table goes down its tree. At each
+//! level it goes to the partition whose bound holds its key, else to the
+//! DEFAULT partition. Else it goes nowhere, and the statement fails with
+//! SQLSTATE 23T01. A row written to a partition itself must be one its
+//! bound, and each of its ancestors' bounds, holds.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -18,8 +18,9 @@ use crate::exec::Runner;
 use crate::storage::{Row, RowId};
 use crate::txn::{Again, Txn};
 
-/// How rows are routed among one partitioned table's partitions: its key,
-/// bound, and its partitions, each with its bound, the DEFAULT apart.
+/// How rows are routed among one partitioned table's partitions. It holds
+/// its key, bound, and its partitions, each with its bound, the DEFAULT
+/// apart.
 pub(crate) struct Route {
     key: BoundPartitionKey,
     partitions: Vec<(QualifiedName, PartitionBound)>,
@@ -27,8 +28,8 @@ pub(crate) struct Route {
 }
 
 /// The routes of the partitioned tables written, made once of a catalog
-/// and kept while it is the one written by: held with them, so no other
-/// catalog is taken for it.
+/// and kept while it is the one written by. The catalog is held with
+/// them, so no other catalog is taken for it.
 #[derive(Default)]
 pub(crate) struct Routes(Mutex<Option<Kept>>);
 
@@ -40,7 +41,7 @@ impl State {
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if its strategy is not registered; a key expression's
+    /// SQLCODE -103 if its strategy is not registered. A key expression's
     /// binding errors.
     fn route_of(&self, table: &QualifiedName) -> Result<Option<Arc<Route>>> {
         if !self.catalog.partitioning().is_partitioned(table) {
@@ -78,13 +79,13 @@ impl State {
         Ok(Some(route))
     }
 
-    /// The table that holds `row` written to `table`: the partition at
-    /// the bottom of its tree whose bounds hold it, or `table` itself if
+    /// The table that holds `row` written to `table`. It is the partition
+    /// at the bottom of its tree whose bounds hold it, or `table` itself if
     /// it is not partitioned.
     ///
     /// # Errors
     ///
-    /// SQLCODE -201, SQLSTATE 23T01, if no partition holds it; a key
+    /// SQLCODE -201, SQLSTATE 23T01, if no partition holds it. A key
     /// expression's errors.
     pub(crate) fn route_row(&self, table: &QualifiedName, row: &Row) -> Result<QualifiedName> {
         let mut at = table.clone();
@@ -100,7 +101,8 @@ impl State {
     }
 
     /// [X3.135-1986 §8.7 GR1c] Inserts `row`, written to `table`, into the
-    /// table that holds it (`route_row`): that table, and the row's id.
+    /// table that holds it (`route_row`). It gives that table and the
+    /// row's id.
     ///
     /// # Errors
     ///
@@ -111,14 +113,14 @@ impl State {
         Ok((leaf, id))
     }
 
-    /// That the partition `table` holds `row`, written to it: its bound and
-    /// each of its ancestors' hold it. Of a table that is no partition,
-    /// nothing.
+    /// Checks that the partition `table` holds `row`, written to it. Its
+    /// bound and each of its ancestors' must hold it. Of a table that is no
+    /// partition it checks nothing.
     ///
     /// # Errors
     ///
-    /// SQLCODE -201, SQLSTATE 23T01, if one does not; SQLCODE -910 if
-    /// `table` is partitioned, so holds no rows.
+    /// SQLCODE -201, SQLSTATE 23T01, if one does not. SQLCODE -910 if
+    /// `table` is partitioned, because it holds no rows.
     pub(crate) fn check_holds(&self, table: &QualifiedName, row: &Row) -> Result<()> {
         let p = self.catalog.partitioning();
         if p.is_partitioned(table) {
@@ -132,9 +134,9 @@ impl State {
     }
 
     /// Inserts `row`, a row an UPDATE or MERGE moved out of its partition,
-    /// where it is routed from `named`, the table the statement names:
-    /// the partition, the row's id there, and the row as inserted, of a
-    /// system-versioned table its period starting now.
+    /// where it is routed from `named`, the table the statement names. It
+    /// gives the partition, the row's id there, and the row as inserted. Of
+    /// a system-versioned table the row's period starts now.
     ///
     /// # Errors
     ///
@@ -150,21 +152,22 @@ impl State {
     }
 
     /// Whether `row`, written by a statement on `named` to `table`, a
-    /// partition of its tree, is to be moved to another partition: its
-    /// key leaves the partition's bounds, and the statement names the
-    /// partitioned table, whose tree it is routed in again.
+    /// partition of its tree, is to be moved to another partition. It is
+    /// if its key leaves the partition's bounds, and the statement names
+    /// the partitioned table, whose tree it is routed in again.
     pub(crate) fn moves(&self, (named, table): (&QualifiedName, &QualifiedName), row: &Row) -> bool {
         let p = self.catalog.partitioning();
         named != table && p.is_partitioned(named) && p.of(table).is_some() && self.check_holds(table, row).is_err()
     }
 }
 
-/// Row `id` of the partition the UPDATE `w` writes, made `new`, its key
-/// now another partition's: deleted from its partition, its old version
-/// kept in its history if it has one, then inserted where it is routed
-/// from the table the statement names, stamped as of now, both noted in
-/// `effects`; if another transaction changed it so its search condition no
-/// longer holds, left alone, as noted in `again` (RULES.md D29).
+/// Moves row `id` of the partition the UPDATE `w` writes, made `new`, with
+/// its key now another partition's. It is deleted from its partition, and
+/// its old version is kept in its history if it has one. Then it is
+/// inserted where it is routed from the table the statement names, stamped
+/// as of now. Both are noted in `effects`. If another transaction changed
+/// it so its search condition no longer holds, it is left alone, as noted
+/// in `again` (RULES.md D29).
 ///
 /// # Errors
 ///
