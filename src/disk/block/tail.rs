@@ -172,8 +172,7 @@ impl BlockFile {
         let start = match self.before(BlockId(size)) {
             Ok(Some(start)) => start,
             Ok(None) => return Ok(None),
-            Err(e) if e.code == Code::Corrupt => return Ok(None),
-            Err(e) => return Err(e),
+            Err(e) => return if e.code == Code::Corrupt { Ok(None) } else { Err(e) },
         };
         let mut payload = Vec::new();
         Ok(match self.block_at(start.0, size, &mut payload)? {

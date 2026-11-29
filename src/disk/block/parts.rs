@@ -6,7 +6,6 @@
 //! A scan's read-ahead takes a run of blocks near one another with one
 //! read (`read_near`).
 
-use std::borrow::Cow;
 use std::sync::atomic::Ordering;
 
 use super::counts::add;
@@ -176,10 +175,7 @@ impl BlockFile {
         let payload = frame.get(prefix..prefix.checked_add(payload_len)?)?;
         add(&self.counters.reads, 1);
         add(&self.counters.read_bytes, payload_len);
-        match self.pipeline.decode(0, payload).ok()? {
-            Cow::Borrowed(b) => Some(b.to_vec()),
-            Cow::Owned(decoded) => Some(decoded),
-        }
+        Some(self.pipeline.decode(0, payload).ok()?.into_owned())
     }
 }
 
