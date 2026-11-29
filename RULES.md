@@ -125,7 +125,7 @@ verification approach DO-178C expects (§8).
 | D82 | System-versioned tables keep their historical rows in a hidden table of their own |
 | D83 | A column is renamed in place, refused while a text names it |
 | D84 | SQL/JSON items hold SQL values, and a path is parsed once, apart from SQL |
-| D85 | Geometry values start with XY representations through SqlType |
+| D85 | Geometry is a type through SqlType, indexed by its envelopes, its calls specialized for constant operands |
 | D86 | An inverted index keeps terms, places and counts in one B-link tree |
 | D87 | SQL/MM Full-Text is built in, its methods calls of registered functions |
 | D88 | Savepoints reuse the undo marks, and cancel staged definitions |
@@ -4178,416 +4178,527 @@ groups is not visited twice. The pending pairs, and two decoded leaf
 pages, reserve memory (D38). The index never collects the pairs of the
 result.
 
-#### D85. Geometry values start with XY representations through SqlType
+#### D85. Geometry is a type through SqlType, indexed by its envelopes, its calls specialized for constant operands
 
-`geometry::GeometryType` registers GEOMETRY through D53. It is a single
-type whose values distinguish Point, LineString, Polygon,
-MultiPoint, MultiLineString, MultiPolygon and GeometryCollection. These
-are value kinds, not a SQL structured-type hierarchy. Hosts register the
-type and the functions in `geometry::FUNCTIONS` before opening files.
-The server program registers them automatically before opening files;
-calls still require the existing SQL.FUNCTION_CALLS setting.
+`geometry::GeometryType` registers GEOMETRY through D53. It is one type
+whose values tell apart Point, LineString, Polygon, MultiPoint,
+MultiLineString, MultiPolygon and GeometryCollection. These are kinds of
+value, not a hierarchy of SQL structured types. Hosts register the type
+and the functions in `geometry::FUNCTIONS` before opening files. The
+server program registers them itself before opening files, and calls
+still need the setting SQL.FUNCTION_CALLS.
 
 Its well-known text and binary are read and written by the model of
 D119, every type with Z and M, as ST_GeomFromText and ST_GeomFromWKB read
-them. CAST of text reads as they do. Readers check complete input and
-finite coordinates; validity is ST_IsValid's (D126). EWKB flags are
-refused with 2FF23. An empty geometry is not SQL NULL.
+them. CAST of text reads as they do. Readers check the whole input and
+finite coordinates, and validity is ST_IsValid's (D126). EWKB flags are
+refused with 2FF23. An empty geometry is not the SQL null value.
 
-The existing D53 type-parameter syntax also permits `GEOMETRY(srid)`.
-Its one unsigned parameter must fit a nonnegative signed 32-bit integer.
-Assignment, existing-value CAST, record/key encoding and decoding enforce
-that label, including on empty values. Text CAST supplies the destination
-SRID while constructing the geometry. An SRID constraint never relabels
-an existing value. Plain GEOMETRY retains arbitrary signed identifiers.
-The descriptor's own version 1 encoding is a version byte, a parameter
-count byte (0 or 1), and, if present, the SRID as a little-endian u32.
-Unknown versions, invalid counts and out-of-range parameters are refused.
+The type-parameter syntax of D53 also permits `GEOMETRY(srid)`. Its one
+unsigned parameter must fit a nonnegative signed 32-bit integer.
+Assignment, CAST of a value, and the encoding and decoding of records and
+keys enforce that label, on empty values too. CAST of text gives the
+target SRID as it constructs the geometry. An SRID constraint never
+relabels a value. Plain GEOMETRY keeps any signed identifier. The
+descriptor's own encoding, version 1, is a version byte, a byte counting
+the parameters (0 or 1), and, if there is one, the SRID as a
+little-endian u32. Unknown versions, invalid counts and parameters out of
+range are refused.
 
-Every value has a signed 32-bit SRID, zero if not supplied. Reference
-systems, transforms and the SRID checks of registered columns are
-D121's and D122's. The stored payload is a byte of version, an i32
-little-endian SRID and the model's canonical well-known binary (D119).
-Existing file, catalog, log and wire formats keep their versions, as this
-payload is carried by the existing extension-value representation.
+Every value has a signed 32-bit SRID, zero if none is given. Reference
+systems, transforms and the SRID checks of registered columns are D121's
+and D122's. The stored payload is a byte of version, an i32 little-endian
+SRID and the model's canonical well-known binary (D119). The payload is
+carried by the representation of extension values, so the formats of
+files, catalog, log and wire need nothing of their own for it.
 
-The stored WKB reader checks little-endian order at every component,
-positive zero and the writer's exact empty-point NaN bits while parsing.
-It checks signed-zero encodings in a contiguous pass over each coordinate
-array; the ordinary parser still checks finite values and ring structure.
-Together with the ordinary structural and complete-input checks, these
-accept exactly the bytes a read-and-rewrite comparison accepts, without
-allocating a second encoding. Interchange remains permissive about byte
-order, signed zero and the NaN pair's representation.
+The reader of stored WKB checks, while it parses, little-endian order at
+every component, positive zero, and the writer's exact bits for the NaN of
+an empty point. It checks the encodings of signed zero in one pass over
+each array of coordinates, and the ordinary parser still checks finite
+values and the structure of rings. With the ordinary checks of structure
+and of whole input, these accept exactly the bytes that reading and
+rewriting would leave unchanged, without allocating a second encoding.
+Interchange stays permissive about byte order, signed zero and the bits
+of the NaN pair.
 
 SQL equality, ordering, hashing and ordinary index keys compare the
-canonical payload bytes, including SRID and coordinate order. This is
-representation equality, not ST_Equals. Signed zero is normalized, but
-ring order and line direction are preserved. Large values remain subject
-to the ordinary index key limits. An `rtree` on one `GEOMETRY(srid)`
-column stores envelopes instead; the row retains the original geometry.
+canonical payload's bytes, SRID and order of coordinates among them. This
+is equality of representation, not ST_Equals. Signed zero is normalized,
+but the order of rings and the direction of lines are kept. Large values
+stay subject to the ordinary limits of index keys. An `rtree` on one
+`GEOMETRY(srid)` column stores envelopes instead, and the row keeps the
+original geometry.
 
-Readers accept at most 16 MiB of WKT or WKB, 100,000 components, rings and
-coordinates in total, and 16 nested geometry levels including the root.
-Each reader checks the same budget; binary counts are checked against
-remaining input before allocation. SQL constructor parameters and text
-or binary observer results use the existing SQL string limits. An
-observer exceeding its SQL result limit fails with SQLCODE -900. The
-Rust interchange methods retain the larger representation limits.
+Readers accept at most 16 MiB of WKT or WKB (`MAX_REPRESENTATION`),
+100,000 components, rings and coordinates in all, and 16 nested levels of
+geometry, the root among them. Each reader checks the same budget, and
+binary counts are checked against the remaining input before allocation.
+SQL constructor parameters, and the text or binary results of observers,
+use the ordinary limits of SQL strings. An observer that exceeds its SQL
+result limit fails with SQLCODE -900. The Rust interchange methods keep
+the larger limits of the representation.
 
-`ST_POINT` constructs a point from two numeric coordinates; `ST_X` and
-`ST_Y` read an ordinate, returning NULL for POINT EMPTY and refusing
-other kinds. `ST_SETSRID` relabels coordinates without transforming them.
-`ST_MAKEENVELOPE` constructs a rectangular polygon from minimum X/Y and
-maximum X/Y coordinates. Both axes must have finite, strictly positive
-extents: reversed and zero-area rectangles fail with SQLCODE -301. It
-uses comparisons rather than subtracting coordinates, so extreme and
-subnormal bounds do not require an area calculation. This free-function
-extension is distinct from SQL/MM's ST_Envelope method. `ST_MINX`,
-`ST_MAXX`, `ST_MINY` and `ST_MAXY` observe extrema of any geometry kind,
-returning NULL for an empty point set.
-`ST_GEOMFROMTEXT`, `ST_GEOMFROMWKB`, `ST_POINT` and `ST_MAKEENVELOPE` accept an optional SRID;
-`ST_ASTEXT`, `ST_ASBINARY`, `ST_SRID`, `ST_ISEMPTY` and `ST_GEOMETRYTYPE`
-observe the representation. ST_GEOMETRYTYPE uses SQL/MM-style names,
-including ST_GeomCollection, rather than uppercase WKT names. They are
-extension functions through the
-existing opt-in call syntax.
-This subset claims neither SQL/MM Spatial nor Simple Features conformance.
+These are the functions of the subset, extensions called through the
+opt-in call syntax:
 
-`ST_INTERSECTS` and `ST_DISJOINT` test closed XY point sets and return
-integer 1 or 0 as OGC 06-103r4 §6.1.2.3 describes. Polygon topology must
-be valid; these operations do not validate it. Empty sets intersect
-nothing, NULL propagates, and mixed SRIDs fail with SQLCODE -301 before
-empty or envelope shortcuts. They do not opt into D34's total Boolean
-predicate contract. Thus planning must preserve their runtime errors.
-Orientation first tries Shewchuk's binary64 rounding-error bound
-([reference implementation](https://www.cs.cmu.edu/afs/cs/project/quake/public/code/predicates.c),
-`ccwerrboundA`). It accepts a sign only when both products, the determinant
-and the error bound are normal, and the determinant's magnitude exceeds
-that bound. When a product's two differences are exact, or one is an exact
-zero, the determinant is next decided exactly as a four-term
-floating-point expansion: each product split into its rounded value and
-the error a fused multiply-add gives, then Shewchuk's Two-Two-Diff and the
-sign of its largest nonzero term. The split is used only for products of
-magnitude between 2^-969 and the largest finite value over eight, so the
-error is a binary64 number and no sum overflows. Grid-aligned data, where
-collinear triples are common and the bound cannot prove a zero, takes this
-path without allocating. Other cases use outward-rounded intervals, then
-exact bounded integers on binary64's dyadic coordinates. No tolerance
-changes a topological decision, including at extreme exponents.
-Lines and polygon rings with at least 4,096 pairs of edges are compared
-through buckets of the same dyadic grid prepared polygons use, over the
-two envelopes' overlap, padded to a square where they touch along an
-axis-parallel line. One side's edges are filed under every cell they may
-touch, each edge of the other is tested exactly against the edges filed
-under its cells, and the first meeting ends the search. The cells an edge
-is said to touch include every cell it touches, so two edges that meet
-share a cell and no meeting pair is skipped; an edge whose envelope misses
-the overlap cannot meet the other side and is not filed. Where the grid
-declines, or with fewer pairs, every pair is tested as before.
+- `ST_POINT` constructs a point from two numeric coordinates. `ST_X` and
+  `ST_Y` read an ordinate, return NULL for POINT EMPTY, and refuse other
+  kinds.
+- `ST_SETSRID` relabels coordinates without transforming them.
+- `ST_MAKEENVELOPE` constructs a rectangular polygon from the least X and
+  Y and the greatest X and Y. Both axes must have finite, strictly
+  positive extents, and reversed or zero-area rectangles fail with
+  SQLCODE -301. It compares coordinates rather than subtracting them, so
+  extreme and subnormal bounds need no area. This free function is apart
+  from SQL/MM's ST_Envelope method.
+- `ST_MINX`, `ST_MAXX`, `ST_MINY` and `ST_MAXY` observe the extrema of any
+  kind of geometry, and return NULL for an empty point set.
+- `ST_GEOMFROMTEXT`, `ST_GEOMFROMWKB`, `ST_POINT` and `ST_MAKEENVELOPE`
+  accept an optional SRID.
+- `ST_ASTEXT`, `ST_ASBINARY`, `ST_SRID`, `ST_ISEMPTY` and
+  `ST_GEOMETRYTYPE` observe the representation. ST_GEOMETRYTYPE uses
+  SQL/MM's names, ST_GeomCollection among them, not upper-case WKT names.
 
-`ScalarFunction::spatial_operation` declares equivalent spatial semantics,
-including result types, NULL propagation and SRID errors. It is separate
-from D34's error-free Boolean opt-in. For `ST_INTERSECTS(column, value) = 1`
-(or either reversed operand/comparison), a single fixed-SRID geometry
-column permits envelope candidates. The other argument must be a valid
-constant or parameter, and every other conjunct must be non-raising.
-The full condition remains a residual. If a later parameter has a different
-SRID, the index returns all entries, including empties, so pruning cannot
-hide the runtime error. NULL and matching-SRID EMPTY queries return none.
+This subset claims neither SQL/MM Spatial nor Simple Features
+conformance.
 
-Under a projection or a grouping, which read known columns of the rows,
-a scan of a windowed spatial lookup, an intersection's, a relate's or a
-distance's (D135), decides its conjunct of each entry itself, and the
-filter no longer judges it (D34). An entry whose envelope is one
-point, not the origin an empty geometry projects to, is the closed point
-set of its row's geometry, whatever its kind, so the call's function
-decides the comparison from the point and the column's SRID
-(`ScalarFunction::point_compared`), raising a reference mismatch as the
-call would; any other entry's row is read and the conjunct judged of
-it. Where nothing else reads the column, a point entry decided true
-needs no row if every reader sees it (`TableStorage::visible_to_all`),
-as an index-only scan's entry needs none; else its row is read. Such a
-scan is priced as a covering scan. A prepared polygon decides
-"distance op constant" of a point by bounds its cells put on the
-distance (`prepared/cells/within.rs`): each cell's Chebyshev distance,
-in cells, to the nearest cell edges may touch, counted by a two-pass
-chamfer; a point's distance is at least a cell less than that, and at
-most two cells more along a diagonal, so where the bound lies below the
-constant by more than the measures' rounding, or above by more, as the
-nearest-edge search's reach bounds it, the comparison is decided
-without measuring. The same decision serves a filter's comparison of
-the call with a constant, either way round, a row at a time or over a
-batch (`ScalarFunction::call_compared`, `exec/eval.rs`,
-`exec/batch/judge/calls.rs`).
-An empty stored geometry projects to an origin rectangle, adding candidates
-but no false negatives. NULL keys are omitted. Readers compare the visible
-version's projection with the entry before evaluating the full condition.
-A spatial read records the envelope it read, not the whole table (D134).
-Geometry window probes group at most 4096 envelope/row-id pairs before
-fetching rows. Blocks of at least 1024 pairs are sorted by row id to reuse
-nearby row-store pages; smaller results keep their traversal order. The
-buffer starts at 64 pairs and grows once, with both allocations charged
-during the handover. Each cursor retains at most 160 KiB of candidate
-elements; actual vector capacity is charged to D38's budget. A refused
-allocation keeps the smaller buffer or streams directly. Every candidate,
-including different versions of one row, retains its own envelope. A
-prefetched index error follows all preceding candidates. Nearest searches
-and reference-mismatch scans do not use these unordered blocks.
-Each new projected join probe renews the row-store leaf-locality trial.
-This preserves the row-byte buffer and transaction bookkeeping while
-allowing a dense probe to benefit after a sparse probe exhausted its hints.
-Geometry cardinality estimation counts up to 1000 candidates exactly.
-Beyond that it samples 64 paths across the root's branches, weighting leaf
-matches by each visited branch's fanout. It reads at most 256 sample nodes
-after locating the root and retains only the root and current path node.
-Changed split stamps, pending splits, malformed paths, arithmetic overflow
-or an exhausted page budget decline the estimate. The estimate is at least
-the candidate count already observed; it is approximate planning input,
-never a bound used to skip or accept rows. Numeric coordinate probes retain
-their existing exact-count cutoff. Once the column's statistics are
-gathered, its envelope grid replaces this sample for broad windows (D137).
-Geometry index locators use version 1, as numeric ones do, told apart by
-the column's type: version and width bytes, a u32 SRID and a u64 metadata
-page, all integers little-endian. Tree page formats are unchanged.
+`ST_INTERSECTS` and `ST_DISJOINT` test closed XY point sets, and return
+the integer 1 or 0 as OGC 06-103r4 §6.1.2.3 describes. Polygon topology
+must be valid, and these operations do not validate it. Empty sets
+intersect nothing, NULL propagates, and mixed SRIDs fail with SQLCODE -301
+before any shortcut of empties or envelopes. They do not opt into D34's
+contract of total Boolean predicates, so planning must keep their errors
+at run time.
+
+Orientation is decided in steps, and no tolerance changes a topological
+decision, at extreme exponents too.
+
+- It first tries Shewchuk's bound on binary64 rounding error
+  ([reference implementation](https://www.cs.cmu.edu/afs/cs/project/quake/public/code/predicates.c),
+  `ccwerrboundA`). It takes a sign only when both products, the
+  determinant and the bound are normal, and the determinant's magnitude
+  exceeds the bound.
+- When a product's two differences are exact, or one is an exact zero,
+  the determinant is next decided exactly as a four-term floating-point
+  expansion. Each product is split into its rounded value and the error
+  that a fused multiply-add gives, and then come Shewchuk's Two-Two-Diff
+  and the sign of its largest nonzero term. The split is used only for
+  products of magnitude between 2^-969 and the largest finite value over
+  eight, so the error is a binary64 number and no sum overflows. Data on
+  a grid, where collinear triples are common and the bound cannot prove a
+  zero, takes this path without allocating.
+- Other cases use outward-rounded intervals, and then exact bounded
+  integers on binary64's dyadic coordinates.
+
+Lines and polygon rings with at least `SEARCH_PAIRS` (4,096) pairs of
+edges are compared through buckets of the same dyadic grid that prepared
+polygons use. The grid covers the two envelopes' overlap, padded to a
+square where they touch along an axis-parallel line. One side's edges are
+filed under every cell they may touch. Each edge of the other side is
+tested exactly against the edges filed under its cells, and the first
+meeting ends the search. The cells that an edge is said to touch include
+every cell it touches, so two edges that meet share a cell and no meeting
+pair is skipped. An edge whose envelope misses the overlap cannot meet the
+other side, and is not filed. Where the grid declines, or with fewer
+pairs, every pair is tested.
+
+`ScalarFunction::spatial_operation` declares equal spatial semantics,
+with result types, NULL propagation and SRID errors. It is apart from
+D34's opt-in for Boolean functions free of errors. For
+`ST_INTERSECTS(column, value) = 1`, or with either operand or the
+comparison reversed, one geometry column of a fixed SRID permits
+candidates by envelope.
+
+- The other argument must be a valid constant or parameter, and every
+  other conjunct must be one that cannot raise.
+- The whole condition stays as a residual.
+- If a later parameter has another SRID, the index returns all entries,
+  empties among them, so pruning cannot hide the error at run time.
+- NULL and EMPTY queries of the matching SRID return none.
+
+Under a projection or a grouping, which read known columns of the rows, a
+scan of a windowed spatial lookup decides its conjunct of each entry
+itself, and the filter does not judge it (D34). That holds for an
+intersection's, a relate's or a distance's lookup (D135).
+
+- An entry whose envelope is one point, not the origin that an empty
+  geometry projects to, is the closed point set of its row's geometry,
+  whatever its kind. So the call's function decides the comparison from
+  the point and the column's SRID (`ScalarFunction::point_compared`), and
+  raises a mismatch of references as the call would.
+- Any other entry's row is read, and the conjunct judged of it.
+- Where nothing else reads the column, a point entry decided true needs
+  no row if every reader sees it (`TableStorage::visible_to_all`), as an
+  entry of an index-only scan needs none. Else its row is read. Such a
+  scan is priced as a covering scan.
+
+A prepared polygon decides "distance op constant" of a point by bounds
+that its cells put on the distance (`prepared/cells/within.rs`). Each
+cell has its Chebyshev distance, in cells, to the nearest cell that edges
+may touch, counted by a two-pass chamfer. A point's distance is at least
+a cell less than that, and at most two cells more along a diagonal.
+Where the bound lies below the constant, or above it, by more than the
+measures' rounding, as the reach of the search for the nearest edge
+bounds it, the comparison is decided without measuring. The same decision
+serves a filter's comparison of the call with a constant, either way
+round, a row at a time or over a batch (`ScalarFunction::call_compared`,
+`exec/eval.rs`, `exec/batch/judge/calls.rs`).
+
+An empty stored geometry projects to a rectangle at the origin, which
+adds candidates but no false negatives. NULL keys are left out. Readers
+compare the projection of the version they see with the entry before
+they evaluate the whole condition. A spatial read records the envelope
+it read, not the whole table (D134).
+
+Geometry window probes group the pairs of envelope and row id before
+fetching rows (`index/rtree/clustered.rs`).
+
+- A group holds at most `BLOCK` (4096) pairs.
+- Blocks of at least `SORT_FROM` (1024) pairs are sorted by row id, to
+  reuse nearby pages of the row store. Smaller results keep their order
+  of traversal.
+- The buffer starts at `INITIAL` (64) pairs and grows once, with both
+  allocations charged during the handover.
+- Each cursor keeps at most 160 KiB of candidates, and the real capacity
+  of the vector is charged to D38's budget. A refused allocation keeps
+  the smaller buffer or streams directly.
+- Every candidate, different versions of one row among them, keeps its
+  own envelope. An index error read ahead follows all the candidates
+  before it.
+- Nearest searches and scans of reference mismatches do not use these
+  unordered blocks.
+
+Each new projected probe of a join renews the row store's trial of leaf
+locality. That keeps the buffer of row bytes and the bookkeeping of the
+transaction, and lets a dense probe gain after a sparse probe used up its
+hints.
+
+The estimate of a geometry's cardinality counts up to `MOST_COUNTED`
+(1000) candidates exactly (`index/rtree.rs`). Past that it samples
+`SAMPLES` (64) paths across the root's branches, and weights the leaf
+matches by each visited branch's fanout (`engine/rtree/estimate.rs`). It
+reads at most `PAGES` (256) sample nodes after it finds the root, and
+keeps only the root and the node of the current path.
+
+- Changed split stamps, pending splits, malformed paths, arithmetic
+  overflow or a spent budget of pages decline the estimate.
+- The estimate is at least the count of candidates already seen. It is
+  approximate input to planning, never a bound used to skip or accept
+  rows.
+- Probes of numeric coordinates keep their cutoff of exact counts.
+- Once the column's statistics are gathered, its grid of envelopes takes
+  the place of this sample for broad windows (D137).
+
+Geometry index locators are version 1, as numeric ones are, told apart
+by the column's type. They are bytes of version and width, a u32 SRID
+and a u64 metadata page, all integers little-endian. The formats of tree
+pages are the same as the numeric tree's.
 
 An inner join on `ST_INTERSECTS(left, right) = 1` can probe one geometry
-index for each outer row. Both columns must enforce the same SRID, all
-other conjuncts and the indexed table's filter must be non-raising, and
-the complete ON condition rechecks each visible pair. Planning considers
-both table orders and column projections. A NULL outer geometry makes no
-probe; an empty geometry finds no pair. Each probe records its outer
-row's envelope as a serializable read region (D134). D138 adds a
-simultaneous traversal of two indexes. D135 extends this
-path to outer joins, relate patterns and distance limits.
+index for each outer row.
 
-For an unordered spatial inner join, the executor can choose a single
-table scan instead of repeated probes (`exec/join/indexed/adaptive.rs`).
-It first runs ordinary probes. Completed probes accumulate their actual
-candidate reads. Only after that count reaches the table's row count does
-the executor buffer and price the remaining input. This conservative gate
-avoids repeating much of a selective join's index work just to estimate
-its cost. It can delay adaptation on storage with expensive random reads;
-the gate is not a substitute for a calibrated storage cost model.
-An initially selective prefix does not prevent a later broad probe from
-triggering adaptation. Already-emitted outer rows are never replayed.
-It buffers the remaining input within the work-area and global memory
-budgets, reserving row slots, payloads and hierarchy storage before growth.
-Refused growth resumes probing with the buffered rows and the first
-row that did not fit, without rereading input. Input past the work area
-is spilled and partitioned instead (D138). Missing estimates retain
-probes. Otherwise the estimated probe
-fetch work is compared with one scan plus four binary searches per
-possible leaf, priced with the existing comparison cost. This conservative
-price does not assume that hierarchy pruning will succeed. This choice
-affects work only.
+- Both columns must enforce the same SRID. All other conjuncts, and the
+  indexed table's filter, must be ones that cannot raise.
+- The whole ON condition checks each visible pair again.
+- Planning considers both orders of the tables, and projections of
+  columns.
+- A NULL outer geometry makes no probe, and an empty one finds no pair.
+- Each probe records its outer row's envelope as a region of
+  serializable reads (D134).
+
+D138 adds a traversal of two indexes at once. D135 extends this path to
+outer joins, relate patterns and limits of distance.
+
+For an unordered spatial inner join, the executor can choose one scan of
+the table instead of repeated probes (`exec/join/indexed/adaptive.rs`).
+
+- It first runs ordinary probes, and the probes done add up the
+  candidates they actually read. Only once that count reaches the
+  table's count of rows does the executor buffer and price the remaining
+  input. This gate avoids repeating much of a selective join's index work
+  just to estimate its cost. It can delay the change on storage with
+  costly random reads, and it does not take the place of a calibrated
+  model of storage costs.
+- A selective prefix does not stop a later broad probe from triggering
+  the change. Outer rows already given are never replayed.
+- It buffers the remaining input within the work area's budget and the
+  global one, reserving row slots, payloads and the hierarchy's storage
+  before growth. A refused growth goes back to probing with the buffered
+  rows and the first row that did not fit, without reading input again.
+  Input past the work area is spilled and partitioned instead (D138).
+- Missing estimates keep the probes. Otherwise the estimated work of the
+  probes' fetches is compared with one scan plus four binary searches for
+  each possible leaf, priced at the usual cost of a comparison. This
+  price does not assume that the hierarchy's pruning will succeed. The
+  choice affects work only.
 
 The buffered envelopes are partitioned by alternating coordinate centres
 into a balanced hierarchy (`spatial/packed.rs`). Each leaf holds at most
-64 rows in four sorted boundary arrays with inclusive prefix masks, one
-bit per row (`spatial/masks.rs`). A scan skips disjoint groups through
-subtree links, without allocating a search stack per table row. Within
-each leaf, the masks identify exactly the overlapping envelopes, including
-touching boundaries and degenerate rectangles. Original row positions
-preserve duplicate inputs across partitions. It is still only a geometry
-candidate set. Each
-candidate runs the exact relationship, optionally prepared for that outer
-row, followed by every remaining ON conjunct. NULL and empty bounds add
-no candidate. Reads use the ordinary table scan's visibility, cancellation
-and serializable tracking. This path promises no input order; an ordered
-join retains probes. EXPLAIN calls the choice `AdaptiveSpatialJoin`.
+`ROWS` (64) rows, in four sorted arrays of boundaries with inclusive
+prefix masks, one bit for each row (`spatial/masks.rs`). A scan skips
+disjoint groups through links of subtrees, without allocating a search
+stack for each row of the table. Within each leaf, the masks name exactly
+the overlapping envelopes, touching boundaries and degenerate rectangles
+among them. The original places of rows keep duplicate inputs across
+partitions.
 
-The same-SRID column proof and non-raising residuals also establish that
-this join has no General Rule error of its own. An intersection can report
-an SRID mismatch, but cannot encounter one between those columns. A cursor
-can therefore stream its results without first retaining all pairs for
-D15's eager error check (`physical/raising.rs`). A raising outer plan or
-output expression still forces that check. Malformed stored payloads
-remain storage errors; this proof neither suppresses them nor validates
-polygon topology. Other spatial plans remain conservative.
+It is still only a set of geometry candidates. Each candidate runs the
+exact relationship, prepared for that outer row where that pays, and then
+every remaining ON conjunct. NULL and empty bounds add no candidate.
+Reads use the visibility, cancellation and serializable tracking of the
+ordinary table scan. This path promises no order of input, and an
+ordered join keeps the probes. EXPLAIN calls the choice
+`AdaptiveSpatialJoin`.
 
-Non-raising spatial joins with column-only output use lookahead of at
-most 64 result rows (`db/stream/chunks.rs`). This amortizes transitions
-between geometry evaluation and cursor fetching without retaining the
-complete result. The first fetch returns its row directly, without waiting
-to fill a group. Row slots and payloads draw on the work-area and global
-memory budgets. A refusal keeps the already-produced current row after
-the reserved prefix and resumes direct streaming; it adds no resource
-error. A storage error follows all earlier rows and ends the stream.
-The ordinary cancellation guard surrounds lookahead: a cancel while
-filling a group fails the active fetch immediately and remains an error
-on later fetches, never a successful end of data (D44).
-Closing the cursor releases the reservation. A same-session write still
-settles the cursor through this iterator before changing its input (D15).
+The proof that the columns share an SRID, and that the residuals cannot
+raise, also shows that this join has no error of a General Rule of its
+own. An intersection can report a mismatch of SRIDs, but cannot meet one
+between those columns. So a cursor can stream its results without first
+keeping all pairs for D15's eager check of errors (`physical/raising.rs`).
+An outer plan or an output expression that may raise still forces that
+check. Malformed stored payloads stay storage errors. This proof neither
+hides them nor validates polygon topology. Other spatial plans stay
+conservative.
 
-`ST_DISTANCE` measures minimum Cartesian separation in coordinate units,
-returning DOUBLE PRECISION, zero for intersecting sets and NULL for empty
-sets. It applies the same SRID and validity requirements. Outward-rounded
-intervals prove endpoint classification and bound rounding in ordinary
-measures. Uncertain cases use exact dot products and a scaled exact
-determinant preserves small perpendicular distances despite cancellation
-or intermediate overflow. Final magnitudes remain approximate binary64
-values; underflow may round a positive distance to zero. Only a final
-minimum beyond the finite range raises SQLSTATE 22003, not an intermediate
-component distance. It is not a substitute for a topological predicate.
-Chains with at least 4,096 pairs of edges are measured by an expanding
-search: one chain's edge envelopes go into a packed hierarchy, and each
-edge of the other is measured only against edges whose envelopes come
-within the best measure so far, widened by 2^-20 of it plus 64 units in
-the last place of the largest coordinate, far more than any rounding of
-a measure. Every pair whose measure could be least is still measured, by
-the same per-pair measure, so the result is the nested loops' to the
-bit; where the search's arithmetic would leave the finite range, every
-pair is measured as before.
+Spatial joins that cannot raise, with an output of columns alone, look
+ahead at most `ROWS` (64) result rows (`db/stream/chunks.rs`). That
+spreads the cost of moving between the evaluation of geometries and the
+fetching of the cursor, without keeping the whole result.
+
+- The first fetch returns its row directly, without waiting to fill a
+  group.
+- Row slots and payloads draw on the work area's budget and the global
+  one. A refusal keeps the current row already made after the reserved
+  prefix, and goes back to streaming directly. It adds no error of
+  resources.
+- A storage error follows all earlier rows and ends the stream.
+- The ordinary guard of cancellation surrounds the look-ahead. A cancel
+  while a group fills fails the active fetch at once, and stays an error
+  on later fetches, never a successful end of data (D44).
+- Closing the cursor releases the reservation. A write of the same
+  session still settles the cursor through this iterator before it
+  changes its input (D15).
+
+`ST_DISTANCE` measures the least Cartesian separation in the units of the
+coordinates. It returns DOUBLE PRECISION, zero for sets that intersect
+and NULL for empty sets, and has the same requirements of SRID and
+validity.
+
+- Outward-rounded intervals prove the classification of endpoints and
+  bound the rounding in ordinary measures.
+- Uncertain cases use exact dot products, and a scaled exact determinant
+  keeps small perpendicular distances despite cancellation or overflow on
+  the way.
+- Final magnitudes stay approximate binary64 values, and underflow may
+  round a positive distance to zero. Only a final least distance beyond
+  the finite range raises SQLSTATE 22003, not a distance of one part on
+  the way.
+- It does not take the place of a topological predicate.
+
+Chains with at least `SEARCH_PAIRS` (4,096) pairs of edges are measured
+by a widening search. One chain's edge envelopes go into a packed
+hierarchy. Each edge of the other is measured only against edges whose
+envelopes come within the best measure so far, widened by 2^-20 of it
+plus 64 units in the last place of the largest coordinate. That is far
+more than any rounding of a measure. Every pair whose measure could be
+least is still measured, by the same measure of a pair. So the result is
+that of the nested loops to the bit. Where the search's arithmetic would
+leave the finite range, every pair is measured.
 
 Distance bounds round each positive operation down. The Euclidean term
-uses unscaled squares and a square root, combined with the greatest axis
-gap. Overflow saturates that term rather than changing the scale: each
-operation is monotone, so enlarging either envelope cannot increase its
-bound. A finite geometry distance is at least this bound of its envelopes.
-This relates pruning to the computed measure without an error epsilon;
-it does not certify bounds for individual segments inside that geometry.
-Distance norms stay within the greatest component and outward-rounded L1
-bounds; exact determinant scales use encoded binary powers of two.
+uses unscaled squares and a square root, combined with the greatest gap
+along an axis. Overflow saturates that term rather than changing the
+scale. Each operation is monotone, so enlarging either envelope cannot
+raise its bound. A finite distance of geometries is at least this bound
+of their envelopes. That ties pruning to the computed measure without an
+error epsilon. It does not certify bounds for single segments inside the
+geometry. Distance norms stay within the greatest component and
+outward-rounded L1 bounds, and the scales of exact determinants use
+encoded binary powers of two.
 
-The operation metadata also identifies distance and emptiness calls.
-`Index::nearest` may supply distance candidates, each with a nonnegative,
-finite lower bound on the computed scalar result, in bound order. It
-certifies error-free distance evaluation for stable entries or declines
-before output so the caller can scan. The geometry R-tree certifies only
-when query and root coordinates are within MAX/8 on each axis, including
-the captured root's split siblings. Ancestor enlargement precedes insertion
-and commit visibility; the certificate covers every retained snapshot
-entry. A candidate stream uses the same monotone bound at branches and
-leaves, retains its index and reserves its frontier memory. Numeric R-tree
-nearest traversal keeps its existing Euclidean entry order.
+The metadata of operations also names calls of distance and of
+emptiness. `Index::nearest` may give distance candidates in the order of
+their bounds, each with a nonnegative, finite lower bound on the computed
+scalar result. It certifies that distances of stable entries are
+evaluated free of error, or declines before any output so that the
+caller can scan.
 
-Ascending `ST_DISTANCE(column, value)` with NULLS LAST and a known OFFSET
-plus FETCH FIRST ONLY count can select `NearestScan` on a fixed-SRID
-geometry column. The other argument is a constant or parameter, in either
-position. Other projections and filters must be non-raising; declared
-emptiness calls on stored fixed-SRID geometries have a narrow type-based
-proof. Planning prices candidate fetches using filter selectivity against
-scanning and sorting. Without emptiness statistics it uses range selectivity
-for emptiness and the complementary share for nonemptiness, excluding NULLs.
+- The geometry R-tree certifies only when the query's and the root's
+  coordinates are within `FINITE_COORDINATE` (MAX/8) on each axis, the
+  split siblings of the captured root among them.
+- The enlargement of ancestors comes before insertion and the visibility
+  of commit, so the certificate covers every entry a snapshot keeps.
+- A stream of candidates uses the same monotone bound at branches and
+  leaves, keeps its index and reserves the memory of its frontier.
+- The numeric R-tree's nearest traversal keeps its own Euclidean order of
+  entries.
 
-Execution certifies the index before emitting rows, fetches the visible
-version and checks its projection, then evaluates the complete filter and
-distance once. A fixed-capacity heap keeps the kth scalar distance within
-both MEMORY.WORK_BYTES and the database budget. Search stops only at a
-strictly greater bound; the ordinary SQL sort handles secondary keys and
-ties. If traversal exhausts with fewer qualifying non-NULL distances than
-requested, a scan supplies NULL distances, including omitted NULL keys.
-Uncertified requests or an unaffordable threshold heap scan before output.
-Both paths preserve lazy runtime errors. Every indexed read records a
-whole-table serializable predicate and observes cancellation. WITH TIES,
-PERCENT and other distance orders retain ordinary plans. Learned plans
-fill and prepare both their distance measure and full filter each run.
+`NearestScan` may be chosen for ascending `ST_DISTANCE(column, value)`
+with NULLS LAST and a known OFFSET plus FETCH FIRST ONLY count, on a
+geometry column of a fixed SRID. The other argument is a constant or a
+parameter, in either place. Other projections and filters must be ones
+that cannot raise. Declared calls of emptiness on stored geometries of a
+fixed SRID have a narrow proof by type. Planning prices the fetches of
+candidates, using the filter's selectivity, against scanning and
+sorting. Without statistics of emptiness, it uses the range selectivity
+for emptiness and the complementary share for nonemptiness, nulls left
+out.
 
-Constant folding may replace a scalar call with its `specialize` result
-(D53), in a condition, a select list or a set function's argument. The
-replacement preserves its contracts and errors, remains correct
-if given different arguments, and must not perform work with visible side
-effects. Retained state reserves memory from the supplied database budget
-(D38); failed preparation leaves the original call for runtime. Filling a
-kept physical plan also folds and prepares its calls using that execution's
-values, without changing access paths or raising skipped errors. Both paths
-honor the constant-folding rule's presence and setting. An indexed function
-join also prepares calls for each outer row, whose columns stay fixed for
-one probe. It changes only scalar implementations, leaving argument
-expressions and the complete join condition in place. An empty probe
-evaluates no call; advancing the outer row releases the previous prepared
-state. This path uses the same optimizer switch and memory budget. Geometry
-relationships use this to keep one decoded constant operand per expression,
-immutable and without a shared cache lock. They check operand identity
-before using that representation and release the reservation with its last
-owner. A single rectangular ring can locate points through its closed
-envelope. Recognition requires four distinct axis-aligned corners and
-closure, in either ring direction; holes, diagonal edges and collapsed
-rectangles retain general point location. It uses no area arithmetic or
-tolerance, including for subnormal and extreme coordinates.
-Polygon and MultiPolygon operands with at least one ring of 64
-edges can also keep a Y-interval tree for each ring. The threshold follows
-the crossover the geometry benchmark measures (`bench/geometry.rs`); shorter boundaries retain
-linear scans. A query point visits only subtrees whose closed ordinate
-range contains its Y; the shared exact ray-crossing rule still decides
-boundary membership and shell-minus-hole interiors. These immutable trees
-reserve vector capacity before allocation, have depth bounded by the
-geometry coordinate limit, and decline independently when memory is short.
-The decoded operand remains usable without them.
-A Polygon or MultiPolygon operand of at least 32 edges also builds exact
-cell certificates, once it has located eight points per edge plus 256,
-or its interval trees have tested about 2,048 edges per edge, as rays
-across many teeth do first, the tests of later points estimated from
-those of the first 64, so an operand prepared for a few rows of a join
-never pays for them. Its
-envelope gets a grid of square cells whose side is a power of two, about
-64 cells per edge and at most 1,024 along an axis, their bounds 2^-8 of
-a cell past multiples of the side so round coordinates rarely fall on
-one. Cell bounds and row centres are exact, and a point's cell is found
-by an exact multiplication and a floor checked against the cell's exact
-lower bound, as subtracting the shift from a negative coordinate can
-round. A cell an edge may touch is a boundary cell:
-an edge within one row's height, or a vertical one, is marked over its
-exact extent, and any other over each row band's computed extent widened
-by a doubled bound on that computation's error. The grid is swept a row
-at a time from the edges that may touch that row, so only one row's
-crossings are held. Every other cell holds no boundary point and is
-labelled interior or exterior from the exact half-open crossings of its
-row's centre line, each placed in its column by exact orientation, by
-its slope where it meets a column's side, and so wholly left or right of
-the cell. Each ring's parity is kept, and shells,
-holes and parts combine as point location combines them, so a label never
-differs from location, valid topology or not. A point in a labelled cell
-is decided by one lookup. A boundary cell only one ring's edges may touch
-keeps that ring's side where the cell's right side meets the centre line,
-unless another part holds it whole or a hole's shell leaves it outside.
-A point in it is located from the edges whose envelopes meet the closed
-cell, found in a hierarchy of the operand's edges split at the median
-along the axis whose halves' envelopes overlap least, then whose halves
-are smaller, edges with equal centres ordered along the other axis,
-reserved from the budget the first time a point needs it. The point's
-half-open ray is replaced by
-a run right to the cell's side and a rise along it to the centre line,
-which cross a ring as often as the ray does, modulo two: the rise lies
-just left of the side, nearer to it than the run and the centre line lie
-above their heights, so no vertex lies on the path, and an edge through
-one of its corners is placed by its slope. A cell several rings' edges
-may touch, or whose one ring does not decide it alone, keeps a record:
-for each polygon of its rings whose shell touches or holds it, the
-shell's part, the first hole, in order, that holds it without touching
-it, and each touching ring's parity at the reference point. A polygon
-that holds the cell untouched makes it interior, and one whose untouched
-shell does not hold it is left out. A point in it follows each ring's
-parity apart along the same path, and the polygons combine as location
-combines them. A cell with more than 64 such rings, or whose row's
-rings outgrow the room to note them, leaves its points to the interval
-tree or the ring scan.
-Certificates decline when a cell
-would be within 256 units in the last place of the largest coordinate, a
-scaled coordinate would reach 2^44, the side would fall below 1e-280, or
-the budget refuses their cells.
-The same operands, from the second line, polygon or multi-part form of
-them they test, keep their edges filed in that grid over their envelope,
-as intersection tests file one side (above), reserved from the budget. Each
-operand then probes only the filed edges in the cells its own edges may
-touch, and decides as the unprepared relationship does: edges that meet,
-or a first vertex of either shape, part by part, not outside the other,
-the prepared polygon's points placed by its cells, interval tree or
-rings. Collections keep the general path. Distance reuses the
-prepared intersection decision and keeps its result bounds. From the
-seventeenth point it measures, such an operand finds a point's
-separation by searching the hierarchy of its edges for the nearest,
-depth first and nearer child first: a subtree or an edge is skipped
-only when its envelope misses the square within the best measure so
-far, widened as the chains' search widens it, or lies beyond that reach
-by squared distance with a factor of 1 + 2^-40 for that distance's
-rounding, so every edge whose measure could be least is measured and
-the minimum is the scan's to the bit.
-Spatial probes with equal declared semantics and deterministic
-functions have one learned plan shape even when preparation changes the
-function object. Ordinary function probes still require object identity;
-matching SQL names alone never establish equivalence.
+Execution certifies the index before it emits rows. It fetches the
+visible version and checks its projection, and then evaluates the whole
+filter and the distance once.
+
+- A heap of fixed capacity keeps the kth scalar distance within both
+  MEMORY.WORK_BYTES and the database's budget.
+- The search stops only at a bound strictly greater. The ordinary SQL
+  sort handles secondary keys and ties.
+- If the traversal runs out with fewer qualifying distances that are not
+  NULL than were asked for, a scan supplies NULL distances, the NULL keys
+  left out among them.
+- Requests that are not certified, or a heap of the threshold that cannot
+  be afforded, scan before output.
+- Both paths keep errors lazy at run time. Every indexed read records a
+  serializable predicate of the whole table and observes cancellation.
+- WITH TIES, PERCENT and other orders of distance keep ordinary plans.
+- Learned plans fill and prepare both their measure of distance and their
+  whole filter at each run.
+
+Constant folding may replace a scalar call by the result of its
+`specialize` (D53), in a condition, a select list or the argument of a
+set function. The replacement keeps its contracts and errors. It stays
+correct if it is given other arguments, and must do no work with visible
+side effects. State it keeps reserves memory from the database's budget
+(D38), and a failed preparation leaves the original call for run time.
+
+- Filling a kept physical plan also folds and prepares its calls with
+  that execution's values. It does not change access paths, or raise
+  errors that would be skipped.
+- Both paths honour the presence and the setting of the rule of constant
+  folding.
+- An indexed join on a function also prepares calls for each outer row,
+  whose columns stay fixed for one probe. It changes only the scalar
+  implementations, and leaves the argument expressions and the whole join
+  condition in place. An empty probe evaluates no call, and moving to the
+  next outer row releases the prepared state. This path uses the same
+  switch of the optimizer and the same budget of memory.
+
+Geometry relationships use this to keep one decoded constant operand for
+each expression, immutable and without a lock of a shared cache. They
+check the operand's identity before they use that representation, and
+release the reservation with its last owner.
+
+A single rectangular ring can locate points through its closed envelope.
+Recognition needs four distinct axis-aligned corners and closure, in
+either direction of the ring. Holes, diagonal edges and collapsed
+rectangles keep general point location. It uses no area and no
+tolerance, for subnormal and extreme coordinates too.
+
+Polygon and MultiPolygon operands with at least one ring of
+`MIN_EDGES` (64) edges can also keep an interval tree over Y for each
+ring (`prepared/locator.rs`). The threshold is where the repository's
+geometry benchmark finds the tree begins to pay, and shorter boundaries
+keep linear scans. A query point visits only subtrees whose closed range
+of ordinates holds its Y. The shared exact rule of ray crossings still
+decides membership of the boundary, and the interiors of shells less
+holes. These immutable trees reserve the capacity of their vectors
+before allocation, have a depth bounded by the limit of geometry
+coordinates, and decline on their own when memory is short. The decoded
+operand stays usable without them.
+
+A Polygon or MultiPolygon operand of at least `MIN_EDGES` (32) edges also
+builds exact certificates of cells (`prepared/cells.rs`). It builds them
+once it has located `CELL_USES_PER_EDGE` (8) points for each edge plus
+`MIN_CELL_USES` (256), or once its interval trees have tested about
+`CELL_VISITS_PER_EDGE` (2,048) edges for each edge, as rays across many
+teeth do first. The tests of later points are estimated from those of
+the first `COUNTED_POINTS` (64). So an operand prepared for a few rows of
+a join never pays for them.
+
+- The envelope gets a grid of square cells whose side is a power of two,
+  about `CELLS_PER_EDGE` (64) cells for each edge and at most `MAX_SIDE`
+  (1,024) along an axis. Their bounds lie 2^-8 of a cell past multiples
+  of the side, so round coordinates rarely fall on one.
+- Cell bounds and row centres are exact. A point's cell is found by an
+  exact multiplication and a floor, checked against the cell's exact
+  lower bound, since subtracting the shift from a negative coordinate can
+  round.
+- A cell that an edge may touch is a boundary cell. An edge within one
+  row's height, or a vertical one, is marked over its exact extent. Any
+  other is marked over each row band's computed extent, widened by twice
+  a bound on that computation's error.
+- The grid is swept a row at a time from the edges that may touch that
+  row, so only one row's crossings are held.
+- Every other cell holds no boundary point. It is labelled interior or
+  exterior from the exact half-open crossings of its row's centre line.
+  Each crossing is placed in its column by exact orientation, by its
+  slope where it meets a column's side, and so wholly left or right of
+  the cell.
+- Each ring's parity is kept, and shells, holes and parts combine as
+  point location combines them. So a label never differs from location,
+  whether the topology is valid or not. A point in a labelled cell is
+  decided by one lookup.
+
+A boundary cell that only one ring's edges may touch keeps that ring's
+side where the cell's right side meets the centre line, unless another
+part holds the cell whole or a hole's shell leaves it outside. A point in
+it is located from the edges whose envelopes meet the closed cell. They
+are found in a hierarchy of the operand's edges (`prepared/tree.rs`),
+split at the median along the axis whose halves' envelopes overlap
+least, then whose halves are smaller, with edges of equal centres ordered
+along the other axis. The hierarchy is reserved from the budget the
+first time a point needs it.
+
+The point's half-open ray is replaced by a run right to the cell's side
+and a rise along that side to the centre line. These cross a ring as
+often as the ray does, modulo two. The rise lies just left of the side,
+nearer to it than the run and the centre line lie above their heights. So
+no vertex lies on the path, and an edge through one of its corners is
+placed by its slope.
+
+A cell that the edges of several rings may touch, or whose one ring does
+not decide it alone, keeps a record (`prepared/cells/several.rs`). For
+each polygon of its rings whose shell touches or holds the cell, it
+keeps the shell's part, the first hole in order that holds the cell
+without touching it, and each touching ring's parity at the reference
+point.
+
+- A polygon that holds the cell untouched makes it interior.
+- A polygon whose untouched shell does not hold it is left out.
+- A point in it follows each ring's parity apart along the same path, and
+  the polygons combine as location combines them.
+- A cell with more than `MOST_RINGS` (64) such rings, or whose row's
+  rings outgrow the room to note them, leaves its points to the interval
+  tree or the scan of rings.
+
+Certificates decline when a cell would be within 256 units in the last
+place of the largest coordinate, when a scaled coordinate would reach
+2^44, when the side would fall below 1e-280, or when the budget refuses
+their cells.
+
+From the second line, polygon or multi-part form they test, the same
+operands keep their edges filed in that grid over their envelope, as
+intersection tests file one side (above), reserved from the budget. Each
+operand then probes only the filed edges in the cells that its own edges
+may touch. It decides as the unprepared relationship does, from edges
+that meet, or from a first vertex of either shape, part by part, that is
+not outside the other. The prepared polygon's points are placed by its
+cells, its interval tree or its rings. Collections keep the general path.
+
+Distance uses the prepared decision of intersection again, and keeps its
+bounds on the result. From the seventeenth point it measures, such an
+operand finds a point's separation by searching the hierarchy of its
+edges for the nearest, depth first and the nearer child first. A subtree
+or an edge is skipped only when its envelope misses the square within the
+best measure so far, widened as the search of chains widens it, or lies
+beyond that reach by squared distance with a factor of 1 + 2^-40 for that
+distance's rounding. So every edge whose measure could be least is
+measured, and the least is the scan's to the bit.
+
+Spatial probes with equal declared semantics and deterministic functions
+have one learned shape of plan, even when preparation changes the
+function object. Ordinary function probes still need the object's
+identity, and matching SQL names alone never make two equal.
 
 #### D86. An inverted index keeps terms, places and counts in one B-link tree
 
