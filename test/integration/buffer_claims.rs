@@ -15,7 +15,7 @@ use turborel::disk::io::OsFileSystem;
 use turborel::disk::pager::PageId;
 use turborel::error::Code;
 
-use crate::buffer::{REFUSAL_LIMIT, get, pager, pool, put};
+use crate::buffer::{REFUSAL_LIMIT, get, pager, pool, put, until_held_waits};
 use crate::common::Scratch;
 
 /// CLOCK, declining to propose a frame while `declines` is above 0, each
@@ -69,10 +69,10 @@ fn claims_wait_for_frames_the_policy_declines() {
     assert_eq!(get(&pool, file, b).err().map(|e| e.code), Some(Code::Resources), "declined for ever");
 }
 
-/// How long a thread starved of the CPU holds a page read by its hint. It
-/// is longer than a claim waits for a pool doing nothing else, and shorter
-/// than the most it waits.
-const STARVED_HOLD: Duration = Duration::from_millis(100);
+/// How many rounds a thread starved of the CPU holds a page read by its
+/// hint while a claim waits for it. They are more than the 26 a claim
+/// waits for a pool doing nothing else, and fewer than the most it waits.
+const STARVED_ROUNDS: u64 = 40;
 /// How long a thread reading a page over and over, by its hint, lets it
 /// go between reads.
 const REREAD_GAP: Duration = Duration::from_micros(100);
@@ -111,8 +111,10 @@ fn claims_wait_for_latches_held_while_the_pool_works() {
         thread::spawn(move || {
             let held = pool.read(file, b.0).unwrap();
             assert_eq!((&*held, pool.counts().misses), (&b"b"[..], 0_u64), "a hit: by its hint");
+            let waits = pool.counts().held_waits;
             sender.send(()).unwrap();
-            thread::sleep(STARVED_HOLD);
+            until_held_waits(&pool, waits.saturating_add(STARVED_ROUNDS));
+            drop(held);
         })
     };
     receiver.recv_timeout(REFUSAL_LIMIT).unwrap();
