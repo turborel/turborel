@@ -14,8 +14,8 @@
 use std::sync::Arc;
 
 use super::super::ast::{
-    BoundarySpace, Construction, Declaration, EmptyOrder, FunctionDecl, Import, InheritMode, NamespaceKind, OptionDecl, Param,
-    PreserveMode, Setter, Setup, VarDecl,
+    BoundarySpace, Construction, Declaration, EmptyOrder, FunctionDecl, Import, InheritMode, NamespaceKind, OptionDecl, PreserveMode,
+    Setter, Setup, VarDecl,
 };
 use super::super::collation::Collator;
 use super::super::error::{ErrorCode, error};
@@ -194,6 +194,7 @@ impl Analysis<'_> {
             let why = format!("the function {} of {arity} parameters is declared twice [XQuery §4.15, §4.11]", display(&name));
             return Err(error(ErrorCode::XQST0034, &why));
         }
+        self.parameter_names(f)?;
         let parameters = f.params.iter().map(|p| self.declared_type(p.declared.as_ref())).collect::<Result<Vec<_>>>()?;
         let result = self.declared_type(f.returns.as_ref())?;
         let implementation = if f.body.is_some() {
@@ -207,6 +208,22 @@ impl Analysis<'_> {
         Ok(Function { name, parameters, result, implementation, module: self.module })
     }
 
+    /// The expanded QNames of the parameters of `f`, no two the same
+    /// \[err:XQST0039\] [XQuery §4.15]. Names written apart may expand to
+    /// one, their prefixes bound to one namespace.
+    fn parameter_names(&self, f: &FunctionDecl) -> Result<Vec<QName>> {
+        let mut names: Vec<QName> = Vec::with_capacity(f.params.len());
+        for p in &f.params {
+            let name = self.scope.name(&p.name, Unprefixed::None)?;
+            if names.iter().any(|n| n.same(&name)) {
+                let why = format!("a function declaration names two of its parameters ${} [XQuery §4.15]", display(&name));
+                return Err(error(ErrorCode::XQST0039, &why));
+            }
+            names.push(name);
+        }
+        Ok(names)
+    }
+
     /// The type of what declares `declared`, `item()*` of none [XQuery
     /// §4.15].
     fn declared_type(&self, declared: Option<&super::super::ast::SequenceType>) -> Result<SeqType> {
@@ -218,7 +235,7 @@ impl Analysis<'_> {
     /// external function.
     fn body(&mut self, f: &FunctionDecl) -> Result<Option<(Body, Reads)>> {
         let Some(body) = &f.body else { return Ok(None) };
-        let params = f.params.iter().map(|p: &Param| self.scope.name(&p.name, Unprefixed::None)).collect::<Result<Vec<_>>>()?;
+        let params = self.parameter_names(f)?;
         let (compiled, frame) = self.frame(&params, |a| a.expr(body))?;
         Ok(Some((compiled, Reads { globals: frame.globals_read, functions: frame.functions_called })))
     }
