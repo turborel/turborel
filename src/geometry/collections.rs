@@ -234,7 +234,9 @@ impl ScalarFunction for CollectionFunction {
 
     fn argument_type(&self, position: usize, known: &[Option<DataType>]) -> Option<DataType> {
         match (self, position) {
-            (_, 0) => known.first().cloned().flatten().filter(|t| super::of_data_type(t).is_some()).or_else(|| Some(data_type())),
+            (Self::NumGeometries | Self::GeometryN | Self::Geometries(_), 0) => {
+                known.first().cloned().flatten().filter(|t| super::of_data_type(t).is_some()).or_else(|| Some(data_type()))
+            }
             (Self::GeometryN, 1) => Some(INTEGER),
             (Self::Geometries(_), 1) => Some(Self::array_of(Kind::GeomCollection)),
             (Self::NumGeometries | Self::GeometryN | Self::Geometries(_), _) => None,
