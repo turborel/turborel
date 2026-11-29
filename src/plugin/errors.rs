@@ -84,7 +84,9 @@ pub fn unavailable(why: &str) -> SqlError {
 
 /// A conflict (SQLCODE -911), as a process of `extension` stopped while
 /// the transaction wrote its object `object`. The commit it fails is a
-/// serialization failure, to run again (RULES.md D225).
+/// serialization failure, to run again (RULES.md D225). The coordinator
+/// rolls the transaction back and gives the error SQLSTATE 40001
+/// (`txn/end.rs`).
 pub fn restarted(extension: &str, object: &str) -> SqlError {
     let why = format!("[EXTENSION] a process of extension {extension} stopped while the transaction wrote {object}, so it fails");
     SqlError::new(Code::Conflict, why)
