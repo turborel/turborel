@@ -37,7 +37,8 @@ impl Parser {
         if let Some(statement) = self.set_role_or_transform_group()? {
             return Ok(statement);
         }
-        let database = *self.peek_at(1) == Tok::Identifier(DATABASE.to_owned()) && self.at_setting_name(2);
+        let named = if let Tok::Identifier(s) = self.peek_at(1) { s == DATABASE } else { false };
+        let database = named && self.at_setting_name(2);
         if database {
             self.advance();
             self.advance();

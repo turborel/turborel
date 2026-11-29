@@ -192,7 +192,8 @@ impl Parser {
     /// SQLCODE -102 if it is not written so.
     pub(super) fn system_time_read(&mut self) -> Result<Option<Box<SystemTimeRead>>> {
         let at = self.here();
-        if self.peek() != &Tok::KeyWord(kw::FOR) || *self.peek_at(1) != Tok::Identifier(SYSTEM_TIME.to_owned()) {
+        let system_time = if let Tok::Identifier(s) = self.peek_at(1) { s == SYSTEM_TIME } else { false };
+        if self.peek() != &Tok::KeyWord(kw::FOR) || !system_time {
             return Ok(None);
         }
         self.advance();
@@ -225,7 +226,7 @@ impl Parser {
     ///
     /// SQLCODE -102 if it is no identifier, or SYSTEM_TIME.
     pub(super) fn application_period_name(&mut self) -> Result<String> {
-        if *self.peek() == Tok::Identifier(SYSTEM_TIME.to_owned()) {
+        if self.is_word(SYSTEM_TIME) {
             return Err(self.syntax("expected an <application time period name>, which SYSTEM_TIME, a reserved word, is not"));
         }
         self.identifier()

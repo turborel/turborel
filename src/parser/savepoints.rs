@@ -25,7 +25,7 @@ const CHAIN: &str = "CHAIN";
 pub(crate) fn begins_savepoint_statement(first: Option<&Tok>, second: Option<&Tok>) -> bool {
     let (Some(Tok::Identifier(word)), Some(next)) = (first, second) else { return false };
     let named = matches!(next, Tok::Identifier(_));
-    let released = next == &Tok::Identifier(SAVEPOINT.to_owned());
+    let released = if let Tok::Identifier(s) = next { s == SAVEPOINT } else { false };
     (word == SAVEPOINT && named) || (word == RELEASE && released)
 }
 

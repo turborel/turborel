@@ -27,7 +27,7 @@ impl Parser {
     /// Whether `<graph table kind>` is next. It is AS, then NODE or EDGE, which
     /// no `<as subquery clause>` writes after AS.
     pub(super) fn at_native_kind(&self) -> bool {
-        let word = |w: &str| *self.peek_at(1) == Tok::Identifier(w.to_owned());
+        let word = |w: &str| if let Tok::Identifier(s) = self.peek_at(1) { s == w } else { false };
         self.is_kw(kw::AS) && (word(NODE) || word(EDGE))
     }
 
