@@ -174,6 +174,12 @@ impl FileSystem for Syncing {
     fn exists(&self, path: &Path) -> Result<bool> {
         self.inner.exists(path)
     }
+    fn rename(&self, from: &Path, to: &Path) -> Result<()> {
+        self.inner.rename(from, to)
+    }
+    fn remove_tree(&self, path: &Path) -> Result<()> {
+        self.inner.remove_tree(path)
+    }
     fn create_dir_all(&self, path: &Path) -> Result<()> {
         self.inner.create_dir_all(path)
     }
@@ -368,6 +374,12 @@ impl FileSystem for Taken {
     fn exists(&self, path: &Path) -> Result<bool> {
         self.0.exists(path)
     }
+    fn rename(&self, from: &Path, to: &Path) -> Result<()> {
+        self.0.rename(from, to)
+    }
+    fn remove_tree(&self, path: &Path) -> Result<()> {
+        self.0.remove_tree(path)
+    }
     fn create_dir_all(&self, path: &Path) -> Result<()> {
         self.0.create_dir_all(path)
     }
@@ -433,6 +445,12 @@ impl FileSystem for Scarce {
     fn exists(&self, path: &Path) -> Result<bool> {
         self.0.exists(path)
     }
+    fn rename(&self, from: &Path, to: &Path) -> Result<()> {
+        self.0.rename(from, to)
+    }
+    fn remove_tree(&self, path: &Path) -> Result<()> {
+        self.0.remove_tree(path)
+    }
     fn create_dir_all(&self, path: &Path) -> Result<()> {
         self.0.create_dir_all(path)
     }
@@ -474,4 +492,24 @@ fn a_process_out_of_descriptors_closes_a_file_of_its_own() {
     assert_eq!(none.open.load(Ordering::Acquire), 0, "its place given back");
     let other = crate::disk::io::not_opened(Path::new("/a"), &std::io::Error::from_raw_os_error(2));
     assert_eq!(other.code, Code::Io, "not found is no want of descriptors");
+}
+
+/// Verifies: [DESIGN] RULES.md D56, D162. A tree is renamed and removed
+/// in the file system the manager is over, here one in memory, and a
+/// renaming is fenced as a removal is. This is a regression test. Both
+/// once went to the operating system's file system, whatever was under.
+#[test]
+fn a_tree_is_renamed_and_removed_in_the_file_system_under() {
+    let (fs, _registry) = manager(0);
+    fs.create_dir_all(Path::new("/staged")).unwrap();
+    drop(fs.open(Path::new("/staged/a"), OpenMode::CreateNew).unwrap());
+    fs.rename(Path::new("/staged"), Path::new("/restored")).unwrap();
+    assert!(fs.exists(Path::new("/restored/a")).unwrap() && !fs.exists(Path::new("/staged/a")).unwrap());
+    fs.remove_tree(Path::new("/restored")).unwrap();
+    assert!(!fs.exists(Path::new("/restored/a")).unwrap(), "removed");
+    let (closing, closed) = manager(0);
+    closing.create_dir_all(Path::new("/kept")).unwrap();
+    closed.close_all();
+    assert_eq!(closing.rename(Path::new("/kept"), Path::new("/moved")).unwrap_err().code, Code::Api, "fenced");
+    assert!(closing.exists(Path::new("/kept")).unwrap(), "not moved");
 }

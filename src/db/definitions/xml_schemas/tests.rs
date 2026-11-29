@@ -38,6 +38,12 @@ impl FileSystem for AfterCrash {
     fn exists(&self, path: &Path) -> Result<bool> {
         self.0.exists(path)
     }
+    fn rename(&self, from: &Path, to: &Path) -> Result<()> {
+        self.0.rename(from, to)
+    }
+    fn remove_tree(&self, path: &Path) -> Result<()> {
+        self.0.remove_tree(path)
+    }
     fn discard(&self, path: &Path) {
         self.0.discard(path);
     }

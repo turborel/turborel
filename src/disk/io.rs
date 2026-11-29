@@ -154,25 +154,21 @@ pub trait FileSystem: Send + Sync {
         Ok(())
     }
     /// Renames `from` to `to`, a directory as a file, as a restore moves
-    /// what it staged into place (RULES.md D162, D251). The default is the
-    /// operating system's rename.
+    /// what it staged into place (RULES.md D162, D251). It has no default,
+    /// so no file system reaches the operating system's by mistake.
     ///
     /// # Errors
     ///
     /// SQLCODE -915 if it cannot be renamed.
-    fn rename(&self, from: &Path, to: &Path) -> Result<()> {
-        fs::rename(from, to).map_err(|e| failed("rename", from, &e))
-    }
+    fn rename(&self, from: &Path, to: &Path) -> Result<()>;
     /// Removes the directory `path` and all it holds, as a restore drops
-    /// what it staged (RULES.md D162, D251). The default is the operating
-    /// system's removal.
+    /// what it staged (RULES.md D162, D251). It has no default, as
+    /// `rename` has none.
     ///
     /// # Errors
     ///
     /// SQLCODE -915 if it cannot be removed.
-    fn remove_tree(&self, path: &Path) -> Result<()> {
-        fs::remove_dir_all(path).map_err(|e| failed("remove", path, &e))
-    }
+    fn remove_tree(&self, path: &Path) -> Result<()>;
     /// The paths of the entries of directory `path`, sorted.
     ///
     /// # Errors
@@ -415,6 +411,12 @@ impl FileSystem for OsFileSystem {
     }
     fn sync_dir(&self, path: &Path) -> Result<()> {
         sync_directory(path)
+    }
+    fn rename(&self, from: &Path, to: &Path) -> Result<()> {
+        fs::rename(from, to).map_err(|e| failed("rename", from, &e))
+    }
+    fn remove_tree(&self, path: &Path) -> Result<()> {
+        fs::remove_dir_all(path).map_err(|e| failed("remove", path, &e))
     }
     /// \[DESIGN\] `File::try_lock`, which is `flock` on Unix and
     /// `LockFileEx` on Windows. The lock is given up as it is dropped

@@ -171,6 +171,12 @@ impl FileSystem for AfterCrash {
     fn exists(&self, path: &Path) -> Result<bool> {
         OsFileSystem.exists(path)
     }
+    fn rename(&self, from: &Path, to: &Path) -> Result<()> {
+        OsFileSystem.rename(from, to)
+    }
+    fn remove_tree(&self, path: &Path) -> Result<()> {
+        OsFileSystem.remove_tree(path)
+    }
     fn create_dir_all(&self, path: &Path) -> Result<()> {
         OsFileSystem.create_dir_all(path)
     }

@@ -115,6 +115,30 @@ impl FileSystem for VolatileFileSystem {
         self.live().read_dir(path)
     }
 
+    /// Renamed live and in what the syncs captured at once, so a crash
+    /// after it keeps the tree at its new path.
+    fn rename(&self, from: &Path, to: &Path) -> Result<()> {
+        self.live().rename(from, to)?;
+        let moved = |path: PathBuf| {
+            let rest = path.strip_prefix(from).ok().map(Path::to_path_buf);
+            rest.map_or(path, |rest| if rest.as_os_str().is_empty() { to.to_path_buf() } else { to.join(rest) })
+        };
+        let mut durable = self.durable();
+        durable.files = std::mem::take(&mut durable.files).into_iter().map(|(path, bytes)| (moved(path), bytes)).collect();
+        durable.dirs = std::mem::take(&mut durable.dirs).into_iter().map(moved).collect();
+        Ok(())
+    }
+
+    /// Removed live and in what the syncs captured at once, as `rename`
+    /// is.
+    fn remove_tree(&self, path: &Path) -> Result<()> {
+        self.live().remove_tree(path)?;
+        let mut durable = self.durable();
+        durable.files.retain(|kept, _| !kept.starts_with(path));
+        durable.dirs.retain(|kept| !kept.starts_with(path));
+        Ok(())
+    }
+
     /// The directory's entries captured. Files removed are gone, and files
     /// made exist, empty unless their bytes were synced.
     fn sync_dir(&self, path: &Path) -> Result<()> {

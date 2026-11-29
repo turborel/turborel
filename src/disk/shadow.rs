@@ -247,6 +247,18 @@ fn refuse_side(path: &Path) -> Result<()> {
     }
 }
 
+/// Refuses a change to the tree `tree` while `files` keeps a file in it,
+/// whose writes and side files a commit still reaches by its path.
+fn refuse_kept(files: &HashMap<PathBuf, Arc<Shadow>>, tree: &Path) -> Result<()> {
+    match files.keys().find(|kept| kept.starts_with(tree)) {
+        Some(kept) => Err(SqlError::new(
+            Code::Api,
+            format!("[DESIGN] RULES.md D30: {} holds the shadowed file {}, so it is not moved or removed", tree.display(), kept.display()),
+        )),
+        None => Ok(()),
+    }
+}
+
 impl FileSystem for ShadowFileSystem {
     fn open(&self, path: &Path, mode: OpenMode) -> Result<Box<dyn DiskFile>> {
         refuse_side(path)?;
@@ -303,6 +315,19 @@ impl FileSystem for ShadowFileSystem {
     }
     fn sync_dir(&self, path: &Path) -> Result<()> {
         self.inner.sync_dir(path)
+    }
+    /// Refused while either tree holds a file it keeps, as a commit still
+    /// writes it at its path. Otherwise it is the inner file system's.
+    fn rename(&self, from: &Path, to: &Path) -> Result<()> {
+        let files = lock_builtin(&self.files);
+        refuse_kept(&files, from)?;
+        refuse_kept(&files, to)?;
+        self.inner.rename(from, to)
+    }
+    /// Refused while the tree holds a file it keeps, as `rename` is.
+    fn remove_tree(&self, path: &Path) -> Result<()> {
+        refuse_kept(&lock_builtin(&self.files), path)?;
+        self.inner.remove_tree(path)
     }
 }
 

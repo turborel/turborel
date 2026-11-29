@@ -531,6 +531,17 @@ impl FileSystem for FileManager {
     fn exists(&self, path: &Path) -> Result<bool> {
         self.inner.exists(path)
     }
+    /// Fenced as a removal is, at both paths.
+    fn rename(&self, from: &Path, to: &Path) -> Result<()> {
+        self.registry.fenced(from)?;
+        self.registry.fenced(to)?;
+        self.inner.rename(from, to)
+    }
+    /// Fenced as a removal is.
+    fn remove_tree(&self, path: &Path) -> Result<()> {
+        self.registry.fenced(path)?;
+        self.inner.remove_tree(path)
+    }
     fn create_dir_all(&self, path: &Path) -> Result<()> {
         self.inner.create_dir_all(path)
     }

@@ -468,3 +468,25 @@ fn held_granules_close_the_side_file_in_runs() {
     drop(ShadowFileSystem::new(Arc::clone(&crashed), hash()).open(Path::new(PATH), OpenMode::ReadWrite).unwrap());
     assert_eq!(content(&*crashed), expected, "copied from the side file after a crash");
 }
+
+/// Verifies: [DESIGN] RULES.md D30, D162. A tree holding a file the
+/// shadowing file system keeps is neither renamed nor removed (SQLCODE
+/// -910), as a commit still writes that file at its path. A tree of none
+/// is renamed and removed in the file system it wraps. This is a
+/// regression test. Both once went to the operating system's file system,
+/// whatever was wrapped.
+#[test]
+fn a_tree_of_kept_files_is_not_moved_and_another_is_moved_within() {
+    let disk = disk();
+    let shadows = ShadowFileSystem::new(Arc::clone(&disk), hash());
+    drop(shadows.open(Path::new(PATH), OpenMode::CreateNew).unwrap());
+    assert_eq!(shadows.rename(Path::new("/d"), Path::new("/e")).unwrap_err().code, Code::Api);
+    assert_eq!(shadows.rename(Path::new("/x"), Path::new("/d")).unwrap_err().code, Code::Api, "into a tree it keeps");
+    assert_eq!(shadows.remove_tree(Path::new("/d")).unwrap_err().code, Code::Api);
+    disk.create_dir_all(Path::new("/s")).unwrap();
+    drop(disk.open(Path::new("/s/g"), OpenMode::CreateNew).unwrap());
+    shadows.rename(Path::new("/s"), Path::new("/t")).unwrap();
+    assert!(disk.exists(Path::new("/t/g")).unwrap() && !disk.exists(Path::new("/s/g")).unwrap(), "renamed on the disk it wraps");
+    shadows.remove_tree(Path::new("/t")).unwrap();
+    assert!(!disk.exists(Path::new("/t/g")).unwrap(), "removed from it");
+}
