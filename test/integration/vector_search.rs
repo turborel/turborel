@@ -1,4 +1,4 @@
-//! Approximate nearest-neighbour search (RULES.md D94): FETCH APPROX
+//! Approximate nearest-neighbour search (RULES.md D94). FETCH APPROX
 //! and FETCH EXACT, the planner's choice of an approximate index, the
 //! executor's re-rank, widening and fallback, filter strategies, hints and
 //! settings, through a fake approximate index method (`fixture.rs`), apart
@@ -21,8 +21,8 @@ fn nearest(fetch: &str, filter: &str) -> String {
     format!("SELECT ID FROM T {filter} ORDER BY TEST_DIST(X, 500.4E0) FETCH {fetch} FIRST 10 ROWS ONLY")
 }
 
-/// Verifies: [EXTENSION] vector_standard §9 R9.2: FETCH APPROX of a table
-/// with no index is a request, not a guarantee: the query runs exact and
+/// Verifies: [EXTENSION] vector_standard §9 R9.2. FETCH APPROX of a table
+/// with no index is a request, not a guarantee. The query runs exact and
 /// gives exactly FETCH EXACT's rows, with no nearest read planned.
 #[test]
 fn approx_without_an_index_is_exact_r9_2() {
@@ -35,7 +35,7 @@ fn approx_without_an_index_is_exact_r9_2() {
     assert!(!plan(&s, &nearest("APPROX", "")).contains("NearestScan"));
 }
 
-/// Verifies: [EXTENSION] vector_standard §13 R13.1, R13.5, §9.1: an
+/// Verifies: [EXTENSION] vector_standard §13 R13.1, R13.5, §9.1. An
 /// approximate index is read for FETCH APPROX of a distance of its own
 /// metric, EXPLAIN naming the metric, the filter strategy and the search's
 /// parameters; never for FETCH EXACT, nor of neither while
@@ -57,7 +57,7 @@ fn approx_reads_the_index_and_exact_ignores_it_r13_1() {
     assert_eq!(log.asked(), []);
 }
 
-/// Verifies: [EXTENSION] vector_standard §13 R13.1, §2 L3: a distance of
+/// Verifies: [EXTENSION] vector_standard §13 R13.1, §2 L3. A distance of
 /// another metric reads no approximate index, so runs exact (EXPLAIN
 /// shows no nearest read); EUCLIDEAN and EUCLIDEAN_SQUARED serve each
 /// other, any other name not.
@@ -75,7 +75,7 @@ fn a_metric_not_the_index_s_runs_exact_r13_1() {
     assert!(!turborel::index::same_metric("EUCLIDEAN", "COSINE"));
 }
 
-/// Verifies: [EXTENSION] vector_standard §9.2, R9.4: WITH TARGET ACCURACY
+/// Verifies: [EXTENSION] vector_standard §9.2, R9.4. WITH TARGET ACCURACY
 /// and its PARAMETERS reach the index, EFSEARCH and SEARCH_LIST as the
 /// search list; the session's VECTOR.SEARCH_LIST and VECTOR.BEAM_WIDTH
 /// hold when the query names none; VECTOR.APPROX_DEFAULT ON makes a FETCH
@@ -107,7 +107,7 @@ fn accuracy_parameters_and_settings_reach_the_index_r9_4() {
     assert_eq!(rows(&s, unstated).unwrap(), ["5", "4", "6"]);
 }
 
-/// Verifies: [EXTENSION] vector_standard §9 R9.3, R9.2: a search whose
+/// Verifies: [EXTENSION] vector_standard §9 R9.3, R9.2. A search whose
 /// candidates meet the condition too seldom is asked again twice as wide,
 /// four times; then the table is read exactly, giving the rows asked. An
 /// index that declines is read past at once. VECTOR.APPROX_FALLBACK OFF
@@ -124,7 +124,7 @@ fn a_short_search_widens_then_falls_back_r9_3() {
     s.run("SET VECTOR.APPROX_FALLBACK = 'OFF'").unwrap();
     assert_eq!(rows(&s, q).unwrap_err(), Code::Unsupported);
     log.asked();
-    // Wide enough at the second search: no fallback needed.
+    // Wide enough at the second search, so no fallback is needed.
     let near = "SELECT ID FROM T WHERE ID <> 500 AND ID <> 501 ORDER BY TEST_DIST(X, 500.0E0) \
                 FETCH APPROX FIRST 4 ROWS ONLY HINT (VECTOR_POSTFILTER)";
     assert_eq!(rows(&s, near).unwrap(), ["499", "498", "502", "497"]);
@@ -136,7 +136,7 @@ fn a_short_search_widens_then_falls_back_r9_3() {
     assert_eq!(log.asked().len(), 2, "a declining index is asked once a search");
 }
 
-/// Verifies: [EXTENSION] vector_standard §13 R13.2, §19: a condition
+/// Verifies: [EXTENSION] vector_standard §13 R13.2, §19. A condition
 /// keeping 0.1%, 10% or 90% of the rows still gives the k rows asked,
 /// FETCH EXACT's, whichever strategy reads them; each hint names its
 /// strategy, the in-filter asking the condition of candidates as the index
@@ -165,7 +165,7 @@ fn filters_of_any_selectivity_give_k_rows_r13_2() {
     assert!(matches!(log.asked().first().map(|a| a.filter), Some(FilterHint::PostFilter(_))));
 }
 
-/// Verifies: [EXTENSION] vector_standard R13.4: NO_VECTOR_INDEX(T) keeps
+/// Verifies: [EXTENSION] vector_standard R13.4. NO_VECTOR_INDEX(T) keeps
 /// the table from its approximate index; VECTOR_INDEX(T T_X) names it;
 /// VECTOR_WAIT_FRESH changes nothing, every index being changed as its
 /// table is; a hint naming another table is no error.
@@ -179,7 +179,7 @@ fn hints_choose_or_bar_the_index_r13_4() {
     assert_eq!(rows(&s, &format!("{q} HINT (NO_VECTOR_INDEX(T))")).unwrap(), ["5", "4", "6"]);
 }
 
-/// Verifies: [EXTENSION] vector_standard R9.5: rows of equal distance are
+/// Verifies: [EXTENSION] vector_standard R9.5. Rows of equal distance are
 /// ordered by row, the first inserted first, and the rows kept at the
 /// boundary are the first by row.
 #[test]
@@ -196,7 +196,7 @@ fn ties_are_broken_by_row_r9_5() {
     assert_eq!(rows(&s, q).unwrap(), ["0", "9", "3", "7"]);
 }
 
-/// Verifies: [EXTENSION] vector_standard §9.2: FETCH APPROX is of a count
+/// Verifies: [EXTENSION] vector_standard §9.2. FETCH APPROX is of a count
 /// of rows ONLY, so WITH TIES and PERCENT are refused (SQLCODE -103); a
 /// target accuracy is of APPROX alone, from 1 to 100 (-103); a search
 /// parameter is at least 1 (-103); and an unknown one is a syntax error.
@@ -222,7 +222,7 @@ fn approx_refuses_ties_percent_and_stray_accuracy() {
     assert_eq!(rows(&s, &format!("{order} FETCH EXACT FIRST 3 ROWS WITH TIES")).unwrap(), ["5", "4", "6"]);
 }
 
-/// Verifies: [EXTENSION] vector_standard §9.4 R9.1: a range search, a
+/// Verifies: [EXTENSION] vector_standard §9.4 R9.1. A range search, a
 /// condition that the distance is below a bound, tells the index the
 /// radius, and gives the rows within it, nearest first.
 #[test]
@@ -235,7 +235,7 @@ fn a_range_search_tells_the_index_its_radius_r9_1() {
     assert_eq!(log.asked().first().and_then(|a| a.radius), Some(2.5), "{}", plan(&s, q));
 }
 
-/// Verifies: [EXTENSION] vector_standard §9.5: a batch search, a query
+/// Verifies: [EXTENSION] vector_standard §9.5. A batch search, a query
 /// vector of each row of a driving table, here in a subquery with FETCH
 /// APPROX inside, reads the index for each of its rows.
 #[test]
@@ -250,7 +250,7 @@ fn a_batch_search_reads_the_index_for_each_row_9_5() {
     assert_eq!(log.asked().len(), 2);
 }
 
-/// Verifies: [EXTENSION] vector_standard R10.6, R9.3: rows of a null
+/// Verifies: [EXTENSION] vector_standard R10.6, R9.3. Rows of a null
 /// distance are never an approximate search's; asked for more rows than
 /// have one, the search falls back, giving the nulls last.
 #[test]

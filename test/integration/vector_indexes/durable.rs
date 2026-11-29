@@ -1,4 +1,4 @@
-//! The vector index methods' files: recovery after a crash, reopening an
+//! The vector index methods' files. They cover recovery after a crash, reopening an
 //! index by its locator, a locator of an unknown version, an encrypted
 //! table's index (RULES.md D48) and a temporary table's.
 
@@ -15,8 +15,8 @@ fn first(s: &turborel::db::Session) -> Vec<String> {
     rows(s, &nearest_sql("L2_DISTANCE", 0, ("APPROX", ""))).unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D95, D96, D97, D98: a database
-/// of files recovers each method's index: committed changes after its
+/// Verifies: [DESIGN] RULES.md D25, D95, D96, D97, D98. A database
+/// of files recovers each method's index. Committed changes after its
 /// checkpoint are kept and an open one's undone, mended by the log; then
 /// reopened again by its locator, it answers as before, its recall kept.
 #[test]
@@ -56,7 +56,7 @@ fn each_index_recovers_and_reopens_d25() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D95: a locator of
+/// Verifies: [DESIGN] RULES.md D95. A locator of
 /// another version, or of a column of other dimensions, is refused as
 /// corrupt (SQLCODE -916), never read as this version's.
 #[test]
@@ -80,7 +80,7 @@ fn a_locator_of_an_unknown_version_is_corrupt() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D48: a vector index keeps its table's
+/// Verifies: [EXTENSION] RULES.md D48. A vector index keeps its table's
 /// vectors in the clear, so of an encrypted table it is refused (SQLCODE
 /// -103) where the database's files are not encrypted.
 #[test]
@@ -98,7 +98,7 @@ fn an_encrypted_tables_vectors_are_not_indexed_in_the_clear_d48() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D94: a temporary table's vector
+/// Verifies: [EXTENSION] RULES.md D94. A temporary table's vector
 /// index holds each session's own rows, and answers each alone.
 #[test]
 fn a_temporary_tables_index_is_each_sessions_own() {

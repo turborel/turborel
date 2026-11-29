@@ -1,4 +1,4 @@
-//! Older row versions kept in memory (RULES.md D31, D745, D746): in a
+//! Older row versions kept in memory (RULES.md D31, D745, D746). In a
 //! database kept in files, readers of long snapshots and readers taking a
 //! new one at each statement read the versions they see while writers on
 //! many threads commit over them, whether the undo store's batches are
@@ -48,7 +48,7 @@ fn database(dir: &std::path::Path, budget: usize, make: bool) -> (Database, Open
     (db, opened)
 }
 
-/// The rounds `s` sees in each writer's share of `T`: the least and
+/// The rounds `s` sees in each writer's share of `T`, the least and
 /// greatest `R` of each, which one snapshot sees equal.
 fn rounds(s: &Session) -> Vec<String> {
     let per = PER;
@@ -97,7 +97,7 @@ fn write_rounds(db: &Database, base: usize) {
     }
 }
 
-/// Verifies: [X3.135-1986 §4.16]; [DESIGN] RULES.md D29, D745, D746: a
+/// Verifies: [X3.135-1986 §4.16]; [DESIGN] RULES.md D29, D745, D746. A
 /// reader whose snapshot began before writers on four threads committed
 /// sixteen rounds over every row sees the rows as they were, through
 /// versions the undo store kept in memory and versions past the share of
@@ -123,8 +123,8 @@ fn long_snapshots_read_old_versions_in_memory_and_from_the_log() {
     assert_eq!(rounds(&long), at_round(ROUNDS), "the last round");
 }
 
-/// Verifies: [X3.135-1986 §4.16, §8.2 GR3]; [DESIGN] RULES.md D25, D746:
-/// a database that crashes while the undo store holds batches in memory,
+/// Verifies: [X3.135-1986 §4.16, §8.2 GR3]; [DESIGN] RULES.md D25, D746.
+/// A database that crashes while the undo store holds batches in memory,
 /// a long snapshot open and a writer's change uncommitted, recovers with
 /// every committed round and without the uncommitted change; the store
 /// begins again with nothing kept, and new snapshots read old versions
@@ -141,7 +141,7 @@ fn a_crash_with_batches_kept_recovers_what_was_committed() {
     let open = db.session("A");
     open.run("UPDATE T SET R = -1 WHERE K < 10").unwrap();
     assert!(kept_bytes(&db) > 0, "batches kept as it crashes");
-    // Still open at the crash: their sessions kept, as the files are
+    // Still open at the crash, their sessions kept, as the files are
     // reopened.
     drop(db);
     let (db, opened) = database(&dir, 64 << 20, false);

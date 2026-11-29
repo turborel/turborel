@@ -1,4 +1,4 @@
-//! Character strings of variable length [ISO/IEC 9075:1992 §6.1]:
+//! Character strings of variable length [ISO/IEC 9075:1992 §6.1].
 //! CHARACTER VARYING, CHAR VARYING and VARCHAR, kept as assigned, compared
 //! padded with spaces, and the types the string operations give.
 
@@ -7,7 +7,7 @@ use turborel::error::Code;
 
 use crate::common::{Scratch, exec, os, rows, sorted};
 
-/// Schema A: table T of a VARCHAR(5) V and a CHARACTER(5) C.
+/// Schema A holds table T of a VARCHAR(5) V and a CHARACTER(5) C.
 fn varying() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (V VARCHAR(5), C CHARACTER(5))").unwrap();
@@ -55,7 +55,7 @@ fn varying_values_are_kept_as_assigned_9_2() {
     assert_eq!(rows(&a, "SELECT COUNT(*) FROM T WHERE V = C").unwrap(), ["1"], "with CHARACTER, padded");
     a.run("INSERT INTO T VALUES ('a\t', 't'), ('a', 'a'), ('a!', '!')").unwrap();
     let ordered = rows(&a, "SELECT V, C FROM T WHERE V LIKE 'a_' OR V = 'a' ORDER BY V").unwrap();
-    // 'ab  ' is not LIKE 'a_': LIKE pads nothing.
+    // 'ab  ' is not LIKE 'a_', as LIKE pads nothing.
     assert_eq!(ordered, ["a\t,t    ", "a,a    ", "a!,!    ", "ab,ab   "], "a tab first, as 'a' padded holds a space there");
     a.commit().unwrap();
 }
@@ -102,8 +102,8 @@ fn types_of_varying_string_operations_6_10() {
     a.commit().unwrap();
 }
 
-/// Verifies: [EXTENSION] RULES.md D25: varying strings, their trailing
-/// spaces, and an index on them are kept: after a crash and after a clean
+/// Verifies: [EXTENSION] RULES.md D25. Varying strings, their trailing
+/// spaces, and an index on them are kept, after a crash and after a clean
 /// close.
 #[test]
 fn varying_strings_are_kept() {
@@ -186,7 +186,7 @@ fn national_character_strings_6_1() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.1 SR6, SR7, §6.13 GR11,
 /// GR13] a varying string type written without a maximum length, as with
-/// Feature T081, is of the longest: CAST to VARCHAR keeps a number's whole
+/// Feature T081, is of the longest. CAST to VARCHAR keeps a number's whole
 /// text, to VARBINARY a binary string's octets; a domain may be of one; a
 /// column of one keeps a value of 32,767 characters and refuses one
 /// longer (SQLSTATE 22001) unless what is past it is spaces.

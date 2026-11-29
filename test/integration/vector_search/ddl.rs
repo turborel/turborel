@@ -35,10 +35,10 @@ fn described(db: &Database, name: &str) -> String {
     format!("{};{}", method.join(""), options.join(";"))
 }
 
-/// Verifies: [EXTENSION] vector_standard §10.2: each ORGANIZATION names
+/// Verifies: [EXTENSION] vector_standard §10.2. Each ORGANIZATION names
 /// its method, INMEMORY NEIGHBOR GRAPH hnsw, NEIGHBOR PARTITIONS ivf,
 /// DISK NEIGHBOR GRAPH diskann, INVERTED inverted, diskann of none; each
-/// clause an option of the method's group: DISTANCE its METRIC, TARGET
+/// clause an option of the method's group. DISTANCE is its METRIC, TARGET
 /// ACCURACY its TARGET_ACCURACY, PARAMETERS each its own, its HNSW
 /// and IVF names as the methods name them, QUANTIZATION and PQ(m) its
 /// QUANTIZER and PQ_BYTES, RERANK its RERANK; LOCAL, GLOBAL, ONLINE and
@@ -76,7 +76,7 @@ fn clause_forms_desugar_to_a_method_and_options_10_2() {
     }
 }
 
-/// Verifies: [EXTENSION] vector_standard §10.3: the WITH form
+/// Verifies: [EXTENSION] vector_standard §10.3. The WITH form
 /// names the method by TYPE, its METRIC, TARGET_ACCURACY and QUANTIZATION
 /// the method's options; MAXDOP and ONLINE nothing; and an option with a
 /// period is the method's as written. CREATE INDEX ... USING names a
@@ -97,7 +97,7 @@ fn with_form_and_using_desugar_10_3() {
     assert_eq!(described(&db, "J5"), "hnsw;HNSW.M=8");
 }
 
-/// Verifies: [EXTENSION] vector_standard §10.2: an index is of one type,
+/// Verifies: [EXTENSION] vector_standard §10.2. An index is of one type,
 /// so an ORGANIZATION and a TYPE apart are refused (SQLCODE -103), as are
 /// an unknown type, PQ of other than 8 bits, and an option the method does
 /// not declare.
@@ -117,7 +117,7 @@ fn conflicting_or_unknown_types_are_refused_10_2() {
     assert_eq!(s.run("CREATE VECTOR INDEX K ON T (X) ORGANIZATION FLAT").unwrap_err().code, Code::Syntax);
 }
 
-/// Verifies: [EXTENSION] vector_standard §10.6: ALTER INDEX REBUILD builds
+/// Verifies: [EXTENSION] vector_standard §10.6. ALTER INDEX REBUILD builds
 /// the index again, of the parameters given, named as CREATE VECTOR INDEX
 /// names them; MERGE DELTA runs its maintenance now; LOAD and UNLOAD tell
 /// it to take its structure into memory or let it go. Each is the table

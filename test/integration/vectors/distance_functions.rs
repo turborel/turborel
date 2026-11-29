@@ -11,7 +11,7 @@ const WEIGHTED: &str = "CREATE VECTOR DISTANCE FUNCTION A.WEIGHTED (X VECTOR, Y 
                         PROPERTIES (SYMMETRIC, NON_NEGATIVE) VALID FORMATS (FLOAT32) LANGUAGE SQL \
                         AS 'VECTOR_NORM(VECTOR_SUBTRACT(X, Y), ''NORM1'') * 2'";
 
-/// Verifies: [EXTENSION] vector_standard §8, §6.1 R6.2: a distance
+/// Verifies: [EXTENSION] vector_standard §8, §6.1 R6.2. A distance
 /// function of SQL is named by VECTOR_DISTANCE, qualified or not, as a key
 /// word or a string, in both argument orders; is listed by
 /// VECTOR_DISTANCE_FUNCTIONS; and is dropped by DROP VECTOR DISTANCE
@@ -40,10 +40,11 @@ fn sql_distance_functions_are_defined_used_and_dropped() {
     assert_eq!(error(&a, "SELECT VECTOR_DISTANCE(V, W, WEIGHTED) FROM T").0, -301);
 }
 
-/// Verifies: [EXTENSION] vector_standard §8: a distance function of other
+/// Verifies: [EXTENSION] vector_standard §8. A distance function of other
 /// than two VECTOR parameters, a property or format written twice or
 /// unknown is SQLCODE -103; of LANGUAGE PYTHON -900; a body of a query,
-/// or a name a built-in metric's, -103; and one of no EXECUTE privilege on it is -104 (R8.5).
+/// or a name a built-in metric's, -103; and one of no EXECUTE
+/// privilege on it is -104 (R8.5).
 #[test]
 fn distance_function_definitions_are_checked() {
     let (db, a) = table("V VECTOR(2)");
@@ -70,7 +71,7 @@ fn distance_function_definitions_are_checked() {
     assert!(near(number(&b, "SELECT VECTOR_DISTANCE(V, V, A.WEIGHTED) FROM U"), 0.0));
 }
 
-/// A metric a program registers: the largest element-wise gap, or a
+/// A metric a program registers, the largest element-wise gap, or a
 /// negative one if `lies`, though it declares itself never negative.
 struct Chebyshev {
     lies: bool,
@@ -92,7 +93,7 @@ impl VectorMetric for Chebyshev {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md R-SAFE-3, vector_standard §6.1 R6.2: a
+/// Verifies: [EXTENSION] RULES.md R-SAFE-3, vector_standard §6.1 R6.2. A
 /// metric registered is named by VECTOR_DISTANCE; one that breaks its
 /// contract, a negative distance of a metric declared never negative, is
 /// SQLCODE -910; a name registered twice, or one built in, is refused.
@@ -108,7 +109,7 @@ fn registered_metrics_are_named_and_checked() {
 }
 
 /// Verifies: [EXTENSION] vector_standard §8, [ISO/IEC 9075-2:2023 §4.35.2,
-/// §11.62 SR4]: a view whose query names a distance function of SQL
+/// §11.62 SR4]. A view whose query names a distance function of SQL
 /// depends on it, so DROP VECTOR DISTANCE FUNCTION RESTRICT is refused
 /// with SQLCODE -103 while the view is, and CASCADE drops the view too,
 /// so a query of it is -103, of no table [X3.135-1986 §5.4 SR5].

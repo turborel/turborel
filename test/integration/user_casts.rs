@@ -1,6 +1,6 @@
 //! User-defined casts, transform groups and the routines a schema defines
 //! for its types [ISO/IEC 9075-2:2023 §4.13, §6.4, §6.13 SR12, AR2b, GR3,
-//! §9.1, §9.2 SR3, GR2, §11.1, §11.62 SR4] (Features S211, S241): CAST
+//! §9.1, §9.2 SR3, GR2, §11.1, §11.62 SR4] (Features S211, S241). CAST
 //! by a cast function, a value assigned by one AS ASSIGNMENT where its
 //! type is not assignable, CURRENT_TRANSFORM_GROUP_FOR_TYPE of a type or
 //! its supertype, and DROP FUNCTION of a cast, ordering or transform
@@ -13,7 +13,7 @@ use turborel::value::{DataType, Spelled, Value};
 
 use crate::common::rows;
 
-/// Schema A, made by one CREATE SCHEMA: P of X, with the method M; Q
+/// Schema A, made by one CREATE SCHEMA, holds P of X, with the method M; Q
 /// under P; an ordering of P by SORD, a cast of P to CHARACTER(5) by
 /// SCAST, a cast of P to INTEGER by PTOI AS ASSIGNMENT, of ten times X;
 /// TP of one P of X 2, TI of an integer.
@@ -104,7 +104,7 @@ fn a_user_defined_cast_invokes_its_function_6_13() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §4.13, §9.2 SR3, GR2] A value whose
 /// type is not assignable to its site is stored by the cast AS ASSIGNMENT
-/// to the site's type: by INSERT of VALUES and of a query, UPDATE, MERGE, a
+/// to the site's type, by INSERT of VALUES and of a query, UPDATE, MERGE, a
 /// function's result, and a procedure's SET, FETCH and SELECT INTO; an
 /// argument is not, and a cast not AS ASSIGNMENT stores nothing.
 #[test]

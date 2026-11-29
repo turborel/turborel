@@ -4,8 +4,8 @@ use turborel::db::{Database, OpenOptions};
 
 use crate::common::{Scratch, after_crash, rows};
 
-/// Verifies: [EXTENSION] vector_standard §4.3 R4.6, RULES.md D25, D53:
-/// vectors of each format and layout, fixed and flexible columns, and a
+/// Verifies: [EXTENSION] vector_standard §4.3 R4.6, RULES.md D25, D53.
+/// Vectors of each format and layout, fixed and flexible columns, and a
 /// distance function of SQL survive a checkpoint and log recovery; an
 /// uncommitted change does not.
 #[test]

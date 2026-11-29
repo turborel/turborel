@@ -1,4 +1,4 @@
-//! ALTER INDEX of a hybrid index that embeds its text: a MODEL, CHUNKER
+//! ALTER INDEX of a hybrid index that embeds its text. A MODEL, CHUNKER
 //! or MODE set makes its chunks again, as REBUILD PARAMETERS would;
 //! what could not be made is refused before anything changes.
 
@@ -20,7 +20,7 @@ const CHUNKS: &str = "SELECT CAST(DOC_ID AS VARCHAR(9)) || ':' || CHUNK_TEXT FRO
 /// The search of 'refund' alone, by the index's model.
 const SEARCH: &str = "SELECT DOC_ID FROM HYBRID_SEARCH(INDEX = DOCS_H, QUERY_TEXT = 'refund', TOP_N = 1) AS H";
 
-/// Verifies: [EXTENSION] vector_standard §10.6, §11.1, §12.3: ALTER INDEX
+/// Verifies: [EXTENSION] vector_standard §10.6, §11.1, §12.3. ALTER INDEX
 /// SET of HYBRID.CHUNKER cuts the text again, of HYBRID.MODEL embeds it
 /// again by the model named, of HYBRID.MODE keeps it after commit, each
 /// leaving the index READY and searched by its new model; REBUILD builds

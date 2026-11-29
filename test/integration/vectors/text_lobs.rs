@@ -2,7 +2,7 @@
 
 use super::{got, table};
 
-/// Verifies: [EXTENSION] vector_standard §5.2 R5.1: a CHARACTER LARGE
+/// Verifies: [EXTENSION] vector_standard §5.2 R5.1. A CHARACTER LARGE
 /// OBJECT holding a vector's text is read as a VECTOR by CAST and by
 /// assignment to a VECTOR column, as a character string is.
 #[test]

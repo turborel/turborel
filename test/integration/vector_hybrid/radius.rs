@@ -1,4 +1,4 @@
-//! A range search (the vector design document §9.4, R9.1): a WHERE
+//! A range search (the vector design document §9.4, R9.1). A WHERE
 //! condition bounding the distance ORDER BY measures, by `<` or `<=`,
 //! planned onto the approximate index, of a dense column and of a sparse
 //! one, giving the exact search's rows.
@@ -12,7 +12,7 @@ fn within(fetch: &str, op: &str, bound: &str) -> String {
     format!("SELECT ID FROM DOCS WHERE {distance} {op} {bound} ORDER BY {distance} FETCH {fetch} FIRST 2 ROWS ONLY")
 }
 
-/// Verifies: [EXTENSION] vector_standard §9.4, R9.1, R13.1: a distance
+/// Verifies: [EXTENSION] vector_standard §9.4, R9.1, R13.1. A distance
 /// bounded by `<` or `<=` in WHERE, the bound on either side, is a range
 /// search the approximate index of the metric serves, here the vector
 /// part of a hybrid index; its rows are the exact search's, and none past

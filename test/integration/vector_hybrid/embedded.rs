@@ -1,5 +1,5 @@
 //! A hybrid index that embeds its text itself, by a MODEL and a CHUNKER
-//! (the vector design document §11.1, §12): its chunks, their embeddings
+//! (the vector design document §11.1, §12). Its chunks, their embeddings
 //! and the index kept as the text changes, HYBRID_SEARCH giving each
 //! document once, at its best chunk; DROP INDEX taking all with it.
 
@@ -9,7 +9,7 @@ use turborel::value::Value;
 
 use super::fixture::{read, register};
 
-/// The model's statement: words hashed into 16 dimensions.
+/// The model's statement, of words hashed into 16 dimensions.
 const MODEL: &str = "CREATE EMBEDDING MODEL WORDS WITH (TYPE = 'HASH_DENSE', DIMENSIONS = 16, NGRAMS = 1)";
 
 /// Schema S's table DOCS (ID INTEGER PRIMARY KEY, BODY VARCHAR(400)) of
@@ -41,7 +41,7 @@ fn searched(s: &Session, index: &str, words: &str) -> Vec<String> {
     )
 }
 
-/// Verifies: [EXTENSION] vector_standard §11.1, §12.3, §12.5, R11.2: a
+/// Verifies: [EXTENSION] vector_standard §11.1, §12.3, §12.5, R11.2. A
 /// hybrid index of one text column and a MODEL stores the text's chunks,
 /// cut as CHUNKER says, their embeddings by the model, and an index of
 /// both; HYBRID_SEARCH gives each document by its key once, with its best
@@ -89,7 +89,7 @@ fn a_model_and_a_chunker_embed_the_text_11_1() {
     s.commit().unwrap();
 }
 
-/// Verifies: [EXTENSION] vector_standard §11.1, R12.6: MODE ASYNC leaves
+/// Verifies: [EXTENSION] vector_standard §11.1, R12.6. MODE ASYNC leaves
 /// a chunk's embedding to the queue after commit, so a chunk is found by
 /// its words at once and by its embedding once the queue has run; an
 /// index of a MODEL names its text column alone, of a table keyed by one
@@ -139,7 +139,7 @@ fn prepared(s: &Session, sql: &str, values: &[Value]) -> Vec<String> {
 }
 
 /// Verifies: [EXTENSION] vector_standard §11.2, §12.2, [ISO/IEC 9075:1992
-/// §17.6]: of an index of a MODEL, HYBRID_SEARCH of QUERY_TEXT alone
+/// §17.6]. Of an index of a MODEL, HYBRID_SEARCH of QUERY_TEXT alone
 /// embeds it by that model, as a query, and searches both lists, as
 /// QUERY_VECTOR of that embedding does; a QUERY_TEXT of a dynamic
 /// parameter, read twice so, is one parameter, numbered among the
@@ -172,7 +172,7 @@ fn query_text_alone_is_embedded_by_the_model_11_2() {
 }
 
 /// Verifies: [EXTENSION] vector_standard §11.1 ("a full-text index on
-/// body"), §11.2, R11.2: of an index of a MODEL, CONTAINS and RANK of the
+/// body"), §11.2, R11.2. Of an index of a MODEL, CONTAINS and RANK of the
 /// table's text read the index, a document a row, not a chunk; a document
 /// found by the text list alone is given its chunk ranked highest.
 #[test]
