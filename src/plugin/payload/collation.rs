@@ -1,6 +1,6 @@
 //! \[DESIGN\] The payload of a collation's one call, KEYS (RULES.md
-//! D221): many strings in, a sort key each out, bytes the database
-//! compares itself, so no comparison is a call.
+//! D221). Many strings go in, and a sort key for each comes out. The
+//! database compares the keys' bytes itself, so no comparison is a call.
 //!
 //! ```text
 //! KEYS  pad u8 (0 PAD SPACE, 1 NO PAD) | count u32 | str...   -> count u32 | bytes...
@@ -36,7 +36,7 @@ pub fn keys(r: &mut Reader<'_>) -> Result<(Pad, Vec<String>)> {
     Ok((pad, strings(r)?))
 }
 
-/// KEYS's answer: a key each.
+/// KEYS's answer, a key for each string.
 pub fn put_answered(out: &mut Vec<u8>, keys: &[Vec<u8>]) {
     out.put_u32(count(keys.len()));
     for k in keys {

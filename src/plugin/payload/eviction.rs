@@ -1,5 +1,6 @@
-//! \[DESIGN\] What a BUFFER EVICTION's calls carry (RULES.md D283, D284):
-//! the pool's report, and the policy pushed in answer.
+//! \[DESIGN\] What a BUFFER EVICTION's calls carry (RULES.md D283, D284).
+//! The pool sends its report, and the program answers with the policy it
+//! pushes.
 //!
 //! ```text
 //! kind                 op          CALL payload                               RESULT payload
@@ -16,7 +17,7 @@ use crate::error::Result;
 
 use super::super::errors::violation;
 
-/// Operation 1 of a buffer eviction: the report, answered by a policy.
+/// Operation 1 of a buffer eviction, the report answered by a policy.
 pub const EVICTION_ADVISE: u8 = 1;
 
 /// A count, as protocol 1 writes it.
@@ -57,7 +58,7 @@ pub fn report(r: &mut Reader<'_>) -> Result<Report> {
     Ok(Report { interval, frames, evicted, sampled })
 }
 
-/// Writes the answer of an advise: `policy`, or none for no change.
+/// Writes the answer of an advise, `policy` or none for no change.
 pub fn put_answer(out: &mut Vec<u8>, policy: Option<&Policy>) {
     out.put_u8(u8::from(policy.is_some()));
     let Some(p) = policy else { return };
@@ -74,12 +75,12 @@ pub fn put_answer(out: &mut Vec<u8>, policy: Option<&Policy>) {
     }
 }
 
-/// Reads the answer of an advise: the policy pushed, none for no change.
+/// Reads the answer of an advise, the policy pushed or none for no change.
 ///
 /// # Errors
 ///
 /// SQLSTATE 38T03 if its HISTORY is neither 1 nor 2, it has more than
-/// `RANGES` ranges, or a range ends before it begins; `Reader`'s if `r`
+/// `RANGES` ranges, or a range ends before it begins. `Reader`'s if `r`
 /// holds no answer.
 pub fn answer(r: &mut Reader<'_>) -> Result<Option<Policy>> {
     if r.u8()? == 0 {

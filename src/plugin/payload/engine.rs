@@ -1,6 +1,6 @@
 //! \[DESIGN\] The payloads of a storage engine's calls (RULES.md D224,
-//! D225). A table is named by the locator CREATE gave; its rows by ids
-//! the database gives, from 1; a row is its values, as a row of a
+//! D225). A table is named by the locator CREATE gave. Its rows are named
+//! by ids the database gives, from 1. A row is its values, as a row of a
 //! routine's (`wire::put_rows`).
 //!
 //! ```text
@@ -16,10 +16,11 @@
 //!
 //! SCAN gives rows in ascending order of id, each id above `after`, at
 //! most `max`. APPLY makes each row hold its change, all or none of them,
-//! and answers what each held before; applying it twice is as once. OPEN
-//! answers `next`, above every id ever applied, the rows held, and the
-//! `through` of the last CHECKPOINT, which the program keeps with its
-//! rows, durable: every change applied before it was asked is durable.
+//! and answers what each held before. Applying it twice is as once. OPEN
+//! answers `next`, an id above every id ever applied, and the rows held.
+//! It also answers `durable`, the `through` of the last CHECKPOINT, which
+//! the program keeps durably with its rows. A CHECKPOINT makes durable
+//! every change applied before it was asked.
 
 use crate::bytes::{Put, Reader};
 use crate::error::Result;
@@ -141,7 +142,7 @@ pub fn ids(r: &mut Reader<'_>) -> Result<(Vec<u8>, Vec<RowId>)> {
     Ok((locator, (0..r.u32()?).map(|_| r.u64()).collect::<Result<_>>()?))
 }
 
-/// Rows or none, counted: GET's answer, and APPLY's.
+/// Rows or none, counted. This is GET's answer, and APPLY's.
 ///
 /// # Errors
 ///
@@ -175,7 +176,7 @@ pub fn put_changes(out: &mut Vec<u8>, locator: &[u8], changes: &[(RowId, Option<
     Ok(())
 }
 
-/// Rows written, each by its id: none if deleted.
+/// Rows written, each by its id, none if deleted.
 pub type Changes = Vec<(RowId, Option<Row>)>;
 
 /// What `put_changes` wrote.

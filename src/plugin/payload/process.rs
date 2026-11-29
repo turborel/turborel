@@ -1,6 +1,6 @@
 //! \[DESIGN\] The payloads of the kinds that serve the database as a
-//! whole (RULES.md D222): what makes users' verifiers, and a sink of its
-//! events.
+//! whole (RULES.md D222). One makes users' verifiers, and the other is a
+//! sink of the database's events.
 //!
 //! ```text
 //! CREDENTIALS 1 verifier  user str | password str               -> bytes
@@ -8,7 +8,7 @@
 //! ```
 //!
 //! `dropped` counts the events the sink let go since its last call, as
-//! its queue was full: an event never waits on a program.
+//! its queue was full. An event never waits on a program.
 
 use crate::bytes::{Put, Reader};
 use crate::error::Result;
@@ -18,7 +18,7 @@ use super::count;
 /// An event, as a sink's program is given it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Told {
-    /// Its level's word: ERROR, WARNING or INFO.
+    /// Its level's word, ERROR, WARNING or INFO.
     pub level: String,
     /// Its kind, the name of its variant.
     pub kind: String,

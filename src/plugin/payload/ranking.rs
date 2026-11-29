@@ -1,5 +1,5 @@
-//! \[DESIGN\] The payloads of a ranking's calls (RULES.md D221), written
-//! by the host and read by a program, and back:
+//! \[DESIGN\] The payloads of a ranking's calls (RULES.md D221). The host
+//! writes them and a program reads them, and the answers go back.
 //!
 //! ```text
 //! corpus   := documents u64 | average_length f64 | k1 f64 | b f64
@@ -48,7 +48,7 @@ pub fn term(r: &mut Reader<'_>) -> Result<TermStats> {
     Ok(TermStats { documents: r.u64()?, most: r.u32()? })
 }
 
-/// WEIGHTS's payload: the corpus and each term in its document.
+/// WEIGHTS's payload, the corpus and each term in its document.
 pub fn put_weights(out: &mut Vec<u8>, corpus: &Corpus, asked: &[(TermStats, InDocument)]) {
     put_corpus(out, corpus);
     out.put_u32(count(asked.len()));
@@ -70,7 +70,7 @@ pub fn weights(r: &mut Reader<'_>) -> Result<(Corpus, Vec<(TermStats, InDocument
     Ok((c, asked))
 }
 
-/// BOUNDS's payload: the corpus and each term.
+/// BOUNDS's payload, the corpus and each term.
 pub fn put_bounds(out: &mut Vec<u8>, corpus: &Corpus, terms: &[TermStats]) {
     put_corpus(out, corpus);
     out.put_u32(count(terms.len()));

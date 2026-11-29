@@ -1,5 +1,5 @@
-//! Unit tests: statistics written and read back, and a plug-in's answer
-//! read as the planner reads statistics (RULES.md R-TEST-1).
+//! Unit tests of statistics written and read back, and of a plug-in's
+//! answer read as the planner reads statistics (RULES.md R-TEST-1).
 
 use super::*;
 use crate::value::Decimal;
@@ -9,10 +9,10 @@ fn n(x: i128) -> Value {
     Value::Exact(Decimal::new(x, 0))
 }
 
-/// Verifies: [DESIGN] RULES.md D278, D279, D381: a table's statistics,
-/// each column's bounds, histogram, frequencies and common values, a
-/// column's with none, an index's, none known,
-/// and each question read back as written; a question of no kind is
+/// Verifies: [DESIGN] RULES.md D278, D279, D381. These read back as
+/// written. They are a table's statistics, each column's bounds,
+/// histogram, frequencies and common values, a column's with none, an
+/// index's, none known, and each question. A question of no kind is
 /// refused.
 #[test]
 fn statistics_read_back_as_written() {
@@ -41,10 +41,10 @@ fn statistics_read_back_as_written() {
     assert!(asked(&mut Reader::new(&[4], "statistics")).is_err(), "no kind 4");
 }
 
-/// Verifies: [DESIGN] RULES.md D278: a plug-in's answer is the planner's
-/// statistics, where a number negative is not known, an equality's share is
-/// one of the distinct values, a column beyond those answered is not
-/// known; and the database's statistics told a plug-in are as kept.
+/// Verifies: [DESIGN] RULES.md D278. A plug-in's answer is the planner's
+/// statistics. A negative number is not known, and an equality's share is
+/// one of the distinct values. A column beyond those answered is not
+/// known. The database's statistics told a plug-in are as kept.
 #[test]
 fn an_answer_is_read_as_statistics() {
     let column = ColumnAnswer { distinct: 4.0, nulls: 0.0, bounds: Some((n(0), n(3))), ..ColumnAnswer::default() };
@@ -58,9 +58,10 @@ fn an_answer_is_read_as_statistics() {
     assert_eq!((told.rows, told.columns.len(), told.columns[0].distinct, told.columns[1].distinct), (100.0_f64, 2, 4.0_f64, -1.0_f64));
 }
 
-/// Verifies: [DESIGN] RULES.md D381: a plug-in's common values are read
-/// as the planner's, a common value its own share, another the rest
-/// shared among the other distinct values; and told a plug-in as kept.
+/// Verifies: [DESIGN] RULES.md D381. A plug-in's common values are read as
+/// the planner's. A common value has its own share, and another value a
+/// share of the rest among the other distinct values. They are told a
+/// plug-in as kept.
 #[test]
 fn a_plugins_common_values_are_read_as_statistics() {
     let common = vec![(n(1), 0.5_f64)];

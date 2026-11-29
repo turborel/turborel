@@ -1,8 +1,9 @@
 //! \[DESIGN\] The payloads of the host kinds replication and the archive
-//! are served by (RULES.md D270 to D274): a replica transport (kind 32),
-//! a journal (33), a state transfer (34), a consensus (35, its inputs and
-//! outputs in `replication/consensus.rs`) and an archive (36, whose calls
-//! are those of a backup target, kind 8).
+//! are served by (RULES.md D270 to D274). They are a replica transport
+//! (kind 32), a journal (33), a state transfer (34), a consensus (35) and
+//! an archive (36). A consensus's inputs and outputs are in
+//! `replication/consensus.rs`. An archive's calls are those of a backup
+//! target, kind 8.
 //!
 //! ```text
 //! TRANSPORT    1 open         me u32 | configuration              -> members
@@ -34,12 +35,12 @@
 //! ```
 //!
 //! SYNC and FLUSH answer the positions of the records made durable since
-//! either last answered, each once, in the order persisted: the host
-//! acknowledges a record only once one of them has named it. A chunk's
-//! digest is `chunk_digest` of its bytes, which the host checks before it
-//! stages them. SERVE answers a request out of the export EXPORT told the
-//! program, asking the host for the pieces of its files it needs, one a
-//! call, each given with the request again.
+//! either last answered. Each is named once, in the order persisted. The
+//! host acknowledges a record only once one of them has named it. A
+//! chunk's digest is `chunk_digest` of its bytes, which the host checks
+//! before it stages them. SERVE answers a request out of the export that
+//! EXPORT told the program. It asks the host for the pieces of files it
+//! needs, one a call, and each piece comes back with the request again.
 
 pub mod consensus;
 
@@ -57,8 +58,8 @@ pub const JOURNAL: u8 = 33;
 pub const STATE_TRANSFER: u8 = 34;
 /// \[DESIGN\] The code of a consensus, the host kind CONSENSUS.
 pub const CONSENSUS: u8 = 35;
-/// \[DESIGN\] The code of an archive, the host kind ARCHIVE: a backup
-/// target's provider, before any database opens.
+/// \[DESIGN\] The code of an archive, the host kind ARCHIVE. It provides a
+/// backup target before any database opens.
 pub const ARCHIVE: u8 = 36;
 
 /// A transport opened, linking a configuration.
@@ -70,7 +71,7 @@ pub const TRANSPORT_RECEIVE: u8 = 3;
 /// The members linked anew.
 pub const TRANSPORT_RECONFIGURE: u8 = 4;
 
-/// A journal opened: what it holds.
+/// A journal opened, answering what it holds.
 pub const JOURNAL_OPEN: u8 = 1;
 /// A record written.
 pub const JOURNAL_PERSIST: u8 = 2;
@@ -100,17 +101,17 @@ pub const TRANSFER_SERVE: u8 = 5;
 /// The export served, told.
 pub const TRANSFER_EXPORT: u8 = 6;
 
-/// SERVE's outcome: no answer, the frame being no request.
+/// SERVE's outcome of no answer, as the frame is no request.
 pub const SERVED_NONE: u8 = 0;
-/// SERVE's outcome: the answer to send.
+/// SERVE's outcome of an answer to send.
 pub const SERVED_ANSWER: u8 = 1;
-/// SERVE's outcome: a piece of a file wanted first.
+/// SERVE's outcome of a piece of a file wanted first.
 pub const SERVED_NEED: u8 = 2;
 
 /// A member of a group, as the payloads carry it.
 pub type Member = (u32, String);
 
-/// What a journal held as it opened: the protocol's last state, the
+/// What a journal held as it opened. It is the protocol's last state, the
 /// position before its first record, the records, and the marks among them.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Held {
@@ -126,8 +127,9 @@ pub struct Held {
     pub marks: Vec<(u64, u64, Vec<Member>)>,
 }
 
-/// An export's manifest: its image, and each file's path within the
-/// database's directory, length and owner, empty for the database's own.
+/// An export's manifest. It holds its image, and each file's path within
+/// the database's directory, length and owner. The owner is empty for the
+/// database's own files.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Manifest {
     /// The image.
@@ -139,16 +141,17 @@ pub struct Manifest {
 /// What SERVE answers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Served {
-    /// No answer: the frame is no request of the transfer.
+    /// No answer, as the frame is no request of the transfer.
     Nothing,
     /// The answer to send.
     Answer(Vec<u8>),
-    /// A piece of a file the answer needs first: its file, where, how long.
+    /// A piece of a file the answer needs first, by its file, where and how
+    /// long.
     Need(u32, u64, u32),
 }
 
-/// \[DESIGN\] The digest of a chunk: XXH3-64 of its bytes, seed 0, which
-/// the host checks before it stages them.
+/// \[DESIGN\] The digest of a chunk, XXH3-64 of its bytes with seed 0. The
+/// host checks it before it stages the bytes.
 pub fn chunk_digest(bytes: &[u8]) -> u64 {
     crate::hash::xxhash::xxh3_64(bytes)
 }
@@ -243,7 +246,7 @@ pub fn optional(r: &mut Reader<'_>) -> Result<Option<Vec<u8>>> {
     if r.u8()? == 0 { Ok(None) } else { r.bytes().map(|b| Some(b.to_vec())) }
 }
 
-/// A mark: its epoch and members.
+/// A mark, its epoch and members.
 pub fn put_mark(out: &mut Vec<u8>, epoch: u64, members: &[Member]) {
     out.put_u64(epoch);
     put_configuration(out, members);
@@ -316,7 +319,7 @@ pub fn manifest(r: &mut Reader<'_>) -> Result<Manifest> {
     Ok(Manifest { image, files })
 }
 
-/// A piece given SERVE: its file, where, its bytes.
+/// A piece given SERVE, by its file, where, and its bytes.
 pub fn put_given(out: &mut Vec<u8>, given: Option<(u32, u64, &[u8])>) {
     match given {
         Some((file, at, bytes)) => {
@@ -362,7 +365,7 @@ pub fn put_served(out: &mut Vec<u8>, served: &Served) {
 ///
 /// # Errors
 ///
-/// `Reader`'s; malformed if the outcome is none of the three.
+/// `Reader`'s, and malformed if the outcome is none of the three.
 pub fn served(r: &mut Reader<'_>) -> Result<Served> {
     match r.u8()? {
         SERVED_NONE => Ok(Served::Nothing),
