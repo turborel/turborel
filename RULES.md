@@ -14466,32 +14466,35 @@ filter reaches the scan it drops rows of.
 
 #### D500. B-link nodes keep a prefix, key heads and hints, and index entries carry a hint to their row's table leaf
 
-A lookup by key took two descents from the root, one of the index's tree
-and one of the table's, each latching every level. Each node search
-parsed a slot, an offset and a length per probe and compared whole keys.
+A lookup by key takes two descents from the root, one of the index's
+tree and one of the table's, each latching every level. A node search
+that parsed a slot, an offset and a length per probe and compared whole
+keys would pay that at every level.
 
-A node now keeps once the bytes its keys share, and its slots hold beside
+So a node keeps once the bytes its keys share, and its slots hold beside
 each offset the key's head, the first two bytes of the rest of the key,
 compared as one integer. Sixteen heads sampled evenly from the slots sit
 in the header as hints and narrow a search before it starts. A node also
 names its tree, by the tree's meta page. This follows Müller, Benson and
-Leis, "B-Trees Are Back", 2025, sections 3 and 4 (`engine/tree/node.rs`).
+Leis, "B-Trees Are Back", SIGMOD 2025, sections 3 and 4
+(`engine/tree/node.rs`).
 
-- A node built keeps what its first and last keys share, which every key
-  between them shares. The rightmost node of a level keeps one too.
-- A key inserted that does not begin with the prefix shortens it, and the
-  node is built again. Keys appended to the rightmost node do that as
-  they pass a byte's boundary, once in 256 keys at most.
+- A node built keeps what its first and last keys share, which every
+  key between them shares. The rightmost node of a level keeps one too.
+- A key inserted that does not begin with the prefix shortens it, and
+  the node is built again. Keys appended to the rightmost node do that
+  as they pass a byte's boundary, once in 256 keys at most.
 - A node filled by inserts keeps the prefix it was built with, none for
   a new tree's first leaf. Before a full node splits, it is built again,
   its prefix what its first and last keys now share, and the entry goes
   in without a split if it then fits. A loaded tree counts each node's
   keys past the prefix they share as it fills the node.
 - The paper's heads are four bytes. Two are kept, as they come after the
-  prefix, where they tell most keys of a node apart. A slot then costs two
-  bytes more than an offset alone, and an index entry four more for its
-  hint. A node whose keys share six bytes or more, as integer keys of a
-  few hundred in a node do, holds at least as many entries as before.
+  prefix, where they tell most keys of a node apart. A slot then costs
+  two bytes more than an offset alone, and an index entry four more for
+  its hint. A node whose keys share six bytes or more, as integer keys of
+  a few hundred in a node do, holds at least as many entries as one
+  without a prefix.
 - Heads order as keys do or are equal, so a search reads a key's tail
   only where heads are equal.
 
@@ -14506,50 +14509,52 @@ the row tries that leaf before it descends (`engine/tree/near.rs`).
 A hint is a guess and is checked before it is trusted, so a stale one
 costs at most a few page reads and never a wrong answer.
 
-- The page is used only if a frame holds it now. A freed page has left
-  the pool, so no free page is read.
+- The page is used only if a frame holds it at the time. A freed page
+  has left the pool, so no free page is read.
 - It must be a leaf of the table's tree, not deleted, whose first key is
   at or below the key. A leaf of the tree holds no key below its range,
   so it is the key's leaf if its range reaches the key.
-- Past its high key, the key moved right in a split, and the read follows
-  up to four right links (Lehman and Yao 1981, section 4). Otherwise it
-  descends.
-- A hint is never repaired by a write. Row ids come in blocks per thread,
-  so a table's leaves fill once and seldom split afterwards.
+- Past its high key, the key moved right in a split, and the read
+  follows up to four right links (Lehman and Yao 1981, section 4).
+  Otherwise it descends.
+- A hint is never repaired by a write. Row ids come in blocks per
+  thread, so a table's leaves fill once and seldom split afterwards.
 
-The limits of an index key and of a tree's entry shrink by the header's
-growth and the head beside each slot (CONFORMANCE.md, Limits). Formats
-stay at version 1, changed in place.
+The limits of an index key and of a tree's entry shrink by the header
+and the head beside each slot (CONFORMANCE.md, Limits). Formats stay at
+version 1.
 
 An entry removed, or replaced by a longer one, leaves its bytes in the
 heap as garbage, which only building the node again reclaims. A node
 full of live entries whose entries are replaced, or removed and added
-again, as a row's versions and its index entries are, was built again at
-nearly every write, each change leaving a little more garbage than the
-next one needed. A node is now built again for the room only once its
-garbage is an eighth of the page, or it has too few entries to split;
-short of that a write with no room splits it, as one full of live
-entries does (`engine/tree/room.rs`). A value replaced by one no longer
-is written over in place, the bytes it leaves counted as garbage.
+again, as a row's versions and its index entries are, would be built
+again at nearly every write, each change leaving a little more garbage
+than the next one needs. So a node is built again for the room only once
+its garbage is an eighth of the page (`RECLAIMED_SHARE`), or it has too
+few entries to split. Short of that a write with no room splits it, as
+one full of live entries does (`engine/tree/room.rs`). A value replaced
+by one no longer is written over in place, the bytes it leaves counted
+as garbage.
 
 An entry's size in the room check is what the page stores of it, its key
 less the node's prefix, so the rightmost leaf of keys added in order
 fills its page. Its split gives the left half a high key, so the entry
 before the new one moves right with it. The new entry stays marked
-inserted last in the right half; else the next insert would start a run
+inserted last in the right half. Else the next insert would start a run
 and split the leaf again, leaving leaves half full.
 
 #### D501. An index fetch checks a row's key in place, and a search decodes a key once for its entries
 
 An index holds the entries of versions a reader may not see (D34). So a
-row found by an entry is kept only if the version the reader sees has the
-entry's key. That check made a key of the row, copying each key column,
-and compared it with the entry's decoded key. Each search also copied its
-probe and the key's types, and decoded every entry's key, even where many
-entries share one.
+row found by an entry is kept only if the version the reader sees has
+the entry's key. Making a key of the row, copying each key column, and
+comparing it with the entry's decoded key would cost each fetch a copy.
+Copying a search's probe and the key's types, and decoding every
+entry's key even where many entries share one, would cost each search
+too.
 
-The check is unchanged in what it keeps, and cheaper (`exec/entries.rs`,
-`index/blink.rs`).
+So the check is made cheaper, with what it keeps the same
+(`exec/entries.rs`, `index/blink.rs`):
 
 - Of a key of columns with no collation, expression or projection, each
   value of the entry's key is compared with the row's column in place. A
@@ -14558,30 +14563,31 @@ The check is unchanged in what it keeps, and cheaper (`exec/entries.rs`,
 - A search keeps the last key it decoded and its bytes. An entry of the
   same bytes takes that key, as decoding the same bytes gives the same
   key. Entries of a key not unique, read in order, are decoded once.
-- The probe is copied only by a search whose range is not exact, the one
-  case that checks entries against it. The key's types are shared by
-  every search of the index.
+- The probe is copied only by a search whose range is not exact, the
+  one case that checks entries against it. The key's types are shared
+  by every search of the index.
 
 #### D502. Each frame keeps a version word, and descents read inner nodes from per-thread copies it validates
 
-Every descent took each node's latch shared, the root's included, and a
-shared take writes the latch's word. So every thread reading a tree wrote
-one cache line, the root's latch, and the threads queued on it as they
-grew in number.
+A descent that took each node's latch shared, the root's included, would
+write the latch's word. Every thread reading a tree would write one
+cache line, the root's latch, and the threads would queue on it as they
+grow in number.
 
-Each frame of the buffer pool now keeps a version word. Whatever takes
+So each frame of the buffer pool keeps a version word. Whatever takes
 the frame's latch exclusively moves the version on, as soon as it holds
 the latch and before it changes a byte or gives the frame another page
 (`disk/buffer/versions.rs`). A page read under its latch can be stamped
 with its frame and the version then. Each thread keeps copies of the
-inner nodes it read (D807 says how many), each with its stamp, and a
-descent reads an inner node from its copy while the frame holds the page
-at that version (`engine/tree/inner.rs`). This follows Leis et al., "The
-ART of Practical Synchronization", 2016, section 3, and Leis et al.,
-"LeanStore", 2018, section 4, which validate a version the same way
-over the node itself.
-Safe Rust reads no page while a writer may change it, so the copy stands
-in for the node.
+inner nodes it read (D807 says how many), each with its stamp. A descent
+reads an inner node from its copy while the frame holds the page at that
+version (`engine/tree/inner.rs`).
+
+This follows Leis et al., "The ART of Practical Synchronization", DaMoN
+2016, section 3, and Leis et al., "LeanStore", ICDE 2018, section 4,
+which validate a version the same way over the node itself. Safe Rust
+reads no page while a writer may change it, so the copy stands in for
+the node.
 
 The semantics hold for these reasons.
 
@@ -14597,16 +14603,17 @@ The semantics hold for these reasons.
   latched exclusively as it is emptied or reused, so no copy of it is
   current after. A pool numbers itself, so a copy of another pool's page
   is never taken for one of its own.
-- Leaves are not copied. A leaf's read latches it, so what a reader finds
-  in a leaf is as before.
+- Leaves are not copied. A leaf's read latches it, so what a reader
+  finds in a leaf is what the latch guards.
 
-#### D503. A writer owns a node through its frame; keys in order go to the rightmost leaf with no descent; a leaf writers wait for splits early
+#### D503. A writer owns a node through its frame, keys in order go to the rightmost leaf with no descent, and a leaf writers wait for splits early
 
-Writers of a B-link tree kept each other off a node through a table of
-held locks, in shards by page number. Each lock and each release took a
-shard's mutex, and every release woke whoever waited on the shard.
+Writers of a B-link tree that kept each other off a node through a table
+of held locks, in shards by page number, would take a shard's mutex for
+each lock and each release, and every release would wake whoever waited
+on the shard.
 
-A writer now owns the node through the frame that holds it
+So a writer owns the node through the frame that holds it
 (`disk/buffer/owned.rs`). The frame keeps an ownership word beside its
 latch, taken by one atomic exchange when no one else holds it, and stays
 pinned while owned, so it keeps the same page. A writer that finds the
@@ -14615,89 +14622,97 @@ wakes waiters only if one counted itself, under the lock the waiter
 looks under, so no wake is missed. The order writers own nodes in is
 D31's, bottom to top and left to right, so they never deadlock.
 
-The tree remembers the rightmost leaf when an entry goes past its end,
-and writes the next key there with no descent if the leaf may be
-trusted as a noted leaf is (D500). A frame holds it, it is a leaf of
-the tree, not deleted, with no right neighbour, and its first key is at
-or below the key. A leaf the tree's epochs have not freed while the
-write runs is one the write may lock and move right from, as from a
-leaf its descent found. A split of it finds its parent again from the
-root, as a split past the top of a remembered path does.
+The tree remembers the rightmost leaf when an entry goes past its end.
+It writes the next key there with no descent if the leaf may be trusted
+as a noted leaf is (D500). A frame holds it, it is a leaf of the tree,
+not deleted, with no right neighbour, and its first key is at or below
+the key. A leaf the tree's epochs have not freed while the write runs is
+one the write may lock and move right from, as from a leaf its descent
+found. A split of it finds its parent again from the root, as a split
+past the top of a remembered path does.
 
 A frame counts the writers that waited for it. A leaf at least three
-quarters full that 32 writers waited for is split at its middle by the
-next entry written into it, though the entry fits, so the writers of
-its keys go to two leaves (Alhomssi and Leis, "Contention and Space
-Management in B-Trees", CIDR 2021). An entry past the end of
-the rightmost leaf never splits it early, so leaves of keys written in
-order stay full. The split is D31's split, so readers, recovery and
-the format are as before.
+quarters full that 32 writers waited for (`CONTENDED`,
+`engine/tree/edge.rs`) is split at its middle by the next entry written
+into it, though the entry fits. So the writers of its keys go to two
+leaves (Alhomssi and Leis, "Contention and Space Management in
+B-Trees", CIDR 2021). An entry past the end of the rightmost leaf never
+splits it early, so leaves of keys written in order stay full. The split
+is D31's split, so readers, recovery and the format are the same.
 
 #### D695. Exact numbers hold 38 digits, and BIGINT, counts and a column of 18 or fewer keep 64 bits
 
 The precision of an exact numeric type is implementation-defined, its
 maximum too [ISO/IEC 9075-2:2023 §6.1 SR27a, IL043], and so is the
-precision of an arithmetic result [§6.30 SR1c, IV136]. It was 18 digits,
-which a 64-bit integer holds, while a value's units were already 128
-bits. TPC-H query 11 multiplies a sum of DECIMAL(15,2) by a constant of
-scale 10, a value of 19 digits, and it raised 22003. So
-`MAX_EXACT_PRECISION` is 38, the most digits 128 bits always hold, for a
-declared type, a literal and every result, and a result past it raises
-22003 as before. `NARROW_EXACT_PRECISION`, 18, is the storage's limit
-and the batch's (D698, D699). BIGINT stays NUMERIC(18,0), and the types
-of counts, lengths, positions, GROUPING and a sequence generator's
-default are BIGINT's, so their columns and vectors keep 64 bits.
-NUMERIC and DECIMAL of no precision stay 18 digits, and so does a JSON
-number held exact (`JSON_EXACT_DIGITS`, D84), past which it is DECFLOAT,
+precision of an arithmetic result [§6.30 SR1c, IV136]. A value's units
+are 128 bits. A limit of 18 digits, which a 64-bit integer holds, would
+make a sum of DECIMAL(15,2) multiplied by a constant of scale 10, a
+value of 19 digits, raise 22003.
+
+So `MAX_EXACT_PRECISION` is 38, the most digits 128 bits always hold,
+for a declared type, a literal and every result, and a result past it
+raises 22003. `NARROW_EXACT_PRECISION`, 18, is the storage's limit and
+the batch's (D698, D699). BIGINT is NUMERIC(18,0), and the types of
+counts, lengths, positions, GROUPING and a sequence generator's default
+are BIGINT's, so their columns and vectors keep 64 bits.
+
+NUMERIC and DECIMAL of no precision are 18 digits, and so is a JSON
+number held exact (`JSON_EXACT_DIGITS`, D84). Past that it is DECFLOAT,
 as JSON's integers of 19 and 20 digits are identifiers more often than
 amounts.
 
 #### D696. The precision of an exact sum, difference or product is the digits its operands' types give, up to 38
 
 With every result of 38 digits, a column made of any expression by
-CREATE TABLE AS would be wide (D698) and kept in 128 bits. A sum or
-difference of `(p1, s1)` and `(p2, s2)` is now of max(p1 - s1, p2 - s2)
-+ 1 digits before the point and max(s1, s2) after, a product of p1 + p2
-digits [§6.30 SR1c ii, iii], each up to 38 (`value::bound_of`, which
-the analysis of what can raise uses too, D373). A quotient's type keeps
-room for its integer digits (D697). SUM and AVG of exact numbers are of
-38 digits at their operand's scale [§10.9 SR7g ii], so a sum of a column
-of 18 digits does not raise, nor does a sum of quotients of INTEGER
-values, whose scale is at most 11, before its integer part has 27 digits. Two values of 38 digits can pass
-the 128 bits a running sum is kept in, the limit -900 (D15, D18). A type is a bound of its values, not their width, so the batch
-and the row paths look at values (D699), and a value past a narrower
-type's precision raises only when it is assigned to it.
+CREATE TABLE AS would be wide (D698) and kept in 128 bits. So a sum or
+difference of `(p1, s1)` and `(p2, s2)` is of max(p1 - s1, p2 - s2) + 1
+digits before the point and max(s1, s2) after, and a product of p1 + p2
+digits [ISO/IEC 9075-2:2023 §6.30 SR1c ii, iii], each up to 38
+(`value::bound_of`, which the analysis of what can raise uses too,
+D373). A quotient's type keeps room for its integer digits (D697).
 
-#### D697. A quotient keeps integer room: scale max(6, s1 + p2 + 1), by long division of 128-bit units
+SUM and AVG of exact numbers are of 38 digits at their operand's scale
+[§10.9 SR7g ii]. So a sum of a column of 18 digits does not raise, nor
+does a sum of quotients of INTEGER values, whose scale is at most 11,
+before its integer part has 27 digits. Two values of 38 digits can pass
+the 128 bits a running sum is kept in, the limit -900 (D15, D18).
+
+A type is a bound of its values, not their width, so the batch and the
+row paths look at values (D699). A value past a narrower type's
+precision raises only when it is assigned to it.
+
+#### D697. A quotient keeps integer room, scale max(6, s1 + p2 + 1), by long division of 128-bit units
 
 The standard leaves a quotient's precision and scale to the
 implementation [X3.135-1986 §5.9 SR4d, ISO/IEC 9075-2:2023 §6.30 SR1c
-iv]. A quotient that took every fractional digit 38 digits leave made
-1 / 3 a value of 38 digits, and a sum of a few hundred such passed 38
-digits, or the 128 bits a running sum is kept in, at a total near 170.
+iv]. A quotient that took every fractional digit 38 digits leave would
+make 1 / 3 a value of 38 digits. A sum of a few hundred such would pass
+38 digits, or the 128 bits a running sum is kept in, at a total near
+170.
 
 So a quotient of `(p1, s1)` by `(p2, s2)` is typed with I = p1 - s1 + s2
 integer digits, the most a divisor of at least 10^-s2 gives, and scale
 max(6, s1 + p2 + 1), at most the 38 - I digits I leaves
 (`value::quotient_bound`). Its values follow the rule by themselves
-(`Decimal::checked_div`): scale max(6, s1 + d2 + 1, s2), d2 the divisor's
-digits, or less by as many digits as the integer part has past 38,
-truncated toward zero, its trailing zeros dropped down to max(s1, s2).
-1 / 3 is 0.333333, 7 / 2 is 3.5. A value's scale is at most its type's
-but where the type's is cut for its integer digits and the value has
-fewer. The leading digit is never lost [GR6b]: the scale is past both the
-dividend's scale and the divisor's digits. SUM and AVG of a quotient
-keep its scale and have the rest of 38 digits for the integer part.
+(`Decimal::checked_div`). The scale is max(6, s1 + d2 + 1, s2), d2 the
+divisor's digits, or less by as many digits as the integer part has past
+38. The value is truncated toward zero, its trailing zeros dropped down
+to max(s1, s2). So 1 / 3 is 0.333333, and 7 / 2 is 3.5.
+
+A value's scale is at most its type's, but where the type's is cut for
+its integer digits and the value has fewer. The leading digit is never
+lost [GR6b], as the scale is past both the dividend's scale and the
+divisor's digits. SUM and AVG of a quotient keep its scale and have the
+rest of 38 digits for the integer part.
 
 Its units at that scale, a × 10^(s + s2 - s1) / b, need more than 128
-bits on the way when a has many digits, so they are computed by long
+bits on the way when a has many digits. So they are computed by long
 division of the magnitudes (`value/decimal/quotient.rs`), each step
 appending as many digits as the remainder times a power of ten holds,
 and one at a time by ten additions when the divisor is past a tenth of
 the range. A quotient whose integer digits leave fewer fractional ones
-is computed again at the scale they leave.
-Trailing zeros are stripped by powers of ten from 10^16 down, not one
-at a time.
+is computed again at the scale they leave. Trailing zeros are stripped
+by powers of ten from 10^16 down, not one at a time.
 
 #### D698. A column of more than 18 digits is kept in 128 bits by both stores and their keys, and read as values
 
@@ -14706,26 +14721,28 @@ column store's encodings take them as integers, and a scan gathers them
 into a batch's integers (`storage::Ints`). A column of 19 to 38 digits
 is kept in 16 bytes, little-endian, and its key in 16 bytes, big-endian,
 its sign bit flipped, so keys order as values do
-(`value/types/exact.rs`). The file formats change in place. A column
-store chunk of such a column is of fixed fields, a dictionary or a
-constant, as any other of 16 bytes, and its values are read as values,
+(`value/types/exact.rs`).
+
+A column store chunk of such a column is of fixed fields, a dictionary
+or a constant, as any other of 16 bytes. Its values are read as values,
 not integers (`types::narrow_scale`), by a scan, a scan's judging and
 the row store's gathering. A column of 18 digits or fewer is kept and
-read as before. A chunk of such a column whose values 64 bits hold is
-read as integers since D1287.
+read in 8 bytes. A chunk of a wide column whose values 64 bits hold is
+read as integers (D1287).
 
 #### D699. A batch computes exact numbers in 64 bits, and a batch with a result past 18 digits by rows in 128
 
-A batch's exact arithmetic (D362) stays in `i64`, its flag set by a
-result of more than 18 digits as well as by an overflow, and a batch
-whose flag is set is evaluated a row at a time, in 128 bits, which gives
-the wide result or raises. Most values fit 64 bits whatever their
-type's precision, as TPC-H's prices and quantities do, so the vector
-path is taken as before. A wide column's values reach the batch as
-values, and so do results past 18 digits, which the set functions add
-in 128 bits (D32). A path in 128 bits for whole vectors would double the
-width of every vector of integers, or add a second kind of them to
-every kernel, for values that are rare.
+A batch's exact arithmetic (D362) is in `i64`, its flag set by a result
+of more than 18 digits as well as by an overflow. A batch whose flag is
+set is evaluated a row at a time, in 128 bits, which gives the wide
+result or raises. Most values fit 64 bits whatever their type's
+precision, as prices and quantities do, so the vector path is taken. A
+wide column's values reach the batch as values, and so do results past
+18 digits, which the set functions add in 128 bits (D32).
+
+A path in 128 bits for whole vectors would double the width of every
+vector of integers, or add a second kind of them to every kernel, for
+values that are rare.
 
 #### D740. Commits waiting for a sync form a group whose leader syncs once for all, marks them durable in one pass and wakes each alone
 
