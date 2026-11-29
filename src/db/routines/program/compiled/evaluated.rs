@@ -116,9 +116,21 @@ impl Exec<'_> {
     /// is such a read. That is the plan the interpreted run would open,
     /// read where it is. None if it keeps none yet, or if these values do
     /// not read so. The session then runs it.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if a lock is poisoned. The read's errors.
     fn ranged(&self, q: &Queried, limit: Option<usize>) -> Result<Option<Vec<Row>>> {
         let st = self.cx.st;
-        let plans = q.plans.get_or_init(|| self.kept.leaves.of(st, &q.leaf).ok().flatten());
+        // A lock poisoned is reported, and nothing is kept, so the next run
+        // asks again.
+        let plans = match q.plans.get() {
+            Some(plans) => plans,
+            None => {
+                let made = self.kept.leaves.of(st, &q.leaf)?;
+                q.plans.get_or_init(|| made)
+            }
+        };
         let Some(plan) = plans.as_ref().and_then(|plans| plans.get(&q.leaf.query.id())) else { return Ok(None) };
         let Some(kept) = plan.fixed(st)? else { return Ok(None) };
         let Some(range) = kept.range(st) else { return Ok(None) };
