@@ -22,7 +22,7 @@ use std::sync::{Arc, Mutex};
 
 use super::corrupt;
 use crate::bytes::{Put, Reader};
-use crate::disk::block::{frame_onto, framed_len};
+use crate::disk::block::{LEN_BYTES, frame_onto, framed_len};
 use crate::disk::pager::PageId;
 use crate::error::Result;
 use crate::hash::HashFunction;
@@ -123,7 +123,7 @@ impl Sink {
 /// SQLCODE -916 if the extent is torn or not what its head says.
 pub fn head_of(hash: &dyn HashFunction, extent: &[u8]) -> Result<Head> {
     let head_len = framed_len(hash, HEAD);
-    let prefix = head_len.saturating_sub(HEAD).saturating_sub(4);
+    let prefix = head_len.saturating_sub(HEAD).saturating_sub(LEN_BYTES);
     let payload = extent.get(prefix..prefix.saturating_add(HEAD)).ok_or_else(|| corrupt("an extent is shorter than its head"))?;
     let mut framed = Vec::with_capacity(head_len);
     frame_onto(hash, payload, &mut framed)?;
