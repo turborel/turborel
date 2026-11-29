@@ -60,8 +60,10 @@ fn keyed(values: Row, collations: &[Option<CollationRef>]) -> Key {
     // not be made under the locks keys are made under (RULES.md D221,
     // R-ERR-4). Such an index is refused as it is defined, so this cannot
     // fail.
-    let key =
-        |(v, c): (Value, &Option<CollationRef>)| c.as_ref().map_or_else(|| v.clone(), |c| c.sort_key(&v).unwrap_or_else(|_| v.clone()));
+    let key = |(v, c): (Value, &Option<CollationRef>)| match c {
+        None => v,
+        Some(c) => c.sort_key(&v).unwrap_or(v),
+    };
     Key(values.into_iter().zip(collations).map(key).collect())
 }
 
