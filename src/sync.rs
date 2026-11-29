@@ -164,12 +164,7 @@ pub(crate) struct Entered<'a> {
 impl Drop for Entered<'_> {
     fn drop(&mut self) {
         if let Some((gate, _)) = &self.held {
-            HELD.with(|held| {
-                let mut held = held.borrow_mut();
-                if let Some(at) = held.iter().rposition(|g| g == gate) {
-                    held.swap_remove(at);
-                }
-            });
+            released(*gate);
         }
     }
 }
@@ -183,13 +178,18 @@ pub(crate) struct Shut<'a> {
 
 impl Drop for Shut<'_> {
     fn drop(&mut self) {
-        HELD.with(|held| {
-            let mut held = held.borrow_mut();
-            if let Some(at) = held.iter().rposition(|g| *g == self.gate) {
-                held.swap_remove(at);
-            }
-        });
+        released(self.gate);
     }
+}
+
+/// The gate at `gate` no longer held by this thread, once.
+fn released(gate: usize) {
+    HELD.with(|held| {
+        let mut held = held.borrow_mut();
+        if let Some(at) = held.iter().rposition(|g| *g == gate) {
+            held.swap_remove(at);
+        }
+    });
 }
 
 impl Gate {
