@@ -21,15 +21,15 @@ pub fn truth(b: bool) -> Value {
 }
 
 /// The other geometry of a pair, of the same reference system and, like
-/// SELF, with z.
+/// SELF, with z. `rule` is the routine's rule that both have z.
 ///
 /// # Errors
 ///
 /// SQLSTATE 2FF72 unless both have z, and 2FF10 for different systems.
-fn other(g: &Geom, rest: &[Value]) -> Result<Geom> {
+fn other(g: &Geom, rest: &[Value], rule: &str) -> Result<Geom> {
     let h = Geom::from_value(rest.first().unwrap_or(&Value::Null))?;
     if !g.dims.has_z() || !h.dims.has_z() {
-        return Err(spatial(SqlState::SPATIAL_BOTH_GEOMETRIES_MUST_BE_3D, "§5.1.32 Description 3b", "both geometries must be 3D"));
+        return Err(spatial(SqlState::SPATIAL_BOTH_GEOMETRIES_MUST_BE_3D, rule, "both geometries must be 3D"));
     }
     if g.srid != h.srid {
         return Err(spatial(
@@ -48,7 +48,13 @@ fn other(g: &Geom, rest: &[Value]) -> Result<Geom> {
 ///
 /// As `other` and the 3D engine.
 pub fn set(op: SetOp, g: &Geom, rest: &[Value]) -> Result<Value> {
-    let h = other(g, rest)?;
+    let rule = match op {
+        SetOp::Intersection => "§5.1.32 Description 3b",
+        SetOp::Union => "§5.1.34 Description 3b",
+        SetOp::Difference => "§5.1.36 Description 3b",
+        SetOp::SymDifference => "§5.1.38 Description 3b",
+    };
+    let h = other(g, rest, rule)?;
     Ok(set_op(op, g, &h)?.to_value())
 }
 
@@ -59,7 +65,8 @@ pub fn set(op: SetOp, g: &Geom, rest: &[Value]) -> Result<Value> {
 ///
 /// As `other` and `in_unit`.
 pub fn distance(g: &Geom, rest: &[Value], systems: Systems<'_>) -> Result<Value> {
-    let h = other(g, rest)?;
+    let rule = if rest.len() > 1 { "§5.1.42 Description 4d iii" } else { "§5.1.42 Description 2a iii" };
+    let h = other(g, rest, rule)?;
     let unit = rest.get(1).map(text).transpose()?;
     let Some(d) = crate::spatial::solids::distance::distance(g, &h)? else { return Ok(Value::Null) };
     Ok(Value::Approx(in_unit(d, (g.srid, systems), unit, 1)?))
@@ -83,7 +90,12 @@ pub enum Relation {
 ///
 /// As `other` and the 3D engine.
 pub fn relation(which: Relation, g: &Geom, rest: &[Value]) -> Result<Value> {
-    let h = other(g, rest)?;
+    let rule = match which {
+        Relation::Equals => "§5.1.44 Description 2a",
+        Relation::Disjoint => "§5.1.47 Description 2a",
+        Relation::Intersects => "§5.1.49 Description 2a",
+    };
+    let h = other(g, rest, rule)?;
     Ok(truth(match which {
         Relation::Equals => equals(g, &h)?,
         Relation::Disjoint => !intersects(g, &h)?,
