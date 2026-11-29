@@ -401,12 +401,18 @@ pub(crate) fn set_into<V: Fn(&ValueSpecification, &Params) -> Result<(Value, Dat
     if !(1..=area.occurrences).contains(&number) {
         return Err(bad_index(number, area.occurrences, "§17.5 GR2"));
     }
+    // The item is copied out once, its fields set in order, and put back
+    // before DATA, the last, is set against them.
+    let mut item = area.item(number);
+    let mut changed = false;
     for f in SET_ORDER {
         let Some((_, v)) = items.iter().find(|(set, _)| *set == f) else { continue };
         let (value, t) = (read.value)(v, params)?;
         if f == DescriptorItem::Data {
-            set_data(area, number, (value, &t), read.catalog)?;
-            continue;
+            if changed {
+                area.items.insert(number, std::mem::take(&mut item));
+            }
+            return set_data(area, number, (value, &t), read.catalog);
         }
         if !of_field_type(f, &t, false) {
             return Err(wrong_type("§17.5 SR3", &format!("the value of {} is not of its type", f.name())));
@@ -417,8 +423,10 @@ pub(crate) fn set_into<V: Fn(&ValueSpecification, &Params) -> Result<(Value, Dat
             let Some(level) = held else { return Err(wrong_type("§17.5 SR3", "the value of LEVEL is not of its type")) };
             area.level_may_be(number, level)?;
         }
-        let mut item = area.item(number);
         set_field(&mut item, f, value, read.catalog);
+        changed = true;
+    }
+    if changed {
         area.items.insert(number, item);
     }
     Ok(())
