@@ -4,7 +4,7 @@ use crate::common::{exec, sorted};
 
 use super::{plan, sales};
 
-/// Verifies: [EXTENSION] RULES.md D153, D155, D156: rows inserted into a
+/// Verifies: [EXTENSION] RULES.md D153, D155, D156. Rows inserted into a
 /// partitioned table are each in the partition whose bound holds them, the
 /// DEFAULT holding the rest; the table reads them all; a read of one year
 /// reads that year's partition alone.

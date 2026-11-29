@@ -1,4 +1,4 @@
-//! The pager (RULES.md D30): content of any length written and read in
+//! The pager (RULES.md D30). Content of any length written and read in
 //! place, overflow kept by the pager in extents and directories, page
 //! allocation and the free list, its persistence by `sync` in alternating
 //! meta slots, the file shrinking, torn, corrupted and misdirected pages,
@@ -22,8 +22,8 @@ use crate::common::{Scratch, crc32c};
 use crate::faults::{FaultyFs, Rule};
 
 /// The test page size. With CRC-32C a page's body is the page less its
-/// 12-byte trailer: 4084 bytes, of which a data page's header takes 44,
-/// the ids of its encodings among them, and an overflow page's 8.
+/// 12-byte trailer, so 4084 bytes. Of them a data page's header takes 44,
+/// the ids of its encodings among them, and an overflow page's header takes 8.
 const PAGE: u32 = 4096;
 const INLINE: usize = 4084 - 44;
 const OVERFLOW: usize = 4084 - 8;
@@ -67,7 +67,7 @@ fn file_len(path: &Path) -> u64 {
     std::fs::metadata(path).unwrap().len()
 }
 
-/// Verifies: [DESIGN] RULES.md D30, pager: allocated pages are written out
+/// Verifies: [DESIGN] RULES.md D30 (the pager). Allocated pages are written out
 /// of order and rewritten in place, and read back as last written; a page
 /// allocated and never written has no content; pages are aligned to their
 /// size after the header page; contents survive `sync`, closing and
@@ -94,7 +94,7 @@ fn pages_are_written_and_read_in_place() {
     assert_eq!(file_len(&path), offset(4));
 }
 
-/// Verifies: [DESIGN] RULES.md D30, overflow: content of any length, at
+/// Verifies: [DESIGN] RULES.md D30 (overflow). Content of any length, at
 /// the page's limit, one byte over it, many pages, and a mebibyte, reads
 /// back whole after the pager put what did not fit in overflow pages,
 /// without the caller saying so; rewriting content shorter frees its
@@ -125,7 +125,7 @@ fn content_of_any_length_overflows_on_its_own() {
     assert_eq!(file_len(&path), offset(7 + 1 + 4 + 25));
 }
 
-/// Verifies: [DESIGN] RULES.md D30, overflow: content whose overflow pages
+/// Verifies: [DESIGN] RULES.md D30 (overflow). Content whose overflow pages
 /// come from many separate free runs lists the first extents in its page
 /// and the rest in directory pages, and reads back whole; the file does not
 /// grow while free pages remain; freeing the page frees its overflow and
@@ -135,7 +135,7 @@ fn scattered_overflow_uses_directories_and_free_pages_first() {
     let scratch = Scratch::new("pages-directories");
     let pager = create(&scratch.path("p"));
     let first = pager.allocate(400)[0].start.0;
-    // Free every other page: 200 runs of one page.
+    // Free every other page, so 200 runs of one page.
     let scattered: Vec<Extent> = (0..200).map(|n| one(first + 2 * n + 1)).collect();
     pager.free(&scattered).unwrap();
     assert_eq!(pager.free_pages(), 200);
@@ -148,7 +148,7 @@ fn scattered_overflow_uses_directories_and_free_pages_first() {
     assert_eq!(pager.free_pages(), 200 + 1, "the page, its overflow and its directory");
 }
 
-/// Verifies: [DESIGN] RULES.md D30, allocation: reading or writing a page
+/// Verifies: [DESIGN] RULES.md D30 (allocation). Reading or writing a page
 /// not allocated, freeing a page twice or past the end, and reading or
 /// writing a page the pager uses for overflow are refused with SQLCODE
 /// -910; freed pages are zeroed, so a reused page reads as new.
@@ -179,7 +179,7 @@ fn unallocated(pager: &Pager, id: u64) -> bool {
     read(pager, id).is_err_and(|e| e.msg.contains("is not allocated"))
 }
 
-/// Verifies: [DESIGN] RULES.md D591: the pages a read takes as allocated,
+/// Verifies: [DESIGN] RULES.md D591. The pages a read takes as allocated,
 /// checked with no lock, are those the free list holds in use, as pages
 /// are allocated, freed, taken for its record by `sync`, cut from the end,
 /// and found on open.
@@ -208,7 +208,7 @@ fn pages_in_use_are_those_the_free_list_holds() {
     assert!(again.iter().all(|e| (e.start.0..e.start.0 + e.count).all(|id| !unallocated(&pager, id))));
 }
 
-/// Verifies: [DESIGN] RULES.md D30, persistence: the free list is recorded
+/// Verifies: [DESIGN] RULES.md D30 (persistence). The free list is recorded
 /// by `sync` and found on open; what was allocated or freed after the last
 /// `sync` is, after closing without one, as it was at that `sync`, and pages
 /// written past the pages it knew are free.
@@ -226,7 +226,7 @@ fn the_free_list_is_that_of_the_last_sync() {
     // records 2 and 3 free.
     pager.sync(Durability::Full).unwrap();
     pager.free(&[one(5)]).unwrap();
-    // The three free pages, then two new: 10 and 11.
+    // The three free pages, then two new, 10 and 11.
     assert_eq!(pager.allocate(5).last(), Some(&Extent { start: PageId(10), count: 2 }));
     pager.write(PageId(10), b"after the sync").unwrap();
     drop(pager);
@@ -236,7 +236,7 @@ fn the_free_list_is_that_of_the_last_sync() {
     assert_eq!(pager.allocate(2), vec![Extent { start: PageId(2), count: 2 }]);
 }
 
-/// Verifies: [DESIGN] RULES.md D30, persistence: when the only free pages
+/// Verifies: [DESIGN] RULES.md D30 (persistence). When the only free pages
 /// end the file, `sync` takes its trunk from them before the rest is cut,
 /// never from past them, so the cut leaves the trunk the record names, and
 /// the file opens with the free list recorded.
@@ -264,10 +264,10 @@ fn a_trunk_taken_where_the_file_is_cut_survives_the_cut() {
     assert_eq!(read(&pager, 7).unwrap(), [7]);
 }
 
-/// Verifies: [DESIGN] RULES.md D30, persistence: `sync` records the free
+/// Verifies: [DESIGN] RULES.md D30 (persistence). `sync` records the free
 /// list only when it changed since its last record; otherwise, and after a
 /// record whose old trunk pages it already listed as free, it only syncs
-/// the pages written: no trunk or meta write.
+/// the pages written, with no trunk or meta write.
 #[test]
 fn an_unchanged_free_list_is_not_recorded_again() {
     let scratch = Scratch::new("pages-unchanged");
@@ -288,10 +288,10 @@ fn an_unchanged_free_list_is_not_recorded_again() {
     assert_eq!(pager.free_pages(), 4 - 1, "2-4 and 10, less one page for the trunk");
 }
 
-/// Verifies: [DESIGN] RULES.md D30, meta slots: `sync` records the free
+/// Verifies: [DESIGN] RULES.md D30 (meta slots). `sync` records the free
 /// list in the meta slot that is not current, so a crash while writing it
 /// (a torn slot) leaves the previous record, and the trunk pages it names,
-/// whole: opening uses it. With both slots damaged, opening is refused
+/// whole, and opening uses it. With both slots damaged, opening is refused
 /// with SQLCODE -916.
 #[test]
 fn a_torn_meta_slot_falls_back_to_the_other() {
@@ -301,7 +301,7 @@ fn a_torn_meta_slot_falls_back_to_the_other() {
     let pager = Pager::create(&*fs, &path, crc32c(), Pipeline::none(), PAGE).unwrap();
     pager.allocate(10);
     pager.write(PageId(9), b"last").unwrap();
-    // Pages 1 to 4 free: the record takes page 1 for its trunk, so it
+    // Pages 1 to 4 free. The record takes page 1 for its trunk, so it
     // records 2 to 4 free.
     pager.free(&[Extent { start: PageId(1), count: 4 }]).unwrap();
     pager.sync(Durability::Full).unwrap();
@@ -324,7 +324,7 @@ fn a_torn_meta_slot_falls_back_to_the_other() {
 /// by its page number, and a damaged overflow page fails the read of its
 /// content, each with SQLCODE -916 and counted.
 ///
-/// MC/DC of the page check: page number right with the digest wrong (torn,
+/// MC/DC of the page check. Page number right with the digest wrong (torn,
 /// corrupted); page number wrong with the digest right (misdirected); both
 /// right (page 0).
 #[test]
@@ -352,7 +352,7 @@ fn torn_corrupt_and_misdirected_pages_are_caught() {
     assert_eq!(pager.counts().corrupt_reads, 4);
 }
 
-/// Verifies: [DESIGN] RULES.md D30: page sizes are powers of two from
+/// Verifies: [DESIGN] RULES.md D30. Page sizes are powers of two from
 /// `MIN_PAGE_SIZE` to `MAX_PAGE_SIZE`, recorded in the file; others are
 /// refused with SQLCODE -910; another hash function leaves another inline
 /// capacity.
@@ -377,7 +377,7 @@ fn page_sizes_are_checked() {
     assert_eq!(Pager::create(&OsFileSystem, &scratch.path("nvme"), nvme, Pipeline::none(), PAGE).unwrap().inline_capacity(), INLINE - 4);
 }
 
-/// Verifies: [DESIGN] RULES.md D30: a file that is not a pager file (too
+/// Verifies: [DESIGN] RULES.md D30. A file that is not a pager file (too
 /// short, wrong magic, unknown version, header failing its checksum, an
 /// invalid page size) is refused with SQLCODE -916; one checksummed with a
 /// hash function not given, with SQLCODE -910; a partial page at the end
@@ -412,7 +412,7 @@ fn files_that_are_not_pager_files_are_refused() {
 const WRITERS: u8 = 8;
 const PAGES_EACH: u8 = 12;
 
-/// Verifies: [DESIGN] RULES.md D30: threads allocating pages and writing
+/// Verifies: [DESIGN] RULES.md D30. Threads allocating pages and writing
 /// content, some overflowing, at once never disturb each other.
 #[test]
 fn threads_allocate_and_write_at_once() {
@@ -439,7 +439,7 @@ fn threads_allocate_and_write_at_once() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D30, the pager's knowledge of overflow: a
+/// Verifies: [DESIGN] RULES.md D30 (the pager's knowledge of overflow). A
 /// page it read or wrote is written again, and freed, without reading its
 /// old version, its old overflow freed all the same; a page it knows
 /// nothing of, opened again, is read first; content read back is what was

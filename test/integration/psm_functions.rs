@@ -1,11 +1,11 @@
-//! SQL/PSM function bodies: a compound statement run where a query
+//! SQL/PSM function bodies, each a compound statement run where a query
 //! evaluates the function [ISO/IEC 9075-4:2006 draft §11.2, Clause 14;
 //! ISO/IEC 9075-2:2023 §9.18 GR8b] (Feature P002).
 
 use turborel::db::{Database, Session};
 use turborel::error::Code;
 
-/// Schema A: T (K, N), rows (1, 10), (2, 20), (3, 30).
+/// Schema A holds T (K, N), rows (1, 10), (2, 20), (3, 30).
 fn defined() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, N INTEGER)").unwrap();
@@ -25,7 +25,7 @@ fn rows(s: &Session, query: &str) -> Vec<String> {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-4:2006 draft §11.2, §14.1, §14.10, §14.13]
 /// A function whose body is a compound statement is evaluated for each
-/// row: its loop and its FOR over a table give its RETURN's value.
+/// row. Its loop and its FOR over a table give its RETURN's value.
 #[test]
 fn a_compound_body_is_evaluated_per_row_11_2() {
     let db = defined();
@@ -126,8 +126,8 @@ fn a_function_that_modifies_sql_data_4_35_2() {
 /// reference names its column for it, so a FOR's row names it, in a
 /// procedure and in a function; such a column has no counterpart in the
 /// table, so a cursor of it is read-only and a positioned UPDATE through
-/// it is refused, where before it failed as an updatable cursor
-/// (regression).
+/// it is refused. A regression test, as it once failed as an updatable
+/// cursor.
 #[test]
 fn a_parameters_column_is_named_for_it_7_16() {
     let db = defined();

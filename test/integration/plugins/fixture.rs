@@ -1,5 +1,5 @@
 //! The example plug-in, `plugin/examples/plugin_example`, installed
-//! for the tests of extensions: its program, built with the tests, linked
+//! for the tests of extensions. Its program, built with the tests, is linked
 //! or copied into a directory of PLUGINS.DIRECTORIES beside the manifest
 //! a test writes.
 
@@ -36,7 +36,7 @@ PARTITION STRATEGY MODULUS;
 ///
 /// # Panics
 ///
-/// If it was not built: `cargo test --workspace` builds the examples
+/// If it was not built, as `cargo test --workspace` builds the examples
 /// with the tests.
 pub fn program() -> PathBuf {
     let exe = std::env::current_exe().unwrap();
@@ -58,7 +58,7 @@ pub fn manifest(name: &str, version: &str, extra: &str, objects: &str) -> String
 }
 
 /// Installs `manifest`, of extension `name` at `version`, in `root`, as a
-/// package installed is laid out: its directory.
+/// package installed is laid out, and gives its directory.
 pub fn install(root: &Path, (name, version): (&str, &str), manifest: &str) -> PathBuf {
     let dir = root.join(name).join(version);
     std::fs::create_dir_all(&dir).unwrap();

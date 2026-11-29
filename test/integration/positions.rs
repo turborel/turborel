@@ -1,6 +1,6 @@
-//! Diagnostics: \[DESIGN\] the positions of errors, an
+//! Diagnostics. \[DESIGN\] The positions of errors, an
 //! error a statement's rules raise placed at the construct it is about, the
-//! innermost one with a position: a column, a table, a predicate, a select
+//! innermost one with a position, such as a column, a table, a predicate, a select
 //! list item, a set function, a subquery, a SET clause, an inserted value
 //! or column, a column definition, a target; and \[EXTENSION\] the SQLSTATE
 //! of each outcome [ISO/IEC 9075:1992 §22.1].
@@ -31,8 +31,8 @@ fn offset(sql: &str, part: &str, nth: usize) -> Option<usize> {
     Some(sql.get(..byte)?.chars().count())
 }
 
-/// Verifies: [DESIGN] error positions: errors of the query rules are placed at
-/// what they are about: an unknown or ambiguous column [X3.135-1986 §5.7
+/// Verifies: [DESIGN] error positions. Errors of the query rules are placed at
+/// what they are about, as an unknown or ambiguous column [X3.135-1986 §5.7
 /// SR3] at the column, even inside a predicate; an unknown table [§5.4
 /// SR5] at its name; a comparison of incomparable types [§5.11 SR1] at the
 /// predicate; an arithmetic operator on a string [§5.9 SR3] at its select
@@ -63,8 +63,8 @@ fn query_errors_are_placed_at_their_construct() {
     }
 }
 
-/// Verifies: [DESIGN] error positions: errors of the rules of the statements
-/// that change data or define them are placed at what they are about: a
+/// Verifies: [DESIGN] error positions. Errors of the rules of the statements
+/// that change data or define them are placed at what they are about, as a
 /// SET clause's unknown column [X3.135-1986 §8.12 SR4] or value of another
 /// type [§8.12 SR6], an inserted
 /// column [§8.7 SR3] or value [§8.7 SR6], the table changed [§5.4 SR5], a
@@ -97,8 +97,8 @@ fn statement_errors_are_placed_at_their_construct() {
     assert_eq!((error.code, error.pos), (Code::SyntaxRule, offset(schema, "A INT", 1)), "the second A");
 }
 
-/// Verifies: [EXTENSION] SQLSTATE, [ISO/IEC 9075:1992 §22.1, Table 23]:
-/// each outcome has its SQLSTATE: success and no data; a division by zero,
+/// Verifies: [EXTENSION] SQLSTATE, [ISO/IEC 9075:1992 §22.1, Table 23].
+/// Each outcome has its SQLSTATE. They are success and no data; a division by zero,
 /// an overflow, a LIKE escape not followed by itself, _ or %, a null with
 /// no indicator parameter (data exceptions, by subclass); a UNIQUE or NOT
 /// NULL constraint; more than one row; a cursor not open; a Syntax Rule in
@@ -149,8 +149,8 @@ fn outcomes_have_their_sqlstates() {
     assert_eq!(b.commit().unwrap_err().sqlstate(), SqlState::SERIALIZATION_FAILURE, "rolled back");
 }
 
-/// Verifies: [DESIGN] error positions: an error of a count is placed at
-/// what it counts: too many values or select list items [X3.135-1986 §8.7
+/// Verifies: [DESIGN] error positions. An error of a count is placed at
+/// what it counts, as too many values or select list items [X3.135-1986 §8.7
 /// SR5] at the first too many, too few at their row or first item; too
 /// many SELECT INTO or FETCH targets [§8.10 SR3, §8.6 SR2] at the first
 /// too many, too few at the first; and a
@@ -179,7 +179,7 @@ fn errors_of_a_count_or_a_cursor_are_placed() {
     }
 }
 
-/// Verifies: [DESIGN] error positions: a CHECK's error, of a condition
+/// Verifies: [DESIGN] error positions. A CHECK's error, of a condition
 /// bound from its own text, is placed at the table defined, a domain
 /// constraint's at the constraint, an assertion's at its name, not at a
 /// character of that text taken as the statement's; a foreign key's
@@ -204,8 +204,8 @@ fn a_check_or_a_foreign_key_is_placed_in_the_statement() {
     );
 }
 
-/// Verifies: [DESIGN] error positions: \[EXTENSION\] an index statement's
-/// errors are placed at what they are about: an index name taken, a table
+/// Verifies: [DESIGN] error positions. \[EXTENSION\] An index statement's
+/// errors are placed at what they are about, as an index name taken, a table
 /// not there, an option its method does not take.
 #[test]
 fn index_statement_errors_are_placed() {

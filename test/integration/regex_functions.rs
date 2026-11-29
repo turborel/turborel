@@ -1,5 +1,5 @@
 //! The regular expression functions [ISO/IEC 9075-2:2023 §6.31, §6.33,
-//! §9.28, §9.29; RULES.md D61]: OCCURRENCES_REGEX, POSITION_REGEX,
+//! §9.28, §9.29; RULES.md D61]. OCCURRENCES_REGEX, POSITION_REGEX,
 //! SUBSTRING_REGEX and TRANSLATE_REGEX, in characters or octets.
 
 use turborel::error::Code;
@@ -217,7 +217,7 @@ fn collations_6_33() {
 }
 
 /// Tables R, of the row store, and C, of the column store, alike and
-/// frozen: K, a key, and U, one of five strings by K, which the column
+/// frozen. K is a key, and U, one of five strings by K, which the column
 /// store keeps as a dictionary's codes, but row 7's, a hundred of `a`.
 fn dictionary_tables() -> (turborel::db::Database, turborel::db::Session) {
     let db = turborel::db::Database::new();

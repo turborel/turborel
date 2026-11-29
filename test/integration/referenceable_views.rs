@@ -1,5 +1,5 @@
 //! Referenceable views and subviews [ISO/IEC 9075-2:2023 §11.32 SR22 to
-//! SR24, AR2, GR1, GR2, GR8 to GR10; §9.38; §7.6 GR3b; §11.33 SR4, GR1]:
+//! SR24, AR2, GR1, GR2, GR8 to GR10; §9.38; §7.6 GR3b; §11.33 SR4, GR1].
 //! CREATE VIEW OF a structured type with a user-generated or derived
 //! self-referencing column, a subview UNDER a superview, a superview read
 //! with its subviews' rows and with ONLY its own, SELECT WITH HIERARCHY
@@ -11,7 +11,7 @@ use turborel::error::Code;
 
 use crate::common::rows;
 
-/// Schema A: PERSON of K, NAME and AGE, REF IS SYSTEM GENERATED; EMPLOYEE
+/// Schema A holds PERSON of K, NAME and AGE, REF IS SYSTEM GENERATED; EMPLOYEE
 /// under it of PAY; BOSS under EMPLOYEE of BONUS; VPERSON of NAME and AGE,
 /// REF USING INTEGER; VEMP under it of PAY; VBOSS under VEMP of BONUS;
 /// VODD under VPERSON of OID; DP of REF FROM (X, Y); VLINK of TARGET, a
@@ -79,7 +79,7 @@ fn query(s: &Session, sql: &str) -> Vec<String> {
 }
 
 /// Asserts `sql` in `s` is refused with SQLCODE class `code`, SQLSTATE
-/// `state` and a message citing `cited`: a query opened as a cursor, any
+/// `state` and a message citing `cited`, a query opened as a cursor, any
 /// other statement run; rolls back.
 fn refused(s: &Session, sql: &str, (code, state, cited): (Code, &str, &str)) {
     let outcome = if sql.starts_with("SELECT") { s.open_cursor(sql).err() } else { s.run(sql).err() };
@@ -101,8 +101,8 @@ fn privilege(cited: &str) -> (Code, &str, &str) {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.32 SR23, GR1e ii, GR2b] A
-/// referenceable view of a user-defined reference representation: its
-/// self-referencing column first, REF(VPERSON) SCOPE VP, not nullable,
+/// referenceable view of a user-defined reference representation. Its
+/// self-referencing column is first, REF(VPERSON) SCOPE VP, not nullable,
 /// then a column of each attribute; its rows are its query's, each
 /// self-referencing value the REF its key's value is cast to, distinct of
 /// distinct keys and equal of equal ones.
@@ -139,9 +139,9 @@ fn a_superview_is_read_with_its_subviews_7_6() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.32 GR1b i, SR23s ii] A referenceable
-/// view of a derived representation: its self-referencing column, IDV,
-/// derived from its derivational attributes' values as a typed table's is,
-/// so equal for the same values; SR23s ii 2, 3: each derivational column a
+/// view of a derived representation. Its self-referencing column, IDV,
+/// is derived from its derivational attributes' values as a typed table's is,
+/// so equal for the same values; by SR23s ii 2 and 3, each derivational column is a
 /// column reference, a candidate key among them.
 #[test]
 fn a_derived_view_derives_its_references_11_32() {
@@ -342,7 +342,7 @@ fn the_information_schema_shows_referenceable_views_11_32() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.22, §6.24, §6.17, §4.17.9] A
 /// reference scoped by a referenceable view is dereferenced through the
-/// view's family: `->` reads the row of the view or a subview, DEREF gives
+/// view's family. `->` reads the row of the view or a subview, DEREF gives
 /// it as a value of the most specific type of its view, and TREAT to a
 /// reference of a subview's type checks the row is of one and gives a
 /// reference of no scope.

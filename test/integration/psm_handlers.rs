@@ -6,7 +6,7 @@ use turborel::error::Code;
 
 use crate::common::failure;
 
-/// Schema A: T (K, N).
+/// Schema A holds T (K, N).
 fn defined() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, N INTEGER)").unwrap();
@@ -129,7 +129,7 @@ fn a_prepared_signal_is_raised_each_execution_17_2() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-4:2006 draft §17.3 GR4, GR5]
 /// RESIGNAL of a `<signal value>` raises its condition ahead of the one
-/// its handler handles, which the area, of one condition, leaves out:
+/// its handler handles, which the area, of one condition, leaves out.
 /// MORE is Y, NUMBER 1, the new SQLSTATE and message read. RESIGNAL of
 /// none raises the condition handled itself, MORE N.
 #[test]

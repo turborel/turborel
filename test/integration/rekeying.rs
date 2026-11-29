@@ -1,5 +1,5 @@
 //! A database's files written in other formats from now on (RULES.md
-//! D48): STORAGE.ENCODINGS and STORAGE.CHECKSUM_KEY changed at once, the
+//! D48). STORAGE.ENCODINGS and STORAGE.CHECKSUM_KEY changed at once, the
 //! data file's pages, the log's next segment and the catalog's next file
 //! taking them, what was written before read as it was until the sweep
 //! `turborel-rekey` writes it again, and the files settled then.
@@ -15,7 +15,7 @@ use turborel::value::Value;
 
 use crate::common::{Kept, RunLength, Scramble, Scratch, after_crash, number, rows};
 
-/// A keyed hash function, near enough: CRC-32 of the key's name and the
+/// A keyed hash function, near enough, CRC-32 of the key's name and the
 /// bytes, keyed by any name beginning with `k`, as a keyring holding
 /// those would, or by the keys of a keyring given.
 struct Keyed {
@@ -109,7 +109,7 @@ fn settled_events(kept: &Kept) -> Vec<String> {
     kept.taken().into_iter().map(|(_, e)| e).filter(|e| e.contains("FormatsSettled")).collect()
 }
 
-/// The field a file names a key in: the name's length, the name, zeros
+/// The field a file names a key in, the name's length, the name, zeros
 /// to the field's end.
 fn key_field(name: &str) -> Vec<u8> {
     let mut field = vec![u8::try_from(name.len()).unwrap()];
@@ -148,9 +148,9 @@ fn any_holds(dir: &Path, needle: &[u8]) -> bool {
     files_of(dir).iter().any(|path| holds(path, needle))
 }
 
-/// Verifies: [DESIGN] RULES.md D36, D48: STORAGE.ENCODINGS and
-/// STORAGE.CHECKSUM_KEY change at once on a database kept in a directory:
-/// the log begins a segment in the new formats at its next append, the
+/// Verifies: [DESIGN] RULES.md D36, D48. STORAGE.ENCODINGS and
+/// STORAGE.CHECKSUM_KEY change at once on a database kept in a directory.
+/// The log begins a segment in the new formats at its next append, the
 /// catalog writes its next record to a new file in them, and the data
 /// file's pages written from then on pass through the new encodings,
 /// checksummed by the new key, while pages written before stay as they
@@ -252,7 +252,7 @@ fn files_follow_the_formats_set_at_once() {
     assert_eq!(rows(&clean.session("A"), "SELECT S FROM T WHERE K = 7"), Ok(vec![format!("{:200}", "plain text 7")]));
 }
 
-/// Verifies: [DESIGN] RULES.md D48, D55: the job `turborel-rekey` looks
+/// Verifies: [DESIGN] RULES.md D48, D55. The job `turborel-rekey` looks
 /// at STORAGE.REKEY_BYTES_PER_SECOND of the data file a second, a page a
 /// run at the least, a run at a time under JOBS.POLICY MANUAL
 /// (`run_due`); at 0 it looks at nothing, the files staying behind; the
@@ -281,11 +281,11 @@ fn the_sweep_runs_in_its_own_time() {
     db.run_due().unwrap();
     let behind = |db: &Database| file_formats(db)[1].trim_start_matches("DATA|NO|").parse::<u64>().unwrap();
     let pages = behind(&db);
-    // Its rows' pages and its trees': no page of zones, which a table
+    // Its rows' pages and its trees', with no page of zones, which a table
     // nothing prunes on does not keep (RULES.md D868).
     assert!(pages >= 8, "paused, every page behind: {:?}", file_formats(&db));
     // A page a run, each asked for again (as a change of the pace asks
-    // while the file is behind): four runs, then the key changes under
+    // while the file is behind). Four runs, then the key changes under
     // the walk.
     for n in 1..=4 {
         db.set_setting("STORAGE.REKEY_BYTES_PER_SECOND", &number(8192)).unwrap();
@@ -311,12 +311,12 @@ fn the_sweep_runs_in_its_own_time() {
     last.register_encoding(Box::new(Scramble)).unwrap();
     last.set_setting("STORAGE.CHECKSUM", &text("TEST-KEYED")).unwrap();
     last.open_files(&after_crash(), &dir, &OpenOptions::default()).unwrap();
-    // Every page read: the rows scanned, and the index descended.
+    // Every page read, the rows scanned, and the index descended.
     assert_eq!(rows(&last.session("A"), "SELECT COUNT(*) FROM T WHERE S LIKE 'plain%'"), Ok(vec!["300".into()]));
     assert_eq!(rows(&last.session("A"), "SELECT S FROM T WHERE K = 7"), Ok(vec![format!("{:200}", "plain text 7")]));
 }
 
-/// Verifies: [DESIGN] RULES.md D36, D48: of a database opened from its
+/// Verifies: [DESIGN] RULES.md D36, D48. Of a database opened from its
 /// files, STORAGE.CHECKSUM_KEY is refused (SQLCODE -910) where
 /// STORAGE.CHECKSUM is not a keyed function, where it names a key the
 /// function cannot take, or a name too long for a file's field, the value

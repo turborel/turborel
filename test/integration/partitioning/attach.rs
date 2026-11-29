@@ -6,7 +6,7 @@ use crate::common::{exec, failed, sorted};
 
 use super::sales;
 
-/// Verifies: [EXTENSION] RULES.md D153, D158: a table attached keeps its
+/// Verifies: [EXTENSION] RULES.md D153, D158. A table attached keeps its
 /// rows, read through the partitioned table, and adopts an index of a
 /// template's definition; one of a row its bound does not hold is refused
 /// with SQLSTATE 23T01; one of other columns is refused; a partition

@@ -1,5 +1,5 @@
 //! SQL-invoked procedures of an SQL routine body (Feature T321), invoked
-//! by CALL [ISO/IEC 9075-2:2023 §16.1, §9.18, §10.4]: their arguments by
+//! by CALL [ISO/IEC 9075-2:2023 §16.1, §9.18, §10.4]. Their arguments by
 //! mode, their bodies run as their owners, and where CALL may be.
 
 use turborel::db::{Database, Session};
@@ -7,7 +7,7 @@ use turborel::error::{Code, SqlState};
 use turborel::params::Params;
 use turborel::value::{DataType, Decimal, Spelled, Value};
 
-/// Schema A: T (K, N) and L (WHO, K), a log.
+/// Schema A holds T (K, N) and L (WHO, K), a log.
 fn defined() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, N INTEGER) CREATE TABLE L (WHO VARCHAR(10), K INTEGER)").unwrap();
@@ -155,7 +155,7 @@ fn a_trigger_calls_a_procedure_11_49() {
     assert_eq!(rows(&a, "SELECT WHO, K FROM L"), ["NOTE,1"]);
 }
 
-/// Verifies: [DESIGN] RULES.md D71: triggered actions and procedures nest
+/// Verifies: [DESIGN] RULES.md D71. Triggered actions and procedures nest
 /// at most 16 deep, a CALL past it refused with SQLCODE -900.
 #[test]
 fn procedures_nest_at_most_sixteen_deep() {

@@ -1,5 +1,5 @@
 //! \[EXTENSION\] What the database does of an external plug-in that
-//! fails, and of extensions across a crash (RULES.md D170 to D173): a
+//! fails, and of extensions across a crash (RULES.md D170 to D173). A
 //! program's ERROR kept by its SQLSTATE, a crash restarted, a call that
 //! never answers timed out or cancelled, malformed and overlong answers,
 //! determinism, who may load an extension, the settings SQL may not set,
@@ -18,7 +18,7 @@ fn state(s: &turborel::db::Session, sql: &str) -> String {
     failed(s, sql).sqlstate().as_str().to_owned()
 }
 
-/// Verifies: [EXTENSION] RULES.md D170, D172: a program's ERROR keeps a
+/// Verifies: [EXTENSION] RULES.md D170, D172. A program's ERROR keeps a
 /// SQLSTATE of a class a routine may raise; a crash fails the call with
 /// 38T01 and the next call starts another process; a frame of no message
 /// is 38T03, and that process stopped too.
@@ -38,7 +38,7 @@ fn errors_and_crashes_are_mapped_and_restarted() {
     assert_eq!(rows(&s, failed_processes).unwrap(), ["TRUE"]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D170, D44: a call longer than
+/// Verifies: [EXTENSION] RULES.md D170, D44. A call longer than
 /// PLUGINS.CALL_TIMEOUT_MS fails with 38T02, its process stopped; one
 /// cancelled fails as a statement cancelled does; an answer longer than
 /// PLUGINS.MAX_MESSAGE_BYTES fails with 38T04.
@@ -65,7 +65,7 @@ fn timeouts_cancels_and_limits() {
     assert_eq!(state(&s, "VALUES (HUGE(20000))"), "38T04");
 }
 
-/// Verifies: [EXTENSION] RULES.md D169: a function its manifest says is
+/// Verifies: [EXTENSION] RULES.md D169. A function its manifest says is
 /// DETERMINISTIC may generate a column, one NOT DETERMINISTIC may not.
 #[test]
 fn determinism_is_the_manifests() {
@@ -78,7 +78,7 @@ fn determinism_is_the_manifests() {
     assert!(exec(&s, "CREATE TABLE H (A INTEGER, B BIGINT GENERATED ALWAYS AS (PID()))").is_err());
 }
 
-/// Verifies: [EXTENSION] RULES.md D173: only the database's owner loads
+/// Verifies: [EXTENSION] RULES.md D173. Only the database's owner loads
 /// or drops an extension; a directory under none of PLUGINS.DIRECTORIES
 /// is refused with 38T05; SQL may not set PLUGINS.DIRECTORIES, nor write
 /// MANIFEST itself.
@@ -102,7 +102,7 @@ fn who_loads_what_from_where() {
     assert_eq!(exec(&s, "DROP EXTENSION example"), Err(Code::Privilege));
 }
 
-/// Verifies: [EXTENSION] RULES.md D168: extensions survive a checkpoint,
+/// Verifies: [EXTENSION] RULES.md D168. Extensions survive a checkpoint,
 /// a crash and reopen, made again of the manifest logged; one whose
 /// directory has gone is still shown, and a call of it fails with 38T05;
 /// one created in a transaction the crash cut is not there.

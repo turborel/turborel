@@ -1,4 +1,4 @@
-//! \[EXTENSION\] ALTER TABLE … RENAME COLUMN … TO … (RULES.md D83): a
+//! \[EXTENSION\] ALTER TABLE … RENAME COLUMN … TO … (RULES.md D83). A
 //! column given a new name in place, its values, keys, indexes and
 //! privileges kept, the periods and table options that name it changed
 //! with it; refused while a text that reads the table names it.
@@ -215,7 +215,7 @@ fn a_rename_is_transactional_and_durable() {
 }
 
 /// Verifies: [EXTENSION] RULES.md D83, D45. A statement prepared before
-/// the rename is prepared again as it runs after: of the old name, it is
+/// the rename is prepared again as it runs after. Of the old name, it is
 /// refused; of the column's place alone, it reads the column.
 #[test]
 fn a_prepared_statement_sees_the_new_name() {

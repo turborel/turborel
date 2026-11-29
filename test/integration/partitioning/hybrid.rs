@@ -5,7 +5,7 @@ use turborel::threads::JobPolicy;
 
 use crate::common::{exec, sorted};
 
-/// Verifies: [EXTENSION] RULES.md D158: a hybrid index of a MODEL on a
+/// Verifies: [EXTENSION] RULES.md D158. A hybrid index of a MODEL on a
 /// partitioned table is a template, its full-text part made on each
 /// partition, and keeps one table of chunks of the tree's rows, keyed by
 /// the table's primary key, kept by its pipeline as rows are written to
@@ -46,7 +46,7 @@ fn a_hybrid_index_of_a_model_serves_a_partitioned_table() {
     assert!(exec(&s, "SELECT COUNT(*) FROM DOCS_H_CHUNKS").is_err());
 }
 
-/// Verifies: [EXTENSION] RULES.md D158: HYBRID_SEARCH of a hybrid index of
+/// Verifies: [EXTENSION] RULES.md D158. HYBRID_SEARCH of a hybrid index of
 /// a text and a vector column on a partitioned table reads the rows of
 /// every partition through each one's index.
 #[test]

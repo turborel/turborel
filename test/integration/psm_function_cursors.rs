@@ -1,12 +1,12 @@
 //! SQL/PSM function bodies run where a query evaluates them [ISO/IEC
-//! 9075-4:2006 draft §11.2]: savepoints, atomic compounds and local
+//! 9075-4:2006 draft §11.2]. Savepoints, atomic compounds and local
 //! cursors fetched by position, and the cursor states a body refuses.
 
 use turborel::db::Database;
 
 use crate::common::{rows, state};
 
-/// Schema A: T (K, N), rows (1, 10), (2, 20), (3, 30).
+/// Schema A holds T (K, N), rows (1, 10), (2, 20), (3, 30).
 fn defined() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, N INTEGER)").unwrap();

@@ -48,7 +48,7 @@ const BOOKINGS: &str = "CREATE TABLE BOOKINGS (ROOM INTEGER, S DATE NOT NULL, E 
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.3 SR2e v 2 B, GR4e]
 /// A table defined with a period has its period constraint, CHECK (S < E),
-/// named for the table and the period: a row that starts where it ends or
+/// named for the table and the period. A row that starts where it ends or
 /// after is refused (23000), and the constraint is in the Information
 /// Schema.
 #[test]
@@ -129,14 +129,14 @@ fn create_table_refuses_a_period_against_its_rules_11_3() {
     ] {
         refused_by(&s, sql, cited);
     }
-    // [SR2b] a typed table's elements are of a <typed table element
-    // list>, which has no period.
+    // [SR2b] A typed table's elements are of a `<typed table element
+    // list>`, which has no period.
     assert_eq!(refused(&s, "CREATE TABLE T OF PT (PERIOD FOR P (S, E))").code, Code::Syntax);
     assert!(s.run("SELECT * FROM T").is_err(), "no table T is made");
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.3 SR2e v 1, §11.27 SR4c, §11.28 SR2b]
-/// PERIOD FOR SYSTEM_TIME is no application-time period: its columns are
+/// PERIOD FOR SYSTEM_TIME is no application-time period. Its columns are
 /// of ROW START and ROW END, not columns the table has, so it is refused
 /// of those by CREATE TABLE and ADD PERIOD, and DROP PERIOD of a table
 /// with none (`system_versioned.rs`).
@@ -151,7 +151,7 @@ fn a_system_time_period_is_of_its_own_columns() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.3]
-/// PERIOD is a non-reserved word: a column of that name is defined,
+/// PERIOD is a non-reserved word, so a column of that name is defined,
 /// queried and dropped, PERIOD FOR telling a period apart.
 #[test]
 fn a_column_named_period_is_a_column() {
@@ -165,7 +165,7 @@ fn a_column_named_period_is_a_column() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.27 GR2]
 /// ALTER TABLE ADD PERIOD adds the period and its constraint, which the
-/// table's rows are judged by: one whose start is not before its end
+/// table's rows are judged by. A row whose start is not before its end
 /// refuses it (23000), and the table is left as it was.
 #[test]
 fn add_period_judges_the_rows_11_27() {
@@ -276,7 +276,7 @@ fn a_period_keeps_its_columns_11_23_11_26() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §4.16.1]
 /// A period's descriptor is kept across reopening, from the log and from
-/// a checkpoint: its constraint still judges rows and its columns still
+/// a checkpoint. Its constraint still judges rows and its columns still
 /// are not dropped.
 #[test]
 fn a_period_is_kept_across_reopening_4_16() {
@@ -308,7 +308,7 @@ fn a_period_is_kept_across_reopening_4_16() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.16.1]
 /// INFORMATION_SCHEMA.PERIODS shows each period of a table the current
-/// user holds a privilege on: its name, its columns and its constraint;
+/// user holds a privilege on, with its name, its columns and its constraint;
 /// another user without one sees none, and a dropped period is gone.
 #[test]
 fn the_information_schema_shows_periods() {

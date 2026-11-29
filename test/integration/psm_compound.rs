@@ -6,7 +6,7 @@ use turborel::db::{Database, Session};
 use turborel::params::Params;
 use turborel::value::{DataType, Decimal, Spelled, Value};
 
-/// Schema A: T (K, N).
+/// Schema A holds T (K, N).
 fn defined() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, N INTEGER)").unwrap();
@@ -30,7 +30,7 @@ fn integer() -> DataType {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-4:2006 draft §14.1 GR2, GR3, §14.4 GR1, §14.5 GR1, §14.11]
 /// A compound statement creates its variables, of their defaults, and runs
-/// its statements in turn: a WHILE loop sums and inserts.
+/// its statements in turn. A WHILE loop sums and inserts.
 #[test]
 fn a_loop_sums_into_a_variable_14_1() {
     let db = defined();
@@ -125,8 +125,8 @@ fn a_direct_compound_statement_is_not_atomic_4_10_4() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.60 SR23c, SR23d; ISO/IEC 9075-4:2006 draft §14.1 SR10, §14.13]
-/// A routine's SQL-data access counts every statement its program holds:
-/// a CONTAINS SQL body that inserts in a compound statement, or a READS
+/// A routine's SQL-data access counts every statement its program holds.
+/// A CONTAINS SQL body that inserts in a compound statement, or a READS
 /// SQL DATA one that updates in an IF, is refused; two variables of one
 /// name in a compound statement are refused; a positioned UPDATE of a FOR
 /// statement's named cursor changes the row it is on.

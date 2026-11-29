@@ -1,4 +1,4 @@
-//! Index lookups for WHERE function calls: reject extra candidates, preserve
+//! Index lookups for WHERE function calls. They reject extra candidates, preserve
 //! errors and use each execution's parameter (RULES.md D15, D34, D45).
 
 mod fixture;
@@ -10,7 +10,7 @@ use turborel::value::Value;
 
 use crate::common::{fetched, number, rows};
 
-/// Verifies: [DESIGN] D34: NEXT_TO(K, 40) returns 41 even when the index
+/// Verifies: [DESIGN] D34. NEXT_TO(K, 40) returns 41 even when the index
 /// also returns 42. Exact and lossy lookups both check the full WHERE
 /// condition and give the same rows as a scan, including nulls and empty
 /// results. Reversing the arguments keeps their meaning. Removing the
@@ -48,7 +48,7 @@ fn candidates_are_rechecked_against_the_whole_condition() {
     }
 }
 
-/// Verifies: [DESIGN] D15: a function that raises SQLCODE -301 still does
+/// Verifies: [DESIGN] D15. A function that raises SQLCODE -301 still does
 /// so with an index present, even on a row a lookup would skip or reject.
 /// A division in an argument or another WHERE term also keeps the full
 /// scan and raises SQLCODE -301.
@@ -75,7 +75,7 @@ fn raising_predicates_and_conjuncts_keep_their_errors() {
     }
 }
 
-/// Verifies: [DESIGN] D34, D45: reusing a prepared plan updates both the
+/// Verifies: [DESIGN] D34, D45. Reusing a prepared plan updates both the
 /// index lookup and the WHERE check with the current parameter, including
 /// null and a string converted to an integer. A bad conversion raises
 /// SQLCODE -301 before and after the plan is learned for reuse.
@@ -109,7 +109,7 @@ fn learned_predicates_fill_each_executions_argument() {
     }
 }
 
-/// Verifies: [DESIGN] D15, D34: MC/DC pairs independently remove the
+/// Verifies: [DESIGN] D15, D34. MC/DC pairs independently remove the
 /// function's opt-in, determinism or non-raising arguments; each prevents
 /// the lookup. A function that returns true for nulls without opting in
 /// keeps those rows. An unsupported argument position or column keeps a
@@ -139,7 +139,7 @@ fn only_declared_safe_supported_calls_are_probed() {
     assert_eq!(s.open_cursor("SELECT N FROM T WHERE NEXT_TO(K)").err().unwrap().sqlcode(), -103);
 }
 
-/// Verifies: [DESIGN] D34: the function can use any column of a composite
+/// Verifies: [DESIGN] D34. The function can use any column of a composite
 /// key. MC/DC pairs vary whether a nullable column is tested by the call
 /// and whether an untested column is NOT NULL. Only an untested nullable
 /// column prevents the lookup, since omitted null keys could hide matches.
@@ -163,7 +163,7 @@ fn composite_keys_and_empty_tables_keep_all_matches() {
     assert_eq!(rows(&s, "SELECT N FROM T WHERE NEXT_TO(K, 40)").unwrap(), Vec::<String>::new());
 }
 
-/// Verifies: [DESIGN] D34, D29: an empty function lookup still records a
+/// Verifies: [DESIGN] D34, D29. An empty function lookup still records a
 /// read for transaction conflict checks. Two serializable readers each
 /// insert a row that would match the other's lookup; they cannot both
 /// commit, and the second commit raises SQLCODE -911.
@@ -184,7 +184,7 @@ fn predicate_reads_record_concurrent_matches() {
     assert_eq!(b.commit().unwrap_err().sqlcode(), -911);
 }
 
-/// Verifies: [DESIGN] D34: old index entries cannot make a changed row
+/// Verifies: [DESIGN] D34. Old index entries cannot make a changed row
 /// match its former key. UPDATE and DELETE, including prepared writes,
 /// check the full WHERE condition so extra candidates are left unchanged.
 /// Final rows equal those produced by a full scan.
@@ -209,7 +209,7 @@ fn writes_and_visible_versions_recheck_candidates() {
     assert_eq!(results[1], ["41,900", "42,42", "51,900", "52,52", "62,62"]);
 }
 
-/// Verifies: [DESIGN] D34: an unknown candidate count is priced as fetching
+/// Verifies: [DESIGN] D34. An unknown candidate count is priced as fetching
 /// every table row. An expensive page estimate makes the planner choose a
 /// scan; an unknown page estimate uses the usual tree descent cost. Each
 /// choice returns the same rows.
@@ -228,7 +228,7 @@ fn estimates_price_candidates_and_unknown_costs() {
     }
 }
 
-/// Verifies: [DESIGN] D34: built-in indexes decline function lookups,
+/// Verifies: [DESIGN] D34. Built-in indexes decline function lookups,
 /// return no estimates and reject a direct search with SQLCODE -900.
 /// Storage treats every key and range as a possible match, including
 /// nulls, without calling a function that would raise.
@@ -260,7 +260,7 @@ fn builtins_refuse_predicates_and_storage_never_evaluates_them() {
     assert!(condition.may_match(&[Some((number(0), number(0)))]));
 }
 
-/// Verifies: [DESIGN] D34, D66: filtering K can leave nulls in V when the
+/// Verifies: [DESIGN] D34, D66. Filtering K can leave nulls in V when the
 /// index holds null keys. SQL's requested null order still needs a sort,
 /// in either direction and with FETCH FIRST. Removing the planner's check
 /// for surviving nulls makes this regression test fail (R-TEST-7).

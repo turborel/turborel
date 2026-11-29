@@ -6,7 +6,7 @@ use crate::common::{exec, sorted};
 
 use super::sales;
 
-/// Verifies: [EXTENSION] RULES.md D153, D157: DROP TABLE of a partition
+/// Verifies: [EXTENSION] RULES.md D153, D157. DROP TABLE of a partition
 /// takes it and its rows from its tree; of a partitioned table, the whole
 /// tree; neither while a foreign key references the tree.
 #[test]
@@ -31,7 +31,7 @@ fn partitions_and_trees_are_dropped() {
     let _ = db;
 }
 
-/// Verifies: [EXTENSION] RULES.md D155: MERGE into a partitioned table
+/// Verifies: [EXTENSION] RULES.md D155. MERGE into a partitioned table
 /// inserts each row in the partition that holds it, updates rows in
 /// place, and moves a row whose key it changes; a row no partition holds
 /// fails with SQLSTATE 23T01.

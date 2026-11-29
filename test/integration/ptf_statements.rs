@@ -1,13 +1,13 @@
 //! The SQL dynamic statements of a polymorphic table function's component
 //! procedures [ISO/IEC 9075-2:2023 §20.6, §20.13, §20.28, §5.4 SR11]
-//! (Features B207, B209): FETCH from a PTF cursor into a PTF descriptor
+//! (Features B207, B209). FETCH from a PTF cursor into a PTF descriptor
 //! area, COPY DESCRIPTOR of a whole area and of an item's DATA or NAME,
 //! and each refused as its rules say.
 
 use turborel::db::{Database, Session};
 use turborel::error::SqlError;
 
-/// Schema A: T (K, N), rows (1, 10), (2, 20), (3, 30).
+/// Schema A holds T (K, N), rows (1, 10), (2, 20), (3, 30).
 fn defined() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, N INTEGER)").unwrap();
@@ -68,7 +68,7 @@ fn fetched_into_and_copied_between_descriptor_areas_20_13() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §20.13 SR2, GR3, GR4, §5.4
-/// SR11, §20.6 GR7b, GR7e] in a component procedure, each refused: FETCH
+/// SR11, §20.6 GR7b, GR7e] in a component procedure, the rules refuse FETCH
 /// other than NEXT, as a PTF cursor is NO SCROLL (SQLCODE -103, 42000);
 /// a name of no PTF cursor (34000) or descriptor area (33000), a null name
 /// (34000) and a name not a character string (SQLCODE -103); targets fewer

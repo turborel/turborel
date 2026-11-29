@@ -8,7 +8,7 @@
 use turborel::db::{Database, Session};
 use turborel::value::{Decimal, Value};
 
-/// Schema A: T (W, D, K, N, V, S), its primary key (W, D, K), of 2400
+/// Schema A holds T (W, D, K, N, V, S), its primary key (W, D, K), of 2400
 /// rows, 120 of each of 20 districts, N null of every seventh row and S
 /// one of thirteen names, with an index by name; P (W, K, NAME, Q), its
 /// primary key (W, K), of 601 rows a W; and the procedures of `PROCEDURES`.
@@ -47,7 +47,7 @@ fn defined() -> Database {
     db
 }
 
-/// The procedures: each reads one range of an index of T into its OUT
+/// The procedures, each of which reads one range of an index of T into its OUT
 /// parameters.
 const PROCEDURES: [&str; 10] = [
     "CREATE PROCEDURE CNT (IN PW INTEGER, IN PD INTEGER, OUT C INTEGER) READS SQL DATA
@@ -84,7 +84,7 @@ fn int(n: i64) -> Value {
     Value::Exact(Decimal::new(i128::from(n), 0))
 }
 
-/// What `call` with `values` gave in `s`: its completion and outputs, or
+/// What `call` with `values` gave in `s`, its completion and outputs, or
 /// its error.
 fn called(s: &Session, call: &str, values: &[Value]) -> String {
     let gave = s.prepare(call).and_then(|p| s.execute_prepared_out(&p, values));
@@ -96,7 +96,7 @@ fn called(s: &Session, call: &str, values: &[Value]) -> String {
 }
 
 /// The CALLs of every procedure, each many times over, so its plan is
-/// learned and then kept: ranges of many rows, of one and of none, a null
+/// learned and then kept. They read ranges of many rows, of one and of none, a null
 /// and a value of another type for a bound, a row too many, and a
 /// division by zero in a set function's argument.
 fn script() -> Vec<(&'static str, Vec<Value>)> {
@@ -137,9 +137,9 @@ fn ran(how: &str, compiled: bool) -> Vec<String> {
     script().iter().map(|(call, values)| called(&a, call, values)).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D930: a kept body's query of one range of
+/// Verifies: [DESIGN] RULES.md D930. A kept body's query of one range of
 /// an index gives the same outputs, completions and errors read direct as
-/// through the executor, compiled and interpreted: set functions of a
+/// through the executor, compiled and interpreted. They cover set functions of a
 /// range of many rows, of one and of none, DISTINCT among them, a join by
 /// a whole unique key of one row and of a range's (D932), the first
 /// row of an order the index gives and the third of one it does not, a
@@ -161,7 +161,7 @@ fn ranges_are_read_direct_as_the_executor_reads_them() {
     assert!(has("error 21000") && has("error 22012"), "{through:#?}");
 }
 
-/// Verifies: [DESIGN] RULES.md D930, D29: a range read direct is recorded
+/// Verifies: [DESIGN] RULES.md D930, D29. A range read direct is recorded
 /// as read where reads are checked. A SERIALIZABLE transaction that read
 /// a range by a kept body, and wrote, is refused at its commit (SQLSTATE
 /// 40001) once another committed a row in the range, by the range's
@@ -197,7 +197,7 @@ fn a_range_read_direct_is_recorded_where_reads_are_checked() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D930, D443: a range read direct keeps a row
+/// Verifies: [DESIGN] RULES.md D930, D443. A range read direct keeps a row
 /// only if the version its transaction sees has its entry's key. A row
 /// whose key was changed keeps the entry of its old key while a snapshot
 /// before the change is open, and a read of the range counts the row
@@ -220,7 +220,7 @@ fn a_range_read_direct_passes_over_an_entry_of_a_key_its_row_left() {
     a.commit().unwrap();
     for how in ["ON", "OFF"] {
         a.run(&format!("SET EXECUTOR.POINT_OPERATIONS = '{how}'")).unwrap();
-        // A setting changed has the body bound again: its plan learned
+        // A setting changed has the body bound again, its plan learned
         // and kept again by reads of another range.
         for _ in 0..8 {
             assert!(called(&a, "CALL CNT(?,?,?)", &[int(2), int(5)]).ends_with("[\"103\"]"), "{how}");
@@ -234,7 +234,7 @@ fn a_range_read_direct_passes_over_an_entry_of_a_key_its_row_left() {
 }
 
 /// What `query`, prepared in `s`, gives for each of `args`, each read to
-/// its end: its rows, each its values as text joined by commas, or its
+/// its end, its rows, each its values as text joined by commas, or its
 /// error at open or at fetch.
 fn prepared(s: &Session, query: &str, args: &[Vec<Value>]) -> Vec<String> {
     let p = s.prepare(query).unwrap();
@@ -254,7 +254,7 @@ fn prepared(s: &Session, query: &str, args: &[Vec<Value>]) -> Vec<String> {
     out
 }
 
-/// The procedures that read a range by a cursor: WALK fetches the first
+/// The procedures that read a range by a cursor. WALK fetches the first
 /// rows of a sorted range by OPEN, FETCH and CLOSE; TOTAL adds a range up
 /// by FOR; and BUMP changes, in a FOR over a range, the row after each it
 /// reads, which its cursor is not to see.
@@ -322,10 +322,10 @@ fn cursors(how: &str, compiled: bool) -> Vec<String> {
     out
 }
 
-/// Verifies: [DESIGN] RULES.md D931: a cursor of a kept plan that is a
+/// Verifies: [DESIGN] RULES.md D931. A cursor of a kept plan that is a
 /// direct range read gives the rows, in the order, and the errors, at
 /// OPEN or at FETCH, that it gives through the executor, prepared and of
-/// a kept body, compiled and interpreted: a short range, a sorted one,
+/// a kept body, compiled and interpreted. They cover a short range, a sorted one,
 /// one that raises (SQLSTATE 22012, at OPEN), one of more rows than are
 /// read ahead, a null and a value of another type for a bound, FETCH past
 /// the last row, and a FOR whose body changes rows its cursor has yet to
@@ -345,7 +345,7 @@ fn cursors_of_ranges_read_direct_give_what_the_executor_gives() {
 }
 
 /// The procedures whose SELECT ... INTO folds set functions over a delta
-/// table: of the rows an UPDATE of a range wrote, of the one row an
+/// table, of the rows an UPDATE of a range wrote, of the one row an
 /// UPDATE by the whole key wrote, and of the rows a DELETE took.
 const FOLDED: [&str; 3] = [
     "CREATE PROCEDURE DELIVER (IN PW INTEGER, IN PD INTEGER, IN HI INTEGER,
@@ -387,10 +387,10 @@ fn folded(compiled: bool) -> Vec<String> {
     out
 }
 
-/// Verifies: [DESIGN] RULES.md D933: a compiled SELECT ... INTO of set
+/// Verifies: [DESIGN] RULES.md D933. A compiled SELECT ... INTO of set
 /// functions over the delta table of a change it runs straight gives the
-/// values, the errors and the rows written that the interpreter gives:
-/// over the rows of a range, over the one row of a whole key, over no
+/// values, the errors and the rows written that the interpreter gives.
+/// They cover the rows of a range, over the one row of a whole key, over no
 /// row, DISTINCT among them, a select list computed of their values, and
 /// a division by zero in an argument (SQLSTATE 22012), which undoes the
 /// change.

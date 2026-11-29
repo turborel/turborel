@@ -1,5 +1,5 @@
 //! \[DESIGN\] Groups made partly before they spill (RULES.md D31, D38,
-//! D53): a grouping by batch past its work area, whose set functions all
+//! D53). A grouping by batch past its work area, whose set functions all
 //! write their states (`Accumulator::state`), writes groups partly made
 //! and merges them as it reads them back; it answers as one that writes
 //! its rows, as one of a set function of no state does, and as row by row,
@@ -15,7 +15,7 @@ use crate::spilling::{SMALL, bytes};
 use crate::vector_operators::both;
 
 /// TALLY, a plug-in's COUNT of the values given, whose accumulator writes
-/// no state: a grouping of it writes its rows past the work area.
+/// no state, so a grouping of it writes its rows past the work area.
 struct Tally;
 
 /// TALLY's count so far.
@@ -43,7 +43,7 @@ impl Accumulator for Tallied {
     }
 }
 
-/// Rows of `REPEATING`: K, a key; C, its tenth, so each of its keys
+/// Rows of `REPEATING`. K is a key; C, its tenth, so each of its keys
 /// comes in 10 rows together; M, of the first half one of 40, of the
 /// second its own, so a grouping by it fills its work area only mid-way;
 /// G, one of 7, null every 11th; D, a decimal, null every 13th; V, of 9
@@ -52,7 +52,7 @@ impl Accumulator for Tallied {
 const REPEATING: i64 = 6000;
 
 /// Tables R, of the row store, and C, of the column store, of schema A,
-/// alike, of `REPEATING` rows: written, C's rows frozen, then some changed
+/// alike, of `REPEATING` rows, written, C's rows frozen, then some changed
 /// and deleted in each.
 fn repeating(db: &Database) -> Session {
     db.schema(
@@ -88,8 +88,8 @@ fn repeating(db: &Database) -> Session {
 }
 
 /// Groupings of more groups than the least work area holds, of set
-/// functions that write their states: of keys that repeat, of keys that
-/// repeat only before the work area fills, and of keys each its own:
+/// functions that write their states. They are of keys that repeat, of keys that
+/// repeat only before the work area fills, and of keys each its own, with
 /// `{t}` the table. Each, with `, TALLY(K)` added, writes its rows.
 const PARTIAL: [&str; 6] = [
     "SELECT C, COUNT(*), COUNT(V), MIN(V), MAX(D) FROM {t} GROUP BY C",
@@ -106,11 +106,11 @@ fn but_last(s: &Session, sql: &str) -> Vec<String> {
 }
 
 /// Verifies: [DESIGN] RULES.md D31, D38, D53 [X3.135-1986 §5.22, §5.8]
-/// [ISO/IEC 9075:1992 §6.5 GR1b]: past a work area of its least, groups
+/// [ISO/IEC 9075:1992 §6.5 GR1b]. Past a work area of its least, groups
 /// made partly before they spill and merged as read back give the rows,
 /// in the order, that groups held in memory give, those a grouping that
 /// writes its rows gives (one of TALLY, of no state), and row by row,
-/// whatever SPILL.PARTITIONS and SPILL.PARTITION_DEPTH: partitioned again,
+/// whatever SPILL.PARTITIONS and SPILL.PARTITION_DEPTH, partitioned again
 /// and made in passes; of either store; of keys that repeat, of keys that
 /// repeat until the work area fills mid-way, then do not, and of keys
 /// that never do; MIN and MAX of ties keep the value first given; a null
@@ -150,7 +150,7 @@ fn groups_made_partly_answer_as_their_rows() {
     assert_eq!(sorted(&a, &PARTIAL[1].replace("{t}", "C")), sorted(&a, &PARTIAL[1].replace("{t}", "R")));
 }
 
-/// Verifies: [DESIGN] RULES.md D15, D38: an error a set function's
+/// Verifies: [DESIGN] RULES.md D15, D38. An error a set function's
 /// argument raises of one row is raised whether its group is made partly
 /// before it spills or not, by batch and row by row.
 #[test]
@@ -169,8 +169,8 @@ fn an_error_of_a_group_made_partly_is_raised() {
 }
 
 /// Verifies: [DESIGN] RULES.md D15, D38, D53 [ISO/IEC 9075:1992 §6.5 GR2b
-/// iv]: a SUM of groups made partly is judged on its total alone, never
-/// on a part merged: of keys each of 10^38 - 1, 1, -1, 1 and -1, each
+/// iv]. A SUM of groups made partly is judged on its total alone, never
+/// on a part merged. Of keys each of 10^38 - 1, 1, -1, 1 and -1, each
 /// key's rows among those of 99 others, every sum is 10^38 - 1, by batch
 /// and row by row, of either store, its columns of 128 bits; of a key
 /// whose total is 10^38, past 38 digits, 22003 alike (RULES.md D696).

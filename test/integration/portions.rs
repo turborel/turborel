@@ -1,5 +1,5 @@
 //! UPDATE and DELETE FOR PORTION OF an application-time period [ISO/IEC
-//! 9075-2:2023 §14.9, §14.14]: the rows whose period overlaps the portion
+//! 9075-2:2023 §14.9, §14.14]. The rows whose period overlaps the portion
 //! are changed, an UPDATE's period clipped to it, and each row's parts
 //! outside it kept as rows of their own [§15.8 GR9, §15.14 GR12].
 
@@ -150,7 +150,7 @@ fn a_part_kept_is_inserted_as_a_row_15_14() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §14.9 SR7a, §14.14 SR7a ii, iii]
-/// Refused: a period the table has not, a view, a SET clause of the
+/// The rules refuse a period the table has not, a view, a SET clause of the
 /// period's columns, a point in time of a column of the table, of no
 /// datetime or of one not comparable with the period's, and a
 /// non-deterministic function in one.
@@ -239,7 +239,7 @@ fn drop_period_refused_by_a_portion_11_28() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §15.8 GR9 NOTE 707]
 /// The parts kept are inserted without constraint checking, and checked
-/// with the rest as the statement ends: a part whose end a CHECK refuses
+/// with the rest as the statement ends. A part whose end a CHECK refuses
 /// fails the DELETE (23000), and nothing is changed.
 #[test]
 fn the_parts_kept_are_checked_as_the_statement_ends_15_8() {

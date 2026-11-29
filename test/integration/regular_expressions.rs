@@ -1,5 +1,5 @@
 //! The `<regex like predicate>` [ISO/IEC 9075-2:2023 §8.7, §9.28;
-//! RULES.md D61]: what LIKE_REGEX matches, under which flags, and what it
+//! RULES.md D61]. What LIKE_REGEX matches, under which flags, and what it
 //! refuses.
 
 use turborel::db::Session;
@@ -34,7 +34,7 @@ fn like_regex_8_7() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.28 GR9a; F&O 3.1 §5.6]
-/// matching as F&O 3.1 defines it, with the standard's newlines: `s`, `m`
+/// matching as F&O 3.1 defines it, with the standard's newlines, with `s`, `m`
 /// and `x` and `q`; `\s` and `.` and a back-reference; and no collation,
 /// so a CASE_INSENSITIVE column matches case and all.
 #[test]

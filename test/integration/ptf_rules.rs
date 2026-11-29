@@ -9,7 +9,7 @@ use turborel::value::Value;
 
 use crate::common::Scratch;
 
-/// Schema A: T (K, N), rows (1, 10), (2, 20); U (K, W), row (1, 7); the
+/// Schema A holds T (K, N), rows (1, 10), (2, 20); U (K, W), row (1, 7); the
 /// procedure ECHO_F, fulfill of ECHO (T TABLE PASS THROUGH WITH SET
 /// SEMANTICS) RETURNS TABLE (E INTEGER), which pipes each row's K.
 fn defined() -> Database {
@@ -140,8 +140,8 @@ fn a_ptf_is_no_scalar_function_9_18() {
 }
 
 /// Verifies: [X3.135-1986 §5.20] [ISO/IEC 9075-2:2023 §7.6 SR15a, §9.18 SR12b ii 1] (Feature B205)
-/// A `<PTF derived table>` as a table argument of another: the outer's
-/// columns its own, then the inner's passed through, of their range
+/// A `<PTF derived table>` as a table argument of another. The outer's
+/// columns are its own, then the inner's passed through, of their range
 /// variables.
 #[test]
 fn a_nested_invocation_is_a_table_argument_7_6() {

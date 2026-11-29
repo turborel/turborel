@@ -1,6 +1,6 @@
-//! Probes that fix a whole unique key: chosen without pricing another path
+//! Probes that fix a whole unique key, chosen without pricing another path
 //! once a table is large, with the same rows as any other plan. These are
-//! `[DESIGN]` requirements: the standard does not govern plans, only results.
+//! `[DESIGN]` requirements, because the standard does not govern plans, only results.
 
 use turborel::db::{Database, Prepared, Session};
 use turborel::error::Code;
@@ -29,7 +29,7 @@ fn plan(s: &Session, sql: &str) -> String {
 }
 
 /// Verifies: [DESIGN] RULES.md D45, access paths follow the values of each
-/// execution: a probe fixing a whole unique key is chosen, and answers
+/// execution. A probe fixing a whole unique key is chosen, and answers
 /// as the scan does, for a key present, a key absent, and a conjunct more
 /// that it must still test.
 #[test]
@@ -44,7 +44,7 @@ fn a_whole_unique_key_is_probed_with_the_rows_of_a_scan() {
     assert_eq!(rows(&s, "SELECT COUNT(*) FROM P WHERE A = 5"), Ok(vec!["10".into()]));
 }
 
-/// Verifies: [DESIGN] RULES.md D45: an equal key of an index that is not
+/// Verifies: [DESIGN] RULES.md D45. An equal key of an index that is not
 /// unique finds any number of rows, so it is priced, and where it finds
 /// them all the table is scanned.
 #[test]
@@ -54,7 +54,7 @@ fn a_key_that_is_not_unique_is_still_priced() {
     assert!(plan(&s, "SELECT C FROM P WHERE D = 7").contains("SeqScan"));
 }
 
-/// Verifies: [DESIGN] RULES.md D15: a conjunct that can raise an error sees
+/// Verifies: [DESIGN] RULES.md D15. A conjunct that can raise an error sees
 /// every row, so even a whole unique key is not probed past it.
 #[test]
 fn a_conjunct_that_can_raise_keeps_its_scan() {
@@ -79,7 +79,7 @@ fn opened(s: &Session, p: &Prepared, values: &[Value]) -> Vec<String> {
     out
 }
 
-/// Verifies: [DESIGN] RULES.md D45: a prepared query whose `?`s fix a
+/// Verifies: [DESIGN] RULES.md D45. A prepared query whose `?`s fix a
 /// whole unique key, written on either side of the column and with a
 /// conjunct more, answers each execution as the statement written with its
 /// values does, for a key present, a key absent, a null, a value cast to

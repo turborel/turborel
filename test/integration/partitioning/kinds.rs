@@ -9,7 +9,7 @@ use crate::common::{exec, sorted};
 
 use super::plan;
 
-/// Verifies: [EXTENSION] RULES.md D159: a system-versioned partitioned
+/// Verifies: [EXTENSION] RULES.md D159. A system-versioned partitioned
 /// table keeps each partition's historical rows in its own history; FOR
 /// SYSTEM_TIME reads them all, a row an UPDATE moved to another partition
 /// among them, as of before it moved; a table attached must be versioned
@@ -46,7 +46,7 @@ fn system_versioned_trees_keep_each_partitions_history() {
     assert_eq!(exec(&s, "ALTER TABLE A ATTACH PARTITION AZ FOR VALUES IN ('Z')"), Err(Code::SyntaxRule));
 }
 
-/// Verifies: [EXTENSION] RULES.md D153: a global temporary table is
+/// Verifies: [EXTENSION] RULES.md D153. A global temporary table is
 /// partitioned with partitions of its own kind, each session's rows its
 /// own; a permanent table is no partition of it.
 #[test]
@@ -71,7 +71,7 @@ fn temporary_tables_are_partitioned() {
     assert_eq!(sorted(&other, "SELECT K FROM G"), Vec::<String>::new());
 }
 
-/// Verifies: [EXTENSION] RULES.md D157: a temporary tree has no global
+/// Verifies: [EXTENSION] RULES.md D157. A temporary tree has no global
 /// index, and a UNIQUE key without its partition key is checked across its
 /// partitions.
 #[test]
@@ -93,7 +93,7 @@ fn temporary_trees_check_keys_across_partitions() {
     assert_eq!(sorted(&s, "SELECT ID FROM G"), ["1", "2"]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D153: a partition is of its own engine,
+/// Verifies: [EXTENSION] RULES.md D153. A partition is of its own engine,
 /// the column store among them, its rows read through its tree.
 #[test]
 fn partitions_choose_their_engine() {
@@ -112,7 +112,7 @@ fn partitions_choose_their_engine() {
     );
 }
 
-/// Verifies: [EXTENSION] RULES.md D153, D156: a view of a partitioned
+/// Verifies: [EXTENSION] RULES.md D153, D156. A view of a partitioned
 /// table reads its partitions, pruned by the view's and the query's
 /// conditions; a user granted SELECT on the partitioned table reads its
 /// rows through it, not the partitions; a prepared statement reads the

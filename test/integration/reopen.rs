@@ -1,4 +1,4 @@
-//! A database kept in a directory (RULES.md D25): created,
+//! A database kept in a directory (RULES.md D25). Created,
 //! closed cleanly and reopened in place with its definitions, rows,
 //! indexes and constraints; recovered from its log after stopping without
 //! closing; and the refusals of opening and closing.
@@ -24,7 +24,7 @@ fn open(dir: &Path) -> (Database, Opened) {
 
 /// Verifies: [X3.135-1986 §4.16 "committed changes cannot be canceled"];
 /// [DESIGN] RULES.md D25, D31, a database closed cleanly and opened again
-/// is reopened in place: its rows, its B-link index (used by the planner),
+/// is reopened in place, with its rows, its B-link index (used by the planner),
 /// its hash index, its UNIQUE constraint, and a table of an engine that
 /// keeps nothing, replayed from the log; new rows go on with new ids, and
 /// it closes and reopens again; a closed database refuses every call.
@@ -35,7 +35,7 @@ fn a_closed_database_reopens_in_place() {
 }
 
 /// Verifies: [X3.135-1986 §4.16, §8.9]; [DESIGN] RULES.md D25, a database
-/// that stops without closing is recovered from its log: what was
+/// that stops without closing is recovered from its log. It holds what was
 /// committed, a row a rolled-back transaction changed and a later one
 /// committed holding the later value, and nothing of a transaction open
 /// when it stopped; then it closes and reopens in place.
@@ -45,7 +45,7 @@ fn a_database_not_closed_is_recovered() {
     logs::a_database_not_closed_is_recovered(&BuiltIn(FileLogOptions::default()), &scratch.path("db"));
 }
 
-/// Verifies: [DESIGN] RULES.md D25, the catalog file: a record cut short by
+/// Verifies: [DESIGN] RULES.md D25 (the catalog file). A record cut short by
 /// a crash is cut off, the one before it standing; a database closed
 /// cleanly whose log then grew past the position it was closed at is
 /// recovered from the log, not reopened.
@@ -65,7 +65,7 @@ fn a_torn_catalog_record_is_cut_off() {
     assert_eq!(answers(&db), expected);
     db.close().unwrap();
     drop(db);
-    // A record appended to the log after the clean close: not reopened.
+    // A record appended to the log after the clean close, so not reopened.
     let (log, _) = FileLog::open(os(), &dir.join("log"), &turborel::hash::builtin(), &[], FileLogOptions::default()).unwrap();
     let at = log.append(&Record { tx: NO_TRANSACTION, change: Change::Checkpoint }.encode()).unwrap();
     log.sync(at).unwrap();
@@ -75,7 +75,7 @@ fn a_torn_catalog_record_is_cut_off() {
     assert_eq!(answers(&db), expected);
 }
 
-/// Verifies: [DESIGN] RULES.md D25, refusals: a database is not closed with
+/// Verifies: [DESIGN] RULES.md D25 (refusals). A database is not closed with
 /// a transaction open, nor if it was not opened from files; it is opened
 /// from files only while it holds no schema, log or files.
 #[test]
@@ -98,7 +98,7 @@ fn opening_and_closing_refuse_what_they_cannot_do() {
 }
 
 /// Verifies: [X3.135-1986 §6.6]; [DESIGN] RULES.md D25, the privileges a
-/// `<schema>` grants are kept with its definitions: after a clean close,
+/// `<schema>` grants are kept with its definitions, after a clean close,
 /// and after stopping without one.
 #[test]
 fn privileges_are_kept_6_6() {
@@ -155,7 +155,7 @@ fn views_are_kept_6_5() {
     drop((s, crashed));
 }
 
-/// Verifies: [EXTENSION] RULES.md D34, D25: a dropped index stays
+/// Verifies: [EXTENSION] RULES.md D34, D25. A dropped index stays
 /// dropped when the database is reopened, whether it was dropped before a
 /// clean close (the catalog's definitions) or before a crash (the log); its
 /// name may be used again; the answers do not change.
@@ -190,10 +190,10 @@ fn dropped_indexes_stay_dropped() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.18], RULES.md D33,
-/// D25: a table dropped by a transaction that committed stays dropped when
+/// D25. A table dropped by a transaction that committed stays dropped when
 /// the database is reopened, after a clean close or a crash; one whose
 /// transaction was open at the crash is still there, with its rows.
-/// Regression test: a reopen rebuilt the indexes it does not keep before
+/// Regression test. A reopen rebuilt the indexes it does not keep before
 /// moving the clock past the timestamps its tables' versions were stamped
 /// with, and so looked for versions older than those, which a clean close
 /// does not keep. The crashed database's session, ended after the reopen,
@@ -220,7 +220,7 @@ fn dropped_tables_stay_dropped() {
     s.run("DROP TABLE T CASCADE").unwrap();
     let kept = rows(&s, "SELECT COUNT(*) FROM T").map_err(|_| ());
     assert_eq!(kept, Err(()), "dropped for its transaction");
-    // Kept to the end, its transaction open: a process that crashed writes
+    // Kept to the end, its transaction open, as a process that crashed writes
     // nothing more, and its rollback would write to the log the next opener
     // writes to.
     let crashed = (s, db);
@@ -242,8 +242,8 @@ fn dropped_tables_stay_dropped() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.11, §11.15], RULES.md D33,
-/// RULES.md D25: a table altered by a transaction that committed is
-/// reopened altered, after a clean close or a crash: its rows in the new
+/// RULES.md D25. A table altered by a transaction that committed is
+/// reopened altered, after a clean close or a crash, its rows in the new
 /// generation of its storage, with their values, its index reopened or
 /// rebuilt; one altered by a transaction open at the crash is as it was.
 #[test]
@@ -283,7 +283,7 @@ fn altered_tables_stay_altered() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.6–§11.9, §11.16], RULES.md
-/// D25: constraints defined in a schema, a CHECK with a subquery among
+/// D25. Constraints defined in a schema, a CHECK with a subquery among
 /// them, and added by ALTER TABLE are kept across a clean close and a
 /// crash, and enforced after either.
 #[test]
@@ -344,7 +344,7 @@ fn constraints_are_kept() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §5.4 SR8b, §10.6], RULES.md
-/// D47: a constraint named without a schema, of a table of another schema
+/// D47. A constraint named without a schema, of a table of another schema
 /// than the session's default one, CREATE TABLE's and ALTER TABLE's, is
 /// made again by recovery in the default schema it was defined in.
 #[test]
@@ -372,7 +372,7 @@ fn constraint_names_are_recovered_in_their_schema() {
     assert_eq!(refused.subject.and_then(|subject| subject.constraint), Some(("U".to_owned(), "POSITIVE".to_owned())));
 }
 
-/// Verifies: [DESIGN] RULES.md D25; [ISO/IEC 9075:1992 §11.11 GR2 note]: a
+/// Verifies: [DESIGN] RULES.md D25; [ISO/IEC 9075:1992 §11.11 GR2 note]. A
 /// view of all of a table that had a column added, and a CHECK whose
 /// subquery takes all of one, are reopened seeing the columns they saw, as
 /// each keeps with its definition how many of each table's columns it saw.
@@ -402,8 +402,8 @@ fn views_reopen_seeing_what_they_saw() {
     assert_eq!(exec(&s, "INSERT INTO C VALUES (2)").map_err(|_| ()), Err(()), "2 is not in T");
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D30: a database is open in one place at
-/// a time: while one has its directory open, another opening it is refused
+/// Verifies: [DESIGN] RULES.md D25, D30. A database is open in one place at
+/// a time. While one has its directory open, another opening it is refused
 /// (SQLCODE -915) before it clears or changes anything there; once the
 /// first is closed, the other opens it.
 #[test]
@@ -441,13 +441,13 @@ fn catalog_files(dir: &Path) -> Vec<(String, Vec<u8>)> {
 }
 
 /// Verifies: [DESIGN] RULES.md D1164, D25, a start that changes nothing
-/// records no image: a database reopened clean, read, its maintenance
+/// records no image. A database reopened clean, read, its maintenance
 /// done, and closed leaves its catalog files as they were, start after
 /// start, marked running only until it closes; a row committed after
 /// such a start is recovered from the clean image after a crash, and the
 /// close after it records an image.
 ///
-/// Regression test (R-TEST-7): each start recorded two images, one as it
+/// Regression test (R-TEST-7). Each start recorded two images, one as it
 /// opened and one as it closed, so the catalog grew with nothing changed.
 #[test]
 fn a_start_that_changes_nothing_records_no_image() {

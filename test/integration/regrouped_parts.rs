@@ -1,6 +1,6 @@
 //! \[DESIGN\] A grouping over another whose grouping columns hold its
 //! own, as DISTINCT set functions make them (RULES.md D340, D1113), run
-//! as one part: each partition's thread makes the second grouping's
+//! as one part. Each partition's thread makes the second grouping's
 //! groups of its own, and the part gives the groups the plan run alone
 //! gives, in its order.
 
@@ -13,8 +13,8 @@ use turborel::value::{DataType, Decimal, MAX_EXACT_PRECISION, Spelled, Value};
 use crate::common::{exec, function_calls, rows};
 
 /// Tables C, of the column store in groups of 2048, and R, of the row
-/// store, alike: K, a key; G, one of 50, null for every 41st; H, one of
-/// 7; N, one of 10 apart from G, null for every 13th: few groups of G and
+/// store, alike. K is a key; G, one of 50, null for every 41st; H, one of
+/// 7; N, one of 10 apart from G, null for every 13th. There are few groups of G and
 /// N beside the rows, so a grouping by both runs in parallel.
 fn tables() -> (Database, Session) {
     let db = Database::new();
@@ -82,7 +82,7 @@ fn regrouped_part(shown: &str) -> bool {
 /// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR7b i] (RULES.md D1113) a
 /// grouping with DISTINCT set functions, made by two groupings, runs as
 /// one part, as EXPLAIN shows, and gives the groups it gives run alone,
-/// in their order: of one DISTINCT function, of one beside functions
+/// in their order. It does so of one DISTINCT function, of one beside functions
 /// computed in parts, of two of different arguments, of a grouping by two
 /// columns, under a HAVING condition, and of rows a WHERE clause leaves.
 #[test]
@@ -161,7 +161,7 @@ fn explain_analyze_counts_the_first_grouping_of_a_part() {
     );
 }
 
-/// Table T, of the column store in groups of 2048: K, a key; B, a
+/// Table T, of the column store in groups of 2048. K is a key; B, a
 /// CHARACTER(4) of 3 values of different lengths, null for every 37th; V,
 /// a VARCHAR of 40 values; F, an approximate number; N, one of 9, null
 /// for every 11th.
@@ -196,7 +196,7 @@ fn texts() -> (Database, Session) {
 /// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR7b i] (RULES.md D1123) the
 /// second grouping of a pair, made in the executor's table of the first's
 /// groups given as a batch, gives the groups the plan run alone gives, in
-/// their order: grouped by a padded text with nulls, by two texts, of
+/// their order. It does so grouped by a padded text with nulls, by two texts, of
 /// many groups of the first in one group of the second, of exact sums
 /// and means, of a text's greatest value, which no column of states
 /// holds, and beside a null a set function eliminates.
@@ -251,7 +251,7 @@ fn the_first_rows_of_a_sort_over_a_pair_are_the_second_groupings() {
 }
 
 /// TOTAL, a plug-in's sum of whole numbers, nulls left out, whose
-/// accumulator writes its state: a part of it is kept in no column of
+/// accumulator writes its state, so a part of it is kept in no column of
 /// states.
 struct Total;
 
@@ -293,11 +293,11 @@ impl Accumulator for Totalled {
 /// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR7b i] (RULES.md D1280, D341)
 /// set functions without DISTINCT beside a DISTINCT one, whose parts the
 /// second grouping of the pair merges from the first's columns of states,
-/// give the groups the plan run alone gives, in their order: counts,
+/// give the groups the plan run alone gives, in their order. They are counts,
 /// exact sums and means, least and greatest integers, of groups with
 /// nulls and of the null group, under a HAVING condition of a merged sum
-/// too. A part no column holds beside them is merged as before and gives
-/// the plan's result: a plug-in's set function that writes its state, a
+/// too. A part no column holds beside them is merged by its state and gives
+/// the plan's result. Such parts are a plug-in's set function that writes its state, a
 /// text's greatest value, a sum of approximate numbers, which writes no
 /// state, and the parts of two DISTINCT arguments, grouped again of rows.
 #[test]

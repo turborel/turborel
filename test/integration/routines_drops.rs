@@ -8,7 +8,7 @@ use turborel::error::Code;
 
 use crate::common::Scratch;
 
-/// Schema A: T (K, P) of rows (1, 10) and (2, 20); function F (X) = X + 1,
+/// Schema A holds T (K, P) of rows (1, 10) and (2, 20); function F (X) = X + 1,
 /// deterministic, of CONTAINS SQL.
 fn defined() -> Database {
     let db = Database::new();
@@ -179,7 +179,7 @@ fn a_schema_takes_its_routines_11_2() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.60 GR3, §4.35.2] a routine is kept
-/// with the definitions: after stopping without a checkpoint, by its
+/// with the definitions, after stopping without a checkpoint, by its
 /// logged definition, and after a checkpoint, by the snapshot, with its
 /// grants; and its drop too.
 #[test]

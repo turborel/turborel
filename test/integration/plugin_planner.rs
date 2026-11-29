@@ -1,6 +1,6 @@
 //! \[EXTENSION\] The planner's plug-ins of RULES.md D275 to D279, each
 //! served by a real process of the example plug-in
-//! (`plugin/examples/plugin_example`): optimizer rules over the plan
+//! (`plugin/examples/plugin_example`). Optimizer rules over the plan
 //! form, a rule skipped when it fails, statistics a storage engine and an
 //! index method give the planner, and statistics a procedure asks of the
 //! database.
@@ -55,7 +55,7 @@ const QUERIES: [&str; 3] = [
     "SELECT B, COUNT(*) FROM T WHERE B >= 2 AND B <= 2 GROUP BY B",
 ];
 
-/// Verifies: [EXTENSION] RULES.md D275, D276: an optimizer rule of an
+/// Verifies: [EXTENSION] RULES.md D275, D276. An optimizer rule of an
 /// extension rewrites the plan form, one call a pass, in its PHASE, BOUND
 /// before the built-in rules fold a sum; the plan it gives,
 /// a filter no row passes made an empty VALUES, is planned and run, and
@@ -83,9 +83,9 @@ fn a_rule_rewrites_the_plan() {
     assert_eq!(with, without);
 }
 
-/// Verifies: [EXTENSION] RULES.md D277: a rule that gives a plan not
+/// Verifies: [EXTENSION] RULES.md D277. A rule that gives a plan not
 /// valid, one that loses a column, and a rule that fails are skipped for
-/// the statement: it completes with its rows and the warning 01T02, and
+/// the statement. It completes with its rows and the warning 01T02, and
 /// EXPLAIN names each rule skipped.
 #[test]
 fn a_rule_that_fails_is_skipped() {
@@ -99,7 +99,7 @@ fn a_rule_that_fails_is_skipped() {
     assert_eq!(done.sqlstate().as_str(), "01T02", "{done:?}");
 }
 
-/// The objects of a test of statistics: FILES and SORTED, which answer
+/// The objects of a test of statistics, FILES and SORTED, which answer
 /// the planner's statistics, and SKEW, which asks the database's.
 const STATISTICS: &str = "\
 STORAGE ENGINE FILES;
@@ -107,7 +107,7 @@ INDEX METHOD SORTED SUPPORTS (EQUALITY, RANGE);
 PROCEDURE SKEW(VARCHAR(128), VARCHAR(128)) MODIFIES SQL DATA;
 ";
 
-/// Verifies: [EXTENSION] RULES.md D278: a plug-in engine's statistics,
+/// Verifies: [EXTENSION] RULES.md D278. A plug-in engine's statistics,
 /// asked once and kept, give the planner its estimates of a filter's
 /// rows; asked again once the rows written reach the count the answer
 /// said, and when the table is analyzed; an index method's distinct keys
@@ -148,9 +148,9 @@ fn an_engine_and_an_index_give_statistics() {
     assert_eq!(rows(&s, "SELECT V FROM N WHERE K = 5 ORDER BY V").unwrap(), ["5", "105", "205"]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D279: a procedure asks the database's
-/// statistics of a column, by its user's privileges: of its own table
-/// those ANALYZE gathered, of a table it may not read refused, as of a
+/// Verifies: [EXTENSION] RULES.md D279. A procedure asks the database's
+/// statistics of a column, by its user's privileges. Of its own table it gets
+/// those ANALYZE gathered; of a table it may not read it is refused, as of a
 /// table there is not; each refusal the procedure's error, SQLSTATE 38000.
 #[test]
 fn a_procedure_asks_the_database() {

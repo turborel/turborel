@@ -8,7 +8,7 @@ use turborel::error::Code;
 
 use crate::common::{Scratch, failure};
 
-/// Schema A: T (K, N).
+/// Schema A holds T (K, N).
 fn defined() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, N INTEGER)").unwrap();
@@ -179,7 +179,7 @@ fn compound_bodies_are_kept_across_reopening_14_1() {
 }
 
 /// Verifies: [DESIGN] RULES.md D44; [ISO/IEC 9075-4:2006 draft §14.11]
-/// A WHILE loop that never ends is cancelled as a statement is: it fails
+/// A WHILE loop that never ends is cancelled as a statement is. It fails
 /// with SQLCODE -920, its changes undone, and the session goes on.
 #[test]
 fn an_endless_loop_is_cancelled_14_11() {

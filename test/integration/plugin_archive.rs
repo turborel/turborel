@@ -1,4 +1,4 @@
-//! A backup's archive served by a host plug-in (RULES.md D274): the
+//! A backup's archive served by a host plug-in (RULES.md D274). The
 //! example's `vault`, declared by PLUGINS.HOST, reached by a backup and
 //! by a restore into a database that has no extension and no target
 //! registered.
@@ -22,7 +22,7 @@ fn declaring(root: &Path) -> Database {
     db
 }
 
-/// Verifies: [EXTENSION] RULES.md D274: a backup written through a host
+/// Verifies: [EXTENSION] RULES.md D274. A backup written through a host
 /// archive is restored through it before any database opens, with no
 /// extension installed nor target registered; and the program's ERROR, a
 /// location it cannot open, fails only the restore, the node
@@ -55,7 +55,7 @@ fn a_host_archive_serves_a_backup_and_its_restore() {
         let restorer = declaring(&root);
         (restorer.restore(&options), restorer)
     };
-    // The program cannot make a directory under a file: its ERROR.
+    // The program cannot make a directory under a file, which is its ERROR.
     std::fs::write(scratch.path("plain"), b"a file").unwrap();
     let (refused, restorer) = restore(format!("vault:{}", scratch.path("plain").join("under").display()), &scratch.path("nothing"));
     assert_eq!(refused.unwrap_err().state.map(|s| s.to_string()), Some("38000".to_owned()));

@@ -1,4 +1,4 @@
-//! Period predicates [ISO/IEC 9075-2:2023 §8.20]: OVERLAPS, EQUALS,
+//! Period predicates [ISO/IEC 9075-2:2023 §8.20]. OVERLAPS, EQUALS,
 //! CONTAINS, PRECEDES, SUCCEEDS, IMMEDIATELY PRECEDES and IMMEDIATELY
 //! SUCCEEDS of periods written PERIOD ( start , end ) or named by a
 //! `<period reference>`, CONTAINS of a point in time too; and what DROP
@@ -42,7 +42,7 @@ fn query(s: &Session, sql: &str) -> Vec<String> {
     rows(s, sql).unwrap_or_else(|c| panic!("{sql}: {c:?}"))
 }
 
-/// The error `sql` fails with in `s`, rolled back: a query's as it is
+/// The error `sql` fails with in `s`, rolled back, a query's as it is
 /// opened or read through.
 fn refused(s: &Session, sql: &str) -> SqlError {
     let failed = if sql.starts_with("SELECT") {
@@ -71,7 +71,7 @@ fn rooms(s: &Session, predicate: &str) -> Vec<String> {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §8.20 GR4b]
-/// Each predicate of a <period reference> and a period written: a period
+/// Each predicate of a `<period reference>` and a period written. A period
 /// that meets another overlaps it not, precedes it and immediately
 /// precedes it; one of the same bounds equals it.
 #[test]
@@ -152,7 +152,7 @@ fn period_references_are_resolved_8_20() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §8.20 SR1, SR2]
-/// Refused: a written period of TIME, of two types, or not of
+/// The rules refuse a written period of TIME, of two types, or not of
 /// datetimes; a point in time of TIME; an operand that is no period, or
 /// names a period of two tables; IMMEDIATELY not before PRECEDES or
 /// SUCCEEDS.
@@ -176,7 +176,7 @@ fn period_predicates_are_refused_against_their_rules_8_20() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §8.20]
 /// EQUALS, CONTAINS, PRECEDES, SUCCEEDS and IMMEDIATELY are no key words
-/// of SQL-92: a column or an alias may be so named, and a period
+/// of SQL-92, so a column or an alias may be so named, and a period
 /// predicate is a value of the select list.
 #[test]
 fn the_words_of_period_predicates_name_columns() {
@@ -238,7 +238,7 @@ fn drop_period_restrict_is_refused_by_a_reference_11_28() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.28 GR2f]
 /// DROP PERIOD CASCADE drops what references the period, and keeps what
-/// does not: a view, a CHECK, an assertion, a routine and a trigger
+/// does not. A view, a CHECK, an assertion, a routine and a trigger
 /// referencing it go; a view of its columns alone stays.
 #[test]
 fn drop_period_cascade_drops_its_references_11_28() {
@@ -283,7 +283,7 @@ fn a_generation_expression_keeps_its_period_11_28() {
 }
 
 /// Verifies: [ISO/IEC 9075:1992 §8.11]
-/// OVERLAPS of two rows of two values is still the <overlaps predicate>,
+/// OVERLAPS of two rows of two values is the `<overlaps predicate>`,
 /// not a period predicate.
 #[test]
 fn overlaps_of_rows_is_unchanged() {

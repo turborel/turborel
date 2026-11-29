@@ -1,7 +1,7 @@
-//! \[EXTENSION\] The plan-space test (RULES.md D377): each query of the
+//! \[EXTENSION\] The plan-space test (RULES.md D377). Each query of the
 //! join-order workload, and of the random queries (`random_queries.rs`),
-//! run under
-//! cardinalities given in place of the planner's estimates, drawn from a
+//! run under cardinalities given in place of the planner's estimates,
+//! drawn from a
 //! fixed seed, which force other join orders and methods, and each gives
 //! the rows it gives with none given [X3.135-1986 §5.20 GR2b, §5.22]. A
 //! plan is right whatever rows the planner believes, so every plan it may
@@ -26,7 +26,7 @@ const RANDOM_NAMES: [&str; 3] = ["X", "Y", "Z"];
 const RANDOM_PAIRS: [(usize, usize); 2] = [(0, 1), (1, 2)];
 
 /// The milliseconds a query of the workload may run under cardinalities
-/// given, a guard against a hang alone: every plan they make runs well
+/// given, a guard against a hang alone, as every plan they make runs well
 /// within it.
 const TIMEOUT_MS: u64 = 60_000;
 
@@ -35,7 +35,7 @@ const TITLES: u64 = 100;
 /// The seeds of the cardinalities given, one run of each query each.
 const SEEDS: [u64; 2] = [0x5EED_0001, 0x5EED_0002];
 /// The powers of ten a set's rows are drawn from, -3 to 3, the titles'
-/// rows multiplied by one of them: each set's rows under- and
+/// rows multiplied by one of them, so each set's rows under- and
 /// overestimated by up to a thousand times.
 const POWERS: [i32; 7] = [-3, -2, -1, 0, 1, 2, 3];
 /// The rows a set given is drawn from, the database's titles.
@@ -108,9 +108,9 @@ fn tried(s: &Session, sql: &str, given: Injected) -> (String, Result<Vec<String>
     (plan, found)
 }
 
-/// Verifies: [EXTENSION] RULES.md D377, D387, D302: every query of the
+/// Verifies: [EXTENSION] RULES.md D377, D387, D302. Every query of the
 /// workload gives its rows under cardinalities drawn from each seed,
-/// under- and overestimates, each plan they make in well under a minute;
+/// under- and overestimates, each plan they make within its guard;
 /// and they plan a third of the queries otherwise at least once.
 #[test]
 fn every_plan_the_workload_may_take_gives_its_rows() {
@@ -136,7 +136,7 @@ fn every_plan_the_workload_may_take_gives_its_rows() {
     assert!(changed >= 33, "{changed} of 100 queries planned otherwise");
 }
 
-/// Verifies: [EXTENSION] RULES.md D377: a join of three tables and a self
+/// Verifies: [EXTENSION] RULES.md D377. A join of three tables and a self
 /// join, their sets given each way round, give the rows they give with
 /// none given, and a self join's two correlation names are two relations.
 #[test]
@@ -167,10 +167,10 @@ fn small_joins_give_their_rows_under_any_cardinalities() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D377, D15: each random query of joins,
+/// Verifies: [EXTENSION] RULES.md D377, D15. Each random query of joins,
 /// outer and full among them, subqueries, groups and set operators gives
 /// the outcome under cardinalities drawn from its seed and the next that
-/// it gives with none given: its rows, or its error.
+/// it gives with none given, its rows or its error.
 #[test]
 fn random_queries_answer_alike_under_any_cardinalities() {
     let db = schema();
@@ -192,12 +192,12 @@ fn random_queries_answer_alike_under_any_cardinalities() {
     }
 }
 
-/// The query of the regression test of RULES.md D387: two relations
+/// The query of the regression test of RULES.md D387. Two relations
 /// joined only through a third, adjacent in FROM.
 const IMPLIED: &str = "SELECT akt.id, mi.id FROM aka_title AS akt, movie_info AS mi, title AS t\n\
      WHERE akt.movie_id = t.id\n  AND mi.movie_id = t.id";
 
-/// Verifies: [DESIGN] RULES.md D387, D302: two relations of one class of
+/// Verifies: [DESIGN] RULES.md D387, D302. Two relations of one class of
 /// equalities, though no conjunct reads both, joined first as their rows
 /// given make cheapest, are joined by the key their class implies, never
 /// by a product, and give the rows they give with none given, in a time a

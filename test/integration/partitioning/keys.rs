@@ -6,7 +6,7 @@ use crate::common::{exec, sorted};
 
 use super::{plan, sales};
 
-/// Verifies: [EXTENSION] RULES.md D157: a PRIMARY KEY holding the
+/// Verifies: [EXTENSION] RULES.md D157. A PRIMARY KEY holding the
 /// partition key is enforced by each partition's unique index; a UNIQUE
 /// constraint without it across the partitions; a duplicate in either is
 /// refused, SQLCODE -201.
@@ -21,7 +21,7 @@ fn keys_hold_across_partitions() {
     assert_eq!(sorted(&s, "SELECT ID FROM SALES"), ["1", "2"]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D158: CREATE INDEX on a partitioned
+/// Verifies: [EXTENSION] RULES.md D158. CREATE INDEX on a partitioned
 /// table makes the index on each partition, and on one made after; a read
 /// of a partition uses it; DROP INDEX drops each.
 #[test]
@@ -43,7 +43,7 @@ fn indexes_are_made_on_each_partition() {
     assert!(db.index_entries("BY_AMOUNT\u{0}S\u{0}S2027").is_err());
 }
 
-/// Verifies: [EXTENSION] RULES.md D156: a read in an order merges its
+/// Verifies: [EXTENSION] RULES.md D156. A read in an order merges its
 /// partitions' rows, each partition's in that order, by its own index or
 /// its own sort of its first rows alone, no sort over the merge; the rows
 /// come in the order a sort of them all would give.
@@ -65,7 +65,7 @@ fn ordered_reads_merge_partitions() {
     assert_eq!(crate::common::rows(&s, "SELECT ID FROM SALES ORDER BY AMOUNT DESC"), Ok(ids));
 }
 
-/// Verifies: [EXTENSION] RULES.md D153, D158: the Information Schema shows
+/// Verifies: [EXTENSION] RULES.md D153, D158. The Information Schema shows
 /// a partitioned table, its partitions with their bounds, and each index a
 /// template made on them.
 #[test]

@@ -39,7 +39,7 @@ fn siblings() -> Vec<(Box<dyn PartitionStrategy>, Vec<PartitionBound>)> {
     out
 }
 
-/// Verifies: [EXTENSION] RULES.md D154: of each built-in strategy, a
+/// Verifies: [EXTENSION] RULES.md D154. Of each built-in strategy, a
 /// DEFAULT is no bound it takes; siblings that do not overlap never both
 /// contain a key, and route gives the one that does; admits is true of
 /// every bound containing a key that meets the restrictions; each method
@@ -75,7 +75,7 @@ fn the_built_in_strategies_keep_the_contract() -> Result<()> {
     Ok(())
 }
 
-/// A strategy of its own: a row's key, an integer, goes to the partition
+/// A strategy of its own. A row's key, an integer, goes to the partition
 /// whose bound, WITH (EVEN 1) or WITH (EVEN 0), says whether it is even.
 #[derive(Debug)]
 struct Parity;
@@ -123,7 +123,7 @@ impl PartitionStrategy for Parity {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D154: a strategy an embedding program
+/// Verifies: [EXTENSION] RULES.md D154. A strategy an embedding program
 /// registers is named by PARTITION BY, routes rows and prunes reads; its
 /// name is taken once.
 #[test]

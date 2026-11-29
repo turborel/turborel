@@ -4,7 +4,7 @@
 
 use turborel::db::{Database, Session};
 
-/// Schema A: T (K, N), rows (1, 10), (2, 20), (3, 30).
+/// Schema A holds T (K, N), rows (1, 10), (2, 20), (3, 30).
 fn defined() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, N INTEGER)").unwrap();

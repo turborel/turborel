@@ -1,4 +1,4 @@
-//! Each index method as an index of a partitioned table: made on each
+//! Each index method as an index of a partitioned table. Each is made on each
 //! partition, read through it, its rows those of the same table not
 //! partitioned.
 
@@ -58,7 +58,7 @@ fn made_on_each(s: &Session, method: &str) {
     assert_eq!(shown, [format!("T0 {method}"), format!("T1 {method}")]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D158: a hash index and a btree index of
+/// Verifies: [EXTENSION] RULES.md D158. A hash index and a btree index of
 /// an expression of a partitioned table are made on each partition, each
 /// read for the partition's rows.
 #[test]
@@ -74,7 +74,7 @@ fn hash_and_expression_indexes_are_made_on_each_partition() {
     agree(&s, "SELECT ID FROM {T} WHERE UPPER(NAME) = 'NAME 9' ORDER BY ID", &["S.T0 using T_U", "S.T1 using T_U"]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D156, D158: an rtree index of a
+/// Verifies: [EXTENSION] RULES.md D156, D158. An rtree index of a
 /// partitioned table serves its windows and its nearest reads, each
 /// partition's read by its own index, the first rows of all by distance
 /// those of the table not partitioned.
@@ -88,7 +88,7 @@ fn rtree_indexes_serve_windows_and_distances() {
     agree(&s, nearest, &["NearestScan S.T0 using T_X", "NearestScan S.T1 using T_X"]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D158: a fulltext index of a partitioned
+/// Verifies: [EXTENSION] RULES.md D158. A fulltext index of a partitioned
 /// table finds the rows of each partition, and Rank scores them by its
 /// partitions' statistics together, as the table not partitioned scores
 /// them, whichever partitions a read prunes.
@@ -132,7 +132,7 @@ fn skewed_ranks_agree() {
     agree(&s, "SELECT ID, CAST(RANK(BODY, '\"red\"') * 1000 AS INTEGER) FROM {T} WHERE ID IN (0, 1, 3) ORDER BY ID", &["'T_X'"]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D158: a json index of a partitioned
+/// Verifies: [EXTENSION] RULES.md D158. A json index of a partitioned
 /// table serves JSON_EXISTS on each partition.
 #[test]
 fn json_indexes_are_made_on_each_partition() {
@@ -149,7 +149,7 @@ fn vector(k: u64) -> String {
     format!("TO_VECTOR('[{},{},{},{}]', 4, 'FLOAT32')", at(0), at(1), at(2), at(3))
 }
 
-/// Verifies: [EXTENSION] RULES.md D156, D158: an index of each vector
+/// Verifies: [EXTENSION] RULES.md D156, D158. An index of each vector
 /// method of a partitioned table is made on each partition; FETCH APPROX
 /// reads each partition's, its first rows by the exact distance of every
 /// candidate, nine in ten of FETCH EXACT's; FETCH EXACT gives the rows of
@@ -181,7 +181,7 @@ fn vector_indexes_merge_their_first_rows() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D158: an inverted index of a SPARSE
+/// Verifies: [EXTENSION] RULES.md D158. An inverted index of a SPARSE
 /// column and a hybrid index of a text and a vector column of a
 /// partitioned table are made on each partition.
 #[test]

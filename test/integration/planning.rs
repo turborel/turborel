@@ -1,5 +1,5 @@
 //! Access paths, cost models, optimizer rules and sort elimination. These are
-//! `[DESIGN]` requirements: the standard does not govern plans, only results.
+//! `[DESIGN]` requirements, because the standard does not govern plans, only results.
 
 use std::sync::Arc;
 
@@ -81,7 +81,7 @@ impl TableStorage for CostlyFetchTable {
     }
 }
 
-/// Verifies: [DESIGN] engine cost models: the same query on the same data is
+/// Verifies: [DESIGN] engine cost models. The same query on the same data is
 /// planned differently when the engine prices its operations differently, and
 /// gives the same rows.
 #[test]
@@ -99,7 +99,7 @@ fn engine_cost_model_changes_the_plan() {
             s.run(&format!("INSERT INTO T VALUES ({i}, {i}, {i}, {i})")).unwrap();
         }
     }
-    // 3 matching rows: cheap to fetch by id from the row store, but at the
+    // 3 rows match. They are cheap to fetch by id from the row store, but at the
     // costly engine's price, scanning all 100 rows is cheaper.
     let sql = "SELECT A FROM T WHERE A >= 97";
     assert!(db.session("R").explain(sql, &Params::new()).unwrap().contains("IndexOnlyScan"));
@@ -114,7 +114,7 @@ fn engine_cost_model_changes_the_plan() {
 
 /// Verifies: [DESIGN] optimizer rules preserve run-time errors; [X3.135-1986 §5.23 GR2, §5.18 GR2]
 ///
-/// Regression test: HAVING was pushed into
+/// Regression test. HAVING was pushed into
 /// WHERE and merged with it, so the HAVING condition ran on row 2, which WHERE
 /// removes, and divided by zero. HAVING applies only to groups, and row 2 is in none.
 #[test]
@@ -136,22 +136,22 @@ fn with_and_without_rules(db: &Database, query: &str) -> [Result<Vec<String>, Co
     [with_rules, without_rules]
 }
 
-/// Verifies: [X3.135-1986 §5.18 GR2, §5.21 GR2, §5.23 GR2]; [DESIGN] RULES.md D15:
-/// a condition that can raise an error is evaluated on every row or group its
+/// Verifies: [X3.135-1986 §5.18 GR2, §5.21 GR2, §5.23 GR2]; [DESIGN] RULES.md D15.
+/// A condition that can raise an error is evaluated on every row or group its
 /// clause applies to, whatever the plan, so the error never depends on the plan.
 ///
-/// Regression test: an index probe, the
+/// Regression test. An index probe, the
 /// product pushdown and the HAVING pushdown each skipped rows that raise.
 #[test]
 fn run_time_errors_do_not_depend_on_the_plan() {
     let db = big();
-    // Index probe: row 7 divides by zero even though only row 8 is selected.
+    // Under an index probe, row 7 divides by zero even though only row 8 is selected.
     let probe = "SELECT ID FROM T WHERE ID = 8 AND 100 / (ID - 7) > 0";
     assert!(db.session("APP").explain(probe, &Params::new()).unwrap().contains("SeqScan"));
     assert!(db.session("APP").explain("SELECT ID FROM T WHERE ID = 8 AND NAME IS NOT NULL", &Params::new()).unwrap().contains("IndexScan"));
-    // Product: X.ID > 99 removes every X row, but the product row (1, 1) divides by zero.
+    // In the product, X.ID > 99 removes every X row, but the product row (1, 1) divides by zero.
     let product = "SELECT X.ID FROM T X, U Y WHERE X.ID > 99 AND 100 / (X.ID - Y.ID) > 0";
-    // HAVING: group K = 1 has one row and divides by zero, though K > 1 removes it.
+    // In HAVING, group K = 1 has one row and divides by zero, though K > 1 removes it.
     db.schema("CREATE SCHEMA AUTHORIZATION G CREATE TABLE G (K INTEGER)").unwrap();
     let g = db.session("G");
     for k in [1, 2, 2] {
@@ -168,7 +168,7 @@ fn run_time_errors_do_not_depend_on_the_plan() {
 }
 
 /// Verifies: [DESIGN] EXPLAIN lists the rules that fired, collapsing a rule
-/// that fired several times in a row: over three tables the filter is pushed
+/// that fired several times in a row. Over three tables the filter is pushed
 /// into the outer product, then into the inner one.
 #[test]
 fn explain_collapses_repeated_rules() {
@@ -209,7 +209,7 @@ fn rules_rewrite_the_plan_without_changing_results() {
     assert!(s.explain(queries[1], &Params::new()).unwrap().contains(PUSH_HAVING_INTO_WHERE));
     let plan = s.explain(queries[2], &Params::new()).unwrap();
     assert!(plan.contains(REMOVE_REDUNDANT_DISTINCT) && plan.contains(SIMPLIFY_CONDITIONS), "{plan}");
-    // Without GROUP BY a constant HAVING must stay above the single group: false, it
+    // Without GROUP BY a constant HAVING must stay above the single group. False, it
     // removes that group, and 0 groups give no row [ISO/IEC 9075:1992 §7.8 GR1-GR2,
     // §7.9 GR1b i]; pushed into WHERE, it would leave one group and give a row of 0.
     assert_eq!(with_rules[3], Ok(Vec::<String>::new()));
@@ -230,8 +230,8 @@ fn rules_rewrite_the_plan_without_changing_results() {
 
 /// Verifies: [DESIGN] constant folding; [X3.135-1986 §5.9 GR5, §5.21 GR2]
 ///
-/// Corrected: the second query used to expect no error, because an
-/// index probe skipped every row. WHERE applies to each row of T and AND is
+/// The second query raises, though an
+/// index probe would skip every row. WHERE applies to each row of T and AND is
 /// evaluated in full (RULES.md D15), so it raises.
 #[test]
 fn folding_keeps_run_time_errors() {
@@ -248,9 +248,9 @@ fn folding_keeps_run_time_errors() {
     assert_eq!(code(&s, "SELECT ID FROM T WHERE 1 = 2 AND ID / 0 = 1"), Code::Data);
 }
 
-/// A rule written outside the engine: it drops a filter whose condition is
+/// A rule written outside the engine. It drops a filter whose condition is
 /// known TRUE, over a table it finds in the catalog. Reading the catalog and
-/// the row count through `RuleContext` is a regression test: those were once
+/// the row count through `RuleContext` is a regression test, as those were once
 /// private to the crate.
 struct DropTrueFilters;
 impl Rule for DropTrueFilters {
@@ -291,14 +291,14 @@ fn sort_elimination_uses_ordered_indexes() {
     let db = big();
     let s = db.session("APP");
     let physical = |q: &str| s.physical_plan(q, &Params::new()).unwrap();
-    // A btree probe on the sort column returns rows in order: no Sort.
+    // A btree probe on the sort column returns rows in order, so no Sort.
     let p = physical("SELECT ID, NAME FROM T WHERE ID > 57 ORDER BY ID");
     assert!(!p.contains("Sort") && p.contains("ID > 57"), "{p}");
     let p = physical("SELECT ID FROM T WHERE ID > 57 ORDER BY ID DESC");
     assert!(!p.contains("Sort") && p.contains("backward"), "{p}");
     // A hash index gives no order, and NAME may be null (indexes hold no nulls).
     assert!(physical("SELECT NAME FROM T ORDER BY NAME").contains("Sort"));
-    // Two keys, or a key that is not a plain column: still sorted.
+    // Two keys, or a key that is not a plain column, is still sorted.
     assert!(physical("SELECT ID, NAME FROM T ORDER BY ID, NAME").contains("Sort"));
     assert!(physical("SELECT ID + 1 FROM T ORDER BY 1").contains("Sort"));
     // Results are the same as with an explicit sort.
@@ -361,7 +361,7 @@ fn plans_are_shown_with_their_parameters() {
     assert_eq!(s.explain("SELECT ID FROM T WHERE AMT < P", &Params::new()).map_err(|e| e.code), Err(Code::SyntaxRule), "P undeclared");
 }
 
-/// Schema M: table M of 400 rows, A and B NOT NULL and C nullable, with a
+/// Schema M holds table M of 400 rows, A and B NOT NULL and C nullable, with a
 /// B-link index on (A, B) and a hash index on (A, C); table N, those rows'
 /// A and C, with a B-link index on (A, C) only.
 fn two_column_indexes() -> Database {
@@ -386,8 +386,8 @@ fn two_column_indexes() -> Database {
 }
 
 /// Verifies: [EXTENSION] RULES.md D34, indexes on several columns answer
-/// equalities of their first columns, then a comparison of the next: a
-/// B-link index a prefix, a hash index only its whole key; the rows are
+/// equalities of their first columns, then a comparison of the next. A
+/// B-link index answers a prefix, a hash index only its whole key; the rows are
 /// those of a scan (`+ 0` keeps a comparison from any index). A B-tree
 /// index not a constraint's holds keys with a null (D403), so it is probed
 /// on fewer columns than it has though the others may be null, and N's
@@ -414,7 +414,7 @@ fn indexes_on_several_columns_answer_prefixes() {
 }
 
 /// Verifies: [DESIGN] RULES.md D35, [X3.135-1986 §8.3 GR3] sort elimination
-/// for several keys: an index on (A, B) gives ORDER BY A, B, both
+/// for several keys. An index on (A, B) gives ORDER BY A, B, both
 /// descending read backward, and B alone where A is held equal, and the
 /// groups of GROUP BY A in A's order; keys of mixed directions are sorted.
 /// The rows are those of a sort.
@@ -444,8 +444,8 @@ fn indexes_give_orders_of_several_keys() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.5 GR1c, GR5]; [DESIGN]
-/// RULES.md D15: conditions move into the operands of an outer join where
-/// they keep the same rows: a WHERE conjunct over the preserved operand of
+/// RULES.md D15. Conditions move into the operands of an outer join where
+/// they keep the same rows. They are a WHERE conjunct over the preserved operand of
 /// a LEFT or RIGHT join; an ON conjunct over the operand given nulls; a
 /// WHERE conjunct not true of that operand's nulls makes the join inner, or
 /// a FULL one one-sided. A conjunct over both operands, one true of nulls,
@@ -495,13 +495,13 @@ fn conditions_move_into_outer_joins_7_5() {
     let raising = format!("{lj} WHERE 1 / (T.ID - 2) > 0");
     assert_eq!(with_and_without_rules(&db, &raising), [Err(Code::Data), Err(Code::Data)]);
     assert!(!moved(&raising), "D15");
-    // Regression test (R-TEST-7): the WHERE conjunct was moved into T, so
+    // Regression test (R-TEST-7). The WHERE conjunct was moved into T, so
     // the ON, which can raise, was not applied to T's row 2 [§7.5 GR1c].
     let raising_on = "SELECT T.ID FROM T LEFT JOIN U ON T.ID = U.ID AND 1 / (T.ID - 2) > 0 WHERE T.ID <> 2";
     assert_eq!(with_and_without_rules(&db, raising_on), [Err(Code::Data), Err(Code::Data)]);
 }
 
-/// A database with S.T of `rows` rows: K a key, A and B both K mod 10, with
+/// A database with S.T of `rows` rows, K a key, A and B both K mod 10, with
 /// a B-link index and a hash index on K, and a B-link index on (A, B).
 fn indexed_both_ways(rows: i64) -> Database {
     let db = Database::new();
@@ -519,7 +519,7 @@ fn indexed_both_ways(rows: i64) -> Database {
 }
 
 /// Verifies: [DESIGN] RULES.md D35, index statistics (`Index::probe_pages`,
-/// `Index::distinct_keys`): an equality is probed in the index that finds
+/// `Index::distinct_keys`). An equality is probed in the index that finds
 /// its entries in fewer pages, a hash table's one bucket over a B-link
 /// tree's levels; and an equality on all of an index's columns, its rows
 /// past what the index counts at once, is estimated as the table's rows
@@ -531,7 +531,7 @@ fn index_statistics_choose_and_estimate() {
     let plan = s.explain("SELECT A FROM T WHERE K = 1234", &Params::new()).unwrap();
     assert!(plan.contains("using T_K_HASH [hash]"), "{plan}");
     assert_eq!(rows(&s, "SELECT A FROM T WHERE K = 1234"), Ok(vec!["4".into()]));
-    // A = B in every row: 2,000 rows have A = 3 and B = 3, of ten keys in
+    // A = B in every row, so 2,000 rows have A = 3 and B = 3, of ten keys in
     // all; as if independent, a tenth of a tenth, 200. Asked in the
     // index's order, which the index gives as it probes.
     // The keys counted by a sketch, so near enough.
@@ -558,7 +558,7 @@ fn insert_keyed(s: &Session, (from, to): (i64, i64), keys: i64) {
 }
 
 /// Verifies: [DESIGN] RULES.md D35, an index's distinct keys kept with it
-/// (`Index::locator`): reopened after a clean close, an index estimates as
+/// (`Index::locator`). Reopened after a clean close, an index estimates as
 /// it did; recovered after a crash from a checkpoint, it estimates of the
 /// entries the checkpoint kept and those recovery mended it with since,
 /// near the rows a key holds (D381).

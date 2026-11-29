@@ -1,5 +1,5 @@
 //! [ISO/IEC 9075-2:2023 §12.6, §12.7 GR8, GR9, GR12] The privileges of
-//! every kind a change of role authorizations leaves: USAGE on a domain,
+//! every kind a change of role authorizations leaves, USAGE on a domain,
 //! a collation, a sequence generator and a distinct type, and EXECUTE on
 //! a routine, granted by a role through its applicable roles, settled
 //! again as REVOKE of a role or DROP ROLE takes them, with what needs
@@ -55,7 +55,7 @@ fn settled() -> Database {
     db
 }
 
-/// The privileges C holds, as the Information Schema tells them: of
+/// The privileges C holds, as the Information Schema tells them, of
 /// domains, collations and sequences, of types, and of routines.
 fn held(db: &Database) -> Vec<String> {
     let c = db.session("C");
@@ -68,7 +68,7 @@ fn held(db: &Database) -> Vec<String> {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §12.7 GR8, GR9, GR12q] a
 /// privilege of each kind a role granted stands while the role holds it
-/// grantably through its applicable roles: revoking R1 from B, the user
+/// grantably through its applicable roles. Revoking R1 from B, the user
 /// who granted as R1, leaves them; revoking R2 from R1 abandons USAGE on
 /// the domain, collation, sequence and type and EXECUTE on the function,
 /// so RESTRICT is refused (2B000), while CASCADE takes them and drops the
@@ -93,7 +93,7 @@ fn every_kind_of_privilege_falls_with_its_role_12_7() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §12.6 GR1, GR2, §12.7 GR12]
 /// DROP ROLE of the role holding the privileges of each kind the grants
-/// of its grantee stand on: RESTRICT is refused (2B000), CASCADE takes
+/// of its grantee stand on. RESTRICT is refused (2B000), CASCADE takes
 /// every grant to it or by it, and those then granted by a role holding
 /// them no more.
 #[test]
