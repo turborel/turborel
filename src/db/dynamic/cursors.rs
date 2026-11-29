@@ -41,6 +41,19 @@ impl Session {
     /// extended one's, as `rule` says.
     fn cursor_key(&self, name: &DynamicName, params: &Params, rule: &str) -> Result<Name> {
         let key = self.dynamic_name(name, params, (SqlState::INVALID_CURSOR_NAME, rule))?;
+        self.allocated_cursor(key, rule)
+    }
+
+    /// The cursor the extended cursor name `cursor` names, an allocated
+    /// one's, as `rule` says.
+    fn extended_cursor_key(&self, cursor: &ExtendedName, params: &Params, rule: &str) -> Result<Name> {
+        let key = self.extended(cursor, params, (SqlState::INVALID_CURSOR_NAME, rule))?;
+        self.allocated_cursor(key, rule)
+    }
+
+    /// `key`, if it is a `<cursor name>`'s or an allocated cursor's, as
+    /// `rule` says.
+    fn allocated_cursor(&self, key: Name, rule: &str) -> Result<Name> {
         if key.scope.is_some() && !self.inner.borrow().cursors.contains_key(&key) {
             return Err(invalid_cursor(rule, &format!("no cursor '{key}' is allocated")));
         }
@@ -169,7 +182,7 @@ impl Session {
     ///
     /// SQLSTATE 34000 if no cursor of the name is allocated. Those of CLOSE.
     pub(super) fn dynamic_close(&self, cursor: &ExtendedName, params: &Params) -> Result<Completion> {
-        let key = self.cursor_key(&DynamicName::Extended(cursor.clone()), params, "§17.16 SR2")?;
+        let key = self.extended_cursor_key(cursor, params, "§17.16 SR2")?;
         self.close(&key)
     }
 
@@ -187,16 +200,8 @@ impl Session {
         cursor: &ExtendedName,
         params: &Params,
     ) -> Result<Completion> {
-        let key = self.cursor_key(&DynamicName::Extended(cursor.clone()), params, "§17.17 SR2")?;
-        let w = self.bound(cx.st, params, |b| bind_write(b, WriteKind::DeletePositioned, (table, false), &[], None))?;
-        let w = match self.positioned_member(cx.st, (&key, &w.table, false)).or_at(cursor.at)? {
-            Some(member) => {
-                self.bound(cx.st, params, |b| bind_member_write(b, WriteKind::DeletePositioned, (table, &member), &[], None))?
-            }
-            None => w,
-        };
-        self.settle_cursors(cx.st, &w.table);
-        self.delete_positioned(cx, (&key, cursor.at), &Written::of(w))
+        let (key, w) = self.positioned_written(cx, (WriteKind::DeletePositioned, table, &[]), (cursor, "§17.17 SR2"), params)?;
+        self.delete_positioned(cx, (&key, cursor.at), &w)
     }
 
     /// [ISO/IEC 9075:1992 §17.18] UPDATE of the row the extended cursor is
@@ -213,16 +218,33 @@ impl Session {
         cursor: &ExtendedName,
         params: &Params,
     ) -> Result<Completion> {
-        let key = self.cursor_key(&DynamicName::Extended(cursor.clone()), params, "§17.18 SR2")?;
-        let w = self.bound(cx.st, params, |b| bind_write(b, WriteKind::UpdatePositioned, (table, false), set, None))?;
+        let (key, w) = self.positioned_written(cx, (WriteKind::UpdatePositioned, table, set), (cursor, "§17.18 SR2"), params)?;
+        self.update_positioned(cx, (&key, cursor.at), &w)
+    }
+
+    /// The cursor `cursor` names, as `rule` says, and the positioned write
+    /// of `kind` of `table`, setting `set`, bound for the row it is on. That
+    /// is of the subtable the row is of, if it is of one. The cursors of
+    /// the table written are settled before it is written.
+    ///
+    /// # Errors
+    ///
+    /// SQLSTATE 34000 if no cursor of the name is allocated. The binder's.
+    fn positioned_written(
+        &self,
+        cx: StatementContext<'_>,
+        (kind, table, set): (WriteKind, &TableName, &[SetClause]),
+        (cursor, rule): (&ExtendedName, &str),
+        params: &Params,
+    ) -> Result<(Name, Written)> {
+        let key = self.extended_cursor_key(cursor, params, rule)?;
+        let w = self.bound(cx.st, params, |b| bind_write(b, kind, (table, false), set, None))?;
         let w = match self.positioned_member(cx.st, (&key, &w.table, false)).or_at(cursor.at)? {
-            Some(member) => {
-                self.bound(cx.st, params, |b| bind_member_write(b, WriteKind::UpdatePositioned, (table, &member), set, None))?
-            }
+            Some(member) => self.bound(cx.st, params, |b| bind_member_write(b, kind, (table, &member), set, None))?,
             None => w,
         };
         self.settle_cursors(cx.st, &w.table);
-        self.update_positioned(cx, (&key, cursor.at), &Written::of(w))
+        Ok((key, Written::of(w)))
     }
 }
 
