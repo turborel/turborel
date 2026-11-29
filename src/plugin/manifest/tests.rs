@@ -195,7 +195,7 @@ fn a_language_names_what_it_serves() {
 fn an_index_method_supports_expressions_beside_a_search() {
     let m = of("INDEX METHOD K SUPPORTS (EQUALITY, EXPRESSIONS);").unwrap();
     assert_eq!(m.objects[0].supports, [EQUALITY.to_owned(), EXPRESSIONS.to_owned()]);
-    for wrong in ["INDEX METHOD K SUPPORTS (EXPRESSIONS);", "INDEX METHOD K SUPPORTS (EQUALITY, TEMPORARY);"] {
+    for wrong in ["INDEX METHOD K SUPPORTS (EXPRESSIONS);", "INDEX METHOD K SUPPORTS (EQUALITY, TRANSIENT);"] {
         assert_eq!(state_of(of(wrong)), "38T06", "{wrong}");
     }
 }
