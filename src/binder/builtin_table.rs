@@ -81,7 +81,10 @@ pub(super) fn builtin_item(b: Bounds<'_>, p: &PtfTable, offset: usize, from: &mu
     let mut args = Vec::with_capacity(inv.arguments.len());
     for a in &inv.arguments {
         let PtfArgument::Value(v) = a else {
-            return Err(rule(format!("[ISO/IEC 9075-2:2023 §10.4 SR] table function {} takes value expressions alone", inv.name)));
+            return Err(rule(format!(
+                "[ISO/IEC 9075-2:2023 §10.4 SR2, §9.18 SR5e] table function {} takes value expressions alone",
+                inv.name
+            )));
         };
         args.push(v.clone());
     }
