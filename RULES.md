@@ -12684,180 +12684,191 @@ copying it. So a miss, reading into the buffer of the page it evicts
 
 #### D473. The maintenance job gathers a table's statistics only once a plan has read them since its last pass
 
-A table's statistics were gathered again whenever its changes passed
-their share of its rows (D31), spaced by D407, whether or not anything
-read them. Under an order entry workload every plan is a probe of a
-unique key kept from the start, so no plan reads them, yet the tables
-that churn were sampled again and again, and the pass took the cores
-the sessions run on. A table now notes when a planning reads its
-statistics, and the maintenance job gathers it only if one did since
-its last pass began, and the table is due and spaced as before. The
-read that makes statistics due wanted notes the table for the
-maintenance job, as a commit to it would, so a table changed enough and
-then read with no write after is gathered too. A table
-opened and asked for its first statistics is gathered as before, and
-ANALYZE and the maintenance asked to run now gather at once
-(`engine/rows/stats.rs`). A sampled pass of a table of the column store
-decodes the frozen rows of its sample alone, where it decoded every
-frozen row and kept the sampled (`engine/rows/frozen.rs`).
+A table's statistics are due again once its changes pass their share of
+its rows (D31), spaced by D407. Where every plan is a probe of a unique
+key kept from the start, no plan reads them, and gathering a table that
+churns again and again would take the cores the sessions run on.
+
+So a table notes when a planning reads its statistics. The maintenance
+job gathers it only if one did since its last pass began, and the table
+is due and spaced as D407 says. The read that makes statistics due
+wanted notes the table for the maintenance job, as a commit to it
+would, so a table changed enough and then read with no write after is
+gathered too. A table opened and asked for its first statistics is
+gathered at once. ANALYZE, and the maintenance asked to run at once,
+gather at once (`engine/rows/stats.rs`).
+
+A sampled pass of a table of the column store decodes the frozen rows
+of its sample alone (`engine/rows/frozen/sampled.rs`).
 
 #### D474. A page read into a frame takes the buffer of the page it replaces
 
-Each page a frame was given freed the buffer of the page it held and
-allocated another for the page read: two calls of the allocator per
-miss, each taking a lock of an arena the session threads share, and
-with many sessions missing at once they waited on each other there. A
-frame emptied now hands its buffer, cleared, to the page read into it,
-so a miss allocates nothing in the pool, and a page's body read from
-its file is the page read cut to its front, not a copy of it
-(`disk/pager/sealed.rs`). A buffer grown past `REUSED_BYTES`, as a page
-with an overflow grows it, is let go, so a frame keeps no more than a
-page's worth once that page leaves (`disk/buffer/pool.rs`).
+A frame given a page that freed the buffer of the page it held and
+allocated another would make two calls of the allocator per miss. Each
+takes a lock of an arena the session threads share, so sessions
+missing at once would wait on each other there.
+
+So a frame emptied hands its buffer, cleared, to the page read into it,
+and a miss allocates nothing in the pool. A page's body read from its
+file is the page read cut to its front, not a copy of it
+(`disk/pager/sealed.rs`). A buffer grown past `REUSED_BYTES`, 64 KiB, as
+a page with an overflow grows it, is let go. So a frame keeps no more
+than that once the page leaves (`disk/buffer/pool.rs`).
 
 #### D475. An update's log record holds the row after whole and of the row before only the columns changed
 
-An update logged both of its row's images whole (D25), so an update of
-one column of a wide row wrote the row twice, and the log grew by as
-much as the row's two images for every such change. Its record now
-holds the row after whole and, of the row before, each column whose
-value's bytes differ, with its position. Read back, the row before is
-the row after with those columns put back, so redo, undo, recovery,
-backups and replicas meet both images whole as before. A column is
-changed if its bytes differ, so a value equal to another but written
-apart, as a decimal of another scale, is kept as it was. A row before
-of another width than the row after is written whole
-(`log/record/images.rs`).
+An update that logged both of its row's images whole (D25) would write
+a wide row twice for a change of one column. So its record holds the
+row after whole and, of the row before, each column whose value's bytes
+differ, with its position. Read back, the row before is the row after
+with those columns put back, so redo, undo, recovery, backups and
+replicas meet both images whole.
+
+A column is changed if its bytes differ, so a value equal to another
+but written apart, as a decimal of another scale, is kept as it was
+written. A row before of another width than the row after is written
+whole (`log/record/images.rs`).
 
 #### D476. A value on a zone's bound changed to one past it leaves the zone not stale
 
-A write staled its zone unless each value it replaced lay strictly
-inside the zone's bounds or was kept, so the maintenance thread summed
-the zone up again from every version of its rows (D31). A count, a
+A write stales its zone unless each value it replaced lay strictly
+inside the zone's bounds or was kept, and the maintenance thread then
+sums the zone up again from every version of its rows (D31). A count, a
 running total or a next number grows at each write, and the row holding
-the greatest of a zone is the one most often written, so under an order
-entry workload nearly every zone of the tables written was summed up
-again each second, and the pass took a core of its own. A value on a
-bound changed to one past it now leaves the bound reached, by the row
-written, as the zone is widened to hold it, so the zone stays as narrow
-as its rows. A value on a bound changed back inside it, or deleted, or a
-null changed, stales the zone as before (`engine/rows/zones.rs`).
+the greatest of a zone is the one most often written. Under such writes
+nearly every zone of the tables written would be summed up again each
+second.
+
+So a value on a bound changed to one past it leaves the bound reached,
+by the row written, as the zone is widened to hold it, and the zone
+stays as narrow as its rows. A value on a bound changed back inside it,
+or deleted, or a null changed, stales the zone
+(`engine/rows/zones.rs`).
 
 #### D770. A zone is stale per column, and summed up from its rows' newest versions alone, once the horizon has passed them
 
-A zone a write left wider than its rows was summed up in every column
-kept, from every version of its rows a reader might still read, so the
-maintenance thread decoded each version whole and read each older one
-back from the undo store. Under an order entry workload every table is
-written without pause, so that pass took most of a core, made a share of
-all undo reads that no transaction asked for, and allocated in the same
-arenas as the serving threads. A zone now notes which columns it may be
-wider in, a bit each, and a write sets only the bits of the columns whose
-bound it may leave unreached (D476). A sum up decodes those columns
-alone, one value at a time with no row made, and keeps the others'
-bounds. It reads only the rows' newest versions. While one is not yet
-committed at or before the horizon (or the table's latest collection),
-a reader may still read an older version, which the zone holds since the
-write widened it, so the zone is left as it is and summed up once the
-horizon has passed (`engine/rows/zones/loose.rs`,
-`engine/rows/zones/summed.rs`).
+Summing up a zone in every column kept, from every version of its rows
+a reader might still read, would decode each version whole and read
+each older one back from the undo store. Where every table is written
+without pause, that pass would take most of a core, make undo reads no
+transaction asked for, and allocate in the same arenas as the serving
+threads.
+
+So a zone notes which columns it may be wider in, a bit each, and a
+write sets only the bits of the columns whose bound it may leave
+unreached (D476). A sum up decodes those columns alone, one value at a
+time with no row made, and keeps the others' bounds. It reads only the
+rows' newest versions.
+
+While a newest version is not yet committed at or before the horizon,
+or the table's latest collection, a reader may still read an older
+version. The zone holds it, since the write widened the zone. So the
+zone is left as it is and summed up once the horizon has passed
+(`engine/rows/zones/loose.rs`, `engine/rows/zones/summed.rs`).
 
 #### D771. A zone due again soon after it was looked at waits twice as long each time, to a limit
 
-The zones rest a second after each pass (D31), but a zone written
-without pause was due at every pass and summed up once a second. Each
-zone now keeps when the maintenance thread last looked at it and how long
-it waits after that. A zone looked at again within four of its waits, a
-second at least, is hot, and its wait doubles from one second to 32. One
-looked at after a longer quiet waits none, so a zone written now and then
-is narrowed and settled a second later as before. A hot zone narrows and
-settles up to its wait later. `Database::maintain` passes over no wait
-(`engine/rows/zones/summed.rs`).
+The zones rest a second after each pass (D31), so a zone written
+without pause would be due at every pass and summed up once a second.
+So each zone keeps when the maintenance thread last looked at it and
+how long it waits after that (`engine/rows/zones/summed.rs`).
+
+A zone looked at again within four of its waits (`HOT`), a second at
+least, is hot, and its wait doubles from one second (`REST`) to 32
+(`MOST_WAIT`). One looked at after a longer quiet waits none, so a zone
+written now and then is narrowed and settled a second later. A hot zone
+narrows and settles up to its wait later. `Database::maintain` passes
+over no wait.
 
 #### D772. A table's maintenance sums up no zone while its zones rest, unless asked to now
 
-The maintenance job calls a table's maintenance while any of its work is
-due, its statistics or an index's key counts among them, and goes round
-again at once while any call did some. The row store summed up zones due
-at each call, resting or not, so other work kept the zones summed up
-without rest. A call now sums up zones only once their rest is over,
-unless it is asked to do its work now (`engine/rows.rs`).
+The maintenance job calls a table's maintenance while any of its work
+is due, its statistics or an index's key counts among them, and goes
+round again at once while any call did some. A call that summed up the
+zones due, resting or not, would let other work keep the zones summed
+up without rest. So a call sums up zones only once their rest is over,
+unless it is asked to do its work at once (`engine/rows.rs`).
 
-#### D460. Every hash is xxHash's XXH3 or XXH64, ported bit for bit, its loops vectorized in `turborel-simd`; XXH3-64 is the default checksum
+#### D460. Every hash is xxHash's XXH3 or XXH64, ported bit for bit, its loops vectorized in `turborel-simd`, and XXH3-64 is the default checksum
 
-The engine hashed with MurmurHash3, FNV-1a, SplitMix64's finalizer, the
-standard library's SipHash and a few mixes of its own, each chosen where
-it was written. It now hashes with xxHash (`hash/xxhash.rs`), Yann
-Collet's XXH64, XXH3-64 and XXH3-128 ported from the reference C, with
-their seeds, custom secrets and streaming states. Each gives the
-reference's value for every input, seed and secret: the published
-sanity vectors are the module's test, and a differential test against
-the C library, kept outside the repository, checked every length to 4
-KiB and inputs to 16 MiB, at every alignment and every split of a
-stream. A digest is xxHash's canonical form, big-endian (D30), as the
-ids 14, XXH3-64, and 15, XXH3-128, name it in file formats.
+The engine hashes with xxHash (`hash/xxhash.rs`), Yann Collet's XXH64,
+XXH3-64 and XXH3-128 ported from the reference C, with their seeds,
+custom secrets and streaming states. A hash chosen where each piece of
+code is written would give many hashes of unknown quality, and one
+vetted family gives one.
+
+Each gives the reference's value for every input, seed and secret. The
+published sanity vectors are the module's test. A differential test
+against the C library, kept outside the repository, checked every
+length to 4 KiB and inputs to 16 MiB, at every alignment and every
+split of a stream. A digest is xxHash's canonical form, big-endian
+(D30), as the ids 14, XXH3-64, and 15, XXH3-128, name it in file
+formats.
 
 The port keeps xxHash's BSD 2-Clause notice in its files, and a binary
-distribution reproduces it in its documentation; the license sits within
-the project's own.
+distribution reproduces it in its documentation. The license sits
+within the project's own.
 
 Hash tables, Bloom filters, partitions, sketches, samplers, the buffer
 pool's shards and every digest of a table or a package hash by XXH3. A
-key of one or two words hashes by XXH3's own short-input path of 8 or 16
-bytes (`Words`), a few multiplications, never a mix of the engine's own. The engine's hash maps hash by `Xxh3Hasher`, XXH3-64 of the
-bytes a key writes. A table of groups still falls back to SipHash keyed
-by the database's seed when a probe runs long (D357): xxHash's
-specification says it does not resist keys chosen to collide, and a
-seed does not change that. R-SAFE-6 holds every new hash to this
-choice.
+key of one or two words hashes by XXH3's own short-input path of 8 or
+16 bytes (`Words`), a few multiplications, never a mix of the engine's
+own. The engine's hash maps hash by `Xxh3Hasher`, XXH3-64 of the bytes a
+key writes. A table of groups falls back to SipHash keyed by the
+database's seed when a probe runs long (D357). xxHash's specification
+says it does not resist keys chosen to collide, and a seed does not
+change that. R-SAFE-6 holds every new hash to this choice.
 
 XXH3-64 checksums every block, page, log segment and spill page by
-default (STORAGE.CHECKSUM), in place of CRC-32/ISCSI: XXH3 hashes a page
-several times as fast as the CRCs' slicing-by-16, which the core,
-without unsafe code, cannot run on the processor's CRC instructions. Its
-digest is 8 bytes, so a page's body is 4 bytes shorter and an index
-key's limit 1 byte. The CRCs remain built in for files that name them.
-The side files' framing is as it was.
+default (STORAGE.CHECKSUM), in place of CRC-32/ISCSI. XXH3 hashes a page
+faster than the slicing-by-16 the core's portable CRCs run by, and the
+CRCs reach the processor's CRC instructions only through a registered
+set of kernels (D572). Its digest is 8 bytes, so a page's body is 4
+bytes shorter and an index key's limit 1 byte. The CRCs remain built in
+for files that name them.
 
 The loops of an input past 240 bytes, accumulate and scramble, are
 `Kernels` methods (`xxh3_accumulate`, `xxh3_scramble`) whose portable
 bodies are the core's. The crate `turborel-simd` (`simd/`), outside the
 core as D3 asks and depending on nothing but it, gives them on SSE2,
-AVX2, AVX-512 and NEON, a module for each level (`x86/`, `aarch64/`),
-each held to the portable bodies bit for bit by the kernels' contract.
-A `Simd` is made only of a level the processor has (`detect`,
+AVX2, AVX-512 and NEON, a module for each level (`x86/`, `aarch64/`).
+Each is held to the portable bodies bit for bit by the kernels'
+contract. A `Simd` is made only of a level the processor has (`detect`,
 `with_level`), which every unsafe call of a `#[target_feature]` function
-rests on, a SAFETY comment on each block. It is the first of the two
-crates that write unsafe code, `turborel-jemalloc` the other (D765), its
-own lints allowing it and denying an unsafe operation outside a block
-and a block without its comment.
+rests on, with a SAFETY comment on each block. It is one of the two
+crates that write unsafe code, `turborel-jemalloc` the other (D765). Its
+own lints allow it and deny an unsafe operation outside a block and a
+block without its comment.
 
 A database takes one registered set of kernels
-(`Database::register_kernels`, `db/kernels.rs`), before it opens its
-tables, as it takes an encoding; a second is refused (SQLCODE -910).
+(`Database::register_kernels`, `db/kernels.rs`) before it opens its
+tables, as it takes an encoding. A second is refused (SQLCODE -910).
 `turboreld` registers `Simd::detect()`. EXECUTOR.KERNELS = 'PORTABLE'
 runs a session's statements on the portable bodies, to diagnose the
-registered set, which each statement chooses as it begins. Kernels are
-a built-in registration only: a call a batch across a process boundary
+registered set, which each statement chooses as it begins. Kernels are a
+built-in registration only. A call of a batch across a process boundary
 would cost more than the kernel saves, so no out-of-process plug-in is
 one.
+
 #### D510. A frozen group keeps shadow bits of the rows the tree may have entries for, and a column store table keeps zones of its tree's rows
 
-A scan of the column store read the tree over each group's range of row
-ids, to find the rows changed or deleted since the group was frozen,
-even when none was. Each group now keeps in memory a bitmap of the rows
-of its range the tree may have an entry for, a bit a row, or a bit a
-block of ids if its range is wider than 65,536
-(`engine/rows/frozen/shadow_bits.rs`). A scan reads the tree only over
-the ranges of set bits, and not at all for a group no write touched;
-past 64 ranges it reads the group's range whole. The bits are a
-superset, so what a reader sees is unchanged.
+A scan of the column store must find the rows changed or deleted since
+a group was frozen, which the tree holds. Reading the tree over each
+group's range of row ids would cost every scan, even of a group no
+write touched. So each group keeps in memory a bitmap of the rows of its
+range the tree may have an entry for, a bit a row, or a bit a block of
+ids if its range is wider than 65,536 (`MOST_BITS`,
+`engine/rows/frozen/shadow_bits.rs`). A scan reads the tree only over
+the ranges of set bits, and not at all for a group no write touched.
+Past 64 ranges (`MOST_RANGES`) it reads the group's range whole. The
+bits are a superset, so what a reader sees is the same.
 
 A writer sets a row's bit after its entry is written, if a group of the
 directory holds the row. A group published sets the bits of every entry
 the tree holds in its range after it is in the directory, but those of
 the rows it froze as they were, which are taken out once no reader
 needs them. So either the writer finds the group, or the group finds
-the writer's entry, and no change is missed. Bits are never cleared: a
+the writer's entry, and no change is missed. Bits are never cleared. A
 rewrite makes a new group, marked as it is published. A table opened
 marks them from one scan of the tree over its groups' ranges. A write
 of a row past every group, as nearly every insert is, costs one atomic
@@ -12865,7 +12876,7 @@ load.
 
 The tree of a column store table keeps zone maps of 1,024 row ids, as a
 row store table does (D31), kept in memory alone. They hold the tree's
-rows, not the frozen ones: a freeze leaves the zones of the rows it took
+rows, not the frozen ones. A freeze leaves the zones of the rows it took
 out stale, so the maintenance thread sums them up again from the tree,
 and a zone of no row takes no memory for its bounds. A scan reads the
 tree's rows last only of the zones its conditions may match, so a
@@ -12873,10 +12884,10 @@ filter skips the delta as it skips frozen parts. Rows of a group passed
 over by its summary are read this way too, and their zones hold every
 version a reader may read, so none is missed.
 
-Rejected were positional delta trees (Héman, Zukowski, Nes, Sidirourgos
-and Boncz, SIGMOD 2010) and base and tail pages with lineage (Sadoghi
-et al., L-Store, 2018): both replace the tree, which already holds the
-row versions and their undo.
+Rejected. Positional delta trees (Héman, Zukowski, Nes, Sidirourgos and
+Boncz, SIGMOD 2010) and base and tail pages with lineage (Sadoghi et
+al., L-Store, 2018) both replace the tree, which already holds the row
+versions and their undo.
 
 #### D443. An update shares the index entries of the version it replaced where it keeps every column the key reads
 
