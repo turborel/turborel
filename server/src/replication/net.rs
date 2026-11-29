@@ -47,6 +47,10 @@ const HELLO: &[u8; 8] = b"TBREPL\0\x01";
 /// \[DESIGN\] The longest frame taken. It is large, as a view change may
 /// carry a log.
 const MAX_FRAME: usize = 256 * 1024 * 1024;
+/// \[DESIGN\] The most of a frame's bytes reserved before they arrive.
+/// Past it, the buffer grows as they do, so a header alone holds little,
+/// whatever length it says.
+const RESERVED: usize = 64 * 1024;
 /// \[DESIGN\] The most frames waiting for a link. Past them, frames are
 /// dropped, as a lost frame is sent again by the consensus.
 const QUEUE: usize = 4096;
@@ -417,7 +421,8 @@ async fn write_frame<S: AsyncWrite + Unpin>(stream: &mut S, frame: &[u8]) -> std
     stream.flush().await
 }
 
-/// Reads a frame, its length and then its bytes.
+/// Reads a frame, its length and then its bytes. They are read as they
+/// arrive, `RESERVED` of them reserved at first.
 async fn read_frame<S: AsyncRead + Unpin>(stream: &mut S) -> std::io::Result<Vec<u8>> {
     let mut len = [0_u8; 4];
     stream.read_exact(&mut len).await?;
@@ -425,8 +430,12 @@ async fn read_frame<S: AsyncRead + Unpin>(stream: &mut S) -> std::io::Result<Vec
     if len > MAX_FRAME {
         return Err(std::io::Error::other(format!("a frame of {len} bytes, past {MAX_FRAME}")));
     }
-    let mut frame = vec![0; len];
-    stream.read_exact(&mut frame).await?;
+    let mut frame = Vec::with_capacity(len.min(RESERVED));
+    let wanted = u64::try_from(len).unwrap_or(u64::MAX);
+    (&mut *stream).take(wanted).read_to_end(&mut frame).await?;
+    if frame.len() < len {
+        return Err(std::io::ErrorKind::UnexpectedEof.into());
+    }
     Ok(frame)
 }
 
@@ -500,4 +509,35 @@ pub(super) async fn within<T>(
         .await
         .map_err(|_| format!("{address}: no answer within {attempt:?}"))?
         .map_err(|e| format!("{address}: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Verifies: [DESIGN] RULES.md D57. A frame is read whole, its bytes
+    /// as they arrive, the next frame after it untouched. A header that
+    /// says more than then comes fails the read as cut short. One past
+    /// `MAX_FRAME` is refused before any of its bytes is read.
+    #[test]
+    fn a_frame_is_read_as_its_bytes_arrive() {
+        let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
+        runtime.block_on(async {
+            let (mut near, mut far) = tokio::io::duplex(16);
+            let sending = tokio::spawn(async move {
+                write_frame(&mut far, &[7_u8; 100]).await.unwrap();
+                write_frame(&mut far, b"next").await.unwrap();
+                let most = u32::try_from(MAX_FRAME).unwrap();
+                far.write_all(&most.to_le_bytes()).await.unwrap();
+                far.write_all(b"cut").await.unwrap();
+            });
+            assert_eq!(read_frame(&mut near).await.unwrap(), [7_u8; 100]);
+            assert_eq!(read_frame(&mut near).await.unwrap(), b"next");
+            sending.await.unwrap();
+            let cut = read_frame(&mut near).await.unwrap_err();
+            assert_eq!(cut.kind(), std::io::ErrorKind::UnexpectedEof, "{cut}");
+            let past = u32::try_from(MAX_FRAME.saturating_add(1)).unwrap().to_le_bytes();
+            assert!(read_frame(&mut past.as_slice()).await.is_err(), "past MAX_FRAME");
+        });
+    }
 }
