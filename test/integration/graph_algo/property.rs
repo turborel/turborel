@@ -120,7 +120,7 @@ fn a_graph_property_needs_update_privilege() {
     owner.commit().unwrap();
     let x = db.session("X");
     let refusal = x.run("GRAPH_ALGO.PAGERANK(B.BANK) INTO PROPERTY PR").unwrap_err();
-    assert!(refusal.sqlcode() < 0, "{refusal:?}");
+    assert_eq!(refusal.sqlcode(), -104, "{refusal:?}");
     x.rollback().unwrap();
     for t in ["ACCOUNT", "PLACE", "PHONE"] {
         owner.run(&format!("GRANT UPDATE (PR) ON {t} TO X")).unwrap();

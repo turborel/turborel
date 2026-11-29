@@ -118,7 +118,7 @@ fn objects_of_a_table_made_in_their_transaction_are_recovered() {
     let s = db.session("A");
     assert_eq!(rows(&s, "SELECT K, CHAR_LENGTH(C) FROM T ORDER BY K").unwrap(), ["1,600000", "2,300000"]);
     assert_eq!((read(&s, 1), read(&s, 2)), (made, later));
-    assert!(rows(&s, "SELECT K FROM U").is_err(), "U was rolled back");
+    assert_eq!(rows(&s, "SELECT K FROM U"), Err(Code::SyntaxRule), "U was rolled back");
 }
 
 /// Verifies: [DESIGN] RULES.md D69, D79. A large object of a distinct

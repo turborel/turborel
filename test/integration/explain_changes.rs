@@ -306,7 +306,11 @@ fn explain_needs_the_privileges_preparing_needs() {
     bob.rollback().unwrap();
     bob.run("SET TRANSACTION READ ONLY").unwrap();
     assert!(direct_lines(&bob, "EXPLAIN UPDATE ANN.P SET V = 1 WHERE K = 1").is_ok());
-    assert!(exec(&bob, "UPDATE ANN.P SET V = 1 WHERE K = 1").is_err(), "the change itself is not of a READ ONLY transaction");
+    assert_eq!(
+        exec(&bob, "UPDATE ANN.P SET V = 1 WHERE K = 1").err(),
+        Some(Code::TransactionState),
+        "the change itself is not of a READ ONLY transaction"
+    );
 }
 
 /// Verifies: [EXTENSION] RULES.md D980. EXPLAIN of a change of a table

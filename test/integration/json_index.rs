@@ -135,7 +135,7 @@ fn errors_are_raised_as_a_scan_raises_them() {
     assert!(!probed(&s, raising));
     for table in ["INDEXED", "PLAIN"] {
         let sql = format!("SELECT ID FROM {table} WHERE {raising}");
-        assert!(s.execute(&sql, &mut Params::new()).is_err(), "{table}");
+        assert_eq!(s.execute(&sql, &mut Params::new()).map(|_| ()).map_err(|e| e.code), Err(Code::Data), "{table}");
     }
     let beside = "JSON_EXISTS(DOC, 'lax $.a.b.c') AND 1 / (ID - ID) = 1";
     assert!(!probed(&s, beside), "the other conjunct sees every row");
@@ -143,7 +143,8 @@ fn errors_are_raised_as_a_scan_raises_them() {
     assert!(probed(&s, contains));
     for table in ["INDEXED", "PLAIN"] {
         let sql = format!("SELECT ID FROM {table} WHERE {contains}");
-        assert!(s.execute(&sql, &mut Params::new()).is_err(), "{table}: the document no JSON text");
+        let raised = s.execute(&sql, &mut Params::new()).map(|_| ()).map_err(|e| e.code);
+        assert_eq!(raised, Err(Code::Data), "{table}: the document no JSON text");
     }
 }
 

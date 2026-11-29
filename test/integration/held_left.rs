@@ -157,7 +157,7 @@ fn a_left_held_by_its_parts_raises_as_alone() {
         db.set_setting("MEMORY.WORK_BYTES", &Value::Exact(Decimal::new(1 << 30, 0))).unwrap();
         let (alone, together, shown) = both(&a, &sql);
         assert!(held_by_parts(&shown), "{shown}");
-        assert!(alone.is_err(), "{alone:?}");
+        assert_eq!(alone, Err(turborel::error::Code::Data), "{shown}");
         assert_eq!(alone, together, "{shown}");
         db.set_setting("MEMORY.WORK_BYTES", &Value::Exact(Decimal::new(past, 0))).unwrap();
         assert_eq!(rows(&a, &sql), alone, "past the work area: {sql}");

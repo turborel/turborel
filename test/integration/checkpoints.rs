@@ -78,7 +78,7 @@ fn a_crash_after_a_checkpoint_recovers() {
         s.run(&format!("INSERT INTO T VALUES ({k}, 'bulk')")).unwrap();
     }
     s.commit().unwrap();
-    assert!(s.run("UPDATE T SET K = 1 WHERE K = 2000").is_err(), "UNIQUE: the statement is undone");
+    assert_eq!(s.run("UPDATE T SET K = 1 WHERE K = 2000").unwrap_err().code, Code::Constraint, "UNIQUE: the statement is undone");
     crashed.schema("CREATE SCHEMA AUTHORIZATION B CREATE TABLE U (K INTEGER NOT NULL)").unwrap();
     crashed.session("B").run("INSERT INTO U VALUES (7)").unwrap();
     crashed.session("B").run("COMMIT WORK").unwrap();

@@ -58,7 +58,8 @@ fn a_filter_that_can_raise_keeps_the_written_order() {
     let line = filter_line(&plan);
     let (a, b) = (line.find("A > 5").unwrap(), line.find("B = 7").unwrap());
     assert!(a < b, "{plan}");
-    assert!(fetched(&s, sql).is_err());
+    let raised = fetched(&s, sql).map_err(|e| e.sqlstate().as_str().to_owned());
+    assert_eq!(raised, Err("22012".to_owned()), "10 / C of A 7, its C 0");
 }
 
 /// Rows of L and R.

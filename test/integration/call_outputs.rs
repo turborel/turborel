@@ -6,6 +6,7 @@
 //! says.
 
 use turborel::db::{Completion, Database, Session};
+use turborel::error::Code;
 use turborel::value::{Decimal, Value};
 
 use crate::common::{dynamic_host, run_with as run, set_text as text};
@@ -67,7 +68,9 @@ fn a_prepared_call_gives_back_its_outputs_20_7() {
     assert_eq!(a.execute_prepared(&find, &[int(1)]).unwrap(), Completion::Success, "the outputs may be left");
     let named = a.prepare("CALL FIND(GOT => ?, WANTED => 1)").unwrap();
     assert_eq!(shown(&a.execute_prepared_out(&named, &[]).unwrap().1), ["10"]);
-    assert!(a.prepare("CALL FIND(?, ? + 1)").is_err(), "§9.18 SR9h iii 1: an expression is no target");
+    let expression = a.prepare("CALL FIND(?, ? + 1)").unwrap_err();
+    assert_eq!(expression.code, Code::SyntaxRule, "§9.18 SR9h iii 1: an expression is no target");
+    assert_eq!(expression.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.18 SR9h iii 1"), "{}", expression.msg);
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §20.13 GR6, GR10, §20.10, §20.14 GR3]

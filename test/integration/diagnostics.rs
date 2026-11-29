@@ -200,10 +200,10 @@ fn a_slow_statement_is_told() {
     db.set_diagnostics(Box::new(kept.clone())).unwrap();
     let waiter = db.session("X");
     waiter.run("SET LOCKS.TIMEOUT_MS = 40").unwrap();
-    assert!(waiter.run("INSERT INTO L VALUES (2)").is_err(), "waited, then refused");
+    assert_eq!(waiter.run("INSERT INTO L VALUES (2)").unwrap_err().code, Code::Conflict, "waited, then refused");
     assert_eq!(slow(&kept), Vec::<String>::new(), "none while the setting is 0");
     db.set_setting("DIAGNOSTICS.SLOW_STATEMENT_MS", &Value::Exact(Decimal::new(20, 0))).unwrap();
-    assert!(waiter.run("INSERT INTO L VALUES (2)").is_err());
+    assert_eq!(waiter.run("INSERT INTO L VALUES (2)").unwrap_err().code, Code::Conflict);
     waiter.run("SET LOCKS.TIMEOUT_MS = 0").unwrap();
     let told = slow(&kept);
     assert_eq!(told.len(), 1, "the wait, not the SET: {told:?}");
@@ -225,7 +225,7 @@ fn a_slow_statement_of_an_encrypted_database_is_told_without_its_text() {
     db.set_setting("DIAGNOSTICS.SLOW_STATEMENT_MS", &Value::Exact(Decimal::new(20, 0))).unwrap();
     let waiter = db.session("X");
     waiter.run("SET LOCKS.TIMEOUT_MS = 40").unwrap();
-    assert!(waiter.run("INSERT INTO L VALUES (2)").is_err(), "waited, then refused");
+    assert_eq!(waiter.run("INSERT INTO L VALUES (2)").unwrap_err().code, Code::Conflict, "waited, then refused");
     let told = slow(&kept);
     assert_eq!(told.len(), 1, "{told:?}");
     assert!(told[0].contains(r#"user: "X""#) && told[0].contains("statement: None"), "{told:?}");
@@ -248,7 +248,7 @@ fn a_slow_statement_is_told_with_its_text_while_spills_are_only_compressed() {
     for (encodings, text) in [("test run-length", "INSERT INTO L VALUES (2)"), ("test scramble", "statement: None")] {
         db.set_setting("SPILL.ENCODINGS", &Value::Char(encodings.into())).unwrap();
         kept.taken();
-        assert!(waiter.run("INSERT INTO L VALUES (2)").is_err(), "waited, then refused");
+        assert_eq!(waiter.run("INSERT INTO L VALUES (2)").unwrap_err().code, Code::Conflict, "waited, then refused");
         let told = slow(&kept);
         assert_eq!(told.len(), 1, "{told:?}");
         assert!(told[0].contains(r#"user: "X""#) && told[0].contains(text), "{encodings}: {told:?}");

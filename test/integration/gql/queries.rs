@@ -155,7 +155,8 @@ fn a_gql_session_9() {
     s.set_setting("SESSION.LANGUAGE", &turborel::value::Value::Char("GQL".into())).unwrap();
     direct(&s, "SESSION SET GRAPH BANK");
     assert_eq!(direct(&s, "MATCH (c:CITY) RETURN c.city_name AS n ORDER BY n"), ["Oslo", "Rome"]);
-    assert!(s.direct("START TRANSACTION READ ONLY").is_err(), "a transaction is active");
+    let refused = s.direct("START TRANSACTION READ ONLY").err().map(|e| e.code);
+    assert_eq!(refused, Some(turborel::error::Code::TransactionState), "a transaction is active");
     direct(&s, "COMMIT");
     direct(&s, "START TRANSACTION READ ONLY");
     assert_eq!(direct(&s, "MATCH (c:CITY {city_name: 'Oslo'}) RETURN c.city_name AS n"), ["Oslo"]);

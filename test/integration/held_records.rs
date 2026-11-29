@@ -89,7 +89,8 @@ fn a_checkpoint_mid_transaction_recovers_what_committed() {
     saved.run("UPDATE T SET V = 'undone' WHERE K >= 20 AND K < 30").unwrap();
     crashed.checkpoint().unwrap();
     spans.run("INSERT INTO T VALUES (1001, 'after')").unwrap();
-    assert!(spans.run("UPDATE T SET K = 1000 WHERE K = 1001").is_err(), "UNIQUE: the statement is undone");
+    let undone = spans.run("UPDATE T SET K = 1000 WHERE K = 1001").map(|_| ()).map_err(|e| e.code);
+    assert_eq!(undone, Err(Code::Constraint), "UNIQUE: the statement is undone");
     spans.commit().unwrap();
     rolled.rollback().unwrap();
     saved.run("ROLLBACK TO SAVEPOINT S").unwrap();
@@ -131,7 +132,8 @@ fn a_large_transaction_writes_as_it_goes_and_recovers() {
     rolled.run("UPDATE T SET V = 'rolled'").unwrap();
     rolled.rollback().unwrap();
     // One statement past a run's worth, failing at its last row.
-    assert!(s.run("UPDATE T SET K = CASE WHEN K = 1499 THEN 10000 ELSE K + 10000 END").is_err(), "UNIQUE");
+    let failed = s.run("UPDATE T SET K = CASE WHEN K = 1499 THEN 10000 ELSE K + 10000 END").map(|_| ()).map_err(|e| e.code);
+    assert_eq!(failed, Err(Code::Constraint), "UNIQUE");
     s.run("INSERT INTO T VALUES (5000, 'after')").unwrap();
     s.commit().unwrap();
     let expected = sorted(&s, "SELECT K, V FROM T WHERE K < 3 OR K >= 1498");

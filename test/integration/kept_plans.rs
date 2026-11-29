@@ -400,7 +400,7 @@ fn kept_plans_answer_as_statements_written_with_their_values() {
             let form = &writes[rng.below(writes.len())];
             let kept = s.execute_prepared(&form.prepared, &form.values(&values)).map_err(|e| e.code);
             let direct = exec(&s, &form.written(&values).replace(" A ", " B ").replace(" A(", " B("));
-            assert_eq!(kept.is_ok(), direct.is_ok(), "step {step}: {}", form.written(&values));
+            assert_eq!(kept.err(), direct.err(), "step {step}: {}", form.written(&values));
         }
         s.commit().unwrap();
     }

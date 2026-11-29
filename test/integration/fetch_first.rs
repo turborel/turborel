@@ -30,7 +30,10 @@ fn offset_and_fetch_first_keep_the_rows_in_order_7_17() {
     assert_eq!(rows(&a, &format!("{by_id} FETCH NEXT 2 ROW ONLY")), expected(&["Ada", "Grace"]));
     assert_eq!(rows(&a, &format!("{by_id} FETCH FIRST ROW ONLY")), expected(&["Ada"]), "GR7b iii");
     assert_eq!(rows(&a, &format!("{by_id} OFFSET 5 ROWS")), expected(&[]), "GR6c i");
-    assert_eq!(rows(&a, &format!("{by_id} OFFSET 0 ROWS FETCH FIRST 9 ROWS ONLY")).unwrap().len(), 5);
+    assert_eq!(
+        rows(&a, &format!("{by_id} OFFSET 0 ROWS FETCH FIRST 9 ROWS ONLY")),
+        expected(&["Ada", "Grace", "Edsger", "Barbara", "Alan"])
+    );
     assert_eq!(rows(&a, "SELECT NAME FROM STAFF ORDER BY SALARY DESC NULLS LAST FETCH FIRST 2 ROWS ONLY"), expected(&["Grace", "Ada"]));
     assert_eq!(rows(&a, "SELECT NAME FROM STAFF FETCH FIRST 3 ROWS ONLY").unwrap().len(), 3);
     assert_eq!(rows(&a, "SELECT NAME FROM STAFF OFFSET 4 ROWS").unwrap().len(), 1);
@@ -110,7 +113,7 @@ fn a_view_and_a_cursor_of_the_clauses_7_17() {
     a.run("CREATE VIEW SKIPPED AS SELECT ID, SALARY FROM STAFF OFFSET 1 ROW").unwrap();
     assert_eq!(exec(&a, "DELETE FROM SKIPPED").err(), Some(Code::SyntaxRule), "§7.17 SR7");
     a.declare_cursor("DECLARE C CURSOR FOR SELECT ID FROM STAFF FETCH FIRST 1 ROW ONLY FOR UPDATE").unwrap();
-    assert!(a.execute("OPEN C", &mut Params::new()).is_err(), "§7.17 SR7");
+    assert_eq!(a.execute("OPEN C", &mut Params::new()).err().map(|e| e.code), Some(Code::SyntaxRule), "§7.17 SR7");
     a.declare_cursor("DECLARE R CURSOR FOR SELECT ID FROM STAFF ORDER BY ID OFFSET 3 ROWS").unwrap();
     let mut p = Params::new().declare("K", DataType::Exact { precision: 10, scale: 0, spelled: Spelled::Integer }, Value::Null);
     a.execute("OPEN R", &mut p).unwrap();

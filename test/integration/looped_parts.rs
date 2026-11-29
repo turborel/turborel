@@ -95,6 +95,6 @@ fn an_index_join_over_a_part_raises_as_alone() {
     let sql = "SELECT L.K, L.X, D.V FROM (SELECT K, 10 / (K - 15000) AS X FROM R WHERE N < 30) AS L JOIN D ON D.K = L.K";
     let (alone, together, shown) = both(&a, sql);
     assert!(looped(&shown), "{shown}");
-    assert!(alone.is_err(), "{alone:?}");
+    assert_eq!(alone, Err(turborel::error::Code::Data), "{shown}");
     assert_eq!(alone, together, "{shown}");
 }

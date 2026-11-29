@@ -76,7 +76,7 @@ fn overloads_chosen_by_type_9_18() {
     assert_eq!(query(&a, "SELECT AMOUNT(E), AMOUNT(Y) FROM T"), ["6.00,7"]);
     assert_eq!(code(&a, "SELECT AMOUNT(P) FROM T"), Code::SyntaxRule);
     assert_eq!(query(&a, "SELECT TEXT(CODE('ab')), TEXT(LABEL('ab')) FROM T"), ["ab ,ab"]);
-    assert!(a.prepare("SELECT AMOUNT(?) FROM T").is_err(), "§9.18 SR10h: of two functions");
+    assert_eq!(a.prepare("SELECT AMOUNT(?) FROM T").err().map(|e| e.code), Some(Code::SyntaxRule), "§9.18 SR10h: of two functions");
     let one = a.prepare("SELECT MONEY(?) FROM T").unwrap();
     assert_eq!(one.inputs().len(), 1, "of one function, its parameter's type");
 }

@@ -85,8 +85,9 @@ fn indexes_it_cannot_keep_are_refused() {
     )
     .unwrap();
     let s = db.session("G");
-    assert!(exec(&s, "CREATE INDEX E_ADJ ON E (SRC, DST, AMOUNT) USING adjacency WITH (ADJACENCY.INCLUDE = 1)").is_err());
-    assert!(exec(&s, "CREATE INDEX E_ADJ ON E (NAME, DST) USING adjacency").is_err());
+    let included = "CREATE INDEX E_ADJ ON E (SRC, DST, AMOUNT) USING adjacency WITH (ADJACENCY.INCLUDE = 1)";
+    assert_eq!(exec(&s, included).err(), Some(Code::Unsupported), "a nullable column included");
+    assert_eq!(exec(&s, "CREATE INDEX E_ADJ ON E (NAME, DST) USING adjacency").err(), Some(Code::Unsupported), "a collated column");
     exec(&s, "CREATE INDEX E_ADJ ON E (SRC, DST) USING adjacency").unwrap();
     exec(&s, "INSERT INTO E VALUES (1, NULL, 1, 'a'), (1, 2, NULL, 'b')").unwrap();
     assert_eq!(rows(&s, "SELECT AMOUNT FROM E WHERE SRC = 1 ORDER BY AMOUNT"), expected(&["1", "NULL"]), "a null endpoint, read");
