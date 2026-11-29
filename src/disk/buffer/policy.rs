@@ -249,11 +249,13 @@ impl Weighted {
         Report { interval: now, frames: u64::try_from(frames).unwrap_or(u64::MAX), evicted: self.evicted_since(), sampled }
     }
 
-    /// The pages evicted since the last report, at most `EVICTED_KEPT`.
+    /// The pages evicted since the last report, at most `EVICTED_KEPT`. The
+    /// mark of the last report moves in one swap, so two reports at once
+    /// share the evictions and neither sees the whole ring again.
     fn evicted_since(&self) -> Vec<(u32, u64)> {
-        let (now, before) = (self.evictions.load(Ordering::Acquire), self.reported.swap(0, Ordering::AcqRel));
+        let now = self.evictions.load(Ordering::Acquire);
+        let before = self.reported.swap(now, Ordering::AcqRel);
         let from = now.saturating_sub(EVICTED_KEPT).max(before.min(now));
-        self.reported.store(now, Ordering::Release);
         (from..now)
             .filter_map(|n| self.evicted.get(n.checked_rem(EVICTED_KEPT)?))
             .map(|(f, p)| (f.load(Ordering::Relaxed), p.load(Ordering::Relaxed)))
