@@ -142,7 +142,9 @@ fn reading_session_and_transaction_statements() {
 /// SQLCODE -102.
 #[test]
 fn refusing_what_is_no_gql() {
-    for text in ["MATCH", "MATCH (a) RETURN", "RETURN 1 AS x UNION", "MATCH (a) LET = 1 RETURN a", "SESSION SET", "MATCH (a) NODETACH RETURN a"] {
+    for text in
+        ["MATCH", "MATCH (a) RETURN", "RETURN 1 AS x UNION", "MATCH (a) LET = 1 RETURN a", "SESSION SET", "MATCH (a) NODETACH RETURN a"]
+    {
         let e = request(text).err().unwrap_or_else(|| panic!("{text} was read"));
         assert_eq!(e.sqlcode(), -102_i32, "{text}: {e:?}");
     }
