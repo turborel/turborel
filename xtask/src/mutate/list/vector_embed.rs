@@ -26,7 +26,7 @@ pub const VECTOR_EMBED: [Mutation; 19] = [
         name: "embed-retry-once",
         package: Package::Core,
         breaks: "ON_ERROR = 'RETRY' asks the plug-in once, never again",
-        file: "src/vector/embed/model.rs",
+        file: "src/vector/embed/routines.rs",
         original: "OnError::Retry(more) => more.saturating_add(1),",
         replacement: "OnError::Retry(_) => 1,",
         integration: &["embedding_models::a_models_failures_follow_on_error_r12_4"],

@@ -21,7 +21,7 @@ use crate::spatial::planar;
 ///
 /// # Errors
 ///
-/// SQLSTATE 2FF71 if `g` is no TIN.
+/// SQLSTATE 2FF70 if `g` is no TIN.
 pub fn tin_of(g: &Geom) -> Result<Geometry> {
     let tree = from_geom(g)?;
     if matches!(tree.body, Body::Surface(Surface::Tin(_))) {
@@ -35,12 +35,13 @@ pub fn tin_in(tree: &mut Geometry) -> Option<&mut Tin> {
     if let Body::Surface(Surface::Tin(t)) = &mut tree.body { Some(t) } else { None }
 }
 
-/// §8.6.4 ST_MaxSideLength(DOUBLE PRECISION, INTEGER): `g` holding
+/// §8.6.4 ST_MaxSideLength(DOUBLE PRECISION, INTEGER), `g` holding
 /// triangles' sides to `length`, retriangulated if `again`.
 ///
 /// # Errors
 ///
-/// SQLSTATE 2FF02 if `length` is not above zero; the triangulation's.
+/// SQLSTATE 2FF02 if `length` is not above zero; 2FF70 if `g` is no TIN;
+/// the triangulation's.
 pub fn with_max_side(g: &Geom, length: f64, again: bool) -> Result<Geom> {
     if !length.is_finite() || length <= 0.0_f64 {
         return Err(fault(SqlState::SPATIAL_INVALID_ARGUMENT, "§8.6.4 Description 4b", "the maximum side length is not above 0"));
@@ -57,8 +58,8 @@ pub fn with_max_side(g: &Geom, length: f64, again: bool) -> Result<Geom> {
     to_geom(&tree, g.srid)
 }
 
-/// What the TIN is triangulated from: its elements, or its triangles'
-/// corners as random points when it has none.
+/// What the TIN is triangulated from. It is its elements, or its
+/// triangles' corners as random points when it has none.
 fn constraints(tin: &Tin, dims: Dims) -> Vec<Constraint> {
     if tin.elements.is_empty() {
         let parts = tin.triangles.iter().flat_map(|r| r.iter().take(3)).map(|p| vec![*p]).collect();
@@ -67,12 +68,12 @@ fn constraints(tin: &Tin, dims: Dims) -> Vec<Constraint> {
     tin.elements.iter().map(|e| constraint(e, dims)).collect()
 }
 
-/// §8.6.6 ST_Clip(ST_Polygon): what of the TIN `g` lies within the
+/// §8.6.6 ST_Clip(ST_Polygon), what of the TIN `g` lies within the
 /// polygon `window`, which becomes its boundary.
 ///
 /// # Errors
 ///
-/// SQLSTATE 2FF71 if `g` is no TIN; the planar engine's and the
+/// SQLSTATE 2FF70 if `g` is no TIN; the planar engine's and the
 /// triangulation's.
 pub fn clip(g: &Geom, window: &[Vec<[f64; 2]>]) -> Result<Geom> {
     let mut tree = tin_of(g)?;
@@ -131,8 +132,8 @@ fn counterclockwise([a, b, c]: [Coord; 3]) -> Option<[Coord; 3]> {
     (area < 0.0_f64).then_some([a, c, b])
 }
 
-/// The point of the triangle `t`'s plane over `p`'s plan position, z and
-/// m interpolated; a corner itself when `p` is on it.
+/// The point of the plane of the triangle `corners` over `p`'s plan
+/// position, z and m interpolated, or a corner itself when `p` is on it.
 fn lift(corners: [Coord; 3], p: P3) -> Coord {
     let [a, b, c] = corners;
     if let Some(corner) = corners.iter().find(|q| q.x.total_cmp(&p[0]).is_eq() && q.y.total_cmp(&p[1]).is_eq()) {
@@ -148,8 +149,8 @@ fn lift(corners: [Coord; 3], p: P3) -> Coord {
     Coord { x: p[0], y: p[1], z: wa * a.z + wb * b.z + wc * c.z, m: wa * a.m + wb * b.m + wc * c.m }
 }
 
-/// `p` draped on the triangles `all`: lifted by the one whose plan holds
-/// it, else given the z and m of the nearest corner in plan.
+/// `p` draped on the triangles `all`. It is lifted by the one whose plan
+/// holds it, else given the z and m of the nearest corner in plan.
 fn drape(all: &[[Coord; 3]], p: [f64; 2]) -> Coord {
     let holds = |t: &&[Coord; 3]| {
         let [a, b, c] = t.map(|q| [q.x, q.y]);

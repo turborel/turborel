@@ -1,5 +1,5 @@
 //! Circular arcs through three points, ISO/IEC 13249-3:2016 (DIS, SC32
-//! N2593) §7.3.1 D8: the center is where the perpendicular bisectors of
+//! N2593) §7.3.1 D8. The center is where the perpendicular bisectors of
 //! the two chords meet, in the plane of the three points, so 3D arcs are
 //! handled as 2D ones. Collinear points make a straight segment.
 

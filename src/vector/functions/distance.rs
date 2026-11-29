@@ -1,9 +1,9 @@
 //! \[EXTENSION\] VECTOR_DISTANCE in both argument orders (design document
 //! §6.1) and the shorthand distances (§6.3). A character string as the
-//! first argument selects the order that names the metric first (R6.1);
-//! the metric is a name in any case (R6.2), COSINE when not given (R6.3,
-//! which also asks for the metric of an index on the first vector's
-//! column, a choice the binder makes by giving it as an argument). The
+//! first argument selects the order that names the metric first (R6.1).
+//! The metric is a name in any case (R6.2), and COSINE when not given
+//! (R6.3). R6.3 also asks for the metric of an index on the first vector's
+//! column. The binder makes that choice by giving it as an argument. The
 //! result is a FLOAT64, smaller for more similar vectors (R6.5, R6.6).
 
 use super::{Arg, text_at, vector_at};

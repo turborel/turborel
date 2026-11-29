@@ -1,10 +1,10 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1, §7.1, §8.1, §8.4, §8.6,
-//! §9.1, §9.2, §10.3, §10.5] The routines in space: the 3D relationships
-//! and set operations of every geometry, the 3D measures of curves,
-//! surfaces and solids, the slope of a triangle, the maximum side length
-//! and clip of a TIN, and the shells of a B-rep solid. Each is called as
-//! a method (`geometry/methods.rs`) or as a function of SELF first; the
-//! 3D engine (`spatial::solids`) does the work.
+//! §9.1, §9.2, §10.3, §10.5] The routines in space. They are the 3D
+//! relationships and set operations of every geometry, the 3D measures of
+//! curves, surfaces and solids, the slope of a triangle, the maximum side
+//! length and clip of a TIN, and the shells of a B-rep solid. Each is
+//! called as a method (`geometry/methods.rs`) or as a function of SELF
+//! first. The 3D engine (`spatial::solids`) does the work.
 
 mod compound;
 mod construct;
@@ -20,22 +20,25 @@ pub use compound::{CompoundSurface, Surfaces};
 pub use construct::BRepSolid;
 pub use table::{TinFromTable, TinTable};
 
+use super::Systems;
 use super::model::{Geom, Kind};
 use super::{data_type, data_type_of};
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::functions::ScalarFunction;
 use crate::spatial::solids::ops::SetOp;
+use crate::system::UNIT_NAME_LENGTH;
 use crate::value::{CharUnits, DOUBLE_PRECISION, DataType, Spelled, Value};
+use relations::Relation;
 
 const INTEGER: DataType = DataType::Exact { precision: 10, scale: 0, spelled: Spelled::Integer };
 const DOUBLE: DataType = DataType::Approximate { precision: DOUBLE_PRECISION, spelled: Spelled::DoublePrecision };
-/// ST_MaxUnitNameLength.
-const UNIT_NAME: DataType = DataType::Varying { length: 128, units: CharUnits::Characters };
+/// A unit's name, of ST_MaxUnitNameLength characters [§5.1.30 DR 1].
+const UNIT_NAME: DataType = DataType::Varying { length: UNIT_NAME_LENGTH, units: CharUnits::Characters };
 
 /// A routine in space.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SolidFunction {
-    /// [§5.1.31] ST_3DIntersection(ST_Geometry).
+    /// [§5.1.32] ST_3DIntersection(ST_Geometry).
     Intersection,
     /// [§5.1.34] ST_3DUnion(ST_Geometry).
     Union,
@@ -68,9 +71,9 @@ pub enum SolidFunction {
     Is3DClosed,
     /// [§7.1.9] ST_3DIsRing().
     IsRing,
-    /// [§7.1.14] ST_3DDistanceToPt(ST_Point [, CHARACTER VARYING]).
+    /// [§7.1.12] ST_3DDistanceToPt(ST_Point [, CHARACTER VARYING]).
     DistanceToPt,
-    /// [§7.1.16] ST_3DPtAtDistance(DOUBLE PRECISION [, CHARACTER VARYING]).
+    /// [§7.1.14] ST_3DPtAtDistance(DOUBLE PRECISION [, CHARACTER VARYING]).
     PtAtDistance,
     /// [§8.1.3, §10.5.4] ST_3DArea([CHARACTER VARYING]).
     Area,
@@ -141,7 +144,7 @@ pub const SOLID_FUNCTIONS: [SolidFunction; 33] = [
     SolidFunction::Clip,
 ];
 
-/// What a routine is: its name, the types whose values it takes as SELF,
+/// What a routine is, by its name, the types whose values it takes as SELF,
 /// and the counts of its arguments, SELF among them.
 struct Spec {
     name: &'static str,
@@ -282,42 +285,115 @@ impl SolidFunction {
         }
     }
 
+    /// The rule a mutator's null argument breaks [§9.2.3 Description 4a,
+    /// §9.2.4 Description 4b, §8.6.4 Description 4a].
+    fn null_rule(self) -> &'static str {
+        match self {
+            Self::ExteriorShell => "§9.2.3 Description 4a",
+            Self::InteriorShells => "§9.2.4 Description 4b",
+            Self::Intersection
+            | Self::Union
+            | Self::Difference
+            | Self::SymDifference
+            | Self::Distance
+            | Self::Equals
+            | Self::Disjoint
+            | Self::Intersects
+            | Self::IsSimple
+            | Self::Boundary
+            | Self::LocateAlong
+            | Self::LocateBetween
+            | Self::Length
+            | Self::IsClosed
+            | Self::Is3DClosed
+            | Self::IsRing
+            | Self::DistanceToPt
+            | Self::PtAtDistance
+            | Self::Area
+            | Self::Perimeter
+            | Self::Centroid
+            | Self::PointOnSurf
+            | Self::IsShell
+            | Self::Slope
+            | Self::SurfaceArea
+            | Self::Volume
+            | Self::PointOnSolid
+            | Self::NumIntShells
+            | Self::InteriorShellN
+            | Self::MaxSideLength
+            | Self::Clip => "§8.6.4 Description 4a",
+        }
+    }
+
+    /// Whether a call of `arity` arguments names a unit.
+    fn takes_unit(self, arity: usize) -> bool {
+        match self {
+            Self::Distance | Self::DistanceToPt | Self::PtAtDistance => arity == 3,
+            Self::Length | Self::Area | Self::Perimeter | Self::SurfaceArea | Self::Volume => arity == 2,
+            Self::Intersection
+            | Self::Union
+            | Self::Difference
+            | Self::SymDifference
+            | Self::Equals
+            | Self::Disjoint
+            | Self::Intersects
+            | Self::IsSimple
+            | Self::Boundary
+            | Self::LocateAlong
+            | Self::LocateBetween
+            | Self::IsClosed
+            | Self::Is3DClosed
+            | Self::IsRing
+            | Self::Centroid
+            | Self::PointOnSurf
+            | Self::IsShell
+            | Self::Slope
+            | Self::PointOnSolid
+            | Self::ExteriorShell
+            | Self::InteriorShells
+            | Self::NumIntShells
+            | Self::InteriorShellN
+            | Self::MaxSideLength
+            | Self::Clip => false,
+        }
+    }
+
     /// The arguments whose null value is an exception rather than a null
     /// result [§8.6.4 Description 4a, §9.2.3 Description 4a, §9.2.4
-    /// Description 4a].
+    /// Description 4b].
     fn checks_null(self, position: usize, count: usize) -> bool {
         let mutator = matches!(self, Self::ExteriorShell | Self::InteriorShells) && count == 2;
         position == 1 && (mutator || self == Self::MaxSideLength && count == 3)
     }
 
-    /// The value of a call of SELF `g` and the other arguments `rest`,
-    /// and the warning raised, if one.
-    fn of(self, g: &Geom, rest: &[Value]) -> Result<(Value, Option<SqlState>)> {
+    /// The value of a call of SELF `g` and the other arguments `rest`, of
+    /// the reference systems `systems`, and the warning raised, if one.
+    fn of(self, g: &Geom, rest: &[Value], systems: Systems<'_>) -> Result<(Value, Option<SqlState>)> {
         let value = match self {
             Self::Intersection => relations::set(SetOp::Intersection, g, rest),
             Self::Union => relations::set(SetOp::Union, g, rest),
             Self::Difference => relations::set(SetOp::Difference, g, rest),
             Self::SymDifference => relations::set(SetOp::SymDifference, g, rest),
-            Self::Distance => relations::distance(g, rest),
-            Self::Equals => relations::relation(0, g, rest),
-            Self::Disjoint => relations::relation(1, g, rest),
-            Self::Intersects => relations::relation(2, g, rest),
+            Self::Distance => relations::distance(g, rest, systems),
+            Self::Equals => relations::relation(Relation::Equals, g, rest),
+            Self::Disjoint => relations::relation(Relation::Disjoint, g, rest),
+            Self::Intersects => relations::relation(Relation::Intersects, g, rest),
             Self::IsSimple => relations::is_simple(g),
             Self::Boundary => relations::boundary(g),
             Self::LocateAlong | Self::LocateBetween => relations::locate(g, rest),
-            Self::Length => measures::length(g, rest),
+            Self::Length => measures::length(g, rest, systems),
             Self::IsClosed | Self::Is3DClosed => measures::is_closed(g),
             Self::IsRing => measures::is_ring(g),
-            Self::DistanceToPt => measures::distance_to_pt(g, rest),
-            Self::PtAtDistance => measures::pt_at_distance(g, rest),
-            Self::Area => measures::area_or_perimeter(g, rest, false),
-            Self::Perimeter => measures::area_or_perimeter(g, rest, true),
+            Self::DistanceToPt => measures::distance_to_pt(g, rest, systems),
+            Self::PtAtDistance => measures::pt_at_distance(g, rest, systems),
+            Self::Area => measures::area_or_perimeter(g, rest, false, systems),
+            Self::Perimeter => measures::area_or_perimeter(g, rest, true, systems),
             Self::Centroid => measures::centroid(g),
             Self::PointOnSurf => measures::point_on_surf(g),
             Self::IsShell => measures::is_shell(g),
             Self::Slope => measures::slope(g),
-            Self::SurfaceArea => measures::solid_measure(g, rest, false),
-            Self::Volume => measures::solid_measure(g, rest, true),
+            Self::SurfaceArea => measures::solid_measure(g, rest, false, systems),
+            Self::Volume => measures::solid_measure(g, rest, true, systems),
             Self::PointOnSolid => measures::point_on_solid(g),
             Self::ExteriorShell => rest.first().map_or(Ok(shells::exterior(g)), |v| shells::replaced(g, v, true)),
             Self::InteriorShells => rest.first().map_or(Ok(shells::interiors(g)), |v| shells::replaced(g, v, false)),
@@ -397,16 +473,33 @@ impl ScalarFunction for SolidFunction {
     }
 
     fn call_warned(&self, args: &[Value], _temp: Option<&dyn crate::value::lob::TempLobs>) -> Result<(Value, Option<SqlState>)> {
+        self.called(args, None)
+    }
+
+    /// A unit form reads the statement's reference systems.
+    fn uses_context(&self, arity: usize) -> bool {
+        self.takes_unit(arity)
+    }
+
+    fn call_in(&self, args: &[Value], cx: &dyn crate::functions::CallContext) -> Result<Value> {
+        self.called(args, cx.spatial()).map(|(v, _)| v)
+    }
+
+    fn deterministic(&self) -> bool {
+        true
+    }
+}
+
+impl SolidFunction {
+    /// A call of `args`, of the reference systems `systems`, and the
+    /// warning raised, if one.
+    fn called(self, args: &[Value], systems: Systems<'_>) -> Result<(Value, Option<SqlState>)> {
         let spec = self.spec();
         if !spec.counts.contains(&args.len()) {
             return Err(signature(spec.name));
         }
         if args.iter().enumerate().any(|(at, v)| v.is_null() && self.checks_null(at, args.len())) {
-            return Err(spatial(
-                SqlState::SPATIAL_NULL_ARGUMENT,
-                "§8.6.4 Description 4a",
-                &format!("an argument of {} is null", spec.name),
-            ));
+            return Err(spatial(SqlState::SPATIAL_NULL_ARGUMENT, self.null_rule(), &format!("an argument of {} is null", spec.name)));
         }
         let [first, rest @ ..] = args else { return Err(signature(spec.name)) };
         if args.iter().any(Value::is_null) {
@@ -417,15 +510,11 @@ impl ScalarFunction for SolidFunction {
             let detail = format!("{} of an {}", spec.name, g.kind().sql_name());
             return Err(spatial(SqlState::SPATIAL_INVALID_ARGUMENT, "§5.1", &detail));
         }
-        self.of(&g, rest)
-    }
-
-    fn deterministic(&self) -> bool {
-        true
+        self.of(&g, rest, systems)
     }
 }
 
-/// The table functions, built in: [§8.6.5] ST_TINTable().
+/// The built-in table function ST_TINTable() [§8.6.5].
 pub fn table_functions() -> Vec<std::sync::Arc<dyn crate::functions::builtin::TableFunction>> {
     vec![std::sync::Arc::new(TinTable)]
 }

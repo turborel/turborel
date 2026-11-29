@@ -1,8 +1,8 @@
-//! Plain coordinate types for the curve engines: the coordinate
+//! Plain coordinate types for the curve engines. They are the coordinate
 //! dimensions of ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §4.2.1.6, points,
 //! vectors (§17.2), affine placements (§17.3), NURBS points (§17.4),
 //! knots (§17.5) and the nine instantiable curve types of §7.2 to §7.10.
-//! The geometry model adapts onto these; they hold no SRID.
+//! The geometry model adapts onto these. They hold no SRID.
 
 pub use crate::geometry::model::Dims;
 pub use crate::geometry::model::SpiralType as SpiralKind;
@@ -24,7 +24,7 @@ pub fn without_m(dims: Dims) -> Dims {
 }
 
 /// A position. Coordinates the value's [`Dims`] lack are zero and are
-/// never read; keeping four fields avoids a branch per access.
+/// never read. Keeping four fields avoids a branch per access.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Coord {
     /// The x coordinate.
@@ -72,7 +72,7 @@ impl Coord {
     }
 }
 
-/// A direction and length (§17.2): x and y, and z when 3D.
+/// A direction and length (§17.2), its x and y, and its z when 3D.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Vector {
     /// The x component.
@@ -96,19 +96,19 @@ impl Vector {
     }
 }
 
-/// An affine mapping of a parameter space into coordinates (§17.3): the
+/// An affine mapping of a parameter space into coordinates (§17.3), as the
 /// image of the origin and of each basis vector. The curves of §7.6,
 /// §7.8 and §7.9 use two reference directions.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Placement {
-    /// The target of the parameter space origin; it has no m (§17.3.1 D6).
+    /// The target of the parameter space origin. It has no m (§17.3.1 D6).
     pub location: Coord,
     /// The targets of the parameter space's basis vectors.
     pub directions: Vec<Vector>,
 }
 
 impl Placement {
-    /// The coordinates of parameter point (u, v): location + u d1 + v d2
+    /// The coordinates of parameter point (u, v), location + u d1 + v d2
     /// (§17.3.7). Missing directions contribute nothing.
     pub fn map(&self, u: f64, v: f64) -> [f64; 3] {
         let [lx, ly, lz] = self.location.space();
@@ -125,11 +125,11 @@ impl Placement {
 /// The m values at a parametric curve's start and end, when measured.
 pub type Measures = Option<[f64; 2]>;
 
-/// An elliptical arc (§7.6): (u, v) = (U cos a, V sin a) in the
-/// placement's parameter space, a from the start to the end angle.
+/// An elliptical arc (§7.6), the points (u, v) = (U cos a, V sin a) of the
+/// placement's parameter space for a from the start to the end angle.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Elliptical {
-    /// The reference location; its origin is the ellipse's center.
+    /// The reference location. Its origin is the ellipse's center.
     pub placement: Placement,
     /// The axis length along u.
     pub u_axis: f64,
@@ -143,9 +143,9 @@ pub struct Elliptical {
     pub measures: Measures,
 }
 
-/// A control point of a NURBS curve (§17.4): the weighted point and its
+/// A control point of a NURBS curve (§17.4), the weighted point and its
 /// weight. The point's coordinates are already multiplied by the weight
-/// (§7.7.1 D17); a null weight is one.
+/// (§7.7.1 D17). A null weight is one.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct NurbsPoint {
     /// The weighted point (w x, w y, w z).
@@ -155,7 +155,7 @@ pub struct NurbsPoint {
 }
 
 impl NurbsPoint {
-    /// The weight in effect: one when none was given.
+    /// The weight in effect, one when none was given.
     pub fn effective_weight(&self) -> f64 {
         self.weight.unwrap_or(1.0)
     }
@@ -183,13 +183,13 @@ pub struct Nurbs {
     pub measures: Measures,
 }
 
-/// A clothoid (§7.8): the Cornu spiral of scale factor A, from the
-/// start to the end distance along it measured from its inflection point.
+/// A clothoid (§7.8), the Cornu spiral of scale factor A from the start to
+/// the end distance along it, measured from its inflection point.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Clothoid {
     /// Places the Fresnel integrals' plane.
     pub placement: Placement,
-    /// The scale factor A; curvature at distance s is s / A².
+    /// The scale factor A. The curvature at distance s is s / A².
     pub scale: f64,
     /// The start distance from the inflection point.
     pub start: f64,
@@ -199,11 +199,12 @@ pub struct Clothoid {
     pub measures: Measures,
 }
 
-/// A spiral (§7.9): from the placement's origin along its first
-/// direction, its curvature moving from the start to the end curvature.
+/// A spiral (§7.9) from the placement's origin along its first direction,
+/// its curvature moving from the start to the end curvature.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Spiral {
-    /// Places the spiral: origin at its start, initial direction along x.
+    /// Places the spiral, its origin at the start and its initial direction
+    /// along x.
     pub placement: Placement,
     /// The length of the curve.
     pub length: f64,
@@ -218,7 +219,7 @@ pub struct Spiral {
 }
 
 /// A curve of any instantiable type of §7. Point lists may be empty, the
-/// empty set of their type; a compound curve holds its member curves.
+/// empty set of their type. A compound curve holds its member curves.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Curve {
     /// Linear interpolation (§7.2).
@@ -274,7 +275,7 @@ mod tests {
 
     /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §4.2.1.6] A point is
     /// finite when every coordinate its dimensions name is; a coordinate
-    /// the dimensions lack is never read. MC/DC: z alone and m alone each
+    /// the dimensions lack is never read. For MC/DC z alone and m alone each
     /// decide the outcome with the other held finite.
     #[test]
     fn a_point_is_finite_in_the_coordinates_its_dimensions_name() {

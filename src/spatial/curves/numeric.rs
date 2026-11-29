@@ -1,5 +1,5 @@
-//! \[DESIGN\] Numerical kernels the curve engines share: 3-vectors,
-//! compensated sums, adaptive Gauss-Legendre quadrature, and the
+//! \[DESIGN\] Numerical kernels the curve engines share. They are
+//! 3-vectors, compensated sums, adaptive Gauss-Legendre quadrature, and the
 //! cancellation-free circular segment term. Quadrature recursion is
 //! bounded by [`MAX_DEPTH`] (RULES.md R-CF-6).
 
@@ -64,13 +64,6 @@ pub fn flat(a: V3) -> V3 {
     [x, y, 0.0]
 }
 
-/// The planar cross product a.x b.y - a.y b.x.
-pub fn cross2(a: V3, b: V3) -> f64 {
-    let [ax, ay, _] = a;
-    let [bx, by, _] = b;
-    ax.mul_add(by, -(ay * bx))
-}
-
 /// a + t (b - a).
 pub fn lerp(a: f64, b: f64, t: f64) -> f64 {
     t.mul_add(b - a, a)
@@ -102,7 +95,7 @@ impl Sum {
 const NODES: [f64; 4] = [0.0, 0.405_845_151_377_397_2, 0.741_531_185_599_394_4, 0.949_107_912_342_758_5];
 /// The weights matching [`NODES`].
 const WEIGHTS: [f64; 4] = [0.417_959_183_673_469_4, 0.381_830_050_505_118_9, 0.279_705_391_489_276_7, 0.129_484_966_168_869_7];
-/// Bisection depth limit for adaptive quadrature: 2^20 pieces at most.
+/// Bisection depth limit for adaptive quadrature, so 2^20 pieces at most.
 pub const MAX_DEPTH: u32 = 20;
 /// The relative error target of adaptive quadrature.
 pub const QUADRATURE_TOLERANCE: f64 = 1e-13;
@@ -125,7 +118,7 @@ fn rule(f: &mut impl FnMut(f64) -> f64, a: f64, b: f64) -> f64 {
 }
 
 /// The integral of `f` over [a, b], bisected until halves agree with the
-/// whole to [`QUADRATURE_TOLERANCE`] of `scale` or [`MAX_DEPTH`] is met.
+/// whole to [`QUADRATURE_TOLERANCE`] of `magnitude` or [`MAX_DEPTH`] is met.
 pub fn integrate(mut f: impl FnMut(f64) -> f64, a: f64, b: f64, magnitude: f64) -> f64 {
     let whole = rule(&mut f, a, b);
     let goal = QUADRATURE_TOLERANCE * magnitude.abs().max(whole.abs()).max(f64::MIN_POSITIVE);
@@ -161,7 +154,7 @@ const SERIES_BELOW: f64 = 1e-2;
 /// 3!, 5!, 7!, 9! and 11! for the series of θ - sin θ.
 const FACTORIALS: [f64; 5] = [6.0, 120.0, 5040.0, 362_880.0, 39_916_800.0];
 
-/// θ - sin θ without cancellation: twice the signed area of a unit
+/// θ - sin θ without cancellation, twice the signed area of a unit
 /// circle's segment of angle θ.
 pub fn theta_minus_sin(theta: f64) -> f64 {
     if theta.abs() >= SERIES_BELOW {
@@ -197,12 +190,14 @@ pub fn invert(mut f: impl FnMut(f64) -> f64, goal: f64, lo: f64, hi: f64) -> f64
     HALF * (low + high)
 }
 
-/// Enough halvings to exhaust a double's 52-bit mantissa from any span.
+/// Enough halvings to bring any span of ordinary size down to a double's
+/// 53-bit resolution.
 pub const BISECTIONS: u32 = 200;
 
-/// Relative tolerance for treating two computed points as equal (§4.2.1
-/// allows an implementation-defined one): 10⁻¹² of the coordinates'
-/// magnitude, far above the rounding of a placement's arithmetic.
+/// Relative tolerance for treating two computed points as equal, the
+/// implementation-defined one §4.2.2.3 D1 allows. It is 10⁻¹² of the
+/// coordinates' magnitude, far above the rounding of a placement's
+/// arithmetic.
 pub const POINT_TOLERANCE: f64 = 1e-12;
 
 /// Whether a and b are equal within [`POINT_TOLERANCE`] of their size.
@@ -259,7 +254,6 @@ mod tests {
         assert!(!same([1.0_f64, 1.0_f64, 0.0_f64], [1.0_f64, 1.001_f64, 0.0_f64]));
         assert_eq!(lerp(2.0, 4.0, 0.25), 2.5_f64);
         assert_eq!(axpy([1.0_f64, 1.0_f64, 1.0_f64], 2.0, [1.0_f64, 2.0_f64, 3.0_f64]), [3.0_f64, 5.0_f64, 7.0_f64]);
-        assert_eq!(cross2([1.0_f64, 0.0_f64, 9.0_f64], [0.0_f64, 2.0_f64, 9.0_f64]), 2.0_f64);
         assert_eq!(flat([1.0_f64, 2.0_f64, 3.0_f64]), [1.0_f64, 2.0_f64, 0.0_f64]);
         assert_eq!(add(scale([1.0_f64, 2.0_f64, 3.0_f64], 2.0), sub([0.0_f64; 3], [1.0_f64; 3])), [1.0_f64, 3.0_f64, 5.0_f64]);
     }

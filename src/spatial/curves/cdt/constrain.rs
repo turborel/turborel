@@ -92,9 +92,9 @@ impl Mesh {
         self.insert(point)
     }
 
-    /// Flips the edges crossing segment a b until it is an edge (Sloan):
-    /// each crossing edge in turn is flipped when its quadrilateral is
-    /// convex and otherwise waits its turn again; a new diagonal that
+    /// Flips the edges crossing segment a b until it is an edge (Sloan).
+    /// Each crossing edge in turn is flipped when its quadrilateral is
+    /// convex, and otherwise waits its turn again. A new diagonal that
     /// still crosses joins the queue.
     fn flip_through(&mut self, a: usize, b: usize) -> Result<()> {
         let mut queue: VecDeque<Edge> = self.owners.keys().copied().filter(|(u, v)| u < v && self.crosses((a, b), (*u, *v))).collect();

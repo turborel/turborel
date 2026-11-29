@@ -36,7 +36,7 @@ fn tin_checks() {
     assert_eq!(one.triangles.len(), 1);
 }
 
-/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §8.6.5 D3f i 7,
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §8.6.5 Description 3f i 7,
 /// Description 4b, 5, 5a i] a triangle within a hole is of visibility
 /// -1, one within a void 0; the rows come back to the same elements, and
 /// rows naming no point, no element type, too few points or a bad length

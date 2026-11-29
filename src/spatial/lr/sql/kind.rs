@@ -1,12 +1,12 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15] The thirteen linear
 //! referencing types as kinds of type built in (RULES.md D53), as VECTOR
-//! and FULLTEXT are, of no family: a value's bytes are its stored form
-//! (`LrValue::encode`), its most specific type in them.
+//! and FULLTEXT are, of no family (D131). A value's bytes are its stored
+//! form (`LrValue::encode`), its most specific type in them.
 //!
 //! [§15.3.1, §15.4.1, §15.5.1] ST_LRFeature, ST_LRCurve and
 //! ST_LRDirectedEdge are UNDER ST_LinearElement, so a value of each is
 //! assigned to a site of ST_LinearElement as it is [ISO/IEC 9075-2:2023
-//! §9.2 SR2]. The types declare no ordering, so their values are
+//! §9.2 SR3]. The types declare no ordering, so their values are
 //! compared by no operator, sorted, grouped nor keyed; the bytes are
 //! compared only where the engine keeps them.
 
@@ -110,14 +110,14 @@ pub fn of_value(v: &Value) -> Result<LrValue> {
     LrValue::decode(bytes)
 }
 
-/// SQLCODE -900: no key is of `t`.
+/// SQLCODE -900, as no key is of `t`.
 fn unkeyed(t: &DataType) -> SqlError {
     SqlError::new(Code::Unsupported, format!("[DESIGN] no key is of {t}: the linear referencing types declare no ordering"))
 }
 
 impl LrType {
-    /// That `v` is a value of this type or of a subtype of it [ISO/IEC
-    /// 9075-2:2023 §9.2 SR2].
+    /// Checks that `v` is a value of this type or of a subtype of it
+    /// [ISO/IEC 9075-2:2023 §9.2 SR3].
     fn fits(&self, v: &Value) -> Result<()> {
         let kind = kind_of_value(v)
             .ok_or_else(|| SqlError::new(Code::Data, format!("[DESIGN] {v} is not a value of {}", self.kind.sql_name())))?;
@@ -126,15 +126,17 @@ impl LrType {
         }
         Err(SqlError::new(
             Code::Data,
-            format!("[ISO/IEC 9075-2:2023 §9.2 SR2] a value of {} is not a value of {}", kind.sql_name(), self.kind.sql_name()),
+            format!("[ISO/IEC 9075-2:2023 §9.2 SR3] a value of {} is not a value of {}", kind.sql_name(), self.kind.sql_name()),
         )
         .with_state(SqlState::SPATIAL_ELEMENT_IS_NOT_A_VALID_TYPE))
     }
 
     /// The value of the stored form `bytes`, checked to be of this type.
+    /// The bytes are decoded to check them and kept as they are.
     fn stored(&self, bytes: &[u8]) -> Option<Value> {
-        let v = LrValue::decode(bytes).ok()?;
-        v.kind().is_subtype_of(self.kind).then(|| to_value(&v).ok()).flatten()
+        let own = LrValue::decode(bytes).ok()?.kind();
+        let kind: &'static dyn SqlType = *kind_of(own);
+        own.is_subtype_of(self.kind).then(|| Value::Extension(ExtensionValue { kind, bytes: Arc::from(bytes) }))
     }
 }
 
@@ -201,8 +203,11 @@ impl SqlType for LrType {
         format!("CAST('{}' AS {})", text.replace('\'', "''"), self.kind.type_name())
     }
 
+    /// Its well-known text, of any length: a CAST cuts it to its target.
+    /// A value whose text cannot be written, which no stored value is,
+    /// shows why.
     fn text(&self, v: &Value) -> String {
-        of_value(v).and_then(|lr| super::super::as_text(&lr)).unwrap_or_default()
+        of_value(v).and_then(|lr| super::super::wkt::shown(&lr)).unwrap_or_else(|e| e.described())
     }
 
     fn position(&self, _: &Value) -> Option<f64> {
@@ -264,7 +269,7 @@ mod tests {
         to_value(&LrValue::LrMeasure(LrMeasure::new(v))).unwrap()
     }
 
-    /// Verifies: [ISO/IEC 9075-2:2023 §9.2 SR2] a value is assigned and
+    /// Verifies: [ISO/IEC 9075-2:2023 §9.2 SR3] a value is assigned and
     /// cast to its own type and from its text; the null value to any; a
     /// value of another linear referencing type, or of none, raises 2FF08
     /// or SQLCODE -301.
@@ -282,10 +287,20 @@ mod tests {
         assert!(m.encode_record(&Value::Approx(1.0_f64), &t).is_err());
     }
 
+    /// Verifies: [DESIGN] a value whose text is longer than ST_MaxLRAsText
+    /// shows its whole text. Regression test: it showed as the empty
+    /// string.
+    #[test]
+    fn a_long_text_is_shown() {
+        let units = "u".repeat(crate::spatial::lr::MAX_TEXT);
+        let long = to_value(&LrValue::LrMeasure(LrMeasure { measure: 1.0_f64, units: Some(units.clone()) })).unwrap();
+        assert_eq!(TYPES[6].text(&long), format!("MEASURE 1 {units}"));
+    }
+
     /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15] the types
-    /// declare no ordering: no key is of them (SQLCODE -900) and they have
-    /// no position; the bytes compare and bucket where the engine keeps
-    /// them; a literal is a cast of the text; a value anchors as itself.
+    /// declare no ordering. No key is of them (SQLCODE -900) and they have
+    /// no position. The bytes compare and bucket where the engine keeps
+    /// them. A literal is a cast of the text. A value anchors as itself.
     #[test]
     fn values_are_unordered_and_unkeyed() {
         let m = &TYPES[6];

@@ -1,19 +1,19 @@
 //! \[EXTENSION\] JACCARD_SIMILARITY (the graph standard's §18,
-//! `GRAPH_ALGO.JACCARD_SIMILARITY(g, ...)`): of pairs of vertices of the
-//! graph's undirected form, the Jaccard index of their neighbours, the
-//! neighbours they share over those of either (Jaccard, "Étude
+//! `GRAPH_ALGO.JACCARD_SIMILARITY(g, ...)`) gives pairs of vertices of the
+//! graph's undirected form and the Jaccard index of their neighbours. It
+//! is the neighbours they share over those of either (Jaccard, "Étude
 //! comparative de la distribution florale", Bull. Soc. Vaudoise Sci.
 //! Nat. 37, 1901). Pairs of no shared neighbour are of index 0, and
 //! none is given.
 //!
-//! The standard leaves its parameters open, written `...`; they are two
+//! The standard leaves its parameters open, written `...`. They are two
 //! here. `threshold` keeps the pairs of an index of at least it, each
-//! pair once, its lesser vertex first; `top_k` keeps, of each vertex,
+//! pair once, its lesser vertex first. `top_k` keeps, for each vertex,
 //! the k pairs of the greatest index with it first, the lesser other
-//! vertex between equals, of at least the threshold too. Each vertex's
-//! candidates are those two edges away, counted by sorting; a morsel of
-//! vertices is computed alone and the morsels' pairs kept in order, so
-//! every width gives the same pairs.
+//! vertex first between equals, and of at least the threshold too. Each
+//! vertex's candidates are those two edges away, counted by sorting. A
+//! morsel of vertices is computed alone and the morsels' pairs are kept in
+//! order, so every width gives the same pairs.
 
 use super::control::{Cancel, Control};
 use super::csr::{Undirected, Vertex, real, vertex};

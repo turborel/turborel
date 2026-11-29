@@ -1,5 +1,5 @@
 //! The GML reader's own checks [ISO/IEC 13249-3:2016 (DIS, SC32 N2593)
-//! §15.1.12 and its peers]: documents the writer would not write, made by
+//! §15.1.12 and its peers]. Documents the writer would not write, made by
 //! changing one it wrote, raise 2FF24 or the constructor's exception.
 
 use super::*;
@@ -65,4 +65,18 @@ fn an_offset_of_geometry_and_description_is_refused_in_gml() {
         format!("<featureGeometry>{}</featureGeometry><offsetReferentDescription>", write_geom(&point(1.0_f64, 1.0_f64), &NoSrs).unwrap());
     let gml = changed(&o, "<offsetReferentDescription>", &geometry);
     assert_eq!(refused(&gml, LrKind::LatOffsetExp), SqlState::SPATIAL_INVALID_GML);
+}
+
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.9.12, §15.9.10
+/// Description 4a] A distance expression's GML of a vector offset and a
+/// lateral offset is refused as ST_VectorOffsetExp refuses the pair
+/// (2FF92). Regression test: the lateral offset was dropped.
+#[test]
+fn a_vector_and_a_lateral_offset_are_refused_in_gml() {
+    let vectors = VectorOffsetExp::new(vec![Vector::xy(1.0_f64, 2.0_f64)]).unwrap();
+    let d = LrValue::DistanceExp(DistanceExp::new_vector(Some(m(3.0_f64)), ReferentNames::default(), Some(vectors)).unwrap());
+    let o = LrValue::LatOffsetExp(LatOffsetExp::with_description(m(2.0_f64), "kerb".to_owned()));
+    let lateral = as_gml(&o, &NoSrs).unwrap();
+    let gml = changed(&d, "<VectorOffsetExpression>", &format!("{lateral}<VectorOffsetExpression>"));
+    assert_eq!(refused(&gml, LrKind::DistanceExp), SqlState::SPATIAL_ILLEGAL_WITH_LATERAL_OFFSET);
 }

@@ -1,21 +1,21 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §4.2, §5.1.68] The geometry
-//! model every spatial routine works on (RULES.md D119): one
-//! value, `Geom`, of each of the 23 instantiable types of the hierarchy
-//! (`model/kind.rs`), in XY, XYZ, XYM or XYZM, with its spatial reference
-//! system's identifier.
+//! model every spatial routine works on (RULES.md D119). One value,
+//! `Geom`, holds a value of any of the 23 instantiable types of the
+//! hierarchy (`model/kind.rs`), in XY, XYZ, XYM or XYZM, with its spatial
+//! reference system's identifier.
 //!
-//! A value is a tree: a point's coordinates, a curve of any interpolation
-//! (`Curve`), a surface (`Surface`), a solid's shells, or a collection of
-//! those. Coordinates are kept flat, one `f64` after another, so many
+//! A value is a tree. Its body is a point's coordinates, a curve of any
+//! interpolation (`Curve`), a surface (`Surface`), a solid's shells, or a
+//! collection of those. Coordinates are kept flat, one `f64` after another, so many
 //! points hold one allocation, strided by the value's `Dims`. Every part of
 //! a value has the value's `Dims` and SRID [§5.1.68 Description b to e,
 //! §4.2.1], which are kept once, at the root.
 //!
 //! Its stored form (`model/payload.rs`) is a version byte, the SRID, then
 //! the value's canonical well-known binary representation
-//! (`model/encode.rs`, `model/decode.rs`): little-endian, the codes of
-//! Table 15, with the readings of the draft RULES.md D119
-//! records for what its grammar leaves ambiguous.
+//! (`model/encode.rs`, `model/decode.rs`). It is little-endian, with the
+//! codes of Table 15. Where the draft's grammar is ambiguous, it follows
+//! the readings RULES.md D119 records.
 
 mod body;
 mod bounds;
@@ -42,8 +42,8 @@ use crate::error::Result;
 use crate::spatial::Bounds;
 use crate::value::Value;
 
-/// [§4.2.1] The coordinate dimensions of a value: x and y, with or without
-/// z, with or without m.
+/// [§4.2.1] The coordinate dimensions of a value. They are x and y, with or
+/// without z, with or without m.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Dims {
     /// x and y, in R2.
@@ -82,7 +82,7 @@ impl Dims {
         matches!(self, Dims::Xym | Dims::Xyzm)
     }
 
-    /// How many `f64` one point takes: 2, 3 or 4.
+    /// How many `f64` one point takes, 2, 3 or 4.
     pub const fn stride(self) -> usize {
         match self {
             Dims::Xy => XY,
@@ -91,13 +91,13 @@ impl Dims {
         }
     }
 
-    /// [§5.1.3] ST_CoordDim: the coordinate dimension, the stride.
+    /// [§5.1.3] ST_CoordDim, the coordinate dimension, which is the stride.
     pub fn coordinate_dimension(self) -> i16 {
         i16::try_from(self.stride()).unwrap_or(i16::MAX)
     }
 
     /// How many `f64` a location or a direction of an affine placement
-    /// takes: 3 with z, else 2 [§5.1.68 `<wkbreferencelocationz binary>`].
+    /// takes, 3 with z and 2 without [§5.1.68 `<wkbreferencelocationz binary>`].
     pub const fn planar(self) -> usize {
         if self.has_z() { XYZ } else { XY }
     }
@@ -149,23 +149,23 @@ impl Dims {
     }
 }
 
-/// Points, one after another, each `Dims::stride` ordinates: x, y, then z
-/// if any, then m if any. No ordinate is NaN or infinite, and none is
-/// negative zero (`check`); an empty point holds none.
+/// Points, one after another, each of `Dims::stride` ordinates. The
+/// ordinates are x, y, then z if any, then m if any. No ordinate is NaN or
+/// infinite, and none is negative zero (`check`). An empty point holds none.
 pub type Coords = Vec<f64>;
 
-/// [§8.3] The rings of a polygon, the exterior first: each a closed
+/// [§8.3] The rings of a polygon, the exterior first. Each is a closed
 /// linestring of at least four points. An empty polygon has none.
 pub type Rings = Vec<Coords>;
 
-/// [§4.2] A geometry value: its spatial reference system's identifier, its
-/// coordinate dimensions and its body. Every part of the body has these
+/// [§4.2] A geometry value. It holds its spatial reference system's
+/// identifier, its coordinate dimensions and its body. Every part of the body has these
 /// dimensions and this identifier.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Geom {
     /// [§5.1.5] The spatial reference system's numeric identifier, as
-    /// ST_SRID gives it; it names no system unless the catalog has one of
-    /// it (§14).
+    /// ST_SRID gives it. It names no system unless the catalog has one of
+    /// that identifier (§14).
     pub srid: i32,
     /// [§4.2.1] Its coordinate dimensions.
     pub dims: Dims,
@@ -176,14 +176,14 @@ pub struct Geom {
 /// [§4.2] What a geometry value is, of each kind of type.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Body {
-    /// [§6.1] ST_Point: its ordinates, none if it is empty.
+    /// [§6.1] ST_Point, its ordinates, none if it is empty.
     Point(Coords),
     /// [§7.1] A curve.
     Curve(Curve),
     /// [§8.1] A surface.
     Surface(Surface),
-    /// [§9.2] ST_BRepSolid: its shells, each an ST_PolyhdrlSurface or an
-    /// ST_CompoundSurface, the outer shell first; none if it is empty.
+    /// [§9.2] ST_BRepSolid, its shells, the outer shell first. Each is an
+    /// ST_PolyhdrlSurface or an ST_CompoundSurface. None if it is empty.
     Solid(Vec<Surface>),
     /// [§10.1] A collection.
     Collection(Collection),
@@ -192,14 +192,14 @@ pub enum Body {
 /// [§7.1] A curve, of each interpolation.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Curve {
-    /// [§7.2] ST_LineString: its points, none or at least two.
+    /// [§7.2] ST_LineString, its points, none or at least two.
     LineString(Coords),
-    /// [§7.3] ST_CircularString: its points, none or an odd number of at
-    /// least three, each arc a start, an intermediate and an end point.
+    /// [§7.3] ST_CircularString, its points, none or an odd number of at
+    /// least three. Each arc is a start, an intermediate and an end point.
     CircularString(Coords),
-    /// [§7.4] ST_Circle: three points, none if it is empty.
+    /// [§7.4] ST_Circle, three points, none if it is empty.
     Circle(Coords),
-    /// [§7.5] ST_GeodesicString: its control points, none or at least two.
+    /// [§7.5] ST_GeodesicString, its control points, none or at least two.
     GeodesicString(Coords),
     /// [§7.6] ST_EllipticalCurve; none if it is empty.
     Elliptical(Option<Elliptical>),
@@ -209,14 +209,14 @@ pub enum Curve {
     Clothoid(Option<Clothoid>),
     /// [§7.9] ST_SpiralCurve; none if it is empty.
     Spiral(Option<Spiral>),
-    /// [§7.10] ST_CompoundCurve: its curves, none empty, each ending where
-    /// the next begins; none if it is empty.
+    /// [§7.10] ST_CompoundCurve, its curves. None of them is empty, and each
+    /// ends where the next begins. None if it is empty.
     Compound(Vec<Curve>),
 }
 
-/// [§17.3] ST_AffinePlacement: a location and the reference directions the
+/// [§17.3] ST_AffinePlacement, a location and the reference directions the
 /// basis vectors of a parameter space map to. Each is `Dims::planar`
-/// ordinates: x and y, with z if the value has z.
+/// ordinates, x and y, with z if the value has z.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Placement {
     /// The location, the target of the parameter space's origin.
@@ -265,7 +265,7 @@ pub struct Nurbs {
     pub measures: Option<Measures>,
 }
 
-/// [§17.4] ST_NURBSPoint: a control point adjusted for its weight, and the
+/// [§17.4] ST_NURBSPoint, a control point adjusted for its weight, and the
 /// weight, none of a curve that is not rational.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NurbsPoint {
@@ -275,7 +275,7 @@ pub struct NurbsPoint {
     pub weight: Option<f64>,
 }
 
-/// [§17.5] ST_Knot: a knot's value and how often it occurs.
+/// [§17.5] ST_Knot, a knot's value and how often it occurs.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Knot {
     /// The value.
@@ -302,8 +302,8 @@ pub struct Clothoid {
 /// [§4.2.12] A spiral's attributes.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Spiral {
-    /// Places the spiral: its start point is the origin, its initial
-    /// direction the positive x axis.
+    /// Places the spiral. Its start point is the origin, and its initial
+    /// direction is the positive x axis.
     pub placement: Placement,
     /// The length.
     pub length: f64,
@@ -332,6 +332,10 @@ pub enum SpiralType {
     Cosine,
 }
 
+/// [§7.9.7] The length of a spiral type's name, which ST_SpiralType
+/// returns and takes as CHARACTER VARYING(64).
+pub const SPIRAL_TYPE_LENGTH: u32 = 64;
+
 /// [§4.2.12] The names of the kinds of spiral, as `SpiralType` orders them.
 pub const SPIRAL_TYPES: [&str; 5] = ["clothoid", "bloss", "biquadratic", "sine", "cosine"];
 
@@ -358,27 +362,27 @@ impl SpiralType {
 /// [§8.1] A surface.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Surface {
-    /// [§8.2] ST_CurvePolygon: its rings, the exterior first, each a closed
-    /// curve; none if it is empty.
+    /// [§8.2] ST_CurvePolygon, its rings, the exterior first, each a closed
+    /// curve. None if it is empty.
     CurvePolygon(Vec<Curve>),
     /// [§8.3] ST_Polygon.
     Polygon(Rings),
-    /// [§8.4] ST_Triangle: its exterior ring of four points, the last the
-    /// first; none if it is empty.
+    /// [§8.4] ST_Triangle, its exterior ring of four points, the last the
+    /// first. None if it is empty.
     Triangle(Coords),
-    /// [§8.5] ST_PolyhdrlSurface: its patches, each a polygon.
+    /// [§8.5] ST_PolyhdrlSurface, its patches, each a polygon.
     PolyhdrlSurface(Vec<Rings>),
     /// [§8.6] ST_TIN.
     Tin(Tin),
-    /// [§8.7] ST_CompoundSurface: its surfaces; none if it is empty.
+    /// [§8.7] ST_CompoundSurface, its surfaces, none if it is empty.
     Compound(Vec<Surface>),
 }
 
-/// [§4.2.19] A TIN: its triangles, the elements it was made of, and the
+/// [§4.2.19] A TIN, its triangles, the elements it was made of, and the
 /// longest side a triangle may have.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Tin {
-    /// Its triangles, each an exterior ring of four points; none if it is
+    /// Its triangles, each an exterior ring of four points. None if it is
     /// empty [§5.1.68 Description cm].
     pub triangles: Vec<Coords>,
     /// [§17.1] Its elements.
@@ -403,9 +407,9 @@ pub struct TinElement {
 /// [§10.1] A collection.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Collection {
-    /// [§10.1] ST_GeomCollection: any geometries.
+    /// [§10.1] ST_GeomCollection, of any geometries.
     Geometry(Vec<Body>),
-    /// [§10.2] ST_MultiPoint: points, each empty or not.
+    /// [§10.2] ST_MultiPoint, of points, each empty or not.
     MultiPoint(Vec<Coords>),
     /// [§10.3] ST_MultiCurve.
     MultiCurve(Vec<Curve>),
@@ -418,9 +422,9 @@ pub enum Collection {
 }
 
 impl Geom {
-    /// A value, checked as every value is (`check`): its coordinates finite
-    /// and positive zero, its parts of the counts and closure their types
-    /// need, within the representation's limits.
+    /// A value, checked as every value is (`check`). Its coordinates must
+    /// be finite with zero positive, and its parts of the counts and
+    /// closure their types need, within the representation's limits.
     ///
     /// # Errors
     ///
@@ -439,14 +443,14 @@ impl Geom {
         self.body.kind()
     }
 
-    /// [§5.1.7] Whether it is the empty set: it has no point.
+    /// [§5.1.7] Whether it is the empty set, with no point.
     pub fn is_empty(&self) -> bool {
         self.body.is_empty()
     }
 
-    /// Its envelope in x and y, holding every point of it, the points a
-    /// curve passes between its control points among them; none if it is
-    /// empty. A curve given by parameters is bounded, not traced
+    /// Its envelope in x and y. It holds every point of the value, the
+    /// points a curve passes between its control points among them. None
+    /// if it is empty. A curve given by parameters is bounded, not traced
     /// (`model/bounds.rs`).
     ///
     /// # Errors
@@ -464,13 +468,13 @@ impl Geom {
         self
     }
 
-    /// A part of it, `body`, as a value of its own: its SRID and dimensions.
+    /// A part of it, `body`, as a value of its own, with its SRID and dimensions.
     #[must_use]
     pub fn part(&self, body: Body) -> Geom {
         Geom { srid: self.srid, dims: self.dims, body }
     }
 
-    /// Its stored form: the payload of an `ST_Geometry` value.
+    /// Its stored form, the payload of an `ST_Geometry` value.
     pub fn to_value(&self) -> Value {
         payload::value(self)
     }
@@ -485,7 +489,7 @@ impl Geom {
         payload::geom(v)
     }
 
-    /// Its canonical payload bytes: the version, the SRID and its
+    /// Its canonical payload bytes, the version, the SRID and its
     /// canonical well-known binary representation.
     pub fn encode(&self) -> Vec<u8> {
         payload::encode(self)
@@ -500,27 +504,28 @@ impl Geom {
         payload::decode(bytes)
     }
 
-    /// [§4.2.1.6] Its linear form, which planar algorithms take: the same
-    /// value if it is of points, linestrings and polygons, a triangle as a
-    /// polygon, a polyhedral surface or a TIN as a multipolygon, and a
-    /// compound curve or curve polygon of linestrings as a linestring or
-    /// polygon; the curves the linearizer takes (`model/linear.rs`) else.
+    /// [§4.2.1.6] Its linear form, which planar algorithms take. A value of
+    /// points, linestrings and polygons is itself. A triangle is a polygon,
+    /// a polyhedral surface or a TIN a multipolygon, and a compound curve or
+    /// curve polygon of linestrings a linestring or polygon. Other curves
+    /// are approximated by the linearizer (`model/linear.rs`).
     ///
     /// # Errors
     ///
-    /// SQLCODE -900 of a curve no linearizer takes yet.
+    /// As the linearizer, for a curve it cannot approximate, and SQLCODE
+    /// -900 past the nesting limit.
     pub fn linear(&self) -> Result<Geom> {
         linear::of(self)
     }
 
-    /// [§4.2.1.6 rule 3] The value without z and m: of x and y alone.
+    /// [§4.2.1.6 rule 3] The value without z and m, of x and y alone.
     #[must_use]
     pub fn xy(&self) -> Geom {
         xy::of(self)
     }
 
-    /// The ordinate `at` of every point of the value's linear form, a
-    /// solid's of its own points: x at 0, y at 1, then z and m as the
+    /// The ordinate `at` of every point of the value's linear form, and of a
+    /// solid's own points. x is at 0 and y at 1, then z and m as the
     /// dimensions have them.
     ///
     /// # Errors

@@ -1,4 +1,4 @@
-//! \[EXTENSION\] Chunking, the vector design's §12.3:
+//! \[EXTENSION\] Chunking, by the vector design's §12.3.
 //!
 //! ```text
 //! CHUNK_TEXT(expr,
@@ -12,31 +12,31 @@
 //! MAX units in a row, each chunk starting OVERLAP units before the last
 //! one ended, so MAX and OVERLAP both count the unit BY names. Its text
 //! is the text from its first unit's start to its last unit's end, what
-//! lies between units included. Readings of the design, as it leaves
-//! them open:
+//! lies between units included. Where the design leaves a choice open,
+//! these are the readings taken.
 //!
 //! * A character is a Unicode scalar value. A word is a run of characters
 //!   that are not white space. A sentence ends after `.`, `!` or `?`, and
 //!   any closing quotes or brackets after it, before white space or the
-//!   text's end; a paragraph ends at a blank line, which also ends a
+//!   text's end. A paragraph ends at a blank line, which also ends a
 //!   sentence. Sentences and paragraphs are trimmed of white space.
 //! * TOKENS are the model's tokens (`Embedder::tokens`).
 //! * SPLIT_ON cuts the text at each match of an XQuery regular expression
 //!   (the matcher of LIKE_REGEX, RULES.md D61) first. No chunk crosses a
 //!   match, and the matches are in none.
 //! * NORMALIZE WHITESPACE makes each run of white space in a chunk's text
-//!   one space, and trims it; its offset and length still give where it
+//!   one space, and trims it. Its offset and length still give where it
 //!   lies in the text.
-//! * chunk_id counts chunks from 1; chunk_offset is the character its
-//!   text starts at, from 1, as POSITION counts; chunk_length its
-//!   characters in the text.
-//! * Left out, BY is WORDS, MAX 256 and OVERLAP 0; OVERLAP is less than
+//! * chunk_id counts chunks from 1. chunk_offset is the character its
+//!   text starts at, from 1, as POSITION counts. chunk_length is the count
+//!   of its characters in the text.
+//! * Left out, BY is WORDS, MAX 256 and OVERLAP 0. OVERLAP is less than
 //!   MAX. An empty text has no chunks.
 
 use crate::error::{Code, Result, SqlError};
 use crate::regex::Regex;
 
-/// \[EXTENSION\] MAX left out: §12.5's example's 256.
+/// \[EXTENSION\] MAX when it is left out, the 256 of §12.5's example.
 pub const DEFAULT_MAX: usize = 256;
 /// \[DESIGN\] The most units a chunk may be set to hold.
 pub const MOST_MAX: usize = 1_000_000;
@@ -54,7 +54,7 @@ const QUOTE: char = '\'';
 pub enum Unit {
     /// Characters.
     Characters,
-    /// Words: runs of characters not white space.
+    /// Words, runs of characters not white space.
     Words,
     /// Sentences.
     Sentences,
@@ -147,8 +147,9 @@ type Words = std::iter::Peekable<std::vec::IntoIter<String>>;
 
 impl Spec {
     /// The specification `text` writes, as §12.3's arguments are written
-    /// after the text: `BY WORDS MAX 256 OVERLAP 32 NORMALIZE WHITESPACE`,
-    /// commas between them or not, key words in any case.
+    /// after the text, for example `BY WORDS MAX 256 OVERLAP 32 NORMALIZE
+    /// WHITESPACE`. Commas between them are optional, and key words are in
+    /// any case.
     ///
     /// # Errors
     ///
@@ -217,12 +218,13 @@ impl Spec {
         format!("{BY} {unit}{model} {MAX} {} {OVERLAP} {}{split}{normalize}", self.max, self.overlap)
     }
 
-    /// Its splitter compiled: SPLIT_ON's expression, once for every text.
+    /// It with its splitter, SPLIT_ON's expression, compiled once for
+    /// every text.
     ///
     /// # Errors
     ///
-    /// SQLCODE -301 if it is out of range; SQLSTATE 2201S if SPLIT_ON is
-    /// no regular expression.
+    /// SQLCODE -301 if it is out of range, and SQLSTATE 2201S if SPLIT_ON
+    /// is no regular expression.
     pub fn compiled(self) -> Result<Chunker> {
         let spec = self.checked()?;
         let split = spec.split_on.as_deref().map(|p| Regex::new(p, "")).transpose()?;
@@ -335,7 +337,7 @@ fn chunk(chars: &[char], (from, to): Span, before: usize, normalize: bool) -> Ch
     Chunk { id: before.saturating_add(1), offset: from.saturating_add(1), length: to.saturating_sub(from), text }
 }
 
-/// The words of `chars`: runs not white space.
+/// The words of `chars`, its runs of characters not white space.
 pub fn words_of(chars: &[char]) -> Vec<Span> {
     let mut out = Vec::new();
     let mut start = None;
@@ -355,8 +357,8 @@ pub fn words_of(chars: &[char]) -> Vec<Span> {
     out
 }
 
-/// Where each blank line starts and ends: a line break, white space
-/// holding another line break, and the white space after it.
+/// Where each blank line starts and ends. A blank line is a line break,
+/// white space holding another line break, and the white space after it.
 fn blank_lines(chars: &[char]) -> Vec<Span> {
     let mut out = Vec::new();
     let mut at = 0_usize;
@@ -387,8 +389,8 @@ fn paragraphs_of(chars: &[char]) -> Vec<Span> {
     out
 }
 
-/// The sentences of `chars`, trimmed: each paragraph cut after each end
-/// of a sentence that white space or the paragraph's end follows.
+/// The sentences of `chars`, trimmed. Each paragraph is cut after each
+/// end of a sentence that white space or the paragraph's end follows.
 fn sentences_of(chars: &[char]) -> Vec<Span> {
     let ends = |at: usize| chars.get(at).is_some_and(|c| SENTENCE_ENDS.contains(c));
     let closes = |at: usize| chars.get(at).is_some_and(|c| CLOSERS.contains(c) || SENTENCE_ENDS.contains(c));
@@ -414,7 +416,8 @@ fn sentences_of(chars: &[char]) -> Vec<Span> {
     out
 }
 
-/// `span` without white space at either end; none if that is all it has.
+/// `span` without white space at either end, or none if that is all it
+/// has.
 fn trimmed(chars: &[char], (from, to): Span) -> Option<Span> {
     let inside = chars.get(from..to)?;
     let lead = inside.iter().take_while(|c| c.is_whitespace()).count();

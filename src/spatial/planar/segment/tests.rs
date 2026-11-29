@@ -57,9 +57,9 @@ fn crossings_round_to_nearest() {
     }
 }
 
-/// Verifies: [DESIGN] hot pixels: a segment meets the pixel of a
-/// position within half a unit in the last place and not one a whole
-/// unit away; pixel envelopes enclose their pixels.
+/// Verifies: [DESIGN] a segment meets the hot pixel of a position within
+/// half a unit in the last place and not one a whole unit away, and pixel
+/// envelopes enclose their pixels.
 #[test]
 fn hot_pixels() {
     let centre = [1.0_f64, 1.0_f64];

@@ -1,7 +1,8 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.14.5] The tokens of the
-//! linear referencing well-known text: key words, `<text>`, `<number>`,
-//! integers, `<unit of measure>` and the punctuation, read front to back
-//! by byte offset, each slice taken with `str::get` so no read panics.
+//! linear referencing well-known text. They are key words, `<text>`,
+//! `<number>`, integers, `<unit of measure>` and the punctuation. They are
+//! read front to back by byte offset, each slice taken with `str::get` so
+//! no read panics.
 
 use super::super::failed;
 use super::{NULL, STOP_WORDS};
@@ -52,7 +53,7 @@ impl<'t> Lexer<'t> {
         self.rest().chars().next()
     }
 
-    /// The word next: letters, digits and underscores, not taken.
+    /// The word next, of letters, digits and underscores, not taken.
     pub fn peek_word(&mut self) -> &'t str {
         self.skip_spaces();
         let rest = self.rest();
@@ -157,8 +158,8 @@ impl<'t> Lexer<'t> {
     }
 
     /// [§15.14.5 `<positive integer>`, `<unsigned integer>`] An integer.
-    /// Lenient reading: a sign and zero are taken too, as an INTEGER
-    /// attribute holds them and the writer writes any.
+    /// The reading is lenient. A sign and zero are taken too, as an
+    /// INTEGER attribute holds them and the writer writes any.
     ///
     /// # Errors
     ///
@@ -176,9 +177,9 @@ impl<'t> Lexer<'t> {
     }
 
     /// [§15.14.2 `<unit of measure>`] The unit after a measure value, if
-    /// one is: its words, up to a comma, a parenthesis or a key word that
-    /// may follow a measure; or \[EXTENSION\] a `<text>`, for a unit name
-    /// those would end.
+    /// there is one. It is its words up to a comma, a parenthesis or a key
+    /// word that may follow a measure. It may also be \[EXTENSION\] a
+    /// `<text>`, for a unit name those would end.
     ///
     /// # Errors
     ///
@@ -199,8 +200,8 @@ impl<'t> Lexer<'t> {
         Ok((!words.is_empty()).then(|| words.join(" ")))
     }
 
-    /// The word of a unit name next, not taken: `<letter>`s other than
-    /// the parentheses, the space and the comma.
+    /// The word of a unit name next, not taken. It is made of letters,
+    /// digits, `_`, `-`, `.` and `'`.
     fn peek_unit_word(&mut self) -> &'t str {
         self.skip_spaces();
         let rest = self.rest();
@@ -208,8 +209,8 @@ impl<'t> Lexer<'t> {
         rest.get(..end).unwrap_or_default()
     }
 
-    /// [§5.1.67] The extent of a geometry's well-known text next: its
-    /// words, then EMPTY or its balanced parentheses, taken.
+    /// [§5.1.67] The extent of a geometry's well-known text next, taken.
+    /// It is its words, then EMPTY or its balanced parentheses.
     ///
     /// # Errors
     ///

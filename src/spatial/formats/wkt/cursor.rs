@@ -1,7 +1,8 @@
 //! A cursor over well-known text tokens, ISO/IEC 13249-3:2016 (DIS, SC32
-//! N2593) §5.1.67, with the rules every production shares: `<empty set>`,
-//! parenthesised lists, `<point>` against the coordinate dimensions
-//! (rule ao) and the `<z m>` and `<just z>` markers (rules ai to am).
+//! N2593) §5.1.67, with the rules every production shares. They are
+//! `<empty set>`, parenthesised lists, `<point>` against the coordinate
+//! dimensions (rule ao) and the `<z m>` and `<just z>` markers (rules ai
+//! to am).
 
 use super::lexer::{Token, invalid};
 use crate::error::Result;
@@ -92,7 +93,7 @@ impl Cursor {
         found
     }
 
-    /// Reads `<empty set>` or `(`: whether a body follows.
+    /// Reads `<empty set>` or `(`, and says whether a body follows.
     ///
     /// # Errors
     ///
@@ -119,7 +120,7 @@ impl Cursor {
         Ok(out)
     }
 
-    /// `<empty set>` or a parenthesised list of `item`s; empty for the
+    /// `<empty set>` or a parenthesised list of `item`s, empty for the
     /// former.
     ///
     /// # Errors
@@ -141,7 +142,7 @@ impl Cursor {
         Ok(value)
     }
 
-    /// A `<signed integer>` in `0..=limit`.
+    /// A `<signed integer>` in `low..=limit`.
     ///
     /// # Errors
     ///
@@ -149,13 +150,13 @@ impl Cursor {
     pub fn integer(&mut self, low: i64, limit: i64) -> Result<i64> {
         let token = self.token()?;
         let value = match token {
-            Token::Number(value, true) => format!("{value}").parse::<i64>().ok(),
+            Token::Number(value, true) => crate::vector::integral(value),
             Token::Number(_, false) | Token::Word(_) | Token::Quoted(_) | Token::Open | Token::Close | Token::Comma => None,
         };
         value.filter(|v| (low..=limit).contains(v)).ok_or_else(|| invalid(&format!("expected an integer from {low} to {limit}")))
     }
 
-    /// `<length text>` and its kin: `<empty set>` (NaN) or a number.
+    /// `<length text>` and its kin, `<empty set>` (NaN) or a number.
     ///
     /// # Errors
     ///
@@ -164,7 +165,7 @@ impl Cursor {
         if self.take_word("EMPTY") { Ok(f64::NAN) } else { self.number() }
     }
 
-    /// An optional `<z m>`: its dimensions, if given.
+    /// The dimensions of an optional `<z m>`, if given.
     fn marker(&mut self) -> Option<Dims> {
         let dims = match self.peek() {
             Some(Token::Word(w)) => match w.as_str() {
@@ -182,7 +183,7 @@ impl Cursor {
     }
 
     /// A type keyword and its optional `<z m>`. The outermost sets the
-    /// value's dimensions; a nested one must repeat them (rule ai).
+    /// value's dimensions, and a nested one must repeat them (rule ai).
     ///
     /// # Errors
     ///
@@ -202,7 +203,7 @@ impl Cursor {
         Ok(kind)
     }
 
-    /// `<just z>` where rule ak wants it: present exactly when the value
+    /// `<just z>` where rule ak wants it, present exactly when the value
     /// has z.
     ///
     /// # Errors
@@ -236,7 +237,7 @@ impl Cursor {
         Ok(Coord { x: at(0), y: at(1), z, m })
     }
 
-    /// `<point text>`: `<empty set>` or a parenthesised point.
+    /// `<point text>`, `<empty set>` or a parenthesised point.
     ///
     /// # Errors
     ///
@@ -250,7 +251,7 @@ impl Cursor {
         Ok(Some(point))
     }
 
-    /// `<linestring text>`: `<empty set>` or a list of points.
+    /// `<linestring text>`, `<empty set>` or a list of points.
     ///
     /// # Errors
     ///
@@ -270,9 +271,9 @@ mod tests {
         Cursor::new(tokens(text).unwrap())
     }
 
-    /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.67 ai ao] The
-    /// outermost marker sets the dimensions; nested ones must agree, and
-    /// points carry exactly the coordinates the dimensions name.
+    /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.67 rules ai,
+    /// ao] The outermost marker sets the dimensions. Nested ones must agree,
+    /// and points carry exactly the coordinates the dimensions name.
     #[test]
     fn markers_and_points() {
         let mut c = cursor("LINESTRING M (1 2 3) POINT Z");

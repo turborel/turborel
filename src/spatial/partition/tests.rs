@@ -8,7 +8,7 @@ fn square(x: f64, y: f64) -> Bounds {
 
 /// Verifies: [DESIGN] R* splits choose the separated axis and minimize
 /// combined area after overlap. Both permutations represent the same
-/// separated clusters; neither insertion order nor axis names decide.
+/// separated clusters. Neither insertion order nor axis names decide.
 #[test]
 fn separated_clusters_split_between_the_clusters() {
     for transpose in [false, true] {
@@ -30,7 +30,7 @@ fn separated_clusters_split_between_the_clusters() {
 
 /// Verifies: [DESIGN] Every split preserves every entry once and the
 /// minimum occupancy, including coincident points and extreme finite
-/// coordinates; the normalized area calculations must stay finite.
+/// coordinates. The normalized area calculations must stay finite.
 #[test]
 fn degenerate_and_extreme_boxes_keep_legal_partitions() {
     for count in 2_usize..100 {
@@ -53,7 +53,7 @@ fn degenerate_and_extreme_boxes_keep_legal_partitions() {
 }
 
 /// Verifies: [DESIGN] A subtree already enclosing the new rectangle
-/// wins over one requiring enlargement; a smaller containing rectangle
+/// wins over one requiring enlargement. A smaller containing rectangle
 /// breaks an enlargement tie. Empty branches are rejected as corruption.
 #[test]
 fn subtree_choice_minimizes_enlargement_then_area() {
@@ -80,7 +80,7 @@ fn overlap_shortlist_handles_wide_nodes() {
 
 /// Verifies: [DESIGN] Above leaves, avoiding overlap takes precedence
 /// over the area rule used higher in the tree. Extending the lower-left
-/// box would overlap the long box; extending the upper-left box does not.
+/// box would overlap the long box. Extending the upper-left box does not.
 #[test]
 fn overlap_enlargement_precedes_area_above_leaves() {
     let bounds = [

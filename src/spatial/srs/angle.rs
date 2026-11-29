@@ -1,16 +1,17 @@
-//! The ST_Angle type of ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §16.1: an
-//! angle held in radians (Description 2), its constructors, unit
-//! conversions, degrees-minutes-seconds components and strings,
-//! arithmetic, ordering, and its text and GML representations.
+//! The ST_Angle type of ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §16.1. It
+//! is an angle held in radians (§16.1.2 Description 2). This file holds
+//! its constructors, unit conversions, degrees-minutes-seconds components
+//! and strings, arithmetic, ordering, and its text and GML
+//! representations.
 //!
 //! ST_ApproximatePi, the implementation-defined π of §16.1.4 and its
 //! peers, is the `f64` nearest π. Readings of the text are these.
 //!
 //! - §16.1.5 to §16.1.7 take the components by FLOOR, so the degree
 //!   component of a negative angle is the integer below it and the minute
-//!   and second components count up from there: −10.5° is −11° 30′ 0″.
-//!   The parenthesis of §16.1.7's second component is misplaced (it
-//!   multiplies D + M/60 by 3600, not the difference); the seconds are
+//!   and second components count up from there. So −10.5° is −11° 30′ 0″.
+//!   The parenthesis of §16.1.7's Definition is misplaced, as it
+//!   multiplies D + M/60 by 3600, not the difference. The seconds are
 //!   (degrees − D − M/60) × 3600, which the Description's "seconds part"
 //!   means.
 //! - §16.1.8 rounds the seconds, and a rounding up to 60″ carries into
@@ -66,12 +67,12 @@ fn sexagesimal(value: f64, what: &str) -> Outcome<()> {
 }
 
 impl Angle {
-    /// ST_Angle(DOUBLE PRECISION): `radians`.
+    /// ST_Angle(DOUBLE PRECISION), of `radians`.
     pub fn new(radians: f64) -> Angle {
         Angle { radians }
     }
 
-    /// ST_Angle(CHARACTER, DOUBLE PRECISION): `angle` in radians ('R'),
+    /// ST_Angle(CHARACTER, DOUBLE PRECISION), of `angle` in radians ('R'),
     /// degrees ('D') or gradians ('G').
     ///
     /// # Errors
@@ -83,7 +84,7 @@ impl Angle {
         Ok(Angle::new(angle * factor))
     }
 
-    /// ST_Angle(INTEGER, DOUBLE PRECISION): `degrees` and `minutes`, the
+    /// ST_Angle(INTEGER, DOUBLE PRECISION), of `degrees` and `minutes`, the
     /// minutes taking the sign of a negative `degrees`.
     ///
     /// # Errors
@@ -94,9 +95,9 @@ impl Angle {
         Ok(Angle::from_parts(degrees, minutes / SIXTY))
     }
 
-    /// ST_Angle(INTEGER, INTEGER, DOUBLE PRECISION): `degrees`, `minutes`
-    /// and `seconds`, the latter two taking the sign of a negative
-    /// `degrees`.
+    /// ST_Angle(INTEGER, INTEGER, DOUBLE PRECISION), of `degrees`,
+    /// `minutes` and `seconds`, the latter two taking the sign of a
+    /// negative `degrees`.
     ///
     /// # Errors
     ///
@@ -107,15 +108,18 @@ impl Angle {
         Ok(Angle::from_parts(degrees, f64::from(minutes) / SIXTY + seconds / (SIXTY * SIXTY)))
     }
 
+    /// [§16.1.2 Description 9, 14] The angle of whole `degrees` and the
+    /// `fraction` of a degree its minutes and seconds make, the fraction
+    /// taking the sign of negative degrees.
     fn from_parts(degrees: i32, fraction: f64) -> Angle {
         let degrees = f64::from(degrees);
         let total = if degrees >= 0.0_f64 { degrees + fraction } else { degrees - fraction };
         Angle::new(total.to_radians())
     }
 
-    /// ST_Angle(ST_Point, ST_Point, ST_Point): the lesser angle at
-    /// `at` between the directions to `a` and to `another`. Each point is
-    /// its coordinates, x and y first; no coordinates is the empty point.
+    /// ST_Angle(ST_Point, ST_Point, ST_Point), the lesser angle at `at`
+    /// between the directions to `a` and to `another`. Each point is its
+    /// coordinates, x and y first, and no coordinates is the empty point.
     ///
     /// # Errors
     ///
@@ -129,20 +133,20 @@ impl Angle {
         Ok(Angle::between(first, second))
     }
 
-    /// ST_Angle(ST_Direction, ST_Direction): the lesser of the clockwise
+    /// ST_Angle(ST_Direction, ST_Direction), the lesser of the clockwise
     /// angles from one direction to the other, in [0, π].
     pub fn between(direction: Direction, another: Direction) -> Angle {
         let clockwise = (another.radians() - direction.radians()).rem_euclid(TAU);
         Angle::new(clockwise.min(TAU - clockwise))
     }
 
-    /// ST_Angle(ST_LineString, ST_LineString): the angle between the
+    /// ST_Angle(ST_LineString, ST_LineString), the angle between the
     /// directions of two lines, each given by its points.
     ///
     /// # Errors
     ///
-    /// F20 if a line has other than two points, F21 if it is closed, the
-    /// first line checked first; F17 and F18 for empty or ill-formed points.
+    /// F20 if a line has other than two points and F21 if it is closed, the
+    /// first line checked first. F17 and F18 for empty or ill-formed points.
     pub fn between_lines(line: &[&[f64]], another: &[&[f64]]) -> Outcome<Angle> {
         let first = line_ends(line)?;
         let second = line_ends(another)?;
@@ -178,11 +182,13 @@ impl Angle {
     fn components(self) -> (f64, f64, f64) {
         let degrees = self.degrees();
         let whole = degrees.floor();
-        let minutes = ((degrees - whole) * SIXTY).abs().floor();
+        // The degrees less their floor are never negative, so the ABS of
+        // §16.1.6 changes nothing here.
+        let minutes = ((degrees - whole) * SIXTY).floor();
         (whole, minutes, (degrees - whole - minutes / SIXTY) * SIXTY * SIXTY)
     }
 
-    /// ST_DegreeComponent(): FLOOR of the degrees.
+    /// ST_DegreeComponent(), the FLOOR of the degrees.
     ///
     /// # Errors
     ///
@@ -201,7 +207,7 @@ impl Angle {
         self.components().2
     }
 
-    /// ST_String(INTEGER): "D M S" with the seconds rounded to `places`
+    /// ST_String(INTEGER), "D M S" with the seconds rounded to `places`
     /// decimals, or fewer if ST_MaxAngleString would be exceeded. ST_String()
     /// is `string(2)`.
     ///
@@ -224,11 +230,13 @@ impl Angle {
         if minutes >= SIXTY {
             minutes = 0.0_f64;
             degrees += 1.0_f64;
+            // The carry can take the degrees past the INTEGER range.
+            integer(degrees)?;
         }
         Ok(format!("{} {} {text}", number::fixed(degrees, 0), number::fixed(minutes, 0)))
     }
 
-    /// ST_String(CHARACTER VARYING): the angle "D M S", the degrees an
+    /// ST_String(CHARACTER VARYING), the angle "D M S", the degrees an
     /// integer and the minutes and seconds in [0, 60), read as
     /// D + M/60 + S/3600 degrees so that it inverts [`Angle::string`].
     ///
@@ -274,7 +282,7 @@ impl Angle {
         Ok(Angle::new(self.radians / divisor))
     }
 
-    /// ST_OrderingCompare(ST_Angle, ST_Angle): −1, 0 or 1.
+    /// ST_OrderingCompare(ST_Angle, ST_Angle), which is −1, 0 or 1.
     pub fn ordering_compare(self, another: Angle) -> i32 {
         match self.radians.partial_cmp(&another.radians) {
             Some(Ordering::Less) => -1,
@@ -283,13 +291,13 @@ impl Angle {
         }
     }
 
-    /// ST_AsText(): `ANGLE RADIANS(r)`, radians so that the text reads
-    /// back exactly.
+    /// ST_AsText(), as `ANGLE RADIANS(r)`. Radians make the text read back
+    /// exactly.
     pub fn as_text(self) -> String {
         format!("ANGLE RADIANS({})", number::shortest(self.radians))
     }
 
-    /// ST_AngleFromText: the `<angle text representation>`.
+    /// ST_AngleFromText, of the `<angle text representation>`.
     ///
     /// # Errors
     ///
@@ -310,13 +318,13 @@ impl Angle {
         if scanner.symbol(')') && scanner.finished() { Angle::with_units(units, value) } else { Err(invalid()) }
     }
 
-    /// ST_AsGML(): an Angle element in radians.
+    /// ST_AsGML(), an Angle element in radians.
     pub fn as_gml(self) -> String {
         let element = notation::measure("Angle", self.radians);
         element.replacen("<gml:Angle ", &format!("<gml:Angle xmlns:gml=\"{GML_NAMESPACE}\" "), 1)
     }
 
-    /// ST_AngleFromGML and ST_GMLToSQL: the Angle element of `gml`.
+    /// ST_AngleFromGML and ST_GMLToSQL, of the Angle element of `gml`.
     ///
     /// # Errors
     ///

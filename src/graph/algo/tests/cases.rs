@@ -1,6 +1,7 @@
 //! Hand-computed results on small graphs, on one thread and on four.
 
 use super::*;
+use crate::value::Value;
 
 /// The widths each case runs on.
 const WIDTHS: [usize; 2] = [1, 4];
@@ -178,4 +179,68 @@ fn jaccard_of_small_graphs() {
     let u = g.undirected(&control).unwrap();
     assert_eq!(jaccard(&u, &Jaccard { top_k: None, threshold: 1.5_f64 }, &control).unwrap_err().sqlcode(), -301_i32);
     assert_eq!(jaccard(&u, &Jaccard { top_k: Some(0), threshold: 0.0_f64 }, &control).unwrap_err().sqlcode(), -301_i32);
+}
+
+/// Verifies: [EXTENSION] [GS §18] [DESIGN] RULES.md D145 keys of
+/// different families are different vertices, ordered by family, and keys
+/// that compare equal are one. Regression test: a number and a string do
+/// not compare, so they were taken as equal and merged into one vertex.
+#[test]
+fn keys_of_different_types_are_different_vertices() {
+    let memory = Memory::new(PLENTY);
+    let one = Value::Exact(crate::value::Decimal::new(1, 0));
+    let text = Value::Char("1".into());
+    let edges = vec![vec![one.clone(), text.clone()], vec![text.clone(), Value::Approx(1.0_f64)]];
+    let keys = keys::Keys::of(&edges, None, &memory).unwrap();
+    assert_eq!(keys.len(), 2);
+    assert_eq!(keys.find(&one), Some(0));
+    assert_eq!(keys.find(&Value::Approx(1.0_f64)), Some(0));
+    assert_eq!(keys.find(&text), Some(1));
+}
+
+/// Verifies: [EXTENSION] [GS §18] LOCAL_CLUSTERING takes a vertex's
+/// triangle count in full past 32 bits. Regression test: the count was
+/// converted through a 32-bit saturation, so a count of 2^33 gave half the
+/// coefficient.
+#[test]
+fn clustering_takes_triangle_counts_past_32_bits() {
+    let memory = Memory::new(PLENTY);
+    let star = of(&memory, 4, &[(0, 1), (0, 2), (0, 3)]);
+    let big = 8_589_934_592_u64;
+    let c = with(1, |control| Ok(local_clustering(&star.undirected(control)?, &[big, 0, 0, 0])));
+    assert!(near(c[0], 2.0_f64 * 8_589_934_592.0_f64 / 6.0_f64), "{c:?}");
+}
+
+/// Verifies: [EXTENSION] [GS §18] SSSP charges Dijkstra's queue and its
+/// settled marks to the run's budget. Regression test: a star of a
+/// thousand edges queued a thousand entries, and only the costs were
+/// charged.
+#[test]
+fn sssp_charges_its_queue() {
+    let memory = Memory::new(PLENTY);
+    let leaves = 1_000_u32;
+    let edges: Vec<(Vertex, Vertex)> = (1..=leaves).map(|v| (0, v)).collect();
+    let star = of(&memory, usize::try_from(leaves).unwrap().checked_add(1).unwrap(), &edges);
+    let run = Memory::new(PLENTY);
+    let costs = sssp(&star, 0, &Control::new(1, &run, &Never)).unwrap();
+    assert_eq!(costs.len(), 1_001);
+    let costs_bytes = 2_002_usize.checked_mul(size_of::<f64>()).unwrap();
+    let queued = 1_000_usize.checked_mul(size_of::<(f64, u32)>()).unwrap();
+    let peak = run.peak();
+    assert!(peak >= costs_bytes.checked_add(queued).unwrap(), "{peak}");
+}
+
+/// Verifies: [EXTENSION] [GS §18] an algorithm given a number argument
+/// that is not a number refuses it with SQLCODE -301. Regression test: such
+/// an argument, which only a caller past the binder can give, ran with
+/// the parameter's default.
+#[test]
+fn a_number_argument_must_be_a_number() {
+    let edges = vec![vec![Value::Exact(crate::value::Decimal::new(1, 0)), Value::Exact(crate::value::Decimal::new(2, 0))]];
+    let input = Input { edges: &edges, vertices: None, cost: None };
+    let given = |name: &'static str| Arguments(vec![(name, Value::Char("x".into()))]);
+    let pagerank = with(1, |control| Ok(run(Algorithm::PageRank, &given("DAMPING"), &input, control).unwrap_err().sqlcode()));
+    assert_eq!(pagerank, -301_i32);
+    let louvain = with(1, |control| Ok(run(Algorithm::Louvain, &given("RESOLUTION"), &input, control).unwrap_err().sqlcode()));
+    assert_eq!(louvain, -301_i32);
 }

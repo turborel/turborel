@@ -1,16 +1,16 @@
 //! \[DESIGN\] Exact dyadic rationals, the last stage of every predicate.
 //! A value is a sign, a magnitude in 64-bit limbs and a base-two
 //! exponent. Every finite binary64 value is one, and sums, differences
-//! and products of them are again exact; no division is ever needed, so
-//! a polynomial's sign is decided without rounding at any exponent.
+//! and products of them are again exact. No predicate needs a division,
+//! so a polynomial's sign is decided without rounding at any exponent.
+//! Only `quotient`, which constructions use, rounds back to binary64.
 
 use std::cmp::Ordering;
 
-/// IEEE 754 binary64 layout, with 52 fraction bits, 11 exponent bits and
-/// a sign.
-const FRACTION_BITS: u32 = 52;
+use crate::geometry::{EXPONENT_MASK, FRACTION_BITS};
+
+/// The fraction field of the IEEE 754 binary64 layout.
 const FRACTION_MASK: u64 = 0x000f_ffff_ffff_ffff;
-const EXPONENT_MASK: u64 = 0x7ff;
 const SIGN_SHIFT: u32 = 63;
 /// The unbiased exponent of the least subnormal's unit, 2^-1074.
 const LEAST_EXPONENT: i32 = -1074;

@@ -1,12 +1,12 @@
-//! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12] Topology-networks: a
-//! graph of nodes and directed links, logical (no geometry) or spatial
-//! (points and curves), and the routines of §12.3 that edit and check it,
-//! as pure operations on a network held in memory. The SQL layer
+//! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12] Topology-networks. A
+//! network is a graph of nodes and directed links, logical (no geometry)
+//! or spatial (points and curves). The routines of §12.3 that edit and
+//! check it are pure operations on a network held in memory. The SQL layer
 //! (`network/sql.rs`) reads the rows of one network's views into a
 //! [`Network`], runs a routine, and writes back the rows that changed
 //! (`Network::changes`), as the topology-geometry routines of §11 do.
 //!
-//! A network keeps no planar structure: links may cross without a node,
+//! A network keeps no planar structure. Links may cross without a node,
 //! as a road bridges another, so a routine checks only what its
 //! Description names. Where it compares a node with a curve's end, it
 //! compares them as ST_Equals does (`geometry::EQUALITY`), and a point on
@@ -28,9 +28,9 @@ pub use validate::{Problem, logical_problems, spatial_problems};
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::geometry::model::Geom;
 
-/// [§12.2.3] A link: the node at its start, the node at its end, and its
-/// geometry, an ST_Curve from the one to the other, none in a logical
-/// network [Description 6].
+/// [§12.2.3] A link. It holds the node at its start, the node at its end,
+/// and its geometry, an ST_Curve from the one to the other, none in a
+/// logical network [Description 6].
 #[derive(Debug, Clone, PartialEq)]
 pub struct Link {
     /// START_NODE.
@@ -41,8 +41,8 @@ pub struct Link {
     pub geometry: Option<Geom>,
 }
 
-/// [§12.1.1] One network: each node's geometry, an ST_Point or none
-/// [§12.2.2 Description 4], and each link, by identifier.
+/// [§12.1.1] One network. It holds each node's geometry, an ST_Point or
+/// none [§12.2.2 Description 4], and each link, by identifier.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Network {
     /// ST_NODE.
@@ -75,7 +75,7 @@ pub struct Changes {
 /// does not decide the network's spatial reference system.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Replacing {
-    /// None: the geometry is added.
+    /// None, as the geometry is added.
     Nothing,
     /// That of this node.
     Node(i32),
@@ -154,18 +154,18 @@ impl Network {
     }
 }
 
-/// The identifier after the greatest of those in use, 1 of none.
+/// The identifier after the greatest of those in use, or 1 if none is.
 fn next_id(last: Option<&i32>) -> Result<i32> {
     let last = last.copied().unwrap_or(0_i32).max(0_i32);
     last.checked_add(1).ok_or_else(|| SqlError::new(Code::Unsupported, "[DESIGN] a network has no identifier left for a new primitive"))
 }
 
-/// An exception of SQL/MM Spatial: `state` of the rule `rule`.
+/// An exception of SQL/MM Spatial, `state` of the rule `rule`.
 pub(crate) fn fault(rule: &str, state: SqlState, detail: &str) -> SqlError {
     SqlError::new(Code::Data, format!("[ISO/IEC 13249-3:2016 (DIS, SC32 N2593) {rule}] {detail}")).with_state(state)
 }
 
-/// SQLCODE -916: the rows of a network contradict themselves in a way no
+/// SQLCODE -916. The rows of a network contradict themselves in a way no
 /// routine of §12.3 can work on.
 pub(crate) fn damaged(detail: &str) -> SqlError {
     SqlError::new(Code::Corrupt, format!("[DESIGN] the network is inconsistent: {detail}"))

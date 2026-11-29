@@ -3,9 +3,9 @@
 //!
 //! [§15.8.1] ST_StartValue's type definition names its observer of
 //! ST_PrivateMeasure ST_LRMeasure(), where §15.8.4, the subclause that
-//! defines it, names it ST_Measure(): the subclause's name is taken.
+//! defines it, names it ST_Measure(). The subclause's name is taken.
 
-use super::super::args::{Args, P, element_out, int, lr_out, or_null, text};
+use super::super::args::{Args, P, element_out, given, int, lr_out, or_null, text};
 use super::super::routine::{Routine, called, null_call};
 use super::super::{UNIT_LENGTH, from_gml_arg, from_text_arg, from_text_or_gml_arg};
 use super::{DISTANCE, ELEMENT, LRM, MEASURE, POSITION, START};
@@ -33,11 +33,6 @@ fn start_out(s: Option<StartValue>) -> Result<Value> {
     lr_out(s.map(LrValue::StartValue))
 }
 
-/// The value of a null-call constructor's arguments, none null.
-fn made<T>(v: Option<T>) -> Result<T> {
-    v.ok_or_else(|| crate::error::SqlError::new(crate::error::Code::Corrupt, "[DESIGN] a null-call routine was given the null value"))
-}
-
 /// [§15.6.8] ST_Equals(ST_PositionExp).
 fn equals(a: &Args<'_>) -> Result<Value> {
     let found = PositionExp::equals(this(a)?.as_ref(), a.position(1)?.as_ref(), &a.catalog)?;
@@ -49,16 +44,16 @@ pub static ROUTINES: &[Routine] = &[
     // [§15.6.2] ST_PositionExp's constructors.
     null_call("ST_POSITIONEXP", &[P::Clob], POSITION, |a| from_text_or_gml_arg(a, LrKind::PositionExp)),
     null_call("ST_POSITIONEXP", &[P::Int, P::Int, DISTANCE], POSITION, |a| {
-        out(Some(PositionExp::of_ids(made(a.int(0)?)?, made(a.int(1)?)?, made(a.distance(2)?)?)))
+        out(Some(PositionExp::of_ids(given(a.int(0)?)?, given(a.int(1)?)?, given(a.distance(2)?)?)))
     }),
     null_call("ST_POSITIONEXP", &[P::Int, LRM, DISTANCE], POSITION, |a| {
-        out(Some(PositionExp::of_id_and_lrm(made(a.int(0)?)?, made(a.lrm(1)?)?, made(a.distance(2)?)?)))
+        out(Some(PositionExp::of_id_and_lrm(given(a.int(0)?)?, given(a.lrm(1)?)?, given(a.distance(2)?)?)))
     }),
     null_call("ST_POSITIONEXP", &[ELEMENT, P::Int, DISTANCE], POSITION, |a| {
-        out(Some(PositionExp::of_element_and_id(made(a.element(0)?)?, made(a.int(1)?)?, made(a.distance(2)?)?)))
+        out(Some(PositionExp::of_element_and_id(given(a.element(0)?)?, given(a.int(1)?)?, given(a.distance(2)?)?)))
     }),
     null_call("ST_POSITIONEXP", &[ELEMENT, LRM, DISTANCE], POSITION, |a| {
-        out(Some(PositionExp::of_element_and_lrm(made(a.element(0)?)?, made(a.lrm(1)?)?, made(a.distance(2)?)?)))
+        out(Some(PositionExp::of_element_and_lrm(given(a.element(0)?)?, given(a.lrm(1)?)?, given(a.distance(2)?)?)))
     }),
     // [§15.6.3 to §15.6.7] Its observers and mutators.
     null_call("ST_LINEARELEMENTID", &[POSITION], P::Int, |a| Ok(or_null(this(a)?.map(|p| p.linear_element_id()), int))),
@@ -79,7 +74,7 @@ pub static ROUTINES: &[Routine] = &[
     null_call("ST_POSEXPFROMTEXT", &[P::Clob], POSITION, |a| from_text_arg(a, LrKind::PositionExp)),
     null_call("ST_POSEXPFROMGML", &[P::Clob], POSITION, |a| from_gml_arg(a, LrKind::PositionExp)),
     // [§15.7] ST_LRMeasure.
-    null_call("ST_LRMEASURE", &[P::Double], MEASURE, |a| measure_out(Some(LrMeasure::new(made(a.double(0)?)?)))),
+    null_call("ST_LRMEASURE", &[P::Double], MEASURE, |a| measure_out(Some(LrMeasure::new(given(a.double(0)?)?)))),
     called("ST_LRMEASURE", &[P::Double, P::Text(UNIT_LENGTH)], MEASURE, |a| {
         measure_out(Some(LrMeasure::new_with_units(a.double(0)?, a.text(1)?, a.catalog.units)?))
     }),
@@ -92,7 +87,7 @@ pub static ROUTINES: &[Routine] = &[
         measure_out(LrMeasure::with_unit_of_measure(a.measure(0)?.as_ref(), a.text(1)?, a.catalog.units)?)
     }),
     // [§15.8] ST_StartValue.
-    null_call("ST_STARTVALUE", &[P::Int, MEASURE], START, |a| start_out(Some(StartValue::new(made(a.int(0)?)?, made(a.measure(1)?)?)))),
+    null_call("ST_STARTVALUE", &[P::Int, MEASURE], START, |a| start_out(Some(StartValue::new(given(a.int(0)?)?, given(a.measure(1)?)?)))),
     null_call("ST_LRM", &[START], P::Int, |a| Ok(or_null(a.start_value(0)?.map(|s| s.lrm()), int))),
     called("ST_LRM", &[START, P::Int], START, |a| start_out(StartValue::with_lrm(a.start_value(0)?.as_ref(), a.int(1)?)?)),
     null_call("ST_MEASURE", &[START], MEASURE, |a| measure_out(a.start_value(0)?.map(|s| s.measure().clone()))),

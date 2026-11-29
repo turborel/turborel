@@ -18,7 +18,7 @@ fn database() -> Database {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §4.2] [ISO/IEC
-/// 9075-2:2023 §9.2 SR2] every geometry type is a column's type; a value
+/// 9075-2:2023 §9.2 SR3] every geometry type is a column's type; a value
 /// of a subtype is stored to a column of a supertype, a value of a
 /// supertype to one of a subtype only through TREAT, which fails at run
 /// time of a value of another type (SQLSTATE 0D000).
@@ -222,4 +222,20 @@ fn the_spatial_information_schema() {
     assert_eq!(rows(&a, "SELECT * FROM ST_DEFINITION_SCHEMA.ST_SIZINGS").unwrap_err(), Code::SyntaxRule);
     let listed = "SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = 'ST_INFORMTN_SCHEMA' ORDER BY TABLE_NAME";
     assert_eq!(rows(&a, listed).unwrap().len(), 9);
+}
+
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.65 Description
+/// 2a] two values with z are ordering-equal only when ST_3DEquals holds,
+/// so points that differ only in z are not equal. A value with z and one
+/// without compare by ST_Equals. Regression test. Every pair compared by
+/// x and y alone, so the two points were equal.
+#[test]
+fn values_with_z_compare_in_space() {
+    let db = database();
+    db.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
+    let a = db.session("A");
+    let (low, high) = ("ST_GEOMFROMTEXT('POINT Z (1 2 3)')", "ST_GEOMFROMTEXT('POINT Z (1 2 4)')");
+    let flat = "ST_GEOMFROMTEXT('POINT (1 2)')";
+    let sql = format!("VALUES (ST_ORDERINGEQUALS({low}, {high}), ST_ORDERINGEQUALS({low}, {low}), ST_ORDERINGEQUALS({low}, {flat}))");
+    assert_eq!(rows(&a, &sql).unwrap(), ["1,0,0"]);
 }

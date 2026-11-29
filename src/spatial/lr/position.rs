@@ -3,9 +3,10 @@
 //! mutators of ST_PositionExp, ST_LRMeasure and ST_StartValue.
 //! ST_Equals is in `lr/locate.rs`.
 //!
-//! A defect of the text read as meant: ST_StartValue's CREATE TYPE names
-//! its observer of ST_PrivateMeasure ST_LRMeasure() [§15.8.1], where its
-//! Description 1d and §15.8.4 name it ST_Measure(); it is `measure` here.
+//! One defect of the text is read as meant. ST_StartValue's CREATE TYPE
+//! names its observer of ST_PrivateMeasure ST_LRMeasure() [§15.8.1], where
+//! its Description 1d and §15.8.4 name it ST_Measure(). It is `measure`
+//! here.
 
 use super::model::{DistanceExp, LinearElement, LrMeasure, Lrm, PositionExp, StartValue};
 use super::{Unit, required, supported};
@@ -71,9 +72,9 @@ impl PositionExp {
         self.element.as_deref()
     }
 
-    /// [§15.6.4 Description 4] ST_LinearElement(ST_LinearElement): a
-    /// linear element sets the leid too (Description 4b ii); the null value leaves it
-    /// (Description 4a ii).
+    /// [§15.6.4 Description 4] ST_LinearElement(ST_LinearElement). A linear
+    /// element sets the leid too (Description 4b ii), and the null value
+    /// leaves it (Description 4a ii).
     #[must_use]
     pub fn with_linear_element(this: Option<&PositionExp>, alinearelement: Option<LinearElement>) -> Option<PositionExp> {
         let p = this?;
@@ -101,8 +102,8 @@ impl PositionExp {
         self.lrm.as_ref()
     }
 
-    /// [§15.6.6 Description 4] ST_LRM(ST_LRM): an LRM sets the lrmid too
-    /// (Description 4b ii); the null value leaves it (Description 4a ii).
+    /// [§15.6.6 Description 4] ST_LRM(ST_LRM). An LRM sets the lrmid too
+    /// (Description 4b ii), and the null value leaves it (Description 4a ii).
     #[must_use]
     pub fn with_lrm(this: Option<&PositionExp>, anlrm: Option<Lrm>) -> Option<PositionExp> {
         let p = this?;
@@ -127,8 +128,8 @@ impl PositionExp {
 }
 
 impl LrMeasure {
-    /// [§15.7.2 Description 2] ST_LRMeasure(DOUBLE PRECISION), null-call:
-    /// NEW ST_LRMeasure(ameasure, NULL), of no unit.
+    /// [§15.7.2 Description 2] ST_LRMeasure(DOUBLE PRECISION), null-call.
+    /// It is NEW ST_LRMeasure(ameasure, NULL), of no unit.
     pub fn new(ameasure: f64) -> LrMeasure {
         LrMeasure { measure: ameasure, units: None }
     }
@@ -168,8 +169,8 @@ impl LrMeasure {
     }
 
     /// [§15.7.4 Description 4] ST_UnitOfMeasure(CHARACTER VARYING).
-    /// Reading: the unit is optional [§15.7.1 Description 3], so the null
-    /// value is set without the check 4b i to iii makes of a unit.
+    /// The unit is optional [§15.7.1 Description 3], so the null value is
+    /// read as set without the check 4b i to iii makes of a unit.
     ///
     /// # Errors
     ///

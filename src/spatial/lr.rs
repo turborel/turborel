@@ -1,5 +1,5 @@
-//! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15] Linear referencing: the
-//! pure engine under the SQL types of §15, with no SQL dependency.
+//! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15] Linear referencing. This
+//! is the pure engine under the SQL types of §15, with no SQL dependency.
 //!
 //! It holds a value of each of the thirteen types (`LrKind`, `LrValue`,
 //! the structs of `lr/model.rs`), each constructor, observer and mutator
@@ -21,15 +21,15 @@
 //!   struct of them. A null-call constructor takes its arguments as plain
 //!   values, since the SQL layer returns the null value before calling it.
 //! - "a supported `<unit name>`" [§15.1.1 Description 16] is checked
-//!   against a slice of `Unit`s, the LINEAR rows of ST_UNITS_OF_MEASURE
-//!   (`linear_units` gives the seeded ones).
+//!   against a slice of `Unit`s, the LINEAR rows of ST_UNITS_OF_MEASURE.
+//!   `linear_units` gives the seeded ones.
 //! - What the catalogs hold (the LRMs of ST_LRMS, the linear elements a
 //!   position expression names by id) comes in a `Catalog`.
 //! - `encode`, `as_text` and `as_gml` return `Result`, since a value nested
 //!   past `MAX_DEPTH` is refused as R-CF-6 requires.
 //! - Reading text or GML takes the `Catalog` too, as the constructors the
-//!   text calls check units and referents against it, and GML takes the
-//!   reference systems (`spatial::formats::gml::Srs`) a geometry's
+//!   text calls check units and referents against it. GML also takes the
+//!   reference systems (`spatial::formats::gml::Srs`) that a geometry's
 //!   srsName names.
 
 mod codec;
@@ -57,25 +57,35 @@ pub use model::{
     StartValue, Vector, VectorOffsetExp, VerOffsetExp,
 };
 pub use referent::MAX_VECTORS;
-pub use translate::MAX_POSITION_EXPS;
 pub use wkt::{as_text, from_text};
 
+use crate::catalog::SpatialCatalog;
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::spatial::formats::gml::Srs;
+use crate::spatial::srs::system::{self, SpatialRefSys};
 
 /// The standard every citation of this module is to, as it is printed.
 pub(crate) const STANDARD: &str = "ISO/IEC 13249-3:2016 (DIS, SC32 N2593)";
 
 /// \[DESIGN\] How deep linear referencing values may nest, one level per
-/// value inside another: a position expression's linear element, its
-/// referents, their locations and so on (RULES.md R-CF-6). Decoding,
-/// reading text or GML and writing them each refuse a deeper value.
+/// value inside another, such as a position expression's linear element,
+/// its referents and their locations (RULES.md R-CF-6). Decoding, reading
+/// text or GML and writing them each refuse a deeper value.
 pub const MAX_DEPTH: usize = 32;
 
 /// \[DESIGN\] ST_MaxLRAsText and ST_MaxLRAsGML, implementation-defined
-/// [§15.1.1 Definitional Rule 2, §15.1.12 Definitional Rule 1]: the
-/// length any spatial text may have (RULES.md D85).
+/// [§15.1.1 Definitional Rule 2, §15.1.12 Definitional Rule 1]. Each is
+/// the length any spatial text may have (RULES.md D85).
 pub const MAX_TEXT: usize = crate::geometry::MAX_BYTES;
+
+/// \[DESIGN\] The cardinality of the arrays the routines return and take,
+/// each implementation-defined. It is ST_MaxConstraintArrayElements,
+/// ST_MaxStartValueArrayElements, ST_MaxReferentArrayElements and
+/// ST_MaxPositionExpArrayElements [§15.1.1 Definitional Rule 1, §15.2.1
+/// Definitional Rule 2, §15.3.1 Definitional Rule 3, §15.2.8 Definitional
+/// Rule 1]. It is past any real use of a catalog's elements, so the bound
+/// of a translation is reached only by error.
+pub const MAX_ARRAY: u32 = 1024;
 
 // ---------------------------------------------------------------------------
 // [§15] The types
@@ -133,7 +143,7 @@ pub const ALL: [LrKind; KINDS] = [
 ];
 
 impl LrKind {
-    /// The type's name as the standard spells it: `ST_LRM`.
+    /// The type's name as the standard spells it, such as `ST_LRM`.
     pub const fn sql_name(self) -> &'static str {
         match self {
             LrKind::Lrm => "ST_LRM",
@@ -152,7 +162,7 @@ impl LrKind {
         }
     }
 
-    /// The type's name as an SQL `<identifier>` folds it: `ST_LRFEATURE`.
+    /// The type's name as an SQL `<identifier>` folds it, such as `ST_LRFEATURE`.
     pub const fn type_name(self) -> &'static str {
         match self {
             LrKind::Lrm => "ST_LRM",
@@ -176,8 +186,9 @@ impl LrKind {
         ALL.into_iter().find(|k| k.type_name().eq_ignore_ascii_case(name))
     }
 
-    /// [§15.3.1, §15.4.1, §15.5.1] Its supertype: ST_LinearElement of
-    /// ST_LRFeature, ST_LRCurve and ST_LRDirectedEdge; none of the others.
+    /// [§15.3.1, §15.4.1, §15.5.1] Its supertype. ST_LRFeature, ST_LRCurve
+    /// and ST_LRDirectedEdge are UNDER ST_LinearElement, and the others have
+    /// none.
     pub const fn supertype(self) -> Option<LrKind> {
         match self {
             LrKind::LrFeature | LrKind::LrCurve | LrKind::LrDirectedEdge => Some(LrKind::LinearElement),
@@ -199,13 +210,13 @@ impl LrKind {
         self == other || self.supertype() == Some(other)
     }
 
-    /// [§15.2.1] Whether values of it are made: all but ST_LinearElement,
+    /// [§15.2.1] Whether values of it are made. All are but ST_LinearElement,
     /// the one CREATE TYPE of §15 that is NOT INSTANTIABLE.
     pub const fn is_instantiable(self) -> bool {
         !matches!(self, LrKind::LinearElement)
     }
 
-    /// \[DESIGN\] Its code in the stored form: its position in `ALL`.
+    /// \[DESIGN\] Its code in the stored form, which is its position in `ALL`.
     pub(crate) fn code(self) -> u8 {
         let at = ALL.iter().position(|k| *k == self).unwrap_or_default();
         u8::try_from(at).unwrap_or_default()
@@ -259,8 +270,8 @@ impl LrValue {
         }
     }
 
-    /// \[DESIGN\] Its stored form: the version octet 1, its kind's code,
-    /// then its attributes (`lr/codec.rs`).
+    /// \[DESIGN\] Its stored form. That is the version octet 1, its kind's
+    /// code, then its attributes (`lr/codec.rs`).
     ///
     /// # Errors
     ///
@@ -280,11 +291,11 @@ impl LrValue {
 }
 
 /// [§15.1.2 Description 2, §15.3.2 Description 2 and their peers] The
-/// value of a CHARACTER LARGE OBJECT a one-argument constructor takes:
-/// its GML representation if it holds an XML element, else its
-/// well-known text. Implementation-defined reading: it holds one if its
-/// first character other than a space is `<`, which no well-known text
-/// begins with.
+/// value of a CHARACTER LARGE OBJECT a one-argument constructor takes.
+/// It is read as GML if it holds an XML element, else as well-known
+/// text. The reading is implementation-defined. It holds an element if
+/// its first character other than a space is `<`, which no well-known
+/// text begins with.
 ///
 /// # Errors
 ///
@@ -297,8 +308,8 @@ pub fn from_text_or_gml(text: &str, expected: LrKind, catalog: &Catalog<'_>, srs
 // [§15.1.1 Description 16] Supported units
 // ---------------------------------------------------------------------------
 
-/// A linear unit of measure: its UNIT_NAME and how many metres one is,
-/// its CONVERSION_FACTOR [§20.4].
+/// A linear unit of measure, as its UNIT_NAME and how many metres one is.
+/// The metres are its CONVERSION_FACTOR [§20.4].
 pub type Unit<'a> = (&'a str, f64);
 
 /// [§15.1.1 Description 16] The UNIT_TYPE of the units a linear
@@ -312,8 +323,8 @@ pub fn linear_units() -> Vec<Unit<'static>> {
     crate::system::UNITS.iter().filter(|&&(_, kind, _, _)| kind == LINEAR).map(|&(name, _, factor, _)| (name, factor)).collect()
 }
 
-/// The metres in one `unit` of `units`. Implementation-defined reading:
-/// a unit name matches a UNIT_NAME in any case, as the seeded names are
+/// The metres in one `unit` of `units`. The reading is implementation-defined.
+/// A unit name matches a UNIT_NAME in any case, as the seeded names are
 /// upper case and the standard's text writes them in lower case.
 pub(crate) fn metres_in(unit: &str, units: &[Unit<'_>]) -> Option<f64> {
     units.iter().find(|(name, _)| name.eq_ignore_ascii_case(unit)).map(|&(_, factor)| factor)
@@ -344,18 +355,39 @@ pub struct Catalog<'a> {
     /// [§21.2.3] The LRMs of ST_LRMS, found by their ST_PrivateLRMID.
     pub lrms: &'a [Lrm],
     /// The linear elements a position expression or a referent may name
-    /// by id or feature id: the candidates the SQL layer found.
+    /// by id or feature id. They are the candidates the SQL layer found.
     pub elements: &'a [LinearElement],
-    /// How many metres one unit of a curve's coordinates is: the linear
-    /// unit of its spatial reference system, 1 if it has none.
+    /// How many metres one unit of a curve's coordinates is. A catalog
+    /// `on` a curve's system takes its linear unit.
     pub metres_per_unit: f64,
+    /// The spatial reference systems the statement's catalog defines, if
+    /// the call knows them. The supplied ones are always known.
+    pub systems: Option<&'a SpatialCatalog>,
 }
 
 impl<'a> Catalog<'a> {
     /// A catalog of `units` alone, of no LRM and no element, its
     /// coordinates in metres.
     pub fn of_units(units: &'a [Unit<'a>]) -> Catalog<'a> {
-        Catalog { units, lrms: &[], elements: &[], metres_per_unit: 1.0_f64 }
+        Catalog { units, lrms: &[], elements: &[], metres_per_unit: 1.0_f64, systems: None }
+    }
+
+    /// This catalog for a curve of SRID `srid`. One unit of its
+    /// coordinates is the `<linear unit>` of its system [§15.9.1
+    /// Description 15]. \[DESIGN\] The unspecified plane, a system of no
+    /// linear unit, a geographic one, and a system the call does not know
+    /// keep `metres_per_unit`, which is metres unless a caller set it.
+    #[must_use]
+    pub fn on(&self, srid: i32) -> Catalog<'a> {
+        if srid == system::UNSPECIFIED {
+            return *self;
+        }
+        let known = SpatialRefSys::from_srid_in(srid, self.systems).ok();
+        let unit = known.as_ref().and_then(SpatialRefSys::definition).and_then(|cs| cs.linear_unit()).map(|u| u.factor);
+        match unit.filter(|f| f.is_finite() && *f > 0.0_f64) {
+            Some(metres_per_unit) => Catalog { metres_per_unit, ..*self },
+            None => *self,
+        }
     }
 
     /// The LRM whose ST_PrivateLRMID is `id`.
@@ -378,7 +410,7 @@ impl<'a> Catalog<'a> {
 // Errors
 // ---------------------------------------------------------------------------
 
-/// An exception condition of §22 Table 16: SQLSTATE `state`, citing
+/// An exception condition of §22 Table 16, of SQLSTATE `state` and citing
 /// `rule` of this standard.
 pub(crate) fn failed(state: SqlState, rule: &str, detail: &str) -> SqlError {
     SqlError::new(Code::Data, format!("[{STANDARD} {rule}] {detail}")).with_state(state)
@@ -389,7 +421,7 @@ pub(crate) fn required<T>(arg: Option<T>, rule: &str, name: &str) -> Result<T> {
     arg.ok_or_else(|| failed(SqlState::SPATIAL_NULL_ARGUMENT, rule, &format!("null argument: {name}")))
 }
 
-/// SQLCODE -900: a value nested past `MAX_DEPTH` (R-CF-6).
+/// SQLCODE -900, of a value nested past `MAX_DEPTH` (R-CF-6).
 pub(crate) fn too_deep() -> SqlError {
     SqlError::new(Code::Unsupported, "[DESIGN] a linear referencing value is nested past its depth limit (RULES.md R-CF-6)")
 }

@@ -1,8 +1,9 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.3.17, §12.3.18]
-//! ST_ValidLogicalNet and ST_ValidSpatialNet: the inconsistencies of a
-//! logical or a spatial network, each a row of an error and the one or two
-//! primitives it is of, in the order the Description lists the checks,
-//! each check's rows by identifier.
+//! ST_ValidLogicalNet and ST_ValidSpatialNet. They find the
+//! inconsistencies of a logical or a spatial network. Each is a row of an
+//! error and the one or two primitives it is of. The rows come in the
+//! order the Description lists the checks, each check's rows by
+//! identifier.
 
 use std::collections::BTreeSet;
 
@@ -35,9 +36,9 @@ pub const LINK_HAS_GEOMETRY: &str = "link has geometry";
 pub struct Problem {
     /// ERROR.
     pub error: &'static str,
-    /// PRIMITIVE1: the first primitive's identifier.
+    /// PRIMITIVE1, the first primitive's identifier.
     pub primitive1: Option<i32>,
-    /// PRIMITIVE2: the second's.
+    /// PRIMITIVE2, the second's.
     pub primitive2: Option<i32>,
 }
 
@@ -61,8 +62,8 @@ fn not_empty(net: &Network, rule: &str) -> Result<()> {
     Ok(())
 }
 
-/// [§12.3.17] The inconsistencies of `net` as a logical network: each
-/// node, then each link, that has geometry.
+/// [§12.3.17] The inconsistencies of `net` as a logical network. They are
+/// each node, then each link, that has geometry.
 ///
 /// # Errors
 ///
@@ -76,14 +77,14 @@ pub fn logical_problems(net: &Network) -> Result<Vec<Problem>> {
 
 /// [§12.3.18 Description 2d ii 4, 5] Whether the end of curve `curve` at
 /// `at_start` or not is the point `node`. A node of no geometry, or a
-/// curve of no end, is not: ST_Equals of the null value is not 1.
+/// curve of no end, is not, because ST_Equals of the null value is not 1.
 fn ends_at(curve: &Geom, node: Option<&Geom>, at_start: bool) -> Result<bool> {
     let (Some(node), Some((s, e))) = (node, ends(curve)?) else { return Ok(false) };
     equal(node, if at_start { &s } else { &e })
 }
 
 /// [Description 2d ii 4, 5] The mismatches of the ends of each link of
-/// `net` that has geometry: those of the start, then those of the end.
+/// `net` that has geometry, those of the start and then those of the end.
 fn mismatches(net: &Network) -> Result<Vec<Problem>> {
     let mut starts = Vec::new();
     let mut finishes = Vec::new();
@@ -101,15 +102,16 @@ fn mismatches(net: &Network) -> Result<Vec<Problem>> {
     Ok(starts)
 }
 
-/// [§12.3.18] The inconsistencies of `net` as a spatial network: nodes
-/// and links of no geometry, curves whose ends are not their nodes', and
-/// one row if its geometries are of more than one system. Reading: the
-/// last is found among all its geometries, as the heading of Description
-/// 2d ii 6 says, not only against a node's.
+/// [§12.3.18] The inconsistencies of `net` as a spatial network. They are
+/// nodes and links of no geometry, curves whose ends are not their nodes',
+/// and one row if its geometries are of more than one system. The last is
+/// found among all its geometries, as the heading of Description 2d ii 6
+/// says, not only against a node's.
 ///
 /// # Errors
 ///
-/// SQLSTATE 2FF31 (empty network); a curve's that is not well formed.
+/// SQLSTATE 2FF31 (empty network), and the error of a curve that is not
+/// well formed.
 pub fn spatial_problems(net: &Network) -> Result<Vec<Problem>> {
     not_empty(net, "§12.3.18 Description 2d i")?;
     let nodes = net.nodes.iter().filter(|(_, g)| g.is_none()).map(|(id, _)| Problem::of(MISSING_NODE_GEOMETRY, Some(*id), None));

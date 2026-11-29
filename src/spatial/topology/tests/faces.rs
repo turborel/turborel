@@ -20,9 +20,9 @@ fn a_dangling_edge_bounds_no_area() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.19] the
-/// inconsistencies of a topology edited by hand are found: coincident
-/// nodes, an edge through a node, a crossing, a mismatched end, a face of
-/// no edges, a missing universal face and mixed systems.
+/// inconsistencies of a topology edited by hand are found. They are
+/// coincident nodes, an edge through a node, a crossing, a mismatched end,
+/// a face of no edges, a missing universal face and mixed systems.
 #[test]
 fn validate_finds_inconsistencies() {
     let mut t = square();
@@ -82,4 +82,29 @@ fn a_grid_of_faces() {
         assert_eq!(rings.len(), 1);
         assert_eq!(face_edges(&t, *f).unwrap().len(), 4);
     }
+}
+
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.19 Description
+/// 2d ii 6, 7] every start mismatch comes before every end mismatch, a
+/// closed edge's start among the starts. Regression test: a closed edge's
+/// start mismatch was sorted among the ends, because the end was told by
+/// its node, which is the start node too.
+#[test]
+fn a_closed_edge_start_mismatch_comes_with_the_starts() {
+    let mut t = fresh();
+    let corner = t.add_iso_node(None, &pt(0.0_f64, 0.0_f64)).unwrap();
+    let below = t.add_iso_node(None, &pt(0.0_f64, -10.0_f64)).unwrap();
+    let ring = [(0.0_f64, 0.0_f64), (10.0_f64, 0.0_f64), (10.0_f64, 10.0_f64), (0.0_f64, 0.0_f64)];
+    let closed = t.add_edge(corner, corner, &line(&ring), Faces::Modify).unwrap();
+    let stick = t.add_edge(below, corner, &line(&[(0.0_f64, -10.0_f64), (0.0_f64, 0.0_f64)]), Faces::Modify).unwrap();
+    let moved = [(100.0_f64, 0.0_f64), (110.0_f64, 0.0_f64), (110.0_f64, 10.0_f64), (100.0_f64, 0.0_f64)];
+    t.edges.get_mut(&closed).unwrap().geometry = line(&moved);
+    t.edges.get_mut(&stick).unwrap().geometry = line(&[(0.0_f64, -20.0_f64), (0.0_f64, 0.0_f64)]);
+    let rows: Vec<_> = validate(&t)
+        .unwrap()
+        .into_iter()
+        .filter(|p| p.error == validate::GEOMETRY_MISMATCH)
+        .map(|p| (p.primitive1, p.primitive2))
+        .collect();
+    assert_eq!(rows, vec![(Some(closed), Some(corner)), (Some(stick), Some(below)), (Some(closed), Some(corner))]);
 }

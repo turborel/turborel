@@ -1,18 +1,18 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §4.11, §20.2] A column
 //! associated with a spatial reference system holds only values of that
 //! system. The association is the column's row of ST_GEOMETRY_COLUMNS,
-//! made by ST_REGISTERGEOMETRYCOLUMN, whose system SRS_SUPPORTED keeps
-//! defined. §4.11 gives the rule as a CHECK constraint of the column,
+//! made by ST_REGISTERGEOMETRYCOLUMN. Its constraint SRS_SUPPORTED keeps
+//! the system defined. §4.11 gives the rule as a CHECK constraint of the column,
 //! `COL.ST_SRID() = SRS_ID`. It is checked as each row is written, and of
 //! the rows a column holds when it is registered, an integrity
 //! constraint violation (SQLSTATE 23000) if a value is of another system.
 //!
 //! A column of `GEOMETRY(srid)` is associated with that SRID by its type,
 //! which assignment checks (`reference.rs`). No rule of the standard
-//! asks that SRID, or a value's, to name a system defined: an SRID is
-//! implementation-dependent [§14.1.5 Description 2] and ST_SRID(INTEGER)
-//! gives a value any [§5.1.5 Description 5]. Only a lookup of a system,
-//! as ST_Transform's or a unit form's, asks it.
+//! asks that SRID, or a value's, to name a defined system. A nonzero SRID
+//! is implementation-dependent [§14.1.5 Description 2], and ST_SRID(INTEGER)
+//! gives a value any SRID [§5.1.5 Description 5]. Only a lookup of a
+//! system, such as ST_Transform's or a unit form's, needs one defined.
 
 use super::kind::payload;
 use super::model::header;

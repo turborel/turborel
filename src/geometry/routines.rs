@@ -1,6 +1,6 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1, §7.1, §8.1, §8.3, §10.3,
 //! §10.5, §10.6] The routines the planar engine (`spatial::planar`)
-//! computes: the relationships, the set operations, ST_Buffer,
+//! computes. They are the relationships, the set operations, ST_Buffer,
 //! ST_ConvexHull, ST_Boundary, ST_IsValid, ST_IsSimple, ST_IsRing, the
 //! measures and the polygons built from rings. Each is a function of its
 //! subject first and a method of the type that declares it
@@ -9,25 +9,25 @@
 //! says so, for the empty set mostly.
 
 mod eval;
+pub(super) mod geodetic;
 mod results;
 mod transform;
 mod units;
 
 pub use transform::Transform;
 pub(crate) use units::length_factors;
-pub(super) use units::{fault, length_in, length_of};
+pub(super) use units::{fault, length_in, length_of, metres_in, metres_of};
 
 use super::model::Kind;
 use super::{GeometryFunction, data_type, data_type_of, fixed_srid, of_data_type};
 use crate::error::{Code, Result, SqlError};
 use crate::functions::ScalarFunction;
 use crate::params::ParameterType;
+use crate::system::UNIT_NAME_LENGTH;
 use crate::value::{DOUBLE_PRECISION, DataType, Spelled, Value};
 
 const INTEGER: DataType = DataType::Exact { precision: 10, scale: 0, spelled: Spelled::Integer };
 const DOUBLE: DataType = DataType::Approximate { precision: DOUBLE_PRECISION, spelled: Spelled::DoublePrecision };
-/// ST_MaxUnitNameLength, implementation-defined [§5.1.30 DR 1].
-const UNIT_NAME_LENGTH: u32 = 128;
 
 /// The planar engine's routines.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -124,7 +124,7 @@ enum Param {
     Text,
 }
 
-/// What a routine is: its subject, its parameters and its result.
+/// What a routine is, by its subject, its parameters and its result.
 enum Shape {
     /// Two geometries, a third parameter if any, and the result.
     Pair(Option<Param>, DataType),
@@ -196,7 +196,7 @@ impl Routine {
     }
 
     /// Whether a subject of declared type `t` may hold a value this
-    /// routine takes: a type above or below one it names.
+    /// routine takes, that is, a type above or below one it names.
     fn may_take(self, t: &DataType) -> bool {
         of_data_type(t).is_none_or(|kind| self.subjects().iter().any(|wanted| kind.is_subtype_of(*wanted) || wanted.is_subtype_of(kind)))
     }

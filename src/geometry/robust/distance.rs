@@ -8,14 +8,14 @@ use std::cmp::Ordering;
 
 use super::Interval;
 use super::integer::Integer;
+use crate::geometry::FRACTION_BITS;
 use crate::geometry::shape::Point;
 
-/// IEEE binary64 exponent encoding; coordinates become integers at 2^1074.
+/// IEEE binary64 exponent encoding. Coordinates become integers at 2^1074.
 const MIN_SUBNORMAL_EXPONENT: i32 = -1074;
 const MIN_NORMAL_EXPONENT: i32 = -1022;
 const MAX_NORMAL_EXPONENT: i32 = 1023;
 const EXPONENT_BIAS: i32 = 1023;
-const FRACTION_BITS: u32 = 52;
 /// This bounds floating error in the fast measure, never a topological
 /// tolerance. A wider interval sends the calculation to exact arithmetic.
 const RELATIVE_FILTER_WIDTH: f64 = 32.0 * f64::EPSILON;

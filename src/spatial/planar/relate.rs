@@ -128,11 +128,12 @@ impl Pattern {
         Ok(Pattern { cells })
     }
 
-    /// Whether it holds only of geometries that share a point: a cell of
-    /// an interior or boundary of each, the first two of its first two
-    /// rows, asks for a nonempty intersection [§5.1.45 Table 13]. Cells
-    /// of an exterior never do, so another pattern may hold of disjoint
-    /// geometries, and of none that is empty, whose matrix is null.
+    /// Whether it holds only of geometries that share a point. That is so
+    /// when a cell of an interior or boundary of each, the first two of
+    /// its first two rows, asks for a nonempty intersection [§5.1.45
+    /// Table 13]. Cells of an exterior never do, so another pattern may
+    /// hold of disjoint geometries. No pattern holds of an empty one,
+    /// whose matrix is null.
     pub fn meets(&self) -> bool {
         MEETING.iter().any(|&at| self.cells.get(at).is_some_and(|cell| matches!(*cell, TRUE | POINT | CURVE | SURFACE)))
     }

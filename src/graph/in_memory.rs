@@ -1,12 +1,11 @@
-//! \[DESIGN\] A property graph held in memory [GS §3]: vertices and
-//! edges with labels, integer and text properties and a cost. Path
-//! searches are tested and measured on it, and a graph built from a
-//! query's rows may be held so.
-
-use std::collections::HashMap;
+//! \[DESIGN\] A property graph held in memory [GS §3]. It holds vertices
+//! and edges with labels, integer and text properties and a cost. Path
+//! searches are tested and measured on it, and EXPLAIN describes a
+//! search against an empty one, before any store is read.
 
 use super::view::{ElementId, Endpoints, GraphSize, GraphView, Hop, LabelId, Orientation, TableId, Way, no_element};
 use crate::error::Result;
+use crate::hash::xxhash::Xxh3Map;
 use crate::storage::RowId;
 
 /// A property's value.
@@ -25,7 +24,7 @@ struct Held {
     properties: Vec<(String, Property)>,
 }
 
-/// One edge: its endpoints, labels, properties and cost.
+/// One edge, its endpoints, labels, properties and cost.
 #[derive(Clone, Debug)]
 struct HeldEdge {
     ends: Endpoints,
@@ -37,12 +36,12 @@ struct HeldEdge {
 /// the order they are added.
 #[derive(Debug, Default)]
 pub struct InMemoryGraph {
-    vertices: HashMap<ElementId, Held>,
-    edges: HashMap<ElementId, HeldEdge>,
+    vertices: Xxh3Map<ElementId, Held>,
+    edges: Xxh3Map<ElementId, HeldEdge>,
     /// The edges at each vertex, in the order added.
-    incident: HashMap<ElementId, Vec<(ElementId, Endpoints)>>,
+    incident: Xxh3Map<ElementId, Vec<(ElementId, Endpoints)>>,
     /// The next row of each table.
-    next: HashMap<TableId, RowId>,
+    next: Xxh3Map<TableId, RowId>,
 }
 
 impl InMemoryGraph {

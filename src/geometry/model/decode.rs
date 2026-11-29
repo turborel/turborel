@@ -1,13 +1,14 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.68] A value read from its
-//! well-known binary representation: as ST_GeomFromWKB reads one given it
-//! (`read_wkb`), and as a stored value is read back (`read_canonical`).
+//! well-known binary representation. It is read as ST_GeomFromWKB reads one
+//! given it (`read_wkb`), and as a stored value is read back
+//! (`read_canonical`).
 //!
-//! Given one, either byte order is read at each component, the deprecated
-//! codes of Annex C too, negative zero is read as zero, and a value whose
-//! optional part is left out is empty where nothing follows it; else the
-//! empty forms `model/encode.rs` writes are read. Stored, only what the
-//! writer writes is read, so one value has one form (RULES.md
-//! D119). Counts are checked against the bytes left and the
+//! A given value may use either byte order at each component and the
+//! deprecated codes of Annex C. Negative zero is read as zero. A value
+//! whose optional part is left out is empty where nothing follows it, and
+//! elsewhere the empty forms `model/encode.rs` writes are read. A stored
+//! value is read only in the form the writer writes, so one value has one
+//! form (RULES.md D119). Counts are checked against the bytes left and the
 //! shared part budget before anything is allocated.
 //!
 //! \[EXTENSION\] Bytes given that are no representation of this text are
@@ -50,7 +51,7 @@ pub fn read_wkb(bytes: &[u8], srid: i32) -> Result<Geom> {
 }
 
 /// `read_wkb`, of a value of `kind` or a subtype of it, as the functions
-/// of a type read one [§6.1.9, §7.2.8 and so on].
+/// of a type read one [§6.1.9, §7.2.9 and so on].
 ///
 /// # Errors
 ///
@@ -135,7 +136,7 @@ impl Reader<'_> {
         Ok(b)
     }
 
-    /// `<byte order>`: whether little-endian.
+    /// `<byte order>`, whether little-endian.
     pub(super) fn order(&mut self) -> Result<bool> {
         match (self.byte()?, self.canonical) {
             (LITTLE_ENDIAN, _) => Ok(true),
@@ -165,7 +166,7 @@ impl Reader<'_> {
         Ok(count)
     }
 
-    /// A number: of a stored value, never negative zero.
+    /// A number. A stored value's is never negative zero.
     pub(super) fn number(&mut self, little: bool) -> Result<f64> {
         let bytes = self.take()?;
         let n = if little { f64::from_le_bytes(bytes) } else { f64::from_be_bytes(bytes) };
@@ -186,8 +187,8 @@ impl Reader<'_> {
         Ok(out)
     }
 
-    /// Numbers that are a part's, or NaN alike if it is empty: none then.
-    /// A stored empty part's NaN is `EMPTY_ORDINATE` exactly.
+    /// Numbers that are a part's, or none if all are NaN, as an empty
+    /// part's are. A stored empty part's NaN is `EMPTY_ORDINATE` exactly.
     pub(super) fn maybe_empty(&mut self, little: bool, count: usize) -> Result<Option<Coords>> {
         let numbers = self.numbers(little, count)?;
         if !numbers.iter().any(|n| n.is_nan()) {
@@ -200,14 +201,14 @@ impl Reader<'_> {
         Ok(None)
     }
 
-    /// Whether an optional part is left out: nothing follows, which a
-    /// value given may do and a stored one does not.
+    /// Whether an optional part is left out because nothing follows. A
+    /// value given may do this and a stored one does not.
     pub(super) fn omitted(&self) -> bool {
         !self.canonical && self.rest.is_empty()
     }
 
-    /// A component: its byte order, its code and its body; its dimensions
-    /// those of every component before it.
+    /// A component, its byte order, its code and its body. Its dimensions
+    /// must be those of every component before it.
     pub(super) fn geometry(&mut self, depth: usize) -> Result<(Kind, Body)> {
         limited(depth, MAX_DEPTH)?;
         self.charge(1)?;
@@ -311,7 +312,7 @@ impl Reader<'_> {
     }
 }
 
-/// [Table 15] The type and dimensions of a code; of a stored value, no
+/// [Table 15] The type and dimensions of a code. A stored value has no
 /// deprecated code.
 fn code_of(code: u32, canonical: bool) -> Result<(Kind, Dims)> {
     let deprecated = code > super::WKB_DEPRECATED_BASE;
@@ -326,7 +327,7 @@ fn code_of(code: u32, canonical: bool) -> Result<(Kind, Dims)> {
     };
     let kind =
         Kind::of_wkb_code(base).filter(|_| !(deprecated && canonical)).ok_or_else(|| wrong(&format!("no type has the code {code}")))?;
-    // ST_BRepSolid is of z alone: 1025 [Table 15].
+    // ST_BRepSolid is of z alone, code 1025 [Table 15].
     if kind == Kind::BRepSolid && dims != Dims::Xyz {
         return Err(wrong("ST_BRepSolid's code is 1025, of z"));
     }
@@ -359,7 +360,7 @@ fn polygon_of(_: Kind, body: Body) -> Option<Vec<Coords>> {
     }
 }
 
-/// A polyhedral surface's patch: a polygon, not empty.
+/// A polyhedral surface's patch, a polygon that is not empty.
 fn patch_of(kind: Kind, body: Body) -> Option<Vec<Coords>> {
     polygon_of(kind, body).filter(|rings| !rings.is_empty())
 }

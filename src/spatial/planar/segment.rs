@@ -62,7 +62,7 @@ pub(crate) fn on_segment(point: Point, a: Point, b: Point) -> bool {
     within(point, a, b) && orient2d(a, b, point) == Ordering::Equal
 }
 
-/// How the segments `a`–`b` and `c`–`d`, each of nonzero length, meet.
+/// How the segments `a`-`b` and `c`-`d`, each of nonzero length, meet.
 pub(crate) fn meet(a: Point, b: Point, c: Point, d: Point) -> Meeting {
     if !boxes_meet(a, b, c, d) {
         return Meeting::Apart;

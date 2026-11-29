@@ -1,8 +1,9 @@
-//! \[EXTENSION\] Embedding generation, the vector design's §12: models
-//! as plug-ins (`Embedder`), the registry of them (`Embedders`), the
-//! routines EMBED, CHUNK_TEXT and EMBED_VERSION (`routines.rs`), and the
-//! models of the catalog bound to their plug-ins (`bind.rs`, `model.rs`),
-//! which pipelines and auto-embedded columns embed by (`db/embedding.rs`).
+//! \[EXTENSION\] Embedding generation, the vector design's §12. This
+//! module holds models as plug-ins (`Embedder`) and the registry of them
+//! (`Embedders`). It also holds the routines EMBED, CHUNK_TEXT and
+//! EMBED_VERSION (`routines.rs`), and the models of the catalog bound to
+//! their plug-ins (`bind.rs`, `model.rs`). Pipelines and auto-embedded
+//! columns embed by those (`db/embedding.rs`).
 //!
 //! A model is a plug-in, as a ranking of full text is. A local ONNX
 //! model or a remote one over HTTP is an `Embedder` its host registers,
@@ -26,7 +27,7 @@ pub use hashed::{HASH_DENSE, HASH_DENSE_DIMS, HASH_SPARSE, HASH_SPARSE_DIMS, Has
 pub use model::{BoundEmbed, BoundModel, BoundVersion, MOST_PRIMED, tag_type};
 pub use routines::text_of;
 pub use routines::{CHUNK_NAMES, ChunkFunction, EMBED_NAMES, EMBED_VERSION, EmbedFunction, MOST_TEXT_BYTES, routines};
-use routines::{PURPOSES, data};
+use routines::{asked, purpose_named, values_of};
 
 use super::chunk::{Span, words_of};
 use super::{Element, Layout, Vector};
@@ -35,14 +36,14 @@ use crate::error::{Code, Result, SqlError};
 use crate::sync::{lock, read, write};
 use crate::value::DataType;
 
-/// \[EXTENSION\] R12.3: the texts a model is given at once by default.
+/// \[EXTENSION\] The texts a model is given at once by default (R12.3).
 pub const DEFAULT_BATCH: usize = 64;
 
-/// \[EXTENSION\] What a model's vectors are: R12.1's VECTOR(DIMENSIONS,
+/// \[EXTENSION\] What a model's vectors are, R12.1's VECTOR(DIMENSIONS,
 /// FORMAT), dense or sparse.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ModelShape {
-    /// The dimension count: of a sparse vector, its vocabulary.
+    /// The dimension count, which for a sparse vector is its vocabulary.
     pub dims: u32,
     /// The element format.
     pub element: Element,
@@ -66,12 +67,12 @@ impl ModelShape {
     }
 }
 
-/// The type of any vector: of EMBED's result while its model is not
-/// known as a statement is bound.
+/// The type of any vector. It is EMBED's result type while its model is
+/// not known as a statement is bound.
 ///
 /// # Errors
 ///
-/// None in practice; as `typed`.
+/// None in practice, but as `typed`.
 pub fn any_vector() -> Result<DataType> {
     super::typed(super::Shape { dims: None, element: None, layout: None })
 }
@@ -86,7 +87,7 @@ pub enum Purpose {
     Document,
 }
 
-/// \[EXTENSION\] R12.4: what EMBED does when its model fails.
+/// \[EXTENSION\] What EMBED does when its model fails (R12.4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OnError {
     /// The statement fails, the default.
@@ -97,61 +98,62 @@ pub enum OnError {
     Retry(u32),
 }
 
-/// \[EXTENSION\] A model: what makes vectors of texts (§12.1).
+/// \[EXTENSION\] A model, which makes vectors of texts (§12.1).
 ///
-/// Contract (RULES.md R-SAFE-3, checked for the built-in models by
-/// `embed/tests`):
+/// The contract (RULES.md R-SAFE-3) follows. `embed/tests` checks it for
+/// the built-in models.
 /// * `name` is fixed, an upper-case SQL identifier, possibly qualified
-///   (`APP.MINILM_L12`); EMBED and pipelines name the model by it.
+///   (`APP.MINILM_L12`). EMBED and pipelines name the model by it.
 /// * `shape` is fixed for the model's life. `embed` gives one vector a
 ///   text, in order, each of that shape (`ModelShape::fits`). A model's
 ///   own output format is its to convert to `shape`'s.
-/// * `version` names the weights; a changed model gives another (R12.5).
+/// * `version` names the weights. A changed model gives another (R12.5).
 /// * If `deterministic`, equal texts give equal embeddings, bit for bit,
-///   whatever the batch they are in; a model whose answers may vary, as a
+///   whatever the batch they are in. A model whose answers may vary, as a
 ///   remote one's may, returns false, and no generated column uses it.
 /// * `tokens` gives the spans, in characters from 0, of the tokens of a
-///   text as the model counts them, for CHUNK_TEXT BY TOKENS; it never
-///   fails, as a tokenizer is part of the model.
+///   text as the model counts them, for CHUNK_TEXT BY TOKENS. It never
+///   fails, because a tokenizer is part of the model.
 /// * Methods never panic, may be called from several threads at once
 ///   (`Send + Sync`), and never call back into the database (R-ERR-4).
 ///   They are called holding no row lock (R12.4), so a remote call may
-///   wait; its time is the model's own to bound (its TIMEOUT_MS).
+///   wait. Its time is the model's own to bound (its TIMEOUT_MS).
 pub trait Embedder: Send + Sync {
     /// Its name.
     fn name(&self) -> &str;
     /// Its vectors' shape.
     fn shape(&self) -> ModelShape;
-    /// The version of its weights. Default: 1.
+    /// The version of its weights, 1 by default.
     fn version(&self) -> u32 {
         1
     }
-    /// Whether equal texts give equal vectors. Default: true.
+    /// Whether equal texts give equal vectors, true by default.
     fn deterministic(&self) -> bool {
         true
     }
-    /// The most texts it is given at once (R12.3). Default: 64.
+    /// The most texts it is given at once (R12.3), 64 by default.
     fn batch(&self) -> usize {
         DEFAULT_BATCH
     }
     /// The most tokens of a text it reads, if it cuts texts (its
-    /// MAX_TOKENS); a longer text is read only in part. Default: none.
+    /// MAX_TOKENS). A longer text is read only in part. By default there
+    /// is no limit.
     fn most_tokens(&self) -> Option<usize> {
         None
     }
-    /// The text put before each text embedded for `purpose`. Default:
-    /// none.
+    /// The text put before each text embedded for `purpose`, none by
+    /// default.
     fn prefix(&self, _purpose: Purpose) -> &'static str {
         ""
     }
-    /// What EMBED does if it fails. Default: fail.
+    /// What EMBED does if it fails. By default the statement fails.
     fn on_error(&self) -> OnError {
         OnError::Fail
     }
     /// The model this one is as a model of the catalog configures it
-    /// with `options` (§12.1's WITH, FROM FILE given as FILE): none if it
-    /// is this one as it is. Default: this one, if each option is
-    /// DIMENSIONS, FORMAT or LAYOUT agreeing with its shape
+    /// with `options` (§12.1's WITH, FROM FILE given as FILE). It is none
+    /// if it is this one as it is. By default it is this one, if each
+    /// option is DIMENSIONS, FORMAT or LAYOUT agreeing with its shape
     /// (`configure_shape`).
     ///
     /// # Errors
@@ -161,9 +163,10 @@ pub trait Embedder: Send + Sync {
         configure_shape(self.shape(), options).map(|_| None)
     }
     /// The model this one is as a model of the catalog made FROM BLOB
-    /// configures it: of the octets `blob`, the model's own file, and
-    /// `options` as `configured` takes them. Default: refused, as a
-    /// plug-in that reads no file of a model takes no octets of one.
+    /// configures it. It is made of the octets `blob`, the model's own
+    /// file, and `options` as `configured` takes them. By default it is
+    /// refused, because a plug-in that reads no file of a model takes no
+    /// octets of one.
     ///
     /// # Errors
     ///
@@ -175,7 +178,7 @@ pub trait Embedder: Send + Sync {
             format!("[EXTENSION] the model plug-in {} reads no model's file, so takes no {} octets FROM BLOB", self.name(), blob.len()),
         ))
     }
-    /// The spans of the tokens of `text`. Default: its words.
+    /// The spans of the tokens of `text`, its words by default.
     fn tokens(&self, text: &str) -> Vec<Span> {
         words_of(&text.chars().collect::<Vec<_>>())
     }
@@ -188,6 +191,11 @@ pub trait Embedder: Send + Sync {
     fn embed(&self, texts: &[&str]) -> Result<Vec<Vector>>;
 }
 
+/// What a queue state is kept and ordered by, its column's names.
+fn queue_key(s: &QueueState) -> (&str, &str, &str) {
+    (&s.schema, &s.table, &s.column)
+}
+
 fn refused(detail: &str) -> SqlError {
     SqlError::new(Code::Data, format!("[EXTENSION] {detail}"))
 }
@@ -197,8 +205,8 @@ fn refused(detail: &str) -> SqlError {
 pub struct Embedders {
     models: RwLock<Vec<Arc<dyn Embedder>>>,
     /// \[EXTENSION\] The models of extensions, held by the states that
-    /// hold their extensions, newest last (RULES.md D169): a model of an
-    /// extension dropped or rolled back is gone as its last state is.
+    /// hold their extensions, newest last (RULES.md D169). A model of an
+    /// extension dropped or rolled back is gone when its last state is.
     extension: RwLock<Vec<Weak<dyn Embedder>>>,
     /// The models of the catalog bound, each by what it was bound of
     /// (`bind.rs`).
@@ -215,8 +223,8 @@ pub struct Embedders {
 }
 
 /// \[EXTENSION\] The tables whose columns the queue of embeddings after
-/// commit reads at its next round: those commits wrote since the last,
-/// or all.
+/// commit reads at its next round. They are those commits wrote since the
+/// last round, or all.
 #[derive(Debug, Clone, Default)]
 pub struct Dirty {
     /// Every table, as the database opens or a model or column the queue
@@ -261,7 +269,7 @@ impl Embedders {
         Embedders::default()
     }
 
-    /// The built-in models: HASH_DENSE and HASH_SPARSE.
+    /// The built-in models, HASH_DENSE and HASH_SPARSE.
     pub fn built_in() -> Embedders {
         let models: Vec<Arc<dyn Embedder>> = vec![Arc::new(HashedEmbedder::dense()), Arc::new(HashedEmbedder::sparse())];
         Embedders { models: RwLock::new(models), ..Embedders::default() }
@@ -272,7 +280,7 @@ impl Embedders {
     /// # Errors
     ///
     /// SQLCODE -301 if one of its name is registered, or its name is not
-    /// upper case; SQLCODE -910 if the registry was poisoned.
+    /// upper case. SQLCODE -910 if the registry was poisoned.
     pub fn register(&self, model: Arc<dyn Embedder>) -> Result<()> {
         let name = model.name();
         if name.is_empty() || name != name.to_uppercase() {
@@ -304,8 +312,8 @@ impl Embedders {
         read(&self.models).is_ok_and(|all| all.iter().any(|m| m.name().eq_ignore_ascii_case(name.trim())))
     }
 
-    /// \[EXTENSION\] Adds `model`, an extension's, held weakly: found by
-    /// name while a state holds its extension (RULES.md D169).
+    /// \[EXTENSION\] Adds `model`, an extension's, held weakly. It is
+    /// found by name while a state holds its extension (RULES.md D169).
     pub fn add_extension(&self, model: &Arc<dyn Embedder>) {
         if let Ok(mut all) = self.extension.write() {
             all.retain(|m| m.strong_count() > 0);
@@ -329,7 +337,7 @@ impl Embedders {
     }
 
     /// Notes that a column is embedded after commit, or of a model's
-    /// version, so each commit that writes asks for the queue; the next
+    /// version, so each commit that writes asks for the queue. The next
     /// round reads every table.
     pub fn watch(&self) {
         self.watching.store(true, Ordering::Release);
@@ -341,8 +349,10 @@ impl Embedders {
     /// `tables`, written by a commit, read at the next round.
     pub fn mark(&self, tables: &[QualifiedName]) {
         if let Ok(mut dirty) = lock(&self.dirty) {
-            for t in tables.iter().filter(|t| !dirty.tables.contains(t)).collect::<Vec<_>>() {
-                dirty.tables.push(t.clone());
+            for t in tables {
+                if !dirty.tables.contains(t) {
+                    dirty.tables.push(t.clone());
+                }
             }
         }
     }
@@ -362,7 +372,7 @@ impl Embedders {
         self.watching.load(Ordering::Acquire)
     }
 
-    /// A round of the queue's turn: held while it runs.
+    /// A round of the queue's turn, held while it runs.
     ///
     /// # Errors
     ///
@@ -387,16 +397,17 @@ impl Embedders {
     /// SQLCODE -910 if the queue's states were poisoned.
     pub fn record(&self, state: QueueState) -> Result<()> {
         let mut all = lock(&self.queue)?;
-        let key = |s: &QueueState| (s.schema.clone(), s.table.clone(), s.column.clone());
-        all.retain(|s| key(s) != key(&state));
+        all.retain(|s| queue_key(s) != queue_key(&state));
         all.push(state);
-        all.sort_by_key(key);
+        all.sort_by(|a, b| queue_key(a).cmp(&queue_key(b)));
         Ok(())
     }
 
-    /// Whether every model registered is deterministic.
+    /// Whether every model `named` can find is deterministic. That is
+    /// every one registered and every one of an extension still held.
     pub fn deterministic(&self) -> bool {
-        read(&self.models).is_ok_and(|models| models.iter().all(|m| m.deterministic()))
+        let registered = read(&self.models).is_ok_and(|models| models.iter().all(|m| m.deterministic()));
+        registered && read(&self.extension).is_ok_and(|all| all.iter().filter_map(Weak::upgrade).all(|m| m.deterministic()))
     }
 }
 

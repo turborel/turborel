@@ -1,8 +1,8 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.1.12, §15.2.10, §15.3.6,
 //! §15.4.7, §15.5.7, §15.6.10, §15.9.12] The GML representation of the
-//! linear referencing types: reading it (the ST_...FromGML functions and
-//! the CHARACTER LARGE OBJECT constructors) and writing it (what
-//! ST_AsGML of §15.1.1 Description 1 and its peers return).
+//! linear referencing types. This reads it for the ST_...FromGML functions
+//! and the CHARACTER LARGE OBJECT constructors, and writes it for ST_AsGML
+//! of §15.1.1 Description 1 and its peers.
 //!
 //! The text names these functions and the exception "invalid GML
 //! representation" but gives no schema, so the representation is
@@ -16,7 +16,7 @@
 //!   `LateralOffsetExpression`, `VerticalOffsetExpression` and
 //!   `VectorOffsetExpression`; a value inside another is that element
 //!   inside the element of its attribute.
-//! - An attribute is a child element: `lrmID`, `name`, `type`,
+//! - An attribute is a child element, one of `lrmID`, `name`, `type`,
 //!   `unitOfMeasure`, `constraints` of `constraint`s, `offsetUnitOfMeasure`,
 //!   `positiveLateralOffsetDirection`, `positiveVerticalOffsetDirection`;
 //!   `linearElementID`, `defaultLRM`, `defaultMeasure`,
@@ -191,7 +191,7 @@ pub(crate) fn invalid(detail: &str) -> SqlError {
     failed(SqlState::SPATIAL_INVALID_GML, "§15.1.12", &format!("invalid GML representation: {detail}"))
 }
 
-/// SQLCODE -900: GML past ST_MaxLRAsGML.
+/// SQLCODE -900, of GML past ST_MaxLRAsGML.
 fn too_long() -> SqlError {
     SqlError::new(Code::Unsupported, "[DESIGN] a linear referencing GML document is longer than ST_MaxLRAsGML (RULES.md D85)")
 }

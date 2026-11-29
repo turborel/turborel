@@ -76,7 +76,7 @@ fn cast_6_13() {
     assert_eq!(code(&a, "SELECT CAST(M AS INTEGER) FROM T"), Code::SyntaxRule, "SR5");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.12.4, §9.2 SR2, GR3b
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.12.4, §9.2 SR3, GR3b
 /// xxiii, §11.5 SR4e] a multiset is stored in a multiset site alone, each
 /// element assigned to its element type, a string too long 22001; an
 /// array is not; a column's default may be MULTISET[], of a multiset type

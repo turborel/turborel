@@ -3,10 +3,10 @@
 //! cell's reference point, where its right side meets its row's centre
 //! line, from the crossings of that line right of it. The horizontal ray
 //! exact location casts from the point is replaced by a path to that
-//! reference: a run right along the point's height to the cell's right
-//! side, then a rise along that side to the centre line. Under the
+//! reference. The path runs right along the point's height to the cell's
+//! right side, then rises along that side to the centre line. Under the
 //! half-open rule the run and the centre line lie just above the heights
-//! they name; the rise lies just left of the side, nearer to it than they
+//! they name. The rise lies just left of the side, nearer to it than they
 //! lie above their heights. No vertex lies on the path, so the ray and the
 //! path differ by a closed loop through no vertex, and a ring crosses them
 //! equally often, modulo two. An edge through a corner of the path is
@@ -25,16 +25,16 @@ use crate::geometry::grid::Grid;
 use crate::geometry::robust::orient;
 use crate::geometry::shape::Point;
 
-/// The path from a point to its cell's reference point: right along the
-/// point's height to `right`, the cell's right side, then along it to the
-/// row's centre line at `centre`.
+/// The path from a point to its cell's reference point. It runs right along
+/// the point's height to `right`, the cell's right side, then along it to
+/// the row's centre line at `centre`.
 struct Path {
     point: Point,
     right: f64,
     centre: f64,
 }
 
-/// What an edge does to the point: holds it, or crosses its path an odd
+/// What an edge does to the point. It holds it, or crosses its path an odd
 /// number of times, or an even one.
 enum Event {
     On,
@@ -77,9 +77,9 @@ impl Path {
     }
 
     /// Whether the edge crosses the rise, just left of the right side,
-    /// from just above the point's height to just above the centre line:
-    /// an end on the side lies right of the rise, and a crossing at either
-    /// height below the rise's end there.
+    /// from just above the point's height to just above the centre line. An
+    /// end on the side lies right of the rise, and a crossing at either
+    /// height lies below the rise's end there.
     fn rise(&self, a: Point, b: Point) -> bool {
         let ([ax, _], [bx, _], [_, y]) = (a, b, self.point);
         let x = self.right;
@@ -138,8 +138,8 @@ impl Slots {
 }
 
 /// Where `point`, in the cell at `row` and `col`, lies in the polygon,
-/// from the cell's record (`several.rs`): each kept ring's parity at the
-/// reference point, flipped by its edges that cross the point's path.
+/// from the cell's record (`several.rs`). Each kept ring's parity at the
+/// reference point is flipped by its edges that cross the point's path.
 /// Rings the record leaves out belong to polygons that hold none of the
 /// cell, so their edges change nothing.
 pub(super) fn locate_several(grid: &Grid, tree: &EdgeTree, point: Point, (row, col): (usize, usize), record: &[u32]) -> Option<Location> {
@@ -159,10 +159,10 @@ pub(super) fn locate_several(grid: &Grid, tree: &EdgeTree, point: Point, (row, c
     combine(record, &slots)
 }
 
-/// The polygons of a record combined as exact location combines them: a
-/// shell that does not hold the point decides its polygon; otherwise the
+/// The polygons of a record combined as exact location combines them. A
+/// shell that does not hold the point decides its polygon. Otherwise the
 /// first hole, in order, that holds the point or has it on its boundary
-/// does; and a point inside any polygon is inside.
+/// decides. A point inside any polygon is inside.
 fn combine(record: &[u32], slots: &Slots) -> Option<Location> {
     let mut words = record.iter().copied();
     let (mut slot, mut boundary) = (0_usize, false);
@@ -194,15 +194,15 @@ fn combine(record: &[u32], slots: &Slots) -> Option<Location> {
     Some(if boundary { Location::Boundary } else { Location::Exterior })
 }
 
-/// Whether an edge crosses height `y` by the half-open rule: one end above
-/// it and the other not.
+/// Whether an edge crosses height `y` by the half-open rule, with one end
+/// above it and the other not.
 pub(super) fn straddles([_, ay]: Point, [_, by]: Point, y: f64) -> bool {
     (ay > y) != (by > y)
 }
 
 /// Whether an edge that straddles `q`'s height crosses it, just above that
-/// height, right of a line just left of `q`: right of `q`, or through `q`
-/// unless it leans left as it rises.
+/// height, right of a line just left of `q`. It does if it crosses right of
+/// `q`, or through `q` unless it leans left as it rises.
 pub(super) fn beyond(a: Point, b: Point, q: Point) -> bool {
     match across(a, b, q) {
         Ordering::Greater => true,
@@ -216,9 +216,9 @@ fn leans_left([ax, ay]: Point, [bx, by]: Point) -> bool {
     if by > ay { bx < ax } else { bx > ax }
 }
 
-/// Where an edge that straddles `q`'s height crosses it, against `q`:
+/// Where an edge that straddles `q`'s height crosses it, against `q`, as
 /// right of it, through it, or left of it. Its x-extent decides when it
-/// can; exact orientation otherwise.
+/// can, and exact orientation otherwise.
 fn across(a: Point, b: Point, q: Point) -> Ordering {
     let ([ax, ay], [bx, by], [qx, _]) = (a, b, q);
     if ax.min(bx) > qx {
@@ -232,8 +232,8 @@ fn across(a: Point, b: Point, q: Point) -> Ordering {
 }
 
 /// Where an edge with ends on either side of `q`'s x, or one end on it,
-/// meets that line, against `q`: above it, through it, or below it. Its
-/// y-extent decides when it can; exact orientation otherwise.
+/// meets that line, against `q`, as above it, through it, or below it. Its
+/// y-extent decides when it can, and exact orientation otherwise.
 fn height(a: Point, b: Point, q: Point) -> Ordering {
     let ([ax, ay], [bx, by], [_, qy]) = (a, b, q);
     if ay.min(by) > qy {

@@ -1,7 +1,7 @@
 //! The expanding search checked bit for bit against the nested loops.
 
 use super::*;
-use crate::geometry::distance::minimum;
+use crate::geometry::distance::{minimum, unit_of};
 
 /// The least measure over every pair, as the nested loops take it.
 fn nested(left: &[Point], right: &[Point]) -> f64 {
@@ -27,7 +27,7 @@ fn walk(seed: &mut u64, start: Point, steps: u32, unit: f64) -> Vec<Point> {
     chain
 }
 
-/// Verifies: [DESIGN] D85: the expanding search returns, to the bit, the
+/// Verifies: [DESIGN] D85. The expanding search returns, to the bit, the
 /// least measure the nested loops return, for walks apart and interleaved
 /// on integer, fractional, tiny and large scales.
 #[test]
@@ -41,4 +41,17 @@ fn searches_return_the_nested_minimum_to_the_bit() {
         let found = nearest(&left, &right).expect("a search");
         assert_eq!(found.to_bits(), nested(&left, &right).to_bits(), "round {round}");
     }
+}
+
+/// Verifies: [DESIGN] the unit in the last place a search widens by is
+/// the gap to the next number above the largest coordinate, for normal
+/// numbers of any exponent and for subnormal ones. Regression test. A
+/// coordinate below 2^-970 got the least subnormal, far below its unit.
+#[test]
+fn a_unit_in_the_last_place_is_the_gap_to_the_next_number() {
+    for largest in [1.0_f64, 3.5_f64, 1.0e300_f64, 1.0e-300_f64, 2.0e-308_f64, f64::MIN_POSITIVE, 5.0e-324_f64, 0.0_f64] {
+        let next = largest.next_up();
+        assert_eq!(unit_of(largest), Some(next - largest), "{largest:e}");
+    }
+    assert_eq!(unit_of(f64::INFINITY), None);
 }

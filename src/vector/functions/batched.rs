@@ -1,8 +1,8 @@
-//! \[EXTENSION\] VECTOR_DISTANCE of many rows at once (RULES.md D169): of
-//! rows that name one metric that measures many in one call, as a
-//! plug-in's does, and one query vector, the distances to every row's
-//! other vector in one call (`metric::distances`). Other rows are measured
-//! a row at a time, as `call` measures them.
+//! \[EXTENSION\] VECTOR_DISTANCE of many rows at once (RULES.md D169).
+//! Rows may name one metric that measures many in one call, as a
+//! plug-in's does, and share one query vector. Then the distances to every
+//! row's other vector are asked in one call (`metric::distances`). Other
+//! rows are measured a row at a time, as `call` measures them.
 
 use super::distance::Distance;
 use super::vector_at;
@@ -12,8 +12,9 @@ use crate::vector::metric::{self, Metrics, metric_named};
 use crate::vector::vector_of;
 
 /// The values of VECTOR_DISTANCE of `rows`, if they can be measured in one
-/// call: none if not, as of rows of a null, of several metrics, of a metric
-/// that measures one pair at a time, or of no vector the same in every row.
+/// call. It is none if not, as for rows with a null, rows of several
+/// metrics, a metric that measures one pair at a time, or rows with no
+/// vector the same in every row.
 ///
 /// # Errors
 ///

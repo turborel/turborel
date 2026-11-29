@@ -1,5 +1,5 @@
 //! \[DESIGN\] The pieces a 3D operation works on, in plane-based form
-//! ([`super::kernel`]): points, segments and convex polygons. A segment
+//! ([`super::kernel`]). They are points, segments and convex polygons. A segment
 //! lies on the line of two planes between two points. A convex polygon
 //! lies on its support plane inside the positive sides of its edge planes,
 //! vertex `i` being the meet of the support with edges `i - 1` and `i`.
@@ -19,7 +19,7 @@ pub enum Side<T> {
     Front(T),
     /// Wholly on the negative side, touching it at most.
     Back(T),
-    /// Across it: the positive part, then the negative part.
+    /// Across it, the positive part and then the negative part.
     Both(T, T),
     /// In it; for a polygon, whether it faces the same way.
     On(T, bool),
@@ -112,15 +112,15 @@ impl Piece for Seg {
     }
 }
 
-/// A convex polygon: inside the positive side of each edge plane, on its
-/// support, whose positive side it faces.
+/// A convex polygon. It lies inside the positive side of each edge plane,
+/// on its support, whose positive side it faces.
 #[derive(Clone, Debug)]
 pub struct Poly {
     /// The plane it lies on and faces along.
     pub support: Rc<Plane>,
     /// Its edges' planes, in order around it.
     pub edges: Vec<Rc<Plane>>,
-    /// Its vertices: vertex `i` begins edge `i`.
+    /// Its vertices, vertex `i` beginning edge `i`.
     pub vertices: Vec<Hom>,
 }
 
@@ -152,8 +152,8 @@ impl Poly {
         let mut vertices = self.vertices.clone();
         edges.reverse();
         vertices.reverse();
-        // Reversed, vertex i began edge i, so it now ends it: rotate so
-        // each vertex begins its edge again.
+        // Reversed, vertex i began edge i, so it now ends it. Rotating
+        // makes each vertex begin its edge again.
         vertices.rotate_right(1);
         Poly { support: Rc::new(self.support.flipped()), edges, vertices }
     }
@@ -191,7 +191,7 @@ impl Poly {
         Some(Poly { support: self.support.clone(), edges, vertices })
     }
 
-    /// The vertex already held between edges `before` and `after`.
+    /// The vertex already held between edges `first` and `second`.
     fn reuse(&self, first: &Rc<Plane>, second: &Rc<Plane>) -> Option<Hom> {
         let count = self.edges.len();
         (0..count).find_map(|at| {

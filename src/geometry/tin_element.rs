@@ -1,16 +1,20 @@
-//! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §17.1] The ST_TINElement type:
-//! a TIN element's type, identifier, tag and geometry, which ST_TIN is
-//! built from and ST_TINElements returns. Built in as a kind of type of
-//! its own (RULES.md D53), its value a version octet, an octet of the
-//! parts it has, then of those the identifier, the type and the tag each
-//! after its length, and the geometry's payload. The constructor
-//! function's value has none, the empty set [§17.1.1 Description 3]. It
-//! has no ordering, so no key [§17.1.1].
+//! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §17.1] The ST_TINElement type.
+//! A value holds a TIN element's type, identifier, tag and geometry.
+//! ST_TIN is built from them and ST_TINElements returns them.
+//!
+//! It is built in as a kind of type of its own (RULES.md D53). Its value
+//! is a version octet and an octet of flags for the parts it has. Then
+//! come the parts it has, in order. The identifier is four octets, the
+//! type and the tag each follow two octets of their length in UTF-8,
+//! little-endian, and the geometry's payload is last. A tag of 64
+//! characters may take 256 octets, so one octet would not hold it. The constructor function's value has no
+//! part and is the empty set [§17.1.1 Description 2]. The type has no
+//! ordering, so it is no key [§17.1.1].
 
 use std::cmp::Ordering;
 use std::sync::Arc;
 
-use super::model::{Body as ModelBody, Geom, Kind, TinElement};
+use super::model::{Body as ModelBody, Curve, Geom, Kind, TinElement};
 use super::representations::spatial;
 use crate::bytes::{Put, Reader};
 use crate::error::{Code, Result, SqlError, SqlState};
@@ -25,6 +29,8 @@ pub const ST_TINELEMENT: &str = "ST_TINELEMENT";
 const VERSION: u8 = 1;
 /// The octets of the identifier.
 const ID_BYTES: usize = 4;
+/// The octets of a text part's length.
+const LENGTH_BYTES: usize = 2;
 /// The longest element type [§17.1.1].
 pub const TYPE_LENGTH: usize = 30;
 /// The longest tag [§17.1.1].
@@ -37,7 +43,7 @@ pub struct TinElementType;
 /// The kind of ST_TINElement values.
 pub static TIN_ELEMENT_TYPE: TinElementType = TinElementType;
 
-/// It, as a type of it holds it.
+/// The type as an `ExtensionType` of it points at it.
 static TIN_ELEMENT_KIND: &dyn SqlType = &TIN_ELEMENT_TYPE;
 
 /// The kind of ST_TINELEMENT, as the type registry holds it.
@@ -56,8 +62,8 @@ fn payload(v: &Value) -> Option<&[u8]> {
     (e.kind.name() == ST_TINELEMENT).then_some(e.bytes.as_ref())
 }
 
-/// The geometry type an element type takes, and whether it takes z alone
-/// [§17.1.2 Description 2a, 2b].
+/// The geometry type an element type takes, and whether that geometry
+/// must have z [§17.1.2 Description 2a].
 fn takes(kind: ElementKind) -> (Kind, bool) {
     match kind {
         ElementKind::RandomPoints | ElementKind::GroupSpot => (Kind::MultiPoint, true),
@@ -85,7 +91,7 @@ pub fn element(element_type: &str, id: i32, tag: &str, g: &Geom) -> Result<Value
     Parts { element_type: Some(element_type.to_owned()), id: Some(id), tag: Some(tag.to_owned()), geometry: Some(g.clone()) }.to_value()
 }
 
-/// [§17.1.1 Description 3] The value the constructor function returns,
+/// [§17.1.1 Description 2] The value the constructor function returns,
 /// the empty set.
 pub fn empty() -> Value {
     Value::Extension(ExtensionValue { kind: &TIN_ELEMENT_TYPE, bytes: Arc::from(vec![VERSION, 0]) })
@@ -105,11 +111,23 @@ fn check(kind: ElementKind, g: &Geom) -> Result<()> {
         let msg = format!("a {} element is of an {}{}", kind.name(), wanted.sql_name(), if z { " with z" } else { "" });
         return Err(spatial(SqlState::SPATIAL_INVALID_GEOMETRY, "§17.1.2 Description 2a", &msg));
     }
+    if kind == ElementKind::ControlContour && !level(g) {
+        return Err(spatial(SqlState::SPATIAL_INVALID_GEOMETRY, "§17.1.2 Description 2a vi", "a control contour has one z at every point"));
+    }
     Ok(())
 }
 
-/// An element's parts, as its payload holds them; none of each it has
-/// not been given.
+/// [§17.1.2 Description 2a vi] Whether every point of the linestring `g`
+/// has the same z. Stored coordinates are canonical, so the bits compare.
+fn level(g: &Geom) -> bool {
+    let (ModelBody::Curve(Curve::LineString(coords)), Some(at)) = (&g.body, g.dims.z_at()) else { return true };
+    let mut zs = coords.chunks(g.dims.stride()).filter_map(|p| p.get(at));
+    let Some(first) = zs.next() else { return true };
+    zs.all(|z| z.total_cmp(first).is_eq())
+}
+
+/// An element's parts, as its payload holds them. A part not given is
+/// none.
 #[derive(Debug, Clone, Default)]
 pub struct Parts {
     /// Its type's name.
@@ -138,7 +156,8 @@ impl Parts {
             if flags & flag == 0 {
                 return Some(None);
             }
-            let (&n, after) = rest.split_first()?;
+            let (n, after) = rest.split_at_checked(LENGTH_BYTES)?;
+            let n = u16::from_le_bytes(n.try_into().ok()?);
             let (s, after) = after.split_at_checked(usize::from(n))?;
             rest = after;
             String::from_utf8(s.to_vec()).ok().map(Some)
@@ -160,12 +179,12 @@ impl Parts {
     }
 
     /// [§17.1.7] Whether it is the empty set the constructor function
-    /// returns: it has none of its parts.
+    /// returns, which has none of its parts.
     pub fn is_empty(&self) -> bool {
         self.element_type.is_none() && self.id.is_none() && self.tag.is_none() && self.geometry.is_none()
     }
 
-    /// The element of the parts, checked: its type is one of §17.1.1
+    /// The element of the parts, checked. Its type must be one of §17.1.1
     /// Description 4, its tag no longer than 64 characters, and its
     /// geometry of the type its type takes.
     ///
@@ -195,7 +214,9 @@ impl Parts {
         }
         let name = kind.map(ElementKind::name);
         for part in [name, self.tag.as_deref()].into_iter().flatten() {
-            bytes.push(u8::try_from(part.len()).map_err(|_| spatial(SqlState::SPATIAL_INVALID_ARGUMENT, "§17.1.2", "a name too long"))?);
+            let length =
+                u16::try_from(part.len()).map_err(|_| spatial(SqlState::SPATIAL_INVALID_ARGUMENT, "§17.1.2", "a name too long"))?;
+            bytes.extend_from_slice(&length.to_le_bytes());
             bytes.extend_from_slice(part.as_bytes());
         }
         if let Some(g) = &self.geometry {
@@ -212,6 +233,10 @@ impl Parts {
 
     /// The element as the well-known text of a TIN writes it, of an
     /// element with a type and a geometry.
+    ///
+    /// The writer refuses only a TIN element of an unknown type. An
+    /// element's geometry is a multipoint, linestring or polygon, so its
+    /// text is always written, and the empty fallback is never taken.
     fn text(&self) -> String {
         let keyword = self.element_type.as_deref().and_then(ElementKind::from_name).map_or("", ElementKind::keyword);
         let geometry = self.geometry.as_ref().map(|g| wkt::write_geom(g).unwrap_or_default()).unwrap_or_default();

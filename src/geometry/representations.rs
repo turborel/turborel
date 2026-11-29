@@ -1,8 +1,8 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.56 to §5.1.64 and each
 //! type's FromText, FromWKB and FromGML functions] The routines of the
-//! three representations for every instantiable type: the well-known text
-//! (`crate::spatial::formats::wkt`), the well-known binary (the model's)
-//! and GML (`crate::spatial::formats::gml`). A typed constructor returns
+//! three representations for every instantiable type. They are the
+//! well-known text (`crate::spatial::formats::wkt`), the well-known binary
+//! (the model's) and GML (`crate::spatial::formats::gml`). A typed constructor returns
 //! TREAT of ST_GeomFrom... AS its type, raising the representation's
 //! exception for a value of another type. GML's srsName is resolved
 //! against the reference systems the statement reads when it is bound,
@@ -20,9 +20,9 @@ use crate::value::{CharUnits, DataType, Spelled, Value};
 /// The arguments of a constructor given an SRID.
 const WITH_SRID: usize = 2;
 
-/// ST_MaxGeometryAsGML [§5.1.60 DR 1, §5.1.61 DR 1]: the characters of
-/// the GML representation ST_AsGML returns and the GML constructors take,
-/// the codecs' limit, as ST_MaxGeometryAsText's.
+/// ST_MaxGeometryAsGML [§5.1.60 DR 1, §5.1.61 DR 1], the most characters
+/// of the GML representation ST_AsGML returns and the GML constructors
+/// take. It is the codecs' limit, as ST_MaxGeometryAsText is.
 pub const MAX_GEOMETRY_AS_GML: u64 = MAX_REPRESENTATION;
 /// CHARACTER LARGE OBJECT(ST_MaxGeometryAsGML).
 const GML: DataType = DataType::Lob { kind: LobKind::Character, length: MAX_GEOMETRY_AS_GML, units: CharUnits::Characters };
@@ -42,7 +42,7 @@ pub enum Format {
     Gml,
 }
 
-/// A constructor of a value from a representation: its name, its
+/// A constructor of a value from a representation, with its name, its
 /// representation and the type it returns.
 #[derive(Clone, Copy, Debug)]
 pub struct FromRepresentation {
@@ -60,14 +60,14 @@ const fn of(name: &'static str, format: Format, target: Kind) -> FromRepresentat
     FromRepresentation { name, format, target, with_srid: true }
 }
 
-/// [§5.1.56, §5.1.58, §5.1.60] The ToSQL methods' function forms, of one
-/// argument and SRID 0 (GML: its srsName's).
+/// [§5.1.56, §5.1.58, §5.1.60] The ToSQL methods' function forms. They
+/// take one argument and give SRID 0, or for GML the SRID of its srsName.
 const fn to_sql(name: &'static str, format: Format) -> FromRepresentation {
     FromRepresentation { name, format, target: Kind::Geometry, with_srid: false }
 }
 
-/// Every constructor of a representation, ST_GeomFromWKB apart, which
-/// the functions of D85 hold.
+/// Every constructor of a representation but ST_GeomFromText and
+/// ST_GeomFromWKB, which the functions of RULES.md D85 hold (`functions.rs`).
 pub const CONSTRUCTORS: [FromRepresentation; 69] = [
     to_sql("ST_WKTTOSQL", Format::Text),
     to_sql("ST_WKBTOSQL", Format::Binary),
@@ -140,7 +140,7 @@ pub const CONSTRUCTORS: [FromRepresentation; 69] = [
     of("ST_MSURFACEFROMWKB", Format::Binary, Kind::MultiSurface),
 ];
 
-/// The rest: ST_MultiSurface's GML and ST_MultiPolygon's three.
+/// The other constructors, ST_MultiSurface's GML and ST_MultiPolygon's three.
 pub const MORE_CONSTRUCTORS: [FromRepresentation; 4] = [
     of("ST_MSURFACEFROMGML", Format::Gml, Kind::MultiSurface),
     of("ST_MPOLYFROMTEXT", Format::Text, Kind::MultiPolygon),
@@ -157,8 +157,9 @@ fn signature(name: &str) -> SqlError {
     SqlError::new(Code::SyntaxRule, format!("[ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1] invalid arguments to {name}"))
 }
 
-/// The reference systems' query a GML routine is given last: each
-/// system's identifier, organization, its identifier there and text.
+/// The query of the reference systems whose result a GML routine is given
+/// last. A row is a system's identifier, its organization, its identifier
+/// there and its text.
 pub(crate) fn systems_query() -> AppendedQuery {
     AppendedQuery {
         query:
@@ -252,14 +253,20 @@ fn utf8(bytes: &[u8]) -> Result<&str> {
 
 impl FromRepresentation {
     /// The value of representation `v`, its SRID `srid` if given.
+    ///
+    /// GML is bounded in characters, so its octets are read only by
+    /// `gml_content`. A text or binary representation is read once.
     fn read(self, v: &Value, srid: Option<i32>, systems: &Systems) -> Result<Geom> {
-        let bytes = content(v)?;
         let (g, state, clause) = match self.format {
-            Format::Text => (wkt::read_geom(utf8(&bytes)?, srid.unwrap_or(0_i32))?, SqlState::SPATIAL_INVALID_WKT, "§5.1.62"),
-            Format::Binary => (model::read_wkb(&bytes, srid.unwrap_or(0_i32))?, SqlState::SPATIAL_INVALID_WKB, "§5.1.63"),
+            Format::Text => (wkt::read_geom(utf8(&content(v)?)?, srid.unwrap_or(0_i32))?, SqlState::SPATIAL_INVALID_WKT, "§5.1.62"),
+            Format::Binary => (model::read_wkb(&content(v)?, srid.unwrap_or(0_i32))?, SqlState::SPATIAL_INVALID_WKB, "§5.1.63"),
             Format::Gml => {
                 let g = gml::read_geom(&gml_content(v)?, systems)?;
-                (srid.map_or(g.clone(), |s| g.with_srid(s)), SqlState::SPATIAL_INVALID_GML, "§5.1.64")
+                let g = match srid {
+                    Some(s) => g.with_srid(s),
+                    None => g,
+                };
+                (g, SqlState::SPATIAL_INVALID_GML, "§5.1.64")
             }
         };
         if !g.kind().is_subtype_of(self.target) {

@@ -1,10 +1,10 @@
 //! Planar measures, ST_Area [ISO/IEC 13249-3:2016 (DIS, SC32 N2593)
 //! §8.1.2, §10.5.3], ST_Length [§7.1.2, §10.3.5], ST_Perimeter [§8.1.4,
 //! §10.5.5], ST_Centroid [§8.1.6, §10.5.7] and ST_PointOnSurface [§8.1.8,
-//! §10.5.9]. Area, length and centroid are implementation-defined; here
-//! they are the Euclidean ones in coordinate units, summed with
-//! compensation. Lengths avoid the platform's `hypot`, so results are the
-//! same everywhere.
+//! §10.5.9]. Area and length are implementation-defined. Here they are
+//! the Euclidean ones in coordinate units, summed with compensation. The
+//! centroid is the mathematical one. Lengths avoid the platform's
+//! `hypot`, so results are the same everywhere.
 
 use std::cmp::Ordering;
 
@@ -110,8 +110,8 @@ fn surface_centroid(polygons: &[Vec<Vec<Point>>]) -> Option<Point> {
 /// A point of the geometry, inside a surface where there is one. On a
 /// horizontal line between two vertex heights it is the middle of the
 /// widest stretch inside, checked exactly. If no such middle is inside,
-/// it is a vertex, which lies on the closed set. The null value for an empty
-/// geometry.
+/// it is a vertex, which lies on the closed set. It is the null value for
+/// an empty geometry.
 pub fn point_on_surface(geometry: &Geometry) -> Option<Point> {
     let parts = geometry.parts();
     let mut polygons: Vec<&Vec<Vec<Point>>> = parts.polygons.iter().collect();

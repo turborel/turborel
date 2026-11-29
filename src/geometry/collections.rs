@@ -1,5 +1,5 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §10.1.3 to §10.1.5] The
-//! observers and the mutator of a collection's elements: ST_NumGeometries,
+//! observers and the mutator of a collection's elements. They are ST_NumGeometries,
 //! ST_GeometryN and the two ST_Geometries methods, which ST_MultiPoint,
 //! ST_MultiCurve, ST_MultiLineString, ST_MultiSurface and ST_MultiPolygon
 //! override [§10.2.3, §10.3.8, §10.4.3, §10.5.11, §10.6.3]. Each is
@@ -13,21 +13,23 @@ use crate::functions::ScalarFunction;
 use crate::value::types::MAX_ARRAY_CARDINALITY;
 use crate::value::{DataType, Decimal, Spelled, Value};
 
-/// ST_MaxGeometryArrayElements: an array's most elements.
+/// ST_MaxGeometryArrayElements, the most elements an array holds [§10.1.3 Definitional Rule 1].
 pub const MAX_GEOMETRY_ARRAY_ELEMENTS: u32 = MAX_ARRAY_CARDINALITY;
 const INTEGER: DataType = DataType::Exact { precision: 10, scale: 0, spelled: Spelled::Integer };
 
-/// A routine of a collection's elements. `of` is the collection type
-/// whose method it is: ST_GeomCollection's, or a subtype's overriding
-/// ST_Geometries, whose array is of that subtype's element type.
+/// A routine of a collection's elements. The kind of `Geometries` is the
+/// collection type whose method it is. That is ST_GeomCollection, or a
+/// subtype overriding ST_Geometries, whose array is of that subtype's
+/// element type.
 #[derive(Clone, Copy, Debug)]
 pub enum CollectionFunction {
-    /// [§10.1.4] ST_NumGeometries(): the count of elements.
+    /// [§10.1.4] ST_NumGeometries(), the count of elements.
     NumGeometries,
-    /// [§10.1.5] ST_GeometryN(INTEGER): the element at a position.
+    /// [§10.1.5] ST_GeometryN(INTEGER), the element at a position.
     GeometryN,
-    /// [§10.1.3] ST_Geometries() and ST_Geometries(ST_Geometry ARRAY):
-    /// the elements as an array, or the collection of an array's.
+    /// [§10.1.3] ST_Geometries() and ST_Geometries(ST_Geometry ARRAY). The
+    /// first gives the elements as an array, the second the collection of
+    /// an array's elements.
     Geometries(Kind),
 }
 
@@ -144,8 +146,8 @@ impl CollectionFunction {
         DataType::array(data_type_of(element_kind(of)), MAX_GEOMETRY_ARRAY_ELEMENTS)
     }
 
-    /// [§10.1.3 to §10.1.5] Of the collection `g` and the rest of the
-    /// arguments, `rest`: the value, and the warning raised, if one.
+    /// [§10.1.3 to §10.1.5] The value of the routine of the collection `g`
+    /// and the other arguments `rest`, and the warning raised, if one.
     fn of(self, g: &Geom, rest: &[Value]) -> Result<(Value, Option<SqlState>)> {
         let Some(bodies) = elements(g) else {
             return Err(spatial(
@@ -153,7 +155,7 @@ impl CollectionFunction {
                 &format!("{} of an {}, no collection", self.name(), g.kind().sql_name()),
             ));
         };
-        // [§10.1.3 D2a, §10.1.4 D2a, §10.1.5 D2a] of the empty set, null.
+        // [§10.1.3 D2a, §10.1.4 D2a, §10.1.5 D2a] The empty set gives null.
         let empty = bodies.is_empty();
         match (self, rest) {
             (Self::NumGeometries, []) => Ok((
@@ -171,8 +173,8 @@ impl CollectionFunction {
     }
 }
 
-/// [§10.1.5 D2] The element of `g` at `position`, of one; null and the
-/// warning 01F01 at one out of its range.
+/// [§10.1.5 D2] The element of `g` at `position`, counted from one. A
+/// position out of range gives null and the warning 01F01.
 fn nth(g: &Geom, bodies: Vec<Body>, position: &Value) -> (Value, Option<SqlState>) {
     if bodies.is_empty() {
         return (Value::Null, None);
@@ -185,21 +187,9 @@ fn nth(g: &Geom, bodies: Vec<Body>, position: &Value) -> (Value, Option<SqlState
     }
 }
 
-/// [§18.1.1] ST_CheckNulls: that `array` is not null and holds no null.
-///
-/// # Errors
-///
-/// SQLSTATE 2FF03 if it is null or holds one.
-fn check_nulls(array: &Value) -> Result<()> {
-    let held = if let Value::Array(items) = array { items.iter().any(Value::is_null) } else { false };
-    if array.is_null() || held {
-        return Err(spatial(SqlState::SPATIAL_NULL_ARGUMENT, "the array is null or holds the null value"));
-    }
-    Ok(())
-}
-
-/// [§10.1.3 D4] `g` of the elements of `array`: of its type, SRID and,
-/// of an empty array, coordinate dimension; the elements', else.
+/// [§10.1.3 D4] `g` made of the elements of `array`. It keeps `g`'s type
+/// and SRID. Its coordinate dimension is the elements', or `g`'s for an
+/// empty array.
 ///
 /// # Errors
 ///
@@ -244,7 +234,9 @@ impl ScalarFunction for CollectionFunction {
 
     fn argument_type(&self, position: usize, known: &[Option<DataType>]) -> Option<DataType> {
         match (self, position) {
-            (_, 0) => known.first().cloned().flatten().filter(|t| super::of_data_type(t).is_some()).or_else(|| Some(data_type())),
+            (Self::NumGeometries | Self::GeometryN | Self::Geometries(_), 0) => {
+                known.first().cloned().flatten().filter(|t| super::of_data_type(t).is_some()).or_else(|| Some(data_type()))
+            }
             (Self::GeometryN, 1) => Some(INTEGER),
             (Self::Geometries(_), 1) => Some(Self::array_of(Kind::GeomCollection)),
             (Self::NumGeometries | Self::GeometryN | Self::Geometries(_), _) => None,
@@ -261,9 +253,9 @@ impl ScalarFunction for CollectionFunction {
 
     fn call_warned(&self, args: &[Value], _temp: Option<&dyn crate::value::lob::TempLobs>) -> Result<(Value, Option<SqlState>)> {
         let [first, rest @ ..] = args else { return Err(signature(self.name())) };
-        // [§10.1.3 D4a] the mutator's array is checked though SELF is null.
+        // [§10.1.3 D4a] The mutator's array is checked even if SELF is null.
         if let (Self::Geometries(_), [array]) = (self, rest) {
-            check_nulls(array)?;
+            crate::geometry::support::checked_nulls(array)?;
         }
         if args.iter().any(Value::is_null) {
             return Ok((Value::Null, None));

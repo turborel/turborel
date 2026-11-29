@@ -26,7 +26,7 @@ fn networks_of_each_collection() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.3.4 Description
-/// 2f, §12.3.15 Description 2f v] an empty curve does not start at its
+/// 2f, §12.3.12 Description 2f v] an empty curve does not start at its
 /// node (2FF57); links of curves of different coordinate dimensions do
 /// not heal (2FF25).
 #[test]

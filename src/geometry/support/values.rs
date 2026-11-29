@@ -1,5 +1,5 @@
-//! The stored form of each type's values: the bytes of an extension value
-//! (`Value::Extension`), read back by the same type. An attribute the
+//! The stored form of each type's values. It is the bytes of an extension
+//! value (`Value::Extension`), read back by the same type. An attribute the
 //! standard lets be the null value is written with a byte saying whether
 //! it is present, so a value made by the constructor function, every
 //! attribute null, is the empty set its clause describes [§17.1.1
@@ -21,7 +21,7 @@ use crate::spatial::srs::direction::Direction;
 use crate::spatial::srs::system::SpatialRefSys;
 use crate::value::Value;
 
-/// SQLCODE -301: `v` is not a value of `s`.
+/// SQLCODE -301, for a value that is not of `s`.
 pub(super) fn not_of(s: Support) -> SqlError {
     SqlError::new(Code::Data, format!("[{} {}] expected a value of {}", s.standard(), s.clause(), s.sql_name()))
 }
@@ -117,7 +117,7 @@ pub(super) fn direction_of(v: &Value) -> Result<Direction> {
 
 /// The radians of an angle's or a direction's bytes, which order their
 /// values (`types.rs`).
-pub(crate) fn direction_radians(bytes: &[u8]) -> Option<f64> {
+pub(super) fn direction_radians(bytes: &[u8]) -> Option<f64> {
     Some(f64::from_bits(u64::from_le_bytes(bytes.try_into().ok()?)))
 }
 
@@ -181,7 +181,7 @@ impl Vector {
         read_all(bytes_of(v, Support::Vector)?, Support::Vector, Vector::read)
     }
 
-    /// [§17.2.9] Whether it is the empty set: it has no x and no y.
+    /// [§17.2.9] Whether it is the empty set, with no x and no y.
     pub fn is_empty(&self) -> bool {
         self.x.is_none() && self.y.is_none()
     }
@@ -220,7 +220,7 @@ impl Knot {
     }
 }
 
-/// [§17.4] An ST_NURBSPoint value: its weighted point's payload and its
+/// [§17.4] An ST_NURBSPoint value, as its weighted point's payload and its
 /// weight.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub(super) struct NurbsPoint {
@@ -243,7 +243,7 @@ impl NurbsPoint {
     }
 }
 
-/// [§17.3] An ST_AffinePlacement value: its location's payload and its
+/// [§17.3] An ST_AffinePlacement value, as its location's payload and its
 /// reference directions.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub(super) struct Placement {
@@ -292,8 +292,8 @@ pub(super) fn check(s: Support, bytes: &[u8]) -> Result<()> {
 }
 
 /// [§14.1.7, §17.2.20] ST_OrderingEquals of two values of a type ordered
-/// EQUALS ONLY: 0 if ST_Equals holds of them, else 1; none if they are
-/// not two values of one such type.
+/// EQUALS ONLY. It is 0 if ST_Equals holds of them, else 1. It is none if
+/// they are not two values of one such type.
 pub(crate) fn ordering_equals(a: &Value, b: &Value) -> Option<Result<bool>> {
     let ((s, _), (t, _)) = (of_value(a)?, of_value(b)?);
     if s != t {

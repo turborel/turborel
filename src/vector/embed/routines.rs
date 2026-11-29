@@ -1,26 +1,30 @@
 //! \[EXTENSION\] The routines of §12.2 and §12.3, as scalar functions.
 //!
 //! * `EMBED(model, text [, 'query' | 'document'])`, and VECTOR_EMBEDDING
-//!   of the same arguments: the vector of `text` by the model named, the
-//!   model's prefix for the purpose put first. Its type is VECTOR, of any
-//!   shape, as the model is a value when a statement is bound; R12.1's
-//!   VECTOR(DIMENSIONS, FORMAT) needs the binder to read a model named by
-//!   a literal. A model that fails does as its `on_error` says (R12.4).
+//!   of the same arguments, give the vector of `text` by the model named.
+//!   The model's prefix for the purpose is put first. Its type is VECTOR
+//!   of any shape, because the model is a value when a statement is
+//!   bound. R12.1's VECTOR(DIMENSIONS, FORMAT) needs the binder to read a
+//!   model named by a literal. A model that fails does as its `on_error`
+//!   says (R12.4).
 //! * `CHUNK_TEXT(text [, spec])`, and VECTOR_CHUNKS and AI_GENERATE_CHUNKS
-//!   of the same arguments: the chunks of `text` (`vector/chunk.rs`), an
-//!   ARRAY of ROW(CHUNK_ID, CHUNK_OFFSET, CHUNK_LENGTH, CHUNK_TEXT), which
-//!   UNNEST makes the table §12.3 names. The specification is one string,
-//!   `'BY WORDS MAX 256 OVERLAP 32'`, or the parts in place, `CHUNK_TEXT(
-//!   text, unit, max [, overlap [, split_on [, normalize]]])`, a unit
-//!   `'TOKENS model'` naming its model. A constant specification is read
-//!   once, its SPLIT_ON compiled once (`specialize`).
+//!   of the same arguments, give the chunks of `text` (`vector/chunk.rs`).
+//!   They are an ARRAY of ROW(CHUNK_ID, CHUNK_OFFSET, CHUNK_LENGTH,
+//!   CHUNK_TEXT), which UNNEST makes the table §12.3 names. The
+//!   specification is one string, `'BY WORDS MAX 256 OVERLAP 32'`, or the
+//!   parts in place, `CHUNK_TEXT(text, unit, max [, overlap [, split_on
+//!   [, normalize]]])`. A unit `'TOKENS model'` names its model. A
+//!   constant specification is read once, and its SPLIT_ON compiled once
+//!   (`specialize`).
+//! * `EMBED_VERSION(model [, text])` gives the name and version of the
+//!   model named (R12.5).
 //!
 //! A null argument gives null. A text is a character string or a
 //! character large object of at most `MOST_TEXT_BYTES`.
 
 use std::sync::Arc;
 
-use super::{Embedder, Embedders, OnError, Purpose, any_vector};
+use super::{Embedder, Embedders, ModelShape, OnError, Purpose, any_vector};
 use crate::error::{Code, Result, SqlError};
 use crate::functions::{ScalarFunction, ScalarRef};
 use crate::memory::{MemoryBudget, Reservation};
@@ -48,8 +52,9 @@ const PREPARED_BYTES: usize = 4096;
 /// \[DESIGN\] The bytes a pattern's character is counted at, compiled.
 const PATTERN_BYTES: usize = 64;
 
-/// The routines of the models `models`: EMBED and CHUNK_TEXT by each of
-/// their names, for `Database::register_scalar_function`.
+/// The routines of the models `models`, for
+/// `Database::register_scalar_function`. They are EMBED and CHUNK_TEXT by
+/// each of their names, and EMBED_VERSION.
 pub fn routines(models: &Arc<Embedders>) -> Vec<Box<dyn ScalarFunction>> {
     let mut out: Vec<Box<dyn ScalarFunction>> = Vec::new();
     for name in EMBED_NAMES {
@@ -62,9 +67,9 @@ pub fn routines(models: &Arc<Embedders>) -> Vec<Box<dyn ScalarFunction>> {
     out
 }
 
-/// \[EXTENSION\] EMBED_VERSION of a model named by a value: the name and
-/// version of the plug-in it names (R12.5). Of a model of the catalog, the
-/// binder binds `BoundVersion` (`model.rs`).
+/// \[EXTENSION\] EMBED_VERSION of a model named by a value. It gives the
+/// name and version of the plug-in it names (R12.5). For a model of the
+/// catalog the binder binds `BoundVersion` (`model.rs`).
 struct VersionFunction {
     models: Arc<Embedders>,
 }
@@ -94,23 +99,77 @@ pub(super) fn data(detail: &str) -> SqlError {
     SqlError::new(Code::Data, format!("[EXTENSION] {detail}"))
 }
 
+/// The purpose `word` names, in any case.
+///
+/// # Errors
+///
+/// SQLCODE -301 if it names none.
+pub(super) fn purpose_named(word: &str) -> Result<Purpose> {
+    let wanted = word.trim().to_ascii_uppercase();
+    let (_, purpose) = PURPOSES.iter().find(|(w, _)| *w == wanted).ok_or_else(|| data("takes 'query' or 'document' as a purpose"))?;
+    Ok(*purpose)
+}
+
+/// The vectors `model` gives `texts`, asked again as often as `on_error`
+/// retries.
+///
+/// # Errors
+///
+/// The model's last failure.
+pub(super) fn asked(model: &dyn Embedder, on_error: OnError, texts: &[&str]) -> Result<Vec<crate::vector::Vector>> {
+    let tries = match on_error {
+        OnError::Retry(more) => more.saturating_add(1),
+        OnError::Fail | OnError::Null => 1,
+    };
+    let mut last = data("a model was never asked");
+    for _ in 0..tries {
+        match model.embed(texts) {
+            Ok(found) => return Ok(found),
+            Err(error) => last = error,
+        }
+    }
+    Err(last)
+}
+
+/// The values of `found`, if it is a vector of `shape` for each of `count`
+/// texts. `name` is the model's, for a message.
+///
+/// # Errors
+///
+/// SQLCODE -301 if it is not.
+pub(super) fn values_of(
+    name: &dyn std::fmt::Display,
+    shape: ModelShape,
+    count: usize,
+    found: &[crate::vector::Vector],
+) -> Result<Vec<Value>> {
+    if found.len() != count {
+        return Err(data(&format!("the model {name} gave {} vectors for {count} texts", found.len())));
+    }
+    found
+        .iter()
+        .map(|v| if shape.fits(v) { v.value() } else { Err(data(&format!("the model {name} gave a vector not of its shape"))) })
+        .collect()
+}
+
 pub(super) fn arguments(name: &str, what: &str) -> SqlError {
     SqlError::new(Code::SyntaxRule, format!("[EXTENSION] {name} takes {what}"))
 }
 
-/// The text of a character value; none for null.
+/// The text of a character value, or none for null.
 ///
 /// # Errors
 ///
 /// SQLCODE -301 for a value not a character string, or a large object
-/// past `MOST_TEXT_BYTES`; SQLCODE -910 if one cannot be read.
+/// past `MOST_TEXT_BYTES`. SQLCODE -910 if one cannot be read or is not
+/// UTF-8.
 pub fn text_of(v: &Value) -> Result<Option<String>> {
     match v {
         Value::Null => Ok(None),
         Value::Char(s) => Ok(Some(s.to_string())),
         Value::Lob(lob) => {
             let bytes = lob.bounded(MOST_TEXT_BYTES)?.ok_or_else(|| data("reads a text of at most 16 MiB"))?;
-            String::from_utf8(bytes).map(Some).map_err(|_| SqlError::new(Code::Api, "[EXTENSION] a text is not UTF-8"))
+            String::from_utf8(bytes).map(Some).map_err(|_| crate::value::lob::broken("a character large object's octets are not UTF-8"))
         }
         Value::Exact(_)
         | Value::Approx(_)
@@ -149,28 +208,13 @@ impl EmbedFunction {
 
     /// The vector of `text` by `model`, as its `on_error` says.
     fn embedded(model: &dyn Embedder, text: &str) -> Result<Value> {
-        let tries = match model.on_error() {
-            OnError::Retry(more) => more.saturating_add(1),
-            OnError::Fail | OnError::Null => 1,
-        };
-        let mut last = data("a model was never asked");
-        for _ in 0..tries {
-            match model.embed(&[text]) {
-                Ok(found) => return Self::checked(model, &found),
-                Err(error) => last = error,
-            }
+        match asked(model, model.on_error(), &[text]) {
+            Ok(found) => Ok(values_of(&model.name(), model.shape(), 1, &found)?.into_iter().next().unwrap_or(Value::Null)),
+            Err(last) => match model.on_error() {
+                OnError::Null => Ok(Value::Null),
+                OnError::Fail | OnError::Retry(_) => Err(last),
+            },
         }
-        match model.on_error() {
-            OnError::Null => Ok(Value::Null),
-            OnError::Fail | OnError::Retry(_) => Err(last),
-        }
-    }
-
-    /// The one vector `found` holds, if it has the model's shape.
-    fn checked(model: &dyn Embedder, found: &[crate::vector::Vector]) -> Result<Value> {
-        let shape = model.shape();
-        let [v] = found else { return Err(data(&format!("the model {} gave not one vector a text", model.name()))) };
-        if shape.fits(v) { v.value() } else { Err(data(&format!("the model {} gave a vector not of its shape", model.name()))) }
     }
 }
 
@@ -189,12 +233,7 @@ impl ScalarFunction for EmbedFunction {
         let (Some(Some(name)), Some(Some(text))) = (texts.first(), texts.get(1)) else { return Ok(Value::Null) };
         let model = self.model(name)?;
         let prefix = match texts.get(2) {
-            Some(Some(word)) => {
-                let wanted = word.trim().to_ascii_uppercase();
-                let (_, purpose) =
-                    PURPOSES.iter().find(|(w, _)| *w == wanted).ok_or_else(|| data("takes 'query' or 'document' as a purpose"))?;
-                model.prefix(*purpose).to_owned()
-            }
+            Some(Some(word)) => model.prefix(purpose_named(word)?).to_owned(),
             Some(None) => return Ok(Value::Null),
             None => String::new(),
         };
@@ -224,7 +263,7 @@ fn chunks_type() -> DataType {
     DataType::array(DataType::row(fields), MAX_ARRAY_CARDINALITY)
 }
 
-/// The count `v` gives; none for null.
+/// The count `v` gives, or none for null.
 fn count_of(v: &Value) -> Result<Option<usize>> {
     let Value::Exact(Decimal { units, scale: 0 }) = v else {
         return if v.is_null() { Ok(None) } else { Err(data("takes a whole number where a count goes")) };
@@ -232,8 +271,8 @@ fn count_of(v: &Value) -> Result<Option<usize>> {
     usize::try_from(*units).map(Some).map_err(|_| data("takes a count of 0 or more"))
 }
 
-/// The specification CHUNK_TEXT's arguments after the text give; none if
-/// one is null. Each part in place is written out and read as a string.
+/// The specification CHUNK_TEXT's arguments after the text give, or none
+/// if one is null. Each part in place is written out and read as a string.
 fn spec_of(args: &[Option<&Value>]) -> Result<Option<Spec>> {
     let written = match args {
         [] => return Ok(Some(Spec::default())),

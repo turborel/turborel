@@ -63,11 +63,14 @@ fn side(g: &Geodesic, c: [f64; 2], d: [f64; 2], x: [f64; 2]) -> f64 {
     (toward - along).to_radians().sin()
 }
 
-/// Whether segments `first` and `second` cross or touch.
+/// Whether segments `first` and `second` cross, each strictly between
+/// the other's ends. Segments that only touch, or lie on one geodesic,
+/// have a side of zero. Their distance is an endpoint's, which is zero
+/// where they meet.
 fn cross(g: &Geodesic, first: [[f64; 2]; 2], second: [[f64; 2]; 2]) -> bool {
     let ([start, end], [other_start, other_end]) = (first, second);
-    let straddle_second = side(g, other_start, other_end, start) * side(g, other_start, other_end, end) <= 0.0_f64;
-    let straddle_first = side(g, start, end, other_start) * side(g, start, end, other_end) <= 0.0_f64;
+    let straddle_second = side(g, other_start, other_end, start) * side(g, other_start, other_end, end) < 0.0_f64;
+    let straddle_first = side(g, start, end, other_start) * side(g, start, end, other_end) < 0.0_f64;
     straddle_second && straddle_first
 }
 

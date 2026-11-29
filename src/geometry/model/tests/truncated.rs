@@ -1,11 +1,11 @@
 //! Robustness tests of the stored form and the well-known binary
-//! representation: every value of every kind cut short anywhere is
+//! representation. Every value of every kind cut short anywhere is
 //! refused, or, in well-known binary, read as a value whose optional part
-//! was left out; damaged stored bytes are refused, never a panic.
+//! was left out. Damaged stored bytes are refused, never a panic.
 
 use super::*;
 
-/// Verifies: [DESIGN] RULES.md D85, R-ERR-2: the stored form of every
+/// Verifies: [DESIGN] RULES.md D85, R-ERR-2. The stored form of every
 /// kind in every coordinate dimension, cut at any byte or followed by
 /// one, is refused, never read as another value.
 #[test]
@@ -42,7 +42,7 @@ fn every_wkb_prefix_is_refused_or_shorter() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D85, R-ERR-2: stored bytes of every kind
+/// Verifies: [DESIGN] RULES.md D85, R-ERR-2. Stored bytes of every kind
 /// with any one byte set to 0xFF are refused or read as some value that
 /// stores back as those bytes; none panics.
 #[test]

@@ -68,6 +68,8 @@ fn representation_forms_read_their_type() {
 /// §7.4.2, §7.5.2, §7.10.2] The curves of points: an arc's points, of a
 /// center, radius and angles or of bulges and their normals; a circle's
 /// three or of a center, radius and normal; checked as ST_Points checks.
+/// A center with z is refused [§7.3.1 Description 14]. Regression test:
+/// the center's z was kept.
 #[test]
 fn curve_constructors_of_points() {
     let (_db, a) = session();
@@ -78,6 +80,8 @@ fn curve_constructors_of_points() {
     assert_eq!(one(&a, &format!("{bulged}.ST_NUMPOINTS()")), "3");
     let centered = "NEW ST_CIRCULARSTRING(ST_POINT(0, 0), 1E0, NEW ST_ANGLE(0E0), NEW ST_ANGLE(1.5707963267948966E0))";
     assert_eq!(one(&a, &format!("ST_ASTEXT({centered}.ST_STARTPOINT()), {centered}.ST_NUMPOINTS()")), "POINT (1 0),3");
+    let raised = "NEW ST_CIRCULARSTRING(NEW ST_POINT('POINT Z (0 0 1)'), 1E0, NEW ST_ANGLE(0E0), NEW ST_ANGLE(1E0))";
+    assert_eq!(state(&a, &format!("VALUES {raised}")), "2FF02");
     assert_eq!(one(&a, "ST_ASTEXT(NEW ST_CIRCLE(ARRAY[ST_POINT(1, 0), ST_POINT(0, 1), ST_POINT(-1, 0)]))"), "CIRCLE (1 0, 0 1, -1 0)");
     assert_eq!(one(&a, "ST_ASTEXT(NEW ST_CIRCLE(ST_POINT(0, 0), 1E0, NEW ST_VECTOR(0E0, 0E0, 1E0)).ST_STARTPOINT())"), "POINT (0 1)");
     assert_eq!(state(&a, &format!("VALUES NEW ST_CIRCLE({three}, 0).ST_POINTS(ARRAY[ST_POINT(0, 0), ST_POINT(1, 1)])")), "2FF77");

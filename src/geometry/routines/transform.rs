@@ -1,20 +1,22 @@
-//! ST_Transform [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.6]: a value
-//! moved to another spatial reference system, a system supplied or one
-//! the statement's catalog defines (`SpatialRefSys::from_srid_in`).
+//! ST_Transform [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.6], which
+//! moves a value to another spatial reference system. The system is one
+//! supplied or one the statement's catalog defines
+//! (`SpatialRefSys::from_srid_in`).
 //!
 //! The transform is implementation-defined [Description 3d]. Each point
-//! of the value is transformed (`spatial::srs::transform`), z with it
-//! and m left as it is, and so is each point that defines a curve, a
-//! circular string's and a circle's and a NURBS curve's control points.
+//! of the value is transformed (`spatial::srs::transform`), z with it and
+//! m left as it is. So is each point that defines a curve, such as a
+//! circular string's, a circle's and a NURBS curve's control points.
 //! A curve given by a placement and directions (an elliptical curve, a
 //! clothoid or a spiral) and a rational NURBS curve are not points alone,
 //! so a value holding one cannot be transformed [Description 3c].
 
 use super::super::data_type;
 use super::super::model::{Body, Collection, Coords, Curve, Geom, Surface};
-use super::units::{Systems, fault};
+use super::units::fault;
 use crate::error::Result;
 use crate::functions::{CallContext, ScalarFunction};
+use crate::geometry::Systems;
 use crate::spatial::srs::fault::{Condition, Fault, Outcome};
 use crate::spatial::srs::system::SpatialRefSys;
 use crate::spatial::srs::transform::Transform as Moved;

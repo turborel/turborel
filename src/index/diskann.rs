@@ -23,8 +23,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use self::options::{Options, options_of};
 use super::vector::{
-    Ask, Column, Engine, Held, Place, VectorIndex, approximate_support, column_of, default_desc, disk_metric, disk_quantizer, located,
-    plain, serves,
+    Ask, Column, Engine, Held, Measured, Place, VectorIndex, approximate_support, column_of, default_desc, disk_metric, disk_quantizer,
+    located, plain, serves,
 };
 use super::{Index, IndexMethod, NearestQuery, NearestSupport};
 use crate::catalog::{IndexDesc, TableDesc};
@@ -88,12 +88,11 @@ impl DiskAnnMethod {
 
     /// The plug-ins of an index of `column` with options `o`, and the
     /// names of the metric it orders by and of the one it measures by.
-    fn plugins(&self, o: &Options, column: Column) -> Result<(Plugins, (String, String))> {
+    fn plugins(&self, o: &Options, column: Column) -> Result<(Plugins, Measured)> {
         let m = self.place.metric((&o.metric, true, o.shared.normalized), column)?;
-        let metric = m.metric;
-        let quantizer = self.place.quantizer(&o.quantizer)?.map(|q| disk_quantizer(q, Arc::clone(&metric), code_bytes(o, column)));
-        let plugins = Plugins { metric: disk_metric(&metric, column), quantizer };
-        Ok((plugins, m.names))
+        let quantizer = self.place.quantizer(&o.quantizer)?.map(|q| disk_quantizer(q, Arc::clone(&m.metric), code_bytes(o, column)));
+        let plugins = Plugins { metric: disk_metric(&m.metric, column), quantizer };
+        Ok((plugins, m))
     }
 
     /// An index of `columns` as `desc` describes, made anew or, of a
@@ -115,7 +114,7 @@ impl DiskAnnMethod {
         }
         let held = Held::new(DiskEngine { ann, rerank: AtomicBool::new(o.rerank) });
         self.place.keep(&held);
-        Ok(Box::new(VectorIndex::new(held, column, (&metric.0, &metric.1), o.shared)))
+        Ok(Box::new(VectorIndex::new(held, column, metric, o.shared)))
     }
 }
 

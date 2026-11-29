@@ -1,6 +1,6 @@
 //! \[DESIGN\] The 3D distance of ISO/IEC 13249-3:2016 (DIS, SC32 N2593)
-//! §5.1.42: zero for values that meet ([`super::ops::intersects`]), else
-//! the least distance between their parts. Parts that do not meet are
+//! §5.1.42. It is zero for values that meet ([`super::ops::intersects`]),
+//! else the least distance between their parts. Parts that do not meet are
 //! nearest between a point and a part or between two segments, so the
 //! least of those over points, segments, triangle edges and triangles
 //! is the distance (Ericson, "Real-Time Collision Detection", 2005, §5.1).

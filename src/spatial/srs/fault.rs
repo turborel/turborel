@@ -1,6 +1,6 @@
 //! The exception conditions the engine raises, each one of the SQL/MM
 //! Spatial subconditions of ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §22
-//! Table 16. The engine carries no SQLSTATE machinery of its own; the SQL
+//! Table 16. The engine carries no SQLSTATE machinery of its own. The SQL
 //! layer maps each [`Condition`] to its class 2F subclass.
 
 use std::fmt;

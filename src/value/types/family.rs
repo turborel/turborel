@@ -64,7 +64,7 @@ pub fn common_supertype(types: &[DataType]) -> Option<DataType> {
 
 /// Whether a value of type `source` may be assigned to a site of type
 /// `target`, both of one family: `source` is `target` or a subtype of it
-/// [ISO/IEC 9075-2:2023 §9.2 SR2]. None if either is of no family.
+/// [ISO/IEC 9075-2:2023 §9.2 SR3]. None if either is of no family.
 pub fn assignable(target: &DataType, source: &DataType) -> Option<bool> {
     let ((f, to), (g, from)) = (family_of(target)?, family_of(source)?);
     Some(std::ptr::addr_eq(f, g) && f.is_subtype(from, to))

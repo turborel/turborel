@@ -1,9 +1,9 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.3.17, §12.3.18] The
-//! routines that read a network and change nothing: ST_ValidLogicalNet
+//! routines that read a network and change nothing, ST_ValidLogicalNet
 //! and ST_ValidSpatialNet, which return tables. Each is a table function
-//! written in Rust that reads the network's two views, named by the
-//! network's name, which is so known as the invocation is bound: a literal
-//! or a parameter (RULES.md D125).
+//! written in Rust that reads the network's two views (RULES.md D125).
+//! The views are named by the network's name, so the name must be known
+//! as the invocation is bound. It is a literal or a parameter.
 
 use std::sync::Arc;
 
@@ -27,7 +27,9 @@ pub fn tables() -> Vec<Arc<dyn TableFunction>> {
     [NetReader::ValidLogicalNet, NetReader::ValidSpatialNet].into_iter().map(|r| -> Arc<dyn TableFunction> { Arc::new(r) }).collect()
 }
 
-/// [§12.3.17] The length of the column ERROR.
+/// [§12.3.17 Description 2d ii 1A] The length of the column ERROR. The
+/// text gives its type as CHARACTER VARYING with no length, so the length
+/// is implementation-defined. It holds the longest error string.
 const ERROR_LENGTH: u32 = 30;
 
 impl NetReader {
@@ -62,8 +64,8 @@ impl TableFunction for NetReader {
         vec![("ERROR".to_owned(), DataType::varying(ERROR_LENGTH)), ("PRIMITIVE1".to_owned(), INTEGER), ("PRIMITIVE2".to_owned(), INTEGER)]
     }
 
-    /// The two views of the network named. Reading: the name is known as
-    /// the invocation is bound, as the tables a query reads are.
+    /// The two views of the network named. The name must be known as the
+    /// invocation is bound, as the tables a query reads are.
     fn reads(&self, known: &[Option<&Value>]) -> Result<Vec<String>> {
         let Some(given) = known.first() else { return Ok(Vec::new()) };
         let Some(v) = given else {
@@ -73,11 +75,11 @@ impl TableFunction for NetReader {
             );
             return Err(SqlError::new(Code::SyntaxRule, msg));
         };
-        Ok(reads(&network_name(Some(v), self.rule())?))
+        Ok(reads(&network_name(Some(v), self.rule(), false)?))
     }
 
     fn read_failed(&self, e: SqlError) -> SqlError {
-        read_failed(e)
+        read_failed(e, self.rule())
     }
 
     fn rows(&self, _: &[Value], read: &[Vec<Vec<Value>>]) -> Result<Vec<Vec<Value>>> {

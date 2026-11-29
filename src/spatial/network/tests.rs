@@ -109,8 +109,10 @@ fn moves_changes_and_removals() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.3.10
-/// Description 2f] a point at an end of the link or off it is 2FF55; a
-/// link that is not there is 2FF45.
+/// Description 2f, 3] a point at an end of the link or off it is 2FF55; a
+/// link that is not there is 2FF45. A point of another system is 2FF10,
+/// before it is placed. Regression test: such a point off the link was
+/// 2FF55.
 #[test]
 fn spatial_splits_refused() {
     let mut net = corner();
@@ -119,6 +121,8 @@ fn spatial_splits_refused() {
         assert_eq!(state(net.split_spatial(1, &pt(x, y), Split::New)), SqlState::SPATIAL_POINT_NOT_ON_LINK, "{x} {y}");
     }
     assert_eq!(state(net.split_spatial(9, &pt(4.0, 0.0), Split::New)), SqlState::SPATIAL_NON_EXISTENT_LINK);
+    let elsewhere = Geom::new(4326, Dims::Xy, Body::Point(vec![4.0_f64, 1.0_f64])).unwrap();
+    assert_eq!(state(net.split_spatial(1, &elsewhere, Split::New)), SqlState::SPATIAL_MIXED_SPATIAL_REFERENCE_SYSTEMS);
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.3.10, §12.3.11]
@@ -174,8 +178,8 @@ fn logical_splits() {
 }
 
 /// Two links of a network of three nodes, as the cases of §12.3.12
-/// Description 2f iii 5 need: link 1 between nodes 1 and 2, from 2 if
-/// `first_from_common`; link 2 between nodes 2 and 3, from 2 if
+/// Description 2f iii 5 need. Link 1 is between nodes 1 and 2, from 2 if
+/// `first_from_common`. Link 2 is between nodes 2 and 3, from 2 if
 /// `second_from_common`.
 fn pair((first_from_common, second_from_common): (bool, bool)) -> Network {
     let mut net = Network::default();
@@ -267,8 +271,8 @@ fn a_network_of_a_collection() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.3.17, §12.3.18]
-/// the checks of a network: empty is 2FF31; each kind of row, in the
-/// Description's order.
+/// the checks of a network. An empty one is 2FF31, and each kind of row
+/// comes in the Description's order.
 #[test]
 fn checks_of_a_network() {
     let empty = Network::default();
@@ -296,8 +300,8 @@ fn checks_of_a_network() {
     assert_eq!(logical_problems(&logical).unwrap(), []);
 }
 
-/// Verifies: [DESIGN] the rows a routine changed: inserted, updated and
-/// deleted, of both tables, deletions first.
+/// Verifies: [DESIGN] the rows a routine changed are those inserted,
+/// updated and deleted, of both tables, deletions first.
 #[test]
 fn changes_of_a_routine() {
     let before = corner();

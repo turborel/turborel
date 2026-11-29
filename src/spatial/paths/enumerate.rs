@@ -1,13 +1,13 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §13.1.1 Description 11] Every
-//! shortest path: an edge lies on one when the least weight of its end is
-//! the least weight of its start and its own, summed as the search summed
-//! them, so the shortest paths to the end are the walks back from the end
+//! shortest path. An edge lies on one when the least weight of its end is
+//! the least weight of its start plus its own, summed as the search summed
+//! them. So the shortest paths to the end are the walks back from the end
 //! to the start over such edges. The walk keeps a stack, not recursion,
 //! and passes no node twice, so it ends.
 //!
-//! Implementation-defined limits: at most `MAX_PATHS` paths are returned
-//! and at most `MAX_STEPS` steps are walked; past either the search fails
-//! rather than return some of the paths as all of them.
+//! The limits are implementation-defined. At most `MAX_PATHS` paths are
+//! returned and at most `MAX_STEPS` steps are walked. Past either the
+//! search fails rather than return some of the paths as all of them.
 
 use std::cmp::Ordering;
 
@@ -15,7 +15,7 @@ use super::Graph;
 use crate::error::{Code, Result, SqlError};
 use crate::value::types::MAX_ARRAY_CARDINALITY;
 
-/// The most shortest paths one search returns: as many as an array has
+/// The most shortest paths one search returns, as many as an array has
 /// elements at most.
 pub const MAX_PATHS: u32 = MAX_ARRAY_CARDINALITY;
 
@@ -56,8 +56,8 @@ fn too_many(what: &str) -> SqlError {
     SqlError::new(Code::Unsupported, format!("[ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §13.1.1 Description 11] {what}"))
 }
 
-/// The search's walk back: the nodes on the walk, each with the next
-/// edge to try; the edges walked; and which nodes are on the walk.
+/// The search's walk back. It holds the nodes on the walk, each with the
+/// next edge to try, the edges walked, and which nodes are on the walk.
 struct Walk {
     /// Each node of the walk, from the end, and the next of its edges to
     /// try.
@@ -124,8 +124,8 @@ pub(super) fn all_paths(graph: &Graph, best: &[Option<f64>], (start, end): (usiz
             continue;
         };
         *next = next.saturating_add(1);
-        let from = graph.edges.get(k).map_or(start, |e| e.from);
-        walk.on_to(k, from);
+        let Some(edge) = graph.edges.get(k) else { continue };
+        walk.on_to(k, edge.from);
     }
     Ok(found)
 }

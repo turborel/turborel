@@ -1,9 +1,10 @@
 //! GML, ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.60, §5.1.61 and
-//! Table 14: [`read_geom`] for ST_GMLToSQL and ST_GeomFromGML,
-//! [`write_geom`] for ST_AsGML. The reference system catalog is reached
+//! Table 14. [`read_geom`] serves ST_GMLToSQL and ST_GeomFromGML, and
+//! [`write_geom`] serves ST_AsGML. The reference system catalog is reached
 //! through [`Srs`], which the caller gives.
 
 pub mod curves;
+mod flat;
 mod read;
 mod write;
 pub mod xml;

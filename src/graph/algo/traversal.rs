@@ -1,9 +1,9 @@
 //! \[EXTENSION\] BFS_LEVELS and SSSP (the graph standard's §18,
 //! `GRAPH_ALGO.BFS_LEVELS(g, start)`, `GRAPH_ALGO.SSSP(g, start, cost =>
-//! 'w')`): each vertex's number of edges from the start, and its least
+//! 'w')`) give each vertex's number of edges from the start, and its least
 //! cost from it, along outgoing edges.
 //!
-//! BFS_LEVELS is level-synchronous: each level's frontier is cut into
+//! BFS_LEVELS is level-synchronous. Each level's frontier is cut into
 //! morsels, and a vertex not yet reached is claimed for the next level
 //! by a compare and swap of its level, so it is reached once whichever
 //! thread finds it, at the same level on every width.
@@ -12,11 +12,11 @@
 //! problems in connexion with graphs", Numer. Math. 1, 1959), whose
 //! vertices are settled one at a time. Of a negative cost it is the
 //! Bellman-Ford algorithm (Bellman, "On a routing problem", Q. Appl.
-//! Math. 16, 1958), in rounds each of which gives each vertex the least
-//! of its cost and its in-neighbours' last costs plus their edges', so a
-//! round's morsels are computed alone; a cost that still falls after a
-//! round for each vertex is of a negative cycle the start reaches, where
-//! no least cost exists (GRF-0034).
+//! Math. 16, 1958). Each of its rounds gives each vertex the least of its
+//! cost and its in-neighbours' last costs plus their edges', so a round's
+//! morsels are computed alone. A cost that still falls after a round for
+//! each vertex is of a negative cycle the start reaches, where no least
+//! cost exists (GRF-0034).
 
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
@@ -65,7 +65,7 @@ pub fn bfs_levels<C: Cancel>(g: &Graph<'_>, start: Vertex, control: &Control<'_,
     Ok(levels.into_iter().map(AtomicU32::into_inner).collect())
 }
 
-/// Claims `w` for `level` if no level reached it: whether this did.
+/// Claims `w` for `level` if no level reached it, and says whether this did.
 fn claim(levels: &[AtomicU32], w: Vertex, level: u32) -> bool {
     levels.get(ix(w)).is_some_and(|l| l.compare_exchange(UNREACHED, level, Ordering::AcqRel, Ordering::Acquire).is_ok())
 }
@@ -95,7 +95,10 @@ impl Ord for Queued {
     }
 }
 
-/// The error of a cost not a number [GRF-0034].
+/// What Dijkstra's queue is charged as.
+const QUEUE: &str = "SSSP's queue";
+
+/// The error of a cost not a number (GRF-0034).
 fn not_a_number() -> SqlError {
     super::cost_refused("an edge's cost is not a number")
 }
@@ -135,8 +138,10 @@ fn weight(g: &Graph<'_>, v: Vertex, k: usize) -> f64 {
 /// Dijkstra's algorithm from `start`, of costs none negative.
 fn dijkstra<C: Cancel>(g: &Graph<'_>, start: Vertex, control: &Control<'_, C>) -> Result<Vec<f64>> {
     let mut costs = vec![f64::INFINITY; g.vertices()];
+    let _settled_held = control.memory.items::<bool>(g.vertices(), "SSSP's settled vertices")?;
     let mut settled = vec![false; g.vertices()];
     let mut queue = BinaryHeap::from([Reverse(Queued(0.0_f64, start))]);
+    let mut queue_held = control.memory.items::<Reverse<Queued>>(queue.capacity(), QUEUE)?;
     if let Some(c) = costs.get_mut(ix(start)) {
         *c = 0.0_f64;
     }
@@ -158,6 +163,10 @@ fn dijkstra<C: Cancel>(g: &Graph<'_>, start: Vertex, control: &Control<'_, C>) -
                 *c = through;
                 queue.push(Reverse(Queued(through, w)));
             }
+        }
+        if queue.capacity() > queue_held.bytes().checked_div(size_of::<Reverse<Queued>>()).unwrap_or(0) {
+            drop(queue_held);
+            queue_held = control.memory.items::<Reverse<Queued>>(queue.capacity(), QUEUE)?;
         }
     }
     Ok(costs)

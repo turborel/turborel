@@ -19,7 +19,7 @@ fn graph(nodes: usize, edges: &[(usize, usize, f64, i32)], both: bool) -> Graph 
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §13.1.1 Description
 /// 4, 11] the least total weight, and every path of it, in ascending
-/// order; a heavier path left out.
+/// order. A heavier path is left out.
 #[test]
 fn every_shortest_path_is_found() {
     // A square 0-1-2 and 0-3-2 of weight 2, and a direct 0-2 of 5.
@@ -37,8 +37,8 @@ fn every_shortest_path_is_found() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §13.1.2 Description
-/// 4, 10] a directed edge is walked one way only; where no path leads,
-/// there is none; from a node to itself, the path of no edge.
+/// 4, 10] a directed edge is walked one way only. Where no path leads,
+/// there is none. From a node to itself there is the path of no edge.
 #[test]
 fn direction_and_unreachable_ends() {
     let g = graph(3, &[(0, 1, 1.0_f64, 1_i32), (1, 2, 1.0_f64, 2_i32), (2, 0, 1.0_f64, 3_i32)], false);
@@ -69,7 +69,7 @@ fn zero_cycles_and_parallel_edges() {
 /// than `MAX_PATHS` paths is an error, not some of them.
 #[test]
 fn many_paths_and_the_limit() {
-    // A 3 by 3 grid of nodes: 6 shortest paths across it.
+    // A 3 by 3 grid of nodes has 6 shortest paths across it.
     let mut edges = Vec::new();
     for r in 0..3_usize {
         for c in 0..3_usize {
@@ -84,7 +84,7 @@ fn many_paths_and_the_limit() {
     }
     let found = shortest(&graph(9, &edges, false), 0, 8).unwrap().unwrap();
     assert_eq!((found.total, found.paths.len()), (4.0_f64, 6));
-    // A chain of 17 diamonds: 2^17 shortest paths.
+    // A chain of 17 diamonds has 2^17 shortest paths.
     let mut chain = Vec::new();
     for k in 0..17_usize {
         let (a, b, c, d) = (k * 3, k * 3 + 1, k * 3 + 2, k * 3 + 3);
@@ -96,7 +96,7 @@ fn many_paths_and_the_limit() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §13.1.1 Description
-/// 4] the least weight first: a node reached first by a heavy edge and
+/// 4] the least weight first. A node reached first by a heavy edge and
 /// then by a lighter path is left by the lighter.
 #[test]
 fn the_lightest_node_is_settled_first() {

@@ -1,4 +1,4 @@
-//! \[DESIGN\] Searches of paths [GS §15]: where a restrictor applies, a
+//! \[DESIGN\] Searches of paths [GS §15]. Where a restrictor applies, a
 //! state is a path, not a vertex and threads, since what may follow
 //! depends on what the path has passed.
 //!
@@ -7,12 +7,13 @@
 //! vertices and edges in bitsets, giving each path as it is found. A
 //! selector by length or cost takes paths best first, shortest or
 //! cheapest first, so its partitions fill in order and the search stops
-//! once the ends given are complete: "search shortest first, verify the
-//! restrictor, continue if violated" [GS §15 notes]. Both are exponential
-//! at worst [GS §15 notes]; the limits bound them [GS §20].
+//! once the ends given are complete. That is the standard's "search
+//! shortest first, verify the restrictor, continue if violated" [GS §15
+//! notes]. Both are exponential at worst [GS §15 notes], and the limits
+//! bound them [GS §20].
 
 use std::cmp::Reverse;
-use std::collections::{BinaryHeap, HashMap, VecDeque};
+use std::collections::{BinaryHeap, VecDeque};
 
 use super::ranked::{Cost, edge_cost};
 use super::selection::Selection;
@@ -23,12 +24,13 @@ use crate::graph::limits::Meter;
 use crate::graph::program::Selector;
 use crate::graph::run::{Runner, Thread, Walk};
 use crate::graph::view::{ElementId, Hop};
+use crate::hash::xxhash::Xxh3Map;
 
-/// A step a frame may take: its hop, none for a start, letter and threads.
+/// A step a frame may take, its hop (none for a start), letter and threads.
 type Child = (Option<Hop>, Letter, Vec<Thread>);
 
-/// A path's step on a depth-first search's stack: its letter and
-/// threads, and its children once found.
+/// A path's step on a depth-first search's stack, its letter and threads,
+/// and its children once found.
 struct Frame {
     letter: Option<Letter>,
     threads: Vec<Thread>,
@@ -48,7 +50,7 @@ pub(crate) struct Dfs<'s> {
     starts: VecDeque<ElementId>,
     start: Option<ElementId>,
     /// The paths given of each partition.
-    counts: HashMap<(ElementId, ElementId), usize>,
+    counts: Xxh3Map<(ElementId, ElementId), usize>,
     pub(super) meter: Meter,
 }
 
@@ -56,7 +58,7 @@ impl<'s> Dfs<'s> {
     /// A search from each of `starts`, keeping what `selector` keeps.
     pub(super) fn new(ctx: Context<'s>, selector: Selector, starts: Vec<ElementId>, meter: Meter) -> Dfs<'s> {
         let runner = Runner::new(ctx.nfa, ctx.view);
-        let (walk, notes, frames, counts) = (Walk::default(), Notes::default(), Vec::new(), HashMap::new());
+        let (walk, notes, frames, counts) = (Walk::default(), Notes::default(), Vec::new(), Xxh3Map::default());
         Dfs { ctx, runner, selector, walk, notes, frames, starts: starts.into(), start: None, counts, meter }
     }
 
@@ -76,7 +78,7 @@ impl<'s> Dfs<'s> {
         }
     }
 
-    /// Begins the search of the next start: false if none is left.
+    /// Begins the search of the next start, false if none is left.
     fn begin(&mut self) -> Result<bool> {
         let Some(start) = self.starts.pop_front() else { return Ok(false) };
         self.start = Some(start);
@@ -89,8 +91,8 @@ impl<'s> Dfs<'s> {
         Ok(true)
     }
 
-    /// One move of the search: into the next child of the top frame, or
-    /// out of it; a path if one is found.
+    /// One move of the search, into the next child of the top frame or out
+    /// of it. It gives a path if one is found.
     fn advance(&mut self) -> Result<Option<PathBinding>> {
         self.meter.check()?;
         let Some(top) = self.frames.last_mut() else { return Ok(None) };
@@ -160,8 +162,8 @@ impl<'s> Dfs<'s> {
     }
 }
 
-/// A path of a best-first search: the path it extends, its letter,
-/// hop and threads.
+/// A path of a best-first search, the path it extends, its letter, hop and
+/// threads.
 struct Node {
     parent: Option<u32>,
     letter: Letter,
@@ -218,7 +220,7 @@ pub(super) fn best_first(ctx: &Context<'_>, start: ElementId, selector: Selector
     Ok(selection.bindings())
 }
 
-/// The tree of the path ending at `at`, first to last.
+/// The tree's nodes of the path ending at `at`, first to last.
 fn chain(tree: &[Node], at: u32) -> Vec<u32> {
     let mut path = vec![at];
     while let Some(parent) = path.last().and_then(|&n| tree.get(index(n))).and_then(|n| n.parent) {

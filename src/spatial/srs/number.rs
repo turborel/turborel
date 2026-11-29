@@ -1,11 +1,9 @@
-//! Numbers in the text representations: the `<exact numeric literal>` and
-//! `<approximate numeric literal>` of ISO/IEC 9075-2 §5.3 that §14.1.9,
+//! Numbers in the text representations. They are the `<exact numeric
+//! literal>` and `<approximate numeric literal>` of ISO/IEC 9075-2 §5.3 that §14.1.9,
 //! §16.1.21 and §16.2.23 of ISO/IEC 13249-3:2016 (DIS, SC32 N2593)
 //! reference, and the rounded decimal strings of ST_String and the
 //! bearing and azimuth methods.
 
-/// The decimal radix of the literals.
-const RADIX: u32 = 10;
 /// The largest magnitude an `f64` holds as an exact integer, 2^53.
 const EXACT: f64 = 9_007_199_254_740_992.0;
 
@@ -70,9 +68,8 @@ pub(super) fn shortest(value: f64) -> String {
 
 /// The integer `value`, whose magnitude must be below 2^53, or none.
 pub(super) fn whole(value: f64) -> Option<i64> {
-    if value.is_nan() || value.abs() >= EXACT || value.fract().abs() > 0.0_f64 {
+    if value.abs() >= EXACT {
         return None;
     }
-    let text = format!("{value:.0}");
-    i64::from_str_radix(&text, RADIX).ok()
+    crate::vector::integral(value)
 }

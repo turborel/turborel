@@ -1,12 +1,12 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §7.3.10, §7.3.13, §7.3.14,
 //! §7.4.7, §7.6.3, §7.6.6, §7.6.7, §7.7.4, §7.7.5, §7.8.3, §7.9.3] The
 //! curve observers whose results are values of the types of §16 and §17
-//! (`geometry::support`): the reference location of elliptical curves,
-//! clothoids and spirals, an ST_AffinePlacement whose reference
-//! directions are its axis vectors; the control points and knots of a
-//! NURBS curve; the start and end angles of an arc and of an elliptical
-//! curve, ST_Angle values; and the bulge normal of an arc and the normal
-//! of a circle, ST_Vector values.
+//! (`geometry::support`). The reference location of elliptical curves,
+//! clothoids and spirals is an ST_AffinePlacement whose reference
+//! directions are its axis vectors. The control points and knots of a
+//! NURBS curve are arrays of ST_NURBSPoint and ST_Knot. The start and end
+//! angles of an arc and of an elliptical curve are ST_Angle values. The
+//! bulge normal of an arc and the normal of a circle are ST_Vector values.
 
 use super::{Observer, Returns, Unit, Warned};
 use crate::error::{Result, SqlState};
@@ -49,8 +49,8 @@ pub const RECORD_METHODS: [RecordMethod; 7] = [
     RecordMethod::Normal,
 ];
 
-/// The dimensions of a point of a value of `dims`: z if it has z, no m
-/// [§17.3.1 Description 6].
+/// The dimensions of a point of a value of `dims`, with z if it has z and
+/// never m [§17.3.1 Description 6].
 const fn without_m(dims: Dims) -> Dims {
     if dims.has_z() { Dims::Xyz } else { Dims::Xy }
 }

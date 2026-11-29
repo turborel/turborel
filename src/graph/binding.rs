@@ -1,20 +1,21 @@
-//! \[DESIGN\] Path bindings [P1 §6.4, §6.5]: what a path search gives,
+//! \[DESIGN\] Path bindings [P1 §6.4, §6.5], what a path search gives,
 //! and the steps it is built from.
 //!
-//! A search's step is a letter: the edge followed, if any, the vertex
-//! reached, the variables bound to each, and the branches of multiset
-//! alternations taken on the way. Reduction strips iteration annotations
-//! and the fresh names of anonymous elements [P1 §6.5], so a binding is
-//! its elements with the variables bound to each; the branches stay, as
-//! multiset alternation keeps the duplicates they tell apart [GS §6.7].
+//! A search's step is a letter. It holds the edge followed, if any, the
+//! vertex reached, the variables bound to each, and the branches of
+//! multiset alternations taken on the way. Reduction strips iteration
+//! annotations and the fresh names of anonymous elements [P1 §6.5], so a
+//! binding is its elements with the variables bound to each. The branches
+//! stay, as multiset alternation keeps the duplicates they tell apart
+//! [GS §6.7].
 //! Two runs of the automaton giving one sequence of letters give one
 //! binding, which is the deduplication of path pattern union.
 
-use std::collections::HashMap;
 use std::fmt;
 
 use super::program::VarId;
 use super::view::ElementId;
+use crate::hash::xxhash::Xxh3Map;
 
 /// The variables bound at one vertex, or the branches taken before it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -32,9 +33,9 @@ pub(super) type NoteId = u32;
 #[derive(Debug, Default)]
 pub(super) struct Notes {
     all: Vec<Note>,
-    ids: HashMap<Note, NoteId>,
+    ids: Xxh3Map<Note, NoteId>,
     /// The number of the note of nothing bound, the most common, once
-    /// interned: found without hashing.
+    /// interned. It is found without hashing.
     empty: Option<NoteId>,
 }
 
@@ -63,8 +64,8 @@ impl Notes {
     }
 }
 
-/// One step of a path: the edge followed, none for the first vertex, and
-/// the vertex reached, with what was bound to each.
+/// One step of a path. It is the edge followed, none for the first vertex,
+/// and the vertex reached, with what was bound to each.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(super) struct Letter {
     /// The edge followed and its variable.
@@ -75,11 +76,11 @@ pub(super) struct Letter {
     pub(super) note: NoteId,
 }
 
-/// \[P1 §6.5\] A reduced path binding: the path's elements, a vertex
-/// first and last, edges between, and the variables bound to each.
+/// \[P1 §6.5\] A reduced path binding. It is the path's elements, a vertex
+/// first and last and edges between, and the variables bound to each.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PathBinding {
-    /// Its elements: vertex, edge, vertex, ...
+    /// Its elements, alternately a vertex and an edge, a vertex first.
     pub elements: Vec<ElementId>,
     /// The variables bound to each element, as often as each was.
     pub vars: Vec<Vec<VarId>>,
@@ -116,22 +117,22 @@ impl PathBinding {
         self.elements.last().copied()
     }
 
-    /// \[GS §6.9\] PATH_LENGTH: its number of edges.
+    /// \[GS §6.9\] PATH_LENGTH, its number of edges.
     pub fn length(&self) -> usize {
         self.elements.len().saturating_sub(1).div_euclid(2)
     }
 
-    /// \[GS §6.9\] VERTICES: its vertices, in order.
+    /// \[GS §6.9\] VERTICES, its vertices in order.
     pub fn vertices(&self) -> Vec<ElementId> {
         self.elements.iter().step_by(2).copied().collect()
     }
 
-    /// \[GS §6.9\] EDGES: its edges, in order.
+    /// \[GS §6.9\] EDGES, its edges in order.
     pub fn edges(&self) -> Vec<ElementId> {
         self.elements.iter().skip(1).step_by(2).copied().collect()
     }
 
-    /// The elements bound to `var`, in order: a group's list [P1 §4.4].
+    /// The elements bound to `var` in order, a group's list [P1 §4.4].
     pub fn group(&self, var: VarId) -> Vec<ElementId> {
         self.elements.iter().zip(&self.vars).flat_map(|(e, vars)| vars.iter().filter(|&&v| v == var).map(move |_| *e)).collect()
     }
@@ -142,8 +143,8 @@ impl PathBinding {
     }
 
     /// \[GS §6.4\] Its subpath from where `start` is bound to where `end`
-    /// is, the marks of a subpath variable: none if either is unbound,
-    /// as in an alternative not declaring it.
+    /// is, the marks of a subpath variable. It is none if either is
+    /// unbound, as in an alternative not declaring it.
     pub fn span(&self, start: VarId, end: VarId) -> Option<PathBinding> {
         let at = |var: VarId| self.vars.iter().position(|vars| vars.contains(&var));
         let (from, to) = (at(start)?, at(end)?);
@@ -151,17 +152,17 @@ impl PathBinding {
         Some(PathBinding { elements: self.elements.get(from..=to)?.to_vec(), vars: self.vars.get(from..=to)?.to_vec(), tags, cost: None })
     }
 
-    /// \[GS §6.9\] IS_TRAIL: whether no edge repeats.
+    /// \[GS §6.9\] IS_TRAIL, whether no edge repeats.
     pub fn is_trail(&self) -> bool {
         distinct(&self.edges())
     }
 
-    /// \[GS §6.9\] IS_ACYCLIC: whether no vertex repeats.
+    /// \[GS §6.9\] IS_ACYCLIC, whether no vertex repeats.
     pub fn is_acyclic(&self) -> bool {
         distinct(&self.vertices())
     }
 
-    /// \[GS §6.9\] IS_SIMPLE: whether no vertex repeats, but the first
+    /// \[GS §6.9\] IS_SIMPLE, whether no vertex repeats, but the first
     /// may be the last.
     pub fn is_simple(&self) -> bool {
         let vertices = self.vertices();

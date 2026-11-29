@@ -1,10 +1,10 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.9.2 to §15.9.10] The
 //! constructors, observers and mutators of ST_DistanceExp.
 //!
-//! The sixteen constructors of §15.9.2 are null-call forms of two, the
-//! seven-argument one of Description 30 and the six-argument one with a
-//! vector offset of Description 32, called with NULL for what they leave
-//! out: `DistanceExp::new` and `DistanceExp::new_vector`, with `along` for
+//! The sixteen constructors of §15.9.2 are null-call forms of two, called
+//! with NULL for what they leave out. They are the seven-argument one of
+//! Description 30 (`DistanceExp::new`) and the six-argument one with a
+//! vector offset of Description 32 (`DistanceExp::new_vector`). `along` is
 //! the one-argument form. Descriptions 4 to 28 write "NEW ST_LRMeasure"
 //! where they mean NEW ST_DistanceExp, the type they construct, and are
 //! read so. Description 32 does not repeat the check of Description 30b,

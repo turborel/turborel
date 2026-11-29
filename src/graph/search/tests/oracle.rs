@@ -14,7 +14,7 @@ use crate::graph::view::{ElementId, GraphView, Orientation};
 /// The longest walk the enumerator lists.
 const BOUND: usize = 9;
 
-/// A walk: its vertices and edges.
+/// A walk, with its vertices, edges and cost.
 #[derive(Clone, Debug, PartialEq)]
 struct Walk {
     vertices: Vec<ElementId>,
@@ -117,8 +117,8 @@ fn check(got: &[Walk], all: &[Walk], selector: Selector, finite: bool) {
     }
 }
 
-/// `binding` as a walk, its variables checked: x the start, y the end, e
-/// each edge.
+/// `binding` as a walk, its variables checked. x is the start, y the end,
+/// and e each edge.
 fn walk_of(binding: &PathBinding) -> Walk {
     assert_eq!(binding.singleton(0), binding.start());
     assert_eq!(binding.singleton(1), binding.end());
@@ -151,12 +151,12 @@ const SELECTORS: [Selector; 12] = [
     Selector::Cheapest(3),
 ];
 
-/// Verifies: [EXTENSION] [GS §7.1, §7.2 R7.1] [P1 §5.1, Fig. 7, Fig. 8]:
+/// Verifies: [EXTENSION] [GS §7.1, §7.2 R7.1] [P1 §5.1, Fig. 7, Fig. 8]
 /// on random graphs, every restrictor with every selector gives, for
 /// each (start, end) partition, what a brute-force enumeration of walks
-/// filtered by the restrictor and then selected gives: restrictors during
-/// the search, selectors after it. WALK with no selector is bounded,
-/// `{0,8}`, as R7.3 requires.
+/// filtered by the restrictor and then selected gives. Restrictors apply
+/// during the search, selectors after it. WALK with no selector is
+/// bounded, `{0,8}`, as R7.3 requires.
 #[test]
 fn every_restrictor_and_selector_agree_with_brute_force() {
     for seed in [3, 17, 41] {
@@ -198,7 +198,7 @@ fn every_restrictor_and_selector_agree_with_brute_force() {
     }
 }
 
-/// Verifies: [EXTENSION] [GS §7.2 R7.1] [P1 §5.1]: with its ends given,
+/// Verifies: [EXTENSION] [GS §7.2 R7.1] [P1 §5.1] with its ends given,
 /// each selector keeps for the pair what it keeps with them not given,
 /// whichever algorithm then runs (BiBFS for one start and one end).
 #[test]

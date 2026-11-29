@@ -1,6 +1,6 @@
 //! The observers of ST_Curve and its subtypes, ISO/IEC 13249-3:2016 (DIS,
-//! SC32 N2593) §7.1 to §7.10: length, end points, closedness, rings,
-//! linearization, points at a distance, distances to a point and
+//! SC32 N2593) §7.1 to §7.10. They are length, end points, closedness,
+//! rings, linearization, points at a distance, distances to a point and
 //! perpendicular projections, and the point and segment accessors of the
 //! curves given by points. Empty curves give the null value, here none.
 
@@ -14,18 +14,18 @@ use super::types::{Coord, Curve};
 use crate::error::Result;
 
 /// A point counts as on a curve within 10⁻⁹ of the coordinates'
-/// magnitude: the curve's point is computed, so this is looser than
-/// [`POINT_TOLERANCE`] (an implementation-defined tolerance, §7.1.11
-/// D2a iv).
+/// magnitude. The curve's point is computed, so this is looser than
+/// [`POINT_TOLERANCE`]. It is an implementation-defined tolerance for the
+/// test of §7.1.11 D2a iii.
 pub const ON_CURVE: f64 = 1e-9;
 
 /// The outcome of a positional accessor (ST_PointN, ST_SegmentN,
 /// ST_CurveN).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Position<T> {
-    /// The value is the empty set: the result is null.
+    /// The value is the empty set, so the result is null.
     Empty,
-    /// The position is outside the value: the warning 01F01 invalid
+    /// The position is outside the value, so the warning 01F01 invalid
     /// position is raised and the result is null.
     Invalid,
     /// The element at the position.
@@ -73,8 +73,9 @@ pub fn end_point<G: Geodesy>(curve: &Curve, geo: &G) -> Result<Option<Coord>> {
     Ok(path(curve, geo)?.map(|p| p.end))
 }
 
-/// ST_IsClosed (`Metric::Plane`) or ST_3DIsClosed, §7.1.6, §7.1.7: the
-/// start point equals the end point; an empty curve is not closed.
+/// ST_IsClosed (`Metric::Plane`) or ST_3DIsClosed, §7.1.6, §7.1.7. A
+/// curve is closed when its start point equals its end point. An empty
+/// curve is not closed.
 ///
 /// # Errors
 ///
@@ -91,8 +92,8 @@ fn closed(path: &Path, metric: Metric) -> bool {
     }
 }
 
-/// ST_IsSimple of a curve, tested on its linearization; the empty set
-/// is simple.
+/// ST_IsSimple of a curve, tested on its linearization. The empty set
+/// is simple, and so is a circle (§7.4.1 D9).
 ///
 /// # Errors
 ///
@@ -105,11 +106,16 @@ pub fn is_simple<G: Geodesy>(curve: &Curve, metric: Metric, geo: &G) -> Result<b
     let Some(p) = path(curve, geo)? else {
         return Ok(true);
     };
-    let points: Vec<V3> = linearize(&p, &Tolerance::DEFAULT, geo)?.into_iter().map(Coord::space).collect();
+    simple_path(&p, metric, geo)
+}
+
+/// Whether the path's linearization is simple.
+fn simple_path<G: Geodesy>(p: &Path, metric: Metric, geo: &G) -> Result<bool> {
+    let points: Vec<V3> = linearize(p, &Tolerance::DEFAULT, geo)?.into_iter().map(Coord::space).collect();
     Ok(super::simple::is_simple(&points, metric))
 }
 
-/// ST_IsRing (`Metric::Plane`) or ST_3DIsRing, §7.1.8, §7.1.9: closed and
+/// ST_IsRing (`Metric::Plane`) or ST_3DIsRing, §7.1.8, §7.1.9, closed and
 /// simple. A circle is always a ring (§7.4.1 D9).
 ///
 /// # Errors
@@ -119,10 +125,16 @@ pub fn is_ring<G: Geodesy>(curve: &Curve, metric: Metric, geo: &G) -> Result<boo
     if curve.is_empty() {
         return Ok(false);
     }
-    Ok(is_closed(curve, metric, geo)? && is_simple(curve, metric, geo)?)
+    let Some(p) = path(curve, geo)? else {
+        return Ok(false);
+    };
+    if !closed(&p, metric) {
+        return Ok(false);
+    }
+    Ok(matches!(curve, Curve::Circle(_)) || simple_path(&p, metric, geo)?)
 }
 
-/// ST_CurveToLine, §7.1.10, at `tolerance`; the empty curve gives the
+/// ST_CurveToLine, §7.1.10, at `tolerance`. The empty curve gives the
 /// empty line string.
 ///
 /// # Errors
@@ -136,8 +148,8 @@ pub fn curve_to_line<G: Geodesy>(curve: &Curve, tolerance: &Tolerance, geo: &G) 
 }
 
 /// ST_PointAtDistance (`Metric::Plane`) or ST_3DPtAtDistance, §7.1.13,
-/// §7.1.14: the point `distance` along the curve, with its z and its m
-/// interpolated by length.
+/// §7.1.14. It is the point `distance` along the curve, with its z and
+/// its m interpolated by length.
 ///
 /// # Errors
 ///
@@ -167,7 +179,7 @@ pub fn point_at_distance<G: Geodesy>(curve: &Curve, distance: f64, metric: Metri
 }
 
 /// ST_DistanceToPoint (`Metric::Plane`) or ST_3DDistanceToPt, §7.1.11,
-/// §7.1.12: the length from the start to the first place the curve
+/// §7.1.12. It is the length from the start to the first place the curve
 /// passes through `point`.
 ///
 /// # Errors
@@ -178,13 +190,23 @@ pub fn distance_to_point<G: Geodesy>(curve: &Curve, point: Coord, metric: Metric
     let Some(p) = path(curve, geo)? else {
         return Ok(None);
     };
+    distance_on_path(&p, point, metric, geo).map(Some)
+}
+
+/// The length along `p` from its start to the first place it passes
+/// through `point`.
+///
+/// # Errors
+///
+/// SQLSTATE 2FF80 when it does not pass through the point.
+fn distance_on_path<G: Geodesy>(p: &Path, point: Coord, metric: Metric, geo: &G) -> Result<f64> {
     let target = project(point.space(), metric);
     let tolerance = ON_CURVE * norm(target).max(1.0);
     let mut before = Sum::default();
     for piece in &p.pieces {
         for t in candidates(piece, target, metric, geo)? {
             if norm(sub(project(piece.point(t, geo)?, metric), target)) <= tolerance {
-                return Ok(Some(before.value() + piece.length_to(t, metric, geo)?));
+                return Ok(before.value() + piece.length_to(t, metric, geo)?);
             }
         }
         before.add(piece.length(metric, geo)?);
@@ -248,14 +270,14 @@ fn feet<G: Geodesy>(piece: &Piece, target: V3, metric: Metric, geo: &G) -> Resul
 pub enum Foot {
     /// A single point.
     Point(Coord),
-    /// A whole circular arc, start, middle and end: the point is its
-    /// center.
+    /// A whole circular arc, as its start, middle and end, whose center is
+    /// the point.
     Arc([Coord; 3]),
 }
 
-/// ST_PerpPoints, §7.1.15: the point itself when the curve passes
-/// through it, else every perpendicular projection, x and y only, with
-/// m interpolated; none for an empty curve.
+/// ST_PerpPoints, §7.1.15. It is the point itself when the curve passes
+/// through it, and else every perpendicular projection, x and y only,
+/// with m interpolated. An empty curve gives none.
 ///
 /// # Errors
 ///
@@ -264,7 +286,7 @@ pub fn perp_points<G: Geodesy>(curve: &Curve, point: Coord, geo: &G) -> Result<O
     let Some(p) = path(curve, geo)? else {
         return Ok(None);
     };
-    if distance_to_point(curve, point, Metric::Plane, geo).is_ok() {
+    if distance_on_path(&p, point, Metric::Plane, geo).is_ok() {
         return Ok(Some(vec![Foot::Point(point)]));
     }
     let target = project(point.space(), Metric::Plane);
@@ -285,7 +307,7 @@ pub fn perp_points<G: Geodesy>(curve: &Curve, point: Coord, geo: &G) -> Result<O
 }
 
 /// The piece as an arc when it is circular in the plane and centered on
-/// `target`: every point of it is then a perpendicular projection.
+/// `target`, because every point of it is then a perpendicular projection.
 fn centered<G: Geodesy>(piece: &Piece, target: V3, geo: &G) -> Result<Option<[Coord; 3]>> {
     let Shape::Conic { o, u, v, a0, a1 } = &piece.shape else {
         return Ok(None);
@@ -319,12 +341,12 @@ pub fn nth<T: Clone>(items: &[T], position: i64) -> Position<T> {
     found.map_or(Position::Invalid, |item| Position::Found(item.clone()))
 }
 
-/// ST_NumSegments of a circular string, §7.3.6: (points - 1) / 2.
+/// ST_NumSegments of a circular string, §7.3.6, (points - 1) / 2.
 pub fn num_segments(points: &[Coord]) -> Option<usize> {
     (!points.is_empty()).then(|| points.len().saturating_sub(1).checked_div(2).unwrap_or_default())
 }
 
-/// ST_SegmentN of a circular string, §7.3.7: the three points of arc
+/// ST_SegmentN of a circular string, §7.3.7, the three points of arc
 /// `position`, counted from one.
 pub fn segment_n(points: &[Coord], position: i64) -> Position<Vec<Coord>> {
     let segments = num_segments(points).unwrap_or_default();
@@ -338,7 +360,7 @@ pub fn segment_n(points: &[Coord], position: i64) -> Position<Vec<Coord>> {
     }
 }
 
-/// ST_MidPointRep, §7.3.8: the start point, then each arc's middle and
+/// ST_MidPointRep, §7.3.8, the start point and then each arc's middle and
 /// end points.
 pub fn mid_point_rep(points: &[Coord]) -> Option<Vec<Coord>> {
     let mut out = vec![*points.first()?];

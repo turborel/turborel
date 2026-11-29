@@ -51,8 +51,19 @@ use crate::error::{Code, Result, SqlError, SqlState};
 use crate::spatial::{Bounds, DIMENSIONS};
 use crate::value::{DataType, Value};
 
-/// [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §17.1.7] The method
-/// ST_IsEmpty() of an ST_TINElement value, if `t` is its type, which a function of the name, the geometry types', does not take.
+/// The fraction bits an IEEE 754 binary64 number stores below its
+/// exponent field.
+pub(crate) const FRACTION_BITS: u32 = 52;
+/// The biased exponent field of a binary64 number, once shifted down.
+pub(crate) const EXPONENT_MASK: u64 = 0x7ff;
+
+/// The reference systems a call knows, from the statement's catalog if it
+/// has one. A call without one, a constant folded as a statement is
+/// planned, knows only those supplied.
+pub(crate) type Systems<'a> = Option<&'a crate::catalog::SpatialCatalog>;
+
+/// [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §17.1.7] The method ST_IsEmpty() of an ST_TINElement value, if `t` is that type.
+/// The geometry types' function of the same name does not take an ST_TINElement.
 pub fn tin_element_is_empty(t: &DataType) -> Option<std::sync::Arc<dyn crate::functions::ScalarFunction>> {
     let DataType::Extension(e) = t else { return None };
     (e.kind.name() == tin_element::ST_TINELEMENT)
@@ -61,7 +72,7 @@ pub fn tin_element_is_empty(t: &DataType) -> Option<std::sync::Arc<dyn crate::fu
 
 /// Maximum nesting, including the outer geometry (RULES.md R-CF-6).
 pub const MAX_DEPTH: usize = 16;
-/// Maximum WKT, WKB or stored payload length: 16 MiB (RULES.md D85).
+/// Maximum WKT, WKB or stored payload length, 16 MiB (RULES.md D85).
 pub const MAX_BYTES: usize = 16 * 1024 * 1024;
 /// Maximum coordinate and component count per value (RULES.md D85).
 pub const MAX_PARTS: usize = 100_000;
@@ -72,16 +83,16 @@ pub const UNSPECIFIED_SRID: i32 = 0;
 /// and runtime-error safeguards (D85); this is not a total Boolean predicate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SpatialOperation {
-    /// Closed XY intersection: INTEGER 1/0, NULL for an empty operand and
-    /// NULL propagation, and an error for unequal SRIDs, including empty
-    /// operands, as [`Geometry::intersects`].
+    /// Closed XY intersection, as [`Geometry::intersects`]. It returns
+    /// INTEGER 1 or 0, and NULL for an empty or NULL operand. Unequal
+    /// SRIDs are an error, even for empty operands.
     Intersects,
     /// Minimum Cartesian separation, with precisely the results, envelope
     /// lower bound and errors of [`Geometry::distance`]. NULL propagates;
     /// empty sets return NULL. The SQL result is DOUBLE PRECISION.
     Distance,
     /// A relationship true only of operands whose point sets meet, so of
-    /// none that is empty: ST_Touches, ST_Crosses, ST_Within, ST_Contains
+    /// none that is empty. They are ST_Touches, ST_Crosses, ST_Within, ST_Contains
     /// and ST_Overlaps, INTEGER 1, 0 or NULL [ISO/IEC 13249-3:2016 §5.1].
     /// An index finds its rows as it finds those of `Intersects`.
     Meets,
@@ -166,7 +177,7 @@ impl Geometry {
     }
 
     /// The planar value of x and y of the well-known text `text`, of any
-    /// type and coordinate dimension: the linear form of what
+    /// type and coordinate dimension. It is the linear form of what
     /// ST_GeomFromText reads [ISO/IEC 13249-3:2016 (DIS, SC32 N2593)
     /// §5.1.62].
     ///
@@ -180,8 +191,8 @@ impl Geometry {
     }
 
     /// The planar value of x and y of the well-known binary `bytes`, of
-    /// either byte order, any type and coordinate dimension: the linear
-    /// form of what ST_GeomFromWKB reads [§5.1.63].
+    /// either byte order, any type and coordinate dimension. It is the
+    /// linear form of what ST_GeomFromWKB reads [§5.1.63].
     ///
     /// # Errors
     ///
@@ -217,9 +228,9 @@ impl Geometry {
         self.bounds.is_none()
     }
 
-    /// The coordinates its components hold, ring closures counted: what
-    /// decoding it and testing it against another grow with (RULES.md
-    /// D137).
+    /// The coordinates its components hold, ring closures counted. The
+    /// cost of decoding it and of testing it against another grows with
+    /// this count (RULES.md D137).
     pub fn vertices(&self) -> usize {
         self.shape.vertices()
     }

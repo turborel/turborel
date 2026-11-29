@@ -7,13 +7,11 @@
 
 use std::cmp::Ordering;
 
-/// IEEE 754 binary64: 52 fraction bits and 11 exponent bits.
-const FRACTION_BITS: u32 = 52;
+use crate::geometry::{EXPONENT_MASK, FRACTION_BITS};
+
 /// The fraction field's mask.
 const FRACTION_MASK: u64 = 0x000f_ffff_ffff_ffff;
-/// The exponent field's mask, after shifting the fraction out.
-const EXPONENT_MASK: u64 = 0x7ff;
-/// The exponent bias plus the fraction width: a normal number is its
+/// The exponent bias plus the fraction width. A normal number is its
 /// significand times `2^(field - UNBIAS)`.
 const UNBIAS: i64 = 1075;
 /// The bits of a limb.
@@ -21,8 +19,9 @@ const LIMB_BITS: u32 = 64;
 /// 2^64 as a float, to weigh a limb by the one below it.
 const LIMB_SCALE: f64 = 4_294_967_296.0 * 4_294_967_296.0;
 
-/// A signed integer of any size: its magnitude's limbs, least first, with
-/// no high zero limb, and its sign. Zero has no limbs and is not negative.
+/// A signed integer of any size, kept as its sign and its magnitude's
+/// limbs, least first, with no high zero limb. Zero has no limbs and is
+/// not negative.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Big {
     negative: bool,
@@ -194,7 +193,7 @@ pub fn decompose(value: f64) -> Option<(bool, u64, i64)> {
     Some((value.is_sign_negative(), significand >> zeros, exponent.saturating_add(i64::from(zeros))))
 }
 
-/// The common power of two of a set of binary64 numbers: each is an
+/// The common power of two of a set of binary64 numbers. Each is an
 /// integer multiple of `2^exponent`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Scale {

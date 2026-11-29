@@ -8,15 +8,15 @@ use crate::vector::metric::{
 };
 use std::sync::Arc;
 
-/// The dimension counts tried: below, at and past a chunk of sixteen
+/// The dimension counts tried, below, at and past a chunk of sixteen
 /// lanes, and long ones with tails.
 const DIMS: [usize; 7] = [1, 15, 16, 17, 64, 100, 333];
-/// The reference's tolerance: a millionth of the sum of the terms'
+/// The reference's tolerance, a millionth of the sum of the terms'
 /// magnitudes, the error an `f32` sum of them may have.
 const TOLERANCE: f64 = 1e-6;
 
-/// The metrics' references over the stored values of `a` and `b`: the
-/// distance, and the sum of magnitudes it was built from.
+/// The metrics' references over the stored values of `a` and `b`. They
+/// are the distance and the sum of magnitudes it was built from.
 fn reference(name: &str, a: &[f64], b: &[f64]) -> (Option<f64>, f64) {
     let dot: f64 = a.iter().zip(b).map(|(x, y)| x * y).sum();
     let size: f64 = a.iter().zip(b).map(|(x, y)| (x * y).abs() + (x - y).powi(2) + (x - y).abs()).sum();
@@ -77,7 +77,7 @@ fn metrics_match_f64_references() {
 }
 
 /// Verifies: [EXTENSION] BINARY HAMMING counts differing bits and JACCARD
-/// is `1 - |a ∧ b| / |a ∨ b|`, over 64-bit words and tails; two empty
+/// is `1 - |a ∧ b| / |a ∨ b|`, over 64-bit words and tails. Two empty
 /// sets are at distance 0.
 #[test]
 fn bit_metrics_count_bits() {
@@ -99,8 +99,8 @@ fn bit_metrics_count_bits() {
     assert_eq!(distance(jaccard.as_ref(), vector_of(&zero).unwrap(), vector_of(&zero).unwrap()).unwrap(), Some(0.0_f64));
 }
 
-/// Verifies: [EXTENSION] R4.2, R6.4: a sparse vector beside a sparse or a
-/// dense one measures as the dense equivalents do, by merging indexes.
+/// Verifies: [EXTENSION] R4.2 and R6.4. A sparse vector beside a sparse or
+/// a dense one measures as the dense equivalents do, by merging indexes.
 #[test]
 fn sparse_distances_merge() {
     let metrics = built_in_metrics();
@@ -117,10 +117,10 @@ fn sparse_distances_merge() {
     }
 }
 
-/// Verifies: [EXTENSION] R6.7 COSINE of a zero vector is NULL; VEC-0003,
-/// VEC-0004 and VEC-0008: operands of other dimension counts or formats,
-/// or a format the metric does not measure, are SQLCODE -301; names are
-/// found in any case and L2_SQUARED is EUCLIDEAN_SQUARED's alias.
+/// Verifies: [EXTENSION] R6.7 COSINE of a zero vector is NULL. Under
+/// VEC-0003, VEC-0004 and VEC-0008, operands of other dimension counts or
+/// formats, or a format the metric does not measure, are SQLCODE -301.
+/// Names are found in any case and L2_SQUARED is EUCLIDEAN_SQUARED's alias.
 #[test]
 fn metric_operands_are_checked() {
     let metrics = built_in_metrics();
@@ -154,10 +154,10 @@ fn callback(name: &str, properties: MetricProperties, call: DistanceFn) -> Arc<d
     Arc::new(CallbackMetric::new(name, vec![Element::Float32], properties, call).unwrap())
 }
 
-/// Verifies: [EXTENSION] §8: a user-defined metric backed by a callback
-/// is found beside the built-in ones; its negative distance under
-/// NON_NEGATIVE breaks the contract (SQLCODE -910); R8.3's spot check
-/// catches a false SYMMETRIC or TRIANGLE_INEQUALITY; sparse vectors are
+/// Verifies: [EXTENSION] §8. A user-defined metric backed by a callback
+/// is found beside the built-in ones. Its negative distance under
+/// NON_NEGATIVE breaks the contract (SQLCODE -910). R8.3's spot check
+/// catches a false SYMMETRIC or TRIANGLE_INEQUALITY. Sparse vectors are
 /// not handed to it.
 #[test]
 fn callback_metrics_are_checked() {
@@ -204,8 +204,8 @@ fn lower_bounds_stay_below() {
 }
 
 /// Verifies: [DESIGN] COSINE's one-pass sums are bit for bit the three
-/// folds they replace, for lengths below, at and past a chunk of lanes
-/// and with tails, so an index's distances did not change.
+/// separate folds, for lengths below, at and past a chunk of lanes and
+/// with tails, so an index's distances are the same either way.
 #[test]
 fn cosine_terms_are_the_folds_bit_for_bit() {
     use crate::kernels::DistanceTerm::Dot;

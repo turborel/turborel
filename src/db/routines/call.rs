@@ -250,7 +250,7 @@ fn no_target<T>(desc: &SqlRoutineDesc, (k, both): (usize, bool), a: &SqlArgument
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §9.18 SR9h iv, v, §9.2 SR2] The value expression
+/// [ISO/IEC 9075-2:2023 §9.18 SR9h iv, v, §9.2 SR3] The value expression
 /// `v` of the input parameter `p`, bound in `cx`. Its type must be one the
 /// parameter's takes by store assignment. A `?` takes the parameter's type.
 fn input(cx: Context<'_>, p: &SqlParameter, v: &ValueExpression) -> Result<Expr> {
@@ -259,7 +259,7 @@ fn input(cx: Context<'_>, p: &SqlParameter, v: &ValueExpression) -> Result<Expr>
         return Ok(assigned);
     }
     Err(rule(format!(
-        "[ISO/IEC 9075-2:2023 §9.18 SR9h v, §9.2 SR2] a {t} argument cannot be stored in parameter {} ({})",
+        "[ISO/IEC 9075-2:2023 §9.18 SR9h v, §9.2 SR3] a {t} argument cannot be stored in parameter {} ({})",
         p.name, p.data_type
     )))
 }

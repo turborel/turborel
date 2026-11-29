@@ -2,10 +2,10 @@
 //! ST_TINTable() is a table function, `TABLE(ST_TINTABLE(tin)) AS T`, of
 //! the ten columns of Description 2a. ST_TINTable(name, columns...,
 //! maxsidelength) is a scalar routine of SELF first that reads the table
-//! its arguments name: the binder appends the rows of the table, read in
+//! its arguments name. The binder appends the rows of the table, read in
 //! the statement's snapshot, as an array of rows (RULES.md D87), so the
 //! names are constants. Each name is an identifier or, for the table, a
-//! schema and an identifier; a delimited identifier keeps its case.
+//! schema and an identifier. A delimited identifier keeps its case.
 
 use super::{number, spatial};
 use crate::error::{Result, SqlState};
@@ -19,7 +19,7 @@ use crate::value::{CharUnits, DOUBLE_PRECISION, DataType, Decimal, Spelled, Valu
 
 const INTEGER: DataType = DataType::Exact { precision: 10, scale: 0, spelled: Spelled::Integer };
 const DOUBLE: DataType = DataType::Approximate { precision: DOUBLE_PRECISION, spelled: Spelled::DoublePrecision };
-/// DT1 and DT2 [§8.6.5 DR3, DR4].
+/// DT1 and DT2 [§8.6.5 DR 3, DR 4].
 const NAME: DataType = DataType::Varying { length: 128, units: CharUnits::Characters };
 const NAME_ARGUMENTS: usize = 11;
 /// SELF, the eleven names and the maximum side length.
@@ -106,7 +106,7 @@ fn invalid(detail: &str) -> crate::error::SqlError {
 }
 
 /// The parts of the identifier chain `text`, each delimited, at most
-/// `most` of them: a regular identifier folds to upper case.
+/// `most` of them. A regular identifier folds to upper case.
 fn chain(text: &str, most: usize) -> Option<Vec<String>> {
     let parts: Vec<&str> = text.trim().split('.').collect();
     if parts.is_empty() || parts.len() > most {
@@ -150,7 +150,8 @@ fn query(constants: &[Option<&Value>]) -> Option<AppendedQuery> {
     Some(AppendedQuery { query, tables: vec![(schema, ident)], columns })
 }
 
-/// The engine's row of a row of the table read.
+/// The engine's row of a row of the table read. Its visibility is not
+/// read, as §8.6.5 Description 5 builds the TIN without it.
 fn row(v: &Value) -> Result<Option<Row>> {
     let Value::Row(fields) = v else { return Err(invalid("the table's rows are not readable")) };
     let [item, order, x, y, z, triangle, _visibility, id, tag, element] = fields.as_ref() else {
@@ -167,7 +168,7 @@ fn row(v: &Value) -> Result<Option<Row>> {
     Ok(Some(Row { item: item.trim().to_owned(), order, point, triangle, visibility: None, id, tag: text(tag), element: list(element) }))
 }
 
-/// The integers of an INTEGER ARRAY value; none of the null value.
+/// The integers of an INTEGER ARRAY value, none of the null value.
 fn list(v: &Value) -> Option<Vec<i64>> {
     let Value::Array(items) = v else { return None };
     let one = |i: &Value| if let Value::Exact(d) = i { i64::try_from(d.units).ok() } else { None };

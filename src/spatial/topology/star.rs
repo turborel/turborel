@@ -1,15 +1,15 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.2.3 Description 6, 7] The
 //! next left and next right edges, from the cyclic order of the edges at a
-//! node. Walking an edge to its end node with its left face on the left,
-//! the next edge round that face is the first edge met turning clockwise
-//! from the edge just walked; walking it back to its start node, round its
-//! right face, the same. So each end of an edge at a node takes as its
-//! pointer the end clockwise before it in the node's star, signed positive
-//! if that edge leaves the node from its start.
+//! node. Walk an edge to its end node with its left face on the left. The
+//! next edge round that face is the first edge met turning clockwise from
+//! the edge just walked. The same holds walking it back to its start node,
+//! round its right face. So each end of an edge at a node takes as its
+//! pointer the end clockwise before it in the node's star. The pointer is
+//! positive if that edge leaves the node from its start.
 //!
-//! Directions are ordered exactly: by half-plane, then by the orientation
-//! of the node and the two first points, never by an angle computed in
-//! floating point.
+//! Directions are ordered exactly, by half-plane and then by the
+//! orientation of the node and the two first points. They are never
+//! ordered by an angle computed in floating point.
 
 use std::cmp::Ordering;
 
@@ -42,8 +42,8 @@ fn first_away<'a>(from: Point, mut line: impl Iterator<Item = &'a Point>) -> Opt
     line.find(|p| !same(**p, from)).copied()
 }
 
-/// Which half of the plane about `at` the direction to `p` is in: 0 from
-/// the positive x direction up to but not including the negative one,
+/// Which half of the plane about `at` the direction to `p` is in. It is 0
+/// from the positive x direction up to but not including the negative one,
 /// else 1.
 fn half(at: Point, p: Point) -> u8 {
     let ([ax, ay], [px, py]) = (at, p);
@@ -57,8 +57,8 @@ pub(super) fn by_angle(at: Point, p: Point, q: Point) -> Ordering {
 }
 
 impl Topology {
-    /// The ends of edges at node `node`, at `at`, counterclockwise; of two
-    /// ends leaving in one direction, the lesser edge first.
+    /// The ends of edges at node `node`, counterclockwise. Of two ends
+    /// leaving in one direction, the lesser edge comes first.
     pub(super) fn star(&self, node: i32) -> Result<Vec<End>> {
         let at = self.at(node)?;
         let mut ends = Vec::new();
@@ -105,12 +105,12 @@ impl Topology {
     }
 
     /// The face counterclockwise of the direction from node `node` toward
-    /// `toward`: the face that a new edge leaving that way runs into.
-    /// None if no edge ends at the node.
+    /// `toward`. It is the face that a new edge leaving that way runs into,
+    /// and none if no edge ends at the node.
     pub(super) fn face_toward(&self, node: i32, toward: Point) -> Result<Option<i32>> {
         let at = self.at(node)?;
         let ends = self.star(node)?;
-        // The end clockwise before the new direction: the last that sorts
+        // The end clockwise before the new direction is the last that sorts
         // before it, or the last of all.
         let before = ends.iter().rev().find(|e| by_angle(at, e.toward, toward) == Ordering::Less).or(ends.last());
         let Some(end) = before else { return Ok(None) };

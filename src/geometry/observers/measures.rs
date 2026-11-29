@@ -82,9 +82,10 @@ const fn curved(c: &Curve) -> bool {
     !matches!(c, Curve::LineString(_))
 }
 
-/// Whether the measure of `s` is the curve engine's: a surface with a
-/// ring other than a linestring, or the perimeter of patches, which is
-/// their boundary's length and not the sum of their rings' [§8.1.4].
+/// Whether the measure of `s` is the curve engine's. It is for a surface
+/// with a ring other than a linestring, and for the perimeter of patches,
+/// which is their boundary's length and not the sum of their rings'
+/// [§8.1.4].
 fn surface_curved(which: Exact, s: &Surface) -> bool {
     match s {
         Surface::CurvePolygon(rings) => rings.iter().any(curved),

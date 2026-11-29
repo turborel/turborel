@@ -1,13 +1,16 @@
 //! A minimal XML reader for GML, ISO/IEC 13249-3:2016 (DIS, SC32 N2593)
-//! §5.1.60: elements with attributes and text, the five predefined
-//! entities and character references, comments, processing
-//! instructions, a document type declaration and CDATA sections.
+//! §5.1.60. It reads elements with attributes and text, the five
+//! predefined entities and character references, comments, processing
+//! instructions, a document type declaration and CDATA sections. The
+//! declaration's internal subset is read past, its quoted strings, comments
+//! and processing instructions included, and none of its entities is
+//! defined.
 //! Namespace prefixes are dropped, so `gml:Point` is `Point`.
 
 use crate::error::{Result, SqlError};
 use crate::spatial::curves::fault::{Fault, fault};
 
-/// An element: its local name, attributes, child elements and text.
+/// An element, its local name, attributes, child elements and text.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Node {
     /// The name without its namespace prefix.
@@ -45,8 +48,11 @@ pub fn invalid(detail: &str) -> SqlError {
     fault(Fault::InvalidGml, CLAUSE, detail)
 }
 
-/// The deepest nesting read, against runaway documents.
-const MAX_DEPTH: usize = 256;
+/// The deepest nesting read, against runaway documents (RULES.md R-CF-6).
+pub(crate) const MAX_DEPTH: usize = 256;
+
+/// The start of a document type declaration.
+const DOCTYPE: &str = "<!DOCTYPE";
 
 /// The document element of `text`.
 ///
@@ -98,12 +104,37 @@ impl Parser<'_> {
                 "?>"
             } else if rest.starts_with("<!--") {
                 "-->"
-            } else if rest.starts_with("<!DOCTYPE") {
-                ">"
+            } else if rest.starts_with(DOCTYPE) {
+                self.doctype()?;
+                continue;
             } else {
                 return Ok(());
             };
             self.through(end)?;
+        }
+    }
+
+    /// Consumes a document type declaration. A `>` ends it only outside
+    /// its internal subset and outside a quoted string. In the subset a
+    /// comment or a processing instruction is skipped whole.
+    fn doctype(&mut self) -> Result<()> {
+        let text = self.text;
+        let rest = text.get(self.at..).unwrap_or_default();
+        let mut at = DOCTYPE.len();
+        let mut subset = false;
+        loop {
+            let tail = rest.get(at..).unwrap_or_default();
+            let Some(c) = tail.chars().next() else { return Err(invalid("the document type declaration is not closed")) };
+            if c == '>' && !subset {
+                self.at = self.at.saturating_add(at).saturating_add(1);
+                return Ok(());
+            }
+            subset = match c {
+                '[' => true,
+                ']' => false,
+                _ => subset,
+            };
+            at = at.saturating_add(doctype_step(tail, subset)?);
         }
     }
 
@@ -231,6 +262,31 @@ fn reference(entity: &str) -> Option<char> {
     }
 }
 
+/// The bytes the declaration's text `tail` moves on by. A quoted string is
+/// taken whole, and in the internal subset so is a comment or a processing
+/// instruction. Anything else is one character.
+fn doctype_step(tail: &str, subset: bool) -> Result<usize> {
+    let first = tail.chars().next();
+    let quoted = match first {
+        Some('"') => Some(("\"", "\"")),
+        Some('\'') => Some(("'", "'")),
+        Some(_) | None => None,
+    };
+    let marked = if !subset {
+        None
+    } else if tail.starts_with("<!--") {
+        Some(("<!--", "-->"))
+    } else if tail.starts_with("<?") {
+        Some(("<?", "?>"))
+    } else {
+        None
+    };
+    let Some((open, close)) = quoted.or(marked) else { return Ok(first.map_or(1, char::len_utf8)) };
+    let inner = tail.get(open.len()..).unwrap_or_default();
+    let end = inner.find(close).ok_or_else(|| invalid(&format!("'{close}' is missing in the document type declaration")))?;
+    Ok(open.len().saturating_add(end).saturating_add(close.len()))
+}
+
 /// `text` with `<`, `>`, `&`, `"` and `'` escaped.
 pub fn escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
@@ -276,5 +332,21 @@ mod tests {
         }
         let deep = "<a>".repeat(300) + &"</a>".repeat(300);
         assert!(parse(&deep).is_err());
+    }
+
+    /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.60] a document
+    /// type declaration with an internal subset is read past, though its
+    /// strings, comments and processing instructions hold `>` and `]`. One
+    /// left open raises 2FF24. Regression test: the declaration ended at
+    /// its first `>`.
+    #[test]
+    fn reads_past_an_internal_subset() {
+        let subset = "[<!ENTITY e \"a>b]\"> <!-- ] > --> <?pi > ?> <!ELEMENT p ANY>]";
+        let doc = format!("<!DOCTYPE Point SYSTEM 'x>y' {subset} ><Point><pos>1 2</pos></Point>");
+        let root = parse(&doc).unwrap();
+        assert_eq!(root.child("pos").map(|p| p.text.as_str()), Some("1 2"));
+        for open in ["<!DOCTYPE p [<!ENTITY e 'x'>", "<!DOCTYPE p 'x><p/>", "<!DOCTYPE p [<!-- ]><p/>"] {
+            assert_eq!(parse(open).unwrap_err().sqlstate().as_str(), "2FF24", "{open}");
+        }
     }
 }

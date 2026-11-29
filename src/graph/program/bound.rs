@@ -1,5 +1,5 @@
-//! \[DESIGN\] What a prefilter is given [GS §6.8]: the element it tests,
-//! the bindings of the variables it reads, singletons and groups [P1
+//! \[DESIGN\] What a prefilter is given [GS §6.8]. It is the element it
+//! tests, the bindings of the variables it reads, singletons and groups [P1
 //! §4.4], PREV and FIRST [GS §11.1], and the path matched so far.
 //!
 //! The path so far is a register of the thread's, of its elements in
@@ -14,8 +14,8 @@ use crate::graph::view::{ElementId, TableId};
 /// The variable a read of the whole path names, as a subpath's marks.
 pub const WHOLE_PATH: VarId = VarId::MAX;
 
-/// The table of no element: of a mark's sign in the path register, and
-/// of a binding not made in a deferred prefilter's snapshot.
+/// The table of no element. It is the table of a mark's sign in the path
+/// register, and of a binding not made in a deferred prefilter's snapshot.
 const NO_TABLE: TableId = TableId::MAX;
 
 /// The sign in the path register of mark `var` bound.
@@ -58,20 +58,21 @@ impl Read {
     }
 }
 
-/// What a prefilter is given: the element it tests, if it is an element
-/// pattern's, the bindings of the variables it reads, and the path so far.
+/// What a prefilter is given. It is the element it tests, if it is an
+/// element pattern's, the bindings of the variables it reads, and the path
+/// so far.
 pub struct Bound<'a> {
     pub(in crate::graph) element: Option<(Option<VarId>, ElementId)>,
     pub(in crate::graph) registers: &'a [Box<[ElementId]>],
     /// For each variable read, its register, its PREV register and its
     /// FIRST register.
     pub(in crate::graph) reads: &'a [Resolved],
-    /// The path register: the path's elements so far and its marks.
+    /// The path register, the path's elements so far and its marks.
     pub(in crate::graph) path: &'a [ElementId],
 }
 
-/// A variable a prefilter reads, resolved: its register, its PREV
-/// register and its FIRST register, each if it reads it so.
+/// A variable a prefilter reads, resolved. It holds its register, its
+/// PREV register and its FIRST register, each if it reads it so.
 pub(in crate::graph) type Resolved = (VarId, Option<usize>, Option<usize>, Option<usize>);
 
 impl Bound<'static> {
@@ -90,15 +91,15 @@ impl Bound<'_> {
     }
 
     /// The elements `var` is bound to so far, within the prefilter's
-    /// pattern: one for a singleton, a list for a group [P1 §4.4].
+    /// pattern. That is one for a singleton and a list for a group [P1 §4.4].
     pub fn group(&self, var: VarId) -> &[ElementId] {
         let register = self.reads.iter().find_map(|r| r.1.filter(|_| r.0 == var && r.3.is_none()));
         let held = register.and_then(|r| self.registers.get(r)).map_or(&[][..], |elements| &**elements);
         if held.iter().copied().any(is_absent) { &[] } else { held }
     }
 
-    /// The element singleton `var` is bound to, if it is bound yet: the
-    /// element tested, if it is the element pattern's own variable.
+    /// The element singleton `var` is bound to, if it is bound yet. It is
+    /// the element tested, if `var` is the element pattern's own variable.
     pub fn singleton(&self, var: VarId) -> Option<ElementId> {
         let own = self.element.and_then(|(own, element)| (own == Some(var)).then_some(element));
         own.or_else(|| self.group(var).last().copied())
@@ -109,16 +110,16 @@ impl Bound<'_> {
         register.and_then(|r| self.registers.get(r)).and_then(|elements| elements.last().copied()).filter(|e| !is_absent(*e))
     }
 
-    /// \[GS §11.1\] `PREV(var)`: its binding in the previous iteration of
+    /// \[GS §11.1\] `PREV(var)`, its binding in the previous iteration of
     /// the quantifier the prefilter is within, none in the first.
     pub fn previous(&self, var: VarId) -> Option<ElementId> {
         let register = self.reads.iter().find_map(|r| r.2.filter(|_| r.0 == var))?;
         self.last(Some(register))
     }
 
-    /// \[GS §11.1\] `FIRST(var)`: its binding in the first iteration of
-    /// the quantifier the prefilter is within; in the first, its binding
-    /// in this one.
+    /// \[GS §11.1\] `FIRST(var)`, its binding in the first iteration of
+    /// the quantifier the prefilter is within. In the first iteration it is
+    /// its binding in this one.
     pub fn first(&self, var: VarId) -> Option<ElementId> {
         let read = self.reads.iter().find(|r| r.0 == var && r.3.is_some())?;
         let own = self.element.and_then(|(own, element)| (own == Some(var)).then_some(element));

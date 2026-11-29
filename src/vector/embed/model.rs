@@ -1,14 +1,16 @@
-//! \[EXTENSION\] A model of the catalog bound to its plug-in (§12.1): the
-//! plug-in configured by the model's options, with the model's VERSION,
-//! BATCH_SIZE and ON_ERROR, and the routines a call naming it is bound to,
-//! its model fixed as the statement is bound (`binder/embedding.rs`):
+//! \[EXTENSION\] A model of the catalog bound to its plug-in (§12.1). It
+//! is the plug-in configured by the model's options, with the model's
+//! VERSION, BATCH_SIZE and ON_ERROR. This module also holds the routines
+//! a call naming the model is bound to, its model fixed as the statement
+//! is bound (`binder/embedding.rs`).
 //!
-//! * EMBED(model, text \[, purpose\]), of type VECTOR of the model's shape
-//!   (R12.1). It gives the values of many rows at once (`call_many`),
-//!   the plug-in asked for at most BATCH_SIZE texts at a time (R12.3).
-//! * EMBED_VERSION(model \[, text\]): the model's name and version, as
-//!   `U.M:3`, which a column records beside its vectors (R12.5); null if
-//!   the text is null.
+//! * EMBED(model, text \[, purpose\]) is of type VECTOR of the model's
+//!   shape (R12.1). It gives the values of many rows at once
+//!   (`call_many`), asking the plug-in for at most BATCH_SIZE texts at a
+//!   time (R12.3).
+//! * EMBED_VERSION(model \[, text\]) gives the model's name and version,
+//!   as `U.M:3`, which a column records beside its vectors (R12.5). It is
+//!   null if the text is null.
 //!
 //! Texts may be embedded ahead of the calls that need them (`prime`), as
 //! the queue of asynchronous embeddings does before it writes them, so a
@@ -17,7 +19,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use super::{Embedder, ModelShape, OnError, PURPOSES, data, text_of};
+use super::{Embedder, ModelShape, OnError, asked, purpose_named, text_of, values_of};
 use crate::catalog::QualifiedName;
 use crate::error::Result;
 use crate::functions::ScalarFunction;
@@ -26,7 +28,7 @@ use crate::value::{DataType, Value};
 
 /// \[DESIGN\] The most texts held embedded ahead of their calls.
 pub const MOST_PRIMED: usize = 4096;
-/// The longest version tag: a qualified name of two identifiers, a colon
+/// The longest version tag, a qualified name of two identifiers, a colon
 /// and a u32.
 const TAG_LENGTH: u32 = 300;
 
@@ -57,7 +59,7 @@ impl BoundModel {
         self.version
     }
 
-    /// What a column records of the vectors it makes: its name and version
+    /// What a column records of the vectors it makes, its name and version
     /// (R12.5).
     pub fn tag(&self) -> String {
         format!("{}:{}", self.name, self.version)
@@ -79,18 +81,16 @@ impl BoundModel {
     ///
     /// SQLCODE -301 if it names none.
     pub fn prefix(&self, word: &str) -> Result<&'static str> {
-        let wanted = word.trim().to_ascii_uppercase();
-        let (_, purpose) = PURPOSES.iter().find(|(w, _)| *w == wanted).ok_or_else(|| data("takes 'query' or 'document' as a purpose"))?;
-        Ok(self.embedder.prefix(*purpose))
+        Ok(self.embedder.prefix(purpose_named(word)?))
     }
 
     /// The vectors of `texts`, in order, the plug-in asked BATCH_SIZE at a
-    /// time; a text's vector null if the model failed for it and ON_ERROR
-    /// is NULL.
+    /// time. A text's vector is null if the model failed for it and
+    /// ON_ERROR is NULL.
     ///
     /// # Errors
     ///
-    /// The plug-in's, past its retries, if ON_ERROR is FAIL or RETRY; -301
+    /// The plug-in's, past its retries, if ON_ERROR is FAIL or RETRY. -301
     /// if it gave a vector not of its shape, or not one a text.
     pub fn embed(&self, texts: &[&str]) -> Result<Vec<Value>> {
         let mut out = Vec::with_capacity(texts.len());
@@ -102,17 +102,10 @@ impl BoundModel {
 
     /// The vectors of `texts`, at most a batch, as `embed` gives them.
     fn embedded(&self, texts: &[&str]) -> Result<Vec<Value>> {
-        let tries = match self.on_error {
-            OnError::Retry(more) => more.saturating_add(1),
-            OnError::Fail | OnError::Null => 1,
+        let last = match asked(self.embedder.as_ref(), self.on_error, texts) {
+            Ok(found) => return values_of(&self.name, self.shape(), texts.len(), &found),
+            Err(last) => last,
         };
-        let mut last = data("a model was never asked");
-        for _ in 0..tries {
-            match self.embedder.embed(texts) {
-                Ok(found) => return self.checked(texts.len(), &found),
-                Err(error) => last = error,
-            }
-        }
         match (self.on_error, texts) {
             (OnError::Null, [_]) => Ok(vec![Value::Null]),
             // Each alone, so one text the model refuses nulls only its own.
@@ -123,24 +116,12 @@ impl BoundModel {
         }
     }
 
-    /// The values of `found`, if it is a vector of the shape for each of
-    /// `count` texts.
-    fn checked(&self, count: usize, found: &[crate::vector::Vector]) -> Result<Vec<Value>> {
-        let shape = self.shape();
-        if found.len() != count {
-            return Err(data(&format!("the model {} gave {} vectors for {count} texts", self.name, found.len())));
-        }
-        found
-            .iter()
-            .map(|v| if shape.fits(v) { v.value() } else { Err(data(&format!("the model {} gave a vector not of its shape", self.name))) })
-            .collect()
-    }
-
-    /// The vector of `text`: one embedded ahead, or asked of the plug-in.
+    /// The vector of `text`, one embedded ahead or else asked of the
+    /// plug-in.
     ///
     /// # Errors
     ///
-    /// As `embed`; -910 if the texts embedded ahead were poisoned.
+    /// As `embed`, and -910 if the texts embedded ahead were poisoned.
     pub fn embed_one(&self, text: &str) -> Result<Value> {
         if let Some(v) = lock(&self.primed)?.get(text) {
             return Ok(v.clone());
@@ -149,15 +130,20 @@ impl BoundModel {
     }
 
     /// Embeds `texts` ahead of the calls that will need them, a batch at a
-    /// time, past those already held, up to `MOST_PRIMED`.
+    /// time, until `MOST_PRIMED` texts are held.
     ///
     /// # Errors
     ///
     /// As `embed`.
     pub fn prime(&self, texts: &[String]) -> Result<()> {
-        let held = lock(&self.primed)?.len();
-        let room = MOST_PRIMED.saturating_sub(held);
-        let wanted: Vec<&str> = texts.iter().map(String::as_str).take(room).collect();
+        let wanted: Vec<&str> = {
+            let primed = lock(&self.primed)?;
+            let room = MOST_PRIMED.saturating_sub(primed.len());
+            texts.iter().map(String::as_str).filter(|t| !primed.contains_key(*t)).take(room).collect()
+        };
+        if wanted.is_empty() {
+            return Ok(());
+        }
         let values = self.embed(&wanted)?;
         let mut primed = lock(&self.primed)?;
         for (text, v) in wanted.into_iter().zip(values) {
@@ -174,8 +160,8 @@ impl BoundModel {
     }
 }
 
-/// \[EXTENSION\] EMBED and VECTOR_EMBEDDING of a model bound: its
-/// arguments the text and, if written, the purpose.
+/// \[EXTENSION\] EMBED and VECTOR_EMBEDDING of a model bound. Its
+/// arguments are the text and, if written, the purpose.
 pub struct BoundEmbed {
     /// The name called.
     pub name: &'static str,
@@ -184,8 +170,8 @@ pub struct BoundEmbed {
 }
 
 impl BoundEmbed {
-    /// The text with its purpose's prefix, of the arguments `args`; none
-    /// if one is null.
+    /// The text with its purpose's prefix, of the arguments `args`, or
+    /// none if one is null.
     fn prefixed(&self, args: &[Value]) -> Result<Option<String>> {
         let Some(text) = args.first().map(text_of).transpose()?.flatten() else { return Ok(None) };
         let prefix = match args.get(1).map(text_of).transpose()? {
@@ -227,8 +213,8 @@ impl ScalarFunction for BoundEmbed {
     }
 }
 
-/// \[EXTENSION\] EMBED_VERSION of a model bound: its argument, if any, the
-/// text.
+/// \[EXTENSION\] EMBED_VERSION of a model bound. Its argument, if any, is
+/// the text.
 pub struct BoundVersion {
     /// The model.
     pub model: Arc<BoundModel>,

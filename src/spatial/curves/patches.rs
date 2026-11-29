@@ -1,6 +1,6 @@
-//! Surfaces of planar patches: triangles, polyhedral surfaces and TINs,
-//! ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §8.4 to §8.6, measured by
-//! §8.1.2 to §8.1.9. Areas and centroids add up patch by patch; the
+//! Surfaces of planar patches, ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §8.4
+//! to §8.6, measured by §8.1.2 to §8.1.9. They are triangles, polyhedral
+//! surfaces and TINs. Areas and centroids add up patch by patch. The
 //! boundary, which perimeters measure, is the edges only one patch uses.
 
 use super::fault::{Fault, fault};
@@ -17,10 +17,10 @@ pub type Patch = Vec<Vec<Coord>>;
 
 /// One third, for the centroids of triangles.
 const THIRD: f64 = 1.0 / 3.0;
-/// The points of a triangle's closed ring (§8.4.1 D7).
+/// The points of a triangle's closed ring (§8.4.1 D2).
 const TRIANGLE_POINTS: usize = 4;
 
-/// Checks a triangle's rings (§8.4.1): one ring of four points, closed.
+/// Checks a triangle's rings (§8.4.1 D2, D3), one ring of four points, closed.
 ///
 /// # Errors
 ///
@@ -95,7 +95,7 @@ fn fan(ring: &[Coord], reference: V3, normal: V3, metric: Metric) -> (f64, V3) {
     (area.value(), moment)
 }
 
-/// ST_Area or ST_3DArea of a patch surface (§8.1.2, §8.1.3); none when
+/// ST_Area or ST_3DArea of a patch surface (§8.1.2, §8.1.3), none when
 /// it has no patches.
 pub fn area(patches: &[Patch], metric: Metric) -> Option<f64> {
     if patches.is_empty() {
@@ -108,8 +108,8 @@ pub fn area(patches: &[Patch], metric: Metric) -> Option<f64> {
     Some(total.value())
 }
 
-/// ST_Centroid or ST_3DCentroid of a patch surface (§8.1.6, §8.1.7):
-/// the area-weighted centroid of its patches, or of its boundary when
+/// ST_Centroid or ST_3DCentroid of a patch surface (§8.1.6, §8.1.7), the
+/// area-weighted centroid of its patches, or of its boundary when
 /// it has no area.
 pub fn centroid(patches: &[Patch], metric: Metric) -> Option<Coord> {
     if patches.is_empty() {
@@ -135,7 +135,7 @@ pub fn centroid(patches: &[Patch], metric: Metric) -> Option<Coord> {
     Some(Coord::at(if length > 0.0 { scale(middle, 1.0 / length) } else { first }, 0.0))
 }
 
-/// An edge's key: its end points' bits, smaller first.
+/// An edge's key, its end points' bits with the smaller first.
 type EdgeKey = ([u64; 3], [u64; 3]);
 
 fn key(a: V3, b: V3) -> EdgeKey {
@@ -162,8 +162,8 @@ pub fn boundary(patches: &[Patch]) -> Vec<(V3, V3)> {
     order.into_iter().filter(|(k, _)| uses.get(k) == Some(&1)).map(|(_, edge)| edge).collect()
 }
 
-/// ST_Perimeter or ST_3DPerimeter of a patch surface (§8.1.4, §8.1.5):
-/// the length of its boundary.
+/// ST_Perimeter or ST_3DPerimeter of a patch surface (§8.1.4, §8.1.5), the
+/// length of its boundary.
 pub fn perimeter(patches: &[Patch], metric: Metric) -> Option<f64> {
     if patches.is_empty() {
         return None;
@@ -176,7 +176,7 @@ pub fn perimeter(patches: &[Patch], metric: Metric) -> Option<f64> {
 }
 
 /// ST_PointOnSurface or ST_3DPointOnSurf of a patch surface (§8.1.8,
-/// §8.1.9): a point inside its largest patch.
+/// §8.1.9), a point inside its largest patch.
 ///
 /// # Errors
 ///
@@ -191,8 +191,8 @@ pub fn point_on_surface(patches: &[Patch], metric: Metric) -> Result<Option<Coor
 }
 
 /// Whether the patches form one piece, each reachable from the first
-/// through edges they share (§8.5.1: a polyhedral surface's patches
-/// meet along their boundaries).
+/// through edges they share. A polyhedral surface's patches meet along
+/// their boundaries (§8.5.1 D2, D4).
 pub fn is_contiguous(patches: &[Patch]) -> bool {
     let mut owner: HashMap<EdgeKey, usize> = HashMap::new();
     let mut parent: Vec<usize> = (0..patches.len()).collect();

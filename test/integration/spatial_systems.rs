@@ -197,3 +197,22 @@ fn transforms_move_every_kind_of_value() {
     }
     assert_eq!(state(&a, "VALUES ST_TRANSFORM(ST_POINT(1, 0, 4326), 'x')"), "42000");
 }
+
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §7.1.3 Description
+/// 4, §5.1.42 Description 4] a unit form of a measure in space reads the
+/// systems the statement's catalog defines, and of a system unknown
+/// raises 2FF59. Regression test. The routines in space read only the
+/// systems supplied, so a value of SRID 900002 was taken as metres, and
+/// before the system was defined its length came back unconverted.
+#[test]
+fn measures_in_space_read_systems_defined() {
+    let db = database();
+    db.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
+    let a = db.session("A");
+    let line = "ST_GEOMFROMTEXT('LINESTRING Z (0 0 0, 1000 0 0)', 900002)";
+    assert_eq!(state(&a, &format!("VALUES ST_3DLENGTH({line}, 'METRE')")), "2FF59");
+    a.run(DEFINE).unwrap();
+    assert_eq!(one(&a, &format!("ST_3DLENGTH({line}, 'METRE')")), "3.048E2");
+    let (near, far) = ("ST_GEOMFROMTEXT('POINT Z (0 0 0)', 900002)", "ST_GEOMFROMTEXT('POINT Z (0 3000 4000)', 900002)");
+    assert_eq!(one(&a, &format!("ST_3DDISTANCE({near}, {far}, 'METRE')")), "1.524E3");
+}

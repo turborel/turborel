@@ -1,10 +1,10 @@
 //! \[EXTENSION\] PQ, product quantization (design document §7.2; Jégou,
 //! Douze and Schmid, "Product quantization for nearest neighbor search",
-//! IEEE TPAMI 2011): the dimensions split into `m` consecutive
-//! subspaces, each coded by the nearest of up to 256 centroids that
+//! IEEE TPAMI 2011). The dimensions are split into `m` consecutive
+//! subspaces. Each is coded by the nearest of up to 256 centroids that
 //! k-means finds there, so a code is `m` bytes (nbits 8). A query's
-//! distances to every centroid are tabulated once; a code's distance is
-//! then `m` lookups.
+//! distances to every centroid are tabulated once, and a code's distance
+//! is then `m` lookups.
 
 use super::quantizer::{
     CODEBOOK_VERSION, CodeDistance, Codebook, Decoding, Measure, PQ, Quantizer, bad_codebook, collect, finish, floats, measure, packed,
@@ -16,14 +16,15 @@ use crate::kernels::DistanceTerm;
 use crate::kernels::portable::distance::distance_f32;
 use crate::vector::metric::VectorMetric;
 
-/// Centroids a subspace has at most: a byte's values.
+/// The most centroids a subspace has, one for each value of a byte.
 const CENTROIDS: usize = 256;
 /// k-means rounds at most, as past a dozen or so assignments rarely move.
 const ROUNDS: usize = 16;
-/// Dimensions a code byte stands for by default: PQ_BYTES = dim / 4
+/// Dimensions a code byte stands for by default, as PQ_BYTES = dim / 4
 /// (design document §10.4).
 const DIMS_PER_BYTE: u32 = 4;
-/// A codebook's header: version, dimensions, subspaces, centroids.
+/// The bytes of a codebook's header. They hold the version, the dimension
+/// count, the subspace count and the centroids in each.
 const HEADER: usize = 13;
 
 /// The PQ quantizer.
@@ -40,9 +41,9 @@ pub(crate) struct ProductCodebook {
     spans: Vec<(usize, usize)>,
     /// Each subspace's centroids, `k` of its width, one after another.
     centroids: Vec<Vec<f32>>,
-    /// Each centroid's squared norm, subspace by subspace, `k` each: what
-    /// a COSINE table sums of a code, made once with the codebook, not
-    /// for each query. Derived, so never written.
+    /// Each centroid's squared norm, subspace by subspace, `k` each. A
+    /// COSINE table sums these for a code. They are made once with the
+    /// codebook, not for each query, and are derived, so never written.
     norms: Vec<f32>,
 }
 
@@ -68,9 +69,10 @@ impl ProductCodebook {
 }
 
 /// \[EXTENSION\] A codebook of `k` centroids in each of the subspaces
-/// `widths` wide, one after another, `centroids` of each subspace its `k`
-/// of its width: a plug-in quantizer's training (RULES.md D221), which the
-/// database then encodes, decodes and measures by, as of PQ's own.
+/// `widths` wide, one after another. Each entry of `centroids` holds a
+/// subspace's `k` centroids of its width. It is a plug-in quantizer's
+/// training (RULES.md D221). The database then encodes, decodes and
+/// measures by it as by PQ's own.
 ///
 /// # Errors
 ///
@@ -132,9 +134,10 @@ fn nearest(centroids: &[f32], width: usize, point: &[f32]) -> usize {
     best.0
 }
 
-/// k-means over `points`, `width` wide: `k` of them, picked in a seeded
-/// shuffle, then rounds of assignment and means until none moves. A
-/// centroid left with no point keeps its place.
+/// k-means over `points`, `width` wide. It starts from `k` of them,
+/// picked in a seeded shuffle, and then runs rounds of assignment and
+/// means until no point moves. A centroid left with no point keeps its
+/// place.
 fn k_means(points: &[&[f32]], width: usize, k: usize, random: &mut Random) -> Vec<f32> {
     let mut order: Vec<usize> = (0..points.len()).collect();
     random.shuffle(&mut order);
@@ -238,8 +241,9 @@ impl Quantizer for ProductQuantizer {
     }
 }
 
-/// A query's table: for each subspace, its term with each centroid, and
-/// the codebook's squared norms of the centroids, for COSINE.
+/// A query's table. It holds the query's term with each centroid of each
+/// subspace, and the codebook's squared norms of the centroids for
+/// COSINE.
 struct Table<'a> {
     measure: Measure,
     k: usize,

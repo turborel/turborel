@@ -61,7 +61,7 @@ impl ProgramBinder<'_> {
                 let (what, at) = first.map_or((String::new(), a.at), |(t, given)| {
                     (format!(" of {given} cannot be stored in {} ({})", t.spec.name, t.data_type), t.spec.at)
                 });
-                return Err(rule(format!("[ISO/IEC 9075-2:2023 §9.2 SR2] a value{what}")).or_at(at));
+                return Err(rule(format!("[ISO/IEC 9075-2:2023 §9.2 SR3] a value{what}")).or_at(at));
             };
             Some(cast)
         } else {

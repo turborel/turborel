@@ -1,6 +1,6 @@
-//! A dyadic grid over a region of the plane: a side that is a power of
-//! two, the integral numbers of its first column and row, and exact
-//! arithmetic on them. Cell bounds and row centres are exact binary64
+//! A dyadic grid over a region of the plane. It holds a side that is a
+//! power of two, the integral numbers of its first column and row, and
+//! exact arithmetic on them. Cell bounds and row centres are exact binary64
 //! numbers; only the columns an edge crosses are estimated, and those are
 //! widened by a bound on their floating error, so the cells an edge is
 //! said to touch include every cell it does touch. Prepared polygons label
@@ -10,6 +10,7 @@
 use std::ops::RangeInclusive;
 
 use super::shape::Point;
+use crate::geometry::{EXPONENT_MASK, FRACTION_BITS};
 use crate::spatial::Bounds;
 
 /// The fewest cells the grid aims for in all, and the most along a side.
@@ -31,13 +32,10 @@ const CELL_NUMBER_LIMIT: f64 = 17_592_186_044_416.0;
 /// and other round coordinates rarely fall on a bound, where a closed cell
 /// on each side would be marked.
 const SHIFT: f64 = 0.003_906_25;
-/// IEEE 754 binary64 layout.
-const FRACTION_BITS: u32 = 52;
-const EXPONENT_MASK: u64 = 0x7ff;
 const FRACTION_MASK: u64 = 0x000f_ffff_ffff_ffff;
 const EXPONENT_BIAS: u64 = 1_023;
-/// The error bound's factors: a column computed from a band's edge is off
-/// by at most 2u|dx/dy| + 2^-51|dx| + u for unit u; doubled.
+/// The error bound's factors. A column computed from a band's edge is off
+/// by at most 2u|dx/dy| + 2^-51|dx| + u for unit u, and these are doubled.
 const SLOPE_UNITS: f64 = 4.0;
 const SPAN_FACTOR: f64 = 8.881_784_197_001_252e-16;
 const FLAT_UNITS: f64 = 2.0;
@@ -54,8 +52,8 @@ pub(in crate::geometry) struct Grid {
 
 impl Grid {
     /// A grid over `bounds` of about `per_edge` cells for each of `edges`
-    /// edges, if its coordinates allow exact cells: a normal side, well
-    /// above the coordinates' units in the last place, and scaled
+    /// edges, if its coordinates allow exact cells. That needs a normal side
+    /// well above the coordinates' units in the last place, and scaled
     /// coordinates below 2^44.
     pub(in crate::geometry) fn new(bounds: Bounds, edges: usize, per_edge: u32) -> Option<Self> {
         let [x0, y0] = bounds.lower();
@@ -84,8 +82,8 @@ impl Grid {
     }
 
     /// The cell nearest `point`, and how many cells beyond the grid the
-    /// point lies along each axis, none within it: exact counts, for
-    /// bounds on the point's distance to what the grid holds
+    /// point lies along each axis, zero within it. The counts are exact,
+    /// for bounds on the point's distance to what the grid holds
     /// (`prepared/cells/within.rs`). None if a cell number is not exact.
     pub(in crate::geometry) fn nearest(&self, [x, y]: Point) -> Option<((usize, usize), [f64; 2])> {
         let (col, beyond_x) = clamped_offset(number(x, self.inverse)? - self.origin[0], self.cols)?;
@@ -113,8 +111,9 @@ impl Grid {
         Some((self.origin[1] + small(row)? + SHIFT) * self.side)
     }
 
-    /// The rows an edge's closed y-extent touches: one more below if it
-    /// begins exactly on a row's lower bound, as the row below touches it.
+    /// The rows an edge's closed y-extent touches. It takes one more below
+    /// if the edge begins exactly on a row's lower bound, as the row below
+    /// touches it too.
     pub(in crate::geometry) fn rows_of(&self, ([_, ay], [_, by]): (Point, Point)) -> Option<RangeInclusive<usize>> {
         let (low, high) = self.touched(ay.min(by), ay.max(by), self.origin[1], self.rows)?;
         Some(low..=high)
@@ -152,17 +151,17 @@ impl Grid {
         Some((p.min(q), p.max(q)))
     }
 
-    /// A bound on the error of an x computed by `span`, doubled: 2u|dx/dy|
-    /// from the band's offset and the division, 2^-51|dx| from the
-    /// product, and u from the sum, for u a unit in the last place.
+    /// A bound on the error of an x computed by `span`, doubled. The terms
+    /// are 2u|dx/dy| from the band's offset and the division, 2^-51|dx| from
+    /// the product, and u from the sum, for u a unit in the last place.
     fn error(&self, dx: f64, dy: f64) -> f64 {
         SLOPE_UNITS * self.unit * (dx / dy) + SPAN_FACTOR * dx + FLAT_UNITS * self.unit
     }
 
     /// The cells a closed interval of coordinates touches along one axis,
-    /// clamped to `0..count`: from the cell holding its low end, or the one
-    /// before if the low end is exactly a cell bound, to the cell holding
-    /// its high end.
+    /// clamped to `0..count`. They run from the cell holding its low end, or
+    /// the one before if the low end is exactly a cell bound, to the cell
+    /// holding its high end.
     fn touched(&self, low: f64, high: f64, origin: f64, count: usize) -> Option<(usize, usize)> {
         let start = number(low, self.inverse)?;
         let on_bound = (low * self.inverse - SHIFT - start).abs() <= 0.0_f64;
@@ -211,8 +210,8 @@ fn side_for(width: f64, height: f64, edges: usize, per_edge: u32) -> Option<f64>
 /// `inverse = 1 / side`, a power of two, if the product is exact and below
 /// the grid's limit. Subtracting `SHIFT` from a negative product rounds
 /// where its magnitude crosses a power of two, and can round up to an
-/// integer: the floor is then one too high, as the exact lower bound of
-/// its cell, above the product, shows.
+/// integer. The floor is then one too high. The exact lower bound of its
+/// cell lies above the product, which detects the case.
 fn number(x: f64, inverse: f64) -> Option<f64> {
     let scaled = x * inverse;
     let underflow = scaled.abs() < f64::MIN_POSITIVE && x.abs() > 0.0_f64;

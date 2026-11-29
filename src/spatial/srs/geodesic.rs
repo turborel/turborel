@@ -1,16 +1,18 @@
 //! Geodesics on an ellipsoid of revolution, after Karney, "Algorithms for
-//! geodesics" (J. Geodesy 87, 2013): the inverse problem (distance and
-//! azimuths between two points, `solve`), the direct problem (`line`),
-//! the area and perimeter of a geodesic polygon (`area`), and the
-//! distance from a point to a geodesic segment (`nearest`). Errors are a few nanometres for the
-//! Earth, and the inverse problem converges for every pair of points,
-//! antipodes included.
+//! geodesics" (J. Geodesy 87, 2013). They solve the inverse problem
+//! (distance and azimuths between two points, `solve`), the direct problem
+//! (`line`), the area and perimeter of a geodesic polygon (`area`), and the
+//! distance from a point to a geodesic segment (`nearest`). The paper
+//! bounds their errors at a few nanometres for the Earth. The inverse
+//! problem converges for every pair of points, antipodes included.
 //!
-//! They give the geodetic ST_Distance, ST_Length, ST_Perimeter and
-//! ST_Area of ISO/IEC 13249-3:2016 (DIS, SC32 N2593): §5.1.41 Description
-//! 2a iv lets the distance between points be an implementation-defined
-//! algorithm, and on a `<geographic cs>` this one is the length of the
-//! shortest geodesic, in metres. Points are longitude, latitude pairs in
+//! They are the engine RULES.md D122 names for the geodetic ST_Distance,
+//! ST_Length, ST_Perimeter and ST_Area of ISO/IEC 13249-3:2016 (DIS, SC32
+//! N2593). §5.1.41 Description 2a iv lets the distance between points be
+//! an implementation-defined algorithm. On a `<geographic cs>` this one is
+//! the length of the shortest geodesic, in metres. The unit forms of the
+//! SQL routines call it through [`super::geodetic`], which reads a
+//! system's axes and angular unit. Points are longitude, latitude pairs in
 //! degrees, the default axis order of a geographic system.
 
 mod area;
@@ -68,7 +70,7 @@ pub struct Geodesic {
     c4x: [f64; C4_SIZE],
 }
 
-/// Tuning of Karney 2013 §5: a tenth of √ε relative to the flattening.
+/// Tuning of Karney 2013 §5, a tenth of √ε relative to the flattening.
 const ETOL_SCALE: f64 = 0.1;
 /// The flattening below which the tolerance stops shrinking.
 const FLAT_FLOOR: f64 = 0.001;
@@ -117,14 +119,15 @@ impl Geodesic {
     }
 
     /// The point `distance` metres from (`lon1`, `lat1`) along azimuth
-    /// `azimuth` degrees: its longitude, latitude and azimuth there.
+    /// `azimuth` degrees, as its longitude, latitude and azimuth there.
     pub fn direct(&self, lon1: f64, lat1: f64, azimuth: f64, distance: f64) -> [f64; 3] {
         let position = Line::new(self, lat1, lon1, azimuth).position(distance);
         [position.lon, position.lat, position.azimuth]
     }
 
     /// The length, metres, of the path through `points`, longitude and
-    /// latitude pairs in degrees: the geodetic ST_Length of a linestring.
+    /// latitude pairs in degrees. It is the geodetic ST_Length of a
+    /// linestring.
     pub fn length(&self, points: &[[f64; 2]]) -> f64 {
         points.iter().zip(points.iter().skip(1)).map(|([lon1, lat1], [lon2, lat2])| self.inverse(*lon1, *lat1, *lon2, *lat2).distance).sum()
     }
@@ -148,8 +151,8 @@ impl Geodesic {
     }
 
     /// The least distance, metres, between the geodesic segments `first`
-    /// and `second`: zero if they cross, else the least distance from an
-    /// endpoint of one to the other.
+    /// and `second`. It is zero if they cross, and otherwise the least
+    /// distance from an endpoint of one to the other.
     pub fn segment_segment(&self, first: [[f64; 2]; 2], second: [[f64; 2]; 2]) -> f64 {
         nearest::segment_segment(self, first, second)
     }

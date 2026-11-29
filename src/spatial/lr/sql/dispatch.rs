@@ -1,8 +1,9 @@
-//! The routines of §15 of one name as one function: as it is bound, the
-//! routine whose parameters the declared types of its arguments fit; as
-//! it runs, the routine whose parameters its values fit, the null value
-//! fitting any. A function of the name already there, a geometry
-//! routine, is invoked of arguments no routine of §15 takes.
+//! The routines of §15 of one name as one function (RULES.md D131). As it
+//! is bound, it takes the routine whose parameters the declared types of
+//! its arguments fit. As it runs, it takes the routine whose parameters
+//! its values fit, the null value fitting any. A function of the name
+//! already there, a geometry routine, is invoked of arguments no routine
+//! of §15 takes.
 
 use std::borrow::Borrow;
 use std::cell::Cell;
@@ -13,6 +14,7 @@ use super::args::Args;
 use super::catalog::{self, Read};
 use super::routine::Routine;
 use super::routines;
+use crate::catalog::SpatialCatalog;
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::functions::{AppendedQuery, CallContext, JsonProbe, ScalarFunction, ScalarRef};
 use crate::geometry::SpatialOperation;
@@ -23,7 +25,7 @@ use crate::settings::Configurable;
 use crate::value::lob::TempLobs;
 use crate::value::{DataType, Value};
 
-/// [§15.1.1 Description 16] The supported units: the LINEAR rows of
+/// [§15.1.1 Description 16] The supported units, the LINEAR rows of
 /// ST_UNITS_OF_MEASURE, which are those supplied.
 static UNITS: LazyLock<Vec<Unit<'static>>> = LazyLock::new(linear_units);
 
@@ -67,7 +69,7 @@ impl LrFunction {
     }
 
     /// The routine the values `values` choose. Null values alone choose
-    /// none of a name the function there was before shares: a null fits
+    /// none of a name the function there was before shares. A null fits
     /// any parameter, so it cannot tell the routines apart, and the call of
     /// that function is null, as an index finding its rows assumes (D135).
     fn by_values<V: Borrow<Value>>(&self, values: &[V]) -> Option<Chosen> {
@@ -84,12 +86,13 @@ impl LrFunction {
     }
 
     /// The value of a call of `values` and the completion condition it
-    /// raises.
+    /// raises. The call knows the systems of `systems`, the statement's
+    /// catalog, if it is given.
     ///
     /// # Errors
     ///
     /// The routine's; SQLCODE -103 if no routine takes the values.
-    fn run(&self, values: &[Value], temp: Option<&dyn TempLobs>) -> Result<(Value, Option<SqlState>)> {
+    fn run(&self, values: &[Value], temp: Option<&dyn TempLobs>, systems: Option<&SpatialCatalog>) -> Result<(Value, Option<SqlState>)> {
         let Some((routine, appended)) = self.by_values(values) else {
             return match &self.fallback {
                 Some(f) => f.call_warned(values, temp),
@@ -102,7 +105,7 @@ impl LrFunction {
             return Ok((Value::Null, None));
         }
         let read = Read::of(read)?;
-        let catalog = Catalog { units: &UNITS, lrms: &read.lrms, elements: &read.elements, metres_per_unit: 1.0_f64 };
+        let catalog = Catalog { units: &UNITS, lrms: &read.lrms, elements: &read.elements, metres_per_unit: 1.0_f64, systems };
         let args = Args { values: given, catalog, warning: Cell::new(None) };
         let v = (routine.run)(&args)?;
         Ok((v, args.warning.get()))
@@ -123,7 +126,7 @@ impl LrFunction {
         self.routines.iter().find(fits).copied()
     }
 
-    /// SQLCODE -103: no routine takes the arguments.
+    /// SQLCODE -103, as no routine takes the arguments.
     fn refused(&self) -> SqlError {
         SqlError::new(Code::SyntaxRule, format!("[ISO/IEC 9075-2:2023 §9.18 SR10b] no routine {} takes the arguments given", self.name))
     }
@@ -153,27 +156,27 @@ impl ScalarFunction for LrFunction {
     }
 
     fn call(&self, args: &[Value]) -> Result<Value> {
-        self.run(args, None).map(|(v, _)| v)
+        self.run(args, None, None).map(|(v, _)| v)
     }
 
     fn call_with(&self, args: &[Value], temp: Option<&dyn TempLobs>) -> Result<Value> {
         match self.other(args) {
             Some(f) => f.call_with(args, temp),
-            None => self.run(args, temp).map(|(v, _)| v),
+            None => self.run(args, temp, None).map(|(v, _)| v),
         }
     }
 
     fn call_borrowed(&self, args: &[&Value], temp: Option<&dyn TempLobs>) -> Result<Value> {
         match self.other(args) {
             Some(f) => f.call_borrowed(args, temp),
-            None => self.call_with(&args.iter().map(|v| (*v).clone()).collect::<Vec<_>>(), temp),
+            None => self.run(&args.iter().map(|v| (*v).clone()).collect::<Vec<_>>(), temp, None).map(|(v, _)| v),
         }
     }
 
     fn call_in(&self, args: &[Value], cx: &dyn CallContext) -> Result<Value> {
         match self.other(args) {
             Some(f) => f.call_in(args, cx),
-            None => self.run(args, cx.temp_lobs()).map(|(v, _)| v),
+            None => self.run(args, cx.temp_lobs(), cx.spatial()).map(|(v, _)| v),
         }
     }
 
@@ -187,7 +190,7 @@ impl ScalarFunction for LrFunction {
     }
 
     fn call_warned(&self, args: &[Value], temp: Option<&dyn TempLobs>) -> Result<(Value, Option<SqlState>)> {
-        self.run(args, temp)
+        self.run(args, temp, None)
     }
 
     /// ST_DefaultMeasure raises a warning [§15.2.4 Description 4], as may
@@ -230,7 +233,7 @@ impl ScalarFunction for LrFunction {
         }
     }
 
-    /// Of a call of a routine of §15, none: a call is of one if an
+    /// Of a call of a routine of §15, none. A call is of one if an
     /// argument's type is one of §15's.
     fn index_safe(&self, args: &[KeyArgument<'_>]) -> bool {
         let lr = args.iter().filter_map(|a| a.data_type).any(|t| super::of_data_type(t).is_some());
@@ -249,8 +252,8 @@ impl ScalarFunction for LrFunction {
         Some(ScalarRef(Arc::new(self.over(prepared.0))))
     }
 
-    /// None: it is alone of its name, the overloads its routines and the
-    /// function there was before (`argument_type`).
+    /// None, as it is alone of its name. Its routines and the function
+    /// there was before are the overloads (`argument_type`).
     fn parameter_types(&self) -> Option<Vec<DataType>> {
         None
     }
@@ -321,7 +324,7 @@ impl ScalarFunction for LrFunction {
 mod tests {
     use super::*;
 
-    /// The function there was before of a name: its calls give 7, and it
+    /// The function there was before of a name. Its calls give 7, and it
     /// is index safe and of a vector metric.
     struct Before;
 
@@ -373,7 +376,7 @@ mod tests {
             None
         }
 
-        fn spatial(&self) -> Option<&crate::catalog::SpatialCatalog> {
+        fn spatial(&self) -> Option<&SpatialCatalog> {
             None
         }
     }
@@ -392,9 +395,9 @@ mod tests {
     }
 
     /// Verifies: [DESIGN] A call of no routine of §15 is the function's
-    /// there was before of the name: one call, in a context, a batch, its
-    /// index safety and vector metric, and its prepared form, which still
-    /// takes the routines of §15.
+    /// there was before of the name. That holds for one call, in a context, a
+    /// batch, its index safety and vector metric, and its prepared form,
+    /// which still takes the routines of §15.
     #[test]
     fn other_calls_are_the_function_there_was_before() {
         let f = LrFunction::new("ST_LRMID", Some(Arc::new(Before)));

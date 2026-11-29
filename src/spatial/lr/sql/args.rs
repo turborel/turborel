@@ -4,11 +4,11 @@
 use std::cell::Cell;
 use std::sync::Arc;
 
-use super::super::{Catalog, LinearElement, LrKind, LrValue};
+use super::super::{Catalog, LinearElement, LrKind, LrValue, MAX_ARRAY};
 use super::kind::{data_type_of, kind_of_value, of_data_type, of_value, payload, to_value};
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::geometry::model::{Geom, Kind as GeomKind};
-use crate::value::{DataType, Decimal, Spelled, Value, pow10};
+use crate::value::{DataType, Decimal, Spelled, Value};
 
 /// The type of a parameter or of a result.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,13 +39,30 @@ pub enum P {
     SelfType,
 }
 
-/// \[DESIGN\] The cardinality of the arrays the routines return and take:
-/// ST_MaxConstraintArrayElements, ST_MaxStartValueArrayElements,
-/// ST_MaxReferentArrayElements and ST_MaxPositionExpArrayElements.
-pub const MAX_ARRAY: u32 = 1024;
-
 /// INTEGER.
 pub const INTEGER: DataType = DataType::Exact { precision: 10, scale: 0, spelled: Spelled::Integer };
+
+/// The rule by which an argument is assigned to its parameter.
+const ARGUMENT_ASSIGNMENT: &str = "ISO/IEC 9075-2:2023 §9.18 GR4c i";
+
+/// The number `v` assigned to an INTEGER parameter, as a CALL assigns its
+/// arguments [ISO/IEC 9075-2:2023 §9.18 GR4c i]. An exact number's
+/// fraction is truncated and an approximate number rounded, which is
+/// implementation-defined [ISO/IEC 9075:1992 §9.2 GR3k].
+///
+/// # Errors
+///
+/// SQLSTATE 22003 if its leading digits are lost, past 32 bits too; the
+/// assignment's of a value that is no number.
+pub fn assigned_int(v: &Value) -> Result<i32> {
+    let Value::Exact(d) = crate::value::assign(v.clone(), &INTEGER, ARGUMENT_ASSIGNMENT)? else {
+        return Err(SqlError::new(Code::Corrupt, "[DESIGN] a value assigned to INTEGER is no exact number"));
+    };
+    i32::try_from(d.units).map_err(|_| {
+        SqlError::new(Code::Data, format!("[ISO/IEC 9075:1992 §4.4] {} is out of the range of INTEGER", d.units))
+            .with_state(SqlState::of_bytes(*b"22003"))
+    })
+}
 
 impl P {
     /// Whether an argument of declared type `t` is taken here. A
@@ -116,9 +133,9 @@ pub struct Args<'a> {
     pub warning: Cell<Option<SqlState>>,
 }
 
-/// A data exception: argument `at` is not of its parameter's type.
+/// A data exception, as argument `at` is not of its parameter's type.
 fn not_of(at: usize, what: &str) -> SqlError {
-    SqlError::new(Code::Data, format!("[ISO/IEC 9075-2:2023 §9.2 SR2] argument {} is not {what}", at.saturating_add(1)))
+    SqlError::new(Code::Data, format!("[ISO/IEC 9075-2:2023 §9.2 SR3] argument {} is not {what}", at.saturating_add(1)))
 }
 
 /// The text `v` holds, of a character string or a character large object.
@@ -139,6 +156,15 @@ pub fn text_of(v: &Value) -> Result<Option<String>> {
         SqlError::new(Code::Data, "[ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.1.1 DR2] a text longer than ST_MaxLRAsText")
     })?;
     String::from_utf8(bytes).map(Some).map_err(|_| SqlError::new(Code::Data, "[DESIGN] the text is not UTF-8"))
+}
+
+/// The argument `v` of a null-call routine, which is never null.
+///
+/// # Errors
+///
+/// SQLCODE -916 if it is null all the same.
+pub fn given<T>(v: Option<T>) -> Result<T> {
+    v.ok_or_else(|| SqlError::new(Code::Corrupt, "[DESIGN] a null-call routine was given the null value"))
 }
 
 /// The INTEGER `n`.
@@ -195,39 +221,17 @@ impl Args<'_> {
         self.values.get(at).filter(|v| !v.is_null())
     }
 
-    /// Argument `at` as an INTEGER.
+    /// Argument `at` as an INTEGER, by `assigned_int`.
     ///
     /// # Errors
     ///
-    /// SQLCODE -301 if it is no exact number of scale 0; SQLSTATE 22003
-    /// past 32 bits.
+    /// SQLCODE -301 if it is no number; as `assigned_int`.
     pub fn int(&self, at: usize) -> Result<Option<i32>> {
         let Some(v) = self.at(at) else { return Ok(None) };
-        let units = match v {
-            Value::Exact(d) => pow10(d.scale).filter(|p| d.units.checked_rem(*p) == Some(0)).and_then(|p| d.units.checked_div(p)),
-            Value::Null
-            | Value::Char(_)
-            | Value::Approx(_)
-            | Value::DecFloat(_)
-            | Value::Binary(_)
-            | Value::Bool(_)
-            | Value::Datetime(_)
-            | Value::Interval(_)
-            | Value::Lob(_)
-            | Value::Array(_)
-            | Value::Multiset(_)
-            | Value::Row(_)
-            | Value::Structured(_)
-            | Value::Reference(_)
-            | Value::Json(_)
-            | Value::Extension(_)
-            | Value::Xml(_) => None,
-        };
-        let n = units.ok_or_else(|| not_of(at, "an INTEGER"))?;
-        i32::try_from(n).map(Some).map_err(|_| {
-            SqlError::new(Code::Data, format!("[ISO/IEC 9075:1992 §4.4] {n} is out of the range of INTEGER"))
-                .with_state(SqlState::of_bytes(*b"22003"))
-        })
+        if v.as_f64().is_none() {
+            return Err(not_of(at, "an INTEGER"));
+        }
+        assigned_int(v).map(Some)
     }
 
     /// Argument `at` as a DOUBLE PRECISION.
@@ -309,7 +313,7 @@ impl Args<'_> {
         }
         Err(SqlError::new(
             Code::Data,
-            format!("[ISO/IEC 9075-2:2023 §9.2 SR2] argument {} is not a value of {}", at.saturating_add(1), kind.sql_name()),
+            format!("[ISO/IEC 9075-2:2023 §9.2 SR3] argument {} is not a value of {}", at.saturating_add(1), kind.sql_name()),
         )
         .with_state(SqlState::SPATIAL_ELEMENT_IS_NOT_A_VALID_TYPE))
     }
@@ -398,7 +402,7 @@ impl Args<'_> {
     ///
     /// SQLCODE -301 if it, or an element, is of another type.
     pub fn vectors(&self, at: usize) -> Result<Option<Vec<super::super::Vector>>> {
-        let Some(v) = self.values.get(at).filter(|v| !v.is_null()) else { return Ok(None) };
+        let Some(v) = self.at(at) else { return Ok(None) };
         let Value::Array(all) = v else { return Err(not_of(at, "an ARRAY of ST_Vector values")) };
         let one = |each: &Value| {
             let (x, y, z) = crate::geometry::support::vector_coordinates(each)?;

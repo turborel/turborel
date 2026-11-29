@@ -1,15 +1,14 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §14.1.8, §16.1.20, §16.2.22,
-//! §17.2.21] The SQL transform groups of the types: each group's name,
-//! its TO SQL routine and its FROM SQL routine, each a routine of the
-//! type (`ops.rs`). CAST takes a value through each group's SQL type
-//! (`types.rs`): the
-//! well-known text from and to a character string, the radians of an
-//! angle or a direction from and to a number, the well-known binary of a
-//! vector from and to a binary string. The GML groups are their methods.
-//! A value reaches a client as the ST_WellKnownText group gives it, the
-//! default group. Reading: a built-in type is no row of
-//! USER_DEFINED_TYPES, so INFORMATION_SCHEMA.TRANSFORMS shows none of
-//! these groups, as it shows none of the geometry types'.
+//! §17.2.21] The SQL transform groups of the types. Each is a group's
+//! name, its TO SQL routine and its FROM SQL routine, each a routine of
+//! the type (`ops.rs`). CAST takes a value through each group's SQL type
+//! (`types.rs`). The well-known text goes from and to a character string,
+//! the radians of an angle or a direction from and to a number, and the
+//! well-known binary of a vector from and to a binary string. The GML
+//! groups are their methods. A value reaches a client as the
+//! ST_WellKnownText group gives it, the default group. A built-in type is
+//! no row of USER_DEFINED_TYPES, so INFORMATION_SCHEMA.TRANSFORMS shows
+//! none of these groups, as it shows none of the geometry types'.
 
 use super::Support;
 

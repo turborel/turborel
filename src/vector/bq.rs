@@ -1,10 +1,10 @@
-//! \[EXTENSION\] BQ, binary quantization (design document §7.2): a bit a
-//! dimension, set where the value is above that dimension's mean in the
-//! sample, so a code is a 32nd of FLOAT32. Codes are ranked by Hamming
-//! distance from the query's own code, whatever the metric: the design
-//! document's "Hamming pre-ranking", for a re-rank to correct. A code
-//! decodes to each dimension's mean plus or minus its mean absolute
-//! deviation.
+//! \[EXTENSION\] BQ, binary quantization (design document §7.2). A code
+//! has a bit a dimension, set where the value is above that dimension's
+//! mean in the sample. So a code is a 32nd of FLOAT32. Codes are ranked by
+//! Hamming distance from the query's own code, whatever the metric. That
+//! is the design document's "Hamming pre-ranking", and a re-rank corrects
+//! it. A code decodes to each dimension's mean plus or minus its mean
+//! absolute deviation.
 
 use super::float;
 use super::kernels::bits;
@@ -12,7 +12,7 @@ use super::quantizer::{BQ, CODEBOOK_VERSION, CodeDistance, Codebook, Quantizer, 
 use crate::error::Result;
 use crate::vector::metric::VectorMetric;
 
-/// A codebook's header: version and dimensions.
+/// The bytes of a codebook's header, its version and dimension count.
 const HEADER: usize = 5;
 /// The bit of the first dimension in a code byte.
 const HIGH_BIT: u8 = 0x80;
@@ -21,7 +21,7 @@ const HIGH_BIT: u8 = 0x80;
 #[derive(Debug, Clone, Copy)]
 pub struct BinaryQuantizer;
 
-/// A trained BQ codebook: each dimension's mean and mean absolute
+/// A trained BQ codebook, each dimension's mean and mean absolute
 /// deviation.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct BinaryCodebook {

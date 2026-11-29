@@ -1,6 +1,6 @@
 //! Angle arithmetic in degrees that stays exact where it can, after
 //! Karney, "Algorithms for geodesics" (J. Geodesy 87, 2013) and its
-//! reference implementation: exact reduction of angles, sines and
+//! reference implementation. They are exact reduction of angles, sines and
 //! cosines of multiples of 90° exact, an error-free sum, and the
 //! double-double accumulator the polygon area adds into.
 
@@ -79,7 +79,8 @@ pub(super) fn sincosd(x: f64) -> (f64, f64) {
 pub(super) fn sincosd_error(x: f64, t: f64) -> (f64, f64) {
     let rem = x % TURN;
     let turns = (rem / QUARTER).round();
-    // |rem − 90q| ≤ 45 and rem, 90q are within a factor two: exact (Sterbenz).
+    // |rem − 90q| ≤ 45 and rem, 90q are within a factor two, so the
+    // subtraction is exact (Sterbenz).
     let reduced = if t == 0.0_f64 { rem - QUARTER * turns } else { round(rem - QUARTER * turns + t) };
     let (sine, cosine) = reduced.to_radians().sin_cos();
     let quadrant = turns.rem_euclid(4.0_f64);

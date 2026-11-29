@@ -182,3 +182,14 @@ fn runs_are_shown() {
     let other = db.session("H");
     assert_eq!(query(&other, "SELECT COUNT(*) FROM INFORMATION_SCHEMA.GRAPH_ALGO_RUNS"), ["0"]);
 }
+
+/// Verifies: [EXTENSION] [GS §18] a count argument past 32 bits is
+/// refused with SQLCODE -301 and SQLSTATE 22003. Regression test:
+/// ITERATIONS past 32 bits ran capped at 4294967295.
+#[test]
+fn count_arguments_past_32_bits_refused() {
+    let db = graph();
+    let s = db.session("G");
+    let past = failed(&s, "SELECT * FROM GRAPH_ALGO.PAGERANK(TABLE (E), ITERATIONS => 5000000000) AS P");
+    assert_eq!((past.sqlcode(), past.sqlstate().as_str()), (-301, "22003"));
+}

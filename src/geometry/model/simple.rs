@@ -1,13 +1,13 @@
 //! \[EXTENSION\] [OGC 06-103r4 §8.2.8] The well-known binary
 //! representation of Simple feature access where it lays a value out
-//! otherwise than ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.68 does: a
-//! triangle as a polygon of one ring (WKBTriangle), and a TIN as its
-//! triangles, each a polygon, with no elements or maximum side length
+//! otherwise than ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.68 does. It
+//! writes a triangle as a polygon of one ring (WKBTriangle), and a TIN as
+//! its triangles, each a polygon, with no elements or maximum side length
 //! after them (WKBTIN). Every other type is laid out alike in both
 //! (RULES.md D136).
 //!
 //! A reader given bytes reads them as §5.1.68's first, then as these
-//! (`model/decode.rs`); `write_simple_wkb` writes these, for AsBinary of
+//! (`model/decode.rs`). `write_simple_wkb` writes these, for AsBinary of
 //! Simple feature access (`model/encode.rs`).
 
 use super::decode::{Reader, wrong};
@@ -15,8 +15,8 @@ use super::{Body, Coords, Kind, Surface, Tin};
 use crate::error::Result;
 
 impl Reader<'_> {
-    /// A triangle's body: of §5.1.68, its three points; of Simple feature
-    /// access, its rings, none or one.
+    /// A triangle's body. In §5.1.68's layout it is its points, and in
+    /// Simple feature access's its rings, none or one.
     pub(super) fn triangle_of(&mut self, little: bool) -> Result<Coords> {
         if !self.simple {
             return self.triangle(little);
@@ -26,9 +26,9 @@ impl Reader<'_> {
         if rings.is_empty() { Ok(ring) } else { Err(wrong("a triangle has one ring")) }
     }
 
-    /// A TIN's body: of §5.1.68, its triangles, elements and maximum side
-    /// length; of Simple feature access, its triangles alone, each a
-    /// polygon or a triangle.
+    /// A TIN's body. In §5.1.68's layout it is its triangles, elements and
+    /// maximum side length, and in Simple feature access's its triangles
+    /// alone, each a polygon or a triangle.
     pub(super) fn tin_of(&mut self, little: bool, depth: usize) -> Result<Tin> {
         if !self.simple {
             return self.tin(little, depth);
@@ -38,8 +38,9 @@ impl Reader<'_> {
     }
 }
 
-/// The ring of a TIN's part of Simple feature access: a triangle's, or a
-/// polygon's of one ring; none of any other part. The model checks that
+/// The ring of a TIN's part in Simple feature access's layout. It is a
+/// triangle's ring or the ring of a polygon of one ring, and none of any
+/// other part. The model checks that
 /// it is a closed ring of four points.
 fn triangle_ring(_: Kind, body: Body) -> Option<Coords> {
     let Body::Surface(surface) = body else { return None };

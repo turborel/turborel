@@ -1,12 +1,12 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §8.2.3, §8.2.4, §8.3.3,
 //! §8.3.4, §8.4.5, §8.4.6, §8.5.3, §8.6.7] The mutators of a surface's
-//! rings and patches: ST_ExteriorRing(ST_Curve) and
+//! rings and patches. They are ST_ExteriorRing(ST_Curve) and
 //! ST_InteriorRings(ST_Curve ARRAY) of a curve polygon, a polygon and a
-//! triangle, and ST_Patches of a polyhedral surface and a TIN. A ring is
-//! a closed curve, and the rings together make a valid polygon, read in x
+//! triangle, and ST_Patches of a polyhedral surface and a TIN. A ring is a
+//! closed curve, and the rings together make a valid polygon, read in x
 //! and y (`spatial::planar::is_valid`). The patches meet as §8.5.3
-//! Description 4e and 4f ask, read by their edges: every patch has an
-//! edge another patch has, and no edge is of three patches.
+//! Description 4e and 4f ask, read by their edges. Every patch has an edge
+//! another patch has, and no edge is of three patches.
 
 use std::collections::HashMap;
 
@@ -16,7 +16,7 @@ use crate::geometry::engine::engine_of;
 use crate::geometry::model::{Body, Coords, Curve, Dims, Geom, Rings, Surface, Tin};
 use crate::geometry::observers::signature;
 use crate::geometry::representations::spatial;
-use crate::geometry::support::{checked_geometries, same_dims};
+use crate::geometry::support::{checked_geometries, geometry_coord_dim};
 use crate::value::Value;
 
 const EXTERIOR: &str = "ST_EXTERIORRING";
@@ -40,7 +40,7 @@ fn rings_of(g: &Geom) -> Result<Vec<Curve>> {
     }
 }
 
-/// [§8.2.3 Description 4d] Whether `c`, of `dims`, is a ring: closed.
+/// [§8.2.3 Description 4d] Whether `c`, of `dims`, is a ring, that is, closed.
 fn closed(c: &Curve, dims: Dims, srid: i32) -> Result<bool> {
     let line = Geom { srid, dims, body: Body::Curve(c.clone()) }.linear()?;
     let Body::Curve(Curve::LineString(points)) = &line.body else { return Ok(false) };
@@ -126,7 +126,7 @@ pub(super) fn interior(g: &Geom, array: &Value) -> Result<Geom> {
     if !all.is_empty() && srid != g.srid {
         return Err(mixed_systems(CLAUSE));
     }
-    same_dims(&all)?;
+    geometry_coord_dim(&all)?;
     if all.first().is_some_and(|r| r.dims != g.dims) {
         return Err(mixed_dims(CLAUSE));
     }
@@ -146,7 +146,7 @@ pub(super) fn interior(g: &Geom, array: &Value) -> Result<Geom> {
     surface(g, g.dims, out, CLAUSE)
 }
 
-/// The rings of a patch: a polygon's, or a triangle's one.
+/// The rings of a patch, a polygon's or a triangle's one.
 fn patch_rings(p: Geom, tin: bool) -> Result<Rings> {
     match (p.body, tin) {
         (Body::Surface(Surface::Triangle(ring)), _) => Ok(vec![ring]),
@@ -167,8 +167,8 @@ fn edges(ring: &Coords, stride: usize) -> Vec<(Vec<u64>, Vec<u64>)> {
         .collect()
 }
 
-/// [§8.5.3 Description 4e, 4f] Whether the patches meet: each has an
-/// edge of another, if there are two, and no edge is of three.
+/// [§8.5.3 Description 4e, 4f] Whether the patches meet. Each has an edge
+/// of another, if there are two, and no edge is of three.
 fn meet(patches: &[Rings], dims: Dims) -> bool {
     let mut of: HashMap<(Vec<u64>, Vec<u64>), Vec<usize>> = HashMap::new();
     for (i, rings) in patches.iter().enumerate() {
@@ -179,8 +179,20 @@ fn meet(patches: &[Rings], dims: Dims) -> bool {
             }
         }
     }
-    let shared = |i: usize| of.values().any(|at| at.len() > 1 && at.contains(&i));
-    of.values().all(|at| at.len() <= 2) && (patches.len() < 2 || (0..patches.len()).all(shared))
+    let mut shared = vec![patches.len() < 2; patches.len()];
+    for at in of.values() {
+        if at.len() > 2 {
+            return false;
+        }
+        if at.len() == 2 {
+            for &i in at {
+                if let Some(seen) = shared.get_mut(i) {
+                    *seen = true;
+                }
+            }
+        }
+    }
+    shared.into_iter().all(|seen| seen)
 }
 
 /// [§8.5.3, §8.6.7] ST_Patches(ST_Polygon ARRAY), ST_Patches(ST_Triangle
@@ -189,7 +201,7 @@ pub(super) fn patches(g: &Geom, array: &Value) -> Result<Geom> {
     const CLAUSE: &str = "§8.5.3 Description 4";
     let tin = matches!(&g.body, Body::Surface(Surface::Tin(_)));
     let (all, srid) = checked_geometries(array, false)?;
-    let dims = same_dims(&all).map(|_| all.first().map_or(Dims::Xyz, |p| p.dims))?;
+    let dims = geometry_coord_dim(&all).map(|_| all.first().map_or(Dims::Xyz, |p| p.dims))?;
     if !dims.has_z() {
         return Err(invalid("§8.5.3 Description 4b", "the patches are 3D"));
     }

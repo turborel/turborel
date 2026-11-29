@@ -1,18 +1,18 @@
-//! \[DESIGN\] PathSearch-KShort and PathSearch-Dijkstra [GS §15]: SHORTEST
-//! k, ANY k, CHEAPEST k, ANY CHEAPEST and ALL CHEAPEST by a best-first
-//! search of walks, Dijkstra's order on the product of the graph and the
-//! automaton, each state taken from the queue at most k times: the
-//! k-shortest-walks method of Eppstein's line. The i-th cheapest walk to
-//! an end extends one of the k cheapest to each state on it, or the end
-//! would have k cheaper walks, so the first k taken at an end are its k
-//! cheapest. Lengths are costs of 1 an edge.
+//! \[DESIGN\] PathSearch-KShort and PathSearch-Dijkstra [GS §15] find
+//! SHORTEST k, ANY k, CHEAPEST k, ANY CHEAPEST and ALL CHEAPEST by a
+//! best-first search of walks. It takes Dijkstra's order on the product of
+//! the graph and the automaton, each state taken from the queue at most k
+//! times. That is the k-shortest-walks method of Eppstein's line. The
+//! i-th cheapest walk to an end extends one of the k cheapest to each
+//! state on it, or the end would have k cheaper walks, so the first k
+//! taken at an end are its k cheapest. Lengths are costs of 1 an edge.
 //!
 //! ALL CHEAPEST takes a state again only at the cost it was first taken
-//! at, and no walk through a state twice at one cost: a cycle of cost 0
+//! at, and no walk through a state twice at one cost. A cycle of cost 0
 //! would otherwise give endless walks of the least cost.
 
 use std::cmp::{Ordering, Reverse};
-use std::collections::{BinaryHeap, HashMap, HashSet};
+use std::collections::BinaryHeap;
 
 use super::states::{Context, Costs, States, index, walk_to};
 use crate::error::Result;
@@ -21,6 +21,7 @@ use crate::graph::limits::{Meter, cost_error};
 use crate::graph::program::Selector;
 use crate::graph::run::Runner;
 use crate::graph::view::ElementId;
+use crate::hash::xxhash::{Xxh3Map, Xxh3Set};
 
 /// A cost, ordered totally.
 #[derive(Clone, Copy, Debug)]
@@ -60,8 +61,8 @@ pub(super) fn edge_cost(ctx: &Context<'_>, edge: ElementId) -> Result<f64> {
     if c.is_finite() && c >= 0.0 { Ok(c) } else { Err(cost_error(c)) }
 }
 
-/// One walk in the queue: its state, the entry it extends, its letter
-/// and cost.
+/// One walk in the queue, its state, the entry it extends, its cost and
+/// its length.
 struct Entry {
     node: u32,
     parent: Option<u32>,
@@ -80,8 +81,10 @@ struct Ranked<'c, 's> {
     parents: Vec<(Option<u32>, Letter)>,
     queue: BinaryHeap<Reverse<(Cost, u32)>>,
     /// How often each state was taken, and at what cost first.
-    taken: HashMap<u32, (usize, f64)>,
+    taken: Xxh3Map<u32, (usize, f64)>,
     ends: Vec<(ElementId, Vec<u32>, f64)>,
+    /// The place in `ends` of each end vertex.
+    end_at: Xxh3Map<ElementId, usize>,
 }
 
 impl Ranked<'_, '_> {
@@ -117,8 +120,9 @@ impl Ranked<'_, '_> {
         false
     }
 
-    /// Whether entry `entry`, taken from the queue, is expanded: its state
-    /// taken fewer than k times, or for ALL CHEAPEST at its least cost.
+    /// Whether a walk to state `node` at `cost`, taken from the queue, is
+    /// expanded. It is if the state was taken fewer than k times, or, for
+    /// ALL CHEAPEST, if `cost` is the state's least.
     fn take(&mut self, node: u32, cost: f64) -> bool {
         let (k, all) = (self.k, self.selector == Selector::AllCheapest);
         let taken = self.taken.entry(node).or_insert((0, cost));
@@ -136,21 +140,24 @@ impl Ranked<'_, '_> {
             return;
         }
         let (k, all) = (self.k, self.selector == Selector::AllCheapest);
-        match self.ends.iter_mut().find(|e| e.0 == vertex) {
-            Some(end) => {
-                let keeps = if all { Cost(end.2) == Cost(cost) } else { end.1.len() < k };
-                if keeps {
-                    end.1.push(entry);
-                }
+        if let Some(end) = self.end_at.get(&vertex).and_then(|&at| self.ends.get_mut(at)) {
+            let keeps = if all { Cost(end.2) == Cost(cost) } else { end.1.len() < k };
+            if keeps {
+                end.1.push(entry);
             }
-            None => self.ends.push((vertex, vec![entry], cost)),
+        } else {
+            self.end_at.insert(vertex, self.ends.len());
+            self.ends.push((vertex, vec![entry], cost));
         }
     }
 
     /// Whether every end given is complete.
     fn closed(&self, cost: f64) -> bool {
+        if self.ctx.ends.is_none() {
+            return false;
+        }
         let all = self.selector == Selector::AllCheapest;
-        let done: HashSet<ElementId> =
+        let done: Xxh3Set<ElementId> =
             self.ends.iter().filter(|e| if all { Cost(e.2) < Cost(cost) } else { e.1.len() >= self.k }).map(|e| e.0).collect();
         self.ctx.all_found(&done)
     }
@@ -187,8 +194,9 @@ pub(super) fn ranked(ctx: &Context<'_>, start: ElementId, selector: Selector, me
         entries: Vec::new(),
         parents: Vec::new(),
         queue: BinaryHeap::new(),
-        taken: HashMap::new(),
+        taken: Xxh3Map::default(),
         ends: Vec::new(),
+        end_at: Xxh3Map::default(),
     };
     for (note, threads) in runner.start(start)? {
         let letter = search.states.first(start, note);

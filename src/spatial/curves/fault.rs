@@ -9,34 +9,22 @@ use crate::error::{Code, SqlError, SqlState};
 pub enum Fault {
     /// F02 invalid argument.
     InvalidArgument,
-    /// F03 null argument.
-    NullArgument,
-    /// F07 null exterior ring.
-    NullExteriorRing,
-    /// F06 element is an empty set.
-    ElementEmpty,
     /// F11 non-contiguous curves.
     NonContiguousCurves,
     /// F14 unsupported unit specified.
     UnsupportedUnit,
     /// F22 invalid well-known text representation.
     InvalidText,
-    /// F23 invalid well-known binary representation.
-    InvalidBinary,
     /// F24 invalid GML representation.
     InvalidGml,
     /// F25 mixed coordinate dimensions.
     MixedDimensions,
     /// F59 unknown spatial reference system.
     UnknownSrs,
-    /// F67 polygon value is not a triangle value.
-    NotATriangle,
     /// F66 triangles cannot have holes.
     TrianglesHaveNoHoles,
     /// F71 at least 3 points are required.
     ThreePointsRequired,
-    /// F72 both geometries must be 3D.
-    BothNot3D,
     /// F74 invalid geometry.
     InvalidGeometry,
     /// F75 exterior ring must have exactly 4 points.
@@ -53,31 +41,23 @@ pub enum Fault {
     PointNotOnCurve,
     /// F84 missing measure value(s).
     MissingMeasures,
-    /// F85 non-contiguous surfaces.
-    NonContiguousSurfaces,
     /// F86 incorrect number of vectors.
     VectorCount,
 }
 
 impl Fault {
-    /// The SQLSTATE: class 2F, subclass F01 to F98.
+    /// The SQLSTATE, class 2F with the condition's subclass.
     pub fn sqlstate(self) -> &'static str {
         match self {
             Fault::InvalidArgument => "2FF02",
-            Fault::NullArgument => "2FF03",
-            Fault::NullExteriorRing => "2FF07",
-            Fault::ElementEmpty => "2FF06",
             Fault::NonContiguousCurves => "2FF11",
             Fault::UnsupportedUnit => "2FF14",
             Fault::InvalidText => "2FF22",
-            Fault::InvalidBinary => "2FF23",
             Fault::InvalidGml => "2FF24",
             Fault::MixedDimensions => "2FF25",
             Fault::UnknownSrs => "2FF59",
-            Fault::NotATriangle => "2FF67",
             Fault::TrianglesHaveNoHoles => "2FF66",
             Fault::ThreePointsRequired => "2FF71",
-            Fault::BothNot3D => "2FF72",
             Fault::InvalidGeometry => "2FF74",
             Fault::FourPointRing => "2FF75",
             Fault::MultipleSegments => "2FF76",
@@ -86,7 +66,6 @@ impl Fault {
             Fault::DistanceTooLong => "2FF79",
             Fault::PointNotOnCurve => "2FF80",
             Fault::MissingMeasures => "2FF84",
-            Fault::NonContiguousSurfaces => "2FF85",
             Fault::VectorCount => "2FF86",
         }
     }
@@ -95,20 +74,14 @@ impl Fault {
     pub fn words(self) -> &'static str {
         match self {
             Fault::InvalidArgument => "invalid argument",
-            Fault::NullArgument => "null argument",
-            Fault::NullExteriorRing => "null exterior ring",
-            Fault::ElementEmpty => "element is an empty set",
             Fault::NonContiguousCurves => "non-contiguous curves",
             Fault::UnsupportedUnit => "unsupported unit specified",
             Fault::InvalidText => "invalid well-known text representation",
-            Fault::InvalidBinary => "invalid well-known binary representation",
             Fault::InvalidGml => "invalid GML representation",
             Fault::MixedDimensions => "mixed coordinate dimensions",
             Fault::UnknownSrs => "unknown spatial reference system",
-            Fault::NotATriangle => "polygon value is not a triangle value",
             Fault::TrianglesHaveNoHoles => "triangles cannot have holes",
             Fault::ThreePointsRequired => "at least 3 points are required",
-            Fault::BothNot3D => "both geometries must be 3D",
             Fault::InvalidGeometry => "invalid geometry",
             Fault::FourPointRing => "exterior ring must have exactly 4 points",
             Fault::MultipleSegments => "curve has multiple segments",
@@ -117,7 +90,6 @@ impl Fault {
             Fault::DistanceTooLong => "the given distance is longer than curve",
             Fault::PointNotOnCurve => "the point is not on the curve",
             Fault::MissingMeasures => "missing measure value(s)",
-            Fault::NonContiguousSurfaces => "non-contiguous surfaces",
             Fault::VectorCount => "incorrect number of vectors",
         }
     }
@@ -172,20 +144,14 @@ mod tests {
     fn every_condition_has_its_table_16_subclass_and_words() {
         let table = [
             (Fault::InvalidArgument, "2FF02", "invalid argument"),
-            (Fault::NullArgument, "2FF03", "null argument"),
-            (Fault::NullExteriorRing, "2FF07", "null exterior ring"),
-            (Fault::ElementEmpty, "2FF06", "element is an empty set"),
             (Fault::NonContiguousCurves, "2FF11", "non-contiguous curves"),
             (Fault::UnsupportedUnit, "2FF14", "unsupported unit specified"),
             (Fault::InvalidText, "2FF22", "invalid well-known text representation"),
-            (Fault::InvalidBinary, "2FF23", "invalid well-known binary representation"),
             (Fault::InvalidGml, "2FF24", "invalid GML representation"),
             (Fault::MixedDimensions, "2FF25", "mixed coordinate dimensions"),
             (Fault::UnknownSrs, "2FF59", "unknown spatial reference system"),
-            (Fault::NotATriangle, "2FF67", "polygon value is not a triangle value"),
             (Fault::TrianglesHaveNoHoles, "2FF66", "triangles cannot have holes"),
             (Fault::ThreePointsRequired, "2FF71", "at least 3 points are required"),
-            (Fault::BothNot3D, "2FF72", "both geometries must be 3D"),
             (Fault::InvalidGeometry, "2FF74", "invalid geometry"),
             (Fault::FourPointRing, "2FF75", "exterior ring must have exactly 4 points"),
             (Fault::MultipleSegments, "2FF76", "curve has multiple segments"),
@@ -194,7 +160,6 @@ mod tests {
             (Fault::DistanceTooLong, "2FF79", "the given distance is longer than curve"),
             (Fault::PointNotOnCurve, "2FF80", "the point is not on the curve"),
             (Fault::MissingMeasures, "2FF84", "missing measure value(s)"),
-            (Fault::NonContiguousSurfaces, "2FF85", "non-contiguous surfaces"),
             (Fault::VectorCount, "2FF86", "incorrect number of vectors"),
         ];
         let mut seen = std::collections::BTreeSet::new();

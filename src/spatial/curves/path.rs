@@ -15,6 +15,10 @@ use super::types::{Clothoid, Coord, Curve, Elliptical, Nurbs, Placement, Spiral}
 use crate::error::Result;
 use std::f64::consts::TAU;
 
+/// The fewest points of a circular string, one arc's 2n + 1 for n = 1
+/// (§7.3.1 D7).
+const ARC_POINTS: usize = 3;
+
 /// A nonempty curve's pieces, with its end points.
 #[derive(Clone, Debug)]
 pub struct Path {
@@ -112,7 +116,7 @@ fn arc_pieces(points: [Coord; 3], out: &mut Vec<Piece>) -> Result<()> {
 
 fn circular_pieces(points: &[Coord]) -> Result<Vec<Piece>> {
     let count = points.len();
-    if count < super::types::Dims::Xyz.stride() || count.is_multiple_of(2) {
+    if count < ARC_POINTS || count.is_multiple_of(2) {
         return Err(fault(Fault::InvalidGeometry, "§7.3.1", "a circular string needs 2n + 1 points, n at least one (D7)"));
     }
     let mut out = Vec::with_capacity(count);
@@ -125,7 +129,8 @@ fn circular_pieces(points: &[Coord]) -> Result<Vec<Piece>> {
 }
 
 /// The full circle through the three points, starting at the first
-/// (§7.4.1 D6): three conic pieces, the last closing on the first point.
+/// (§7.4.1 D6), as three conic pieces with the last closing on the first
+/// point.
 fn circle_pieces(points: &[Coord]) -> Result<Vec<Piece>> {
     let [first, second, third] =
         <[Coord; 3]>::try_from(points).map_err(|_| fault(Fault::ExactlyThreePoints, "§7.4.1", "a circle has three control points (D8)"))?;
@@ -203,7 +208,7 @@ fn spiral_piece(s: &Spiral) -> Result<Piece> {
     Ok(Piece { shape: Shape::Spiral { placement: s.placement.clone(), transition }, m: measures(s.measures) })
 }
 
-/// The members' pieces in turn; each member must start where the last
+/// The members' pieces in turn. Each member must start where the last
 /// ended, x and y and z within the point tolerance (§7.10.1 D7).
 fn compound<G: Geodesy>(members: &[Curve], geo: &G) -> Result<Path> {
     let mut pieces = Vec::new();

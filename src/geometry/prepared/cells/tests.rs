@@ -1,13 +1,13 @@
-//! Cell certificates checked against exact point location: every point a
+//! Cell certificates checked against exact point location. Every point a
 //! cell decides, by its label or the edges near the point, must be located
-//! exactly as location locates it, and the certificates must decide most
+//! exactly as location locates it. The certificates must decide most
 //! points, even where teeth are finer than the cells.
 
 use super::*;
 use crate::geometry::crossing::{self, Location};
 use crate::geometry::tests::common::{dense_ring, subdivided_ring};
 
-/// A comb: a base with `teeth` narrow teeth, so horizontal rays cross many
+/// A comb, a base with `teeth` narrow teeth, so horizontal rays cross many
 /// edges, the hard case for interval trees.
 fn comb(teeth: u32) -> Shape {
     let mut ring = vec![[0.0_f64, 0.0_f64]];
@@ -59,7 +59,7 @@ fn name(location: Location) -> &'static str {
 
 /// Every decision on a grid of `steps` points a side, on the shape's
 /// vertices and edge midpoints, and on `extra` points, agrees with exact
-/// location; returns the share decided.
+/// location. Returns the share decided.
 fn agree_at(shape: &Shape, steps: u32, extra: &[Point]) -> f64 {
     let budget = MemoryBudget::new(usize::MAX);
     let cells = Cells::new(shape, bounds(shape), &budget).expect("certificates for the shape");
@@ -96,10 +96,10 @@ fn agree(shape: &Shape) -> f64 {
     agree_at(shape, 200, &[])
 }
 
-/// Verifies: [DESIGN] D85: every point a cell certificate decides, by
+/// Verifies: [DESIGN] D85. Every point a cell certificate decides, by
 /// its label or by the edges near it, it locates as exact location does,
 /// for shells with holes in either direction, multipolygons, combs and
-/// stars, its vertices and edge midpoints included; nearly all points are
+/// stars, its vertices and edge midpoints included. Nearly all points are
 /// decided.
 #[test]
 fn certificates_agree_with_exact_location() {
@@ -113,8 +113,8 @@ fn certificates_agree_with_exact_location() {
     }
 }
 
-/// Verifies: [DESIGN] D85: teeth narrower than a cell leave nearly every
-/// cell of a comb a boundary cell; one ring's edges near a point still
+/// Verifies: [DESIGN] D85. Teeth narrower than a cell leave nearly every
+/// cell of a comb a boundary cell. One ring's edges near a point still
 /// decide it, as exact location does, in a comb, a comb with a hole, and
 /// one part of a multipolygon of combs.
 #[test]
@@ -131,9 +131,9 @@ fn edges_near_a_point_decide_cells_finer_teeth_cross() {
     }
 }
 
-/// Verifies: [DESIGN] D85: vertices on cells' right sides and centre
+/// Verifies: [DESIGN] D85. Vertices on cells' right sides and centre
 /// lines, edges through the corners of a point's path and along a cell's
-/// side are placed as they lie just off the path: every point is decided,
+/// side are placed as they lie just off the path. Every point is decided,
 /// and as exact location decides it.
 #[test]
 fn ties_on_a_points_path_are_placed_by_slope() {
@@ -171,13 +171,14 @@ fn rectangle(x0: f64, y0: f64, x1: f64, y1: f64) -> Vec<Point> {
     subdivided_ring(&[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]])
 }
 
-/// Verifies: [DESIGN] D85: cells several rings' edges may touch, and cells
+/// Verifies: [DESIGN] D85. Cells several rings' edges may touch, and cells
 /// whose one ring does not decide them alone, are located as exact
-/// location locates them: a hole hugging its shell, parts sharing sides
-/// and corners, holes near each other, holes near each other inside a
-/// third hole listed before or after them, a hole crossing its shell,
-/// overlapping parts and a holed part another covers; nearly every point
-/// is decided. Rows whose rings outgrow the room to note them stay exact.
+/// location locates them. The cases are a hole hugging its shell, parts
+/// sharing sides and corners, holes near each other, holes near each other
+/// inside a third hole listed before or after them, a hole crossing its
+/// shell, overlapping parts and a holed part another covers. Nearly every
+/// point is decided. Rows whose rings outgrow the room to note them stay
+/// exact.
 #[test]
 fn cells_several_rings_touch_are_decided_by_their_rings() {
     let mut hugging = dense_ring(0.02_f64, 9.98_f64);
@@ -216,7 +217,7 @@ fn cells_several_rings_touch_are_decided_by_their_rings() {
 
 /// A polygon whose right side lies one unit in the last place left of a
 /// cell side at a negative coordinate, where subtracting the grid's shift
-/// rounds, with a zigzag left side; or the same with its axes swapped, so
+/// rounds, with a zigzag left side. Or the same with its axes swapped, so
 /// the side is its top.
 fn below_a_side(side: f64, swapped: bool) -> Shape {
     let mut ring = vec![[side, -32.0_f64], [side, 32.0_f64]];
@@ -231,14 +232,14 @@ fn below_a_side(side: f64, swapped: bool) -> Shape {
     Shape::Polygon(vec![ring])
 }
 
-/// Verifies: [DESIGN] D85: a point's cell is found exactly where
-/// subtracting the grid's shift from a negative coordinate rounds: points
+/// Verifies: [DESIGN] D85. A point's cell is found exactly where
+/// subtracting the grid's shift from a negative coordinate rounds. Points
 /// on, just left of and just right of a side one unit in the last place
 /// below a cell's side, and the same across a top, are located as exact
 /// location locates them.
 #[test]
 fn cells_are_found_exactly_below_negative_sides() {
-    // -(1 - 2^-8 + 2^-53): its difference with 2^-8 is a tie that rounds
+    // -(1 - 2^-8 + 2^-53). Its difference with 2^-8 is a tie that rounds
     // to -1.
     let side = -(0.996_093_75_f64 + f64::EPSILON / 2.0_f64);
     for swapped in [false, true] {
@@ -253,8 +254,8 @@ fn cells_are_found_exactly_below_negative_sides() {
     }
 }
 
-/// Verifies: [DESIGN] D85: preparation never changes a result, even for
-/// topology the predicates require to be valid: a hole outside its shell
+/// Verifies: [DESIGN] D85. Preparation never changes a result, even for
+/// topology the predicates require to be valid. A hole outside its shell
 /// and overlapping parts are labelled as exact location reads them.
 #[test]
 fn invalid_topology_is_labelled_as_location_reads_it() {
@@ -275,9 +276,9 @@ fn invalid_topology_is_labelled_as_location_reads_it() {
     }
 }
 
-/// Verifies: [DESIGN] D38, D85: certificates are refused, leaving exact
+/// Verifies: [DESIGN] D38, D85. Certificates are refused, leaving exact
 /// location, for too few edges, a refused reservation, and coordinates
-/// whose units in the last place approach a cell; they still agree with
+/// whose units in the last place approach a cell. They still agree with
 /// location near the largest finite coordinates they accept.
 #[test]
 fn certificates_decline_what_they_cannot_make_exactly() {
@@ -294,7 +295,7 @@ fn certificates_decline_what_they_cannot_make_exactly() {
     assert!(Cells::new(&tiny, bounds(&tiny), &budget).is_none(), "cells too small to be exact");
 }
 
-/// Verifies: [DESIGN] D38: certificates reserve their cells from the
+/// Verifies: [DESIGN] D38. Certificates reserve their cells from the
 /// budget and give them back when dropped.
 #[test]
 fn certificates_hold_their_room_until_dropped() {
@@ -306,12 +307,12 @@ fn certificates_hold_their_room_until_dropped() {
     assert_eq!(budget.reserved(), 0);
 }
 
-/// Verifies: [DESIGN] D85: the bounds a polygon's cells put on a point's
+/// Verifies: [DESIGN] D85. The bounds a polygon's cells put on a point's
 /// distance to it hold for points of every cell, on cell sides and beyond
-/// the grid, of a comb, a star and a holed square: the exact minimum over
-/// the edges, zero inside, lies within them; and they decide four of five
-/// points within sixteen cells, the bands of undecided points lying
-/// along the polygon's offset by that radius.
+/// the grid, of a comb, a star and a holed square. The exact minimum over
+/// the edges, zero inside, lies within them. They decide four of five
+/// points within sixteen cells, the bands of undecided points lying along
+/// the polygon's offset by that radius.
 #[test]
 fn distance_bounds_hold_within_and_beyond_the_grid() {
     use crate::geometry::Geometry;

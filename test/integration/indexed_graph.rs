@@ -189,3 +189,31 @@ fn identities_and_orientations_display() {
     assert_eq!(Orientation::LEFT.reversed(), Orientation::RIGHT);
     assert_eq!(Orientation::LEFT.union(Orientation::UNDIRECTED), Orientation::LEFT_OR_UNDIRECTED);
 }
+
+/// The undirected edge table FRIENDS of people, found by the fallback.
+const FRIENDS: TableId = 4;
+
+/// Verifies: [DESIGN] an `IndexedGraph` follows an undirected self-loop
+/// once, from its source, and an undirected edge to another vertex from
+/// both ends. Regression test: the loop was found from both its ends, which
+/// are one vertex, so it was followed twice.
+#[test]
+fn an_undirected_self_loop_is_one_hop() {
+    let edges = vec![EdgeTable { table: FRIENDS, source: PEOPLE, destination: PEOPLE, directed: false, adjacency: None }];
+    let fallback: Fallback = Arc::new(|_: &EdgeTable, k: &Key, direction: Direction, out: &mut Vec<Step>| {
+        let held = [
+            (Direction::Out, "A", 300, "A"),
+            (Direction::In, "A", 300, "A"),
+            (Direction::Out, "A", 301, "B"),
+            (Direction::In, "B", 301, "A"),
+        ];
+        listed(&held, (k, direction), out);
+        Ok(())
+    });
+    let g = IndexedGraph::new(edges, Arc::new(Rows), fallback);
+    let (a, b) = (ElementId::new(PEOPLE, 1), ElementId::new(PEOPLE, 2));
+    let looped = Hop { edge: ElementId::new(FRIENDS, 300), vertex: a, way: Way::Undirected };
+    let across = Hop { edge: ElementId::new(FRIENDS, 301), vertex: b, way: Way::Undirected };
+    assert_eq!(hops(&g, a, Orientation::ANY), [looped, across]);
+    assert_eq!(hops(&g, b, Orientation::ANY), [Hop { edge: ElementId::new(FRIENDS, 301), vertex: a, way: Way::Undirected }]);
+}

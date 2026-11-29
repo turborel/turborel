@@ -61,8 +61,8 @@ fn brute_force(g: &InMemoryGraph) -> HashMap<(ElementId, ElementId), usize> {
     best
 }
 
-/// The vertices an increasing walk from `start` reaches: earliest arrival,
-/// the edges taken in order of time, those of one time at once.
+/// The vertices an increasing walk from `start` reaches, by earliest
+/// arrival. The edges are taken in order of time, those of one time at once.
 fn earliest_arrival(g: &InMemoryGraph, start: ElementId) -> HashSet<ElementId> {
     let mut edges: Vec<(i64, ElementId, ElementId)> =
         g.edges().iter().map(|&e| (g.int(e, "ts").unwrap(), g.endpoints(e).unwrap().source, g.endpoints(e).unwrap().destination)).collect();
@@ -78,7 +78,7 @@ fn earliest_arrival(g: &InMemoryGraph, start: ElementId) -> HashSet<ElementId> {
     arrival.into_keys().collect()
 }
 
-/// Verifies: [EXTENSION] [GS §23.2 T20] [P2 §6.1] [GS §11.1]: on dense
+/// Verifies: [EXTENSION] [GS §23.2 T20] [P2 §6.1] [GS §11.1] on dense
 /// random graphs of up to 12 vertices, ANY SHORTEST of Q↑E reaches each
 /// pair an increasing walk does, by one of the fewest edges, and each
 /// path it gives rises.
@@ -97,7 +97,7 @@ fn t20_increasing_walks_match_brute_force() {
     }
 }
 
-/// Verifies: [EXTENSION] [GS §23.2 T20] [P2 §6.1]: on sparse random graphs
+/// Verifies: [EXTENSION] [GS §23.2 T20] [P2 §6.1] on sparse random graphs
 /// of 1,000 and 10,000 vertices, ANY of Q↑E from a sample of starts
 /// reaches the vertices earliest arrival does, each path rising.
 #[test]

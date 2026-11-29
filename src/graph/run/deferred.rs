@@ -1,13 +1,13 @@
-//! \[DESIGN\] What a thread keeps beside its bindings (RULES.md D142):
-//! the path so far, for a prefilter's path function [GS §6.9], and the
-//! elements of an element pattern whose prefilter reads a variable bound
-//! after it, tested as that variable is bound [GS §6.8].
+//! \[DESIGN\] What a thread keeps beside its bindings (RULES.md D142). It
+//! keeps the path so far, for a prefilter's path function [GS §6.9]. It
+//! keeps the elements of an element pattern whose prefilter reads a
+//! variable bound after it, tested as that variable is bound [GS §6.8].
 //!
 //! A deferred element is kept with a snapshot of what its prefilter
-//! reads as it is bound: the path's length so far, and the last element
-//! of each register the prefilter reads, or a sign of none. When the
-//! variables it waits for are all bound, each element kept is tested,
-//! the snapshot read for the rest; one false ends the thread. An element
+//! reads as it is bound. That is the path's length so far, and the last
+//! element of each register the prefilter reads, or a sign of none. When
+//! the variables it waits for are all bound, each element kept is tested,
+//! the snapshot read for the rest. One false ends the thread. An element
 //! still kept as its waiting scope begins again, or as the pattern is
 //! matched, is tested with what it waits for unbound, as a null.
 
@@ -17,16 +17,16 @@ use crate::graph::nfa::Test;
 use crate::graph::program::{Bound, Resolved, absent, is_absent, marked};
 use crate::graph::view::{ElementId, TableId};
 
-/// The registers of a read a snapshot keeps: its own, PREV and FIRST.
+/// The registers of a read a snapshot keeps, its own, PREV and FIRST.
 const KEPT: usize = 3;
 
-/// The places of a kept element's entry before its reads': the element
+/// The places of a kept element's entry before its reads', the element
 /// and the path's length.
 const HEAD: usize = 2;
 
 impl Runner<'_> {
-    /// `thread` with `element` bound by `test`, none if a join fails: its
-    /// path register extended, and its element kept if its prefilter is
+    /// `thread` with `element` bound by `test`, none if a join fails. Its
+    /// path register is extended, and its element kept if its prefilter is
     /// deferred.
     pub(super) fn bound(&self, test: &Test, thread: &Thread, element: ElementId) -> Option<Thread> {
         let mut bound = bind(test, thread, element)?;
@@ -82,8 +82,8 @@ impl Runner<'_> {
     ///
     /// Any error of a prefilter.
     pub(super) fn flushed(&self, scope: usize, thread: &mut Thread) -> Result<bool> {
-        let flushes = self.nfa.scopes.get(scope).map(|s| s.flushes.clone()).unwrap_or_default();
-        for k in flushes {
+        let flushes = self.nfa.scopes.get(scope).map(|s| s.flushes.as_slice()).unwrap_or_default();
+        for &k in flushes {
             if !self.deferred(k, thread, true)? {
                 return Ok(false);
             }
@@ -111,14 +111,17 @@ impl Runner<'_> {
         let Some(p) = self.nfa.pending.get(k) else { return Ok(true) };
         let waited = p.filter.reads.iter().zip(&p.later).filter(|(_, later)| **later).map(|(r, _)| r.1);
         let ready = flush || waited.into_iter().all(|r| r.and_then(|r| thread.registers.get(r)).is_some_and(|h| !h.is_empty()));
-        let kept = thread.registers.get(p.register).cloned().unwrap_or_default();
+        let kept = thread.registers.get(p.register).map_or(&[][..], |h| &**h);
         if !ready || kept.is_empty() {
             return Ok(true);
         }
         let width = p.filter.reads.len().saturating_mul(KEPT).saturating_add(HEAD);
         let base = thread.registers.len();
+        // The thread's registers are copied once. Each entry's own are
+        // added past them and dropped before the next.
+        let mut registers = thread.registers.to_vec();
         for entry in kept.chunks(width) {
-            let mut registers = thread.registers.to_vec();
+            registers.truncate(base);
             registers.extend(entry.iter().skip(HEAD).map(|e| Box::from([*e])));
             let resolved: Vec<Resolved> = p
                 .filter

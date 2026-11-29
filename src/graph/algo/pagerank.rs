@@ -1,7 +1,7 @@
 //! \[EXTENSION\] PAGERANK (the graph standard's §18, `GRAPH_ALGO.PAGERANK(g,
-//! damping => 0.85, iterations => 20)`): the power iteration of Page,
+//! damping => 0.85, iterations => 20)`) is the power iteration of Page,
 //! Brin, Motwani and Winograd, "The PageRank Citation Ranking", 1999.
-//! Each vertex starts at 1/N; each iteration gives each vertex
+//! Each vertex starts at 1/N. Each iteration gives each vertex
 //! (1 - d)/N, and d times the shares its in-neighbours give, each
 //! its rank over its out-degree. A vertex of no outgoing edge, dangling,
 //! gives its rank to every vertex alike, so the ranks always sum to 1.
@@ -9,9 +9,9 @@
 //! than `tolerance` in all (their L1 distance from the last).
 //!
 //! Each vertex pulls from its in-neighbours, so a morsel of vertices is
-//! computed alone, and the dangling ranks and the distance are summed
-//! by morsel and the morsels' sums in order, so every width gives the
-//! same ranks to the bit.
+//! computed alone. The dangling ranks and the distance are summed by
+//! morsel and the morsels' sums in order, so every width gives the same
+//! ranks to the bit.
 
 use super::control::{Cancel, Control};
 use super::csr::{Graph, ix, real, vertex};
@@ -26,7 +26,7 @@ pub const ITERATIONS: u32 = 20;
 /// \[DESIGN\] The distance of ranks that stops the iterations early.
 pub const TOLERANCE: f64 = 1e-6_f64;
 
-/// The arrays of a vertex's floats an iteration holds: the ranks, the
+/// The arrays of a vertex's floats an iteration holds, the ranks, the
 /// shares they give and the next ranks.
 const ARRAYS: usize = 3;
 
@@ -47,7 +47,7 @@ impl Default for PageRank {
     }
 }
 
-/// PAGERANK's result: each vertex's rank, and the iterations run.
+/// PAGERANK's result, each vertex's rank and the iterations run.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Ranked {
     /// The rank of each vertex.
@@ -85,8 +85,8 @@ pub fn pagerank<C: Cancel>(g: &Graph<'_>, p: &PageRank, control: &Control<'_, C>
     Ok(Ranked { ranks, iterations: run })
 }
 
-/// One iteration from `ranks`: the next ranks and their L1 distance from
-/// them.
+/// One iteration from `ranks`. It gives the next ranks and their L1
+/// distance from `ranks`.
 fn step<C: Cancel>(g: &Graph<'_>, damping: f64, ranks: &[f64], control: &Control<'_, C>) -> Result<(Vec<f64>, f64)> {
     let n = g.vertices();
     let shares: Vec<f64> = ranks

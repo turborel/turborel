@@ -1,4 +1,4 @@
-//! The value tree the interchange formats read and write: every
+//! The value tree the interchange formats read and write. It holds every
 //! instantiable type of ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5 to §11
 //! and §17.1 over the plain coordinate types of the curve engines. It
 //! mirrors the geometry model's shape part for part, so an adapter moves
@@ -12,7 +12,7 @@ pub type Ring = Vec<Coord>;
 /// A polygon's rings, exterior first.
 pub type Rings = Vec<Ring>;
 
-/// One value: its coordinate dimensions, shared by every part, and its
+/// One value, its coordinate dimensions, shared by every part, and its
 /// body.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Geometry {
@@ -31,7 +31,7 @@ pub enum Body {
     Curve(Curve),
     /// Any surface type.
     Surface(Surface),
-    /// ST_BRepSolid: its shells, each a polyhedral or compound surface.
+    /// ST_BRepSolid, its shells, each a polyhedral or compound surface.
     Solid(Vec<Surface>),
     /// Any collection type.
     Collection(Collection),
@@ -40,17 +40,17 @@ pub enum Body {
 /// A surface of any type.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Surface {
-    /// ST_CurvePolygon: its rings, exterior first.
+    /// ST_CurvePolygon, its rings, exterior first.
     CurvePolygon(Vec<Curve>),
     /// ST_Polygon.
     Polygon(Rings),
-    /// ST_Triangle: a closed ring of four points, or none when empty.
+    /// ST_Triangle, a closed ring of four points, or none when empty.
     Triangle(Ring),
-    /// ST_PolyhdrlSurface: its polygon patches.
+    /// ST_PolyhdrlSurface, its polygon patches.
     Polyhedral(Vec<Rings>),
     /// ST_TIN.
     Tin(Tin),
-    /// ST_CompoundSurface: its member surfaces.
+    /// ST_CompoundSurface, its member surfaces.
     Compound(Vec<Surface>),
 }
 
@@ -70,9 +70,9 @@ pub struct Tin {
 pub struct Element {
     /// The element type.
     pub kind: ElementKind,
-    /// The element id; 0 when the text gives none.
+    /// The element id, 0 when the text gives none.
     pub id: i32,
-    /// The element tag; empty when the text gives none.
+    /// The element tag, empty when the text gives none.
     pub tag: String,
     /// The element's geometry.
     pub body: Body,
@@ -83,7 +83,7 @@ pub struct Element {
 pub enum Collection {
     /// ST_GeomCollection.
     Geometry(Vec<Body>),
-    /// ST_MultiPoint; an empty point is absent.
+    /// ST_MultiPoint. An empty point is absent.
     MultiPoint(Vec<Option<Coord>>),
     /// ST_MultiCurve.
     MultiCurve(Vec<Curve>),
@@ -174,8 +174,9 @@ pub const ALL: [Kind; 23] = [
     Kind::MultiPolygon,
 ];
 
-/// The base codes of Table 15 in the order of [`ALL`]; ST_BRepSolid's
-/// 1025 is its z code less the z offset.
+/// The base codes of Table 15 in the order of [`ALL`]. Table 15 gives
+/// ST_BRepSolid only its z code 1025, so its base is that less the z
+/// offset.
 const BASE_CODES: [u32; 23] = [1, 2, 8, 18, 19, 20, 21, 22, 23, 9, 10, 3, 17, 15, 16, 24, 25, 7, 4, 11, 5, 12, 6];
 
 impl Kind {
@@ -277,8 +278,8 @@ impl Body {
     }
 }
 
-/// The geometry an element of `kind` holds (§17.1.1 D4): a multipoint for
-/// points, a polygon for areas, a line string for lines.
+/// The geometry an element of `kind` holds (§17.1.1 D4), a multipoint for
+/// points, a polygon for areas and a line string for lines.
 pub fn element_kind_of(kind: ElementKind) -> Kind {
     match kind {
         ElementKind::RandomPoints | ElementKind::GroupSpot => Kind::MultiPoint,
@@ -287,8 +288,8 @@ pub fn element_kind_of(kind: ElementKind) -> Kind {
     }
 }
 
-/// An element as the triangulation's constraint: its points, rings or
-/// line, as point lists.
+/// An element as the triangulation's constraint, its points, rings or
+/// line as point lists.
 pub fn constraint(element: &Element, dims: Dims) -> Constraint {
     let parts = match &element.body {
         Body::Collection(Collection::MultiPoint(points)) => points.iter().flatten().map(|p| vec![*p]).collect(),

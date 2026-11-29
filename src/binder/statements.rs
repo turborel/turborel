@@ -135,7 +135,7 @@ pub fn check_assignment(col: &ColumnDesc, t: &DataType, r: AssignRule) -> Result
 /// \[EXTENSION\] Where either is a type beyond the standard, which SR2
 /// does not speak of (RULES.md D53): a value comparable with the target,
 /// as its kind says, or a character string, if the target's kind takes
-/// one (`SqlType::assigns_text`). [ISO/IEC 9075-2:2023 §9.2 SR2d, SR2e]
+/// one (`SqlType::assigns_text`). [ISO/IEC 9075-2:2023 §9.2 SR6a, SR6b]
 /// An array in an array whose element type its elements are assignable
 /// to, a multiset in a multiset so [§4.12.4], a row in a row of its
 /// degree, field by field. [§4.9.5, §4.13, §9.2
@@ -177,7 +177,7 @@ pub(crate) fn assignable(target: &DataType, t: &DataType) -> bool {
     if matches!(target, DataType::Xml(_)) || matches!(t, DataType::Xml(_)) {
         return false;
     }
-    // [ISO/IEC 9075-2:2023 §9.2 SR2] a value of a type of a family built
+    // [ISO/IEC 9075-2:2023 §9.2 SR3] a value of a type of a family built
     // in to a site of it or a supertype (RULES.md D120).
     if let Some(subtype) = crate::value::types::family::assignable(target, t) {
         return subtype;

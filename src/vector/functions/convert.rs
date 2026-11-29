@@ -1,8 +1,9 @@
 //! \[EXTENSION\] VECTOR's constructors and text forms (design document
-//! §5.2): TO_VECTOR and its alias VECTOR, from a character string or
-//! character large object (or a vector, converted), against an optional
-//! dimension count, format and layout; FROM_VECTOR, a vector's text as a
-//! character string, and FROM_VECTOR_CLOB, as a character large object.
+//! §5.2). TO_VECTOR and its alias VECTOR make a vector from a character
+//! string or character large object, or convert a vector. They take an
+//! optional dimension count, format and layout. FROM_VECTOR gives a
+//! vector's text as a character string, and FROM_VECTOR_CLOB as a
+//! character large object.
 //! The design document's `FROM_VECTOR(v RETURNING CLOB FORMAT SPARSE)`
 //! is the binder's to turn into `FROM_VECTOR_CLOB(v, 'SPARSE')`.
 
@@ -76,7 +77,7 @@ impl Convert {
                     Some(name) => Layout::named(name).ok_or_else(|| mismatch(&format!("unknown vector layout {name}")))?,
                     None => v.layout(),
                 };
-                let written = text::write_as(v, layout);
+                let written = text::write_as(v, layout)?;
                 if matches!(self, Convert::FromVectorClob) {
                     return Ok(Value::Lob(Lob::of_text(&written)));
                 }

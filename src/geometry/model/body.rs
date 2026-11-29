@@ -95,7 +95,7 @@ impl Collection {
         }
     }
 
-    /// Whether it has no point: every element is empty.
+    /// Whether it has no point, so every element is empty.
     pub fn is_empty(&self) -> bool {
         match self {
             Collection::Geometry(parts) => parts.iter().all(Body::is_empty),

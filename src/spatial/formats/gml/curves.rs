@@ -1,22 +1,22 @@
 //! Reads GML curves and positions for ST_GMLToSQL, ISO/IEC 13249-3:2016
-//! (DIS, SC32 N2593) §5.1.60 and Table 14: line strings, Curve segments
-//! of every kind the table names, composite curves, and the positions of
-//! rules 3 to 5 (pos, posList, coordinates, coord).
+//! (DIS, SC32 N2593) §5.1.60 and Table 14. It reads line strings, Curve
+//! segments of every kind the table names, composite curves, and the
+//! positions of D3 to D5 (pos, posList, coordinates, coord).
 
-use super::xml::{Node, invalid};
+use super::xml::{CLAUSE, Node, invalid};
 use crate::error::Result;
 use crate::spatial::curves::circular::{circle_from_center, from_bulges, from_center};
+use crate::spatial::curves::fault::{Fault, fault};
 use crate::spatial::curves::types::{Clothoid, Coord, Curve, Elliptical, Knot, Nurbs, NurbsPoint, Placement, Spiral, SpiralKind, Vector};
-use std::f64::consts::{PI, TAU};
+use crate::spatial::srs::units;
+use std::f64::consts::TAU;
 
-/// Gradians in a half turn.
-const HALF_TURN_GRADIANS: f64 = 200.0;
 /// The coordinates of a position with z.
 const SPACE: usize = 3;
 
-/// The reading state: whether every position so far had a z.
+/// The reading state, whether every position so far had a z.
 pub struct Reader {
-    /// False once a position with two coordinates is read (rule 5).
+    /// False once a position with two coordinates is read (§5.1.60 D5).
     pub all_z: bool,
 }
 
@@ -40,21 +40,25 @@ fn field(node: &Node, name: &str) -> Result<f64> {
     number(node.child(name).ok_or_else(|| invalid(&format!("<{}> has no <{name}>", node.name)))?)
 }
 
-/// An angle in radians, by the element's uom: rad, grad or gon, else
-/// degrees.
+/// An angle in radians, by the element's uom, degrees when it has none.
+/// The uom is an angular unit of the catalog, by name, EPSG code or one of
+/// `rad`, `deg`, `grad` and `gon`.
+///
+/// # Errors
+///
+/// SQLSTATE 2FF14 for a uom that names no angular unit.
 fn angle(node: &Node, name: &str) -> Result<f64> {
     let child = node.child(name).ok_or_else(|| invalid(&format!("<{}> has no <{name}>", node.name)))?;
     let value = number(child)?;
-    Ok(match child.attr("uom").unwrap_or("deg") {
-        "rad" => value,
-        "grad" | "gon" => value * (PI / HALF_TURN_GRADIANS),
-        _ => value.to_radians(),
-    })
+    let Some(uom) = child.attr("uom") else { return Ok(value.to_radians()) };
+    let unit = units::find(units::angular_uom(uom)).filter(|unit| unit.kind == units::Kind::Angular);
+    let unit = unit.ok_or_else(|| fault(Fault::UnsupportedUnit, CLAUSE, &format!("{uom} is not an angular unit")))?;
+    Ok(value * unit.factor)
 }
 
 /// A whole number that is not negative.
 fn count(value: f64) -> Result<u32> {
-    format!("{value}").parse::<u32>().map_err(|_| invalid(&format!("{value} is not a count")))
+    crate::vector::integral(value).and_then(|n| u32::try_from(n).ok()).ok_or_else(|| invalid(&format!("{value} is not a count")))
 }
 
 impl Reader {
@@ -78,8 +82,9 @@ impl Reader {
         self.position(&values)
     }
 
-    /// The positions a list element holds: a posList (srsDimension, else
-    /// two), pos elements, a coordinates element or coord elements.
+    /// The positions a list element holds. They come from a posList
+    /// (srsDimension, else two), pos elements, a coordinates element or
+    /// coord elements.
     ///
     /// # Errors
     ///
@@ -121,7 +126,7 @@ impl Reader {
         Ok(out)
     }
 
-    /// A curve element: LineString, Curve, CompositeCurve or a segment.
+    /// A curve element, a LineString, Curve, CompositeCurve or segment.
     ///
     /// # Errors
     ///

@@ -19,8 +19,8 @@ mod relate;
 mod representations;
 mod tin_element;
 
-/// Verifies: [EXTENSION] OGC 06-103r4 §§7.2.2, 8: all seven XY kinds
-/// round trip through WKT, both byte orders, stored values and empties.
+/// Verifies: [EXTENSION] OGC 06-103r4 §§7.2.2, 8. All seven XY kinds
+/// round trip through WKT, WKB, stored values and empties.
 #[test]
 fn shapes_and_empty_components_round_trip() {
     let cases = [
@@ -50,9 +50,10 @@ fn shapes_and_empty_components_round_trip() {
     }
 }
 
-/// Verifies: [EXTENSION] OGC 06-103r4 §7.2.1: case, whitespace, signed
-/// decimal/exponent forms and signed zero; finite f64 extremes retain all
-/// their coordinate bits through text and binary interchange.
+/// Verifies: [EXTENSION] OGC 06-103r4 §7.2.1. Text is read in any case,
+/// with any whitespace, signed decimal and exponent forms and signed zero.
+/// Finite f64 extremes keep all their bits through text and binary
+/// interchange.
 #[test]
 fn coordinates_round_trip_without_rounding_or_negative_zero() {
     let zero = Geometry::from_wkt(" \tPoInT( -0.0\n+.25E+1 ) \r", 0).unwrap();
@@ -67,7 +68,7 @@ fn coordinates_round_trip_without_rounding_or_negative_zero() {
     }
 }
 
-/// Verifies: [DESIGN] D85: envelopes include every collection component
+/// Verifies: [DESIGN] D85. Envelopes include every collection component
 /// and ring, and an empty point set has no invented coordinate envelope.
 #[test]
 fn envelopes_cover_components_and_distinguish_empty_from_origin() {
@@ -82,8 +83,8 @@ fn envelopes_cover_components_and_distinguish_empty_from_origin() {
     assert!(!Geometry::from_wkt("POINT (0 0)", 0).unwrap().is_empty());
 }
 
-/// Verifies: [EXTENSION] OGC 06-103r4 §8: each nested WKB component has
-/// its own byte order; the endian byte is not inherited from its parent.
+/// Verifies: [EXTENSION] OGC 06-103r4 §8. Each nested WKB component has
+/// its own byte order, not inherited from its parent.
 #[test]
 fn binary_byte_order_is_local_to_each_component() {
     let mut big = vec![0];
@@ -100,8 +101,9 @@ fn binary_byte_order_is_local_to_each_component() {
     assert_eq!(Geometry::from_wkb(&collection, 0).unwrap().to_wkt(), "GEOMETRYCOLLECTION (POINT (7 8), POINT (2.5 -3))");
 }
 
-/// Verifies: [DESIGN] D85: GEOMETRY's ordering and hashing identify its
-/// canonical representation including SRID, without claiming ST_Equals.
+/// Verifies: [DESIGN] D85. GEOMETRY's representation comparison and
+/// hashing identify its canonical representation including SRID, without
+/// claiming ST_Equals.
 #[test]
 fn representations_keep_srid_and_coordinate_order() {
     let a = Geometry::from_wkt("POINT (-0 2)", 7).unwrap().to_value();
@@ -116,9 +118,9 @@ fn representations_keep_srid_and_coordinate_order() {
     assert_eq!(GEOMETRY.compare(&a, &Value::Null), None);
 }
 
-/// Verifies: [DESIGN] D53, D85: record and key decoders reject unknown
-/// versions, noncanonical bytes, and damaged payloads; framed decoding
-/// retains the caller's corruption/connection error category.
+/// Verifies: [DESIGN] D53, D85. Record and key decoders reject unknown
+/// versions, noncanonical bytes, and damaged payloads. Framed decoding
+/// keeps the caller's corruption or connection error category.
 #[test]
 fn stored_payloads_are_versioned_and_checked() {
     let g = Geometry::from_wkt("POINT (1 2)", 0).unwrap();

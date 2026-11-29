@@ -32,10 +32,10 @@ fn chars(v: Value) -> String {
     text.to_string()
 }
 
-/// Verifies: [EXTENSION] §6.1: VECTOR_DISTANCE in both argument orders
+/// Verifies: [EXTENSION] §6.1, VECTOR_DISTANCE in both argument orders
 /// (R6.1), its metric in any case (R6.2), COSINE when not given (R6.3), a
-/// FLOAT64 result and NULL from a NULL operand (R6.5); the shorthands of
-/// §6.3, INNER_PRODUCT not negated; an unknown metric is SQLCODE -301.
+/// FLOAT64 result and NULL from a NULL operand (R6.5). Also the shorthands
+/// of §6.3, INNER_PRODUCT not negated. An unknown metric is SQLCODE -301.
 #[test]
 fn distances_take_both_orders() {
     let (a, b) = (dense(Element::Float32, &[1.0_f64, 0.0_f64]), dense(Element::Float32, &[0.0_f64, 2.0_f64]));
@@ -59,9 +59,10 @@ fn distances_take_both_orders() {
     assert_eq!(OPERATORS.len(), 6);
 }
 
-/// Verifies: [EXTENSION] the functions' argument checks as bound: counts,
-/// a metric first selecting the metric-first order, character strings
-/// accepted where a vector is (R5.1), and the declared result types.
+/// Verifies: [EXTENSION] the functions' argument checks as bound. They
+/// cover counts, a metric first selecting the metric-first order,
+/// character strings accepted where a vector is (R5.1), and the declared
+/// result types.
 #[test]
 fn return_types_check_arguments() {
     let v = data_type();
@@ -93,9 +94,9 @@ fn functions_are_listed_with_their_metrics() {
     assert_eq!(crate::vector::functions::Distance::VectorDistance.metric(), None);
 }
 
-/// Verifies: [EXTENSION] §6.4's utilities: norms by name, normalizing (a
-/// zero vector to NULL, INT8 to FLOAT32), dimension count, format,
-/// layout and non-zeros.
+/// Verifies: [EXTENSION] §6.4's utilities. They are norms by name,
+/// normalizing (a zero vector to NULL, INT8 to FLOAT32), dimension count,
+/// format, layout and non-zeros.
 #[test]
 fn utilities_answer() {
     let v = dense(Element::Float32, &[3.0_f64, -4.0_f64, 0.0_f64]);
@@ -154,7 +155,7 @@ fn utilities_compare_and_convert() {
     assert!(call("ARRAY_TO_VECTOR", &[Value::Array(Arc::from(vec![Value::Null]))]).is_err());
 }
 
-/// Verifies: [EXTENSION] §5.2: TO_VECTOR and VECTOR read text against a
+/// Verifies: [EXTENSION] §5.2. TO_VECTOR and VECTOR read text against a
 /// dimension count, format and layout, null leaving each open.
 #[test]
 fn constructors_and_text_forms() {
@@ -184,10 +185,11 @@ fn text_forms_are_written() {
     assert_eq!(call("FROM_VECTOR", &[long]).unwrap_err().sqlstate().as_str(), "22001");
 }
 
-/// Verifies: [EXTENSION] §6.5 arithmetic: element-wise sums, differences
-/// and products of the wider format (R6.9), sparse with sparse staying
-/// sparse (R6.10), scaling and division, division by zero SQLSTATE
-/// 22012, overflow SQLSTATE 22003 (§6.6), BINARY refused.
+/// Verifies: [EXTENSION] §6.5 arithmetic. Sums, differences and products
+/// are element-wise and of the wider format (R6.9), and sparse with sparse
+/// stays sparse (R6.10). Scaling and division work, division by zero is
+/// SQLSTATE 22012, overflow is SQLSTATE 22003 (§6.6), and BINARY is
+/// refused.
 #[test]
 fn arithmetic_is_element_wise() {
     let (a, b) = (dense(Element::Int8, &[1.0_f64, 2.0_f64]), dense(Element::Float16, &[0.5_f64, -1.0_f64]));
@@ -207,9 +209,9 @@ fn arithmetic_is_element_wise() {
     assert!(call("VECTOR_ADD", &[bits.clone(), bits]).is_err());
 }
 
-/// Verifies: [EXTENSION] §7.1: VECTOR_QUANTIZE to INT8 with a given or
-/// the vector's own symmetric scale, clamped; to BINARY by a threshold;
-/// to FLOAT16; VECTOR_DEQUANTIZE back to FLOAT32.
+/// Verifies: [EXTENSION] §7.1. VECTOR_QUANTIZE makes INT8 with a given or
+/// the vector's own symmetric scale, clamped, BINARY by a threshold, and
+/// FLOAT16. VECTOR_DEQUANTIZE goes back to FLOAT32.
 #[test]
 fn quantization_functions() {
     let v = dense(Element::Float32, &[-1.0_f64, 0.5_f64, 1.0_f64]);

@@ -3,8 +3,8 @@
 //! curve, and the offsets a distance expression applies to the place it
 //! measures along.
 //!
-//! Implementation-defined choices, as the text gives the offsets' meaning
-//! and not their arithmetic:
+//! The text gives the offsets' meaning and not their arithmetic, so these
+//! choices are implementation-defined.
 //!
 //! - A lateral offset moves the place along the normal of the curve there,
 //!   to the right of the curve's direction unless the LRM's positive
@@ -13,10 +13,10 @@
 //!   curve has none, upward unless the LRM's positive vertical direction
 //!   is 'down' [§15.9.1 Description 27].
 //! - An offset referent geometry moves the base of the offset to the
-//!   place of that geometry nearest the station: a lateral offset is then
-//!   measured from it, a vertical one from its z. An offset referent
-//!   description names the base in words only and is not interpreted: the
-//!   offset is measured from the station.
+//!   place of that geometry nearest the station. A lateral offset is then
+//!   measured from it, and a vertical one from its z. An offset referent
+//!   description names the base in words only and is not interpreted, so
+//!   the offset is measured from the station.
 //! - A vector offset adds its vectors' sum to the place, in the LRM's
 //!   offset unit along the coordinate axes [§15.13.1].
 //! - An offset distance that is the null value moves nothing.
@@ -29,7 +29,8 @@ use crate::error::{Result, SqlState};
 use crate::geometry::model::Geom;
 
 /// [§15.9.1 Description 15] The length `m` gives, in the units of the
-/// curve's coordinates: `m`'s unit, or `default` if it has none.
+/// curve's coordinates. `m` is in its own unit, or in `default` if it has
+/// none.
 ///
 /// # Errors
 ///
@@ -64,8 +65,8 @@ fn coordinate_metres(cat: &Catalog<'_>) -> Result<f64> {
     Err(failed(SqlState::SPATIAL_ATTEMPTED_DIVISION_BY_ZERO, "§15.9.1 Description 15", "attempted division by zero"))
 }
 
-/// [§15.9.1 Description 25 to 31] The place `d` gives: `station`, moved by
-/// its offset expressions.
+/// [§15.9.1 Description 25 to 31] The place `d` gives, which is `station`
+/// moved by its offset expressions.
 ///
 /// # Errors
 ///
@@ -143,8 +144,8 @@ impl Scale<'_, '_> {
     }
 }
 
-/// The base of an offset from `at`: the place of `geometry` nearest it,
-/// if one is given and not empty.
+/// The base of an offset from `at`. It is the place of `geometry` nearest
+/// it, if one is given and not empty.
 fn based(at: Vertex, geometry: Option<&Geom>) -> Result<Vertex> {
     let Some(g) = geometry else { return Ok(at) };
     let paths = paths_of(g)?;

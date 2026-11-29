@@ -1,8 +1,9 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.14, §11.3.15]
-//! ST_RemEdgeNewFace and ST_RemEdgeModFace: an edge removed and, if it
-//! separated two faces, the two healed into one. The universal face
-//! absorbs the other; else a new face replaces both, or the left face is
-//! kept [§11.3.15 Description 2e iv, implementation-dependent].
+//! ST_RemEdgeNewFace and ST_RemEdgeModFace. An edge is removed. If it
+//! separated two faces, the two are healed into one. The universal face
+//! absorbs the other. Otherwise a new face replaces both, or the left face
+//! is kept. That choice is implementation-dependent [§11.3.15 Description
+//! 2e iv].
 
 use super::{Face, Topology, UNIVERSAL_FACE, damaged};
 use crate::error::Result;
@@ -13,11 +14,11 @@ const NEW: &str = "§11.3.14 Description 2e";
 const MODIFY: &str = "§11.3.15 Description 2e";
 
 impl Topology {
-    /// [§11.3.14, §11.3.15] Edge `edge` removed, the faces it separated
-    /// healed: into a new face if `new_face`, whose identifier is returned.
-    /// Reading: the text returns a value only of a new face; else the
-    /// function returns the null value. A node no edge ends at any more is
-    /// kept [Description 2e iii], isolated in the healed face.
+    /// [§11.3.14, §11.3.15] Edge `edge` removed, and the faces it separated
+    /// healed. They heal into a new face if `new_face`, and its identifier
+    /// is returned. The text returns a value only of a new face, so in
+    /// every other case the result is none. A node no edge ends at any more
+    /// is kept [§11.3.14 Description 2e iii], isolated in the healed face.
     ///
     /// # Errors
     ///

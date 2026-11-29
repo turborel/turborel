@@ -7,6 +7,7 @@ mod angles;
 mod directions;
 mod geodesic_cases;
 mod geodesics;
+mod geodetics;
 mod limits;
 mod polygons;
 mod projections;

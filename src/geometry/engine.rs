@@ -14,8 +14,8 @@ use crate::spatial::planar::{self, Geometry, Point};
 ///
 /// # Errors
 ///
-/// As `Geom::linear`: a curve is linearized by `CURVE_LINEARIZER`, and
-/// a solid is the region of x and y its shells' patches cover.
+/// As `Geom::linear`. A curve is linearized by `CURVE_LINEARIZER`, and a
+/// solid is the region of x and y its shells' patches cover.
 pub fn engine_of(g: &Geom) -> Result<Geometry> {
     let planar = body(&g.linear()?.xy().body)?;
     if let (Body::Solid(_), Geometry::MultiPolygon(faces)) = (&g.body, &planar) {
@@ -24,7 +24,7 @@ pub fn engine_of(g: &Geom) -> Result<Geometry> {
     Ok(planar)
 }
 
-/// [§5.1.31 to §5.1.54] A solid with z ignored: the region its faces
+/// [§5.1.31 to §5.1.54] A solid with z ignored. It is the region its faces
 /// cover in x and y, the union of those that are not edge on.
 fn projection(faces: &[Vec<Vec<Point>>]) -> Result<Geometry> {
     let mut region = Geometry::Empty;
@@ -126,13 +126,13 @@ fn body_of(result: &Geometry) -> Body {
     }
 }
 
-/// Spatial equality [§5.1.43, §5.1.65 GR2] of x and y. Values of
-/// different SRIDs are unequal; two empty values are equal.
+/// Spatial equality [§5.1.43, §5.1.65 Description 2b] of x and y. Values
+/// of different SRIDs are unequal, and two empty values are equal.
 ///
 /// # Errors
 ///
-/// SQLCODE -900 of a curve no linearizer takes yet; -910 if noding does
-/// not settle.
+/// As `Geom::linear` of either value, and SQLCODE -910 if noding does not
+/// settle.
 pub fn equal(a: &Geom, b: &Geom) -> Result<bool> {
     if a.srid != b.srid {
         return Ok(false);

@@ -1,6 +1,6 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.14.1 to §15.14.4]
-//! Writing linear referencing well-known text: the text `wkt/read.rs`
-//! reads back to the same value. Numbers are written in Rust's shortest
+//! Writing linear referencing well-known text. `wkt/read.rs` reads the
+//! text back to the same value. Numbers are written in Rust's shortest
 //! form that reads back to the same DOUBLE PRECISION.
 
 use super::{
@@ -40,17 +40,17 @@ fn text(s: &str) -> String {
     format!("\"{}\"", s.replace('"', "\"\""))
 }
 
-/// [§15.14.2 `<measure text>`] A measure value and its unit: bare if its
-/// words read back as one `<unit of measure>`, else \[EXTENSION\] a
-/// `<text>`.
+/// [§15.14.2 `<measure text>`] A measure value and its unit. The unit is
+/// bare if its words read back as one `<unit of measure>`, else
+/// \[EXTENSION\] a `<text>`.
 fn measure(m: &LrMeasure) -> String {
     let Some(u) = &m.units else { return m.measure.to_string() };
     if bare(u) { format!("{} {u}", m.measure) } else { format!("{} {}", m.measure, text(u)) }
 }
 
-/// Whether a unit name reads back from its bare words: each of the
-/// characters a unit word takes, none a key word ending a unit, none
-/// NULL.
+/// Whether a unit name reads back from its bare words. Each word is of
+/// the characters a unit word takes, and none is NULL or a key word that
+/// ends a unit.
 fn bare(unit: &str) -> bool {
     let words: Vec<&str> = unit.split(' ').collect();
     let plain = |w: &&str| !w.is_empty() && w.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | '\''));
@@ -153,7 +153,9 @@ fn posexp(p: &PositionExp, depth: usize) -> Result<String> {
 
 /// [§15.14.4] `<distance expression text representation>`. A vector
 /// offset is written only of a value of no lateral and no vertical offset,
-/// the values §15.9.10 Description 4 lets have one.
+/// the values §15.9.10 Description 4 lets have one. A referent's feature
+/// id is written only with its referent name, as `<from referent>` and
+/// `<towards referent>` have no form of a feature id alone.
 fn disexp(d: &DistanceExp, depth: usize) -> Result<String> {
     deeper(depth)?;
     let mut out = format!("{DISEXP} {MEASURE} {}", measure(&d.along));

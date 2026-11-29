@@ -1,9 +1,9 @@
-//! \[DESIGN\] Running the automaton over the graph [GS §15]: the threads
-//! at a vertex, their epsilon closure there, and the steps along each
-//! edge from it.
+//! \[DESIGN\] Running the automaton over the graph [GS §15]. This covers
+//! the threads at a vertex, their epsilon closure there, and the steps
+//! along each edge from it.
 //!
 //! A search's state is a vertex and the set of threads at it, so one
-//! state stands for every run reading the same letters: the subset
+//! state stands for every run reading the same letters. This is the subset
 //! construction, made as the search goes. Two runs of one binding thus
 //! reach one state, and a search counting paths between states counts
 //! bindings, deduplicated as path pattern union requires [P1 §6.5].
@@ -13,13 +13,12 @@
 //! restrictor [GS §7.1] [P1 Fig. 7]. The whole path's restrictor is
 //! checked against bitsets of the path's vertices and edges.
 
-use std::collections::{HashMap, HashSet};
-
 use super::binding::Note;
 use super::nfa::{Compiled, Instr, Nfa, Test};
 use super::program::{Bound, Restrictor, VarId};
 use super::view::{ElementId, GraphView, Hop, LabelId, Orientation};
 use crate::error::Result;
+use crate::hash::xxhash::{Xxh3Map, Xxh3Set};
 
 mod deferred;
 
@@ -31,7 +30,7 @@ pub(super) struct Mark {
     pub(super) closed: bool,
 }
 
-/// One run of the automaton: its instruction, counters, registers and
+/// One run of the automaton, its instruction, counters, registers and
 /// restricted scopes' marks.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(super) struct Thread {
@@ -41,8 +40,8 @@ pub(super) struct Thread {
     pub(super) marks: Box<[Mark]>,
 }
 
-/// One step along an edge: the hop, the edge's variable, what is bound
-/// at the vertex reached, and the threads there, sorted, each once.
+/// One step along an edge. It holds the hop, the edge's variable, what is
+/// bound at the vertex reached, and the threads there, sorted, each once.
 #[derive(Clone, Debug)]
 pub(super) struct Successor {
     pub(super) hop: Hop,
@@ -57,7 +56,7 @@ pub(super) struct Successor {
 pub(super) struct Walk {
     pub(super) vertices: Vec<ElementId>,
     pub(super) edges: Vec<ElementId>,
-    dense: HashMap<ElementId, usize>,
+    dense: Xxh3Map<ElementId, usize>,
     seen: Vec<u64>,
 }
 
@@ -106,8 +105,9 @@ impl Walk {
     pub(super) fn push(&mut self, edge: ElementId, vertex: ElementId) {
         self.edges.push(edge);
         self.flip(edge, true);
-        // A vertex already on the path is a SIMPLE path's first, back at
-        // its end: its bit stays for the earlier place.
+        // A vertex may already be on the path, as a SIMPLE path's first back
+        // at its end, or where no restrictor forbids it. Its bit stays for
+        // the earlier place.
         if !self.on(vertex) {
             self.flip(vertex, true);
         }
@@ -151,18 +151,18 @@ pub(super) struct Runner<'a> {
     restrictors: Vec<Restrictor>,
     labels: Vec<LabelId>,
     /// \[DESIGN\] Closures already taken, by their seeds and the vertex's
-    /// labels, when nothing else decides them: an automaton with no
-    /// register, counter, restrictor or prefilter.
-    memo: Option<HashMap<Closed, Closure>>,
+    /// labels, when nothing else decides them. That is so of an automaton
+    /// with no register, counter, restrictor or prefilter.
+    memo: Option<Xxh3Map<Closed, Closure>>,
     /// The hops of a frontier's vertices, found at once (`prefetch`).
-    fetched: HashMap<(ElementId, Orientation), Vec<Hop>>,
+    fetched: Xxh3Map<(ElementId, Orientation), Vec<Hop>>,
 }
 
-/// What a closure of a plain automaton depends on: its seeds and the
-/// labels of its vertex, if a vertex test reads them.
+/// What a closure of a plain automaton depends on. That is its seeds and
+/// the labels of its vertex, if a vertex test reads them.
 type Closed = (Vec<Thread>, Vec<LabelId>);
 
-/// A closure: its threads, grouped by what they bound at the vertex.
+/// A closure, its threads grouped by what they bound at the vertex.
 type Closure = Vec<(Note, Vec<Thread>)>;
 
 impl<'a> Runner<'a> {
@@ -175,7 +175,7 @@ impl<'a> Runner<'a> {
             }
         }
         let plain = nfa.plain() && nfa.tests.iter().all(|t| t.filter.is_none()) && nfa.scopes.iter().all(|s| s.filter.is_none());
-        Runner { nfa, view, restrictors, labels: Vec::new(), memo: plain.then(HashMap::new), fetched: HashMap::new() }
+        Runner { nfa, view, restrictors, labels: Vec::new(), memo: plain.then(Xxh3Map::default), fetched: Xxh3Map::default() }
     }
 
     /// \[DESIGN\] Finds the hops of each of `asked` at once, a vectorized
@@ -204,7 +204,7 @@ impl<'a> Runner<'a> {
         Thread { pc: self.nfa.start, counters: vec![0; self.nfa.counters].into_boxed_slice(), registers, marks }
     }
 
-    /// The states a path begun at `vertex` starts in: the threads there,
+    /// The states a path begun at `vertex` starts in, the threads there
     /// grouped by what they bind there.
     ///
     /// # Errors
@@ -220,8 +220,8 @@ impl<'a> Runner<'a> {
         Thread { pc, ..self.first() }
     }
 
-    /// The instructions a plain thread at `pc` reaches at `vertex`: those
-    /// waiting to follow an edge, and the end.
+    /// The instructions a plain thread at `pc` reaches at `vertex`. They are
+    /// those waiting to follow an edge, and the end.
     ///
     /// # Errors
     ///
@@ -275,8 +275,8 @@ impl<'a> Runner<'a> {
     }
 
     /// The steps from `vertex`, `position` edges into the path, of
-    /// `threads`: along each edge, grouped by the edge's variable and what
-    /// is bound at the vertex reached, in the order of the edges.
+    /// `threads`. They go along each edge, grouped by the edge's variable
+    /// and what is bound at the vertex reached, in the order of the edges.
     ///
     /// # Errors
     ///
@@ -300,7 +300,7 @@ impl<'a> Runner<'a> {
         let mut at = 0;
         while let Some(&hop) = hops.get(at) {
             // Hops of one edge to one vertex, in different ways, are one
-            // letter: their threads go on together.
+            // letter, so their threads go on together.
             let same = hops.get(at..).unwrap_or_default().iter().take_while(|h| (h.edge, h.vertex) == (hop.edge, hop.vertex)).count();
             let ways: Vec<Hop> = hops.get(at..at.saturating_add(same)).unwrap_or_default().to_vec();
             at = at.saturating_add(same.max(1));
@@ -364,8 +364,8 @@ impl<'a> Runner<'a> {
     }
 
     /// The epsilon closure at `vertex`, `position` edges into the path,
-    /// of `seeds`: the threads waiting to follow an edge or done, grouped
-    /// by what they bound at the vertex and the branches they took.
+    /// of `seeds`. It is the threads waiting to follow an edge or done,
+    /// grouped by what they bound at the vertex and the branches they took.
     fn closure(&mut self, vertex: ElementId, position: usize, mut seeds: Vec<Thread>) -> Result<Vec<(Note, Vec<Thread>)>> {
         if self.memo.is_none() {
             return self.close(vertex, position, seeds);
@@ -391,20 +391,23 @@ impl<'a> Runner<'a> {
     /// The closure itself, as `closure` gives it.
     fn close(&mut self, vertex: ElementId, position: usize, seeds: Vec<Thread>) -> Result<Vec<(Note, Vec<Thread>)>> {
         let mut stack: Vec<(Thread, Note)> = seeds.into_iter().map(|t| (t, Note::default())).collect();
-        let mut seen: HashSet<(Thread, Note)> = HashSet::new();
+        let mut seen: Xxh3Set<(Thread, Note)> = Xxh3Set::default();
         let mut done: Vec<(Note, Vec<Thread>)> = Vec::new();
+        // The automaton is borrowed apart from the runner, so its closure
+        // and instructions are read without copies.
+        let nfa = self.nfa;
         while let Some((thread, note)) = stack.pop() {
-            let firsts = self.nfa.closure.get(thread.pc).cloned().unwrap_or_default();
-            for pc in firsts.into_iter().rev() {
+            let firsts = nfa.closure.get(thread.pc).map(Vec::as_slice).unwrap_or_default();
+            for &pc in firsts.iter().rev() {
                 let mut at = thread.clone();
                 at.pc = pc;
                 if !seen.insert((at.clone(), note.clone())) {
                     continue;
                 }
-                match self.nfa.instr(pc) {
+                match nfa.instr(pc) {
                     Some(Instr::Accept) => self.accepted(&mut done, &note, at)?,
                     Some(Instr::Edge { .. }) => gather(&mut done, &note, at),
-                    Some(instr) => stack.extend(self.step(&instr.clone(), (vertex, position), at, &note)?),
+                    Some(instr) => stack.extend(self.step(instr, (vertex, position), at, &note)?),
                     None => {}
                 }
             }
@@ -426,7 +429,7 @@ impl<'a> Runner<'a> {
         Ok(())
     }
 
-    /// `thread` entering `scope`, then at `next`: none if a deferred
+    /// `thread` entering `scope`, then at `next`. It is none if a deferred
     /// prefilter it flushes fails.
     fn entered(&self, (scope, next): (usize, usize), position: usize, mut thread: Thread, note: Note) -> Result<Vec<(Thread, Note)>> {
         if !self.flushed(scope, &mut thread)? {
@@ -493,9 +496,9 @@ impl<'a> Runner<'a> {
         }
     }
 
-    /// Scope `scope` begins `position` edges into the path: its PREV
-    /// registers set, its FIRST registers if not yet, its registers
-    /// cleared, its start noted.
+    /// Scope `scope` begins `position` edges into the path. Its PREV
+    /// registers are set, its FIRST registers if not set yet, its registers
+    /// cleared and its start noted.
     fn enter(&self, scope: usize, position: usize, thread: &mut Thread) {
         let Some(scope) = self.nfa.scopes.get(scope) else { return };
         for &(previous, source) in &scope.previous {
@@ -521,8 +524,9 @@ impl<'a> Runner<'a> {
     }
 }
 
-/// The threads between iterations of a counted quantifier: another
-/// iteration while fewer than `max` are done, out once `min` are.
+/// The threads between iterations of a counted quantifier. One goes on to
+/// another iteration while fewer than `max` are done, and one goes out
+/// once `min` are.
 fn looped(
     thread: Thread,
     (counter, min, max): (usize, u32, Option<u32>),
@@ -545,7 +549,7 @@ fn looped(
 }
 
 /// `thread` with `element` bound by `test`, none if a join fails
-/// [GS §6.4]: a joining register's later binding must equal its first.
+/// [GS §6.4]. A joining register's later binding must equal its first.
 fn bind(test: &Test, thread: &Thread, element: ElementId) -> Option<Thread> {
     let mut bound = thread.clone();
     for &(register, joins) in &test.binds {

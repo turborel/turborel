@@ -1,10 +1,11 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.10, §11.3.11]
-//! ST_NewEdgeHeal and ST_ModEdgeHeal: two edges joined at a node no other
-//! edge ends at, that node removed, into one edge in the direction of the
-//! first: a new edge, or the first edge itself.
+//! ST_NewEdgeHeal and ST_ModEdgeHeal. Two edges that meet at a node no
+//! other edge ends at are joined into one edge, and that node is removed.
+//! The joined edge runs in the direction of the first. It is a new edge,
+//! or the first edge itself.
 
 use super::split::coords_of;
-use super::{Edge, Topology, damaged, fault, linestring};
+use super::{Edge, Topology, fault, linestring};
 use crate::error::{Result, SqlState};
 use crate::geometry::model::{Coords, Dims};
 
@@ -13,7 +14,7 @@ const NEW: &str = "§11.3.10 Description 2f";
 /// The rule of ST_ModEdgeHeal's checks.
 const MODIFY: &str = "§11.3.11 Description 2f";
 
-/// [Description 2f iii 5] How the two edges meet: the common node is the
+/// [Description 2f iii 5] How the two edges meet. The common node is the
 /// first's end and the second's start (1), both ends (2), both starts (3),
 /// or the first's start and the second's end (4).
 #[derive(Debug, Clone, Copy)]
@@ -53,10 +54,10 @@ fn joined(a: Coords, b: &Coords, dims: Dims) -> Coords {
 }
 
 impl Topology {
-    /// [§11.3.10, §11.3.11] Edges `first` and `second` healed into one: a
-    /// new edge if `new_edge`, whose identifier is returned, else `first`.
-    /// Reading: an edge healed with itself is SQLSTATE 2FF40, as it is no
-    /// pair of edges to connect.
+    /// [§11.3.10, §11.3.11] Edges `first` and `second` healed into one. It
+    /// is a new edge if `new_edge`, whose identifier is returned, else
+    /// `first`. An edge healed with itself is SQLSTATE 2FF40, because it is
+    /// no pair of edges to connect.
     ///
     /// # Errors
     ///
@@ -94,7 +95,8 @@ impl Topology {
             Meet::StartEnd => (e2.start, e1.end, joined(c2, &c1, dims)),
         };
         let geometry = linestring(coords, (e1.geometry.srid, dims))?;
-        // A new identifier, neither of the healed edges'.
+        // ST_NewEdgeHeal takes an identifier no edge has. ST_ModEdgeHeal
+        // keeps the first edge's.
         let id = if new_edge { self.new_edge_id()? } else { first };
         self.nodes.remove(&common);
         self.edges.remove(&second);
@@ -103,9 +105,6 @@ impl Topology {
         }
         self.edges.insert(id, Edge { start, end, geometry, ..e1 });
         self.relink(&[start, end])?;
-        if !self.edges.contains_key(&id) {
-            return Err(damaged("the healed edge is not there"));
-        }
         Ok(new_edge.then_some(id))
     }
 }

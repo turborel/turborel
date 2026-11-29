@@ -1,9 +1,10 @@
 //! ST_LocateAlong and ST_LocateBetween, ISO/IEC 13249-3:2016 (DIS, SC32
-//! N2593) §5.1.13 and §5.1.15: the parts of a measured value whose m lies
-//! in a range, z left out. Curves are interpolated linearly in m along
-//! their linearization; the operation on a surface or a solid, which
-//! the standard leaves to the implementation, is that on its boundary
-//! rings.
+//! N2593) §5.1.13 and §5.1.15. They give the parts of a measured value
+//! whose m lies in a range, z left out. ST_LocateAlong is the range of one
+//! measure. Curves are interpolated linearly in m along their
+//! linearization. The operation on a surface or a solid, which the
+//! standard leaves to the implementation (§5.1.15 D2f), is that on its
+//! boundary rings.
 
 use super::fault::{Fault, fault};
 use super::geodesy::Geodesy;
@@ -20,16 +21,20 @@ struct Found {
     lines: Vec<Vec<Coord>>,
 }
 
-/// ST_LocateBetween(start, end) of `value`, not empty: the multipoint,
-/// the multicurve of line strings or the collection of both whose m lies
-/// in the range, an empty point when none does or the value has no m.
+/// ST_LocateBetween(start, end) of `value`, not empty. The result is the
+/// multipoint, the multicurve of line strings or the collection of both
+/// whose m lies in the range. It is an empty point when none does or the
+/// value has no m.
 ///
 /// # Errors
 ///
 /// SQLSTATE 2FF02 when `end` is less than `start` or either is not a
 /// number; as the linearization's.
 pub fn locate_between<G: Geodesy>(value: &Geometry, (start, end): (f64, f64), geo: &G) -> Result<Geometry> {
-    if start.is_nan() || end.is_nan() || end < start {
+    if start.is_nan() || end.is_nan() {
+        return Err(fault(Fault::InvalidArgument, "§5.1.15", "a measure is not a number"));
+    }
+    if end < start {
         return Err(fault(Fault::InvalidArgument, "§5.1.15", "the end measure is less than the start measure"));
     }
     if !value.dims.has_m() {
@@ -290,5 +295,19 @@ mod tests {
         let at_peak = locate_between(&Geometry { dims: Dims::Xym, body: Body::Collection(both) }, (1.0_f64, 3.0_f64), &Planar).unwrap();
         let Body::Collection(Collection::MultiCurve(runs)) = at_peak.body else { panic!("a multicurve") };
         assert_eq!(runs.len(), 1);
+    }
+
+    /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.15] a measure
+    /// that is not a number raises 2FF02 with its own message, and an end
+    /// below the start with the order's. Regression test: a NaN measure was
+    /// reported as an end below the start.
+    #[test]
+    fn a_nan_measure_is_told_from_a_reversed_range() {
+        let value = Geometry { dims: Dims::Xym, body: Body::Point(Some(Coord::xyzm(0.0, 0.0, 0.0, 1.0))) };
+        let nan = locate_between(&value, (f64::NAN, 1.0_f64), &Planar).unwrap_err();
+        assert_eq!(nan.sqlstate().as_str(), "2FF02");
+        assert!(nan.msg.contains("not a number"), "{}", nan.msg);
+        let reversed = locate_between(&value, (2.0_f64, 1.0_f64), &Planar).unwrap_err();
+        assert!(reversed.msg.contains("less than the start"), "{}", reversed.msg);
     }
 }

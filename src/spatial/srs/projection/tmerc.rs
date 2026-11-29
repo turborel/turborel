@@ -1,8 +1,8 @@
 //! Transverse Mercator, EPSG method 9807, by Krüger's series to sixth
 //! order in the third flattening n, as Karney gives them in "Transverse
 //! Mercator with an accuracy of a few nanometers" (J. Geodesy 85, 2011),
-//! eqs. (35) and (36). Within 3900 km of the central meridian the error
-//! is below a millimetre, far below a UTM zone's extent.
+//! eqs. (35) and (36). The paper bounds the error below a millimetre
+//! within 3900 km of the central meridian, far beyond a UTM zone's extent.
 //!
 //! The same series map conformal latitude to rectifying latitude, which
 //! is the meridian arc length the equidistant cylindrical method needs.
@@ -14,7 +14,7 @@ use super::{Params, wrap};
 /// The series order.
 const ORDER: usize = 6;
 
-/// αj of Karney 2011 eq. (35): row j − 1 holds the coefficients of
+/// αj of Karney 2011 eq. (35). Row j − 1 holds the coefficients of
 /// n^1 to n^6 in αj.
 const ALPHA: [[f64; ORDER]; ORDER] = [
     [1.0 / 2.0, -2.0 / 3.0, 5.0 / 16.0, 41.0 / 180.0, -127.0 / 288.0, 7891.0 / 37800.0],
@@ -36,7 +36,7 @@ const BETA: [[f64; ORDER]; ORDER] = [
 ];
 
 /// The rectifying radius A = a/(1 + n)·(1 + n²/4 + n⁴/64 + n⁶/256),
-/// Karney 2011 eq. (14): coefficients of n², n⁴ and n⁶.
+/// Karney 2011 eq. (14), as the coefficients of n², n⁴ and n⁶.
 const RECTIFYING: [f64; 3] = [1.0 / 4.0, 1.0 / 64.0, 1.0 / 256.0];
 
 /// The Krüger series of one ellipsoid.
@@ -61,7 +61,8 @@ impl Krueger {
         Krueger { radius: e.a / (1.0_f64 + e.n) * (1.0_f64 + polynomial), alpha: series(&ALPHA, e.n), beta: series(&BETA, e.n) }
     }
 
-    /// ζ + Σ cj sin(2jζ) for complex ζ = ξ + iη, as (ξ, η) parts.
+    /// ζ ± Σ cj sin(2jζ) for complex ζ = ξ + iη, as (ξ, η) parts, the sum
+    /// taking the sign of `sign`.
     fn sum(coefficients: &[f64; ORDER], xi: f64, eta: f64, sign: f64) -> [f64; 2] {
         let mut out = [xi, eta];
         let mut j = 0.0_f64;
@@ -104,8 +105,8 @@ impl TransverseMercator {
         TransverseMercator { ellipsoid: *e, krueger, params: *params, origin }
     }
 
-    /// Karney 2011 eqs. (7) to (11): ξ' and η' of the conformal sphere,
-    /// then the Krüger series.
+    /// Karney 2011 eqs. (7) to (11). It finds ξ' and η' of the conformal
+    /// sphere, then applies the Krüger series.
     pub fn forward(&self, lambda: f64, phi: f64) -> [f64; 2] {
         let p = &self.params;
         let (sl, cl) = wrap(lambda - p.lon0).sin_cos();

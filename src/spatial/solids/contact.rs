@@ -1,8 +1,8 @@
-//! \[DESIGN\] Where the pieces of one value meet those of another: the
-//! part of a piece that lies in a value, and the points and segments
-//! where pieces of two values cross. A value's point set is its solids'
-//! closed volumes, its surfaces' pieces, its segments and its points; a
-//! piece lies in it where a solid's partition says inside or boundary, or
+//! \[DESIGN\] Where the pieces of one value meet those of another. This
+//! is the part of a piece that lies in a value, and the points and
+//! segments where pieces of two values cross. A value's point set is its
+//! solids' closed volumes, its surfaces' pieces, its segments and its
+//! points. A piece lies in it where a solid's partition says inside or boundary, or
 //! where it lies in a surface piece, a segment or a point of it.
 
 use std::cmp::Ordering;
@@ -14,7 +14,7 @@ use super::cells::Pieces;
 use super::kernel::{Hom, Plane, cross, dot, meet};
 use super::pieces::{Piece, Poly, Seg, Side};
 
-/// A value made ready to meet others: its pieces and its solids'
+/// A value made ready to meet others, with its pieces and its solids'
 /// partitions.
 #[derive(Debug)]
 pub struct Operand {
@@ -49,7 +49,7 @@ impl Operand {
     }
 
     /// The parts of `piece` with where each lies against its solids,
-    /// taken together: inside or on one, or outside all.
+    /// taken together. A part is inside or on one, or outside all.
     pub fn against<T: Piece>(&self, piece: T) -> Vec<(T, Label)> {
         let mut done = Vec::new();
         let mut pending = vec![piece];
@@ -99,7 +99,7 @@ pub fn split_in<T: Member>(piece: T, operand: &Operand, reach: Reach) -> (Vec<T>
     (inside, outside)
 }
 
-/// A test of a piece against a cell: the parts in it and those not.
+/// A test of a piece against a cell, giving the parts in it and those not.
 type Test<T, C> = fn(T, &C) -> (Vec<T>, Vec<T>);
 
 /// Moves the parts of `outside` that `test` finds in any of `cells` to
@@ -130,8 +130,15 @@ fn clip<T: Piece>(piece: T, bounds: &[Rc<Plane>], closed: bool) -> (Vec<T>, Vec<
                 outside.push(back);
                 front
             }
-            Side::On(on, _) if closed => on,
-            Side::Back(part) | Side::On(part, _) => {
+            Side::On(on, _) => {
+                if closed {
+                    on
+                } else {
+                    outside.push(on);
+                    return (Vec::new(), outside);
+                }
+            }
+            Side::Back(part) => {
                 outside.push(part);
                 return (Vec::new(), outside);
             }
@@ -223,7 +230,7 @@ pub fn inside_poly(h: &Hom, poly: &Poly) -> bool {
     poly.support.side(h) == Ordering::Equal && poly.edges.iter().all(|e| e.side(h) != Ordering::Less)
 }
 
-/// Where a polygon meets a plane across it: a segment or a point.
+/// Where a polygon meets a plane across it, a segment or a point.
 pub enum Section {
     /// A segment of the plane's line with the polygon's support.
     Segment(Seg),
@@ -259,8 +266,8 @@ pub fn section(poly: &Poly, plane: &Rc<Plane>) -> Option<Section> {
     }
 }
 
-/// Where convex polygons `first` and `second`, not coplanar, meet: the
-/// segments and points they share.
+/// Where convex polygons `first` and `second`, not coplanar, meet, as
+/// the segments and points they share.
 pub fn polys_meet(first: &Poly, second: &Poly) -> (Vec<Seg>, Vec<Hom>) {
     if first.support.coincides(&second.support).is_some() {
         return (Vec::new(), Vec::new());
@@ -277,7 +284,7 @@ pub fn polys_meet(first: &Poly, second: &Poly) -> (Vec<Seg>, Vec<Hom>) {
 }
 
 /// Where segment `seg` crosses polygon `poly` whose plane it does not
-/// lie in: the one point, if any.
+/// lie in, the one point if any.
 pub fn seg_poly(seg: &Seg, poly: &Poly) -> Option<Hom> {
     let (sa, sb) = (poly.support.side(&seg.a), poly.support.side(&seg.b));
     let h = match (sa, sb) {
@@ -289,8 +296,8 @@ pub fn seg_poly(seg: &Seg, poly: &Poly) -> Option<Hom> {
     inside_poly(&h, poly).then_some(h)
 }
 
-/// Where segments `first` and `second`, not collinear, cross: the one
-/// point, if any.
+/// Where segments `first` and `second`, not collinear, cross, the one
+/// point if any.
 pub fn segs_cross(first: &Seg, second: &Seg) -> Option<Hom> {
     if collinear(first, second) || is_parallel(first, second) {
         return None;

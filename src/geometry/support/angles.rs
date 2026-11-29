@@ -1,5 +1,5 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §16.1] The routines of
-//! ST_Angle, each the engine's (`spatial::srs::angle`): the nine
+//! ST_Angle, each the engine's (`spatial::srs::angle`). They are the nine
 //! constructors, the observers and mutators of radians, degrees and
 //! gradians, the components, ST_String, the arithmetic, the text and GML
 //! representations, ST_AngleFromText, ST_AngleFromGML and
@@ -89,7 +89,7 @@ fn dms(args: &[Value], _: Systems<'_>) -> Result<Value> {
     Angle::from_dms(integer(args, 0)?, integer(args, 1)?, double(args, 2)?).map(angle_value).map_err(|f| fault(&f))
 }
 
-/// The coordinates of a point, none of the empty point.
+/// The coordinates of a point, empty of the empty point.
 pub(super) fn point_coordinates(g: &Geom) -> Result<Vec<f64>> {
     let Body::Point(coords) = &g.body else {
         return Err(fault(&Fault::new(Condition::PointNotWellFormed, "[§16.1.2 Description 17b] point value not well formed")));

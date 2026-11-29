@@ -1,7 +1,7 @@
-//! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §4.3, §11] Topology-geometry:
-//! the winged-edge model of a planar graph of nodes, edges and faces, and
-//! the routines of §11.3 that edit it, as pure operations on a topology
-//! held in memory. The SQL layer reads the rows of ST_TOPO_GEO.ST_NODE,
+//! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §4.3, §11] Topology-geometry.
+//! This is the winged-edge model of a planar graph of nodes, edges and
+//! faces, and the routines of §11.3 that edit it, as pure operations on a
+//! topology held in memory. The SQL layer reads the rows of ST_TOPO_GEO.ST_NODE,
 //! ST_EDGE and ST_FACE of one topology into a [`Topology`], runs a
 //! routine, and writes back the rows that changed (`Topology::changes`).
 //!
@@ -46,8 +46,8 @@ pub type Point = [f64; 2];
 /// has and which has no geometry.
 pub const UNIVERSAL_FACE: i32 = 0;
 
-/// [§11.2.2] A node: its location and, of an isolated node, the face it
-/// lies in.
+/// [§11.2.2] A node, with its location and, of an isolated node, the face
+/// it lies in.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Node {
     /// GEOMETRY, an ST_Point.
@@ -63,8 +63,8 @@ pub struct Edge {
     pub start: i32,
     /// END_NODE.
     pub end: i32,
-    /// NEXT_LEFT_EDGE, signed: the edge after this one round its left
-    /// face, negative if it is walked from its end to its start.
+    /// NEXT_LEFT_EDGE, signed. It is the edge after this one round its
+    /// left face, negative if it is walked from its end to its start.
     pub next_left: i32,
     /// NEXT_RIGHT_EDGE, signed as `next_left`, round its right face.
     pub next_right: i32,
@@ -76,7 +76,7 @@ pub struct Edge {
     pub geometry: Geom,
 }
 
-/// [§11.2.4] A face: its minimum bounding rectangle, none for the
+/// [§11.2.4] A face, with its minimum bounding rectangle, none for the
 /// universal face.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Face {
@@ -84,12 +84,12 @@ pub struct Face {
     pub mbr: Option<Geom>,
 }
 
-/// [§11.1.1] One topology: every node, edge and face of it by identifier.
+/// [§11.1.1] One topology, every node, edge and face of it by identifier.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Topology {
     /// The spatial reference system of every geometry of it [§11.2.2
-    /// Description 6]: that of the first geometry read or added, none
-    /// before there is one.
+    /// Description 6]. It is that of the first geometry read or added, and
+    /// none before there is one.
     pub srid: Option<i32>,
     /// ST_NODE.
     pub nodes: BTreeMap<i32, Node>,
@@ -219,13 +219,13 @@ fn next_id(last: Option<&i32>) -> Result<i32> {
     last.checked_add(1).ok_or_else(|| SqlError::new(Code::Unsupported, "[DESIGN] a topology has no identifier left for a new primitive"))
 }
 
-/// An exception of SQL/MM Spatial: `state` of the rule `rule`.
+/// An exception of SQL/MM Spatial, `state` of the rule `rule`.
 pub(crate) fn fault(rule: &str, state: SqlState, detail: &str) -> SqlError {
     SqlError::new(Code::Data, format!("[ISO/IEC 13249-3:2016 (DIS, SC32 N2593) {rule}] {detail}")).with_state(state)
 }
 
-/// SQLCODE -916: the rows of a topology contradict themselves in a way no
-/// routine of §11.3 can work on.
+/// SQLCODE -916, for rows of a topology that contradict themselves in a
+/// way no routine of §11.3 can work on.
 pub(crate) fn damaged(detail: &str) -> SqlError {
     SqlError::new(Code::Corrupt, format!("[DESIGN] the topology is inconsistent: {detail}"))
 }

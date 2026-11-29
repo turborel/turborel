@@ -1,20 +1,22 @@
 //! \[EXTENSION\] Value-level quantization (design document §7.1), the one
-//! way into and out of BINARY (R5.5):
-//! * `VECTOR_QUANTIZE(v, 'INT8' [, scale, zero_point])`: each element
+//! way into and out of BINARY (R5.5).
+//! * `VECTOR_QUANTIZE(v, 'INT8' [, scale, zero_point])` makes each element
 //!   `round(x / scale) + zero_point`, clamped to -128 to 127. Without a
-//!   scale, the vector's own: its greatest magnitude over 127, zero point
-//!   0.
-//! * `VECTOR_QUANTIZE(v, 'BINARY' [, threshold])`: a bit set where `x` is
+//!   scale it takes the vector's own, its greatest magnitude over 127,
+//!   and zero point 0.
+//! * `VECTOR_QUANTIZE(v, 'BINARY' [, threshold])` sets a bit where `x` is
 //!   above the threshold, 0 by default.
-//! * `VECTOR_QUANTIZE(v, 'FLOAT16')`: each element rounded to binary16.
-//! * `VECTOR_DEQUANTIZE(v, scale, zero_point)`: FLOAT32 elements
+//! * `VECTOR_QUANTIZE(v, 'FLOAT16')` rounds each element to binary16.
+//! * `VECTOR_DEQUANTIZE(v, scale, zero_point)` makes FLOAT32 elements
 //!   `(q - zero_point) * scale`.
+//!
+//! INT8 and BINARY results and VECTOR_DEQUANTIZE's are dense.
 
 use super::{Arg, number_at, text_at, vector_at};
 use crate::error::Result;
 use crate::value::Value;
-use crate::vector::build::Vector;
-use crate::vector::{Element, VectorRef, mismatch};
+use crate::vector::build::{Vector, dims_fault};
+use crate::vector::{Element, Layout, VectorRef, mismatch, out_of_range};
 
 /// The greatest INT8 magnitude a symmetric scale maps to.
 const INT8_REACH: f64 = 127.0;
@@ -72,8 +74,13 @@ impl Quantize {
     }
 }
 
-/// `v`'s values through `f`, as a dense vector of `element`.
+/// `v`'s values through `f`, as a dense vector of `element`. The count is
+/// checked before a value of each dimension is made, since a sparse vector
+/// may have 2^31 - 1 of them.
 fn dense(v: VectorRef<'_>, element: Element, f: impl Fn(f64) -> f64) -> Result<Value> {
+    if let Some(fault) = dims_fault(v.dims, element, Layout::Dense) {
+        return Err(out_of_range(&fault));
+    }
     let values = (0..v.dims).map(|d| f(v.at(d).unwrap_or_default())).collect();
     Vector::dense(element, values)?.value()
 }

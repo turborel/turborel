@@ -126,7 +126,7 @@ fn element_targets_are_checked_6_4() {
         (format!("CREATE PROCEDURE Q (INOUT R INTEGER ARRAY[3]) {one} R['1'] {from}"), "§6.4 SR8c"),
         (format!("CREATE PROCEDURE Q (INOUT R INTEGER ARRAY[3], IN C CHAR(1)) {one} R[C] {from}"), "§6.4 SR8c"),
         (format!("CREATE PROCEDURE Q (INOUT R INTEGER ARRAY[3]) {one} R[NOPE] {from}"), "§6.4"),
-        (format!("CREATE PROCEDURE Q (INOUT R INTEGER ARRAY[3]) READS SQL DATA SELECT 'x' INTO R[1] {from}"), "§9.2 SR2"),
+        (format!("CREATE PROCEDURE Q (INOUT R INTEGER ARRAY[3]) READS SQL DATA SELECT 'x' INTO R[1] {from}"), "§9.2 SR3"),
     ];
     for (sql, cited) in &refused {
         let e = a.run(sql).unwrap_err();

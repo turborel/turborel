@@ -1,9 +1,10 @@
 //! Reads GML for ST_GMLToSQL, ISO/IEC 13249-3:2016 (DIS, SC32 N2593)
-//! §5.1.60: the elements of Table 14, z when every position has one
-//! (rule 5), no m (rule 6), and the reference system of the srsName
-//! attribute (rule 7).
+//! §5.1.60. It reads the elements of Table 14, z when every position has
+//! one (D5), no m (D6), and the reference system of the srsName attribute
+//! (D7).
 
 use super::curves::Reader;
+use super::flat::flatten;
 use super::xml::{Node, invalid, parse};
 use crate::error::Result;
 use crate::spatial::curves::fault::{Fault, fault};
@@ -11,20 +12,20 @@ use crate::spatial::curves::tin::ElementKind;
 use crate::spatial::curves::types::{Coord, Curve, Dims};
 use crate::spatial::formats::tree::{Body, Collection, Element, Geometry, Ring, Rings, Surface, Tin, element_kind_of};
 
-/// Finds the reference system an srsName names (rule 7).
+/// Finds the reference system an srsName names (§5.1.60 D7).
 pub trait Srs {
     /// The SRID of the system whose SRTEXT is `text`.
     fn by_text(&self, text: &str) -> Option<i32>;
     /// The SRID of the system `authority` numbers `code`.
     fn by_code(&self, authority: &str, code: &str) -> Option<i32>;
-    /// The srsName ST_AsGML writes for `srid`: AN:AI, else SRTEXT.
+    /// The srsName ST_AsGML writes for `srid`, AN:AI or else SRTEXT.
     fn name(&self, srid: i32) -> Option<String>;
 }
 
-/// The SRID of `srs_name` (rule 7): 0 when absent; well-known text of a
-/// reference system (it holds a `[`) by its text; `ON:OI` by authority
-/// and code, the authority the last word before the last colon, so a
-/// URN reads too.
+/// The SRID of `srs_name` (§5.1.60 D7). It is 0 when the name is absent.
+/// Well-known text of a reference system (it holds a `[`) is found by its
+/// text. `ON:OI` is found by authority and code, the authority being the
+/// last word before the last colon, so a URN reads too.
 ///
 /// # Errors
 ///
@@ -52,7 +53,7 @@ pub fn read(text: &str) -> Result<(Geometry, Option<String>)> {
     let root = parse(text)?;
     let mut r = Reader { all_z: true };
     let body = r.body(&root)?;
-    // A solid is always three-dimensional (§9.1), even when empty.
+    // A solid always has z (§9.1.1 D4), even when empty.
     let solid = matches!(body, Body::Solid(_));
     let dims = if solid || (r.all_z && has_position(&root)) { Dims::Xyz } else { Dims::Xy };
     let body = if dims == Dims::Xy { flatten(body) } else { body };
@@ -62,12 +63,6 @@ pub fn read(text: &str) -> Result<(Geometry, Option<String>)> {
 /// Whether the document holds any position.
 fn has_position(node: &Node) -> bool {
     matches!(node.name.as_str(), "pos" | "posList" | "coordinates" | "coord" | "location") || node.children.iter().any(has_position)
-}
-
-/// The value with every z set to zero, through the text form.
-fn flatten(body: Body) -> Body {
-    let g = Geometry { dims: Dims::Xy, body };
-    crate::spatial::formats::wkt::read(&crate::spatial::formats::wkt::write(&g)).map_or(g.body, |back| back.body)
 }
 
 impl Reader {
@@ -117,7 +112,7 @@ impl Reader {
         }
     }
 
-    /// A ring element: LinearRing's positions.
+    /// A ring element's LinearRing positions.
     fn linear_ring(&mut self, side: &Node) -> Result<Ring> {
         let ring = side.child("LinearRing").ok_or_else(|| invalid(&format!("<{}> holds a LinearRing", side.name)))?;
         self.positions(ring)
@@ -129,8 +124,8 @@ impl Reader {
         sides.map(|side| self.linear_ring(side)).collect()
     }
 
-    /// A curve ring: a Ring of curve members (one is that curve, more a
-    /// compound curve), or a LinearRing.
+    /// A curve ring, either a Ring of curve members or a LinearRing. One
+    /// member is that curve, and more make a compound curve.
     fn curve_ring(&mut self, side: &Node) -> Result<Curve> {
         let Some(ring) = side.child("Ring") else {
             return Ok(Curve::LineString(self.linear_ring(side)?));

@@ -1,7 +1,7 @@
-//! Models of the catalog bound to their plug-ins (`bind.rs`, `model.rs`):
-//! the options the database reads, the shape the others agree with, a
-//! binding kept until its model changes, a stand-in for a plug-in not
-//! registered, and the texts embedded ahead.
+//! Models of the catalog bound to their plug-ins (`bind.rs`, `model.rs`).
+//! The tests cover the options the database reads, the shape the others
+//! agree with, a binding kept until its model changes, a stand-in for a
+//! plug-in not registered, and the texts embedded ahead.
 
 use std::sync::Arc;
 
@@ -142,4 +142,18 @@ fn a_bound_model_embeds_and_names_its_version() {
     assert_eq!(version.call(&[]).unwrap().to_string(), "U.M:1");
     assert!(version.call(&[Value::Null]).unwrap().is_null());
     assert_eq!(version.return_type(&[DataType::Boolean]).err().map(|e| e.code), Some(Code::SyntaxRule));
+}
+
+/// Verifies: [EXTENSION] (vector design §12.1, R12.5) a model of no
+/// VERSION whose plug-in is not registered has the version a plug-in
+/// gives by default, the one it has once a plug-in of that default is
+/// registered. Regression test: the stand-in's version was 0, so a tag
+/// read U.M:0 before the plug-in was registered and U.M:1 after.
+#[test]
+fn a_stand_in_has_the_default_version() {
+    let models = Embedders::built_in();
+    let stand_in = models.bind(&desc("LATER", Vec::new())).unwrap();
+    assert_eq!(stand_in.tag(), "U.M:1");
+    models.register(Arc::new(HashedEmbedder::new("LATER", HASH_DENSE_DIMS, Layout::Dense, 1))).unwrap();
+    assert_eq!(models.bind(&desc("LATER", Vec::new())).unwrap().tag(), stand_in.tag());
 }

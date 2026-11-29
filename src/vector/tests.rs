@@ -1,9 +1,10 @@
-//! Unit tests of VECTOR: the image and the type here, the rest in
-//! `tests/`.
+//! Unit tests of VECTOR. The image and the type are tested here, and the
+//! rest in `tests/`.
 
 mod aggregates;
 mod functions;
 mod kernels;
+mod limits;
 mod quantizers;
 mod text;
 mod truncated;
@@ -36,8 +37,8 @@ pub(super) fn typed_of(params: &[u32]) -> DataType {
 
 use crate::value::types::ExtensionType;
 
-/// Verifies: [EXTENSION] the design document's §3.2 formats: codes 1 to
-/// 5, bits per element, packed sizes (§4.1 `12 + ceil(dim * bits / 8)`),
+/// Verifies: [EXTENSION] the design document's §3.2 formats, with codes 1
+/// to 5, bits per element, packed sizes (§4.1 `12 + ceil(dim * bits / 8)`),
 /// names in any case, and R6.9's wider format.
 #[test]
 fn element_formats_match_the_document() {
@@ -58,9 +59,10 @@ fn element_formats_match_the_document() {
     assert_eq!(Layout::named("sparse"), Some(Layout::Sparse));
 }
 
-/// Verifies: [EXTENSION] the §4.1 dense image: version 1, format, flags
-/// (normalized, has-norm), reserved zero, dims and the f32 norm, then the
-/// packed little-endian elements; read in place by `VectorRef`.
+/// Verifies: [EXTENSION] the §4.1 dense image. It holds version 1, the
+/// format, the flags (normalized, has-norm), a reserved zero, the dims and
+/// the f32 norm, then the packed little-endian elements. `VectorRef` reads
+/// it in place.
 #[test]
 fn dense_image_has_the_documented_header() {
     let v = dense(Element::Float32, &[3.0_f64, 4.0_f64]);
@@ -79,9 +81,9 @@ fn dense_image_has_the_documented_header() {
     assert_eq!(out, [3.0, 4.0]);
 }
 
-/// Verifies: [EXTENSION] the §4.2 sparse image: header with the sparse
-/// flag, the stored count, ascending u32 indexes, then the values;
-/// zeros dropped (R4.1) and unstored dimensions read as zero.
+/// Verifies: [EXTENSION] the §4.2 sparse image. It holds the header with
+/// the sparse flag, the stored count, ascending u32 indexes, then the
+/// values. Zeros are dropped (R4.1) and unstored dimensions read as zero.
 #[test]
 fn sparse_image_has_the_documented_layout() {
     let v = sparse(Element::Float32, 30522, &[(17, 0.5_f64), (900, 0.0_f64), (2048, 1.25_f64)]);
@@ -99,7 +101,7 @@ fn sparse_image_has_the_documented_layout() {
 }
 
 /// Verifies: [EXTENSION] the binary format packs the first dimension in
-/// each byte's high bit; INT8 and FLOAT16 elements round-trip.
+/// each byte's high bit. INT8 and FLOAT16 elements round-trip.
 #[test]
 fn packed_formats_round_trip() {
     let bits = [1.0_f64, 0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64, 1.0_f64, 1.0_f64, 1.0_f64];
@@ -112,7 +114,7 @@ fn packed_formats_round_trip() {
     assert_eq!(Vector::of(vector_of(&halves).unwrap()).values(), [0.5_f64, -65_504.0_f64]);
 }
 
-/// Verifies: [EXTENSION] R3.9, §3.2 and R3.4: NaN, infinity, an INT8
+/// Verifies: [EXTENSION] R3.9, §3.2 and R3.4. NaN, infinity, an INT8
 /// element out of range or not an integer, a FLOAT16 or FLOAT32 overflow,
 /// a BINARY element not 0 or 1, and a dimension count out of range are
 /// refused with SQLCODE -301, SQLSTATE 22003.
@@ -154,8 +156,8 @@ fn bad_images_are_corrupt() {
     assert_eq!(VectorRef::decode(&[]).unwrap_err().sqlcode(), -916_i32);
 }
 
-/// Verifies: [EXTENSION] the type's parameters as written: `param_word`
-/// reads `*`, formats and layouts in any case (R3.3); `pack_params` folds
+/// Verifies: [EXTENSION] the type's parameters as written. `param_word`
+/// reads `*`, formats and layouts in any case (R3.3). `pack_params` folds
 /// the layout into the second, and refuses a dimension count of 0 (R3.4).
 #[test]
 fn parameter_words_are_read() {
@@ -172,8 +174,8 @@ fn parameter_words_are_read() {
 }
 
 /// Verifies: [EXTENSION] the shapes and written forms follow R3.1 and
-/// R3.2; bad shapes are refused with SQLCODE -103 (VEC-0001, VEC-0002);
-/// the catalog's bytes of a type read back as it.
+/// R3.2. Bad shapes are refused with SQLCODE -103 (VEC-0001, VEC-0002).
+/// The catalog's bytes of a type read back as it.
 #[test]
 fn parameters_encode_dims_format_and_layout() {
     let written = |p: &[u32]| VECTOR.written(&typed_of(p));
@@ -196,9 +198,9 @@ fn parameters_encode_dims_format_and_layout() {
     assert_eq!(types()[0].name(), NAME);
 }
 
-/// Verifies: [EXTENSION] R5.1, R5.2, R5.3 store assignment: text is read
-/// against the column's shape; a vector of another dimension count is
-/// refused (SQLCODE -301, SQLSTATE 22000); formats convert among floats
+/// Verifies: [EXTENSION] R5.1, R5.2 and R5.3 store assignment. Text is
+/// read against the column's shape. A vector of another dimension count
+/// is refused (SQLCODE -301, SQLSTATE 22000). Formats convert among floats
 /// and INT8, never to or from BINARY.
 #[test]
 fn assignment_converts_formats_never_dimensions() {
@@ -281,4 +283,19 @@ fn type_contract_keys_and_literals() {
     assert_eq!(VECTOR.literal(&s), "TO_VECTOR('[50,[1],[2]]', 50, 'FLOAT64', 'SPARSE')");
     assert_eq!(VECTOR.descriptor(&open).name, NAME);
     assert_eq!(VECTOR.position(&v), None);
+}
+
+/// Verifies: [EXTENSION] vector_standard §4.1 R4.1 a sparse value its
+/// format rounds to zero is not stored, so the image reads back as
+/// canonical. Regression test: it was stored as a zero entry, which the
+/// canonical check drops, so the stored image was refused as corrupt.
+#[test]
+fn a_sparse_value_rounded_to_zero_is_not_stored() {
+    for (element, tiny) in [(Element::Float32, 1e-50_f64), (Element::Float16, 1e-8_f64)] {
+        let v = Vector::sparse(element, 4, vec![(1, tiny), (2, 3.0_f64)]).unwrap();
+        let image = v.encode().unwrap();
+        let read = build::canonical(&image).unwrap();
+        assert_eq!(read.stored(), 1_u32, "{element:?}");
+        assert_eq!(read.index(0), Some(2_u32), "{element:?}");
+    }
 }

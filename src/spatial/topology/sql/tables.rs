@@ -1,11 +1,11 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.5, §11.3.16, §11.3.19]
-//! The routines that read a topology and change nothing: ST_GetFaceEdges
-//! and ST_ValidateTopoGeo, which return tables, and ST_GetFaceGeometry,
-//! which returns a value. Each is a table function written in Rust that
-//! reads the topology's three views, named by the topology's name, which
-//! is so known as the invocation is bound: a literal or a parameter
-//! (RULES.md D125). ST_GetFaceGeometry is invoked as a
-//! function, its value the one column of its one row.
+//! The routines that read a topology and change nothing. ST_GetFaceEdges
+//! and ST_ValidateTopoGeo return tables, and ST_GetFaceGeometry returns a
+//! value. Each is a table function written in Rust that reads the
+//! topology's three views (RULES.md D125). The topology's name must be
+//! known as the invocation is bound, so it is a literal or a parameter.
+//! ST_GetFaceGeometry is invoked as a function. Its value is the one
+//! column of its one row.
 
 use std::sync::Arc;
 
@@ -36,7 +36,7 @@ pub fn tables() -> Vec<Arc<dyn TableFunction>> {
         .collect()
 }
 
-/// [§11.3.19] The length of the column ERROR.
+/// [§11.3.19 Definition] The length of the column ERROR.
 const ERROR_LENGTH: u32 = 30;
 
 impl TopoReader {
@@ -79,8 +79,8 @@ impl TableFunction for TopoReader {
         }
     }
 
-    /// The three views of the topology named. Reading: the name is known
-    /// as the invocation is bound, as the tables a query reads are.
+    /// The three views of the topology named. The name must be known as the
+    /// invocation is bound, as the tables a query reads are.
     fn reads(&self, known: &[Option<&Value>]) -> Result<Vec<String>> {
         let Some(given) = known.first() else { return Ok(Vec::new()) };
         let Some(v) = given else {
@@ -90,11 +90,11 @@ impl TableFunction for TopoReader {
             );
             return Err(SqlError::new(Code::SyntaxRule, msg));
         };
-        Ok(reads(&topology_name(Some(v), self.rule())?))
+        Ok(reads(&topology_name(Some(v), self.rule(), false)?))
     }
 
     fn read_failed(&self, e: SqlError) -> SqlError {
-        read_failed(e)
+        read_failed(e, self.rule())
     }
 
     fn scalar(&self) -> bool {

@@ -44,7 +44,7 @@ fn fields_and_rows_assigned_14_5() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-4:2006 draft §14.5 SR1b, GR4a,
-/// SR1f; ISO/IEC 9075-2:2023 §9.2 SR2, §6.25 SR1, SR2] refused: a field of
+/// SR1f; ISO/IEC 9075-2:2023 §9.2 SR3, §6.25 SR1, SR2] refused: a field of
 /// a null row assigned (2202A); a field of a variable of no row type, or
 /// one its row type has not, a row of more values than targets, and a
 /// value its target cannot store (SQLCODE -103); a row subquery of two

@@ -66,16 +66,18 @@ impl Ellipsoid {
         if !(a > 0.0_f64 && a.is_finite() && rf.is_finite() && (sphere || rf > 1.0_f64)) {
             return Err(Fault::argument("[ISO/IEC 13249-3:2016 §14.1.9 Description 1k] an ellipsoid needs a > 0 and 1/f of 0 or above 1"));
         }
-        let f = if sphere { 0.0_f64 } else { 1.0_f64 / rf };
-        let e2 = f * (TWO - f);
-        Ok(Ellipsoid { a, f, b: a * (1.0_f64 - f), e2, e: e2.sqrt(), ep2: e2 / (1.0_f64 - e2), n: f / (TWO - f) })
+        Ok(Ellipsoid::derived(a, if sphere { 0.0_f64 } else { 1.0_f64 / rf }))
     }
 
     /// WGS 84.
     pub fn wgs84() -> Ellipsoid {
-        let f = 1.0_f64 / WGS84_INVERSE_FLATTENING;
+        Ellipsoid::derived(WGS84_SEMI_MAJOR, 1.0_f64 / WGS84_INVERSE_FLATTENING)
+    }
+
+    /// The ellipsoid of semi-major axis `a` and flattening `f`, with the
+    /// quantities derived from them.
+    fn derived(a: f64, f: f64) -> Ellipsoid {
         let e2 = f * (TWO - f);
-        let a = WGS84_SEMI_MAJOR;
         Ellipsoid { a, f, b: a * (1.0_f64 - f), e2, e: e2.sqrt(), ep2: e2 / (1.0_f64 - e2), n: f / (TWO - f) }
     }
 
@@ -213,8 +215,9 @@ impl Ellipsoid {
     }
 }
 
-/// A Helmert transformation prepared for use: its translation, the
-/// small-angle rotation matrix scaled by 1 + ds, and that matrix's inverse.
+/// A Helmert transformation prepared for use. It holds its translation,
+/// the small-angle rotation matrix scaled by 1 + ds, and that matrix's
+/// inverse.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shift {
     translation: [f64; 3],
@@ -224,8 +227,8 @@ pub struct Shift {
 
 impl Shift {
     /// The shift TOWGS84 `helmert` gives, in the position vector
-    /// convention of EPSG method 9606:
-    /// X' = T + (1 + ds) R X with R = [[1, −rz, ry], [rz, 1, −rx], [−ry, rx, 1]].
+    /// convention of EPSG method 9606. It is `X' = T + (1 + ds) R X` with
+    /// `R = [[1, −rz, ry], [rz, 1, −rx], [−ry, rx, 1]]`.
     pub fn new(helmert: &Helmert) -> Shift {
         let [rx, ry, rz] = helmert.rotation.map(|r| r * ARC_SECOND);
         let s = 1.0_f64 + helmert.scale * PPM;
@@ -248,11 +251,12 @@ impl Shift {
     }
 }
 
+/// The product of matrix `m` and vector `v`.
 fn apply(m: &[[f64; 3]; 3], v: [f64; 3]) -> [f64; 3] {
     m.map(|row| row.iter().zip(v).map(|(a, b)| a * b).sum())
 }
 
-/// The inverse of `m` by its adjugate: each entry is a cofactor over the
+/// The inverse of `m` by its adjugate. Each entry is a cofactor over the
 /// determinant. The matrix is close to the identity, so its determinant
 /// is far from zero.
 fn invert(m: [[f64; 3]; 3]) -> [[f64; 3]; 3] {

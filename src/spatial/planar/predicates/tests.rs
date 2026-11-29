@@ -114,7 +114,7 @@ fn every_exponent() {
     }
 }
 
-/// Verifies: [DESIGN] the documented orientation conventions: a
+/// Verifies: [DESIGN] the documented orientation conventions. A
 /// counterclockwise turn is greater, and a point inside the circle of a
 /// counterclockwise triangle is greater.
 #[test]

@@ -8,7 +8,7 @@ use crate::memory::MemoryBudget;
 mod borrowed;
 mod rectangles;
 
-/// Verifies: [DESIGN] D15, D85: prepared point location preserves every
+/// Verifies: [DESIGN] D15, D85. Prepared point location preserves every
 /// scalar result, including distance bits, holes, boundaries and other
 /// geometry kinds. SRID errors and changed constant operands still take
 /// their ordinary path, in either argument position.
@@ -54,7 +54,7 @@ fn prepared_polygon_scalars_match_ordinary_evaluation() {
     }
 }
 
-/// Verifies: [DESIGN] D15, D85: once a prepared polygon searches its edges
+/// Verifies: [DESIGN] D15, D85. Once a prepared polygon searches its edges
 /// for points' distances, every distance is the ordinary scan's to the
 /// bit, for points inside, on, near and far from a comb and a holed
 /// polygon, in either argument position.
@@ -87,10 +87,10 @@ fn prepared_point_distances_match_the_scan_to_the_bit() {
     }
 }
 
-/// Verifies: [DESIGN] D38, D85: a polygon whose rays cross many teeth
+/// Verifies: [DESIGN] D38, D85. A polygon whose rays cross many teeth
 /// builds its cell certificates once its interval trees have tested
-/// 2,048 edges per edge, long before it has located eight points per
-/// edge; a polygon whose rays cross few edges still waits for the points.
+/// 2,048 edges per edge. That is long before it has located eight points
+/// per edge. A polygon whose rays cross few edges still waits for the points.
 #[test]
 fn certificates_are_built_once_ray_work_repays_them() {
     let budget = MemoryBudget::new(usize::MAX);
@@ -120,7 +120,7 @@ fn same_result(actual: Value, expected: Value) {
     }
 }
 
-/// Verifies: [DESIGN] D38, D85: an unaffordable interval index leaves
+/// Verifies: [DESIGN] D38, D85. An unaffordable interval index leaves
 /// the decoded operand available. Its scalar results are unchanged and
 /// the final clone releases both decoding and optional-index reservations.
 #[test]
@@ -149,7 +149,7 @@ fn prepared_polygon_index_can_decline_without_losing_preparation() {
     assert_eq!(budget.reserved(), 0);
 }
 
-/// Verifies: [DESIGN] D15, D85: a prepared relationship retains all type
+/// Verifies: [DESIGN] D15, D85. A prepared relationship retains all type
 /// contracts and runtime behavior, including different arguments supplied
 /// by a later plan execution. Preparing again reaches a fixed point.
 #[test]
@@ -187,8 +187,8 @@ fn prepared_relationships_accept_changed_arguments() {
     }
 }
 
-/// Verifies: [DESIGN] D15, D85: no constant, NULL, an invalid value, or an
-/// unsupported signature cannot raise a planning error or install a cache.
+/// Verifies: [DESIGN] D15, D85. A missing constant, NULL, an invalid value
+/// or an unsupported signature raises no planning error and installs no cache.
 #[test]
 fn failed_preparation_leaves_runtime_evaluation_intact() {
     let budget = MemoryBudget::new(usize::MAX);
@@ -199,7 +199,7 @@ fn failed_preparation_leaves_runtime_evaluation_intact() {
     assert!(GeometryFunction::Srid.specialize(&[None], &budget).is_none());
 }
 
-/// Verifies: [DESIGN] D38, D85: retained preparation reserves payload and
+/// Verifies: [DESIGN] D38, D85. Retained preparation reserves payload and
 /// decoded storage, shares that reservation across clones and releases it
 /// with the last owner. An insufficient budget declines preparation and
 /// leaves ordinary evaluation available without changing its result.
@@ -216,7 +216,7 @@ fn prepared_geometry_respects_and_releases_its_memory_budget() {
     let args = [None, Some(&value)];
     let prepared = GeometryFunction::Intersects.specialize(&args, &budget).unwrap();
     let bytes = budget.reserved();
-    // Six coordinates live in ring/line allocations; the point is inline.
+    // Six coordinates live in ring and line allocations. The point is inline.
     assert!(bytes >= base + GEOMETRY.encode_record(&value, &data_type()).unwrap().len() + 6 * size_of::<[f64; 2]>());
     let shared = prepared.clone();
     drop(prepared);
@@ -231,14 +231,14 @@ fn prepared_geometry_respects_and_releases_its_memory_budget() {
     }
 }
 
-/// Verifies: [DESIGN] D85: a prepared polygon decides a comparison of a
-/// point's distance to it with a constant, either operand first, by each
-/// comparison operator, as SQL compares the call's value, by its cells
-/// once they are built, without measuring most points; a point's decision
-/// from its coordinates, as an index entry holds them, agrees; and so is
-/// an intersection compared with one decided. A null, an empty point, a
-/// changed operand and a line are left to the call, and a point of
-/// another reference raises as the call would.
+/// Verifies: [DESIGN] D85. A prepared polygon decides a comparison of a
+/// point's distance to it with a constant. Either operand may come first,
+/// and each comparison operator is tried. The decision is the one SQL makes
+/// on the call's value. Once the cells are built, most points are not
+/// measured. A decision from a point's coordinates, as an index entry holds
+/// them, agrees. An intersection compared with one is decided too. A null,
+/// an empty point, a changed operand and a line are left to the call. A
+/// point of another reference raises as the call would.
 #[test]
 fn prepared_comparisons_decide_as_the_measures_compare() {
     use crate::value::{CompOp, Decimal};
@@ -276,10 +276,10 @@ fn prepared_comparisons_decide_as_the_measures_compare() {
     }
 }
 
-/// The comparisons of the call of `pair`, the point at `point` and
-/// `polygon`, with each of `radii` by each of `operators`, decided as
-/// the call's value compares: of the values, and of the point's
-/// coordinates as an index entry holds them.
+/// Checks the comparisons of the call of `pair` with each of `radii` by
+/// each of `operators`. Each is decided as the call's value compares. This
+/// holds for the values and for the coordinates `point` of an index entry
+/// against `polygon`.
 fn point_decisions(
     prepared: &crate::functions::ScalarRef,
     (pair, point, polygon): ([&Value; 2], [f64; 2], &Value),
@@ -309,14 +309,15 @@ fn intersections_decide(arguments: &[Option<&Value>; 2], position: usize, polygo
     }
 }
 
-/// The comparisons `prepared`, of `polygon` at `position`, leaves to the
-/// call: of a null, of `other`, another operand, of an empty point and a
-/// line; and a point of another reference raises as the call would.
+/// Checks the comparisons that `prepared`, of `polygon` at `position`,
+/// leaves to the call. They are those of a null, of `other` as a changed
+/// operand, of an empty point and of a line. A point of another reference
+/// raises as the call would.
 fn left_to_the_call(prepared: &crate::functions::ScalarRef, position: usize, (polygon, other): (&Value, &Value), radius: &Value) {
     use crate::value::CompOp;
     let point = Geometry::point(5.0_f64, 5.0_f64, 0_i32).unwrap().to_value();
     for (left, right) in [(&Value::Null, polygon), (&point, other)] {
-        let pair = if position == 1 { [right, left] } else { [left, right] };
+        let pair = if position == 0 { [right, left] } else { [left, right] };
         assert!(prepared.0.call_compared(&pair, CompOp::Le, radius).is_none(), "{pair:?}");
     }
     for text in ["POINT EMPTY", "LINESTRING (1 1, 2 2)"] {

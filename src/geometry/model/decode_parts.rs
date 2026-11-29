@@ -1,7 +1,7 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.68] The parts of a
-//! well-known binary representation with a layout of their own: affine
-//! placements, the curves given by parameters, NURBS curves and TINs, as
-//! `model/encode.rs` writes them.
+//! well-known binary representation with a layout of their own. They are
+//! affine placements, the curves given by parameters, NURBS curves and
+//! TINs, as `model/encode.rs` writes them.
 
 use super::decode::{COUNT_BYTES, HEADER_BYTES, NUMBER_BYTES, Reader, wrong};
 use super::encode::EMPTY_ORDINATE;
@@ -9,8 +9,8 @@ use super::{Body, Clothoid, Elliptical, Knot, Measures, Nurbs, NurbsPoint, Place
 use super::{WKB_AFFINEPLACEMENT, WKB_Z};
 use crate::error::Result;
 
-/// A curve given by parameters, read: its placement, its numbers and its
-/// measures.
+/// A curve given by parameters as read, with its placement, its numbers
+/// and its measures.
 type Parametric<const N: usize> = (Placement, [f64; N], Option<Measures>);
 
 /// The measures read of a curve given by parameters.
@@ -33,12 +33,12 @@ impl Measured {
 
 /// The bytes of a NURBS control point's order and weight flag.
 const POINT_FLAG_BYTES: usize = 2;
-/// The bytes of a knot: its order, value and multiplicity.
+/// The bytes of a knot, its order, value and multiplicity.
 const KNOT_BYTES: usize = 10;
 
 impl Reader<'_> {
-    /// [§5.1.68 `<affineplacement binary representation>`]; none of the
-    /// empty form, a location of NaN and no direction.
+    /// [§5.1.68 `<affineplacement binary representation>`]. None of the
+    /// empty form, which is a location of NaN and no direction.
     fn placement(&mut self) -> Result<Option<Placement>> {
         let little = self.order()?;
         let wanted = if self.dims().has_z() { WKB_AFFINEPLACEMENT.saturating_add(WKB_Z) } else { WKB_AFFINEPLACEMENT };
@@ -56,8 +56,8 @@ impl Reader<'_> {
         }
     }
 
-    /// A curve given by a placement and `N` numbers, then its measures of
-    /// a value with m: none if it is empty or left out.
+    /// A curve given by a placement and `N` numbers, then its measures if
+    /// the value has m. None if it is empty or left out.
     fn parametric<const N: usize>(&mut self, little: bool) -> Result<Option<Parametric<N>>> {
         if self.omitted() {
             return Ok(None);
@@ -128,7 +128,7 @@ impl Reader<'_> {
         Ok(Some(Spiral { placement, length, start_curvature, end_curvature, spiral_type, measures }))
     }
 
-    /// `<byte> <letters>`: a length, then that many letters.
+    /// `<byte> <letters>`, a length and then that many letters.
     fn letters(&mut self) -> Result<String> {
         let length = usize::from(self.byte()?);
         let (taken, rest) = self.rest.split_at_checked(length).ok_or_else(|| wrong("the bytes end too soon"))?;

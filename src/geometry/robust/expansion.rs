@@ -5,40 +5,39 @@
 //! determinant is then exactly a four-term expansion of their difference,
 //! and its sign is that of its largest nonzero term (Shewchuk, "Adaptive
 //! Precision Floating-Point Arithmetic and Fast Robust Geometric
-//! Predicates", Discrete Comput. Geom. 18(3), 1997, §2: Two-Sum,
+//! Predicates", Discrete Comput. Geom. 18(3), 1997, §2, on Two-Sum,
 //! Two-Diff and nonoverlapping expansions). Integer and other grid-aligned
 //! coordinates, where degenerate triples are common, take this path. An
 //! inexact difference, or a product whose error could underflow or whose
-//! sums could overflow, gives no sign: the caller keeps its intervals and
-//! exact integers.
+//! sums could overflow, gives no sign. The caller then keeps its intervals
+//! and exact integers.
 
 use std::cmp::Ordering;
 
+use crate::geometry::FRACTION_BITS;
 use crate::geometry::shape::Point;
 
-/// IEEE 754 binary64: 52 fraction bits below the exponent field.
-const FRACTION_BITS: u32 = 52;
 /// The biased exponent of 2^-969. A product at least this large has two
 /// factors whose exponents sum to at least -970, so its rounding error is
-/// a multiple of 2^-1074 and a binary64 number: one fused multiply-add
+/// a multiple of 2^-1074 and a binary64 number. One fused multiply-add
 /// gives it exactly.
 const LEAST_BIASED: u64 = 54;
-/// The least product whose error is certainly exact: 2^-969.
+/// The least product whose error is certainly exact, 2^-969.
 const LEAST_PRODUCT: f64 = f64::from_bits(LEAST_BIASED << FRACTION_BITS);
 /// Products at most this large leave the expansion's sums finite.
 const GREATEST_PRODUCT: f64 = f64::MAX / 8.0;
 
-/// The sign of `(a - c) x (b - c)`, if both products are exact: each
-/// factor an exact difference, or either one an exact zero, as on an
-/// axis-parallel edge; otherwise none.
+/// The sign of `(a - c) x (b - c)`, if both products are exact. A product
+/// is exact when each factor is an exact difference, or either one an exact
+/// zero, as on an axis-parallel edge. Otherwise none.
 pub(super) fn sign([ax, ay]: Point, [bx, by]: Point, [cx, cy]: Point) -> Option<Ordering> {
     let left = product(difference(ax, cx), difference(by, cy))?;
     let right = product(difference(ay, cy), difference(bx, cx))?;
     Some(difference_sign(left, right))
 }
 
-/// The exact product of two differences: zero if either is an exact zero,
-/// whatever the other, else their split product if both are exact.
+/// The exact product of two differences. It is zero if either is an exact
+/// zero, whatever the other, else their split product if both are exact.
 fn product(a: Option<f64>, b: Option<f64>) -> Option<(f64, f64)> {
     let zero = |factor: Option<f64>| factor.is_some_and(|x| x.abs() <= 0.0_f64);
     if zero(a) || zero(b) {
@@ -67,7 +66,7 @@ fn split(a: f64, b: f64) -> Option<(f64, f64)> {
 }
 
 /// The sign of `(a1 + a0) - (b1 + b0)`, two nonoverlapping two-term
-/// expansions: Shewchuk's Two-Two-Diff, exact, then its largest term.
+/// expansions, by Shewchuk's Two-Two-Diff, exact, then its largest term.
 fn difference_sign((a1, a0): (f64, f64), (b1, b0): (f64, f64)) -> Ordering {
     let (j, zero, x0) = two_one_diff(a1, a0, b0);
     let (x3, x2, x1) = two_one_diff(j, zero, b1);

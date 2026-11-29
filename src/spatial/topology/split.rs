@@ -1,16 +1,17 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.8, §11.3.9]
-//! ST_NewEdgesSplit and ST_ModEdgeSplit: an edge split at a new node, into
-//! two new edges or into itself and one new edge, each in the direction of
-//! the edge split. The curve is cut at the point: the point becomes a
-//! vertex of both parts, with the z and m of the given point if it has the
-//! edge's dimensions, else interpolated along the segment it lies on.
+//! ST_NewEdgesSplit and ST_ModEdgeSplit. An edge is split at a new node,
+//! into two new edges or into itself and one new edge. Each part runs in
+//! the direction of the edge split. The curve is cut at the point, and the
+//! point becomes a vertex of both parts. Its z and m are those of the given
+//! point if that has the edge's dimensions. Otherwise they are
+//! interpolated along the segment it lies on.
 
 use super::predicates::{on_segment, same};
 use super::{Edge, Node, Point, Topology, damaged, fault, line_of, linestring, point_of};
 use crate::error::{Result, SqlState};
 use crate::geometry::model::{Body, Coords, Curve, Dims, Geom};
 
-/// The rule of the checks of both routines.
+/// The rule of ST_NewEdgesSplit's checks.
 const NEW: &str = "§11.3.8 Description 2f";
 /// The rule of ST_ModEdgeSplit's checks.
 const MODIFY: &str = "§11.3.9 Description 2f";
@@ -26,8 +27,9 @@ pub(super) fn coords_of(g: &Geom) -> Result<Coords> {
 }
 
 /// The ordinates of point `p` within the segment from `a` to `b`, all of
-/// `dims`: those of `given` if it has them, else x and y of `p` and the
-/// rest interpolated by the distance along the segment.
+/// `dims`. They are those of `given` if it has them. Otherwise they are x
+/// and y of `p` with the rest interpolated by the distance along the
+/// segment.
 fn vertex(p: Point, (a, b): (&[f64], &[f64]), given: (&Geom, Dims)) -> Vec<f64> {
     let (point, dims) = given;
     if point.dims == dims
@@ -44,8 +46,8 @@ fn vertex(p: Point, (a, b): (&[f64], &[f64]), given: (&Geom, Dims)) -> Vec<f64> 
     out
 }
 
-/// Curve `g`, of the points `coords`, cut at `p`, which lies on it but at
-/// neither end: the parts before and after.
+/// The curve of the points `coords` cut at `p`, which lies on it. It
+/// gives the parts before and after.
 fn cut(coords: &Coords, dims: Dims, (p, point): (Point, &Geom)) -> Result<(Coords, Coords)> {
     let points: Vec<&[f64]> = coords.chunks_exact(dims.stride()).collect();
     let xy = |q: &[f64]| -> Point { [q.first().copied().unwrap_or_default(), q.get(1).copied().unwrap_or_default()] };
@@ -66,23 +68,23 @@ fn cut(coords: &Coords, dims: Dims, (p, point): (Point, &Geom)) -> Result<(Coord
 }
 
 impl Topology {
-    /// [§11.3.8, §11.3.9] Edge `edge` split at `point` by a new node: into
-    /// two new edges if `new_edges`, else into itself and one new edge; the
-    /// new node's identifier.
+    /// [§11.3.8, §11.3.9] Edge `edge` split at `point` by a new node. It is
+    /// split into two new edges if `new_edges`, else into itself and one
+    /// new edge. It returns the new node's identifier.
     ///
     /// # Errors
     ///
     /// SQLSTATE 2FF43 (non-existent edge); 2FF54 (point not on edge) if the
     /// point is not within the edge's curve; 2FF28 (coincident node); 2FF10.
     pub fn split_edge(&mut self, edge: i32, point: &Geom, new_edges: bool) -> Result<i32> {
-        let rule = if new_edges { NEW } else { MODIFY };
-        self.same_srid(point, "§11.3.8 Description 3")?;
+        let (rule, systems) = if new_edges { (NEW, "§11.3.8 Description 3") } else { (MODIFY, "§11.3.9 Description 3") };
+        self.same_srid(point, systems)?;
         let old = self.edge(edge, &format!("{rule} i"))?.clone();
         let p = point_of(point)?;
         let line = line_of(&old.geometry)?;
         let closed = old.start == old.end;
-        // [§5.1.53] Within a curve is on it, and off its boundary: its two
-        // ends, unless it is closed.
+        // [§5.1.52] A point within a curve is on it and off its boundary.
+        // The boundary is its two ends, unless it is closed.
         let at_end = [line.first(), line.last()].into_iter().flatten().any(|q| same(*q, p));
         if !super::predicates::on_line(p, &line) || (at_end && !closed) {
             return Err(fault(&format!("{rule} ii"), SqlState::SPATIAL_POINT_NOT_ON_EDGE, &format!("the point is not within edge {edge}")));

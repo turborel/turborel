@@ -38,7 +38,7 @@ fn empty_sets_cast_to_every_instantiable_type() {
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §4.2.1.5 Table 4
 /// 1-DT] a collection, compound or polyhedral surface or TIN of one
-/// element is unwrapped to it and cast by its own row; one of two is not.
+/// element is unwrapped to it and cast by its own row. One of two is not.
 #[test]
 fn values_of_one_element_unwrap_table_4() {
     let cases = [
@@ -68,7 +68,7 @@ fn values_of_one_element_unwrap_table_4() {
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §4.2.1.5 Table 4
 /// n-DT] a curve, a surface or a collection of elements each of one type
-/// casts to the multi type of it; a mixed collection does not.
+/// casts to the multi type of it. A mixed collection does not.
 #[test]
 fn values_wrap_into_multi_types_table_4() {
     let cases = [
@@ -106,9 +106,9 @@ fn values_wrap_into_multi_types_table_4() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §4.2.1.5 Table 4] a
-/// curve linearizes to a linestring and wraps into a compound curve; a
+/// curve linearizes to a linestring and wraps into a compound curve. A
 /// polygon or triangle widens to a curve polygon, a polyhedral surface or
-/// a compound surface; a TIN is a polyhedral surface as it is; a
+/// a compound surface. A TIN is a polyhedral surface as it is. A
 /// polygon of one ring of four points is a triangle and a TIN of it.
 #[test]
 fn surfaces_and_curves_convert_table_4() {

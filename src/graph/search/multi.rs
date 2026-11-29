@@ -1,32 +1,32 @@
-//! \[DESIGN\] MS-BFS [GS §15, §17]: ANY SHORTEST from up to 64 starts at
-//! once, one breadth-first search whose frontier and seen sets are 64-lane
-//! bitsets over its states, after Then et al.'s multi-source BFS. A state
+//! \[DESIGN\] MS-BFS [GS §15, §17] finds ANY SHORTEST from up to 64 starts
+//! at once. It is one breadth-first search whose frontier and seen sets are
+//! 64-lane bitsets over its states, after Then et al.'s multi-source BFS
+//! ("The More the Merrier", PVLDB 8(4), 2014). A state
 //! reached at one level from several starts is expanded once for all of
 //! them.
 //!
 //! Each lane keeps, of the parents it reaches a state from at a level,
-//! the one a search of its own would: the earliest of its level, the
-//! earliest of its steps. So each start's walks are the ones `bfs.rs`
-//! finds, however the lanes share the work.
-
-use std::collections::{HashMap, HashSet};
+//! the one a search of its own would. That is the earliest of its level,
+//! and of that parent the earliest of its steps. So each start's walks are
+//! the ones `bfs.rs` finds, however the lanes share the work.
 
 use super::expand::ahead;
-use super::states::{Context, States, index, walk_to};
+use super::states::{Context, States, index};
 use crate::error::Result;
 use crate::graph::binding::{Letter, PathBinding};
 use crate::graph::limits::Meter;
 use crate::graph::run::{Runner, Thread};
 use crate::graph::view::ElementId;
+use crate::hash::xxhash::{Xxh3Map, Xxh3Set};
 
-/// The starts a batch searches at once: the lanes of a word.
+/// The starts a batch searches at once, the lanes of a word.
 pub const LANES: usize = 64;
 
-/// The place a lane reaches a state from at a level: its parent's rank
-/// in the lane's level, and the step's among the parent's.
+/// The place a lane reaches a state from at a level. It is its parent's
+/// rank in the lane's level, and the step's rank among the parent's.
 type Key = (usize, usize);
 
-/// A state a lane reaches at a level: its key, the state, its parent and letter.
+/// A state a lane reaches at a level, with its key, the state, its parent and letter.
 type Reached = (Key, u32, Option<u32>, Letter);
 
 /// One batch's states, lanes, parents and ranks.
@@ -37,12 +37,12 @@ struct Batch {
     /// Whether each state accepts.
     accepting: Vec<bool>,
     /// Each lane's parent of each state it saw, and the letter.
-    parents: HashMap<(u32, usize), (Option<u32>, Letter)>,
+    parents: Xxh3Map<(u32, usize), (Option<u32>, Letter)>,
     /// Each lane's rank of each state of its last level.
-    ranks: HashMap<(u32, usize), usize>,
+    ranks: Xxh3Map<(u32, usize), usize>,
     /// Each lane's ends found, and the state accepting there.
     found: Vec<Vec<(ElementId, u32)>>,
-    ends: Vec<HashSet<ElementId>>,
+    ends: Vec<Xxh3Set<ElementId>>,
 }
 
 impl Batch {
@@ -58,9 +58,9 @@ impl Batch {
         Ok((node, meter.state(self.states.bytes(node))?))
     }
 
-    /// Settles a level: each lane's new states, by their keys, get their
-    /// parents, ranks and ends. Gives the next frontier.
-    fn settle(&mut self, ctx: &Context<'_>, candidates: HashMap<(u32, usize), (Key, Option<u32>, Letter)>) -> HashMap<u32, u64> {
+    /// Settles a level. Each lane's new states, by their keys, get their
+    /// parents, ranks and ends. It gives the next frontier.
+    fn settle(&mut self, ctx: &Context<'_>, candidates: Xxh3Map<(u32, usize), (Key, Option<u32>, Letter)>) -> Xxh3Map<u32, u64> {
         let mut by_lane: Vec<Vec<Reached>> = vec![Vec::new(); self.found.len()];
         for ((node, lane), (key, parent, letter)) in candidates {
             if let Some(list) = by_lane.get_mut(lane) {
@@ -68,7 +68,7 @@ impl Batch {
             }
         }
         self.ranks.clear();
-        let mut frontier: HashMap<u32, u64> = HashMap::new();
+        let mut frontier: Xxh3Map<u32, u64> = Xxh3Map::default();
         for (lane, mut list) in by_lane.into_iter().enumerate() {
             list.sort_unstable_by_key(|entry| entry.0);
             for (rank, (_, node, parent, letter)) in list.into_iter().enumerate() {
@@ -98,10 +98,7 @@ impl Batch {
             at = *parent;
         }
         letters.reverse();
-        let parents: Vec<(Option<u32>, Letter)> =
-            letters.iter().enumerate().map(|(i, l)| (i.checked_sub(1).and_then(|p| u32::try_from(p).ok()), *l)).collect();
-        let last = u32::try_from(parents.len().saturating_sub(1)).unwrap_or(0);
-        walk_to(&parents, last, &self.states.notes)
+        PathBinding::of(&letters, &self.states.notes)
     }
 }
 
@@ -117,9 +114,9 @@ fn lanes(mask: u64) -> impl Iterator<Item = usize> {
 
 /// Keeps, for each lane of `mask` new to `node`, the least-keyed way it is reached.
 fn offer(
-    candidates: &mut HashMap<(u32, usize), (Key, Option<u32>, Letter)>,
+    candidates: &mut Xxh3Map<(u32, usize), (Key, Option<u32>, Letter)>,
     (node, mask): (u32, u64),
-    ranks: &HashMap<(u32, usize), usize>,
+    ranks: &Xxh3Map<(u32, usize), usize>,
     (parent, step, letter): (Option<u32>, usize, Letter),
 ) {
     for lane in lanes(mask) {
@@ -132,8 +129,8 @@ fn offer(
     }
 }
 
-/// ANY SHORTEST from each of `starts`, at most `LANES` of them: the
-/// walks of each start, in the order of the starts.
+/// ANY SHORTEST from each of `starts`, at most `LANES` of them. It gives
+/// the walks of each start, in the order of the starts.
 ///
 /// # Errors
 ///
@@ -145,12 +142,12 @@ pub(super) fn multi_source(ctx: &Context<'_>, starts: &[ElementId], meter: &mut 
         states: States::of(ctx.nfa),
         seen: Vec::new(),
         accepting: Vec::new(),
-        parents: HashMap::new(),
-        ranks: HashMap::new(),
+        parents: Xxh3Map::default(),
+        ranks: Xxh3Map::default(),
         found: vec![Vec::new(); count],
-        ends: vec![HashSet::new(); count],
+        ends: vec![Xxh3Set::default(); count],
     };
-    let mut candidates = HashMap::new();
+    let mut candidates = Xxh3Map::default();
     for (lane, &start) in starts.iter().take(LANES).enumerate() {
         for (step, (note, threads)) in runner.start(start)?.into_iter().enumerate() {
             let letter = batch.states.first(start, note);
@@ -163,7 +160,7 @@ pub(super) fn multi_source(ctx: &Context<'_>, starts: &[ElementId], meter: &mut 
     'levels: while !frontier.is_empty() {
         let mut ordered: Vec<(u32, u64)> = frontier.drain().collect();
         ordered.sort_unstable_by_key(|&(node, _)| node);
-        let mut offers = HashMap::new();
+        let mut offers = Xxh3Map::default();
         for (at, &(node, mask)) in ordered.iter().enumerate() {
             ahead(&mut runner, &batch.states, (&ordered, at), |&(n, _)| n)?;
             meter.check()?;
