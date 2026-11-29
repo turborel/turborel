@@ -71,9 +71,9 @@ GRAPH_TABLE ( { <graph name> | LINE_GRAPH ( <graph name> , <label> ) }
 ```
 
 A path expression is a sequence of vertex patterns `(v :label WHERE
-...)` and edge patterns between them: `-[e]->` from left to right,
-`<-[e]-` from right to left, `~[e]~` undirected, `-[e]-` either way, and
-`-`, `->` and `<-` of an edge with no variable. A part may be quantified
+...)` and edge patterns between them. The edge patterns are `-[e]->`
+from left to right, `<-[e]-` from right to left, `~[e]~` undirected,
+`-[e]-` either way, and `-`, `->` and `<-` of an edge with no variable. A part may be quantified
 by `*`, `+`, `?` or `{n,m}`, and alternatives are joined by `|`, of
 their bindings' union, or `|+|`, each kept.
 
@@ -459,7 +459,7 @@ SELECT * FROM GRAPH_TABLE (BANK
 ```
 
 A GRAPH_TABLE may read the columns of the table references before it,
-each row its own matches; of a LEFT JOIN, a row of none is kept, null
+each row its own matches. Of a LEFT JOIN, a row of none is kept, null
 extended. FOR SYSTEM_TIME AS OF reads every element table as it was
 then.
 
@@ -570,7 +570,7 @@ EXPLAIN SELECT * FROM GRAPH_TABLE (BANK
 ```
 
 A pattern whose edges close a cycle is matched by a worst-case optimal
-join: each next vertex is one of those every bound vertex tied to it
+join. Each next vertex is one of those every bound vertex tied to it
 reaches, the intersection of their neighbour lists. The hint NO_WCOJ
 *(extension)* joins it pairwise instead:
 
@@ -629,11 +629,13 @@ the tables' sizes and the average degree of the edges the pattern's
 edge labels match between the labels of the node patterns beside them,
 once the graph's statistics count them, and from each start alone
 otherwise. It runs on the workers EXECUTOR.GRAPH_THREADS allows once its
-estimated states reach GRAPH.PARALLEL_MIN_STATES: in morsels of starts,
-or level by level from one start. PATH_ALGO *(extension)* picks the algorithm within
-the family the selector calls for, BFS or MSBFS of a shortest or ANY
-selector, DFS of every path, DIJKSTRA of CHEAPEST, and a hint that
-cannot answer the pattern is refused.
+estimated states reach GRAPH.PARALLEL_MIN_STATES, in morsels of starts,
+or level by level from one start.
+
+PATH_ALGO *(extension)* picks the algorithm within the family the
+selector calls for. That is BFS or MSBFS of a shortest or ANY selector,
+DFS of every path, and DIJKSTRA of CHEAPEST. A hint that cannot answer
+the pattern is refused.
 
 A label index ([CREATE LABEL INDEX](statements/create-label-index.md))
 answers a pattern's label tests and finds its starts without reading

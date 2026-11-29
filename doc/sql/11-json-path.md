@@ -6,7 +6,7 @@ An SQL/JSON path expression says which items of JSON text JSON_VALUE,
 JSON_QUERY, JSON_EXISTS and JSON_TABLE take
 ([Value Expressions](04-expressions.md#sqljson)). It is a character
 string literal, parsed as the statement is prepared, so a path that is
-none is refused then. Unlike SQL, the language is case-sensitive:
+none is refused then. Unlike SQL, the language is case-sensitive. So
 `$.Name` is not `$.name`, and the key words `lax`, `strict`, `true`,
 `false`, `null`, `last` and the methods are lower case.
 
@@ -35,12 +35,12 @@ conjunct    ::= ! ( predicate ) | ( predicate ) is unknown | ( predicate )
 ```
 
 Accessors bind tightest, then a sign, then `*`, `/` and `%`, then `+`
-and `-`; in a predicate, `!` before `&&` before `||`. So `-$.a` is the
+and `-`. In a predicate `!` binds before `&&`, and `&&` before `||`. So `-$.a` is the
 negation of `$.a`, and `1 + 2 * 3` is 7. `$` is the JSON text, `@` the
 item a filter tests, `$name` a variable of PASSING, and `last` the last
 subscript of the array a subscript is of. A number is written as in
-JSON, or in hexadecimal, `0x1F`; a string in double quotation marks,
-with JSON's escapes.
+JSON, or in hexadecimal, `0x1F`. A string is written in double
+quotation marks, with JSON's escapes.
 
 ```sql
 VALUES (JSON_VALUE('{"a":2}', 'lax -$.a + 1 * 3' RETURNING INTEGER), JSON_VALUE('[]', 'lax 0x1F' RETURNING INTEGER),
@@ -93,9 +93,9 @@ turborel: SQLCODE -301 (SQLSTATE 22033): an SQL/JSON subscript is outside its ar
 | `? (predicate)` | each item the predicate is true of |
 
 A subscript is a number, made a whole number by truncation, or an
-expression of one; `n to m` is every subscript from n to m. In lax mode a
-subscript outside the array gives nothing; in strict mode it is SQLSTATE
-22033, as is a subscript that is no number in either mode.
+expression of one, and `n to m` is every subscript from n to m. In lax
+mode a subscript outside the array gives nothing. In strict mode it is
+SQLSTATE 22033, as is a subscript that is no number in either mode.
 
 ```sql
 VALUES (JSON_QUERY('[10,20,30,40]', 'lax $[1 to last]' WITH WRAPPER), JSON_QUERY('[10,20,30,40]', 'lax $[0, last - 1]' WITH WRAPPER),
@@ -111,17 +111,17 @@ VALUES (JSON_QUERY('[10,20,30,40]', 'lax $[1 to last]' WITH WRAPPER), JSON_QUERY
 
 ## Filters
 
-A filter, `? (predicate)`, keeps each item its predicate is true of; in
+A filter, `? (predicate)`, keeps each item its predicate is true of. In
 the predicate `@` is that item. A predicate is true, false or unknown.
 An exception condition within it, as an operand that raises one, makes
 it unknown, so the item is not kept and the condition is not raised.
 `==`, `!=`, `<`, `<=`, `>` and `>=` compare items of a kind. Numbers
 compare by value, strings by their characters' code points, and truth
-values and datetimes as SQL compares them. `<>` is `!=`. JSON's `null` equals `null` and is unequal to
-every other item. A comparison of items of two other kinds, or of an
-array or object, is unknown. Of operands of several items, a comparison
-is true if any pair compares true; in strict mode it is unknown if any
-pair cannot be compared.
+values and datetimes as SQL compares them. `<>` is `!=`. JSON's `null`
+equals `null` and is unequal to every other item. A comparison of items
+of two other kinds, or of an array or object, is unknown. Of operands
+of several items, a comparison is true if any pair compares true. In
+strict mode it is unknown if any pair cannot be compared.
 
 `exists (wff)` is true if the expression gives an item. `starts with`
 is true of a string that begins with the string, or the variable's
@@ -181,7 +181,7 @@ item its operand gives, each a number, else 2203B. Division by zero is
 22012, and a result past the range of its type 22003.
 
 `%` is the remainder of exact whole numbers, as MOD is
-[ISO/IEC 9075-2:2023 §6.31 SR12]: of an operand that is approximate or
+[ISO/IEC 9075-2:2023 §6.31 SR12]. Of an operand that is approximate or
 has a fraction it is SQLSTATE 22000. A whole number written with a
 decimal point, `4.0`, is whole.
 
@@ -203,8 +203,8 @@ turborel: SQLCODE -301 (SQLSTATE 22000): an operand of MOD is not a whole exact 
 
 ## Item methods
 
-A method applies to each item it is given; in lax mode an array is
-first taken for its elements, but by `type()`, `size()` and
+A method applies to each item it is given. In lax mode an array is
+first taken for its elements, except by `type()`, `size()` and
 `keyvalue()`. The casting methods cast as CAST does, so an item they
 take but CAST does not is the cast's exception, as `"x".date()` is
 22018.
@@ -228,12 +228,13 @@ take but CAST does not is the cast's exception, as `"x".date()` is
 | `keyvalue()` | an object | an object for each member: its `key`, `value` and `id` | 2203C |
 
 `datetime()` reads a date, a time or a timestamp, each with a time zone
-or without, as its literal is written; `datetime("template")` reads by
+or without, as its literal is written. `datetime("template")` reads by
 the template's fields, as CAST's FORMAT does. It gives a timestamp if
 the template has fields of the date and of the time, a date or a time
-if of one, with a time zone if it has TZH. A time or timestamp of no time zone that a
-comparison or `timestamp_tz()` sets beside one with a zone is taken in
-the SQL-session's time zone, with a template and without alike.
+if of one, with a time zone if it has TZH. A time or timestamp of no
+time zone that a comparison or `timestamp_tz()` sets beside one with a
+zone is taken in the SQL-session's time zone, with a template and
+without alike.
 
 ```sql
 VALUES (JSON_VALUE('[1,2]', 'lax $.size()'), JSON_VALUE('{"a":-1.5}', 'lax $.a.abs()'),
@@ -255,9 +256,9 @@ turborel: SQLCODE -301 (SQLSTATE 22018): 'x' is no DATE literal's string [ISO/IE
 
 ## keyvalue()
 
-`keyvalue()` gives an object's members as objects of three members:
-`key`, the member's key, `value`, its value, and `id`, a number that
-identifies the object the member is of. Each object of the JSON text and
+`keyvalue()` gives an object's members as objects of three members.
+They are `key`, the member's key, `value`, its value, and `id`, a
+number that identifies the object the member is of. Each object of the JSON text and
 of the PASSING variables has an id of its own, the same however the
 path reaches it, so the members of one object share it and those of two
 objects differ. Of an item that is no object, keyvalue() is SQLSTATE
@@ -288,7 +289,7 @@ VALUES JSON_QUERY('{"price":4,"qty":3}', 'lax $.keyvalue() ? (@.value > 3).key' 
 
 `$name` is the value PASSING gives as `name`, an identifier as SQL reads
 one. A regular identifier is upper case, so `PASSING 2 AS n` is `$N`. A
-string, number, truth value or datetime is the item it is; FORMAT JSON
+string, number, truth value or datetime is the item it is, and FORMAT JSON
 makes a string's JSON text the item. A variable the path names and
 PASSING does not is SQLSTATE 42000, SQLCODE -103, as the statement is
 prepared.
@@ -311,7 +312,7 @@ VALUES (JSON_QUERY('[1,5,9]', 'lax $[*] ? (@ > $LOW && @ < $HIGH)' PASSING 2 AS 
 A number of JSON text is exact if it is written without an exponent,
 approximate, DOUBLE PRECISION, if with one. An exact number of more
 than 18 significant digits, or a fraction of more than 18 digits, is
-DECFLOAT, of at most 34 significant digits; leading zeros and the
+DECFLOAT, of at most 34 significant digits. Leading zeros and the
 trailing zeros of a fraction are not significant. A number of more
 significant digits, or one past the range of DOUBLE PRECISION or of
 DECFLOAT, is SQLSTATE 22003 wherever JSON text is read, IS JSON too.
