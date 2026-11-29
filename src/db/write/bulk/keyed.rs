@@ -21,7 +21,7 @@ use crate::error::{Code, Result, SqlError};
 use crate::storage::lanes::Records;
 use crate::storage::{Row, RowId};
 use crate::txn::{Txn, UndoEntry};
-use crate::value::{DataType, Value};
+use crate::value::Value;
 
 #[cfg(test)]
 thread_local! {
@@ -36,13 +36,11 @@ thread_local! {
 /// UNIQUE constraints of no period and foreign keys, whatever its indexes
 /// (D1235).
 pub(in crate::db) fn keyed_qualifies(desc: &TableDesc) -> bool {
-    let lob = |c: &ColumnDesc| matches!(c.data_type, DataType::Lob { .. });
-    let own = |c: &crate::catalog::ConstraintDesc| match &c.kind {
+    super::qualifying(desc, |c| match &c.kind {
         ConstraintKind::NotNull(_) | ConstraintKind::ForeignKey(_) | ConstraintKind::Unique { period: None, .. } => true,
         ConstraintKind::Check { reads, .. } => reads.is_empty(),
         ConstraintKind::Unique { .. } | ConstraintKind::Connection(_) => false,
-    };
-    desc.constraints.iter().all(own) && !desc.columns.iter().any(lob)
+    })
 }
 
 impl Together<'_> {

@@ -23,7 +23,7 @@
 use std::sync::Arc;
 
 use super::super::integrity::{Effects, RowsChecked};
-use crate::catalog::{ColumnDesc, ConstraintKind, IndexDesc, QualifiedName, TableDesc};
+use crate::catalog::{ConstraintDesc, ConstraintKind, IndexDesc, QualifiedName, TableDesc};
 use crate::db::State;
 use crate::error::{Code, Result, SqlError};
 use crate::exec::HeldRows;
@@ -82,6 +82,8 @@ pub(in crate::db) struct Together<'s> {
     /// column. A load by column also takes one of keys and indexes (D1235).
     /// A trigger's table loads none at all.
     qualifies: bool,
+    /// Whether its rows are inserted together (`State::inserts_together`).
+    batched: bool,
 }
 
 /// The rows of a batch gone in.
@@ -124,7 +126,8 @@ impl State {
         let storage = Arc::clone(self.storage_of(table)?);
         let logs = Self::logs_changes(caps.persistence);
         let qualifies = indexes.is_empty() && self.catalog.table(table).is_some_and(qualifies);
-        Ok(Together { table, storage, undone: caps.undo == Undo::Log, logs, indexes, grouped: None, qualifies })
+        let batched = self.inserts_together(table)?;
+        Ok(Together { table, storage, undone: caps.undo == Undo::Log, logs, indexes, grouped: None, qualifies, batched })
     }
 
     /// [X3.135-1986 §8.7] Inserts `rows` into the table of `together`, with
@@ -141,7 +144,7 @@ impl State {
         for row in rows {
             crate::geometry::registered::check_row(&*self.catalog, table, row)?;
         }
-        let one_at_a_time = rows.len() < 2 || rows.iter().flatten().any(Value::needs_keeping) || !self.inserts_together(table)?;
+        let one_at_a_time = rows.len() < 2 || rows.iter().flatten().any(Value::needs_keeping) || !together.batched;
         if one_at_a_time {
             // What each needs of the table, found once (RULES.md D872).
             let writing = self.writing(table)?;
@@ -173,9 +176,7 @@ impl State {
         let grouped = loading.map(|l| l.insert_group(tx.id, rows, whole)).transpose()?.flatten();
         if let Some(Loaded { ids, extent: Some(extent), .. }) = &grouped {
             if together.logs {
-                let span = (ids.first().copied().unwrap_or_default(), ids.last().copied().unwrap_or_default());
-                let head = group_record_head(tx.id, (table, self.generation_of(table)), span, extent.len());
-                tx.log_parts(&[&head, extent], u64::try_from(ids.len()).unwrap_or(u64::MAX))?;
+                self.log_extent(tx, table, ids, extent)?;
             }
             return Ok(grouped.map(|g| g.ids).unwrap_or_default());
         }
@@ -185,17 +186,17 @@ impl State {
         while let Some(rest) = rows.get(from..).filter(|r| !r.is_empty()) {
             let taken = record_rows(rest);
             let part = rest.get(..taken).unwrap_or_default();
-            for row in part.iter().filter(|_| !given) {
-                let id = together.storage.insert_from(tx.id, row)?;
-                ids.push(id);
-                if together.undone {
-                    tx.log(UndoEntry::Inserted { table: table.clone(), storage: Arc::clone(&together.storage), id })?;
+            if !given {
+                for row in part {
+                    let id = together.storage.insert_from(tx.id, row)?;
+                    ids.push(id);
+                    if together.undone {
+                        tx.log(UndoEntry::Inserted { table: table.clone(), storage: Arc::clone(&together.storage), id })?;
+                    }
                 }
             }
             if together.logs {
-                let made = ids.get(from..from.saturating_add(taken)).unwrap_or_default();
-                let record = insert_rows_record(tx.id, (table, self.generation_of(table)), made, part);
-                tx.log_encoded(&record, u64::try_from(made.len()).unwrap_or(u64::MAX))?;
+                self.log_rows(tx, table, ids.get(from..from.saturating_add(taken)).unwrap_or_default(), part)?;
             }
             from = from.saturating_add(taken);
         }
@@ -207,13 +208,17 @@ impl State {
 /// constraint but NOT NULL and CHECKs that read no other table (D1148),
 /// and no column of a large object.
 fn qualifies(desc: &TableDesc) -> bool {
-    let lob = |c: &ColumnDesc| matches!(c.data_type, DataType::Lob { .. });
-    let own = |c: &crate::catalog::ConstraintDesc| match &c.kind {
+    qualifying(desc, |c| match &c.kind {
         ConstraintKind::NotNull(_) => true,
         ConstraintKind::Check { reads, .. } => reads.is_empty(),
         ConstraintKind::Unique { .. } | ConstraintKind::ForeignKey(_) | ConstraintKind::Connection(_) => false,
-    };
-    desc.constraints.iter().all(own) && !desc.columns.iter().any(lob)
+    })
+}
+
+/// Whether every constraint of `desc` is one `own` takes, and no column of
+/// it is of a large object.
+fn qualifying(desc: &TableDesc, own: impl Fn(&ConstraintDesc) -> bool) -> bool {
+    desc.constraints.iter().all(own) && !desc.columns.iter().any(|c| matches!(c.data_type, DataType::Lob { .. }))
 }
 
 impl State {
@@ -262,9 +267,7 @@ impl State {
         }
         let table = together.table;
         if let Some(extent) = &loaded.extent {
-            let span = (loaded.ids.first().copied().unwrap_or_default(), loaded.ids.last().copied().unwrap_or_default());
-            let head = group_record_head(tx.id, (table, self.generation_of(table)), span, extent.len());
-            tx.log_parts(&[&head, extent], u64::try_from(loaded.ids.len()).unwrap_or(u64::MAX))?;
+            self.log_extent(tx, table, &loaded.ids, extent)?;
             return Ok(None);
         }
         let rows = self.decoded_rows(table, columns)?;
@@ -272,11 +275,24 @@ impl State {
         while let Some(rest) = rows.get(from..).filter(|r| !r.is_empty()) {
             let taken = record_rows(rest);
             let made = loaded.ids.get(from..from.saturating_add(taken)).unwrap_or_default();
-            let record = insert_rows_record(tx.id, (table, self.generation_of(table)), made, rest.get(..taken).unwrap_or_default());
-            tx.log_encoded(&record, u64::try_from(made.len()).unwrap_or(u64::MAX))?;
+            self.log_rows(tx, table, made, rest.get(..taken).unwrap_or_default())?;
             from = from.saturating_add(taken);
         }
         Ok(Some(rows))
+    }
+
+    /// Logs the group of `table` of the rows `ids`, whose extent `extent`
+    /// is its record (RULES.md D1146).
+    fn log_extent(&self, tx: &Txn, table: &QualifiedName, ids: &[RowId], extent: &[u8]) -> Result<()> {
+        let span = (ids.first().copied().unwrap_or_default(), ids.last().copied().unwrap_or_default());
+        let head = group_record_head(tx.id, (table, self.generation_of(table)), span, extent.len());
+        tx.log_parts(&[&head, extent], u64::try_from(ids.len()).unwrap_or(u64::MAX))
+    }
+
+    /// Logs `rows` of `table`, of the ids `ids`, as one record.
+    fn log_rows(&self, tx: &Txn, table: &QualifiedName, ids: &[RowId], rows: &[Row]) -> Result<()> {
+        let record = insert_rows_record(tx.id, (table, self.generation_of(table)), ids, rows);
+        tx.log_encoded(&record, u64::try_from(ids.len()).unwrap_or(u64::MAX))
     }
 
     /// The description of `table`.
@@ -288,16 +304,7 @@ impl State {
     /// each value decoded.
     fn decoded_rows(&self, table: &QualifiedName, columns: &[Records]) -> Result<Vec<Row>> {
         let desc = self.table_desc(table)?;
-        let bad = || SqlError::new(Code::Corrupt, format!("[DESIGN] a record of a load into {table} does not decode"));
-        (0..columns.first().map_or(0, Records::len))
-            .map(|n| {
-                desc.columns
-                    .iter()
-                    .zip(columns)
-                    .map(|(c, r)| r.record(n).map_or(Ok(Value::Null), |f| c.data_type.decode_record(f).ok_or_else(bad)))
-                    .collect()
-            })
-            .collect()
+        (0..columns.first().map_or(0, Records::len)).map(|n| keyed::decoded_row(desc, columns, n)).collect()
     }
 }
 
