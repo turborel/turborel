@@ -7,7 +7,7 @@
 use super::types::Primitive;
 use super::{Atomic, xquery_error};
 use crate::error::Result;
-use crate::value::datetime::{MICROS_PER_DAY, MICROS_PER_MINUTE, MICROS_PER_SECOND, civil_from_days, days_from_civil, days_in};
+use crate::value::datetime::{Datetime, MICROS_PER_DAY, MICROS_PER_MINUTE, MICROS_PER_SECOND, civil_from_days, days_from_civil, days_in};
 
 /// \[DESIGN\] The greatest year a date has here, as SQL's [ISO/IEC
 /// 9075:1992 §6.1 Table 10]. It is an implementation-defined limit
@@ -25,6 +25,8 @@ const END_HOUR: i64 = 24;
 const FRACTION_DIGITS: usize = 6;
 /// Minutes in an hour, seconds in a minute.
 const SIXTY: i64 = 60;
+/// [Schema2 §3.2.7.1] The time zone of UTC, written as itself.
+const UTC: &str = "Z";
 /// [Schema2 §3.2.7.1] Months in a year, the one count of them that dates,
 /// durations and their functions share.
 pub const MONTHS: u32 = 12;
@@ -98,7 +100,7 @@ fn beyond(text: &str) -> crate::error::SqlError {
 /// §3.2.7.1] [XQueryDM §3.3.2]. It is none if `text` ends in a time zone
 /// that is not valid.
 fn zone_of(text: &str) -> Option<(&str, Option<i16>)> {
-    if let Some(body) = text.strip_suffix('Z') {
+    if let Some(body) = text.strip_suffix(UTC) {
         return Some((body, Some(0)));
     }
     let Some(at) = text.len().checked_sub(6) else { return Some((text, None)) };
@@ -279,7 +281,7 @@ impl Moment {
         let fraction = format!("{fraction:0<digits$}");
         let dot = if fraction.is_empty() { "" } else { "." };
         let date = if self.shape == Shape::DateTime { format!("{}T", self.ymd()) } else { String::new() };
-        let zone = self.zone.map(crate::value::datetime::Datetime::displacement_text).unwrap_or_default();
+        let zone = self.zone.map(Datetime::displacement_text).unwrap_or_default();
         format!("{date}{whole}{dot}{fraction}{zone}")
     }
 
@@ -298,7 +300,7 @@ impl Moment {
             out.push_str(&self.clock());
         }
         if let Some(zone) = self.zone {
-            out.push_str(&crate::value::datetime::Datetime::displacement_text(zone));
+            out.push_str(&Datetime::displacement_text(zone));
         }
         out
     }
@@ -393,10 +395,5 @@ fn split(body: &str, shape: Shape) -> Option<(Option<String>, Option<&str>)> {
 /// The time zone `zone`, in minutes, written as Z if zero [Schema2
 /// §3.2.7.2], else as its sign and hh:mm [XQueryFO §17.1.2].
 fn zone_text(zone: i16) -> String {
-    if zone == 0 {
-        return "Z".to_owned();
-    }
-    let size = zone.unsigned_abs();
-    let (hours, minutes) = (size.checked_div(60).unwrap_or(0), size.checked_rem(60).unwrap_or(0));
-    format!("{}{hours:02}:{minutes:02}", if zone < 0 { '-' } else { '+' })
+    if zone == 0 { UTC.to_owned() } else { Datetime::displacement_text(zone) }
 }
