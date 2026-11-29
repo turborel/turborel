@@ -16,25 +16,21 @@ use crate::disk::buffer::{Policy, RANGES, Range, Report, Sampled};
 use crate::error::Result;
 
 use super::super::errors::violation;
+use super::count;
 
 /// Operation 1 of a buffer eviction, the report answered by a policy.
 pub const EVICTION_ADVISE: u8 = 1;
-
-/// A count, as protocol 1 writes it.
-fn put_count(out: &mut Vec<u8>, n: usize) {
-    out.put_u32(super::count(n));
-}
 
 /// Writes `report`.
 pub fn put_report(out: &mut Vec<u8>, report: &Report) {
     out.put_u64(report.interval);
     out.put_u64(report.frames);
-    put_count(out, report.evicted.len());
+    out.put_u32(count(report.evicted.len()));
     for (file, page) in &report.evicted {
         out.put_u32(*file);
         out.put_u64(*page);
     }
-    put_count(out, report.sampled.len());
+    out.put_u32(count(report.sampled.len()));
     for s in &report.sampled {
         out.put_u32(s.file);
         out.put_u64(s.page);
@@ -66,7 +62,7 @@ pub fn put_answer(out: &mut Vec<u8>, policy: Option<&Policy>) {
     for n in [p.recency, p.frequency, p.once, p.sample] {
         out.put_u32(n);
     }
-    put_count(out, p.ranges.len());
+    out.put_u32(count(p.ranges.len()));
     for range in &p.ranges {
         out.put_u32(range.file);
         out.put_u64(range.first);
