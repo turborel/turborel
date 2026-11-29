@@ -9,7 +9,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use turborel::disk::io::{DiskFile, Durability, FileLock, FileSystem, OpenMode};
 use turborel::disk::memory::MemoryFileSystem;
@@ -75,7 +75,7 @@ impl VolatileFileSystem {
             file.write_all_at(bytes, 0)?;
         }
         drop(durable);
-        *self.live.lock().unwrap_or_else(PoisonError::into_inner) = Arc::new(made);
+        *self.live.lock().unwrap() = Arc::new(made);
         Ok(())
     }
 
@@ -158,7 +158,7 @@ impl DiskFile for VolatileFile {
         let size = usize::try_from(self.inner.size()?).unwrap_or(usize::MAX);
         let mut bytes = vec![0; size];
         self.inner.read_exact_at(&mut bytes, 0)?;
-        self.durable.lock().unwrap_or_else(PoisonError::into_inner).files.insert(self.path.clone(), bytes);
+        self.durable.lock().unwrap().files.insert(self.path.clone(), bytes);
         Ok(())
     }
 
