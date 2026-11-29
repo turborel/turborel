@@ -71,9 +71,18 @@ use crate::sync::lock_builtin;
 
 /// The format of the meta page.
 const FORMAT: u8 = 1;
-/// Bytes of the meta page before its directory pages. They are the format
-/// u8, level u8, split u64, entries u64, bytes u64 and directory pages u32.
+/// Where each field of the meta page begins. The fields are the format u8,
+/// level u8, split u64, entries u64, bytes u64 and directory pages u32. The
+/// directory pages' numbers follow, a u64 each.
+const LEVEL_AT: usize = 1;
+const SPLIT_AT: usize = 2;
+const ENTRIES_AT: usize = 10;
+const BYTES_AT: usize = 18;
+const LISTED_AT: usize = 26;
+/// Bytes of the meta page before its directory pages.
 const META_HEADER: usize = 30;
+/// Bytes of a page number, and of each count the meta page holds.
+const WORD: usize = 8;
 /// Stripes of bucket locks and counts.
 const STRIPES: u64 = 64;
 /// Buckets of a segment of the directory in memory.
@@ -169,14 +178,14 @@ impl HashTable {
     /// does not hold its buckets. Otherwise as `create`.
     pub fn open(pool: Arc<BufferPool>, file: FileId, meta: PageId) -> Result<HashTable> {
         let page = pool.read(file, meta.0)?.to_vec();
-        let u64_at = |at: usize| page.get(at..at.saturating_add(8)).and_then(|b| b.try_into().ok()).map(u64::from_le_bytes);
+        let u64_at = |at: usize| page.get(at..at.saturating_add(WORD)).and_then(|b| b.try_into().ok()).map(u64::from_le_bytes);
         let (Some(&FORMAT), Some(&level), Some(split), Some(entries), Some(bytes)) =
-            (page.first(), page.get(1), u64_at(2), u64_at(10), u64_at(18))
+            (page.first(), page.get(LEVEL_AT), u64_at(SPLIT_AT), u64_at(ENTRIES_AT), u64_at(BYTES_AT))
         else {
             return Err(corrupt(&format!("page {} is not a meta page of this format", meta.0)));
         };
-        let listed = page.get(26..30).and_then(|b| b.try_into().ok()).map_or(0, u32::from_le_bytes);
-        let at = |d: u32| META_HEADER.saturating_add(usize::try_from(d).unwrap_or(usize::MAX).saturating_mul(8));
+        let listed = page.get(LISTED_AT..META_HEADER).and_then(|b| b.try_into().ok()).map_or(0, u32::from_le_bytes);
+        let at = |d: u32| META_HEADER.saturating_add(usize::try_from(d).unwrap_or(usize::MAX).saturating_mul(WORD));
         let directory: Vec<PageId> = (0..listed)
             .map(|d| u64_at(at(d)).map(PageId))
             .collect::<Option<_>>()
@@ -186,7 +195,7 @@ impl HashTable {
         let mut b = 0_u64;
         for d in &directory {
             let ids = table.pool.read(file, d.0)?;
-            for id in ids.as_chunks::<8>().0 {
+            for id in ids.as_chunks::<WORD>().0 {
                 table.set_head(b, PageId(u64::from_le_bytes(*id)));
                 b = b.saturating_add(1);
             }
@@ -225,8 +234,8 @@ impl HashTable {
 
     fn with(pool: Arc<BufferPool>, (file, meta): (FileId, PageId), shape: Shape, directory: Vec<PageId>) -> Result<HashTable> {
         let capacity = pool.capacity(file)?;
-        let per_page = capacity.checked_div(8).unwrap_or(0);
-        let max_buckets = capacity.saturating_sub(META_HEADER).checked_div(8).unwrap_or(0).saturating_mul(per_page);
+        let per_page = capacity.checked_div(WORD).unwrap_or(0);
+        let max_buckets = capacity.saturating_sub(META_HEADER).checked_div(WORD).unwrap_or(0).saturating_mul(per_page);
         let heads: Box<[OnceLock<Box<[AtomicU64]>>]> = (0..max_buckets.div_ceil(SEGMENT).max(1)).map(|_| OnceLock::new()).collect();
         let stripes = (0..STRIPES).map(|_| Stripe::default()).collect();
         let (shape, version, directory) = (AtomicU64::new(shape.packed()), AtomicU64::new(0), Mutex::new(directory));
