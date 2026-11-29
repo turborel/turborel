@@ -2,14 +2,14 @@
 //! made in two halves, each value's high 32 bits, signed, and low 32 bits,
 //! unsigned, summed apart in 64-bit lanes the compiler vectorizes, a
 //! chunk of values at a time small enough that neither lane overflows,
-//! then joined in 128 bits: no 128-bit add a value.
+//! then joined in 128 bits, so no value takes a 128-bit add.
 
 use crate::kernels::Given;
 use crate::storage::mask::index;
 
-/// \[DESIGN\] Values summed in 64-bit lanes before they are joined: below
-/// 2^31, so 2^31 lows of under 2^32 each, and highs of magnitude at most
-/// 2^31 each, fit in 64 bits.
+/// \[DESIGN\] Values summed in 64-bit lanes before they are joined. It is
+/// below 2^31, so 2^31 lows of under 2^32 each, and highs of magnitude at
+/// most 2^31 each, fit in 64 bits.
 const CHUNK: usize = 1 << 30;
 
 /// Bits in a half of a value.
@@ -47,8 +47,8 @@ pub fn sum_i64(values: &[i64], sel: Option<&[u32]>) -> i128 {
     }
 }
 
-/// The least and greatest of `values` of `given`, not null; none of no
-/// row.
+/// The least and greatest of `values` of `given`, not null, and none of
+/// no row.
 #[inline]
 pub fn min_max_i64(values: &[i64], (nulls, sel): Given<'_>) -> Option<(i64, i64)> {
     let held = |n: usize| !nulls.is_some_and(|m| m.get(n));

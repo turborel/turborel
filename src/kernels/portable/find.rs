@@ -19,8 +19,8 @@ const ONES: u64 = u64::from_le_bytes([1; 8]);
 /// Each byte of a word its high bit.
 const HIGHS: u64 = u64::from_le_bytes([0x80; 8]);
 
-/// `Kernels::find_bytes`: the first place of `haystack` that holds
-/// `needle`, if one does; 0 of an empty needle.
+/// As `Kernels::find_bytes`, the first place of `haystack` that holds
+/// `needle`, if one does, and 0 of an empty needle.
 pub fn find_bytes(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     let (Some(&first), Some(&last)) = (needle.first(), needle.last()) else { return Some(0) };
     let (first, last) = (ONES.wrapping_mul(u64::from(first)), ONES.wrapping_mul(u64::from(last)));
@@ -53,24 +53,25 @@ fn word(bytes: &[u8], at: usize) -> Option<u64> {
 }
 
 /// Each zero byte of `x` with its high bit set, and at times a byte above
-/// one; no other.
+/// one, but no other.
 fn zeros(x: u64) -> u64 {
     x.wrapping_sub(ONES) & !x & HIGHS
 }
 
-// Unit tests: the search against the standard library's (RULES.md
+// Unit tests of the search against the standard library's (RULES.md
 // R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D1118: a needle is found at the first
+    /// Verifies: [DESIGN] RULES.md D1118. A needle is found at the first
     /// place that holds it, as a search a place at a time finds it, or
-    /// found nowhere: of one byte and of many, at the start, across and
-    /// past a word's end, in the bytes past the last whole word, repeated
-    /// and overlapping itself, of bytes alike but for their first or last,
-    /// of characters of several bytes, of a zero byte and a byte above it
-    /// in a word, in bytes shorter than the needle, and of an empty needle.
+    /// found nowhere. It is tried of one byte and of many, at the start,
+    /// across and past a word's end, in the bytes past the last whole word,
+    /// repeated and overlapping itself, of bytes alike but for their first
+    /// or last, of characters of several bytes, of a zero byte and a byte
+    /// above it in a word, in bytes shorter than the needle, and of an
+    /// empty needle.
     #[test]
     fn a_needle_is_found_where_a_search_finds_it() {
         let needles = ["", "a", "ab", "aa", "aba", "special", "requests", "é", "€é", "\u{0}", "\u{1}a", "abcdefghij"];
@@ -104,7 +105,7 @@ mod tests {
         }
     }
 
-    /// Verifies: [DESIGN] RULES.md D1118: the test of a word for zero
+    /// Verifies: [DESIGN] RULES.md D1118. The test of a word for zero
     /// bytes marks each zero byte, never a byte below the first zero one.
     #[test]
     fn every_zero_byte_is_marked() {

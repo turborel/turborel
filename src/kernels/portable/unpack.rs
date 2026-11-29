@@ -1,6 +1,6 @@
-//! \[DESIGN\] The portable body of unpacking (RULES.md D352, D354): the
-//! column store's own block unpacker, a routine for each width that the
-//! compiler unrolls, so a set of kernels that unpacks on wider
+//! \[DESIGN\] The portable body of unpacking (RULES.md D352, D354). It is
+//! the column store's own block unpacker, a routine for each width that
+//! the compiler unrolls, so a set of kernels that unpacks on wider
 //! instructions is held to what the chunks themselves decode.
 
 /// As `Kernels::unpack`.

@@ -1,11 +1,11 @@
-//! \[DESIGN\] Selections (RULES.md D354): the rows of a vector a predicate
-//! is true of, written branch-free, as Sompolski, Zukowski and Boncz,
-//! "Vectorization vs. Compilation in Query Execution" (2011), §3, write
-//! them: each row's place written to the next slot, the count of slots
-//! moved on by the predicate's truth, so no branch is mispredicted at a
-//! middle selectivity. The operator is matched once a call, each loop
-//! made for its own by a generic over `Holds`. A null's bit, 64 rows a
-//! word, takes its row out.
+//! \[DESIGN\] Selections (RULES.md D354). A selection is the rows of a
+//! vector a predicate is true of. It is written branch-free, as Sompolski,
+//! Zukowski and Boncz, "Vectorization vs. Compilation in Query Execution"
+//! (2011), §3, write it. Each row's place is written to the next slot, and
+//! the count of slots is moved on by the predicate's truth, so no branch
+//! is mispredicted at a middle selectivity. The operator is matched once a
+//! call, and a generic over `Holds` makes each loop for its own. A null's
+//! bit, 64 rows a word, takes its row out.
 
 use crate::kernels::Given;
 use crate::storage::Mask;
@@ -62,8 +62,8 @@ impl Holds<i64> for Ge {
     }
 }
 
-// Approximate numbers as `partial_cmp` orders them (R-NUM-4): no NaN is
-// equal, unequal, less or greater than any number, -0.0 equals 0.0.
+// Approximate numbers as `partial_cmp` orders them (R-NUM-4). No NaN is
+// equal, unequal, less or greater than any number, and -0.0 equals 0.0.
 impl Holds<f64> for Eq {
     fn holds(v: f64, c: f64) -> bool {
         v.partial_cmp(&c).is_some_and(std::cmp::Ordering::is_eq)
@@ -128,7 +128,7 @@ fn selected<T: Copy, H: Holds<T>>(values: &[T], c: T, (nulls, sel): Given<'_>, o
         let truth = |r: u32| values.get(index(r)).is_some_and(|&v| H::holds(v, c)) && !nulls.is_some_and(|m| m.get(index(r)));
         return compacted(sel.iter().map(|&r| (r, truth(r))), sel.len(), out);
     }
-    // No nulls: each row judged alone, no bit read.
+    // With no nulls, each row is judged alone and no bit is read.
     let Some(nulls) = nulls else {
         return compacted((0_u32..).zip(values).map(|(r, &v)| (r, H::holds(v, c))), values.len(), out);
     };
@@ -138,7 +138,8 @@ fn selected<T: Copy, H: Holds<T>>(values: &[T], c: T, (nulls, sel): Given<'_>, o
         if n & (WORD_BITS - 1) == 0 {
             word = words.get(n >> WORD_SHIFT).copied().unwrap_or(0);
         }
-        // Not null: its bit clear. Both truths made, neither branched on.
+        // A row not null has its bit clear. Both truths are made, and
+        // neither is branched on.
         let held = (word >> (n & (WORD_BITS - 1))) & 1 == 0;
         (r, u8::from(H::holds(v, c)) & u8::from(held) == 1)
     });
@@ -148,9 +149,10 @@ fn selected<T: Copy, H: Holds<T>>(values: &[T], c: T, (nulls, sel): Given<'_>, o
 /// The shift from a row's place to its null word's.
 const WORD_SHIFT: u32 = 6;
 
-/// Appends to `out` the row of each of `rows` whose truth holds, branch-free:
-/// every row written to the next slot of room made for `count`, the slots
-/// kept moved on by its truth, the rest cut off after.
+/// Appends to `out` the row of each of `rows` whose truth holds,
+/// branch-free. Every row is written to the next slot of room made for
+/// `count`, the slots kept are moved on by its truth, and the rest are
+/// cut off after.
 fn compacted(rows: impl Iterator<Item = (u32, bool)>, count: usize, out: &mut Vec<u32>) {
     let start = out.len();
     out.resize(start.saturating_add(count), 0);

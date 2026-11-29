@@ -1,12 +1,13 @@
-//! \[DESIGN\] Decimals made approximate numbers (RULES.md D353, D570): each
-//! n of a chunk, of magnitude below 2^51, made an `f64` exactly by adding
-//! its bits to those of 2^52 + 2^51 and taking that number away, with no
-//! branch, then made its value by its chunk's scale, a loop the compiler
-//! vectorizes and wider instructions run four or eight a step.
+//! \[DESIGN\] Decimals made approximate numbers (RULES.md D353, D570). Each
+//! n of a chunk, of magnitude below 2^51, is made an `f64` exactly, with no
+//! branch, by adding its bits to those of 2^52 + 2^51 and taking that
+//! number away. Then it is made its value by its chunk's scale. The
+//! compiler vectorizes the loop, and wider instructions run four or eight
+//! a step.
 
 use crate::kernels::AlpScale;
 
-/// 2^52 + 2^51: of an integer n of magnitude below 2^51, this plus n is
+/// 2^52 + 2^51. Of an integer n of magnitude below 2^51, this plus n is
 /// held exactly, of one exponent, its ulp 1.
 const MAGIC: f64 = 6_755_399_441_055_744.0;
 /// The bits of `MAGIC`.
