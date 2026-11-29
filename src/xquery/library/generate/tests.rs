@@ -10,7 +10,8 @@ const DTD: &str = "<!DOCTYPE r [<!ATTLIST e id ID #IMPLIED ref IDREF #IMPLIED re
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR3] [XQueryFO §15.5.2]
 /// `fn:id`: the elements of the document with each IDREF token as their
-/// ID, in document order, once each; tokens no NCName ignored; a node not
+/// ID, in document order, once each, of an ID value two elements have the
+/// first alone; tokens no NCName ignored; a node not
 /// in a document err:FODC0001; no context item err:FONC0001; an empty
 /// second argument err:XPTY0004, of `fn:id` and `fn:idref` both.
 #[test]
@@ -19,6 +20,8 @@ fn ids() {
     assert_eq!(texts(&call("id", &[s(" b  a "), one(&doc)]).unwrap()), ["A", "B"]);
     assert_eq!(texts(&call("id", &[seq(&[s("c"), s("1x a")]), one(&doc)]).unwrap()), ["A", "C"]);
     assert!(call("id", &[s("z"), one(&doc)]).unwrap().items().is_empty());
+    let twice = document("<!DOCTYPE r [<!ATTLIST e id ID #IMPLIED>]><r><e id='d'>1</e><e id='d'>2</e></r>");
+    assert_eq!(texts(&call("id", &[s("d"), one(&twice)]).unwrap()), ["1"]);
     assert!(call("id", &[empty(), one(&doc)]).unwrap().items().is_empty());
     let at = focus().at(Item::Node(doc.clone()), 1, 1);
     assert_eq!(texts(&call_in(&at, "id", &[s("c")]).unwrap()), ["C"]);
