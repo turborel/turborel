@@ -8,7 +8,7 @@ use super::{Described, Pending, Within};
 use crate::ast::ReferentialAction;
 use crate::ast::{PeriodDefinition, PeriodName, TableConstraint, TableDefinition, TableElement};
 use crate::catalog::{ColumnDesc, ConstraintDesc, ConstraintKind, PeriodDesc, QualifiedName, TableDesc};
-use crate::db::rule;
+use crate::db::{api, rule};
 use crate::error::{At, Result};
 use crate::parser::period_constraint;
 use crate::value::DataType;
@@ -322,16 +322,22 @@ pub(in crate::db) fn unbounding(desc: &TableDesc, column: &str) -> Result<()> {
 
 /// [ISO/IEC 9075-2:2023 §11.26 SR10] Removes the constraint at `at` of
 /// `desc` and returns it, if it may be dropped. It may if it is no
-/// period's constraint \[SR10a\], and each period's columns are still
-/// known not nullable without it \[SR10b\].
+/// application-time period's constraint \[SR10a\], and each such
+/// period's columns are still known not nullable without it \[SR10b\].
+/// A system-time period's columns are known not nullable as they are
+/// generated, not by a constraint, so no drop changes them \[SR11b,
+/// SR11c\].
 ///
 /// # Errors
 ///
-/// SQLCODE -103 if not.
+/// SQLCODE -103 if not. SQLCODE -910 if there is no constraint at `at`.
 pub(in crate::db) fn removed_constraint(desc: &mut TableDesc, at: usize) -> Result<ConstraintDesc> {
+    if at >= desc.constraints.len() {
+        return Err(api(format!("[DESIGN] table {} has no constraint at {at}", desc.name)));
+    }
     let removed = desc.constraints.remove(at);
     let dropped = &removed.name;
-    for p in &desc.periods {
+    for p in desc.periods.iter().filter(|p| p.constraint.is_some()) {
         if p.constraint.as_ref() == Some(dropped) {
             return Err(rule(format!(
                 "[ISO/IEC 9075-2:2023 §11.26 SR10a] {dropped} is the constraint of period {} of {}, dropped with the period",
