@@ -7689,28 +7689,35 @@ function (14), a type (15), a storage engine (16), an index method
 (17), credentials (18), a sink of events (19), an optimizer rule (37,
 D275) and a language of full-text search (39, D328), each declared by its
 manifest and bridged onto the trait the in-process point already has
-(`plugin/bridge/`), with payloads of their own (`plugin/payload/`). The
-rule of them all is that a call crosses a pipe and costs a round trip,
-so the database asks a batch at a time and never asks inside a
+(`plugin/bridge/`), with payloads of their own (`plugin/payload/`).
+
+The rule of them all is that a call crosses a pipe and costs a round
+trip. So the database asks a batch at a time, and never asks inside a
 comparison, a page read or a commit's critical section. What must be
 answered there is answered by the database itself, from what one call
 gave it before (a codebook, a sort key, a type's byte-comparable key).
 A point whose every use is in such a place, or that the database needs
 before any extension can exist, is a host plug-in's kind instead,
-declared by the node and started before the database opens (D229). The protocol stays version 1. New kinds are new codes and new
-payloads, which a program of version 1 that serves none of them never
-receives. The plug-in SDK (`turborel_plugin`) serves every
-kind, one trait each, batching, errors, cancellation and limits handled
-for the author, with a harness that needs no database.
+declared by the node and started before the database opens (D229).
+
+The protocol stays version 1. New kinds are new codes and new payloads,
+which a program of version 1 that serves none of them never receives.
+The plug-in SDK (`turborel_plugin`, D245) serves every kind, one trait
+each, with batching, errors, cancellation and limits handled for the
+author, and a harness that needs no database.
 
 #### D221. Rankings and quantizers are asked a batch, and collations are sort keys asked a batch
 
 A ranking's WEIGHTS gives the weight of many (term, document) pairs in
 one call, and BOUNDS each term's bound, so a top-k search asks once per
-block of candidates (`bridge/ranking.rs`, D87). A quantizer's one call,
+block of candidates (`bridge/ranking.rs`, D87).
+
+A quantizer's one call,
 TRAIN, turns a sample into a product codebook the database keeps,
 encodes with, decodes and measures by itself, so a vector search makes
-no call (`bridge/quantizer.rs`, D95). A collation's KEYS gives the sort
+no call (`bridge/quantizer.rs`, D95).
+
+A collation's KEYS gives the sort
 keys of many strings at once (`bridge/collation.rs`). The database
 compares the keys as bytes (D60), so a sort, a grouping or an index key
 asks once per batch of values and no comparison crosses the pipe. Its
@@ -7723,24 +7730,32 @@ plug-in collation is refused there with SQLCODE -103
 #### D222. System tables page their rows, XQuery functions are atomic, and credentials and sinks are process-wide
 
 A system table's ROWS is asked as a statement reads it, with the
-statement's user and whether it is the owner, and answers a page of
-BATCH rows and whether more follow; at most 1,000,000 rows are taken,
-and the columns the manifest declares check each value
-(`bridge/system.rs`). An XQuery function is named by its expanded name,
-takes and returns atomic values of the types SQL maps to xs:string,
-xs:integer, xs:decimal, xs:double and xs:boolean, and is one call a
-call (`bridge/xquery.rs`). Credentials make each verifier in place of
-the host's `Credentials`, and at most one extension brings them. A sink
-of events is told each event the database emits, queued (at most 4096,
-the rest counted as dropped) and sent BATCH at a time by a thread of
-its own, so emitting never waits on a pipe (`bridge/process.rs`).
+statement's user and whether it is the owner (`bridge/system.rs`). It
+answers a page of BATCH rows and whether more follow. At most 1,000,000
+rows are taken (`system::MOST_ROWS`), and the columns the manifest
+declares check each value.
+
+An XQuery function is named by its expanded name, and takes and returns
+atomic values of the types SQL maps to xs:string, xs:integer,
+xs:decimal, xs:double and xs:boolean. Each of its calls is one call of
+the program (`bridge/xquery.rs`).
+
+Credentials make each verifier in place of the host's `Credentials`, and
+at most one extension brings them.
+
+A sink of events is told each event the database emits. The events are
+queued, at most 4096 (`process::QUEUE`) with the rest counted as
+dropped, and sent BATCH at a time by a thread of its own, so emitting
+never waits on a pipe (`bridge/process.rs`).
 
 #### D223. A plug-in type is its program's text and binary forms, with a key the database orders by
 
 A type is made of text by INPUT and of its binary form by RECEIVE, each
 a batch, and each value the program makes is three byte strings it
 keeps, a byte-comparable key, the binary form and the text form
-(`bridge/types.rs`). The database does everything else alone. It
+(`bridge/types.rs`).
+
+The database does everything else alone. It
 compares, groups and hashes by the key, indexes by it, casts to
 character by the text form and to binary by the binary form, and stores
 the three in a row. So a comparison, a sort or an index probe makes no
@@ -7749,7 +7764,9 @@ only compared for equality. A plug-in type cannot have arithmetic, a
 cast to or from any type but character and binary, a type modifier,
 fields a query reaches into, or a collation. Its values are those its
 program made, so a program that changes its text form for the same
-value changes no stored value. A snapshot writes its extensions first,
+value changes no stored value.
+
+A snapshot writes its extensions first,
 so the types they bring are known as its tables are read. A type is
 kept per database, keyed by the number its plug-in host is given, so
 two databases in one process with the same extension each make their
@@ -7763,16 +7780,18 @@ A table USING an extension's engine (`bridge/engine.rs`) declares
 The coordinator's table locks isolate its transactions, a writer
 exclusive to its end, so the program never sees two at once. A
 transaction's writes stay in the database, in an overlay of the rows it
-wrote whose journal its savepoints return to. The program sees nothing
-until commit, when `validate` reads the rows to change (GET) and
-applies the overlay (APPLY), BATCH rows a call, each call all or none.
-A refusal or a failed call puts back every row read and fails the
-commit. Reads merge the program's rows, a page of BATCH rows a SCAN or
-a GET a row read by id, with the transaction's overlay, and the ids a
-scan gives must ascend. The cost of a row is its share of a call. A
-commit costs one GET of before-images and one APPLY per BATCH rows
-written, a scan one SCAN per BATCH rows, and a point read
-one round trip, a GET of its id.
+wrote whose journal its savepoints return to.
+
+The program sees nothing until commit, when `validate` reads the rows to
+change (GET) and applies the overlay (APPLY), BATCH rows a call, each
+call all or none. A refusal or a failed call puts back every row read
+and fails the commit. Reads merge the program's rows with the
+transaction's overlay, a page of BATCH rows a SCAN or a row read by id a
+GET, and the ids a scan gives must ascend.
+
+The cost of a row is its share of a call. A commit costs one GET of
+before-images and one APPLY per BATCH rows written. A scan costs one
+SCAN per BATCH rows, and a point read one round trip, a GET of its id.
 
 #### D225. A plug-in engine recovers from the log, and a process stopped fails the transaction writing it
 
@@ -7780,11 +7799,15 @@ The program keeps the position it is durable through, given at a
 CHECKPOINT taken while no transaction writes the table, and OPEN gives
 it back. Recovery replays the log from there, each change one APPLY of
 a row, which must be idempotent. OPEN of a table the program lacks
-makes it anew from the log. A process of the extension that stopped
+makes it anew from the log.
+
+A process of the extension that stopped
 after a failure while a transaction wrote the table fails that
 transaction at commit as a serialization failure (SQLSTATE 40001), to
 run again, so a program restarted with none of the transaction's state
-never commits half of it. A rollback after `validate`, as another
+never commits half of it.
+
+A rollback after `validate`, as another
 participant refuses, applies the rows read before. If that fails too,
 the table is damaged (SQLSTATE 38T10), refuses every call, takes no
 checkpoint, and is recovered from the log when the database opens
@@ -7796,11 +7819,14 @@ An index USING an extension's method (`bridge/index.rs`) SUPPORTS
 EQUALITY, RANGE (comparisons, prefixes, ranges and order) or NEAREST,
 as its manifest declares. Inserts and deletes, the coordinator's undo
 included, are kept in order and given the program BATCH at a time
-(WRITE), before any read and at a checkpoint. A search pages its
-entries by a cursor the program gives (SEARCH), in key order, which the
-database checks, and filters each by the probe. ROWS gives a key's
-rows. NEAREST gives the nearest entries by the query's metric, an
-approximate search the executor reranks. The index is a list of
+(WRITE), before any read and at a checkpoint.
+
+A search pages its entries by a cursor the program gives (SEARCH), in
+key order, which the database checks, and filters each by the probe.
+ROWS gives a key's rows. NEAREST gives the nearest entries by the
+query's metric, an approximate search the executor reranks.
+
+The index is a list of
 candidates, never the truth. Each row is read again as the reader's
 transaction sees it and kept only if it still has the key, so entries
 of a transaction not committed or rolled back are never answers.
@@ -7812,8 +7838,8 @@ as the program says after a CHECKPOINT with no write since. An index
 not found, or not clean as a crash leaves it, is rebuilt from its table
 as the database opens (`IndexMethod::open` giving none). A WRITE that
 fails damages the index (SQLSTATE 38T10), whose every call fails until
-the database opens again and rebuilds it, and a process restarted
-keeps the index, as its writes not yet given are the database's.
+the database opens again and rebuilds it. A process restarted keeps the
+index, as its writes not yet given are the database's.
 
 #### D228. Stored data keeps its extension, and an extension's objects are used as built-in ones are
 
@@ -7823,7 +7849,9 @@ made from its collation, or an index uses its method or names its
 ranking or quantizer in its options (`db/extensions/dependents.rs`).
 CASCADE drops what calls an extension (D168), never what stores by it,
 as the rows are the program's or its values' meaning is. Those go
-first, by DROP TABLE or DROP INDEX. Objects of these kinds are used
+first, by DROP TABLE or DROP INDEX.
+
+Objects of these kinds are used
 with the privileges their built-in kinds need, and an extension's
 objects are shown by EXTENSION_OBJECTS with their kind's word. A
 system table is read by any user, with the statement's user told the
@@ -7833,25 +7861,35 @@ program.
 
 The points an extension cannot serve, because the database needs them
 before any extension exists or uses them inside a commit, a page read or
-a lock, are served by host plug-ins. A host plug-in is a program of
+a lock, are served by host plug-ins.
+
+A host plug-in is a program of
 protocol 1, as an extension's is, whose manifest declares host objects
 and nothing else (`HOST <kind> <name> [(<option> = <value>, ...)]`). An
 extension's manifest declares none, and CREATE EXTENSION refuses one
-that does. The node names its host plug-ins in PLUGINS.HOST, written
+that does.
+
+The node names its host plug-ins in PLUGINS.HOST, written
 `NAME=directory[@digest];...`, a setting the host gives and SQL may not
 set, read as the node starts. `Database::start_host_plugins` starts each
 before the database is opened from its files, and registers each object
 as the host would register its own, through the setter its point has
 (`db/hosted/register.rs`). The directory is the host's own choice, so
-PLUGINS.DIRECTORIES need not hold it. The kinds are ENCODING (20),
-HASH FUNCTION (21), CLOCK (22), LOG STORAGE (23), CATALOG STORAGE (24),
-SPILL (25), FILE SYSTEM (26), SERVED CONNECTIONS (27), LISTENER (28),
-PACKAGE CRYPTO (29), KEYRING (30) and BACKGROUND JOB (31), each argued
-in D246 to D254. REPLICA TRANSPORT (32), JOURNAL (33), STATE TRANSFER
-(34), CONSENSUS (35) and ARCHIVE (36) serve replication and the
-archive, and BUFFER EVICTION (38) the pool's choice of victims (D283).
-A host object is called off every critical section. What a
-commit or a page read needs now is a value the database keeps, which a
+PLUGINS.DIRECTORIES need not hold it.
+
+The kinds are these:
+
+- ENCODING (20), HASH FUNCTION (21), CLOCK (22), LOG STORAGE (23),
+  CATALOG STORAGE (24), SPILL (25), FILE SYSTEM (26), SERVED
+  CONNECTIONS (27), LISTENER (28), PACKAGE CRYPTO (29), KEYRING (30)
+  and BACKGROUND JOB (31), each argued in D246 to D254;
+- REPLICA TRANSPORT (32), JOURNAL (33), STATE TRANSFER (34), CONSENSUS
+  (35) and ARCHIVE (36), which serve replication and the archive (D270
+  to D274);
+- BUFFER EVICTION (38), the pool's choice of victims (D283).
+
+A host object is called off every critical section. What a commit or a
+page read needs at that moment is a value the database keeps, which a
 call filled before. The cost of crossing a process is the operator's to
 choose, and no point is refused for it. The points that remain no kind
 are argued in D255.
