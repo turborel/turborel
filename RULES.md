@@ -27308,10 +27308,13 @@ Multi-pattern Regex Matcher for Modern CPUs", NSDI 2019). It is decided
 of the pattern's tree, never of its text.
 
 Of a web log of a hundred million rows, the grouping of referring hosts
-by that pattern, with a mean length, a count and a least string, ran
-12.2% fewer instructions and 11.6% fewer cycles, its best time 3.06
-seconds before and 2.80 after. Its searches were about 510 instructions
-fewer each.
+by that pattern, with a mean length, a count and a least string, took
+1.73, 1.73, 1.73 and 1.71 seconds before and 1.58, 1.57, 1.57 and 1.57
+after, in rounds that alternate the two builds, and 7.6% fewer seconds
+of processor time. It ran 12.2% fewer instructions and 11.6% fewer
+cycles, its searches about 510 instructions fewer each. The statements
+of no such pattern ran as before, and every statement gave the rows it
+gave, in the same order.
 
 The unit tests read which of 22 patterns are matched as steps, a
 pattern for each condition broken, and hold the steps' match and every
