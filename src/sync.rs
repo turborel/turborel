@@ -109,14 +109,13 @@ mod tests {
     }
 }
 
-/// \[DESIGN\] Stripes of a `Gate` (RULES.md D795), derived. Stripes are
-/// given to threads in turn, so any run of this many threads made one
-/// after another takes as many stripes, none shared. That covers twice
-/// the 32 sessions of the benchmark runs, as each session's thread is made
-/// as it connects. The cost is on the exclusive side alone, one lock taken
-/// for each stripe by a checkpoint or an index build as it publishes,
-/// which is rare next to the commits taking one. A local sweep from 8 to
-/// 256 could not rank them above its noise (the commit's message).
+/// \[DESIGN\] Stripes of a `Gate` (RULES.md D795). Stripes are given to
+/// threads in turn, so any run of this many threads made one after another
+/// shares none. Each session's thread is made as it connects, so this many
+/// sessions commit without meeting on a stripe. The price is paid by the
+/// exclusive holder alone. A checkpoint or an index build takes one lock
+/// for each stripe as it publishes, and that is rare next to the commits
+/// that take one each.
 const GATE_STRIPES: usize = 64;
 
 /// The number the next thread to take a stripe of anything is given.
@@ -144,13 +143,13 @@ struct Stripe(RwLock<()>);
 
 /// \[DESIGN\] A lock taken shared by every operation that changes what a
 /// checkpoint writes, and exclusively by a checkpoint (`db/checkpoint.rs`)
-/// and an index build as it publishes (`db/indexes.rs`), so neither sees
-/// an operation half done. A shared holder takes one of
-/// several stripes, given to its thread in turn, each on a cache line of
-/// its own, so holders on different threads rarely meet; the exclusive holder takes them all, in order. A thread
-/// holding the gate takes it again without waiting, as a checkpoint
-/// waiting for it would otherwise wait for itself. It guards no data, so a
-/// panic while holding it poisons nothing that matters.
+/// and an index build as it publishes (`db/indexes.rs`). So neither sees an
+/// operation half done. A shared holder takes one of several stripes,
+/// given to its thread in turn, each on a cache line of its own. So holders
+/// on different threads rarely meet. The exclusive holder takes them all,
+/// in order. A thread holding the gate takes it again without waiting,
+/// because a checkpoint waiting for it would otherwise wait for itself. It
+/// guards no data, so a panic while holding it poisons nothing that matters.
 pub(crate) struct Gate {
     stripes: Box<[Stripe]>,
 }
