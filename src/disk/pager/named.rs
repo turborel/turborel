@@ -83,15 +83,20 @@ impl Named {
         self.pipeline_of(ids)?.decode(context, input)
     }
 
-    /// The pipeline `ids` name, resolved once.
+    /// The pipeline `ids` name, resolved once. Two threads may both resolve
+    /// it, and the first kept is the one both use.
     fn pipeline_of(&self, ids: &[EncodingId]) -> Result<Arc<Pipeline>> {
         if let Some((_, pipeline)) = lock_builtin(&self.seen).iter().find(|(seen, _)| seen == ids) {
             return Ok(Arc::clone(pipeline));
         }
         let registry = lock_builtin(&self.registry).clone();
-        let pipeline = Arc::new(Pipeline::resolve(ids, &registry, &self.path)?);
-        lock_builtin(&self.seen).push((ids.to_vec(), Arc::clone(&pipeline)));
-        Ok(pipeline)
+        let resolved = Arc::new(Pipeline::resolve(ids, &registry, &self.path)?);
+        let mut seen = lock_builtin(&self.seen);
+        if let Some((_, pipeline)) = seen.iter().find(|(known, _)| known == ids) {
+            return Ok(Arc::clone(pipeline));
+        }
+        seen.push((ids.to_vec(), Arc::clone(&resolved)));
+        Ok(resolved)
     }
 }
 
