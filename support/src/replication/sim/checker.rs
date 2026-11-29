@@ -50,14 +50,15 @@ impl Checker {
         for (offset, record) in log.iter().enumerate() {
             let index = usize::try_from(first).unwrap() + offset;
             match self.committed.get(index) {
-                Some(known) if known != record => {
-                    return Err(format!(
-                        "replica {} shows {record:?} committed at {}, where {known:?} was committed",
-                        replica.0,
-                        index + 1
-                    ));
+                Some(known) => {
+                    if known != record {
+                        return Err(format!(
+                            "replica {} shows {record:?} committed at {}, where {known:?} was committed",
+                            replica.0,
+                            index + 1
+                        ));
+                    }
                 }
-                Some(_) => {}
                 None => {
                     if index != self.committed.len() {
                         return Err(format!(

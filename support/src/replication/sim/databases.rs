@@ -144,13 +144,7 @@ impl Host for Files {
             system
         };
         let db = Database::new();
-        let opened = (|| {
-            db.set_setting("JOBS.POLICY", &Value::Char("MANUAL".into()))?;
-            db.set_setting("CHECKPOINT.AFTER_CHANGES", &number(i64::MAX))?;
-            db.set_log_storage(Box::new(GroupLogs::of(Arc::clone(driver))))?;
-            db.open_following(&fs, Path::new(DIR), &OpenOptions::default())
-        })();
-        let holds = opened.map_err(|e| format!("replica {}: its database did not open: {e}", index + 1))?;
+        let holds = open_following(&db, &fs, driver).map_err(|e| format!("replica {}: its database did not open: {e}", index + 1))?;
         if self.kept().plugged.0 {
             let (files, stopping) = (self.clone(), db.clone());
             driver.on_halt(Arc::new(move |why| {
@@ -481,11 +475,8 @@ impl Replicas {
         let fs: Arc<dyn FileSystem> = Arc::new(VolatileFileSystem::new());
         let db = Database::new();
         let made = (|| {
-            db.set_setting("JOBS.POLICY", &Value::Char("MANUAL".into()))?;
-            db.set_setting("CHECKPOINT.AFTER_CHANGES", &number(i64::MAX))?;
-            db.set_log_storage(Box::new(GroupLogs::of(Arc::clone(&driver))))?;
             // What the driver knows committed the database follows as it opens (RULES.md D1413).
-            let holds = db.open_following(&fs, Path::new(DIR), &OpenOptions::default())?;
+            let holds = open_following(&db, &fs, &driver)?;
             Standby::replay(&db, &mut records.into_iter().filter(|&(at, _)| at > holds).map(Ok))
         })();
         made.map_err(|e| format!("a database made from the committed log: {e}"))?;
@@ -560,6 +551,16 @@ impl Replicas {
         self.report.replication.plugin_kills = self.runner.plugin_kills();
         Ok(self.report)
     }
+}
+
+/// Opens `db` over `fs` to follow, its log `driver`'s, with jobs run by
+/// hand and no checkpoint by count of changes. It gives the position
+/// through which the database holds the log.
+fn open_following(db: &Database, fs: &Arc<dyn FileSystem>, driver: &Arc<Driver>) -> turborel::error::Result<Lsn> {
+    db.set_setting("JOBS.POLICY", &Value::Char("MANUAL".into()))?;
+    db.set_setting("CHECKPOINT.AFTER_CHANGES", &number(i64::MAX))?;
+    db.set_log_storage(Box::new(GroupLogs::of(Arc::clone(driver))))?;
+    db.open_following(fs, Path::new(DIR), &OpenOptions::default())
 }
 
 /// An action at random, by the weights of `ACTIONS`.

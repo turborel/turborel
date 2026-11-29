@@ -48,10 +48,12 @@ impl Epochs {
         let mut members: Vec<ReplicaId> = configuration.iter().map(|m| m.id).collect();
         members.sort_unstable();
         match self.known.get(&epoch) {
-            Some(known) if *known != members => {
-                Err(format!("replica {} entered epoch {epoch} of members {members:?}, entered before of {known:?}", id.0))
+            Some(known) => {
+                if *known != members {
+                    return Err(format!("replica {} entered epoch {epoch} of members {members:?}, entered before of {known:?}", id.0));
+                }
+                Ok(false)
             }
-            Some(_) => Ok(false),
             None => {
                 self.known.insert(epoch, members);
                 Ok(true)

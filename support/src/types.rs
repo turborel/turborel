@@ -141,7 +141,7 @@ impl SqlType for Ident {
     fn put_params(&self, _: &DataType, _: &mut Vec<u8>) {}
 
     fn params(&self, _: &mut Reader<'_>) -> Result<DataType> {
-        Ok(DataType::Extension(turborel::value::types::ExtensionType { kind: &IDENT_KIND, params: TypeParams::default() }))
+        Ok(ident_type())
     }
 
     fn record_width(&self, _: &DataType) -> Option<usize> {

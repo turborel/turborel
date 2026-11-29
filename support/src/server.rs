@@ -147,20 +147,19 @@ impl Raw {
 
     /// Says Hello as `user`, trusted, and takes Ready.
     pub fn hello(&mut self, user: &str) {
-        self.send(&Request::Hello {
-            version: turborel_protocol::VERSION,
-            user: user.into(),
-            mechanism: "trust".into(),
-            initial: vec![],
-            capabilities: vec![],
-            attributes: vec![],
-        });
+        self.send_hello(user);
         assert!(matches!(self.receive(), Some(Reply::Ready { .. })));
     }
 
     /// Says Hello as `user`, trusted, and takes the refusal, once the
     /// server has closed the connection after it.
     pub fn hello_refused(&mut self, user: &str) -> Failure {
+        self.send_hello(user);
+        self.refusal()
+    }
+
+    /// Sends Hello as `user`, trusted.
+    fn send_hello(&mut self, user: &str) {
         self.send(&Request::Hello {
             version: turborel_protocol::VERSION,
             user: user.into(),
@@ -169,6 +168,5 @@ impl Raw {
             capabilities: vec![],
             attributes: vec![],
         });
-        self.refusal()
     }
 }

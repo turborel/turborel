@@ -106,10 +106,15 @@ impl Serve for TransportServe {
             }
             TRANSPORT_SEND => {
                 let (to, frame) = (ReplicaId(r.u32()?), r.bytes()?);
+                // A send to no member (SQLCODE -910) is answered as not sent.
                 let sent = match self.link.send(to, frame) {
                     Ok(()) => 1,
-                    Err(e) if e.sqlcode() == -910_i32 => 0,
-                    Err(e) => return Err(e),
+                    Err(e) => {
+                        if e.sqlcode() != -910_i32 {
+                            return Err(e);
+                        }
+                        0
+                    }
                 };
                 out.put_u8(sent);
             }
