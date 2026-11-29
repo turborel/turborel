@@ -139,10 +139,16 @@ impl<'a> Node<'a> {
         if self.tag()? != ARRAY || i >= word_at(self.body(), 0)? {
             return Ok(None);
         }
-        let (at, first) = self.offset(i)?;
+        self.element_at(i, self.first()?).map(Some)
+    }
+
+    /// The `i`th element of an array whose first element begins at `first`
+    /// of its body, which its caller has read once for every element.
+    fn element_at(&self, i: usize, first: usize) -> Result<Node<'a>> {
+        let at = word_at(self.body(), CONTAINER_HEAD.saturating_add(i.saturating_mul(WORD)))?;
         let from = first.checked_add(at).ok_or_else(|| corrupt("an offset is past its document"))?;
         let bytes = self.body().get(from..).filter(|b| !b.is_empty()).ok_or_else(|| corrupt("an offset is past its document"))?;
-        Ok(Some(Node::at(bytes)))
+        Ok(Node::at(bytes))
     }
 
     /// The member its key directory has `i`th, from 0, of an object, as its
@@ -188,8 +194,11 @@ impl<'a> Node<'a> {
     ///
     /// SQLCODE -916 if its octets are damaged.
     pub fn elements(&self) -> Result<Option<Vec<Node<'a>>>> {
-        let Some(count) = self.len()?.filter(|_| self.tag().is_ok_and(|t| t == ARRAY)) else { return Ok(None) };
-        (0..count).map(|i| self.element(i)?.ok_or_else(|| corrupt("an element is missing"))).collect::<Result<Vec<_>>>().map(Some)
+        if self.tag()? != ARRAY {
+            return Ok(None);
+        }
+        let (count, first) = (word_at(self.body(), 0)?, self.first()?);
+        (0..count).map(|i| self.element_at(i, first)).collect::<Result<Vec<_>>>().map(Some)
     }
 
     /// Its members, each its key and value, in the order written, if it
@@ -332,11 +341,11 @@ impl<'a> Node<'a> {
         let count = word_at(self.body(), 0)?;
         let mut expected = 0_usize;
         for i in 0..count {
-            let (at, _) = self.offset(i)?;
+            let (at, first) = self.offset(i)?;
             if at != expected {
                 return Err(corrupt("an element's offset is not where it is"));
             }
-            let element = self.element(i)?.ok_or_else(|| corrupt("an element is missing"))?;
+            let element = self.element_at(i, first)?;
             expected = expected.saturating_add(element.check(depth.saturating_add(1))?);
         }
         if expected != word_at(self.body(), WORD)? {
