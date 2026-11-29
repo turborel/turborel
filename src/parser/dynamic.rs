@@ -29,7 +29,7 @@ const PTF_SET: [DescriptorItem; 4] =
 
 /// [ISO/IEC 9075:1992 §17.5 SR3; ISO/IEC 9075-2:2023 §20.5 SR3a, SR3b] The
 /// `<descriptor item name>`s a `<set descriptor statement>` shall not set.
-const NOT_SET: [DescriptorItem; 16] = [
+const NOT_SET: [DescriptorItem; 17] = [
     DescriptorItem::ReturnedLength,
     DescriptorItem::ReturnedCardinality,
     DescriptorItem::ReturnedOctetLength,
@@ -46,6 +46,7 @@ const NOT_SET: [DescriptorItem; 16] = [
     DescriptorItem::ParameterSpecificCatalog,
     DescriptorItem::ParameterSpecificSchema,
     DescriptorItem::ParameterSpecificName,
+    DescriptorItem::UserDefinedTypeCode,
 ];
 
 /// [ISO/IEC 9075-2:2023 §20.4] TOP_LEVEL_COUNT, a `<header item name>`.
