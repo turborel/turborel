@@ -229,20 +229,24 @@ impl Side {
     /// block's.
     pub(super) fn place(&mut self, at: &At, first: u64, content: Vec<u8>) -> Result<()> {
         let count = u64::try_from(content.len().checked_div(GRANULE).unwrap_or_default()).unwrap_or_default();
-        let numbers = first..first.saturating_add(count);
         let same = self.same_run(first, count);
         let payload = encode(&Op::Granule(first, content));
         let block = match (same, self.blocks.as_ref()) {
             (Some(spot), Some(blocks)) => blocks.overwrite(spot.block, &payload, spot.payload_len()).map(|()| spot.block)?,
             _ => self.append_encoded(at, &payload)?,
         };
-        let spot = Spot { block, first, count };
-        for number in numbers {
+        self.newest_in(Spot { block, first, count });
+        Ok(())
+    }
+
+    /// Makes `spot`'s block hold the newest content of each of its
+    /// granules.
+    fn newest_in(&mut self, spot: Spot) {
+        for number in spot.first..spot.first.saturating_add(spot.count) {
             self.held.remove(&number);
             self.stale.remove(&number);
             self.granules.insert(number, spot);
         }
-        Ok(())
     }
 
     /// Appends `content`, a run of whole granules from `first` that a
@@ -252,12 +256,7 @@ impl Side {
     pub(super) fn append_captured(&mut self, at: &At, first: u64, content: Vec<u8>) -> Result<()> {
         let count = u64::try_from(content.len().checked_div(GRANULE).unwrap_or_default()).unwrap_or_default();
         let block = self.append_encoded(at, &encode(&Op::Granule(first, content)))?;
-        let spot = Spot { block, first, count };
-        for number in first..first.saturating_add(count) {
-            self.held.remove(&number);
-            self.stale.remove(&number);
-            self.granules.insert(number, spot);
-        }
+        self.newest_in(Spot { block, first, count });
         Ok(())
     }
 
