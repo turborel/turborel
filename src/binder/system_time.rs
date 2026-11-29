@@ -70,7 +70,7 @@ pub(super) fn system_time_source(
         all: true,
         compared: None,
         left: Box::new(scan(name.clone())),
-        right: Box::new(histories(b, name, history).into_iter().map(scan).reduce(union_all).unwrap_or_else(|| scan(history_name(name)))),
+        right: Box::new(histories(b, name).into_iter().map(scan).fold(scan(history), union_all)),
     };
     let plan = LogicalPlan::Filter { cond, input: Box::new(rows) };
     Ok((TableDesc { constraints: Vec::new(), ..desc }, Source::Derived(plan)))
@@ -185,18 +185,12 @@ fn outer(e: &Expr) -> bool {
     found
 }
 
-/// \[EXTENSION\] The histories of `name`, where their historical rows are
-/// kept. They are its own, `history`, and of a partitioned table each of
-/// its partitions' (RULES.md D159).
-fn histories(b: &Bounds<'_>, name: &QualifiedName, history: QualifiedName) -> Vec<QualifiedName> {
-    let mut all = vec![history];
-    for d in b.cx.db.catalog.partitioning().descendants(name) {
-        let of = history_name(&d);
-        if b.cx.db.catalog.table(&of).is_some() {
-            all.push(of);
-        }
-    }
-    all
+/// \[EXTENSION\] The histories of the partitions of `name`, where their
+/// historical rows are kept beside those of its own history (RULES.md
+/// D159). A table not partitioned has none.
+fn histories(b: &Bounds<'_>, name: &QualifiedName) -> Vec<QualifiedName> {
+    let partitions = b.cx.db.catalog.partitioning().descendants(name);
+    partitions.iter().map(history_name).filter(|of| b.cx.db.catalog.table(of).is_some()).collect()
 }
 
 /// The rows of `left`, then of `right`.
