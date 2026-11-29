@@ -250,3 +250,17 @@ fn stored_form_checks_its_codes() {
     four.extend(four[6..].to_vec().repeat(3));
     assert_eq!(LrValue::decode(&four).unwrap_err().code, Code::Corrupt);
 }
+
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.14] text that
+/// begins with no key word of a value is invalid well-known text (2FF22),
+/// whose message names every key word a value begins with. Regression
+/// test: it named four of the eight and not the parenthesis.
+#[test]
+fn text_of_no_key_word_names_them_all() {
+    let all = units();
+    let e = from_text("NONSENSE", LrKind::LrMeasure, &Catalog::of_units(&all)).unwrap_err();
+    assert_eq!(e.sqlstate(), SqlState::SPATIAL_INVALID_WKT);
+    for word in ["POSEXP", "LINEARELEMENT", "LRM,", "DISEXP", "MEASURE", "LATERALOFFSET", "VERTICALOFFSET", "VECTOROFFSETS", "or ("] {
+        assert!(e.msg.contains(word), "{}", e.msg);
+    }
+}
