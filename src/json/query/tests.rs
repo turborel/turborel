@@ -1,7 +1,7 @@
-//! Tests of processing the `<JSON API common syntax>`: the context item,
-//! the PASSING clause's arguments, the path evaluated of them, which
-//! errors are exception conditions; and the helpers the tests of the
-//! operators share.
+//! Tests of processing the `<JSON API common syntax>`. They cover the
+//! context item, the PASSING clause's arguments, the path evaluated of
+//! them, and which errors are exception conditions. The helpers the tests
+//! of the operators share are here too.
 
 use super::*;
 use crate::error::Code;

@@ -1,6 +1,6 @@
 //! The `<JSON method>` of a `<JSON item method>` parsed [ISO/IEC
-//! 9075-2:2023 §9.46 F]: its name, and what its parentheses hold: the
-//! `<precision>` and `<scale>` of `decimal()`, the `<time precision>` or
+//! 9075-2:2023 §9.46 F]. That is its name and what its parentheses hold,
+//! which is the `<precision>` and `<scale>` of `decimal()`, the `<time precision>` or
 //! `<timestamp precision>` of `time()`, `time_tz()`, `timestamp()` and
 //! `timestamp_tz()`, and the `<JSON datetime template>` of `datetime()`
 //! \[SR10\].
@@ -8,10 +8,11 @@
 //! A precision or scale is an `<unsigned integer>` [§5.3], a numeric
 //! literal of its digits alone (`Numeral::Integer`), and is held to the
 //! Syntax Rules of the SQL type it is written for [§6.1 SR23, SR25, SR27,
-//! SR40], as `decimal(p, s)` casts to DECIMAL(p, s) \[GR11g ii 6 C XII\]:
-//! a precision of 0, or a scale above the precision, is SQLCODE -103; one
-//! past turborel's maximum, 18 digits of an exact number or 6 of a
-//! second's fraction, is SQLCODE -900 (RULES.md D18).
+//! SR40], as `decimal(p, s)` casts to DECIMAL(p, s) \[GR11g ii 6 C XII\].
+//! A precision of 0, or a scale above the precision, is SQLCODE -103. One
+//! past turborel's maximum, `MAX_EXACT_PRECISION` digits of an exact
+//! number or `MAX_TIME_PRECISION` of a second's fraction, is SQLCODE -900
+//! (RULES.md D18).
 
 use super::Parser;
 use crate::error::Result;
@@ -54,8 +55,8 @@ const PRECISIONED: [(&str, OfPrecision); 4] =
     [(TIME, Method::Time), (TIME_TZ, Method::TimeTz), (TIMESTAMP, Method::Timestamp), (TIMESTAMP_TZ, Method::TimestampTz)];
 
 impl Parser<'_> {
-    /// The `<JSON method>` named `name`, at character `at`, its `(` read:
-    /// what its parentheses hold, and its `)`.
+    /// The `<JSON method>` named `name`, at character `at`, its `(` read.
+    /// What its parentheses hold and its `)` are read too.
     pub(super) fn method(&mut self, name: &str, at: usize) -> Result<Method> {
         let method = if let Some((_, method)) = METHODS.iter().find(|(word, _)| *word == name) {
             method.clone()
@@ -86,7 +87,7 @@ impl Parser<'_> {
         Ok(Some((value, at)))
     }
 
-    /// The parentheses of `decimal` but their `)`: nothing, a
+    /// The parentheses of `decimal` but their `)`. They hold nothing, a
     /// `<precision>`, or a `<precision>`, `,` and a `<scale>`.
     fn decimal(&mut self) -> Result<Method> {
         let Some((precision, at)) = self.unsigned()? else { return Ok(Method::Decimal { precision: None, scale: None }) };
@@ -112,7 +113,7 @@ impl Parser<'_> {
     }
 
     /// The parentheses of the method `name`, of a time or a timestamp, but
-    /// their `)`: the precision, if written.
+    /// their `)`. They hold the precision, if written.
     fn fraction_precision(&mut self, name: &str) -> Result<Option<u32>> {
         let Some((precision, _)) = self.unsigned()? else { return Ok(None) };
         if precision > MAX_TIME_PRECISION {
@@ -123,8 +124,8 @@ impl Parser<'_> {
         Ok(Some(precision))
     }
 
-    /// The parentheses of `datetime` but their `)`: nothing, or a `<JSON
-    /// datetime template>`, a `<JSON path string literal>`, its value held
+    /// The parentheses of `datetime` but their `)`. They hold nothing, or a
+    /// `<JSON datetime template>`, a `<JSON path string literal>`, its value held
     /// to SR10 as it is read and the conversion of §9.51 made of it
     /// (`functions/formatted/implicit.rs`). An error of the template names
     /// where its literal begins.
@@ -141,8 +142,9 @@ impl Parser<'_> {
     }
 }
 
-/// The value of `item`, the number of an `<unsigned integer>`, as a `u32`:
-/// `u32::MAX` if it holds none, as of a DECFLOAT of more than 18 digits.
+/// The value of `item`, the number of an `<unsigned integer>`, as a `u32`.
+/// It is `u32::MAX` if it holds none, as of a DECFLOAT of more than
+/// `JSON_EXACT_DIGITS` digits.
 fn whole(item: &Item) -> u32 {
     let Some(Value::Exact(d)) = item.as_scalar().map(Scalar::value) else { return u32::MAX };
     u32::try_from(d.units).unwrap_or(u32::MAX)

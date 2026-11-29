@@ -1,7 +1,7 @@
 //! \[DESIGN\] An SQL/JSON item written as a document of the stored form
-//! (`json/binary.rs`): each node after its tag, an array's and an object's
-//! offsets reserved, then filled once their elements or members are
-//! written.
+//! (`json/binary.rs`). Each node is written after its tag. An array's and
+//! an object's offsets are reserved, then filled once their elements or
+//! members are written.
 
 use super::{
     APPROXIMATE, ARRAY, DATETIME, DECFLOAT, DECIMAL, FALSE, FORMAT_VERSION, INTEGER, MAX_DOCUMENT_OCTETS, NULL, OBJECT, STRING, TRUE, WIDE,
@@ -63,7 +63,7 @@ fn patch_word(out: &mut [u8], at: usize, n: usize) -> Result<()> {
     Ok(())
 }
 
-/// Appends the string `s`: its length, then its octets.
+/// Appends the string `s`, its length and then its octets.
 fn put_string(out: &mut Vec<u8>, s: &str) -> Result<()> {
     put_word(out, s.len())?;
     out.extend_from_slice(s.as_bytes());
@@ -106,7 +106,7 @@ fn write_scalar(value: &Value, out: &mut Vec<u8>) -> Result<()> {
     Ok(())
 }
 
-/// The node of the exact number `d`: the narrowest of the three forms
+/// The node of the exact number `d`, in the narrowest of the three forms
 /// that holds it.
 fn write_exact(d: Decimal, out: &mut Vec<u8>) {
     let narrow = i64::try_from(d.units).ok();
@@ -149,7 +149,8 @@ pub(super) fn moment_tag(moment: Moment) -> u8 {
 }
 
 /// Reserves an array's or an object's head and `count` offsets after the
-/// tag `tag`: where its count is written, and where its first offset is.
+/// tag `tag`. It gives where its count is written and where its first
+/// offset is.
 fn open_container(out: &mut Vec<u8>, tag: u8, count: usize) -> Result<(usize, usize)> {
     out.push(tag);
     let head = out.len();
@@ -180,9 +181,9 @@ fn write_array(elements: &[Item], out: &mut Vec<u8>, depth: usize) -> Result<()>
     close_container(out, head, body)
 }
 
-/// [§4.48.3] The node of an object of `members`: the members in the order
-/// given, then the directory of their offsets sorted by key, and of one
-/// key by that order, written into the offsets reserved.
+/// [§4.48.3] The node of an object of `members`. The members are written
+/// in the order given. Then the directory of their offsets, sorted by key
+/// and of one key by that order, is written into the offsets reserved.
 fn write_object(members: &[Member], out: &mut Vec<u8>, depth: usize) -> Result<()> {
     let (head, offsets) = open_container(out, OBJECT, members.len())?;
     let body = out.len();

@@ -1,7 +1,7 @@
-//! \[DESIGN\] A node of a stored document (`json/binary.rs`) read in place:
-//! its kind, its scalar, its elements and members, a member of a key by a
-//! binary search of the key directory, all without allocating; and the
-//! item a node is, made only when asked for.
+//! \[DESIGN\] A node of a stored document (`json/binary.rs`) read in place.
+//! Its kind, its scalar, an element, and a member of a key by a binary
+//! search of the key directory are read without allocating. Its lists of
+//! elements and members, and the item it is, are made only when asked for.
 
 use std::cmp::Ordering;
 
@@ -15,7 +15,7 @@ use crate::json::{Item, Member, Scalar};
 use crate::value::datetime::Moment;
 use crate::value::{Datetime, DecFloat, Decimal, MAX_DECFLOAT_PRECISION, Value};
 
-/// A node of a document: the octets from its tag to the document's end.
+/// A node of a document, the octets from its tag to the document's end.
 #[derive(Debug, Clone, Copy)]
 pub struct Node<'a> {
     bytes: &'a [u8],
@@ -145,7 +145,7 @@ impl<'a> Node<'a> {
         Ok(Some(Node::at(bytes)))
     }
 
-    /// The member its key directory has `i`th, from 0, of an object: its
+    /// The member its key directory has `i`th, from 0, of an object, as its
     /// key and its value.
     fn entry(&self, i: usize) -> Result<(&'a str, Node<'a>)> {
         let (at, first) = self.offset(i)?;
@@ -154,8 +154,8 @@ impl<'a> Node<'a> {
     }
 
     /// The value of its first member of the key `key`, as written, if it
-    /// is an object with one (UA075): found by a binary search of its key
-    /// directory.
+    /// is an object with one (UA075). It is found by a binary search of its
+    /// key directory.
     ///
     /// # Errors
     ///
@@ -165,7 +165,7 @@ impl<'a> Node<'a> {
             return Ok(None);
         }
         let (mut low, mut high) = (0_usize, word_at(self.body(), 0)?);
-        // The first entry whose key is not less than `key`: of one key, the
+        // The first entry whose key is not less than `key`. Of one key, the
         // directory keeps the order written.
         while low < high {
             let middle = low.saturating_add(high.saturating_sub(low) >> 1);
@@ -239,9 +239,9 @@ impl<'a> Node<'a> {
         Ok(body.saturating_add(1))
     }
 
-    /// The SQL value of the scalar it is: a character string, a number, a
-    /// truth value or a datetime; none if it is the SQL/JSON null, an array
-    /// or an object.
+    /// The SQL value of the scalar it is, a character string, a number, a
+    /// truth value or a datetime. It is none if the node is the SQL/JSON
+    /// null, an array or an object.
     ///
     /// # Errors
     ///
@@ -303,8 +303,8 @@ impl<'a> Node<'a> {
         }
     }
 
-    /// That it is whole within its document, `depth` arrays and objects in:
-    /// its length, checked.
+    /// That it is whole within its document, `depth` arrays and objects in.
+    /// It gives its length, checked.
     pub(super) fn check(&self, depth: usize) -> Result<usize> {
         within(depth)?;
         let length = self.length()?;
@@ -381,7 +381,7 @@ fn string_at(body: &[u8], at: usize) -> Result<(&str, usize)> {
     Ok((s, WORD.saturating_add(length)))
 }
 
-/// The member at `at` of an object's body: its key and its value.
+/// The member at `at` of an object's body, its key and its value.
 fn member_at(body: &[u8], at: usize) -> Result<(&str, Node<'_>)> {
     let (key, taken) = string_at(body, at)?;
     let value = body.get(at.saturating_add(taken)..).filter(|b| !b.is_empty()).ok_or_else(|| corrupt("a member has no value"))?;

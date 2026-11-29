@@ -1,4 +1,4 @@
-//! [ISO/IEC 9075-2:2023 §6.37] JSON_SERIALIZE, `<JSON serialize>`: the
+//! [ISO/IEC 9075-2:2023 §6.37] JSON_SERIALIZE, `<JSON serialize>`, the
 //! JSON text of a value of the JSON type, as a string (Feature T801).
 
 use super::serialize_as;

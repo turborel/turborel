@@ -1,5 +1,5 @@
 //! \[DESIGN\] The stored form of a value of the JSON type [ISO/IEC
-//! 9075-2:2023 §4.8]: an SQL/JSON item [§4.48.3] as a compact tree of
+//! 9075-2:2023 §4.8], an SQL/JSON item [§4.48.3] as a compact tree of
 //! octets, read in place.
 //!
 //! A value of the JSON type is held, logged and kept in a record as these
@@ -33,10 +33,11 @@
 //! octets of its elements or members, after its offsets, so a node is
 //! skipped without reading it. Each offset counts from the first element
 //! or member. An object keeps its members in the order written, those of
-//! one key all (UA057, US039, RULES.md D84), and its offsets are its key
-//! directory: sorted by key, octet by octet, which is Unicode code point
-//! order, and of one key by the order written, so the first member of a
-//! key is found by a binary search, as an accessor takes it (UA075).
+//! one key all (UA057, US039, RULES.md D84). Its offsets are its key
+//! directory. They are sorted by key, octet by octet, which is Unicode
+//! code point order, and of one key by the order written. So the first
+//! member of a key is found by a binary search, as an accessor takes it
+//! (UA075).
 //!
 //! The comparison key of a value, by which values of the JSON type are
 //! equal, grouped and ordered [§4.8.2, §8.2 GR10], is `binary/key.rs`'s.
@@ -59,9 +60,9 @@ use crate::error::{Code, Result, SqlError};
 /// needs no migration (RULES.md D89).
 pub const FORMAT_VERSION: u8 = 1;
 
-/// \[DESIGN\] The most octets a document holds: its offsets are four
-/// octets, and a value this long is far past what a row should carry.
-/// One longer is SQLCODE -900 (RULES.md D18).
+/// \[DESIGN\] The most octets a document holds, 256 MiB. Its offsets are
+/// four octets, and a value this long is far past what a row should
+/// carry. One longer is SQLCODE -900 (RULES.md D18).
 pub const MAX_DOCUMENT_OCTETS: usize = 1 << 28;
 
 // The tags of the nodes, as the module's documentation lists them.
@@ -162,7 +163,7 @@ fn within(depth: usize) -> Result<()> {
     Ok(())
 }
 
-// Unit tests: the format written, read, validated and walked (RULES.md
-// R-TEST-1).
+// Unit tests of the format written, read, validated and walked
+// (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

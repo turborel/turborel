@@ -1,4 +1,4 @@
-//! [ISO/IEC 9075-2:2023 §6.41] JSON_SCALAR, `<JSON scalar>`: the value of
+//! [ISO/IEC 9075-2:2023 §6.41] JSON_SCALAR, `<JSON scalar>`, the value of
 //! the JSON type that is an SQL/JSON scalar of an SQL value (Feature
 //! T801).
 
@@ -20,8 +20,8 @@ const SCALAR_TEXT: &str = "the operand of JSON_SCALAR";
 /// A call of `<JSON scalar>`, of one argument.
 pub struct JsonScalar;
 
-/// [§6.41 SR2] Whether JSON_SCALAR takes an operand of type `t`: a
-/// character string, a number, a truth value or a datetime.
+/// [§6.41 SR2] Whether JSON_SCALAR takes an operand of type `t`, which is
+/// a character string, a number, a truth value or a datetime.
 pub fn scalar_operand(t: &DataType) -> bool {
     t.is_character() || t.is_numeric() || t.is_datetime() || matches!(t, DataType::Boolean)
 }

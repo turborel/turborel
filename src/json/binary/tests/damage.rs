@@ -1,6 +1,6 @@
 //! Robustness of the stored form of a JSON value holding every kind of
-//! scalar: cut short or damaged, it is refused by whatever reads it, or
-//! read as some document, never a panic.
+//! scalar. Cut short or damaged, it is refused by whatever reads it, or
+//! read as some document. It never panics.
 
 use super::*;
 use crate::value::Datetime;

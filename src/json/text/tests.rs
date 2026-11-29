@@ -1,4 +1,4 @@
-//! Tests of parsing JSON text: what is one, and the item it is.
+//! Tests of parsing JSON text, what is one and the item it is.
 
 use super::*;
 use crate::json::tests::{nested, number, object, string, truth};
@@ -107,7 +107,7 @@ fn an_approximate_number_out_of_range_is_22003() {
 }
 
 /// Verifies: [DESIGN] [ISO/IEC 9075-2:2023 §5.3 SR29] an exact number of
-/// more significant digits than `MAX_EXACT_PRECISION` is a decimal
+/// more significant digits than `JSON_EXACT_DIGITS` is a decimal
 /// floating-point number, which holds it exactly; leading zeros and the
 /// fraction's trailing zeros are not counted, so a long number of few
 /// significant digits stays exact; past `MAX_DECFLOAT_PRECISION`
@@ -223,7 +223,7 @@ fn an_object_is_its_members() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.42 GR3a iii 2, GR3a iii 3
 /// A VIII 2] members of one key are all kept, in the order written (UA057),
-/// unless keys are to be unique: then SQLSTATE 22037, in a nested object
+/// unless keys are to be unique. Then they are SQLSTATE 22037, in a nested object
 /// too, keys compared after their escapes are replaced; one key in two
 /// objects is unique in each.
 #[test]

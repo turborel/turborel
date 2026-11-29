@@ -1,12 +1,12 @@
-//! JSON_TABLE [ISO/IEC 9075-2:2023 §7.11], `<JSON table>`: the rows a
-//! JSON text gives as a table, of its operands already evaluated.
+//! JSON_TABLE [ISO/IEC 9075-2:2023 §7.11], `<JSON table>`, the rows a
+//! JSON value or text gives as a table, of its operands already evaluated.
 //!
 //! The Syntax Rules define a `<JSON table>` by a transformation into
 //! `<JSON table primitive>`s, one for each `<JSON table columns clause>`,
 //! joined laterally as its plan says [SR1k]. A `JsonTable` is that
-//! transformation done, by the binder: each primitive a `Primitive`, its
-//! row pattern parsed and its columns each with every clause explicit
-//! [SR1k iii 6 C], and the plan a tree of `PlanNode`s. Its rows are made
+//! transformation done, by the binder. Each primitive is a `Primitive`,
+//! its row pattern parsed and its columns each with every clause explicit
+//! [SR1k iii 6 C]. The plan is a tree of `PlanNode`s. Its rows are made
 //! by a `Cursor` (`table/rows.rs`), one at a time, as they are read, so no
 //! table but the SQL/JSON sequence of a row pattern is held whole.
 //!
@@ -158,8 +158,8 @@ pub struct JsonTable {
 }
 
 impl JsonTable {
-    /// What EXPLAIN shows of it: its outermost row pattern and its plan,
-    /// each primitive by its path name, else by its row pattern.
+    /// What EXPLAIN shows of it, which is its outermost row pattern and its
+    /// plan, each primitive by its path name, else by its row pattern.
     pub fn render(&self) -> String {
         let text = self.primitives.first().map_or("", |p| p.text.as_str());
         format!("JSON_TABLE '{}' of {} columns PLAN ({})", text.replace('\'', "''"), self.width, self.render_node(self.top))
@@ -190,7 +190,7 @@ impl JsonTable {
     }
 }
 
-/// [§9.43 GR2a ii] Whether `item` has a JSON text: it neither is nor
+/// [§9.43 GR2a ii] Whether `item` has a JSON text, so neither is nor
 /// holds a datetime or an approximate number that is not finite. Items
 /// nest at most `MAX_NESTING` deep, which bounds the walk (RULES.md
 /// R-CF-6).

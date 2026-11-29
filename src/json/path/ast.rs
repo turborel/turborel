@@ -1,5 +1,5 @@
 //! The syntax tree of an SQL/JSON path expression [ISO/IEC 9075-2:2023
-//! §9.46 F]: the mode, the `<JSON path wff>`s and the `<JSON path
+//! §9.46 F]. It holds the mode, the `<JSON path wff>`s and the `<JSON path
 //! predicate>`s of filters, as parsed.
 //!
 //! A production that only names another (`<JSON path wff>` is a `<JSON
@@ -27,8 +27,8 @@ pub struct Path {
     /// The `<JSON path wff>`.
     pub expr: Expr,
     /// The SQL-session's time zone displacement, in minutes, as the path
-    /// was parsed: what `datetime()` without a template takes a string of
-    /// a datetime without time zone in, as one with a template does
+    /// was parsed. `datetime()` without a template takes a string of a
+    /// datetime without time zone in it, as one with a template does
     /// [§9.51 GR].
     pub zone: i16,
 }
@@ -81,8 +81,9 @@ pub enum Expr {
 #[derive(Debug, Clone)]
 pub enum Accessor {
     /// `<JSON member accessor>`: `.` and a `<JSON path key name>` or a
-    /// `<JSON path string literal>`, the key either way: the characters of
-    /// the key name, the value of the string literal [§9.46 GR11g ii 1 A].
+    /// `<JSON path string literal>`, the key either way. The key is the
+    /// characters of the key name, or the value of the string literal
+    /// [§9.46 GR11g ii 1 A].
     Member(String),
     /// `<JSON wildcard member accessor>`: `.*`.
     AnyMember,
@@ -164,10 +165,10 @@ pub enum Method {
     TimestampTz(Option<u32>),
 }
 
-/// The `<JSON datetime template>` of `datetime()` [§9.46 SR10]: the value
-/// of its string literal, and the conversion of a character string by it
-/// to a value of its implicit datetime data type [§9.51], made as the path
-/// is parsed. Two are equal if their values are, and one is shown as its
+/// The `<JSON datetime template>` of `datetime()` [§9.46 SR10]. It holds
+/// the value of its string literal, and the conversion of a character
+/// string by it to a value of its implicit datetime data type [§9.51],
+/// made as the path is parsed. Two are equal if their values are, and one is shown as its
 /// value.
 #[derive(Clone)]
 pub struct DatetimeTemplate {

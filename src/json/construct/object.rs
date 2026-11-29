@@ -1,6 +1,6 @@
-//! JSON_OBJECT [ISO/IEC 9075-2:2023 §6.34], `<JSON object constructor>`:
-//! a JSON object of name and value pairs; and the members of an object
-//! being made, which JSON_OBJECTAGG gathers too [§10.11 GR4].
+//! JSON_OBJECT [ISO/IEC 9075-2:2023 §6.34], `<JSON object constructor>`,
+//! a JSON object of name and value pairs. The members of an object being
+//! made are here too, since JSON_OBJECTAGG gathers them [§10.11 GR4].
 
 use std::collections::HashSet;
 
@@ -32,8 +32,8 @@ pub struct ObjectOptions<'a> {
     /// UNIQUE KEYS, `Keys::Any` [§6.34 SR6b, §10.11 SR4b]. WITH UNIQUE
     /// KEYS is Feature T830.
     pub keys: Keys,
-    /// The `<data type>` of the `<JSON output clause>`, FORMAT JSON, a
-    /// character string type, which is the declared type [§6.34 SR6d,
+    /// The `<data type>` of the `<JSON output clause>`, JSON or a
+    /// character string type FORMAT JSON, which is the declared type [§6.34 SR6d,
     /// §10.11 SR4d]; without one, `IMPLICIT_RETURNING` (ID098, ID134)
     /// [§6.34 SR2b, §10.11 SR1b].
     pub returning: &'a DataType,
@@ -127,20 +127,22 @@ impl Members {
 }
 
 /// [§6.34 GR2, GR5a] JSON_OBJECT of the `<JSON name and value>`s
-/// `members`, in order, and the clauses `options`: the JSON text of the
-/// object whose members are theirs \[GR2d ii\], with no members of none
-/// \[GR2d i\], those whose bound value is the SQL/JSON null left out if
-/// `options.on_null` is ABSENT ON NULL, serialized to `options.returning`
-/// [§9.43].
+/// `members`, in order, and the clauses `options`. It is the object whose
+/// members are theirs \[GR2d ii\], with no members of none \[GR2d i\],
+/// those whose bound value is the SQL/JSON null left out if
+/// `options.on_null` is ABSENT ON NULL. The object is serialized to
+/// `options.returning` [§9.43], or is the value itself of RETURNING JSON
+/// \[GR5b\].
 ///
 /// # Errors
 ///
-/// SQLCODE -103 if `options.returning` is no string type [§9.43 SR2a];
+/// SQLCODE -103 if `options.returning` is no string type or JSON [§9.43 SR2a];
 /// -900 if it is a binary string type (RULES.md D18); in the order the
 /// rules apply, of each member in turn: SQLSTATE 22004 if a name is the
 /// null value \[GR2d ii 1 D\], SQLCODE -103 if it is no character string;
-/// as `input_item` of its value (22032, 22037 of a FORMAT JSON one, 22037
-/// of an object in it of two members of one key under WITH UNIQUE KEYS);
+/// as `input_item` of its value (22032 of a FORMAT JSON one that is no
+/// JSON text, 22037 of an object in it of two members of one key under
+/// WITH UNIQUE KEYS);
 /// then 22030 if two names are one under WITH UNIQUE KEYS, the members
 /// left out too \[GR2d ii 2\]; 2203E if the members are more than
 /// `MAX_MEMBERS` \[GR2d ii 3\]; as `serialize_as`, 22001 if the text is

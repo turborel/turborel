@@ -1,5 +1,5 @@
-//! Tests of the item methods that cast, lax and strict: each kind of item
-//! each takes and refuses, and the exceptions of the casts.
+//! Tests of the item methods that cast, lax and strict. They cover each
+//! kind of item each takes and refuses, and the exceptions of the casts.
 
 use crate::json::Item;
 use crate::json::path::eval::tests::{error, gives, json, state, value};

@@ -1,13 +1,14 @@
-//! The predicates of filters evaluated [ISO/IEC 9075-2:2023 §9.46 GR12]:
+//! The predicates of filters evaluated [ISO/IEC 9075-2:2023 §9.46 GR12],
 //! each True, False or Unknown, by SQL's three-valued logic.
 //!
-//! An exception of a `<JSON path wff>` within a predicate is caught: the
-//! predicate it is of is Unknown [§4.48.5], strict mode's structural errors
-//! too. Comparisons, like_regex and starts with test each item, or pair of
-//! items, noting whether any is in error (ERR) and whether any succeeds
-//! (FOUND). Implementation-dependent (UA073): if both, in lax mode, the
-//! result is True; so a test stops at the first success in lax mode, and
-//! at the first error in strict mode, where an error makes it Unknown.
+//! An exception of a `<JSON path wff>` within a predicate is caught. The
+//! predicate it is of is Unknown [§4.48.5], of strict mode's structural
+//! errors too. Comparisons, like_regex and starts with test each item, or
+//! pair of items, noting whether any is in error (ERR) and whether any
+//! succeeds (FOUND). It is implementation-dependent (UA073) what both
+//! make. In lax mode the result is then True, so a test stops at the
+//! first success. In strict mode an error makes it Unknown, so a test
+//! stops at the first error.
 
 use std::borrow::Cow;
 use std::cmp::Ordering;
@@ -137,14 +138,14 @@ impl Evaluator<'_> {
     /// `initial` gives.
     fn starts_with(&self, whole: &Expr, initial: &Expr) -> Truth {
         let (Ok(a), Ok(b)) = (self.wff(whole), self.wff(initial)) else { return Truth::Unknown };
-        // [GR12e ii 2] "If B is not a character string": B, a sequence, is
+        // [GR12e ii 2] "If B is not a character string". B, a sequence, is
         // to be of one item, a character string.
         let Some(prefix) = singleton_string(&b) else { return Truth::Unknown };
         let mut outcome = Outcome::default();
         for each in &self.lax_unwrap(a) {
             match string(each) {
-                // Of characters: a prefix of UTF-8 is a prefix of its code
-                // points.
+                // Of characters, since a prefix of UTF-8 is a prefix of its
+                // code points.
                 Some(s) => outcome.found |= s.starts_with(prefix),
                 None => outcome.err = true,
             }
@@ -164,22 +165,22 @@ fn singleton_string<'s>(seq: &'s [Cow<'_, Item>]) -> Option<&'s str> {
 
 /// [§9.46 GR12c iii 2 D] Whether `x` and `y` compare as `op` says; none
 /// if they are not equality-comparable, for `==` and `!=`, or not
-/// order-comparable, for the others [§4.48.3]: comparable if either is
-/// the SQL/JSON null, or both are scalars SQL compares.
+/// order-comparable, for the others [§4.48.3]. They are comparable if
+/// either is the SQL/JSON null, or both are scalars SQL compares.
 fn pair(x: &Item, y: &Item, op: Comparison) -> Option<bool> {
     match (x, y) {
         // [D III 1, D VII 1, D VIII 1] Both the SQL/JSON null.
         (Item::Null, Item::Null) => Some(matches!(op, Comparison::Equal | Comparison::LessOrEqual | Comparison::GreaterOrEqual)),
-        // [D IV 1, D IV 2] One the SQL/JSON null: unequal, and no other.
+        // [D IV 1, D IV 2] One the SQL/JSON null is unequal, and no other.
         (Item::Null, _) | (_, Item::Null) => Some(op == Comparison::NotEqual),
         (Item::Scalar(a), Item::Scalar(b)) => order(a.value(), b.value()).map(|ordering| holds(op, ordering)),
         (Item::Array(_), _) | (Item::Object(_), _) | (_, Item::Array(_)) | (_, Item::Object(_)) => None,
     }
 }
 
-/// [§9.46 GR12c iii 2 D] The order of two scalars, if comparable: of
-/// character strings, "the Unicode codepoint collation", which Rust's
-/// order of strings is; of others, SQL's.
+/// [§9.46 GR12c iii 2 D] The order of two scalars, if comparable. Of
+/// character strings it is "the Unicode codepoint collation", which
+/// Rust's order of strings is. Of others it is SQL's.
 fn order(a: &Value, b: &Value) -> Option<Ordering> {
     if let (Value::Char(x), Value::Char(y)) = (a, b) {
         return Some(x.as_str().cmp(y.as_str()));

@@ -1,5 +1,5 @@
-//! The tokens of an SQL/JSON path expression [ISO/IEC 9075-2:2023 §9.45]:
-//! by the lexical rules of ECMAScript 5.1 [§9.45 SR2], with the goal
+//! The tokens of an SQL/JSON path expression [ISO/IEC 9075-2:2023 §9.45].
+//! They are read by the lexical rules of ECMAScript 5.1 [§9.45 SR2], with the goal
 //! symbol InputElementDiv alone \[SR2b\], no comments \[SR2c\], no reserved
 //! words \[SR2d\], `@` a punctuator \[SR2e\], no regular expression literals
 //! \[SR2f\] and no semicolons inserted \[SR2g\].
@@ -57,9 +57,9 @@ const HEX_PREFIX_LENGTH: usize = 2;
 /// The radix of decimal digits.
 const DECIMAL: u32 = 10;
 /// \[DESIGN\] The most decimal digits a HexIntegerLiteral's value is
-/// written in as it is read: of more, it is past the range of every
+/// written in as it is read. A value of more is past the range of every
 /// decimal floating-point number, whose exponent is at most 6144 and
-/// coefficient of 34 digits, so its reading stops, and with it the work of
+/// coefficient of 34 digits. So its reading stops, and with it the work of
 /// a text of many digits.
 const MAX_HEX_VALUE_DIGITS: usize = 6144 + 34;
 
@@ -103,8 +103,8 @@ pub(super) enum Symbol {
     /// `-`.
     Minus,
     /// `<not equals operator>`, `<>`, or `<alternative not equals
-    /// operator>`, `!=`: one token, since the Format takes either for the
-    /// other.
+    /// operator>`, `!=`. It is one token, since the Format takes either for
+    /// the other.
     NotEquals,
     /// `%`.
     Percent,
@@ -169,8 +169,8 @@ pub(super) enum Token {
 /// How a numeric literal is written [ECMAScript 5.1 §7.8.3].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Numeral {
-    /// A DecimalIntegerLiteral alone, its digits all that is written: what
-    /// an `<unsigned integer>` may be too, as the precision of a `<JSON
+    /// A DecimalIntegerLiteral alone, its digits all that is written. It is
+    /// what an `<unsigned integer>` may be too, as the precision of a `<JSON
     /// method>` is [§9.46 F].
     Integer,
     /// Any other: a DecimalLiteral of a period or an ExponentPart, or a
@@ -178,7 +178,7 @@ pub(super) enum Numeral {
     Other,
 }
 
-/// A token and where it begins: its first character, counted from 0.
+/// A token and where it begins, at its first character, counted from 0.
 #[derive(Debug, Clone)]
 pub(super) struct Lexeme {
     /// The token.
@@ -225,9 +225,10 @@ pub(super) fn lex(text: &str) -> Result<Vec<Lexeme>> {
     }
 }
 
-/// A numeric literal's number, `parsed` as JSON text's: the value of the
-/// `<signed numeric literal>` it is [ISO/IEC 9075-2:2023 §9.45 GR1a], so one
-/// no number holds breaks a Syntax Rule as that does [§5.3 SR29, SR30] (D970).
+/// A numeric literal's number, `parsed` as JSON text's. It is the value of
+/// the `<signed numeric literal>` it is [ISO/IEC 9075-2:2023 §9.45 GR1a],
+/// so one no number holds breaks a Syntax Rule as that does [§5.3 SR29,
+/// SR30] (RULES.md D970).
 fn held(parsed: Result<Item>) -> Result<Item> {
     parsed.map_err(|e| unheld(&e.msg))
 }
@@ -252,8 +253,8 @@ fn ascii_class(c: char) -> Class {
     }
 }
 
-/// The class of `c`: of ASCII by `ascii_class`, of the characters named
-/// above by their names, of any other by its General Category.
+/// The class of `c`. Of ASCII it is by `ascii_class`, of the characters
+/// named above by their names, and of any other by its General Category.
 ///
 /// # Errors
 ///
@@ -415,9 +416,9 @@ impl Lexer {
     }
 
     /// [ECMAScript 5.1 §7.8.3] A NumericLiteral, the first character of
-    /// which is next: its value [§9.45 GR1a] as the `<signed numeric
-    /// literal>` of its characters, exact without an ExponentPart and
-    /// approximate with one; of a HexIntegerLiteral, its MV, exact.
+    /// which is next. Its value [§9.45 GR1a] is that of the `<signed
+    /// numeric literal>` of its characters, exact without an ExponentPart
+    /// and approximate with one. A HexIntegerLiteral's is its MV, exact.
     fn number(&mut self) -> Result<Token> {
         let start = self.at;
         if self.is_hex() {
@@ -438,7 +439,7 @@ impl Lexer {
     }
 
     /// `token`, the numeric literal just read, if what follows may follow
-    /// it: "The source character immediately following a NumericLiteral
+    /// it. "The source character immediately following a NumericLiteral
     /// must not be an IdentifierStart or DecimalDigit."
     fn followed(&mut self, token: Token) -> Result<Token> {
         let after = self.at;
@@ -450,17 +451,18 @@ impl Lexer {
         Ok(token)
     }
 
-    /// Whether a HexIntegerLiteral is next: `0x` or `0X`, and a hexadecimal
-    /// digit.
+    /// Whether a HexIntegerLiteral is next, which is `0x` or `0X` and a
+    /// hexadecimal digit.
     fn is_hex(&self) -> bool {
         self.peek() == Some('0') && matches!(self.peek_at(1), Some('x' | 'X')) && self.peek_at(2).is_some_and(|c| c.is_ascii_hexdigit())
     }
 
-    /// [ECMAScript 5.1 §7.8.3] The HexIntegerLiteral next, taken: `0x` or
-    /// `0X` and its HexDigits. Its MV, "(the MV of HexIntegerLiteral times
-    /// 16) plus the MV of HexDigit" digit by digit, is an exact number, as
-    /// the `exact` of its decimal digits is: of more than 18 digits a
-    /// DECFLOAT, of at most 34 significant digits.
+    /// [ECMAScript 5.1 §7.8.3] The HexIntegerLiteral next, taken, which is
+    /// `0x` or `0X` and its HexDigits. Its MV, "(the MV of HexIntegerLiteral
+    /// times 16) plus the MV of HexDigit" digit by digit, is an exact
+    /// number, as the `exact` of its decimal digits is. Of more than
+    /// `JSON_EXACT_DIGITS` digits it is a DECFLOAT, of at most 34
+    /// significant digits.
     ///
     /// # Errors
     ///
@@ -480,7 +482,7 @@ impl Lexer {
         held(exact(false, &digits, ""))
     }
 
-    /// DecimalDigits: the decimal digits next, taken, none perhaps.
+    /// DecimalDigits, the decimal digits next, taken, none perhaps.
     fn digits(&mut self) -> String {
         let mut digits = String::new();
         while let Some(c) = self.peek().filter(char::is_ascii_digit) {
@@ -490,7 +492,7 @@ impl Lexer {
         digits
     }
 
-    /// ExponentPart, its ExponentIndicator next: past it.
+    /// Past the ExponentPart, its ExponentIndicator next.
     fn exponent(&mut self) -> Result<()> {
         let at = self.at;
         self.bump();
@@ -504,7 +506,7 @@ impl Lexer {
     }
 
     /// [ECMAScript 5.1 §7.8.4] A StringLiteral, its quotation mark `quote`
-    /// next: its characters, each escape replaced [§9.45 GR1b].
+    /// next. It gives its characters, each escape replaced [§9.45 GR1b].
     fn string(&mut self, quote: char) -> Result<String> {
         let start = self.at;
         self.bump();
@@ -529,7 +531,7 @@ impl Lexer {
 
     /// [ECMAScript 5.1 §7.8.4] Past the EscapeSequence or LineContinuation
     /// whose `\` is read, in the string literal that begins at character
-    /// `start`: what it stands for pushed to `string`.
+    /// `start`. What it stands for is pushed to `string`.
     fn escape(&mut self, start: usize, string: &mut String) -> Result<()> {
         let at = self.at;
         let Some(c) = self.peek() else { return Err(lexical(start, "a string literal is not closed")) };
@@ -557,8 +559,8 @@ impl Lexer {
         Ok(())
     }
 
-    /// The <NUL> of the escape `\0`, at character `at`: one no decimal
-    /// digit follows.
+    /// The <NUL> of the escape `\0`, at character `at`, if no decimal digit
+    /// follows it.
     fn nul(&self, at: usize) -> Result<char> {
         if self.peek().is_some_and(|c| c.is_ascii_digit()) {
             return Err(lexical(at, "an escape of a digit is an octal escape, which ECMAScript 5.1 does not have"));
@@ -575,7 +577,7 @@ impl Lexer {
     }
 
     /// The character a UnicodeEscapeSequence at character `at`, whose `u`
-    /// is read, stands for: of its code unit, or of it and the next
+    /// is read, stands for. It is of its code unit, or of it and the next
     /// escape's, a UTF-16 surrogate pair. \[DESIGN\] A surrogate not of a
     /// pair is no Unicode character, so none of an SQL character string
     /// [§9.45 GR1b], and is refused.
