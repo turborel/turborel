@@ -22301,9 +22301,11 @@ of its own, and a sort of the rows would look the cheaper.
 
 So the comparison takes the rows the built input is estimated to give
 (`Plan::est`, `physical/streamed.rs`), and the logical count only of a
-plan that carries none. The rule of the choice and its weights are
-D550's. The grouping's own estimate of its groups is D1278's. Why the
-two counts part is the estimator's matter, and is not settled here.
+plan that carries none. The rule of the choice is D550's. D1278 prices
+each form as it would run, and weighs the groups of the rows built, as
+the estimator's formula counts them of that many rows and never more
+than it counts of the logical input. Why the two counts part is the
+estimator's matter, and is not settled here.
 
 #### D1212. A table opened has its zones summed up only once one is asked for
 
