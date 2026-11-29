@@ -303,15 +303,22 @@ impl Chunks {
     }
 
     /// Its texts one after another in one buffer, and where each ends
-    /// there, as a column holds them. Texts that lie so in one chunk are
-    /// that chunk as it is. Any others are copied once, into a buffer
+    /// there, as a column holds them. Texts that lie so in one chunk held
+    /// alone are that chunk as it is. Any others are copied once, into a buffer
     /// made with their whole length.
     pub(super) fn joined(mut self) -> (String, Vec<usize>) {
         let follow = |end: u32, span: &Span| (span.from == end).then_some(span.to);
         if self.buffers.len() == 1 && self.spans.iter().try_fold(0_u32, follow).is_some() {
-            let mut text =
-                self.buffers.pop().map(|chunk| Arc::try_unwrap(chunk).unwrap_or_else(|shared| (*shared).clone())).unwrap_or_default();
-            text.truncate(self.spans.last().map_or(0, |span| index(span.to)));
+            let end = self.spans.last().map_or(0, |span| index(span.to));
+            // A chunk shared with another lane is copied, its texts alone.
+            let text = match self.buffers.pop().map(Arc::try_unwrap) {
+                Some(Ok(mut text)) => {
+                    text.truncate(end);
+                    text
+                }
+                Some(Err(shared)) => shared.get(..end).unwrap_or("").to_owned(),
+                None => String::new(),
+            };
             return (text, self.spans.iter().map(|span| index(span.to)).collect());
         }
         let whole = self.spans.iter().map(|span| index(span.to.saturating_sub(span.from))).fold(0, usize::saturating_add);

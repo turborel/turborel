@@ -108,6 +108,7 @@ impl GroupTable {
             merging: (Vec::new(), Vec::new()),
             apart: false,
             placed: None,
+            shares: false,
         })
     }
 

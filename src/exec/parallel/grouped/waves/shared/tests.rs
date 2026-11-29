@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, PoisonError};
 
 use super::super::PARTS;
-use super::super::wide::Merging;
+use super::super::wide::{Kept, Merging};
 use super::{Shared, Sharing};
 use crate::exec::table::{GroupTable, Key, Made, Seed, hash_values, narrow};
 use crate::functions::Registry;
@@ -46,40 +46,44 @@ fn wave(own: usize, seed: &Seed) -> Vec<Arc<Made>> {
     (0..6).map(morsel_of).collect()
 }
 
-/// The wave merged into fresh partitions as `sharing` says, every
-/// partition's table settled: the tables, and the shared state.
-fn merged(wave: &[Arc<Made>], sharing: Sharing, seed: &Seed) -> (Vec<GroupTable>, Shared) {
+/// The wave merged into fresh partitions as `sharing` says, each
+/// partition's groups frozen and settled: those groups, and the shared
+/// state.
+fn merged(wave: &[Arc<Made>], sharing: Sharing, seed: &Seed) -> (Vec<Made>, Shared) {
     let shared = Shared::of(wave, sharing);
     for p in 0..PARTS {
         let mut table = GroupTable::new(1, &count(), seed, usize::MAX);
-        if sharing != Sharing::Off {
+        if sharing.shares() {
             table.share_texts();
         }
         for made in wave {
             table.absorb(made, p).unwrap();
         }
-        let merging = Merging::Table(Box::new(table));
-        shared.count(&merging);
-        *shared.merged[p].lock().unwrap_or_else(PoisonError::into_inner) = Some(merging);
+        let kept = Merging::Table(Box::new(table)).frozen().unwrap();
+        shared.count(&kept);
+        *shared.merged[p].lock().unwrap_or_else(PoisonError::into_inner) = Some(kept);
     }
-    let tables = (0..PARTS).map(|p| shared.taken(p).unwrap().into_table().unwrap()).collect();
-    (tables, shared)
+    let made = |p: usize| match shared.taken(p).unwrap() {
+        Kept::Table(made) => made,
+        Kept::Wide(_) => panic!("partition {p} went wide"),
+    };
+    ((0..PARTS).map(made).collect(), shared)
 }
 
-/// The groups of `tables`, with their first rows, sorted.
-fn groups(tables: &[GroupTable]) -> Vec<String> {
-    let mut rows: Vec<String> =
-        tables.iter().flat_map(|table| table.finished().unwrap()).map(|(first, row)| format!("{first} {row:?}")).collect();
+/// The groups of `mades`, with their first rows, sorted.
+fn groups(mades: Vec<Made>, seed: &Seed) -> Vec<String> {
+    let finished = |made: Made| GroupTable::thawed(made, &count(), seed).unwrap().finished().unwrap();
+    let mut rows: Vec<String> = mades.into_iter().flat_map(finished).map(|(first, row)| format!("{first} {row:?}")).collect();
     rows.sort();
     rows
 }
 
-/// Each chunk of `wave`'s Mades that `tables` hold texts in: its room,
+/// Each chunk of the wave's Mades that `mades` hold texts in: its room,
 /// and the octets of the texts they hold there.
-fn held(tables: &[GroupTable], shared: &Shared) -> BTreeMap<usize, (usize, usize)> {
+fn held(mades: &[Made], shared: &Shared) -> BTreeMap<usize, (usize, usize)> {
     let mut held = BTreeMap::new();
-    for table in tables {
-        table.chunk_octets(&mut |at, room, octets| {
+    for made in mades {
+        made.chunk_octets(&mut |at, room, octets| {
             if shared.chunks.binary_search(&at).is_ok() && octets > 0 {
                 let (_, sum) = held.entry(at).or_insert((room, 0_usize));
                 *sum = sum.saturating_add(octets);
@@ -104,12 +108,10 @@ fn shared_texts_give_the_groups_and_keep_no_chunk_past_twice_its_texts() {
     for own in [40, 2000] {
         let wave = wave(own, &seed);
         let (copied, _) = merged(&wave, Sharing::Off, &seed);
-        let expected = groups(&copied);
+        let expected = groups(copied, &seed);
         assert_eq!(expected.len(), 600_usize.saturating_add(own.saturating_mul(6)));
         let (every, all) = merged(&wave, Sharing::Every, &seed);
         let (bound, some) = merged(&wave, Sharing::Bound, &seed);
-        assert_eq!(groups(&every), expected, "every chunk kept, {own} texts a morsel's own");
-        assert_eq!(groups(&bound), expected, "the chunks bound, {own} texts a morsel's own");
         let kept = held(&bound, &some);
         assert!(!kept.is_empty(), "the first morsel's chunks are kept");
         for (room, octets) in kept.values() {
@@ -117,6 +119,8 @@ fn shared_texts_give_the_groups_and_keep_no_chunk_past_twice_its_texts() {
         }
         let past = held(&every, &all).values().filter(|(room, octets)| octets.saturating_mul(2) < *room).count();
         assert!(past > 0 || own > 600, "kept every one, the later morsels' chunks pass the bound");
+        assert_eq!(groups(every, &seed), expected, "every chunk kept, {own} texts a morsel's own");
+        assert_eq!(groups(bound, &seed), expected, "the chunks bound, {own} texts a morsel's own");
     }
 }
 
@@ -129,12 +133,9 @@ fn shared_texts_give_the_groups_and_keep_no_chunk_past_twice_its_texts() {
 fn partitions_holding_shared_chunks_are_spilled_read_back_and_merged_again() {
     let seed = Seed::fixed(0x5EED);
     let (first, second) = (wave(300, &seed), wave(50, &seed));
-    let (tables, _) = merged(&first, Sharing::Every, &seed);
-    let expected = groups(&tables);
-    let mut back = Vec::new();
-    let mut again = Vec::new();
-    for table in tables {
-        let frozen = table.frozen().unwrap();
+    let (mades, _) = merged(&first, Sharing::Every, &seed);
+    let (mut back, mut again, mut copied) = (Vec::new(), Vec::new(), Vec::new());
+    for (p, frozen) in mades.into_iter().enumerate() {
         let mut read = GroupTable::new(1, &count(), &seed, usize::MAX);
         let places: Vec<u32> = (0..frozen.len()).map(narrow).collect();
         for piece in places.chunks(37) {
@@ -142,25 +143,25 @@ fn partitions_holding_shared_chunks_are_spilled_read_back_and_merged_again() {
             assert!(frozen.put_groups(piece, &mut record));
             read.absorb_whole(&Made::read(&record, &count()).unwrap()).unwrap();
         }
-        back.push(read);
+        back.push(read.frozen().unwrap());
         let mut thawed = GroupTable::thawed(frozen, &count(), &seed).unwrap();
         thawed.share_texts();
-        again.push(thawed);
-    }
-    assert_eq!(groups(&back), expected, "read back from the spill");
-    let mut copied = Vec::new();
-    for (p, table) in again.iter_mut().enumerate() {
         let mut plain = GroupTable::new(1, &count(), &seed, usize::MAX);
         for made in first.iter().chain(&second) {
             plain.absorb(made, p).unwrap();
         }
         for made in &second {
-            table.absorb(made, p).unwrap();
+            thawed.absorb(made, p).unwrap();
         }
-        table.settle(&|_, _| false);
-        copied.push(plain);
+        let mut settled = thawed.frozen().unwrap();
+        settled.settle(&|_, _| false);
+        again.push(settled);
+        copied.push(plain.frozen().unwrap());
     }
-    assert_eq!(groups(&again), groups(&copied), "thawed, merged again and settled");
+    let expected = groups(copied, &seed);
+    assert_eq!(groups(again, &seed), expected, "thawed, merged again and settled");
+    let (plain, _) = merged(&first, Sharing::Off, &seed);
+    assert_eq!(groups(back, &seed), groups(plain, &seed), "read back from the spill");
 }
 
 /// Verifies: [DESIGN] (RULES.md D1411) a chunk's texts are summed over

@@ -53,7 +53,7 @@ use crate::exec::batch::morsel_groups;
 use crate::exec::table::{GroupTable, Made};
 use crate::exec::{Runner, broken};
 use crate::txn::TxId;
-use shared::{Shared, Sharing, merged_part};
+use shared::{Shared, Sharing, kept_part};
 use spilled::Spilled;
 pub(super) use spilled::given_of;
 use split::finished_wave;
@@ -554,7 +554,8 @@ impl Waves<'_> {
 /// (`wide.rs`): the bytes the partitions held in memory hold; none if one
 /// could not be written. The run leads its reader by `wide` partitions a
 /// thread (RULES.md D1282). A wave of texts is merged in two passes, its
-/// chunks shared as `sharing` says (`shared.rs`, RULES.md D1411).
+/// chunks shared and settled as `sharing` says (`shared.rs`, RULES.md
+/// D1411).
 ///
 /// # Errors
 ///
@@ -568,11 +569,10 @@ fn frozen_wave(
     let (grouping, kept, wave, spilled) = (Arc::clone(grouping), Arc::clone(frozen), Arc::new(wave), spilled.cloned());
     let shared = Shared::merged((&grouping, &kept), &wave, (db, tx, degree), (wide, &widen, sharing))?;
     let freeze = Box::new(move |p: usize| {
-        let merged = merged_part(shared.as_deref(), &grouping, (&kept, p), &wave, &widen)?;
+        let again = kept_part(shared.as_deref(), &grouping, (&kept, p), &wave, &widen)?;
         if let Some(spilled) = &spilled {
-            return Ok(spilled.write(p, &merged.into_table()?.frozen()?)?.then_some(0));
+            return Ok(spilled.write(p, &again.into_made(&grouping)?)?.then_some(0));
         }
-        let again = merged.frozen()?;
         let bytes = again.bytes();
         if let Some(slot) = kept.get(p) {
             *slot.lock().unwrap_or_else(PoisonError::into_inner) = Some(again);

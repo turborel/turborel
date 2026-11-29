@@ -111,6 +111,16 @@ impl Adopted {
         let parts = self.parts.iter().map(|part| part.listed_bytes().saturating_add(part.own.bytes())).sum::<usize>();
         segments.saturating_add(parts).saturating_add(self.lying.capacity().saturating_mul(size_of::<usize>()))
     }
+
+    /// \[DESIGN\] (RULES.md D1411) Its sub-parts' own groups, frozen.
+    pub(in crate::exec) fn mades(&self) -> impl Iterator<Item = &Made> {
+        self.parts.iter().map(|part| &part.own)
+    }
+
+    /// As `mades`, to settle them.
+    pub(in crate::exec) fn mades_mut(&mut self) -> impl Iterator<Item = &mut Made> {
+        self.parts.iter_mut().map(|part| &mut part.own)
+    }
 }
 
 impl Wide {
@@ -131,16 +141,6 @@ impl Wide {
         part.lies = (0..hashes.len()).map(|g| (OWN, narrow(g))).collect();
         (part.hashes, part.keyed) = (hashes, keyed.unwrap_or_default());
         Wide { lying: Vec::new(), segments: Vec::new(), parts: vec![part], bits: 0, keyed: by_keys, aggs, seed, width, scratch: Vec::new() }
-    }
-
-    /// \[DESIGN\] (RULES.md D1411) Its sub-parts' own tables.
-    pub(in crate::exec) fn tables(&self) -> impl Iterator<Item = &GroupTable> {
-        self.parts.iter().map(|part| &part.own)
-    }
-
-    /// As `tables`, to settle them.
-    pub(in crate::exec) fn tables_mut(&mut self) -> impl Iterator<Item = &mut GroupTable> {
-        self.parts.iter_mut().map(|part| &mut part.own)
     }
 
     /// How many groups.

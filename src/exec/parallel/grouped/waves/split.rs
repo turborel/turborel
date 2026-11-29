@@ -39,7 +39,7 @@ use super::super::regrouped::Outer;
 use super::super::runs::Run;
 use super::Frozen;
 use super::PARTS;
-use super::shared::{Shared, Sharing, merged_part};
+use super::shared::Sharing;
 use super::wide::{Kept, Widen, kept_of, thawed_and_merged};
 use crate::error::Result;
 use crate::exec::table::{GroupTable, Made};
@@ -123,8 +123,9 @@ pub(super) fn finished_wave(
 }
 
 /// As `finished_wave`, each partition one unit, of a grouping no
-/// partition of which is split; a wave of texts in two passes, its
-/// chunks shared as `sharing` says (`shared.rs`, RULES.md D1411).
+/// partition of which is split, its new groups' texts shared as
+/// `sharing` says while it is finished in the same step (`shared.rs`,
+/// RULES.md D1411).
 ///
 /// # Errors
 ///
@@ -136,9 +137,8 @@ fn whole_wave(
     (wide, widen, sharing): (usize, Widen, Sharing),
 ) -> Result<Vec<Run>> {
     let (grouping, kept, wave, db_for) = (Arc::clone(grouping), Arc::clone(frozen), Arc::new(wave), db.clone());
-    let shared = Shared::merged((&grouping, &kept), &wave, (db, tx, degree), (wide, &widen, sharing))?;
     let finish = Box::new(move |p: usize| {
-        let merged = merged_part(shared.as_deref(), &grouping, (&kept, p), &wave, &widen)?;
+        let merged = thawed_and_merged(&grouping, (&kept, p), (&wave, sharing.shares()), &widen)?;
         kept_of(&grouping, merged, &Runner::new(&db_for, tx))
     });
     Morsels::led(db, tx, (PARTS, degree), finish, Some(Lead::unmetered(wide))).collect()

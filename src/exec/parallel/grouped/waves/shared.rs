@@ -1,22 +1,28 @@
-//! \[DESIGN\] (RULES.md D1411) A wave's merge in two passes, so that the
-//! texts of the groups it makes are not copied where the chunks they lie
-//! in are mostly theirs. A Made holds the texts of all the partitions'
-//! groups in its chunks, and a group new to its partition copied its
-//! text into the partition's table; that copy was a third of a merge of
-//! millions of distinct texts.
+//! \[DESIGN\] (RULES.md D1411) A wave's merge with the texts of the groups
+//! it makes not copied where the chunks they lie in are mostly theirs.
+//! A Made holds the texts of all the partitions' groups in its chunks,
+//! and a group new to its partition copied its text into the
+//! partition's table; that copy was a third of a merge of millions of
+//! distinct texts.
 //!
-//! In the first pass every partition merges the wave as before, but its
-//! table's new groups' texts are left where they lie, the Made's chunk
-//! shared, and how many octets of each chunk each table took is counted
-//! into the wave's sums. Once every partition is merged the sums are
-//! whole. In the second each partition keeps a chunk shared where the
-//! tables that share it took at least half its room, and copies out the
-//! texts of every other, then freezes or finishes as before. So the
-//! chunks held past the wave are at most twice the texts they are held
-//! for, and each table is charged twice the octets it took of each, all
-//! of them together at least the chunk's room. A later Made's lookups in
-//! the first pass compare with the texts an earlier one made where they
-//! lie, as the copies would read alike.
+//! A wave before the last is merged in two passes. In the first every
+//! partition merges the wave as before, but its table's new groups'
+//! texts are left where they lie, the Made's chunk shared, and its
+//! groups frozen; how many octets of each chunk each partition took is
+//! counted into the wave's sums. Once every partition is merged the sums
+//! are whole. In the second each partition keeps a chunk shared where
+//! the partitions that share it took at least half its room, and copies
+//! out the texts of every other, then is held or written to the spill as
+//! before. So the chunks held past the wave are at most twice the texts
+//! they are held for, and each partition is charged twice the octets it
+//! took of each, all of them together at least the chunk's room. A later
+//! Made's lookups in the first pass compare with the texts an earlier
+//! one made where they lie, as the copies would read alike.
+//!
+//! The last wave is merged in one pass with every text shared, as each
+//! partition is finished in the same step and its groups given as rows
+//! or columns of their own, which copy each text once more: no shared
+//! chunk is held past the wave there.
 //!
 //! A chunk is shared as Pai, Druschel and Zwaenepoel, "IO-Lite" (OSDI
 //! 1999), share immutable buffers among those that read them, by
@@ -30,19 +36,20 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use super::super::super::run::{Lead, Morsels};
 use super::super::Grouping;
-use super::wide::{Merging, Widen, thawed_and_merged};
+use super::wide::{Kept, Widen, thawed_and_merged};
 use super::{Frozen, PARTS};
 use crate::error::Result;
-use crate::exec::table::{GroupTable, Made};
+use crate::exec::table::Made;
 use crate::exec::{Db, broken};
 use crate::txn::TxId;
 
 /// \[DESIGN\] (RULES.md D1411) Which chunks a wave's merge keeps shared.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Sharing {
-    /// Those the tables that share them take at least half the room of.
+    /// Those the partitions that share them take at least half the room
+    /// of.
     Bound,
-    /// Every one, whatever the tables take of it: a test's.
+    /// Every one, whatever the partitions take of it: a test's.
     #[cfg(test)]
     Every,
     /// None: the merge in one pass, every text copied, a test's.
@@ -50,15 +57,28 @@ pub(super) enum Sharing {
     Off,
 }
 
+impl Sharing {
+    /// Whether a merge shares the chunks its texts lie in.
+    pub(super) fn shares(self) -> bool {
+        match self {
+            Sharing::Bound => true,
+            #[cfg(test)]
+            Sharing::Every => true,
+            #[cfg(test)]
+            Sharing::Off => false,
+        }
+    }
+}
+
 /// A wave merged by its first pass: the chunks of its Mades, the octets
-/// the partitions' tables took of each, and each partition's merge.
+/// the partitions took of each, and each partition's groups frozen.
 pub(super) struct Shared {
     /// The address of each chunk of the wave's Mades, in order.
     chunks: Vec<usize>,
-    /// The octets the partitions' tables took of each of `chunks`.
+    /// The octets the partitions took of each of `chunks`.
     octets: Vec<AtomicUsize>,
-    /// Each partition's merge, until the second pass takes it.
-    merged: Vec<Mutex<Option<Merging>>>,
+    /// Each partition's groups, until the second pass takes them.
+    merged: Vec<Mutex<Option<Kept>>>,
     /// Which chunks it keeps shared.
     sharing: Sharing,
 }
@@ -89,18 +109,14 @@ impl Shared {
         (db, tx, degree): (&Db, TxId, usize),
         (wide, widen, sharing): (usize, &Widen, Sharing),
     ) -> Result<Option<Arc<Shared>>> {
-        #[cfg(test)]
-        if sharing == Sharing::Off {
-            return Ok(None);
-        }
         let shared = Arc::new(Shared::of(wave, sharing));
-        if shared.chunks.is_empty() {
+        if shared.chunks.is_empty() || !sharing.shares() {
             return Ok(None);
         }
         let (grouping, kept, wave, widen, into) =
             (Arc::clone(grouping), Arc::clone(frozen), Arc::clone(wave), widen.clone(), Arc::clone(&shared));
         let merge = Box::new(move |p: usize| {
-            let merged = thawed_and_merged(&grouping, (&kept, p), (&wave, true), &widen)?;
+            let merged = thawed_and_merged(&grouping, (&kept, p), (&wave, true), &widen)?.frozen()?;
             into.count(&merged);
             let slot = into.merged.get(p).ok_or_else(|| broken("a partition past the last"))?;
             *slot.lock().unwrap_or_else(PoisonError::into_inner) = Some(merged);
@@ -110,25 +126,25 @@ impl Shared {
         Ok(Some(shared))
     }
 
-    /// Adds to the wave's sums the octets `merged`'s tables took of each
-    /// of its chunks.
-    fn count(&self, merged: &Merging) {
+    /// Adds to the wave's sums the octets `merged` took of each of its
+    /// chunks.
+    fn count(&self, merged: &Kept) {
         let mut taken = |at: usize, _: usize, octets: usize| {
             if let Some(sum) = self.chunks.binary_search(&at).ok().and_then(|n| self.octets.get(n)) {
                 sum.fetch_add(octets, Ordering::Relaxed);
             }
         };
         match merged {
-            Merging::Table(table) => table.chunk_octets(&mut taken),
-            Merging::Wide(wide) => wide.tables().for_each(|table| table.chunk_octets(&mut taken)),
+            Kept::Table(made) => made.chunk_octets(&mut taken),
+            Kept::Wide(adopted) => adopted.mades().for_each(|made| made.chunk_octets(&mut taken)),
         }
     }
 
     /// \[DESIGN\] (RULES.md D1411) Whether the chunk at `at`, of `room`
     /// bytes, is kept shared: one of no Made of the wave, shared by an
-    /// earlier wave, is; one of the wave is where the tables took at
-    /// least half its room, so what they hold of it is at most twice
-    /// the texts they hold there.
+    /// earlier wave, is; one of the wave is where the partitions took at
+    /// least half its room, so what they hold of it is at most twice the
+    /// texts they hold there.
     fn keeps(&self, at: usize, room: usize) -> bool {
         let Ok(n) = self.chunks.binary_search(&at) else { return true };
         match self.sharing {
@@ -140,40 +156,41 @@ impl Shared {
         }
     }
 
-    /// The second pass's partition `p`: its merge, taken, each chunk it
-    /// shares kept or copied out (`keeps`).
+    /// The second pass's partition `p`: its groups, taken, each chunk
+    /// they share kept or copied out (`keeps`).
     ///
     /// # Errors
     ///
     /// SQLCODE -910 if the partition was not merged by the first pass.
-    pub(super) fn taken(&self, p: usize) -> Result<Merging> {
+    pub(super) fn taken(&self, p: usize) -> Result<Kept> {
         let slot = self.merged.get(p).and_then(|slot| slot.lock().unwrap_or_else(PoisonError::into_inner).take());
         let mut merged = slot.ok_or_else(|| broken("a partition the first pass did not merge"))?;
         let keep = |at: usize, room: usize| self.keeps(at, room);
         match &mut merged {
-            Merging::Table(table) => table.settle(&keep),
-            Merging::Wide(wide) => wide.tables_mut().for_each(|table: &mut GroupTable| table.settle(&keep)),
+            Kept::Table(made) => made.settle(&keep),
+            Kept::Wide(adopted) => adopted.mades_mut().for_each(|made| made.settle(&keep)),
         }
         Ok(merged)
     }
 }
 
-/// Partition `p`'s merge of `wave`: the first pass's, settled, if
-/// `shared` holds it, else merged in one pass with every text copied.
+/// Partition `p`'s groups after `wave`, frozen: the first pass's,
+/// settled, if `shared` holds them, else merged in one pass with every
+/// text copied.
 ///
 /// # Errors
 ///
 /// As merging the partition fails.
-pub(super) fn merged_part(
+pub(super) fn kept_part(
     shared: Option<&Shared>,
     grouping: &Grouping,
     (frozen, p): (&Frozen, usize),
     wave: &[Arc<Made>],
     widen: &Widen,
-) -> Result<Merging> {
+) -> Result<Kept> {
     match shared {
         Some(shared) => shared.taken(p),
-        None => thawed_and_merged(grouping, (frozen, p), (wave, false), widen),
+        None => thawed_and_merged(grouping, (frozen, p), (wave, false), widen)?.frozen(),
     }
 }
 

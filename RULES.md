@@ -26962,19 +26962,28 @@ groups in its chunks (D1313), so which of its chunks are mostly new
 texts is known only once every partition has merged it.
 
 A chunk is now shared by count of its references (`keys/texts.rs`,
-`Chunks`), and written only by a lane that holds it alone. A wave whose
-Mades hold texts is merged in two passes (`waves/shared.rs`). In the
-first, each partition merges as before, but a new group's text is not
-copied: the chunk it lies in is shared by the partition's lane, once a
-merge, and the group told where its text lies there. The octets each
-partition took of each chunk of the wave are added to the wave's sums.
+`Chunks`), and written only by a lane that holds it alone. A wave
+before the last whose Mades hold texts is merged in two passes
+(`waves/shared.rs`). In the first, each partition merges as before, but
+a new group's text is not copied: the chunk it lies in is shared by the
+partition's lane, once a merge, and the group told where its text lies
+there. Its groups are frozen, as a merged table holds set functions'
+states that one thread alone may hold, and the octets it took of each
+chunk of the wave are added to the wave's sums.
 In the second, once the sums are whole, a chunk is kept shared where
 the partitions took at least half its room, and every other is settled.
 Its texts are copied into chunks the lane holds alone, each group's
 span rewritten in the same step, and the chunk let go. Only the keys'
 lanes point into a chunk. A set function's state, of MIN of a text as
 of any other, holds its own value, so nothing else is rewritten. The
-partition then freezes, goes to the spill or finishes as before.
+partition is then held or goes to the spill as before.
+
+The last wave is merged in one pass with every new text shared. Each
+partition is finished in the same step, while the wave's Mades are
+held, and its groups are given as rows or as columns of their own,
+which copy each text once (`Chunks::joined` copies a shared chunk's
+texts alone). No shared chunk is held past the last wave, so it needs
+no bound, and its partitions wait on no barrier.
 
 So the chunks held past a wave are at most twice the texts they are
 held for. A lane is charged twice the octets it took of each chunk it
@@ -26996,8 +27005,8 @@ not measured: it is the most a chunk may hold past its texts if what is
 held is to be at most twice the distinct texts, the bound asked of the
 merge.
 
-A grouping whose Mades hold no text, of integer keys alone, is merged
-in one pass as before, so it waits on no barrier between the passes.
+A wave before the last whose Mades hold no text, of integer keys alone,
+is merged in one pass as before, so it waits on no barrier.
 A partition split among sub-parts in the last wave (D1326) copies its
 texts as before.
 
