@@ -2866,84 +2866,92 @@ are at most 512 bits (`hash::MAX_DIGEST_BYTES`).
 #### D48. Compression and encryption as encodings, per file or per table
 
 Encodings (D30) are registered with the database. STORAGE.ENCODINGS lists
-those every file passes through (D36), and the table option ENCODINGS
-lists those its rows pass through (D41). What compresses well or must be
-hidden differs by table. Ids are never changed or reused. They are 1 LZ4,
-2 AES-256-GCM and 3 ChaCha20-Poly1305, and tests use 1000 and up.
+those that every file passes through (D36), and the table option
+ENCODINGS lists those that a table's rows pass through (D41), since what
+compresses well or must be hidden differs by table. Ids are never changed
+or reused. They are 1 for LZ4, 2 for AES-256-GCM and 3 for
+ChaCha20-Poly1305, and tests use 1000 and up.
 
 `turborel-lz4` uses lz4_flex 0.14.0 (MIT) with only its safe encoder and
-decoder (features `safe-encode` and `safe-decode`). It claims no production
-readiness, and we took it on its use (about 160 million downloads, with
-arrow, parquet and tantivy depending on it) and its fuzzing. `turborel-aes`
-uses D26's aws-lc-rs.
+decoder (the features `safe-encode` and `safe-decode`). The crate claims
+no readiness for production. It was taken on its wide use and its
+fuzzing. `turborel-aes` uses the aws-lc-rs of D26.
 
-Keys come from a `Keyring` the host supplies, never from database files,
-or encrypting would hide nothing. Storage place and key name are
-authenticated, so data changed, moved or of another key is refused
-(SQLCODE -916).
+Keys come from a `Keyring` that the host supplies, never from database
+files, or encrypting would hide nothing. The place of storage and the
+name of the key are authenticated. So data that was changed, moved or
+sealed under another key is refused (SQLCODE -916).
 
 Tables share one data file whose pages keep their slots whatever their
-encoded length, so the engine seals table data, not the pager. Sealed data
-names its encodings, so the option changes in place. An index keeps keys
-in the clear, so a table with confidential encodings gets no index
+encoded length, so the engine seals table data, not the pager. Sealed
+data names its encodings, so the option changes in place. An index keeps
+keys in the clear. So a table with confidential encodings gets no index
 (SQLCODE -103) unless the database's files are encrypted too.
 `ALTER TABLE ... RESEAL` [EXTENSION] rewrites a table under its current
-encodings so an old key can be retired.
+encodings, so that an old key can be retired.
 
-Changing STORAGE.ENCODINGS or STORAGE.CHECKSUM_KEY applies at once to new
-writes (`Database::tell_formats`). The job `turborel-rekey` (D55) rewrites
-old pages (`db/rekey.rs`), paced by STORAGE.REKEY_BYTES_PER_SECOND. A file
-is settled once its header names the formats the settings do, so the sweep
-resumes across crashes with nothing else recorded. `Event::FormatsSettled`
-and INFORMATION_SCHEMA.FILE_FORMATS report progress. STORAGE.CHECKSUM
-stays as the database was made.
+A change of STORAGE.ENCODINGS or STORAGE.CHECKSUM_KEY applies at once to
+new writes (`Database::tell_formats`). The job `turborel-rekey` (D55)
+rewrites old pages (`db/rekey.rs`), paced by
+STORAGE.REKEY_BYTES_PER_SECOND. A file is settled once its header names
+the formats that the settings name. So the sweep resumes across crashes
+with nothing else recorded. `Event::FormatsSettled` and
+INFORMATION_SCHEMA.FILE_FORMATS report its progress. STORAGE.CHECKSUM
+stays as it was when the database was made.
 
-Spill files (D38) are encrypted while the database encrypts anything, under
-an ephemeral key held only in memory, because no later process reads them.
-They follow a change page by page (`disk/pager/live.rs`), because moving
-holders to new areas would copy their tables and refusing would fail other
-sessions' statements.
+Spill files (D38) are encrypted while the database encrypts anything,
+under an ephemeral key held only in memory, since no later process reads
+them. They follow a change page by page (`disk/pager/live.rs`). Moving
+their holders to new areas would copy their tables, and refusing would
+fail other sessions' statements.
 
-A name not registered is refused when set (SQLCODE -103). A database
-missing an encoding a table names still opens, and that table's rows are
-refused (SQLCODE -910).
+A name that is not registered is refused when it is set (SQLCODE -103).
+A database that lacks an encoding a table names still opens, and that
+table's rows are refused (SQLCODE -910).
 
 #### D55. One thread manager, with each thread labelled and shown
 
-All threads of the database, server and command-line client, and all
-background work, start through `src/threads.rs`, never `thread::spawn`
-elsewhere (R-SAFE-5). Ad hoc threads were invisible to operators, outlived
-their purpose, swallowed errors and made tests timing-dependent.
+All threads of the database, the server and the command-line client, and
+all background work, start through `src/threads.rs`, never through
+`thread::spawn` elsewhere (R-SAFE-5). An ad hoc thread is invisible to
+operators, outlives its purpose, swallows errors and makes tests depend
+on timing.
 
-Threads are labelled `turborel-<kind>[-<n>]`. Background work runs as jobs
-under a per-database policy of automatic, manual (`Database::run_due`) or
-paused, so tests and operators choose when it runs. Errors become events
-(D40), and a panic is caught, reported and restarted per policy.
-Plug-ins add jobs through `Database::add_job`, and a layer that knows no
-database asks through a weak `JobAsker`.
+Threads are labelled `turborel-<kind>[-<n>]`. Background work runs as
+jobs under a policy for each database, which is automatic, manual
+(`Database::run_due`) or paused. So tests and operators choose when it
+runs. Errors become events (D40), and a panic is caught, reported and
+restarted as the policy says. Plug-ins add jobs through
+`Database::add_job`, and a layer that knows no database asks through a
+weak `JobAsker`.
 
 A database's threads are all joined before its files and lock are
 released. No job drops its database last, so the lock is free when the
-program's last handle drops. Job turns refuse a thread already holding
-them (R-ERR-4). INFORMATION_SCHEMA.JOBS shows threads and jobs to the
-database's owner.
+program's last handle drops. A job's turn refuses a thread that already
+holds one (R-ERR-4). INFORMATION_SCHEMA.JOBS shows threads and jobs to
+the database's owner.
 
 #### D56. One file manager a database, with open files limited and shown
 
-Every file a database opens, creates, removes or locks goes through its
-file manager (`src/files.rs`), which wraps its `FileSystem`. Files had been
-opened ad hoc, with descriptors unbounded and failures unseen. Engines and
-index methods get the manager through `Host`.
+Every file that a database opens, creates, removes or locks goes through
+its file manager (`src/files.rs`), which wraps its `FileSystem`. So no
+file is opened ad hoc, no descriptor goes unbounded and no failure goes
+unseen. Engines and index methods get the manager through `Host`.
 
 Each file has a class that decides what create, remove, sync, close and
-open do. The classes are durable (catalog, data file, log), durable at
-commit (shadow files), unsynced (undo log) and scratch (spill files).
+open do. The classes are these:
 
-FILES.MAX_OPEN caps open descriptors, 512 by default (D1136) and 0 for none. Past
-it the least recently used file is closed and reopened on next use. Files
-with unsynced writes are synced first, because a writeback error no sync
-saw is lost with the descriptor. If that sync fails, the failure is kept
-for the file's next sync.
+- durable, for the catalog, the data file and the log;
+- durable at commit, for shadow files;
+- unsynced, for the undo log;
+- scratch, for spill files.
+
+FILES.MAX_OPEN caps open descriptors. It is `DEFAULT_MAX_OPEN` (512) by
+default (D1136), and 0 for no cap. Past it, the least recently used file
+is closed and opened again on its next use. A file with unsynced writes
+is synced first, since a writeback error that no sync saw is lost with
+the descriptor. If that sync fails, the failure is kept for the file's
+next sync.
 
 A plug-in's directory is written or shadowed (`PluginFiles::declare`). A
 shadowed one reaches the disk only at a checkpoint (`disk/shadow.rs`). An
@@ -2956,86 +2964,90 @@ INFORMATION_SCHEMA.FILES shows files to the database's owner.
 
 The manager fences a database's files (`files/fence.rs`). A file system
 may give the directory's lock to another opener while its holder still
-runs, as a crashed process's locks are given up. Its `FileLock` then
-carries a test of whether it is still held. Once the database has closed,
-or the test fails, every write, change of size, sync, creation and removal
-is refused (SQLCODE -915, or -910 once closed). A session of a fenced database rolls back as it
-ends, in memory only. Without the fence a stale session's commit was
-written at its log's old end, over records the next opener had written.
-The mutation `fence-ignores-a-taken-lock` checks it.
+runs, as a crashed process's locks are given up. The `FileLock` then
+carries a test of whether it is still held. Once the database has
+closed, or the test fails, every write, change of size, sync, creation
+and removal is refused (SQLCODE -915, or -910 once closed). A session of
+a fenced database rolls back in memory only as it ends. Without the
+fence, a stale session's commit would be written at its log's old end,
+over records the next opener had written. The mutation
+`fence-ignores-a-taken-lock` checks the fence.
 
 #### D57. Replicated state is the log, the catalog and the durable files, as opaque bytes
 
-All durable state is in the `Log`, the `CatalogStore` or files registered
-as durable (D56). A feature keeping it elsewhere declares an export hook or
-is refused when replicated (SQLCODE -910). Replication orders, stores and
-moves these undecoded, and only the core's one replay, `Database::replay`,
-interprets them. Most of SQL-92 and all later SQL is still to build, and
-none of it should need a replication change.
+All durable state is in the `Log`, in the `CatalogStore` or in files
+registered as durable (D56). A feature that keeps state elsewhere
+declares an export hook, or is refused when replicated (SQLCODE -910).
+Replication orders, stores and moves these bytes undecoded, and only the
+core's one replay, `Database::replay`, interprets them. So no SQL
+feature needs a change to replication.
 
 `turborel-replication` (std only) holds the extension points `Consensus`,
-`Transport`, `StateTransfer` and `Journal`, with Viewstamped Replication as
-the first consensus (`replication/src/vr.rs`). The core's seam is
-`Standby` (`db/standby.rs`), and the core never depends on the replication
-crate. `Driver` is content-blind and joins these together. The job
+`Transport`, `StateTransfer` and `Journal`. Viewstamped Replication is the
+first consensus (`replication/src/vr.rs`). The core's seam is `Standby`
+(`db/standby.rs`), and the core never depends on the replication crate.
+`Driver` is blind to content and joins these together. The job
 `turborel-replica` moves its inputs on, and `turborel-replica-apply`
-carries out what it asks of the database (D1425). The network is in the server
-(`server/src/replication.rs`, `replication/net.rs`), with mutual TLS.
+carries out what it asks of the database (D1425). The network is in the
+server (`server/src/replication.rs`, `server/src/replication/net.rs`),
+with mutual TLS.
 
-We depart from [VRR] for durability. A record is durable before PREPAREOK,
-the view-number is written before a replica acts on a view, and a new
-primary serves only once the log it took over is delivered. `vr.rs` lists
-every departure.
+The design departs from Viewstamped Replication Revisited [VRR] for
+durability. A record is durable before PREPAREOK, the view-number is
+written before a replica acts on a view, and a new primary serves only
+once the log it took over is delivered. `vr.rs` lists every departure.
 
-A database following a group refuses what it would log (SQLCODE -917) and
-keeps serving reads. It recovers from its last checkpoint
-(`Database::open_following`), because its log's later records may not be
-committed, and then follows at once those its group knows committed
-(D1413). A log that no longer holds every record before that
-checkpoint's position, lost or cut back to where a state transfer left
-it, makes its files of no use, since the transactions open at the
-checkpoint cannot be undone without those records. The database is then
-made again from nothing and takes the group's state.
+A database that follows a group refuses what it would log (SQLCODE
+-917), and keeps serving reads. It recovers from its last checkpoint
+(`Database::open_following`), since its log's later records may not be
+committed. It then follows at once the records its group knows committed
+(D1413). A log that lacks any record before that checkpoint's position,
+lost or cut back to where a state transfer left it, makes its files of no
+use, since the transactions open at the checkpoint cannot be undone
+without those records. The database is then made again from nothing and
+takes the group's state.
 
-These were approved with this decision.
+These choices were approved with this decision:
 
-- a `Log` for commit beside a content-blind driver, and the core's
-  `Standby` seam
-- a record durable before a backup acknowledges it
-- a sync in doubt never stamped (D25), and when replicated, resolved by
-  consensus or the node deposed
-- LOG.DURABILITY never reaching a replica's journal (D25)
-- a following database's checkpoint refused while a reader holds versions
-  awaiting collection (SQLCODE -911)
-- a `node` property for settings never logged (D36)
-- reads on the primary confirming its view
+- a `Log` for commit beside a driver blind to content, and the core's
+  `Standby` seam;
+- a record durable before a backup acknowledges it;
+- a sync in doubt never stamped (D25), and, when replicated, resolved by
+  consensus or the node deposed;
+- LOG.DURABILITY never reaching a replica's journal (D25);
+- a following database's checkpoint refused while a reader holds
+  versions awaiting collection (SQLCODE -911);
+- a `node` property for settings that are never logged (D36);
+- reads on the primary confirming its view;
 - members changed by SQL on the primary (ALTER DATABASE REPLICATION
   MEMBERS), the log carrying each epoch's members, a removed node serving
-  nothing until stopped, and member numbers never reused
-- an export carrying the records its checkpoint is recovered with
-- a frame to a replica the transport doesn't link dropped as if lost
-- no at-most-once for SQL clients in alpha
-- stale snapshot reads on backups, with a least position
-- state transfer by the durable files the file manager knows
+  nothing until it is stopped, and member numbers never given again;
+- an export carrying the records its checkpoint is recovered with;
+- a frame to a replica that the transport does not link dropped as if
+  lost;
+- no at-most-once delivery for SQL clients;
+- stale snapshot reads on backups, with a least position;
+- state transfer by the durable files that the file manager knows.
 
 These checks hold the design in place, and each fails the build or
-`verify`.
+`verify`:
 
 - Replay matches on `Change` with no wildcard arm (R-CF-3), so a new kind
-  doesn't compile until replayed.
+  does not compile until it is replayed.
 - `record::KINDS` lists every kind. One test fails until a new kind is
-  listed, and another until a statement writing it is shown recovered.
+  listed, and another until a statement that writes it is shown
+  recovered.
 - Every registered durable file is in the export manifest
-  (`Database::export_manifest`) or carried by the log or catalog.
+  (`Database::export_manifest`), or is carried by the log or the catalog.
 - Contract tests of `Consensus` and `Transport` run against each
   implementation (R-SAFE-3).
 - The log suites (`support/src/logs.rs`) run against every `Log`.
-- VR runs hundreds of seeds of a deterministic simulator, checking that
-  committed records survive view changes in order, at most one primary
-  serves a view, and the group converges. `cargo xtask simulate` runs
-  longer sweeps.
-- The simulator runs every replica through the real `Driver`, including
-  real databases that lose unsynced writes on a crash
+- VR runs hundreds of seeds of a deterministic simulator. It checks that
+  committed records survive view changes in order, that at most one
+  primary serves a view, and that the group converges. `cargo xtask
+  simulate` runs longer sweeps.
+- The simulator runs every replica through the real `Driver`, with real
+  databases that lose unsynced writes on a crash
   (`support/src/volatile.rs`).
 - The mechanisms of VR, windows, state transfer and recovery are
   mutation-checked (`xtask/src/mutate/list/vr.rs`, R-TEST-9).
