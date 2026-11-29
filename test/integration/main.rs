@@ -100,6 +100,7 @@ mod call_modes;
 mod call_outputs;
 mod cancel;
 mod candidate_keys;
+mod case_folding;
 mod char_strings;
 mod check_rebind;
 mod checkpoint_phases;

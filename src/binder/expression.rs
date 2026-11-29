@@ -289,7 +289,9 @@ impl Binder<'_> {
         };
         let (exprs, types) = self.arguments(&*f.0, args, scope)?;
         let t = f.0.return_type(&types)?;
-        Ok((Expr::Call(f, exprs), t))
+        // [ISO/IEC 9075-2:2023 §6.33 GR7c] a fold bound to its declared type.
+        let called = f.0.typed(&types).unwrap_or(f);
+        Ok((Expr::Call(called, exprs), t))
     }
 
     /// [ISO/IEC 9075:1992 §6.13] `<concatenation>` of character or binary

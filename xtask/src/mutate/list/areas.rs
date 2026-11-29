@@ -292,13 +292,14 @@ fn planner() -> [&'static [Mutation]; 18] {
 
 /// and T621's, then the spatial areas', the planar engine's, the memory budget's, replication's, the server's, the transport's, the decode kernels' and late materialization's.
 pub fn late() -> impl Iterator<Item = &'static [Mutation]> {
-    let json: [&'static [Mutation]; 16] = [
+    let json: [&'static [Mutation]; 17] = [
         &super::projection::PROJECTION,
         &super::json::JSON,
         &super::json_path::JSON_PATH,
         &super::json_type::JSON_TYPE,
         &super::json_index::JSON_INDEX,
         &super::expression_index::EXPRESSION_INDEX,
+        &super::case_folding::CASE_FOLDING,
         &super::json_table::JSON_TABLE,
         &super::fulltext::FULLTEXT,
         &super::fulltext_languages::FULLTEXT_LANGUAGES,

@@ -8,6 +8,7 @@ mod backup;
 mod bigint;
 mod bounded;
 mod call_floor;
+mod case_folding;
 mod check_rebind;
 mod cli;
 mod client;

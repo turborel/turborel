@@ -328,7 +328,7 @@ longest string, 32,767 characters.
 | Comparing, indexing, uniqueness | Padded with spaces | §8.2 GR3a |
 | CAST to it | Implemented | §6.10 GR6 |
 | SUBSTRING, TRIM | Of a varying type | §6.7 SR2a, SR6e |
-| UPPER, LOWER | Their operand's type | §6.7 SR3a |
+| UPPER, LOWER | Their operand's type, a fold longer than it cut to its length with 01004 | §6.7 SR3a; 2023 §6.33 SR9, GR7g |
 | `\|\|` | Varying if either operand is | §6.13 SR3a |
 | CASE, set operations | Varying if any is | §9.3 SR3a |
 | A dynamic parameter in a string's place | CHARACTER VARYING(32767) | §17.6 GR5 |
@@ -632,7 +632,7 @@ in memory, in the log or on the wire. RULES.md D79 says how.
 | CHAR_LENGTH, OCTET_LENGTH | §6.30 GR4, GR5 | From the value's counts, nothing read. |
 | POSITION | §6.31 SR2, GR2, GR3 | Searched a chunk at a time, of either operand, in characters or USING OCTETS. |
 | SUBSTRING, OVERLAY | §6.33 SR4a ii, SR17, SR21b, SR23, GR3, GR17, GR19 | Large objects of its type, slices of the value, nothing copied. USING OCTETS of a CLOB takes whole characters (UV074). |
-| TRIM, LTRIM, RTRIM, BTRIM, UPPER, LOWER, LPAD, RPAD | §6.33 SR9, SR14b ii, SR15a ii, SR16c ii, SR22, GR7, GR12, GR13, GR14, GR18 | Large objects of their argument's type, read from either end, or folded, a chunk at a time into the database's temporary store. A pad of a CLOB is a CLOB of 4G (IL046), its padding written to that store and joined to it uncopied, or the CLOB cut by a slice. |
+| TRIM, LTRIM, RTRIM, BTRIM, UPPER, LOWER, LPAD, RPAD | §6.33 SR9, SR14b ii, SR15a ii, SR16c ii, SR22, GR7, GR12, GR13, GR14, GR18 | Large objects of their argument's type, read from either end, or folded, every character that has a case, a chunk at a time into the database's temporary store, a fold past the type's length cut with 01004. A pad of a CLOB is a CLOB of 4G (IL046), its padding written to that store and joined to it uncopied, or the CLOB cut by a slice. |
 | LIKE | §8.5 GR3d, GR4 | A CLOB or BLOB match value read a chunk at a time, under a collation of one character at a time too. Under a collation of contractions (IA060), a pattern, escape or match value longer than a chunk is SQLCODE -900, SQLSTATE 0A000, and so is a pattern or escape of a large object longer than one. SIMILAR is not implemented (T141). |
 | Regular expressions | §6.31 GR18, GR19, §6.33 GR4b, GR9b, §8.7 | LIKE_REGEX, OCCURRENCES_REGEX, POSITION_REGEX, SUBSTRING_REGEX and TRANSLATE_REGEX read a CLOB subject a chunk at a time, and SUBSTRING_REGEX and TRANSLATE_REGEX of one are CLOBs. A pattern, flag or replacement longer than a chunk is SQLCODE -900. |
 | LISTAGG | §10.9 SR11d, GR11g | Of CLOBs, CHARACTER VARYING of 32,767 characters (IA044), a longer value 22001 or left out under TRUNCATE. |
@@ -727,6 +727,25 @@ longest string of their kind, 32,767 characters [§6.1 SR7] (ID069) or
 a column, a domain, a CAST's target. A varying value is stored at its own
 length, so the longest maximum costs no space. SQL-92 required the
 length [92 §6.1], and SQL:2023 wins here (RULES.md D32).
+
+### Case folding
+
+UPPER and LOWER fold every character that has a case to its upper or its
+lower case [§6.33 GR7d], where SQL-92 folded the simple Latin letters
+alone [92 §6.7 GR2c], and SQL:2023 wins here (RULES.md D1445). A case is
+the character's full mapping of Unicode 13.0, as `UnicodeData.txt` and
+the unconditional mappings of `SpecialCasing.txt` give it, so `é` is `É`,
+`ß` is `SS` and `İ` is `i` and a combining dot above. The mappings of a
+context or a language are not taken.
+
+| Use | Behaviour | Rules |
+|---|---|---|
+| The fold | Every lower or title case character with an upper case, or every upper or title case one with a lower case, replaced by it | §6.33 GR7d |
+| Its type | Its string's, a CHARACTER, CHARACTER VARYING or CLOB | §6.33 SR9 |
+| Longer than its type | Cut to the type's length, with 01004 if a character cut is not a space; a CHARACTER padded with spaces. `UPPER('ß')` is `S`, a literal being of its own length | §6.33 GR7c, GR7g |
+| Normalized | Never, as SQL_TEXT is not UTF8, UTF16 or UTF32 | §6.33 GR7e |
+| Stored | A fold longer than its column is 22001, as any string is | §9.2 GR3b ii, GR3b v |
+| An index of a fold | Keyed by the full fold. One made before keys a string with a cased character past ASCII by the old fold, and finds it again once dropped and made anew | RULES.md D92 |
 
 ### BIGINT
 
@@ -4863,6 +4882,7 @@ topic. The Where column names the file that implements each.
 | 2023 §6.1 SR10, ID068, the length of a large object type written without one | 4G, the longest | `parser/data_type.rs` |
 | 2023 §4.37.5, UV065, a locator's value | The next of the session's counter, from 1, never one in use | `db/lobs.rs` |
 | 2023 §5.2 SR4, IV074, the `<truncating whitespace>` | The space alone | `functions/lobs/ops.rs` |
+| 2023 §6.33 GR7d, the upper and lower case characters of SQL_TEXT | Unicode 13.0's full case mappings, the simple ones of `UnicodeData.txt` and the unconditional ones of `SpecialCasing.txt` | `functions/strings/fold.rs`, `xquery/library/unicode.rs` |
 | 2023 §6.31 SR1, IV137, the type of OCCURRENCES_REGEX and POSITION_REGEX | NUMERIC(18) | `functions/regex.rs` |
 | 2023 §6.31 SR16b, SR17b, SR18b, IV146, IV148, IV150, the type of LN, EXP, POWER and SQRT | DOUBLE PRECISION | `functions/numeric.rs` |
 | 2023 §6.31 SR16a, SR17a, SR18a, IV145, IV147, IV149, of a DECFLOAT operand | DECFLOAT(34); LN, EXP and POWER to a non-whole power found in double precision through the decimal exponent, kept to 16 digits; SQRT and whole powers to 34 digits | `functions/numeric/decimal.rs` |

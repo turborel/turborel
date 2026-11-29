@@ -176,6 +176,12 @@ pub trait ScalarFunction: Send + Sync {
     ///
     /// The arguments are not ones the function accepts: the statement is refused.
     fn return_type(&self, args: &[DataType]) -> Result<DataType>;
+    /// \[DESIGN\] (RULES.md D1445) The function a call of arguments of the
+    /// accepted types `args` runs instead, bound to its result's declared
+    /// type, as UPPER and LOWER are; the same one of the same types.
+    fn typed(&self, _args: &[DataType]) -> Option<ScalarRef> {
+        None
+    }
     /// Called once per row. Arguments may be null.
     ///
     /// # Errors
@@ -194,10 +200,9 @@ pub trait ScalarFunction: Send + Sync {
         self.call(args)
     }
     /// As `call_with`, with borrowed arguments and the same temporary
-    /// large-object store. Implementations may avoid
-    /// copying large values or changing shared reference counts. Results,
-    /// errors and side effects must be identical to `call_with`; arguments
-    /// cannot be retained beyond this call without taking ownership.
+    /// large-object store, so as to copy no large value nor change shared
+    /// reference counts. Results, errors and side effects are those of
+    /// `call_with`, and no argument is kept past the call unless taken.
     /// The default copies arguments and calls `call_with` exactly once.
     ///
     /// # Errors
@@ -513,7 +518,8 @@ pub trait ScalarFunction: Send + Sync {
     /// `rows` values, each the one `call` gives of that row's arguments,
     /// or an error if a row's call would raise one, so the rows are then
     /// called one by one, in order. None, and each row is called, by
-    /// default. Never called of a function that `warns`.
+    /// default. Of a function that `warns`, a vector only if no row's call
+    /// would raise a warning.
     fn eval_batch(&self, _args: &[Arg<'_>], _rows: usize) -> Option<Result<Column>> {
         None
     }

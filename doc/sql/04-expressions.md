@@ -219,7 +219,7 @@ keep their first ones if the rest are X'00', else are refused (SQLSTATE
 | Function | Value |
 |---|---|
 | SUBSTRING(s FROM start [FOR length] [USING units]) | the characters of s from start, counting from 1, length of them or the rest; of a binary string, its octets |
-| UPPER(s), LOWER(s) | s in upper or lower case |
+| UPPER(s), LOWER(s) | s with every character that has a case in upper or lower case |
 | TRIM([[LEADING \| TRAILING \| BOTH] [c] FROM] s) | s without the character c, a space if not written, at its start, end or both, the default |
 | LTRIM(s [, set]), RTRIM(s [, set]), BTRIM(s [, set]) | s without any of the characters of set, a space if not written, at its start, its end or both |
 | LPAD(s, n [, pad]), RPAD(s, n [, pad]) | s brought to n characters, cut if longer, else with pad, a space if not written, repeated before it or after it; '' if n is less than 1 |
@@ -260,6 +260,33 @@ VALUES (LTRIM('xxyAda', 'xy'), RTRIM('Ada...', '.'), '[' || BTRIM('  Ada  ') || 
 --------+--------+-----------+--------+----------+------
  Ada    | Ada    | [Ada]     | 000042 | Ada.-.-. | Love
 (1 row)
+```
+
+UPPER and LOWER fold every character that has a case, not the Latin
+letters alone, by the full case mappings of Unicode 13.0. So `é` becomes
+`É`, `ß` becomes `SS`, and `İ` becomes `i` and a combining dot above.
+The mappings that depend on a language or on the characters around one
+are not taken, so `Σ` always becomes `σ`. A fold is of its string's
+type, and a fold longer than that type is cut to its length, with the
+warning 01004 if a character cut is not a space. A literal is as long
+as it is written, so `UPPER('Straße')` is `STRASS`. Cast a string to a
+longer type first to keep its whole fold. A fold too long for the
+column it is stored in is refused with SQLSTATE 22001.
+
+```sql
+VALUES (UPPER('déjà vu'), LOWER('ÉCOLE'), UPPER(CAST('Straße' AS VARCHAR(10))));
+VALUES (UPPER('Straße'), LOWER('İ'));
+```
+
+```
+         |       |
+---------+-------+------------
+ DÉJÀ VU | école | STRASSE
+(1 row)
+        |
+--------+---
+ STRASS | i
+(1 row, with a warning: SQLSTATE 01004)
 ```
 
 ```sql

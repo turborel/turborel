@@ -2,7 +2,8 @@
 //! `unicode13.bin`, which `cargo xtask unicode` makes from Unicode 13.0's
 //! `UnicodeData.txt`, `CompositionExclusions.txt` and `SpecialCasing.txt`,
 //! the version the collations and regular expressions read (D60, D61). Its
-//! notice is `LICENSE-UNICODE`, beside it.
+//! notice is `LICENSE-UNICODE`, beside it. SQL's UPPER and LOWER read its
+//! full case mappings too (`functions/strings/fold.rs`, D1445).
 //!
 //! The file is a magic, the count of each section's records, then the
 //! sections, each of little-endian numbers sorted by code point: the
@@ -53,13 +54,24 @@ impl Section {
         Some(u32::from_le_bytes(bytes.try_into().ok()?))
     }
 
+    /// How record `i`'s first numbers compare with `key`, read in place,
+    /// as a fold asks of each character it meets.
+    fn compared(self, i: usize, key: &[u32]) -> Option<std::cmp::Ordering> {
+        for (n, k) in key.iter().enumerate() {
+            let order = self.number(i, n)?.cmp(k);
+            if order.is_ne() {
+                return Some(order);
+            }
+        }
+        Some(std::cmp::Ordering::Equal)
+    }
+
     /// The record whose first numbers are `key`, by a binary search.
     fn find(self, key: &[u32]) -> Option<usize> {
         let (mut low, mut high) = (0, self.records);
         while low < high {
             let middle = low.saturating_add(high.saturating_sub(low).checked_div(2).unwrap_or(0));
-            let here: Option<Vec<u32>> = (0..key.len()).map(|n| self.number(middle, n)).collect();
-            match here?.as_slice().cmp(key) {
+            match self.compared(middle, key)? {
                 std::cmp::Ordering::Less => low = middle.saturating_add(1),
                 std::cmp::Ordering::Greater => high = middle,
                 std::cmp::Ordering::Equal => return Some(middle),

@@ -53,7 +53,7 @@ mod rounding;
 mod sequences;
 mod strings;
 mod substrings;
-mod unicode;
+pub(crate) mod unicode;
 mod uri;
 
 pub mod op;

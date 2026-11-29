@@ -229,16 +229,17 @@ fn binary_trims_6_33() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.33 SR9, GR7] UPPER and LOWER
-/// of a CLOB are CLOBs of its type, folded a chunk at a time into the
+/// of a CLOB are CLOBs of its type, `é` folded to `É` as every character
+/// that has a case is, a chunk at a time into the
 /// database's temporary store; of a BLOB refused (SQLCODE -103).
 #[test]
 fn folds_of_character_large_objects_6_33() {
     let (_db, a) = filled();
     a.run("CREATE VIEW F AS SELECT UPPER(C) AS U FROM T").unwrap();
     assert_eq!(described(&a, "F"), ["U,CHARACTER LARGE OBJECT,1048576"]);
-    let sql = "SELECT CHAR_LENGTH(UPPER(C)), OCTET_LENGTH(LOWER(C)), POSITION('A€😀éB' IN UPPER(C)) FROM T WHERE K = 2";
+    let sql = "SELECT CHAR_LENGTH(UPPER(C)), OCTET_LENGTH(LOWER(C)), POSITION('A€😀ÉB' IN UPPER(C)) FROM T WHERE K = 2";
     assert_eq!(rows(&a, sql).unwrap(), ["600060,1106940,262140"]);
-    assert_eq!(first(&a, "SELECT SUBSTRING(UPPER(C) FROM 600055) FROM T WHERE K = 2"), "😀Bé€😀B");
+    assert_eq!(first(&a, "SELECT SUBSTRING(UPPER(C) FROM 600055) FROM T WHERE K = 2"), "😀BÉ€😀B");
     assert_eq!(first(&a, "SELECT LOWER(UPPER(C)) FROM T WHERE K = 1"), "  a€😀  ");
     assert_eq!(code(&a, "SELECT UPPER(B) FROM T"), Code::SyntaxRule);
 }
