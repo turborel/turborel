@@ -78,9 +78,9 @@ impl State {
     /// # Errors
     ///
     /// SQLCODE -103 if the table has no such period [SR2b, SR3a], or, under
-    /// RESTRICT, something references it [SR3d i to vi]; or a generation
-    /// expression does, whatever the behavior [SR3d vii] (CONFORMANCE.md,
-    /// Readings of ambiguous text).
+    /// RESTRICT, something references it [SR2d i to vi, SR3d i to vi]. Also
+    /// if a generation expression does, whatever the behavior [SR2d vii,
+    /// SR3d vii] (CONFORMANCE.md, Readings of ambiguous text).
     pub(in crate::db) fn drop_period(&mut self, qn: &QualifiedName, name: &PeriodName, behavior: DropBehavior) -> Result<Dropped> {
         let table = self.base_table(qn)?;
         let Some(at) = table.periods.iter().position(|p| p.name == name.name()) else {
@@ -91,13 +91,14 @@ impl State {
         let mut desc = self.base_table(qn)?;
         let before = self.clone();
         let removed = desc.periods.remove(at);
-        // [SR3d vii] GR2f drops no generated column, so none may reference
-        // it under CASCADE either.
+        // [SR2d vii, SR3d vii] GR1d and GR2f drop no generated column, so
+        // none may reference it under CASCADE either.
+        let generated = if *name == PeriodName::SystemTime { "SR2d vii" } else { "SR3d vii" };
         for (k, c) in desc.columns.iter().enumerate() {
             let Some(g) = c.generation() else { continue };
             if bind_generation(self, &desc, (k, g)).is_err() {
                 return Err(rule(format!(
-                    "[ISO/IEC 9075-2:2023 §11.28 SR3d vii] the generation expression of column {} of {qn} references period {}",
+                    "[ISO/IEC 9075-2:2023 §11.28 {generated}] the generation expression of column {} of {qn} references period {}",
                     c.name, removed.name
                 )));
             }
