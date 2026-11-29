@@ -14,6 +14,10 @@ use crate::hash::HashFunction;
 use crate::log::{FileLog, FileLogOptions, Log, LogCapabilities, Lsn, OFFSET_BITS, Records};
 use crate::sync::lock_builtin;
 
+/// \[EXTENSION\] The name of the log storage a restore opens a database
+/// with, its seed's records then its own log.
+pub const SEEDED_LOGS: &str = "restored";
+
 /// \[EXTENSION\] A seed's records, then a log of the database's own, as
 /// the module's documentation says.
 pub struct SeededLog {
@@ -114,7 +118,7 @@ fn log_dir(place: &StorePlace<'_>) -> PathBuf {
 
 impl LogStorage for SeededLogs {
     fn name(&self) -> &'static str {
-        "restored"
+        SEEDED_LOGS
     }
 
     fn open(&self, place: &StorePlace<'_>) -> Result<Option<OpenedLog>> {
