@@ -1,23 +1,24 @@
-//! How fast a database kept in a directory changes rows (RULES.md D25,
-//! D31): updates of every row of a table, committed in transactions of a
-//! thousand rows, so what each changed row costs shows past each commit's
-//! sync: its record in the log, and its older version in the row store's
-//! undo store (`engine/rows/undo.rs`); with and without a reader holding the older versions. And
-//! how fast such a database recovers after a crash, in log records read; and
-//! how fast every row's update, made in one transaction, is rolled back. Run
-//! with `cargo xtask bench`, on the harness (RULES.md R-BENCH-1). And how
-//! fast such a database scans a table ten times its buffer pool, of the
-//! row store and of the column store, its groups frozen, with its pages
-//! read ahead on its job (`turborel-read-ahead`, RULES.md D30) and with
-//! none read ahead. And, of a table of 16 columns many times its pool, of
-//! the row store, of the column store and of it laid out as PAX, how fast
-//! a row is fetched by its key, whole and two of its columns, and two
-//! columns and all are scanned: what each layout reads of a row (RULES.md
-//! D31). And, of such a table of the row store, held by its pool and many
-//! times it, what the planner's weights price (RULES.md D35): a row
-//! scanned, a row fetched by an index of another column, and the entries
-//! of that index alone; a join of keys by the key's index and by a hash
-//! join.
+//! How fast a database kept in a directory works (RULES.md D25, D31).
+//!
+//! Every row of a table is updated in transactions of a thousand rows, so
+//! what each changed row costs shows past each commit's sync. That is its
+//! record in the log and its older version in the row store's undo store
+//! (`engine/rows/undo.rs`), with and without a reader holding the older
+//! versions. Such a database recovers after a crash, timed in log records
+//! read, and every row's update, made in one transaction, is rolled back.
+//!
+//! A table ten times the buffer pool is scanned, of the row store and of
+//! the column store, its groups frozen. Its pages are read ahead on the
+//! database's job (`turborel-read-ahead`, RULES.md D30) and not.
+//!
+//! A table of 16 columns many times the pool is kept in the row store, in
+//! the column store and laid out as PAX. A row is fetched by its key, whole
+//! and two of its columns, and two columns and all are scanned, so each
+//! layout shows what it reads of a row (RULES.md D31).
+//!
+//! Last, the row store's table, held by its pool and many times it, gives
+//! what the planner's weights price (RULES.md D35). Run with `cargo xtask
+//! bench`, on the harness (RULES.md R-BENCH-1).
 
 #![allow(
     clippy::unwrap_used,
@@ -48,16 +49,16 @@ const PER_TRANSACTION: u64 = 1_000;
 /// INSERT of their setup writes.
 const SCANNED: u64 = 100_000;
 const PER_INSERT: u64 = 1_000;
-/// The buffer pool of the database scanned: 2 MiB, a tenth of a table.
+/// The buffer pool of the database scanned, 2 MiB, a tenth of a table.
 const SCAN_POOL: i128 = 2 << 20;
-/// A buffer pool that holds a table of 16 columns whole: 128 MiB.
+/// A buffer pool that holds a table of 16 columns whole, 128 MiB.
 const HOLDING_POOL: i128 = 128 << 20;
 /// Rows of the tables of 16 columns, and the rows fetched by key a run.
 const WIDE: u64 = 200_000;
 const FETCHED: u64 = 2_000;
-/// Keys a join of the weights' finds by the table's key: where, in a pool
-/// many times smaller than the table, its index and a hash join cost
-/// about the same.
+/// Keys a join of the weights' finds by the table's key. At this many, in
+/// a pool many times smaller than the table, its index and a hash join
+/// cost about the same.
 const JOINED: u64 = 3_000;
 
 fn main() {
@@ -91,7 +92,7 @@ fn main() {
         || {
             let (db, dir) = database_at(&bench, &made);
             updated(&db);
-            // Not closed: opening it again recovers it.
+            // Not closed, so opening it again recovers it.
             drop(db);
             dir
         },
@@ -109,11 +110,10 @@ fn main() {
     }
 }
 
-/// Of tables of 16 columns of scattered numbers, WR of the row store, WC
-/// of the column store and WP of it laid out as PAX (COLUMNSTORE.LAYOUT),
-/// their groups frozen, many times the pool: rows
-/// fetched by key, whole and two columns of each, and two columns and all
-/// scanned.
+/// Tables of 16 columns of scattered numbers, many times the pool. WR is
+/// of the row store, WC of the column store and WP of it laid out as PAX
+/// (COLUMNSTORE.LAYOUT), their groups frozen. Rows are fetched by key,
+/// whole and two columns of each, and two columns and all are scanned.
 fn wide(bench: &Bench) {
     let db = Database::new();
     db.set_setting("STORAGE.POOL_BYTES", &Value::Exact(Decimal::new(SCAN_POOL, 0))).unwrap();
@@ -170,12 +170,12 @@ fn fetched(s: &Session, sql: &str) -> u64 {
 }
 
 /// What the planner's weights price, of WR, a table of 16 columns of the
-/// row store, in a database of a buffer pool of `pool` bytes, `held` as
-/// it says: a column of every row summed; a column of 1,000 rows summed,
+/// row store, in a database of a buffer pool of `pool` bytes, `held` as it
+/// says. A column of every row is summed. A column of 1,000 rows is summed,
 /// fetched by an index of another column, and the entries alone of that
-/// index counted; and a column summed of `JOINED` scattered keys joined
-/// to the rows of those keys by the key's index and, the index's descents
-/// priced past any scan (PLANNER.INDEX_DESCENT_COST), by a hash join.
+/// index are counted. A column is summed of `JOINED` scattered keys joined
+/// to the rows of those keys by the key's index and by a hash join, the
+/// index's descents priced past any scan (PLANNER.INDEX_DESCENT_COST).
 fn weights(bench: &Bench, pool: i128, held: &str) {
     let db = Database::new();
     db.set_setting("STORAGE.POOL_BYTES", &Value::Exact(Decimal::new(pool, 0))).unwrap();

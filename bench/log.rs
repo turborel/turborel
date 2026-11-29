@@ -1,7 +1,7 @@
-//! How fast the file log commits (RULES.md D25): committers that each append
-//! a record and sync it, on several threads, and how many syncs group
-//! commit saved; and appends without syncs. Run with `cargo xtask bench`,
-//! on the harness (RULES.md R-BENCH-1).
+//! How fast the file log commits (RULES.md D25). Committers each append a
+//! record and sync it, on several threads, and the run tells how many syncs
+//! group commit saved. Appends without syncs run too. Run with `cargo xtask
+//! bench`, on the harness (RULES.md R-BENCH-1).
 
 #![allow(
     clippy::unwrap_used,

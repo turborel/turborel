@@ -1,7 +1,7 @@
-//! The "btree" method by key pattern (RULES.md D500): entries inserted in
-//! key order per thread, scattered, and at a hot right edge every thread
-//! appends to at once; then found by equality, and read by short ranges of
-//! a hundred keys, on one and on several threads.
+//! The "btree" method by key pattern (RULES.md D500). Entries are inserted
+//! in key order per thread, scattered, and at a hot right edge every thread
+//! appends to at once. They are then found by equality and read by short
+//! ranges of a hundred keys, on one and on several threads.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};

@@ -95,7 +95,7 @@ fn main() {
 }
 
 /// Small squares, one at each grid point, against a large prepared
-/// polygon: a join's inner candidates against its prepared outer row.
+/// polygon, as a join's inner candidates meet its prepared outer row.
 fn prepared_shapes(bench: &Bench, points: &[Geometry]) {
     let budget = MemoryBudget::new(usize::MAX);
     let squares: Vec<_> = points
@@ -119,9 +119,10 @@ fn prepared_shapes(bench: &Bench, points: &[Geometry]) {
     }
 }
 
-/// Pairs of large polygons: boundaries that cross, one polygon nested in
-/// another, and interleaved combs whose envelopes overlap but whose edges
-/// never meet, the cases where every pair of edges may be tested.
+/// Pairs of large polygons. Their boundaries cross, one polygon is nested
+/// in another, or interleaved combs have envelopes that overlap but edges
+/// that never meet. These are the cases where every pair of edges may be
+/// tested.
 fn polygon_pairs(bench: &Bench) {
     let pairs = [
         ("4096-edge circles crossing", ring(4_096, 50.0_f64, 25.0_f64), ring(4_096, 60.0_f64, 25.0_f64)),
@@ -167,7 +168,7 @@ fn hanging_comb(teeth: u32) -> Geometry {
     Geometry::from_wkt(&format!("POLYGON (({}))", coordinates.join(", ")), 0).unwrap()
 }
 
-/// A comb over the point grid: a base and `teeth` narrow teeth, so a
+/// A comb over the point grid, a base and `teeth` narrow teeth, so a
 /// horizontal ray through the teeth crosses many edges.
 fn comb(teeth: u32) -> Geometry {
     let width = f64::from(SIDE) / f64::from(teeth);

@@ -1,6 +1,6 @@
 //! How fast JSON_VALUE reads a member of a value of the JSON type, its
-//! stored form read in place (RULES.md D89), beside the same
-//! documents kept as JSON text, parsed at each call: a member near the
+//! stored form read in place (RULES.md D89). The same documents are also
+//! kept as JSON text, parsed at each call. The cases read a member near the
 //! start and one near the end of documents of many members, on one and
 //! several threads (RULES.md R-BENCH-1).
 

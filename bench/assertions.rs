@@ -1,10 +1,10 @@
-//! How fast statements run that change a table an assertion reads: an
-//! INSERT, an UPDATE and a DELETE of one row of a table of many, under an
-//! assertion that no row breaks a rule, and under one that bounds the
-//! table's rows; and the same INSERT under an assertion of a SUM, judged
+//! How fast statements run that change a table an assertion reads. An
+//! INSERT, an UPDATE and a DELETE of one row of a table of many run under
+//! an assertion that no row breaks a rule, and under one that bounds the
+//! table's rows. The same INSERT runs under an assertion of a SUM, judged
 //! of the totals it keeps, of a join, and of a grouping, each beside the
-//! same assertion checked whole. Run with
-//! `cargo xtask bench`, on the harness (RULES.md R-BENCH-1).
+//! same assertion checked whole. Run with `cargo xtask bench`, on the
+//! harness (RULES.md R-BENCH-1).
 
 #![allow(
     clippy::unwrap_used,
@@ -68,7 +68,7 @@ fn main() {
 }
 
 /// The tables each INSERT is of, the assertion it is under, and how many
-/// make a run: fewer of a check reading its tables whole.
+/// make a run, fewer of a check reading its tables whole.
 const INSERTED: [(&str, &str, u64); 8] = [
     ("R", "a row rule", STATEMENTS),
     ("C", "a bound on its rows", STATEMENTS),
@@ -80,9 +80,9 @@ const INSERTED: [(&str, &str, u64); 8] = [
     ("HW", "a grouping checked whole", STATEMENTS / 10),
 ];
 
-/// Schema B's tables, each filled, and the assertions on them: of a SUM
-/// of W, a join of P and Q, and a grouping of H, each beside the same
-/// checked whole, of WW, PW and QW, and HW.
+/// Schema B's tables, each filled, and the assertions on them. These are
+/// of a SUM of W, a join of P and Q, and a grouping of H, each beside the
+/// same checked whole, of WW, PW and QW, and HW.
 fn asserted(db: &Database, s: &Session) {
     let tables = ["R", "C", "W", "WW", "P", "Q", "PW", "QW", "H", "HW"];
     let made: Vec<String> = tables.iter().map(|t| format!("CREATE TABLE {t} (K INTEGER NOT NULL, N INTEGER)")).collect();

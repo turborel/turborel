@@ -1,10 +1,11 @@
-//! The TPROC-C-style load of one warehouse, as the driver the workload
-//! follows builds it: 100,000 items, the warehouse with its 100,000 stock
-//! rows and ten districts, 3,000 customers a district each with a history
-//! row, and 3,000 orders a district, the last 900 of them new, each of 5 to
-//! 15 lines; then the two indexes and the procedures. Each value is drawn
-//! as the driver draws it, from the bench's seeded sequence. Rows go in by
-//! a prepared INSERT given many rows at once, as a bulk copy sends them.
+//! The order-entry load of one warehouse, as the driver the workload
+//! follows builds it. It has 100,000 items, the warehouse with its 100,000
+//! stock rows and ten districts, 3,000 customers a district each with a
+//! history row, and 3,000 orders a district, the last 900 of them new,
+//! each of 5 to 15 lines. Then the two indexes and the procedures are made.
+//! Each value is drawn as the driver draws it, from the bench's seeded
+//! sequence. Rows go in by a prepared INSERT given many rows at once, as a
+//! bulk copy sends them.
 
 use turborel::db::{Prepared, Session};
 use turborel::params::Load;
@@ -114,7 +115,7 @@ fn data(r: &mut Random, original: bool) -> Value {
     text(s)
 }
 
-/// Which of `ITEMS` numbers are marked ORIGINAL: a tenth drawn, as the
+/// Which of `ITEMS` numbers are marked ORIGINAL. A tenth are drawn, as the
 /// driver draws them, some twice.
 fn originals(r: &mut Random) -> Vec<bool> {
     let mut marked = vec![false; ITEMS as usize + 1];

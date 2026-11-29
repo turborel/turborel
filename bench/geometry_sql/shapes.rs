@@ -1,8 +1,8 @@
-//! Deterministic realistic geometry: parcels, star-shaped polygons of 32
-//! to 256 vertices whose radius varies with angle, on a jittered grid; and
-//! a road network, wiggling polylines of 17 vertices along the grid's
-//! lines, both ways. No data is downloaded; the same seed gives the same
-//! shapes every run.
+//! Deterministic realistic geometry. Parcels are star-shaped polygons of 32
+//! to 256 vertices whose radius varies with angle, on a jittered grid. A
+//! road network has wiggling polylines of 17 vertices along the grid's
+//! lines, both ways. No data is downloaded, and the same seed gives the
+//! same shapes every run.
 
 use super::harness::scatter;
 
@@ -20,7 +20,7 @@ pub fn parcels() -> Vec<String> {
     (0..PARCEL_SIDE * PARCEL_SIDE).map(parcel).collect()
 }
 
-/// The parcel `n`: a star-shaped ring about a jittered cell centre.
+/// The parcel `n`, a star-shaped ring about a jittered cell centre.
 pub fn parcel(n: u64) -> String {
     let cell = SIDE / f(PARCEL_SIDE);
     let jitter = |k: u64| (f(scatter(n * 31 + k, 1000)) / 1000.0_f64 - 0.5_f64) * cell * 0.3_f64;

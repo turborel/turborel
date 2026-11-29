@@ -1,9 +1,9 @@
-//! How fast the linear hash table works (`engine/hash.rs`): entries added
-//! under scattered keys, found again, and removed until it shrinks back,
-//! on one and on several threads; in a buffer pool that holds the whole
-//! table, and in one a sixteenth of its size, where most of it is in its
-//! file, as when an operator spills. Run with `cargo xtask bench`, on the
-//! harness (RULES.md R-BENCH-1).
+//! How fast the linear hash table works (`engine/hash.rs`). Entries are
+//! added under scattered keys, found again, and removed until it shrinks
+//! back, on one and on several threads. The pool holds the whole table in
+//! one case. In the other it holds a sixteenth of it, so most of the table
+//! is in its file, as when an operator spills. Run with `cargo xtask
+//! bench`, on the harness (RULES.md R-BENCH-1).
 
 #![allow(
     clippy::unwrap_used,
@@ -25,7 +25,7 @@ use turborel::engine::hash::HashTable;
 
 /// Entries per thread.
 const ENTRIES: u64 = 200_000;
-/// Frames: enough for the whole table at eight threads, of 8 KiB pages
+/// Frames enough for the whole table at eight threads, of 8 KiB pages
 /// about three quarters full of entries of 62 bytes.
 const FRAMES: usize = 32_768;
 /// The frames of a sixteenth of the table of `threads` threads.

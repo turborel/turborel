@@ -1,12 +1,13 @@
-//! A broad spatial read taken apart into its phases (RULES.md D137): the
-//! tree's traversal alone, then each candidate's row materialized, then
-//! its geometry decoded, then tested exactly, then the row encoded as the
-//! wire protocol's Rows reply encodes a value (`turborel-protocol`'s
-//! `put_value`: a tag, and of a geometry, its kind's name, its text and
-//! its bytes). Each phase repeats the ones before it, so the time a phase
-//! adds is its rate's difference from the one before. The planner's
-//! weights of a spatial call follow (`weights`): a row of a table scan,
-//! the unit, against a geometry decoded of one vertex and of 129.
+//! A broad spatial read taken apart into its phases (RULES.md D137). First
+//! the tree is traversed alone. Then each candidate's row is materialized,
+//! its geometry decoded, then tested exactly, and the row then encoded as
+//! the wire protocol's Rows reply encodes a value. That is
+//! `turborel-protocol`'s `put_value`, a tag and, of a geometry, its kind's
+//! name, its text and its bytes. Each phase repeats the ones before it, so
+//! the time a phase adds is its rate's difference from the one before. The
+//! planner's weights of a spatial call follow (`weights`). They are a row
+//! of a table scan, the unit, against a geometry decoded of one vertex and
+//! of 129.
 
 use std::hint::black_box;
 use std::sync::Arc;

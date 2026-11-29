@@ -1,10 +1,10 @@
-//! The sysbench-style workloads: each event of a script, on ten tables of
-//! `id`, `k`, `c` and `pad`, keyed by `id` and indexed by `k`. Each
-//! statement is the script's, prepared once for each table as the driver
-//! prepares it, and each key is drawn uniformly over the table's rows, as
-//! the scripts draw them by default. A script of BEGIN and COMMIT runs its
-//! statements in one transaction, begun by SET TRANSACTION as the driver
-//! begins it; a statement outside one ends its own transaction with it.
+//! The scripted workloads, each event of a script on ten tables of `id`,
+//! `k`, `c` and `pad`, keyed by `id` and indexed by `k`. Each statement is
+//! the script's, prepared once for each table as the driver prepares it,
+//! and each key is drawn uniformly over the table's rows, as the scripts
+//! draw them by default. A script of BEGIN and COMMIT runs its statements
+//! in one transaction, begun by SET TRANSACTION as the driver begins it. A
+//! statement outside one ends its own transaction with it.
 
 use std::collections::BTreeMap;
 use std::time::Instant;
@@ -62,7 +62,7 @@ enum Step {
     Insert,
 }
 
-/// A script: its name, whether it is one transaction, and its steps.
+/// A script, with its name, whether it is one transaction, and its steps.
 pub struct Script {
     pub name: &'static str,
     transaction: bool,
@@ -90,14 +90,14 @@ fn statement(n: usize, t: i64) -> String {
     STATEMENTS[n].replace("%u", &t.to_string()).replace("%s", "\"pad\"")
 }
 
-/// What a terminal did: events, and failures by SQLCODE.
+/// What a terminal did, its events and its failures by SQLCODE.
 #[derive(Default)]
 pub struct Tally {
     pub events: u64,
     pub failed: BTreeMap<Failed, u64>,
 }
 
-/// A thread of a script: its client, its statements and its draws.
+/// A thread of a script, with its client, its statements and its draws.
 pub struct Terminal<'a, C: Client> {
     client: C,
     script: &'a Script,

@@ -1,8 +1,8 @@
-//! Joins larger than one probe per outer row suits: an adaptive join whose
-//! windows outgrow a small work area and are partitioned and spilled, and
-//! a join of two indexed tables that descends both trees together
-//! (RULES.md D138). Each case's pairs are counted before timing and
-//! checked against integer inclusion (R-BENCH-1).
+//! Joins larger than one probe per outer row suits. One is an adaptive
+//! join whose windows outgrow a small work area and are partitioned and
+//! spilled. The other is a join of two indexed tables that descends both
+//! trees together (RULES.md D138). Each case's pairs are counted before
+//! timing and checked against integer inclusion (R-BENCH-1).
 
 use std::collections::HashMap;
 use std::hint::black_box;

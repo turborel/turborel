@@ -1,10 +1,10 @@
-//! A TPROC-C-style case: one warehouse loaded anew for each thread count,
-//! as the measurement box restores it for each, its procedures those of
-//! the set named, and its terminals run on the harness. Beside the rate
-//! go NOPM, the New Orders committed a minute, counted as the driver
-//! counts them, by the growth of the districts' next order numbers; each
-//! type's share and mean latency; the failures by SQLCODE; and each CALL's
-//! rows, as the database's statement statistics count them.
+//! An order-entry case. One warehouse is loaded anew for each thread
+//! count, as the measurement box restores it for each, its procedures those
+//! of the set named, and its terminals run on the harness. Beside the rate
+//! go NOPM, the New Orders committed a minute, counted as the driver counts
+//! them by the growth of the districts' next order numbers. Each type's
+//! share and mean latency, the failures by SQLCODE, and each CALL's rows,
+//! as the database's statement statistics count them, go there too.
 
 use std::cell::RefCell;
 
@@ -46,7 +46,7 @@ struct Figures {
     indexes: Vec<Statements>,
 }
 
-/// Measures the TPROC-C-style workload on `threads` terminals of `connect`,
+/// Measures the order-entry workload on `threads` terminals of `connect`,
 /// for `secs` each run, its procedure set named `set`, the case named with
 /// the store's settings `store`.
 pub fn measure<K: Connect>(bench: &Bench, connect: &K, (set, threads, store): (&str, usize, &str), secs: std::time::Duration) {
@@ -115,7 +115,7 @@ fn report(f: &Figures, threads: usize) {
     }
 }
 
-/// The TPROC-C consistency conditions, each a count of the warehouses or
+/// The order-entry consistency conditions, each a count of the warehouses or
 /// districts that break it, checked by SQL once the runs are done.
 const CONSISTENCY: [(&str, &str); 6] = [
     ("W_YTD is the sum of D_YTD", "SELECT COUNT(*) FROM WAREHOUSE WHERE W_YTD <> (SELECT SUM(D_YTD) FROM DISTRICT WHERE D_W_ID = W_ID)"),
@@ -142,7 +142,7 @@ const CONSISTENCY: [(&str, &str); 6] = [
     ),
 ];
 
-/// Each of the TPROC-C consistency conditions checked, and what broke.
+/// Each of the order-entry consistency conditions checked, and what broke.
 fn consistency(client: &mut impl crate::client::Client) {
     let mut failed = Vec::new();
     for (condition, sql) in CONSISTENCY {

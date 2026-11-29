@@ -1,9 +1,9 @@
-//! The shape an R-link tree is left in (RULES.md D139): node count, bytes,
-//! average fill and the total overlap of node envelopes, per level, after
-//! a packed load, after an insert-by-insert load, and after a long mix of
-//! inserts, moves and deletes on each. Also the packed load's rate beside
-//! the insert-by-insert one. Set TURBOREL_SPATIAL_SHAPE=only to run just
-//! this part.
+//! The shape an R-link tree is left in (RULES.md D139). Per level it gives
+//! the node count, the bytes, the average fill and the total overlap of
+//! node envelopes, after a packed load, after an insert-by-insert load,
+//! and after a long mix of inserts, moves and deletes on each. It also
+//! gives the packed load's rate beside the insert-by-insert one. Set
+//! TURBOREL_SPATIAL_SHAPE=only to run just this part.
 
 use std::sync::Arc;
 

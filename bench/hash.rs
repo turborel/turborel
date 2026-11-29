@@ -1,9 +1,9 @@
-//! How fast the built-in hash functions are (RULES.md D30, D460): for every
-//! CRC, slicing-by-16 against the byte-at-a-time reference, on inputs the
-//! size of a small record, a page and a large block; XXH3, XXH64 and
-//! MurmurHash3 from a word to a large block; and the hashers of the
-//! engine's maps on the keys they hold. Run with `cargo xtask bench`, on
-//! the harness (RULES.md R-BENCH-1).
+//! How fast the built-in hash functions are (RULES.md D30, D460). Every
+//! CRC runs by slicing-by-16 against the byte-at-a-time reference, on
+//! inputs the size of a small record, a page and a large block. XXH3, XXH64
+//! and MurmurHash3 run from a word to a large block, and the hashers of the
+//! engine's maps run on the keys they hold. Run with `cargo xtask bench`,
+//! on the harness (RULES.md R-BENCH-1).
 
 #![allow(
     clippy::unwrap_used,
@@ -27,15 +27,15 @@ use turborel::hash::crc::{CATALOGUE, Crc};
 use turborel::hash::murmur::{MurmurBuildHasher, murmur3_x64_128};
 use turborel::hash::xxhash::{Words, Xxh3BuildHasher, xxh3_64, xxh3_64_with_seed, xxh3_128, xxh64};
 
-/// Input sizes of the non-cryptographic functions: a word, a short key, a
-/// row's text, a short record, a page and a large block.
+/// Input sizes of the non-cryptographic functions. They are a word, a
+/// short key, a row's text, a short record, a page and a large block.
 const KEY_SIZES: [usize; 7] = [8, 16, 40, 64, 256, 8 * 1024, 1024 * 1024];
 /// Bytes hashed per run by them.
 const KEY_BYTES: usize = 64 * 1024 * 1024;
 /// Keys hashed per run by a map's hasher.
 const MAP_KEYS: u64 = 16 * 1024 * 1024;
 
-/// Input sizes: a small record, a page, a large block.
+/// Input sizes of a small record, a page and a large block.
 const SIZES: [usize; 3] = [64, 8 * 1024, 1024 * 1024];
 /// Bytes hashed per run with slicing, and with the reference.
 const SLICED_BYTES: usize = 128 * 1024 * 1024;

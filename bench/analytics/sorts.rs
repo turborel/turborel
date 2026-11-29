@@ -1,11 +1,11 @@
-//! How fast ORDER BY and top-N run (RULES.md D364, D365): of T, a row-store
-//! table of 200,000 rows, and of TC, a column-store one of the same rows,
-//! sorted by an integer column, by a decimal one, by a string of a long
-//! shared start, by it under a collation, by three keys, one of nulls, by
-//! the first 10 and the first 10,000 rows by an integer column, and by
-//! every column past a work area of 1 MiB, so spilled. Each is run on the
-//! statement's thread alone and on the executor's workers. Run alone with
-//! `ONLY_VAR` set to `sorts` (RULES.md R-BENCH-1).
+//! How fast ORDER BY and top-N run (RULES.md D364, D365). T is a row-store
+//! table of 200,000 rows and TC a column-store one of the same rows. Each
+//! is sorted by an integer column, by a decimal one, by a string of a long
+//! shared start, by it under a collation, and by three keys, one of nulls.
+//! The first 10 and the first 10,000 rows are taken by an integer column.
+//! Every column is sorted past a work area of 1 MiB, so spilled. Each case
+//! runs on the statement's thread alone and on the executor's workers. Run
+//! alone with `ONLY_VAR` set to `sorts` (RULES.md R-BENCH-1).
 
 use super::harness::{Bench, Case, scatter};
 use turborel::db::{Database, Session};
@@ -58,9 +58,10 @@ fn measured(bench: &Bench, s: &Session, table: &str, label: &str) {
 }
 
 /// Schema B with T, in the row store, and TC, in the column store, each
-/// of `ROWS` rows: K its key, C scattered, E a decimal of few values, S a
-/// string whose first 12 characters every row shares, G one of 10
-/// groups, N one of 100 or null each 7th row, and four more columns.
+/// of `ROWS` rows. K is its key, C scattered, E a decimal of few values,
+/// and S a string whose first 12 characters every row shares. G is one of
+/// 10 groups, N one of 100 or null each 7th row, and four more columns
+/// follow.
 fn database() -> Database {
     let db = Database::new();
     let columns = "K INTEGER NOT NULL, C INTEGER, E DECIMAL(12,2), S VARCHAR(40), G INTEGER, N INTEGER, \

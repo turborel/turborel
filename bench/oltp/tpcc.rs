@@ -1,10 +1,10 @@
-//! The TPROC-C-style terminal: the driver's timed loop, with no keying or
-//! thinking time. Each transaction is drawn from 1 to 23: New Order up to
-//! 10, Payment up to 20, then Delivery, Stock Level and Order Status at one
-//! each, so 10/23, 10/23 and 1/23 of each of the others. Each is a CALL of
-//! its procedure, prepared once, its arguments drawn as the driver draws
-//! them, and sent so that the transaction ends with it: committed once it
-//! succeeds, rolled back if it fails. A failure counts as a transaction,
+//! The order-entry terminal, the driver's timed loop with no keying or
+//! thinking time. Each transaction is drawn from 1 to 23. New Order takes
+//! up to 10, Payment up to 20, then Delivery, Stock Level and Order Status
+//! one each, so 10/23, 10/23 and 1/23 of each of the others. Each is a CALL
+//! of its procedure, prepared once, its arguments drawn as the driver draws
+//! them. It is sent so that the transaction ends with it, committed once it
+//! succeeds and rolled back if it fails. A failure counts as a transaction,
 //! by its SQLCODE, as the driver counts it when it does not raise errors.
 
 use std::collections::BTreeMap;
@@ -18,12 +18,12 @@ use crate::tpcc_load::{C_LAST, CUSTOMERS, DISTRICTS, ITEMS, int};
 
 /// The transaction types, in the order they are reported.
 pub const TYPES: [&str; 5] = ["New Order", "Payment", "Delivery", "Stock Level", "Order Status"];
-/// The draw a transaction is chosen by: 1 to `CHOICES`.
+/// The draw a transaction is chosen by, 1 to `CHOICES`.
 const CHOICES: i64 = 23;
 /// The highest draws of New Order and Payment.
 const NEW_ORDER_UP_TO: i64 = 10;
 const PAYMENT_UP_TO: i64 = 20;
-/// The warehouses: one, as on the measurement box.
+/// The warehouses, one, as on the measurement box.
 const WAREHOUSES: i64 = 1;
 /// The calls prepared, as the driver prepares them.
 const CALLS: [&str; 5] =
@@ -58,7 +58,7 @@ impl Tally {
     }
 }
 
-/// A virtual user: its session, its statements, its draws, and its
+/// A virtual user, with its session, its statements, its draws, and its
 /// district for Stock Level, fixed for the terminal as the driver fixes it.
 pub struct Terminal<C: Client> {
     client: C,
@@ -121,8 +121,9 @@ impl<C: Client> Terminal<C> {
         }
     }
 
-    /// New Order's: 5 to 15 items, one order in a hundred naming an unused
-    /// item last, one line in a hundred from a warehouse drawn at random.
+    /// New Order's arguments. It has 5 to 15 items, one order in a hundred
+    /// names an unused item last, and one line in a hundred is from a warehouse
+    /// drawn at random.
     fn new_order(&mut self) -> Vec<Value> {
         let r = &mut self.random;
         let (d_id, c_id, count, rollback) = (r.number(1, 10), r.number(1, CUSTOMERS), r.number(5, 15), r.number(1, 100));
@@ -140,8 +141,8 @@ impl<C: Client> Terminal<C> {
         vec![int(self.w_id), int(d_id), int(c_id), int(count), int(all_local), array(items), array(supply), array(quantity)]
     }
 
-    /// Payment's: the customer of the home district 85 times in a hundred,
-    /// by last name 60 times in a hundred.
+    /// Payment's arguments. The customer is of the home district 85 times in a
+    /// hundred, and found by last name 60 times in a hundred.
     fn payment(&mut self) -> Vec<Value> {
         let r = &mut self.random;
         let d_id = r.number(1, 10);
@@ -154,7 +155,7 @@ impl<C: Client> Terminal<C> {
         vec![int(self.w_id), int(d_id), int(customer_w), int(customer_d), int(c_id), int(by_name), int(amount), name(last)]
     }
 
-    /// Order Status's: by last name 60 times in a hundred.
+    /// Order Status's arguments. The customer is found by last name 60 times in a hundred.
     fn order_status(&mut self) -> Vec<Value> {
         let r = &mut self.random;
         let d_id = r.number(1, 10);
@@ -165,7 +166,7 @@ impl<C: Client> Terminal<C> {
     }
 }
 
-/// The orders the districts have taken: the sum of their next order
+/// The orders the districts have taken, the sum of their next order
 /// numbers, whose growth the driver counts as New Orders committed.
 pub fn orders_taken(client: &mut impl Client) -> i64 {
     let rows = client.direct("SELECT SUM(D_NEXT_O_ID) FROM DISTRICT", true).unwrap();

@@ -1,5 +1,5 @@
-//! The reference system engine: projecting and unprojecting points,
-//! datum shifts, and geodesic distances and areas, per point.
+//! The reference system engine. It projects and unprojects points, shifts
+//! datums, and finds geodesic distances and areas, per point.
 
 use std::hint::black_box;
 
@@ -22,7 +22,7 @@ const LAMBERT_93: &str = r#"PROJCS["RGF93 / Lambert-93",GEOGCS["RGF93",DATUM["Re
 /// Helmert shift.
 const BNG: &str = r#"PROJCS["OSGB 1936 / British National Grid",GEOGCS["OSGB 1936",DATUM["OSGB_1936",SPHEROID["Airy 1830",6377563.396,299.3249646],TOWGS84[446.448,-125.157,542.06,0.15,0.247,0.842,-20.489]],PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433]],PROJECTION["Transverse_Mercator"],PARAMETER["latitude_of_origin",49],PARAMETER["central_meridian",-2],PARAMETER["scale_factor",0.9996012717],PARAMETER["false_easting",400000],PARAMETER["false_northing",-100000],UNIT["metre",1]]"#;
 
-/// A target system: a catalog SRID or a definition's text.
+/// A target system, a catalog SRID or a definition's text.
 #[derive(Clone, Copy)]
 enum Target {
     Srid(i32),

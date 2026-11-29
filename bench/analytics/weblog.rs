@@ -10,10 +10,10 @@
 //! each gave and a checksum of them, which two builds' runs are compared
 //! by. Between the queries it times a fixed piece of work, and marks the
 //! queries beside which that work ran slow, since other work then shared
-//! the processors and their times mean little. It is a suite of the analytics benchmark, run alone as `cargo xtask
-//! bench weblog`, whose options reach it as the variables below. It
-//! stands in for runs on a reference log too large for a developer's
-//! machine. Its use is to rank the queries, to profile one, to read a
+//! the processors and their times mean little. It is a suite of the
+//! analytics benchmark, run alone as `cargo xtask bench weblog`, whose
+//! options reach it as the variables below. It stands in for runs on a
+//! reference log too large for a developer's machine. Its use is to rank the queries, to profile one, to read a
 //! plan and to tell whether a change moved one. It does not state how
 //! fast the database is.
 

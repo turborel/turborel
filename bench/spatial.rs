@@ -1,9 +1,10 @@
 //! Spatial workloads expressed with the same SQL for scans, B-trees and
-//! R-trees: rectangular filters, points joined to rectangles, nearest
-//! points by squared Euclidean distance, and readers sharing a table with
-//! writers. The same statements remain the baseline when access paths
-//! change. Every result is fetched; setup is outside the timed operation.
-//! Run with `cargo xtask bench spatial --save before` (R-BENCH-1).
+//! R-trees. They are rectangular filters, points joined to rectangles,
+//! nearest points by squared Euclidean distance, and readers sharing a
+//! table with writers. The same statements remain the baseline when access
+//! paths change. Every result is fetched, and setup is outside the timed
+//! operation. Run with `cargo xtask bench spatial --save before`
+//! (R-BENCH-1).
 
 #![allow(
     clippy::unwrap_used,

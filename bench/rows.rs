@@ -1,8 +1,8 @@
-//! How fast the row store keeps rows (RULES.md D31): inserts, fetches by
-//! row id, and scans of every column and of one, of short rows (about 40
-//! bytes stored) and of rows with a 4 KiB value out of line, in a buffer
-//! pool that holds the table. Run with `cargo xtask bench`, on the harness
-//! (RULES.md R-BENCH-1).
+//! How fast the row store keeps rows (RULES.md D31). The cases are
+//! inserts, fetches by row id, and scans of every column and of one. Rows
+//! are short (about 40 bytes stored) or have a 4 KiB value out of line, in
+//! a buffer pool that holds the table. Run with `cargo xtask bench`, on the
+//! harness (RULES.md R-BENCH-1).
 
 #![allow(
     clippy::unwrap_used,
@@ -29,7 +29,7 @@ use turborel::txn::NO_TRANSACTION;
 use turborel::value::Spelled;
 use turborel::value::{DataType, Decimal, Value};
 
-/// Short rows per table, and frames: enough for the whole table.
+/// Short rows per table, and frames enough for the whole table.
 const ROWS: u64 = 200_000;
 const FRAMES: usize = 65_536;
 
@@ -65,12 +65,12 @@ fn main() {
     }
 }
 
-/// The length of the last column: long enough for `long` bytes.
+/// The length of the last column, long enough for `long` bytes.
 fn last_length(long: usize) -> usize {
     if long > 0 { 5000 } else { 8 }
 }
 
-/// A row: an integer, a CHAR(40), a DOUBLE PRECISION, and a last column
+/// A row of an integer, a CHAR(40), a DOUBLE PRECISION, and a last column
 /// holding `long` bytes.
 fn row(n: u64, long: usize) -> Row {
     vec![

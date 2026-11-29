@@ -1,7 +1,8 @@
-//! The sysbench-style tables, as the prepare command makes them: ten tables
-//! `sbtest1` to `sbtest10`, `id` an identity column given its values by
-//! default, each row's `k` drawn uniformly over the rows and `c` and `pad`
-//! of random digits in groups; then the index on `k` of each.
+//! The scripted workloads' tables, as the prepare command makes them. They
+//! are ten tables `sbtest1` to `sbtest10`, `id` an identity column given
+//! its values by default, each row's `k` drawn uniformly over the rows and
+//! `c` and `pad` of random digits in groups. Then the index on `k` of each
+//! is made.
 
 use turborel::db::Session;
 use turborel::value::Value;
