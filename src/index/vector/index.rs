@@ -298,6 +298,17 @@ impl<E: Engine> Index for VectorIndex<E> {
         }
         self.spot_checked(&sample)
     }
+    // A CREATE INDEX build's: inserted one by one, as by default, and its
+    // metric spot-checked as at a load (R8.3).
+    fn load_beside_writers(&self, entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>, _work: (&WorkAreas, Area)) -> Result<()> {
+        let mut sample: Vec<Value> = Vec::new();
+        for entry in entries {
+            let (key, row) = entry?;
+            kept(&key, &mut sample);
+            self.insert(key, row)?;
+        }
+        self.spot_checked(&sample)
+    }
     fn remove(&self, key: &Key, row: RowId) -> Result<()> {
         match self.floats(key)? {
             Some(v) => self.engine().remove(&v, row),
