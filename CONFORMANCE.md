@@ -5152,7 +5152,7 @@ The SQLSTATE classes are §22.1, in `error/state.rs` and `db/completion.rs`.
 | 2023 §9.24 GR2, IL056 and IL057, the most items of the initial and the intermediate result row types | 1,000 each | `db/dynamic/ptf.rs` |
 | 2023 §9.26, IL058, the longest PTF extended name | 128 characters, VARCHAR(128) | `catalog/routines.rs` |
 | 2023 §9.24 GR2 (UV131) the names of the private variables, the PTF extended names and the status variable | PTF_FULL_ROW_t, PTF_PARTITIONING_t, PTF_ORDERING_t, PTF_REQUESTED_ROW_t, PTF_CURSOR_ROW_t, PTF_CURSOR_t of the t-th generic table, PTF_DESCRIPTOR_p of the p-th parameter, PTF_INITIAL_RESULT and PTF_INTERMEDIATE_RESULT | `db/ptf/area.rs` |
-| 2023 §9.25 GR10, GR11 (UV133) the names and declared type of the pass-through input surrogate columns | PTF_PASS_THROUGH_t, an underscore added until no column of the table has it; BIGINT, the row's place among its table's rows | `db/ptf/compile.rs`, `db/ptf/execute.rs` |
+| 2023 §9.25 GR10, GR11 (UV133) the names and declared type of the pass-through input surrogate columns | PTF_PASS_THROUGH_t, an underscore added until no column of the table has it. BIGINT, the row's place among its table's rows | `db/ptf/compile.rs`, `db/ptf/execute.rs` |
 | 2023 §9.25 (UA056) the partitioning of a table argument of row semantics | One partition of all its rows, its virtual processors one | `db/ptf/execute.rs` |
 
 ### SQL/JSON
@@ -5164,7 +5164,7 @@ The SQLSTATE classes are §22.1, in `error/state.rs` and `db/completion.rs`.
 | 2023 §9.46 GR4, GR5, IA050, IA054, IV185, whether and how the context item and the FORMAT JSON arguments are parsed before the path is evaluated | They are, WITHOUT UNIQUE KEYS, so a text that is no JSON text is 22032 whether the path reads it or not | `json/query.rs` |
 | 2023 §9.42 GR3a iii 3 A VIII 2, UA057, whether members of one key are removed as JSON text is parsed | None is. Every member is kept, so WITH UNIQUE KEYS can refuse them. | `json/text.rs` |
 | 2023 §9.42 GR3a iii 3 A VIII 1, US039, the order the members of a JSON object are enumerated in | The order written | `json/text.rs` |
-| 2023 §9.43 GR2a ii, UV097, the JSON text an SQL/JSON item is serialized as | No insignificant white space. Members in the order kept, those of one key all. Of a string, `"` and `\` escaped as `\"` and `\\`, and U+0000 to U+001F as `\b`, `\f`, `\n`, `\r` or `\t`, else `\u` and four lower case hexadecimal digits; no other character. A number as CAST writes it, a DECFLOAT without an exponent. | `json/serialize.rs` |
+| 2023 §9.43 GR2a ii, UV097, the JSON text an SQL/JSON item is serialized as | No insignificant white space. Members in the order kept, those of one key all. Of a string, `"` and `\` escaped as `\"` and `\\`, and U+0000 to U+001F as `\b`, `\f`, `\n`, `\r` or `\t`, else `\u` and four lower case hexadecimal digits, and no other character. A number as CAST writes it, a DECFLOAT without an exponent. | `json/serialize.rs` |
 | 2023 §9.46 SR9, IA223, whether a syntactic analysis of a path may find an exception its evaluation would raise | None is made. Each exception is raised as the path is evaluated. | `json/path/parse.rs` |
 | 2023 §9.46 GR11g ii 1 C, GR11g ii 2 B, IA071, whether a member or wildcard member accessor of an object of two members of one key raises 22037 | It does not | `json/path/eval/accessors.rs` |
 | 2023 §9.46 GR11g ii 1 D II 2 a, UA075, which member of one key a member accessor takes | The first kept, the first written | `json/path/eval/accessors.rs` |
@@ -5193,7 +5193,7 @@ The SQLSTATE classes are §22.1, in `error/state.rs` and `db/completion.rs`.
 | 86 §3.4 binding of programs to modules | `Session` and `Params` | `db.rs`, `params.rs` |
 | 86 §7.1 GR2 the end of a session with a transaction open | COMMIT, or ROLLBACK, as the setting SESSION.COMMIT_AT_END says | `txn.rs`, `db.rs` |
 | 86 §5.6 SR6 length of USER | The identifier's own length | `binder.rs` |
-| ISO/IEC 9075-2:2023 §6.4 GR6 to GR9 CURRENT_USER, CURRENT_ROLE, SESSION_USER, SYSTEM_USER | CURRENT_USER is the top cell's user, null in a trigger or routine of a schema a role owns; CURRENT_ROLE its role. SESSION_USER and SYSTEM_USER are the session's user identifier, which SET SESSION AUTHORIZATION sets: a library runs under no operating system user of its own. | `catalog/roles.rs`, `binder/values.rs` |
+| ISO/IEC 9075-2:2023 §6.4 GR6 to GR9 CURRENT_USER, CURRENT_ROLE, SESSION_USER, SYSTEM_USER | CURRENT_USER is the top cell's user, null in a trigger or routine of a schema a role owns, and CURRENT_ROLE is its role. SESSION_USER and SYSTEM_USER are the session's user identifier, which SET SESSION AUTHORIZATION sets, as a library runs under no operating system user of its own. | `catalog/roles.rs`, `binder/values.rs` |
 | ISO/IEC 9075-2:2023 §12.4 IW141 who may create a role | The database's owner, and each user it allows by ALTER USER ... CREATE ROLE. | `db/roles.rs`, `db/users.rs` |
 | §5.4; Annex B, item 41 which `<identifier>`s are valid `<authorization identifier>`s | Any, for a session the host program starts. A server's client is one of the users the database keeps (RULES.md D43), or one its authenticator accepts, the name it gives read as an `<identifier>`. | `db/users.rs`, `lexer.rs` |
 | §4.30, §15.1 GR8a the authorization identifier a session begins with, and the default SQL-server | The user the client connects as, at a server. For a session the host program starts, the identifier it names. DEFAULT is the server the command line names, connected to as it starts. | `db.rs`, `cli/src/dial.rs` |
@@ -5217,22 +5217,22 @@ The SQLSTATE classes are §22.1, in `error/state.rs` and `db/completion.rs`.
 | 86 §3.3, §4.6, §4.7 how schemas are created and stored | `Database::schema` and the `Catalog` trait. In memory, or kept in a directory with its catalog file and log. | `db.rs`, `catalog.rs`, `db/files.rs` |
 | §5.4 SR8b, §10.6, §11.6, §11.21 who may name a constraint in a schema, which SQL-92 does not restrict | Only the schema's owner, who owns the constraint's table's or domain's schema too. Another is refused (SQLCODE -104) (RULES.md D47). | `db/constraints.rs`, `db/domains.rs` |
 | §11.1 AR1 the privileges a schema definition needs | Through a session, as a server's clients run it, a schema of any name, its authorization identifier the session's, written or implicit [SR2b]. `Database::schema`, the host program's, creates any, naming its AUTHORIZATION. | `db/direct.rs`, `db/schema.rs` |
-| §5.4 SR20 which `<identifier>`s are valid `<catalog name>`s | The one catalog's, the setting CATALOG.NAME's, checked as a statement is read. A definition read again keeps the names it was checked with, so if the catalog is renamed, its views and constraints read as before. | `parser.rs`, `db/schema.rs` |
+| §5.4 SR20 which `<identifier>`s are valid `<catalog name>`s | The one catalog's, the setting CATALOG.NAME's, checked as a statement is read. A definition read again keeps the names it was checked with, so a renamed catalog leaves its views and constraints reading as they were defined. | `parser.rs`, `db/schema.rs` |
 | §21.2.2 the catalog's name | The setting CATALOG.NAME, `TURBOREL` by default | `settings.rs`, `system.rs` |
 | §21.2.27, §21.2.28 L and ML, the lengths of SQL_IDENTIFIER and CHARACTER_DATA | CHARACTER VARYING(128) and CHARACTER VARYING(32767), the longest identifier and character string. A longer text, as a view's definition may be, is shown as null [§21.3.9 Description 3], its definition completing with a warning, 01009 of a search condition, 0100A of a query expression [§11.9 GR2, §11.19 GR13, §11.34 GR4]. This implementation's own system tables are of CHARACTER VARYING too. | `system.rs`, `system/definition.rs` |
 | §21.3.23, §21.3.24 the character set SQL_TEXT | Form-of-use UTF-8, 1,112,064 characters (every Unicode scalar value), PAD SPACE | `system/definition.rs` |
 | §21.3.5 how data types are described | A number's by the name it was written with, INTEGER, SMALLINT, BIGINT, DECIMAL or NUMERIC, radix 10, or REAL, DOUBLE PRECISION or FLOAT, radix 2, of the binary precision it holds values of, 24 or 53. A type computed is NUMERIC or FLOAT, but values of one number type written alike, as one row of VALUES or a set operation of INTEGER columns, keep its name (IV159, IV160). The name is no part of the type, so INTEGER and NUMERIC(10,0) are one type. A character string's octet length is 4n. | `value.rs`, `value/types/exact.rs`, `value/types/approximate.rs`, `binder/case.rs` |
 | §21.3.13 names of unnamed constraints | The table's name, the constraint's kind and a number, as `T_PRIMARY1`, `T_NOTNULL2` | `db/constraints.rs` |
 | 2023 §11.3 SR2e v 2 B (UV100) the name of a period constraint | The table's name, the period's and PERIOD, joined by underscores, as `T_P_PERIOD`, an underscore and a number after if its schema has the name | `db/constraints/periods.rs` |
-| ID106, ISO/IEC 9075-2:2023 §8.11 SR3, §11.7 SR5 the `<unique null treatment>` not written | NULLS DISTINCT, as every key and UNIQUE predicate was before one could be written | `ast/schema.rs` |
-| IA201, ISO/IEC 9075-2:2023 §4.25.3.2 whether two rows all null are unique with nulls not distinct | Not: under NULLS NOT DISTINCT they are the same, a key refusing the second and UNIQUE false of them | `db/integrity/keys.rs`, `exec/eval.rs` |
+| ID106, ISO/IEC 9075-2:2023 §8.11 SR3, §11.7 SR5 the `<unique null treatment>` not written | NULLS DISTINCT, the treatment of SQL-92's keys and UNIQUE predicate | `ast/schema.rs` |
+| IA201, ISO/IEC 9075-2:2023 §4.25.3.2 whether two rows all null are unique with nulls not distinct | Not. Under NULLS NOT DISTINCT they are the same, a key refusing the second and UNIQUE false of them | `db/integrity/keys.rs`, `exec/eval.rs` |
 | IE015, ISO/IEC 9075-2:2023 §4.26.3, §4.26.6, §4.26.12 known functional dependencies the rules leave to the implementation | A non-deferrable UNIQUE NULLS NOT DISTINCT determines its table's columns. A table value constructor of at most one row determines its columns. A column compared with a deterministic expression of no column has one value, and one compared with a deterministic expression of columns is determined by them (notes 68 and 69). | `binder/dependencies.rs`, `binder/dependencies/tables.rs`, `binder/dependencies/conditions.rs` |
 | IA203, ISO/IEC 9075-2:2023 §4.26.6 the BPK-sets and BUC-sets of a table value constructor | None | `binder/dependencies.rs` |
 | IA204, ISO/IEC 9075-2:2023 §4.26.16 the known functional dependencies, BPK-sets and BUC-sets of a recursive query | None but the axiomatic | `binder/dependencies.rs` |
 | IA226, ISO/IEC 9075-2:2023 §4.26.16 known functional dependencies of a UNION | None but the axiomatic | `binder/dependencies.rs` |
 | IA046, ISO/IEC 9075-2:2023 §11.49 SR13 whether a triggered action may contain a schema, transaction, connection, dynamic or session statement, and whether that is a Syntax Rule | It may not, nor a cursor statement or a parameter, refused as a Syntax Rule as the trigger is defined (SQLCODE -103) | `db/triggers/define.rs`, `parser/triggers.rs` |
-| IA047, ISO/IEC 9075-2:2023 §11.49 SR14a whether a BEFORE trigger's action may contain a statement that possibly modifies SQL-data | It may not: INSERT, UPDATE, DELETE and MERGE are refused as the trigger is defined (SQLCODE -103) | `db/triggers/define.rs`, `parser/triggers.rs` |
-| IS003, ISO/IEC 9075-2:2023 §4.46.1 the order of triggers of one timestamp of creation | The order they were created in: each keeps an order of creation besides, one more than the greatest of the catalog's as it is defined | `db/triggers/define.rs` |
+| IA047, ISO/IEC 9075-2:2023 §11.49 SR14a whether a BEFORE trigger's action may contain a statement that possibly modifies SQL-data | It may not. INSERT, UPDATE, DELETE and MERGE are refused as the trigger is defined (SQLCODE -103) | `db/triggers/define.rs`, `parser/triggers.rs` |
+| IS003, ISO/IEC 9075-2:2023 §4.46.1 the order of triggers of one timestamp of creation | The order they were created in. Each keeps an order of creation besides, one more than the greatest of the catalog's as it is defined | `db/triggers/define.rs` |
 | US048, ISO/IEC 9075-2:2023 §15.21 GR4a the order a row trigger takes its transitions in | The order the statement changed the rows | `db/triggers/changes.rs`, `db/triggers/fire.rs` |
 | IV223, ISO/IEC 9075-2:2023 §11.51 SR7a the source type of a distinct type of an exact or an approximate type | NUMERIC of its precision and scale, or FLOAT of its precision | `db/user_types.rs` |
 | ID047, ISO/IEC 9075-2:2023 §9.18 SR10b the SQL-path | The schema of the statement's names, the session's default schema or a schema statement's own | `binder/routines.rs` |
@@ -5249,8 +5249,8 @@ The SQLSTATE classes are §22.1, in `error/state.rs` and `db/completion.rs`.
 
 ### Vectors and their indexes
 
-The vector implementation standard leaves these to the implementation or names
-defaults that Turborel tunes (RULES.md D93 to D104).
+The vector implementation standard leaves these to the implementation or
+names defaults that Turborel tunes (RULES.md D93 to D104).
 
 | Rule | Choice | Where |
 |---|---|---|
@@ -5260,12 +5260,12 @@ defaults that Turborel tunes (RULES.md D93 to D104).
 | vector R13.2 filter strategy thresholds | Pre-filter below 1% estimated selectivity, post-filter above 50%, in-filter between | `physical/nearest/approx.rs` |
 | vector R9.4, R10.2 TARGET ACCURACY | 90 by default. Accuracy a asks a list of k × 100 / (101 − a) and probes of lists × 100 / ((101 − a) × 80), capped | `index/vector/ask.rs`, `index/vector/options.rs` |
 | vector §10.4 HNSW | M 16, EF_CONSTRUCTION 200, EF_SEARCH 64, codes trained at 10,000 nodes | `index/hnsw/options.rs` |
-| vector §10.4 IVF | LISTS the square root of the rows, at least 16; PROBES an eighth of the lists; 256 vectors sampled per list | `index/ivf/options.rs` |
+| vector §10.4 IVF | LISTS the square root of the rows, at least 16, PROBES an eighth of the lists, and 256 vectors sampled per list | `index/ivf/options.rs` |
 | vector §10.4 DiskANN | MAX_DEGREE 64, BUILD_LIST 100, ALPHA 1.2, 2 passes, SEARCH_LIST 100, BEAM_WIDTH 4, the nodes within 3 hops of the medoid cached, at most 1% of them, past BUILD_MEMORY (256 MiB) a build of 40 clusters, each point in its nearest 2, consolidation at 20% dead, codes trained at 4,096 nodes, PQ codes of half the dimensions | `engine/diskann.rs`, `index/diskann.rs` |
 | vector §10.4 INVERTED | Blocks of 128 postings, weights FLOAT32 | `index/sparse/options.rs` |
-| vector R7.1 RERANK_FACTOR | 4 of HNSW and IVF; DiskANN's whole search list | `engine/hnsw/query.rs`, `index/ivf/options.rs`, `index/diskann.rs` |
+| vector R7.1 RERANK_FACTOR | 4 of HNSW and IVF, and DiskANN's whole search list | `engine/hnsw/query.rs`, `index/ivf/options.rs`, `index/diskann.rs` |
 | vector R11.1, §11.3 hybrid candidates and K | TOP_N × 4, and RRF's K 60 | `binder/hybrid_search.rs`, `parser/query/hybrid_search.rs` |
-| vector R12.3 embedding batch | 64 texts by default, a model's BATCH_SIZE; 4,096 texts embedded ahead by the queue | `vector/embed.rs`, `vector/embed/model.rs` |
+| vector R12.3 embedding batch | 64 texts by default, a model's BATCH_SIZE, and 4,096 texts embedded ahead by the queue | `vector/embed.rs`, `vector/embed/model.rs` |
 | vector R12.6 when the queue runs | After each commit that wrote, and as the database opens, by the job `turborel-embedding` | `db/embedding/queue.rs` |
 | A metric's or a quantizer's name | A regular identifier in upper case, or two joined by a period | `db/vectors.rs` |
 
@@ -5280,9 +5280,9 @@ D140 to D145, D147 to D152).
 | GS §7.3 the default match mode | REPEATABLE ELEMENTS | `binder/graph/pattern.rs` |
 | GS §20 limits | MAX_PATH_LENGTH and MAX_PATHS_PER_PARTITION none, MAX_SEARCH_STATES 10,000,000, ON LIMIT ERROR, of GRAPH.* | `settings/graph.rs` |
 | GS §17 parallel search | EXECUTOR.GRAPH_THREADS workers, 1 by default | `exec/graph_table/limits.rs` |
-| GS §17 when a search is parallel | on its workers only when there are more than one and its states, estimated from the graph's size, reach GRAPH.PARALLEL_MIN_STATES (16,384 by default); the starts in morsels, or one start's levels | `graph/search/choice.rs` |
-| GS §15 the algorithm of ANY SHORTEST from many starts | MS-BFS, 64 starts at once, when a batch's starts times each one's estimated reach cover the graph's vertices; else BFS from each start. A step's degree is of the label transitions its edge's labels and the labels of the node patterns beside it match, once counted, else of every edge | `graph/search/choice.rs` |
-| GS §16 R16.8 PATH_ALGO | chooses within the family the selector and restrictors call for: BFS and MSBFS of ANY SHORTEST and ANY, BFS of ALL SHORTEST and of a restricted shortest selector, BIBFS of one start and one end, DFS of every path, DIJKSTRA of the CHEAPEST selectors; else refused, -103 (GRF-0070) | `graph/search/choice.rs` |
+| GS §17 when a search is parallel | On its workers only when there are more than one and its states, estimated from the graph's size, reach GRAPH.PARALLEL_MIN_STATES (16,384 by default). The starts are taken in morsels, or one start's levels | `graph/search/choice.rs` |
+| GS §15 the algorithm of ANY SHORTEST from many starts | MS-BFS, 64 starts at once, when a batch's starts times each one's estimated reach cover the graph's vertices, else BFS from each start. A step's degree is of the label transitions its edge's labels and the labels of the node patterns beside it match, once counted, else of every edge | `graph/search/choice.rs` |
+| GS §16 R16.8 PATH_ALGO | It chooses within the family the selector and restrictors call for. That is BFS and MSBFS of ANY SHORTEST and ANY, BFS of ALL SHORTEST and of a restricted shortest selector, BIBFS of one start and one end, DFS of every path, DIJKSTRA of the CHEAPEST selectors. Another is refused, -103 (GRF-0070) | `graph/search/choice.rs` |
 | GS §13.2 an adjacency index's name | `GRAPH_ALIAS_ADJACENCY` if none is written | `db/graphs/adjacency.rs` |
 | GS §13.2 DIRECTION | FORWARD keeps the OUT entries, REVERSE the IN ones, BOTH both, the default | `db/graphs/adjacency.rs` |
 | GS §5 R5.1 a native element's identity | `$NODE_ID` and `$EDGE_ID` are the canonical JSON text `{"type":"node","schema":"S","table":"T","id":N}`, `"edge"` of an edge, N from 0 per table, numbers skipped after reopening as an identity column's are | `db/graphs/native/rows.rs` |
@@ -5295,13 +5295,13 @@ D140 to D145, D147 to D152).
 | GS §16 R16.4 unrolling | Quantifiers of at most 3 iterations within no other, at most 16 rigid patterns | `binder/graph/joins/rigid.rs` |
 | A label index's name | `GRAPH_ALIAS_LABELS`, or `NAME_ALIAS` of each table if no table is written | `db/graphs/indexes.rs` |
 | A reachability index's name | `GRAPH_ALIAS_REACHABILITY` if none is written | `db/graphs/indexes.rs` |
-| GS §13.6 statistics | INFORMATION_SCHEMA.GRAPH_STATISTICS: each element table's rows, an edge table's out-degree and in-degree average, median, 90th and 99th percentiles and maximum, a column property's distinct values and share NULL, and each label transition's edges, made of the tables' statistics (RULES.md D151); of an endpoint of several columns, its column of most distinct values stands for it | `stats/graph.rs` |
-| GS §16 R16.8 where a search starts | GRAPH_START, GRAPH_DIRECTION (e, REVERSE), else the end of fewer candidates times fan-out once statistics are known, of a pattern of no selector, ALL SHORTEST or SHORTEST k GROUP, no COST, no limit cutting it and no DETERMINISTIC_PATHS; any other is searched from its first vertex | `exec/graph_table/start.rs` |
+| GS §13.6 statistics | INFORMATION_SCHEMA.GRAPH_STATISTICS: each element table's rows, an edge table's out-degree and in-degree average, median, 90th and 99th percentiles and maximum, a column property's distinct values and share NULL, and each label transition's edges, made of the tables' statistics (RULES.md D151). Of an endpoint of several columns, its column of most distinct values stands for it | `stats/graph.rs` |
+| GS §16 R16.8 where a search starts | GRAPH_START, GRAPH_DIRECTION (e, REVERSE), else the end of fewer candidates times fan-out once statistics are known, of a pattern of no selector, ALL SHORTEST or SHORTEST k GROUP, no COST, no limit cutting it and no DETERMINISTIC_PATHS. Any other is searched from its first vertex | `exec/graph_table/start.rs` |
 
 ### Memory
 
-The standards leave memory to the implementation (RULES.md D38). This is in
-`memory.rs`, `db/files.rs`, `engine.rs`, `spill.rs` and
+The standards leave memory to the implementation (RULES.md D38). This is
+in `memory.rs`, `db/files.rs`, `engine.rs`, `spill.rs` and
 `db/temporary/pages.rs`.
 
 | Setting | Default | Holds |
@@ -5309,15 +5309,14 @@ The standards leave memory to the implementation (RULES.md D38). This is in
 | MEMORY.BUDGET_BYTES | 1 GiB | The database's budget |
 | STORAGE.POOL_BYTES | 128 MiB | A database's buffer pool, of its data file, or for a database in memory shared by its engine and index methods and made with its first table |
 | (none) | 2 MiB | The pool of an engine or index method made in memory on its own |
-| MEMORY.WORK_BYTES | 4 MiB, at least 64 KiB, a session's to set | What an operator, or a temporary table's instance (D49), holds before it spills |
+| MEMORY.WORK_BYTES | 256 MiB, at least 64 KiB, a session's to set | What a sort, hash join, grouping, DISTINCT, EXCEPT, INTERSECT or window holds before it spills. It is granted half the free budget as it starts, reserved, but 4 MiB unreserved where that is less. The lesser of it and 4 MiB bounds a cursor's rows read ahead or kept to scroll, the rows a change keeps for its checks and referential actions, and a session's temporary tables' pages (RULES.md D49) |
 | SPILL.BATCH_BYTES | 16 KiB, from 4 KiB to 1 MiB | The bytes a spilled run is written in |
 
 A set function's accumulator holds its group's values in memory, past
 the work area too. LISTAGG's holds the values that fit in the 32,767
 characters its result can show, of which empty strings joined by an
 empty separator may be any number, and under DISTINCT each distinct
-value, to count them.
-ARRAY_AGG's holds at most 65,535 elements.
+value, to count them. ARRAY_AGG's holds at most 65,535 elements.
 
 A window's partition is held as its rows are read, and spills past the
 work area, so a partition of any size is computed in it. A set function
