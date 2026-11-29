@@ -104,7 +104,8 @@ fn casts_among_numbers() {
 /// zero time zone is Z, and 24:00:00 is the next day's start. Invalid
 /// dates are err:FORG0001, and years past the limits err:FODT0001. That
 /// is a regression test for a year of more digits than an `i64` holds,
-/// which was err:FORG0001. A date and time is cast as its date or time.
+/// which was err:FORG0001, and for 24:00:00 of a fraction not zero past
+/// the microsecond, which was read as the end of the day. A date and time is cast as its date or time.
 #[test]
 fn dates_and_times() {
     let cases = [
@@ -121,6 +122,8 @@ fn dates_and_times() {
         ("12:30:05.500", AtomicType::Time, "12:30:05.5"),
         ("24:00:00", AtomicType::Time, "00:00:00"),
         ("24:00:01", AtomicType::Time, "err:FORG0001"),
+        ("24:00:00.000000", AtomicType::Time, "00:00:00"),
+        ("24:00:00.0000001", AtomicType::Time, "err:FORG0001"),
         ("12:30:05+14:01", AtomicType::Time, "err:FORG0001"),
         ("12:30", AtomicType::Time, "err:FORG0001"),
         ("1999-12-31T24:00:00", AtomicType::DateTime, "2000-01-01T00:00:00"),

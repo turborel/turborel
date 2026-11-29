@@ -141,9 +141,9 @@ fn date_part(text: &str) -> Result<Option<i64>> {
 }
 
 /// The microseconds of the time `text`, hh:mm:ss with a fraction perhaps,
-/// 24:00:00 the end of the day [Schema2 §3.2.8.1]; none if it is no
-/// lexical form of one. Digits of the fraction past the microsecond are
-/// dropped.
+/// 24:00:00 the end of the day, of a fraction of zeros alone [Schema2
+/// §3.2.8.1]; none if it is no lexical form of one. Digits of the
+/// fraction past the microsecond are dropped.
 fn time_part(text: &str) -> Option<i64> {
     let (hour, minute, second) = (number(text, 0, 2)?, number(text, 3, 2)?, number(text, 6, 2)?);
     let colons = text.as_bytes().get(2) == Some(&b':') && text.as_bytes().get(5) == Some(&b':');
@@ -152,7 +152,8 @@ fn time_part(text: &str) -> Option<i64> {
         rest => rest.strip_prefix('.').filter(|f| !f.is_empty() && f.bytes().all(|b| b.is_ascii_digit()))?,
     };
     let micros: i64 = format!("{fraction:0<FRACTION_DIGITS$}").get(..FRACTION_DIGITS)?.parse().ok()?;
-    let end = hour == END_HOUR && minute == 0 && second == 0 && micros == 0;
+    // The whole fraction is zero at 24:00:00, not the part kept.
+    let end = hour == END_HOUR && minute == 0 && second == 0 && fraction.bytes().all(|b| b == b'0');
     if !colons || !(hour < END_HOUR || end) || minute >= SIXTY || second >= SIXTY {
         return None;
     }
