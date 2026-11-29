@@ -143,16 +143,17 @@ fn by_prefix(keys: &[SortKey], batches: &[(Batch, Vec<usize>)], places: &[(u32, 
         whole &= p.is_some_and(|p| p.whole);
         prefixed.push((p.map_or(0, |p| p.bits), place));
     }
-    let all = keys;
+    // Of prefixes of no one kind, none is compared, and rows tie on every
+    // key. Of whole prefixes, the first key is decided by them.
     let ties = if kind.is_none() {
         for p in &mut prefixed {
             p.0 = 0;
         }
-        all
+        keys
     } else if whole {
         keys.get(1..).unwrap_or_default()
     } else {
-        all
+        keys
     };
     prefixed.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| cells_of(batches, places, a.1, b.1, ties)));
     prefixed.into_iter().map(|(_, place)| place).collect()
