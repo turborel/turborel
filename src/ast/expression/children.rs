@@ -64,8 +64,8 @@ impl ValueExpression {
 
     /// Calls `f` with each subquery in it, not those nested in them. These
     /// are its scalar subqueries, those of its arrays, multisets, JSON and
-    /// XMLMAP, and those the conditions of its searched CASEs, Boolean
-    /// values and filters apply to.
+    /// XMLMAP, and those the conditions of its CASEs, Boolean values and
+    /// filters apply to.
     pub fn for_each_subquery<'a>(&'a self, f: &mut dyn FnMut(&'a Subquery)) {
         if let ValueExpression::Subquery(s) = self {
             f(s);
@@ -80,12 +80,8 @@ impl ValueExpression {
         {
             f(s);
         }
-        if let ValueExpression::Case(case) = self
-            && let CaseExpression::Searched { whens, .. } = &**case
-        {
-            for (c, _) in whens {
-                c.for_each_own_subquery(f);
-            }
+        if let ValueExpression::Case(case) = self {
+            case.for_each_own_subquery(f);
         }
         if let ValueExpression::Boolean(c) = self {
             c.for_each_own_subquery(f);
@@ -151,6 +147,23 @@ impl CaseExpression {
                     f(x);
                 }
             }
+        }
+    }
+
+    /// Calls `f` with each subquery its WHEN conditions apply to, those of
+    /// a simple CASE's predicate parts among them [ISO/IEC 9075-2:2023 §6.12
+    /// SR2f ii].
+    fn for_each_own_subquery<'a>(&'a self, f: &mut dyn FnMut(&'a Subquery)) {
+        match self {
+            CaseExpression::NullIf(..) | CaseExpression::Coalesce(_) => {}
+            CaseExpression::Simple { whens, .. } => {
+                for when in whens.iter().flat_map(|(list, _)| list) {
+                    if let WhenOperand::Condition(c) = when {
+                        c.for_each_own_subquery(f);
+                    }
+                }
+            }
+            CaseExpression::Searched { whens, .. } => whens.iter().for_each(|(c, _)| c.for_each_own_subquery(f)),
         }
     }
 }
