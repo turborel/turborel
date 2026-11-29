@@ -18,7 +18,7 @@ use super::args::{arg, as_type, optional, optional_of};
 use super::decimal::{Decimal, Rounding};
 use super::numeric::Number;
 use crate::error::{Result, SqlError};
-use crate::value::datetime::{MICROS_PER_DAY, MICROS_PER_SECOND};
+use crate::value::datetime::{MICROS_PER_DAY, MICROS_PER_MINUTE, MICROS_PER_SECOND};
 use crate::xml::{Atomic, AtomicType, MONTHS, Sequence, day_time_text, duration_value, year_month_text};
 
 /// The functions of [XQueryFO §10.5.1 to §10.5.6].
@@ -31,9 +31,8 @@ pub(super) const FUNCTIONS: [Builtin; 6] = [
     Builtin::function("seconds-from-duration", 1, 1, seconds_from_duration),
 ];
 
-/// Microseconds in an hour and in a minute.
+/// Microseconds in an hour.
 const MICROS_PER_HOUR: i128 = 3_600_000_000;
-const MICROS_PER_MINUTE: i128 = 60_000_000;
 /// The digits of a second's fraction a duration keeps: microseconds.
 const SECOND_SCALE: usize = 6;
 
@@ -345,7 +344,8 @@ fn hours_from_duration(_: &Context<'_>, args: &[Sequence]) -> Result<Sequence> {
 /// [XQueryFO §10.5.5] `fn:minutes-from-duration($arg as
 /// xdt:dayTimeDuration?) as xs:integer?`.
 fn minutes_from_duration(_: &Context<'_>, args: &[Sequence]) -> Result<Sequence> {
-    Ok(duration_arg(args, AtomicType::DayTimeDuration)?.map_or_else(Sequence::empty, |u| component(u, MICROS_PER_MINUTE, MICROS_PER_HOUR)))
+    Ok(duration_arg(args, AtomicType::DayTimeDuration)?
+        .map_or_else(Sequence::empty, |u| component(u, i128::from(MICROS_PER_MINUTE), MICROS_PER_HOUR)))
 }
 
 /// [XQueryFO §10.5.6] `fn:seconds-from-duration($arg as
@@ -353,7 +353,7 @@ fn minutes_from_duration(_: &Context<'_>, args: &[Sequence]) -> Result<Sequence>
 /// form, with their fraction, of its sign.
 fn seconds_from_duration(_: &Context<'_>, args: &[Sequence]) -> Result<Sequence> {
     let Some(micros) = duration_arg(args, AtomicType::DayTimeDuration)? else { return Ok(Sequence::empty()) };
-    let within = micros.checked_rem(MICROS_PER_MINUTE).unwrap_or(0);
+    let within = micros.checked_rem(i128::from(MICROS_PER_MINUTE)).unwrap_or(0);
     let seconds = Decimal::integer(within).divide(&Decimal::integer(i128::from(MICROS_PER_SECOND)), SECOND_SCALE);
     Ok(optional(seconds.map(|s| Atomic::new(AtomicType::Decimal, s.text()))))
 }
