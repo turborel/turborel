@@ -1,12 +1,13 @@
 //! \[DESIGN\] IVF posting lists and their directory in pages, format 1.
-//! A list is a chain of pages, each a header (tag, version, next page)
-//! then fixed-width entries: row, count, vector hash, the squared norm of
-//! the vector a scan reads (its code's decoded, if coded), then the
-//! vector's floats or its code. A metric measured by norms (COSINE) reads
-//! the norm with the vector, and sums only `q·v` an entry. Entries are appended at the list's last page, and
-//! a remove lowers a count in place, a count of 0 a tombstone, so a page
-//! never moves an entry and a scan never misses one. A new last page is
-//! written whole before the old one links to it.
+//! A list is a chain of pages. Each page is a header (tag, version, next
+//! page) and then fixed-width entries. An entry holds its row, count and
+//! vector hash, the squared norm of the vector a scan reads (its code's
+//! decoded, if coded), and then the vector's floats or its code. A metric
+//! measured by norms (COSINE) reads the norm with the vector, and sums
+//! only `q·v` an entry. Entries are appended at the list's last page. A
+//! remove lowers a count in place, and a count of 0 is a tombstone, so a
+//! page never moves an entry and a scan never misses one. A new last page
+//! is written whole before the old one links to it.
 //!
 //! The directory holds each list's first and last pages and counts, a
 //! fixed record each, so one list's change writes one directory page.
@@ -22,11 +23,11 @@ const LIST_TAG: u8 = 76;
 const DIRECTORY_TAG: u8 = 68;
 /// The page formats.
 const VERSION: u8 = 1;
-/// A page's header: tag, version, next page.
+/// A page's header of tag, version and next page.
 pub const HEADER: usize = 10;
 /// Where the next page's id is.
 const NEXT_AT: usize = 2;
-/// An entry's bytes before its vector: row, count, hash, norm.
+/// An entry's bytes before its vector, for row, count, hash and norm.
 pub const ENTRY_HEAD: usize = 24;
 /// Where an entry's count is.
 const COUNT_AT: usize = 8;
@@ -34,7 +35,7 @@ const COUNT_AT: usize = 8;
 const HASH_AT: usize = 12;
 /// Where an entry's squared norm is.
 const NORM_AT: usize = 20;
-/// A directory record's bytes: first page, last page, live, dead.
+/// A directory record's bytes, for first page, last page, live and dead.
 const RECORD: usize = 32;
 /// The bytes of a count.
 const COUNT_BYTES: usize = 4;
@@ -75,7 +76,8 @@ impl Layout {
     }
 }
 
-/// One list: its first and last pages, its live entries and tombstones.
+/// One list, by its first and last pages and its counts of live entries
+/// and tombstones.
 #[derive(Debug, Clone, Copy)]
 pub struct List {
     /// Its first page.
@@ -118,7 +120,7 @@ pub fn new_list(pool: &BufferPool, file: FileId) -> Result<List> {
     Ok(List { head: id, tail: id, live: 0, dead: 0 })
 }
 
-/// Appends `entry` to `list`: the page it went to.
+/// Appends `entry` to `list`, and gives the page it went to.
 ///
 /// # Errors
 ///
@@ -140,7 +142,7 @@ pub fn append(pool: &BufferPool, file: FileId, (layout, list): (&Layout, &mut Li
         id
     };
     if let Err(error) = link(pool, file, list.tail, id.0) {
-        // Never linked: nothing refers to it, and a failed free leaks it only.
+        // Never linked, so nothing refers to it. A failed free leaks it only.
         let _ = pool.free(file, id);
         return Err(error);
     }
@@ -156,7 +158,7 @@ fn link(pool: &BufferPool, file: FileId, id: PageId, next: u64) -> Result<()> {
     Ok(())
 }
 
-/// An entry's bytes, appended to `out`: its vector stored as `payload`,
+/// Appends an entry's bytes to `out`. Its vector is stored as `payload`,
 /// which reads back as a vector of squared norm `norm`.
 pub fn entry(out: &mut Vec<u8>, (row, count, hash): (u64, u32, u64), (payload, norm): (&[u8], f32)) {
     out.extend_from_slice(&row.to_le_bytes());
@@ -179,7 +181,8 @@ pub fn fields(entry: &[u8]) -> Option<(u64, u32, u64)> {
     Some((row, count, hash))
 }
 
-/// Reads page `id` of a list into `buf`: the page it links to next, if any.
+/// Reads page `id` of a list into `buf`, and gives the page it links to
+/// next, if any.
 ///
 /// # Errors
 ///
@@ -193,7 +196,7 @@ pub fn read_page(pool: &BufferPool, file: FileId, id: PageId, buf: &mut Vec<u8>)
 }
 
 /// Changes the count of the entry at `slot` of page `id` by one, up if
-/// `up`: the count it had.
+/// `up`, and gives the count it had.
 ///
 /// # Errors
 ///
@@ -210,7 +213,7 @@ pub fn count(pool: &BufferPool, file: FileId, (layout, id, slot): (&Layout, Page
     Ok(before)
 }
 
-/// What a walk gives each entry to: its page, slot and bytes.
+/// What a walk gives each entry to, with its page, slot and bytes.
 pub type Each<'a> = dyn FnMut(PageId, usize, &[u8]) -> Result<()> + 'a;
 
 /// Gives `each` every entry of the list whose first page is `head`, with
@@ -249,7 +252,7 @@ pub fn pages_of(pool: &BufferPool, file: FileId, head: PageId) -> Result<Vec<Pag
     Ok(pages)
 }
 
-/// Writes `lists`' directory to new pages: its pages, first first.
+/// Writes `lists`' directory to new pages, and gives them in order.
 ///
 /// # Errors
 ///

@@ -1,9 +1,10 @@
 //! \[DESIGN\] Training an IVF index (vector design document §10.4, §10.6,
-//! R7.2, R10.10): a sample of its live vectors drawn, seeded k-means run,
-//! its lists written anew from every live entry, its tombstones left
-//! behind, all with no lock held, as the metric and codec run (R-ERR-4);
-//! then, holding the index, the new state put in place if no change came
-//! meanwhile, and the meta page naming it written. A bulk load trains at once on the entries given.
+//! R7.2, R10.10). A sample of its live vectors is drawn, and seeded
+//! k-means runs on it. Its lists are written anew from every live entry,
+//! and its tombstones are left behind. All this runs with no lock held, as
+//! the metric and codec run (R-ERR-4). Then, holding the index, the new
+//! state is put in place if no change came meanwhile, and the meta page is
+//! written to name it. A bulk load trains at once on the entries given.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -29,8 +30,8 @@ const DEAD_SHARE: u64 = 5;
 /// A training sample, the lists to train, and the codec now.
 type Sampled = (Vec<f32>, usize, Option<Arc<dyn Codec>>);
 
-/// A rebuild's buffers: an entry's stored bytes, the vector they stand
-/// for, a decoded vector, a page.
+/// A rebuild's buffers. They hold an entry's stored bytes, the vector
+/// they stand for, a decoded vector and a page.
 struct Carry {
     payload: Vec<u8>,
     stored: Vec<f32>,
@@ -47,8 +48,8 @@ enum Source<'a> {
 }
 
 impl Inner {
-    /// The lists an index of `live` rows trains: as set, else sqrt(N),
-    /// at least `MIN_LISTS`.
+    /// The lists an index of `live` rows trains. It is the count set, else
+    /// sqrt(N) and at least `MIN_LISTS`.
     fn target_lists(&self, live: u64) -> usize {
         let set = self.tuning.lists.load(Relaxed);
         let auto = usize::try_from(live).unwrap_or(usize::MAX).isqrt().max(MIN_LISTS);
@@ -62,8 +63,9 @@ impl Inner {
 }
 
 impl Ivf {
-    /// Whether maintenance is due: enough rows to train, growth past
-    /// fourfold, tombstones past a fifth, or a changed count of lists.
+    /// Whether maintenance is due. It is due with enough rows to train,
+    /// growth past fourfold, tombstones past a fifth, or a changed count of
+    /// lists.
     pub fn maintenance_due(&self) -> bool {
         let inner = &*self.inner;
         let Ok(state) = read(&inner.state) else { return false };
@@ -108,9 +110,9 @@ impl Ivf {
         let mut state = write(&inner.state)?;
         if state.changes != changes || !Arc::ptr_eq(&state.shape, &old) {
             drop(state);
-            // Changed meanwhile: the new lists are let go, never named by
-            // the meta page, and maintenance stays due for the next try. A
-            // failed free leaks pages only.
+            // It changed meanwhile. The new lists are let go, never named
+            // by the meta page, and maintenance stays due for the next try.
+            // A failed free leaks pages only.
             let _ = free_state(&inner.pool, inner.file, &built);
             return Ok(false);
         }
@@ -141,7 +143,7 @@ impl Ivf {
                     flat.extend_from_slice(&v);
                     return Ok(());
                 }
-                // Reservoir sampling (Vitter's Algorithm R): the n-th
+                // Reservoir sampling (Vitter's Algorithm R). The n-th
                 // vector replaces one kept with probability most / n.
                 let j = rng.below(seen);
                 if j < most {
@@ -239,8 +241,8 @@ impl Ivf {
         self.add(state, (row, count, hash), (&c.payload, &c.stored), &mut c.buf)
     }
 
-    /// Adds an entry, counted `count`, to `state`, new: counted on if it
-    /// holds it, as a load of one pair twice does.
+    /// Adds an entry, counted `count`, to the new `state`. An entry it
+    /// holds already is counted on, as a load of one pair twice needs.
     fn add(
         &self,
         state: &mut State,
@@ -270,8 +272,9 @@ impl Ivf {
         Ok(())
     }
 
-    /// Makes `built` the index's state: its memory reserved, the meta page
-    /// naming it written, then the old state's pages freed.
+    /// Makes `built` the index's state. Its memory is reserved, and the
+    /// meta page is written to name it. Then the old state's pages are
+    /// freed.
     fn swap(&self, state: &mut State, built: State) -> Result<()> {
         let inner = &*self.inner;
         let (pool, file) = (&*inner.pool, inner.file);
@@ -286,23 +289,23 @@ impl Ivf {
             written
         })();
         if let Err(error) = published {
-            // As in `rebuild`: the meta page still names the old state.
+            // As in `rebuild`, the meta page still names the old state.
             let _ = free_state(pool, file, &built);
             return Err(error);
         }
         let old = std::mem::replace(state, built);
         // The meta page names the new state. The old one's pages are freed
-        // once no search reads them: when the last holder of its shape,
-        // maybe this, lets it go.
+        // once no search reads them, when the last holder of its shape lets
+        // it go. That holder may be this one.
         let retired = Retired { pool: Arc::clone(&inner.pool), file, directory: old.directory.clone(), centres: old.centres };
         *lock_builtin(&old.shape.retired) = Some(retired);
         drop(old);
         Ok(())
     }
 
-    /// Adds every entry of `entries` to the index, empty, which nothing
-    /// else reads or writes meanwhile: trained on them at once if they are
-    /// enough, else one list.
+    /// Adds every entry of `entries` to the empty index, which nothing else
+    /// reads or writes meanwhile. It trains on them at once if they are
+    /// enough, else it stays one list.
     ///
     /// # Errors
     ///
@@ -350,7 +353,8 @@ fn decoded(state: &Shape, bytes: &[u8], out: &mut [f32]) {
     }
 }
 
-/// Whether two states store entries alike: neither coded, or one codec.
+/// Whether two states store entries alike. They do if neither is coded,
+/// or both share one codec.
 fn codecs_match(a: Option<&Arc<dyn Codec>>, b: Option<&Arc<dyn Codec>>) -> bool {
     match (a, b) {
         (None, None) => true,

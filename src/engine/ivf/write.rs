@@ -1,10 +1,10 @@
-//! \[DESIGN\] IVF changes, written through to pages (vector design
-//! document R14.5: "IVF assigns to nearest centroid"). An insert of an
-//! entry held counts it once more in place; else it is appended to the
-//! list of the centroid nearest its stored vector. A remove counts it
-//! once less, a tombstone at none. Each change is one page write, made
-//! before memory changes, after memory is reserved, so a failed change
-//! makes none (RULES.md D19). An entry's stored bytes and list are worked
+//! \[DESIGN\] IVF changes, written through to pages (RULES.md D98). The
+//! vector design document's R14.5 says "IVF assigns to nearest centroid".
+//! An insert of an entry held counts it once more in place. Else it is
+//! appended to the list of the centroid nearest its stored vector. A
+//! remove counts it once less, and a count of none is a tombstone. Each
+//! change is written to its pages after memory is reserved and before
+//! memory changes, so a failed change makes none (RULES.md D19). An entry's stored bytes and list are worked
 //! out by the codec and metric before the lock is taken (R-ERR-4).
 
 use std::sync::Arc;
@@ -19,7 +19,7 @@ use crate::error::Result;
 use crate::sync::{lock, read, write};
 use crate::vector::kernels::squared_norm;
 
-/// Where an entry is: its list, page, slot, and count.
+/// Where an entry is, by its list, page and slot, and its count.
 #[derive(Debug, Clone, Copy)]
 pub struct Found {
     pub list: usize,
@@ -28,12 +28,12 @@ pub struct Found {
     pub count: u32,
 }
 
-/// An entry looked for: its row, vector hash and stored bytes.
+/// An entry looked for, by its row, vector hash and stored bytes.
 pub type Wanted<'a> = (u64, u64, &'a [u8]);
 
 impl Shape {
-    /// What an entry of `vector` stores, in `payload`: its floats' bytes,
-    /// or its code; and in `stored` the vector those stand for.
+    /// What an entry of `vector` stores. `payload` gets its floats' bytes
+    /// or its code, and `stored` the vector those stand for.
     pub fn payload(&self, vector: &[f32], (payload, stored): (&mut Vec<u8>, &mut Vec<f32>)) {
         payload.clear();
         stored.clear();
@@ -50,7 +50,8 @@ impl Shape {
         codec.decode(payload, stored);
     }
 
-    /// The list of the centroid nearest `stored`: the only one, untrained.
+    /// The list of the centroid nearest `stored`, or the only list if
+    /// untrained.
     pub fn assign(&self, metric: &Metric, stored: &[f32]) -> usize {
         if self.centroids.is_empty() {
             return 0;
@@ -60,8 +61,8 @@ impl Shape {
 }
 
 impl State {
-    /// The entry `wanted` in list `list`, if held: found by the map, or by
-    /// scanning the list for a key the map does not hold alone.
+    /// The entry `wanted` in list `list`, if held. The map finds it, or a
+    /// scan of the list does for a key the map does not hold alone.
     pub fn find(&self, (pool, file): (&BufferPool, FileId), wanted: Wanted<'_>, list: usize, buf: &mut Vec<u8>) -> Result<Option<Found>> {
         let key = place_key(wanted.0, wanted.1);
         if let Some((at, page)) = self.locate.get(&key).copied().map(unplace) {
@@ -97,8 +98,8 @@ impl State {
     }
 
     /// Changes list `at`'s and the index's counts for an entry whose
-    /// count was `before`, changed up if `up`: a tombstone revived, or
-    /// an entry made one.
+    /// count was `before`, changed up if `up`. Only a tombstone revived or
+    /// an entry made one changes them.
     fn counted(&mut self, at: usize, before: u32, up: bool) {
         let revived = up && before == 0;
         let buried = !up && before == 1;
@@ -153,16 +154,16 @@ impl Ivf {
         Ok(Arc::clone(&read(&self.inner.state)?.shape))
     }
 
-    /// Where `vector` goes in `shape`, in `p`: its stored bytes and list,
-    /// worked out by the codec and metric with no lock held (R-ERR-4).
+    /// Where `vector` goes in `shape`, put in `p` as its stored bytes and
+    /// list. The codec and metric work it out with no lock held (R-ERR-4).
     fn place(&self, shape: &Shape, vector: &[f32], p: &mut Placed) {
         shape.payload(vector, (&mut p.payload, &mut p.stored));
         p.list = shape.assign(&self.inner.metric, &p.stored);
     }
 
-    /// Adds one entry of `row` under `vector`: its place worked out with
-    /// no lock held, then written under the lock if training has not
-    /// replaced the shape it was worked out in meanwhile, else again.
+    /// Adds one entry of `row` under `vector`. Its place is worked out with
+    /// no lock held. It is then written under the lock if training has not
+    /// replaced that shape meanwhile, and worked out again if it has.
     ///
     /// # Errors
     ///
@@ -245,8 +246,8 @@ impl Ivf {
         Err(contended())
     }
 
-    /// The rows with an entry under `vector`, each once: its list read
-    /// with no lock held, its shape kept so its pages are not freed.
+    /// The rows with an entry under `vector`, each once. Its list is read
+    /// with no lock held, and its shape is kept so its pages are not freed.
     ///
     /// # Errors
     ///

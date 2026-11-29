@@ -67,8 +67,8 @@ impl Ivf {
         Ok(Ivf::with(Parts { pool, file, meta, config, metric, quantizer, state, memory, budget: Arc::clone(budget) }))
     }
 
-    /// Writes its directory's records over its pages: each list's last
-    /// page and counts, as they are now.
+    /// Writes its directory's records over its pages, with each list's last
+    /// page and counts as they are now.
     ///
     /// # Errors
     ///
@@ -79,7 +79,7 @@ impl Ivf {
         lists::rewrite_directory(&inner.pool, inner.file, (&state.shape.layout, &state.directory), &state.lists)
     }
 
-    /// Frees every page it holds: for an index dropped, which nothing
+    /// Frees every page it holds. It is for an index dropped, which nothing
     /// reads again.
     ///
     /// # Errors
@@ -121,14 +121,14 @@ pub fn free_pages_of(pool: &BufferPool, file: FileId, (heads, directory, centres
     free_pages(pool, file, &ChainReader::new(pool, file, centres)?.pages()?)
 }
 
-/// The bytes `state` holds in memory: centroids, directory, map.
+/// The bytes `state` holds in memory, for centroids, directory and map.
 pub fn used(state: &State) -> usize {
     let map = state.locate.len().saturating_add(state.collided.len()).saturating_mul(LOCATE_BYTES);
     let lists = state.lists.len().saturating_mul(size_of::<lists::List>());
     map.saturating_add(lists).saturating_add(size_of_val(state.shape.centroids.as_slice()))
 }
 
-/// Reads every list of `state`: its last page, its counts, and each of
+/// Reads every list of `state` for its last page, its counts, and each of
 /// its entries' places in the map.
 fn mapped(pool: &BufferPool, file: FileId, state: &mut State) -> Result<()> {
     let mut buf = Vec::new();
