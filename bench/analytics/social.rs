@@ -31,6 +31,7 @@ use std::env;
 
 use super::harness::{Bench, Case, note, scatter};
 use turborel::db::{Database, Session};
+use turborel::hash::xxhash::xxh3_64;
 use turborel::params::Params;
 
 /// The variable of the scale, in thousands of people.
@@ -178,11 +179,6 @@ fn database(people: u64) -> Database {
     db
 }
 
-/// FNV-1a of `text`.
-fn fnv(text: &str) -> u64 {
-    text.bytes().fold(0xCBF2_9CE4_8422_2325, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01B3))
-}
-
 /// The rows of `sql`, fetched, as how many and the sum of their hashes.
 fn summed(s: &Session, sql: &str) -> (u64, u64) {
     let mut cursor = s.open_cursor(sql).unwrap();
@@ -190,7 +186,7 @@ fn summed(s: &Session, sql: &str) -> (u64, u64) {
     while let Some(row) = cursor.fetch().unwrap() {
         let text: Vec<String> = row.iter().map(|v| v.to_string().trim().to_owned()).collect();
         rows += 1;
-        sum = sum.wrapping_add(fnv(&text.join("|")));
+        sum = sum.wrapping_add(xxh3_64(text.join("|").as_bytes()));
     }
     s.commit().unwrap();
     (rows, sum)
