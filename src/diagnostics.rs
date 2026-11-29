@@ -41,7 +41,7 @@ pub enum Level {
     Error,
     /// Something went wrong, and was handled.
     Warning,
-    /// The database's life: opened, checkpointed, configured.
+    /// The database's life, as it is opened, checkpointed and configured.
     Info,
 }
 

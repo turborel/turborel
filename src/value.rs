@@ -1,4 +1,4 @@
-//! Data types and values: [X3.135-1986 §4.2, §5.5, §5.9] (arithmetic), [X3.135-1986 §5.11] (comparison).
+//! Data types and values [X3.135-1986 §4.2, §5.5], their arithmetic [X3.135-1986 §5.9] and comparison [X3.135-1986 §5.11].
 
 use std::{cmp::Ordering, fmt, sync::Arc};
 
@@ -53,11 +53,11 @@ pub use units::CharUnits;
 
 /// [ISO/IEC 9075-2:2023 §6.1 SR27a, §6.30 SR1c] Largest exact numeric
 /// precision (decimal digits) this implementation supports (IL043), of a
-/// declared type and of every exact result (IV136): the most digits whose units
-/// an `i128` always holds (RULES.md D695).
+/// declared type and of every exact result (IV136). It is the most digits
+/// whose units an `i128` always holds (RULES.md D695).
 pub const MAX_EXACT_PRECISION: u32 = 38;
-/// \[DESIGN\] (RULES.md D695) The most digits whose units an `i64` always
-/// holds: a column of no more is stored in 64 bits, as a batch computes
+/// \[DESIGN\] The most digits whose units an `i64` always holds (RULES.md
+/// D695). A column of no more is stored in 64 bits, as a batch computes
 /// it, and one of more in 128.
 pub const NARROW_EXACT_PRECISION: u32 = 18;
 /// [X3.135-1986 §5.5 SR8] INTEGER has implementor-defined precision and scale 0.
@@ -65,8 +65,8 @@ pub const INTEGER_PRECISION: u32 = 10;
 /// [X3.135-1986 §5.5 SR9] SMALLINT precision is not larger than INTEGER's.
 pub const SMALLINT_PRECISION: u32 = 5;
 /// [ISO/IEC 9075-2:2023 §6.1 SR30] BIGINT's precision is not smaller than
-/// INTEGER's, and decimal as theirs is (IV032): the most digits an exact
-/// value of 64 bits holds, which a row keeps in 64 bits.
+/// INTEGER's, and decimal as theirs is (IV032). It is the most digits an
+/// exact value of 64 bits always holds, so a row keeps it in 64 bits.
 pub const BIGINT_PRECISION: u32 = NARROW_EXACT_PRECISION;
 /// [X3.135-1986 §5.5 SR3] precision of NUMERIC / DECIMAL when omitted.
 pub const DEFAULT_EXACT_PRECISION: u32 = 18;
@@ -74,8 +74,8 @@ pub const DEFAULT_EXACT_PRECISION: u32 = 18;
 pub const REAL_PRECISION: u32 = 24;
 /// [X3.135-1986 §5.5 SR12] DOUBLE PRECISION, in binary digits (IEEE double).
 pub const DOUBLE_PRECISION: u32 = 53;
-/// [ISO/IEC 9075-2:2023 §6.1 SR23] The precisions of DECFLOAT, 1 to this
-/// (IA021): decimal128's digits, the precision of its arithmetic (IV134).
+/// [ISO/IEC 9075-2:2023 §6.1 SR23] DECFLOAT's precisions are 1 to this (IA021).
+/// It is decimal128's digits, the precision of its arithmetic (IV134).
 pub const MAX_DECFLOAT_PRECISION: u32 = 34;
 /// [ISO/IEC 9075-2:2023 §6.1 SR22] DECFLOAT's precision when omitted (ID062).
 pub const DEFAULT_DECFLOAT_PRECISION: u32 = 34;
@@ -85,18 +85,18 @@ pub const DEFAULT_DECFLOAT_PRECISION: u32 = 34;
 pub const NULLS_SORT_HIGH: bool = true;
 
 /// [X3.135-1986 §5.6 SR2] "The specific `<exact numeric type>` of indicator
-/// parameters is implementor-defined": exact numeric of this precision, scale 0.
+/// parameters is implementor-defined". It is this precision, scale 0.
 pub const INDICATOR_PRECISION: u32 = 9;
 
 // ---------------------------------------------------------------------------
 // Limits the standard does not set. A type beyond one is valid SQL-86 that this
-// implementation does not process: SQLCODE -900 (RULES.md D18).
+// implementation does not process, so it fails with SQLCODE -900 (RULES.md D18).
 // ---------------------------------------------------------------------------
 
-/// \[DESIGN\] Longest BINARY(`<length>`) and BINARY VARYING, in octets:
-/// the implementation-defined maxima IL003 and IL007 [ISO/IEC 9075-2:2023
-/// §6.32 SR6a], the longest character string's at one octet to a
-/// character.
+/// \[DESIGN\] Longest BINARY(`<length>`) and BINARY VARYING, in octets.
+/// They are the implementation-defined maxima IL003 and IL007 [ISO/IEC
+/// 9075-2:2023 §6.32 SR6a], the longest character string's at one octet to
+/// a character.
 pub const MAX_BINARY_LENGTH: u32 = 32_767;
 
 /// \[DESIGN\] Longest `CHARACTER(<length>)`. [X3.135-1986 §5.5 SR2] only requires a
@@ -119,7 +119,7 @@ pub enum DataType {
         units: CharUnits,
     },
     /// [ISO/IEC 9075:1992 §6.1] CHARACTER VARYING(length), CHAR VARYING,
-    /// VARCHAR: a character string of variable length.
+    /// VARCHAR, a character string of variable length.
     Varying {
         /// The maximum length, in `units`.
         length: u32,
@@ -142,29 +142,29 @@ pub enum DataType {
         /// How it was written.
         spelled: Spelled,
     },
-    /// [ISO/IEC 9075-2:2023 §6.1] DECFLOAT(precision): decimal floating
+    /// [ISO/IEC 9075-2:2023 §6.1] DECFLOAT(precision), decimal floating
     /// point.
     DecFloat {
         /// Decimal digits of the coefficient.
         precision: u32,
     },
-    /// [ISO/IEC 9075-2:2023 §6.1] BINARY(length): a binary string of
+    /// [ISO/IEC 9075-2:2023 §6.1] BINARY(length), a binary string of
     /// fixed length.
     Binary {
         /// The length in octets.
         length: u32,
     },
     /// [ISO/IEC 9075-2:2023 §6.1] BINARY VARYING(length) or
-    /// VARBINARY(length): a binary string of variable length.
+    /// VARBINARY(length), a binary string of variable length.
     VarBinary {
         /// The maximum length in octets.
         length: u32,
     },
     /// [ISO/IEC 9075-2:2023 §6.1] CHARACTER LARGE OBJECT(length), CLOB,
     /// NATIONAL CHARACTER LARGE OBJECT or NCLOB, and BINARY LARGE
-    /// OBJECT(length) or BLOB: a large object string (RULES.md D79).
+    /// OBJECT(length) or BLOB, a large object string (RULES.md D79).
     Lob {
-        /// Which: character or binary.
+        /// Character or binary.
         kind: lob::LobKind,
         /// The maximum length, in `units` of a character one, else octets.
         length: u64,
@@ -197,7 +197,7 @@ pub enum DataType {
     /// [ISO/IEC 9075-2:2023 §6.1] `<data type>` MULTISET, a multiset
     /// type.
     Multiset(Arc<types::MultisetType>),
-    /// [ISO/IEC 9075-2:2023 §6.1] ROW(field type, ...): a row type.
+    /// [ISO/IEC 9075-2:2023 §6.1] ROW(field type, ...), a row type.
     Row(Arc<types::RowType>),
     /// [ISO/IEC 9075-2:2023 §4.9.2] A distinct type, a user-defined type of
     /// a source type (RULES.md D69).
@@ -225,12 +225,12 @@ impl DataType {
     pub const fn varying(length: u32) -> DataType {
         DataType::Varying { length, units: CharUnits::Characters }
     }
-    /// Whether this is a character string type: CHARACTER, CHARACTER
+    /// Whether this is a character string type, CHARACTER, CHARACTER
     /// VARYING or CHARACTER LARGE OBJECT [ISO/IEC 9075-2:2023 §4.3.1].
     pub fn is_character(&self) -> bool {
         matches!(self, DataType::Character { .. } | DataType::Varying { .. } | DataType::Lob { kind: lob::LobKind::Character, .. })
     }
-    /// Whether this is a binary string type: BINARY, BINARY VARYING or
+    /// Whether this is a binary string type, BINARY, BINARY VARYING or
     /// BINARY LARGE OBJECT [ISO/IEC 9075-2:2023 §4.4.1].
     pub fn is_binary(&self) -> bool {
         matches!(self, DataType::Binary { .. } | DataType::VarBinary { .. } | DataType::Lob { kind: lob::LobKind::Binary, .. })
@@ -253,9 +253,9 @@ impl DataType {
         matches!(self, DataType::Exact { .. } | DataType::Approximate { .. } | DataType::DecFloat { .. })
     }
     /// [X3.135-1986 §4.2] Whether its values compare with those of `other`,
-    /// as its kind says: arrays, or multisets, whose element types do
-    /// [ISO/IEC 9075-2:2023 §4.12.4], rows of one degree whose fields do
-    /// [§4.10].
+    /// as its kind says. Arrays or multisets compare if their element types
+    /// do [ISO/IEC 9075-2:2023 §4.12.4]. Rows of one degree compare if their
+    /// fields do [§4.10]. A distinct type compares only with itself.
     pub fn comparable(&self, other: &DataType) -> bool {
         if let (DataType::Array(a), DataType::Array(b)) = (self, other) {
             return a.element.comparable(&b.element);
@@ -280,9 +280,9 @@ impl fmt::Display for DataType {
 }
 
 // ---------------------------------------------------------------------------
-// Values [X3.135-1986 §4.2] null, character string, or number; and
-// [ISO/IEC 9075:1992 §4.5] datetime or interval; [ISO/IEC 9075-2:2023
-// §4.4, §4.6] binary string or truth value
+// Values. Null, character string and number [X3.135-1986 §4.2], datetime
+// and interval [ISO/IEC 9075:1992 §4.5], binary string and truth value
+// [ISO/IEC 9075-2:2023 §4.4, §4.6], and the later types below.
 // ---------------------------------------------------------------------------
 
 /// A value [X3.135-1986 §4.2].
@@ -300,7 +300,7 @@ pub enum Value {
     DecFloat(DecFloat),
     /// [ISO/IEC 9075-2:2023 §4.4.1] A binary string.
     Binary(Binary),
-    /// [ISO/IEC 9075-2:2023 §4.6] A truth value, True or False; Unknown is
+    /// [ISO/IEC 9075-2:2023 §4.6] A truth value, True or False. Unknown is
     /// `Null` [§4.6.1].
     Bool(bool),
     /// [ISO/IEC 9075:1992 §4.5.1] A datetime.
@@ -310,22 +310,22 @@ pub enum Value {
     /// [ISO/IEC 9075-2:2023 §4.3, §4.4] A large object string, read a
     /// chunk at a time (RULES.md D79).
     Lob(lob::Lob),
-    /// [ISO/IEC 9075-2:2023 §4.12.2] An array: its elements, in order.
+    /// [ISO/IEC 9075-2:2023 §4.12.2] An array, its elements in order.
     Array(Arc<[Value]>),
-    /// [ISO/IEC 9075-2:2023 §4.12.3] A multiset: its elements, in no
-    /// order that means anything.
+    /// [ISO/IEC 9075-2:2023 §4.12.3] A multiset, its elements in no order
+    /// that means anything.
     Multiset(Arc<[Value]>),
-    /// [ISO/IEC 9075-2:2023 §4.10] A row: its fields' values, in order.
+    /// [ISO/IEC 9075-2:2023 §4.10] A row, its fields' values in order.
     Row(Arc<[Value]>),
-    /// [ISO/IEC 9075-2:2023 §4.9.3] A value of a structured type: its most
-    /// specific type and its attributes' values.
+    /// [ISO/IEC 9075-2:2023 §4.9.3] A value of a structured type. It holds
+    /// its most specific type and its attributes' values.
     Structured(Arc<types::Structured>),
-    /// [ISO/IEC 9075-2:2023 §4.11] A reference: its octets.
+    /// [ISO/IEC 9075-2:2023 §4.11] A reference, as its octets.
     Reference(Binary),
     /// [ISO/IEC 9075-2:2023 §4.8] A value of the JSON type, an SQL/JSON
     /// item in its stored form.
     Json(json::Json),
-    /// [ISO/IEC 9075-14:2006 draft §4.2.3] An XML value: an XQuery
+    /// [ISO/IEC 9075-14:2006 draft §4.2.3] An XML value, an XQuery
     /// sequence (RULES.md D106).
     Xml(xml::XmlValue),
     /// A value of a type beyond the standard, a plug-in's (RULES.md D53).
@@ -338,7 +338,7 @@ impl Value {
         matches!(self, Value::Null)
     }
 
-    /// A number as its nearest `f64`; `None` for null or any other value.
+    /// A number as its nearest `f64`, or `None` for null or any other value.
     pub fn as_f64(&self) -> Option<f64> {
         match self {
             Value::Exact(d) => Some(d.to_f64()),
@@ -362,7 +362,7 @@ impl Value {
         }
     }
 
-    /// [X3.135-1986 §5.9 GR4] monadic minus reverses the sign.
+    /// [X3.135-1986 §5.9 GR4] Monadic minus reverses the sign of a number or interval.
     #[must_use]
     pub fn negate(&self) -> Value {
         match self {
@@ -395,8 +395,8 @@ impl Value {
     }
 
     /// A hashable form under which two values are equal exactly when they are
-    /// "identical" per [X3.135-1986 §5.11] (trailing spaces ignored, 1.50 = 1.5, NULL = NULL
-    /// as needed for DISTINCT by [X3.135-1986 §5.11 GR7]).
+    /// "identical" by [X3.135-1986 §5.11]. Trailing spaces are ignored, 1.50
+    /// is 1.5, and NULL is NULL, as DISTINCT needs [X3.135-1986 §5.11 GR7].
     pub fn norm(&self) -> NormKey {
         match self {
             Value::Null => NormKey::Null,
@@ -409,7 +409,7 @@ impl Value {
             Value::DecFloat(d) => NormKey::DecFloat(*d),
             Value::Binary(b) => NormKey::Binary(b.clone()),
             // [DESIGN] No large object is grouped or made distinct [ISO/IEC
-            // 9075-2:2023 §9.12 SR3]: its form is its identity, for a cache
+            // 9075-2:2023 §9.12 SR3]. Its form is its identity, for a cache
             // keyed by values (`lob::LobIdentity`).
             Value::Lob(l) => NormKey::Lob(lob::LobIdentity(l.clone())),
             Value::Bool(b) => NormKey::Bool(*b),
@@ -420,13 +420,13 @@ impl Value {
             Value::Structured(s) => types::structured::norm_structured(s),
             Value::Reference(r) => NormKey::Binary(r.clone()),
             // [ISO/IEC 9075-2:2023 §8.2 GR10] Equivalent values share their
-            // comparison key; a damaged one has none, so its stored form.
+            // comparison key. A damaged one has none, so its stored form.
             Value::Json(j) => NormKey::Json(j.key().unwrap_or_else(|_| j.bytes().to_vec()).into()),
             // Equal values of a kind beyond the standard have the same bytes
             // (`SqlType`'s contract).
             Value::Extension(e) => NormKey::Extension(Box::new((e.kind.name().to_owned(), e.bytes.to_vec()))),
-            // No XML value is grouped [ISO/IEC 9075-14:2006 draft §10.9 SR1]:
-            // its stored form, for a key it is never given.
+            // No XML value is grouped [ISO/IEC 9075-14:2006 draft §10.9 SR1].
+            // Its key is its stored form, for a use that groups none.
             Value::Xml(x) => NormKey::Extension(Box::new((types::XML_NAME.to_owned(), x.octets()))),
         }
     }
@@ -439,7 +439,7 @@ impl fmt::Display for Value {
             Value::Char(s) => write!(f, "{s}"),
             Value::Xml(_) => f.write_str(&types::XML.text(self)),
             Value::Exact(d) => write!(f, "{d}"),
-            // Written as an <approximate numeric literal>: <mantissa>E<exponent>.
+            // Written as an <approximate numeric literal>, <mantissa>E<exponent>.
             Value::Approx(x) => write!(f, "{x:E}"),
             Value::DecFloat(d) => write!(f, "{d}"),
             Value::Binary(b) => write!(f, "{b}"),
@@ -457,8 +457,8 @@ impl fmt::Display for Value {
     }
 }
 
-/// The form of a value that `Value::norm` gives: equal exactly when the
-/// values are identical.
+/// The form of a value that `Value::norm` gives. Two are equal exactly when
+/// the values are identical.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum NormKey {
     /// The null value.
@@ -484,8 +484,8 @@ pub enum NormKey {
     /// [ISO/IEC 9075-2:2023 §8.2 GR10] A value of the JSON type's
     /// comparison key.
     Json(Box<[u8]>),
-    /// A kind beyond the standard's name, and the value's bytes: boxed, so
-    /// a key of the standard's types stays small.
+    /// The name of a kind beyond the standard, or of XML, and the value's
+    /// bytes. It is boxed, so a key of the standard's types stays small.
     Extension(Box<(String, Vec<u8>)>),
     /// An array's or a row's parts, each's form.
     Composite(Vec<NormKey>),
@@ -494,9 +494,10 @@ pub enum NormKey {
 }
 
 /// [ISO/IEC 9075:1992 §9.2 GR2, GR3] Store assignment of `v` to a column,
-/// parameter or target of type `target`, as the rule `rule` (a citation,
-/// e.g. "ISO/IEC 9075:1992 §13.8 GR4b iii") applies it, as the type's kind
-/// assigns (`SqlType::assign`): null stays null. \[EXTENSION\] A character
+/// parameter or target of type `target`, as the rule `rule` applies it.
+/// The rule is a citation, such as "ISO/IEC 9075:1992 §13.8 GR4b iii". The type's
+/// kind assigns (`SqlType::assign`), and null stays null.
+/// \[EXTENSION\] A character
 /// string assigned to a type beyond the standard whose kind takes one
 /// (`SqlType::assigns_text`) is first CAST to it (RULES.md D53).
 /// Retrieval assignment [§9.1 GR3] is the same but for strings, which its
@@ -505,17 +506,17 @@ pub enum NormKey {
 /// # Errors
 ///
 /// SQLSTATE 22001 if a string's characters beyond the length are not all
-/// spaces; 22003 if a number has no approximation in the type; 22005 if
+/// spaces. 22003 if a number has no approximation in the type. 22005 if
 /// the value is of a type that cannot be assigned to it \[SR2\], as a
-/// plug-in function might give; the CAST's errors, of a character string
+/// plug-in function might give. The CAST's errors, of a character string
 /// assigned to a type beyond the standard.
 pub fn assign(v: Value, target: &DataType, rule: &str) -> Result<Value> {
     if v.is_null() {
         return Ok(Value::Null);
     }
     let kind = target.kind();
-    // [ISO/IEC 9075-2:2023 §9.2 GR3b, GR3e] A large object to a string type
-    // of no large object: what fits, read.
+    // [ISO/IEC 9075-2:2023 §9.2 GR3b, GR3e] A large object assigned to a
+    // string type that is no large object is read, as much as fits.
     if let Value::Lob(l) = &v
         && let Some((lowered, _)) = types::lob::lowered(l.clone(), target, types::lob::Lowering::Assign(rule))?
     {
@@ -523,13 +524,13 @@ pub fn assign(v: Value, target: &DataType, rule: &str) -> Result<Value> {
     }
     let from_text = matches!((&v, target), (Value::Char(_), DataType::Extension(_))) && kind.assigns_text();
     let given = if from_text { kind.cast(v, target)? } else { v };
-    // [DESIGN] the type assigned to, for a client's structured failure (RULES.md D186).
+    // [DESIGN] The error names the type assigned to, for a client (RULES.md D186).
     kind.assign(given, target, rule).map_err(|e| e.or_of_type(target))
 }
 
 /// The citation of the rule `rule` that assigns a value, and of the
-/// clause `clause` that it applies, of ISO/IEC 9075:1992 unless it names
-/// its standard: that standard written once if `rule` is of it too.
+/// clause `clause` that it applies. The clause is of ISO/IEC 9075:1992 unless
+/// it names its standard, written once if `rule` is of it too.
 pub(crate) fn assignment_rule(rule: &str, clause: &str) -> String {
     if clause.starts_with("ISO/IEC") {
         return format!("{rule}; {clause}");
@@ -544,7 +545,7 @@ pub(crate) fn assignment_rule(rule: &str, clause: &str) -> String {
 ///
 /// # Errors
 ///
-/// Always: SQLSTATE 22005.
+/// Always, with SQLSTATE 22005.
 pub(crate) fn unassignable(v: &Value, t: &DataType, rule: &str) -> Result<Value> {
     fail_with(
         Code::Data,
@@ -584,8 +585,8 @@ pub fn sort_cmp(a: &Value, b: &Value) -> Ordering {
             }
         }
         (false, false) => match (a, b) {
-            // [ISO/IEC 9075-2:2023 §10.10 GR2] Rows field by field, each
-            // null placed as a value is.
+            // [ISO/IEC 9075-2:2023 §10.10 GR1e] Rows and arrays part by
+            // part, each null placed as a value is, then the shorter first.
             (Value::Row(x), Value::Row(y)) | (Value::Array(x), Value::Array(y)) => {
                 x.iter().zip(y.iter()).map(|(p, q)| sort_cmp(p, q)).find(|o| o.is_ne()).unwrap_or_else(|| x.len().cmp(&y.len()))
             }
@@ -594,6 +595,6 @@ pub fn sort_cmp(a: &Value, b: &Value) -> Ordering {
     }
 }
 
-// Unit tests: a test per decision of arithmetic and assignment, its MC/DC cases written out (RULES.md R-TEST-1, R-COV-3).
+// Unit tests, one per decision of arithmetic and assignment, MC/DC cases written out (RULES.md R-TEST-1, R-COV-3).
 #[cfg(test)]
 mod tests;
