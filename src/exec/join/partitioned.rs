@@ -158,9 +158,10 @@ fn merged(left: RowIter, parts: Partitions, work: &mut Work) -> Result<Merge> {
         let mut out = work.run()?;
         if let Some(rows) = built.taken_rows() {
             // A partition its seed left empty matches no left row, and has
-            // no row to give its table its width.
+            // no row to give its table its width. Its table hashes by a
+            // seed of its own, drawn at random.
             if let Some(width) = rows.first().map(Vec::len) {
-                let table = SharedTable::of_rows(&rows, width, &pending.keys, (drawn(), (0..width).collect(), work.dense()))?;
+                let table = SharedTable::of_rows(&rows, width, &pending.keys, (Seed::default(), (0..width).collect(), work.dense()))?;
                 while probed_batch(&table, (&mut probes, &pending.keys), (&types, &lobs), &mut *out)? {}
             }
         } else {
@@ -177,11 +178,6 @@ fn merged(left: RowIter, parts: Partitions, work: &mut Work) -> Result<Merge> {
 /// \[DESIGN\] The bits of a key's hash its table's tag takes, below
 /// those that pick its partition.
 const TAG_BITS: u32 = 4;
-
-/// A seed drawn at random for the table of a partition.
-fn drawn() -> Seed {
-    Seed::default()
-}
 
 /// Joins a batch of the next numbered left rows of `probes` with `table`,
 /// their keys of `keys`, writing each joined row to `out` with its left
