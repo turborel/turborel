@@ -68,7 +68,7 @@ impl Parser {
         if self.is_kw(kw::EXECUTE) && self.gql_at(1, GQL) {
             return self.execute_gql().map(Some);
         }
-        let graph = self.gql_at(1, GRAPH) && !self.gql_at(1, PROPERTY);
+        let graph = self.gql_at(1, GRAPH);
         if self.is_kw(kw::DROP) && graph {
             return self.drop_gql_graph().map(Some);
         }

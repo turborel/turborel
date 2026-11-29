@@ -179,8 +179,7 @@ impl Parser {
             self.advance();
         }
         self.advance();
-        let by_name = matches!(self.peek(), Tok::Identifier(_)) && !self.is_delim(delim::LEFT_PAREN);
-        if by_name {
+        if matches!(self.peek(), Tok::Identifier(_)) {
             return self.gql_named_call(optional);
         }
         let scope = if self.accept_delim(delim::LEFT_PAREN) {
