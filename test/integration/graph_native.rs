@@ -1,19 +1,24 @@
 //! Node and edge tables (RULES.md D143), Mode B of the property
-//! graph implementation standard (§4.2): CREATE TABLE ... AS NODE and AS
-//! EDGE, their hidden pseudo-columns and the identities in them, edges
-//! inserted between nodes, CONNECTION constraints, a node's deletion and
-//! its edges (R12.1), and the implicit graph SYS_GRAPH of a schema. The
-//! modules below hold what other statements do to them, the Information
-//! Schema's views, and node and edge tables kept across reopening.
+//! graph implementation standard (§4.2). This file holds CREATE TABLE ...
+//! AS NODE and AS EDGE, their hidden pseudo-columns and the identities in
+//! them, and edges inserted between nodes. The modules below hold
+//! CONNECTION constraints, a node's deletion and its edges (R12.1), what
+//! other statements do to them, the Information Schema's views and the
+//! implicit graph SYS_GRAPH, and node and edge tables kept across
+//! reopening.
 
 use turborel::db::{Database, Session};
+
+// The rows of a query, each value cut of its spaces, for this file and its modules.
+use crate::common::stripped as rows;
 
 mod catalog;
 mod recovery;
 mod statements;
 
-/// Schema A of people and cities, who knows whom and who lives where,
-/// LIVES_IN joining people to cities alone, and deleted with its nodes.
+/// Schema A of people and cities, who knows whom and who lives where.
+/// LIVES_IN joins people to cities alone, and its edges are deleted with
+/// their nodes.
 const SOCIAL: &str = "CREATE SCHEMA AUTHORIZATION A \
      CREATE TABLE PERSON (NAME VARCHAR(20), AGE INTEGER) AS NODE \
      CREATE TABLE CITY (CITY_NAME VARCHAR(20)) AS NODE \
@@ -25,16 +30,6 @@ fn social() -> Database {
     let db = Database::new();
     db.schema(SOCIAL).unwrap();
     db
-}
-
-/// The values of `query` in `s`, each row its values joined by commas.
-fn rows(s: &Session, query: &str) -> Vec<String> {
-    let mut c = s.open_cursor(query).unwrap();
-    let mut out = Vec::new();
-    while let Some(row) = c.fetch().unwrap() {
-        out.push(row.iter().map(|v| v.to_string().trim().to_owned()).collect::<Vec<_>>().join(","));
-    }
-    out
 }
 
 /// That `sql` is refused in `s` with SQLCODE `code` and a message that
@@ -51,11 +46,11 @@ fn node(table: &str, id: u32) -> String {
     format!(r#"{{"type":"node","schema":"A","table":"{table}","id":{id}}}"#)
 }
 
-/// Verifies: [EXTENSION] §4.2 R5.1: rows inserted into a node table are
-/// given identities of its table numbered from 0, which `*` does not
-/// show and `$NODE_ID` names in any case; an edge is inserted giving its
-/// endpoints' identities, written or found by a subquery, and is given
-/// its own.
+/// Verifies: [EXTENSION] §4.2 R5.1. Rows inserted into a node table are
+/// given identities of its table numbered from 0. `*` does not show them
+/// and `$NODE_ID` names them in any case. An edge is inserted giving its
+/// endpoints' identities, written or found by a subquery, and is given its
+/// own.
 #[test]
 fn nodes_and_edges_are_inserted_4_2() {
     let db = social();

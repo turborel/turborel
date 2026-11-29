@@ -1,12 +1,12 @@
 //! [GS §10.3] PGQL's SELECT ... FROM MATCH ... and openCypher's MATCH
-//! ... RETURN, each the query of one GRAPH_TABLE: of the graph they name,
+//! ... RETURN. Each is the query of one GRAPH_TABLE, of the graph it names
 //! or of SYS_GRAPH, the schema's node and edge tables.
 
 use super::{people, refused, rows};
 
-/// Verifies: [EXTENSION] [GS §10.3]: a PGQL query of a named graph, its WHERE the
-/// postfilter, a property and a variable read through the match, and
-/// GROUP BY, ORDER BY, LIMIT and OFFSET of its rows.
+/// Verifies: [EXTENSION] [GS §10.3]. A PGQL query of a named graph, its
+/// WHERE the postfilter, a property and a variable read through the match,
+/// and GROUP BY, ORDER BY, LIMIT and OFFSET of its rows.
 #[test]
 fn pgql_queries_10_3() {
     let (_db, s) = people();
@@ -25,9 +25,9 @@ fn pgql_queries_10_3() {
     assert_eq!(rows(&s, q), ["Alice,Carol", "Alice,Dave"]);
 }
 
-/// Verifies: [EXTENSION] [GS §10.3]: PGQL of no ON reads SYS_GRAPH; a path's group
-/// read by an aggregate is of each path; a PGQL query is a query
-/// expression anywhere one is.
+/// Verifies: [EXTENSION] [GS §10.3]. PGQL of no ON reads SYS_GRAPH. A
+/// path's group read by an aggregate is of each path. A PGQL query is a
+/// query expression anywhere one is.
 #[test]
 fn pgql_paths_and_nesting_10_3() {
     let (_db, s) = people();
@@ -39,9 +39,9 @@ fn pgql_paths_and_nesting_10_3() {
     assert_eq!(rows(&s, q), ["Bob", "Erin"]);
 }
 
-/// Verifies: [EXTENSION] [GS §10.3]: an openCypher query, its patterns' labels,
-/// directions, property maps and variable lengths, RETURN with implicit
-/// grouping, ORDER BY, SKIP and LIMIT.
+/// Verifies: [EXTENSION] [GS §10.3]. An openCypher query, its patterns'
+/// labels, directions, property maps and variable lengths, RETURN with
+/// implicit grouping, ORDER BY, SKIP and LIMIT.
 #[test]
 fn cypher_queries_10_3() {
     let (_db, s) = people();
@@ -59,8 +59,8 @@ fn cypher_queries_10_3() {
     assert_eq!(rows(&s, q), ["Carol,ARRAY[23]", "Dave,ARRAY[23, 34]"]);
 }
 
-/// Verifies: [EXTENSION] [GS §10.3]: Cypher of no USE reads SYS_GRAPH, the node and
-/// edge tables, a direct statement beginning with MATCH.
+/// Verifies: [EXTENSION] [GS §10.3]. Cypher of no USE reads SYS_GRAPH, the
+/// node and edge tables, as a direct statement beginning with MATCH.
 #[test]
 fn cypher_reads_node_tables_10_3() {
     let (_db, s) = people();
@@ -70,7 +70,7 @@ fn cypher_reads_node_tables_10_3() {
     assert_eq!(rows(&s, q), ["5"]);
 }
 
-/// Verifies: [EXTENSION] [GS §10.3], RULES.md D146: what the front ends refuse.
+/// Verifies: [EXTENSION] [GS §10.3], RULES.md D146. What the front ends refuse.
 #[test]
 fn front_end_refusals_10_3() {
     let (_db, s) = people();

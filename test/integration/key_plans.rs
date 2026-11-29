@@ -25,7 +25,8 @@ fn keyed() -> (Database, Session) {
     (db, s)
 }
 
-/// Rows of G: groups `groups`, keys 1 to `per` of each, each V its key.
+/// Rows of G of the groups `groups`, keys 1 to `per` of each, each V its
+/// key.
 fn loaded(s: &Session, groups: std::ops::RangeInclusive<i64>, per: i64) {
     let values: Vec<String> = groups.flat_map(|g| (1..=per).map(move |k| format!("({g}, {k}, {k})"))).collect();
     for part in values.chunks(200) {
@@ -49,6 +50,7 @@ fn read(s: &Session, text: &str) -> u64 {
     found.first().map_or(0, |n| n.trim().parse().unwrap())
 }
 
+/// The integer `n`.
 fn int(n: i64) -> Value {
     Value::Exact(Decimal::new(i128::from(n), 0))
 }
@@ -65,14 +67,14 @@ fn probed(shown: &str) -> bool {
     shown.contains("IndexScan") && !shown.contains("SeqScan") && !shown.contains("Sort")
 }
 
-/// Verifies: [DESIGN] RULES.md D839: a query holding every column of a
+/// Verifies: [DESIGN] RULES.md D839. A query holding every column of a
 /// primary key equal reads by the key's probe, with no sort of the one row
 /// it finds, of a table empty, of one of a few rows, where a scan is priced
 /// below a probe, and of one whose statistics, gathered when it held one
 /// group, say every row is of the group asked.
 ///
-/// Regression test (R-TEST-7): a table of fewer than a thousand rows was
-/// scanned for its key, as DISTRICT and WAREHOUSE were.
+/// Regression test (R-TEST-7). A table of fewer than a thousand rows was
+/// scanned for its key.
 #[test]
 fn a_whole_unique_key_is_probed_whatever_the_statistics() {
     let (db, s) = keyed();
@@ -91,12 +93,12 @@ fn a_whole_unique_key_is_probed_whatever_the_statistics() {
     assert_eq!(rows(&s, POINTS[1]), Ok(vec!["3".to_owned()]));
 }
 
-/// Verifies: [DESIGN] RULES.md D839, D45, D414: a prepared query and a
+/// Verifies: [DESIGN] RULES.md D839, D45, D414. A prepared query and a
 /// procedure's statements reading and changing a row by its whole key,
 /// first run while the table was empty, read the row alone at each later
 /// execution, of a table of a few rows and of one of many.
 ///
-/// Regression test (R-TEST-7): the plans learned of the empty table were
+/// Regression test (R-TEST-7). The plans learned of the empty table were
 /// scans, kept until the table grew past them.
 #[test]
 fn a_whole_key_kept_before_the_load_reads_one_row() {
@@ -148,13 +150,13 @@ fn plannings_of(s: &Session, p: &Prepared, n: i64) -> u64 {
     plannings().wrapping_sub(before)
 }
 
-/// Verifies: [DESIGN] RULES.md D839, D45: a prepared query whose plan
+/// Verifies: [DESIGN] RULES.md D839, D45. A prepared query whose plan
 /// scans, learned before its table had statistics, is learned again once
 /// they are gathered, though its table did not drift, and kept again
 /// after; gathered again with no row changed, it is kept.
 ///
-/// Regression test (R-TEST-7): only a plan of index probes alone was
-/// learned again with statistics; one with a scan kept the plan made of
+/// Regression test (R-TEST-7). Only a plan of index probes alone was
+/// learned again with statistics. One with a scan kept the plan made of
 /// the defaults until its table drifted.
 #[test]
 fn a_scan_learned_before_statistics_is_learned_again_once_they_are() {
@@ -170,11 +172,11 @@ fn a_scan_learned_before_statistics_is_learned_again_once_they_are() {
     assert_eq!(plannings_of(&s, &p, 40), 0, "statistics gathered again of the same rows");
 }
 
-/// Verifies: [DESIGN] RULES.md D839, D414: a procedure's query whose plan
+/// Verifies: [DESIGN] RULES.md D839, D414. A procedure's query whose plan
 /// scans, learned before its table had statistics, is learned again once
 /// they are gathered, and kept again after.
 ///
-/// Regression test (R-TEST-7): as of a prepared query.
+/// Regression test (R-TEST-7), as of a prepared query.
 #[test]
 fn a_procedures_scan_learned_before_statistics_is_learned_again() {
     let (db, s) = keyed();

@@ -1,6 +1,6 @@
-//! Cancelling a running statement (RULES.md D44), from another thread: as
-//! it reads, as its cursor is fetched from, and as it waits for a lock;
-//! and by STATEMENT.TIMEOUT_MS and LOCKS.TIMEOUT_MS.
+//! Cancelling a running statement (RULES.md D44) from another thread, as
+//! it reads, as its cursor is fetched from, and as it waits for a lock.
+//! Then the limits STATEMENT.TIMEOUT_MS and LOCKS.TIMEOUT_MS.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -14,9 +14,9 @@ use turborel::value::{CompOp, DataType};
 
 use crate::common::{arm, disarm, gated, locked, rows};
 
-/// Verifies: [X3.135-1986 §7.3 GR3b i]; [DESIGN] RULES.md D44: a statement
+/// Verifies: [X3.135-1986 §7.3 GR3b i]; [DESIGN] RULES.md D44. A statement
 /// cancelled from another thread as it reads fails (SQLCODE -920,
-/// SQLSTATE TB920) and is undone, its changes gone; its transaction goes
+/// SQLSTATE TB920) and is undone, its changes gone. Its transaction goes
 /// on, and the session's next statement runs. A cancel with nothing
 /// running stops nothing.
 #[test]
@@ -38,10 +38,10 @@ fn a_statement_cancelled_as_it_reads_is_undone() {
     assert_eq!(rows(&s, "SELECT K FROM G ORDER BY K"), Ok(vec!["1".into(), "2".into(), "3".into(), "4".into()]), "undone, the insert kept");
 }
 
-/// Verifies: [DESIGN] RULES.md D44: a statement whose scan is told its
+/// Verifies: [DESIGN] RULES.md D44. A statement whose scan is told its
 /// conditions looks for a cancel as it reads each row, as an unfiltered
-/// scan does: a query read row by row, cancelled as it reads, fails
-/// (SQLCODE -920); and a searched DELETE, cancelled as it reads its object
+/// scan does. A query read row by row, cancelled as it reads, fails
+/// (SQLCODE -920). A searched DELETE, cancelled as it reads its object
 /// rows, fails before it finds that none match.
 #[test]
 fn a_filtered_scan_cancelled_as_it_reads_fails() {
@@ -51,7 +51,7 @@ fn a_filtered_scan_cancelled_as_it_reads_fails() {
 }
 
 /// The error of `run`, on a session of `gated()`'s database reading row by
-/// row, cancelled once its scan reaches the second row; the table's rows
+/// row, cancelled once its scan reaches the second row. The table's rows are
 /// checked to be left as they were.
 fn cancelled_as_it_reads(run: impl Fn(&Session) -> Option<Code>) -> Option<Code> {
     let (db, gate, heard, go) = gated();
@@ -70,10 +70,10 @@ fn cancelled_as_it_reads(run: impl Fn(&Session) -> Option<Code>) -> Option<Code>
     failed
 }
 
-/// Verifies: [DESIGN] RULES.md D44: a fetch of a cursor reading as it is
-/// fetched from, cancelled as it reads, fails (SQLCODE -920); its rows were
+/// Verifies: [DESIGN] RULES.md D44. A fetch of a cursor reading as it is
+/// fetched from, cancelled as it reads, fails (SQLCODE -920). Its rows were
 /// cut short there, so every fetch after fails so too, none seeming the
-/// last; a statement after runs.
+/// last. A statement after runs.
 #[test]
 fn a_fetch_cancelled_as_it_reads_fails() {
     let (db, gate, heard, go) = gated();
@@ -148,12 +148,14 @@ impl Index for HaltingIndex {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D34, D44: an index search is read as its
-/// entries are taken, the statement looking for a cancel as each is read:
-/// a query in the order of an index of 500 rows, cancelled as the second
-/// entry is read, fails (SQLCODE -920) having read no more than the entries
-/// before. Regression test (R-TEST-7): a search read every entry of the
-/// index before the first was taken, and no cancel was looked for meanwhile.
+/// Verifies: [DESIGN] RULES.md D34, D44. An index search is read as its
+/// entries are taken, the statement looking for a cancel as each is read.
+/// A query in the order of an index of 500 rows, cancelled as the second
+/// entry is read, fails (SQLCODE -920) having read few entries past it.
+///
+/// Regression test (R-TEST-7). Without the fix a search read every entry
+/// of the index before the first was taken, and no cancel was looked for
+/// meanwhile.
 #[test]
 fn an_index_search_cancelled_as_it_reads_stops_reading() {
     let (read, stop) = (Arc::new(AtomicUsize::new(0)), Arc::new(Mutex::new(None)));
@@ -176,16 +178,16 @@ fn an_index_search_cancelled_as_it_reads_stops_reading() {
     assert!(read.load(Ordering::SeqCst) <= 3, "{} entries read", read.load(Ordering::SeqCst));
 }
 
-/// Verifies: [DESIGN] RULES.md D28, D44: a statement waiting for a lock
+/// Verifies: [DESIGN] RULES.md D28, D44. A statement waiting for a lock
 /// another transaction holds, cancelled, stops waiting and fails (SQLCODE
-/// -920); the lock's holder is unaffected.
+/// -920). The lock's holder is unaffected.
 #[test]
 fn a_statement_cancelled_as_it_waits_for_a_lock_stops_waiting() {
     let (db, holder) = locked();
     let waiter = db.session("X");
     let canceller = waiter.canceller();
     let waiting = std::thread::spawn(move || waiter.run("INSERT INTO L VALUES (2)").err().map(|e| e.code));
-    // Cancelled once it runs: a cancel before is of nothing.
+    // Cancelled once it runs, as a cancel before it runs stops nothing.
     while !waiting.is_finished() {
         canceller.cancel();
         std::thread::yield_now();
@@ -194,9 +196,9 @@ fn a_statement_cancelled_as_it_waits_for_a_lock_stops_waiting() {
     holder.commit().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D44: a statement that runs longer than its
+/// Verifies: [DESIGN] RULES.md D44. A statement that runs longer than its
 /// session's STATEMENT.TIMEOUT_MS, here waiting for a lock, is cancelled
-/// (SQLCODE -920) once the time is past, saying so; the session's next
+/// (SQLCODE -920) once the time is past, saying so. The session's next
 /// statement runs, and 0 sets no limit.
 #[test]
 fn a_statement_past_its_timeout_is_cancelled() {
@@ -213,26 +215,27 @@ fn a_statement_past_its_timeout_is_cancelled() {
     waiter.run("INSERT INTO L VALUES (2)").unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D28, D44: a statement reading past its
+/// Verifies: [DESIGN] RULES.md D28, D44. A statement reading past its
 /// STATEMENT.TIMEOUT_MS is cancelled as it reads on (SQLCODE -920), and
-/// undone. Its deadline may pass before its scan reaches the gate, as on
-/// a busy machine making its plan takes longer: it is then cancelled
-/// before it reads, and tried again of a timeout twice as long, until its
-/// scan is held at the gate past the timeout. One that waits for the
+/// undone. Its deadline may pass before its scan reaches the gate, when
+/// making its plan takes longer on a busy machine. It is then cancelled
+/// before it reads, and tried again with a timeout twice as long, until
+/// its scan is held at the gate past the timeout. One that waits for the
 /// table's lock past its deadline is cancelled so, its scan never reached.
-/// Regression test (R-TEST-7): the thread holding the scan waited to hear
-/// it reach the gate, and of a statement cancelled before it did, waited
-/// for ever.
+///
+/// Regression test (R-TEST-7). Without the fix the thread holding the scan
+/// waited to hear it reach the gate, and of a statement cancelled before
+/// it did, waited for ever.
 #[test]
 fn a_statement_reading_past_its_timeout_is_cancelled() {
     assert!((0..10).map(|n| 20_u64 << n).any(|timeout| timed_out_reading(timeout, false)), "never held reading past its timeout");
     assert!(!timed_out_reading(20, true), "cancelled as it waits for the lock");
 }
 
-/// Of a statement of `timeout` milliseconds (STATEMENT.TIMEOUT_MS), its
+/// Runs a statement of `timeout` milliseconds (STATEMENT.TIMEOUT_MS), its
 /// scan held at the gate for twice as long, the table locked by another
-/// transaction as it runs if `locked`: that it is cancelled (SQLCODE
-/// -920) and undone, and whether its scan reached the gate.
+/// transaction as it runs if `locked`. Checks that it is cancelled
+/// (SQLCODE -920) and undone, and gives whether its scan reached the gate.
 fn timed_out_reading(timeout: u64, locked: bool) -> bool {
     let (db, gate, heard, go) = gated();
     let s = db.session("X");
@@ -261,8 +264,8 @@ fn timed_out_reading(timeout: u64, locked: bool) -> bool {
     reached
 }
 
-/// Verifies: [DESIGN] RULES.md D28: a statement that waits for a lock
-/// longer than LOCKS.TIMEOUT_MS is refused (SQLCODE -911), saying so; its
+/// Verifies: [DESIGN] RULES.md D28. A statement that waits for a lock
+/// longer than LOCKS.TIMEOUT_MS is refused (SQLCODE -911), saying so. Its
 /// transaction goes on, and once the holder commits the statement runs.
 #[test]
 fn a_wait_for_a_lock_past_its_timeout_is_refused() {
@@ -278,11 +281,12 @@ fn a_wait_for_a_lock_past_its_timeout_is_refused() {
     waiter.run("INSERT INTO L VALUES (2)").unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D44: a query reading a recursive query's
+/// Verifies: [DESIGN] RULES.md D44. A query reading a recursive query's
 /// result many times, as a product of it with itself does, is cancelled
-/// past its STATEMENT.TIMEOUT_MS as it reads (SQLCODE -920). Regression
-/// test (R-TEST-7): the result was read with no look at the flag, so such
-/// a product of no table ran to its end.
+/// past its STATEMENT.TIMEOUT_MS as it reads (SQLCODE -920).
+///
+/// Regression test (R-TEST-7). Without the fix the result was read with no
+/// look at the flag, so such a product of no table ran to its end.
 #[test]
 fn a_product_of_a_recursive_query_past_its_timeout_is_cancelled() {
     let db = Database::new();

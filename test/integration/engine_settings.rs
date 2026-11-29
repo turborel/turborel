@@ -1,7 +1,7 @@
-//! Settings a storage engine declares and reads (RULES.md D36, D41):
-//! declared under its name as it is registered, their values told it as
-//! they are published (`Configurable::configure`), with no lock held;
-//! the column store's bound on the headers of frozen groups among them.
+//! Settings a storage engine declares and reads (RULES.md D36, D41). They
+//! are declared under its name as it is registered. Their values are told
+//! it as they are published (`Configurable::configure`), with no lock held.
+//! The column store's bound on the headers of frozen groups is among them.
 
 use turborel::catalog::TableDesc;
 use turborel::db::{Database, OpenOptions};
@@ -35,12 +35,13 @@ impl StorageEngine for NotedEngine {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D36, R-SAFE-3: an engine's setting is
-/// declared as it is registered and its value told it: its default at
-/// once, each value the database is given after, its default again once
-/// reset; kept with the definitions, so an engine registered again as the
-/// database is opened again is told the value given before; a setting
-/// not under the engine's name is refused, the engine not registered.
+/// Verifies: [DESIGN] RULES.md D36, R-SAFE-3. An engine's setting is
+/// declared as it is registered and its value told it. It is told its
+/// default at once, each value the database is given after, and its default
+/// again once reset. The value is kept with the definitions, so an engine
+/// registered again as the database is opened again is told the value given
+/// before. A setting not under the engine's name is refused, and the engine
+/// is not registered.
 #[test]
 fn an_engine_reads_its_settings_as_they_are_published() {
     let scratch = Scratch::new("engine-settings");
@@ -75,7 +76,8 @@ fn an_engine_reads_its_settings_as_they_are_published() {
     let (stray, untold) = NotedEngine::new("OTHER.DEPTH");
     assert_eq!(other.register_engine(Box::new(stray)).map_err(|e| e.sqlcode()), Err(-910_i32));
     assert_eq!(untold.told(), -1, "not told");
-    assert!(other.setting("OTHER.DEPTH").is_err() && other.place_table("X.T", "noted").is_err(), "not registered");
+    assert_eq!(other.setting("OTHER.DEPTH").map_err(|e| e.sqlcode()).err(), Some(-910_i32), "no such setting");
+    assert_eq!(other.place_table("X.T", "noted").map_err(|e| e.sqlcode()), Err(-910_i32), "no such engine");
 }
 
 /// The bytes of the budget the headers of frozen row groups hold, as
@@ -85,14 +87,13 @@ fn header_bytes(db: &Database) -> String {
     rows(&db.session("OWN"), sql).unwrap().remove(0)
 }
 
-/// Verifies: [DESIGN] RULES.md D31, D36, D38, D1090: the column store's
+/// Verifies: [DESIGN] RULES.md D31, D36, D38, D1090. The column store's
 /// COLUMNSTORE.HEADER_CACHE_BYTES, by default -1, a 64th of the memory
-/// budget, bounds the
-/// headers of frozen groups it holds: set to 0 in SQL by the owner, it
-/// gives up those held, their memory given back, and holds none read
-/// after; given its default again, it holds them again.
+/// budget, bounds the headers of frozen groups it holds. Set to 0 in SQL
+/// by the owner, it gives up those held, their memory given back, and
+/// holds none read after. Given its default again, it holds them again.
 ///
-/// Regression test (R-TEST-7): the column store of a database kept in
+/// Regression test (R-TEST-7). The column store of a database kept in
 /// memory held its headers of no budget, so none were reserved.
 #[test]
 fn the_column_store_holds_headers_as_its_setting_says() {

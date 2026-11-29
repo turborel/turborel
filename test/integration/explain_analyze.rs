@@ -1,10 +1,11 @@
-//! \[EXTENSION\] EXPLAIN ANALYZE (RULES.md D376, D378): a query run, every
-//! operator of its plan showing the rows it gave beside its estimate, on
-//! the row path, by batches and by morsels on several threads; the
-//! statement's place among direct statements; and cardinalities a session
-//! gives the planner in place of its estimates (D377). Every database
-//! here reads a clock that stands still, or one that moves a microsecond
-//! at each reading, so no test reads the system's (RULES.md R-TEST-5).
+//! \[EXTENSION\] EXPLAIN ANALYZE (RULES.md D376, D378). A query is run, and
+//! every operator of its plan shows the rows it gave beside its estimate.
+//! This holds on the row path, by batches, and by morsels on several
+//! threads. The tests also cover the statement's place among direct
+//! statements, and cardinalities a session gives the planner in place of
+//! its estimates (D377). Every database here reads a clock that stands
+//! still, or one that moves a microsecond at each reading, so no test reads
+//! the system's (RULES.md R-TEST-5).
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -25,7 +26,7 @@ mod notes;
 /// A join whose few outer rows each probe T's index.
 const PROBED: &str = "SELECT T.V, U.W FROM T, U WHERE T.K = U.K AND U.W = 3";
 
-/// Rows of T: K and V each its place.
+/// Rows of T, with K and V each its place.
 const T_ROWS: i64 = 1000;
 /// Rows of U, K each tenth key of T, and of S, K each of the first keys.
 const KEYS: i64 = 100;
@@ -96,7 +97,7 @@ fn direct_lines(s: &Session, sql: &str) -> Result<Vec<String>, Code> {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D376: EXPLAIN ANALYZE of a table's scan
+/// Verifies: [EXTENSION] RULES.md D376. EXPLAIN ANALYZE of a table's scan
 /// reads every row, its scan and projection each counted once, the
 /// scan's estimate its table's rows, by batches and a row at a time; its
 /// last line the query's rows; and no time while the clock stands still.
@@ -117,7 +118,7 @@ fn a_scan_shows_its_rows_beside_its_estimate() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D376: a join's operators each give the
+/// Verifies: [EXTENSION] RULES.md D376. A join's operators each give the
 /// rows the query gives at their place, and an index nested loop shows
 /// its probes, one for each row of its outer input.
 #[test]
@@ -134,7 +135,7 @@ fn a_join_counts_each_operator_and_an_index_join_its_probes() {
     assert_eq!((hashed.rows, join.rows), (33, 33), "{}", hashed.text);
 }
 
-/// Verifies: [EXTENSION] RULES.md D376: a FETCH FIRST that stops early
+/// Verifies: [EXTENSION] RULES.md D376. A FETCH FIRST that stops early
 /// shows a scan that gave fewer rows than its estimate.
 #[test]
 fn a_limit_that_stops_early_reads_less_than_estimated() {
@@ -146,7 +147,7 @@ fn a_limit_that_stops_early_reads_less_than_estimated() {
     assert!(scan.rows < 1000 && scan.estimate == Some(1000.0_f64), "{}", a.text);
 }
 
-/// Verifies: [EXTENSION] RULES.md D376, D15: a query that raises makes
+/// Verifies: [EXTENSION] RULES.md D376, D15. A query that raises makes
 /// EXPLAIN ANALYZE raise its exception, by the library and as a direct
 /// statement.
 #[test]
@@ -160,7 +161,7 @@ fn a_query_that_raises_raises_the_same_exception() {
     assert_eq!(direct_lines(&s, &format!("EXPLAIN ANALYZE {sql}")).unwrap_err(), run);
 }
 
-/// Verifies: [EXTENSION] RULES.md D376, D622: ANALYZE is no key word. A
+/// Verifies: [EXTENSION] RULES.md D376, D622. ANALYZE is no key word. A
 /// table named ANALYZE is read, explained and analyzed; EXPLAIN ANALYZE
 /// followed by a parenthesis that begins no query is a table EXPLAIN
 /// whose correlation name is ANALYZE; and EXPLAIN of a data change
@@ -180,7 +181,7 @@ fn analyze_is_read_as_the_option_only_before_a_query() {
     assert_eq!(rows(&s, "SELECT COUNT(*) FROM T").unwrap(), ["1000"]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D376, D378, D290: of a part run in
+/// Verifies: [EXTENSION] RULES.md D376, D378, D290. Of a part run in
 /// parallel on four threads, its operators' rows are summed over the
 /// threads, by batches and a row at a time, and are those of the plan run
 /// alone; the part's top operator is counted, the part's mark not.
@@ -205,8 +206,8 @@ fn a_part_run_in_parallel_sums_its_threads_counts() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D378, D351: an operator never opened is
-/// shown so: a scan whose table's storage counted its rows.
+/// Verifies: [EXTENSION] RULES.md D378, D351. An operator never opened is
+/// shown so, here a scan whose table's storage counted its rows.
 #[test]
 fn an_operator_never_run_is_shown_so() {
     let db = database();
@@ -216,7 +217,7 @@ fn an_operator_never_run_is_shown_so() {
     assert_eq!(op(&a, "SeqScan").loops, 0);
 }
 
-/// Verifies: [EXTENSION] RULES.md D378, D54: times are those of the
+/// Verifies: [EXTENSION] RULES.md D378, D54. Times are those of the
 /// database's clock, a statement's at least its top operator's, an
 /// operator's at least each of its inputs', shown on each line once the
 /// clock moves.
@@ -232,7 +233,7 @@ fn times_are_the_clocks() {
     assert!(a.text.contains(" ms)") && a.text.lines().last().unwrap().contains(" ms"), "{}", a.text);
 }
 
-/// Verifies: [EXTENSION] RULES.md D377, D302: rows a session gives in place
+/// Verifies: [EXTENSION] RULES.md D377, D302. Rows a session gives in place
 /// of the estimates of a set of relations change the plan chosen for a
 /// join of three tables, a join's alone among them, and the estimate
 /// shown, but not its rows; a set naming no relation of the query changes

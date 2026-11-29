@@ -1,5 +1,5 @@
 //! Subqueries of existence made semi joins and antijoins (RULES.md D540,
-//! D541): each query's rows are those of the subquery run for each row,
+//! D541). Each query's rows are those of the subquery run for each row,
 //! and of the subquery unnested as an outer join.
 
 use turborel::db::{Database, Session};
@@ -42,9 +42,10 @@ const SEMI: &[(&str, &str)] = &[
     ("SELECT K, V FROM R WHERE NOT (V > ALL (SELECT W FROM S WHERE W IS NOT NULL))", "Semi"),
 ];
 
-/// Forms left as they were: EXISTS under OR, which a semi join does not
-/// decide alone, and a subquery that can raise, whose rows a semi join
-/// may leave unread, correlated or not.
+/// Forms made no semi join. EXISTS under OR is one a semi join does not
+/// decide alone. A subquery that can raise, correlated or not, has rows a
+/// semi join may leave unread. A quantified comparison in a select list
+/// is a mark join.
 const NOT_SEMI: &[&str] = &[
     "SELECT K, V FROM R WHERE EXISTS (SELECT * FROM S WHERE S.K = R.K) OR V > 2",
     "SELECT K, V FROM R WHERE EXISTS (SELECT * FROM S WHERE S.K = R.K AND 10 / S.W > 1)",
@@ -78,11 +79,11 @@ fn both_paths(s: &Session, sql: &str) -> (Result<Vec<String>, turborel::error::C
 }
 
 /// Verifies: [X3.135-1986 §5.16 GR2, §5.17 GR2, GR3] (RULES.md D540, D541)
-/// every form made a semi join or an antijoin shows it in EXPLAIN and has
+/// every form made a semi join or an antijoin shows it in EXPLAIN. It has
 /// the rows the subquery has run for each row, and unnested as an outer
-/// join: over random tables of nulls, duplicates and trailing spaces,
-/// with the right built and the left, of an index and of none, and with a
-/// work area small enough that the hashed rows spill.
+/// join. This holds over random tables of nulls, duplicates and trailing
+/// spaces, with the right built and the left, of an index and of none, and
+/// with a work area small enough that the hashed rows spill.
 #[test]
 fn semi_joins_match_the_subqueries() {
     for seed in [0x5E41_0000_0000_0001, 0x5E41_0000_0000_0002, 0x5E41_0000_0000_0003] {
@@ -123,8 +124,8 @@ fn semi_joins_match_the_subqueries() {
 
 /// Verifies: [ISO/IEC 9075:1992 §8.7 GR2; X3.135-1986 §5.16 GR2] NOT IN
 /// as an antijoin keeps a row only if no value of its binding's set
-/// equals or may equal it: a null among them, or its own null of a set
-/// not empty, keeps none; of an empty set it keeps the row, null or not.
+/// equals or may equal it. A null among them, or its own null of a set not
+/// empty, keeps none. Of an empty set it keeps the row, null or not.
 #[test]
 fn not_in_with_nulls_as_an_antijoin() {
     let db = Database::new();
@@ -143,7 +144,7 @@ fn not_in_with_nulls_as_an_antijoin() {
 /// Verifies: [ISO/IEC 9075:1992 §7.5 GR4, GR5b; X3.135-1986 §5.16 GR2]
 /// (RULES.md D540) a semi join keyed on a LEFT join's right columns, read
 /// by batches, of a right operand none of whose rows is kept, has the rows
-/// it has read row by row and of the subquery run for each row: the right
+/// it has read row by row and of the subquery run for each row. The right
 /// columns of the join's batches, all null, are there to be hashed.
 #[test]
 fn exists_of_an_outer_joins_nulls() {
@@ -164,38 +165,39 @@ fn exists_of_an_outer_joins_nulls() {
     }
 }
 
-/// Verifies: [DESIGN] (RULES.md D540) the TPC-H query 4 and 21 shapes are
-/// planned as semi joins and antijoins: EXISTS of the orders' line items
-/// a semi join hashed on the order key, and query 21's NOT EXISTS of
-/// another supplier's late line an antijoin whose condition beyond the
-/// key is evaluated only on the pairs the key keeps.
+/// Verifies: [DESIGN] (RULES.md D540) the shapes of the decision-support
+/// queries of late priorities and late suppliers are planned as semi
+/// joins and antijoins. The first's EXISTS of the orders' lines is a semi
+/// join hashed on the order key. The second's NOT EXISTS of another
+/// supplier's late line is an antijoin, and no subquery is left. Each has
+/// the rows it has nested.
 #[test]
-fn tpch_shapes_explained() {
+fn decision_support_shapes_explained() {
     let db = Database::new();
     db.schema(
-        "CREATE SCHEMA AUTHORIZATION H CREATE TABLE ORDERS (O_ORDERKEY INTEGER, O_ORDERPRIORITY CHAR(8))
-         CREATE TABLE LINEITEM (L_ORDERKEY INTEGER, L_SUPPKEY INTEGER, L_COMMITDATE INTEGER, L_RECEIPTDATE INTEGER)",
+        "CREATE SCHEMA AUTHORIZATION H CREATE TABLE ORDERS (O_ID INTEGER, O_PRIORITY CHAR(8))
+         CREATE TABLE LINES (L_ORDER INTEGER, L_SUPPLIER INTEGER, L_PROMISED INTEGER, L_RECEIVED INTEGER)",
     )
     .unwrap();
     let s = db.session("H");
     for o in 0..40 {
         s.run(&format!("INSERT INTO ORDERS VALUES ({o}, 'P{}')", o % 5)).unwrap();
         for l in 0..(o % 4) {
-            s.run(&format!("INSERT INTO LINEITEM VALUES ({o}, {l}, {}, {})", o + l, o + 2 * l)).unwrap();
+            s.run(&format!("INSERT INTO LINES VALUES ({o}, {l}, {}, {})", o + l, o + 2 * l)).unwrap();
         }
     }
     s.commit().unwrap();
-    let q4 = "SELECT O_ORDERPRIORITY, COUNT(*) FROM ORDERS WHERE EXISTS
-        (SELECT * FROM LINEITEM WHERE L_ORDERKEY = O_ORDERKEY AND L_COMMITDATE < L_RECEIPTDATE) GROUP BY O_ORDERPRIORITY";
-    let shown = physical(&s, q4);
+    let priorities = "SELECT O_PRIORITY, COUNT(*) FROM ORDERS WHERE EXISTS
+        (SELECT * FROM LINES WHERE L_ORDER = O_ID AND L_PROMISED < L_RECEIVED) GROUP BY O_PRIORITY";
+    let shown = physical(&s, priorities);
     assert!(shown.contains("SemiJoin") && shown.contains("hashed on"), "{shown}");
-    let q21 = "SELECT L1.L_SUPPKEY FROM LINEITEM AS L1 WHERE L1.L_RECEIPTDATE > L1.L_COMMITDATE
-        AND EXISTS (SELECT * FROM LINEITEM AS L2 WHERE L2.L_ORDERKEY = L1.L_ORDERKEY AND L2.L_SUPPKEY <> L1.L_SUPPKEY)
-        AND NOT EXISTS (SELECT * FROM LINEITEM AS L3 WHERE L3.L_ORDERKEY = L1.L_ORDERKEY AND L3.L_SUPPKEY <> L1.L_SUPPKEY
-            AND L3.L_RECEIPTDATE > L3.L_COMMITDATE)";
-    let shown = physical(&s, q21);
+    let late = "SELECT L1.L_SUPPLIER FROM LINES AS L1 WHERE L1.L_RECEIVED > L1.L_PROMISED
+        AND EXISTS (SELECT * FROM LINES AS L2 WHERE L2.L_ORDER = L1.L_ORDER AND L2.L_SUPPLIER <> L1.L_SUPPLIER)
+        AND NOT EXISTS (SELECT * FROM LINES AS L3 WHERE L3.L_ORDER = L1.L_ORDER AND L3.L_SUPPLIER <> L1.L_SUPPLIER
+            AND L3.L_RECEIVED > L3.L_PROMISED)";
+    let shown = physical(&s, late);
     assert!(shown.contains("SemiJoin") && shown.contains("AntiJoin") && !shown.contains("Subquery"), "{shown}");
-    for q in [q4, q21] {
+    for q in [priorities, late] {
         let (on, off) = both(&db, &s, q);
         assert_eq!(on, off, "{q}");
     }

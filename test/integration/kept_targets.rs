@@ -1,10 +1,10 @@
 //! The table of an INSERT run directly, resolved once while what it was
-//! resolved with holds (RULES.md D45, `db/write/targets.rs`): resolved
-//! again when the table is made anew or altered, a view names another
-//! table, a privilege is revoked or granted, the authorization, the role
-//! or the default schema change, or a transaction's own definitions are
-//! undone; never so for an INSERT of a procedure's body or a triggered
-//! action, which sees each table as it was when it was defined.
+//! resolved with holds (RULES.md D45, `db/write/targets.rs`). It is
+//! resolved again when the table is made anew or altered, a view names
+//! another table, a privilege is revoked or granted, the authorization, the
+//! role or the default schema change, or a transaction's own definitions
+//! are undone. It is never kept for an INSERT of a procedure's body or a
+//! triggered action, which sees each table as it was when it was defined.
 
 use std::sync::Arc;
 
@@ -26,15 +26,15 @@ fn schema() -> (Database, Session) {
     (db, x)
 }
 
-/// The SQLCODE class of `sql` run in `s`, which fails; its transaction
-/// rolled back.
+/// The SQLCODE class of `sql` run in `s`, which fails, with its
+/// transaction rolled back.
 fn refused(s: &Session, sql: &str) -> Code {
     let code = s.run(sql).unwrap_err().code;
     s.rollback().unwrap();
     code
 }
 
-/// Verifies: [X3.135-1986 §8.7 SR1-SR5, GR1]; [DESIGN] RULES.md D45: INSERTs
+/// Verifies: [X3.135-1986 §8.7 SR1-SR5, GR1]; [DESIGN] RULES.md D45. INSERTs
 /// of one table differing in their values, run directly, each put their row
 /// in the table named, its columns as listed, others their defaults; those
 /// naming another table or other columns are not taken for them.
@@ -54,7 +54,7 @@ fn inserts_differing_in_their_values_resolve_their_table_once() {
 }
 
 /// Verifies: [X3.135-1986 §8.7 SR3, GR1b]; [ISO/IEC 9075:1992 §11.11 GR1, GR2];
-/// [DESIGN] RULES.md D45: a column added after an INSERT ran is seen by the
+/// [DESIGN] RULES.md D45. A column added after an INSERT ran is seen by the
 /// next, its default given; a table dropped and made anew is the one the
 /// next inserts into; a table made in a transaction rolled back is no more.
 #[test]
@@ -77,7 +77,7 @@ fn a_table_altered_or_made_anew_is_resolved_again() {
     assert_eq!(refused(&x, "INSERT INTO W VALUES (2)"), Code::SyntaxRule, "W is undone");
 }
 
-/// Verifies: [X3.135-1986 §8.7 SR2, §6.5 GR2]; [DESIGN] RULES.md D45: an
+/// Verifies: [X3.135-1986 §8.7 SR2, §6.5 GR2]; [DESIGN] RULES.md D45. An
 /// INSERT into a view puts its row in the view's table; once the view is
 /// dropped and made over another table, in that one.
 #[test]
@@ -93,7 +93,7 @@ fn a_view_made_anew_is_resolved_again() {
 }
 
 /// Verifies: [ISO/IEC 9075:1992 §13.8 AR1, §11.36, §11.37]; [ISO/IEC 9075-2:2023
-/// §19.3]; [DESIGN] RULES.md D45: the INSERT privilege is checked at
+/// §19.3]; [DESIGN] RULES.md D45. The INSERT privilege is checked at
 /// each INSERT that follows a grant or a revoke, and as the role a session
 /// sets or removes says.
 #[test]
@@ -123,7 +123,7 @@ fn a_privilege_revoked_or_granted_is_checked_again() {
 }
 
 /// Verifies: [ISO/IEC 9075:1992 §5.4 SR8, §16.2 GR3b, §16.4]; [DESIGN]
-/// RULES.md D45: an unqualified name is that of a table of the default
+/// RULES.md D45. An unqualified name is that of a table of the default
 /// schema at each INSERT, and of the authorization of then.
 #[test]
 fn the_default_schema_and_the_authorization_resolve_it_again() {
@@ -147,7 +147,7 @@ fn the_default_schema_and_the_authorization_resolve_it_again() {
 }
 
 /// Verifies: [X3.135-1986 §8.7 GR2]; [ISO/IEC 9075:1992 §6.8 GR1]; [DESIGN]
-/// RULES.md D45: an INSERT through a view WITH CHECK OPTION whose condition
+/// RULES.md D45. An INSERT through a view WITH CHECK OPTION whose condition
 /// reads CURRENT_TIMESTAMP is checked by the instant of each, its table
 /// resolved at each, as such a binding holds the instant.
 #[test]
@@ -168,13 +168,13 @@ fn a_view_reading_the_instant_is_resolved_at_each_insert() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.21 GR2, Note 561, §11.60]; [DESIGN]
-/// RULES.md D45: MC/DC of whether an INSERT's table is kept, `keeping` none
-/// and `Params::sees_whole`: an INSERT run directly, both true, sees the
-/// column added; one of a procedure's body or of a triggered action,
+/// RULES.md D45. MC/DC of whether an INSERT's table is kept, by `keeping`
+/// none and `Params::sees_whole`. An INSERT run directly, both true, sees
+/// the column added. One of a procedure's body or of a triggered action,
 /// `sees_whole` false, sees the table as it was when it was defined, though
-/// one run directly resolved it with the column; a prepared one, `keeping`
-/// given, is `kept_plans.rs`'s, its plan holding the instant made at each
-/// execution there.
+/// one run directly resolved it with the column. A prepared one, `keeping`
+/// given, is tested in `kept_plans.rs`, where its plan holding the instant
+/// is made at each execution.
 #[test]
 fn a_procedure_or_trigger_insert_is_never_kept() {
     let (_db, x) = schema();

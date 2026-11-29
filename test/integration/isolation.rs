@@ -1,8 +1,8 @@
 //! Isolation levels below SERIALIZABLE [ISO/IEC 9075:1992 §4.28, §14.1
-//! GR5] (RULES.md D29): REPEATABLE READ reads at one snapshot, READ
-//! COMMITTED and READ UNCOMMITTED at one for each statement, while no
-//! cursor is open; neither checks its reads at commit, so write skew
-//! commits, but no update is lost, no dirty read is made, and constraints
+//! GR5] (RULES.md D29). REPEATABLE READ reads at one snapshot. READ
+//! COMMITTED and READ UNCOMMITTED read at one for each statement while no
+//! cursor is open. None of them checks its reads at commit, so write skew
+//! commits. But no update is lost, no dirty read is made, and constraints
 //! are checked serializably at every level.
 
 use turborel::db::{Database, Session};
@@ -10,7 +10,7 @@ use turborel::error::Code;
 
 use crate::common::{exec, rows};
 
-/// The levels below SERIALIZABLE a transaction may write at: READ
+/// The levels below SERIALIZABLE a transaction may write at. READ
 /// UNCOMMITTED is READ ONLY [ISO/IEC 9075:1992 §14.1 SR3, SR4].
 const WEAKER: [&str; 2] = ["READ COMMITTED", "REPEATABLE READ"];
 
@@ -36,10 +36,11 @@ fn value(s: &Session, k: i32) -> String {
     rows(s, &format!("SELECT V FROM T WHERE K = {k}")).unwrap().concat()
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.28, Table 9, §14.1 GR5] no level reads
-/// a change not committed (P1); READ COMMITTED and READ UNCOMMITTED read,
-/// at each statement, what committed before it (P2 possible); REPEATABLE
-/// READ and SERIALIZABLE read again what they read (P2 not possible).
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.28, Table 9, §14.1 GR5] no
+/// level reads a change not committed (P1). READ COMMITTED and READ
+/// UNCOMMITTED read, at each statement, what committed before it (P2
+/// possible). REPEATABLE READ and SERIALIZABLE read again what they read
+/// (P2 not possible).
 #[test]
 fn each_level_reads_what_its_snapshot_holds_4_28() {
     for (level, again) in [("READ UNCOMMITTED", "11"), ("READ COMMITTED", "11"), ("REPEATABLE READ", "10"), ("SERIALIZABLE", "10")] {
@@ -78,11 +79,12 @@ fn write_skew_commits_only_below_serializable_4_28() {
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.28] no level loses the update
-/// of a statement that reads what it writes: the second writer of a row is refused (SQLCODE -911) while the first is
-/// open, and a write over a change committed after the snapshot it reads
-/// at is refused too; READ COMMITTED's statement reads at a snapshot of
-/// its own, which holds the change, and writes over it.
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.28] no level loses the
+/// update of a statement that reads what it writes. The second writer of a
+/// row is refused (SQLCODE -911) while the first is open. At REPEATABLE
+/// READ a write over a change committed after its snapshot is refused
+/// too. READ COMMITTED's statement reads at a snapshot of its own, which
+/// holds the change, and writes over it.
 #[test]
 fn no_update_is_lost_at_any_level_4_28() {
     for level in WEAKER {
@@ -104,11 +106,11 @@ fn no_update_is_lost_at_any_level_4_28() {
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.28, §14.1 GR5] while a cursor of a READ
-/// COMMITTED transaction is open, its statements read at the snapshot the
-/// cursor reads at, so the cursor's rows are never read at a later one, nor
-/// a row written over a change the cursor did not see;
-/// once it is closed, a statement reads what committed before it.
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.28, §14.1 GR5] while a
+/// cursor of a READ COMMITTED transaction is open, its statements read at
+/// the snapshot the cursor reads at. So the cursor's rows are never read
+/// at a later one, nor is a row written over a change the cursor did not
+/// see. Once it is closed, a statement reads what committed before it.
 #[test]
 fn read_committed_keeps_its_snapshot_while_a_cursor_is_open_14_1() {
     let db = database();
@@ -127,10 +129,11 @@ fn read_committed_keeps_its_snapshot_while_a_cursor_is_open_14_1() {
     assert_eq!(value(&s, 2), "22");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.28] the checks of constraints are
-/// serializable at every level: a child row inserted under a parent a
-/// transaction committed the deletion of meanwhile is refused at commit
-/// (SQLCODE -911), at every level, so no row is left referencing nothing.
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.28] the checks of
+/// constraints are serializable at every level. A child row inserted
+/// under a parent whose deletion another transaction committed meanwhile
+/// is refused at commit (SQLCODE -911), so no row is left referencing
+/// nothing.
 #[test]
 fn constraints_are_checked_serializably_at_every_level_4_28() {
     for level in WEAKER {

@@ -9,8 +9,8 @@ use turborel::value::MAX_EXACT_PRECISION;
 use crate::common::{code, exec, failure, rows, setup};
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §5.2 SR10, SR11, SR13, SR15],
-/// which take priority over X3.135-1986 §5.3: a key word is one in any case,
-/// and a regular identifier's lower case letters are its upper case ones;
+/// which take priority over X3.135-1986 §5.3. A key word is one in any
+/// case, and a regular identifier's lower case letters are its upper case ones;
 /// a reserved word is no regular identifier; a delimited identifier keeps
 /// its case, is the regular identifier it spells in upper case, may be a
 /// reserved word, and is a delimiter token.
@@ -35,11 +35,11 @@ fn identifiers_and_key_words_in_any_case_5_2() {
 fn a_tab_is_not_a_space_5_3() {
     let db = setup();
     let s = db.session("APP");
-    assert_eq!(code(&s, "SELECT ID FROM T\tWHERE ID = 1"), Code::Lexical); // tab is not a <space>
+    assert_eq!(code(&s, "SELECT ID FROM T\tWHERE ID = 1"), Code::Lexical);
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §5.2], which takes priority
-/// over X3.135-1986 §5.3: after its first letter, a regular identifier has
+/// over X3.135-1986 §5.3. After its first letter, a regular identifier has
 /// underscores anywhere, together or last; an underscore first is an
 /// `<introducer>` [§5.3, §5.4], so `_A` alone, before FROM, is a syntax
 /// error.
@@ -52,7 +52,7 @@ fn underscores_go_anywhere_after_the_first_letter_5_2() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §5.2 SR8, SR9], which take
-/// priority over X3.135-1986 §5.3 SR3: a regular identifier has at most 128
+/// priority over X3.135-1986 §5.3 SR3. A regular identifier has at most 128
 /// letters and digits, its underscores not counted, and a delimited one 128
 /// parts; one more is refused.
 #[test]
@@ -72,11 +72,11 @@ fn an_identifier_has_at_most_128_characters_5_2() {
 fn an_exponent_needs_digits_5_3() {
     let db = setup();
     let s = db.session("APP");
-    assert_eq!(code(&s, "SELECT ID FROM T WHERE ID = 1.5E"), Code::Lexical); // SR2
+    assert_eq!(code(&s, "SELECT ID FROM T WHERE ID = 1.5E"), Code::Lexical);
 }
 
 /// Verifies: [X3.135-1986 §5.3 SR2] "A <nondelimiter token> shall be
-/// followed by a <delimiter token> or a <separator>": an exact or
+/// followed by a <delimiter token> or a <separator>". So an exact or
 /// approximate literal, a key word or an identifier run into a letter is
 /// refused (SQLCODE of a lexical error), not read as two tokens; the same
 /// tokens apart by a space, or followed by a delimiter token, are taken
@@ -116,7 +116,7 @@ fn string_literals_5_3() {
     assert_eq!(rows(&s, "SELECT CHAR_LENGTH('') FROM T WHERE ID = 1"), Ok(vec!["0".into()]));
     assert_eq!(rows(&s, "SELECT ID FROM T WHERE NAME = 'AN'\n  -- the rest\n 'N'"), Ok(vec!["1".into()]));
     assert_eq!(code(&s, "SELECT ID FROM T WHERE NAME = 'AN' 'N'"), Code::Syntax, "no newline between");
-    assert_eq!(code(&s, "SELECT ID FROM T WHERE NAME = 'ABC"), Code::Lexical); // unterminated literal
+    assert_eq!(code(&s, "SELECT ID FROM T WHERE NAME = 'ABC"), Code::Lexical);
 }
 
 /// Verifies: [X3.135-1986 §5.1 SR1] a newline is not a character, so a string literal cannot hold one.
@@ -124,7 +124,7 @@ fn string_literals_5_3() {
 fn a_newline_is_not_a_character_5_1() {
     let db = setup();
     let s = db.session("APP");
-    assert_eq!(code(&s, "SELECT ID FROM T WHERE NAME = 'A\nB'"), Code::Lexical); // §5.1 SR1: a <newline> is not a <character>
+    assert_eq!(code(&s, "SELECT ID FROM T WHERE NAME = 'A\nB'"), Code::Lexical);
 }
 
 /// Verifies: [X3.135-1986 §5.3] "!=" is not an SQL token.
@@ -132,7 +132,7 @@ fn a_newline_is_not_a_character_5_1() {
 fn not_equals_is_written_with_angle_brackets_5_3() {
     let db = setup();
     let s = db.session("APP");
-    assert_eq!(code(&s, "SELECT ID FROM T WHERE ID != 1"), Code::Lexical); // "!=" is not SQL
+    assert_eq!(code(&s, "SELECT ID FROM T WHERE ID != 1"), Code::Lexical);
 }
 
 /// Verifies: [X3.135-1986 §5.2 SR2, SR4, SR5] string, exact and approximate literals give their values;
@@ -152,8 +152,9 @@ fn literals_give_their_values_5_2() {
 /// string's number so; a datetime's or an interval's string holds none
 /// [SR44-SR46].
 ///
-/// The lexer's decision to take an underscore, MC/DC pairs against "1_5",
-/// true: "1._5" shows a digit before it, "1_a" a digit after it.
+/// The lexer's decision to take an underscore is shown by MC/DC pairs
+/// against "1_5", which it takes. "1._5" shows a digit before it, and
+/// "1_a" a digit after it.
 #[test]
 fn underscores_in_numeric_literals_5_3() {
     let db = setup();
@@ -168,14 +169,13 @@ fn underscores_in_numeric_literals_5_3() {
     assert_eq!(code(&s, "VALUES CAST('1__0' AS INTEGER)"), Code::Data, "22018");
     assert_eq!(code(&s, "VALUES INTERVAL '1_0' DAY"), Code::SyntaxRule, "SR44");
     assert_eq!(code(&s, "VALUES DATE '2_026-01-01'"), Code::SyntaxRule, "SR46");
-    assert!(rows(&s, "SELECT _A FROM (VALUES 1) AS X (_A)").is_err(), "an identifier begins with a letter still");
+    assert_eq!(code(&s, "SELECT _A FROM (VALUES 1) AS X (_A)"), Code::Syntax, "an identifier begins with a letter still");
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §5.3 SR29] RULES.md D970: an exact
+/// Verifies: [ISO/IEC 9075-2:2023 §5.3 SR29] RULES.md D970. An exact
 /// literal of the maximum precision is accepted, either sign, and one
 /// digit more, which no exact type holds, breaks the Syntax Rule, SQLCODE
-/// -103 and SQLSTATE 42000, as a regression test: it was -900 before the
-/// fix.
+/// -103 and SQLSTATE 42000. Regression test (R-TEST-7). It was -900.
 #[test]
 fn an_exact_literal_beyond_the_maximum_precision_breaks_a_syntax_rule_5_3() {
     let db = setup();
@@ -188,10 +188,10 @@ fn an_exact_literal_beyond_the_maximum_precision_breaks_a_syntax_rule_5_3() {
     }
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §5.3 SR30, NOTE 130] RULES.md D970: an
+/// Verifies: [ISO/IEC 9075-2:2023 §5.3 SR30, NOTE 130] RULES.md D970. An
 /// approximate literal past DOUBLE PRECISION's range breaks the Syntax
-/// Rule, of either sign, SQLCODE -103 and SQLSTATE 42000, as a regression
-/// test: it was -900 before the fix; one too near zero is zero.
+/// Rule, of either sign, SQLCODE -103 and SQLSTATE 42000. One too near
+/// zero is zero. Regression test (R-TEST-7). It was -900.
 #[test]
 fn an_approximate_literal_out_of_range_breaks_a_syntax_rule_5_3() {
     let db = setup();
@@ -208,7 +208,6 @@ fn an_approximate_literal_out_of_range_breaks_a_syntax_rule_5_3() {
 fn sum_and_product_scales_and_precedence_5_9() {
     let db = setup();
     let s = db.session("APP");
-    // [X3.135-1986 §5.9 SR4b/c] scales of sums and products; [X3.135-1986 §5.9 GR7] precedence and left-to-right.
     assert_eq!(rows(&s, "SELECT AMT + 1, AMT * 1.5, 10 - 4 - 3, 2 + 3 * 4 FROM T WHERE ID = 1"), Ok(vec!["11.50,15.750,3,14".into()]));
 }
 
@@ -220,7 +219,7 @@ fn a_sign_after_a_monadic_operator_5_9() {
     let s = db.session("APP");
     // A sign touching a number belongs to the literal; "- 1" is monadic minus.
     assert_eq!(rows(&s, "SELECT 2 - -1, - 1 FROM T WHERE ID = 1"), Ok(vec!["3,-1".into()]));
-    assert_eq!(code(&s, "SELECT - -ID FROM T"), Code::SyntaxRule); // [X3.135-1986 §5.9 SR2]
+    assert_eq!(code(&s, "SELECT - -ID FROM T"), Code::SyntaxRule);
 }
 
 /// Verifies: [X3.135-1986 §5.9 SR3] a character string operand takes no operators.
@@ -228,8 +227,8 @@ fn a_sign_after_a_monadic_operator_5_9() {
 fn character_strings_take_no_operators_5_9() {
     let db = setup();
     let s = db.session("APP");
-    assert_eq!(code(&s, "SELECT -NAME FROM T"), Code::SyntaxRule); // [X3.135-1986 §5.9 SR3]
-    assert_eq!(code(&s, "SELECT NAME + 'X' FROM T"), Code::SyntaxRule); // [X3.135-1986 §5.9 SR3]
+    assert_eq!(code(&s, "SELECT -NAME FROM T"), Code::SyntaxRule);
+    assert_eq!(code(&s, "SELECT NAME + 'X' FROM T"), Code::SyntaxRule);
 }
 
 /// Verifies: [X3.135-1986 §5.9 GR1] a null operand gives a null result.
@@ -237,7 +236,6 @@ fn character_strings_take_no_operators_5_9() {
 fn a_null_operand_gives_null_5_9() {
     let db = setup();
     let s = db.session("APP");
-    // [X3.135-1986 §5.9 GR1] null in, null out.
     assert_eq!(rows(&s, "SELECT AMT + 1 FROM T WHERE ID = 3"), Ok(vec!["NULL".into()]));
 }
 
@@ -246,7 +244,6 @@ fn a_null_operand_gives_null_5_9() {
 fn an_approximate_operand_makes_the_result_approximate_5_9() {
     let db = setup();
     let s = db.session("APP");
-    // [X3.135-1986 §5.9 SR5] any approximate operand makes the result approximate.
     assert_eq!(rows(&s, "SELECT ID + 0.5E0 FROM T WHERE ID = 1"), Ok(vec!["1.5E0".into()]));
 }
 
@@ -255,8 +252,8 @@ fn an_approximate_operand_makes_the_result_approximate_5_9() {
 fn division_by_zero_is_a_data_exception_5_9() {
     let db = setup();
     let s = db.session("APP");
-    assert_eq!(code(&s, "SELECT ID / 0 FROM T"), Code::Data); // [X3.135-1986 §5.9 GR5]
-    assert_eq!(code(&s, "SELECT F / 0E0 FROM T WHERE ID = 1"), Code::Data); // GR5, approximate too
+    assert_eq!(code(&s, "SELECT ID / 0 FROM T"), Code::Data);
+    assert_eq!(code(&s, "SELECT F / 0E0 FROM T WHERE ID = 1"), Code::Data);
 }
 
 /// Verifies: [DESIGN] an approximate result outside the range of `f64` is a data exception.
@@ -271,7 +268,8 @@ fn approximate_overflow_is_a_data_exception_5_9() {
 /// past the range of REAL, assigned or cast to it, is a data exception
 /// (SQLSTATE 22003); one within it is kept.
 ///
-/// Regression test: 1E300 assigned to a REAL column was kept as infinity.
+/// Regression test (R-TEST-7). 1E300 assigned to a REAL column was kept as
+/// infinity.
 #[test]
 fn a_number_past_real_is_a_data_exception_9_2() {
     let db = setup();
@@ -289,19 +287,29 @@ fn a_number_past_real_is_a_data_exception_9_2() {
 fn strings_compare_as_if_padded_with_spaces_5_11() {
     let db = setup();
     let s = db.session("APP");
-    // [X3.135-1986 §5.11 GR5] strings compare as if padded with spaces.
     assert_eq!(rows(&s, "SELECT ID FROM T WHERE NAME = 'ANN   '"), Ok(vec!["1".into()]));
 }
 
-/// Verifies: [X3.135-1986 §5.11 GR2], [X3.135-1986 §5.18 GR2] a comparison with
-/// null is unknown, NOT unknown is unknown, and OR follows the truth table.
+/// Verifies: [X3.135-1986 §5.11 GR2] a comparison with null is unknown,
+/// so a row of a null NAME or AMT is not kept, whatever the operator.
 #[test]
 fn a_comparison_with_null_is_unknown_5_11() {
     let db = setup();
     let s = db.session("APP");
-    // [X3.135-1986 §5.11 GR2] comparisons with null are unknown, and NOT unknown is unknown.
+    assert_eq!(rows(&s, "SELECT ID FROM T WHERE NAME <> 'ANN'"), Ok(vec!["2".into()]));
+    assert_eq!(rows(&s, "SELECT ID FROM T WHERE AMT < 100 ORDER BY ID"), Ok(vec!["1".into(), "2".into()]));
+}
+
+/// Verifies: [X3.135-1986 §5.18 GR2] NOT unknown is unknown, and OR
+/// follows the truth table: unknown OR false is unknown, unknown OR true
+/// is true.
+#[test]
+fn not_and_or_of_unknown_5_18() {
+    let db = setup();
+    let s = db.session("APP");
     assert_eq!(rows(&s, "SELECT ID FROM T WHERE NOT NAME = 'ANN'"), Ok(vec!["2".into()]));
     assert_eq!(rows(&s, "SELECT ID FROM T WHERE NAME = 'ANN' OR AMT > 0"), Ok(vec!["1".into()]));
+    assert_eq!(rows(&s, "SELECT ID FROM T WHERE NAME = 'X' OR ID = 3"), Ok(vec!["3".into()]));
 }
 
 /// Verifies: [X3.135-1986 §5.15] IS NULL and IS NOT NULL are never unknown.
@@ -309,14 +317,13 @@ fn a_comparison_with_null_is_unknown_5_11() {
 fn is_null_is_never_unknown_5_15() {
     let db = setup();
     let s = db.session("APP");
-    // [X3.135-1986 §5.15] IS NULL is never unknown.
     assert_eq!(rows(&s, "SELECT ID FROM T WHERE NAME IS NULL"), Ok(vec!["3".into()]));
     assert_eq!(rows(&s, "SELECT ID FROM T WHERE NOT NAME IS NOT NULL"), Ok(vec!["3".into()]));
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §8.6 GR2, GR3, Table 12] any
 /// row value constructor may come before IS NULL, which SQL-86 allows only
-/// a column [X3.135-1986 §5.15 F]: a row IS NULL if all of it is null, IS
+/// a column [X3.135-1986 §5.15 F]. A row IS NULL if all of it is null, IS
 /// NOT NULL if none is, so a row partly null is neither.
 #[test]
 fn rows_may_precede_is_null_8_6() {
@@ -335,7 +342,6 @@ fn rows_may_precede_is_null_8_6() {
 fn strings_and_numbers_are_not_comparable_5_11() {
     let db = setup();
     let s = db.session("APP");
-    // [X3.135-1986 §5.11 SR1, §4.2] strings and numbers are not comparable.
     assert_eq!(code(&s, "SELECT ID FROM T WHERE NAME = 1"), Code::SyntaxRule);
 }
 
@@ -345,11 +351,14 @@ fn strings_and_numbers_are_not_comparable_5_11() {
 fn numbers_compare_by_algebraic_value_5_11() {
     let db = setup();
     let s = db.session("APP");
-    // [X3.135-1986 §5.11 GR4] numbers by algebraic value, exact against approximate too.
     assert_eq!(rows(&s, "SELECT ID FROM T WHERE AMT = 10.5 AND F = 1.5 AND ID = 1E0"), Ok(vec!["1".into()]));
 }
 
-/// Verifies: [X3.135-1986 §5.18 F]
+/// Verifies: [X3.135-1986 §5.18 F] a parenthesized value expression and a
+/// parenthesized search condition are each read as the Format allows,
+/// whichever the parentheses open. A condition missing an operand or a
+/// closing parenthesis is a syntax error, and a value alone is no
+/// condition unless it is BOOLEAN.
 #[test]
 fn boolean_primary_backtracking_5_18() {
     let db = setup();
@@ -357,8 +366,8 @@ fn boolean_primary_backtracking_5_18() {
     assert_eq!(rows(&s, "SELECT ID FROM T WHERE (ID) = 1"), Ok(vec!["1".into()]));
     assert_eq!(rows(&s, "SELECT ID FROM T WHERE ((ID + 1) = 2)"), Ok(vec!["1".into()]));
     assert_eq!(rows(&s, "SELECT ID FROM T WHERE ((ID = 1 OR ID = 2)) AND NOT (ID = 1)"), Ok(vec!["2".into()]));
-    // Robustness: each operator needs both operands; a value alone is a
-    // condition only if it is of type BOOLEAN [ISO/IEC 9075-2:2023 §6.46 SR3].
+    // A value alone is a condition only if it is of type BOOLEAN [ISO/IEC
+    // 9075-2:2023 §6.46 SR3].
     assert_eq!(code(&s, "SELECT ID FROM T WHERE ID"), Code::SyntaxRule);
     assert_eq!(code(&s, "SELECT ID FROM T WHERE ID = 1 AND"), Code::Syntax);
     assert_eq!(code(&s, "SELECT ID FROM T WHERE (ID = 1"), Code::Syntax);
@@ -378,7 +387,7 @@ fn qualified_column_names_resolve_5_7() {
 fn a_correlation_name_hides_the_table_name_5_7() {
     let db = setup();
     let s = db.session("APP");
-    assert_eq!(code(&s, "SELECT T.ID FROM T X"), Code::SyntaxRule); // T is not exposed
+    assert_eq!(code(&s, "SELECT T.ID FROM T X"), Code::SyntaxRule);
 }
 
 /// Verifies: [X3.135-1986 §5.7] an unqualified column name must not be ambiguous.
@@ -386,7 +395,7 @@ fn a_correlation_name_hides_the_table_name_5_7() {
 fn an_unqualified_column_must_be_unambiguous_5_7() {
     let db = setup();
     let s = db.session("APP");
-    assert_eq!(code(&s, "SELECT ID FROM T, U"), Code::SyntaxRule); // ambiguous
+    assert_eq!(code(&s, "SELECT ID FROM T, U"), Code::SyntaxRule);
 }
 
 /// Verifies: [X3.135-1986 §5.20 SR2] a table name may be exposed only once in a FROM clause.
@@ -394,7 +403,7 @@ fn an_unqualified_column_must_be_unambiguous_5_7() {
 fn exposed_table_names_must_differ_5_20() {
     let db = setup();
     let s = db.session("APP");
-    assert_eq!(code(&s, "SELECT ID FROM T, T"), Code::SyntaxRule); // [X3.135-1986 §5.20 SR2]
+    assert_eq!(code(&s, "SELECT ID FROM T, T"), Code::SyntaxRule);
 }
 
 /// Verifies: [X3.135-1986 §5.20 SR3] a correlation name must differ from every
@@ -403,8 +412,8 @@ fn exposed_table_names_must_differ_5_20() {
 fn a_correlation_name_must_differ_from_exposed_table_names_5_20() {
     let db = setup();
     let s = db.session("APP");
-    assert_eq!(code(&s, "SELECT T.NAME FROM T, U T"), Code::SyntaxRule); // [X3.135-1986 §5.20 SR3]
-    assert_eq!(rows(&s, "SELECT X.ID FROM T X, U T").map(|r| r.len()), Ok(6)); // T not exposed, so legal
+    assert_eq!(code(&s, "SELECT T.NAME FROM T, U T"), Code::SyntaxRule);
+    assert_eq!(rows(&s, "SELECT X.ID FROM T X, U T").map(|r| r.len()), Ok(6));
 }
 
 /// Verifies: [X3.135-1986 §5.20] a table may be joined with itself under two correlation names.
@@ -420,14 +429,14 @@ fn a_table_joins_with_itself_under_correlation_names_5_20() {
 fn a_table_name_must_identify_a_table_5_4() {
     let db = setup();
     let s = db.session("APP");
-    assert_eq!(code(&s, "SELECT ID FROM NOPE"), Code::SyntaxRule); // [X3.135-1986 §5.4 SR5]
+    assert_eq!(code(&s, "SELECT ID FROM NOPE"), Code::SyntaxRule);
 }
 
 /// Verifies: [X3.135-1986 §5.11 GR4] an exact and an approximate number compare
 /// by algebraic value, not after rounding the exact one to approximate.
 ///
-/// Regression test: 2^53 + 1 compared
-/// equal to 2^53 written as an approximate literal.
+/// Regression test (R-TEST-7). 2^53 + 1 compared equal to 2^53 written as
+/// an approximate literal.
 #[test]
 fn exact_and_approximate_numbers_compare_by_algebraic_value() {
     let db = setup();
@@ -441,8 +450,8 @@ fn exact_and_approximate_numbers_compare_by_algebraic_value() {
 /// to the maximum precision it is computed exactly; beyond it no type exists in
 /// this implementation, so the statement gets SQLCODE -900 when it is bound.
 ///
-/// Regression test: the scale was capped
-/// at bind time, and every row then failed at run time, even 0 * 0.
+/// Regression test (R-TEST-7). The scale was capped at bind time, and
+/// every row then failed at run time, even 0 * 0.
 #[test]
 fn product_scale_is_the_sum_of_the_scales() {
     let db = setup();
@@ -454,16 +463,17 @@ fn product_scale_is_the_sum_of_the_scales() {
     assert_eq!(code(&s, "SELECT B * B FROM P"), Code::Unsupported);
 }
 
-/// Stack for the nesting test: half of Rust's default 2 MiB thread stack, so the
-/// deepest accepted statement must run with a margin of two.
+/// The stack of the nesting test, half of Rust's default 2 MiB thread
+/// stack, so the deepest accepted statement must run with a margin of two.
 const HALF_DEFAULT_STACK: usize = 1024 * 1024;
-/// Far beyond the limit: the depth that used to overflow the stack.
+/// A depth far beyond the limit, deep enough to overflow an unchecked stack.
 const VERY_DEEP: usize = 100_000;
 
 /// Builds a statement whose syntax tree is about `n` levels deep.
 type NestedSql = fn(usize) -> String;
 
-/// Statement shapes whose syntax tree grows one level per `n`: nesting and chains.
+/// Statement shapes whose syntax tree grows one level per `n`, by nesting
+/// and by chains.
 fn nesting_shapes() -> Vec<(&'static str, NestedSql)> {
     vec![
         ("value parentheses", |n| format!("SELECT {}ID{} FROM T", "(".repeat(n), ")".repeat(n))),
@@ -501,15 +511,15 @@ fn rows_on_half_stack(sql: String) -> Result<usize, Code> {
         .expect("the statement does not panic")
 }
 
-/// Verifies: [DESIGN] `MAX_NESTING_DEPTH` (RULES.md R-CF-6): a statement nested
-/// deeper than the limit is rejected with SQLCODE -900, never a stack overflow,
-/// and the deepest accepted statement of each shape runs in half the default stack.
+/// Verifies: [DESIGN] `MAX_NESTING_DEPTH` (RULES.md R-CF-6). A statement
+/// nested deeper than the limit is rejected with SQLCODE -900, never a
+/// stack overflow. The deepest accepted statement of each shape runs in
+/// half the default stack.
 ///
-/// Regression test: 100,000 nested
-/// parentheses used to abort the process. Regression test too: the deepest
-/// accepted statements of several shapes overflowed half the default stack
-/// on Windows, whose debug frames are larger, until the recursive functions'
-/// frames were shrunk; on Linux each shape now runs in a quarter of it.
+/// Regression test (R-TEST-7). 100,000 nested parentheses aborted the
+/// process. The deepest accepted statements of several shapes overflowed
+/// half the default stack where debug frames are larger, until the
+/// recursive functions' frames were shrunk.
 #[test]
 fn nesting_beyond_the_limit_is_rejected_not_a_crash() {
     for (shape, sql) in nesting_shapes() {
@@ -522,8 +532,9 @@ fn nesting_beyond_the_limit_is_rejected_not_a_crash() {
     }
 }
 
-/// Verifies: [DESIGN] SQLCODE -900 for valid SQL-86 not yet implemented:
-/// embedded SQL's `<variable specification>` ([X3.135-1986 §5.6 SR5])
+/// Verifies: [DESIGN] valid SQL-86 that turborel does not run is SQLCODE
+/// -900, as embedded SQL's `<variable specification>` is [X3.135-1986
+/// §5.6 SR5].
 #[test]
 fn unsupported_is_reported_as_such() {
     let db = setup();

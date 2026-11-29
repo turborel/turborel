@@ -1,7 +1,7 @@
-//! A database's settings fixed at creation (RULES.md D36): its files'
-//! page size, checksum, encodings and log segment size, given before it is
-//! created, recorded in it, so it opens again with no options; and its
-//! buffer pool, given as it opens.
+//! A database's settings fixed at creation (RULES.md D36). Its files' page
+//! size, checksum, encodings and log segment size are given before it is
+//! created and recorded in it, so it opens again with no options. Its
+//! buffer pool is given as it opens.
 
 use std::path::Path;
 
@@ -13,11 +13,12 @@ use turborel::value::Value;
 
 use crate::common::{RunLength, Scramble, Scratch, after_crash, number, os, rows};
 
-/// A CRC of its own name and id: a hash function a plug-in registers.
+/// A CRC of its own name and id, a hash function a plug-in registers.
 fn plugged() -> Box<dyn HashFunction> {
     Box::new(Crc::new(CrcParams { id: HashId(9001), name: "TEST-CRC", ..CRC32_ISCSI }).unwrap())
 }
 
+/// The character string `s`, as a setting's value.
 fn text(s: &str) -> Value {
     Value::Char(s.into())
 }
@@ -54,11 +55,11 @@ fn all_bytes(dir: &Path) -> Vec<u8> {
     all
 }
 
-/// Verifies: [DESIGN] RULES.md D30, D36: settings given before a database
-/// is created fix its files' formats, recorded in it: it opens again with
-/// no options and keeps them, its log in segments of the size given, its
-/// files checksummed with the hash function given, which must be
-/// registered to read them.
+/// Verifies: [DESIGN] RULES.md D30, D36. Settings given before a database
+/// is created fix its files' formats, recorded in it. It opens again with
+/// no options and keeps them. Its log is in segments of the size given,
+/// and its files are checksummed with the hash function given, which must
+/// be registered to read them.
 #[test]
 fn a_database_keeps_the_formats_it_was_created_with() {
     let scratch = Scratch::new("creation-formats");
@@ -93,7 +94,7 @@ fn a_database_keeps_the_formats_it_was_created_with() {
     assert_eq!(shown, Ok(vec!["TEST-CRC,DATABASE,CREATION".into()]));
 }
 
-/// Verifies: [DESIGN] RULES.md D30, D36: a database created with
+/// Verifies: [DESIGN] RULES.md D30, D36. A database created with
 /// encodings writes every file through them, so its rows' text is in none
 /// of its files as written; it is read only with the encodings
 /// registered, and recovered through them after a crash.
@@ -123,7 +124,7 @@ fn a_database_created_with_encodings_writes_through_them() {
     drop((db, crashed));
 }
 
-/// Verifies: [DESIGN] RULES.md D36: a setting fixed at creation is refused
+/// Verifies: [DESIGN] RULES.md D36. A setting fixed at creation is refused
 /// once the database is created, by the host program and in SQL; given
 /// again as it opens, it must be the one it was created with; a hash
 /// function or encoding not registered is refused, and so is one
@@ -159,7 +160,7 @@ fn settings_fixed_at_creation_stay_fixed() {
     assert_eq!(bad.err().map(|e| e.code), Some(Code::Api), "not a power of two");
 }
 
-/// Verifies: [DESIGN] RULES.md D36, D38: the buffer pool is STORAGE.POOL_BYTES
+/// Verifies: [DESIGN] RULES.md D36, D38. The buffer pool is STORAGE.POOL_BYTES
 /// given as the database opens, kept for the next; set while it is open,
 /// it holds from the next.
 #[test]
@@ -189,7 +190,7 @@ fn the_pool_is_given_as_the_database_opens() {
     assert_eq!(pooled(None).memory().unwrap().1, 24 * 8192);
 }
 
-/// Verifies: [DESIGN] RULES.md D36, D38: a database opened again takes
+/// Verifies: [DESIGN] RULES.md D36, D38. A database opened again takes
 /// the MEMORY.BUDGET_BYTES given before it opens over the one it recorded,
 /// so a pool above the budget it was made with is made in the one given;
 /// a budget given below the pool refuses it.
@@ -210,15 +211,16 @@ fn the_budget_given_as_the_database_opens_holds_its_pool() {
     assert_eq!(db.memory().unwrap().1, 16 << 20, "in the budget given");
     db.close().unwrap();
     drop(db);
-    assert!(opened(8 << 20, 16 << 20).is_err(), "a budget below the pool");
+    assert_eq!(opened(8 << 20, 16 << 20).err().map(|e| e.code), Some(Code::Resources), "a budget below the pool");
 }
 
-/// STORAGE.POOL_BYTES as INFORMATION_SCHEMA.SETTINGS shows it: its value,
-/// the one it started with, and whether the value waits for a restart.
+/// STORAGE.POOL_BYTES as INFORMATION_SCHEMA.SETTINGS shows it. That is its
+/// value, the one it started with, and whether the value waits for a
+/// restart.
 const STARTED: &str = "SELECT TRIM(SETTING_VALUE), COALESCE(TRIM(STARTED_VALUE), 'NULL'), IS_PENDING \
                        FROM INFORMATION_SCHEMA.SETTINGS WHERE SETTING_NAME = 'STORAGE.POOL_BYTES'";
 
-/// Verifies: [DESIGN] RULES.md D36, D38: a database kept in memory makes
+/// Verifies: [DESIGN] RULES.md D36, D38. A database kept in memory makes
 /// its pool of STORAGE.POOL_BYTES with its first table; till then a
 /// change is taken, and none is waiting; after, the size it was made of is
 /// the one it started with, and a change waits.
@@ -233,12 +235,12 @@ fn a_pool_in_memory_says_a_change_waits() {
     assert_eq!(rows(&s, STARTED), Ok(vec!["196608,131072,YES".to_owned()]), "made with its first table");
 }
 
-/// Verifies: [DESIGN] RULES.md D36: a database kept in memory, holding a
-/// schema, is created in no directory: it refuses a setting fixed at
-/// creation, by the host program and in SQL, and its default again too;
-/// one that holds nothing takes it, to be created in a directory with it.
-/// Regression test (R-TEST-7): a database in memory took them and did
-/// nothing with them.
+/// Verifies: [DESIGN] RULES.md D36. A database kept in memory, holding a
+/// schema, is created in no directory. So it refuses a setting fixed at
+/// creation, by the host program and in SQL, and its default again too.
+/// One that holds nothing takes it, to be created in a directory with it.
+/// Regression test (R-TEST-7). Without the fix a database in memory took
+/// them and did nothing with them.
 #[test]
 fn a_database_in_memory_refuses_settings_fixed_at_creation() {
     let db = Database::new();
@@ -256,12 +258,13 @@ fn a_database_in_memory_refuses_settings_fixed_at_creation() {
     db.set_setting("STORAGE.POOL_BYTES", &number(16 * 8192)).unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D298, D683: a buffer pool of more than half
+/// Verifies: [DESIGN] RULES.md D298, D683. A buffer pool of more than half
 /// the memory budget leaves an operator's grant half of what is left, so a
 /// hash join of a right operand of tens of thousands of rows, a few
 /// megabytes, holds it in memory, as it spills in the floor's work area.
-/// Regression test (R-TEST-7): grants kept half the whole budget, so such
-/// a pool left every operator the floor, and the join spilled.
+/// Regression test (R-TEST-7). Without the fix grants kept half the whole
+/// budget, so such a pool left every operator the floor, and the join
+/// spilled.
 #[test]
 fn a_pool_of_most_of_the_budget_leaves_a_hash_join_room() {
     let scratch = Scratch::new("creation-grant");

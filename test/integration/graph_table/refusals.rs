@@ -4,8 +4,9 @@
 use super::{bank, refused, rows};
 
 /// Verifies: [EXTENSION] [GS §6.8, §8] a prefilter of a quantified
-/// element reading a later variable, a subpath variable, and COUNT(*) of
-/// no variable are refused; a graph not there is GRF-0001.
+/// element reading a later variable and COUNT(*) of no variable are
+/// refused, and so is a property no label has. A graph not there is
+/// GRF-0001.
 #[test]
 fn refused_patterns_8() {
     let (_db, s) = bank();
@@ -22,7 +23,7 @@ fn refused_patterns_8() {
 }
 
 /// Verifies: [EXTENSION] [GS §4.1 R4.3] a TRUSTED graph's key that
-/// repeats binds each of its rows; an edge whose end is no vertex is no
+/// repeats binds each of its rows. An edge whose end is no vertex is no
 /// edge.
 #[test]
 fn trusted_keys_are_taken_as_written_4_1() {

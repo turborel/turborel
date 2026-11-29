@@ -1,16 +1,16 @@
 //! Methods of distinct types [ISO/IEC 9075-2:2023 §11.51 SR9, CR12,
-//! §11.53 SR4, §11.56, §11.58, §11.60, §6.18, §6.19, §9.19 SR3]: a
-//! distinct type is a user-defined type, so it may have original method
-//! specifications, instance and static, given bodies by CREATE METHOD,
-//! invoked of its values, added and dropped by ALTER TYPE.
+//! §11.53 SR4, §11.56, §11.58, §11.60, §6.18, §6.19, §9.19 SR3]. A distinct
+//! type is a user-defined type, so it may have original method
+//! specifications, instance and static. They are given bodies by CREATE
+//! METHOD, invoked of its values, and added and dropped by ALTER TYPE.
 
 use turborel::db::{Database, Session};
 use turborel::error::Code;
 
 use crate::common::rows;
 
-/// Schema A: D of INTEGER with the instance method TWICE and the static
-/// method ZERO, each with a body; table T of one value D(4).
+/// Schema A with D of INTEGER, with the instance method TWICE and the
+/// static method ZERO, each with a body, and table T of one value D(4).
 fn typed() -> (Database, Session) {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
@@ -46,7 +46,7 @@ fn query(s: &Session, sql: &str) -> Vec<String> {
 fn refused(s: &Session, sql: &str, cited: &str) {
     let e = if sql.starts_with("SELECT") { s.open_cursor(sql).err() } else { s.run(sql).err() };
     let e = e.unwrap_or_else(|| panic!("{sql} was not refused"));
-    let _ = s.rollback();
+    s.rollback().unwrap();
     let msg = e.to_string();
     assert_eq!(e.code, Code::SyntaxRule, "{sql}: {msg}");
     assert!(msg.contains(cited), "{sql}: {msg} does not cite {cited}");

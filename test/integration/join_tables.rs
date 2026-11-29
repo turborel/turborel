@@ -1,7 +1,7 @@
 //! \[DESIGN\] A hash join's table and its runtime filters (RULES.md D368,
-//! D369): over random rows of a fixed seed, inner, outer, semi and anti
+//! D369). Over random rows of a fixed seed, inner, outer, semi and anti
 //! joins by batch give what the row path gives, on both stores, with the
-//! filters on and off, at degree 1 and in parallel, held and spilled; a
+//! filters on and off, at degree 1 and in parallel, held and spilled. A
 //! filter never hides an error a row it would drop raises.
 
 use turborel::db::{Database, Session};
@@ -11,9 +11,10 @@ use turborel::value::{Decimal, Value};
 
 use crate::common::{Rng, both_ways, exec, failed, sorted};
 
-/// Schema A: F, of the column store, and R, of the row store, alike, of
-/// random rows of `seed`; B, a build of keys of other types: G a decimal
-/// of another scale, S a longer CHAR, N a name of a collation of no case.
+/// Schema A. F, of the column store, and R, of the row store, hold the
+/// same random rows of `seed`. B is a build of keys of other types. Its G
+/// is a decimal of another scale, S a longer CHAR, and N a name of a
+/// collation of no case.
 fn tables(seed: u64) -> (Database, Session) {
     let db = Database::new();
     db.set_job_policy(JobPolicy::Manual).unwrap();
@@ -40,8 +41,8 @@ fn tables(seed: u64) -> (Database, Session) {
     (db, a)
 }
 
-/// A random row of F and R of key `k`: G one of 40 or null, D of cents,
-/// S a short text or null, N a name of mixed case.
+/// A random row of F and R of key `k`. G is one of 40 or null, D of
+/// cents, S a short text or null, and N a name of mixed case.
 fn row(rng: &mut Rng, k: usize) -> String {
     let group = if rng.chance(10) { "NULL".to_owned() } else { rng.below(40).to_string() };
     let cents = format!("{}.{:02}", rng.below(20), rng.below(4) * 25);
@@ -50,7 +51,8 @@ fn row(rng: &mut Rng, k: usize) -> String {
     format!("({k}, {group}, {cents}, {text}, {name})")
 }
 
-/// A random row of B, tag `t`: some keys more than once, some none of F's.
+/// A random row of B, tag `t`. Some keys come more than once, and some
+/// are none of F's.
 fn built_row(rng: &mut Rng, t: usize) -> String {
     let group = if rng.chance(5) { "NULL".to_owned() } else { format!("{}.000", rng.below(60)) };
     let cents = format!("{}.{}", rng.below(20), rng.pick(&["0", "5"]));
@@ -59,9 +61,9 @@ fn built_row(rng: &mut Rng, t: usize) -> String {
     format!("({group}, {cents}, {text}, {name}, {t})")
 }
 
-/// Joins of `{t}`, F or R, with B: inner, outer, semi and anti, on keys
-/// of a decimal of another scale, of CHARs of other lengths, of names
-/// collated, of two keys.
+/// Joins of `{t}`, F or R, with B. They are inner, outer, semi and anti,
+/// on keys of a decimal of another scale, of CHARs of other lengths, of
+/// names collated, and of two keys.
 const JOINS: [&str; 12] = [
     "SELECT {t}.K, B.TAG FROM {t} JOIN B ON {t}.G = B.G",
     "SELECT {t}.K, B.TAG FROM {t} JOIN B ON {t}.D = B.D WHERE {t}.K < 3000",
@@ -88,11 +90,11 @@ fn joins_answer_as_rows_do(a: &Session, how: &str) {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D368, D369 (R-TEST-5): over random rows
+/// Verifies: [DESIGN] RULES.md D368, D369 (R-TEST-5). Over random rows
 /// of seeds fixed, every join of `JOINS` gives by batch the rows it gives
-/// row by row: with runtime filters on and off, at degree 1 and 4, the
-/// build held and spilled; nulls match none; 2 and 2.000 match; 'b' and
-/// 'b  ' match; 'Ann' and 'ANN' match of a collation of no case.
+/// row by row. It does so with runtime filters on and off, at degree 1 and
+/// 4, the build held and spilled. Nulls match none. 2 and 2.000 match, 'b'
+/// and 'b  ' match, and 'Ann' and 'ANN' match of a collation of no case.
 #[test]
 fn joins_by_batch_answer_as_rows_do() {
     for seed in [7_u64, 1_234_567] {
@@ -111,10 +113,11 @@ fn joins_by_batch_answer_as_rows_do() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D369, D389 (R-TEST-1): runtime filters on
-/// and off give the same rows, a build of a few keys of a range, its
-/// filters judged at the scan, and one of every key, which they stop
-/// judging; at degree 1 and in parallel, its morsels told them.
+/// Verifies: [DESIGN] RULES.md D369, D389 (R-TEST-1). Runtime filters on
+/// and off give the same rows. That holds for a build of a few keys of a
+/// range, its filters judged at the scan, and for one of every key, which
+/// they stop judging. It holds at degree 1 and in parallel, the morsels
+/// told the filters.
 #[test]
 fn filters_change_no_answer() {
     let (_db, a) = tables(99);
@@ -142,11 +145,11 @@ fn filters_change_no_answer() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D369, D15 (MC/DC): a filter judged below
-/// a condition that can raise would hide its error, so it is judged above:
-/// `1 / (G - 5)` of a row of G = 5, a key the build has none of, raises by
-/// batch as it does row by row; of a condition that cannot raise, the
-/// filter goes down and the rows are the same.
+/// Verifies: [DESIGN] RULES.md D369, D15 (MC/DC). A filter judged below
+/// a condition that can raise would hide its error, so it is judged
+/// above. `1 / (G - 5)` of a row of G = 5, a key the build has none of,
+/// raises by batch as it does row by row. Below a condition that cannot
+/// raise, the filter goes down and the rows are the same.
 #[test]
 fn a_filter_hides_no_error() {
     let (_db, a) = tables(5);
@@ -164,7 +167,7 @@ fn a_filter_hides_no_error() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D368, D292: a probe gives a row's matches
+/// Verifies: [DESIGN] RULES.md D368, D292. A probe gives a row's matches
 /// in the order the build read them, in parallel as alone, so a join of
 /// many matches a row gives its rows in one order at degree 4 and 1.
 #[test]
@@ -178,7 +181,7 @@ fn matches_come_in_build_order_in_parallel() {
     assert_eq!(crate::common::rows(&a, sql).unwrap(), alone);
 }
 
-/// Verifies: [DESIGN] RULES.md D389, D31: a join whose left rows are asked
+/// Verifies: [DESIGN] RULES.md D389, D31. A join whose left rows are asked
 /// for in their order keeps it, its build of 5,000 rows spilled past a
 /// work area of 64 KiB, its partitions probed by batch; run in parallel,
 /// its operands read by batch in their morsels' order, the same rows; a
@@ -222,9 +225,9 @@ fn a_join_keeps_its_left_order_spilled_and_in_parallel() {
     assert_eq!((batched, rows), (held.clone(), held), "a build of three keys, most partitions empty");
 }
 
-/// Verifies: [DESIGN] RULES.md D389, D373, D15 (R-TEST-7): a runtime
+/// Verifies: [DESIGN] RULES.md D389, D373, D15 (R-TEST-7). A runtime
 /// filter never enters a part hoisted under its guard, nor goes below a
-/// projection that can raise: of a build whose range holds no key of the
+/// projection that can raise. Of a build whose range holds no key of the
 /// probe, the quotient by `G - 5` of a row of G = 5 raises with the
 /// filters on as off, at degree 1 and 4, the part hoisted onto either
 /// store's operand under a guard of the build, or computed by a derived

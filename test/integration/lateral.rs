@@ -1,7 +1,7 @@
 //! [ISO/IEC 9075-2:2023 §7.6] Lateral derived tables (RULES.md D778,
-//! D779): LATERAL ( `<query expression>` ), its query reading the table
+//! D779). LATERAL ( `<query expression>` ) has its query read the table
 //! references before it in its FROM clause, computed again for each of
-//! their rows; one that reads none is a derived table; and a key compared
+//! their rows. One that reads none is a derived table. A key compared
 //! with the lateral's columns probes the index once for each of the rows.
 
 use turborel::db::{Database, Session};
@@ -10,9 +10,9 @@ use turborel::params::Params;
 
 use crate::common::{rows, sorted};
 
-/// Schema P: N, keyed (W, D, O), of orders 1 to 1000 of districts 1 to 3 of
-/// warehouse 1, V the order mod 4; and K, the districts 1 to 4, the last
-/// of no orders.
+/// Schema P with N, keyed (W, D, O), of orders 1 to 1000 of areas 1
+/// to 3 of depot 1, V the order mod 4, and K, the areas 1 to 4,
+/// the last of no orders.
 fn orders() -> Database {
     let db = Database::new();
     db.schema(
@@ -38,7 +38,7 @@ fn physical(s: &Session, query: &str) -> String {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §7.6 SR5, SR10, SR20a]; [DESIGN] RULES.md
-/// D778: a lateral derived table after a comma or CROSS JOIN gives its
+/// D778. A lateral derived table after a comma or CROSS JOIN gives its
 /// query's rows for each row before it, none of a row its query has no
 /// rows of; its columns are named as its query names them or by its
 /// derived column list; an ORDER BY of its query says which rows FETCH
@@ -62,7 +62,7 @@ fn a_lateral_query_is_computed_for_each_row_before_it() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §7.6 SR20a, §7.10 GR1d]; [DESIGN]
-/// RULES.md D778: of a LEFT JOIN, a row before it its query has no rows of
+/// RULES.md D778. Of a LEFT JOIN, a row before it its query has no rows of
 /// is kept, the lateral's columns null; a lateral that reads nothing
 /// before it gives the rows a derived table of its query gives.
 #[test]
@@ -79,7 +79,7 @@ fn a_lateral_of_a_left_join_keeps_its_rows_and_one_of_nothing_before_it_is_a_der
     assert_eq!(physical(&s, plain), physical(&s, derived));
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §7.6 F, SR20a, §7.10 SR4, §6.9 SR7]: a
+/// Verifies: [ISO/IEC 9075-2:2023 §7.6 F, SR20a, §7.10 SR4, §6.9 SR7]. A
 /// lateral derived table has a correlation name; it reads no table
 /// reference after it, nor its own first operand of a RIGHT or FULL join;
 /// a set function of its query is over no outer reference to the FROM row;
@@ -99,9 +99,9 @@ fn a_lateral_derived_table_is_refused_where_the_standard_refuses_it() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §7.6 SR20a, §8.4 GR3]; [DESIGN] RULES.md
-/// D779: the least key of each district, a lateral's set function of the
+/// D779. The least key of each area, a lateral's set function of the
 /// rows before it, reads the index once for each, not every row of the
-/// districts; a DELETE of the rows of those keys deletes one of each and
+/// areas; a DELETE of the rows of those keys deletes one of each and
 /// probes them, its IN a semi join; an IN of a lateral of many rows, whose
 /// multiset may outgrow its bound, is no semi join, nor one of a lateral
 /// whose query can raise an error. MC/DC of an UNNEST's subquery raising

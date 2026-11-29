@@ -1,44 +1,30 @@
 //! Generated columns whose generation expressions name a domain or a
 //! collation [ISO/IEC 9075-2:2023 §11.40 SR2a, §11.44, §12.7 GR12h, GR12z;
-//! ISO/IEC 9075:1992 §11.2, §11.37 SR18; RULES.md D63]: DROP DOMAIN, DROP
+//! ISO/IEC 9075:1992 §11.2, §11.37 SR18; RULES.md D63]. DROP DOMAIN, DROP
 //! COLLATION, DROP SCHEMA and REVOKE USAGE refuse them with RESTRICT and
 //! drop them first with CASCADE.
 
 use std::sync::Arc;
 
-use turborel::db::{Database, OpenOptions, Session};
+use turborel::db::{Database, Session};
 use turborel::disk::io::{FileSystem, OsFileSystem};
-use turborel::error::{Code, SqlError};
+use turborel::error::Code;
 
-use crate::common::{Scratch, after_crash};
-
-fn query(s: &Session, sql: &str) -> Vec<String> {
-    let mut cursor = s.open_cursor(sql).unwrap();
-    let mut out = Vec::new();
-    while let Some(row) = cursor.fetch().unwrap() {
-        out.push(row.iter().map(|v| v.to_string().trim_end().to_owned()).collect::<Vec<_>>().join(","));
-    }
-    out
-}
-
-/// The SQLCODE class of a refusal.
-fn refused<T>(result: Result<T, SqlError>) -> Option<Code> {
-    result.err().map(|e| e.code)
-}
+use crate::common::{Scratch, after_crash, code_of, opened, trimmed};
 
 /// The columns of table `table`, by name.
 fn columns(s: &Session, table: &str) -> Vec<String> {
-    query(s, &format!("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = '{table}' ORDER BY COLUMN_NAME"))
+    trimmed(s, &format!("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = '{table}' ORDER BY COLUMN_NAME"))
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.40 SR2a, §12.7 GR12z]
 /// DROP DOMAIN with RESTRICT is refused while a generation expression
-/// CASTs to the domain; with CASCADE each such generated column is dropped
-/// first, as ALTER TABLE DROP COLUMN CASCADE drops it, its table's rows and
-/// other columns kept. A drop that would leave a table no column is
-/// refused before it drops any [§11.23 SR4], the transaction going on,
-/// whether that table's column comes after another's to drop (T2's after
-/// T1's) or before (T0's); T1's alone, dropped, succeeds.
+/// CASTs to the domain. With CASCADE each such generated column is dropped
+/// first, as ALTER TABLE DROP COLUMN CASCADE drops it, and its table's rows
+/// and other columns are kept. A drop that would leave a table no column is
+/// refused before it drops any [§11.23 SR4], and the transaction goes on.
+/// This holds whether that table's column comes after another's to drop
+/// (T2's after T1's) or before (T0's). The drop of T1's alone succeeds.
 #[test]
 fn domain_dropped_11_40() {
     let db = Database::new();
@@ -52,14 +38,14 @@ fn domain_dropped_11_40() {
     let a = db.session("A");
     a.run("INSERT INTO T1 (A) VALUES (1)").unwrap();
     a.commit().unwrap();
-    assert_eq!(refused(a.run("DROP DOMAIN D RESTRICT")), Some(Code::SyntaxRule), "SR2a");
+    assert_eq!(code_of(a.run("DROP DOMAIN D RESTRICT")), Some(Code::SyntaxRule), "SR2a");
     a.commit().unwrap();
-    assert_eq!(refused(a.run("DROP DOMAIN D CASCADE")), Some(Code::SyntaxRule), "T2's only column");
+    assert_eq!(code_of(a.run("DROP DOMAIN D CASCADE")), Some(Code::SyntaxRule), "T2's only column");
     assert_eq!(columns(&a, "T1"), ["A", "G"], "nothing dropped");
     a.commit().unwrap();
     a.run("CREATE TABLE T0 (G INTEGER GENERATED ALWAYS AS (CAST(2 AS D)))").unwrap();
     a.commit().unwrap();
-    assert_eq!(refused(a.run("DROP DOMAIN D CASCADE")), Some(Code::SyntaxRule), "T0's only column, first");
+    assert_eq!(code_of(a.run("DROP DOMAIN D CASCADE")), Some(Code::SyntaxRule), "T0's only column, first");
     a.commit().unwrap();
     a.run("DROP TABLE T0 RESTRICT").unwrap();
     a.run("DROP TABLE T2 RESTRICT").unwrap();
@@ -67,15 +53,15 @@ fn domain_dropped_11_40() {
     a.run("DROP DOMAIN D CASCADE").unwrap();
     a.commit().unwrap();
     assert_eq!(columns(&a, "T1"), ["A"]);
-    assert_eq!(query(&a, "SELECT * FROM T1"), ["1"]);
+    assert_eq!(trimmed(&a, "SELECT * FROM T1"), ["1"]);
     a.run("INSERT INTO T1 VALUES (-1)").unwrap();
     a.rollback().unwrap();
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.44 SR4, §12.7 GR12z]
 /// DROP COLLATION with RESTRICT is refused while a generation expression
-/// names the collation; with CASCADE each such generated column is dropped
-/// first, and a column that only compares by it otherwise stays.
+/// names the collation. With CASCADE each such generated column is dropped
+/// first, and the other columns stay.
 #[test]
 fn collation_dropped_11_44() {
     let db = Database::new();
@@ -87,7 +73,7 @@ fn collation_dropped_11_44() {
     .unwrap();
     let a = db.session("A");
     a.run("INSERT INTO T (A) VALUES ('X'), ('y')").unwrap();
-    assert_eq!(query(&a, "SELECT A, G FROM T ORDER BY A"), ["X,1", "y,0"]);
+    assert_eq!(trimmed(&a, "SELECT A, G FROM T ORDER BY A"), ["X,1", "y,0"]);
     a.commit().unwrap();
     let e = a.run("DROP COLLATION A.FOLD RESTRICT").unwrap_err();
     assert_eq!(e.code, Code::SyntaxRule, "SR4");
@@ -96,12 +82,13 @@ fn collation_dropped_11_44() {
     a.run("DROP COLLATION A.FOLD CASCADE").unwrap();
     a.commit().unwrap();
     assert_eq!(columns(&a, "T"), ["A"]);
-    assert_eq!(query(&a, "SELECT A FROM T ORDER BY A"), ["X", "y"]);
+    assert_eq!(trimmed(&a, "SELECT A FROM T ORDER BY A"), ["X", "y"]);
 }
 
-/// Schema A holds domain D and collation FOLD, each granted B, and table
-/// OWN whose generated column CASTs to D; B has table T, of a row, whose
-/// generated columns CAST to D and compare by FOLD.
+/// Makes schema A, with domain D and collation FOLD, each granted to B, and
+/// table OWN, whose generated column CASTs to D. Makes schema B, with
+/// table T of one row, whose generated columns CAST to D and compare by
+/// FOLD.
 fn granted(db: &Database) {
     db.schema(
         "CREATE SCHEMA AUTHORIZATION A
@@ -127,32 +114,32 @@ fn granted(db: &Database) {
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.37 SR18; ISO/IEC
 /// 9075-2:2023 §12.7 GR12h, GR12z] REVOKE USAGE on a domain or collation
 /// with RESTRICT is refused while a generation expression of a schema it
-/// leaves without USAGE names it; with CASCADE each such generated column
-/// is dropped first, its table's rows kept; the owner's own stays.
+/// leaves without USAGE names it. With CASCADE each such generated column
+/// is dropped first and its table's rows are kept. The owner's own stays.
 #[test]
 fn usage_revoked_12_7() {
     let db = Database::new();
     granted(&db);
     let a = db.session("A");
-    assert_eq!(refused(a.run("REVOKE USAGE ON DOMAIN D FROM B RESTRICT")), Some(Code::SyntaxRule), "SR18, a domain");
+    assert_eq!(code_of(a.run("REVOKE USAGE ON DOMAIN D FROM B RESTRICT")), Some(Code::SyntaxRule), "SR18, a domain");
     a.rollback().unwrap();
     a.run("REVOKE USAGE ON DOMAIN D FROM B CASCADE").unwrap();
     a.commit().unwrap();
     let b = db.session("B");
     assert_eq!(columns(&b, "T"), ["C", "H", "X"]);
     assert_eq!(columns(&a, "OWN"), ["G", "X"], "the owner's");
-    assert_eq!(refused(a.run("REVOKE USAGE ON COLLATION A.FOLD FROM B RESTRICT")), Some(Code::SyntaxRule), "SR18, a collation");
+    assert_eq!(code_of(a.run("REVOKE USAGE ON COLLATION A.FOLD FROM B RESTRICT")), Some(Code::SyntaxRule), "SR18, a collation");
     a.rollback().unwrap();
     a.run("REVOKE USAGE ON COLLATION A.FOLD FROM B CASCADE").unwrap();
     a.commit().unwrap();
     assert_eq!(columns(&b, "T"), ["C", "X"]);
-    assert_eq!(query(&b, "SELECT * FROM T"), ["1,X"]);
+    assert_eq!(trimmed(&b, "SELECT * FROM T"), ["1,X"]);
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.2 GR1, GR3, GR5; ISO/IEC
 /// 9075-2:2023 §12.7 GR12z] DROP SCHEMA with CASCADE drops first the
 /// generated columns of other schemas' tables that name its domains or
-/// collations; its own tables go with it.
+/// collations. Its own tables go with it.
 #[test]
 fn schema_dropped_11_2() {
     let db = Database::new();
@@ -162,15 +149,8 @@ fn schema_dropped_11_2() {
     a.commit().unwrap();
     let b = db.session("B");
     assert_eq!(columns(&b, "T"), ["C", "X"]);
-    assert_eq!(query(&b, "SELECT * FROM T"), ["1,X"]);
+    assert_eq!(trimmed(&b, "SELECT * FROM T"), ["1,X"]);
     assert_eq!(columns(&a, "OWN").len(), 0, "gone with its schema");
-}
-
-/// The database in `dir`, opened from its files by `fs`.
-fn opened(fs: &Arc<dyn FileSystem>, dir: &std::path::Path) -> Database {
-    let db = Database::new();
-    db.open_files(fs, dir, &OpenOptions::default()).unwrap();
-    db
 }
 
 /// Verifies: [DESIGN] RULES.md D63, D25 the generated columns dropped
@@ -197,7 +177,7 @@ fn recovered() {
         let db = opened(&if closed { Arc::clone(&fs) } else { after_crash() }, &dir);
         let b = db.session("B");
         assert_eq!(columns(&b, "T"), ["C", "X"], "{case}");
-        assert_eq!(query(&b, "SELECT * FROM T"), ["1,X"], "{case}");
+        assert_eq!(trimmed(&b, "SELECT * FROM T"), ["1,X"], "{case}");
         b.rollback().unwrap();
         let a = db.session("A");
         assert_eq!(columns(&a, "OWN"), ["X"], "{case}");

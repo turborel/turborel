@@ -34,10 +34,10 @@ fn top(n: u32, pattern: &str) -> String {
 }
 
 /// Verifies: [ISO/IEC 13249-2:2002 §5.1.3] RANK of an indexed column
-/// scores by BM25 over the index's statistics: more occurrences in a
-/// shorter document rank higher, a non-match is 0; and a top-k by RANK
-/// DESC is read from the index, giving the rows a full sort gives, the
-/// thesaurus tables there or not.
+/// scores by BM25 over the index's statistics. More occurrences in a
+/// shorter document rank higher, and a non-match is 0. A top-k by RANK
+/// DESC is read from the index and gives the rows a full sort gives,
+/// whether the thesaurus tables exist or not.
 #[test]
 fn rank_orders_by_bm25_and_the_index_gives_the_top() {
     let db = Database::new();
@@ -93,9 +93,9 @@ impl Ranking for Lying {
 
 /// Verifies: [EXTENSION] RULES.md D87, a ranking registered by
 /// `Database::register_ranking` is named by FULLTEXT.RANKING at CREATE
-/// and ALTER INDEX, and RANK and the top-k score by it; an unknown name is
-/// refused (-103), as are a duplicate, BM25 included, and a name not an
-/// upper-case identifier (-910); a ranking breaking its bound is -910.
+/// and ALTER INDEX, and RANK and the top-k score by it. An unknown name is
+/// refused (-103), and a ranking registered twice (-910). A ranking that
+/// breaks its bound is refused as it runs (-910).
 #[test]
 fn registered_rankings_score_and_are_checked() {
     let db = Database::new();

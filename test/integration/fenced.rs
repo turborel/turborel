@@ -1,4 +1,4 @@
-//! The fence of a database's files (RULES.md D56): a database whose
+//! The fence of a database's files (RULES.md D56). A database whose
 //! directory's lock another opener took, as a crashed process's is taken,
 //! changes its files no more, however its sessions end.
 
@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use turborel::db::{Database, OpenOptions};
+use turborel::error::Code;
 
 use crate::common::{Scratch, after_crash, rows};
 
@@ -26,10 +27,10 @@ fn contents(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     all
 }
 
-/// Verifies: [DESIGN] RULES.md D56: a session of a database dropped, its
-/// files opened again twice since, ends with a change of its own: it rolls
-/// back in memory, so no byte of the files changes, and a later open finds
-/// the log whole and what the second opener committed, not its change.
+/// Verifies: [DESIGN] RULES.md D56. A session of a database dropped, its
+/// files opened again twice since, ends with a change of its own. It rolls
+/// back in memory, so no byte of the files changes. A later open finds the
+/// log whole and what the second opener committed, not its change.
 #[test]
 fn a_stale_session_ends_without_touching_the_files() {
     let scratch = Scratch::new("fenced-session");
@@ -59,7 +60,7 @@ fn a_stale_session_ends_without_touching_the_files() {
     assert_eq!(rows(&last.session("A"), "SELECT K FROM T ORDER BY K").unwrap(), ["1", "3"]);
 }
 
-/// Verifies: [DESIGN] RULES.md D56: a database closed refuses a change of
+/// Verifies: [DESIGN] RULES.md D56. A database closed refuses a change of
 /// its files through a session left; the session's transaction ends.
 #[test]
 fn a_closed_database_changes_nothing() {
@@ -71,7 +72,8 @@ fn a_closed_database_changes_nothing() {
     let s = db.session("A");
     db.close().unwrap();
     let before = contents(&dir);
-    assert!(s.run("INSERT INTO T VALUES (1)").and_then(|_| s.commit()).is_err(), "a closed database commits nothing");
+    let refused = s.run("INSERT INTO T VALUES (1)").and_then(|_| s.commit()).map_err(|e| e.code);
+    assert_eq!(refused, Err(Code::Api), "a closed database commits nothing");
     drop(s);
     assert!(before == contents(&dir), "the files changed after the database closed");
 }

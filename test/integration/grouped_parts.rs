@@ -1,7 +1,7 @@
 //! \[DESIGN\] A grouping run in parallel under its HAVING condition, and a
-//! grouping read by a join (RULES.md D1072, D1073): the groups a part
-//! keeps are those the plan run alone keeps, in its order, and a join
-//! over a grouping gives the rows it gives row by row.
+//! grouping read by a join (RULES.md D1072, D1073). The groups a part
+//! keeps are those the plan run alone keeps, in its order. A join over a
+//! grouping gives the rows it gives row by row.
 
 use turborel::db::{Database, Session};
 use turborel::params::Params;
@@ -11,10 +11,11 @@ use turborel::value::{Decimal, Value};
 use crate::common::{exec, rows};
 
 /// Tables C, of the column store in groups of 2048, and R, of the row
-/// store, alike: K, a key; G, one of 500, null for every 41st; N, a
-/// number, null for every 13th. And D, of the column store, of as many
-/// rows: K, a key; A, one of 7; B, one of 60, so 420 pairs of them, more
-/// than a morsel's thread merges alone, so the partitions hold them.
+/// store, alike. K is a key. G is one of 500, null for every 41st. N is a
+/// number, null for every 13th. Table D, of the column store, has as many
+/// rows. K is a key, A one of 7 and B one of 60. So there are 420 pairs of
+/// A and B, more than a morsel's thread merges alone, and the partitions
+/// hold them.
 fn tables() -> (Database, Session) {
     let db = Database::new();
     db.set_job_policy(JobPolicy::Manual).unwrap();
@@ -59,24 +60,22 @@ fn both(s: &Session, sql: &str) -> (Rows, Rows, String) {
     (alone, rows(s, sql), shown)
 }
 
-/// Whether `shown`, a plan, has a part run in parallel whose top is a
-/// filter: the line after a `Parallel` line begins with `Filter`.
-fn filtered_part(shown: &str) -> bool {
+/// Whether `shown`, a plan, has a part run in parallel whose top is
+/// `top`. That is, the line after a `Parallel` line begins with `top`.
+fn part_topped(shown: &str, top: &str) -> bool {
     let lines: Vec<&str> = shown.lines().map(str::trim_start).collect();
-    lines
-        .windows(2)
-        .any(|pair| pair.first().is_some_and(|l| l.starts_with("Parallel")) && pair.get(1).is_some_and(|l| l.starts_with("Filter")))
+    lines.windows(2).any(|pair| pair.first().is_some_and(|l| l.starts_with("Parallel")) && pair.get(1).is_some_and(|l| l.starts_with(top)))
 }
 
 /// Verifies: [X3.135-1986 §5.23 GR1] (RULES.md D1073, D1135) a HAVING condition
 /// that cannot raise over a grouping run in parallel is a part with it,
-/// as EXPLAIN shows, and keeps the groups it keeps run alone, in their
-/// order: of some groups, of none, of every group, of a null sum, which
-/// is not true of it, and of a grouping by no column, of one group even
-/// of no rows; and of one set function compared with a constant, judged
-/// of its value alone, of a grouping of one set function or of more
-/// (D1440); and of few groups, whose sums and counts are fed
-/// by lanes where no value is null (D1120).
+/// as EXPLAIN shows. It keeps the groups it keeps run alone, in their
+/// order. The cases keep some groups, none, and every group. One has a
+/// null sum, of which the condition is not true. One groups by no column,
+/// so it has one group even of no rows. Others compare one set function
+/// with a constant, judged of its value alone, in a grouping of one set
+/// function or of more (D1440). The last have few groups, whose sums and
+/// counts are fed by lanes where no value is null (D1120).
 #[test]
 fn a_having_condition_is_judged_by_its_part() {
     let (_db, a) = tables();
@@ -101,7 +100,7 @@ fn a_having_condition_is_judged_by_its_part() {
         ] {
             let sql = shape.replace("{t}", table);
             let (alone, together, shown) = both(&a, &sql);
-            assert!(filtered_part(&shown), "{sql}\n{shown}");
+            assert!(part_topped(&shown, "Filter"), "{sql}\n{shown}");
             assert!(alone.is_ok(), "{sql}: {alone:?}");
             assert_eq!(alone, together, "{sql}");
         }
@@ -119,7 +118,7 @@ fn a_having_condition_that_can_raise_stays_above_its_part() {
         "SELECT G, COUNT(N) FROM C GROUP BY G HAVING 10 / (COUNT(N) - 12) > 1",
     ] {
         let (alone, together, shown) = both(&a, sql);
-        assert!(!filtered_part(&shown) && shown.contains("Parallel"), "{sql}\n{shown}");
+        assert!(!part_topped(&shown, "Filter") && shown.contains("Parallel"), "{sql}\n{shown}");
         assert_eq!(alone, together, "{sql}");
     }
 }
@@ -127,8 +126,8 @@ fn a_having_condition_that_can_raise_stays_above_its_part() {
 /// Verifies: [ISO/IEC 9075:1992 §7.5 GR1] (RULES.md D1072) a join over a
 /// grouping that takes no runtime filter, of SUM, alone or run in
 /// parallel under its HAVING condition, gives the rows it gives row by
-/// row on one thread: joined as a derived table, and as the subquery of
-/// IN.
+/// row on one thread. It is joined as a derived table, and as the subquery
+/// of IN.
 #[test]
 fn a_join_over_a_grouping_reads_it_by_batch() {
     let (_db, a) = tables();
@@ -152,11 +151,12 @@ fn a_join_over_a_grouping_reads_it_by_batch() {
 /// Verifies: [X3.135-1986 §8.3 GR3b] [ISO/IEC 9075-2:2023 §7.17 GR6]
 /// (RULES.md D1124) the first rows of a sort over a grouping run in
 /// parallel, taken from its partitions' tables, are the rows the plan run
-/// alone gives, in its order: of counts that many groups tie on, where
-/// the earlier group comes first, by a set function and then a key, past
-/// an offset, by a key with a null, of a column given twice, of more rows
-/// than there are groups, of a projection that gives constants beside
-/// its columns, and of the row store, whose groups are made of rows.
+/// alone gives, in its order. The sorts are by counts that many groups
+/// tie on, where the earlier group comes first, by a set function and then
+/// a key, past an offset, and by a key with a null. Others take a column
+/// twice, ask more rows than there are groups, or project constants beside
+/// their columns. The row store, whose groups are made of rows, is sorted
+/// too.
 #[test]
 fn the_first_rows_of_a_sort_over_a_grouping_are_the_plans() {
     let (_db, a) = tables();
@@ -181,10 +181,10 @@ fn the_first_rows_of_a_sort_over_a_grouping_are_the_plans() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §7.17 GR6] (RULES.md D1124) a sort
 /// whose first rows are not taken from the tables gives the plan's rows
-/// too: one that asks the peers of its last row, which a group's first
-/// row's number would part; one over a HAVING condition, which the
-/// tables' groups are not yet judged by; and one over a projection that
-/// computes a value.
+/// too. One asks the peers of its last row, which a group's first row's
+/// number would part. One is over a HAVING condition, which the tables'
+/// groups are not yet judged by. One is over a projection that computes a
+/// value.
 #[test]
 fn a_sort_of_first_rows_the_tables_do_not_give_reads_the_groups() {
     let (_db, a) = tables();
@@ -202,8 +202,8 @@ fn a_sort_of_first_rows_the_tables_do_not_give_reads_the_groups() {
 /// Verifies: [X3.135-1986 §5.22 GR2] (RULES.md D1125) a grouping run in
 /// parallel with no HAVING condition, whose partitions give their
 /// tables' groups as batches, gives the groups the plan run alone gives,
-/// in its order: of counts, sums and extremes, a null key and null
-/// values among them, and read by a join.
+/// in its order. The groupings take counts, sums and extremes, with a null
+/// key and null values among them, and one is read by a join.
 #[test]
 fn a_grouping_run_in_parallel_gives_its_tables_groups() {
     let (_db, a) = tables();
@@ -219,25 +219,17 @@ fn a_grouping_run_in_parallel_gives_its_tables_groups() {
     }
 }
 
-/// Whether `shown`, a plan, has a grouping that is a part run in
-/// parallel: the line after a `Parallel` line begins with `Aggregate`.
-fn grouped_part(shown: &str) -> bool {
-    let lines: Vec<&str> = shown.lines().map(str::trim_start).collect();
-    lines
-        .windows(2)
-        .any(|pair| pair.first().is_some_and(|l| l.starts_with("Parallel")) && pair.get(1).is_some_and(|l| l.starts_with("Aggregate")))
-}
-
 /// Verifies: [ISO/IEC 9075:1992 §7.5 GR1] (RULES.md D1221) a join that
 /// builds of a grouping run in parallel on keys holding every grouping
 /// column, which is handed the partitions' groups in any order, gives the
-/// rows the plan run alone gives, in its order: an inner join and a LEFT
-/// join of a derived table, whose projection lies between, a semi join
-/// on the key and a set function, and a grouping of two columns keyed by
-/// both, as a step of a pipeline run in parallel and run alone over the
-/// first rows of a sort. A join on one of two grouping columns finds
-/// several groups of a key and gives them in the order the plan run alone
-/// does, either way, and so does a FULL join its unmatched groups.
+/// rows the plan run alone gives, in its order. The cases are an inner
+/// join and a LEFT join of a derived table, whose projection lies between,
+/// and a semi join on the key and a set function. A grouping of two
+/// columns keyed by both is joined as a step of a pipeline run in parallel,
+/// and run alone over the first rows of a sort. A join on one of two
+/// grouping columns finds several groups of a key and gives them in the
+/// order the plan run alone does, either way. A FULL join gives its
+/// unmatched groups in that order too.
 #[test]
 fn a_join_keyed_by_a_groupings_columns_gives_the_plans_rows() {
     let (_db, a) = tables();
@@ -255,7 +247,7 @@ fn a_join_keyed_by_a_groupings_columns_gives_the_plans_rows() {
         "SELECT C.K, X.G, X.S FROM C FULL JOIN (SELECT G, SUM(N) AS S FROM C GROUP BY G) AS X ON X.G = C.K + 6700",
     ] {
         let (alone, together, shown) = both(&a, sql);
-        assert!(grouped_part(&shown) && !shown.contains("IndexNestedLoop"), "{sql}\n{shown}");
+        assert!(part_topped(&shown, "Aggregate") && !shown.contains("IndexNestedLoop"), "{sql}\n{shown}");
         assert!(alone.as_ref().is_ok_and(|r| !r.is_empty()), "{sql}: {alone:?}");
         assert_eq!(alone, together, "{sql}");
     }
@@ -276,7 +268,7 @@ fn an_analyzed_sort_takes_its_first_rows_from_the_tables() {
     exec(&a, "SET OPTIMIZER.COMPUTE_AFTER_FETCH_FIRST = 'OFF'").unwrap();
     let counted = |sql: &str| -> (u64, Option<u64>, Option<u64>) {
         let (alone, together, shown) = both(&a, sql);
-        assert!(grouped_part(&shown), "{sql}\n{shown}");
+        assert!(part_topped(&shown, "Aggregate"), "{sql}\n{shown}");
         assert_eq!(alone, together, "{sql}");
         let analyzed = a.analyzed(sql, &Params::new()).unwrap_or_else(|e| panic!("{sql}: {e:?}"));
         let of = |label: &str| analyzed.operators.iter().find(|o| o.label.starts_with(label)).map(|o| o.rows);
@@ -297,16 +289,16 @@ fn an_analyzed_sort_takes_its_first_rows_from_the_tables() {
 /// (RULES.md D1256) a sort by set functions alone, whose first rows are
 /// picked before their groups' rows are made, gives the rows and the
 /// order the plan run alone gives, with several functions between the
-/// keys and beside them; and a set function no key names still raises
-/// what it raises of a group that is not picked, here a sum past the
-/// precision of its type in a group outside the first rows. That group
-/// has fewer rows than every other, so under a sort by the count no
-/// partition picks it among its own first rows whatever the hashes of
-/// the run, and nothing but the pass over the groups not picked can
-/// raise it. A regression test of the test itself. The group had as
-/// many rows as the others, a partition picked it by its first row in
-/// most runs, and making its row raised the error with that pass
-/// broken.
+/// keys and beside them. A set function no key names still raises what it
+/// raises of a group that is not picked. Here that is a sum past the
+/// precision of its type, in a group outside the first rows. That group has
+/// fewer rows than every other. So under a sort by the count no partition
+/// picks it among its own first rows, whatever the hashes of the run, and
+/// only the pass over the groups not picked can raise it.
+///
+/// Regression test (R-TEST-7) of the test itself. The group had as many
+/// rows as the others, so a partition picked it by its first row in most
+/// runs. Making its row raised the error even with that pass broken.
 #[test]
 fn the_first_rows_by_set_functions_are_picked_before_they_are_made() {
     // Two of these are past 38 digits and within the 128 bits a sum is
@@ -331,7 +323,7 @@ fn the_first_rows_by_set_functions_are_picked_before_they_are_made() {
         "SELECT G, COUNT(*), MAX(X) FROM E GROUP BY G ORDER BY 2 DESC FETCH FIRST 3 ROWS ONLY",
     ] {
         let (alone, together, shown) = both(&a, sql);
-        assert!(grouped_part(&shown), "{sql}\n{shown}");
+        assert!(part_topped(&shown, "Aggregate"), "{sql}\n{shown}");
         assert!(alone.as_ref().is_ok_and(|r| !r.is_empty()), "{sql}: {alone:?}");
         assert_eq!(alone, together, "{sql}");
     }
@@ -342,7 +334,7 @@ fn the_first_rows_by_set_functions_are_picked_before_they_are_made() {
         "SELECT G, COUNT(*), SUM(K), AVG(X) FROM E GROUP BY G ORDER BY 2 DESC FETCH FIRST 3 ROWS ONLY",
     ] {
         let (alone, together, shown) = both(&a, raising);
-        assert!(grouped_part(&shown), "{raising}\n{shown}");
+        assert!(part_topped(&shown, "Aggregate"), "{raising}\n{shown}");
         assert_eq!(alone, Err(turborel::error::Code::Data), "{raising}: group 77's total is past its type's precision");
         assert_eq!(alone, together, "{raising}");
     }
@@ -351,12 +343,12 @@ fn the_first_rows_by_set_functions_are_picked_before_they_are_made() {
 /// Verifies: [X3.135-1986 §5.22 GR2] (RULES.md D1260) a grouping whose
 /// morsels each hold nearly a group a row, so that after the first
 /// their rows are handed on ungrouped, gives the groups the plan run
-/// alone gives, in its order: of a key of integers each morsel holds
-/// once and the table four times, of the same key as text, of a key
-/// that turns to seven values after the fifteenth morsel, whose rows are
-/// handed on ungrouped until the morsel that probes, read by a join and
-/// by a sort of its first rows; and a key of seven values throughout,
-/// grouped in its morsels as before.
+/// alone gives, in its order. One key is of integers each morsel holds
+/// once and the table four times, and another is the same key as text. A
+/// third key turns to seven values after the fifteenth morsel, so its rows
+/// are handed on ungrouped until the morsel that probes. It is read by a
+/// join and by a sort of its first rows. A key of seven values throughout
+/// is grouped in its morsels.
 #[test]
 fn morsels_that_reduce_nothing_hand_their_rows_on_ungrouped() {
     let (db, a) = tables();
@@ -385,7 +377,7 @@ fn morsels_that_reduce_nothing_hand_their_rows_on_ungrouped() {
         "SELECT V, COUNT(*), MIN(K) FROM H GROUP BY V ORDER BY 2 DESC FETCH FIRST 9 ROWS ONLY",
     ] {
         let (alone, together, shown) = both(&a, sql);
-        assert!(grouped_part(&shown), "{sql}\n{shown}");
+        assert!(part_topped(&shown, "Aggregate"), "{sql}\n{shown}");
         assert!(alone.as_ref().is_ok_and(|r| !r.is_empty()), "{sql}: {alone:?}");
         assert_eq!(alone, together, "{sql}");
     }

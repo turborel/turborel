@@ -1,7 +1,7 @@
-//! Node and edge tables kept across reopening (§4.2): their rows and
+//! Node and edge tables kept across reopening (§4.2). Their rows and
 //! identities, the next identity drawn after them, their CONNECTION
-//! constraints, adjacency indexes and SYS_GRAPH, made again from the log
-//! or taken from a checkpoint's snapshot.
+//! constraints, adjacency indexes and SYS_GRAPH are made again from the
+//! log or taken from a checkpoint's snapshot.
 
 use turborel::db::Database;
 
@@ -9,8 +9,8 @@ use crate::common::Scratch;
 
 use super::{SOCIAL, node, refused, rows};
 
-/// Whether every person has an identity of its own: a generator's
-/// values after reopening may skip some, as an identity column's do.
+/// Whether every person has an identity of its own. A generator's values
+/// after reopening may skip some, as an identity column's do.
 const UNIQUE: &str = "SELECT CASE WHEN COUNT(DISTINCT $NODE_ID) = COUNT(*) THEN 'YES' ELSE 'NO' END FROM PERSON";
 
 /// What `db` shows of schema A's node and edge tables and SYS_GRAPH.
@@ -24,11 +24,11 @@ fn shown(db: &Database) -> Vec<Vec<String>> {
     ]
 }
 
-/// Verifies: [EXTENSION] §4.2: node and edge tables, their rows, their
+/// Verifies: [EXTENSION] §4.2. Node and edge tables, their rows, their
 /// CONNECTION constraints and SYS_GRAPH are as they were after reopening
-/// from the log and from a checkpoint; identities drawn after are new, if
-/// not next; a node's deletion still finds its edges through the
-/// adjacency index, which reopening kept.
+/// from the log and from a checkpoint. Identities drawn after are new, if
+/// not next. A node's deletion still finds its edges through the adjacency
+/// index, which reopening kept.
 #[test]
 fn node_and_edge_tables_are_kept_across_reopening_4_2() {
     let scratch = Scratch::new("graph-native-reopen");

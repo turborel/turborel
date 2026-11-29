@@ -1,6 +1,7 @@
 //! \[EXTENSION\] DROP VIEW [ISO/IEC 9075:1992 §11.20] and DROP SCHEMA
-//! [§11.2] in transactions (RULES.md D33): what each drops with what it
-//! names, what it refuses, the locks it holds, and its change logged.
+//! [§11.2] in transactions (RULES.md D33). The tests cover what each drops
+//! with what it names, what it refuses, the locks it holds, and its change
+//! logged.
 
 use std::path::Path;
 
@@ -40,8 +41,8 @@ fn a_view_dropped_11_20() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.20 SR1, SR2, AR1, Format]
-/// refused, the transaction going on: a view not defined, a base table,
-/// another owner's view, and a DROP VIEW without its behavior.
+/// what is refused, the transaction going on. That is a view not defined, a
+/// base table, another owner's view, and a DROP VIEW without its behavior.
 #[test]
 fn what_drop_view_refuses_11_20() {
     let db = with_views();
@@ -55,11 +56,10 @@ fn what_drop_view_refuses_11_20() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.2 SR3, GR1, GR2, GR8]
-/// RESTRICT refuses a schema that holds a table or view, and drops an
-/// empty one; CASCADE drops each of its tables, with their indexes, and
-/// its views, and what depends on them in another schema: a view and a
-/// foreign key; the schema is gone, and may be created again, its tables
-/// new.
+/// RESTRICT refuses a schema that holds a table or view, and drops an empty
+/// one. CASCADE drops each of its tables, with their indexes, and its views.
+/// It drops what depends on them in another schema, a view and a foreign
+/// key. The schema is gone, and may be created again, its tables new.
 #[test]
 fn a_schema_dropped_11_2() {
     let db = with_views();
@@ -90,9 +90,9 @@ fn a_schema_dropped_11_2() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.2 SR2, AR1, Format]
-/// refused: a schema that is not (SQLSTATE 3F000), one named in another
-/// catalog, another's schema, and a DROP SCHEMA without its behavior; the
-/// catalog's own name is taken.
+/// what is refused. That is a schema that is not (SQLSTATE 3F000), one
+/// named in another catalog, another's schema, and a DROP SCHEMA without its
+/// behavior. The catalog's own name is taken.
 #[test]
 fn what_drop_schema_refuses_11_2() {
     let db = with_views();
@@ -108,11 +108,11 @@ fn what_drop_schema_refuses_11_2() {
     assert_eq!(count(&db.session("D"), "SELECT K FROM T"), 3);
 }
 
-/// Verifies: [DESIGN] RULES.md D33, D47: a drop holds the locks of what it
-/// takes away, so none of it changes meanwhile (no-wait: SQLCODE -911): no
+/// Verifies: [DESIGN] RULES.md D33, D47. A drop holds the locks of what it
+/// takes away, so none of it changes meanwhile (no-wait, SQLCODE -911). No
 /// table is defined in a schema being dropped, nor a view over a view a
-/// table's CASCADE drops; and a view defined over another keeps that one
-/// from being dropped until its transaction ends.
+/// table's CASCADE drops. A view defined over another keeps that one from
+/// being dropped until its transaction ends.
 #[test]
 fn a_drop_holds_what_it_takes_away() {
     let db = with_views();
@@ -144,8 +144,8 @@ fn open(dir: &Path) -> Database {
     db
 }
 
-/// What the drops of `drops_are_logged` left: W gone, V there, and schema
-/// E gone.
+/// What the drops of `drops_are_logged` left. W is gone, V is there, and
+/// schema E is gone.
 fn after_drops(db: &Database) {
     let d = db.session("D");
     assert_eq!(code(&d, "SELECT K FROM W"), Code::SyntaxRule);
@@ -153,9 +153,9 @@ fn after_drops(db: &Database) {
     assert_eq!(exec(&db.session("E"), "CREATE TABLE N (K INTEGER)").err(), Some(Code::SyntaxRule), "no schema E");
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D33: the drops of a view and of a
-/// schema are logged: recovered when the database stopped without closing,
-/// and kept by the checkpoint of a clean close.
+/// Verifies: [DESIGN] RULES.md D25, D33. The drops of a view and of a
+/// schema are logged. They are recovered when the database stopped without
+/// closing, and kept by the checkpoint of a clean close.
 #[test]
 fn drops_are_logged() {
     let scratch = Scratch::new("drops");

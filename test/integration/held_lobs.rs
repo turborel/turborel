@@ -1,7 +1,7 @@
 //! Large objects and XML values in rows a statement holds past its work
-//! area (RULES.md D38, D79, D106): an UPDATE's changes and an INSERT's
-//! candidate rows, and the rows of sorts, joins, groupings and windows,
-//! spilled, each value read back as it was.
+//! area (RULES.md D38, D79, D106). An UPDATE's changes, an INSERT's
+//! candidate rows, and the rows of sorts, joins, groupings and windows are
+//! spilled, and each value is read back as it was.
 
 use turborel::db::{Database, Session};
 use turborel::value::lob::Lob;
@@ -9,30 +9,30 @@ use turborel::value::{Decimal, Value};
 
 use crate::common::rows;
 
-/// Rows of S: enough that a statement's held rows pass a work area of
+/// The rows of S, enough that a statement's held rows pass a work area of
 /// 64 KiB.
 const ROWS: i64 = 600;
 
-/// The columns of S and T: a key, a CLOB, a BLOB and an XML value each
-/// kept apart by its table, as each is longer than a record holds, an
+/// The columns of S and T. They are a key, a CLOB, a BLOB and an XML value,
+/// each kept apart by its table as it is longer than a record holds, an
 /// array of XML, and G, the key's remainder by `GROUPS`.
 const COLUMNS: &str = "(K INTEGER PRIMARY KEY, C CLOB, B BLOB, X XML(CONTENT(ANY)), AX XML(CONTENT(ANY)) ARRAY[2], G INTEGER)";
 
-/// The groups of S by G: more than a work area of 64 KiB holds, each of
+/// The groups of S by G, more than a work area of 64 KiB holds. Each is of
 /// two rows, the second after every group's first.
 const GROUPS: i64 = 300;
 
-/// Row `k`'s CLOB: 5,000 characters, a two-octet one every ninth.
+/// Row `k`'s CLOB of 5,000 characters, a two-octet one every ninth.
 fn clob(k: i64) -> String {
     (0..5000).map(|i| if i % 9 == 0 { 'é' } else { char::from(b'a'.wrapping_add(u8::try_from(k % 26).unwrap())) }).collect()
 }
 
-/// Row `k`'s BLOB: 5,000 octets.
+/// Row `k`'s BLOB of 5,000 octets.
 fn blob(k: i64) -> Vec<u8> {
     (0..5000_i64).map(|i| u8::try_from((i * 7 + k) % 251).unwrap()).collect()
 }
 
-/// Row `k`'s XML text: an element of 6,000 characters, and `tag`.
+/// Row `k`'s XML text, an element `tag` of 6,000 characters.
 fn xml(k: i64, tag: &str) -> String {
     format!("<{tag} k=\"{k}\">{}</{tag}>", "x".repeat(6000))
 }
@@ -87,14 +87,16 @@ fn check(s: &Session, table: &str, offset: i64) {
     assert_eq!(seen, ROWS, "{table}");
 }
 
-/// Verifies: [DESIGN] RULES.md D38, D79, D106: an UPDATE whose changes pass
+/// Verifies: [DESIGN] RULES.md D38, D79, D106. An UPDATE whose changes pass
 /// a work area of 64 KiB writes back the CLOB, BLOB and XML values its
-/// rows held, as they were; an INSERT of rows read from another table,
+/// rows held, as they were. An INSERT of rows read from another table,
 /// past the work area, copies each of that table's values whole, not its
-/// ids; the values read back equal those written, and still do after the
-/// source rows are deleted. A regression test: spilled rows named their
-/// table's objects by id alone, read back as references no table resolved,
-/// so the UPDATE failed (SQLCODE -916).
+/// ids. The values read back equal those written, and still do after the
+/// source rows are deleted.
+///
+/// Regression test (R-TEST-7). Spilled rows named their table's objects by
+/// id alone. They were read back as references no table resolved, so the
+/// UPDATE failed (SQLCODE -916).
 #[test]
 fn held_rows_past_the_work_area_keep_their_large_objects() {
     let db = database();
@@ -111,8 +113,8 @@ fn held_rows_past_the_work_area_keep_their_large_objects() {
     assert_eq!(rows(&a, "SELECT COUNT(*) FROM S").unwrap(), ["0"]);
 }
 
-/// The values of `row`, of a key, a CLOB, a BLOB and an XML value, are
-/// those row `k` of S was made with, the key `k`; and `k`.
+/// Checks that the values of `row`, a key, a CLOB, a BLOB and an XML value,
+/// are those row `k` of S was made with, `k` being the key. Gives `k`.
 fn made(row: &[Value], what: &str) -> i64 {
     let Value::Exact(key) = &row[0] else { panic!("{what}: {row:?}") };
     let k = i64::try_from(key.units).unwrap();
@@ -123,14 +125,15 @@ fn made(row: &[Value], what: &str) -> i64 {
     k
 }
 
-/// Verifies: [DESIGN] RULES.md D38, D79, D106: the CLOB, BLOB and XML values
+/// Verifies: [DESIGN] RULES.md D38, D79, D106. The CLOB, BLOB and XML values
 /// kept apart of rows an operator spills past a work area of 64 KiB are
-/// read back as they were, each row once: a sort's runs, a hash join's
-/// right operand, an outer join's, a product's operand read again, a
-/// grouping of a group-invariant column's values and one of ANY_VALUE's,
-/// a window's partition, and a sort of a union. A regression test: each
-/// named a table's objects by id alone, read back as no octets or as
-/// another object's.
+/// read back as they were, each row once. The operators are a sort's runs,
+/// a hash join's right operand, an outer join's, a product's operand read
+/// again, a grouping of a group-invariant column's values and one of
+/// ANY_VALUE's, a window's partition, and a sort of a union.
+///
+/// Regression test (R-TEST-7). Each named a table's objects by id alone,
+/// and they were read back as no octets or as another object's.
 #[test]
 fn operators_past_the_work_area_keep_their_large_objects() {
     let db = database();

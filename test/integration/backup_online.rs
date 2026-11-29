@@ -17,7 +17,7 @@ use crate::backups::{base, contents, dir_target, open, options, restored};
 use crate::common::{Scratch, after_crash, exec, rows};
 
 /// A directory target that, at its `at`th write, tells `reached` and waits
-/// for `go`: true to go on, false to fail.
+/// for `go`. True goes on, and false fails the write.
 struct Pausing {
     inner: DirectoryTarget,
     writes: Mutex<u64>,
@@ -76,8 +76,9 @@ impl TargetProvider for PausingProvider {
     }
 }
 
-/// A pausing target in `dir`, registered with `db`, pausing at its `at`th
-/// write: how to know it paused, and how to let it go.
+/// Registers with `db` a pausing target in `dir` that pauses at its `at`th
+/// write. Gives the receiver that hears it paused and the sender that
+/// lets it go.
 fn pausing(db: &Database, dir: &std::path::Path, at: u64) -> (Receiver<()>, Sender<bool>) {
     let (reached, paused) = channel();
     let (go, wait) = channel();
@@ -97,8 +98,8 @@ fn copy_dir(from: &std::path::Path, to: &std::path::Path) {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D160: a backup taken while a writer
-/// commits a row a transaction holds every row committed before its
+/// Verifies: [EXTENSION] RULES.md D160. A backup taken while a writer
+/// commits one row a transaction holds every row committed before its
 /// stop, a prefix of the writer's, and the rows before it began.
 #[test]
 fn a_backup_taken_as_writers_commit_holds_a_prefix() {
@@ -127,7 +128,7 @@ fn a_backup_taken_as_writers_commit_holds_a_prefix() {
     assert_eq!(got, expected, "a prefix of the commits");
 }
 
-/// Verifies: [EXTENSION] RULES.md D160, D166: a database crashed while a
+/// Verifies: [EXTENSION] RULES.md D160, D166. A database crashed while a
 /// backup copies its files recovers; its history shows the backup
 /// INTERRUPTED, durably; the target holds no backup, as its manifest is
 /// written last; a backup taken then restores. The backup let go after
@@ -164,10 +165,12 @@ fn a_crash_during_a_backup_leaves_no_backup() {
     assert_eq!(contents(&back).len(), 2_000);
 }
 
-/// Verifies: [EXTENSION] RULES.md D160, D166: BACKUP DATABASE is the
-/// owner's alone, outside a transaction; cancelled, it fails with SQLCODE
-/// -920, removes what it wrote and is recorded CANCELLED; and a
-/// non-owner sees no rows of BACKUPS, ARCHIVED_SEGMENTS or RESTORE_POINTS.
+/// Verifies: [EXTENSION] RULES.md D160, D166. BACKUP DATABASE is the
+/// owner's alone, outside a transaction. Cancelled, it fails with SQLCODE
+/// -920, removes what it wrote and is recorded CANCELLED. CREATE RESTORE
+/// POINT is the owner's too, and refuses a name taken. A non-owner sees no
+/// rows of BACKUPS, ARCHIVED_SEGMENTS or RESTORE_POINTS, and RESCAN BACKUP
+/// TARGET is refused in a transaction.
 #[test]
 fn a_backup_statement_is_the_owner_s_and_is_cancelled() {
     let scratch = Scratch::new("backup-cancel");
@@ -203,11 +206,11 @@ fn a_backup_statement_is_the_owner_s_and_is_cancelled() {
     assert_eq!(exec(&owner, "RESCAN BACKUP TARGET 'memory:x'").unwrap_err(), Code::TransactionState, "in a transaction");
 }
 
-/// Verifies: [EXTENSION] RULES.md D160, D166: two backups run at once, to
-/// two targets, each completes and verifies; the history, durable, shows
-/// both after the database is reopened; a backup's objects removed from
-/// its target, RESCAN BACKUP TARGET marks it GONE; and another database
-/// rescanning the target finds the backup it still holds.
+/// Verifies: [EXTENSION] RULES.md D160, D166. Two backups run at once, to
+/// two targets, and each completes and verifies. The history, durable,
+/// shows both after the database is reopened. Once a backup's objects are
+/// removed from its target, RESCAN BACKUP TARGET marks it GONE. Another
+/// database rescanning the target finds the backup it still holds, once.
 #[test]
 fn backups_run_at_once_and_their_history_is_found_again() {
     let scratch = Scratch::new("backup-history");

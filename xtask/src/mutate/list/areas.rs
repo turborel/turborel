@@ -76,6 +76,8 @@ mod morsel_memory;
 mod narrow_totals;
 mod narrowed_windows;
 mod oltp;
+mod order_entry;
+mod order_entry_allocs;
 mod orders;
 mod outer_steps;
 mod own_copies;
@@ -108,8 +110,6 @@ mod steady;
 mod sub_part_order;
 mod subquery_plans;
 mod text_lanes;
-mod tpcc;
-mod tpcc_allocs;
 mod transfer;
 mod tree_path;
 mod txn_layer;
@@ -142,7 +142,7 @@ pub fn core() -> [&'static [Mutation]; 36] {
         &super::SHADOW,
         &super::backup::BACKUP,
         &oltp::OLTP,
-        &tpcc::TPCC,
+        &order_entry::ORDER_ENTRY,
         &txn_layer::TXN_LAYER,
         &checkpoint::CHECKPOINT,
         &io_path::IO_PATH,
@@ -152,7 +152,7 @@ pub fn core() -> [&'static [Mutation]; 36] {
         &bulk::BULK,
         &steady::STEADY_PLANS,
         &alloc::ALLOC,
-        &tpcc_allocs::TPCC_ALLOCS,
+        &order_entry_allocs::ORDER_ENTRY_ALLOCS,
         &char_strings::CHAR_STRINGS,
         &commit_path::COMMIT_PATH,
         &dirty_frames::DIRTY_FRAMES,

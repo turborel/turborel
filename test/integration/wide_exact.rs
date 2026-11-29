@@ -11,25 +11,25 @@ use turborel::value::MAX_EXACT_PRECISION;
 
 use crate::common::{Counted, Scratch, exec, os, refused, rows, sorted};
 
-/// Schema H: TPC-H's PARTSUPP, SUPPLIER and NATION, of the columns
-/// query 11 reads, as TPC-H declares them, of the row store, or of the
-/// column store if `columns`.
-fn tpch(columns: bool) -> Database {
+/// Schema H of OFFERS, SUPPLIER and NATION, of the columns the query of
+/// important stock reads, of the row store, or of the column store if
+/// `columns`.
+fn offers(columns: bool) -> Database {
     let db = Database::new();
     db.set_job_policy(JobPolicy::Manual).unwrap();
     let using = if columns { " USING columnstore" } else { "" };
     db.schema(&format!(
         "CREATE SCHEMA AUTHORIZATION H
-           CREATE TABLE NATION (N_NATIONKEY INTEGER, N_NAME CHAR(25)){using}
-           CREATE TABLE SUPPLIER (S_SUPPKEY INTEGER, S_NATIONKEY INTEGER){using}
-           CREATE TABLE PARTSUPP (PS_PARTKEY INTEGER, PS_SUPPKEY INTEGER, PS_AVAILQTY INTEGER, PS_SUPPLYCOST DECIMAL(15,2)){using}"
+           CREATE TABLE NATION (N_ID INTEGER, N_NAME CHAR(25)){using}
+           CREATE TABLE SUPPLIER (S_ID INTEGER, S_NATION INTEGER){using}
+           CREATE TABLE OFFERS (F_PART INTEGER, F_SUPPLIER INTEGER, F_ON_HAND INTEGER, F_COST DECIMAL(15,2)){using}"
     ))
     .unwrap();
     let h = db.session("H");
     h.run("INSERT INTO NATION VALUES (0, 'GERMANY'), (1, 'FRANCE')").unwrap();
     h.run("INSERT INTO SUPPLIER VALUES (1, 0), (2, 0), (3, 1)").unwrap();
     h.run(
-        "INSERT INTO PARTSUPP VALUES (1, 1, 5000, 2000000.00), (2, 1, 100, 30000.00), (3, 2, 9000, 1500000.00), \
+        "INSERT INTO OFFERS VALUES (1, 1, 5000, 2000000.00), (2, 1, 100, 30000.00), (3, 2, 9000, 1500000.00), \
          (1, 2, 10, 5.00), (4, 3, 9999, 9999999.99), (5, 2, 1, 1.00)",
     )
     .unwrap();
@@ -38,52 +38,51 @@ fn tpch(columns: bool) -> Database {
     db
 }
 
-/// TPC-H query 11 as the benchmark runs it, its substitution parameters
-/// validated: GERMANY and the fraction 0.0001, which the specification
-/// writes with ten digits after the point; its sum named `"VALUE"`, as
-/// VALUE is a reserved word.
-const Q11: &str = r#"select
-    ps_partkey,
-    sum(ps_supplycost * ps_availqty) as "VALUE"
+/// The decision-support query of important stock, of GERMANY and the
+/// fraction 0.0001 written with ten digits after the point. Its sum is
+/// named `"VALUE"`, as VALUE is a reserved word.
+const IMPORTANT_STOCK: &str = r#"select
+    f_part,
+    sum(f_cost * f_on_hand) as "VALUE"
 from
-    partsupp,
+    offers,
     supplier,
     nation
 where
-    ps_suppkey = s_suppkey
-    and s_nationkey = n_nationkey
+    f_supplier = s_id
+    and s_nation = n_id
     and n_name = 'GERMANY'
 group by
-    ps_partkey having
-        sum(ps_supplycost * ps_availqty) > (
+    f_part having
+        sum(f_cost * f_on_hand) > (
             select
-                sum(ps_supplycost * ps_availqty) * 0.0001000000
+                sum(f_cost * f_on_hand) * 0.0001000000
             from
-                partsupp,
+                offers,
                 supplier,
                 nation
             where
-                ps_suppkey = s_suppkey
-                and s_nationkey = n_nationkey
+                f_supplier = s_id
+                and s_nation = n_id
                 and n_name = 'GERMANY'
         )
 order by
     "VALUE" desc"#;
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.30 SR1c iii, GR5a, §10.9 SR7g ii]
-/// RULES.md D696: TPC-H query 11 runs as written. Its threshold, a sum of
+/// RULES.md D696: the query of important stock runs as written. Its threshold, a sum of
 /// DECIMAL(15,2) by INTEGER times a constant of scale 10, is of scale 12
 /// and 19 digits, past the 18 digits an exact result held before, and is
 /// exact; on either store, the parts above it come in order.
 #[test]
-fn tpch_query_11_runs_as_written() {
+fn the_important_stock_query_runs_as_written() {
     for columns in [false, true] {
-        let db = tpch(columns);
+        let db = offers(columns);
         let h = db.session("H");
-        let threshold = "SELECT SUM(PS_SUPPLYCOST * PS_AVAILQTY) * 0.0001000000 FROM PARTSUPP, SUPPLIER, NATION \
-                         WHERE PS_SUPPKEY = S_SUPPKEY AND S_NATIONKEY = N_NATIONKEY AND N_NAME = 'GERMANY'";
+        let threshold = "SELECT SUM(F_COST * F_ON_HAND) * 0.0001000000 FROM OFFERS, SUPPLIER, NATION \
+                         WHERE F_SUPPLIER = S_ID AND S_NATION = N_ID AND N_NAME = 'GERMANY'";
         assert_eq!(rows(&h, threshold).unwrap(), ["2350300.005100000000"], "column store: {columns}");
-        assert_eq!(rows(&h, Q11).unwrap(), ["3,13500000000.00", "1,10000000050.00", "2,3000000.00"], "column store: {columns}");
+        assert_eq!(rows(&h, IMPORTANT_STOCK).unwrap(), ["3,13500000000.00", "1,10000000050.00", "2,3000000.00"], "column store: {columns}");
     }
 }
 

@@ -1,18 +1,20 @@
 //! Assertions of a query's rows checked from the rows a statement changed
-//! [ISO/IEC 9075:1992 §7.5, §7.7, §11.34 GR2] (RULES.md D51): NOT EXISTS
-//! and MAX bounded of inner joins, of a table joined to itself, raising
-//! errors; NOT EXISTS and MAX bounded of a grouping, of null keys, rows
-//! leaving a group, and set functions that eliminate nulls; immediate and
-//! deferred, and deferred counts, greatest reached and unequal. Each answers as the same assertion checked whole, which `AND
-//! 1 = 1` makes it: the same statements and commits fail, with the same
-//! SQLCODE, and the same warnings are raised.
+//! [ISO/IEC 9075:1992 §7.5, §7.7, §11.34 GR2] (RULES.md D51). These are
+//! NOT EXISTS and MAX bounded of inner joins, of a table joined to itself,
+//! raising errors, and NOT EXISTS and MAX bounded of a grouping, of null
+//! keys, rows leaving a group, and set functions that eliminate nulls.
+//! They are immediate and deferred, with deferred counts, greatest
+//! reached and unequal. Each answers as the same assertion checked whole,
+//! which `AND 1 = 1` makes it. The same statements and commits fail, with
+//! the same SQLCODE, and the same warnings are raised.
 
-use turborel::db::{Completion, Database, Session};
+use turborel::db::{Database, Session};
 use turborel::error::{Code, SqlState};
 
+use crate::assertion_forms::{assert_all, same};
 use crate::common::{Rng, exec, rows};
 
-/// Schema A: tables T and U (K INTEGER NOT NULL PRIMARY KEY, G INTEGER, N
+/// Schema A, of tables T and U (K INTEGER NOT NULL PRIMARY KEY, G INTEGER, N
 /// INTEGER), each indexed by G; T of rows K 1 to 12, G K mod 4, N K * 3;
 /// U of rows K 1 to 12, G K mod 3, N K * 2.
 fn schema() -> (Database, Session) {
@@ -34,17 +36,7 @@ fn schema() -> (Database, Session) {
     (db, s)
 }
 
-/// The assertions of `asserted`, made in `s` and committed: checked whole
-/// if `whole`, by a conjunct `1 = 1` of no form.
-fn assert_all(s: &Session, asserted: &[(&str, &str, &str)], whole: bool) {
-    for (name, condition, attributes) in asserted {
-        let condition = if whole { format!("{condition} AND 1 = 1") } else { (*condition).to_owned() };
-        s.run(&format!("CREATE ASSERTION {name} CHECK ({condition}) {attributes}")).unwrap();
-    }
-    s.commit().unwrap();
-}
-
-/// Two databases of `schema`, of the assertions `asserted`: the first
+/// Two databases of `schema`, of the assertions `asserted`. The first
 /// checks them from changes where their forms allow, the second whole.
 fn twins(asserted: &[(&str, &str, &str)]) -> ((Database, Session), (Database, Session)) {
     let (changed, whole) = (schema(), schema());
@@ -53,16 +45,8 @@ fn twins(asserted: &[(&str, &str, &str)]) -> ((Database, Session), (Database, Se
     (changed, whole)
 }
 
-/// `sql`'s outcome in `a` and in `b`, which must be the same, warnings
-/// among it: the outcome.
-fn same(a: &Session, b: &Session, sql: &str, step: usize) -> Result<Completion, Code> {
-    let (checked, whole) = (exec(a, sql), exec(b, sql));
-    assert_eq!(checked, whole, "step {step}: {sql}");
-    assert_eq!(a.warning(), b.warning(), "step {step}: {sql}");
-    checked
-}
-
-/// The assertions of the random test: each name, condition and attributes.
+/// The assertions of the random test, each a name, a condition and
+/// attributes.
 const ASSERTED: [(&str, &str, &str); 16] = [
     ("PAIRED", "NOT EXISTS (SELECT * FROM T, U WHERE T.G = U.G AND T.N + U.N > 150)", ""),
     ("SELFED", "NOT EXISTS (SELECT * FROM T A1, T A2 WHERE A1.G = A2.G AND A1.K < A2.K AND A1.N = A2.N AND A1.N > 40)", ""),
@@ -100,14 +84,14 @@ fn change(rng: &mut Rng) -> String {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.10.1, §6.5 GR1b, §7.5, §7.7
-/// GR1, §11.34 GR2, §14.3 GR4]; [DESIGN] RULES.md D15, D51, R-TEST-5:
-/// random transactions of random statements under assertions of inner
+/// GR1, §11.34 GR2, §14.3 GR4]; [DESIGN] RULES.md D15, D51, R-TEST-5.
+/// Random transactions of random statements under assertions of inner
 /// joins, a table joined to itself, DISTINCT, MAX bounded of a join,
 /// errors raised, groupings of null keys and of set functions eliminating
 /// nulls, MAX bounded of a grouping, and deferred ones, checked from their
-/// changes, answer as the same assertions checked whole: each statement
-/// and each commit the same outcome, its SQLCODE and warning, at
-/// SERIALIZABLE and at READ COMMITTED.
+/// changes, answer as the same assertions checked whole. Each statement
+/// and each commit has the same outcome, SQLCODE and warning, at
+/// SERIALIZABLE and at READ COMMITTED, and the tables end alike.
 #[test]
 fn queries_checked_from_changes_answer_as_checked_whole() {
     let ((changed, a), (whole, b)) = twins(&ASSERTED);
@@ -128,6 +112,7 @@ fn queries_checked_from_changes_answer_as_checked_whole() {
         }
         step += 1;
         if rng.chance(15) {
+            // Either outcome is right, as `same` has checked the twins agree.
             let _ = same(&a, &b, "SET CONSTRAINTS ALL IMMEDIATE", step);
         }
         if same(&a, &b, "COMMIT", step).is_err() {
@@ -145,7 +130,7 @@ fn queries_checked_from_changes_answer_as_checked_whole() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.5, §11.34 GR2]; [DESIGN]
-/// RULES.md D51: an assertion of a join is broken by a row of either
+/// RULES.md D51. An assertion of a join is broken by a row of either
 /// table, inserted or updated, that joins one of the other, a table joined
 /// to itself by a row of it alone; not by a row that joins none, nor by a
 /// row deleted.
@@ -168,7 +153,7 @@ fn a_join_is_broken_by_a_row_of_either_table_7_5() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §3.1.3h, §7.7 GR1, §7.8,
-/// §11.34 GR2]; [DESIGN] RULES.md D51: an assertion of a grouping is
+/// §11.34 GR2]; [DESIGN] RULES.md D51. An assertion of a grouping is
 /// broken by a row that makes its group's HAVING true, entering it, or
 /// leaving it, deleted or updated to another; rows of a null key are one
 /// group; a group no row is in any more is none.
@@ -191,7 +176,7 @@ fn a_grouping_is_broken_by_a_group_changed_7_7() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.5 GR1b, §11.34 GR2];
-/// [DESIGN] RULES.md D51: of a grouping whose set function's argument may
+/// [DESIGN] RULES.md D51. Of a grouping whose set function's argument may
 /// be null, the warning of a null eliminated is raised as the whole check
 /// raises it, of a group changed or of one not.
 #[test]
@@ -210,6 +195,7 @@ fn a_grouping_warns_as_checked_whole_6_5() {
     .into_iter()
     .enumerate()
     {
+        // Either outcome is right, as `same` has checked the twins agree.
         let _ = same(&a, &b, sql, step);
     }
     assert_eq!(exec(&a, "INSERT INTO T VALUES (23, 3, 1)"), exec(&b, "INSERT INTO T VALUES (23, 3, 1)"));
@@ -217,10 +203,10 @@ fn a_grouping_warns_as_checked_whole_6_5() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.10.1, §14.3 GR4];
-/// [DESIGN] RULES.md D51: a deferred assertion of a join, or of a
+/// [DESIGN] RULES.md D51. A deferred assertion of a join, or of a
 /// grouping, is checked at commit, or as it is made immediate, from every
-/// row written while it was deferred: of a grouping, a row deleted or
-/// moved to another group too.
+/// row written while it was deferred. Of a grouping, that takes in a row
+/// deleted or moved to another group too.
 #[test]
 fn a_deferred_query_is_checked_from_the_rows_written_14_3() {
     let (_db, s) = schema();
@@ -246,10 +232,10 @@ fn a_deferred_query_is_checked_from_the_rows_written_14_3() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.28, §11.34 GR2]; [DESIGN]
-/// RULES.md D29, D51: rows of two transactions that join only each other
-/// break an assertion of the join: the second to commit fails, whichever
-/// way it is checked, at each level. Read at a snapshot of each statement,
-/// a row committed before the statement is joined by it.
+/// RULES.md D29, D51. Rows of two transactions that join only each other
+/// break an assertion of the join. The second to commit fails, whichever
+/// way it is checked, at each level. A row committed before a statement
+/// is joined by it, at either level, as the transaction began after it.
 #[test]
 fn rows_of_two_transactions_that_join_fail_one_4_28() {
     for whole in ["", " AND 1 = 1"] {
@@ -265,7 +251,7 @@ fn rows_of_two_transactions_that_join_fail_one_4_28() {
             s.run("INSERT INTO T VALUES (20, 9, 100)").unwrap();
             other.run("INSERT INTO U VALUES (20, 9, 100)").unwrap();
             other.commit().unwrap();
-            assert!(s.commit().is_err(), "{level}{whole}: U's row joins its own");
+            assert_eq!(s.commit().map_err(|e| e.code), Err(Code::Conflict), "{level}{whole}: U's row joins its own");
             s.rollback().unwrap();
             exec(&s, &format!("SET TRANSACTION ISOLATION LEVEL {level}")).unwrap();
             let seen = exec(&s, "INSERT INTO T VALUES (21, 9, 100)");
@@ -275,9 +261,9 @@ fn rows_of_two_transactions_that_join_fail_one_4_28() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D38, D51: a change of more rows than
+/// Verifies: [DESIGN] RULES.md D38, D51. A change of more rows than
 /// MEMORY.WORK_BYTES holds, of a join's table or of a grouping's, is
-/// checked whole: the same outcome.
+/// checked whole, with the same outcome.
 #[test]
 fn a_change_past_the_work_area_is_checked_whole() {
     let asserted = [
@@ -294,7 +280,7 @@ fn a_change_past_the_work_area_is_checked_whole() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.4, §11.9 AR1, §11.34 AR2];
-/// [DESIGN] RULES.md D51: an assertion reading a derived table needs
+/// [DESIGN] RULES.md D51. An assertion reading a derived table needs
 /// REFERENCES on the tables its query reads, not on the derived table,
 /// whose name is no `<table name>`.
 #[test]
@@ -311,10 +297,11 @@ fn a_derived_tables_columns_need_no_references_11_9() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.10.1, §14.3 GR4];
-/// [DESIGN] RULES.md D51: a deferred count is checked at commit from each
-/// row as it was before its first change while deferred: a row brought
+/// [DESIGN] RULES.md D51. A deferred count is checked at commit from each
+/// row as it was before its first change while deferred. A row brought
 /// into the count by one statement and out by another moves it not at
-/// all, so a row inserted past the bound breaks it.
+/// all, so a row inserted past the bound breaks it. At READ COMMITTED, a
+/// row deleted makes room for one inserted.
 #[test]
 fn a_deferred_count_takes_each_row_once_14_3() {
     let (_db, s) = schema();

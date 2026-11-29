@@ -1,10 +1,10 @@
-//! \[DESIGN\] Sorts by normalized keys (RULES.md D364, D365): an ORDER BY of
+//! \[DESIGN\] Sorts by normalized keys (RULES.md D364, D365). An ORDER BY of
 //! a key of each kind, ASC and DESC, nulls first and last, of several keys
-//! and under a collation, gives on the column store, past a work area of
-//! 64 KiB, in parallel at a degree of 16 and by batches the rows the row
-//! store gives row by row; and the first rows FETCH FIRST gives of a
-//! stream's batches, ONLY and WITH TIES, are those the sort of rows held
-//! by the comparator gives.
+//! and under a collation, gives the rows the row store gives row by row.
+//! It does so on the column store, past a work area of 64 KiB, in
+//! parallel at a degree of 16 and by batches. The first rows FETCH FIRST
+//! gives of a stream's batches, ONLY and WITH TIES, are those the sort of
+//! rows held by the comparator gives.
 
 use turborel::db::{Database, Session};
 use turborel::threads::JobPolicy;
@@ -55,8 +55,8 @@ fn tables() -> (Database, Session) {
     (db, s)
 }
 
-/// The ORDER BY clauses sorted by: each column each way under each null
-/// ordering, several keys, and a string under a collation.
+/// The ORDER BY clauses sorted by. They are each column each way under
+/// each null ordering, several keys, and a string under a collation.
 fn orders() -> Vec<String> {
     let mut orders = Vec::new();
     for column in ["I", "D", "F", "S", "T", "B"] {
@@ -70,7 +70,8 @@ fn orders() -> Vec<String> {
     orders
 }
 
-/// The rows of `sql` of `table`, each ORDER BY of `orders`, under `set`.
+/// The rows of `table` sorted by each ORDER BY of `orders`, under `set`,
+/// the session then set back to one thread by batches.
 fn sorted(s: &Session, (table, set): (&str, &[&str]), orders: &[String]) -> Vec<Vec<String>> {
     for statement in set {
         exec(s, statement).unwrap();
@@ -83,11 +84,11 @@ fn sorted(s: &Session, (table, set): (&str, &[&str]), orders: &[String]) -> Vec<
 }
 
 /// Verifies: [X3.135-1986 §8.3 GR3b] [ISO/IEC 9075-2:2023 §10.10 GR1e ii]
-/// [DESIGN] RULES.md D364: an ORDER BY of a key of each kind, ASC and DESC,
+/// [DESIGN] RULES.md D364. An ORDER BY of a key of each kind, ASC and DESC,
 /// nulls first and last, of several keys and under a collation, gives the
-/// rows the row store gives row by row, in order, stably: of either store
-/// by batches, past a work area of 64 KiB, and in parallel at a degree of
-/// 16, its runs spilled past 64 KiB too (D380).
+/// rows the row store gives row by row, in order, stably. It does so of
+/// either store by batches, past a work area of 64 KiB, and in parallel at
+/// a degree of 16, its runs spilled past 64 KiB too (D380).
 #[test]
 fn normal_sorts_give_what_rows_give() {
     let (db, s) = tables();
@@ -107,7 +108,7 @@ fn normal_sorts_give_what_rows_give() {
     }
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §7.17 GR5, GR7d] [DESIGN] RULES.md D365:
+/// Verifies: [ISO/IEC 9075-2:2023 §7.17 GR5, GR7d] [DESIGN] RULES.md D365.
 /// FETCH FIRST of a stream's batches, of either store, ONLY and WITH TIES,
 /// few rows and many, gives the rows the sort of rows held by the
 /// comparator gives, past a work area of 64 KiB too.

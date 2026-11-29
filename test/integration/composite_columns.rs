@@ -1,25 +1,19 @@
 //! Columns of array and row types [ISO/IEC 9075-2:2023 §4.10, §4.12,
-//! §11.4, §11.5, §11.24]: kept across a close, a crash and a checkpoint;
-//! their defaults, domains, keys and indexes; their description in the
-//! Information Schema; and the host parameters that give them values.
+//! §11.4, §11.5, §11.34]. The tests keep them across a close, a crash and
+//! a checkpoint. They cover their defaults, domains, keys and indexes,
+//! their description in the Information Schema, and the host parameters
+//! that give them values.
 
 use std::sync::Arc;
 
-use turborel::db::{Database, OpenOptions, Session};
+use turborel::db::{Database, Session};
 use turborel::disk::io::{FileSystem, OsFileSystem};
 use turborel::error::Code;
 use turborel::params::Params;
 use turborel::value::types::Field;
 use turborel::value::{DataType, Decimal, Spelled, Value};
 
-use crate::common::{Scratch, after_crash, failure, rows, sorted};
-
-/// The database in `dir`, opened from its files by `fs`.
-fn opened(fs: &Arc<dyn FileSystem>, dir: &std::path::Path) -> Database {
-    let db = Database::new();
-    db.open_files(fs, dir, &OpenOptions::default()).unwrap();
-    db
-}
+use crate::common::{Scratch, after_crash, failure, opened, rows, sorted};
 
 /// INTEGER.
 fn integer() -> DataType {
@@ -36,7 +30,7 @@ fn query(s: &Session, sql: &str) -> Vec<String> {
     rows(s, sql).unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D68, D25 array and row values, nested,
+/// Verifies: [DESIGN] RULES.md D68, D25. Array and row values, nested,
 /// with null elements and fields, in base table columns and of a domain,
 /// are read the same after the database is closed and opened, crashes, or
 /// crashes after a checkpoint.
@@ -80,10 +74,10 @@ fn kept_after_reopening() {
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.5 SR4e, §6.5 SR1, §11.11 GR] ARRAY[]
-/// is the default of a column of an array type: as a column is defined,
-/// and as one is added, every row taking it; it is the default of no other
-/// type.
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.5 SR4e, §6.5 SR1,
+/// §11.11 GR2b ii] ARRAY[] is the default of a column of an array type, as
+/// a column is defined and as one is added, every row taking it. It is the
+/// default of no other type.
 #[test]
 fn empty_array_default_11_5() {
     let db = Database::new();
@@ -97,9 +91,9 @@ fn empty_array_default_11_5() {
     assert_eq!(failure(a.run("CREATE TABLE U (K INTEGER DEFAULT ARRAY[])")).0, Code::SyntaxRule);
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.24, §9.2 GR3] a domain of an array
-/// type holds no array of more elements than its maximum cardinality
-/// (2202F), and checks its constraints of each value.
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.34, §9.2 GR3] a domain of
+/// an array type holds no array of more elements than its maximum
+/// cardinality (2202F), and checks its constraints of each value.
 #[test]
 fn of_a_domain_11_24() {
     let db = Database::new();
@@ -114,10 +108,11 @@ fn of_a_domain_11_24() {
     assert_eq!(sorted(&a, "SELECT K, V FROM T"), ["1,ARRAY[7, 8]", "2,NULL"]);
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.7 SR1, §9.12 SR3] a key's columns
-/// are operands of a grouping operation, as an index's are: a UNIQUE row
-/// column is kept unique and an index on one is used, while a key or an
-/// index of an array column, or of a row holding an array, is refused.
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.7 SR1, §9.12 SR3] a key's
+/// columns are operands of a grouping operation, as an index's are. A
+/// UNIQUE row column is kept unique and an index on one is used, while a
+/// key or an index of an array column, or of a row holding an array, is
+/// refused.
 #[test]
 fn keys_and_indexes() {
     let db = Database::new();
@@ -143,7 +138,7 @@ fn keys_and_indexes() {
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.10.2, §4.12.1] ISO/IEC 9075-11
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.10, §4.12.1] ISO/IEC 9075-11
 /// ELEMENT_TYPES and FIELDS describe the descriptors subordinate to a
 /// column's or a domain's, nested, each by its DTD_IDENTIFIER and the one
 /// it is subordinate to; COLUMNS and DOMAINS give each data type
@@ -181,11 +176,11 @@ fn described_in_the_information_schema() {
 
 /// Verifies: [DESIGN] a host program's array argument suits an array
 /// parameter of no fewer elements than it has, each element null or
-/// suiting the element type; a row argument suits a row parameter of its
+/// suiting the element type. A row argument suits a row parameter of its
 /// degree, each field null or suiting its field's type. MC/DC of the
-/// array's two conditions: 3 elements against 4 of ARRAY[3] (the
-/// cardinality), and 'a' against 1 (an element); of the row's two: a
-/// degree of 2 against 1, and a field 'a' against 1.
+/// array's two conditions sets 3 elements against 4 of ARRAY[3] (the
+/// cardinality), and 'a' against 1 (an element). MC/DC of the row's two
+/// sets a degree of 2 against 1, and a field 'a' against 1.
 #[test]
 fn host_arguments_of_composite_types() {
     let db = Database::new();

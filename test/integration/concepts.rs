@@ -1,6 +1,6 @@
 //! Concepts [X3.135-1986 §4], `<predicate>` and `<table expression>`
-//! [X3.135-1986 §5.10, §5.19], and the two levels [X3.135-1986 §9]: what the
-//! definitions require, observed through statements.
+//! [X3.135-1986 §5.10, §5.19], and the two levels [X3.135-1986 §9]. The
+//! tests observe what the definitions require through statements.
 
 use turborel::db::{Completion, Database};
 use turborel::error::Code;
@@ -19,7 +19,7 @@ fn multisets() -> Database {
 }
 
 /// Verifies: [X3.135-1986 §4.1, §4.4] a table is a multi-set of rows and may
-/// be empty: equal rows are kept apart, and a query of an empty table, or one
+/// be empty. Equal rows are kept apart, and a query of an empty table, or one
 /// that keeps no rows, gives none.
 #[test]
 fn tables_are_multisets_and_may_be_empty() {
@@ -36,7 +36,7 @@ fn tables_are_multisets_and_may_be_empty() {
 }
 
 /// Verifies: [X3.135-1986 §4.4] every row has a value of every column, in the
-/// columns' order: a column an INSERT leaves out holds the null value, and "*"
+/// columns' order. A column an INSERT leaves out holds the null value, and "*"
 /// gives the columns in ordinal position.
 #[test]
 fn every_row_has_a_value_of_every_column() {
@@ -81,9 +81,9 @@ fn numbers_take_the_type_of_their_target() {
     assert_eq!(exec(&s, "INSERT INTO T (ID, AMT) VALUES (5, 12345.6)"), Err(Code::Data));
 }
 
-/// Verifies: [X3.135-1986 §4.3] a column has a description: its data type,
-/// whether it is constrained to nonnull values, and, for a named column, its
-/// name. A result column that is a column specification inherits it.
+/// Verifies: [X3.135-1986 §4.3] a column has a description. It holds its data
+/// type, whether it is constrained to nonnull values, and, for a named column,
+/// its name. A result column that is a column specification inherits it.
 #[test]
 fn columns_have_descriptions() {
     let db = setup();
@@ -98,7 +98,7 @@ fn columns_have_descriptions() {
 
 /// Verifies: [X3.135-1986 §4.6, §4.7] the tables a `<schema>` defines are
 /// owned by its authorization identifier, and the database holds the tables
-/// of every schema: each is reached by its qualified name, and only its owner
+/// of every schema. Each is reached by its qualified name, and only its owner
 /// may read it [X3.135-1986 §4.15].
 #[test]
 fn schemas_own_their_tables_in_one_database() {
@@ -111,7 +111,7 @@ fn schemas_own_their_tables_in_one_database() {
 }
 
 /// Verifies: [X3.135-1986 §4.8, §4.9, §4.10, §4.10.1, §4.10.2] a session plays
-/// the part of a `<module>` and `execute` of a `<procedure>` call: the
+/// the part of a `<module>` and `execute` of a `<procedure>` call. The
 /// parameters supply and receive values, the status says whether the call
 /// completed, and an indicator parameter says whether a value is null.
 #[test]
@@ -128,7 +128,7 @@ fn a_call_passes_parameters_and_returns_a_status() {
     assert_eq!(s.execute("SELECT NAME INTO N NI FROM T WHERE ID = K", &mut p).unwrap(), Completion::NoData);
 }
 
-/// Verifies: [X3.135-1986 §4.13] the `<SQL statement>`s operate on tables:
+/// Verifies: [X3.135-1986 §4.13] the `<SQL statement>`s operate on tables.
 /// INSERT adds rows, UPDATE changes values in rows, DELETE removes rows, and
 /// SELECT ... INTO fetches values.
 #[test]
@@ -145,7 +145,7 @@ fn statements_operate_on_tables() {
 }
 
 /// Verifies: [X3.135-1986 §5.10 GR1] a `<predicate>` is applied to each row on
-/// its own: each row is kept or not by its own values.
+/// its own. Each row is kept or not by its own values.
 #[test]
 fn a_predicate_applies_to_each_row() {
     let db = setup();
@@ -156,8 +156,8 @@ fn a_predicate_applies_to_each_row() {
 }
 
 /// Verifies: [X3.135-1986 §5.19 GR1] with no optional clause the table is the
-/// FROM result; otherwise each clause applies to the result of the one before:
-/// WHERE to the rows, GROUP BY to what WHERE kept, HAVING to the groups.
+/// FROM result. Otherwise each clause applies to the result of the one before.
+/// WHERE applies to the rows, GROUP BY to what WHERE kept, HAVING to the groups.
 #[test]
 fn table_expression_clauses_apply_in_order() {
     let db = multisets();
@@ -171,7 +171,7 @@ fn table_expression_clauses_apply_in_order() {
 }
 
 /// Verifies: [X3.135-1986 §9] this implementation processes Level 2, the
-/// complete language: the facilities Level 1 leaves out work, among them an
+/// complete language. The facilities Level 1 leaves out work, among them an
 /// `<identifier>` longer than 12 characters (rule 2), a `<table name>` with an
 /// `<authorization identifier>` (rule 3), USER and indicator parameters
 /// (rule 4), ALL in a set function and a `<distinct set function>` of AVG

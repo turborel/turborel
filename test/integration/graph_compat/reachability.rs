@@ -1,11 +1,11 @@
-//! [GS §10.3] PGQL's reachability, of edges or of a path macro: whether
-//! two nodes are joined, each pair once.
+//! [GS §10.3] PGQL's reachability, of edges or of a path macro. It tells
+//! whether two nodes are joined, each pair once.
 
 use super::{people, refused, rows};
 
-/// Verifies: [EXTENSION] [GS §10.3]: `-/:label*/->`, `+`, `{n}`, `<-/ /-` and `-/ /-`
-/// match each pair of nodes once, however many paths join them; a path
-/// holding a reachability keeps the bindings of its other parts.
+/// Verifies: [EXTENSION] [GS §10.3]. `-/:label*/->`, `+`, `{n}`, `<-/ /-`
+/// and `-/ /-` match each pair of nodes once, however many paths join them.
+/// A path holding a reachability keeps the bindings of its other parts.
 #[test]
 fn pgql_reachability_10_3() {
     let (_db, s) = people();
@@ -25,9 +25,9 @@ fn pgql_reachability_10_3() {
     assert_eq!(rows(&s, q), ["2"], "each anonymous node is its own");
 }
 
-/// Verifies: [EXTENSION] [GS §10.3]: a path macro repeated by a reachability, its
-/// WHERE a condition of each repetition, its variables its own at each
-/// use.
+/// Verifies: [EXTENSION] [GS §10.3]. A path macro repeated by a
+/// reachability, its WHERE a condition of each repetition, its variables
+/// its own at each use.
 #[test]
 fn pgql_path_macros_10_3() {
     let (_db, s) = people();
@@ -41,7 +41,8 @@ fn pgql_path_macros_10_3() {
     assert_eq!(rows(&s, q), ["Alice,Carol", "Alice,Dave"]);
 }
 
-/// Verifies: [EXTENSION] [GS §10.3]: what a reachability and a path macro refuse.
+/// Verifies: [EXTENSION] [GS §10.3]. What a reachability and a path macro
+/// refuse.
 #[test]
 fn reachability_refusals_10_3() {
     let (_db, s) = people();

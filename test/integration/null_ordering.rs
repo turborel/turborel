@@ -1,9 +1,9 @@
-//! `<null ordering>` [ISO/IEC 9075-2:2023 §10.10, Feature T611]: NULLS
-//! FIRST and NULLS LAST after a sort key of a cursor's ORDER BY, of
-//! ARRAY_AGG, of LISTAGG's WITHIN GROUP and of ARRAY(query); the ordering
-//! implied, each in memory, spilled and by batches, an ordered read kept
-//! only where it places nulls so, shown by EXPLAIN; and NULLS a key word
-//! only there.
+//! `<null ordering>` [ISO/IEC 9075-2:2023 §10.10, Feature T611]. NULLS
+//! FIRST and NULLS LAST follow a sort key of a cursor's ORDER BY, of
+//! ARRAY_AGG, of LISTAGG's WITHIN GROUP and of ARRAY(query). The tests
+//! cover the ordering implied, each in memory, spilled and by batches. An
+//! ordered read is kept only where it places nulls so, as EXPLAIN shows.
+//! NULLS is a key word only there.
 
 use turborel::db::{Completion, Database, Session};
 use turborel::error::Code;
@@ -12,7 +12,7 @@ use turborel::value::{DataType, SortOrder, Spelled, Value};
 
 use crate::common::{exec, rows};
 
-/// Schema A: T, of keys and names, nulls among both.
+/// Schema A, with T of keys and names, nulls among both.
 fn keyed() -> (Database, Session) {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, N VARCHAR(5))").unwrap();
@@ -51,10 +51,10 @@ fn nulls_go_first_or_last_10_10() {
     assert_eq!(by("N NULLS FIRST, K DESC NULLS LAST"), ["3,NULL", "NULL,NULL", "1,a", "NULL,b", "2,d"]);
 }
 
-/// Schema A: B, of 3,000 rows, and C, the same, a column store: K a key of
-/// 97 values, a null every 11th row, S a string longer than a sort
-/// prefix, of a null every 13th row, F a truth value, which has no sort
-/// prefix, of a null every 7th row, I the row's number.
+/// Schema A, with B of 3,000 rows and C the same, a column store. K is a
+/// key of 97 values, a null every 11th row. S is a string longer than a
+/// sort prefix, a null every 13th row. F is a truth value, which has no
+/// sort prefix, a null every 7th row. I is the row's number.
 fn many() -> (Database, Session) {
     let db = Database::new();
     db.schema(
@@ -89,8 +89,8 @@ fn many() -> (Database, Session) {
 }
 
 /// Whether `rows`, each "I,K", have the nulls of K where `order` places
-/// them and its values in its direction: numbers, or truth
-/// values, False before True.
+/// them and its values in its direction. K is a number or a truth value,
+/// False before True.
 fn placed(rows: &[String], order: SortOrder) -> bool {
     let SortOrder { descending, nulls_first } = order;
     let key = |k: &str| match k.to_ascii_uppercase().as_str() {
@@ -107,11 +107,11 @@ fn placed(rows: &[String], order: SortOrder) -> bool {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.10 GR1e ii] [DESIGN]
-/// RULES.md D31, D38: each direction under each null ordering, by an
+/// RULES.md D31, D38. Each direction under each null ordering, by an
 /// integer, by a string longer than a sort prefix and by a truth value,
-/// compared whole, sorts alike in
-/// memory and spilled past MEMORY.WORK_BYTES, row by row and by batches,
-/// of a table of rows and of a column store, and in the order it says.
+/// compared whole, sorts alike in memory and spilled past
+/// MEMORY.WORK_BYTES, row by row and by batches, of a table of rows and of
+/// a column store, and in the order it says.
 #[test]
 fn nulls_are_placed_in_memory_spilled_and_by_batches_10_10() {
     let (_db, a) = many();
@@ -143,7 +143,7 @@ fn physical(s: &Session, sql: &str) -> String {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.10 GR1e ii] [DESIGN]
-/// RULES.md D31: a column store kept in order of a column gives its rows
+/// RULES.md D31. A column store kept in order of a column gives its rows
 /// in that order, nulls greater than every value, so ORDER BY the column
 /// in either direction under the null ordering implied reads it in order,
 /// and under the other sorts; an index read in key order gives no null,
@@ -160,7 +160,8 @@ fn an_ordered_read_serves_the_null_ordering_it_places_10_10() {
     a.run("INSERT INTO X SELECT I, K FROM B").unwrap();
     a.commit().unwrap();
     // A table of the row store keeps zones from the first plan that weighs
-    // an index-only read of it (RULES.md D868): asked, then settled.
+    // an index-only read of it (RULES.md D868). This plan asks for them, and
+    // the maintenance pass settles them.
     assert_ne!(physical(&a, "SELECT I FROM X ORDER BY I"), "");
     db.maintain().unwrap();
     for (order, kept) in [("K", true), ("K DESC", true), ("K NULLS FIRST", false), ("K DESC NULLS LAST", false)] {
@@ -230,7 +231,7 @@ fn a_scroll_cursor_places_nulls_10_10() {
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.10, §5.2] NULLS is a
 /// key word only after a sort key, so a column may be named NULLS and
 /// sorted under a null ordering; NULLS followed by neither FIRST nor LAST
-/// is a syntax error (SQLCODE -104).
+/// is a syntax error (SQLCODE -102).
 #[test]
 fn nulls_names_a_column_10_10() {
     let (_db, a) = keyed();

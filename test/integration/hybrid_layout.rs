@@ -1,22 +1,20 @@
 //! \[EXTENSION\] The column store's hybrid layout (RULES.md D31,
-//! COLUMNSTORE.LAYOUT = 'PAX'): each page of a frozen group a range of its
-//! rows, a chunk of each column on it. A table so laid out answers as a
-//! table of the row store does, read whole, in part, by key, in order and
-//! filtered; changes its layout either way, its groups written again;
-//! and is recovered as it was.
+//! COLUMNSTORE.LAYOUT = 'PAX'). Each page of a frozen group holds a range
+//! of its rows, with a chunk of each column on it. A table so laid out
+//! answers as a table of the row store does, read whole, in part, by key,
+//! in order and filtered. It changes its layout either way, its groups
+//! written again. It is recovered as it was.
 
-use std::path::Path;
-
-use turborel::db::{Database, OpenOptions, Session};
+use turborel::db::{Database, Session};
 use turborel::error::Code;
 use turborel::threads::JobPolicy;
 
-use crate::common::{Scratch, exec, os, rows, sorted};
+use crate::common::{Scratch, exec, opened, os, rows, sorted};
 
-/// Rows of each table.
+/// The rows of each table.
 const ROWS: i64 = 6000;
 
-/// Queries of a table `{t}`: whole and of some columns, by key, filtered,
+/// Queries of a table `{t}`, whole and of some columns, by key, filtered,
 /// grouped, and in order.
 const QUERIES: [&str; 9] = [
     "SELECT * FROM {t}",
@@ -30,10 +28,10 @@ const QUERIES: [&str; 9] = [
     "SELECT COUNT(W), MIN(W) FROM {t}",
 ];
 
-/// Schema A of `db`: R, of the row store, and P, of the column store in
-/// groups of 2048 laid out as PAX, of `ROWS` rows each, K a key, G one of
-/// 7, S a text null for every 11th, N in the rows' order, W a long text
-/// for every 50th; P's rows frozen.
+/// Makes schema A of `db`. R is of the row store, and P of the column
+/// store in groups of 2048 laid out as PAX, of `ROWS` rows each. K is a
+/// key, G one of 7, S a text null for every 11th, N in the rows' order,
+/// and W a long text for every 50th. P's rows are frozen.
 fn both(db: &Database) -> Session {
     db.set_job_policy(JobPolicy::Manual).unwrap();
     let columns = "K INTEGER PRIMARY KEY, G INTEGER, S VARCHAR(20), N INTEGER, W VARCHAR(900)";
@@ -70,11 +68,11 @@ fn alike(s: &Session, when: &str) {
     assert_eq!(rows(s, &ordered.replace("{t}", "P")), rows(s, &ordered.replace("{t}", "R")), "{when}: in order");
 }
 
-/// Verifies: [EXTENSION] RULES.md D31, D41, COLUMNSTORE.LAYOUT: a table of
+/// Verifies: [EXTENSION] RULES.md D31, D41, COLUMNSTORE.LAYOUT. A table of
 /// the column store laid out as PAX answers as a table of the row store,
 /// frozen, with rows changed, deleted and added, and its groups written
-/// again; once its layout is COLUMNS, and PAX again, its groups are written
-/// so and it answers alike; the option is shown as set, and a layout of
+/// again. Once its layout is COLUMNS, and PAX again, its groups are written
+/// so and it answers alike. The option is shown as set, and a layout of
 /// neither name is refused.
 #[test]
 fn a_hybrid_table_answers_as_a_row_table() {
@@ -102,26 +100,19 @@ fn a_hybrid_table_answers_as_a_row_table() {
     assert_eq!(exec(&a, "ALTER TABLE P SET (COLUMNSTORE.LAYOUT = 'ROWS')").err(), Some(Code::SyntaxRule));
 }
 
-/// The database in `dir`.
-fn open(dir: &Path) -> Database {
-    let db = Database::new();
-    db.open_files(&os(), dir, &OpenOptions::default()).unwrap();
-    db
-}
-
-/// Verifies: [EXTENSION] RULES.md D25, D31: a table laid out as PAX in a
+/// Verifies: [EXTENSION] RULES.md D25, D31. A table laid out as PAX in a
 /// database kept in a directory answers alike once the database is opened
 /// again, whether it stopped without closing or closed.
 #[test]
 fn a_hybrid_table_is_recovered() {
     let scratch = Scratch::new("hybrid-layout");
     let dir = scratch.path("db");
-    let db = open(&dir);
+    let db = opened(&os(), &dir);
     let a = both(&db);
     alike(&a, "frozen");
     drop((a, db));
     for round in 0..2 {
-        let db = open(&dir);
+        let db = opened(&os(), &dir);
         db.set_job_policy(JobPolicy::Manual).unwrap();
         let a = db.session("A");
         alike(&a, &format!("round {round}"));

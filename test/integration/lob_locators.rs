@@ -1,9 +1,10 @@
-//! Large object locators [ISO/IEC 9075-2:2023 §4.37.5, §14.17, §14.18]:
-//! a value assigned a locator and read by ranges through it, valid until
-//! its transaction ends; FREE LOCATOR and HOLD LOCATOR (Feature T561) of
-//! dynamic parameters; a value a client makes a piece at a time and sends
-//! by its locator; and a locator of a value read under READ COMMITTED
-//! still read after the row is changed and collected (RULES.md D79).
+//! Large object locators [ISO/IEC 9075-2:2023 §4.37.5, §14.17, §14.18].
+//! A value is assigned a locator and read by ranges through it, which is
+//! valid until its transaction ends. The tests cover FREE LOCATOR and HOLD
+//! LOCATOR (Feature T561) of dynamic parameters, a value a client makes a
+//! piece at a time and sends by its locator, and a locator of a value read
+//! under READ COMMITTED still read after the row is changed and collected
+//! (RULES.md D79).
 
 use turborel::db::{Database, Session};
 use turborel::error::Code;
@@ -12,7 +13,7 @@ use turborel::value::{Decimal, Value};
 
 use crate::common::rows;
 
-/// Schema A: table T of an INTEGER K and a CLOB C, row 1 a text of
+/// Schema A with table T of an INTEGER K and a CLOB C, row 1 a text of
 /// 700000 characters, `text`.
 fn lobs() -> (Database, String) {
     let db = Database::new();
@@ -68,7 +69,7 @@ fn a_locator_is_valid_until_its_transaction_ends() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §14.17 GR1, §14.18 GR1; §17.6
-/// GR5] FREE LOCATOR and HOLD LOCATOR of dynamic parameters, of type INTEGER: a
+/// GR5] FREE LOCATOR and HOLD LOCATOR of dynamic parameters, of type INTEGER. A
 /// freed locator is invalid (SQLSTATE 0F001), as is freeing or holding one not
 /// valid \[GR1a\]; a held one is valid past the commit, its value kept though
 /// the row is then deleted and collected, until a rollback; a locator reference
@@ -96,7 +97,7 @@ fn free_locator_and_hold_locator_14_17_14_18() {
     assert_eq!(a.prepare("FREE LOCATOR 5").err().map(|e| e.code), Some(Code::SyntaxRule));
 }
 
-/// Verifies: [DESIGN] RULES.md D79: a value made through a locator a
+/// Verifies: [DESIGN] RULES.md D79. A value made through a locator a
 /// piece at a time, longer than a chunk, characters split between pieces,
 /// and sent by its locator as a parameter, is inserted as made; a locator
 /// sent that names none is refused (SQLSTATE 0F001).
@@ -120,8 +121,8 @@ fn a_value_made_by_pieces_is_sent_by_its_locator() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.37.5] a locator of a value
 /// read by a READ COMMITTED statement reads it after a later statement, though
-/// another session meanwhile replaced the row and its old value was collected:
-/// the transaction keeps that snapshot open (RULES.md D79).
+/// another session meanwhile replaced the row and its old value was collected,
+/// because the transaction keeps that snapshot open (RULES.md D79).
 #[test]
 fn a_read_committed_locator_keeps_its_value() {
     let (db, text) = lobs();
@@ -132,7 +133,8 @@ fn a_read_committed_locator_keeps_its_value() {
     b.run("UPDATE T SET C = 'new'").unwrap();
     b.commit().unwrap();
     assert_eq!(rows(&a, "SELECT CHAR_LENGTH(C) FROM T").unwrap(), ["3"], "a later statement sees the change");
-    // A commit collects what no open snapshot reads: A's is the later.
+    // A commit collects what no open snapshot reads, and A's snapshot is the
+    // later one.
     b.run("UPDATE T SET K = K").unwrap();
     b.commit().unwrap();
     db.maintain().unwrap();

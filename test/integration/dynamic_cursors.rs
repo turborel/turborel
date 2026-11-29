@@ -1,8 +1,8 @@
-//! Dynamic cursors [ISO/IEC 9075:1992 §17.12-§17.20]: one a `<dynamic
-//! declare cursor>` declares, of a statement name; one ALLOCATE CURSOR
-//! allocates, of an extended name; their OPEN, FETCH and CLOSE; the
-//! positioned DELETE and UPDATE through them, prepared too, of no table
-//! (RULES.md D58).
+//! Dynamic cursors [ISO/IEC 9075:1992 §17.12-§17.20] (RULES.md D58). One
+//! is declared by a `<dynamic declare cursor>`, of a statement name. One is
+//! allocated by ALLOCATE CURSOR, of an extended name. The tests cover their
+//! OPEN, FETCH and CLOSE, and the positioned DELETE and UPDATE through them,
+//! prepared too, of no table.
 
 use turborel::db::{Completion, Session};
 use turborel::error::Code;
@@ -19,10 +19,10 @@ fn diagnostic(s: &Session, item: &str) -> String {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §17.12 GR1, §17.6 GR9b, §17.14
 /// GR1, GR3, GR5, §17.15, §17.16] a cursor declared for a statement name
-/// is of the statement prepared by that name: OPEN takes the values of its
-/// using clause; FETCH puts its rows into targets or a descriptor area;
-/// CLOSE closes it. Before it is prepared, OPEN is refused (26000); with
-/// parameters and no using clause (07004); the name prepared as no
+/// is of the statement prepared by that name. OPEN takes the values of its
+/// using clause. FETCH puts its rows into targets or a descriptor area.
+/// CLOSE closes it. Before it is prepared, OPEN is refused (26000), and with
+/// parameters and no using clause too (07004). The name prepared as no
 /// `<cursor specification>` is refused (07005).
 #[test]
 fn a_dynamic_declared_cursor_17_12() {
@@ -121,10 +121,11 @@ fn deallocate_prepare_destroys_its_cursors_17_7() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §17.6 GR2, §17.19 SR1, §17.20
 /// SR1, §17.10 GR8b, GR8c, §18.1 GR1d] a positioned DELETE or UPDATE
-/// prepared names a cursor declared, dynamic or not, or allocated: one of
-/// no table changes the table of the cursor's specification; through the
-/// API too. No cursor of the name is refused (34000); one of each kind
-/// (3C000); a cursor of no updatable table, for one of no table (42000).
+/// prepared names a cursor declared, dynamic or not, or allocated. One of
+/// no table changes the table of the cursor's specification, through the
+/// API too. No cursor of the name is refused (34000), and so is one of each
+/// kind (3C000). A cursor of no updatable table, for one of no table, is
+/// refused (42000).
 #[test]
 fn positioned_statements_prepared_17_19_17_20() {
     let db = setup();
@@ -163,8 +164,9 @@ fn positioned_statements_prepared_17_19_17_20() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §17.17, §17.18, §17.16, §13.6
 /// GR1, §13.9 GR1] in a READ ONLY transaction a positioned DELETE or
-/// UPDATE through an extended cursor is refused (SQLCODE -917); one of a
-/// name not allocated (34000); CLOSE of one not allocated (34000).
+/// UPDATE through an extended cursor is refused (SQLCODE -917). Outside
+/// it, a positioned DELETE or UPDATE, a CLOSE and a FETCH of a name not
+/// allocated are refused (34000).
 #[test]
 fn extended_cursor_names_refused_17_17_17_18() {
     let db = setup();

@@ -1,19 +1,20 @@
 //! Table/method privileges [ISO/IEC 9075-2:2023 §4.42.2, §6.23 AR1,
 //! §11.3 GR7, §12.2 AR3, GR6, §12.3 SR6, SR8b i, §12.7 SR1c] (Feature
-//! S024): SELECT on a typed table grants SELECT on the table/method pair
+//! S024). SELECT on a typed table grants SELECT on the table/method pair
 //! of each method of its type its grantor holds EXECUTE on WITH GRANT
-//! OPTION, SELECT of a `<privilege method list>` grants it on the methods
-//! named, and a method reference of a scope of the table needs it.
+//! OPTION. SELECT of a `<privilege method list>` grants it on the methods
+//! named. A method reference of a scope of the table needs it.
 
 use turborel::db::{Database, Session};
 use turborel::error::Code;
 
 use crate::common::rows;
 
-/// Schema A: PERSON of NAME with the method GREET; PEOPLE of PERSON, of
-/// one row; HOLD of a reference to it, scoped by PEOPLE; T2, of no type.
+/// Schema A. PERSON is a type of NAME with the method GREET. PEOPLE is of
+/// PERSON, of one row. HOLD holds a reference to it, scoped by PEOPLE. T2
+/// is of no type.
 /// B holds SELECT on HOLD and SELECT WITH HIERARCHY OPTION on PEOPLE,
-/// both grantable, and EXECUTE on GREET, not grantable.
+/// both grantable. B and D hold EXECUTE on GREET, not grantable.
 fn database() -> Database {
     let db = Database::new();
     db.schema(
@@ -61,7 +62,7 @@ fn query(s: &Session, sql: &str) -> Vec<String> {
 fn refused(s: &Session, sql: &str, (code, cited): (Code, &str)) {
     let e = if sql.starts_with("SELECT") { s.open_cursor(sql).err() } else { s.run(sql).err() };
     let e = e.unwrap_or_else(|| panic!("{sql} was not refused"));
-    let _ = s.rollback();
+    s.rollback().unwrap();
     let msg = e.to_string();
     assert_eq!(e.code, code, "{sql}: {msg}");
     assert!(msg.contains(cited), "{sql}: {msg} does not cite {cited}");
@@ -109,7 +110,7 @@ fn select_of_a_method_list_is_granted_and_revoked_12_3() {
     assert!(!query(&a, SHOWN).iter().any(|r| r.starts_with("A,C,")));
     refused(&a, "GRANT SELECT (METHOD GREET () FOR PERSON) ON T2 TO C", (Code::SyntaxRule, "§12.3 SR6"));
     ok(&b, &["GRANT SELECT (METHOD GREET () FOR A.PERSON) ON A.PEOPLE TO D WITH GRANT OPTION"]);
-    // [ISO/IEC 9075-11 §5.59] shown to its grantor.
+    // [ISO/IEC 9075-11:2006 §5.59] The privilege is shown to its grantor.
     let shown = query(&b, SHOWN);
     assert!(shown.iter().any(|r| r.starts_with("B,D,") && r.ends_with(",YES")), "{shown:?}");
     ok(&a, &["GRANT SELECT ON PEOPLE TO C WITH GRANT OPTION"]);

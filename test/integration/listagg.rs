@@ -1,9 +1,10 @@
 //! LISTAGG and ANY_VALUE [ISO/IEC 9075-2:2023 §10.9, Features T625 and
-//! T626]: a group's strings joined in the order WITHIN GROUP gives, by
-//! keys of either direction and collation, nulls removed, DISTINCT by the
-//! value's collation, each overflow behavior; a value of each group; both
-//! of no rows, in grouping sets, views and prepared statements, past the
-//! work area; each Syntax Rule; and neither in a constraint.
+//! T626]. LISTAGG joins a group's strings in the order WITHIN GROUP gives,
+//! by keys of either direction and collation, nulls removed, DISTINCT by
+//! the value's collation, of each overflow behavior. ANY_VALUE gives a
+//! value of each group. Both are tested of no rows, in grouping sets, views
+//! and prepared statements, past the work area, by each Syntax Rule, and
+//! as refused in a constraint.
 
 use turborel::db::{Database, Session};
 use turborel::error::{Code, SqlError, SqlState};
@@ -12,8 +13,8 @@ use turborel::value::{Decimal, Value};
 
 use crate::common::{Counted, both_ways, exec, failure, fetched, rows, sorted};
 
-/// Schema A: W, of names in groups, each with a key, a null name and a
-/// group of none among them; E, empty, of the same columns.
+/// Schema A with W, of names in groups, each with a key, a null name and a
+/// group of none among them, and E, empty, of the same columns.
 fn names() -> (Database, Session) {
     let db = Database::new();
     db.schema(
@@ -37,9 +38,9 @@ fn ordered(s: &Session, sql: &str) -> Vec<String> {
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 GR11a, GR11b, GR11e,
 /// GR11f] LISTAGG joins each group's values by its separator in the order
 /// of its sort keys, ascending, descending, several, a key not the value
-/// among them, a key by its collation; a null value is removed, with SQLSTATE 01003; of one value
-/// it is that value, and of none the null value, of a group or of an empty
-/// table.
+/// among them, a key by its collation. A null value is removed, with
+/// SQLSTATE 01003. Of one value it is that value, and of none the null
+/// value, of a group or of an empty table.
 #[test]
 fn values_are_joined_in_order_10_9() {
     let (_db, a) = names();
@@ -61,7 +62,7 @@ fn values_are_joined_in_order_10_9() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 GR11c, §8.2] LISTAGG
 /// DISTINCT removes values equal by the value's collation, keeping the
-/// copy first in its order: so 'X' and 'x' are two values, but one under
+/// copy first in its order. So 'X' and 'x' are two values, but one under
 /// CASE_INSENSITIVE, the one first by K, either direction.
 #[test]
 fn distinct_keeps_the_first_of_values_alike_10_9() {
@@ -78,8 +79,8 @@ fn distinct_keeps_the_first_of_values_alike_10_9() {
     a.rollback().unwrap();
 }
 
-/// Schema A: L, of three values of 16,000 characters, each ending in its
-/// letter, and two of 32,767.
+/// Schema A with L, of three values of 16,000 characters, each ending in
+/// its letter, and two of 32,767.
 fn long_values() -> (Database, Session) {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE L (N INTEGER, S VARCHAR(32767))").unwrap();
@@ -132,8 +133,8 @@ fn a_filler_too_long_gives_periods_10_9() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 GR7d ii, v, SR7c,
-/// SR7f] ANY_VALUE is a value of the group, of its argument's type: of a
-/// column of one value in each group that value, row by row and by
+/// SR7f] ANY_VALUE is a value of the group, of its argument's type. Of a
+/// column of one value in each group it is that value, row by row and by
 /// batches; nulls removed with 01003; DISTINCT allowed; of no rows null;
 /// of an array, an array.
 #[test]
@@ -176,7 +177,7 @@ fn listagg_in_grouping_views_and_statements_10_9() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9] [DESIGN] RULES.md
-/// D38: LISTAGG and ANY_VALUE of many groups give the same, past the
+/// D38. LISTAGG and ANY_VALUE of many groups give the same, past the
 /// work area, as in memory.
 #[test]
 fn listagg_past_the_work_area_10_9() {
@@ -244,8 +245,8 @@ fn listagg_misused_is_refused_10_9() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.16 SR1ap, SR1ar, SR1as,
 /// §11.9 CR2] ANY_VALUE, ARRAY_AGG and LISTAGG are potential sources of
-/// non-determinism, so neither a CHECK nor an assertion may contain one:
-/// SQLCODE -103; MAX of a number may.
+/// non-determinism, so neither a CHECK nor an assertion may contain one
+/// (SQLCODE -103). MAX of a number may.
 #[test]
 fn nondeterministic_set_functions_constrain_nothing_10_9() {
     let (_db, a) = names();

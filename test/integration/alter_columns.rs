@@ -1,9 +1,9 @@
 //! ALTER COLUMN … SET NOT NULL and DROP NOT NULL [ISO/IEC 9075-2:2023
 //! §11.15, §11.16, Feature F383] and SET DATA TYPE [§11.19, Feature F382]
-//! (RULES.md D399 to D401): the rows checked or copied, in either engine,
-//! the refusals each Syntax Rule makes, what depends on the column, and
-//! the change undone by ROLLBACK, kept by a reopen and recovered after a
-//! crash.
+//! (RULES.md D399 to D401). The tests cover the rows checked or copied in
+//! either engine, the refusals each Syntax Rule makes, what depends on the
+//! column, and the change undone by ROLLBACK, kept by a reopen and
+//! recovered after a crash.
 
 use turborel::db::{Database, Opened};
 use turborel::error::Code;
@@ -14,11 +14,11 @@ use crate::common::{Scratch, alter_failed, committed_each, query, reopened_after
 const ENGINES: [&str; 2] = ["ROWSTORE", "COLUMNSTORE"];
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.15 GR1, GR1b to GR1d] SET NOT NULL
-/// of a column whose rows hold a null fails with SQLSTATE 23000 and
-/// changes nothing; once none does, it gives the column a NOT NULL
+/// of a column whose rows hold a null fails with an SQLSTATE of class 23
+/// and changes nothing. Once no row does, it gives the column a NOT NULL
 /// constraint of a name of its own, which the Information Schema shows
-/// and an INSERT of a null breaks; SET NOT NULL again leaves it so [GR1];
-/// in both engines.
+/// and an INSERT of a null breaks. SET NOT NULL again leaves one
+/// constraint [GR1]. Both engines are tested.
 #[test]
 fn set_not_null_checks_the_rows_15() {
     for engine in ENGINES {
@@ -46,10 +46,10 @@ fn set_not_null_checks_the_rows_15() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.15 GR1d] SET NOT NULL checks the
-/// rows every snapshot sees once it commits: a null another transaction
-/// committed before it is found, and one another transaction has written
-/// but not committed holds the table, so the ALTER is refused until it
-/// ends.
+/// rows every snapshot sees once it commits. A null another transaction
+/// committed before it is found. A null another transaction has written
+/// but not committed holds the table, so the ALTER is refused until that
+/// transaction ends.
 #[test]
 fn set_not_null_sees_the_rows_of_other_transactions() {
     let db = schema_a();
@@ -69,12 +69,13 @@ fn set_not_null_sees_the_rows_of_other_transactions() {
     b.rollback().unwrap();
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §11.16 GR1, SR2 to SR4; §11.12 SR2, SR3,
-/// SR6] DROP NOT NULL drops the column's NOT NULL constraint, so a null
-/// may be inserted, and of a column NULL already does nothing; it is
+/// Verifies: [ISO/IEC 9075-2:2023 §11.16 GR1, SR2 to SR4; §11.12 SR2, SR4,
+/// SR6; ISO/IEC 9075:1992 §11.12 SR3, cited for SR4] DROP NOT NULL drops the column's NOT NULL constraint, so a null
+/// may be inserted, and of a column NULL already does nothing. It is
 /// refused of a column of the PRIMARY KEY, a period's start, a
-/// system-time period's column, an identity column, or no column; and
-/// of any column of a system-versioned table.
+/// system-time period's column, an identity column, or no column, and of
+/// any column of a system-versioned table. SET NOT NULL of an identity
+/// column is refused too, and DROP NULL is a syntax error.
 #[test]
 fn drop_not_null_and_its_refusals_16() {
     let db = schema_a();
@@ -105,7 +106,7 @@ fn drop_not_null_and_its_refusals_16() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.16 GR1c] DROP NOT NULL drops the
-/// constraint as DROP CONSTRAINT … CASCADE does: a view whose grouping
+/// constraint as DROP CONSTRAINT … CASCADE does. A view whose grouping
 /// depends on the key the NOT NULL makes of a UNIQUE goes with it.
 #[test]
 fn drop_not_null_cascades_to_what_depends_on_it() {
@@ -121,12 +122,13 @@ fn drop_not_null_cascades_to_what_depends_on_it() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.19 GR1, SR15a, SR15c] SET DATA TYPE
-/// widens a column in either engine: its rows copied, each value assigned
-/// to the new type, a fixed-length string padded to its new length; its
-/// index made again, finding the rows and keeping the column unique; a
-/// CHECK of the column alone bound again; and the Information Schema
-/// shows the new type. A varying string given a fixed length is padded
-/// to it, and keeps the padding given a varying length again.
+/// widens a column in either engine. Its rows are copied and each value
+/// is assigned to the new type, so a fixed-length string is padded to its
+/// new length. Its indexes are made again, finding the rows and keeping
+/// the column unique. A CHECK of the column alone is bound again, and the
+/// Information Schema shows the new type. A varying string given a fixed
+/// length is padded to it, and keeps the padding given a varying length
+/// again.
 #[test]
 fn set_data_type_widens_a_column_19() {
     for engine in ENGINES {
@@ -167,11 +169,11 @@ fn set_data_type_widens_a_column_19() {
     }
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §11.19 SR13 to SR15; §11.12 SR3, SR6]
-/// SET DATA TYPE is refused of a type shorter or less precise, of another
-/// kind, or not predefined; of an identity column, a period's column, a
-/// column of a domain (\[DESIGN\]) or no column; and of a name that is no
-/// type.
+/// Verifies: [ISO/IEC 9075-2:2023 §11.19 SR5, SR13 to SR15; §11.12 SR4,
+/// SR6; ISO/IEC 9075:1992 §11.12 SR3, cited for SR4] SET DATA TYPE is refused of a type shorter or less precise, of
+/// another kind, or not predefined. It is refused of an identity column,
+/// a period's column, a column of a domain (\[DESIGN\]) or no column. A
+/// type as wide as the column's is taken.
 #[test]
 fn set_data_type_refuses_what_narrows_19() {
     let db = schema_a();
@@ -201,8 +203,9 @@ fn set_data_type_refuses_what_narrows_19() {
 /// Verifies: [ISO/IEC 9075-2:2023 §11.19 SR6 to SR10] SET DATA TYPE is
 /// refused of a column a view's query, a CHECK that reads another column
 /// too, an assertion, a trigger's column list or action, a routine's body
-/// or a generation expression references; a view that reads other columns
-/// of the table alone keeps it allowed, and still reads them.
+/// or a generation expression references. A view that reads other columns
+/// of the table alone keeps it allowed, and still reads them, and a
+/// generated column itself may be widened.
 #[test]
 fn set_data_type_refuses_what_references_the_column() {
     let db = schema_a();
@@ -235,8 +238,8 @@ fn set_data_type_refuses_what_references_the_column() {
 }
 
 /// Verifies: [ISO/IEC 9075:1992 §4.28; ISO/IEC 9075-2:2023 §11.15,
-/// §11.16, §11.19] Each form within a transaction is undone by ROLLBACK:
-/// the column's type and nullability and the rows are as they were.
+/// §11.16, §11.19] Each form within a transaction is undone by ROLLBACK.
+/// The column's type and nullability and the rows are as they were.
 #[test]
 fn each_form_is_undone_by_rollback() {
     for engine in ENGINES {
@@ -288,8 +291,8 @@ fn alter_each(db: &Database, engine: &str) {
     );
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D33, D399 to D401: the forms, logged
-/// as the ALTER TABLE records they are, are kept by a database reopened,
+/// Verifies: [DESIGN] RULES.md D25, D33, D399 to D401. The forms, logged
+/// as the ALTER TABLE records they are, are kept by a database reopened
 /// from its log and from a checkpoint's image, in either engine.
 #[test]
 fn the_forms_are_kept_by_a_reopen() {
@@ -310,9 +313,9 @@ fn the_forms_are_kept_by_a_reopen() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D401: after a crash, the forms
-/// committed are recovered, the rows SET DATA TYPE copied among them; one
-/// whose transaction was open at the crash left the table as it was.
+/// Verifies: [DESIGN] RULES.md D25, D401. After a crash, the forms
+/// committed are recovered, the rows SET DATA TYPE copied among them. One
+/// whose transaction was open at the crash leaves the table as it was.
 #[test]
 fn the_forms_are_recovered_after_a_crash() {
     for engine in ENGINES {

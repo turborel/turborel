@@ -1,11 +1,11 @@
 //! \[DESIGN\] An increment through a delta table reserved by a point change
-//! (RULES.md D942): a compiled procedure's SELECT ... INTO of a FINAL
-//! TABLE of an UPDATE by a whole unique key that only adds to its columns
-//! reserves its increments where it reads its row, and writes nothing
-//! before its transaction commits. Each test runs it so, and by the
-//! general path it ran by before, EXECUTOR.POINT_OPERATIONS ON and OFF:
-//! what each session is shown, which statements wait, which fail, and
-//! what the tables hold are the same of both.
+//! (RULES.md D942). A compiled procedure's SELECT ... INTO of a FINAL TABLE
+//! of an UPDATE by a whole unique key that only adds to its columns
+//! reserves its increments where it reads its row. It writes nothing before
+//! its transaction commits. Each test runs it so and by the general path,
+//! EXECUTOR.POINT_OPERATIONS ON and OFF. What each session is shown, which
+//! statements wait, which fail, and what the tables hold are the same of
+//! both.
 
 use std::thread;
 
@@ -20,8 +20,8 @@ use crate::common::{exec, rows};
 const BOTH: [&str; 2] = ["ON", "OFF"];
 
 /// The procedures of these cases. PAY adds to X and Y and shows N and
-/// NAME, as Payment's year to date shows the district's address; SHOWN
-/// adds to X and shows it. Each notes what it was shown in SEEN.
+/// NAME, a payment that shows columns it does not change. SHOWN adds to X
+/// and shows it. Each notes what it was shown in SEEN.
 const PROCEDURES: [&str; 2] = [
     "CREATE PROCEDURE PAY (IN KK INTEGER, IN AMT DECIMAL(6,2), OUT NN INTEGER, OUT NAMED VARCHAR(8)) MODIFIES SQL DATA BEGIN
        SELECT N, NAME INTO NN, NAMED FROM FINAL TABLE (UPDATE T SET X = X + AMT, Y = Y - 1 WHERE ID = KK);
@@ -30,10 +30,10 @@ const PROCEDURES: [&str; 2] = [
        SELECT X INTO XX FROM FINAL TABLE (UPDATE T SET X = X + AMT WHERE ID = KK); INSERT INTO SEEN VALUES ('SHOWN', XX); END",
 ];
 
-/// A database whose statements wait for locks, escrow as `escrow` says
-/// and point operations as `point` says, with table T of schema A, its
-/// key ID: X DECIMAL(6,2), Y INTEGER, N INTEGER and NAME, rows 1 to 4 of
-/// X 100, Y 0 and N 0; table SEEN; and `PROCEDURES`.
+/// A database whose statements wait for locks, escrow as `escrow` says and
+/// point operations as `point` says. It has table T of schema A, its key ID,
+/// of X DECIMAL(6,2), Y INTEGER, N INTEGER and NAME, with rows 1 to 4 of X
+/// 100, Y 0 and N 0. It has table SEEN and `PROCEDURES`.
 fn database(escrow: &str, point: &str) -> Database {
     let db = Database::new();
     db.set_setting("LOCKS.WAIT", &Value::Char("ON".into())).unwrap();
@@ -96,13 +96,13 @@ fn holds((escrow, point, level): (&str, &str, &str), held: &str, sql: &str) -> b
     refused.is_some()
 }
 
-/// Verifies: [DESIGN] RULES.md D942, D849: an increment by a whole key
-/// through a FINAL TABLE that shows other columns holds no row, reserved
-/// by the point change as by the general path: another session's
-/// increment of the row goes on. One that shows the column it adds to,
-/// one at SERIALIZABLE, or one with escrow off writes its row and holds
-/// it. MC/DC of the reservation: the column shown or not, the level, the
-/// setting.
+/// Verifies: [DESIGN] RULES.md D942, D849. An increment by a whole key
+/// through a FINAL TABLE that shows other columns holds no row. It is
+/// reserved by the point change as by the general path, so another
+/// session's increment of the row goes on. One that shows the column it
+/// adds to, one at SERIALIZABLE, or one with escrow off writes its row and
+/// holds it. MC/DC of the reservation covers the column shown or not, the
+/// level and the setting.
 #[test]
 fn an_increment_by_a_key_holds_no_row_unless_it_is_written() {
     let pay = "CALL PAY(1, 5, ?, ?)";
@@ -115,10 +115,10 @@ fn an_increment_by_a_key_holds_no_row_unless_it_is_written() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D942, D849: the reservation a point change
-/// takes guards the columns its select list shows, the columns it adds
-/// to and its key: another transaction's change of one waits, as for a
-/// held row; a change of another row goes on.
+/// Verifies: [DESIGN] RULES.md D942, D849. The reservation a point change
+/// takes guards the columns its select list shows, the columns it adds to
+/// and its key. Another transaction's change of one waits, as for a held
+/// row. A change of another row goes on.
 #[test]
 fn a_reservation_by_a_key_guards_what_it_shows() {
     let pay = "CALL PAY(2, 5, ?, ?)";
@@ -172,11 +172,11 @@ fn scripted(point: &str) -> Vec<String> {
     gave
 }
 
-/// Verifies: [DESIGN] RULES.md D942, D452: a payment reserved by the
-/// point change is shown the row as it read it, reads its own sums back,
-/// is taken back by a rollback or a rollback to a savepoint, finds no
-/// data of a key not there, and raises at its own statement once its sum
-/// would leave the column's type: all as the general path gives them.
+/// Verifies: [DESIGN] RULES.md D942, D452. A payment reserved by the point
+/// change is shown the row as it read it, and reads its own sums back. It
+/// is taken back by a rollback or a rollback to a savepoint. It finds no
+/// data of a key not there. It raises at its own statement once its sum
+/// would leave the column's type. All are as the general path gives them.
 #[test]
 fn a_payment_by_a_key_gives_what_the_general_path_gives() {
     let (point, general) = (scripted("ON"), scripted("OFF"));
@@ -190,7 +190,7 @@ fn a_payment_by_a_key_gives_what_the_general_path_gives() {
 }
 
 /// Verifies: [DESIGN] RULES.md D942; [ISO/IEC 9075-2:2023 §7.6 GR5,
-/// ISO/IEC 9075:1992 §4.28]: at READ COMMITTED two sessions paying into
+/// ISO/IEC 9075:1992 §4.28]. At READ COMMITTED two sessions paying into
 /// one row at once both commit, neither waiting, each shown the row's
 /// other columns as committed, and both sums are applied. At SERIALIZABLE
 /// each writes the row, so the second waits for the first and then fails,
@@ -230,13 +230,14 @@ fn paying(s: &Session, t: usize) {
     for n in 0..20_usize {
         let id = ((n >> 1_u32) + t) % 2 + 1;
         let sql = format!("CALL PAY({id}, 1.25, ?, ?)");
-        while called(s, &sql).and_then(|_| s.commit().map_err(|e| e.code)).is_err() {
+        while let Err(code) = called(s, &sql).and_then(|_| s.commit().map_err(|e| e.code)) {
+            assert_eq!(code, Code::Conflict, "{sql}");
             s.rollback().unwrap();
         }
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D942; [ISO/IEC 9075:1992 §4.28]: sixteen
+/// Verifies: [DESIGN] RULES.md D942; [ISO/IEC 9075:1992 §4.28]. Sixteen
 /// sessions paying into two rows at once, each committing every payment,
 /// lose none, by the point change as by the general path.
 #[test]

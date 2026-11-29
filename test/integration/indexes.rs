@@ -1,5 +1,5 @@
 //! \[EXTENSION\] Indexes created on tables that transactions go on reading
-//! and writing (`Database::create_index`, RULES.md D27): the index has one
+//! and writing (`Database::create_index`, RULES.md D27). The index has one
 //! entry for every version a reader may read or garbage collection will
 //! take back, however the build and the writers interleave.
 
@@ -9,19 +9,12 @@ use turborel::db::Database;
 use turborel::error::Code;
 use turborel::params::Params;
 
-use crate::common::{big, count, exec, rows, setup};
-
-/// Has the maintenance pass collect T of `db` with no transaction open, so
-/// every version no one reads is collected, with its index entries
-/// (RULES.md D920).
-fn settle(db: &Database) {
-    db.maintain().unwrap();
-}
+use crate::common::{big, count, exec, rows, settle, setup};
 
 /// Verifies: [EXTENSION] a transaction that wrote the table before its
 /// index was created is refused (SQLCODE -911) at its next statement and at
 /// its commit, which rolls it back, as the index has no entries for its
-/// rows; one that began after maintains the index; readers and writers of
+/// rows. One that began after maintains the index. Readers and writers of
 /// other tables go on.
 #[test]
 fn earlier_writers_run_again() {
@@ -46,30 +39,35 @@ fn earlier_writers_run_again() {
 }
 
 /// Verifies: [EXTENSION] the build counts the versions that garbage
-/// collection will take back but no reader can read any more: an old
-/// version left behind when the reader that kept it ended on another table.
-/// Regression test: the build counted only versions a reader could read,
-/// so collecting the old version took back the entry of the row's newer
-/// version, and the index lost the row.
+/// collection will take back but no reader can read any more. Such is an
+/// old version left behind when the reader that kept it ended on another
+/// table.
+///
+/// Regression test (R-TEST-7). The build counted only versions a reader
+/// could read. So collecting the old version took back the entry of the
+/// row's newer version, and the index lost the row.
 #[test]
 fn lingering_old_versions_are_counted() {
     let db = setup();
     let (s, reader) = (db.session("APP"), db.session("APP"));
     rows(&reader, "SELECT CODE FROM U").unwrap();
     s.run("UPDATE T SET NAME = 'NEW' WHERE ID = 1").unwrap();
-    s.commit().unwrap(); // the reader may read row 1's old version
-    reader.commit().unwrap(); // which no one reads now, but U's end did not collect it
+    // The reader may read row 1's old version. Once it ends no one reads
+    // that version, but its end on U does not collect it.
+    s.commit().unwrap();
+    reader.commit().unwrap();
     db.create_index("T_F", "APP.T", &["F"], "hash").unwrap();
     s.run("UPDATE T SET NAME = 'NEWER' WHERE ID = 2").unwrap();
-    s.commit().unwrap(); // collects row 1's old version
+    // This commit collects row 1's old version.
+    s.commit().unwrap();
     settle(&db);
     assert_eq!(db.index_entries("T_F").unwrap(), 2, "rows 1 and 2 each have their entry");
 }
 
 /// Verifies: [EXTENSION] an index built while threads update and insert
 /// rows of its table, running again what is refused, finds every row by
-/// its value, and once old versions are collected has exactly one entry
-/// per row: none missing, none counted twice by the build and a writer.
+/// its value. Once old versions are collected it has exactly one entry per
+/// row, none missing and none counted twice by the build and a writer.
 #[test]
 fn an_index_is_built_while_its_table_is_written() {
     let db = big();
@@ -84,8 +82,9 @@ fn an_index_is_built_while_its_table_is_written() {
                     } else {
                         format!("UPDATE T SET F = {} WHERE ID = {}", (n + t) % 9, 1 + (n * 7 + t) % 60)
                     };
-                    while s.run(&sql).and_then(|_| s.commit()).is_err() {
-                        let _ = s.rollback();
+                    while let Err(e) = s.run(&sql).and_then(|_| s.commit()) {
+                        assert_eq!(e.code, Code::Conflict, "{sql}");
+                        s.rollback().unwrap();
                     }
                 }
             })
@@ -112,12 +111,12 @@ fn an_index_is_built_while_its_table_is_written() {
     assert_eq!(db.index_entries("T_F").unwrap(), count(&s, "SELECT ID FROM T"), "one entry per row");
 }
 
-/// Verifies: [EXTENSION] RULES.md D34, `Database::drop_index`: a dropped
-/// index is no longer read, and the answers are the same; a reader that
-/// planned with it before goes on; its name may be used again. Refused: an
-/// index that does not exist, one enforcing a UNIQUE constraint
-/// [X3.135-1986 §6.4 GR2], and, under no-wait locking, one whose table a
-/// transaction is writing (SQLCODE -911), until it ends.
+/// Verifies: [EXTENSION] RULES.md D34, `Database::drop_index`. A dropped
+/// index is no longer read, and the answers are the same. A reader that
+/// planned with it before goes on. Its name may be used again. A drop is
+/// refused of an index that does not exist, of one enforcing a UNIQUE
+/// constraint [X3.135-1986 §6.4 GR2], and, under no-wait locking, of one
+/// whose table a transaction is writing (SQLCODE -911) until it ends.
 #[test]
 fn indexes_are_dropped() {
     let db = big();
@@ -143,9 +142,10 @@ fn indexes_are_dropped() {
 
 /// Verifies: [DESIGN] access path selection; [EXTENSION] indexes; [ISO/IEC
 /// 9075:1992 §8.3 SR6] a lower and an upper bound of a B-link index's
-/// column are one probe, of both, so the keys past the upper are not read:
-/// BETWEEN, two comparisons, inclusive or not, after an equality of the
-/// index's first column too; the rows those of a scan.
+/// column are one probe of both, so the keys past the upper are not read.
+/// The bounds are a BETWEEN or two comparisons, inclusive or not, and also
+/// after an equality of the index's first column. The rows are those of a
+/// scan.
 #[test]
 fn a_range_is_one_probe_of_both_bounds() {
     let db = Database::new();

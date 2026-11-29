@@ -2,10 +2,12 @@
 
 use super::*;
 
-/// Verifies: [DESIGN] D35, D85: a window matching over 1000 candidates
+/// Verifies: [DESIGN] D35, D85. A window matching over 1000 candidates
 /// can still use its spatial index. Its complete result agrees with both
 /// integer-coordinate inclusion and a scan after dropping the index.
-/// The old exact-count cutoff fell back to a whole-table estimate here.
+///
+/// Regression test (R-TEST-7). An exact-count cutoff fell back to a
+/// whole-table estimate here.
 #[test]
 fn broad_spatial_statistics_keep_selective_windows_indexed() {
     let db = registered();

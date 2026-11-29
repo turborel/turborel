@@ -1,12 +1,13 @@
-//! Graphs made from query results [GS §11.3]: LINE_GRAPH in a
-//! GRAPH_TABLE, and CREATE PROPERTY GRAPH ... AS of queries' rows.
+//! Graphs made from query results [GS §11.3]. The tests cover LINE_GRAPH
+//! in a GRAPH_TABLE, and CREATE PROPERTY GRAPH ... AS of queries' rows.
 
 use super::{bank, refused, rows};
 
 /// Verifies: [EXTENSION] [GS §11.3] LINE_GRAPH ( g , L ) has a vertex of
 /// each edge of label L, its properties L's, and an edge FOLLOWS from each
-/// to each that leaves where it ends; a condition between consecutive
-/// edges is one between adjacent vertices, the PREV formulation's (T21).
+/// to each that leaves where it ends. A condition between consecutive
+/// edges is one between adjacent vertices, as in the PREV formulation
+/// (T21). A label of no edge table is refused (GRF-0012).
 #[test]
 fn line_graph_11_3() {
     let (_db, s) = bank();
@@ -34,9 +35,10 @@ const LARGE: &str = "CREATE PROPERTY GRAPH LARGE AS \
        SOURCE KEY (SRC) REFERENCES HOLDER (ID) DESTINATION KEY (DST) REFERENCES HOLDER (ID) LABEL BIG PROPERTIES (AMOUNT)";
 
 /// Verifies: [EXTENSION] [GS §11.3] CREATE PROPERTY GRAPH ... AS of
-/// queries' rows: its element tables read as it is queried, of TRUSTED
-/// MODE, its definition and information schema rows of its queries, its
-/// tables' dependents, and dropped as any graph is.
+/// queries' rows. Its element tables are read as it is queried. It is of
+/// TRUSTED MODE, and ENFORCED MODE is refused. Its Information Schema rows
+/// hold its queries. It is a dependent of its tables, and it is dropped as
+/// any graph is.
 #[test]
 fn graphs_of_query_results_11_3() {
     let (_db, s) = bank();

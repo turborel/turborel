@@ -1,15 +1,15 @@
-//! What statements do to node and edge tables (§4.2): CONNECTION
-//! constraints checked on INSERT and UPDATE, a node's deletion with its
-//! edges (R12.1), the identities no statement writes, and the ALTER,
-//! TRUNCATE and DROP of node and edge tables.
+//! What statements do to node and edge tables (§4.2). The tests cover
+//! CONNECTION constraints checked on INSERT and UPDATE, a node's deletion
+//! with its edges (R12.1), the identities no statement writes, and the
+//! ALTER, TRUNCATE and DROP of node and edge tables.
 
 use super::{node, refused, rows, social};
 
-/// Verifies: [EXTENSION] §4.2 R12.2: an edge of LIVES_IN joins a person
-/// to a city alone, else GRF-0053; an endpoint that is no node's
-/// identity, or of a node no row has, is refused; an UPDATE of an
-/// endpoint is checked as an INSERT is; an edge table of no CONNECTION
-/// constraint joins any nodes of its schema.
+/// Verifies: [EXTENSION] §4.2 R12.2. An edge of LIVES_IN joins a person
+/// to a city alone, else GRF-0053. An endpoint that is no node's identity,
+/// or names a node no row has, is refused. An UPDATE of an endpoint is
+/// checked as an INSERT is. An edge table of no CONNECTION constraint
+/// joins any nodes of its schema.
 #[test]
 fn connections_are_enforced_4_2() {
     let db = social();
@@ -36,10 +36,10 @@ fn connections_are_enforced_4_2() {
     a.commit().unwrap();
 }
 
-/// Verifies: [EXTENSION] §4.2 R12.1: a node of edges in KNOWS, of no
-/// CONNECTION constraint, or one of NO ACTION, is not deleted, GRF-0052; one
-/// of edges in LIVES_IN alone is deleted with them, as is a city; a
-/// node of no edges is deleted.
+/// Verifies: [EXTENSION] §4.2 R12.1. A node of edges in KNOWS is not
+/// deleted (GRF-0052), with no CONNECTION constraint or with one of NO
+/// ACTION. A node of edges in LIVES_IN alone is deleted with them, and so
+/// is a city. A node of no edges is deleted.
 #[test]
 fn a_node_deleted_takes_or_keeps_its_edges_r12_1() {
     let db = social();
@@ -73,10 +73,10 @@ fn a_node_deleted_takes_or_keeps_its_edges_r12_1() {
     a.commit().unwrap();
 }
 
-/// Verifies: [EXTENSION] §4.2: no statement gives a node or edge its
-/// identity, by INSERT or UPDATE, though DEFAULT is given, and MERGE's
-/// INSERT draws one as INSERT does; an edge's
-/// endpoints are given by name alone; LIKE copies no pseudo-column.
+/// Verifies: [EXTENSION] §4.2. No statement gives a node or edge its
+/// identity by INSERT or UPDATE, though INSERT may give DEFAULT. MERGE's
+/// INSERT draws one as INSERT does. An edge's endpoints are given by name
+/// alone. LIKE copies no pseudo-column.
 #[test]
 fn identities_are_the_tables_own_4_2() {
     let db = social();
@@ -97,11 +97,11 @@ fn identities_are_the_tables_own_4_2() {
     a.commit().unwrap();
 }
 
-/// Verifies: [EXTENSION] §4.2: AS NODE and AS EDGE make no temporary,
-/// typed or system-versioned table; CONNECTION names node tables of the
-/// table's schema, GRF-0004, and is of an edge table alone; a table
-/// named SYS_GRAPH is not made beside node tables, nor is a graph so
-/// named made, altered or dropped.
+/// Verifies: [EXTENSION] §4.2. AS NODE and AS EDGE make no temporary,
+/// typed or system-versioned table. CONNECTION names node tables of the
+/// table's schema, else GRF-0004, and is of an edge table alone. A table
+/// named SYS_GRAPH is not made beside node tables, nor is a graph so named
+/// made, altered or dropped. A node table may have no columns of its own.
 #[test]
 fn node_and_edge_tables_are_defined_by_their_rules_4_2() {
     let db = social();
@@ -123,14 +123,14 @@ fn node_and_edge_tables_are_defined_by_their_rules_4_2() {
     a.commit().unwrap();
 }
 
-/// Verifies: [EXTENSION] §4.2: ALTER TABLE adds and drops a node table's
-/// own columns, its rows keeping their identities, and adds a CONNECTION
-/// constraint its edges satisfy, else not, whose cascade then deletes a
-/// node's edges, a self-loop once; no pseudo-column is dropped or
-/// altered, nor versioning added; TRUNCATE of a node table of a schema
-/// with an edge table is refused, GRF-0052, of an edge table done; DROP
-/// TABLE drops a node table's edges' CONNECTION constraint only with
-/// CASCADE.
+/// Verifies: [EXTENSION] §4.2. ALTER TABLE adds and drops a node table's
+/// own columns, its rows keeping their identities. It adds a CONNECTION
+/// constraint only if its edges satisfy it, and its cascade then deletes a
+/// node's edges, a self-loop once. No pseudo-column is dropped or altered,
+/// and no versioning is added. TRUNCATE of a node table of a schema with
+/// an edge table is refused (GRF-0052), and TRUNCATE of an edge table is
+/// done. DROP TABLE drops a node table's edges' CONNECTION constraint only
+/// with CASCADE.
 #[test]
 fn node_and_edge_tables_are_altered_and_dropped_4_2() {
     let db = social();

@@ -1,6 +1,6 @@
-//! The storage foundation's file I/O (RULES.md D30): the `FileSystem` and
-//! `DiskFile` contracts, checked by the same tests for `OsFileSystem`, on
-//! the real file system, and for `MemoryFileSystem`.
+//! The storage foundation's file I/O (RULES.md D30). The `FileSystem` and
+//! `DiskFile` contracts are checked by the same tests for `OsFileSystem`,
+//! on the real file system, and for `MemoryFileSystem`.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -28,7 +28,7 @@ fn code<T>(r: turborel::error::Result<T>) -> Option<Code> {
     r.err().map(|e| e.code)
 }
 
-/// Verifies: [DESIGN] RULES.md D30, `DiskFile`: bytes written at any offset
+/// Verifies: [DESIGN] RULES.md D30, `DiskFile`. Bytes written at any offset
 /// read back at that offset; writing past the end extends the file, and the
 /// bytes never written read as zero; `read_at` stops at the end of the file
 /// and says how much it read; what was written survives closing and
@@ -59,7 +59,7 @@ fn files_are_read_and_written_at_offsets() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D30, `FileSystem::open`: `CreateNew` refuses
+/// Verifies: [DESIGN] RULES.md D30, `FileSystem::open`. `CreateNew` refuses
 /// an existing file, `ReadWrite` and `ReadOnly` a missing one, and a file
 /// opened read-only refuses writes, each with SQLCODE -915; `exists` and
 /// `remove` agree, and removing a missing file fails.
@@ -82,7 +82,7 @@ fn open_modes_are_honoured() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D30, `FileSystem::lock`: a lock makes its
+/// Verifies: [DESIGN] RULES.md D30, `FileSystem::lock`. A lock makes its
 /// file if it is not there, and no other may take it, in this process
 /// either, until it is dropped; then one may. The same for the operating
 /// system's file system and the one in memory.
@@ -102,11 +102,11 @@ fn locks_are_held_until_dropped() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D30, `FileSystem::lock`: the operating
+/// Verifies: [DESIGN] RULES.md D30, `FileSystem::lock`. The operating
 /// system's lock, dropped, is given up at once, though processes this one
-/// starts meanwhile share its file until they run their programs: taken
-/// again straight after, every time.
-/// Regression test (R-TEST-7): the lock went only as its file was closed
+/// starts meanwhile share its file until they run their programs. It is
+/// taken again straight after, every time.
+/// Regression test (R-TEST-7). The lock went only as its file was closed
 /// everywhere, so a database closed and opened again at once, while its
 /// process started another, was refused as locked (SQLCODE -915).
 #[cfg(unix)]
@@ -132,7 +132,7 @@ fn a_lock_dropped_is_free_while_processes_start() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D30, `DiskFile`: `set_size` truncates and
+/// Verifies: [DESIGN] RULES.md D30, `DiskFile`. `set_size` truncates and
 /// extends with zeros; `read_exact_at` past the end fails with SQLCODE -915
 /// and says where the file ends; an offset whose range passes 2^64 bytes
 /// is refused before anything is read or written, never a panic.
@@ -156,7 +156,7 @@ fn sizes_ends_and_offset_limits() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D30: every `Durability` level syncs a file;
+/// Verifies: [DESIGN] RULES.md D30. Every `Durability` level syncs a file;
 /// `create_dir_all` makes nested directories, `read_dir` lists entries
 /// sorted, and `sync_dir` syncs a directory and fails for a missing one.
 #[test]
@@ -187,7 +187,7 @@ const WRITERS: usize = 8;
 const REGION: usize = 4096;
 const ROUNDS: u8 = 20;
 
-/// Verifies: [DESIGN] RULES.md D30, `DiskFile`: reads and writes name their
+/// Verifies: [DESIGN] RULES.md D30, `DiskFile`. Reads and writes name their
 /// offset, so threads writing disjoint ranges of one file at once never
 /// disturb each other (no shared cursor).
 #[test]
@@ -218,7 +218,7 @@ fn threads_write_disjoint_ranges_at_once() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D30: a measured file system counts, for the
+/// Verifies: [DESIGN] RULES.md D30. A measured file system counts, for the
 /// heuristics above it, the reads and writes of its files and their bytes,
 /// the syncs that reach the device (not `Durability::None`), and the
 /// operations that failed; `since` gives the activity between two snapshots.

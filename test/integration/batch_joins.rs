@@ -1,7 +1,8 @@
 //! \[DESIGN\] Joins read a batch at a time (RULES.md D31,
-//! `exec/batch/joined.rs`): an aggregation or a projection over inner hash
-//! joins, products and LEFT, RIGHT and FULL outer joins of scans, filtered
-//! or not, gives what it gives row by row, in the order asked of it.
+//! `src/exec/batch/joined.rs`). An aggregation or a projection over inner
+//! hash joins, products and LEFT, RIGHT and FULL outer joins of scans,
+//! filtered or not, gives what it gives row by row, in the order asked of
+//! it.
 
 use turborel::db::{Database, Session};
 use turborel::error::Code;
@@ -9,11 +10,11 @@ use turborel::threads::JobPolicy;
 
 use crate::common::{both_ways, exec, rows};
 
-/// The rows of F, of the column store, and R, of the row store, alike: K,
-/// a key; G, one of 7, null for every 13th; B; S, a CHAR of 'a' or 'b'.
-/// D, of the row store, two names for G = 1 and none for G = 6; DC, of the
-/// column store, alike; E, a tag of some of the names; P, of CHAR keys
-/// longer.
+/// The tables of schema A. F, of the column store, and R, of the row
+/// store, are alike, of K a key, G one of 7, null for every 13th, B, and S
+/// a CHAR of 'a' or 'b'. D, of the row store, has two names for G = 1,
+/// none for G = 6 and one for a null G, and DC, of the column store, is
+/// alike. E gives a tag of some of the names. P is of longer CHAR keys.
 fn tables(db: &Database) -> Session {
     db.set_job_policy(JobPolicy::Manual).unwrap();
     db.schema(
@@ -49,7 +50,7 @@ fn tables(db: &Database) -> Session {
     a
 }
 
-/// Queries of a join: `{t}` the table, F or R.
+/// Queries of a join, `{t}` the table, F or R.
 const JOINED: [&str; 12] = [
     "SELECT COUNT(*), SUM({t}.B), MAX(D.NAME) FROM D, {t} WHERE D.G = {t}.G",
     "SELECT COUNT(*), SUM({t}.B), MIN(D.NAME) FROM {t}, D WHERE {t}.K < 300",
@@ -65,7 +66,7 @@ const JOINED: [&str; 12] = [
     "SELECT {t}.K, {t}.B, D.NAME FROM {t}, D WHERE {t}.K < 25",
 ];
 
-/// Queries of an outer join: `{t}` the table, F or R.
+/// Queries of an outer join, `{t}` the table, F or R.
 const OUTER: [&str; 20] = [
     "SELECT COUNT(*), COUNT(D.NAME), SUM({t}.B) FROM {t} LEFT JOIN D ON {t}.G = D.G AND {t}.B > D.G * 100",
     "SELECT D.NAME, COUNT(*), SUM({t}.B) FROM {t} LEFT JOIN D ON {t}.G = D.G AND {t}.B > D.G GROUP BY D.NAME",
@@ -89,13 +90,14 @@ const OUTER: [&str; 20] = [
     "SELECT {t}.K, D.NAME FROM {t} LEFT JOIN D ON {t}.G = D.G AND {t}.B / ({t}.G + 1) > 100 WHERE {t}.K < 50",
 ];
 
-/// Verifies: [DESIGN] RULES.md D31 [X3.135-1986 §5.20 GR2b, §5.11 GR2]:
-/// an aggregation or a projection over inner hash joins and products read
+/// Verifies: [DESIGN] RULES.md D31 [X3.135-1986 §5.20 GR2b, §5.11 GR2].
+/// An aggregation or a projection over inner hash joins and products read
 /// by batches gives what one read row by row gives (EXECUTOR.BATCHES
-/// OFF), of a table of either store: a null key joining nothing, a key of
-/// two rows joining each, CHAR keys equal as their padding makes them, a
-/// filter over the join, one told a scan, three tables, grouped or not, a
-/// set function of an expression, the large table the right operand.
+/// OFF), of a table of either store. The cases are a null key joining
+/// nothing, a key of two rows joining each, CHAR keys equal as their
+/// padding makes them, a filter over the join, one told a scan, three
+/// tables, grouped or not, a set function of an expression, and the large
+/// table the right operand.
 #[test]
 fn joins_by_batch_answer_as_row_by_row() {
     let db = Database::new();
@@ -111,17 +113,17 @@ fn joins_by_batch_answer_as_row_by_row() {
 }
 
 /// Verifies: [DESIGN] RULES.md D31 [ISO/IEC 9075:1992 §7.5 GR1c, GR4,
-/// GR5]: an aggregation or a projection over an outer join read by
+/// GR5]. An aggregation or a projection over an outer join read by
 /// batches gives what one read row by row gives, of a table of either
-/// store: a left row no right row matches, its key null or not, with
-/// nulls; one matched by two, twice; the join filtered; a condition
-/// beyond its keys, of both operands or of one, that can raise an error
-/// or not, an operand's own condition judged as the other has a row; a
-/// join on no keys, every pair judged; a small left operand of a large
-/// right; RIGHT and FULL joins, a right row no left row matches after
-/// nulls, its key null or not. An error of a row of an operand is raised
-/// both ways; EXISTS of a join that raises past its first row stops at it
-/// both ways (RULES.md D15).
+/// store. A left row no right row matches, its key null or not, comes
+/// with nulls, and one matched by two comes twice. The join is filtered,
+/// and has conditions beyond its keys, of both operands or of one, that
+/// can raise an error or not. An operand's own condition is judged as the
+/// other has a row. A join on no keys judges every pair. A small left
+/// operand of a large right, and RIGHT and FULL joins, are tested, a right
+/// row no left row matches given after nulls, its key null or not. An
+/// error of a row of an operand is raised both ways. EXISTS of a join that
+/// raises past its first row stops at it both ways (RULES.md D15).
 #[test]
 fn outer_joins_by_batch_answer_as_row_by_row() {
     let db = Database::new();
@@ -133,7 +135,8 @@ fn outer_joins_by_batch_answer_as_row_by_row() {
             assert_eq!(batched, row, "{sql}");
         }
     }
-    // Of 6000 rows, 1/7 have G = 1, joined twice; G = 6 and null, alone.
+    // Of 6000 rows, 1/7 have G = 1 and are joined twice, and those of G 6
+    // or null are alone. The query gives its two counts in one row.
     let counted = rows(&a, "SELECT COUNT(*), COUNT(D.NAME) FROM F LEFT JOIN D ON F.G = D.G");
     assert_eq!(counted.map(|r| r.len()), Ok(1));
     for raising in [
@@ -160,7 +163,7 @@ fn outer_joins_by_batch_answer_as_row_by_row() {
     assert_eq!((batched, row), (vec!["8".to_owned()], vec!["8".to_owned()]));
 }
 
-/// Verifies: [DESIGN] RULES.md D31, D38: a join whose right operand
+/// Verifies: [DESIGN] RULES.md D31, D38. A join whose right operand
 /// outgrows the work area, partitioned, gives its rows to an aggregation
 /// read by batches as row by row, a LEFT outer join's too; one that
 /// raises an error raises it.
@@ -191,13 +194,14 @@ fn a_partitioned_join_by_batch_answers_as_row_by_row() {
     assert_eq!(rows(&a, raising).err(), Some(Code::Data), "division by zero");
 }
 
-/// Verifies: [DESIGN] RULES.md D31, D38 [X3.135-1986 §8.3 GR3b]: a join of
+/// Verifies: [DESIGN] RULES.md D31, D38 [X3.135-1986 §8.3 GR3b]. A join of
 /// streams whose left operand is read in its groups' order, the planner
 /// asking it for an ORDER BY, gives its rows in that order by batches as
-/// row by row, its right operand past the work area or not: an inner hash
-/// join partitioned, its joined rows merged into the left's order; a
-/// product whose right operand is in a run, read again for each left row;
-/// an outer join.
+/// row by row, its right operand past the work area or not. The joins are
+/// an inner hash join partitioned, its joined rows merged into the left's
+/// order, a product whose right operand is in a run, read again for each
+/// left row, and an outer join. Each plan reads in order and sorts
+/// nothing.
 #[test]
 fn joins_by_batch_keep_their_left_operands_order() {
     let db = Database::new();
@@ -225,12 +229,12 @@ fn joins_by_batch_keep_their_left_operands_order() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D31, D44: a product read by batches whose
+/// Verifies: [DESIGN] RULES.md D31, D44. A product read by batches whose
 /// operands are held in memory, reading no table as it pairs them, looks
-/// for a cancel as it makes each batch: past its STATEMENT.TIMEOUT_MS it is
-/// cancelled (SQLCODE -920). Regression test (R-TEST-7): a product of
-/// held operands made its batches without looking, so a count of a
-/// billion pairs ran on to its end.
+/// for a cancel as it makes each batch. Past its STATEMENT.TIMEOUT_MS it is
+/// cancelled (SQLCODE -920). Regression test (R-TEST-7). Without the fix a
+/// product of held operands made its batches without looking, so a count
+/// of a billion pairs ran on to its end.
 #[test]
 fn a_product_by_batches_is_cancelled_as_it_pairs() {
     let db = Database::new();
@@ -245,7 +249,7 @@ fn a_product_by_batches_is_cancelled_as_it_pairs() {
     assert_eq!(rows(&a, "SELECT COUNT(*) FROM T A, T B, T C").err(), Some(Code::Cancelled));
 }
 
-/// Verifies: [DESIGN] RULES.md D31 [X3.135-1986 §5.20 GR2b]: a product
+/// Verifies: [DESIGN] RULES.md D31 [X3.135-1986 §5.20 GR2b]. A product
 /// read by batches whose right operand's batches outgrow the work area
 /// though the rows it keeps fit, so it holds those rows, pairs each left
 /// row with each of them, as row by row; a left batch keeping no row adds

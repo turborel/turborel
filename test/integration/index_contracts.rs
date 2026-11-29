@@ -1,13 +1,13 @@
 //! Contract tests for `IndexMethod` and `Index` (RULES.md R-SAFE-3), for
-//! every built-in index method; a plug-in's can be checked the same way.
+//! every built-in index method. A plug-in's can be checked the same way.
 
 use std::sync::Arc;
 
-use turborel::disk::buffer::{BufferPool, Clock};
+use turborel::disk::buffer::{BufferPool, Clock, FileId};
 use turborel::disk::encoding::Pipeline;
 use turborel::disk::io::OsFileSystem;
 use turborel::disk::pager::Pager;
-use turborel::error::Result;
+use turborel::error::{Code, Result};
 use turborel::fulltext::matches::TextMatches;
 use turborel::functions::ScalarRef;
 use turborel::index::{
@@ -18,18 +18,21 @@ use turborel::value::{CompOp, DataType, Spelled, Value, compare};
 
 use crate::common::{Scratch, crc32c, number};
 
-/// The keys and ids the index contract uses: a duplicate key, and gaps.
+/// The keys and ids the index contract uses, with a duplicate key and
+/// gaps.
 const ENTRIES: [(i128, RowId); 5] = [(1, 10), (2, 11), (2, 12), (3, 13), (5, 14)];
 /// Probe values below, on, between and above the keys.
 const PROBES: [i128; 5] = [0, 2, 4, 5, 6];
+/// The comparisons each method is probed with where it supports them.
 const OPERATORS: [CompOp; 6] = [CompOp::Eq, CompOp::Ne, CompOp::Lt, CompOp::Gt, CompOp::Le, CompOp::Ge];
 
+/// The key of one column of `n`.
 fn key(n: i128) -> Key {
     Key(vec![number(n)])
 }
 
-/// Every entry `probe` selects in `index`, in ascending key order if its
-/// method is ordered: its search read whole.
+/// Every entry `probe` selects in `index`, its search read whole. The
+/// entries are in ascending key order if the method is ordered.
 fn searched(index: &Arc<dyn Index>, probe: &Probe) -> Result<Vec<(Key, RowId)>> {
     Arc::clone(index).search(probe, KeyOrder::Ascending).collect()
 }
@@ -87,24 +90,25 @@ fn index_contract(method: &dyn IndexMethod, types: &[DataType], key: fn(i128) ->
         r
     };
     assert_eq!(rows(2), [11, 12], "{}", method.name());
-    // Entries are counted: a pair inserted twice stays until removed twice,
+    // Entries are counted. A pair inserted twice stays until removed twice,
     // and is found once meanwhile.
     index.insert(key(2), 11).unwrap();
     assert_eq!((rows(2), ids(&Probe::Compare { op: CompOp::Eq, value: number(2) }).len()), (vec![11, 12], 2), "{}", method.name());
     index.remove(&key(2), 11).unwrap();
     assert_eq!(rows(2), [11, 12], "{}: one insert left", method.name());
     index.remove(&key(2), 11).unwrap();
-    index.remove(&key(2), 99).unwrap(); // absent: no change
+    // An absent pair removed changes nothing.
+    index.remove(&key(2), 99).unwrap();
     assert_eq!((rows(2), rows(5)), (vec![12], vec![14]), "{}", method.name());
     index.remove(&key(5), 14).unwrap();
     assert_eq!(rows(5), Vec::<RowId>::new(), "{}", method.name());
-    // A key it cannot encode: an error given as a row is, and no more.
+    // A key it cannot encode gives one error, as a row would, and no more.
     let wrong: Vec<Result<RowId>> = Arc::clone(&index).key_rows(&Key(vec![Value::Char("x".into())])).collect();
     assert!(matches!(wrong.as_slice(), [Err(_)]), "{}: {wrong:?}", method.name());
 }
 
 /// Checks the `Probe::Prefix` contract on `method`, with an index on two
-/// columns: every prefix it supports returns exactly the entries whose key
+/// columns. Every prefix it supports returns exactly the entries whose key
 /// answers it, in key order if the method is ordered.
 fn prefix_contract(method: &dyn IndexMethod, data_type: &DataType, value: fn(i128) -> Value) {
     let index: Arc<dyn Index> = Arc::from(method.create(&[data_type.clone(), data_type.clone()]).unwrap());
@@ -133,9 +137,10 @@ fn prefix_contract(method: &dyn IndexMethod, data_type: &DataType, value: fn(i12
 }
 
 /// Checks the `Probe::Range` contract on `method`, with an index on two
-/// columns: every range it supports, of each pair of bounds, inclusive or
-/// not, empty ones among them, after no equal column or one, returns
-/// exactly the entries whose key answers it, in key order.
+/// columns. Every range it supports returns exactly the entries whose key
+/// answers it, in key order if the method is ordered. The ranges are of
+/// each pair of bounds, inclusive or not, empty ones among them, after no
+/// equal column or one.
 fn range_contract(method: &dyn IndexMethod, data_type: &DataType, value: fn(i128) -> Value) {
     let index: Arc<dyn Index> = Arc::from(method.create(&[data_type.clone(), data_type.clone()]).unwrap());
     let keys: Vec<Key> = (0..4).flat_map(|a| (0..6).map(move |b| Key(vec![value(a), value(b)]))).collect();
@@ -166,8 +171,8 @@ fn range_contract(method: &dyn IndexMethod, data_type: &DataType, value: fn(i128
     }
 }
 
-/// The entries of `keys`, ids from 1, in an index of `method` on columns
-/// of `types`: those each of `probes` selects checked against
+/// Puts the entries of `keys`, ids from 1, in an index of `method` on
+/// columns of `types`. Checks those each of `probes` selects against
 /// `Probe::answers`, and those of each key against `rows`.
 fn answered(method: &dyn IndexMethod, (types, keys): (&[DataType], &[Key]), probes: &[Probe]) {
     let index: Arc<dyn Index> = Arc::from(method.create(types).unwrap());
@@ -187,8 +192,8 @@ fn answered(method: &dyn IndexMethod, (types, keys): (&[DataType], &[Key]), prob
 
 /// Checks the contract of keys with a null on `method`, as an index of a
 /// UNIQUE NULLS NOT DISTINCT constraint holds them, on one column and on
-/// two: no probe but `Probe::All` selects one, as no comparison with a
-/// null is true; `rows` finds a key's entries, a null equal to a null.
+/// two. No probe but `Probe::All` selects one, as no comparison with a
+/// null is true. `rows` finds a key's entries, a null equal to a null.
 fn nulls_contract(method: &dyn IndexMethod) {
     let exact = DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Numeric };
     let some = |n: Option<i128>| n.map_or(Value::Null, number);
@@ -217,22 +222,29 @@ fn nulls_contract(method: &dyn IndexMethod) {
     answered(method, (&[exact.clone(), exact], &twos), &probes);
 }
 
+/// A buffer pool of `frames` frames, and the file it reads of a new pager
+/// at `scratch`'s path "index", for a method kept in a pager file.
+fn paged(scratch: &Scratch, frames: usize) -> (Arc<BufferPool>, FileId) {
+    let pager = Pager::create(&OsFileSystem, &scratch.path("index"), crc32c(), Pipeline::none(), 4096).unwrap();
+    let pool = Arc::new(BufferPool::new(frames, Box::new(Clock::new(frames))).unwrap());
+    let file = pool.add_pager(Arc::new(pager));
+    (pool, file)
+}
+
 /// Verifies: [EXTENSION] `IndexMethod` and `Index` contracts, for the built-in
-/// btree (in memory and in a pager file) and hash methods: every supported
+/// btree (in memory and in a pager file) and hash methods. Every supported
 /// probe, of one column, a prefix of two, or a range (RULES.md D34), returns
-/// exactly the matching entries, with their keys, in the key order asked,
-/// ascending or descending, if the method is ordered; an estimate known
-/// cheaply is exact; entries are counted, a pair inserted twice staying
-/// until removed twice; a key's rows read as taken (`Index::key_rows`)
-/// are those `Index::rows` gives, each once. [ISO/IEC 9075-2:2023 §11.7]
-/// Of keys with a null, held for UNIQUE NULLS NOT DISTINCT, a comparison
-/// selects none, a `<` with no lower bound among them.
+/// exactly the matching entries, with their keys. They come in the key
+/// order asked, ascending or descending, if the method is ordered. An
+/// estimate known cheaply is exact. Entries are counted, so a pair inserted
+/// twice stays until removed twice. A key's rows read as taken
+/// (`Index::key_rows`) are those `Index::rows` gives, each once. Of keys
+/// with a null, held for UNIQUE NULLS NOT DISTINCT [ISO/IEC 9075-2:2023
+/// §11.7], a comparison selects none, a `<` with no lower bound among them.
 #[test]
 fn built_in_index_methods_keep_the_index_contract() {
     let scratch = Scratch::new("contract-btree");
-    let pager = Pager::create(&OsFileSystem, &scratch.path("index"), crc32c(), Pipeline::none(), 4096).unwrap();
-    let pool = Arc::new(BufferPool::new(16, Box::new(Clock::new(16))).unwrap());
-    let file = pool.add_pager(Arc::new(pager));
+    let (pool, file) = paged(&scratch, 16);
     for method in [&BTreeMethod::in_memory() as &dyn IndexMethod, &BTreeMethod::new(pool, file), &HashMethod::in_memory()] {
         assert!(method.supports(CompOp::Eq), "{} answers equality", method.name());
         let exact = DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Numeric };
@@ -252,9 +264,7 @@ fn built_in_index_methods_keep_the_index_contract() {
 #[test]
 fn spatial_method_keeps_the_index_contract() {
     let scratch = Scratch::new("contract-rtree");
-    let pager = Pager::create(&OsFileSystem, &scratch.path("index"), crc32c(), Pipeline::none(), 4096).unwrap();
-    let pool = Arc::new(BufferPool::new(16, Box::new(Clock::new(16))).unwrap());
-    let file = pool.add_pager(Arc::new(pager));
+    let (pool, file) = paged(&scratch, 16);
     let approximate = DataType::Approximate { precision: 53, spelled: Spelled::DoublePrecision };
     let value = |n| Value::Approx(f64::from(i32::try_from(n).unwrap()));
     let point = |n| Key(vec![Value::Approx(f64::from(i32::try_from(n).unwrap())), Value::Approx(0.0_f64)]);
@@ -266,17 +276,15 @@ fn spatial_method_keeps_the_index_contract() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D141: the adjacency
+/// Verifies: [EXTENSION] RULES.md D141. The adjacency
 /// method passes the comparison, streaming, key, counted-entry and prefix
 /// contracts of the other built-ins, of a key of a source column and a
-/// destination column, in memory and in a pager file; it answers
-/// equality alone, and is not ordered.
+/// destination column, in memory and in a pager file. It answers equality
+/// alone, and is not ordered.
 #[test]
 fn adjacency_method_keeps_the_index_contract() {
     let scratch = Scratch::new("contract-adjacency");
-    let pager = Pager::create(&OsFileSystem, &scratch.path("index"), crc32c(), Pipeline::none(), 4096).unwrap();
-    let pool = Arc::new(BufferPool::new(16, Box::new(Clock::new(16))).unwrap());
-    let file = pool.add_pager(Arc::new(pager));
+    let (pool, file) = paged(&scratch, 16);
     let exact = DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Numeric };
     let edge = |n| Key(vec![number(n), number(n)]);
     for method in [AdjacencyMethod::in_memory(), AdjacencyMethod::new(pool, file)] {
@@ -287,8 +295,8 @@ fn adjacency_method_keeps_the_index_contract() {
     }
 }
 
-/// The documents of the full-text contract, ids from 1: a duplicate, and
-/// one of two words a search of both finds.
+/// The documents of the full-text contract, ids from 1. One is a
+/// duplicate, and one holds two words a search of both finds.
 const DOCUMENTS: [&str; 4] = ["the quick fox", "a lazy dog", "the quick fox", "quick brown dogs"];
 
 /// A document as a key of one column.
@@ -305,27 +313,24 @@ fn matched(index: &Arc<dyn Index>, words: &str) -> Vec<RowId> {
     ids
 }
 
-/// Verifies: [EXTENSION] RULES.md D34, D86: the fulltext method keeps the
+/// Verifies: [EXTENSION] RULES.md D34, D86. The fulltext method keeps the
 /// index contract in memory and in a pager file. It answers no comparison
 /// and only a TEXT_MATCHES lookup of its one character string column. A
-/// new index is empty; `Probe::All` gives every entry, each with the key
-/// its projection makes of its document, one for documents alike; a
-/// lookup gives the rows holding every word; entries are counted, a pair
-/// inserted twice staying until removed twice; a key's rows read as taken
-/// are those `Index::rows` gives; a key it cannot read is an error.
+/// new index is empty. `Probe::All` gives every entry, each with the key
+/// its projection makes of its document, one for documents alike. A lookup
+/// gives the rows holding every word. Entries are counted, so a pair
+/// inserted twice stays until removed twice. A key's rows read as taken are
+/// those `Index::rows` gives. A key it cannot read is an error.
 #[test]
 fn full_text_method_keeps_the_index_contract() {
     let scratch = Scratch::new("contract-fulltext");
-    let pager = Pager::create(&OsFileSystem, &scratch.path("index"), crc32c(), Pipeline::none(), 4096).unwrap();
-    let pool = Arc::new(BufferPool::new(64, Box::new(Clock::new(64))).unwrap());
-    let file = pool.add_pager(Arc::new(pager));
+    let (pool, file) = paged(&scratch, 64);
     let text = DataType::varying(100);
     for method in [FullTextMethod::in_memory(), FullTextMethod::new(pool, file)] {
         assert!(OPERATORS.iter().all(|op| !method.supports(*op)) && !method.ordered(), "it compares nothing");
-        assert!(
-            method.create(&[DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Numeric }]).is_err()
-                && method.create(&[text.clone(), text.clone()]).is_err()
-        );
+        let numeric = DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Numeric };
+        assert_eq!(method.create(&[numeric]).err().map(|e| e.code), Some(Code::Unsupported), "a number");
+        assert_eq!(method.create(&[text.clone(), text.clone()]).err().map(|e| e.code), Some(Code::Unsupported), "two columns");
         let index: Arc<dyn Index> = Arc::from(method.create(std::slice::from_ref(&text)).unwrap());
         assert!(searched(&index, &Probe::All).unwrap().is_empty(), "a new index is empty");
         for (id, d) in (1..).zip(DOCUMENTS) {
@@ -353,7 +358,7 @@ fn full_text_method_keeps_the_index_contract() {
         index.remove(&document(DOCUMENTS[1]), 2).unwrap();
         assert_eq!((rows(DOCUMENTS[1]), matched(&index, "lazy")), (vec![2], vec![2]), "one insert left");
         index.remove(&document(DOCUMENTS[1]), 2).unwrap();
-        index.remove(&document(DOCUMENTS[1]), 99).unwrap(); // absent: no change
+        index.remove(&document(DOCUMENTS[1]), 99).unwrap();
         assert_eq!((rows(DOCUMENTS[1]), matched(&index, "lazy")), (Vec::new(), Vec::new()));
         let wrong: Vec<Result<RowId>> = Arc::clone(&index).key_rows(&key(1)).collect();
         assert!(matches!(wrong.as_slice(), [Err(_)]), "{wrong:?}");

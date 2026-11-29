@@ -1,5 +1,5 @@
-//! \[DESIGN\] The kernels (RULES.md D354): the portable ones keep the
-//! contract every implementation keeps (`support/src/kernels.rs`), and a
+//! \[DESIGN\] The kernels (RULES.md D354). The portable ones keep the
+//! contract every implementation keeps (`support/src/kernels.rs`). A
 //! database runs its batches, its vector distances and its checksums on
 //! the kernels it is given.
 
@@ -90,8 +90,8 @@ fn a_database_runs_the_kernels_registered() {
 /// Verifies: [DESIGN] RULES.md D570 the kernels registered reach the
 /// column store, its scans' filters judged and its decimals decoded by
 /// them, a table opened after they are registered; and a sort's keys are
-/// made by them unless EXECUTOR.KERNELS = 'PORTABLE', which no sort then
-/// passes by.
+/// made by them unless EXECUTOR.KERNELS = 'PORTABLE', and then no sort
+/// calls them.
 #[test]
 fn the_kernels_registered_reach_storage_and_sorts() {
     use std::sync::atomic::Ordering::Relaxed;
@@ -159,10 +159,10 @@ impl Kernels for Tally {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D570 [X3.135-1986 §5.8 GR1]: set functions
+/// Verifies: [DESIGN] RULES.md D570 [X3.135-1986 §5.8 GR1]. Set functions
 /// over a batch's integers sum and compare them on the kernels
 /// registered, and a join's, a projection's and a top-N's rows gather
-/// them so, of the row store and the column store alike; each query
+/// them so, of the row store and the column store alike. Each query
 /// gives what it gives on the portable kernels (EXECUTOR.KERNELS =
 /// 'PORTABLE') and read row by row, nulls left out alike.
 #[test]

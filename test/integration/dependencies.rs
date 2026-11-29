@@ -1,21 +1,21 @@
-//! Functional dependencies [ISO/IEC 9075-2:2023 §4.26, Feature T301]: a
+//! Functional dependencies [ISO/IEC 9075-2:2023 §4.26, Feature T301]. A
 //! grouped query names, outside set functions, columns functionally
-//! dependent on its grouping columns [§6.7 SR8], in its select list, HAVING
-//! and window clause and in its subqueries' outer references,
-//! known of base tables' keys and generated columns, of equalities of
-//! WHERE and of joins, of views, derived tables and WITH queries, of each
-//! grouping set; each value its group's [GR1e], no null eliminated; and
-//! each refusal.
+//! dependent on its grouping columns [§6.7 SR8]. It may name them in its
+//! select list, HAVING and window clause and in its subqueries' outer
+//! references. The dependencies are known of base tables' keys and
+//! generated columns, of equalities of WHERE and of joins, of views,
+//! derived tables and WITH queries, and of each grouping set. Each value is
+//! its group's [GR1e], with no null eliminated. Each refusal is tested too.
 
 use turborel::db::{Database, Session};
 use turborel::error::{Code, SqlState};
 
 use crate::common::{Counted, code, exec, expected, rows};
 
-/// Schema A: DEPT of three departments; STAFF of four people, one of no
-/// department, salary or nickname, with a UNIQUE NOT NULL code, a UNIQUE
-/// nullable nickname and a generated bonus; LATE, of a deferrable key; and
-/// LOOSE, unique of nulls not distinct.
+/// Schema A. DEPT holds three departments. STAFF holds four people, one of
+/// no department, salary or nickname, with a UNIQUE NOT NULL code, a UNIQUE
+/// nullable nickname and a generated bonus. LATE has a deferrable key, and
+/// LOOSE is unique of nulls not distinct.
 fn company() -> (Database, Session) {
     let db = Database::new();
     db.schema(
@@ -75,10 +75,10 @@ fn columns_a_key_determines_are_named_in_its_groups_6_7() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.7 SR8, §4.26.3, §4.26.13]
-/// a column no grouping column determines is refused (SQLCODE -103): of a
-/// UNIQUE of a nullable column, of a deferrable PRIMARY KEY, of no key, of
-/// a grouping set that leaves out the key, and of a key grouped by a
-/// COLLATE; a UNIQUE NULLS NOT DISTINCT determines its row (IE015).
+/// a column no grouping column determines is refused (SQLCODE -103). So is
+/// one of a UNIQUE of a nullable column, of a deferrable PRIMARY KEY, of no
+/// key, of a grouping set that leaves out the key, and of a key grouped by a
+/// COLLATE. A UNIQUE NULLS NOT DISTINCT determines its row (IE015).
 #[test]
 fn columns_no_grouping_column_determines_are_refused_6_7() {
     let (_db, a) = company();
@@ -149,7 +149,7 @@ fn joins_keep_and_add_dependencies_4_26_7() {
     assert_eq!(rows(&a, right), expected(&["10,Engineering,2", "20,Operations,1", "30,Research,0"]));
     let extended = "SELECT S.ID, S.NAME FROM DEPT D LEFT JOIN STAFF S ON S.DEPT = D.ID GROUP BY S.ID ORDER BY S.ID NULLS FIRST";
     assert_eq!(rows(&a, extended), expected(&["NULL,NULL", "1,Ada", "2,Grace", "3,Edsger"]));
-    // A nullable key of the operand extended with nulls: its row and an
+    // A nullable key of the operand extended with nulls. Its row and an
     // extended one are alike in it.
     assert_eq!(code(&a, "SELECT L.K, L.V FROM DEPT D LEFT JOIN LOOSE L ON L.V = D.ID * 2 GROUP BY L.K"), Code::SyntaxRule);
     assert_eq!(code(&a, "SELECT L.K, L.V FROM LOOSE L RIGHT JOIN DEPT D ON L.V = D.ID * 2 GROUP BY L.K"), Code::SyntaxRule);

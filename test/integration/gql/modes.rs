@@ -1,6 +1,6 @@
-//! Mode C (graph standard §4.3): graph types, GQL graphs typed by them
-//! and open, the tables each is held in, and what the Information Schema
-//! shows of them.
+//! Mode C (graph standard §4.3). The tests cover graph types, GQL graphs
+//! typed by them and open, the tables each is held in, and what the
+//! Information Schema shows of them.
 
 use super::{direct, failed};
 use turborel::db::{Database, Session};
@@ -26,7 +26,7 @@ fn on(s: &Session, g: &str, text: &str) -> Vec<String> {
     direct(s, &format!("EXECUTE GQL ON GRAPH {g} '{}'", text.replace('\'', "''")))
 }
 
-/// Verifies: [EXTENSION] graph standard §4.3: CREATE GRAPH TYPE and a
+/// Verifies: [EXTENSION] graph standard §4.3. CREATE GRAPH TYPE and a
 /// graph typed by it, its tables made, written and read by GQL.
 #[test]
 fn typed_graph_4_3() {
@@ -42,7 +42,7 @@ fn typed_graph_4_3() {
     assert_eq!(direct(&s, "SELECT COUNT(*) FROM \"NET$PERSON\""), ["2"]);
 }
 
-/// Verifies: [EXTENSION] graph standard §4.3, §22: a typed graph refuses
+/// Verifies: [EXTENSION] graph standard §4.3, §22. A typed graph refuses
 /// an element of a type it lacks, and a property of no type (GRF-0053).
 #[test]
 fn typed_graph_refuses_what_its_type_lacks_4_3() {
@@ -58,7 +58,7 @@ fn typed_graph_refuses_what_its_type_lacks_4_3() {
     assert_eq!(direct(&s, "SELECT COUNT(*) FROM \"NET$PERSON\""), ["0"]);
 }
 
-/// Verifies: [EXTENSION] graph standard §4.3: an open graph takes any
+/// Verifies: [EXTENSION] graph standard §4.3. An open graph takes any
 /// labels and properties, read as JSON.
 #[test]
 fn open_graph_4_3() {
@@ -71,7 +71,7 @@ fn open_graph_4_3() {
     assert_eq!(on(&s, "FREE", "MATCH (b:D) RETURN b.z AS z, LABELS(b) AS l"), ["set,|B|D|"]);
 }
 
-/// Verifies: [EXTENSION] graph standard §4.3, [GS §7]: GQL reads an open
+/// Verifies: [EXTENSION] graph standard §4.3, [GS §7]. GQL reads an open
 /// graph's elements as GRAPH_TABLE does its NODE and EDGE tables, of the
 /// same identities, labels and properties.
 #[test]
@@ -92,7 +92,7 @@ fn open_graph_is_its_graph_table_4_3() {
     assert_eq!(on(&s, "FREE", "MATCH (a:A) RETURN COUNT(*) AS n"), ["2"]);
 }
 
-/// Verifies: [EXTENSION] graph standard §20: GRAPH_TYPES and GQL_GRAPHS
+/// Verifies: [EXTENSION] graph standard §20. GRAPH_TYPES and GQL_GRAPHS
 /// show each graph type and GQL graph, and DROP takes them away.
 #[test]
 fn information_schema_and_drop_20() {

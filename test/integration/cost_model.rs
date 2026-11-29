@@ -1,7 +1,8 @@
-//! The planner's cost model (RULES.md D650 to D653): the order a filter
-//! judges its conjuncts in, what operators past their work grant cost,
-//! the degree a part will run at, and the rows a runtime filter leaves,
-//! each seen in the plan EXPLAIN shows and each plan's rows the same.
+//! The planner's cost model (RULES.md D650 to D653). The tests cover the
+//! order a filter judges its conjuncts in, what operators past their work
+//! grant cost, the degree a part will run at, and the rows a runtime
+//! filter leaves. Each is seen in the plan EXPLAIN shows, and each plan's
+//! rows are the same.
 
 use turborel::db::{Database, Session};
 use turborel::params::Params;
@@ -12,7 +13,7 @@ use crate::common::{both_ways, exec, fetched, sorted};
 /// Rows of T.
 const ROWS: usize = 2_000;
 
-/// Schema Q: T, of `ROWS` rows, A its key, B one of 100, C one of 7.
+/// Schema Q with T, of `ROWS` rows, A its key, B one of 100, C one of 7.
 fn tables() -> (Database, Session) {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION Q CREATE TABLE T (A INTEGER, B INTEGER, C INTEGER)").unwrap();
@@ -30,9 +31,9 @@ fn filter_line(plan: &str) -> &str {
 }
 
 /// Verifies: [DESIGN] (RULES.md D650) a filter judges first the conjunct
-/// of least rank, its cost over the rows it drops: the equality, which
-/// keeps fewest rows, before the order comparison written ahead of it;
-/// and gives the same rows by batches and row by row.
+/// of least rank, its cost over the rows it drops. So the equality, which
+/// keeps fewest rows, goes before the order comparison written ahead of
+/// it. The filter gives the same rows by batches and row by row.
 #[test]
 fn a_filter_judges_its_selective_conjunct_first() {
     let (_db, s) = tables();
@@ -57,7 +58,8 @@ fn a_filter_that_can_raise_keeps_the_written_order() {
     let line = filter_line(&plan);
     let (a, b) = (line.find("A > 5").unwrap(), line.find("B = 7").unwrap());
     assert!(a < b, "{plan}");
-    assert!(fetched(&s, sql).is_err());
+    let raised = fetched(&s, sql).map_err(|e| e.sqlstate().as_str().to_owned());
+    assert_eq!(raised, Err("22012".to_owned()), "10 / C of A 7, its C 0");
 }
 
 /// Rows of L and R.
@@ -65,10 +67,10 @@ const JOINED: i32 = 6_000;
 /// Rows of W, whose rows outgrow the least work area sorted.
 const WIDE: i32 = 16_000;
 
-/// Schema K: L of `JOINED` rows, K and F from 0; R of as many, of the
-/// column store, whose parts gain their degree, K
-/// indexed; W of `WIDE` rows, K indexed and scattered, P a text of 600
-/// characters; the statistics gathered, so W's rows are known to be wide.
+/// Schema K. L has `JOINED` rows, K and F from 0. R has as many, of the
+/// column store, whose parts gain their degree, K indexed. W has `WIDE`
+/// rows, K indexed and scattered, P a text of 600 characters. The
+/// statistics are gathered, so W's rows are known to be wide.
 fn joined() -> Database {
     let db = Database::new();
     db.schema(
@@ -109,12 +111,12 @@ fn probed_at(s: &Session, sql: &str, degree: usize) -> (bool, Vec<String>) {
 }
 
 /// Verifies: [DESIGN] (RULES.md D652, D291) a join's method is chosen
-/// seeing the degree its part will run at: as the left's rows grow, the
-/// hash join, whose read of the indexed column-store table and hashing eight threads
-/// share, is taken at EXECUTOR.DEGREE 8 where one thread still probes the
-/// index; a degree never moves the choice to the index join; and every
-/// plan gives the same rows. MC/DC of the degree: it alone decides the
-/// choice at that estimate.
+/// seeing the degree its part will run at. As the left's rows grow, the
+/// hash join, whose read of the indexed column-store table and hashing
+/// eight threads share, is taken at EXECUTOR.DEGREE 8 where one thread
+/// still probes the index. A degree never moves the choice to the index
+/// join, and every plan gives the same rows. MC/DC of the degree, which
+/// alone decides the choice at that estimate.
 #[test]
 fn a_parallel_part_hands_the_index_join_to_the_hash_join_sooner() {
     let db = joined();
@@ -141,12 +143,12 @@ fn sorted_at(s: &Session, sql: &str, work: &str) -> (bool, Vec<String>) {
     (physical.contains("Sort"), crate::common::rows(s, sql).unwrap())
 }
 
-/// Verifies: [DESIGN] (RULES.md D651) a sort is priced past its grant: as
+/// Verifies: [DESIGN] (RULES.md D651) a sort is priced past its grant. As
 /// the rows of W read grow, a scan and a sort of them is taken over the
-/// index giving their order, but later where the work area is the least
-/// and W's wide rows would be spilled; a smaller work area never moves the
-/// choice to the sort; and every plan gives the same rows. MC/DC of the
-/// grant: it alone decides the choice at that estimate.
+/// index giving their order. It is taken later where the work area is the
+/// least and W's wide rows would be spilled. A smaller work area never
+/// moves the choice to the sort, and every plan gives the same rows. MC/DC
+/// of the grant shows it alone decides the choice at that estimate.
 #[test]
 fn a_sort_past_its_grant_gives_way_to_the_index_order() {
     let db = joined();
@@ -165,10 +167,10 @@ fn a_sort_past_its_grant_gives_way_to_the_index_order() {
 }
 
 /// Verifies: [DESIGN] (RULES.md D651, D550) a hashed grouping is priced
-/// past its grant: G's 500 groups of 8 rows each are hashed and their
-/// groups sorted within the default grant, but past a grant of 64 KiB
-/// their rows would be partitioned and spilled, and the rows are sorted
-/// and streamed instead; the rows are the same.
+/// past its grant. G's 500 groups of 8 rows each are hashed and their
+/// groups sorted within the default grant. Past a grant of 64 KiB their
+/// rows would be partitioned and spilled, so the rows are sorted and
+/// streamed instead. The rows are the same.
 #[test]
 fn a_grouping_past_its_grant_streams_over_a_sort() {
     let db = Database::new();

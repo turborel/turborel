@@ -1,7 +1,7 @@
 //! \[DESIGN\] FETCH FIRST with no ORDER BY over a grouping (RULES.md
-//! D1215): the rows given are groups of the grouping, each whole, as many
-//! as are asked for, whether the grouping made only those or every group;
-//! and a grouping whose dropped rows could have raised an exception or a
+//! D1215). The rows given are groups of the grouping, each whole, as many
+//! as are asked for, whether the grouping made only those or every group.
+//! A grouping whose dropped rows could have raised an exception or a
 //! warning makes every group still.
 
 use std::collections::HashSet;
@@ -15,9 +15,9 @@ use turborel::value::{Decimal, Value};
 use crate::common::{exec, rows};
 
 /// Tables C, of the column store in groups of 2048, and R, of the row
-/// store, alike, of 7000 rows: K, a key; G, one of 500, null for every
-/// 41st row, the first among them; M, a number never null; N, a number
-/// null for every 13th row; S, one of 3 strings.
+/// store, alike, of 7000 rows. K is a key. G is one of 500, null for every
+/// 41st row, the first among them. M is a number never null. N is a number
+/// null for every 13th row. S is one of 3 strings.
 fn tables() -> (Database, Session) {
     let db = Database::new();
     db.set_job_policy(JobPolicy::Manual).unwrap();
@@ -89,9 +89,10 @@ const SHAPES: [(&str, usize); 6] = [
 /// Verifies: [ISO/IEC 9075-2:2023 §7.17 GR5a] [§7.17 GR6] [§7.17 GR7d ii] [§7.13 GR2b]
 /// (RULES.md D1215) FETCH FIRST with no ORDER BY over a grouping gives
 /// that many of its groups, each as the grouping run whole gives it, of
-/// the column store and the row store, run alone and in parallel: of one
-/// group, of some, the null group among the first, of an OFFSET added to
-/// the count, of a count past the groups there are, and under a WHERE.
+/// the column store and the row store, run alone and in parallel. This
+/// holds of one group, of some, of the null group among the first, of an
+/// OFFSET added to the count, of a count past the groups there are, and
+/// under a WHERE.
 #[test]
 fn the_first_groups_given_are_whole() {
     let (_db, a) = tables();
@@ -118,8 +119,8 @@ fn the_first_groups_given_are_whole() {
 /// Verifies: [ISO/IEC 9075-2:2023 §7.17 GR5a] (RULES.md D1215) a
 /// grouping run in parallel under FETCH FIRST is a part still, as EXPLAIN
 /// shows, and gives the groups it gives run alone, those of the first
-/// rows read, in their order: the null group, of the first row, with
-/// every row of it, though its rows are in every morsel.
+/// rows read, in their order. The first is the null group, of the first
+/// row, with every row of it, though its rows are in every morsel.
 #[test]
 fn a_part_gives_the_groups_of_its_first_rows() {
     let (_db, a) = tables();
@@ -139,12 +140,12 @@ fn a_part_gives_the_groups_of_its_first_rows() {
     assert_eq!(null_group, rows(&a, "SELECT G, COUNT(*) FROM C WHERE G IS NULL GROUP BY G").unwrap());
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §7.17 GR5a] [§7.13 SR] [§10.9 GR7b i] (RULES.md D1215)
+/// Verifies: [ISO/IEC 9075-2:2023 §7.17 GR5a] [§7.13] [§7.14] [§10.9 GR7b i] (RULES.md D1215)
 /// a grouping whose first groups alone are not made gives whole groups
-/// too: under a HAVING condition, which is judged of whole groups, each
-/// row given one it keeps; of grouping sets, whose groups are made
-/// before their rows; of a DISTINCT set function; and of the groups'
-/// order asked, a sort between.
+/// too. Under a HAVING condition, which is judged of whole groups, each
+/// row given is one it keeps. This holds of grouping sets, whose groups
+/// are made before their rows, and of a DISTINCT set function. It holds of
+/// the groups' order asked, with a sort between.
 #[test]
 fn a_grouping_not_asked_for_fewer_gives_whole_groups() {
     let (_db, a) = tables();
@@ -171,9 +172,9 @@ fn a_grouping_not_asked_for_fewer_gives_whole_groups() {
 /// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR7a] [§10.9 GR7d vi] [§6.30 GR5] (RULES.md
 /// D1215, D15) a grouping whose rows past its first groups could raise
 /// is read whole under FETCH FIRST, and raises what it raises without
-/// it: a null eliminated in a later group is the warning 01003; a sum
-/// past the range of its type in a later group is 22003; a division by
-/// zero in a later row's argument is 22012.
+/// it. A null eliminated in a later group is the warning 01003. A sum past
+/// the range of its type in a later group is 22003. A division by zero in
+/// a later row's argument is 22012.
 #[test]
 fn a_grouping_that_could_raise_reads_every_row() {
     let db = Database::new();
@@ -227,7 +228,7 @@ fn a_grouping_that_could_raise_reads_every_row() {
 /// Verifies: [ISO/IEC 9075-2:2023 §7.13 GR2b] (RULES.md D1215, D38) a
 /// grouping asked for more groups than its work area holds makes the
 /// groups past it of every row of theirs, none dropped once a group has
-/// been written past the area: each row given is a whole group.
+/// been written past the area. Each row given is a whole group.
 #[test]
 fn groups_past_the_work_area_are_whole() {
     let (db, a) = tables();

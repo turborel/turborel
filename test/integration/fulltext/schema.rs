@@ -1,5 +1,5 @@
-//! The SQL/MM Full-Text Information Schema [ISO/IEC 13249-2:2002 §9]:
-//! FT_FEATURES and FT_SCHEMATA, read through SQL.
+//! The SQL/MM Full-Text Information Schema [ISO/IEC 13249-2:2002 §9]. Its
+//! views FT_FEATURES and FT_SCHEMATA are read through SQL.
 
 use turborel::db::Database;
 use turborel::error::Code;
@@ -7,9 +7,9 @@ use turborel::error::Code;
 use crate::common::rows;
 
 /// Verifies: [ISO/IEC 13249-2:2002 §9.2, §10.2] FT_FEATURES has a row of
-/// each feature and implementation-defined value: the lengths of a text, a
-/// language, a thesaurus name and term, the default language, the least
-/// and greatest rank, and YES for each unit of proximity and context.
+/// each feature and implementation-defined value. These are the lengths of
+/// a text, a language, a thesaurus name and term, the default language, the
+/// least and greatest rank, and YES for each unit of proximity and context.
 #[test]
 fn ft_features_lists_each_feature_9_2() {
     let db = Database::new();

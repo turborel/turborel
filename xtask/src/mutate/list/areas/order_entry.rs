@@ -14,9 +14,9 @@
 use super::super::{Mutation, Package};
 
 /// Mechanisms of the order entry paths whose removal must fail their tests.
-pub const TPCC: [Mutation; 24] = [
+pub const ORDER_ENTRY: [Mutation; 24] = [
     Mutation {
-        name: "tpcc-extreme-wrong-end",
+        name: "order-entry-extreme-wrong-end",
         package: Package::Core,
         breaks: "MIN reads the last row sorted and MAX the first",
         file: "src/optimizer/extremes.rs",
@@ -26,7 +26,7 @@ pub const TPCC: [Mutation; 24] = [
         unit: &[],
     },
     Mutation {
-        name: "tpcc-extreme-of-nulls",
+        name: "order-entry-extreme-of-nulls",
         package: Package::Core,
         breaks: "MIN and MAX of a column that may hold a null are read from the first row, losing the warning of its nulls eliminated",
         file: "src/optimizer/extremes.rs",
@@ -36,7 +36,7 @@ pub const TPCC: [Mutation; 24] = [
         unit: &[],
     },
     Mutation {
-        name: "tpcc-extreme-nulls-never-rejected",
+        name: "order-entry-extreme-nulls-never-rejected",
         package: Package::Core,
         breaks: "MIN and MAX of a column that may hold a null are left though the filter rejects its nulls, so every row is read",
         file: "src/optimizer/extremes.rs",
@@ -46,7 +46,7 @@ pub const TPCC: [Mutation; 24] = [
         unit: &[],
     },
     Mutation {
-        name: "tpcc-extreme-nulls-rejected-with-another",
+        name: "order-entry-extreme-nulls-rejected-with-another",
         package: Package::Core,
         breaks: "a conjunct over the column and another is taken to reject the column's nulls, so a null eliminated loses its warning",
         file: "src/optimizer/extremes.rs",
@@ -56,7 +56,7 @@ pub const TPCC: [Mutation; 24] = [
         unit: &[],
     },
     Mutation {
-        name: "tpcc-leaf-learns-values",
+        name: "order-entry-leaf-learns-values",
         package: Package::Core,
         breaks: "a kept body's leaf keeps the plan one run made with its values, not the one with its slots",
         file: "src/db/routines/kept/leaves.rs",
@@ -66,7 +66,7 @@ pub const TPCC: [Mutation; 24] = [
         unit: &[],
     },
     Mutation {
-        name: "tpcc-constrained-kept-over-change",
+        name: "order-entry-constrained-kept-over-change",
         package: Package::Core,
         breaks: "a table changed by ALTER TABLE keeps what the catalog knew of foreign keys, so one added is never checked",
         file: "src/catalog/memory.rs",
@@ -76,7 +76,7 @@ pub const TPCC: [Mutation; 24] = [
         unit: &[],
     },
     Mutation {
-        name: "tpcc-check-reads-another-row",
+        name: "order-entry-check-reads-another-row",
         package: Package::Core,
         breaks: "a row's checks reuse the row the last check of the table read, of another row",
         file: "src/db/integrity.rs",
@@ -86,7 +86,7 @@ pub const TPCC: [Mutation; 24] = [
         unit: &[],
     },
     Mutation {
-        name: "tpcc-cursors-share-plans",
+        name: "order-entry-cursors-share-plans",
         package: Package::Core,
         breaks: "every local cursor of a kept body opens from the first cursor's specification and plan",
         file: "src/db/routines/kept.rs",
@@ -96,7 +96,7 @@ pub const TPCC: [Mutation; 24] = [
         unit: &[],
     },
     Mutation {
-        name: "tpcc-replaced-is-new",
+        name: "order-entry-replaced-is-new",
         package: Package::Core,
         breaks: "an update gives the row it wrote as the row it replaced, so undo, triggers and indexes see the new row",
         file: "src/engine/rows/mvcc/write.rs",
@@ -106,7 +106,7 @@ pub const TPCC: [Mutation; 24] = [
         unit: &[],
     },
     Mutation {
-        name: "tpcc-replaced-unknown-to-zone",
+        name: "order-entry-replaced-unknown-to-zone",
         package: Package::Core,
         breaks: "an update widens its row's zone as over a version not known, though it decoded the row it replaced (D835)",
         file: "src/engine/rows/mvcc/write.rs",
@@ -116,7 +116,7 @@ pub const TPCC: [Mutation; 24] = [
         unit: &["engine::rows::zones::tests::a_write_inside_its_zones_bounds_stales_nothing"],
     },
     Mutation {
-        name: "tpcc-join-right-unfilled",
+        name: "order-entry-join-right-unfilled",
         package: Package::Core,
         breaks: "a kept hash join runs its inner input with its slots unfilled",
         file: "src/physical/kept/filled.rs",
@@ -126,7 +126,7 @@ pub const TPCC: [Mutation; 24] = [
         unit: &[],
     },
     Mutation {
-        name: "tpcc-nodes-not-looked-for",
+        name: "order-entry-nodes-not-looked-for",
         package: Package::Core,
         breaks: "a statement's end skips referential actions where no table has a foreign key, though a node deleted has edges",
         file: "src/db/integrity/actions.rs",
@@ -136,7 +136,7 @@ pub const TPCC: [Mutation; 24] = [
         unit: &[],
     },
     Mutation {
-        name: "tpcc-next-value-reads-nothing",
+        name: "order-entry-next-value-reads-nothing",
         package: Package::Core,
         breaks: "a row of VALUES drawing a generator's next value is evaluated alone, each name drawing its own value",
         file: "src/logical/invoked.rs",
@@ -146,7 +146,7 @@ pub const TPCC: [Mutation; 24] = [
         unit: &[],
     },
     Mutation {
-        name: "tpcc-char-cast-unpadded",
+        name: "order-entry-char-cast-unpadded",
         package: Package::Core,
         breaks: "a CHARACTER value shorter than its type is cast as it is, not padded to the length",
         file: "src/value/types/character.rs",
@@ -156,7 +156,7 @@ pub const TPCC: [Mutation; 24] = [
         unit: &[],
     },
     Mutation {
-        name: "tpcc-deferrable-checked-at-once",
+        name: "order-entry-deferrable-checked-at-once",
         package: Package::Core,
         breaks: "a row's deferrable constraint is checked as the statement's end gathers it, not when deferred",
         file: "src/db/integrity/gather.rs",
@@ -169,7 +169,7 @@ pub const TPCC: [Mutation; 24] = [
         unit: &[],
     },
     Mutation {
-        name: "tpcc-write-learns-values",
+        name: "order-entry-write-learns-values",
         package: Package::Core,
         breaks: "a kept write keeps the plan one run made with its values, not the one with its slots",
         file: "src/db/prepared/plans.rs",
@@ -179,7 +179,7 @@ pub const TPCC: [Mutation; 24] = [
         unit: &[],
     },
     Mutation {
-        name: "tpcc-final-table-planned-each-run",
+        name: "order-entry-final-table-planned-each-run",
         package: Package::Core,
         breaks: "a kept body's SELECT ... INTO of a change's delta table binds and plans the change at each run",
         file: "src/db/routines/program/host.rs",
@@ -189,7 +189,7 @@ pub const TPCC: [Mutation; 24] = [
         unit: &["db::routines::program::host::tests::a_select_into_keeps_the_plan_of_its_delta_tables_change"],
     },
     Mutation {
-        name: "tpcc-delta-query-planned-each-run",
+        name: "order-entry-delta-query-planned-each-run",
         package: Package::Core,
         breaks: "a kept body's SELECT ... INTO binds and plans its query over a delta table at each run",
         file: "src/db/cursor.rs",
@@ -199,7 +199,7 @@ pub const TPCC: [Mutation; 24] = [
         unit: &[],
     },
     Mutation {
-        name: "tpcc-element-probes-nothing",
+        name: "order-entry-element-probes-nothing",
         package: Package::Core,
         breaks: "a kept write found by an element of an array plans its object rows at each run",
         file: "src/physical/probe.rs",
@@ -209,7 +209,7 @@ pub const TPCC: [Mutation; 24] = [
         unit: &["physical::probe::tests::an_element_of_a_slots_array_is_compared_with_its_value"],
     },
     Mutation {
-        name: "tpcc-insert-query-planned-each-run",
+        name: "order-entry-insert-query-planned-each-run",
         package: Package::Core,
         breaks: "a kept INSERT plans its query at each run",
         file: "src/db/write/inserted.rs",
@@ -219,7 +219,7 @@ pub const TPCC: [Mutation; 24] = [
         unit: &[],
     },
     Mutation {
-        name: "tpcc-transition-never-one-shape",
+        name: "order-entry-transition-never-one-shape",
         package: Package::Core,
         breaks: "a kept query over a delta table never learns its plan, read over a transition table",
         file: "src/physical/kept/shape.rs",
@@ -229,7 +229,7 @@ pub const TPCC: [Mutation; 24] = [
         unit: &[],
     },
     Mutation {
-        name: "tpcc-element-not-answerable",
+        name: "order-entry-element-not-answerable",
         package: Package::Core,
         breaks: "a kept write's comparison with an element, which can raise, is answered by no probe",
         file: "src/physical/access/predicate.rs",
@@ -239,7 +239,7 @@ pub const TPCC: [Mutation; 24] = [
         unit: &[],
     },
     Mutation {
-        name: "tpcc-call-bound-each-run",
+        name: "order-entry-call-bound-each-run",
         package: Package::Core,
         breaks: "a prepared CALL binds its statement at each execution",
         file: "src/db/routines/call.rs",
@@ -249,7 +249,7 @@ pub const TPCC: [Mutation; 24] = [
         unit: &[],
     },
     Mutation {
-        name: "tpcc-subquery-settled-forgotten",
+        name: "order-entry-subquery-settled-forgotten",
         package: Package::Core,
         breaks: "a kept plan's correlated subquery learns its plan again at each execution",
         file: "src/exec/subquery/planned.rs",

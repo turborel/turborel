@@ -4,7 +4,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use super::{populated, windows};
+use super::{populated, with_windows};
 use crate::common::rows;
 use turborel::error::Result;
 use turborel::functions::{ScalarFunction, ScalarRef};
@@ -52,17 +52,17 @@ impl ScalarFunction for Counted {
     }
 }
 
-/// Verifies: [DESIGN] D15, D85: each outer row supplies the prepared
-/// operand for its own probe, in either argument position. All candidate
-/// evaluations use preparation only when constant folding is enabled.
-/// Holes, empty/NULL operands, projected columns and residual comparisons
-/// give the same results with the index removed. Disabling preparation
-/// alone regresses the instrumented calls, even if SQL results still match.
+/// Verifies: [DESIGN] D15, D85. Each outer row supplies the prepared
+/// operand for its own probe, in either argument position. With constant
+/// folding on, every candidate evaluation is a prepared call. With it off,
+/// none is, and the results are the same. Holes, empty and NULL operands,
+/// projected columns and residual comparisons give the same results with
+/// the index removed.
 #[test]
 fn index_join_prepares_each_outer_operand_and_respects_its_switch() {
     for mode in ["ON", "OFF"] {
         let db = populated();
-        windows(&db, "GEOMETRY(4326)");
+        with_windows(&db, "GEOMETRY(4326)");
         let counts = Arc::new(Counts::default());
         let function = Counted { inner: ScalarRef(Arc::new(GeometryFunction::Intersects)), counts: Arc::clone(&counts), prepared: false };
         db.register_scalar_function(Box::new(function)).unwrap();

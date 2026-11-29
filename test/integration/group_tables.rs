@@ -1,8 +1,8 @@
 //! \[DESIGN\] A column store's texts coded by their group's table of
 //! symbols (RULES.md D1342) are read after everything a group passes
-//! through: frozen of a table's rows, loaded straight to groups, backed up
-//! and restored, and recovered after a failure of the system, with a
-//! checkpoint before it or none. After each, a LIKE and comparisons the
+//! through. A group is frozen of a table's rows or loaded straight to
+//! groups. It is backed up and restored, and recovered after a failure of
+//! the system, with a checkpoint before it or none. After each, a LIKE and comparisons the
 //! scan judges of the codes where they lie give the rows a row store
 //! gives of the same texts.
 
@@ -23,12 +23,12 @@ use crate::common::{Scratch, rows};
 use crate::faults::{Faults, FaultyFs};
 use crate::log_sync::last_segment;
 
-/// The rows of each table: two groups of 2,048.
+/// The rows of each table, two groups of 2,048.
 const ROWS: i64 = 4096;
 
-/// What is asked of each table, `{T}` its name: a LIKE of a piece
-/// between, a NOT LIKE of a first piece, a comparison, and an equality
-/// or a LIKE with its rows.
+/// What is asked of each table, `{T}` its name. The queries are a LIKE of
+/// a piece between, a NOT LIKE of a first piece, a comparison, and an
+/// equality or a LIKE with its rows.
 const ASKED: [&str; 4] = [
     "SELECT COUNT(*) FROM {T} WHERE U LIKE '%item-13%'",
     "SELECT COUNT(*) FROM {T} WHERE U NOT LIKE 'https://www.example1%'",
@@ -41,9 +41,9 @@ fn address(k: i64) -> Option<String> {
     (k % 11 != 3).then(|| format!("https://www.example{}.org/catalog/item-{k}.html", k % 40))
 }
 
-/// Schema C: G of the column store, frozen of its rows, L of the column
-/// store, loaded straight to groups, and R of the row store, each of a
-/// key and a web address.
+/// Makes schema C. G is of the column store, frozen of its rows. L is of
+/// the column store, loaded straight to groups. R is of the row store.
+/// Each holds a key and a web address.
 fn schema(db: &Database) {
     db.schema(
         "CREATE SCHEMA AUTHORIZATION C \
@@ -99,8 +99,8 @@ fn coded_and_right(db: &Database, coded: &[&str], when: &str) {
     }
 }
 
-/// Verifies: [X3.135-1986 §5.14 GR5] [X3.135-1986 §5.11 GR5]; [DESIGN]
-/// RULES.md D1342: a table's rows frozen, and rows loaded straight to
+/// Verifies: [X3.135-1986 §5.14 GR5, §5.11 GR5]; [DESIGN]
+/// RULES.md D1342. A table's rows frozen, and rows loaded straight to
 /// groups, hold their texts coded by their group's table of symbols, and
 /// a LIKE, a NOT LIKE and comparisons of them give the rows a row store
 /// gives.
@@ -113,7 +113,7 @@ fn frozen_and_loaded_texts_coded_by_a_groups_table_answer_as_a_row_store() {
     coded_and_right(&db, &["G", "L"], "frozen and loaded");
 }
 
-/// Verifies: [EXTENSION] RULES.md D160, D162; [DESIGN] RULES.md D1342: a
+/// Verifies: [EXTENSION] RULES.md D160, D162; [DESIGN] RULES.md D1342. A
 /// backup of a database whose groups hold tables of symbols restores them
 /// with their groups, and the restored database judges a LIKE and
 /// comparisons of the codes as the one backed up does.
@@ -141,15 +141,15 @@ fn opened(fs: &Arc<dyn FileSystem>, dir: &Path) -> Database {
     db
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D1146, D1342: groups that hold
+/// Verifies: [DESIGN] RULES.md D25, D1146, D1342. Groups that hold
 /// tables of symbols, frozen and loaded, are recovered after a failure
-/// of the system that follows a checkpoint, and after a clean close; the
-/// database opened again holds them coded by symbols and judges a LIKE
-/// and comparisons of the codes as before. After a failure with no
-/// checkpoint, the log and the groups' segments cut to their last sync,
-/// the loaded groups are recovered so, and the rows frozen since the
-/// last checkpoint are in their tree again, read as they were, and
-/// frozen again hold a table as before.
+/// of the system that follows a checkpoint, and after a clean close. The
+/// database opened again holds them coded by symbols, and judges a LIKE
+/// and comparisons of the codes as the first did. A failure with no
+/// checkpoint cuts the log and the groups' segments to their last sync.
+/// Then the loaded groups are recovered coded, and the rows frozen since
+/// the last checkpoint are in their tree again, read as they were. Frozen
+/// again, they hold a table of symbols once more.
 #[test]
 fn groups_with_tables_of_symbols_are_recovered() {
     for (checkpoint, crash) in [(false, true), (true, true), (false, false)] {

@@ -1,15 +1,15 @@
 //! SQL-server modules [ISO/IEC 9075-4:2006 draft §4.1, §9.21, §9.22,
-//! §12.8]: CREATE MODULE with its routines, declared local temporary
-//! tables and SQL-path, DROP MODULE with RESTRICT and CASCADE, what other
-//! drops take of them, and modules kept across reopening.
+//! §12.8]. The tests cover CREATE MODULE with its routines, declared local
+//! temporary tables and SQL-path, DROP MODULE with RESTRICT and CASCADE,
+//! what other drops take of them, and modules kept across reopening.
 
 use turborel::db::{Database, Session};
 use turborel::error::Code;
 
 use crate::common::Scratch;
 
-/// Schemas A and LIB, both of A: A.T (K) of row 1; LIB.TWICE (X) = X * 2
-/// and A.TWICE (X) = X * 3.
+/// Schemas A and LIB, both of A. A.T (K) holds row 1. LIB.TWICE (X) is
+/// X * 2 and A.TWICE (X) is X * 3.
 fn defined() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER)").unwrap();
@@ -31,7 +31,7 @@ fn rows(s: &Session, query: &str) -> Vec<String> {
     out
 }
 
-/// The module SHOP of A: PLACE (X) inserts X into T, and COUNTED () counts
+/// The module SHOP of A. PLACE (X) inserts X into T, and COUNTED () counts
 /// T's rows.
 const SHOP: &str = "CREATE MODULE SHOP \
      PROCEDURE PLACE (IN X INTEGER) MODIFIES SQL DATA INSERT INTO T VALUES (X); \
@@ -91,9 +91,9 @@ fn rules_of_a_module_definition_9_21() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-4:2006 draft §4.2.1, §12.8 GR1, GR3; ISO/IEC 9075:1992 §13.11 GR4, GR5]
 /// A module's declared local temporary table is named MODULE.T within it
-/// alone, an instance of it each session's: rows one session's routines
-/// insert the other's do not see, ON COMMIT DELETE ROWS empties it at
-/// commit, and no view of the Information Schema shows it.
+/// alone, with an instance of it for each session. Rows one session's
+/// routines insert the other's do not see. ON COMMIT DELETE ROWS empties
+/// it at commit. No view of the Information Schema shows it.
 #[test]
 fn a_module_s_declared_tables_are_each_session_s_12_8() {
     let db = defined();
@@ -130,9 +130,9 @@ fn a_module_s_declared_tables_are_each_session_s_12_8() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-4:2006 draft §9.21 SR4, SR6, SR7, §8.1 SR2, SR4]
 /// A name of a routine a module's routine invokes without a schema is of
-/// the first schema of the module's path that has one: LIB.TWICE before
-/// A.TWICE under PATH LIB, A, and A's alone with no path; the module's
-/// other names are of its default schema, its SCHEMA clause's.
+/// the first schema of the module's path that has one. That is LIB.TWICE
+/// before A.TWICE under PATH LIB, A, and A's alone with no path. The
+/// module's other names are of its default schema, its SCHEMA clause's.
 #[test]
 fn the_module_path_qualifies_routine_names_9_21() {
     let db = defined();
@@ -197,8 +197,8 @@ fn drop_module_restrict_and_cascade_9_22() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-4:2006 draft §9.2 SR1, GR1, GR3, §9.1]
-/// A module is a schema element: defined in a `<schema definition>`; DROP
-/// SCHEMA RESTRICT is refused while the schema holds one, and with CASCADE
+/// A module is a schema element, defined in a `<schema definition>`. DROP
+/// SCHEMA RESTRICT is refused while the schema holds one. With CASCADE it
 /// drops it, and a module of another schema whose path names it.
 #[test]
 fn modules_of_a_schema_and_drop_schema_9_2() {
@@ -230,9 +230,10 @@ fn modules_of_a_schema_and_drop_schema_9_2() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-4:2006 draft §9.21 GR3, §12.8] a module is kept with
-/// the definitions, its routines, declared tables, path and privileges:
-/// after stopping without a checkpoint, by its logged definition, and
-/// after a checkpoint, by the snapshot; and its drop too.
+/// the definitions, its routines, declared tables, path and privileges.
+/// After stopping without a checkpoint it is kept by its logged
+/// definition, and after a checkpoint by the snapshot. Its drop is kept
+/// too.
 #[test]
 fn modules_are_kept_across_reopening() {
     let scratch = Scratch::new("modules-reopen");

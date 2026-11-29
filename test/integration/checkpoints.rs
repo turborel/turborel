@@ -1,8 +1,8 @@
-//! Checkpoints (RULES.md D25): a database recovers from its
-//! last checkpoint and its log, whatever was under way when it was taken;
-//! the log is truncated behind what recovery needs; checkpoints are taken
-//! as the database runs, writers going on around them; and recovery's
-//! rules undo and redo exactly what a table's pages lack or hold wrongly.
+//! Checkpoints (RULES.md D25). A database recovers from its last
+//! checkpoint and its log, whatever was under way when it was taken. The
+//! log is truncated behind what recovery needs. Checkpoints are taken as
+//! the database runs, writers going on around them. Recovery's rules undo
+//! and redo exactly what a table's pages lack or hold wrongly.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -38,7 +38,8 @@ fn due(db: &Database, changes: i64, bytes: i64) {
     db.set_setting("CHECKPOINT.AFTER_BYTES", &number(bytes)).unwrap();
 }
 
-/// Schema APP: T with a UNIQUE key and a B-link index, 1,000 rows.
+/// Defines schema APP, of T with a UNIQUE key and a B-link index, and
+/// inserts 1,000 rows.
 fn define(db: &Database) {
     db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER NOT NULL UNIQUE, V CHAR(10))").unwrap();
     db.create_index("T_V", "APP.T", &["V"], "btree").unwrap();
@@ -50,13 +51,13 @@ fn define(db: &Database) {
 }
 
 /// Verifies: [X3.135-1986 §4.16, §8.2, §8.9]; [DESIGN] RULES.md D25, a
-/// crash after a checkpoint: transactions open when it was taken keep
+/// crash after a checkpoint. Transactions open when it was taken keep
 /// what they did after, committed, or lose all of it, rolled back or open
-/// at the crash; a statement undone after it is undone; a table defined
-/// after it is back; rows written after it, and written back to the data
-/// file as the pool needed room, are not in the file unless committed;
-/// indexes, reopened as it left them and mended, find rows inserted after
-/// it and not rows undone, and UNIQUE holds over them; recovery reads the
+/// at the crash. A statement undone after it is undone. A table defined
+/// after it is back. Rows written after it, and written back to the data
+/// file as the pool needed room, are not in the file unless committed.
+/// Indexes, reopened as it left them and mended, find rows inserted after
+/// it and not rows undone, and UNIQUE holds over them. Recovery reads the
 /// log from the checkpoint, not its start.
 #[test]
 fn a_crash_after_a_checkpoint_recovers() {
@@ -77,7 +78,7 @@ fn a_crash_after_a_checkpoint_recovers() {
         s.run(&format!("INSERT INTO T VALUES ({k}, 'bulk')")).unwrap();
     }
     s.commit().unwrap();
-    assert!(s.run("UPDATE T SET K = 1 WHERE K = 2000").is_err(), "UNIQUE: the statement is undone");
+    assert_eq!(s.run("UPDATE T SET K = 1 WHERE K = 2000").unwrap_err().code, Code::Constraint, "UNIQUE: the statement is undone");
     crashed.schema("CREATE SCHEMA AUTHORIZATION B CREATE TABLE U (K INTEGER NOT NULL)").unwrap();
     crashed.session("B").run("INSERT INTO U VALUES (7)").unwrap();
     crashed.session("B").run("COMMIT WORK").unwrap();
@@ -104,8 +105,8 @@ fn a_crash_after_a_checkpoint_recovers() {
 }
 
 /// Verifies: [DESIGN] RULES.md D25, the log is truncated behind the oldest
-/// position recovery needs: after checkpoints, segments before it are
-/// gone, unless a transaction open at a checkpoint began there; recovery
+/// position recovery needs. After checkpoints, segments before it are
+/// gone, unless a transaction open at a checkpoint began there. Recovery
 /// from what is left gives the committed rows.
 #[test]
 fn the_log_is_truncated_behind_the_checkpoint() {
@@ -138,9 +139,9 @@ fn the_log_is_truncated_behind_the_checkpoint() {
     drop((back, held, s, db));
 }
 
-/// Verifies: [DESIGN] RULES.md D25, checkpoints taken as the database runs:
-/// after CHECKPOINT.AFTER_CHANGES row changes, a transaction's end has one
-/// taken, so recovery reads little of the log; threads writing while
+/// Verifies: [DESIGN] RULES.md D25, checkpoints taken as the database runs.
+/// After CHECKPOINT.AFTER_CHANGES row changes, a transaction's end has one
+/// taken, so recovery reads little of the log. Threads writing while
 /// checkpoints are taken lose no committed row and keep no uncommitted one.
 #[test]
 fn checkpoints_are_taken_as_writers_run() {
@@ -180,7 +181,7 @@ fn checkpoints_are_taken_as_writers_run() {
     checkpointer.join().unwrap();
     let written = *committed.lock().unwrap();
     assert_eq!(written, 800);
-    // A crash, once no checkpoint is under way or due: a checkpoint taken
+    // A crash, once no checkpoint is under way or due. A checkpoint taken
     // now waits for the thread's, and leaves none due.
     crashed.checkpoint().unwrap();
     drop(crashed);
@@ -211,7 +212,7 @@ fn checkpoints_need_files() {
 }
 
 /// An engine of one table whose rows are as a checkpoint at `durable` left
-/// them: what recovery's rules are checked against.
+/// them, which recovery's rules are checked against.
 struct Checkpointed {
     rows: Arc<MemoryTable>,
     durable: Lsn,
@@ -262,14 +263,16 @@ impl TableStorage for CheckpointedTable {
 }
 
 /// Verifies: [DESIGN] RULES.md D25, recovery's rules against a table whose
-/// pages hold every change logged before L: a change committed before L
-/// is left; one made before L by a transaction committing after L is redone
-/// (its version unstamped); one after L, committed, redone; one before L of
-/// a transaction rolled back after L, or open at the crash, undone; one
-/// whose rollback came before L left, even where a later commit changed
-/// the row (the rule this replaced restored the rolled-back before-image
-/// over it); a statement undone after L undone, the transaction's later
-/// changes redone.
+/// pages hold every change logged before L. A change committed before L
+/// is left. One made before L by a transaction committing after L is
+/// redone (its version unstamped). One after L, committed, is redone. One
+/// before L of a transaction rolled back after L, or open at the crash, is
+/// undone. One whose rollback came before L is left, even where a later
+/// commit changed the row. A statement undone after L is undone, and the
+/// transaction's later changes redone.
+///
+/// Regression test (R-TEST-7). Without the fix the rolled-back
+/// before-image was restored over the later commit's row.
 #[test]
 fn recovery_undoes_and_redoes_what_the_pages_need() {
     let log: Arc<dyn Log> = Arc::new(MemoryLog::new());
@@ -312,7 +315,7 @@ fn recovery_undoes_and_redoes_what_the_pages_need() {
     record(11, Change::StatementUndone { from: cancelled });
     insert(11, 9, 9);
     record(11, Change::Commit { at: 6, wall: 0 });
-    // The pages at L: what every change before it left.
+    // The pages at L, as every change before it left them.
     let pages = Arc::new(MemoryTable::new());
     for (id, k) in [(1, 1), (2, 2), (3, 3), (4, 4), (6, 62), (8, 8)] {
         pages.restore(NO_TRANSACTION, id, row(k)).unwrap();
@@ -339,11 +342,10 @@ fn wait_for_checkpoints(db: &Database, n: u64) -> bool {
     false
 }
 
-/// Verifies: [DESIGN] RULES.md D25, checkpoints come due: after
-/// CHECKPOINT.AFTER_CHANGES row changes, and after CHECKPOINT.AFTER_BYTES written to
-/// the tables file's side file, the checkpoint thread takes one; a database
-/// not opened from files counts none and has no failure; the thread ends
-/// when the database is closed.
+/// Verifies: [DESIGN] RULES.md D25, checkpoints come due. After
+/// CHECKPOINT.AFTER_CHANGES row changes, and after CHECKPOINT.AFTER_BYTES
+/// written to the tables file's side file, the checkpoint thread takes
+/// one. A database not opened from files counts none and has no failure.
 #[test]
 fn checkpoints_come_due() {
     assert_eq!((Database::new().checkpoints_taken(), Database::new().checkpoint_failure().is_none()), (0, true));
@@ -370,11 +372,11 @@ fn checkpoints_come_due() {
     drop(by_bytes);
 }
 
-/// Verifies: [DESIGN] RULES.md D25, a checkpoint that fails part way: one
+/// Verifies: [DESIGN] RULES.md D25, a checkpoint that fails part way. One
 /// whose image cannot be recorded, after its tables were committed, leaves
-/// them ahead of the last image, which recovery from that image handles;
-/// one whose sealed batch cannot be committed has it committed by the
-/// next; either way, after a crash, the committed rows are all there.
+/// them ahead of the last image, which recovery from that image handles.
+/// One whose sealed batch cannot be committed has it committed by the
+/// next. Either way, after a crash, the committed rows are all there.
 #[test]
 fn a_checkpoint_failing_part_way_loses_nothing() {
     let scratch = Scratch::new("checkpoint-failing");
@@ -389,12 +391,12 @@ fn a_checkpoint_failing_part_way_loses_nothing() {
     s.run("UPDATE T SET V = 'one' WHERE K < 100").unwrap();
     s.commit().unwrap();
     faults.inject(crate::faults::Rule::fail(crate::faults::Op::Write).on("catalog"));
-    assert!(crashed.checkpoint().is_err(), "the image cannot be recorded");
+    assert_eq!(crashed.checkpoint().err().map(|e| e.code), Some(Code::Io), "the image cannot be recorded");
     faults.clear();
     s.run("UPDATE T SET V = 'two' WHERE K >= 100 AND K < 200").unwrap();
     s.commit().unwrap();
     faults.inject(crate::faults::Rule::fail(crate::faults::Op::Sync).on("shadow"));
-    assert!(crashed.checkpoint().is_err(), "the sealed batch cannot be committed");
+    assert_eq!(crashed.checkpoint().err().map(|e| e.code), Some(Code::Io), "the sealed batch cannot be committed");
     faults.clear();
     s.run("UPDATE T SET V = 'three' WHERE K >= 200 AND K < 300").unwrap();
     s.commit().unwrap();
@@ -411,7 +413,7 @@ fn a_checkpoint_failing_part_way_loses_nothing() {
 
 /// Verifies: [DESIGN] RULES.md D25, D29, a crash loses the collection of
 /// versions a reader still held at the last checkpoint, not their index
-/// entries' taking back: the checkpoint records them, and recovery takes
+/// entries' taking back. The checkpoint records them, and recovery takes
 /// them back, so the index holds one entry a row.
 #[test]
 fn a_crash_leaves_no_stale_index_entries() {
@@ -432,12 +434,12 @@ fn a_crash_leaves_no_stale_index_entries() {
     assert!(matches!(opened, Opened::Recovered(_)), "{opened:?}");
     assert_eq!(db.index_entries("T_V").unwrap(), 1_000, "one a row");
     assert_eq!(rows(&db.session("APP"), "SELECT COUNT(*) FROM T WHERE V = 'r2'"), Ok(vec!["200".into()]));
-    assert!(db.index_entries("NOPE").is_err());
+    assert_eq!(db.index_entries("NOPE").err().map(|e| e.sqlcode()), Some(-910_i32), "no such index");
     drop((db, s, reader, crashed));
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D29: the stale index entries a
-/// checkpoint logs are taken back by recovery from that checkpoint only: a
+/// Verifies: [DESIGN] RULES.md D25, D29. The stale index entries a
+/// checkpoint logs are taken back by recovery from that checkpoint only. A
 /// later one that logged its own but failed to record its image is not
 /// recovered from, and its entries, of the same versions, are not taken
 /// back again, which would take a live version's entry under the same key.
@@ -453,7 +455,7 @@ fn only_the_recovered_checkpoints_stale_entries_are_taken_back() {
     let reader = crashed.session("APP");
     assert_eq!(rows(&reader, "SELECT COUNT(*) FROM T"), Ok(vec!["1000".into()]), "a snapshot, held open");
     let s = crashed.session("APP");
-    // Twenty rows changed and changed back: each live version has the key
+    // Twenty rows changed and changed back. Each live version has the key
     // of the one the reader holds, awaiting collection.
     s.run("UPDATE T SET V = 'x' WHERE K < 200 AND V = 'v3'").unwrap();
     s.commit().unwrap();
@@ -462,7 +464,7 @@ fn only_the_recovered_checkpoints_stale_entries_are_taken_back() {
     assert!(crashed.index_entries("T_V").unwrap() >= 1_020, "the reader's versions keep their entries");
     crashed.checkpoint().unwrap();
     faults.inject(crate::faults::Rule::fail(crate::faults::Op::Write).on("catalog"));
-    assert!(crashed.checkpoint().is_err(), "its image cannot be recorded");
+    assert_eq!(crashed.checkpoint().err().map(|e| e.code), Some(Code::Io), "its image cannot be recorded");
     faults.clear();
     let (db, opened) = open(&dir, i64::MAX);
     assert!(matches!(opened, Opened::Recovered(_)), "{opened:?}");
@@ -471,11 +473,11 @@ fn only_the_recovered_checkpoints_stale_entries_are_taken_back() {
     drop((db, s, reader, crashed));
 }
 
-/// Verifies: [DESIGN] RULES.md D25: once a sync of the log fails, a
+/// Verifies: [DESIGN] RULES.md D25. Once a sync of the log fails, a
 /// database kept in a directory takes no checkpoint, whose image would
 /// claim what the log may not hold, and cannot be closed cleanly (SQLCODE
-/// -915); the commit whose sync failed is in doubt (-922), seen by no
-/// session; opened again, it is recovered from what its log holds, the
+/// -915). The commit whose sync failed is in doubt (SQLCODE -922), seen by
+/// no session. Opened again, it is recovered from what its log holds, the
 /// commit record among it, and takes changes again.
 #[test]
 fn a_failed_log_sync_stops_checkpoints_until_reopened() {
@@ -492,7 +494,7 @@ fn a_failed_log_sync_stops_checkpoints_until_reopened() {
     assert_eq!(s.commit().err().map(|e| e.code), Some(Code::InDoubt));
     faults.clear();
     assert_eq!(rows(&crashed.session("APP"), "SELECT COUNT(*) FROM T WHERE V = 'kept'"), Ok(vec!["0".into()]), "in doubt");
-    assert!(crashed.log_failure().is_some());
+    assert_eq!(crashed.log_failure().map(|e| e.code), Some(Code::Io), "the sync stopped it");
     assert_eq!(crashed.checkpoint().err().map(|e| e.code), Some(Code::Io), "no checkpoint");
     assert_eq!(crashed.close().err().map(|e| e.code), Some(Code::Io), "no clean close");
     drop((s, crashed));
@@ -506,13 +508,14 @@ fn a_failed_log_sync_stops_checkpoints_until_reopened() {
     db.checkpoint().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D55: a checkpoint that fails leaves
+/// Verifies: [DESIGN] RULES.md D25, D55. A checkpoint that fails leaves
 /// the row changes logged since the last counted toward the next
-/// (CHECKPOINT.AFTER_CHANGES): the next transaction to end asks for one
+/// (CHECKPOINT.AFTER_CHANGES). The next transaction to end asks for one
 /// again, though it changed fewer rows than the count.
-/// Regression test (R-TEST-7): the count was cleared as the pages were
-/// captured, so the failed checkpoint's retry waited for as many changes
-/// again.
+///
+/// Regression test (R-TEST-7). Without the fix the count was cleared as
+/// the pages were captured, so the failed checkpoint's retry waited for as
+/// many changes again.
 #[test]
 fn a_failed_checkpoint_keeps_its_count() {
     let scratch = Scratch::new("checkpoint-count");
@@ -543,10 +546,10 @@ fn counted(s: &Session, table: &str) -> String {
 }
 
 /// Verifies: [DESIGN] RULES.md D31, D25, a row store table's count of rows
-/// kept with its pages: reopened after a clean close, it holds the count
-/// the close saved; after a crash, the count its last checkpoint saved,
-/// moved by recovery's redo and undo, is exact: rows inserted and deleted
-/// after the checkpoint, committed, are counted; a deletion of a
+/// kept with its pages. Reopened after a clean close, it holds the count
+/// the close saved. After a crash, the count its last checkpoint saved,
+/// moved by recovery's redo and undo, is exact. Rows inserted and deleted
+/// after the checkpoint, committed, are counted. A deletion of a
 /// transaction open at the checkpoint, captured by it, and an insert of
 /// one open at the crash, are undone, and not counted.
 #[test]

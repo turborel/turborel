@@ -1,21 +1,21 @@
 //! The modes of a prepared CALL's dynamic parameters [ISO/IEC 9075-2:2023
-//! §20.10 GR7e] (RULES.md D977): each `?` described with the mode and the
-//! ordinal position of the parameter whose argument holds it, and the
+//! §20.10 GR7e] (RULES.md D977). Each `?` is described with the mode and
+//! the ordinal position of the parameter whose argument holds it, and the
 //! specific name of the procedure the CALL invokes, through the API and
-//! DESCRIBE alike; of an overloaded procedure, the one of as many
-//! parameters as arguments; DEFAULT of an argument, of no `?`.
+//! DESCRIBE alike. Of an overloaded procedure, the CALL invokes the one of
+//! as many parameters as arguments. DEFAULT as an argument holds no `?`.
 
 use turborel::catalog::ParameterMode;
 use turborel::db::{Database, Prepared, Session};
 use turborel::error::Code;
 use turborel::value::{Decimal, Value};
 
-use crate::common::{code_with as code, dynamic_host, run_with as run, set_text as text};
+use crate::common::{code_with as code, dynamic_host, rows, run_with as run, set_text as text};
 
-/// Schema A: T (K, N) of rows (1, 10) and (2, 20); MIXED (OUT, IN, INOUT),
-/// specific MIXED,
-/// and FIND of two parameters (IN, OUT) and of three (IN, OUT, OUT),
-/// specific FIND_TWO and FIND_THREE; and a session of A.
+/// Schema A, of T (K, N) of rows (1, 10) and (2, 20), MIXED (OUT, IN,
+/// INOUT), specific MIXED, and FIND of two parameters (IN, OUT) and of
+/// three (IN, OUT, OUT), specific FIND_TWO and FIND_THREE. Gives a session
+/// of A too.
 fn defined() -> (Database, Session) {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, N INTEGER)").unwrap();
@@ -42,18 +42,18 @@ fn int(n: i128) -> Value {
     Value::Exact(Decimal::new(n, 0))
 }
 
-/// Each of `p`'s `?`s: its parameter's mode and ordinal position.
+/// Each of `p`'s `?`s, as its parameter's mode and ordinal position.
 fn modes(p: &Prepared) -> Vec<(ParameterMode, Option<u32>)> {
     p.parameters().iter().map(|d| (d.mode, d.ordinal)).collect()
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §20.10 GR7e, §20.7 GR7a] RULES.md D977:
-/// each `?` of a prepared CALL is described with its parameter's mode and
-/// ordinal position, several of an IN parameter's expression each, those
-/// of named arguments in the order written; an execution gives values
-/// for the IN and INOUT ones and gives back the OUT and INOUT ones'; the
-/// procedure is told by its specific name; a `?` of another statement is
-/// IN, of no parameter.
+/// Verifies: [ISO/IEC 9075-2:2023 §20.10 GR7e, §20.7 GR7a] RULES.md D977.
+/// Each `?` of a prepared CALL is described with its parameter's mode and
+/// ordinal position. Several `?`s in one IN argument's expression are each
+/// described so, and those of named arguments come in the order written.
+/// An execution gives values for the IN and INOUT ones and gives back the
+/// OUT and INOUT ones'. The procedure is told by its specific name. A `?`
+/// of another statement is IN, of no parameter.
 #[test]
 fn each_dynamic_parameter_of_a_call_has_its_mode_20_10() {
     let (_db, a) = defined();
@@ -73,12 +73,12 @@ fn each_dynamic_parameter_of_a_call_has_its_mode_20_10() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.18 SR9b, §11.60 SR20a, §20.10 GR7e
-/// vi] RULES.md D977: of procedures of one name, a CALL invokes the one of
+/// vi] RULES.md D977. Of procedures of one name, a CALL invokes the one of
 /// as many parameters as it has arguments, which describes its `?`s and
-/// is told by its specific name; DEFAULT of an IN or INOUT parameter's
-/// argument holds no `?` (Features T522 and T523), and a CALL of fewer
-/// arguments than parameters is refused (-103), as no parameter has a
-/// default.
+/// is told by its specific name. DEFAULT as an IN or INOUT parameter's
+/// argument holds no `?` (Features T522 and T523). A CALL of fewer
+/// arguments than parameters is refused (SQLCODE -103), as no parameter
+/// has a default.
 #[test]
 fn an_overloaded_procedure_and_a_default_argument_20_10() {
     let (_db, a) = defined();
@@ -99,11 +99,11 @@ fn an_overloaded_procedure_and_a_default_argument_20_10() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §20.10 GR7e iv to vi, Table 33, §20.5
-/// SR3a] RULES.md D977: DESCRIBE INPUT and DESCRIBE OUTPUT of a CALL set
+/// SR3a] RULES.md D977. DESCRIBE INPUT and DESCRIBE OUTPUT of a CALL set
 /// each item's PARAMETER_MODE to its parameter's mode's code (1 IN, 2
 /// INOUT, 4 OUT), PARAMETER_ORDINAL_POSITION to its position and the
-/// PARAMETER_SPECIFIC items to the procedure's specific name; of another
-/// statement they are 0 and empty; SET DESCRIPTOR sets none of them
+/// PARAMETER_SPECIFIC items to the procedure's specific name. Of another
+/// statement they are 0 and empty. SET DESCRIPTOR sets none of them
 /// (SQLCODE -103).
 #[test]
 fn describe_sets_each_parameters_mode_20_10() {
@@ -122,7 +122,8 @@ fn describe_sets_each_parameters_mode_20_10() {
     run(&a, "DESCRIBE INPUT C USING SQL DESCRIPTOR 'D'", &mut p).unwrap();
     assert_eq!(item(&mut p, 1), ["1", "2", "MIXED", "A"]);
     assert_eq!(item(&mut p, 2), ["2", "3", "MIXED", "A"]);
-    assert!(!p.value("DN").to_string().is_empty(), "the catalog's name");
+    let catalog = rows(&a, "SELECT CATALOG_NAME FROM INFORMATION_SCHEMA.INFORMATION_SCHEMA_CATALOG_NAME").unwrap().concat();
+    assert_eq!(p.value("DN").to_string(), catalog, "the catalog's name");
     run(&a, "DESCRIBE OUTPUT C USING SQL DESCRIPTOR 'D'", &mut p).unwrap();
     assert_eq!(item(&mut p, 1), ["4", "1", "MIXED", "A"]);
     assert_eq!(item(&mut p, 2), ["2", "3", "MIXED", "A"]);

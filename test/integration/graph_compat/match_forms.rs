@@ -4,7 +4,7 @@
 
 use super::{people, refused, rows};
 
-/// Verifies: [EXTENSION] [GS §10.1]: two MATCH conjuncts of a WHERE clause
+/// Verifies: [EXTENSION] [GS §10.1]. Two MATCH conjuncts of a WHERE clause
 /// are one MATCH of both patterns, and a MATCH reads tables of a joined
 /// table of the FROM clause.
 #[test]
@@ -17,9 +17,9 @@ fn match_conjuncts_and_joined_tables_10_1() {
     assert_eq!(rows(&s, joined), ["Carol"]);
 }
 
-/// Verifies: [EXTENSION] [GS §10.1], [ISO/IEC 9075:1992 §7.9 SR4]: SELECT *
+/// Verifies: [EXTENSION] [GS §10.1], [ISO/IEC 9075:1992 §7.9 SR4]. SELECT *
 /// of a MATCH is each table's columns, of a joined table's tables and of a
-/// derived table too; over a collection derived table it is not supported
+/// derived table too. Over a collection derived table it is not supported
 /// (SQLCODE -900).
 #[test]
 fn select_star_of_a_match_10_1() {
@@ -32,7 +32,7 @@ fn select_star_of_a_match_10_1() {
     assert_eq!(refused(&s, unnest, "SELECT *"), -900);
 }
 
-/// Verifies: [EXTENSION] [GS §10.1]: a MATCH under OR may sit in an AND, an
+/// Verifies: [EXTENSION] [GS §10.1]. A MATCH under OR may sit in an AND, an
 /// IS test or a parenthesized condition of it, each read as the IN
 /// predicate of its tables' keys.
 #[test]

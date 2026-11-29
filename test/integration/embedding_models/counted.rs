@@ -1,9 +1,9 @@
-//! A model plug-in that counts what it is asked: COUNTED, of 4 dense
-//! FLOAT32 dimensions, each vector the text's length then 1, 0, 0. It
-//! fails for a text holding "bad", and for the first `failing` batches
-//! asked; it records each batch's size and the options it was configured
-//! with, a model's octets FROM BLOB among them, and gives the version
-//! `version` holds. Registered under another name, it is that plug-in.
+//! A model plug-in that counts what it is asked. COUNTED gives 4 dense
+//! FLOAT32 dimensions, each vector the text's length then 1, 0, 0. It fails
+//! for a text holding "bad", and for the first `failing` batches asked. It
+//! records each batch's size and the options it was configured with, a
+//! model's octets FROM BLOB among them. It gives the version `version`
+//! holds. Registered under another name, it is that plug-in.
 
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -96,13 +96,13 @@ pub fn prepared(db: &Database) {
     db.set_job_policy(JobPolicy::Manual).unwrap();
 }
 
-/// COUNTED registered in `db`, version 1: what it is asked.
+/// COUNTED registered in `db`, version 1, and what it is asked.
 pub fn registered(db: &Database) -> Arc<Asked> {
     registered_as(db, "COUNTED")
 }
 
-/// The plug-in of name `name` registered in `db`, version 1: what it is
-/// asked.
+/// The plug-in of name `name` registered in `db`, version 1, and what it
+/// is asked.
 pub fn registered_as(db: &Database, name: &'static str) -> Arc<Asked> {
     let asked = Arc::new(Asked { version: AtomicU32::new(1), ..Asked::default() });
     db.register_embedder(Arc::new(Counted { name, asked: Arc::clone(&asked) })).unwrap();

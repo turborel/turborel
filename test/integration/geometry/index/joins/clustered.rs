@@ -21,10 +21,10 @@ fn populated() -> Database {
     db
 }
 
-/// Verifies: [DESIGN] D29, D85: a spatial join spanning multiple buffered
+/// Verifies: [DESIGN] D29, D85. A spatial join spanning multiple buffered
 /// blocks keeps its snapshot across moved, NULL and equal-envelope shape
 /// updates and an insertion. Later reads see the changes, with no duplicate
-/// from counted versions; rollback restores the full visible result.
+/// from counted versions. Rollback restores the full visible result.
 #[test]
 fn clustered_geometry_join_preserves_snapshots_across_blocks() {
     let db = populated();

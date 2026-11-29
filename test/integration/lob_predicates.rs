@@ -1,10 +1,10 @@
 //! Large objects in predicates and aggregates [ISO/IEC 9075-2:2023 §4.1,
-//! §9.12, §9.14]: an operation that orders or groups its operands refuses
-//! a large object; equality, IN, a quantified comparison, MATCH and a
-//! join compare values of many chunks as they are read; LISTAGG joins
-//! character large objects; and LIKE under a collation of one character
-//! at a time folds a character large object a chunk at a time, under one
-//! of contractions holds it whole up to a chunk (RULES.md D79).
+//! §9.12, §9.14]. An operation that orders or groups its operands refuses
+//! a large object. Equality, IN, a quantified comparison, MATCH and a join
+//! compare values of many chunks as they are read. LISTAGG joins character
+//! large objects. LIKE under a collation of one character at a time folds
+//! a character large object a chunk at a time, and under one of
+//! contractions holds it whole up to a chunk (RULES.md D79).
 
 use turborel::db::{Database, Session};
 use turborel::error::Code;
@@ -13,7 +13,7 @@ use turborel::value::{Decimal, Value};
 
 use crate::common::{code, rows, state};
 
-/// Schema A: tables T and U, each of a CLOB C and an INTEGER K. T holds
+/// Schema A with tables T and U, each of a CLOB C and an INTEGER K. T holds
 /// 1, a text of 600000 characters; 2, 'x'; 3, the text, its last
 /// character changed. U holds 10, the text, and 20, 'x '.
 fn tables() -> (Database, Session, String) {
@@ -32,8 +32,9 @@ fn tables() -> (Database, Session, String) {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.1, §9.12 SR3, §9.14 SR3; §11.7
 /// SR6, §11.8 SR4] a large object is an operand of no ordering or grouping
-/// operation (SQLCODE -103): ORDER BY, GROUP BY, DISTINCT, MAX, `<`, UNIQUE as
-/// a predicate, and UNIQUE, PRIMARY KEY and FOREIGN KEY constraints.
+/// operation (SQLCODE -103). Such are ORDER BY, GROUP BY, DISTINCT, MAX, `<`,
+/// UNIQUE as a predicate, UNION, and UNIQUE, PRIMARY KEY and FOREIGN KEY
+/// constraints. UNION ALL groups nothing, so it takes one.
 #[test]
 fn large_objects_are_neither_ordered_nor_grouped_9_12_9_14() {
     let (db, a, _) = tables();
@@ -58,7 +59,7 @@ fn large_objects_are_neither_ordered_nor_grouped_9_12_9_14() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §8.2, §8.4, §8.9, §8.12 GR2,
-/// §7.10] equality of values of many chunks, read as compared: `=` and `<>`, IN
+/// §7.10] equality of values of many chunks, read as compared, by `=` and `<>`, IN
 /// and NOT IN, `= ANY`, MATCH of a value and of a row, EXISTS of a correlated
 /// equality and a join. The one differing at its last character matches none; a
 /// character string pads as it compares.
@@ -80,8 +81,8 @@ fn large_objects_of_many_chunks_compare_equal_as_read_8_2() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 SR11d, GR11g] LISTAGG of
-/// character large objects (IA044, a CHARACTER VARYING of 32767 characters):
-/// joined when short; a value longer than the result is SQLSTATE 22001 under ON
+/// character large objects (IA044, a CHARACTER VARYING of 32767 characters)
+/// joins them when short; a value longer than the result is SQLSTATE 22001 under ON
 /// OVERFLOW ERROR, and counted but left out under TRUNCATE.
 #[test]
 fn listagg_of_character_large_objects_10_9() {
@@ -94,7 +95,7 @@ fn listagg_of_character_large_objects_10_9() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §8.5 GR3d] (IA060) LIKE of a
-/// character large object under a collation: CASE_INSENSITIVE, of one character
+/// character large object under a collation. CASE_INSENSITIVE, of one character
 /// at a time, folds it a chunk at a time, however long; UNICODE, of
 /// contractions, holds a short one whole, and refuses one past a chunk (SQLCODE
 /// -900, SQLSTATE 0A000).
@@ -112,7 +113,7 @@ fn like_of_large_objects_under_a_collation_8_5() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §8.5 SR2, GR4] (Features T022,
-/// T042) the `<octet like predicate>`: `_` any octet, `%` any octets, of BINARY
+/// T042) the `<octet like predicate>`, `_` any octet and `%` any octets, of BINARY
 /// VARYING and of a binary large object of many chunks, read as matched; an
 /// escape octet making `%` itself; NOT; a null operand unknown; an escape octet
 /// not one octet SQLSTATE 2200D, one followed by another octet 22025; a

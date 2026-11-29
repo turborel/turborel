@@ -5,7 +5,7 @@
 use turborel::db::{Database, Session};
 use turborel::error::Code;
 
-/// Schema A: F, of two CHARACTER(20000) and two BINARY(20000) columns.
+/// Schema A, with F of two CHARACTER(20000) and two BINARY(20000) columns.
 fn fixed() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE F (A CHARACTER(20000), B CHARACTER(20000), X BINARY(20000), Y BINARY(20000))")
@@ -21,9 +21,9 @@ fn value(s: &Session, sql: &str) -> String {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.32 SR6a iii] [ISO/IEC 9075:1992
 /// §6.13 SR3a ii] a concatenation of two fixed-length character strings,
-/// or of two fixed-length binary strings, is of fixed length their sum:
-/// past the longest fixed-length string (32,767) it is refused, SQLCODE
-/// -103; with a varying operand it is varying, at most the longest.
+/// or of two fixed-length binary strings, is of fixed length their sum.
+/// Past the longest fixed-length string (32,767) it is refused, SQLCODE
+/// -103. With a varying operand it is varying, at most the longest.
 #[test]
 fn fixed_concatenations_past_the_longest_are_refused() {
     let db = fixed();

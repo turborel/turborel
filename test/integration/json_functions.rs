@@ -1,9 +1,9 @@
 //! The SQL/JSON query operators [ISO/IEC 9075-2:2023 §4.48.4; RULES.md
-//! D84]: JSON_EXISTS [§8.23], JSON_VALUE [§6.28] and JSON_QUERY [§6.35],
-//! of the `<JSON API common syntax>` [§10.14], with PASSING, RETURNING,
+//! D84]. They are JSON_EXISTS [§8.23], JSON_VALUE [§6.28] and JSON_QUERY
+//! [§6.35], of the `<JSON API common syntax>` [§10.14], with PASSING, RETURNING,
 //! the wrappers, the quotes and ON EMPTY and ON ERROR, in statements.
 
-use turborel::error::SqlState;
+use turborel::error::{Code, SqlState};
 use turborel::value::Value;
 
 use crate::common::{broke, exec, expected, failed, refused, rows, setup};
@@ -41,7 +41,7 @@ fn json_value_6_28() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.28; §9.48 GR4, GR5;
-/// Features T825, T826] Each ON EMPTY and ON ERROR behavior of JSON_VALUE:
+/// Features T825, T826] Each ON EMPTY and ON ERROR behavior of JSON_VALUE.
 /// ERROR ON EMPTY is 22035, and ON ERROR then replaces it, so ERROR ON
 /// EMPTY alone, NULL ON ERROR implicit, is null [GR4c i, GR5c]; ERROR ON
 /// ERROR raises 22034 of two items, 2203F of an array, 2203G of an item of
@@ -79,7 +79,7 @@ fn json_value_behaviors_9_48() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.35 SR1b, SR4 to SR9;
 /// §9.49 GR4, GR5; Features T828, T829] JSON_QUERY serializes the one item
-/// its path gives as JSON text: WITH (UNCONDITIONAL) ARRAY WRAPPER wraps
+/// its path gives as JSON text. WITH (UNCONDITIONAL) ARRAY WRAPPER wraps
 /// the sequence in an array, WITH CONDITIONAL ARRAY WRAPPER unless it is
 /// one array or object, so a lone scalar is wrapped [GR4a iv]; WITHOUT
 /// ARRAY, the default, does not, and two items are then 22034; an empty
@@ -109,7 +109,7 @@ fn json_query_6_35() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.35 SR4, SR5; §9.49 GR4c,
 /// GR5a, GR6; Feature T825] Each ON EMPTY and ON ERROR behavior of
-/// JSON_QUERY: ERROR ON EMPTY is 22035, EMPTY ARRAY and EMPTY OBJECT give
+/// JSON_QUERY. ERROR ON EMPTY is 22035, EMPTY ARRAY and EMPTY OBJECT give
 /// `[]` and `{}`; ERROR ON ERROR raises 22034 of two items unwrapped, and
 /// 22001 of a text longer than the type, which §9.43 GR2a iii raises
 /// whatever ON ERROR says; NULL, EMPTY ARRAY and EMPTY OBJECT ON ERROR
@@ -134,7 +134,7 @@ fn json_query_behaviors_9_49() {
 /// Verifies: [ISO/IEC 9075-2:2023 §8.23 SR1, GR1, GR4] JSON_EXISTS
 /// is True if the path gives an item, False if none, Unknown of a null
 /// context item; an exception is False (FALSE ON ERROR being implicit),
-/// True, Unknown or raised, as its ON ERROR says. It is a predicate: in a
+/// True, Unknown or raised, as its ON ERROR says. It is a predicate in a
 /// WHERE clause, under NOT and IS, and a value of a select list.
 #[test]
 fn json_exists_8_23() {
@@ -156,7 +156,7 @@ fn json_exists_8_23() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §10.14 SR4, SR5; §9.46 SR4,
 /// GR11b; §10.12; Feature T823] A PASSING argument's value is its named
-/// variable's: the `<identifier>`'s value, a regular identifier in upper
+/// variable's. The `<identifier>`'s value, a regular identifier in upper
 /// case, a delimited identifier's body, is the name, so AS x is $X and AS
 /// "x" is $x; without FORMAT JSON a value is the item it is, a string a
 /// string, an interval cast to one, a null value the SQL/JSON null; FORMAT
@@ -184,8 +184,9 @@ fn passing_t823() {
 /// starts with that is a named variable is a character string argument
 /// without FORMAT JSON, else SQLCODE -103; a literal initial, or the
 /// variable elsewhere, needs neither. MC/DC of `FORMAT JSON || not a
-/// character string`: a string FORMAT JSON refused, a number refused, a
-/// string without it taken.
+/// character string`. A string FORMAT JSON is refused, a number refused,
+/// and a string without it taken. A named variable deep in a filter is
+/// refused too.
 #[test]
 fn starts_with_9_46() {
     let db = setup();
@@ -205,18 +206,18 @@ fn starts_with_9_46() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §10.14 SR1, SR2a; §10.12 SR3,
 /// SR6 to SR8; §10.13 SR2, SR2a; §6.28 SR2; §6.35 SR8; §9.46 SR3; §9.48
-/// GR4c iii] The binder's refusals, each as the statement is prepared: a
-/// context item of no string type, a binary string's (SQLCODE -900), AS a
+/// GR4c iii] The binder's refusals, each as the statement is prepared. They
+/// are a context item of no string type, a binary string's (SQLCODE -900), AS a
 /// table path name, ENCODING of a character string, a returned type
 /// JSON_VALUE or JSON_QUERY does not return, a binary one (-900), QUOTES
 /// with WITH a wrapper, an argument of a binary string without FORMAT
 /// JSON, of an array, of no string with it, a DEFAULT CAST does not take
 /// to the returned type, and a path specification no path expression.
-/// MC/DC of `returnable`: INTERVAL, BINARY and an array type, of no
-/// condition, refused, a character string, numeric, datetime and BOOLEAN
-/// type each alone returned (`json_value_6_28`); of QUOTES and WITH
-/// CONDITIONAL or UNCONDITIONAL WRAPPER: both refused, either alone taken
-/// (`json_query_6_35`).
+/// MC/DC of `returnable`. INTERVAL, BINARY and an array type, of no
+/// condition, are refused, and a character string, numeric, datetime and
+/// BOOLEAN type each alone returned (`json_value_6_28`). MC/DC of QUOTES
+/// and WITH CONDITIONAL or UNCONDITIONAL WRAPPER. Both are refused, and
+/// either alone taken (`json_query_6_35`).
 #[test]
 fn refusals_10_14() {
     let db = setup();
@@ -248,12 +249,13 @@ fn refusals_10_14() {
     ];
     for (sql, refusal) in cases {
         assert_eq!(refused(&s, sql), refusal, "{sql}");
-        assert!(s.prepare(sql).is_err(), "{sql} is refused as it is prepared");
+        let prepared = s.prepare(sql).err().map(|e| (e.sqlcode(), e.sqlstate().as_str().to_owned(), e.rule));
+        assert_eq!(prepared, Some(refusal), "{sql} is refused as it is prepared");
     }
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.35, §6.28, §8.23, §10.12,
-/// §10.13] The Format's errors: a path specification that is no literal,
+/// §10.13] The Format's errors are a path specification that is no literal,
 /// a FORMAT of another representation than JSON, an ENCODING of none of
 /// UTF8, UTF16 and UTF32, ON of neither EMPTY nor ERROR, EMPTY of neither
 /// ARRAY nor OBJECT, a PASSING argument with no identifier, WRAPPER or
@@ -282,8 +284,8 @@ fn syntax_6_35() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.48 GR4b iii 2, §9.49 GR5b
 /// i; ISO/IEC 9075:1992 §3.3.4.1] A cast that cuts a string to the
-/// returned type completes with the warning 01004, as CAST does: of
-/// JSON_VALUE, and of JSON_QUERY OMIT QUOTES.
+/// returned type completes with the warning 01004, as CAST does. That is
+/// so of JSON_VALUE, and of JSON_QUERY OMIT QUOTES.
 #[test]
 fn warnings_9_48() {
     let db = setup();
@@ -297,10 +299,10 @@ fn warnings_9_48() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.16 SR1g, SR1h, SR1al; §11.9 CR2;
-/// §8.23, §6.28, §6.35; §20.7 GR5a] The operators where an expression may
-/// be: a query's select list and WHERE, and a view; each a potential
-/// source of non-determinism, so a CHECK constraint or a generation
-/// expression with one is SQLCODE -103; a `?` context item or argument
+/// §8.23, §6.28, §6.35; §20.7 GR5a] The operators stand where an
+/// expression may, in a query's select list and WHERE, and in a view. Each
+/// is a potential source of non-determinism, so a CHECK constraint or a
+/// generation expression with one is SQLCODE -103. A `?` context item or argument
 /// FORMAT JSON is CHARACTER VARYING, a DEFAULT the returned type, and an
 /// argument without FORMAT JSON refused; two calls of the same operands
 /// but other clauses are two expressions, as two sums of them.
@@ -336,15 +338,16 @@ fn where_written_8_23() {
     assert_eq!(c.fetch().unwrap().map(|r| r[0].to_string()), Some("3".to_owned()));
     let mut c = s.open_prepared(&p, &[text("{}"), text("1"), text("9")]).unwrap();
     assert_eq!(c.fetch().unwrap().map(|r| r[0].to_string()), Some("9".to_owned()));
-    assert!(s.prepare("VALUES JSON_VALUE('{}', 'lax $B' PASSING ? AS B)").is_err());
+    let untyped = s.prepare("VALUES JSON_VALUE('{}', 'lax $B' PASSING ? AS B)").err().map(|e| e.code);
+    assert_eq!(untyped, Some(Code::SyntaxRule));
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §5.2] JSON_EXISTS, JSON_VALUE
 /// and JSON_QUERY are the operators only before "(", and the words of
 /// their Formats, no key words of SQL-92, only where the Formats have
-/// them: so columns of those names are columns, in a WHERE clause too.
-/// MC/DC of `at_json` of JSON_VALUE: JSON_VALUE before `(` the operator,
-/// before `+` a column, and JSON_QUERY before `(` not JSON_VALUE.
+/// them. So columns of those names are columns, in a WHERE clause too.
+/// MC/DC of `at_json` of JSON_VALUE. JSON_VALUE before `(` is the
+/// operator, before `+` a column, and JSON_QUERY before `(` not JSON_VALUE.
 #[test]
 fn words_stay_identifiers_5_2() {
     let db = setup();
@@ -365,7 +368,7 @@ fn words_stay_identifiers_5_2() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.45 GR1; §9.46 GR11g ii 6
 /// C IX to XIX; Features T840, T865 to T878] A statement's path reads hex
-/// integer literals and the casting item methods: integer(), decimal() of
+/// integer literals and the casting item methods. integer(), decimal() of
 /// a precision and scale, date(), boolean() and string() cast an item by
 /// CAST, and an item a method does not take is its exception, 2202W of
 /// date() and 2202V of boolean(), which ON ERROR replaces.

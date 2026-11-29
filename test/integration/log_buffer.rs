@@ -1,15 +1,16 @@
-//! The log's buffer (RULES.md D25, D921): a commit of LOG.COMMIT_SYNC OFF
+//! The log's buffer (RULES.md D25, D921). A commit of LOG.COMMIT_SYNC OFF
 //! leaves its record in the log's memory, written with those of other
-//! commits; a commit that waits writes them all with its own, in one write
-//! and one sync; and what a failure leaves, of the process alone or of the
-//! system, between the append and the write, between the write and the
-//! sync, and after the sync, is a prefix of the commits, as the setting
-//! promises.
+//! commits. A commit that waits writes them all with its own, in one write
+//! and one sync. What a failure leaves is a prefix of the commits, as the
+//! setting promises. This holds of a failure of the process alone or of
+//! the system, between the append and the write, between the write and
+//! the sync, and after the sync.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use turborel::db::{Database, OpenOptions, Opened};
+use turborel::error::Code;
 use turborel::threads::JobPolicy;
 use turborel::value::Value;
 
@@ -37,8 +38,9 @@ fn commit(db: &Database, id: i32, waits: bool) {
     s.commit().unwrap();
 }
 
-/// Copies the files under `from` to `to`, as they are now: what a failure
-/// of the process alone leaves, the system keeping what was written.
+/// Copies the files under `from` to `to`, as they are now. That is what a
+/// failure of the process alone leaves, the system keeping what was
+/// written.
 fn image(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();
     for entry in std::fs::read_dir(from).unwrap() {
@@ -68,13 +70,13 @@ fn ids(ids: &[i32]) -> Vec<String> {
     ids.iter().map(ToString::to_string).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D921, a failure of the process alone:
-/// between the append of a commit of LOG.COMMIT_SYNC OFF to the log's
+/// Verifies: [DESIGN] RULES.md D25, D921, a failure of the process alone.
+/// Between the append of a commit of LOG.COMMIT_SYNC OFF to the log's
 /// buffer and the buffer's write, the files hold none of the commits left
-/// there and every commit before them; once the buffer is written, here
-/// by the log sync job under LOG.SYNC_AFTER_MS 0, which writes and syncs
-/// nothing, they hold them all; a commit that waits is held from the
-/// moment it returns, with every commit before it.
+/// there and every commit before them. Once the buffer is written, they
+/// hold them all. Here the log sync job writes it under LOG.SYNC_AFTER_MS
+/// 0, which syncs nothing. A commit that waits is held from the moment it
+/// returns, with every commit before it.
 #[test]
 fn a_failure_of_the_process_loses_only_the_commits_still_buffered() {
     let scratch = Scratch::new("log-buffer-process");
@@ -98,10 +100,10 @@ fn a_failure_of_the_process_loses_only_the_commits_still_buffered() {
 }
 
 /// Verifies: [DESIGN] RULES.md D25, D921, a failure of the system (each
-/// file cut to its last sync): commits of LOG.COMMIT_SYNC OFF are lost
-/// whether still in the log's buffer or written and not synced, as before
-/// the log had a buffer, every commit before them kept; once the log sync
-/// job syncs, or a commit that waits, they are kept.
+/// file cut to its last sync). Commits of LOG.COMMIT_SYNC OFF are lost
+/// whether still in the log's buffer or written and not synced, and every
+/// commit before them is kept. Once the log sync job syncs, or a commit
+/// waits, they are kept.
 #[test]
 fn a_failure_of_the_system_loses_the_commits_not_synced() {
     for (stage, expected) in [("buffered", vec![1]), ("written", vec![1]), ("synced", vec![1, 2, 3]), ("waited", vec![1, 2, 3, 4])] {
@@ -125,10 +127,10 @@ fn a_failure_of_the_system_loses_the_commits_not_synced() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D921, D25: a write of the log's buffer that
+/// Verifies: [DESIGN] RULES.md D921, D25. A write of the log's buffer that
 /// a failure tears, half of it reaching the file, leaves a prefix of the
-/// commits: recovery cuts the torn end, keeps every commit before the
-/// buffer's, and the database opened again takes changes.
+/// commits. Recovery cuts the torn end and keeps every commit before the
+/// buffer's. The database opened again takes changes.
 #[test]
 fn a_torn_write_of_the_buffer_leaves_a_prefix() {
     let scratch = Scratch::new("log-buffer-torn");
@@ -140,7 +142,7 @@ fn a_torn_write_of_the_buffer_leaves_a_prefix() {
         commit(&db, id, false);
     }
     faults.inject(Rule::tear().on("log/segment").times(1));
-    assert!(db.run_due().is_err(), "the buffer's write, torn");
+    assert_eq!(db.run_due().err().map(|e| e.code), Some(Code::Io), "the buffer's write, torn");
     image(&dir, &scratch.path("torn"));
     let kept = recovered(&scratch.path("torn"));
     assert!(kept.len() < 9 && kept == ids(&(1..=i32::try_from(kept.len()).unwrap()).collect::<Vec<_>>()), "a prefix: {kept:?}");
@@ -152,7 +154,7 @@ fn a_torn_write_of_the_buffer_leaves_a_prefix() {
     drop(db);
 }
 
-/// Verifies: [DESIGN] RULES.md D921, D25: a commit that waits, alone,
+/// Verifies: [DESIGN] RULES.md D921, D25. A commit that waits, alone,
 /// still makes one write of the log and one sync of its segment; three
 /// commits of LOG.COMMIT_SYNC OFF make no write, and the commit that
 /// waits after them one write for the four and one sync.
@@ -162,7 +164,8 @@ fn a_lone_commit_that_waits_makes_one_write_and_one_sync() {
     let dir = scratch.path("db");
     let (db, faults) = made(&dir);
     commit(&db, 1, true);
-    // Counted: a rule that delays each write of a segment by nothing.
+    // A rule that delays each write of a segment by nothing, so counts
+    // them.
     faults.inject(Rule::delay(Duration::ZERO).on("log/segment"));
     let (writes, _) = (faults.injected(), faults.take_syncs());
     commit(&db, 2, true);

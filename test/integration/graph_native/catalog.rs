@@ -1,14 +1,14 @@
-//! The Information Schema's views of node and edge tables (§4.2): their
-//! hidden columns, GRAPH_TABLES and CONNECTION_CONSTRAINTS, the adjacency
-//! index of each edge table, and the implicit graph SYS_GRAPH.
+//! The Information Schema's views of node and edge tables (§4.2). They
+//! show their hidden columns, GRAPH_TABLES and CONNECTION_CONSTRAINTS, the
+//! adjacency index of each edge table, and the implicit graph SYS_GRAPH.
 
 use super::{rows, social};
 
-/// Verifies: [EXTENSION] §4.2: COLUMNS shows each pseudo-column last,
-/// hidden, of the identity's type; GRAPH_TABLES each node and edge table;
-/// CONNECTION_CONSTRAINTS each clause; TABLE_CONSTRAINTS a CONNECTION
-/// constraint; INDEXES each table's own indexes, an edge table's
-/// adjacency index among them.
+/// Verifies: [EXTENSION] §4.2. COLUMNS shows each pseudo-column last,
+/// hidden, of the identity's type. GRAPH_TABLES shows each node and edge
+/// table, and CONNECTION_CONSTRAINTS each clause. TABLE_CONSTRAINTS shows a
+/// CONNECTION constraint. INDEXES shows each table's own indexes, an edge
+/// table's adjacency index among them. Another user sees none of them.
 #[test]
 fn node_and_edge_tables_are_shown_4_2() {
     let db = social();
@@ -39,10 +39,10 @@ fn node_and_edge_tables_are_shown_4_2() {
     assert_eq!(rows(&b, "SELECT COUNT(*) FROM INFORMATION_SCHEMA.GRAPH_TABLES"), ["0"]);
 }
 
-/// Verifies: [EXTENSION] §4.2: SYS_GRAPH has each node table as a vertex
+/// Verifies: [EXTENSION] §4.2. SYS_GRAPH has each node table as a vertex
 /// table keyed by `$NODE_ID`, labelled by its name, its own columns its
-/// properties; each edge table once for each pair of node tables it may
-/// join, a CONNECTION constraint's pairs alone; it follows tables
+/// properties. It has each edge table once for each pair of node tables it
+/// may join, or a CONNECTION constraint's pairs alone. It follows tables
 /// created, altered and dropped, and goes with the last node table.
 #[test]
 fn sys_graph_follows_the_tables_4_2() {

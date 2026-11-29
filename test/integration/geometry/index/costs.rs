@@ -1,6 +1,6 @@
-//! Spatial probes priced by the geometry column's statistics (D137): the
-//! rows a window meets from the envelope grid, the vertices each row's
-//! evaluation tests, and how closely the rows a probe fetches lie.
+//! Spatial probes priced by the geometry column's statistics (D137). They
+//! use the rows a window meets from the envelope grid, the vertices each
+//! row's evaluation tests, and how closely the rows a probe fetches lie.
 
 use super::*;
 
@@ -36,9 +36,9 @@ fn noted(plan: &str, label: &str) -> f64 {
     after.split([',', ' ', ']']).next().unwrap().parse().unwrap()
 }
 
-/// Verifies: [DESIGN] D137: once a geometry column's statistics are
+/// Verifies: [DESIGN] D137. Once a geometry column's statistics are
 /// gathered, a broad window's rows are estimated from its envelope grid,
-/// not the tree, near the rows it meets; EXPLAIN shows the estimate, the
+/// not the tree, near the rows it meets. EXPLAIN shows the estimate, the
 /// vertices, the clustering and both costs, and the rows are a scan's.
 #[test]
 fn broad_windows_are_estimated_from_the_envelope_grid() {
@@ -58,10 +58,10 @@ fn broad_windows_are_estimated_from_the_envelope_grid() {
     assert!(narrow.contains("by the index"), "a window of few rows is counted by the index: {narrow}");
 }
 
-/// Verifies: [DESIGN] D137: rows laid out in space are fetched near each
+/// Verifies: [DESIGN] D137. Rows laid out in space are fetched near each
 /// other, so a probe of three tenths of them costs less than a scan, and
-/// the same rows in no spatial order are scanned. MC/DC: clustering alone
-/// differs between the two tables.
+/// the same rows in no spatial order are scanned. For MC/DC, clustering
+/// alone differs between the two tables.
 #[test]
 fn clustered_rows_keep_a_broad_probe_and_scattered_rows_scan() {
     let db = schema();
@@ -98,7 +98,7 @@ fn filter_est(plan: &str, table: &str) -> f64 {
     est.split([',', ')']).next().unwrap().parse().unwrap_or_else(|_| panic!("{line}"))
 }
 
-/// Verifies: [DESIGN] D137: the filter over a table access, or the index
+/// Verifies: [DESIGN] D137. The filter over a table access, or the index
 /// scan deciding the windowed conjunct of each entry in its place (D85),
 /// estimates it to keep the rows the spatial probe priced is estimated to
 /// find, read by the probe or by a scan, so EXPLAIN agrees with itself.
@@ -131,10 +131,10 @@ fn polygon(x: u32, y: u32, sides: u32) -> String {
     format!("ST_GEOMFROMTEXT('POLYGON (({}))')", ring.join(", "))
 }
 
-/// Verifies: [DESIGN] D137: a spatial conjunct's evaluation grows with
+/// Verifies: [DESIGN] D137. A spatial conjunct's evaluation grows with
 /// its rows' vertices, which a scan pays of every row and a probe of the
 /// rows it finds, so the same window over squares is scanned and over
-/// polygons of 200 vertices probed. MC/DC: vertices alone differ.
+/// polygons of 200 vertices probed. For MC/DC, vertices alone differ.
 #[test]
 fn many_vertices_turn_a_scan_into_a_probe() {
     let db = schema();

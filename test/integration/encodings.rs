@@ -1,8 +1,8 @@
 //! The encoding pipeline (RULES.md D30) in the block manager and the pager,
-//! with two test encodings standing in for the plug-ins (RULES.md D48): a
-//! run-length compression that stores input raw when compressing would not
-//! shrink it, and a scrambling bound to its context, standing in for an
-//! authenticated encryption.
+//! with two test encodings standing in for the plug-ins (RULES.md D48). One
+//! is a run-length compression that stores input raw when compressing would
+//! not shrink it. The other is a scrambling bound to its context, standing
+//! in for an authenticated encryption.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -51,7 +51,7 @@ fn file_contains(path: &Path, needle: &[u8]) -> bool {
     std::fs::read(path).unwrap().windows(needle.len()).any(|w| w == needle)
 }
 
-/// Verifies: [DESIGN] RULES.md D30, encoding pipeline, block manager: each
+/// Verifies: [DESIGN] RULES.md D30, encoding pipeline, block manager. Each
 /// payload passes through the pipeline, compressed then scrambled, so the
 /// file holds neither the payload nor its plain bytes; reading by id and by
 /// cursor decodes it; the counters show the bytes stored, fewer for what
@@ -82,7 +82,7 @@ fn block_payloads_pass_through_the_pipeline() {
     assert_eq!(missing.err().map(|e| e.code), Some(Code::Api));
 }
 
-/// Verifies: [DESIGN] RULES.md D30, encoding pipeline, pager: each page's
+/// Verifies: [DESIGN] RULES.md D30, encoding pipeline, pager. Each page's
 /// whole content passes through the pipeline with its page number as
 /// context; content that compresses needs no overflow pages where the
 /// plain content would; content that does not compress is stored raw and
@@ -118,7 +118,7 @@ fn page_contents_pass_through_the_pipeline() {
     assert_eq!(Pager::open(&OsFileSystem, &path, &[crc32c()], &[]).err().map(|e| e.code), Some(Code::Api));
 }
 
-/// Verifies: [DESIGN] RULES.md D30, encoding pipeline: an encoding's
+/// Verifies: [DESIGN] RULES.md D30, encoding pipeline. An encoding's
 /// failure to decode is the read's failure, with its SQLCODE, in both
 /// components; a pipeline longer than `MAX_ENCODINGS` cannot be made.
 #[test]
@@ -132,6 +132,6 @@ fn an_encodings_failure_fails_the_read() {
     pager.allocate(1);
     pager.write(PageId(0), b"x").unwrap();
     assert_eq!(pager.read(PageId(0), &mut Vec::new()).err().map(|e| e.code), Some(Code::Corrupt));
-    let too_many: Vec<Arc<dyn Encoding>> = (0..=MAX_ENCODINGS).map(|_| Arc::new(RunLength) as Arc<dyn Encoding>).collect();
+    let too_many: Vec<Arc<dyn Encoding>> = (0..=MAX_ENCODINGS).map(|_| -> Arc<dyn Encoding> { Arc::new(RunLength) }).collect();
     assert_eq!(Pipeline::new(too_many).err().map(|e| e.code), Some(Code::Api));
 }

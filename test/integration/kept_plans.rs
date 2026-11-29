@@ -1,10 +1,10 @@
-//! Plans kept between executions of a prepared statement (RULES.md D45): a
-//! query, an INSERT and a searched or positioned UPDATE or DELETE bound
+//! Plans kept between executions of a prepared statement (RULES.md D45). A
+//! query, an INSERT and a searched or positioned UPDATE or DELETE is bound
 //! once, each execution filling in its values, in a session with declared
-//! local temporary tables too; bound again when the definitions, the
+//! local temporary tables too. It is bound again when the definitions, the
 //! settings or the session it was bound with changed, or at each execution
-//! when its plan holds the statement's instant; its results always those
-//! of the statement written with its values.
+//! when its plan holds the statement's instant. Its results are always
+//! those of the statement written with its values.
 
 use std::sync::Arc;
 
@@ -16,6 +16,7 @@ use turborel::value::{DataType, Decimal, Spelled, Value};
 
 use crate::common::{Rng, exec, rows, sorted};
 
+/// The integer `n`.
 fn int(n: i128) -> Value {
     Value::Exact(Decimal::new(n, 0))
 }
@@ -48,7 +49,7 @@ fn schema() -> (Database, Session) {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §17.9 GR5, §17.10, §17.14];
-/// [DESIGN] RULES.md D45: a prepared query, searched UPDATE and DELETE,
+/// [DESIGN] RULES.md D45. A prepared query, searched UPDATE and DELETE,
 /// and INSERT, executed many times with other values, make one plan each,
 /// and give what the statement written with the values gives.
 #[test]
@@ -78,7 +79,7 @@ fn a_prepared_statement_keeps_its_plan_between_executions() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §17.9 GR5f]; [DESIGN] RULES.md
-/// D45: a value its parameter's type takes none of fails as CAST fails,
+/// D45. A value its parameter's type takes none of fails as CAST fails,
 /// SQLSTATE 22018, whether the plan is kept or made, and the plan stays
 /// kept.
 #[test]
@@ -96,7 +97,7 @@ fn a_value_that_suits_no_parameter_fails_as_cast_does() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §17.6 GR10]; [DESIGN] RULES.md
-/// D45: a kept plan is made again after an index is made or dropped, a
+/// D45. A kept plan is made again after an index is made or dropped, a
 /// column added, a setting of the database or of the session set, and
 /// gives the rows of the definitions of then.
 #[test]
@@ -125,7 +126,7 @@ fn a_kept_plan_is_made_again_when_what_it_was_made_with_changes() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §17.6 GR10, §10.4 AR1];
-/// [DESIGN] RULES.md D45: a privilege revoked is missing at the next
+/// [DESIGN] RULES.md D45. A privilege revoked is missing at the next
 /// execution of a statement whose plan was kept while it was held.
 #[test]
 fn a_privilege_revoked_is_missing_at_the_next_execution() {
@@ -145,7 +146,7 @@ fn a_privilege_revoked_is_missing_at_the_next_execution() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.28, §17.6 GR10]; [DESIGN]
-/// RULES.md D27, D45: a plan kept is made again on the definitions the
+/// RULES.md D27, D45. A plan kept is made again on the definitions the
 /// session's transaction changed, uncommitted, and again once it rolled
 /// back.
 #[test]
@@ -161,13 +162,14 @@ fn a_kept_plan_follows_the_transactions_own_definitions() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §16.2, §16.4, §4.30];
-/// [DESIGN] RULES.md D45: a plan kept is made again when the session's
+/// [DESIGN] RULES.md D45. A plan kept is made again when the session's
 /// default schema or authorization identifier changes, so its names and
 /// privileges are those of then.
 #[test]
 fn a_kept_plan_follows_the_sessions_schema_and_user() {
     let (db, x) = schema();
-    // The database's owner, who may take another's identifier [§16.4 GR5].
+    // The database's owner, who may take another's identifier [ISO/IEC
+    // 9075:1992 §16.4 GR5].
     db.create_user("X", b"x").unwrap();
     db.set_owner("X").unwrap();
     db.schema("CREATE SCHEMA AUTHORIZATION Y CREATE TABLE T (K INTEGER NOT NULL, N INTEGER, S VARCHAR(8))").unwrap();
@@ -187,7 +189,7 @@ fn a_kept_plan_follows_the_sessions_schema_and_user() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.8 GR3, §11.5 GR2, §13.8
-/// GR4b i]; [DESIGN] RULES.md D45: a plan that holds the statement's
+/// GR4b i]; [DESIGN] RULES.md D45. A plan that holds the statement's
 /// instant, of CURRENT_TIMESTAMP, of a DEFAULT written or of a view's
 /// condition, is made at each execution; an INSERT's columns not written
 /// take their defaults anew from a kept plan.
@@ -227,11 +229,11 @@ fn targets() -> Params {
 }
 
 /// Verifies: [EXTENSION] [X3.135-1986 §8.4, §8.11; ISO/IEC 9075:1992
-/// §17.6 GR10, §17.19, §17.20]; [DESIGN] RULES.md D45: a positioned UPDATE
+/// §17.6 GR10, §17.19, §17.20]; [DESIGN] RULES.md D45. A positioned UPDATE
 /// and DELETE prepared keep their plan between executions, each changing
 /// the row its cursor is on, with its values; made again once an index is
 /// made; the privilege it was made with revoked, refused at the next
-/// execution. Regression test (R-TEST-7): they were bound at each
+/// execution. Regression test (R-TEST-7). They were bound at each
 /// execution.
 #[test]
 fn positioned_statements_keep_their_plan_between_executions() {
@@ -272,11 +274,11 @@ fn positioned_statements_keep_their_plan_between_executions() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §13.11, §17.6 GR10]; [DESIGN]
-/// RULES.md D45: a session that declared local temporary tables keeps its
+/// RULES.md D45. A session that declared local temporary tables keeps its
 /// prepared statements' plans, of those tables and of others, while they
 /// and the definitions under them are unchanged; a table declared after,
 /// an index made, or the session's user changed, makes them again.
-/// Regression test (R-TEST-7): such a session kept no plan.
+/// Regression test (R-TEST-7). Such a session kept no plan.
 #[test]
 fn a_session_with_declared_tables_keeps_its_plans() {
     let (db, s) = schema();
@@ -308,8 +310,8 @@ fn a_session_with_declared_tables_keeps_its_plans() {
     assert_eq!(declared.plans_made(), 3, "its user changed");
 }
 
-/// A prepared statement of the random test, and how to write it with its
-/// values: its text, the parts of it the values go between.
+/// A prepared statement of the random test, with the parts of its text
+/// the values go between, so it can be written with its values.
 struct Form {
     prepared: Prepared,
     parts: Vec<&'static str>,
@@ -320,7 +322,7 @@ impl Form {
         Form { prepared: s.prepare(&parts.join("?")).unwrap(), parts: parts.to_vec() }
     }
 
-    /// Its parameters' values: the first of `values`.
+    /// Its parameters' values, the first of `values`, one for each `?`.
     fn values(&self, values: &[i128]) -> Vec<Value> {
         values.iter().take(self.parts.len() - 1).map(|v| int(*v)).collect()
     }
@@ -358,8 +360,29 @@ const WRITES: [&[&str]; 3] = [
 const CHANGES: [&str; 5] =
     ["CREATE INDEX A_K ON A (K)", "DROP INDEX A_K", "CREATE INDEX A_N ON A (N)", "DROP INDEX A_N", "SET EXECUTOR.BATCHES = 'OFF'"];
 
+/// Runs `change`, one of `CHANGES`, in `s`, `indexes` naming those made.
+/// An index made twice, or dropped while there is none, is refused
+/// (SQLCODE -103), and the others are made.
+fn changed(s: &Session, change: &str, indexes: &mut Vec<String>) {
+    let ran = s.run(change).map(drop).map_err(|e| e.code);
+    let Some(name) = change.strip_prefix("CREATE INDEX ").or(change.strip_prefix("DROP INDEX ")) else {
+        assert_eq!(ran, Ok(()), "{change}");
+        return;
+    };
+    let name = name.split(' ').next().unwrap_or(name).to_owned();
+    let had = indexes.contains(&name);
+    let making = change.starts_with("CREATE");
+    let refused = had == making;
+    assert_eq!(ran, if refused { Err(Code::SyntaxRule) } else { Ok(()) }, "{change}");
+    if !refused && making {
+        indexes.push(name);
+    } else if !refused {
+        indexes.retain(|n| *n != name);
+    }
+}
+
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §17.9 GR5]; [DESIGN] RULES.md
-/// D45, R-TEST-5: prepared queries and writes executed with random values,
+/// D45, R-TEST-5. Prepared queries and writes executed with random values,
 /// between random changes of indexes and settings, give what the same
 /// statements written with the values give; the writes leave their table
 /// as the written ones leave its twin.
@@ -379,13 +402,13 @@ fn kept_plans_answer_as_statements_written_with_their_values() {
     let writes: Vec<Form> = WRITES.iter().map(|parts| Form::new(&s, parts)).collect();
     let mut rng = Rng::new(0x5EED_D045_0000_0001);
     let mut batches = true;
+    let mut indexes = Vec::new();
     for step in 0..300 {
         if rng.chance(8) {
             let change = CHANGES[rng.below(CHANGES.len())];
             let toggled = if batches { change.to_owned() } else { change.replace("'OFF'", "'ON'") };
             batches ^= change.starts_with("SET");
-            // An index made twice, or dropped while there is none: refused.
-            let _ = s.run(&toggled);
+            changed(&s, &toggled, &mut indexes);
             s.commit().unwrap();
         }
         let values: Vec<i128> = (0..3).map(|_| i128::try_from(rng.below(70)).unwrap() - 5).collect();
@@ -398,7 +421,7 @@ fn kept_plans_answer_as_statements_written_with_their_values() {
             let form = &writes[rng.below(writes.len())];
             let kept = s.execute_prepared(&form.prepared, &form.values(&values)).map_err(|e| e.code);
             let direct = exec(&s, &form.written(&values).replace(" A ", " B ").replace(" A(", " B("));
-            assert_eq!(kept.is_ok(), direct.is_ok(), "step {step}: {}", form.written(&values));
+            assert_eq!(kept.err(), direct.err(), "step {step}: {}", form.written(&values));
         }
         s.commit().unwrap();
     }
@@ -408,10 +431,10 @@ fn kept_plans_answer_as_statements_written_with_their_values() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §17.9 GR5]; [DESIGN] RULES.md
-/// D45: range queries that learn their plans, of an index's range, read
+/// D45. Range queries that learn their plans, of an index's range, read
 /// in order, summed, and their distinct values in order, give at every
-/// execution what the statement written with its values gives: after the
-/// plan is learned too, of other bounds, of none (NULL), of bounds the
+/// execution what the statement written with its values gives. They do so
+/// after the plan is learned too, of other bounds, of none (NULL), of bounds the
 /// wrong way round, and of a range of every row, which a scan would read.
 #[test]
 fn a_learned_range_plan_gives_each_executions_rows() {
@@ -446,11 +469,11 @@ fn a_learned_range_plan_gives_each_executions_rows() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D610: a statement prepared alike in two
+/// Verifies: [DESIGN] RULES.md D610. A statement prepared alike in two
 /// sessions makes one plan, which the second takes while the first is
 /// held; a session of another authorization, or a statement of another
-/// text, makes its own; and a definition changed makes it again, each execution giving the rows the
-/// statement written with its values gives.
+/// text, makes its own; and a definition changed makes it again. Each
+/// execution gives the rows the statement written with its values gives.
 #[test]
 fn statements_prepared_alike_in_two_sessions_share_their_plan() {
     let (db, s) = schema();

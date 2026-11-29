@@ -13,10 +13,11 @@ use crate::common::{exec, rows};
 const ROWS: i64 = 6_000;
 
 /// Tables C, of the column store in groups of 2048, and R, of the row
-/// store, alike, their rows in the order of K: G in runs of 40 rows, null
-/// in every 11th run; U in runs of 5, null in every 13th; S in runs of
-/// 3, each second run the text of the run before it with a trailing
-/// space, null in every 17th; D, a date, in runs of 7.
+/// store, alike, their rows in the order of K. G comes in runs of 40
+/// rows, null in every 11th run. U comes in runs of 5, null in every
+/// 13th. S comes in runs of 3, each second run the text of the run before
+/// it with a trailing space, null in every 17th. D, a date, comes in runs
+/// of 7.
 fn tables() -> (Database, Session) {
     let db = Database::new();
     db.set_job_policy(JobPolicy::Manual).unwrap();
@@ -71,16 +72,17 @@ pub(crate) fn three_ways(s: &Session, sql: &str) -> (Rows, Rows, Rows) {
 /// Verifies: [X3.135-1986 §5.22 GR2] [ISO/IEC 9075-2:2023 §7.13 GR2,
 /// §10.9 GR4, GR7] (RULES.md D1323) a grouping whose rows of one key
 /// come in runs gives, by batch on one thread and in parallel, the
-/// groups, their order and the counts, sums and counts of distinct
-/// values the plan gives a row at a time: by two columns of integers
-/// whose runs end apart, nulls in both; a count of distinct values
-/// beside other set functions, and alone, and under HAVING; by a text
-/// whose runs differ from the run before them by a trailing space
-/// alone, one group as padded strings compare, which the column store
-/// gives as codes of a dictionary, taken by their codes and by no run; by a date and an integer
-/// under a WHERE clause that takes rows out of the middle of runs; by a
-/// column whose kept rows are nulls and the values after them; and by
-/// three columns. Of the column store and of the row store.
+/// groups, their order and the set functions' values the plan gives a
+/// row at a time. The groupings are by two columns of integers whose runs
+/// end apart, nulls in both, and with a count of distinct values beside
+/// other set functions, alone and under HAVING. One is by a text whose
+/// runs differ from the run before them by a trailing space alone, one
+/// group as padded strings compare. The column store gives it as codes
+/// of a dictionary, grouped by their codes and by no run. Others are by
+/// a date and an integer under a WHERE clause that takes rows out of the
+/// middle of runs, by a column whose kept rows are nulls and the values
+/// after them, and by three columns. Each is run of the column store and
+/// of the row store, and gives rows.
 #[test]
 fn groups_of_rows_in_runs_are_the_plans() {
     let (_db, a) = tables();
@@ -107,9 +109,10 @@ fn groups_of_rows_in_runs_are_the_plans() {
 }
 
 /// Verifies: [DESIGN] (RULES.md D1323) [X3.135-1986 §5.25 GR1] the
-/// counts themselves, not only their agreement: 150 runs of G of 40 rows
-/// each fall in 38 groups, the null group among them, and each run of U
-/// of 5 rows counts 5 whichever group of G it falls in.
+/// counts themselves, not only their agreement. The 150 runs of G of 40
+/// rows each fall in 38 groups, the null group of 560 rows among them,
+/// and the groups hold all 6,000 rows. Each run of U of 5 rows counts 5
+/// whichever group of G it falls in.
 #[test]
 fn rows_of_a_run_are_all_counted() {
     let (_db, a) = tables();

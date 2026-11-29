@@ -1,6 +1,6 @@
-//! \[EXTENSION\] GQL (graph standard §9, RULES.md D144): EXECUTE GQL,
-//! GQL_TABLE and a GQL session over a graph over tables, Mode A (§4.1),
-//! and over the GQL graphs of Mode C (§4.3), typed and open. The modules
+//! \[EXTENSION\] GQL (graph standard §9, RULES.md D144). The tests run
+//! EXECUTE GQL, GQL_TABLE and a GQL session over a graph over tables, Mode A
+//! (§4.1), and over the GQL graphs of Mode C (§4.3), typed and open. The modules
 //! below hold the queries' clauses, their translations checked against
 //! SQL written by hand, Mode C's statements, and the data-modifying
 //! statements.
@@ -15,9 +15,9 @@ mod queries;
 mod seams;
 mod translation;
 
-/// The bank of the standard's example (§4.1) with its rows: accounts of
-/// Ann, Bob, Cy and Dee, transfers Ann to Bob to Cy to Ann and Cy to Dee,
-/// two cities, and where three accounts are.
+/// The bank of the standard's example (§4.1) with its rows. They are the
+/// accounts of Ann, Bob, Cy and Dee, transfers Ann to Bob to Cy to Ann and
+/// Cy to Dee, two cities, and where three accounts are.
 const BANK: &[&str] = &[
     "CREATE SCHEMA AUTHORIZATION A \
      CREATE TABLE CITY (CITY_ID INTEGER PRIMARY KEY, CITY_NAME VARCHAR(20)) \
@@ -70,7 +70,7 @@ fn direct(s: &Session, sql: &str) -> Vec<String> {
     }
 }
 
-/// The rows of GQL `gql` on graph BANK.
+/// The rows of GQL `text` on graph BANK.
 fn gql(s: &Session, text: &str) -> Vec<String> {
     direct(s, &format!("EXECUTE GQL ON GRAPH BANK '{}'", text.replace('\'', "''")))
 }

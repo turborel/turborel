@@ -1,22 +1,21 @@
 //! \[DESIGN\] A semi join or an antijoin that builds its left, of a left
 //! operand run in parallel, holds the left by the threads that read it
-//! (RULES.md D1115): the rows it gives, their order and the errors it
+//! (RULES.md D1115). The rows it gives, their order and the errors it
 //! raises are those it gives holding its left on one thread, within the
 //! work area and past it.
 
 use turborel::db::{Database, Session};
-use turborel::params::Params;
 use turborel::threads::JobPolicy;
 use turborel::value::{Decimal, Value};
 
-use crate::common::{exec, rows};
+use crate::common::{exec, rows, serial_then_parallel};
 
 /// Tables O, orders, of 5000 rows, and L, their lines, of 9000, of the
 /// column store in groups of 2048, and OW and LW, of the row store,
-/// alike. O has K, a key; G, one of 9, null for every 17th; T, a text of
-/// G; D, a number below 1000. L has K, an order's key or one no order
-/// has, null for every 19th; S, one of 5; T, a text of S; A and B,
-/// numbers compared. N names each G but the last, its V a text.
+/// alike. In O, K is a key, G one of 9, null for every 17th, T a text, and
+/// D a number below 1000. In L, K is an order's key or one no order has,
+/// null for every 19th. S is one of 5, T a text, and A and B are numbers
+/// compared. N names each G but the last, its V a text.
 fn tables() -> (Database, Session) {
     let db = Database::new();
     db.set_job_policy(JobPolicy::Manual).unwrap();
@@ -52,10 +51,10 @@ fn tables() -> (Database, Session) {
 
 /// The shapes joined, `{o}` and `{l}` the tables, each of orders joined
 /// to their G's name, so that a scan of the column store is no stream
-/// that stays on one thread (RULES.md D291), and each giving the held
-/// rows themselves: EXISTS and NOT EXISTS of an order's lines under a
-/// condition beyond the key; NOT EXISTS on two keys, a line's K null
-/// for every 19th; EXISTS on a key of texts and one of numbers.
+/// that stays on one thread (RULES.md D291). Each gives the held rows
+/// themselves. They are EXISTS and NOT EXISTS of an order's lines under a
+/// condition beyond the key, NOT EXISTS on two keys with a line's K null
+/// for every 19th, and EXISTS on a key of texts and one of numbers.
 const SHAPES: [&str; 4] = [
     "SELECT {o}.K, N.V, {o}.D FROM {o} JOIN N ON N.G = {o}.G WHERE {o}.D < 600 AND EXISTS (SELECT * FROM {l} WHERE {l}.K = {o}.K AND {l}.A < {l}.B)",
     "SELECT {o}.K, {o}.T, N.V FROM {o} JOIN N ON N.G = {o}.G WHERE {o}.D < 600 AND NOT EXISTS (SELECT * FROM {l} WHERE {l}.K = {o}.K AND {l}.A > {l}.B)",
@@ -70,19 +69,6 @@ fn set(s: &Session, settings: &[&str]) {
     }
 }
 
-/// The rows of a query, or the code it failed with.
-type Rows = Result<Vec<String>, turborel::error::Code>;
-
-/// The rows of `sql` holding its left on one thread, then its rows on 4
-/// threads in morsels of 256 rows, and its plan then.
-fn both(s: &Session, sql: &str) -> (Rows, Rows, String) {
-    exec(s, "SET EXECUTOR.DEGREE = 1").unwrap();
-    let alone = rows(s, sql);
-    set(s, &["SET EXECUTOR.DEGREE = 4", "SET EXECUTOR.MORSEL_ROWS = 256", "SET EXECUTOR.PARALLEL_MIN_ROWS = 0"]);
-    let shown = s.physical_plan(sql, &Params::new()).unwrap_or_else(|e| panic!("{sql}: {e}"));
-    (alone, rows(s, sql), shown)
-}
-
 /// Whether `shown`, a plan, has a semi join or an antijoin that builds
 /// its left, its left a part run in parallel.
 fn held_by_parts(shown: &str) -> bool {
@@ -93,15 +79,15 @@ fn held_by_parts(shown: &str) -> bool {
 /// Verifies: [X3.135-1986 §5.17 GR2, GR3] (RULES.md D1115, D1070) a semi
 /// join or an antijoin that builds its left, a part run in parallel, as
 /// EXPLAIN shows, gives the rows it gives holding the left on one thread,
-/// in the same order, of both engines: with a condition beyond the keys,
-/// keys of nulls, which match nothing, and keys of texts.
+/// in the same order, of both engines. The joins have a condition beyond
+/// the keys, keys of nulls, which match nothing, and keys of texts.
 #[test]
 fn a_left_held_by_its_parts_gives_its_rows_in_order() {
     let (_db, a) = tables();
     for (o, l) in [("O", "L"), ("OW", "LW")] {
         for shape in SHAPES {
             let sql = shape.replace("{o}", o).replace("{l}", l);
-            let (alone, together, shown) = both(&a, &sql);
+            let (alone, together, shown) = serial_then_parallel(&a, &sql);
             assert!(held_by_parts(&shown), "{sql}\n{shown}");
             assert!(alone.as_ref().is_ok_and(|r| !r.is_empty()), "{sql}: {alone:?}");
             assert_eq!(alone, together, "{sql}");
@@ -112,9 +98,9 @@ fn a_left_held_by_its_parts_gives_its_rows_in_order() {
 /// Verifies: [DESIGN] (RULES.md D1115, D1150, D38) a left held by its
 /// parts past the work area gives way to the join that builds its right,
 /// the batches read of it given first, then the rest as its morsels give
-/// them, of morsels of 256 rows, and of 4096, each past the grant as it
-/// is gathered and read again: its rows are those it gives within a work
-/// area that holds it.
+/// them. Morsels of 256 rows and of 4096 each pass the grant as they are
+/// gathered, and are read again. The rows are those given within a work
+/// area that holds the left.
 #[test]
 fn a_left_held_by_its_parts_past_the_work_area_is_read_once() {
     let (db, a) = tables();
@@ -136,28 +122,28 @@ fn a_left_held_by_its_parts_past_the_work_area_is_read_once() {
     }
 }
 
-/// Verifies: [X3.135-1986 §6.3 GR4] (RULES.md D1115, D15) a left held by
+/// Verifies: [X3.135-1986 §5.9 GR5] (RULES.md D1115, D15) a left held by
 /// its parts that raises for a row raises what it raises held on one
-/// thread, of both engines, within the work area and past it: of the row
-/// store, of a morsel taken after the rows before it are on course past
-/// the grant; of the column store, of a morsel past the grant read
+/// thread, of both engines, within the work area and past it. Of the row
+/// store, the morsel is taken after the rows before it are on course past
+/// the grant. Of the column store, the morsel past the grant is read
 /// again. Of no row held, a semi join gives none.
 #[test]
 fn a_left_held_by_its_parts_raises_as_alone() {
     let (db, a) = tables();
-    // Of the column store, a morsel past a grant of 64 KiB, read again;
-    // of the row store, of 192 KiB, the morsels' rows on course past it
-    // and those ahead of the reader within it, so the morsel that fails
-    // is taken as it failed.
+    // Of the column store, a morsel passes a grant of 64 KiB and is read
+    // again. Of the row store, with a grant of 192 KiB, the morsels' rows
+    // are on course past it and those ahead of the reader within it, so
+    // the morsel that fails is taken as it failed.
     for (o, l, past) in [("O", "L", 65_536), ("OW", "LW", 196_608)] {
         let sql = format!(
             "SELECT {o}.K, N.V FROM {o} JOIN N ON N.G = {o}.G WHERE {o}.D < 600 AND 10 / ({o}.K - 2048) < 100
                AND EXISTS (SELECT * FROM {l} WHERE {l}.K = {o}.K AND {l}.A < {l}.B)"
         );
         db.set_setting("MEMORY.WORK_BYTES", &Value::Exact(Decimal::new(1 << 30, 0))).unwrap();
-        let (alone, together, shown) = both(&a, &sql);
+        let (alone, together, shown) = serial_then_parallel(&a, &sql);
         assert!(held_by_parts(&shown), "{shown}");
-        assert!(alone.is_err(), "{alone:?}");
+        assert_eq!(alone, Err(turborel::error::Code::Data), "{shown}");
         assert_eq!(alone, together, "{shown}");
         db.set_setting("MEMORY.WORK_BYTES", &Value::Exact(Decimal::new(past, 0))).unwrap();
         assert_eq!(rows(&a, &sql), alone, "past the work area: {sql}");

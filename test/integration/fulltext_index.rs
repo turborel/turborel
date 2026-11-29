@@ -1,7 +1,7 @@
-//! The inverted index, `USING fulltext` (RULES.md D86), through SQL: made,
-//! kept as rows change, rolled back, recovered, read by snapshots and by
-//! temporary tables, and of its options; TEXT_MATCHES \[EXTENSION\] the
-//! function it answers.
+//! The inverted index, `USING fulltext` (RULES.md D86), through SQL. It is
+//! made, kept as rows change, rolled back, recovered, and read by snapshots
+//! and by temporary tables. The tests cover its options. TEXT_MATCHES
+//! \[EXTENSION\] is the function it answers.
 
 use std::path::Path;
 
@@ -59,7 +59,7 @@ pub const TEXTS: [&str; 5] = [
     "Brown bears and brown foxes",
 ];
 
-/// Verifies: [EXTENSION] RULES.md D34, D86: CREATE INDEX ... USING
+/// Verifies: [EXTENSION] RULES.md D34, D86. CREATE INDEX ... USING
 /// fulltext indexes a character string column; a TEXT_MATCHES search of
 /// it is a lookup of the index, which finds the rows holding every word
 /// asked for, normalized alike, whatever their case and accents and
@@ -89,7 +89,7 @@ fn a_search_reads_the_index_and_follows_the_rows() {
     assert_eq!(found(&s, "quick"), ["3", "6"]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D86: TEXT_MATCHES is true of a document
+/// Verifies: [EXTENSION] RULES.md D86. TEXT_MATCHES is true of a document
 /// holding every word that is not a stop word, of a search of stop words
 /// alone too, null of a null document or search; a lookup of the index
 /// gives the same, a search of stop words alone reading every document.
@@ -106,9 +106,9 @@ fn text_matches_reads_stop_words_and_nulls_as_a_scan_does() {
     assert_eq!(rows(&s, "SELECT TEXT_MATCHES(BODY, 'x') IS NULL FROM DOCS WHERE ID = 6").unwrap(), ["TRUE"]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D19, D86: the entries of a change are
-/// taken back as the change is: by ROLLBACK, and by a statement that
-/// fails, which leaves the statements before it found.
+/// Verifies: [EXTENSION] RULES.md D19, D86. The entries of a change are
+/// taken back as the change is, by ROLLBACK and by a statement that fails.
+/// A failed statement leaves the statements before it found.
 #[test]
 fn rollback_takes_the_entries_back() {
     let db = Database::new();
@@ -127,7 +127,7 @@ fn rollback_takes_the_entries_back() {
     assert_eq!(found(&s, "clever"), ["3"]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D29, D86: versions of a row each have
+/// Verifies: [EXTENSION] RULES.md D29, D86. Versions of a row each have
 /// their entries, so a transaction reading a snapshot finds a row by the
 /// words of the version it sees, not those another transaction committed
 /// after; once it ends, the row is found by its new words alone.
@@ -154,7 +154,7 @@ fn reopened(dir: &Path) -> Database {
     db
 }
 
-/// Verifies: [EXTENSION] RULES.md D25, D86: entries are not logged; a
+/// Verifies: [EXTENSION] RULES.md D25, D86. Entries are not logged; a
 /// database opened again after a crash has the index of its last
 /// checkpoint mended by the rows recovery redid, committed changes after
 /// the checkpoint found and one uncommitted not, and again after another.
@@ -186,7 +186,7 @@ fn the_index_is_recovered_after_a_crash() {
     drop(s);
 }
 
-/// Verifies: [EXTENSION] RULES.md D49, D86: a temporary table's full-text
+/// Verifies: [EXTENSION] RULES.md D49, D86. A temporary table's full-text
 /// index holds each session's own rows, made as its instance is, and a
 /// search of it finds them alone.
 #[test]
@@ -212,7 +212,7 @@ fn a_temporary_table_has_a_full_text_index_of_its_own_rows() {
     assert_eq!(rows(&other, search).unwrap(), ["9"]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D48, D86: a full-text index keeps a
+/// Verifies: [EXTENSION] RULES.md D48, D86. A full-text index keeps a
 /// table's words in the clear, so an encrypted table is refused one where
 /// the database's files are not encrypted (SQLCODE -103), and given one
 /// where they are; its words then reach the data file encrypted.

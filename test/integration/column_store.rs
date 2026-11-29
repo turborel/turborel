@@ -1,10 +1,10 @@
-//! \[EXTENSION\] The column store (RULES.md D31): a
-//! table's rows frozen into groups of their columns' values once committed
-//! before every snapshot, read, changed, indexed, kept unique and
-//! recovered as a table of the row store's are.
+//! \[EXTENSION\] The column store (RULES.md D31). A table's rows are frozen
+//! into groups of their columns' values once committed before every
+//! snapshot. They are read, changed, indexed, kept unique and recovered as
+//! a table of the row store's are.
 
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -14,14 +14,14 @@ use turborel::threads::JobPolicy;
 
 use crate::common::{Scramble, Scratch, after_crash, exec, os, rows, sorted};
 
-/// The rows of `ROWS` written: K, a key; G, one of 7 groups; S, a text,
-/// null for every 11th; N, a number in the order the rows were written.
+/// The rows written to each table. K is a key, G one of 7 groups, S a
+/// text, null for every 11th, and N the key divided by 10, so in the order
+/// the rows were written.
 const ROWS: i64 = 5000;
 
-/// The tables R, of the row store, and C, of the column store in
-/// groups of 2048 rows, of schema A, each with `ROWS` rows, C's frozen;
-/// the database's background work done only when a test asks
-/// (JOBS.POLICY MANUAL, RULES.md D55), so what it reads is the same each run.
+/// Tables R of the row store and C of the column store in groups of 2048
+/// rows, of schema A, each of `ROWS` rows, C's frozen. Background work runs
+/// only when a test asks (RULES.md D55), so each run reads the same.
 fn both(db: &Database) -> Session {
     db.set_job_policy(JobPolicy::Manual).unwrap();
     let a = written(db);
@@ -73,10 +73,10 @@ fn answers(s: &Session, table: &str) -> Vec<Vec<String>> {
     QUERIES.iter().map(|q| sorted(s, &q.replace("{t}", table))).collect()
 }
 
-/// Verifies: [EXTENSION] RULES.md D31, the column store: a table of it
+/// Verifies: [EXTENSION] RULES.md D31, the column store. A table of it
 /// gives every query the rows a table of the row store gives, its rows
-/// frozen into groups: counts and sums, ranges of its key and of another
-/// column, groups, nulls, equalities, a join.
+/// frozen into groups. The queries are counts and sums, ranges of its key
+/// and of another column, groups, nulls, equalities and a join.
 #[test]
 fn a_column_table_answers_as_a_row_table() {
     let db = Database::new();
@@ -84,11 +84,11 @@ fn a_column_table_answers_as_a_row_table() {
     assert_eq!(answers(&a, "C"), answers(&a, "R"));
 }
 
-/// Verifies: [EXTENSION] RULES.md D31, D29: frozen rows changed: updated
-/// and deleted, the change seen by its transaction at once and by others
-/// once it commits, a reader of an earlier snapshot reading them as they
-/// were; a change rolled back leaves them as they were; a key of a frozen
-/// row is kept unique; two transactions changing one frozen row conflict.
+/// Verifies: [EXTENSION] RULES.md D31, D29. Frozen rows are updated and
+/// deleted. The change is seen by its transaction at once and by others
+/// once it commits, and a reader of an earlier snapshot reads them as they
+/// were. A change rolled back leaves them as they were. A key of a frozen
+/// row is kept unique. Two transactions changing one frozen row conflict.
 #[test]
 fn frozen_rows_change_as_any() {
     let db = Database::new();
@@ -124,9 +124,10 @@ fn open(dir: &Path) -> Database {
     db
 }
 
-/// Verifies: [EXTENSION] RULES.md D31, D25: a table of the column store
-/// is recovered: frozen rows and rows changed after, when the database
-/// stopped without closing, and by the checkpoint of a clean close.
+/// Verifies: [EXTENSION] RULES.md D31, D25. A table of the column store
+/// is recovered, its frozen rows and rows changed after. It is recovered
+/// when the database stopped without closing, and by the checkpoint of a
+/// clean close.
 #[test]
 fn column_tables_are_recovered() {
     let scratch = Scratch::new("column-layout");
@@ -154,10 +155,9 @@ fn column_tables_are_recovered() {
     drop((s, db, a, crashed));
 }
 
-/// Verifies: [EXTENSION] RULES.md D31, D41: ALTER TABLE ... USING makes a
-/// table anew in the other store, its rows kept, its options the new
-/// store's; the column store's options are refused of the row store's
-/// table; an index made on a table of frozen rows finds them.
+/// Verifies: [EXTENSION] RULES.md D31, D41. ALTER TABLE ... USING remakes a table
+/// in the other store with its rows and that store's options. The row store
+/// refuses column store options. An index made on frozen rows finds them.
 #[test]
 fn a_table_changes_its_store() {
     let db = Database::new();
@@ -201,9 +201,9 @@ fn sealing(dir: &Path) -> Database {
     db
 }
 
-/// Verifies: [EXTENSION] RULES.md D31, D48: a table of the column store
+/// Verifies: [EXTENSION] RULES.md D31, D48. A table of the column store
 /// whose option ENCODINGS names an encoding seals its groups' pages as it
-/// seals its rows: once its rows are frozen and checkpointed, the data
+/// seals its rows. Once its rows are frozen and checkpointed, the data
 /// file holds none of their text, and they read back after a reopening.
 #[test]
 fn frozen_pages_pass_through_the_tables_encodings() {
@@ -232,14 +232,12 @@ fn frozen_pages_pass_through_the_tables_encodings() {
     again.close().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D31, D35: the planner's costs of a table of
-/// the column store: a scan of a few of its columns costs less than of a
-/// table of the row store, so a seventh of its rows, by a column whose
-/// values every block holds, is counted by a scan where a table of the row
-/// store, the pool holding it, asks its index; a hundredth is asked of the
-/// index in either; three sevenths are counted by a scan in either; and
-/// a fifth of the rows by a column in their order is counted by a scan in
-/// either, each skipping the blocks its zone maps rule out.
+/// Verifies: [DESIGN] RULES.md D31, D35. A scan of a few columns of the
+/// column store costs less than of the row store. So a seventh of the rows,
+/// by a column every block holds, is counted by a scan where the row store,
+/// in the pool, asks its index. A hundredth asks the index in either, and
+/// three sevenths scan in either. A fifth by a column in row order scans in
+/// either, skipping the blocks its zone maps rule out.
 #[test]
 fn a_column_table_is_scanned_where_a_row_table_is_probed() {
     let db = Database::new();
@@ -250,7 +248,7 @@ fn a_column_table_is_scanned_where_a_row_table_is_probed() {
         db.create_index(index, table, &[column], "btree").unwrap();
     }
     // A table of the row store keeps zones from the first plan that weighs
-    // an index-only read of it (RULES.md D868): asked, then summed up.
+    // an index-only read of it (RULES.md D868). It is asked, then summed up.
     assert_ne!(physical(&a, "SELECT COUNT(*) FROM R WHERE G = 3"), "");
     db.maintain().unwrap();
     let physical = |sql: &str| physical(&a, sql);
@@ -264,7 +262,7 @@ fn a_column_table_is_scanned_where_a_row_table_is_probed() {
         assert!(physical(&few.replace("{t}", table)).contains("IndexScan"), "{table}: a hundredth, the index");
         assert!(!physical(&sevenths.replace("{t}", table)).contains("IndexScan"), "{table}: three sevenths, a scan");
     }
-    // A fifth of the rows: N is k / 10, so N below 100 is k below 1000.
+    // A fifth of the rows. N is k / 10, so N below 100 is k below 1000.
     let fifth = "SELECT COUNT(*) FROM {t} WHERE N BETWEEN 0 AND 99";
     for table in ["R", "C"] {
         assert!(!physical(&fifth.replace("{t}", table)).contains("IndexScan"), "{table}: zone maps, a scan");
@@ -279,8 +277,8 @@ fn physical(s: &Session, sql: &str) -> String {
     plan.split("-- physical:").nth(1).unwrap_or_default().to_owned()
 }
 
-/// Verifies: [DESIGN] RULES.md D31: the database's maintenance thread
-/// freezes a table's rows once committed, no call asking it to: a scan of
+/// Verifies: [DESIGN] RULES.md D31. The database's maintenance thread
+/// freezes a table's rows once committed, no call asking it to. A scan of
 /// a fifth of them is then planned where their index was.
 #[test]
 fn rows_are_frozen_in_the_background() {
@@ -296,8 +294,8 @@ fn rows_are_frozen_in_the_background() {
     assert_eq!(rows(&a, fifth), Ok(vec!["1000".to_owned()]));
 }
 
-/// A table C of schema A, of the column store in groups of 2048 rows:
-/// K, a key; M, K's remainder by 3.
+/// A table C of schema A, of the column store in groups of 2048 rows. K is
+/// a key, and M is K's remainder by 3.
 fn table_c(db: &Database) -> Session {
     db.schema(
         "CREATE SCHEMA AUTHORIZATION A CREATE TABLE C (K INTEGER PRIMARY KEY, M INTEGER)
@@ -313,10 +311,11 @@ fn insert_c(s: &Session, (first, last): (i64, i64)) {
     s.run(&format!("INSERT INTO C VALUES {}", values.join(", "))).unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D31, D29: rows changed as they are frozen:
-/// a writer deletes and updates some of the rows it just committed as the
-/// maintenance thread freezes them, never refused; the rows deleted stay
-/// deleted, once their deletions are collected and their groups written.
+/// Verifies: [DESIGN] RULES.md D31, D29. Rows are changed as they are
+/// frozen. A writer deletes and updates some of the rows it just committed
+/// as the maintenance thread freezes them, and is never refused. The rows
+/// deleted stay deleted, once their deletions are collected and their
+/// groups written.
 #[test]
 fn rows_changed_as_they_are_frozen_stay_changed() {
     let db = Database::new();
@@ -340,8 +339,9 @@ fn rows_changed_as_they_are_frozen_stay_changed() {
     assert_eq!(rows(&w, "SELECT COUNT(*), SUM(M) FROM C"), Ok(vec!["35598,36804".to_owned()]));
 }
 
-/// Whether `got`, a count and a sum of K, is of the rows of K from 0 on,
-/// a multiple of 1000 of them: a state the writer of `rows_read_as_they_are_frozen_are_read_once` commits.
+/// Whether `got`, a count and a sum of K, is of the rows of K from 0 on, a
+/// multiple of 1000 of them. Those are the states the writer of
+/// `rows_read_as_they_are_frozen_are_read_once` commits.
 fn first_thousands(got: &[String]) -> bool {
     let Some((count, sum)) = got.first().and_then(|r| r.split_once(',')) else { return false };
     let Ok(count) = count.parse::<i64>() else { return false };
@@ -350,45 +350,48 @@ fn first_thousands(got: &[String]) -> bool {
     count % 1000 == 0 && expected.as_deref() == Some(sum)
 }
 
-/// Verifies: [DESIGN] RULES.md D31: rows frozen as they are read: a reader
-/// of a table of the column store counts the rows of a state a writer
-/// committed, by a column and by an expression alike, none missed nor seen twice,
-/// while the maintenance thread freezes them, and takes out their entries.
+/// Verifies: [DESIGN] RULES.md D31. Rows frozen as they are read. A reader of
+/// a table of the column store counts the rows of a state a writer committed,
+/// by a column and by an expression alike, none missed nor seen twice, while
+/// the maintenance thread freezes them and takes out their entries.
 #[test]
 fn rows_read_as_they_are_frozen_are_read_once() {
     let db = Database::new();
     crate::common::serializable(&db);
     let w = table_c(&db);
     let done = AtomicBool::new(false);
+    let seen = AtomicU32::new(0);
     thread::scope(|scope| {
         let reader = scope.spawn(|| {
             let r = db.session("A");
-            let mut reads = 0_u32;
             while !done.load(Ordering::Acquire) {
                 let by_batch = rows(&r, "SELECT COUNT(*), SUM(K) FROM C").unwrap();
                 let by_row = rows(&r, "SELECT COUNT(K + 0), SUM(K) FROM C").unwrap();
                 r.commit().unwrap();
                 assert_eq!(by_batch, by_row, "one snapshot, either way");
                 assert!(first_thousands(&by_batch), "a state committed: {by_batch:?}");
-                reads = reads.saturating_add(1);
+                seen.fetch_add(1, Ordering::Release);
             }
-            reads
         });
         for round in 0..40_i64 {
             let first = round.checked_mul(1000).unwrap();
             insert_c(&w, (first, first.checked_add(999).unwrap()));
             w.commit().unwrap();
-            thread::sleep(Duration::from_millis(5));
+            let one_begun_since = seen.load(Ordering::Acquire).saturating_add(2);
+            while seen.load(Ordering::Acquire) < one_begun_since && !reader.is_finished() {
+                thread::yield_now();
+            }
         }
         done.store(true, Ordering::Release);
-        assert!(reader.join().unwrap() > 0, "the reader read");
+        reader.join().unwrap();
+        assert!(seen.load(Ordering::Acquire) >= 80, "each commit read after it");
     });
 }
 
-/// Verifies: [EXTENSION] RULES.md D31, D41, COLUMNSTORE.ORDER: a table of
+/// Verifies: [EXTENSION] RULES.md D31, D41, COLUMNSTORE.ORDER. A table of
 /// the column store whose groups are sorted by columns answers as a table
-/// of the row store; the option names the table's columns as it does, and
-/// refuses a name of none, one named twice, or more than eight; a column
+/// of the row store. The option names the table's columns as it does. It
+/// refuses a name of none, one named twice, or more than eight. A column
 /// it names is not dropped until it names it no more.
 #[test]
 fn groups_sorted_by_columns_answer_alike() {
@@ -418,9 +421,9 @@ fn groups_sorted_by_columns_answer_alike() {
     assert_eq!(rows(&a, "SELECT COUNT(*) FROM O"), rows(&a, "SELECT COUNT(*) FROM R"));
 }
 
-/// Equalities of S and N, `{t}` the table: of values held and not, padded
-/// with spaces, an approximate number equal to an exact one, a list, and
-/// the null value, which equals nothing.
+/// Equalities of S and N, `{t}` the table. They are of values held and
+/// not, padded with spaces, an approximate number equal to an exact one, a
+/// list, and the null value, which equals nothing.
 const EQUALITIES: [&str; 8] = [
     "SELECT K FROM {t} WHERE S = 's5'",
     "SELECT K FROM {t} WHERE S = 's5   '",
@@ -432,11 +435,11 @@ const EQUALITIES: [&str; 8] = [
     "SELECT COUNT(*) FROM {t} WHERE N = CAST(NULL AS INTEGER)",
 ];
 
-/// Verifies: [EXTENSION] RULES.md D31, D41, COLUMNSTORE.BLOOM: a table of
+/// Verifies: [EXTENSION] RULES.md D31, D41, COLUMNSTORE.BLOOM. A table of
 /// the column store whose groups keep Bloom filters of columns answers as
-/// a table of the row store, an equality or IN of one of them too, of
-/// values held or not, equal though not alike; once the option names
-/// others, its groups are written again and answer alike; it names the
+/// a table of the row store. So does an equality or IN of one of them, of
+/// values held or not, equal though not alike. Once the option names
+/// others, its groups are written again and answer alike. It names the
 /// table's columns as COLUMNSTORE.ORDER does.
 #[test]
 fn groups_with_bloom_filters_answer_alike() {
@@ -472,11 +475,10 @@ const APPROXIMATE: [&str; 9] = [
     "SELECT MAX(Q), MIN(Q), SUM(Q) FROM {t}",
 ];
 
-/// Verifies: [EXTENSION] RULES.md D31, approximate numbers by batch: a
-/// table of the column store of approximate numbers, decimals of few
-/// digits, nulls, -0 and numbers of no few digits among them, gives what
-/// a table of the row store gives: sums, averages, extremes and counts,
-/// comparisons with approximate and exact constants, IN and NOT IN,
+/// Verifies: [EXTENSION] RULES.md D31, approximate numbers by batch. A column
+/// store table of approximate numbers, of few digits or not, nulls and -0,
+/// gives the row store's sums, averages, extremes and counts. So it does of
+/// comparisons with approximate and exact constants, IN and NOT IN, and
 /// groups by them and of them [X3.135-1986 §5.8, §5.11 GR4, §5.13].
 #[test]
 fn approximate_numbers_answer_alike() {
@@ -516,8 +518,9 @@ fn approximate_numbers_answer_alike() {
     }
 }
 
-/// Queries in an order, `{t}` the table: of the columns it is sorted by,
-/// a filter among them, and of others or descending, which it sorts.
+/// Queries in an order, `{t}` the table. Some are of the columns it is
+/// sorted by, a filter among them. Others are of other columns or
+/// descending, which it sorts.
 const ORDERED: [&str; 10] = [
     "SELECT S, K FROM {t} ORDER BY S",
     "SELECT S, G, N FROM {t} ORDER BY S, G",
@@ -532,7 +535,7 @@ const ORDERED: [&str; 10] = [
 ];
 
 /// The columns of each row of `sql` its ORDER BY names, its first ones,
-/// in its order, and all of its rows sorted: two orders give the same if
+/// in its order, and all of its rows sorted. Two orders give the same if
 /// each sorts the same keys alike, whatever order their ties take.
 fn in_order(s: &Session, sql: &str) -> (Vec<String>, Vec<String>) {
     let found = rows(s, sql).unwrap();
@@ -544,15 +547,14 @@ fn in_order(s: &Session, sql: &str) -> (Vec<String>, Vec<String>) {
 }
 
 /// Verifies: [EXTENSION] RULES.md D31 [X3.135-1986 §8.3 GR3b], ordered
-/// reads: a table of the column store whose groups are sorted by columns
-/// gives an ORDER BY of the first of them, ascending, its rows merged as
-/// they are read, no sort planned: the rows a table of the row store gives
-/// in that order, nulls where ORDER BY puts them, with rows changed,
-/// deleted and not yet frozen among them, of a filter too; of them all
-/// descending, read backward, no sort planned either; by batch and a row
-/// at a time alike; of some descending and some not, or of other columns,
-/// sorted; groups sorted otherwise, once the option names others, each
-/// sorted as it is read, then written again.
+/// reads. A table of the column store whose groups are sorted by columns
+/// gives an ORDER BY of the first of them, ascending, by merging its rows as
+/// read, with no sort. Its rows are the row store's in that order, nulls where
+/// ORDER BY puts them, rows changed, deleted and not yet frozen among them,
+/// with a filter too. All descending, it reads backward with no sort, by
+/// batch and by row alike. Mixed directions or other columns it sorts. Once
+/// the option names others, groups sorted otherwise are sorted as read, then
+/// written again.
 #[test]
 fn groups_read_in_their_order_answer_alike() {
     let db = Database::new();
@@ -585,8 +587,6 @@ fn groups_read_in_their_order_answer_alike() {
     exec(&a, "SET EXECUTOR.BATCHES = 'OFF'").unwrap();
     alike("read a row at a time");
     exec(&a, "SET EXECUTOR.BATCHES = 'ON'").unwrap();
-    // Named others, its groups sorted otherwise until written again: each
-    // read and sorted.
     a.run("ALTER TABLE O SET (COLUMNSTORE.ORDER = 'G')").unwrap();
     a.commit().unwrap();
     for by_g in ["SELECT G, K FROM {t} ORDER BY G", "SELECT G, K FROM {t} ORDER BY G DESC"] {

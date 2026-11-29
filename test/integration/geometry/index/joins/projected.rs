@@ -1,15 +1,15 @@
 //! Reversing a spatial join does not retain an unnecessary geometry projection.
 
-use super::{Params, populated, rows, windows};
+use super::{Params, populated, rows, with_windows};
 
-/// Verifies: [DESIGN] D31, D85: either written join order uses one final
+/// Verifies: [DESIGN] D31, D85. Either written join order uses one final
 /// column selection above the spatial join, including repeated output
 /// columns. Reversing the join does not retain a full geometry pair only
 /// to discard its geometries in a second selection.
 #[test]
 fn reversed_spatial_joins_select_the_final_columns_directly() {
     let db = populated();
-    windows(&db, "GEOMETRY(4326)");
+    with_windows(&db, "GEOMETRY(4326)");
     let session = db.session("A");
     let selections = [
         ("P.ID, W.ID", ["0,10", "1,10", "2,10", "2002,10", "3,10", "5,11"]),

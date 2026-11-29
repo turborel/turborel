@@ -1,7 +1,7 @@
-//! Tables damaged by a failed undo (RULES.md D19), and their repair: a
+//! Tables damaged by a failed undo (RULES.md D19), and their repair. A
 //! transaction a statement of which could not be undone can only roll
-//! back; damage blocks checkpoints, so the last one and the log can repair
-//! a table's rows, by opening the database again; damage to the index
+//! back. Damage blocks checkpoints, so the last one and the log can repair
+//! a table's rows, by opening the database again. Damage to the index
 //! entries alone is repaired at once, the indexes built again from the rows.
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -132,13 +132,14 @@ impl Index for FlakyIndex {
     }
 }
 
+/// The name of the damaged table, X.U.
 fn table_u() -> QualifiedName {
     QualifiedName { auth: "X".into(), ident: "U".into() }
 }
 
-/// Verifies: [X3.135-1986 §7.3 GR3b i]; [DESIGN] RULES.md D19: a
+/// Verifies: [X3.135-1986 §7.3 GR3b i]; [DESIGN] RULES.md D19. A
 /// transaction a statement of which could not be undone cannot commit what
-/// is left of it: it is rolled back (SQLCODE -913). Its table's rows
+/// is left of it. It is rolled back (SQLCODE -913). Its table's rows
 /// damaged, in a database kept nowhere, cannot be repaired (SQLCODE -914),
 /// as no log holds them, but the table can be dropped.
 #[test]
@@ -165,7 +166,7 @@ fn rows_left_undone_doom_the_transaction_and_the_table() {
     assert_eq!(db.damaged_tables().unwrap(), Vec::<QualifiedName>::new());
 }
 
-/// Verifies: [X3.135-1986 §7.3 GR3b i]; [DESIGN] RULES.md D19: index
+/// Verifies: [X3.135-1986 §7.3 GR3b i]; [DESIGN] RULES.md D19. Index
 /// entries a failed statement left behind damage the table's indexes
 /// alone; `repair_table` builds them again from its rows, after which the
 /// table takes statements again and its index finds its rows, and only
@@ -200,7 +201,7 @@ fn index_entries_left_undone_are_repaired_at_once() {
     db.repair_table("X.U").unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D19, D25: a damaged table stops checkpoints,
+/// Verifies: [DESIGN] RULES.md D19, D25. A damaged table stops checkpoints,
 /// and a clean close, so the database's last checkpoint and its log still
 /// hold what the table should be; opened again, it is recovered from them,
 /// the table repaired.
@@ -236,7 +237,7 @@ fn damaged_rows_are_repaired_by_opening_again() {
     db.checkpoint().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D55, D19: a job of background work that
+/// Verifies: [DESIGN] RULES.md D55, D19. A job of background work that
 /// fails, a checkpoint refused while a table is damaged, keeps its error,
 /// tells it as an event, and INFORMATION_SCHEMA.JOBS shows it to the
 /// database's owner; the program running it is given it.

@@ -1,7 +1,7 @@
 //! Broad geometry joins retain exact refinement, residuals and snapshots
 //! when the small input permits a single scan of the large input.
 
-use super::{populated, windows};
+use super::{populated, with_windows};
 use crate::common::{rows, serializable};
 use turborel::db::Database;
 use turborel::error::Code;
@@ -12,7 +12,7 @@ const JOIN: &str = "SELECT P.ID, W.ID FROM WINDOWS W JOIN SHAPES P ON ST_INTERSE
 
 fn broad() -> Database {
     let db = populated();
-    windows(&db, "GEOMETRY(4326)");
+    with_windows(&db, "GEOMETRY(4326)");
     let a = db.session("A");
     a.run("UPDATE WINDOWS SET G = ST_MAKEENVELOPE(-1, -1, 3000, 3000, 4326) WHERE ID = 10").unwrap();
     a.run("UPDATE WINDOWS SET G = ST_GEOMFROMTEXT('POLYGON ((-1 -1, 3000 -1, 3000 3000, -1 3000, -1 -1), (2 2, 2 20, 20 20, 20 2, 2 2))', 4326) WHERE ID = 11").unwrap();
@@ -20,10 +20,11 @@ fn broad() -> Database {
     db
 }
 
-/// Verifies: [DESIGN] D15, D85: broad adaptive joins preserve holes,
+/// Verifies: [DESIGN] D15, D85. Broad adaptive joins preserve holes,
 /// boundary points, NULL/EMPTY values, both argument and input orders,
 /// projected inner columns, duplicate output columns and ON residuals.
-/// Disabling preparation or dropping the index yields the same pairs.
+/// Turning batches or constant folding off, or dropping the index, yields
+/// the same pairs.
 #[test]
 fn adaptive_spatial_joins_match_products_and_preparation_modes() {
     let db = broad();
@@ -61,10 +62,10 @@ fn adaptive_spatial_joins_match_products_and_preparation_modes() {
     }
 }
 
-/// Verifies: [DESIGN] D29, D85: the scan path reads statement-visible
+/// Verifies: [DESIGN] D29, D85. The scan path reads statement-visible
 /// shapes across moved, equal-envelope, deleted, inserted and NULL rows.
-/// A paused repeatable-read cursor retains its original complete pairs;
-/// a later statement sees committed changes and rollback restores them.
+/// A paused repeatable-read cursor retains its original complete pairs.
+/// A later statement sees committed changes, and rollback restores them.
 #[test]
 fn adaptive_spatial_joins_keep_their_snapshot_across_writes() {
     let db = broad();
@@ -101,7 +102,7 @@ fn adaptive_spatial_joins_keep_their_snapshot_across_writes() {
     assert_eq!(restored, committed);
 }
 
-/// Verifies: [DESIGN] D29, D85: broad adaptive scans record predicate
+/// Verifies: [DESIGN] D29, D85. Broad adaptive scans record predicate
 /// reads. Two serializable readers cannot both commit new matching rows.
 #[test]
 fn adaptive_spatial_scans_record_serializable_reads() {
@@ -119,9 +120,9 @@ fn adaptive_spatial_scans_record_serializable_reads() {
     }
 }
 
-/// Verifies: [DESIGN] D85: SQL planning permits adaptive spatial builds
-/// beyond one mask word. Grouping still counts every matching pair;
-/// removing the R-tree produces the same groups through a product.
+/// Verifies: [DESIGN] D85. SQL planning permits adaptive spatial builds
+/// beyond one mask word. Grouping still counts every matching pair.
+/// Removing the R-tree produces the same groups through a product.
 #[test]
 fn larger_spatial_builds_keep_grouped_sql_results() {
     let db = broad();

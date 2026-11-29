@@ -1,6 +1,7 @@
-//! BIGINT [ISO/IEC 9075-2:2023 §6.1 SR30, Feature T071]: an exact numeric
-//! type of scale 0 and a precision no smaller than INTEGER's, here
-//! NUMERIC(18, 0), shown by its name; its values, keys and descriptors.
+//! BIGINT [ISO/IEC 9075-2:2023 §6.1 SR30, Feature T071] is an exact
+//! numeric type of scale 0 and a precision no smaller than INTEGER's, here
+//! NUMERIC(18, 0), shown by its name. These tests cover its values, keys
+//! and descriptors.
 
 use turborel::db::{Database, OpenOptions, Session};
 use turborel::error::Code;
@@ -8,14 +9,14 @@ use turborel::value::{DataType, Decimal, Spelled, Value};
 
 use crate::common::{Scratch, dynamic_host, exec, os, rows, run_with, set_text, setup, sorted};
 
-/// Schema A: table T of a BIGINT B and an INTEGER K.
+/// Schema A, of table T of a BIGINT B and an INTEGER K.
 fn bigints() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (B BIGINT, K INTEGER)").unwrap();
     db
 }
 
-/// The Information Schema's DATA_TYPE, NUMERIC_PRECISION,
+/// The Information Schema's COLUMN_NAME, DATA_TYPE, NUMERIC_PRECISION,
 /// NUMERIC_PRECISION_RADIX and NUMERIC_SCALE of the columns of `table`.
 fn described(s: &Session, table: &str) -> Vec<String> {
     let sql = format!(
@@ -27,10 +28,10 @@ fn described(s: &Session, table: &str) -> Vec<String> {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.1 SR30, §4.5.2] BIGINT
 /// is exact numeric of scale 0 and decimal precision 18, no smaller than
-/// INTEGER's 10 (IV032), described as BIGINT; it holds every value of 18
-/// digits, and one of 19 is refused (SQLSTATE 22003). BIGINT is no key
-/// word, so a column or a domain keeps the name, yet BIGINT as a
-/// column's data type is always the type.
+/// INTEGER's 10 (IV032), described as BIGINT. It holds every value of 18
+/// digits, and one of 19 is refused (SQLSTATE 22003), as is a character
+/// string. BIGINT is no key word, so a column or a domain keeps the name,
+/// yet BIGINT as a column's data type is always the type.
 #[test]
 fn the_bigint_type_6_1() {
     let db = bigints();
@@ -49,7 +50,7 @@ fn the_bigint_type_6_1() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.1, §4.5.2] the name is no
-/// part of the type: BIGINT and NUMERIC(18, 0) are one type, so a
+/// part of the type. BIGINT and NUMERIC(18, 0) are one type, so a
 /// foreign key of one references the other, and a value compares with
 /// any number. SUM of BIGINTs is of 38 digits [§10.9 SR7g ii], so a sum
 /// past 18 keeps every digit (RULES.md D696).
@@ -71,10 +72,10 @@ fn bigint_is_numeric_of_its_precision_4_5() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.13 GR10, GR11, §9.2 GR3k]
-/// CAST to BIGINT: of a character string its numeric literal, of an exact
-/// or approximate number its value truncated to scale 0; one past 18
-/// digits is refused (SQLSTATE 22003), a string of no number too
-/// (22018). An exact value with fraction digits assigned to BIGINT is
+/// CAST to BIGINT gives, of a character string, its numeric literal, and
+/// of an exact or approximate number, its value truncated to scale 0. One
+/// past 18 digits is refused (SQLSTATE 22003), and a string of no number
+/// too (22018). An exact value with fraction digits assigned to BIGINT is
 /// truncated.
 #[test]
 fn values_cast_to_bigint_6_13() {
@@ -144,9 +145,10 @@ fn bigint_columns_are_kept() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §20.1 SR6g, SR7k, Table 30,
 /// §20.10 GR7d] DESCRIBE gives a BIGINT item TYPE 25, its precision 18 and
-/// scale 0; its DATA is got into a BIGINT target, not an INTEGER one
-/// (SQLSTATE 22005); an item set TYPE 25 is valid, takes as DATA a BIGINT
-/// value and not an INTEGER one (22005), and gives it to the statement.
+/// scale 0. Its DATA is got into a BIGINT target, not an INTEGER one
+/// (SQLSTATE 22005). An item set TYPE 25 is valid, of precision and scale
+/// 0 until set, takes as DATA a BIGINT value and not an INTEGER one
+/// (22005), and gives it to the statement.
 #[test]
 fn bigint_in_a_descriptor_20_1() {
     let db = setup();

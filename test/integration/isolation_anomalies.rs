@@ -1,13 +1,14 @@
 //! The anomaly matrix [ISO/IEC 9075-2:2023 §4.41.2, Table 8] (RULES.md
-//! D29, D440, D441): for each isolation level, which anomalies a pair of
-//! transactions can show, over a database whose log syncs slowly, so each
-//! commit releases its locks long before it is durable. Dirty reads and
-//! lost updates never show; nonrepeatable reads, read skew and phantoms
-//! show only below REPEATABLE READ; a lost update by a read and a later
-//! write shows only at READ COMMITTED; write skew shows below SERIALIZABLE.
+//! D29, D440, D441). For each isolation level, it tells which anomalies a
+//! pair of transactions can show. The database's log syncs slowly, so
+//! each commit releases its locks long before it is durable. Dirty reads
+//! and lost updates never show. Nonrepeatable reads, read skew and
+//! phantoms show only below REPEATABLE READ. A lost update by a read and a
+//! later write shows only at READ COMMITTED. Write skew shows below
+//! SERIALIZABLE.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::Duration;
 
@@ -17,11 +18,11 @@ use turborel::error::{Code, Result, SqlError};
 use turborel::log::{Log, LogCapabilities, Lsn, MemoryLog, Records};
 use turborel::txn::LockWait;
 
-use crate::common::{exec, rows};
+use crate::common::{exec, rows, until_waiting};
 
 /// A memory log each of whose syncs takes `pause` (RULES.md D6, a
-/// test-local plug-in): a commit's sync is long beside its work. Its syncs
-/// fail while `failing`.
+/// test-local plug-in), so a commit's sync is long beside its work. Its
+/// syncs fail while `failing`.
 pub struct Slow {
     pub pause: Duration,
     pub log: MemoryLog,
@@ -95,7 +96,7 @@ fn one(s: &Session, sql: &str) -> String {
     rows(s, sql).unwrap().concat()
 }
 
-/// P1: whether `level` read a change not committed.
+/// Whether `level` read a change not committed (P1).
 fn dirty_read(db: &Database, level: &str) -> bool {
     let (s, other) = (at_level(db, level), db.session("A"));
     other.run("UPDATE T SET V = 11 WHERE K = 1").unwrap();
@@ -105,7 +106,7 @@ fn dirty_read(db: &Database, level: &str) -> bool {
     read != "10"
 }
 
-/// P2: whether `level` read a row again and found it changed.
+/// Whether `level` read a row again and found it changed (P2).
 fn nonrepeatable_read(db: &Database, level: &str) -> bool {
     let (s, other) = (at_level(db, level), db.session("A"));
     let first = one(&s, "SELECT V FROM T WHERE K = 1");
@@ -116,7 +117,7 @@ fn nonrepeatable_read(db: &Database, level: &str) -> bool {
     first != again
 }
 
-/// P3: whether `level` read a condition again and found another row.
+/// Whether `level` read a condition again and found another row (P3).
 fn phantom(db: &Database, level: &str) -> bool {
     let (s, other) = (at_level(db, level), db.session("A"));
     let first = one(&s, "SELECT COUNT(*) FROM T WHERE V > 0");
@@ -128,7 +129,7 @@ fn phantom(db: &Database, level: &str) -> bool {
 }
 
 /// Whether `level` read one row before a commit that moved value between
-/// two, and the other after it: a sum that never was.
+/// two, and the other after it, so it saw a sum that never was.
 fn read_skew(db: &Database, level: &str) -> bool {
     let (s, other) = (at_level(db, level), db.session("A"));
     let first: i64 = one(&s, "SELECT V FROM T WHERE K = 1").parse().unwrap();
@@ -140,15 +141,19 @@ fn read_skew(db: &Database, level: &str) -> bool {
     first + second != 30
 }
 
-/// Whether an increment by a statement of `level`, waiting for another's
-/// on the same row, lost it: the second waits, then writes over the first
-/// once it commits, or is refused (SQLCODE -911) and runs again.
+/// Whether an increment by a statement of `level`, beside another's on
+/// the same row, lost it. Above READ COMMITTED the second waits, then
+/// writes over the first once it commits, or is refused (SQLCODE -911)
+/// and runs again. At READ COMMITTED it holds no lock and does not wait,
+/// as its increment is escrowed (RULES.md D452).
 fn lost_update(db: &Database, level: &str) -> bool {
     let (s, other) = (at_level(db, level), db.session("A"));
     assert_eq!(one(&s, "SELECT V FROM T WHERE K = 2"), "20");
     other.run("UPDATE T SET V = V + 1 WHERE K = 1").unwrap();
+    let (returned, first_done) = mpsc::channel();
     let waiting = thread::spawn(move || {
         let first = exec(&s, "UPDATE T SET V = V + 1 WHERE K = 1").map(drop);
+        returned.send(()).unwrap();
         if first.is_ok() {
             s.commit().unwrap();
         } else {
@@ -158,7 +163,12 @@ fn lost_update(db: &Database, level: &str) -> bool {
             s.commit().unwrap();
         }
     });
-    thread::sleep(Duration::from_millis(20));
+    if level == "READ COMMITTED" {
+        first_done.recv().unwrap();
+        assert_eq!(db.waiting_statements().unwrap(), 0, "an escrowed increment waits for nothing");
+    } else {
+        until_waiting(db, 1);
+    }
     other.commit().unwrap();
     waiting.join().unwrap();
     one(&other, "SELECT V FROM T WHERE K = 1") != "12"
@@ -178,8 +188,8 @@ fn lost_update_by_read(db: &Database, level: &str) -> bool {
     one(&other, "SELECT V FROM T WHERE K = 1") != "12" && wrote
 }
 
-/// A5B: whether two transactions of `level`, each reading both rows and
-/// changing one, both committed.
+/// Whether two transactions of `level`, each reading both rows and
+/// changing one, both committed (A5B).
 fn write_skew(db: &Database, level: &str) -> bool {
     let (s, other) = (at_level(db, level), at_level(db, level));
     assert_eq!(one(&s, "SELECT SUM(V) FROM T"), "30");
@@ -212,7 +222,7 @@ const MATRIX: [Row; 7] = [
 ];
 
 /// Verifies: [ISO/IEC 9075-2:2023 §4.41.2, Table 8; ISO/IEC 9075:1992
-/// §4.28]; [DESIGN] RULES.md D29, D441: each anomaly shows at exactly the
+/// §4.28]; [DESIGN] RULES.md D29, D441. Each anomaly shows at exactly the
 /// levels the matrix says, every one the standard lets show, and
 /// SERIALIZABLE shows none, while every commit releases its locks before
 /// its slow sync.

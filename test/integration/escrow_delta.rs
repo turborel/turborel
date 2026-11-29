@@ -1,8 +1,8 @@
-//! \[DESIGN\] Escrow of increments through a delta table (RULES.md D849):
-//! a compiled procedure's SELECT ... INTO of a FINAL TABLE of an UPDATE
-//! that only adds to its columns reserves its increments, as a plain
-//! UPDATE does (D452), when its select list shows none of the columns it
-//! adds to. Each test compares it with the rows written and held: what
+//! \[DESIGN\] Escrow of increments through a delta table (RULES.md D849).
+//! A compiled procedure's SELECT ... INTO of a FINAL TABLE of an UPDATE
+//! that only adds to its columns reserves its increments, as a plain UPDATE
+//! does (D452). It does so when its select list shows none of the columns
+//! it adds to. Each test compares it with the rows written and held. What
 //! each session reads and what is left are the same, but for the waits
 //! escrow takes away.
 
@@ -14,9 +14,9 @@ use turborel::value::Value;
 
 use crate::common::{exec, rows};
 
-/// The procedures of these cases. PAY adds to X and shows N, as Payment's
-/// year to date shows the district's address; TAKE adds to N and shows
-/// it, as New Order's next order number; SHOWN adds to X and shows it.
+/// The procedures of these cases. PAY adds to X and shows N, a payment
+/// that shows a column it does not change. TAKE adds to N and shows it,
+/// an order taking the next order number. SHOWN adds to X and shows it.
 /// Each notes what it was shown in SEEN.
 const PROCEDURES: [&str; 3] = [
     "CREATE PROCEDURE PAY (IN KK INTEGER, IN AMT DECIMAL(6,2)) MODIFIES SQL DATA BEGIN DECLARE NN INTEGER;
@@ -28,9 +28,10 @@ const PROCEDURES: [&str; 3] = [
        SELECT X INTO XX FROM FINAL TABLE (UPDATE T SET X = X + AMT WHERE ID = KK); INSERT INTO SEEN VALUES ('SHOWN', XX); END",
 ];
 
-/// A database whose statements wait for locks, escrow as `escrow` says,
-/// with table T of schema A: ID, X DECIMAL(6,2), Y INTEGER, N INTEGER,
-/// rows 1 to 4 of X 100, Y 0 and N 0; table SEEN; and `PROCEDURES`.
+/// A database whose statements wait for locks, escrow as `escrow` says.
+/// It has table T of schema A, of ID, X DECIMAL(6,2), Y INTEGER and N
+/// INTEGER, with rows 1 to 4 of X 100, Y 0 and N 0. It has table SEEN and
+/// `PROCEDURES`.
 fn database(escrow: &str) -> Database {
     let db = Database::new();
     db.set_setting("LOCKS.WAIT", &Value::Char("ON".into())).unwrap();
@@ -87,11 +88,11 @@ fn holds((escrow, compiled): (&str, &str), held: &str, sql: &str) -> bool {
     refused.is_some()
 }
 
-/// Verifies: [DESIGN] RULES.md D849: an increment through a FINAL TABLE
-/// whose select list shows another column holds no row: another
-/// session's increment of the row goes on, through the same procedure or
-/// a plain UPDATE, where the locked path waits. One that shows the column
-/// it adds to, escrow turned off, or the procedure interpreted, holds it.
+/// Verifies: [DESIGN] RULES.md D849. An increment through a FINAL TABLE
+/// whose select list shows another column holds no row. Another session's
+/// increment of the row goes on, through the same procedure or a plain
+/// UPDATE, where the locked path waits. One that shows the column it adds
+/// to, with escrow turned off, or with the procedure interpreted, holds it.
 #[test]
 fn an_increment_through_a_final_table_showing_other_columns_holds_no_row() {
     let pay = "CALL PAY(1, 5)";
@@ -103,11 +104,11 @@ fn an_increment_through_a_final_table_showing_other_columns_holds_no_row() {
     assert!(holds(("ON", "OFF"), pay, pay));
 }
 
-/// Verifies: [DESIGN] RULES.md D849: a reservation through a FINAL TABLE
+/// Verifies: [DESIGN] RULES.md D849. A reservation through a FINAL TABLE
 /// guards the columns its select list shows, as well as the column it adds
-/// to and those its condition reads: another transaction's change of one
-/// of them waits, as for a held row, so what it showed stays as it was
-/// until its transaction ends; a change of another column goes on.
+/// to and those its condition reads. Another transaction's change of one of
+/// them waits, as for a held row, so what it showed stays as it was until
+/// its transaction ends. A change of another column goes on.
 #[test]
 fn a_reservation_through_a_final_table_guards_what_it_shows() {
     let pay = "CALL PAY(2, 5)";
@@ -123,10 +124,10 @@ fn a_reservation_through_a_final_table_guards_what_it_shows() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D849; [ISO/IEC 9075-2:2023 §7.6 GR5]: two
+/// Verifies: [DESIGN] RULES.md D849; [ISO/IEC 9075-2:2023 §7.6 GR5]. Two
 /// sessions paying into one row at once both commit; each FINAL TABLE
-/// shows the row's other column as committed, and both sums are applied;
-/// as the locked path, which waits between them.
+/// shows the row's other column as committed, and both sums are applied.
+/// The locked path gives the same, waiting between them.
 #[test]
 fn two_payments_into_one_row_both_apply() {
     for escrow in ["ON", "OFF"] {
@@ -157,16 +158,17 @@ fn trading(s: &Session, t: usize) {
     for n in 0..20_usize {
         let id = ((n >> 1_u32) + t) % 2 + 1;
         let sql = if (n + t).is_multiple_of(2) { format!("CALL PAY({id}, 1.25)") } else { format!("CALL TAKE({id})") };
-        while s.run(&sql).and_then(|_| s.commit()).is_err() {
+        while let Err(e) = s.run(&sql).and_then(|_| s.commit()) {
+            assert_eq!(e.code, Code::Conflict, "{sql}");
             s.rollback().unwrap();
         }
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D849; [ISO/IEC 9075:1992 §4.28]: sixteen
+/// Verifies: [DESIGN] RULES.md D849; [ISO/IEC 9075:1992 §4.28]. Sixteen
 /// sessions paying into two rows and taking their next numbers at once,
-/// each committing every change, lose no payment, and give each number
-/// once, with no gap: as the rows written and held do.
+/// each committing every change, lose no payment. They give each number
+/// once, with no gap, as the rows written and held do.
 #[test]
 fn many_payments_and_orders_lose_no_update() {
     let mut left = Vec::new();

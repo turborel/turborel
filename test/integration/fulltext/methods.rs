@@ -1,7 +1,8 @@
-//! The FullText methods written as methods [ISO/IEC 13249-2:2002 §5.1]:
-//! `BODY.Contains(p)`, `BODY.Rank(p)`, the LANGUAGE observer, qualified by
-//! table or correlation name, and NEW FullText(...); CONTAINS and RANK of
-//! character string documents; and patterns given as dynamic parameters.
+//! The FullText routines written as methods [ISO/IEC 13249-2:2002 §5.1].
+//! They are `BODY.Contains(p)`, `BODY.Rank(p)` and the LANGUAGE observer,
+//! bare or qualified by a table or correlation name, and NEW FullText(...).
+//! The file also tests CONTAINS and RANK of character string documents, and
+//! patterns given as dynamic parameters.
 
 use turborel::db::{Database, Session};
 use turborel::error::{Code, SqlState};

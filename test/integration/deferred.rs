@@ -14,9 +14,9 @@ fn state(s: &Session, sql: &str) -> String {
     }
 }
 
-/// Schema D: P (K PRIMARY KEY); C, whose FOREIGN KEY C_P is initially
-/// deferred; T, whose CHECK POS is deferrable but initially immediate; U,
-/// whose UNIQUE UK, N, whose NOT NULL NN, and Q, whose PRIMARY KEY QK, are
+/// Schema D. P has K PRIMARY KEY. C has a FOREIGN KEY C_P initially
+/// deferred. T has a CHECK POS deferrable but initially immediate. The
+/// UNIQUE UK of U, the NOT NULL NN of N and the PRIMARY KEY QK of Q are
 /// initially deferred.
 fn deferring() -> Database {
     let db = Database::new();
@@ -34,10 +34,11 @@ fn deferring() -> Database {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §10.6 GR2-GR4; §14.3 GR4,
-/// GR5a]: an initially deferred constraint is checked at COMMIT, not at
-/// each statement: a FOREIGN KEY, a UNIQUE, a NOT NULL, a PRIMARY KEY's
-/// uniqueness and its columns not null, each may be broken until then;
-/// COMMIT then fails with SQLSTATE 40002 and the transaction rolled back.
+/// GR5a]. An initially deferred constraint is checked at COMMIT, not at
+/// each statement. A FOREIGN KEY, a UNIQUE, a NOT NULL, and a PRIMARY KEY's
+/// uniqueness and its columns not null may each be broken until then.
+/// COMMIT then fails with SQLSTATE 40002, and the transaction is rolled
+/// back.
 #[test]
 fn deferred_constraints_wait_for_commit_10_6() {
     let db = deferring();
@@ -74,7 +75,7 @@ fn deferred_constraints_wait_for_commit_10_6() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §14.2 SR1, SR2, GR1-GR3;
-/// §10.6 GR3]: SET CONSTRAINTS defers a deferrable constraint, by name or
+/// §10.6 GR3]. SET CONSTRAINTS defers a deferrable constraint, by name or
 /// ALL; IMMEDIATE checks what waits, failing, the constraint left deferred,
 /// while it is not satisfied; a constraint not deferrable, or no
 /// constraint, is refused; it sets the modes of the next transaction if
@@ -111,7 +112,7 @@ fn set_constraints_14_2() {
     assert_eq!(sorted(&s, "SELECT A FROM T"), vec!["-1", "1", "1"]);
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §10.6 GR3, §11.16 GR2]: a
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §10.6 GR3, §11.16 GR2]. A
 /// constraint added INITIALLY DEFERRED by ALTER TABLE holds of the rows
 /// there are at COMMIT; a CHECK with a subquery may be deferred too.
 #[test]

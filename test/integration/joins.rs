@@ -1,8 +1,8 @@
-//! Joins (RULES.md D35): the rows of a product that its conditions keep,
+//! Joins (RULES.md D35), the rows of a product that its conditions keep,
 //! however the planner computes them. These are `[DESIGN]` requirements on
 //! the plan; the standard governs only the rows [X3.135-1986 §5.20 GR2b,
 //! §5.21 GR2]. Each query is checked against the same query written so that
-//! the plan is a nested loop: `+ 0` makes an equality one that can raise an
+//! the plan is a nested loop. `+ 0` makes an equality one that can raise an
 //! error, which the planner leaves to be evaluated on every pair.
 
 use turborel::db::{Database, Session};
@@ -12,7 +12,7 @@ use turborel::value::Value;
 
 use crate::common::{both_ways, code, exec, rows, sorted};
 
-/// Schema J: numbers exact (A), approximate (B) and exact again (E), and
+/// Schema J, of numbers exact (A), approximate (B) and exact again (E), and
 /// strings of two lengths (C, D), with nulls and repeated keys.
 fn joins() -> Database {
     let db = Database::new();
@@ -69,11 +69,11 @@ fn same_rows(s: &Session, sql: &str, nested: &str) -> (Vec<String>, String) {
     (found, plan)
 }
 
-/// Verifies: [DESIGN] RULES.md D35: an equality of a column of each operand
+/// Verifies: [DESIGN] RULES.md D35. An equality of a column of each operand
 /// of a product is a hash join, which keeps the pairs whose values are equal
-/// [X3.135-1986 §5.11]: an exact and an approximate number by algebraic
-/// value (GR4), strings with padding (GR5), never a null (GR2), each
-/// repeated key with each.
+/// [X3.135-1986 §5.11]. An exact and an approximate number match by
+/// algebraic value (GR4), strings with padding (GR5), and a null never
+/// (GR2). Each repeated key matches each.
 #[test]
 fn equalities_are_hash_joins() {
     let db = joins();
@@ -101,7 +101,7 @@ fn equalities_are_hash_joins() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D15: a condition that can raise an error,
+/// Verifies: [DESIGN] RULES.md D15. A condition that can raise an error,
 /// of the columns of both operands, is evaluated on every pair of the
 /// product, so it is not a hash join, which would evaluate it only on the
 /// pairs whose keys are equal.
@@ -113,9 +113,9 @@ fn a_condition_that_can_raise_is_not_a_hash_join() {
     assert!(plan.contains("NestedLoop") && !plan.contains("HashJoin"), "{plan}");
 }
 
-/// Verifies: [DESIGN] RULES.md D35: the operands of a product are joined in
-/// the order estimated cheapest, not the FROM clause's: two large tables
-/// each joined to a small one are joined through it, not paired first; the
+/// Verifies: [DESIGN] RULES.md D35. The operands of a product are joined in
+/// the order estimated cheapest, not the FROM clause's. Two large tables
+/// each joined to a small one are joined through it, not paired first. The
 /// rows, and their columns' order, are the same. A table whose order an
 /// ORDER BY asks for stays first, where its order can be kept.
 #[test]
@@ -136,13 +136,14 @@ fn products_are_joined_in_the_cheapest_order() {
     assert_eq!(rows(&s, ordered), Ok(vec!["7,21".into(), "5,15".into()]));
 }
 
-/// Verifies: [DESIGN] RULES.md D35: the join order of a product is the
+/// Verifies: [DESIGN] RULES.md D35. The join order of a product is the
 /// same whichever of its tables have statistics, so it does not change as
-/// the background job reaches them. Regression test (R-TEST-7) of D1152,
-/// taken back: it bounded a column no statistics counted by those of the
-/// columns its class equates, so with T counted alone, its sketch a little
-/// under T's 300 values lowered U's to it, and T, not U, was read first,
-/// a test run's plan hanging on the moment the job reached T.
+/// the background job reaches them. Regression test (R-TEST-7). A bound
+/// since taken back (RULES.md D1157) took a column no statistics counted
+/// to those of the columns its class equates. With T counted alone, its
+/// sketch a little under T's 300 values lowered U's to it, and T, not U,
+/// was read first. A test run's plan then hung on the moment the job
+/// reached T.
 #[test]
 fn a_join_order_is_the_same_whichever_tables_are_counted() {
     let sql = "SELECT T.K, U.W FROM T, U, S WHERE T.K = S.K AND U.K = S.K ORDER BY 2 DESC";
@@ -163,7 +164,7 @@ fn a_join_order_is_the_same_whichever_tables_are_counted() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1157, D35: customers and suppliers joined
+/// Verifies: [DESIGN] RULES.md D1157, D35. Customers and suppliers joined
 /// through their nations, whose key is declared NOT NULL by a PRIMARY KEY
 /// or a UNIQUE, the columns no statistics count bounded by that key, are
 /// joined in one order whichever of the three tables have statistics.
@@ -189,8 +190,8 @@ fn a_join_order_through_a_declared_key_is_the_same_whichever_tables_are_counted(
     }
 }
 
-/// Schema K: N of 25 nations, its NK declared as `declared`; C of 1,500
-/// customers and S of 100 suppliers, each of one nation.
+/// Schema K. N holds 25 nations, its NK declared as `declared`. C holds
+/// 1,500 customers and S 100 suppliers, each of one nation.
 fn nations(declared: &str) -> Database {
     let db = Database::new();
     // Statistics only as a test gathers them, never by the background job.
@@ -211,7 +212,7 @@ fn nations(declared: &str) -> Database {
     db
 }
 
-/// Verifies: [DESIGN] RULES.md D35, `PREDICATE_TRANSITIVITY`: a comparison
+/// Verifies: [DESIGN] RULES.md D35, `PREDICATE_TRANSITIVITY`. A comparison
 /// of a column equated with another is made of the other too [X3.135-1986
 /// §5.11 GR4], so U's index answers `T.K = 7` through `T.K = U.K`, and a
 /// range on T restricts U; the rows are those of the nested loop.
@@ -233,8 +234,8 @@ fn comparisons_carry_across_equalities() {
     assert!(plan.contains("U.K >= 298"), "{plan}");
 }
 
-/// Schema J: tables T and U of 300 rows, keys 0 to 299, and S of three
-/// keys, two of them in T and U.
+/// Schema J, with tables T and U of 300 rows, keys 0 to 299, and S of
+/// three keys, two of them in T and U.
 fn large_and_small() -> Database {
     let db = Database::new();
     // Statistics only as a test gathers them, never by the background job.
@@ -258,8 +259,8 @@ fn large_and_small() -> Database {
     db
 }
 
-/// Schema J: BIG of 40 rows, keys 0 to 7 repeated and 4 nulls, V its row's
-/// number; SMALL of 5 rows, key 1 twice, 3, 9 and a null.
+/// Schema J. BIG holds 40 rows, keys 0 to 7 repeated and 4 nulls, V its
+/// row's number. SMALL holds 5 rows, key 1 twice, 3, 9 and a null.
 fn built_operands() -> Database {
     let db = Database::new();
     db.schema(
@@ -280,13 +281,13 @@ fn built_operands() -> Database {
     db
 }
 
-/// The line of `plan` after its first that contains `operator`: the first
-/// operand of that operator.
+/// The line of `plan` after its first that contains `operator`, which is
+/// the first operand of that operator.
 fn first_operand<'p>(plan: &'p str, operator: &str) -> &'p str {
     plan.lines().skip_while(|l| !l.contains(operator)).nth(1).unwrap_or_default()
 }
 
-/// Verifies: [DESIGN] RULES.md D35: a hash join builds the operand of
+/// Verifies: [DESIGN] RULES.md D35. A hash join builds the operand of
 /// fewer estimated rows, whichever side of the product it is on, and
 /// probes it with the other; the rows, with their nulls and repeated keys,
 /// and their columns' order are the product's that the condition keeps
@@ -314,7 +315,7 @@ fn the_operand_of_fewer_rows_is_built() {
     assert_eq!(rows(&s, "SELECT * FROM SMALL, BIG WHERE SMALL.K = BIG.K AND BIG.V = 9"), Ok(vec!["1,10,1,9".into(), "1,11,1,9".into()]));
 }
 
-/// Verifies: [DESIGN] RULES.md D35: a hash join whose left operand gives
+/// Verifies: [DESIGN] RULES.md D35. A hash join whose left operand gives
 /// the order an ORDER BY asks for keeps building its right, of more rows,
 /// so the left's order is kept and no sort is needed.
 #[test]
@@ -334,8 +335,8 @@ fn an_ordered_left_operand_is_not_built() {
     assert_eq!((found.len(), found.first().map(String::as_str), found.last().map(String::as_str)), (27, Some("291,582"), Some("299,598")));
 }
 
-/// The codes `sql` fails with by each plan given here: with the raising
-/// conjuncts moved onto their operands or not
+/// The codes `sql` fails with by each plan given here. The raising
+/// conjuncts are moved onto their operands or not
 /// (`PUSH_RAISING_FILTER_INTO_PRODUCT`), by batches and row by row.
 fn codes(s: &Session, sql: &str) -> Vec<Code> {
     let mut found = Vec::new();
@@ -351,13 +352,14 @@ fn codes(s: &Session, sql: &str) -> Vec<Code> {
     found
 }
 
-/// Verifies: [DESIGN] RULES.md D15, D35: a hash join builds the operand of
+/// Verifies: [DESIGN] RULES.md D15, D35. A hash join builds the operand of
 /// fewer rows though both operands can raise an error. Whatever the plan
 /// (hash join or nested loop, by batches or row by row, the raising
 /// conjuncts moved onto their operands or not) the statement raises an
-/// error, one its conjuncts can raise: BIG's division by zero or SMALL's
-/// subquery of more than one row; with one of them alone, that one.
-/// Regression test (R-TEST-7): the hash join kept building BIG, of more
+/// error one of its conjuncts can raise. That is BIG's division by zero or
+/// SMALL's subquery of more than one row. With one of them alone, it
+/// raises that one.
+/// Regression test (R-TEST-7). The hash join kept building BIG, of more
 /// rows, to raise its error first.
 #[test]
 fn operands_that_can_raise_raise_one_of_their_errors() {
@@ -382,12 +384,12 @@ fn operands_that_can_raise_raise_one_of_their_errors() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D15, D35: operands of a chain of products
+/// Verifies: [DESIGN] RULES.md D15, D35. Operands of a chain of products
 /// that can each raise an error raise one of their errors in any join
 /// order, the FROM clause's or the cheapest (PLANNER.REORDER_GAIN), found
 /// greedily or by enumeration (PLANNER.JOIN_ENUMERATION, D300), each
-/// operand read whole: T's division by zero or U's subquery of more than
-/// one row.
+/// operand read whole. The errors are T's division by zero and U's
+/// subquery of more than one row. The two greedy orders differ.
 #[test]
 fn any_join_order_raises_one_of_the_errors() {
     let db = large_and_small();
@@ -407,7 +409,7 @@ fn any_join_order_raises_one_of_the_errors() {
     assert_ne!(plans.get(2), plans.get(3), "the greedy orders differ");
 }
 
-/// Verifies: [DESIGN] RULES.md D35: a RIGHT outer join is planned as the
+/// Verifies: [DESIGN] RULES.md D35. A RIGHT outer join is planned as the
 /// LEFT one of its operands swapped, its left built, unless its left has
 /// more rows, though an operand can raise an error or the join keeps a
 /// conjunct that can (one over the preserved operand's columns alone, or
@@ -473,7 +475,7 @@ fn a_right_join_is_the_left_join_swapped() {
     assert!(sorted(&s, "SELECT * FROM SMALL RIGHT JOIN BIG ON SMALL.K = BIG.K").contains(&"NULL,NULL,NULL,36".to_owned()));
 }
 
-/// Verifies: [DESIGN] [ISO/IEC 9075:1992 §7.5 GR1c]; RULES.md D15, D35: a
+/// Verifies: [DESIGN] [ISO/IEC 9075:1992 §7.5 GR1c]; RULES.md D15, D35. A
 /// RIGHT outer join keeping an ON conjunct that can raise an error, of
 /// its preserved operand's columns alone, planned as the LEFT join of its
 /// operands swapped, raises its error though the row raising it matches

@@ -1,8 +1,8 @@
-//! The json index, `USING json`, through SQL: lookups of JSON_EXISTS,
-//! JSON_VALUE compared equal and JSON_CONTAINS finding the rows a scan
-//! finds, of randomized documents; kept as rows change, rolled back,
-//! recovered after a crash, of its options, read by a temporary table,
-//! and shown by EXPLAIN.
+//! The json index, `USING json`, through SQL. Lookups of JSON_EXISTS,
+//! JSON_VALUE compared equal and JSON_CONTAINS find the rows a scan finds,
+//! of randomized documents. The index is kept as rows change, rolled
+//! back, recovered after a crash, set by its options, held by a temporary
+//! table, and shown by EXPLAIN.
 
 use std::path::Path;
 
@@ -67,7 +67,7 @@ fn documents(db: &Database, seed: u64, with: &str) -> Session {
 }
 
 /// The IDs of `table`'s rows where `condition` holds, in order, or the
-/// SQLCODE it raises: of JSON_CONTAINS, of a document no JSON text.
+/// SQLCODE it raises, as JSON_CONTAINS does of a document no JSON text.
 fn found(s: &Session, table: &str, condition: &str) -> Result<Vec<String>, Code> {
     rows(s, &format!("SELECT ID FROM {table} WHERE {condition} ORDER BY ID"))
 }
@@ -78,11 +78,12 @@ fn probed(s: &Session, condition: &str) -> bool {
     plan.contains("INDEXED_DOC")
 }
 
-/// The conditions each test asks of both tables: member chains, filters
-/// of literals and variables, && and ||, JSON_VALUE compared equal, and
-/// JSON_CONTAINS. None of a document no JSON text raises, as each catches
-/// its errors. Those `SELECTIVE` names hold for few rows, so the planner
-/// looks them up; the others may be read by a scan, as costs say.
+/// The conditions each test asks of both tables. They are member chains,
+/// filters of literals and variables, && and ||, JSON_VALUE compared
+/// equal, and JSON_CONTAINS. None but JSON_CONTAINS raises of a document
+/// no JSON text, as each other catches its errors. Those `SELECTIVE` names
+/// hold for few rows, so the planner looks them up. The others may be read
+/// by a scan, as costs say.
 const LOOKUPS: [&str; 12] = [
     "JSON_EXISTS(DOC, 'lax $.a.b.c')",
     "JSON_EXISTS(DOC, 'lax $.a.b ? (@.c == 3)')",
@@ -121,7 +122,7 @@ fn lookups_find_what_a_scan_finds() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D15: a condition that raises of a
+/// Verifies: [EXTENSION] RULES.md D15. A condition that raises of a
 /// document no JSON text, ERROR ON ERROR, raises with the index as without
 /// it, as a lookup is not made of it; a lookup with it beside another
 /// conjunct that raises is not made either; JSON_CONTAINS of a document no
@@ -133,16 +134,14 @@ fn errors_are_raised_as_a_scan_raises_them() {
     let raising = "JSON_EXISTS(DOC, 'lax $.n' ERROR ON ERROR)";
     assert!(!probed(&s, raising));
     for table in ["INDEXED", "PLAIN"] {
-        let sql = format!("SELECT ID FROM {table} WHERE {raising}");
-        assert!(s.execute(&sql, &mut Params::new()).is_err(), "{table}");
+        assert_eq!(found(&s, table, raising), Err(Code::Data), "{table}");
     }
     let beside = "JSON_EXISTS(DOC, 'lax $.a.b.c') AND 1 / (ID - ID) = 1";
     assert!(!probed(&s, beside), "the other conjunct sees every row");
     let contains = "JSON_CONTAINS(DOC, '{\"n\":11}')";
     assert!(probed(&s, contains));
     for table in ["INDEXED", "PLAIN"] {
-        let sql = format!("SELECT ID FROM {table} WHERE {contains}");
-        assert!(s.execute(&sql, &mut Params::new()).is_err(), "{table}: the document no JSON text");
+        assert_eq!(found(&s, table, contains), Err(Code::Data), "{table}: the document no JSON text");
     }
 }
 
@@ -180,9 +179,9 @@ fn reopened(dir: &Path) -> Database {
     db
 }
 
-/// Verifies: [EXTENSION] RULES.md D25: a json index opened again after a
+/// Verifies: [EXTENSION] RULES.md D25. A json index opened again after a
 /// crash has its last checkpoint's entries mended by the rows recovery
-/// redid: committed changes found, an uncommitted one not.
+/// redid. Committed changes are found, and an uncommitted one is not.
 #[test]
 fn the_index_is_recovered_after_a_crash() {
     let scratch = Scratch::new("json-index-recovery");
@@ -207,7 +206,7 @@ fn the_index_is_recovered_after_a_crash() {
     drop(s);
 }
 
-/// Verifies: [EXTENSION] RULES.md D41: JSON.PATHS_ONLY and JSON.MAX_DEPTH
+/// Verifies: [EXTENSION] RULES.md D41. JSON.PATHS_ONLY and JSON.MAX_DEPTH
 /// make an index posting less, whose lookups still find what a scan
 /// finds; ALTER INDEX of either makes it anew; a value out of range is
 /// refused.
@@ -224,7 +223,7 @@ fn options_post_less_and_find_alike() {
         assert_eq!(found(&s, "INDEXED", condition), found(&s, "PLAIN", condition), "{condition}");
     }
     exec(&s, "COMMIT WORK").unwrap();
-    assert!(exec(&s, "ALTER INDEX INDEXED_DOC SET (JSON.MAX_DEPTH = 1000)").is_err());
+    assert_eq!(exec(&s, "ALTER INDEX INDEXED_DOC SET (JSON.MAX_DEPTH = 1000)").map(drop), Err(Code::SyntaxRule));
 }
 
 /// Verifies: [EXTENSION] EXPLAIN shows a json lookup as the call it
@@ -248,11 +247,11 @@ fn explain_shows_the_lookup() {
 fn only_a_column_of_documents_is_indexed() {
     let db = Database::new();
     let s = documents(&db, 17, "");
-    assert!(exec(&s, "CREATE INDEX BAD ON PLAIN (ID) USING json").is_err());
-    assert!(exec(&s, "CREATE INDEX BAD ON PLAIN (ID, DOC) USING json").is_err());
+    assert_eq!(exec(&s, "CREATE INDEX BAD ON PLAIN (ID) USING json").map(drop), Err(Code::Unsupported));
+    assert_eq!(exec(&s, "CREATE INDEX BAD ON PLAIN (ID, DOC) USING json").map(drop), Err(Code::Unsupported));
 }
 
-/// Verifies: [EXTENSION] RULES.md D49: a temporary table's json index
+/// Verifies: [EXTENSION] RULES.md D49. A temporary table's json index
 /// holds each session's own rows, and its lookups find them alone.
 #[test]
 fn a_temporary_table_has_a_json_index_of_its_own_rows() {
@@ -267,7 +266,7 @@ fn a_temporary_table_has_a_json_index_of_its_own_rows() {
     assert_eq!(found(&two, "NOTES", "JSON_EXISTS(DOC, 'lax $.a')"), expected(&["3"]));
 }
 
-/// Verifies: [EXTENSION] RULES.md D34: a lookup of a filter of `&&` over
+/// Verifies: [EXTENSION] RULES.md D34. A lookup of a filter of `&&` over
 /// `||`, and of `||` over `&&`, finds by its rarest conjunct the rows a
 /// scan finds, each other part checked of the documents found.
 #[test]

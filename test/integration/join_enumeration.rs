@@ -1,4 +1,4 @@
-//! Join enumeration (RULES.md D300-D309): the joins of a query planned in
+//! Join enumeration (RULES.md D300-D309). The joins of a query planned in
 //! the order, shape and methods found cheapest, outer joins among them,
 //! give the rows the greedy order gives [X3.135-1986 §5.20 GR2b; ISO/IEC
 //! 9075:1992 §7.5 GR5, GR6], and EXPLAIN tells the order and the
@@ -11,8 +11,8 @@ use turborel::value::{Decimal, Value};
 
 use crate::common::{Rng, both_ways, exec, sorted};
 
-/// Schema Q: A and B of 600 rows, keyed by indexes on K, with repeated
-/// and null keys; C of 40 and D of 8, unindexed.
+/// Schema Q. A and B have 600 rows, keyed by indexes on K, with repeated
+/// and null keys. C has 40 rows and D 8, unindexed.
 fn tables() -> Database {
     let db = Database::new();
     db.schema(
@@ -54,7 +54,7 @@ fn agree(s: &Session, sql: &str) -> Vec<String> {
     rows
 }
 
-/// Verifies: [DESIGN] RULES.md D300, D306: a chain of three joins is
+/// Verifies: [DESIGN] RULES.md D300, D306. A chain of three joins is
 /// planned by DPccp, EXPLAIN telling the order on the top join, and gives
 /// the greedy order's rows; GREEDY plans it without enumeration.
 #[test]
@@ -70,7 +70,7 @@ fn explain_tells_the_order_and_the_algorithm() {
 }
 
 /// Verifies: [X3.135-1986 §5.20 GR2b]; [ISO/IEC 9075:1992 §7.5 GR5, GR6];
-/// [DESIGN] RULES.md D301: outer joins among inner ones, LEFT, RIGHT and
+/// [DESIGN] RULES.md D301. Outer joins among inner ones, LEFT, RIGHT and
 /// FULL, with conditions that reject nulls and that do not, give the
 /// same rows reordered as written.
 #[test]
@@ -93,7 +93,7 @@ fn outer_joins_keep_their_rows_reordered() {
     }
 }
 
-/// Schema M: column tables L and R kept in the order of K
+/// Schema M. It holds column tables L and R kept in the order of K
 /// (COLUMNSTORE.ORDER), so a scan reads them in its order for no sort,
 /// with runs of equal keys and nulls, and a small row table S.
 fn ordered() -> Database {
@@ -112,7 +112,7 @@ fn ordered() -> Database {
     db
 }
 
-/// Verifies: [DESIGN] RULES.md D303: when scans give both operands in
+/// Verifies: [DESIGN] RULES.md D303. When scans give both operands in
 /// their key's order and the order is asked of the join, a merge join
 /// pairs runs of equal keys, a null key matching none, of a LEFT join
 /// each left row matching none kept with nulls, and no sort follows; the
@@ -132,7 +132,7 @@ fn merge_joins_pair_runs_of_equal_keys() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D300-D304: random chains of up to five
+/// Verifies: [DESIGN] RULES.md D300-D304. Random chains of up to five
 /// joins, inner and outer, give the same rows planned adaptively and
 /// greedily (R-TEST-5, from a fixed seed).
 #[test]
@@ -158,10 +158,11 @@ fn random_chains_agree_with_the_greedy_order() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D305: the settings of the enumeration are
-/// read per session; past a budget of one subgraph, the chain is planned
-/// still, by DPccp below 14 relations: B joined first with D, whose 8 keys
-/// keep a fifth of B's rows, not with A as written.
+/// Verifies: [DESIGN] RULES.md D305. The settings of the enumeration are
+/// read per session. Past a budget of one subgraph, and with
+/// PLANNER.LINEARIZED_RELATIONS at 2, a chain of three relations is still
+/// planned by DPccp and gives the greedy order's rows. A
+/// PLANNER.JOIN_ENUMERATION word not of its choices is refused.
 #[test]
 fn the_budget_and_limits_are_settings() {
     let db = tables();
@@ -175,7 +176,7 @@ fn the_budget_and_limits_are_settings() {
     assert!(db.set_setting("PLANNER.JOIN_ENUMERATION", &Value::Char("BUSHY".into())).is_err());
 }
 
-/// Verifies: [DESIGN] RULES.md D300, D370: a chain one of whose relations
+/// Verifies: [DESIGN] RULES.md D300, D370. A chain one of whose relations
 /// is a grouping, a derived table of GROUP BY, is planned by DPccp, as
 /// its rows are estimated as its groups, and gives the greedy order's
 /// rows; the hash join over it builds the grouping's few groups, not the
@@ -197,59 +198,60 @@ fn a_grouping_among_the_relations_is_enumerated() {
     assert!(join < table && table < grouping, "the grouping is the hash join's built side: {physical}");
 }
 
-/// Schema T: a district's row, the lines of its last orders and the
-/// stock they name, of one warehouse, so the warehouse key holds one value
-/// in every table; the order lines alone counted by the statistics pass.
-fn one_warehouse() -> Database {
+/// Schema T. It holds ten areas, the lines of the last orders of two of
+/// them, and the stock the lines name, all of one depot, so the depot key
+/// holds one value in every table. Only the order lines are counted by
+/// the statistics pass.
+fn one_depot() -> Database {
     let db = Database::new();
     db.schema(
         "CREATE SCHEMA AUTHORIZATION T
-           CREATE TABLE DISTRICT (D_W_ID INTEGER NOT NULL, D_ID INTEGER NOT NULL, D_NEXT_O_ID INTEGER, PRIMARY KEY (D_W_ID, D_ID))
-           CREATE TABLE ORDER_LINE (OL_W_ID INTEGER NOT NULL, OL_D_ID INTEGER NOT NULL, OL_O_ID INTEGER NOT NULL,
-             OL_NUMBER INTEGER NOT NULL, OL_I_ID INTEGER, PRIMARY KEY (OL_W_ID, OL_D_ID, OL_O_ID, OL_NUMBER))
-           CREATE TABLE STOCK (S_W_ID INTEGER NOT NULL, S_I_ID INTEGER NOT NULL, S_QUANTITY INTEGER, PRIMARY KEY (S_W_ID, S_I_ID))",
+           CREATE TABLE AREA (A_DEPOT INTEGER NOT NULL, A_ID INTEGER NOT NULL, A_NEXT_ORDER INTEGER, PRIMARY KEY (A_DEPOT, A_ID))
+           CREATE TABLE LINES (L_DEPOT INTEGER NOT NULL, L_AREA INTEGER NOT NULL, L_ORDER INTEGER NOT NULL,
+             L_NO INTEGER NOT NULL, L_ITEM INTEGER, PRIMARY KEY (L_DEPOT, L_AREA, L_ORDER, L_NO))
+           CREATE TABLE HOLDING (H_DEPOT INTEGER NOT NULL, H_ITEM INTEGER NOT NULL, H_QUANTITY INTEGER, PRIMARY KEY (H_DEPOT, H_ITEM))",
     )
     .unwrap();
     db.set_job_policy(turborel::threads::JobPolicy::Manual).unwrap();
     let s = db.session("T");
     let n = |v: i64| Value::Exact(Decimal::new(i128::from(v), 0));
-    let p = s.prepare("INSERT INTO DISTRICT VALUES (?, ?, ?)").unwrap();
+    let p = s.prepare("INSERT INTO AREA VALUES (?, ?, ?)").unwrap();
     s.execute_prepared_rows(&p, &(1..=10).map(|d| vec![n(1), n(d), n(3001)]).collect::<Vec<_>>(), Load::Ending).unwrap();
-    let p = s.prepare("INSERT INTO STOCK VALUES (?, ?, ?)").unwrap();
+    let p = s.prepare("INSERT INTO HOLDING VALUES (?, ?, ?)").unwrap();
     s.execute_prepared_rows(&p, &(1..=100_000).map(|i| vec![n(1), n(i), n(10 + i * 7 % 91)]).collect::<Vec<_>>(), Load::Ending).unwrap();
-    let p = s.prepare("INSERT INTO ORDER_LINE VALUES (?, ?, ?, ?, ?)").unwrap();
+    let p = s.prepare("INSERT INTO LINES VALUES (?, ?, ?, ?, ?)").unwrap();
     let line = |d: i64, o: i64, l: i64| vec![n(1), n(d), n(o), n(l), n(1 + (o * 31 + l * 977 + d) % 100_000)];
     let rows: Vec<Vec<Value>> = (1..=2).flat_map(|d| (1..=3000).flat_map(move |o| (1..=10).map(move |l| line(d, o, l)))).collect();
     s.execute_prepared_rows(&p, &rows, Load::Ending).unwrap();
     s.commit().unwrap();
-    db.analyze("T.ORDER_LINE").unwrap();
+    db.analyze("T.LINES").unwrap();
     db
 }
 
-/// Verifies: [DESIGN] RULES.md D1232: a merge join is priced by the pairs
+/// Verifies: [DESIGN] RULES.md D1232. A merge join is priced by the pairs
 /// its key matches, each judged by the rest of its condition, and a key of
-/// one value on both sides by the whole product. The stock level query's
-/// district is joined to its order lines by the warehouse and district,
-/// not merged by the warehouse, a key of one value, with every line of the
-/// warehouse judged for the district's row; the rows are the greedy
-/// order's.
+/// one value on both sides by the whole product. The query's area is
+/// joined to its order lines by the depot and area. It is not merged by
+/// the depot, a key of one value, with every line of the depot judged for
+/// the area's row. The rows are the greedy order's.
 #[test]
 fn a_merge_join_by_a_key_of_one_value_is_priced_as_its_product() {
-    let db = one_warehouse();
+    let db = one_depot();
     let s = db.session("T");
-    let sql = "SELECT COUNT(DISTINCT S_I_ID) FROM DISTRICT, ORDER_LINE, STOCK WHERE D_W_ID = 1 AND D_ID = 2 \
-        AND OL_W_ID = D_W_ID AND OL_D_ID = D_ID AND OL_O_ID < D_NEXT_O_ID AND OL_O_ID >= D_NEXT_O_ID - 20 \
-        AND S_W_ID = OL_W_ID AND S_I_ID = OL_I_ID AND S_QUANTITY < 15";
+    let sql = "SELECT COUNT(DISTINCT H_ITEM) FROM AREA, LINES, HOLDING WHERE A_DEPOT = 1 AND A_ID = 2 \
+        AND L_DEPOT = A_DEPOT AND L_AREA = A_ID AND L_ORDER < A_NEXT_ORDER AND L_ORDER >= A_NEXT_ORDER - 20 \
+        AND H_DEPOT = L_DEPOT AND H_ITEM = L_ITEM AND H_QUANTITY < 15";
     let explained = s.explain(sql, &Params::new()).unwrap();
     let plan = explained.split("-- physical:").last().unwrap();
     assert!(!plan.contains("MergeJoin"), "{plan}");
     assert_eq!(agree(&s, sql).len(), 1);
 }
 
-/// Schema K: ten customers; fifty orders, each a customer's naming a part
-/// by its maker and number; the parts, keyed by maker and number, all of
-/// one maker; the bins, keyed by maker, number and bin, two of each part;
-/// and the prices, of no index. Every table counted by the statistics pass.
+/// Schema K. It holds ten customers and fifty orders, each a customer's
+/// naming a part by its maker and number. The parts are keyed by maker and
+/// number, all of one maker. The bins are keyed by maker, number and bin,
+/// two of each part. The prices have no index. Every table is counted by
+/// the statistics pass.
 fn keyed_parts() -> Database {
     let db = Database::new();
     db.schema(
@@ -278,7 +280,7 @@ fn keyed_parts() -> Database {
     db
 }
 
-/// Verifies: [DESIGN] RULES.md D1297: an index join is priced as a probe
+/// Verifies: [DESIGN] RULES.md D1297. An index join is priced as a probe
 /// of as much of an index's key as the join's equalities and the
 /// relation's constants cover. The parts, all of one maker, are probed by
 /// their whole key, given by two join columns or by one and a constant,

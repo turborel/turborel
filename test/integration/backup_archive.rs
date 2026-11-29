@@ -32,12 +32,13 @@ fn commit_row(db: &Database, k: i64) {
     s.run("COMMIT").unwrap();
 }
 
-/// The segment files of the log of the database in `dir`.
+/// How many files the log of the database in `dir` holds, its `.records`
+/// files left out.
 fn segments(dir: &std::path::Path) -> usize {
     std::fs::read_dir(dir.join("log")).unwrap().filter(|e| e.as_ref().unwrap().path().extension().is_none_or(|x| x != "records")).count()
 }
 
-/// Verifies: [EXTENSION] RULES.md D163: with ARCHIVE.MODE ON and nothing yet
+/// Verifies: [EXTENSION] RULES.md D163. With ARCHIVE.MODE ON and nothing yet
 /// archived, checkpoints keep the log's every segment, so the archive
 /// begins at its first record; archived, the next checkpoint lets them
 /// go. With it OFF, a checkpoint does.
@@ -70,7 +71,7 @@ fn a_checkpoint_keeps_what_the_archive_lacks() {
     assert!(segments(&scratch.path("kept")) < before, "archived, let go");
 }
 
-/// Verifies: [EXTENSION] RULES.md D163: a segment older than
+/// Verifies: [EXTENSION] RULES.md D163. A segment older than
 /// ARCHIVE.RETENTION_SECONDS whose records the newest backup does not need
 /// is removed, and the history records it; an old one the backup needs
 /// is kept, so a restore from that backup through the archive still
@@ -99,7 +100,7 @@ fn old_segments_are_removed() {
     assert_eq!(contents(&restored(&opts, &clock)).len(), 7);
 }
 
-/// Verifies: [EXTENSION] RULES.md D165: a restore begins a timeline past
+/// Verifies: [EXTENSION] RULES.md D165. A restore begins a timeline past
 /// every one of the archive, its history written there; the restored
 /// database archives under it, never over the old timeline, which its
 /// first database goes on writing; a restore along either timeline holds
@@ -158,7 +159,7 @@ impl Encoding for AsLz4 {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D161: with BACKUP.COMPRESSION ON a
+/// Verifies: [EXTENSION] RULES.md D161. With BACKUP.COMPRESSION ON a
 /// backup's objects pass through LZ4 first, smaller than without, and
 /// restore; with LZ4 not registered, a backup is refused, saying so.
 #[test]

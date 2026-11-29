@@ -1,11 +1,12 @@
 //! The inverse distribution functions [ISO/IEC 9075-2:2023 §10.9, Feature
-//! T612]: PERCENTILE_CONT and PERCENTILE_DISC WITHIN GROUP of a group,
-//! each against GR10's definition by a scalar subquery, of each fraction
-//! of eighths and others, ascending and descending, of ties and nulls; of
-//! numbers, intervals and DECFLOAT; of no rows, a null fraction and one
-//! out of range; in grouping sets, filtered, prepared and in a view; over
-//! a window's partition; past the work area; each Syntax Rule; the names
-//! still names; and a constraint of one.
+//! T612]. PERCENTILE_CONT and PERCENTILE_DISC WITHIN GROUP of a group are
+//! each checked against GR10's definition by a scalar subquery. They are
+//! tried of each fraction of eighths and others, ascending and descending,
+//! of ties and nulls, and of numbers, intervals and DECFLOAT. They are tried
+//! of no rows, a null fraction and one out of range, in grouping sets,
+//! filtered, prepared and in a view, over a window's partition, and past
+//! the work area. The tests also cover each Syntax Rule, the names usable as
+//! names, and a constraint of one.
 
 use turborel::db::{Database, Session};
 use turborel::error::{Code, SqlState};
@@ -14,8 +15,8 @@ use turborel::value::{Decimal, Value};
 use crate::common::{Counted, both_ways, exec, fetched, sorted};
 use crate::windows::prepared;
 
-/// Schema A: T, of rows in four groups, ties, nulls, a group of nulls
-/// alone, and keys of numbers, intervals and DECFLOAT; U, of numbers.
+/// Schema A. T holds rows in four groups, ties, nulls, a group of nulls
+/// alone, and keys of numbers, intervals and DECFLOAT. U holds numbers.
 fn distributed_rows() -> (Database, Session) {
     let db = Database::new();
     db.schema(
@@ -38,7 +39,7 @@ fn distributed_rows() -> (Database, Session) {
     (db, a)
 }
 
-/// The fractions tried: each eighth, and some not of a binary fraction.
+/// The fractions tried, each eighth and some not of a binary fraction.
 const FRACTIONS: [&str; 11] = ["0", "0.125", "0.25", "0.375", "0.5", "0.625", "0.75", "0.875", "1", "0.3", "0.9"];
 
 /// [ISO/IEC 9075-2:2023 §10.9 GR10h ii] PERCENTILE_CONT of `p` of the
@@ -76,9 +77,9 @@ fn distribution(f: &str, p: &str, (key, order): (&str, &str)) -> String {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 GR10d, GR10h]
 /// PERCENTILE_CONT and PERCENTILE_DISC of a group are GR10's scalar
-/// subqueries over its values not null: of each eighth, 0 and 1, and
-/// fractions of no binary fraction, ascending and descending, of ties,
-/// of one value, and of none; by batches and row by row.
+/// subqueries over its values not null. This holds of each eighth, 0 and
+/// 1, and fractions of no binary fraction, ascending and descending, of
+/// ties, of one value, and of none, by batches and row by row.
 #[test]
 fn each_function_is_its_definition_10_9() {
     let (_db, a) = distributed_rows();
@@ -187,9 +188,10 @@ fn grouping_sets_filters_outer_references_and_views_10_9() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 GR10, §9.23 SR8d i]
 /// over a window of a partition alone each row's frame is its partition,
-/// so each row has its group's value, of a DESC key from the greatest;
-/// over an empty window, the whole table's; a fraction of each row picks for that row; a filter leaves
-/// rows out; a null eliminated warns 01003.
+/// so each row has its group's value, of a DESC key from the greatest.
+/// Over an empty window it has the whole table's, and a fraction of each
+/// row picks for that row. A filter leaves rows out, and a null eliminated
+/// warns 01003.
 #[test]
 fn over_a_partition_10_9() {
     let (_db, a) = distributed_rows();
@@ -232,7 +234,8 @@ fn inverse_distribution_functions_past_the_work_area_10_9() {
     let windowed = "SELECT DISTINCT G, PERCENTILE_DISC(0.25) WITHIN GROUP (ORDER BY V) OVER (PARTITION BY G), \
                     PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY V DESC) OVER (PARTITION BY G), \
                     PERCENTILE_DISC(1) WITHIN GROUP (ORDER BY V DESC) OVER (PARTITION BY G) FROM M";
-    // Of 2000 values 0 to 1999: the 500th, 499; between 999 and 1000; 0.
+    // Of 2000 values 0 to 1999, the 500th is 499, the median is between 999
+    // and 1000, and the last in descending order is 0.
     let counted = ["0,4.99E2,9.995E2,0E0", "1,4.99E2,9.995E2,0E0", "2,4.99E2,9.995E2,0E0"];
     assert_eq!(sorted(&a, picked), counted);
     assert_eq!(sorted(&a, windowed), counted);
@@ -288,13 +291,13 @@ fn inverse_distribution_functions_misused_are_refused_10_9() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.9 SR6, SR7, §10.9 SR14,
-/// GR10] an inverse distribution function whose sort key's columns are
-/// all outer references is the enclosing query's: of its groups, its
-/// fraction of them, or making an ungrouped query aggregated, nested two
-/// deep too, in its select list or a subquery of its HAVING, else SQLCODE
-/// -103, as is a fraction of a column of the subquery or a filter of a
-/// column. A key of a column of its own query too keeps it there, the
-/// outer reference a value of the enclosing row.
+/// GR10] an inverse distribution function whose sort key's columns are all
+/// outer references is the enclosing query's. It is of that query's groups,
+/// its fraction is of them, or it makes an ungrouped query aggregated. It
+/// may be nested two deep, in the select list or a subquery of HAVING. It
+/// is else SQLCODE -103, as is a fraction of a column of the subquery or a
+/// filter of a column. A key of a column of its own query too keeps it
+/// there, the outer reference a value of the enclosing row.
 #[test]
 fn of_an_enclosing_query_6_9() {
     let (_db, a) = distributed_rows();

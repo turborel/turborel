@@ -1,8 +1,9 @@
-//! \[EXTENSION\] Column defaults [ISO/IEC 9075:1992 §11.5]: given by a
-//! `<default clause>`, taken by INSERT, DEFAULT VALUES and SET ... =
-//! DEFAULT [§13.8, §13.9], by a column added [§11.11 GR2] and by the
-//! referential action SET DEFAULT [§11.8 GR5, GR6]; and set or dropped by
-//! ALTER COLUMN [§11.12-§11.14], in a transaction, kept across a reopen.
+//! \[EXTENSION\] Column defaults [ISO/IEC 9075:1992 §11.5]. A default is
+//! given by a `<default clause>`. It is taken by INSERT, DEFAULT VALUES and
+//! SET ... = DEFAULT [§13.8, §13.9], by a column added [§11.11 GR2] and by
+//! the referential action SET DEFAULT [§11.8 GR5, GR6]. It is set or
+//! dropped by ALTER COLUMN [§11.12-§11.14], in a transaction, and kept
+//! across a reopen.
 
 use turborel::db::{Database, OpenOptions, Opened};
 use turborel::error::Code;
@@ -10,13 +11,12 @@ use turborel::error::Code;
 use crate::common::{Scratch, after_crash, exec, rows, sorted};
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.5 SR3, GR1, GR2; §6.2 SR3,
-/// GR9-GR11]: what a `<default clause>` refuses: a string longer than its
-/// column, a number of another type or losing a digit, a string for a
-/// number and a number for a string, an authorization identifier for a
-/// number or a column shorter than 128; and
-/// the defaults it gives: a literal, padded; a number converted; NULL;
-/// USER, CURRENT_USER, SESSION_USER and SYSTEM_USER, each the session's
-/// authorization identifier.
+/// GR9-GR11]. A `<default clause>` refuses a string longer than its column,
+/// a number of another type or losing a digit, a string for a number and a
+/// number for a string. It refuses an authorization identifier for a number
+/// or a column shorter than 128. It gives a literal, padded, a number
+/// converted, and NULL. USER, CURRENT_USER, SESSION_USER and SYSTEM_USER
+/// each give the session's authorization identifier.
 #[test]
 fn what_defaults_are_11_5() {
     let db = Database::new();
@@ -49,10 +49,11 @@ fn what_defaults_are_11_5() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §13.8 SR2, GR4b; §7.1; §13.9
-/// GR5; §13.10]: a column not inserted into takes its default, as does one
+/// GR5; §13.10]. A column not inserted into takes its default, as does one
 /// given DEFAULT, every one of DEFAULT VALUES, one set to DEFAULT, and a
 /// base table's column through a view; a NOT NULL column with no default
-/// left out is refused.
+/// left out is refused, as are a column set twice and DEFAULT VALUES
+/// after a column list.
 #[test]
 fn statements_take_defaults_13_8() {
     let db = Database::new();
@@ -82,7 +83,7 @@ fn statements_take_defaults_13_8() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.11 GR2; §11.12-§11.14;
-/// §11.8 GR5a iii, GR6a iii]: a column added has its default in every row,
+/// §11.8 GR5a iii, GR6a iii]. A column added has its default in every row,
 /// refused NOT NULL with none; ALTER COLUMN sets and drops a default, the
 /// rows unchanged, and refuses to drop one there is not, or set one of a
 /// column the table has not; SET DEFAULT gives the referencing columns
@@ -129,8 +130,8 @@ fn defaults_are_altered_11_12() {
     assert_eq!(sorted(&s, "SELECT A, B FROM C"), vec!["0,0", "2,0"], "B alone took its default");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.5, §11.12], RULES.md D25:
-/// defaults given in a schema, by a column added and by ALTER COLUMN are
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.5, §11.12], RULES.md D25.
+/// Defaults given in a schema, by a column added and by ALTER COLUMN are
 /// kept across a clean close and a crash.
 #[test]
 fn defaults_are_kept() {

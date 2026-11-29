@@ -26,7 +26,7 @@ use turborel::value::{DataType, Value};
 use crate::common::{Scratch, crc32c, number};
 use turborel::value::Spelled;
 
-/// A row of the contract table: an integer and a CHARACTER(3).
+/// A row of the contract table, an integer and a CHARACTER(3).
 fn row(n: i128, text: &str) -> Row {
     vec![number(n), Value::Char(text.into())]
 }
@@ -110,9 +110,10 @@ fn storage_contract(engine: &dyn StorageEngine) {
 }
 
 /// Verifies: [DESIGN] `StorageEngine` and `TableStorage` contracts, a
-/// count the scan's (RULES.md D351) among them, for the built-in row store, in memory and on files, the column store over its
-/// files (RULES.md D31), and the test engine of coordinator-isolated
-/// tables the other tests use.
+/// count the scan's (RULES.md D351) among them, for the built-in row
+/// store, in memory and on files, the column store over its files
+/// (RULES.md D31), and the test engine of coordinator-isolated tables the
+/// other tests use.
 #[test]
 fn the_built_in_engine_keeps_the_storage_contract() {
     storage_contract(&RowStore::in_memory(TableOptions::default()));
@@ -224,10 +225,11 @@ fn trigger_desc(ident: &str, table: &QualifiedName, created: u64) -> TriggerDesc
 }
 
 /// Verifies: [DESIGN] `Catalog` contract, for `MemoryCatalog`, of triggers
-/// [ISO/IEC 9075-2:2023 §4.46.1]: each recorded is found by name, in place
-/// of one of its name; `triggers` and `triggers_on` list them in the order
-/// of their timestamps of creation, not of their names, `triggers_on` only
-/// its table's; one removed is found by none, the others as before.
+/// [ISO/IEC 9075-2:2023 §4.46.1]. Each trigger recorded is found by name,
+/// and takes the place of one of its name. `triggers` and `triggers_on`
+/// list them in the order of their timestamps of creation, not of their
+/// names, and `triggers_on` lists only its table's. One removed is found
+/// by none, and the others stay as before.
 #[test]
 fn memory_catalog_keeps_the_trigger_contract() {
     let mut catalog = MemoryCatalog::default();
@@ -257,7 +259,7 @@ fn memory_catalog_keeps_the_trigger_contract() {
     assert_eq!(copy.trigger(&m).map(|d| d.event.clone()), Some(TriggerEvent::Insert));
 }
 
-/// A scalar function that breaks the contract: it calls back into the
+/// A scalar function that breaks the contract, as it calls back into the
 /// database it runs in.
 struct CallsBack(Database);
 impl ScalarFunction for CallsBack {
@@ -273,13 +275,13 @@ impl ScalarFunction for CallsBack {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md R-ERR-4, D27: a plug-in that calls back into
+/// Verifies: [DESIGN] RULES.md R-ERR-4, D27. A plug-in that calls back into
 /// another session runs a separate transaction, which conflicts with the
 /// caller's locks (SQLCODE -911) instead of panicking or hanging; a change of
 /// definitions from inside one is refused (SQLCODE -910); reading from inside
 /// a change is allowed; and the database stays usable.
 ///
-/// Regression test (RULES.md R-SAFE-3): a call back was
+/// Regression test (R-TEST-7, RULES.md R-SAFE-3). A call back was
 /// documented as forbidden but panicked on a double borrow.
 #[test]
 fn calls_back_into_the_database_do_not_panic_or_hang() {
@@ -288,7 +290,7 @@ fn calls_back_into_the_database_do_not_panic_or_hang() {
     let s = db.session("APP");
     crate::common::function_calls(&s);
     assert_eq!(crate::common::code(&s, "SELECT CALLS_BACK(ID) FROM T"), Code::Conflict);
-    // Waiting would never end: the holder runs on the same thread.
+    // Waiting would never end, as the holder runs on the same thread.
     db.set_lock_wait(turborel::txn::LockWait::Wait).unwrap();
     assert_eq!(crate::common::code(&s, "SELECT CALLS_BACK(ID) FROM T"), Code::Conflict, "refused, not hung");
     let nested = db.with_optimizer(|_| db.with_optimizer(|_| ()).map_err(|e| e.code)).unwrap();
@@ -298,7 +300,7 @@ fn calls_back_into_the_database_do_not_panic_or_hang() {
     assert_eq!(crate::common::count(&s, "SELECT ID FROM T"), 3, "nothing was inserted, and the database still works");
 }
 
-/// Verifies: [DESIGN] the `CostModel` invariant: a weight that is NaN,
+/// Verifies: [DESIGN] the `CostModel` invariant. A weight that is NaN,
 /// infinite or negative is refused with SQLCODE -910, and the weights are
 /// left as they were. Finite, non-negative weights are kept.
 #[test]
@@ -326,7 +328,7 @@ fn index_methods_can_be_registered() {
 }
 
 /// An engine whose scans hold only the columns asked for, every other
-/// column NULL, as a column layout's may: if a statement read a column it
+/// column NULL, as a column layout's may. If a statement read a column it
 /// did not ask for, its result would differ.
 struct Sparse;
 
@@ -394,10 +396,10 @@ fn sparse_or_not(engine: Option<&str>) -> Database {
     db
 }
 
-/// Verifies: [DESIGN] RULES.md D31, `TableStorage::scan`: every statement
+/// Verifies: [DESIGN] RULES.md D31, `TableStorage::scan`. Every statement
 /// asks a scan for each column it reads, so an engine that fills only the
-/// columns asked for gives the same results as one that fills them all:
-/// select lists, WHERE and ORDER BY on columns not selected, GROUP BY and
+/// columns asked for gives the same results as one that fills them all.
+/// That holds of select lists, WHERE and ORDER BY on columns not selected, GROUP BY and
 /// HAVING, DISTINCT, joins, COUNT(*), `SELECT *`, and reads after UPDATE
 /// and DELETE.
 #[test]
@@ -426,8 +428,8 @@ fn scans_read_the_columns_statements_use() {
 }
 
 /// A catalog store kept apart from the directory, as a replicated or remote
-/// one would be: its records in memory, shared by every store it makes or
-/// opens, the one place it keeps.
+/// one would be. Its records are in memory, shared by every store it makes
+/// or opens, the one place it keeps.
 #[derive(Clone, Default)]
 pub struct HeldCatalogs(pub Arc<std::sync::Mutex<Option<Vec<Vec<u8>>>>>);
 
@@ -486,7 +488,7 @@ fn catalog_storage_contract(storage: &dyn CatalogStorage, dir: &std::path::Path)
     assert_eq!(storage.open(&place).unwrap().unwrap().last(), Some(9_u32.to_le_bytes().to_vec()), "{}: opened again", storage.name());
 }
 
-/// Verifies: [EXTENSION] RULES.md D25, R-SAFE-3: the built-in catalog
+/// Verifies: [EXTENSION] RULES.md D25, R-SAFE-3. The built-in catalog
 /// store, and one kept apart from the directory, keep the catalog store
 /// contract (`db/stores.rs`).
 #[test]
@@ -497,7 +499,8 @@ fn catalog_stores_keep_the_catalog_store_contract() {
 }
 
 /// A log kept apart from the directory, as a replicated or remote one
-/// would be: a memory log, shared by every storage it is opened through.
+/// would be. It is a memory log, shared by every storage it is opened
+/// through.
 #[derive(Clone, Default)]
 pub struct HeldLogs(pub Arc<std::sync::Mutex<Option<Arc<MemoryLog>>>>);
 
@@ -523,8 +526,9 @@ impl LogStorage for HeldLogs {
 }
 
 /// The contract of `LogStorage`, for `storage` at `dir`: none where none
-/// was made, nor said to exist; one made, holding no record, said to; a second refused; the records
-/// appended and synced given back, in order, by the log opened again.
+/// was made, nor said to exist; one made, holding no record, and said to
+/// exist; a second refused; the records appended and synced given back,
+/// in order, by the log opened again.
 fn log_storage_contract(storage: &dyn LogStorage, dir: &std::path::Path) {
     let (fs, hash) = (crate::common::os(), crc32c());
     std::fs::create_dir_all(dir).unwrap();
@@ -548,7 +552,7 @@ fn log_storage_contract(storage: &dyn LogStorage, dir: &std::path::Path) {
     assert_eq!(read, (0_u32..5_u32).map(|n| n.to_le_bytes().to_vec()).collect::<Vec<_>>(), "{}: opened again", storage.name());
 }
 
-/// Verifies: [EXTENSION] RULES.md D25, R-SAFE-3: the built-in log
+/// Verifies: [EXTENSION] RULES.md D25, R-SAFE-3. The built-in log
 /// storage, and one kept apart from the directory, keep the log storage
 /// contract (`db/stores.rs`).
 #[test]

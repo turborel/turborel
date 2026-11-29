@@ -1,8 +1,9 @@
 //! \[DESIGN\] Column imprints of the column store's frozen groups (RULES.md
-//! D511, COLUMNSTORE.IMPRINTS): a table that keeps them, and one that does
-//! not, answer as a table of the row store does, of conditions of every
-//! kind imprints narrow, of columns in order, skewed and scattered, with
-//! nulls; with rows changed; and once the option is changed.
+//! D511, COLUMNSTORE.IMPRINTS). A table that keeps them, and one that does
+//! not, answer as a table of the row store does. The conditions are of
+//! every kind imprints narrow, of columns in order, skewed and scattered,
+//! with nulls. They are asked with rows changed, and once the option is
+//! changed.
 
 use turborel::db::{Database, Session};
 use turborel::error::Code;
@@ -10,10 +11,10 @@ use turborel::threads::JobPolicy;
 
 use crate::common::{exec, rows};
 
-/// Rows of each table.
+/// The rows of each table.
 const ROWS: i64 = 9000;
 
-/// Queries of a table `{t}`: comparisons, ranges, IN, NOT IN, a LIKE
+/// Queries of a table `{t}`, of comparisons, ranges, IN, NOT IN, a LIKE
 /// prefix, IS NULL, conditions of two columns and of several conjuncts.
 const QUERIES: [&str; 12] = [
     "SELECT K FROM {t} WHERE N = 4321",
@@ -30,11 +31,11 @@ const QUERIES: [&str; 12] = [
     "SELECT COUNT(*) FROM {t} WHERE K > 8990 OR K < 5",
 ];
 
-/// Schema A of `db`: R of the row store, P of the column store keeping
-/// imprints and Q not, each of `ROWS` rows, K a key, N in the rows' order,
-/// V 42 in nine rows of ten and else the key, null for every 13th, S a
-/// text of a scattered number, D a date in the rows' order; P's and Q's
-/// rows frozen.
+/// Makes schema A of `db`. R is of the row store, and P and Q of the
+/// column store, P keeping imprints and Q not. Each has `ROWS` rows. K is a
+/// key and N is in the rows' order. V is 42 in nine rows of ten and else
+/// the key, null for every 13th. S is a text of a scattered number, and D
+/// a date in the rows' order. P's and Q's rows are frozen.
 fn tables(db: &Database) -> Session {
     db.set_job_policy(JobPolicy::Manual).unwrap();
     let columns = "K INTEGER PRIMARY KEY, N INTEGER, V INTEGER, S VARCHAR(20), D DATE";
@@ -86,11 +87,11 @@ fn alike(s: &Session, when: &str) {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D511, COLUMNSTORE.IMPRINTS: tables of the
+/// Verifies: [DESIGN] RULES.md D511, COLUMNSTORE.IMPRINTS. Tables of the
 /// column store with imprints and without answer each query as a table of
 /// the row store, frozen, with rows changed, and their groups written
-/// again; the option is shown as set, changed either way, and a value of
-/// neither name is refused.
+/// again. The option is shown as set and changed either way, and a value
+/// of neither name is refused.
 #[test]
 fn tables_with_imprints_answer_as_row_tables() {
     let db = Database::new();

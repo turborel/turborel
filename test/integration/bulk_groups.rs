@@ -1,8 +1,9 @@
-//! \[EXTENSION\] A load into the column store written straight as frozen
-//! groups (RULES.md D533): seen by its transaction alone until it commits,
-//! then by each snapshot taken after; undone by a statement's failure, a
-//! savepoint and a rollback; recovered after a crash, a checkpoint having
-//! stored its groups while it was open, as if written through the tree.
+//! \[EXTENSION\] A load into the column store is written straight as frozen
+//! groups (RULES.md D533). It is seen by its transaction alone until it
+//! commits, then by each snapshot taken after. It is undone by a
+//! statement's failure, a savepoint and a rollback. It is recovered after a
+//! crash, a checkpoint having stored its groups while it was open, as if
+//! written through the tree.
 
 use turborel::db::{Database, Opened, Session};
 use turborel::error::Code;
@@ -15,8 +16,8 @@ use crate::common::{Scratch, count, reopened_after_crash, rows};
 /// The rows of a load.
 const ROWS: i64 = 12_000;
 
-/// The schema S with T, of the column store in groups of 4096 rows: a key,
-/// a value scrambled, and a CHECK.
+/// The schema S with T, of the column store in groups of 4096 rows, of a
+/// key, a value scrambled, and a column with a CHECK.
 const SCHEMA: &str = "CREATE SCHEMA AUTHORIZATION S CREATE TABLE T (K INTEGER PRIMARY KEY, A INTEGER NOT NULL, \
                       C INTEGER CHECK (C >= 0)) USING columnstore WITH (COLUMNSTORE.GROUP_ROWS = 4096, COLUMNSTORE.LOAD = 'GROUPS')";
 
@@ -44,26 +45,26 @@ fn inserted(s: &Session, (from, to): (i64, i64)) {
     s.run(&format!("INSERT INTO T VALUES {}", rows.join(", "))).unwrap();
 }
 
-/// What a session finds of T: its rows by a scan, by its key, and their
-/// sum.
+/// What a session finds of T, its rows by a scan and by its key, and the
+/// sums of A and C.
 fn found(s: &Session) -> (usize, usize, Vec<String>) {
     (count(s, "SELECT K FROM T"), count(s, "SELECT K FROM T WHERE K = 5"), rows(s, "SELECT SUM(A), SUM(C) FROM T").unwrap())
 }
 
-/// Whether every row of T is in a group: none of its columns' values in
+/// Whether every row of T is in a group, none of its columns' values in
 /// its tree's rows (COLUMN_STORAGE, RULES.md D1165).
 fn all_frozen(s: &Session) -> bool {
     let sql = "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMN_STORAGE WHERE TABLE_NAME = 'T' AND ENCODING = 'ROW'";
     rows(s, sql).unwrap() == ["0"]
 }
 
-/// Verifies: [X3.135-1986 §4.16, §8.7 GR1c]; [EXTENSION] RULES.md D533:
-/// a load into an empty table of the column store goes straight to its
-/// groups, none of its rows through the tree; its transaction sees every
-/// row, by a scan and by its key, and another sees none until the load
-/// commits, nor after, while its REPEATABLE READ snapshot is from before,
-/// though a READ COMMITTED statement after does; then each sees what rows
-/// written one statement at a time give.
+/// Verifies: [X3.135-1986 §4.16, §8.7 GR1c]; [EXTENSION] RULES.md D533.
+/// A load into an empty table of the column store goes straight to its
+/// groups, none of its rows through the tree. Its transaction sees every
+/// row, by a scan and by its key. Another sees none until the load
+/// commits, nor after while its REPEATABLE READ snapshot is from before,
+/// though a READ COMMITTED statement after does. Then each sees what rows
+/// written one statement at a time give, and changes them alike.
 #[test]
 fn a_load_goes_straight_to_groups_its_transaction_alone_sees() {
     let db = database();
@@ -97,11 +98,11 @@ fn a_load_goes_straight_to_groups_its_transaction_alone_sees() {
 }
 
 /// Verifies: [X3.135-1986 §7.3 GR3b i, §8.9]; [ISO/IEC 9075:1992 §14.2,
-/// §14.3]; [EXTENSION] RULES.md D533: the groups of a load are undone by a
+/// §14.3]; [EXTENSION] RULES.md D533. The groups of a load are undone by a
 /// savepoint rolled back, by a statement of the load failing, the groups
-/// of its executions before kept, and by a rollback; a load after loads
-/// again, each of a copy's executions a group, and tells a copy the rows
-/// of a group, so its executions make whole ones.
+/// of its executions before kept, and by a rollback. A load after loads
+/// again, and tells a copy the rows of a group, so its executions make
+/// whole ones.
 #[test]
 fn the_groups_of_a_load_are_undone_with_it() {
     let db = database();
@@ -128,10 +129,10 @@ fn the_groups_of_a_load_are_undone_with_it() {
     assert!(all_frozen(&s), "no row through the tree");
 }
 
-/// Verifies: [EXTENSION] RULES.md D533, D1147: a load into a table of the
-/// column store with a key that leaves COLUMNSTORE.LOAD unset goes through its tree,
-/// no group written, a copy told no group's rows; set to GROUPS in place,
-/// the next load goes straight to groups.
+/// Verifies: [EXTENSION] RULES.md D533, D1147. A load into a table of the
+/// column store with a key that leaves COLUMNSTORE.LOAD unset goes through
+/// its tree, no group written, a copy told no group's rows. Set to GROUPS
+/// in place, the next load goes straight to groups.
 #[test]
 fn a_load_goes_through_the_tree_unless_asked() {
     let tree = || {
@@ -164,12 +165,12 @@ fn bytes(s: &Session) -> Vec<String> {
     rows(s, "SELECT ROW_COUNT, BYTES FROM INFORMATION_SCHEMA.TABLE_STATISTICS WHERE TABLE_NAME = 'T'").unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D533: a database crashed with a load
+/// Verifies: [DESIGN] RULES.md D25, D533. A database crashed with a load
 /// committed, then another open whose groups a checkpoint stored, is
 /// recovered without a row of the open load or its groups, its bytes as
-/// the committed load left them; one whose second load committed after
-/// the checkpoint, before the crash, is recovered with both; one whose
-/// second load committed before the checkpoint keeps its groups.
+/// the committed load left them. One whose second load committed after
+/// the checkpoint, before the crash, is recovered with both. One whose
+/// second load committed before the checkpoint keeps both too.
 #[test]
 fn a_checkpoint_during_an_open_load_recovers_without_it() {
     for second in ["open", "committed after", "committed before"] {
@@ -209,15 +210,17 @@ fn a_checkpoint_during_an_open_load_recovers_without_it() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1142, loads at once: two copies into T,
-/// their executions taking turns, each writes its own groups, the second
-/// waiting for no lock of the first; one rolled back takes out its groups
-/// alone, a third goes on beside the first, and once both commit every row
-/// is in a group, none through the tree, read by a scan and by its key,
-/// and after a checkpoint and a crash the groups are recovered, their
-/// ranges of row ids apart. A regression test (R-TEST-7) that fails if a
-/// load into groups takes the table's lock alone, the second copy then
-/// refused past LOCKS.TIMEOUT_MS, or if the second's rows go to the tree.
+/// Verifies: [DESIGN] RULES.md D1142, loads at once. Two copies into T,
+/// their executions taking turns, each write their own groups, the second
+/// waiting for no lock of the first. One rolled back takes out its groups
+/// alone, and a third goes on beside the first. Once both commit every row
+/// is in a group, none through the tree, read by a scan and by its key.
+/// After a checkpoint and a crash the groups are recovered, their ranges
+/// of row ids apart.
+///
+/// Regression test (R-TEST-7). Without the fix a load into groups took the
+/// table's lock alone, and the second copy was refused past
+/// LOCKS.TIMEOUT_MS, or the second's rows went to the tree.
 #[test]
 fn loads_at_once_each_write_their_own_groups() {
     let scratch = Scratch::new("bulk-groups-together");
@@ -240,7 +243,7 @@ fn loads_at_once_each_write_their_own_groups() {
     third.execute_prepared_rows(&p3, &[], Load::Ending).unwrap();
     first.commit().unwrap();
     third.commit().unwrap();
-    // The first took the first and third batches, 7904 rows; the second's were undone; the third's 8192.
+    // The first took the first and third batches, 7904 rows. The second's were undone. The third took 8192.
     assert_eq!((count(&first, "SELECT K FROM T"), count(&first, "SELECT K FROM T WHERE K = 9000")), (16_096, 1));
     assert_eq!(count(&first, "SELECT K FROM T WHERE K = 5000"), 0, "the second's rows undone with it");
     assert!(all_frozen(&first), "no row through the tree");
@@ -253,10 +256,10 @@ fn loads_at_once_each_write_their_own_groups() {
     assert!(all_frozen(&r));
 }
 
-/// Verifies: [EXTENSION] RULES.md D533, D1147: of a table of the column
+/// Verifies: [EXTENSION] RULES.md D533, D1147. Of a table of the column
 /// store that qualifies for extents (no index, no constraint but NOT NULL,
-/// no large object), a load that names no place goes straight to groups;
-/// a single row's INSERT and a few rows' go to its tree, as does a load
+/// no large object), a load that names no place goes straight to groups.
+/// A single row's INSERT and a few rows' go to its tree, as does a load
 /// into one that sets COLUMNSTORE.LOAD to TREE, or one with a key.
 #[test]
 fn a_load_into_a_table_that_qualifies_goes_to_groups_by_default() {

@@ -1,24 +1,25 @@
-//! Group commit [X3.135-1986 §8.2 GR3; RULES.md D25, D441, D740]:
-//! commits that sync at once share the log's syncs, and each returns once
-//! it, and every commit before it, is durable; a crash keeps every commit
-//! that returned, and none that did not.
+//! Group commit [X3.135-1986 §8.2 GR3; RULES.md D25, D441, D740]. Commits
+//! that sync at once share the log's syncs. Each returns once it, and every
+//! commit before it, is durable. A crash keeps every commit that returned,
+//! and none that did not.
 
 use std::thread;
 
 use crate::common::{Scratch, reopened_after_crash, rows};
 
-/// Committers committing at once, and the commits each makes.
+/// The committers committing at once.
 const COMMITTERS: i64 = 8;
+/// The commits each committer makes.
 const COMMITS_EACH: i64 = 25;
 /// The committer whose transaction is open at the crash.
 const OPEN: i64 = 99;
 
 /// Verifies: [X3.135-1986 §8.2 GR3]; [DESIGN] RULES.md D25, D441,
-/// D740: committers syncing at once, through a file log: each commit,
-/// once it returns, is seen by a snapshot taken after it, with every
-/// commit its committer made before, so none returns before it is durable;
-/// after a crash, the database opened again from its files holds every
-/// commit that returned, and nothing of a transaction open at the crash.
+/// D740. Committers sync at once through a file log. Each commit, once it
+/// returns, is seen by a snapshot taken after it, with every commit its
+/// committer made before, so none returns before it is durable. After a
+/// crash, the database opened again from its files holds every commit that
+/// returned, and nothing of a transaction open at the crash.
 #[test]
 fn commits_at_once_are_durable_in_order() {
     let scratch = Scratch::new("group-commit");

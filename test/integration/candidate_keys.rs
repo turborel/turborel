@@ -1,18 +1,19 @@
 //! Candidate keys described [ISO/IEC 9075-2:2023 §4.27, §20.10 GR6d, GR7c
-//! i 3, Feature T301]: DESCRIBE OUTPUT's KEY_TYPE, 1 of a result's primary
-//! key, 2 of its preferred candidate key, and each column's KEY_MEMBER, of
-//! base tables' keys, the deduction rule, joins, groups, set operations,
-//! table value constructors and ordinality columns, by the left-most rule;
-//! 0 of parameters and subordinate items; neither set by SET DESCRIPTOR.
+//! i 3, Feature T301]. DESCRIBE OUTPUT sets KEY_TYPE, 1 of a result's
+//! primary key and 2 of its preferred candidate key, and each column's
+//! KEY_MEMBER. They are found of base tables' keys, the deduction rule,
+//! joins, groups, set operations, table value constructors and ordinality
+//! columns, by the left-most rule. They are 0 of parameters and
+//! subordinate items. SET DESCRIPTOR sets neither.
 
 use turborel::db::{Database, Session};
 
 use crate::common::{dynamic_host, run_with as run, set_text as text};
 
-/// Schema A: DEPT, keyed by ID; STAFF, keyed by ID, of a UNIQUE NOT NULL
-/// CODE; TWO, of two UNIQUE NOT NULL columns B and C; PAIR, of a key of two
-/// columns; LATE, of a deferrable key; and descriptor D allocated, which
-/// DESCRIBE sets again for each statement.
+/// Schema A, of DEPT, keyed by ID, STAFF, keyed by ID, of a UNIQUE NOT NULL
+/// CODE, TWO, of two UNIQUE NOT NULL columns B and C, PAIR, of a key of two
+/// columns, and LATE, of a deferrable key. Descriptor D is allocated, and
+/// DESCRIBE sets it again for each statement.
 fn company() -> (Database, Session) {
     let db = Database::new();
     db.schema(
@@ -30,7 +31,8 @@ fn company() -> (Database, Session) {
 }
 
 /// `sql` prepared and described OUTPUT into descriptor D, WITH NESTING if
-/// `nesting`: its KEY_TYPE, then each item's KEY_MEMBER, joined by commas.
+/// `nesting`. Gives its KEY_TYPE, then each item's KEY_MEMBER, joined by
+/// commas.
 fn keyed(s: &Session, sql: &str, nesting: bool) -> String {
     let mut p = dynamic_host();
     text(&mut p, sql);
@@ -49,12 +51,13 @@ fn keyed(s: &Session, sql: &str, nesting: bool) -> String {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.27, §20.10 GR6d, GR7c i 3,
 /// §4.26.3, §4.26.15, Feature T301] of a base table's primary key selected,
-/// KEY_TYPE 1 and its column a member; of its PRIMARY KEY left out, its
-/// UNIQUE of a column NOT NULL the preferred candidate key, 2; of two such,
-/// the left-most of the result's columns; a primary key before a left-most
-/// UNIQUE; a UNIQUE's column, a strong candidate key, before a column left
-/// of it that determines it; a deferrable key none, all the columns then
-/// the key; a subordinate item a member of none.
+/// KEY_TYPE is 1 and its column a member. Of its PRIMARY KEY left out, its
+/// UNIQUE of a column NOT NULL is the preferred candidate key, 2. Of two
+/// such, it is the left-most of the result's columns. A primary key comes
+/// before a left-most UNIQUE. A UNIQUE's column, a strong candidate key,
+/// comes before a column left of it that determines it. A deferrable key
+/// is none, all the columns then the key. A subordinate item is a member
+/// of none.
 #[test]
 fn a_base_tables_keys_are_described_4_27() {
     let (_db, s) = company();
@@ -69,10 +72,12 @@ fn a_base_tables_keys_are_described_4_27() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.26.2, §4.26.12, §4.27] a
-/// candidate key within a BPK-set is one by the deduction rule: of a key
-/// of two columns one fixed by WHERE, the other alone the primary key, and
-/// of a key fixed by a parameter the empty set; a
-/// computed column not deterministic leaves the key no candidate key.
+/// candidate key within a BPK-set is one by the deduction rule. Of a key
+/// of two columns, one fixed by WHERE, the other alone is the primary key.
+/// Of a key fixed by a parameter, the key is the empty set. A computed
+/// column of a subquery is taken as possibly non-deterministic, so the
+/// key determines it not, and there is no primary key, all the columns
+/// then the key ([DESIGN], more cautious than §9.16 SR1).
 #[test]
 fn a_candidate_key_within_a_key_is_one_4_27() {
     let (_db, s) = company();
@@ -84,10 +89,10 @@ fn a_candidate_key_within_a_key_is_one_4_27() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.26.7, §4.26.11, §4.26.12,
 /// §4.27] of a join, a key of an operand that determines every column and
-/// is not null is the result's: of an inner and a LEFT join, the first's;
-/// of a RIGHT join, whose first operand nulls extend, none, all the columns
-/// then the key; of a FROM of two tables, none but of a WHERE by which a
-/// table's key determines every column.
+/// is not null is the result's. Of an inner and a LEFT join it is the
+/// first's. Of a RIGHT join, whose first operand nulls extend, it is none,
+/// all the columns then the key. Of a FROM of two tables it is none but of
+/// a WHERE by which a table's key determines every column.
 #[test]
 fn a_joins_keys_are_described_4_26_7() {
     let (_db, s) = company();
@@ -102,9 +107,8 @@ fn a_joins_keys_are_described_4_26_7() {
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.26.13, §4.27] of a grouped
 /// table, grouping columns within a BPK-set are its primary key, and else
 /// they are a strong candidate key, the preferred one, though a column
-/// left of them determines them too; of no grouping
-/// columns, the empty set; of grouping sets, a union, none but all the
-/// columns.
+/// left of them determines them too. Of no grouping columns the key is the
+/// empty set. Of grouping sets, a union, it is none but all the columns.
 #[test]
 fn a_grouped_tables_keys_are_described_4_26_13() {
     let (_db, s) = company();
@@ -116,10 +120,10 @@ fn a_grouped_tables_keys_are_described_4_26_13() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.26.6, §4.26.8, §4.26.16,
-/// §4.27] UNION has no key, all its columns the preferred candidate key;
-/// EXCEPT its first operand's; INTERSECT either's; a table value
-/// constructor's none (IA203), of one row the empty set; an ordinality
-/// column the primary key of its collection derived table.
+/// §4.27] UNION has no key, all its columns the preferred candidate key.
+/// EXCEPT has its first operand's and INTERSECT either's. A table value
+/// constructor has none (IA203), and of one row the empty set. An
+/// ordinality column is the primary key of its collection derived table.
 #[test]
 fn queries_keys_are_described_4_26_16() {
     let (_db, s) = company();
@@ -133,7 +137,7 @@ fn queries_keys_are_described_4_26_16() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §20.10 GR6d, GR7c ii 3, §20.5
 /// SR2, SR3a] DESCRIBE INPUT sets KEY_TYPE 0 and each parameter's
-/// KEY_MEMBER 0; SET DESCRIPTOR sets neither, SQLCODE -103.
+/// KEY_MEMBER 0. SET DESCRIPTOR sets neither (SQLSTATE 42000).
 #[test]
 fn parameters_and_set_descriptor_have_no_key_20_10() {
     let (_db, s) = company();

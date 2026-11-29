@@ -1,6 +1,6 @@
 //! \[DESIGN\] The order-entry procedures the oltp bench installs, both
-//! procedure sets, run compiled and by the interpreter (RULES.md D841):
-//! each CALL's outputs, completion or error, and the tables as they end
+//! procedure sets, run compiled and by the interpreter (RULES.md D841).
+//! Each CALL's outputs, completion or error, and the tables as they end
 //! are the same of both.
 
 use turborel::db::{Database, Session};
@@ -113,9 +113,9 @@ fn tables(s: &Session) -> Vec<String> {
     all
 }
 
-/// The CALLs each set runs: orders entered, one with an item that is not
-/// there, which rolls back; payments by number and by name; deliveries;
-/// stock levels; order statuses.
+/// The CALLs each set runs. They enter orders, one with an item that is
+/// not there, which rolls back. They make payments by number and by name,
+/// deliveries, stock levels and order statuses.
 fn script() -> Vec<(&'static str, Vec<Value>)> {
     let new_order = "CALL NEWORD(?,?,?,?,?,?,?,?)";
     let mut calls = Vec::new();

@@ -11,16 +11,16 @@ use turborel::value::{Decimal, Value};
 use crate::alike_runs::three_ways;
 use crate::common::{exec, rows};
 
-/// Rows of each table.
+/// The rows of each table.
 const ROWS: i64 = 6_000;
 
 /// Tables C, of the column store in groups of 2048, and R, of the row
-/// store, alike, their rows in the order of K: B a value of its own
-/// every five rows; G in runs of 40 rows, null in every 11th run; U in
-/// runs of 2, null in every 7th row's run and in every fifth stretch of
-/// five rows, so whole runs of B hold no U; S in runs of 3, each second
-/// run the text of the run before it with a trailing space; D, a date,
-/// in runs of 7; and F, half of K.
+/// store, alike, their rows in the order of K. B takes a value of its own
+/// every five rows. G comes in runs of 40 rows, null in every 11th run. U
+/// comes in runs of 2, null in every 7th run and in every fifth stretch of
+/// five rows, so whole runs of B hold no U. S comes in runs of 3, each
+/// second run the text of the run before it with a trailing space. D, a
+/// date, comes in runs of 7. F is K and a half.
 fn tables() -> (Database, Session) {
     let db = Database::new();
     db.set_job_policy(JobPolicy::Manual).unwrap();
@@ -55,13 +55,14 @@ fn tables() -> (Database, Session) {
 /// §10.9 GR4, GR7] (RULES.md D1325) a grouping whose rows come in runs
 /// of one key, each run a key of its own, gives, by batch on one thread
 /// and in parallel in morsels that hand their runs on, the groups, their
-/// order and the values the plan gives a row at a time. Counts of rows,
-/// sums, means, extremes and counts of a column with nulls, whole runs
-/// of them among them; sums and means of approximate numbers and of an
-/// expression; a count of distinct values beside other set functions,
-/// alone, and of no grouping; a key of an integer and a text whose runs
-/// end apart, under a WHERE clause that takes rows out of the middle of
-/// runs; and under HAVING. Of the column store and of the row store.
+/// order and the values the plan gives a row at a time. The set functions
+/// are counts of rows, and sums, means, extremes and counts of a column
+/// with nulls, whole runs of nulls among them. Others are sums and means of
+/// approximate numbers and of an expression. A count of distinct values
+/// stands beside other set functions, alone, and of no grouping. A key of
+/// an integer and a text whose runs end apart is grouped under a WHERE
+/// clause that takes rows out of the middle of runs. One grouping is under
+/// HAVING. Each is of the column store and of the row store.
 #[test]
 fn groups_of_runs_handed_on_are_the_plans() {
     let (_db, a) = tables();
@@ -86,10 +87,10 @@ fn groups_of_runs_handed_on_are_the_plans() {
 
 /// Verifies: [DESIGN] (RULES.md D1325) [X3.135-1986 §5.25 GR1] the
 /// values themselves, not only their agreement, in parallel in morsels
-/// that hand their runs on: each of the 1,200 runs of B is a group of
-/// its five rows, its sum of K the five numbers' and its least the
-/// first; a run all of nulls of U counts no U and has no sum of it; and
-/// every row is counted once.
+/// that hand their runs on. Each of the 1,200 runs of B is a group of its
+/// five rows. Its sum of K is the five numbers' sum, and its least is the
+/// first. A run all of nulls of U counts no U and has no sum of it. Every
+/// row is counted once.
 #[test]
 fn every_row_of_a_run_handed_on_is_taken_once() {
     let (_db, a) = tables();

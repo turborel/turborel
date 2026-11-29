@@ -28,12 +28,13 @@ fn clocked() -> (Database, Session) {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.43 SR2, SR3, GR1 to GR3] LOCALTIME
 /// and LOCALTIMESTAMP are CURRENT_TIME and CURRENT_TIMESTAMP CAST to a
-/// time and a timestamp WITHOUT TIME ZONE: the same instant in the
-/// statement, its fields in the session's displacement, of the precision
-/// written, else 0 for LOCALTIME and 6 for LOCALTIMESTAMP [§6.1 SR38];
-/// standing alone, as VALUES (LOCALTIMESTAMP) writes it, or with
-/// a precision, as VALUES (LOCALTIMESTAMP(0)); described WITHOUT TIME
-/// ZONE.
+/// time and a timestamp WITHOUT TIME ZONE. They are the same instant in
+/// the statement, their fields in the session's displacement. They are of
+/// the precision written, else 0 for LOCALTIME and 6 for LOCALTIMESTAMP
+/// [§6.1 SR38]. They stand alone, as VALUES (LOCALTIMESTAMP) writes it, or
+/// with a precision, as VALUES (LOCALTIMESTAMP(0)). They are described
+/// WITHOUT TIME ZONE. A precision past the most is not processed (SQLCODE -900), and
+/// one that is no number is refused (SQLCODE -102).
 #[test]
 fn local_datetimes_6_43() {
     let (_db, a) = clocked();
@@ -74,7 +75,7 @@ fn local_datetime_defaults_11_5() {
     a.commit().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D330: LOCALTIME and LOCALTIMESTAMP are
+/// Verifies: [DESIGN] RULES.md D330. LOCALTIME and LOCALTIMESTAMP are
 /// regular identifiers of a column where a period follows, or delimited,
 /// so a column named so before keeps its meaning written that way.
 #[test]

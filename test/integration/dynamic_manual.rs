@@ -1,15 +1,16 @@
 //! The examples of the manual's pages of dynamic SQL in SQL text
-//! (`doc/sql/statements/`) that run in a program, through the Rust API,
-//! as each page prints them: what each statement does, and the message of
-//! each it refuses, as `SQLCODE (SQLSTATE): message`. The examples direct
-//! SQL runs, the client runs as printed (`cli/test/manual.rs`).
+//! (`doc/sql/statements/`) that run in a program, through the Rust API, as
+//! each page prints them. Each checks what each statement does, and the
+//! message of each it refuses, as `SQLCODE (SQLSTATE): message`. The
+//! examples that direct SQL runs are run by the client as printed
+//! (`cli/test/manual.rs`).
 
 use turborel::db::{Completion, Database, Session};
 use turborel::params::Params;
 use turborel::value::{DataType, Decimal, Spelled, Value};
 
-/// Schema ANN, of the table STAFF of the pages: rows 1, Ada, 7200; 2,
-/// Grace, 8100; and 3, NULL, 6900.
+/// Schema ANN, of the table STAFF of the pages, with rows (1, Ada, 7200),
+/// (2, Grace, 8100) and (3, NULL, 6900).
 fn staff() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION ANN CREATE TABLE STAFF (ID INTEGER PRIMARY KEY, NAME VARCHAR(30), SALARY DECIMAL(9,2))")
@@ -20,9 +21,9 @@ fn staff() -> Database {
     db
 }
 
-/// The program's parameters the pages declare: TEXT, a statement's text;
-/// STMT and CUR, names; MY_ID, RAISE, FLOOR and N, numbers; MY_NAME and
-/// its indicator NAME_IND; WHAT, a field's text.
+/// The program's parameters the pages declare. TEXT is a statement's text.
+/// STMT and CUR are names. MY_ID, RAISE, FLOOR and N are numbers. MY_NAME
+/// has its indicator NAME_IND. WHAT is a field's text.
 fn program() -> Params {
     let integer = DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Numeric };
     let name = DataType::varying(128);
@@ -71,8 +72,8 @@ fn value(p: &Params, name: &str) -> String {
     p.value(name).to_string().trim_end().to_owned()
 }
 
-/// The statements and parameters of PREPARE's page: RAISE_ONE, and the
-/// GLOBAL statement NAME_OF, which STMT names.
+/// The statements and parameters of PREPARE's page, that is RAISE_ONE and
+/// the GLOBAL statement NAME_OF, which STMT names.
 fn prepared(s: &Session, p: &mut Params) {
     set(p, "TEXT", "UPDATE STAFF SET SALARY = SALARY + ? WHERE ID = ?");
     s.execute("PREPARE RAISE_ONE FROM TEXT", p).unwrap();
@@ -81,7 +82,7 @@ fn prepared(s: &Session, p: &mut Params) {
     s.execute("PREPARE GLOBAL STMT FROM TEXT", p).unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md R-DOC-8: the examples of PREPARE's page
+/// Verifies: [DESIGN] RULES.md R-DOC-8. The examples of PREPARE's page
 /// run as printed [ISO/IEC 9075:1992 §17.6].
 #[test]
 fn the_prepare_page_runs_as_printed() {
@@ -111,7 +112,7 @@ fn the_prepare_page_runs_as_printed() {
     );
 }
 
-/// Verifies: [DESIGN] RULES.md R-DOC-8: the examples of EXECUTE's page
+/// Verifies: [DESIGN] RULES.md R-DOC-8. The examples of EXECUTE's page
 /// run as printed [ISO/IEC 9075:1992 §17.10].
 #[test]
 fn the_execute_page_runs_as_printed() {
@@ -153,7 +154,7 @@ fn the_execute_page_runs_as_printed() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md R-DOC-8: the examples of GET DESCRIPTOR's
+/// Verifies: [DESIGN] RULES.md R-DOC-8. The examples of GET DESCRIPTOR's
 /// page run as printed [ISO/IEC 9075:1992 §17.4].
 #[test]
 fn the_get_descriptor_page_runs_as_printed() {
@@ -196,7 +197,7 @@ fn the_get_descriptor_page_runs_as_printed() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md R-DOC-8: the examples of DESCRIBE's page
+/// Verifies: [DESIGN] RULES.md R-DOC-8. The examples of DESCRIBE's page
 /// run as printed [ISO/IEC 9075:1992 §17.8, §17.9].
 #[test]
 fn the_describe_page_runs_as_printed() {
@@ -274,7 +275,7 @@ fn rich(s: &Session, p: &mut Params) {
     s.execute("FETCH CUR INTO MY_ID, MY_NAME INDICATOR NAME_IND", p).unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md R-DOC-8: the examples of ALLOCATE
+/// Verifies: [DESIGN] RULES.md R-DOC-8. The examples of ALLOCATE
 /// CURSOR's page, and of DEALLOCATE PREPARE's, run as printed [ISO/IEC
 /// 9075:1992 §17.7, §17.13-§17.18].
 #[test]
@@ -315,7 +316,7 @@ fn the_allocate_cursor_and_deallocate_prepare_pages_run_as_printed() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md R-DOC-8: the examples of the dynamic
+/// Verifies: [DESIGN] RULES.md R-DOC-8. The examples of the dynamic
 /// cursor of DECLARE CURSOR's page, and of OPEN's, FETCH's and CLOSE's,
 /// run as printed [ISO/IEC 9075:1992 §17.12, §17.14-§17.16, §17.19].
 #[test]

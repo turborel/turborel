@@ -1,7 +1,7 @@
 //! \[DESIGN\] Columns of two tables each equal to one value are equated
-//! (RULES.md D35, D404): the join of the two may then probe an index of
-//! one table by the other's rows, its key's first column held by the
-//! value, as it may by any other equality of their columns.
+//! (RULES.md D35, D404). The join of the two may then probe an index of
+//! one table by the other's rows, its key's first column held by the value,
+//! as it may by any other equality of their columns.
 
 use turborel::db::{Database, Session};
 use turborel::optimizer::PREDICATE_TRANSITIVITY;
@@ -11,9 +11,9 @@ use turborel::value::{DataType, Spelled};
 
 use crate::common::{number, set_rule, sorted};
 
-/// L, lines of orders: its key W, D, O, N, and the item I each names; S,
-/// stock: its key W, I, and a quantity Q. Two warehouses of 2000 items,
-/// 10 districts of 30 orders of 5 lines.
+/// L holds lines of orders, with its key W, D, O, N and the item I each
+/// names. S holds stock, with its key W, I and a quantity Q. There are two
+/// depots of 2000 items, and 10 areas of 30 orders of 5 lines.
 fn stock() -> (Database, Session) {
     let db = Database::new();
     db.schema(
@@ -37,15 +37,15 @@ fn stock() -> (Database, Session) {
     (db, a)
 }
 
-/// The stock level of a district: how many items its recent lines name
-/// whose quantity is below a threshold.
+/// How many items the recent lines of an area name whose quantity is
+/// below a threshold.
 const LEVEL: &str = "SELECT COUNT(DISTINCT S.I) FROM L, S
     WHERE L.W = 1 AND L.D = 3 AND L.O < 25 AND L.O >= 5 AND S.W = 1 AND S.I = L.I AND S.Q < 15";
 
 /// Verifies: [DESIGN] RULES.md D404, D761, two columns of two tables
 /// equal to one number are equated, and the join probes S's key by each
-/// line's item, the warehouse held by the number; without the rule the
-/// join probes it still, the warehouse fixed by S's own filter and made a
+/// line's item, the depot held by the number; without the rule the
+/// join probes it still, the depot fixed by S's own filter and made a
 /// column of the lines, and counts the same.
 #[test]
 fn columns_equal_to_one_number_join_by_an_index() {
@@ -62,7 +62,7 @@ fn columns_equal_to_one_number_join_by_an_index() {
 
 /// Verifies: [DESIGN] RULES.md D404, D761, columns each equal to one
 /// parameter are equated as those equal to one number are; two different
-/// numbers equate nothing, and the join probes S's key by the warehouse
+/// numbers equate nothing, and the join probes S's key by the depot
 /// its own filter fixes, made a column of the lines.
 #[test]
 fn columns_equal_to_one_parameter_join_by_an_index() {
@@ -80,11 +80,11 @@ fn columns_equal_to_one_parameter_join_by_an_index() {
 
 /// Verifies: [DESIGN] RULES.md D1344, D404, D761, D45, a column compared
 /// with a `?` and equal to a column of another table gives that column the
-/// same comparison, as a constant does: the stock level with its warehouse
-/// given once, by a parameter, fixes S's warehouse in the plan made with
-/// its slots as in the one made with its values. So it learns its plan in
-/// the five runs learning takes and plans nothing after: the first run
-/// binds it and plans it with its values, the second tries it with its
+/// same comparison, as a constant does. The count of `LEVEL` with its
+/// depot given once, by a parameter, fixes S's depot in the plan
+/// made with its slots as in the one made with its values. So it learns its
+/// plan in the five runs learning takes, and plans nothing after. The first
+/// run binds it and plans it with its values. The second tries it with its
 /// slots and begins learning, and it and the next four each plan it twice.
 /// With the `?` not passed on, the two plans never agree and it plans at
 /// every execution.

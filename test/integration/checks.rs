@@ -1,8 +1,8 @@
 //! \[EXTENSION\] CHECK constraints whose condition has a subquery [ISO/IEC
-//! 9075:1992 §11.9; Full SQL]: what their definition refuses [SR5, SR6,
-//! AR1], their evaluation over the whole table whenever it or a table read
-//! changes [§11.6 GR3], and DROP TABLE and DROP COLUMN of what they read
-//! [§11.15 SR4, §11.18 SR4].
+//! 9075:1992 §11.9; Full SQL]. The tests cover what their definition
+//! refuses [SR5, SR6, AR1], and their evaluation over the whole table
+//! whenever it or a table read changes [§11.6 GR3]. They cover DROP TABLE
+//! and DROP COLUMN of what they read [§11.15 SR4, §11.18 SR4].
 
 use turborel::db::{Completion, Database};
 use turborel::error::Code;
@@ -10,13 +10,13 @@ use turborel::error::Code;
 use crate::common::{exec, sorted};
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.9 SR5, SR6, AR1; §7.8
-/// SR3; §7.9 SR13; §7.10 SR15]: a CHECK refuses USER and the like, and
-/// CURRENT_DATE and the like, in its
-/// subqueries too; a subquery that is possibly non-deterministic, by
-/// DISTINCT, MAX or MIN of a character string, a character string grouping
-/// column, or a set operation but UNION ALL with one, in a view it reads too, of its own schema or another; a table it holds no
-/// REFERENCES on, or a column of it it does not; and takes one it holds
-/// REFERENCES on.
+/// SR3; §7.9 SR13; §7.10 SR15]. A CHECK refuses USER and the like, and
+/// CURRENT_DATE and the like, in its subqueries too. It refuses a
+/// subquery that is possibly non-deterministic, by DISTINCT, MAX or MIN of
+/// a character string, a character string grouping column, or a set
+/// operation other than UNION ALL over one, in a view it reads too, of its
+/// own schema or another. It refuses a table it holds no REFERENCES on, or
+/// a column of it it does not, and takes one it holds REFERENCES on.
 #[test]
 fn what_checks_refuse_11_9() {
     let db = Database::new();
@@ -59,12 +59,12 @@ fn what_checks_refuse_11_9() {
     assert_eq!(db.schema(in_w).expect_err("W is DISTINCT over a character string").code, Code::SyntaxRule);
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.6 GR3; §11.16 GR2]: a
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.6 GR3; §11.16 GR2]. A
 /// CHECK with a subquery is false, and its statement refused, when a row
 /// of its own table is written, or another table it reads changes, so that
 /// a row of its table makes it false; correlated, it is evaluated for each
-/// row; added by ALTER TABLE, it holds of the rows there are; it holds
-/// with SQLSTATE 23000 on failure, the statement undone.
+/// row; added by ALTER TABLE, it holds of the rows there are. A statement
+/// it refuses fails with SQLSTATE 23000 and is undone.
 #[test]
 fn checks_read_other_tables_11_6() {
     let db = Database::new();
@@ -103,7 +103,7 @@ fn checks_read_other_tables_11_6() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.18 SR4, §11.15 SR4,
-/// §11.11 GR2 note]: a table a CHECK of another reads is dropped only with
+/// §11.11 GR2 note]. A table a CHECK of another reads is dropped only with
 /// CASCADE, which drops the CHECK; a column it refers to, likewise; one it
 /// does not refer to is dropped, the CHECK kept; a column added to a table
 /// it reads with the * of a subquery is none of the subquery's.

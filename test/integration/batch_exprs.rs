@@ -1,10 +1,10 @@
 //! \[DESIGN\] Expressions evaluated a vector at a time (RULES.md D362,
-//! D363, D1320): projections, filters and set functions of arithmetic of
-//! every scale, CASE, CAST, comparisons and three-valued logic, and calls
-//! of functions with bodies over vectors, the fields and casts of
-//! datetimes among them, give by batches what they give a row at a time,
-//! of either engine; one that raises an error raises the error a row at
-//! a time raises, after the rows before it.
+//! D363, D1320) give by batches what they give a row at a time, of either
+//! engine. They are projections, filters and set functions of arithmetic
+//! of every scale, CASE, CAST, comparisons and three-valued logic, and
+//! calls of functions with bodies over vectors, the fields and casts of
+//! datetimes among them. One that raises an error raises the error a row
+//! at a time raises, after the rows before it.
 
 use turborel::db::{Database, Session};
 use turborel::error::Code;
@@ -15,9 +15,9 @@ use crate::common::{exec, rows};
 /// The rows written to each table.
 const ROWS: i64 = 5000;
 
-/// The values of row `k`: K, N an integer null every 11th, E a decimal of
-/// scale 2, F an approximate number, S a string null every 7th, D a date,
-/// B a truth value null every 5th.
+/// The values of row `k`. They are K, N an integer null every 11th, E a
+/// decimal of scale 2, F an approximate number, S a string null every 7th,
+/// D a date, and B a truth value null every 5th.
 fn row(k: i64) -> String {
     let number = if k % 11 == 0 { "NULL".to_owned() } else { (k * 7919 % 2000 - 1000).to_string() };
     let decimal = format!("{}.{:02}", k % 300 - 150, k % 100);
@@ -28,8 +28,8 @@ fn row(k: i64) -> String {
     format!("({k}, {number}, {decimal}, {}E-1, {string}, {date}, {truth})", k % 77 - 30)
 }
 
-/// Tables R, of the row store, and C, of the column store, alike: written,
-/// frozen, then changed.
+/// Tables R, of the row store, and C, of the column store, alike. Each is
+/// written, frozen, then changed.
 fn tables() -> (Database, Session) {
     let db = Database::new();
     db.set_job_policy(JobPolicy::Manual).unwrap();
@@ -84,11 +84,12 @@ const QUERIES: [&str; 25] = [
 
 /// Verifies: [DESIGN] RULES.md D362, D363 [X3.135-1986 §5.9, §5.11, §5.18;
 /// ISO/IEC 9075:1992 §6.6, §6.7, §6.9, §6.10, §6.14, §6.15; ISO/IEC
-/// 9075-2:2023 §6.31]: projections, filters and set functions of
+/// 9075-2:2023 §6.31]. Projections, filters and set functions of
 /// expressions, evaluated a vector at a time, give the rows a row at a
-/// time gives, of either engine: arithmetic of scales unlike, approximate
-/// numbers, CASE, COALESCE and NULLIF, CAST, ABS, UPPER, LOWER, lengths,
-/// EXTRACT, datetime arithmetic, three-valued logic and IS DISTINCT.
+/// time gives, of either engine. The expressions are arithmetic of scales
+/// unlike, approximate numbers, CASE, COALESCE and NULLIF, CAST, ABS,
+/// UPPER, LOWER, lengths, EXTRACT, datetime arithmetic, three-valued logic
+/// and IS DISTINCT.
 #[test]
 fn expressions_give_by_batch_what_rows_give() {
     let (_db, a) = tables();
@@ -102,7 +103,7 @@ fn expressions_give_by_batch_what_rows_give() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D362, D15 [X3.135-1986 §5.9 GR5, GR6a]: an
+/// Verifies: [DESIGN] RULES.md D362, D15 [X3.135-1986 §5.9 GR5, GR6a]. An
 /// expression that overflows, passes 18 digits or divides by 0 of some
 /// row raises, by batch, the error a row at a time raises, after the same
 /// rows; a CASE whose untaken branch would raise raises nothing.
@@ -128,12 +129,12 @@ fn raising_expressions_raise_as_rows_do() {
 }
 
 /// Verifies: [ISO/IEC 9075:1992 §6.7 GR1; X3.135-1986 §5.13 GR2] RULES.md
-/// D1126: SUBSTRING of a constant start and length, and IN a list of
+/// D1126. SUBSTRING of a constant start and length, and IN a list of
 /// strings of it, give by batch what they give a row at a time, of either
-/// engine: starts before, in and past the string, a length of 0, a list
-/// with a null and with a string padded, NOT of it, and a grouping by the
-/// substring. A negative length, a constant or a column's, raises by
-/// batch the error a row at a time raises.
+/// engine. The cases are starts before, in and past the string, a length
+/// of 0, a list with a null and with a string padded, NOT of it, and a
+/// grouping by the substring. A negative length, a constant or a column's,
+/// raises by batch the error a row at a time raises.
 #[test]
 fn substrings_and_lists_of_them_give_by_batch_what_rows_give() {
     let (_db, a) = tables();
@@ -160,13 +161,14 @@ fn substrings_and_lists_of_them_give_by_batch_what_rows_give() {
 }
 
 /// Verifies: [ISO/IEC 9075:1992 §7.11 GR1; X3.135-1986 §5.18] RULES.md
-/// D1127, D15: a filter holding a scalar subquery with no outer reference
+/// D1127, D15. A filter holding a scalar subquery with no outer reference
 /// gives by batch, the subquery run once and its value a constant, the
-/// rows it gives a row at a time, of either engine: under a comparison,
-/// arithmetic, NOT, OR and IS DISTINCT FROM, and of a subquery of no row,
-/// a null. A subquery of two rows raises its error by batch as a row at a
-/// time; after the error of an operand before it of the first row; and
-/// not at all where no row is judged, or under a CASE no row takes.
+/// rows it gives a row at a time, of either engine. The subquery is under
+/// a comparison, arithmetic, NOT, OR and IS DISTINCT FROM, or is of no row
+/// and gives a null. A subquery of two rows raises its error by batch as a
+/// row at a time. An operand before it raises its error of the first row
+/// first. Where no row is judged, or under a CASE no row takes, the
+/// subquery raises nothing.
 #[test]
 fn a_filter_s_subquery_of_no_outer_reference_is_run_once_as_rows_run_it() {
     let (_db, a) = tables();
@@ -196,9 +198,9 @@ fn a_filter_s_subquery_of_no_outer_reference_is_run_once_as_rows_run_it() {
     assert_eq!(rows(&a, before), Err(Code::Data), "the operand before the subquery raises first");
 }
 
-/// The datetimes of row `k`: K, TS a timestamp of six digits null every
-/// 9th, T0 one of none, TZ one WITH TIME ZONE of five displacements, TM a
-/// time of three digits, D a date.
+/// The datetimes of row `k`. They are K, TS a timestamp of six digits null
+/// every 9th, T0 one of none, TZ one WITH TIME ZONE of five displacements,
+/// TM a time of three digits, and D a date.
 fn moments(k: i64) -> String {
     let date = format!("{}-{:02}-{:02}", 1990 + k % 40, 1 + k % 12, 1 + k % 28);
     let time = format!("{:02}:{:02}:{:02}", k % 24, k * 7 % 60, k * 13 % 60);
@@ -212,7 +214,7 @@ fn moments(k: i64) -> String {
 }
 
 /// Tables RT, of the row store, and CT, of the column store, alike, of
-/// datetimes written in UTC: frozen, then changed.
+/// datetimes written in UTC. Each is frozen, then changed.
 fn moment_tables() -> (Database, Session) {
     let db = Database::new();
     db.set_job_policy(JobPolicy::Manual).unwrap();
@@ -251,14 +253,14 @@ const MOMENTS: [&str; 10] = [
 ];
 
 /// Verifies: [DESIGN] RULES.md D1320, D363, D15 [ISO/IEC 9075:1992 §6.6
-/// GR3, §6.10 GR9, GR10, GR11, §6.1 GR5, GR6]: every field of timestamps,
+/// GR3, §6.10 GR9, GR10, GR11, §6.1 GR5, GR6]. Every field of timestamps,
 /// times and dates, with a time zone or without, and casts between the
 /// datetime types, projected, filtered and grouped by, give by batch the
 /// rows a row at a time gives, of either engine, in sessions of three
 /// displacements, the fields of a type without time zone read as the
 /// session shows them. A timestamp the session shows in the year before
-/// 0001 raises SQLSTATE 22007 by batch as a row at a time, and nothing
-/// where no row of its batch is read.
+/// 0001 raises a data exception by batch as a row at a time, and nothing
+/// where a filter leaves that row out.
 #[test]
 fn fields_and_casts_of_datetimes_give_by_batch_what_rows_give() {
     let (_db, a) = moment_tables();
@@ -291,8 +293,8 @@ fn fields_and_casts_of_datetimes_give_by_batch_what_rows_give() {
     }
 }
 
-/// The rows of `sql`, sorted, or its error: read by batches where it can
-/// be, and a row at a time.
+/// The rows of `sql`, sorted, or its error, read by batches where it can
+/// be and then a row at a time.
 fn both(a: &Session, sql: &str) -> (Result<Vec<String>, Code>, Result<Vec<String>, Code>) {
     let batched = sorted(rows(a, sql));
     exec(a, "SET EXECUTOR.BATCHES = 'OFF'").unwrap();

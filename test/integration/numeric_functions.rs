@@ -1,16 +1,16 @@
 //! The numeric value functions of Feature T621 [ISO/IEC 9075-2:2023
-//! §6.31]: LN, EXP, POWER, SQRT, FLOOR and CEIL or CEILING, of exact,
-//! approximate and DECFLOAT operands; nulls; the exceptions 2201E, 2201F
-//! and 22003; each Syntax Rule; and the names still columns' where no
-//! "(" follows.
+//! §6.31]. The tests cover LN, EXP, POWER, SQRT, FLOOR and CEIL or
+//! CEILING, of exact, approximate and DECFLOAT operands. They cover nulls,
+//! the exceptions 2201E, 2201F and 22003, and each Syntax Rule. The names
+//! are still columns' where no "(" follows.
 
 use turborel::db::{Database, Session};
 use turborel::error::{Code, SqlState};
 
 use crate::common::{code, fetched, rows};
 
-/// Schema A: T, of one row: an exact, an approximate and a DECFLOAT
-/// column, and a null one.
+/// Schema A, with T of one row. It has an exact, an approximate and a
+/// DECFLOAT column, and a null one.
 fn one() -> (Database, Session) {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (N NUMERIC(5, 2), F DOUBLE PRECISION, D DECFLOAT, Z INTEGER)").unwrap();
@@ -35,8 +35,8 @@ fn state_of(a: &Session, items: &str) -> Option<SqlState> {
 /// Verifies: [ISO/IEC 9075-2:2023 §6.31 GR12c, GR13b, GR14c, GR14d,
 /// GR14f, GR14g, GR14h, SR19] LN of 1 is 0 and of e 1; EXP of 0 is 1;
 /// POWER of 2 and 10 is 1024, of −2 and 3 −8, of −2 and 2 4, of 0 and 0
-/// 1, of 0 and 3 0, of 4 and −0.5 0.5; SQRT of 16 is 4 and of 0 0: each
-/// DOUBLE PRECISION.
+/// 1, of 0 and 3 0, of 4 and −0.5 0.5; SQRT of 16 is 4 and of 0 0. Each
+/// is DOUBLE PRECISION.
 #[test]
 fn logarithms_powers_and_roots_6_31() {
     let (_db, a) = one();
@@ -49,9 +49,9 @@ fn logarithms_powers_and_roots_6_31() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.31 GR15, GR16, SR20] FLOOR and
-/// CEILING, or CEIL, of an exact number are exact of scale 0: −3 and −2
-/// of −2.5, 7 of 7; of an approximate one approximate, 2 and 3 of 2.5;
-/// of a DECFLOAT, DECFLOAT.
+/// CEILING, or CEIL, of an exact number are exact of scale 0, −3 and −2
+/// of −2.5 and 7 of 7. Of an approximate one they are approximate, 2 and
+/// 3 of 2.5. Of a DECFLOAT they are DECFLOAT.
 #[test]
 fn floor_and_ceiling_6_31() {
     let (_db, a) = one();
@@ -67,9 +67,9 @@ fn floor_and_ceiling_6_31() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.31 SR16a, SR17a, SR18a, SR19] of a
-/// DECFLOAT the result is DECFLOAT: SQRT of 2 to 34 digits, LN of 1E400
-/// = 400 ln 10 and EXP of 0 1, POWER of 10 and 400 1E400, past the range
-/// of a double, and of −2 and 3 −8.
+/// DECFLOAT the result is DECFLOAT. SQRT of 2 is to 34 digits. LN of 1E400
+/// is 400 ln 10 and EXP of 0 is 1. POWER of 10 and 400 is 1E400, past the
+/// range of a double, and of −2 and 3 is −8.
 #[test]
 fn decfloat_operands_6_31() {
     let (_db, a) = one();

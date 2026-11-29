@@ -1,5 +1,5 @@
 //! \[EXTENSION\] [GS §18] INTO PROPERTY of a property graph named in place
-//! of the edges: the result written to its vertex tables, each row the
+//! of the edges. The result is written to its vertex tables, each row the
 //! value of the vertex its identity names, with the privileges, the
 //! transaction and the durability of any MERGE.
 
@@ -28,13 +28,14 @@ fn ranked_accounts(s: &Session) -> Vec<String> {
 }
 
 /// Verifies: [EXTENSION] [GS §18] [GS §23.1] PAGERANK(BANK) INTO PROPERTY
-/// PR runs PAGERANK once, one row of GRAPH_ALGO_RUNS, and writes each
-/// vertex's rank to a column PR added to each of ACCOUNT, PLACE and PHONE, of DOUBLE PRECISION, its rows the vertices the
-/// identities name, so the ranks sum to 1 and none is null; written
-/// again, replaced; OF names one vertex table alone, a component of
-/// VARCHAR identities; of the statement's transaction, so ROLLBACK undoes
-/// it. A key column, a table of no vertex, or no OF of a table of edges
-/// is refused (-103).
+/// PR runs PAGERANK once, one row of GRAPH_ALGO_RUNS. It writes each
+/// vertex's rank to a column PR of DOUBLE PRECISION added to each of
+/// ACCOUNT, PLACE and PHONE. Its rows are the vertices the identities name,
+/// so the ranks sum to 1 and none is null. Written again, the column is
+/// replaced. OF names one vertex table alone, here for a component of
+/// VARCHAR identities. The write is in the statement's transaction, so
+/// ROLLBACK undoes it. A key column, a table of no vertex, or no OF of a
+/// table of edges is refused (-103).
 #[test]
 fn a_graph_property_is_written_to_each_vertex_table() {
     let db = Database::new();
@@ -69,9 +70,9 @@ fn a_graph_property_is_written_to_each_vertex_table() {
 }
 
 /// Verifies: [EXTENSION] [GS §18] [GS §4.1 R4.2] [GS §4.2] INTO PROPERTY
-/// of a graph of keys of two columns, each read from the identity as of
-/// its column's type; and of SYS_GRAPH, each node table's rows matched by
-/// `$NODE_ID`.
+/// of a graph of keys of two columns reads each from the identity as of
+/// its column's type. INTO PROPERTY of SYS_GRAPH matches each node table's
+/// rows by `$NODE_ID`.
 #[test]
 fn a_graph_property_of_composite_keys_and_of_sys_graph() {
     let db = graph();
@@ -102,10 +103,10 @@ fn a_graph_property_of_composite_keys_and_of_sys_graph() {
     assert_eq!(query(&s, "SELECT COUNT(PART) FROM N"), ["2"]);
 }
 
-/// Verifies: [EXTENSION] [GS §18 R18.2] INTO PROPERTY of a graph needs
-/// what its MERGEs and ALTER TABLE need: a user who may read the bank's
-/// tables but update none is refused, and one granted UPDATE of the column
-/// on each vertex table writes it.
+/// Verifies: [EXTENSION] [GS §18] INTO PROPERTY of a graph needs
+/// what its MERGEs and ALTER TABLE need. A user who may read the bank's
+/// tables but update none is refused. One granted UPDATE of the column on
+/// each vertex table writes it.
 #[test]
 fn a_graph_property_needs_update_privilege() {
     let db = Database::new();
@@ -119,7 +120,7 @@ fn a_graph_property_needs_update_privilege() {
     owner.commit().unwrap();
     let x = db.session("X");
     let refusal = x.run("GRAPH_ALGO.PAGERANK(B.BANK) INTO PROPERTY PR").unwrap_err();
-    assert!(refusal.sqlcode() < 0, "{refusal:?}");
+    assert_eq!(refusal.sqlcode(), -104, "{refusal:?}");
     x.rollback().unwrap();
     for t in ["ACCOUNT", "PLACE", "PHONE"] {
         owner.run(&format!("GRANT UPDATE (PR) ON {t} TO X")).unwrap();
@@ -132,7 +133,8 @@ fn a_graph_property_needs_update_privilege() {
 }
 
 /// Verifies: [EXTENSION] [GS §18] A graph property written and committed
-/// is kept across reopening: each vertex table's column and its values.
+/// is kept across reopening, with each vertex table's column and its
+/// values.
 #[test]
 fn a_graph_property_is_kept_across_reopening() {
     let scratch = Scratch::new("graph-algo-property-reopen");

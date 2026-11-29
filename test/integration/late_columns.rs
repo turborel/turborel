@@ -1,10 +1,9 @@
 //! \[DESIGN\] Late materialization of the column store (RULES.md D360,
-//! D361): a scan judging the conjuncts it is told of their own columns
-//! and decoding the others at the rows kept alone, and columns no
-//! operator reads before the query's rows are made carried through
-//! filters and joins as the places of their rows. Each query gives what a
-//! table of the row store gives and what it gives read a row at a time:
-//! of nulls, of rows changed and deleted after they were frozen, of a
+//! D361). A scan judges the conjuncts it is told of their own columns and
+//! decodes the others at the rows kept alone. Columns no operator reads
+//! before the query's rows are made are carried through filters and joins
+//! as the places of their rows. Each query gives what a table of the row
+//! store gives and what it gives read a row at a time. That holds of nulls, of rows changed and deleted after they were frozen, of a
 //! transaction's own changes and an older snapshot, of errors raised as a
 //! row at a time raises them, run in parallel, and spilled.
 
@@ -18,7 +17,7 @@ use crate::common::{both_ways, exec, rows};
 /// Rows of each table.
 const ROWS: i64 = 6000;
 
-/// The values of row `k`: K its key; C each row's own, scattered; A an
+/// The values of row `k`. K is its key; C each row's own, scattered; A an
 /// integer, null of every 9th; D a price; E an approximate number; F a
 /// date; T one of 40 texts, null of every 13th; U a text of each row,
 /// alike in its parts; S a CHARACTER string; N the rows in order, tenths.
@@ -133,8 +132,8 @@ fn alike(s: &Session, what: &str) {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D360, D361, late materialization: a column
-/// store table gives what a table of the row store gives, and what it
+/// Verifies: [DESIGN] RULES.md D360, D361. A column store table read by
+/// late materialization gives what a table of the row store gives, and what it
 /// gives read a row at a time, of filters of each kind its scan judges,
 /// of integers, decimals, approximate numbers, dates, a dictionary of
 /// texts, texts coded by symbols, padded and not found, and runs; of
@@ -147,11 +146,11 @@ fn late_columns_answer_as_rows() {
     alike(&a, "frozen");
 }
 
-/// Verifies: [DESIGN] RULES.md D360, D361 [X3.135-1986 §4.16], late
-/// materialization of rows changed after they were frozen: rows updated
-/// and deleted, 1% each, by a transaction not committed, read by it as
-/// changed; then committed, read so by a new transaction, and as they
-/// were by a transaction whose snapshot is older.
+/// Verifies: [DESIGN] RULES.md D360, D361 [X3.135-1986 §4.16]. Late
+/// materialization reads rows changed after they were frozen. Rows updated
+/// and deleted, 1% each, by a transaction not committed are read by it as
+/// changed. Once committed they are read so by the transaction, and as
+/// they were by a transaction whose snapshot is older.
 #[test]
 fn late_columns_of_changed_rows_answer_as_rows() {
     let (db, a) = tables();
@@ -169,10 +168,9 @@ fn late_columns_of_changed_rows_answer_as_rows() {
     assert_eq!(answers(&old, "C"), before, "unseen by an older snapshot");
 }
 
-/// Verifies: [DESIGN] RULES.md D361, D15, errors of late columns: an
-/// expression of a column read late raises of a row kept, as a row at a
-/// time and the row store raise it, a data exception; not of a row its filter
-/// drops.
+/// Verifies: [DESIGN] RULES.md D361, D15. An expression of a column read
+/// late raises a data exception of a row kept, as a row at a time and the
+/// row store raise it, and not of a row its filter drops.
 #[test]
 fn late_columns_raise_as_rows() {
     let (_db, a) = tables();
@@ -191,9 +189,9 @@ fn late_columns_raise_as_rows() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D360, D361, late materialization run in
+/// Verifies: [DESIGN] RULES.md D360, D361. Late materialization runs in
 /// parallel, by morsels of 256 rows on 4 threads, and spilled, its work
-/// area at its least: each query gives what it gives alone and in memory.
+/// area at its least. Each query gives what it gives alone and in memory.
 #[test]
 fn late_columns_answer_in_parallel_and_spilled() {
     let (db, a) = tables();

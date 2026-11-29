@@ -1,11 +1,11 @@
 //! Assertions judged of the totals they keep [ISO/IEC 9075:1992 §6.5,
-//! §11.34 GR2] (RULES.md D51): SUM and AVG of exact numbers, and COUNT,
-//! compared with a constant, and the nulls of a set function's argument
-//! that may be null, immediate and deferred. Each answers as the same assertion
-//! checked whole, which `AND 1 = 1` makes it; two transactions conflict
-//! only if they move a value the same way; the totals are made with the
-//! assertion, kept across a restart, dropped with it, and named by no
-//! statement.
+//! §11.34 GR2] (RULES.md D51). These are SUM and AVG of exact numbers, and
+//! COUNT, compared with a constant, and the nulls of a set function's
+//! argument that may be null, immediate and deferred. Each answers as the
+//! same assertion checked whole, which `AND 1 = 1` makes it. Two
+//! transactions conflict only if they move a value the same way. The
+//! totals are made with the assertion, kept across a restart, dropped
+//! with it, and named by no statement.
 
 use std::path::Path;
 
@@ -16,8 +16,8 @@ use turborel::threads::JobPolicy;
 
 use crate::common::{Rng, Scratch, exec, os, rows};
 
-/// The schema of schema A: table T (K INTEGER NOT NULL PRIMARY KEY, G
-/// INTEGER, N INTEGER, D DECIMAL(18,2)).
+/// Schema A, of table T (K INTEGER NOT NULL PRIMARY KEY, G INTEGER, N
+/// INTEGER, D DECIMAL(18,2)).
 const SCHEMA: &str = "CREATE SCHEMA AUTHORIZATION A
    CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY, G INTEGER, N INTEGER, D DECIMAL(18,2))";
 
@@ -32,8 +32,8 @@ fn filled(db: &Database) -> Session {
     s
 }
 
-/// The assertions of `asserted`, made in `s` and committed: checked whole
-/// if `whole`, by a conjunct `1 = 1` of no form.
+/// Makes the assertions of `asserted` in `s` and commits them. If `whole`,
+/// each gets a conjunct `1 = 1` of no form, so it is checked whole.
 fn assert_all(s: &Session, asserted: &[(&str, &str, &str)], whole: bool) {
     for (name, condition, attributes) in asserted {
         let condition = if whole { format!("{condition} AND 1 = 1") } else { (*condition).to_owned() };
@@ -42,8 +42,8 @@ fn assert_all(s: &Session, asserted: &[(&str, &str, &str)], whole: bool) {
     s.commit().unwrap();
 }
 
-/// `sql`'s outcome in `a` and in `b`, which must be the same, warnings
-/// among it: the outcome.
+/// The outcome of `sql` in `a`, after checking that `a` and `b` give the
+/// same outcome and the same warning.
 fn same(a: &Session, b: &Session, sql: &str, step: usize) -> Result<Completion, Code> {
     let (checked, whole) = (exec(a, sql), exec(b, sql));
     assert_eq!(checked, whole, "step {step}: {sql}");
@@ -51,7 +51,8 @@ fn same(a: &Session, b: &Session, sql: &str, step: usize) -> Result<Completion, 
     checked
 }
 
-/// The assertions of the random test: each name, condition and attributes.
+/// The assertions of the random test, each a name, a condition and
+/// attributes.
 const ASSERTED: [(&str, &str, &str); 12] = [
     ("CAPPED", "(SELECT SUM(N) FROM T) <= 400", ""),
     ("FLOORED", "(SELECT SUM(N) FROM T WHERE G = 1) >= 4", ""),
@@ -88,9 +89,9 @@ fn change(rng: &mut Rng) -> String {
 /// transactions of random statements under assertions of SUM and AVG of
 /// exact numbers, bounded, unequal, filtered, deferred, and of set
 /// functions of values that may be null, judged of the totals they keep,
-/// answer as the same assertions checked whole: each statement and each
-/// commit the same outcome, its SQLCODE and warning, at SERIALIZABLE and
-/// at READ COMMITTED.
+/// answer as the same assertions checked whole. Each statement and each
+/// commit has the same outcome, SQLCODE and warning, at SERIALIZABLE and
+/// at READ COMMITTED, and the tables end alike.
 #[test]
 fn totals_kept_answer_as_checked_whole() {
     let (x, y) = (Database::new(), Database::new());
@@ -113,6 +114,7 @@ fn totals_kept_answer_as_checked_whole() {
         }
         step += 1;
         if rng.chance(15) {
+            // Either outcome is right, as `same` has checked the twins agree.
             let _ = same(&a, &b, "SET CONSTRAINTS ALL IMMEDIATE", step);
         }
         if same(&a, &b, "COMMIT", step).is_err() {
@@ -130,7 +132,8 @@ fn totals_kept_answer_as_checked_whole() {
 /// [DESIGN] RULES.md D15, D51: a SUM kept past the range of its result
 /// raises 22003 as the whole check does, judged of the total after the
 /// statement, not of a sum on the way, of values of 38 digits whose sums
-/// 128 bits hold; a SUM of no value is null, so the assertion holds.
+/// 128 bits hold. A SUM of no value is null, so the assertion holds, and
+/// the null eliminated is warned of.
 #[test]
 fn a_sum_kept_out_of_range_raises_as_whole_6_5() {
     for whole in ["", " AND 1 = 1"] {
@@ -231,9 +234,10 @@ fn totals_kept_are_recovered() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.35, §11.18 SR4, §21.1];
-/// [DESIGN] RULES.md D51: the totals of an assertion are of no statement:
-/// not read, written, dropped nor listed in the Information Schema; they
-/// go with the assertion, so one made again of its name keeps its own.
+/// [DESIGN] RULES.md D51: the totals of an assertion are of no statement.
+/// They are not read, written, dropped nor listed in the Information
+/// Schema. They go with the assertion, so one made again of its name
+/// keeps its own, and they go with a table the assertion is dropped with.
 #[test]
 fn totals_kept_are_the_assertions_own_21_1() {
     let db = Database::new();
@@ -260,8 +264,8 @@ fn totals_kept_are_the_assertions_own_21_1() {
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.34 GR2]; [DESIGN]
 /// RULES.md D28, D51: an assertion keeping totals is made only once no
 /// other transaction holds changes of what it reads, so none goes
-/// uncounted: it waits for them, here past LOCKS.TIMEOUT_MS, refused
-/// (SQLCODE -911); once they commit it is made, counting them.
+/// uncounted. It waits for them, here past LOCKS.TIMEOUT_MS, and is
+/// refused (SQLCODE -911). Once they commit it is made, counting them.
 #[test]
 fn totals_are_made_of_no_change_uncommitted_11_34() {
     let db = Database::new();
@@ -317,8 +321,9 @@ fn sum_and_kept(s: &Session) -> (Vec<String>, Vec<String>) {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.10.1, §14.3 GR4];
 /// [DESIGN] RULES.md D38, D51: a deferred assertion keeping totals whose
-/// rows written outgrow MEMORY.WORK_BYTES is checked whole at commit, its
-/// totals put right of the table whole; they are then the table's.
+/// rows written outgrow MEMORY.WORK_BYTES is checked whole at commit, and
+/// its totals are put right of the whole table, so they are then the
+/// table's. A commit past its bound then fails, and the totals stay.
 #[test]
 fn totals_are_put_right_past_the_work_area_14_3() {
     let db = Database::new();
@@ -344,7 +349,8 @@ fn totals_are_put_right_past_the_work_area_14_3() {
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.15 SR4, §11.37 GR5];
 /// [DESIGN] RULES.md D51: an assertion keeping totals dropped with a
 /// column it refers to, or with the privilege it was made with, takes its
-/// totals with it; one made again of its name keeps its own.
+/// totals with it. One of the same name made in another schema keeps its
+/// own.
 #[test]
 fn totals_go_with_a_column_or_a_privilege_11_37() {
     let db = Database::new();

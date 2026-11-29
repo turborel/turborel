@@ -1,5 +1,5 @@
-//! The settings hook of the tests' plug-ins (RULES.md D36): one for every
-//! kind of plug-in, so each declares and reads its settings alike.
+//! The settings hook of the tests' plug-ins (RULES.md D36). It is one for
+//! every kind of plug-in, so each declares and reads its settings alike.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -12,10 +12,10 @@ pub fn whole(n: i128) -> Value {
     Value::Exact(Decimal::new(n, 0))
 }
 
-/// A plug-in's hook: declares the setting it is named, of 1 to 9, 1 by
-/// default, taking effect as it is told, and keeps the value it is told,
-/// -1 until told. One of `Effect::Start` keeps the first value, recorded
-/// as the one it started with; any other, each value.
+/// A plug-in's hook. It declares the setting it is named, of 1 to 9, 1 by
+/// default, taking effect as it is told. It keeps the value it is told, -1
+/// until told. One of `Effect::Start` keeps the first value, recorded as
+/// the one it started with. Any other keeps each value.
 #[derive(Debug, Clone)]
 pub struct Noted {
     setting: &'static str,
