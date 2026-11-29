@@ -7,7 +7,8 @@ use super::{MAX_DEPTH, MAX_PARTS, invalid, limited};
 use crate::error::Result;
 use crate::spatial::DIMENSIONS;
 
-/// OGC 06-103r4 §8.2.7: XDR = 0, NDR = 1; the tag and u32 type.
+/// The byte order tags of OGC 06-103r4 §8.2.7, XDR = 0 and NDR = 1. A
+/// header is the tag and then the u32 type.
 const XDR: u8 = 0;
 const NDR: u8 = 1;
 const HEADER_BYTES: usize = 5;
@@ -163,9 +164,10 @@ impl<const CANONICAL: bool> Binary<'_, CANONICAL> {
     }
 }
 
-/// Counts already passed the input-length and shared-budget checks. A
-/// fallible iterator's collect loses its exact size, otherwise retaining
-/// spare capacity and repeatedly growing large decoded geometries.
+/// Reads `count` values into a vector of exactly that capacity. Counts
+/// already passed the input-length and shared-budget checks. A fallible
+/// iterator's collect loses the exact size, so it would grow large
+/// geometries step by step and keep spare capacity.
 fn counted<T>(count: usize, mut read: impl FnMut() -> Result<T>) -> Result<Vec<T>> {
     let mut values = Vec::with_capacity(count);
     for _ in 0..count {

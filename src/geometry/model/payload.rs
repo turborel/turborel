@@ -1,15 +1,15 @@
-//! \[DESIGN\] A geometry value as it is stored (RULES.md D119):
-//! the payload version, 1, its SRID as four bytes little-endian, then its
-//! canonical well-known binary representation [ISO/IEC 13249-3:2016 (DIS,
-//! SC32 N2593) §5.1.68]. Of the seven kinds D85 stored, of x and y, these
-//! are the bytes D85 wrote, so a value stored before reads as it was.
+//! \[DESIGN\] A geometry value as it is stored (RULES.md D119). The
+//! payload is the version, 1, then the SRID as four bytes little-endian,
+//! then the canonical well-known binary representation [ISO/IEC
+//! 13249-3:2016 (DIS, SC32 N2593) §5.1.68]. For the seven kinds of D85,
+//! of x and y, these are the bytes D85 defines.
 
 use super::{Geom, decode, encode};
 use crate::bytes::Reader;
 use crate::error::{Code, Result, SqlError};
 use crate::value::Value;
 
-/// The payload's version: one format, unchanged while turborel is alpha.
+/// The payload's version. There is one format.
 pub const PAYLOAD_VERSION: u8 = 1;
 /// The bytes of a stored SRID.
 const SRID_BYTES: usize = 4;

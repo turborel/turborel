@@ -1,4 +1,4 @@
-//! Unit tests: the geometry model, its checks and its stored form
+//! Unit tests of the geometry model, its checks and its stored form
 //! (RULES.md R-TEST-1).
 
 use super::*;
@@ -146,8 +146,8 @@ fn every_kind_round_trips() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.68] a value of
-/// the seven kinds D85 stored keeps the bytes D85 wrote, so old values
-/// read in place.
+/// the seven kinds of D85 is stored in the bytes that D85's own writer
+/// gives it.
 #[test]
 fn xy_kinds_keep_their_stored_bytes() {
     for text in [
@@ -275,8 +275,8 @@ fn hostile_bytes_are_refused() {
     assert!(read_wkb(&huge, 0).is_err());
 }
 
-/// Verifies: [DESIGN] RULES.md D85: a value's envelope holds every point
-/// of it, the arc of a circular string and a geodesic string's bulge.
+/// Verifies: [DESIGN] RULES.md D85. A value's envelope holds every point
+/// of it, the arc of a circular string and a geodesic string's bulge among them.
 #[test]
 fn envelopes_hold_curves() {
     let arc =
@@ -296,9 +296,9 @@ fn envelopes_hold_curves() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §4.2.1.6] the linear
-/// and x-y forms of a value: a TIN as a multipolygon, a compound curve of
-/// linestrings as one, z and m left out, and a curved one linearized
-/// from its start to its end.
+/// and x-y forms of a value. A TIN becomes a multipolygon, a compound curve
+/// of linestrings one linestring, z and m are left out, and a curved one
+/// is linearized from its start to its end.
 #[test]
 fn linear_and_xy_forms() {
     let compound = Curve::Compound(vec![
@@ -323,7 +323,7 @@ fn linear_and_xy_forms() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §4.2] the type
-/// hierarchy: each type's supertypes, its instantiability, and its codes.
+/// hierarchy, with each type's supertypes, its instantiability, and its codes.
 #[test]
 fn the_hierarchy() {
     assert!(Kind::Tin.is_subtype_of(Kind::PolyhdrlSurface));
@@ -340,7 +340,7 @@ fn the_hierarchy() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §4.2.1.5 Table 4] the
-/// casts of the hierarchy: to a supertype as it is, empty to any type,
+/// casts of the hierarchy. They cover a supertype as it is, empty to any type,
 /// wrapped into a collection, unwrapped from one of one element, a polygon
 /// of four points to a triangle, and a cast the table refuses.
 #[test]

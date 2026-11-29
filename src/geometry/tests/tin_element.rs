@@ -1,4 +1,4 @@
-//! The ST_TINElement type as a kind of type: its text, its stored and
+//! The ST_TINElement type as a kind of type, with its text, its stored and
 //! record forms, its lack of an ordering and its checks.
 
 use crate::bytes::{Put, Reader};

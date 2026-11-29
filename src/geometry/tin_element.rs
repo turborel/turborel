@@ -1,11 +1,14 @@
-//! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §17.1] The ST_TINElement type:
-//! a TIN element's type, identifier, tag and geometry, which ST_TIN is
-//! built from and ST_TINElements returns. Built in as a kind of type of
-//! its own (RULES.md D53), its value a version octet, an octet of the
-//! parts it has, then of those the identifier, the type and the tag each
-//! after its length, and the geometry's payload. The constructor
-//! function's value has none, the empty set [§17.1.1 Description 3]. It
-//! has no ordering, so no key [§17.1.1].
+//! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §17.1] The ST_TINElement type.
+//! A value holds a TIN element's type, identifier, tag and geometry.
+//! ST_TIN is built from them and ST_TINElements returns them.
+//!
+//! It is built in as a kind of type of its own (RULES.md D53). Its value
+//! is a version octet and an octet of flags for the parts it has. Then
+//! come the parts it has, in order. The identifier is four octets, the
+//! type and the tag each follow an octet of their length, and the
+//! geometry's payload is last. The constructor function's value has no
+//! part and is the empty set [§17.1.1 Description 2]. The type has no
+//! ordering, so it is no key [§17.1.1].
 
 use std::cmp::Ordering;
 use std::sync::Arc;
@@ -37,7 +40,7 @@ pub struct TinElementType;
 /// The kind of ST_TINElement values.
 pub static TIN_ELEMENT_TYPE: TinElementType = TinElementType;
 
-/// It, as a type of it holds it.
+/// The type as an `ExtensionType` of it points at it.
 static TIN_ELEMENT_KIND: &dyn SqlType = &TIN_ELEMENT_TYPE;
 
 /// The kind of ST_TINELEMENT, as the type registry holds it.
@@ -56,8 +59,8 @@ fn payload(v: &Value) -> Option<&[u8]> {
     (e.kind.name() == ST_TINELEMENT).then_some(e.bytes.as_ref())
 }
 
-/// The geometry type an element type takes, and whether it takes z alone
-/// [§17.1.2 Description 2a, 2b].
+/// The geometry type an element type takes, and whether that geometry
+/// must have z [§17.1.2 Description 2a].
 fn takes(kind: ElementKind) -> (Kind, bool) {
     match kind {
         ElementKind::RandomPoints | ElementKind::GroupSpot => (Kind::MultiPoint, true),
@@ -85,7 +88,7 @@ pub fn element(element_type: &str, id: i32, tag: &str, g: &Geom) -> Result<Value
     Parts { element_type: Some(element_type.to_owned()), id: Some(id), tag: Some(tag.to_owned()), geometry: Some(g.clone()) }.to_value()
 }
 
-/// [§17.1.1 Description 3] The value the constructor function returns,
+/// [§17.1.1 Description 2] The value the constructor function returns,
 /// the empty set.
 pub fn empty() -> Value {
     Value::Extension(ExtensionValue { kind: &TIN_ELEMENT_TYPE, bytes: Arc::from(vec![VERSION, 0]) })
@@ -108,8 +111,8 @@ fn check(kind: ElementKind, g: &Geom) -> Result<()> {
     Ok(())
 }
 
-/// An element's parts, as its payload holds them; none of each it has
-/// not been given.
+/// An element's parts, as its payload holds them. A part not given is
+/// none.
 #[derive(Debug, Clone, Default)]
 pub struct Parts {
     /// Its type's name.
@@ -160,12 +163,12 @@ impl Parts {
     }
 
     /// [§17.1.7] Whether it is the empty set the constructor function
-    /// returns: it has none of its parts.
+    /// returns, which has none of its parts.
     pub fn is_empty(&self) -> bool {
         self.element_type.is_none() && self.id.is_none() && self.tag.is_none() && self.geometry.is_none()
     }
 
-    /// The element of the parts, checked: its type is one of §17.1.1
+    /// The element of the parts, checked. Its type must be one of §17.1.1
     /// Description 4, its tag no longer than 64 characters, and its
     /// geometry of the type its type takes.
     ///

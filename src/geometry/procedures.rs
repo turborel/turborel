@@ -1,6 +1,6 @@
 //! \[EXTENSION\] The procedures that define and drop spatial reference
-//! systems and register geometry columns with them: the rows of
-//! ST_SPATIAL_REFERENCE_SYSTEMS and ST_GEOMETRY_COLUMNS [ISO/IEC
+//! systems and register geometry columns with them. They change the rows
+//! of ST_SPATIAL_REFERENCE_SYSTEMS and ST_GEOMETRY_COLUMNS [ISO/IEC
 //! 13249-3:2016 (DIS, SC32 N2593) §20.2, §20.3], which the standard
 //! describes and gives no statement to change. Each is invoked by CALL
 //! and changes the catalog in the caller's transaction, as a definition
@@ -73,7 +73,7 @@ fn integer(v: Option<&Value>) -> Option<i32> {
     i32::try_from(d.units).ok()
 }
 
-/// [§20.3] A null where a NOT NULL column of the table takes it.
+/// [§20.2, §20.3] A null given for a NOT NULL column of either table.
 fn required(what: &str) -> SqlError {
     SqlError::new(Code::Constraint, format!("[ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §20.3] {what} is not null"))
 }
@@ -92,13 +92,13 @@ impl CatalogProcedure {
             }
         };
         let definition = text(args.get(4)).ok_or_else(|| required("DEFINITION"))?;
-        // [§14.1.9] Nothing unreadable is stored: the definition is a
+        // [§14.1.9] Nothing unreadable is stored. The definition must be a
         // `<spatial reference system>`, else 2FF22.
         crate::spatial::srs::system::SpatialRefSys::from_text(&definition).map_err(|f| super::routines::fault(&f))?;
         Ok(SpatialRefSysDesc { name, id, organization, definition, description: text(args.get(5)) })
     }
 
-    /// The table and column `args` name, then the rest.
+    /// The table and column that `args` name.
     fn column(args: &[Value]) -> Result<(QualifiedName, String)> {
         let part = |at: usize, what: &str| text(args.get(at)).ok_or_else(|| required(what));
         Ok((QualifiedName { auth: part(0, "TABLE_SCHEMA")?, ident: part(1, "TABLE_NAME")? }, part(2, "COLUMN_NAME")?))

@@ -1,6 +1,6 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §4.2.1.6 rule 3] A value of x
-//! and y alone: its z and m left out, as the planar relationships and the
-//! routines of two dimensions take it.
+//! and y alone, with its z and m left out, as the planar relationships and
+//! the routines of two dimensions take it.
 
 use super::{Body, Collection, Coords, Curve, Dims, Geom, Placement, Surface};
 

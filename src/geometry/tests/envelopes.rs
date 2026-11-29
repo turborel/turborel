@@ -7,7 +7,7 @@ use crate::value::{DOUBLE_PRECISION, DataType, Decimal, Spelled};
 
 const NUMBER: DataType = DataType::Approximate { precision: DOUBLE_PRECISION, spelled: Spelled::DoublePrecision };
 
-/// Verifies: [EXTENSION] D85: extrema include every coordinate across
+/// Verifies: [EXTENSION] D85. Extrema include every coordinate across
 /// all seven XY kinds, ignore empty components and return NULL for an
 /// empty set. These observers do not require a point geometry.
 #[test]
@@ -38,9 +38,9 @@ fn extrema_cover_all_geometry_kinds_and_empty_components() {
     }
 }
 
-/// Verifies: [EXTENSION] D85: a rectangle is a closed clockwise polygon
+/// Verifies: [EXTENSION] D85. A rectangle is a closed clockwise polygon
 /// with the supplied bounds and SRID. Extreme and subnormal coordinates
-/// need no overflowing width/area calculation; signed zero is normalized.
+/// need no overflowing width or area calculation. Signed zero is normalized.
 #[test]
 fn rectangles_preserve_finite_extreme_and_subnormal_bounds() {
     let rectangle = Geometry::rectangle([1.0_f64, 2.0_f64], [3.0_f64, 4.0_f64], 4326).unwrap();
@@ -62,8 +62,8 @@ fn rectangles_preserve_finite_extreme_and_subnormal_bounds() {
     assert_eq!(Geometry::from_wkb(&small.to_wkb(), 0).unwrap().to_wkt(), small.to_wkt());
 }
 
-/// Verifies: [EXTENSION] D85: non-finite, reversed and zero-area bounds
-/// are refused. MC/DC: each coordinate's finiteness and each axis's
+/// Verifies: [EXTENSION] D85. Non-finite, reversed and zero-area bounds
+/// are refused. For MC/DC, each coordinate's finiteness and each axis's
 /// ordering independently rejects an otherwise valid rectangle.
 #[test]
 fn rectangle_bounds_reject_nonfinite_reversed_and_zero_area() {
@@ -82,9 +82,9 @@ fn rectangle_bounds_reject_nonfinite_reversed_and_zero_area() {
     }
 }
 
-/// Verifies: [EXTENSION] D85: the numeric constructor accepts four
+/// Verifies: [EXTENSION] D85. The numeric constructor accepts four
 /// coordinates and an optional exact i32 SRID, propagates any NULL and
-/// rejects a nonnumeric coordinate or fractional/out-of-range reference.
+/// rejects a nonnumeric coordinate or a fractional or out-of-range reference.
 #[test]
 fn envelope_function_types_every_coordinate_and_reference() {
     let coordinates = [Value::Approx(1.0), Value::Approx(2.0), Value::Approx(3.0), Value::Approx(4.0)];

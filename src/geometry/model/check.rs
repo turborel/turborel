@@ -1,7 +1,7 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §6 to §10, §17] What every
-//! geometry value is, checked as one is made and as one is read: finite
-//! ordinates, the counts and closure of each part, curves of a compound
-//! curve end to end, and the representation's limits (RULES.md
+//! geometry value is, checked as one is made and as one is read. It checks
+//! finite ordinates, the counts and closure of each part, curves of a
+//! compound curve end to end, and the representation's limits (RULES.md
 //! D119). Simplicity, validity and planarity are routines'
 //! [§5.1.8, §5.1.10], not the model's.
 
@@ -20,8 +20,8 @@ pub(super) const ELEMENT_TYPE_LENGTH: usize = 30;
 /// [§5.1.68 Description cq] An element tag is at most 64 characters.
 pub(super) const ELEMENT_TAG_LENGTH: usize = 64;
 
-/// The error of a value that is no value of its type: SQLSTATE 2FF02,
-/// invalid argument [§22], the rule `rule` broken.
+/// The error of a value that is no value of its type, SQLSTATE 2FF02,
+/// invalid argument [§22], with the rule `rule` broken.
 pub(crate) fn invalid(rule: &str, detail: &str) -> SqlError {
     failed(SqlState::SPATIAL_INVALID_ARGUMENT, rule, detail)
 }
@@ -101,7 +101,7 @@ impl Walk {
         Ok(count)
     }
 
-    /// A linestring's or a geodesic string's points: none or at least two.
+    /// A linestring's or a geodesic string's points, none or at least two.
     fn line(&mut self, p: &Coords) -> Result<()> {
         if self.coords(p)? == 1 {
             return Err(invalid("§7.2", "a curve of points that is not empty has at least two"));
