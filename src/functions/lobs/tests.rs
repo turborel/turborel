@@ -137,9 +137,16 @@ fn a_concatenation_past_the_longest_is_cut_or_refused() {
 #[test]
 fn octets_of_a_character_large_object_take_whole_characters() {
     let lob = chunked("aé€😀b", 4);
-    for ((from, to), expected) in
-        [((0, 11), "aé€😀b"), ((1, 11), "é€😀b"), ((2, 11), "€😀b"), ((0, 6), "aé€"), ((0, 5), "aé"), ((2, 5), ""), ((10, 11), "b")]
-    {
+    for ((from, to), expected) in [
+        ((0, 11), "aé€😀b"),
+        ((1, 11), "é€😀b"),
+        ((2, 11), "€😀b"),
+        ((0, 6), "aé€"),
+        ((0, 5), "aé"),
+        ((2, 5), ""),
+        ((10, 11), "b"),
+        ((7, 3), ""),
+    ] {
         assert_eq!(text(&within_octets(&lob, from, to).unwrap()), expected, "{from}..{to}");
     }
     assert_eq!(chars_before(&lob, 6).unwrap(), 3);

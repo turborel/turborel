@@ -108,11 +108,39 @@ pub(crate) fn chars_before(lob: &Lob, octet: u64) -> Result<u64> {
     }
     let mut count = 0_u64;
     lob.reader().each(0, octet, &mut |piece| {
-        let n = piece.iter().filter(|&&b| begins(b)).count();
-        count = count.saturating_add(u64::try_from(n).unwrap_or(u64::MAX));
+        count = count.saturating_add(begun(piece));
         Ok(true)
     })?;
     Ok(count)
+}
+
+/// The characters of UTF-8 octets `piece` that begin in it.
+fn begun(piece: &[u8]) -> u64 {
+    u64::try_from(piece.iter().filter(|&&b| begins(b)).count()).unwrap_or(u64::MAX)
+}
+
+/// The characters of `lob`, a character large object, begun before octet
+/// `from` and before octet `to`, counted in one read of its octets before
+/// the later of them.
+///
+/// # Errors
+///
+/// As reading a chunk fails.
+fn begun_before(lob: &Lob, (from, to): (u64, u64)) -> Result<(u64, u64)> {
+    let (mut before_from, mut before_to, mut at) = (0_u64, 0_u64, 0_u64);
+    lob.reader().each(0, from.max(to), &mut |piece| {
+        // The characters begun in the piece before `edge`, which may lie
+        // past it. The cut is at most the piece's length, so it is there.
+        let ahead = |edge: u64| {
+            let cut = usize::try_from(edge.saturating_sub(at)).map_or(piece.len(), |k| k.min(piece.len()));
+            piece.get(..cut).map_or(0, begun)
+        };
+        before_from = before_from.saturating_add(ahead(from));
+        before_to = before_to.saturating_add(ahead(to));
+        at = at.saturating_add(u64::try_from(piece.len()).unwrap_or(u64::MAX));
+        Ok(true)
+    })?;
+    Ok((before_from, before_to))
 }
 
 /// [ISO/IEC 9075-2:2023 §6.33 GR3a] The characters of `lob`, a character
@@ -127,8 +155,8 @@ pub(crate) fn within_octets(lob: &Lob, from: u64, to: u64) -> Result<Lob> {
     let mut reader = lob.reader();
     // The characters begun before `from` are not taken, one cut by it
     // among them; nor is one begun before `to` and cut by it.
-    let first = chars_before(lob, from)?;
-    let end = chars_before(lob, to)?.saturating_sub(u64::from(!starts_at(&mut reader, to)?));
+    let (first, before_to) = begun_before(lob, (from, to))?;
+    let end = before_to.saturating_sub(u64::from(!starts_at(&mut reader, to)?));
     lob.slice_chars(first, end.saturating_sub(first))
 }
 
