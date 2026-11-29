@@ -153,7 +153,7 @@ fn with_field(held: Value, path: &[Modified], value: Value) -> Result<Value> {
             Ok(Value::Structured(Arc::new(Structured::new(Arc::clone(&s.of), attributes.into()))))
         }
         (Modified::Attribute(_), _) => {
-            let msg = "[ISO/IEC 9075-2:2023 §9.18 GR4; ISO/IEC 9075-4:2006 draft §14.5 SR5] an attribute of a null value is assigned";
+            let msg = "[ISO/IEC 9075-2:2023 §9.18 GR3b iv; ISO/IEC 9075-4:2006 draft §14.5 SR5] an attribute of a null value is assigned";
             fail_with(Code::Data, SqlState::NULL_MUTATOR_SUBJECT, msg.to_owned())
         }
         (Modified::Field(_), _) => {
