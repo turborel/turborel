@@ -27093,12 +27093,13 @@ Past `WIDE` entries the share is taken as it is.
 `SAMPLE` comes from a bound on the count of entries met. At a sample of
 n entries the count expected of a grouping whose share at `WIDE` is s is
 s n squared over `WIDE`, and it falls about as a Poisson count. The
-groupings D1302 found nearest the bound on either side met 57 and 192 in
-a thousand. Telling each from `MET`'s 125 by four standard deviations
-needs n squared over `WIDE` of at least 16 x 0.057 / 0.068 squared, or
-197, on the new side, and 16 x 0.192 / 0.067 squared, or 684, on the
-held side. The held side binds, so n is the square root of 684 x 32,768,
-4,735, and `SAMPLE` is 4,736.
+sample is to tell from `MET`'s 125 in a thousand, by four standard
+deviations, a grouping whose share at `WIDE` is 57 in a thousand on the
+new side and one of 192 on the held side. That needs n squared over
+`WIDE` of at least 16 x 0.057 / 0.068 squared, or 197, on the new side,
+and 16 x 0.192 / 0.067 squared, or 684, on the held side. The held side
+binds, so n is the square root of 684 x 32,768, about 4,735, and
+`SAMPLE` is 4,736.
 
 A grouping whose partitions are handed more than `WIDE` entries but
 never hold that many groups, as a grouping by a small integer counting
@@ -27632,12 +27633,9 @@ done, and its merge would run on with one or two threads busy.
   within a share and the size of that unit. Smaller parts bound the
   merge closer to a share, and split more partitions into more
   sub-parts, each reading every morsel's run of its partition again.
-  The count was found by running counts of distinct values by a skewed
-  key, with and without other set functions, and a grouping of few
-  groups, at 1, 2, 4 and 8 parts. They take least in all at 4. The
-  grouping of few groups loses a little at 4 by the sub-parts of its one
-  partition past a share, so splitting only partitions past a share
-  would not spare it.
+  Four parts a share weighs the two. A grouping of few groups pays a
+  little at 4 for the sub-parts of its one partition past a share, so
+  splitting only partitions past a share would not spare it.
 
 This is the rule of Graham, "Bounds on Multiprocessing Timing Anomalies"
 (SIAM Journal on Applied Mathematics 17(2), 1969), which orders
