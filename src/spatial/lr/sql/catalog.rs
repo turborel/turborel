@@ -78,27 +78,37 @@ impl Read {
     ///
     /// # Errors
     ///
-    /// SQLCODE -916 of a value not of its column's type.
+    /// SQLCODE -916 of a value not of its column's type, and of an array or
+    /// a row not of the query's shape.
     pub fn of(array: Option<&Value>) -> Result<Read> {
         let mut read = Read::default();
-        let Some(Value::Array(rows)) = array else { return Ok(read) };
+        let Some(given) = array.filter(|a| !a.is_null()) else { return Ok(read) };
+        let Value::Array(rows) = given else { return Err(unexpected("an ARRAY of rows")) };
         for row in rows.iter() {
-            let Value::Row(fields) = row else { continue };
+            let Value::Row(fields) = row else { return Err(unexpected("a ROW of an LRM and a linear element")) };
             for field in fields.iter().filter(|f| !f.is_null()) {
-                read.take(of_value(field)?);
+                read.take(of_value(field)?)?;
             }
         }
         Ok(read)
     }
 
     /// Takes `v`, an LRM or a linear element.
-    fn take(&mut self, v: LrValue) {
+    fn take(&mut self, v: LrValue) -> Result<()> {
         if let LrValue::Lrm(l) = v {
             self.lrms.push(l);
         } else if let LrValue::LinearElement(e) = v {
             self.elements.push(e);
+        } else {
+            return Err(unexpected("an ST_LRM or an ST_LinearElement"));
         }
+        Ok(())
     }
+}
+
+/// SQLCODE -916, as the catalog's query gave a value not `what` it gives.
+fn unexpected(what: &str) -> SqlError {
+    SqlError::new(Code::Corrupt, format!("[DESIGN] the catalog of linear referencing gave a value that is not {what}"))
 }
 
 /// A procedure of the §21 catalog.
@@ -229,5 +239,23 @@ impl Procedure for LrProcedure {
             }
         };
         cx.define_spatial(change)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Verifies: [DESIGN] what the catalog's query gives is read only of
+    /// its shape. A value of another shape is reported as corrupt (SQLCODE
+    /// -916). Regression test: a value that was no ARRAY, and an element
+    /// that was no ROW, were passed over.
+    #[test]
+    fn a_read_of_another_shape_is_corrupt() {
+        assert!(Read::of(None).unwrap().lrms.is_empty());
+        assert!(Read::of(Some(&Value::Null)).unwrap().elements.is_empty());
+        let not_a_row = Value::Array(vec![super::super::args::int(1)].into());
+        assert_eq!(Read::of(Some(&not_a_row)).unwrap_err().code, Code::Corrupt);
+        assert_eq!(Read::of(Some(&super::super::args::int(1))).unwrap_err().code, Code::Corrupt);
     }
 }
