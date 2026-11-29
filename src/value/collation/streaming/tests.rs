@@ -1,6 +1,6 @@
-// Unit tests: each level's weights and the places a collation may be cut
-// at, against sort keys, and equality of large objects a piece at a time
-// (RULES.md D60, D79).
+// The unit tests hold each level's weights and the places a collation may
+// be cut at to sort keys, and test equality of large objects a piece at a
+// time (RULES.md D60, D79).
 
 use std::sync::Arc;
 

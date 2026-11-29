@@ -1,5 +1,5 @@
-// Unit tests: the collations UNICODE_<LOCALE> order each language as its
-// dictionaries do (RULES.md D60).
+// The unit tests check that the collations UNICODE_<LOCALE> order each
+// language as its dictionaries do (RULES.md D60).
 
 use std::sync::Arc;
 
@@ -181,7 +181,7 @@ fn ideographs_sort_by_reading_or_strokes() {
 /// Verifies: [EXTENSION] RULES.md D60: Japanese compares three levels, so
 /// hiragana and katakana, and punctuation, make no difference; a long
 /// vowel mark after a kana weighs as that kana's vowel [UTS #35 Part 5
-/// §3.9]; and a variable character no longer weighs. MC/DC of weighing,
+/// §3.9]; and a variable character does not weigh. MC/DC of weighing,
 /// a first-level weight and either the fourth level compared or not
 /// variable: Swedish `a` against an acute (first level), Swedish `-`
 /// against Japanese (fourth level), Japanese `-` against `a` (variable).
@@ -200,7 +200,7 @@ fn japanese_compares_three_levels_and_prefixes() {
 
 /// Verifies: [EXTENSION] RULES.md D60: Serbian suppresses UNICODE's
 /// contraction of и and a breve, so й weighs as и with an accent; emoji
-/// go before the currency symbols, no longer variable, a skin tone at the
+/// go before the currency symbols, not variable, a skin tone at the
 /// second level; and the POSIX locale orders ASCII by code.
 #[test]
 fn contractions_are_suppressed_and_groups_reset() {

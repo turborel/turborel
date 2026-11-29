@@ -1,28 +1,28 @@
 //! \[EXTENSION\] A tailoring made from its rules \[UTS #35 Part 5 §3\]: each
 //! string a rule names mapped to the elements it then has.
 //!
-//! A relation puts its string right after the one before it, at its level:
-//! greater there, and less than all that came after the one before. So the
+//! A relation puts its string right after the one before it, at its level.
+//! It is greater there, and less than all that came after the one before. So the
 //! tailored weights must fit between UNICODE's. Each weight is widened to
 //! 64 bits, UNICODE's in the upper 32, and a string put after one of
 //! weight `w` takes `w` and a count in the lower 32. Those put after it
 //! earlier move up, as `&a<b` then `&a<c` orders `a`, `c`, `b`.
 //!
-//! While the rules are read, an element names each level by what set it:
-//! UNICODE's weight, the common weight of a level below the one changed,
-//! or the node a relation made. Each node sits in a run, the nodes after
-//! (or, for `[before n]`, before) one level's weight that share the levels
-//! above it, linked to the nodes beside it; its weight is its place in
-//! that run. Weights are given once every rule is read. A primary of
+//! While the rules are read, an element names each level by what set it.
+//! That is UNICODE's weight, the common weight of a level below the one
+//! changed, or the node a relation made. Each node sits in a run, the
+//! nodes after (or, for `[before n]`, before) one level's weight that
+//! share the levels above it. A node is linked to the nodes beside it, and
+//! its weight is its place in that run. Weights are given once every rule is read. A primary of
 //! UNICODE's is moved as `[reorder]` says as soon as it is read, so the
 //! runs sit among the moved primaries.
 //!
 //! A reset to `[last regular]` names the reserved primary that begins the
 //! group of the unified ideographs, so what follows it is in that group
 //! \[UTS #35 Part 5 §3.11\]. One to U+FDD1 and a character names the first
-//! primary of that character's group \[UTS #35 Part 5 §2.6.2\]. Under `[strength 3]` the
-//! fourth level is not compared, so a relation `<<<<` makes its string
-//! equal to the one before.
+//! primary of that character's group \[UTS #35 Part 5 §2.6.2\]. Under
+//! `[strength 3]` the fourth level is not compared, so a relation `<<<<`
+//! makes its string equal to the one before.
 
 use std::collections::HashMap;
 
@@ -41,7 +41,7 @@ const COMMON: [u16; LEVELS] = [0, COMMON_SECOND, COMMON_THIRD];
 const BEFORE: u64 = 0x8000_0000;
 /// How many bits a weight is widened by.
 pub(super) const WIDE_SHIFT: u32 = 32;
-/// Where a run after a weight of zero starts: the least weight whose
+/// Where a run after a weight of zero starts. It is the least weight whose
 /// upper bits are not zero, as a key's levels are separated by zero bytes
 /// and no UNICODE weight is so low.
 const ABOVE_ZERO: u64 = 1 << WIDE_SHIFT;
@@ -69,6 +69,7 @@ struct Symbol {
 }
 
 impl Symbol {
+    /// UNICODE's element `e`, as it is.
     fn base(e: Element) -> Symbol {
         Symbol { ids: e.weights.map(Id::Base), variable: e.variable }
     }
@@ -85,7 +86,7 @@ impl Symbol {
     }
 }
 
-/// Where a run of nodes sits: the levels above its own, the weight it
+/// Where a run of nodes sits, by the levels above its own, the weight it
 /// follows or precedes, and which.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 struct Run {
@@ -101,7 +102,7 @@ struct Ends {
     tail: Option<usize>,
 }
 
-/// A node: its run, and the nodes before and after it there.
+/// A node, its run and the nodes before and after it there.
 struct Node {
     run: usize,
     prev: Option<usize>,
@@ -230,7 +231,7 @@ impl Builder<'_> {
         out
     }
 
-    /// A node put after `position` at `level`, or before it: its element.
+    /// The element of a node put after `position` at `level`, or before it.
     fn insert(&mut self, position: Symbol, level: usize, before: bool) -> Result<Symbol> {
         let at = level.checked_sub(1).ok_or_else(|| damaged("a relation of no level"))?;
         let anchor = *position.ids.get(at).ok_or_else(|| damaged("a relation past the third level"))?;

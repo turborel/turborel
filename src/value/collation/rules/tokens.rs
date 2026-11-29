@@ -5,7 +5,7 @@
 use super::{QUATERNARY, damaged};
 use crate::error::Result;
 
-/// The digits of a `\u` and a `\U` escape.
+/// The digits of a `\u` and a `\U` escape, and their radix.
 const SHORT_ESCAPE: usize = 4;
 const LONG_ESCAPE: usize = 8;
 const HEX: u32 = 16;
@@ -36,7 +36,7 @@ fn syntax(c: char) -> bool {
     matches!(c, '&' | '[' | ']' | '<' | '=' | '/' | '|' | '#') || blank(c)
 }
 
-/// Whether `c` is white space between tokens: Unicode's
+/// Whether `c` is white space between tokens. That is Unicode's
 /// `Pattern_White_Space`, the direction marks among it \[UAX #31 §4\].
 fn blank(c: char) -> bool {
     matches!(c, '\t'..='\r' | ' ' | '\u{85}' | '\u{200E}' | '\u{200F}' | '\u{2028}' | '\u{2029}')
@@ -109,7 +109,7 @@ fn closing(chars: &[char], mut at: usize) -> Result<usize> {
     Err(damaged("an option is not closed"))
 }
 
-/// The pieces of a set, `[…]`: its characters and plain `-`, white space
+/// The pieces of a set `[…]`, its characters and plain `-`, white space
 /// left out.
 pub(super) fn set(text: &str) -> Result<Vec<Piece>> {
     let inside = text.trim().strip_prefix('[').and_then(|t| t.strip_suffix(']')).ok_or_else(|| damaged("a set not in brackets"))?;
