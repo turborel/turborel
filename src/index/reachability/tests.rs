@@ -1,3 +1,8 @@
+//! Unit tests of the reachability index (RULES.md R-TEST-1, R-TEST-2).
+//! They check labels against a search of every edge, kept exact as edges
+//! are added, dropped as one is taken back and made again by maintenance,
+//! searches, locators and refusals.
+
 use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 
@@ -70,9 +75,9 @@ fn index(method: &ReachabilityMethod) -> Arc<dyn Index> {
     Arc::from(method.create(&[int(), int()]).unwrap())
 }
 
-/// Verifies: [DESIGN] RULES.md D150: labels made of every edge at once
-/// answer each pair as a search of the edges does, on seeded random
-/// graphs, cycles and self-loops among them (normal range).
+/// Verifies: [DESIGN] RULES.md D150. Labels made of every edge at once
+/// answer each pair as a search of the edges does, on seeded random graphs,
+/// cycles and self-loops among them (normal range).
 #[test]
 fn labels_made_at_once_are_exact() {
     for seed in 1..=6 {
@@ -82,9 +87,9 @@ fn labels_made_at_once_are_exact() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D150: labels kept as edges are added one
-/// by one stay exact after each, whether the edge joins new pairs or
-/// not, each search pruned at what was reached before (normal range).
+/// Verifies: [DESIGN] RULES.md D150. Labels kept as edges are added one by
+/// one stay exact after each, whether the edge joins new pairs or not, each
+/// search pruned at what was reached before (normal range).
 #[test]
 fn labels_kept_as_edges_are_added_stay_exact() {
     for seed in 7..=40 {
@@ -99,9 +104,9 @@ fn labels_kept_as_edges_are_added_stay_exact() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D150: a chain added edge by edge from
-/// both ends, the case where a new edge's backward and forward searches
-/// both reach far, reaches end to end, and not back (normal range).
+/// Verifies: [DESIGN] RULES.md D150. A chain added edge by edge from both
+/// ends, the case where a new edge's backward and forward searches both
+/// reach far, reaches end to end, and not back (normal range).
 #[test]
 fn a_chain_joined_in_the_middle_reaches_end_to_end() {
     let mut made = Landmarks::made(&[]);
@@ -112,7 +117,7 @@ fn a_chain_joined_in_the_middle_reaches_end_to_end() {
     exact(&made, &edges, 7);
 }
 
-/// Verifies: [DESIGN] RULES.md D150: of several starts and ends at once,
+/// Verifies: [DESIGN] RULES.md D150. Of several starts and ends at once,
 /// each start reaches an end if one of them is reached, or it is one; a
 /// start no edge touches reaches only itself, and one of no key reaches
 /// (normal range, boundaries).
@@ -127,10 +132,10 @@ fn reaching_answers_each_start_of_several_ends() {
     assert_eq!(made.reaching(&starts, &[], false), [false, false, false, false, true]);
 }
 
-/// Verifies: [DESIGN] RULES.md D150, D34: the index answers through
-/// `Reachability`; a version of an edge taken back while another holds
-/// it changes nothing, the last one drops the labels, so it answers
-/// nothing until maintenance makes them again, exact (normal range).
+/// Verifies: [DESIGN] RULES.md D150, D34. The index answers through
+/// `Reachability`; a version of an edge taken back while another holds it
+/// changes nothing, the last one drops the labels, so it answers nothing
+/// until maintenance makes them again, exact (normal range).
 #[test]
 fn a_removal_drops_the_labels_until_maintenance() {
     let method = ReachabilityMethod::in_memory();
@@ -153,9 +158,9 @@ fn a_removal_drops_the_labels_until_maintenance() {
     assert_eq!(reach.reaching(&[vertex(1), vertex(3)], &[vertex(4)], false).unwrap(), Some(vec![false, true]));
 }
 
-/// Verifies: [DESIGN] RULES.md D150, D25: the index reopened of its
-/// locator holds its entries, given by a search of them all, and makes
-/// its labels of them (normal range).
+/// Verifies: [DESIGN] RULES.md D150, D25. The index reopened of its locator
+/// holds its entries, given by a search of them all, and makes its labels
+/// of them (normal range).
 #[test]
 fn an_index_reopened_of_its_locator_holds_its_edges() {
     let method = ReachabilityMethod::in_memory();
@@ -172,9 +177,9 @@ fn an_index_reopened_of_its_locator_holds_its_edges() {
     assert!(method.open(&[int(), int()], &[9]).is_err(), "a locator of another format");
 }
 
-/// Verifies: [DESIGN] RULES.md D150, D38: labels the memory budget
-/// refuses are not made, so the index answers nothing; a key whose ends
-/// differ in type is refused (robustness).
+/// Verifies: [DESIGN] RULES.md D150, D38. Labels the memory budget refuses
+/// are not made, so the index answers nothing; a key whose ends differ in
+/// type is refused (robustness).
 #[test]
 fn refused_labels_and_layouts_answer_nothing() {
     let method = ReachabilityMethod::in_memory().with_budget(MemoryBudget::new(1024));

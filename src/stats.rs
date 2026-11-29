@@ -1,32 +1,32 @@
-//! \[DESIGN\] Statistics for the optimizer (RULES.md D31): what a table's
-//! rows are like, so the planner can estimate how many rows a condition
-//! keeps and what reading them costs.
+//! \[DESIGN\] Statistics for the optimizer (RULES.md D31, D35). They tell
+//! what a table's rows are like, so the planner can estimate how many rows
+//! a condition keeps and what reading them costs.
 //!
-//! What an engine knows about its rows depends on how it stores them, so
-//! the planner asks through a trait, `Statistics`, every answer optional:
-//! an engine answers what it knows and the planner falls back to defaults
-//! for the rest. A row store samples whole rows in a pass, as the built-in
-//! one does, its column store's frozen rows among them, every row of a
-//! small table and a sample of a large one's (`StatsBuilder::counting`):
-//! distinct values then scaled from the sample's, as Haas and Stokes
-//! estimate them, and its least and greatest values not taken as bounds
-//! (`ColumnStats::unbounded`); a columnar
-//! engine may know distinct values exactly from its dictionaries, least and
-//! greatest values from each segment, and the width of each column apart,
-//! and answers from those.
+//! What an engine knows of its rows depends on how it stores them. So the
+//! planner asks through a trait, `Statistics`, and every answer is
+//! optional. An engine answers what it knows, and the planner falls back
+//! to defaults for the rest.
 //!
-//! The parts statistics are built of (`parts`) each take one column's
-//! values, so an engine feeds them a row at a time or a column at a time.
-//! `TableStats` is one way to answer from them: per column, the distinct
-//! values, the fraction that is NULL, the least and greatest values, and a
-//! histogram of the values but its most common, which it keeps apart
-//! with their shares (`common`), how often its values repeat
-//! (`frequencies`), which a property graph's statistics are made of
-//! (`graph`), and of a geometry column, its envelopes' (`envelopes`); and
-//! of the table, a sample of whole rows (`sample`). `ColumnBuilder`
-//! gathers a column's; `StatsBuilder` gathers a table's from its rows.
-//! What changed since a pass is told by `since`, and what the table's
-//! indexes count of their keys by `keyed`.
+//! The built-in row store samples whole rows in a pass, its column store's
+//! frozen rows among them. It reads every row of a small table and a
+//! sample of a large one's (`StatsBuilder::counting`). It then scales the
+//! distinct values from the sample's by Haas and Stokes's estimator, and
+//! does not take the sample's least and greatest values as bounds
+//! (`ColumnStats::unbounded`). A columnar engine may know distinct values
+//! exactly from its dictionaries, least and greatest values from each
+//! segment, and the width of each column apart.
+//!
+//! Each part statistics are built of (`parts`) takes one column's values,
+//! so an engine feeds them a row or a column at a time. `TableStats` is one
+//! way to answer from them. Of each column it keeps the distinct values,
+//! the fraction NULL, the least and greatest values, the most common values
+//! with their shares (`common`), and a histogram of the rest. It also keeps
+//! how often the values repeat (`frequencies`), and a geometry column's
+//! envelopes (`envelopes`). Of the table it keeps a sample of whole rows
+//! (`sample`). A property graph's statistics are made of its tables'
+//! (`graph`). `ColumnBuilder` gathers a column's statistics and
+//! `StatsBuilder` a table's. `since` tells what changed since a pass, and
+//! `keyed` what the table's indexes count of their keys.
 
 pub mod common;
 pub mod envelopes;
@@ -58,15 +58,15 @@ use crate::storage::Row;
 use crate::value::{CompOp, Value, compare};
 
 /// \[DESIGN\] What the planner may ask about a table's rows. Every answer
-/// is optional: `None` is "not known", and the planner then assumes a
+/// is optional. `None` means not known, and the planner then assumes a
 /// default. Fractions are of all the table's rows.
 pub trait Statistics: Send + Sync + Debug {
     /// The rows of the table when the statistics were gathered.
     fn rows(&self) -> Option<f64> {
         None
     }
-    /// The average bytes of a row read for a query needing `columns`: a
-    /// row store reads whole rows, a columnar engine only those columns.
+    /// The average bytes of a row read for a query needing `columns`. A
+    /// row store reads whole rows, and a columnar engine only those columns.
     fn width(&self, _columns: &[usize]) -> Option<f64> {
         None
     }
@@ -109,10 +109,10 @@ pub trait Statistics: Send + Sync + Debug {
     fn sample(&self) -> Option<&RowSample> {
         None
     }
-    /// The distinct combinations of the values of `columns`, together,
-    /// rows with a null in any left out: of one column, its distinct
-    /// values; of several, as an index whose key they are counts its
-    /// keys, or the rows if they hold a unique key (RULES.md D383).
+    /// The distinct combinations of the values of `columns` together, rows
+    /// with a null in any left out (RULES.md D383). Of one column, they are
+    /// its distinct values. Of several, they are the keys an index whose key
+    /// they are counts, or the rows if they hold a unique key.
     fn group_distinct(&self, _columns: &[usize]) -> Option<f64> {
         None
     }
@@ -196,8 +196,8 @@ impl Statistics for TableStats {
     fn sample(&self) -> Option<&RowSample> {
         self.sample.as_deref()
     }
-    /// Of one column, its distinct values; of several, not known: no
-    /// index tells them here (`stats/keyed.rs`).
+    /// Of one column, its distinct values. Of several, they are not known,
+    /// because no index tells them here (`stats/keyed.rs`).
     fn group_distinct(&self, columns: &[usize]) -> Option<f64> {
         match columns {
             [one] => self.distinct(*one),
@@ -220,8 +220,8 @@ pub struct ColumnBuilder {
     /// was seen, by the hash of its normalized form, for the distinct
     /// values to be scaled.
     seen: Option<HashMap<u64, Runs>>,
-    /// The run of rows the values added now are of, if told: if not,
-    /// each value is of a run of its own.
+    /// The run of rows the values added now are of, if told. If not, each
+    /// value is a run of its own.
     run: Option<u64>,
     /// Of a column of geometries, their envelopes, begun at the first.
     envelopes: Option<EnvelopeBuilder>,
@@ -263,10 +263,10 @@ impl ColumnBuilder {
     }
 
     /// Adds the geometry `value` to its envelopes' statistics, not to the
-    /// sample: a geometry has no order a histogram could place it by, and
-    /// one of many vertices would take a sample's memory (RULES.md D137).
-    /// A value that cannot be read is left out, as a scan reading it would
-    /// raise its error.
+    /// sample (RULES.md D137). A geometry has no order a histogram could
+    /// place it by, and one of many vertices would take a sample's memory.
+    /// A value that cannot be read is left out, because a scan reading it
+    /// raises its error.
     fn add_geometry(&mut self, value: &Value) {
         if let Ok(geometry) = Geometry::from_value(value) {
             let most = self.sampling.values;
@@ -280,9 +280,9 @@ impl ColumnBuilder {
         self.finish_with(distinct)
     }
 
-    /// The statistics of the values added, of `distinct` distinct values:
-    /// the most common of the sample kept apart, the histogram of the
-    /// rest (`stats/common.rs`).
+    /// The statistics of the values added, of `distinct` distinct values.
+    /// The most common of the sample are kept apart (`stats/common.rs`),
+    /// and the histogram holds the rest.
     fn finish_with(self, distinct: f64) -> ColumnStats {
         let present = self.values.saturating_sub(self.nulls);
         let nulls = if self.values == 0 { 0.0_f64 } else { count(self.nulls) / count(self.values) };
@@ -304,18 +304,18 @@ impl ColumnBuilder {
     }
 
     /// The statistics of a table of `rows` rows, the values added a sample
-    /// of them: the share NULL and the histogram the sample's, the distinct
-    /// values scaled from its (`scaled_distinct`), and not bounded by its
-    /// least and greatest.
+    /// of them. The share NULL and the histogram are the sample's. The
+    /// distinct values are scaled from the sample's (`scaled_distinct`), and
+    /// the sample's least and greatest values do not bound the column.
     fn finish_scaled(mut self, rows: f64) -> ColumnStats {
         let seen = self.seen.take().unwrap_or_default();
         let present = count(self.values.saturating_sub(self.nulls));
         // Each run's repeats of a value are collapsed to one, and the
         // sample and the table taken as the values so collapsed
         // (Chaudhuri, Das and Srivastava, "Effective use of block-level
-        // sampling in statistics estimation", SIGMOD 2004): rows near in a
-        // table often share a value, which a sample of runs would
-        // otherwise take for a value repeated across the table.
+        // sampling in statistics estimation", SIGMOD 2004). Rows near in a
+        // table often share a value, and a sample of runs would otherwise
+        // take it for a value repeated across the table.
         let collapsed = count(seen.values().map(|r| u64::from(r.runs)).sum());
         let once = count(seen.values().map(|r| u64::from(r.runs == 1)).sum());
         let nulls = if self.values == 0 { 0.0_f64 } else { count(self.nulls) / count(self.values) };
@@ -332,10 +332,10 @@ impl ColumnBuilder {
 }
 
 /// \[DESIGN\] The distinct values of `of` values, from a sample of `sampled`
-/// of them holding `distinct` distinct ones, `once` of them seen once: Haas
-/// and Stokes's estimator Duj1 ("Estimating the number of classes in a
-/// finite population", JASA 93(444), 1998), n d / (n - f1 + f1 n / N); at
-/// least those of the sample, at most `of`.
+/// of them holding `distinct` distinct ones, `once` of them seen once. It
+/// is Haas and Stokes's estimator Duj1 ("Estimating the number of classes
+/// in a finite population", JASA 93(444), 1998), n d / (n - f1 + f1 n / N).
+/// It is at least the sample's distinct values and at most `of`.
 pub fn scaled_distinct((distinct, once): (f64, f64), sampled: f64, of: f64) -> f64 {
     let below = sampled - once + once * sampled / of.max(1.0_f64);
     let scaled = if below > 0.0_f64 { sampled * distinct / below } else { of };
@@ -350,8 +350,8 @@ struct Runs {
 }
 
 impl Runs {
-    /// Counts the value seen in run `run`, once for each run; of no run
-    /// told, once each time.
+    /// Counts the value seen in run `run`, once for each run. With no run
+    /// told, it counts the value each time.
     fn saw(&mut self, run: Option<u64>) {
         if run.is_none() || self.last != run {
             self.runs = self.runs.saturating_add(1);
@@ -380,7 +380,8 @@ impl StatsBuilder {
     }
 
     /// As `sampling`, for rows that are a sample of a table's, to be
-    /// finished by `finish_sampled`: each value counted as it is seen.
+    /// finished by `finish_sampled`. It counts the runs each value is seen
+    /// in.
     pub fn counting(columns: usize, sampling: Sampling) -> StatsBuilder {
         let column = ColumnBuilder { seen: Some(HashMap::new()), ..ColumnBuilder::sampling(sampling) };
         StatsBuilder { rows: 0, bytes: 0, columns: vec![column; columns], sample: RowReservoir::default() }
@@ -412,8 +413,8 @@ impl StatsBuilder {
     }
 
     /// The statistics of a table of `rows` rows, those added a sample of
-    /// them (`counting`): their width the sample's, each column's as
-    /// `ColumnBuilder::finish_scaled` gives.
+    /// them (`counting`). The width is the sample's, and each column's
+    /// statistics are as `ColumnBuilder::finish_scaled` gives.
     pub fn finish_sampled(self, rows: u64) -> TableStats {
         let width = if self.rows == 0 { 0.0_f64 } else { count(self.bytes) / count(self.rows) };
         let columns = self.columns.into_iter().map(|c| c.finish_scaled(count(rows))).collect();
@@ -421,7 +422,7 @@ impl StatsBuilder {
     }
 }
 
-// Unit tests: the sketch's accuracy, the histogram's fractions, and the
+// Unit tests of the sketch's accuracy, the histogram's fractions, and the
 // selectivities they give (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests;

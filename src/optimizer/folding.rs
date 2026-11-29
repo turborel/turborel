@@ -1,6 +1,7 @@
-//! Constant evaluation and optional scalar preparation preserve lazy
-//! runtime errors and warnings (D15, D53). Prepared state draws on the
-//! same database memory budget as its other retained caches (D38).
+//! \[DESIGN\] Constant folding, and the preparation of calls of constant
+//! operands (`prepared.rs`). Neither changes which errors or warnings a
+//! statement raises (RULES.md D15, D53). Prepared state draws on the
+//! database's memory budget, as its other retained caches do (RULES.md D38).
 
 use std::sync::Arc;
 
@@ -17,8 +18,8 @@ use crate::memory::MemoryBudget;
 /// folded only for functions that declare themselves deterministic.
 pub struct ConstantFolding;
 
-/// The folded form of `e`, or `None` if nothing in it folds: its parts
-/// folded, and it computed if they are all constants.
+/// The folded form of `e`, or `None` if nothing in it folds. Its parts are
+/// folded, and it is computed if they are all constants.
 pub(super) fn fold_expr(e: &Expr, budget: &Arc<MemoryBudget>) -> Option<Expr> {
     let mut changed = false;
     let folded = e.clone().map_children(&mut |child| match fold_expr(&child, budget) {
@@ -44,10 +45,10 @@ pub(super) fn fold_expr(e: &Expr, budget: &Arc<MemoryBudget>) -> Option<Expr> {
     changed.then_some(folded)
 }
 
-/// Whether `e`, not a constant, can be computed now: an operation on
-/// constants alone, calling only a deterministic function, its condition,
-/// if a truth value's, of no subquery; and no NEXT VALUE FOR, which draws
-/// a value each row [ISO/IEC 9075-2:2023 §6.14 GR1].
+/// Whether `e`, not a constant, can be computed now. It must be an operation
+/// on constants alone that calls only a deterministic function. A truth
+/// value's condition must hold no subquery. It must not be NEXT VALUE FOR,
+/// which draws a value each row [ISO/IEC 9075-2:2023 §6.14 GR1].
 fn computable(e: &Expr) -> bool {
     let mut constant =
         !matches!(e, Expr::Column(_) | Expr::Const(_) | Expr::Outer(..) | Expr::Dynamic(_) | Expr::Subquery(..) | Expr::NextValue(_));
@@ -80,7 +81,7 @@ fn fold_cond(c: &Cond, budget: &Arc<MemoryBudget>) -> Option<Cond> {
         | Cond::In(..) => None,
         Cond::Or(a, b) | Cond::And(a, b) => match (fold_cond(a, budget), fold_cond(b, budget)) {
             (None, None) => None,
-            (left, right) => {
+            (left @ (Some(_) | None), right @ (Some(_) | None)) => {
                 let left = Box::new(left.unwrap_or_else(|| (**a).clone()));
                 let right = Box::new(right.unwrap_or_else(|| (**b).clone()));
                 Some(if matches!(c, Cond::Or(..)) { Cond::Or(left, right) } else { Cond::And(left, right) })
@@ -93,8 +94,8 @@ fn fold_cond(c: &Cond, budget: &Arc<MemoryBudget>) -> Option<Cond> {
 }
 
 /// The folded form of the condition `of` makes of `a` and `b`, a
-/// comparison or a `<distinct predicate>`: its truth if both fold to
-/// constants, else of what folds; `None` if nothing does.
+/// comparison or a `<distinct predicate>`. It is its truth if both fold to
+/// constants, else of what folds, and `None` if nothing does.
 fn fold_pair((a, b): (&Expr, &Expr), of: impl Fn(Expr, Expr) -> Cond, budget: &Arc<MemoryBudget>) -> Option<Cond> {
     let (fa, fb) = (fold_expr(a, budget), fold_expr(b, budget));
     let (a2, b2) = (fa.clone().unwrap_or_else(|| a.clone()), fb.clone().unwrap_or_else(|| b.clone()));

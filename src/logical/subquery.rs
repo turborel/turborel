@@ -1,15 +1,15 @@
-//! [X3.135-1986 §5.24] A bound `<subquery>`: a logical plan of its own, run
-//! for each row (or group) its predicate is applied to [X3.135-1986 §5.21
-//! GR3, §5.23 GR4], with the values of the outer references it makes
-//! [X3.135-1986 §5.7 SR4].
+//! [X3.135-1986 §5.24] A bound `<subquery>`. It is a logical plan of its
+//! own, run for each row (or group) its predicate is applied to
+//! [X3.135-1986 §5.21 GR3, §5.23 GR4], with the values of the outer
+//! references it makes [X3.135-1986 §5.7 SR4].
 //!
-//! An outer reference is bound as a slot, `Expr::Outer(i)`, and the
-//! subquery keeps the expression, over the enclosing row, that fills it:
-//! `outer[i]`. Before the plan runs for a row, every slot is replaced by its
-//! value (`bound`), so the plan is an ordinary one, whose comparisons with
-//! the values an index can answer. The outer expressions of a subquery
-//! nested inside are in this plan's rows, so they are replaced too, and its
-//! own plan is not.
+//! An outer reference is bound as a slot, `Expr::Outer(i)`. The subquery
+//! keeps the expression over the enclosing row that fills it, `outer[i]`.
+//! Before the plan runs for a row, every slot is replaced by its value
+//! (`bound`). So the plan is an ordinary one, whose comparisons with the
+//! values an index can answer. The outer expressions of a subquery nested
+//! inside are in this plan's rows, so they are replaced too, and its own
+//! plan is not.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -22,23 +22,23 @@ static NEXT_ID: AtomicU64 = AtomicU64::new(0);
 /// \[DESIGN\] A bound subquery.
 #[derive(Debug, Clone)]
 pub struct Subquery {
-    /// Its plan: one column, its `<result specification>`; a row
-    /// subquery's, of the degree of the row it is compared with or read
-    /// from; or any under EXISTS or UNIQUE.
+    /// Its plan. It has one column, its `<result specification>`, or of a
+    /// row subquery the degree of the row it is compared with or read from,
+    /// or any under EXISTS or UNIQUE.
     pub plan: LogicalPlan,
     /// The expressions, over the rows it is applied to, whose values its
     /// outer reference slots take.
     pub outer: Vec<Expr>,
-    /// \[DESIGN\] Its identity, which no other plan's subquery has: what a
-    /// runner keeps its rows by, with its outer values (`exec/subquery.rs`).
-    /// A copy whose outer expressions alone differ keeps it, its plan the
-    /// same; an address would not do, as one a subquery made for a row
-    /// freed is another's after.
+    /// \[DESIGN\] Its identity, which no other plan's subquery has. A runner
+    /// keeps its rows by it, with its outer values (`exec/subquery.rs`). A
+    /// copy whose outer expressions alone differ keeps it, its plan the
+    /// same. An address would not do, because the address of a subquery
+    /// made for a row and then freed is another's after.
     id: u64,
 }
 
-/// `e` with every outer reference slot replaced by its value in `values`;
-/// a slot with none is left, and fails when evaluated.
+/// `e` with every outer reference slot replaced by its value in `values`.
+/// A slot with none is left, and fails when evaluated.
 pub fn bound_expr(e: Expr, values: &[Value]) -> Expr {
     if let Expr::Outer(i, name) = e {
         return values.get(i).cloned().map_or(Expr::Outer(i, name), Expr::Const);
@@ -52,10 +52,11 @@ fn bound_plan(plan: LogicalPlan, values: &[Value]) -> LogicalPlan {
 }
 
 /// `plan` with each expression over its rows, at any node, replaced by `f`
-/// of it: in its conditions, among them the outer expressions of the
-/// subqueries nested in it, which are over its rows; in its select lists;
-/// in its set functions' arguments and filters; and in the rows of its VALUES. Not
-/// those of a subquery's plan, which are over the subquery's rows.
+/// of it. These are in its conditions, among them the outer expressions of
+/// the subqueries nested in it, which are over its rows. They are also in
+/// its select lists, its set functions' arguments and filters, and the
+/// rows of its VALUES. Those of a subquery's plan are not, because they are
+/// over the subquery's rows.
 pub fn map_plan_exprs(plan: LogicalPlan, f: &mut dyn FnMut(Expr) -> Expr) -> LogicalPlan {
     let node = match plan {
         LogicalPlan::Filter { cond, input } => LogicalPlan::Filter { cond: cond.map_exprs(f), input },
@@ -101,8 +102,8 @@ pub fn map_plan_exprs(plan: LogicalPlan, f: &mut dyn FnMut(Expr) -> Expr) -> Log
     node.map_inputs(|p| map_plan_exprs(p, f))
 }
 
-/// Whether running `plan` can raise a run-time error: through a condition
-/// or expression that can, or a set function, which can overflow.
+/// Whether running `plan` can raise a run-time error. It can through a
+/// condition or expression that can, or a set function, which can overflow.
 fn plan_can_raise(plan: &LogicalPlan) -> bool {
     let own = match plan {
         LogicalPlan::Filter { cond, .. } | LogicalPlan::OuterJoin { cond, .. } | LogicalPlan::SemiJoin { cond, .. } => cond.can_raise(),
@@ -113,8 +114,8 @@ fn plan_can_raise(plan: &LogicalPlan) -> bool {
         LogicalPlan::Unnest(u) => u.collections.iter().any(Expr::can_raise) || u.outer.as_ref().is_some_and(Cond::can_raise),
         LogicalPlan::Window(w) => w.can_raise(),
         LogicalPlan::Recognize(r) => r.can_raise(),
-        // Past EXECUTOR.MAX_ITERATIONS, its iteration is refused; a count
-        // not a row count raises [ISO/IEC 9075-2:2023 §7.17 GR6b, GR7c]; a
+        // Past EXECUTOR.MAX_ITERATIONS its iteration is refused. A count not
+        // a row count raises [ISO/IEC 9075-2:2023 §7.17 GR6b, GR7c]. A
         // component procedure may raise any exception.
         LogicalPlan::Recursive { .. } | LogicalPlan::Limit { .. } | LogicalPlan::Polymorphic(_) => true,
         LogicalPlan::Scan { .. }
@@ -153,7 +154,7 @@ impl Subquery {
         self.outer.iter().any(Expr::can_raise) || plan_can_raise(&self.plan)
     }
 
-    /// Its plan, for a row whose outer expressions have `values`: every
+    /// Its plan, for a row whose outer expressions have `values`, every
     /// slot replaced by its value.
     pub fn bound(&self, values: &[Value]) -> LogicalPlan {
         bound_plan(self.plan.clone(), values)
@@ -161,8 +162,8 @@ impl Subquery {
 }
 
 /// \[DESIGN\] A subquery run once for every row it is applied to (RULES.md
-/// D35): its plan without the equalities of its columns with outer
-/// references, which yields its rows followed by those columns' values, so
+/// D35). It is its plan without the equalities of its columns with outer
+/// references. That yields its rows followed by those columns' values, so
 /// the rows for any outer values are those whose columns equal them.
 #[derive(Debug, Clone)]
 pub struct Decorrelated {
@@ -176,7 +177,7 @@ pub struct Decorrelated {
 
 /// Whether `e` has an outer reference slot, also among the outer
 /// expressions of the subqueries nested in it.
-fn expr_has_outer(e: &Expr) -> bool {
+pub fn expr_has_outer(e: &Expr) -> bool {
     let mut found = matches!(e, Expr::Outer(..));
     e.for_each_child(&mut |child| found = found || expr_has_outer(child));
     found
@@ -199,7 +200,7 @@ pub fn plan_has_outer(plan: &LogicalPlan) -> bool {
         LogicalPlan::Aggregate { aggs, .. } => aggs.iter().any(|a| a.exprs().into_iter().any(expr_has_outer)),
         LogicalPlan::Values { rows, .. } => rows.iter().flatten().any(expr_has_outer),
         LogicalPlan::Unnest(u) => u.collections.iter().any(expr_has_outer) || u.outer.as_ref().is_some_and(cond_has_outer),
-        // [ISO/IEC 9075-2:2023 §7.8 SR2, §7.9 SR13] a row pattern's measures
+        // [ISO/IEC 9075-2:2023 §7.8 SR2, §7.9 SR13] A row pattern's measures
         // and definitions hold no outer reference, nor do subqueries of
         // them, which see no columns but the pattern's. So a window's calls
         // are read without their frames' row patterns, and MATCH_RECOGNIZE
@@ -221,7 +222,7 @@ pub fn plan_has_outer(plan: &LogicalPlan) -> bool {
     own || plan.inputs().any(plan_has_outer)
 }
 
-/// "column = slot" or "slot = column": the column and the slot.
+/// The column and the slot of "column = slot" or "slot = column".
 fn keyed(c: &Cond) -> Option<(usize, usize)> {
     let Cond::Compare(a, CompOp::Eq, b) = c else { return None };
     if let (Expr::Column(col), Expr::Outer(slot, _)) = (a, b) {
@@ -234,11 +235,11 @@ fn keyed(c: &Cond) -> Option<(usize, usize)> {
 }
 
 impl Subquery {
-    /// It decorrelated, if it can be: its plan a projection, under DISTINCT
-    /// or not, of a filter whose conjuncts that use outer references are
-    /// all equalities of a column with one, and whose select list cannot
-    /// raise an error, as it is then evaluated on the rows those
-    /// equalities would have removed (RULES.md D15). The rest of the
+    /// It decorrelated, if it can be. Its plan must be a projection, under
+    /// DISTINCT or not, of a filter whose conjuncts that use outer
+    /// references are all equalities of a column with one. Its select list
+    /// must not raise an error, because it is then evaluated on the rows
+    /// those equalities would have removed (RULES.md D15). The rest of the
     /// condition is evaluated on every row either way.
     pub fn decorrelated(&self) -> Option<Decorrelated> {
         let (distinct, projected) = if let LogicalPlan::Distinct { input } = &self.plan { (true, &**input) } else { (false, &self.plan) };
@@ -273,7 +274,7 @@ impl Subquery {
     }
 }
 
-// Unit tests: which subqueries are decorrelated, and into what (RULES.md
+// Unit tests of which subqueries are decorrelated, and into what (RULES.md
 // R-TEST-1).
 #[cfg(test)]
 mod tests {

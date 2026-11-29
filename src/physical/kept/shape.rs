@@ -1,15 +1,18 @@
-//! \[DESIGN\] Whether two physical plans have one shape (RULES.md D45): the
-//! same operators over the same tables, read the same way, by the same
-//! indexes and probes, whatever values they hold. A prepared statement
-//! planned with an execution's values, and planned again with its slots,
-//! keeps the second plan once a run of executions gives both one shape
-//! (`db/prepared/plans.rs`): the slots then stand where the values chose.
+//! \[DESIGN\] Whether two physical plans have one shape (RULES.md D45).
+//! Plans of one shape have the same operators over the same tables, read
+//! the same way, by the same indexes and probes, whatever values they
+//! hold. A prepared statement planned with an execution's values, and
+//! planned again with its slots, keeps the second plan once a run of
+//! executions gives both one shape (`db/prepared/plans.rs`). The slots
+//! then stand where the values chose.
 //!
-//! Only the operators a kept plan may hold compare (`filled_plan`): a
-//! table's scan, an index's, a filter, a projection, a grouping, DISTINCT,
-//! a sort, a limit, an append, a product, a hash join, and an inner index
-//! join by the outer row's columns (RULES.md D418). An outer join, a set
-//! operation or a system table has no shape a kept plan may take.
+//! Only the operators a kept plan may hold compare (`filled_plan`). They
+//! are a table's scan, an index's, a nearest read, a filter, a projection,
+//! a grouping, DISTINCT, a sort, a limit, an append, a merge, a part run in
+//! parallel, a product, a hash join, an inner index join by the outer
+//! row's columns (RULES.md D418), rows of values, an UNNEST and a
+//! transition table (D793). An outer join, a set operation or a system
+//! table has no shape a kept plan may take.
 
 use crate::functions::ScalarRef;
 use crate::index::Probe;
@@ -117,10 +120,10 @@ fn same_product(one: &Plan, other: &Plan) -> bool {
 }
 
 /// Whether `one` and `other` are hash joins of inputs of one shape each
-/// (RULES.md D418), by the same keys, or `other` by more: a plan made with
+/// (RULES.md D418), by the same keys, or `other` by more. A plan made with
 /// values may join two columns equal to one value, which one made with two
 /// slots cannot know are equal (`optimizer/transitivity/joined.rs`,
-/// RULES.md D613), and that key drops no pair the rest of the plan keeps.
+/// RULES.md D613). That key drops no pair the rest of the plan keeps.
 fn same_hash_join(one: &Plan, other: &Plan) -> bool {
     let (Plan::HashJoin { left, right, keys, .. }, Plan::HashJoin { left: left2, right: right2, keys: keys2, .. }) = (one, other) else {
         return false;
@@ -154,13 +157,16 @@ fn same_index_join(one: &Plan, other: &Plan) -> bool {
 }
 
 /// Whether `one` and `other` probe by the same outer columns, and of a
-/// range by the same bounds; none but these is kept.
+/// range by the same bounds. No other join probe is kept.
 fn same_join_probe(one: &JoinProbe, other: &JoinProbe) -> bool {
     let written = |b: &OuterBound| (b.op, b.outer, b.shift.as_ref().map(|e| format!("{e:?}")));
     match (one, other) {
         (JoinProbe::Prefix(a), JoinProbe::Prefix(b)) => a == b,
         (JoinProbe::Range(a), JoinProbe::Range(b)) => a.equal == b.equal && a.bounds.iter().map(written).eq(b.bounds.iter().map(written)),
-        _ => false,
+        (
+            JoinProbe::Prefix(_) | JoinProbe::Range(_) | JoinProbe::Columns(..) | JoinProbe::Predicate { .. },
+            JoinProbe::Prefix(_) | JoinProbe::Range(_) | JoinProbe::Columns(..) | JoinProbe::Predicate { .. },
+        ) => false,
     }
 }
 
@@ -256,9 +262,10 @@ fn same_probe(one: &Probe, other: &Probe) -> bool {
     }
 }
 
-/// Preparation changes object identity but preserves complete declared
-/// spatial semantics. Ordinary predicates still require one object;
-/// neither a shared SQL name nor two absent declarations establish this.
+/// Whether `a` and `b` are one function as a probe's shape compares them.
+/// Preparation makes a new object of a function. So two deterministic
+/// functions that declare one spatial operation are one. Any other
+/// function must be the same object, and a shared SQL name is not enough.
 fn same_function(a: &ScalarRef, b: &ScalarRef) -> bool {
     if Arc::ptr_eq(&a.0, &b.0) {
         return true;
@@ -273,7 +280,7 @@ fn same_parallel(p: &crate::physical::Parallel, other: &Plan) -> bool {
     p.degree == p2.degree && same_shape(&p.input, &p2.input)
 }
 
-// Unit tests: plans of one shape and of two (RULES.md R-TEST-1, R-TEST-8).
+// Unit tests of plans of one shape and of two (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -308,10 +315,11 @@ mod tests {
         }
     }
 
-    /// Verifies: [DESIGN] D45, D85: distinct function objects share a
-    /// probe shape only through complete spatial semantics. MC/DC: each
-    /// determinism declaration and each spatial declaration independently
-    /// prevents this; ordinary predicates still require object identity.
+    /// Verifies: [DESIGN] D45, D85. Distinct function objects share a probe
+    /// shape only if both are deterministic and declare one spatial
+    /// operation. MC/DC is shown by each determinism declaration and each
+    /// spatial declaration preventing it alone. Ordinary predicates still
+    /// require one object.
     #[test]
     fn spatial_function_shapes_require_complete_deterministic_semantics() {
         use crate::geometry::GeometryFunction::{Distance, Intersects, X};
@@ -357,10 +365,10 @@ mod tests {
         Probe::Range { equal: Vec::new(), low: Box::new((CompOp::Ge, int(low))), high: Box::new((op, int(high))) }
     }
 
-    /// Verifies: [DESIGN] D34, D45: plan reuse compares the registered
+    /// Verifies: [DESIGN] D34, D45. Plan reuse compares the registered
     /// function and the column's positions in the key and call, ignoring
     /// the other argument's value. MC/DC pairs change only the function,
-    /// key column or call position; each independently changes the shape.
+    /// key column or call position, and each alone changes the shape.
     #[test]
     fn predicate_shapes_keep_the_function_and_positions() {
         let registry = crate::functions::Registry::with_set_functions();
@@ -377,8 +385,8 @@ mod tests {
         assert!(!same_probe(&one, &Probe::All), "probe kind");
     }
 
-    /// Verifies: [DESIGN] RULES.md D45: scans of one index by probes of one
-    /// kind and operators have one shape, whatever their values; another
+    /// Verifies: [DESIGN] RULES.md D45. Scans of one index by probes of one
+    /// kind and operators have one shape, whatever their values. Another
     /// index, direction, kind of probe, operator or count of equal values
     /// each alone makes two.
     #[test]
@@ -395,12 +403,12 @@ mod tests {
         assert!(same_shape(&scan("I", Probe::All, false), &scan("I", Probe::All, false)));
     }
 
-    /// Verifies: [DESIGN] RULES.md D45: operators over plans of one shape
-    /// have one if they are alike: a sort by the same keys, a grouping by
-    /// the same columns; a sort by others has two. RULES.md D418: a product
-    /// of inputs of one shape has one, a hash join by the same keys too; by
-    /// other keys, or a product beside a hash join, they have two; an outer
-    /// join has none.
+    /// Verifies: [DESIGN] RULES.md D45. Operators over plans of one shape
+    /// have one if they are alike, as a sort by the same keys and DISTINCT
+    /// are. A sort by others has two, as does DISTINCT beside a sort.
+    /// RULES.md D418. A product of inputs of one shape has one, and so does
+    /// a hash join by the same keys. Joins by other keys, or a product
+    /// beside a hash join, have two.
     #[test]
     fn operators_over_one_shape_have_it_if_alike() {
         let sorted = |descending: bool| Plan::Sort {
@@ -432,7 +440,8 @@ mod tests {
 
     /// Verifies: [DESIGN] Independent probes share a prepared shape only
     /// when their comparison count, column positions and operators agree.
-    /// MC/DC: changing each alone rejects reuse; changing values permits it.
+    /// MC/DC is shown by changing each alone, which rejects reuse. Changing
+    /// values permits it.
     #[test]
     fn independent_probe_shapes_include_columns_and_operators() {
         use crate::index::ColumnComparison;

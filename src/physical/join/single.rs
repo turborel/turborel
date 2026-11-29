@@ -1,8 +1,8 @@
 //! \[DESIGN\] (RULES.md D1206) The keys an inner hash join hashes, one a
-//! column. Of `l.a = r.x AND l.a = r.y` both equalities were keys, so
-//! each row hashed and compared the column `a` twice and the scan of `l`
-//! was told two runtime filters of it. An equality whose left column or
-//! whose right column is a kept key's already is judged of the matched
+//! column. If both equalities of `l.a = r.x AND l.a = r.y` were keys, each
+//! row would hash and compare the column `a` twice, and the scan of `l`
+//! would be told two runtime filters of it. So an equality whose left
+//! column or whose right column is a kept key's already is judged of the matched
 //! rows instead, in the filter over the join, which for an inner join is
 //! its condition. The rows are the same, since no equality is dropped
 //! here, and a moved one is true of no null, as a key is
@@ -52,8 +52,8 @@ fn repeats(keys: &[JoinKey]) -> bool {
 }
 
 /// `key` as the condition it is over the columns of its join's pairs, the
-/// left operand `width` columns wide: an equality, or of a key on which a
-/// null matches a null, NOT (left IS DISTINCT FROM right)
+/// left operand `width` columns wide. It is an equality, or of a key on
+/// which a null matches a null, NOT (left IS DISTINCT FROM right)
 /// [ISO/IEC 9075-2:2023 §8.15 SR6].
 pub(in crate::physical) fn judged(key: JoinKey, width: usize) -> Cond {
     let (left, right) = (Expr::Column(key.left), Expr::Column(key.right.saturating_add(width)));
@@ -97,9 +97,9 @@ pub(in crate::physical) fn chained(pairs: &[(usize, usize)], a: usize, b: usize)
 }
 
 /// The equalities of two of its columns true of every row `plan` gives,
-/// as its filters state them: those of the filters over it and, through
-/// each product, over its left operand, whose columns are the product's
-/// first. A conjunct of a filter is true of each row the filter gives
+/// as its filters state them. They are those of the filters over it and,
+/// through each product, over its left operand, whose columns are the
+/// product's first. A conjunct of a filter is true of each row the filter gives
 /// [X3.135-1986 §5.21 GR2], whatever plan runs it.
 fn equated_in(plan: &LogicalPlan) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
@@ -124,14 +124,13 @@ fn equated_in(plan: &LogicalPlan) -> Vec<(usize, usize)> {
 /// \[DESIGN\] (RULES.md D1206) The keys `keys` and the rest `rest` of the
 /// condition of an inner hash join of `left`, `width` columns wide, and
 /// `right`, planned without the enumeration, as it hashes and judges
-/// them: one key a column (`single`, by `rank`), and another added to
-/// the rest (`judged`), unless the filters of an operand imply it
-/// (`implied`, `equated_in`). One implied stays a key. It is true of
-/// every pair the others match, so it needs no filter over the join, and
-/// its column is still read above the operand, which a key dropped would
-/// leave to be put under a projection (RULES.md D1167), a call more a
-/// level as a deep chain is read. The filters are read only if a column
-/// repeats.
+/// them. One key a column is hashed (`single`, by `rank`). Another is
+/// added to the rest (`judged`), unless the filters of an operand imply it
+/// (`implied`, `equated_in`). One implied stays a key. It is true of every
+/// pair the others match, so it needs no filter over the join. Its column
+/// is still read above the operand. A key dropped would leave that column
+/// to be put under a projection (RULES.md D1167), one more call at each
+/// level of a deep chain. The filters are read only if a column repeats.
 pub(super) fn parted(
     (keys, mut rest): (Vec<JoinKey>, Vec<Cond>),
     (left, right, width): (&LogicalPlan, &LogicalPlan, usize),
@@ -164,7 +163,7 @@ mod tests {
         move |k| pairs.iter().find(|(p, _)| *p == k).map_or(0.0_f64, |&(_, r)| r)
     }
 
-    /// Verifies: [DESIGN] RULES.md D1206: of keys of one left column, and
+    /// Verifies: [DESIGN] RULES.md D1206. Of keys of one left column, and
     /// of keys of one right column, one is hashed and the other judged
     /// after, the first stated where their ranks are equal.
     #[test]
@@ -175,7 +174,7 @@ mod tests {
         assert_eq!(single(rights.clone(), by(&rights, &[5.0_f64, 5.0_f64])), (vec![key(0, 2)], vec![key(1, 2)]));
     }
 
-    /// Verifies: [DESIGN] RULES.md D1206, D302: the key of more distinct
+    /// Verifies: [DESIGN] RULES.md D1206, D302. The key of more distinct
     /// values is the one hashed, though stated last.
     #[test]
     fn the_key_of_most_distinct_values_is_kept() {
@@ -183,11 +182,11 @@ mod tests {
         assert_eq!(single(keys.clone(), by(&keys, &[5.0_f64, 50.0_f64])), (vec![key(0, 1)], vec![key(0, 0)]));
     }
 
-    /// Verifies: [DESIGN] RULES.md D1206: a key that shares no column with
-    /// a kept one is hashed too, the hashed keys in the order stated, so
-    /// of `a = x AND b = y AND a = y` the first two are hashed whatever
-    /// the third's rank is below theirs; and keys of no repeated column
-    /// are all hashed, no rank asked.
+    /// Verifies: [DESIGN] RULES.md D1206. A key that shares no column with
+    /// a kept one is hashed too, the hashed keys in the order stated. So of
+    /// `a = x AND b = y AND a = y` the first two are hashed whatever the
+    /// third's rank is below theirs. Keys of no repeated column are all
+    /// hashed, no rank asked.
     #[test]
     fn keys_sharing_no_column_are_all_kept() {
         let keys = vec![key(0, 0), key(1, 1), key(0, 1)];
@@ -199,7 +198,7 @@ mod tests {
     }
 
     /// Verifies: [X3.135-1986 §5.11 GR2]; [ISO/IEC 9075-2:2023 §8.15 SR6];
-    /// [DESIGN] RULES.md D1206: a key judged after is an equality of the
+    /// [DESIGN] RULES.md D1206. A key judged after is an equality of the
     /// pair's columns, true of no null, and one on which a null matches a
     /// null is NOT (IS DISTINCT FROM).
     #[test]
@@ -210,13 +209,13 @@ mod tests {
         assert!(matches!(*inner, Cond::Distinct(Expr::Column(1), Expr::Column(6))));
     }
 
-    /// Verifies: [X3.135-1986 §5.11]; [DESIGN] RULES.md D1206, R-TEST-8: an
+    /// Verifies: [X3.135-1986 §5.11]; [DESIGN] RULES.md D1206, R-TEST-8. An
     /// equality not hashed is implied by a key of its left column whose
-    /// right column the right's joins judged equal to its own (pair with
-    /// the same key, the columns not judged equal, and with a key of
-    /// another left column, they judged equal); or by a key of its right
-    /// column whose left column the left's joins judged equal to its own
-    /// (pairs likewise); and by no key otherwise.
+    /// right column the right's joins judged equal to its own. Its pairs
+    /// are the same key with the columns not judged equal, and a key of
+    /// another left column with them judged equal. It is also implied by a
+    /// key of its right column whose left column the left's joins judged
+    /// equal to its own, with pairs likewise. No other key implies it.
     #[test]
     fn an_equality_is_implied_by_a_key_and_an_equality_judged_below() {
         let (yes, no) = (|_: usize, _: usize| true, |_: usize, _: usize| false);
@@ -231,10 +230,10 @@ mod tests {
         assert!(!implied(&[], key(0, 1), yes, yes));
     }
 
-    /// Verifies: [X3.135-1986 §5.11]; [DESIGN] RULES.md D1206: columns are
+    /// Verifies: [X3.135-1986 §5.11]; [DESIGN] RULES.md D1206. Columns are
     /// equal by the equalities judged if a chain of them joins the two, in
-    /// either direction of each, and a column is equal to itself; columns no
-    /// chain joins are not.
+    /// either direction of each, and a column is equal to itself. Columns
+    /// no chain joins are not.
     #[test]
     fn equalities_judged_chain_their_columns() {
         let pairs = [(0_usize, 1_usize), (2, 1), (3, 4)];

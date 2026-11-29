@@ -36,12 +36,12 @@ fn prefix() -> Probe {
     Probe::Prefix { equal: vec![one()], then: None }
 }
 
-/// Verifies: [DESIGN] RULES.md D839: a range holding a prefix of a unique
+/// Verifies: [DESIGN] RULES.md D839. A range holding a prefix of a unique
 /// key equal, its conjuncts answered exactly, is bounded by the scan of
 /// them, and so is one of an index that is not unique but holds every
-/// column read. MC/DC pairs, each against the first: no column held equal,
-/// a loose range, an index neither unique nor covering, a probe that is
-/// not of keys.
+/// column read. The MC/DC pairs, each against the first, are no column
+/// held equal, a loose range, an index neither unique nor covering, and a
+/// probe that is not of keys.
 #[test]
 fn a_prefix_range_of_a_unique_or_covering_index_is_bounded() {
     assert!(bounded(&index(true), &candidate(prefix(), 1, false), false));
@@ -70,11 +70,11 @@ fn path(total: f64, est: f64, bounded: bool) -> Path {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D839: a bounded range priced as the scan is
+/// Verifies: [DESIGN] RULES.md D839. A bounded range priced as the scan is
 /// taken where it is estimated to read fewer rows than the scan and fewer
-/// than the table's rows over the margin. MC/DC pairs, each against the
-/// first: not bounded, dearer than the scan, as many rows as the scan, the
-/// margin's share of the table exactly.
+/// than the table's rows over the margin. The MC/DC pairs, each against the
+/// first, are not bounded, dearer than the scan, as many rows as the scan,
+/// and the margin's share of the table exactly.
 #[test]
 fn a_bounded_range_is_taken_at_a_tie_where_it_reads_fewer_rows() {
     let scan = path(800.0_f64, 1000.0_f64, false);

@@ -5,5 +5,5 @@ pub const BTREE_METHOD: &str = "btree";
 /// The name of `HashMethod`.
 pub const HASH_METHOD: &str = "hash";
 
-/// The name of `RTreeMethod`, for finite Cartesian point and rectangle keys.
+/// The name of `RTreeMethod`, for Cartesian point and rectangle keys and `GEOMETRY(srid)` columns.
 pub const RTREE_METHOD: &str = "rtree";

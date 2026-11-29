@@ -28,7 +28,7 @@ fn rows(plan: Plan) -> Result<Vec<Row>> {
     execute(plan, &state, NO_TRANSACTION).collect()
 }
 
-/// Verifies: [DESIGN] D31: combining several column selections preserves
+/// Verifies: [DESIGN] D35. Combining several column selections preserves
 /// order, repeated outputs, NULLs and empty projections, and removes each
 /// intermediate selection before execution.
 #[test]
@@ -48,7 +48,7 @@ fn column_composition_preserves_values_and_multiplicity() {
     assert_eq!(rows(selected(exprs, input)).unwrap()[0].len(), 0);
 }
 
-/// Verifies: [DESIGN] D15, D31: a column selection cannot remove an unused
+/// Verifies: [DESIGN] D15, D35. A column selection cannot remove an unused
 /// computed expression. Its division-by-zero error still reaches the
 /// reader, while a computed outer projection is left to its evaluator.
 #[test]
@@ -66,7 +66,7 @@ fn computed_expressions_remain_evaluated() {
     assert_eq!(rows(selected(exprs, input)).unwrap()[0][0].to_string(), "NULL");
 }
 
-/// Verifies: [DESIGN] D31: an invalid reference in a column selection is
+/// Verifies: [DESIGN] D35. An invalid reference in a column selection is
 /// retained for the executor to report SQLCODE -910, rather than indexing
 /// the mapping or silently removing the missing output.
 #[test]

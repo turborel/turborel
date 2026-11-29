@@ -1,7 +1,7 @@
 //! \[EXTENSION\] A DiskANN index's options (RULES.md D41), set by `CREATE
 //! INDEX ... USING diskann WITH (...)` and changed by `ALTER INDEX ...
 //! SET`. Those fixing a node's record or code (its degree, vector format,
-//! quantizer, code bytes and metric) make the index anew; the rest change
+//! quantizer, code bytes and metric) make the index anew. The rest change
 //! in place (`DiskAnn::retune`). Defaults are the paper's [DiskANN,
 //! NeurIPS 2019 §2.3, §3.1, §3.3, §3.4, §4.3] where it gives one.
 
@@ -27,7 +27,7 @@ pub const SEARCH_LIST: &str = "DISKANN.SEARCH_LIST";
 pub const BEAM_WIDTH: &str = "DISKANN.BEAM_WIDTH";
 /// The quantizer of the guiding codes, by name, or `NONE`.
 pub const QUANTIZER: &str = "DISKANN.QUANTIZER";
-/// Bytes of a code; 0 for a quarter of the dimensions (`index/vector/options.rs`).
+/// Bytes of a code; 0 for the quantizer's default, half the dimensions for the built-in PQ (`index/diskann.rs`).
 pub const PQ_BYTES: &str = "DISKANN.PQ_BYTES";
 /// The metric, by name.
 pub const METRIC: &str = "DISKANN.METRIC";
@@ -52,7 +52,7 @@ pub const TRAIN_AT: &str = "DISKANN.TRAIN_AT";
 /// Bytes a build holds in memory before it builds merged.
 pub const BUILD_MEMORY: &str = "DISKANN.BUILD_MEMORY";
 
-/// The quantizer option's value for none: guided by full vectors.
+/// The quantizer option's value for none, so searches are guided by full vectors.
 pub const NO_QUANTIZER: &str = "NONE";
 /// The built-in quantizer, the default.
 pub const PQ: &str = "PQ";
@@ -60,14 +60,14 @@ pub const PQ: &str = "PQ";
 pub const COSINE: &str = "COSINE";
 /// `RERANK`'s values.
 pub const SWITCH: &[&str] = &["ON", "OFF"];
-/// `NODE_VECTORS`' values: binary32, or binary16 at half the bytes.
+/// `NODE_VECTORS`' values, binary32 or binary16 at half the bytes.
 pub const ELEMENTS: &[&str] = &[FLOAT32, FLOAT16];
 /// Binary32 node vectors.
 pub const FLOAT32: &str = "FLOAT32";
 /// Binary16 node vectors.
 pub const FLOAT16: &str = "FLOAT16";
 
-/// The least R: below it a pruned graph is too sparse to navigate.
+/// The least R. Below it a pruned graph is too sparse to navigate.
 const LEAST_DEGREE: i128 = 4;
 /// The most a list may be.
 const MOST_LIST: i128 = 10_000;
@@ -325,9 +325,8 @@ mod tests {
     }
 
     /// Verifies: [EXTENSION] (RULES.md D41) Every option is named once,
-    /// upper case under DISKANN.; unset options take the paper's
-    /// defaults; set ones are read; a build list below R is refused with
-    /// SQLCODE -103.
+    /// upper case under DISKANN. Unset options take the paper's defaults.
+    /// Set ones are read. A build list below R is refused with SQLCODE -103.
     #[test]
     fn options_default_to_the_paper_and_read_what_is_set() {
         let declared = options();

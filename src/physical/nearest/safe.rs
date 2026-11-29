@@ -1,6 +1,7 @@
 //! Narrow type-based proofs for expressions skipped by distance pruning.
-//! Ordinary calls keep their D15 error behavior; a stored fixed-reference
-//! geometry is a valid input to the declared emptiness observer.
+//! Ordinary calls keep their D15 error behavior. A stored geometry of a
+//! fixed reference system is a valid input to the declared emptiness
+//! observer.
 
 use crate::catalog::TableDesc;
 use crate::geometry::{SpatialOperation, fixed_srid};
@@ -27,7 +28,7 @@ fn expression(expr: &Expr, table: &TableDesc) -> bool {
 }
 
 /// A call that raises only of its arguments other than the column, alike
-/// for every row of a value, and of none of a null (D87): a row the
+/// for every row of a value, and of none of a null (D87). A row the
 /// pruning skips would have raised as the rows it reads do.
 fn rechecked(function: &crate::functions::ScalarRef, args: &[Expr]) -> bool {
     let f = &function.0;
@@ -36,13 +37,12 @@ fn rechecked(function: &crate::functions::ScalarRef, args: &[Expr]) -> bool {
 }
 
 /// \[EXTENSION\] Of a call measuring vectors, whether it raises alike for
-/// every row, as `rechecked_errors` promises: a vector distance of a
-/// built-in metric, which never fails of finite vectors of one shape, its
-/// metric a constant, and each vector column of a fixed shape, dense or
-/// sparse, and no FLOAT64, whose squares could overflow; then only a
-/// constant operand of another shape raises, and for every row (D94). A
-/// call of no
-/// vector column is not one.
+/// every row, as `rechecked_errors` promises. It does if it is a vector
+/// distance of a built-in metric, which never fails of finite vectors of
+/// one shape, its metric a constant. Each vector column must be of a fixed
+/// shape, dense or sparse, and not FLOAT64, whose squares could overflow.
+/// Then only a constant operand of another shape raises, and for every row
+/// (D94). A call of no vector column measures no vectors, so it holds.
 fn vectors_rechecked(call: &Expr, table: &TableDesc) -> bool {
     let Expr::Call(_, args) = call else { return true };
     let column_type = |e: &Expr| if let Expr::Column(c) = e { table.columns.get(*c).map(|c| &c.data_type) } else { None };
@@ -54,9 +54,9 @@ fn vectors_rechecked(call: &Expr, table: &TableDesc) -> bool {
     fixed && super::vector_measure(call).is_some_and(|(metric, _)| is_built_in(&metric))
 }
 
-/// \[EXTENSION\] Of a SPARSE type of fixed dimensions and format, those:
-/// a built-in metric measures two such vectors as it does dense ones, of
-/// the entries either holds (§10.3, R6.4).
+/// \[EXTENSION\] The dimensions and format of a SPARSE type that fixes
+/// them. A built-in metric measures two such vectors as it does dense
+/// ones, of the entries either holds (R6.4).
 fn sparse_shape(t: &crate::value::DataType) -> Option<(u32, Element)> {
     let s = shape_of(t)?;
     if s.layout? == Layout::Sparse { Some((s.dims?, s.element?)) } else { None }
@@ -82,9 +82,9 @@ pub(super) fn condition(cond: &Cond, table: &TableDesc) -> bool {
     }
 }
 
-/// No empty-geometry statistic exists yet. Guess emptiness as a range
-/// predicate, its negation as the complementary share, excluding NULLs;
-/// generic equality's one-in-a-hundred estimate is unsuitable here.
+/// The share of rows `cond` keeps. Emptiness is guessed as a range
+/// predicate, and its negation as the complementary share, excluding
+/// NULLs. The generic estimate of an equality is unsuitable here.
 pub(super) fn selectivity(cond: &Cond, known: Known<'_>) -> f64 {
     match cond {
         Cond::And(a, b) => selectivity(a, known) * selectivity(b, known),

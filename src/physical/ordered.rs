@@ -1,6 +1,6 @@
 //! \[DESIGN\] The plans of the nodes that ask an order of their input or
-//! pass one asked of them down: windows, set operations, projections and
-//! sorts.
+//! pass one asked of them down. These are windows, set operations,
+//! projections and sorts.
 
 use super::{Built, PhysicalPlanner, Plan, expression_index, project};
 use crate::logical::{Expr, LogicalPlan, SetOp, SortKey, Window, expr_columns, render_expr, render_keys};
@@ -24,7 +24,7 @@ impl PhysicalPlanner<'_> {
         };
         let window = Box::new(w.with_input(|_| ()).over(input));
         let est = self.card(&w.input).rows;
-        // No order asked of it: nothing above reads its rows in an order.
+        // With no order asked of it, nothing above reads its rows in an order.
         let wanted = !want.is_empty();
         Built { plan: Plan::Window { window, detail, est, ordered: wanted }, ordered: wanted && keys.starts_with(want) }
     }

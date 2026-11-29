@@ -33,6 +33,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize};
 use std::sync::{Arc, Mutex, RwLock};
 
 use lists::{Layout, List};
+pub(crate) use query::AUTO_PROBE_SHARE;
 
 use crate::bytes::{Put, Reader};
 use crate::disk::buffer::{BufferPool, FileId};

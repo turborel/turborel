@@ -1,5 +1,5 @@
-//! The plan of a grouping: its input in the order its groups can give,
-//! built for the columns the grouping reads.
+//! \[DESIGN\] The plan of a grouping. Its input is built in the order its
+//! groups can give, for the columns the grouping reads.
 
 use super::streamed::{Grouping, streamable};
 use super::{Built, PhysicalPlanner, Plan};
@@ -19,8 +19,8 @@ impl PhysicalPlanner<'_> {
             )
         });
         // Groups come in the order of their first rows (`exec/group.rs`),
-        // so rows in order of grouping columns give groups in that order;
-        // groups made before any row come first, in no such order.
+        // so rows in order of grouping columns give groups in that order.
+        // Groups made before any row come first, in no such order.
         let ordered = collations.is_empty() && seeds.is_empty();
         let inner: Vec<SortKey> = want
             .iter()
@@ -54,8 +54,8 @@ impl PhysicalPlanner<'_> {
     }
 }
 
-/// The columns a grouping reads of its input's rows: those it groups by,
-/// and those its set functions' arguments, filters and distributions read.
+/// The columns a grouping reads of its input's rows. They are those it
+/// groups by, and those its set functions' arguments, filters and distributions read.
 pub(super) fn reads(groups: &[usize], aggs: &[AggCall]) -> Vec<usize> {
     let mut reads = groups.to_vec();
     for a in aggs {

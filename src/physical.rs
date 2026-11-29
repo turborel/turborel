@@ -1,16 +1,16 @@
-//! \[DESIGN\] Physical planning: decide *how* to compute a logical plan.
+//! \[DESIGN\] Physical planning, which decides *how* to compute a logical plan.
 //!
-//! Nothing about storage is assumed here. Every number comes from a plugin:
-//!   * the storage engine prices scans and row fetches (`TableStorage`),
-//!   * each index estimates how many rows a probe returns (`Index`),
-//!   * the storage engine's statistics estimate how many rows a condition
-//!     keeps (`Statistics`, `physical/estimate.rs`),
-//!   * each index method declares which comparisons and function calls it
-//!     can use to find rows, and whether it gives key order (`IndexMethod`),
-//!   * the remaining weights live in a `CostModel` the user can change.
+//! Nothing about storage is assumed here. Every number comes from an extension point or a setting.
+//!   * The storage engine prices scans and row fetches (`TableStorage`).
+//!   * Each index estimates how many rows a probe returns (`Index`).
+//!   * The storage engine's statistics estimate how many rows a condition
+//!     keeps (`Statistics`, `physical/estimate.rs`).
+//!   * Each index method declares which comparisons and function calls it
+//!     can use to find rows, and whether it gives key order (`IndexMethod`).
+//!   * The remaining weights live in a `CostModel` the user can change.
 //!
-//! "Interesting orders" (Selinger et al., "Access Path Selection in a Relational Database
-//! Management System", SIGMOD 1979): when a Sort is required, the order is passed down through
+//! Orders are "interesting orders" (Selinger et al., "Access Path Selection in a Relational Database
+//! Management System", SIGMOD 1979). When a Sort is required, the order is passed down through
 //! operators that preserve it. A table access may then choose an ordered index path, and the Sort
 //! is dropped if that is cheaper than scanning in any order and sorting.
 
@@ -100,8 +100,8 @@ use crate::value::Value;
 use crate::value::collation::CollationRef;
 use shown::Shown;
 
-/// \[DESIGN\] A physical plan: the operators the executor runs, each with what
-/// EXPLAIN shows of it. Cloned as a prepared statement's kept plan is
+/// \[DESIGN\] A physical plan, the operators the executor runs, each with what
+/// EXPLAIN shows of it. It is cloned as a prepared statement's kept plan is
 /// filled for an execution (`physical/kept.rs`).
 #[derive(Debug, Clone)]
 pub enum Plan {
@@ -111,17 +111,17 @@ pub enum Plan {
     SeqScan {
         /// The table read.
         table: QualifiedName,
-        /// The columns the statement uses: the only ones the engine need read.
+        /// The columns the statement uses, the only ones the engine need read.
         columns: Vec<usize>,
         /// Its row count when planned.
         rows: usize,
         /// The planner's cost estimate.
         cost: f64,
         /// The columns, by their places, in whose order, ascending, it is read
-        /// (`TableStorage::scan_ordered`), or backward; none, in no
-        /// particular order.
+        /// (`TableStorage::scan_ordered`), or backward. With none it is read
+        /// in no particular order.
         order: Vec<usize>,
-        /// Read in that order backward: each column descending.
+        /// Read in that order backward, each column descending.
         backward: bool,
         /// Of its first rows in that order alone asked for, how many
         /// (`exec/limit.rs`).
@@ -142,7 +142,7 @@ pub enum Plan {
         probe: Probe,
         /// The `?`s of a prepared statement among the probe's values, a
         /// null standing in for each until an execution fills it
-        /// (`physical/kept.rs`); none of a plan made with values.
+        /// (`physical/kept.rs`). A plan made with values has none.
         slots: Vec<ProbeSlot>,
         /// Read the index backwards (for ORDER BY ... DESC).
         reverse: bool,
@@ -151,24 +151,24 @@ pub enum Plan {
         columns: Vec<usize>,
         /// The condition the probe answers, as text.
         detail: String,
-        /// The estimate of the rows found: the index's, or else from the
+        /// The estimate of the rows found, the index's, or else from the
         /// table's statistics.
         est: f64,
         /// The planner's cost estimate.
         cost: f64,
         /// Whether every column the query reads of the table is of the
-        /// index's key, and restored from it (`engine::key::restores`): a
-        /// row its table says every reader sees alone is then made of its
-        /// entry, not read (`TableStorage::visible_to_all`, RULES.md D34).
+        /// index's key, and restored from it (`engine::key::restores`). A
+        /// row its table says every reader sees is then made of its entry
+        /// alone, not read (`TableStorage::visible_to_all`, RULES.md D34).
         covering: bool,
         /// Whether each row it reads is followed by the row's id
         /// (`LogicalPlan::Scan`).
         located: bool,
         /// \[DESIGN\] (RULES.md D85) A conjunct the scan decides of each
-        /// entry, not its filter: of an entry that is one point, not the
-        /// origin an empty geometry projects to, by the call's function
-        /// from the point, its row read only if `columns` names one, and
-        /// if every reader sees it; of any other, by the call on its row.
+        /// entry, not its filter. An entry that is one point, not the origin
+        /// an empty geometry projects to, is decided by the call's function
+        /// from the point. Its row is read only if `columns` names one or not
+        /// every reader sees it. Any other entry is decided on its row.
         decided: Option<Box<Decided>>,
     },
     /// The rows of `input` for which `cond` is true [X3.135-1986 §5.21 GR2].
@@ -195,7 +195,7 @@ pub enum Plan {
         est: f64,
     },
     /// The rows of `left` joined with the rows of `right` whose `keys` are
-    /// equal: the rows of a product that its equalities keep
+    /// equal. They are the rows of a product that its equalities keep
     /// [X3.135-1986 §5.20 GR2b, §5.21 GR2], in the same order (`physical/join.rs`).
     HashJoin {
         /// The outer input.
@@ -211,18 +211,18 @@ pub enum Plan {
         est: f64,
     },
     /// The rows of `left` joined with the rows of a table an index finds
-    /// for each, by its bound `probe` (`physical/indexed.rs`): the
+    /// for each, by its bound `probe` (`physical/indexed.rs`). They are the
     /// rows of a product that its comparisons keep [X3.135-1986 §5.20 GR2b,
-    /// §5.21 GR2], or, `outer`, of a LEFT outer join [ISO/IEC 9075:1992
-    /// §7.5], each row of `left` no table row matches with nulls; in the
-    /// order of `left`, each row's matches in the index's (`exec/join/indexed.rs`),
-    /// unless `spatial` permits an unordered scan alternative.
+    /// §5.21 GR2], or, if `outer`, of a LEFT outer join [ISO/IEC 9075:1992
+    /// §7.5], with nulls for each row of `left` no table row matches. They
+    /// come in the order of `left`, each row's matches in the index's
+    /// (`exec/join/indexed.rs`), unless `spatial` permits an unordered scan.
     IndexJoin {
         /// The rows matching none it keeps, of a LEFT or FULL outer join.
         outer: Preserved,
-        /// None, probes alone; or, of an unordered fixed-SRID join, a scan
-        /// of the table matched with the outer rows held, or a traversal
-        /// of both tables' R-trees. Both geometry columns enforce one SRID
+        /// None for probes alone. An unordered fixed-SRID join may instead
+        /// scan the table, matched with the outer rows held, or traverse
+        /// both tables' R-trees. Both geometry columns enforce one SRID
         /// and every residual is non-raising, so it needs no eager check.
         spatial: Option<Box<Spatial>>,
         /// The outer input, each of its rows probing the index.
@@ -235,8 +235,8 @@ pub enum Plan {
         method: Box<str>,
         /// How each outer row supplies the index search bounds.
         probe: JoinProbe,
-        /// The rest of the condition, over the pair's columns: the table's
-        /// own filter's, and the join's.
+        /// The rest of the condition, over the pair's columns. It holds the
+        /// table's own filter and the join's.
         cond: Option<Cond>,
         /// The table's degree, the width of its nulls, and one more if
         /// `located`.
@@ -254,10 +254,10 @@ pub enum Plan {
         /// join a null with the nulls (`LogicalPlan::Scan`).
         located: bool,
     },
-    /// [ISO/IEC 9075:1992 §7.5] An outer join: each row of `left` with the
-    /// rows of `right` whose `keys` are equal and for which `cond` is true,
-    /// or, preserved, with nulls; then, if `right` is preserved, its rows
-    /// that matched none, after nulls (`exec/join.rs`).
+    /// [ISO/IEC 9075:1992 §7.5] An outer join. Each row of `left` is given
+    /// with the rows of `right` whose `keys` are equal and for which `cond`
+    /// is true, or, if preserved, with nulls. Then, if `right` is preserved,
+    /// its rows that matched none follow, after nulls (`exec/join.rs`).
     OuterJoin {
         /// LEFT, RIGHT or FULL.
         kind: OuterJoin,
@@ -272,11 +272,11 @@ pub enum Plan {
         cond: Option<Cond>,
         /// Its conjuncts that can raise an error over the columns of one
         /// operand alone, the left's and the right's, each over that
-        /// operand's own columns: each evaluated on every row of its
+        /// operand's own columns. Each is evaluated on every row of its
         /// operand when the other has a row, as on every row of their
-        /// product [ISO/IEC 9075:1992 §7.5 GR1c], and a row it is not true
-        /// of matches none (RULES.md D15). Boxed, as few joins have them
-        /// and every frame that holds a plan holds its largest variant.
+        /// product [ISO/IEC 9075:1992 §7.5 GR1c]. A row it is not true of
+        /// matches none (RULES.md D15). They are boxed, because few joins
+        /// have them and every frame that holds a plan holds its largest variant.
         own: Own,
         /// The degrees of `left` and `right`, the widths of the nulls.
         widths: (usize, usize),
@@ -338,7 +338,7 @@ pub enum Plan {
         streamed: bool,
     },
     /// [ISO/IEC 9075:1992 §7.10 GR1b] The rows of `left` that are, or are
-    /// not, in `right`: INTERSECT or EXCEPT \[ALL\] (`exec/set.rs`).
+    /// not, in `right`, by INTERSECT or EXCEPT \[ALL\] (`exec/set.rs`).
     SetOp {
         /// EXCEPT or INTERSECT.
         op: SetOp,
@@ -375,14 +375,14 @@ pub enum Plan {
         est: f64,
     },
     /// \[EXTENSION\] The rows of each of `inputs`, each in the order of
-    /// `keys`, merged in that order: the partitions of a partitioned table
-    /// read (RULES.md D156).
+    /// `keys`, merged in that order. It reads the partitions of a
+    /// partitioned table (RULES.md D156).
     MergeAppend {
         /// The rows merged, each input in the order of `keys`.
         inputs: Vec<Plan>,
         /// The keys, most significant first.
         keys: Vec<SortKey>,
-        /// What EXPLAIN shows of it: MergeAppend and the keys.
+        /// What EXPLAIN shows of it, MergeAppend and the keys.
         detail: String,
     },
     /// The rows of `input` in the order of `keys` [X3.135-1986 §8.3 GR3b].
@@ -396,8 +396,8 @@ pub enum Plan {
         /// Of its first rows alone asked for, how many (`exec/limit.rs`).
         most: Option<Most>,
     },
-    /// [ISO/IEC 9075-2:2023 §7.17 GR6, GR7] The rows of `input` `limit`
-    /// keeps, in its order (`exec/limit.rs`).
+    /// [ISO/IEC 9075-2:2023 §7.17 GR6, GR7] The rows of `input` that
+    /// `limit` keeps, in their order (`exec/limit.rs`).
     Limit {
         /// Its counts.
         limit: Limit,
@@ -407,7 +407,7 @@ pub enum Plan {
         est: f64,
     },
     /// [ISO/IEC 9075-2:2023 §7.17 GR2c ii] The rows of member `member` of
-    /// a recursive stratum: its members' plans run to their fixpoint
+    /// a recursive stratum, whose members' plans run to their fixpoint
     /// (`exec/recursive.rs`).
     Recursive {
         /// Which member's rows, by its place among them.
@@ -416,8 +416,8 @@ pub enum Plan {
         fixpoint: Fixpoint<Plan>,
     },
     /// The rows a member of the recursive stratum around it had after the
-    /// last iteration: none until the `Recursive` it is read in gives them
-    /// to it.
+    /// last iteration. It has none until the `Recursive` it is read in
+    /// gives them to it.
     WorkTable {
         /// Which member, by its place among them.
         member: usize,
@@ -453,7 +453,7 @@ pub enum Plan {
         /// The partitioning, ordering, measures and pattern, as text.
         detail: String,
     },
-    /// [ISO/IEC 9075-2:2023 §7.6, §9.25] A `<PTF derived table>`: its
+    /// [ISO/IEC 9075-2:2023 §7.6, §9.25] A `<PTF derived table>`. Its
     /// component procedures run on its table arguments' rows, each read
     /// whole first (`exec/ptf.rs`).
     Polymorphic(Box<Polymorphic<Plan>>),
@@ -473,31 +473,31 @@ pub enum Plan {
 #[derive(Clone, Copy)]
 pub struct PhysicalPlanner<'a> {
     db: &'a State,
-    /// Whether the plan is made to be shown, its operators described (`physical/shown.rs`), as EXPLAIN's is; one made to run is not.
+    /// Whether the plan is made to be shown, its operators described (`physical/shown.rs`), as EXPLAIN's is. One made to run is not.
     shown: bool,
     /// Of a plan made with a prepared statement's slots, the values of the
     /// execution its paths are chosen by (`physical/kept.rs`).
     values: Option<&'a [Value]>,
-    /// Of a kept write's object rows planned with its slots, that a probe
-    /// may take a value whose expression can raise, which each execution
-    /// places only if it raises nothing (`Kept::places`, RULES.md D793).
+    /// Of a kept write's object rows planned with its slots, whether a probe
+    /// may take a value whose expression can raise. Each execution places
+    /// it only if it raises nothing (`Kept::places`, RULES.md D793).
     raising: bool,
     /// Of the input of a FETCH FIRST, the most of its first rows read, if
-    /// known as planned (`Limit::read_rows`): through the nodes that give
-    /// their rows as they read them, divided as they lose or make rows, to
-    /// a scan, whose path in the order asked is priced by them
-    /// (`physical/goals.rs`, `physical/access.rs`). Below any other node,
-    /// none.
+    /// known as planned (`Limit::read_rows`). It passes through the nodes
+    /// that give their rows as they read them, divided as they lose or make
+    /// rows, to a scan, whose path in the order asked is priced by it
+    /// (`physical/goals.rs`, `physical/access.rs`). Below any other node it
+    /// is none.
     first: Option<usize>,
-    /// \[EXTENSION\] The FETCH FIRST whose count `first` is: its search.
+    /// \[EXTENSION\] The search of the FETCH FIRST whose count `first` is.
     fetch: Option<&'a crate::logical::Fetch>,
     /// The planning's estimator (`physical/cardinality.rs`), made by `plan`.
     est: Option<&'a Estimates<'a>>,
 }
 
-/// One table to read: its name, how the operators over it are described
-/// (`physical/shown.rs`), the columns the query uses, and whether each row
-/// read is followed by its id (`LogicalPlan::Scan`).
+/// One table to read. It holds its name, how the operators over it are
+/// described (`physical/shown.rs`), the columns the query uses, and whether
+/// each row read is followed by its id (`LogicalPlan::Scan`).
 #[derive(Clone, Copy)]
 struct TableRead<'a> {
     table: &'a QualifiedName,
@@ -505,8 +505,8 @@ struct TableRead<'a> {
     needed: &'a [usize],
     located: bool,
     /// The columns the node above a filter over the table reads of its
-    /// rows, if known: a projection's or a grouping's (`build_input`);
-    /// none of any other. A scan deciding a conjunct itself reads the
+    /// rows, if it is a projection or a grouping (`build_input`). It is
+    /// none for any other. A scan deciding a conjunct itself reads the
     /// row of an entry it decides only for these (`Plan::IndexScan`).
     above: Option<&'a [usize]>,
 }
@@ -524,14 +524,14 @@ impl<'a> PhysicalPlanner<'a> {
         PhysicalPlanner { db, shown: false, values: Some(values), raising: false, first: None, fetch: None, est: None }
     }
 
-    /// As `slotted`, of a kept write's object rows: a probe may take the
+    /// As `slotted`, of a kept write's object rows. A probe may take the
     /// value of an expression of its slots that can raise (RULES.md D793).
     pub fn slotted_raising(db: &'a State, values: &'a [Value]) -> Self {
         PhysicalPlanner { raising: true, ..Self::slotted(db, values) }
     }
 
-    /// A planner over the state `db`, of plans to show: each operator
-    /// described, as EXPLAIN shows it.
+    /// A planner over the state `db`, of plans to show, each operator
+    /// described as EXPLAIN shows it.
     pub fn describing(db: &'a State) -> Self {
         PhysicalPlanner { db, shown: true, values: None, raising: false, first: None, fetch: None, est: None }
     }
@@ -549,8 +549,8 @@ impl<'a> PhysicalPlanner<'a> {
         self.ordered_joins(logical, want)
     }
 
-    /// Build `logical` as it is: a chain of products below it is not
-    /// reordered (`build_node` of its operands), others are. The first
+    /// Build `logical` as it is. A chain of products below it is not
+    /// reordered (`build_node` of its operands), but others are. The first
     /// rows a FETCH FIRST reads pass to the inputs of a node that gives its
     /// rows as it reads them, divided as it loses or makes rows, and stop
     /// at any other (`physical/goals.rs`).
@@ -582,7 +582,7 @@ impl<'a> PhysicalPlanner<'a> {
             LogicalPlan::Unnest(u) => self.unnest(u),
             LogicalPlan::Window(w) => self.window(w, want),
             LogicalPlan::Recognize(r) => self.recognize(r),
-            // Each input is read whole, in no order of its own: its rows are
+            // Each input is read whole, in no order of its own. Its rows are
             // partitioned and ordered as the function says.
             LogicalPlan::Polymorphic(p) => Built::unordered(Plan::Polymorphic(Box::new(Polymorphic {
                 call: Arc::clone(&p.call),
@@ -594,7 +594,7 @@ impl<'a> PhysicalPlanner<'a> {
     }
 }
 
-// Unit tests: the planner's response to a state that breaks its invariants
-// (RULES.md R-TEST-2 robustness), and the orders its plans give.
+// Unit tests of the planner's response to a state that breaks its invariants
+// (RULES.md R-TEST-2 robustness), and of the orders its plans give.
 #[cfg(test)]
 mod tests;

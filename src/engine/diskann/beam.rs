@@ -31,7 +31,7 @@ use crate::vector::kernels::squared_norm;
 /// A percentage's whole.
 const PERCENT: usize = 100;
 /// Doublings of the list a filtered or range search makes at most.
-const MOST_ROUNDS: u32 = 16;
+pub(crate) const MOST_ROUNDS: u32 = 16;
 
 /// \[EXTENSION\] What a search asks for.
 #[derive(Clone, Copy, Default)]

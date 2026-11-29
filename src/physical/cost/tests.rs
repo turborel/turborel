@@ -13,11 +13,11 @@ fn same(a: f64, b: f64) -> bool {
     (a - b).abs() <= 1e-9 * a.abs().max(1.0_f64)
 }
 
-/// Verifies: [DESIGN] (RULES.md D651) an operator whose rows fit its
-/// grant costs nothing more; one byte past it, its rows are written and
-/// read once more, a hash join's of both operands at a partitioned row's
-/// weight, a sort's its own at a spilled row's, each with its bytes'. The boundary pair of `held * bytes
-/// <= grant`: at the grant, none; past it, all.
+/// Verifies: [DESIGN] (RULES.md D651) An operator whose rows fit its grant
+/// costs nothing more. One byte past it, its rows are written and read once
+/// more, a hash join's of both operands at a partitioned row's weight, a
+/// sort's its own at a spilled row's, each with its bytes'. The boundary
+/// pair of `held * bytes <= grant` is at the grant, none, and past it, all.
 #[test]
 fn rows_past_the_grant_are_spilled_once_more() {
     let bytes = row_bytes(2, None);
@@ -34,11 +34,10 @@ fn rows_past_the_grant_are_spilled_once_more() {
     assert!(same(row_bytes(2, Some(100.0_f64)), 100.0_f64 + ENTRY_BYTES));
 }
 
-/// Verifies: [DESIGN] (RULES.md D652, D291) the degree a part is costed
-/// at is the marking pass's: one below the least rows, else a thread a
-/// morsel up to the most, as a cost too.
-/// The pairs of `rows <
-/// self.least`: just below and at the least.
+/// Verifies: [DESIGN] (RULES.md D652, D291) The degree a part is costed
+/// at is the marking pass's. It is one below the least rows, else a thread
+/// a morsel up to the most, as a cost too. The pairs of
+/// `rows < self.least` are just below and at the least.
 #[test]
 fn a_part_shares_its_work_by_the_marking_passs_degree() {
     let degrees = Degrees { most: 8, morsel: 16_384, least: 65_536 };
@@ -50,10 +49,10 @@ fn a_part_shares_its_work_by_the_marking_passs_degree() {
     assert_eq!(Degrees::default().degree(10_000_000), 1);
 }
 
-/// Verifies: [DESIGN] (RULES.md D653) a runtime filter keeps of the
+/// Verifies: [DESIGN] (RULES.md D653) A runtime filter keeps of the
 /// probing rows the built operand's distinct keys over the probing
-/// operand's, the built distinct at most its rows, the least of the
-/// join's classes; and the probing rows cost the filter's test each and
+/// operand's, the built distinct at most its rows, the least of the join's
+/// classes. The probing rows cost the filter's test each and
 /// the hashing of those kept, or only the hashing where it keeps more
 /// than nine in ten, as the executor stops such a filter.
 #[test]
@@ -67,13 +66,13 @@ fn a_runtime_filter_leaves_the_built_keys_share_of_the_probe() {
     assert!(same(probed(1_000.0_f64, HASH_ROW, 0.95_f64), 1_000.0_f64 * HASH_ROW));
 }
 
-/// Verifies: [DESIGN] (RULES.md D1240) the most passes a join probes in
-/// are one more than a probing row partitioned once costs over what
-/// making it again costs, at least a scanned row's; and a join built in
-/// passes costs its built rows written once and its probing side read
-/// again for each pass past the first, nothing within the grant, without
-/// bound past the most. The boundary of `passes > pass_limit`: at the
-/// most, costed; one pass past it, not.
+/// Verifies: [DESIGN] (RULES.md D1240) The most passes a join probes in
+/// are one more than a probing row partitioned once costs over what making
+/// it again costs, at least a scanned row's. A join built in passes costs
+/// its built rows written once and its probing side read again for each
+/// pass past the first, nothing within the grant, and without bound past
+/// the most. The boundary of `passes > pass_limit` is costed at the most
+/// and not one pass past it.
 #[test]
 fn passes_cost_the_probing_side_read_again_up_to_the_most() {
     assert!(same(pass_limit(1.0_f64, 0.0_f64), 1.0_f64 + PARTITIONED_ROW.floor()));

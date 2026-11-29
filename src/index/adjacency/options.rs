@@ -1,12 +1,12 @@
 //! \[EXTENSION\] An adjacency index's options (RULES.md D41) and its
-//! layout: how many of its key's first columns are the edge's source,
-//! ADJACENCY.SOURCE_COLUMNS; how many of its last are properties kept
-//! for covering reads, ADJACENCY.INCLUDE; the columns between are the
-//! destination. ADJACENCY.DIRECTION keeps the edges by source (OUT), by
+//! layout. ADJACENCY.SOURCE_COLUMNS says how many of its key's first
+//! columns are the edge's source. ADJACENCY.INCLUDE says how many of its
+//! last are properties kept for covering reads. The columns between are
+//! the destination. ADJACENCY.DIRECTION keeps the edges by source (OUT), by
 //! destination (IN) or both, and ADJACENCY.CSR_BYTES bounds the compacted
 //! adjacency (`csr.rs`). The first three shape the entries, so a change
 //! makes the index anew, and are kept in its locator, so an index opened
-//! reads its entries as it wrote them; the last changes in place.
+//! reads its entries as it wrote them. The last changes in place.
 //!
 //! ```text
 //! locator: version u8, source u32, include u32, direction u8, then the
@@ -39,9 +39,9 @@ pub const OUT: &str = "OUT";
 pub const IN: &str = "IN";
 /// The words DIRECTION takes.
 const DIRECTIONS: &[&str] = &[BOTH, OUT, IN];
-/// \[DESIGN\] The default of CSR_BYTES, 256 MiB: a quarter of the default
-/// memory budget (`memory::DEFAULT_BUDGET`), room for some ten million
-/// edges of integer endpoints.
+/// \[DESIGN\] The default of CSR_BYTES, 256 MiB. It is a quarter of the
+/// default memory budget (`memory::DEFAULT_BUDGET`), room for some ten
+/// million edges of integer endpoints.
 pub const DEFAULT_CSR_BYTES: usize = 1 << 28;
 /// The most columns a part of the key may have, as the locator keeps them.
 const MOST_COLUMNS: i128 = 1 << 16;
@@ -222,10 +222,10 @@ pub fn layout_of(types: &[DataType], desc: &IndexDesc) -> Result<Layout> {
     Layout::new(types, (source, include), kept)
 }
 
-/// \[GS §16 R16.1\] Of adjacency index `desc`, for the planner: the places
+/// \[GS §16 R16.1\] Of adjacency index `desc`, for the planner, the places
 /// of its key's source columns and destination columns, and whether it
-/// keeps reverse entries, by which an equality of the destination's is a
-/// vertex's list too.
+/// keeps reverse entries. With them an equality of the destination's
+/// columns is a vertex's list too.
 pub fn planned_ends(desc: &IndexDesc) -> (Range<usize>, Range<usize>, bool) {
     let source = number(desc, SOURCE_COLUMNS_OPTION).unwrap_or(1);
     let include = number(desc, INCLUDE_OPTION).unwrap_or(0);

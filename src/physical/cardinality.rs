@@ -1,26 +1,27 @@
-//! \[DESIGN\] One row estimator for every plan node (RULES.md D370): the
+//! \[DESIGN\] One row estimator for every plan node (RULES.md D370). The
 //! enumeration, the greedy order, a hash join's build side, the index
 //! nested-loop choice and the estimates a plan carries all ask it, so no
 //! two of them cost one plan at two cardinalities.
 //!
-//! It answers every node of a logical plan with a `Card` (`cardinality/nodes.rs`),
-//! at least one row whenever the node's input has one, so no estimate of
+//! It answers every node of a logical plan with a `Card`
+//! (`cardinality/nodes.rs`), at least one row whenever the node's input
+//! has one, so no estimate of
 //! zero makes every operator above it free (Leis et al., "How Good Are
 //! Query Optimizers, Really?", 2015, §3.4). It looks through every node to
 //! the tables under each column (`cardinality/lineage.rs`), so a filter
 //! above a join, a grouping or a derived table is estimated by its base
-//! table's statistics; joins by classes of equalities
+//! table's statistics. Joins are estimated by classes of equalities
 //! (`cardinality/joins.rs`), the same answer for every order of one set
-//! (D302); groupings by Cardenas' formula (`cardinality/groups.rs`), an
-//! expression grouped by counted as its table's sample shows it
-//! (`cardinality/shown.rs`, D1279).
+//! (D302). Groupings are estimated by Cardenas' formula
+//! (`cardinality/groups.rs`), an expression grouped by counted as its
+//! table's sample shows it (`cardinality/shown.rs`, D1279).
 //!
 //! One `Estimates` lives for one planning. It reads the cost model's
 //! weights once, and asks each table's statistics and row count once, as
 //! asking them takes the settings' and the engines' locks, through the
 //! statement's snapshot (`cardinality/seen.rs`, D1089), which the
-//! statement's other steps read as well. It keeps each
-//! node's estimate by the node's address. The nodes of the plan being
+//! statement's other steps read as well. It keeps each node's estimate by
+//! the node's address. The nodes of the plan being
 //! planned, its subqueries' among them, live the whole planning, so theirs
 //! are kept throughout, and the planner asking at each node it builds asks
 //! no subtree twice. Any other node is a temporary plan the planner builds
@@ -68,31 +69,31 @@ pub(super) use joins::{Classes, find};
 pub(crate) use seen::Seen;
 
 // ---------------------------------------------------------------------------
-// [DESIGN] Defaults of the rows of what has no count to read (D35: every
-// estimate has a default, and no plan waits for a statistics pass).
+// [DESIGN] Defaults of the rows of what has no count to read (D35). Every
+// estimate has a default, and no plan waits for a statistics pass.
 // ---------------------------------------------------------------------------
 
-/// \[DESIGN\] The rows taken of a relation whose rows nothing tells: a
-/// table with no storage, a system table, a work table or a transition
-/// table. A thousand, the most rows an index's count reads
-/// (`index/blink.rs`), so such a relation is neither taken to be free nor
-/// to be larger than a table the planner has counted.
-pub(super) const UNKNOWN_ROWS: f64 = 1_000.0;
-/// \[DESIGN\] The rows taken of a recursive query's member: its fixpoint is
-/// not known before it runs, so as many as `UNKNOWN_ROWS`.
+/// \[DESIGN\] The rows taken of a relation whose rows nothing tells, as of
+/// a table with no storage, a system table, a work table or a transition
+/// table. It is the most rows an index's count reads
+/// (`index::MOST_COUNTED`), so such a relation is neither taken to be free
+/// nor to be larger than a table the planner has counted.
+pub(super) const UNKNOWN_ROWS: f64 = crate::index::MOST_COUNTED_ROWS;
+/// \[DESIGN\] The rows taken of a recursive query's member. Its fixpoint
+/// is not known before it runs, so as many as `UNKNOWN_ROWS`.
 pub(super) const RECURSIVE_ROWS: f64 = UNKNOWN_ROWS;
 /// \[DESIGN\] The rows taken of a polymorphic table function's result,
 /// which its component procedures alone know.
 pub(super) const FUNCTION_ROWS: f64 = UNKNOWN_ROWS;
-/// \[DESIGN\] The elements taken of each collection an UNNEST spreads: ten,
-/// a short array, as a collection's cardinality is in no statistic.
+/// \[DESIGN\] The elements taken of each collection an UNNEST spreads. It
+/// is ten, a short array, as a collection's cardinality is in no statistic.
 pub(super) const UNNEST_FANOUT: f64 = 10.0;
-/// \[DESIGN\] How deep the estimator looks into a plan (RULES.md R-CF-6):
-/// below that, a node is taken to have `UNKNOWN_ROWS`. Deeper than any
-/// plan of `MAX_RELATIONS` joins and nesting to the parser's limit.
+/// \[DESIGN\] How deep the estimator looks into a plan (RULES.md R-CF-6).
+/// Below that, a node is taken to have `UNKNOWN_ROWS`. It is deeper than
+/// any plan of `MAX_RELATIONS` joins and nesting to the parser's limit.
 pub(super) const MAX_ESTIMATE_DEPTH: usize = 1_024;
 
-/// What a plan's rows are estimated to be: the estimate, and an upper
+/// What a plan's rows are estimated to be, as the estimate and an upper
 /// bound no larger than its inputs' rows allow (infinite if none).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct Card {
@@ -131,14 +132,14 @@ pub(super) fn at_least_one(rows: f64, of: f64) -> f64 {
 }
 
 /// \[DESIGN\] The rows `plan` is estimated to give, as planning estimates
-/// them: what a subquery's runner weighs a decorrelated build by
-/// (`exec/subquery/probed.rs`, RULES.md D790).
+/// them. A subquery's runner weighs a decorrelated build by
+/// by them (`exec/subquery/probed.rs`, RULES.md D790).
 pub(crate) fn estimated_rows(db: &State, seen: &Seen, plan: &LogicalPlan) -> f64 {
     Estimates::over(db, plan, None).seeing(Some(seen)).card(plan).rows
 }
 
-/// One planning's estimator: the state, the weights read once, and each
-/// table's statistics and rows, asked once.
+/// One planning's estimator. It holds the state, the weights read once, and
+/// each table's statistics and rows, asked once.
 pub(super) struct Estimates<'a> {
     db: &'a State,
     cost: CostModel,
@@ -156,7 +157,7 @@ pub(super) struct Estimates<'a> {
     kept: RefCell<HashMap<usize, Card>>,
     /// How many askings are under way, nested.
     asking: Cell<usize>,
-    /// A prepared statement's values, of a plan made with its slots: each
+    /// A prepared statement's values, of a plan made with its slots, each
     /// slot estimated as its value is (RULES.md D613).
     values: Option<&'a [Value]>,
 }
@@ -190,7 +191,7 @@ impl<'a> Estimates<'a> {
     }
 
     /// `cond`, each slot its value, if the estimator is given values and
-    /// it fills; else itself.
+    /// it fills, else itself.
     pub(super) fn valued<'c>(&self, cond: &'c Cond) -> std::borrow::Cow<'c, Cond> {
         match self.values.and_then(|values| super::estimate::estimated(cond, values)) {
             Some(filled) => std::borrow::Cow::Owned(filled),
@@ -229,12 +230,12 @@ impl<'a> Estimates<'a> {
         self.asked(|| self.card_at(plan, 0))
     }
 
-    /// `f`, an asking of the estimator: the outermost forgets the
-    /// estimates the last one kept, whose nodes may be gone.
+    /// `f`, an asking of the estimator. The outermost forgets the estimates
+    /// the last one kept, whose nodes may be gone.
     pub(super) fn asked<R>(&self, f: impl FnOnce() -> R) -> R {
         let outer = self.asking.get();
         if outer == 0 {
-            // Dropped, not cleared: clearing a table that once held a large
+            // Dropped, not cleared, as clearing a table that once held a large
             // plan's nodes writes its whole capacity at every asking.
             drop(self.memo.take());
         }
@@ -330,7 +331,7 @@ fn addresses(plan: &LogicalPlan, found: &mut HashSet<usize>) {
     }
 }
 
-// Unit tests: each node's rule, lineage, Cardenas' formula and classes on
+// Unit tests of each node's rule, lineage, Cardenas' formula and classes on
 // synthetic catalogs (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod keyed_tests;

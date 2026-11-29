@@ -2,14 +2,14 @@
 //! (RULES.md D149, D150), decided of its bound form alone, so EXPLAIN
 //! names those the search will read.
 //!
-//! A path pattern's starts are pruned by a reachability index when every
-//! edge of a match of it is of one edge table, all followed one way,
-//! between vertices of one vertex table, which both its ends reference by
-//! the same columns, and its last node pattern has a WHERE of its own
-//! element alone: a start of that table reaching no vertex of it that
-//! WHERE keeps, nor being one, has no match, as a match of an edge ends
-//! in the table and one of none ends at its start. It is read only for a
-//! pattern with a quantifier, a search that may walk far.
+//! A reachability index prunes a path pattern's starts under two
+//! conditions. Every edge of a match of it is of one edge table, all
+//! followed one way, between vertices of one vertex table that both its
+//! ends reference by the same columns. And its last node pattern has a
+//! WHERE of its own element alone. A start of that table that reaches no
+//! vertex the WHERE keeps, and is not one, then has no match. A match of an
+//! edge ends in the table, and one of none ends at its start. The index is
+//! read only for a pattern with a quantifier, a search that may walk far.
 
 use std::fmt::Write as _;
 
@@ -33,8 +33,8 @@ pub struct Pruning {
     pub index: String,
 }
 
-/// Pushes the edge patterns of `shape` onto `out`; whether it has a
-/// quantifier.
+/// Pushes the edge patterns of `shape` onto `out`, and gives whether it
+/// has a quantifier.
 fn edges_of<'s>(shape: &'s PatternShape, out: &mut Vec<(&'s TestShape, Orientation)>) -> bool {
     match shape {
         PatternShape::Vertex(_) => false,

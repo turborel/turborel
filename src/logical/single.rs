@@ -5,17 +5,17 @@ use super::LogicalPlan;
 use super::raises::MAX_JUDGED_DEPTH;
 
 impl LogicalPlan {
-    /// Whether it gives one row at most by its shape: an ungrouped set
-    /// function's row [X3.135-1986 §5.25 GR1], a FETCH FIRST of one row or
-    /// none of ONLY, a VALUES of one, or such rows filtered, projected,
-    /// sorted or made distinct.
+    /// Whether it gives one row at most by its shape. Such a plan is an
+    /// ungrouped set function's row [X3.135-1986 §5.25 GR1], a FETCH FIRST
+    /// of one row or none of ONLY, a VALUES of one, or such rows filtered,
+    /// projected, sorted or made distinct.
     pub fn one_row_at_most(&self) -> bool {
         one_row(self, 0)
     }
 }
 
-/// `LogicalPlan::one_row_at_most` of `plan`, `depth` nodes down; past
-/// `MAX_JUDGED_DEPTH` taken as not (RULES.md R-CF-6).
+/// `LogicalPlan::one_row_at_most` of `plan`, `depth` nodes down. Past
+/// `MAX_JUDGED_DEPTH` it is taken as not (RULES.md R-CF-6).
 fn one_row(plan: &LogicalPlan, depth: usize) -> bool {
     if depth > MAX_JUDGED_DEPTH {
         return false;
@@ -48,7 +48,7 @@ fn one_row(plan: &LogicalPlan, depth: usize) -> bool {
     }
 }
 
-// Unit tests: which plans give one row at most (RULES.md R-TEST-1).
+// Unit tests of which plans give one row at most (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,4 +1,4 @@
-//! Unit tests: which parts the rule takes, onto which operand, over a
+//! Unit tests of which parts the rule takes, onto which operand, over a
 //! guard or not, and the plans it leaves (RULES.md R-TEST-1, R-TEST-8).
 
 use super::*;
@@ -70,12 +70,12 @@ fn guarded(plan: &LogicalPlan) -> bool {
     right.width() == 0
 }
 
-/// Verifies: [X3.135-1986 §5.20 GR2b]; [DESIGN] RULES.md D373, D15: of
+/// Verifies: [X3.135-1986 §5.20 GR2b]; [DESIGN] RULES.md D373, D15. Of
 /// `A.X / A.Y > B.Z`, the quotient, which can raise and reads A alone, is
 /// a column after A's over a guard of B, and the conjunct reads it and no
-/// longer raises; of a collated equality, each sort key is its operand's
-/// column with no guard; of `A.X + 1 > B.Z`, the sum, which cannot raise of
-/// INTEGER columns, is left; the projection over the chain keeps its
+/// longer raises. Of a collated equality, each sort key is its operand's
+/// column with no guard. Of `A.X + 1 > B.Z`, the sum, which cannot raise of
+/// INTEGER columns, is left. The projection over the chain keeps its
 /// columns.
 #[test]
 fn parts_are_columns_of_their_operands() {
@@ -92,10 +92,10 @@ fn parts_are_columns_of_their_operands() {
     assert!(filtered(sum, product(operand(2), operand(1))).is_none());
 }
 
-/// Verifies: [ISO/IEC 9075:1992 §6.9 GR1, GR2]; [DESIGN] RULES.md D373:
-/// the rule takes nothing of a conjunct whose raising part reads two
+/// Verifies: [ISO/IEC 9075:1992 §6.9 GR1, GR2]; [DESIGN] RULES.md D373.
+/// The rule takes nothing of a conjunct whose raising part reads two
 /// operands, of a CASE's result, or of a conjunct of one operand, nor of a
-/// filter over no product; and nothing needing a guard when an operand
+/// filter over no product. It takes nothing needing a guard when an operand
 /// has an outer reference.
 ///
 /// Decision `guard needed && an operand has an outer reference` in
@@ -119,11 +119,11 @@ fn what_cannot_be_taken_is_left() {
     assert!(filtered(keyed(0, 2), product(operand(2), outer)).is_some(), "F T");
 }
 
-/// Verifies: [ISO/IEC 9075:1992 §7.5 GR1c, GR5]; [DESIGN] RULES.md D373:
-/// of a LEFT join's ON, a raising part of the operand that supplies nulls
-/// is taken over a guard; a raising part of the preserved one is not,
-/// and of a FULL join neither is; a sort key, which cannot raise, is
-/// taken of either; a sum that cannot raise is left.
+/// Verifies: [ISO/IEC 9075:1992 §7.5 GR1c, GR5]; [DESIGN] RULES.md D373.
+/// Of a LEFT join's ON, a raising part of the operand that supplies nulls
+/// is taken over a guard. A raising part of the preserved one is not,
+/// and of a FULL join neither is. A sort key, which cannot raise, is
+/// taken of either. A sum that cannot raise is left.
 ///
 /// Decision `supplies(at) || safe(at, e)` in `Join::hoisted`. MC/DC:
 /// (F F) left; (T F) taken; (F T) taken.
@@ -145,10 +145,10 @@ fn outer_joins_take_parts_of_the_operand_that_supplies_nulls() {
     assert!(applied(&join(OuterJoin::Left, sum)).is_none());
 }
 
-/// Verifies: [ISO/IEC 9075:1992 §7.5 GR1c]; [DESIGN] RULES.md D373: a
+/// Verifies: [ISO/IEC 9075:1992 §7.5 GR1c]; [DESIGN] RULES.md D373. A
 /// LEFT join of a chain of products, through a projection of its columns,
 /// whose condition reads one operand of it, is that operand's LEFT join
-/// within the chain, its columns in their order; one reading two operands,
+/// within the chain, its columns in their order. One reading two operands,
 /// one that can raise, and a RIGHT join are left.
 #[test]
 fn left_joins_move_onto_the_operand_they_read() {

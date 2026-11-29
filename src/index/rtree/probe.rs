@@ -11,7 +11,8 @@ pub(super) fn key(bounds: Bounds, width: usize) -> Key {
     Key(coordinates.take(width).map(Value::Approx).collect())
 }
 
-/// Check candidate coordinates on the stack; only matches allocate keys.
+/// Whether a candidate's coordinates answer `probe`. They are checked on
+/// the stack, so only matches allocate keys.
 pub(super) fn answers(probe: &Probe, bounds: Bounds, width: usize) -> bool {
     let [lx, ly] = bounds.lower();
     let [hx, hy] = bounds.upper();
@@ -19,9 +20,10 @@ pub(super) fn answers(probe: &Probe, bounds: Bounds, width: usize) -> bool {
     probe.answers(values.iter().take(width))
 }
 
-/// None is an empty result. Four-column keys denote rectangles; crossed
-/// necessary half-planes can describe a rectangle spanning both bounds,
-/// so use their hull rather than incorrectly declaring them impossible.
+/// The window a probe's comparisons bound, or none if it finds nothing.
+/// Four-column keys denote rectangles. Crossed half-planes of one axis can
+/// describe a rectangle spanning both bounds, so their hull is searched
+/// rather than declared impossible.
 pub(super) fn window(probe: &Probe, width: usize) -> Option<Bounds> {
     let mut low = [-f64::MAX; DIMENSIONS];
     let mut high = [f64::MAX; DIMENSIONS];

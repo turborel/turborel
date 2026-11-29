@@ -38,9 +38,9 @@ fn sample(count: usize) -> Vec<f32> {
     (0..count.checked_mul(DIMS).unwrap()).map(|i| f32::from(u16::try_from(i.wrapping_mul(7).wrapping_rem(23)).unwrap())).collect()
 }
 
-/// Verifies: [EXTENSION] vector_standard §6.1 R6.1: HAMMING counts the
-/// elements that differ; JACCARD of BINARY vectors is one less the share
-/// of set bits set in both, 0 of vectors with none set; COSINE of a zero
+/// Verifies: [EXTENSION] vector_standard §6.1 R6.1. HAMMING counts the
+/// elements that differ; JACCARD of BINARY vectors is one less the share of
+/// set bits set in both, 0 of vectors with none set; COSINE of a zero
 /// vector is the middle of its range; its normed form is bit for bit the
 /// plain one, and a metric not measured by norms is measured plainly.
 #[test]
@@ -64,10 +64,9 @@ fn built_in_distances_as_the_engines_measure() {
     assert!((disk.distance(&a, &b) - 5.0).abs() < f32::EPSILON);
 }
 
-/// Verifies: [EXTENSION] vector_standard §8: a user-defined metric is
-/// given the vectors packed in the column's own format, FLOAT64 as
-/// FLOAT32; a null, a failure or a distance not finite is taken as
-/// farthest.
+/// Verifies: [EXTENSION] vector_standard §8. A user-defined metric is given
+/// the vectors packed in the column's own format, FLOAT64 as FLOAT32; a
+/// null, a failure or a distance not finite is taken as farthest.
 #[test]
 fn user_metrics_see_the_columns_format() {
     let metric = summing(|sum| Ok(Some(sum)));
@@ -87,10 +86,9 @@ fn user_metrics_see_the_columns_format() {
     }
 }
 
-/// Verifies: [EXTENSION] vector_standard §7.2: a database quantizer as
+/// Verifies: [EXTENSION] vector_standard §7.2. A database quantizer as
 /// DiskANN's trains codes on a sample, encodes a vector to codes of its
-/// length, measures codes from a query, and reads back the codes it
-/// writes.
+/// length, measures codes from a query, and reads back the codes it writes.
 #[test]
 fn disk_quantizer_trains_measures_and_reads_back() {
     let pq = quantizer_named(&built_in_quantizers(), PQ).unwrap();
@@ -110,10 +108,10 @@ fn disk_quantizer_trains_measures_and_reads_back() {
     assert!(quantizer.read(&[0xFF]).is_err());
 }
 
-/// Verifies: [EXTENSION] vector_standard §7.2: HNSW and IVF keep SQ8
-/// codes of their own; another database quantizer is theirs by its
-/// codebooks, encoding and decoding near the vector, and a codebook read
-/// back of other dimensions is refused as corrupt, SQLCODE -916.
+/// Verifies: [EXTENSION] vector_standard §7.2. HNSW and IVF keep SQ8 codes
+/// of their own; another database quantizer is theirs by its codebooks,
+/// encoding and decoding near the vector, and a codebook read back of other
+/// dimensions is refused as corrupt, SQLCODE -916.
 #[test]
 fn codec_quantizer_keeps_codebooks() {
     let quantizers = built_in_quantizers();

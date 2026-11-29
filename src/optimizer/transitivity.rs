@@ -10,11 +10,11 @@ use crate::value::{CompOp, NormKey};
 pub const PREDICATE_TRANSITIVITY: &str = "predicate_transitivity";
 
 /// Where a filter's conjuncts equate two columns and compare one of them
-/// with a constant or a `?`, adds the same comparison of the other: if
+/// with a constant or a `?`, adds the same comparison of the other. If
 /// `a = b` and `a < 5` are true, so is `b < 5`, as equal values compare
 /// alike with any value [X3.135-1986 §5.11 GR4, GR5]. The filter keeps the
 /// same rows, and the added conjunct, a comparison of a column with a
-/// constant, raises no error; but it can be pushed to `b`'s table, or
+/// constant, raises no error. But it can be pushed to `b`'s table, or
 /// answered by its index. A `?` is one value in an execution, so it is
 /// added as it is, the same place filled once, and a plan made with slots
 /// gains what one made with the execution's values gains (RULES.md D1344).
@@ -26,8 +26,8 @@ pub const PREDICATE_TRANSITIVITY: &str = "predicate_transitivity";
 pub struct PredicateTransitivity;
 
 /// What a comparison compares a column with, as two comparisons are found
-/// to be of one value: a constant's form under which identical values are
-/// equal (`Value::norm`), or a `?`'s place, which has one value in an
+/// to be of one value. It is a constant's form under which identical values
+/// are equal (`Value::norm`), or a `?`'s place, which has one value in an
 /// execution.
 #[derive(Clone, PartialEq)]
 enum Held {
@@ -79,30 +79,19 @@ pub(super) fn equated(c: &Cond) -> Option<(usize, usize)> {
 /// "column `<op>` constant" or "column `<op>` ?", or either turned around.
 fn compared(c: &Cond) -> Option<Compared> {
     let Cond::Compare(left, op, right) = c else { return None };
-    let (column, op, value, held) = match (left, right) {
-        (Expr::Column(i), Expr::Const(v)) => (*i, *op, right, Held::Norm(v.norm())),
-        (Expr::Const(v), Expr::Column(i)) => (*i, op.flip(), left, Held::Norm(v.norm())),
-        (Expr::Column(i), Expr::Dynamic(slot)) => (*i, *op, right, Held::Place(slot.index)),
-        (Expr::Dynamic(slot), Expr::Column(i)) => (*i, op.flip(), left, Held::Place(slot.index)),
-        (
-            Expr::Column(_)
-            | Expr::Const(_)
-            | Expr::Neg(_)
-            | Expr::Arith(..)
-            | Expr::Call(..)
-            | Expr::Outer(..)
-            | Expr::Dynamic(_)
-            | Expr::Case(..)
-            | Expr::Cast(..)
-            | Expr::SortKey(..)
-            | Expr::Domain(..)
-            | Expr::Warned(..)
-            | Expr::Subquery(..)
-            | Expr::Truth(_)
-            | Expr::NextValue(_)
-            | Expr::Invoked(_),
-            _,
-        ) => return None,
+    let (column, op, value) = if let Expr::Column(i) = left {
+        (*i, *op, right)
+    } else if let Expr::Column(i) = right {
+        (*i, op.flip(), left)
+    } else {
+        return None;
+    };
+    let held = if let Expr::Const(v) = value {
+        Held::Norm(v.norm())
+    } else if let Expr::Dynamic(slot) = value {
+        Held::Place(slot.index)
+    } else {
+        return None;
     };
     Some((column, op, value.clone(), held))
 }

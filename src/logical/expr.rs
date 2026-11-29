@@ -1,14 +1,14 @@
-//! \[DESIGN\] Bound expressions: `<value expression>` (`Expr`) and
+//! \[DESIGN\] Bound expressions, `<value expression>` (`Expr`) and
 //! `<search condition>` (`Cond`), over the columns of a node's input row.
 //!
-//! Every pass over them goes through one traversal: `Expr::map_children`
+//! Every pass over them goes through one traversal. `Expr::map_children`
 //! and `Expr::for_each_child` reach each expression an expression is made
-//! of, those of the conditions it holds among them, and `Cond::map_exprs`
-//! and `Cond::for_each_expr` the expressions a condition compares; the
-//! outer expressions of a subquery are over the same rows, its plan's are
-//! not. A new kind of expression is added to its definition, the
-//! traversal, evaluation (`exec/eval.rs`) and rendering; the passes built on
-//! the traversal follow it.
+//! of, those of the conditions it holds among them. `Cond::map_exprs` and
+//! `Cond::for_each_expr` reach the expressions a condition compares. The
+//! outer expressions of a subquery are over the same rows, and its plan's
+//! are not. A new kind of expression is added to its definition, the
+//! traversal, evaluation (`exec/eval.rs`) and rendering. The passes built
+//! on the traversal then follow it.
 
 use std::sync::Arc;
 
@@ -25,8 +25,9 @@ use crate::value::{ArithOp, CompOp, DataType, Value, constant_prefix};
 pub struct DomainChecks {
     /// The domain.
     pub domain: QualifiedName,
-    /// Each constraint's name, and its condition: over a row of the value
-    /// alone, VALUE its one column, as no traversal of the CAST reaches.
+    /// Each constraint's name, and its condition. The condition is over a
+    /// row of the value alone, VALUE its one column, so no traversal of the
+    /// CAST reaches it.
     pub checks: Vec<(QualifiedName, Cond)>,
 }
 
@@ -49,12 +50,12 @@ pub enum Truth {
     True,
     /// false
     False,
-    /// unknown: a comparison with a null [X3.135-1986 §5.11 GR2].
+    /// unknown, as of a comparison with a null [X3.135-1986 §5.11 GR2].
     Unknown,
 }
 
 impl Truth {
-    /// [ISO/IEC 9075-2:2023 §4.6.1] The BOOLEAN value of it: Unknown is
+    /// [ISO/IEC 9075-2:2023 §4.6.1] The BOOLEAN value of it. Unknown is
     /// the null value.
     pub fn value(self) -> Value {
         match self {
@@ -64,8 +65,8 @@ impl Truth {
         }
     }
 
-    /// [ISO/IEC 9075-2:2023 §4.6.1] The truth value `v` is: the null value
-    /// Unknown. A value of another kind, which the binder lets no boolean
+    /// [ISO/IEC 9075-2:2023 §4.6.1] The truth value `v` is. The null value
+    /// is Unknown. A value of another kind, which the binder lets no boolean
     /// predicand be [§6.46 SR3], is Unknown too.
     pub fn of(v: &Value) -> Truth {
         match v {
@@ -103,61 +104,61 @@ pub enum Expr {
     Neg(Box<Expr>),
     /// A dyadic arithmetic operator [X3.135-1986 §5.9 GR5].
     Arith(Box<Expr>, ArithOp, Box<Expr>),
-    /// A registered scalar function: one of the standard's, called with
-    /// its own syntax [ISO/IEC 9075:1992 §6.6, §6.7, §6.13], or an
+    /// A registered scalar function. It is one of the standard's, called
+    /// with its own syntax [ISO/IEC 9075:1992 §6.6, §6.7, §6.13], or an
     /// \[EXTENSION\] called by name.
     Call(ScalarRef, Vec<Expr>),
-    /// An outer reference [X3.135-1986 §5.7 SR4], in a subquery's plan: the
-    /// value of its outer expression at this slot (`Subquery::outer`), and
-    /// the column's name, for display. Replaced by that value before the
+    /// An outer reference [X3.135-1986 §5.7 SR4], in a subquery's plan. It
+    /// holds the place of its outer expression (`Subquery::outer`), and the
+    /// column's name, for display. It is replaced by that value before the
     /// plan runs (`Subquery::bound`).
     Outer(usize, String),
     /// \[EXTENSION\] [ISO/IEC 9075:1992 §6.2, §17.9 GR5] A `<dynamic
     /// parameter specification>` of a prepared statement's plan, kept
-    /// between its executions (RULES.md D45): replaced by its value, cast
-    /// to its type, before the plan is planned and run (`logical/dynamic.rs`).
+    /// between its executions (RULES.md D45). It is replaced by its value,
+    /// cast to its type, before the plan is planned and run (`logical/dynamic.rs`).
     Dynamic(Slot),
     /// [ISO/IEC 9075:1992 §6.9] A `<case expression>`, NULLIF and COALESCE
-    /// among them: the result of the first WHEN whose condition is true,
-    /// else of the ELSE \[GR1, GR2\]. Its arms are shared, so a plan
+    /// among them. It gives the result of the first WHEN whose condition is
+    /// true, else of the ELSE \[GR1, GR2\]. Its arms are shared, so a plan
     /// kept and copied for each execution copies none of them.
     Case(Arc<[(Cond, Expr)]>, Box<Expr>),
     /// [ISO/IEC 9075:1992 §6.10] CAST to a data type.
     Cast(Box<Expr>, DataType),
-    /// [ISO/IEC 9075:1992 §6.10 GR13] CAST to a domain: the value CAST to
-    /// its data type, which none of its constraints may find false.
+    /// [ISO/IEC 9075:1992 §6.10 GR13] CAST to a domain. The value is CAST to
+    /// its data type, and none of its constraints may find it false.
     Domain(Box<Expr>, Arc<DomainChecks>),
     /// \[EXTENSION\] [ISO/IEC 9075-2:2023 §9.15] A character string's sort key
-    /// under a collation, as bits, or the null value: how a comparison
-    /// under a collation other than the default sees its operand (RULES.md
-    /// D60). Made by `Expr::sort_key`.
+    /// under a collation, as bits, or the null value. A comparison under a
+    /// collation other than the default sees its operand so (RULES.md D60).
+    /// It is made by `Expr::sort_key`.
     SortKey(Box<Expr>, CollationRef),
     /// [ISO/IEC 9075:1992 §7.11 GR1] A `<scalar subquery>`, or a column, at
-    /// this position, of a `<row subquery>`: the value there of its one
-    /// row, null if it has none [§6.11 GR2].
+    /// this position, of a `<row subquery>`. It is the value there of its
+    /// one row, null if it has none [§6.11 GR2].
     Subquery(Arc<Subquery>, usize),
     /// [ISO/IEC 9075-2:2023 §6.46] A `<boolean value expression>` as a
-    /// value: True, False, or the null value for Unknown [§4.6.1].
+    /// value, True, False, or the null value for Unknown [§4.6.1].
     Truth(Box<Cond>),
     /// [ISO/IEC 9075-2:2023 §6.14] NEXT VALUE FOR the sequence generator
-    /// its statement saw: a value drawn from its counter for each row, the
-    /// same for every one of the generator in the row \[GR1\].
+    /// its statement saw. A value is drawn from its counter for each row,
+    /// the same for every one of the generator in the row \[GR1\].
     NextValue(Arc<SequenceDesc>),
     /// [ISO/IEC 9075-2:2023 §9.18] An invocation of an SQL-invoked
     /// function of an SQL routine body (`logical/invoked.rs`).
     Invoked(Arc<Invocation>),
     /// \[DESIGN\] An expression whose evaluation raises the completion
     /// condition, a warning, each time it returns [ISO/IEC 9075:1992
-    /// §3.3.4.1], as its binding found: XMLMAP of a column it cannot map
-    /// [ISO/IEC 9075-14:2006 draft §9.11 GR3] (RULES.md D53). Only these
-    /// raise one after they run, so no other expression pays for it.
+    /// §3.3.4.1], as its binding found (RULES.md D53). An example is XMLMAP
+    /// of a column it cannot map [ISO/IEC 9075-14:2006 draft §9.11 GR3].
+    /// Only these raise one after they run, so no other expression pays.
     Warned(Box<Expr>, SqlState),
 }
 
 /// A bound `<search condition>` [X3.135-1986 §5.18].
 #[derive(Debug, Clone)]
 pub enum Cond {
-    /// A condition already known; produced by rewrite rules.
+    /// A condition already known, as rewrite rules produce.
     Const(Truth),
     /// OR [X3.135-1986 §5.18 GR2].
     Or(Box<Cond>, Box<Cond>),
@@ -167,33 +168,35 @@ pub enum Cond {
     Not(Box<Cond>),
     /// A `<comparison predicate>` [X3.135-1986 §5.11].
     Compare(Expr, CompOp, Expr),
-    /// A `<null predicate>` [X3.135-1986 §5.15]: the value, and true for IS
+    /// A `<null predicate>` [X3.135-1986 §5.15], of the value, true for IS
     /// NOT NULL.
     IsNull(Expr, bool),
     /// [ISO/IEC 9075-2:2023 §8.15] `<distinct predicate>` of two values,
-    /// never Unknown: whether they are distinct, two nulls not, a null and
-    /// a value so \[GR1\]. IS NOT DISTINCT FROM is its negation \[SR6\].
+    /// never Unknown. It is whether they are distinct. Two nulls are not,
+    /// and a null and a value are \[GR1\]. IS NOT DISTINCT FROM is its
+    /// negation \[SR6\].
     Distinct(Expr, Expr),
-    /// A `<like predicate>` [X3.135-1986 §5.14]: the value matched, the
+    /// A `<like predicate>` [X3.135-1986 §5.14], of the value matched, the
     /// `<pattern>`, and the `<escape character>` if one was given.
     Like(Expr, Expr, Option<Expr>),
     /// An `<exists predicate>` [X3.135-1986 §5.17].
     Exists(Arc<Subquery>),
-    /// A comparison of a row of values with the rows of a subquery: a
+    /// A comparison of a row of values with the rows of a subquery. It is a
     /// `<quantified predicate>` [X3.135-1986 §5.16], which `<in predicate>` is
     /// [X3.135-1986 §5.13 GR2], or a `<comparison predicate>` with a
-    /// `<subquery>` [X3.135-1986 §5.11]; of degree one, or of a row value
-    /// constructor's degree [ISO/IEC 9075:1992 §8.7].
+    /// `<subquery>` [X3.135-1986 §5.11]. It is of degree one, or of a row
+    /// value constructor's degree [ISO/IEC 9075:1992 §8.7].
     Quantified(Vec<Expr>, CompOp, Quantifier, Arc<Subquery>),
-    /// [ISO/IEC 9075:1992 §8.12] `<boolean test>`: the condition IS (or,
-    /// if the flag, IS NOT) the truth value.
+    /// [ISO/IEC 9075:1992 §8.12] `<boolean test>`, whether the condition IS
+    /// (or, if the flag, IS NOT) the truth value.
     Is(Box<Cond>, Truth, bool),
-    /// [ISO/IEC 9075-2:2023 §8.11] `<unique predicate>`: no two rows of
-    /// the subquery equal; if the flag, NULLS DISTINCT, two rows with a null
-    /// never equal, else NULLS NOT DISTINCT, a null equal to a null.
+    /// [ISO/IEC 9075-2:2023 §8.11] `<unique predicate>`, true if no two rows
+    /// of the subquery are equal. With the flag, NULLS DISTINCT, two rows
+    /// with a null are never equal. Else, NULLS NOT DISTINCT, a null equals
+    /// a null.
     Unique(Arc<Subquery>, bool),
-    /// [ISO/IEC 9075:1992 §8.10] `<match predicate>`: the row of values
-    /// matches a row of the subquery, a unique one if UNIQUE.
+    /// [ISO/IEC 9075:1992 §8.10] `<match predicate>`, true if the row of
+    /// values matches a row of the subquery, a unique one if UNIQUE.
     Match {
         /// The row of values.
         values: Vec<Expr>,
@@ -204,12 +207,12 @@ pub enum Cond {
         /// The `<table subquery>`.
         subquery: Arc<Subquery>,
     },
-    /// [ISO/IEC 9075-2:2023 §6.46] A `<boolean predicand>`: the truth
-    /// value of a BOOLEAN value, the null value Unknown [§4.6.1].
+    /// [ISO/IEC 9075-2:2023 §6.46] A `<boolean predicand>`, the truth value
+    /// of a BOOLEAN value, the null value Unknown [§4.6.1].
     Value(Expr),
     /// \[DESIGN\] An `<in predicate>` of constants judged by their set
-    /// (`logical/sets.rs`): the OR of the value's equalities with each
-    /// [X3.135-1986 §5.13 GR2], as the physical planner makes a long one.
+    /// (`logical/sets.rs`). It is the OR of the value's equalities with each
+    /// [X3.135-1986 §5.13 GR2]. The physical planner makes one of a long list.
     In(Expr, Arc<InSet>),
 }
 
@@ -220,15 +223,15 @@ pub enum Quantifier {
     All,
     /// SOME or ANY [X3.135-1986 §5.16 GR2c, d].
     Some,
-    /// No quantifier: the subquery gives at most one value [X3.135-1986 §5.11
-    /// GR1], none being unknown [X3.135-1986 §5.11 GR2].
+    /// No quantifier. The subquery gives at most one value [X3.135-1986 §5.11
+    /// GR1], and none is unknown [X3.135-1986 §5.11 GR2].
     One,
 }
 
 impl Expr {
-    /// `self` with each expression it is made of replaced by `f` of it:
-    /// its operands and arguments, the expressions of its conditions, and
-    /// a subquery's outer expressions.
+    /// `self` with each expression it is made of replaced by `f` of it.
+    /// These are its operands and arguments, the expressions of its
+    /// conditions, and a subquery's outer expressions.
     #[must_use]
     pub fn map_children(self, f: &mut dyn FnMut(Expr) -> Expr) -> Expr {
         match self {
@@ -278,19 +281,20 @@ impl Expr {
     }
 
     /// [ISO/IEC 9075-2:2023 §6.14] Whether it, or an expression it is made
-    /// of, draws a value of a sequence generator: evaluated once for each
-    /// row, as its statement's rows are made, never moved nor folded.
+    /// of, draws a value of a sequence generator. Such an expression is
+    /// evaluated once for each row as its statement's rows are made, and is
+    /// never moved nor folded.
     pub fn draws(&self) -> bool {
         let mut draws = matches!(self, Expr::NextValue(_));
         self.for_each_child(&mut |e| draws = draws || e.draws());
         draws
     }
 
-    /// `e`'s sort key under `collation`: of a constant, the constant key, so
-    /// a probe or IN list can use it.
+    /// `e`'s sort key under `collation`. Of a constant it is the constant
+    /// key, so a probe or IN list can use it.
     pub fn sort_key(e: Expr, collation: &CollationRef) -> Expr {
-        // A constant's key made now; one a plug-in's collation fails to make
-        // is made again as the statement runs, and fails it there.
+        // A constant's key is made now. One a plug-in's collation fails to
+        // make is made again as the statement runs, and fails it there.
         if let Some(key) = if let Expr::Const(v) = &e { collation.sort_key(v).ok() } else { None } {
             return Expr::Const(key);
         }
@@ -298,24 +302,19 @@ impl Expr {
     }
 
     /// Whether evaluating this expression can raise a run-time error.
-    /// Arithmetic can ([X3.135-1986 §5.9 GR5, GR6]), and so can a function,
-    /// a CAST [ISO/IEC 9075:1992 §6.10], to a domain too, a scalar subquery with more
-    /// than one row [§7.11 GR1], and NEXT VALUE FOR a generator exhausted
-    /// [ISO/IEC 9075-2:2023 §9.35 GR3a]; a column, a constant, a sort key and monadic minus
-    /// cannot (exact values never exceed `MAX_EXACT_PRECISION` digits, so
-    /// negation cannot overflow), and CASE only through its parts, as a
-    /// truth value only through its condition. A function that opts in to
-    /// index lookups promises never to raise for accepted arguments (D34),
-    /// as does one that is `raise_free` (D106), but computing those
-    /// arguments can still raise. A `?`'s value its cast cut raises the
-    /// warning 01004 (RULES.md D391), a completion condition, as an error
-    /// raises an exception condition [ISO/IEC 9075:1992 §3.3.4.1]. So a
-    /// cursor of it reads its rows at OPEN and completes with the warning,
-    /// however far it is fetched (RULES.md D15). Arithmetic on slots and
-    /// constants alone is judged by their types (`can_raise_typed`), so a
-    /// sum of a `?` and a constant whose digits fit raises nothing, as the
-    /// constant it folds to with a value does not (RULES.md D613). A CAST
-    /// of a constant raises only what casting it raises (RULES.md D774).
+    /// Arithmetic can [X3.135-1986 §5.9 GR5, GR6], and so can a function, a
+    /// CAST [ISO/IEC 9075:1992 §6.10], to a domain too, a scalar subquery of
+    /// more than one row [§7.11 GR1], and NEXT VALUE FOR a generator
+    /// exhausted [ISO/IEC 9075-2:2023 §9.35 GR3a]. A column, a constant, a
+    /// sort key and monadic minus cannot, because exact values never exceed
+    /// `MAX_EXACT_PRECISION` digits. CASE and a truth value raise only
+    /// through their parts. A function that opts in to index lookups (D34)
+    /// or is `raise_free` (D106) never raises for accepted arguments, but
+    /// computing those can. A `?`'s value whose cast cut it raises the
+    /// warning 01004 (RULES.md D391), so it counts as raising (RULES.md
+    /// D15). Arithmetic on slots and constants alone is judged by their
+    /// types (`can_raise_typed`, RULES.md D613). A CAST of a constant raises
+    /// only what casting it raises (RULES.md D774).
     pub fn can_raise(&self) -> bool {
         match self {
             Expr::Arith(..) => super::can_raise_typed(self, &|_| None),
@@ -340,8 +339,8 @@ impl Expr {
 
 impl Cond {
     /// `self` with each expression it compares replaced by `f` of it, the
-    /// outer expressions of its subqueries among them; not those of a
-    /// subquery's plan, which are over the subquery's rows.
+    /// outer expressions of its subqueries among them. Those of a
+    /// subquery's plan are not, because they are over the subquery's rows.
     #[must_use]
     pub fn map_exprs(self, f: &mut dyn FnMut(Expr) -> Expr) -> Cond {
         match self {
@@ -425,13 +424,14 @@ impl Cond {
         }
     }
 
-    /// Whether evaluating this condition can raise a run-time error: only
-    /// through the expressions it compares. Comparison itself cannot fail: it is
-    /// unknown if either value is null and otherwise true or false ([X3.135-1986 §5.11 GR2, GR3]).
-    /// LIKE can: a pattern with an escape character may have no partitioning
-    /// [X3.135-1986 §5.14 GR2a ii], unless its pattern and escape character, if any, are constants that pass
-    /// (`value::constant_prefix`). A subquery can if its plan can, and a
-    /// comparison with one value can find more [X3.135-1986 §5.11 GR1].
+    /// Whether evaluating this condition can raise a run-time error. It can
+    /// through the expressions it compares. Comparison itself cannot fail.
+    /// It is unknown if either value is null, and otherwise true or false
+    /// [X3.135-1986 §5.11 GR2, GR3]. LIKE can, because a pattern with an
+    /// escape character may have no partitioning [X3.135-1986 §5.14 GR2a
+    /// ii], unless its pattern and escape character, if any, are constants
+    /// that pass (`value::constant_prefix`). A subquery can if its plan can,
+    /// and a comparison with one value can find more [X3.135-1986 §5.11 GR1].
     pub fn can_raise(&self) -> bool {
         let own = match self {
             // A pattern and an escape character, constants that pass,
@@ -478,7 +478,7 @@ pub fn and_all(conds: Vec<Cond>) -> Option<Cond> {
     balanced(conds, Cond::And)
 }
 
-/// The disjunction of `conds`, or `None` if there are none: built balanced,
+/// The disjunction of `conds`, or `None` if there are none. It is built balanced,
 /// as `and_all` builds a conjunction, so a long `<in value list>` makes no
 /// condition deeper than about log2(n) (RULES.md R-CF-6). OR is
 /// associative under its truth table [X3.135-1986 §5.18 GR2].
@@ -508,8 +508,8 @@ fn balanced(conds: Vec<Cond>, join: fn(Box<Cond>, Box<Cond>) -> Cond) -> Option<
     level.pop()
 }
 
-/// Adds to `out` every column position `e` refers to: not those of a
-/// subquery's own rows, but those of this row in its outer expressions.
+/// Adds to `out` every column position `e` refers to. Those of a
+/// subquery's own rows are not added, but those in its outer expressions are.
 pub fn expr_columns(e: &Expr, out: &mut Vec<usize>) {
     if let Expr::Column(i) = e {
         out.push(*i);
@@ -535,15 +535,15 @@ pub fn map_cond_columns(c: Cond, f: &impl Fn(usize) -> usize) -> Cond {
     c.map_exprs(&mut |e| map_expr_columns(e, f))
 }
 
-/// `c` with every expression over its rows replaced by `f(expression)`:
-/// those it compares, and the outer expressions of its subqueries, which
-/// are over the same rows; not those of a subquery's plan, which are over
-/// the subquery's rows.
+/// `c` with every expression over its rows replaced by `f(expression)`.
+/// These are those it compares and the outer expressions of its
+/// subqueries, which are over the same rows. Those of a subquery's plan
+/// are over the subquery's rows, and are left alone.
 pub fn map_cond_exprs(c: Cond, f: &impl Fn(Expr) -> Expr) -> Cond {
     c.map_exprs(&mut |e| f(e))
 }
 
-// Unit tests: `can_raise` decides whether a rewrite may evaluate a condition
-// on more rows (RULES.md R-TEST-1, R-TEST-8).
+// Unit tests of `can_raise`, which decides whether a rewrite may evaluate a
+// condition on more rows (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests;

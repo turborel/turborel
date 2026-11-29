@@ -1,18 +1,21 @@
 //! \[DESIGN\] What a document must post to be found by a call (RULES.md
-//! D34): a formula of terms, and of AND and OR, true of every document the
-//! call is true of, and perhaps of more, which the WHERE check rejects.
+//! D34). It is a formula of terms, and of AND and OR, true of every
+//! document the call is true of, and perhaps of more, which the WHERE
+//! check rejects.
 //!
-//! * JSON_EXISTS: the node its path's member chain reaches, and what each
-//!   filter on the way asks. A filter's `@.k == lit`, or `@ == $v`, asks
-//!   the value at its chain; another comparison, `exists`, `like_regex`
-//!   or `starts with`, the nodes its operands reach; `&&` and `||` their
-//!   operands' AND and OR; `!` and `is unknown` nothing. A wildcard member
-//!   or an item method ends the chain: what follows asks nothing more.
-//! * JSON_VALUE(doc, chain) = v: the value at the chain, of a returned
-//!   type whose cast keeps its value (`CHARACTER VARYING` of turborel's
-//!   greatest length, BOOLEAN); of another, the node.
-//! * JSON_CONTAINS(doc, candidate): each scalar of the candidate at its
-//!   member chain, and each empty array or object's node.
+//! * JSON_EXISTS asks for the node its path's member chain reaches, and
+//!   what each filter on the way asks. A filter's `@.k == lit`, or
+//!   `@ == $v`, asks for the value at its chain. Another comparison,
+//!   `exists`, `like_regex` or `starts with` asks for the nodes its
+//!   operands reach. `&&` and `||` ask their operands' AND and OR, and `!`
+//!   and `is unknown` ask nothing. A wildcard member or an item method
+//!   ends the chain, so what follows asks nothing more.
+//! * JSON_VALUE(doc, chain) = v asks for the value at the chain, of a
+//!   returned type whose cast keeps its value (`CHARACTER VARYING` of
+//!   turborel's greatest length, BOOLEAN). Of another type it asks for the
+//!   node.
+//! * JSON_CONTAINS(doc, candidate) asks for each scalar of the candidate at
+//!   its member chain, and each empty array or object's node.
 //!
 //! A chain deeper than JSON.MAX_DEPTH asks for the node at that depth,
 //! and a value under JSON.PATHS_ONLY the node it is of.
@@ -25,7 +28,7 @@ use crate::value::{DataType, MAX_CHARACTER_LENGTH, Value};
 /// What a document must post.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Need {
-    /// Nothing: every document.
+    /// Nothing, so every document.
     Every,
     /// This term.
     Term(Term),
@@ -38,37 +41,39 @@ pub(super) enum Need {
 /// `a` and `b`.
 fn and(a: Need, b: Need) -> Need {
     match (a, b) {
-        (Need::Every, other) | (other, Need::Every) => other,
+        (Need::Every, other @ (Need::Every | Need::Term(_) | Need::And(_) | Need::Or(_)))
+        | (other @ (Need::Term(_) | Need::And(_) | Need::Or(_)), Need::Every) => other,
         (Need::And(mut xs), Need::And(ys)) => {
             xs.extend(ys);
             Need::And(xs)
         }
-        (Need::And(mut xs), other) | (other, Need::And(mut xs)) => {
+        (Need::And(mut xs), other @ (Need::Term(_) | Need::Or(_))) | (other @ (Need::Term(_) | Need::Or(_)), Need::And(mut xs)) => {
             xs.push(other);
             Need::And(xs)
         }
-        (a, b) => Need::And(vec![a, b]),
+        (a @ (Need::Term(_) | Need::Or(_)), b @ (Need::Term(_) | Need::Or(_))) => Need::And(vec![a, b]),
     }
 }
 
 /// `a` or `b`.
 fn or(a: Need, b: Need) -> Need {
     match (a, b) {
-        (Need::Every, _) | (_, Need::Every) => Need::Every,
+        (Need::Every, Need::Every | Need::Term(_) | Need::And(_) | Need::Or(_))
+        | (Need::Term(_) | Need::And(_) | Need::Or(_), Need::Every) => Need::Every,
         (Need::Or(mut xs), Need::Or(ys)) => {
             xs.extend(ys);
             Need::Or(xs)
         }
-        (Need::Or(mut xs), other) | (other, Need::Or(mut xs)) => {
+        (Need::Or(mut xs), other @ (Need::Term(_) | Need::And(_))) | (other @ (Need::Term(_) | Need::And(_)), Need::Or(mut xs)) => {
             xs.push(other);
             Need::Or(xs)
         }
-        (a, b) => Need::Or(vec![a, b]),
+        (a @ (Need::Term(_) | Need::And(_)), b @ (Need::Term(_) | Need::And(_))) => Need::Or(vec![a, b]),
     }
 }
 
-/// What a probe reads: the index's shape, and each named variable's item,
-/// none of one it cannot read.
+/// What a probe reads, the index's shape and each named variable's item.
+/// The item is none of one it cannot read.
 struct Cx<'a> {
     shape: Shape,
     variables: Vec<(&'a str, Option<Item>)>,
@@ -81,8 +86,8 @@ impl Cx<'_> {
         Need::Term(Chain::of(kept.iter().map(String::as_str)).node())
     }
 
-    /// One of `canons` at `chain`, if the index posts values there; else
-    /// the node.
+    /// One of `canons` at `chain`, if the index posts values there.
+    /// Otherwise the node.
     fn value(&self, chain: &[String], canons: &[Canon]) -> Need {
         if self.shape.paths_only || chain.len() > self.shape.max_depth || canons.is_empty() {
             return self.node(chain);
@@ -101,9 +106,9 @@ impl Cx<'_> {
     }
 }
 
-/// Where a path expression reaches: the member chain from the root,
-/// whether it is that node exactly or something below or made of it, and
-/// what its filters ask.
+/// Where a path expression reaches. It holds the member chain from the
+/// root, whether it is that node exactly or something below or made of it,
+/// and what its filters ask.
 #[derive(Debug, Clone)]
 struct Walk {
     chain: Vec<String>,
@@ -173,8 +178,8 @@ fn asks(predicate: &Predicate, cx: &Cx<'_>, current: &Walk) -> Need {
     }
 }
 
-/// The item a PASSING argument's value is: of FORMAT JSON, its JSON text
-/// parsed; none if it cannot be read, which then asks nothing.
+/// The item a PASSING argument's value is. Of FORMAT JSON it is its JSON
+/// text parsed. It is none if it cannot be read, which then asks nothing.
 fn passed(value: &Value, format_json: bool) -> Option<Item> {
     if !format_json {
         return Item::of_value(value).ok();
@@ -183,7 +188,7 @@ fn passed(value: &Value, format_json: bool) -> Option<Item> {
     parse(json, Keys::Any).ok()
 }
 
-/// The fields of a probe's value: its row's, or the value alone.
+/// The fields of a probe's value, its row's or the value alone.
 fn fields(value: &Value) -> Vec<Value> {
     if let Value::Row(fields) = value {
         return fields.to_vec();
@@ -207,13 +212,13 @@ pub(super) fn need_of(probe: &JsonProbe<'_>, value: &Value, shape: Shape) -> Nee
             let canons = compared.map(|v| canons_of(v, probe.returning)).unwrap_or_default();
             if w.exact && !canons.is_empty() { and(cx.value(&w.chain, &canons), w.need) } else { w.need(&cx) }
         }
-        (JsonOperator::Contains, _) => compared.map_or(Need::Every, |candidate| contained(candidate, &cx)),
-        (JsonOperator::Exists | JsonOperator::Value | JsonOperator::Query, _) => Need::Every,
+        (JsonOperator::Contains, None | Some(_)) => compared.map_or(Need::Every, |candidate| contained(candidate, &cx)),
+        (JsonOperator::Exists | JsonOperator::Value, None) | (JsonOperator::Query, None | Some(_)) => Need::Every,
     }
 }
 
 /// The canonical values a JSON_VALUE result equal to `value` posts, of
-/// the returned type `returning`: none where a cast may change a value.
+/// the returned type `returning`. None where a cast may change a value.
 fn canons_of(value: &Value, returning: Option<&DataType>) -> Vec<Canon> {
     let widest = returning.is_some_and(|t| *t == DataType::varying(MAX_CHARACTER_LENGTH));
     if let (Value::Char(s), true) = (value, widest) {
@@ -225,8 +230,8 @@ fn canons_of(value: &Value, returning: Option<&DataType>) -> Vec<Canon> {
     Vec::new()
 }
 
-/// What a candidate's JSON text asks of a document containing it: none of
-/// one that is no JSON text, so every document is found, and the WHERE
+/// What a candidate's JSON text asks of a document containing it. One that
+/// is no JSON text asks nothing, so every document is found, and the WHERE
 /// check raises as a scan would (RULES.md D15).
 fn contained(candidate: &Value, cx: &Cx<'_>) -> Need {
     let Value::Char(json) = candidate else { return Need::Every };

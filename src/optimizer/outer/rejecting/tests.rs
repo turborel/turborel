@@ -1,4 +1,4 @@
-//! Unit tests: the three truth tables over sets of truth values, and the
+//! Unit tests of the three truth tables over sets of truth values, and the
 //! conditions that are never true of a null operand (RULES.md R-TEST-1,
 //! R-TEST-8).
 
@@ -26,7 +26,7 @@ fn rejects(c: &Cond) -> bool {
     never_true(c, &|column| column >= 2)
 }
 
-/// Verifies: [ISO/IEC 9075:1992 §8.12 GR2] [DESIGN] RULES.md D1061: AND,
+/// Verifies: [ISO/IEC 9075:1992 §8.12 GR2] [DESIGN] RULES.md D1061. AND,
 /// NOT and IS over single truth values give the truth tables' values, and
 /// over sets of them each value some pair gives.
 #[test]
@@ -45,10 +45,10 @@ fn truth_tables_hold_over_single_values_and_sets() {
     assert_eq!(May::ANY.is(F, false), May { yes: true, no: true, unknown: false });
 }
 
-/// Verifies: [X3.135-1986 §5.11 GR2, §5.9 GR1] [DESIGN] RULES.md D1061: a
+/// Verifies: [X3.135-1986 §5.11 GR2, §5.9 GR1] [DESIGN] RULES.md D1061. A
 /// comparison of a column of the null operand, or of arithmetic on one,
-/// with any value is never true; of the other operand's columns alone it
-/// may be; IS NULL of one is true, and IS NOT NULL never.
+/// with any value is never true. Of the other operand's columns alone it
+/// may be. IS NULL of one is true, and IS NOT NULL never.
 #[test]
 fn comparisons_with_a_null_operand_s_column_are_never_true() {
     assert!(rejects(&less(column(0), column(2))));
@@ -62,7 +62,7 @@ fn comparisons_with_a_null_operand_s_column_are_never_true() {
     assert!(!rejects(&Cond::Distinct(column(0), column(2))), "null is distinct from a value");
 }
 
-/// Verifies: [ISO/IEC 9075:1992 §8.12 GR2] [DESIGN] RULES.md D1061: a
+/// Verifies: [ISO/IEC 9075:1992 §8.12 GR2] [DESIGN] RULES.md D1061. A
 /// conjunction is never true if either side never is, a disjunction only
 /// if both, and NOT of an unknown stays unknown.
 ///
@@ -84,11 +84,11 @@ fn connectives_bound_what_they_join() {
     assert!(rejects(&Cond::Is(Box::new(never()), U, true)));
 }
 
-/// Verifies: [ISO/IEC 9075:1992 §6.9 GR2] [DESIGN] RULES.md D1061: a CASE
+/// Verifies: [ISO/IEC 9075:1992 §6.9 GR2] [DESIGN] RULES.md D1061. A CASE
 /// is null if the first WHEN that can only be true gives a null, as the
-/// value an unnested subquery has of no row does (RULES.md D314); not if
-/// it gives a value, as COUNT's 0; and of a WHEN that may or may not be
-/// true only if its result and every later one are null.
+/// value an unnested subquery has of no row does (RULES.md D314). It is
+/// not if that gives a value, as COUNT's 0. Of a WHEN that may or may not
+/// be true it is null only if its result and every later one are.
 #[test]
 fn a_case_is_null_where_its_chosen_result_is() {
     let case = |whens: Vec<(Cond, Expr)>, otherwise: Expr| Expr::Case(whens.into(), Box::new(otherwise));

@@ -1,21 +1,22 @@
-//! \[EXTENSION\] The built-in full-text index, "fulltext" (RULES.md D86):
-//! an inverted index of terms to rows and the places of their words, kept
+//! \[EXTENSION\] The built-in full-text index, "fulltext" (RULES.md D86).
+//! It is an inverted index of terms to rows and the places of their words, kept
 //! in one B-link tree (`engine/tree.rs`) in a pager file of a buffer pool,
 //! as "btree" keeps its own. It indexes one character string column, each
 //! value a document cut into words by the tokenizer (`fulltext/text.rs`)
 //! [ISO/IEC 13249-2:2002 (CD, SC32 N0640) §4.1], and finds the rows of
 //! TEXT_MATCHES (`fulltext/matches.rs`) for a column and words.
 //!
-//! Its keys are projected (D85): an entry is counted under the hash of its
+//! Its keys are projected (D85). An entry is counted under the hash of its
 //! document (`document.rs`), not the document, which may be a large
 //! object, so readers recheck each row's document by its hash. The tree's
-//! layout is in `keys.rs`; a document's postings in `postings.rs`; its
-//! entries written and taken back in `write.rs`; read in `search.rs`; and
-//! built whole in `load.rs`; its options and locator are in `options.rs`.
+//! layout is in `keys.rs` and a document's postings in `postings.rs`.
+//! Entries are written and taken back in `write.rs`, read in `search.rs`,
+//! and built whole in `load.rs`. Its options and locator are in
+//! `options.rs`.
 //!
 //! A document's entries are written once, by the insert that finds no
 //! entry of its row and hash, and taken back by the remove that takes its
-//! last count: each count is changed in one descent, under its leaf's lock
+//! last count. Each count is changed in one descent, under its leaf's lock
 //! (`BLinkTree::update`), so threads changing entries at once never lose
 //! a count, of a document or of a term.
 
@@ -47,6 +48,7 @@ pub use options::{
 pub use postings::Position;
 pub(crate) use rank::score;
 
+use super::counted::Files;
 use super::{
     Entries, Index, IndexMethod, Key, KeyOrder, KeyProjection, NearestQuery, NearestSupport, NeighbourEntries, Predicate, Probe, RowIds,
 };
@@ -74,28 +76,28 @@ use options::{Options, located, options, options_of, ranking_named};
 /// The name of `FullTextMethod`.
 pub const FULLTEXT_METHOD: &str = "fulltext";
 
-/// \[DESIGN\] The most bytes of a term: a longer word is kept under its
+/// \[DESIGN\] The most bytes of a term. A longer word is kept under its
 /// first bytes (`document::term_of`).
 pub const MOST_TERM_BYTES: usize = 255;
 /// \[DESIGN\] The least bytes a block or a chunk past it has room for,
-/// past its key: it then holds some places.
+/// past its key, so it holds some places.
 const LEAST_ROOM: usize = 64;
 /// \[DESIGN\] Stripes of row locks, each serializing the changes of the
 /// rows whose ids it takes modulo their count, as the R-tree's do
-/// (`engine/rtree.rs`): fixed, whatever the index's size.
+/// (`engine/rtree.rs`). The count is fixed, whatever the index's size.
 const ROW_LOCKS: u64 = 64;
-/// \[DESIGN\] The stripes of term locks: a term's blocks are rewritten
+/// \[DESIGN\] The stripes of term locks. A term's blocks are rewritten
 /// under its stripe's.
 const TERM_LOCKS: u64 = 64;
 /// The seed of a term's stripe's hash.
 const TERM_SEED: u64 = 0x5445_524D;
 
 /// The work areas of the database a method is attached to, shared with its
-/// indexes: where a document's places spill (RULES.md D38).
+/// indexes, where a document's places spill (RULES.md D38).
 type Work = Arc<Mutex<Option<Arc<WorkAreas>>>>;
 
-/// Where an index sorts a document's places: the database's work areas,
-/// once known, else areas of `budget`, and the area it asks for.
+/// Where an index sorts a document's places. It holds the database's work
+/// areas, once known, else areas of `budget`, and the area it asks for.
 #[derive(Clone)]
 struct Spill {
     work: Work,
@@ -104,22 +106,21 @@ struct Spill {
 }
 
 impl Spill {
-    /// The work areas: the database's, or, before the method is attached
-    /// to one, areas of the method's own budget, made once and shared.
+    /// The work areas. They are the database's, or, before the method is
+    /// attached to one, areas of the method's own budget, made once and
+    /// shared.
     fn areas(&self) -> Arc<WorkAreas> {
         let mut work = lock_builtin(&self.work);
         Arc::clone(work.get_or_insert_with(|| Arc::new(WorkAreas::new(Arc::clone(&self.budget)))))
     }
 }
 
-/// \[EXTENSION\] The built-in full-text index method: inverted indexes in
-/// B-link trees in one pager file (RULES.md D86).
+/// \[EXTENSION\] The built-in full-text index method. It keeps inverted
+/// indexes in B-link trees in one pager file (RULES.md D86).
 pub struct FullTextMethod {
-    /// Where its indexes are; for a method in memory, made when the first
-    /// index is.
-    files: Mutex<Option<(Arc<BufferPool>, FileId)>>,
-    /// Its pages in memory, for a file made in memory.
-    memory: Arc<MemoryPages>,
+    /// Where its indexes are. For a method in memory, its file is made when
+    /// the first index is.
+    files: Files,
     /// The work areas its indexes spill to.
     work: Work,
     /// The rankings its indexes may name.
@@ -129,23 +130,18 @@ pub struct FullTextMethod {
 impl FullTextMethod {
     /// A method keeping its indexes in pager file `file` of `pool`.
     pub fn new(pool: Arc<BufferPool>, file: FileId) -> FullTextMethod {
-        FullTextMethod { files: Mutex::new(Some((pool, file))), memory: MemoryPages::new(0), work: Work::default(), rankings: built_in() }
+        FullTextMethod { files: Files::new(pool, file), work: Work::default(), rankings: built_in() }
     }
 
     /// As `new`, its indexes spilling to `work` at once, for a method not
     /// attached to a database (`attach`), as a temporary table's indexes'.
     pub fn with_work(pool: Arc<BufferPool>, file: FileId, work: Arc<WorkAreas>) -> FullTextMethod {
-        FullTextMethod {
-            files: Mutex::new(Some((pool, file))),
-            memory: MemoryPages::new(0),
-            work: Arc::new(Mutex::new(Some(work))),
-            rankings: built_in(),
-        }
+        FullTextMethod { files: Files::new(pool, file), work: Arc::new(Mutex::new(Some(work))), rankings: built_in() }
     }
 
     /// \[EXTENSION\] The projection of the keys of the index `index`
-    /// describes (D85), from its options alone, before it is made: the one
-    /// the index made by `create_on` for it gives.
+    /// describes (D85), from its options alone, before it is made. It is the
+    /// one the index made by `create_on` for it gives.
     ///
     /// # Errors
     ///
@@ -177,7 +173,7 @@ impl FullTextMethod {
 
     /// Where its indexes spill.
     fn spill(&self) -> Spill {
-        Spill { work: Arc::clone(&self.work), budget: self.memory.budget(), area: Area::new(WORK_FLOOR, DEFAULT_SPILL_BATCH) }
+        Spill { work: Arc::clone(&self.work), budget: self.files.budget(), area: Area::new(WORK_FLOOR, DEFAULT_SPILL_BATCH) }
     }
 
     /// A method keeping its indexes in memory, in a pool of its own made
@@ -189,18 +185,7 @@ impl FullTextMethod {
 
     /// A method keeping its indexes in `memory`, which others may share.
     pub(crate) fn sharing(memory: Arc<MemoryPages>) -> FullTextMethod {
-        FullTextMethod { files: Mutex::new(None), memory, work: Work::default(), rankings: built_in() }
-    }
-
-    /// Its file, made in memory if it has none yet.
-    fn files(&self) -> Result<(Arc<BufferPool>, FileId)> {
-        let mut files = lock_builtin(&self.files);
-        if let Some((pool, file)) = files.as_ref() {
-            return Ok((Arc::clone(pool), *file));
-        }
-        let (pool, file) = self.memory.file("the pool in memory of the built-in engine and index methods")?;
-        *files = Some((Arc::clone(&pool), file));
-        Ok((pool, file))
+        FullTextMethod { files: Files::sharing(memory), work: Work::default(), rankings: built_in() }
     }
 }
 
@@ -236,11 +221,11 @@ impl IndexMethod for FullTextMethod {
         FULLTEXT_METHOD
     }
     fn attach(&self, host: &Host) -> Result<()> {
-        self.memory.use_budget(Arc::clone(&host.memory));
+        self.files.attach(host);
         *lock_builtin(&self.work) = Some(Arc::clone(&host.work));
         Ok(())
     }
-    /// No comparison: a document's hash is all its key keeps.
+    /// No comparison, because a document's hash is all its key keeps.
     fn supports(&self, _op: CompOp) -> bool {
         false
     }
@@ -252,7 +237,7 @@ impl IndexMethod for FullTextMethod {
         answered && predicate.argument == Some(0) && predicate.column == 0 && one_text_column(columns)
     }
     /// A score of the indexed column, as its first argument, greatest
-    /// first: RANK (`Index::nearest`).
+    /// first, as RANK asks (`Index::nearest`).
     fn supports_nearest(&self, query: &NearestQuery, columns: &[DataType]) -> NearestSupport {
         let certified = query.function.0.ranks() && self_answers(query) && one_text_column(columns);
         if certified { NearestSupport::Exact } else { NearestSupport::No }
@@ -262,7 +247,7 @@ impl IndexMethod for FullTextMethod {
     }
     fn create(&self, columns: &[DataType]) -> Result<Box<dyn Index>> {
         validate(columns)?;
-        let (pool, file) = self.files()?;
+        let (pool, file) = self.files.get()?;
         let tree = BLinkTree::create(pool, file)?;
         let reading = Reading { language: Language::English, stop: StopWords::Language };
         Ok(Box::new(FullTextIndex::with(tree, (reading, Weights::default()), self.spill())))
@@ -279,26 +264,26 @@ impl IndexMethod for FullTextMethod {
         validate(columns)?;
         let options = options_of(on.1)?;
         ranking_named(&self.rankings, &options.ranking)?;
-        let (pool, file) = self.files()?;
+        let (pool, file) = self.files.get()?;
         let tree = BLinkTree::create(pool, file)?;
         Ok(Box::new(self.index_of(tree, options)?))
     }
     fn open(&self, columns: &[DataType], locator: &[u8]) -> Result<Option<Box<dyn Index>>> {
         validate(columns)?;
         let (meta, reading) = located(locator)?;
-        let (pool, file) = self.files()?;
+        let (pool, file) = self.files.get()?;
         let tree = BLinkTree::open(pool, file, meta)?;
         let index = FullTextIndex::with(tree, (reading, Weights::default()), self.spill());
         index.read_languages()?;
         Ok(Some(Box::new(index)))
     }
-    /// As `open`, its weights its descriptor's; its language the one it
-    /// was made in, which a change of the option makes anew.
+    /// As `open`, its weights its descriptor's. Its language is the one it
+    /// was made in, because a change of the option makes it anew.
     fn open_on(&self, columns: &[DataType], locator: &[u8], on: (&TableDesc, &IndexDesc)) -> Result<Option<Box<dyn Index>>> {
         validate(columns)?;
         let (meta, reading) = located(locator)?;
         let options = Options { reading, ..options_of(on.1)? };
-        let (pool, file) = self.files()?;
+        let (pool, file) = self.files.get()?;
         let tree = BLinkTree::open(pool, file, meta)?;
         let index = self.index_of(tree, options)?;
         index.read_languages()?;
@@ -306,18 +291,19 @@ impl IndexMethod for FullTextMethod {
     }
     /// Writes back every page and syncs the file.
     fn checkpoint(&self) -> Result<()> {
-        let (pool, file) = self.files()?;
+        let (pool, file) = self.files.get()?;
         pool.sync(file, Durability::Full)
     }
 }
 
-/// \[EXTENSION\] A full-text index: its tree, its language, its ranking
-/// weights, and whether it was dropped, so its pages are freed when it goes.
+/// \[EXTENSION\] A full-text index. It holds its tree, its language, its
+/// ranking weights, and whether it was dropped, so its pages are freed when
+/// it goes.
 pub struct FullTextIndex {
     tree: BLinkTree,
-    /// How it reads its documents: its language and stop words.
+    /// How it reads its documents, its language and stop words.
     reading: Reading,
-    /// k1's bits, then b's: changed in place (`reconfigure`).
+    /// k1's bits, then b's, changed in place (`reconfigure`).
     weights: [AtomicU64; 2],
     /// The bits of the languages of its documents besides its own
     /// (`languages.rs`), never taken back.
@@ -327,12 +313,13 @@ pub struct FullTextIndex {
     projection: Arc<document::Projection>,
     /// Where it sorts a document's places.
     spill: Spill,
-    /// Its row-lock stripes: a row's count and the entries written or
-    /// taken back with it change under its stripe's lock, so an insert of
-    /// a row's document never meets the remove of its last count half
-    /// done, as garbage collection's, which holds no row lock, may be.
+    /// Its row-lock stripes. A row's count and the entries written or taken
+    /// back with it change under its stripe's lock. So an insert of a
+    /// row's document never meets the remove of its last count half done.
+    /// Garbage collection's remove holds no row lock, so it may be met half
+    /// done.
     rows: Vec<Mutex<()>>,
-    /// Its term-lock stripes: a term's blocks are rewritten under its
+    /// Its term-lock stripes. A term's blocks are rewritten under its
     /// stripe's lock, taken after a row's (`write.rs`).
     terms: Vec<Mutex<()>>,
     discarded: AtomicBool,
@@ -419,7 +406,7 @@ impl FullTextIndex {
 
 /// A dropped index's pages are freed when the last reference to it goes,
 /// so no reader of an earlier snapshot reads a page given to another use.
-/// A failure cannot be reported from here: the pages are then lost to the
+/// A failure cannot be reported from here. The pages are then lost to the
 /// file until it is rebuilt, which costs space only.
 impl Drop for FullTextIndex {
     fn drop(&mut self) {
@@ -430,10 +417,10 @@ impl Drop for FullTextIndex {
 }
 
 impl Index for FullTextIndex {
-    /// RANK of the indexed column and a pattern, greatest first: every
-    /// document, best first (`ranked`) by the statement's snapshot, its
-    /// rank negated, an upper bound of the call's, equal where the pattern
-    /// reads alike in each language.
+    /// RANK of the indexed column and a pattern, greatest first. It gives
+    /// every document, best first (`ranked`) by the statement's snapshot,
+    /// its rank negated. The rank is an upper bound of the call's, equal
+    /// where the pattern reads alike in each language.
     fn nearest(self: Arc<Self>, query: &NearestQuery, budget: &Arc<MemoryBudget>) -> Result<Option<NeighbourEntries>> {
         if query.function.0.name() != RANK || !self_answers(query) {
             return Ok(None);
@@ -452,7 +439,7 @@ impl Index for FullTextIndex {
     fn insert(&self, key: Key, row: RowId) -> Result<()> {
         self.add(&key, row)
     }
-    /// Not alone, never asked: no UNIQUE constraint is checked by it.
+    /// Never asked to be alone, because no UNIQUE constraint is checked by it.
     fn insert_alone(&self, key: Key, row: RowId) -> Result<bool> {
         self.add(&key, row)?;
         Ok(false)
@@ -499,7 +486,7 @@ impl Index for FullTextIndex {
     }
 }
 
-// Unit tests: counts of versions, postings and statistics written and
+// Unit tests of counts of versions, postings and statistics written and
 // taken back, searches, bulk loads, locators and threads (RULES.md
 // R-TEST-1, R-TEST-2).
 #[cfg(test)]

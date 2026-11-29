@@ -1,17 +1,16 @@
 //! \[EXTENSION\] The options every vector index method declares alike,
-//! each under its own group (RULES.md D41; the vector design document
-//! §10.2, §10.4, R10.2, R13.1): TARGET_ACCURACY, the share of the true
-//! nearest rows a search aims at; PQ_BYTES, the bytes of a quantizer's
-//! code; and NORMALIZED, which declares every vector of the column of
-//! norm 1.
+//! each under its own group (RULES.md D41, and the vector design document
+//! §10.2, §10.4, R10.2, R13.1). TARGET_ACCURACY is the share of the true
+//! nearest rows a search aims at. PQ_BYTES is the bytes of a quantizer's
+//! code. NORMALIZED declares every vector of the column of norm 1.
 //!
 //! An index's TARGET_ACCURACY maps to its search list, or IVF's probes,
-//! as a query's does (`ask.rs`), when the query sets neither; but an index
+//! as a query's does (`ask.rs`), when the query sets neither. But an index
 //! whose own list or probes option is set searches by that, which is
 //! what setting it asks.
 //!
 //! NORMALIZED ON holds the column to vectors of norm 1, to the tolerance
-//! the image's normalized flag has: the index refuses another as it is
+//! the image's normalized flag has. The index refuses another as it is
 //! written (SQLCODE -301). On such vectors COSINE, DOT, EUCLIDEAN and
 //! EUCLIDEAN_SQUARED order every row alike for one query, as
 //! `|a − q|² = 1 + |q|² − 2 a·q`. So an index of one serves a call of any
@@ -78,11 +77,11 @@ fn whole(n: impl Into<i128>) -> Value {
 /// defaults.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Shared {
-    /// The accuracy a search of no list or accuracy of its own aims at:
-    /// none if the index's own `list` option is set, which it then
+    /// The accuracy a search of no list or accuracy of its own aims at. It
+    /// is none if the index's own `list` option is set, which it then
     /// searches by.
     pub(crate) accuracy: Option<u8>,
-    /// Code bytes; 0 for the quantizer's default.
+    /// Code bytes, 0 for the quantizer's default.
     pub(crate) code_bytes: usize,
     /// Whether the column is declared normalized.
     pub(crate) normalized: bool,
@@ -98,8 +97,8 @@ pub(crate) fn shared_of(desc: &IndexDesc, group: &str, list: &str) -> Shared {
         Some(_) | None => 0,
     };
     let own_list = desc.options.iter().any(|(name, _)| name.eq_ignore_ascii_case(list));
-    let accuracy = u8::try_from(count(TARGET_ACCURACY)).ok().filter(|a| (1..=100).contains(a) && !own_list);
-    let normalized = matches!(value(NORMALIZED), Some(Value::Char(w)) if w.trim().eq_ignore_ascii_case(ON));
+    let accuracy = Some(count(TARGET_ACCURACY)).filter(|a| (1..=PERCENT).contains(a) && !own_list).and_then(|a| u8::try_from(a).ok());
+    let normalized = if let Some(Value::Char(w)) = value(NORMALIZED) { w.trim().eq_ignore_ascii_case(ON) } else { false };
     Shared { accuracy, code_bytes: usize::try_from(count(PQ_BYTES)).unwrap_or(0), normalized }
 }
 
@@ -111,17 +110,18 @@ fn on_unit(metric: &str) -> &str {
 }
 
 /// \[EXTENSION\] Whether an index of metric `index`, of a column declared
-/// `normalized` or not, serves a call of metric `call` (R13.1): its own
-/// metric, EUCLIDEAN and EUCLIDEAN_SQUARED each other; and, normalized,
-/// any of COSINE, DOT, EUCLIDEAN and EUCLIDEAN_SQUARED any other.
+/// `normalized` or not, serves a call of metric `call` (R13.1). It serves
+/// its own metric, and EUCLIDEAN and EUCLIDEAN_SQUARED serve each other.
+/// Normalized, any of COSINE, DOT, EUCLIDEAN and EUCLIDEAN_SQUARED serves
+/// any other.
 pub(crate) fn serves(index: &str, normalized: bool, call: &str) -> bool {
     crate::index::same_metric(index, call) || (normalized && on_unit(index).eq_ignore_ascii_case(on_unit(call)))
 }
 
 /// The radius, in EUCLIDEAN's terms, of a call of metric `call` and
-/// radius `radius` of a query of norm `norm` over vectors of norm 1: from
-/// `|a − q|² = 1 + |q|² − 2 a·q`, DOT `−a·q` and COSINE `1 − a·q / |q|`.
-/// None of a metric not of the four.
+/// radius `radius` of a query of norm `norm` over vectors of norm 1. It
+/// follows from `|a − q|² = 1 + |q|² − 2 a·q`, DOT `−a·q` and COSINE
+/// `1 − a·q / |q|`. A metric not of the four has none.
 pub(crate) fn unit_radius(call: &str, radius: f64, norm: f64) -> Option<f64> {
     let squared = if call.eq_ignore_ascii_case(EUCLIDEAN) {
         radius.max(0.0) * radius.max(0.0)
@@ -156,9 +156,9 @@ mod tests {
         }
     }
 
-    /// Verifies: [EXTENSION] vector_standard R10.2, §10.2: TARGET_ACCURACY
-    /// defaults to 90 and is read as set, but is none once the index's own
-    /// list option is set; PQ_BYTES and NORMALIZED are read as set.
+    /// Verifies: [EXTENSION] vector_standard R10.2, §10.2. TARGET_ACCURACY
+    /// defaults to 90 and is read as set, but is none once the index's own list
+    /// option is set; PQ_BYTES and NORMALIZED are read as set.
     #[test]
     fn shared_options_default_and_yield_to_an_own_list() {
         let read = shared_of(&desc(Vec::new()), "HNSW", "HNSW.EF_SEARCH");
@@ -175,7 +175,7 @@ mod tests {
         assert!(shared("IVF").iter().all(|o| o.name.starts_with("IVF.")));
     }
 
-    /// Verifies: [EXTENSION] vector_standard R13.1: an index serves its own
+    /// Verifies: [EXTENSION] vector_standard R13.1. An index serves its own
     /// metric, EUCLIDEAN and EUCLIDEAN_SQUARED each other; of a normalized
     /// column, COSINE a DOT index and the four each other, never MANHATTAN.
     #[test]
@@ -186,10 +186,9 @@ mod tests {
         assert!(!serves(DOT, true, "MANHATTAN") && !serves("MANHATTAN", true, COSINE));
     }
 
-    /// Verifies: [EXTENSION] vector_standard §9.4 R9.1, R13.1: a radius of
-    /// each of the four metrics over unit vectors is the EUCLIDEAN radius
-    /// of the same rows: of a = (1, 0) and q = (2, 0), |a − q| = 1, DOT
-    /// −2, COSINE 0.
+    /// Verifies: [EXTENSION] vector_standard §9.4 R9.1, R13.1. A radius of each
+    /// of the four metrics over unit vectors is the EUCLIDEAN radius of the
+    /// same rows. Of a = (1, 0) and q = (2, 0), |a − q| = 1, DOT −2, COSINE 0.
     #[test]
     fn a_radius_is_carried_to_euclidean_on_unit_vectors() {
         let near = |x: Option<f64>, y: f64| x.is_some_and(|x| (x - y).abs() < 1e-12_f64);

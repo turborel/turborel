@@ -22,9 +22,9 @@ use crate::logical::{Cond, Expr, LogicalPlan, cond_columns, map_cond_columns, sp
 use crate::optimizer::is_guarded;
 use crate::value::CompOp;
 
-/// The classes of a set of equalities: of each, its members, a relation
-/// and its column's distinct values, one for each relation; and the
-/// correction of each pair of relations they join on several columns or
+/// The classes of a set of equalities. It holds of each its members, a
+/// relation and its column's distinct values, one for each relation. It
+/// holds the correction of each pair of relations they join on several columns or
 /// a key (`cardinality/composite.rs`).
 #[derive(Debug, Clone, Default)]
 pub(in crate::physical) struct Classes {
@@ -38,7 +38,7 @@ impl Classes {
         Classes { members, pairs: Vec::new() }
     }
 
-    /// Of each class, its members: a relation and its column's distinct
+    /// Of each class, its members, each a relation and its column's distinct
     /// values (RULES.md D653).
     pub(in crate::physical) fn members(&self) -> &[Vec<(usize, f64)>] {
         &self.members
@@ -50,9 +50,9 @@ impl Classes {
     }
 
     /// The fraction of the product of the relations `has` holds that the
-    /// equalities of the classes keep: of each class, one in as many as
-    /// each of its members there but the least distinct has values; times
-    /// the correction of each pair both of whose relations it holds.
+    /// equalities of the classes keep. Each class keeps one in as many as
+    /// each of its members there but the least distinct has values. That is
+    /// multiplied by the correction of each pair both of whose relations it holds.
     pub(in crate::physical) fn fraction(&self, has: impl Fn(usize) -> bool) -> f64 {
         let classes = self
             .members
@@ -80,7 +80,7 @@ pub(in crate::physical) fn find(parents: &[usize], mut c: usize) -> usize {
     c
 }
 
-/// A chain of products and the filters over them, taken apart: its
+/// A chain of products and the filters over them, taken apart into its
 /// relations, each with its first column, and its conjuncts over the
 /// chain's columns.
 struct Chain<'p> {
@@ -127,7 +127,7 @@ fn take_apart<'p>(plan: &'p LogicalPlan, start: usize, chain: &mut Chain<'p>, de
 
 impl Estimates<'_> {
     /// The card of the chain `plan`, under the conjuncts of `cond` if
-    /// given: its relations' product, kept by the classes of its
+    /// given. It is its relations' product, kept by the classes of its
     /// equalities of two relations' columns, and by its other conjuncts
     /// each as a filter of the chain keeps it.
     pub(super) fn chain(&self, cond: Option<&Cond>, plan: &LogicalPlan, depth: usize) -> Card {
@@ -164,9 +164,9 @@ impl Estimates<'_> {
         Card { rows: at_least_one(product * fraction, product).min(upper), upper }
     }
 
-    /// The classes of the equalities `equated` of `chain`, by `parents`:
-    /// of each, a member of each relation, its column's distinct values;
-    /// with each pair of relations corrected (`cardinality/composite.rs`).
+    /// The classes of the equalities `equated` of `chain`, by `parents`. Each
+    /// has a member of each relation, with its column's distinct values, and
+    /// each pair of relations is corrected (`cardinality/composite.rs`).
     fn classes_of(&self, chain: &Chain<'_>, parents: &[usize], equated: &[(usize, usize)]) -> Classes {
         let mut roots: Vec<usize> = Vec::new();
         let mut members: Vec<Vec<Member>> = Vec::new();
@@ -189,8 +189,8 @@ impl Estimates<'_> {
     }
 
     /// The fraction of `input`'s rows the equality of two of its columns
-    /// `c` keeps, if it is one: one in as many as the more distinct has
-    /// values.
+    /// `c` keeps, if it is one. It is one in as many as the more distinct
+    /// has values.
     pub(super) fn equality_share(&self, over: Over<'_>, c: &Cond) -> Option<f64> {
         let Cond::Compare(Expr::Column(a), CompOp::Eq, Expr::Column(b)) = c else { return None };
         if one_table(over, &[*a, *b]).is_some() {

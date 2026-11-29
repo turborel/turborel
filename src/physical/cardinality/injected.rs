@@ -17,7 +17,7 @@ use crate::logical::LogicalPlan;
 use crate::physical::PhysicalPlanner;
 
 /// \[DESIGN\] How deep a chain is looked into for its relations (RULES.md
-/// R-CF-6): no deeper than the estimator looks.
+/// R-CF-6). No deeper than the estimator looks.
 const MAX_CHAIN_DEPTH: usize = super::MAX_ESTIMATE_DEPTH;
 
 /// \[EXTENSION\] Rows given in place of the planner's estimates, each of a
@@ -61,16 +61,16 @@ impl Injected {
     }
 }
 
-/// The name a relation is shown by: the qualifier of its first column's
-/// name, or that name, as the join enumeration's note shows it.
+/// The name a relation is shown by. It is the qualifier of its first
+/// column's name, or that name, as the join enumeration's note shows it.
 pub(in crate::physical) fn label(plan: &LogicalPlan) -> String {
     let first = plan.names().into_iter().next().unwrap_or_default();
     first.rsplit_once('.').map_or(first.clone(), |(q, _)| q.to_owned())
 }
 
 /// The names of the relations `plan` joins and filters, sorted, if it is a
-/// table's read, a filter of a chain, or a product: of a product, both
-/// operands'; of any other node, itself one relation.
+/// table's read, a filter of a chain, or a product. Of a product they are
+/// both operands'. Any other node is itself one relation.
 fn relations(plan: &LogicalPlan, depth: usize, out: &mut Vec<String>) {
     let next = depth.saturating_add(1);
     if next < MAX_CHAIN_DEPTH {
@@ -86,8 +86,8 @@ fn relations(plan: &LogicalPlan, depth: usize, out: &mut Vec<String>) {
 }
 
 impl Estimates<'_> {
-    /// The card given of `plan`, if it joins and filters a set given:
-    /// a table's read, a filter or a product.
+    /// The card given of `plan`, if it joins and filters a set given, as a
+    /// table's read, a filter or a product does.
     pub(super) fn injected(&self, plan: &LogicalPlan) -> Option<Card> {
         let given = self.db().optimizer.injected().filter(|i| !i.is_empty())?;
         if !matches!(plan, LogicalPlan::Scan { .. } | LogicalPlan::Filter { .. } | LogicalPlan::Product { .. }) {
@@ -101,7 +101,7 @@ impl Estimates<'_> {
 }
 
 impl PhysicalPlanner<'_> {
-    /// Of the relations `leaves`, a chain's, each set given and its rows:
+    /// Of the relations `leaves`, a chain's, each set given and its rows, by
     /// the places of its relations among them. A set naming a relation
     /// the chain has not, or two of one name, is not the chain's.
     pub(in crate::physical) fn injected_sets<'p>(&self, leaves: impl Iterator<Item = &'p LogicalPlan>) -> Vec<(Vec<usize>, f64)> {
@@ -115,14 +115,14 @@ impl PhysicalPlanner<'_> {
     }
 }
 
-// Unit tests: how sets are named and their rows kept (RULES.md R-TEST-1).
+// Unit tests of how sets are named and their rows kept (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Verifies: [EXTENSION] RULES.md D377: a set is its names in any order,
-    /// each once; its rows at least one; one given again takes the later
-    /// rows; and none given is empty.
+    /// Verifies: [EXTENSION] RULES.md D377. A set is its names in any order,
+    /// each once, and its rows are at least one. One given again takes the
+    /// later rows, and none given is empty.
     #[test]
     fn a_set_is_its_names_in_any_order() {
         assert!(Injected::new().is_empty());

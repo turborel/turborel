@@ -1,4 +1,4 @@
-//! Unit tests of full-text searches: TEXT_MATCHES's rows by intersecting
+//! Unit tests of full-text searches. They cover TEXT_MATCHES's rows by intersecting
 //! postings, words of stop words only, null words and documents, every
 //! entry, the rows of a document, estimates, and probes refused (RULES.md
 //! R-TEST-1, R-TEST-2).
@@ -14,7 +14,7 @@ fn matching(words: Value) -> Probe {
     Probe::Predicate { predicate: Box::new(Predicate { function, column: 0, argument: Some(0) }), value: words }
 }
 
-/// The rows `probe` finds, in row order: an index gives them in its
+/// The rows `probe` finds, in row order. An index gives them in its
 /// documents' numbers' order.
 fn found(index: &Arc<FullTextIndex>, probe: &Probe) -> Vec<RowId> {
     let mut rows: Vec<RowId> = searched(index, probe).unwrap().into_iter().map(|(_, row)| row).collect();

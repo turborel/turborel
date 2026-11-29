@@ -5,7 +5,7 @@
 use super::{Cond, Expr, GraphMatch};
 
 /// [ISO/IEC 9075-2:2023 §7.6 SR8] A `<collection derived table>` over the
-/// rows of `input`, of plans `P`: each row of it is a row of `input`, then
+/// rows of `input`, of plans `P`. Each row of it is a row of `input`, then
 /// one column for each element, or one for each field of an element of
 /// row type, then the ordinal if WITH ORDINALITY is written.
 #[derive(Debug, Clone)]
@@ -15,10 +15,10 @@ pub struct Unnest<P> {
     /// Of each collection, the degree of its element type if it is a row
     /// type, whose fields are columns of their own [SR8m ii, SR8n].
     pub spread: Vec<Option<usize>>,
-    /// WITH ORDINALITY: the ordinal is a column after the elements.
+    /// WITH ORDINALITY, so the ordinal is a column after the elements.
     pub ordinality: bool,
     /// [ISO/IEC 9075-2:2023 §7.10 GR1d] Of the second operand of a LEFT
-    /// join, its `<join condition>`, over the columns of its rows: a row of
+    /// join, its `<join condition>`, over the columns of its rows. A row of
     /// `input` that none of them makes true is kept, its own columns null.
     pub outer: Option<Cond>,
     /// Its own columns' display names, after `input`'s.
@@ -26,13 +26,13 @@ pub struct Unnest<P> {
     /// The rows each gives the rows of its collections.
     pub input: P,
     /// [ISO/IEC 9075-2:2023 §7.11] Of a `<JSON table>`, which is planned
-    /// as a collection derived table is, laterally: the table, its
-    /// operands being `collections` (`JsonTable::open`), its columns its
-    /// own, and `spread` and `ordinality` none.
+    /// as a collection derived table is, laterally, the table. Its operands
+    /// are `collections` (`JsonTable::open`), its columns are its own, and
+    /// `spread` and `ordinality` are none.
     pub json: Option<std::sync::Arc<crate::json::JsonTable>>,
     /// \[EXTENSION\] Of a GRAPH_TABLE, which is planned as a lateral
-    /// derived table is: the bound table, its operands being
-    /// `collections`, its columns its COLUMNS (`logical/graph.rs`).
+    /// derived table is, the bound table. Its operands are `collections`,
+    /// and its columns are its COLUMNS (`logical/graph.rs`).
     pub graph: Option<std::sync::Arc<GraphMatch>>,
 }
 
@@ -57,7 +57,7 @@ impl<P> Unnest<P> {
         }
     }
 
-    /// The number of its own columns: those of the elements, and the
+    /// The number of its own columns, those of the elements and the
     /// ordinal's.
     pub fn width(&self) -> usize {
         let elements = self.spread.iter().map(|s| s.unwrap_or(1)).sum::<usize>();

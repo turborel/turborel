@@ -1,29 +1,30 @@
-//! \[DESIGN\] A full-text index built whole (RULES.md D86, D31): each
-//! entry's document read once, and the tree loaded in key order
+//! \[DESIGN\] A full-text index built whole (RULES.md D86, D31). Each
+//! entry's document is read once, and the tree is loaded in key order
 //! (`BLinkTree::load`), as inserting each entry in that order would leave
 //! it, its blocks full. Two sorts in spill areas (`spill::sorted_records`)
 //! do it, so no more of the index is held than an area's bytes.
 //!
 //! The first sorts records by document, its row and hash, each one of
 //!
-//! * the document's: then 0 and its length, four bytes, one for each
-//!   version, so those alike, adjacent, are counted;
-//! * a chunk of a term's places past its block: then 1, the term, its
-//!   end, the chunk's number and its bytes;
-//! * a term's posting: then 2, the term, its end, its frequency, four
-//!   bytes, 1 if its places follow, 0 if they are past its block, and
-//!   them.
+//! * the document's, followed by 0 and its length in four bytes, one for
+//!   each version, so those alike are adjacent and counted;
+//! * a chunk of a term's places past its block, followed by 1, the term,
+//!   its end, the chunk's number and its bytes;
+//! * a term's posting, followed by 2, the term, its end, its frequency in
+//!   four bytes, and then 1 and its places if they follow, or 0 if they
+//!   are past its block.
 //!
 //! Read in order, versions alike are kept once, and each document is
 //! numbered as it comes, so documents are numbered in row order. Each
-//! record then makes records of the tree's own keys, sorted by the second:
-//! a document's, hashed and number entries, a chunk's entry with its
-//! bytes' length at the end, four bytes, a term's posting key with what
-//! it holds, and its statistic and stem keys with the document's number,
-//! and frequency for the statistic. The postings of a term then come in
-//! order, packed into full blocks as they pass (`block::Builder`); the
-//! statistics and stems of a term are counted. The totals' key sorts
-//! first, before they are known, so it is written once the tree is loaded.
+//! record then makes records of the tree's own keys, which the second sort
+//! orders. A document makes its document, hashed and number entries. A
+//! chunk makes its entry with its bytes' length at the end in four bytes.
+//! A posting makes its posting key with what it holds, and its statistic
+//! and stem keys with the document's number, the statistic's with the
+//! frequency too. The postings of a term then come in order, packed into
+//! full blocks as they pass (`block::Builder`). The statistics and stems
+//! of a term are counted. The totals' key sorts first, before they are
+//! known, so it is written once the tree is loaded.
 
 use std::iter::Peekable;
 
@@ -92,7 +93,7 @@ impl FullTextIndex {
                 record.extend_from_slice(&bytes);
                 record
             }
-            Event::End(term, frequency, inline) => {
+            Event::End(term, frequency, inline, _) => {
                 let mut record = doc_record(doc, OF_POSTING);
                 record.extend_from_slice(&term);
                 record.push(0);
@@ -104,9 +105,9 @@ impl FullTextIndex {
         })
     }
 
-    /// The first records of `entry`, as its document's runs are read: its
-    /// document's, then its runs'; none for a null document. Its places
-    /// are sorted in an area of `work`.
+    /// The first records of `entry`, as its document's runs are read. The
+    /// document's comes first, then its runs'. A null document has none.
+    /// Its places are sorted in an area of `work`.
     fn records<'a>(&'a self, entry: Result<(Key, RowId)>, work: (&WorkAreas, Area)) -> impl Iterator<Item = Result<Vec<u8>>> + 'a {
         let made = entry.and_then(|(key, row)| {
             let value = single(&key)?;
@@ -127,9 +128,9 @@ impl FullTextIndex {
         head.into_iter().chain(runs)
     }
 
-    /// `load`: every entry's records sorted by document, numbered, sorted
-    /// again by key, then the tree loaded from them, then the totals
-    /// written.
+    /// `load`. Every entry's records are sorted by document, numbered, and
+    /// sorted again by key. The tree is then loaded from them, and the
+    /// totals are written.
     ///
     /// # Errors
     ///
@@ -216,8 +217,8 @@ impl Numbered<'_> {
     }
 
     /// The second records of a document of `doc` whose first record is
-    /// `record`, holding its length in `rest`: its versions counted, and it
-    /// numbered.
+    /// `record`, holding its length in `rest`. Its versions are counted, and
+    /// it is numbered.
     fn document(&mut self, doc: Doc, record: &[u8], rest: &[u8]) -> Result<Vec<Result<Vec<u8>>>> {
         let mut count = 1_u32;
         while self.records.next_if(|next| next.as_ref().is_ok_and(|n| n.as_slice() == record)).is_some() {
@@ -237,7 +238,7 @@ impl Numbered<'_> {
     }
 }
 
-/// The tree's entries of the second records: postings packed into
+/// The tree's entries of the second records, postings packed into
 /// blocks, statistics and stems counted.
 struct Merged<'a> {
     index: &'a FullTextIndex,
@@ -246,7 +247,7 @@ struct Merged<'a> {
     back: Option<Vec<u8>>,
 }
 
-/// The posting a second posting record holds, after its tag: its term
+/// The posting a second posting record holds after its tag, as its term
 /// and the posting.
 fn posting_of(record: &[u8]) -> Result<(&[u8], Posting)> {
     let (term, rest) = term_at(record.get(1..).unwrap_or_default())?;
@@ -258,13 +259,13 @@ fn posting_of(record: &[u8]) -> Result<(&[u8], Posting)> {
 }
 
 impl Merged<'_> {
-    /// The next record: the one given back, or the sort's.
+    /// The next record, the one given back or else the sort's.
     fn pull(&mut self) -> Option<Result<Vec<u8>>> {
         self.back.take().map(Ok).or_else(|| self.records.next())
     }
 
-    /// The records after `first` whose first `prefix` bytes are its,
-    /// taken; the first other given back.
+    /// The records after `first` whose first `prefix` bytes are its, taken.
+    /// The first other is given back.
     fn alike(&mut self, first: &[u8], prefix: usize) -> Result<Vec<Vec<u8>>> {
         let head = first.get(..prefix).unwrap_or(first);
         let mut out = Vec::new();
@@ -329,7 +330,7 @@ impl Merged<'_> {
         Ok((block_key(term, builder.first()), encode(builder.first(), &builder.postings)))
     }
 
-    /// A term's statistics: its documents, and the most of their
+    /// A term's statistics, its documents and the most of their
     /// frequencies.
     fn statistic(&mut self, first: &[u8]) -> Result<(Vec<u8>, Vec<u8>)> {
         let key = first.len().checked_sub(DOCNO_BYTES.saturating_add(FOUR)).ok_or_else(corrupt)?;

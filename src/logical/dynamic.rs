@@ -1,12 +1,11 @@
 //! \[EXTENSION\] [ISO/IEC 9075:1992 §17.9 GR5] A prepared statement's kept
-//! plan (RULES.md D45) made ready for one execution: each `<dynamic
-//! parameter specification>`'s slot (`Expr::Dynamic`) replaced by its
-//! value, cast to the type its context gave it \[GR5f, GR5g\], in every
-//! expression and condition of the plan, those of its subqueries' plans
-//! among them, at any depth. The plan is then the one binding with the
-//! values as constants makes, which the optimizer and the physical planner
-//! see as they would see that: the indexes chosen are those its values
-//! choose.
+//! plan (RULES.md D45) made ready for one execution. Each `<dynamic
+//! parameter specification>`'s slot (`Expr::Dynamic`) is replaced by its
+//! value, cast to the type its context gave it \[GR5f, GR5g\]. This is done
+//! in every expression and condition of the plan, those of its subqueries'
+//! plans among them, at any depth. The plan is then the one that binding
+//! with the values as constants makes. The optimizer and the physical
+//! planner see it so, and the indexes chosen are those its values choose.
 //!
 //! \[DESIGN\] A correlated subquery's plan kept across its runs holds its
 //! outer references as slots too, filled with their values as they are,
@@ -32,23 +31,21 @@ pub fn warned(value: Value, warning: Option<SqlState>) -> Expr {
 ///
 /// # Errors
 ///
-/// CAST's, of a value its slot's type takes none of [§17.9 GR5f]: the
-/// first met; SQLCODE -910 for a slot `values` has none for.
+/// The first error of CAST met, of a value its slot's type takes none of
+/// [§17.9 GR5f]. SQLCODE -910 for a slot `values` has none for.
 pub fn filled(plan: LogicalPlan, values: &[Value]) -> Result<LogicalPlan> {
     let mut filling = Filling { values, failed: None, filled: 0, placing: Placing::Cast, fixing: false };
     let plan = filling.plan(plan);
     filling.failed.map_or(Ok(plan), Err)
 }
 
-/// \[DESIGN\] `plan`, its slots left, each outer reference of a subquery
-/// whose outer expression is a constant or a slot replaced by it, at any
-/// depth (RULES.md D836). A routine's SQL variable or parameter in a
-/// subquery is bound as an outer reference whose outer expression is its
-/// slot, as a column of the query around it is, so the subquery read as
-/// correlated, decorrelated over every row of that query's table; with
-/// the reference replaced it reads nothing of that query, as a `?` there
-/// does, and an IN of it is a semi join probing a key. The value of the
-/// reference is the same for every row the subquery is applied to.
+/// \[DESIGN\] `plan`, its slots left, with each outer reference of a
+/// subquery whose outer expression is a constant or a slot replaced by it,
+/// at any depth (RULES.md D836). A routine's SQL variable in a subquery is
+/// bound as an outer reference to its slot, so the subquery was correlated
+/// and decorrelated over every row of the query around it. The reference's
+/// value is the same for every row, so with it replaced the subquery reads
+/// nothing of that query, and an IN of it is a semi join probing a key.
 pub fn fixed_outer(plan: LogicalPlan) -> LogicalPlan {
     Filling { values: &[], failed: None, filled: 0, placing: Placing::AsIs, fixing: true }.plan(plan)
 }
@@ -99,7 +96,7 @@ pub enum Placing {
     /// Cast to the slot's type, as a `?`'s value is [§17.9 GR5f, GR5g].
     Cast,
     /// As it is, as the value of an outer reference a subquery's kept plan
-    /// holds as a slot is: a bound subquery holds it so (RULES.md D675).
+    /// holds as a slot is. A bound subquery holds it so (RULES.md D675).
     AsIs,
 }
 
@@ -121,8 +118,8 @@ impl Filling<'_> {
         self.failed.get_or_insert(e);
     }
 
-    /// The constant `slot` is filled with; the slot itself if that fails,
-    /// or while fixing outer references.
+    /// The constant `slot` is filled with. It is the slot itself if that
+    /// fails, or while fixing outer references.
     fn value(&mut self, slot: Slot) -> Expr {
         if self.fixing {
             return Expr::Dynamic(slot);
@@ -148,8 +145,8 @@ impl Filling<'_> {
     fn expr(&mut self, e: Expr) -> Expr {
         match e {
             Expr::Dynamic(slot) => self.value(slot),
-            // A subquery's plan, beside its outer expressions; and a CASE's
-            // conditions, with theirs.
+            // A subquery's plan is filled beside its outer expressions, and a
+            // CASE's conditions with its results.
             Expr::Subquery(s, column) => Expr::Subquery(self.subquery(&s), column),
             Expr::Case(whens, otherwise) => {
                 let whens = whens.iter().map(|(c, result)| (self.cond(c.clone()), self.expr(result.clone()))).collect();
@@ -171,9 +168,9 @@ impl Filling<'_> {
         }
     }
 
-    /// `s` filled: of an identity of its own if its plan had a slot, else
-    /// of its own, its plan the same, so a runner keeps its rows and a
-    /// kept program its plan (RULES.md D408).
+    /// `s` filled. It takes an identity of its own if its plan had a slot.
+    /// Else it keeps its identity and its plan, so a runner keeps its rows
+    /// and a kept program its plan (RULES.md D408).
     fn subquery(&mut self, s: &Subquery) -> Arc<Subquery> {
         if self.fixing {
             return self.fixed(s);
@@ -187,9 +184,9 @@ impl Filling<'_> {
         Arc::new(Subquery::new(plan, outer))
     }
 
-    /// `s`, each outer reference whose outer expression is a constant or
-    /// a slot replaced by it, of an identity of its own, and of no outer
-    /// expression if none is left; else itself, its identity kept.
+    /// `s`, each outer reference whose outer expression is a constant or a
+    /// slot replaced by it. It then has an identity of its own, and no outer
+    /// expression if none is left. If none is replaced, it keeps its identity.
     fn fixed(&mut self, s: &Subquery) -> Arc<Subquery> {
         let outer: Vec<Expr> = s.outer.iter().cloned().map(|e| self.expr(e)).collect();
         let fixed: Vec<Option<Expr>> = outer.iter().map(|e| matches!(e, Expr::Const(_) | Expr::Dynamic(_)).then(|| e.clone())).collect();
@@ -305,8 +302,8 @@ fn replaced(e: Expr, fixed: &[Option<Expr>]) -> Expr {
     e.map_children(&mut |child| replaced(child, fixed))
 }
 
-// Unit tests: every expression and condition a slot can stand in, and the
-// errors of filling one (RULES.md R-TEST-1).
+// Unit tests of every expression and condition a slot can stand in, and of
+// the errors of filling one (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -343,7 +340,7 @@ mod tests {
 
     /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §17.9 GR5f]; [DESIGN]
     /// RULES.md D45: every slot of a plan is filled with its value, cast to
-    /// its type: in each kind of condition, a CASE, a subquery's plan and
+    /// its type. This holds in each kind of condition, a CASE, a subquery's plan and
     /// outer expressions, an outer join's condition and a VALUES row.
     #[test]
     fn every_slot_is_filled_with_its_value() {

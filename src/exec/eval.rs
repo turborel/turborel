@@ -20,6 +20,13 @@ mod context;
 
 use called::{argument, called, called_warned, operand};
 
+/// [ISO/IEC 9075:1992 §7.11 GR1] The message of a scalar subquery of
+/// more than one row. An unnested plan raises it too (`optimizer/unnesting/calls.rs`).
+pub(crate) const SCALAR_ROWS: &str = "[ISO/IEC 9075:1992 §7.11 GR1] a <scalar subquery> or <row subquery> gives more than one row";
+/// [X3.135-1986 §5.11 GR1] The message of a comparison's subquery of more
+/// than one row. An unnested plan raises it too.
+pub(crate) const COMPARED_ROWS: &str = "[X3.135-1986 §5.11 GR1] the <subquery> of a comparison gives more than one value";
+
 /// Where no subquery can be, as `NoSubqueries`, the warnings raised heard
 /// by the `Warnings` it holds. They are a session's, or the optimizer's
 /// own, to learn whether an expression raises one.
@@ -154,7 +161,7 @@ fn eval_rest(e: &Expr, row: &Row, subqueries: &dyn Subqueries) -> Result<Value> 
             subqueries.rows(s, &outer_values(s, row, subqueries)?, Some(2))?.of_first(2, |rows| match rows {
                 [] => Ok(Value::Null),
                 [one] => one.get(*at).cloned().ok_or_else(|| broken("a subquery gave a row shorter than its degree")),
-                _ => fail(Code::Cardinality, "[ISO/IEC 9075:1992 §7.11 GR1] a <scalar subquery> or <row subquery> gives more than one row"),
+                _ => fail(Code::Cardinality, SCALAR_ROWS),
             })
         }
     }
@@ -316,7 +323,7 @@ pub fn quantified(xs: &[Value], (op, quantifier): (CompOp, Quantifier), rows: im
     if quantifier == Quantifier::One {
         let Some(only) = rows.next().transpose()? else { return Ok(Truth::Unknown) };
         if rows.next().transpose()?.is_some() {
-            return fail(Code::Cardinality, "[X3.135-1986 §5.11 GR1] the <subquery> of a comparison gives more than one value");
+            return fail(Code::Cardinality, COMPARED_ROWS);
         }
         return compare_rows_read(xs, op, &only);
     }

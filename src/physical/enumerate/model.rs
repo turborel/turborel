@@ -1,4 +1,4 @@
-//! \[DESIGN\] What the enumeration estimates by (RULES.md D302): each
+//! \[DESIGN\] What the enumeration estimates by (RULES.md D302). Each
 //! relation's rows and the costs of reading it, in no order and in each
 //! interesting order, the probes its table's indexes answer, the
 //! conjuncts of the inner joins, and the predicates of the other
@@ -12,11 +12,11 @@
 //! if its operands' product has one, so no estimate of zero makes every
 //! join over it free (Leis et al., "How Good Are Query Optimizers,
 //! Really?", 2015, §3.4). Each set also has an upper bound, which its rows
-//! never pass (`physical/cardinality/bounds.rs`, RULES.md D385): a join to
+//! never pass (`physical/cardinality/bounds.rs`, RULES.md D385). A join to
 //! one relation gives each row of the other operand at most the most rows
 //! of one value of that relation's column it equates.
 
-use super::bits::{Set, bit, members};
+use super::bits::{Set, bit};
 use super::conflicts::Kind;
 use super::space::Applied;
 use crate::physical::CostModel;
@@ -24,8 +24,8 @@ use crate::physical::Plan;
 use crate::physical::cardinality::Classes;
 use crate::physical::indexed::KeyProbe;
 
-/// An order of a plan's rows: none, ascending by the columns of a class,
-/// or the order asked of the chain.
+/// An order of a plan's rows. It is none, ascending by the columns of a
+/// class, or the order asked of the chain.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Order {
     None,
@@ -43,7 +43,7 @@ pub(super) struct Rel {
     /// Of its columns a key of the chain uses, by the chain's places, the
     /// most rows of one value.
     pub(super) most: Vec<(usize, f64)>,
-    /// The costs of reading it: in no order, then in each order it gives.
+    /// The costs of reading it, in no order, then in each order it gives.
     pub(super) reads: Vec<(Order, f64)>,
     /// The plan of each of those reads, kept for the realized plan, which
     /// takes the one its order asks rather than building it again.
@@ -61,8 +61,8 @@ pub(super) struct Rel {
     pub(super) gain: f64,
 }
 
-/// A conjunct of an inner join: the relations it reads, the operator it is
-/// of, the fraction it keeps if it is no equality of a class, its columns
+/// A conjunct of an inner join. It holds the relations it reads, the
+/// operator it is of, the fraction it keeps if it is no equality of a class, its columns
 /// if it is an equality of two, and its class if one.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Conj {
@@ -73,8 +73,8 @@ pub(super) struct Conj {
     pub(super) class: Option<usize>,
 }
 
-/// An operator other than an inner join: the fraction of pairs its
-/// predicate keeps, and the equalities of a column of each operand it
+/// An operator other than an inner join. It holds the fraction of pairs
+/// its predicate keeps, and the equalities of a column of each operand it
 /// holds, the left operand's first.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Pred {
@@ -100,7 +100,7 @@ pub(super) struct Model {
     pub(super) spans: Vec<(usize, usize)>,
     /// The class whose ascending order is the order asked of the chain, if
     /// it asks one key's, ascending with nulls as implied, of a column a
-    /// merge join may join by: a merge join's rows answer it too.
+    /// merge join may join by. A merge join's rows answer it too.
     pub(super) want_class: Option<usize>,
     /// The weights.
     pub(super) cost: CostModel,
@@ -111,8 +111,8 @@ pub(super) struct Model {
     /// the relations its columns are of (`implied_classes`, RULES.md D387).
     pub(super) implied: Vec<(Vec<usize>, Set)>,
     /// Of each relation whose column of such a class is a key of it, the
-    /// class's other relations, the relation of fewest rows first: the
-    /// edges the graph may take of the class (`graph/implied.rs`,
+    /// class's other relations, the relation of fewest rows first. These are
+    /// the edges the graph may take of the class (`graph/implied.rs`,
     /// RULES.md D1204).
     pub(super) stars: Vec<(usize, Set)>,
     /// Which conjuncts and predicates a range join searches by
@@ -137,8 +137,8 @@ impl Model {
     }
 
     /// \[DESIGN\] (RULES.md D387) The classes of columns the inner joins'
-    /// keys make equal; none of a chain with an outer join, whose keys hold
-    /// only above it. Made once, as the model is.
+    /// keys make equal. A chain with an outer join has none, as its keys
+    /// hold only above it. Made once, as the model is.
     pub(super) fn key_classes(&self) -> Vec<Vec<usize>> {
         if self.kinds.iter().any(|&k| k != Kind::Inner) {
             return Vec::new();
@@ -162,8 +162,8 @@ impl Model {
 
     /// The equalities of a column of `l` and one of `r` the inner joins'
     /// keys imply through others, of a join no conjunct of which reads
-    /// both: one of each class with a column on each side, the left's
-    /// first. `joined_rows` counts a class's fraction of any join that
+    /// both. There is one of each class with a column on each side, the
+    /// left's first. `joined_rows` counts a class's fraction of any join that
     /// holds two of its columns, so such a join judges these, and is never
     /// a product (RULES.md D387).
     pub(super) fn implied_keys(&self, (l, r): (Set, Set)) -> Vec<(usize, usize)> {
@@ -228,7 +228,7 @@ impl Model {
     }
 
     /// The fraction of the product of the relations of `s` the
-    /// equalities of the classes keep: of each class, one in as many as
+    /// equalities of the classes keep. Of each class it is one in as many as
     /// each of its members in `s` but the least distinct has values.
     fn class_fraction(&self, s: Set) -> f64 {
         self.classes.fraction(|rel| bit(rel) & s != 0)
@@ -257,9 +257,10 @@ impl Model {
         };
         let joined = product * fraction;
         let kind = applied.op.map_or(Kind::Inner, |o| self.kind_of(o));
-        // A semi join keeps the share of the left's rows the pairs reach,
-        // at most each, an antijoin the rest: shares of the left, so every
-        // order of the set's joins gives it the same rows (RULES.md D540).
+        // A semi join keeps the share of the left's rows the pairs reach, at
+        // most each, and an antijoin the rest. Both are shares of the left,
+        // so every order of the set's joins gives it the same rows
+        // (RULES.md D540).
         let reached = r1 * (r2 * fraction).min(1.0_f64);
         let rows = match kind {
             Kind::Inner => joined,
@@ -273,13 +274,13 @@ impl Model {
 
     /// The bound of the rows of the join of `left` and `right`, each a set
     /// and its bound, of kind `kind` on the equalities `keys`, each a
-    /// column of the left and one of the right: their bounds' product, or
-    /// where one side is one relation, the other's bound times the most
-    /// rows of one value of its column; a LEFT join's at most adds the
-    /// left's rows, a FULL join's both operands', and a semi join or
-    /// antijoin keeps at most its left's. A set holding a relation
-    /// of rows given in place of the estimates has none, as those rows
-    /// overrule the statistics the bound is drawn from (RULES.md D377).
+    /// column of the left and one of the right. It is their bounds' product,
+    /// or where one side is one relation, the other's bound times the most
+    /// rows of one value of its column. A LEFT join's adds the left's rows
+    /// at most, and a FULL join's both operands'. A semi join or antijoin
+    /// keeps at most its left's. A set that meets one of rows given in place
+    /// of the estimates has none, as those rows overrule the statistics the
+    /// bound is drawn from (RULES.md D377).
     pub(super) fn joined_upper(&self, (s1, u1): (Set, f64), (s2, u2): (Set, f64), (kind, keys): (Kind, &[(usize, usize)])) -> f64 {
         if self.injected.iter().any(|&(given, _)| given & (s1 | s2) != 0) {
             return f64::INFINITY;
@@ -300,14 +301,14 @@ impl Model {
         }
     }
 
-    /// The kind of operator `op`: inner unless it has a predicate's kind.
+    /// The kind of operator `op`, inner if it has none.
     pub(super) fn kind_of(&self, op: usize) -> Kind {
         self.kinds.get(op).copied().unwrap_or(Kind::Inner)
     }
 
     /// \[DESIGN\] (RULES.md D1297) The probe cost of an index of relation
-    /// `rel`'s table by the columns `by` a join equates: the cheapest of its
-    /// probes whose columns are all among them, if one is.
+    /// `rel`'s table by the columns `by` a join equates. It is the cheapest
+    /// of its probes whose columns are all among them, if one is.
     pub(super) fn probe(&self, rel: usize, by: &[usize]) -> Option<f64> {
         let fits = |(columns, _): &&KeyProbe| columns.iter().all(|c| by.contains(c));
         self.rels.get(rel)?.probes.iter().filter(fits).map(|(_, cost)| *cost).reduce(f64::min)
@@ -322,8 +323,8 @@ impl Model {
         self.classes.members().get(class)?.iter().find(|(r, _)| *r == rel).map(|&(_, distinct)| distinct)
     }
 
-    /// The relations of `s`'s columns hold `column`.
+    /// Whether a relation of `s` holds `column`.
     pub(super) fn holds(&self, s: Set, column: usize) -> bool {
-        self.rel_of(column).is_some_and(|r| members(s).any(|m| m == r))
+        self.rel_of(column).is_some_and(|r| bit(r) & s != 0)
     }
 }

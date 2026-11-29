@@ -15,8 +15,9 @@ use crate::index::{Index, Probe};
 use crate::storage::{TableStorage, cost_of};
 use crate::value::{DataType, Value};
 
-/// An index a join's probes may read: of a table its own, of a partitioned
-/// table a global index or a template's, priced by one of its partitions'.
+/// An index a join's probes may read. Of a table it is its own. Of a
+/// partitioned table it is a global index or a template's, priced by one
+/// of its partitions'.
 pub(in crate::physical) struct Candidate {
     pub(super) ix: IndexDesc,
     pub(super) found: Arc<dyn Index>,
@@ -35,9 +36,9 @@ pub(in crate::physical) struct Routing {
 
 impl Candidate {
     /// The pages a probe of `found` by values of the first `used` of the
-    /// key parts' types `types` reads, asked of the index by a sample value of each; of a
-    /// reverse probe or one of a type without samples, about a descent of
-    /// a tree of `rows` rows.
+    /// key parts' types `types` reads, asked of the index by a sample value
+    /// of each. Of a reverse probe, or one of a type without samples, it is
+    /// about a descent of a tree of `rows` rows.
     pub(super) fn pages(found: &dyn Index, (types, used): (&[DataType], usize), reverse: bool, rows: f64) -> f64 {
         let sample: Option<Vec<Value>> = types.iter().take(used).map(super::sample).filter(|_| !reverse).collect();
         sample.and_then(|values| found.probe_pages(&Probe::Prefix { equal: values, then: None })).unwrap_or_else(|| (rows + 1.0_f64).log2())
@@ -45,9 +46,9 @@ impl Candidate {
 }
 
 impl Routing {
-    /// The partitions a probe of the table's columns `probed` reads: one if
-    /// they fix every partition key, else every one; and what EXPLAIN
-    /// tells of it after the index's method.
+    /// The partitions a probe of the table's columns `probed` reads, and
+    /// what EXPLAIN tells of it after the index's method. A probe reads one
+    /// if they fix every partition key, else every one.
     pub(super) fn probes(&self, probed: &[usize]) -> (f64, String) {
         if self.keys.as_ref().is_some_and(|keys| keys.iter().all(|c| probed.contains(c))) {
             return (1.0_f64, ", each partition's, each probe routed to one".to_owned());

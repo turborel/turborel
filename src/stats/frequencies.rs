@@ -1,14 +1,14 @@
-//! \[DESIGN\] How often a column's values repeat (RULES.md D151): of the
-//! rows holding each distinct non-null value, the most, the median and
-//! the 90th and 99th percentiles. Of an edge table's endpoint column they
-//! are its degree distribution, each vertex with an edge counted once
+//! \[DESIGN\] How often a column's values repeat (RULES.md D151). Of the
+//! rows holding each distinct non-null value, it keeps the most, the median
+//! and the 90th and 99th percentiles. Of an edge table's endpoint column
+//! they are its degree distribution, each vertex with an edge counted once
 //! (`stats/graph.rs`).
 //!
-//! They are drawn from the column's sample (`parts::Reservoir`), sorted:
-//! each run of equal values is one value's repeats. A sample of every
-//! value gives them exactly; a sample of some scales each run by the
-//! values in all to those in the sample, so a value seen once in a large
-//! table counts as many rows as the sample stands for.
+//! They are drawn from the column's sample (`parts::Reservoir`), sorted, so
+//! each run of equal values is one value's repeats. A sample of every value
+//! gives them exactly. A sample of some scales each run by the values in
+//! all over those in the sample, so a value seen once in a large table
+//! counts as many rows as the sample stands for.
 
 use std::cmp::Ordering;
 
@@ -24,7 +24,7 @@ const P99: u64 = 99;
 /// The hundredths a percentile is of.
 const HUNDRED: u64 = 100;
 
-/// How often a column's distinct values repeat: rows a value is in.
+/// How often a column's distinct values repeat, as the rows a value is in.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Frequencies {
     /// The most rows of one value.
@@ -38,9 +38,10 @@ pub struct Frequencies {
 }
 
 impl Frequencies {
-    /// Of `sorted`, a sample in ascending order of `present` non-null
-    /// values: each run of equal values one value's rows, scaled by
-    /// `present` to the sample's length. None of an empty sample.
+    /// The frequencies of `sorted`, a sample in ascending order of
+    /// `present` non-null values. Each run of equal values is one value's
+    /// rows, scaled by `present` over the sample's length. An empty sample
+    /// gives none.
     pub fn of_sorted(sorted: &[Value], present: f64) -> Option<Frequencies> {
         let mut runs: Vec<u64> = Vec::new();
         let mut last: Option<&Value> = None;

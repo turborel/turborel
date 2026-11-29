@@ -1,12 +1,13 @@
-//! \[DESIGN\] Statistics read after the table changed (RULES.md D381): a
-//! pass's answers, told how many rows were written since and how many
-//! the table holds now. A value past the greatest the pass saw may have
-//! been written since, so once anything was, the least and greatest are
-//! no longer bounds (`ColumnStats::unbounded`); a column whose greatest
-//! value rose at each of the last two passes is taken to grow with the
-//! rows inserted, and a range past it keeps the share written since; and
-//! a column whose distinct values were within `KEY_SHARE` of its rows,
-//! a key, has as many more distinct values as the table has rows more.
+//! \[DESIGN\] Statistics read after the table changed (RULES.md D381).
+//! They are a pass's answers, told how many rows were written since and
+//! how many the table holds now. A value past the greatest the pass saw
+//! may have been written since. So once anything was, the least and
+//! greatest are not bounds (`ColumnStats::unbounded`). A column whose
+//! greatest value rose at each of the last `GROWING` passes is taken to
+//! grow with the rows inserted, and a range past it keeps the share
+//! written since. A column whose distinct values were within `KEY_SHARE`
+//! of its rows is a key. It has as many more distinct values as the table
+//! has more rows.
 
 use std::sync::Arc;
 
@@ -15,15 +16,15 @@ use crate::value::{CompOp, Value};
 
 /// \[DESIGN\] The share of its non-null rows a column's distinct values
 /// must reach for it to be taken as a key, its distinct values growing
-/// with the rows: within 5%, as a sampled count of a key's is.
+/// with the rows. Within 5% allows for a sampled count of a key's.
 pub const KEY_SHARE: f64 = 0.95;
 /// \[DESIGN\] The passes in a row at which a column's greatest value must
-/// have risen for it to be taken to grow with insertion: two, so one
-/// batch of high values is not taken for a trend.
+/// have risen for it to be taken to grow with insertion. Two keeps one
+/// batch of high values from being taken for a trend.
 pub const GROWING: u8 = 2;
 
-/// What has changed since a pass: rows written since, rows it found, and
-/// rows the table holds now.
+/// What has changed since a pass. It holds the rows written since, the
+/// rows the pass found, and the rows the table holds now.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Since {
     /// Rows inserted, updated or deleted since.
@@ -45,9 +46,9 @@ impl Since {
 }
 
 impl ColumnStats {
-    /// Its distinct non-null values now, at least one: a key's scaled to
-    /// the rows the table holds now, any other's as the pass found
-    /// (`KEY_SHARE`).
+    /// Its distinct non-null values now, at least one. A key's are scaled
+    /// to the rows the table holds now (`KEY_SHARE`), and any other's are
+    /// as the pass found.
     pub fn distinct_now(&self, since: Since) -> f64 {
         let at_pass = self.distinct_at_least_one();
         let key = at_pass >= KEY_SHARE * since.rows * (1.0_f64 - self.nulls);
@@ -70,7 +71,8 @@ pub struct Changed {
 
 impl Changed {
     /// `stats` read after `changes` rows were written, the table holding
-    /// `live`: `stats` itself if nothing was and it holds what they found.
+    /// `live`. It is `stats` itself if nothing was and the table holds the
+    /// rows the pass found.
     pub fn of(stats: Arc<TableStats>, changes: u64, live: u64) -> Arc<dyn Statistics> {
         if changes == 0 && live == stats.rows {
             return stats;
@@ -123,7 +125,7 @@ impl Statistics for Changed {
     }
 }
 
-// Unit tests: bounds after change, a growing column's range past its
+// Unit tests of bounds after change, a growing column's range past its
 // greatest value, and a key's distinct values scaled (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

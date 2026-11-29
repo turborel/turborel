@@ -1,15 +1,16 @@
 //! \[DESIGN\] The share of rows a LIKE keeps (RULES.md D381). A constant
 //! pattern that begins with characters (`value::constant_prefix`) keeps
-//! only strings that begin with them: their share of the table's sample
-//! if it holds enough of them (RULES.md D1130), else the share of the
-//! range from the prefix up to the prefix with its last character the
-//! next, by the column's common values and histogram, times
-//! what the rest of the pattern asks, unless the rest is `%` alone, which
-//! asks nothing: the share of the sampled strings with the prefix that
-//! the whole pattern keeps, if the sample holds enough of them, else
-//! `LIKE_REST`. A range narrower than a histogram's
-//! bucket keeps at least an equality's share. Of a pattern whose rest
-//! asks more, or with no prefix, the sample answers if it can
+//! only strings that begin with them. Their share is taken from the table's
+//! sample if it holds enough of them (RULES.md D1130). Else it is the share
+//! of the range from the prefix up to the prefix with its last character
+//! the next, by the column's common values and histogram. A range narrower
+//! than a histogram's bucket keeps at least an equality's share.
+//!
+//! That share is multiplied by what the rest of the pattern asks. A rest of
+//! `%` alone asks nothing. Another rest keeps the share of the sampled
+//! strings with the prefix that the whole pattern keeps, if the sample
+//! holds enough of them, else `LIKE_REST`. Of a pattern whose rest asks
+//! more, or with no prefix, the sample answers if it can
 //! (`estimate/sampled.rs`), else this estimate or the default.
 
 use std::cmp::Ordering;
@@ -25,13 +26,12 @@ use crate::value::{CompOp, Value};
 use crate::value::{constant_prefix, constant_rest_is_any};
 
 /// \[DESIGN\] The share of the strings with a pattern's prefix that the
-/// rest of the pattern keeps, when it asks more than `%`: a quarter, a
-/// guess, as no statistic tells how often characters follow others.
+/// rest of the pattern keeps, when it asks more than `%`. It is a quarter,
+/// a guess, as no statistic tells how often characters follow others.
 pub(super) const LIKE_REST: f64 = 0.25;
 
 /// The share of rows the LIKE `c` keeps, if it is of a column and a
-/// constant pattern with a prefix and its table's statistics are known;
-/// none if not.
+/// constant pattern with a prefix and its table's statistics are known.
 pub(super) fn selectivity(c: &Cond, known: Known<'_>) -> Option<f64> {
     known.stats?;
     let Prefixed { column, pattern, escape, prefix } = prefixed(c)?;
@@ -67,7 +67,7 @@ fn sampled_prefix(c: &Cond, column: usize, prefix: &str, known: Known<'_>) -> Op
 
 /// Of the sampled strings of `column` beginning with `prefix`, the share
 /// the LIKE `c` keeps, if the table's sample holds at least
-/// `SAMPLE_HITS` of them: what the rest of the pattern asks, `_` and
+/// `SAMPLE_HITS` of them. It is what the rest of the pattern asks, `_` and
 /// characters after a `%` among it, which no synopsis tells.
 fn sampled_rest(c: &Cond, column: usize, prefix: &str, known: Known<'_>) -> Option<f64> {
     let sample = known.stats?.sample()?;
@@ -96,7 +96,7 @@ pub(super) fn whole(c: &Cond) -> bool {
 }
 
 /// A LIKE of a column and a constant pattern that begins with
-/// characters: the column, the pattern, its escape and its prefix.
+/// characters, with the column, the pattern, its escape and its prefix.
 pub(super) struct Prefixed<'c> {
     column: usize,
     pattern: &'c Value,
@@ -117,9 +117,9 @@ pub(super) fn prefixed(c: &Cond) -> Option<Prefixed<'_>> {
     Some(Prefixed { column: *column, pattern, escape, prefix })
 }
 
-/// The least string past every string beginning with `prefix`: `prefix`
-/// with its last character that has a next replaced by the next, those
-/// after it dropped; none if no character has a next.
+/// The least string past every string beginning with `prefix`. It is
+/// `prefix` with its last character that has a next replaced by the next,
+/// those after it dropped. It is none if no character has a next.
 pub(super) fn next_prefix(prefix: &str) -> Option<String> {
     let mut chars: Vec<char> = prefix.chars().collect();
     while let Some(last) = chars.pop() {
@@ -146,15 +146,15 @@ fn next_char(c: char) -> Option<char> {
     None
 }
 
-// Unit tests: the next prefix (RULES.md R-TEST-1).
+// Unit tests of the next prefix (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::next_prefix;
 
-    /// Verifies: [DESIGN] RULES.md D381, LIKE: the prefix past every string
-    /// beginning with one is it with its last character the next; a last
-    /// character with no next is dropped for the one before; none past a
-    /// prefix of only such characters.
+    /// Verifies: [DESIGN] RULES.md D381, LIKE. The prefix past every string
+    /// beginning with one is it with its last character the next. A last
+    /// character with no next is dropped for the one before. There is none
+    /// past a prefix of only such characters.
     #[test]
     fn the_next_prefix_is_past_every_string_beginning_with_one() {
         assert_eq!(next_prefix("ab").as_deref(), Some("ac"));

@@ -1,39 +1,32 @@
 //! \[DESIGN\] What INFORMATION_SCHEMA.INDEX_STATISTICS shows of an index
-//! (RULES.md D522): how often it was searched and the entries the searches
-//! gave, and what its method knows of its size (`Index::sizes`).
+//! (RULES.md D522). It shows how often it was searched and the entries the
+//! searches gave, and what its method knows of its size (`Index::sizes`).
 //!
 //! A search counts what it reads in its own fields (`Using`) and adds them
 //! to the index's counts once, as it is dropped, as a statement's rows
 //! read are counted (`txn::counted`). The counts are kept in stripes, a
 //! thread's own, each on a cache line of its own, so searches on many
-//! threads at once do not take turns at one line; a read of them sums the
-//! stripes. They are relaxed: a total read while searches run may miss
+//! threads at once do not take turns at one line. A read of them sums the
+//! stripes. They are relaxed, so a total read while searches run may miss
 //! those not yet dropped, and is exact once they are.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::error::Result;
+use crate::sync::stripe_of;
 
 /// The stripes the counts are kept in.
 const STRIPES: usize = 16;
-
-/// The stripe the next thread to count takes.
-static NEXT_STRIPE: AtomicUsize = AtomicUsize::new(0);
-
-std::thread_local! {
-    /// This thread's stripe.
-    static STRIPE: usize = NEXT_STRIPE.fetch_add(1, Ordering::Relaxed).checked_rem(STRIPES).unwrap_or_default();
-}
 
 /// \[DESIGN\] What an index's method knows of its size, each part none if
 /// it does not know it cheaply.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct IndexSizes {
-    /// Its entries: one for each version of each row holding a key.
+    /// Its entries, one for each version of each row holding a key.
     pub entries: Option<u64>,
-    /// The levels of its tree, of a method keeping one: 1 while the root
-    /// is a leaf.
+    /// The levels of its tree, of a method keeping one. It is 1 while the
+    /// root is a leaf.
     pub height: Option<u64>,
     /// The bytes of the pages it is on.
     pub bytes: Option<u64>,
@@ -64,7 +57,7 @@ impl Uses {
     /// Adds `searches` searches, which gave `entries` entries, to this
     /// thread's stripe.
     pub(crate) fn add(&self, searches: u64, entries: u64) {
-        if let Some(stripe) = STRIPE.with(|&at| self.stripes.get(at)) {
+        if let Some(stripe) = self.stripes.get(stripe_of(STRIPES)) {
             stripe.searches.fetch_add(searches, Ordering::Relaxed);
             stripe.entries.fetch_add(entries, Ordering::Relaxed);
         }
@@ -104,9 +97,9 @@ impl Using {
         self.entries = self.entries.saturating_add(n);
     }
 
-    /// Adds what it counted to the index's counts, and counts on from 0:
-    /// as its last entry is taken, not once it is dropped, which may be
-    /// after its statement ends.
+    /// Adds what it counted to the index's counts, and counts on from 0.
+    /// It is called as its last entry is taken, not once it is dropped,
+    /// which may be after its statement ends.
     pub fn flush(&mut self) {
         if let Some(uses) = self.uses.as_deref().filter(|_| self.searches > 0 || self.entries > 0) {
             uses.add(std::mem::take(&mut self.searches), std::mem::take(&mut self.entries));
@@ -121,7 +114,7 @@ impl Drop for Using {
 }
 
 /// \[DESIGN\] The entries of one search, `entries`, counted as they are
-/// taken: the search, and each entry, added to the index's counts once
+/// taken. The search, and each entry, are added to the index's counts once
 /// they are dropped, or once the last is taken.
 pub struct Used<I> {
     entries: I,
@@ -149,7 +142,7 @@ impl<I: Iterator<Item = Result<T>>, T> Iterator for Used<I> {
         match &next {
             Some(Ok(_)) => self.using.gave(1),
             Some(Err(_)) => {}
-            // The last: counted now, not once dropped, which may be after
+            // The last is counted now, not once dropped, which may be after
             // their statement ends.
             None => self.using.flush(),
         }
@@ -157,16 +150,15 @@ impl<I: Iterator<Item = Result<T>>, T> Iterator for Used<I> {
     }
 }
 
-// Unit tests: the counts' arithmetic (RULES.md R-TEST-1).
+// Unit tests of the counts' arithmetic (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D522: a search counts once, with each
-    /// entry it gave, when its last entry is taken or when it is dropped
-    /// part read; a reader that never searched adds nothing, a part of a
-    /// search its entries alone, and one of an index no counts are kept
-    /// for counts nothing.
+    /// Verifies: [DESIGN] RULES.md D522. A search counts once, with each entry
+    /// it gave, when its last entry is taken or when it is dropped part read; a
+    /// reader that never searched adds nothing, a part of a search its entries
+    /// alone, and one of an index no counts are kept for counts nothing.
     #[test]
     fn searches_count_once_with_their_entries() {
         let uses = Arc::new(Uses::default());

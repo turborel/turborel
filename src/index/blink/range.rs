@@ -6,17 +6,7 @@ use std::ops::Bound;
 use super::BLinkIndex;
 use crate::error::Result;
 
-/// The least key after every key beginning with `prefix`: its last byte
-/// below 0xFF raised by one, the bytes after it dropped; none if every byte
-/// is 0xFF, when no key comes after.
-pub(super) fn after(prefix: &[u8]) -> Bound<Vec<u8>> {
-    let Some(at) = prefix.iter().rposition(|&b| b < u8::MAX) else { return Bound::Unbounded };
-    let mut next = prefix.get(..=at).unwrap_or_default().to_vec();
-    if let Some(last) = next.last_mut() {
-        *last = last.saturating_add(1);
-    }
-    Bound::Excluded(next)
-}
+pub(super) use crate::index::key::after;
 
 /// The keys beginning with `prefix`, each checked if `checked`.
 pub(super) fn within(prefix: Vec<u8>, checked: bool) -> Range {
@@ -24,7 +14,7 @@ pub(super) fn within(prefix: Vec<u8>, checked: bool) -> Range {
     Range { lower: Bound::Included(prefix), upper, checked }
 }
 
-/// As `after`, as a lower bound: the keys from it on.
+/// As `after`, as a lower bound of the keys from it on.
 pub(super) fn from_after(prefix: &[u8]) -> Option<Bound<Vec<u8>>> {
     match after(prefix) {
         Bound::Excluded(next) => Some(Bound::Included(next)),
@@ -33,7 +23,8 @@ pub(super) fn from_after(prefix: &[u8]) -> Option<Bound<Vec<u8>>> {
 }
 
 /// The bounds of the entries' keys a probe reads, and whether each key
-/// read must be checked against the probe: not if the bounds are exact.
+/// read must be checked against the probe. It need not be if the bounds
+/// are exact.
 pub(super) struct Range {
     pub(super) lower: Bound<Vec<u8>>,
     pub(super) upper: Bound<Vec<u8>>,

@@ -1,5 +1,5 @@
 //! \[EXTENSION\] [GS §5 R5.1] An element's identity, its element table
-//! and its key, as ELEMENT_ID gives it: the canonical JSON text
+//! and its key, as ELEMENT_ID gives it. It is the canonical JSON text
 //! `{"table":"ACCOUNT","key":[6]}`, its table the element table's alias
 //! and its key the values of its key's columns in order. Two elements are
 //! one exactly when their identities are equal strings, so SAME,
@@ -20,13 +20,13 @@ const TABLE_MEMBER: &str = "table";
 /// The member of an identity holding its key.
 const KEY_MEMBER: &str = "key";
 
-/// The type of an identity: CHARACTER VARYING.
+/// The type of an identity, CHARACTER VARYING.
 pub fn identity_type() -> DataType {
     DataType::Varying { length: IDENTITY_LENGTH, units: CharUnits::Characters }
 }
 
-/// The JSON item of `value`, a key's: its scalar, or its text if it is of
-/// a type no SQL/JSON scalar has.
+/// The JSON item of `value`, a key's. It is its scalar, or its text if it
+/// is of a type no SQL/JSON scalar has.
 fn key_item(value: &Value) -> Item {
     if value.is_null() {
         return Item::Null;
@@ -54,8 +54,8 @@ pub fn identity_text(alias: &str, key: &[Value]) -> Result<String> {
 }
 
 /// The identity of the element of element table `alias` whose key is
-/// `key`, as its text; of a node or edge table's element, if `native`,
-/// its pseudo-column `$NODE_ID` or `$EDGE_ID`, its key, so a variable's
+/// `key`, as its text. Of a node or edge table's element, if `native`, it
+/// is its pseudo-column `$NODE_ID` or `$EDGE_ID`, its key, so a variable's
 /// `$NODE_ID` is its row's [GS §4.2, R5.1].
 ///
 /// # Errors
@@ -69,7 +69,7 @@ pub fn element_text(alias: &str, native: bool, key: &[Value]) -> Result<String> 
 }
 
 /// \[EXTENSION\] The identity of an element of one element table, of its
-/// key's values: called by no name, made by the binder alone.
+/// key's values. It is called by no name, and made by the binder alone.
 #[derive(Debug)]
 pub struct ElementIdentity {
     /// The element table's alias.
@@ -88,8 +88,8 @@ impl ScalarFunction for ElementIdentity {
     }
 
     fn call(&self, args: &[Value]) -> Result<Value> {
-        // A key of a null is the identity of no element: an edge's end
-        // whose columns are null joins none (§4.1 R4.2).
+        // A key of a null is the identity of no element. An edge's end
+        // whose columns are null joins none, as a null equals no key.
         if args.iter().any(Value::is_null) {
             return Ok(Value::Null);
         }
@@ -97,13 +97,16 @@ impl ScalarFunction for ElementIdentity {
     }
 }
 
-/// \[EXTENSION\] VERTEX_ID and EDGE_ID: an identity as a JSON value.
+/// \[EXTENSION\] VERTEX_ID and EDGE_ID, an identity as a JSON value.
 #[derive(Debug)]
-pub struct IdentityJson;
+pub struct IdentityJson {
+    /// Whether it is EDGE_ID, which EXPLAIN shows it as, not VERTEX_ID.
+    pub edge: bool,
+}
 
 impl ScalarFunction for IdentityJson {
     fn name(&self) -> &'static str {
-        "VERTEX_ID"
+        if self.edge { "EDGE_ID" } else { "VERTEX_ID" }
     }
 
     fn return_type(&self, _args: &[DataType]) -> Result<DataType> {
@@ -115,5 +118,25 @@ impl ScalarFunction for IdentityJson {
             Some(Value::Char(text)) => Ok(Value::Json(Json::parse(text, crate::json::Keys::Any)?)),
             Some(_) | None => Ok(Value::Null),
         }
+    }
+}
+
+// Unit tests of the names the identity functions show (RULES.md R-TEST-1).
+#[cfg(test)]
+mod tests {
+    use super::IdentityJson;
+    use crate::functions::{ScalarFunction, ScalarRef};
+    use crate::logical::{Expr, render_expr};
+    use std::sync::Arc;
+
+    /// Verifies: [EXTENSION] [GS §5 R5.1] EDGE_ID is shown as EDGE_ID, and
+    /// VERTEX_ID as VERTEX_ID, so EXPLAIN names the function written.
+    #[test]
+    fn edge_id_is_shown_as_edge_id() {
+        let shown =
+            |edge: bool| render_expr(&Expr::Call(ScalarRef(Arc::new(IdentityJson { edge })), vec![Expr::Column(0)]), &["E".to_owned()]);
+        assert_eq!(shown(true), "EDGE_ID(E)");
+        assert_eq!(shown(false), "VERTEX_ID(E)");
+        assert_eq!(IdentityJson { edge: true }.name(), "EDGE_ID");
     }
 }

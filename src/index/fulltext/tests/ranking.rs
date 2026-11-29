@@ -1,4 +1,4 @@
-//! Unit tests of Rank by an index's ranking: BM25 against a hand
+//! Unit tests of Rank by an index's ranking. They cover BM25 against a hand
 //! computation, a ranking of another order changing the top documents,
 //! top-k against a full sort, a ranking past its bound refused, and the
 //! option FULLTEXT.RANKING kept, changed in place and refused when unknown
@@ -33,7 +33,7 @@ fn idf(corpus: &Corpus, term: &TermStats) -> f64 {
     (1.0_f64 + documents / f64::from(u32::try_from(term.documents).unwrap())).ln()
 }
 
-/// A ranking that breaks its contract: a weight ten times its bound.
+/// A ranking that breaks its contract, with a weight ten times its bound.
 struct Liar;
 
 impl Ranking for Liar {
@@ -238,7 +238,7 @@ fn the_ranking_option_round_trips() {
     let builtin = FullTextMethod::in_memory();
     assert_eq!(builtin.create_on(&column, (&table, &tfidf)).err().unwrap().code, Code::SyntaxRule, "not registered");
     let options = options_of(&tfidf).unwrap();
-    let tree = BLinkTree::create(method.files().unwrap().0, method.files().unwrap().1).unwrap();
+    let tree = BLinkTree::create(method.files.get().unwrap().0, method.files.get().unwrap().1).unwrap();
     let index = method.index_of(tree, options).unwrap();
     assert_eq!(index.ranking().name(), "TFIDF");
     index.reconfigure((&table, &set("BM25").1));

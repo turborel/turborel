@@ -13,26 +13,26 @@ use crate::value::Value;
 /// count over no columns, evaluated once as the rows are first read.
 #[derive(Debug, Clone)]
 pub struct Limit {
-    /// The `<offset row count>`, if written, an exact number of scale 0:
-    /// the rows passed over first \[GR6\].
+    /// The `<offset row count>`, if written, an exact number of scale 0. It
+    /// is the rows passed over first \[GR6\].
     pub offset: Option<Expr>,
     /// The `<fetch first clause>`, if written \[GR7\].
     pub fetch: Option<Fetch>,
 }
 
-/// [ISO/IEC 9075-2:2023 §7.17 GR7] A `<fetch first clause>`: the most
-/// rows kept after OFFSET's, and of WITH TIES their peers too.
+/// [ISO/IEC 9075-2:2023 §7.17 GR7] A `<fetch first clause>`. It gives the
+/// most rows kept after OFFSET's, and of WITH TIES their peers too.
 #[derive(Debug, Clone)]
 pub struct Fetch {
     /// Its `<fetch first row count>`, an exact number of scale 0, 1 if
-    /// none is written \[GR7b iii\]; or of `percent`, the value of its
+    /// none is written \[GR7b iii\]. If `percent`, it is the value of its
     /// `<fetch first percentage>`, a number.
     pub count: Expr,
     /// [GR7b ii] Its count is a percentage of the rows before OFFSET.
     pub percent: bool,
     /// [GR7d i] Of WITH TIES, the keys whose peers of the last row kept are
-    /// kept too: the keys of its rows' sort, columns of its rows, none until
-    /// that sort is made (`binder/order_by.rs`). None of ONLY.
+    /// kept too. They are the keys of its rows' sort, columns of its rows,
+    /// and none until that sort is made (`binder/order_by.rs`). ONLY has none.
     pub ties: Option<Vec<SortKey>>,
     /// \[EXTENSION\] APPROX, EXACT or neither, and what APPROX asks.
     pub search: Search,
@@ -65,7 +65,7 @@ impl Limit {
     }
 
     /// The count of its FETCH FIRST, if a constant row count, of ONLY or
-    /// WITH TIES: WITH TIES keeps those rows and then their peers.
+    /// WITH TIES. WITH TIES keeps those rows and then their peers.
     fn counted(&self) -> Option<usize> {
         let Some(Fetch { count: Expr::Const(Value::Exact(d)), percent: false, .. }) = &self.fetch else { return None };
         if d.scale != 0 {
@@ -74,11 +74,11 @@ impl Limit {
         usize::try_from(d.units).ok()
     }
 
-    /// The first of its input's rows it reads, if its counts are
-    /// constants: OFFSET's and FETCH FIRST's, of ONLY or WITH TIES, whose
-    /// peers of the last are read after them (RULES.md D135). Of no FETCH
-    /// FIRST, or of PERCENT, whose count needs every row, its input is
-    /// read to its end.
+    /// The first of its input's rows it reads, if its counts are constants.
+    /// They are OFFSET's and FETCH FIRST's, of ONLY or WITH TIES, whose peers
+    /// of the last are read after them (RULES.md D135). With no FETCH FIRST,
+    /// or with PERCENT, whose count needs every row, its input is read to
+    /// its end.
     pub fn read_rows(&self) -> Option<usize> {
         let passed = match &self.offset {
             None => Some(0),
@@ -88,7 +88,7 @@ impl Limit {
         passed?.checked_add(self.counted()?)
     }
 
-    /// It as EXPLAIN shows it: "Limit", then "offset" and "fetch" with
+    /// It as EXPLAIN shows it. It is "Limit", then "offset" and "fetch" with
     /// each count written, "percent" after a percentage and "with ties"
     /// after a count of WITH TIES.
     pub fn render(&self) -> String {
@@ -119,7 +119,7 @@ impl Limit {
 /// \[DESIGN\] Of a sort, or a scan in an order, the most rows of it read
 /// that are asked for, the first in its order, as FETCH FIRST and OFFSET
 /// ask, and of WITH TIES the peers of the last of them too
-/// (`exec/limit.rs`): given it as it runs, none as planned.
+/// (`exec/limit.rs`). It is given as the plan runs, and is none as planned.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Most {
     /// How many rows are asked for.

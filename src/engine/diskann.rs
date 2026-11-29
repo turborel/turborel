@@ -56,6 +56,7 @@ use crate::error::{Code, Result, SqlError};
 use crate::memory::MemoryBudget;
 use crate::sync::{lock_builtin, read, write};
 
+pub(crate) use beam::MOST_ROUNDS;
 pub use beam::{Candidate, Search, SearchStats};
 use cache::Cache;
 use chunks::{Chunks, NO_PAGE};

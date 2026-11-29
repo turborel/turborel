@@ -1,12 +1,13 @@
 //! \[DESIGN\] The inputs of a physical plan's node, for a walk that changes
-//! them in place: the planner's marking of parts run in parallel
+//! them in place, as the planner's marking of parts run in parallel does
 //! (`physical/parallel.rs`).
 
 use super::super::Plan;
 
 impl Plan {
-    /// Calls `each` with each input of this node, in order: not the
-    /// members of a recursive query, run as a stratum of their own.
+    /// Calls `each` with each input of this node, in order. The members of
+    /// a recursive query are not inputs, as they run as a stratum of their
+    /// own.
     pub(crate) fn each_input(&mut self, each: &mut dyn FnMut(&mut Plan)) {
         match self {
             Plan::SeqScan { .. }

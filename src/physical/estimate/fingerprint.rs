@@ -2,7 +2,8 @@
 //! asked of it (`RowSample::remembered`, RULES.md D382). It is a
 //! structural fingerprint of the question and of the conditions it is
 //! asked of, hashed by XXH3 (`hash/xxhash.rs`). Each condition and
-//! expression writes its kind, then what it holds. A column writes its
+//! expression writes its kind, then what it holds, a list its length
+//! first and an optional part whether it is there. A column writes its
 //! place, a constant its value as `Value::norm` makes it, so values
 //! identical by the standard are one, an operator its kind, and a
 //! collation, a type or a domain its name. The conjuncts are
@@ -34,7 +35,7 @@ use crate::logical::{Cond, Expr};
 use crate::stats::sample::Asked;
 
 /// The question `question` asked of the conjuncts `conds`, and of
-/// `more`, written after them, as a sample remembers it: its key, and
+/// `more`, written after them, as a sample remembers it. It is its key and
 /// the functions the conjuncts call (RULES.md D1299).
 pub(super) fn key_of(question: &str, conds: &[&Cond], more: &dyn Fn(&mut Xxh3Hasher)) -> Asked {
     let mut each: Vec<u64> = conds
@@ -109,6 +110,7 @@ fn cond(c: &Cond, h: &mut Xxh3Hasher) {
         Cond::Like(a, pattern, escape) => {
             expr(a, h);
             expr(pattern, h);
+            escape.is_some().hash(h);
             if let Some(e) = escape {
                 expr(e, h);
             }
@@ -145,11 +147,13 @@ fn expr(e: &Expr, h: &mut Xxh3Hasher) {
             h.write(f.0.name().as_bytes());
             // What the name does not tell, the handle does (D1299).
             Arc::as_ptr(&f.0).cast::<()>().addr().hash(h);
+            args.len().hash(h);
             for a in args {
                 expr(a, h);
             }
         }
         Expr::Case(arms, otherwise) => {
+            arms.len().hash(h);
             for (when, then) in arms.iter() {
                 cond(when, h);
                 expr(then, h);

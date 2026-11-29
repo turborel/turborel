@@ -4,7 +4,7 @@
 //! SUM(x) + c * COUNT(x), SUM(x - c) is SUM(x) - c * COUNT(x) and
 //! SUM(c - x) is c * COUNT(x) - SUM(x). Every such SUM of one grouping
 //! then reads one SUM(x) and one COUNT(x), each fed the column as it is,
-//! where each evaluated its own sum of x and its constant a row.
+//! and none evaluates its own sum of x and its constant of each row.
 //!
 //! The two are one value only where the arithmetic agrees, so the rule
 //! takes exact numbers alone. x + c is null exactly where x is, c being a
@@ -12,7 +12,7 @@
 //! 9075-2:2023 §10.9 GR7a, GR7c], the nulls eliminated raise the same
 //! warning, and of no value SUM(x) is null [GR7d ii] and so is what is
 //! computed of it. A sum raises only past the range of its type [GR7d
-//! vi]: where the declared types keep x + c within so few digits that no
+//! vi]. Where the declared types keep x + c within so few digits that no
 //! sum of fewer than 2^63 of them leaves it (`total_fits`, RULES.md
 //! D1060), neither SUM(x + c), SUM(x), c * COUNT(x) nor their sum or
 //! difference can raise, and x + c itself is within its digits. The rule
@@ -55,7 +55,7 @@ enum Shift {
     From,
 }
 
-/// A SUM's argument taken apart: its value, its constant and how they
+/// A SUM's argument taken apart into its value, its constant and how they
 /// are joined.
 struct Shifted<'a> {
     x: &'a Expr,
@@ -113,8 +113,8 @@ struct Reading<'a> {
 
 impl Reading<'_> {
     /// `a` as a SUM the rule takes, as the module says, and the SUM of
-    /// its value alone that takes its place: of the declared types that
-    /// keep both sums within an exact number's digits.
+    /// its value alone that takes its place. Both are taken only of the
+    /// declared types that keep both sums within an exact number's digits.
     fn shifted<'c>(&self, a: &'c AggCall) -> Option<(Shifted<'c>, AggCall)> {
         let functions = &self.db.functions;
         if functions.standard(&a.func) != Some(Standard::Sum) || a.distinct || a.distribution.is_some() {

@@ -1,4 +1,4 @@
-//! \[DESIGN\] RULES.md D106: the byte forms of an XML index's keys, each
+//! \[DESIGN\] The byte forms of an XML index's keys (RULES.md D106), each
 //! comparing as bytes as what it stands for compares, so one B-link tree
 //! holds a dictionary, the markers of the values it holds, and its
 //! entries, each a space of keys beginning with its own byte.
@@ -16,17 +16,15 @@
 //! ORDPATH:  the ordinals of its components, then 0
 //! ```
 
-use std::ops::Bound;
-
 use super::Method;
 use crate::error::{Code, Result, SqlError};
 use crate::storage::RowId;
-use crate::xml::{Atomic, AtomicType, cast};
+use crate::xml::{Atomic, AtomicType, cast, double};
 
 // The spaces of an index's tree, by their first byte.
-/// The dictionary's names: an expanded name to its token.
+/// The dictionary's names, an expanded name to its token.
 pub(super) const NAMES: u8 = 1;
-/// The dictionary's paths: a path to its id.
+/// The dictionary's paths, a path to its id.
 pub(super) const PATHS: u8 = 2;
 /// The dictionary's paths by id.
 pub(super) const PATH_IDS: u8 = 3;
@@ -47,8 +45,8 @@ pub(super) const PATHED: u8 = 9;
 pub(super) const OTHERS: u8 = 10;
 
 // The classes of value, in their order.
-/// A number that is no number: its node's value does not cast to one, is
-/// cut, or is NaN.
+/// A number that is no number, because its node's value does not cast to
+/// one, is cut, or is NaN.
 pub(super) const UNORDERED: u8 = 1;
 /// A node's value cast to xs:double.
 pub(super) const NUMBER: u8 = 2;
@@ -73,10 +71,10 @@ const CUT: u8 = 2;
 pub(super) const ROW: usize = 8;
 /// Bytes of an xs:double in a key.
 const DOUBLE: usize = 8;
-/// The most octets of an ordinal: a u64's, after its length.
+/// The most octets of an ordinal, a u64's, after its length.
 pub(super) const MOST_ORDINAL: usize = 9;
-/// The octets an entry takes besides its value and ORDPATH, at most: its
-/// space, its path's ordinal, its row and its ORDPATH's end.
+/// The octets an entry takes besides its value and ORDPATH, at most. They
+/// are its space, its path's ordinal, its row and its ORDPATH's end.
 pub(super) const ENTRY_OVERHEAD: usize = 1 + MOST_ORDINAL + ROW + 1;
 /// The sign bit of an xs:double's bits.
 const SIGN: u64 = 0x8000_0000_0000_0000;
@@ -113,10 +111,9 @@ pub(super) fn put_string(out: &mut Vec<u8>, bytes: &[u8], whole: bool) {
     out.extend_from_slice(&[0, if whole { WHOLE } else { CUT }]);
 }
 
-/// The value key of a string compared by code points [XQueryFO §7.3.1]:
-/// its first `prefix` octets, cut there if longer, so keys
-/// order as the strings they key, ties of strings that a cut makes alike
-/// apart.
+/// The value key of a string compared by code points [XQueryFO §7.3.1].
+/// It is its first `prefix` octets, cut there if longer, so keys order as
+/// the strings they key, ties of strings that a cut makes alike apart.
 pub(super) fn string_value(text: &[u8], prefix: usize) -> Vec<u8> {
     let cut = text.get(..prefix).unwrap_or(text);
     let mut out = vec![STRING];
@@ -124,8 +121,9 @@ pub(super) fn string_value(text: &[u8], prefix: usize) -> Vec<u8> {
     out
 }
 
-/// The value key of `number`, ordered as numbers are; -0 as 0, which it
-/// equals [XQueryFO §6.3]; NaN, which nothing equals, unordered.
+/// The value key of `number`, ordered as numbers are. -0 is keyed as 0,
+/// which it equals [XQueryFO §6.3], and NaN, which nothing equals, as
+/// unordered.
 pub(super) fn number_value(number: f64) -> Vec<u8> {
     if number.is_nan() {
         return vec![UNORDERED];
@@ -141,20 +139,16 @@ pub(super) fn number_value(number: f64) -> Vec<u8> {
 
 /// \[XQuery §3.5.2\] The xs:double a node's typed value, an
 /// `xdt:untypedAtomic` of `text`, casts to [XQueryFO §17.1.1], if `whole`
-/// and it casts; none if it does not, as a numeric comparison of it
+/// and it casts. It is none if it does not, as a numeric comparison of it
 /// raises err:FORG0001.
 pub(super) fn number_of(text: &[u8], whole: bool) -> Option<f64> {
     let text = std::str::from_utf8(text).ok().filter(|_| whole)?;
     let cast = cast(&Atomic::new(AtomicType::UntypedAtomic, text), AtomicType::Double).ok()?;
-    match &*cast.lexical {
-        "INF" => Some(f64::INFINITY),
-        "-INF" => Some(f64::NEG_INFINITY),
-        lexical => lexical.parse::<f64>().ok(),
-    }
+    double(&cast.lexical)
 }
 
 /// The two value keys of a node whose string value begins `text`, whole
-/// or not: as a string, and as a number or unordered.
+/// or not, as a string, and as a number or unordered.
 pub(super) fn values_of(text: &[u8], whole: bool) -> [Vec<u8>; 2] {
     let string = {
         let mut out = vec![STRING];
@@ -190,8 +184,8 @@ pub(super) fn text_of(value: &[u8]) -> Result<(Vec<u8>, bool)> {
     }
 }
 
-/// A node as an index keys it: its path's id, its kind, a value key, its
-/// ORDPATH's ordinals without their end.
+/// A node as an index keys it, by its path's id, its kind, a value key,
+/// and its ORDPATH's ordinals without their end.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Node<'a> {
     pub(super) path: u64,
@@ -224,8 +218,8 @@ pub(super) fn entry(method: Method, node: &Node<'_>, row: RowId) -> Vec<u8> {
     }
     out.extend_from_slice(node.ordpath);
     out.push(END);
-    // The primary's row of the Infoset [Pal et al. §3.1.1]: after its key,
-    // the row and ORDPATH, its kind, its path and its value.
+    // The primary's row of the Infoset [Pal et al. §3.1.1]. After its key,
+    // the row and ORDPATH, come its kind, its path and its value.
     if method == Method::Primary {
         out.push(node.kind);
         put_ordinal(&mut out, node.path);
@@ -234,7 +228,7 @@ pub(super) fn entry(method: Method, node: &Node<'_>, row: RowId) -> Vec<u8> {
     out
 }
 
-/// What an entry of an index of `method` holds: its path's id, its value
+/// What an entry of an index of `method` holds, its path's id, its value
 /// key and its row.
 pub(super) fn parse_entry(method: Method, key: &[u8]) -> Result<(u64, &[u8], RowId)> {
     let mut at = Cursor { bytes: key, at: 0 };
@@ -273,8 +267,8 @@ pub(super) struct Primary<'a> {
     pub(super) value: &'a [u8],
 }
 
-/// The fields of a primary's entry, after its space: its row, its kind,
-/// its path's id and its value, its ORDPATH passed over.
+/// The fields of a primary's entry, after its space. They are its row,
+/// its kind, its path's id and its value, its ORDPATH passed over.
 pub(super) fn primary_fields<'a>(at: &mut Cursor<'a>) -> Result<Primary<'a>> {
     let row = at.row()?;
     at.ordpath()?;
@@ -283,7 +277,7 @@ pub(super) fn primary_fields<'a>(at: &mut Cursor<'a>) -> Result<Primary<'a>> {
     Ok(Primary { row, kind, path, value: at.value()? })
 }
 
-/// A node as an index of any method keeps it: its path's id, its kind,
+/// A node as an index of any method keeps it, by its path's id, its kind,
 /// its value keys as a string and as a number, and its ORDPATH's ordinals
 /// without their end.
 #[derive(Debug, Clone, Copy)]
@@ -294,10 +288,10 @@ pub(super) struct Indexed<'a> {
     pub(super) ordpath: &'a [u8],
 }
 
-/// The entries of `node` of `row` in an index of `method`: a secondary
-/// method's two, of its string value and of its number; the primary's
-/// two, of its string value, its row of the Infoset [Pal et al. §3.1.1]
-/// and that row by path and value (`pathed`).
+/// The entries of `node` of `row` in an index of `method`. A secondary
+/// method makes two, of its string value and of its number. The primary
+/// makes two of its string value, its row of the Infoset [Pal et al.
+/// §3.1.1] and that row by path and value (`pathed`).
 pub(super) fn entries_of(method: Method, node: &Indexed<'_>, row: RowId) -> Vec<Vec<u8>> {
     let entry_of = |value| entry(method, &Node { path: node.path, kind: node.kind, value, ordpath: node.ordpath }, row);
     let [string, number] = node.values;
@@ -307,8 +301,8 @@ pub(super) fn entries_of(method: Method, node: &Indexed<'_>, row: RowId) -> Vec<
     vec![entry_of(string), entry_of(number)]
 }
 
-/// The primary's entry of `node` of `row` by path and value: its row, its
-/// path's id, its value and its ORDPATH, so a row's nodes of a path, and
+/// The primary's entry of `node` of `row` by path and value. It holds its
+/// row, its path's id, its value and its ORDPATH, so a row's nodes of a path, and
 /// of a value, are found by a seek, as Pal et al.'s PROPERTY index finds
 /// them [§3.2.2].
 pub(super) fn pathed(node: &Node<'_>, row: RowId) -> Vec<u8> {
@@ -349,7 +343,7 @@ impl<'a> Cursor<'a> {
         self.take(1)?.first().copied().ok_or_else(corrupt)
     }
 
-    /// The next ordinal; 0 for the end of a list.
+    /// The next ordinal, 0 for the end of a list.
     pub(super) fn ordinal(&mut self) -> Result<u64> {
         let len = usize::from(self.byte()?);
         let mut bytes = [0_u8; 8];
@@ -394,18 +388,9 @@ impl<'a> Cursor<'a> {
     }
 }
 
-/// The least key after every key beginning with `prefix`; unbounded if
-/// every octet is FF, when no key comes after.
-pub(super) fn after(prefix: &[u8]) -> Bound<Vec<u8>> {
-    let Some(at) = prefix.iter().rposition(|&b| b < u8::MAX) else { return Bound::Unbounded };
-    let mut next = prefix.get(..=at).unwrap_or_default().to_vec();
-    if let Some(last) = next.last_mut() {
-        *last = last.saturating_add(1);
-    }
-    Bound::Excluded(next)
-}
+pub(super) use crate::index::key::after;
 
-/// The count an entry's value holds: one if it is empty, as most are.
+/// The count an entry's value holds, one if it is empty, as most are.
 pub(super) fn count_of(value: &[u8]) -> Result<u32> {
     if value.is_empty() {
         return Ok(1);
@@ -418,7 +403,7 @@ pub(super) fn counted(count: u32) -> Vec<u8> {
     if count == 1 { Vec::new() } else { count.to_le_bytes().to_vec() }
 }
 
-// Unit tests: each form orders as what it stands for, and reads back
+// Unit tests that each form orders as what it stands for, and reads back
 // (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

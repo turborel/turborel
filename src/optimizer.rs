@@ -6,14 +6,14 @@
 //! no rule fires (or the setting `OPTIMIZER.MAX_PASSES` is reached). After
 //! a rule fires at a node, the rules are tried at the node again before the
 //! walk goes up, within a budget of rewrites (RULES.md D371). The late
-//! rules are applied so once the others have reached their fixpoint, and
-//! the others not again, as a late rule makes a shape the others would
-//! read less of (RULES.md D1201).
+//! rules are applied the same way once the others have reached their
+//! fixpoint. The others are not applied again, as a late rule makes a
+//! shape they would read less of (RULES.md D1201).
 //!
 //! Every rule here must preserve the result *and* the run-time errors of the
-//! query ([X3.135-1986 §3.3] the implementation "shall achieve the same effect"). That is
-//! why constant folding leaves "1/0" alone, and why "FALSE AND x" is not
-//! reduced to FALSE: x might raise an error that the query is required to raise.
+//! query. The implementation "shall achieve the same effect" [X3.135-1986 §3.3].
+//! That is why constant folding leaves "1/0" alone, and why "FALSE AND x" is not
+//! reduced to FALSE, as x might raise an error that the query is required to raise.
 //! A rule that changes which rows or groups a condition is evaluated on may do so
 //! only when the condition cannot raise an error (`Cond::can_raise`; RULES.md D15).
 //!
@@ -94,7 +94,7 @@ pub use windows::{PUSH_FILTER_THROUGH_WINDOW, PushFilterThroughWindow};
 /// `OPTIMIZER.MAX_PASSES` says otherwise.
 pub const DEFAULT_MAX_PASSES: usize = 64;
 
-/// What a rule may consult besides the plan: the catalog, registries, etc.
+/// What a rule may consult besides the plan, such as the catalog and the registries.
 pub struct RuleContext<'a> {
     /// The database state, read-only.
     pub db: &'a State,
@@ -105,22 +105,22 @@ pub struct RuleContext<'a> {
 
 /// \[DESIGN\] A rewrite of the logical plan.
 ///
-/// Contract (RULES.md R-SAFE-3):
-/// * `apply` returns `Some` only with an equivalent plan: the same rows (in the
-///   same order under a Sort), the same columns, and the same run-time errors.
-///   A condition that can raise an error (`Cond::can_raise`) is evaluated on
-///   the same rows or groups as before (RULES.md D15).
+/// The contract (RULES.md R-SAFE-3) has these terms.
+/// * `apply` returns `Some` only with an equivalent plan. It has the same rows
+///   (in the same order under a Sort), the same columns, and the same run-time
+///   errors. A condition that can raise an error (`Cond::can_raise`) is
+///   evaluated on the same rows or groups as before (RULES.md D15).
 /// * `apply` returns `None` when it does not apply, so rewriting reaches a
-///   fixed point; the driver stops after `OPTIMIZER.MAX_PASSES` otherwise.
-/// * The plan keeps the shapes the executor runs: every leaf a `Scan` of a
+///   fixed point. The driver stops after `OPTIMIZER.MAX_PASSES` otherwise.
+/// * The plan keeps the shapes the executor runs. Every leaf is a `Scan` of a
 ///   catalog table, a `System` table's rows, or `Values`.
-/// * `name` is unique and constant: the setting `OPTIMIZER.NAME` turns the
+/// * `name` is unique and constant. The setting `OPTIMIZER.NAME` turns the
 ///   rule on or off (`switch_name`).
-/// * The `RuleContext` is read-only: a rule must not change the database.
-/// * Methods may be called from several threads at once (`Send + Sync`): an
+/// * The `RuleContext` is read-only. A rule must not change the database.
+/// * Methods may be called from several threads at once (`Send + Sync`), so an
 ///   implementation guards its own state.
 /// * No method may call back into the `Database` or its sessions (RULES.md
-///   R-ERR-4); the `Database` docs say what happens if one does.
+///   R-ERR-4). The `Database` docs say what happens if one does.
 pub trait Rule: Send + Sync {
     /// The rule's unique name.
     fn name(&self) -> &'static str;
@@ -130,11 +130,11 @@ pub trait Rule: Send + Sync {
 }
 
 /// \[DESIGN\] The group of the settings turning each rule on or off
-/// (RULES.md D36): `OPTIMIZER.CONSTANT_FOLDING`, ON or OFF.
+/// (RULES.md D36), as `OPTIMIZER.CONSTANT_FOLDING`, ON or OFF.
 pub const SWITCH_GROUP: &str = "OPTIMIZER";
 
-/// The name of the setting that turns the rule `rule` on or off: its name
-/// upper case, in `SWITCH_GROUP`.
+/// The name of the setting that turns the rule `rule` on or off. It is the
+/// rule's name upper case, in `SWITCH_GROUP`.
 pub fn switch_name(rule: &str) -> String {
     format!("{SWITCH_GROUP}.{}", rule.to_ascii_uppercase())
 }
@@ -161,7 +161,7 @@ pub struct Optimizer {
 }
 
 impl Optimizer {
-    /// An optimizer with no rules: plans are left as bound.
+    /// An optimizer with no rules, which leaves plans as bound.
     pub fn empty() -> Optimizer {
         Optimizer { rules: Vec::new(), injected: None }
     }
@@ -224,13 +224,13 @@ impl Optimizer {
         o
     }
 
-    /// Rules run in the order they were added. Its setting is declared as the change adding it is published (`Database::with_optimizer`).
+    /// Adds `rule`, run after the rules added before it. Its setting is declared as the change is published (`Database::with_optimizer`).
     pub fn add(&mut self, rule: Box<dyn Rule>) {
         self.rules.push(Switched { rule: Arc::from(rule), switch: None, late: false });
     }
 
-    /// As `add`, of a late rule: one applied once the rules that are not
-    /// late have reached their fixpoint, which are not applied again.
+    /// As `add`, of a late rule. A late rule is applied once the rules that
+    /// are not late have reached their fixpoint, and those are not applied again.
     pub fn add_late(&mut self, rule: Box<dyn Rule>) {
         self.rules.push(Switched { rule: Arc::from(rule), switch: None, late: true });
     }
@@ -240,8 +240,8 @@ impl Optimizer {
         self.rules.iter().map(|r| r.rule.name()).collect()
     }
 
-    /// Reused physical plans retain scalar preparation only when its
-    /// controlling rule is still installed and enabled for this session.
+    /// Whether the rule `name` is installed and on under `settings`. A reused
+    /// physical plan keeps a scalar preparation only while its rule is.
     pub(crate) fn enabled(&self, name: &str, settings: &crate::settings::Settings) -> bool {
         self.rules.iter().find(|r| r.rule.name() == name).is_some_and(|r| r.switch.is_none_or(|key| settings.is_on(key)))
     }
@@ -275,7 +275,7 @@ impl Optimizer {
         // A safety net against rules that keep undoing each other.
         let passes = usize::try_from(settings.integer(OPTIMIZER_MAX_PASSES)).unwrap_or(DEFAULT_MAX_PASSES);
         for rules in [on(false), on(true)] {
-            // As many rewrites as the passes of the driver before D371 made at most, one at each node in each pass.
+            // The most rewrites passes of one rewrite at each node would make (RULES.md D371).
             let mut budget = nodes(&plan).saturating_mul(passes);
             for _ in 0..passes {
                 let (p, changed) = pass(&rules, plan, (ctx, &mut budget), &mut trace);
@@ -296,8 +296,8 @@ fn nodes(plan: &LogicalPlan) -> usize {
     plan.inputs().fold(own, |n, input| n.saturating_add(nodes(input)))
 }
 
-/// One pass of the rules `on` over `plan`, its inputs first: the plan, and
-/// whether a rule fired. A node a rule rewrote has the rules tried at it
+/// One pass of the rules `on` over `plan`, its inputs first. It returns the
+/// plan and whether a rule fired. A node a rule rewrote has the rules tried at it
 /// again, where a restarted pass over the whole plan would find them only
 /// later (RULES.md D371); the inputs a rewrite made wait for the next
 /// pass, as walking them again at once costs a walk of the subtree for
@@ -399,7 +399,7 @@ impl Rule for SimplifyConditions {
 }
 
 /// Filter(a, Filter(b, x)) = Filter(b AND a, x), when `a` cannot raise an
-/// error: the merged filter evaluates `a` on rows `b` removed.
+/// error, as the merged filter evaluates `a` on rows `b` removed.
 pub struct MergeFilters;
 
 impl Rule for MergeFilters {
@@ -410,9 +410,10 @@ impl Rule for MergeFilters {
         let LogicalPlan::Filter { cond: outer, input } = plan else { return None };
         let LogicalPlan::Filter { cond: inner, input: x } = &**input else { return None };
         // [X3.135-1986 §5.18 GR2] defines AND only by its truth table, and nothing
-        // permits leaving an operand unevaluated, so the engine evaluates both. The
-        // merged filter therefore evaluates `outer` on rows that `inner` removed. That is only the same effect if `outer`
-        // cannot raise an error there (RULES.md D15).
+        // permits leaving an operand unevaluated, so the engine evaluates both.
+        // The merged filter therefore evaluates `outer` on rows that `inner`
+        // removed. That is the same effect only if `outer` cannot raise an
+        // error there (RULES.md D15).
         if outer.can_raise() {
             return None;
         }
@@ -421,7 +422,7 @@ impl Rule for MergeFilters {
 }
 
 /// Move each conjunct of a filter over a product to the side whose columns it
-/// uses: the product of filtered inputs has the same rows ([X3.135-1986 §5.20 GR2b, §5.21 GR2]).
+/// uses, as the product of filtered inputs has the same rows ([X3.135-1986 §5.20 GR2b, §5.21 GR2]).
 pub struct PushFilterIntoProduct;
 
 fn wrap(input: LogicalPlan, conds: Vec<Cond>) -> LogicalPlan {
@@ -438,11 +439,11 @@ impl Rule for PushFilterIntoProduct {
     fn apply(&self, plan: &LogicalPlan, ctx: &RuleContext<'_>) -> Option<LogicalPlan> {
         let LogicalPlan::Filter { cond, input } = plan else { return None };
         let LogicalPlan::Product { left, right } = &**input else { return None };
-        // RULES.md D15: after the push each conjunct sees different rows (one
-        // side's rows even when the other side is empty; fewer product rows for
-        // the conjuncts kept above), so a condition that can raise stays whole.
-        // It is judged by its columns' declared types, as a bound
-        // `D_NEXT_O_ID - 20` of an INTEGER column raises nothing (D776).
+        // After the push each conjunct sees different rows (RULES.md D15). A
+        // pushed one sees its side's rows even when the other side is empty,
+        // and one kept above sees fewer product rows. So a condition that can
+        // raise stays whole. It is judged by its columns' declared types, as a
+        // bound `c - 20` of an INTEGER column `c` raises nothing (D776).
         let catalog = &*ctx.db.catalog;
         if cond.can_raise() && cond_can_raise_typed(cond, &|c| plan_column_type(input, c, catalog)) {
             return None;
@@ -475,10 +476,10 @@ impl Rule for PushFilterIntoProduct {
 /// A HAVING conjunct that uses only grouping columns keeps exactly the groups
 /// whose rows it would keep before grouping, so it can be applied first, as if
 /// it were in WHERE, and fewer rows get grouped. It must use at least one
-/// grouping column: without GROUP BY there is always one group [X3.135-1986 §5.23 GR1], so
+/// grouping column. Without GROUP BY there is always one group [X3.135-1986 §5.23 GR1], so
 /// a constant HAVING condition must stay where it is. Nor is one pushed below
 /// a grouping that makes groups before any row, of each empty grouping set
-/// [ISO/IEC 9075-2:2023 §7.13 GR2a]: such a group is there whatever rows
+/// [ISO/IEC 9075-2:2023 §7.13 GR2a], as such a group is there whatever rows
 /// are let through.
 pub struct PushHavingIntoWhere;
 
@@ -524,11 +525,10 @@ impl Rule for PushHavingIntoWhere {
 }
 
 /// DISTINCT over a single table is redundant when the select list includes
-/// every column of a UNIQUE constraint, each NOT NULL: no two rows share
-/// their values [X3.135-1986 §6.4 GR2], so no two output rows can be
-/// duplicates. (SQL-86 made a UNIQUE column NOT NULL [§6.4 SR3]; SQL-92 does
-/// not [ISO/IEC 9075:1992 §11.7], and two rows null there may be.) This
-/// rule consults the catalog through the context.
+/// every column of a UNIQUE constraint, each NOT NULL and of no collation.
+/// No two rows share their values [X3.135-1986 §6.4 GR2], so no two output
+/// rows can be duplicates. SQL-86 made a UNIQUE column NOT NULL [§6.4 SR3].
+/// SQL-92 does not [ISO/IEC 9075:1992 §11.7], and two rows may be null there.
 pub struct RemoveRedundantDistinct;
 
 fn base_table(plan: &LogicalPlan) -> Option<&LogicalPlan> {
@@ -588,13 +588,13 @@ impl Rule for RemoveRedundantDistinct {
             })
             .collect();
         // A UNIQUE column may be null [ISO/IEC 9075:1992 §8.9], and rows
-        // with nulls there may be duplicates: its columns must be NOT NULL.
+        // with nulls there may be duplicates, so its columns must be NOT NULL.
         let keyed = |c: &usize| projected.contains(c) && desc.columns.get(*c).is_some_and(|col| col.not_null && col.collation.is_none());
         desc.unique().any(|u| u.iter().all(keyed)).then(|| (**input).clone())
     }
 }
 
-// Unit tests: the driver's local fixpoint against a pass restarted after
+// Unit tests of the driver's local fixpoint against a pass restarted after
 // every rewrite (RULES.md R-TEST-1).
 #[cfg(test)]
 mod drivers;

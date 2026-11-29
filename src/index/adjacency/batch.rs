@@ -1,9 +1,9 @@
 //! \[DESIGN\] A frontier's lists read at once (`Adjacency::steps_many`), as
-//! a vectorized Expand reads them: the vertices the compacted adjacency
-//! holds, and the delta has not marked, in one pass over its arrays in
-//! the order of their numbers; the others of the tree, in the order of
-//! their keys, so its pages are met in order. Each vertex's steps are the
-//! ones `steps_of` gives it.
+//! a vectorized Expand reads them. The vertices the compacted adjacency
+//! holds and the delta has not marked are read in one pass over its
+//! arrays, in the order of their numbers. The others are read from the
+//! tree in the order of their keys, so its pages are met in order. Each
+//! vertex's steps are the ones `steps_of` gives it.
 
 use std::sync::Arc;
 

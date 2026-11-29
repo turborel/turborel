@@ -1,6 +1,6 @@
 //! \[DESIGN\] DPhyp (Moerkotte and Neumann, "Dynamic Programming Strikes
-//! Back", 2008, §3), over a set of the graph's relations (RULES.md D300):
-//! the connected subgraphs are enumerated by growing each from its least
+//! Back", 2008, §3), over a set of the graph's relations (RULES.md D300).
+//! The connected subgraphs are enumerated by growing each from its least
 //! relation through its neighbourhood, never into relations a caller
 //! higher up handles, and each one's connected complements likewise, so
 //! every csg-cmp pair is met once and every set's plans are complete
@@ -14,14 +14,14 @@
 //! never deeper than `MAX_RELATIONS` (R-CF-6), which it checks.
 //!
 //! `count` is the count of connected subgraphs of Neumann and Radke,
-//! "Adaptive Optimization of Very Large Join Queries", 2018, Fig. 3: the
-//! same traversal without a table, stopped once past a budget.
+//! "Adaptive Optimization of Very Large Join Queries", 2018, Fig. 3. It is
+//! the same traversal without a table, stopped once past a budget.
 
 use super::bits::{MAX_RELATIONS, Set, bit, lowest, members, members_down, subsets, through};
 use super::space::Space;
 
 impl Space<'_> {
-    /// Solve: the plans of every connected subset of `u`.
+    /// Solve, the plans of every connected subset of `u`.
     pub(super) fn dphyp(&mut self, u: Set) {
         for v in members_down(u) {
             let s = bit(v);
@@ -30,7 +30,7 @@ impl Space<'_> {
         }
     }
 
-    /// EmitCsg: each connected complement of `s1` among the relations
+    /// EmitCsg, each connected complement of `s1` among the relations
     /// after its least, joined to it.
     fn emit_csg(&mut self, s1: Set, u: Set, depth: usize) {
         let x = s1 | lowest(s1).map_or(0, through) | !u;
@@ -44,7 +44,7 @@ impl Space<'_> {
         }
     }
 
-    /// EnumerateCsgRec: `s1` grown by each subset of its neighbourhood
+    /// EnumerateCsgRec, `s1` grown by each subset of its neighbourhood
     /// outside `x`, each emitted if it has plans, then grown further.
     fn enumerate_csg(&mut self, s1: Set, x: Set, (u, depth): (Set, usize)) {
         if depth > MAX_RELATIONS {
@@ -61,7 +61,7 @@ impl Space<'_> {
         }
     }
 
-    /// EnumerateCmpRec: the complement `s2` of `s1` grown by each subset
+    /// EnumerateCmpRec, the complement `s2` of `s1` grown by each subset
     /// of its neighbourhood outside `x`, each joined to `s1` if it has
     /// plans and an edge joins them, then grown further.
     fn enumerate_cmp(&mut self, s1: Set, s2: Set, (x, depth): (Set, usize)) {
@@ -80,7 +80,7 @@ impl Space<'_> {
         }
     }
 
-    /// countCC: the connected subsets of `u`, counted until past `budget`.
+    /// countCC, the connected subsets of `u`, counted until past `budget`.
     pub(super) fn count(&self, u: Set, budget: usize) -> usize {
         let mut c = 0_usize;
         for v in members(u) {
@@ -94,7 +94,7 @@ impl Space<'_> {
         c
     }
 
-    /// countCCRec: `s` grown by each subset of its neighbourhood outside
+    /// countCCRec, `s` grown by each subset of its neighbourhood outside
     /// `x`, each counted.
     fn count_from(&self, s: Set, x: Set, (mut c, budget): (usize, usize), depth: usize) -> usize {
         if depth > MAX_RELATIONS {

@@ -1,4 +1,4 @@
-//! \[DESIGN\] The filter over a table access: the conjuncts the access
+//! \[DESIGN\] The filter over a table access, with the conjuncts the access
 //! does not answer itself, and the rows they are estimated to keep, a
 //! spatial probe's estimate standing for the windowed spatial conjuncts
 //! (RULES.md D137).
@@ -35,11 +35,11 @@ pub(super) struct Filtered<'a> {
     pub(super) known: Known<'a>,
     /// Whether the access yields rows in the order asked for.
     pub(super) ordered: bool,
-    /// The row count used to estimate the fraction a filter keeps: the
+    /// The row count used to estimate the fraction a filter keeps. It is the
     /// whole table for a scan or function lookup, else comparison matches.
     pub(super) read: f64,
-    /// The most rows the filter may keep: those the access reads, a scan
-    /// only those of the zones or chunks its conditions may match
+    /// The most rows the filter may keep. They are those the access reads,
+    /// of a scan only those of the zones or chunks its conditions may match
     /// (`TableStorage::scan_share`).
     pub(super) most: f64,
     /// What EXPLAIN shows of a spatial probe priced against the scan
@@ -53,7 +53,7 @@ pub(super) struct Filtered<'a> {
 /// A table access `plan` under a filter for the conjuncts `conds` it does not
 /// answer itself, estimated to keep the fraction of the rows that the
 /// table's statistics give, no more than the access reads, its conjuncts
-/// judged in the order of their ranks (`cost/conjuncts.rs`): a scan that
+/// judged in the order of their ranks (`cost/conjuncts.rs`). A scan that
 /// skips the rows its conditions cannot match keeps the same rows of the
 /// fewer it reads, not a fraction of them again. Its long IN lists are
 /// judged by sets (`logical::judged_by_sets`). Of no conjunct left, an

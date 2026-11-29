@@ -74,7 +74,7 @@ pub use batch::HeldLeaf;
 pub(crate) use batch::{batch_layout, transferable};
 pub use db::{Db, Opening, Slots};
 pub use entries::{Entries, is_table_access, row_entries, table_entries};
-pub(crate) use eval::{Escape, like_escape};
+pub(crate) use eval::{COMPARED_ROWS, Escape, SCALAR_ROWS, like_escape};
 pub use eval::{Heard, eval, eval_cond, quantified, warn};
 pub use held::{HeldIter, HeldRows, Holdable};
 pub use join::{DEFAULT_PARTITION_DEPTH, DEFAULT_PARTITIONS};

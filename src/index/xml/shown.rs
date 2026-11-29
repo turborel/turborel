@@ -1,12 +1,13 @@
-//! \[EXTENSION\] RULES.md D106: a lookup as EXPLAIN shows it, written as
-//! the path and comparisons it selects by: `/` before a child step, `//`
-//! before a descendant step, `@` before an attribute's name, `*` for any
-//! name, a name in a namespace as `Q{uri}local` [XPath 3.0 §A.1 EQName],
-//! then each comparison with its literal; a query's filters as predicates
-//! of the steps they are of, their paths relative to them, `.` the item
-//! [XQuery §3.2.2]; a relation as the last step it is, its node's
-//! comparisons a predicate of `.` before it; a probe's queries joined by
-//! `and`.
+//! \[EXTENSION\] A lookup as EXPLAIN shows it (RULES.md D106). It is written
+//! as the path and comparisons it selects by. A child step has `/` before
+//! it and a descendant step `//`. An attribute's name has `@` before it,
+//! any name is `*`, and a name in a namespace is `Q{uri}local` [XPath 3.0
+//! §A.1 EQName]. Each comparison follows with its literal.
+//!
+//! A query's filters are predicates of the steps they are of, their paths
+//! relative to them, `.` the item [XQuery §3.2.2]. A relation is the last
+//! step it is, its node's comparisons a predicate of `.` before it. A
+//! probe's queries are joined by `and`.
 
 use std::fmt::{self, Display, Write};
 
@@ -81,8 +82,8 @@ fn predicates<'f>(f: &mut fmt::Formatter<'_>, filters: impl Iterator<Item = &'f 
     Ok(())
 }
 
-/// The steps of `pattern`, a path `relative` to a node if so: its first
-/// step written without `/`, or `.//` of a descendant.
+/// The steps of `pattern`, a path `relative` to a node if so. Then its
+/// first step is written without `/`, or as `.//` of a descendant.
 fn steps(f: &mut fmt::Formatter<'_>, pattern: &PathPattern, relative: bool) -> fmt::Result {
     let last = pattern.steps.len().saturating_sub(1);
     for (at, each) in pattern.steps.iter().enumerate() {
@@ -107,7 +108,7 @@ fn step(f: &mut fmt::Formatter<'_>, each: &Step, (attribute, first): (bool, bool
     name(f, each)
 }
 
-/// The name a step tests, `*` of any.
+/// The name a step tests, or `*` of any.
 fn name(f: &mut fmt::Formatter<'_>, step: &Step) -> fmt::Result {
     match &step.name {
         None => f.write_char('*'),
@@ -138,7 +139,7 @@ fn operator(op: CompOp) -> &'static str {
     }
 }
 
-/// A literal as XQuery writes it: a string quoted, its quotes doubled.
+/// A literal as XQuery writes it, a string quoted, its quotes doubled.
 struct Shown<'a>(&'a Literal);
 
 impl Display for Shown<'_> {

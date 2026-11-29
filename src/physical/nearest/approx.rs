@@ -3,10 +3,10 @@
 //! D94). An approximate index is a candidate only when the FETCH
 //! FIRST asks for one, FETCH APPROX or, of neither APPROX nor EXACT, the
 //! session's VECTOR.APPROX_DEFAULT ON; and only for a call of its own
-//! metric. Its WHERE condition is applied before it (pre-filter: the
-//! ordinary plan, no approximate index), as it searches (in-filter) or
-//! after it (post-filter), by the condition's estimated selectivity
-//! unless a hint names the strategy.
+//! metric. Its WHERE condition is applied before it, as it searches
+//! (in-filter), or after it (post-filter), by the condition's estimated
+//! selectivity unless a hint names the strategy. A condition applied before
+//! it (pre-filter) leaves the ordinary plan, with no approximate index.
 
 use super::super::PhysicalPlanner;
 use crate::catalog::{IndexDesc, QualifiedName};
@@ -16,10 +16,11 @@ use crate::settings::{VECTOR_APPROX_DEFAULT, VECTOR_APPROX_FALLBACK, VECTOR_BEAM
 use crate::storage::cost_of;
 
 /// [R13.2] Below this estimated share of the rows, the condition is
-/// applied first, by the ordinary plan: pre-filter.
+/// applied first, by the ordinary plan. This is a pre-filter.
 pub const PRE_FILTER_BELOW: f64 = 0.01;
 /// [R13.2] Above this estimated share, the index searches unfiltered for
-/// more rows than asked and the condition is applied after: post-filter.
+/// more rows than asked and the condition is applied after. This is a
+/// post-filter.
 pub const POST_FILTER_ABOVE: f64 = 0.5;
 
 /// \[EXTENSION\] What a nearest read asks of an approximate index.
@@ -27,16 +28,16 @@ pub const POST_FILTER_ABOVE: f64 = 0.5;
 pub struct ApproximateRead {
     /// The call's metric, the index's too.
     pub metric: String,
-    /// The accuracy and parameters asked: the query's, else the session's
-    /// VECTOR.SEARCH_LIST and VECTOR.BEAM_WIDTH, else none, the index's
-    /// own (R9.4).
+    /// The accuracy and parameters asked. They are the query's, else the
+    /// session's VECTOR.SEARCH_LIST and VECTOR.BEAM_WIDTH, else none, so the
+    /// index's own (R9.4).
     pub target: SearchTarget,
-    /// In-filter or post-filter: a pre-filter reads no approximate index.
+    /// In-filter or post-filter, as a pre-filter reads no approximate index.
     pub strategy: Strategy,
     /// The share of the rows the condition is estimated to keep.
     pub selectivity: f64,
-    /// VECTOR.APPROX_FALLBACK: whether a search that finds too few rows,
-    /// or whose index declines, reads the table exactly, or is refused.
+    /// Whether a search that finds too few rows, or whose index declines,
+    /// reads the table exactly or is refused (VECTOR.APPROX_FALLBACK).
     pub fallback: bool,
 }
 
@@ -82,9 +83,10 @@ pub(super) fn probe(target: SearchTarget, first: usize) -> Approximation {
 }
 
 /// Of the approximate index `current` found before and `candidate`, each
-/// with the position of the column in its key, the one a read takes: one
-/// that serves the call's metric (`served`, `IndexMethod::serves_metric`),
-/// the index a hint names first (R13.4), else the first found.
+/// with the position of the column in its key, the one a read takes. It
+/// takes one that serves the call's metric (`served`,
+/// `IndexMethod::serves_metric`), the index a hint names first (R13.4),
+/// else the first found.
 pub(super) fn preferred(
     current: Option<(IndexDesc, usize)>,
     (candidate, served): ((IndexDesc, usize), bool),
@@ -128,8 +130,8 @@ impl PhysicalPlanner<'_> {
     }
 
     /// [R13.2] The read of an approximate index for `query` over `table`
-    /// filtered by `condition`: none of a pre-filter, whose condition the
-    /// ordinary plan applies first.
+    /// filtered by `condition`. It is none of a pre-filter, whose condition
+    /// the ordinary plan applies first.
     pub(super) fn approximate_read(
         &self,
         target: SearchTarget,
@@ -152,9 +154,9 @@ impl PhysicalPlanner<'_> {
         Some(ApproximateRead { metric: query.metric.clone()?, target, strategy, selectivity, fallback })
     }
 
-    /// The cost of an approximate read of `first` rows: a descent, then a
-    /// fetch of each candidate of its search list, or of as many as the
-    /// condition keeps `first` of.
+    /// The cost of an approximate read of `first` rows. It is a descent,
+    /// then a fetch of each candidate of its search list, or of as many as
+    /// the condition keeps `first` of.
     pub(super) fn approximate_cost(&self, table: &QualifiedName, read: &ApproximateRead, first: usize) -> Option<f64> {
         let storage = self.db.storage_of(table).ok()?;
         let model = self.weights();

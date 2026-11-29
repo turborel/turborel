@@ -1,7 +1,8 @@
-//! \[EXTENSION\] The built-in json index, "json" (RULES.md D34): an
+//! \[EXTENSION\] The built-in json index, "json" (RULES.md D34). It is an
 //! inverted index of the paths and values of the JSON documents of one
-//! column, a character string's or the JSON type's, kept in one B-link tree (`engine/tree.rs`) in a
-//! pager file of a buffer pool, as "btree" keeps its own. It finds the
+//! column, a character string's or the JSON type's. It is kept in one
+//! B-link tree (`engine/tree.rs`) in a pager file of a buffer pool, as
+//! "btree" keeps its own. It finds the
 //! rows of JSON_EXISTS of a member chain and its filters, of JSON_VALUE
 //! of a chain compared equal, and of JSON_CONTAINS (`need.rs`).
 //!
@@ -10,7 +11,7 @@
 //! taken back in `write.rs`; read in `search.rs`; built whole in
 //! `load.rs`; its options and locator in `options.rs`.
 //!
-//! Its keys are projected (D85): an entry is counted under the hash of its
+//! Its keys are projected (D85). An entry is counted under the hash of its
 //! document, so readers recheck each row's document by its hash, and
 //! every row found is checked by the whole WHERE condition (D34). A
 //! document it cannot read is found by every probe, so that check raises
@@ -31,6 +32,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 pub use options::{MAX_DEPTH_OPTION, PATHS_ONLY_OPTION};
 pub use terms::Shape;
 
+use super::counted::Files;
 use super::{Entries, Index, IndexMethod, Key, KeyOrder, KeyProjection, Predicate, Probe, RowIds};
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::buffer::{BufferPool, FileId};
@@ -50,23 +52,21 @@ pub const JSON_METHOD: &str = "json";
 
 /// \[DESIGN\] Stripes of row locks, each serializing the changes of the
 /// rows whose ids it takes modulo their count, as the full-text index's
-/// do: fixed, whatever the index's size.
+/// do. Their count is fixed, whatever the index's size.
 const ROW_LOCKS: u64 = 64;
 
-/// \[EXTENSION\] The built-in json index method: inverted indexes of JSON
+/// \[EXTENSION\] The built-in json index method, inverted indexes of JSON
 /// documents in B-link trees in one pager file.
 pub struct JsonMethod {
-    /// Where its indexes are; for a method in memory, made when the first
-    /// index is.
-    files: Mutex<Option<(Arc<BufferPool>, FileId)>>,
-    /// Its pages in memory, for a file made in memory.
-    memory: Arc<MemoryPages>,
+    /// Where its indexes are. For a method in memory, its file is made when
+    /// the first index is.
+    files: Files,
 }
 
 impl JsonMethod {
     /// A method keeping its indexes in pager file `file` of `pool`.
     pub fn new(pool: Arc<BufferPool>, file: FileId) -> JsonMethod {
-        JsonMethod { files: Mutex::new(Some((pool, file))), memory: MemoryPages::new(0) }
+        JsonMethod { files: Files::new(pool, file) }
     }
 
     /// A method keeping its indexes in memory, in a pool of its own made
@@ -78,23 +78,12 @@ impl JsonMethod {
 
     /// A method keeping its indexes in `memory`, which others may share.
     pub(crate) fn sharing(memory: Arc<MemoryPages>) -> JsonMethod {
-        JsonMethod { files: Mutex::new(None), memory }
+        JsonMethod { files: Files::sharing(memory) }
     }
 
     /// \[EXTENSION\] The projection of every json index's keys (D85).
     pub fn projection() -> Arc<dyn KeyProjection> {
         Arc::new(document::Projection)
-    }
-
-    /// Its file, made in memory if it has none yet.
-    fn files(&self) -> Result<(Arc<BufferPool>, FileId)> {
-        let mut files = lock_builtin(&self.files);
-        if let Some((pool, file)) = files.as_ref() {
-            return Ok((Arc::clone(pool), *file));
-        }
-        let (pool, file) = self.memory.file("the pool in memory of the built-in engine and index methods")?;
-        *files = Some((Arc::clone(&pool), file));
-        Ok((pool, file))
     }
 }
 
@@ -114,7 +103,7 @@ pub(crate) fn one_text_column(columns: &[DataType]) -> bool {
 ///
 /// # Errors
 ///
-/// SQLCODE -900 if they are not one character string column.
+/// SQLCODE -900 if they are not one column of a character string type or JSON.
 fn validate(columns: &[DataType]) -> Result<()> {
     if one_text_column(columns) {
         Ok(())
@@ -128,10 +117,10 @@ impl IndexMethod for JsonMethod {
         JSON_METHOD
     }
     fn attach(&self, host: &Host) -> Result<()> {
-        self.memory.use_budget(Arc::clone(&host.memory));
+        self.files.attach(host);
         Ok(())
     }
-    /// No comparison: a document's hash is all its key keeps.
+    /// No comparison, because a document's hash is all its key keeps.
     fn supports(&self, _op: CompOp) -> bool {
         false
     }
@@ -146,7 +135,7 @@ impl IndexMethod for JsonMethod {
     }
     fn create(&self, columns: &[DataType]) -> Result<Box<dyn Index>> {
         validate(columns)?;
-        let (pool, file) = self.files()?;
+        let (pool, file) = self.files.get()?;
         Ok(Box::new(JsonIndex::with(BLinkTree::create(pool, file)?, whole())))
     }
     fn create_on(&self, columns: &[DataType], on: (&TableDesc, &IndexDesc)) -> Result<Box<dyn Index>> {
@@ -159,23 +148,23 @@ impl IndexMethod for JsonMethod {
             ));
         }
         validate(columns)?;
-        let (pool, file) = self.files()?;
+        let (pool, file) = self.files.get()?;
         Ok(Box::new(JsonIndex::with(BLinkTree::create(pool, file)?, shape_of(on.1))))
     }
     fn open(&self, columns: &[DataType], locator: &[u8]) -> Result<Option<Box<dyn Index>>> {
         validate(columns)?;
         let (meta, shape) = located(locator)?;
-        let (pool, file) = self.files()?;
+        let (pool, file) = self.files.get()?;
         Ok(Some(Box::new(JsonIndex::with(BLinkTree::open(pool, file, meta)?, shape))))
     }
     /// Writes back every page and syncs the file.
     fn checkpoint(&self) -> Result<()> {
-        let (pool, file) = self.files()?;
+        let (pool, file) = self.files.get()?;
         pool.sync(file, Durability::Full)
     }
 }
 
-/// \[EXTENSION\] A json index: its tree, its shape, and whether it was
+/// \[EXTENSION\] A json index, with its tree, its shape, and whether it was
 /// dropped, so its pages are freed when it goes.
 pub struct JsonIndex {
     tree: BLinkTree,
@@ -211,7 +200,7 @@ impl JsonIndex {
 
 /// A dropped index's pages are freed when the last reference to it goes,
 /// so no reader of an earlier snapshot reads a page given to another use.
-/// A failure cannot be reported from here: the pages are then lost to the
+/// A failure cannot be reported from here. The pages are then lost to the
 /// file until it is rebuilt, which costs space only.
 impl Drop for JsonIndex {
     fn drop(&mut self) {
@@ -228,7 +217,7 @@ impl Index for JsonIndex {
     fn insert(&self, key: Key, row: RowId) -> Result<()> {
         self.add(&key, row)
     }
-    /// Not alone, never asked: no UNIQUE constraint is checked by it.
+    /// Never alone, because no UNIQUE constraint is checked by it.
     fn insert_alone(&self, key: Key, row: RowId) -> Result<bool> {
         self.add(&key, row)?;
         Ok(false)
@@ -264,7 +253,7 @@ impl Index for JsonIndex {
     }
 }
 
-// Unit tests: entries counted by version, postings written and taken
+// Unit tests of entries counted by version, postings written and taken
 // back, searches against a scan, bulk loads, locators (RULES.md R-TEST-1,
 // R-TEST-2).
 #[cfg(test)]

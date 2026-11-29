@@ -1,15 +1,15 @@
-//! \[DESIGN\] Cursors over a term's blocks (RULES.md D86): the document
-//! numbers holding a term, read a block at a time, rising, with
+//! \[DESIGN\] Cursors over a term's blocks (RULES.md D86). They give the
+//! document numbers holding a term, read a block at a time, rising, with
 //! `advance_to(d)` moving to the first at or past `d`. A cursor reads on
 //! along the term's block keys, skipping a block whose next block's key is
 //! still at most `d` without decoding it; past `SKIPS_BEFORE_SEEK` of
 //! those it descends again, to the last block keyed at most `d`, so a far
-//! jump costs a descent, not a walk: the block keys are its skip list.
+//! jump costs a descent, not a walk. The block keys are its skip list.
 //!
-//! Streams of document numbers (`Docs`) combine: several intersect by
+//! Streams of document numbers (`Docs`) combine. Several intersect by
 //! leapfrogging, each advanced to the greatest number another found until
-//! all agree (`Meet`); several unite by giving the least of their heads
-//! (`Union`, `Terms`); every document is read from the number entries
+//! all agree (`Meet`). Several unite by giving the least of their heads
+//! (`Union`, `Terms`). Every document is read from the number entries
 //! (`Every`). Each holds a block and the entry after it for each term. A
 //! reader may see a document twice while its block is split (`block.rs`);
 //! numbers kept rising give it once.
@@ -31,7 +31,7 @@ const SKIPS_BEFORE_SEEK: usize = 4;
 /// again to the one it wants.
 const NUMBERS_BEFORE_SEEK: u64 = 64;
 
-/// An entry of the tree: its key and value.
+/// An entry of the tree, its key and value.
 type Entry = (Vec<u8>, Vec<u8>);
 
 /// A stream of document numbers, rising.
@@ -82,7 +82,7 @@ impl Cursor {
         self.frequencies.get(self.at).copied().unwrap_or_default()
     }
 
-    /// The next entry: the one read ahead, or the scan's.
+    /// The next entry, the one read ahead or else the scan's.
     fn entry(&mut self) -> Result<Option<Entry>> {
         match self.pending.take() {
             Some(entry) => Ok(Some(entry)),
@@ -102,8 +102,8 @@ impl Cursor {
         Ok(())
     }
 
-    /// Decodes the next block that may hold `docno` or a later number:
-    /// those before it skipped by their keys; false past the last.
+    /// Decodes the next block that may hold `docno` or a later number. The
+    /// blocks before it are skipped by their keys. False past the last.
     fn next_block(&mut self, docno: u64) -> Result<bool> {
         let mut skipped = 0_usize;
         loop {
@@ -180,8 +180,8 @@ impl Docs for Meet {
     }
 }
 
-/// The least head of streams, which are advanced to a target lazily: a
-/// stream whose head is at or past it is not asked again.
+/// The least head of streams, which are advanced to a target lazily. A
+/// stream whose head is at or past the target is not asked again.
 fn least<S: Docs>(heads: &mut [Option<u64>], streams: &mut [S], docno: u64) -> Result<Option<u64>> {
     let mut least: Option<u64> = None;
     for (head, stream) in heads.iter_mut().zip(streams.iter_mut()) {
@@ -195,7 +195,8 @@ fn least<S: Docs>(heads: &mut [Option<u64>], streams: &mut [S], docno: u64) -> R
         let found = head.filter(|at| *at != u64::MAX);
         least = match (least, found) {
             (Some(l), Some(f)) => Some(l.min(f)),
-            (l, f) => l.or(f),
+            (Some(l), None) => Some(l),
+            (None, f @ (Some(_) | None)) => f,
         };
     }
     Ok(least)

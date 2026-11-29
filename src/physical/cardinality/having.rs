@@ -1,7 +1,6 @@
 //! \[DESIGN\] The groups a comparison of a set function with a constant
-//! keeps (RULES.md D1203), as a HAVING condition's is: from the
-//! statistics of the column the function is of, where a default of a
-//! third of the groups was taken whatever was compared.
+//! keeps (RULES.md D1203), as a HAVING condition's is. It is estimated from
+//! the statistics of the column the function is of.
 //!
 //! A grouping of n rows into G groups has m = n / G rows a group. A group
 //! has one row at least, and the rows past it are taken to come as a
@@ -9,7 +8,7 @@
 //! alike and apart from the others, as the estimator takes rows
 //! everywhere. With F the column's distribution, as its statistics give
 //! the share of its values a comparison keeps, and mu and s2 its mean and
-//! variance:
+//! variance, the shares are these.
 //!
 //! - MAX is at most c in F(c)^m of the groups, and MIN above c in
 //!   (1 - F(c))^m, each of m values.
@@ -25,8 +24,8 @@
 //!
 //! The mean and variance are those of the column's most common values,
 //! each at its share, and of its histogram, whose buckets hold equal
-//! shares, each spread evenly between its bounds; of no histogram, of its
-//! values spread evenly between the least and the greatest.
+//! shares, each spread evenly between its bounds. Of no histogram, they
+//! are of its values spread evenly between the least and the greatest.
 //!
 //! It is given only of a set function of a column alone, neither DISTINCT
 //! nor filtered, whose table's statistics were gathered. One group at
@@ -41,8 +40,8 @@ use crate::value::{CompOp, Value};
 
 /// The coefficients of the rational approximation of the complementary
 /// error function of Abramowitz and Stegun, "Handbook of Mathematical
-/// Functions" (1964), formula 7.1.26, within 1.5e-7 of it: `P` and the
-/// five of its polynomial.
+/// Functions" (1964), formula 7.1.26, within 1.5e-7 of it. They are `P`
+/// and the five of its polynomial.
 const ERFC_P: f64 = 0.327_591_1;
 /// See [`ERFC_P`].
 const ERFC_A: [f64; 5] = [0.254_829_592, -0.284_496_736, 1.421_413_741, -1.453_152_027, 1.061_405_429];
@@ -51,7 +50,7 @@ const ERFC_A: [f64; 5] = [0.254_829_592, -0.284_496_736, 1.421_413_741, -1.453_1
 const EVEN_VARIANCE: f64 = 12.0;
 
 /// The share of a normal distribution more than `z` deviations above its
-/// mean: half the complementary error function of z over the root of 2.
+/// mean, half the complementary error function of z over the root of 2.
 pub(super) fn normal_tail(z: f64) -> f64 {
     let x = (z / std::f64::consts::SQRT_2).abs();
     let t = 1.0_f64 / (1.0_f64 + ERFC_P * x);
@@ -60,7 +59,7 @@ pub(super) fn normal_tail(z: f64) -> f64 {
     if z < 0.0_f64 { 1.0_f64 - above } else { above }
 }
 
-/// A column's values as a number each: their mean, and the mean of their
+/// A column's values as a number each, by their mean and the mean of their
 /// squares.
 #[derive(Debug, Clone, Copy)]
 struct Moments {
@@ -81,8 +80,8 @@ fn number(v: &Value) -> Option<f64> {
 }
 
 /// The moments of the values of `column`, as `stats` tells them, as the
-/// module says: none if it tells neither a histogram nor bounds of
-/// numbers.
+/// module says. They are none if it tells neither a histogram nor bounds
+/// of numbers.
 fn moments(stats: &dyn Statistics, column: usize) -> Option<Moments> {
     let (mut share, mut mean, mut square) = (0.0_f64, 0.0_f64, 0.0_f64);
     for (v, of) in stats.common(column).unwrap_or_default() {
@@ -101,7 +100,7 @@ fn moments(stats: &dyn Statistics, column: usize) -> Option<Moments> {
     (all > 0.0_f64).then(|| Moments { mean: mean / all, square: square / all })
 }
 
-/// What a comparison is of: the set function, and the grouping it is
+/// What a comparison is of, the set function and the grouping it is
 /// computed by.
 struct Compared<'p> {
     agg: &'p AggCall,
@@ -149,7 +148,7 @@ fn compared(plan: &LogicalPlan, column: usize) -> Option<Compared<'_>> {
 }
 
 /// The share of a quantity of mean `mean` and variance `variance` that
-/// "`op` `c`" keeps, by its normal tail; none of an equality.
+/// "`op` `c`" keeps, by its normal tail. It is none of an equality.
 fn tail((mean, variance): (f64, f64), op: CompOp, c: f64) -> Option<f64> {
     let deviation = variance.sqrt();
     let above = if deviation > 0.0_f64 { normal_tail((c - mean) / deviation) } else { f64::from(u8::from(mean > c)) };
@@ -226,7 +225,7 @@ impl Estimates<'_> {
     }
 }
 
-// Unit tests: each set function's share, and the comparisons left the
+// Unit tests of each set function's share, and the comparisons left the
 // default (RULES.md R-TEST-1, R-TEST-7).
 #[cfg(test)]
 mod tests;

@@ -1,5 +1,5 @@
 //! Unit tests of the rule for DISTINCT set functions
-//! (`optimizer/distinct_aggregates.rs`): when it applies, and the shape
+//! (`optimizer/distinct_aggregates.rs`), of when it applies and the shape
 //! of what it makes. Its results are compared with the plans made
 //! without it in `test/integration/distinct_aggregates.rs`.
 
@@ -35,7 +35,7 @@ fn applied(plan: &LogicalPlan) -> Option<LogicalPlan> {
     DistinctAggregates.apply(plan, &RuleContext { db: &db, seen: &crate::physical::Seen::default() })
 }
 
-/// Verifies: [DESIGN] RULES.md D340: the rule leaves alone a plan not an
+/// Verifies: [DESIGN] RULES.md D340. The rule leaves alone a plan not an
 /// aggregation, an aggregation of no DISTINCT function, and one of an
 /// inverse distribution function.
 ///
@@ -63,9 +63,9 @@ fn extremes_lose_distinct() {
     assert_eq!(aggs.iter().map(|a| a.distinct).collect::<Vec<_>>(), [false, true, false]);
 }
 
-/// Verifies: [DESIGN] RULES.md D340, D342: functions of one argument
-/// and filter share a slot; another argument is another slot, each row
-/// then made once for each; a COUNT(*) is in parts, merged.
+/// Verifies: [DESIGN] RULES.md D340, D342. Functions of one argument
+/// and filter share a slot. Another argument is another slot, each row
+/// then made once for each. A COUNT(*) is in parts, merged.
 #[test]
 fn slots_are_shared_and_copied() {
     let db = state();
@@ -80,10 +80,10 @@ fn slots_are_shared_and_copied() {
     assert_eq!((groups.len(), parts.len()), (4, 1));
 }
 
-/// Verifies: [DESIGN] [ISO/IEC 9075-2:2023 §4.3.2] RULES.md D1219: a
+/// Verifies: [DESIGN] [ISO/IEC 9075-2:2023 §4.3.2] RULES.md D1219. A
 /// DISTINCT function whose argument is the sort key of a string under a
 /// collation whose key is the text itself has its first grouping group
-/// by the string under that collation, no key made of a row; COUNT then
+/// by the string under that collation, no key made of a row. COUNT then
 /// counts the strings, and another function takes each group's key, made
 /// of the group. Under another collation the key is grouped by as before,
 /// under no collation.

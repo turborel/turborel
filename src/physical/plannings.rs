@@ -19,12 +19,12 @@ pub fn plannings() -> u64 {
     MADE.with(Cell::get)
 }
 
-// Unit tests: the count, which no other API shows (RULES.md R-TEST-1).
+// Unit tests of the count, which no other API shows (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D613: each planning counts once, on the
+    /// Verifies: [DESIGN] RULES.md D613. Each planning counts once, on the
     /// thread that made it, and another thread's count starts at none.
     #[test]
     fn each_planning_counts_once_on_its_thread() {

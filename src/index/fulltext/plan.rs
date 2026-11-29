@@ -1,21 +1,21 @@
 //! \[DESIGN\] A search pattern answered by a full-text index (RULES.md D86,
-//! D34) [ISO/IEC 13249-2:2002 (CD, SC32 N0640) §5.3.1]: the pattern made
+//! D34) [ISO/IEC 13249-2:2002 (CD, SC32 N0640) §5.3.1]. The pattern is made
 //! a plan of the documents that may hold it, a superset of those that do,
-//! as the executor rechecks each row Contains finds.
+//! because the executor rechecks each row Contains finds.
 //!
-//! * A word reads its term's postings; a word with wild cards, the terms
-//!   of the dictionary (the `S` entries) its mask matches, those beginning
-//!   with its literal prefix; FORM OF, the terms of its stem (`W`); each
-//!   set of terms a union of their postings.
-//! * `&` intersects; `|` unites; NOT is every document, so under `&` the
-//!   other side alone.
+//! * A word reads its term's postings. A word with wild cards reads the
+//!   terms of the dictionary (the `S` entries) its mask matches, those
+//!   beginning with its literal prefix. FORM OF reads the terms of its
+//!   stem (`W`). Each set of terms is a union of their postings.
+//! * `&` intersects and `|` unites. NOT is every document, so under `&`
+//!   the other side counts alone.
 //! * A phrase, a proximity and a context condition intersect their words'
 //!   postings and check their places (`near.rs`).
 //! * IS ABOUT unites its words that are not stop words.
 //! * SOUNDS LIKE and FUZZY FORM OF unite the dictionary's terms alike.
-//! * What the index cannot list, a thesaurus's terms (which live in tables
-//!   the statement reads), a stop word it may not have posted, is every
-//!   document.
+//! * What the index cannot list is every document. That is a thesaurus's
+//!   terms, which live in tables the statement reads, and a stop word it
+//!   may not have posted.
 
 use std::ops::Bound;
 
@@ -61,7 +61,7 @@ pub(super) struct Near {
 /// What places of a near plan's slots must be.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Check {
-    /// A phrase's words: each slot's ordinal after the one before's by
+    /// A phrase's words. Each slot's ordinal is after the one before's by
     /// one of a range, the tokens between counted [§6.6.2].
     Phrase(Vec<(u32, u32)>),
     /// The two slots within a distance.
@@ -138,10 +138,10 @@ impl FullTextIndex {
         })
     }
 
-    /// The terms of an expansion and its plan [§6.9.5, §6.10.5]: of SOUNDS
-    /// LIKE or FUZZY FORM OF, the dictionary's terms alike, as Contains
-    /// matches them; nothing of a stop word; every document of a
-    /// thesaurus, expanded before it is matched (RULES.md D87).
+    /// The terms of an expansion and its plan [§6.9.5, §6.10.5]. SOUNDS LIKE
+    /// and FUZZY FORM OF give the dictionary's terms alike, as Contains
+    /// matches them. A stop word gives nothing. A thesaurus gives every
+    /// document, because it is expanded before it is matched (RULES.md D87).
     fn expansion_plan(&self, expansion: &Expansion) -> Result<(Option<Vec<Vec<u8>>>, Plan)> {
         if let Expansion::Thesaurus(_) = expansion {
             return Ok((None, Plan::All));
@@ -151,7 +151,7 @@ impl FullTextIndex {
         Ok((terms.clone(), of_terms(terms)))
     }
 
-    /// The plan of a word or a phrase: each word's, its places checked
+    /// The plan of a word or a phrase, each word's. Its places are checked
     /// for a phrase of words of known terms. A word alone that is a stop
     /// word of its language matches nothing [§6.4.2 Description 2a].
     fn literal_plan(&self, literal: &Literal) -> Result<Plan> {
@@ -185,9 +185,9 @@ impl FullTextIndex {
         Ok(near(Check::Phrase(gaps), slots, rest))
     }
 
-    /// The terms of a phrase's word `mask` if its place can be checked:
-    /// none for a stop word, which a stop word of the document matches, or
-    /// a word whose terms are not known, whose plan goes to `rest`.
+    /// The terms of a phrase's word `mask` if its place can be checked. A
+    /// stop word, which a stop word of the document matches, has none. A
+    /// word whose terms are not known has none, and its plan goes to `rest`.
     fn slot(
         &self,
         literal: &Literal,
@@ -210,8 +210,8 @@ impl FullTextIndex {
         Ok(None)
     }
 
-    /// The plan of IS ABOUT: any of its words not stop words of its
-    /// language, none if every one is [§6.17.2 Description 2].
+    /// The plan of IS ABOUT, any of its words not stop words of its
+    /// language. It is none if every one is [§6.17.2 Description 2].
     fn about_plan(&self, literal: &Literal) -> Result<Plan> {
         let mut plans = Vec::new();
         for part in &literal.parts {
@@ -227,7 +227,7 @@ impl FullTextIndex {
     }
 
     /// The terms an argument of a proximity or context condition may
-    /// match, none if they are not all known; and its plan.
+    /// match, none if they are not all known, and its plan.
     fn argument(&self, argument: &Argument) -> Result<(Option<Vec<Vec<u8>>>, Plan)> {
         let literals: Vec<&Literal> = match argument {
             Argument::Literal(literal) => vec![literal],
@@ -253,7 +253,7 @@ impl FullTextIndex {
         Ok((all, or(plans)))
     }
 
-    /// The plan of a proximity: both sides', their places checked if
+    /// The plan of a proximity, both sides'. Their places are checked if
     /// their terms are known.
     fn near_plan(&self, proximity: &Proximity) -> Result<Plan> {
         let (left, left_plan) = self.argument(&proximity.left)?;
@@ -263,15 +263,16 @@ impl FullTextIndex {
         Ok(near(check, vec![left, right], Vec::new()))
     }
 
-    /// The plan of a context condition: its arguments', those of known
-    /// terms checked in one sentence or paragraph.
+    /// The plan of a context condition, its arguments'. Those of known
+    /// terms are checked in one sentence or paragraph.
     fn context_plan(&self, context: &Context) -> Result<Plan> {
         let mut slots = Vec::new();
         let mut rest = Vec::new();
         for argument in &context.arguments {
-            match self.argument(argument)? {
-                (Some(terms), _) => slots.push(terms),
-                (None, plan) => rest.push(plan),
+            let (terms, plan) = self.argument(argument)?;
+            match terms {
+                Some(terms) => slots.push(terms),
+                None => rest.push(plan),
             }
         }
         Ok(near(Check::Same(context.unit), slots, rest))
@@ -290,8 +291,8 @@ impl FullTextIndex {
         self.listed(matcher).map(Some)
     }
 
-    /// The terms posted that `matcher` matches, in order: those Rank
-    /// counts.
+    /// The terms posted that `matcher` matches, in order, which are those
+    /// Rank counts.
     ///
     /// # Errors
     ///
@@ -300,9 +301,9 @@ impl FullTextIndex {
         match matcher {
             Matcher::Exact(word) => Ok(vec![term_of(word, self.most_term).to_vec()]),
             Matcher::Mask(mask) => self.dictionary(matcher, &prefix_of(mask)),
-            // A document's word is stemmed in its language: by the stem
-            // entries, stemmed in the index's, if every document is in it,
-            // else from the dictionary.
+            // A document's word is stemmed in its language. If every
+            // document is in the index's language the stem entries, stemmed
+            // in it, answer. Otherwise the dictionary does.
             Matcher::Stem(stemmed) => {
                 if self.languages() != Languages::of(self.reading.language) {
                     return self.dictionary(matcher, "");
@@ -319,8 +320,8 @@ impl FullTextIndex {
     }
 
     /// Whether a word `matcher` matches may be one the index does not
-    /// post while Contains finds it: a word of the index's own stop words
-    /// [§4.4.2], or for a word itself, a stop word of any language.
+    /// post while Contains finds it. That is a word of the index's own stop
+    /// words [§4.4.2], or, for a word itself, a stop word of any language.
     fn unposted(&self, matcher: &Matcher) -> Result<bool> {
         if let Matcher::Exact(word) = matcher
             && self.reading.may_stop(word, self.languages())
@@ -337,7 +338,7 @@ impl FullTextIndex {
     }
 
     /// The terms of the dictionary beginning with `prefix` that `matcher`
-    /// matches; a term cut short, if it may.
+    /// matches, and a term cut short if it may.
     fn dictionary(&self, matcher: &Matcher, prefix: &str) -> Result<Vec<Vec<u8>>> {
         let prefix = term_of(prefix, self.most_term);
         let lower = [&[STATISTIC][..], prefix].concat();
@@ -374,8 +375,8 @@ impl FullTextIndex {
         Ok(out)
     }
 
-    /// The documents `plan` may find, for `estimate`: a term's from its
-    /// statistics, the fewest of an intersection, the sum of a union.
+    /// The documents `plan` may find, for `estimate`. A term's come from its
+    /// statistics. An intersection takes the fewest, and a union the sum.
     ///
     /// # Errors
     ///
@@ -421,11 +422,11 @@ impl FullTextIndex {
 }
 
 /// \[DESIGN\] The bytes short of the most a term may have that make it
-/// one cut short: a character's most.
+/// one cut short, a character's most.
 const CUT_SLACK: usize = 4;
 
-/// The plan of `slots` checked by `check`, with `rest`: a slot of no term
-/// finds nothing; a check of fewer than two slots is no check.
+/// The plan of `slots` checked by `check`, with `rest`. A slot of no term
+/// finds nothing. A check of fewer than two slots is no check.
 fn near(check: Check, slots: Vec<Vec<Vec<u8>>>, rest: Vec<Plan>) -> Plan {
     if slots.iter().any(Vec::is_empty) {
         return Plan::Nothing;

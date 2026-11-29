@@ -1,35 +1,37 @@
-//! \[DESIGN\] The rule of each node (RULES.md D370), every one at least one
-//! row when its input has one:
+//! \[DESIGN\] The rule of each node (RULES.md D370). Every one gives at
+//! least one row when its input has one.
 //!
-//! * a scan, its table's live rows; a list of rows, how many;
-//! * a filter, its input's rows times its conjuncts' selectivities, each
-//!   over the base table its columns come from (`cardinality/lineage.rs`),
-//!   an equality of two relations' columns by classes, a filter over a
-//!   product as the join it is (`cardinality/joins.rs`), at most the
-//!   bound of its equalities to one value (`cardinality/bounds.rs`);
-//! * an operand moved over a guard (`optimizer::is_guarded`), the join of
-//!   it and the guard's one row, so its own rows times its own conjuncts':
-//!   the guard's EXISTS keeps that row or makes none of the statement's,
-//!   and no conjunct relates the two, so nothing takes a third of them;
-//! * a product, the product; an outer join, the inner join's rows, at
-//!   least each preserved operand's; a semi join and an antijoin, the
-//!   share of the left's rows `cardinality/semi.rs` gives;
-//! * a grouping and DISTINCT, their groups (`cardinality/groups.rs`);
-//! * UNION ALL, the sum; UNION, the groups of the sum; INTERSECT, at most
-//!   the smaller operand; EXCEPT, at most the left;
-//! * a limit, its input's past its offset, at most its count;
-//! * a projection, a sort, a window and a pattern recognition, their
-//!   input's; an UNNEST, its input's times the most elements of its
+//! * A scan gives its table's live rows, and a list of rows how many.
+//! * A filter gives its input's rows times its conjuncts' selectivities,
+//!   each over the base table its columns come from
+//!   (`cardinality/lineage.rs`). An equality of two relations' columns goes
+//!   by classes, and a filter over a product is the join it is
+//!   (`cardinality/joins.rs`). It gives at most the bound of its equalities
+//!   to one value (`cardinality/bounds.rs`).
+//! * An operand moved over a guard (`optimizer::is_guarded`) gives the join
+//!   of it and the guard's one row, so its own rows times its own
+//!   conjuncts'. The guard's EXISTS keeps that row or makes none of the
+//!   statement's, and no conjunct relates the two, so nothing takes a third
+//!   of them.
+//! * A product gives the product. An outer join gives the inner join's
+//!   rows, at least each preserved operand's. A semi join and an antijoin
+//!   give the share of the left's rows `cardinality/semi.rs` gives.
+//! * A grouping and DISTINCT give their groups (`cardinality/groups.rs`).
+//! * UNION ALL gives the sum and UNION the groups of the sum. INTERSECT
+//!   gives at most the smaller operand, and EXCEPT at most the left.
+//! * A limit gives its input's past its offset, at most its count.
+//! * A projection, a sort, a window and a pattern recognition give their
+//!   input's. An UNNEST gives its input's times the most elements of its
 //!   collections, if each is a constant or a slot whose value the
-//!   estimator is given (RULES.md D777), or a lateral's of one row
-//!   (D779), else times `UNNEST_FANOUT`;
-//! * what has no count, the defaults of `cardinality.rs`.
+//!   estimator is given (RULES.md D777), or a lateral's of one row (D779).
+//!   Else it gives its input's times `UNNEST_FANOUT`.
+//! * What has no count takes the defaults of `cardinality.rs`.
 
 use super::joins::{columns_of, is_chain};
-use super::lineage::{Computed, Over, computed_of, one_table, origin};
+use super::lineage::{Computed, Over, computed_of, on_table, one_table, origin};
 use super::{Card, Estimates, FUNCTION_ROWS, MAX_ESTIMATE_DEPTH, RECURSIVE_ROWS, UNKNOWN_ROWS, UNNEST_FANOUT, at_least_one};
 use crate::functions::{ARRAY, MULTISET};
-use crate::logical::{Cond, Expr, Limit, LogicalPlan, OuterJoin, SetOp, map_cond_columns, split_and};
+use crate::logical::{Cond, Expr, Limit, LogicalPlan, OuterJoin, SetOp, split_and};
 use crate::physical::estimate::{Known, selectivity};
 use crate::storage::cost_of;
 use crate::value::Value;
@@ -81,9 +83,9 @@ impl Estimates<'_> {
         self.asked(|| self.filter_at((cond, input), 1))
     }
 
-    /// The card of the filter of `cond` over `input`: over a chain, the
-    /// join's, a guarded operand's among them; else its input's kept by
-    /// each conjunct.
+    /// The card of the filter of `cond` over `input`. Over a chain it is the
+    /// join's, a guarded operand's among them. Else it is its input's kept
+    /// by each conjunct.
     fn filter_at(&self, (cond, input): (&Cond, &LogicalPlan), depth: usize) -> Card {
         if is_chain(input) {
             return self.chain(Some(cond), input, depth);
@@ -91,7 +93,7 @@ impl Estimates<'_> {
         self.card_at(input, depth).kept(self.selectivity(cond, Over::One(input))).bounded(self.filter_upper(cond, input))
     }
 
-    /// The card of DISTINCT of `input`: the groups of all its columns.
+    /// The card of DISTINCT of `input`, the groups of all its columns.
     pub(in crate::physical) fn distinct_card(&self, input: &LogicalPlan) -> Card {
         self.asked(|| self.distinct_at(input, 1))
     }
@@ -111,25 +113,24 @@ impl Estimates<'_> {
     }
 
     /// The fraction of the rows the conjunct `c`, over `over`'s columns,
-    /// keeps: by the statistics of the one table its columns come from,
-    /// if one; of an equality of two relations' columns, by their distinct
-    /// values; else by the defaults.
+    /// keeps. It is found by the statistics of the one table its columns come
+    /// from, if one. Of an equality of two relations' columns it is found by
+    /// their distinct values, else by the defaults.
     pub(super) fn share(&self, c: &Cond, over: Over<'_>) -> f64 {
         let columns = columns_of(c);
         if !columns.is_empty()
             && let Some((table, places)) = one_table(over, &columns)
         {
             let stats = self.statistics(table);
-            let local = map_cond_columns(c.clone(), &|col| places.iter().find(|&&(at, _)| at == col).map_or(col, |&(_, place)| place));
-            return selectivity(&local, Known { stats: stats.as_deref(), cost: self.cost() });
+            return selectivity(&on_table(c, &places), Known { stats: stats.as_deref(), cost: self.cost() });
         }
         let default = || selectivity(c, Known { stats: None, cost: self.cost() });
         self.equality_share(over, c).or_else(|| self.set_function_share(c, over)).unwrap_or_else(default)
     }
 
-    /// The distinct values of `plan`'s column `column`: as its table's
-    /// statistics count them, else its table's rows, as if a key; of a
-    /// column of no table, `plan`'s rows.
+    /// The distinct values of `plan`'s column `column`. They are as its
+    /// table's statistics count them, else its table's rows, as if a key.
+    /// Of a column of no table they are `plan`'s rows.
     pub(in crate::physical) fn distinct(&self, plan: &LogicalPlan, column: usize) -> f64 {
         let Some(found) = origin(plan, column) else { return self.rows(plan).max(1.0_f64) };
         let counted = self.statistics(found.table).and_then(|s| s.distinct(found.column));
@@ -163,8 +164,8 @@ impl Estimates<'_> {
         self.asked(|| self.outer_at((kind, cond), (left, right), 1))
     }
 
-    /// See `outer_card`: the inner join's rows, at least each preserved
-    /// operand's.
+    /// See `outer_card`. It is the inner join's rows, at least each
+    /// preserved operand's.
     fn outer_at(&self, (kind, cond): (OuterJoin, &Cond), (left, right): (&LogicalPlan, &LogicalPlan), depth: usize) -> Card {
         let (l, r) = (self.card_at(left, depth), self.card_at(right, depth));
         let product = l.rows * r.rows;
@@ -209,7 +210,7 @@ impl Estimates<'_> {
     }
 }
 
-/// The card of `limit` over an input of `input`: its rows past the offset,
+/// The card of `limit` over an input of `input`, its rows past the offset,
 /// at most its count, where each is a constant row count.
 fn limited(limit: &Limit, input: Card) -> Card {
     let passed = match &limit.offset {
@@ -224,12 +225,12 @@ fn limited(limit: &Limit, input: Card) -> Card {
 }
 
 impl Estimates<'_> {
-    /// The card of an UNNEST of `collections` over rows of card `input`:
-    /// of collections each a constant, or a slot whose value is given, as
-    /// a host array is, each input row times the elements of the longest
-    /// of them, a null one none [ISO/IEC 9075-2:2023 §7.6 SR8f, SR8h],
-    /// and at least one (RULES.md D777); else, or of a JSON table or
-    /// GRAPH_TABLE, which `special` says it is, times `UNNEST_FANOUT`.
+    /// The card of an UNNEST of `collections` over rows of card `input`. Of
+    /// collections each a constant, or a slot whose value is given, as a host
+    /// array is, it is each input row times the elements of the longest of
+    /// them, a null one none [ISO/IEC 9075-2:2023 §7.6 SR8f, SR8h], and at
+    /// least one (RULES.md D777). Else, or of a JSON table or GRAPH_TABLE,
+    /// which `special` says it is, it is the rows times `UNNEST_FANOUT`.
     fn unnested(&self, (collections, special): (&[Expr], bool), input: Card) -> Card {
         let elements: Option<Vec<usize>> = collections.iter().map(|e| self.elements(e)).collect();
         let elements = elements.filter(|_| !special);
@@ -245,7 +246,7 @@ impl Estimates<'_> {
     /// The elements of the collection `e`, if a constant array or
     /// multiset, a slot whose value the estimator is given, a constructor
     /// by enumeration, of as many as its values [ISO/IEC 9075-2:2023 §6.49
-    /// GR2, §6.52 GR2], or a CAST of one; or one, of a subquery gathering
+    /// GR2, §6.52 GR2], or a CAST of one. It is one of a subquery gathering
     /// one row at most, as a lateral derived table's of MIN is (D779).
     fn elements(&self, e: &Expr) -> Option<usize> {
         let value = match e {

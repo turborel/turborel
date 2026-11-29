@@ -1,5 +1,5 @@
-//! The logical plan as text: expressions, conditions and sort keys, for
-//! EXPLAIN and error messages.
+//! The logical plan as text, its expressions, conditions and sort keys,
+//! for EXPLAIN and error messages.
 
 use std::fmt::Write;
 
@@ -48,7 +48,7 @@ pub fn render_expr(e: &Expr, names: &[String]) -> String {
     }
 }
 
-/// A row of values as text: one alone, or in parentheses.
+/// A row of values as text, one alone or several in parentheses.
 fn render_row(values: &[Expr], names: &[String]) -> String {
     match values {
         [one] => render_expr(one, names),

@@ -1,13 +1,15 @@
 //! \[DESIGN\] The probes an index can answer for the conjuncts of a filter
-//! over its table (RULES.md D34): comparisons of a column with constants,
-//! the bounds of a LIKE's prefix, and an OR of these of one column, an IN
-//! list among them, as one probe of each of its ranges. A planner given a
-//! prepared statement's values takes a comparison of a column with a `?`
-//! as one with its value, noting the slot (RULES.md D45); of a kept
-//! write's object rows, one with an element of an array a slot holds too
-//! (RULES.md D793).
+//! over its table (RULES.md D34). These are comparisons of a column with
+//! constants, the bounds of a LIKE's prefix, and an OR of these of one
+//! column, an IN list among them, as one probe of each of its ranges. A
+//! planner given a prepared statement's values takes a comparison of a
+//! column with a `?` as one with its value, noting the slot (RULES.md D45).
+//! Of a kept write's object rows, it takes one with an element of an array
+//! a slot holds too (RULES.md D793).
 
 use std::cmp::Ordering;
+
+use kinds::{Kind, column_kind, value_kind};
 
 use super::estimate::{self, Known};
 use super::kept::{Place, ProbeSlot, evaluated};
@@ -17,15 +19,17 @@ use crate::logical::{Cond, Expr, Placing, Slot, compared_with_constant, disjunct
 use crate::value::collation::CollationRef;
 use crate::value::{ArithOp, CompOp, DataType, DecFloat, Decimal, Value, compare};
 
+mod kinds;
 mod shown;
 pub(super) use shown::render_probe;
 
-/// A comparison of a column with a constant an index may answer: of the
-/// conjunct `at`, answering it `exact`ly, or else only bounding the rows it
-/// keeps, as a LIKE's prefix does, so that a filter still judges it.
+/// A comparison of a column with a constant an index may answer. It is of
+/// the conjunct `at`, answering it `exact`ly, or else only bounding the
+/// rows it keeps, as a LIKE's prefix does, so that a filter still judges
+/// it.
 #[derive(Clone)]
 pub(super) struct Compared {
-    /// The collation it compares by, if not the default: an index serves it
+    /// The collation it compares by, if not the default. An index serves it
     /// only if its key is by the same (RULES.md D60).
     pub(super) collation: Option<CollationRef>,
     pub(super) at: usize,
@@ -42,7 +46,7 @@ pub(super) struct Compared {
 
 impl Compared {
     /// The comparisons of a column of type `column` an index places for
-    /// it (`coerce`); of a `?`'s value, only itself, as another
+    /// it (`coerce`). Of a `?`'s value, it is only itself, as another
     /// execution's value is placed (`placed_as_is`), else none.
     pub(super) fn placed(&self, column: &DataType) -> Option<Comparisons> {
         if self.slot.as_ref().is_some_and(|s| !placed_as_is(&s.data_type, column)) {
@@ -58,7 +62,7 @@ impl Compared {
 }
 
 /// A conjunct `at` that is an OR of comparisons of one column with
-/// constants (`bounds`), as an IN list of constants is bound: the
+/// constants (`bounds`), as an IN list of constants is bound. It holds the
 /// comparisons of each operand, whether they answer it exactly, and the
 /// share of the rows it keeps.
 pub(super) struct Alternatives {
@@ -69,11 +73,11 @@ pub(super) struct Alternatives {
     pub(super) share: f64,
 }
 
-/// Comparisons of a column with constants: each operator and constant.
+/// Comparisons of a column with constants, each an operator and a constant.
 type Comparisons = Vec<(CompOp, Value)>;
 
-/// The comparisons and ORs of them among `conds`: with a `?` too, given
-/// the `values` of an execution.
+/// The comparisons and ORs of them among `conds`, and those with a `?` too,
+/// given the `values` of an execution.
 pub(super) fn comparisons(conds: &[Cond], known: Known<'_>, values: Option<&[Value]>) -> (Vec<Compared>, Vec<Alternatives>) {
     comparisons_of(conds, known, (values, false))
 }
@@ -101,15 +105,12 @@ pub(super) fn comparisons_of(
     (compared, ors)
 }
 
-/// `c`, the sort key of a column compared with a constant's: the column,
-/// the operator, the constant's key and the collation.
+/// The column, the operator, the constant's key and the collation of `c`,
+/// if it compares the sort key of a column with a constant's.
 fn collated_bound(c: &Cond) -> Option<(usize, CompOp, Value, CollationRef)> {
     let Cond::Compare(left, op, right) = c else { return None };
-    let (key, constant, op) = match (left, right) {
-        (Expr::SortKey(..), Expr::Const(_)) => (left, right, *op),
-        (Expr::Const(_), Expr::SortKey(..)) => (right, left, op.flip()),
-        _ => return None,
-    };
+    let (key, constant, op) =
+        if let (Expr::SortKey(..), Expr::Const(_)) = (left, right) { (left, right, *op) } else { (right, left, op.flip()) };
     let (Expr::SortKey(column, collation), Expr::Const(value)) = (key, constant) else { return None };
     let Expr::Column(column) = **column else { return None };
     Some((column, op, value.clone(), collation.clone()))
@@ -118,17 +119,19 @@ fn collated_bound(c: &Cond) -> Option<(usize, CompOp, Value, CollationRef)> {
 /// `c`, a column compared with a `?`, with a sum or difference of one and
 /// a constant, or with an element of an array (`slot_element`), that
 /// raises nothing (`Expr::can_raise`, RULES.md D613) unless `raising`
-/// (D793): the column and the operator, the slot and the expression if
-/// not the slot alone, and its value among `values`, cast to the slot's
-/// type as filling casts it and evaluated as folding would; none if it is
-/// not one, or the value does not cast or raises, which filling the plan
-/// then reports.
+/// (D793). It gives the column and the operator, the slot and the
+/// expression if not the slot alone, and its value among `values`. The
+/// value is cast to the slot's type as filling casts it and evaluated as
+/// folding would. It gives none if `c` is not one, or the value does not
+/// cast or raises, which filling the plan then reports.
 fn slot_bound(c: &Cond, (values, raising): (&[Value], bool)) -> Option<SlotBound> {
     let Cond::Compare(left, op, right) = c else { return None };
-    let (column, op, other) = match (left, right) {
-        (Expr::Column(column), other) => (*column, *op, other),
-        (other, Expr::Column(column)) => (*column, op.flip(), other),
-        _ => return None,
+    let (column, op, other) = if let Expr::Column(column) = left {
+        (*column, *op, right)
+    } else if let Expr::Column(column) = right {
+        (*column, op.flip(), left)
+    } else {
+        return None;
     };
     let (slot, expr) = if let Expr::Dynamic(slot) = other {
         (slot.clone(), None)
@@ -145,14 +148,14 @@ fn slot_bound(c: &Cond, (values, raising): (&[Value], bool)) -> Option<SlotBound
     Some(((column, op), (slot, expr), value))
 }
 
-/// A comparison `slot_bound` finds: the column and operator, the slot and
-/// its expression if not the slot alone, and its value.
+/// A comparison `slot_bound` finds. It holds the column and operator, the
+/// slot and its expression if not the slot alone, and its value.
 type SlotBound = ((usize, CompOp), (Slot, Option<Box<Expr>>), Value);
 
 /// The slot of `e`, an `<array element reference>` of slots and
-/// constants alone, if one is a slot: the first slot, of the element's
-/// type [ISO/IEC 9075-2:2023 §6.25 SR1], the value placed being the
-/// element (RULES.md D793).
+/// constants alone, if one is a slot. It is the first slot, of the
+/// element's type [ISO/IEC 9075-2:2023 §6.25 SR1], the value placed being
+/// the element (RULES.md D793).
 fn slot_element(e: &Expr) -> Option<Slot> {
     let Expr::Call(function, args) = e else { return None };
     let only_values = args.iter().all(|a| matches!(a, Expr::Dynamic(_) | Expr::Const(_)));
@@ -167,24 +170,27 @@ fn slot_element(e: &Expr) -> Option<Slot> {
 /// slots and constants alone (`slot_element`, RULES.md D793).
 pub(super) fn element_compared(c: &Cond) -> bool {
     let Cond::Compare(left, _, right) = c else { return false };
-    match (left, right) {
-        (Expr::Column(_), other) | (other, Expr::Column(_)) => slot_element(other).is_some(),
-        _ => false,
-    }
+    let other = if let Expr::Column(_) = left {
+        right
+    } else if let Expr::Column(_) = right {
+        left
+    } else {
+        return false;
+    };
+    slot_element(other).is_some()
 }
 
 /// The slot of `a op b`, a sum or difference, if one is a slot and the
 /// other a constant.
 fn shifted_slot(a: &Expr, b: &Expr) -> Option<Slot> {
-    match (a, b) {
-        (Expr::Dynamic(slot), Expr::Const(_)) | (Expr::Const(_), Expr::Dynamic(slot)) => Some(slot.clone()),
-        _ => None,
-    }
+    let ((Expr::Dynamic(slot), Expr::Const(_)) | (Expr::Const(_), Expr::Dynamic(slot))) = (a, b) else { return None };
+    Some(slot.clone())
 }
 
-/// Of the comparisons `all`, those an index `ix` serves: of a column of its
-/// key, by the collation the key is by; so no probe of raw text reaches an
-/// index of sort keys, nor one of sort keys an index of text.
+/// Of the comparisons `all`, those an index `ix` serves. They are of a
+/// column of its key, by the collation the key is by. So no probe of raw
+/// text reaches an index of sort keys, nor one of sort keys an index of
+/// text.
 pub(super) fn served_by(all: &[Compared], ix: &IndexDesc) -> Vec<Compared> {
     let serves = |c: &&Compared| {
         let keyed = ix.columns.iter().position(|k| *k == c.column).and_then(|at| ix.collations.get(at)).and_then(Option::as_ref);
@@ -198,7 +204,7 @@ pub(super) fn served_by(all: &[Compared], ix: &IndexDesc) -> Vec<Compared> {
 }
 
 /// `c` as comparisons of one column with constants, each true of every
-/// row it keeps: itself, if it is one, exactly; a LIKE's bounds
+/// row it keeps. It is itself, exactly, if it is one, or a LIKE's bounds
 /// (`like_bounds`), not exactly.
 fn bounds(c: &Cond) -> Option<(usize, bool, Comparisons)> {
     if let Some((column, op, value)) = compared_with_constant(c) {
@@ -235,16 +241,16 @@ fn alternatives(c: &Cond) -> Option<(usize, bool, Vec<Comparisons>)> {
     Some((column?, exact, each))
 }
 
-/// The values of a column between two bounds, either open: above `low`
-/// by its operator, `>` or `>=`, and below `high` by its, `<` or `<=`.
+/// The values of a column between two bounds, either open. They are above
+/// `low` by its operator, `>` or `>=`, and below `high` by its, `<` or `<=`.
 pub(super) struct Interval {
     low: Option<(CompOp, Value)>,
     high: Option<(CompOp, Value)>,
 }
 
 impl Interval {
-    /// The values all of `each` (`column op value`) are true of; none if
-    /// one is `<>`, which no interval is.
+    /// The values all of `each` (`column op value`) are true of. It is none
+    /// if one is `<>`, which no interval is.
     fn of(each: &[(CompOp, Value)]) -> Option<Interval> {
         let mut out = Interval { low: None, high: None };
         for (op, value) in each {
@@ -283,7 +289,7 @@ impl Interval {
     }
 
     /// The probe of the values `equal` of an index's first columns, then
-    /// of this interval of the next; none if it has no bound.
+    /// of this interval of the next. It is none if it has no bound.
     fn probe(self, equal: &[Value]) -> Option<Probe> {
         if let (Some((CompOp::Ge, low)), Some((CompOp::Le, high))) = (&self.low, &self.high)
             && compare(low, high) == Some(Ordering::Equal)
@@ -302,9 +308,9 @@ impl Interval {
     }
 }
 
-/// Of two bounds on one side, the one that leaves fewer values: the
-/// greater value of lower bounds (`further` Greater), the less of upper
-/// ones; of one value, the bound that leaves it out.
+/// Of two bounds on one side, the one that leaves fewer values. Of lower
+/// bounds it is the greater value (`further` Greater), of upper ones the
+/// less. Of one value, it is the bound that leaves it out.
 fn tighter(was: Option<(CompOp, Value)>, bound: (CompOp, Value), further: Ordering) -> (CompOp, Value) {
     let Some(was) = was else { return bound };
     match compare(&bound.1, &was.1) {
@@ -326,7 +332,7 @@ fn tighter(was: Option<(CompOp, Value)>, bound: (CompOp, Value), further: Orderi
     }
 }
 
-/// `intervals` as few apart: sorted by their lower bounds, each joined
+/// `intervals` as few apart, sorted by their lower bounds, each joined
 /// with those that touch it. So no value is in two of them, and a probe of
 /// each finds each row once.
 fn merged(mut intervals: Vec<Interval>) -> Vec<Interval> {
@@ -354,9 +360,9 @@ fn merged(mut intervals: Vec<Interval>) -> Vec<Interval> {
     out
 }
 
-/// Of two upper bounds, the one that leaves more values: none, which
-/// leaves every one, or the greater value; of one value, the bound that
-/// keeps it.
+/// Of two upper bounds, the one that leaves more values. That is none,
+/// which leaves every one, or the greater value. Of one value, it is the
+/// bound that keeps it.
 fn higher(a: Option<(CompOp, Value)>, b: Option<(CompOp, Value)>) -> Option<(CompOp, Value)> {
     let (a, b) = (a?, b?);
     Some(match compare(&a.1, &b.1) {
@@ -373,10 +379,11 @@ fn higher(a: Option<(CompOp, Value)>, b: Option<(CompOp, Value)>) -> Option<(Com
 }
 
 /// The probes of the values `equal` of an index's first columns, then of
-/// the next, of type `data_type`, by any of `alternatives`: one for each of
-/// its ranges, merged so that none overlaps another, in the order of their
-/// values, so that their rows, appended, are in the index's order; none if
-/// one has no bound or a comparison none an index places (`coerce`).
+/// the next, of type `data_type`, by any of `alternatives`. There is one
+/// for each of its ranges, merged so that none overlaps another, in the
+/// order of their values, so that their rows, appended, are in the index's
+/// order. It is none if one has no bound or a comparison none an index
+/// places (`coerce`).
 pub(super) fn probes_of_any(equal: &[Value], data_type: &DataType, alternatives: &Alternatives) -> Option<Vec<Probe>> {
     let mut intervals = Vec::new();
     for each in &alternatives.each {
@@ -391,11 +398,11 @@ pub(super) fn probes_of_any(equal: &[Value], data_type: &DataType, alternatives:
 }
 
 /// How many steps from a decimal's nearest `f64`, as `Decimal::to_f64`
-/// gives it, the `f64`s on either side of it are looked for: it is within
+/// gives it, the `f64`s on either side of it are looked for. It is within
 /// a few, rounded twice at most.
 const NEIGHBOUR_STEPS: usize = 8;
 
-/// Where a constant falls among a column's values: one of them, or
+/// Where a constant falls among a column's values, at one of them or
 /// between two with none between.
 enum Placed {
     At(Value),
@@ -404,34 +411,68 @@ enum Placed {
 
 /// "column `op` `value`", the column of type `column`, as comparisons with
 /// values an index on it places as SQL compares them [X3.135-1986 §5.11],
-/// true of the same values of the column: itself, of a value of its kind;
-/// of a number of the other kind, comparisons with the column's values on
-/// either side of it, the operator turned to keep the same values. None if
-/// there are none such.
+/// true of the same values of the column. Of a value of its kind it is
+/// itself. Of a number of the other kind it is comparisons with the
+/// column's values on either side of it, the operator turned to keep the
+/// same values. None if there are none such.
 pub(super) fn coerce(op: CompOp, value: &Value, column: &DataType) -> Option<Vec<(CompOp, Value)>> {
-    let placed = match (column, value) {
-        (DataType::Character { .. } | DataType::Varying { .. }, Value::Char(_))
-        | (DataType::Exact { .. }, Value::Exact(_))
-        | (DataType::Approximate { .. }, Value::Approx(_))
-        | (DataType::Binary { .. } | DataType::VarBinary { .. }, Value::Binary(_))
-        | (DataType::Boolean, Value::Bool(_))
-        | (DataType::Date | DataType::Time { .. } | DataType::Timestamp { .. }, Value::Datetime(_))
-        | (DataType::DecFloat { .. }, Value::DecFloat(_))
-        | (DataType::Interval(_), Value::Interval(_)) => Placed::At(value.clone()),
-        // [ISO/IEC 9075-2:2023 §4.5.2] A DECFLOAT value holds an exact
-        // one's digits exactly, so it is that value among the column's.
-        (DataType::DecFloat { .. }, Value::Exact(d)) => Placed::At(Value::DecFloat(DecFloat::of_decimal(d)?)),
-        (DataType::Approximate { .. }, Value::Exact(d)) => approximate_place(d)?,
-        (DataType::Exact { scale, .. }, Value::Approx(f)) => exact_place(*f, *scale)?,
-        _ => return None,
-    };
-    match (placed, op) {
-        (Placed::At(at), _) => Some(vec![(op, at)]),
+    match (placed(value, column)?, op) {
+        (Placed::At(at), CompOp::Eq | CompOp::Ne | CompOp::Lt | CompOp::Le | CompOp::Gt | CompOp::Ge) => Some(vec![(op, at)]),
         // No value of the column equals one between two of them.
         (Placed::Between(below, above), CompOp::Eq) => Some(vec![(CompOp::Gt, below), (CompOp::Lt, above)]),
         (Placed::Between(below, _), CompOp::Lt | CompOp::Le) => Some(vec![(CompOp::Le, below)]),
         (Placed::Between(_, above), CompOp::Gt | CompOp::Ge) => Some(vec![(CompOp::Ge, above)]),
         (Placed::Between(..), CompOp::Ne) => None,
+    }
+}
+
+/// Where `value` is among the values of a column of type `column`. It is
+/// itself of a value of the column's kind, and the place of a number of the
+/// other kind. It is none if it has none.
+fn placed(value: &Value, column: &DataType) -> Option<Placed> {
+    match (column_kind(column), value_kind(value)) {
+        (Kind::Text, Kind::Text)
+        | (Kind::Exact, Kind::Exact)
+        | (Kind::Approximate, Kind::Approximate)
+        | (Kind::Binary, Kind::Binary)
+        | (Kind::Boolean, Kind::Boolean)
+        | (Kind::Datetime, Kind::Datetime)
+        | (Kind::DecFloat, Kind::DecFloat)
+        | (Kind::Interval, Kind::Interval) => Some(Placed::At(value.clone())),
+        // [ISO/IEC 9075-2:2023 §4.5.2] A DECFLOAT value holds an exact
+        // one's digits exactly, so it is that value among the column's.
+        (Kind::DecFloat, Kind::Exact) => {
+            let Value::Exact(d) = value else { return None };
+            Some(Placed::At(Value::DecFloat(DecFloat::of_decimal(d)?)))
+        }
+        (Kind::Approximate, Kind::Exact) => {
+            let Value::Exact(d) = value else { return None };
+            approximate_place(d)
+        }
+        (Kind::Exact, Kind::Approximate) => {
+            let (DataType::Exact { scale, .. }, Value::Approx(f)) = (column, value) else { return None };
+            exact_place(*f, *scale)
+        }
+        (
+            Kind::Text
+            | Kind::Exact
+            | Kind::Approximate
+            | Kind::DecFloat
+            | Kind::Binary
+            | Kind::Boolean
+            | Kind::Datetime
+            | Kind::Interval
+            | Kind::Other,
+            Kind::Text
+            | Kind::Exact
+            | Kind::Approximate
+            | Kind::DecFloat
+            | Kind::Binary
+            | Kind::Boolean
+            | Kind::Datetime
+            | Kind::Interval
+            | Kind::Other,
+        ) => None,
     }
 }
 
@@ -453,9 +494,9 @@ pub(super) fn placed_as_is(given: &DataType, column: &DataType) -> bool {
     )
 }
 
-/// [X3.135-1986 §5.11 GR4] The exact number `d` among approximate values:
-/// the `f64` equal to it, or the two on either side of it, found from its
-/// nearest by stepping.
+/// [X3.135-1986 §5.11 GR4] The exact number `d` among approximate values.
+/// It is the `f64` equal to it, or the two on either side of it, found
+/// from its nearest by stepping.
 fn approximate_place(d: &Decimal) -> Option<Placed> {
     let exact = Value::Exact(*d);
     let mut at = d.to_f64();
@@ -476,9 +517,10 @@ fn approximate_place(d: &Decimal) -> Option<Placed> {
 }
 
 /// [X3.135-1986 §5.11 GR4] The approximate number `f` among the values of
-/// an exact column of `scale`, every one a multiple of 10^-scale: that
-/// equal to it, or the two on either side of it, from it rounded to the
-/// scale (Rust's formatting rounds exactly), one unit of the scale apart.
+/// an exact column of `scale`, every one a multiple of 10^-scale. It is
+/// the one equal to it, or the two on either side of it, from it rounded
+/// to the scale (Rust's formatting rounds exactly), one unit of the scale
+/// apart.
 fn exact_place(f: f64, scale: u32) -> Option<Placed> {
     if !f.is_finite() {
         return None;
@@ -493,7 +535,7 @@ fn exact_place(f: f64, scale: u32) -> Option<Placed> {
     })
 }
 
-// Unit tests: ranges merged, numbers placed among a column's values, and
+// Unit tests of ranges merged, numbers placed among a column's values, and
 // probes written (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

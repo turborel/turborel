@@ -1,4 +1,4 @@
-//! Unit tests of a term's blocks of postings: their encoding, splits,
+//! Unit tests of a term's blocks of postings. They cover their encoding, splits,
 //! removals, cursors and their skips, and writers of one term at once
 //! (RULES.md R-TEST-1, R-TEST-2).
 
@@ -10,7 +10,7 @@ use crate::index::fulltext::block::{self, Builder, MOST_BLOCK_DOCUMENTS, Places,
 use crate::index::fulltext::cursor::{Cursor, Docs, intersect};
 use crate::index::searched;
 
-/// The blocks of `term` in `index`: each one's first number and postings.
+/// The blocks of `term` in `index`, each one's first number and postings.
 fn blocks(index: &FullTextIndex, term: &[u8]) -> Vec<(u64, Vec<Posting>)> {
     let (lower, upper) = keys::block_range(term);
     let found = index.tree.scan(Bound::Included(&lower), Bound::Excluded(&upper), Direction::Forward);

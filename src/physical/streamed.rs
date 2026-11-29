@@ -1,6 +1,7 @@
-//! \[DESIGN\] (RULES.md D550) Whether a grouping or DISTINCT is streamed:
-//! made of rows in the order of its keys, a group at a time, nothing held
-//! (`exec/group/streamed.rs`), or hashed, its groups held in a table. The
+//! \[DESIGN\] (RULES.md D550) Whether a grouping or DISTINCT is streamed or
+//! hashed. A streamed one is made of rows in the order of its keys, a group
+//! at a time, nothing held (`exec/group/streamed.rs`). A hashed one holds
+//! its groups in a table. The
 //! keys may be asked of its input in any order of its columns, and any
 //! direction, as rows alike in every key come together in each.
 //!
@@ -9,11 +10,11 @@
 //! not in their order, it is streamed over a sort of its rows when that
 //! costs less than hashing them and sorting the groups, each form priced
 //! as it would run, a part's work shared by its threads (RULES.md D1278).
-//! Of no order asked,
-//! it is streamed over a read of its one table in an order the table keeps
-//! or an index gives, when that read and a comparison of each row cost
-//! less than the cheapest read and a hashed grouping, and the grouping
-//! would not run in parallel, as a hashed one may (RULES.md D290). A
+//! Of no order asked, it is streamed over a read of its one table in an
+//! order the table keeps or an index gives. That is done when the read and
+//! a comparison of each row cost less than the cheapest read and a hashed
+//! grouping, and the grouping would not run in parallel, as a hashed one
+//! may (RULES.md D290). A
 //! grouping by a collation, which compares its values' sort keys, not
 //! their order, one making groups before any row, one by no column, and one
 //! of a set function DISTINCT or of an inverse distribution is hashed.
@@ -32,12 +33,12 @@ use crate::storage::cost_of;
 use crate::value::collation::CollationRef;
 
 /// \[DESIGN\] The cost of a group a hashed grouping makes, beside hashing
-/// its rows, in rows of a scan: its key copied into the table and its
+/// its rows, in rows of a scan. Its key is copied into the table and its
 /// set functions' states made, about as much as reading a row.
 const GROUP_MADE: f64 = 1.0;
 /// \[DESIGN\] The bytes of a group a hashed grouping holds for each of its
-/// columns, a key's or a set function's: a value and its share of the
-/// table's slots, as `exec/group.rs` counts a state (`STATE_BYTES`).
+/// columns, a key's or a set function's. That is a value and its share of
+/// the table's slots, as `exec/group.rs` counts a state (`STATE_BYTES`).
 const COLUMN_BYTES: f64 = 64.0;
 
 /// A grouping's or DISTINCT's keys and size, as its choice is made.
@@ -52,15 +53,15 @@ pub(super) struct Grouping<'a> {
     pub(super) reads: Option<&'a [usize]>,
     /// Its estimated groups.
     pub(super) groups: f64,
-    /// The columns of each group it holds: its keys and its set functions.
+    /// The columns of each group it holds, its keys and its set functions.
     pub(super) width: usize,
     /// Whether it may be streamed at all (`streamable`).
     pub(super) streamable: bool,
 }
 
-/// \[DESIGN\] (RULES.md D1278) How a form of a grouping would run: how
-/// many times faster its part's threads make the work they share than one
-/// thread does, and what starting them costs, in rows of a scan
+/// \[DESIGN\] (RULES.md D1278) How a form of a grouping would run. It holds
+/// how many times faster its part's threads make the work they share than
+/// one thread does, and what starting them costs, in rows of a scan
 /// (`cost/parallel.rs`, RULES.md D652).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct Run {
@@ -73,7 +74,7 @@ impl Run {
     pub(super) const ALONE: Run = Run { faster: 1.0_f64, start: 0.0_f64 };
 
     /// As a part on `degree` threads, each past the first gaining `gain`
-    /// of what one does; of one thread, alone.
+    /// of what one does. Of one thread it is alone.
     pub(super) fn shared(degree: usize, gain: f64) -> Run {
         if degree <= 1 {
             return Run::ALONE;
@@ -88,9 +89,9 @@ impl Run {
 }
 
 /// Whether a grouping by `collations`, of `seeds`, computing `aggs`, may
-/// be streamed: none of its columns grouped by a collation, no group made
-/// before any row, none of its set functions DISTINCT or an inverse
-/// distribution function.
+/// be streamed. It may if none of its columns is grouped by a collation, no
+/// group is made before any row, and none of its set functions is DISTINCT
+/// or an inverse distribution function.
 pub(super) fn streamable(collations: &[Option<CollationRef>], seeds: usize, aggs: &[AggCall]) -> bool {
     let alone = aggs.iter().any(|a| a.distinct || a.distribution.is_some());
     collations.iter().all(Option::is_none) && seeds == 0 && !alone
@@ -99,11 +100,11 @@ pub(super) fn streamable(collations: &[Option<CollationRef>], seeds: usize, aggs
 impl PhysicalPlanner<'_> {
     /// The input of the grouping `g` and whether the grouping is streamed,
     /// asked `inner`, its columns' order, if any, as `make` makes it of
-    /// them: whether the plan gives `inner`'s order.
+    /// them and whether the plan gives `inner`'s order.
     pub(super) fn grouped(&self, g: Grouping<'_>, inner: &[SortKey], make: impl Fn(Plan, bool) -> Plan) -> Built {
         let streams = g.streamable && !g.keys.is_empty() && self.db.settings.word(STREAMED_GROUPING) != OFF;
         // A row goal passes to an input read in the keys' order, each group
-        // taking its share of its rows; one hashed reads them all
+        // taking its share of its rows. One hashed reads them all
         // (`goals.rs`).
         let every = !inner.is_empty() && g.keys.iter().all(|&k| inner.iter().any(|i| i.column == k));
         let goal = if streams && every { self.divided(|| g.groups / self.card(g.input).rows.max(1.0_f64)) } else { self.whole() };
@@ -137,10 +138,10 @@ impl PhysicalPlanner<'_> {
         }
     }
 
-    /// The grouping `g` of `b`, its input asked `inner`: streamed if `b`
-    /// gives that order and it is of every key; else hashed as it is, or
-    /// streamed over a sort of its keys, `inner`'s first, if that costs
-    /// less than hashing and sorting the groups.
+    /// The grouping `g` of `b`, its input asked `inner`. It is streamed if
+    /// `b` gives that order and it is of every key. Else it is hashed as it
+    /// is, or streamed over a sort of its keys, `inner`'s first, if that
+    /// costs less than hashing and sorting the groups.
     fn asked_order(&self, g: Grouping<'_>, inner: &[SortKey], b: Built, make: impl Fn(Plan, bool) -> Plan) -> Built {
         let every = g.keys.iter().all(|&k| inner.iter().any(|i| i.column == k));
         if b.ordered {
@@ -179,17 +180,17 @@ impl PhysicalPlanner<'_> {
 
     /// Whether sorting the input of `g`, built as `input`, and streaming
     /// it costs less than hashing it and sorting its groups, the sort run
-    /// as `sort` and the hashed grouping as `hash`. The rows
-    /// weighed are those the plan built is estimated to give (RULES.md
-    /// D1208), the count its joins were chosen by, and the logical
-    /// input's count only of a plan that carries none. The groups weighed
-    /// are those rows' (RULES.md D1278): no more than the estimator counts
-    /// of that many rows, nor than it counted of the logical input. Each
-    /// form is priced as it would run. What a part's threads share, the
-    /// sort of the rows, or their hashing and the making of their groups,
-    /// costs its share of them and their start; what the statement's
-    /// thread does after, comparing the sorted rows as they stream, or
-    /// sorting the groups, costs it whole.
+    /// as `sort` and the hashed grouping as `hash`. The rows weighed are
+    /// those the plan built is estimated to give (RULES.md D1208), the
+    /// count its joins were chosen by. The logical input's count is taken
+    /// only of a plan that carries none. The groups weighed are those rows'
+    /// (RULES.md D1278), no more than the estimator counts of that many
+    /// rows, nor than it counted of the logical input. Each form is priced
+    /// as it would run. What a part's threads share costs its share of them
+    /// and their start. That is the sort of the rows, or their hashing and
+    /// the making of their groups. What the statement's thread does after
+    /// costs it whole. That is comparing the sorted rows as they stream, or
+    /// sorting the groups.
     ///
     /// The form taken is the one of least regret (`robust.rs`, RULES.md
     /// D386) between the groups estimated and those over
@@ -209,9 +210,9 @@ impl PhysicalPlanner<'_> {
         least_regret([(false, (hashed(groups), hashed(few))), (true, (sorted, sorted))].into_iter()) == Some(true)
     }
 
-    /// What hashing `n` rows into the groups of `g` costs: each row hashed,
-    /// each group made, and, past its grant, each row partitioned, written
-    /// and read back (`cost/spill.rs`, RULES.md D651).
+    /// What hashing `n` rows into the groups of `g` costs. Each row is
+    /// hashed, each group made, and, past its grant, each row partitioned,
+    /// written and read back (`cost/spill.rs`, RULES.md D651).
     fn hashed_cost(&self, n: f64, g: Grouping<'_>) -> f64 {
         let bytes = cost_of(g.width.max(1)) * COLUMN_BYTES;
         let spilled = grouped_spilled((g.groups, bytes), n, self.weights().grant_bytes);
@@ -220,7 +221,7 @@ impl PhysicalPlanner<'_> {
 
     /// Whether a read of the input of `g` in its keys' order, of cost
     /// `ordered`, streamed, costs less than the cheapest read, of cost
-    /// `cheapest`, hashed; of reads whose costs are unknown, not.
+    /// `cheapest`, hashed. Of reads whose costs are unknown it does not.
     fn ordered_cheaper(&self, g: Grouping<'_>, (ordered, cheapest): (Option<f64>, Option<f64>)) -> bool {
         let (Some(read), Some(cheapest)) = (ordered, cheapest) else { return false };
         let n = self.card(g.input).rows;
@@ -249,7 +250,7 @@ impl PhysicalPlanner<'_> {
 }
 
 /// \[DESIGN\] How many projections and filters `table_columns` looks
-/// through to a table's read (RULES.md R-CF-6): more than a query's
+/// through to a table's read (RULES.md R-CF-6). It is more than a query's
 /// select list and WHERE clause put over it.
 const MAX_READ_DEPTH: usize = 8;
 
@@ -289,18 +290,18 @@ fn table_columns<'p>(plan: &'p LogicalPlan, columns: &[usize], depth: usize) -> 
     }
 }
 
-// Unit tests: which groupings may be streamed (RULES.md R-TEST-1, R-TEST-8).
+// Unit tests of which groupings may be streamed (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::value::collation::{CASE_INSENSITIVE, Pad, builtin};
 
-    /// Verifies: [DESIGN] RULES.md D550: a grouping by a collation, one of
+    /// Verifies: [DESIGN] RULES.md D550. A grouping by a collation, one of
     /// groups made before any row, and one of a DISTINCT set function is
-    /// hashed; one of none of them may be streamed.
+    /// hashed. One of none of them may be streamed.
     ///
-    /// MC/DC of `collations.iter().all(..) && seeds == 0 && !alone`: each
-    /// condition alone false against all true.
+    /// MC/DC of `collations.iter().all(..) && seeds == 0 && !alone` is
+    /// shown by each condition alone false against all true.
     #[test]
     fn a_collation_seeds_or_a_distinct_function_keep_a_grouping_hashed() {
         let db = crate::db::State::with_builtins(Box::new(crate::catalog::MemoryCatalog::default()));
@@ -316,14 +317,14 @@ mod tests {
         assert!(!streamable(&[None], 0, &[distinct]));
     }
 
-    /// Verifies: [DESIGN] RULES.md D1208, D550: sorting a grouping's input
+    /// Verifies: [DESIGN] RULES.md D1208, D550. Sorting a grouping's input
     /// first is weighed by the rows the plan built is estimated to give.
     /// Of an input of three rows as written, each a group, a plan of three
-    /// rows is sorted first; a plan of thirty thousand rows over the same
+    /// rows is sorted first. A plan of thirty thousand rows over the same
     /// logical input is hashed and its groups sorted, as the logical
     /// count alone would not have it.
     ///
-    /// Regression test: the choice once read the count of the logical
+    /// Regression test. The choice once read the count of the logical
     /// input, and a grouping over joins enumerated by another count was
     /// streamed over a sort of every joined row.
     #[test]
@@ -348,21 +349,21 @@ mod tests {
         Plan::Filter { cond, detail: String::new(), est, of_read: false, input }
     }
 
-    /// Verifies: [DESIGN] RULES.md D1278, D1208, D386, D550: sorting a
+    /// Verifies: [DESIGN] RULES.md D1278, D1208, D386, D550. Sorting a
     /// grouping's input first is weighed with each form priced as it would
     /// run, by the groups of the rows built, and by least regret. The
     /// logical input has forty thousand values and was counted to fall
     /// into thirty thousand groups. Of three thousand rows built, nearly
     /// each a group, both forms alone, the rows are sorted first. Of six
     /// thousand, the grouping a part of eight threads and the sort alone,
-    /// the rows are hashed, their groups those of six thousand rows; both
-    /// parts of eight threads, they are sorted first. Of forty thousand
+    /// the rows are hashed, their groups those of six thousand rows. With
+    /// both parts of eight threads, they are sorted first. Of forty thousand
     /// rows, both forms alone, the sort is the cheaper at the groups
     /// estimated and the dearer by more at an eighth of them, so the rows
     /// are hashed. A part whose threads gain nothing costs its work and
     /// its start, and one of one thread runs alone.
     ///
-    /// Regression test: the weighing once priced both forms as run on one
+    /// Regression test. The weighing once priced both forms as run on one
     /// thread and took the groups of the logical input's count, and a
     /// grouping a part would have run on eight threads was streamed over
     /// a sort of its rows on one.

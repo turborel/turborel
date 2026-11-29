@@ -1,28 +1,28 @@
 //! \[DESIGN\] Sets of a join graph's relations as the bits of one integer,
 //! relation `r` the bit `r` (Neumann and Radke, "Adaptive Optimization of
-//! Very Large Join Queries", 2018, §5.1): a union or an intersection is
+//! Very Large Join Queries", 2018, §5.1). A union or an intersection is
 //! then one instruction, and the order of the relations, which DPccp and
 //! DPhyp enumerate by, is the order of the bits.
 
 /// A set of relations, by their places.
 pub(super) type Set = u128;
 
-/// The most relations a set holds: the bits of `Set`. A chain of more is
-/// ordered as before (`physical/order.rs`).
+/// The most relations a set holds, the bits of `Set`. A chain of more is
+/// ordered greedily (`physical/order.rs`).
 pub(super) const MAX_RELATIONS: usize = 128;
 
-/// The set of relation `r` alone; empty past `MAX_RELATIONS`.
+/// The set of relation `r` alone, empty past `MAX_RELATIONS`.
 pub(super) fn bit(r: usize) -> Set {
     u32::try_from(r).ok().and_then(|at| 1_u128.checked_shl(at)).unwrap_or(0)
 }
 
-/// The relations `0..=v`: those not after `v`, B_v of the papers.
+/// The relations `0..=v`, those not after `v`, B_v of the papers.
 pub(super) fn through(v: usize) -> Set {
     let next = bit(v.saturating_add(1));
     if next == 0 { Set::MAX } else { next.wrapping_sub(1) }
 }
 
-/// The first relation of `s`, if it has one: min(S) of the papers.
+/// The first relation of `s`, if it has one, min(S) of the papers.
 pub(super) fn lowest(s: Set) -> Option<usize> {
     (s != 0).then(|| usize::try_from(s.trailing_zeros()).unwrap_or(MAX_RELATIONS))
 }
@@ -52,7 +52,7 @@ pub(super) fn members(s: Set) -> impl Iterator<Item = usize> {
     })
 }
 
-/// The relations of `s`, last to first: the order DPccp and DPhyp take
+/// The relations of `s`, last to first, the order DPccp and DPhyp take
 /// their start nodes in.
 pub(super) fn members_down(s: Set) -> impl Iterator<Item = usize> {
     let mut rest = s;
@@ -73,13 +73,13 @@ pub(super) fn subsets(s: Set) -> impl Iterator<Item = Set> {
     })
 }
 
-// Unit tests: the set operations the enumerations rest on (RULES.md
+// Unit tests of the set operations the enumerations rest on (RULES.md
 // R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D300: members come first to last and
+    /// Verifies: [DESIGN] RULES.md D300. Members come first to last and
     /// last to first, subsets in ascending order, and B_v holds the
     /// relations not after v.
     #[test]

@@ -1,5 +1,5 @@
-//! \[DESIGN\] The index scans of an access path chosen (RULES.md D34):
-//! one for each probe of an index, appended in key order.
+//! \[DESIGN\] The index scans of an access path chosen (RULES.md D34).
+//! There is one for each probe of an index, appended in key order.
 
 use super::Probed;
 use crate::logical::{Cond, and_all, render_cond};
@@ -9,14 +9,14 @@ use crate::storage::cost_of;
 
 /// The index scans of `probed` on the table `read`, answering the
 /// conjuncts `answered`, of the rows `est` and the `cost` the planner gave
-/// them all, read `reverse` if so: one for each of its probes, the rows of
-/// each after those of the one before (an OR's ranges, none overlapping,
-/// so each row is found once, and in key order, so the rows are in the
-/// index's order, or, read backward, the last range's first). Each shows
-/// the conjuncts it answers, or its probe, if it answers some only in
-/// part, or one of several, and that it decides a conjunct of each entry,
-/// if it does (RULES.md D85): the conjunct is each scan's, and the column
-/// it alone reads is read of no row.
+/// them all, read `reverse` if so. There is one for each of its probes, the
+/// rows of each after those of the one before. An OR's ranges do not
+/// overlap, so each row is found once. They are in key order, so the rows
+/// are in the index's order, or, read backward, the last range's first.
+/// Each shows the conjuncts it answers, or its probe if it answers some
+/// only in part or one of several. Each shows that it decides a conjunct
+/// of each entry, if it does (RULES.md D85). The conjunct is each scan's,
+/// and the column it alone reads is read of no row.
 pub(super) fn index_scans(read: TableRead<'_>, probed: Probed, answered: Vec<Cond>, (est, cost, reverse): (f64, f64, bool)) -> Plan {
     let share = cost_of(probed.probes.len());
     let whole =

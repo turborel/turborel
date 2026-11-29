@@ -1,5 +1,5 @@
-//! Unit tests of join enumeration on synthetic graphs: the pairs DPccp
-//! enumerates, the connected subgraphs it counts, the conflict rules'
+//! Unit tests of join enumeration on synthetic graphs. They cover the
+//! pairs DPccp enumerates, the connected subgraphs it counts, the conflict rules'
 //! effect, the estimates of classes, and the adaptive switch (RULES.md
 //! R-TEST-1, R-TEST-8).
 
@@ -81,13 +81,13 @@ fn pairs(n: usize, edges: &[(usize, usize, f64)]) -> usize {
     space.pairs
 }
 
-/// Verifies: [DESIGN] RULES.md D300: DPccp enumerates each csg-cmp pair
+/// Verifies: [DESIGN] RULES.md D300. DPccp enumerates each csg-cmp pair
 /// once, as many as Moerkotte and Neumann, "Analysis of Two Existing and
 /// One New Dynamic Programming Algorithm for the Generation of Optimal
-/// Bushy Join Trees without Cross Products", 2006, §2.3 count: of a chain
-/// (n³ − n)/6, of a star (n − 1)·2^(n − 2), of a clique
-/// (3^n − 2^(n + 1) + 1)/2; and Neumann and Radke's countCC, 2018, Fig.
-/// 3, counts a chain's n(n + 1)/2 connected subgraphs, stopping past the
+/// Bushy Join Trees without Cross Products", 2006, §2.3, count. A chain has
+/// (n³ − n)/6, a star (n − 1)·2^(n − 2), and a clique
+/// (3^n − 2^(n + 1) + 1)/2. Neumann and Radke's countCC, 2018, Fig. 3,
+/// counts a chain's n(n + 1)/2 connected subgraphs, stopping past the
 /// budget.
 #[test]
 fn dpccp_enumerates_each_pair_once() {
@@ -105,7 +105,7 @@ fn dpccp_enumerates_each_pair_once() {
     assert!(Space::new(&chained, &model).count(chained.all(), 5_usize) > 5_usize);
 }
 
-/// Verifies: [DESIGN] RULES.md D300, D302: of a chain A - B - C - D whose
+/// Verifies: [DESIGN] RULES.md D300, D302. Of a chain A - B - C - D whose
 /// ends each match one row of their neighbour, which match each other
 /// widely, the cheapest plan joins A to B and C to D first, a bushy tree
 /// no left-deep order gives.
@@ -122,9 +122,9 @@ fn the_cheapest_tree_may_be_bushy() {
     assert!(halves.contains(&l) && halves.contains(&r), "{l:b} {r:b}");
 }
 
-/// Verifies: [DESIGN] RULES.md D302: equalities chained through one value,
+/// Verifies: [DESIGN] RULES.md D302. Equalities chained through one value,
 /// `a = b`, `b = c` and `a = c`, are counted once, the implied one not
-/// again; a join gives at least one row of a product that has one.
+/// again. A join gives at least one row of a product that has one.
 #[test]
 fn a_class_of_equalities_is_counted_once() {
     let (shapes, mut model) = inner(&[100.0_f64; 3], &[(0_usize, 1_usize, 100.0_f64), (1, 2, 100.0_f64), (0, 2, 100.0_f64)]);
@@ -143,10 +143,10 @@ fn a_class_of_equalities_is_counted_once() {
     assert_eq!(floored.table.get(&sparse.all()).map(|e| e.rows), Some(1.0_f64));
 }
 
-/// Verifies: [DESIGN] RULES.md D301: of `(R0 ⟕ R1) ⋈ R2`, the inner join
+/// Verifies: [DESIGN] RULES.md D301. Of `(R0 ⟕ R1) ⋈ R2`, the inner join
 /// on R1 and R2, no plan joins R1 and R2 before R0, which would lose R0's
-/// rows R1 does not match; of `R0 ⟕ (R1 ⋈ R2)` the LEFT join's right is
-/// not taken apart; the rows of a LEFT join are at least its left's.
+/// rows R1 does not match. Of `R0 ⟕ (R1 ⋈ R2)` the LEFT join's right is
+/// not taken apart. The rows of a LEFT join are at least its left's.
 #[test]
 fn outer_joins_reorder_only_where_sound() {
     let (r0, r1, r2) = (bit(0_usize), bit(1_usize), bit(2_usize));
@@ -180,9 +180,10 @@ fn outer_joins_reorder_only_where_sound() {
     assert!(kept.has(right_nested.all()));
 }
 
-/// Verifies: [DESIGN] RULES.md D304: past the budget, a chain of simple
-/// edges is planned by linearized DP, a plan no cheaper than exact DP's;
-/// larger than the linearized limit, by GOO-DP; each plans the whole.
+/// Verifies: [DESIGN] RULES.md D304. Past the budget, a chain of simple
+/// edges is planned by linearized DP, a plan no cheaper than exact DP's.
+/// Larger than the linearized limit, it is planned by GOO-DP. Each plans the
+/// whole.
 #[test]
 fn the_switch_adapts_to_the_budget() {
     let rows: Vec<f64> = (0..16_u32).map(|r| 10.0_f64 + f64::from(r.wrapping_mul(37) % 1000)).collect();
@@ -201,10 +202,10 @@ fn the_switch_adapts_to_the_budget() {
     assert!(guided.chosen(g.all(), Order::None).unwrap().cost >= optimum * 0.999_999_f64);
 }
 
-/// Verifies: [DESIGN] RULES.md D387: the keys of a chain of inner joins
+/// Verifies: [DESIGN] RULES.md D387. The keys of a chain of inner joins
 /// make one class of the columns they make equal, and two relations it
-/// joins through a third take the key it implies, the left's column first;
-/// a chain with an outer join takes none.
+/// joins through a third take the key it implies, the left's column first.
+/// A chain with an outer join takes none.
 #[test]
 fn a_class_implies_keys_of_relations_no_conjunct_joins() {
     let (_, model) = inner(&[10.0_f64, 10.0_f64, 1000.0_f64], &[(0, 2, 10.0_f64), (1, 2, 10.0_f64)]);
@@ -217,8 +218,8 @@ fn a_class_implies_keys_of_relations_no_conjunct_joins() {
     assert_eq!(outer.implied_keys((bit(0), bit(1))), Vec::new());
 }
 
-/// Verifies: [DESIGN] RULES.md D1045: a range join is offered as a plan
-/// of no order, whatever its left's, as its rows keep none; the nested
+/// Verifies: [DESIGN] RULES.md D1045. A range join is offered as a plan
+/// of no order, whatever its left's, as its rows keep none. The nested
 /// loop of the same operands is the plan of the left's order.
 #[test]
 fn a_range_join_is_a_plan_of_no_order() {
@@ -251,11 +252,11 @@ fn starred(shapes: &[Shape], model: &Model, keyed: &[usize], budget: usize) -> G
     graph(shapes, model).implying(&model.stars_of(&|c| keyed.contains(&c)), budget)
 }
 
-/// Verifies: [DESIGN] RULES.md D1204: of `p = l AND ps = l`, P's column a
+/// Verifies: [DESIGN] RULES.md D1204. Of `p = l AND ps = l`, P's column a
 /// key of it, the graph joins P to PS by the key the class implies, and
-/// the cheapest plan joins the filtered P to PS before L; with no key the
-/// graph has no such edge and the two are never joined alone; a chain
-/// with an outer join has no class, so no star.
+/// the cheapest plan joins the filtered P to PS before L. With no key the
+/// graph has no such edge and the two are never joined alone. A chain with
+/// an outer join has no class, so no star.
 #[test]
 fn a_key_of_a_class_joins_its_other_relations() {
     let (p, l, ps) = (bit(0_usize), bit(1_usize), bit(2_usize));
@@ -289,12 +290,12 @@ fn a_key_of_a_class_joins_its_other_relations() {
     assert_eq!(outer.stars_of(&|_| true), Vec::new());
 }
 
-/// Verifies: [DESIGN] RULES.md D1204: the stars are offered from the
+/// Verifies: [DESIGN] RULES.md D1204. The stars are offered from the
 /// relation of fewest rows and taken only within the budget. A chain of
 /// 12 relations each keyed, a clique of 261,625 pairs with every star,
 /// keeps its work within the budget, here its own 286 pairs as no star
-/// fits; a chain of 6 takes every star, the clique's 301 pairs; and a
-/// budget its own work passes leaves a graph as it was.
+/// fits. A chain of 6 takes every star, the clique's 301 pairs. A budget
+/// its own work passes leaves a graph as it was.
 #[test]
 fn stars_are_taken_only_within_the_budget() {
     let chain = |n: usize| (1..n).map(|k| (k.saturating_sub(1), k, 10.0_f64)).collect::<Vec<_>>();
@@ -326,4 +327,17 @@ fn stars_are_taken_only_within_the_budget() {
     let with_first = starred(&six, &few, &[0], usize::MAX).work(usize::MAX);
     let other = starred(&six, &few, &all_keyed, with_first);
     assert!(other.connected(bit(0), bit(5)) && other.connected(bit(0), bit(3)) && !other.connected(bit(1), bit(3)));
+}
+
+/// Verifies: [DESIGN] RULES.md D540. An index join gives the left rows its
+/// kind asks for, and a full join has no index join, as no probe of the
+/// right's index finds the right's unmatched rows.
+#[test]
+fn a_full_join_has_no_index_join() {
+    use crate::physical::indexed::EquiKind;
+    assert_eq!(super::realize::equi_kind(Kind::Inner), Some(EquiKind::Inner));
+    assert_eq!(super::realize::equi_kind(Kind::Left), Some(EquiKind::Left));
+    assert_eq!(super::realize::equi_kind(Kind::Semi), Some(EquiKind::Semi));
+    assert_eq!(super::realize::equi_kind(Kind::Anti), Some(EquiKind::Anti));
+    assert_eq!(super::realize::equi_kind(Kind::Full), None);
 }

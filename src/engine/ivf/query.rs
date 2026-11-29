@@ -22,7 +22,7 @@ use crate::error::Result;
 use crate::sync::lock_builtin;
 
 /// \[DESIGN\] An automatic NPROBE scans one list in eight.
-const AUTO_PROBE_SHARE: usize = 8;
+pub(crate) const AUTO_PROBE_SHARE: usize = 8;
 /// \[DESIGN\] The buffer sets kept for searches, one a thread searching.
 const POOLED: usize = 64;
 

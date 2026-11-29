@@ -6,7 +6,7 @@
 //! once a row, which a projection takes away after, and the join is
 //! planned as any. An expression lifted is deterministic and holds no
 //! subquery, so a row's key is the value the condition would compare of
-//! it with every row of the other operand; and a join's condition that
+//! it with every row of the other operand. A join's condition that
 //! can raise an exception condition by its columns' declared types is
 //! not hashed at all (`join.rs`, RULES.md D776), so computing the keys of
 //! rows no pair holds raises nothing.
@@ -66,8 +66,8 @@ fn keys_of(c: &Cond, width: usize) -> Option<(Expr, Expr, bool)> {
 
 /// Of `e`, a deterministic expression of no subquery that reads a column,
 /// whether it reads the left operand's alone, `width` wide, or the
-/// right's alone; none if neither, or if it is not one to compute once a
-/// row.
+/// right's alone. It is none if neither, or if it is not one to compute
+/// once a row.
 fn of_left(e: &Expr, width: usize) -> Option<bool> {
     if !e.all_subqueries().is_empty() || !expr_pure(e) {
         return None;
@@ -78,7 +78,7 @@ fn of_left(e: &Expr, width: usize) -> Option<bool> {
     if most < width { Some(true) } else { (least >= width).then_some(false) }
 }
 
-/// The condition matching left column `l` with right column `r`: equal,
+/// The condition matching left column `l` with right column `r`, equal,
 /// or if `nulls`, not distinct.
 fn matching(l: usize, r: usize, nulls: bool) -> Cond {
     if nulls {
@@ -131,7 +131,7 @@ pub(super) fn lifted(cond: &Cond, left: &LogicalPlan, right: &LogicalPlan) -> Op
     Some(Lifted { cond: and_all(conds)?, left: with_keys(left, lefts), right: with_keys(right, rights), kept })
 }
 
-// Unit tests: the keys a join's condition equates that are computed of
+// Unit tests of the keys a join's condition equates that are computed of
 // each operand's columns (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests {
@@ -157,10 +157,10 @@ mod tests {
         format!("{:?}", keys_of(c, 2))
     }
 
-    /// Verifies: [DESIGN] RULES.md D1086: an equality of an expression of
+    /// Verifies: [DESIGN] RULES.md D1086. An equality of an expression of
     /// the left's columns with one of the right's gives its keys, the
-    /// left's first, whichever side the condition writes it; not of two
-    /// columns alone, which the join keys as they are, nor of an
+    /// left's first, whichever side the condition writes it. It gives none
+    /// of two columns alone, which the join keys as they are, nor of an
     /// expression of both operands' columns, nor of one that is not
     /// deterministic, as NEXT VALUE FOR, whose value a pair may not share.
     #[test]

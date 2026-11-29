@@ -2,15 +2,15 @@
 //! statement (RULES.md D45). A probe that fixes every column of a unique
 //! index finds one row at most, so it is chosen without pricing another
 //! path (`physical/access.rs`), by constants and by the statement's `?`s
-//! alike: a null stands in a probe for each `?` until an execution fills
+//! alike. A null stands in a probe for each `?` until an execution fills
 //! it. A plan of such a probe alone, under a filter or a projection, is
-//! the plan every execution would make, whatever its values, so it is made
-//! once, with its slots, and kept; each execution fills the slots, as
+//! the plan every execution would make, whatever its values. So it is made
+//! once, with its slots, and kept. Each execution fills the slots, as
 //! `logical/dynamic.rs` fills a logical plan's. Every other plan is chosen
-//! by its values' statistics: a planner given an execution's values may
+//! by its values' statistics. A planner given an execution's values may
 //! still make it with the slots, each `?` compared with a column standing
 //! in its probe for the value (`ProbeSlot`), so another execution can fill
-//! it, and the statement keeps such a plan once its executions keep making
+//! it. The statement keeps such a plan once its executions keep making
 //! one of the same shape (`kept/shape.rs`).
 
 use super::Plan;
@@ -31,11 +31,12 @@ pub(crate) use filled::{Kept, filled_plan_as_is, prepared_plan};
 
 pub(crate) use shape::same_shape;
 
-/// A `?` of a probe: the slot, and the place among the probe's values its
-/// value takes; or a sum or difference of it and a constant, which raises
-/// nothing (`Expr::can_raise`), evaluated as it is placed (RULES.md D613);
-/// or, of a kept write's object rows, an element of an array, which may
-/// raise, so is placed only if it does not (`Kept::places`, D793).
+/// A `?` of a probe. It holds the slot and the place among the probe's
+/// values its value takes. Its value may instead be a sum or difference of
+/// it and a constant, which raises nothing (`Expr::can_raise`), evaluated
+/// as it is placed (RULES.md D613). Of a kept write's object rows, it may
+/// be an element of an array, which may raise, so is placed only if it
+/// does not (`Kept::places`, D793).
 #[derive(Debug, Clone)]
 pub struct ProbeSlot {
     /// The place among the probe's values.
@@ -68,9 +69,10 @@ impl PartialEq for ProbeSlot {
 pub enum Place {
     /// The value of this comparison in `Probe::Columns`.
     Column(usize),
-    /// The value compared with the index's column of this place, from 0:
-    /// a `Probe::Compare`'s, one of the equal values of a `Probe::Prefix`
-    /// or a `Probe::Range`, or the comparison after a prefix's.
+    /// The value compared with the index's column of this place, from 0.
+    /// It is a `Probe::Compare`'s, one of the equal values of a
+    /// `Probe::Prefix` or a `Probe::Range`, or the comparison after a
+    /// prefix's.
     Key(usize),
     /// The lower bound of a `Probe::Range`.
     Low,
@@ -84,10 +86,10 @@ pub enum Place {
 }
 
 /// The probe fixing every column of an index on `columns`, of `types`, by
-/// the equalities among `conds`: of a constant, one of `compared`, placed
-/// as the index places it; or of a `?`, a null standing in for its value,
-/// its slot noted. With the conjuncts it answers. None if a column has
-/// neither.
+/// the equalities among `conds`, and the conjuncts it answers. A constant
+/// equality is one of `compared`, placed as the index places it. Of a
+/// `?`, a null stands in for its value and its slot is noted. None if a
+/// column has neither.
 pub(super) fn point_probe(
     conds: &[Cond],
     compared: &[Compared],
@@ -117,8 +119,8 @@ pub(super) fn point_probe(
 }
 
 /// The value a constant among `compared` holds `column`, of `data_type`,
-/// equal to, placed as an index on it places it, and its comparison: of a
-/// `?`'s value, only as it is (`Compared::placed`).
+/// equal to, placed as an index on it places it, and its comparison. A
+/// `?`'s value is placed only as it is (`Compared::placed`).
 fn constant_equal<'c>(compared: &'c [Compared], column: usize, data_type: &DataType) -> Option<(Value, &'c Compared)> {
     compared.iter().filter(|c| c.column == column && c.exact && c.op == CompOp::Eq).find_map(|c| {
         let placed = c.placed(data_type)?;
@@ -137,11 +139,7 @@ fn slot_equal(conds: &[Cond], column: usize, data_type: &DataType) -> Option<(Sl
     conds.iter().enumerate().find_map(|(at, c)| {
         let slot = match c {
             Cond::Compare(Expr::Column(col), CompOp::Eq, Expr::Dynamic(slot))
-            | Cond::Compare(Expr::Dynamic(slot), CompOp::Eq, Expr::Column(col))
-                if *col == column =>
-            {
-                slot
-            }
+            | Cond::Compare(Expr::Dynamic(slot), CompOp::Eq, Expr::Column(col)) => (*col == column).then_some(slot)?,
             Cond::Compare(..)
             | Cond::Distinct(..)
             | Cond::Const(_)
@@ -163,9 +161,9 @@ fn slot_equal(conds: &[Cond], column: usize, data_type: &DataType) -> Option<(Sl
 }
 
 /// Whether `plan` is the plan every execution of its statement would make,
-/// whatever its values: one probe fixing every column of a unique index,
-/// under a filter, a projection or a limit, or none. The index is read from
-/// `st`, the state it was planned in.
+/// whatever its values. Such a plan is one probe fixing every column of a
+/// unique index, under a filter, a projection or a limit, or under none.
+/// The index is read from `st`, the state it was planned in.
 pub(crate) fn keepable(plan: &Plan, st: &State) -> bool {
     match plan {
         Plan::Project { input, .. } | Plan::Filter { input, .. } | Plan::Limit { input, .. } => keepable(input, st),
@@ -204,8 +202,8 @@ pub(crate) fn keepable(plan: &Plan, st: &State) -> bool {
     }
 }
 
-/// `probe`, each of `slots` placed with its value of `values`: as it is
-/// if it has none, else a copy (RULES.md D610).
+/// `probe`, each of `slots` placed with its value of `values`. It is the
+/// probe itself if it has none, else a copy (RULES.md D610).
 ///
 /// # Errors
 ///
@@ -234,11 +232,12 @@ fn filled_scan(mut plan: Plan, values: &[Value], placing: Placing) -> Result<Pla
 }
 
 /// The value of `s`'s slot, cast to its type as a logical plan's slots
-/// are, or as it is, as `placing` says; or of its expression of the slot.
+/// are, or as it is, as `placing` says, or the value of its expression of
+/// the slot.
 ///
 /// # Errors
 ///
-/// As `logical::filled`; SQLCODE -910 if the slot is not filled by a
+/// As `logical::filled`. SQLCODE -910 if the slot is not filled by a
 /// constant.
 pub(super) fn slot_value(s: &ProbeSlot, values: &[Value], placing: Placing) -> Result<Value> {
     if let (Placing::Cast, Some(value)) = (placing, read(s, values)) {
@@ -248,12 +247,12 @@ pub(super) fn slot_value(s: &ProbeSlot, values: &[Value], placing: Placing) -> R
     evaluated(expr, values, placing)
 }
 
-/// \[DESIGN\] RULES.md D911: the value of `s`'s slot cast to its type, or
-/// of its expression of the slot, read where `values` hold it, the
-/// expression evaluated over them as it stands and not copied with them
+/// \[DESIGN\] RULES.md D911. The value of `s`'s slot cast to its type, or
+/// of its expression of the slot, read where `values` hold it. The
+/// expression is evaluated over them as it stands, not copied with them
 /// filled in. None if that raises anything, an exception or a warning of
-/// the slot's own cast, or the expression is of another shape: its value
-/// is then found as before, by `evaluated`, which raises what it raises.
+/// the slot's own cast, or if the expression is of another shape. Its
+/// value is then found by `evaluated`, which raises what it raises.
 fn read(s: &ProbeSlot, values: &[Value]) -> Option<Value> {
     let Some(expr) = s.expr.as_deref() else {
         let value = values.get(s.slot.index)?;
@@ -294,7 +293,7 @@ fn read(s: &ProbeSlot, values: &[Value]) -> Option<Value> {
 ///
 /// # Errors
 ///
-/// As `logical::filled` and `exec::eval`; SQLCODE -910 if it is no
+/// As `logical::filled` and `exec::eval`. SQLCODE -910 if it is no
 /// constant once filled and evaluated.
 pub(super) fn evaluated(expr: Expr, values: &[Value], placing: Placing) -> Result<Value> {
     let filled = filled_expr_as(expr, values, placing)?;
@@ -322,7 +321,7 @@ pub(super) fn evaluated(expr: Expr, values: &[Value], placing: Placing) -> Resul
 ///
 /// # Errors
 ///
-/// As `logical::filled`; SQLCODE -910 if the probe has no such place.
+/// As `logical::filled`. SQLCODE -910 if the probe has no such place.
 fn place(probe: &mut Probe, s: &ProbeSlot, values: &[Value], placing: Placing) -> Result<()> {
     let value = slot_value(s, values, placing)?;
     if let (Probe::Predicate { value: Value::Row(fields), .. }, Place::PredicateField(n)) = (&mut *probe, s.place) {
@@ -368,7 +367,7 @@ fn place(probe: &mut Probe, s: &ProbeSlot, values: &[Value], placing: Placing) -
     }
 }
 
-// Unit tests: plans made with no table, and the conditions of keeping one
-// (RULES.md R-TEST-1, R-TEST-8).
+// Unit tests of plans made with no table, and of the conditions of keeping
+// one (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests;

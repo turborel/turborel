@@ -1,12 +1,13 @@
-//! \[DESIGN\] The logical plan: relational algebra over bound expressions.
+//! \[DESIGN\] The logical plan, relational algebra over bound expressions.
 //!
 //! It says *what* to compute and knows nothing about storage, so rewrite
 //! rules (optimizer.rs) can work on it without knowing which engine, index or
 //! layout will be used. The physical planner (physical.rs) decides *how*.
 //!
-//! Columns are positions. Each node's output row is described by `names()`:
-//! a Scan outputs its table's columns, a Product the left's then the right's,
-//! an Aggregate its grouping columns then one column per set function.
+//! Columns are positions, and `names()` describes each node's output row.
+//! A Scan outputs its table's columns. A Product outputs the left's, then
+//! the right's. An Aggregate outputs its grouping columns, then one column
+//! per set function.
 
 mod counterparts;
 mod dynamic;
@@ -56,7 +57,7 @@ pub use raises::{MAX_JUDGED_DEPTH, Types, can_raise_typed, cond_can_raise_typed,
 pub use render::{column_name, render_cond, render_expr, render_groups, render_keys};
 pub use sets::{IN_SET_LEAST, InSet, judged_by_sets};
 pub use sort_key::SortKey;
-pub use subquery::{Decorrelated, Subquery, bound_expr, cond_has_outer, map_plan_exprs, plan_has_outer};
+pub use subquery::{Decorrelated, Subquery, bound_expr, cond_has_outer, expr_has_outer, map_plan_exprs, plan_has_outer};
 pub use unnest::Unnest;
 pub use window::{Bound, Exclusion, Frame, Marker, Nested, Offset, Pick, Units, Valued, Window, WindowCall, WindowKind};
 
@@ -78,15 +79,15 @@ pub struct AggCall {
     /// Whether duplicate values are removed first [X3.135-1986 §5.8 GR1].
     pub distinct: bool,
     /// [ISO/IEC 9075-2:2023 §10.9 GR4] The condition of its `<filter
-    /// clause>`, if written: a row it is not true of is not fed to it.
+    /// clause>`, if written. A row it is not true of is not fed to it.
     pub filter: Option<Cond>,
-    /// [ISO/IEC 9075-2:2023 §10.9 GR10] Of an inverse distribution
-    /// function, what it picks of its values, which its grouping sorts.
+    /// [ISO/IEC 9075-2:2023 §10.9 GR10] What an inverse distribution
+    /// function picks of its values, which its grouping sorts.
     pub distribution: Option<Box<Distribution>>,
     /// The type of the result.
     pub result: DataType,
-    /// The call as written, e.g. "COUNT(DISTINCT E.DEPT)": its column name and
-    /// how repeats of one call are found.
+    /// The call as written, e.g. "COUNT(DISTINCT E.DEPT)". It names the
+    /// column, and repeats of one call are found by it.
     pub label: String,
 }
 
@@ -100,12 +101,13 @@ pub struct Distribution {
     /// eliminated, so its null ordering places none.
     pub order: SortOrder,
     /// NVE, its `<inverse distribution function argument>`, over a row of
-    /// the group: not aggregated \[SR14\], so alike of every row of it.
+    /// the group. It is not aggregated \[SR14\], so it is alike for every
+    /// row of the group.
     pub fraction: Expr,
 }
 
 impl AggCall {
-    /// Its expressions: its argument, those of its filter, and its
+    /// Its expressions, its argument, those of its filter, and its
     /// fraction.
     pub fn exprs(&self) -> Vec<&Expr> {
         let mut out: Vec<&Expr> = self.arg.iter().collect();
@@ -137,8 +139,8 @@ pub enum LogicalPlan {
         needed: Vec<usize>,
         /// \[DESIGN\] Whether each row it reads is followed by the row's id
         /// (`storage::located`), the last of `names` then naming it
-        /// (`storage::ROW_ID`): a MERGE's target, whose rows a join reads,
-        /// so it can change the ones it matched.
+        /// (`storage::ROW_ID`). A MERGE's target is read so, because a join
+        /// reads its rows and the MERGE changes the ones it matched.
         located: bool,
     },
     /// [X3.135-1986 §5.21, §5.23] keep rows for which the condition is true.
@@ -150,7 +152,7 @@ pub enum LogicalPlan {
     },
     /// [X3.135-1986 §5.20 GR2b] the extended Cartesian product.
     Product {
-        /// The first operand: its columns come first.
+        /// The first operand. Its columns come first.
         left: Box<LogicalPlan>,
         /// The second operand.
         right: Box<LogicalPlan>,
@@ -160,14 +162,14 @@ pub enum LogicalPlan {
         /// The grouping columns of `input`.
         groups: Vec<usize>,
         /// \[EXTENSION\] What each groups by, if one is not the default
-        /// collation: rows are of a group by their sort keys, and the group
+        /// collation. Rows are of a group by their sort keys, and the group
         /// shows its first row's values [ISO/IEC 9075:1992 §8.2 GR3d].
         collations: Vec<Option<CollationRef>>,
         /// The set functions computed per group.
         aggs: Vec<AggCall>,
         /// [ISO/IEC 9075-2:2023 §7.13 GR2a] The values of groups made before
-        /// any row, which are groups even of no rows: of each empty grouping
-        /// set (`binder/grouping_sets.rs`).
+        /// any row, one for each empty grouping set. Such a group exists even
+        /// of no rows (`binder/grouping_sets.rs`).
         seeds: Vec<Row>,
         /// The rows grouped.
         input: Box<LogicalPlan>,
@@ -184,30 +186,29 @@ pub enum LogicalPlan {
         /// The rows.
         input: Box<LogicalPlan>,
     },
-    /// [ISO/IEC 9075:1992 §7.5 GR1c, GR2-GR5] An outer join: the rows of
-    /// the product of `left` and `right` for which `cond` is true, and
-    /// those of the preserved operands that are in none of them, the other
-    /// operand's columns null.
+    /// [ISO/IEC 9075:1992 §7.5 GR1c, GR2-GR5] An outer join. It gives the
+    /// rows of the product of `left` and `right` for which `cond` is true,
+    /// and those of the preserved operands that are in none of them, the
+    /// other operand's columns null.
     OuterJoin {
         /// LEFT, RIGHT or FULL.
         kind: OuterJoin,
         /// The `<join condition>`, over the product's columns.
         cond: Cond,
-        /// The first operand: its columns come first.
+        /// The first operand. Its columns come first.
         left: Box<LogicalPlan>,
         /// The second operand.
         right: Box<LogicalPlan>,
     },
-    /// \[DESIGN\] A semi join, or of `anti` an antijoin (RULES.md D540):
-    /// the rows of `left` for which some row of `right` makes `cond`, over
-    /// the pair's columns, true, or of `anti` none does, each once, in the
-    /// order of `left`. Its columns are the left's alone. Only the
-    /// optimizer makes one, of EXISTS, NOT EXISTS and IN that are
-    /// conjuncts of a WHERE (`optimizer/unnesting/semi.rs`), and of joins
-    /// whose rows only a duplicate-blind grouping reads
-    /// (`optimizer/reduced.rs`).
+    /// \[DESIGN\] A semi join, or an antijoin if `anti` (RULES.md D540).
+    /// It gives each row of `left` once, in the order of `left`, if some
+    /// row of `right` makes `cond` true. An antijoin gives it if none does.
+    /// Its columns are the left's alone. Only the optimizer makes one. It
+    /// makes one of EXISTS, NOT EXISTS and IN that are conjuncts of a WHERE
+    /// (`optimizer/unnesting/semi.rs`), and of joins whose rows only a
+    /// duplicate-blind grouping reads (`optimizer/reduced.rs`).
     SemiJoin {
-        /// An antijoin: a left row is kept if no right row matches it.
+        /// An antijoin, so a left row is kept if no right row matches it.
         anti: bool,
         /// The condition, over the left's columns then the right's.
         cond: Cond,
@@ -223,8 +224,8 @@ pub enum LogicalPlan {
         op: SetOp,
         /// ALL, which keeps duplicates.
         all: bool,
-        /// How many leading columns rows are compared by, if not all: their
-        /// sort keys, the rows' own values following them (RULES.md D60).
+        /// How many leading columns rows are compared by, if not all. These
+        /// are sort keys, and the rows' own values follow them (RULES.md D60).
         compared: Option<usize>,
         /// The first operand, which names the columns.
         left: Box<LogicalPlan>,
@@ -239,8 +240,8 @@ pub enum LogicalPlan {
         /// Its columns' display names.
         names: Vec<String>,
     },
-    /// [ISO/IEC 9075:1992 §7.2] A `<table value constructor>`: a row for
-    /// each list of expressions, over no row.
+    /// [ISO/IEC 9075:1992 §7.2] A `<table value constructor>`. It gives a
+    /// row for each list of expressions, over no row.
     Values {
         /// The rows' expressions.
         rows: Vec<Vec<Expr>>,
@@ -254,8 +255,8 @@ pub enum LogicalPlan {
         /// The rows sorted.
         input: Box<LogicalPlan>,
     },
-    /// [ISO/IEC 9075-2:2023 §7.17 GR6, GR7] OFFSET and FETCH FIRST: the
-    /// rows of `input` `limit` keeps, in its order.
+    /// [ISO/IEC 9075-2:2023 §7.17 GR6, GR7] OFFSET and FETCH FIRST. It
+    /// gives the rows of `input` that `limit` keeps, in their order.
     Limit {
         /// Its counts.
         limit: Limit,
@@ -263,8 +264,8 @@ pub enum LogicalPlan {
         input: Box<LogicalPlan>,
     },
     /// [ISO/IEC 9075-2:2023 §7.17 GR2c ii] The rows of member `member` of
-    /// a recursive stratum of a `<with list>`: those of the fixpoint of its
-    /// members' queries.
+    /// a recursive stratum of a `<with list>`. They are those of the
+    /// fixpoint of its members' queries.
     Recursive {
         /// Which member's rows, by its place among them.
         member: usize,
@@ -274,8 +275,8 @@ pub enum LogicalPlan {
         names: Vec<String>,
     },
     /// [ISO/IEC 9075-2:2023 §7.17 GR2c ii 2] A reference, in a query of a
-    /// recursive stratum, to its member `member`: the rows the iteration
-    /// before gave it, of the `Recursive` it is read in.
+    /// recursive stratum, to its member `member`. It reads the rows the
+    /// iteration before gave that member, of the `Recursive` it is read in.
     WorkTable {
         /// Which member, by its place among them.
         member: usize,
@@ -283,8 +284,8 @@ pub enum LogicalPlan {
         names: Vec<String>,
     },
     /// [ISO/IEC 9075-2:2023 §4.46.2, §15.21 GR5a] A transition table a
-    /// triggered action reads: the rows of the state change it is invoked
-    /// for, given as it is (`exec/transition.rs`).
+    /// triggered action reads. It holds the rows of the state change the
+    /// action is invoked for, as given (`exec/transition.rs`).
     Transition {
         /// Its rows, as given.
         rows: TransitionRows,
@@ -292,16 +293,16 @@ pub enum LogicalPlan {
         names: Vec<String>,
     },
     /// [ISO/IEC 9075-2:2023 §7.6 SR8] A `<collection derived table>`
-    /// laterally over `input`: for each of its rows, that row and the
-    /// elements of its collections side by side, a row for each ordinal
-    /// up to the greatest cardinality, an element past a collection's
-    /// cardinality null.
+    /// laterally over `input`. Each row of `input` is given with the
+    /// elements of its collections side by side, one row for each ordinal
+    /// up to the greatest cardinality. An element past a collection's
+    /// cardinality is null.
     Unnest(Box<Unnest<LogicalPlan>>),
-    /// \[DESIGN\] A mark join (`logical/mark.rs`, RULES.md D640): each row
-    /// of `left`, with a column of whether a row of `right` matches it,
-    /// true, false or unknown. Only the optimizer makes one, of a subquery
-    /// of existence or a quantified comparison a semi join cannot take
-    /// (`optimizer/unnesting/marked.rs`).
+    /// \[DESIGN\] A mark join (`logical/mark.rs`, RULES.md D640). It gives
+    /// each row of `left` with a column of whether a row of `right` matches
+    /// it, true, false or unknown. Only the optimizer makes one, of a
+    /// subquery of existence or a quantified comparison that a semi join
+    /// cannot take (`optimizer/unnesting/marked.rs`).
     MarkJoin(Box<MarkJoin>),
     /// [ISO/IEC 9075-2:2023 §7.15] The window functions of one window
     /// partitioning and ordering over the rows of `input`.
@@ -309,32 +310,33 @@ pub enum LogicalPlan {
     /// [ISO/IEC 9075-2:2023 §7.7] A `<row pattern recognition clause>` over
     /// the rows of `input`.
     Recognize(Box<Recognize<LogicalPlan>>),
-    /// [ISO/IEC 9075-2:2023 §7.6, §9.25] A `<PTF derived table>`: the rows
-    /// the component procedures of a polymorphic table function pipe, of
-    /// its table arguments' rows.
+    /// [ISO/IEC 9075-2:2023 §7.6, §9.25] A `<PTF derived table>`. It gives
+    /// the rows that the component procedures of a polymorphic table
+    /// function make of its table arguments' rows.
     Polymorphic(Box<Polymorphic<LogicalPlan>>),
 }
 
 /// [ISO/IEC 9075:1992 §7.10] A set operator.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SetOp {
-    /// UNION: the rows of either.
+    /// UNION, the rows of either.
     Union,
-    /// EXCEPT: the rows of the first not in the second.
+    /// EXCEPT, the rows of the first not in the second.
     Except,
-    /// INTERSECT: the rows of both.
+    /// INTERSECT, the rows of both.
     Intersect,
 }
 
-/// [ISO/IEC 9075:1992 §7.5] Which operands of an outer join are preserved:
-/// their rows that match none are kept \[GR5\].
+/// [ISO/IEC 9075:1992 §7.5] Which operands of an outer join are preserved.
+/// A preserved operand's rows that match no row are kept \[GR5\].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OuterJoin {
-    /// LEFT: the first's.
+    /// LEFT preserves the first.
     Left,
-    /// RIGHT: the second's.
+    /// RIGHT preserves the second.
     Right,
-    /// FULL: both's. UNION JOIN is a FULL one on a condition never true.
+    /// FULL preserves both. UNION JOIN is a FULL one on a condition never
+    /// true.
     Full,
 }
 
@@ -351,8 +353,8 @@ impl OuterJoin {
 }
 
 impl LogicalPlan {
-    /// Its inputs, in order: two, one or none, or a recursive stratum's
-    /// members' queries, given without a list made.
+    /// Its inputs, in order. A node has two, one or none, and a recursive
+    /// stratum has its members' queries. No list is made.
     pub fn inputs(&self) -> impl Iterator<Item = &LogicalPlan> {
         let (first, second, rest): (Option<&LogicalPlan>, Option<&LogicalPlan>, &[LogicalPlan]) = match self {
             LogicalPlan::Scan { .. }
@@ -436,9 +438,9 @@ impl LogicalPlan {
         out
     }
 
-    /// \[DESIGN\] Of every base table this plan reads, the columns it reads,
-    /// a bit a column as `txn::escrow::bit` gives, every bit for a table
-    /// read whole as a GRAPH_TABLE's element (RULES.md D452).
+    /// \[DESIGN\] The columns this plan reads of each base table it reads,
+    /// one bit a column as `txn::escrow::bit` gives (RULES.md D452). A
+    /// table a GRAPH_TABLE reads whole as an element table has every bit.
     pub fn columns_read(&self) -> Vec<(QualifiedName, u64)> {
         let mut out = Vec::new();
         self.collect_columns(&mut out);
@@ -493,7 +495,7 @@ impl LogicalPlan {
 
     /// The number of columns of this node's output.
     pub fn width(&self) -> usize {
-        // Counted, not named: naming renders each projected expression, and
+        // Counted, not named. Naming renders each projected expression, and
         // the planner asks a width at every node it estimates.
         match self {
             LogicalPlan::Scan { names, .. }
@@ -520,16 +522,16 @@ impl LogicalPlan {
 
     /// Rebuild this node with each input replaced by `f(input)`.
     ///
-    /// \[DESIGN\] Each input is replaced where it is, the node never taken
-    /// apart, so the frame a walk of the plan recurs through holds a
-    /// reference, not every variant's fields: a statement nested to
+    /// \[DESIGN\] Each input is replaced where it is, and the node is never
+    /// taken apart. So the frame a walk of the plan recurs through holds a
+    /// reference, not every variant's fields, and a statement nested to
     /// `MAX_NESTING_DEPTH` is planned within half the default stack
     /// (RULES.md R-CF-6).
     #[must_use]
     pub fn map_inputs(mut self, mut f: impl FnMut(LogicalPlan) -> LogicalPlan) -> LogicalPlan {
         self.for_each_input_mut(&mut |input| {
-            // An empty VALUES holds the place for as long as `f` runs; it
-            // allocates nothing.
+            // An empty VALUES holds the place while `f` runs. It allocates
+            // nothing.
             let taken = std::mem::replace(input, LogicalPlan::Values { rows: Vec::new(), types: Vec::new() });
             *input = f(taken);
         });

@@ -9,7 +9,7 @@
 //! §2.
 //!
 //! 1. Directly, if under its projections, a DISTINCT, which existence does
-//!    not see, and its filters the subquery reads no outer reference: the
+//!    not see, and its filters the subquery reads no outer reference. The
 //!    conjuncts of those filters that read one are the join's condition,
 //!    each outer reference the value it is bound to, and the others stay
 //!    on the right.
@@ -18,9 +18,9 @@
 //!    binding's keys.
 //!
 //! The join stops at the first row that matches, so it is made only of a
-//! subquery and a condition that cannot raise (D15). The node's other
-//! conjuncts filter its input below the join, so they are evaluated on
-//! every row, as they were; but one that reads a correlated subquery and
+//! subquery and a condition that cannot raise (RULES.md D15). The node's
+//! other conjuncts filter its input below the join, so they are evaluated
+//! on every row, as written. But one that reads a correlated subquery and
 //! cannot raise filters the rows a semi join keeps, so its subquery is
 //! unnested over those rows alone (RULES.md D1064).
 //!
@@ -79,7 +79,7 @@ fn semi_joined(node: &Node<'_>, cond: &Cond, found: &Found, ctx: &RuleContext<'_
     }
     // A conjunct that reads a correlated subquery is judged of the rows a
     // semi join keeps, not of every row, if it cannot raise (RULES.md
-    // D1064): its subquery is then unnested over those rows alone.
+    // D1064). Its subquery is then unnested over those rows alone.
     let later = |c: &Cond| !anti && c.all_subqueries().iter().any(|s| !s.outer.is_empty()) && !pure::cond_raises_over(c, input, ctx);
     let (above, below): (Vec<Cond>, Vec<Cond>) = rest.into_iter().partition(later);
     let left = match and_all(below) {
@@ -227,7 +227,7 @@ pub(super) fn direct(sub: &Subquery, w: usize) -> Option<(Cond, LogicalPlan, Opt
     Some((cond, right, map))
 }
 
-/// What `peeled` makes of a plan: the conjuncts of its filters and the
+/// What `peeled` makes of a plan. It is the conjuncts of its filters and the
 /// plan under them, and its columns as expressions over that plan's, or
 /// none if they are its columns.
 type Peeled = (Vec<Cond>, LogicalPlan, Option<Vec<Expr>>);
@@ -297,9 +297,9 @@ fn lifted(e: Expr, outer: &[Expr], w: usize) -> Expr {
 }
 
 /// The semi join, or of `anti` the antijoin, of `left`, rows `w` columns
-/// wide, with the rows of each binding `bound` holds, on its keys: of
-/// keys that are columns, directly, else of `left` with its keys, then
-/// projected to its columns.
+/// wide, with the rows of each binding `bound` holds, on its keys. Keys
+/// that are columns are joined directly, others by `left` with its keys,
+/// then projected to its columns.
 fn keyed((anti, bound): (bool, Bound), left: LogicalPlan, w: usize) -> Option<LogicalPlan> {
     let k = bound.keys.len();
     let right = Box::new(LogicalPlan::Project { exprs: (0..k).map(Expr::Column).collect(), input: Box::new(bound.plan) });

@@ -1,7 +1,7 @@
 //! \[DESIGN\] (RULES.md D651, D652) What a hash join of two relations the
 //! enumeration does not plan costs, as the planner weighs probing an
-//! index instead (`physical/indexed.rs`): the right read and each row of
-//! both hashed, shared by the threads of their parts (`cost/parallel.rs`),
+//! index instead (`physical/indexed.rs`). It is the right read and each row
+//! of both hashed, shared by the threads of their parts (`cost/parallel.rs`),
 //! a part's start, and past the grant both operands spilled
 //! (`cost/spill.rs`), as `enumerate/weighed.rs` costs one of a chain.
 
@@ -31,13 +31,13 @@ impl PhysicalPlanner<'_> {
     }
 
     /// The rows the table `plan` reads under its filters holds, the rows
-    /// of a part reading it: none if it reads no table so.
+    /// of a part reading it. They are none if it reads no table so.
     fn held_rows(&self, plan: &LogicalPlan) -> f64 {
         table_of(plan).and_then(|t| self.table_rows(t)).unwrap_or(0.0_f64)
     }
 
     /// The share of each thread past the first a part reading `plan`
-    /// gains: a row store's if it reads no table so.
+    /// gains, a row store's if it reads no table so.
     fn gain(&self, plan: &LogicalPlan) -> f64 {
         table_of(plan).map_or(ROW_STORE_GAIN, |t| gain_of(self.db, t))
     }

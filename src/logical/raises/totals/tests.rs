@@ -1,4 +1,4 @@
-//! Unit tests: which sums the declared types keep within an exact
+//! Unit tests of which sums the declared types keep within an exact
 //! number's digits, at the boundary, and the type a grouping's column is
 //! within (RULES.md R-TEST-1, R-TEST-8).
 

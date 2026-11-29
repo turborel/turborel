@@ -1,10 +1,9 @@
 //! \[DESIGN\] An index join's probe bounding the key column after its
-//! equalities by values of the outer row (RULES.md D776). STOCK-LEVEL's
-//! join of DISTRICT and ORDER_LINE equates the warehouse and district
-//! and keeps the lines of `OL_O_ID < D_NEXT_O_ID AND OL_O_ID >=
-//! D_NEXT_O_ID - 20`, twenty orders' lines of the district's thousands. A
-//! probe of the equalities alone read every line of the district, each
-//! then judged by the bounds. Where the key's next column, after those
+//! equalities by values of the outer row (RULES.md D776). A join may
+//! equate an order's region and keep the lines of `L.ORDER_ID < R.NEXT_ID
+//! AND L.ORDER_ID >= R.NEXT_ID - 20`, a few orders' lines of the region's
+//! many. A probe of the equalities alone would read every line of the
+//! region, each then judged by the bounds. Where the key's next column, after those
 //! the equalities give, is compared by order with an outer column, or a
 //! sum or difference of one and a constant that raises nothing by the
 //! declared types (`logical/raises.rs`), the probe reads the keys between
@@ -42,7 +41,7 @@ fn next(ix: &IndexDesc, (columns, used): (&[ColumnDesc], usize), kind: &dyn Inde
     (answers && !ix.is_collated() && ordered_kind(&data_type)).then_some((column, data_type))
 }
 
-/// Whether a bound of a column of type `t` is taken: of an exact number
+/// Whether a bound of a column of type `t` is taken, as of an exact number
 /// or a datetime.
 fn ordered_kind(t: &DataType) -> bool {
     match t {
@@ -74,8 +73,8 @@ impl PhysicalPlanner<'_> {
     /// `width` columns wide, its outer columns of the types `type_at`
     /// gives, bounding the key's next column by the conjuncts of `rest`,
     /// over the join's columns, that compare it with an outer value, a
-    /// lower bound and an upper at most, its rows and cost made so; and the
-    /// conjuncts of `rest` left.
+    /// lower bound and an upper at most, its rows and cost made so. It gives
+    /// the conjuncts of `rest` left too.
     pub(in crate::physical) fn bounded(
         &self,
         mut probing: Probing,
@@ -113,8 +112,8 @@ impl PhysicalPlanner<'_> {
 
     /// The cost of a join of `left` and `right` on `cond` whose left rows
     /// each probe an index of the table `right` reads by the equalities of
-    /// `cond` and bounds of the key's next column, if it may be one; or of
-    /// the right's rows probing the left's table, the cheaper. A range join
+    /// `cond` and bounds of the key's next column, if it may be one, or of
+    /// the right's rows probing the left's table, whichever is cheaper. A range join
     /// is weighed against it (`physical/range/planned.rs`).
     pub(in crate::physical) fn bounded_join_cost(&self, cond: &Cond, (left, right): (&LogicalPlan, &LogicalPlan)) -> Option<f64> {
         let flipped = Flip { width: left.width(), right_width: right.width() }.cond(cond.clone());
@@ -125,8 +124,8 @@ impl PhysicalPlanner<'_> {
 
     /// The cost of `outer`'s rows each probing an index of the table
     /// `inner` reads by the equalities of `cond` and bounds, if it has an
-    /// index the equalities give a prefix of and a bound is taken; the
-    /// columns `inner`'s own filter fixes taken as equalities too, as the
+    /// index the equalities give a prefix of and a bound is taken. The
+    /// columns `inner`'s own filter fixes are taken as equalities too, as the
     /// join made of them would be (`indexed/fixed.rs`). It is net of the
     /// inner table's read the probes replace.
     fn bounded_probes(&self, cond: &Cond, (outer, inner): (&LogicalPlan, &LogicalPlan)) -> Option<f64> {
@@ -152,10 +151,11 @@ impl PhysicalPlanner<'_> {
     }
 
     /// The share of a probe's rows the bounds `taken` of `table`'s column
-    /// `column` keep: of a lower and an upper bound of one outer column, as
-    /// `D_NEXT_O_ID - 20` and `D_NEXT_O_ID` are, their constants'
+    /// `column` keep. Of a lower and an upper bound of one outer column, as
+    /// `R.NEXT_ID - 20` and `R.NEXT_ID` are, it is their constants'
     /// difference over the column's distinct values, as its values are
-    /// spread evenly; else the default share of a range for each bound.
+    /// spread evenly. Else it is the default share of a range for each
+    /// bound.
     fn kept_share(&self, table: &QualifiedName, column: usize, taken: &[(OuterBound, Cond)]) -> f64 {
         let default = self.weights().range_selectivity.powi(i32::try_from(taken.len()).unwrap_or(i32::MAX));
         let [(low, _), (high, _)] = taken else { return default };
@@ -187,10 +187,12 @@ fn outer_fits((bound, expr): (&OuterBound, &Expr), data_type: &DataType, type_at
 /// bound it makes and the outer value's expression.
 fn bound_of(cond: &Cond, width: usize, keyed: &dyn Fn(usize) -> bool) -> Option<(OuterBound, Expr)> {
     let Cond::Compare(first, op, second) = cond else { return None };
-    let (op, e) = match (first, second) {
-        (Expr::Column(key), value) => (keyed(*key).then_some(*op)?, value),
-        (value, Expr::Column(key)) => (keyed(*key).then(|| op.flip())?, value),
-        _ => return None,
+    let (op, e) = if let Expr::Column(key) = first {
+        (keyed(*key).then_some(*op)?, second)
+    } else if let Expr::Column(key) = second {
+        (keyed(*key).then(|| op.flip())?, first)
+    } else {
+        return None;
     };
     if op == CompOp::Eq || op == CompOp::Ne {
         return None;
@@ -200,7 +202,7 @@ fn bound_of(cond: &Cond, width: usize, keyed: &dyn Fn(usize) -> bool) -> Option<
 }
 
 /// Of `e`, an outer column of the `width` the left gives, or a sum or
-/// difference of one and a constant: the column and, of the latter, the
+/// difference of one and a constant, the column and, of the latter, the
 /// expression over its value alone, as column 0.
 fn outer_value(e: &Expr, width: usize) -> Option<(usize, Option<Box<Expr>>)> {
     let outer = |c: usize| (c < width).then_some(c);
@@ -208,23 +210,27 @@ fn outer_value(e: &Expr, width: usize) -> Option<(usize, Option<Box<Expr>>)> {
         return Some((outer(*c)?, None));
     }
     let Expr::Arith(x, ArithOp::Add | ArithOp::Sub, y) = e else { return None };
-    let column = match (&**x, &**y) {
-        (Expr::Column(c), Expr::Const(_)) | (Expr::Const(_), Expr::Column(c)) => outer(*c)?,
-        _ => return None,
-    };
+    let ((Expr::Column(c), Expr::Const(_)) | (Expr::Const(_), Expr::Column(c))) = (&**x, &**y) else { return None };
+    let column = outer(*c)?;
     Some((column, Some(Box::new(map_expr_columns(e.clone(), &|_| 0)))))
 }
 
-/// The constant the bound `b` adds to its outer column: none of a column
-/// alone, of a sum the constant, of a difference its negation; none of a
-/// constant less the column.
+/// The constant the bound `b` adds to its outer column. It is zero of a
+/// column alone, the constant of a sum and its negation of a difference.
+/// It is none of a constant less the column.
 fn offset(b: &OuterBound) -> Option<f64> {
     let Some(shift) = &b.shift else { return Some(0.0_f64) };
     let Expr::Arith(x, op, y) = &**shift else { return None };
-    let (constant, sign) = match (&**x, op, &**y) {
-        (Expr::Column(_), ArithOp::Add, Expr::Const(c)) | (Expr::Const(c), ArithOp::Add, Expr::Column(_)) => (c, 1.0_f64),
-        (Expr::Column(_), ArithOp::Sub, Expr::Const(c)) => (c, -1.0_f64),
-        _ => return None,
+    let (constant, sign) = match op {
+        ArithOp::Add => {
+            let ((Expr::Column(_), Expr::Const(c)) | (Expr::Const(c), Expr::Column(_))) = (&**x, &**y) else { return None };
+            (c, 1.0_f64)
+        }
+        ArithOp::Sub => {
+            let (Expr::Column(_), Expr::Const(c)) = (&**x, &**y) else { return None };
+            (c, -1.0_f64)
+        }
+        ArithOp::Mul | ArithOp::Div => return None,
     };
     let Value::Exact(d) = constant else { return None };
     Some(sign * d.to_f64())

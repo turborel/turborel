@@ -1,7 +1,7 @@
 //! \[EXTENSION\] One `Index` over any of the vector engines (DiskANN,
 //! HNSW, IVF), each adapted by its method to `Engine`.
 //!
-//! Its entries are counted (RULES.md D29): the engines count each
+//! Its entries are counted (RULES.md D29). The engines count each
 //! (vector, row) pair, so a row's versions of one vector are one entry
 //! counted twice, and of two vectors, two. A null is not indexed (the
 //! vector design document R10.6), so inserting or removing one changes
@@ -11,9 +11,9 @@
 //! An approximate search (`Index::approximate`, RULES.md D94) asks
 //! the engine with no lock of this layer held. A filter of the query's
 //! condition is called by the engine's search outside its own locks too,
-//! as `RowFilter` requires; its first error ends the search and is
+//! as `RowFilter` requires. Its first error ends the search and is
 //! returned. The candidates are given once a row, nearest first, their
-//! memory reserved of the budget; if it or the engine's search memory
+//! memory reserved of the budget. If it or the engine's search memory
 //! cannot be had, the search declines and the executor reads the table.
 
 use std::sync::Arc;
@@ -32,12 +32,13 @@ use crate::spill::{Area, WorkAreas};
 use crate::storage::RowId;
 use crate::vector::metric::{EUCLIDEAN_SQUARED, L2_SQUARED};
 
-/// The version of a vector index's locator (format versions stay 1).
+/// The version of a vector index's locator.
 const LOCATOR_VERSION: u8 = 1;
 /// What a search's candidates reserve their memory as.
 const CANDIDATES: &str = "an approximate search's candidates";
-/// Bytes a candidate costs, near enough: its distance, key and row.
-const CANDIDATE_BYTES: usize = 64;
+/// Bytes a candidate costs, near enough, for its distance, key and row.
+/// The sparse inverted index's candidates cost as much.
+pub(crate) const CANDIDATE_BYTES: usize = 64;
 
 /// \[EXTENSION\] What a vector index method's engine does, in the terms
 /// of `Index`, for `VectorIndex`.
@@ -70,14 +71,14 @@ pub(crate) trait Engine: Send + Sync + Sized + 'static {
     fn maintain(&self) -> Result<bool>;
     /// Writes what it keeps in memory to its pages, for a checkpoint.
     fn flush(&self) -> Result<()>;
-    /// Frees its pages: it is dropped, and nothing reads it again.
+    /// Frees its pages, because it is dropped and nothing reads it again.
     fn free(&self) -> Result<()>;
     /// Takes the options of `desc` that change in place.
     fn retune(&self, desc: &IndexDesc);
 }
 
-/// An engine and whether its index was dropped: the last reference let
-/// go, a dropped one frees its pages.
+/// An engine and whether its index was dropped. When the last reference
+/// is let go, a dropped one frees its pages.
 pub(crate) struct Held<E: Engine> {
     /// The engine.
     pub(crate) engine: E,
@@ -99,8 +100,8 @@ impl<E: Engine> Held<E> {
 impl<E: Engine> Drop for Held<E> {
     fn drop(&mut self) {
         if self.discarded() {
-            // The last reader has let it go. A failure leaks pages only;
-            // Drop cannot report it.
+            // The last reader has let it go. A failure leaks pages only,
+            // and Drop cannot report it.
             let _ = self.engine.free();
         }
     }
@@ -112,12 +113,12 @@ pub(crate) struct VectorIndex<E: Engine> {
     column: Column,
     /// The metric it orders by, upper case.
     metric: String,
-    /// The metric its engine measures by: `metric`, or of a column
+    /// The metric its engine measures by. It is `metric`, or of a column
     /// declared normalized, the one it orders as there (`options.rs`).
     measured: String,
     /// Whether its column is declared normalized.
     normalized: bool,
-    /// Its TARGET_ACCURACY, 0 for none (`Shared::accuracy`); changed in
+    /// Its TARGET_ACCURACY, 0 for none (`Shared::accuracy`), changed in
     /// place by ALTER INDEX.
     accuracy: AtomicU8,
     projection: Arc<dyn KeyProjection>,
@@ -147,8 +148,8 @@ impl<E: Engine> VectorIndex<E> {
     /// # Errors
     ///
     /// SQLCODE -301 for a vector of a norm other than 1 if the column is
-    /// declared normalized (R13.1); -900 for a key that is no vector of
-    /// the column's shape.
+    /// declared normalized (R13.1), and -900 for a key that is no vector
+    /// of the column's shape.
     fn floats(&self, key: &Key) -> Result<Option<Vec<f32>>> {
         let [value] = key.0.as_slice() else { return Err(refused(E::METHOD, "was given a key of more than one column")) };
         let normalized = || crate::vector::vector(value).map(|v| v.normalized);
@@ -163,8 +164,8 @@ impl<E: Engine> VectorIndex<E> {
     }
 
     /// The radius, of a call of metric `call` and query `q`, in the
-    /// terms of the metric the engine measures by: over a column declared
-    /// normalized, carried to EUCLIDEAN's (`options::unit_radius`);
+    /// terms of the metric the engine measures by. Over a column declared
+    /// normalized it is carried to EUCLIDEAN's (`options::unit_radius`).
     /// EUCLIDEAN's and EUCLIDEAN_SQUARED's differ by a square.
     fn radius(&self, call: &str, radius: f64, q: &[f32]) -> f64 {
         let squared = |m: &str| m.eq_ignore_ascii_case(EUCLIDEAN_SQUARED) || m.eq_ignore_ascii_case(L2_SQUARED);
@@ -213,7 +214,7 @@ impl<E: Engine> VectorIndex<E> {
         }
         match found {
             Ok(found) => Ok(Some(found)),
-            // Its memory refused: the scan, budgeted as it is, reads the
+            // Its memory refused, the scan, budgeted as it is, reads the
             // table instead (D38).
             Err(error) => {
                 if error.code == Code::Resources {
@@ -334,8 +335,8 @@ impl<E: Engine> Index for VectorIndex<E> {
     }
 }
 
-/// The locator of the index whose meta page is `meta`, of `column`: its
-/// version, the column's format and dimensions, the page.
+/// The locator of the index whose meta page is `meta`, of `column`. It
+/// holds its version, the column's format and dimensions, and the page.
 pub(crate) fn locator(meta: PageId, column: Column) -> Vec<u8> {
     let mut out = vec![LOCATOR_VERSION, column.element.code()];
     out.put_u32(column.dims);

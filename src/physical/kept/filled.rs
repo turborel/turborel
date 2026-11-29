@@ -26,9 +26,9 @@ pub(crate) fn filled_plan(plan: Plan, values: &[Value], budget: Option<&Arc<Memo
     Filling { values: Some(values), budget, placing: Placing::Cast, fills: Cell::new(false), raising: RefCell::default() }.plan(plan)
 }
 
-/// As `filled_plan`, each value placed as it is, not cast: of a
-/// correlated subquery's plan kept across its runs, its outer references
-/// the slots (RULES.md D675).
+/// As `filled_plan`, each value placed as it is, not cast. It fills a
+/// correlated subquery's plan kept across its runs, whose slots are its
+/// outer references (RULES.md D675).
 ///
 /// # Errors
 ///
@@ -48,7 +48,7 @@ pub(crate) fn prepared_plan(plan: Plan, budget: Option<&Arc<MemoryBudget>>) -> R
     let filling = Filling { values: None, budget, placing: Placing::Cast, fills: Cell::new(false), raising: RefCell::default() };
     let prepared = filling.plan(plan.clone())?;
     // A plan filled at each execution is kept as it was made, to be filled
-    // and prepared then, as before it was kept.
+    // and prepared at each execution.
     let fills = filling.fills.get();
     let raising = filling.raising.take();
     let subqueries = Arc::default();
@@ -56,7 +56,7 @@ pub(crate) fn prepared_plan(plan: Plan, budget: Option<&Arc<MemoryBudget>>) -> R
 }
 
 struct Filling<'a> {
-    /// The slots' values; none, for slots left in place.
+    /// The slots' values, or none for slots left in place.
     values: Option<&'a [Value]>,
     budget: Option<&'a Arc<MemoryBudget>>,
     placing: Placing,
@@ -243,10 +243,10 @@ impl Filling<'_> {
     }
 }
 
-/// A kept plan, its scalar calls prepared once (RULES.md D610): each
-/// execution reads its slots where they are; or, if a scalar call takes a
-/// slot, which a value would prepare, it is filled and prepared again at
-/// each execution, as the values come.
+/// A kept plan, its scalar calls prepared once (RULES.md D610). Each
+/// execution reads its slots where they are. If a scalar call takes a
+/// slot, which a value would prepare, the plan is instead filled and
+/// prepared again at each execution, as the values come.
 #[derive(Debug, Clone)]
 pub(crate) struct Kept {
     plan: Plan,
@@ -263,8 +263,8 @@ pub(crate) struct Kept {
 
 impl Kept {
     /// Whether an execution with the values `slots` places each of its
-    /// probes' values: none of them raises, as a plan made with the values
-    /// folds each that raises nothing into its probe (RULES.md D793). An
+    /// probes' values. It does if none of them raises, as a plan made with
+    /// the values folds each that raises nothing into its probe (RULES.md D793). An
     /// execution of one that raises is planned with its values, so the
     /// error is raised where that plan raises it, if anywhere.
     pub(crate) fn places(&self, slots: &[Value]) -> bool {
@@ -291,8 +291,8 @@ impl Kept {
     }
 
     /// Its plan, lent to an execution that reads it where it is kept
-    /// (RULES.md D903): none of a plan filled and prepared again at each
-    /// execution (`fills`), which is a copy of its own.
+    /// (RULES.md D903). It is none of a plan filled and prepared again at
+    /// each execution (`fills`), as each execution runs a copy of its own.
     pub(crate) fn lent(&self) -> Option<&Plan> {
         (!self.fills).then_some(&self.plan)
     }
@@ -322,28 +322,17 @@ impl Kept {
 }
 
 /// Whether a scalar call of `e`, at any depth, takes an argument that reads
-/// a slot.
+/// a slot. A call's children are its arguments, so that is a slot below a
+/// call. One walk marks each node below a call, so no argument is walked
+/// again for each call above it.
 fn calls_slot(e: &Expr) -> bool {
-    let mut work = vec![e];
-    while let Some(next) = work.pop() {
-        if let Expr::Call(_, args) = next
-            && args.iter().any(reads_slot)
-        {
+    let mut work = vec![(e, false)];
+    while let Some((next, below_call)) = work.pop() {
+        if below_call && matches!(next, Expr::Dynamic(_)) {
             return true;
         }
-        next.for_each_child(&mut |child| work.push(child));
-    }
-    false
-}
-
-/// Whether `e` reads a slot, at any depth.
-fn reads_slot(e: &Expr) -> bool {
-    let mut work = vec![e];
-    while let Some(next) = work.pop() {
-        if let Expr::Dynamic(_) = next {
-            return true;
-        }
-        next.for_each_child(&mut |child| work.push(child));
+        let below = below_call || matches!(next, Expr::Call(..));
+        next.for_each_child(&mut |child| work.push((child, below)));
     }
     false
 }

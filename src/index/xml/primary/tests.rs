@@ -1,4 +1,4 @@
-//! Tests of the primary XML index's answers: a value's own, of many
+//! Tests that the primary XML index's answers are a value's own, of many
 //! values and lookups made, from its entries alone.
 
 use std::collections::HashMap;
@@ -23,10 +23,10 @@ fn alone(lookup: XmlLookup) -> XmlQuery {
 }
 
 /// Verifies: [EXTENSION] RULES.md D106 [Pal et al. §2.2, §3.1.1, §3.1.2]
-/// [XQuery §3.2, §3.2.2, §3.5.2]: of 120 values made, each a row of a
+/// [XQuery §3.2, §3.2.2, §3.5.2]. Of 120 values made, each a row of a
 /// primary index, and of 300 lookups made, some filtered by a predicate of
 /// an ancestor, the index answers each row from its entries alone as the
-/// value's own check does: it holds where the check is true, is not given
+/// value's own check does. It holds where the check is true, is not given
 /// where false, and is checked where the check raises.
 #[test]
 fn the_primary_answers_as_each_value_does() {
@@ -60,10 +60,10 @@ fn the_primary_answers_as_each_value_does() {
     assert!(seen.iter().all(|&n| n > 100), "every answer is given often: {seen:?}");
 }
 
-/// Verifies: [EXTENSION] RULES.md D106 [Pal et al. §3.1.2]: the paper's
-/// `/BOOK[@ISBN = "1-55860-438-3"]/SECTION`, a parent join of a SECTION
-/// and its BOOK's ISBN, holds of the book of that ISBN alone; of a row
-/// asked, that row alone is answered.
+/// Verifies: [EXTENSION] RULES.md D106 [Pal et al. §3.1.2]. The paper's
+/// `/BOOK[@ISBN = "1-55860-438-3"]/SECTION`, a parent join of a SECTION and
+/// its BOOK's ISBN, holds of the book of that ISBN alone; of a row asked,
+/// that row alone is answered.
 #[test]
 fn a_parent_join_answers_the_papers_query() {
     let index = index(Method::Primary);
@@ -91,10 +91,10 @@ fn a_parent_join_answers_the_papers_query() {
     assert_eq!(rows, [1], "of the row asked, its rows found");
 }
 
-/// Verifies: [EXTENSION] RULES.md D106, D29: a value longer than the
+/// Verifies: [EXTENSION] RULES.md D106, D29. A value longer than the
 /// primary keys whole, whose comparison its entries cannot answer, is
-/// checked; so is a row whose versions held are of two values, until one
-/// is taken back.
+/// checked; so is a row whose versions held are of two values, until one is
+/// taken back.
 #[test]
 fn a_cut_value_and_versions_alike_are_checked() {
     let index = index(Method::Primary);
@@ -118,9 +118,9 @@ fn a_cut_value_and_versions_alike_are_checked() {
     assert!(lookup("one").matches_stored(&stored_one).unwrap());
 }
 
-/// Verifies: [EXTENSION] RULES.md D106: a secondary method answers no row
-/// from its entries alone; the primary's ancestor of a node is its
-/// ORDPATH less as many components [Pal et al. §2.2].
+/// Verifies: [EXTENSION] RULES.md D106. A secondary method answers no row
+/// from its entries alone; the primary's ancestor of a node is its ORDPATH
+/// less as many components [Pal et al. §2.2].
 #[test]
 fn only_the_primary_answers_and_ancestors_are_prefixes() {
     let lookup = XmlLookup { pattern: path(&[(Axis::Child, "a")], Target::Element), comparisons: Vec::new(), row: None };
@@ -132,11 +132,11 @@ fn only_the_primary_answers_and_ancestors_are_prefixes() {
 }
 
 /// Verifies: [EXTENSION] RULES.md D106 [Pal et al. §2.2, §3.1.1] [XQuery
-/// §3.2.1.1]: of the paper's document, the primary answers a relation of
-/// an element to a node by their ORDPATHs: its following and preceding
+/// §3.2.1.1]. Of the paper's document, the primary answers a relation of an
+/// element to a node by their ORDPATHs. It finds its following and preceding
 /// elements past and before its range of keys, not its ancestors; its
-/// siblings of its parent's range and as many components; its ancestors
-/// of the prefixes of its ORDPATH; an attribute has no sibling, and its
+/// siblings of its parent's range and as many components; its ancestors of
+/// the prefixes of its ORDPATH; an attribute has no sibling, and its
 /// element is its ancestor.
 #[test]
 fn relations_are_answered_by_ordpaths() {

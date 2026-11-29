@@ -66,8 +66,9 @@ pub(super) fn projection(srid: i32) -> Arc<dyn KeyProjection> {
     Arc::new(Projection { srid })
 }
 
-/// A window of a relationship true only of meeting operands, ST_Relate's
-/// of a pattern it reads, or a distance comparison's (`spatial::window`).
+/// Whether `predicate` is served by a window. It is of a relationship true
+/// only of meeting operands, ST_Relate's of a pattern it reads, or a
+/// distance comparison's (`spatial::window`).
 pub(super) fn supports(predicate: &Predicate) -> bool {
     let operation = predicate.function.0.spatial_operation();
     let windowed = operation.is_some_and(SpatialOperation::windowed);
@@ -121,9 +122,9 @@ fn windowed(value: &Value, srid: i32, empty: Search) -> Result<Search> {
     Ok(geometry.bounds().map_or(empty, Search::Window))
 }
 
-/// The envelopes `matching` reads for `probe` (`Index::read_region`):
-/// none of a search of every entry, or one that fails, which then reads as
-/// the whole table. A distance window's is the widened window it scans,
+/// The envelopes `matching` reads for `probe` (`Index::read_region`).
+/// There are none of a search of every entry, or of one that fails, which
+/// then reads as the whole table. A distance window's is the widened window it scans,
 /// or none where the tree reads every entry (D135).
 pub(super) fn region(tree: &RTree, probe: &Probe, srid: i32) -> Option<Vec<Bounds>> {
     match search(probe, srid).ok()? {
@@ -149,8 +150,8 @@ fn related(value: &Value, srid: i32) -> Result<Search> {
 }
 
 /// The entries `probe` finds, grouped by row id for their rows' reads
-/// (`clustered.rs`), in `budget`'s room, if a budget is given: none where
-/// the rows are not read (`Index::search_for`).
+/// (`clustered.rs`), in `budget`'s room, if a budget is given. None is
+/// given where the rows are not read (`Index::search_for`).
 pub(super) fn matching(tree: &RTree, probe: &Probe, srid: i32, budget: Option<&Arc<MemoryBudget>>) -> Entries {
     let window = match search(probe, srid) {
         Ok(Search::Empty) => return Box::new(std::iter::empty()),

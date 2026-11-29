@@ -20,8 +20,8 @@ pub enum KeyOrder {
 /// \[EXTENSION\] A function call used to find rows through an index, such
 /// as `f(column, ?)` (RULES.md D34). The function must opt in through
 /// `ScalarFunction::index_predicate`, or the separately proven spatial
-/// contract in D85. An index method declares support
-/// for this function and both positions, for every accepted value of the
+/// contract in D85. An index method declares support for this function
+/// and both positions, for every accepted value of the
 /// other argument, including null and later prepared parameter values.
 #[derive(Debug, Clone)]
 pub struct Predicate {
@@ -30,7 +30,7 @@ pub struct Predicate {
     /// The indexed column's position in the key, from zero.
     pub column: usize,
     /// The column's position among the function's two arguments, zero or
-    /// one; none of a call of an SQL/JSON operator or JSON_CONTAINS
+    /// one. It is none of a call of an SQL/JSON operator or JSON_CONTAINS
     /// (`ScalarFunction::json_probe`), whose first argument is the column
     /// and whose others, its PASSING arguments' values and then the value
     /// compared with or contained, the probe's value holds as a ROW.
@@ -55,8 +55,9 @@ pub enum Probe {
     /// a range. This describes a multidimensional window without requiring
     /// an equality prefix (`IndexMethod::supports_columns`).
     Columns(Vec<ColumnComparison>),
-    /// Every entry (used to read rows in key order): of a key with no null,
-    /// but in an index that holds them (`IndexDesc::nulls`).
+    /// Every entry, used to read rows in key order. Only entries of keys
+    /// with no null are given, but in an index that holds such keys
+    /// (`IndexDesc::nulls`).
     All,
     /// "column `<op>` value", of the key's first column.
     Compare {
@@ -75,15 +76,15 @@ pub enum Probe {
         then: Option<(CompOp, Value)>,
     },
     /// The keys whose first columns equal `equal`, one value for each, if
-    /// any, and whose next column lies between two bounds: above `low` by
-    /// its operator, `>` or `>=`, and below `high` by its, `<` or `<=`; as
-    /// BETWEEN gives [ISO/IEC 9075:1992 §8.3 SR6], or two comparisons
-    /// (`IndexMethod::supports_range`).
+    /// any, and whose next column lies between two bounds. It lies above
+    /// `low` by its operator, `>` or `>=`, and below `high` by its, `<` or
+    /// `<=`, as BETWEEN gives [ISO/IEC 9075:1992 §8.3 SR6], or two
+    /// comparisons (`IndexMethod::supports_range`).
     Range {
         /// The values of the key's first columns.
         equal: Vec<Value>,
-        /// The lower bound of the next column, and its operator; boxed, as
-        /// are `high`'s, so that a probe, and each plan holding one, is no
+        /// The lower bound of the next column, and its operator. It is
+        /// boxed, as `high` is, so that a probe, and each plan holding one, is no
         /// larger than another kind of probe makes it.
         low: Box<(CompOp, Value)>,
         /// The upper bound of the next column, and its operator.
@@ -99,16 +100,16 @@ pub enum Probe {
         /// The other argument, as the bound function receives it.
         value: Value,
     },
-    /// \[EXTENSION\] RULES.md D106: an XML index's query (`xml::XmlProbe`).
+    /// \[EXTENSION\] An XML index's query (`xml::XmlProbe`, RULES.md D106).
     Xml(Box<xml::XmlProbe>),
 }
 
 impl Probe {
     /// Whether a key, its values in order, answers the probe by the
-    /// [X3.135-1986 §5.11] comparison rules: never with a null where a
-    /// value is compared (GR2). For `Probe::Predicate`, this always returns
-    /// true: storage uses it under locks, where calling a plug-in is
-    /// forbidden. The executor checks the function on fetched rows
+    /// [X3.135-1986 §5.11] comparison rules, so never with a null where a
+    /// value is compared (GR2). For `Probe::Predicate` and `Probe::Xml` it
+    /// always returns true, because storage uses it under locks, where
+    /// calling a plug-in is forbidden. The executor checks the function on fetched rows
     /// (RULES.md D34).
     pub fn answers<'v>(&self, key: impl IntoIterator<Item = &'v Value>) -> bool {
         let mut key = key.into_iter();
@@ -129,8 +130,8 @@ impl Probe {
     }
 }
 
-/// Test independent comparisons without allocating a copy of the key.
-/// Missing key columns cannot satisfy a comparison.
+/// Whether the key holds every comparison, tested without a copy of the
+/// key. A missing key column satisfies no comparison.
 fn columns_answer<'a>(key: impl Iterator<Item = &'a Value>, each: &[ColumnComparison]) -> bool {
     let mut checked = 0_usize;
     for (at, value) in key.enumerate() {
