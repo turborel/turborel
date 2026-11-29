@@ -81,6 +81,14 @@ impl QName {
         QName { prefix: None, uri: None, local: local.into() }
     }
 
+    /// The octets of its prefix, namespace URI and local name, which a
+    /// tree's `MAX_TEXT` counts.
+    #[must_use]
+    pub fn octets(&self) -> usize {
+        let part = |p: &Option<Box<str>>| p.as_ref().map_or(0, |p| p.len());
+        self.local.len().saturating_add(part(&self.prefix)).saturating_add(part(&self.uri))
+    }
+
     /// Whether `self` and `other` are the same expanded QName [XQueryDM
     /// §3.3.3], their namespace URIs and local names alike.
     #[must_use]
@@ -191,7 +199,7 @@ impl Tree {
     /// bindings and text, for what a spill counts.
     #[must_use]
     pub fn held_bytes(&self) -> usize {
-        let names: usize = self.names.iter().map(|n| n.local.len().saturating_add(n.uri.as_ref().map_or(0, |u| u.len()))).sum();
+        let names: usize = self.names.iter().map(QName::octets).sum();
         let bindings: usize = self.bindings.iter().map(|b| b.uri.len().saturating_add(size_of::<Binding>())).sum();
         self.nodes.len().saturating_mul(size_of::<Node>()).saturating_add(names).saturating_add(bindings).saturating_add(self.text.len())
     }

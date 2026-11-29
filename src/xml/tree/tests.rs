@@ -104,6 +104,24 @@ fn a_builder_keeps_its_bounds() {
     assert_eq!(Builder::document().end_element().unwrap_err().sqlcode(), -900_i32);
 }
 
+/// Verifies: [ISO/IEC 9075-14:2006 draft §10.16 GR9] [DESIGN] RULES.md
+/// D106: `MAX_TEXT` counts each name's prefix, namespace URI and local
+/// name, an element's and an annotation's alike. That is a regression
+/// test, for an element's name was counted without its URI and an
+/// annotation's without its prefix.
+#[test]
+fn every_part_of_a_name_counts_toward_max_text() {
+    let long = "u".repeat(MAX_TEXT);
+    let mut named = Builder::document();
+    let start = ElementStart { name: QName { prefix: None, uri: Some(long.as_str().into()), local: "a".into() }, ..element("a", &[]) };
+    assert_eq!(named.start_element(start).unwrap_err().sqlcode(), -900_i32);
+    let mut annotated = Builder::parentless();
+    annotated.start_element(element("a", &[])).unwrap();
+    let name = QName { prefix: Some(long.as_str().into()), uri: None, local: "t".into() };
+    let annotation = Annotation { name, typing: Typing::Mixed };
+    assert_eq!(annotated.annotate(NodeId::ROOT, &annotation, (false, false, false)).unwrap_err().sqlcode(), -900_i32);
+}
+
 /// Verifies: [ISO/IEC 9075-14:2006 draft §10.16 GR9] [XQueryDM §5.5,
 /// §5.6] an attribute keeps whether it is an ID or an IDREF; a node a
 /// tree does not have has no kind, name, content or flags.
