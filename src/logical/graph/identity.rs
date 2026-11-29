@@ -99,11 +99,14 @@ impl ScalarFunction for ElementIdentity {
 
 /// \[EXTENSION\] VERTEX_ID and EDGE_ID, an identity as a JSON value.
 #[derive(Debug)]
-pub struct IdentityJson;
+pub struct IdentityJson {
+    /// Whether it is EDGE_ID, which EXPLAIN shows it as, not VERTEX_ID.
+    pub edge: bool,
+}
 
 impl ScalarFunction for IdentityJson {
     fn name(&self) -> &'static str {
-        "VERTEX_ID"
+        if self.edge { "EDGE_ID" } else { "VERTEX_ID" }
     }
 
     fn return_type(&self, _args: &[DataType]) -> Result<DataType> {
@@ -115,5 +118,25 @@ impl ScalarFunction for IdentityJson {
             Some(Value::Char(text)) => Ok(Value::Json(Json::parse(text, crate::json::Keys::Any)?)),
             Some(_) | None => Ok(Value::Null),
         }
+    }
+}
+
+// Unit tests of the names the identity functions show (RULES.md R-TEST-1).
+#[cfg(test)]
+mod tests {
+    use super::IdentityJson;
+    use crate::functions::{ScalarFunction, ScalarRef};
+    use crate::logical::{Expr, render_expr};
+    use std::sync::Arc;
+
+    /// Verifies: [EXTENSION] [GS §5 R5.1] EDGE_ID is shown as EDGE_ID, and
+    /// VERTEX_ID as VERTEX_ID, so EXPLAIN names the function written.
+    #[test]
+    fn edge_id_is_shown_as_edge_id() {
+        let shown =
+            |edge: bool| render_expr(&Expr::Call(ScalarRef(Arc::new(IdentityJson { edge })), vec![Expr::Column(0)]), &["E".to_owned()]);
+        assert_eq!(shown(true), "EDGE_ID(E)");
+        assert_eq!(shown(false), "VERTEX_ID(E)");
+        assert_eq!(IdentityJson { edge: true }.name(), "EDGE_ID");
     }
 }
