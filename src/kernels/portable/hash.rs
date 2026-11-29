@@ -31,8 +31,7 @@ pub fn combine_i64(hashes: &mut [u64], next: &[u64], seed: u64) {
 /// trailing spaces, and none past the end.
 #[inline]
 pub fn text_at<'t>((text, ends): (&'t [u8], &[usize]), n: usize) -> &'t [u8] {
-    let start = n.checked_sub(1).and_then(|p| ends.get(p)).copied().unwrap_or(0);
-    let bytes = ends.get(n).and_then(|&end| text.get(start..end)).unwrap_or_default();
+    let bytes = whole_at((text, ends), n);
     let kept = bytes.iter().rposition(|&b| b != b' ').map_or(0, |last| last.saturating_add(1));
     bytes.get(..kept).unwrap_or_default()
 }
