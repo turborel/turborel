@@ -8,7 +8,7 @@ use turborel::db::{Cursor, Database, Session};
 use turborel::error::Code;
 use turborel::params::ParameterType;
 use turborel::value::Spelled;
-use turborel::value::{DataType, Decimal, Value};
+use turborel::value::{DataType, Value};
 
 mod specialization;
 

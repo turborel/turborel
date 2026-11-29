@@ -9,6 +9,7 @@ use turborel::db::{Database, Session};
 use turborel::error::Code;
 
 use crate::common::query;
+use crate::common::refusing::refused_citing as refused;
 
 /// Schema A holds PT of X and Y, ordered by MAP of X + Y; table T of four
 /// points whose keys are 6, 6, 1 and 18.
@@ -27,18 +28,6 @@ fn mapped() -> (Database, Session) {
     }
     a.commit().unwrap();
     (db, a)
-}
-
-/// Asserts `sql` in `s`, read by a cursor if a query, is refused with
-/// SQLCODE class `code`, SQLSTATE `state` and a message citing `cited`;
-/// rolls back.
-fn refused(s: &Session, sql: &str, (code, state, cited): (Code, &str, &str)) {
-    let e = if sql.starts_with("SELECT") { s.open_cursor(sql).err() } else { s.run(sql).err() };
-    let e = e.unwrap_or_else(|| panic!("{sql} was not refused"));
-    let _ = s.rollback();
-    let msg = e.to_string();
-    assert_eq!((e.code, e.sqlstate().as_str()), (code, state), "{sql}: {msg}");
-    assert!(msg.contains(cited), "{sql}: {msg} does not cite {cited}");
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §8.2 GR, §9.11, §11.65] Values of a

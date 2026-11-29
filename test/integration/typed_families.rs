@@ -16,6 +16,7 @@ use turborel::params::Params;
 use turborel::value::{DataType, Spelled, Value};
 
 use crate::common::made::opened;
+use crate::common::refusing::refused_citing as refused;
 use crate::common::{Scratch, after_crash, committed_each, query};
 
 /// Schema A holds PERSON of NAME and AGE; EMP under it of PAY; PEOPLE of
@@ -38,18 +39,6 @@ fn family() -> (Database, Session) {
         ],
     );
     (db, a)
-}
-
-/// Asserts `sql` in `s`, read by a cursor if a query, is refused with
-/// SQLCODE class `code`, SQLSTATE `state` and a message citing `cited`;
-/// rolls back.
-fn refused(s: &Session, sql: &str, (code, state, cited): (Code, &str, &str)) {
-    let e = if sql.starts_with("SELECT") { s.open_cursor(sql).err() } else { s.run(sql).err() };
-    let e = e.unwrap_or_else(|| panic!("{sql} was not refused"));
-    let _ = s.rollback();
-    let msg = e.to_string();
-    assert_eq!((e.code, e.sqlstate().as_str()), (code, state), "{sql}: {msg}");
-    assert!(msg.contains(cited), "{sql}: {msg} does not cite {cited}");
 }
 
 /// A Syntax Rule's refusal citing `cited`.
