@@ -104,7 +104,7 @@ license is told, never enforced. Install tells it, and `turborel
 extension license NAME`, `\dx+`, the lock and the column LICENSE of
 INFORMATION_SCHEMA.EXTENSION_PACKAGES show it. A plug-in of the host's
 own reads an installed package's license with the function
-`turborel::plugin::package::package_license`.
+`turborel::plugin::package::license::package_license`.
 
 ### Signing and packing
 

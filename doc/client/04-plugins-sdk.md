@@ -64,7 +64,8 @@ Plug-ins](04-plugins-host.md)). `--kind` takes `encoding`,
 `hash-function`, `clock`, `log-storage`, `catalog-storage`, `spill`,
 `file-system`, `served-connections`, `listener`, `package-crypto`,
 `keyring`, `background-job`, `replica-transport`, `journal`,
-`state-transfer`, `consensus` and `archive`. A kind that keeps what the
+`state-transfer`, `consensus`, `archive` and
+`buffer-eviction`. A kind that keeps what the
 database relies on starts refusing each call, which stops the node,
 until its author writes it. Its README tells how the node names it in
 PLUGINS.HOST.
