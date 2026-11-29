@@ -10,9 +10,9 @@
 use turborel::catalog::ParameterMode;
 use turborel::db::{Database, Prepared, Session};
 use turborel::params::Params;
-use turborel::value::{DataType, Decimal, Spelled, Value};
+use turborel::value::{DataType, Spelled, Value};
 
-use crate::common::Scratch;
+use crate::common::{Scratch, number};
 
 /// Schema A holds T (K, N) of rows (1, 10) and (2, 20), L (K, N, TAG) a log, M
 /// (K) of rows 7 and 8; PUT (K, N DEFAULT 10 * 2, TAG DEFAULT 'none'),
@@ -62,11 +62,6 @@ fn integer() -> DataType {
     DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Integer }
 }
 
-/// The exact number `n`.
-fn int(n: i128) -> Value {
-    Value::Exact(Decimal::new(n, 0))
-}
-
 /// Verifies: [ISO/IEC 9075-2:2023 §9.18 SR9b, SR9d, SR9h i, GR3b ii,
 /// §10.4 CR6] RULES.md D979. An IN parameter takes its default value by
 /// DEFAULT, by its argument left out past those written, or by its name
@@ -104,11 +99,11 @@ fn an_inout_parameter_takes_its_default_9_18() {
     )
     .unwrap();
     a.commit().unwrap();
-    let mut p = Params::new().declare("V", integer(), int(1)).declare("W", integer(), Value::Null);
+    let mut p = Params::new().declare("V", integer(), number(1)).declare("W", integer(), Value::Null);
     a.execute("CALL BUMP(W, V)", &mut p).unwrap();
     assert_eq!((p.value("W").to_string(), p.value("V").to_string()), ("2".to_owned(), "2".to_owned()));
     for call in ["CALL BUMP(W, DEFAULT)", "CALL BUMP(W)", "CALL BUMP(Y => W)"] {
-        p = Params::new().declare("V", integer(), int(2)).declare("W", integer(), Value::Null);
+        p = Params::new().declare("V", integer(), number(2)).declare("W", integer(), Value::Null);
         a.execute(call, &mut p).unwrap_or_else(|e| panic!("{call}: {e}"));
         assert_eq!(p.value("W").to_string(), "6", "{call}");
     }
@@ -213,10 +208,10 @@ fn a_prepared_call_takes_its_defaults_20_10() {
     assert_eq!(modes(&put), [(in_, Some(1))]);
     assert_eq!(modes(&named), [(in_, Some(3)), (in_, Some(1))]);
     for k in 1..=3 {
-        a.execute_prepared(&put, &[int(k)]).unwrap();
+        a.execute_prepared(&put, &[number(k)]).unwrap();
     }
-    a.execute_prepared(&named, &[Value::Char("n".into()), int(4)]).unwrap();
-    a.execute_prepared(&named, &[Value::Char("m".into()), int(5)]).unwrap();
+    a.execute_prepared(&named, &[Value::Char("n".into()), number(4)]).unwrap();
+    a.execute_prepared(&named, &[Value::Char("m".into()), number(5)]).unwrap();
     assert_eq!(logged(&a), ["1,20,none", "2,20,none", "3,20,none", "4,20,n", "5,20,m"]);
 }
 

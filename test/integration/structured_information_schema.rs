@@ -6,9 +6,9 @@
 //! typed table, DIRECT_SUPERTABLES, REFERENCED_TYPES and the privileges on
 //! types and on a typed table's methods.
 
-use turborel::db::{Database, Session};
+use turborel::db::Database;
 
-use crate::common::rows;
+use crate::common::query;
 
 /// Schema A holds PERSON of NAME, NOT FINAL, of a method GREETING and its body;
 /// EMPLOYEE under it of PAY and MANAGER, a reference to a PERSON.
@@ -43,11 +43,6 @@ fn described() -> Database {
     }
     a.commit().unwrap();
     db
-}
-
-/// The rows of `sql` in `s`, which must succeed.
-fn query(s: &Session, sql: &str) -> Vec<String> {
-    rows(s, sql).unwrap_or_else(|c| panic!("{sql}: {c:?}"))
 }
 
 /// Verifies: [ISO/IEC 9075-11:2006 draft §5.72, §6.61 Description 2 to 10,

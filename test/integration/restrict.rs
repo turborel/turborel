@@ -5,22 +5,14 @@
 
 use turborel::db::{Database, Session};
 
-use crate::common::rows;
+use crate::common::{committed_each, rows};
 
 /// Schema A and its tables, as `sql` defines them.
 fn database(sql: &[&str]) -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
-    ok(&db.session("A"), sql);
+    committed_each(&db.session("A"), sql);
     db
-}
-
-/// Runs each of `sql` in `s`, which must succeed, and commits.
-fn ok(s: &Session, sql: &[&str]) {
-    for one in sql {
-        s.run(one).unwrap_or_else(|e| panic!("{one}: {e}"));
-    }
-    s.commit().unwrap();
 }
 
 /// The SQLSTATE of `sql` in `s`, rolled back if it fails.

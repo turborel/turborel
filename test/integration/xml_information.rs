@@ -5,7 +5,7 @@
 
 use turborel::db::{Database, Session};
 
-use crate::common::{rows, sorted};
+use crate::common::{query, sorted};
 
 /// The columns that describe an XML type, as each view names them [§21.1].
 const XML_COLUMNS: &str = "XML_PRIMARY_MODIFIER, XML_SECONDARY_MODIFIER, XML_SCHEMA_CATALOG, \
@@ -38,11 +38,6 @@ fn described() -> Database {
     }
     a.commit().unwrap();
     db
-}
-
-/// The rows of `sql` in `s`, which must succeed.
-fn query(s: &Session, sql: &str) -> Vec<String> {
-    rows(s, sql).unwrap_or_else(|c| panic!("{sql}: {c:?}"))
 }
 
 /// The names of the columns of the Information Schema's view `view` from

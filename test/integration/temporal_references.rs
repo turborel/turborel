@@ -6,7 +6,7 @@ use turborel::db::{Database, Session};
 use turborel::error::{Code, SqlError};
 use turborel::value::Value;
 
-use crate::common::{Scratch, rows};
+use crate::common::{Scratch, committed_each, rows};
 
 /// The text that cites a row not covered.
 const UNCOVERED: &str = "references no row of";
@@ -18,7 +18,7 @@ const UNCOVERED: &str = "references no row of";
 fn database() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
-    ok(&db.session("A"), &prices());
+    committed_each(&db.session("A"), &prices());
     db
 }
 
@@ -32,14 +32,6 @@ fn prices() -> [&'static str; 3] {
         "CREATE TABLE ORDERS (ITEM INTEGER, F DATE NOT NULL, T DATE NOT NULL, PERIOD FOR HELD (F, T), \
          CONSTRAINT PRICED FOREIGN KEY (ITEM, PERIOD HELD) REFERENCES PRICES (ITEM, PERIOD VALID))",
     ]
-}
-
-/// Runs each of `sql` in `s`, which must succeed, and commits.
-fn ok(s: &Session, sql: &[&str]) {
-    for one in sql {
-        s.run(one).unwrap_or_else(|e| panic!("{one}: {e}"));
-    }
-    s.commit().unwrap();
 }
 
 /// The error `sql` fails with in `s`, rolled back.
@@ -71,7 +63,7 @@ fn order(item: &str, f: &str, t: &str) -> String {
 fn a_rows_period_is_covered_by_the_rows_it_references_11_8() {
     let db = database();
     let s = db.session("A");
-    ok(
+    committed_each(
         &s,
         &[&order("1", "01-15", "02-15"), &order("1", "01-01", "03-01"), &order("2", "01-02", "01-03"), &order("NULL", "05-01", "06-01")],
     );
@@ -92,13 +84,13 @@ fn a_rows_period_is_covered_by_the_rows_it_references_11_8() {
 fn a_referenced_row_is_kept_while_a_row_needs_its_period_11_8() {
     let db = database();
     let s = db.session("A");
-    ok(&s, &[&order("1", "01-15", "02-15")]);
+    committed_each(&s, &[&order("1", "01-15", "02-15")]);
     refused_by(&s, "DELETE FROM PRICES WHERE ITEM = 1 AND PRICE = 11", Code::Constraint, "no longer there");
     refused_by(&s, "UPDATE PRICES SET E = DATE '2026-02-10' WHERE PRICE = 11", Code::Constraint, "no longer there");
     refused_by(&s, "UPDATE PRICES SET ITEM = 9 WHERE PRICE = 10", Code::Constraint, "no longer there");
     let needed = "DELETE FROM PRICES FOR PORTION OF VALID FROM DATE '2026-02-10' TO DATE '2026-02-12' WHERE ITEM = 1";
     refused_by(&s, needed, Code::Constraint, "no longer there");
-    ok(
+    committed_each(
         &s,
         &[
             "UPDATE PRICES SET E = DATE '2026-02-20' WHERE PRICE = 11",
@@ -118,7 +110,7 @@ fn a_referenced_row_is_kept_while_a_row_needs_its_period_11_8() {
 fn restrict_of_a_temporal_foreign_key_refuses_a_matching_row_15_18() {
     let db = database();
     let s = db.session("A");
-    ok(
+    committed_each(
         &s,
         &[
             "ALTER TABLE ORDERS DROP CONSTRAINT PRICED RESTRICT",
@@ -168,7 +160,7 @@ fn a_temporal_foreign_key_is_refused_against_its_rules_11_8() {
 fn match_types_take_nulls_of_a_temporal_foreign_key_4_25() {
     let db = database();
     let s = db.session("A");
-    ok(
+    committed_each(
         &s,
         &[
             "CREATE TABLE SHELF (ROW_NO INTEGER, BAY INTEGER, S DATE NOT NULL, E DATE NOT NULL, PERIOD FOR STOCKED (S, E), \
@@ -197,8 +189,8 @@ fn a_temporal_foreign_key_of_a_hash_index_gathers_the_periods_11_8() {
     db.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
     db.set_setting("TABLES.UNIQUE_INDEX_METHOD", &Value::Char("hash".into())).unwrap();
     let s = db.session("A");
-    ok(&s, &prices());
-    ok(&s, &[&order("1", "01-15", "02-15")]);
+    committed_each(&s, &prices());
+    committed_each(&s, &[&order("1", "01-15", "02-15")]);
     refused_by(&s, &order("1", "01-15", "03-15"), Code::Constraint, UNCOVERED);
     refused_by(&s, "DELETE FROM PRICES WHERE PRICE = 10", Code::Constraint, "no longer there");
 }
@@ -210,7 +202,7 @@ fn a_temporal_foreign_key_of_a_hash_index_gathers_the_periods_11_8() {
 fn a_deferred_temporal_foreign_key_is_judged_at_commit_11_8() {
     let db = database();
     let s = db.session("A");
-    ok(
+    committed_each(
         &s,
         &[
             "CREATE TABLE LATER (ITEM INTEGER, F DATE NOT NULL, T DATE NOT NULL, PERIOD FOR HELD (F, T), \
@@ -233,8 +225,14 @@ fn drop_period_drops_a_temporal_foreign_key_only_with_cascade_11_28() {
     let s = db.session("A");
     refused_by(&s, "ALTER TABLE ORDERS DROP PERIOD FOR HELD RESTRICT", Code::SyntaxRule, "§11.28 SR3d ii");
     refused_by(&s, "ALTER TABLE PRICES DROP PERIOD FOR VALID RESTRICT", Code::SyntaxRule, "§11.28 SR3d ii");
-    ok(&s, &["ALTER TABLE ORDERS DROP PERIOD FOR HELD CASCADE", "INSERT INTO ORDERS VALUES (7, DATE '2026-01-01', DATE '2026-01-02')"]);
-    ok(&s, &["ALTER TABLE PRICES DROP PERIOD FOR VALID CASCADE", "INSERT INTO PRICES VALUES (1, 0, DATE '2026-01-01', DATE '2026-01-02')"]);
+    committed_each(
+        &s,
+        &["ALTER TABLE ORDERS DROP PERIOD FOR HELD CASCADE", "INSERT INTO ORDERS VALUES (7, DATE '2026-01-01', DATE '2026-01-02')"],
+    );
+    committed_each(
+        &s,
+        &["ALTER TABLE PRICES DROP PERIOD FOR VALID CASCADE", "INSERT INTO PRICES VALUES (1, 0, DATE '2026-01-01', DATE '2026-01-02')"],
+    );
     let left = "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS WHERE CONSTRAINT_TYPE IN ('FOREIGN KEY', 'PRIMARY KEY')";
     assert_eq!(rows(&s, left).unwrap(), ["0"]);
 }
@@ -250,8 +248,8 @@ fn a_temporal_foreign_key_is_kept_across_reopening_11_8() {
         let db = Database::open(&dir).unwrap();
         db.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
         let s = db.session("A");
-        ok(&s, &prices());
-        ok(
+        committed_each(&s, &prices());
+        committed_each(
             &s,
             &[
                 "ALTER TABLE ORDERS DROP CONSTRAINT PRICED RESTRICT",

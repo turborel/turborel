@@ -3,10 +3,10 @@
 //! values from being compared. Storage and descriptors are in
 //! `xml_storage.rs`.
 
-use turborel::db::{Database, Session};
-use turborel::error::{Code, SqlError, SqlState};
+use turborel::db::Database;
+use turborel::error::{Code, SqlState};
 
-use crate::common::{code, fetched, rows, sorted};
+use crate::common::{code, failed, rows, sorted};
 
 /// Schema A holds table T of an INTEGER K and an XML X, and table D of a
 /// DOCUMENT, an UNTYPED CONTENT and a SEQUENCE column.
@@ -18,11 +18,6 @@ fn documents() -> Database {
     )
     .unwrap();
     db
-}
-
-/// The error `sql`, a query, fails with.
-fn failure(a: &Session, sql: &str) -> SqlError {
-    fetched(a, sql).expect_err(sql)
 }
 
 /// `text` parsed as `syntax`, as an XMLPARSE literal.
@@ -105,8 +100,8 @@ fn xmlparse_6_16() {
     assert_eq!(rows(&a, &serialized("XMLPARSE(CONTENT CAST('<c/>' AS CLOB) PRESERVE WHITESPACE)")).unwrap(), ["<c/>"]);
     assert_eq!(rows(&a, &serialized("XMLPARSE(DOCUMENT X'3C642F3E' PRESERVE WHITESPACE)")).unwrap(), ["<d/>"]);
     assert_eq!(rows(&a, &serialized("XMLPARSE(DOCUMENT CAST(NULL AS VARCHAR(5)) PRESERVE WHITESPACE)")).unwrap(), ["NULL"]);
-    assert_eq!(failure(&a, &serialized("XMLPARSE(DOCUMENT 'a<b/>' PRESERVE WHITESPACE)")).sqlstate(), SqlState::INVALID_XML_DOCUMENT);
-    assert_eq!(failure(&a, &serialized("XMLPARSE(CONTENT '<a>' PRESERVE WHITESPACE)")).sqlstate(), SqlState::INVALID_XML_CONTENT);
+    assert_eq!(failed(&a, &serialized("XMLPARSE(DOCUMENT 'a<b/>' PRESERVE WHITESPACE)")).sqlstate(), SqlState::INVALID_XML_DOCUMENT);
+    assert_eq!(failed(&a, &serialized("XMLPARSE(CONTENT '<a>' PRESERVE WHITESPACE)")).sqlstate(), SqlState::INVALID_XML_CONTENT);
     assert_eq!(code(&a, &serialized("XMLPARSE(CONTENT 1 PRESERVE WHITESPACE)")), Code::SyntaxRule);
     assert_eq!(code(&a, &serialized("XMLPARSE('<a/>' PRESERVE WHITESPACE)")), Code::Syntax);
     assert_eq!(code(&a, &serialized("XMLPARSE(CONTENT '<a/>' KEEP WHITESPACE)")), Code::Syntax);
@@ -132,9 +127,9 @@ fn xmlserialize_6_8() {
     assert_eq!(one("X AS VARBINARY(20)"), ["3C612F3E"]);
     assert_eq!(one("X AS VARBINARY(20) ENCODING utf16"), ["FEFF003C0061002F003E"]);
     assert_eq!(one("X AS BLOB ENCODING UTF8"), ["3C612F3E"]);
-    let not_document = failure(&a, "SELECT XMLSERIALIZE(DOCUMENT X AS VARCHAR(50)) FROM T WHERE K = 2");
+    let not_document = failed(&a, "SELECT XMLSERIALIZE(DOCUMENT X AS VARCHAR(50)) FROM T WHERE K = 2");
     assert_eq!(not_document.sqlstate(), SqlState::NOT_AN_XML_DOCUMENT, "{not_document}");
-    assert_eq!(failure(&a, "SELECT XMLSERIALIZE(X AS VARCHAR(2)) FROM T WHERE K = 1").sqlstate(), SqlState::STRING_DATA_RIGHT_TRUNCATION);
+    assert_eq!(failed(&a, "SELECT XMLSERIALIZE(X AS VARCHAR(2)) FROM T WHERE K = 1").sqlstate(), SqlState::STRING_DATA_RIGHT_TRUNCATION);
     for refused in [
         "SELECT XMLSERIALIZE(X AS VARCHAR(50) VERSION '1.2') FROM T",
         "SELECT XMLSERIALIZE(X AS INTEGER) FROM T",
@@ -178,7 +173,7 @@ fn values_are_not_compared() {
         "SELECT * FROM T JOIN T AS U USING (X)",
     ];
     for statement in refused {
-        let error = failure(&a, statement);
+        let error = failed(&a, statement);
         assert_eq!(error.code, Code::SyntaxRule, "{statement}: {error}");
         assert!(error.to_string().contains("ISO/IEC 9075-14:2006 draft §10."), "{statement}: {error}");
     }
@@ -206,7 +201,7 @@ fn cast_6_5() {
     assert_eq!(cast("X AS XML BY REF").unwrap(), ["<a/>"]);
     assert_eq!(cast("NULL AS XML").unwrap(), ["NULL"]);
     assert_eq!(cast("X AS XML(CONTENT(UNTYPED))").err(), Some(Code::SyntaxRule), "BY REF to UNTYPED of SEQUENCE");
-    let not_document = failure(&a, "SELECT XMLSERIALIZE(CAST(X AS XML(DOCUMENT)) AS VARCHAR(9)) FROM T WHERE K = 2");
+    let not_document = failed(&a, "SELECT XMLSERIALIZE(CAST(X AS XML(DOCUMENT)) AS VARCHAR(9)) FROM T WHERE K = 2");
     assert_eq!(not_document.sqlstate(), SqlState::NOT_AN_XML_DOCUMENT, "{not_document}");
     for refused in [
         "SELECT CAST(X AS VARCHAR(10)) FROM T",
@@ -263,7 +258,7 @@ fn the_serialization_feature_5_2_6() {
     let no_inherit = "declare copy-namespaces preserve, no-inherit; let $b := <b/> return <x:a xmlns:x=\"u\">{$b}</x:a>";
     assert_eq!(query(no_inherit, " VERSION '1.1'").unwrap(), ["<x:a xmlns:x=\"u\"><b/></x:a>"], "no prefix is undeclared");
     for (text, rule) in [("attribute a {1}", "err:SENR0001"), ("<a>{codepoints-to-string(1)}</a>", "err:SERE0006")] {
-        let error = failure(&a, &sql(text, ""));
+        let error = failed(&a, &sql(text, ""));
         assert_eq!(error.sqlstate(), SqlState::XQUERY_SERIALIZATION_ERROR, "{error}");
         assert!(error.to_string().contains(rule), "{error}");
     }

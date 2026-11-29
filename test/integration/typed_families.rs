@@ -15,7 +15,7 @@ use turborel::error::Code;
 use turborel::params::Params;
 use turborel::value::{DataType, Spelled, Value};
 
-use crate::common::{Scratch, after_crash, rows};
+use crate::common::{Scratch, after_crash, committed_each, query};
 
 /// Schema A holds PERSON of NAME and AGE; EMP under it of PAY; PEOPLE of
 /// PERSON, UNIQUE (NAME) and CHECK (AGE > 0); STAFF of EMP under PEOPLE;
@@ -25,7 +25,7 @@ fn family() -> (Database, Session) {
     db.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
     db.schema("CREATE SCHEMA AUTHORIZATION B").unwrap();
     let a = db.session("A");
-    ok(
+    committed_each(
         &a,
         &[
             "CREATE TYPE PERSON AS (NAME CHARACTER VARYING(20), AGE INTEGER) NOT FINAL REF IS SYSTEM GENERATED",
@@ -37,19 +37,6 @@ fn family() -> (Database, Session) {
         ],
     );
     (db, a)
-}
-
-/// Runs each of `sql` in `s`, which must succeed, and commits.
-fn ok(s: &Session, sql: &[&str]) {
-    for one in sql {
-        s.run(one).unwrap_or_else(|e| panic!("{one}: {e}"));
-    }
-    s.commit().unwrap();
-}
-
-/// The rows of `sql` in `s`, which must succeed.
-fn query(s: &Session, sql: &str) -> Vec<String> {
-    rows(s, sql).unwrap_or_else(|c| panic!("{sql}: {c:?}"))
 }
 
 /// Asserts `sql` in `s`, read by a cursor if a query, is refused with
@@ -84,9 +71,12 @@ fn a_table_is_read_with_its_subtables_7_6() {
     assert_eq!(query(&a, "SELECT NAME FROM PEOPLE ORDER BY NAME"), ["ANN", "BOB", "CAT", "DAN"]);
     assert_eq!(query(&a, "SELECT NAME FROM ONLY (PEOPLE) ORDER BY NAME"), ["ANN", "BOB"]);
     assert_eq!(query(&a, "SELECT NAME, PAY FROM STAFF ORDER BY NAME"), ["CAT,100", "DAN,200"]);
-    ok(&a, &["UPDATE PEOPLE SET AGE = AGE + 1", "UPDATE ONLY (PEOPLE) SET AGE = AGE + 1", "DELETE FROM ONLY (PEOPLE) WHERE NAME = 'BOB'"]);
+    committed_each(
+        &a,
+        &["UPDATE PEOPLE SET AGE = AGE + 1", "UPDATE ONLY (PEOPLE) SET AGE = AGE + 1", "DELETE FROM ONLY (PEOPLE) WHERE NAME = 'BOB'"],
+    );
     assert_eq!(query(&a, "SELECT NAME, AGE FROM PEOPLE ORDER BY NAME"), ["ANN,32", "CAT,51", "DAN,61"]);
-    ok(&a, &["DELETE FROM PEOPLE WHERE NAME = 'CAT'"]);
+    committed_each(&a, &["DELETE FROM PEOPLE WHERE NAME = 'CAT'"]);
     assert_eq!(query(&a, "SELECT NAME FROM STAFF"), ["DAN"]);
 }
 
@@ -97,13 +87,13 @@ fn a_table_is_read_with_its_subtables_7_6() {
 #[test]
 fn supertable_constraints_hold_of_subtable_rows_4_17_9() {
     let (_db, a) = family();
-    ok(&a, &["CREATE TABLE KIDS (NAME CHARACTER VARYING(20) REFERENCES PEOPLE (NAME) ON DELETE CASCADE)"]);
+    committed_each(&a, &["CREATE TABLE KIDS (NAME CHARACTER VARYING(20) REFERENCES PEOPLE (NAME) ON DELETE CASCADE)"]);
     let violated = |cited| (Code::Constraint, "23000", cited);
     refused(&a, "INSERT INTO STAFF (NAME, AGE, PAY) VALUES ('ANN', 1, 1)", violated("(NAME)"));
     refused(&a, "INSERT INTO PEOPLE (NAME, AGE) VALUES ('CAT', 1)", violated("(NAME)"));
     refused(&a, "INSERT INTO STAFF (NAME, AGE, PAY) VALUES ('EVE', -1, 1)", violated("§11.6 GR3"));
     refused(&a, "INSERT INTO KIDS VALUES ('ZED')", violated("§11.8 GR2"));
-    ok(&a, &["INSERT INTO KIDS VALUES ('ANN'), ('CAT')", "DELETE FROM STAFF WHERE NAME = 'CAT'"]);
+    committed_each(&a, &["INSERT INTO KIDS VALUES ('ANN'), ('CAT')", "DELETE FROM STAFF WHERE NAME = 'CAT'"]);
     assert_eq!(query(&a, "SELECT NAME FROM KIDS"), ["ANN"]);
 }
 
@@ -145,7 +135,7 @@ fn a_cursor_over_a_family_changes_each_row_where_it_is_14_13() {
 #[test]
 fn merge_reaches_subtable_rows_14_12() {
     let (_db, a) = family();
-    ok(
+    committed_each(
         &a,
         &[
             "CREATE TABLE SRC (NAME CHARACTER VARYING(20), AGE INTEGER)",
@@ -170,9 +160,9 @@ fn merge_reaches_subtable_rows_14_12() {
 #[test]
 fn truncate_of_the_family_or_only_the_table_14_10() {
     let (_db, a) = family();
-    ok(&a, &["TRUNCATE TABLE ONLY (PEOPLE)"]);
+    committed_each(&a, &["TRUNCATE TABLE ONLY (PEOPLE)"]);
     assert_eq!(query(&a, "SELECT NAME FROM PEOPLE ORDER BY NAME"), ["CAT", "DAN"]);
-    ok(&a, &["INSERT INTO PEOPLE (NAME, AGE) VALUES ('EVE', 3)", "TRUNCATE TABLE PEOPLE"]);
+    committed_each(&a, &["INSERT INTO PEOPLE (NAME, AGE) VALUES ('EVE', 3)", "TRUNCATE TABLE PEOPLE"]);
     assert_eq!(query(&a, "SELECT NAME FROM PEOPLE"), Vec::<String>::new());
     assert_eq!(query(&a, "SELECT NAME FROM STAFF"), Vec::<String>::new());
 }
@@ -185,7 +175,7 @@ fn truncate_of_the_family_or_only_the_table_14_10() {
 #[test]
 fn select_with_hierarchy_option_12_2() {
     let (db, a) = family();
-    ok(&a, &["CREATE TABLE PLAIN (X INTEGER)", "GRANT SELECT ON PEOPLE TO B WITH HIERARCHY OPTION"]);
+    committed_each(&a, &["CREATE TABLE PLAIN (X INTEGER)", "GRANT SELECT ON PEOPLE TO B WITH HIERARCHY OPTION"]);
     let b = db.session("B");
     assert_eq!(query(&b, "SELECT NAME FROM A.STAFF ORDER BY NAME"), ["CAT", "DAN"]);
     assert_eq!(query(&b, "SELECT NAME FROM ONLY (A.PEOPLE) ORDER BY NAME"), ["ANN", "BOB"]);
@@ -193,14 +183,14 @@ fn select_with_hierarchy_option_12_2() {
                    WHERE GRANTEE = 'B' AND PRIVILEGE_TYPE = 'SELECT'";
     assert_eq!(query(&b, granted), ["PEOPLE,SELECT,YES"]);
     refused(&a, "GRANT SELECT ON PLAIN TO B WITH HIERARCHY OPTION", syntax("§12.2 SR3b"));
-    ok(&a, &["REVOKE HIERARCHY OPTION FOR SELECT ON PEOPLE FROM B CASCADE", "GRANT DELETE, UPDATE ON PEOPLE TO B"]);
+    committed_each(&a, &["REVOKE HIERARCHY OPTION FOR SELECT ON PEOPLE FROM B CASCADE", "GRANT DELETE, UPDATE ON PEOPLE TO B"]);
     assert_eq!(query(&b, granted), ["PEOPLE,SELECT,NO"]);
     assert_eq!(query(&b, "SELECT COUNT(*) FROM A.PEOPLE"), ["4"]);
     refused(&b, "SELECT NAME FROM A.STAFF", privilege("§6.6 SR3"));
     refused(&b, "SELECT NAME FROM ONLY (A.PEOPLE)", privilege("§7.6 AR1b ii 2"));
     refused(&b, "DELETE FROM ONLY (A.PEOPLE)", privilege("§14.9 AR1b ii"));
     refused(&b, "UPDATE ONLY (A.PEOPLE) SET AGE = 1", privilege("§14.14 AR1b ii"));
-    ok(&a, &["REVOKE SELECT ON PEOPLE FROM B CASCADE"]);
+    committed_each(&a, &["REVOKE SELECT ON PEOPLE FROM B CASCADE"]);
     refused(&b, "SELECT NAME FROM A.PEOPLE", privilege("§6.6 SR3"));
 }
 
@@ -225,7 +215,7 @@ fn a_referenceable_table_keeps_its_columns_11_11() {
 #[test]
 fn scopes_are_added_and_dropped_11_17() {
     let (_db, a) = family();
-    ok(
+    committed_each(
         &a,
         &[
             "CREATE TABLE PETS (OWNER REF(PERSON), N INTEGER)",
@@ -236,10 +226,10 @@ fn scopes_are_added_and_dropped_11_17() {
     refused(&a, "ALTER TABLE PETS ALTER COLUMN N ADD SCOPE PEOPLE", syntax("§11.17 SR1"));
     refused(&a, "ALTER TABLE PETS ALTER COLUMN OWNER ADD SCOPE PETS", syntax("§11.17 SR5"));
     refused(&a, "ALTER TABLE PETS ALTER COLUMN OWNER DROP SCOPE RESTRICT", syntax("§11.18 SR1"));
-    ok(&a, &["ALTER TABLE PETS ALTER COLUMN OWNER ADD SCOPE PEOPLE"]);
+    committed_each(&a, &["ALTER TABLE PETS ALTER COLUMN OWNER ADD SCOPE PEOPLE"]);
     refused(&a, "ALTER TABLE PETS ALTER COLUMN OWNER ADD SCOPE PEOPLE", syntax("§11.17 SR3"));
     assert_eq!(query(&a, "SELECT OWNER->NAME FROM PETS"), ["ANN"]);
-    ok(
+    committed_each(
         &a,
         &[
             "CREATE TYPE HOLDER AS (R REF(PERSON)) NOT FINAL REF IS SYSTEM GENERATED",
@@ -250,10 +240,10 @@ fn scopes_are_added_and_dropped_11_17() {
         ],
     );
     refused(&a, "ALTER TABLE SUBHS ALTER COLUMN R ADD SCOPE PEOPLE", syntax("§11.17 SR2"));
-    ok(&a, &["ALTER TABLE HS ALTER COLUMN R ADD SCOPE PEOPLE"]);
+    committed_each(&a, &["ALTER TABLE HS ALTER COLUMN R ADD SCOPE PEOPLE"]);
     assert_eq!(query(&a, "SELECT R->NAME FROM SUBHS"), ["BOB"]);
     refused(&a, "ALTER TABLE SUBHS ALTER COLUMN R DROP SCOPE CASCADE", syntax("§11.18 SR2"));
-    ok(
+    committed_each(
         &a,
         &[
             "CREATE VIEW V AS SELECT OWNER->NAME AS NAME FROM PETS",
@@ -262,9 +252,9 @@ fn scopes_are_added_and_dropped_11_17() {
         ],
     );
     refused(&a, "ALTER TABLE PETS ALTER COLUMN OWNER DROP SCOPE RESTRICT", syntax("§11.18 SR5a"));
-    ok(&a, &["DROP FUNCTION F RESTRICT"]);
+    committed_each(&a, &["DROP FUNCTION F RESTRICT"]);
     refused(&a, "ALTER TABLE PETS ALTER COLUMN OWNER DROP SCOPE RESTRICT", syntax("§11.18 SR5b"));
-    ok(&a, &["ALTER TABLE PETS ALTER COLUMN OWNER DROP SCOPE CASCADE"]);
+    committed_each(&a, &["ALTER TABLE PETS ALTER COLUMN OWNER DROP SCOPE CASCADE"]);
     assert_eq!(query(&a, "SELECT N FROM W"), ["1"]);
     refused(&a, "SELECT NAME FROM V", syntax("§5.4 SR5"));
 }
@@ -287,7 +277,7 @@ fn system_generated_references_survive_a_reopen_4_11_1() {
     let before = opened(&fs, &dir);
     before.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
     let a = before.session("A");
-    ok(
+    committed_each(
         &a,
         &[
             "CREATE TYPE PERSON AS (NAME CHARACTER VARYING(20)) NOT FINAL REF IS SYSTEM GENERATED",
@@ -300,6 +290,6 @@ fn system_generated_references_survive_a_reopen_4_11_1() {
     );
     let db = opened(&after_crash(), &dir);
     let a = db.session("A");
-    ok(&a, &["INSERT INTO PEOPLE (NAME) VALUES ('BOB')", "INSERT INTO STAFF (NAME, PAY) VALUES ('DAN', 2)"]);
+    committed_each(&a, &["INSERT INTO PEOPLE (NAME) VALUES ('BOB')", "INSERT INTO STAFF (NAME, PAY) VALUES ('DAN', 2)"]);
     assert_eq!(query(&a, "SELECT COUNT(DISTINCT ID) FROM PEOPLE"), ["4"]);
 }

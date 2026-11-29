@@ -8,7 +8,7 @@
 use turborel::db::{Database, OpenOptions, Opened, Session};
 use turborel::error::{Code, SqlState};
 
-use crate::common::{Scratch, after_crash, code, dynamic_host, fetched, rows, run_with as run, set_text as text, sorted};
+use crate::common::{Scratch, after_crash, code, dynamic_host, fetched, query, run_with as run, set_text as text, sorted};
 
 /// The schema A's types and tables, a distinct type DX of XML(DOCUMENT),
 /// a structured type ST of an XML attribute, and table T of an array, a
@@ -38,11 +38,6 @@ fn database() -> Database {
     a.run("INSERT INTO T (K) VALUES (2)").unwrap();
     a.commit().unwrap();
     db
-}
-
-/// Each row of `sql`, which must succeed.
-fn query(s: &Session, sql: &str) -> Vec<String> {
-    rows(s, sql).unwrap_or_else(|c| panic!("{sql}: {c:?}"))
 }
 
 /// The SQLSTATE `sql`, a query, fails with.

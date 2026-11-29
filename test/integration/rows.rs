@@ -3,10 +3,10 @@
 //! `<identifier chain>`, spread by `<all fields reference>`, compared,
 //! ordered, grouped, cast and assigned field by field.
 
-use turborel::db::{Database, Session};
+use turborel::db::Database;
 use turborel::error::Code;
 
-use crate::common::{code, failure, fetched, rows, sorted};
+use crate::common::{code, failure, fetched, query, sorted};
 
 /// Schema B holds table R of an INTEGER K, P ROW(X INTEGER, Y VARCHAR(5)) and
 /// Q ROW(A INTEGER, B ROW(C INTEGER, D INTEGER)), holding (1, (1, 'a'),
@@ -18,11 +18,6 @@ fn rows_b() -> Database {
     b.run("INSERT INTO R VALUES (1, ROW(1, 'a'), ROW(1, ROW(2, 3))), (2, (2, 'b'), (5, (6, 7))), (3, NULL, NULL)").unwrap();
     b.commit().unwrap();
     db
-}
-
-/// The rows of `sql`, in order, which must succeed.
-fn query(s: &Session, sql: &str) -> Vec<String> {
-    rows(s, sql).unwrap()
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.1 SR, §6.16 SR2, SR4, GR1] a row is

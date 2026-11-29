@@ -3,10 +3,10 @@
 //! of each row of the FROM items before it, and as the second operand of a
 //! join.
 
-use turborel::db::{Database, Session};
+use turborel::db::Database;
 use turborel::error::Code;
 
-use crate::common::{code, rows, sorted};
+use crate::common::{code, query, rows, sorted};
 
 /// Schema A holds table T of an INTEGER K and an INTEGER ARRAY[3] A, holding
 /// (1, [1, 2, 3]), (2, [4]), (3, null), (4, [null, 5]) and (5, []).
@@ -19,11 +19,6 @@ fn arrays() -> Database {
     a.run(&format!("INSERT INTO T VALUES {rows}")).unwrap();
     a.commit().unwrap();
     db
-}
-
-/// The rows of `sql`, in order, which must succeed.
-fn query(s: &Session, sql: &str) -> Vec<String> {
-    rows(s, sql).unwrap()
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.6 SR8f to SR8l] UNNEST is a row for

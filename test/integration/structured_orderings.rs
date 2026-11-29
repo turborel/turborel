@@ -8,7 +8,7 @@
 use turborel::db::{Database, Session};
 use turborel::error::Code;
 
-use crate::common::rows;
+use crate::common::query;
 
 /// Schema A holds PT of X and Y, ordered by MAP of X + Y; table T of four
 /// points whose keys are 6, 6, 1 and 18.
@@ -27,11 +27,6 @@ fn mapped() -> (Database, Session) {
     }
     a.commit().unwrap();
     (db, a)
-}
-
-/// The rows of `sql` in `s`, which must succeed.
-fn query(s: &Session, sql: &str) -> Vec<String> {
-    rows(s, sql).unwrap_or_else(|c| panic!("{sql}: {c:?}"))
 }
 
 /// Asserts `sql` in `s`, read by a cursor if a query, is refused with

@@ -10,7 +10,7 @@ use turborel::db::{Database, OpenOptions, Session};
 use turborel::disk::io::FileSystem;
 use turborel::error::{SqlError, SqlState};
 
-use crate::common::{Scratch, after_crash, fetched, os, rows};
+use crate::common::{Scratch, after_crash, failed, fetched, os, rows};
 
 /// A schema document of target namespace `urn:s`, with a type `base` and its
 /// extension `more`, elements `item` of `base` and `big` of `more` in its
@@ -28,11 +28,6 @@ fn database() -> Database {
     a.run("CREATE TABLE S (X XML(DOCUMENT(XMLSCHEMA ID SHAPES)))").unwrap();
     a.commit().unwrap();
     db
-}
-
-/// The error `sql`, a query, fails with.
-fn failure(a: &Session, sql: &str) -> SqlError {
-    fetched(a, sql).expect_err(sql)
 }
 
 /// Whether `error` is the XQuery error `code` [§6.18 GR3].
@@ -56,17 +51,17 @@ fn static_typing_is_in_effect_as_asked_6_18() {
         format!("SELECT XMLQUERY('{prolog}$x/a + 1' PASSING BY REF X AS \"x\" RETURNING SEQUENCE BY REF EMPTY ON EMPTY) FROM T")
     };
     assert_eq!(rows(&a, &query("")).unwrap().len(), 0, "off by default, nothing is evaluated");
-    assert!(is_xquery(&failure(&a, &query(OPTION)), "XPTY0004"), "the option puts it in effect");
+    assert!(is_xquery(&failed(&a, &query(OPTION)), "XPTY0004"), "the option puts it in effect");
     a.run("SET XQUERY.STATIC_TYPING = 'ON'").unwrap();
-    assert!(is_xquery(&failure(&a, &query("")), "XPTY0004"));
+    assert!(is_xquery(&failed(&a, &query("")), "XPTY0004"));
     let off = "declare namespace t = \"urn:turborel:option\"; declare option t:static-typing \"off\"; ";
-    assert!(is_xquery(&failure(&a, &query(off)), "XPTY0004"), "an option suppresses no static error");
+    assert!(is_xquery(&failed(&a, &query(off)), "XPTY0004"), "an option suppresses no static error");
     let one = "SELECT XMLQUERY('exactly-one($x/a) + 1' PASSING BY REF X AS \"x\" RETURNING SEQUENCE BY REF EMPTY ON EMPTY) FROM T";
     assert_eq!(fetched(&a, one).unwrap(), 0);
     let exists = "SELECT K FROM T WHERE XMLEXISTS('$x/a/@b/c' PASSING BY REF X AS \"x\")";
-    assert!(is_xquery(&failure(&a, exists), "XPST0005"));
+    assert!(is_xquery(&failed(&a, exists), "XPST0005"));
     let table = "SELECT * FROM T, XMLTABLE('$x/a' PASSING BY REF X AS \"x\" COLUMNS N INTEGER PATH 'b + 1') AS U";
-    assert!(is_xquery(&failure(&a, table), "XPTY0004"), "a column's pattern of each item of the row pattern");
+    assert!(is_xquery(&failed(&a, table), "XPTY0004"), "a column's pattern of each item of the row pattern");
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §10.21 SR3c, SR3d] [X3.135-1986
@@ -89,7 +84,7 @@ fn known_not_null_values_are_passed_as_one_10_21() {
         assert_eq!(fetched(&a, &joined(known)).unwrap(), 0, "{known} is known not null");
     }
     for nullable in ["Q", "P || Q", "CAST(P AS VARCHAR(6))", "UPPER(P)"] {
-        assert!(is_xquery(&failure(&a, &joined(nullable)), "XPTY0004"), "{nullable} may be null");
+        assert!(is_xquery(&failed(&a, &joined(nullable)), "XPTY0004"), "{nullable} may be null");
     }
 }
 
@@ -222,9 +217,9 @@ fn schema_types_are_read_10_21() {
     assert_eq!(fetched(&a, &query("/s:item/s:v + 1")).unwrap(), 0);
     assert_eq!(rows(&a, &query("/s:item/s:w")).unwrap().len(), 0, "of the type derived by extension");
     assert_eq!(rows(&a, &query("/s:n * 2")).unwrap().len(), 0, "of the restriction of xs:int, nillable");
-    assert!(is_xquery(&failure(&a, &query("/s:item/s:zz")), "XPST0005"));
-    assert!(is_xquery(&failure(&a, &query("/s:item + 1")), "XPTY0004"), "element-only content has no typed value");
-    assert!(is_xquery(&failure(&a, &query("upper-case(/s:item/s:v)")), "XPTY0004"), "an xs:int is no xs:string");
+    assert!(is_xquery(&failed(&a, &query("/s:item/s:zz")), "XPST0005"));
+    assert!(is_xquery(&failed(&a, &query("/s:item + 1")), "XPTY0004"), "element-only content has no typed value");
+    assert!(is_xquery(&failed(&a, &query("upper-case(/s:item/s:v)")), "XPTY0004"), "an xs:int is no xs:string");
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §10.21 SR4] [XQuery §2.5.4.2,
@@ -261,7 +256,7 @@ fn user_defined_atomic_types_are_typed() {
         "let $v as xs:short? := data(/s:n) return $v",
         "upper-case(s:small(\"5\"))",
     ] {
-        assert!(is_xquery(&failure(&a, &query(q)), "XPTY0004"), "{q}");
+        assert!(is_xquery(&failed(&a, &query(q)), "XPTY0004"), "{q}");
     }
 }
 
@@ -291,12 +286,12 @@ fn imported_functions_are_typed_by_their_declarations() {
     let m = "import module namespace m = \"urn:m\"; ";
     assert_eq!(fetched(&a, &query(m, "m:twice(1) + 1")).unwrap(), 1);
     assert_eq!(fetched(&a, &query(m, "data(m:e()) + 1")).unwrap(), 1, "of its module's construction");
-    assert!(is_xquery(&failure(&a, &query(m, "data(<a>1</a>) + 1")), "XPTY0004"), "of the query's");
+    assert!(is_xquery(&failed(&a, &query(m, "data(<a>1</a>) + 1")), "XPTY0004"), "of the query's");
     for text in ["m:twice(\"a\")", "upper-case(m:twice(1))", "m:any(1) + 1"] {
-        assert!(is_xquery(&failure(&a, &query(m, text)), "XPTY0004"), "{text}");
+        assert!(is_xquery(&failed(&a, &query(m, text)), "XPTY0004"), "{text}");
     }
     let b = "import module namespace b = \"urn:b\"; ";
-    assert!(is_xquery(&failure(&a, &query(b, "1")), "XPTY0004"), "of its body's type");
+    assert!(is_xquery(&failed(&a, &query(b, "1")), "XPTY0004"), "of its body's type");
     a.run("SET XQUERY.STATIC_TYPING = 'OFF'").unwrap();
     assert_eq!(fetched(&a, &query(b, "1")).unwrap(), 1, "typed only as the importing query is");
 }
@@ -350,6 +345,6 @@ fn schema_content_is_read_10_21() {
         ("./r:doc/plain", "XPST0005"),
         ("declare namespace q = \"urn:q\"; ./r:doc/@q:a", "XPST0005"),
     ] {
-        assert!(is_xquery(&failure(&a, &query(q)), code), "{q}");
+        assert!(is_xquery(&failed(&a, &query(q)), code), "{q}");
     }
 }

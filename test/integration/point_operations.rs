@@ -5,7 +5,9 @@
 //! correlated subquery that probes one (RULES.md D900).
 
 use turborel::db::{Database, Prepared, Session};
-use turborel::value::{Decimal, Value};
+use turborel::value::Value;
+
+use crate::common::number;
 
 /// Schema A holds T (K, A, B, C), K its primary key, of 1500 rows, enough that a
 /// probe of the key is chosen unpriced; L (K, GOT) the values a procedure
@@ -33,11 +35,6 @@ fn defined() -> (Database, Session) {
     .unwrap();
     a.commit().unwrap();
     (db, a)
-}
-
-/// The exact number `n`.
-fn number(n: i64) -> Value {
-    Value::Exact(Decimal::new(i128::from(n), 0))
 }
 
 /// What `query`, prepared in `s`, gives for each of `args`. That is its

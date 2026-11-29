@@ -10,13 +10,8 @@ use std::time::Duration;
 use turborel::db::{Database, OpenOptions};
 use turborel::error::Code;
 
-use crate::common::{after_crash, exec, failed, number, rows};
+use crate::common::{after_crash, exec, failed, number, rows, state};
 use crate::plugins::fixture::{OBJECTS, allow, install, manifest, plugged, running};
-
-/// The SQLSTATE of `sql`'s failure in `s`.
-fn state(s: &turborel::db::Session, sql: &str) -> String {
-    failed(s, sql).sqlstate().as_str().to_owned()
-}
 
 /// Verifies: [EXTENSION] RULES.md D170, D172. A program's ERROR keeps a
 /// SQLSTATE of a class a routine may raise; a crash fails the call with

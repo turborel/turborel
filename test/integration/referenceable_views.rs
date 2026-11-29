@@ -9,7 +9,7 @@
 use turborel::db::{Database, Session};
 use turborel::error::Code;
 
-use crate::common::rows;
+use crate::common::{committed_each, query};
 
 /// Schema A holds PERSON of K, NAME and AGE, REF IS SYSTEM GENERATED; EMPLOYEE
 /// under it of PAY; BOSS under EMPLOYEE of BONUS; VPERSON of NAME and AGE,
@@ -36,7 +36,7 @@ fn database() -> (Database, Session) {
     db.schema("CREATE SCHEMA S AUTHORIZATION A").unwrap();
     db.schema("CREATE SCHEMA AUTHORIZATION B").unwrap();
     let a = db.session("A");
-    ok(
+    committed_each(
         &a,
         &[
             "CREATE TABLE PEOPLE OF PERSON (REF IS ID SYSTEM GENERATED, K WITH OPTIONS UNIQUE)",
@@ -55,7 +55,7 @@ fn database() -> (Database, Session) {
 /// VP of VPERSON over PEOPLE; VE of VEMP under it over STAFF; VB of VBOSS
 /// under VE over CHIEFS.
 fn views(a: &Session) {
-    ok(
+    committed_each(
         a,
         &[
             "CREATE VIEW VP OF VPERSON (REF IS OID USER GENERATED) AS SELECT CAST(K AS REF(VPERSON)), NAME, AGE FROM ONLY (PEOPLE)",
@@ -63,19 +63,6 @@ fn views(a: &Session) {
             "CREATE VIEW VB OF VBOSS UNDER VE AS SELECT CAST(K AS REF(VBOSS)), NAME, AGE, PAY, BONUS FROM ONLY (CHIEFS)",
         ],
     );
-}
-
-/// Runs each of `sql` in `s`, which must succeed, and commits.
-fn ok(s: &Session, sql: &[&str]) {
-    for one in sql {
-        s.run(one).unwrap_or_else(|e| panic!("{one}: {e}"));
-    }
-    s.commit().unwrap();
-}
-
-/// The rows of `sql` in `s`, which must succeed.
-fn query(s: &Session, sql: &str) -> Vec<String> {
-    rows(s, sql).unwrap_or_else(|c| panic!("{sql}: {c:?}"))
 }
 
 /// Asserts `sql` in `s` is refused with SQLCODE class `code`, SQLSTATE
@@ -115,7 +102,7 @@ fn a_referenceable_view_has_a_self_referencing_column_11_32() {
     assert_eq!(query(&a, columns), ["OID,REF,NO,VP,YES", "NAME,CHARACTER VARYING,YES,NULL,NO", "AGE,INTEGER,YES,NULL,NO"]);
     assert_eq!(query(&a, "SELECT NAME, AGE FROM ONLY (VP) ORDER BY AGE"), ["ANN,30", "BOB,40"]);
     assert_eq!(query(&a, "SELECT COUNT(DISTINCT OID), COUNT(OID) FROM ONLY (VP)"), ["2,2"]);
-    ok(&a, &["CREATE VIEW VQ OF VPERSON (REF IS QID) AS SELECT CAST(K AS REF(VPERSON)), NAME, AGE FROM ONLY (PEOPLE)"]);
+    committed_each(&a, &["CREATE VIEW VQ OF VPERSON (REF IS QID) AS SELECT CAST(K AS REF(VPERSON)), NAME, AGE FROM ONLY (PEOPLE)"]);
     let joined = "SELECT P.NAME FROM ONLY (VP) AS P JOIN VQ AS Q ON P.OID = Q.QID ORDER BY P.NAME";
     assert_eq!(query(&a, joined), ["ANN", "BOB"], "a key's REF is the same in both");
 }
@@ -146,7 +133,7 @@ fn a_superview_is_read_with_its_subviews_7_6() {
 #[test]
 fn a_derived_view_derives_its_references_11_32() {
     let (_db, a) = database();
-    ok(
+    committed_each(
         &a,
         &[
             "CREATE VIEW VD OF DP (REF IS R DERIVED) AS SELECT X, Y FROM T2",
@@ -158,7 +145,7 @@ fn a_derived_view_derives_its_references_11_32() {
     assert_eq!(query(&a, "SELECT COUNT(DISTINCT R) FROM VD"), ["2"]);
     assert_eq!(query(&a, "SELECT V.X FROM VD AS V JOIN TD AS T ON V.R = T.R"), ["1"]);
     refused(&a, "CREATE VIEW V OF DP (REF IS R DERIVED) AS SELECT CAST(X AS INTEGER), Y FROM T2", syntax("§11.32 SR23s ii 2"));
-    ok(&a, &["CREATE TABLE T3 (X INTEGER, Y INTEGER)"]);
+    committed_each(&a, &["CREATE TABLE T3 (X INTEGER, Y INTEGER)"]);
     refused(&a, "CREATE VIEW V OF DP (REF IS R DERIVED) AS SELECT X, Y FROM T3", syntax("§11.32 SR23s ii 3"));
 }
 
@@ -172,7 +159,7 @@ fn a_referenceable_views_type_is_checked_11_32() {
     let (db, a) = database();
     let q = "AS SELECT CAST(K AS REF(VPERSON)), NAME, AGE FROM ONLY (PEOPLE)";
     refused(&a, &format!("CREATE VIEW V OF NOTHING (REF IS OID) {q}"), syntax("§11.32 SR23c"));
-    ok(&a, &["GRANT SELECT ON T2 TO B"]);
+    committed_each(&a, &["GRANT SELECT ON T2 TO B"]);
     refused(&db.session("B"), "CREATE VIEW V OF A.DP (REF IS R DERIVED) AS SELECT X, Y FROM A.T2", privilege("§11.32 AR2"));
     refused(&a, "CREATE VIEW V OF DP (REF IS R USER GENERATED) AS SELECT X, Y FROM T2", syntax("§11.32 SR23h iv 1 A"));
     refused(&a, &format!("CREATE VIEW V OF VPERSON (REF IS OID DERIVED) {q}"), syntax("§11.32 SR23h iv 2 A"));
@@ -201,7 +188,7 @@ fn a_referenceable_views_query_is_checked_11_32() {
     refused(&a, &format!("{v} SELECT CAST(K AS REF(VPERSON)), NAME FROM ONLY (PEOPLE)"), syntax("§11.32 SR23j"));
     refused(&a, &format!("{v} SELECT NAME, AGE FROM ONLY (PEOPLE)"), syntax("§11.32 SR23j"));
     refused(&a, &format!("{v} SELECT CAST(K AS REF(VPERSON)), NAME, CAST(AGE AS SMALLINT) FROM ONLY (PEOPLE)"), syntax("§11.32 SR23l"));
-    ok(&a, &["CREATE TABLE T4 (K INTEGER, NAME CHARACTER VARYING(20), AGE INTEGER)"]);
+    committed_each(&a, &["CREATE TABLE T4 (K INTEGER, NAME CHARACTER VARYING(20), AGE INTEGER)"]);
     refused(&a, &format!("{v} {first} FROM T4"), syntax("§11.32 SR23s i 1"));
     refused(&a, &format!("{v} SELECT CAST(AGE AS REF(VPERSON)), NAME, AGE FROM ONLY (PEOPLE)"), syntax("§11.32 SR23s i 3"));
     refused(&a, &format!("{v} SELECT K, NAME, AGE FROM ONLY (PEOPLE)"), syntax("§11.32 SR23s i 3"));
@@ -219,7 +206,7 @@ fn a_referenceable_views_query_is_checked_11_32() {
 fn a_subviews_superview_is_checked_11_32() {
     let (_db, a) = database();
     views(&a);
-    ok(&a, &["CREATE VIEW PLAIN AS SELECT * FROM T2"]);
+    committed_each(&a, &["CREATE VIEW PLAIN AS SELECT * FROM T2"]);
     let q = "AS SELECT CAST(K AS REF(VEMP)), NAME, AGE, PAY FROM ONLY (STAFF)";
     refused(&a, &format!("CREATE VIEW V OF VEMP UNDER PEOPLE {q}"), syntax("§11.32 SR23i i"));
     refused(&a, &format!("CREATE VIEW V OF VEMP UNDER PLAIN {q}"), syntax("§11.32 SR23i i"));
@@ -232,7 +219,7 @@ fn a_subviews_superview_is_checked_11_32() {
         "CREATE VIEW V OF VODD UNDER VP AS SELECT CAST(K AS REF(VODD)), NAME, AGE, PAY FROM ONLY (STAFF)",
         syntax("§11.32 SR24b i"),
     );
-    ok(&a, &["DROP VIEW VE CASCADE"]);
+    committed_each(&a, &["DROP VIEW VE CASCADE"]);
     refused(
         &a,
         "CREATE VIEW V OF VEMP UNDER VP AS SELECT CAST(K AS REF(VEMP)), NAME, AGE, AGE FROM ONLY (PEOPLE)",
@@ -241,7 +228,7 @@ fn a_subviews_superview_is_checked_11_32() {
     let renamed =
         "CREATE VIEW V OF VEMP UNDER VP AS SELECT CAST(K AS REF(VEMP)), CAST(NAME AS CHARACTER VARYING(20)), AGE, PAY FROM ONLY (STAFF)";
     refused(&a, renamed, syntax("§11.32 SR23t iii"));
-    ok(&a, &["CREATE VIEW VE OF VEMP UNDER VP AS SELECT CAST(K AS REF(VEMP)), NAME, AGE, PAY FROM ONLY (STAFF)"]);
+    committed_each(&a, &["CREATE VIEW VE OF VEMP UNDER VP AS SELECT CAST(K AS REF(VEMP)), NAME, AGE, PAY FROM ONLY (STAFF)"]);
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.32 SR23u, GR1e ii 2 C] A view column
@@ -253,7 +240,7 @@ fn a_subviews_superview_is_checked_11_32() {
 #[test]
 fn view_column_options_scope_their_columns_11_32() {
     let (_db, a) = database();
-    ok(
+    committed_each(
         &a,
         &[
             "CREATE TABLE LINKS (K INTEGER PRIMARY KEY, TARGET REF(PERSON), N INTEGER)",
@@ -286,7 +273,7 @@ fn select_with_hierarchy_option_reaches_subviews_11_32() {
     let held = "SELECT PRIVILEGE_TYPE, IS_GRANTABLE, WITH_HIERARCHY FROM INFORMATION_SCHEMA.TABLE_PRIVILEGES \
                 WHERE TABLE_NAME = 'VP' AND GRANTEE = 'A' AND PRIVILEGE_TYPE = 'SELECT'";
     assert_eq!(query(&a, held), ["SELECT,YES,YES"]);
-    ok(&a, &["GRANT SELECT ON VP TO B WITH HIERARCHY OPTION", "GRANT SELECT ON VP TO C"]);
+    committed_each(&a, &["GRANT SELECT ON VP TO B WITH HIERARCHY OPTION", "GRANT SELECT ON VP TO C"]);
     let b = db.session("B");
     assert_eq!(query(&b, "SELECT NAME FROM A.VB"), ["DI"]);
     assert_eq!(query(&b, "SELECT NAME FROM ONLY (A.VP) ORDER BY NAME"), ["ANN", "BOB"]);
@@ -320,7 +307,7 @@ fn a_superview_is_dropped_with_its_subviews_11_33() {
     views(&a);
     refused(&a, "DROP VIEW VP RESTRICT", syntax("§11.33 SR4"));
     refused(&a, "DROP VIEW VE RESTRICT", syntax("§11.33 SR4"));
-    ok(&a, &["DROP VIEW VB RESTRICT", "DROP VIEW VP CASCADE"]);
+    committed_each(&a, &["DROP VIEW VB RESTRICT", "DROP VIEW VP CASCADE"]);
     assert_eq!(query(&a, "SELECT COUNT(*) FROM INFORMATION_SCHEMA.VIEWS WHERE TABLE_NAME IN ('VP', 'VE', 'VB')"), ["0"]);
 }
 
@@ -350,7 +337,7 @@ fn the_information_schema_shows_referenceable_views_11_32() {
 fn references_are_dereferenced_through_a_view_scope_6_24() {
     let (_db, a) = database();
     views(&a);
-    ok(&a, &["CREATE TABLE HOLDS (R REF(VPERSON) SCOPE VP)", "INSERT INTO HOLDS SELECT OID FROM VP"]);
+    committed_each(&a, &["CREATE TABLE HOLDS (R REF(VPERSON) SCOPE VP)", "INSERT INTO HOLDS SELECT OID FROM VP"]);
     assert_eq!(query(&a, "SELECT R -> NAME FROM HOLDS ORDER BY 1"), ["ANN", "BOB", "CY", "DI"]);
     let specific = "SELECT D.N, D.T FROM (SELECT R -> NAME, DEREF(R) IS OF (ONLY VPERSON) FROM HOLDS) AS D (N, T) ORDER BY 1";
     assert_eq!(query(&a, specific), ["ANN,TRUE", "BOB,TRUE", "CY,FALSE", "DI,FALSE"]);

@@ -5,7 +5,9 @@
 use turborel::db::{Database, Session};
 use turborel::error::{Code, SqlState};
 use turborel::params::Params;
-use turborel::value::{DataType, Decimal, Spelled, Value};
+use turborel::value::{DataType, Spelled, Value};
+
+use crate::common::number;
 
 /// Schema A holds T (K, N) and L (WHO, K), a log.
 fn defined() -> Database {
@@ -34,11 +36,6 @@ fn integer() -> DataType {
     DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Integer }
 }
 
-/// The exact number `n`.
-fn int(n: i128) -> Value {
-    Value::Exact(Decimal::new(n, 0))
-}
-
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §16.1 GR1, §9.18 GR3, GR4, GR6, GR10b]
 /// CALL runs the body with each input parameter its argument's value, an
 /// output parameter null until set; each output and input-output
@@ -54,7 +51,7 @@ fn call_passes_parameters_by_mode_16_1() {
     a.run("CREATE PROCEDURE FIND (IN WANTED INTEGER, OUT GOT INTEGER) READS SQL DATA SELECT N INTO GOT FROM T WHERE K = WANTED").unwrap();
     a.run("CREATE PROCEDURE BUMP (INOUT X INTEGER) READS SQL DATA SELECT X + MAX(N) INTO X FROM T").unwrap();
     a.commit().unwrap();
-    let mut p = Params::new().declare("V", integer(), Value::Null).declare("W", integer(), int(5));
+    let mut p = Params::new().declare("V", integer(), Value::Null).declare("W", integer(), number(5));
     a.execute("CALL ADD_ROW(3, 30)", &mut p).unwrap();
     assert_eq!(rows(&a, "SELECT K, N FROM T ORDER BY K"), ["1,10", "2,20", "3,30"]);
     a.execute("CALL FIND(2, V)", &mut p).unwrap();
@@ -75,7 +72,7 @@ fn arguments_are_as_their_modes_allow_9_18() {
     let a = db.session("A");
     a.run("CREATE PROCEDURE GIVE (IN X INTEGER, OUT Y INTEGER, INOUT Z INTEGER) CONTAINS SQL GET DIAGNOSTICS Y = NUMBER").unwrap();
     a.commit().unwrap();
-    let mut p = Params::new().declare("V", integer(), int(1)).declare("W", integer(), int(1));
+    let mut p = Params::new().declare("V", integer(), number(1)).declare("W", integer(), number(1));
     let run = |p: &mut Params, sql: &str| a.execute(sql, p).map_err(|e| e.code);
     assert_eq!(run(&mut p, "CALL GIVE(1, 2, W)"), Err(Code::SyntaxRule), "an output parameter takes a target");
     assert_eq!(run(&mut p, "CALL GIVE(1, V, 3)"), Err(Code::SyntaxRule), "so does one both");

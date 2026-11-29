@@ -4,9 +4,8 @@
 //! (RULES.md D520); and STATEMENTS.KEPT, which bounds them and resets them.
 
 use turborel::db::{Database, Session};
-use turborel::value::{Decimal, Value};
 
-use crate::common::rows;
+use crate::common::{number, rows};
 
 /// What a test reads of the tallies of `user`'s statements, each text, its
 /// calls and its rows given or changed, in order of text.
@@ -25,11 +24,6 @@ fn owned() -> Database {
     db.set_owner("OWNER").unwrap();
     db.schema("CREATE SCHEMA AUTHORIZATION X CREATE TABLE T (K INTEGER)").unwrap();
     db
-}
-
-/// A count, as a setting takes it.
-fn number(n: i128) -> Value {
-    Value::Exact(Decimal::new(n, 0))
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §21.1]; [DESIGN] RULES.md
