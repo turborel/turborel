@@ -109,8 +109,10 @@ fn moves_changes_and_removals() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.3.10
-/// Description 2f] a point at an end of the link or off it is 2FF55; a
-/// link that is not there is 2FF45.
+/// Description 2f, 3] a point at an end of the link or off it is 2FF55; a
+/// link that is not there is 2FF45. A point of another system is 2FF10,
+/// before it is placed. Regression test: such a point off the link was
+/// 2FF55.
 #[test]
 fn spatial_splits_refused() {
     let mut net = corner();
@@ -119,6 +121,8 @@ fn spatial_splits_refused() {
         assert_eq!(state(net.split_spatial(1, &pt(x, y), Split::New)), SqlState::SPATIAL_POINT_NOT_ON_LINK, "{x} {y}");
     }
     assert_eq!(state(net.split_spatial(9, &pt(4.0, 0.0), Split::New)), SqlState::SPATIAL_NON_EXISTENT_LINK);
+    let elsewhere = Geom::new(4326, Dims::Xy, Body::Point(vec![4.0_f64, 1.0_f64])).unwrap();
+    assert_eq!(state(net.split_spatial(1, &elsewhere, Split::New)), SqlState::SPATIAL_MIXED_SPATIAL_REFERENCE_SYSTEMS);
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.3.10, §12.3.11]
