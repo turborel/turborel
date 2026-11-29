@@ -198,13 +198,17 @@ fn quoted(chars: &[char], from: usize, quote: char) -> Result<(String, usize), S
 }
 
 /// The target `args` name, which is none, a file, or `|` and a program's
-/// words.
+/// words. Each word is an argument as read, so a word quoted with spaces
+/// stays one.
 pub fn target(args: &[String]) -> Target {
-    let joined = args.join(" ");
-    if let Some(program) = joined.strip_prefix(PIPE) {
-        return Target::Program(program.split_whitespace().map(str::to_owned).collect());
+    let Some((first, rest)) = args.split_first() else { return Target::Default };
+    match first.strip_prefix(PIPE) {
+        Some(program) => {
+            let head = (!program.is_empty()).then(|| program.to_owned());
+            Target::Program(head.into_iter().chain(rest.iter().cloned()).collect())
+        }
+        None => Target::File(PathBuf::from(first)),
     }
-    args.first().map_or(Target::Default, |file| Target::File(PathBuf::from(file)))
 }
 
 /// The interval `text` names in seconds, with at most three digits of

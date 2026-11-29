@@ -68,6 +68,18 @@ fn layout_and_session_commands_are_read() {
     assert_eq!(read("h CREATE TABLE"), Ok(Command::Syntax(Some("CREATE TABLE".into()))));
 }
 
+/// Verifies: [DESIGN] RULES.md D210. A program `\o` or `\g` writes to
+/// takes each argument as one word, so a quoted one keeps its spaces.
+/// Regression test (R-TEST-7). The arguments were joined and split again
+/// at spaces, so quoting was lost.
+#[test]
+fn a_program_target_keeps_its_quoted_words() {
+    let program = |words: &[&str]| Ok(Command::Output(Target::Program(words.iter().map(|w| (*w).to_owned()).collect())));
+    assert_eq!(read("o | grep 'a b'"), program(&["grep", "a b"]));
+    assert_eq!(read("o |grep -v x"), program(&["grep", "-v", "x"]));
+    assert_eq!(read("o |"), program(&[]));
+}
+
 /// Verifies: [DESIGN] RULES.md D210, D216. `\export`'s query in parentheses is
 /// kept whole when a string or a delimited identifier in it holds a
 /// parenthesis. Regression test (R-TEST-7). A `)` within quotes ended the
