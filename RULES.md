@@ -1669,137 +1669,157 @@ through §15.10, §15.13 and §15.16.
 
 #### D73. SQL-invoked routines are bound as their owner, a function's body a subquery of its parameters
 
-A routine of an SQL routine body keeps its definition's text, as a
-trigger does, and is bound again from it as it is invoked, under the
-owner of its schema, of that schema [ISO/IEC 9075-2:2023 §4.35, §11.60
-SR23b]. Its body is bound once more as it is defined, which checks its
-rules, its privileges and its SQL-data access then, and records the
-tables it reads (`db/routines/body.rs`). So the drops and revokes that
-abandon a routine find it by that list, or by binding its body again
-without what they take away, as views and constraints are found.
+A routine with an SQL routine body keeps its definition's text, as a
+trigger does. It is bound again from that text as it is invoked, under
+the owner of its schema and in that schema
+[ISO/IEC 9075-2:2023 §4.35, §11.60 SR23b]. Its body is also bound once as
+it is defined. That checks its rules, its privileges and its SQL-data
+access, and records the tables it reads (`db/routines/body.rs`). So the
+drops and revokes that abandon a routine find it by that list, or by
+binding its body again without what they take away, as views and
+constraints are found.
 
-Each definition that invokes a routine, a view, a CHECK, a domain
-constraint, an assertion, a trigger, a generated column or a routine
-body, records the specific names of those it invoked as it was defined
-in its horizon (`catalog::Horizon`), and bound again it chooses among
-those alone [§4.35.2]. A function created later, or EXECUTE granted
-later, never changes what it invokes, and as each choice was the first
-of a set that still holds it, the choice is the same. A routine it
-recorded that is gone makes it bind no more, never invoke another of
-the name. DROP ROUTINE finds what invokes a routine from those lists
-[§11.62 GR1]. EXECUTE does not narrow the choice there, so a revoke of
-EXECUTE on a routine a definition invokes abandons it [§12.7 GR12o].
+Each definition that invokes a routine records the specific names of the
+routines it invoked as it was defined, in its horizon (`catalog::Horizon`).
+Such definitions are views, CHECKs, domain constraints, assertions,
+triggers, generated columns and routine bodies. Bound again, a definition
+chooses among those routines alone [§4.35.2].
 
-A function's body is a RETURN, bound as `(VALUES (v))`, a subquery whose
-outer references are the parameters, a row named for the function
-(`binder/invocation/body.rs`). An invocation is `Expr::Invoked`: its
-arguments, stored in their parameters, then the body run with their
-values as its outer values (`exec/invoked.rs`). A body of one value
-reading no table is evaluated in place, its outer references replaced
-by the values, so a function may be invoked in a CHECK or a generated
-column, where no subquery runs. A column of the body's query hides a
-parameter of its name, as an inner scope hides an outer.
+- A function created later, or EXECUTE granted later, never changes what
+  it invokes. Each choice was the first of a set that still holds it, so
+  the choice is the same.
+- If a routine it recorded is gone, the definition no longer binds. It
+  never invokes another routine of the name.
+- DROP ROUTINE finds what invokes a routine from those lists
+  [§11.62 GR1]. EXECUTE does not narrow the choice there, so a revoke of
+  EXECUTE on a routine that a definition invokes abandons the definition
+  [§12.7 GR12o].
 
-A procedure's body is any statement a triggered action may be, or a
-CALL, run by `run_statement` as a nested context (D71), its parameters
-the dynamic values of a routine scope (`params/routine.rs`). A body of
-an SQL control statement, of either kind of routine, is a program run as
-D76 says. SELECT
-INTO, GET DIAGNOSTICS and a nested CALL assign an OUT or INOUT one, and
-CALL then assigns each to its target. A routine runs with its owner's
-privileges, SQL SECURITY DEFINER the only behaviour, since T324 is not
-claimed. A schema holds procedures of a name each of another number of
-parameters, and functions of a name each told apart by the types of its
-parameters [§11.60 SR20] (Feature T341, D74).
+A function's body is a RETURN. It is bound as `(VALUES (v))`, a subquery
+whose outer references are the parameters, a row named for the function
+(`binder/invocation/body.rs`). An invocation is `Expr::Invoked`. Its
+arguments are stored in their parameters, and then the body is run with
+their values as its outer values (`exec/invoked.rs`). A body of one value
+that reads no table is evaluated in place, with its outer references
+replaced by the values. So a function may be invoked in a CHECK or a
+generated column, where no subquery runs. A column of the body's query
+hides a parameter of its name, as an inner scope hides an outer one.
+
+A procedure's body is any statement that a triggered action may be, or a
+CALL. It is run by `run_statement` as a nested context (D71), and its
+parameters are the dynamic values of a routine scope
+(`params/routine.rs`). A body that is an SQL control statement, of either
+kind of routine, is a program run as D76 says. SELECT INTO, GET
+DIAGNOSTICS and a nested CALL assign an OUT or INOUT parameter, and CALL
+then assigns each to its target.
+
+A routine runs with its owner's privileges. SQL SECURITY DEFINER is the
+only behaviour, since Feature T324 is not claimed. A schema may hold
+procedures of one name if each has another number of parameters, and
+functions of one name if the types of their parameters tell them apart
+[§11.60 SR20] (Feature T341, D74).
 
 #### D74. Overloads are chosen by one place per kind of number
 
-Of the functions of a name, an invocation invokes the one its
+Of the functions of a name, an invocation invokes the one that its
 arguments' types choose [ISO/IEC 9075-2:2023 §9.18 SR10, §9.6]. The
-candidates are the schema's SQL-invoked functions and its distinct
-types' functions together, each taking as many arguments as it has
-parameters, and each typed argument's precedence list holding its
-parameter's designator [§9.7]. Left to right, those whose parameter's
+candidates are the schema's SQL-invoked functions and its distinct types'
+functions together. Each takes as many arguments as it has parameters,
+and each typed argument's precedence list holds its parameter's
+designator [§9.7]. Left to right, the candidates whose parameter's
 designator comes first in the argument's list are kept, and one must be
-left. A `?` decides nothing and takes its parameter's type once one is
+left. A `?` decides nothing, and takes its parameter's type once one is
 chosen [§20.7] (Feature B033). Two functions that differ only where a
 call has `?` are refused as alike.
 
-Each exact numeric type is of the place NUMERIC and each approximate one
-of FLOAT (`value/precedence.rs`). Every exact type is one type of a
-precision and a scale here, whatever its name, so SMALLINT, INTEGER,
-BIGINT, NUMERIC and DECIMAL could not choose among themselves without
-their spellings deciding a call. So F(INTEGER) beside F(BIGINT) is
+Each exact numeric type has the place NUMERIC, and each approximate one
+the place FLOAT (`value/precedence.rs`). Every exact type here is one
+type of a precision and a scale, whatever its name. So SMALLINT, INTEGER,
+BIGINT, NUMERIC and DECIMAL could not be chosen among without their
+spellings deciding a call. F(INTEGER) beside F(BIGINT) is therefore
 refused as not told apart [§11.60 SR20b], while F(INTEGER) beside
-F(DOUBLE PRECISION) is taken, an exact argument invoking the first. A
-literal keeps its own type. SR20b's values "arbitrarily
-selected" of each parameter's type are taken to be of that type itself,
-as of another type a function might not take its own arguments.
+F(DOUBLE PRECISION) is taken, and an exact argument invokes the first. A
+literal keeps its own type. The values "arbitrarily selected" of each
+parameter's type in SR20b are taken to be of that type itself, since a
+function might not take arguments of another type.
 
 A registered scalar function overloads too, if it declares the types of
-its parameters (`ScalarFunction::parameter_types`), chosen the same way.
-The functions of the schema are searched first, and the registered ones
-only if none of the schema the caller holds EXECUTE on takes the
-arguments [§9.18 SR10h iv 1], so a function of the schema of another
-type never hides a registered scalar function. Whether a call is of a
-registered aggregate is told before its arguments are bound, since
-whether its query is grouped depends on it. So it is the aggregate's
-unless a function of the schema of the name has as many parameters as
-the call has arguments, whatever their types.
+its parameters (`ScalarFunction::parameter_types`). It is chosen the same
+way. The functions of the schema are searched first. The registered ones
+are searched only if no function of the schema that the caller holds
+EXECUTE on takes the arguments [§9.18 SR10h iv 1]. So a function of the
+schema of another type never hides a registered scalar function.
+
+Whether a call is of a registered aggregate is told before its arguments
+are bound, since whether its query is grouped depends on it. So it is the
+aggregate's, unless a function of the schema of the name has as many
+parameters as the call has arguments, whatever their types.
 
 SQL.FUNCTION_CALLS is checked as a definition is made, and never again.
-A definition's text is read again with calls of registered functions
-taken (`Parser::for_stored`), whatever the setting of the session using
-it, since one refused when made made nothing. Reading a definition made
-with the setting OFF so changes nothing. Its calls were each bound to a
-function of the schema, recorded in its horizon (D73), and bound again
-it chooses among those alone, so a registered function of the name is
-never reached. Remembering the setting of each definition would put a
-flag in every descriptor and choose the same calls. A definition is made
-by binding the text it keeps. So while a statement of a session with the
-setting OFF makes its definitions (`Parser::refusing_calls`), a text
-read again whose tokens are written in the statement takes no such
-call, and any other text is of a definition made before.
+
+- A definition's text is read again with calls of registered functions
+  taken (`Parser::for_stored`), whatever the setting of the session that
+  uses it. A definition refused when it was made made nothing.
+- So reading again a definition made with the setting OFF changes
+  nothing. Its calls were each bound to a function of the schema and
+  recorded in its horizon (D73). Bound again, it chooses among those
+  alone, so it never reaches a registered function of the name.
+- Remembering the setting of each definition would put a flag in every
+  descriptor and choose the same calls.
+
+A definition is made by binding the text it keeps. So while a statement
+of a session with the setting OFF makes its definitions
+(`Parser::refusing_calls`), a text read again whose tokens are written in
+that statement takes no such call. Any other text read then is of a
+definition made before.
 
 #### D75. Roles: one authorization cell, applicable roles by fixed point
 
-Every privilege check reads one cell, `catalog::Who`: the top cell of
-the authorization stack [ISO/IEC 9075-2:2023 §4.42.1.2], a user
-identifier, a role name or both, and the roles it is read against. Its
+Every privilege check reads one cell, `catalog::Who`. It is the top cell
+of the authorization stack [ISO/IEC 9075-2:2023 §4.42.1.2], a user
+identifier, a role name or both, with the roles it is read against. Its
 enabled identifiers are its user, its role, and each role applicable for
-the role [§4.42.4]: those granted to it, to PUBLIC, or to a role found
-so, to a fixed point (`Roles::applicable`). With no role authorization
-at all, the check is the one comparison it was before roles, building
-no set, so binding costs no more.
+the role [§4.42.4]. Those are the roles granted to it, to PUBLIC or to a
+role found so, taken to a fixed point (`Roles::applicable`). With no role
+authorization at all, the check is one comparison and builds no set, so
+binding costs nothing more for roles.
 
 A statement is checked with the session's cell, its current privileges.
 A definition, an abandonment and a grantor are checked with a cell of
-their owner or grantor alone (`Who::sole`), its applicable privileges,
-which take in roles only if it is a role itself. So the role a session
-sets helps what it runs, never what it defines in a user's schema, and
-a view stands or falls with its owner's privileges whoever made it. A
-trigger or routine runs as its schema's owner alone, CURRENT_USER null
-if that is a role, while SESSION_USER stays the session's
-(`db/nested.rs`).
+their owner or grantor alone (`Who::sole`). That gives its applicable
+privileges, which take in roles only if it is a role itself. So the role
+a session sets helps what the session runs, never what it defines in a
+user's schema, and a view stands or falls with its owner's privileges
+whoever made it. A trigger or a routine runs as its schema's owner alone.
+CURRENT_USER is null if that owner is a role, and SESSION_USER stays the
+session's (`db/nested.rs`).
 
-Role statements are SQL-schema statements, in the transaction, each
-taking one lock on no object exclusive, and GRANT of privileges taking
-it shared (`db/roles.rs`). The log keeps each definition's cell, the
-role beside the identifier, so a definition GRANTED BY CURRENT_ROLE or
-made in a role's schema replays as it ran. Who may create a role
-(IW141) is the database's owner and the users it allows, a right logged
-and kept with the users (`ALTER USER ... CREATE ROLE`).
+CURRENT_ROLE is a `<reserved word>` in SQL:2023 [§6.4]. Here it is a
+`<regular identifier>` that is the function only where it stands alone,
+with no period or left parenthesis after it. So a column or a routine
+that is named CURRENT_ROLE keeps its meaning, and a delimited
+"CURRENT_ROLE" is always a name (`parser/literal.rs`).
 
-A REVOKE or DROP ROLE builds the role dependency graph [§12.7 GR5 to
-GR7], then settles every privilege of every kind against the role
-authorizations it leaves, to a fixed point, as each kind's own revoke
-settles it (`db/roles/settle.rs`). What then binds no more as its
-owner's, or needs a USAGE its owner holds no more, is abandoned as those
-revokes find it. DROP ROLE takes every authorization and privilege
-granted to the role or by it, by any grantor, so no descriptor names a
-role that is gone and its name may be taken again; with RESTRICT it is
-refused while the role granted any, and it never drops a schema's owner,
-since no statement gives a schema another owner.
+Role statements are SQL-schema statements in the transaction. Each takes
+one exclusive lock on no object, and GRANT of privileges takes it shared
+(`db/roles.rs`). The log keeps each definition's cell, the role beside
+the identifier. So a definition GRANTED BY CURRENT_ROLE, or made in a
+role's schema, replays as it ran. The database's owner and the users it
+allows may create a role (IW141). That right is logged and kept with the
+users (`ALTER USER ... CREATE ROLE`).
+
+A REVOKE or DROP ROLE builds the role dependency graph
+[§12.7 GR5 to GR7]. It then settles every privilege of every kind against
+the role authorizations it leaves, to a fixed point, as each kind's own
+revoke settles it (`db/roles/settle.rs`). What then no longer binds as
+its owner's, or needs a USAGE its owner no longer holds, is abandoned as
+those revokes find it.
+
+DROP ROLE takes every authorization and privilege granted to the role or
+by it, by any grantor. So no descriptor names a role that is gone, and
+its name may be taken again. With RESTRICT it is refused while the role
+has granted any. It never drops a schema's owner, since no statement
+gives a schema another owner.
 
 #### D76. Routine bodies: one program, two hosts
 
