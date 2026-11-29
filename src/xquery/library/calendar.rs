@@ -8,10 +8,7 @@ use super::durations::{day_time, micros_of, months_of};
 use super::moments::{instant, moment_of, moment_value, shifted};
 use crate::error::Result;
 use crate::value::datetime::{civil_from_days, days_from_civil, days_in};
-use crate::xml::{Atomic, AtomicType, Moment};
-
-/// Months in a year.
-const MONTHS: i64 = 12;
+use crate::xml::{Atomic, AtomicType, MONTHS, Moment};
 
 /// [XQueryFO §10.8.1 to §10.8.3] The difference of two values of `kind`,
 /// their instants in UTC, a value without a time zone in the implicit

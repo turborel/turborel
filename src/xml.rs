@@ -33,7 +33,7 @@ mod stored;
 mod tree;
 
 pub use atomic::{
-    EqualityKey, Exact, LAST_YEAR, Moment, Ordered, Primitive, Production, Shape, WhiteSpace, base64, base64_text, canonical, cast,
+    EqualityKey, Exact, LAST_YEAR, MONTHS, Moment, Ordered, Primitive, Production, Shape, WhiteSpace, base64, base64_text, canonical, cast,
     compare, day_time_text, digits, double, duration_units, duration_value, equal, equality_key, from_lexical, hex, hex_text, length,
     normalize, real_text, xquery_error, year_month_text,
 };

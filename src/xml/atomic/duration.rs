@@ -6,6 +6,7 @@
 
 use std::fmt::Write;
 
+use super::moment::MONTHS;
 use super::types::Primitive;
 use super::{Atomic, xquery_error};
 use crate::error::Result;
@@ -19,8 +20,6 @@ const DESIGNATORS: [char; 6] = ['Y', 'M', 'D', 'H', 'M', 'S'];
 const TIME_PLACE: usize = 3;
 /// The place of the seconds.
 const SECOND_PLACE: usize = 5;
-/// Months in a year.
-const MONTHS: i128 = 12;
 /// What one of each day-time component is in microseconds, a day, an
 /// hour, a minute and a second.
 const UNITS: [i128; 4] = [86_400_000_000, 3_600_000_000, 60_000_000, 1_000_000];
@@ -85,7 +84,7 @@ pub fn year_month(text: &str) -> Result<Option<i128>> {
     let Some(parts) = components(body).filter(|p| p.iter().all(|&(place, n)| place < 2 && !n.contains('.'))) else { return Ok(None) };
     let mut months: i128 = 0;
     for (place, n) in parts {
-        let unit = if place == 0 { MONTHS } else { 1 };
+        let unit = if place == 0 { i128::from(MONTHS) } else { 1 };
         let value = n.parse::<i128>().ok().and_then(|v| v.checked_mul(unit));
         months = value.and_then(|v| months.checked_add(v)).ok_or_else(|| too_large(text))?;
     }
@@ -129,7 +128,7 @@ pub fn general(text: &str) -> Result<Option<(i128, i128)>> {
     let (mut months, mut micros) = (0_i128, 0_i128);
     for (place, n) in parts {
         if place < 2 {
-            let unit = if place == 0 { MONTHS } else { 1 };
+            let unit = if place == 0 { i128::from(MONTHS) } else { 1 };
             if n.contains('.') {
                 return Ok(None);
             }
@@ -194,7 +193,8 @@ fn component_micros(place: usize, n: &str) -> Component {
 /// P0M of none.
 pub fn year_month_text(months: i128) -> String {
     let size = months.unsigned_abs();
-    let (years, rest) = (size.checked_div(12).unwrap_or(0), size.checked_rem(12).unwrap_or(0));
+    let year = u128::from(MONTHS);
+    let (years, rest) = (size.checked_div(year).unwrap_or(0), size.checked_rem(year).unwrap_or(0));
     if size == 0 {
         return "P0M".to_owned();
     }

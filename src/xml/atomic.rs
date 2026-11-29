@@ -36,7 +36,7 @@ mod tests;
 pub use binary::{base64, base64_text, hex, hex_text};
 pub use duration::{day_time_text, units as duration_value, year_month_text};
 pub use exact::Exact;
-pub use moment::{LAST_YEAR, Moment, Shape};
+pub use moment::{LAST_YEAR, MONTHS, Moment, Shape};
 pub use number::{double, real_text};
 pub use types::{Ordered, Primitive, Production, WhiteSpace};
 pub use value::{EqualityKey, canonical, compare, digits, equal, equality_key, length};

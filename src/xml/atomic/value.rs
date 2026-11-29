@@ -14,7 +14,7 @@ use std::cmp::Ordering;
 use super::binary::{base64, hex};
 use super::duration::units;
 use super::exact::Exact;
-use super::moment::{Moment, Shape};
+use super::moment::{MONTHS, Moment, Shape};
 use super::number::{boolean, double, real_canonical};
 use super::types::Primitive;
 use super::{Atomic, AtomicType};
@@ -26,8 +26,6 @@ const ZONE_RANGE: i128 = 14 * 60;
 /// [Schema2 §3.2.6.2] The dateTimes the order of durations adds them to,
 /// 1696-09-01, 1697-02-01, 1903-03-01 and 1903-07-01, each at 00:00:00Z.
 const DURATION_STARTS: [(i64, i64); 4] = [(1696, 9), (1697, 2), (1903, 3), (1903, 7)];
-/// Months in a year.
-const MONTHS: i128 = 12;
 /// Years in a cycle of the Gregorian calendar.
 const CYCLE_YEARS: i128 = 400;
 /// Days in a cycle of the Gregorian calendar.
@@ -265,8 +263,8 @@ fn duration_order(x: (i128, i128), y: (i128, i128)) -> Option<Ordering> {
 /// `micros`. The months are added first, then the microseconds.
 fn end((year, month): (i64, i64), (months, micros): (i128, i128)) -> Option<i128> {
     let temp = i128::from(month).checked_sub(1)?.checked_add(months)?;
-    let end_month = temp.rem_euclid(MONTHS).checked_add(1)?;
-    let end_year = i128::from(year).checked_add(temp.div_euclid(MONTHS))?;
+    let end_month = temp.rem_euclid(i128::from(MONTHS)).checked_add(1)?;
+    let end_year = i128::from(year).checked_add(temp.div_euclid(i128::from(MONTHS)))?;
     let day = MICROS_PER_DAY.into();
     let days = civil_days(end_year, end_month)?.checked_add(micros.div_euclid(day))?;
     days.checked_mul(day)?.checked_add(micros.rem_euclid(day))

@@ -25,8 +25,9 @@ const END_HOUR: i64 = 24;
 const FRACTION_DIGITS: usize = 6;
 /// Minutes in an hour, seconds in a minute.
 const SIXTY: i64 = 60;
-/// Months in a year.
-const MONTHS: i64 = 12;
+/// [Schema2 §3.2.7.1] Months in a year, the one count of them that dates,
+/// durations and their functions share.
+pub const MONTHS: u32 = 12;
 
 /// Which date or time type a value is of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -130,7 +131,7 @@ fn date_part(text: &str) -> Result<Option<i64>> {
     let Some((year, rest)) = body.split_once('-') else { return Ok(None) };
     let lexical = year.len() >= YEAR_DIGITS && (year.len() == YEAR_DIGITS || !year.starts_with('0')) && rest.len() == 5;
     let (Some(y), Some(month), Some(day)) = (year_of(year), number(rest, 0, 2), number(rest, 3, 2)) else { return Ok(None) };
-    let valid = lexical && y > 0 && rest.as_bytes().get(2) == Some(&b'-') && (1..=MONTHS).contains(&month);
+    let valid = lexical && y > 0 && rest.as_bytes().get(2) == Some(&b'-') && (1..=i64::from(MONTHS)).contains(&month);
     if !valid || !(1..=days_in(y, month)).contains(&day) {
         return Ok(None);
     }
