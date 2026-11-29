@@ -125,7 +125,10 @@ fn begun(server: &Running, way: Way, client: &mut Client) -> (Raw, Vec<u8>, Dura
             raw.send(&Request::ChangeUser { user, mechanism, initial });
         }
     }
-    let Some(Reply::Challenge(server_first)) = raw.receive() else { panic!("no server-first") };
+    let server_first = match raw.receive() {
+        Some(Reply::Challenge(server_first)) => server_first,
+        other => panic!("{way:?}: no server-first, but {other:?}"),
+    };
     (raw, server_first, began.elapsed())
 }
 
