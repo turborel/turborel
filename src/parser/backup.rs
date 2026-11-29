@@ -50,7 +50,7 @@ pub(super) fn begins_backup_statement(first: Option<&Tok>, second: Option<&Tok>)
 impl Parser {
     /// Whether a statement of backups begins here.
     pub(super) fn at_backup_statement(&self) -> bool {
-        let restore = self.is_kw(kw::CREATE) && *self.peek_at(1) == Tok::Identifier(RESTORE.to_owned());
+        let restore = self.is_kw(kw::CREATE) && if let Tok::Identifier(s) = self.peek_at(1) { s == RESTORE } else { false };
         restore || begins_backup_statement(Some(self.peek()), Some(self.peek_at(1)))
     }
 

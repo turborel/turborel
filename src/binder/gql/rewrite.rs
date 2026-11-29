@@ -167,7 +167,10 @@ fn variable(text: Text<'_>, i: usize, (var, q): (&Var, &str)) -> Result<(String,
     let is = *text.tok(next) == Tok::KeyWord(kw::IS);
     let not = is && *text.tok(next.saturating_add(1)) == Tok::KeyWord(kw::NOT);
     let word = if not { next.saturating_add(2) } else { next.saturating_add(1) };
-    if is && *text.tok(word) == Tok::Identifier(LABELED.to_owned()) {
+    if is
+        && let Tok::Identifier(s) = text.tok(word)
+        && s == LABELED
+    {
         let (cond, after) = labels(text, word.saturating_add(1), &set)?;
         return Ok((if not { format!("NOT ({cond})") } else { cond }, after));
     }

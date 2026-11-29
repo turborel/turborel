@@ -69,7 +69,7 @@ impl Parser {
         self.expect_delim(delim::LEFT_PAREN)?;
         let mut names = vec![self.identifier()?];
         while self.accept_delim(delim::COMMA) {
-            let period = *self.peek_at(1) == Tok::Identifier(WITHOUT.to_owned());
+            let period = if let Tok::Identifier(s) = self.peek_at(1) { s == WITHOUT } else { false };
             let name = if period { self.application_period_name()? } else { self.identifier()? };
             if self.accept_word(WITHOUT) {
                 self.expect_kw(kw::OVERLAPS)?;

@@ -40,7 +40,15 @@ impl Drop for RefusingCalls {
 /// column a domain constraint's VALUE is bound as is VALUE again
 /// (`db/domains.rs`).
 fn tokens(src: &str) -> Option<Vec<Tok>> {
-    let value = |t: Tok| if t == Tok::Identifier(VALUE_COLUMN.to_owned()) { Tok::KeyWord(kw::VALUE) } else { t };
+    let value = |t: Tok| {
+        if let Tok::Identifier(s) = &t
+            && s == VALUE_COLUMN
+        {
+            Tok::KeyWord(kw::VALUE)
+        } else {
+            t
+        }
+    };
     let mut toks: Vec<Tok> = lex(src).ok()?.into_iter().map(|t| value(t.tok)).collect();
     toks.pop();
     Some(toks)
