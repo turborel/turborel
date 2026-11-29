@@ -24359,10 +24359,11 @@ and spend more on that than on both groupings.
 A column is taken so when three things hold (`GroupTable::merged_by`).
 The second's set function merges parts and has no filter. The column it
 names is one the first's table still keeps as a part's. And that column
-holds counts or exact totals, whose function writes its state, so each
-group's part is that state and never a result. Such states are of
-totals that do not depend on the order they are merged in, which is why
-they are written at all (D341). Merging them a column at a time thus
+holds counts or exact states, the totals or the extremes of exact
+numbers, whose function writes its state, so each group's part is that
+state and never a result (`States::is_merged_whole`). Such states do not
+depend on the order they are merged in, which is why they are written
+at all (D341). Merging them a column at a time thus
 gives what merging them in the order of the first's groups gives.
 
 Every other part is given as its value and merged by an accumulator.
