@@ -119,8 +119,15 @@ impl Parser {
                 _ => None,
             };
             if let Some(kind) = kind {
+                let clob = name == CLOB_NAME;
                 self.advance();
-                return self.lob_type(kind).map(Some);
+                let t = self.lob_type(kind)?;
+                // [ISO/IEC 9075-2:2023 §6.1] A <character large object type>
+                // may name its character set, but no national one does.
+                if clob {
+                    self.character_set_clause()?;
+                }
+                return Ok(Some(t));
             }
         }
         Ok(None)
@@ -148,6 +155,8 @@ impl Parser {
     /// `kind`, after its name. It is \[(`<character large object length>`)\]
     /// of a character one, \[(`<large object length>`)\] of a binary one. It
     /// is of the longest large object if none is written [SR10] (ID068).
+    /// A CHARACTER SET after it is the caller's, as of a `<character string
+    /// type>` and never of a national one.
     fn lob_type(&mut self, kind: LobKind) -> Result<DataType> {
         let (mut length, mut units) = (MAX_LOB_LENGTH, CharUnits::Characters);
         if self.accept_delim(delim::LEFT_PAREN) {
@@ -158,9 +167,6 @@ impl Parser {
                 self.accept_word(CHARACTERS);
             }
             self.expect_delim(delim::RIGHT_PAREN)?;
-        }
-        if kind == LobKind::Character {
-            self.character_set_clause()?;
         }
         Ok(DataType::Lob { kind, length, units })
     }
