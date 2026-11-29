@@ -160,7 +160,7 @@ fn a_loads_extent_read_back_takes_one_file_of_the_pool() {
     assert_eq!(read_back.len(), rows.len(), "every row read back");
     let first = format!("{read_back:?}");
     let before = next_file(&table);
-    for _ in 0..50 {
+    for _ in 0..50_u32 {
         assert_eq!(format!("{:?}", table.rows_of_extent(&extent).unwrap()), first, "read back alike");
     }
     assert_eq!(next_file(&table), before.checked_add(1).unwrap(), "no file registered but the probe");
