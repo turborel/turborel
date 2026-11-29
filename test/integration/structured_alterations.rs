@@ -225,7 +225,7 @@ fn an_attribute_is_added_while_nothing_stores_the_type_11_54() {
             "CREATE TABLE TT OF TP (REF IS OID SYSTEM GENERATED)",
         ],
     );
-    refused_by(&a, "ALTER TYPE TP ADD ATTRIBUTE W INTEGER", "§11.54 SR4] A.TT is a typed table of a type of the family of A.TP");
+    refused_by(&a, "ALTER TYPE TP ADD ATTRIBUTE W INTEGER", "§11.54 SR5] A.TT is a typed table of a type of the family of A.TP");
     ok(&a, &["CREATE FUNCTION W (S P) RETURNS INTEGER CONTAINS SQL RETURN 1"]);
     refused_by(&a, "ALTER TYPE P ADD ATTRIBUTE W INTEGER", "§11.54 SR6, SR7] a routine or method W of the family of A.P");
     ok(&a, &["CREATE FUNCTION V (S P, N INTEGER) RETURNS INTEGER CONTAINS SQL RETURN N"]);
