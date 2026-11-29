@@ -219,3 +219,17 @@ fn chunk_text_argument_forms() {
     assert!(prepared.0.return_type(&[varchar.clone(), varchar]).is_ok());
     assert_same(&prepared.0.call(&[Value::Null]).unwrap(), &Value::Null);
 }
+
+/// Verifies: [EXTENSION] (§12.2, §5.2) a character large object whose
+/// octets are not UTF-8 is SQLCODE -910 to EMBED and to TO_VECTOR alike,
+/// as every reader of a large object's text gives. Regression test:
+/// TO_VECTOR gave -301 where EMBED gave -910.
+#[test]
+fn a_clob_not_utf8_is_one_error_everywhere() {
+    use crate::value::lob::{Lob, LobKind, Part};
+    let broken = Value::Lob(Lob::of_parts(LobKind::Character, vec![Part::Inline(Arc::from(&[0xFF_u8][..]), 1)]));
+    let models = Arc::new(Embedders::built_in());
+    assert_eq!(routine(&models, "EMBED").call(&[text("HASH_DENSE"), broken.clone()]).unwrap_err().sqlcode(), -910_i32);
+    let to_vector = crate::vector::functions().into_iter().find(|f| f.name() == "TO_VECTOR").unwrap();
+    assert_eq!(to_vector.call(&[broken]).unwrap_err().sqlcode(), -910_i32);
+}

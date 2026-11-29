@@ -22,8 +22,9 @@ use crate::error::{Code, Result, SqlError};
 use crate::value::types::{Descriptor, ExtensionType, ExtensionValue, Kind, TypeParams};
 use crate::value::{Binary, Bucket, DataType, SqlType, Value};
 
-/// The most octets of a character large object read as a vector's text.
-const MOST_TEXT: u64 = 16_777_216;
+/// The most octets of a character large object read as a vector's text,
+/// as many as a text EMBED reads.
+const MOST_TEXT: u64 = super::embed::MOST_TEXT_BYTES;
 
 /// The VECTOR type.
 #[derive(Debug)]
@@ -94,7 +95,8 @@ fn checked<'a>(v: &'a Value, t: &DataType) -> Result<VectorRef<'a>> {
     if fits(&view, shape(t)) { Ok(view) } else { Err(not_of(t)) }
 }
 
-/// A character string's text, of a CHARACTER or a CLOB value.
+/// A character string's text, of a CHARACTER or a CLOB value. A CLOB not
+/// UTF-8 is SQLCODE -910, as every reader of a large object's text gives.
 pub(crate) fn text_of(v: &Value) -> Result<Option<String>> {
     if let Value::Char(s) = v {
         return Ok(Some(s.to_string()));
@@ -104,7 +106,7 @@ pub(crate) fn text_of(v: &Value) -> Result<Option<String>> {
         return Ok(None);
     }
     let bytes = lob.bounded(MOST_TEXT)?.ok_or_else(|| super::out_of_range("the vector's text is too long"))?;
-    String::from_utf8(bytes).map(Some).map_err(|_| super::bad_literal("not UTF-8"))
+    String::from_utf8(bytes).map(Some).map_err(|_| crate::value::lob::broken("a character large object's octets are not UTF-8"))
 }
 
 impl SqlType for VectorType {

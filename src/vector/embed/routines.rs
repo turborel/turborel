@@ -169,7 +169,7 @@ pub fn text_of(v: &Value) -> Result<Option<String>> {
         Value::Char(s) => Ok(Some(s.to_string())),
         Value::Lob(lob) => {
             let bytes = lob.bounded(MOST_TEXT_BYTES)?.ok_or_else(|| data("reads a text of at most 16 MiB"))?;
-            String::from_utf8(bytes).map(Some).map_err(|_| SqlError::new(Code::Api, "[EXTENSION] a text is not UTF-8"))
+            String::from_utf8(bytes).map(Some).map_err(|_| crate::value::lob::broken("a character large object's octets are not UTF-8"))
         }
         Value::Exact(_)
         | Value::Approx(_)
