@@ -264,7 +264,7 @@ pub const GENERATED: [Mutation; 28] = [
     Mutation {
         name: "generations-of-own-schema",
         package: Package::Core,
-        breaks: "DROP SCHEMA with CASCADE takes for other schemas' none of the generated columns that name its domains or collations",
+        breaks: "DROP SCHEMA with CASCADE drops first none of the generated columns of other schemas that name its domains or collations",
         file: "src/db/generated/named.rs",
         original: "let other = |schema: &str| schema != auth;",
         replacement: "let other = |_: &str| false;",

@@ -15,7 +15,7 @@ pub const JSON_TYPE: [Mutation; 19] = [
     Mutation {
         name: "json-type-object-key-unsorted",
         package: Package::Core,
-        breaks: "an object's comparison key keeps its members in written order, so {a:1,b:2} and {b:2,a:1} are unequal",
+        breaks: "an object's comparison key keeps its members in the reverse of written order, not sorted, so {a:1,b:2} and {b:2,a:1} are unequal",
         file: "src/json/binary/key.rs",
         original: "            members.sort();",
         replacement: "            members.reverse();",
@@ -55,7 +55,7 @@ pub const JSON_TYPE: [Mutation; 19] = [
     Mutation {
         name: "json-type-directory-unsorted",
         package: Package::Core,
-        breaks: "an object's key directory is written in member order, not key order, so its own check refuses it",
+        breaks: "an object's key directory is written in the reverse of member order, not key order, so its own check refuses it",
         file: "src/json/binary/write.rs",
         original: "    directory.sort_by(|a, b| a.0.cmp(b.0));",
         replacement: "    directory.reverse();",

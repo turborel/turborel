@@ -156,7 +156,7 @@ pub const REGEX: [Mutation; 55] = [
     Mutation {
         name: "like-regex-null-false",
         package: Package::Core,
-        breaks: "LIKE_REGEX of a null operand is false, not unknown",
+        breaks: "LIKE_REGEX of a null pattern or flag is false, not unknown",
         file: "src/functions/regex.rs",
         original: "else { return Ok(Value::Null) };",
         replacement: "else { return Ok(Value::Bool(false)) };",

@@ -83,7 +83,7 @@ pub const JSON_PATH: [Mutation; 23] = [
     Mutation {
         name: "json-sign-of-no-number-dropped",
         package: Package::Core,
-        breaks: "a sign of an item that is no number drops it, not 2203B",
+        breaks: "a sign of an item that is no number is not 2203B, a minus dropping the item and a plus keeping it",
         file: "src/json/path/eval/arithmetic.rs",
         original: "        if base.iter().any(|each| number(each).is_none()) {",
         replacement: "        if false {",

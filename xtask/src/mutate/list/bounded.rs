@@ -187,7 +187,7 @@ pub const BOUNDED_FETCH: [Mutation; 17] = [
     Mutation {
         name: "shared-bound-keeps-the-last",
         package: Package::Core,
-        breaks: "a bound shared by a sort's morsels counts the last first keys offered, not the first (RULES.md D1241)",
+        breaks: "a bound shared by a sort's morsels counts the first keys that sort last, not those that sort first (RULES.md D1241)",
         file: "src/storage/condition/threshold.rs",
         original: "is_some_and(|last| offered < *last)",
         replacement: "is_some_and(|last| offered > *last)",

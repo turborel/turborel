@@ -87,7 +87,7 @@ pub const REWRITES: [Mutation; 41] = [
     Mutation {
         name: "rewrites-typed-bound-widened",
         package: Package::Core,
-        breaks: "exact arithmetic past 18 digits can raise",
+        breaks: "exact arithmetic of 39 digits, past MAX_EXACT_PRECISION, is taken as unable to raise",
         file: "src/logical/raises.rs",
         original: "    (precision <= MAX_EXACT_PRECISION).then_some((precision, scale))",
         replacement: "    (precision <= MAX_EXACT_PRECISION + 1).then_some((precision, scale))",
@@ -247,7 +247,7 @@ pub const REWRITES: [Mutation; 41] = [
     Mutation {
         name: "pregrouped-whatever-it-spares",
         package: Package::Core,
-        breaks: "the right operand is grouped first though it has a row a key (RULES.md D1112)",
+        breaks: "the right operand is grouped first though grouping it spares fewer rows than the left operand has (RULES.md D1112)",
         file: "src/optimizer/pregrouped.rs",
         original: "rows(shape.right) - rows(&keyed) > rows(shape.left)",
         replacement: "rows(shape.right) - rows(&keyed) > -1.0_f64",

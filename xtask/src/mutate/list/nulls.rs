@@ -104,7 +104,7 @@ pub const NULLS: [Mutation; 27] = [
     Mutation {
         name: "nulls-index-any",
         package: Package::Core,
-        breaks: "an index on the columns of a key of NULLS NOT DISTINCT holds nulls though it is not the key's",
+        breaks: "an index not unique and not a B-tree's, on the columns of a key of NULLS NOT DISTINCT, holds nulls though it is not the key's",
         file: "src/db/collations.rs",
         original: "        let nulls = ix.unique && table.nulls_not_distinct(&ix.columns);",
         replacement: "        let nulls = table.nulls_not_distinct(&ix.columns);",

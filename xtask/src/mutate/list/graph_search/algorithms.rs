@@ -44,7 +44,7 @@ pub const GRAPH_ALGO: [Mutation; 20] = [
     Mutation {
         name: "graph-algo-kcore-falls-late",
         package: Package::Core,
-        breaks: "a vertex falls from the k-core only once its degree is below k - 1, so its core number is wrong",
+        breaks: "a vertex falls from the k-core only once its degree is below k, a step late, so its core number is wrong",
         file: "src/graph/algo/kcore.rs",
         original: "== Some(k.saturating_add(1))",
         replacement: "== Some(k)",

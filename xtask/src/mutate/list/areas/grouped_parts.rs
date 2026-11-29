@@ -353,7 +353,7 @@ pub const GROUPED_PARTS: [Mutation; 51] = [
     Mutation {
         name: "top-groups-picked-by-group-number",
         package: Package::Core,
-        breaks: "groups picked before they are made tie by their numbers in their partition, not by their first rows (RULES.md D1256)",
+        breaks: "groups picked before they are made tie the other way, the one of the later first row taken (RULES.md D1256)",
         file: "src/exec/parallel/grouped/top.rs",
         original: "keys.push(SortKey::ascending(sorted_by.len()));",
         replacement: "keys.push(SortKey { descending: true, ..SortKey::ascending(sorted_by.len()) });",

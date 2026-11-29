@@ -100,7 +100,7 @@ pub const SPATIAL_LR: [Mutation; 10] = [
     Mutation {
         name: "lr-forward-spatial-operation",
         package: Package::Core,
-        breaks: "a geometry function wrapped with the routines of its name loses its spatial operation, so its R-tree plan",
+        breaks: "a geometry function wrapped with the routines of its name loses its spatial operation, and so its R-tree plan",
         file: "src/spatial/lr/sql/dispatch.rs",
         original: "self.fallback.as_ref().and_then(|f| f.spatial_operation())",
         replacement: "None",

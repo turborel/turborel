@@ -55,7 +55,7 @@ pub const JSON: [Mutation; 37] = [
     Mutation {
         name: "json-starts-with-of-format-json",
         package: Package::Core,
-        breaks: "§9.46 SR8 lets the initial of starts with be an argument FORMAT JSON",
+        breaks: "the initial of starts with may be an argument FORMAT JSON, against §9.46 SR8",
         file: "src/binder/json.rs",
         original: "if argument.input.format.is_some() || !t.is_character() {",
         replacement: "if !t.is_character() {",

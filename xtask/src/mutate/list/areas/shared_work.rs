@@ -157,7 +157,7 @@ pub const SHARED_WORK: [Mutation; 16] = [
     Mutation {
         name: "quiet-filter-nulls-unjudged",
         package: Package::Core,
-        breaks: "a column a filter below a set function compares is taken to may hold a null (D1132)",
+        breaks: "a column a filter below a set function compares is taken as one that may hold a null (D1132)",
         file: "src/optimizer/unnesting/quiet.rs",
         original: "        return conjuncts.iter().any(|c| rejects(c, column)) || filled(input, column, catalog, deeper);",
         replacement: "        return filled(input, column, catalog, deeper);",

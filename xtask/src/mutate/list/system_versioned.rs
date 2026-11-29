@@ -145,7 +145,7 @@ pub const SYSTEM_VERSIONED: [Mutation; 34] = [
     Mutation {
         name: "system-value-given",
         package: Package::Core,
-        breaks: "INSERT gives a system-time column a value without OVERRIDING USER VALUE [§14.11 SR13d]",
+        breaks: "INSERT OVERRIDING SYSTEM VALUE gives a system-time column a value, not only OVERRIDING USER VALUE [§14.11 SR13d]",
         file: "src/db/generated/rows.rs",
         original: "if column.system_time().is_some() && given != Given::Defaulted && overriding != Some(Overriding::User) {",
         replacement: "if column.system_time().is_some() && given != Given::Defaulted && overriding == None {",

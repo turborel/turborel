@@ -23,7 +23,7 @@ pub const XML_SCOPED: [Mutation; 12] = [
     Mutation {
         name: "xml-subquery-options-after-outer",
         package: Package::Core,
-        breaks: "a subquery searches the query around it before its own <with clause>",
+        breaks: "a subquery's own <with clause> options are not in scope of it, the query around it searched alone",
         file: "src/binder/xml/scope.rs",
         original: "while let Some(c) = clause.filter(|c| !same(c, around)) {",
         replacement: "while let Some(c) = clause.filter(|_| binder.outer.is_none()) {",

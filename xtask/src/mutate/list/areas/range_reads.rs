@@ -235,7 +235,7 @@ pub const RANGE_READS: [Mutation; 23] = [
     Mutation {
         name: "index-only-priced-by-the-window",
         package: Package::Core,
-        breaks: "an index-only read is priced by the zones settled now, none just after a write (RULES.md D1233)",
+        breaks: "an index-only read is priced as though no zone were settled, as just after a write",
         file: "src/engine/rows.rs",
         original: "        Some(1.0_f64)",
         replacement: "        Some(0.0_f64)",

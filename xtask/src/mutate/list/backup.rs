@@ -89,7 +89,7 @@ pub const BACKUP: [Mutation; 14] = [
     Mutation {
         name: "backup-record-stop",
         package: Package::Core,
-        breaks: "verification takes a record at or past a backup's stop",
+        breaks: "verification takes a record at a backup's stop",
         file: "src/backup/decide.rs",
         original: "last.is_none_or(|l| at > l) && at >= from && at < stop",
         replacement: "last.is_none_or(|l| at > l) && at >= from && at <= stop",

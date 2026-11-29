@@ -300,7 +300,7 @@ pub const TEMPORAL: [Mutation; 51] = [
     Mutation {
         name: "portion-period-column-set",
         package: Package::Core,
-        breaks: "a SET clause of the period's end column is taken [§14.14 SR7a ii]",
+        breaks: "a SET clause of the period's start column is taken [§14.14 SR7a ii]",
         file: "src/binder/portion.rs",
         original: "set.iter().find(|s| s.column == period.start || s.column == period.end)",
         replacement: "set.iter().find(|s| s.column == period.end)",

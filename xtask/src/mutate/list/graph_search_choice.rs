@@ -43,7 +43,7 @@ pub const GRAPH_SEARCH_CHOICE: [Mutation; 7] = [
     Mutation {
         name: "graph-choice-hint-ignored",
         package: Package::Core,
-        breaks: "a PATH_ALGO hint is ignored: the algorithm is chosen by cost, and a hint that cannot answer the pattern is not refused",
+        breaks: "a PATH_ALGO hint is ignored, the algorithm chosen by cost, and a hint that cannot answer the pattern is not refused",
         file: "src/graph/search/choice.rs",
         original: "            Some(hint) => hinted(natural, hint, point)?,",
         replacement: "            Some(_) => by_cost(natural, estimate),",

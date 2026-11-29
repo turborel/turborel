@@ -141,7 +141,7 @@ pub const DISTINCT_PREDICATE: [Mutation; 14] = [
     Mutation {
         name: "distinct-predicate-collated-key-plain",
         package: Package::Core,
-        breaks: "a join on IS NOT DISTINCT FROM of collated strings matches a null name with nothing",
+        breaks: "a join on IS NOT DISTINCT FROM of collated strings matches a null with nothing, not with a null",
         file: "src/physical/collated.rs",
         original: "            (first, second, true)",
         replacement: "            (first, second, false)",

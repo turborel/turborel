@@ -61,7 +61,7 @@ pub const RENAME: [Mutation; 11] = [
     Mutation {
         name: "rename-bounds-kept",
         package: Package::Core,
-        breaks: "a period bounded by the column renamed keeps its old name",
+        breaks: "a period bounded by the column renamed is still bounded by its old name",
         file: "src/db/alter/rename.rs",
         original: "renamed_bounds(&mut next, column, to);",
         replacement: "",

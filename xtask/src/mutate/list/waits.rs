@@ -92,7 +92,7 @@ pub const WAITS: [Mutation; 18] = [
     Mutation {
         name: "signal-uncounted",
         package: Package::Core,
-        breaks: "signals: a waiter is not counted, so a notify skips it and it waits for nothing",
+        breaks: "a waiter on a signal is not counted, so a notify skips it and it waits for nothing",
         file: "src/sync/signal.rs",
         original: "        waiting.fetch_add(1, Ordering::SeqCst);",
         replacement: "        waiting.fetch_add(0, Ordering::SeqCst);",
@@ -102,7 +102,7 @@ pub const WAITS: [Mutation; 18] = [
     Mutation {
         name: "signal-notify-skipped",
         package: Package::Core,
-        breaks: "signals: a notify of all is skipped while threads wait, so none wakes",
+        breaks: "a signal's notify of all is skipped while threads wait, so none wakes",
         file: "src/sync/signal.rs",
         original: "        if self.waiting.load(Ordering::SeqCst) > 0 {\n            self.condvar.notify_all();",
         replacement: "        if self.waiting.load(Ordering::SeqCst) == 0 {\n            self.condvar.notify_all();",

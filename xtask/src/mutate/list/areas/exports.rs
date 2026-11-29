@@ -89,7 +89,7 @@ pub const EXPORTS: [Mutation; 11] = [
     Mutation {
         name: "native-numbered",
         package: Package::Client,
-        breaks: "native rows keep the server's locator, not their own number",
+        breaks: "native rows give a large object a number that none of the octets sent after them carry",
         file: "client/src/export/native.rs",
         original: "            Ok(Lob::of_locator(l.kind(), number, (l.octets(), l.chars())))",
         replacement: "            Ok(Lob::of_locator(l.kind(), number.wrapping_add(7), (l.octets(), l.chars())))",

@@ -140,7 +140,7 @@ pub const PARALLEL: [Mutation; 27] = [
     Mutation {
         name: "grant-whole-free-budget",
         package: Package::Core,
-        breaks: "a work grant takes all the free budget, leaving none for the grants after it",
+        breaks: "a work grant takes all of the grants' half of the free budget, leaving none for the grants after it",
         file: "src/spill/grant.rs",
         original: "ceiling.min(share.saturating_sub(held) >> 1_u32)",
         replacement: "ceiling.min(share.saturating_sub(held))",

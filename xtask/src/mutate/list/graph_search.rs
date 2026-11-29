@@ -101,7 +101,7 @@ pub const GRAPH_SEARCH: [Mutation; 12] = [
     Mutation {
         name: "graph-parallel-results-unordered",
         package: Package::Core,
-        breaks: "parallel morsels' results are put back in the order the workers finish, not the morsels'",
+        breaks: "parallel morsels' results are put back last morsel first, not in the morsels' order",
         file: "src/threads/morsels.rs",
         original: "    done.sort_unstable_by_key(|d| d.0);",
         replacement: "    done.sort_unstable_by_key(|d| std::cmp::Reverse(d.0));",

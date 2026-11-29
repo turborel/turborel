@@ -51,7 +51,7 @@ pub const SORTS: [Mutation; 25] = [
     Mutation {
         name: "sort-place-dropped",
         package: Package::Core,
-        breaks: "a comparison sort of short keys breaks ties by no place, so is not stable",
+        breaks: "a comparison sort of short keys breaks ties by place reversed, so rows of equal keys come last first",
         file: "src/exec/sort/normal/order.rs",
         original: "    pairs.sort_unstable();",
         replacement: "    pairs.sort_unstable_by_key(|p| std::cmp::Reverse(p.1));\n    pairs.sort_by_key(|p| p.0);",
@@ -101,7 +101,7 @@ pub const SORTS: [Mutation; 25] = [
     Mutation {
         name: "sort-top-bound-raised-away",
         package: Package::Core,
-        breaks: "a top-N's bound widens instead of narrowing, so a scan may pass over a group holding one of the first rows",
+        breaks: "a top-N's bound widens instead of narrowing, so it holds the first value it is given and the scan passes over fewer groups",
         file: "src/storage/condition/threshold.rs",
         original: "let past = if self.descending { Ordering::Greater } else { Ordering::Less };",
         replacement: "let past = if self.descending { Ordering::Less } else { Ordering::Greater };",
@@ -131,7 +131,7 @@ pub const SORTS: [Mutation; 25] = [
     Mutation {
         name: "sort-cancel-unlooked",
         package: Package::Core,
-        breaks: "a sort held in memory never looks for a cancel as it gives its rows",
+        breaks: "a sort held in memory looks for a cancel only at the first row of each fetch, never once every so many rows it gives",
         file: "src/exec/sort.rs",
         original: "at.is_multiple_of(every.max(1))",
         replacement: "at == usize::MAX",

@@ -26,7 +26,7 @@ pub const SERVER: [Mutation; 3] = [
     Mutation {
         name: "permit-room-untold",
         package: Package::Server,
-        breaks: "worker permits: one taken leaving room wakes no waiter, so a limit raised lets in one at a time as permits are given back",
+        breaks: "a worker permit taken leaving room wakes no waiter, so a limit raised lets in one at a time as permits are given back",
         file: "server/src/limit.rs",
         original: "        if room {",
         replacement: "        if false && room {",

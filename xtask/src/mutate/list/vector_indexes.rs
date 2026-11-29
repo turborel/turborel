@@ -261,7 +261,7 @@ pub const VECTOR_INDEXES: [Mutation; 49] = [
     Mutation {
         name: "diskann-rerank",
         package: Package::Core,
-        breaks: "DiskANN's RERANK OFF still gives its whole list, or ON only the rows asked",
+        breaks: "DiskANN's RERANK ON gives the rows asked alone, not its whole list to order again",
         file: "src/index/diskann.rs",
         original: "{ list.max(ask.wanted) } else { ask.wanted }",
         replacement: "{ ask.wanted } else { ask.wanted }",

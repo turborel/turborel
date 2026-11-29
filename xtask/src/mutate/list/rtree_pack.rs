@@ -110,7 +110,7 @@ pub const RTREE_PACK: [Mutation; 16] = [
     Mutation {
         name: "rtree-pack-tiles-across",
         package: Package::Core,
-        breaks: "each node's children are cut from the whole level, so siblings overlap",
+        breaks: "a slab holds half a node more than its whole nodes, so a node takes entries of two slabs and siblings overlap",
         file: "src/engine/rtree/pack.rs",
         original: "let per_slab = span.saturating_mul(nodes.div_ceil(slabs.max(1)));",
         replacement: "let per_slab = span.saturating_mul(nodes.div_ceil(slabs.max(1))).saturating_add(span / 2);",

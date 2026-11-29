@@ -448,7 +448,7 @@ pub const GROUP_TABLE: [Mutation; 53] = [
     Mutation {
         name: "partition-never-wide",
         package: Package::Core,
-        breaks: "a partition's table never goes wide, however many groups it holds (RULES.md D1300)",
+        breaks: "a partition's table past the bound never goes wide, only one a sample sends early",
         file: "src/exec/parallel/grouped/waves/wide.rs",
         original: "if table.len() <= past {",
         replacement: "if table.len() <= past.max(usize::MAX) {",

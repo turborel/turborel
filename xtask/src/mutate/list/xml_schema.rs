@@ -311,7 +311,7 @@ pub const XML_SCHEMA: [Mutation; 51] = [
     Mutation {
         name: "xquery-validate-in-scope-schema",
         package: Package::Core,
-        breaks: "XQuery's validate finds no registered XML Schema in scope",
+        breaks: "XQuery's validate takes a schema in scope of another namespace than the element's",
         file: "src/xquery/eval/validate.rs",
         original: "        self.module_context().schemas.iter().find(|s| s.namespace == namespace)",
         replacement: "        self.module_context().schemas.iter().find(|s| s.namespace != namespace)",

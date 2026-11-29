@@ -22,7 +22,7 @@ pub const SEMI_JOINS: [Mutation; 13] = [
     Mutation {
         name: "semi-built-left-keeps-matched",
         package: Package::Core,
-        breaks: "a right antijoin gives the left rows a right row matched, as a semi join does",
+        breaks: "a right antijoin gives every left row, those a right row matched among them",
         file: "src/exec/join/semi.rs",
         original: ".filter(move |&(_, marked)| marked != anti)",
         replacement: ".filter(move |&(_, marked)| marked || anti)",
@@ -42,7 +42,7 @@ pub const SEMI_JOINS: [Mutation; 13] = [
     Mutation {
         name: "semi-inner-reassociates",
         package: Package::Core,
-        breaks: "an inner join may not reassociate over a semi join or an antijoin below it",
+        breaks: "a semi join may not reassociate over an inner join below it",
         file: "src/physical/enumerate/conflicts.rs",
         original: "        (Kind::Inner, Kind::Inner | Kind::Left | Kind::Semi | Kind::Anti) => true,",
         replacement: "        (Kind::Inner, Kind::Inner | Kind::Left | Kind::Anti) => true,\n        (Kind::Inner, Kind::Semi) => false,",
