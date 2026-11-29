@@ -25,7 +25,7 @@ fn run(held: &mut Held, work: Work) -> Vec<Reply> {
 /// Whether `replies` is one completion, of a transaction `active` or
 /// not.
 fn completed(replies: &[Reply], active: bool) -> bool {
-    let [Reply::Complete(Completed { sqlcode: 0, active: a, .. })] = replies else { return false };
+    let [Reply::Complete(Completed { sqlcode: 0_i32, active: a, .. })] = replies else { return false };
     *a == active
 }
 
