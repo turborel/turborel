@@ -405,10 +405,10 @@ fn number_of_digits(negative: bool, digits: &str, exponent: i64) -> Result<Value
     let count = i64::try_from(digits.len()).unwrap_or(i64::MAX);
     let scale = count.saturating_sub(exponent);
     let precision = u32::try_from(count.max(exponent)).unwrap_or(u32::MAX);
-    let exact_scale = u32::try_from(scale).ok().filter(|scale| *scale <= JSON_EXACT_DIGITS);
-    if let (Some(scale), true) = (exact_scale, precision <= JSON_EXACT_DIGITS) {
+    let places = u32::try_from(scale).ok().filter(|places| *places <= JSON_EXACT_DIGITS);
+    if let (Some(places), true) = (places, precision <= JSON_EXACT_DIGITS) {
         let units: i128 = digits.parse().map_err(|_| malformed("a number's digits are not digits"))?;
-        return Ok(Value::Exact(Decimal::new(if negative { units.saturating_neg() } else { units }, scale)));
+        return Ok(Value::Exact(Decimal::new(if negative { units.saturating_neg() } else { units }, places)));
     }
     if let Some(d) = DecFloat::of_digits(negative, digits, scale.saturating_neg(), MAX_DECFLOAT_PRECISION)
         .filter(|_| u32::try_from(digits.len()).is_ok_and(|n| n <= MAX_DECFLOAT_PRECISION))
