@@ -170,7 +170,7 @@ impl HostPlugin {
         let manifest = read_manifest(&directory, spec)?;
         let executable = manifest.executable(std::env::consts::OS)?;
         let program = directory.join(&executable);
-        let pinned = pinned_check(host, spec, &program)?;
+        let pinned = pinned_check(host, (spec, &manifest), &program)?;
         pinned(&directory)?;
         let limits = (Arc::clone(&host.limits), Arc::clone(&host.memory));
         let pool = Pool::new(&manifest.name, (directory.clone(), executable), manifest.kinds(), limits).with_check(pinned).named_by_host();
@@ -211,9 +211,8 @@ fn read_manifest(directory: &Path, spec: &HostSpec) -> Result<Manifest> {
 /// What checks the program as each process starts. It checks its pinned
 /// digest, if one is, and a package's digests and signature, as an
 /// extension's are.
-fn pinned_check(host: &Arc<Host>, spec: &HostSpec, program: &Path) -> Result<super::host::Check> {
-    let crypto_kind = Manifest::parse(&std::fs::read_to_string(spec.directory.join(MANIFEST_FILE)).unwrap_or_default())
-        .is_ok_and(|m| m.hosted.iter().any(|d| d.kind == HostKind::PackageCrypto));
+fn pinned_check(host: &Arc<Host>, (spec, manifest): (&HostSpec, &Manifest), program: &Path) -> Result<super::host::Check> {
+    let crypto_kind = manifest.hosted.iter().any(|d| d.kind == HostKind::PackageCrypto);
     if crypto_kind && spec.digest.is_none() {
         return Err(unavailable(&format!(
             "{} brings package cryptography, so PLUGINS.HOST must pin its program's digest, checked by the host's own (RULES.md D229)",
@@ -315,14 +314,7 @@ impl HostLink {
 
     /// `got`, its failure stopping the node if `stops` says it does.
     fn failing<T>(&self, got: Result<T>, stops: fn(&SqlError) -> bool) -> Result<T> {
-        got.map_err(|e| {
-            if !stops(&e) {
-                return e;
-            }
-            let why = format!("{}.{}: {}", self.plugin.manifest.name, self.object, e.msg);
-            self.plugin.stop.stop(&why);
-            host_failed(&self.plugin.manifest.name, &e.msg)
-        })
+        got.map_err(|e| if stops(&e) { self.stopped_by(&e) } else { e })
     }
 
     /// A process of its plug-in kept for this object's calls, as a spill
@@ -367,6 +359,6 @@ impl HostLease {
 }
 
 /// Whether `e` is of a process failing, not of a program's ERROR.
-fn process_failed(e: &SqlError) -> bool {
+pub(crate) fn process_failed(e: &SqlError) -> bool {
     e.state.is_some_and(|s| [ENDED, TIMED_OUT, VIOLATION, TOO_LONG].contains(&s))
 }

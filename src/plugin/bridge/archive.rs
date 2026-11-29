@@ -11,8 +11,8 @@
 use std::sync::Arc;
 
 use crate::error::SqlError;
-use crate::plugin::errors::{ENDED, TIMED_OUT, TOO_LONG, VIOLATION, host_failed};
-use crate::plugin::hosted::{HostLink, Stop};
+use crate::plugin::errors::host_failed;
+use crate::plugin::hosted::{HostLink, Stop, process_failed};
 use crate::plugin::payload::replication::ARCHIVE;
 
 use super::Link;
@@ -35,8 +35,7 @@ impl Stopping {
     /// `e`, a call's failure. A process failing trips the stop and is
     /// SQLSTATE 38T11. A program's ERROR is returned as it is.
     pub fn failed(&self, link: &Link, e: SqlError) -> SqlError {
-        let process = e.state.is_some_and(|s| [ENDED, TIMED_OUT, VIOLATION, TOO_LONG].contains(&s));
-        if !process {
+        if !process_failed(&e) {
             return e;
         }
         self.stop.stop(&format!("{}.{}: {}", self.plugin, link.object, e.msg));
