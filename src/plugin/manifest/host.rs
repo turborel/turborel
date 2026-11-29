@@ -167,21 +167,6 @@ impl HostDeclared {
         }
     }
 
-    /// The character string `option` gives, if it is written.
-    ///
-    /// # Errors
-    ///
-    /// SQLSTATE 38T06 if it is written as a number.
-    pub fn text(&self, option: &str) -> Result<Option<&str>> {
-        match self.option(option) {
-            None => Ok(None),
-            Some(HostOption::Text(t)) => Ok(Some(t)),
-            Some(HostOption::Number(_)) => {
-                Err(invalid_manifest(&format!("{} {}: {option} is a character string", self.kind.word(), self.name)))
-            }
-        }
-    }
-
     /// The value of `option`, if it is written.
     fn option(&self, option: &str) -> Option<&HostOption> {
         self.options.iter().find(|(n, _)| n.eq_ignore_ascii_case(option)).map(|(_, v)| v)
