@@ -61,6 +61,10 @@ const HOOKS_DIR: &str = ".githooks";
 /// would run the benchmarks too, unoptimized, and they measure and do not
 /// test (D6).
 const TEST_ARGS: [&str; 8] = ["test", "--workspace", "--features", SIMULATOR, "--lib", "--bins", "--tests", "--quiet"];
+/// Runs the doc tests of every member of the workspace that has a library,
+/// so a crate added to the workspace has its doc tests run with no list
+/// to keep. Coverage measures fewer crates (`coverage::PACKAGES`).
+const DOC_TEST_ARGS: [&str; 6] = ["test", "--workspace", "--features", SIMULATOR, "--doc", "--quiet"];
 /// Builds the examples, which `TEST_ARGS` leaves out, before the tests
 /// run, because the plug-in tests start the example plug-in as a program
 /// of its own, from the build directory.
@@ -174,11 +178,7 @@ fn verify(root: &Path, with_coverage: bool) -> Result<()> {
     command::cargo(root, &EXAMPLE_ARGS, NO_ENV)?;
     command::cargo(root, &TEST_ARGS, NO_ENV)?;
     step("doc tests (R-TEST-1)");
-    let mut doc_tests = vec!["test", "--doc", "--quiet"];
-    for package in coverage::PACKAGES {
-        doc_tests.extend(["--package", package]);
-    }
-    command::cargo(root, &doc_tests, NO_ENV)?;
+    command::cargo(root, &DOC_TEST_ARGS, NO_ENV)?;
     if with_coverage {
         step("coverage (R-COV)");
         coverage::run(root)?;
