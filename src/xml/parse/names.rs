@@ -12,13 +12,11 @@ use super::Parser;
 use super::attlist::Kind as AttKind;
 use crate::error::Result;
 use crate::xml::chars::{COLON, Version, is_ncname, qname_parts};
-use crate::xml::tree::{Binding, ElementStart, QName, Specified, XML_NAMESPACE, XML_PREFIX, XMLNS_NAMESPACE};
+use crate::xml::tree::{Binding, ElementStart, QName, Specified, XML_NAMESPACE, XML_PREFIX, XMLNS_NAMESPACE, is_xml_id};
 
 /// The attribute that declares the default namespace, and the prefix of
 /// those that declare a prefix [Namespaces 1.0 §2 \[1\] to \[3\]] [Namespaces 1.1 §3 \[1\] to \[3\]].
 pub(super) const XMLNS: &str = "xmlns";
-/// [XQueryDM §6.3.3] The local name of `xml:id`.
-const ID: &str = "id";
 
 /// An attribute as its start tag gives it, or its declaration's default
 /// does. It is its name as written and its value normalized by its type,
@@ -183,7 +181,7 @@ impl Parser {
 /// normalized as an ID's [XQueryDM §6.3.3]. It is an IDREF or IDREFS if
 /// declared one.
 fn identified(name: QName, raw: RawAttribute) -> Specified {
-    let xml_id = name.uri.as_deref() == Some(XML_NAMESPACE) && &*name.local == ID;
+    let xml_id = is_xml_id(&name);
     let value = if xml_id && raw.kind == AttKind::Cdata { super::attlist::tokenized(&raw.value) } else { raw.value };
     Specified { name, value, is_id: xml_id || raw.kind == AttKind::Id, is_idrefs: raw.kind == AttKind::References }
 }
