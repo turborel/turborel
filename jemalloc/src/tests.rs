@@ -213,6 +213,6 @@ fn the_options_built_in_are_those_jemalloc_runs_with() {
     // SAFETY: the name is a NUL-terminated string, and `old` points to a
     // `usize` of `len` bytes, the size jemalloc writes for this option.
     let read = unsafe { mallctl(c"opt.oversize_threshold".as_ptr(), (&raw mut threshold).cast(), &raw mut len, std::ptr::null_mut(), 0) };
-    assert_eq!((read, len), (0, size_of::<usize>()));
-    assert_eq!(threshold, 0);
+    assert_eq!((read, len), (0_i32, size_of::<usize>()));
+    assert_eq!(threshold, 0_usize);
 }
