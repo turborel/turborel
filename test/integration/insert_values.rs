@@ -159,7 +159,8 @@ fn a_query_in_parentheses_is_no_column_list_14_11() {
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER) CREATE TABLE U (K INTEGER)").unwrap();
     let s = db.session("A");
     s.run("INSERT INTO U VALUES (1)").unwrap();
-    let written = ["INSERT INTO T (VALUES (2))", "INSERT INTO T (SELECT K FROM U)", "INSERT INTO T (TABLE U)", "INSERT INTO T (K) (TABLE U)"];
+    let written =
+        ["INSERT INTO T (VALUES (2))", "INSERT INTO T (SELECT K FROM U)", "INSERT INTO T (TABLE U)", "INSERT INTO T (K) (TABLE U)"];
     for sql in written {
         s.run(sql).unwrap_or_else(|e| panic!("{sql}: {e}"));
     }
