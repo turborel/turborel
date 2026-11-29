@@ -35,7 +35,7 @@
 | setting *(extension)* | A named value that changes how the database or a session works. [Settings](c-settings.md). |
 | SQLSTATE | The five characters of a statement's outcome. [SQLSTATE and SQLCODE](a-sqlstate.md). |
 | temporary table | A table of which each session has rows of its own, gone as the session ends. It is global, created local or declared local. |
-| transaction | Statements whose changes are made together, or not at all. A transaction is begun by START TRANSACTION or by the first statement that needs one, and ended by COMMIT or ROLLBACK. |
+| transaction | Statements whose changes are made together, or not at all. A transaction is begun by the first statement that needs one, and ended by COMMIT or ROLLBACK. |
 | unknown | The truth of a comparison with a null, neither true nor false. |
 | user *(extension)* | A name a server's client may prove it is, by a password the database keeps a verifier of, or by a certificate. [CREATE USER](../sql/statements/create-user.md). |
 | view | A table whose rows are those of its query, found each time it is read. [CREATE VIEW](../sql/statements/create-view.md). |
