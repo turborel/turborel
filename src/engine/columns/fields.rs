@@ -1,9 +1,9 @@
 //! \[DESIGN\] The values of a column as a group writes them (RULES.md D31,
-//! D1144, D1148): each as its type writes it in a record, end to end in
-//! one buffer, where each ends, and which are null, as a load gives a
-//! column (`storage/lanes.rs`), so a column is one allocation, not one a
-//! value, and a load's column is taken as it is. Of them, the chunks a
-//! group's pages hold, each sized once.
+//! D1144, D1148). Each is as its type writes it in a record, end to end in
+//! one buffer, with where each ends and which are null, as a load gives a
+//! column (`storage/lanes.rs`). A column is so one allocation, not one a
+//! value, and a load's column is taken as it is. Of them are made the
+//! chunks a group's pages hold, each sized once.
 
 use std::borrow::Cow;
 use std::sync::Arc;
@@ -46,8 +46,7 @@ impl<'a> Cells<'a> {
         self.from.checked_sub(1).map_or(0, |p| end_of(self.records, p, 0))
     }
 
-    /// Each one's record, none for a null: of a record past the buffer,
-    /// none too.
+    /// Each one's record, none for a null or for a record past the buffer.
     pub(super) fn iter(self) -> impl Iterator<Item = Option<&'a [u8]>> + 'a {
         let records = self.records;
         let mut start = self.start();
@@ -120,7 +119,7 @@ impl Fields<'static> {
 
 impl<'r> Fields<'r> {
     /// The values `records` holds, of type `t`, taken as they are, none
-    /// copied: the width they share found once (RULES.md D1144, D1148).
+    /// copied. The width they share is found once (RULES.md D1144, D1148).
     pub fn from_records(t: &DataType, records: Cow<'r, Records>) -> Fields<'r> {
         let width = width_of(Cells::whole(&records), t);
         Fields { records, table: std::sync::OnceLock::new(), priced: std::sync::OnceLock::new(), coded: AtomicBool::new(false), width }
@@ -160,9 +159,9 @@ impl<'r> Fields<'r> {
     }
 
     /// As `fitting`, with the encoding the chunk of those that fit takes,
-    /// as `chunk` would choose it of them (RULES.md D1144): the plan found
-    /// as the last that fits was added, of the same values in the same
-    /// order. A value alone longer than a chunk is given no plan.
+    /// as `chunk` would choose it of them (RULES.md D1144). It is the plan
+    /// found as the last that fits was added, of the same values in the
+    /// same order. A value alone longer than a chunk is given no plan.
     fn fitting_planned(&self, t: &DataType, from: usize, (capacity, compress): (usize, bool)) -> (usize, Option<Plan>) {
         let rest = self.cells(from, self.len());
         let mut sizer = self.sizer(t, compress);
@@ -186,7 +185,7 @@ impl<'r> Fields<'r> {
 
     /// \[DESIGN\] (RULES.md D31) How many rows from `from` on fit one page
     /// of `capacity` bytes together, a chunk of each of `columns`, each
-    /// fields and their type, compressed if `compress`: none if even the
+    /// fields and their type, compressed if `compress`. None if even the
     /// first row's chunks do not (the hybrid layout, `group/pax.rs`).
     pub fn fitting_together(columns: &[(&Fields<'_>, &DataType)], from: usize, (capacity, compress): (usize, bool)) -> usize {
         let mut sizers: Vec<Sizer<'_>> = columns.iter().map(|&(f, t)| f.sizer(t, compress)).collect();
@@ -217,7 +216,7 @@ impl<'r> Fields<'r> {
 
     /// The chunks of those from `from` on, each as many as fit one of
     /// `capacity` bytes, of type `t`, compressed if `compress`, with where
-    /// each begins and how many it holds: each sized once (RULES.md D1144).
+    /// each begins and how many it holds. Each is sized once (RULES.md D1144).
     ///
     /// # Errors
     ///
@@ -267,7 +266,7 @@ impl<'r> Fields<'r> {
 
     /// \[DESIGN\] (RULES.md D1342) The table of symbols a chunk made of
     /// them was coded by, as a group holds it for the column's chunks to
-    /// be read by: none if no chunk made so far was, whatever was sized,
+    /// be read by. None if no chunk made so far was, whatever was sized,
     /// so a group whose chunks all ended in other encodings holds no
     /// table it would never read.
     pub(super) fn coded_by(&self) -> Option<Arc<fsst::Symbols>> {
@@ -296,10 +295,10 @@ impl<'r> Fields<'r> {
 
 #[cfg(test)]
 impl Fields<'_> {
-    /// As `chunk`, of a chunk a test reads standing alone, in no group:
-    /// of texts coded by the table, the table written in the chunk before
-    /// its codes, as each chunk held one before RULES.md D1342, so it is
-    /// read with no group's table given.
+    /// As `chunk`, of a chunk a test reads standing alone, in no group. Of
+    /// texts coded by the table, the table is written in the chunk before
+    /// its codes, so it is read with no group's table given (RULES.md
+    /// D1342).
     pub(super) fn alone(&self, t: &DataType, from: usize, (count, compress): (usize, bool)) -> Result<Vec<u8>> {
         self.own(t, (from, count), (compress, usize::MAX))
     }

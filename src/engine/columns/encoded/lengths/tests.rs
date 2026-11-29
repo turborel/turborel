@@ -42,13 +42,14 @@ fn word(n: usize) -> Value {
     Value::Char(["a", "", "h\u{e9}llo", "\u{6f22}\u{5b57}", "green ", "a"][n % 6].into())
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §6.31 GR5] RULES.md D1267: the octet
+/// Verifies: [ISO/IEC 9075-2:2023 §6.31 GR6] RULES.md D1267. The octet
 /// length read of a varying, a constant and a dictionary chunk and of
-/// texts coded by symbols is the length of each value's text in octets,
-/// a character of many octets counted as many and the empty string 0; a
-/// null gives a null and 0; of every row, of every third, and of two
-/// rows far apart, which a dictionary reads each by its own entry. MC/DC
-/// of a dictionary's codes: places dense in their span against sparse.
+/// texts coded by symbols is the length of each value's text in octets.
+/// A character of many octets counts as many, and the empty string is 0.
+/// A null gives a null and 0. It holds of every row, of every third, and
+/// of two rows far apart, which a dictionary reads each by its own entry.
+/// MC/DC of a dictionary's codes is places dense in their span against
+/// sparse.
 #[test]
 fn each_encoding_gives_its_values_octet_lengths() {
     let words: Vec<Value> = (0..200).map(word).collect();
@@ -72,11 +73,11 @@ fn each_encoding_gives_its_values_octet_lengths() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1267, what gives no length: a chunk of
-/// fixed fields, as integers are kept; a place past a chunk's end; a
-/// varying chunk and a dictionary one of whose ends lies past the
-/// octets held; and texts coded by symbols whose codes name no symbol.
-/// Robustness: each gives none, never a length guessed.
+/// Verifies: [DESIGN] RULES.md D1267, what gives no length. That is a
+/// chunk of fixed fields, as integers are kept, and a place past a
+/// chunk's end. It is a varying chunk and a dictionary one of whose ends
+/// lies past the octets held, and texts coded by symbols whose codes name
+/// no symbol. As robustness, each gives none, never a length guessed.
 #[test]
 fn a_chunk_that_cannot_be_measured_gives_none() {
     let numbers = Fields::of(&INTEGER, (0..9).map(|n| Value::Exact(Decimal::new(n, 0)))).unwrap().chunk(&INTEGER, 0, (9, false)).unwrap();

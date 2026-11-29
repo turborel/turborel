@@ -1,24 +1,25 @@
 //! \[DESIGN\] Texts compressed by a table of their common substrings
 //! (RULES.md D31), after FSST (Boncz, Neumann and Leis, "FSST: Fast Random
-//! Access String Compression", VLDB 2020): of a column's texts in a frozen
-//! row group, at most `MOST_SYMBOLS` symbols of 1 to 8 bytes, each written
-//! as a one-byte code, and a byte no symbol matches at as `ESCAPE` and the
-//! byte itself; so a value is decoded alone, by its codes, and a text of
-//! many values alike in their parts, as names, addresses or paths are,
-//! takes a part of its bytes. The table is chosen once of all the column's
-//! texts in the group, about `SAMPLE` bytes of them in `BLOCKS` runs taken
-//! evenly through them, in `ROUNDS` rounds, as FSST chooses it: each round
-//! the texts are encoded with the table so far, and the symbols and the
-//! pairs of symbols next to each other that save the most bytes kept.
+//! Access String Compression", VLDB 2020). A column's texts in a frozen
+//! row group have at most `MOST_SYMBOLS` symbols of 1 to 8 bytes, each
+//! written as a one-byte code. A byte no symbol matches at is written as
+//! `ESCAPE` and the byte itself. So a value is decoded alone, by its codes.
+//! A text of many values alike in their parts, as names, addresses or
+//! paths are, takes a part of its bytes. The table is chosen once of all
+//! the column's texts in the group, about `SAMPLE` bytes of them in
+//! `BLOCKS` runs taken evenly through them, in `ROUNDS` rounds, as FSST
+//! chooses it. Each round the texts are encoded with the table so far, and
+//! the symbols and the pairs of symbols next to each other that save the
+//! most bytes are kept.
 //!
 //! \[DESIGN\] (RULES.md D1342) The table is written once, in the group's
 //! header (`group/header.rs`), and each chunk of the column coded by it
 //! finds it through its zone, so a chunk holds its codes and no table. A
 //! chunk written while each held a table of its own, of `MOST_OWN` symbols
 //! at most, begins with that table and is read by it. The first byte tells
-//! the two apart, as no chunk was written with a table of no symbols: it
-//! codes every byte as two, which the plain encoding always undercuts
-//! (`encoded.rs`).
+//! the two apart, as no chunk was written with a table of no symbols. Such
+//! a table codes every byte as two, which the plain encoding always
+//! undercuts (`encoded.rs`).
 //!
 //! ```text
 //! FSST:    0 u8, coded by the group's table | (count + 1) × u32, where
@@ -43,17 +44,17 @@ mod stepped;
 pub(super) use decoder::Decoder;
 pub(super) use stepped::{Stepped, Steps};
 
-/// \[DESIGN\] (RULES.md D1342) The most symbols of a table: 255, every
-/// value of a code's byte but `ESCAPE`, as FSST's table holds (section 3
-/// of the paper). Written, 255 of 8 bytes take 2,296 with their lengths
-/// and count, which a group pays once a column.
+/// \[DESIGN\] (RULES.md D1342) The most symbols of a table. It is 255,
+/// every value of a code's byte but `ESCAPE`, as FSST's table holds
+/// (section 3 of the paper). Written, 255 of 8 bytes take 2,296 with
+/// their lengths and count, which a group pays once a column.
 const MOST_SYMBOLS: usize = 255;
-/// \[DESIGN\] The most symbols of the table a chunk written before
-/// D1342 holds in itself: 64 of 8 bytes take 577 with their lengths and
-/// count, a fourteenth of a page of 8 KiB. No chunk is written so now,
-/// but a chunk's encoding is still chosen by the price it would take
-/// with such a table of its own (`encoded.rs`, `Sizer::best`), so a
-/// group's table changes no chunk's encoding.
+/// \[DESIGN\] (RULES.md D1342) The most symbols of the table a chunk
+/// written before D1342 holds in itself. 64 of 8 bytes take 577 with their
+/// lengths and count, a fourteenth of a page of 8 KiB. No chunk is written
+/// so, but a chunk's encoding is chosen by the price it would take with
+/// such a table of its own (`encoded.rs`, `Sizer::best`). So a group's
+/// table changes no chunk's encoding.
 pub(super) const MOST_OWN: usize = 64;
 /// The first byte of a chunk coded by its group's table, where a chunk
 /// with a table of its own holds how many symbols it has.
@@ -62,14 +63,14 @@ const OF_GROUP: u8 = 0;
 const LONGEST: usize = 8;
 /// The code of a byte written as itself, the next.
 const ESCAPE: u8 = 255;
-/// \[DESIGN\] The bytes of texts a table is chosen by: 16 KiB, the sample
-/// FSST takes of each 4 MB of strings (section 4.4 of the paper), which a
+/// \[DESIGN\] The bytes of texts a table is chosen by. It is 16 KiB, the
+/// sample FSST takes of each 4 MB of strings (section 4.4 of the paper), which a
 /// column of a group of 65,536 texts of some 80 bytes is about.
 const SAMPLE: usize = 16 << 10;
 /// \[DESIGN\] The runs of texts a table is chosen of.
 const BLOCKS: usize = 16;
-/// \[DESIGN\] The rounds a table is chosen in: 5, which FSST found enough
-/// for a table to settle, symbols reaching 8 bytes by the third (section
+/// \[DESIGN\] The rounds a table is chosen in. FSST found 5 enough for a
+/// table to settle, symbols reaching 8 bytes by the third (section
 /// 4.4 of the paper).
 const ROUNDS: usize = 5;
 
@@ -98,8 +99,8 @@ impl Table {
         Table { symbols, by_first }
     }
 
-    /// The code of the longest symbol `text` begins with, and its length;
-    /// none if no symbol is.
+    /// The code of the longest symbol `text` begins with, and its length.
+    /// None if no symbol is.
     fn longest(&self, text: &[u8]) -> Option<(u8, usize)> {
         let codes = self.by_first.get(usize::from(*text.first()?))?;
         codes.iter().find_map(|&c| {
@@ -108,8 +109,8 @@ impl Table {
         })
     }
 
-    /// Each code of `text` as `each` is given it: a symbol's code and
-    /// length, or none and the byte escaped.
+    /// Each code of `text`, given to `each` as a symbol's code and its
+    /// bytes, or as none and the byte escaped.
     fn codes(&self, text: &[u8], mut each: impl FnMut(Option<u8>, &[u8])) {
         let mut at = 0_usize;
         while let Some(rest) = text.get(at..).filter(|r| !r.is_empty()) {
@@ -159,9 +160,10 @@ impl Table {
     }
 
     /// \[DESIGN\] The table chosen of `texts`, about `SAMPLE` bytes of them,
-    /// as FSST chooses it: of `BLOCKS` runs of them one after another, the
-    /// runs taken evenly through them, so texts that come in a pattern are
-    /// sampled whole, each kind of them, as every n-th would not be.
+    /// as FSST chooses it. They are `BLOCKS` runs of texts one after
+    /// another, the runs taken evenly through them. So texts that come in a
+    /// pattern are sampled whole, each kind of them, as every n-th would
+    /// not be.
     pub(super) fn chosen(texts: &[&[u8]]) -> Table {
         Table::chosen_of(texts, MOST_SYMBOLS)
     }
@@ -199,9 +201,10 @@ impl Table {
     }
 
     /// The table of the symbols that save the most bytes of `sample`
-    /// encoded with this one, each its length for each time it is found:
-    /// each symbol and each byte escaped, and each two next to each other
-    /// joined, if of 8 bytes at most; `most` of them at most.
+    /// encoded with this one, each saving its length each time it is found.
+    /// The candidates are each symbol, each byte escaped, and each two next
+    /// to each other joined, if of 8 bytes at most. It keeps `most` of them
+    /// at most.
     fn refined(&self, sample: &[&[u8]], most: usize) -> Table {
         let mut gains: HashMap<Packed, usize> = HashMap::new();
         let mut add = |symbol: Packed| {
@@ -252,12 +255,12 @@ fn joined((a, a_len): Packed, (b, b_len): Packed) -> Option<Packed> {
 }
 
 /// The bytes a chunk coded by its group's table takes before where its
-/// values' codes begin: the byte that says so.
+/// values' codes begin, the one byte that says so.
 pub(super) const MARK: usize = 1;
 
 /// \[DESIGN\] (RULES.md D1342) Appends `fields`, texts, encoded by
-/// `table`, their group's, which the group's header holds: the byte that
-/// says so, where each value's codes begin, and the codes.
+/// `table`, their group's, which the group's header holds. It writes the
+/// byte that says so, where each value's codes begin, and the codes.
 ///
 /// # Errors
 ///
@@ -267,8 +270,8 @@ pub(super) fn encode(fields: Cells<'_>, table: &Table, out: &mut Vec<u8>) -> Res
     coded(fields, table, out)
 }
 
-/// As `encode`, as a chunk was written before D1342: the table in the
-/// chunk, then where each value's codes begin, and the codes.
+/// As `encode`, as a chunk was written before D1342. It writes the table
+/// in the chunk, then where each value's codes begin, and the codes.
 #[cfg(test)]
 pub(super) fn encode_own(fields: Cells<'_>, table: &Table, out: &mut Vec<u8>) -> Result<()> {
     table.write(out);
@@ -290,7 +293,7 @@ fn coded(fields: Cells<'_>, table: &Table, out: &mut Vec<u8>) -> Result<()> {
     Ok(())
 }
 
-/// A table of symbols, read: each code's bytes as a word of 8, and its
+/// A table of symbols, read. Each code's bytes are a word of 8, with its
 /// length, so a code is decoded by a copy of 8 bytes and a cut. The
 /// bytes of a word past its symbol's length are zero, so two tables of
 /// the same symbols are equal.
@@ -302,7 +305,7 @@ pub(super) struct Symbols {
 }
 
 impl Symbols {
-    /// The table `bytes` begin with, and the bytes it takes; none if they
+    /// The table `bytes` begin with, and the bytes it takes. None if they
     /// are too short, or of a symbol too long or empty. A count's byte
     /// names `MOST_SYMBOLS` at most, so none is of too many.
     pub(super) fn read(bytes: &[u8]) -> Option<(Symbols, usize)> {
@@ -344,7 +347,7 @@ impl Symbols {
         self.lens.iter().take(self.count).map(|&len| usize::from(len).saturating_add(1)).fold(1, usize::saturating_add)
     }
 
-    /// Appends the text `codes` encode; none if they end in an escape, or
+    /// Appends the text `codes` encode. None if they end in an escape, or
     /// a code is of no symbol.
     pub(super) fn decode(&self, codes: &[u8], out: &mut Vec<u8>) -> Option<()> {
         Decoder::of(self).decode(codes, out)
@@ -354,7 +357,7 @@ impl Symbols {
 impl Symbols {
     /// \[DESIGN\] (RULES.md D360) The order of the text `codes` encode
     /// against `constant`, each padded with spaces to the other's length,
-    /// as `compare_strings` orders two strings: each symbol's bytes
+    /// as `compare_strings` orders two strings. Each symbol's bytes are
     /// compared with the constant's in place, the first that differs
     /// deciding, so no text is decoded and most are told apart by their
     /// first code. UTF-8 orders as the characters it encodes, and a space
@@ -385,8 +388,9 @@ impl Symbols {
     /// [ISO/IEC 9075-2:2023 §4.3.2] (RULES.md D1183) The order of the text
     /// `codes` encode against `constant`, neither padded, a prefix the
     /// less, as a collation of NO PAD that orders strings as their octets
-    /// do compares them: each symbol's bytes compared with the constant's
-    /// in place, the first that differs deciding, so no text is decoded.
+    /// do compares them. Each symbol's bytes are compared with the
+    /// constant's in place, the first that differs deciding, so no text is
+    /// decoded.
     /// None if the codes end in an escape, or a code is of no symbol.
     pub(super) fn compare_unpadded(&self, codes: &[u8], constant: &[u8]) -> Option<Ordering> {
         let (mut codes, mut rest) = (codes.iter(), constant.iter());
@@ -411,13 +415,13 @@ impl Symbols {
     }
 }
 
-/// The byte a string is padded with as it is compared: a space.
+/// The byte a string is padded with as it is compared, a space.
 const PAD: u8 = b' ';
 
-/// A table of symbols as a chunk holds it: its group's, which the chunk's
-/// zone gives (RULES.md D1342); or its own, read of its bytes, or read
-/// before of the same bytes and held for the runs of a group
-/// (`prepared.rs`).
+/// A table of symbols as a chunk holds it. It is its group's, which the
+/// chunk's zone gives (RULES.md D1342). Or it is its own, read of its
+/// bytes, or read before of the same bytes and held for the runs of a
+/// group (`prepared.rs`).
 pub(super) enum Held<'a> {
     Group(&'a Arc<Symbols>),
     Read(Box<Symbols>),
@@ -437,16 +441,16 @@ impl std::ops::Deref for Held<'_> {
 }
 
 /// The tables a chunk's texts may be coded by, known before its bytes
-/// are parsed: its group's, if the group holds one of its column, and
-/// its own with the bytes it takes, if read of the same bytes before.
+/// are parsed. They are its group's, if the group holds one of its column,
+/// and its own with the bytes it takes, if read of the same bytes before.
 #[derive(Clone, Copy, Default)]
 pub(super) struct Tables<'a> {
     pub(super) group: Option<&'a Arc<Symbols>>,
     pub(super) own: Option<(&'a Symbols, usize)>,
 }
 
-/// A chunk's texts as codes, read in place: its table and the bytes it
-/// takes, where each value's codes begin, and the codes.
+/// A chunk's texts as codes, read in place. It holds its table and the
+/// bytes it takes, where each value's codes begin, and the codes.
 pub(super) struct Coded<'a> {
     symbols: Held<'a>,
     table: usize,
@@ -455,10 +459,10 @@ pub(super) struct Coded<'a> {
 }
 
 impl<'a> Coded<'a> {
-    /// The texts of a chunk of `count` values `rest` holds: coded by its
-    /// group's table, of `tables`, if its first byte says so (RULES.md
-    /// D1342), else by its own, that of `tables` if read before, else
-    /// read.
+    /// The texts of a chunk of `count` values `rest` holds. They are coded
+    /// by its group's table, of `tables`, if its first byte says so
+    /// (RULES.md D1342). Else they are coded by its own, that of `tables`
+    /// if read before, else read.
     ///
     /// # Errors
     ///
@@ -481,8 +485,8 @@ impl<'a> Coded<'a> {
     }
 
     /// Its own table, and the bytes it takes, to be given when its bytes
-    /// are read again: none of a chunk coded by its group's, which its
-    /// zone gives each time.
+    /// are read again. None of a chunk coded by its group's, which its zone
+    /// gives each time.
     pub(super) fn table(&self) -> Option<(Box<Symbols>, usize)> {
         match &self.symbols {
             Held::Group(_) => None,
@@ -552,8 +556,8 @@ impl<'a> Coded<'a> {
     }
 }
 
-// Unit tests: texts read back from their codes, by a group's table and
-// by a chunk's own; malformed tables and codes refused (RULES.md
+// Unit tests of texts read back from their codes, by a group's table and
+// by a chunk's own, and of malformed tables and codes refused (RULES.md
 // R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests;

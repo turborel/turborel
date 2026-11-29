@@ -29,14 +29,15 @@ fn round_trip(table: &Table, text: &[u8]) -> Vec<u8> {
     back
 }
 
-/// Verifies: [DESIGN] RULES.md D31, D1342, FSST: a table chosen of texts
-/// alike in their parts holds more symbols than a chunk's own held and at
-/// most 255, of at most 8 bytes, and takes a quarter of their bytes or
-/// less, and fewer than its first 64 symbols do; each text, and texts it
-/// was not chosen of, empty, of characters of many bytes, of bytes no
-/// symbol begins, read back as written, by the table and by its first 64
-/// symbols; the same texts choose the same table; and a table read is
-/// written again byte for byte, in the bytes it says it takes.
+/// Verifies: [DESIGN] RULES.md D31, D1342, FSST. A table chosen of texts
+/// alike in their parts holds more symbols than a chunk's own held, and at
+/// most 255, of at most 8 bytes. It codes them in a quarter of their bytes
+/// or less, and in fewer than its first 64 symbols do. Each text reads
+/// back as written, by the table and by its first 64 symbols. So do texts
+/// it was not chosen of, the empty one, one of characters of many bytes
+/// and one of bytes no symbol begins. The same texts choose the same
+/// table. A table read is written again byte for byte, in the bytes it
+/// says it takes.
 #[test]
 fn texts_read_back_from_their_codes() {
     let all = texts(3000);
@@ -66,13 +67,13 @@ fn texts_read_back_from_their_codes() {
     assert!(Table::chosen(&[]).symbols.is_empty(), "of no texts");
 }
 
-/// Verifies: [DESIGN] RULES.md D1317, texts decoded through a block:
-/// texts of every count of codes from none to past three blocks, of
-/// symbols of one, two and eight octets and of escaped octets in turn,
-/// decoded one after another by one decoder, are each the octets their
-/// codes spell, added after what the vector held, so a symbol or an
-/// escape that falls at a block's end is whole; and a text refused
-/// leaves the one after it right.
+/// Verifies: [DESIGN] RULES.md D1317, texts decoded through a block. The
+/// texts have every count of codes from none to past three blocks, of
+/// symbols of one, two and eight octets and of escaped octets in turn.
+/// Decoded one after another by one decoder, each is the octets its codes
+/// spell, added after what the vector held. So a symbol or an escape that
+/// falls at a block's end is whole. A text refused leaves the one after
+/// it right.
 #[test]
 fn texts_longer_than_a_block_are_decoded_whole() {
     let (symbols, _) = Symbols::read(&[3, 1, b'a', 2, b'b', b'c', 8, b'd', b'e', b'f', b'g', b'h', b'i', b'j', b'k']).unwrap();
@@ -99,10 +100,10 @@ fn texts_longer_than_a_block_are_decoded_whole() {
     assert_eq!((decoder.decode(&[1, 0], &mut out), out.as_slice()), (Some(()), b"bca".as_slice()), "after a text refused");
 }
 
-/// Verifies: [DESIGN] RULES.md D31, D1342, FSST: a table of a symbol
+/// Verifies: [DESIGN] RULES.md D31, D1342, FSST. A table of a symbol
 /// empty or longer than 8 bytes, or cut short of the symbols it counts,
-/// is not read; one of 255 symbols, the most a count names, is, and its
-/// last code decodes; codes ending in an escape, or of a symbol not
+/// is not read. One of 255 symbols, the most a count names, is read, and
+/// its last code decodes. Codes ending in an escape, or of a symbol not
 /// there, are not decoded.
 #[test]
 fn malformed_tables_and_codes_are_refused() {
@@ -127,19 +128,20 @@ fn malformed_tables_and_codes_are_refused() {
 }
 
 /// Verifies: [DESIGN] RULES.md D1342, a chunk's texts read by its group's
-/// table or its own: texts written now begin with the byte that says
-/// their group holds the table and hold none of it, and are read by the
-/// table given as the group's, each text and a null's none; the same
-/// texts written as a chunk held them before, a table of 64 symbols in
-/// the chunk, read the same by its own table, whether or not a group's
-/// is given, and by its own given again as read before, and take more
-/// bytes; a chunk coded by its group's table with none given, or with
-/// only another chunk's own, is refused with SQLCODE -916, never read by
-/// a table of no symbols.
+/// table or its own. Texts coded by the group's table begin with the byte
+/// that says so and hold none of the table. They are read by the table
+/// given as the group's, each text and a null's none. The same texts
+/// written with a table of 64 symbols in the chunk read the same by that
+/// table, whether or not a group's is given. They read the same by their
+/// own table given again as read before, and they take more bytes. A
+/// chunk coded by its group's table with none given, or with only another
+/// chunk's own, is refused with SQLCODE -916, never read by a table of no
+/// symbols.
 ///
-/// Decision `(of_group, group, own)` in `Coded::parse`: the mark and a
-/// group's table, read by it; the mark and none, refused; no mark and an
-/// own table given, read by it; no mark and none given, its own read.
+/// The decision `(of_group, group, own)` in `Coded::parse` is shown so.
+/// The mark and a group's table read by it. The mark and none is refused.
+/// No mark and an own table given read by it. No mark and none given read
+/// by its own.
 #[test]
 fn a_chunk_is_read_by_its_groups_table_or_its_own() {
     let all = texts(600);

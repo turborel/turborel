@@ -1,6 +1,7 @@
-//! \[DESIGN\] How a column chunk's values are written (RULES.md D31): of the
-//! encodings that can hold them, the one that takes fewest bytes, so a page
-//! holds more of them. After the chunk's kind, count and nulls:
+//! \[DESIGN\] How a column chunk's values are written (RULES.md D31). Of the
+//! encodings that can hold them, the one that takes fewest bytes is chosen,
+//! so a page holds more of them. Each follows the chunk's kind, count and
+//! nulls.
 //!
 //! ```text
 //! FIXED:       width u32 | count × width bytes, a null's zeroed
@@ -24,9 +25,9 @@
 //! ```
 //!
 //! Integers are little-endian. Each value is as its type writes it in a
-//! record, so every type is kept, and reading one encoded is as fast as
-//! reading it plain, a value at a time: frame of reference needs only that
-//! a field be 8 bytes, any 8 bytes being a signed integer.
+//! record, so every type is kept. Reading one encoded is as fast as reading
+//! it plain, a value at a time. Frame of reference needs only that a field
+//! be 8 bytes, since any 8 bytes are a signed integer.
 
 mod dictionary;
 mod lengths;
@@ -177,9 +178,9 @@ impl<'f> Sizer<'f> {
         }
     }
 
-    /// The encoding that takes the fewest bytes, and how many: of texts
-    /// coded by symbols, the fewest by the price a chunk of them would
-    /// take with a table of its own (RULES.md D1342).
+    /// The encoding that takes the fewest bytes, and how many. Texts coded
+    /// by symbols are weighed by the price a chunk of them would take with
+    /// a table of its own (RULES.md D1342).
     pub(super) fn best(&self) -> (Plan, usize) {
         let base = HEADER.saturating_add(nulls_len(self.count));
         let plain = match self.width {
@@ -189,8 +190,8 @@ impl<'f> Sizer<'f> {
         if !self.compress {
             return plain;
         }
-        // [DESIGN] RULES.md D1144: the least kept as each is found, the first of the least as before, no list made.
-        // Each is kept by its price and the bytes it takes, which differ only of texts coded by symbols (D1342).
+        // [DESIGN] (RULES.md D1144) The fewest is kept as each encoding is weighed, the first of the fewest winning, and no
+        // list is made. Each is kept by its price and the bytes it takes, which differ only of texts coded by symbols (D1342).
         let mut fewest = (plain.0, plain.1, plain.1);
         let mut found = |(plan, price, bytes): (Plan, usize, usize)| {
             if price < fewest.1 {
@@ -226,11 +227,10 @@ impl<'f> Sizer<'f> {
     }
 
     /// \[DESIGN\] (RULES.md D1342) Of texts coded by symbols past `base`,
-    /// the price and the bytes. It is priced as a chunk with a table of
-    /// its own was before a group held one, the table's bytes and the
-    /// codes by it, so a chunk's encoding is chosen as it was. It takes
-    /// the byte that says its table is its group's, and its codes by that
-    /// table.
+    /// the price and the bytes. The price is that of a chunk holding a
+    /// table of its own, the table's bytes and the codes by it. The bytes
+    /// are the mark that says its table is its group's, and its codes by
+    /// that table.
     fn coded(&self, base: usize) -> Option<(Plan, usize, usize)> {
         let ((_, codes), (priced, priced_codes)) = self.fsst.zip(self.priced)?;
         let offsets = self.count.saturating_add(1).saturating_mul(WORD);
@@ -310,8 +310,8 @@ fn slice(bytes: &[u8], at: usize, len: usize) -> Result<&[u8]> {
 }
 
 /// The body of a chunk of `kind`, of `count` values, that `bytes` hold
-/// from `at`, of texts coded by one of `tables`: its group's, or its own
-/// read of the same bytes before (`prepared.rs`).
+/// from `at`. Its texts are coded by one of `tables`, its group's or the
+/// one read of the same bytes before (`prepared.rs`).
 pub(super) fn body<'a>(kind: u8, count: usize, (bytes, at): (&'a [u8], usize), tables: Tables<'a>) -> Result<Body<'a>> {
     let rest = bytes.get(at..).unwrap_or_default();
     match kind {
@@ -396,13 +396,13 @@ impl Body<'_> {
 }
 
 impl Body<'_> {
-    /// \[DESIGN\] (RULES.md D1171) Of runs, or one value, the values at
-    /// positions `from` to `to` pushed to `out`, as `ints` gives them, and
-    /// where each run among them ends, past `base`, pushed to `ends`, both
-    /// of one reading of its runs (`Runs::ints_ends`): whether it keeps
-    /// its values so, none if they are not there. Of another encoding,
-    /// nothing is pushed. The runs are unpacked into `unpacked`, the
-    /// vectors the scan keeps for it (RULES.md D1315).
+    /// \[DESIGN\] (RULES.md D1171) Of runs, or one value, pushes the values
+    /// at positions `from` to `to` to `out`, as `ints` gives them. It
+    /// pushes where each run among them ends, past `base`, to `ends`. Both
+    /// come of one reading of its runs (`Runs::ints_ends`). It returns
+    /// whether it keeps its values so, and none if they are not there. Of
+    /// another encoding, nothing is pushed. The runs are unpacked into
+    /// `unpacked`, the vectors the scan keeps for it (RULES.md D1315).
     pub(super) fn ints_ending(
         &self,
         (from, to): (usize, usize),
@@ -425,11 +425,12 @@ impl Body<'_> {
         }
     }
 
-    /// \[DESIGN\] (RULES.md D1430) Of runs, or one value, the rows at
-    /// positions `from` to `to` whose value `keeps` pushed to `kept`, their
-    /// places among them past `base`, a run's value or the one value tested
-    /// once (`Runs::kept_of`): whether it keeps its values so, none if they
-    /// are not there. Of another encoding, nothing is pushed.
+    /// \[DESIGN\] (RULES.md D1430) Of runs, or one value, pushes to `kept`
+    /// the rows at positions `from` to `to` whose value `keeps`, as their
+    /// places among them past `base`. A run's value, or the one value, is
+    /// tested once (`Runs::kept_of`). It returns whether it keeps its
+    /// values so, and none if they are not there. Of another encoding,
+    /// nothing is pushed.
     pub(super) fn kept_ending(
         &self,
         (from, to): (usize, usize),
@@ -459,8 +460,8 @@ impl Body<'_> {
     }
 
     /// \[DESIGN\] (RULES.md D354) The field of the `n`th value as written,
-    /// of any encoding that keeps its fields whole: fixed, varying,
-    /// constant or dictionary, as a truth value's byte is kept.
+    /// of any encoding that keeps its fields whole. Those are fixed,
+    /// varying, constant and dictionary, as a truth value's byte is kept.
     pub(super) fn whole_field(&self, n: usize) -> Option<&[u8]> {
         if let Body::Fixed { width, values } = self {
             let at = n.checked_mul(*width)?;

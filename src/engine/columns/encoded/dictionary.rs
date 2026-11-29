@@ -1,6 +1,6 @@
-//! \[DESIGN\] A chunk's dictionary written (RULES.md D512): its entries
-//! as first seen, or of texts in order as strings compare, so a scan
-//! judges a range of them as a range of codes (`judged/sorted.rs`).
+//! \[DESIGN\] A chunk's dictionary written (RULES.md D512). Its entries are
+//! kept as first seen, or, of texts, in order as strings compare. A scan
+//! then judges a range of texts as a range of codes (`judged/sorted.rs`).
 
 use std::collections::HashMap;
 
