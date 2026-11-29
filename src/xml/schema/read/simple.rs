@@ -21,7 +21,7 @@ use std::sync::Arc;
 use super::super::assess::simple_type_name;
 use super::super::builtin::simple_type;
 use super::super::component::{Derivations, Expanded, Simple, SimpleId, SimpleTypeDef, TypeDef};
-use super::super::{Facet, FacetSpec, MAX_CHAIN, SimpleType, Variety, beyond, invalid};
+use super::super::{Facet, FacetSpec, MAX_CHAIN, SimpleType, beyond, invalid};
 use super::attrs::At;
 use super::build::{Builder, Place, State};
 use super::element::annotation;
@@ -189,25 +189,17 @@ impl Builder<'_> {
     ///
     /// SQLSTATE 22000 if `base` is the simple ur-type [Schema1 §3.14.1],
     /// `xs:NOTATION` and no enumeration is given [Schema2 §3.2.19], or its
-    /// {final} has restriction [Schema1 §3.14.6 st-props-correct.3], or of
-    /// a list list, of a union union \[4.2\]; as `SimpleType::restrict`.
+    /// {final} has restriction [Schema1 §3.14.6 st-props-correct.3]; as
+    /// `SimpleType::restrict`. A {final} of list or union governs the use of
+    /// a type as an item or member type (`usable`), not its restriction.
     fn restricted(&self, base: Simple, facets: &[FacetSpec]) -> Result<Arc<SimpleType>> {
         let enumerated = facets.iter().any(|f| matches!(f.facet, Facet::Enumeration(_)));
         if base == Simple::Atomic(AtomicType::Notation) && !enumerated {
             return Err(invalid("[Schema2 §3.2.19]", "a type restricting NOTATION specifies an enumeration"));
         }
         let ty = self.datatype(base, "[Schema1 §3.14.1]", "the simple ur-type is the base of no user-defined simple type")?;
-        let final_ = self.schema.simple_final(base);
-        let (method, rule) = match ty.variety() {
-            Variety::Atomic(_) => (Derivations::RESTRICTION, "[Schema1 §3.14.6 st-props-correct.3]"),
-            Variety::List(_) => (Derivations::LIST, "[Schema1 §3.14.6 st-props-correct.4.2.1]"),
-            Variety::Union(_) => (Derivations::UNION, "[Schema1 §3.14.6 st-props-correct.4.2.2]"),
-        };
-        if final_.has(Derivations::RESTRICTION) {
+        if self.schema.simple_final(base).has(Derivations::RESTRICTION) {
             return Err(invalid("[Schema1 §3.14.6 st-props-correct.3]", &format!("{} is final for restriction", ty.name())));
-        }
-        if method != Derivations::RESTRICTION && final_.has(method) {
-            return Err(invalid(rule, &format!("{} is final for its variety", ty.name())));
         }
         SimpleType::restrict(&ty, facets).map(Arc::new)
     }
@@ -331,10 +323,13 @@ impl Builder<'_> {
 
 /// `def`, at place `id`, its datatype annotated with the name its values
 /// are of [XQueryDM §3.3.1.2]. The name is its own, or of an anonymous
-/// one made from its place, as nodes of it are annotated.
+/// one made from its place, as nodes of it are annotated. Its datatype is
+/// moved out first, so it is copied only if shared.
 fn annotated(def: SimpleTypeDef, id: SimpleId) -> SimpleTypeDef {
-    let name = simple_type_name(&def, id);
-    SimpleTypeDef { def: Arc::new(Arc::unwrap_or_clone(Arc::clone(&def.def)).annotated_as(name)), ..def }
+    let annotation = simple_type_name(&def, id);
+    let SimpleTypeDef { name, namespace, base, final_, members, def: datatype, annotation: at } = def;
+    let typed = Arc::new(Arc::unwrap_or_clone(datatype).annotated_as(annotation));
+    SimpleTypeDef { name, namespace, base, final_, members, def: typed, annotation: at }
 }
 
 /// `def` named `name`.

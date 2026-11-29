@@ -113,11 +113,25 @@ fn invalid_orders_name_the_rule_broken() {
         (r#"<order><shipTo country="UK"><name>A</name><zip>1</zip></shipTo><item/></order>"#, "cvc-au"),
         (r#"<order colour="red"><shipTo><name>A</name><zip>1</zip></shipTo><item/></order>"#, "cvc-complex-type.3.2.1"),
         ("<order><shipTo>text<name>A</name><zip>1</zip></shipTo><item/></order>", "cvc-complex-type.2.3"),
-        ("<order><shipTo><name>A<b/></name><zip>1</zip></shipTo><item/></order>", "cvc-complex-type.2.2"),
+        ("<order><shipTo><name>A<b/></name><zip>1</zip></shipTo><item/></order>", "cvc-type.3.1.2"),
     ];
     for (text, rule) in cases {
         assert!(broken(ORDER, text).contains(rule), "{text}");
     }
+}
+
+/// Verifies: [ISO/IEC 9075-14:2006 draft §10.22] [Schema1 §3.3.4
+/// cvc-type.3.1.2, §3.4.4 cvc-complex-type.2.2] an element child of an
+/// element of a simple type breaks cvc-type.3.1.2, and of one of a complex
+/// type of simple content cvc-complex-type.2.2. Regression: both cited the
+/// latter.
+#[test]
+fn element_children_of_simple_content_cite_their_rule() {
+    let simple = broken(r#"<xs:element name="n" type="xs:int"/>"#, "<n>1<b/></n>");
+    assert!(simple.contains("cvc-type.3.1.2") && !simple.contains("cvc-complex-type"), "{simple}");
+    let body = r#"<xs:complexType name="c"><xs:simpleContent><xs:extension base="xs:int"/></xs:simpleContent></xs:complexType>
+        <xs:element name="n" type="c"/>"#;
+    assert!(broken(body, "<n>1<b/></n>").contains("cvc-complex-type.2.2"));
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §10.22] [XQuery §3.13] strict validation of an element with no

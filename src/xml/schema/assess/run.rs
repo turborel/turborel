@@ -36,11 +36,9 @@ pub(super) enum Content<'s> {
     /// whether the group may be absent, and which have come.
     All(&'s [(ElementId, u64)], bool, Vec<bool>),
     /// Empty content, of no element and no character child [Schema1 §3.4.4
-    /// clause 2.1].
+    /// clause 2.1]. A nilled element's content is empty too, its children
+    /// refused before [Schema1 §3.3.4 cvc-elt.3.2.1].
     Empty,
-    /// A nilled element, of no element and no character child [Schema1
-    /// §3.3.4 cvc-elt.3.2.1].
-    Nil,
     /// The ur-type's content, laxly assessed or skipped, of any element
     /// and text [Schema1 §3.4.7].
     Any(Assess),
@@ -83,7 +81,9 @@ pub(super) struct Run<'s> {
     /// They are not of an element node [XQuery §3.13].
     pub whole: bool,
     /// Each element made, by its place in the tree made, and the
-    /// declaration that validated it.
+    /// declaration that validated it. They are pushed as the elements
+    /// start, so in document order, sorted by place, as the identity
+    /// constraints' binary searches rely on (`assess/identity.rs`).
     pub decls: Vec<(NodeId, ElementId)>,
     /// The declaration validating the element about to be made.
     pub decls_pending: Option<ElementId>,

@@ -16,7 +16,7 @@ use super::super::invalid;
 use super::attrs::At;
 use super::documents::Doc;
 use crate::error::Result;
-use crate::xml::{Kind, NodeId};
+use crate::xml::NodeId;
 
 /// A stage of an element's children, the names that may occur in it and
 /// whether more than one may.
@@ -48,21 +48,9 @@ const fn many(names: &'static [&'static str]) -> Stage {
 const ANNOTATION: Stage = once(&["annotation"]);
 /// The attributes and attribute wildcard of a type or attribute group.
 const ATTRIBUTES: [Stage; 2] = [many(&["attribute", "attributeGroup"]), once(&["anyAttribute"])];
-/// The facets of a simple content restriction [Schema2 §4.3].
-const FACETS: Stage = many(&[
-    "minExclusive",
-    "minInclusive",
-    "maxExclusive",
-    "maxInclusive",
-    "totalDigits",
-    "fractionDigits",
-    "length",
-    "minLength",
-    "maxLength",
-    "enumeration",
-    "whiteSpace",
-    "pattern",
-]);
+/// The facets of a simple content restriction [Schema2 §4.3], those the
+/// reader of simple types reads.
+const FACETS: Stage = many(&super::simple::FACETS);
 /// The content model of complex content.
 const MODEL: Stage = once(&["group", "all", "choice", "sequence"]);
 /// The particles of a choice or sequence.
@@ -213,8 +201,7 @@ pub(super) fn check(doc: &Doc) -> Result<()> {
         }
         let children = at.children()?;
         stages(local, rule.stages, &children)?;
-        let next: Vec<(NodeId, &str)> = children.iter().map(|(c, _)| (c.node, local)).collect();
-        stack.extend(next.into_iter().filter(|&(c, _)| tree.kind(c) == Some(Kind::Element)));
+        stack.extend(children.iter().map(|(c, _)| (c.node, local)));
     }
     Ok(())
 }

@@ -199,15 +199,17 @@ fn bound(facets: &mut Facets, base: &SimpleType, (kind, literal): (FacetKind, &s
         FacetKind::MaxInclusive => (&mut facets.max_inclusive, &mut facets.max_exclusive),
         FacetKind::MaxExclusive => (&mut facets.max_exclusive, &mut facets.max_inclusive),
         FacetKind::MinExclusive => (&mut facets.min_exclusive, &mut facets.min_inclusive),
-        FacetKind::MinInclusive
-        | FacetKind::Length
+        FacetKind::MinInclusive => (&mut facets.min_inclusive, &mut facets.min_exclusive),
+        // `bound` is given the four bounds alone; another facet has no slot
+        // here to merge into.
+        FacetKind::Length
         | FacetKind::MinLength
         | FacetKind::MaxLength
         | FacetKind::Pattern
         | FacetKind::Enumeration
         | FacetKind::WhiteSpace
         | FacetKind::TotalDigits
-        | FacetKind::FractionDigits => (&mut facets.min_inclusive, &mut facets.min_exclusive),
+        | FacetKind::FractionDigits => return Ok(()),
     };
     *this = held;
     *other = None;
@@ -217,7 +219,7 @@ fn bound(facets: &mut Facets, base: &SimpleType, (kind, literal): (FacetKind, &s
 /// A facet whose value is a count or the whiteSpace, `s`, merged into
 /// `facets`, which hold the base's. It may be no other than a fixed one,
 /// and no wider than the base's [Schema2 §4.3.1.4, §4.3.2.4, §4.3.3.4,
-/// §4.3.6.4, §4.3.11.4].
+/// §4.3.6.4, §4.3.11.4, §4.3.12.4].
 fn count(facets: &mut Facets, s: &FacetSpec) -> Result<()> {
     let held = |value| Some(Held { value, fixed: s.fixed });
     let kind = s.facet.kind();
@@ -242,7 +244,7 @@ fn count(facets: &mut Facets, s: &FacetSpec) -> Result<()> {
             facets.total_digits = held(n);
         }
         Facet::FractionDigits(n) => {
-            narrower(facets.fraction_digits.as_ref(), (kind, n), &[], "§4.3.12.1")?;
+            narrower(facets.fraction_digits.as_ref(), (kind, n), &[Ordering::Greater], "§4.3.12.4 fractionDigits valid restriction")?;
             facets.fraction_digits = held(n);
         }
         Facet::WhiteSpace(w) => white_space(facets, w, s.fixed)?,

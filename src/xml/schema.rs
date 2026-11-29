@@ -51,18 +51,24 @@ mod xpath;
 #[cfg(test)]
 mod tests;
 
-pub use assess::{Failure, INVALID, Mode, NOT_A_DOCUMENT, NOT_A_NODE, UNDECLARED, validate};
-pub use automaton::{Automaton, MAX_POSITIONS, MAX_STATES, StateId};
-pub use check::{substitutable, type_derives};
+pub use assess::{Failure, Mode, NOT_A_DOCUMENT, NOT_A_NODE, UNDECLARED, validate};
+use automaton::MAX_POSITIONS;
+pub use check::type_derives;
 pub use component::{
-    AnnotationRef, AttributeDecl, AttributeGroupDef, AttributeGroupId, AttributeId, AttributeUse, ComplexId, ComplexType, Compositor,
-    ConstraintId, ContentType, Derivations, ElementDecl, ElementId, Expanded, GroupDefId, GroupId, IdentityCategory, IdentityConstraint,
-    Method, ModelGroup, ModelGroupDef, NamespaceConstraint, Notation, NotationId, Particle, Process, Schema, Scope, Simple, SimpleId,
-    SimpleTypeDef, Term, TypeDef, Typed, ValueConstraint, ValueKind, Wildcard,
+    ComplexId, Compositor, ContentType, Derivations, ElementId, Expanded, NamespaceConstraint, Particle, Schema, Scope, Simple, Term,
+    TypeDef, Wildcard,
 };
 pub use named::{annotated_type, annotation_name, built_in_type, defined_twice};
 pub use read::{Library, Source, read};
-pub use xpath::{NameTest, Path, Step};
+
+// The names the tests take from here by glob, which nothing outside the
+// module uses.
+#[cfg(test)]
+use assess::INVALID;
+#[cfg(test)]
+use component::{ComplexType, Method, Process, SimpleTypeDef, ValueKind};
+#[cfg(test)]
+use xpath::{NameTest, Step};
 
 pub use facet::{Facet, FacetKind, FacetSpec, Facets, Held, Pattern, applicable};
 

@@ -120,6 +120,18 @@ fn restriction_of_counts() {
     assert!(restricted(built(AtomicType::Integer), vec![Facet::FractionDigits(0)]).is_ok());
 }
 
+/// Verifies: [ISO/IEC 9075-14:2006 draft §9.5 GR8] [Schema2 §2.5.2.1,
+/// §4.3.12.4] a restriction's fractionDigits is no more than its base's,
+/// so its value space stays a subset of the base's. Regression: a step
+/// could raise it, and the derived type took values its base refuses.
+#[test]
+fn fraction_digits_never_widen() {
+    let two = of(AtomicType::Decimal, vec![Facet::FractionDigits(2)]);
+    refusals(vec![(two.clone(), vec![Facet::FractionDigits(5)], "§4.3.12.4 fractionDigits valid restriction")]);
+    assert!(restricted(two.clone(), vec![Facet::FractionDigits(2)]).is_ok());
+    assert!(restricted(two, vec![Facet::FractionDigits(1)]).is_ok());
+}
+
 /// Verifies: [ISO/IEC 9075-14:2006 draft §9.5 GR8d] [Schema2 §4.3.5.5,
 /// §4.3.4.2, §4.3.7.2, §4.3.7.4 to §4.3.10.4] a restriction's bounds,
 /// enumeration and patterns: values of the base's value space, its bounds
@@ -231,6 +243,21 @@ fn unions() {
     let mixed = SimpleType::list(Arc::new(flat)).unwrap();
     let kinds: Vec<AtomicType> = mixed.validate("9 small 2020-01-01").unwrap().iter().map(|a| a.kind).collect();
     assert_eq!(kinds, [AtomicType::PositiveInteger, AtomicType::NmToken, AtomicType::Date]);
+}
+
+/// Verifies: [ISO/IEC 9075-14:2006 draft §6.6 GR4j] [Schema2 §2.5.1.3]
+/// [XQueryFO §10.1.1] a member of a union that meets a limit reading a
+/// literal raises it, rather than counting as a member that does not
+/// validate it. Regression: the year past the limit was read as a string.
+#[test]
+fn union_members_raise_their_limits() {
+    let union =
+        SimpleType::union(vec![Arc::new(SimpleType::built_in(AtomicType::Date)), Arc::new(SimpleType::built_in(AtomicType::String))])
+            .unwrap();
+    assert_eq!(union.validate("2020-01-01").unwrap()[0].kind, AtomicType::Date);
+    assert_eq!(union.validate("soon").unwrap()[0].kind, AtomicType::String);
+    let e = union.validate("10000-01-01").unwrap_err();
+    assert!(e.msg.ends_with("err:FODT0001"), "{e}");
 }
 
 /// Verifies: [DESIGN] RULES.md R-CF-6, D18. Lists and unions nest at most

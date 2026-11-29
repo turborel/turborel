@@ -30,6 +30,15 @@ pub(in crate::xml::schema) fn schema(body: &str) -> Result<Schema> {
     read(&source(&format!("<xs:schema {XS}>{body}</xs:schema>"), None), &Library::default())
 }
 
+/// Half of a thread's default stack of 2 MiB, which the deepest case of
+/// each shape runs within.
+const HALF_DEFAULT_STACK: usize = 1024 * 1024;
+
+/// The value of `run` on a thread of `HALF_DEFAULT_STACK`.
+fn on_half_stack<T: Send + 'static>(run: impl FnOnce() -> T + Send + 'static) -> T {
+    std::thread::Builder::new().name("schema-depth".to_owned()).stack_size(HALF_DEFAULT_STACK).spawn(run).unwrap().join().unwrap()
+}
+
 /// The message of the error reading `body` raises, which is SQLSTATE
 /// 22000.
 fn refused(body: &str) -> String {
@@ -211,6 +220,37 @@ fn circular_definitions_are_refused() {
     assert!(refused(attributes).contains("src-attribute_group.3"));
 }
 
+/// `n` model group definitions `g0` to `g{n-1}`, each referring twice to
+/// the next, and `g{n}` of one element: `g0` unfolds to `2^(n+1) - 1`
+/// groups.
+fn shared_groups(n: usize) -> String {
+    let groups: String = (0..n)
+        .map(|i| {
+            let next = i.saturating_add(1);
+            format!(r#"<xs:group name="g{i}"><xs:sequence><xs:group ref="g{next}"/><xs:group ref="g{next}"/></xs:sequence></xs:group>"#)
+        })
+        .collect();
+    format!(r#"{groups}<xs:group name="g{n}"><xs:sequence><xs:element name="e"/></xs:sequence></xs:group>"#)
+}
+
+/// Verifies: [EXTENSION] [Schema1 §3.8.6 mg-props-correct.2] [DESIGN]
+/// RULES.md D18. A cycle of groups is refused as one, though a group
+/// before it refers to it, and groups shared within `MAX_POSITIONS` once
+/// unfolded read; past it they are SQLCODE -900 for their number, not
+/// their depth. Regression: the walk from the first group followed the
+/// cycle until it was too deep, and counted shared groups as nesting.
+#[test]
+fn group_cycles_and_shared_groups_are_told_apart() {
+    let cycle = r#"<xs:group name="a"><xs:sequence><xs:group ref="b"/></xs:sequence></xs:group>
+        <xs:group name="b"><xs:sequence><xs:group ref="c"/></xs:sequence></xs:group>
+        <xs:group name="c"><xs:sequence><xs:element name="e"/><xs:group ref="b" minOccurs="0"/></xs:sequence></xs:group>"#;
+    assert!(refused(cycle).contains("mg-props-correct.2"));
+    schema(&shared_groups(11)).unwrap();
+    let wide = schema(&shared_groups(12)).unwrap_err();
+    assert_eq!(wide.sqlcode(), -900_i32);
+    assert!(wide.to_string().contains("too many groups"), "{wide}");
+}
+
 /// Verifies: [EXTENSION] [Schema1 §3.15.3 src-resolve] [Schema1 §3.15.6
 /// sch-props-correct.2] a reference that names nothing, and two
 /// top-level components of one kind and name, are refused; a type and an
@@ -358,6 +398,21 @@ fn identity_constraints_read() {
     assert!(refused(&attribute).contains("c-selector-xpath"));
 }
 
+/// Verifies: [EXTENSION] [Schema1 §3.11.2, §3.13.2] a `<key>` quoted in an
+/// annotation's `<appinfo>` or `<documentation>` represents no identity
+/// constraint. Regression: one was indexed as a definition, so it clashed
+/// with the real key of its name, or was refused for having no name.
+#[test]
+fn identity_constraints_in_annotations_are_not_read() {
+    let key = r#"<xs:key name="k"><xs:selector xpath="a"/><xs:field xpath="@b"/></xs:key>"#;
+    let body = format!(
+        r#"<xs:annotation><xs:documentation><xs:key/></xs:documentation></xs:annotation>
+        <xs:element name="root"><xs:annotation><xs:appinfo>{key}</xs:appinfo></xs:annotation>{key}</xs:element>"#
+    );
+    let s = schema(&body).unwrap();
+    assert_eq!(s.constraint_names.len(), 1);
+}
+
 /// Verifies: [EXTENSION] [Schema1 §3.11.6] the XPath subset: selectors of
 /// child steps after an optional `.//`, unions, `*` and `p:*`, the child
 /// axis written out; fields ending in an attribute; nothing else.
@@ -372,7 +427,24 @@ fn the_xpath_subset_parses() {
     let field = xpath::parse("a / @ p:* ", true, &scope).unwrap();
     assert_eq!(field[0].attribute, Some(NameTest::Namespace("urn:p".into())));
     assert_eq!(xpath::parse("attribute::x", true, &scope).unwrap()[0].attribute, Some(NameTest::Name(Expanded::new(None, "x"))));
-    for bad in ["@x", "a/@x/b", "../a", "a[1]", "q:a", "//a", ""] {
-        assert!(xpath::parse(bad, bad.contains('@') && bad.ends_with('b'), &scope).is_none(), "{bad}");
+    // Each bad expression, and whether it is read as a field.
+    let bad = [("@x", false), ("a/@x/b", true), ("../a", false), ("a[1]", false), ("q:a", false), ("//a", false), ("", false)];
+    for (text, field) in bad {
+        assert!(xpath::parse(text, field, &scope).is_none(), "{text}");
     }
+}
+
+/// Verifies: [EXTENSION] [Schema1 §3.11.6 \[4\]] [XML §2.3] a name test is
+/// a whole NCName, periods within it included. Regression: a period ended a
+/// name, so `po.item` read as three tokens and was refused.
+#[test]
+fn xpath_names_hold_periods() {
+    let scope = [(Some("p"), "urn:p")];
+    let paths = xpath::parse(".//po.item/p:a.b", false, &scope).unwrap();
+    assert_eq!(paths[0].steps[0], Step::Child(NameTest::Name(Expanded::new(None, "po.item"))));
+    assert_eq!(paths[0].steps[1], Step::Child(NameTest::Name(Expanded::new(Some("urn:p"), "a.b"))));
+    assert_eq!(
+        xpath::parse("x./.", false, &scope).unwrap()[0].steps,
+        vec![Step::Child(NameTest::Name(Expanded::new(None, "x."))), Step::Itself]
+    );
 }

@@ -267,7 +267,8 @@ pub fn compile(schema: &Schema, p: &Particle) -> Result<Automaton> {
     }
     let mut g = Glushkov::default();
     let root = g.particle(schema, p, (None, 0), 0)?;
-    let names = names(schema, &g.leaves);
+    let label_names = label_names(schema, &g.leaves);
+    let names = names(&label_names);
     let mut last = vec![false; g.labels.len()];
     for &q in &root.last {
         if let Some(l) = last.get_mut(q) {
@@ -281,7 +282,7 @@ pub fn compile(schema: &Schema, p: &Particle) -> Result<Automaton> {
     let mut dfa = Subsets { last, sets: HashMap::new(), states: vec![start], pending: vec![(StateId(0), first)] };
     while let Some((state, candidates)) = dfa.pending.pop() {
         let by_label = group_by_label(&g.labels, &candidates);
-        unique(schema, &g.leaves, &by_label)?;
+        unique(&g.leaves, &label_names, &by_label)?;
         for (label, positions) in by_label {
             let to = target(&mut dfa, positions, &g.follow)?;
             if let Some(s) = dfa.states.get_mut(state.0) {
@@ -348,19 +349,20 @@ fn group_by_label(labels: &[usize], candidates: &[usize]) -> BTreeMap<usize, Vec
 /// [Schema1 §3.8.6 cos-nonambig, Appendix H] Whether no two of the
 /// particles that may be taken next, `by_label`'s labels, overlap. No
 /// element name may match two, and no wildcard may allow the namespace of
-/// an element's name or overlap another wildcard.
+/// an element's name or overlap another wildcard. `label_names` are the
+/// names each label may match.
 ///
 /// # Errors
 ///
 /// SQLSTATE 22000 if two overlap.
-fn unique(schema: &Schema, leaves: &[Leaf], by_label: &BTreeMap<usize, Vec<usize>>) -> Result<()> {
+fn unique(leaves: &[Leaf], label_names: &[Vec<&Expanded>], by_label: &BTreeMap<usize, Vec<usize>>) -> Result<()> {
     let ambiguous = || invalid("[Schema1 §3.8.6 cos-nonambig]", "a content model has two particles that compete for one element");
     let mut seen: BTreeMap<&Expanded, usize> = BTreeMap::new();
     let mut wildcards: Vec<&Wildcard> = Vec::new();
     for &label in by_label.keys() {
         match leaves.get(label) {
-            Some(Leaf::Element(e)) => {
-                for name in group_names(schema, *e) {
+            Some(Leaf::Element(_)) => {
+                for &name in label_names.get(label).into_iter().flatten() {
                     if seen.insert(name, label).is_some_and(|other| other != label) {
                         return Err(ambiguous());
                     }
@@ -411,14 +413,25 @@ pub fn substitution_group(schema: &Schema, e: ElementId) -> Vec<ElementId> {
     out
 }
 
-/// For each element name, the labels of `leaves` it may match.
-fn names(schema: &Schema, leaves: &[Leaf]) -> BTreeMap<Expanded, Vec<usize>> {
+/// The names each label of `leaves` may match, found once for every
+/// state of the automaton to check, as `group_names` scans the schema's
+/// top-level declarations. A wildcard's are none.
+fn label_names<'s>(schema: &'s Schema, leaves: &[Leaf]) -> Vec<Vec<&'s Expanded>> {
+    leaves
+        .iter()
+        .map(|leaf| match leaf {
+            Leaf::Element(e) => group_names(schema, *e),
+            Leaf::Wildcard(_) => Vec::new(),
+        })
+        .collect()
+}
+
+/// For each element name, the labels it may match, of `label_names`.
+fn names(label_names: &[Vec<&Expanded>]) -> BTreeMap<Expanded, Vec<usize>> {
     let mut out: BTreeMap<Expanded, Vec<usize>> = BTreeMap::new();
-    for (label, leaf) in leaves.iter().enumerate() {
-        if let Leaf::Element(e) = leaf {
-            for name in group_names(schema, *e) {
-                out.entry(name.clone()).or_default().push(label);
-            }
+    for (label, names) in label_names.iter().enumerate() {
+        for &name in names {
+            out.entry(name.clone()).or_default().push(label);
         }
     }
     out

@@ -45,9 +45,7 @@ impl<'s> Run<'s> {
                 Ok(Assess::Decl(decl))
             }
             Content::Any(how) => Ok(*how),
-            Content::Empty | Content::Nil => {
-                Err(Failure::new("[Schema1 §3.4.4 cvc-complex-type.2.1]", "an element of empty content has no child").into())
-            }
+            Content::Empty => Err(Failure::new("[Schema1 §3.4.4 cvc-complex-type.2.1]", "an element of empty content has no child").into()),
         }
     }
 
@@ -72,7 +70,7 @@ impl<'s> Run<'s> {
         let content = self.tree.content(text);
         let blank = content.chars().all(is_space);
         match frame.content {
-            Content::Empty | Content::Nil => {
+            Content::Empty => {
                 return Err(
                     Failure::new("[Schema1 §3.4.4 cvc-complex-type.2.1]", "an element of empty content has no character child").into()
                 );
@@ -110,7 +108,7 @@ impl<'s> Run<'s> {
                     return Err(incomplete().into());
                 }
             }
-            Content::Empty | Content::Nil | Content::Any(_) => {}
+            Content::Empty | Content::Any(_) => {}
         }
         if let Some(value) = frame.value {
             if !frame.filled {

@@ -295,14 +295,19 @@ impl<'s> Run<'s> {
 
     /// Element `input` of simple type, or of complex type `t` of simple
     /// content `s`, made whole [Schema1 §3.3.4 cvc-type.3.1, §3.4.4
-    /// cvc-complex-type.2.2]. It has no element child. Its normalized value
+    /// cvc-complex-type.2.2]. It has no element child, by the rule of its
+    /// kind of type \[3.1.2, 2.2\]. Its normalized value
     /// is valid against `s`, or its default is if it has no character child
     /// [Schema1 §3.3.5], and its fixed value is matched [cvc-elt.5.2.2.2.2].
     /// Its children made are a text node of its schema normalized value,
     /// then its comments and processing instructions [XQueryDM §6.2.4].
     fn simple_element(&mut self, input: NodeId, (t, s): (TypeDef, Simple), attrs: Attrs, declared: Option<Declared<'s>>) -> Step<()> {
         if self.tree.children(input).any(|c| self.tree.kind(c) == Some(Kind::Element)) {
-            return Err(Failure::new("[Schema1 §3.4.4 cvc-complex-type.2.2]", "an element of simple content has no element child").into());
+            let rule = match t {
+                TypeDef::Simple(_) => "[Schema1 §3.3.4 cvc-type.3.1.2]",
+                TypeDef::Complex(_) => "[Schema1 §3.4.4 cvc-complex-type.2.2]",
+            };
+            return Err(Failure::new(rule, "an element of simple content has no element child").into());
         }
         let nil = declared.is_some_and(|d| d.nil);
         let value = if nil { None } else { Some(self.simple_value(input, s, declared)?) };
@@ -355,10 +360,12 @@ impl<'s> Run<'s> {
             TypeDef::Complex(c) => self.schema.complex(c).map(|d| (c, d)),
             TypeDef::Simple(_) => None,
         };
+        // A nilled element has no child, as `nil` showed, so its content is
+        // empty whatever its type's.
         let (content, mixed) = match def.filter(|_| !nil) {
             Some((ComplexId::ANY_TYPE, _)) => (Content::Any(Assess::Lax), true),
             Some((c, d)) => (self.model(c), matches!(d.content, ContentType::Mixed(_))),
-            None => (if nil { Content::Nil } else { Content::Empty }, false),
+            None => (Content::Empty, false),
         };
         let value = declared.and_then(|d| d.decl.value.as_ref()).filter(|_| mixed);
         Ok(Frame { next: self.tree.first_child(input), content, mixed, value, text: String::new(), filled: false })

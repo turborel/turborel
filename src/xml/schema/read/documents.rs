@@ -106,16 +106,14 @@ pub(super) fn gather(primary: &Source, library: &Library) -> Result<Vec<Doc>> {
         let place = if let Some(place) = found {
             place
         } else {
-            {
-                if docs.len() >= MAX_DOCUMENTS {
-                    return Err(beyond("it is read from too many schema documents"));
-                }
-                seen.push((Arc::clone(&doc.tree), doc.tns.clone()));
-                let place = docs.len();
-                queue.extend(reached(&mut doc, place, library)?);
-                docs.push(doc);
-                place
+            if docs.len() >= MAX_DOCUMENTS {
+                return Err(beyond("it is read from too many schema documents"));
             }
+            seen.push((Arc::clone(&doc.tree), doc.tns.clone()));
+            let place = docs.len();
+            queue.extend(reached(&mut doc, place, library)?);
+            docs.push(doc);
+            place
         };
         if let Some((by, node)) = next.by {
             docs.get_mut(by).into_iter().for_each(|d| d.redefines.push((node, place)));
@@ -283,7 +281,8 @@ fn import<'a>(at: &At<'_>, own: Option<&str>, library: &'a Library) -> Result<(O
     if let Some(source) = at.attr("schemaLocation").and_then(|l| library.at(l))
         && declared_namespace(source) != namespace
     {
-        return Err(invalid("[Schema1 §4.2.3 src-import.3.1]", "an imported document has the namespace imported"));
+        let clause = if namespace.is_some() { "src-import.3.1" } else { "src-import.3.2" };
+        return Err(invalid(&format!("[Schema1 §4.2.3 {clause}]"), "an imported document has the namespace imported"));
     }
     let found = if namespace == Some(XS_NAMESPACE) {
         None

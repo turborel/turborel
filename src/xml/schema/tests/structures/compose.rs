@@ -54,6 +54,21 @@ fn imports_resolve_among_the_library() {
     assert!(own.to_string().contains("src-import.1.1"), "{own}");
 }
 
+/// Verifies: [EXTENSION] [Schema1 §4.2.3 src-import.3.1, 3.2] a schema
+/// location naming a document of another namespace than the one imported
+/// breaks 3.1, and one of a namespace where none is imported breaks 3.2.
+/// Regression: both cited 3.1.
+#[test]
+fn imports_of_another_namespace_cite_their_clause() {
+    let other = source(&document(Some("urn:o"), ""), Some("o.xsd"));
+    let library = Library::new(vec![other]);
+    let main = |import: &str| source(&document(Some("urn:m"), import), None);
+    let named = read(&main(r#"<xs:import namespace="urn:p" schemaLocation="o.xsd"/>"#), &library).unwrap_err();
+    assert!(named.to_string().contains("src-import.3.1"), "{named}");
+    let unnamed = read(&main(r#"<xs:import schemaLocation="o.xsd"/>"#), &library).unwrap_err();
+    assert!(unnamed.to_string().contains("src-import.3.2"), "{unnamed}");
+}
+
 /// Verifies: [EXTENSION] [Schema1 §4.2.2 src-redefine] the redefinition
 /// example of [Schema1 §4.2.2]. v2 redefines personName of v1 by
 /// extending it, so both v1's addressee and v2's author are of the

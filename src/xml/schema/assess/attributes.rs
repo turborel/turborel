@@ -125,8 +125,7 @@ impl Run<'_> {
     /// by attribute use `u` [Schema1 §3.2.4 cvc-attribute, §3.5.4 cvc-au].
     fn by_use(&mut self, element: NodeId, a: NodeId, u: &AttributeUse, out: &mut Attrs) -> Step<()> {
         let Some(decl) = self.schema.attribute(u.decl) else { return Ok(()) };
-        self.by_attribute_declaration(element, a, decl, out)?;
-        let value = self.read(decl.type_def, self.tree.content(a), element)?;
+        let value = self.by_attribute_declaration(element, a, decl, out)?;
         if let Some(fixed) = u.value.as_ref().filter(|v| v.kind == ValueKind::Fixed)
             && !value.equal(&fixed.value)
         {
@@ -138,8 +137,8 @@ impl Run<'_> {
     /// [Schema1 §3.2.4 cvc-attribute] Attribute `a` of `element` by
     /// declaration `decl`. Its normalized value must be valid and its
     /// fixed value matched, and its IDs and IDREFs are noted [Schema1
-    /// §3.15.5].
-    fn by_attribute_declaration(&mut self, element: NodeId, a: NodeId, decl: &AttributeDecl, out: &mut Attrs) -> Step<()> {
+    /// §3.15.5]. The result is its value.
+    fn by_attribute_declaration(&mut self, element: NodeId, a: NodeId, decl: &AttributeDecl, out: &mut Attrs) -> Step<Typed> {
         let value = self.read(decl.type_def, self.tree.content(a), element)?;
         if let Some(fixed) = decl.value.as_ref().filter(|v| v.kind == ValueKind::Fixed)
             && !value.equal(&fixed.value)
@@ -150,7 +149,7 @@ impl Run<'_> {
         let name = self.tree.name(a).cloned().unwrap_or_else(|| QName::local(""));
         let typed = annotation(self.schema, TypeDef::Simple(decl.type_def), Some(&value));
         out.push(name, value.normalized.to_string(), Some(typed));
-        Ok(())
+        Ok(value)
     }
 
     /// [Schema1 §3.4.4 cvc-complex-type.3.2] Attribute `a` of `element`,

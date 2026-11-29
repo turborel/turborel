@@ -12,7 +12,7 @@ use super::super::invalid;
 use super::attrs::At;
 use super::documents::Doc;
 use crate::error::Result;
-use crate::xml::{Kind as NodeKind, NodeId, XS_NAMESPACE};
+use crate::xml::{Kind as NodeKind, NodeId, Tree, XS_NAMESPACE};
 
 /// A symbol space of top-level components [Schema1 §2.5]. Type
 /// definitions, simple and complex, share one, and each other kind has
@@ -76,6 +76,9 @@ pub(super) struct Index {
 /// [Schema1 §3.11.2].
 const IDENTITY: [&str; 3] = ["key", "keyref", "unique"];
 
+/// The local name of the element of an annotation [Schema1 §3.13.2].
+const ANNOTATION: &str = "annotation";
+
 impl Index {
     /// The index of `docs`.
     ///
@@ -130,7 +133,7 @@ impl Index {
         let tree = &doc.tree;
         for node in tree.descendants(doc.root).filter(|&n| tree.kind(n) == Some(NodeKind::Element)) {
             let at = At::new(tree, node);
-            if !at.xs_name().is_some_and(|l| IDENTITY.contains(&l)) {
+            if !at.xs_name().is_some_and(|l| IDENTITY.contains(&l)) || annotated(tree, doc.root, node) {
                 continue;
             }
             let name = name_of(doc, &at)?;
@@ -169,6 +172,20 @@ impl Index {
     pub fn get(&self, space: Space, name: &Expanded) -> Option<Entry> {
         self.entries.get(&(space, name.clone())).copied()
     }
+}
+
+/// Whether `node` lies within an `<annotation>` below `root`. Its
+/// `<appinfo>` and `<documentation>` may hold any XML, which represents no
+/// component [Schema1 §3.13.2].
+fn annotated(tree: &Tree, root: NodeId, node: NodeId) -> bool {
+    let mut up = tree.parent(node);
+    while let Some(n) = up.filter(|&n| n != root) {
+        if At::new(tree, n).xs_name() == Some(ANNOTATION) {
+            return true;
+        }
+        up = tree.parent(n);
+    }
+    false
 }
 
 /// The {name} and {target namespace} of the top-level component `at` of

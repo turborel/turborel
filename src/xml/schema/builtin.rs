@@ -10,15 +10,16 @@
 //! durations XQuery adds are of the namespace `xdt`, not XML Schema's, so
 //! no schema document names them.
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use super::beyond;
 use super::component::{
     ComplexId, ComplexType, ContentType, Derivations, Expanded, Method, Particle, Process, Schema, Simple, Term, Typed,
 };
 use super::component::{NamespaceConstraint, TypeDef, Wildcard};
+use super::validate::is_not_valid;
 use super::{BuiltInList, SimpleType};
-use crate::error::{Result, SqlError, SqlState};
+use crate::error::{Result, SqlError};
 use crate::xml::{Atomic, AtomicType, Primitive, Version, XS_NAMESPACE, qname_parts};
 
 /// [Schema1 §3.4.7] The local name of the ur-type definition.
@@ -159,14 +160,25 @@ pub fn is_id(schema: &Schema, s: Simple) -> bool {
 pub fn simple_type(schema: &Schema, s: Simple) -> Result<Option<Arc<SimpleType>>> {
     let ty = match s {
         Simple::AnySimple => return Ok(None),
-        Simple::Atomic(t) => Arc::new(SimpleType::built_in(t)),
+        Simple::Atomic(t) => built_in(t),
         Simple::List(t) => match BUILT_IN_LISTS.iter().find(|(item, ..)| *item == t) {
             Some((_, list, _)) => Arc::new(SimpleType::built_in_list(*list)),
-            None => Arc::new(SimpleType::list(Arc::new(SimpleType::built_in(t)))?),
+            None => Arc::new(SimpleType::list(built_in(t))?),
         },
         Simple::Defined(id) => Arc::clone(&schema.simple(id).ok_or_else(|| beyond("a simple type definition is missing"))?.def),
     };
     Ok(Some(ty))
+}
+
+/// \[DESIGN\] The datatype of each built-in atomic type, made when first
+/// asked for. String Valid of every attribute and element value of a
+/// built-in type asks for one, so it is made once, not at each.
+static BUILT_IN: OnceLock<Vec<(AtomicType, Arc<SimpleType>)>> = OnceLock::new();
+
+/// The datatype of built-in atomic type `t`, shared.
+fn built_in(t: AtomicType) -> Arc<SimpleType> {
+    let all = BUILT_IN.get_or_init(|| AtomicType::all().map(|a| (a, Arc::new(SimpleType::built_in(a)))).collect());
+    all.iter().find(|(a, _)| *a == t).map_or_else(|| Arc::new(SimpleType::built_in(t)), |(_, ty)| Arc::clone(ty))
 }
 
 /// String Valid [Schema1 §3.14.4], of `text`, an initial value, read
@@ -199,14 +211,14 @@ pub fn string_valid(schema: &Schema, s: Simple, text: &str, scope: &[(Option<&st
 }
 
 /// Error `e` of a validation. It is none, the literal not valid, if `e` is
-/// err:FORG0001, SQLSTATE 10000 [Schema2 §4.1.4] (`SimpleType::validate`).
-/// Else it is `e`.
+/// err:FORG0001 [Schema2 §4.1.4] (`SimpleType::validate`). Else it is
+/// `e`, a limit or another error met reading the literal.
 ///
 /// # Errors
 ///
-/// `e`, if it is not SQLSTATE 10000.
+/// `e`, if it is not err:FORG0001.
 fn not_valid(e: SqlError) -> Result<Option<Typed>> {
-    if e.sqlstate() == SqlState::XQUERY_ERROR { Ok(None) } else { Err(e) }
+    if is_not_valid(&e) { Ok(None) } else { Err(e) }
 }
 
 /// The namespace name and local name of the QName `text` [Schema1

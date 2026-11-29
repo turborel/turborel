@@ -51,20 +51,25 @@ const INSTANCE: &str =
     r#"<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" targetNamespace="http://www.w3.org/2001/XMLSchema-instance"/>"#;
 
 /// Each permanently registered XML Schema's components, read when first
-/// asked for.
-static READ: [OnceLock<Option<Arc<Schema>>>; 3] = [OnceLock::new(), OnceLock::new(), OnceLock::new()];
+/// asked for, or the error reading them met. The documents are constants,
+/// so a second read would meet it again.
+static READ: [OnceLock<Result<Arc<Schema>>>; 3] = [OnceLock::new(), OnceLock::new(), OnceLock::new()];
 
 /// The components of the permanently registered XML Schema of target
 /// namespace `namespace`; none of another namespace.
-#[must_use]
-pub fn components(namespace: &str) -> Option<Arc<Schema>> {
+///
+/// # Errors
+///
+/// The error reading its documents met, as `read` raises it.
+pub fn components(namespace: &str) -> Result<Option<Arc<Schema>>> {
     let (at, reading): (usize, fn() -> Result<Schema>) = match namespace {
         XS_NAMESPACE => (0, schema_for_schemas),
         XSI_NAMESPACE => (1, || read_text(INSTANCE, &Library::default(), Restrictions::Checked)),
         SQLXML_NAMESPACE => (2, || read_text(SQL_XML, &Library::default(), Restrictions::Checked)),
-        _ => return None,
+        _ => return Ok(None),
     };
-    READ.get(at)?.get_or_init(|| reading().ok().map(Arc::new)).clone()
+    let Some(read) = READ.get(at) else { return Ok(None) };
+    read.get_or_init(|| reading().map(Arc::new)).clone().map(Some)
 }
 
 /// The Schema for Schemas, with what it includes and imports.
