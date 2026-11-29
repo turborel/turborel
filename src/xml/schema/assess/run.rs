@@ -81,7 +81,9 @@ pub(super) struct Run<'s> {
     /// They are not of an element node [XQuery §3.13].
     pub whole: bool,
     /// Each element made, by its place in the tree made, and the
-    /// declaration that validated it.
+    /// declaration that validated it. They are pushed as the elements
+    /// start, so in document order, sorted by place, as the identity
+    /// constraints' binary searches rely on (`assess/identity.rs`).
     pub decls: Vec<(NodeId, ElementId)>,
     /// The declaration validating the element about to be made.
     pub decls_pending: Option<ElementId>,
