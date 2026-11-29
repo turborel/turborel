@@ -180,6 +180,31 @@ pub(crate) fn clear(fs: &dyn FileSystem, dir: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Removes what a fetch staged of `files`, and lets them go. A file the
+/// fetch had not begun has nothing staged.
+pub(crate) fn unstage(fs: &dyn FileSystem, files: &mut Vec<ExportedFile>) -> Result<()> {
+    for staged in files.drain(..) {
+        if fs.exists(&staged.path)? {
+            fs.remove(&staged.path)?;
+        }
+    }
+    Ok(())
+}
+
+/// The state a fetch staged in `files` of `fs`, its image `image`, once it
+/// is `done`.
+pub(crate) fn fetched_state(
+    done: bool,
+    fs: Arc<dyn FileSystem>,
+    image: Option<Vec<u8>>,
+    files: Vec<ExportedFile>,
+) -> Result<Box<dyn StateSource>> {
+    if !done {
+        return Err(SqlError::new(Code::Api, "[EXTENSION] RULES.md D57: the state transfer is not fetched yet"));
+    }
+    Ok(Box::new(Staged::new(fs, image.unwrap_or_default(), files)))
+}
+
 /// A number no fetch or export of this process, or of one before it in
 /// this replica's place, has had. It is the clock's nanoseconds, to add a
 /// count to.
@@ -326,10 +351,7 @@ impl Fetching for Fetch {
     }
 
     fn fetched(self: Box<Self>) -> Result<Box<dyn StateSource>> {
-        if !self.done {
-            return Err(SqlError::new(Code::Api, "[EXTENSION] RULES.md D57: the state transfer is not fetched yet"));
-        }
-        Ok(Box::new(Staged::new(self.fs, self.image.unwrap_or_default(), self.files)))
+        fetched_state(self.done, self.fs, self.image, self.files)
     }
 }
 
@@ -357,12 +379,7 @@ impl Fetch {
     /// changed under it, and its pieces must be of one.
     fn restart(&mut self) -> Result<()> {
         self.open = None;
-        // A file the fetch had not begun has nothing staged.
-        for staged in self.files.drain(..) {
-            if self.fs.exists(&staged.path)? {
-                self.fs.remove(&staged.path)?;
-            }
-        }
+        unstage(&*self.fs, &mut self.files)?;
         self.export = None;
         self.image = None;
         self.at = 0;

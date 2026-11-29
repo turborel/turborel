@@ -18,10 +18,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use turborel::bytes::{Put, Reader};
 use turborel::db::{ExportedFile, StateSource};
 use turborel::disk::io::{DiskFile, Durability, FileSystem, OpenMode};
-use turborel::error::{Code, Result, SqlError};
+use turborel::error::Result;
 
 use super::{
-    ANSWER, ASK_AGAIN_TICKS, FRAME, Fetching, MANIFEST, PIECE, REQUEST, Staged, StateTransfer, clear, manifest_read, put_manifest, stamp,
+    ANSWER, ASK_AGAIN_TICKS, FRAME, Fetching, MANIFEST, PIECE, REQUEST, StateTransfer, clear, fetched_state, manifest_read, put_manifest,
+    stamp, unstage,
 };
 use crate::ReplicaId;
 
@@ -231,10 +232,7 @@ impl Fetching for Fetch {
     }
 
     fn fetched(self: Box<Self>) -> Result<Box<dyn StateSource>> {
-        if !self.done {
-            return Err(SqlError::new(Code::Api, "[EXTENSION] RULES.md D57: the state transfer is not fetched yet"));
-        }
-        Ok(Box::new(Staged::new(self.fs, self.image.unwrap_or_default(), self.files)))
+        fetched_state(self.done, self.fs, self.image, self.files)
     }
 }
 
@@ -356,12 +354,7 @@ impl Fetch {
     /// changed under it.
     fn restart(&mut self) -> Result<()> {
         self.open = None;
-        // A file the fetch had not begun has nothing staged.
-        for staged in self.files.drain(..) {
-            if self.fs.exists(&staged.path)? {
-                self.fs.remove(&staged.path)?;
-            }
-        }
+        unstage(&*self.fs, &mut self.files)?;
         self.export = None;
         self.image = None;
         self.needed.clear();
