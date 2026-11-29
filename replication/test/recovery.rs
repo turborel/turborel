@@ -256,11 +256,7 @@ fn a_recovery_takes_no_stale_answer_of_the_latest_views_primary() {
     later[9..17].copy_from_slice(&3_u64.to_le_bytes());
     assert_eq!(group.step(THIRD, Input::Received { from: PRIMARY, frame: stale.clone() }), [], "one answer");
     let waited = group.step(THIRD, Input::Received { from: BACKUP, frame: later });
-    assert!(
-        !waited.iter().any(|o| matches!(o, Output::Event(ReplicaEvent::Recovered { .. }))),
-        "the primary's answer is of view 0: {waited:?}"
-    );
-    assert!(waited.is_empty(), "{waited:?}");
+    assert!(waited.is_empty(), "the primary's answer is of view 0, so it does not recover: {waited:?}");
     let mut of_view_3 = stale;
     of_view_3[9..17].copy_from_slice(&3_u64.to_le_bytes());
     let recovered = group.step(THIRD, Input::Received { from: PRIMARY, frame: of_view_3 });
