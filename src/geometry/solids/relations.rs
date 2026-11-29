@@ -5,6 +5,7 @@
 use super::units::in_unit;
 use super::{number, spatial, text};
 use crate::error::{Result, SqlState};
+use crate::geometry::Systems;
 use crate::geometry::model::{Body, Collection, Coords, Curve, Geom, Surface};
 use crate::spatial::curves::adapt::from_model;
 use crate::spatial::curves::geodesy::Planar;
@@ -57,11 +58,11 @@ pub fn set(op: SetOp, g: &Geom, rest: &[Value]) -> Result<Value> {
 /// # Errors
 ///
 /// As `other` and `in_unit`.
-pub fn distance(g: &Geom, rest: &[Value]) -> Result<Value> {
+pub fn distance(g: &Geom, rest: &[Value], systems: Systems<'_>) -> Result<Value> {
     let h = other(g, rest)?;
     let unit = rest.get(1).map(text).transpose()?;
     let Some(d) = crate::spatial::solids::distance::distance(g, &h)? else { return Ok(Value::Null) };
-    Ok(Value::Approx(in_unit(d, g.srid, unit, 1)?))
+    Ok(Value::Approx(in_unit(d, (g.srid, systems), unit, 1)?))
 }
 
 /// §5.1.44, §5.1.47, §5.1.49. Whether the pair are equal, disjoint or

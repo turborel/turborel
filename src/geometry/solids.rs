@@ -20,6 +20,7 @@ pub use compound::{CompoundSurface, Surfaces};
 pub use construct::BRepSolid;
 pub use table::{TinFromTable, TinTable};
 
+use super::Systems;
 use super::model::{Geom, Kind};
 use super::{data_type, data_type_of};
 use crate::error::{Code, Result, SqlError, SqlState};
@@ -325,39 +326,72 @@ impl SolidFunction {
         }
     }
 
+    /// Whether a call of `arity` arguments names a unit.
+    fn takes_unit(self, arity: usize) -> bool {
+        match self {
+            Self::Distance | Self::DistanceToPt | Self::PtAtDistance => arity == 3,
+            Self::Length | Self::Area | Self::Perimeter | Self::SurfaceArea | Self::Volume => arity == 2,
+            Self::Intersection
+            | Self::Union
+            | Self::Difference
+            | Self::SymDifference
+            | Self::Equals
+            | Self::Disjoint
+            | Self::Intersects
+            | Self::IsSimple
+            | Self::Boundary
+            | Self::LocateAlong
+            | Self::LocateBetween
+            | Self::IsClosed
+            | Self::Is3DClosed
+            | Self::IsRing
+            | Self::Centroid
+            | Self::PointOnSurf
+            | Self::IsShell
+            | Self::Slope
+            | Self::PointOnSolid
+            | Self::ExteriorShell
+            | Self::InteriorShells
+            | Self::NumIntShells
+            | Self::InteriorShellN
+            | Self::MaxSideLength
+            | Self::Clip => false,
+        }
+    }
+
     fn checks_null(self, position: usize, count: usize) -> bool {
         let mutator = matches!(self, Self::ExteriorShell | Self::InteriorShells) && count == 2;
         position == 1 && (mutator || self == Self::MaxSideLength && count == 3)
     }
 
-    /// The value of a call of SELF `g` and the other arguments `rest`,
-    /// and the warning raised, if one.
-    fn of(self, g: &Geom, rest: &[Value]) -> Result<(Value, Option<SqlState>)> {
+    /// The value of a call of SELF `g` and the other arguments `rest`, of
+    /// the reference systems `systems`, and the warning raised, if one.
+    fn of(self, g: &Geom, rest: &[Value], systems: Systems<'_>) -> Result<(Value, Option<SqlState>)> {
         let value = match self {
             Self::Intersection => relations::set(SetOp::Intersection, g, rest),
             Self::Union => relations::set(SetOp::Union, g, rest),
             Self::Difference => relations::set(SetOp::Difference, g, rest),
             Self::SymDifference => relations::set(SetOp::SymDifference, g, rest),
-            Self::Distance => relations::distance(g, rest),
+            Self::Distance => relations::distance(g, rest, systems),
             Self::Equals => relations::relation(0, g, rest),
             Self::Disjoint => relations::relation(1, g, rest),
             Self::Intersects => relations::relation(2, g, rest),
             Self::IsSimple => relations::is_simple(g),
             Self::Boundary => relations::boundary(g),
             Self::LocateAlong | Self::LocateBetween => relations::locate(g, rest),
-            Self::Length => measures::length(g, rest),
+            Self::Length => measures::length(g, rest, systems),
             Self::IsClosed | Self::Is3DClosed => measures::is_closed(g),
             Self::IsRing => measures::is_ring(g),
-            Self::DistanceToPt => measures::distance_to_pt(g, rest),
-            Self::PtAtDistance => measures::pt_at_distance(g, rest),
-            Self::Area => measures::area_or_perimeter(g, rest, false),
-            Self::Perimeter => measures::area_or_perimeter(g, rest, true),
+            Self::DistanceToPt => measures::distance_to_pt(g, rest, systems),
+            Self::PtAtDistance => measures::pt_at_distance(g, rest, systems),
+            Self::Area => measures::area_or_perimeter(g, rest, false, systems),
+            Self::Perimeter => measures::area_or_perimeter(g, rest, true, systems),
             Self::Centroid => measures::centroid(g),
             Self::PointOnSurf => measures::point_on_surf(g),
             Self::IsShell => measures::is_shell(g),
             Self::Slope => measures::slope(g),
-            Self::SurfaceArea => measures::solid_measure(g, rest, false),
-            Self::Volume => measures::solid_measure(g, rest, true),
+            Self::SurfaceArea => measures::solid_measure(g, rest, false, systems),
+            Self::Volume => measures::solid_measure(g, rest, true, systems),
             Self::PointOnSolid => measures::point_on_solid(g),
             Self::ExteriorShell => rest.first().map_or(Ok(shells::exterior(g)), |v| shells::replaced(g, v, true)),
             Self::InteriorShells => rest.first().map_or(Ok(shells::interiors(g)), |v| shells::replaced(g, v, false)),
@@ -437,6 +471,27 @@ impl ScalarFunction for SolidFunction {
     }
 
     fn call_warned(&self, args: &[Value], _temp: Option<&dyn crate::value::lob::TempLobs>) -> Result<(Value, Option<SqlState>)> {
+        self.called(args, None)
+    }
+
+    /// A unit form reads the statement's reference systems.
+    fn uses_context(&self, arity: usize) -> bool {
+        self.takes_unit(arity)
+    }
+
+    fn call_in(&self, args: &[Value], cx: &dyn crate::functions::CallContext) -> Result<Value> {
+        self.called(args, cx.spatial()).map(|(v, _)| v)
+    }
+
+    fn deterministic(&self) -> bool {
+        true
+    }
+}
+
+impl SolidFunction {
+    /// A call of `args`, of the reference systems `systems`, and the
+    /// warning raised, if one.
+    fn called(self, args: &[Value], systems: Systems<'_>) -> Result<(Value, Option<SqlState>)> {
         let spec = self.spec();
         if !spec.counts.contains(&args.len()) {
             return Err(signature(spec.name));
@@ -453,11 +508,7 @@ impl ScalarFunction for SolidFunction {
             let detail = format!("{} of an {}", spec.name, g.kind().sql_name());
             return Err(spatial(SqlState::SPATIAL_INVALID_ARGUMENT, "§5.1", &detail));
         }
-        self.of(&g, rest)
-    }
-
-    fn deterministic(&self) -> bool {
-        true
+        self.of(&g, rest, systems)
     }
 }
 
