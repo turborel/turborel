@@ -253,14 +253,20 @@ fn utf8(bytes: &[u8]) -> Result<&str> {
 
 impl FromRepresentation {
     /// The value of representation `v`, its SRID `srid` if given.
+    ///
+    /// GML is bounded in characters, so its octets are read only by
+    /// `gml_content`. A text or binary representation is read once.
     fn read(self, v: &Value, srid: Option<i32>, systems: &Systems) -> Result<Geom> {
-        let bytes = content(v)?;
         let (g, state, clause) = match self.format {
-            Format::Text => (wkt::read_geom(utf8(&bytes)?, srid.unwrap_or(0_i32))?, SqlState::SPATIAL_INVALID_WKT, "§5.1.62"),
-            Format::Binary => (model::read_wkb(&bytes, srid.unwrap_or(0_i32))?, SqlState::SPATIAL_INVALID_WKB, "§5.1.63"),
+            Format::Text => (wkt::read_geom(utf8(&content(v)?)?, srid.unwrap_or(0_i32))?, SqlState::SPATIAL_INVALID_WKT, "§5.1.62"),
+            Format::Binary => (model::read_wkb(&content(v)?, srid.unwrap_or(0_i32))?, SqlState::SPATIAL_INVALID_WKB, "§5.1.63"),
             Format::Gml => {
                 let g = gml::read_geom(&gml_content(v)?, systems)?;
-                (srid.map_or(g.clone(), |s| g.with_srid(s)), SqlState::SPATIAL_INVALID_GML, "§5.1.64")
+                let g = match srid {
+                    Some(s) => g.with_srid(s),
+                    None => g,
+                };
+                (g, SqlState::SPATIAL_INVALID_GML, "§5.1.64")
             }
         };
         if !g.kind().is_subtype_of(self.target) {
