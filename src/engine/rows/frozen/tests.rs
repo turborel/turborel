@@ -334,7 +334,6 @@ fn compressed_groups_take_fewer_pages() {
     let (compressed, read) = group_pages_of(&types, make, true);
     let (plain, plain_read) = group_pages_of(&types, make, false);
     assert_eq!(read, plain_read, "the same rows");
-    eprintln!("group pages: {compressed} compressed, {plain} not");
     assert!(compressed.saturating_mul(3) < plain, "{compressed} against {plain}");
 }
 

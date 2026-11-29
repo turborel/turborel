@@ -86,16 +86,17 @@ fn round() -> usize {
 /// no read may still fetch it, under load. Rows whose values are kept out
 /// of line are read by batch and by id on six threads while a freeze
 /// takes their entries out of the tree, and rows written meanwhile take
-/// again the pages freed. Every read gives each row whole, over as many
-/// rounds as TURBOREL_RETIRED_ROUNDS says, 4 if unset. The window it hunts
-/// is narrow, so the tests by step below are the ones that fail without
-/// the fix.
+/// again the pages freed. Every read gives each row whole, over `ROUNDS`
+/// rounds. The window it hunts is narrow, so the tests by step below are
+/// the ones that fail without the fix.
 #[test]
 fn a_value_out_of_line_outlives_its_readers() {
-    let rounds: usize = std::env::var("TURBOREL_RETIRED_ROUNDS").ok().and_then(|r| r.parse().ok()).unwrap_or(4);
-    let wrong: usize = (0..rounds).map(|_| round()).sum();
-    assert_eq!(wrong, 0, "reads that went wrong over {rounds} rounds");
+    let wrong: usize = (0..ROUNDS).map(|_| round()).sum();
+    assert_eq!(wrong, 0, "reads that went wrong over {ROUNDS} rounds");
 }
+
+/// The rounds of reads under load a run makes.
+const ROUNDS: usize = 4;
 
 /// The record of row `id`'s entry in the tree, copied out as a read
 /// copies one whose values are kept out of line.
