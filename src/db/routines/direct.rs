@@ -137,7 +137,7 @@ impl Session {
     /// holds now, and runs compiled.
     fn running(&self, cx: StatementContext<'_>, bound: &BoundCall) -> Option<Running> {
         let desc = &bound.desc;
-        let routine = self.kept_routine(desc).ok()?;
+        let routine = self.kept_routine(cx.st, desc).ok()?;
         let body = routine.body().ok()?;
         if !matches!(body, SqlStatement::Control(_)) {
             return None;
