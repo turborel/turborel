@@ -26,7 +26,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use super::files::{DatabaseFiles, LOCK};
-use super::image::Image;
+use super::image::{Image, written_count};
 use super::{Database, api};
 use crate::bytes::{Put, Reader};
 use crate::disk::io::{DiskFile, OpenMode, walk};
@@ -44,15 +44,19 @@ pub const RECORDS_FILE: &str = "log/export.records";
 
 /// The records of an export's file `RECORDS_FILE` encoded. The position
 /// before the first comes first, then each record's position and bytes.
-fn encode_records(holds: Lsn, records: &[(Lsn, Vec<u8>)]) -> Vec<u8> {
+///
+/// # Errors
+///
+/// SQLCODE -910 if there are more records than a count holds.
+fn encode_records(holds: Lsn, records: &[(Lsn, Vec<u8>)]) -> Result<Vec<u8>> {
     let mut out = Vec::new();
     out.put_u64(holds.0);
-    out.put_u32(u32::try_from(records.len()).unwrap_or(u32::MAX));
+    out.put_u32(written_count(records.len(), "an export's log records")?);
     for (at, record) in records {
         out.put_u64(at.0);
         out.put_bytes(record);
     }
-    out
+    Ok(out)
 }
 
 /// \[DESIGN\] The records of an export's file `RECORDS_FILE`, as
@@ -165,9 +169,10 @@ impl Database {
         // A copy of a running database has no clean close to reopen from
         // unrecovered, whether or not it is marked running (RULES.md D1164).
         let image = Image::decode(&last, &self.snapshot()?.types)?;
-        export.image = Image { clean: false, ..image }.encode();
+        export.image = Image { clean: false, ..image }.encode()?;
         export.records = self.recovery_records(&export.image)?;
-        let length = u64::try_from(export.records.len()).unwrap_or(u64::MAX);
+        let length =
+            u64::try_from(export.records.len()).map_err(|_| api("[DESIGN] an export's log records are longer than a file length holds"))?;
         export.listed.push(ExportedFile { path: PathBuf::new(), within: PathBuf::from(RECORDS_FILE), length, owner: FileOwner::Database });
         export.open = export.listed.iter().map(|_| None).collect();
         Ok(Box::new(export))
@@ -189,7 +194,7 @@ impl Database {
             }
             records.push((at, bytes));
         }
-        Ok(encode_records(Lsn(from.0.saturating_sub(1)), &records))
+        encode_records(Lsn(from.0.saturating_sub(1)), &records)
     }
 }
 

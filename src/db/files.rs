@@ -500,7 +500,7 @@ impl Database {
         let log = self.log_storage(&place.log_options()).create(&place.store())?;
         let snapshot = Snapshot::of(&*self.snapshot()?)?;
         catalog.record(
-            &Image { through: mode.end(&*log), start: mode.end(&*log), snapshot, ..Image::default() }.encode(),
+            &Image { through: mode.end(&*log), start: mode.end(&*log), snapshot, ..Image::default() }.encode()?,
             self.snapshot()?.compact_after(),
         )?;
         let first = mode.end(&*log);
