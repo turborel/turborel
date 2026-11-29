@@ -395,15 +395,15 @@ impl Database {
         mode: Mode,
     ) -> Result<(Image, Opened)> {
         Ok(match image {
-            Some(image) if image.clean && image.through == log.end() && cut == 0 => {
-                self.attach_pager(place, Pagers::Open)?;
-                self.reopen(&image, log, mode)?;
-                (image, Opened::Reopened)
-            }
             Some(image) => {
+                let clean = image.clean && image.through == log.end() && cut == 0;
                 self.attach_pager(place, Pagers::Open)?;
-                let report = self.reopen(&image, log, mode)?.unwrap_or_default();
-                (image, Opened::Recovered(RecoveryReport { cut, ..report }))
+                let report = self.reopen(&image, log, mode)?;
+                if clean {
+                    (image, Opened::Reopened)
+                } else {
+                    (image, Opened::Recovered(RecoveryReport { cut, ..report.unwrap_or_default() }))
+                }
             }
             // Made, but stopped before its first image, so made again. To
             // follow, it starts from nothing, as no record is known committed.
