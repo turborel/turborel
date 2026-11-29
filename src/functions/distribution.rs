@@ -138,7 +138,7 @@ fn product(fraction: &Value, count: u64) -> Result<(u64, f64)> {
         Value::Approx(x) => {
             let times = x * Decimal::new(i128::from(count), 0).to_f64();
             let floor = times.floor();
-            let whole = format!("{floor:.0}").parse::<u64>().map_err(|_| not_a_fraction(fraction))?;
+            let whole = crate::vector::integral(floor).and_then(|w| u64::try_from(w).ok()).ok_or_else(|| not_a_fraction(fraction))?;
             return Ok((whole, times - floor));
         }
         Value::Null

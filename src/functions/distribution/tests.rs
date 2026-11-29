@@ -108,3 +108,18 @@ fn fractions_null_out_of_range_and_of_other_types_10_9() {
     assert_eq!(disc.to_string(), Value::Approx(7.0).to_string());
     assert_eq!(Unfed.finish().err().map(|e| e.code), Some(Code::Api));
 }
+
+/// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR10h i] an approximate fraction
+/// times the count gives its whole part exactly, up to the greatest count
+/// a double holds every integer to. A negative zero is the fraction 0 and
+/// picks the first row. Regression test (R-TEST-7) of the whole part read
+/// back from its text, which refused the text "-0".
+#[test]
+fn an_approximate_fraction_s_whole_part_is_converted_exactly_10_9() {
+    let first = Picked { low: 0, high: 0, factor: 0.0 };
+    assert_eq!(picked(false, &Value::Approx(-0.0), 4).unwrap(), Some(first));
+    assert_eq!(picked(true, &Value::Approx(-0.0), 4).unwrap(), Some(first));
+    let wide = 1_u64 << 53_u32;
+    assert_eq!(product(&Value::Approx(1.0), wide).unwrap(), (wide, 0.0));
+    assert_eq!(product(&Value::Approx(0.25), 10).unwrap(), (2, 0.5));
+}
