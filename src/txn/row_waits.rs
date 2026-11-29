@@ -194,6 +194,9 @@ impl Turn {
         let Some(turn) = turn else { return };
         let Some(next) = tx.origin.shared.ends.of(tx.id) else { return };
         let Ok(mut waits_for) = lock(&tx.origin.shared.waits_for) else { return };
+        // Two queues are locked together only here and in `overtaken`, and
+        // each holds `waits_for` first. So no two threads ever hold one
+        // queue each while they wait for the other's.
         let mut from = lock_builtin(&turn.ending.queue);
         let mut to = lock_builtin(&next.queue);
         if to.ended {

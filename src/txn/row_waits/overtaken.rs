@@ -34,6 +34,8 @@ impl Txn {
             if super::super::locks::would_deadlock(&waits_for, self.id, &[writer]) {
                 return Err(deadlock(table));
             }
+            // Held under `waits_for`, as in `Turn::hand_over`, so the two
+            // queues are never locked in the other order at once.
             let mut from = lock_builtin(&turn.ending.queue);
             let mut to = lock_builtin(&next.queue);
             if to.ended {
