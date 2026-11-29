@@ -86,9 +86,9 @@ mod tests {
         Placed::new(Arc::new(RuntimeFilter::of_built(&built, (0, false), &hashes, how).unwrap()), (0, false), (true, true))
     }
 
-    /// Verifies: [DESIGN] RULES.md D600: of two filters, the one that
-    /// keeps fewer rows is judged first after a batch, the rows kept
-    /// those both keep in either order; a filter given no row keeps all.
+    /// Verifies: [DESIGN] (RULES.md D600) Of two filters, the one that keeps
+    /// fewer rows is judged first after a batch, the rows kept those both keep
+    /// in either order; a filter given no row keeps all.
     #[test]
     fn the_filter_that_keeps_least_goes_first() {
         let batch = Batch { columns: vec![Column::Ints(Ints::new((0..100).collect(), 0, None))], rows: 100 };

@@ -271,11 +271,11 @@ mod tests {
         Batch { columns: vec![ints, values, floats, texts, by_entry], rows: 4 }
     }
 
-    /// Verifies: [DESIGN] RULES.md D31, D38: rows of a batch written as a
+    /// Verifies: [DESIGN] (RULES.md D31, D38) Rows of a batch written as a
     /// record (`put_batch`) read back (`batch_of`) as the same rows, in the
-    /// order given, each with its number: integers as integers, of their
-    /// scale, nulls kept, none marked if none is null; other columns as
-    /// their values, texts given as codes of entries among them.
+    /// order given, each with its number: integers as integers, of their scale,
+    /// nulls kept, none marked if none is null; other columns as their values,
+    /// texts given as codes of entries among them.
     #[test]
     fn rows_of_a_batch_are_read_back_as_written() {
         let batch = batch();
@@ -296,10 +296,10 @@ mod tests {
         assert!(matches!(&rows_of(&out).unwrap().0.columns[0], Column::Ints(ints) if ints.nulls.is_none()));
     }
 
-    /// Verifies: [DESIGN] RULES.md D38, robustness: a record not as
-    /// `put_batch` wrote it is refused with SQLCODE -916: cut short, of a
-    /// count of rows its bytes cannot hold, of a column of no known tag, or
-    /// with bytes left over; one of no known kind, or a piece cut short.
+    /// Verifies: [DESIGN] (RULES.md D38) Robustness. A record not as
+    /// `put_batch` wrote it is refused with SQLCODE -916: cut short, of a count
+    /// of rows its bytes cannot hold, of a column of no known tag, or with bytes
+    /// left over; one of no known kind, or a piece cut short.
     #[test]
     fn records_not_of_a_batch_are_refused() {
         let mut out = Vec::new();
@@ -319,10 +319,10 @@ mod tests {
         assert_eq!(code(&[out.as_slice(), &[0_u8]].concat()), Some(Code::Corrupt), "bytes left over");
     }
 
-    /// Verifies: [DESIGN] RULES.md D38, robustness: rows written to
-    /// partitions never made are refused with SQLCODE -910, not lost; a
-    /// pass's run is made the first time rows are written to it; a
-    /// partition's rows of a batch are records of at most `RECORD_ROWS`.
+    /// Verifies: [DESIGN] (RULES.md D38) Robustness. Rows written to
+    /// partitions never made are refused with SQLCODE -910, not lost; a pass's
+    /// run is made the first time rows are written to it; a partition's rows of
+    /// a batch are records of at most `RECORD_ROWS`.
     #[test]
     fn rows_are_written_where_they_belong() {
         let st = State::with_builtins(Box::new(MemoryCatalog::default()));
@@ -383,12 +383,12 @@ mod tests {
         AggCall { func, arg: None, distinct: false, result, filter: None, distribution: None, label: String::new() }
     }
 
-    /// Verifies: [DESIGN] RULES.md D38, D53, D356: groups partly made,
-    /// written as pieces of one record (`put_group`, `put_pieces`), read
-    /// back in order, each as its first row's number, grouping values and
-    /// set functions' states, each merged as it was; a group of a set
-    /// function of no state is not written; a piece read back and written
-    /// again (`put_piece`) is as it was.
+    /// Verifies: [DESIGN] (RULES.md D38, D53, D356) Groups partly made, written
+    /// as pieces of one record (`put_group`, `put_pieces`), read back in order,
+    /// each as its first row's number, grouping values and set functions'
+    /// states, each merged as it was; a group of a set function of no state is
+    /// not written; a piece read back and written again (`put_piece`) is as it
+    /// was.
     #[test]
     fn pieces_are_read_back_as_written() {
         let count = Registry::with_set_functions().aggregate("COUNT").unwrap();

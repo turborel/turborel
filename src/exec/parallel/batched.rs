@@ -313,10 +313,10 @@ mod tests {
         pipeline.batched.unwrap().late.remove(0)
     }
 
-    /// Verifies: [DESIGN] RULES.md D1081: a pipeline's morsels give late
-    /// the columns of the probing table that no step reads, across a hash
-    /// join's probe: all but the probe's key; not one a filter above the
-    /// probe reads; and none of a pipeline that drops no row.
+    /// Verifies: [DESIGN] (RULES.md D1081) A pipeline's morsels give late the
+    /// columns of the probing table that no step reads, across a hash join's
+    /// probe: all but the probe's key; not one a filter above the probe reads;
+    /// and none of a pipeline that drops no row.
     #[test]
     fn a_probe_carries_the_probing_tables_unread_columns_late() {
         let db = Database::new();
@@ -334,13 +334,12 @@ mod tests {
         assert_eq!(late(&db, &scan("F", vec![0, 1, 2])), Vec::<usize>::new(), "no step drops a row");
     }
 
-    /// Verifies: [DESIGN] RULES.md D1241: a pipeline read by a sort of its
-    /// first rows leaves late past its end the columns neither its filter
-    /// nor the sort's keys read, and its scan is told the bound of the
-    /// first key; asked for no late columns, it gives late what any reader
-    /// of it is given, decoded at its end, the bound told still; and a
-    /// hash join's probing side is told no bound, as the join may drop or
-    /// repeat its rows.
+    /// Verifies: [DESIGN] (RULES.md D1241) A pipeline read by a sort of its
+    /// first rows leaves late past its end the columns neither its filter nor
+    /// the sort's keys read, and its scan is told the bound of the first key;
+    /// asked for no late columns, it gives late what any reader of it is given,
+    /// decoded at its end, the bound told still; and a hash join's probing side
+    /// is told no bound, as the join may drop or repeat its rows.
     #[test]
     fn a_sort_of_first_rows_leaves_its_other_columns_late_and_tells_its_bound() {
         use super::super::batched::deferred_of;

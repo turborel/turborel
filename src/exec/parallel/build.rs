@@ -224,12 +224,11 @@ mod tests {
         (table.matched(probe, &left).unwrap(), table.filters(keys).unwrap().len())
     }
 
-    /// Verifies: [DESIGN] RULES.md D1080: a table built by many threads
-    /// pairs every probing row with the rows the table the statement's
-    /// thread builds pairs it with, in order, holds each row's values, and
-    /// makes the runtime filters it makes: of keys dense in their span, direct; of keys
-    /// apart, hashed; of two columns; of texts; on a key whose nulls
-    /// match.
+    /// Verifies: [DESIGN] (RULES.md D1080) A table built by many threads pairs
+    /// every probing row with the rows the table the statement's thread builds
+    /// pairs it with, in order, holds each row's values, and makes the runtime
+    /// filters it makes: of keys dense in their span, direct; of keys apart,
+    /// hashed; of two columns; of texts; on a key whose nulls match.
     #[test]
     fn a_table_built_by_many_threads_is_the_one_a_thread_builds() {
         let db = database();
@@ -259,11 +258,11 @@ mod tests {
         }
     }
 
-    /// Verifies: [DESIGN] RULES.md D1080 (MC/DC): a table is built by many
-    /// threads only of more rows than a morsel holds, by a part of more
-    /// than one thread. Decision: degree above 1 and rows above
-    /// EXECUTOR.MORSEL_ROWS. Each alone leaves it to the statement's
-    /// thread: degree 1, and exactly a morsel's rows.
+    /// Verifies: [DESIGN] (RULES.md D1080) (MC/DC) A table is built by many
+    /// threads only of more rows than a morsel holds, by a part of more than one
+    /// thread. Decision: degree above 1 and rows above EXECUTOR.MORSEL_ROWS.
+    /// Each alone leaves it to the statement's thread: degree 1, and exactly a
+    /// morsel's rows.
     #[test]
     fn a_small_operand_or_one_thread_builds_alone() {
         let db = database();
@@ -291,14 +290,13 @@ mod tests {
         out
     }
 
-    /// Verifies: [DESIGN] RULES.md D1087: a table past `SCREENED_BYTES`
-    /// built by many threads screens its probes by its key's Bloom filter
-    /// before its slots, and pairs every probing row as the table of one
-    /// thread, which screens none, pairs it, in order: a key of integers
-    /// of the built rows' scale, paired in its units, and one of another
-    /// scale, compared as values; of an inner join and of a LEFT join,
-    /// whose rows the filter drops are paired with nulls; half the probing
-    /// keys held.
+    /// Verifies: [DESIGN] (RULES.md D1087) A table past `SCREENED_BYTES` built
+    /// by many threads screens its probes by its key's Bloom filter before its
+    /// slots, and pairs every probing row as the table of one thread, which
+    /// screens none, pairs it, in order: a key of integers of the built rows'
+    /// scale, paired in its units, and one of another scale, compared as values;
+    /// of an inner join and of a LEFT join, whose rows the filter drops are
+    /// paired with nulls; half the probing keys held.
     #[test]
     fn probes_screened_by_the_bloom_filter_pair_as_every_probe() {
         let db = database();

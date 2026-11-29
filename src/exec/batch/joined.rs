@@ -449,11 +449,11 @@ mod tests {
     use super::*;
     use crate::catalog::QualifiedName;
 
-    /// Verifies: [DESIGN] RULES.md D31: whether a join's left operand is
-    /// asked for its rows in an order: a scan in none is not; the rows of
-    /// two streams, one after the other, are if either is; a plan that
-    /// gives no batches is taken to be, so its order is kept; a pipeline
-    /// run in parallel is as its plan.
+    /// Verifies: [DESIGN] (RULES.md D31) Whether a join's left operand is asked
+    /// for its rows in an order: a scan in none is not; the rows of two streams,
+    /// one after the other, are if either is; a plan that gives no batches is
+    /// taken to be, so its order is kept; a pipeline run in parallel is as its
+    /// plan.
     #[test]
     fn rows_asked_for_in_an_order() {
         let scan = || {

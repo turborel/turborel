@@ -429,10 +429,10 @@ mod tests {
         })
     }
 
-    /// Verifies: [DESIGN] RULES.md D389, D15: a pipeline's hash join,
-    /// built first, tells its probing side its runtime filter, which stops
-    /// at a filter that can raise, `1 / K > 0`, and is judged by a step
-    /// right after it; with EXECUTOR.RUNTIME_FILTERS off, none.
+    /// Verifies: [DESIGN] (RULES.md D389, D15) A pipeline's hash join, built
+    /// first, tells its probing side its runtime filter, which stops at a filter
+    /// that can raise, `1 / K > 0`, and is judged by a step right after it; with
+    /// EXECUTOR.RUNTIME_FILTERS off, none.
     #[test]
     fn a_probing_side_is_told_the_filters() {
         let db = Database::new();
@@ -464,9 +464,9 @@ mod tests {
         assert!(matches!(steps_of().as_slice(), [Step::Filter(_), Step::Probe(_)]));
     }
 
-    /// Verifies: [DESIGN] RULES.md D1132: a filter's quiet scalar subquery
-    /// is made its constant as the pipeline is made, before any morsel,
-    /// and one that warns is left for each row to run.
+    /// Verifies: [DESIGN] (RULES.md D1132) A filter's quiet scalar subquery is
+    /// made its constant as the pipeline is made, before any morsel, and one
+    /// that warns is left for each row to run.
     #[test]
     fn a_quiet_subquery_is_bound_before_the_morsels() {
         let db = Database::new();

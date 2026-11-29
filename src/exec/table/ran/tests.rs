@@ -77,12 +77,12 @@ fn grouped(aggs: &[AggCall], taken: &[Taken], runs: bool) -> Vec<String> {
     table.finished().unwrap().iter().map(|group| format!("{group:?}")).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D1438, D1392 [X3.135-1986 §5.8 GR1, GR4b]:
-/// counts of rows and of values, sums and means of integers, and the
-/// parts of a sum and of a mean, fed a run of rows of one group at a time,
-/// are those fed a row at a time: of a group whose runs come apart, of a
-/// run of values all null, whose sum takes no value. Where one function, the greatest value,
-/// takes no runs, none is fed so.
+/// Verifies: [DESIGN] (RULES.md D1438, D1392) [X3.135-1986 §5.8 GR1, GR4b]
+/// Counts of rows and of values, sums and means of integers, and the parts of a
+/// sum and of a mean, fed a run of rows of one group at a time, are those fed a
+/// row at a time: of a group whose runs come apart, of a run of values all null,
+/// whose sum takes no value. Where one function, the greatest value, takes no
+/// runs, none is fed so.
 #[test]
 fn runs_fed_whole_are_the_rows_fed_one_at_a_time() {
     let (sum, avg) = (call("SUM", Some(1)), call("AVG", Some(1)));

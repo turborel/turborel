@@ -166,9 +166,9 @@ mod tests {
         Plan::SeqScan { table, columns: vec![], rows: 0, cost: 0.0_f64, order, backward: false, most: None, located }
     }
 
-    /// Verifies: [DESIGN] RULES.md D351: an aggregation is counted by the
-    /// storage only of one group, each set function counting rows, of a
-    /// bare scan.
+    /// Verifies: [DESIGN] (RULES.md D351) An aggregation is counted by the
+    /// storage only of one group, each set function counting rows, of a bare
+    /// scan.
     ///
     /// Decision `!groups.is_empty() || !all counting`: neither (counted)
     /// against groups alone (scanned) shows the groups' condition; a set

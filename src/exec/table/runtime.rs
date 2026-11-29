@@ -428,9 +428,9 @@ mod tests {
         filter.kept((&batch, 0), (None, (true, true)), &Portable).unwrap()
     }
 
-    /// Verifies: [DESIGN] RULES.md D369: a filter keeps every row whose key
-    /// a built row holds, 7.00 of a built 7 among them, and drops a key of
-    /// the range none holds, but for the Bloom filter's few false hits.
+    /// Verifies: [DESIGN] (RULES.md D369) A filter keeps every row whose key a
+    /// built row holds, 7.00 of a built 7 among them, and drops a key of the
+    /// range none holds, but for the Bloom filter's few false hits.
     #[test]
     fn a_filter_keeps_every_built_key() {
         let built: Vec<i64> = (0..1_000).map(|k| k * 3).collect();
@@ -442,9 +442,9 @@ mod tests {
         assert_eq!(f.range_conjuncts(4).len(), 4, "the range, the spans of its keys and the keys");
     }
 
-    /// Verifies: [DESIGN] RULES.md D369 (MC/DC): a filter judges its first
-    /// `TRIED` batches, then goes on only if they kept no more than nine in
-    /// ten of their rows.
+    /// Verifies: [DESIGN] (RULES.md D369) (MC/DC) A filter judges its first
+    /// `TRIED` batches, then goes on only if they kept no more than nine in ten
+    /// of their rows.
     #[test]
     fn a_filter_that_keeps_most_rows_stops() {
         let built: Vec<i64> = (0..100).collect();
@@ -477,10 +477,10 @@ mod tests {
         assert!(f.judging(), "the last batch's sums are not all added");
     }
 
-    /// Verifies: [DESIGN] RULES.md D600 (MC/DC): a build of few keys is a
-    /// set, each key a span, judged exactly, with no Bloom filter; one of
-    /// more keys with gaps is spans cut at its widest gaps, every key in
-    /// one; one of no gap wider than a unit has none.
+    /// Verifies: [DESIGN] (RULES.md D600) (MC/DC) A build of few keys is a set,
+    /// each key a span, judged exactly, with no Bloom filter; one of more keys
+    /// with gaps is spans cut at its widest gaps, every key in one; one of no
+    /// gap wider than a unit has none.
     #[test]
     fn few_keys_are_a_set_and_more_are_spans() {
         let few = filter(&[9, 3, 3, 700]);
@@ -499,10 +499,10 @@ mod tests {
         assert_eq!(keyset_of(&Ints::new(dense, 0, None)), (None, None));
     }
 
-    /// Verifies: [DESIGN] RULES.md D601 (MC/DC): keys whose range is at
-    /// most `DENSE_SPAN` times the rows built are a bitmap, with no Bloom
-    /// filter, judged exactly at another scale, a key out of the range
-    /// or a fraction of it dropped; a range one wider is none.
+    /// Verifies: [DESIGN] (RULES.md D601) (MC/DC) Keys whose range is at most
+    /// `DENSE_SPAN` times the rows built are a bitmap, with no Bloom filter,
+    /// judged exactly at another scale, a key out of the range or a fraction of
+    /// it dropped; a range one wider is none.
     #[test]
     fn dense_keys_are_a_bitmap() {
         let built: Vec<i64> = (0..5_000).map(|k| k * 4 + 1_000).collect();
@@ -518,12 +518,11 @@ mod tests {
         assert!(filter(&past).bloom.is_some());
     }
 
-    /// Verifies: [DESIGN] RULES.md D1294: the keys a filter tells a scan
-    /// hold, of whole numbers in its range, the rows the filter itself
-    /// keeps: of dense keys by its bitmap, of a few by its key set, and
-    /// of many apart by its Bloom filter, asked the hash the join made,
-    /// so the same false hits and no built key lost. A filter of a key
-    /// whose nulls match tells no keys.
+    /// Verifies: [DESIGN] (RULES.md D1294) The keys a filter tells a scan hold,
+    /// of whole numbers in its range, the rows the filter itself keeps: of dense
+    /// keys by its bitmap, of a few by its key set, and of many apart by its
+    /// Bloom filter, asked the hash the join made, so the same false hits and no
+    /// built key lost. A filter of a key whose nulls match tells no keys.
     #[test]
     fn the_keys_told_a_scan_hold_what_the_filter_keeps() {
         let told = |f: &RuntimeFilter| {

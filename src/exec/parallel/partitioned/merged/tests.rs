@@ -25,11 +25,10 @@ fn space() -> ListSpace {
     }
 }
 
-/// Verifies: [DESIGN] (RULES.md D1227) partitions' rows, each sorted by
-/// its key, held in lists spilled past their share, are given merged by
-/// the key as they are read back, a tie taken from the earlier partition
-/// and within it in its order, as the rows of the lists held in memory
-/// sorted stably.
+/// Verifies: [DESIGN] (RULES.md D1227) Partitions' rows, each sorted by its key,
+/// held in lists spilled past their share, are given merged by the key as they
+/// are read back, a tie taken from the earlier partition and within it in its
+/// order, as the rows of the lists held in memory sorted stably.
 #[test]
 fn lists_spilled_are_merged_as_read_back() {
     let keys = [SortKey::ascending(0)];

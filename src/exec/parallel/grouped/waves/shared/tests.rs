@@ -93,15 +93,14 @@ fn held(mades: &[Made], shared: &Shared) -> BTreeMap<usize, (usize, usize)> {
     held
 }
 
-/// Verifies: [DESIGN] (RULES.md D1411) a wave merged with its texts
-/// shared gives the groups, their first rows and their counts that one
-/// merge copying every text gives, whether every chunk is kept shared or
-/// those its partitions take at least half of. Of the second, the chunks
-/// kept are each at most twice the texts the partitions hold there, of a
-/// wave of morsels mostly of texts every morsel holds; and some chunk is
-/// kept, of the first morsel, whose texts are all new. Kept every one,
-/// the chunks of the later morsels are held for the few texts of their
-/// own, past that bound.
+/// Verifies: [DESIGN] (RULES.md D1411) A wave merged with its texts shared gives
+/// the groups, their first rows and their counts that one merge copying every
+/// text gives, whether every chunk is kept shared or those its partitions take
+/// at least half of. Of the second, the chunks kept are each at most twice the
+/// texts the partitions hold there, of a wave of morsels mostly of texts every
+/// morsel holds; and some chunk is kept, of the first morsel, whose texts are
+/// all new. Kept every one, the chunks of the later morsels are held for the few
+/// texts of their own, past that bound.
 #[test]
 fn shared_texts_give_the_groups_and_keep_no_chunk_past_twice_its_texts() {
     let seed = Seed::fixed(0x5EED);
@@ -124,11 +123,11 @@ fn shared_texts_give_the_groups_and_keep_no_chunk_past_twice_its_texts() {
     }
 }
 
-/// Verifies: [DESIGN] (RULES.md D1411) partitions whose tables hold the
-/// chunks of a wave shared, frozen, are written to the spill in pieces
-/// and read back with every group, its first row and its count as they
-/// were, and thawed and merged again with a second wave give the groups
-/// that copying every text gives.
+/// Verifies: [DESIGN] (RULES.md D1411) Partitions whose tables hold the chunks
+/// of a wave shared, frozen, are written to the spill in pieces and read back
+/// with every group, its first row and its count as they were, and thawed and
+/// merged again with a second wave give the groups that copying every text
+/// gives.
 #[test]
 fn partitions_holding_shared_chunks_are_spilled_read_back_and_merged_again() {
     let seed = Seed::fixed(0x5EED);
@@ -164,10 +163,10 @@ fn partitions_holding_shared_chunks_are_spilled_read_back_and_merged_again() {
     assert_eq!(groups(back, &seed), groups(plain, &seed), "read back from the spill");
 }
 
-/// Verifies: [DESIGN] (RULES.md D1411) a chunk's texts are summed over
-/// every partition before it is judged: a chunk each partition takes a
-/// small part of is kept where all of them together take half of it,
-/// and copied out where they take less.
+/// Verifies: [DESIGN] (RULES.md D1411) A chunk's texts are summed over every
+/// partition before it is judged: a chunk each partition takes a small part of
+/// is kept where all of them together take half of it, and copied out where they
+/// take less.
 #[test]
 fn a_chunk_is_judged_by_what_every_partition_takes_of_it() {
     let seed = Seed::fixed(0x5EED);

@@ -193,13 +193,12 @@ mod tests {
         Plan::Parallel(Box::new(Parallel { degree: 4, input }))
     }
 
-    /// Verifies: [DESIGN] (RULES.md D1221) a join's keys find at most one
-    /// group of a grouping run in parallel when every grouping column is
-    /// a key's right column, whatever else is a key and in any order, and
-    /// under an analyzed plan's counts, and not when a grouping column is no
-    /// key, when a column is grouped by a collation of its own, of a
-    /// grouping not run in parallel, of a DISTINCT, or of a part that is
-    /// no grouping.
+    /// Verifies: [DESIGN] (RULES.md D1221) A join's keys find at most one group
+    /// of a grouping run in parallel when every grouping column is a key's right
+    /// column, whatever else is a key and in any order, and under an analyzed
+    /// plan's counts, and not when a grouping column is no key, when a column is
+    /// grouped by a collation of its own, of a grouping not run in parallel, of
+    /// a DISTINCT, or of a part that is no grouping.
     #[test]
     fn keys_holding_every_grouping_column_find_one_group() {
         let key = |right: usize| JoinKey { left: 0, right, nulls: false };
@@ -227,12 +226,12 @@ mod tests {
         assert!(!keyed_whole(&made, &[key(0), key(1)]), "a key of a value the projection computes");
     }
 
-    /// Verifies: [DESIGN] (RULES.md D1221) a join reads the operand it
-    /// builds of by batch where it is a grouping by hash run in parallel,
-    /// alone, under projections or under an analyzed plan's counts,
-    /// whatever its tables are read by, and not a grouping run alone, a
-    /// DISTINCT, a grouping under its HAVING condition, nor a part that
-    /// is no grouping, none of whose tables read by batch.
+    /// Verifies: [DESIGN] (RULES.md D1221) A join reads the operand it builds of
+    /// by batch where it is a grouping by hash run in parallel, alone, under
+    /// projections or under an analyzed plan's counts, whatever its tables are
+    /// read by, and not a grouping run alone, a DISTINCT, a grouping under its
+    /// HAVING condition, nor a part that is no grouping, none of whose tables
+    /// read by batch.
     #[test]
     fn a_grouping_run_in_parallel_is_built_of_by_batch() {
         let st = crate::exec::tests::state();

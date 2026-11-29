@@ -15,12 +15,11 @@ fn subs(units: &[Unit]) -> Vec<(usize, usize)> {
     counts
 }
 
-/// Verifies: [DESIGN] RULES.md D1326 a partition that holds more than a
-/// thread's share of all the groups is split into the fewest sub-parts,
-/// a power of two, each of no more than a share were its groups spread
-/// evenly, and named in their order; one of a share or less, one that
-/// may not be split, and every partition on one thread are one unit
-/// each, a share one part.
+/// Verifies: [DESIGN] (RULES.md D1326) A partition that holds more than a
+/// thread's share of all the groups is split into the fewest sub-parts, a power
+/// of two, each of no more than a share were its groups spread evenly, and named
+/// in their order; one of a share or less, one that may not be split, and every
+/// partition on one thread are one unit each, a share one part.
 ///
 /// Decision: split of a partition past a share that may be split. Past
 /// a share and splittable: split. At a share exactly: one unit (the
@@ -41,10 +40,9 @@ fn a_partition_past_a_threads_share_is_split_into_sub_parts() {
     assert_eq!(subs(&units(&[(0, true), (0, true)], (8, 1))), [(0, 1), (1, 1)], "no group");
 }
 
-/// Verifies: [DESIGN] RULES.md D1435 of a share of several parts, a
-/// partition that holds more than a part is split into the fewest
-/// sub-parts, a power of two, each of no more than a part, on more than
-/// one thread alone.
+/// Verifies: [DESIGN] (RULES.md D1435) Of a share of several parts, a partition
+/// that holds more than a part is split into the fewest sub-parts, a power of
+/// two, each of no more than a part, on more than one thread alone.
 ///
 /// Decision: split of a partition past a part, on several threads, that
 /// may be split. Past a part on 8 threads and splittable: split. Within
@@ -61,10 +59,9 @@ fn a_partition_past_a_part_of_a_share_is_split_on_several_threads() {
     assert_eq!(subs(&units(&[(990, true), (10, true)], (6, 2))), [(0, 16), (1, 1)], "the power of two next to 12");
 }
 
-/// Verifies: [DESIGN] RULES.md D1435 the units of the last wave are
-/// taken by the groups each holds, the most first, a split partition's
-/// spread evenly over its sub-parts, and units that hold as many in the
-/// order of their numbers.
+/// Verifies: [DESIGN] (RULES.md D1435) The units of the last wave are taken by
+/// the groups each holds, the most first, a split partition's spread evenly over
+/// its sub-parts, and units that hold as many in the order of their numbers.
 #[test]
 fn the_last_waves_units_are_taken_largest_first() {
     // 500 groups on 4 threads: a share is 125, so partition 1 is split

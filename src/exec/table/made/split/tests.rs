@@ -28,13 +28,12 @@ fn rows(table: &GroupTable) -> Vec<(u64, String)> {
     table.finished().unwrap().into_iter().map(|(first, row): (u64, Row)| (first, format!("{row:?}"))).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D1326, D1113 the groups of a partition
-/// that the values of a lane split groups by, merged a sub-part at a
-/// time of 2, 4 and 8, each sub-part of the morsels' partition and of a
-/// table of the waves before frozen whole, are the partition's groups:
-/// every key in one sub-part alone, its first row the earliest and its
-/// states merged, and each sub-part holding some. Of no bits, one
-/// sub-part, the whole partition.
+/// Verifies: [DESIGN] (RULES.md D1326, D1113) The groups of a partition that the
+/// values of a lane split groups by, merged a sub-part at a time of 2, 4 and 8,
+/// each sub-part of the morsels' partition and of a table of the waves before
+/// frozen whole, are the partition's groups: every key in one sub-part alone,
+/// its first row the earliest and its states merged, and each sub-part holding
+/// some. Of no bits, one sub-part, the whole partition.
 ///
 /// Decision: a group merged where its hash names the sub-part. Named:
 /// merged. Not named: not merged (the sub-part alone differs).

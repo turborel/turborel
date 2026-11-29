@@ -24,13 +24,13 @@ fn narrow(totals: &Totals) -> bool {
 /// are set as its total, not added to it.
 type Step = (usize, i128, bool);
 
-/// Verifies: [DESIGN] (RULES.md D1308) a narrow column of totals and a
-/// wide one hold the same integers after the same adds and values set,
-/// those of a model in 128 bits. The narrow one stays narrow while every
-/// total fits 64 bits, the greatest and least of them among its totals,
-/// and is wide from the first add whose sum leaves them, on either side,
-/// the first add of units they do not hold, and the first value set they
-/// do not hold, with the totals it held before.
+/// Verifies: [DESIGN] (RULES.md D1308) A narrow column of totals and a wide one
+/// hold the same integers after the same adds and values set, those of a model
+/// in 128 bits. The narrow one stays narrow while every total fits 64 bits, the
+/// greatest and least of them among its totals, and is wide from the first add
+/// whose sum leaves them, on either side, the first add of units they do not
+/// hold, and the first value set they do not hold, with the totals it held
+/// before.
 #[test]
 fn narrow_and_wide_totals_are_the_same_integers() {
     // Each case: its steps, and the step the narrow column widens at.
@@ -60,11 +60,11 @@ fn narrow_and_wide_totals_are_the_same_integers() {
     }
 }
 
-/// Verifies: [DESIGN] (RULES.md D1308, D356) a sum past 128 bits is
-/// raised (SQLCODE -900) by the add in 128 bits, of a wide column and of
-/// a narrow one given units 64 bits do not hold, on either side, and
-/// leaves the total as it was; an add or a value of a group the column
-/// does not hold changes nothing, and widens nothing.
+/// Verifies: [DESIGN] (RULES.md D1308, D356) A sum past 128 bits is raised
+/// (SQLCODE -900) by the add in 128 bits, of a wide column and of a narrow one
+/// given units 64 bits do not hold, on either side, and leaves the total as it
+/// was; an add or a value of a group the column does not hold changes nothing,
+/// and widens nothing.
 #[test]
 fn a_sum_past_128_bits_is_raised_by_the_wide_add() {
     for (first, then) in [(i128::MAX, 1), (i128::MIN, -1), (MOST, i128::MAX), (LEAST, i128::MIN)] {
@@ -85,12 +85,12 @@ fn a_sum_past_128_bits_is_raised_by_the_wide_add() {
     assert_eq!(all(&wide), [3]);
 }
 
-/// Verifies: [DESIGN] (RULES.md D1308) a column of totals charges the
-/// width of its form, 8 bytes a total it has room for while narrow and 16
-/// once wide, with the room it had; gathered, it gives the totals at the
-/// places in their order, a place past its end as nothing, in the form it
-/// holds them in; kept to its first groups it keeps their totals in the
-/// room they take; and a wide column widened again is as it was.
+/// Verifies: [DESIGN] (RULES.md D1308) A column of totals charges the width of
+/// its form, 8 bytes a total it has room for while narrow and 16 once wide, with
+/// the room it had; gathered, it gives the totals at the places in their order,
+/// a place past its end as nothing, in the form it holds them in; kept to its
+/// first groups it keeps their totals in the room they take; and a wide column
+/// widened again is as it was.
 #[test]
 fn a_column_of_totals_charges_its_form_and_gathers_in_it() {
     let mut totals = Totals::new();
@@ -118,14 +118,12 @@ fn a_column_of_totals_charges_its_form_and_gathers_in_it() {
     assert_eq!((kept.bytes(), all(&kept)), (8, vec![4]));
 }
 
-/// Verifies: [DESIGN] (RULES.md D1308, D1392) the rows a narrow column
-/// takes in 64 bits are those before the first run of one group whose
-/// sum leaves them. It stops at that run's first row, on either side,
-/// with every row before it added and counted, a null among them passed
-/// over and told, and neither that run nor those after it taken; with no
-/// such run it
-/// takes every row, a total left at the greatest integer of 64 bits; and
-/// a wide column takes none.
+/// Verifies: [DESIGN] (RULES.md D1308, D1392) The rows a narrow column takes in
+/// 64 bits are those before the first run of one group whose sum leaves them. It
+/// stops at that run's first row, on either side, with every row before it added
+/// and counted, a null among them passed over and told, and neither that run nor
+/// those after it taken; with no such run it takes every row, a total left at
+/// the greatest integer of 64 bits; and a wide column takes none.
 #[test]
 fn a_narrow_column_takes_the_rows_before_the_first_that_leaves_64_bits() {
     let nulls = Mask::from_bools(&[false, false, true, false, false, false, false]);

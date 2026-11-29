@@ -503,12 +503,11 @@ mod tests {
         (rows, whole, whole || (limit.held() == built && ahead.held.load(Ordering::Acquire) == 0))
     }
 
-    /// Verifies: [DESIGN] RULES.md D1150, D1153, D38: a morsel whose join
-    /// makes a hundred rows of each of its own is gathered whole if its
-    /// rows fit the part's grant and the rows ahead of the reader, and is
-    /// given up once they outgrow either, what it was charged given back,
-    /// its rows still every one, those gathered and the rest of its read,
-    /// by batch and row by row.
+    /// Verifies: [DESIGN] (RULES.md D1150, D1153, D38) A morsel whose join makes
+    /// a hundred rows of each of its own is gathered whole if its rows fit the
+    /// part's grant and the rows ahead of the reader, and is given up once they
+    /// outgrow either, what it was charged given back, its rows still every one,
+    /// those gathered and the rest of its read, by batch and row by row.
     ///
     /// Decision: the morsel's rows fit the grant, or not; they fit the rows
     /// ahead, or not; it is read by batch, or row by row.

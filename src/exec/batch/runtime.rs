@@ -418,10 +418,10 @@ mod tests {
     use crate::physical::JoinKey;
     use crate::storage::{Batch, Column, Ints};
 
-    /// Verifies: [DESIGN] RULES.md D389 (MC/DC): of a scan, the range,
-    /// among its conjuncts, is not judged again, and the Bloom filter is
-    /// if there is one; above an operator, the range and the Bloom filter
-    /// if any; of a scan and no Bloom filter, nothing.
+    /// Verifies: [DESIGN] (RULES.md D389) (MC/DC) Of a scan, the range, among
+    /// its conjuncts, is not judged again, and the Bloom filter is if there is
+    /// one; above an operator, the range and the Bloom filter if any; of a scan
+    /// and no Bloom filter, nothing.
     #[test]
     fn a_scan_judges_its_range_once() {
         assert_eq!(asked((true, true)), Some((false, true)), "a scan");
@@ -460,11 +460,11 @@ mod tests {
         told.iter().map(|t| (t.column, t.moved)).collect()
     }
 
-    /// Verifies: [DESIGN] RULES.md D600 (MC/DC): an inner hash join of T
-    /// and U on T.K = U.B takes a filter of T.K to its left as it is and
-    /// to its right as U.B, moved; of U.B to its left as T.K, moved, and
-    /// to its right as it is; of U.K, no key, to its right alone, judged
-    /// above it too; of T.A to its left alone; each reaches a scan.
+    /// Verifies: [DESIGN] (RULES.md D600) (MC/DC) An inner hash join of T and U
+    /// on T.K = U.B takes a filter of T.K to its left as it is and to its right
+    /// as U.B, moved; of U.B to its left as T.K, moved, and to its right as it
+    /// is; of U.K, no key, to its right alone, judged above it too; of T.A to
+    /// its left alone; each reaches a scan.
     #[test]
     fn a_hash_join_tells_both_operands_by_its_keys() {
         let db = Database::new();

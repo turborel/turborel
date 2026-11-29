@@ -137,9 +137,9 @@ impl Slots {
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] (RULES.md D356) slots grow past half full and
-    /// every group is found by its hash after, placed again by the hashes
-    /// kept, none hashed again.
+    /// Verifies: [DESIGN] (RULES.md D356) Slots grow past half full and every
+    /// group is found by its hash after, placed again by the hashes kept, none
+    /// hashed again.
     #[test]
     fn slots_grow_and_keep_every_group() {
         let hashes: Vec<u64> = (0_u64..1000).map(|n| n.wrapping_mul(0x9E37_79B9_7F4A_7C15)).collect();
@@ -154,9 +154,9 @@ mod tests {
         assert_eq!(slots.find(7, |_| true).found, None);
     }
 
-    /// Verifies: [DESIGN] (RULES.md D356) a probe that starts at the last
-    /// slot wraps to the first, and one whose half matches but whose key
-    /// differs goes on.
+    /// Verifies: [DESIGN] (RULES.md D356) A probe that starts at the last slot
+    /// wraps to the first, and one whose half matches but whose key differs goes
+    /// on.
     #[test]
     fn probes_wrap_and_compare_keys() {
         let last = 15_u64 | (5_u64 << 32_u32);

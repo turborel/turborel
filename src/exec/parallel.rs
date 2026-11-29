@@ -266,10 +266,10 @@ mod tests {
     use crate::db::Database;
     use crate::exec::Db;
 
-    /// Verifies: [DESIGN] RULES.md D1155 whether a part will pass its
-    /// grant is told by the morsels its reader has taken. Morsels gathered
-    /// ahead of it, all charged, do not count as the first read one's,
-    /// while the read ones, of which the rest would pass the grant, do.
+    /// Verifies: [DESIGN] (RULES.md D1155) Whether a part will pass its grant is
+    /// told by the morsels its reader has taken. Morsels gathered ahead of it,
+    /// all charged, do not count as the first read one's, while the read ones,
+    /// of which the rest would pass the grant, do.
     ///
     /// Decision: the morsels read would fit, or not, and others are held,
     /// or not.

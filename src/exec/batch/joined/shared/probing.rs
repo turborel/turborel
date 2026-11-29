@@ -231,13 +231,13 @@ mod tests {
         (pairs, most)
     }
 
-    /// Verifies: [DESIGN] RULES.md D1151: a probe whose left rows each match
+    /// Verifies: [DESIGN] (RULES.md D1151) A probe whose left rows each match
     /// thousands of built rows gives their pairs in batches of at most
     /// `BATCH_ROWS`, a batch made as it is asked for, a key's rows taken up
-    /// where the batch before stopped, so the pairs come in the order the
-    /// left rows and the built rows give them, every one once; of a LEFT
-    /// join, a row no built row matches paired with nulls in its place;
-    /// of a direct table too (D601).
+    /// where the batch before stopped, so the pairs come in the order the left
+    /// rows and the built rows give them, every one once; of a LEFT join, a row
+    /// no built row matches paired with nulls in its place; of a direct table
+    /// too (D601).
     ///
     /// Decision: the left rows' matches pass a batch's end, or do not;
     /// a left row matches, or not; the table is hashed, or direct.

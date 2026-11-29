@@ -152,12 +152,11 @@ mod tests {
         Box::new(each.into_iter().map(move |vetted| Ok((Batch { columns: Vec::new(), rows }, vetted))))
     }
 
-    /// Verifies: [DESIGN] RULES.md D1266 what a scan judged of a batch,
-    /// exactly and of its first rows alone, is heard of that batch
-    /// alone. A batch it said nothing of,
-    /// as one of the tree's rows is, is heard as nothing though the batch
-    /// before it had conjuncts judged exactly, and the rows the scan kept
-    /// of a batch come beside it as the rows kept.
+    /// Verifies: [DESIGN] (RULES.md D1266) What a scan judged of a batch,
+    /// exactly and of its first rows alone, is heard of that batch alone. A
+    /// batch it said nothing of, as one of the tree's rows is, is heard as
+    /// nothing though the batch before it had conjuncts judged exactly, and the
+    /// rows the scan kept of a batch come beside it as the rows kept.
     #[test]
     fn what_is_said_of_a_batch_is_heard_of_it_alone() {
         let to = Arc::new(Said::default());
@@ -174,13 +173,12 @@ mod tests {
         assert!(batches.next().is_none());
     }
 
-    /// Verifies: [DESIGN] RULES.md D1266 the filter hears nothing of a
-    /// batch that is not the one the scan gave last, and nothing ever
-    /// after. The two conditions are that the filter has judged as many
-    /// batches as the scan gave (false of a batch held back, which is
-    /// then judged under the next one's word, and of one judged twice),
-    /// and that no batch before parted the counts (false after either,
-    /// though the counts meet again).
+    /// Verifies: [DESIGN] (RULES.md D1266) The filter hears nothing of a batch
+    /// that is not the one the scan gave last, and nothing ever after. The two
+    /// conditions are that the filter has judged as many batches as the scan
+    /// gave (false of a batch held back, which is then judged under the next
+    /// one's word, and of one judged twice), and that no batch before parted the
+    /// counts (false after either, though the counts meet again).
     #[test]
     fn nothing_is_heard_once_a_batch_is_not_the_scans_last() {
         let vetted = |exact| Some(Vetted { rows: None, exact, partly: Some((8, 1)) });

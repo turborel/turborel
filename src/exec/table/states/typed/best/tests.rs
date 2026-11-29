@@ -135,11 +135,11 @@ fn a_column_of_best_strings_is_an_accumulator_a_group() {
     }
 }
 
-/// Verifies: [DESIGN] (RULES.md D1290, D1110, D1226) a column of best
-/// strings merged with another table's column, a group at a time and all
-/// at once, gives what the accumulators merged give; gathered in another
-/// order it gives each group's at its new place; and written to a spill
-/// and read back it gives what it gave, a group of no string too.
+/// Verifies: [DESIGN] (RULES.md D1290, D1110, D1226) A column of best strings
+/// merged with another table's column, a group at a time and all at once, gives
+/// what the accumulators merged give; gathered in another order it gives each
+/// group's at its new place; and written to a spill and read back it gives what
+/// it gave, a group of no string too.
 #[test]
 fn best_strings_merge_gather_and_come_back_from_a_spill() {
     let db = database();
@@ -180,12 +180,12 @@ fn best_strings_merge_gather_and_come_back_from_a_spill() {
     }
 }
 
-/// Verifies: [DESIGN] (RULES.md D1290) a column whose groups' strings are
-/// bettered again and again copies its live strings to a text of their
-/// own once the dead octets pass the live ones and the groups' places, so
-/// it never holds more than twice what it needs and a string more; every
-/// group keeps its best through each copy, and groups cut off leave
-/// their strings dead as bettered ones do.
+/// Verifies: [DESIGN] (RULES.md D1290) A column whose groups' strings are
+/// bettered again and again copies its live strings to a text of their own once
+/// the dead octets pass the live ones and the groups' places, so it never holds
+/// more than twice what it needs and a string more; every group keeps its best
+/// through each copy, and groups cut off leave their strings dead as bettered
+/// ones do.
 #[test]
 fn a_column_of_best_strings_copies_its_live_strings_once_the_dead_pass_them() {
     let agg = collated(false, UCS_BASIC, Pad::None);
@@ -218,12 +218,11 @@ fn a_column_of_best_strings_copies_its_live_strings_once_the_dead_pass_them() {
     assert_eq!(best.text.len(), 14 + 205);
 }
 
-/// Verifies: [DESIGN] (RULES.md D1290) a column of best strings fed a
-/// vector of values that are strings and nulls takes them as it takes
-/// texts, and so an expression's vector by the rows' places among those
-/// given; fed a vector holding anything else, or a vector of integers, it
-/// turns into accumulators, each keeping its group's best, and is fed as
-/// they are.
+/// Verifies: [DESIGN] (RULES.md D1290) A column of best strings fed a vector of
+/// values that are strings and nulls takes them as it takes texts, and so an
+/// expression's vector by the rows' places among those given; fed a vector
+/// holding anything else, or a vector of integers, it turns into accumulators,
+/// each keeping its group's best, and is fed as they are.
 #[test]
 fn a_column_fed_other_than_strings_turns_into_accumulators() {
     let db = database();
@@ -256,12 +255,12 @@ fn a_column_fed_other_than_strings_turns_into_accumulators() {
     }
 }
 
-/// Verifies: [DESIGN] (RULES.md D1290) what has no column of best
-/// strings, and keeps an accumulator a group: MAX and MIN under a
-/// collation that makes sort keys, one that folds case and UCS_BASIC with
-/// PAD SPACE; of a character large object; of a binary string; and a part
-/// of MAX or MIN of character strings, which the first of two groupings
-/// computes. MAX and MIN of exact numbers keep their own column.
+/// Verifies: [DESIGN] (RULES.md D1290) What has no column of best strings, and
+/// keeps an accumulator a group: MAX and MIN under a collation that makes sort
+/// keys, one that folds case and UCS_BASIC with PAD SPACE; of a character large
+/// object; of a binary string; and a part of MAX or MIN of character strings,
+/// which the first of two groupings computes. MAX and MIN of exact numbers keep
+/// their own column.
 #[test]
 fn what_is_no_extreme_of_strings_by_their_text_has_no_column() {
     let lob = DataType::Lob { kind: LobKind::Character, length: 1 << 20_u32, units: CharUnits::Characters };

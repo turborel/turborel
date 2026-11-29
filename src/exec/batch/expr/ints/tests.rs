@@ -7,10 +7,9 @@ fn ints(units: Vec<i64>, scale: u32) -> Ints {
     Ints::new(units, scale, None)
 }
 
-/// Verifies: [X3.135-1986 §5.9 SR4b, SR4c] a sum is at the greater
-/// scale, each operand scaled to it; a product at the sum of the scales;
-/// a quotient not computed over integers; a product whose scale passes 38
-/// none.
+/// Verifies: [X3.135-1986 §5.9 SR4b, SR4c] A sum is at the greater scale, each
+/// operand scaled to it; a product at the sum of the scales; a quotient not
+/// computed over integers; a product whose scale passes 38 none.
 #[test]
 fn scales_are_those_decimals_give() {
     let (a, b) = (ints(vec![150, -25], 2), ints(vec![3, 4], 0));
@@ -26,9 +25,9 @@ fn scales_are_those_decimals_give() {
     assert!(arith(ArithOp::Mul, (&Exact::Column(&a), &Exact::Const(1, 37)), 2).is_none(), "scale 39");
 }
 
-/// Verifies: [X3.135-1986 §5.9 GR1, GR6a] a null is null of a null, its
-/// slot 0, its overflow no flag; one of a row not null gives none, past
-/// 64 bits or of 19 digits, which the rows compute in 128 bits.
+/// Verifies: [X3.135-1986 §5.9 GR1, GR6a] A null is null of a null, its slot 0,
+/// its overflow no flag; one of a row not null gives none, past 64 bits or of 19
+/// digits, which the rows compute in 128 bits.
 #[test]
 fn the_flag_counts_rows_not_null() {
     let nulls = Some(Mask::from_bools(&[false, true]));
@@ -42,9 +41,8 @@ fn the_flag_counts_rows_not_null() {
     assert!(negated(&ints(vec![i64::MIN], 0)).is_none());
 }
 
-/// Verifies: [DESIGN] RULES.md D31: a result of two operands known as
-/// runs is known as runs, its ends those of either; of a constant, the
-/// column's.
+/// Verifies: [DESIGN] (RULES.md D31) A result of two operands known as runs is
+/// known as runs, its ends those of either; of a constant, the column's.
 #[test]
 fn runs_of_both_are_kept() {
     let a = ints(vec![1, 1, 2, 2], 0).with_runs(vec![2, 4]);

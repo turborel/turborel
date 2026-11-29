@@ -246,10 +246,10 @@ mod tests {
         rows.map(|r| r.unwrap().iter().map(ToString::to_string).collect::<Vec<_>>().join(",")).collect()
     }
 
-    /// Verifies: [X3.135-1986 §5.22 GR2, §5.11 GR7] [DESIGN] RULES.md D551:
-    /// rows of one key in a run are one group, within a batch and across
-    /// batches' bounds, nulls of one group; a group spanning three batches
-    /// is one; only the rows a batch's selection keeps are grouped.
+    /// Verifies: [X3.135-1986 §5.22 GR2, §5.11 GR7] [DESIGN] (RULES.md D551)
+    /// Rows of one key in a run are one group, within a batch and across
+    /// batches' bounds, nulls of one group; a group spanning three batches is
+    /// one; only the rows a batch's selection keeps are grouped.
     ///
     /// Decision `states.is_some() && how.keys.equal(..)`: the first row
     /// (no group yet) against a row of the group's key (fed) and one of

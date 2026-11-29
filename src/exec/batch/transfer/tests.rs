@@ -16,9 +16,9 @@ fn read(kept: Vec<Kept>) -> Batches {
     Box::new(kept.into_iter().map(Ok))
 }
 
-/// Verifies: [DESIGN] RULES.md D668 (MC/DC): a leaf's batches within what
-/// is left of the work area are held whole and take it; past it, their key
-/// vector alone is kept, to make a filter of, and the room is left.
+/// Verifies: [DESIGN] (RULES.md D668) (MC/DC) A leaf's batches within what is
+/// left of the work area are held whole and take it; past it, their key vector
+/// alone is kept, to make a filter of, and the room is left.
 #[test]
 fn a_leaf_is_held_within_its_room() {
     let mut room = 1_usize << 20_u32;
@@ -33,8 +33,8 @@ fn a_leaf_is_held_within_its_room() {
     assert_eq!(tight, 8_usize);
 }
 
-/// Verifies: [DESIGN] RULES.md D668, D369: a filter made of the rows a
-/// leaf kept keeps every key they hold, and of no row, it keeps none.
+/// Verifies: [DESIGN] (RULES.md D668, D369) A filter made of the rows a leaf
+/// kept keeps every key they hold, and of no row, it keeps none.
 #[test]
 fn a_filter_is_made_of_the_rows_kept() {
     let db = crate::db::Database::new();

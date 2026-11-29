@@ -82,12 +82,12 @@ mod tests {
         pairs.into_iter().map(row).collect()
     }
 
-    /// Verifies: [DESIGN] RULES.md D1083: a key of integers paired in its
-    /// units gives the rows a key compared as values gives, in order: of a
-    /// direct table by the units themselves, a null probing row and a key
-    /// out of the span pairing with none, a key of many rows with each,
-    /// more pairs than a batch holds given in batches; of a hashed table
-    /// by its hashes and units; of a decimal key of one scale, not whole.
+    /// Verifies: [DESIGN] (RULES.md D1083) A key of integers paired in its units
+    /// gives the rows a key compared as values gives, in order: of a direct
+    /// table by the units themselves, a null probing row and a key out of the
+    /// span pairing with none, a key of many rows with each, more pairs than a
+    /// batch holds given in batches; of a hashed table by its hashes and units;
+    /// of a decimal key of one scale, not whole.
     #[test]
     fn a_key_of_integers_paired_in_its_units_pairs_as_values_do() {
         let dense: Vec<i64> = (0_i64..3_000).map(|r| r % 700).collect();
@@ -106,11 +106,11 @@ mod tests {
         }
     }
 
-    /// Verifies: [DESIGN] RULES.md D1083 (MC/DC): a key is paired in its
-    /// units only if it is one column of integers of one scale on both
-    /// sides whose nulls match nothing. Each alone sends it to the pairing
-    /// by values, which pairs 1.00 with 1 and a null with a null: scales
-    /// apart, and nulls that match.
+    /// Verifies: [DESIGN] (RULES.md D1083) (MC/DC) A key is paired in its units
+    /// only if it is one column of integers of one scale on both sides whose
+    /// nulls match nothing. Each alone sends it to the pairing by values, which
+    /// pairs 1.00 with 1 and a null with a null: scales apart, and nulls that
+    /// match.
     #[test]
     fn keys_of_scales_apart_or_matching_nulls_pair_as_values() {
         let built = || batch(vec![1, 2, 0, 3, 0], 0, Some(vec![false, false, true, false, false]));

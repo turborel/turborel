@@ -16,11 +16,11 @@ fn by_bound(bound: Bound, u: i64) -> bool {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D354 [X3.135-1986 §5.11 GR4] a constant of
-/// more fractional digits than the column's scale folds to a bound of
-/// its units: `<` and `>=` by the ceiling, `<=` and `>` by the floor, `=`
-/// true of none and `<>` of all unless the scale divides it; each pair
-/// below differs in one condition alone, the operator or the remainder.
+/// Verifies: [DESIGN] (RULES.md D354) [X3.135-1986 §5.11 GR4] A constant of more
+/// fractional digits than the column's scale folds to a bound of its units: `<`
+/// and `>=` by the ceiling, `<=` and `>` by the floor, `=` true of none and `<>`
+/// of all unless the scale divides it; each pair below differs in one condition
+/// alone, the operator or the remainder.
 #[test]
 fn constants_fold_to_bounds_of_the_scale() {
     let cases = [
@@ -56,9 +56,9 @@ fn constants_fold_to_bounds_of_the_scale() {
     assert_eq!(rescaled_bound(30, CompOp::Eq, &exact(i128::MAX, 0)), None, "too large to scale");
 }
 
-/// Verifies: [DESIGN] RULES.md D354 [X3.135-1986 §5.11 GR4] of every unit
-/// near them, the bound a constant folds to keeps what comparing the
-/// unit's exact number with the constant keeps.
+/// Verifies: [DESIGN] (RULES.md D354) [X3.135-1986 §5.11 GR4] Of every unit near
+/// them, the bound a constant folds to keeps what comparing the unit's exact
+/// number with the constant keeps.
 #[test]
 fn folded_bounds_keep_what_exact_comparison_keeps() {
     for scale in [0_u32, 1, 2] {

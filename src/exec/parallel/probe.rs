@@ -373,11 +373,10 @@ mod tests {
         }
     }
 
-    /// Verifies: [DESIGN] RULES.md D1050: a hash join's operand that is no
-    /// part run in parallel is built of its batches' vectors, the rows its
-    /// filter keeps alone, so keys dense in their span get a direct table
-    /// (D601), which vectors of values never do; one past the work area
-    /// gives way.
+    /// Verifies: [DESIGN] (RULES.md D1050) A hash join's operand that is no part
+    /// run in parallel is built of its batches' vectors, the rows its filter
+    /// keeps alone, so keys dense in their span get a direct table (D601), which
+    /// vectors of values never do; one past the work area gives way.
     ///
     /// Decision: batches are on, the operand gives batches, and its tables
     /// read by batch. Each alone sends it to the rows it gives one by one:
@@ -416,13 +415,12 @@ mod tests {
         })
     }
 
-    /// Verifies: [DESIGN] RULES.md D1150, D38: a hash join's operand that
-    /// is a part run in parallel, itself a join whose every row matches a
-    /// hundred, is built of its morsels while their rows fit the grant;
-    /// once a morsel outgrows it, the morsel is given up as it is gathered
-    /// and the build gives way to the serial join, which partitions its
-    /// rows to its spill area, so no morsel is held past the grant. By
-    /// batch and row by row.
+    /// Verifies: [DESIGN] (RULES.md D1150, D38) A hash join's operand that is a
+    /// part run in parallel, itself a join whose every row matches a hundred, is
+    /// built of its morsels while their rows fit the grant; once a morsel
+    /// outgrows it, the morsel is given up as it is gathered and the build gives
+    /// way to the serial join, which partitions its rows to its spill area, so
+    /// no morsel is held past the grant. By batch and row by row.
     ///
     /// Decision: the operand's morsels fit the grant, or not; they are
     /// read by batch, or row by row.
@@ -454,10 +452,9 @@ mod tests {
         }
     }
 
-    /// Verifies: [DESIGN] RULES.md D357: a key's partition is the same each
-    /// time a query's seed is asked it, so its morsels agree, and keys
-    /// spread over the partitions; under another seed it is the XXH3 of
-    /// that seed.
+    /// Verifies: [DESIGN] (RULES.md D357) A key's partition is the same each
+    /// time a query's seed is asked it, so its morsels agree, and keys spread
+    /// over the partitions; under another seed it is the XXH3 of that seed.
     #[test]
     fn a_key_keeps_its_partition_within_a_query() {
         let seed = Seed::fixed(0x5EED);

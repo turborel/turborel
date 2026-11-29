@@ -159,10 +159,10 @@ pub(super) mod tests {
         pub(in crate::exec::batch::joined) static MOST_READY: Cell<usize> = const { Cell::new(0) };
     }
 
-    /// Verifies: [DESIGN] RULES.md D1154, D31: an inner, a LEFT and a FULL
-    /// hash join of streams, run on one thread by batch, whose left rows
-    /// each match a thousand right rows, hold no more than the batches of
-    /// one left row's pairs made and not yet given, and give every pair.
+    /// Verifies: [DESIGN] (RULES.md D1154, D31) An inner, a LEFT and a FULL hash
+    /// join of streams, run on one thread by batch, whose left rows each match a
+    /// thousand right rows, hold no more than the batches of one left row's
+    /// pairs made and not yet given, and give every pair.
     ///
     /// Regression test (R-TEST-7): a join whose keys each matched
     /// thousands of rows held every pair of a left batch.

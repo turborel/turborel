@@ -115,11 +115,11 @@ mod tests {
         values_hash([&value].into_iter(), &[false], how).unwrap().unwrap()
     }
 
-    /// Verifies: [DESIGN] RULES.md D1242: a probe told which rows to keep
-    /// pairs those alone, a row it drops neither paired nor, of a LEFT
-    /// join, paired with nulls; it is told each row's seeded hash, a
-    /// hashed table's, of a direct table too, and none of a null key's
-    /// row, which it keeps or drops as told; told nothing it drops none.
+    /// Verifies: [DESIGN] (RULES.md D1242) A probe told which rows to keep pairs
+    /// those alone, a row it drops neither paired nor, of a LEFT join, paired
+    /// with nulls; it is told each row's seeded hash, a hashed table's, of a
+    /// direct table too, and none of a null key's row, which it keeps or drops
+    /// as told; told nothing it drops none.
     ///
     /// Decision: a row is kept, or not; its key is null, or not; the
     /// table is hashed, or direct; a probe is given what it keeps, or not.

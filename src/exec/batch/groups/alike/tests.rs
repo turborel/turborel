@@ -38,13 +38,12 @@ fn batch(columns: Vec<Column>, rows: usize) -> Batch {
     Batch { columns, rows }
 }
 
-/// Verifies: [DESIGN] (RULES.md D1323) [ISO/IEC 9075-2:2023 §7.13 GR2]
-/// of two columns of integers a run ends where either column's value
-/// changes, so a row alike the row before it in one column alone begins a
-/// run, and the last run ends at the rows' count. A null is alike a null
-/// and unlike a number, though its place holds the number before it. A
-/// batch of one row is one run, and a grouping by one of the columns
-/// tells that column's runs.
+/// Verifies: [DESIGN] (RULES.md D1323) [ISO/IEC 9075-2:2023 §7.13 GR2] Of two
+/// columns of integers a run ends where either column's value changes, so a row
+/// alike the row before it in one column alone begins a run, and the last run
+/// ends at the rows' count. A null is alike a null and unlike a number, though
+/// its place holds the number before it. A batch of one row is one run, and a
+/// grouping by one of the columns tells that column's runs.
 #[test]
 fn a_run_ends_where_any_column_changes() {
     let g = ints(&[Some(1), Some(1), Some(1), Some(2), Some(2), None, None, Some(2)]);
@@ -58,12 +57,11 @@ fn a_run_ends_where_any_column_changes() {
     assert_eq!(ends(&one, &[0], None), Some(vec![1]));
 }
 
-/// Verifies: [DESIGN] (RULES.md D1323) of rows selected, each is
-/// compared with the row given before it, not the batch's row before it:
-/// two rows given one after the other with a row of another key between
-/// them in the batch are one run, and two rows next to each other in the
-/// batch are two runs where the selection gives another between them in
-/// its own order.
+/// Verifies: [DESIGN] (RULES.md D1323) Of rows selected, each is compared with
+/// the row given before it, not the batch's row before it: two rows given one
+/// after the other with a row of another key between them in the batch are one
+/// run, and two rows next to each other in the batch are two runs where the
+/// selection gives another between them in its own order.
 #[test]
 fn selected_rows_are_compared_in_the_order_given() {
     let g = ints(&[Some(1), Some(9), Some(1), Some(1), None, Some(3), None]);
@@ -83,13 +81,13 @@ fn selected_rows_are_compared_in_the_order_given() {
     assert_eq!(ends(&rows, &[0], Some(&[])), None);
 }
 
-/// Verifies: [DESIGN] (RULES.md D1323) [ISO/IEC 9075-2:2023 §4.2.2,
-/// §7.13 GR2] character strings are alike as their octets are the same:
-/// a string and the same string with a trailing space are two runs,
-/// which the table of groups then compares as the grouping does; a null
-/// is unlike the empty string and alike a null; of strings none null,
-/// two of one length are alike only as their octets are. Codes of a dictionary
-/// are alike as the codes are, and datetimes as their instants.
+/// Verifies: [DESIGN] (RULES.md D1323) [ISO/IEC 9075-2:2023 §4.2.2, §7.13 GR2]
+/// Character strings are alike as their octets are the same: a string and the
+/// same string with a trailing space are two runs, which the table of groups
+/// then compares as the grouping does; a null is unlike the empty string and
+/// alike a null; of strings none null, two of one length are alike only as their
+/// octets are. Codes of a dictionary are alike as the codes are, and datetimes
+/// as their instants.
 #[test]
 fn texts_codes_and_datetimes_tell_their_runs() {
     let plain = texts(&[Some("a"), Some("a"), Some("a "), Some(""), None, None, Some(""), Some("b")]);
@@ -106,11 +104,10 @@ fn texts_codes_and_datetimes_tell_their_runs() {
     assert_eq!(ends(&batch(vec![Column::Datetimes(days)], 5), &[0], None), Some(vec![2, 5]));
 }
 
-/// Verifies: [DESIGN] (RULES.md D1323) a grouping one of whose columns
-/// tells no run by its vector tells none, so every row is looked up: of
-/// approximate numbers, whose zeros of both signs are one group; of no
-/// column; of no row; of a column the batch does not hold; and of a
-/// vector shorter than the batch.
+/// Verifies: [DESIGN] (RULES.md D1323) A grouping one of whose columns tells no
+/// run by its vector tells none, so every row is looked up: of approximate
+/// numbers, whose zeros of both signs are one group; of no column; of no row; of
+/// a column the batch does not hold; and of a vector shorter than the batch.
 #[test]
 fn a_column_that_tells_no_run_tells_none() {
     let floats = Column::Floats(Floats::new(vec![0.0_f64, -0.0_f64, 1.0_f64], None));
@@ -124,10 +121,10 @@ fn a_column_that_tells_no_run_tells_none() {
     assert_eq!(ends(&batch(vec![texts(&[Some("a")])], 2), &[0], None), None);
 }
 
-/// Verifies: [DESIGN] RULES.md D1436 the ends of the runs are the places
-/// marked as beginning one, in order, and then the count of the rows,
-/// whatever the first row's mark: of runs of one row, of a run of all,
-/// of one row, of no row, and of runs of many rows, gathered on a branch.
+/// Verifies: [DESIGN] (RULES.md D1436) The ends of the runs are the places
+/// marked as beginning one, in order, and then the count of the rows, whatever
+/// the first row's mark: of runs of one row, of a run of all, of one row, of no
+/// row, and of runs of many rows, gathered on a branch.
 #[test]
 fn the_ends_of_runs_are_the_places_marked_begun_then_the_count() {
     assert_eq!(ends_of(&[true, false, true, true, false, false, true]), [2, 3, 6, 7]);

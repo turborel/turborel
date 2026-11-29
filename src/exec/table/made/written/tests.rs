@@ -85,11 +85,10 @@ fn finished(table: &GroupTable) -> Vec<String> {
     table.finished().unwrap().iter().map(|(first, row)| format!("{first} {row:?}")).collect()
 }
 
-/// Verifies: [DESIGN] (RULES.md D1226) groups of a count, an exact sum
-/// and mean, a text's greatest written by its accumulator and a value
-/// carried, written in pieces and read
-/// back, merged into a table, finish as the groups written merged so do,
-/// with their first rows and in their order.
+/// Verifies: [DESIGN] (RULES.md D1226) Groups of a count, an exact sum and mean,
+/// a text's greatest written by its accumulator and a value carried, written in
+/// pieces and read back, merged into a table, finish as the groups written
+/// merged so do, with their first rows and in their order.
 #[test]
 fn groups_read_back_finish_as_those_written() {
     let made = table(0..1000, (10, false)).frozen().unwrap();
@@ -105,11 +104,10 @@ fn groups_read_back_finish_as_those_written() {
     assert!(rows.first().is_some_and(|row| row.starts_with("10 ") && row.contains("\"t0\"")), "{:?}", rows.first());
 }
 
-/// Verifies: [DESIGN] (RULES.md D1226) a partition held in the spill as
-/// three waves' runs, read back in their order, holds a group of all
-/// three once, its first row its first wave's, the earliest, and its
-/// groups in the order of their first rows, as merging the waves in
-/// memory gives.
+/// Verifies: [DESIGN] (RULES.md D1226) A partition held in the spill as three
+/// waves' runs, read back in their order, holds a group of all three once, its
+/// first row its first wave's, the earliest, and its groups in the order of
+/// their first rows, as merging the waves in memory gives.
 #[test]
 fn a_group_of_three_waves_keeps_its_first_waves_first_row() {
     let waves = [table(0..400, (0, false)), table(200..600, (1000, true)), table(100..800, (2000, false))];
