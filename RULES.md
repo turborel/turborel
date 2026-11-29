@@ -15625,156 +15625,145 @@ it holds rather than clone it.
 
 A kept program's INSERT, searched UPDATE and searched DELETE keep their
 plans (D406). A SELECT ... INTO whose one table reference is the delta
-table of such a change ran that change bound and planned anew at each
-execution (`db/delta.rs`), though the change is the same statement each
-time, its values the frame's slots. That made binding and planning the
-largest cost of a body that reads what it changed, such as a stock or
-district update read back through FINAL TABLE.
+table of such a change runs that change (`db/delta.rs`), the same
+statement each time, its values the frame's slots. Bound and planned
+anew at each execution, it would make binding and planning the largest
+cost of a body that reads what it changed, such as an update read back
+through FINAL TABLE.
 
 So such a SELECT ... INTO keeps its change's plan in the place the
-program keeps its own statements' plans (`routines/program/host.rs`).
-`select_into` passes those plans to the delta table's statement
-(`run_delta_table`), which runs it as the program would run it alone,
-by `Keeping` as a prepared statement's change. The SELECT around the
-delta table is still bound and planned as it runs, as its rows are the
-change's. A MERGE as the delta table's statement, or a SELECT ... INTO
-of other table references besides, keeps nothing, as before.
+program keeps its own statements' plans
+(`db/routines/program/host.rs`). `select_into` passes those plans to the
+delta table's statement (`run_delta_table`), which runs it as the
+program would run it alone, by `Keeping` as a prepared statement's
+change. The SELECT around the delta table is kept as D793 says. A MERGE
+as the delta table's statement, or a SELECT ... INTO of other table
+references besides, keeps nothing.
 
 #### D793. A kept SELECT ... INTO keeps its query over a delta table, a kept INSERT its query's plan, and a kept write probes by an array's element
 
-A profile of order entry at two clients, on a build with D792, still
-found three plannings at each run of a kept body, about a sixth of the
-server's cycles; at eight clients, binding and planning were more than a
-quarter. The SELECT around a delta table was bound and
-planned at each execution (`select_into`). A searched UPDATE found by
-an element of an array, as an order's stock update is
-(`S_I_ID = NO_ITEMS[LOOP_COUNTER]`), planned its object rows at each
-execution. Its kept binding held the element as a call of two slots,
-which no probe took, so its plan made with slots was a scan. Its plan
-made with values had the element folded into a probe, so the two never
-had one shape, and it stopped learning (D613). An INSERT's query, the
-order lines' over the arrays, was planned at each execution too, as the
-query of a kept INSERT always was.
+Three statements of a kept body would otherwise be planned at each run:
 
-A SELECT ... INTO of a kept program over a delta table now keeps its
-query as a prepared query is kept (`prepared/plans/delta.rs`). The
-program keeps, beside each statement's plans, the plans of that query
-and a transition table of its own. Each run refills that table with the
-rows the change gives, in place, so the query bound once over it reads
-each run's rows. Its physical plan is kept or learned as a prepared
-query's (D45, D422). A run of the same statement that keeps nothing
-gives its rows a table of their own, as before, so a plan kept never
-reads another run's rows.
+- the SELECT around a delta table (`select_into`);
+- a searched UPDATE found by an element of an array, as
+  `ITEM = ITEMS[I]`, whose kept binding holds the element as a call of
+  two slots, which no probe takes. Its plan made with slots would be a
+  scan and its plan made with values a probe, so the two would never
+  have one shape, and it would stop learning (D613);
+- an INSERT's query over the arrays.
+
+A SELECT ... INTO of a kept program over a delta table keeps its query
+as a prepared query is kept (`db/prepared/plans/delta.rs`). The program
+keeps, beside each statement's plans, the plans of that query and a
+transition table of its own. Each run refills that table with the rows
+the change gives, in place, so the query bound once over it reads each
+run's rows. Its physical plan is kept or learned as a prepared query's
+(D45, D422). A run of the same statement that keeps nothing gives its
+rows a table of their own, so a plan kept never reads another run's
+rows.
 
 A probe of a kept write's object rows takes a column compared with an
-`<array element reference>` of slots and constants
-[ISO/IEC 9075-2:2023 §6.25], the element's value placed as each
-execution places a slot's (`physical/probe.rs`). Such an element can
-raise array element error [§6.25 GR2b], which a probe kept from D613
-never takes. The search condition is evaluated for each row of the
-table [§14.14 GR5], and the element is the same at every row, so it
-raises at every row or at none. A probe by it reads the rows a scan
-would find, as long as it raises nowhere. An execution whose element
-raises therefore places nothing. It runs a plan made with its values,
-which leaves the failing element unfolded, as folding leaves any
-failing expression, and scans, raising as the scan does
-(`Kept::places`). The planner takes such a comparison as one a probe
-may answer only for a kept write's plan made with slots
-(`answerable`). No test yet tells that guard apart. A table with rows
-raises at the probe as at the scan, and an emptied table is planned
-again as it drifts (D422) before the kept probe could run over it. Only a write's object rows take such a probe. A query's
-kept plan, and each other probe, take none, as before.
+`<array element reference>` of slots and constants [ISO/IEC 9075-2:2023
+§6.25], the element's value placed as each execution places a slot's
+(`physical/probe.rs`). Such an element can raise array element error
+[§6.25 GR2b], which a probe kept from D613 never takes. The search
+condition is evaluated for each row of the table [§14.14 GR5], and the
+element is the same at every row, so it raises at every row or at none.
+A probe by it reads the rows a scan would find, as long as it raises
+nowhere.
 
-A kept INSERT's query keeps its physical plan as a query's is kept, kept
-at once if it is one probe of a unique key, else learned
-(`db/write/inserted.rs`). One that reads the statement's instant is still
+An execution whose element raises therefore places nothing (`places`,
+`physical/kept/filled.rs`). It runs a plan made with its values, which
+leaves the failing element unfolded, as folding leaves any failing
+expression, and scans, raising as the scan does. The planner takes such
+a comparison as one a probe may answer only for a kept write's plan
+made with slots (`answerable`, `physical/access.rs`). No test tells that
+guard apart. A table with rows raises at the probe as at the scan, and
+an emptied table is planned again as it drifts (D422) before the kept
+probe could run over it. Only a write's object rows take such a probe.
+A query's kept plan, and each other probe, take none.
+
+A kept INSERT's query keeps its physical plan as a query's is kept,
+kept at once if it is one probe of a unique key, else learned
+(`db/write/inserted.rs`). One that reads the statement's instant is
 planned at each execution, as that instant is no slot its plan reads.
 Nor is one kept whose statement EXPLAIN ANALYZE runs, which counts the
 plan it makes.
 
-Those plans read leaves no kept plan held before. A transition table is
-one shape with itself, so a plan over the delta query's own table
-learns, and a filled plan reads it as refilled. Rows of values are one
-shape when they have as many rows of as many expressions, and an UNNEST
-when its collections are alike over an input of one shape
-(`physical/kept/shape.rs`). Each is filled as its expressions are
-(`physical/kept/filled.rs`).
+Those plans hold nodes no other kept plan holds. A
+transition table is one shape with itself, so a plan over the delta
+query's own table learns, and a filled plan reads it as refilled. Rows
+of values are one shape when they have as many rows of as many
+expressions, and an UNNEST when its collections are alike over an input
+of one shape (`physical/kept/shape.rs`). Each is filled as its
+expressions are (`physical/kept/filled.rs`).
 
-A correlated subquery of such a plan, the price of each order line's
-item, learned its plan anew at each execution, since each execution's
-runner is its own (D675). A kept plan now keeps what its subqueries
-settled, kept or planned at each run, beside it (`KeptSubqueries`,
-`exec/subquery/planned.rs`). Each execution's runner starts from that,
-and a run whose values do not fit the slots is planned alone, as before.
-What it keeps goes with the plan, so it is made again whenever the plan
-is.
+A correlated subquery of such a plan, as the price of each order line's
+item, would learn its plan anew at each execution, since each
+execution's runner is its own (D675). So a kept plan keeps what its
+subqueries settled, kept or planned at each run, beside it
+(`KeptSubqueries`, `exec/subquery/planned.rs`). Each execution's runner
+starts from that, and a run whose values do not fit the slots is
+planned alone. What it keeps goes with the plan, so it is made again
+whenever the plan is.
 
 A prepared CALL keeps its binding as a prepared INSERT does
-(`routines/call.rs`). It is bound once with its `?`s as slots, unless the
-binding holds a value, and each execution fills its arguments' slots
-with its values before they are evaluated [§9.18 GR3]. The binding was
-made with the definitions of then, so a change of the procedure or of
-a privilege binds it again (D45).
+(`db/routines/call.rs`). It is bound once with its `?`s as slots, unless
+the binding holds a value, and each execution fills its arguments'
+slots with its values before they are evaluated [§9.18 GR3]. The
+binding is made with the definitions in force, so a change of the
+procedure or of a privilege binds it again (D45).
 
 `binder::bindings()` counts the bindings a thread made, as
-`physical::plannings()` counts its plannings. `tpcc_plans.rs` now runs the
-driver's procedures, FINAL TABLE reads and order arrays included, and
-asserts that no CALL binds or plans anything in a steady state. The
-procedures it ran before had neither, so it passed while each run bound
-and planned these statements.
+`physical::plannings()` counts its plannings. An integration test runs
+stored procedures with FINAL TABLE reads and arrays, and asserts that
+no CALL binds or plans anything in a steady state.
 
 #### D810. A checkpoint tells how long it took, how long writers waited for it, and the pages it wrote
 
 The `checkpoint_taken` event carries what the checkpoint took, in
-microseconds. `micros` is the whole. `shut_micros` runs from the gate
-asked shut to opened again, the engines' capture inside it, which is how
-long writers waited. `sync_micros` is the checkpoint record's sync, and
-`finish_micros` the captures made durable, the image recorded and the log
-truncated. `pages` counts the pages written to the tables file
-meanwhile, written back or captured, so a writer's own evictions count
-too. An operator sees what a checkpoint costs the work going on without a
-profiler, and a change that spreads that cost is measured by it.
+microseconds:
+
+- `micros` is the whole;
+- `shut_micros` runs from the gate asked shut to opened again, the
+  engines' capture inside it, which is how long writers waited;
+- `sync_micros` is the checkpoint record's sync;
+- `finish_micros` is the captures made durable, the image recorded and
+  the log truncated.
+
+`pages` counts the pages written to the tables file meanwhile, written
+back or captured, so a writer's own evictions count too. An operator
+sees what a checkpoint costs the work going on without a profiler, and
+a change that spreads that cost is measured by it
+(`db/checkpoint/taking.rs`).
 
 #### D811. A commit closes its side file and writes its file in runs of granules
 
-A commit wrote each held granule to the side file as an op of its own,
-and copied each granule into the file with a write of its own: for a
-checkpoint of a gigabyte, a quarter of a million ops, frames and system
-calls each way. Now granules next to each other go as one run, up to
-`RUN_BYTES`: one op closing the side file, which recovery already reads
-as a run, and one write into the file. `RUN_BYTES` is 64 KiB, by a sweep
-from 64 KiB to 64 MiB on a drive with power-loss protection and one
-without. It gave the shortest commits on both, by a little, and past
-4 MiB they lengthen again, so the best does not move with the drive and
-it is a constant, not a setting.
+A commit that wrote each held granule to the side file as an op of its
+own, and copied each granule into the file with a write of its own,
+would make a checkpoint of a gigabyte a quarter of a million ops,
+frames and system calls each way. So granules next to each other go as
+one run, up to `RUN_BYTES` (`disk/shadow/file.rs`). That is one op
+closing the side file, which recovery reads as a run, and one write
+into the file.
 
-#### D812. Withdrawn: a checkpoint's commits are not spread, as spreading them cost throughput
+`RUN_BYTES` is 64 KiB. Commits were measured at runs from 64 KiB to 64
+MiB, on a drive with power-loss protection and one without. 64 KiB gave
+the shortest commits on both, by a little, and past 4 MiB they lengthen
+again. So the best does not move with the drive, and it is a constant,
+not a setting.
 
-The checkpoint job once spread its commits over three quarters of the
-time since the last checkpoint began, waiting after each write for its
-share of the span. It flattened the work going on through a commit, but
-an A/B against commits made at once gave less throughput in all, on a
-drive with power-loss protection and one without. A smoother window
-does not pay for work lost, so commits are made at once again, and
-D811's runs are what shortens them.
+#### D812. A checkpoint's commits are made at once, not spread over the time between checkpoints
+
 A checkpoint's captures are made durable as writers go on (D590), but
-the commit's copying takes a core and the drive while it runs, and the
-work going on loses the same share of both for the seconds it takes. The
-checkpoint job asks the commits to take about `SPREAD` of the time since
-the last checkpoint began instead: after each write, the commit waits
-until its share of the span is due (`disk/shadow/pace.rs`). The cost is
-the same, spread thin, and the job is done before the next checkpoint
-is due. The first checkpoint has no last to measure from and
-goes at once.
+the commit's copying takes a core and the drive while it runs. A commit
+spread over a share of the time since the last checkpoint began, waiting
+after each write for its share of the span, would flatten the work going
+on through a commit. Measured against commits made at once, on a drive
+with power-loss protection and one without, it gave less throughput in
+all. A smoother window does not pay for work lost, so commits are made
+at once, and D811's runs are what shortens them.
 
-A checkpoint asked for, by `Database::checkpoint`, a backup or a close,
-goes at once, as its caller waits for it. A close tells a spread commit
-going on to hurry, so it waits for no span. `SPREAD` is three quarters,
-by a sweep of none, a quarter, a half and three quarters on a drive with
-power-loss protection and one without. Three quarters gave the flattest
-work going on on both, so the best does not move with the drive and it
-is a constant, not a setting. A quarter of the time is left before the
-next checkpoint is due, and a next one due sooner only starts later.
 #### D665. A chain of inner hash joins may read its leaves first, each filtered by Bloom filters of the others' keys, before its joins
 
 A hash join's runtime filter (D369) goes from its build to its probe
