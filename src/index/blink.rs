@@ -286,19 +286,19 @@ impl BLinkIndex {
         let Some(at) = self.types.get(equal.len()).and_then(|t| anchor(value, t)) else { return Some(within(prefix, true)) };
         let exact = at.exact;
         let key = if prefix.is_empty() { at.key } else { [prefix.as_slice(), &at.key].concat() };
-        let (lower, upper) = match op {
+        let (lower, upper) = match (op, exact) {
             // The anchor's own entries, those equal to the value if it is exact.
-            CompOp::Eq => {
+            (CompOp::Eq, _) => {
                 let upper = after(&key);
                 (Bound::Included(key), upper)
             }
             // From the first value not null. A key with a null there, of an
             // index that holds them, is less than every value's.
-            CompOp::Lt if exact => (Bound::Included(least_present(&prefix)), Bound::Excluded(key)),
-            CompOp::Lt | CompOp::Le => (Bound::Included(least_present(&prefix)), after(&key)),
-            CompOp::Gt if exact => (from_after(&key)?, after(&prefix)),
-            CompOp::Gt | CompOp::Ge => (Bound::Included(key), after(&prefix)),
-            CompOp::Ne => return Some(within(prefix, true)),
+            (CompOp::Lt, true) => (Bound::Included(least_present(&prefix)), Bound::Excluded(key)),
+            (CompOp::Lt | CompOp::Le, _) => (Bound::Included(least_present(&prefix)), after(&key)),
+            (CompOp::Gt, true) => (from_after(&key)?, after(&prefix)),
+            (CompOp::Gt | CompOp::Ge, _) => (Bound::Included(key), after(&prefix)),
+            (CompOp::Ne, _) => return Some(within(prefix, true)),
         };
         Some(Range { lower, upper, checked: checked || !exact })
     }
