@@ -1,4 +1,4 @@
-//! The fence of a database's files (RULES.md D56): a database whose
+//! The fence of a database's files (RULES.md D56). A database whose
 //! directory's lock another opener took, as a crashed process's is taken,
 //! changes its files no more, however its sessions end.
 
@@ -26,10 +26,10 @@ fn contents(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     all
 }
 
-/// Verifies: [DESIGN] RULES.md D56: a session of a database dropped, its
-/// files opened again twice since, ends with a change of its own: it rolls
-/// back in memory, so no byte of the files changes, and a later open finds
-/// the log whole and what the second opener committed, not its change.
+/// Verifies: [DESIGN] RULES.md D56. A session of a database dropped, its
+/// files opened again twice since, ends with a change of its own. It rolls
+/// back in memory, so no byte of the files changes. A later open finds the
+/// log whole and what the second opener committed, not its change.
 #[test]
 fn a_stale_session_ends_without_touching_the_files() {
     let scratch = Scratch::new("fenced-session");
@@ -59,7 +59,7 @@ fn a_stale_session_ends_without_touching_the_files() {
     assert_eq!(rows(&last.session("A"), "SELECT K FROM T ORDER BY K").unwrap(), ["1", "3"]);
 }
 
-/// Verifies: [DESIGN] RULES.md D56: a database closed refuses a change of
+/// Verifies: [DESIGN] RULES.md D56. A database closed refuses a change of
 /// its files through a session left; the session's transaction ends.
 #[test]
 fn a_closed_database_changes_nothing() {

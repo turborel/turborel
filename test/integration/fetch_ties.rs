@@ -1,9 +1,9 @@
 //! FETCH FIRST's PERCENT and WITH TIES [ISO/IEC 9075-2:2023 §7.17 GR7,
-//! Features F866 and F867]: a percentage of the rows before OFFSET, of an
-//! exact, approximate or `?` value, its ceiling kept; the peers of the last
-//! row kept, by the keys' collation and null ordering; both together; in a
-//! subquery, a view and ARRAY; each refusal; past the work area, and by
-//! batches or row by row.
+//! Features F866 and F867]. PERCENT keeps a percentage of the rows before
+//! OFFSET, of an exact, approximate or `?` value, its ceiling kept. WITH
+//! TIES keeps the peers of the last row, by the keys' collation and null
+//! ordering. They are tested together, in a subquery, a view and ARRAY,
+//! with each refusal, past the work area, and by batches or row by row.
 
 use turborel::db::Database;
 use turborel::error::Code;

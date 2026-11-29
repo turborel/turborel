@@ -1,13 +1,15 @@
-//! A file system that injects faults (RULES.md D30): the real file system,
-//! with operations that fail, writes that are torn, or writes that are
-//! slow, when a rule says so.
-//! For the tests of the storage foundation's failure paths: what each
-//! component does when an open, read, write, sync or removal fails; and,
-//! as it notes the size of each file at its last sync and what each write
-//! since wrote over, for those of what a failure of the system loses: the
-//! writes no sync covered, whether they grew a file or wrote over bytes in
-//! it, as a log's records do over the zeros filled ahead of them; and each
-//! sync's durability, for those of what is synced how.
+//! A file system that injects faults (RULES.md D30). It is the real file
+//! system, with operations that fail, writes that are torn, or writes that
+//! are slow, when a rule says so. The tests of the storage foundation's
+//! failure paths use it to see what each component does when an open,
+//! read, write, sync or removal fails.
+//!
+//! It notes each file's size at its last sync and what each write since
+//! wrote over. So a test of what a failure of the system loses can cut a
+//! file back to its last sync, whether the writes grew it or wrote over
+//! bytes in it, as a log's records do over the zeros filled ahead of them.
+//! It also notes each sync's durability, for the tests of what is synced
+//! how.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -18,7 +20,8 @@ use std::time::Duration;
 use turborel::disk::io::{DiskFile, Durability, FileSystem, OpenMode, OsFileSystem};
 use turborel::error::{Code, Result, SqlError};
 
-/// Writes since a file's last sync: where each wrote, and what was there.
+/// Writes since a file's last sync, each with where it wrote and what was
+/// there.
 type Overwritten = Vec<(u64, Vec<u8>)>;
 
 /// The operations a rule can match.
@@ -42,12 +45,12 @@ pub enum Effect {
     Fail,
     /// A write writes the first half of its bytes, then fails.
     Tear,
-    /// A write waits this long, then succeeds: to hold a thread inside one
+    /// A write waits this long, then succeeds. It holds a thread inside one
     /// while another runs.
     Delay(Duration),
 }
 
-/// When an operation is made to fail.
+/// Which operations a fault takes, and what it does to them.
 #[derive(Debug, Clone)]
 pub struct Rule {
     op: Op,
@@ -118,10 +121,10 @@ pub struct Faults {
     injected: AtomicUsize,
     /// The size of each file synced, as its last sync left it.
     synced: Mutex<HashMap<PathBuf, u64>>,
-    /// The bytes each write since a file's last sync wrote over, in order:
-    /// where, and what was there.
+    /// The bytes each write since a file's last sync wrote over, in order,
+    /// each with where and what was there.
     unsynced: Mutex<HashMap<PathBuf, Overwritten>>,
-    /// Each sync of a file done, in order: its path and durability.
+    /// Each sync of a file done, in order, with its path and durability.
     syncs: Mutex<Vec<(PathBuf, Durability)>>,
 }
 
@@ -151,9 +154,9 @@ impl Faults {
         std::mem::take(&mut *self.syncs.lock().unwrap())
     }
 
-    /// Cuts the file at `path` to the size its last sync left it, 0 if
-    /// none did, as a failure of the system leaves a file appended to:
-    /// what no sync covered lost.
+    /// Cuts the file at `path` to the size its last sync left it, 0 if none
+    /// did, as a failure of the system leaves a file appended to. What no sync
+    /// covered is lost.
     pub fn cut_to_synced(&self, path: &Path) {
         let size = self.synced.lock().unwrap().get(path).copied().unwrap_or(0);
         let file = OsFileSystem.open(path, OpenMode::ReadWrite).unwrap();
@@ -165,8 +168,8 @@ impl Faults {
         file.set_size(size).unwrap();
     }
 
-    /// Notes what a write of `len` bytes at `offset` to `inner`, at `path`,
-    /// is about to write over: none past the end of the file.
+    /// Notes what a write of `len` bytes at `offset` to `inner`, at `path`, is
+    /// about to write over, none past the end of the file.
     fn note_write(&self, path: &Path, inner: &dyn DiskFile, (offset, len): (u64, usize)) -> Result<()> {
         let end = inner.size()?.min(offset.saturating_add(u64::try_from(len).unwrap()));
         let mut old = vec![0; usize::try_from(end.saturating_sub(offset)).unwrap()];
@@ -177,7 +180,7 @@ impl Faults {
         Ok(())
     }
 
-    /// The effect for `op` on `path` at `offset`, if a rule fires: the rule
+    /// The effect for `op` on `path` at `offset`, if a rule fires. The rule
     /// counts the match, and is used up when its faults are.
     fn fires(&self, op: Op, path: &Path, offset: u64) -> Option<Effect> {
         let mut rules = self.rules.lock().unwrap();

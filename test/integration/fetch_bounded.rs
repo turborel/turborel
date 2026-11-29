@@ -1,10 +1,10 @@
 //! The first rows FETCH FIRST asks for, read alone [ISO/IEC 9075-2:2023
-//! §7.17 GR5, GR7; RULES.md D31, D38]: a sort holding only those gives the
+//! §7.17 GR5, GR7] (RULES.md D31, D38). A sort holding only those gives the
 //! rows a whole sort gives first, of ONLY and WITH TIES, by batches and row
-//! by row, in the work area and past it; a scan of the column store in
+//! by row, in the work area and past it. A scan of the column store in
 //! COLUMNSTORE.ORDER's order gives those a table of the row store gives,
-//! of groups sorted and not and of rows not yet frozen; an input that can
-//! raise an exception is read to its end (SQL-92 §3.3.4.4).
+//! of groups sorted and not and of rows not yet frozen. An input that can
+//! raise an exception is read to its end [ISO/IEC 9075:1992 §3.3.4.4].
 
 use turborel::db::{Database, Session};
 use turborel::params::Params;
@@ -16,8 +16,8 @@ use crate::common::{Counted, exec, rows, staff, state};
 /// Rows of M.
 const ROWS: i64 = 3000;
 
-/// Schema A, table M of `ROWS` rows of no key: V of 50 values, every 13th
-/// null, and padding P.
+/// Schema A, with table M of `ROWS` rows of no key. V holds 50 values,
+/// every 13th null, and P is padding.
 fn made() -> (Database, Session) {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE M (K INTEGER NOT NULL, V INTEGER, P VARCHAR(40))").unwrap();
@@ -103,10 +103,10 @@ fn a_sort_of_the_first_rows_gives_a_whole_sorts_7_17() {
     }
 }
 
-/// Tables R, of the row store, and O, of the column store, alike: K a key,
-/// V of 40 values. O's first rows are frozen into groups sorted otherwise,
-/// then O is sorted by V and K and more rows are frozen, sorted; the last
-/// are left in its tree.
+/// Tables R, of the row store, and O, of the column store, alike. K is a
+/// key and V holds 40 values. O's first rows are frozen into groups sorted
+/// otherwise. Then O is sorted by V and K and more rows are frozen, sorted.
+/// The last are left in its tree.
 fn ordered(db: &Database) -> Session {
     db.set_job_policy(JobPolicy::Manual).unwrap();
     db.schema(
@@ -139,7 +139,7 @@ fn ordered(db: &Database) -> Session {
     a
 }
 
-/// Queries R and O answer alike, `{t}` the table.
+/// Queries that R and O answer alike, `{t}` the table.
 const IN_ORDER: [&str; 7] = [
     "SELECT K, V FROM {t} ORDER BY V, K FETCH FIRST 7 ROWS ONLY",
     "SELECT K, V FROM {t} ORDER BY V, K OFFSET 300 ROWS FETCH FIRST 40 ROWS ONLY",
@@ -151,12 +151,13 @@ const IN_ORDER: [&str; 7] = [
 ];
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.17 GR5, GR6, GR7] RULES.md
-/// D31, D41, COLUMNSTORE.ORDER: a scan of the column store in the order
+/// D31, D41, COLUMNSTORE.ORDER. A scan of the column store in the order
 /// ORDER BY asks, told how many of its first rows are asked for, gives
-/// those a table of the row store gives: of groups sorted by its order, of
-/// groups sorted otherwise and of rows not yet frozen, forward and
-/// backward, filtered, past all its rows, and of WITH TIES, which it is
-/// not told of; by batches and row by row; no sort planned.
+/// those a table of the row store gives. It does so of groups sorted by
+/// its order, of groups sorted otherwise and of rows not yet frozen. It
+/// does so forward and backward, filtered, past all its rows, and of WITH
+/// TIES, which it is not told of. It does so by batches and row by row,
+/// with no sort planned.
 #[test]
 fn an_ordered_scan_of_the_column_store_reads_the_first_rows_7_17() {
     let db = Database::new();
@@ -174,8 +175,8 @@ fn an_ordered_scan_of_the_column_store_reads_the_first_rows_7_17() {
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.17 GR6, GR7; SQL-92
-/// §3.3.4.4] OFFSET and FETCH FIRST over rows whose values or condition can
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.17 GR6, GR7; ISO/IEC
+/// 9075:1992 §3.3.4.4] OFFSET and FETCH FIRST over rows whose values or condition can
 /// raise an exception read them to their end, so a row past those kept
 /// raises it, as reading them all would; of a sort too, and in the order of
 /// a column store's scan.
