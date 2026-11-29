@@ -1,8 +1,8 @@
-//! \[EXTENSION\] One element table of a property graph described (§4.1):
-//! the table or view it is (R4.1, GRF-0002), its key (R4.2, R4.3,
+//! \[EXTENSION\] One element table of a property graph described (§4.1).
+//! That is the table or view it is (R4.1, GRF-0002), its key (R4.2, R4.3,
 //! GRF-0003), an edge's endpoints (GRF-0003, GRF-0004), and its labels
-//! and their properties (R4.4 to R4.6), each property's expression bound
-//! as the graph's owner binds it.
+//! and their properties (R4.4 to R4.6). Each property's expression is
+//! bound as the graph's owner binds it.
 
 use super::graph_rule;
 use crate::ast::{ElementDefinition, EndpointDefinition, LabelDefinition, PropertiesDefinition, TemporaryKind};
@@ -14,9 +14,9 @@ use crate::catalog::{
 use crate::db::State;
 use crate::error::{At, Code, Result, SqlError};
 
-/// What an element table is described with: the graph's owner and the
-/// names it writes, its mode, the kind of element table, and the vertex
-/// tables described before it.
+/// What an element table is described with. That is the graph's owner and
+/// the names it writes, its mode, the kind of element table, and the
+/// vertex tables described before it.
 #[derive(Clone, Copy)]
 pub(super) struct Element<'a> {
     pub(super) binding: PropertyBinding<'a>,
@@ -27,7 +27,7 @@ pub(super) struct Element<'a> {
 
 impl State {
     /// The descriptor of element table `e`, and the tables and views it
-    /// reads: its own, and those its properties' subqueries name.
+    /// reads. Those are its own, and those its properties' subqueries name.
     ///
     /// # Errors
     ///
@@ -65,7 +65,7 @@ impl State {
     }
 
     /// The table or view `table` as an element table of a graph `owner`
-    /// owns: its columns and constraints.
+    /// owns, with its columns and constraints.
     ///
     /// # Errors
     ///
@@ -143,9 +143,10 @@ impl State {
     }
 }
 
-/// The key of an element table of `desc`: `written`, else its PRIMARY KEY,
-/// else its one UNIQUE constraint of NOT NULL columns (R4.2). Of ENFORCED
-/// MODE, a key written is the columns of such a constraint (R4.3).
+/// The key of an element table of `desc`. It is `written`, else its
+/// PRIMARY KEY, else its one UNIQUE constraint of NOT NULL columns (R4.2).
+/// Of ENFORCED MODE, a key written is the columns of such a constraint
+/// (R4.3).
 ///
 /// # Errors
 ///
@@ -224,7 +225,7 @@ impl State {
     ///
     /// # Errors
     ///
-    /// SQLCODE -103: GRF-0004 if it names no vertex table of the graph;
+    /// SQLCODE -103. It is GRF-0004 if it names no vertex table of the graph;
     /// GRF-0003 if its key is not written and no one FOREIGN KEY gives it; if
     /// its columns and the vertex table's are not as many, or of types no
     /// comparison takes, or, ENFORCED, are of no FOREIGN KEY.
@@ -283,7 +284,7 @@ fn inferred(desc: &TableDesc, (vertex, vertex_table): (&ElementTableDesc, &Table
     Ok((names(desc, &fk.columns), names(vertex_table, &fk.referenced)))
 }
 
-/// That each property of element table `alias` has one expression, of
+/// Checks that each property of element table `alias` has one expression, of
 /// whichever of its labels `labels` it is (R4.4).
 ///
 /// # Errors

@@ -1,10 +1,10 @@
-//! \[EXTENSION\] Native node and edge tables (RULES.md D143),
-//! Mode B of the property graph implementation standard (§4.2): a table
-//! created AS NODE or AS EDGE, its hidden pseudo-columns, its indexes,
-//! its CONNECTION constraints' rules, and the implicit graph SYS_GRAPH of
-//! its schema (`native/graph.rs`). The values its rows are given are
-//! `native/rows.rs`'s; the checks of CONNECTION and of a node's incident
-//! edges (R12.1, R12.2) are `integrity/connections.rs`'s.
+//! \[EXTENSION\] Native node and edge tables (RULES.md D143), Mode B of
+//! the property graph implementation standard (§4.2). Such a table is
+//! created AS NODE or AS EDGE. This module holds its hidden pseudo-columns,
+//! its indexes, its CONNECTION constraints' rules, and the implicit graph
+//! SYS_GRAPH of its schema (`native/graph.rs`). The values its rows are
+//! given are in `native/rows.rs`. The checks of CONNECTION and of a node's
+//! incident edges (R12.1, R12.2) are in `integrity/connections.rs`.
 //!
 //! A node table's rows each get a `$NODE_ID`, an edge table's an
 //! `$EDGE_ID`, drawn from a generator of the table's own as an identity
@@ -37,7 +37,7 @@ use crate::error::{At, Result};
 use crate::index::Index;
 use crate::index::adjacency::ADJACENCY_METHOD;
 
-/// What a pseudo-column index's name ends in, after the table's.
+/// What the adjacency index's name ends in, after the table's.
 const ADJACENCY_SUFFIX: &str = "ADJACENCY";
 
 /// The name of the adjacency index of edge table `table`.
@@ -47,8 +47,8 @@ pub(in crate::db) fn adjacency_name(table: &QualifiedName) -> String {
 
 impl State {
     /// [EXTENSION] (§4.2) The pseudo-columns of table `t`, created AS NODE
-    /// or AS EDGE, named `name`, after its columns: each NOT NULL, and of
-    /// an identity its own generator.
+    /// or AS EDGE, named `name`, after its columns. Each is NOT NULL, and an
+    /// identity has its own generator.
     ///
     /// # Errors
     ///
@@ -85,8 +85,8 @@ impl State {
         Ok(columns.into_iter().map(|g| pseudo_element(g, at)).collect())
     }
 
-    /// [EXTENSION] (§4.2) That the CONNECTION constraints of `desc`, among
-    /// the tables `earlier` of the same `<schema definition>`, are of an
+    /// [EXTENSION] (§4.2) Checks that the CONNECTION constraints of `desc`,
+    /// among the tables `earlier` of the same `<schema definition>`, are of an
     /// edge table, and each names node tables of its schema.
     ///
     /// # Errors
@@ -111,8 +111,8 @@ impl State {
         Ok(())
     }
 
-    /// [EXTENSION] (§4.2) That ALTER TABLE `action` of `desc` changes none
-    /// of its pseudo-columns.
+    /// [EXTENSION] (§4.2) Checks that ALTER TABLE `action` of `desc` changes
+    /// none of its pseudo-columns, and does not make it system-versioned.
     ///
     /// # Errors
     ///
@@ -143,8 +143,8 @@ impl State {
         Ok(())
     }
 
-    /// [EXTENSION] (R12.1) That the rows of node table `desc` may go at
-    /// once: its schema has no edge table, whose edges a row may join.
+    /// [EXTENSION] (R12.1) Checks that the rows of node table `desc` may go
+    /// at once. Its schema has no edge table, whose edges a row may join.
     ///
     /// # Errors
     ///
@@ -216,7 +216,7 @@ impl State {
 }
 
 /// The `<column definition>` of pseudo-column `g`, written at `at`, NOT
-/// NULL, and what it keeps: how its values are given.
+/// NULL. It keeps how its values are given.
 fn pseudo_element(g: GraphColumn, at: usize) -> Element<'static> {
     let not_null = ColumnConstraint { name: None, at, kind: ColumnConstraintKind::NotNull, attributes: ConstraintAttributes::default() };
     let def = ColumnDefinition {

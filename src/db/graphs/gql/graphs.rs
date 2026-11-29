@@ -1,16 +1,19 @@
 //! \[EXTENSION\] Mode C of the property graph implementation standard
-//! (§4.3, RULES.md D144): graph types, and GQL graphs typed or open.
+//! (§4.3, RULES.md D144). It holds graph types, and GQL graphs typed or
+//! open.
 //!
-//! CREATE GRAPH TYPE records a type, its definition kept as text and read
-//! again where it is used. CREATE GRAPH makes, each statement logged as
-//! it is made, a sequence of the graph's element numbers, its tables, and
-//! the property graph over them, then records the GQL graph: of a closed
-//! graph a table `G$T` of each node and edge type, "$ID" its key and, of
-//! an edge, "$SRC" and "$DST" referencing its endpoint types' tables; of
-//! an open graph `G$NODES` and `G$EDGES`, each element's labels as text,
-//! `|A|B|`, and its properties a JSON object. DROP GRAPH drops the graph
-//! with them; DROP GRAPH TYPE a type no graph is of, or, with CASCADE,
-//! the graphs of it too.
+//! CREATE GRAPH TYPE records a type. Its definition is kept as text and
+//! read again where it is used. CREATE GRAPH makes a sequence of the
+//! graph's element numbers, its tables, and the property graph over them,
+//! each statement logged as it is made. Then it records the GQL graph.
+//!
+//! A closed graph has a table `G$T` of each node and edge type, keyed by
+//! "$ID". An edge's "$SRC" and "$DST" reference its endpoint types'
+//! tables. An open graph has `G$NODES` and `G$EDGES`. Each element's
+//! labels are text, `|A|B|`, and its properties a JSON object.
+//!
+//! DROP GRAPH drops the graph with them. DROP GRAPH TYPE drops a type no
+//! graph is of, or, with CASCADE, the graphs of it too.
 
 use crate::ast::{GqlGraphDefinition, GraphTypeDefinition, GraphTyping, PropertyTypeDefinition, SchemaStatement, SqlStatement};
 use crate::binder::qualify;
@@ -118,8 +121,8 @@ fn open_statements(g: &QualifiedName) -> Vec<String> {
 
 impl Session {
     /// \[EXTENSION\] CREATE GRAPH `def`, written `text`, whose property
-    /// graph is not yet made: its sequence, tables and property graph
-    /// made, then `text` run again to record it, all or none.
+    /// graph is not yet made. It makes its sequence, tables and property
+    /// graph, then runs `text` again to record it, all or none.
     ///
     /// # Errors
     ///
@@ -147,8 +150,8 @@ impl Session {
         self.all_or_none(statements.iter().map(String::as_str).chain([text]))
     }
 
-    /// Runs each of `statements`, under a savepoint: all, or, if one
-    /// fails, none.
+    /// Runs each of `statements` under a savepoint. All take effect, or,
+    /// if one fails, none.
     pub(super) fn all_or_none<'s>(&self, statements: impl Iterator<Item = &'s str>) -> Result<Completion> {
         self.run(&format!("SAVEPOINT {SAVEPOINT}"))?;
         for sql in statements {
@@ -201,13 +204,13 @@ impl State {
         Ok(Defined { locks: in_schema(&qn, Vec::new()), ..Defined::default() })
     }
 
-    /// \[EXTENSION\] CREATE GRAPH `def` in schema `schema`, its property
-    /// graph and tables made: recorded.
+    /// \[EXTENSION\] Records CREATE GRAPH `def` in schema `schema`, its
+    /// property graph and tables made.
     ///
     /// # Errors
     ///
     /// SQLCODE -103 if its property graph is not over the tables its
-    /// typing makes: one defined otherwise.
+    /// typing makes, so it was defined otherwise.
     pub(in crate::db) fn record_gql_graph(&mut self, schema: &str, def: &GqlGraphDefinition) -> Result<Defined> {
         let qn = qualify(&def.name, schema);
         let graph_type = match &def.typing {
@@ -236,8 +239,9 @@ impl State {
         Ok(Defined { locks: in_schema(&qn, Vec::new()), ..Defined::default() })
     }
 
-    /// \[EXTENSION\] Drops GQL graph `qn`: its property graph, tables and
-    /// sequence, whichever are still there.
+    /// \[EXTENSION\] Drops GQL graph `qn` with its property graph, tables
+    /// and sequence, whichever are still there, each dropped with CASCADE
+    /// if `cascade`.
     ///
     /// # Errors
     ///
@@ -321,8 +325,9 @@ impl State {
     }
 }
 
-/// That graph type `t` is whole: its types' names distinct, each edge
-/// type's endpoints its node types, and each type's properties distinct.
+/// Checks that graph type `t` is whole. Its types' names are distinct,
+/// each edge type's endpoints are its node types, and each type's
+/// properties are distinct.
 ///
 /// # Errors
 ///

@@ -7,15 +7,16 @@
 //! [§20.1 GR2b], across transactions [§17.6 GR10].
 //!
 //! The statements take their values from the procedure's parameters
-//! (`Params`), as any statement `Session::execute` runs does: so in direct
-//! SQL, which has none [§20.1 SR1], only those whose operands may be
-//! `<literal>`s are of use.
+//! (`Params`), as any statement `Session::execute` runs does. Direct SQL
+//! has no parameters [§20.1 SR1], so there only the statements whose
+//! operands may be `<literal>`s are of use.
 //!
-//! Prepared statements are in `dynamic/statements.rs`, positioned
-//! statements prepared in `dynamic/positioned.rs`, dynamic cursors in
-//! `dynamic/cursors.rs`; SQL descriptor areas in `dynamic/descriptor.rs`
-//! and their statements in `dynamic/areas.rs`; `<using clause>`s in
-//! `dynamic/using.rs`.
+//! Prepared statements are in `dynamic/statements.rs`. Positioned
+//! statements prepared are in `dynamic/positioned.rs`, and dynamic cursors
+//! in `dynamic/cursors.rs`. SQL descriptor areas are in
+//! `dynamic/descriptor.rs`, their statements in `dynamic/areas.rs`, and the
+//! descriptors of nested types in `dynamic/nested.rs`. `<using clause>`s
+//! are in `dynamic/using.rs`, and PTF descriptor areas in `dynamic/ptf.rs`.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -46,9 +47,10 @@ pub(crate) use descriptor::Descriptor;
 const MAX_NAME_OCTETS: usize = 128;
 
 /// [ISO/IEC 9075:1992 §5.4] The name of a prepared statement, a cursor or
-/// an SQL descriptor area, in its scope: a `<statement name>` or `<cursor
-/// name>`, of no `<scope option>`; or an extended name, the value of its
-/// `<simple value specification>` without leading or trailing spaces.
+/// an SQL descriptor area, in its scope. It is a `<statement name>` or
+/// `<cursor name>`, of no `<scope option>`. Or it is an extended name, the
+/// value of its `<simple value specification>` without leading or trailing
+/// spaces.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct Name {
     /// Its `<scope option>`, of an extended name.
@@ -81,12 +83,13 @@ pub(super) struct DynamicState {
     /// Its SQL descriptor areas [§17.2 GR2].
     descriptors: HashMap<Name, Descriptor>,
     /// The cursor the prepared statement running changes a row through,
-    /// which its `<cursor name>` names [§17.6 GR2]: an extended cursor's
-    /// too.
+    /// which its `<cursor name>` names [§17.6 GR2]. It may be an extended
+    /// cursor.
     pub(super) positioned: Option<Name>,
 }
 
-/// A dynamic SQL error (SQLCODE -921) of SQLSTATE `state`: `msg`.
+/// A dynamic SQL error (SQLCODE -921) of SQLSTATE `state` and message
+/// `msg`.
 pub(super) fn dynamic_error(state: SqlState, msg: String) -> SqlError {
     SqlError::new(Code::Dynamic, msg).with_state(state)
 }
@@ -144,9 +147,10 @@ impl Session {
         }
     }
 
-    /// [ISO/IEC 9075:1992 §17] Runs `d`, in the transaction `cx` gives: each
-    /// is transaction initiating [§4.22.6], unlike EXECUTE and EXECUTE
-    /// IMMEDIATE, which `execute_dynamic` runs.
+    /// [ISO/IEC 9075:1992 §17] Runs `d` in the transaction `cx` gives. Each
+    /// of these statements is transaction initiating [§4.22.6]. Whether
+    /// EXECUTE and EXECUTE IMMEDIATE are depends on the statement they run,
+    /// and `execute_dynamic` runs them.
     pub(super) fn run_dynamic(&self, cx: StatementContext<'_>, d: &DynamicStatement, params: &mut Params) -> Result<Completion> {
         match d {
             DynamicStatement::AllocateDescriptor { name, max } => self.allocate_descriptor(name, max.as_ref(), params),
@@ -164,8 +168,8 @@ impl Session {
             DynamicStatement::Close(cursor) => self.dynamic_close(cursor, params),
             DynamicStatement::DeletePositioned { table, cursor, .. } => self.dynamic_delete(cx, table, cursor, params),
             DynamicStatement::UpdatePositioned { table, set, cursor, .. } => self.dynamic_update(cx, (table, set), cursor, params),
-            // [ISO/IEC 9075-2:2023 §20.6 GR1] run directly, no PTF data area
-            // is: its target identifies none.
+            // [ISO/IEC 9075-2:2023 §20.6 GR1] Run directly, there is no PTF
+            // data area, so its target identifies none.
             DynamicStatement::CopyDescriptor { target, .. } => Err(no_ptf_area(target)),
             DynamicStatement::PipeRow(_) => {
                 let msg =
@@ -214,8 +218,8 @@ pub(super) fn command(d: &DynamicStatement) -> Command {
 }
 
 /// The table `d` changes a row of, and the rule that refuses it in a READ
-/// ONLY transaction [§13.6 GR1, §13.9 GR1, §17.17 GR1, §17.18 GR1]: of a
-/// positioned DELETE or UPDATE through an extended cursor alone.
+/// ONLY transaction [§13.6 GR1, §13.9 GR1, §17.17 GR1, §17.18 GR1]. Only a
+/// positioned DELETE or UPDATE through an extended cursor has one.
 pub(super) fn changed_table(d: &DynamicStatement) -> Option<(&TableName, &'static str)> {
     match d {
         DynamicStatement::DeletePositioned { table, .. } => Some((table, "§13.6 GR1")),

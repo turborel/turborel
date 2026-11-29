@@ -1,14 +1,15 @@
 //! \[EXTENSION\] An extension's objects registered in a state (RULES.md
-//! D169): its functions, aggregates, table functions and procedures in
-//! the state's registry of functions, which each state copies; its
-//! metrics and models in the shared registries, held weakly, so they are
-//! found while a state holds the extension; its authenticators, targets
-//! and strategies found through the state's extensions. A name taken by
-//! a built-in, registered or other extension's object is refused.
+//! D169). Its functions, aggregates, table functions and procedures go in
+//! the state's registry of functions, which each state copies. Its
+//! metrics and models go in the shared registries, held weakly, so they
+//! are found while a state holds the extension. Its authenticators,
+//! targets and strategies are found through the state's extensions. A
+//! name taken by a built-in, registered or other extension's object is
+//! refused.
 //!
-//! Of the kinds of RULES.md D220: rankings and quantizers are in the
-//! shared registries, held weakly; collations, system tables and XQuery
-//! functions in the state's own, which each state copies; credentials
+//! Of the kinds of RULES.md D220, rankings and quantizers are in the
+//! shared registries, held weakly. Collations, system tables and XQuery
+//! functions are in the state's own, which each state copies. Credentials
 //! and sinks of events are found through the state's extensions, and at
 //! most one extension brings credentials (D222). A language is named in
 //! the whole process (D328), held weakly, so it goes as its extension.
@@ -134,7 +135,7 @@ impl State {
         crate::fulltext::text::served::register(&d.name, &installed.manifest.name, &l).map(drop)
     }
 
-    /// That no other extension brings the database's credentials.
+    /// Checks that no other extension brings the database's credentials.
     fn only_credentials(&self, installed: &Installed) -> Result<()> {
         let others = self.extensions.values().filter(|e| e.manifest.name != installed.manifest.name);
         if let Some(other) = others.into_iter().find(|e| e.objects.iter().any(|(o, _)| o.kind == ObjectKind::Credentials)) {
@@ -144,7 +145,7 @@ impl State {
     }
 
     /// Registers `b`, a storage engine or an index method, which `d`
-    /// declares: its own registration again no clash.
+    /// declares. Its own registration made again is no clash.
     fn register_storage(&mut self, installed: &Installed, d: &Declared, b: &Bridged) -> Result<()> {
         if let Bridged::Engine(e) = b {
             let ours = self.engines.get(&d.name).is_some_and(|held| std::ptr::addr_eq(Arc::as_ptr(held), Arc::as_ptr(e)));
@@ -162,8 +163,8 @@ impl State {
         Ok(())
     }
 
-    /// That no other extension has an object of `kind` and `name`, nor is
-    /// one `registered`.
+    /// Checks that no other extension has an object of `kind` and `name`,
+    /// and that none is `registered`.
     fn unshared(&self, installed: &Installed, kind: ObjectKind, name: &str, registered: bool) -> Result<()> {
         let others = self.extensions.values().filter(|e| e.manifest.name != installed.manifest.name);
         let mut theirs = others.flat_map(|e| e.objects.iter().map(move |(d, _)| (e, d)));

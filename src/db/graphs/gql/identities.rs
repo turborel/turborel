@@ -1,11 +1,10 @@
-//! \[EXTENSION\] Elements' identities as GQL's data-modifying statements
-//! read and write them (graph standard §5 R5.1, RULES.md D144): the text
-//! ELEMENT_ID gives, `{"table":"ACCOUNT","key":[6]}`, its element table's
-//! alias and its key's values, so a binding table's identities are
-//! GRAPH_TABLE's. A node or edge table's element is its pseudo-column's
-//! text alone. A row is found by its key, each value read from the
-//! identity in SQL as its column's type, so no value is spliced into the
-//! text.
+//! \[EXTENSION\] Elements' identities as GQL's data-modifying statements read
+//! and write them (graph standard §5 R5.1, RULES.md D144). An identity is the
+//! text ELEMENT_ID gives, `{"table":"ACCOUNT","key":[6]}`, of its element
+//! table's alias and its key's values. So a binding table's identities are
+//! GRAPH_TABLE's. A node or edge table's element is its pseudo-column's text
+//! alone. A row is found by its key, each value read from the identity in SQL
+//! as its column's type, so no value is spliced into the text.
 
 use crate::binder::gql::Graph;
 use crate::catalog::{EDGE_ID, ElementKind, ElementTableDesc, EndpointDesc, NODE_ID, identifier, qualified_identifier};
@@ -76,8 +75,8 @@ pub(super) fn key_value(param: &str, i: usize, t: &str) -> String {
 
 impl Session {
     /// The condition that the row of `e`, its table written `q`, is the
-    /// element of identity parameter `param`: each key column equal to its
-    /// value.
+    /// element of identity parameter `param`. Each key column is equal to
+    /// its value.
     ///
     /// # Errors
     ///

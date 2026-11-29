@@ -1,19 +1,20 @@
 //! \[EXTENSION\] INTO PROPERTY of a property graph named in place of the
-//! edges (RULES.md D145), the standard's "written as a new
-//! property" [GS §18]: the result's value written to a column of each of
-//! the graph's vertex tables, or of the one OF names, each row's of the
+//! edges (RULES.md D145), the standard's "written as a new property" [GS
+//! §18]. The result's value is written to a column of each of the graph's
+//! vertex tables, or of the one OF names. Each row takes the value of the
 //! vertex the result names.
 //!
 //! A result names a vertex by its identity, ELEMENT_ID's text of its
 //! element table and key (`db/ptf/graph/shape.rs`). Each vertex table's
-//! MERGE reads its own rows of the result, those of its alias, and their
-//! key's values from the identity in order, by JSON_VALUE as of the key
-//! columns' types, and sets the column of the row of that key. Of a
+//! MERGE reads its own rows of the result, those of its alias. It reads
+//! their key's values from the identity in order, by JSON_VALUE as of the
+//! key columns' types, and sets the column of the row of that key. Of a
 //! SYS_GRAPH a vertex is its `$NODE_ID`, which the MERGE matches as it is.
 //! The column is added first if the table has none of its name, of the
 //! result's value's type. The statement holds its runs' results
-//! (`GraphRuns::hold`), so the algorithm runs once for every table. Each MERGE checks SELECT and UPDATE as any
-//! does, and all are of the statement's transaction.
+//! (`GraphRuns::hold`), so the algorithm runs once for every table. Each
+//! MERGE checks SELECT and UPDATE as any does, and all are of the
+//! statement's transaction.
 
 use crate::ast::{IntoProperty, SqlStatement};
 use crate::catalog::{ElementKind, ElementTableDesc, GraphDesc, NODE_ID, QualifiedName, SYS_GRAPH, identifier};
@@ -98,9 +99,9 @@ fn key_columns(desc: &crate::catalog::TableDesc, v: &ElementTableDesc) -> Result
         .collect()
 }
 
-/// The MERGE writing `p` to vertex table `v` of key columns `keys`: each
-/// row of the result of `v`'s alias, its key read from its identity, or of
-/// a SYS_GRAPH its `$NODE_ID` as it is.
+/// The MERGE writing `p` to vertex table `v` of key columns `keys`. It
+/// reads each row of the result of `v`'s alias, its key read from its
+/// identity, or of a SYS_GRAPH its `$NODE_ID` as it is.
 fn vertex_merge(p: &IntoProperty, v: &ElementTableDesc, keys: &[(String, String)], native: bool) -> String {
     let picked: Vec<String> = keys
         .iter()

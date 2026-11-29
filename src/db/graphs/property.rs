@@ -1,11 +1,10 @@
-//! \[EXTENSION\] INTO PROPERTY (RULES.md D145): a graph
-//! algorithm's result written as a property of the vertices of a table
-//! [GS §18], in the statement's transaction. The column is added first,
-//! by ALTER TABLE ADD COLUMN, if the table has none of its name, of DOUBLE
-//! PRECISION, BIGINT or the type of the table's key; then the MERGE the
-//! statement is read as sets it of each row whose key is a result row's
-//! vertex. A row of no result row keeps its value: of a column just
-//! added, null. Of a property graph named in place of the edges, the
+//! \[EXTENSION\] INTO PROPERTY (RULES.md D145) writes a graph algorithm's
+//! result as a property of the vertices of a table [GS §18], in the statement's
+//! transaction. If the table has no column of its name, ALTER TABLE ADD COLUMN
+//! adds one first, of DOUBLE PRECISION, BIGINT or the type of the table's key.
+//! Then the MERGE the statement is read as sets it of each row whose key is a
+//! result row's vertex. A row of no result row keeps its value, which is null
+//! in a column just added. Of a property graph named in place of the edges, the
 //! property is written to its vertex tables (`property/vertices.rs`).
 
 mod vertices;
@@ -65,8 +64,8 @@ impl Session {
     }
 
     /// The state of `cx` with table `desc`, written `name`, of a column
-    /// `column`: as it is if it has one, else after ALTER TABLE adds it,
-    /// of type `typed`.
+    /// `column`. It is as it is if the table has one, and else after ALTER
+    /// TABLE adds it, of type `typed`.
     ///
     /// # Errors
     ///

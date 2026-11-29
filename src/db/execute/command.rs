@@ -1,6 +1,6 @@
 //! How the diagnostics area names a statement [ISO/IEC 9075:1992 §18.1
-//! GR1d, Table 22]: COMMAND_FUNCTION of each statement, and
-//! DYNAMIC_FUNCTION of one prepared.
+//! GR1d, Table 22]. Each statement has a COMMAND_FUNCTION, and one
+//! prepared a DYNAMIC_FUNCTION.
 
 use super::super::area::commands::{self, Command};
 use super::super::dynamic;
@@ -11,10 +11,10 @@ use crate::ast::{
 use crate::lexer::{Tok, Token, kw, lex};
 
 /// [ISO/IEC 9075:1992 §18.1 GR1d, Table 22] How DYNAMIC_FUNCTION names
-/// `stmt`, prepared: a positioned DELETE or UPDATE prepared is a
+/// `stmt`, prepared. A positioned DELETE or UPDATE prepared is a
 /// `<preparable dynamic delete statement: positioned>` or `<preparable
-/// dynamic update statement: positioned>` [§17.6, §17.19, §17.20]; any
-/// other as COMMAND_FUNCTION names it.
+/// dynamic update statement: positioned>` [§17.6, §17.19, §17.20]. Any
+/// other is named as COMMAND_FUNCTION names it.
 pub(super) fn prepared_command(stmt: &SqlStatement) -> Command {
     if let SqlStatement::DeletePositioned { .. } = stmt {
         return commands::PREPARABLE_DELETE_CURSOR;

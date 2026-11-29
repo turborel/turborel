@@ -1,15 +1,18 @@
-//! \[DESIGN\] An image of a database as of a checkpoint (RULES.md D25):
-//! what its catalog store records (`db/stores.rs`). Its definitions
-//! as they are, not every one made (`db/snapshot.rs`), so it is as large as
-//! they are, whatever made them; each table's and index's locator; the log
-//! position the checkpoint holds every change before (`through`); the
+//! \[DESIGN\] An image of a database as of a checkpoint (RULES.md D25),
+//! which its catalog store records (`db/stores.rs`).
+//!
+//! It holds its definitions as they are, not every one made
+//! (`db/snapshot.rs`), so it is as large as they are, whatever made them.
+//! It holds each table's and index's locator, and the log position the
+//! checkpoint holds every change before (`through`). It holds the
 //! position of the first record of the oldest transaction open then
-//! (`start`), from which recovery reads the log; and the highest
-//! transaction id or timestamp given. `clean` says the database was closed
-//! there: nothing has changed since, so, the log ending there, it is
-//! reopened with nothing replayed (`db/files.rs`). A
-//! database opened records its image again, not clean, before anything
-//! else runs.
+//! (`start`), from which recovery reads the log. And it holds the highest
+//! transaction id or timestamp given.
+//!
+//! `clean` says the database was closed there, so nothing has changed
+//! since. If the log ends there, it is reopened with nothing replayed
+//! (`db/files.rs`). A database opened records its image again, not clean,
+//! before anything else runs.
 //!
 //! ```text
 //! image:  format u8 (IMAGE_FORMAT), clean u8 (0 or 1), through u64,
@@ -45,8 +48,8 @@ pub(super) struct Image {
     pub(super) clean: bool,
     /// The log position the checkpoint holds every change before.
     pub(super) through: Lsn,
-    /// Where recovery reads the log from: the first record of the oldest
-    /// transaction open at the checkpoint, or `through`.
+    /// Where recovery reads the log from. It is the first record of the
+    /// oldest transaction open at the checkpoint, or `through`.
     pub(super) start: Lsn,
     /// The highest transaction id or timestamp it had given.
     pub(super) highest: u64,
@@ -59,8 +62,8 @@ pub(super) struct Image {
 }
 
 impl Image {
-    /// It in bytes: its tables and indexes by name, so an image of the
-    /// same database is the same bytes (RULES.md D1164).
+    /// It in bytes, its tables and indexes in order of name, so an image of
+    /// the same database is the same bytes (RULES.md D1164).
     pub(super) fn encode(&self) -> Vec<u8> {
         let mut out = vec![IMAGE_FORMAT];
         out.put_u8(u8::from(self.clean));
@@ -90,8 +93,8 @@ impl Image {
     }
 
     /// Whether `last`, the image recorded last, is this one but for the
-    /// highest id given, no higher than its own (RULES.md D1164): recording
-    /// it again would change nothing, as an image of the same log position
+    /// highest id given, no higher than its own (RULES.md D1164). Recording
+    /// it again would change nothing. An image of the same log position
     /// follows no record logged, so nothing kept holds an id given since.
     pub(super) fn recorded_in(&self, last: &[u8]) -> bool {
         let Some(highest) = last.get(HIGHEST).and_then(|b| <[u8; 8]>::try_from(b).ok()).map(u64::from_le_bytes) else { return false };
@@ -134,7 +137,7 @@ impl Image {
     }
 }
 
-// Unit tests: an image reads back as written, and malformed ones are
+// Unit tests. An image reads back as written, and malformed ones are
 // refused (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests {
@@ -153,7 +156,7 @@ mod tests {
         }
     }
 
-    /// Verifies: [DESIGN] RULES.md D25, an image: its flag, positions,
+    /// Verifies: [DESIGN] RULES.md D25, an image. Its flag, positions,
     /// highest id, definitions and locators read back as written.
     #[test]
     fn an_image_reads_back_as_written() {
@@ -163,7 +166,7 @@ mod tests {
         assert_eq!((read.tables, read.indexes), (image(true).tables, image(true).indexes));
     }
 
-    /// Verifies: [DESIGN] RULES.md D25: an image of an unknown format, a
+    /// Verifies: [DESIGN] RULES.md D25. An image of an unknown format, a
     /// clean flag neither 0 nor 1, bytes past its end, or cut short, is
     /// refused with SQLCODE -916.
     #[test]

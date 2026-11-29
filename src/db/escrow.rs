@@ -1,8 +1,8 @@
-//! \[DESIGN\] Escrow of increments, the statement's side (RULES.md D452):
-//! which searched UPDATE may reserve its increments instead of writing its
-//! rows (`escrow_of`), the reservation of a row's (`State::reserve_row`),
-//! and their application as the transaction commits (`State::fold`). The
-//! reservations themselves are kept by each table (`txn/escrow.rs`).
+//! \[DESIGN\] Escrow of increments, the statement's side (RULES.md D452).
+//! `escrow_of` decides which searched UPDATE may reserve its increments
+//! instead of writing its rows. `State::reserve_row` reserves a row's, and
+//! `State::fold` applies them as the transaction commits. Each table keeps
+//! the reservations themselves (`txn/escrow.rs`).
 
 use std::sync::Arc;
 
@@ -22,24 +22,24 @@ use crate::txn::writing::Writing;
 use crate::txn::{Again, Concurrency, LockWait, Timestamp, Txn, UndoEntry};
 use crate::value::{ArithOp, DataType, Decimal, Value, arith, assign};
 
-/// The rule a reservation's bound is told by when a sum leaves its
-/// column's type: never told, a reservation that would not fit is not
-/// taken, and its row is written as any other.
+/// The rule cited when a sum leaves its column's type. It is never told,
+/// because a reservation that would not fit is not taken, and its row is
+/// written as any other.
 const BOUND: &str = "RULES.md D452";
 /// The times a reservation is tried as its row changes under it, before
 /// the row is written as any other.
 const TRIES: usize = 8;
-/// The last column a mask tells apart: it stands for every later one too.
+/// The last column a mask tells apart. It stands for every later one too.
 const LAST: usize = 63;
 
 /// A row as a reservation finds it.
 enum Settled {
-    /// No change of the guarded columns pending: the row, and the commit
-    /// timestamp of its version.
+    /// No change of the guarded columns is pending. It holds the row and
+    /// the commit timestamp of its version.
     Row(Row, Timestamp),
     /// Absent or deleted.
     Gone,
-    /// A change pending, or waited for: to be read again.
+    /// A change is pending, or was waited for, so the row is read again.
     Again,
 }
 
@@ -62,8 +62,8 @@ impl State {
     }
 
     /// Whether column `c` of `table`, described by `desc`, is exact numeric
-    /// and nothing but its values depends on it: no key, index, CHECK,
-    /// domain or assertion; NOT NULL alone may constrain it.
+    /// and nothing but its values depends on it. No key, index, CHECK,
+    /// domain or assertion may name it. NOT NULL alone may constrain it.
     fn free(&self, table: &QualifiedName, desc: &TableDesc, c: usize) -> bool {
         let Some(column) = desc.columns.get(c) else { return false };
         let exact = matches!(column.data_type, DataType::Exact { .. }) && column.domain.is_none();
@@ -74,12 +74,13 @@ impl State {
 
     /// \[DESIGN\] Reserves, for `tx`, the increments `deltas` to row `id` of
     /// `table`, which its statement read as `seen`, each guarding the
-    /// columns of `guarded`: whether all were (RULES.md D452). Not when the
-    /// row is gone, when a guarded column but those added to changed since
-    /// it was read, or when the row's value plus every increment held, the
-    /// positive ones and the negative ones apart, would leave the column's
-    /// type: its row is then written as any other. Another transaction's
-    /// change of a guarded column pending, it waits for that one to end.
+    /// columns of `guarded` (RULES.md D452). It gives whether all were
+    /// reserved. None are when the row is gone, or a guarded column not
+    /// added to changed since it was read. None are when the row's value
+    /// plus every increment held, positive and negative apart, would leave
+    /// the column's type. The row is then written as any other. While
+    /// another transaction's change of a guarded column is pending, it
+    /// waits for that one to end.
     ///
     /// # Errors
     ///
@@ -101,8 +102,9 @@ impl State {
             if changed(seen, &now) & read != 0 {
                 return Ok(false);
             }
-            // Taken, and the row looked at again, while no write of it is
-            // between its look and its change; taken back at once if short.
+            // Reserve and look at the row again with no write of it between
+            // its look and its change. A short reservation is taken back at
+            // once.
             let escrow = Arc::clone(&self.lock_of(table)?.escrow);
             let (whole, still) = escrow.exclusive(id, || -> Result<(bool, bool)> {
                 let taken = self.take(tx, (table, id), &now, (deltas, guarded))?;
@@ -119,7 +121,7 @@ impl State {
                 for (column, _) in deltas {
                     tx.log(UndoEntry::Escrowed { table: table.clone(), escrow: Arc::clone(&escrow), id, column: *column })?;
                 }
-                // [DESIGN] RULES.md D441: a sum bounded by a commit past its
+                // [DESIGN] RULES.md D441. A sum bounded by a commit past its
                 // snapshot is told once that commit is durable.
                 if stamp > tx.snapshot() {
                     tx.depend(stamp);
@@ -151,7 +153,7 @@ impl State {
     }
 
     /// Reserves `deltas` on row `id`, now `now`, in order, as long as each
-    /// fits: how many were.
+    /// fits. It gives how many were reserved.
     fn take(
         &self,
         tx: &Txn,
@@ -184,15 +186,17 @@ impl State {
 
 impl State {
     /// \[DESIGN\] Applies the increments `tx` reserved, as it commits
-    /// (RULES.md D452): in a statement of its own, at a snapshot of its own,
-    /// each row's as one change of the row, written over its newest version
-    /// as a READ COMMITTED statement's write is, table by table, row by row
-    /// in order. Its reservations, held until it ends, keep any other
-    /// transaction from changing what they add to meanwhile.
+    /// (RULES.md D452). This runs as a statement of its own, at a snapshot
+    /// of its own, table by table and row by row in order. Each row's
+    /// increments are one change of the row, written over its newest
+    /// version as a READ COMMITTED statement's write is. Its reservations,
+    /// held until it ends, keep any other transaction from changing what
+    /// they add to meanwhile.
     ///
     /// # Errors
     ///
-    /// A write's, as an UPDATE's: a deadlock, a timeout, a cancel.
+    /// A write's, as an UPDATE's, such as a deadlock, a timeout or a
+    /// cancel.
     pub(crate) fn fold(&self, tx: &Txn) -> Result<()> {
         let tables = tx.reserved();
         if tables.is_empty() {
@@ -205,10 +209,10 @@ impl State {
         Ok(())
     }
 
-    /// \[DESIGN\] Applies now the increments `tx` reserved on `table`, as
-    /// its statement is to read what they add to: so it reads its own sums
-    /// (RULES.md D452). Each is taken back as applied, and put back if the
-    /// statement is undone.
+    /// \[DESIGN\] Applies now the increments `tx` reserved on `table`,
+    /// because its statement is to read what they add to. So it reads its
+    /// own sums (RULES.md D452). Each is taken back as applied, and put back
+    /// if the statement is undone.
     ///
     /// # Errors
     ///
@@ -232,12 +236,12 @@ impl State {
     /// Applies `own`, increments reserved on rows of `table`, in the order
     /// of their rows, each row's as one change of it.
     ///
-    /// \[DESIGN\] RULES.md D923: the table's writing is found once, and
-    /// told the columns the increments add to, so each row's write is a
-    /// point write's (D875): of the row it replaces it reads those columns
-    /// alone, logs them alone and looks at no index, as no key or index
-    /// names a column reserved on (D452). A column past the last a mask
-    /// tells apart leaves the rows written whole.
+    /// \[DESIGN\] RULES.md D923. The table's writing is found once and told
+    /// the columns the increments add to, so each row's write is a point
+    /// write's (D875). It reads only those columns of the row it replaces,
+    /// logs only them, and looks at no index, because no key or index names
+    /// a column reserved on (D452). A column past the last a mask tells
+    /// apart leaves the rows written whole.
     fn fold_rows(&self, tx: &Txn, table: &QualifiedName, own: &[(RowId, Reservation)]) -> Result<()> {
         let Some(desc) = self.catalog.table(table) else { return Ok(()) };
         let set = own.iter().try_fold(0_u64, |set, (_, r)| column_bit(r.column).map(|bit| set | bit));
@@ -286,21 +290,22 @@ fn added(row: &Row, deltas: &[(RowId, Reservation)], desc: &TableDesc) -> Result
     Ok(out)
 }
 
-/// \[DESIGN\] Of the searched UPDATE `w`, whose statement does
-/// `effects`, the columns its reservations guard, a bit a column, if it may reserve its increments rather than write its rows
-/// (RULES.md D452): at READ COMMITTED, waiting for locks, with
-/// TRANSACTION.ESCROW on, of a table whose engine keeps versions; each
-/// SET item `c = c + e` or `c = c - e` of an exact numeric `c` and an
-/// `e` that reads neither the row nor a table; its condition reading no
-/// table and none of those columns; nothing that may see a sum before
-/// it is applied: no trigger, view check, portion, typed table or
-/// partition, generated column, CHECK, assertion or domain, none of the
-/// columns in a key or an index, and no delta table but one of NEW or
+/// \[DESIGN\] The columns the reservations of the searched UPDATE `w`
+/// guard, a bit a column, if it may reserve its increments rather than
+/// write its rows (RULES.md D452). `effects` is what its statement does.
+/// It must run at READ COMMITTED, waiting for locks, with
+/// TRANSACTION.ESCROW on, on a table whose engine keeps versions. Each SET
+/// item is `c = c + e` or `c = c - e` of an exact numeric `c`, and `e`
+/// reads neither the row nor a table. Its condition reads no table and
+/// none of those columns. Nothing may see a sum before it is applied. So
+/// there is no trigger, view check, portion, typed table or partition,
+/// generated column, CHECK, assertion or domain, and none of the columns
+/// is in a key or an index. The only delta table allowed is one of NEW or
 /// FINAL rows whose reader shows none of the columns added to (D849).
 pub(super) fn escrow_of(st: &Arc<State>, tx: &Txn, w: &Written, effects: &Effects<'_>) -> Option<u64> {
     let shown = effects.delta.as_ref().map_or(Some(0), Collector::shown)?;
-    // Of a FINAL delta table, the restriction its own: nothing the
-    // statement writes changes the table once the reservation is taken.
+    // A FINAL delta table's restriction is its own. Nothing the statement
+    // writes changes the table once the reservation is taken.
     let restricted = effects.restricted.is_some() && effects.delta.is_none();
     if effects.triggered.is_some() || restricted {
         return None;
@@ -308,12 +313,12 @@ pub(super) fn escrow_of(st: &Arc<State>, tx: &Txn, w: &Written, effects: &Effect
     reserving(st, tx, w, shown)
 }
 
-/// \[DESIGN\] RULES.md D849: the columns the reservations of `w` guard,
-/// if it may reserve its increments, its delta table's reader, if any,
-/// showing the columns of `shown`. They guard those as well, so what the
-/// reader shows stays as it was read until the transaction ends, as a
-/// row held would; none if it shows a column added to, whose sum is not
-/// applied before the transaction commits.
+/// \[DESIGN\] RULES.md D849. The columns the reservations of `w` guard, if
+/// it may reserve its increments. Its delta table's reader, if any, shows
+/// the columns of `shown`. They guard those as well, so what the reader
+/// shows stays as it was read until the transaction ends, as a row held
+/// would. There are none if it shows a column added to, because that sum
+/// is not applied before the transaction commits.
 pub(super) fn reserving(st: &Arc<State>, tx: &Txn, w: &Written, shown: u64) -> Option<u64> {
     let guarded = escrowed(st, tx, w)?;
     let added = w.bound.set.iter().fold(0, |mask, (c, _)| mask | bit(*c));
@@ -346,9 +351,9 @@ fn escrowed(st: &Arc<State>, tx: &Txn, w: &Written) -> Option<u64> {
 }
 
 /// The increments `w`'s SET items make to row `seen`, which they made
-/// `new`, each of its column; none if one is not an exact number its
-/// column holds as it is, or not what made `new`: its rows are then written
-/// as any other's.
+/// `new`, each with its column. There are none if one is not an exact
+/// number its column holds as it is, or not what made `new`. Its rows are
+/// then written as any other's.
 ///
 /// # Errors
 ///
@@ -398,7 +403,7 @@ fn condition_columns(cond: &Cond) -> Option<Vec<usize>> {
 }
 
 /// Whether a constraint of kind `kind` leaves column `c` alone, but for
-/// NOT NULL: a sum of exact numbers is not null.
+/// NOT NULL. A sum of exact numbers is not null.
 fn unconstrained(kind: &ConstraintKind, c: usize) -> bool {
     match kind {
         ConstraintKind::NotNull(_) => true,
@@ -415,7 +420,8 @@ fn reads(a: &ConstraintDesc, table: &QualifiedName) -> bool {
 
 /// Whether `delta` added to column `column`, of type `ty`, whose value is
 /// `value`, keeps it in its type whichever of the increments `held` apply
-/// first: with every positive one, and with every negative one.
+/// first. It checks the sum with every positive one, and with every
+/// negative one.
 fn fits(value: &Value, delta: &Value, (column, ty): (usize, &DataType), held: &[Reservation]) -> bool {
     let positive = |v: &Value| if let Value::Exact(d) = v { d.units > 0 } else { false };
     let deltas = held.iter().filter(|r| r.column == column).map(|r| &r.delta).chain([delta]);

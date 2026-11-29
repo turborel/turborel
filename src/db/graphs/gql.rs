@@ -1,12 +1,12 @@
 //! \[EXTENSION\] GQL requests run by a session (graph standard §9,
-//! RULES.md D144): EXECUTE GQL, and each direct statement of a session
-//! whose SESSION.LANGUAGE is GQL.
+//! RULES.md D144). These are EXECUTE GQL, and each direct statement of a
+//! session whose SESSION.LANGUAGE is GQL.
 //!
 //! A query is lowered to SQL (`binder/gql.rs`) and its rows read as a
 //! direct query's are. A procedure that modifies data runs its clauses in
-//! order (`gql/modify.rs`): the binding table read so far is read whole,
-//! each row's writes made by SQL statements of the element tables, and
-//! the table then goes on from its rows. Session and transaction
+//! order (`gql/modify.rs`). The binding table read so far is read whole.
+//! Each row's writes are made by SQL statements of the element tables,
+//! and the table then goes on from its rows. Session and transaction
 //! statements are SQL's (`gql/session.rs`). Graph types and the graphs of
 //! Mode C are in `gql/graphs.rs`.
 
@@ -32,8 +32,8 @@ pub(in crate::db) const LANGUAGE: &str = "SESSION.LANGUAGE";
 pub(in crate::db) const GRAPH: &str = "GQL.GRAPH";
 
 impl Session {
-    /// \[EXTENSION\] EXECUTE GQL, run as `run` runs a statement: a query's
-    /// rows read and dropped.
+    /// \[EXTENSION\] EXECUTE GQL, run as `run` runs a statement. A query's
+    /// rows are read and dropped.
     ///
     /// # Errors
     ///

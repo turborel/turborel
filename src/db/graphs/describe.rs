@@ -1,8 +1,8 @@
 //! \[EXTENSION\] A property graph's descriptor from its definition
-//! (RULES.md D140), each rule of §4.1 checked: its element
-//! tables usable and their aliases unique, each key and endpoint found or
-//! written (R4.2) and held as its mode says (R4.3), and its labels and
-//! properties (R4.4 to R4.6). A graph altered or compiled is described
+//! (RULES.md D140), each rule of §4.1 checked. Its element tables are
+//! usable and their aliases unique. Each key and endpoint is found or
+//! written (R4.2) and held as its mode says (R4.3). Its labels and
+//! properties keep R4.4 to R4.6. A graph altered or compiled is described
 //! again from its definition text (`GraphDesc::definition`), so one set of
 //! rules holds of every graph however it came to be.
 
@@ -15,9 +15,9 @@ use crate::db::State;
 use crate::error::{At, Result};
 use crate::parser::Parser;
 
-/// How a graph's definition is described: the schema of the names it
-/// writes without one, and, of a graph described again to see that it
-/// still holds, what its expressions saw as it was defined.
+/// How a graph's definition is described. It gives the schema of the
+/// names it writes without one. Of a graph described again to see that it
+/// still holds, it gives what its expressions saw as it was defined.
 #[derive(Clone, Copy)]
 pub(in crate::db) struct Describing<'a> {
     /// The schema of names written without one.
@@ -28,8 +28,8 @@ pub(in crate::db) struct Describing<'a> {
 }
 
 impl State {
-    /// The descriptor of the graph `def` defines, as `how` says: valid,
-    /// with no privilege granted on it.
+    /// The descriptor of the graph `def` defines, as `how` says. It is
+    /// valid, with no privilege granted on it.
     ///
     /// # Errors
     ///
@@ -70,8 +70,8 @@ impl State {
     }
 
     /// The graph `desc` described again from its definition text, as it
-    /// was defined if `fixed`, else with the routines there are now: its
-    /// grants kept, valid as it was.
+    /// was defined if `fixed`, else with the routines there are now. Its
+    /// grants are kept, and it is valid as it was.
     ///
     /// # Errors
     ///
@@ -85,9 +85,9 @@ impl State {
     }
 }
 
-/// The mode of the graph `def` defines: ENFORCED unless written; TRUSTED
-/// of one with an element table of a query's rows, whose rows declare no
-/// constraint [GS §11.3].
+/// The mode of the graph `def` defines. It is ENFORCED unless written,
+/// and TRUSTED of one with an element table of a query's rows, whose rows
+/// declare no constraint [GS §11.3].
 ///
 /// # Errors
 ///
@@ -117,7 +117,7 @@ pub(in crate::db) fn graph_definition(sql: &str) -> Result<GraphDefinition> {
     Parser::for_stored(sql)?.graph_definition()
 }
 
-/// That no element table before has the alias of `e`.
+/// Checks that no element table before has the alias of `e`.
 ///
 /// # Errors
 ///
@@ -131,9 +131,9 @@ fn unique_alias(before: &[ElementTableDesc], e: &ElementDefinition) -> Result<()
     Ok(())
 }
 
-/// [ISO/IEC 9075:1992 §9.3] That each label on more than one element table
-/// has the same property names on each, of union-compatible types
-/// (R4.4, R5.6).
+/// [ISO/IEC 9075:1992 §9.3] Checks that each label on more than one element
+/// table has the same property names on each, of union-compatible types (R4.4,
+/// R5.6).
 ///
 /// # Errors
 ///

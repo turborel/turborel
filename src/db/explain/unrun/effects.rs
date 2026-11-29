@@ -1,9 +1,9 @@
 //! \[EXTENSION\] What a data change EXPLAIN shows would do beside its rows
-//! (RULES.md D983), read from the definitions alone: the indexes whose
-//! entries it would write, the referential actions that would cascade
-//! from it [ISO/IEC 9075-2:2023 §15.18], through the tables they write in
-//! turn, and the triggers each change of a table would activate
-//! [§4.46.2].
+//! (RULES.md D983), read from the definitions alone. That is the indexes
+//! whose entries it would write, and the referential actions that would
+//! cascade from it [ISO/IEC 9075-2:2023 §15.18], through the tables they
+//! write in turn. It is also the triggers each change of a table would
+//! activate [§4.46.2].
 
 use std::fmt::Write;
 
@@ -24,9 +24,10 @@ pub(super) struct Changes {
 /// A change of one table, of one trigger event, and the columns it sets.
 type Change = (QualifiedName, Event, Vec<usize>);
 
-/// Writes to `text` the lines of what `changes` would do beside its rows:
-/// the indexes it maintains, the actions that cascade from it, and the
-/// triggers that would fire, of its table and of those the actions write.
+/// Writes to `text` the lines of what `changes` would do beside its rows.
+/// These are the indexes it maintains, the actions that cascade from it,
+/// and the triggers that would fire, of its table and of those the actions
+/// write.
 pub(super) fn shown(st: &State, changes: &Changes, text: &mut String) {
     let maintained = maintained(st, changes);
     let list = if maintained.is_empty() { "none".to_owned() } else { maintained.join(", ") };
@@ -55,9 +56,10 @@ pub(super) fn shown(st: &State, changes: &Changes, text: &mut String) {
 }
 
 /// The indexes of the table of `changes` whose entries it would write,
-/// each as `NAME [method]`: every one of an INSERT or a DELETE; of an
-/// UPDATE, each whose key reads a column it sets, every global one, and
-/// every one if a BEFORE row trigger may set any column (RULES.md D875).
+/// each as `NAME [method]`. Of an INSERT or a DELETE, that is every one.
+/// Of an UPDATE, it is each whose key reads a column it sets, every global
+/// one, and every one if a BEFORE row trigger may set any column (RULES.md
+/// D875).
 fn maintained(st: &State, changes: &Changes) -> Vec<String> {
     let table = &changes.table;
     let before = changes.events.iter().any(|(e, c)| {
@@ -76,9 +78,9 @@ fn maintained(st: &State, changes: &Changes) -> Vec<String> {
 
 /// The referential actions a change `change` makes of the tables whose
 /// foreign keys reference its table, each its line and the change it
-/// makes in turn [ISO/IEC 9075-2:2023 §15.18 GR9, GR10]: of a DELETE,
-/// CASCADE deletes, SET NULL and SET DEFAULT update the referencing
-/// columns; of an UPDATE of a referenced column, each updates them.
+/// makes in turn [ISO/IEC 9075-2:2023 §15.18 GR9, GR10]. Of a DELETE,
+/// CASCADE deletes, and SET NULL and SET DEFAULT update the referencing
+/// columns. Of an UPDATE of a referenced column, each updates them.
 fn cascaded(st: &State, (table, event, columns): &Change) -> Vec<(String, Change)> {
     let mut found = Vec::new();
     for child in st.catalog.tables() {
@@ -98,9 +100,9 @@ fn cascaded(st: &State, (table, event, columns): &Change) -> Vec<(String, Change
 }
 
 /// The rule `fk` follows of a change of `event` of the columns `columns`
-/// of the table it references, and its event's word: its delete rule of
-/// a DELETE, its update rule of an UPDATE of a referenced column, none
-/// else.
+/// of the table it references, and its event's word. It is its delete
+/// rule of a DELETE, its update rule of an UPDATE of a referenced column,
+/// and none else.
 fn acted(fk: &ForeignKey, event: Event, columns: &[usize]) -> Option<(&'static str, ReferentialAction)> {
     match event {
         Event::Delete => Some(("DELETE", fk.on_delete)),
@@ -130,8 +132,8 @@ fn activated<'s>(st: &'s State, (table, event, columns): (&QualifiedName, Event,
     st.catalog.triggers_on(table).into_iter().filter(|t| !t.instead() && activates(t, (table, event, &names))).collect()
 }
 
-/// The line EXPLAIN shows of trigger `t`: its name, action time, event,
-/// level and subject table.
+/// The line EXPLAIN shows of trigger `t`. It gives its name, action time,
+/// event, level and subject table.
 pub(super) fn trigger_line(t: &TriggerDesc) -> String {
     let time = match t.time {
         ActionTime::Before => "BEFORE",

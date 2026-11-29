@@ -1,9 +1,9 @@
-//! [ISO/IEC 9075:1992 §17.9 GR5-GR7] `<using clause>`s: the values a
-//! prepared statement's `<dynamic parameter specification>`s take, of
-//! arguments or of an SQL descriptor area; and where the values of a row
-//! go, to targets or to an SQL descriptor area's items: [ISO/IEC
-//! 9075-2:2023 §20.11, §20.12] each value of an item of LEVEL 0 and those
-//! subordinate to it (`nested.rs`).
+//! [ISO/IEC 9075:1992 §17.9 GR5-GR7] `<using clause>`s. One gives the
+//! values a prepared statement's `<dynamic parameter specification>`s
+//! take, from arguments or from an SQL descriptor area. Another says where
+//! the values of a row go, to targets or to an SQL descriptor area's
+//! items. [ISO/IEC 9075-2:2023 §20.11, §20.12] Each value is of an item of
+//! LEVEL 0 and those subordinate to it (`nested.rs`).
 
 use super::descriptor::{Descriptor, Item, exact, number};
 use super::{Name, dynamic_error};
@@ -17,8 +17,8 @@ use crate::value::{DataType, Value, cast};
 
 /// Where the values of a row go [§17.9 GR6, GR7].
 pub(super) enum Targets<'a> {
-    /// To these targets, by retrieval assignment, as `rules` cite: the null
-    /// value's and the assignment's.
+    /// To these targets, by retrieval assignment. The two rules are those
+    /// cited for the null value and for the assignment.
     Arguments(&'a [ParameterSpecification], (&'static str, &'static str)),
     /// To the SQL descriptor area of this name, as it is, each value cast
     /// to the type of its item of LEVEL 0 [GR7b], of these numbers, in
@@ -33,10 +33,11 @@ fn restricted(rule: &str, from: &DataType, to: &DataType) -> SqlError {
 }
 
 /// [ISO/IEC 9075:1992 §17.9 GR5e, GR7c] Whether a value of `from` goes
-/// to `to`, as CAST takes it; [ISO/IEC 9075-2:2023 §20.11 GR6c iii, §20.12
-/// GR5d iii] to a distinct type by its to-sql function, FNUDT, from one by
-/// its from-sql function, FNSDT (ID048), whose source type is then
-/// compatible with the other, each assignable to the other.
+/// to `to`, as CAST takes it. [ISO/IEC 9075-2:2023 §20.11 GR6c iii, §20.12
+/// GR5d iii] A value goes to a distinct type by its to-sql function,
+/// FNUDT, and from one by its from-sql function, FNSDT (ID048). Then the
+/// source type must be compatible with the other, each assignable to the
+/// other.
 fn transformed(from: &DataType, to: &DataType) -> bool {
     let compatible = |a: &DataType, b: &DataType| assignable(a, b) && assignable(b, a);
     if let DataType::Distinct(d) = to {
@@ -49,13 +50,13 @@ fn transformed(from: &DataType, to: &DataType) -> bool {
 }
 
 /// [ISO/IEC 9075:1992 §17.9 GR5a, GR5b ii-iv] The `<using clause>` does
-/// not match the dynamic parameters (SQLSTATE 07001): `msg`.
+/// not match the dynamic parameters (SQLSTATE 07001), as `msg` says.
 fn parameters_mismatch(rule: &str, msg: &str) -> SqlError {
     dynamic_error(SqlState::USING_CLAUSE_MISMATCH, format!("[ISO/IEC 9075:1992 {rule}] {msg}"))
 }
 
 /// [ISO/IEC 9075:1992 §17.9 GR6a, GR6b ii, iii] The `<using clause>` does
-/// not match the targets (SQLSTATE 07002): `msg`.
+/// not match the targets (SQLSTATE 07002), as `msg` says.
 fn targets_mismatch(rule: &str, msg: &str) -> SqlError {
     dynamic_error(SqlState::USING_CLAUSE_TARGETS_MISMATCH, format!("[ISO/IEC 9075:1992 {rule}] {msg}"))
 }
@@ -70,14 +71,14 @@ fn check_count(count: i64, occurrences: i64, rule: &str) -> Result<()> {
 }
 
 /// [ISO/IEC 9075:1992 §17.9 GR7g ii] RETURNED_LENGTH and
-/// RETURNED_OCTET_LENGTH of `v`, a varying string's: of a binary string,
-/// its octets both.
+/// RETURNED_OCTET_LENGTH of `v`, a varying string. A binary string's
+/// octets give both.
 fn returned(item: &mut Item, v: &Value) {
     let (length, octets) = match v {
         Value::Char(s) => (s.chars().count(), s.len()),
         Value::Binary(b) => (usize::try_from(b.len()).unwrap_or(usize::MAX), b.bytes().len()),
-        // [ISO/IEC 9075-2:2023 §20.12 GR5e i 2] a large object's from its
-        // counts, read from no chunk.
+        // [ISO/IEC 9075-2:2023 §20.12 GR5e i 2] A large object's come from
+        // its counts, so no chunk is read.
         Value::Lob(l) => (usize::try_from(l.chars()).unwrap_or(usize::MAX), usize::try_from(l.octets()).unwrap_or(usize::MAX)),
         Value::Null
         | Value::Exact(_)
@@ -110,9 +111,9 @@ fn varying(t: &DataType) -> bool {
 
 /// [ISO/IEC 9075:1992 §17.9 GR7e-g; ISO/IEC 9075-2:2023 §20.12 GR5e i 2]
 /// `item`, of a type `t` not a row type, set to reflect `tv`, cast from
-/// `sv` of type `sdt`: INDICATOR -1 of the null value, else 0 and DATA
-/// `tv`, RETURNED_LENGTH and RETURNED_OCTET_LENGTH of a varying string's,
-/// and RETURNED_CARDINALITY of an array's.
+/// `sv` of type `sdt`. INDICATOR is -1 of the null value. Else it is 0, and
+/// DATA is `tv`. A varying string sets RETURNED_LENGTH and
+/// RETURNED_OCTET_LENGTH, and an array or multiset RETURNED_CARDINALITY.
 pub(super) fn reflected(item: &mut Item, (tv, t): (&Value, &DataType), (sv, sdt): (&Value, &DataType)) {
     if tv.is_null() {
         item.set(DescriptorItem::Indicator, exact(-1));
@@ -125,8 +126,8 @@ pub(super) fn reflected(item: &mut Item, (tv, t): (&Value, &DataType), (sv, sdt)
     } else if varying(sdt) {
         returned(item, sv);
     }
-    // [ISO/IEC 9075-2:2023 §20.12 GR4b ii 3] of an array or a multiset,
-    // its cardinality.
+    // [ISO/IEC 9075-2:2023 §20.12 GR5e i 2 B III 3] An array or a multiset
+    // sets its cardinality.
     if let Value::Array(a) | Value::Multiset(a) = tv {
         item.set(DescriptorItem::ReturnedCardinality, exact(number(a.len())));
     }
@@ -134,10 +135,10 @@ pub(super) fn reflected(item: &mut Item, (tv, t): (&Value, &DataType), (sv, sdt)
 
 impl Session {
     /// [ISO/IEC 9075:1992 §17.9 GR5] The values of a prepared statement's
-    /// dynamic parameters, of types `types`, that `using` gives: each
-    /// argument's, or each item descriptor area's DATA, or the null value
-    /// if its INDICATOR is negative. None if there are none; else the
-    /// clause is required, as `required` cites.
+    /// dynamic parameters, of types `types`, that `using` gives. Each is an
+    /// argument's value, or an item descriptor area's DATA, or the null
+    /// value if its INDICATOR is negative. With no parameters there are
+    /// none. Else the clause is required, as `required` cites.
     ///
     /// # Errors
     ///
@@ -195,10 +196,10 @@ impl Session {
     }
 
     /// [ISO/IEC 9075:1992 §17.9 GR6] Where the values of a row of `columns`
-    /// go, as `using` says: its arguments, as many as the columns, each
-    /// assignable from its column, assigned as `rules` cite; or the items
-    /// of an SQL descriptor area, COUNT the columns' number, each valid,
-    /// whose type a column's value can be cast to.
+    /// go, as `using` says. They go to its arguments, as many as the
+    /// columns, each assignable from its column, assigned as `rules` cite.
+    /// Or they go to the items of an SQL descriptor area, COUNT the columns'
+    /// number, each valid, whose type a column's value can be cast to.
     ///
     /// # Errors
     ///
@@ -243,9 +244,10 @@ impl Session {
     }
 
     /// [ISO/IEC 9075:1992 §17.9 GR7; ISO/IEC 9075-2:2023 §20.12 GR5] The
-    /// values `row` of `columns` put where `targets` says: assigned to the
-    /// arguments; or each cast to the type of its item of LEVEL 0, which,
-    /// with those subordinate to it, is set to reflect it (`nested.rs`).
+    /// values `row` of `columns` put where `targets` says. They are
+    /// assigned to the arguments. Or each is cast to the type of its item
+    /// of LEVEL 0, and that item and those subordinate to it are set to
+    /// reflect it (`nested.rs`).
     ///
     /// # Errors
     ///

@@ -1,9 +1,10 @@
 //! \[EXTENSION\] Label and reachability indexes of a property graph's
-//! element tables (RULES.md D149, D150): CREATE LABEL INDEX, an index of
-//! the labels method of an element table's key, or of each base element
-//! table's; and CREATE REACHABILITY INDEX, one of the reachability method
-//! of an edge table's ends, its source's first. Each is the CREATE INDEX
-//! of its method, as CREATE ADJACENCY INDEX is (`graphs/adjacency.rs`).
+//! element tables (RULES.md D149, D150). CREATE LABEL INDEX makes an index
+//! of the labels method of an element table's key, or of each base
+//! element table's. CREATE REACHABILITY INDEX makes one of the
+//! reachability method of an edge table's ends, its source's first. Each
+//! is the CREATE INDEX of its method, as CREATE ADJACENCY INDEX is
+//! (`graphs/adjacency.rs`).
 
 use super::graph_rule;
 use crate::ast::{IndexStatement, LabelIndex, Literal, OptionValue, ReachabilityIndex, TableName, TableOptionValue, TableStorage};
@@ -51,7 +52,8 @@ impl Session {
     }
 
     /// CREATE LABEL INDEX or CREATE REACHABILITY INDEX `stmt` as the
-    /// CREATE INDEX statements of their methods; another as it is.
+    /// CREATE INDEX statements of their methods. Another statement is kept
+    /// as it is.
     ///
     /// # Errors
     ///
@@ -83,9 +85,9 @@ impl Session {
         Ok(())
     }
 
-    /// \[EXTENSION\] CREATE LABEL INDEX `l`: of the element table it names,
-    /// named as written; else of each base element table, each named its
-    /// graph's name, or the name written, then its alias.
+    /// \[EXTENSION\] CREATE LABEL INDEX `l`. It is of the element table it
+    /// names, named as written. Else it is of each base element table, each
+    /// named by its graph's name, or the name written, then its alias.
     fn labels_create(&self, st: &State, l: &LabelIndex) -> Result<Vec<IndexStatement>> {
         let (qn, desc) = self.indexed_graph(st, &l.graph)?;
         let elements: Vec<&ElementTableDesc> = match &l.table {

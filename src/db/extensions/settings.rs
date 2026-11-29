@@ -1,9 +1,9 @@
 //! \[EXTENSION\] The settings of an extension's or a host plug-in's
-//! manifest made settings of the database's (RULES.md D280, D281):
-//! declared as the extension is created or the host plug-in started,
-//! changed by the new manifest as it is updated, and retired as it is
-//! dropped, under RESTRICT as under CASCADE, as nothing depends on a
-//! setting.
+//! manifest made settings of the database's (RULES.md D280, D281). They
+//! are declared as the extension is created or the host plug-in started.
+//! The new manifest changes them as it is updated. They are retired as it
+//! is dropped, under RESTRICT as under CASCADE, because nothing depends on
+//! a setting.
 
 use super::super::State;
 use crate::error::Result;
@@ -40,8 +40,8 @@ impl State {
 }
 
 /// What a call of a session's statement against `st` tells the programs
-/// of extensions it calls: `st`'s values, its session's own over the
-/// database's (RULES.md D282).
+/// of extensions it calls. It tells `st`'s values, its session's own over
+/// the database's (RULES.md D282).
 pub(in crate::db) fn calling(st: &std::sync::Arc<State>) -> crate::plugin::settings::Calling {
     let st = std::sync::Arc::clone(st);
     crate::plugin::settings::Calling::enter(std::sync::Arc::new(move |name: &str| {

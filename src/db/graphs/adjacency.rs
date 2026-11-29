@@ -1,9 +1,9 @@
 //! \[EXTENSION\] [GS §13.2] Adjacency indexes of a property graph's edge
-//! tables: CREATE ADJACENCY INDEX ON GRAPH, which names an edge table by
-//! its alias in the graph and is an index of the adjacency method of its
-//! ends' columns (`index/adjacency.rs`), its source's first; and the index
-//! an ENFORCED graph's base edge tables are given as it is created, if
-//! none already keeps their ends.
+//! tables. CREATE ADJACENCY INDEX ON GRAPH names an edge table by its
+//! alias in the graph. It is an index of the adjacency method of its ends'
+//! columns (`index/adjacency.rs`), its source's first. An ENFORCED graph's
+//! base edge tables are given one as it is created, if none already keeps
+//! their ends.
 
 use std::sync::Arc;
 
@@ -31,7 +31,8 @@ fn counted(name: &str, n: usize) -> TableOptionValue {
 }
 
 /// The way `direction` keeps edges, as the adjacency method's option
-/// names it: FORWARD by source, OUT; REVERSE by destination, IN.
+/// names it. FORWARD keeps them by source, OUT, and REVERSE by
+/// destination, IN. Else it keeps BOTH.
 fn kept(direction: Option<&str>) -> &'static str {
     match direction {
         Some("FORWARD") => "OUT",
@@ -76,8 +77,8 @@ impl Session {
     }
 
     /// Commits the transaction, then gives each ENFORCED graph it created
-    /// or replaced the adjacency indexes of its edge tables [GS §13.2]: an index is
-    /// built outside a transaction (RULES.md D34).
+    /// or replaced the adjacency indexes of its edge tables [GS §13.2]. An
+    /// index is built outside a transaction (RULES.md D34).
     ///
     /// # Errors
     ///

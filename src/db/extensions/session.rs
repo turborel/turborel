@@ -1,5 +1,5 @@
 //! \[EXTENSION\] What a session does of CREATE and ALTER EXTENSION before
-//! the statement is made (RULES.md D168, D171, D173):
+//! the statement is made (RULES.md D168, D171, D173).
 //!
 //! * Only the database's owner, or anyone of a database with none, loads
 //!   an extension, as a program of its runs with the server's rights.
@@ -67,8 +67,8 @@ impl Session {
         }
     }
 
-    /// That the session may load an extension: its user owns the database,
-    /// or none does.
+    /// Checks that the session may load an extension. Its user must own
+    /// the database, or none does.
     pub(in crate::db) fn loading_allowed(&self) -> Result<()> {
         let Some(owner) = self.db.owner()?.filter(|o| *o != *self.auth()) else { return Ok(()) };
         let msg = format!("[EXTENSION] only the database's owner {owner} loads an extension, and {} is not it", self.auth());
@@ -84,8 +84,8 @@ impl Session {
         self.loading_allowed().or_at(at).map(|()| DropTarget::Extension(super::extension_lock(name)))
     }
 
-    /// CREATE EXTENSION `d`: the extensions it requires that are not
-    /// created, then it.
+    /// CREATE EXTENSION `d`. The extensions it requires that are not
+    /// created come first, then it.
     fn create_found(&self, cx: StatementContext<'_>, d: &ExtensionDefinition) -> Result<Completion> {
         if cx.st.extensions.contains_key(&d.name) {
             return Err(refused(format!("there is an extension {} already", d.name)).or_at(d.at));
@@ -158,8 +158,8 @@ impl Session {
         Ok(found)
     }
 
-    /// The directory of FROM's `path`: a package file installed, or a
-    /// directory allowed.
+    /// The directory of FROM's `path`. That is a package file installed,
+    /// or a directory allowed.
     fn placed(st: &State, path: &str) -> Result<PathBuf> {
         let host = &st.extension_host;
         let dirs = host.limits.directories();
@@ -179,6 +179,7 @@ impl Session {
         let digest = digest.map(|c| hex(&c.sha256(manifest.as_bytes())));
         let update = if verb == "ALTER" { " UPDATE" } else { "" };
         let mut text = format!("{verb} EXTENSION \"{}\"{update}", f.name.replace('"', "\"\""));
+        // Writing to a String cannot fail.
         let _ = write!(text, " MANIFEST X'{}' DIRECTORY {}", hex(manifest.as_bytes()), quoted(&directory.display().to_string()));
         for (word, value) in [("SIGNER", &signer), ("DIGEST", &digest)] {
             if let Some(v) = value {

@@ -1,13 +1,13 @@
 //! \[EXTENSION\] SET, REMOVE and DELETE of GQL (graph standard §12.3,
-//! RULES.md D144), of one row of the binding table: each element's
-//! table and row found from its identity.
+//! RULES.md D144), of one row of the binding table. Each element's table
+//! and row are found from its identity.
 //!
-//! A property of a graph over tables is its column, set or made null; a
-//! label is its table's, so SET adds, and REMOVE takes away, only a label
-//! it has, or has not (GRF-0051, GRF-0053). An open graph's element's
-//! labels and properties are its text and its JSON object, rewritten.
-//! DELETE of a vertex with edges fails (R12.1, GRF-0052) unless DETACH,
-//! which deletes the edges first.
+//! A property of a graph over tables is its column, set or made null. A label
+//! is its table's, so SET adds only a label it has, and REMOVE takes away only
+//! one it has not. Else it is refused (GRF-0051, or GRF-0053 of a closed
+//! graph). An open graph's element's labels and properties are its text and its
+//! JSON object, rewritten. DELETE of a vertex with edges fails (R12.1,
+//! GRF-0052) unless DETACH, which deletes the edges first.
 
 use super::identities::{key_value, table_of};
 use super::modify::Binding;
@@ -113,7 +113,7 @@ impl Session {
         Ok(())
     }
 
-    /// Updates the row of `e` of identity `id`: each column of `sets` to
+    /// Updates the row of `e` of identity `id`, each column of `sets` to
     /// its value.
     fn update_row(&self, e: &ElementTableDesc, id: &str, sets: &[(String, Typed, Option<String>)]) -> Result<()> {
         if sets.is_empty() {
@@ -218,8 +218,8 @@ impl Session {
         self.write(&format!("DELETE FROM {q} WHERE {}", self.keyed(e, &q, "GQL_P0")?), &[id_value(id)])
     }
 
-    /// The edges of `table` `incident` says meet vertex `id`: deleted if
-    /// `detach`, else none may be (R12.1).
+    /// The edges of `table` that `incident` says meet vertex `id`. They are
+    /// deleted if `detach`, and else there may be none (R12.1).
     fn detached(&self, table: &str, incident: &str, (id, detach): (&str, bool)) -> Result<()> {
         if detach {
             return self.write(&format!("DELETE FROM {table} WHERE {incident}"), &[id_value(id)]);

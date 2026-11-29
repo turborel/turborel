@@ -1,9 +1,9 @@
 //! \[EXTENSION\] The values a statement gives the pseudo-columns of each
-//! row it writes of a node or edge table (§4.2, R5.1): an inserted row's
-//! identity, the next value of its table's generator written as the
-//! identity's text, and an edge's endpoints, each the text of a node of a
-//! node table of its schema, written again in the one form an identity
-//! has, so equal texts are one node.
+//! row it writes of a node or edge table (§4.2, R5.1). An inserted row's
+//! identity is the next value of its table's generator, written as the
+//! identity's text. An edge's endpoints are each the text of a node of a
+//! node table of its schema. They are written again in the one form an
+//! identity has, so equal texts are one node.
 
 use std::sync::Arc;
 
@@ -20,15 +20,16 @@ pub(in crate::db) struct Native {
     /// The table.
     table: QualifiedName,
     /// Its identity column's position, whether it is a node table's, and
-    /// its generator, if each row takes its next value: an INSERT's.
+    /// its generator, if each row takes its next value, as an INSERT's
+    /// rows do.
     draw: Option<(usize, bool, Arc<SequenceDesc>)>,
     /// The positions of `$FROM_ID` and `$TO_ID`, of an edge table.
     ends: Vec<usize>,
 }
 
 impl Native {
-    /// Of table `desc`, if it is a node or edge table: what each row it
-    /// writes is given, drawing an identity if `inserting`.
+    /// Of table `desc`, if it is a node or edge table, what each row it
+    /// writes is given. It draws an identity if `inserting`.
     pub(in crate::db) fn of(desc: &TableDesc, inserting: bool) -> Option<Native> {
         let kind = desc.native()?;
         let (column, node) = match kind {

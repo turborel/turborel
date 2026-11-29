@@ -1,5 +1,5 @@
-//! \[EXTENSION\] ALTER PROPERTY GRAPH (§4.1): element tables added and
-//! dropped, labels and properties added and dropped, and COMPILE. Each
+//! \[EXTENSION\] ALTER PROPERTY GRAPH (§4.1). It adds and drops element
+//! tables, labels and properties, and COMPILE checks the graph again. Each
 //! action changes the graph's definition, read again from its definition
 //! text, and the graph is described whole again from it, so every rule of
 //! §4.1 holds of what it leaves; an INVALID graph so described is valid
@@ -86,8 +86,8 @@ impl State {
     }
 }
 
-/// DROP VERTEX TABLES or DROP EDGE TABLES of `aliases` from `def`: of
-/// vertex tables, the edge tables that reference one with them if
+/// DROP VERTEX TABLES or DROP EDGE TABLES of `aliases` from `def`. Of
+/// vertex tables, the edge tables that reference one go with them if
 /// `behavior` is CASCADE.
 ///
 /// # Errors
@@ -121,8 +121,8 @@ fn dropped_tables(def: &mut GraphDefinition, edges: bool, aliases: &[(String, us
     Ok(())
 }
 
-/// Element table `e` as `action` alters it: the `<drop behavior>` it
-/// writes, RESTRICT if none.
+/// Alters element table `e` as `action` says. It gives the `<drop
+/// behavior>` the action writes, RESTRICT if none.
 ///
 /// # Errors
 ///

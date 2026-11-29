@@ -1,8 +1,8 @@
-//! \[EXTENSION\] EXPLAIN ANALYZE (RULES.md D376): a `<cursor specification>`
-//! planned as EXPLAIN plans it, its physical plan counted
-//! (`physical/analyzed.rs`), then run in the session's transaction as a
-//! cursor of it would be, under the same locks, every row read and
-//! dropped, so it changes nothing a query does not. Its text is the
+//! \[EXTENSION\] EXPLAIN ANALYZE (RULES.md D376). A `<cursor
+//! specification>` is planned as EXPLAIN plans it, and its physical plan
+//! counted (`physical/analyzed.rs`). Then it runs in the session's
+//! transaction as a cursor of it would, under the same locks. Every row is
+//! read and dropped, so it changes nothing a query does not. Its text is the
 //! physical plan, each operator's line followed by what it did, and a
 //! last line of the query's rows and time. A query that raises an
 //! exception makes EXPLAIN ANALYZE raise it, as reading its rows would.
@@ -26,11 +26,11 @@ use crate::txn::Txn;
 
 impl Session {
     /// \[EXTENSION\] EXPLAIN ANALYZE of `sql`, a `<cursor specification>`,
-    /// its parameters the values in `params`: the query run in the
-    /// session's transaction, every row read and dropped, and the text
-    /// EXPLAIN ANALYZE shows of it. Of a data change statement, the
-    /// statement run in the session's transaction, its changes kept there
-    /// (RULES.md D622).
+    /// its parameters the values in `params`. The query runs in the
+    /// session's transaction, every row read and dropped, and this gives
+    /// the text EXPLAIN ANALYZE shows of it. A data change statement runs in
+    /// the session's transaction, and its changes are kept there (RULES.md
+    /// D622).
     ///
     /// # Errors
     ///
@@ -40,7 +40,8 @@ impl Session {
     }
 
     /// \[EXTENSION\] As `explain_analyze`, what each operator did, for a
-    /// tool to read: its line, depth, estimate, rows, openings and time.
+    /// tool to read. Each has its line, depth, estimate, rows, openings and
+    /// time.
     ///
     /// # Errors
     ///
@@ -55,8 +56,8 @@ impl Session {
     }
 
     /// \[EXTENSION\] `EXPLAIN ANALYZE <cursor specification>`, `sql` the
-    /// specification: a cursor of one column, PLAN, whose rows are the
-    /// lines `explain_analyze` gives, in order.
+    /// specification. It gives a cursor of one column, PLAN, whose rows are
+    /// the lines `explain_analyze` gives, in order.
     ///
     /// # Errors
     ///
@@ -87,7 +88,7 @@ impl Session {
     fn run_analyzed(&self, st: &Arc<State>, tx: &Txn, (sql, params): (&str, &Params)) -> Result<Analyzed> {
         let spec = Self::parse_cursor(st, sql, params)?;
         let compiled = self.compile(st, &spec, params)?;
-        // [X3.135-1986 §8.8 GR3b] the locks a cursor of it takes as it opens.
+        // [X3.135-1986 §8.8 GR3b] The locks a cursor of it takes as it opens.
         for table in compiled.optimized.tables() {
             st.read_lock(tx, &table)?;
         }
@@ -116,8 +117,8 @@ pub(super) fn changes(sql: &str) -> Result<bool> {
     Ok(begins_change(words.next(), words.next()))
 }
 
-/// Runs `plan` in `tx`, reading every row: how many, and the microseconds
-/// it took by `st`'s clock, if it moved.
+/// Runs `plan` in `tx`, reading every row. It gives how many, and the
+/// microseconds it took by `st`'s clock, if it moved.
 ///
 /// # Errors
 ///
@@ -134,8 +135,8 @@ fn ran(plan: Plan, st: &Arc<State>, tx: &Txn) -> Result<(u64, Option<u64>)> {
 }
 
 /// The text EXPLAIN ANALYZE shows of `shown`, a counted plan run, which
-/// gave `rows` rows in `micros`: the plan, the table its storage counted,
-/// if one, and the rows and time.
+/// gave `rows` rows in `micros`. It shows the plan, the table its storage
+/// counted if one did, and the rows and time.
 fn text_of(st: &State, shown: &Plan, by_storage: Option<&str>, (rows, micros): (u64, Option<u64>)) -> String {
     let mut text = format!("-- physical:\n{}", shown.explain());
     // Writing to a String cannot fail.

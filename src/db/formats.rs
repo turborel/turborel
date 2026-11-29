@@ -1,17 +1,17 @@
-//! \[DESIGN\] The formats of a database's files (RULES.md D30, D36):
-//! the hash function each is checksummed with and the encodings each
+//! \[DESIGN\] The formats of a database's files (RULES.md D30, D36). These
+//! are the hash function each is checksummed with and the encodings each
 //! passes through, both pluggable, and the page and log segment sizes.
 //!
 //! A file names in its header the hash function and encodings it was
-//! written with, and is read with them: any registered. The hash function,
-//! the page size and the log segment size are the database's settings
-//! fixed at its creation (`settings::Effect::Creation`), given before it is
-//! created and recorded in its first image; so a database is opened with
-//! no options. The encodings, STORAGE.ENCODINGS, and the key a keyed
-//! function makes checksums with, STORAGE.CHECKSUM_KEY, change at once
-//! (RULES.md D48): new files, and new pages of the data file, take them
-//! (`Database::tell_formats`), those written before being read as they
-//! were.
+//! written with, and is read with them, whichever are registered. The hash
+//! function, the page size and the log segment size are the database's
+//! settings fixed at its creation (`settings::Effect::Creation`). They are
+//! given before it is created and recorded in its first image, so a
+//! database is opened with no options. The encodings, STORAGE.ENCODINGS,
+//! and the key a keyed function makes checksums with, STORAGE.CHECKSUM_KEY,
+//! change at once (RULES.md D48). New files, and new pages of the data
+//! file, take them (`Database::tell_formats`). Those written before are
+//! read as they were.
 
 use std::sync::Arc;
 
@@ -25,9 +25,10 @@ use crate::hash::HashFunction;
 use crate::settings::{self, CHECKSUM, CHECKSUM_KEY, ENCODINGS, Effect, LOG_SEGMENT_BYTES, PAGE_BYTES, POOL_BYTES, Settings};
 use crate::value::Value;
 
-/// \[EXTENSION\] How a database's files are written and read: new files
-/// checksummed with `hash` and encoded through `pipeline`; a file read with
-/// the hash function and encodings it names, of `hashes` and `encodings`.
+/// \[EXTENSION\] How a database's files are written and read. New files
+/// are checksummed with `hash` and encoded through `pipeline`. A file is
+/// read with the hash function and encodings it names, of `hashes` and
+/// `encodings`.
 #[derive(Clone)]
 #[non_exhaustive]
 pub struct FileFormats {
@@ -87,9 +88,9 @@ impl State {
         })
     }
 
-    /// The hash function new files are checksummed with, as `values` say:
-    /// the one STORAGE.CHECKSUM names, keyed by the key STORAGE.CHECKSUM_KEY
-    /// names if it names one.
+    /// The hash function new files are checksummed with, as `values` say.
+    /// It is the one STORAGE.CHECKSUM names, keyed by the key
+    /// STORAGE.CHECKSUM_KEY names if it names one.
     ///
     /// # Errors
     ///
@@ -108,9 +109,9 @@ impl State {
         hash.keyed_by(&key)
     }
 
-    /// The hash function STORAGE.CHECKSUM names, as registered: what reads
-    /// a database's files before its settings are, the key they are
-    /// checksummed by named in each.
+    /// The hash function STORAGE.CHECKSUM names, as registered. It reads a
+    /// database's files before its settings are read, as each names the
+    /// key it is checksummed by.
     ///
     /// # Errors
     ///
@@ -124,10 +125,10 @@ impl State {
             .ok_or_else(|| unregistered("hash function", &checksum))
     }
 
-    /// The settings of `recorded`, an image's values, over this state's:
-    /// those fixed at creation, and those read as the database opens
-    /// (`settings::read_as_opened`). A value given before it opened is
-    /// kept over one read as it opens.
+    /// The settings of `recorded`, an image's values, over this state's.
+    /// These are those fixed at creation, and those read as the database
+    /// opens (`settings::read_as_opened`). A value given before it opened
+    /// is kept over one read as it opens.
     ///
     /// # Errors
     ///
@@ -167,9 +168,10 @@ impl State {
 }
 
 impl DatabaseFiles {
-    /// Gives its files the formats to write in from now on (RULES.md D48):
-    /// the data file's pages, the catalog's next file and the shadows' next
-    /// side files; a checksum's key only of a keyed function.
+    /// Gives its files the formats to write in from now on (RULES.md D48).
+    /// That is the data file's pages, the catalog's next file and the
+    /// shadows' next side files. A checksum's key goes only to a keyed
+    /// function.
     ///
     /// # Errors
     ///
@@ -191,9 +193,8 @@ fn unregistered(what: &str, name: &str) -> SqlError {
 
 impl Database {
     /// \[EXTENSION\] Registers a hash function, before the database is
-    /// opened from its files: one its files may be checksummed with
-    /// (STORAGE.CHECKSUM), and must be read with if they are (RULES.md
-    /// D30).
+    /// opened from its files. Its files may be checksummed with it
+    /// (STORAGE.CHECKSUM), and must then be read with it (RULES.md D30).
     ///
     /// # Errors
     ///
@@ -213,8 +214,8 @@ impl Database {
     }
 
     /// \[EXTENSION\] Registers an encoding, before the database is opened
-    /// from its files: one its files may pass through (STORAGE.ENCODINGS),
-    /// and must be read through if they do (RULES.md D30).
+    /// from its files. Its files may pass through it (STORAGE.ENCODINGS),
+    /// and must then be read through it (RULES.md D30).
     ///
     /// # Errors
     ///
