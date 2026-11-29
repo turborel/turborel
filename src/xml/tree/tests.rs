@@ -188,3 +188,19 @@ fn typed_values_by_annotation() {
     assert_eq!(mixed.iter().map(|a| (a.kind, &*a.lexical)).collect::<Vec<_>>(), [(crate::xml::AtomicType::UntypedAtomic, " 1 20 ")]);
     assert!(plain.finish().unwrap().annotation(NodeId::ROOT).is_none());
 }
+
+/// Verifies: [ISO/IEC 9075-14:2006 draft §4.2.3] [XQueryDM §3.3.1.2]
+/// [Schema2 §2.5.1.2] a list's items are split at XML white space alone,
+/// so a form feed, which XML 1.1 text may hold, is within an item. That
+/// is a regression test, for the items were split at ASCII white space.
+#[test]
+fn list_items_split_at_xml_white_space() {
+    let mut b = Builder::parentless();
+    b.start_element(element_start("e")).unwrap();
+    b.text("a\u{C}b\tc").unwrap();
+    let strings = Annotation { name: QName::local("words"), typing: Typing::List(crate::xml::AtomicType::String.into()) };
+    b.annotate(NodeId::ROOT, &strings, (false, false, false)).unwrap();
+    b.end_element().unwrap();
+    let items = b.finish().unwrap().typed_value(NodeId::ROOT).unwrap();
+    assert_eq!(items.iter().map(|a| &*a.lexical).collect::<Vec<_>>(), ["a\u{C}b", "c"]);
+}
