@@ -30,12 +30,12 @@
 //! ```
 
 use std::cmp::Ordering;
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use super::fields::Cells;
 use super::{WORD, corrupt, word};
 use crate::error::Result;
+use crate::hash::xxhash::Xxh3Map;
 use crate::kernels::Kernels;
 
 mod decoder;
@@ -206,7 +206,7 @@ impl Table {
     /// to each other joined, if of 8 bytes at most. It keeps `most` of them
     /// at most.
     fn refined(&self, sample: &[&[u8]], most: usize) -> Table {
-        let mut gains: HashMap<Packed, usize> = HashMap::new();
+        let mut gains: Xxh3Map<Packed, usize> = Xxh3Map::default();
         let mut add = |symbol: Packed| {
             let gain = gains.entry(symbol).or_insert(0);
             *gain = gain.saturating_add(usize::from(symbol.1));
