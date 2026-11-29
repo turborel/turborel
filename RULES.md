@@ -9578,13 +9578,15 @@ from atomics, so the hot path takes no lock and never calls the program.
 #### D290. A query runs by morsels on a shared pool of workers, the statement's thread among them
 
 Leis, Boncz, Kemper and Neumann, "Morsel-Driven Parallelism: A
-NUMA-Aware Query Evaluation Framework for the Many-Core Age" (2014),
-run a pipeline on small parts of its input, morsels, each taken by
+NUMA-Aware Query Evaluation Framework for the Many-Core Age" (SIGMOD
+2014), run a pipeline on small parts of its input, morsels, each taken by
 whichever thread is free, so the work balances itself without a
 partitioning chosen ahead. Turborel does the same. The thread manager
 owns one pool of workers per database (`threads/pool.rs`), named
 `turborel-exec-<n>` and sized by EXECUTOR.WORKERS, 0 being the
-machine's available parallelism. No query starts a thread. A part run
+machine's available parallelism. No query starts a thread.
+
+A part run
 in parallel offers its morsels to the pool and its own thread claims
 them too while it waits, so a part never waits on a worker that waits
 on it, and a full pool slows a query without stopping it. Each claim
@@ -9606,18 +9608,24 @@ order, which is the order the plan alone gives.
 After the physical plan is chosen, one pass (`physical/parallel.rs`)
 marks each part worth running in parallel with a `Parallel` node and
 its degree, which EXPLAIN shows as `Parallel  (degree=n)`. A part is a
-pipeline of table scans, index range scans, filters, projections,
-hash joins' probes and UNION ALL, or one operator ending one, a
+pipeline of table scans, index range scans, filters, projections, hash
+joins' probes and UNION ALL. It may end in one operator, which is a
 grouping whose set functions keep states that merge, DISTINCT, a sort,
-window functions of a partitioning, EXCEPT or INTERSECT. The degree
+window functions of a partitioning, EXCEPT or INTERSECT.
+
+The degree
 is the rows the part's tables held at planning divided by
 EXECUTOR.MORSEL_ROWS, capped by EXECUTOR.DEGREE and the workers. A part
 reading fewer than EXECUTOR.PARALLEL_MIN_ROWS rows, as a point query
-does, keeps its plan unchanged, so OLTP statements pay only for the
-walk. An expression a worker cannot evaluate alone keeps its pipeline
+does, keeps its plan unchanged, so short statements pay only for the
+walk.
+
+An expression a worker cannot evaluate alone keeps its pipeline
 on the statement's thread, a subquery's, a routine's, NEXT VALUE FOR's
 and an outer reference's among them, as do located scans, scans in a
-key order and a limit of few rows over an unfiltered stream. While
+key order and a limit of few rows over an unfiltered stream.
+
+While
 EXECUTOR.BATCHES is on, a part reading a column store table with no
 hash join's probe and no window functions stays serial too, since
 the serial scan by batch makes no rows and outruns workers that make
@@ -9632,10 +9640,13 @@ store cuts its frozen groups and its tree of row ids into ranges of
 about EXECUTOR.MORSEL_ROWS rows (`engine/rows/split.rs`), each read
 with the reader and the group directory taken once for the whole scan,
 so every morsel sees the snapshot the scan would. An engine that cannot
-split gives way to the serial plan. A morsel's rows go through the
+split gives way to the serial plan.
+
+A morsel's rows go through the
 pipeline's steps one row at a time (`exec/parallel/pipeline.rs`). A
 hash join's built operand, if it is itself a large pipeline, is read
-by morsels, each splitting its rows into 64 partitions by key hash,
+by morsels, each splitting its rows into 64 partitions by key hash
+(`probe::PARTS`),
 and each partition's table is then built by a task of its own, as
 Leis et al. build into a shared table. Its probe is a step of the
 probing pipeline. A smaller operand is built on the statement's
@@ -9646,9 +9657,12 @@ gives each row's matches in the order the serial join gives them.
 
 Each morsel groups its own rows, writes each set function's state
 (`Accumulator::write_state`) and splits its groups into 64 partitions
-by key. Each partition is then merged by a task of its own
+by key (`probe::PARTS`). A grouping by batch hands its groups among 128
+(D1407). Each partition is then merged by a task of its own
 (`Accumulator::merge`), taking the pieces in morsel order so each set
-function sees its values in the order it would alone. Each group is
+function sees its values in the order it would alone.
+
+Each group is
 numbered by its first row's morsel and place, after the seeds, and the
 groups are given in that order, the order the serial grouping gives.
 DISTINCT is grouping by every column. A grouping with DISTINCT set
@@ -9660,7 +9674,8 @@ implementation-dependent, and is the one difference allowed.
 #### D294. A sort sorts morsels into runs and merges them by ranges
 
 Each morsel's rows are sorted by a thread into a run, stable. Up to 64
-keys sampled of each run cut the runs into ranges, four per thread,
+keys sampled of each run (`SAMPLES_PER_RUN`) cut the runs into ranges,
+four per thread (`RANGES_PER_THREAD`),
 and each range of every run is merged by a task of its own, a tie
 taken from the earlier run, so peers keep their input order as the
 serial sort keeps them. Ranges are given in order. A sort of its first
@@ -9685,7 +9700,9 @@ snapshot and the transaction's own uncommitted writes (D29). Each
 morsel checks the statement's cancellation as it starts (D44). A
 morsel's panic or error is recorded with its number, no morsel after
 the first failed one starts, and the error raised is the first in row
-order, after the rows before it, as the serial plan raises it. A part
+order, after the rows before it, as the serial plan raises it.
+
+A part
 holds one work grant (D298), shared by its threads and split across
 its partitions' operators. A part that would hold more, or whose table
 cannot be split, gives way to its serial plan. It gives way as soon
@@ -9710,26 +9727,29 @@ deciding entries itself (D85) and a located one stay serial.
 
 #### D298. An operator is granted part of the memory budget, up to MEMORY.WORK_BYTES
 
-A fixed small work area made large operators spill while the budget
-sat unused. An operator now takes a grant as it starts
-(`spill/grant.rs`), at most MEMORY.WORK_BYTES, default 256 MiB,
-reserved until it ends. Grants share half the budget, and the other
+An operator takes a grant of the memory budget as it starts
+(`spill/grant.rs`), at most MEMORY.WORK_BYTES, default 256 MiB
+(`spill::DEFAULT_WORK_MEMORY`), reserved until it ends. So a large
+operator uses the budget there is before it spills.
+
+Grants share half the budget, and the other
 half is kept for what reserves beside them, spill areas' pools first,
 so a statement holding hundreds of operators at once, as an XMLMAP of
 the catalog does, still finds room to spill. A grant is half of the
 grants' share left free. Each grant after takes half of what is left, so
 the grants of all statements together never pass their share however
-many sessions run, and they shrink as sessions grow. Where half of that
-share left free is under 4 MiB an
-operator holds 4 MiB unreserved, as every operator did before grants,
-and a ceiling set below 4 MiB is held as set, so a session can still
-ask for small areas. A spill area's pool is at most 4 MiB, as rows are
+many sessions run, and they shrink as sessions grow.
+
+Where half of that share left free is under 4 MiB (`spill::WORK_FLOOR`),
+an operator holds 4 MiB unreserved. A ceiling set below 4 MiB is held as
+set, so a session can still ask for small areas. A spill area's pool is at most 4 MiB, as rows are
 held of the grant, not the pool. The operators of a parallel part
 run inside the statement's grant, each given its share, and reserve
 nothing again, so one statement never takes the budget twice and its
-spill areas still find room. What holds rows outside operators,
-a cursor's read ahead, a change's chosen rows, temporary tables'
-pages, takes no grant and holds at most the lesser of
+spill areas still find room.
+
+What holds rows outside operators, a cursor's read ahead, a change's
+chosen rows, temporary tables' pages, takes no grant and holds at most the lesser of
 MEMORY.WORK_BYTES and 4 MiB. Spilling never changes an answer, so a
 grant changes speed, not results.
 
