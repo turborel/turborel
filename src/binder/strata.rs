@@ -304,6 +304,9 @@ impl<'w> Rules<'w> {
         if refs > 0 && self.aggregated(spec) {
             return Err(("SR3j ix 5 C", "in a <query specification> with a set function in its select list or HAVING clause"));
         }
+        if refs > 0 && selected(spec).into_iter().any(has_window_function) {
+            return Err(("SR3j ix 5 C II", "in a <query specification> with a window function in its select list"));
+        }
         Ok(())
     }
 
@@ -498,6 +501,28 @@ fn simply_all(q: &QueryExpression) -> bool {
         QueryExpression::Ordered(o) => simply_all(&o.body),
         QueryExpression::Spec(_) | QueryExpression::Values(_) => false,
     }
+}
+
+/// [ISO/IEC 9075-2:2023 §7.17 SR3j ix 5 C II] Whether `v` contains a
+/// window function, in the select list of a subquery too.
+fn has_window_function(v: &ValueExpression) -> bool {
+    let mut found = v.any(&is_window);
+    v.for_each_subquery(&mut |s| found = found || any_query(&s.query, &own_window_function));
+    found
+}
+
+/// Whether the select list of `q` itself, not of a query nested in it, has
+/// a window function.
+fn own_window_function(q: &QueryExpression) -> bool {
+    match q {
+        QueryExpression::Spec(spec) => selected(spec).into_iter().any(|v| v.any(&is_window)),
+        QueryExpression::Values(_) | QueryExpression::SetOp(_) | QueryExpression::With(_) | QueryExpression::Ordered(_) => false,
+    }
+}
+
+/// Whether `e` is a window function.
+fn is_window(e: &ValueExpression) -> bool {
+    matches!(e, ValueExpression::Window(_))
 }
 
 /// The subqueries of the GRAPH_TABLE `g`'s conditions and values.
