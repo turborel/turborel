@@ -5214,82 +5214,100 @@ as the other views are.
 
 FETCH APPROX, a VECTOR_SEARCH, a HYBRID_SEARCH, or VECTOR.APPROX_DEFAULT
 ON with a row limit asks for the nearest rows by a distance, and lets an
-index find them approximately (the vector design document §9.2, R13.1).
-Without one of these a query is exact, whatever indexes there are, and
-FETCH EXACT always is.
+index find them approximately [vector implementation standard §9.2,
+R13.1]. Without one of these a query is exact, whatever indexes there
+are, and FETCH EXACT always is.
 
 An index method answers a nearest read in one of three ways
-(`index/nearest.rs`). `No` is no answer. `Exact` certifies lower bounds,
-as the R-tree does, and is D15-safe as the nearest read always was.
-`Approximate` is offered only to a query that asks for approximation,
-and only when the index serves the distance's metric. An approximate
-index's contract is relaxed. It may miss candidates, its distances need
-not bound anything, and its stream ends when it has no more. It must
-still certify that the call cannot raise, or decline with None.
+(`index/nearest.rs`).
+
+- `No` is no answer.
+- `Exact` certifies lower bounds, as the R-tree does, and is safe under
+  D15 as the certified nearest read is.
+- `Approximate` is offered only to a query that asks for approximation,
+  and only when the index serves the distance's metric. An approximate
+  index's contract is relaxed. It may miss candidates, its distances need
+  not bound anything, and its stream ends when it has no more. It must
+  still certify that the call cannot raise, or decline with None.
 
 The executor never trusts an approximate index's distances
 (`exec/nearest/approx.rs`). Every candidate's row is read as the
-transaction sees it, the full WHERE condition is checked, and the exact
+transaction sees it, the whole WHERE condition is checked, and the exact
 distance is computed by the query's own expression. The rows kept are
-the first k by exact distance, then row identifier, R9.5's tie order,
-and the stable sort above keeps it. Too few rows widen the search
-(R9.3). The index is asked again twice as wide, at most
-`MOST_WIDENINGS` (4) times. Then the table is read exactly, giving the
-rows an exact query gives (R9.2). VECTOR.APPROX_FALLBACK OFF refuses
-instead, SQLSTATE 0A000, SQLCODE -900. An index that declines, or whose
-engine or reservation gets -918, falls back at once.
+the first k by exact distance, then by row identifier, which is R9.5's
+order of ties, and the stable sort above keeps it.
 
-The D15 reading is this. A query that asks for approximation raises
-whatever an exact one would. The planner reads an approximate index only
-under the gate the certified read has (`physical/nearest/safe.rs`). No
-part of the WHERE clause or the projection, the distance aside, may
-raise, unless it is a call that raises alike for every row of a value
-(`ScalarFunction::rechecked_errors`). Every distance promises that, so a
-distance in the WHERE clause, a range search (R9.1), does not bar the
-index. The gate also requires every vector column of the call to be of
-fixed shape and not FLOAT64, and the metric to be built in, so an error
-is raised alike for every row. Skipping a row then never hides an
-error. The read takes the whole table's serializable predicate first, as
-the certified read does, so a missed row is the request's allowance and
-never a phantom. Approximation may change which rows come back, never
-whether an error is raised, and a row that fails the WHERE clause never
-comes back.
+Too few rows widen the search (R9.3). The index is asked again twice as
+wide, at most `MOST_WIDENINGS` (4) times. Then the table is read exactly,
+which gives the rows an exact query gives (R9.2). VECTOR.APPROX_FALLBACK
+OFF refuses instead, with SQLSTATE 0A000 and SQLCODE -900. An index that
+declines, or whose engine or reservation gets -918, falls back at once.
+
+D15 is read so. A query that asks for approximation raises whatever an
+exact one would. The planner reads an approximate index only under the
+gate that the certified read has (`physical/nearest/safe.rs`).
+
+- No part of the WHERE clause or the projection, the distance aside, may
+  raise, unless it is a call that raises alike for every row of a value
+  (`ScalarFunction::rechecked_errors`). Every distance promises that, so
+  a distance in the WHERE clause, a range search (R9.1), does not bar the
+  index.
+- Every vector column of the call must be of fixed shape and not
+  FLOAT64, and the metric must be built in, so an error is raised alike
+  for every row.
+
+Skipping a row then never hides an error. The read takes the whole
+table's serializable predicate first, as the certified read does, so a
+missed row is the request's allowance and never a phantom. Approximation
+may change which rows come back, never whether an error is raised, and a
+row that fails the WHERE clause never comes back.
 
 A distance function answers the planner through three hooks of
-`ScalarFunction`. `vector_metric` names the metric of a call,
-VECTOR_DISTANCE's from a constant in either order, COSINE if none is
-written, and each shorthand its own. INNER_PRODUCT has none, as it
-orders greatest first. `rechecked_errors` is true of every distance.
-`parameter_type` gives a `?` in a distance's vector place the type of
-the other vector operand, so a query vector given as text is read in the
-column's dimensions and format.
+`ScalarFunction`.
+
+- `vector_metric` names the metric of a call. VECTOR_DISTANCE's comes
+  from a constant in either order, COSINE if none is written, and each
+  shorthand has its own. INNER_PRODUCT has none, since it orders greatest
+  first.
+- `rechecked_errors` is true of every distance.
+- `parameter_type` gives a `?` in a distance's vector place the type of
+  the other vector operand. So a query vector given as text is read in
+  the column's dimensions and format.
 
 `IndexMethod::serves_metric` says whether an index serves a call's
-metric. By default it is `same_metric` of `metric`, its own, with
-EUCLIDEAN and EUCLIDEAN_SQUARED serving each other as they are monotone
-in one another, the radius squared or rooted. An index whose column is
-declared NORMALIZED serves any of COSINE, DOT, EUCLIDEAN and
-EUCLIDEAN_SQUARED (R13.1), which order rows alike on vectors of norm 1
+metric. By default it is `same_metric` of `metric`, the index's own.
+EUCLIDEAN and EUCLIDEAN_SQUARED serve each other, since they are monotone
+in one another, with the radius squared or rooted. An index whose column
+is declared NORMALIZED serves any of COSINE, DOT, EUCLIDEAN and
+EUCLIDEAN_SQUARED (R13.1). These order rows alike on vectors of norm 1,
 since `|a − q|² = 1 + |q|² − 2 a·q`. Only the column's vectors need norm
 1, not the query's, and a radius is carried to EUCLIDEAN's terms
 (`index/vector/options.rs`, `unit_radius`).
 
 The filter strategy follows the condition's estimated selectivity
-(R13.2, `physical/nearest/approx.rs`). Below 1% it is a pre-filter, the
-ordinary plan with no approximate index. Up to 50% it is an in-filter,
-where the index asks a `RowFilter` of each candidate as it searches.
-Above 50% it is a post-filter, asking for more candidates and filtering
-them after. The `RowFilter` is called only during `Index::approximate`
-with no lock held (R-ERR-4), and reads the row as the statement sees it.
+(R13.2, `physical/nearest/approx.rs`).
+
+- Below `PRE_FILTER_BELOW` (1%) it is a pre-filter, the ordinary plan
+  with no approximate index.
+- Up to `POST_FILTER_ABOVE` (50%) it is an in-filter, where the index
+  asks a `RowFilter` of each candidate as it searches.
+- Above that it is a post-filter, which asks for more candidates and
+  filters them after.
+
+The `RowFilter` is called only during `Index::approximate`, with no lock
+held (R-ERR-4), and reads the row as the statement sees it.
 
 Hints follow the fetch clause as `HINT ( ... )` (R13.4,
-`parser/query/ordered/approx.rs`). VECTOR_PREFILTER, VECTOR_INFILTER and
-VECTOR_POSTFILTER override the estimate, VECTOR_INDEX(t i) chooses the
-index, and NO_VECTOR_INDEX(t) bars approximate indexes of the table.
-VECTOR_WAIT_FRESH there changes no read, since every built-in index is
-changed as its table is, with no delta store merged later. The queue of
-embeddings is waited for by the statement's leading comment hint
-instead (D103, D105).
+`parser/query/ordered/approx.rs`).
+
+- VECTOR_PREFILTER, VECTOR_INFILTER and VECTOR_POSTFILTER override the
+  estimate.
+- VECTOR_INDEX(t i) chooses the index, and NO_VECTOR_INDEX(t) bars the
+  table's approximate indexes.
+- VECTOR_WAIT_FRESH there changes no read, since every built-in index is
+  changed as its table is, with no delta store merged later. The queue of
+  embeddings is waited for by the statement's leading comment hint
+  instead (D103, D105).
 
 #### D95. The vector index methods are one Index over engines, each serving its own metric approximately
 
@@ -5299,111 +5317,126 @@ instead (D103, D105).
 search's knobs reach the engine.
 
 Each indexes one dense VECTOR column of fixed dimensions and format
-(R3.6, R10.3). FLOAT64 is refused, since the engines keep binary32. A
-SPARSE or open column, two columns, UNIQUE and NULLS NOT DISTINCT are
-refused with -900. A vector method makes no UNIQUE index, as vectors
-have no `=` (R3.11). There is no CREATE UNIQUE INDEX statement, so the
-refusal is reached by a UNIQUE constraint whose
-TABLES.UNIQUE_INDEX_METHOD names a vector method, and the method layer
-refuses as the one layer every path reaches. A null is not indexed
-(R10.6).
+(R3.6, R10.3).
 
-The metric comes from the database's registry by name (D93), an unknown
-one -103. A graph index (diskann, hnsw) takes only a SYMMETRIC,
-NON_NEGATIVE metric (R8.2), so DOT is refused with -900 unless the
-column is declared NORMALIZED, when a graph of DOT or COSINE measures by
-EUCLIDEAN. ivf is no graph and takes DOT. A built-in metric is measured
-by the vector kernels on f32 slices. A registered metric gets the
-vectors packed in the column's own format, and a failure or null is
-taken as farthest, so a broken metric misplaces entries but never fails
-a write.
+- FLOAT64 is refused, since the engines keep binary32.
+- A SPARSE or open column, two columns, UNIQUE and NULLS NOT DISTINCT are
+  refused with -900.
+- A vector method makes no UNIQUE index, since vectors have no `=`
+  (R3.11). There is no CREATE UNIQUE INDEX statement. So the refusal is
+  reached by a UNIQUE constraint whose TABLES.UNIQUE_INDEX_METHOD names a
+  vector method, and the method layer refuses, as the one layer every
+  path reaches.
+- A null is not indexed (R10.6).
 
-A metric measured by norms (COSINE) is measured by the norms the engines
-keep. Each engine stores the squared norm of every vector it holds, of
-the vector as a search reads it (a FLOAT16 record's or a code's decoded
-values), and a search works out its query's once. A distance then sums
-`q·v` alone (`adapt::normed`, DiskANN's `Metric::normed`, HNSW's and
-IVF's `Metric::between`). Each norm is summed as `kernels::squared_norm`
-sums it, the order the one-pass COSINE sums in, so the distances are bit
-for bit those of summing both norms at every call. Normalizing vectors
-as they are written would save the norms but not keep the distances or
-the vectors' identity, so the norms are kept instead. Any other metric
-ignores them.
+The metric comes by name from the database's registry (D93), and an
+unknown one is -103. A graph index (diskann, hnsw) takes only a
+SYMMETRIC, NON_NEGATIVE metric (R8.2). So DOT is refused with -900,
+unless the column is declared NORMALIZED, when a graph of DOT or COSINE
+measures by EUCLIDEAN. ivf is not a graph and takes DOT. A built-in
+metric is measured by the vector kernels on f32 slices. A registered
+metric gets the vectors packed in the column's own format. A failure or
+a null from it is taken as farthest, so a broken metric misplaces
+entries but never fails a write.
 
-Keys are projected (D85). Every vector projects to one constant key, a
-null to itself, as the engines keep no original values to return. The
-executor rechecks each candidate's row, then measures the exact distance
-itself (D94). Entries are counted (D29) by the engines. A search answers
-each row once, at its nearest entry.
+A metric measured by norms (COSINE) is measured by the norms that the
+engines keep. Each engine stores the squared norm of every vector it
+holds, of the vector as a search reads it (a FLOAT16 record's or a code's
+decoded values), and a search works out its query's once. A distance then
+sums `q·v` alone (`adapt::normed`, DiskANN's `Metric::normed`, and HNSW's
+and IVF's `Metric::between`). Each norm is summed as
+`kernels::squared_norm` sums it, in the order that the one-pass COSINE
+sums in. So the distances are bit for bit those of summing both norms at
+every call. Normalizing vectors as they are written would save the norms,
+but would not keep the distances or the vectors' identity, so the norms
+are kept instead. Any other metric ignores them.
 
-Each method declares TARGET_ACCURACY (1 to 100, default 90, changed in
-place), PQ_BYTES (0 to 65535, 0 for the quantizer's default, rebuilt)
-and NORMALIZED (ON or OFF, default OFF, rebuilt) in its own option group
-(`index/vector/options.rs`). The query's SEARCH_LIST, BEAM_WIDTH and
-PROBES win over the index's own options. TARGET ACCURACY a maps to a
-list of wanted × 100 / (101 − a), and to probes of lists × 100 / ((101 −
-a) × 80), capped at the list count (`index/vector/ask.rs`). A search
-whose query names no accuracy and no list aims at the index's
-TARGET_ACCURACY, unless the method's own SEARCH_LIST, EF_SEARCH or
-PROBES is set, which it then searches by. NORMALIZED ON refuses a
-vector whose norm is not 1 as it is written, SQLSTATE 22000, SQLCODE
--301.
+Keys are projected (D85). Every vector projects to one constant key, and
+a null to itself, since the engines keep no original values to return.
+The executor checks each candidate's row again, then measures the exact
+distance itself (D94). The engines count an entry that versions of one
+row (D29) repeat, on its one node, so the inserts and removes of versions
+balance. A search answers each row once, at its nearest entry.
 
-A `RowFilter` is called with no lock held (R-ERR-4). HNSW and IVF call
-it from their walk. DiskANN's engine filter must be `Fn + Sync`, so the
-method asks the filter after each search instead, doubling the list
-while fewer rows than asked are admitted, as the engine's own filter
-would. Each row is asked once, and the filter's first error ends the
-search.
+Each method declares these options in its own group
+(`index/vector/options.rs`):
 
-CREATE INDEX on a table while writers go on fills the index one insert
-at a time (`build_index`, `fill_index`), since `Index::load`'s contract
+- TARGET_ACCURACY, 1 to 100, default 90, changed in place;
+- PQ_BYTES, 0 to 65535, 0 for the quantizer's default, a rebuild;
+- NORMALIZED, ON or OFF, default OFF, a rebuild.
+
+The query's SEARCH_LIST, BEAM_WIDTH and PROBES win over the index's own
+options. TARGET ACCURACY a maps to a list of wanted × 100 / (101 − a),
+and to probes of lists × 100 / ((101 − a) × 80), capped at the count of
+lists (`index/vector/ask.rs`). A search whose query names no accuracy and
+no list aims at the index's TARGET_ACCURACY. But if the method's own
+SEARCH_LIST, EF_SEARCH or PROBES is set, it searches by that. NORMALIZED
+ON refuses a vector whose norm is not 1 as it is written, with SQLSTATE
+22000 and SQLCODE -301.
+
+A `RowFilter` is called with no lock held (R-ERR-4). HNSW and IVF call it
+from their walk. DiskANN's engine filter must be `Fn + Sync`, so the
+method asks the filter after each search instead. It doubles the list
+while fewer rows than were asked for are admitted, as the engine's own
+filter would. Each row is asked once, and the filter's first error ends
+the search.
+
+CREATE INDEX on a table while writers go on fills the index one insert at
+a time (`build_index`, `fill_index`), since the contract of `Index::load`
 forbids concurrent writers. The locked path (`schema.rs`) and recovery's
 rebuild call `load_index`, which runs each engine's bulk build.
 
-The locator is version 1, the column's element code, its dimensions as
-u32 and the meta page as u64. Another version, element or dimension
-count is -916. Dropping an index marks it discarded, and the last
-reference let go frees its pages. The method's checkpoint flushes every
-live index it made, then syncs its file, so a database reopens with no
-rebuild (R14.6). ALTER INDEX SET of an option that needs no rebuild
-retunes in place.
+The locator is version 1. It holds the column's element code, its
+dimensions as a u32 and the meta page as a u64. Another version, element
+or count of dimensions is -916. Dropping an index marks it discarded,
+and the last reference let go frees its pages. The method's checkpoint
+flushes every live index it made, then syncs its file, so a database
+opens again with no rebuild (R14.6). ALTER INDEX SET of an option that
+needs no rebuild tunes the index in place.
 
 #### D96. A DiskANN index keeps its graph in pages and its codes in budgeted memory
 
 The graph's nodes are pages of the method's file (`index/diskann.rs`,
-`engine/diskann.rs`). Its PQ codes and the nodes within CACHE_HOPS of
-the medoid are held in memory reserved of the budget (D38). A bulk build
-is Vamana's two passes (the DiskANN paper, Subramanya et al., NeurIPS
-2019, §2.3), merged from overlapping clusters past BUILD_MEMORY [§3.1].
-An index filled by inserts grows by FreshDiskANN. Maintenance trains its
-codes at TRAIN_AT nodes and consolidates once CONSOLIDATE_PERCENT of its
-nodes are dead. A search's list grows by the dead share first. The
-codebook is borrowed per query (`Codes::table`), so a database
-quantizer's own distance table serves. A checkpoint writes the meta
-page, and recovery mends the index from the rows redone (D25).
+`engine/diskann.rs`). Its PQ codes, and the nodes within CACHE_HOPS of
+the medoid, are held in memory reserved from the budget (D38).
 
-A search gives each node it expands the full-precision distance its read
-brought, in place of its code's, in the candidate list
-(`Frontier::settle`), so the list is ordered and cut by exact distances
-wherever they are known. With PQ_BYTES 0 the built-in PQ's codes of a
-DiskANN index are half the dimensions (`DIMS_PER_CODE_BYTE`), still an
-eighth of a FLOAT32 vector, as a byte for each four dimensions lost
-most of its recall on clustered data. An index grown by inserts prunes a
-list that a back edge takes past R to R × 10 / 13 (`fresh.rs`,
-`SLACK`), so the next back edges are appended with no prune; load's
-Vamana and consolidation still prune to R. Maintenance makes its
-hot-node cache again each time its live nodes double, and right after it
-trains its codes. `DiskAnnMethod::in_memory` pools its pages in a
-database's default pool (`db::POOL_BYTES`), as its searches read a page
-at every hop. RERANK ON gives the executor the whole search list to
-order again, OFF the rows asked.
+- A bulk build is Vamana's two passes (Subramanya et al., "DiskANN",
+  NeurIPS 2019, §2.3), merged from overlapping clusters past BUILD_MEMORY
+  [§3.1].
+- An index filled by inserts grows by FreshDiskANN.
+- Maintenance trains its codes at TRAIN_AT nodes, and consolidates once
+  CONSOLIDATE_PERCENT of its nodes are dead. A search's list grows by the
+  dead share first.
+- The codebook is borrowed for each query (`Codes::table`), so a
+  database quantizer's own table of distances serves.
+- A checkpoint writes the meta page, and recovery mends the index from
+  the rows redone (D25).
+
+A search gives each node it expands, in the candidate list, the
+full-precision distance that its read brought, in place of its code's
+(`Frontier::settle`). So the list is ordered and cut by exact distances
+wherever they are known.
+
+With PQ_BYTES 0, the built-in PQ's codes of a DiskANN index take a byte
+for each `DIMS_PER_CODE_BYTE` (2) dimensions. That is still an eighth of
+a FLOAT32 vector, and it keeps more of a clustered set's distances than
+a byte for each four dimensions would, at twice the memory.
+
+An index grown by inserts prunes a list that a back edge takes past R to
+R × 10 / 13 (`fresh.rs`, `SLACK`), so the next back edges are appended
+with no prune. Vamana in a load, and consolidation, still prune to R.
+Maintenance makes its cache of hot nodes again each time its live nodes
+double, and right after it trains its codes. `DiskAnnMethod::in_memory`
+pools its pages in a database's default pool (`db::POOL_BYTES`), since
+its searches read a page at every hop. RERANK ON gives the executor the
+whole search list to order again, and OFF gives the rows asked for.
 
 A node record keeps its vector's squared norm in its header, between the
-version count and the vector, worked out from the stored vector as it
-is encoded (`node.rs`). A search measures each node it expands by that
-norm and its query's, worked out once in `walk_with`. Vamana's build
-and FreshDiskANN's prunes measure vectors held in arrays, by `distance`.
+count of versions and the vector, worked out from the stored vector as
+it is encoded (`node.rs`). A search measures each node it expands by
+that norm and its query's, worked out once in `walk_with`. Vamana's
+build and FreshDiskANN's prunes measure vectors held in arrays, by
+`distance`.
 
 #### D97. An HNSW index is held in budgeted memory, kept as an image and a log in pages
 
