@@ -9,6 +9,8 @@
 
 use super::{Catalog, QualifiedName, SqlRoutineDesc, UsageDesc, Who};
 
+/// The first part of the name of a module's own schema.
+const PREFIX: &str = "MODULE";
 /// What separates the parts of the name of a module's own schema.
 const SEPARATOR: char = '\n';
 
@@ -61,12 +63,12 @@ impl ModuleDesc {
 /// declared local temporary tables of the module `module`, which MODULE.T
 /// names within it.
 pub fn module_schema(module: &QualifiedName) -> String {
-    format!("MODULE{SEPARATOR}{}{SEPARATOR}{}", module.auth, module.ident)
+    format!("{PREFIX}{SEPARATOR}{}{SEPARATOR}{}", module.auth, module.ident)
 }
 
 /// The module whose own schema is `schema`, if it is one's.
 pub fn module_of_schema(schema: &str) -> Option<QualifiedName> {
-    let rest = schema.strip_prefix("MODULE")?.strip_prefix(SEPARATOR)?;
+    let rest = schema.strip_prefix(PREFIX)?.strip_prefix(SEPARATOR)?;
     let (auth, ident) = rest.split_once(SEPARATOR)?;
     (!ident.contains(SEPARATOR)).then(|| QualifiedName { auth: auth.to_owned(), ident: ident.to_owned() })
 }
