@@ -15772,50 +15772,54 @@ the tables it builds. Predicate transfer, as Yang, Zhao, Yu and Koutris
 (CIDR 2024) define it, reads the chain's tables first, each filtered by
 filters of the keys of the tables read before it, so a condition on any
 table shrinks the others. The planner plans a phase, `Plan::Transfer`,
-over a chain once the rest of the plan is made, and EXPLAIN shows it as
-`PredicateTransfer` above the chain.
+over a chain once the rest of the plan is made (`physical/transfer.rs`),
+and EXPLAIN shows it as `PredicateTransfer` above the chain.
 
 - A chain is inner hash joins, LEFT outer joins of no condition of an
   operand's own, and the filters and projections over them, its leaves
   the plans below. A LEFT join's key transfers from its left operand to
   its right alone, as a left row no right row matches is still a row of
-  the join, with nulls [ISO/IEC 9075:1992 §7.5 GR4]. A key on which nulls
-  match transfers in no chain with a LEFT join, as a row it made with
-  nulls would match it. A leaf has the same number for the planner
-  and the executor, its place in a walk of left inputs before right ones,
-  past the operators EXPLAIN ANALYZE counts.
-- A step is a key of a hash join that is a column of a leaf on each side.
-  Its filter holds the keys of the rows one leaf kept and judges the
-  other's column, as a runtime filter does (D369): a range of an exact key
-  and a blocked Bloom filter of the keys' hashes. A row it drops matches
-  no row of the other leaf, so no row of the chain holds it. The joins then
-  run in their planned order over the rows kept, so the chain gives the
-  same rows in the same order.
+  the join, with nulls [ISO/IEC 9075:1992 §7.5 GR4]. A key on which
+  nulls match transfers in no chain with a LEFT join, as a row it made
+  with nulls would match it. A leaf has the same number for the planner
+  and the executor, its place in a walk of left inputs before right
+  ones, past the operators EXPLAIN ANALYZE counts.
+- A step is a key of a hash join that is a column of a leaf on each
+  side. Its filter holds the keys of the rows one leaf kept and judges
+  the other's column, as a runtime filter does (D369), by a range of an
+  exact key and a blocked Bloom filter of the keys' hashes. A row it
+  drops matches no row of the other leaf, so no row of the chain holds
+  it. The joins then run in their planned order over the rows kept, so
+  the chain gives the same rows in the same order.
 - No operator of the chain or of its leaves may raise an error or a
-  warning (`Plan::can_raise`), so no operator raises on fewer rows than it
-  would (D15), and no leaf is the operand of a guard (D373), whose part
-  can raise.
-- The phase reads each leaf whole, so a chain under a limit not of a sort
-  is planned as it was, and so is one inside a part run in parallel,
-  whose morsels the phase is no step of. The chain must give batches,
-  every table it reads read by batch, its rows asked for in no order.
+  warning (`Plan::can_raise`). So no operator raises on fewer rows than
+  it would (D15), and no leaf is the operand of a guard (D373), whose
+  part can raise.
+- The phase reads each leaf whole. So a chain under a limit not of a
+  sort is planned with no phase, and so is one inside a part run in
+  parallel, whose morsels the phase is no step of. The chain must give
+  batches, every table it reads read by batch, its rows asked for in no
+  order.
 - A plan with a phase is never kept for a prepared statement's next
-  executions (D422): a phase is of no shape a kept plan compares alike.
+  executions (D422), as a phase is of no shape a kept plan compares
+  alike.
 - PLANNER.PREDICATE_TRANSFER, ON by default and of a session's scope,
-  plans phases; OFF plans none, as to compare the two.
+  plans phases. OFF plans none, so the two can be compared.
 
 #### D666. Predicate transfer goes along a maximum spanning tree of the chain's leaves rooted at the largest, up and back
 
 The steps run along a tree of the chain's leaves, as LargestRoot in Zhao
-et al., Robust Predicate Transfer (SIGMOD 2025), builds it: a maximum
-spanning tree of the leaves joined by keys, each edge weighed by the keys
-its two leaves share, rooted at the leaf of the most estimated rows. Each
-leaf sends to its parent after the leaves below it, then each parent
-sends to its leaves before they send to theirs. For a chain acyclic once
-its equalities are classes, one pass up and one back reduce each leaf to
-the rows some row of the chain holds. A key of a cycle that is no edge of
-the tree transfers nothing; its join still filters as any. A chain whose
-keys leave a leaf unjoined has no tree and no phase.
+et al., "Robust Predicate Transfer" (SIGMOD 2025), builds it. It is a
+maximum spanning tree of the leaves joined by keys, each edge weighed by
+the keys its two leaves share, rooted at the leaf of the most estimated
+rows. Each leaf sends to its parent after the leaves below it, then
+each parent sends to its leaves before they send to theirs.
+
+For a chain acyclic once its equalities are classes, one pass up and one
+back reduce each leaf to the rows some row of the chain holds. A key of
+a cycle that is no edge of the tree transfers nothing, and its join
+still filters as any. A chain whose keys leave a leaf unjoined has no
+tree and no phase.
 
 #### D667. A transfer step is kept where its keys are at most half the values it judges, and the phase is planned where it pays
 
@@ -15823,114 +15827,119 @@ A step's filter holds at most as many keys as its leaf's rows kept and
 the values of its column, by the leaf's table's statistics. The step is
 kept only where those are at most half the values of the column it
 judges, so it is expected to drop at least half of that leaf's rows, as
-RPT+ (Qiao, Boncz and Zhang, PVLDB 2026) builds a filter only where it is
-expected to drop rows. A leaf's rows are reduced by each step taken
-before, its keys taken as spread alike and independent (Selinger et al.,
-1979). The phase is planned if the rows its steps are expected to drop,
-each worth half a row read, outweigh an insert into and a probe of a Bloom
-filter of each row of each step, a tenth of a row read each, and the
-phase's own cost, a fixed number of rows read (`PHASE_ROWS`). Of the chain's first leaf, only the
-rows dropped past those a filter of the other leaf as planned would drop
-are counted, as its scan is told the runtime filters of the builds joined
-with it already (D369).
+RPT+ (Qiao, Boncz and Zhang, PVLDB 2026) builds a filter only where it
+is expected to drop rows. A leaf's rows are reduced by each step taken
+before, its keys taken as spread alike and independent (Selinger et
+al., 1979).
+
+The phase is planned if the rows its steps are expected to drop
+outweigh its cost (`physical/transfer/payoff.rs`). Each row dropped is
+worth half a row read. Each row of each step costs an insert into and a
+probe of a Bloom filter, a tenth of a row read each, and the phase costs
+a fixed number of rows read of its own (`PHASE_ROWS`). Of the chain's
+first leaf, only the rows dropped past those a filter of the other leaf
+as planned would drop are counted, as its scan is told the runtime
+filters of the builds joined with it already (D369).
 
 #### D668. A phase holds its leaves within its work area, reads a leaf past it again with its filters, and stops a filter that keeps most rows
 
 The executor takes the chain's leaves out of it and takes the steps in
-order. The leaf a step's filter is made of is read, told every filter made
-for it so far as a hash join tells its scan (D369), and its batches held
-with the rows kept, charged to the phase's work area (D38); a leaf held
-already is judged by the filters made for it since. Each leaf then goes
-back into the chain, held, or told its filters, and the chain runs over
-them. A leaf past what is left of the work area is not held: its filter is
-made of its key's vector alone as it is read, and it is read again in the
-chain, told every filter made for it, as Robust Predicate Transfer streams
-its largest relation. A filter that keeps more than nine in ten of the
-rows of its first batches stops judging them (D369), and the step back
-along its edge is not taken, as RPT+ drops a transfer that does not pay.
-None of these changes the rows.
+order. The leaf a step's filter is made of is read, told every filter
+made for it so far as a hash join tells its scan (D369), and its batches
+are held with the rows kept, charged to the phase's work area (D38). A
+leaf held already is judged by the filters made for it since. Each leaf
+then goes back into the chain, held, or told its filters, and the chain
+runs over them.
+
+A leaf past what is left of the work area is not held. Its filter is
+made of its key's vector alone as it is read, and it is read again in
+the chain, told every filter made for it, as Robust Predicate Transfer
+streams its largest relation. A filter that keeps more than nine in ten
+of the rows of its first batches stops judging them (D369), and the step
+back along its edge is not taken, as RPT+ drops a transfer that does not
+pay. None of these changes the rows.
 
 #### D813. A pool's test reading a page fails first if a frame is left latched exclusively
 
 A read waits for its frame's latch, and a thread that still holds the
-page for writing holds that latch, so it would wait for ever. A test of
-the pool's stamps that took one while it held a page for writing hung
-for a day instead of failing. The thread was the only one left, and its
-own write guard held the latch. The stamps' tests now count the frames
-latched exclusively, with a try that never waits, before each read, and
-fail if any is. The pool itself is unchanged. The hang came from the
-test's own order of holding and reading, not from an order in which the
-pool takes its latches, and the test as it is now on main never held
-and read at once.
+page for writing holds that latch. A test that reads a page while it
+holds a page for writing, alone in its run, would wait for ever on its
+own write guard rather than fail.
+
+So the stamps' tests count the frames latched exclusively, with a try
+that never waits, before each read, and fail if any is
+(`disk/buffer/versions.rs`). The pool itself takes its latches in no
+order that could make it wait so, since such a wait comes only of a
+test's own order of holding and reading.
+
 #### D814. A leaf a delete leaves sparse merges into its right neighbour when the two fit in three quarters of a page
 
 A table's rows take new ids at the right edge of its tree, so a row
-deleted and inserted again never returns to its leaf. When only the
-leaves that deletes emptied were taken out, the rest stayed sparse for
-good. Under a steady
-mix of deletes and inserts, the live rows spread over about three times
-the pages, and every checkpoint wrote all of them.
+deleted and inserted again never returns to its leaf. If only the leaves
+that deletes emptied were taken out, the rest would stay sparse for
+good. Under a steady mix of deletes and inserts the live rows would
+spread over several times the pages, and every checkpoint would write
+all of them.
 
-A delete that leaves its leaf at most three eighths full now tries to
+So a delete that leaves its leaf at most three eighths full tries to
 merge it into its right neighbour (`engine/tree/merge.rs`). If the
 entries of both fit in three quarters of a page, the neighbour is
 written with all of them, and the leaf is taken out as an emptied one
-is (D31, `reclaim.rs`), its range given to the neighbour. The leaf on
-its left, the leaf, the neighbour and their parent are locked in that
-order, bottom to top and left to right, as every writer locks, so no
-writer changes either leaf between the neighbour written and the leaf
-marked deleted. Keys move only right, as in a split, so a scan or read
-that reaches the leaf afterwards follows its link to where its keys
-went, and a scan returns no key twice. A leaf first or last under its
-parent stays, as an empty one does.
+is (D31, `engine/tree/reclaim.rs`), its range given to the neighbour.
+The leaf on its left, the leaf, the neighbour and their parent are
+locked in that order, bottom to top and left to right, as every writer
+locks. So no writer changes either leaf between the neighbour written
+and the leaf marked deleted. Keys move only right, as in a split, so a
+scan or read that reaches the leaf afterwards follows its link to where
+its keys went, and a scan returns no key twice. A leaf first or last
+under its parent stays, as an empty one does.
 
-Three quarters is derived from the node layout, not swept. The longest
-entry takes a quarter of a page less two headers, so a leaf merged to
-three quarters takes any entry next without splitting, and two halves
-of a split together fill more than three quarters, so a split is not
-undone. A larger share could leave a merged leaf to split at the next
-insert, and a smaller one only leaves more pages. A leaf is tried at
-half that share, three eighths, because one fuller can only merge with
-a smaller neighbour, which tries its own right one.
+Three quarters is derived from the node layout. The longest entry takes
+a quarter of a page less two headers, so a leaf merged to three quarters
+takes any entry next without splitting. Two halves of a split together
+fill more than three quarters, so a split is not undone. A larger share
+could leave a merged leaf to split at the next insert, and a smaller one
+only leaves more pages. A leaf is tried at half that share, three
+eighths, because one fuller can only merge with a smaller neighbour,
+which tries its own right one.
 
 A tree's pages reach the file through the shadowed data file, as a
-split's do (D25), so a merge is in a checkpoint whole or not at all, and
+split's do (D25). So a merge is in a checkpoint whole or not at all, and
 the log redoes the deletes after it.
 
 Freeing a leaf's page is not part of the delete that took it out. Once
 no operation may hold the page, the next unlink frees it, which writes
 it zeroed. If its file fails that write, as a checkpoint's failed sync
 leaves writes failing, the page is kept to free at a later unlink, and
-the delete stands: the tree no longer reaches the page, so until then it
-is only space. Failing the delete would fail the undo of an insert,
-which deletes, and so damage its table.
+the delete stands. The tree does not reach the page, so until then it is
+only space. Failing the delete would fail the undo of an insert, which
+deletes, and so damage its table.
 
 The pages taken out and not yet freed are noted in the tree's meta page
 too (`engine/tree/retired.rs`), not only in memory, so a crash loses
 none for good. A tree opened takes the pages its meta page notes as its
 own to free, as no operation of the run before can hold them. A page is
-noted after the tree stops reaching it and unnoted before it is freed,
-so a checkpoint's image never notes a page its tree reaches, nor one
-freed and given again; a checkpoint in between costs a page of space.
+noted after the tree stops reaching it and unnoted before it is freed.
+So a checkpoint's image never notes a page its tree reaches, nor one
+freed and given again, and a checkpoint in between costs a page of
+space.
 
 #### D822. An update's log record writes the columns it changed in place, and a scan's batch has room for its rows before it gathers them
 
-An update's log record (D475) wrote each column of the row before into a
-vector of its own to compare it with the row after, and the columns that
-changed into a second vector, copied into the record at its end. A scan's
-batch gathered from records in place (D31) began each batch's vectors
-empty, as the last batch took them, and grew them by doubling to the
-rows asked for.
+An update's log record (D475) holds of the row before only the columns
+that changed. Writing each column of the row before into a vector of
+its own to compare it with the row after, and the columns that changed
+into a second vector copied into the record at its end, would allocate
+twice for each update. So the row before's columns are written straight
+into the record after the count, each taken back again if its bytes are
+those it has after, and the count is written last into its place
+(`log/record/images.rs`).
 
-So the row before's columns are written straight into the record after
-the count, each taken back again if its bytes are those it has after,
-and the count is written last into its place (`log/record/images.rs`).
-A batch reserves room in each column's vector for the rows it is asked
-for before it gathers them (`Gathering::reserve`). A batch is at most
-`BATCH_ROWS` rows, so the room is bounded, and a scan that stops short
-of it leaves only that room unused. In a TPC-C profile at 2 users they
-were among the allocation sites outside planning, with the log's
-update images the largest.
+A scan's batch gathered from records in place (D31) reserves room in
+each column's vector for the rows it is asked for before it gathers
+them (`Gathering::reserve`, `engine/rows/gathered.rs`), rather than grow
+them by doubling. A batch is at most `BATCH_ROWS` rows, so the room is
+bounded, and a scan that stops short of it leaves only that room unused.
 
 #### D835. A write decodes the row it replaced once, for its caller and the zone it widens alike
 
