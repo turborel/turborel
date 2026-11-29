@@ -268,17 +268,16 @@ impl XmlValue {
 
     /// \[DESIGN\] Whether it may be a value of a type of XMLSCHEMA [§4.2.3],
     /// so whether each element of it has a type annotation, which only a
-    /// validation gives (`xml::schema::validate`). A value held stored is one a table
-    /// keeps, of a column whose type was checked as it was stored; a value
-    /// sent as text is parsed, so untyped.
+    /// validation gives (`xml::schema::validate`). A value held stored is
+    /// read, as its stored form keeps its annotations, since not every one
+    /// is a validated column's. One inside an array or a row is held so
+    /// whether validated or not (`nested::xml_inline`). A value sent as
+    /// text is parsed, so untyped.
     ///
     /// # Errors
     ///
     /// The errors of reading it.
     pub fn annotated(&self) -> Result<bool> {
-        if let Form::Stored(_) = &self.0 {
-            return Ok(true);
-        }
         let sequence = self.sequence()?;
         Ok(sequence.items().iter().all(|item| match item {
             xml::Item::Atomic(_) => true,
@@ -402,5 +401,35 @@ impl Value {
             return x.stored_lob_mut();
         }
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::xml::{Annotation, Builder, ElementStart, Item, Node, NodeId, QName};
+
+    /// `<a/>` parsed, so untyped, as a value of its sequence.
+    fn untyped() -> XmlValue {
+        XmlValue::of(Sequence::document(xml::parse("<a/>", Syntax::Content, Whitespace::Preserve).unwrap()))
+    }
+
+    /// Verifies: [ISO/IEC 9075-14:2006 draft §4.2.3] [DESIGN] a value held
+    /// stored counts as annotated only if each of its elements is, as a
+    /// validation leaves it. It is a regression test, as an untyped value
+    /// once counted as annotated once stored, as one inside an array is.
+    #[test]
+    fn only_a_validated_stored_value_is_annotated() {
+        let plain = untyped();
+        assert!(!plain.annotated().unwrap());
+        assert!(!XmlValue::stored(plain.lob().unwrap()).annotated().unwrap());
+        let mut b = Builder::parentless();
+        b.start_element(ElementStart { name: QName::local("a"), bindings: Vec::new(), attributes: Vec::new() }).unwrap();
+        b.annotate(NodeId::ROOT, &Annotation::any_type(), (false, false, false)).unwrap();
+        b.end_element().unwrap();
+        let node = Node::new(Arc::new(b.finish().unwrap()), NodeId::ROOT);
+        let typed = XmlValue::of(Sequence::new(vec![Item::Node(node)]));
+        assert!(typed.annotated().unwrap());
+        assert!(XmlValue::stored(typed.lob().unwrap()).annotated().unwrap());
     }
 }
