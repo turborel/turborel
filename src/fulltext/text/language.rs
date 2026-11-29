@@ -371,11 +371,6 @@ impl Language {
         self.served_stems() || self.profile().program.is_some()
     }
 
-    /// Whether it has stop words of its own.
-    pub fn has_stop_words(self) -> bool {
-        self.serving().is_some_and(|s| s.stop_words().is_some()) || self.profile().stop.is_some()
-    }
-
     /// Whether its text is read as character bigrams (D323).
     pub fn reads_bigrams(self) -> bool {
         !self.served_segments() && self.profile().cut == Cut::Bigrams

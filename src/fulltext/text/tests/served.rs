@@ -57,7 +57,7 @@ fn a_served_language_is_named_and_cut_by_its_plugin() {
     assert!(register("PAIRS_TEST", "Y", &served).is_err(), "another extension's");
     let language = Language::named("Pairs_Test").unwrap();
     assert_eq!((language, language.name()), (Language::Served(u8::try_from(slot).unwrap()), "PAIRS_TEST"));
-    assert!(language.stems() && language.has_stop_words() && !language.reads_bigrams());
+    assert!(language.stems() && !language.reads_bigrams());
     let tokens: Vec<_> = tokenize("ABcd. Efgh".chars().map(Ok), language).map(Result::unwrap).collect();
     let words: Vec<(&str, u32, u32)> = tokens.iter().map(|t| (t.word.as_str(), t.offset, t.sentence)).collect();
     assert_eq!(words, [("ab", 0, 1), ("cd", 2, 1), (". ", 4, 1), ("ef", 6, 2), ("gh", 8, 2)], "as it cuts them");
