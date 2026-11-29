@@ -32,12 +32,18 @@ pub struct Keyed<'a> {
     pub method: &'a dyn IndexMethod,
     pub types: &'a [DataType],
     pub keys: &'a [Key; 3],
+    /// What makes each new index of the case, if not `IndexMethod::create`,
+    /// as a temporary table's instance makes its own.
+    pub make: Option<&'a dyn Fn() -> Arc<dyn Index>>,
 }
 
 impl Keyed<'_> {
     /// A new index of the case.
     fn made(&self) -> Arc<dyn Index> {
-        Arc::from(self.method.create(self.types).unwrap())
+        match self.make {
+            Some(make) => make(),
+            None => Arc::from(self.method.create(self.types).unwrap()),
+        }
     }
 
     /// The key of `at`, a place in its keys.

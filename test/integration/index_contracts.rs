@@ -6,6 +6,7 @@
 
 mod builtins;
 mod entries;
+mod temporary;
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -378,7 +379,7 @@ const BUILT_IN_METHODS: usize = 17;
 /// predicate's and approximate search's it is given.
 fn served(case: &builtins::Case) {
     let method = &*case.method;
-    let keyed = entries::Keyed { method, types: &case.types, keys: &case.keys };
+    let keyed = entries::Keyed { method, types: &case.types, keys: &case.keys, make: None };
     entries::entries_contract(&keyed);
     entries::load_contract(&keyed);
     match &case.compared {
@@ -401,6 +402,20 @@ fn served(case: &builtins::Case) {
     }
 }
 
+/// Checks the entries and load contracts of the indexes `case`'s method
+/// makes of a temporary table's instance in `pages`, if it serves one, as
+/// of those it makes of a base table (RULES.md D49).
+fn served_temporary(case: &builtins::Case, pages: &turborel::index::InstancePages) {
+    let method = &*case.method;
+    if method.temporary_indexes().is_none() {
+        return;
+    }
+    let make = || temporary::made_in(method, &case.types, pages).unwrap();
+    let keyed = entries::Keyed { method, types: &case.types, keys: &case.keys, make: Some(&make) };
+    entries::entries_contract(&keyed);
+    entries::load_contract(&keyed);
+}
+
 /// Verifies: [EXTENSION] RULES.md R-SAFE-3, D34, D85, D443: every one of
 /// the seventeen built-in index methods, in a pager file as a database
 /// keeps them, keeps the parts of the `IndexMethod` and `Index`
@@ -413,7 +428,9 @@ fn served(case: &builtins::Case) {
 /// comparisons, the comparison, prefix and range contracts; of one
 /// declaring a function predicate, every match among its candidates, each
 /// once; of one declaring an approximate search, candidates of rows it
-/// holds, each once.
+/// holds, each once. Of a method that serves a temporary table, the
+/// indexes it makes of an instance (`TemporaryIndexes::create_in`) keep
+/// the entries and load contracts too (RULES.md D49).
 #[test]
 fn every_built_in_index_method_keeps_the_contract_it_declares() {
     let scratch = Scratch::new("contract-every-method");
@@ -422,9 +439,13 @@ fn every_built_in_index_method_keeps_the_contract_it_declares() {
     let names: HashSet<&str> = cases.iter().map(|c| c.method.name()).collect();
     assert_eq!((cases.len(), names.len()), (BUILT_IN_METHODS, BUILT_IN_METHODS), "{names:?}");
     // Each method checked whatever another breaks, so one run names them all.
+    let pages = temporary::instance(&pool, file);
     let mut failed = Vec::new();
     for case in &cases {
         if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| served(case))).is_err() {
+            failed.push(case.method.name());
+        }
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| served_temporary(case, &pages))).is_err() {
             failed.push(case.method.name());
         }
     }
