@@ -26072,15 +26072,16 @@ such a partition is split.
 - The last wave counts, before it merges, the groups each partition
   holds of the waves before and is handed by the wave's morsels
   (`exec/parallel/grouped/waves/split.rs`, `held_of`). These are
-  counts, not an estimate. A partition that holds more than a thread's
-  share of all of them, the degree's threads sharing them, is split
-  into the fewest sub-parts of which each would hold no more than a
-  share were its groups spread evenly, a power of two (`units`), so no
-  more than the power of two next to the degree. Every other partition
-  is one unit. The units are merged on the threads in the order of
-  their partitions, a split partition's sub-parts one after another.
-  D1435 splits a partition at a part of a share and takes the units
-  largest first.
+  counts, not an estimate. A thread's share is all of them over the
+  degree's threads, and a part is a share over `PIECES` (D1435). On
+  more than one thread, a partition that holds more than a part is
+  split into the fewest sub-parts of which each would hold no more
+  than a part were its groups spread evenly, a power of two (`units`),
+  so no more than the power of two next to the degree times `PIECES`.
+  Every other partition is one unit. The units are taken on the threads
+  largest first, as D1435 says, and their results are put back in the
+  order of their partitions, a split partition's sub-parts one after
+  another.
 - A sub-part is named by bits of the hash of its groups' whole key
   (`exec/table/made/split.rs`, `absorb_sub`), the bits a wide
   partition's sub-parts are named by (D1301), which no partition is
@@ -26109,10 +26110,10 @@ such a partition is split.
   their rows is split (`Outer::splits`,
   `exec/table/states/any_order.rs`). Those functions are counts, and
   exact totals, means and extremes kept in columns, their own or a
-  part's (D1186). A sum of
-  approximate numbers rounds as it adds, an extreme of texts keeps the
-  first of values equal, and an accumulator merges as its own code
-  does, so a pair with any of them is merged whole. A partition the
+  part's (D1186). A sum of approximate numbers rounds as it adds, an
+  extreme of texts keeps the first of values equal, and an accumulator
+  merges as its own code does, so a pair with any of them is merged
+  whole. A partition the
   waves before left wide is not split. A set function of the second
   that merges a part of the first's (D1280) keeps that part's states,
   so it is judged by the first's function the part is of
@@ -26140,8 +26141,7 @@ Aggregation Algorithms", SIGMOD 1995, section 2).
 
 The groups, their order and each set function's value are those of the
 partition merged whole, and nothing stored or sent depends on the
-split. A unit test splits a partition of
-morsels and of a frozen table into 1, 2, 4 and 8 sub-parts and shows
+split. A unit test splits a partition of morsels and of a frozen table into 1, 2, 4 and 8 sub-parts and shows
 their tables hold the partition's groups, each once, with its states
 and first row. A unit test shows which partitions are split and into
 how many sub-parts. A unit test of the waves runs a pair one value of
@@ -27617,8 +27617,8 @@ frame one past the one found.
 
 #### D1435. The last wave's units are split to a part of a thread's share and taken largest first
 
-D1326 splits a pair's partition that holds more than a thread's share
-of the last wave's groups. Were the threads to take the units in the
+D1326 splits a pair's partition that holds many of the last wave's
+groups. Were the threads to take the units in the
 order of their partitions, a heavy partition under a share, and so
 whole, whose number comes late would begin when most of the work was
 done, and its merge would run on with one or two threads busy.
