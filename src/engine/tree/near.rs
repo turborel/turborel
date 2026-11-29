@@ -346,7 +346,7 @@ where
         None => None,
     };
     let found = match hit {
-        Some(next) => Ok(next),
+        Some(place) => Ok(place),
         None => leaf.search(key)?,
     };
     *at = found.ok();
