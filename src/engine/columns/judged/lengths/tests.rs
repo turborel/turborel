@@ -304,3 +304,58 @@ fn a_lane_read_whole_gives_every_rows_length() {
     bare.lanes = vec![None; 2];
     assert!(lane_of_run(&bare, (&pages, &mut prepared), 1, (0, 2048)).unwrap().is_none(), "no lane");
 }
+
+/// Verifies: [ISO/IEC 9075-2:2023 §4.3.2] RULES.md D1430: lengths judged
+/// of a lane's runs with none written keep, for each operator, the rows
+/// whose length compares with 0 so, of a lane kept as runs with no null,
+/// alike over the whole group, a run cut inside runs and a run of one
+/// run; and give nothing of a run with a null among its rows, of a lane
+/// whose lengths change too often to be kept as runs, nor of a group with
+/// no lane, those then judged as before.
+///
+/// Decision: the lane keeps its lengths as runs, or not; a null is among
+/// the run's rows, or not; the group keeps a lane, or not.
+#[test]
+fn a_lanes_runs_judged_with_no_length_written_keep_the_rows_compared_so() {
+    let runs = |n: usize| Value::Char(["word", ""][(n / 100) % 2].into());
+    let nulled = |n: usize| if n == 4321 { Value::Null } else { runs(n) };
+    let often = |n: usize| Value::Char(["one", "three", ""][n % 3].into());
+    let length = |n: u32| if (n / 100) % 2 == 0 { 4 } else { 0 };
+    for op in OPS {
+        let keeps = |l: i64| op.holds(l.cmp(&0));
+        let wanted = |(from, to): (u32, u32)| -> Vec<u32> { (from..to).filter(|&n| keeps(length(n))).map(|n| n - from).collect() };
+        for run in [(0, 5000), (150, 3333), (200, 300)] {
+            assert_eq!(lane_kept_of(&runs, true, op, run), Some(wanted(run)), "{op:?} of runs, rows {run:?}");
+        }
+        assert_eq!(lane_kept_of(&nulled, true, op, (4000, 4400)), None, "{op:?} with a null");
+        assert_eq!(lane_kept_of(&nulled, true, op, (0, 4000)), Some(wanted((0, 4000))), "{op:?} before the null");
+        assert_eq!(lane_kept_of(&often, true, op, (0, 5000)), None, "{op:?} of lengths not kept as runs");
+        assert_eq!(lane_kept_of(&runs, false, op, (0, 5000)), None, "{op:?} with no lane");
+    }
+}
+
+/// What `lane_kept` keeps of the run `run` of a group of `ROWS` rows whose
+/// text is `text`, by `op` with 0, the group keeping its lane if `lane`.
+fn lane_kept_of(text: &dyn Fn(usize) -> Value, lane: bool, op: CompOp, run: (u32, u32)) -> Option<Vec<u32>> {
+    use crate::engine::columns::scan::lane_kept;
+    let (pool, file) = file();
+    let pages = Pages {
+        pool: &pool,
+        file,
+        capacity: 8192,
+        sealing: &Plain,
+        compress: true,
+        pax: false,
+        imprints: false,
+        kernels: &crate::kernels::Portable,
+        base: 0,
+        sink: None,
+    };
+    let rows: Vec<Row> = (0..ROWS).map(|n| vec![Value::Exact(Decimal::new(i128::try_from(n).unwrap(), 0)), text(n)]).collect();
+    let ids: Vec<u64> = (1..=u64::try_from(ROWS).unwrap()).collect();
+    let mut group = Group::write(&pages, &[INTEGER, TEXT], (&ids, &rows), (&[], &[], &[])).unwrap();
+    if !lane {
+        group.lanes = vec![None; 2];
+    }
+    lane_kept(&group, (&pages, &mut Prepared::default()), 1, run, &|l: i64| op.holds(l.cmp(&0))).unwrap()
+}

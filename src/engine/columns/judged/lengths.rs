@@ -27,9 +27,15 @@
 //! read at a place, and no row is judged alone. The lengths of a column
 //! measured are held for its batch as before. A run asked of some of its
 //! rows, and a conjunct true of a null, are judged as before.
+//!
+//! \[DESIGN\] (RULES.md D1430) Of a column not measured, whose lengths
+//! are not handed on, a run whose lane's chunks keep their lengths as
+//! runs, or as one value, with no null among its rows is judged of the
+//! runs themselves (`lane_kept`), each run's length compared once and its
+//! rows kept as a range, no length written for a row.
 
 use super::super::group::{Group, Seal};
-use super::super::scan::{Reading, lane_of_run, octets_at};
+use super::super::scan::{Reading, lane_kept, lane_of_run, octets_at};
 use super::Pred;
 use super::proved::{every, every_part};
 use crate::error::Result;
@@ -63,6 +69,12 @@ pub(super) fn kept<S: Seal>(
     // Of a whole run, its lane read whole, its lengths held for its batch
     // if the column is measured (RULES.md D1375).
     if given.is_none() && !pred.of_null {
+        // Of a column not measured, its lengths judged of the lane's runs,
+        // none written (RULES.md D1430).
+        let keeps = |length: i64| op.holds(length.cmp(&0));
+        if !measured && let Some(kept) = lane_kept(group, (pages, &mut *prepared), pred.column, (from, to), &keeps)? {
+            return Ok(Some(kept));
+        }
         let kernels = pages.kernels;
         if let Some(lengths) = lane_of_run(group, (pages, &mut *prepared), pred.column, (from, to))? {
             let kept = kept_of_lane(&lengths, op, kernels);

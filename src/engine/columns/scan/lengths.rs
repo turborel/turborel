@@ -110,6 +110,57 @@ pub fn lane_of_run<S: Seal>(group: &Group, reading: Reading<'_, '_, S>, column: 
     }))
 }
 
+/// \[DESIGN\] (RULES.md D1430) The places, from `from`, of the rows of
+/// the run `from` to `to` of `group`'s column `column` whose octet length
+/// `keeps`, judged of the column's lengths lane where each of its chunks
+/// keeps its lengths as runs, or as one value, with no null among the
+/// run's rows: a run's length tested once and its rows kept or passed
+/// over as a range, no length written for a row, as a column read only to
+/// be judged is judged of its encoding (Abadi, Myers, DeWitt and Madden,
+/// "Materialization Strategies in a Column-Oriented DBMS", 2007). None of
+/// a group with no lane of the column, or if a chunk is not so.
+///
+/// # Errors
+///
+/// As reading a chunk.
+pub fn lane_kept<S: Seal>(
+    group: &Group,
+    (pages, prepared): Reading<'_, '_, S>,
+    column: usize,
+    (from, to): (u32, u32),
+    keeps: &dyn Fn(i64) -> bool,
+) -> Result<Option<Vec<u32>>> {
+    let Some(lane) = group.lane(column) else { return Ok(None) };
+    let key = group.lane_key(column);
+    let (mut kept, mut covered) = (Vec::new(), from);
+    let mut unpacked = std::mem::take(&mut prepared.unpacked);
+    let mut read = Ok(Some(()));
+    for zone in lane.iter().filter(|z| z.run.first < to && z.run.first.saturating_add(z.run.rows) > from) {
+        let (first, end) = (zone.run.first.max(from), zone.run.first.saturating_add(zone.run.rows).min(to));
+        let at = |p: u32| usize::try_from(p.saturating_sub(zone.run.first)).unwrap_or(usize::MAX);
+        // A chunk that does not go on from the rows judged so far leaves
+        // rows no length is known of.
+        if first != covered {
+            read = Ok(None);
+            break;
+        }
+        let base = first.saturating_sub(from);
+        let held = prepared.with(pages, (key, zone, &LENGTH), |chunk, _| {
+            Ok(chunk.kept_of_runs((at(first), at(end)), keeps, (&mut kept, base), &mut unpacked).filter(|&ran| ran).map(|_| ()))
+        });
+        if !matches!(held, Ok(Some(()))) {
+            read = held;
+            break;
+        }
+        covered = end;
+    }
+    prepared.unpacked = unpacked;
+    if read?.is_none() || covered != to {
+        return Ok(None);
+    }
+    Ok(Some(kept))
+}
+
 /// \[DESIGN\] (RULES.md D1319) The runs of positions of `group`'s rows in
 /// the parts `condition` may match, if it compares a column unpadded
 /// with the empty string and the group keeps the column's lengths. The

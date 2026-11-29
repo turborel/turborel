@@ -889,6 +889,7 @@ verification approach DO-178C expects (§8).
 | D1405 | A morsel of a grouping whose partitions may go wide hands each partition's groups on by the sub-parts of the hash bits below it |
 | D1407 | A grouping hands its groups among 128 partitions, a join among 64 |
 | D1411 | A wave's merge shares the chunks its new groups' texts lie in, and keeps one shared only where the partitions take half of it |
+| D1430 | A comparison with the empty string of a whole run judges its lane's runs with no length written for a row |
 
 ### The project
 
@@ -27091,6 +27092,41 @@ partitions take of it, that a lane never writes to a chunk it shares,
 and that partitions holding shared chunks are spilled and read back
 whole. Mutations keep every chunk whatever is taken of it, and count
 no octet into the wave's sums.
+
+#### D1430. A comparison with the empty string of a whole run judges its lane's runs with no length written for a row
+
+A run judged of all its rows reads its column's lengths lane whole
+(D1375). Each chunk's lengths are unpacked as runs, and every run's
+length is then written once for each of its rows, before the lengths
+are judged once a run. Of a column the scan gives in full, whose
+lengths are not handed on, those writes serve nothing but the
+judgment. A text that is empty in most rows keeps long runs, so the
+writes were most of the cost of the comparison.
+
+- Where the scan does not give the column measured, a run is judged of
+  the lane's runs directly (`lane_kept` in
+  `engine/columns/scan/lengths.rs`). Each chunk's runs are unpacked as
+  `zone_words` unpacks them (D1315), each run's length is compared with
+  0 once, and the run's rows are kept or passed over as a range
+  (`Runs::kept_of` in `engine/columns/runs.rs`). A chunk of one value
+  is judged once. No length is written for a row.
+- A chunk with a null among the run's rows, or one whose lengths are
+  kept otherwise, judges the run as before, so a null's row is never
+  kept. A column measured holds its lengths for its batch as before.
+- The rows kept are the same as those D1375 keeps, as the lengths are
+  the same and each is compared as before.
+
+This is late materialization of a column read only to be judged, as
+Abadi, Myers, DeWitt and Madden describe it ("Materialization
+Strategies in a Column-Oriented DBMS", ICDE 2007). The predicate runs
+on the compressed form, and positions are made only for the rows it
+keeps.
+
+The unit tests judge lanes kept as runs over the whole group, over a
+run cut inside runs and over a run of one run, for each operator. They
+also check a run with a null, a run before the null, a lane not kept as
+runs and a group with no lane. Mutations turn a run's comparison, and
+let a chunk with a null be judged of its runs.
 
 ## 2. Project layout
 

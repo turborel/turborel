@@ -239,6 +239,28 @@ impl<'a> Chunk<'a> {
         Some(ran)
     }
 
+    /// \[DESIGN\] (RULES.md D1430) Of runs, or one value, with no null at
+    /// positions `from` to `to`, the rows among them whose value `keeps`
+    /// pushed to `kept`, their places past `base` (`Body::kept_ending`):
+    /// whether its encoding keeps its values so and none of them is null,
+    /// nothing pushed if not; none if they are not there.
+    pub(super) fn kept_of_runs(
+        &self,
+        (from, to): (usize, usize),
+        keeps: &dyn Fn(i64) -> bool,
+        (kept, base): (&mut Vec<u32>, u32),
+        unpacked: &mut runs::Unpacked,
+    ) -> Option<bool> {
+        if to > self.count || from > to {
+            return None;
+        }
+        let (first, last) = (bit_of(from).0, bit_of(to.saturating_add(BITS.saturating_sub(1))).0);
+        if !self.nulls.get(first..last).unwrap_or_default().iter().all(|&b| b == 0) {
+            return Some(false);
+        }
+        self.body.kept_ending((from, to), keeps, (kept, base), unpacked)
+    }
+
     /// \[DESIGN\] (RULES.md D1340) Of runs, its values at `positions`,
     /// which ascend from `low` to `high`, pushed to `units`, and whether
     /// each is null to `nulls`, the runs they span unpacked into

@@ -199,6 +199,52 @@ impl<'a> Runs<'a> {
         spread
     }
 
+    /// \[DESIGN\] (RULES.md D1430) The rows at positions `from` to `to`
+    /// whose run's value `keeps`, pushed to `kept` as their places among
+    /// them past `base`: each run's value tested once and its rows kept or
+    /// passed over as a range, no value written for a row. The runs are
+    /// unpacked into `unpacked` as `ints_ends` unpacks them. None, with
+    /// `kept` as it was, if the runs are not those of the positions.
+    pub(super) fn kept_of(
+        &self,
+        (from, to): (usize, usize),
+        keeps: &dyn Fn(i64) -> bool,
+        (kept, base): (&mut Vec<u32>, u32),
+        unpacked: &mut Unpacked,
+    ) -> Option<()> {
+        if to > self.count || from > to {
+            return None;
+        }
+        if from == to {
+            return Some(());
+        }
+        let (first, last) = (self.run_of(from)?, self.run_of(to.checked_sub(1)?)?.checked_add(1)?);
+        let Unpacked { values, ends: run_ends } = unpacked;
+        values.clear();
+        run_ends.clear();
+        unpack_words(self.values, (self.bits, self.least), (first, last), values)?;
+        unpack_words(self.ends, (bits_for(u64::try_from(self.count).ok()?), 0), (first, last), run_ends)?;
+        let (start, mut at) = (kept.len(), from);
+        let place = |p: usize| u32::try_from(p.checked_sub(from)?).ok()?.checked_add(base);
+        let ranged = values.iter().zip(run_ends.iter()).try_for_each(|(&value, &end)| {
+            let end = usize::try_from(end).ok()?.min(to);
+            let (low, high) = (place(at)?, place(end)?);
+            if low > high {
+                return None;
+            }
+            if keeps(value) {
+                kept.extend(low..high);
+            }
+            at = end;
+            Some(())
+        });
+        if ranged.is_none() || at != to {
+            kept.truncate(start);
+            return None;
+        }
+        Some(())
+    }
+
     /// \[DESIGN\] (RULES.md D1315) Appends to `out` the value of each run
     /// of `values` ending at `run_ends`, cut at `to`, for its rows from
     /// `from` on, and pushes each end to `ends` past its base. A run of a
