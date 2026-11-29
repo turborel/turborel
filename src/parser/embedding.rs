@@ -227,7 +227,9 @@ impl Parser {
     fn model_option(&mut self) -> Result<ModelOption> {
         let name = self.any_word().ok_or_else(|| self.syntax("expected a model option's name"))?;
         self.expect_delim(delim::EQUALS)?;
+        // A number may be signed, as a `<signed numeric literal>` is.
         let negative = self.accept_delim(delim::MINUS);
+        let signed = negative || self.accept_delim(delim::PLUS);
         let literal = match self.peek().clone() {
             Tok::CharacterString(s) => Some((s, true)),
             Tok::ExactNumeric(n) | Tok::ApproximateNumeric(n) => Some((n, false)),
@@ -239,9 +241,9 @@ impl Parser {
             | Tok::Delimiter(_)
             | Tok::End => None,
         };
-        let value = match (literal, negative) {
+        let value = match (literal, signed) {
             (Some((_, true)), true) | (None, true) => return Err(self.syntax("expected a number after the sign")),
-            (Some((text, quoted)), negative) => {
+            (Some((text, quoted)), _) => {
                 self.advance();
                 (if negative { format!("-{text}") } else { text }, quoted)
             }
