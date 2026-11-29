@@ -106,3 +106,33 @@ fn records_not_of_the_table_are_refused() {
     table.begin(11, 1).unwrap();
     assert!(table.insert_records(11, &columns, true).unwrap().is_none(), "not loading");
 }
+
+/// Verifies: [DESIGN] RULES.md D1146, D31, R-TEST-7, a load's group written
+/// again. A group a load wrote as an extent, once most of its rows are
+/// changed, is written again to the table's pages, as no new page can be
+/// made in a segment. Its rows read back as changed. Before the fix the
+/// rewrite asked for a new page of the segment and failed with SQLCODE
+/// -910 at every pass of maintenance.
+#[test]
+fn a_loaded_group_is_written_again_to_the_tables_pages() {
+    let rows: Vec<Row> = (0..2000).map(tied).collect();
+    let (table, made) = loaded(&rows, (false, false, true));
+    assert!(made.extent.is_some(), "written as an extent");
+    table.validate(10, 2).unwrap();
+    table.commit(10, 2);
+    ended(&table, 3);
+    table.begin(11, 3).unwrap();
+    for &id in &made.ids[..1500] {
+        table.update(11, id, tied(-1)).unwrap();
+    }
+    table.validate(11, 4).unwrap();
+    table.commit(11, 4);
+    ended(&table, 5);
+    let directory = table.frozen.directory().unwrap();
+    assert_eq!(directory.groups.len(), 1, "one group");
+    assert!(directory.groups[0].extent.is_none(), "on the table's pages");
+    let mut all: Vec<(RowId, Row)> = Arc::clone(&table).scan(NO_TRANSACTION, &[0, 1]).map(|r| r.unwrap()).collect();
+    all.sort_by_key(|(id, _)| *id);
+    let expected: Vec<String> = (0..2000).map(|n| format!("{:?}", if n < 1500 { tied(-1) } else { tied(n) })).collect();
+    assert_eq!(all.iter().map(|(_, r)| format!("{r:?}")).collect::<Vec<_>>(), expected);
+}

@@ -7,7 +7,8 @@
 //! is then replaced in the directory, and the entries folded are taken out
 //! of the tree as a freeze takes out its rows' (`freeze.rs`). An entry not
 //! yet committed so stays, read before the group's values, which hold its
-//! row as it was.
+//! row as it was. Every group is written again to the table's pages, a
+//! load's extent too, as a segment takes no new page (RULES.md D1146).
 //!
 //! A group is also written again if it is stale against options changed
 //! since (`stale`). That is a group whose rows are sorted by other columns
@@ -141,7 +142,7 @@ impl RowTable {
         let (new_ids, new_rows) = ordered(&columns.order, kept.into_iter().filter_map(|(id, row)| row.map(|r| (id, r))).collect());
         let (order, bloom, sketch) = (columns.order.places(), columns.bloom.places(), columns.sketch.places());
         let places = (order.as_slice(), bloom.as_slice(), sketch.as_slice());
-        let group = if new_ids.is_empty() { None } else { Some(Group::write(&pages, types, (&new_ids, &new_rows), places)?) };
+        let group = if new_ids.is_empty() { None } else { Some(Group::write(&self.group_pages()?, types, (&new_ids, &new_rows), places)?) };
         self.publish((Some(entry), group), folded)
     }
 }
