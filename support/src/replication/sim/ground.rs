@@ -303,17 +303,8 @@ pub struct Runner<H: Host + Clone + 'static> {
 impl<H: Host + Clone + 'static> Runner<H> {
     /// A run of `plan` from `seed`, each replica's consensus made by
     /// `make`, its database by `host`, every member started, the spares
-    /// waiting.
-    ///
-    /// # Errors
-    ///
-    /// The first violation found.
-    pub fn new(seed: u64, plan: Plan, make: &Make, host: H) -> std::result::Result<Runner<H>, Violation> {
-        Runner::plugged(seed, plan, (make, host), None)
-    }
-
-    /// A run as `new` makes one, its replicas' parts served by plug-ins
-    /// as `plug` says, if given.
+    /// waiting. Its replicas' parts are served by plug-ins as `plug` says,
+    /// if given.
     ///
     /// # Errors
     ///

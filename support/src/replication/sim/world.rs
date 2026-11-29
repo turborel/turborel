@@ -44,8 +44,6 @@ pub struct Node {
     up: bool,
     /// While down, the moment it is made again.
     up_at: u64,
-    /// How many times it crashed.
-    lives: u64,
     /// Whether it started over a journal holding no state, lost in a crash
     /// or a new member's, and has not yet entered a view since. Meanwhile
     /// no other loses its journal and no reconfiguration is asked. A group
@@ -144,7 +142,6 @@ impl World {
                     ticks: Arc::default(),
                     up: false,
                     up_at: if joined { 0 } else { u64::MAX },
-                    lives: 0,
                     journal_lost: false,
                     phase: rng.below(plan.tick_moments),
                     membership: if joined { Membership::Joined } else { Membership::Spare },
@@ -298,11 +295,6 @@ impl World {
         self.nodes.len()
     }
 
-    /// The first violation found, if one was.
-    pub fn failed(&self) -> Option<&Violation> {
-        self.failed.as_ref()
-    }
-
     /// What the run did so far.
     pub fn report(&mut self) -> &mut Report {
         &mut self.report
@@ -320,24 +312,9 @@ impl World {
         }
     }
 
-    /// How many times replica `index` crashed.
-    pub fn lives(&self, index: usize) -> u64 {
-        self.nodes[index].lives
-    }
-
-    /// Whether replica `index` is up.
-    pub fn up(&self, index: usize) -> bool {
-        self.nodes[index].up
-    }
-
     /// Whether replica `index`'s disk failed since it last started.
     pub fn disk_failed(&self, index: usize) -> bool {
         self.nodes[index].disk.lock().unwrap().failed
-    }
-
-    /// The records of replica `index`'s journal, as written.
-    pub fn records(&self, index: usize) -> Vec<Vec<u8>> {
-        self.nodes[index].disk.lock().unwrap().journal.records().to_vec()
     }
 
     /// Notes that replica `id` told or did `what`, in the trail.
@@ -467,7 +444,6 @@ impl World {
         node.link.take();
         node.ticks.take();
         node.up = false;
-        node.lives += 1;
         node.up_at = if calm { self.now + 1 } else { self.now + down };
         self.report.crashes += 1;
         let id = node.id;
