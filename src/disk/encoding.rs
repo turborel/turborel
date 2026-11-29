@@ -152,6 +152,9 @@ impl Encoding for Bound {
     fn name(&self) -> &'static str {
         self.encoding.name()
     }
+    fn configurable(&self) -> Option<&dyn crate::settings::Configurable> {
+        self.encoding.configurable()
+    }
     fn overhead(&self, _: &str) -> usize {
         self.encoding.overhead(&self.argument)
     }
@@ -364,6 +367,49 @@ mod tests {
 
     fn tag(n: u8) -> Arc<dyn Encoding> {
         Arc::new(Tag(n))
+    }
+
+    /// An encoding with settings, which takes any argument.
+    struct Configured;
+
+    impl crate::settings::Configurable for Configured {}
+
+    impl Encoding for Configured {
+        fn id(&self) -> EncodingId {
+            EncodingId(9)
+        }
+        fn name(&self) -> &'static str {
+            "configured"
+        }
+        fn configurable(&self) -> Option<&dyn crate::settings::Configurable> {
+            Some(self)
+        }
+        fn overhead(&self, _: &str) -> usize {
+            0
+        }
+        fn accepts(&self, _: &str) -> Result<()> {
+            Ok(())
+        }
+        fn encode(&self, _: u64, input: &[u8], out: &mut Vec<u8>) -> Result<()> {
+            out.extend_from_slice(input);
+            Ok(())
+        }
+        fn decode(&self, _: u64, input: &[u8], out: &mut Vec<u8>) -> Result<()> {
+            out.extend_from_slice(input);
+            Ok(())
+        }
+    }
+
+    /// Verifies: [DESIGN] RULES.md D36, `Bound`. An encoding bound to an
+    /// argument is configurable as the encoding is.
+    ///
+    /// Regression test (R-TEST-7): a bound encoding reported no settings,
+    /// whatever the encoding had.
+    #[test]
+    fn a_bound_encoding_keeps_its_settings() {
+        let bound = Bound::bind(Arc::new(Configured), "key").unwrap();
+        assert!(bound.configurable().is_some());
+        assert!(Bound::bind(tag(1), "").unwrap().configurable().is_none());
     }
 
     /// Verifies: [DESIGN] RULES.md D30, pipeline. Writing applies the stages
