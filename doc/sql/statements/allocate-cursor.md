@@ -96,9 +96,9 @@ ALLOCATE 'RICH' CURSOR FOR GLOBAL STMT    -103 (42000): an <extended statement n
 
 ## STANDARD
 
-ISO/IEC 9075:1992 §17.13, of the names of §5.4; the dynamic OPEN, FETCH,
-CLOSE and positioned DELETE and UPDATE of §17.14 to §17.18, and the
-positioned DELETE and UPDATE prepared of §17.19 and §17.20. SQL-92 makes
+ISO/IEC 9075:1992 §17.13, of the names of §5.4. The dynamic OPEN,
+FETCH, CLOSE and positioned DELETE and UPDATE are §17.14 to §17.18, and
+the positioned DELETE and UPDATE prepared §17.19 and §17.20. SQL-92 makes
 none of them a `<directly executable statement>` [§20.1]. SQL-86 has no
 dynamic SQL.
 

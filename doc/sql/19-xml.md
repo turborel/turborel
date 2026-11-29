@@ -89,7 +89,7 @@ STRIP WHITESPACE removes text that is white space alone, except within
 an element whose `xml:space` is `preserve`. PRESERVE WHITESPACE keeps
 every character.
 
-The internal DTD subset is read: its entities are expanded and its
+The internal DTD subset is read, its entities expanded and its
 attribute defaults added. No external DTD or external entity is read,
 so a parse never opens a file or a URL. A reference to an entity that
 would need one fails as the parse does.
@@ -973,7 +973,7 @@ read and checked. It suits large values queried for a few of their
 nodes. Of small values, reading the value costs less. It takes about twice the
 space of the others.
 
-Each indexes one XML column alone; another column, or more than one, is
+Each indexes one XML column alone, and another column, or more than one, is
 refused (SQLCODE -103). Like every index, it is built of the rows there,
 kept with each change, and changes no result. A value with more than
 262,144 elements and attributes, or one of a name or path too long for
@@ -1354,8 +1354,9 @@ written, they are in the XMLBINARY in scope, and HEX outside every one.
 METADATA gives the XML Schema document instead. It defines a type of
 each column's data type, distinct type or domain, named after it, a type
 of each table's rows, and, AS ELEMENT, of each table. Then it defines
-those of the schema and of the catalog, and declares the element at the root of the
-data. DATA AND METADATA gives both: the schema document, then the data.
+those of the schema and of the catalog, and declares the element at
+the root of the data. DATA AND METADATA gives both, the schema
+document and then the data.
 
 Only what the user may read is mapped. TABLE needs SELECT on the table
 (SQLCODE -104). A schema or the catalog holds only the tables the user

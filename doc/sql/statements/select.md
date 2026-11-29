@@ -505,7 +505,7 @@ it, so a string cut to fit is a warning, SQLSTATE 01004.
 
 ISO/IEC 9075:1992 §20.1, the `<direct select statement: multiple
 rows>`, and its query expression [§7.10], query specification [§7.9] and
-table expression [§7.3]; X3.135-1986 §5.25 and §8.3. WITH and WITH
+table expression [§7.3], and X3.135-1986 §5.25 and §8.3. WITH and WITH
 RECURSIVE are the `<with clause>` of ISO/IEC 9075-2:2023 §7.17, Features
 T121, T122, T131 and T132, and SEARCH and CYCLE its `<search or cycle
 clause>` [§7.18], with Feature T133. WITH's XML options are ISO/IEC

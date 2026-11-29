@@ -35,7 +35,7 @@ turborel: SQLCODE -101 (SQLSTATE 42000): character '@' cannot start a <token> [X
 ```
 
 The operators and delimiters are `( ) , . ; ' " + - * / = < > <= >= <>
-|| ?` and `:`. Not equal is written `<>`: `!=` is not SQL. The distance
+|| ?` and `:`. Not equal is written `<>`, as `!=` is not SQL. The distance
 operators of vectors, `<-> <=> <#> <+> <~> <%>`, are delimiters too
 ([Vectors](14-vectors.md#distances)).
 
@@ -189,7 +189,7 @@ comment alone.
 
 ## Key words
 
-The key words are SQL-92's reserved words, in any case: `select` is
+The key words are SQL-92's reserved words, in any case, so `select` is
 SELECT. None is an identifier, so a column named as one, VALUE or
 POSITION, is written delimited, `"VALUE"`. A few words are key words
 only where a statement writes them, and identifiers everywhere else.
@@ -203,6 +203,6 @@ of Turborel's extensions.
 [SET](statements/set-setting.md) sets.
 [Key Words](../appendix/b-key-words.md) lists them all.
 
-The standard: ISO/IEC 9075:1992 §5.1–§5.3; X3.135-1986 §5.1–§5.3; ISO/IEC
-9075-2:2023 §5.3 for underscores, binary string literals and boolean
-literals.
+The standard is ISO/IEC 9075:1992 §5.1 to §5.3 and X3.135-1986 §5.1 to
+§5.3. Underscores, binary string literals and boolean literals are
+ISO/IEC 9075-2:2023 §5.3.

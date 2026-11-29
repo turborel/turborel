@@ -64,8 +64,8 @@ changes, it reads the same objects it read when it was defined.
 
 ## MODULE
 
-MODULE qualifies the name of a table a session declares,
-[DECLARE LOCAL TEMPORARY TABLE](statements/declare-local-temporary-table.md):
+MODULE qualifies the name of a table a session declares
+([DECLARE LOCAL TEMPORARY TABLE](statements/declare-local-temporary-table.md)),
 so `MODULE.SCRATCH` is the session's own, in no schema. MODULE is a key
 word, and no schema is named MODULE.
 

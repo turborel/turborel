@@ -144,8 +144,8 @@ FETCH D USING MY_ID, MY_NAME    -103 (42000): the <using clause> of a FETCH is o
 
 ## STANDARD
 
-ISO/IEC 9075:1992 §13.3, and of a dynamic cursor §17.15; X3.135-1986
-§8.6, whose FETCH moves to the next row alone. A local cursor's is ISO/IEC 9075-4:2006 draft §12.3, Feature P002.
+ISO/IEC 9075:1992 §13.3, and of a dynamic cursor §17.15, and
+X3.135-1986 §8.6, whose FETCH moves to the next row alone. A local cursor's is ISO/IEC 9075-4:2006 draft §12.3, Feature P002.
 
 ## SEE ALSO
 

@@ -180,9 +180,9 @@ s.execute("EXECUTE PAY_RISE USING RAISE", &mut p)?;                   // Ada's S
 
 ## STANDARD
 
-ISO/IEC 9075:1992 §13.1, §13.6 and §13.9; of a dynamic cursor, §17.12,
-§17.19 and §17.20; X3.135-1986 §8.3, §8.4 and
-§8.11, whose cursors are neither SCROLL nor INSENSITIVE. Neither
+ISO/IEC 9075:1992 §13.1, §13.6 and §13.9, and of a dynamic cursor
+§17.12, §17.19 and §17.20. X3.135-1986 §8.3, §8.4 and §8.11, whose
+cursors are neither SCROLL nor INSENSITIVE. Neither
 standard makes a cursor's statements `<directly executable statement>`s
 [ISO/IEC 9075:1992 §20.1].
 

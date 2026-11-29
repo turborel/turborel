@@ -110,8 +110,8 @@ Lines after the plan say what the change would do beside:
   those whose keys read a column it sets, and every index where a BEFORE
   row trigger may set any column.
 - `-- cascades:` names each referential action that would write the rows
-  referencing the table: ON DELETE or ON UPDATE CASCADE, SET NULL or SET
-  DEFAULT, the table it writes and the constraint. The tables they write
+  referencing the table, ON DELETE or ON UPDATE CASCADE, SET NULL or SET
+  DEFAULT, with the table it writes and the constraint. The tables they write
   are followed in turn.
 - `-- trigger:` names each trigger the change, or an action it cascades
   to, would fire, with its time, event, level and table. A change of a

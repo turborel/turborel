@@ -1322,7 +1322,7 @@ keeps a null value as JSON's null, and ABSENT ON NULL leaves it out.
 JSON_OBJECT keeps it by default, and JSON_ARRAY leaves it out. WITH UNIQUE
 KEYS makes two members of one name SQLSTATE 22030. JSON_ARRAY of a query
 is an array of its one column's values, in the order its ORDER BY gives,
-`[]` of no rows; a lone subquery in parentheses is so too. Each is
+`[]` of no rows, and a lone subquery in parentheses is so too. Each is
 CHARACTER VARYING(32767) without RETURNING, and text longer than its
 type is SQLSTATE 22001.
 

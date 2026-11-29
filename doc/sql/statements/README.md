@@ -159,6 +159,6 @@ written against its syntax is a syntax error instead (SQLCODE -102).
 | SET NAMES | The same |
 | CONNECT, SET CONNECTION, DISCONNECT, run by a session of an embedded database | They are the SQL-agent's, run by the client, not by a database ([CONNECT](connect.md)) |
 
-The standard: ISO/IEC 9075:1992 §11.28, §11.29, §11.32 and §11.33
-(character sets and translations), §16.3 (SET NAMES) and §15.1–§15.3
-(connections).
+The standard is ISO/IEC 9075:1992 §11.28, §11.29, §11.32 and §11.33
+for character sets and translations, §16.3 for SET NAMES, and §15.1 to
+§15.3 for connections.

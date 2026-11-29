@@ -64,7 +64,7 @@ CLOSE CUR   -921 (34000): no cursor 'NONE' is allocated [ISO/IEC 9075:1992 §17.
 
 ## STANDARD
 
-ISO/IEC 9075:1992 §13.4, and of an extended cursor name §17.16;
+ISO/IEC 9075:1992 §13.4, and of an extended cursor name §17.16, and
 X3.135-1986 §8.1. A local cursor's is ISO/IEC 9075-4:2006 draft §12.4, Feature P002.
 
 ## SEE ALSO

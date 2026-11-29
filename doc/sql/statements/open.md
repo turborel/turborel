@@ -91,8 +91,8 @@ OPEN D USING FLOOR    -501 (24000): cursor D is already open [X3.135-1986 §8.8 
 
 ## STANDARD
 
-ISO/IEC 9075:1992 §13.2, and of a dynamic cursor §17.14; X3.135-1986
-§8.8. A local cursor's is ISO/IEC 9075-4:2006 draft §12.2, Feature P002.
+ISO/IEC 9075:1992 §13.2, and of a dynamic cursor §17.14, and
+X3.135-1986 §8.8. A local cursor's is ISO/IEC 9075-4:2006 draft §12.2, Feature P002.
 
 ## SEE ALSO
 
