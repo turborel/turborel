@@ -74,8 +74,9 @@ fn approximate(x: f64, rows: usize) -> Option<usize> {
     if x >= all {
         return Some(rows);
     }
-    // Above 0 and below `rows`, its ceiling is a whole number of rows.
-    format!("{:.0}", x.ceil()).parse::<usize>().ok().map(|n| n.min(rows))
+    // Above 0 and below `rows`, its ceiling is a whole number of rows, read
+    // from its bits. One no 64 bits hold is past any count of rows.
+    Some(crate::vector::integral(x.ceil()).and_then(|n| usize::try_from(n).ok()).map_or(rows, |n| n.min(rows)))
 }
 
 /// CEILING ( `c` × 10^`e` ), at most `rows`, or none if below 1.
