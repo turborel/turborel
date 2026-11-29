@@ -62,6 +62,7 @@ pub use reachability::{REACHABILITY_METHOD, ReachabilityMethod};
 pub use rtree::{Envelopes, KeyPairs, RTreeMethod};
 pub use sparse::{BLOCK_SIZE_OPTION, QUANTIZATION_OPTION, SPARSE_METHOD, SparseIndex, SparseMethod, VECTOR_TYPE};
 pub use uses::{IndexSizes, Used, Uses, Using, part_of, used};
+pub use vector::hybrid::{HYBRID_METHOD, HybridMethod};
 pub use xml::{XML_PATH_METHOD, XML_PRIMARY_METHOD, XML_PROPERTY_METHOD, XML_VALUE_METHOD, XmlMethod};
 
 use crate::catalog::{IndexDesc, TableDesc};

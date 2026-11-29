@@ -1,6 +1,13 @@
 //! Contract tests for `IndexMethod` and `Index` (RULES.md R-SAFE-3), for
 //! every built-in index method; a plug-in's can be checked the same way.
+//! The comparisons' parts are here, the parts every method serves in
+//! `index_contracts/entries.rs`, and the built-in methods, each with what
+//! its capabilities say it serves, in `index_contracts/builtins.rs`.
 
+mod builtins;
+mod entries;
+
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use turborel::disk::buffer::{BufferPool, Clock};
@@ -357,5 +364,64 @@ fn full_text_method_keeps_the_index_contract() {
         assert_eq!((rows(DOCUMENTS[1]), matched(&index, "lazy")), (Vec::new(), Vec::new()));
         let wrong: Vec<Result<RowId>> = Arc::clone(&index).key_rows(&key(1)).collect();
         assert!(matches!(wrong.as_slice(), [Err(_)]), "{wrong:?}");
+    }
+}
+
+/// The built-in index methods: btree, hash, rtree, fulltext, json,
+/// adjacency, labels, reachability, diskann, hnsw, ivf, inverted, hybrid
+/// and the four XML methods, as `State::attach_builtins` and
+/// `Database::attach_pager` register them.
+const BUILT_IN_METHODS: usize = 17;
+
+/// Checks the parts of the contract `case`'s method serves: every
+/// method's; the comparisons', if it declares any; each function
+/// predicate's and approximate search's it is given.
+fn served(case: &builtins::Case) {
+    let method = &*case.method;
+    let keyed = entries::Keyed { method, types: &case.types, keys: &case.keys };
+    entries::entries_contract(&keyed);
+    entries::load_contract(&keyed);
+    match &case.compared {
+        Some(c) => {
+            assert!(method.supports(CompOp::Eq), "{} answers equality", method.name());
+            index_contract(method, &case.types, c.key);
+            prefix_contract(method, &c.column, c.value);
+            range_contract(method, &c.column, c.value);
+            if c.nulls {
+                nulls_contract(method);
+            }
+        }
+        None => assert!(OPERATORS.iter().all(|op| !method.supports(*op)), "{} answers no comparison", method.name()),
+    }
+    if !case.calls.is_empty() {
+        entries::predicate_contract(&keyed, &case.calls);
+    }
+    if let Some(query) = &case.nearest {
+        entries::approximate_contract(&keyed, query);
+    }
+}
+
+/// Verifies: [EXTENSION] RULES.md R-SAFE-3, D34, D85, D443: every one of
+/// the seventeen built-in index methods, in a pager file as a database
+/// keeps them, keeps the parts of the `IndexMethod` and `Index`
+/// contracts its capabilities say it serves. Of every method, a new index
+/// is empty; `Probe::All` gives each pair once, under the key the index
+/// declares (`Index::key_projection`); a key's rows are found, as read and
+/// whole; entries are counted, a pair inserted twice staying until removed
+/// twice, and a row's entry of one key staying as its entry of another is
+/// taken back; a load leaves what inserts would. Of a method declaring
+/// comparisons, the comparison, prefix and range contracts; of one
+/// declaring a function predicate, every match among its candidates, each
+/// once; of one declaring an approximate search, candidates of rows it
+/// holds, each once.
+#[test]
+fn every_built_in_index_method_keeps_the_contract_it_declares() {
+    let scratch = Scratch::new("contract-every-method");
+    let (pool, file) = builtins::data_file(&scratch);
+    let cases = builtins::cases(&pool, file);
+    let names: HashSet<&str> = cases.iter().map(|c| c.method.name()).collect();
+    assert_eq!((cases.len(), names.len()), (BUILT_IN_METHODS, BUILT_IN_METHODS), "{names:?}");
+    for case in &cases {
+        served(case);
     }
 }
