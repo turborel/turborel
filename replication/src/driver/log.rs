@@ -448,7 +448,7 @@ impl Core {
         // retained, found by halves, as their bytes fall as it moves on.
         let (mut low, mut high) = (0_usize, end);
         while low < high {
-            let middle = low.saturating_add(high.saturating_sub(low).saturating_add(1) / 2);
+            let middle = low.saturating_add(1).midpoint(high);
             if self.marks.between(middle, end) >= self.retain_bytes {
                 low = middle;
             } else {
