@@ -74,7 +74,7 @@ impl UuidType {
 
 /// Whether `t` is the UUID type.
 pub fn is_uuid(t: &DataType) -> bool {
-    matches!(t, DataType::Extension(e) if e.kind.name() == UUID_NAME)
+    if let DataType::Extension(e) = t { e.kind.name() == UUID_NAME } else { false }
 }
 
 /// The UUID value of `octets`.
