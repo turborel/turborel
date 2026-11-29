@@ -121,8 +121,8 @@ fn point_segment_distance_finds_the_foot() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 §5.1.41 Description 2a iv] the least
-/// distance between geodesic segments: zero when they cross, else from
-/// the nearest endpoint.
+/// distance between geodesic segments. It is zero when they cross, else
+/// it is taken from the nearest endpoint.
 #[test]
 fn segment_distance_is_zero_when_crossing() {
     let g = Geodesic::wgs84();

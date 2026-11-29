@@ -15,10 +15,10 @@ fn condition<T: std::fmt::Debug>(outcome: Result<T, super::super::Fault>) -> Con
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 §16.1.2 Description 2, 5, 9, 14] the
-/// numeric constructors: radians, the 'R', 'D' and 'G' indicators (F02
+/// numeric constructors. They take radians, the 'R', 'D' and 'G' indicators (F02
 /// for any other), and degrees with minutes and seconds, whose sign
 /// follows a negative degree count; minutes and seconds outside [0, 60)
-/// raise F02, each bound checked (MC/DC: below zero, at sixty).
+/// raise F02, each bound checked for MC/DC below zero and at sixty.
 #[test]
 fn numeric_constructors() {
     close(Angle::new(1.5_f64).radians(), 1.5_f64);

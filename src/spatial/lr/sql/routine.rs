@@ -1,5 +1,5 @@
-//! A routine of §15 as SQL invokes it: its name, the types of its
-//! parameters (SELF first of a method), its result, its null rule and
+//! A routine of §15 as SQL invokes it. It holds its name, the types of
+//! its parameters (SELF first of a method), its result, its null rule and
 //! whether it reads the catalogs (`sql/catalog.rs`).
 
 use std::borrow::Borrow;

@@ -1,5 +1,5 @@
 //! \[DESIGN\] The pieces a 3D operation works on, in plane-based form
-//! ([`super::kernel`]): points, segments and convex polygons. A segment
+//! ([`super::kernel`]). They are points, segments and convex polygons. A segment
 //! lies on the line of two planes between two points. A convex polygon
 //! lies on its support plane inside the positive sides of its edge planes,
 //! vertex `i` being the meet of the support with edges `i - 1` and `i`.

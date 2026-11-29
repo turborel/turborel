@@ -32,8 +32,8 @@ pub(crate) struct Vertex {
     pub m: Option<f64>,
 }
 
-/// A place on a path: its distance along it, its coordinates, and the
-/// unit direction of the path there.
+/// A place on a path. It holds its distance along the path, its
+/// coordinates, and the unit direction of the path there.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Station {
     /// The distance along the path from its start.

@@ -17,7 +17,7 @@ fn holed() -> Shape {
     Shape::Polygon(vec![dense_ring(0.0_f64, 10.0_f64), hole])
 }
 
-/// Operands about the prepared polygons: inside, in the hole, crossing,
+/// Operands about the prepared polygons. They are inside, in the hole, crossing,
 /// containing, disjoint, touching, lines across and within, and
 /// multi-part and empty forms.
 fn operands() -> Vec<Shape> {

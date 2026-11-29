@@ -1,5 +1,5 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §10.1.3 to §10.1.5] The
-//! observers and the mutator of a collection's elements: ST_NumGeometries,
+//! observers and the mutator of a collection's elements. They are ST_NumGeometries,
 //! ST_GeometryN and the two ST_Geometries methods, which ST_MultiPoint,
 //! ST_MultiCurve, ST_MultiLineString, ST_MultiSurface and ST_MultiPolygon
 //! override [§10.2.3, §10.3.8, §10.4.3, §10.5.11, §10.6.3]. Each is

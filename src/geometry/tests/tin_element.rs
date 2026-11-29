@@ -27,8 +27,8 @@ fn tin_element_text_and_no_ordering_17_1_1() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §17.1.1] an
-/// ST_TINElement value has no ordering: no comparison, position or key;
-/// its bucket and anchor are its payload.
+/// ST_TINElement value has no ordering. It has no comparison, position or
+/// key. Its bucket and anchor are its payload.
 #[test]
 fn tin_element_has_no_key_17_1_1() {
     let t = tin_element::data_type();

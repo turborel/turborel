@@ -92,7 +92,7 @@ fn topology_or_network_name_fits_both() {
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15, RULES.md D34,
 /// D131] a geometry function sharing a name with a routine of §15 keeps,
-/// wrapped with them, what an index, a plan and a batch read of it: each
+/// wrapped with them, what an index, a plan and a batch read of it. Each
 /// is the only function of its name, declaring no parameter types, so
 /// the wrapper stands for it alone.
 #[test]

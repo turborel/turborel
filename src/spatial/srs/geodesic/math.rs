@@ -1,6 +1,6 @@
 //! Angle arithmetic in degrees that stays exact where it can, after
 //! Karney, "Algorithms for geodesics" (J. Geodesy 87, 2013) and its
-//! reference implementation: exact reduction of angles, sines and
+//! reference implementation. They are exact reduction of angles, sines and
 //! cosines of multiples of 90° exact, an error-free sum, and the
 //! double-double accumulator the polygon area adds into.
 

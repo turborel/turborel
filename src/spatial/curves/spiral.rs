@@ -129,7 +129,7 @@ mod tests {
     }
 
     /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §7.9.1] A spiral
-    /// with equal curvatures is a circular arc: curvature 1/R over a
+    /// with equal curvatures is a circular arc. Curvature 1/R over a
     /// half turn ends 2R across from its start.
     #[test]
     fn constant_curvature_spiral_is_a_circle() {

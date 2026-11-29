@@ -25,8 +25,8 @@ pub(crate) fn related(geometry: Value, pattern: Value) -> Value {
     Value::Row(Arc::from(vec![geometry, pattern]))
 }
 
-/// A distance comparison's probe: its geometry, the limit it is compared
-/// with, and the named unit's length in the column's units. The length
+/// A distance comparison's probe. It holds its geometry, the limit it is
+/// compared with, and the named unit's length in the column's units. The length
 /// is 1 when the call names no unit.
 pub(crate) fn within(geometry: Value, limit: Value, scale: f64) -> Value {
     Value::Row(Arc::from(vec![geometry, limit, Value::Approx(scale)]))

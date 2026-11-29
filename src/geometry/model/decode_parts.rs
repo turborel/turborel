@@ -33,7 +33,7 @@ impl Measured {
 
 /// The bytes of a NURBS control point's order and weight flag.
 const POINT_FLAG_BYTES: usize = 2;
-/// The bytes of a knot: its order, value and multiplicity.
+/// The bytes of a knot, its order, value and multiplicity.
 const KNOT_BYTES: usize = 10;
 
 impl Reader<'_> {

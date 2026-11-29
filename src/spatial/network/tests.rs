@@ -174,8 +174,8 @@ fn logical_splits() {
 }
 
 /// Two links of a network of three nodes, as the cases of §12.3.12
-/// Description 2f iii 5 need: link 1 between nodes 1 and 2, from 2 if
-/// `first_from_common`; link 2 between nodes 2 and 3, from 2 if
+/// Description 2f iii 5 need. Link 1 is between nodes 1 and 2, from 2 if
+/// `first_from_common`. Link 2 is between nodes 2 and 3, from 2 if
 /// `second_from_common`.
 fn pair((first_from_common, second_from_common): (bool, bool)) -> Network {
     let mut net = Network::default();

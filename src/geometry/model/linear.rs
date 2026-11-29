@@ -90,7 +90,7 @@ fn every_polygon(surfaces: &[Surface], dims: Dims, depth: usize) -> Result<Vec<R
     Ok(all)
 }
 
-/// A surface's polygons: one, or a collection's.
+/// A surface's polygons, one or a collection's.
 enum Polygons {
     One(Rings),
     Many(Vec<Rings>),

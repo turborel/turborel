@@ -7,8 +7,8 @@ use crate::geometry::prepared::cells;
 use crate::geometry::shape::MULTIPOLYGON;
 use crate::geometry::tests::common::dense_ring;
 
-/// A comb: a base with `teeth` teeth whose centres all share one height,
-/// the case alternate-axis splits leave in wide leaves.
+/// A comb. It is a base with `teeth` teeth whose centres all share one
+/// height. Alternate-axis splits leave this case in wide leaves.
 fn comb(teeth: u32) -> Shape {
     let mut ring = vec![[0.0_f64, 0.0_f64]];
     for t in 0..teeth {

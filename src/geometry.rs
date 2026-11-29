@@ -81,7 +81,7 @@ pub enum SpatialOperation {
     /// empty sets return NULL. The SQL result is DOUBLE PRECISION.
     Distance,
     /// A relationship true only of operands whose point sets meet, so of
-    /// none that is empty: ST_Touches, ST_Crosses, ST_Within, ST_Contains
+    /// none that is empty. They are ST_Touches, ST_Crosses, ST_Within, ST_Contains
     /// and ST_Overlaps, INTEGER 1, 0 or NULL [ISO/IEC 13249-3:2016 §5.1].
     /// An index finds its rows as it finds those of `Intersects`.
     Meets,

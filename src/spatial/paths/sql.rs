@@ -249,8 +249,8 @@ fn point_key(g: &Geom) -> Option<[u64; 2]> {
     Some(key(*c.first()?, *c.get(1)?))
 }
 
-/// One path of the table: its identifier, the keys of the nodes it is
-/// walked from and to, and its weight.
+/// One path of the table. It holds its identifier, the keys of the nodes
+/// it is walked from and to, and its weight.
 type PathRow = (i32, [u64; 2], [u64; 2], f64);
 
 /// The graph of the paths of `rows`, and each node's number by its key.

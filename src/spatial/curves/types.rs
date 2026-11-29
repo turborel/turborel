@@ -275,7 +275,7 @@ mod tests {
 
     /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §4.2.1.6] A point is
     /// finite when every coordinate its dimensions name is; a coordinate
-    /// the dimensions lack is never read. MC/DC: z alone and m alone each
+    /// the dimensions lack is never read. For MC/DC z alone and m alone each
     /// decide the outcome with the other held finite.
     #[test]
     fn a_point_is_finite_in_the_coordinates_its_dimensions_name() {

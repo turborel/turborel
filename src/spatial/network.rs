@@ -6,7 +6,7 @@
 //! [`Network`], runs a routine, and writes back the rows that changed
 //! (`Network::changes`), as the topology-geometry routines of §11 do.
 //!
-//! A network keeps no planar structure: links may cross without a node,
+//! A network keeps no planar structure. Links may cross without a node,
 //! as a road bridges another, so a routine checks only what its
 //! Description names. Where it compares a node with a curve's end, it
 //! compares them as ST_Equals does (`geometry::EQUALITY`), and a point on
@@ -41,8 +41,8 @@ pub struct Link {
     pub geometry: Option<Geom>,
 }
 
-/// [§12.1.1] One network: each node's geometry, an ST_Point or none
-/// [§12.2.2 Description 4], and each link, by identifier.
+/// [§12.1.1] One network. It holds each node's geometry, an ST_Point or
+/// none [§12.2.2 Description 4], and each link, by identifier.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Network {
     /// ST_NODE.

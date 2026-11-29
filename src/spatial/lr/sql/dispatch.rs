@@ -393,9 +393,9 @@ mod tests {
     }
 
     /// Verifies: [DESIGN] A call of no routine of §15 is the function's
-    /// there was before of the name: one call, in a context, a batch, its
-    /// index safety and vector metric, and its prepared form, which still
-    /// takes the routines of §15.
+    /// there was before of the name. That holds for one call, in a context, a
+    /// batch, its index safety and vector metric, and its prepared form,
+    /// which still takes the routines of §15.
     #[test]
     fn other_calls_are_the_function_there_was_before() {
         let f = LrFunction::new("ST_LRMID", Some(Arc::new(Before)));

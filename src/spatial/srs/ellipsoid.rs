@@ -213,8 +213,9 @@ impl Ellipsoid {
     }
 }
 
-/// A Helmert transformation prepared for use: its translation, the
-/// small-angle rotation matrix scaled by 1 + ds, and that matrix's inverse.
+/// A Helmert transformation prepared for use. It holds its translation,
+/// the small-angle rotation matrix scaled by 1 + ds, and that matrix's
+/// inverse.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shift {
     translation: [f64; 3],

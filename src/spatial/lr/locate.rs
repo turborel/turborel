@@ -353,8 +353,8 @@ fn find_referent<'a>(cat: &Catalog<'a>, feature: Option<&str>, name: &str) -> Re
     })
 }
 
-/// [§15.10.1] The place of a referent: its position, else the place its
-/// location gives.
+/// [§15.10.1] The place of a referent. It is its position, else the place
+/// its location gives.
 fn referent_place(r: &Referent, cat: &Catalog<'_>, depth: usize) -> Result<Vertex> {
     if let Some(p) = &r.position {
         return point_vertex(p);

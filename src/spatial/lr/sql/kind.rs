@@ -283,9 +283,9 @@ mod tests {
     }
 
     /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15] the types
-    /// declare no ordering: no key is of them (SQLCODE -900) and they have
-    /// no position; the bytes compare and bucket where the engine keeps
-    /// them; a literal is a cast of the text; a value anchors as itself.
+    /// declare no ordering. No key is of them (SQLCODE -900) and they have
+    /// no position. The bytes compare and bucket where the engine keeps
+    /// them. A literal is a cast of the text. A value anchors as itself.
     #[test]
     fn values_are_unordered_and_unkeyed() {
         let m = &TYPES[6];

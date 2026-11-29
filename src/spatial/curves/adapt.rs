@@ -146,7 +146,7 @@ pub fn to_model(c: &Curve, dims: Dims) -> model::Curve {
     }
 }
 
-/// The model's curve linearizer: the curve's ST_CurveToLine at the
+/// The model's curve linearizer. It is the curve's ST_CurveToLine at the
 /// default tolerance, in the coordinate plane (a geodesic string's
 /// geodesy needs its reference system, which the model's linear form
 /// does not carry).
