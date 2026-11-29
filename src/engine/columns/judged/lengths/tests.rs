@@ -54,14 +54,15 @@ fn file() -> (Arc<BufferPool>, FileId) {
 /// Rows of a scan's test group.
 pub(in crate::engine::columns::judged) const ROWS: usize = 5000;
 
-/// The word of row `n` of a scan's test group: every twenty-third
-/// `rare`, else as `word`.
+/// The word of row `n` of a scan's test group. Every twenty-third is
+/// `rare`, and the others as `word` gives.
 fn scan_word(n: usize) -> Value {
     if n.is_multiple_of(23) { Value::Char("rare".into()) } else { word(n) }
 }
 
-/// How a scan's test reads its group: chunks compressed or plain, the
-/// text column one the scan measures, and its lengths lane kept or not.
+/// How a scan's test reads its group. Its chunks are compressed or plain,
+/// the text column is one the scan measures or not, and its lengths lane
+/// is kept or not.
 #[derive(Clone, Copy)]
 pub(in crate::engine::columns::judged) struct Read {
     pub(in crate::engine::columns::judged) compress: bool,
@@ -72,8 +73,8 @@ pub(in crate::engine::columns::judged) struct Read {
 
 /// The rows each run of 2,048 rows of a group of `ROWS` rows, a number
 /// and `scan_word`'s text of type `t`, keeps under `pred`, of every row
-/// and of every third; how many columns were decoded to judge them; and
-/// whether lengths were held after each judging.
+/// and of every third. With them come how many columns were decoded to
+/// judge them, and whether lengths were held after each judging.
 pub(in crate::engine::columns::judged) fn scanned(t: &DataType, pred: &Pred, read: Read) -> (Vec<Vec<u32>>, usize, Vec<bool>) {
     let (pool, file) = file();
     let pages = Pages {
@@ -138,14 +139,14 @@ pub(in crate::engine::columns::judged) fn expected(keeps: &dyn Fn(&str) -> bool)
     out
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §4.3.2] RULES.md D1267: of a column
-/// the scan gives measured, a comparison unpadded with the empty string
-/// is judged of the lengths the scan takes, of the column's lane or of
-/// its text's chunks, for each operator, a null never kept, and no
-/// column is decoded; the lengths of a run judged of every row are held
-/// for its batch and given once, those of a run judged of some rows are
-/// not. A comparison with another constant is not judged of lengths.
-/// MC/DC of the lengths judged: the empty constant against another.
+/// Verifies: [ISO/IEC 9075-2:2023 §4.3.2] RULES.md D1267. Of a column the
+/// scan gives measured, a comparison unpadded with the empty string is
+/// judged of the lengths the scan takes, of the column's lane or of its
+/// text's chunks, for each operator. A null is never kept, and no column
+/// is decoded. The lengths of a run judged of every row are held for its
+/// batch and given once, and those of a run judged of some rows are not.
+/// A comparison with another constant is not judged of lengths. MC/DC of
+/// the lengths judged, the empty constant against another.
 #[test]
 fn a_measured_columns_comparison_with_the_empty_string_is_judged_of_its_lengths() {
     for lane in [true, false] {
@@ -159,13 +160,13 @@ fn a_measured_columns_comparison_with_the_empty_string_is_judged_of_its_lengths(
     }
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §4.3.2] RULES.md D1319: of a column the
+/// Verifies: [ISO/IEC 9075-2:2023 §4.3.2] RULES.md D1319. Of a column the
 /// scan gives as text, a comparison unpadded with the empty string is
 /// judged of the column's lengths lane where its group keeps one, for
-/// each operator, no column decoded and no lengths held; of a group with
-/// no lane the column is decoded to judge it, as before, and the rows
-/// kept are the same. MC/DC of the lane judged: a group with one against
-/// one with none.
+/// each operator, with no column decoded and no lengths held. Of a group
+/// with no lane the column is decoded to judge it, and the rows kept are
+/// the same. MC/DC of the lane judged, a group with one against one with
+/// none.
 #[test]
 fn a_comparison_with_the_empty_string_is_judged_of_a_lane_where_one_is_kept() {
     let with = Read { compress: true, measured: false, lane: true };
@@ -178,9 +179,9 @@ fn a_comparison_with_the_empty_string_is_judged_of_a_lane_where_one_is_kept() {
     assert_eq!(decoded, 6, "with no lane the column is decoded for each judging");
 }
 
-/// A group of 5,000 rows of a number and a text, in bands of its parts
-/// of 1,024 rows: two of words alone, two of empty strings alone, and a
-/// last of words, empty strings and nulls.
+/// A group of 5,000 rows of a number and a text, in bands of its parts of
+/// 1,024 rows. Two hold words alone, two hold empty strings alone, and
+/// the last holds words, empty strings and nulls.
 fn banded() -> (Arc<BufferPool>, FileId, Group) {
     let (pool, file) = file();
     let pages = Pages {
@@ -206,16 +207,16 @@ fn banded() -> (Arc<BufferPool>, FileId, Group) {
     (pool, file, group)
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §4.3.2] RULES.md D1319: the bounds of a
+/// Verifies: [ISO/IEC 9075-2:2023 §4.3.2] RULES.md D1319. The bounds of a
 /// lengths lane's parts prove a comparison with the empty string of a
 /// whole run, and pass over the parts it cannot match. A run of words
 /// alone proves `<>` and `>`, a run of empty strings alone `=` and `<=`,
-/// either `>=`, neither `<`; a run that crosses the two proves only
+/// either `>=`, and neither `<`. A run that crosses the two proves only
 /// `>=`, and one with a null proves nothing. A scan for `=` reads the
-/// parts with an empty string alone, one for `<>` the parts with a word.
-/// Another constant, another conjunct and a group with no lane prove
-/// nothing and pass over nothing by lengths. MC/DC of each operator at
-/// the bound that decides it.
+/// parts with an empty string alone, and one for `<>` the parts with a
+/// word. Another constant, another conjunct and a group with no lane
+/// prove nothing and pass over nothing by lengths. MC/DC of each operator
+/// at the bound that decides it.
 #[test]
 fn a_lanes_bounds_prove_a_run_and_pass_over_parts() {
     use crate::engine::columns::scan::candidates;
@@ -247,11 +248,11 @@ fn a_lanes_bounds_prove_a_run_and_pass_over_parts() {
     assert_eq!(parts(&group, CompOp::Ne, "a"), [(0, 5000)], "another constant");
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §4.3.2] RULES.md D1375: lengths judged
+/// Verifies: [ISO/IEC 9075-2:2023 §4.3.2] RULES.md D1375. Lengths judged
 /// as a lane read whole gives them, for each operator, keep the rows whose
-/// length compares with 0 so and never a null's, alike whether the lane
-/// keeps them as runs, judged once a run, or not, judged by the kernel.
-/// MC/DC of the two ways: the same lengths with runs and without.
+/// length compares with 0 so and never a null's. That holds alike whether
+/// the lane keeps them as runs, judged once a run, or not, judged by the
+/// kernel. MC/DC of the two ways, the same lengths with runs and without.
 #[test]
 fn a_lanes_lengths_read_whole_keep_the_rows_their_comparison_with_0_keeps() {
     let units = vec![0_i64, 0, 3, 3, 3, 0, 5, 5, 0, 0];
@@ -267,11 +268,12 @@ fn a_lanes_lengths_read_whole_keep_the_rows_their_comparison_with_0_keeps() {
     }
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §4.3.2] RULES.md D1375: a lane read
+/// Verifies: [ISO/IEC 9075-2:2023 §4.3.2] RULES.md D1375. A lane read
 /// whole of a run gives every row's octet length, a null's null, of runs
-/// of words, of empty strings and of nulls among them, over runs that
-/// cross the lane's parts, its text's own chunks held open beside it by
-/// the same reading; and of a group with no lane, nothing.
+/// of words, of empty strings and of nulls among them. It does so over
+/// runs that cross the lane's parts, with its text's own chunks held open
+/// beside it by the same reading. Of a group with no lane it gives
+/// nothing.
 #[test]
 fn a_lane_read_whole_gives_every_rows_length() {
     use crate::engine::columns::scan::{lane_of_run, texts};
@@ -305,16 +307,17 @@ fn a_lane_read_whole_gives_every_rows_length() {
     assert!(lane_of_run(&bare, (&pages, &mut prepared), 1, (0, 2048)).unwrap().is_none(), "no lane");
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §4.3.2] RULES.md D1430: lengths judged
+/// Verifies: [ISO/IEC 9075-2:2023 §4.3.2] RULES.md D1430. Lengths judged
 /// of a lane's runs with none written keep, for each operator, the rows
-/// whose length compares with 0 so, of a lane kept as runs with no null,
-/// alike over the whole group, a run cut inside runs and a run of one
-/// run; and give nothing of a run with a null among its rows, of a lane
-/// whose lengths change too often to be kept as runs, nor of a group with
-/// no lane, those then judged as before.
+/// whose length compares with 0 so, of a lane kept as runs with no null.
+/// That holds alike over the whole group, a run cut inside runs and a run
+/// of one run. They give nothing of a run with a null among its rows, of
+/// a lane whose lengths change too often to be kept as runs, or of a
+/// group with no lane, which are then judged by the lengths at their
+/// places.
 ///
-/// Decision: the lane keeps its lengths as runs, or not; a null is among
-/// the run's rows, or not; the group keeps a lane, or not.
+/// Decision. The lane keeps its lengths as runs or not, a null is among
+/// the run's rows or not, and the group keeps a lane or not.
 #[test]
 fn a_lanes_runs_judged_with_no_length_written_keep_the_rows_compared_so() {
     let runs = |n: usize| Value::Char(["word", ""][n.checked_div(100).unwrap_or(0) % 2].into());

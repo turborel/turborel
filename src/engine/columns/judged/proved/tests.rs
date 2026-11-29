@@ -18,8 +18,8 @@ use crate::value::datetime::Moment;
 use crate::value::{Decimal, Spelled};
 
 const INTEGER: DataType = DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Integer };
-/// K, a number of its row; V, the same, null at row `NULL_ROW`; C, one
-/// number; D, a day every hundred rows; T, a text.
+/// K is a number of its row. V is the same, null at row `NULL_ROW`. C is
+/// one number, D a day every hundred rows, and T a text.
 const TYPES: [DataType; 5] = [INTEGER, INTEGER, INTEGER, DataType::Date, DataType::varying(20)];
 const ROWS: u32 = 20_000;
 const NULL_ROW: u32 = 6000;
@@ -126,17 +126,17 @@ fn part_holding(group: &Group, column: usize, row: u32) -> (u32, u32) {
     (from, add(from, PART_ROWS).min(add(zone.run.first, zone.run.rows)))
 }
 
-/// Verifies: [DESIGN] RULES.md D1293 (MC/DC): of the run of the first two
+/// Verifies: [DESIGN] RULES.md D1293 (MC/DC). Of the run of the first two
 /// parts of a chunk, which hold K from `b` to `b + 2047`, each comparison
-/// is proved at the bound the parts reach and not one unit past it: `>=`
-/// at their least and `>` only below it, `<=` at their greatest and `<`
-/// only above it; `<` of a constant the first part alone lies below is
-/// not proved, as the second does not; `<>` of a constant below the least
-/// or above the greatest and of none from one to the other; `=` of a
-/// column of one value, by both ends equal, and not of another constant;
-/// a constant of another scale compares as its value. A comparison
-/// proved is not judged, its column not decoded, and one not proved is
-/// judged of the rows as before.
+/// is proved at the bound the parts reach and not one unit past it. `>=`
+/// is proved at their least and `>` only below it, `<=` at their greatest
+/// and `<` only above it. `<` of a constant the first part alone lies
+/// below is not proved, because the second does not. `<>` is proved of a
+/// constant below the least or above the greatest, and of none from one
+/// to the other. `=` is proved of a column of one value, by both ends
+/// equal, and not of another constant. A constant of another scale
+/// compares as its value. A comparison proved is not judged, its column
+/// not decoded, and one not proved is judged of the rows.
 #[test]
 fn a_comparison_is_proved_at_the_bounds_its_parts_reach_and_not_past_them() {
     let (pool, file) = file();
@@ -168,11 +168,11 @@ fn a_comparison_is_proved_at_the_bounds_its_parts_reach_and_not_past_them() {
     assert_eq!(judged(CompOp::Gt, least), ((1..2048).collect(), 1), "not proved: judged a row");
 }
 
-/// Verifies: [DESIGN] RULES.md D1293, [X3.135-1986 §5.11 GR2]: a part
-/// that holds a null proves no comparison, as none is true of a null, nor
-/// does a run that reaches it; the part before it proves its own; the
-/// same rows of a column of no null are proved; and the part of the null
-/// is judged, the null's row left out.
+/// Verifies: [DESIGN] RULES.md D1293, [X3.135-1986 §5.11 GR2]. A part
+/// that holds a null proves no comparison, because none is true of a
+/// null, and neither does a run that reaches it. The part before it
+/// proves its own. The same rows of a column of no null are proved. The
+/// part of the null is judged, the null's row left out.
 #[test]
 fn a_part_that_holds_a_null_proves_nothing() {
     let (pool, file) = file();
@@ -191,12 +191,12 @@ fn a_part_that_holds_a_null_proves_nothing() {
     assert_eq!(given.kept, (0..sub(to, from)).filter(|&r| r != sub(NULL_ROW, from)).collect::<Vec<u32>>());
 }
 
-/// Verifies: [DESIGN] RULES.md D1293: whatever run is asked, of whole
+/// Verifies: [DESIGN] RULES.md D1293. Whatever run is asked, of whole
 /// parts or not, within a chunk or across two, a comparison proved of it
-/// is true of every row of it, and the rows the scan keeps are those the
+/// is true of every row of it. The rows the scan keeps are those the
 /// comparison is true of, proved or judged, of every row and of rows
-/// given; some are proved and some are not; a day is proved as a number
-/// is, at its bounds; and a column of texts is never proved, whatever its
+/// given. Some are proved and some are not. A day is proved as a number
+/// is, at its bounds. A column of texts is never proved, whatever its
 /// bounds say.
 #[test]
 fn what_is_proved_of_a_run_is_true_of_each_of_its_rows() {
@@ -248,7 +248,7 @@ fn what_is_proved_of_a_run_is_true_of_each_of_its_rows() {
     assert!(!proves(&group, (4, CompOp::Ge, Value::Char("text".into())), part_holding(&group, 4, 5000)), "a text's bounds prove nothing");
 }
 
-/// Verifies: [DESIGN] RULES.md D1293: a run proves a comparison only if
+/// Verifies: [DESIGN] RULES.md D1293. A run proves a comparison only if
 /// chunks whose parts prove it hold every row of it. Of a header that
 /// lacks a chunk, a run that reaches the rows it held is not proved,
 /// though the chunk before proves its own rows, nor is one that ends

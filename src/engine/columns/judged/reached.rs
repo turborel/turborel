@@ -1,8 +1,8 @@
 //! \[DESIGN\] (RULES.md D1266) How far a scan judged each conjunct of a
-//! run, kept as the run is judged (`Judgment::judge`): the conjuncts
-//! judged exactly, each by its bit, and the one judged of the run's first
-//! rows alone. The filter over the scan passes over the first and judges
-//! the second of the rows left (`exec/batch/judge/vetted.rs`).
+//! run, kept as the run is judged (`Judgment::judge`). It keeps the
+//! conjuncts judged exactly, each by its bit, and the one judged of the
+//! run's first rows alone. The filter over the scan passes over the first
+//! and judges the second of the rows left (`exec/batch/judge/vetted.rs`).
 
 use super::Pred;
 use crate::storage::{Conjunct, Vetted};
@@ -32,8 +32,8 @@ pub(super) struct Reached {
 
 impl Reached {
     /// Notes that the conjunct of `bit` was judged as far as `reach`.
-    /// One conjunct judged of the first rows alone is noted, the first:
-    /// another is judged whole by the filter.
+    /// Only the first conjunct judged of the first rows alone is noted.
+    /// Another such is judged whole by the filter.
     pub(super) fn note(&mut self, bit: u64, reach: Reach) {
         match reach {
             Reach::Every => self.exact |= bit,
@@ -45,13 +45,12 @@ impl Reached {
 
 impl Pred {
     /// \[DESIGN\] (RULES.md D1266) Its bit among the conjuncts judged
-    /// exactly (`Vetted::bit`), by its place in the condition: none of a
-    /// sort's bound, which is judged as the test it is now and may be a
-    /// tighter one by the time the filter reads the rows, so no judging
-    /// of it is the conjunct's own; and none of a join's keys (RULES.md
-    /// D1294), which are no conjunct of the filter, are asked of a run
-    /// or not as they keep rows, and are judged by the join whatever the
-    /// scan left out.
+    /// exactly (`Vetted::bit`), by its place in the condition. A sort's
+    /// bound has none, because it is judged as the test it is now and may
+    /// be a tighter one by the time the filter reads the rows. A join's
+    /// keys (RULES.md D1294) have none either. They are no conjunct of the
+    /// filter, they are asked of a run or not as they keep rows, and the
+    /// join judges them whatever the scan left out.
     pub(super) fn bit(&self) -> u64 {
         if matches!(self.conjunct, Conjunct::Dynamic { .. } | Conjunct::Among { .. }) { 0 } else { Vetted::bit(self.at) }
     }

@@ -10,9 +10,9 @@ fn compare(op: CompOp, c: &str) -> Conjunct {
     Conjunct::Condition(Condition { columns: vec![0], probe: Probe::Compare { op, value: Value::Char(c.into()) } })
 }
 
-/// The conjuncts judged, of `constants`: every comparison of each, a LIKE
-/// prefix as its bounds, IN with a null, NOT IN, an OR, IS NULL and IS
-/// NOT NULL.
+/// The conjuncts judged, of `constants`. They are every comparison of
+/// each, a LIKE prefix as its bounds, IN with a null, NOT IN, an OR, IS
+/// NULL and IS NOT NULL.
 fn conjuncts(constants: &[&str]) -> Vec<Conjunct> {
     let mut out = Vec::new();
     for c in constants {
@@ -31,12 +31,12 @@ fn conjuncts(constants: &[&str]) -> Vec<Conjunct> {
     out
 }
 
-/// Verifies: [DESIGN] RULES.md D512, dictionaries in order: of texts of
-/// VARCHAR and CHARACTER, nulls among them, one not ASCII, one with a
-/// trailing space and the empty one, a chunk's dictionary is written in
-/// order as strings compare and reads back each value; each conjunct
+/// Verifies: [DESIGN] RULES.md D512, dictionaries in order. Of texts of
+/// VARCHAR and CHARACTER, with nulls, one not ASCII, one with a trailing
+/// space and the empty one among them, a chunk's dictionary is written in
+/// order as strings compare and reads back each value. Each conjunct
 /// judged by its codes, of every row and of every third, keeps the rows
-/// whose value it matches; a dictionary of numbers is not in order.
+/// whose value it matches. A dictionary of numbers is not in order.
 #[test]
 fn dictionaries_in_order_judge_by_codes() {
     let words = ["red", "grün", "blue", "red ", "", "green", "gray", "zinc"];

@@ -54,9 +54,9 @@ fn compare(op: CompOp, c: &str) -> Conjunct {
     Conjunct::Condition(Condition { columns: vec![1], probe: Probe::Compare { op, value: Value::Char(c.into()) } })
 }
 
-/// The conjuncts judged, of `constants`: every comparison of each, a LIKE
-/// prefix as its bounds, IN with a null, NOT IN, an OR with IS NULL, IS
-/// NULL and IS NOT NULL.
+/// The conjuncts judged, of `constants`. They are every comparison of
+/// each, a LIKE prefix as its bounds, IN with a null, NOT IN, an OR with
+/// IS NULL, IS NULL and IS NOT NULL.
 fn conjuncts(constants: &[&str]) -> Vec<Conjunct> {
     let mut out = Vec::new();
     for c in constants {
@@ -73,9 +73,9 @@ fn conjuncts(constants: &[&str]) -> Vec<Conjunct> {
     out
 }
 
-/// The constants tried of `edges`: an edge a point and one not, a value
-/// between edges, the same padded, a prefix, one below every value and
-/// one above.
+/// The constants tried of `edges`. They are an edge a point and one not,
+/// a value between edges, the same padded, a prefix, one below every
+/// value and one above.
 fn constants(edges: &Edges) -> Vec<String> {
     let point = edges.each().find(|(_, p)| *p).map(|(t, _)| t.to_owned()).unwrap();
     let plain = edges.each().find(|(_, p)| !*p).map(|(t, _)| t.to_owned()).unwrap();
@@ -87,12 +87,13 @@ fn pred(conjunct: &Conjunct) -> Pred {
     Pred { at: 0, column: 1, conjunct: conjunct.clone(), of_null: conjunct.matches_key(&[&Value::Null]) }
 }
 
-/// Verifies: [DESIGN] RULES.md D525, what codes say: of each conjunct of
+/// Verifies: [DESIGN] RULES.md D525, what codes say. Of each conjunct of
 /// every kind, of an edge a point, one not and padded, a value between
 /// edges, a prefix and constants past every value, a code said to keep
-/// holds only values the conjunct matches, one said to leave only values
-/// it does not, a null's code as the conjunct is of a null; a comparison
-/// leaves at most one code to compare, an equality of a point none.
+/// holds only values the conjunct matches. One said to leave holds only
+/// values it does not match. A null's code says as the conjunct is of a
+/// null. A comparison leaves at most one code to compare, and an equality
+/// of a point none.
 #[test]
 fn codes_say_what_their_values_say() {
     let values: Vec<Value> = (0..ROWS).map(url).collect();
@@ -145,9 +146,9 @@ fn kept(group: &Group, pages: &Pages<'_, Plain>, conjunct: &Conjunct) -> Vec<Vec
     out
 }
 
-/// Verifies: [DESIGN] RULES.md D525, a scan judging by sketches: of a
-/// group of texts coded by symbols, nulls, a frequent value and texts
-/// ending in spaces among them, sketched, each conjunct of every kind
+/// Verifies: [DESIGN] RULES.md D525, a scan judging by sketches. Of a
+/// sketched group of texts coded by symbols, with nulls, a frequent value
+/// and texts ending in spaces among them, each conjunct of every kind
 /// keeps of each run, of every row and of every third, the rows whose
 /// value it matches, as a group not sketched keeps them.
 #[test]
@@ -186,11 +187,11 @@ fn scans_by_sketches_keep_what_values_keep() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1266 a comparison a sketch's codes answer
-/// for some rows of a run is not said to be judged exactly of it, as a
-/// code is a summary's word for the row's text: of a sketched group no
-/// run judged of every row or of every third is said so, and of the same
-/// rows not sketched, each text compared, every run is.
+/// Verifies: [DESIGN] RULES.md D1266. A comparison a sketch's codes
+/// answer for some rows of a run is not said to be judged exactly of it,
+/// because a code is a summary's word for the row's text. Of a sketched
+/// group no run judged of every row or of every third is said so. Of the
+/// same rows not sketched, each text compared, every run is.
 #[test]
 fn a_run_judged_by_a_sketch_is_not_said_judged_exactly() {
     let (pool, file) = file();
@@ -223,11 +224,11 @@ fn a_run_judged_by_a_sketch_is_not_said_judged_exactly() {
     assert_eq!(said(&plain), (1, 1), "each text compared");
 }
 
-/// Verifies: [DESIGN] RULES.md D525, few rows asked for: of a run of
-/// which one row of each sixteen is asked for, a scan compares their
-/// texts, reading no code of the sketch and judging no code, and keeps
-/// the rows whose value the conjunct matches; of one of which every
-/// third is asked for, it reads the codes.
+/// Verifies: [DESIGN] RULES.md D525, few rows asked for. Of a run of which
+/// one row of each sixteen is asked for, a scan compares their texts,
+/// reading no code of the sketch and judging no code, and keeps the rows
+/// whose value the conjunct matches. Of one of which every third is asked
+/// for, it reads the codes.
 #[test]
 fn few_rows_asked_for_are_compared_without_the_sketch() {
     let (pool, file) = file();
