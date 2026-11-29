@@ -12290,7 +12290,7 @@ never a mix. Any other change of the file, as a seal, a cut or a first
 write of a page, waits until none is in flight. A writer in flight
 takes no lock of the file to land, so a waiter may hold it.
 
-### Order entry execution
+### Kept plans, commits and collection
 
 #### D413. MIN or MAX of a column known not null, or whose nulls the filter rejects, is read from the first row in order
 
@@ -12891,122 +12891,411 @@ versions and their undo.
 
 #### D443. An update shares the index entries of the version it replaced where it keeps every column the key reads
 
-An engine keeping versions gave every update an entry in every index of
-its table, and collection took the old version's back. An update that
-changed no key column still paid two descents per index, one to add a
-second count of the same entry and one to take it back.
+An engine keeping versions gives an update a version of its own, and
+collection takes the old version's entries back. An entry in every
+index for every update would make an update that changed no key column
+pay two descents per index, one to add a second count of the same
+entry and one to take it back.
 
-An update now compares the old and new rows in the columns its table's
+So an update compares the old and new rows in the columns its table's
 own indexes read, a value kept only if written out alike in every part
 (`storage/kept.rs`). It notes those columns on its change
 (`TableStorage::keep_entries`) and adds no entry to an index whose key
-reads only them. The garbage of the version replaced carries the columns
-kept, and collection takes back no entry of that version in such an
+reads only them. The garbage of the version replaced carries the
+columns kept. Collection takes back no entry of that version in such an
 index (`txn/kept.rs`), nor does a checkpoint log one as stale. An index
 then holds one entry per run of consecutive versions of a row with its
 key, taken back with the run's last version. An index reading a column
 past the 64th, a global index over partitions (D157) and a temporary
-table's index keep an entry per version, as before.
+table's index keep an entry per version.
 
 A fill of an index from a table's versions, for `CREATE INDEX` beside
-writers (D27) or a rebuild under the table's lock, counts each version it
-finds. So it notes on the table's lock the latest commit it may have
+writers (D27) or a rebuild under the table's lock, counts each version
+it finds. So it notes on the table's lock the latest commit it may have
 counted, and a version superseded by that commit or an earlier one
 shares nothing in that index. A write after the fill keeps the index as
 any other.
 
 The semantics hold for these reasons.
 
-- Every version a snapshot may read still has an entry of its key, since
-  a version that kept its key shares its predecessor's entry, and that
-  entry goes only with the last version of the run (D34).
+- Every version a snapshot may read still has an entry of its key,
+  since a version that kept its key shares its predecessor's entry, and
+  that entry goes only with the last version of the run (D34).
 - A change noted on a spilled change list cannot be found again, so it
-  is not noted, and the update adds its entries as before.
+  is not noted, and the update adds its entries.
 - A rollback finds nothing to undo for an entry not added, and the
   version put back still holds the shared entry.
 - Recovery reads no garbage. A checkpoint logs as stale only the entries
-  collection would take back, so recovery from it takes back none a live
-  version shares.
+  collection would take back, so recovery from it takes back none a
+  live version shares.
 
 #### D444. A validated transaction's images are decoded only when a reader's conditions are checked against them
 
-Every commit of a table that kept validation decoded the versions before
-and after each row it wrote, before any reader asked, at every isolation
-level. Only a reader that recorded a condition or a region (D29) ever
-compares them, and most commits meet none.
+Only a reader that recorded a condition or a region (D29) ever compares
+the versions before and after each row a validated transaction wrote,
+and most commits meet none. Decoding them at every commit, at every
+isolation level, would pay for what is seldom read.
 
-A transaction validated now keeps the ids it wrote, and its images are
+So a transaction validated keeps the ids it wrote, and its images are
 decoded the first time a reader's conditions or regions are checked
-against it, then kept with it (`mvcc/commit.rs`). They are found by
-going back from the row's newest version to the one its transaction
-made, open or committed at its timestamp, and the one before it.
+against it, then kept with it (`engine/rows/mvcc/commit.rs`). They are
+found by going back from the row's newest version to the one its
+transaction made, open or committed at its timestamp, and the one
+before it.
 
 The semantics hold for these reasons.
 
 - A reader checked against a transaction is open with a snapshot before
-  that transaction's commit, so the horizon is before it, and collection
-  removes neither version the images come from.
+  that transaction's commit. So the horizon is before it, and
+  collection removes neither version the images come from.
 - A version not found refuses the transaction being validated, so a
   phantom is never missed for want of an image.
-- Reads by id and reads of the whole table are answered from the ids, as
-  before, with no image.
+- Reads by id and reads of the whole table are answered from the ids,
+  with no image.
 
-#### D445. One transaction's end collects a table at a time; the others pass it over
+#### D445. One transaction's end collects a table at a time, and the others pass it over
 
-Every transaction's end collected each of its tables and each table still
-awaiting collection. Under many sessions, all of them collected the same
-hot table at once, each taking its garbage, validated and undone locks
-in turn, and all but one found the work done.
+If every transaction's end collected each of its tables, many sessions
+would collect the same hot table at once, each taking its garbage,
+validated and undone locks in turn, and all but one would find the work
+done.
 
-A transaction's end now collects a table only if no other is collecting
+So a transaction's end collects a table only if no other is collecting
 it (`TableLock::try_collect`). One that finds a collection under way
 passes the table over and leaves it noted as awaiting collection, so a
-later end collects what is left. Whether a table still awaits is decided
-under the lock on that note, so a commit that added garbage while another
-collected keeps its table noted. A checkpoint, which needs every table
-collected as far as the horizon lets, waits for a collection under way
-instead (`gc_waiting`).
+later end collects what is left. Whether a table still awaits is
+decided under the lock on that note, so a commit that added garbage
+while another collected keeps its table noted. A checkpoint, which
+needs every table collected as far as the horizon lets, waits for a
+collection under way instead (`gc_waiting`).
 
 The semantics hold for these reasons.
 
-- The horizon rule is unchanged: no version a snapshot can read is
-  removed. A collection passed over is only later, never wrong.
+- The horizon rule holds. No version a snapshot can read is removed. A
+  collection passed over is only later, never wrong.
 - A table passed over stays noted, so the next end of any transaction
   collects it (D29).
 
 #### D446. A row's write starts from the leaf its read of the newest version found
 
-A row store's write read the row's newest version from the tree, then
-wrote its new one over it with a second descent from the root, each
-latching the inner nodes every thread shares.
+A row store's write reads the row's newest version from the tree, then
+writes its new one over it. A second descent from the root for the
+write would latch again the inner nodes every thread shares.
 
-The read now keeps where its descent ended (`BLinkTree::get_for_write`),
+So the read keeps where its descent ended (`BLinkTree::get_for_write`),
 and the write starts from that leaf (`replace_found`), comparing the
-entry under the leaf's lock as before. A leaf split since is crossed by
-moving right (Lehman and Yao, 1981, §5). A leaf is freed only after it
-is retired, which moves the tree's stamp, and only once no operation
-entered before is under way (`reclaim.rs`). So the write starts from the
-leaf only while the stamp is the one the read saw, and descends again
-otherwise.
+entry under the leaf's lock. A leaf split since is crossed by moving
+right (Lehman and Yao, 1981, §5). A leaf is freed only after it is
+retired, which moves the tree's stamp, and only once no operation
+entered before is under way (`engine/tree/reclaim.rs`). So the write
+starts from the leaf only while the stamp is the one the read saw, and
+descends again otherwise.
 
-A read by key that keeps its leaf for the next (`get_near`, `near.rs`)
-gives a write the same start: `replace_if_near` writes from the leaf the
-read left, on the same stamp terms. That leaf may have been left by a
-read of another key, so a write refused from it descends once before it
-answers.
+A read by key that keeps its leaf for the next (`get_near`,
+`engine/tree/near.rs`) gives a write the same start. `replace_if_near`
+writes from the leaf the read left, on the same stamp terms. That leaf
+may have been left by a read of another key, so a write refused from it
+descends once before it answers.
+
+#### D447. A unique constraint added in a transaction fills its index with every version
+
+Collection takes back an entry for each older version it removes. An
+index of ALTER TABLE ADD UNIQUE inside a transaction filled with only
+the rows the transaction saw would lose, once those versions went, the
+entry of a row whose older version had the same key. The constraint
+would then stop finding it.
+
+So of an engine keeping versions, the index is filled as CREATE INDEX
+fills one, with every committed version a reader may still see, and the
+fill is noted for D443. The transaction holds the table's exclusive
+lock, so nothing commits meanwhile. Each row the transaction changed
+itself adds an entry of the row as it left it. Rolling back removes the
+index with the rest of the statement.
+
+#### D448. SERIALIZABLE certifies by column, and skips the check when no one read
+
+A row store's SERIALIZABLE check (D29) that counted a read of a row as
+a read of all of it would fail a transaction that read one column of a
+row beside one that changed another column of it. A transaction that
+reads an account's rate would fail beside every one that adds to the
+account's balance.
+
+So each read carries the columns it consumed, as a 64-bit mask, bit 63
+standing for every column past 62 (`engine/rows/mvcc/reads.rs`):
+
+- A read by row id carries the columns it decoded.
+- A scan carries its columns, its condition's and its order's.
+- An index probe carries the index's columns. A covering scan consumes
+  no others, and any other scan reads each chosen row by id, with its
+  own columns.
+- A read that cannot say which columns it consumed, or that decoded
+  none, carries every column.
+
+A write conflicts with a read only if the columns its change changed
+meet those the read consumed. A read that consumed no changed column
+read the same values from both versions, so there is no dependency to
+order (Adya, "Weak Consistency: A Generalized Theory and Optimistic
+Implementations for Distributed Transactions", PhD thesis, MIT, 1999,
+chapter 3). The changed columns are found by comparing the row's
+versions before and after the change, decoded only when a read's mask
+does not already decide (D444). An insertion or a deletion changes
+every column. A condition whose columns meet no changed column is not
+matched against the images at all.
+
+A write of the value a column already holds changes nothing a read
+could see, so it meets no read. The standard defines a serializable
+execution as one with "the same effect as some serial execution" of the
+same transactions [ISO/IEC 9075-2:2023 §4.43.4]. A read that consumed
+only columns another transaction left as they were returns the same
+rows and values before that transaction and after it. So either order
+is a serial execution with the same effect. Two transactions where each
+reads only columns the other leaves alone both commit, though each
+wrote a row the other read.
+
+The check also skips the scan of the transactions kept for it when the
+transaction validated read nothing and no kept transaction read
+anything. A count of those that read, under the same lock, says so.
+
+The transactions kept for the check are held in the order of their
+commits, and a validation walks only those committed after its
+snapshot. Either order it could miss needs the other's commit after
+that snapshot, so the rest can be passed over unread. A transaction
+validated after one that commits later, as two commits at once may be,
+takes its place among them. A collection drops those at or before its
+horizon from the front. The walk then costs what commits meanwhile,
+however far a long reader or a collection not yet due leaves the
+horizon behind.
+
+#### D449. A row's turn passed wakes only the waiter whose turn it is
+
+A row's waiters queue on the writer's end in ticket order (D442). If
+all slept on one signal, each turn passed, and the writer's end, would
+wake every waiter, though only one could go on. Every waiter would take
+the queue's lock only to sleep again.
+
+So each waiter sleeps on a signal of its own, kept with its ticket in
+the queue (`txn/row_waits.rs`). The writer's end, a turn passed and a
+ticket given up each wake the one waiter whose ticket is served next, if
+it is asleep. One not yet asleep finds its turn when it looks, under the
+queue's lock. The order is D442's. A waiter also wakes now and then by
+itself, to look for a cancel or its timeout.
+
+#### D450. A served session's transactions are collected once their reply is sent
+
+A transaction's end that collected the garbage of its tables (D29,
+D445) before its commit or rollback returned would make a client wait
+for the collection as well as the commit.
+
+So a session may leave that collection until its reply is sent
+(`Session::collect_after_reply`). Its transactions' ends then only note
+their tables as awaiting collection, and the session collects them with
+`Session::collect`. The server turns this on for every session it
+serves, and collects once it has flushed the replies of a request. A
+request whose reply is held for the next, pipelined, leaves it to that
+one. Until then the noted tables await collection as any other does.
+The maintenance job's pass collects them (D920), and a checkpoint waits
+for them (`gc_waiting`). The horizon rule holds, so no version a
+snapshot can read is removed. Collection only comes a little later.
+
+#### D451. A table is collected a batch of commits at a time
+
+A table written by many sessions, collected at every end that found its
+garbage past the horizon (D29, D445), would be collected after nearly
+every commit, each time for one commit's garbage, and pay the
+collection's fixed costs each time.
+
+So an end collects a table only when the collection is due
+(`TableStorage::collection_due`). It is due in these cases
+(`engine/rows/mvcc/gc.rs`):
+
+- the horizon is 64 commits past its earliest garbage (`COLLECT_AFTER`);
+- 4,096 versions filed as garbage await collection (`COLLECT_ITEMS`);
+- versions undone by rollbacks wait. Those are released as soon as the
+  readers that may go back to them end (D29), and rollbacks are rare.
+
+Until then the table stays awaiting collection, and a later end of a
+transaction that wrote it looks again. A checkpoint's collection
+(`gc_waiting`) and the maintenance job's pass (D920) take everything,
+due or not. Versions left unstamped wait with the garbage, a reader
+resolving an unstamped version by its transaction's status. The horizon
+rule holds, so no version a snapshot can read is removed. A table keeps
+at most a batch of commits' garbage more than it would at each end, in
+lists counted against the memory budget (D38, D870). The rule holds of
+a quiet table too (D920), so one session writing alone collects in
+batches.
+
+Rejected. Eager pruning at write would release a superseded version's
+undo slot as a writer passes it. The slot belongs to its commit's
+garbage, whose collection reads the version to take its index entries
+back. Releasing it at write would move that index work onto the writer,
+before its reply, the work D450 moves after it.
+
+#### D452. A READ COMMITTED UPDATE that only adds to a column reserves its increments, applied as its transaction commits
+
+A searched UPDATE such as `SET BALANCE = BALANCE + ?` that held its row
+from the statement to its transaction's end would make every other
+transaction adding to that row wait the whole of it.
+
+So such an UPDATE reserves its increment instead (`db/escrow.rs`,
+`txn/escrow.rs`), where TRANSACTION.ESCROW is ON, as it is by default.
+Its transaction applies its reservations as it commits, before its
+commit record, each row's as one ordinary write of the row over its
+newest version. A crash before then loses only what was never
+committed, and recovery replays the application as any other write.
+
+It applies only where nothing could see a sum before it is applied:
+
+- The transaction reads at READ COMMITTED and waits for locks.
+- Every SET item adds to or subtracts from an exact numeric column a
+  value that reads no row, table, routine or sequence.
+- The condition reads no table and none of those columns.
+- The table's engine keeps versions. It is not typed or partitioned and
+  has no trigger, delta table, view check, portion, generated column,
+  CHECK or assertion.
+- No key, index or domain names the column.
+
+The increment is reserved only while the column's value plus every
+increment reserved on it, the positive ones together and the negative
+ones together, stays within the column's type. Otherwise the row is
+written as any other, after the reservations, so an overflow raises at
+its own statement.
+
+A reservation guards its column and those its condition reads. Another
+transaction's write that changes one of them, or deletes the row, waits
+for the reserver as for a held row. A write of other columns goes on.
+The write looks for reservations and is made while no reservation of
+the row is being taken. A reservation is taken and the row looked at
+again while no write of it is being made. So each finds the other, and
+no write waits for a reserver while it holds the row, which the
+reserver's application would wait for in turn.
+
+A transaction reads its own sums. Before one of its statements reads a
+column it reserved on, it applies its reservations on that table, and
+undoing the statement puts them back. A rollback or a rollback to a
+savepoint takes back the reservations made since. A procedure's
+increment through a delta table that shows none of the columns it adds
+to is reserved too (D849).
+
+#### D453. A transaction that wrote nothing collects no table, and a served session collects the tables it wrote
+
+The end of a transaction that wrote nothing may move the horizon (D29),
+but it collects nothing (D920). Once tables are collected in batches
+(D451), a table almost always awaits collection, so every such end
+would walk the set of them to find none due. Many sessions ending at
+once would also take the collection's locks in turn, though only one
+can collect a table (D445). So the end asks for the maintenance job
+instead, whose pass collects the set, and a transaction that wrote
+collects its own tables when a batch is due.
+
+A served session's collection after its reply (D450) collects the
+tables its own transactions wrote since it last collected, as their
+ends would have. The tables a session wrote are kept with its cancel
+flag, each once, and taken by its collection. Each is collected as at a
+transaction's end, one collector at a time and only when due (D445,
+D451), so sessions writing different tables collect them at once.
+
+Were a session's collection one of the ends that collect the whole set,
+at many writing sessions one session at a time would collect every
+table. That one would fall behind the commits, each pass would take
+longer for the garbage left meanwhile, and a table's transactions kept
+for validation (D448) would grow to thousands.
+
+#### D454. A READ COMMITTED write waits for a row in demand as long as it takes, and a procedure's statement reads at a snapshot of its own
+
+At READ COMMITTED a statement that would change a row another
+transaction is changing waits for that transaction to end. It then
+writes the version committed, if its search condition still holds of it
+[ISO/IEC 9075:1992 §4.28]. The write is refused only on the lock
+timeout, a deadlock or a cancel.
+
+A write refused by another transaction's change tries again, up to 64
+tries in a row (`MOST_CONFLICTS`, `txn/write.rs`), and is then told
+SQLCODE -911. A try counts only when nothing was committed since the
+last one. A recheck of a version committed after the last one rechecked
+resets the count, and a wait for a writer leads to such a recheck unless
+the writer rolled back. So a row many transactions change at once never
+exhausts the bound, and the bound only stops an engine whose answers
+disagree from looping forever. After each wait the row is read again at
+once, so the waiter goes straight to the version committed meanwhile
+without first failing at its old snapshot. REPEATABLE READ and
+SERIALIZABLE keep their one snapshot and are refused once a later
+commit is found.
+
+Reading at a snapshot for each statement, each statement of a
+procedure's body reads at one taken as it begins. The same holds for a
+control statement run directly. A statement after one that waited for a
+row therefore reads what was committed meanwhile, and does not walk the
+older versions back to the CALL's snapshot. A function's or a triggered
+action's statements keep the snapshot of the statement that runs them,
+which is still reading. No statement takes a new snapshot while a
+cursor of the session is open, as with any other statement.
+
+#### D455. A row a transaction wrote is no read of another's change at its validation
+
+The end of every statement checks its constraints with its reads
+checked, so a CHECK or NOT NULL check of a row the statement wrote reads
+that row. At commit a transaction is refused when another committed a
+change to a row it read after its snapshot. A READ COMMITTED update that
+waited for a row's writer and wrote the version it committed (D454)
+would then be refused as it committed, with SQLSTATE 40001, whenever the
+column it set had a check.
+
+So validation leaves out a row the reader wrote itself, either way. The
+reader held that row from its write to its commit, so the other changed
+it before the write, and the write judged that change already. Under
+one snapshot the write was refused. At READ COMMITTED it wrote over the
+version committed. A read of a row the reader did not write, a scan, a
+condition or a region is checked as D29 says. A transaction that wrote
+more rows than are tracked keeps no rows of its writes, and all its
+reads are checked.
+
+#### D456. A row waited for is claimed for the first in its line
+
+Row waiters queue on the end of the row's writer in the order they
+began (D442), and a write made after a turn moves the row's line to the
+new writer's end (D743). Between a writer's end and its first waiter's
+write the row has no open writer. A transaction that came later could
+write it straight through, ahead of every waiter, which would then queue
+again behind it, at every commit of a row in demand.
+
+So a transaction that waits for a row claims it for itself, unless the
+row is claimed already (`txn/row_waits.rs`). The claim names the line
+and its first waiter. A write that finds the row claimed by another's
+line queues in that line behind the waiters there before it writes,
+even once the line's writer has ended. In the graph of waits it waits
+for the line's writer alone, as every waiter in a line does. Were the
+first waiter counted as well, that edge would stay once the claim
+passed on, and two waiters could each find the other ahead of it, a
+cycle that is not there.
+
+The first waiter's own writes, and those of the line's writer, are not
+held. A write the first waiter makes hands the claim to the first
+waiter moved to its end with the line. One that gives up its turn or
+its place passes the claim to the next waiter for the row in the line,
+and the last leaves the row unclaimed. A claim whose first waiter has
+ended is dropped when found. Increments applied by escrow (D452) are
+not held, as they do not hold the row. While no row is claimed a write
+finds none from one counter, without a look.
+
+A claim holds back a newcomer once the line's writer has ended only if
+its first waiter was overtaken once already (D851).
 
 #### D511. A frozen group keeps column imprints of 64 rows, and a scan judges its conjuncts narrowest first
 
 The least and greatest values of 1,024 rows skip a part only if no row
 of it may match. On a column in no order they almost never do, and on
-one in near order they skip at a grain sixteen times the decoders' block.
-A group now keeps column imprints (Sidirourgos and Kersten, SIGMOD
-2013) of each column of exact numbers, datetimes and character strings,
-if COLUMNSTORE.IMPRINTS is ON (`engine/columns/imprints.rs`). The
-group's values are cut into at most 64 bins by edges drawn from a sorted
-sample of them, an equi-depth histogram, each value of few its own bin.
-Each 64 rows get a word, a bit for each bin a value of them falls in. A
-conjunct of the column makes a mask of the bins it may match, by the
+one in near order they skip at a grain sixteen times the decoders'
+block.
+
+So a group keeps column imprints (Sidirourgos and Kersten, SIGMOD 2013)
+of each column of exact numbers, datetimes and character strings, if
+COLUMNSTORE.IMPRINTS is ON (`engine/columns/imprints.rs`). The group's
+values are cut into at most 64 bins (`BINS`) by edges drawn from a
+sorted sample of them, an equi-depth histogram, each value of few its
+own bin. Each 64 rows get a word, a bit for each bin a value of them
+falls in.
+
+A conjunct of the column makes a mask of the bins it may match, by the
 test the zone maps take (`Condition::may_match`) of each bin's bounds,
 so the mask is never narrower than the conjunct. A block whose word
 shares no bit with it is skipped. A null sets no bit, so a conjunct true
@@ -13015,32 +13304,34 @@ together on pages of their own, read only by a scan whose condition can
 use them, and the edges in the group's header.
 
 Approximate numbers are left out, as a value no comparison orders would
-fall in a bin the mask may not hold. Imprints are not compressed: the
+fall in a bin the mask may not hold. Imprints are not compressed. The
 words of a part take 128 bytes, a byte for 8 rows.
 
 Of each group, the scan orders the conjuncts it judges by the rows each
-keeps alone, by its zone maps and imprints, fewest first, so the
-narrowest is judged over the whole run and the others only over the rows
-it keeps. A conjunct of several columns, which the zone maps passed
-whole, now keeps the parts of each of its columns it may match with the
-others' values anywhere in the group.
+keeps alone, by its zone maps and imprints, fewest first. So the
+narrowest is judged over the whole run and the others only over the
+rows it keeps. A conjunct of several columns keeps the parts of each of
+its columns it may match with the others' values anywhere in the group.
 
 Imprints pay on columns in near order and on values rare among skewed
-ones. Of a column whose values are scattered evenly, 64 rows set most
-of the bits, so a narrow condition keeps most blocks, and the few it
-skips cut the scan's runs short, which costs more than judging them. A
-column whose blocks fall in more than a quarter of the bins on average
-therefore gets no imprints, as its group is written, and costs neither
-the words nor their reading. A scan skips only gaps of at least four
-blocks between the runs imprints keep. Even so, a scan whose runs
-imprints cut short pays more to start each than it saves, on the
-analytics bench's columns, so the option is OFF by default, for a table
-whose columns come in long stretches to turn on. Rejected was the positional SMA
-of Data Blocks (Lang et al., SIGMOD 2016), which narrows sorted columns
-alike but cannot skip a block of a rare value among skewed ones.
+ones. Of a column whose values are scattered evenly, 64 rows set most of
+the bits. A narrow condition then keeps most blocks, and the few it
+skips cut the scan's runs short, which costs more than judging them. So
+a column whose blocks fall in more than a quarter of the bins on average
+(`MOST_SET`) gets no imprints, as its group is written, and costs
+neither the words nor their reading. A scan skips only gaps of at least
+four blocks between the runs imprints keep (`GAP`). Even so, a scan
+whose runs imprints cut short may pay more to start each run than it
+saves. So the option is OFF by default, for a table whose columns come
+in long stretches to turn on.
 
 A run the imprints leave short is gathered with the scan's other runs
-into full batches, not given alone (`frozen/batches/run.rs`).
+into full batches, not given alone (`engine/rows/frozen/batches/run.rs`).
+
+Rejected. The positional SMA of Data Blocks (Lang et al., SIGMOD 2016)
+narrows sorted columns alike but cannot skip a block of a rare value
+among skewed ones.
+
 #### D512. A chunk's dictionary of texts keeps its entries in order, and a scan judges a condition of it by codes
 
 A dictionary's entries were kept as first seen, so a scan judged a
