@@ -27683,152 +27683,137 @@ branch. A mutation takes every row to end a run.
 #### D1438. A grouping by a key stored as runs feeds each run of rows to its group whole, each set function once a run
 
 A grouping by batch looks a run of rows of one key up once (D1323), and
-a column of states adds a run of one group in a register (D1392). Yet
-each row of the run was still listed with its group and its place, and
-each set function walked that list again to find the runs. The side of
-a count of distinct users by region, of a sum, a count and a mean
-beside (D1324), groups every row of a hundred million by region in
-runs of a few rows. Its set functions took 16 per cent of the query's
-samples and its grouping 13, 6 of them in the grouping's own loop,
-which lists each row.
+a column of states adds a run of one group in a register (D1392).
+Listing each row of the run with its group and its place would have
+each set function walk that list again to find the runs. The side of a
+count of distinct users by region beside other set functions (D1324)
+groups every row by region in runs of a few rows, so that list would be
+much of its work.
 
-Now a batch whose rows are all given, whose key makes fewer runs than
+So a batch whose rows are all given, whose key makes fewer runs than
 rows, of a table each of whose set functions takes runs, is grouped a
 run at a time with no list (`ran_by`, `exec/batch/groups/morsel.rs`).
 Each run's group is found once, and each set function takes each run
-once (`Typed::feed_runs`, `exec/table/states/typed/ran.rs`): COUNT(*)
-its rows, COUNT of a vector of integers those not null, and SUM and
-AVG of integers of the column's scale, and their parts (D1186), the
-run's sum in 128 bits and how many values it holds, taken as a row's
-value is (`Exact::take`). So a total widens past 64 bits, and a sum
-past 128 raises, as before. A run of nulls alone takes no value, and a
-null passed over warns as before. Any other function, or values of
-another scale or form, and the batch is grouped and fed a row at a
-time as before. The groups, their first rows' numbers and their
-results are those fed a row at a time.
+once (`Typed::feed_runs`, `exec/table/states/typed/ran.rs`).
+
+- COUNT(\*) takes the run's rows.
+- COUNT of a vector of integers takes those not null.
+- SUM and AVG of integers of the column's scale, and their parts
+  (D1186), take the run's sum in 128 bits and how many values it holds,
+  taken as a row's value is (`Exact::take`). So a total widens past 64
+  bits, and a sum past 128 raises, as a row at a time does.
+- A run of nulls alone takes no value, and a null passed over warns.
+
+With any other function, or values of another scale or form, the batch
+is grouped and fed a row at a time. The groups, their first rows'
+numbers and their results are those fed a row at a time.
 
 This is the run-length aggregation of Abadi, Madden and Ferreira,
 "Integrating Compression and Execution in Column-Oriented Database
-Systems" (SIGMOD 2006): an operator given a run of equal
-values does its work once for the run, not once for each value.
-
-Of a web log of a hundred million rows, that count of distinct users by
-region took 0.472, 0.478, 0.512 and 0.517 seconds against 0.554, 0.554,
-0.588 and 0.519 before, in rounds that alternate the two builds, and
-3.6 to 3.7 CPU seconds against 4.1 to 4.4. Five other statements of the
-web log, groupings and sorts among them, ran as before.
+Systems" (SIGMOD 2006). An operator given a run of equal values does
+its work once for the run, not once for each value.
 
 The unit test feeds a batch whose key comes in runs, a group's runs
 apart, to counts of rows and of values, sums, means and the parts of a
 sum and a mean, across nulls and a run of nulls alone, by runs and a
-row at a time, and finds the same groups and results; and none fed by
-runs beside the greatest value. A mutation counts a run's nulls as
+row at a time, and finds the same groups and results. It finds none fed
+by runs beside the greatest value. A mutation counts a run's nulls as
 values.
 
 #### D1440. A HAVING condition comparing one of a grouping's set functions with a constant is judged of that value alone, whatever the others
 
-D1135 judged a HAVING condition that compares a set function with a
-constant of that value alone, but only of a grouping of one set
-function. A grouping of more, as `SELECT K, AVG(L), COUNT(*), MIN(R)
-FROM T GROUP BY K HAVING COUNT(*) > 100000`, finished each group's row,
-its grouping values and every set function's value, and judged the
-condition of it. Most groups fail such a condition, and of each the
-grouping values were read out of the table's lanes, a string copied
-into a value of its own, the mean divided and the least string copied,
-all to be dropped.
+D1135 judges a HAVING condition that compares a set function with a
+constant of that value alone, of a grouping of one set function. A
+grouping of more, as `SELECT K, AVG(L), COUNT(*), MIN(R) FROM T GROUP BY
+K HAVING COUNT(*) > 100000`, is judged so too. Finished whole before the
+condition, each group's row would have its grouping values read out of
+the table's lanes, a string copied into a value of its own, the mean
+divided and the least string copied, though most groups fail such a
+condition and are dropped.
 
-Now the condition is read as the set function it names among the
+So the condition is read as the set function it names among the
 grouping's, wherever it lies, and the comparison, its sides turned if
 the constant is first (`Grouping::bounded`). Each group's value of that
-set function is finished and compared, and only a group kept is given
-its grouping values and its other set functions' values
+set function is finished and compared. Only a group kept is given its
+grouping values and its other set functions' values
 (`GroupTable::finished_above`). Every other set function is still
 finished of every group for the error it may raise, as D1256 finishes
 the groups a sort's first rows leave out (`GroupTable::checked_but`). A
 count and the least or greatest string raise nothing and are passed
 over, and an exact total is finished only where it is large enough to
-raise. So the statement raises what it raised, as D15 asks.
+raise. So the statement raises what it would raise finished whole, as
+D15 asks.
 
 The technique is the late materialization of Abadi, Myers, DeWitt and
 Madden, "Materialization Strategies in a Column-Oriented DBMS" (ICDE
-2007): a predicate is judged of the one column it reads, and the tuple
+2007). A predicate is judged of the one column it reads, and the tuple
 is put together only of the positions it keeps.
 
-Of a web log of a hundred million rows, a grouping of referring hosts
-by a regular expression, of a mean length, a count and a least string,
-kept where the count passes 100,000, took 1.82, 1.82, 1.84 and 1.87
-seconds before and 1.76, 1.73, 1.70 and 1.74 after, in rounds that
-alternate the two builds. Its instructions fell by 2.9% and its cycles
-by 5.1%. Groupings under no such condition, or of one set function,
-ran as before.
-
-The unit test reads the set function each condition names, of
-groupings of one and of two, on either side of the comparison, and of
-none where the condition reads two columns, and shows the groups are
-given by `finished_above` of a table that lacks the second set
-function. The integration tests compare the groups kept run in parallel
-with those run alone, of conditions on the first of two set functions
-and on the second of three. A mutation judges the condition of the value alone
-only of a grouping of one set function.
+The unit test reads the set function each condition names, of groupings
+of one and of two, on either side of the comparison, and of none where
+the condition reads two columns. It shows the groups are given by
+`finished_above` of a table that lacks the second set function. The
+integration tests compare the groups kept run in parallel with those run
+alone, of conditions on the first of two set functions and on the second
+of three. A mutation judges the condition of the value alone only of a
+grouping of one set function.
 
 #### D1444. An anchored pattern of literals, optional literals, loops left at one octet and the rest is matched as steps over the octets
 
-A search ran a program an instruction a step (D1188, D1311), each step
-dispatched on what its instruction is, a fork pushing a way to come
-back to, after the automaton of where matches end was asked first or
-not. Of a link's host, `^https?://(www\.)?([^/]+)/.*$` under `s`, a
-call over a web log's referring pages took about 100 ns a string in the
-matcher, of some 30 octets read before the path, nearly all of it
-dispatch. D1420's tagged automaton read those octets by a table each
-and was dropped.
+A search runs a program an instruction a step (D1188, D1311), each step
+dispatched on what its instruction is, a fork pushing a way to come back
+to, after the automaton of where matches end is asked first or not. Of
+a link's host, as `^https?://(www\.)?([^/]+)/.*$` under `s`, the few
+dozen octets read before the path would cost nearly all dispatch.
 
-Now a pattern whose way through a text the text's next octets tell is
-compiled to steps of its own as it is compiled (`regex/onepass.rs`),
-and a text read by its octets is matched by them, its groups set as it
-goes. The steps are a literal's octets compared at once, an optional
-group of literals, a greedy loop of a class that holds every character
-but at most three octets of ASCII, crossed by a search for those
-octets, the wildcard's greedy loop under `s`, which takes the rest of
-the text, `^` and `$` of the string, and a group's bounds.
+So a pattern whose way through a text the text's next octets tell is
+compiled to steps of its own as it is compiled (`regex/onepass.rs`), and
+a text read by its octets is matched by them, its groups set as it goes.
+The steps are these:
+
+- a literal's octets, compared at once;
+- an optional group of literals;
+- a greedy loop of a class that holds every character but at most three
+  octets of ASCII, crossed by a search for those octets;
+- the wildcard's greedy loop under `s`, which takes the rest of the
+  text;
+- `^` and `$` of the string;
+- a group's bounds.
+
+A pattern is so compiled under three conditions.
 
 - A loop's longest way must be its only one. What follows it, past
   bounds kept, is a literal that begins with an octet it stops at, the
   string's end, the rest or the match. A shorter way would stop at a
-  character of the class, which none of those takes. An octet that
-  goes on a character past ASCII is no octet of ASCII, so the search
-  stops only where a character begins, and positions stay octets.
+  character of the class, which none of those takes. An octet that goes
+  on a character past ASCII is no octet of ASCII, so the search stops
+  only where a character begins, and positions stay octets.
 - An optional group is taken where its octets are next and the steps
   after it then match, else passed over with its group unset. That is
   the order the matchers prefer, so the match and every group are
   theirs. At most four are tried, so a text is tried at most sixteen
   ways.
-- The pattern must begin with `^`, so a match begins at the text's
-  start or nowhere. The flag `i`, `^` and `$` of each line, a choice, a
-  loop not greedy or counted, a back-reference, a class of characters
-  past ASCII apart and a text not read by its octets keep the matchers.
+- The pattern must begin with `^`, so a match begins at the text's start
+  or nowhere.
 
-It is the one-pass matcher of RE2 (Cox, "Regular Expression Matching
-in the Wild", 2010), of a pattern whose next octet tells the one way
-on, with the acceleration of a state that loops on all but a few
-octets by a search for them (Wang et al., "Hyperscan: A Fast
-Multi-pattern Regex Matcher for Modern CPUs", NSDI 2019). It is decided
-of the pattern's tree, never of its text.
+The flag `i`, `^` and `$` of each line, a choice, a loop not greedy or
+counted, a back-reference, a class of characters past ASCII apart and a
+text not read by its octets keep the matchers.
 
-Of a web log of a hundred million rows, the grouping of referring hosts
-by that pattern, with a mean length, a count and a least string, took
-1.73, 1.73, 1.73 and 1.71 seconds before and 1.58, 1.57, 1.57 and 1.57
-after, in rounds that alternate the two builds, and 7.6% fewer seconds
-of processor time. It ran 12.2% fewer instructions and 11.6% fewer
-cycles, its searches about 510 instructions fewer each. The statements
-of no such pattern ran as before, and every statement gave the rows it
-gave, in the same order.
+It is the one-pass matcher of RE2 (Cox, "Regular Expression Matching in
+the Wild", 2010), of a pattern whose next octet tells the one way on,
+with the acceleration of a state that loops on all but a few octets by a
+search for them (Wang et al., "Hyperscan: A Fast Multi-pattern Regex
+Matcher for Modern CPUs", NSDI 2019). It is decided of the pattern's
+tree, never of its text. Every statement gives the rows the matchers
+give, in the same order.
 
-The unit tests read which of 22 patterns are matched as steps, a
-pattern for each condition broken, and hold the steps' match and every
-group to the matcher of threads over links with a host and without,
-`www.` as a host and before none, groups that overlap a loop and
-characters past ASCII, from the text's start and past it. A mutation
-lets a loop stand before a literal it does not stop at.
+The unit tests read which of 22 patterns are matched as steps, a pattern
+for each condition broken. They hold the steps' match and every group to
+the matcher of threads over links with a host and without, `www.` as a
+host and before none, groups that overlap a loop and characters past
+ASCII, from the text's start and past it. A mutation lets a loop stand
+before a literal it does not stop at.
 
 ## 2. Project layout
 
