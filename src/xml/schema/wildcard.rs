@@ -32,14 +32,15 @@ impl NamespaceConstraint {
     }
 
     /// [Schema1 §3.10.6 cos-ns-subset] Whether it is an intensional subset
-    /// of `sup`.
+    /// of `sup`. A set that holds absent is no subset of a negation, since a
+    /// negation never allows absent.
     #[must_use]
     pub fn subset_of(&self, sup: &NamespaceConstraint) -> bool {
         match (self, sup) {
             (_, NamespaceConstraint::Any) => true,
             (NamespaceConstraint::Not(a), NamespaceConstraint::Not(b)) => a == b,
             (NamespaceConstraint::Set(sub), NamespaceConstraint::Set(set)) => sub.iter().all(|m| set.contains(m)),
-            (NamespaceConstraint::Set(sub), NamespaceConstraint::Not(test)) => !sub.contains(test),
+            (NamespaceConstraint::Set(sub), NamespaceConstraint::Not(test)) => !sub.contains(test) && !sub.contains(&None),
             (NamespaceConstraint::Any | NamespaceConstraint::Not(_), NamespaceConstraint::Set(_) | NamespaceConstraint::Not(_)) => false,
         }
     }
@@ -69,7 +70,8 @@ impl NamespaceConstraint {
 
     /// [Schema1 §3.10.6 cos-aw-intersect] The intensional intersection of
     /// it and `other`; none if not expressible, of negations of two
-    /// different namespace names \[5\].
+    /// different namespace names \[5\]. A negation and a set meet in the
+    /// set less the negated name and less absent \[4\].
     #[must_use]
     pub fn intersection(&self, other: &NamespaceConstraint) -> Option<NamespaceConstraint> {
         if self == other {
@@ -79,7 +81,7 @@ impl NamespaceConstraint {
             (NamespaceConstraint::Any, o) | (o, NamespaceConstraint::Any) => o.clone(),
             (NamespaceConstraint::Not(test), NamespaceConstraint::Set(set))
             | (NamespaceConstraint::Set(set), NamespaceConstraint::Not(test)) => {
-                NamespaceConstraint::Set(set.iter().filter(|m| *m != test).cloned().collect())
+                NamespaceConstraint::Set(set.iter().filter(|m| *m != test && m.is_some()).cloned().collect())
             }
             (NamespaceConstraint::Set(a), NamespaceConstraint::Set(b)) => {
                 NamespaceConstraint::Set(a.iter().filter(|m| b.contains(m)).cloned().collect())

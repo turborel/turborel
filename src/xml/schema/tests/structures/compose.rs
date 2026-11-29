@@ -184,6 +184,7 @@ fn namespace_constraints_combine_as_the_text_says() {
     assert!(set(&[None]).allows(None) && !set(&[None]).allows(Some("a")));
     assert!(set(&[Some("b")]).subset_of(&not_a) && !set(&[Some("a")]).subset_of(&not_a) && not_a.subset_of(&any));
     assert!(!not_a.subset_of(&not_b) && !any.subset_of(&not_a));
+    assert!(!set(&[None]).subset_of(&not_a) && !set(&[None, Some("b")]).subset_of(&not_a));
 }
 
 /// Verifies: [EXTENSION] [Schema1 §3.10.6 cos-aw-union, cos-aw-intersect]
@@ -202,5 +203,7 @@ fn namespace_constraints_unite_and_intersect() {
     assert_eq!(not_a.intersection(&set(&[Some("a"), Some("b")])), Some(set(&[Some("b")])));
     assert_eq!(any.intersection(&not_a), Some(not_a.clone()));
     assert_eq!(not_a.intersection(&not_b), None);
+    assert_eq!(not_a.intersection(&set(&[None, Some("b")])), Some(set(&[Some("b")])));
+    assert!(!not_a.overlaps(&set(&[None])));
     assert!(not_a.overlaps(&not_b) && !set(&[Some("a")]).overlaps(&set(&[Some("b")])));
 }
