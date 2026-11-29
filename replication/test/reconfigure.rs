@@ -147,13 +147,10 @@ fn a_member_removed_leaves_and_is_retired() {
     assert_eq!(epochs(&three.outputs), vec![(1, vec![1, 2])], "{:?}", three.outputs);
     assert!(three.outputs.contains(&Output::Retire), "{:?}", three.outputs);
     assert!(three.outputs.contains(&Output::Event(ReplicaEvent::Removed)), "{:?}", three.outputs);
-    assert!(
-        !three
-            .outputs
-            .iter()
-            .any(|o| matches!(o, Output::Event(ReplicaEvent::ViewChanged { view: 0, .. }) if epochs(&three.outputs).len() == 2)),
-        "no view of the epoch entered"
-    );
+    let entered = three.outputs.iter().position(|o| matches!(o, Output::Event(ReplicaEvent::Reconfigured { epoch: 1, .. })));
+    let in_epoch = entered.map_or(&[][..], |at| &three.outputs[at..]);
+    let viewed = in_epoch.iter().any(|o| matches!(o, Output::Event(ReplicaEvent::ViewChanged { .. })));
+    assert!(!viewed, "no view of the epoch entered: {in_epoch:?}");
     assert_eq!(served(&group.node(ONE).outputs), vec![0, 0]);
     group.step(ONE, Input::Append(record("c")));
     group.settle();
