@@ -307,6 +307,10 @@ impl GroupTable {
         let (mut groups, mut fresh) = std::mem::take(&mut self.merging);
         groups.clear();
         fresh.clear();
+        // Each place finds or makes one group, so the room for all is made
+        // once, not doubled as they come in a table thawed this wave (RULES.md D1407).
+        groups.reserve(places.len());
+        fresh.reserve(places.len());
         let (looked, long) = self.looked_up(made, places, (&mut groups, &mut fresh));
         self.keys.extend(&made.keys, &fresh);
         self.firsts.extend(fresh.iter().map(|&i| made.firsts.get(crate::storage::mask::index(i)).copied().unwrap_or(u64::MAX)));

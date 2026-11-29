@@ -26926,9 +26926,16 @@ was measured. The grouping of the most groups, of one integer key,
 gained nothing from 128 and lost at 256, while one of half as many
 groups of four keys gained the most, so the constant is the sweep's.
 
+A partition's table is frozen between waves and thawed for the next,
+so the vectors that note what a merge found for each entry of a Made,
+its group and whether it is new, began each wave empty and doubled
+while it merged. They are now given room for every entry of the Made
+before its entries are looked up (`made.rs`, `absorb_places`), as each
+entry finds or makes one group.
+
 The count changes no group, first row or result, only which partition a
 group is merged in, so no requirement fails without it and no mutation
-removes it. The groupings' tests, run with the new count, hold the same
+removes it, nor the room made once. The groupings' tests, run with them, hold the same
 groups, first rows and results as before.
 
 ## 2. Project layout
