@@ -1,6 +1,6 @@
-//! The simulator's network: each replica's [`Link`], the simulator's
-//! [`Transport`], whose frames the network delays, drops, duplicates,
-//! reorders and cuts off by partitions, by its seed's chances.
+//! The simulator's network. Each replica has a [`Link`], the simulator's
+//! [`Transport`]. The network delays, drops, duplicates and reorders its
+//! frames, and cuts them off by partitions, by its seed's chances.
 
 use std::sync::Mutex;
 
@@ -9,10 +9,11 @@ use turborel_replication::{Configuration, ReplicaId, Transport};
 
 use super::rng::Rng;
 
-/// A replica's end of the network: what it sends waits in its outbox
+/// A replica's end of the network. What it sends waits in its outbox
 /// until the simulator takes it into the network. It links the members
-/// of every configuration it was told, each kept once linked, as a
-/// replica that left is told the epoch started, and asks, after.
+/// of every configuration it was told. Each stays linked once linked,
+/// because a replica that left is still told the epoch started, and asks
+/// after it.
 pub struct Link {
     members: Mutex<Vec<ReplicaId>>,
     outbox: Mutex<Vec<(ReplicaId, Vec<u8>)>>,
@@ -68,7 +69,7 @@ pub struct Weather {
     pub drop: u32,
     /// Per mille of frames delivered twice.
     pub duplicate: u32,
-    /// The most moments a frame takes; the least is 1.
+    /// The most moments a frame takes. The least is 1.
     pub delay: u64,
     /// Per mille of frames held up, each up to `late_delay` moments.
     pub late: u32,
@@ -80,7 +81,7 @@ pub struct Weather {
 #[derive(Debug, Default)]
 pub struct Network {
     flights: Vec<Flight>,
-    /// The replicas on one side of a partition, until a moment: frames
+    /// The replicas on one side of a partition, until a moment. Frames
     /// between the sides are lost.
     partition: Option<(Vec<ReplicaId>, u64)>,
 }
@@ -99,8 +100,8 @@ impl Network {
         }
     }
 
-    /// The frames due by `now`, taken, in the order sent; those across the
-    /// partition lost.
+    /// The frames due by `now`, taken, in the order sent. Those across the
+    /// partition are lost.
     pub fn arrivals(&mut self, now: u64) -> Vec<(ReplicaId, ReplicaId, Vec<u8>)> {
         if self.partition.as_ref().is_some_and(|(_, until)| *until <= now) {
             self.partition = None;

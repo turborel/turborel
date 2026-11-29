@@ -1,6 +1,6 @@
-//! The stand-in programs' answers: each call of a host kind of
-//! replication read as protocol 1 carries it, carried out by the
-//! simulator's own part, and answered as a program would answer it.
+//! The stand-in programs' answers. Each call of a host kind of replication
+//! is read as protocol 1 carries it, carried out by the simulator's own
+//! part, and answered as a program would answer it.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -24,7 +24,7 @@ use turborel_replication::{Consensus, Fetching, Journal, Lsn, Mark, Recovered, R
 
 use super::super::super::group::Make;
 
-/// A stand-in program's part: each call answered.
+/// A stand-in program's part, which answers each call.
 pub trait Serve: Send {
     /// The RESULT of operation `op` of `payload`.
     fn answer(&mut self, op: u8, payload: &[u8]) -> Result<Vec<u8>>;
@@ -168,9 +168,9 @@ impl Serve for ConsensusServe {
     }
 }
 
-/// A state transfer's program, over the simulator's transfer: the
-/// fetches it began, the exports fetched, and the exports it serves, each
-/// read through the pieces the host gives.
+/// A state transfer's program, over the simulator's transfer. It keeps the
+/// fetches it began, the exports fetched, and the exports it serves. Each
+/// export served is read through the pieces the host gives.
 pub struct TransferServe {
     transfer: Arc<dyn StateTransfer>,
     fetches: BTreeMap<u64, Box<dyn Fetching>>,
@@ -226,7 +226,7 @@ impl Serve for TransferServe {
     }
 }
 
-/// FETCHED: the fetch's export taken, its manifest answered.
+/// FETCHED takes the fetch's export and answers its manifest.
 fn fetched(t: &mut TransferServe, r: &mut Reader<'_>, out: &mut Vec<u8>) -> Result<()> {
     let fetch = r.u64()?;
     let f = t.fetches.remove(&fetch).ok_or_else(|| no_op(TRANSFER_FETCHED))?;
@@ -247,8 +247,8 @@ fn fetched(t: &mut TransferServe, r: &mut Reader<'_>, out: &mut Vec<u8>) -> Resu
     Ok(())
 }
 
-/// SERVE: the request answered out of the export, or a piece of it asked
-/// for first.
+/// SERVE answers the request out of the export, or first asks for a piece
+/// of it.
 fn serve(t: &mut TransferServe, r: &mut Reader<'_>) -> Result<Served> {
     let (to, export, frame) = (ReplicaId(r.u32()?), r.u64()?, r.bytes()?.to_vec());
     let piece = given(r)?;
@@ -267,7 +267,7 @@ fn serve(t: &mut TransferServe, r: &mut Reader<'_>) -> Result<Served> {
 }
 
 /// An export as the host told it, its files read through the pieces the
-/// host gives: a piece not given yet is asked for, the read failing.
+/// host gives. A piece not given yet is asked for, and the read fails.
 struct Given {
     image: Vec<u8>,
     files: Vec<ExportedFile>,

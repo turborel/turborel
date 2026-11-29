@@ -1,5 +1,6 @@
-//! A replica's journal, as a driver keeps it: the records a consensus has
-//! it persist, and its state, some written and waiting to be made durable.
+//! A replica's journal, as a driver keeps it. It holds the records a
+//! consensus has it persist, and its state, some written and waiting to be
+//! made durable.
 //! A crash keeps what is durable, and of what is waiting, as many writes as
 //! the test says reached the disk.
 
@@ -28,15 +29,15 @@ enum Write {
 pub struct Journal {
     /// What survives a crash.
     durable: Recovered,
-    /// The position before the first record as written: those through it
-    /// let go.
+    /// The position before the first record as written. Those through it
+    /// were let go.
     first: u64,
-    /// The records as written, durable or not, after `first`: what the
-    /// driver reads to deliver them.
+    /// The records as written, durable or not, after `first`. The driver
+    /// reads them here to deliver them.
     records: Vec<Vec<u8>>,
     /// The marks, as written, durable or not.
     marks: BTreeMap<Lsn, Mark>,
-    /// The position marked by the last write, if that was a mark: a mark
+    /// The position marked by the last write, if that was a mark. A mark
     /// at the position after the last record is the next record's, if
     /// that is written next, and void otherwise.
     marking: Option<u64>,
@@ -50,8 +51,8 @@ pub struct Journal {
 }
 
 impl Journal {
-    /// The journal a replica recovers from: a mark durable for a record
-    /// not yet, written next, is void.
+    /// The journal a replica recovers from. A mark durable for a record not
+    /// yet durable, to be written next, is void.
     pub fn recovered(&self) -> Recovered {
         let mut recovered = self.durable.clone();
         let last = recovered.first.0 + u64::try_from(recovered.records.len()).unwrap();
@@ -60,7 +61,7 @@ impl Journal {
         recovered
     }
 
-    /// Whether it holds a state: a replica made from it is not recovering.
+    /// Whether it holds a state, so a replica made from it is not recovering.
     pub fn holds_state(&self) -> bool {
         self.durable.state.is_some()
     }
@@ -86,12 +87,12 @@ impl Journal {
         self.waiting.len()
     }
 
-    /// `Persist { at, record }`: the record written at `at`, which is the
+    /// `Persist { at, record }`, the record written at `at`, which is the
     /// position after the last.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if `at` is another position: the consensus's log and
+    /// SQLCODE -910 if `at` is another position, as the consensus's log and
     /// its journal disagree.
     pub fn persist(&mut self, at: Lsn, record: Vec<u8>) -> Result<()> {
         let next = self.first + u64::try_from(self.records.len()).unwrap() + 1;
@@ -118,9 +119,9 @@ impl Journal {
         self.waiting.push_back(Write::Truncate(after.0));
     }
 
-    /// `Mark { at, mark }`: the record at `at`, written or written next,
-    /// marked, with its write waiting; a mark for a record written next
-    /// is void unless that record is the next write.
+    /// `Mark { at, mark }`, the record at `at`, written or written next,
+    /// marked, with its write waiting. A mark for a record written next is
+    /// void unless that record is the next write.
     pub fn mark(&mut self, at: Lsn, mark: &Mark) {
         self.waiting.push_back(Write::Mark(at.0, mark.clone()));
         let next = self.first + u64::try_from(self.records.len()).unwrap() + 1;
@@ -130,8 +131,9 @@ impl Journal {
         self.marking = Some(at.0);
     }
 
-    /// `Retain { through }`: before the first position, the journal begins
-    /// again there, holding none.
+    /// `Retain { through }`, the records through `through` let go. Of a
+    /// position before the first, the journal begins again there, holding
+    /// none.
     pub fn retain(&mut self, through: Lsn) {
         retain(&mut self.first, &mut self.records, through.0);
         if through.0 < self.first {
@@ -141,21 +143,21 @@ impl Journal {
         self.waiting.push_back(Write::Retain(through.0));
     }
 
-    /// `delivered(through)`: the records through `through` given the
+    /// `delivered(through)`, the records through `through` given the
     /// database, with its write waiting.
     pub fn delivered(&mut self, through: Lsn) {
         self.waiting.push_back(Write::Delivered(through.0));
     }
 
-    /// `PersistState`: the state written, and it and every write before it
-    /// durable at once. The `Persisted` the records are answered with are
+    /// `PersistState`, the state written, and it and every write before it
+    /// made durable at once. The `Persisted` the records are answered with are
     /// still owed.
     pub fn persist_state(&mut self, state: Vec<u8>) {
         while self.make_durable() {}
         self.durable.state = Some(state);
     }
 
-    /// Makes the oldest write waiting durable; false if none waits.
+    /// Makes the oldest write waiting durable, or gives false if none waits.
     pub fn make_durable(&mut self) -> bool {
         let Some(write) = self.waiting.pop_front() else { return false };
         let marking = self.durable_marking.take();
@@ -204,15 +206,15 @@ impl Journal {
         self.owed.drain(..).collect()
     }
 
-    /// `flush`: every write made durable at once, as a sync of the disk
+    /// `flush`, every write made durable at once, as a sync of the disk
     /// would, and the `Persisted` owed taken.
     pub fn flush(&mut self) -> Vec<Lsn> {
         while self.make_durable() {}
         self.take_owed()
     }
 
-    /// A crash: of the writes waiting, the first `reached` reached the disk;
-    /// the rest are lost, as are the `Persisted` owed. The journal is then
+    /// A crash. Of the writes waiting, the first `reached` reached the disk.
+    /// The rest are lost, as are the `Persisted` owed. The journal is then
     /// what is durable.
     pub fn crash(&mut self, reached: usize) {
         for _ in 0..reached {
@@ -224,7 +226,7 @@ impl Journal {
         self.owed.clear();
         self.first = self.durable.first.0;
         self.records.clone_from(&self.durable.records);
-        // A mark durable for a record the crash lost is void: a record
+        // A mark durable for a record the crash lost is void, as a record
         // written at its position after is another's.
         let last = self.durable.first.0 + u64::try_from(self.durable.records.len()).unwrap();
         self.durable.marks.retain(|at, _| at.0 <= last);
