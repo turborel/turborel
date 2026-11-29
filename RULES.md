@@ -26934,12 +26934,16 @@ entry finds or makes one group.
 
 A morsel whose groups go to the partitions writes each into a bucket of
 its partition and sub-part (D1405). Under 64 partitions and sub-parts of
-up to 8 bits a Made had 16,384 buckets. 128 partitions with the same
-sub-part bits doubled them, and a grouping whose morsels hand every row
-on ungrouped (D1260), so that the scatter is most of its morsels' work,
-lost by a tenth. The sub-parts now take up to 7 bits (`FINE`), so a
-partition and its sub-part are named by the 14 bits that named them
-before and a Made's buckets stay 16,384.
+up to 8 bits a Made had 16,384 buckets. The sub-parts now take up to 7
+bits (`FINE`), so a partition and its sub-part are named by the 14 bits
+that named them before and a Made's buckets stay 16,384.
+
+One grouping loses. A grouping by two integer keys under a filter,
+nearly every row a group of its own, so that its morsels hand their
+rows on ungrouped (D1260), runs about 11% slower under 128 partitions,
+with sub-parts of 8 bits or of 7. The count of a Made's buckets is not
+the cause, and what is costs that grouping per partition. The gains
+elsewhere are taken with this loss known and open.
 
 The count changes no group, first row or result, only which partition a
 group is merged in, so no requirement fails without it and no mutation
