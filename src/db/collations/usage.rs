@@ -54,7 +54,7 @@ impl State {
     pub(in crate::db) fn grant_collation_usage(&mut self, auth: &str, p: &PrivilegeDefinition) -> Result<Defined> {
         usage_alone(p.actions.as_deref())?;
         let qn = collation_name(&p.table);
-        let mut desc = self.made_collation(&qn)?;
+        let mut desc = self.made_collation(&qn)?.clone();
         let owner = owner_of(&*self.catalog, &qn.auth).to_owned();
         let (held, grantable) = desc.usage_of(sole(&*self.catalog, auth), &owner);
         if !held {
@@ -85,7 +85,7 @@ impl State {
     fn usage_after(&self, auth: &str, r: &RevokeStatement) -> Result<Revoked> {
         usage_alone(r.actions.as_deref())?;
         let qn = collation_name(&r.table);
-        let mut desc = self.made_collation(&qn)?;
+        let mut desc = self.made_collation(&qn)?.clone();
         let owner = owner_of(&*self.catalog, &qn.auth).to_owned();
         let named = |u: &UsageDesc| u.grantor == auth && r.grantees.contains(&u.grantee);
         let granted = |grantee: &Option<String>| desc.usage.iter().any(|u| u.grantor == auth && u.grantee == *grantee);
