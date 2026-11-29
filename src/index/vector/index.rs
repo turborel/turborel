@@ -114,8 +114,8 @@ pub(crate) struct VectorIndex<E: Engine> {
     column: Column,
     /// The metric it orders by, upper case.
     metric: String,
-    /// The metric its engine measures by, whose declared properties are
-    /// spot-checked on a sample when it is built (R8.3).
+    /// The metric `measured` names, whose declared properties are
+    /// spot-checked on a sample when the index is built (R8.3).
     measuring: Arc<dyn VectorMetric>,
     /// The metric its engine measures by: `metric`, or of a column
     /// declared normalized, the one it orders as there (`options.rs`).
@@ -367,8 +367,6 @@ impl<E: Engine> Index for VectorIndex<E> {
     }
 }
 
-/// The locator of the index whose meta page is `meta`, of `column`: its
-/// version, the column's format and dimensions, the page.
 /// \[DESIGN\] How many vectors a build keeps to spot-check its metric on
 /// (R8.3). The check measures every triple, so it stays small.
 const SPOT_SAMPLE: usize = 8;
@@ -383,6 +381,8 @@ fn kept(key: &Key, sample: &mut Vec<Value>) {
     }
 }
 
+/// The locator of the index whose meta page is `meta`, of `column`: its
+/// version, the column's format and dimensions, the page.
 pub(crate) fn locator(meta: PageId, column: Column) -> Vec<u8> {
     let mut out = vec![LOCATOR_VERSION, column.element.code()];
     out.put_u32(column.dims);
