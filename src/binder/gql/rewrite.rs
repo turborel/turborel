@@ -402,6 +402,9 @@ fn label_factor(text: Text<'_>, i: usize, set: &str) -> Result<(String, usize)> 
         Tok::Delimiter(delim::PERCENT) => Ok((format!("({set} <> '{}')", super::LABEL_BAR), next)),
         Tok::Delimiter(delim::LEFT_PAREN) => {
             let (inner, after) = labels(text, next, set)?;
+            if *text.tok(after) != Tok::Delimiter(delim::RIGHT_PAREN) {
+                return Err(SqlError::at(Code::Syntax, text.at(after), "[EXTENSION] expected \")\" closing a label expression"));
+            }
             Ok((inner, after.saturating_add(1)))
         }
         Tok::Identifier(label) => Ok((label_test(set, label), next)),

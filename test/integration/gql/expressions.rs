@@ -42,6 +42,18 @@ fn a_label_expression_needs_a_label_5() {
     assert!(msg.contains("expected a label"), "{msg}");
 }
 
+/// Verifies: [EXTENSION] graph standard §5, RULES.md D144: a label
+/// expression in parentheses must end in ")" (SQLCODE -102). It is a
+/// regression test, since the token after the inner expression was
+/// skipped unread and `a:(CITY]` was taken as `a:(CITY)`.
+#[test]
+fn a_parenthesized_label_expression_needs_its_right_parenthesis_5() {
+    let (_db, s) = bank();
+    let (code, msg) = failed(&s, "EXECUTE GQL ON GRAPH BANK 'MATCH (place) FILTER place:(CITY] RETURN COUNT(*) AS n'");
+    assert_eq!(code, -102, "{msg}");
+    assert!(msg.contains("closing a label expression"), "{msg}");
+}
+
 /// Verifies: [EXTENSION] graph standard §6, RULES.md D144: an aggregate
 /// of a group variable takes DISTINCT, a group variable's property is
 /// refused as a single value (GRF-0022, SQLCODE -103), an aggregate of
