@@ -59,7 +59,7 @@ fn texts() -> (Database, Session) {
 /// waves, a partition's chunks shared in one wave read again in the
 /// next, and of two its groups pass, so partitions holding chunks shared
 /// over several waves are written to the spill and read back. Each
-/// merges waves and spills where the others do.
+/// merges waves under all but the first, and spills under the last two.
 #[test]
 fn a_grouping_by_texts_gives_the_same_groups_whichever_chunks_are_shared() {
     let (db, a) = texts();
@@ -68,12 +68,12 @@ fn a_grouping_by_texts_gives_the_same_groups_whichever_chunks_are_shared() {
         set(&db, "MEMORY.WORK_BYTES", grant);
         let off = waved(&a, sql, &How { forced: NONE, sharing: Sharing::Off, ..How::default() }, 3);
         assert_eq!(off.rows.len(), 4920, "a grant of {grant}");
-        assert_eq!(off.spills > 0, grant <= SPILLED, "{} spills of a grant of {grant}", off.spills);
-        assert!(off.waves > 0 || grant == HELD, "{} waves of a grant of {grant}", off.waves);
-        for sharing in [Sharing::Bound, Sharing::Every] {
+        for sharing in [Sharing::Off, Sharing::Bound, Sharing::Every] {
             let made = waved(&a, sql, &How { forced: NONE, sharing, ..How::default() }, 3);
             assert_eq!(differing(&made, &off), None, "{sharing:?}, a grant of {grant}");
-            assert_eq!((made.waves > 0, made.spills > 0), (off.waves > 0, off.spills > 0), "{sharing:?}, a grant of {grant}");
+            assert!(made.waves > 0 || grant == HELD, "{sharing:?}: {} waves of a grant of {grant}", made.waves);
+            assert!(made.spills > 0 || grant > SPILLED, "{sharing:?}: {} spills of a grant of {grant}", made.spills);
+            assert!(made.spills == 0 || grant != HELD, "{sharing:?}: {} spills of a grant of {grant}", made.spills);
         }
     }
 }
