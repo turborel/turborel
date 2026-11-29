@@ -1,7 +1,7 @@
-//! The block manager (RULES.md D30): appending and reading blocks, cursors
-//! in both directions, recovery of a torn or corrupt tail, concurrent
-//! appenders, and failed writes, on the real file system and on a test
-//! file system that injects torn writes.
+//! The block manager (RULES.md D30). These tests cover appending and
+//! reading blocks, cursors in both directions, recovery of a torn or
+//! corrupt tail, concurrent appenders, and failed writes, on the real file
+//! system and on a test file system that injects torn writes.
 
 use std::fs::OpenOptions;
 use std::io::{Seek, SeekFrom, Write};
@@ -27,13 +27,13 @@ fn open(path: &Path, tail: TailPolicy) -> Result<(BlockFile, Recovery)> {
     BlockFile::open(&OsFileSystem, path, &[crc32c()], &[], BlockOptions { tail, ..BlockOptions::default() })
 }
 
-/// Bytes a block of `len` payload bytes takes with CRC-32C: two lengths and
+/// Bytes a block of `len` payload bytes takes with CRC-32C, two lengths and
 /// a 4-byte digest around the payload.
 fn frame(len: u64) -> u64 {
     len + 12
 }
 
-/// Every block from `cursor`'s position forwards, or backwards.
+/// Every block a cursor at `from` steps to, forwards or backwards.
 fn walk(file: &BlockFile, from: BlockId, forwards: bool) -> Vec<(BlockId, Vec<u8>)> {
     let mut cursor = file.cursor(from);
     let mut payload = Vec::new();
@@ -52,10 +52,10 @@ fn corrupt(path: &Path, at: u64, byte: u8) {
     f.write_all(&[byte]).unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D30, block manager: blocks of any size up to
+/// Verifies: [DESIGN] RULES.md D30, block manager. Blocks of any size up to
 /// the limit, the empty one included, are appended at increasing ids that
-/// are their byte offsets, read back by id, and walked by a cursor forwards
-/// from any block and backwards from the end; the counters count them.
+/// are their byte offsets. They are read back by id and walked by a cursor
+/// forwards from any block and backwards from the end, and counted.
 #[test]
 fn appended_blocks_read_back_in_both_directions() {
     let scratch = Scratch::new("blocks-read");
@@ -82,7 +82,7 @@ fn appended_blocks_read_back_in_both_directions() {
     assert!(counts.reads >= 4);
 }
 
-/// Verifies: [DESIGN] RULES.md D30: a block file synced, closed and opened
+/// Verifies: [DESIGN] RULES.md D30. A block file synced, closed and opened
 /// again has the same blocks, nothing is cut, and appends continue at its
 /// end; it remembers its hash function, and opening it without that
 /// function fails with SQLCODE -910.
@@ -106,7 +106,7 @@ fn a_reopened_file_keeps_its_blocks() {
     assert_eq!(without.err().map(|e| e.code), Some(Code::Api));
 }
 
-/// Three synced blocks "aaaa", "bbbb", "cccc" in a closed file; the ids.
+/// Three synced blocks "aaaa", "bbbb", "cccc" in a closed file, and their ids.
 fn three_blocks(path: &Path) -> [BlockId; 3] {
     let file = create(path);
     let ids = [b"aaaa", b"bbbb", b"cccc"].map(|p| file.append(p).unwrap());
@@ -117,15 +117,15 @@ fn three_blocks(path: &Path) -> [BlockId; 3] {
 /// A way to damage a closed block file, given its last block.
 type Damage = fn(&Path, BlockId);
 
-/// Verifies: [DESIGN] RULES.md D30, recovery: on open, a last block that is
+/// Verifies: [DESIGN] RULES.md D30, recovery. On open, a last block that is
 /// incomplete, fails its checksum, or has a wrong trailing length, and
 /// bytes after the last block, are cut off under `TailPolicy::Truncate`,
-/// durably, reporting how many bytes; the earlier blocks remain and
+/// durably, reporting how many bytes. The earlier blocks remain, and
 /// appending continues where the valid blocks end.
 ///
-/// MC/DC of the block check (`format::verify`): trailing length wrong with
-/// the digest right; digest wrong with the trailing length right; both
-/// right (the earlier blocks).
+/// The MC/DC pairs of the block check (`format::verify`) are the trailing
+/// length wrong with the digest right, the digest wrong with the trailing
+/// length right, and both right (the earlier blocks).
 #[test]
 fn a_torn_or_corrupt_tail_is_cut() {
     let scratch = Scratch::new("blocks-tail");
@@ -151,7 +151,7 @@ fn a_torn_or_corrupt_tail_is_cut() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D30: under `TailPolicy::Refuse`, a file with
+/// Verifies: [DESIGN] RULES.md D30. Under `TailPolicy::Refuse`, a file with
 /// invalid bytes at its end is refused with SQLCODE -916 and left as it
 /// was; one without opens.
 #[test]
@@ -166,7 +166,7 @@ fn refusing_a_bad_tail_leaves_the_file_unchanged() {
     assert_eq!(std::fs::metadata(&path).unwrap().len(), size);
 }
 
-/// Verifies: [DESIGN] RULES.md D30: reading where no valid block starts, or
+/// Verifies: [DESIGN] RULES.md D30. Reading where no valid block starts, or
 /// a block whose bytes changed, fails with SQLCODE -916 and is counted; a
 /// cursor stepping back across a trailing length that leads before the
 /// first block fails the same way; a payload longer than `max_block` is
@@ -196,10 +196,10 @@ fn invalid_reads_and_oversized_blocks_are_refused() {
     assert_eq!(small.append(&[0; 9]).err().map(|e| e.code), Some(Code::Api));
 }
 
-/// Verifies: [DESIGN] RULES.md D30: a file that is not a block file (too
+/// Verifies: [DESIGN] RULES.md D30. A file that is not a block file (too
 /// short, wrong magic number, unknown format version, header failing its
-/// checksum) is refused with SQLCODE -916; creating over an existing file
-/// fails with SQLCODE -915.
+/// checksum, unknown encodings) is refused with SQLCODE -916. Creating over
+/// an existing file fails with SQLCODE -915.
 #[test]
 fn files_that_are_not_block_files_are_refused() {
     let scratch = Scratch::new("blocks-header");
@@ -220,12 +220,12 @@ fn files_that_are_not_block_files_are_refused() {
     assert_eq!(open(&short, TailPolicy::Truncate).err().map(|e| e.code), Some(Code::Corrupt));
 }
 
-/// Threads appending at once, and blocks each appends.
+/// Threads appending at once, and the blocks each appends.
 const APPENDERS: usize = 8;
 const BLOCKS_EACH: usize = 200;
 
-/// Verifies: [DESIGN] RULES.md D30: appenders on several threads write at
-/// once without losing or mixing blocks: every block is readable, the
+/// Verifies: [DESIGN] RULES.md D30. Appenders on several threads write at
+/// once without losing or mixing blocks. Every block is readable, the
 /// published blocks have no gaps (a cursor walks them all), and the file
 /// reopens with nothing cut.
 #[test]
@@ -255,9 +255,9 @@ fn appenders_on_many_threads_write_at_once() {
     assert_eq!(open(&path, TailPolicy::Refuse).unwrap().1, Recovery { end, cut: 0, follows: None, interrupted: false });
 }
 
-/// Verifies: [DESIGN] RULES.md D30: a torn write fails its append with the
+/// Verifies: [DESIGN] RULES.md D30. A torn write fails its append with the
 /// file system's error, and every later append is refused (SQLCODE -915),
-/// since a gap now precedes them; the blocks before stay readable; on
+/// since a gap precedes them. The blocks before stay readable. On
 /// reopening, the torn block is cut and appending resumes there.
 #[test]
 fn a_failed_write_stops_appends_until_recovery() {
@@ -279,12 +279,12 @@ fn a_failed_write_stops_appends_until_recovery() {
     assert_eq!(file.append(b"again").unwrap(), end);
 }
 
-/// Verifies: [DESIGN] RULES.md D30: a block file opened from a point it is
-/// known valid through checks only what follows: damage before it is not
-/// read as it opens; a point where no valid block ends, or past the file's
-/// end, is not taken, and every block is checked, so the damage, valid
-/// blocks after it, is refused (SQLCODE -916). A small block is read in
-/// one call, a large one in two.
+/// Verifies: [DESIGN] RULES.md D30. A block file opened from a point it is
+/// known valid through checks only what follows, so damage before it is
+/// not read as it opens. A point where no valid block ends, or past the
+/// file's end, is not taken, and every block is checked, so the damage,
+/// valid blocks after it, is refused (SQLCODE -916). A small block is read
+/// in one call, a large one in two.
 #[test]
 fn a_file_opened_from_a_known_end_checks_only_what_follows() {
     use turborel::disk::measured::MeasuredFileSystem;
@@ -316,7 +316,7 @@ fn a_file_opened_from_a_known_end_checks_only_what_follows() {
     assert_eq!(stats.snapshot().since(&before).reads, 2, "a large one in two");
 }
 
-/// Blocks of `payloads` in a new file at `path`, synced; their ids.
+/// Blocks of `payloads` in a new file at `path`, synced, and their ids.
 fn blocks_of(path: &Path, payloads: &[Vec<u8>]) -> Vec<BlockId> {
     let file = create(path);
     let ids = payloads.iter().map(|p| file.append(p).unwrap()).collect();
@@ -336,16 +336,16 @@ fn zero(path: &Path, from: u64, to: u64) {
     f.write_all(&vec![0; usize::try_from(to - from).unwrap()]).unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D30, recovery: a block in the middle of
+/// Verifies: [DESIGN] RULES.md D25, D30, recovery. A block in the middle of
 /// a file that fails its checksum, valid blocks after it, is damage, not a
-/// torn end: opening refuses the file with SQLCODE -916, under either tail
+/// torn end. Opening refuses the file with SQLCODE -916, under either tail
 /// policy, naming the offsets of the damage and of the valid block after
-/// it, and leaves the file as it was. A damaged stretch longer than a scan's
-/// chunk, before a block longer than what a chunk reads ahead, is found
-/// the same way.
+/// it, and leaves the file as it was. A damaged stretch longer than a
+/// scan's chunk, before a block longer than what a chunk reads ahead, is
+/// found the same way.
 ///
-/// Regression test (R-TEST-7): the file was cut at the damaged block,
-/// durably, losing the valid blocks after it.
+/// Regression test (R-TEST-7). Without the fix the file was cut at the
+/// damaged block, durably, losing the valid blocks after it.
 #[test]
 fn damage_before_valid_blocks_is_refused() {
     let scratch = Scratch::new("blocks-damage");
@@ -370,15 +370,16 @@ fn damage_before_valid_blocks_is_refused() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D30, recovery: invalid bytes before
+/// Verifies: [DESIGN] RULES.md D25, D30, recovery. Invalid bytes before
 /// valid blocks that show a write a crash interrupted, as the system may
 /// write a file's pages back in any order before a sync, are a torn end,
-/// cut with the blocks after them: a sector of them reading as zeros,
-/// never written; or a zero length ending them, a block's write cut short.
+/// cut with the blocks after them. They are a sector reading as zeros,
+/// never written, or a zero length ending them, a block's write cut short.
 ///
-/// MC/DC of `interrupted` (`disk/block/tail.rs`): a zero sector alone; a
-/// zero end alone; a block running past the end alone
-/// (`a_torn_or_corrupt_tail_is_cut`); none (`damage_before_valid_blocks_is_refused`).
+/// The MC/DC cases of `interrupted` (`src/disk/block/tail.rs`) are a zero
+/// sector alone, a zero end alone, a block running past the end alone
+/// (`a_torn_or_corrupt_tail_is_cut`), and none
+/// (`damage_before_valid_blocks_is_refused`).
 #[test]
 fn an_interrupted_write_before_valid_blocks_is_cut() {
     let scratch = Scratch::new("blocks-interrupted");
@@ -415,14 +416,14 @@ fn file_len(path: &Path) -> u64 {
     std::fs::metadata(path).unwrap().len()
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D30, block manager: a file given
+/// Verifies: [DESIGN] RULES.md D25, D30, block manager. A file given
 /// `ahead` keeps zeros past its blocks, so an append writes over bytes
-/// already there; they are refilled as appends near their end; one given
-/// none grows by its appends alone. The decision "no zeros are due" is
-/// shown by its pairs: `ahead` of 0 (no fill, the file as long as its
-/// blocks) against `ahead` set with zeros far enough (no refill, the file's
-/// length unchanged by an append); and zeros far enough against zeros
-/// short (a refill, the file longer).
+/// already there. They are refilled as appends near their end. One given
+/// none grows by its appends alone. The MC/DC pairs of "no zeros are due"
+/// are `ahead` of 0 (no fill, the file as long as its blocks) against
+/// `ahead` set with zeros far enough (no refill, the file's length
+/// unchanged by an append), and zeros far enough against zeros short (a
+/// refill, the file longer).
 #[test]
 fn a_file_filled_ahead_keeps_zeros_past_its_blocks() {
     let scratch = Scratch::new("blocks-fill");
@@ -450,15 +451,15 @@ fn a_file_filled_ahead_keeps_zeros_past_its_blocks() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D921, D25: a file whose zeros are refilled
+/// Verifies: [DESIGN] RULES.md D921, D25. A file whose zeros are refilled
 /// only once it is synced writes none while no sync follows its appends,
-/// growing by them alone; a sync that syncs asks for them, the next
-/// append then writing over zeros already there; a sync that syncs
-/// nothing asks for none; once the zeros are used up and no sync came,
-/// the file grows by its appends again; and every block reads back as
-/// appended, from the file open and opened again. The decision "the
-/// zeros are refilled" is shown by its pairs: synced since against not
-/// synced, each with the zeros short.
+/// growing by them alone. A sync that syncs asks for them, and the next
+/// append then writes over zeros already there. A sync that syncs nothing
+/// asks for none. Once the zeros are used up and no sync came, the file
+/// grows by its appends again. Every block reads back as appended, from
+/// the file open and opened again. The MC/DC pair of "the zeros are
+/// refilled" is synced since against not synced, each with the zeros
+/// short.
 #[test]
 fn a_file_filled_once_synced_writes_no_zeros_until_a_sync() {
     let scratch = Scratch::new("blocks-fill-synced");
@@ -495,9 +496,9 @@ fn a_file_filled_once_synced_writes_no_zeros_until_a_sync() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D30, block manager: zeros alone after
+/// Verifies: [DESIGN] RULES.md D25, D30, block manager. Zeros alone after
 /// the valid blocks of a file filled ahead are its fill, kept on open and
-/// written over by the next append; opened with no fill, the same zeros
+/// written over by the next append. Opened with no fill, the same zeros
 /// are a torn end, cut. A write torn over the zeros is cut, and the bytes
 /// it wrote alone are reported, not the zeros after them.
 #[test]
@@ -540,7 +541,7 @@ fn a_filled_file_reopens_with_its_zeros_kept_and_a_torn_write_cut() {
     assert!(recovery.cut > 0 && recovery.interrupted, "with no fill, the zeros are a torn end: {recovery:?}");
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D30, block manager: appenders on many
+/// Verifies: [DESIGN] RULES.md D25, D30, block manager. Appenders on many
 /// threads over a file filled ahead by little, so refills come often and
 /// appenders find the zeros short, write every block whole.
 #[test]
@@ -561,12 +562,12 @@ fn appenders_on_many_threads_write_over_refilled_zeros() {
     assert_eq!(walk(&file, BlockId(HEADER_LEN), true).len(), written.len());
 }
 
-/// Verifies: [DESIGN] RULES.md D30, D470, blocks appended together: each
-/// framed as an append frames one, at consecutive ids, in one write,
-/// read back as single appends are; an empty run appends nothing; a run
-/// with a payload past the limit appends none of it; a run cut short by a
-/// crash, its last block torn, opens with the blocks before the tear and
-/// the earlier appends, the torn bytes cut.
+/// Verifies: [DESIGN] RULES.md D30, D470, blocks appended together. Each
+/// is framed as an append frames one, at consecutive ids, in one write,
+/// and read back as single appends are. An empty run appends nothing. A
+/// run with a payload past the limit appends none of it. A run cut short
+/// by a crash, its last block torn, opens with the blocks before the tear
+/// and the earlier appends, the torn bytes cut.
 #[test]
 fn blocks_appended_together_read_as_appended_alone() {
     let scratch = Scratch::new("blocks-run");
@@ -588,7 +589,7 @@ fn blocks_appended_together_read_as_appended_alone() {
     let read: Vec<Vec<u8>> = walk(&file, alone, true).into_iter().map(|(_, payload)| payload).collect();
     assert_eq!(read, [b"alone".to_vec(), b"one".to_vec(), Vec::new(), vec![7; 64]]);
     drop(file);
-    // The last block of the run torn: its trailing length gone.
+    // The last block of the run is torn, its trailing length gone.
     let torn = std::fs::metadata(&path).unwrap().len() - 2;
     OpenOptions::new().write(true).open(&path).unwrap().set_len(torn).unwrap();
     let (file, recovery) = open(&path, TailPolicy::Truncate).unwrap();

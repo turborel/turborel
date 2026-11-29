@@ -1,17 +1,18 @@
-//! \[DESIGN\] A procedure's body compiled (RULES.md D841): each body here
+//! \[DESIGN\] A procedure's body compiled (RULES.md D841). Each body here
 //! runs both compiled and by the interpreter, EXECUTOR.COMPILED_PROCEDURES
-//! ON and OFF, in databases made alike, and each statement's completion
-//! or error, each value read back and each table as it ends are the same
-//! of both: of the shapes that run straight on their table and of those
-//! that fall back to the general path, of the conditions handlers handle,
-//! of the warnings, of the constraints, of the triggers, of the isolation
-//! levels, and once a definition, a privilege or the schema changes.
+//! ON and OFF, in databases made alike. Each statement's completion or
+//! error, each value read back and each table as it ends are the same of
+//! both. That holds of the shapes that run straight on their table and of
+//! those that fall back to the general path. It holds of the conditions
+//! handlers handle, the warnings, the constraints, the triggers and the
+//! isolation levels. It holds once a definition, a privilege or the schema
+//! changes.
 
 use turborel::db::{Database, Session};
 
-/// The tables each test starts with, in schema A: S, stock by warehouse
-/// and item; D, districts with their next order number; O, orders; L,
-/// order lines; and N, a log with an identity, a default and a generated
+/// The tables each test starts with, in schema A. S is stock by warehouse
+/// and item, D districts with their next order number, O orders, and L
+/// order lines. N is a log with an identity, a default and a generated
 /// column.
 const TABLES: &str = "CREATE SCHEMA AUTHORIZATION A
    CREATE TABLE S (W INTEGER NOT NULL, I INTEGER NOT NULL, Q INTEGER CHECK (Q >= 0), NAME VARCHAR(10), PRIMARY KEY (W, I))
@@ -38,7 +39,7 @@ pub(crate) fn database(compiled: bool) -> (Database, Session) {
     (db, a)
 }
 
-/// What a statement gave: its completion, or its error whole.
+/// What a statement gave, its completion or its error whole.
 pub(crate) fn outcome<T: std::fmt::Debug>(r: turborel::error::Result<T>) -> String {
     match r {
         Ok(done) => format!("ok {done:?}"),
@@ -66,8 +67,9 @@ pub(crate) fn rows(s: &Session, query: &str) -> Vec<String> {
     }
 }
 
-/// What `sql` gave: a CALL with `?`s for its outputs prepared and
-/// executed, its outputs with its completion; any other statement run.
+/// What `sql` gave. A CALL with `?`s for its outputs is prepared and
+/// executed, and gives its outputs with its completion. Any other
+/// statement is run.
 pub(crate) fn called(s: &Session, sql: &str) -> String {
     if !sql.contains('?') {
         return outcome(s.run(sql));
@@ -95,8 +97,8 @@ fn tables(s: &Session) -> Vec<String> {
     all
 }
 
-/// What running `script` gives in `s`: each statement's outcome, each
-/// query's rows, a statement and its query apart by a line `--`.
+/// What running `script` gives in `s`, a line for each of its entries.
+/// An entry `? query` gives the query's rows, and any other its outcome.
 fn ran(s: &Session, script: &[&str]) -> Vec<String> {
     let mut out = Vec::new();
     for sql in script {
@@ -109,9 +111,9 @@ fn ran(s: &Session, script: &[&str]) -> Vec<String> {
     out
 }
 
-/// `setup`, then `script`, run in a database compiled and in one not:
-/// what each gave the same, and its tables as they end. What they gave,
-/// to be checked further.
+/// Runs `setup`, then `script`, in a database compiled and in one not, and
+/// asserts each gave the same, its tables as they end included. Returns
+/// what they gave, to be checked further.
 pub(crate) fn same(setup: &[&str], script: &[&str]) -> Vec<String> {
     let mut seen = Vec::new();
     for compiled in [false, true] {
@@ -134,10 +136,10 @@ pub(crate) fn same(setup: &[&str], script: &[&str]) -> Vec<String> {
     compiled
 }
 
-/// NEW_ORDER: reads a district's next order number and takes it by an
-/// UPDATE's FINAL TABLE, writes the order, and for each item reads its
-/// stock by key, takes from it, and writes a line; the count of lines and
-/// of no data read back through OUT parameters.
+/// NEW_ORDER reads a district's next order number and takes it by an
+/// UPDATE's FINAL TABLE. It writes the order, and for each item reads its
+/// stock by key, takes from it, and writes a line. The count of lines and
+/// of no data are read back through OUT parameters.
 const NEW_ORDER: &str = "CREATE PROCEDURE NEW_ORDER (IN WH INTEGER, IN DI INTEGER, IN ITEMS INTEGER ARRAY[10], IN QS INTEGER ARRAY[10],
      OUT TAKEN INTEGER, OUT MISSING INTEGER, OUT ROWS_CHANGED INTEGER) MODIFIES SQL DATA
    BEGIN
@@ -208,10 +210,10 @@ fn out_values_errors_and_row_counts_are_kept() {
 
 /// Verifies: [DESIGN] RULES.md D841, an error a direct change raises is
 /// the interpreter's, SQLSTATE and SQLCODE and message alike, and undoes
-/// that statement alone: a CHECK constraint broken by an UPDATE by key,
+/// that statement alone. The errors are a CHECK constraint broken by an UPDATE by key,
 /// a primary key duplicated by an INSERT of one row, a foreign key with
-/// no row it references, a null value in a NOT NULL column, and a unique
-/// key broken as the statement ends.
+/// no row it references, and a primary key broken as an UPDATE of it
+/// ends. A body with no handler fails at its first error each call.
 #[test]
 fn constraint_errors_are_the_interpreters() {
     let body = "CREATE PROCEDURE P (IN WH INTEGER, IN ITEM INTEGER, IN TAKE INTEGER, IN ORD INTEGER, OUT FAILED VARCHAR(5))
@@ -240,7 +242,7 @@ fn constraint_errors_are_the_interpreters() {
 }
 
 /// Verifies: [DESIGN] RULES.md D841, control flow compiled as the
-/// interpreter runs it: CASE with no WHEN true and no ELSE (SQLSTATE
+/// interpreter runs it. That is CASE with no WHEN true and no ELSE (SQLSTATE
 /// 20000), LEAVE and ITERATE, REPEAT, a labelled loop, SIGNAL and RESIGNAL
 /// with an EXIT handler, an UNDO handler of an ATOMIC compound statement,
 /// a SELECT ... INTO of more than one row (21000), and RETURN-less ends.
@@ -328,7 +330,7 @@ fn old_tables_deletes_and_generated_values_alike() {
 
 /// Verifies: [DESIGN] RULES.md D841, a procedure CALLed, then its tables
 /// changed (a column added, an index made, a row trigger made) and its
-/// definer's privilege revoked, runs as interpreted after each: its
+/// definer's privilege revoked, runs as interpreted after each. Its
 /// compiled body is made again with its program.
 #[test]
 fn definitions_and_privileges_changed_compile_again() {
@@ -400,7 +402,7 @@ fn a_schema_set_changes_nothing_a_body_names() {
     assert!(gave.iter().any(|l| l.contains("[\"500\"]")), "B.S is not changed: {gave:?}");
 }
 
-/// Verifies: [DESIGN] RULES.md D841, RULES.md D454: at READ COMMITTED a
+/// Verifies: [DESIGN] RULES.md D841, D454. At READ COMMITTED a
 /// compiled body's point read reads at a snapshot taken as its statement
 /// begins, seeing what another committed since; at SERIALIZABLE its reads
 /// are recorded, so of two transactions each reading what the other
@@ -456,12 +458,12 @@ fn statement_statistics_count_the_same() {
     assert!(gave.iter().any(|l| l.contains("[\"2,0,")), "two calls of one text: {gave:?}");
 }
 
-/// Verifies: [DESIGN] RULES.md D943: a compiled body nothing of which
+/// Verifies: [DESIGN] RULES.md D943. A compiled body nothing of which
 /// reads the diagnostics area places no statement's condition there, and
 /// gives what the interpreter gives; one with a GET DIAGNOSTICS and no
 /// handler reads the statement before it, its command and its row count,
 /// and a CALL after either reads its own area. MC/DC of what places the
-/// conditions: a GET DIAGNOSTICS in the body or none.
+/// conditions is a GET DIAGNOSTICS in the body or none.
 #[test]
 fn a_body_that_reads_no_diagnostics_gives_the_same() {
     let plain = "CREATE PROCEDURE PLAIN (IN WH INTEGER, OUT LEFT_Q INTEGER) MODIFIES SQL DATA

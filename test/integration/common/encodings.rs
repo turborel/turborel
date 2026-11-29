@@ -1,11 +1,11 @@
-//! Test encodings: a run-length compression and a scrambling that plays
-//! an encryption, for the tests of encodings over files and tables.
+//! Test encodings, a run-length compression and a scrambling that plays an
+//! encryption, for the tests of encodings over files and tables.
 
 use turborel::disk::encoding::{Encoding, EncodingId};
 use turborel::error::Code;
 
-/// Run-length compression: a flag byte, then either the input as it is (0),
-/// or (count, byte) pairs (1), whichever is shorter.
+/// Run-length compression. It writes a flag byte, then either the input as
+/// it is (0) or (count, byte) pairs (1), whichever is shorter.
 pub struct RunLength;
 
 const RAW: u8 = 0;
@@ -53,8 +53,8 @@ impl Encoding for RunLength {
 }
 
 /// XORs each byte with a key stream derived from the context, and appends
-/// the context, refusing to decode under another: what an authenticated
-/// encryption would do, without the cryptography.
+/// the context, so it refuses to decode under another. That is what an
+/// authenticated encryption would do, without the cryptography.
 pub struct Scramble;
 
 impl Encoding for Scramble {

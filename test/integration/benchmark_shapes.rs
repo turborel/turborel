@@ -1,9 +1,9 @@
 //! Plans of queries shaped as a decision-support and an order-entry
-//! benchmark's: an equality each operand of an OR repeats joins by it
-//! (RULES.md D35), tables listed apart are joined through the one between
-//! them (D300), and an index whose longer prefix a query holds equal is
-//! read over a shorter one (D302). These are `[DESIGN]` requirements on
-//! the plan; the rows are the same either way [X3.135-1986 §5.18 GR2,
+//! benchmark's. An equality each operand of an OR repeats joins by it
+//! (RULES.md D35). Tables listed apart are joined through the one between
+//! them (D300). An index whose longer prefix a query holds equal is read
+//! over a shorter one (D302). These are `[DESIGN]` requirements on the
+//! plan, and the rows are the same either way [X3.135-1986 §5.18 GR2,
 //! §5.20 GR2b].
 
 use turborel::db::{Database, Session};
@@ -23,8 +23,9 @@ fn values(n: i32, of: &dyn Fn(i32) -> String) -> String {
     (0..n).map(of).collect::<Vec<_>>().join(", ")
 }
 
-/// Schema H: parts P of brands and sizes, line items L of quantities,
-/// suppliers S, and the offers PS of a part by a supplier.
+/// Schema H, of parts P of brands and sizes, line items L of quantities,
+/// suppliers S, the offers PS of a part by a supplier, nations N and
+/// regions R.
 fn decision() -> Database {
     let db = Database::new();
     db.schema(
@@ -50,11 +51,12 @@ fn decision() -> Database {
 }
 
 /// Verifies: [X3.135-1986 §5.18 GR2]; [DESIGN] RULES.md D35,
-/// `FACTOR_DISJUNCTIONS`: the join's equality repeated in each operand of
+/// `FACTOR_DISJUNCTIONS`. The join's equality repeated in each operand of
 /// an OR is taken out of it, so the two tables are hash joined, not
-/// multiplied; each table is filtered first by the OR of its own
-/// conjuncts; the rows are those of the plan without the rule, which
-/// multiplies them.
+/// multiplied. Each table is filtered first by the OR of its own
+/// conjuncts. The rows are those of the plan without the rule, which
+/// multiplies them. An OR whose operand holds only the equality is taken
+/// out too.
 #[test]
 fn an_equality_each_disjunct_repeats_joins() {
     let db = decision();
@@ -75,10 +77,10 @@ fn an_equality_each_disjunct_repeats_joins() {
     assert!(!physical(&s, absorbed).contains("Cartesian"));
 }
 
-/// Verifies: [DESIGN] RULES.md D300: of tables listed parts, suppliers,
+/// Verifies: [DESIGN] RULES.md D300. Of tables listed parts, suppliers,
 /// offers, nations and regions, the parts and the suppliers each joined
 /// only to the offers, no plan multiplies two tables no condition joins,
-/// as the order written would; the rows are those of the greedy order.
+/// as the order written would. The rows are those of the greedy order.
 #[test]
 fn tables_listed_apart_join_through_the_one_between() {
     let db = decision();
@@ -96,11 +98,11 @@ fn tables_listed_apart_join_through_the_one_between() {
     }
 }
 
-/// Schema C: customers keyed by warehouse, district and id, with an index
-/// of those and one on warehouse, district, last name and id; 20
-/// warehouses of one district each, numbered as the warehouse, so the
-/// two columns go together; 1,100 customers a district, two of each last
-/// name.
+/// Schema C, of customers keyed by warehouse, district and id, with an
+/// index of those and one on warehouse, district, last name and id. There
+/// are 20 warehouses of one district each, numbered as the warehouse, so
+/// the two columns go together, and 1,100 customers a district, two of
+/// each last name.
 fn customers() -> Database {
     let db = Database::new();
     db.schema(
@@ -117,15 +119,15 @@ fn customers() -> Database {
     db.create_index("CU_KEY", "C.CU", &["W", "D", "ID"], "btree").unwrap();
     db.create_index("CU_NAME", "C.CU", &["W", "D", "LNAME", "ID"], "btree").unwrap();
     // A table keeps zones from the first scan told a condition of a column
-    // kept (RULES.md D868): scanned once by a column no index reads, then
-    // its zones summed up.
+    // kept (RULES.md D868). It is scanned once by a column no index reads,
+    // and then its zones are summed up.
     assert_eq!(sorted(&s, "SELECT ID FROM CU WHERE BAL < 0").len(), 0);
     s.commit().unwrap();
     db.maintain().unwrap();
     db
 }
 
-/// The rows EXPLAIN estimates the read of `plan` finds: the number after
+/// The rows EXPLAIN estimates the read of `plan` finds, the number after
 /// its `est. rows=` or `est. rows each=`.
 fn estimated(plan: &str) -> f64 {
     let (_, after) = plan.split_once("est. rows").unwrap_or_default();
@@ -133,7 +135,7 @@ fn estimated(plan: &str) -> f64 {
     digits.parse().unwrap_or(0.0)
 }
 
-/// Verifies: [DESIGN] RULES.md D302, D381, D839: of a customer found by
+/// Verifies: [DESIGN] RULES.md D302, D381, D839. Of a customer found by
 /// warehouse, district and last name, the index whose prefix holds all
 /// three is read, not the key's prefix of two. That prefix, of 1,100 rows,
 /// past what the key counts, is estimated by the share of the tree between

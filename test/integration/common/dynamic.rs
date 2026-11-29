@@ -1,5 +1,5 @@
 //! Helpers of the tests of dynamic SQL in SQL text [ISO/IEC 9075:1992
-//! §17]: a program's parameters, and statements run with them.
+//! §17]. They give a program's parameters, and run statements with them.
 
 use turborel::db::{Completion, Session};
 use turborel::error::Code;
@@ -9,11 +9,11 @@ use turborel::value::{DataType, Spelled, Value};
 use super::number;
 
 /// The parameters of a program that runs dynamic SQL in SQL text [ISO/IEC
-/// 9075:1992 §17] on `setup`'s tables: TEXT, a statement's text,
-/// VARCHAR(500); SN, CN and DN, names of a statement, a cursor and a
-/// descriptor area, VARCHAR(128); K, ID, N and VAL, INTEGER, K 1; NM,
-/// CHAR(6), with its indicator NI; and TXT, CHARACTER(128), of a field's
-/// text.
+/// 9075:1992 §17] on `setup`'s tables. TEXT is a statement's text,
+/// VARCHAR(500). SN, CN and DN are names of a statement, a cursor and a
+/// descriptor area, VARCHAR(128). K, ID, N and VAL are INTEGER, and K is 1.
+/// NM is CHAR(6), with its indicator NI. TXT is CHARACTER(128), of a
+/// field's text.
 pub fn dynamic_host() -> Params {
     let integer = DataType::Exact { precision: 10, scale: 0, spelled: Spelled::Integer };
     let name = DataType::varying(128);

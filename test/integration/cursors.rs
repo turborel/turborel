@@ -9,8 +9,8 @@ use turborel::value::{DataType, Decimal, MAX_CHARACTER_LENGTH, Value};
 use crate::common::{count, exec, rows, setup};
 use turborel::value::Spelled;
 
-/// The host parameters of the cursor tests: ID_OUT, NAME_OUT with its
-/// indicator NAME_IND, and LIMIT, 1.
+/// The host parameters of the cursor tests. They are ID_OUT, NAME_OUT with
+/// its indicator NAME_IND, and LIMIT, 1.
 pub(crate) fn targets() -> Params {
     Params::new()
         .declare("ID_OUT", DataType::Exact { precision: 5, scale: 0, spelled: Spelled::Numeric }, Value::Null)
@@ -22,7 +22,7 @@ pub(crate) fn targets() -> Params {
 /// The fetch used by the cursor tests on cursor C of `declare_c`.
 const FETCH_C: &str = "FETCH C INTO ID_OUT, NAME_OUT INDICATOR NAME_IND";
 
-/// Declares cursor C: ID and NAME of the rows with ID above LIMIT, highest ID first.
+/// Declares cursor C of ID and NAME of the rows with ID above LIMIT, highest ID first.
 fn declare_c(s: &Session) {
     s.declare_cursor("DECLARE C CURSOR FOR SELECT ID, NAME FROM T WHERE ID > LIMIT ORDER BY ID DESC").unwrap();
 }
@@ -65,7 +65,7 @@ fn fetch_of_a_null_sets_the_indicator_to_minus_one_8_6() {
     declare_c(&s);
     let mut p = targets();
     s.execute("OPEN C", &mut p).unwrap();
-    // Row 3 has a null NAME: the indicator says -1 [X3.135-1986 §8.6 GR8].
+    // Row 3 has a null NAME, so the indicator says -1 [X3.135-1986 §8.6 GR8].
     assert_eq!(s.execute(FETCH_C, &mut p).unwrap(), Completion::Success);
     assert_eq!((p.value("ID_OUT").to_string(), p.indicator_value("NAME_IND")), ("3".into(), Some(-1)));
 }
@@ -82,7 +82,7 @@ fn fetch_cuts_a_long_string_and_reports_its_length_8_6() {
     let mut p = targets();
     s.execute("OPEN C", &mut p).unwrap();
     assert_eq!(s.execute(FETCH_C, &mut p).unwrap(), Completion::Success, "a null value cuts nothing");
-    // Row 2 is 'BOB   ': six characters into CHARACTER(2), so the indicator holds 6 [X3.135-1986 §8.6 GR8a, GR10b].
+    // Row 2 is 'BOB   ', six characters into CHARACTER(2), so the indicator holds 6 [X3.135-1986 §8.6 GR8a, GR10b].
     let done = s.execute(FETCH_C, &mut p).unwrap();
     assert_eq!((p.value("NAME_OUT").to_string(), p.indicator_value("NAME_IND")), ("BO".into(), Some(6)));
     assert_eq!((done, done.sqlcode(), done.sqlstate()), (Completion::Warning(SqlState::STRING_TRUNCATED), 0, SqlState::STRING_TRUNCATED));
@@ -99,15 +99,15 @@ fn fetch_past_the_last_row_gives_sqlcode_100_8_6() {
     s.execute("OPEN C", &mut p).unwrap();
     s.execute(FETCH_C, &mut p).unwrap();
     s.execute(FETCH_C, &mut p).unwrap();
-    // [X3.135-1986 §8.6 GR2] past the last row: SQLCODE 100, targets untouched.
+    // [X3.135-1986 §8.6 GR2] Past the last row it is SQLCODE 100, the targets untouched.
     assert_eq!(s.execute(FETCH_C, &mut p).unwrap(), Completion::NoData);
     assert_eq!(p.value("ID_OUT").to_string(), "2");
 }
 
 /// Verifies: [X3.135-1986 §8.3, §8.8 GR3, §8.6 GR2] a cursor declared,
-/// opened and fetched in SQL over an empty table: "If the table designated
+/// opened and fetched in SQL over an empty table. "If the table designated
 /// by cursor CR is empty", every FETCH gives SQLCODE 100 and assigns no
-/// target; the cursor is open until CLOSE, so it closes once.
+/// target. The cursor is open until CLOSE, so it closes once.
 #[test]
 fn fetch_from_a_cursor_on_an_empty_table_gives_sqlcode_100_8_6() {
     let db = setup();
@@ -183,10 +183,10 @@ fn fetch_needs_one_target_per_column_8_6() {
 }
 
 /// Verifies: [X3.135-1986 §8.6 SR3] each target's type must suit its
-/// column: [ISO/IEC 9075:1992 §9.1 SR2, GR3k] a character string a
-/// character string, a number a number, an approximate one into an exact
-/// target rounded, SQL-86's exact-only rule being Entry SQL's [§13.3,
-/// §13.5, Leveling Rules].
+/// column [ISO/IEC 9075:1992 §9.1 SR2, GR3k]. A character string goes to a
+/// character string and a number to a number. An approximate one goes into
+/// an exact target rounded, as the exact-only rule of X3.135-1986 is Entry
+/// SQL's [§13.3, §13.5, Leveling Rules].
 #[test]
 fn fetch_targets_must_suit_their_columns_8_6() {
     let db = setup();
@@ -248,7 +248,9 @@ fn fetch_assigns_by_the_type_of_the_target() {
     assert_eq!(s.execute("FETCH A INTO ONE_DIGIT", &mut p).map_err(|e| e.code), Err(Code::Data)); // 10.50 needs 2 digits
 }
 
-/// Verifies: [X3.135-1986 §8.2 GR2, §8.9 GR2, §4.12]
+/// Verifies: [X3.135-1986 §8.2 GR2, §8.9 GR2, §4.12] COMMIT closes every
+/// open cursor, one declared and one the host program opened; a cursor so
+/// closed opens again, and ROLLBACK closes it too.
 #[test]
 fn commit_closes_cursors_8_2_gr2() {
     let db = setup();
@@ -308,7 +310,7 @@ fn positioned_update_changes_the_current_row_8_11() {
     s.execute(FETCH_C_AMT, &mut p).unwrap();
     let first = p.value("ID_OUT").to_string();
     s.execute("UPDATE T SET AMT = AMT + 100 WHERE CURRENT OF C", &mut p).unwrap();
-    // [X3.135-1986 §8.11 GR2, GR3] the row under the cursor is the one changed: 10.50 or -3.00, plus 100.
+    // [X3.135-1986 §8.11 GR2, GR3] The row under the cursor is the one changed, 10.50 or -3.00, plus 100.
     let updated = if first == "1" { "110.50" } else { "97.00" };
     assert_eq!(rows(&s, &format!("SELECT AMT FROM T WHERE ID = {first}")), Ok(vec![updated.to_owned()]));
 }
@@ -367,8 +369,8 @@ fn a_read_only_cursor_allows_no_positioned_change_8_4_8_11() {
 }
 
 /// Verifies: [X3.135-1986 §8.11 SR8a] a positioned UPDATE may not set a NOT
-/// NULL column to null: [ISO/IEC 9075:1992 §11.4 SR9a] its NOT NULL
-/// constraint is violated as the statement ends.
+/// NULL column to null. Its NOT NULL constraint [ISO/IEC 9075:1992 §11.4
+/// SR9a] is violated as the statement ends.
 #[test]
 fn positioned_update_keeps_not_null_8_11() {
     let db = setup();
@@ -380,7 +382,8 @@ fn positioned_update_keeps_not_null_8_11() {
     assert_eq!(s.execute("UPDATE T SET AMT = F WHERE CURRENT OF C", &mut p).unwrap(), Completion::Success, "§13.9 SR10, §9.2 SR2");
 }
 
-/// Verifies: [X3.135-1986 §4.12]
+/// Verifies: [X3.135-1986 §4.12] a row the cursor has not reached, deleted
+/// in its transaction by a searched DELETE, is not fetched.
 #[test]
 fn deleted_rows_are_skipped_4_12() {
     let db = setup();
@@ -396,8 +399,9 @@ fn deleted_rows_are_skipped_4_12() {
 }
 
 /// Verifies: [DESIGN] `MAX_CHARACTER_LENGTH` applies to parameters declared
-/// from Rust as to columns: a longer one is refused with SQLCODE -910 when used
-/// (`CHAR(4000000000)` was once accepted, and each value padded to it).
+/// from Rust as to columns. A longer one is refused with SQLCODE -910 when
+/// used. Regression test (R-TEST-7). Without the fix `CHAR(4000000000)` was
+/// accepted, and each value padded to it.
 #[test]
 fn character_parameters_are_bounded_too() {
     let db = setup();
@@ -437,7 +441,7 @@ fn an_unqualified_name_is_the_parameter_7_3() {
     out = out.declare("ID", DataType::Exact { precision: 5, scale: 0, spelled: Spelled::Numeric }, Value::Exact(Decimal::new(8, 0)));
     s.execute("SELECT NAME INTO NAME_OUT NAME_IND FROM T WHERE T.ID = ID", &mut out).unwrap();
     assert_eq!((out.value("NAME_OUT").to_string(), out.indicator_value("NAME_IND")), ("ZE".into(), Some(6)));
-    // ...so an unqualified ID is the parameter: ID = 8 holds for every row, not just row 8.
+    // So an unqualified ID is the parameter, and ID = 8 holds for every row, not just row 8.
     s.execute("SELECT COUNT(*) INTO ID_OUT FROM T WHERE ID = 8", &mut out).unwrap();
     assert_eq!(out.value("ID_OUT").to_string(), count(&s, "SELECT ID FROM T").to_string());
 }
@@ -454,11 +458,13 @@ fn parameter_names_are_identifiers_declared_once_7_3() {
     assert_eq!(s.execute("COMMIT WORK", &mut twice).unwrap_err().code, Code::Api);
 }
 
-/// Verifies: [X3.135-1986 §8.8 GR3a, §8.4 SR3]
+/// Verifies: [X3.135-1986 §8.8 GR3a, §8.4 SR3] a positioned UPDATE needs
+/// none of the parameters its cursor was opened with, and a read-only
+/// cursor is refused a positioned DELETE before it is opened.
 ///
-/// Regression test for a defect found in review: the positioned
-/// statement re-parsed the cursor's text with its own parameters, and failed
-/// on the opener's INDICATOR.
+/// Regression test (R-TEST-7). The positioned statement parsed the
+/// cursor's text again with its own parameters, and failed on the opener's
+/// INDICATOR.
 #[test]
 fn positioned_update_needs_only_its_own_parameters() {
     let db = setup();
@@ -488,10 +494,10 @@ fn parameters_are_checked_when_used_5_6() {
     let exact = DataType::Exact { precision: 5, scale: 0, spelled: Spelled::Numeric };
     let short = DataType::character(2);
     let insert = |p: &mut Params, sql: &str| s.execute(sql, p).map_err(|e| e.code);
-    // §5.6 SR2: an indicator parameter is exact numeric with scale 0.
+    // §5.6 SR2. An indicator parameter is exact numeric with scale 0.
     let mut p = Params::new().declare("N", short.clone(), Value::Char("AB".into())).declare("NI", short.clone(), Value::Char("X".into()));
     assert_eq!(insert(&mut p, "INSERT INTO T (ID, NAME) VALUES (9, N INDICATOR NI)"), Err(Code::SyntaxRule));
-    // §5.6 GR1: a null argument needs a negative indicator.
+    // §5.6 GR1. A null argument needs a negative indicator.
     let mut p = Params::new().declare("N", short.clone(), Value::Null);
     assert_eq!(insert(&mut p, "INSERT INTO T (ID, NAME) VALUES (9, N)"), Err(Code::Api));
     // [DESIGN] an argument that does not fit its declared type is refused.
@@ -499,12 +505,12 @@ fn parameters_are_checked_when_used_5_6() {
     assert_eq!(insert(&mut p, "INSERT INTO T (ID, NAME) VALUES (9, N)"), Err(Code::Api));
     let mut p = Params::new().declare("K", exact.clone(), Value::Approx(9.0_f64));
     assert_eq!(insert(&mut p, "INSERT INTO T (ID) VALUES (K)"), Err(Code::Api));
-    // §5.4: a parameter name is one <identifier>, not a key word or two words.
+    // §5.4. A parameter name is one <identifier>, not a key word or two words.
     for name in ["SELECT", "A B"] {
         let mut p = Params::new().declare(name, exact.clone(), Value::Null);
         assert_eq!(insert(&mut p, "COMMIT WORK"), Err(Code::Api), "{name}");
     }
-    // The normal case: an exact argument for an approximate parameter fits.
+    // In the normal case an exact argument for an approximate parameter fits.
     let mut p =
         Params::new().declare("K", DataType::Approximate { precision: 24, spelled: Spelled::Float }, Value::Exact(Decimal::new(9, 0)));
     assert_eq!(insert(&mut p, "INSERT INTO T (ID, F) VALUES (9, K)"), Ok(Completion::Success));
@@ -512,10 +518,9 @@ fn parameters_are_checked_when_used_5_6() {
 
 /// Verifies: [X3.135-1986 §5.6 GR1]; [EXTENSION] [ISO/IEC 9075:1992 §6.1,
 /// §9.2; ISO/IEC 9075-2:2023 §6.1] a host program's argument of a binary
-/// string, a datetime or an
-/// interval suits a parameter of its type, as a string or a number suits
-/// one of its: each assigned as a column's value is; one of another kind
-/// is refused.
+/// string, a datetime or an interval suits a parameter of its type, as a
+/// string or a number suits one of its, each assigned as a column's value
+/// is. One of another kind is refused.
 #[test]
 fn parameters_of_every_standard_type_5_6() {
     let db = setup();

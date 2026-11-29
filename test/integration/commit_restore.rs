@@ -1,5 +1,5 @@
 //! A restore to a point in time while commits are pipelined (RULES.md D25,
-//! D163, D164, D441): sessions commit on threads, each releasing its locks
+//! D163, D164, D441). Sessions commit on threads, each releasing its locks
 //! before its commit record is synced, and a restore point is made among
 //! them. A restore from a backup through the archive to that point holds
 //! exactly the commits whose records the log holds before it, each of
@@ -22,11 +22,11 @@ use crate::common::{Scratch, rows};
 /// Sessions committing at once.
 const WRITERS: i64 = 4;
 
-/// Verifies: [EXTENSION] RULES.md D163, D164; [DESIGN] RULES.md D25, D441:
-/// a restore point made while sessions commit, their locks released before
-/// their syncs, restores exactly the commits logged before it: every one
-/// of them returned committed, and no commit logged after it is there, by
-/// its position and by its name.
+/// Verifies: [EXTENSION] RULES.md D163, D164; [DESIGN] RULES.md D25, D441.
+/// A restore point made while sessions commit, their locks released before
+/// their syncs, restores exactly the commits logged before it. Every one
+/// of them returned committed. No commit logged after it is there, by its
+/// position and by its name.
 #[test]
 fn a_restore_point_among_pipelined_commits_holds_what_was_logged_before_it() {
     let scratch = Scratch::new("commit-restore");
