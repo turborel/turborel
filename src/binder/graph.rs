@@ -141,7 +141,7 @@ pub(in crate::binder) fn graph_table_item(b: Bounds<'_>, g: &GraphTable, offset:
     graph.within = within_shapes;
     graph.sizing = sizing::of(b.cx, &graph);
     segments::acyclic(&graph)?;
-    graph_item((b.cx, g, out), (graph, operands), (offset, from))
+    Ok(graph_item((b.cx, g, out), (graph, operands), (offset, from)))
 }
 
 /// The FROM item of GRAPH_TABLE `g`, of columns `out`, bound as `graph`
@@ -150,7 +150,7 @@ fn graph_item(
     (cx, g, out): (Context<'_>, &GraphTable, Vec<ColumnDesc>),
     (mut graph, operands): (GraphMatch, Operands),
     (offset, from): (usize, &mut From),
-) -> Result<FromItem> {
+) -> FromItem {
     let reads: BTreeSet<usize> = operands.reads.clone();
     from.used.extend(reads.iter().copied());
     let correlation = g.correlation.clone().unwrap_or_else(|| format!("$GRAPH_TABLE{offset}"));
@@ -161,7 +161,7 @@ fn graph_item(
     if let Some(plan) = joined {
         item.source = super::views::Source::Derived(plan);
     }
-    Ok(item)
+    item
 }
 
 /// The scope a GRAPH_TABLE's expressions are bound in.
