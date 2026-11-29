@@ -14,8 +14,8 @@ use super::{BlockFile, BlockId, DEFAULT_MAX_BLOCK, format};
 use crate::error::{Code, Result, SqlError};
 use crate::hash::HashFunction;
 
-/// \[DESIGN\] The most bytes `read_near` takes in one read: a megabyte, the
-/// most a transaction's log run takes at once (`txn/pending.rs`), so a
+/// \[DESIGN\] The most bytes `read_near` takes in one read. A megabyte is
+/// the most a transaction's log run takes at once (`txn/pending.rs`), so a
 /// read ahead is one large request and its buffer stays small.
 const NEAR_BYTES: u64 = 1024 * 1024;
 
@@ -57,8 +57,9 @@ impl BlockFile {
     }
 
     /// Appends `frames`, a run of whole blocks framed by `frame_onto` with
-    /// this file's hash function, as they are, written at once: the id of
-    /// the first. Each block keeps its offset within the run past it.
+    /// this file's hash function, as they are, written at once. It returns
+    /// the id of the first. Each block keeps its offset within the run past
+    /// it.
     ///
     /// # Errors
     ///
@@ -91,8 +92,8 @@ impl BlockFile {
     }
 
     /// Appends one block whose payload is `parts` end to end, as `append`
-    /// appends one, with no copy of them made where the file has no
-    /// pipeline: its id.
+    /// appends one, and returns its id. No copy of them is made where the
+    /// file has no pipeline.
     ///
     /// # Errors
     ///
@@ -129,10 +130,10 @@ impl BlockFile {
         Ok(BlockId(start))
     }
 
-    /// The payloads of the blocks at `ids`, in ascending order, those near
-    /// one another taken with one read of up to `NEAR_BYTES`, each checked
-    /// and decoded; none for one that cannot be read or is not valid, and
-    /// for those after it in its read.
+    /// The payloads of the blocks at `ids`, in ascending order. Those near
+    /// one another are taken with one read of up to `NEAR_BYTES`, and each
+    /// is checked and decoded. A block the shared read missed is read alone.
+    /// The payload is none for a block that cannot be read or is not valid.
     pub fn read_near(&self, ids: &[u64]) -> Vec<Option<Vec<u8>>> {
         let end = self.end.load(Ordering::Acquire);
         let mut out = Vec::with_capacity(ids.len());
@@ -147,8 +148,8 @@ impl BlockFile {
         out
     }
 
-    /// Reads `first..reach` once, and the payload of each of `ids` within it,
-    /// onto `out`; one past what was read is read alone.
+    /// Reads `first..reach` once, and puts the payload of each of `ids`
+    /// within it onto `out`. One past what was read is read alone.
     fn read_span(&self, first: u64, reach: u64, ids: &[u64], out: &mut Vec<Option<Vec<u8>>>) {
         let mut span = vec![0_u8; usize::try_from(reach.saturating_sub(first)).unwrap_or_default()];
         let read = self.file.read_exact_at(&mut span, first).is_ok();

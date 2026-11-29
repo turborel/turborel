@@ -1,5 +1,5 @@
-//! \[DESIGN\] The format of a block file (RULES.md D30), the same on every
-//! platform: every field little-endian, at a fixed place.
+//! \[DESIGN\] The format of a block file (RULES.md D30). It is the same on
+//! every platform, with every field little-endian at a fixed place.
 //!
 //! ```text
 //! header (HEADER_LEN bytes):
@@ -12,10 +12,10 @@
 //! ```
 //!
 //! The digest's size is the hash function's. The payload is as the file's
-//! encoding pipeline left it, and the digest covers it so; the length after
+//! encoding pipeline left it, and the digest covers it so. The length after
 //! the payload lets a reader step back from the end of a block to its start.
-//! The key name is that of the key every digest of the file is made with,
-//! of a keyed function (RULES.md D48); empty of one not keyed.
+//! The key name names the key of a keyed function that every digest of the
+//! file is made with (RULES.md D48). It is empty for a function not keyed.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -116,8 +116,8 @@ pub(super) fn frame(hash: &dyn HashFunction, payload: &[u8], max: u32) -> Result
     Ok(out)
 }
 
-/// As `frame`, the block's bytes added to the end of `out`: blocks
-/// appended together are framed into one buffer, written at once
+/// As `frame`, the block's bytes added to the end of `out`. Blocks
+/// appended together are framed into one buffer and written at once
 /// (`BlockFile::append_all`).
 ///
 /// # Errors

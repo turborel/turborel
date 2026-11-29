@@ -1,8 +1,8 @@
 //! \[DESIGN\] A block file written and read as a stream of bytes (RULES.md
-//! D30, D161), in the format of `format.rs`, version 1: its header, then
-//! its blocks one after another. A backup's objects go to a target that
-//! keeps bytes, not files at offsets, so they are made here and read back
-//! here, each block checked against its digest and decoded through the
+//! D30, D161), in the format of `format.rs`. The stream is its header,
+//! then its blocks one after another. A backup's objects go to a target
+//! that keeps bytes, not files at offsets, so they are made and read back
+//! here. Each block is checked against its digest and decoded through the
 //! encodings its header names.
 
 use std::path::Path;
@@ -14,8 +14,8 @@ use super::format::{self, HEADER_BYTES, LEN_BYTES, le_u32};
 use crate::error::{Code, Result, SqlError};
 use crate::hash::HashFunction;
 
-/// \[DESIGN\] What makes a block stream: the hash function every digest is
-/// made with and the encodings every payload passes through.
+/// \[DESIGN\] What makes a block stream. It holds the hash function every
+/// digest is made with and the encodings every payload passes through.
 #[derive(Clone)]
 pub struct BlockWriter {
     hash: Arc<dyn HashFunction>,
@@ -50,8 +50,8 @@ impl BlockWriter {
 /// with.
 pub type Available<'a> = (&'a [Arc<dyn HashFunction>], &'a [Arc<dyn Encoding>]);
 
-/// \[DESIGN\] What reads a block stream back: the hash function and
-/// encodings its header named.
+/// \[DESIGN\] What reads a block stream back. It holds the hash function
+/// and encodings its header named.
 pub struct BlockReader {
     hash: Arc<dyn HashFunction>,
     pipeline: Pipeline,
@@ -76,8 +76,8 @@ impl BlockReader {
         Ok(BlockReader { hash, pipeline })
     }
 
-    /// The block at the start of `bytes`, decoded, and the bytes it takes;
-    /// none if `bytes` holds less than the whole block.
+    /// The block at the start of `bytes`, decoded, and the bytes it takes.
+    /// None if `bytes` holds less than the whole block.
     ///
     /// # Errors
     ///
@@ -114,7 +114,7 @@ mod tests {
         Arc::new(Crc::new(CRC32_ISCSI).unwrap())
     }
 
-    /// Verifies: [DESIGN] RULES.md D161, a block stream: blocks written
+    /// Verifies: [DESIGN] RULES.md D161, a block stream. Blocks written
     /// after a header are read back in order, a partial block asks for
     /// more, and a flipped byte fails its digest.
     #[test]

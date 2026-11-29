@@ -1,6 +1,6 @@
-//! Unit tests: blocks published in order, the appender that publishes up
-//! to the blocks written after it publishing them too (RULES.md D741,
-//! D796, R-TEST-1).
+//! Unit tests of blocks published in order. The appender that publishes up
+//! to the blocks written after it publishes them too (RULES.md D741, D796,
+//! R-TEST-1).
 
 use std::path::Path;
 use std::sync::Arc;
@@ -27,7 +27,7 @@ fn parked(blocks: &BlockFile) -> Vec<u64> {
     lock_builtin(&blocks.parking).keys().copied().collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D796: an appender publishing its block
+/// Verifies: [DESIGN] RULES.md D796. An appender publishing its block
 /// publishes the blocks filed after it that follow on from it, all at
 /// once, and leaves one filed after a gap until the gap is published.
 #[test]
@@ -46,7 +46,7 @@ fn a_publish_publishes_the_filed_blocks_that_follow_it() {
     assert_eq!(blocks.parked.load(std::sync::atomic::Ordering::SeqCst), 0);
 }
 
-/// Verifies: [DESIGN] RULES.md D30, D796: appenders whose writes finish
+/// Verifies: [DESIGN] RULES.md D30, D796. Appenders whose writes finish
 /// in the reverse of their order each file their block and wait, and the
 /// first's publish publishes them all, the end reaching the last.
 #[test]
