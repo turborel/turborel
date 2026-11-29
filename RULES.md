@@ -2361,87 +2361,95 @@ recovery and a standby apply it again.
 #### D84. SQL/JSON items hold SQL values, and a path is parsed once, apart from SQL
 
 An SQL/JSON item [ISO/IEC 9075-2:2023 §4.48.3] is an `Item`
-(`json/item.rs`): the SQL/JSON null, a scalar, an array or an object. A
-scalar holds a `Value` that is a character string, a number, a truth
-value or a datetime, and nothing else can be made one, so items are
-compared and computed with by the code SQL's values are (`value.rs`). An
-object keeps its members in the order written, those of one key all
-(UA057), so that WITH UNIQUE KEYS can refuse them and an accessor take
-the first (UA075). Arrays and objects nest at most `json::MAX_NESTING`
-deep, 128, and one deeper is SQLCODE -900 (D18), so every walk of an item
-is bounded (R-CF-6).
+(`json/item.rs`). It is the SQL/JSON null, a scalar, an array or an
+object. A scalar holds a `Value` that is a character string, a number, a
+truth value or a datetime, and nothing else can be made one. So items are
+compared and computed with by the code that SQL's values use
+(`value.rs`). An object keeps its members in the order written, all of
+those of one key (UA057), so that WITH UNIQUE KEYS can refuse them and an
+accessor can take the first (UA075). Arrays and objects nest at most
+`json::MAX_NESTING` (128) deep, and one deeper is SQLCODE -900 (D18). So
+every walk of an item is bounded (R-CF-6).
 
-JSON text is parsed by RFC 8259's grammar [§9.42] (`json/text.rs`). A
-number without an exponent is exact and one with an exponent approximate,
-as the `<signed numeric literal>` of its characters is [GR3a iii 3 A IV].
-An exact one of more digits than `MAX_EXACT_PRECISION` is DECFLOAT,
-rounded to 34 digits, where an SQL literal is refused: RFC 8259 §6 lets
-precision be limited, and identifiers of 19 and 20 digits are common in
-JSON. An escaped surrogate that is not of a pair is no Unicode character,
-so it is refused as text that is not JSON, SQLSTATE 22032.
+JSON text is parsed by RFC 8259's grammar [§9.42] (`json/text.rs`).
+
+- A number without an exponent is exact, and one with an exponent is
+  approximate, as the `<signed numeric literal>` of its characters is
+  [GR3a iii 3 A IV].
+- An exact number of more digits than `MAX_EXACT_PRECISION` is a
+  DECFLOAT rounded to 34 digits, where an SQL literal is refused. RFC 8259
+  §6 lets precision be limited, and identifiers of 19 and 20 digits are
+  common in JSON.
+- An escaped surrogate that is not one of a pair is no Unicode character.
+  So it is refused as text that is not JSON, SQLSTATE 22032.
 
 The SQL/JSON path language [§9.45, §9.46] is not SQL. Its lexical rules
-are ECMAScript 5.1's, it is case-sensitive and no word of it is reserved.
-So it has a lexer and a parser of its own (`json/path/lex.rs`,
-`json/path/parse.rs`) and never meets `lexer.rs` or `parser.rs`. A path
-is parsed once to a tree (`json/path/ast.rs`), its like_regex patterns
-compiled then (D61), so a constant path costs a statement one parse. The
-tree is at most `MAX_PATH_NESTING` high, 64, counting what recursion reads and
-what loops build alike, so the evaluator recurses over it with no counter
-of its own (R-CF-6).
+are ECMAScript 5.1's, it is case-sensitive, and no word of it is
+reserved. So it has a lexer and a parser of its own (`json/path/lex.rs`,
+`json/path/parse.rs`), and never meets `lexer.rs` or `parser.rs`. A path
+is parsed once to a tree (`json/path/ast.rs`), and its like_regex
+patterns are compiled then (D61). So a constant path costs a statement
+one parse. The tree is at most `MAX_PATH_NESTING` (64) high, counting
+alike what recursion reads and what loops build. So the evaluator
+recurses over it with no counter of its own (R-CF-6).
 
-Evaluation (`json/path/eval.rs`) follows §9.46's General Rules, an
-SQL/JSON sequence being a vector of items. An exception is an `SqlError`
+Evaluation (`json/path/eval.rs`) follows the General Rules of §9.46, with
+an SQL/JSON sequence as a vector of items. An exception is an `SqlError`
 of the SQLSTATE its rule names, which a filter's predicate catches as
 Unknown [§4.48.5]. CEILING, FLOOR, ABS and MOD, for the item methods and
-`%`, are computed by §6.31's rules in `json/path/eval/numbers.rs`, over
-the path's numbers, which keep exact results exact. SQL's FLOOR and
-CEILING (`functions/numeric.rs`) compute the same over SQL values.
+`%`, are computed by the rules of §6.31 in `json/path/eval/numbers.rs`.
+They work over the path's numbers, which keep exact results exact. SQL's
+FLOOR and CEILING (`functions/numeric.rs`) compute the same over SQL
+values.
 
 The General Rules of JSON_EXISTS, JSON_VALUE and JSON_QUERY [§8.23,
-§6.28, §6.35] are functions of the library too (`json/query.rs`), over
-values already evaluated: the context item, the path, the PASSING
-arguments and each clause's choice. They parse the context's text
-[§9.47], evaluate the path, and cast or serialize the sequence to the
-type returned [§9.43, §9.48, §9.49]. ON ERROR replaces a data exception,
-SQLSTATE class 22, and nothing else: a Syntax Rule broken or a limit
-passed is the statement's.
+§6.28, §6.35] are functions of the library too (`json/query.rs`). They
+work over values already evaluated, which are the context item, the path,
+the PASSING arguments and each clause's choice. They parse the context's
+text [§9.47], evaluate the path, and cast or serialize the sequence to
+the type returned [§9.43, §9.48, §9.49]. ON ERROR replaces a data
+exception, SQLSTATE class 22, and nothing else. A Syntax Rule broken or a
+limit passed is the statement's error.
 
 The rules of IS JSON [§8.22] and of the constructors JSON_OBJECT,
 JSON_ARRAY, JSON_OBJECTAGG and JSON_ARRAYAGG [§6.34, §10.11] are there
-alike (`json/predicate.rs`, `json/construct.rs`), the aggregates as
-states the executor is to drive, given their rows in the order to keep.
+alike (`json/predicate.rs`, `json/construct.rs`). The aggregates are
+states that the executor drives, given their rows in the order to keep.
 
 The three query operators' syntax is bound to these functions, as SQL
-reaches the regular expressions (D61): JSON_EXISTS, JSON_VALUE and
-JSON_QUERY are each a call of a function of its own
-(`functions/json.rs`), made by the binder (`binder/json.rs`) and
-registered nowhere. The binder parses the path specification, a literal,
-once, so a bad path is refused as the statement is prepared, and checks
-§9.46 SR4 and SR8 of the parsed path then. The call holds the path and
-the clauses, the operands are its arguments, and the name it shows
-spells every clause, so two calls of other clauses are never taken for
-one expression. A PASSING argument's identifier names the variable of
-its value as SQL defines it, upper case unless delimited [§9.46 SR4]. A
-cast's warning reaches the statement through
-`ScalarFunction::call_warned`, as a CAST's does. The query operators
-are potential sources of non-determinism [§9.16 SR1g, SR1h, SR1al], so a
-constraint or a generation expression holds none.
+reaches the regular expressions (D61). JSON_EXISTS, JSON_VALUE and
+JSON_QUERY are each a call of a function of its own (`functions/json.rs`),
+made by the binder (`binder/json.rs`) and registered nowhere.
+
+- The binder parses the path specification, a literal, once. So a bad
+  path is refused as the statement is prepared, and §9.46 SR4 and SR8 are
+  checked of the parsed path then.
+- The call holds the path and the clauses, and the operands are its
+  arguments. The name it shows spells every clause, so two calls with
+  other clauses are never taken for one expression.
+- A PASSING argument's identifier names the variable of its value as SQL
+  defines it, upper case unless delimited [§9.46 SR4].
+- A cast's warning reaches the statement through
+  `ScalarFunction::call_warned`, as a CAST's does.
+- The query operators are potential sources of non-determinism
+  [§9.16 SR1g, SR1h, SR1al], so a constraint or a generation expression
+  holds none.
 
 IS JSON, JSON_OBJECT and JSON_ARRAY by enumeration are bound alike, each
-a call of a function of its own holding its clauses. The aggregates are
-set functions of a row, which is never the null value, as ARRAY_AGG is:
-JSON_OBJECTAGG's of its name and value, JSON_ARRAYAGG's of its value and
-sort keys, so the null values their rules keep reach the accumulator and
-the executor's grouping, FILTER, windows and spilling serve them as they
-serve every set function. JSON_ARRAYAGG orders its rows when it is
-finished, stably, as ARRAY_AGG does, and JSON_ARRAY by query is that
-aggregate of its query's rows, as ARRAY by query is. What an aggregate
-holds is bounded by the members and elements one may make, `MAX_MEMBERS`
-and `MAX_ELEMENTS`. An input that is a JSON-returning function, a
-constructor or JSON_QUERY, is FORMAT JSON implicitly [§10.12 SR4a], so
-constructors nest. JSON_TABLE is to call the same engine as the query
-operators.
+a call of a function of its own that holds its clauses. The aggregates
+are set functions of a row, which is never the null value, as ARRAY_AGG
+is. JSON_OBJECTAGG's row is its name and value, and JSON_ARRAYAGG's is
+its value and sort keys. So the null values their rules keep reach the
+accumulator, and the executor's grouping, FILTER, windows and spilling
+serve them as they serve every set function.
+
+JSON_ARRAYAGG orders its rows stably when it is finished, as ARRAY_AGG
+does. JSON_ARRAY by query is that aggregate of its query's rows, as ARRAY
+by query is. What an aggregate holds is bounded by the members and
+elements one may make, `MAX_MEMBERS` and `MAX_ELEMENTS`. An input that is
+a JSON-returning function, a constructor or JSON_QUERY, is FORMAT JSON
+implicitly [§10.12 SR4a], so constructors nest. JSON_TABLE evaluates its
+paths by the same engine as the query operators (D90).
 
 #### D33. Schema changes are transactional
 
