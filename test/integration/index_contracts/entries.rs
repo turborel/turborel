@@ -177,7 +177,7 @@ pub fn predicate_contract(case: &Keyed<'_>, calls: &[(Predicate, Value)]) {
         once.dedup();
         assert_eq!(once, found, "{name}: each pair of {value} once");
         for (k, id) in PAIRS {
-            let true_of = predicate.function.0.call(&arguments(predicate, case.key(k), value)).unwrap() == Value::Bool(true);
+            let true_of = matches!(predicate.function.0.call(&arguments(predicate, case.key(k), value)).unwrap(), Value::Bool(true));
             assert!(!true_of || found.iter().any(|(_, r)| *r == id), "{name}: row {id}, a match of {value}, found");
         }
     }

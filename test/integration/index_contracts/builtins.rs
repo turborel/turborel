@@ -9,7 +9,7 @@ use turborel::disk::encoding::Pipeline;
 use turborel::disk::io::OsFileSystem;
 use turborel::disk::pager::Pager;
 use turborel::fulltext::matches::TextMatches;
-use turborel::functions::{JsonContains, ScalarFunction, ScalarRef};
+use turborel::functions::{JsonContains, ScalarRef};
 use turborel::index::xml::{METHODS, Method};
 use turborel::index::{
     AdjacencyMethod, Approximation, BTreeMethod, DiskAnnMethod, FilterHint, FullTextMethod, HashMethod, HnswMethod, HybridMethod,
@@ -29,7 +29,7 @@ use crate::common::{Scratch, crc32c, number};
 /// The pages of the pool the methods share.
 const POOL_PAGES: usize = 512;
 /// The bytes of a page of their file.
-const PAGE_BYTES: usize = 4096;
+const PAGE_BYTES: u32 = 4096;
 /// The dimensions of the dense vectors indexed.
 const DENSE_DIMS: usize = 3;
 /// The dimensions of the sparse vectors indexed.
