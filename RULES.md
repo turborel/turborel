@@ -26419,22 +26419,22 @@ D1320 still hold the vector to `cast_at` of each value.
 #### D1342. A group holds a column's table of symbols once, of up to 255 symbols, and its chunks hold none
 
 Texts coded by symbols (D31) are coded by a table chosen once of a
-column's texts in a group. The table was written in every chunk of the
-column. A chunk is a page, so the table was held to 64 symbols to stay a
-small part of each page. With so few symbols many octets of a text
-match none and are written escaped, as two octets each, and a text
-takes more codes than it needs. Every reader of codes pays for each code
-and each escape. Those readers are the decoder (D1252), a comparison in
-place (D360, D1183), a LIKE stepped over codes (D1251) and a length
-taken of codes (D1267).
+column's texts in a group. The table is the group's, held once in the
+group's header, and it holds up to 255 symbols. That is every value of
+a code's octet but the escape, the table FSST describes (Boncz, Neumann
+and Leis, VLDB 2020, section 3). A table written in every chunk, a page,
+would have to stay a small part of each page, at most 64 symbols. With
+so few symbols many octets of a text match none and are written
+escaped, as two octets each, and a text takes more codes than it needs.
+Every reader of codes pays for each code and each escape. Those readers
+are the decoder (D1252), a comparison in place (D360, D1183), a LIKE
+stepped over codes (D1251) and a length taken of codes (D1267).
 
-The table is now the group's, and it holds up to 255 symbols. That is
-every value of a code's octet but the escape, the table FSST describes
-(Boncz, Neumann and Leis, VLDB 2020, section 3). It is chosen as it was,
-once a column a group, of about 16 KiB of the column's texts taken in 16
-runs evenly through the group, in 5 rounds. The sample and the rounds
-are the paper's own for a table of this size (section 4.4). It takes one
-such sample of each 4 MB of strings, which a column of a group of 65,536
+The table is chosen once a column a group, of about 16 KiB of the
+column's texts taken in 16 runs evenly through the group, in 5 rounds
+(`SAMPLE`, `ROUNDS` in `fsst.rs`). The sample and the rounds are the
+paper's own for a table of this size (section 4.4). It takes one such
+sample of each 4 MB of strings, which a column of a group of 65,536
 texts is about. The table is chosen of all the column's texts in the
 group, as which chunks end coded by it is known only once each is sized
 by it.
@@ -26442,66 +26442,69 @@ by it.
 The group's header holds the table (`engine/columns/group/header.rs`).
 After its sketches, and after its lengths lanes if it has any (D1319), a
 header that holds tables ends with their count and, of each, its
-column's place, the bytes it takes and the table as `fsst.rs` writes it. The bytes come first so a header read for other
-columns (D1173) passes over a table and reads none of it. The header's
-layout byte is read by its bits. Bit 1 says the hybrid layout, bit 2
-says lengths lanes follow the sketches (D1319's value 2), and bit 4 says
-tables end the header. A hybrid group has no lanes, so bits 1 and 2
-together are refused. A section a later layout adds takes
-a bit of its own, and sections follow in the order of their bits. A
-reader refuses a bit it knows no section of, so a header cut before its
-tables is refused and never read short. A group that holds no table has
-a header written byte for byte as before. The header's format number
-stays 1 and nothing is migrated. A group written before reads as it
-did, and only rows written again gain.
+column's place, the bytes it takes and the table as `fsst.rs` writes it.
+The bytes come first, so a header read for other columns (D1173) passes
+over a table and reads none of it.
+
+The header's layout byte is read by its bits.
+
+- Bit 1 says the hybrid layout.
+- Bit 2 says lengths lanes follow the sketches (D1319).
+- Bit 4 says tables end the header.
+
+A hybrid group has no lanes, so bits 1 and 2 together are refused. A
+section a later layout adds takes a bit of its own, and sections follow
+in the order of their bits. A reader refuses a bit it knows no section
+of, so a header cut before its tables is refused and never read short.
+A group that holds no table has no bit 4 and no section for it. The
+header's format number is 1.
 
 A chunk coded by its group's table begins with a zero octet, then where
-each value's codes begin, then the codes. A chunk written before begins
-there with the count of its own table's symbols. That count was never
-zero. A table of no symbols codes every octet as two, and the sizer
-takes an encoding only if it is strictly smaller than the plain one,
-which such a chunk never is. So the first octet tells the two apart.
-The header's reader hangs a column's table on each of the column's
-chunks (`Zone::table`), one table shared by them. Whatever opens a chunk
-holds its zone and parses the chunk by it (`Chunk::parse_of`). A chunk
-that says its group holds its table, in a group that holds none, is
-refused with SQLCODE -916 and never decoded by another table. A chunk
-with a table of its own is read by its own though its group holds one,
-so a group may mix the two. A table that no chunk is coded by is read
-and never used.
+each value's codes begin, then the codes. A chunk with a table of its
+own begins there with the count of its table's symbols. That count is
+never zero. A table of no symbols codes every octet as two, and the
+sizer takes an encoding only if it is strictly smaller than the plain
+one, which such a chunk never is. So the first octet tells the two
+apart. The header's reader hangs a column's table on each of the
+column's chunks (`Zone::table`), one table shared by them. Whatever
+opens a chunk holds its zone and parses the chunk by it
+(`Chunk::parse_of`). A chunk that says its group holds its table, in a
+group that holds none, is refused with SQLCODE -916 and never decoded
+by another table. A chunk with a table of its own is read by its own
+though its group holds one, so a group may mix the two. A table that no
+chunk is coded by is read and never used.
 
 A group holds a column's table only if one of the column's chunks ended
 coded by it. The writer asks that of the column's fields after their
 chunks are sized and written (`Fields::coded_by`), so a column whose
-chunks all took other encodings holds no table. The sizer
-prices a chunk coded by symbols as it priced one before a group held a
-table, so every chunk takes the encoding it took then (`Sizer::best`).
-Of each column of a group a second table is chosen the same way of up
-to 64 symbols, the most a chunk held in itself (`Table::priced`). A
-chunk is priced at that table's octets and its texts' codes by it, with
-where its values begin. Priced at its codes by the group's table alone,
-with no table's octets, texts coded by symbols won about two fifths of
-the long text columns' rows from dictionaries, and every reader that
-works a dictionary's entries once (D1161, D1316, D1291) then worked each
-row. Grouping by the text, a LIKE and a regular expression over it lost
-more than the smaller reads gained, by measurement. No weighing of bytes
-against the work of reading them was found that holds for every
-workload, so the price stays the one that chose encodings before. A
-chunk coded by symbols takes its codes by the group's table, the one
-octet and where its values begin, and that is what fills its page. So
-such a chunk holds more texts than it did, and takes fewer octets.
+chunks all took other encodings holds no table.
 
-What reads codes is unchanged but for the table's size. A scan keeps no
-copy of the table for a chunk coded by its group's (D352), and reads
-each run by the table the chunk's zone holds. A LIKE's steps (D1251) are
-kept beside the group's table itself, which is held with them and told
-by where it lies. No other table can take its place while the steps are
-kept. The steps of chunks that each hold a table are found by equal
-symbols as before. The cache of headers (D1090, D1314) counts a table
-once a column (`Group::bytes`). INFORMATION_SCHEMA.COLUMN_STORAGE (D1165)
-adds a group's table to the bytes of the column's chunks coded by
-symbols, once a group. The bytes of pages gain nothing, as a header's
-pages are no column's.
+The sizer prices a chunk coded by symbols as if the chunk held a table
+of its own (`Sizer::best`). Of each column of a group a second table is
+chosen the same way of up to 64 symbols (`MOST_OWN`, `Table::priced`).
+A chunk is priced at that table's octets and its texts' codes by it,
+with where its values begin. Priced at its codes by the group's table
+alone, with no table's octets, texts coded by symbols would win many
+rows of long text columns from dictionaries. Every reader that works a
+dictionary's entries once (D1161, D1316, D1291) would then work each
+row, and grouping by the text, a LIKE and a regular expression over it
+would lose more than the smaller reads gained. No weighing of bytes
+against the work of reading them holds for every workload, so the price
+is the one a chunk's own table gives. A chunk coded by symbols takes its
+codes by the group's table, the one octet and where its values begin,
+and that is what fills its page. So such a chunk holds more texts, in
+fewer octets, than one with a table of its own.
+
+A scan keeps no copy of the table for a chunk coded by its group's
+(D352), and reads each run by the table the chunk's zone holds. A
+LIKE's steps (D1251) are kept beside the group's table itself, which is
+held with them and told by where it lies. No other table can take its
+place while the steps are kept. The steps of chunks that each hold a
+table are found by equal symbols. The cache of headers (D1090, D1314)
+counts a table once a column (`Group::bytes`).
+INFORMATION_SCHEMA.COLUMN_STORAGE (D1165) adds a group's table to the
+bytes of the column's chunks coded by symbols, once a group. The bytes
+of pages gain nothing, as a header's pages are no column's.
 
 Unit tests read every text back by a table of 255 symbols and by its
 first 64, and a table read is written again byte for byte. They read a
@@ -26509,82 +26512,79 @@ chunk by its group's table and by its own, and refuse one whose group
 holds none. A chunk is priced by a table of its own, so a few texts stay
 plain, and a chunk of many takes the bytes its codes by the group's
 table take, as many texts fitting a page as those bytes allow. They
-write a group and find one table shared by a column's chunks, none of a column of dictionaries, the layout's bits in the
-column layout and the hybrid, and the table counted once in memory and
-once in a column's bytes. A header cut anywhere in its tables, or with a
-bit of no section, a table of a column it has not or a table not the
-bytes it says, is refused. A LIKE, comparisons and whole reads give the
-same rows of a group coded by its table, of the group with every other
-chunk as it was written before, and of a group written before with no
-table in its header. A build before this decision cannot be kept as a
-stored database for a test, as formats change in place while their
-numbers stay 1. So chunks and headers of the earlier form are made by a
-writer that tests alone compile (`engine/columns/group/before.rs`).
-Integration tests freeze a table, back it up and restore it, and end a
-database without a checkpoint and recover it. After each they judge a
-LIKE and a comparison on codes and compare the rows with a row store's.
+write a group and find one table shared by a column's chunks, none of a
+column of dictionaries, the layout's bits in the column layout and the
+hybrid, and the table counted once in memory and once in a column's
+bytes. A header cut anywhere in its tables, or with a bit of no
+section, a table of a column it has not or a table not the bytes it
+says, is refused. A LIKE, comparisons and whole reads give the same rows
+of a group coded by its table, of a group whose chunks each hold their
+own table, and of a group with no table in its header. Formats change
+in place while their numbers stay 1, so chunks and headers with tables
+of their own are made by a writer that tests alone compile
+(`engine/columns/group/before.rs`). Integration tests freeze a table,
+back it up and restore it, and end a database without a checkpoint and
+recover it. After each they judge a LIKE and a comparison on codes and
+compare the rows with a row store's.
 
 #### D1343. A lengths lane is written of every VARCHAR column, whatever encodes its text
 
-D1319 writes a lane of a VARCHAR column in every group, whatever the
-encodings of the column's own chunks there. It was asked whether a group
-should leave the lane out where every chunk of the column is kept as a
-dictionary or as a constant, as those chunks give a length cheaply, of an
-entry's ends by the row's code or of the one value. The reader already
-falls back to the text's chunks where a group has no lane, so nothing
-there would change.
+D1319 writes a lane of a VARCHAR column in every group written in the
+column layout, whatever the encodings of the column's own chunks there.
+A group could leave the lane out where every chunk of the column is
+kept as a dictionary or as a constant, as those chunks give a length
+cheaply, of an entry's ends by the row's code or of the one value. The
+reader falls back to the text's chunks where a group has no lane, so
+the results would be the same. The lane is written anyway.
 
-It is not done, by measurement. The same build was timed on one table
-loaded with lanes and on the same rows loaded without, for statements
-that compare a column with the empty string. Of a column whose every
-chunk is a dictionary, the lane made those statements faster in every
-round. The lane is read many thousand rows a page and proves or passes
-over whole parts by its bounds, where a dictionary chunk holds a few
-hundred rows and must be opened to give its codes. A text zone's bounds
-cannot stand in, as they are compared padded and the comparison asked is
-by octets. Of a column all constant the lane tells nothing its chunks do
-not, but without it the scan judges such a run by decoding the column,
-as a constant chunk of text is not judged in place (D1268, which did so,
-was withdrawn), and that costs more than the lane's pages. What leaving the lanes out
-would have saved is a small share of the table's pages.
+Of a column whose every chunk is a dictionary, the lane makes a
+comparison with the empty string faster, as measured on one table loaded
+with lanes and without. The lane is read many thousand rows a page and
+proves or passes over whole parts by its bounds, where a dictionary
+chunk holds a few hundred rows and must be opened to give its codes. A
+text zone's bounds cannot stand in, as they are compared padded and the
+comparison asked is by octets. Of a column all constant the lane tells
+nothing its chunks do not. Without it the scan judges such a run by
+decoding the column, as a constant chunk of text is not judged in
+place, and that costs more than the lane's pages. Leaving the lanes out
+would save a small share of the table's pages.
 
-So the writer's rule stays the one D1319 gives, a lane for every VARCHAR
-column of a group written in the column layout. The census of chunk
-kinds by column that this rests on is read from
+The census of chunk kinds by column that this rests on is read from
 INFORMATION_SCHEMA.COLUMN_STORAGE (D1165).
 
 #### D1344. A column equal to one compared with a `?` is given the same comparison, as with a constant
 
-Predicate transitivity (D35, D404) gave a column equal to another the
+Predicate transitivity (D35, D404) gives a column equal to another the
 comparisons the other has with constants. If `a = b` and `a < 5` hold,
 so does `b < 5`, as equal values compare alike with any value
-[X3.135-1986 §5.11 GR4, GR5]. A comparison with a `?` was not passed on.
-A prepared statement is planned with its execution's values and with its
-slots, and keeps the second once the two have one shape (D45). Planned
-with values, a table equal to another by a column got that column's
-constant comparison, and its index join probed by it as its own filter
-fixed it (D761). Planned with slots it got none, and joined by the
-column. The two never had one shape, and the statement was planned at
-every execution. STOCK LEVEL's join of a district, its order lines and
-their stock is such a statement.
+[X3.135-1986 §5.11 GR4, GR5]. A comparison with a `?` is passed on as
+one with a constant is, by the same rule and no wider.
 
-A comparison with a `?` is now passed on as one with a constant is, by
-the same rule and no wider. The `?` has one value in an execution, so
-the comparison added is the `?` itself, its place filled once with the
-others, and no parameter is added. Two comparisons are of one value
-when their constants are identical (`Value::norm`) or their `?` is one
-place. A null makes both unknown, which is the same answer.
+A prepared statement is planned with its execution's values and with
+its slots, and keeps the second once the two have one shape (D45).
+Planned with values, a table equal to another by a column gets that
+column's constant comparison, and its index join probes by it as its
+own filter fixes it (D761). Were the comparison with a `?` not passed
+on, the statement planned with slots would get none and join by the
+column. The two plans would never have one shape, and the statement
+would be planned at every execution. A procedure's join of three tables
+by the key of the last is such a statement.
+
+The `?` has one value in an execution, so the comparison added is the
+`?` itself, its place filled once with the others, and no parameter is
+added. Two comparisons are of one value when their constants are
+identical (`Value::norm`) or their `?` is one place. A null makes both
+unknown, which is the same answer.
 
 #### D1345. A program that tells no character past ASCII from another reads them all as one class
 
 The automaton of where matches end (D1188) keeps a state's step of each
 character of ASCII once found, and of a CR before an LF. Every other
-character it stepped anew each time it read one. It filtered the
-threads that read it, closed the state of them and looked it up among
-those met. A
-text of letters past ASCII so cost the automaton about one lookup a
-character, and the matcher that marks decoded each such character to
-test it against the instruction's set (D1311).
+character must be stepped anew each time it is read, by filtering the
+threads that read it, closing the state of them and looking it up among
+those met. A text of letters past ASCII would so cost the automaton
+about one lookup a character, and the matcher that marks would decode
+each such character to test it against the instruction's set (D1311).
 
 Most patterns ask nothing of those characters one by one. `[^/]` and
 the wildcard of the flag `s` hold every one, and a character of
@@ -26605,9 +26605,9 @@ automaton of classes (Cox, "Regular Expression Matching in the Wild",
   category, the wildcard without the flag `s`, which leaves out the
   newlines past ASCII, a letter whose case has a variant past ASCII
   under the flag `i`, and a back-reference tell them apart, and those
-  programs step and test as before.
+  programs step and test each such character alone.
 
-What a search finds is unchanged. Unit tests hold the matcher that
+What a search finds does not depend on the class. Unit tests hold the matcher that
 marks, the automaton kept across texts and a search asked only whether
 there is a match to the matcher of threads, over patterns that tell
 those characters apart and patterns that do not, and texts of
@@ -26616,12 +26616,12 @@ characters of two, three and four octets and the newlines past ASCII.
 #### D1346. A regular expression call tests ASCII a word at a time, and a whole match replaced by one group is its span
 
 Two costs of the call around a search of a subject of a vector
-(D1188, D1291) that the search did not need.
+(D1188, D1291) are kept small.
 
-- Whether a subject is all ASCII decides how it is read (D1189), and
-  the test read octets past the last whole 64-octet block one at a
-  time, each a branch. A subject of a hundred octets so took about as
-  long to test as to search. The test now ORs every whole word of
+- Whether a subject is all ASCII decides how it is read (D1189). Read
+  one octet at a time, each a branch, a subject of a hundred octets
+  would take about as long to test as to search. The test ORs every
+  whole word of
   eight octets together with no branch between them, and tests the
   few octets after the last word one at a time (`regex/text.rs`,
   `all_ascii`).
@@ -26632,9 +26632,9 @@ Two costs of the call around a search of a subject of a vector
   the replacement walked and no span before or after the match put
   (`translate.rs`, `Job::replaced`).
 
-The result already lay in one buffer a vector, the rows keeping their
-codes (D1291), so there was no allocation of a call to remove. What a
-call gives is unchanged. Unit tests hold the word-at-a-time test to
+The result lies in one buffer a vector, the rows keeping their codes
+(D1291), so a call makes no allocation of its own. What a call gives
+does not depend on these. Unit tests hold the word-at-a-time test to
 the octet-at-a-time test at every length to past five words with a
 non-ASCII octet at every place, and the span to the group's text, the
 whole match, an unmatched group's empty string, a group with
@@ -26645,18 +26645,17 @@ unit test also checks which replacements are one group alone.
 #### D1347. A regular expression call reads its match's groups where the matcher left them, and a vector's ASCII once
 
 Two more costs of the call around a search of a vector of subjects
-(D1188, D1346) that the search did not need.
+(D1188, D1346) are kept small too.
 
-- Each match TRANSLATE_REGEX replaced was copied out of the slots the
-  matcher left it in into a match vector, a pair of slots a group,
-  and the replacement read the groups from that copy. Of every match
-  the call now reads the groups in the slots themselves
-  (`Searcher::find`, `Searcher::kept`), through the one interface the
-  replacement reads a match by (`Groups`), so nothing is copied. A
-  search for one occurrence still gives its match as before.
-- Whether each subject was all ASCII was tested of each row on its
+- Of every match TRANSLATE_REGEX replaces, the call reads the groups in
+  the slots the matcher left them in (`Searcher::find`,
+  `Searcher::kept`), through the one interface the replacement reads a
+  match by (`Groups`). Nothing is copied into a match vector, a pair of
+  slots a group. A search for one occurrence gives its match as a match
+  vector.
+- Whether each subject is all ASCII is not tested of each row on its
   own, a call and a pass of its octets. The strings of a vector of
-  texts lie one after another, so the call now finds where the next
+  texts lie one after another, so the call finds where the next
   octet past ASCII lies from the first string asked of, a word at a
   time (`text.rs`, `first_past_ascii`), and a string is of ASCII if
   that octet lies at its end or past it. The octets of a run of ASCII
@@ -26670,9 +26669,8 @@ with the test of a word's eight octets at once of Lamport, "Multiple
 Byte Processing with Full-Word Instructions", CACM 1975, run once over
 a vector's strings rather than once a string.
 
-The result already went into the vector's one string as it was made
-(D1346), so nothing of building it was left to remove. What a call
-gives is unchanged. Unit tests hold the groups read in place to the
+The result goes into the vector's one string as it is made (D1346).
+What a call gives does not depend on these. Unit tests hold the groups read in place to the
 first matchers over the searcher's corpus, the place of the first
 octet past ASCII to an octet-at-a-time search from every place, and a
 vector of strings of ASCII and not side by side, the empty string, a
@@ -26682,29 +26680,55 @@ and of an occurrence, from a later start, in either units.
 #### D1348. MAX and MIN of a dictionary's codes pass a row whose code its group was last given
 
 A column of each group's best string (D1290) fed a vector of a
-dictionary's codes read each row's entry and compared it with its
-group's best, a compare of up to the strings' whole length at a place
-of the group's text far from the last. Rows of one code are one
-string, and a string given again to a group that has seen it changes
-nothing, as MAX and MIN keep the best of what they are given. Most rows
-of a run of shared entries read an entry an earlier row of the same
-group read, as when the grouping key is a function of the string.
+dictionary's codes would read each row's entry and compare it with its
+group's best, a compare of up to the strings' whole length at a place of
+the group's text far from the last. Rows of one code are one string,
+and a string given again to a group that has seen it changes nothing,
+as MAX and MIN keep the best of what they are given. Most rows of a run
+of shared entries read an entry an earlier row of the same group read,
+as when the grouping key is a function of the string.
 
-Of codes, the column now keeps, for each entry of the vector, the
+So of codes the column keeps, for each entry of the vector, the
 group it last gave that entry to (`best.rs`, `Best::feed_coded`). A
 row whose entry was last given to its own group is passed, with no
 entry read and no string compared. One given to another group is fed
-as before and its group noted. It is the evaluation of an aggregate
+and its group noted. It is the evaluation of an aggregate
 over a dictionary's codes rather than its values (Abadi, Madden and
 Ferreira, "Integrating Compression and Execution in Column-Oriented
 Database Systems", SIGMOD 2006), kept within a vector.
 
-Each group's result is the one before this decision, under every
-collation the column takes (D1290), as a passed row's string is one
+Each group's result is that of every row fed, under every collation
+the column takes (D1290), as a passed row's string is one
 its group was given. A unit test holds MAX and MIN, padded and not,
 over rows of one code in one group and in two, a code met again after
 another bettered it and a null row, to an accumulator of each group's
 strings in order.
+
+#### D1351. An exact number of scale 0 is hashed as it is, and units within 64 bits are normalized in 64 bits
+
+A key's hash is of its value as grouping compares it. So an exact
+number is hashed by its normalized form, its units with no trailing zero
+below the point, and 5, 5.0 and 5.00 hash alike (D356). That form is
+made by `normalized` in `exec/table/hash.rs`.
+
+- A number of scale 0 is normalized already and is hashed as it is.
+- Units within 64 bits lose their trailing zeros in 64-bit arithmetic,
+  where a division by ten is a multiplication.
+- Units past 64 bits are normalized by `Decimal::normalized`, over
+  128-bit units.
+
+`Decimal::normalized` alone would cost a grouping by an integer or by a
+NUMERIC of scale 0 a 128-bit division a group, where it hashes the
+groups of a morsel's table for their partitions. Its loop tests the
+scale before it divides, but the remainder by ten has no side effect and
+may be computed first, and over 128 bits it is a call.
+
+The hash of every value is the one `Decimal::normalized` gives it. So
+values of any scale, of an expression or of a column, in a vector of
+integers or of values, hash alike as they compare, and the partitions a
+key goes to do not depend on the path. The unit test holds the hash of
+a corpus of units and scales, the edges of 64 bits among them, to the
+one `Decimal::normalized` gives (`exec/table/tests.rs`).
 
 #### D1357. A chunk is read by the run that opens it under the one pin and parse that open it
 
