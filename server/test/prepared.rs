@@ -121,16 +121,25 @@ fn prepared_statements_are_refused_saying_why() {
     let Some(Reply::Error(unknown)) = raw.receive() else { panic!("no error") };
     assert_eq!(state(&unknown), ("26000", -921));
     raw.send(&Request::Deallocate { statement: 9 });
-    assert!(matches!(raw.receive(), Some(Reply::Error(f)) if f.sqlstate == "26000"));
+    {
+        let Some(Reply::Error(f)) = raw.receive() else { panic!("not the value expected") };
+        assert!(f.sqlstate == "26000");
+    }
     raw.send(&Request::Prepare { statement: 1, sql: "SELECT K FROM T".into() });
     assert!(matches!(raw.receive(), Some(Reply::Prepared { statement: 1, .. })));
     raw.send(&Request::Execute { statement: 1, values: vec![], rows: 1, ends: false, cursor: 0, attributes: Vec::new() });
     assert!(matches!(raw.receive(), Some(Reply::Rows(_))), "no Description: Prepared gave the columns");
     assert!(matches!(raw.receive(), Some(Reply::Suspended)));
     raw.send(&Request::Deallocate { statement: 1 });
-    assert!(matches!(raw.receive(), Some(Reply::Error(f)) if f.sqlstate == "24000"), "open");
+    {
+        let Some(Reply::Error(f)) = raw.receive() else { panic!("open") };
+        assert!(f.sqlstate == "24000", "open");
+    }
     raw.send(&Request::Prepare { statement: 1, sql: "SELECT 1 FROM T".into() });
-    assert!(matches!(raw.receive(), Some(Reply::Error(f)) if f.sqlstate == "24000"), "prepared again, its cursor open [§17.6 GR6]");
+    {
+        let Some(Reply::Error(f)) = raw.receive() else { panic!("prepared again, its cursor open [§17.6 GR6]") };
+        assert!(f.sqlstate == "24000", "prepared again, its cursor open [§17.6 GR6]");
+    }
     assert_eq!(rows(&c.query("SELECT COUNT(*) FROM T").unwrap()), ["3"], "the connection goes on");
 }
 
@@ -167,7 +176,10 @@ fn requests_sent_together_are_each_answered_in_their_turn() {
     assert!(matches!(raw.receive(), Some(Reply::Error(_))), "the failure, in its turn");
     for _ in 0..40 {
         assert!(matches!(raw.receive(), Some(Reply::Description(_))));
-        assert!(matches!(raw.receive(), Some(Reply::Rows(r)) if r[0][0].to_string() == "40"));
+        {
+            let Some(Reply::Rows(r)) = raw.receive() else { panic!("not the value expected") };
+            assert!(r[0][0].to_string() == "40");
+        }
         assert!(matches!(raw.receive(), Some(Reply::Complete(Completed { sqlcode: 0, .. }))));
     }
     assert!(matches!(raw.receive(), Some(Reply::Complete(Completed { sqlcode: 0, active: false, .. }))), "committed with it");
@@ -199,12 +211,18 @@ fn requests_are_answered_in_order() {
     }
     raw.send_bytes(&bytes);
     assert!(matches!(raw.receive(), Some(Reply::Prepared { statement: 7, .. })));
-    assert!(matches!(raw.receive(), Some(Reply::Rows(r)) if r.len() == 1 && r[0][0].to_string() == "2"));
+    {
+        let Some(Reply::Rows(r)) = raw.receive() else { panic!("not the value expected") };
+        assert!(r.len() == 1 && r[0][0].to_string() == "2");
+    }
     assert!(matches!(raw.receive(), Some(Reply::Complete(Completed { sqlcode: 0, .. }))));
     assert!(matches!(raw.receive(), Some(Reply::Description(_))));
     assert!(matches!(raw.receive(), Some(Reply::Rows(_))));
     assert!(matches!(raw.receive(), Some(Reply::Complete(Completed { sqlcode: 0, .. }))));
-    assert!(matches!(raw.receive(), Some(Reply::Error(f)) if f.sqlcode == -918), "past the limit");
+    {
+        let Some(Reply::Error(f)) = raw.receive() else { panic!("past the limit") };
+        assert!(f.sqlcode == -918, "past the limit");
+    }
     assert!(matches!(raw.receive(), Some(Reply::Prepared { statement: 7, .. })), "its own place");
 }
 
@@ -228,11 +246,17 @@ fn a_request_may_end_its_transaction_with_its_statement() {
     raw.send(&Request::Query { sql: "INSERT INTO T VALUES (5)".into(), ends: false, attributes: Vec::new(), multi: false });
     assert!(matches!(raw.receive(), Some(Reply::Complete(Completed { active: true, .. }))));
     raw.send(&Request::Query { sql: "INSERT INTO T VALUES ('x')".into(), ends: true, attributes: Vec::new(), multi: false });
-    assert!(matches!(raw.receive(), Some(Reply::Error(f)) if !f.active));
+    {
+        let Some(Reply::Error(f)) = raw.receive() else { panic!("not the value expected") };
+        assert!(!f.active);
+    }
     raw.send(&Request::Prepare { statement: 1, sql: "SELECT COUNT(*) FROM T".into() });
     assert!(matches!(raw.receive(), Some(Reply::Prepared { .. })));
     raw.send(&Request::Execute { statement: 1, values: vec![], rows: 0, ends: true, cursor: 0, attributes: Vec::new() });
-    assert!(matches!(raw.receive(), Some(Reply::Rows(r)) if r[0][0].to_string() == "4"), "rolled back");
+    {
+        let Some(Reply::Rows(r)) = raw.receive() else { panic!("rolled back") };
+        assert!(r[0][0].to_string() == "4", "rolled back");
+    }
     assert!(matches!(raw.receive(), Some(Reply::Complete(Completed { active: false, .. }))));
     c.set_autocommit(true);
     assert!(c.autocommit());

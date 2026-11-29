@@ -109,7 +109,10 @@ mod tests {
         let attributes = Arc::new(vec![("traceparent".to_owned(), "00-1-2-01".to_owned())]);
         assert_eq!(trace(Some(&attributes)).as_deref(), Some("00-1-2-01"));
         let running = requests.running(Some(&attributes));
-        assert!(matches!(function.call(&name).unwrap(), Value::Char(v) if v == "00-1-2-01"));
+        {
+            let Value::Char(v) = function.call(&name).unwrap() else { panic!("not the value expected") };
+            assert!(v == "00-1-2-01");
+        }
         assert!(matches!(function.call(&[Value::Char("other".into())]).unwrap(), Value::Null));
         assert!(matches!(function.call(&[Value::Null]).unwrap(), Value::Null));
         drop(running);

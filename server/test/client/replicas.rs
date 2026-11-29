@@ -42,7 +42,8 @@ fn populate(db: &Database) -> Result<(), Code> {
 
 /// Whether a connection that reached `target` reached `server`.
 fn reached(target: Option<&Target>, server: &Running) -> bool {
-    matches!(target, Some(Target::Tcp(at)) if *at == server.address)
+    let Some(Target::Tcp(at)) = target else { return false };
+    *at == server.address
 }
 
 /// Asserts where settings of a role reach, the primary at `primary` and

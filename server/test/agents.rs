@@ -61,7 +61,10 @@ fn an_agent_holds_connections_to_servers() {
     assert_eq!(agent.query("SELECT K FROM X.T").unwrap_err().sqlstate, "08003");
     assert!(matches!(agent.query("CONNECT TO DEFAULT"), Ok(Outcome::Done(_))));
     assert_eq!((agent.current_name(), agent.canceller().is_some()), (None, true), "the default connection");
-    assert!(matches!(agent.query("SELECT K FROM X.T"), Ok(Outcome::Rows { rows, .. }) if rows.len() == 1));
+    {
+        let Ok(Outcome::Rows { rows, .. }) = agent.query("SELECT K FROM X.T") else { panic!("not the value expected") };
+        assert!(rows.len() == 1);
+    }
     agent.query("COMMIT").unwrap();
     assert_eq!(agent.query("CONNECT TO 'elsewhere' AS 'E'").unwrap_err().sqlstate, "08004", "refused");
     assert_eq!(agent.query("CONNECT TO 1 AS 'E'").unwrap_err().sqlcode, -103);
@@ -75,7 +78,10 @@ fn an_agent_holds_connections_to_servers() {
     assert!(agent.is_lost());
     agent.query("SET CONNECTION 'S'").unwrap();
     assert_eq!(agent.query("SELECT K FROM X.T").unwrap_err().sqlstate, "08006");
-    assert!(matches!(agent.query("DISCONNECT CURRENT"), Ok(Outcome::Done(c)) if c.sqlstate == "01002"), "a warning");
+    {
+        let Ok(Outcome::Done(c)) = agent.query("DISCONNECT CURRENT") else { panic!("a warning") };
+        assert!(c.sqlstate == "01002", "a warning");
+    }
     assert_eq!((agent.current_name(), agent.is_lost()), (None, false), "none current");
     let failed = agent.terminate().unwrap_err();
     assert_eq!(failed.sqlstate, "08006", "S2's");

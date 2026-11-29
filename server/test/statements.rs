@@ -152,8 +152,14 @@ fn errors_reach_the_client_as_the_database_gives_them() {
     raw.hello("X");
     raw.send(&Request::Query { sql: "SELECT K FROM Y.B".into(), ends: false, attributes: Vec::new(), multi: false });
     assert!(matches!(raw.receive(), Some(Reply::Description(_))));
-    assert!(matches!(raw.receive(), Some(Reply::Rows(rows)) if rows.len() == 1), "the row read before");
-    assert!(matches!(raw.receive(), Some(Reply::Error(failure)) if failure.sqlcode == -915));
+    {
+        let Some(Reply::Rows(rows)) = raw.receive() else { panic!("the row read before") };
+        assert!(rows.len() == 1, "the row read before");
+    }
+    {
+        let Some(Reply::Error(failure)) = raw.receive() else { panic!("not the value expected") };
+        assert!(failure.sqlcode == -915);
+    }
     assert_eq!(done(&c.query("INSERT INTO T (K) VALUES (1)").unwrap()), 0);
     assert_eq!(rows(&c.query("SELECT K FROM T ORDER BY K").unwrap()), ["0", "1"]);
 }
@@ -175,9 +181,15 @@ fn rows_come_in_batches_after_their_description() {
         let mut raw = server.raw();
         raw.hello("X");
         raw.send(&Request::Query { sql: "SELECT K FROM T ORDER BY K".into(), ends: false, attributes: Vec::new(), multi: false });
-        assert!(matches!(raw.receive(), Some(Reply::Description(columns)) if columns.len() == 1));
+        {
+            let Some(Reply::Description(columns)) = raw.receive() else { panic!("not the value expected") };
+            assert!(columns.len() == 1);
+        }
         for size in sizes {
-            assert!(matches!(raw.receive(), Some(Reply::Rows(rows)) if rows.len() == size));
+            {
+                let Some(Reply::Rows(rows)) = raw.receive() else { panic!("not the value expected") };
+                assert!(rows.len() == size);
+            }
         }
         assert!(matches!(raw.receive(), Some(Reply::Complete(Completed { sqlcode: 0, .. }))));
         raw.send(&Request::Query { sql: "SELECT K FROM T WHERE K > 3".into(), ends: false, attributes: Vec::new(), multi: false });

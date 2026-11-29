@@ -492,7 +492,10 @@ mod tests {
                 far.write_all(&rest).await.unwrap();
                 far
             });
-            assert!(matches!(wire.receive().await.unwrap(), Request::Query { sql, .. } if sql == "SELECT 1"));
+            {
+                let Request::Query { sql, .. } = wire.receive().await.unwrap() else { panic!("not the value expected") };
+                assert!(sql == "SELECT 1");
+            }
             assert!(!wire.is_direct());
             assert!(!wire.fill_within(Duration::from_millis(1)).unwrap(), "not read apart from the runtime");
             assert!(matches!(wire.arrived(|_| None::<()>), Arrived::Left), "whole, not taken");
@@ -576,7 +579,10 @@ mod tests {
             assert!(still_waiting(wire.receive()).await);
             assert!(wire.inbox.len() <= bytes.len() && wire.inbox.len() < 2 * RESERVED, "grown by steps: {}", wire.inbox.len());
             far.write_all(&bytes[RESERVED..]).await.unwrap();
-            assert!(matches!(wire.receive().await.unwrap(), Request::Query { sql, .. } if sql.len() == 200_000));
+            {
+                let Request::Query { sql, .. } = wire.receive().await.unwrap() else { panic!("not the value expected") };
+                assert!(sql.len() == 200_000);
+            }
             assert_eq!(wire.inbox.len(), INBOX, "shrunk back");
             far.write_all(&bytes[..HEADER + 10]).await.unwrap();
             drop(far);

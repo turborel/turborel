@@ -538,7 +538,7 @@ mod tests {
         assert!(direct.wait(Duration::from_millis(1)).is_err(), "lost still");
         let mut cx = Context::from_waker(Waker::noop());
         let mut read = ReadBuf::new(&mut buf);
-        assert!(matches!(Pin::new(&mut handed).poll_read(&mut cx, &mut read), Poll::Ready(Err(e)) if e.kind() == ErrorKind::NotConnected));
+        assert_eq!(Pin::new(&mut handed).poll_read(&mut cx, &mut read).map_err(|e| e.kind()), Poll::Ready(Err(ErrorKind::NotConnected)));
         assert!(matches!(Pin::new(&mut handed).poll_write(&mut cx, b"cd"), Poll::Ready(Err(_))));
         assert!(matches!(Pin::new(&mut handed).poll_shutdown(&mut cx), Poll::Ready(Err(_))));
         assert!(!AsyncWrite::is_write_vectored(&handed));

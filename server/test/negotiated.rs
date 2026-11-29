@@ -185,7 +185,10 @@ fn several_statements_run_in_one_request() {
     let mut c = server.connect("X");
     let ran = c.query_many("INSERT INTO T VALUES (1); SELECT K FROM T; INSERT INTO T VALUES ('x'); INSERT INTO T VALUES (3)").unwrap();
     assert_eq!(ran.outcomes.len(), 2, "{ran:?}");
-    assert!(matches!(&ran.outcomes[1], Outcome::Rows { rows, .. } if rows.len() == 1));
+    {
+        let Outcome::Rows { rows, .. } = &ran.outcomes[1] else { panic!("not the value expected") };
+        assert!(rows.len() == 1);
+    }
     assert_eq!(state(ran.failure.as_ref().unwrap()).0, "42000", "the third stopped the rest");
     assert_eq!(rows(&c.query("SELECT COUNT(*) FROM T").unwrap()), ["1"]);
     assert_eq!(c.query_many("").unwrap().outcomes.len(), 1);

@@ -40,9 +40,18 @@ fn a_pipeline_answers_each_request_in_order() {
         .query("SELECT K, V FROM T ORDER BY K");
     assert_eq!(pipeline.len(), 4);
     let outcomes = pipeline.run().unwrap();
-    assert!(matches!(&outcomes[0], Piped::Done(o) if done(o) == 0), "{outcomes:?}");
-    assert!(matches!(&outcomes[1], Piped::Failed(f) if f.sqlstate.starts_with("23")), "{outcomes:?}");
-    assert!(matches!(&outcomes[2], Piped::Done(o) if done(o) == 0), "{outcomes:?}");
+    {
+        let Piped::Done(o) = &outcomes[0] else { panic!("{outcomes:?}") };
+        assert!(done(o) == 0, "{outcomes:?}");
+    }
+    {
+        let Piped::Failed(f) = &outcomes[1] else { panic!("{outcomes:?}") };
+        assert!(f.sqlstate.starts_with("23"), "{outcomes:?}");
+    }
+    {
+        let Piped::Done(o) = &outcomes[2] else { panic!("{outcomes:?}") };
+        assert!(done(o) == 0, "{outcomes:?}");
+    }
     let Piped::Done(read) = &outcomes[3] else { panic!("{outcomes:?}") };
     assert_eq!(rows(read), ["1,a", "2,v"]);
     assert!(c.in_transaction());

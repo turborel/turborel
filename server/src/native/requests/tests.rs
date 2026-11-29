@@ -25,7 +25,8 @@ fn run(held: &mut Held, work: Work) -> Vec<Reply> {
 /// Whether `replies` is one completion, of a transaction `active` or
 /// not.
 fn completed(replies: &[Reply], active: bool) -> bool {
-    matches!(replies, [Reply::Complete(Completed { sqlcode: 0, active: a, .. })] if *a == active)
+    let [Reply::Complete(Completed { sqlcode: 0, active: a, .. })] = replies else { return false };
+    *a == active
 }
 
 /// The work of the Query `sql`, the transaction ended with it if `ends`.
@@ -58,7 +59,10 @@ fn a_request_that_ends_its_transaction_commits_or_rolls_back() {
     assert!(matches!(failed.as_slice(), [Reply::Error(Failure { active: false, .. })]), "{failed:?}");
     assert!(held.session.transaction().is_none(), "rolled back");
     let counted = run(&mut held, query("SELECT COUNT(*) FROM T", true));
-    assert!(matches!(&counted[1], Reply::Rows(rows) if rows[0][0].to_string() == "1"), "the second insert undone: {counted:?}");
+    {
+        let Reply::Rows(rows) = &counted[1] else { panic!("the second insert undone: {counted:?}") };
+        assert!(rows[0][0].to_string() == "1", "the second insert undone: {counted:?}");
+    }
     assert!(matches!(counted.as_slice(), [Reply::Description(_), Reply::Rows(_), Reply::Complete(Completed { active: false, .. })]));
 }
 

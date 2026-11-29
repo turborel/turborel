@@ -38,7 +38,10 @@ fn a_dead_address_is_passed_for_the_next() {
     let (_db, server) = served();
     let (first, second) = (dead(), dead());
     let mut c = settings(&format!("turborel://X@{first},{}/?tls_mode=disable", server.address)).connect().unwrap();
-    assert!(matches!(c.target(), Some(Target::Tcp(at)) if *at == server.address), "{:?}", c.target());
+    {
+        let Some(Target::Tcp(at)) = c.target() else { panic!("{:?}", c.target()) };
+        assert!(*at == server.address, "{:?}", c.target());
+    }
     assert_eq!(rows(&c.query("SELECT COUNT(*) FROM T").unwrap()), ["0"]);
     let none = settings(&format!("turborel://X@{first},{second}/?tls_mode=disable&connect_timeout=2")).connect().unwrap_err();
     assert_eq!(none.sqlstate, "08001");
@@ -78,6 +81,9 @@ fn servers_ordered_at_random_are_each_reached() {
     let s = settings(&format!("turborel://X@{},{}/?tls_mode=disable&load_balance=random", one.address, two.address));
     for _ in 0..8 {
         let c = s.connect().unwrap();
-        assert!(matches!(c.target(), Some(Target::Tcp(at)) if *at == one.address || *at == two.address));
+        {
+            let Some(Target::Tcp(at)) = c.target() else { panic!("not the value expected") };
+            assert!(*at == one.address || *at == two.address);
+        }
     }
 }
