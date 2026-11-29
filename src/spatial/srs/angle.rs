@@ -228,6 +228,8 @@ impl Angle {
         if minutes >= SIXTY {
             minutes = 0.0_f64;
             degrees += 1.0_f64;
+            // The carry can take the degrees past the INTEGER range.
+            integer(degrees)?;
         }
         Ok(format!("{} {} {text}", number::fixed(degrees, 0), number::fixed(minutes, 0)))
     }
