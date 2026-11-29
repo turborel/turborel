@@ -900,6 +900,7 @@ verification approach DO-178C expects (§8).
 | D1425 | A replica's database work runs on a job apart from its consensus |
 | D1427 | A login the database was opened again during is rejected as a connection, never refused as a wrong password |
 | D1429 | A replica whose journal failed is started again in place from its files |
+| D1431 | A replica is told removed only once its database is retired |
 
 ### The project
 
@@ -27543,6 +27544,25 @@ commit fail, and finds its job starts it again once they succeed. It
 serves again, holds the commit before and not the one that failed, and
 takes commits again. A mutation never starts a driver failed of I/O
 again.
+
+#### D1431. A replica is told removed only once its database is retired
+
+D1425 moved a replica's database work to a job of its own, the
+retirement of a removed member's database among it. The consensus told
+the driver its replica removed as it moved on, and the driver told its
+watch at once, so the server logged the member removed while its
+database still served reads, until the database's job ran. A removed
+member must serve nothing from then on (D57).
+
+The driver now holds a removal the consensus tells before the database
+is retired (`Core::tell`), and tells it once the database's job has
+retired it (`Driver::retire`). A replica opened again that was removed
+before has its database retired as it opens, so its removal is told at
+once. Every other event is told as the consensus tells it.
+
+The test steps a driver's inputs through a retirement and its removal
+alone, and nothing is told removed; its database's turn then retires it,
+and the removal is told. A mutation tells the removal at once.
 
 ## 2. Project layout
 

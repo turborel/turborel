@@ -537,3 +537,21 @@ fn a_primary_shows_itself_only_while_it_serves_within_its_lease() {
     assert!(!driver.confirms_reads(), "paused past its lease, before its driver's next turn");
     assert_eq!(driver.confirmed_view(), None);
 }
+
+/// Verifies: [DESIGN] RULES.md D1431 regression, issue 72: a replica
+/// removed was told so, its server logging it removed, while its database
+/// still served reads, as the retirement waits for the database's job
+/// (D1425). Its removal is now told only once its database is retired.
+#[test]
+fn a_replica_is_told_removed_only_once_its_database_is_retired() {
+    let told = Arc::new(Told::default());
+    let driver = scripted(vec![Output::Retire, Output::Event(ReplicaEvent::Removed)], &told);
+    let standby = Counted::default();
+    for _ in 0_u32..2_u32 {
+        driver.step_inputs().unwrap();
+    }
+    assert!(!told.0.lock().unwrap().iter().any(|e| e == "Removed"), "not told before its database is retired");
+    driver.turn(&standby).unwrap();
+    assert_eq!(standby.0.load(Ordering::SeqCst), 1_u64, "retired");
+    assert!(told.0.lock().unwrap().iter().any(|e| e == "Removed"), "told once it is");
+}

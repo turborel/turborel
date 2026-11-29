@@ -51,6 +51,7 @@ use turborel::db::Standby;
 use turborel::error::{Code, Result, SqlError};
 use turborel::log::marks::{ByteMarks, place};
 
+use self::effects::Effect;
 pub use self::job::{APPLY_LABEL, DriverJob, JOB_LABEL};
 pub use self::log::{GroupLog, GroupLogs, Joined, Make, OpenJournal, Retention};
 use self::reads::{Gate, Reads};
@@ -92,25 +93,6 @@ pub struct Parts {
     pub watch: Arc<dyn Watch>,
     /// \[EXTENSION\] How a state transfer crosses to it, or from it.
     pub transfer: Arc<dyn StateTransfer>,
-}
-
-/// What the database is to do, as the consensus asked, in order.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Effect {
-    /// Replay the records committed through this position it lacks.
-    Deliver(Lsn),
-    /// Serve as primary of the view.
-    Serve(u64),
-    /// Stop serving: deposed, and opened again.
-    Stop,
-    /// \[EXTENSION\] Answer a state transfer's request, a frame from a
-    /// replica, out of the database's export (RULES.md D57).
-    Answer(ReplicaId, Vec<u8>),
-    /// \[EXTENSION\] Install the state transfer fetched.
-    Install,
-    /// \[EXTENSION\] Retire the database: the replica is removed from the
-    /// group [VRR §7].
-    Retire,
 }
 
 /// \[EXTENSION\] A replica's driver: see the module's documentation.
@@ -192,6 +174,9 @@ struct Core {
     /// \[EXTENSION\] Whether the database is retired, its replica removed:
     /// a state transfer fetched is not installed in it.
     retired: bool,
+    /// \[DESIGN\] Whether the consensus told its replica removed before its
+    /// database was retired, told once it is (RULES.md D1431).
+    removal_untold: bool,
     /// \[DESIGN\] What its reads are confirmed by (`driver/reads.rs`).
     gate: Gate,
 }
@@ -231,6 +216,7 @@ impl Driver {
             exports: 0,
             failed: None,
             retired: false,
+            removal_untold: false,
             gate: Gate::new(Arc::clone(&reads)),
         };
         let applying = Mutex::new(None);
@@ -484,7 +470,7 @@ impl Core {
             }
             Output::Role(role) => self.role(role),
             Output::FetchState { from } => self.fetch_from(from)?,
-            Output::Event(event) => self.watch.event(&event),
+            Output::Event(event) => self.tell(&event),
         }
         Ok(())
     }
