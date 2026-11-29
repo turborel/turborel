@@ -510,8 +510,10 @@ fn a_partition_goes_wide_only_where_its_groups_are_read_as_they_lie() {
 /// the groups it holds before it goes wide goes wide only where the
 /// entries the wave has handed it are mostly new groups, or it is on
 /// course to hold many. A grouping each of whose rows is a group of its
-/// own merges its waves into wide partitions. One nine in ten of whose
-/// entries, past the first morsel, meet a group a morsel before it made
+/// own merges its waves into wide partitions. One each of whose groups
+/// is two rows of a morsel, apart, every row handed on ungrouped, meets
+/// a held group with half the entries of every partition, whatever the
+/// seed its keys hash by and whichever morsels each wave holds. It
 /// merges every wave into tables, though its partitions' tables pass
 /// the same count of groups, as they go wide where whatever share may
 /// meet one. It goes wide too where a partition on course for twenty
@@ -521,17 +523,19 @@ fn a_partition_goes_wide_only_where_its_groups_are_read_as_they_lie() {
 fn a_partition_goes_wide_only_of_entries_mostly_new_or_on_course_for_many_groups() {
     let (_db, a) = table();
     let grouped = |keyed: &str| format!("SELECT G, COUNT(*), SUM(V), MAX(K) FROM (SELECT {keyed} AS G, K, V FROM T) AS Q GROUP BY G");
-    let (new, held) = (grouped("K"), grouped("CASE WHEN MOD(K, 10) = 0 THEN K ELSE MOD(K, 1000) END"));
+    // Keys shared among morsels are a few a partition of 128, none of some
+    // as the seed falls, so a held group is met within the morsel instead.
+    let (new, held) = (grouped("K"), grouped("K - MOD(K, 20) + MOD(K, 10)"));
     let never = How { forced: NONE, widen: Widen::past(usize::MAX), ..How::default() };
-    let ruled = || How { forced: NONE, widen: Widen::read_as_they_lie(20), ..How::default() };
+    let ruled = || How { forced: NONE, apart: EVERY, widen: Widen::read_as_they_lie(20), ..How::default() };
     let (of_new, of_held) = (ruled(), ruled());
     assert_eq!(first_rows(&a, &new, &of_new, (1, 7)), first_rows(&a, &new, &never, (1, 7)));
     assert!(of_new.widen.merged.load(Ordering::Relaxed) > 0, "entries all new groups, and no partition went wide");
     let expected = first_rows(&a, &held, &never, (1, 7));
     assert_eq!(first_rows(&a, &held, &of_held, (1, 7)), expected);
     assert_eq!(of_held.widen.merged.load(Ordering::Relaxed), 0, "entries that mostly meet a held group, and a partition went wide");
-    let whatever = How { forced: NONE, widen: Widen::past(20), ..How::default() };
-    let on_course = How { forced: NONE, widen: Widen::read_as_they_lie(20).on_course(22), ..How::default() };
+    let whatever = How { forced: NONE, apart: EVERY, widen: Widen::past(20), ..How::default() };
+    let on_course = How { forced: NONE, apart: EVERY, widen: Widen::read_as_they_lie(20).on_course(22), ..How::default() };
     for (how, why) in [(&whatever, "no partition's table passed the count"), (&on_course, "on course for many groups, and none went wide")]
     {
         assert_eq!(first_rows(&a, &held, how, (1, 7)), expected, "{why}");
