@@ -38,6 +38,8 @@ const PLACE_BYTES: usize = 4;
 const RECORD_SUFFIX: usize = 1 + PLACES * PLACE_BYTES;
 /// The most bytes one position takes.
 pub(super) const MOST_POSITION: usize = PLACES * VARINT_MOST;
+/// Bytes of the stem's length that ends a record `stemmed` made.
+const STEM_LENGTH_BYTES: usize = 4;
 
 /// Where a word is, as its ordinal among the document's words, stop words
 /// counted, its sentence, its paragraph, and its first character's offset.
@@ -69,6 +71,8 @@ pub(super) struct Read {
     pub length: u32,
     /// Its places' records, sorted.
     pub places: Records,
+    /// Whether each record ends with its term's stem (`stemmed`).
+    pub stems: bool,
 }
 
 /// The sorted record of `position` of `term`. It is the term, its end, and
@@ -126,7 +130,49 @@ pub(super) fn read(value: &Value, reading: &Reading, most: usize, (work, area): 
         }
     });
     let places = sorted_records(work, area, &mut records)?;
-    Ok(Some(Read { hash: hasher.finish(), length, places }))
+    Ok(Some(Read { hash: hasher.finish(), length, places, stems: false }))
+}
+
+/// `read` with each record's term's stem, as `stem` gives it, after its
+/// places, and then the stem's length. Each term is stemmed once, as the
+/// records come in term order. The records are sorted again in an area of
+/// `work`, so a document is still never held whole (RULES.md D38). They
+/// keep their order, as a term's stem follows its places.
+///
+/// # Errors
+///
+/// The records'; `stem`'s; the spill area's.
+pub(super) fn stemmed(read: Read, stem: &dyn Fn(&[u8]) -> Result<Vec<u8>>, (work, area): (&WorkAreas, Area)) -> Result<Read> {
+    let Read { hash, length, places, .. } = read;
+    let mut last: Option<(Vec<u8>, Vec<u8>)> = None;
+    let mut records = places.map(|record| {
+        let mut record = record?;
+        let (term, _) = parse(&record)?;
+        if last.as_ref().is_none_or(|(of, _)| of.as_slice() != term) {
+            last = Some((term.to_vec(), stem(term)?));
+        }
+        let held = last.as_ref().map(|(_, of)| of.as_slice()).unwrap_or_default();
+        let bytes = u32::try_from(held.len()).map_err(|_| corrupt())?;
+        record.extend_from_slice(held);
+        record.extend_from_slice(&bytes.to_be_bytes());
+        Ok(record)
+    });
+    let places = sorted_records(work, area, &mut records)?;
+    Ok(Read { hash, length, places, stems: true })
+}
+
+/// The record `stemmed` added a stem to, and the stem.
+///
+/// # Errors
+///
+/// SQLCODE -916 if it is malformed.
+fn unstemmed(record: &[u8]) -> Result<(&[u8], &[u8])> {
+    let at = record.len().checked_sub(STEM_LENGTH_BYTES).ok_or_else(corrupt)?;
+    let (rest, bytes) = record.split_at_checked(at).ok_or_else(corrupt)?;
+    let bytes: [u8; STEM_LENGTH_BYTES] = bytes.try_into().map_err(|_| corrupt())?;
+    let held = usize::try_from(u32::from_be_bytes(bytes)).map_err(|_| corrupt())?;
+    let stem_at = rest.len().checked_sub(held).ok_or_else(corrupt)?;
+    rest.split_at_checked(stem_at).ok_or_else(corrupt)
 }
 
 /// What reading a document's runs gives.
@@ -135,9 +181,10 @@ pub(super) enum Event {
     /// A chunk of a term's places kept past its block, as the term, the
     /// chunk's number and its bytes. It comes before the run's end.
     Overflow(Vec<u8>, u16, Vec<u8>),
-    /// The end of a term's run, as the term, its frequency, and its places'
-    /// bytes, or none if they were given in chunks.
-    End(Vec<u8>, u32, Option<Vec<u8>>),
+    /// The end of a term's run, as the term, its frequency, its places'
+    /// bytes, or none if they were given in chunks, and its stem, if the
+    /// document was read `stemmed`.
+    End(Vec<u8>, u32, Option<Vec<u8>>, Option<Vec<u8>>),
 }
 
 /// The run of one term being read.
@@ -154,11 +201,15 @@ struct Run {
     room: usize,
     last: Position,
     frequency: u32,
+    /// The term's stem, if its records hold it.
+    stem: Option<Vec<u8>>,
 }
 
 /// Each term's run of sorted places, in term order.
 pub(super) struct Runs {
     places: Peekable<Records>,
+    /// Whether each record ends with its term's stem (`stemmed`).
+    stems: bool,
     /// The most bytes of an entry of the tree.
     max_entry: usize,
     run: Option<Run>,
@@ -166,15 +217,22 @@ pub(super) struct Runs {
 }
 
 impl Runs {
-    /// The runs of `places`, for a tree whose entries take at most
+    /// The runs of `read`'s places, for a tree whose entries take at most
     /// `max_entry` bytes.
-    pub fn new(places: Records, max_entry: usize) -> Runs {
-        Runs { places: places.peekable(), max_entry, run: None, ready: VecDeque::new() }
+    pub fn new(read: Read, max_entry: usize) -> Runs {
+        Runs { places: read.places.peekable(), stems: read.stems, max_entry, run: None, ready: VecDeque::new() }
+    }
+
+    /// Adds the term and position of `record`, and its stem if it holds one.
+    fn add_record(&mut self, record: &[u8]) -> Result<()> {
+        let (record, stem) = if self.stems { unstemmed(record).map(|(rest, of)| (rest, Some(of)))? } else { (record, None) };
+        let (term, position) = parse(record)?;
+        self.add(term, position, stem)
     }
 
     /// Adds `position` of `term` to its run, ending the run before if it
-    /// is another term's.
-    fn add(&mut self, term: &[u8], position: Position) -> Result<()> {
+    /// is another term's. `stem` is the term's stem, if its records hold it.
+    fn add(&mut self, term: &[u8], position: Position, stem: Option<&[u8]>) -> Result<()> {
         if self.run.as_ref().is_some_and(|run| run.term != term) {
             self.end();
         }
@@ -188,6 +246,7 @@ impl Runs {
             room: max_entry.saturating_sub(term.len().saturating_add(OVERFLOW_OVERHEAD)),
             last: Position::default(),
             frequency: 0,
+            stem: stem.map(<[u8]>::to_vec),
         });
         let wanted = run.current.len().saturating_add(MOST_POSITION);
         run.overflow |= wanted > run.inline;
@@ -216,7 +275,7 @@ impl Runs {
         } else {
             Some(run.current)
         };
-        self.ready.push_back(Event::End(run.term, run.frequency, inline));
+        self.ready.push_back(Event::End(run.term, run.frequency, inline, run.stem));
     }
 }
 
@@ -233,7 +292,7 @@ impl Iterator for Runs {
                 self.end();
                 continue;
             };
-            let added = record.and_then(|record| parse(&record).and_then(|(term, position)| self.add(term, position)));
+            let added = record.and_then(|record| self.add_record(&record));
             if let Err(e) = added {
                 self.run = None;
                 return Some(Err(e));

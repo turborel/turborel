@@ -93,7 +93,7 @@ impl FullTextIndex {
                 record.extend_from_slice(&bytes);
                 record
             }
-            Event::End(term, frequency, inline) => {
+            Event::End(term, frequency, inline, _) => {
                 let mut record = doc_record(doc, OF_POSTING);
                 record.extend_from_slice(&term);
                 record.push(0);

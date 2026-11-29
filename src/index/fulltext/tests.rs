@@ -8,6 +8,7 @@
 mod blocks;
 mod contains;
 mod languages;
+mod locked;
 pub(super) mod method;
 mod ranking;
 mod search;
