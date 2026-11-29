@@ -471,32 +471,22 @@ impl State {
     /// `schema`. What `auth` holds with grant option of what it names is
     /// granted, with a warning for the rest \[GR14, GR15\].
     fn grant(&mut self, auth: &str, schema: &str, p: &PrivilegeDefinition) -> Result<Defined> {
-        if p.object == PrivilegeObject::Collation {
-            return self.grant_collation_usage(auth, p).or_at(p.table.at);
-        }
-        if p.object == PrivilegeObject::Domain {
-            return self.grant_usage(auth, schema, p).or_at(p.table.at);
-        }
-        if p.object == PrivilegeObject::Sequence {
-            return self.grant_sequence_usage(auth, schema, p).or_at(p.table.at);
-        }
-        if p.object == PrivilegeObject::Module {
-            return self.grant_on_module(auth, schema, p).or_at(p.table.at);
-        }
-        if p.object == PrivilegeObject::Graph {
-            return self.grant_on_graph(auth, schema, p).or_at(p.table.at);
-        }
-        if p.object == PrivilegeObject::Model {
-            return self.grant_model_execute(auth, schema, p).or_at(p.table.at);
-        }
-        if p.object == PrivilegeObject::XmlSchema {
-            return self.grant_xml_schema_usage(auth, schema, p).or_at(p.table.at);
-        }
-        if p.object == PrivilegeObject::XQueryModule {
-            return self.grant_xquery_module_usage(auth, schema, p).or_at(p.table.at);
-        }
-        if matches!(p.object, PrivilegeObject::Type | PrivilegeObject::SpecificRoutine(_) | PrivilegeObject::Routine(_)) {
-            return self.grant_on_type(auth, schema, p).or_at(p.table.at);
+        let on_object = match p.object {
+            PrivilegeObject::Collation => Some(self.grant_collation_usage(auth, p)),
+            PrivilegeObject::Domain => Some(self.grant_usage(auth, schema, p)),
+            PrivilegeObject::Sequence => Some(self.grant_sequence_usage(auth, schema, p)),
+            PrivilegeObject::Module => Some(self.grant_on_module(auth, schema, p)),
+            PrivilegeObject::Graph => Some(self.grant_on_graph(auth, schema, p)),
+            PrivilegeObject::Model => Some(self.grant_model_execute(auth, schema, p)),
+            PrivilegeObject::XmlSchema => Some(self.grant_xml_schema_usage(auth, schema, p)),
+            PrivilegeObject::XQueryModule => Some(self.grant_xquery_module_usage(auth, schema, p)),
+            PrivilegeObject::Type | PrivilegeObject::SpecificRoutine(_) | PrivilegeObject::Routine(_) => {
+                Some(self.grant_on_type(auth, schema, p))
+            }
+            PrivilegeObject::Table => None,
+        };
+        if let Some(granted) = on_object {
+            return granted.or_at(p.table.at);
         }
         let (granted, warned) = self.describe_grant((auth, schema), p).or_at(p.table.at)?;
         let name = qualify(&p.table, schema);
