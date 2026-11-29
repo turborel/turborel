@@ -66,9 +66,9 @@ pub(in crate::db) struct Together<'s> {
     table: &'s QualifiedName,
     /// Its storage.
     storage: Arc<dyn TableStorage>,
-    /// Whether each row inserted takes an undo entry of its own, as its
-    /// engine cannot undo its own changes.
-    undone: bool,
+    /// How its engine undoes. With `Undo::Log` it cannot undo its own
+    /// changes, so each row inserted takes an undo entry of its own.
+    undo: Undo,
     /// Whether its changes are logged.
     logs: bool,
     /// The indexes its rows go to.
@@ -127,7 +127,7 @@ impl State {
         let logs = Self::logs_changes(caps.persistence);
         let qualifies = indexes.is_empty() && self.catalog.table(table).is_some_and(qualifies);
         let batched = self.inserts_together(table)?;
-        Ok(Together { table, storage, undone: caps.undo == Undo::Log, logs, indexes, grouped: None, qualifies, batched })
+        Ok(Together { table, storage, undo: caps.undo, logs, indexes, grouped: None, qualifies, batched })
     }
 
     /// [X3.135-1986 §8.7] Inserts `rows` into the table of `together`, with
@@ -190,7 +190,7 @@ impl State {
                 for row in part {
                     let id = together.storage.insert_from(tx.id, row)?;
                     ids.push(id);
-                    if together.undone {
+                    if together.undo == Undo::Log {
                         tx.log(UndoEntry::Inserted { table: table.clone(), storage: Arc::clone(&together.storage), id })?;
                     }
                 }
