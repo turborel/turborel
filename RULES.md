@@ -338,7 +338,7 @@ verification approach DO-178C expects (§8).
 | D324 | A full-text index keeps the languages of its documents, and a search reads a pattern in each |
 | D325 | A stemmed language keeps accents and composes its words, and Turkish folds the dotted and dotless I |
 | D326 | Each stemmer is tested on a sample of Snowball's own vocabulary or on the project's own list, the whole checked outside the tree |
-| D327 | A document's language is its FullText value's or its index's, TEXT_MATCHES's its index's; no language is detected |
+| D327 | A document's language is its FullText value's or its index's; no language is detected |
 | D328 | A plug-in serves a language by the LANGUAGE kind, named where a built-in one is, a batch a call |
 | D329 | A single letter of a bigram language matches the bigrams holding it, and thesaurus terms are joined back |
 | D330 | LOCALTIME and LOCALTIMESTAMP are words, read as the functions only standing alone |
@@ -404,6 +404,14 @@ verification approach DO-178C expects (§8).
 | D400 | DROP NOT NULL drops the column's own NOT NULL constraints, cascading, and leaves a domain's |
 | D401 | SET DATA TYPE widens only, copies the rows to a new storage generation and makes the indexes again |
 | D402 | A table is renamed into a new generation, refused while a text names it; its trigger's ON clause and generator follow |
+| D403 | A B-tree index not a constraint's holds keys with a null |
+| D404 | Columns of two tables equal to one value are equated for a join |
+| D405 | A statement planned asks the system nothing |
+| D406 | A procedure's body is kept between CALLs |
+| D407 | A table's statistics are gathered no more often than their cost allows |
+| D408 | A kept procedure body keeps the plans of its point reads |
+| D409 | A shadowed file is read outside its lock, each run of the file's granules at once |
+| D410 | A log's sync tells how far the log is durable |
 | D413 | MIN or MAX of a column known not null, or whose nulls the filter rejects, is read from the first row in order |
 | D414 | Every query of a kept procedure body over its variables learns its plan with slots |
 | D415 | A statement's end looks for foreign keys and reading CHECKs only where a table has one, and reads a row once for its checks |
