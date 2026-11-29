@@ -2,10 +2,10 @@
 //! and a point in time the binder has cast to TIMESTAMP WITH TIME ZONE
 //! [GR4a ii, GR4a iv, GR4b iii] (`binder/periods.rs`). A period written
 //! PERIOD ( start , end ) makes the predicate Unknown if a bound of it is
-//! null \[GR2a\] and fails if its start is not before its end \[GR2b\];
-//! a `<period reference>`'s bounds are its columns', which its period
-//! constraint keeps so, though an outer join may make them null, and
-//! then a comparison is not True, so the predicate is False [GR4].
+//! null \[GR2a\]. It fails if its start is not before its end \[GR2b\].
+//! A `<period reference>`'s bounds are its columns', which its period
+//! constraint keeps in order. An outer join may make them null, and then a
+//! comparison is not True, so the predicate is False [GR4].
 
 use std::cmp::Ordering;
 
@@ -15,10 +15,10 @@ use crate::error::{Code, Result, SqlError, SqlState};
 use crate::value::comparison::compare;
 use crate::value::{DataType, Value};
 
-/// [ISO/IEC 9075-2:2023 §8.20] A `<period predicate>` of operator `op`:
-/// its arguments the start and end of its first period, then of its
-/// second, or after CONTAINS a point in time alone; `written`, of each
-/// period, whether PERIOD ( start , end ) gives it.
+/// [ISO/IEC 9075-2:2023 §8.20] A `<period predicate>` of operator `op`.
+/// Its arguments are the start and end of its first period, then those of
+/// its second, or after CONTAINS a point in time alone. `written` says of
+/// each period whether PERIOD ( start , end ) gives it.
 pub struct PeriodTest {
     /// The predicate.
     pub op: PeriodOperator,
@@ -39,8 +39,8 @@ fn name(op: PeriodOperator) -> &'static str {
     }
 }
 
-/// Whether `a` is ordered against `b` as one of `orders`; not if either is
-/// null [GR4].
+/// Whether `a` is ordered against `b` as one of `orders`. It is not if
+/// either is null [GR4].
 fn is(a: &Value, b: &Value, orders: &[Ordering]) -> bool {
     compare(a, b).is_some_and(|o| orders.contains(&o))
 }
@@ -52,7 +52,7 @@ fn written_null(pair: &[Value], written: bool) -> bool {
 }
 
 /// [ISO/IEC 9075-2:2023 §8.20 GR2b] `pair`'s start and end, a period that
-/// is `written` or not; none if `pair` is not two values.
+/// is `written` or not. None if `pair` is not two values.
 ///
 /// # Errors
 ///
@@ -91,7 +91,7 @@ impl ScalarFunction for PeriodTest {
     fn name(&self) -> &str {
         name(self.op)
     }
-    /// \[GR2b\] Only a written period's bounds can raise: one a
+    /// \[GR2b\] Only a written period's bounds can raise. A period a
     /// `<period reference>` names is judged by comparisons alone.
     fn raise_free(&self) -> bool {
         self.written == [false, false]
@@ -112,8 +112,8 @@ impl ScalarFunction for PeriodTest {
         }
         let Some((s1, e1)) = bounds(first, w1)? else { return Ok(Value::Null) };
         let Some(p2) = bounds(second, w2)? else {
-            // [GR4a v 1, 2] CONTAINS of a point in time: Unknown of a null
-            // one, else whether the period holds it.
+            // [GR4a v 1, 2] CONTAINS of a point in time is Unknown of a
+            // null one, else whether the period holds it.
             let Some(point) = second.first().filter(|v| !v.is_null()) else { return Ok(Value::Null) };
             return Ok(Value::Bool(is(s1, point, &[Ordering::Less, Ordering::Equal]) && is(e1, point, &[Ordering::Greater])));
         };
