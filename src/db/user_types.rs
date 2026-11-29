@@ -1,11 +1,11 @@
-//! Distinct types [ISO/IEC 9075-2:2023 §4.9, §11.51, §11.59]: CREATE and
-//! DROP TYPE, in a transaction as the other schema statements are
-//! (RULES.md D33), each with the two functions, casts and transform its
-//! definition implies [§11.51 GR2] (RULES.md D69).
+//! Distinct types [ISO/IEC 9075-2:2023 §4.9, §11.51, §11.59]. This is
+//! CREATE and DROP TYPE, in a transaction as the other schema statements
+//! are (RULES.md D33). Each comes with the two functions, casts and
+//! transform its definition implies [§11.51 GR2] (RULES.md D69).
 //!
 //! What references a type is found by binding again, without it, each
 //! view's query, each search condition and each generation expression
-//! (`user_types/uses.rs`): one that no longer binds referenced it, by a
+//! (`user_types/uses.rs`). One that then fails to bind referenced it, by a
 //! CAST to it, an array or row type naming it, or a call of its routines.
 
 use std::sync::Arc;
@@ -28,8 +28,8 @@ use crate::value::{DataType, Spelled};
 
 impl State {
     /// [ISO/IEC 9075-2:2023 §11.51] CREATE TYPE `d`, its name in schema
-    /// `schema` if it names none: a distinct type, its routines owned, as
-    /// it is, by its schema's owner [GR2].
+    /// `schema` if it names none. It defines a distinct type, whose routines
+    /// are owned, as it is, by its schema's owner [GR2].
     ///
     /// # Errors
     ///
@@ -48,7 +48,7 @@ impl State {
             let msg = format!("[ISO/IEC 9075-2:2023 §11.51 SR3] schema {} has a type or domain {} already", qn.auth, qn.ident);
             return Err(rule(msg).or_at(d.name.at));
         }
-        // [SR5] of a <member list>, or no AS, a structured type.
+        // [SR5] A <member list>, or no AS, makes a structured type.
         if d.representation.is_none() {
             return self.create_structured_type(&qn, d);
         }
@@ -72,8 +72,8 @@ impl State {
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if its name is of another schema \[SR2\]; as
-    /// `create_user_type`.
+    /// SQLCODE -103 if its name is of another schema \[SR2\]; else as
+    /// `create_user_type` fails.
     pub(super) fn schema_user_type(&mut self, schema: &str, d: &TypeDefinition) -> Result<()> {
         if let Some(other) = d.name.auth.as_deref().filter(|a| *a != schema) {
             let msg = format!("[ISO/IEC 9075-2:2023 §11.51 SR2] type {} of schema {schema} is named in schema {other}", d.name.ident);
@@ -93,13 +93,15 @@ impl State {
         let owner = owner_of(&*self.catalog, &qn.auth).to_owned();
         let source = respelled(self.source_type(representation, (&qn.auth, &owner))?);
         let cast = |of: fn(&TypeOption) -> Option<&String>| d.options.iter().find_map(|(o, _)| of(o)).cloned();
-        // [SR7g, SR7h] FNUDT, else the type's name; FNSDT, else §9.9's.
+        // [SR7g, SR7h] FNUDT is the name written, else the type's name.
+        // FNSDT is the name written, else §9.9's.
         let to_distinct = cast(|o| if let TypeOption::CastToDistinct(n) = o { Some(n) } else { None }).unwrap_or_else(|| qn.ident.clone());
         let to_source = match cast(|o| if let TypeOption::CastToSource(n) = o { Some(n) } else { None }) {
             Some(n) => n,
             None => type_name_of(&source).ok_or_else(|| rule(format!("[ISO/IEC 9075-2:2023 §9.9] {source} has no type name")))?.to_owned(),
         };
-        // [ISO/IEC 9075-2:2023 §11.60 GR5] made as the type is defined.
+        // [ISO/IEC 9075-2:2023 §11.60 GR5] They are made as the type is
+        // defined.
         let stamps = Stamps::at(self.stamp);
         let routine =
             |name: String, suffix: &str| RoutineDesc { name, specific: format!("{}{suffix}", qn.ident), execute: Vec::new(), stamps };
@@ -117,7 +119,7 @@ impl State {
     }
 
     /// [ISO/IEC 9075-2:2023 §11.51 SR5a, SR7a] The type PSDT `of` names, in
-    /// schema `schema`, its owner `owner`: a `<predefined type>` or a
+    /// schema `schema`, its owner `owner`. It is a `<predefined type>` or a
     /// `<collection type>`, of any element type the owner holds USAGE on.
     fn source_type(&self, of: &TypeName, (schema, owner): (&str, &str)) -> Result<DataType> {
         let refused = |what: &str, at: usize| {
@@ -136,11 +138,11 @@ impl State {
         }
     }
 
-    /// [ISO/IEC 9075-2:2023 §11.60 SR20b, §11.51 GR2b] That a function of
-    /// schema `qn`'s, the type's, named `name` with one parameter of the
-    /// type `parameter`, FNUDT or FNSDT of `qn`, is told apart from each
-    /// other function of its name there: an SQL-invoked function's, or a
-    /// distinct type's (Feature T341).
+    /// [ISO/IEC 9075-2:2023 §11.60 SR20b, §11.51 GR2b] Checks that a
+    /// function of the schema of `qn`, the type, named `name` with one
+    /// parameter of the type `parameter`, FNUDT or FNSDT of `qn`, is told
+    /// apart from each other function of its name there. The other may be
+    /// an SQL-invoked function or a distinct type's (Feature T341).
     fn routine_unique(&self, qn: &QualifiedName, name: &str, parameter: &DataType) -> Result<()> {
         let named = QualifiedName { auth: qn.auth.clone(), ident: name.to_owned() };
         match alike(self, &named, std::slice::from_ref(parameter)) {
@@ -168,9 +170,9 @@ impl State {
         self.catalog.user_types().into_iter().filter(|t| t.name.auth == auth).map(|t| t.name.clone()).collect()
     }
 
-    /// [ISO/IEC 9075-2:2023 §11.2 GR] The user-defined types of schema
-    /// `auth`, which is being dropped, each dropped with CASCADE, those
-    /// a drop of another took gone already.
+    /// [ISO/IEC 9075-2:2023 §11.2 GR8] Drops with CASCADE each user-defined
+    /// type of schema `auth`, which is being dropped. Those a drop of
+    /// another took are gone already.
     pub(super) fn drop_schema_user_types(&mut self, auth: &str) -> Result<Dropped> {
         let mut dropped = Dropped::default();
         for qn in self.schema_user_types(auth) {
@@ -183,10 +185,11 @@ impl State {
 }
 
 /// [ISO/IEC 9075-2:2023 §11.51 GR2c] The ordering of distinct type
-/// `desc`: FULL by map of its function to its source type, of a source
-/// no collection type nor large object one; EQUALS ONLY of a large object
-/// one (Feature T042); none of a collection type, nor of an XML type, as
-/// XML values are not comparable [ISO/IEC 9075-14:2006 draft §4.2.4].
+/// `desc`. It is FULL by map of its function to its source type, for a
+/// source that is no collection or large object type. It is EQUALS ONLY
+/// for a large object one (Feature T042). There is none for a collection
+/// type, nor for an XML type, as XML values are not comparable [ISO/IEC
+/// 9075-14:2006 draft §4.2.4].
 fn distinct_ordering(desc: &UserTypeDesc) -> Option<OrderingDesc> {
     if matches!(desc.source, DataType::Array(_) | DataType::Multiset(_) | DataType::Xml(_)) {
         return None;
@@ -196,8 +199,8 @@ fn distinct_ordering(desc: &UserTypeDesc) -> Option<OrderingDesc> {
     Some(OrderingDesc { udt: desc.name.clone(), form, category: OrderingCategory::Map(function) })
 }
 
-/// [ISO/IEC 9075-2:2023 §11.51 SR4] That no kind of option is written
-/// twice.
+/// [ISO/IEC 9075-2:2023 §11.51 SR4] Checks that no kind of option is
+/// written twice.
 pub(super) fn options_once(options: &[(TypeOption, usize)]) -> Result<()> {
     for (i, (o, at)) in options.iter().enumerate() {
         if options.iter().take(i).any(|(earlier, _)| earlier.kind() == o.kind()) {
@@ -207,9 +210,9 @@ pub(super) fn options_once(options: &[(TypeOption, usize)]) -> Result<()> {
     Ok(())
 }
 
-/// [ISO/IEC 9075-2:2023 §11.51 SR7b to SR7f] That `d`, a distinct type's
-/// definition, writes none of the options of a structured type: FINAL
-/// alone of them is implicit.
+/// [ISO/IEC 9075-2:2023 §11.51 SR7b to SR7f] Checks that `d`, a distinct
+/// type's definition, writes none of the options of a structured type.
+/// FINAL alone of them is implicit.
 fn distinct_options(d: &TypeDefinition) -> Result<()> {
     if let Some(under) = &d.under {
         return Err(rule("[ISO/IEC 9075-2:2023 §11.51 SR7d] a distinct type has no <subtype clause>".to_owned()).or_at(under.at));
@@ -227,9 +230,9 @@ fn distinct_options(d: &TypeDefinition) -> Result<()> {
     Ok(())
 }
 
-/// [ISO/IEC 9075-2:2023 §11.51 SR7a] SDT, of PSDT `t`: of an exact
-/// numeric type, NUMERIC of its precision and scale; of an approximate
-/// one, FLOAT of its precision (IV223); else `t`.
+/// [ISO/IEC 9075-2:2023 §11.51 SR7a] SDT, of PSDT `t`. For an exact
+/// numeric type it is NUMERIC of its precision and scale. For an
+/// approximate one it is FLOAT of its precision (IV223). Else it is `t`.
 fn respelled(t: DataType) -> DataType {
     match t {
         DataType::Exact { precision, scale, .. } => DataType::Exact { precision, scale, spelled: Spelled::Numeric },
@@ -258,8 +261,8 @@ fn respelled(t: DataType) -> DataType {
 }
 
 /// [ISO/IEC 9075-2:2023 §9.9 SR2] The IDENTIFIER of SDT `t`, as IV223
-/// spells a number's type, XML of an XML type [ISO/IEC 9075-14:2006 draft
-/// §10.5 SR1]; none of a type no source is.
+/// spells a number's type. An XML type's is XML [ISO/IEC 9075-14:2006
+/// draft §10.5 SR1]. A type that no source is has none.
 pub(super) fn type_name_of(t: &DataType) -> Option<&'static str> {
     Some(match t {
         DataType::Character { .. } => "CHAR",

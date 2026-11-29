@@ -1,5 +1,5 @@
-//! [ISO/IEC 9075-2:2023 §11.31 SR6, GR1] DROP TABLE of a supertable:
-//! refused with RESTRICT, and with CASCADE its direct subtables dropped
+//! [ISO/IEC 9075-2:2023 §11.31 SR6, GR1] DROP TABLE of a supertable.
+//! RESTRICT refuses it. With CASCADE its direct subtables are dropped
 //! first, each with CASCADE, so the deepest go first.
 
 use crate::catalog::{QualifiedName, proper_subtables};
@@ -8,14 +8,14 @@ use crate::db::{State, rule};
 use crate::error::Result;
 
 impl State {
-    /// [ISO/IEC 9075-2:2023 §11.31 SR6, GR1] The proper subtables of the
-    /// table `qn`, dropped, if `cascade`, as DROP TABLE of each direct
-    /// subtable with CASCADE drops it: what they took away.
+    /// [ISO/IEC 9075-2:2023 §11.31 SR6, GR1] Drops the proper subtables of
+    /// the table `qn`, if `cascade`, as DROP TABLE of each direct subtable
+    /// with CASCADE drops it. It gives what they took away.
     ///
     /// # Errors
     ///
-    /// SQLCODE -103, not `cascade`, if `qn` has a proper subtable; as each
-    /// drop's.
+    /// SQLCODE -103 without `cascade` if `qn` has a proper subtable; else as
+    /// each drop fails.
     pub(in crate::db) fn drop_subtables(&mut self, qn: &QualifiedName, cascade: bool) -> Result<Dropped> {
         let subtables = proper_subtables(&*self.catalog, qn);
         if let (Some(first), false) = (subtables.first(), cascade) {

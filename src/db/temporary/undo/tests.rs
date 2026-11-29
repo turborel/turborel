@@ -1,6 +1,6 @@
-//! Unit tests of the log of an instance's older versions: records in pages
-//! of its file, read by position and from one, freed as truncated
-//! (RULES.md D49, R-TEST-1).
+//! Unit tests of the log of an instance's older versions. Its records are
+//! in pages of its file, read by position and from one, and freed as
+//! truncated (RULES.md D49, R-TEST-1).
 
 use std::path::Path;
 
@@ -21,10 +21,10 @@ fn log(frames: usize) -> PagedLog {
     PagedLog::new(pool, file)
 }
 
-/// Verifies: [DESIGN] RULES.md D49: records appended to the log are read
+/// Verifies: [DESIGN] RULES.md D49. Records appended to the log are read
 /// back by position, and from a position on, a record longer than a page
-/// holds too; a position never given holds none; the log is not durable,
-/// syncs through what it gave, and is truncated a page at a time, the
+/// holds too. A position never given holds none. The log is not durable,
+/// syncs through what it gave, and is truncated a page at a time, its
 /// pages freed in its file.
 #[test]
 fn records_go_to_pages_and_are_freed_as_truncated() {
@@ -46,10 +46,10 @@ fn records_go_to_pages_and_are_freed_as_truncated() {
     assert_eq!((undo.read_at(Lsn(1)).unwrap(), undo.read_at(Lsn(3)).unwrap()), (None, Some(b"three".to_vec())));
 }
 
-/// Verifies: [DESIGN] RULES.md D49: a record's page held by a reader is
-/// not freed by a truncation, which fails and keeps it and those after
-/// for a later one; an append for which the pool has no frame fails and
-/// gives no position.
+/// Verifies: [DESIGN] RULES.md D49. A record's page held by a reader is
+/// not freed by a truncation. The truncation fails and keeps it and those
+/// after for a later one. An append for which the pool has no frame fails
+/// and gives no position.
 #[test]
 fn what_cannot_be_freed_or_written_is_refused() {
     let undo = log(1);

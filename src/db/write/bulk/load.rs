@@ -1,20 +1,20 @@
 //! \[EXTENSION\] Indexes built whole by a load (RULES.md D532). As a load
 //! begins, the indexes of its table that are empty, but unique ones, have
-//! their entries held back (`txn/undo/loading.rs`): the table's lock is
+//! their entries held back (`txn/undo/loading.rs`). The table's lock is
 //! taken alone first, so no other transaction writes it until this one
-//! ends, and its rows are not seen by others' readers, so none of them
-//! misses an entry. A load is one INSERT of a batch of rows or more, or a
-//! bulk copy's executions, its last ending it. As it ends, each index held
-//! back is built whole from its entries, sorted (`Index::load`), if it is
-//! empty still; else, if a row went in by another way meanwhile, its
-//! entries are inserted in their rows' order.
+//! ends. Its rows are not seen by others' readers, so none of them misses
+//! an entry. A load is one INSERT of a batch of rows or more, or a bulk
+//! copy's executions, its last ending it. As it ends, each index held back
+//! is built whole from its entries, sorted (`Index::load`), if it is still
+//! empty. Else, if a row went in by another way meanwhile, its entries are
+//! inserted in their rows' order.
 //!
 //! A unique index is never held back, so a UNIQUE constraint is checked as
-//! each row goes in, as before; and a table whose rows a trigger, a
-//! foreign key or an assertion reads loads none, as `rows_checked` finds
-//! (`integrity/inserted.rs`), nor a table of foreign keys loaded by
-//! column (RULES.md D1235), so nothing reads an index held back before
-//! the load ends.
+//! each row goes in. A table whose rows a trigger, a foreign key or an
+//! assertion reads loads none, as `rows_checked` finds
+//! (`integrity/inserted.rs`). Nor does a table of foreign keys loaded by
+//! column (RULES.md D1235). So nothing reads an index held back before the
+//! load ends.
 
 use std::sync::Arc;
 
@@ -26,22 +26,24 @@ use crate::params::Load;
 use crate::txn::{LockMode, Txn};
 
 impl Indexed {
-    /// Whether a load may hold back its entries: no unique index, and empty.
+    /// Whether a load may hold back its entries. It may of an empty index
+    /// that is not unique.
     fn loads(&self) -> bool {
         !self.desc.unique && self.index.holds_none()
     }
 }
 
 /// Holds back, for the load the rows of `together` are part of, the
-/// entries of its indexes the load holds back: those of the load under way
-/// into its table; else, as it begins, each that `loads`, the table's lock
-/// taken alone first. None if a load into another table is under way. A
-/// load that holds back no index but writes groups takes no lock beyond
-/// its insert's, so loads at once each write their own (RULES.md D1142).
+/// entries of the indexes the load holds back. These are those of the load
+/// under way into its table. Else, as the load begins, they are each index
+/// that `loads`, with the table's lock taken alone first. It holds back
+/// none if a load into another table is under way. A load that holds back
+/// no index but writes groups takes no lock beyond its insert's, so loads
+/// at once each write their own (RULES.md D1142).
 ///
 /// # Errors
 ///
-/// As `State::acquire`; SQLCODE -910 if the transaction's state is
+/// As `State::acquire` fails; SQLCODE -910 if the transaction's state is
 /// poisoned.
 pub(in crate::db::write) fn hold_back(st: &State, tx: &Txn, together: &mut Together<'_>) -> Result<()> {
     if let Some(held) = tx.held_back(together.table)? {
@@ -50,12 +52,12 @@ pub(in crate::db::write) fn hold_back(st: &State, tx: &Txn, together: &mut Toget
         return Ok(());
     }
     let grouping = grouped(tx, together)?;
-    // [DESIGN] RULES.md D1235: none of a table of foreign keys, whose rows
-    // a write to a table they reference reads by them.
+    // [DESIGN] RULES.md D1235. A table of foreign keys holds back none,
+    // since a write to a table they reference reads its rows by them.
     let referencing = st.catalog.table(together.table).is_some_and(|d| d.constraints.iter().any(|c| matches!(c.kind, ForeignKey(_))));
     if referencing || !together.indexes.iter().any(Indexed::loads) {
-        // [DESIGN] RULES.md D1142: groups alone take no lock of their own,
-        // so loads at once each write theirs; else nothing is held back.
+        // [DESIGN] RULES.md D1142. Groups alone take no lock of their own,
+        // so loads at once each write theirs. Else nothing is held back.
         together.grouped = grouping;
         if grouping.is_some() && !tx.begin_load(together.table, Vec::new(), grouping)? {
             ungrouped(tx, together);
@@ -63,7 +65,7 @@ pub(in crate::db::write) fn hold_back(st: &State, tx: &Txn, together: &mut Toget
         return Ok(());
     }
     let begun = st.acquire(tx, together.table, LockMode::Exclusive).and_then(|()| {
-        // Under the lock, again: no other transaction's row went in meanwhile.
+        // This is found again under the lock, since no other transaction's row goes in then.
         together.grouped = grouping.map(|_| grouped(tx, together)).transpose()?.flatten();
         let held: Vec<_> = together.indexes.iter().filter(|ix| ix.loads()).map(|ix| Arc::clone(&ix.index)).collect();
         let begun = (!held.is_empty() || together.grouped.is_some()) && tx.begin_load(together.table, held.clone(), together.grouped)?;
@@ -80,9 +82,9 @@ pub(in crate::db::write) fn hold_back(st: &State, tx: &Txn, together: &mut Toget
     Ok(())
 }
 
-/// Of the rows of `together`, how many a group takes if its storage writes
-/// the load's rows straight as groups (RULES.md D533), as it begins or
-/// goes on.
+/// How many of the rows of `together` a group takes, if its storage writes
+/// the load's rows straight as groups (RULES.md D533), as the load begins
+/// or goes on.
 fn grouped(tx: &Txn, together: &Together<'_>) -> Result<Option<usize>> {
     let Some(loading) = together.storage.loading() else { return Ok(None) };
     let grouped = loading.begin_load(tx.id, together.qualifies)?;
@@ -92,7 +94,7 @@ fn grouped(tx: &Txn, together: &Together<'_>) -> Result<Option<usize>> {
     Ok(grouped)
 }
 
-/// The rows of `together` going to its tree, not as groups.
+/// Sends the rows of `together` to its tree, not as groups.
 fn ungrouped(tx: &Txn, together: &mut Together<'_>) {
     if let Some(loading) = together.storage.loading() {
         loading.end_load(tx.id);
@@ -108,12 +110,12 @@ fn holding(together: &mut Together<'_>, held: &[Arc<dyn crate::index::Index>]) {
 }
 
 impl State {
-    /// Ends the load under way in `tx`, if one is: before a statement that
-    /// is no part of it, or the transaction's commit.
+    /// Ends the load under way in `tx`, if one is. This is done before a
+    /// statement that is no part of it, or before the transaction's commit.
     ///
     /// # Errors
     ///
-    /// As `end`.
+    /// As `end` fails.
     pub(crate) fn end_load(&self, tx: &Txn) -> Result<()> {
         if !tx.loads()? {
             return Ok(());
@@ -122,15 +124,15 @@ impl State {
     }
 }
 
-/// Ends the load under way, if `load` ends it: each index it held back
-/// built whole from its entries if it is empty still, else given them in
-/// their rows' order; checkpoints waiting meanwhile, so none writes an
+/// Ends the load under way, if `load` ends it. Each index it held back is
+/// built whole from its entries if it is still empty. Else it is given them
+/// in their rows' order. Checkpoints wait meanwhile, so none writes an
 /// index half built.
 ///
 /// # Errors
 ///
-/// As `Index::load` and `Index::insert_from`; as reading the entries back
-/// (`Txn::end_load`).
+/// As `Index::load` and `Index::insert_from` fail, and as reading the
+/// entries back (`Txn::end_load`) fails.
 pub(in crate::db) fn end(st: &State, tx: &Txn, load: Option<Load>) -> Result<()> {
     if !matches!(load, Some(Load::Alone | Load::Ending)) {
         return Ok(());

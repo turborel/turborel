@@ -1,5 +1,5 @@
-//! Unit tests of temporary tables' instances: their collection as their
-//! session's transactions end (RULES.md D49, R-TEST-1).
+//! Unit tests of temporary tables' instances, and of their collection as
+//! their session's transactions end (RULES.md D49, R-TEST-1).
 
 use super::storage::Entries;
 use super::*;
@@ -23,15 +23,15 @@ fn instance(session: &Session, table: &str) -> (Option<Arc<dyn TableStorage>>, V
     (found.rows.made(), entries)
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.9] RULES.md D49: an
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.9] RULES.md D49. An
 /// instance of ON COMMIT PRESERVE ROWS is collected as each transaction of
-/// its session ends, of every version superseded or deleted, its index
-/// entries with them, though another session's transaction, open
-/// throughout, holds the database's horizon: no other session reads it.
-/// Regression test (R-TEST-7): an instance was collected only by the
-/// database's horizon, so another session's long transaction kept its
-/// every version, and a collection due later went to another session's
-/// instance.
+/// its session ends. Every version superseded or deleted goes, with its
+/// index entries, though another session's transaction holds the
+/// database's horizon throughout. No other session reads the instance.
+/// Regression test (R-TEST-7). Without the fix an instance was collected
+/// only by the database's horizon. So another session's long transaction
+/// kept its every version, and a collection due later went to another
+/// session's instance.
 #[test]
 fn an_instance_is_collected_as_its_session_ends_a_transaction() {
     let db = Database::new();
@@ -62,11 +62,11 @@ fn an_instance_is_collected_as_its_session_ends_a_transaction() {
     other.rollback().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D49: an instance's entries that could not
-/// be made complete, its session's transaction having its rows open,
-/// refuse every use that reads or writes them (SQLCODE -911), and give the
-/// planner no estimate; entries not yet made hold none, a hash index's as
-/// a B-link tree's, and are made as first written.
+/// Verifies: [DESIGN] RULES.md D49. An instance's entries that could not
+/// be made complete, because its session's transaction had its rows open,
+/// refuse every use that reads or writes them (SQLCODE -911). They
+/// estimate no rows and no distinct keys. Entries not yet made hold none,
+/// a hash index's as a B-link tree's, and are made as first written.
 #[test]
 fn entries_not_made_complete_refuse_every_use() {
     let db = Database::new();

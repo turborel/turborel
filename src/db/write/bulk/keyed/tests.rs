@@ -1,10 +1,10 @@
 //! Tests of loads by column into tables of keys and indexes (RULES.md
-//! D1235): their groups' entries added at once, their duplicates found
-//! by the statement's end as a row's are, two loads of one key never both
-//! standing, a reader seeing each load whole or not at all, a method of
-//! no group path taking each entry in turn, a load refused part way and
-//! one failing past each index leaving nothing behind, and a crash at
-//! each point leaving every index as its table.
+//! D1235). Their groups' entries are added at once. Their duplicates are
+//! found by the statement's end as a row's are. Two loads of one key never
+//! both stand. A reader sees each load whole or not at all. A method of no
+//! group path takes each entry in turn. A load refused part way, and one
+//! failing past each index, leave nothing behind. A crash at each point
+//! leaves every index as its table.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -23,7 +23,7 @@ use crate::threads::JobPolicy;
 const STORE: &str = "USING columnstore WITH (COLUMNSTORE.GROUP_ROWS = 4096)";
 const DIR: &str = "/keyed";
 
-/// The lanes of `columns`, each a column's cells, a null none.
+/// The lanes of `columns`, each a column's cells, with `None` for a null.
 fn lanes(columns: &[Vec<Option<String>>]) -> Lanes {
     let rows = columns.first().map_or(0, Vec::len);
     let lane = |cells: &Vec<Option<String>>| {
@@ -45,13 +45,13 @@ fn cells(keys: impl Iterator<Item = i64>, f: impl Fn(i64) -> String) -> Vec<Opti
     keys.map(|k| Some(f(k))).collect()
 }
 
-/// The lanes of K and A of `keys`, A of each its key modulo 97.
+/// The lanes of K and A of `keys`. The A of each is its key modulo 97.
 fn keyed(keys: std::ops::Range<i64>) -> Vec<Vec<Option<String>>> {
     vec![cells(keys.clone(), |k| k.to_string()), cells(keys, |k| (k % 97).to_string())]
 }
 
 /// Executes `insert` by session `s` given `columns` by column, as part
-/// `load` of a load: whether it went in by column.
+/// `load` of a load. It returns whether it went in by column.
 fn load(s: &Session, insert: &str, columns: &[Vec<Option<String>>], load: Load) -> Result<bool> {
     let p = s.prepare(insert)?;
     let before = BY_COLUMN.with(std::cell::Cell::get);
@@ -95,11 +95,11 @@ fn in_memory() -> Database {
     db
 }
 
-/// Verifies: [DESIGN] RULES.md D1235: a load by column into a table of a
-/// primary key and an index goes in by column, each index holding an entry
-/// of each row; one of a key twice, or of a key there, goes in by column
-/// and fails at the statement's end, as a row's duplicate does, leaving
-/// its indexes as they were.
+/// Verifies: [DESIGN] RULES.md D1235. A load by column into a table of a
+/// primary key and an index goes in by column, and each index holds an
+/// entry of each row. One of a key twice, or of a key there, goes in by
+/// column and fails at the statement's end, as a row's duplicate does. It
+/// leaves its indexes as they were.
 #[test]
 fn a_keyed_load_goes_by_column_and_its_duplicates_fail() {
     let db = in_memory();
@@ -121,9 +121,10 @@ fn a_keyed_load_goes_by_column_and_its_duplicates_fail() {
 }
 
 /// The outcome of a load by `b`, waiting for locks, of keys 2048 to 6143
-/// while `a` holds keys 0 to 4095 loaded, `a` committing if `commits`,
-/// else rolling back, its failure if it fails: T's indexes hold keys from 10,000 on, so neither
-/// load holds one back and takes T's lock alone (RULES.md D532).
+/// while `a` holds keys 0 to 4095 loaded. Then `a` commits if `commits`,
+/// else rolls back. It returns the failure of `b`, if it fails. T's indexes
+/// hold keys from 10,000 on, so neither load holds an index back, and
+/// neither takes T's lock alone (RULES.md D532).
 fn overlapping(db: &Database, commits: bool) -> Option<crate::error::SqlError> {
     let a = db.session("S");
     assert!(load(&a, INTO_T, &keyed(10_000..10_100), Load::Alone).unwrap());
@@ -154,11 +155,11 @@ fn overlapping(db: &Database, commits: bool) -> Option<crate::error::SqlError> {
     b
 }
 
-/// Verifies: [DESIGN] RULES.md D1235, as of rows inserted together: two
-/// loads by column of overlapping keys of a primary key at once never
-/// both stand: the second, finding the first's keys in a group of a
-/// transaction still open, fails as another transaction's row of its key
-/// fails it, SQLCODE -911, whether the first then commits or rolls back.
+/// Verifies: [DESIGN] RULES.md D1235, as of rows inserted together. Two
+/// loads by column at once of overlapping keys of a primary key never both
+/// stand. The second finds the first's keys in a group of a transaction
+/// still open. It fails as another transaction's row of its key fails it,
+/// SQLCODE -911, whether the first then commits or rolls back.
 #[test]
 fn two_loads_of_overlapping_keys_never_both_stand() {
     for commits in [true, false] {
@@ -169,9 +170,9 @@ fn two_loads_of_overlapping_keys_never_both_stand() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1235, RULES.md D29: readers counting T's
-/// rows by its key while loads by column put keys between the keys there,
-/// splitting leaf after leaf, each see every load whole or not at all.
+/// Verifies: [DESIGN] RULES.md D1235, D29. Readers count T's rows by its
+/// key while loads by column put keys between the keys there, splitting
+/// leaf after leaf. Each reader sees every load whole or not at all.
 #[test]
 fn readers_see_each_load_whole_while_its_entries_split_leaves() {
     let db = in_memory();
@@ -203,10 +204,10 @@ fn readers_see_each_load_whole_while_its_entries_split_leaves() {
     assert!(whole(&db, 8192));
 }
 
-/// Verifies: [DESIGN] RULES.md D1235: a load by column into a table of a
-/// full-text index, of no group path, goes in by column, the index taking
+/// Verifies: [DESIGN] RULES.md D1235. A load by column into a table of a
+/// full-text index, of no group path, goes in by column. The index takes
 /// each entry in turn (`Index::insert_sorted`'s default), and finds each
-/// word's rows; a load that fails leaves it as it was.
+/// word's rows. A load that fails leaves it as it was.
 #[test]
 fn a_method_of_no_group_path_takes_each_entry_in_turn() {
     let db = Database::new();
@@ -234,10 +235,10 @@ fn pages(s: &Session) -> String {
     row.iter().map(ToString::to_string).collect::<Vec<_>>().join(" ")
 }
 
-/// T's indexes' entries and its rows and bytes after a load's part by
-/// column, then after a part of a row whose foreign key finds no parent,
-/// given by column if `by_column`, else as rows, which fails, and after
-/// the load is rolled back.
+/// T's indexes' entries and its rows and bytes at three points. The first
+/// is after a load's part by column. The second is after a part of a row
+/// whose foreign key finds no parent, which fails, given by column if
+/// `by_column`, else as rows. The third is after the load is rolled back.
 fn refused(by_column: bool) -> [(Vec<(String, usize)>, String); 3] {
     let db = Database::new();
     db.set_job_policy(JobPolicy::Manual).unwrap();
@@ -265,12 +266,12 @@ fn refused(by_column: bool) -> [(Vec<(String, usize)>, String); 3] {
     [first, failed, (entries(&db), pages(&s))]
 }
 
-/// Verifies: [DESIGN] RULES.md D1235: a load's part by column whose
+/// Verifies: [DESIGN] RULES.md D1235. A load's part by column whose
 /// foreign key finds no parent for one row is refused before anything of
-/// it is written and goes in as rows, which fail at the statement's end:
-/// T's indexes hold the entries of the part before alone, and its pages
-/// are what the same rows given as rows leave, as they are once the load
-/// is rolled back, every index then empty.
+/// it is written. It goes in as rows, which fail at the statement's end.
+/// T's indexes then hold only the entries of the part before. Its pages are
+/// what the same rows given as rows leave. So are they once the load is
+/// rolled back, with every index then empty.
 #[test]
 fn a_load_refused_part_way_leaves_nothing_behind() {
     let [first, failed, undone] = refused(true);
@@ -280,7 +281,7 @@ fn a_load_refused_part_way_leaves_nothing_behind() {
     assert_eq!([first, failed, undone], refused(false), "as rows given as rows leave it");
 }
 
-/// A copy of what `fs` holds under `DIR` now: what a crash leaves.
+/// A copy of what `fs` holds under `DIR` now, as a crash leaves it.
 fn image(fs: &MemoryFileSystem) -> Arc<dyn FileSystem> {
     let copy = MemoryFileSystem::new();
     for path in walk(fs, Path::new(DIR)).unwrap() {
@@ -310,19 +311,20 @@ fn checkpointed(fs: &Arc<MemoryFileSystem>) -> Database {
     db.schema(&format!("CREATE SCHEMA AUTHORIZATION S CREATE TABLE T (K INTEGER PRIMARY KEY, A INTEGER) {STORE}")).unwrap();
     let s = db.session("S");
     s.run("CREATE INDEX T_A ON T (A)").unwrap();
-    // A group, so the loads after go to groups too: no row of the tree is past its last.
+    // A group, so the loads after go to groups too, since no row of the tree is past its last.
     assert!(load(&s, INTO_T, &keyed(0..100), Load::Alone).unwrap());
     s.commit().unwrap();
     db.checkpoint().unwrap();
     db
 }
 
-/// Verifies: [DESIGN] RULES.md D1235, D25: a load by column into a table
-/// of two indexes, a part of which fails past its extent logged, before
-/// any entry, between the two indexes' entries, or after both, leaves T
-/// and its indexes as its part before left them; a crash before the load
-/// commits, or after, leaves them as they were before it, or with each of
-/// its rows, the indexes, reopened as their checkpoint left them, mended.
+/// Verifies: [DESIGN] RULES.md D1235, D25. A load by column into a table of
+/// two indexes has a part that fails past its extent logged. It fails
+/// before any entry, between the two indexes' entries, or after both. Each
+/// leaves T and its indexes as its part before left them. A crash before
+/// the load commits leaves them as they were before it. A crash after
+/// leaves them with each of its rows. In both, the indexes are reopened as
+/// their checkpoint left them, and mended.
 #[test]
 fn a_crash_at_each_point_of_a_group_leaves_its_indexes_whole() {
     for fails in 0..3 {
@@ -350,10 +352,10 @@ fn a_crash_at_each_point_of_a_group_leaves_its_indexes_whole() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1235, D25: a checkpoint taken while a load
-/// by column is open holds its group's entries; a crash before it commits
-/// leaves no entry of them, each taken back by the rows its extent holds,
-/// and one after leaves each once.
+/// Verifies: [DESIGN] RULES.md D1235, D25. A checkpoint taken while a load
+/// by column is open holds its group's entries. A crash before it commits
+/// leaves no entry of them, each taken back by the rows its extent holds.
+/// One after leaves each once.
 #[test]
 fn a_checkpoint_within_a_load_leaves_no_entry_of_it_after_a_crash() {
     let fs = Arc::new(MemoryFileSystem::new());
@@ -369,10 +371,11 @@ fn a_checkpoint_within_a_load_leaves_no_entry_of_it_after_a_crash() {
     assert!(whole(&opened(&committed), 4196), "crashed after the commit");
 }
 
-/// Verifies: [DESIGN] RULES.md D1235, D1236: a key another transaction
-/// is changing fails a load by column as it fails a multi-row INSERT of
-/// the row path, SQLCODE -911, the whole statement undone, whether the
-/// other's row is a version in the tree or a row of its open load.
+/// Verifies: [DESIGN] RULES.md D1235, D1236. A key another transaction is
+/// changing fails a load by column as it fails a multi-row INSERT of the
+/// row path, with SQLCODE -911, and the whole statement is undone. This is
+/// so whether the other's row is a version in the tree or a row of its
+/// open load.
 #[test]
 fn a_pending_key_fails_a_load_as_it_fails_a_multi_row_insert() {
     let db = in_memory();

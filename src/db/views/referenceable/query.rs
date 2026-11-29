@@ -1,11 +1,11 @@
 //! [ISO/IEC 9075-2:2023 §11.32 SR23m to SR23t] The query of a
-//! referenceable view: one `<query specification>` of one table, its basis
-//! table, named with ONLY if it is referenceable, neither grouped nor of an
-//! aggregate function; of a view that is no subview, its self-referencing
-//! column's values made from a candidate key of the basis table \[SR23s\];
-//! of a subview, a basis table that is a proper subtable or subview of its
-//! superview's, and a column reference wherever its superview's query has
-//! one \[SR23t\].
+//! referenceable view. It is one `<query specification>` of one table, its
+//! basis table, named with ONLY if it is referenceable. It is neither
+//! grouped nor of an aggregate function. For a view that is no subview, its
+//! self-referencing column's values are made from a candidate key of the
+//! basis table \[SR23s\]. A subview has a basis table that is a proper
+//! subtable or subview of its superview's. It has a column reference
+//! wherever its superview's query has one \[SR23t\].
 //!
 //! SR23t ii and SR23t iv to SR23t viii constrain a subview of a superview
 //! that is effectively updatable or WITH CHECK OPTION, which no
@@ -35,7 +35,7 @@ struct Basis<'q> {
     spec: &'q QuerySpecification,
     /// The basis table.
     table: QualifiedName,
-    /// Its columns: the name the query sees each by, and its own.
+    /// Its columns, each as the name the query sees it by and its own.
     columns: Vec<(String, String)>,
 }
 
@@ -43,9 +43,9 @@ struct Basis<'q> {
 /// each of its columns.
 #[derive(Default)]
 struct Item {
-    /// Of a column reference, the column name it is written with.
+    /// For a column reference, the column name it is written with.
     written: Option<String>,
-    /// Of a column reference, or a cast whose leaf column it is, the
+    /// For a column reference, or a cast whose leaf column it is, the
     /// column of the basis table.
     leaf: Option<usize>,
     /// Whether it is a `<cast specification>`.
@@ -53,8 +53,8 @@ struct Item {
 }
 
 impl State {
-    /// [ISO/IEC 9075-2:2023 §11.32 SR23m to SR23t] That `query`, its names
-    /// of schema `names`, bound as `bound`, is the query of a referenceable
+    /// [ISO/IEC 9075-2:2023 §11.32 SR23m to SR23t] Checks that `query`, its
+    /// names of schema `names`, bound as `bound`, is the query of a referenceable
     /// view of type `st` made typed by `typed`, of the direct superview
     /// `sup` if it is a subview.
     ///
@@ -117,12 +117,13 @@ impl State {
         Ok(Basis { spec, table, columns: seen.into_iter().zip(own).collect() })
     }
 
-    /// [ISO/IEC 9075-2:2023 §11.32 SR23s] Of a referenceable view that is no
-    /// subview, of type `st` made typed by `typed`, whose query reads
-    /// `basis` by `items` and is bound as `bound`: of a user-defined
-    /// reference representation, its first column a cast of a column that
-    /// is a candidate key, to REF(ST); of a derived one, each derivational
-    /// attribute's column a column reference, a candidate key among them.
+    /// [ISO/IEC 9075-2:2023 §11.32 SR23s] Checks the keys of a referenceable
+    /// view that is no subview, of type `st` made typed by `typed`, whose
+    /// query reads `basis` by `items` and is bound as `bound`. With a
+    /// user-defined reference representation, its first column is a cast to
+    /// REF(ST) of a column that is a candidate key. With a derived one, each
+    /// derivational attribute's column is a column reference, and a
+    /// candidate key is among them.
     ///
     /// # Errors
     ///
@@ -150,9 +151,9 @@ impl State {
         Ok(())
     }
 
-    /// The candidate keys of the basis table of `basis`, its UNIQUE and
-    /// PRIMARY KEY constraints' and those of its proper supertables, each
-    /// the positions of its columns in the table.
+    /// The candidate keys of the basis table of `basis`. These are its
+    /// UNIQUE and PRIMARY KEY constraints' and those of its proper
+    /// supertables. Each is the positions of its columns in the table.
     fn candidate_keys(&self, basis: &Basis<'_>) -> Vec<Vec<usize>> {
         let position = |name: &str| basis.columns.iter().position(|(_, own)| own == name);
         let tables = std::iter::once(basis.table.clone()).chain(proper_supertables(&*self.catalog, &basis.table));
@@ -168,10 +169,10 @@ impl State {
         keys
     }
 
-    /// [ISO/IEC 9075-2:2023 §11.32 SR23t i, iii] Of a subview whose query
-    /// reads `basis` by `items`, made typed by `typed`, of the direct
-    /// superview `sv`: its basis table a proper subtable or subview of
-    /// `sv`'s, and its column of each attribute of `sv`'s type a column
+    /// [ISO/IEC 9075-2:2023 §11.32 SR23t i, iii] Checks a subview whose
+    /// query reads `basis` by `items`, made typed by `typed`, of the direct
+    /// superview `sv`. Its basis table is a proper subtable or subview of
+    /// `sv`'s. Its column of each attribute of `sv`'s type is a column
     /// reference of the column name of `sv`'s, if that is one.
     ///
     /// # Errors
@@ -203,10 +204,10 @@ impl State {
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §11.32 SR23s ii] Of a view of type `st` whose
-/// references are derived, whose query's items are `items`: each column of
-/// a derivational attribute a column reference, and a candidate key of
-/// `keys`, those of its basis table `table`, among their columns.
+/// [ISO/IEC 9075-2:2023 §11.32 SR23s ii] Checks a view of type `st` whose
+/// references are derived and whose query's items are `items`. Each column
+/// of a derivational attribute is a column reference. A candidate key of
+/// `keys`, those of its basis table `table`, is among their columns.
 ///
 /// # Errors
 ///
@@ -236,8 +237,9 @@ fn derived_keys(db: &State, (st, items): (&StructuredDesc, &[Item]), (keys, tabl
 }
 
 impl Basis<'_> {
-    /// The items of the select list of its query, one for each column: of
-    /// `*` or `<qualifier>.*`, a column reference to each of its columns.
+    /// The items of the select list of its query, one for each column. A
+    /// `*` or `<qualifier>.*` gives a column reference to each of its
+    /// columns.
     fn items(&self) -> Vec<Item> {
         let all = || self.columns.iter().enumerate().map(|(i, (seen, _))| Item { written: Some(seen.clone()), leaf: Some(i), cast: false });
         match &self.spec.select_list {
@@ -266,8 +268,8 @@ impl Basis<'_> {
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §6.13 SR5] The leaf column of a cast of `operand`:
-/// the column it references, alone or through casts.
+/// [ISO/IEC 9075-2:2023 §6.13 SR5] The leaf column of a cast of `operand`.
+/// It is the column it references, alone or through casts.
 fn leaf_column(operand: &ValueExpression) -> Option<&ColumnSpecification> {
     let mut at = operand;
     for _ in 0..MAX_NESTING {
@@ -281,9 +283,9 @@ fn leaf_column(operand: &ValueExpression) -> Option<&ColumnSpecification> {
 }
 
 /// [ISO/IEC 9075-2:2023 §11.32 SR23r] Whether `spec`, nested `depth`
-/// queries deep, generally contains an `<aggregate function>`: in its
-/// select list, its WHERE clause, or a query nested in them or in its FROM
-/// clause.
+/// queries deep, generally contains an `<aggregate function>`. It looks in
+/// its select list, its WHERE clause, and a query nested in them or in its
+/// FROM clause.
 ///
 /// # Errors
 ///
@@ -329,7 +331,7 @@ fn aggregated_spec(spec: &QuerySpecification, depth: usize) -> Result<bool> {
 ///
 /// # Errors
 ///
-/// As `aggregated_spec`.
+/// As `aggregated_spec` fails.
 fn aggregated_query(q: &QueryExpression, depth: usize) -> Result<bool> {
     match q.body() {
         QueryExpression::Spec(s) => aggregated_spec(s, depth),

@@ -1,26 +1,26 @@
 //! [ISO/IEC 9075-2:2023 §15.10, §15.13, §15.16] (Feature T213) An INSERT,
 //! searched UPDATE or searched DELETE of a view with an INSTEAD OF trigger
-//! for its event: no row of the view's tables is written, its trigger is
+//! for its event. No row of the view's tables is written. Its trigger is
 //! executed in place of that, for the state change of the rows the
 //! statement would change.
 //!
 //! The view's rows are read as its owner reads them, its query bound where
 //! it was defined. The statement's WHERE and SET values are then bound
 //! over those rows, read as a transition table of the view's name and
-//! columns, as the statement's user binds them: so a table they read
+//! columns, as the statement's user binds them. So a table they read
 //! besides needs that user's privileges. The user holds DELETE, or UPDATE
 //! or INSERT on each column named, on the view [§14.9 AR1, §14.11 AR1,
 //! §14.14 AR1], and SELECT on it if a WHERE clause is written. No CHECK
 //! OPTION applies [§11.49 SR15c, SR15d]. ROW_COUNT counts the transitions.
 //!
-//! A column an INSERT names not, or that SET gives DEFAULT, takes the
-//! default of its counterpart column [§11.5 GR3d, §14.11 GR, §15.12 GR2b
+//! A column an INSERT does not name, or that SET gives DEFAULT, takes the
+//! default of its counterpart column [§11.5 GR3d, §14.11 GR7a, §15.12 GR2b
 //! iii 1] (`binder::defaulted_columns`). An INSERT into an updatable view
 //! over one with an INSERT trigger (`routed.rs`) gives that trigger each
-//! row of the view named as a row of the view under it [§15.12 GR2b iii],
-//! its columns the view named lacks their defaults as the columns an INSERT
-//! names not. An UPDATE or DELETE of such a view is decided over its base
-//! table's rows (`searched_instead`).
+//! row of the view named as a row of the view under it [§15.12 GR2b iii].
+//! The columns the view named lacks take their defaults, as do the columns
+//! an INSERT does not name. An UPDATE or DELETE of such a view is decided
+//! over its base table's rows (`searched_instead`).
 
 use std::sync::Arc;
 
@@ -47,14 +47,15 @@ const STORED: &str = "ISO/IEC 9075-2:2023 §15.13 GR1";
 impl Session {
     /// [ISO/IEC 9075-2:2023 §15.10, §15.13, §15.16] `stmt`, in `cx` with
     /// `params`, if it inserts into, updates or deletes from a view with an
-    /// INSTEAD OF trigger for its event: that trigger executed in place of
-    /// it, and how many rows it would have changed; none of any other.
+    /// INSTEAD OF trigger for its event. That trigger is executed in place
+    /// of it, and it gives how many rows the statement would have changed.
+    /// It gives `None` for any other statement.
     ///
     /// # Errors
     ///
     /// SQLCODE -104 for a privilege the user lacks; -103 for a SET clause
-    /// of no column of the view, or of one twice; the reads', the binding's
-    /// and the trigger's.
+    /// of no column of the view, or of one twice; any error of the reads,
+    /// the binding or the trigger.
     pub(in crate::db) fn instead_of(&self, cx: StatementContext<'_>, stmt: &SqlStatement, params: &Params) -> Result<Option<usize>> {
         if !cx.st.catalog.any_triggers() {
             return Ok(None);
@@ -82,8 +83,8 @@ impl Session {
         }
         let transitions = if let SqlStatement::Insert(i) = stmt {
             let rows = self.inserted_rows(cx, (&view, i), params)?;
-            // [§15.12 GR2b iii] each row of the view named a row of the
-            // view under it, its other columns their defaults.
+            // [§15.12 GR2b iii] Each row of the view named is a row of the
+            // view under it, with its other columns their defaults.
             let defaults = if instead.view == name { Vec::new() } else { self.view_defaults(cx.st, &instead.view)? };
             let mut under = HeldRows::new(cx.st.list_space());
             for row in rows {
@@ -134,8 +135,8 @@ impl Session {
     }
 
     /// [ISO/IEC 9075-2:2023 §15.10] The transitions of the INSERT `i` into
-    /// `view`: each row its query gives, in the view's columns, the default
-    /// of each it does not name [§11.5 GR3d].
+    /// `view`. Each is a row its query gives, in the view's columns, with
+    /// the default of each it does not name [§11.5 GR3d].
     fn inserted_rows(
         &self,
         cx: StatementContext<'_>,
@@ -169,7 +170,7 @@ impl Session {
     ///
     /// # Errors
     ///
-    /// The view does not bind; a default does not fit its column.
+    /// The view does not bind, or a default does not fit its column.
     pub(in crate::db) fn view_defaults(&self, st: &State, name: &crate::catalog::QualifiedName) -> Result<Row> {
         let authorization = self.authorization();
         let user = authorization.of(st.catalog.roles());
@@ -184,11 +185,12 @@ impl Session {
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §15.13, §15.16] Of an UPDATE of `view` by `set`,
-/// or a DELETE if `set` is empty, where `where_clause`, by `user`: the
-/// query of the view's rows and its SET values over the rows it chooses,
-/// and the columns it assigns. `user` holds UPDATE on each, or DELETE, on
-/// the view, and SELECT if a WHERE clause is written.
+/// [ISO/IEC 9075-2:2023 §15.13, §15.16] The query of an UPDATE of `view`
+/// by `set`, or of a DELETE if `set` is empty, where `where_clause`, by
+/// `user`. It reads the view's rows and its SET values over the rows it
+/// chooses, and it comes with the columns it assigns. `user` holds UPDATE
+/// on each, or DELETE, on the view, and SELECT if a WHERE clause is
+/// written.
 fn changed_spec(
     st: &State,
     user: Who<'_>,
@@ -206,10 +208,10 @@ fn changed_spec(
     Ok((query(&view.name.ident, SelectList::Values(items), where_clause.cloned()), columns))
 }
 
-/// [ISO/IEC 9075-2:2023 §15.10] Of the INSERT `i` into `view` by `user`:
-/// the columns it names, by their positions, and each as the binder takes
-/// it, of `columns`, the view's, and its value of `defaults`, if given
-/// [§11.5 GR3d]. `user` holds INSERT on each.
+/// [ISO/IEC 9075-2:2023 §15.10] The columns the INSERT `i` into `view` by
+/// `user` names, by their positions, and each as the binder takes it. The
+/// binder's column is of `columns`, the view's, with its value of
+/// `defaults` if given [§11.5 GR3d]. `user` holds INSERT on each.
 fn inserted_objects(
     st: &State,
     user: Who<'_>,
@@ -232,14 +234,14 @@ fn inserted_objects(
 
 /// [ISO/IEC 9075-2:2023 §11.49 SR13, §15.10, §15.13, §15.16] The INSERT,
 /// searched UPDATE or searched DELETE `stmt` of a triggered action, bound
-/// in `cx` as its owner, if it changes a view only INSTEAD OF triggers
-/// change, that view not updatable: bound as it runs (`instead_of`), over
-/// the view's rows; whether it is one. Any other is bound through its
-/// table, as it runs.
+/// in `cx` as its owner. If it changes a view that is not updatable and
+/// that only INSTEAD OF triggers change, it is bound over the view's rows,
+/// as it runs (`instead_of`). It returns whether it is one. Any other is
+/// bound through its table, as it runs.
 ///
 /// # Errors
 ///
-/// As `instead_of`'s binding.
+/// As the binding of `instead_of` fails.
 pub(in crate::db) fn bind_taken(cx: Context<'_>, stmt: &SqlStatement) -> Result<bool> {
     let (table, event) = if let SqlStatement::Insert(i) = stmt {
         (&i.table, Event::Insert)
@@ -277,7 +279,7 @@ fn bind_changed(cx: Context<'_>, view: &ViewDesc, (set, where_clause): (&[SetCla
     bind_select(Context { params: &over, ..cx }, &spec).map(drop)
 }
 
-/// That the cell `user` holds `wanted` on `view`.
+/// Checks that the cell `user` holds `wanted` on `view`.
 fn held(st: &State, user: Who<'_>, view: &ViewDesc, wanted: &Actions) -> Result<()> {
     let (holds, _) = applicable(&*st.catalog, user, &view.name);
     let names: Vec<String> = view.columns.iter().map(|c| c.name.clone()).collect();
@@ -314,9 +316,9 @@ fn set_columns(view: &ViewDesc, set: &[SetClause]) -> Result<Vec<usize>> {
     Ok(columns)
 }
 
-/// `old`, each of `columns` that `set` assigns given its value: the next
-/// of `values` of a value expression, its column's of `defaults` of
-/// DEFAULT [§11.5 GR3d], else the null value.
+/// `old`, with each of `columns` that `set` assigns given its value. A
+/// value expression takes the next of `values`, and DEFAULT its column's
+/// of `defaults` [§11.5 GR3d]. Any other takes the null value.
 fn replaced(view: &ViewDesc, old: &Row, (set, columns): (&[SetClause], &[usize]), (values, defaults): (&[Value], &[Value])) -> Result<Row> {
     let mut new = old.clone();
     let mut values = values.iter();
@@ -346,10 +348,10 @@ pub(in crate::db) fn view_rows(cx: StatementContext<'_>, view: &ViewDesc) -> Res
     Ok(rows)
 }
 
-/// `rows` of `view`, read as a transition table of its name and columns;
-/// of a statement of a triggered action, `params`, beside the action's
-/// own transition variables and tables, which its WHERE and SET values
-/// may read [ISO/IEC 9075-2:2023 §6.6 SR9, §7.6 SR6].
+/// `rows` of `view`, read as a transition table of its name and columns.
+/// For a statement of a triggered action, `params`, they sit beside the
+/// action's own transition variables and tables, which its WHERE and SET
+/// values may read [ISO/IEC 9075-2:2023 §6.6 SR9, §7.6 SR6].
 fn read_as(view: &ViewDesc, rows: HeldRows<Row>, params: &Params) -> Transitions {
     let table = TransitionRows::with(rows);
     let columns: Vec<ColumnDesc> = view.columns.clone();
@@ -376,8 +378,8 @@ fn run(cx: StatementContext<'_>, logical: LogicalPlan) -> Result<crate::exec::Ro
     Ok(execute(physical, cx.st, cx.tx.id))
 }
 
-/// SELECT `list` FROM `table` WHERE `condition`, of the table `table`
-/// names unqualified.
+/// SELECT `list` FROM `table` WHERE `condition`, with `table` named
+/// unqualified.
 fn query(table: &str, list: SelectList, condition: Option<SearchCondition>) -> QuerySpecification {
     let named = TableName { auth: None, ident: table.to_owned(), at: 0 };
     QuerySpecification { distinct: false, select_list: list, table_expression: from(named, condition) }

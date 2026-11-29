@@ -1,5 +1,6 @@
-//! [X3.135-1986 §6.5] `<view definition>`: the rules of a view and what the
-//! catalog keeps of it. A referenceable view's are `views/referenceable.rs`.
+//! [X3.135-1986 §6.5] `<view definition>`. These are the rules of a view and
+//! what the catalog keeps of it. A referenceable view's are in
+//! `views/referenceable.rs`.
 
 mod referenceable;
 
@@ -20,7 +21,7 @@ impl State {
     /// catalog back if any view breaks a rule.
     pub(super) fn define_views(&mut self, (auth, names): (&str, &str), views: &[ViewDefinition]) -> Result<()> {
         for v in views {
-            // [ISO/IEC 9075:1992 §18.1 GR3g] its errors about the view it defines.
+            // [ISO/IEC 9075:1992 §18.1 GR3g] Its errors are about the view it defines.
             let about = (auth.to_owned(), v.name.ident.clone());
             let desc = self.describe_view((auth, names), v).map_err(|e| e.or_about_table(about)).or_at(v.name.at)?;
             let mut catalog = self.catalog.duplicate();
@@ -40,10 +41,10 @@ impl State {
         if self.catalog.table(&name).is_some() || self.catalog.view(&name).is_some() {
             return Err(rule(format!("[X3.135-1986 §6.5 SR2] {name} is defined twice")));
         }
-        // [X3.135-1986 §6.6 SR3a i] its tables are read with the privileges
+        // [X3.135-1986 §6.6 SR3a i] Its tables are read with the privileges
         // of the schema's owner.
-        // [ISO/IEC 9075-2:2023 §4.35.2] the routines it invokes, its
-        // subject routines from now on.
+        // [ISO/IEC 9075-2:2023 §4.35.2] The routines it invokes are noted.
+        // They are its subject routines from here on.
         let (params, invoked) = (Params::new(), Invoked::default());
         let cx = Context { schema: names, invoked: Some(&invoked), ..Context::new(self, owner_of(&*self.catalog, auth), &params) };
         let BoundView { bound, grouped, updates, reads } = bind_view(cx, &v.query)?;
@@ -62,17 +63,18 @@ impl State {
         if let (Some(_), Some((under, _))) = (v.check_option, &updates) {
             self.unchecked_under(&name, under)?;
         }
-        // [ISO/IEC 9075:1992 §11.11 GR2, note] the columns it sees of each table it reads, as they are now.
-        // [ISO/IEC 9075:1992 §11.19 SR5] no declared local temporary table.
+        // [ISO/IEC 9075:1992 §11.19 SR5] It reads no declared local temporary table.
         let declared =
             |t: &QualifiedName| self.catalog.table(t).is_some_and(|d| d.temporary.is_some_and(|d| d.kind == TemporaryKind::Declared));
         if let Some(t) = reads.iter().find(|t| declared(t)) {
             return Err(rule(format!("[ISO/IEC 9075:1992 §11.19 SR5] view {name} names {t}, a declared local temporary table")));
         }
-        // [ISO/IEC 9075:1992 §11.19 GR6] what its owner's REFERENCES on it are found from.
+        // [ISO/IEC 9075:1992 §11.19 GR6] Its owner's REFERENCES on it are found from these.
         let underlying = Some(referenceable::prefixed(underlying(cx, &v.query)?, derivational.as_deref()));
-        // [ISO/IEC 9075-14:2006 draft §4.2.6] and the registered XML
-        // Schemas it indicates.
+        // [ISO/IEC 9075:1992 §11.11 GR2, note] The horizon keeps the columns
+        // it sees of each table it reads, as they are at its definition.
+        // [ISO/IEC 9075-14:2006 draft §4.2.6] It keeps the registered XML
+        // Schemas it indicates too.
         let horizon =
             Horizon::of(&*self.catalog, &reads).invoking(invoked.take()).indicating(invoked.take_indicated()).typing(invoked.take_typed());
         let (query, names) = (v.text.clone(), names.to_owned());
@@ -81,11 +83,11 @@ impl State {
 }
 
 /// [X3.135-1986 §6.5 SR7] The columns of the regular view `name` defined
-/// by `v`, whose query is `bound`: those of the query, as named.
+/// by `v`, whose query is `bound`. They are those of the query, as named.
 ///
 /// # Errors
 ///
-/// As `view_column_names`.
+/// As `view_column_names` fails.
 fn regular_columns(name: &QualifiedName, v: &ViewDefinition, bound: &Bound) -> Result<Vec<ColumnDesc>> {
     let titles = view_column_names(name, v.columns.as_deref(), bound.columns.iter().map(|c| c.name.clone()).collect())?;
     let columns = titles.into_iter().zip(&bound.columns).map(|(column, c)| ColumnDesc {
@@ -101,10 +103,11 @@ fn regular_columns(name: &QualifiedName, v: &ViewDefinition, bound: &Bound) -> R
 }
 
 impl State {
-    /// [ISO/IEC 9075-2:2023 §11.32 SR19] That no view the updatable view
-    /// `name` WITH CHECK OPTION reads, `under` and each view under that in
-    /// turn, its generally underlying tables, is trigger insertable-into,
-    /// updatable or deletable: has an INSTEAD OF trigger.
+    /// [ISO/IEC 9075-2:2023 §11.32 SR19] Checks that no view the updatable
+    /// view `name` WITH CHECK OPTION reads is trigger insertable-into,
+    /// updatable or deletable. These views are `under` and each view under
+    /// that in turn, its generally underlying tables. Such a view has an
+    /// INSTEAD OF trigger.
     fn unchecked_under(&self, name: &QualifiedName, under: &QualifiedName) -> Result<()> {
         let mut at = under.clone();
         while let Some(view) = self.catalog.view(&at) {
@@ -121,10 +124,10 @@ impl State {
     }
 }
 
-/// [X3.135-1986 §6.5 SR4-SR7] The names of the columns of the view `name`:
-/// those of its `<view column list>` `list`, one for each of the query's
-/// columns, none twice; otherwise the query's, if each is named and none
-/// twice.
+/// [X3.135-1986 §6.5 SR4 to SR7] The names of the columns of the view
+/// `name`. They are those of its `<view column list>` `list`, one for each
+/// of the query's columns, none twice. Otherwise they are the query's, if
+/// each is named and none twice.
 fn view_column_names(name: &QualifiedName, list: Option<&[String]>, query: Vec<Option<String>>) -> Result<Vec<String>> {
     let Some(list) = list else {
         let named: Option<Vec<String>> = query.into_iter().collect();

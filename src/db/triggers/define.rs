@@ -2,19 +2,19 @@
 //!
 //! A trigger's action is bound as it is defined, under the owner of the
 //! trigger's schema [§15.21 GR6b], with the transition variables and
-//! tables its trigger gives: so its Syntax and Access Rules are checked
-//! then, and what it names, each table, view and column, is kept with
-//! the descriptor, for what is dropped with what it names
+//! tables its trigger gives. So its Syntax and Access Rules are checked
+//! then. What it names, each table, view and column, is kept with the
+//! descriptor, so the trigger is dropped with what it names
 //! (`dependents.rs`).
 //!
-//! Its statements are those a triggered action may run: INSERT, a
+//! Its statements are those a triggered action may run. They are INSERT, a
 //! searched UPDATE or DELETE, MERGE, a `<select statement: single row>`,
-//! CALL, an SQL control statement, SIGNAL or RESIGNAL,
-//! and GET DIAGNOSTICS. A schema, transaction, connection, session or
-//! dynamic statement, a savepoint's, or one of a cursor, is refused as
-//! the trigger is defined (IA046); a savepoint's in a procedure it calls
-//! raises 0W000 as it runs [§15.21 GR6e iii] (`db/savepoints.rs`); so
-//! too a BEFORE trigger's statement that changes data (IA047, GR6h).
+//! CALL, an SQL control statement, SIGNAL or RESIGNAL, and GET
+//! DIAGNOSTICS. A schema, transaction, connection, session or dynamic
+//! statement, a savepoint statement, or a cursor's statement is refused as
+//! the trigger is defined (IA046). A savepoint statement in a procedure it
+//! calls raises 0W000 as it runs [§15.21 GR6e iii] (`db/savepoints.rs`). So
+//! does a BEFORE trigger's statement that changes data (IA047, GR6h).
 
 use std::sync::Arc;
 
@@ -42,21 +42,22 @@ use crate::txn::LockMode;
 use crate::value::Value;
 use crate::value::datetime::Now;
 
-/// What a triggered action names: the tables and views, the columns, its
-/// triggered action column set, and the sequence generators it draws from,
-/// each once.
+/// What a triggered action names, each once. These are the tables and
+/// views, the columns of its triggered action column set, and the sequence
+/// generators it draws from.
 type Reads = (Vec<QualifiedName>, Vec<(QualifiedName, String)>, Vec<QualifiedName>);
 
 impl State {
     /// [ISO/IEC 9075-2:2023 §11.49] CREATE TRIGGER `t`, its names without
-    /// a schema in `schema`: the trigger's descriptor added [GR5], and of
-    /// an INSTEAD OF trigger the privileges of GR6.
+    /// a schema in `schema`. The trigger's descriptor is added [GR5], and
+    /// for an INSTEAD OF trigger the privileges of GR6 are granted.
     ///
     /// # Errors
     ///
     /// SQLCODE -103 for a Syntax Rule it breaks [SR2 to SR6, SR13 to SR15];
     /// -104 if the schema's owner lacks TRIGGER on the table, or SELECT
-    /// of a trigger with transition names [AR2, AR3]; its action's, bound.
+    /// for a trigger with transition names [AR2, AR3]; any error of its
+    /// action as it is bound.
     pub(in crate::db) fn create_trigger(&mut self, schema: &str, t: &TriggerDefinition) -> Result<Defined> {
         let name = qualify(&t.name, schema);
         let table = qualify(&t.table, schema);
@@ -95,7 +96,8 @@ impl State {
         let invoked = Invoked::default();
         let (reads, columns, sequences) = self.bind_action(&desc, t, (&owner, &invoked), None)?;
         let seen: Vec<QualifiedName> = reads.iter().chain([&table]).cloned().collect();
-        // [ISO/IEC 9075-2:2023 §4.35.2] and its subject routines from now on.
+        // [ISO/IEC 9075-2:2023 §4.35.2] The horizon also fixes the subject
+        // routines its invocations take from now on.
         desc.horizon =
             Horizon::of(&*self.catalog, &seen).invoking(invoked.take()).indicating(invoked.take_indicated()).typing(invoked.take_typed());
         (desc.reads, desc.columns, desc.sequences) = (reads, columns, sequences);
@@ -115,7 +117,7 @@ impl State {
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if one is named in another schema [SR1a]; as
+    /// SQLCODE -103 if one is named in another schema [SR1a]; else as
     /// `create_trigger` says.
     pub(in crate::db) fn schema_triggers(&mut self, s: &Schema) -> Result<()> {
         for t in &s.triggers {
@@ -128,8 +130,8 @@ impl State {
         Ok(())
     }
 
-    /// [ISO/IEC 9075-2:2023 §11.49 SR2, SR3, SR5, SR15c, SR15d] That the
-    /// subject table `table` of `t` exists and may have its trigger.
+    /// [ISO/IEC 9075-2:2023 §11.49 SR2, SR3, SR5, SR15c, SR15d] Checks that
+    /// the subject table `table` of `t` exists and may have its trigger.
     fn subject_table(&self, t: &TriggerDefinition, table: &QualifiedName) -> Result<()> {
         let base = self.catalog.table(table);
         let view = self.catalog.view(table);
@@ -193,8 +195,8 @@ impl State {
         Ok(TriggerEvent::Update(names))
     }
 
-    /// [ISO/IEC 9075-2:2023 §11.49 AR2, AR3] That `owner` holds TRIGGER on
-    /// `table`, and SELECT if `names` gives a transition name.
+    /// [ISO/IEC 9075-2:2023 §11.49 AR2, AR3] Checks that `owner` holds
+    /// TRIGGER on `table`, and SELECT if `names` gives a transition name.
     fn trigger_privileges(&self, owner: &str, table: &QualifiedName, names: &TransitionNames) -> Result<()> {
         let (held, _) = applicable(&*self.catalog, sole(&*self.catalog, owner), table);
         let lacks = |what: &str, rule: &str| {
@@ -210,10 +212,10 @@ impl State {
         Ok(())
     }
 
-    /// The action of `t`, whose descriptor `desc` is, its WHEN condition
-    /// and its statements bound under `owner`, as the module says, the
-    /// routines they invoke noted in `invoked`: what it names, of its
-    /// columns those `counting` counts, if not each.
+    /// Binds the WHEN condition and statements of the action of `t`, whose
+    /// descriptor is `desc`, under `owner` as the module says. The routines
+    /// they invoke are noted in `invoked`. It gives what the action names.
+    /// Of its columns it gives those `counting` counts, or each if `None`.
     fn bind_action(
         &self,
         desc: &TriggerDesc,
@@ -245,8 +247,8 @@ impl State {
         sequences.sort();
         sequences.dedup();
         let referenced = once_each(uses.into_inner());
-        // [ISO/IEC 9075-2:2023 §11.49 SR12, SR14c] none of its subject
-        // table's system-time period columns.
+        // [ISO/IEC 9075-2:2023 §11.49 SR12, SR14c] It references none of
+        // its subject table's system-time period columns.
         let own: Vec<_> = referenced.iter().filter(|(table, _)| *table == desc.table).cloned().collect();
         self.no_system_time(&own, (&format!("the triggered action of trigger {}", desc.name), "§11.49 SR12"), false)?;
         Ok((reads, referenced, sequences))
@@ -265,9 +267,9 @@ impl State {
         };
         let target = insert_target_in(self, &into, (Principal::sole(self.catalog.roles(), owner), cx.schema, Now::default()), None)?;
         // [ISO/IEC 9075-11:2006 draft §6.35 Description 1c, §6.54
-        // Description 1d; ISO/IEC 9075-2:2023 §11.49 GR5i] the columns its
-        // <insert column list> names, of the triggered action column set
-        // and of each Description's.
+        // Description 1d; ISO/IEC 9075-2:2023 §11.49 GR5i] The columns its
+        // <insert column list> names are in the triggered action column set
+        // and in each Description's.
         if let Some(uses) = cx.uses {
             let table = qualify(&ins.table, cx.schema);
             uses.borrow_mut().extend(ins.columns.iter().flatten().map(|c| (table.clone(), c.name.clone())));
@@ -283,7 +285,8 @@ impl State {
     fn bind_triggered_merge(&self, cx: Context<'_>, m: &MergeStatement, (owner, params): (&str, &Params)) -> Result<()> {
         let (targets, held) = inserting(self, m, ((Principal::sole(self.catalog.roles(), owner), cx.schema, Now::default()), params))?;
         let objects: Vec<Vec<ObjectColumn>> = targets.iter().map(Inserting::objects).collect();
-        // Of a view its triggers take whole, over its rows, none read.
+        // A view whose triggers take its change whole has its rows given
+        // as empty transition rows, since none is read.
         let none = held.then(|| TransitionRows::new(self.list_space()));
         bind_merge(cx, m, &objects, none.as_ref()).map(drop)
     }
@@ -291,8 +294,8 @@ impl State {
     /// `stmt` of a triggered action, or of the body of an SQL-invoked
     /// procedure, bound in `cx` as its owner `owner` would with `params`.
     pub(in crate::db) fn bind_triggered(&self, cx: Context<'_>, stmt: &SqlStatement, (owner, params): (&str, &Params)) -> Result<()> {
-        // [ISO/IEC 9075-14:2006 draft §14.3 to §14.7 SR1, SR2] its XML
-        // options in scope as it is bound.
+        // [ISO/IEC 9075-14:2006 draft §14.3 to §14.7 SR1, SR2] Its XML
+        // options are in scope as it is bound.
         if let Some(options) = stmt.xml_options() {
             let scoped = params.clone().with_xml_options(Some(options));
             return self.bind_triggered_in(Context { params: &scoped, ..cx }, stmt, (owner, &scoped));
@@ -300,7 +303,7 @@ impl State {
         self.bind_triggered_in(cx, stmt, (owner, params))
     }
 
-    /// `bind_triggered`, the statement's XML options in scope.
+    /// `bind_triggered`, with the statement's XML options in scope.
     fn bind_triggered_in(&self, cx: Context<'_>, stmt: &SqlStatement, (owner, params): (&str, &Params)) -> Result<()> {
         // A change of a view only its INSTEAD OF triggers change.
         if bind_taken(cx, stmt)? {
@@ -317,17 +320,17 @@ impl State {
             SqlStatement::GetDiagnostics(_) => Ok(()),
             SqlStatement::Control(_) | SqlStatement::Signal(_) => self.bind_program_checked(cx, stmt, (owner, params), None),
             SqlStatement::UpdatePositioned { .. } | SqlStatement::DeletePositioned { .. } => bind_positioned(cx, stmt),
-            // [ISO/IEC 9075-2:2023 §11.49 SR13] a <call statement> is an
+            // [ISO/IEC 9075-2:2023 §11.49 SR13] A <call statement> is an
             // <SQL procedure statement> a triggered action may contain.
             SqlStatement::Call(call) => Self::bind_call(cx, call).map(drop),
-            // [ISO/IEC 9075-2:2023 §11.60 SR23f] (IA078) of a procedure's
-            // body, the statements of a PTF component procedure, on the
-            // names of its PTF data area: its operands are its own SQL
-            // variables, parameters and literals, found as it was read.
+            // [ISO/IEC 9075-2:2023 §11.60 SR23f] (IA078) A procedure's body
+            // may hold the dynamic statements of a PTF component procedure
+            // on the names of its PTF data area. Their operands are its own
+            // SQL variables, parameters and literals, found as it was read.
             SqlStatement::Dynamic(_) if params.routine_scope().is_some_and(|s| !s.name.ident.is_empty()) => Ok(()),
-            // [ISO/IEC 9075-2:2023 §9.18 GR8b iv 2] (Feature T272) of a
-            // procedure's body, a savepoint's statement; none of a
-            // triggered action [§15.21 GR6e iii].
+            // [ISO/IEC 9075-2:2023 §9.18 GR8b iv 2] (Feature T272) A
+            // procedure's body may hold a savepoint statement, and a
+            // triggered action may not [§15.21 GR6e iii].
             SqlStatement::Savepoint(_) => of_procedure(params).then_some(()).ok_or_else(refused),
             SqlStatement::Return(_)
             | SqlStatement::Close(_)
@@ -362,12 +365,13 @@ impl State {
         }
     }
 
-    /// [ISO/IEC 9075-2:2023 §12.7 SR3b] That trigger `t` may still be
-    /// defined as it is: its owner holds the privileges it needs.
+    /// [ISO/IEC 9075-2:2023 §12.7 SR3b] Checks that trigger `t` may still
+    /// be defined as it is, because its owner holds the privileges it
+    /// needs.
     ///
     /// # Errors
     ///
-    /// As `create_trigger`'s, of its privileges and its action.
+    /// As `create_trigger` fails for its privileges and its action.
     pub(in crate::db) fn trigger_binds(&self, t: &TriggerDesc) -> Result<()> {
         let definition = parsed(&t.text)?;
         let owner = owner_of(&*self.catalog, &t.name.auth).to_owned();
@@ -391,8 +395,8 @@ impl State {
         Ok(columns)
     }
 
-    /// [ISO/IEC 9075-2:2023 §11.50] DROP TRIGGER `qn`: its descriptor
-    /// destroyed [GR2], and of an INSTEAD OF trigger the privileges it gave
+    /// [ISO/IEC 9075-2:2023 §11.50] DROP TRIGGER `qn`. Its descriptor is
+    /// destroyed [GR2]. For an INSTEAD OF trigger the privileges it gave are
     /// revoked [GR1].
     ///
     /// # Errors
@@ -406,7 +410,7 @@ impl State {
         catalog.remove_trigger(qn);
         self.catalog = Arc::from(catalog);
         let mut dropped = Dropped { names: vec![qn.clone(), desc.table.clone()], ..Dropped::default() };
-        // Of a view dropped, its privileges went with it.
+        // If the view itself is being dropped, its privileges go with it.
         if desc.instead() && self.catalog.view(&desc.table).is_some() {
             dropped.absorb(self.revoke_instead(&desc)?);
         }
@@ -424,10 +428,10 @@ fn event_of(e: &Written) -> TriggerEvent {
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §11.49 SR13, SR14a] That `stmt`, its names in
-/// schema `schema`, is one a triggered action of a trigger of action time
-/// `time` may run (IA046, IA047): of a BEFORE trigger, no CALL of a
-/// procedure that possibly modifies SQL-data either.
+/// [ISO/IEC 9075-2:2023 §11.49 SR13, SR14a] Checks that `stmt`, its names
+/// in schema `schema`, is one a triggered action of a trigger of action
+/// time `time` may run (IA046, IA047). A BEFORE trigger changes no data,
+/// and calls no procedure that possibly modifies SQL-data either.
 fn allowed(st: &State, stmt: &SqlStatement, (time, schema): (ActionTime, &str)) -> Result<()> {
     let changes = matches!(
         stmt,

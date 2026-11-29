@@ -24,8 +24,8 @@ fn subtypes_are_of_their_supertypes_4_9_3_1() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §4.1.4] structured types are compatible
 /// with themselves alone, a subtype with no supertype; predefined types
-/// as they compare. MC/DC: both structured (equal, not); one structured;
-/// neither.
+/// as they compare. For MC/DC both types are structured (equal and not),
+/// one is, or neither is.
 #[test]
 fn compatibility_of_types_4_1_4() {
     let (a, b) = (structured("A", &[]), structured("B", &["A"]));
