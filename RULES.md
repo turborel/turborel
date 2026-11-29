@@ -14299,150 +14299,153 @@ the same, undone as any failed statement is.
 The batch filter passes each conjunct only the rows the one before it
 kept (D354), so the order of a filter's conjuncts decides how many rows
 each one judges. The planner orders the conjuncts of a filter over a
-table read in ascending order of rank, a conjunct's cost a row over
-the share of rows it drops, as Hellerstein and Stonebraker order a
+table read in ascending order of rank, a conjunct's cost a row over the
+share of rows it drops, as Hellerstein and Stonebraker order a
 selection's predicates (SIGMOD 1993). Conjuncts of equal rank keep the
-written order (`physical/cost/conjuncts.rs`). A column compared with a
-constant or tested for null costs least. A set of constants searched
-costs more, then a comparison of expressions, then a pattern, and a
-conjunct with a subquery comes last. A filter one of whose conjuncts
-can raise an error keeps the written order, because each of its
-conjuncts is judged of every row anyway (D15).
+written order (`physical/cost/conjuncts.rs`).
 
-The weights the planner prices operators by are measured by
-`bench/analytics/costs.rs` (`TURBOREL_BENCH_ANALYTICS_ONLY=costs`). It
-times a scan by batch and a row at a time, of the row store and the
-column store, a hash join, groupings of few and of many groups, a sort,
-each of those past a small work area, and a part on several threads.
-It then prints each weight in rows of the row store's scan, the unit of
-the planner's costs.
+A column compared with a constant or tested for null costs least. A set
+of constants searched costs more, then a comparison of expressions, then
+a pattern, and a conjunct with a subquery comes last. A filter one of
+whose conjuncts can raise an error keeps the written order, because
+each of its conjuncts is judged of every row anyway (D15).
+
+The weights the planner prices operators by are measured by a
+calibration program (`bench/analytics/costs.rs`). It times a scan by
+batch and a row at a time, of the row store and the column store, a
+hash join, groupings of few and of many groups, a sort, each of those
+past a small work area, and a part on several threads. It gives each
+weight in rows of the row store's scan, the unit of the planner's costs.
+
 #### D675. A correlated subquery learns its plan with its outer references as slots, keeps it once its runs agree, and fills it at each later run
 
-A correlated subquery left nested ran once for each distinct set of its
-outer values, and each run bound the values as constants, then
-optimized and planned the subquery as any query. Every rule's and the
-planner's fixed cost was paid once for each outer row, and that cost
-was most of a nested scalar COUNT, MIN or AVG, as queries 2 and 17 of
-TPC-H have.
+A correlated subquery left nested runs once for each distinct set of
+its outer values. Were each run to bind the values as constants, then
+optimize and plan the subquery as any query, every rule's and the
+planner's fixed cost would be paid once for each outer row. That cost
+would be most of a nested scalar COUNT, MIN or AVG.
 
-The runner now also makes the subquery's plan with each outer reference
-a slot (`Expr::Dynamic`), optimized once (`exec/subquery/planned.rs`).
-A slot takes the type of its first value's kind, as wide as the kind
-is; it says only whether an index places the value as it is, and stands
-for it as the planner estimates. A subquery learns its plan as a
-prepared query does (D45, D414): each of its first runs plans it with
-its values, which it runs, and with its slots, its paths chosen by its
-values. A plan with slots that is one probe of a whole unique key is
-kept at once; any other once `LEARNED_RUNS` runs in a row make the two
-plans one shape. Each later run fills the kept plan with its values as
-they are, never cast, so the plan is the one binding them makes
-(`Placing::AsIs`), and runs it. A subquery whose plans keep changing is
-planned at each run after `MOST_LEARNING_RUNS`.
+So the runner also makes the subquery's plan with each outer reference
+a slot (`Expr::Dynamic`), optimized once (`exec/subquery/planned.rs`). A
+slot takes the type of its first value's kind, as wide as the kind is.
+It says only whether an index places the value as it is, and stands for
+it as the planner estimates.
+
+A subquery learns its plan as a prepared query does (D45, D414). Each of
+its first runs plans it with its values, which it runs, and with its
+slots, its paths chosen by its values. A plan with slots that is one
+probe of a whole unique key is kept at once. Any other is kept once
+`LEARNED_RUNS` runs in a row make the two plans one shape. Each later
+run fills the kept plan with its values as they are, never cast, so the
+plan is the one binding them makes (`Placing::AsIs`), and runs it. A
+subquery whose plans keep changing is planned at each run after
+`MOST_LEARNING_RUNS`.
 
 Some values choose another plan than others. A value of many rows may
-choose a scan, and one of few an index. Planning once per shape, or again whenever
-the estimate's bucket changes, would need the estimate of each run's
-values before its plan, which is most of planning's cost. The rule
-measured instead keeps a plan only once consecutive runs agree, as a
-prepared query does, and plans every run of a subquery whose values
-disagree, as before. A plan kept is the plan the next values would
-choose until values that would choose another arrive, the trade D45
-already makes.
+choose a scan, and one of few an index. Planning once per shape, or
+again whenever the estimate's bucket changes, would need the estimate
+of each run's values before its plan, which is most of planning's cost.
+So a plan is kept only once consecutive runs agree, as a prepared
+query's is, and every run of a subquery whose values disagree is
+planned. A plan kept is the plan the next values would choose until
+values that would choose another arrive, the trade D45 makes.
 
-A run is planned alone, the plan still kept, when a value is of
-another kind than its slot's, or null. Bound, a comparison with a null
-is unknown and reads nothing, where a probe by it would find the rows
+A run is planned alone, the plan still kept, when a value is of another
+kind than its slot's, or null. Bound, a comparison with a null is
+unknown and reads nothing, where a probe by it would find the rows
 whose key is null. A null says nothing of its kind either, so a
 subquery learns from its first run with none. Within a kind a value is
 placed as it is whatever its scale, length or precision, as an index
-places it (`physical/probe.rs`). A subquery whose outer
-value is of a kind no index places as it is (a large object, a
-collection, a row, a structured, JSON, XML or extension value), or
-whose plan holds a slot of its own, is planned at each run. The rows
-of each run are gathered, spilled, kept by outer values and decorrelated
-after EXECUTOR.DECORRELATE_AFTER_RUNS as before (D35, D38), and a run
-checks for a cancel as any plan does (D44).
+places it (`physical/probe.rs`).
+
+A subquery is planned at each run if its outer value is of a kind no
+index places as it is, or if its plan holds a slot of its own. Those
+kinds are a large object, a collection, a row, a structured, JSON, XML
+or extension value. The rows of each run are gathered, spilled, kept by
+outer values and decorrelated after EXECUTOR.DECORRELATE_AFTER_RUNS
+(D35, D38), and a run checks for a cancel as any plan does (D44).
 
 A subquery that will be decorrelated after fewer runs than
-`MOST_LEARNING_RUNS` is planned at each run until then, as before. Its
-learning runs plan it twice, and the few runs left between its plan
-kept and its decorrelation do not win that back. Measured on nested
-EXISTS, NOT EXISTS and NOT IN over unindexed tables, learning there
-cost a little on every statement, and waiting for decorrelation costs
-nothing. EXECUTOR.KEEP_SUBQUERY_PLANS,
-ON by default and of a session's scope, turns it off, as to compare the
-two.
+`MOST_LEARNING_RUNS` is planned at each run until then. Its learning
+runs plan it twice, and the few runs left between its plan kept and its
+decorrelation do not win that back. Of nested EXISTS, NOT EXISTS and
+NOT IN over unindexed tables, learning there costs a little on every
+statement, and waiting for decorrelation costs nothing.
+EXECUTOR.KEEP_SUBQUERY_PLANS, ON by default and of a session's scope,
+turns it off, so the two can be compared.
 
 #### D682. The system's threads are asked once, by the thread starting the first database
 
 EXECUTOR.WORKERS of 0 sizes the workers and every parallel part's
 degree by the threads the system runs at once (D290, D291), asked once
-(D405). It was asked as the first statement was planned, by that
-statement's thread. A thread held to fewer processors than its process,
-as a session's thread may be, saw only those, and every part after was
-planned for them. It is now asked as the first database starts
-(`Database::over`), by the thread starting it, and kept for every
-statement after (`physical::system_threads`).
+(D405). A thread held to fewer processors than its process, as a
+session's thread may be, sees only those. Were the system asked by the
+thread planning the first statement, every part after could be planned
+for those few. So it is asked as the first database starts
+(`Database::over`, `db/database.rs`), by the thread starting it, and
+kept for every statement after (`physical::system_threads`).
 
 #### D683. Work grants share half of what the buffer pools leave of the budget
 
-Grants kept half the whole budget for what reserves beside them (D298).
-A buffer pool is reserved of the same budget, and one of more than half
-of it left the grants nothing. Every operator then held the floor, and a
-hash join whose right operand was a few megabytes was partitioned and
-spilled, while the same join run in parallel was granted its ceiling.
-A database's buffer pools now reserve their bytes as standing, held
-while it is open (`Reservation::stand`). Grants share half of what the
-standing reservations leave, and the other half stays for spill areas,
-which a statement reserves and which never shrink the grants' share. A
-database's areas count the bytes their grants hold, and a grant takes
-half of the share they left. Every grant is reserved of the budget, so
-however many run at once they never take more than is free
+A buffer pool is reserved of the same budget as the work grants (D298).
+Were grants to keep half the whole budget for what reserves beside them,
+a pool of more than half of it would leave the grants nothing. Every
+operator would hold the floor, and a hash join whose right operand was a
+few megabytes would be partitioned and spilled.
+
+So a database's buffer pools reserve their bytes as standing, held while
+it is open (`Reservation::stand`, `memory.rs`). Grants share half of
+what the standing reservations leave. The other half stays for spill
+areas, which a statement reserves and which never shrink the grants'
+share. A database's areas count the bytes their grants hold, and a
+grant takes half of the share they left. Every grant is reserved of the
+budget, so however many run at once they never take more than is free
 (`spill/grant.rs`). The planner's estimate of an operator's grant, by
 which it costs what the operator spills (D651), is the same function's
 (`WorkAreas::would_grant`).
+
 #### D651. Costs count what an operator spills past its grant, at its rows' width
 
-A hash join's build, a hashed grouping and a sort were priced as if they
-held every row in memory, though past their grant they write rows to the
-spill area and read them back. The planner now estimates the grant
-`spill/grant.rs` would give the operator as the statement is planned
-(D298). That is half of what the grants' half of the budget has free, at
-most MEMORY.WORK_BYTES and at least the floor every operator holds. Rows
-are held at their width, the bytes the table's statistics give a row
-for the columns read, else an integer's a column, and an entry's bytes
-more (`physical/cost/spill.rs`). An operator whose rows outgrow the
-grant pays for each row written and read once more, at a weight a row
-and a weight a byte. A hash join past its grant partitions both of its
-operands, as a Grace hash join does, so it pays for the rows of both.
-A sort pays for its own rows. So a merge join of inputs already in
-order, an index read in the order asked and a grouping streamed in its
-keys' order win where holding the rows would spill, and a wide build
-fills its grant sooner than a narrow one. The weights come from
-`bench/analytics/costs.rs` (D650).
+A hash join's build, a hashed grouping and a sort write rows to the
+spill area past their grant and read them back. So the planner
+estimates the grant `spill/grant.rs` would give the operator as the
+statement is planned (D298). That is half of what the grants' half of
+the budget has free, at most MEMORY.WORK_BYTES and at least the floor
+every operator holds. Rows are held at their width, the bytes the
+table's statistics give a row for the columns read, else an integer's a
+column, and an entry's bytes more (`physical/cost/spill.rs`).
+
+An operator whose rows outgrow the grant pays for each row written and
+read once more, at a weight a row and a weight a byte. A hash join past
+its grant partitions both of its operands, as a Grace hash join does, so
+it pays for the rows of both. A sort pays for its own rows. So a merge
+join of inputs already in order, an index read in the order asked and a
+grouping streamed in its keys' order win where holding the rows would
+spill, and a wide build fills its grant sooner than a narrow one. The
+weights are measured as D650 says.
 
 #### D652. A join's method is chosen seeing the degree its part will run at
 
-The parallel pass (D291) comes after the plan is chosen, so an index
-nested-loop join running on one thread could be taken over a hash join
-that eight threads would run. Costs now anticipate the pass by its own
-rule. A part's degree is as many threads as morsels its tables hold, up
-to EXECUTOR.DEGREE or the workers, and one below
-EXECUTOR.PARALLEL_MIN_ROWS (`physical/cost/parallel.rs`, which the pass
-calls too). A hash join's read of a built table and the hashing of
-either operand's rows are divided by the degree of their parts. An
-index join's probes are not, since they run on the statement's thread.
-A part of more than one thread costs its start, as the calibration
-bench measures it, so a part only just past the least rows gains less
-than its degree. The pass still marks the parts; the costs only foresee
-it.
+The parallel pass (D291) comes after the plan is chosen. Costs blind to
+it could take an index nested-loop join running on one thread over a
+hash join that eight threads would run. So costs anticipate the pass by
+its own rule (`physical/cost/parallel.rs`, which the pass calls too). A
+part's degree is as many threads as morsels its tables hold, up to
+EXECUTOR.DEGREE or the workers, and one below EXECUTOR.PARALLEL_MIN_ROWS.
 
-A part gains only what its tables let its threads gain. The calibration
-bench measures a part over the row store no faster on eight threads than
-one thread reading by batch, so a row-store part's threads past the first
-gain nothing in its cost, and a plan is never chosen for a gain its part
-does not give. A column-store part gains its whole degree. The row
-store's share rises as its parallel parts are measured faster.
+A hash join's read of a built table and the hashing of either operand's
+rows are divided by the degree of their parts. An index join's probes
+are not, since they run on the statement's thread. A part of more than
+one thread costs its start, as calibration measures it (D650), so a part
+only just past the least rows gains less than its degree. The pass marks
+the parts, and the costs only foresee it.
+
+A part gains only what its tables let its threads gain. Calibration
+finds a part over the row store on eight threads no faster than one
+thread reading by batch. So a row-store part's threads past the first
+gain nothing in its cost (`ROW_STORE_GAIN`), and a plan is never chosen
+for a gain its part does not give. A column-store part gains its whole
+degree.
 
 #### D653. A hash join's cost counts the probing rows its runtime filter leaves
 
@@ -14452,12 +14455,14 @@ holds before the join hashes it. Of each class of the join's
 equalities, the share of probing rows it keeps is the built operand's
 distinct values, at most its rows, over the probing operand's
 (`physical/cost/runtime.rs`, after Zhu et al., PVLDB 2017). The join's
-classes give the least share. Each probing row still pays the filter's
-test. A filter keeping more than nine rows in ten costs nothing, as the
-executor stops judging by one. Only inner joins count it, since the
-preserved side of an outer join keeps every row. With EXECUTOR.BATCHES
-or EXECUTOR.RUNTIME_FILTERS OFF, none is counted. So join orders put a
-selective build where its filter reaches the scan it drops rows of.
+classes give the least share.
+
+Each probing row still pays the filter's test. A filter keeping more
+than nine rows in ten costs nothing, as the executor stops judging by
+one. Only inner joins count it, since the preserved side of an outer
+join keeps every row. With EXECUTOR.BATCHES or EXECUTOR.RUNTIME_FILTERS
+OFF, none is counted. So join orders put a selective build where its
+filter reaches the scan it drops rows of.
 
 #### D500. B-link nodes keep a prefix, key heads and hints, and index entries carry a hint to their row's table leaf
 
