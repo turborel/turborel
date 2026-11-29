@@ -11,11 +11,12 @@
 
 use std::cmp::Ordering;
 
-use super::lob::Lob;
 use super::types::composite::{bucket_parts, compare_parts};
-use super::types::{BINARY_VARYING, MAX_TYPE_NESTING, SqlType};
+use super::types::{BINARY_VARYING, SqlType};
 use super::{DecFloat, Decimal, Value};
-use crate::error::{Code, Result, SqlError};
+
+mod proxies;
+pub use proxies::{LobEquality, any_lob, compare_checked, lob_proxies, proxies, row_proxies};
 
 /// [X3.135-1986 §5.11 GR5] Compares character strings after padding the
 /// shorter with spaces. The collating sequence is implementor-defined
@@ -134,174 +135,6 @@ pub fn compare(a: &Value, b: &Value) -> Option<Ordering> {
         // [ISO/IEC 9075-2:2023 §4.6.2] a truth value with truth values alone.
         (Value::Bool(_), _) | (_, Value::Bool(_)) => None,
     }
-}
-
-/// [ISO/IEC 9075-2:2023 §8.2] `compare`, of values that may be or hold
-/// large objects, each read as it must be (`proxies`).
-///
-/// # Errors
-///
-/// As reading a large object fails; SQLCODE -910 if a value nests deeper
-/// than a type may.
-pub fn compare_checked(a: &Value, b: &Value) -> Result<Option<Ordering>> {
-    Ok(match proxies(a, b)? {
-        Some((x, y)) => compare(&x, &y),
-        None => compare(a, b),
-    })
-}
-
-/// [ISO/IEC 9075-2:2023 §8.2 GR3, GR4] `a` and `b`, each large object of
-/// one and the string of its family at the same place in the other made
-/// truth values. They are compared a chunk at a time, in arrays and rows
-/// alike, and become TRUE and whether they are equal. So `compare` and the
-/// rules of rows and arrays give "=" and "<>" of the values, the
-/// operations a large object takes [§9.14 SR3]. None if neither holds a
-/// large object, as most do not, and then the values themselves serve.
-///
-/// # Errors
-///
-/// As `compare_checked`.
-pub fn proxies(a: &Value, b: &Value) -> Result<Option<(Value, Value)>> {
-    if !holds_lob(a, 0)? && !holds_lob(b, 0)? {
-        return Ok(None);
-    }
-    proxied(a, b, 0, Some(&binary_equal)).map(Some)
-}
-
-/// \[DESIGN\] Two large objects of one kind equal as `Lob::compare_to`
-/// says, under the default collation or as binary.
-fn binary_equal(a: &Lob, b: &Lob) -> Result<bool> {
-    Ok(a.compare_to(b)?.is_eq())
-}
-
-/// How two large objects are told equal, under a collation or not.
-pub type LobEquality<'e> = &'e dyn Fn(&Lob, &Lob) -> Result<bool>;
-
-/// `proxies` of `a` and `b`, two large objects at one place told equal by
-/// `equal`. With no `equal` they are not read, and each proxy is TRUE
-/// whether they are equal or not.
-///
-/// # Errors
-///
-/// As `compare_checked`.
-pub fn lob_proxies(a: &Value, b: &Value, equal: Option<LobEquality<'_>>) -> Result<(Value, Value)> {
-    proxied(a, b, 0, equal)
-}
-
-/// `proxies` of each pair of `xs` and `ys`, the fields of two rows. None
-/// if no field holds a large object.
-///
-/// # Errors
-///
-/// As `compare_checked`.
-pub fn row_proxies(xs: &[Value], ys: &[Value]) -> Result<Option<(Vec<Value>, Vec<Value>)>> {
-    if !any_lob(xs)? && !any_lob(ys)? {
-        return Ok(None);
-    }
-    let (mut ps, mut qs) = (Vec::with_capacity(xs.len()), Vec::with_capacity(ys.len()));
-    for (x, y) in xs.iter().zip(ys) {
-        let (p, q) = proxied(x, y, 0, Some(&binary_equal))?;
-        ps.push(p);
-        qs.push(q);
-    }
-    // Fields past the shorter, of rows not of one degree, which no rule
-    // pairs.
-    ps.extend(xs.iter().skip(ys.len()).cloned());
-    qs.extend(ys.iter().skip(xs.len()).cloned());
-    Ok(Some((ps, qs)))
-}
-
-/// Whether any of `values` is or holds a large object.
-///
-/// # Errors
-///
-/// SQLCODE -910 if a value nests deeper than a type may.
-pub fn any_lob(values: &[Value]) -> Result<bool> {
-    for v in values {
-        if holds_lob(v, 0)? {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
-/// Whether `v` is or holds a large object, `depth` levels into arrays and
-/// rows.
-fn holds_lob(v: &Value, depth: usize) -> Result<bool> {
-    if depth > MAX_TYPE_NESTING {
-        return Err(too_deep());
-    }
-    match v {
-        Value::Lob(_) => Ok(true),
-        Value::Array(parts) | Value::Multiset(parts) | Value::Row(parts) => any_held(parts, depth),
-        Value::Structured(s) => any_held(&s.attributes, depth),
-        Value::Null
-        | Value::Char(_)
-        | Value::Exact(_)
-        | Value::Approx(_)
-        | Value::DecFloat(_)
-        | Value::Binary(_)
-        | Value::Bool(_)
-        | Value::Datetime(_)
-        | Value::Interval(_)
-        | Value::Reference(_)
-        | Value::Json(_)
-        | Value::Extension(_)
-        | Value::Xml(_) => Ok(false),
-    }
-}
-
-/// Whether any of `parts`, `depth` levels in, holds a large object.
-fn any_held(parts: &[Value], depth: usize) -> Result<bool> {
-    for p in parts {
-        if holds_lob(p, depth.saturating_add(1))? {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
-/// `proxies`, `depth` levels into arrays and rows, two large objects told
-/// equal by `equal`, or not read if none.
-fn proxied(a: &Value, b: &Value, depth: usize, equal: Option<LobEquality<'_>>) -> Result<(Value, Value)> {
-    if depth > MAX_TYPE_NESTING {
-        return Err(too_deep());
-    }
-    if let (Value::Array(x), Value::Array(y)) | (Value::Row(x), Value::Row(y)) = (a, b)
-        && x.len() == y.len()
-    {
-        let (mut xs, mut ys) = (Vec::with_capacity(x.len()), Vec::with_capacity(y.len()));
-        for (p, q) in x.iter().zip(y.iter()) {
-            let (p, q) = proxied(p, q, depth.saturating_add(1), equal)?;
-            xs.push(p);
-            ys.push(q);
-        }
-        let wrap = |parts: Vec<Value>| if matches!(a, Value::Array(_)) { Value::Array(parts.into()) } else { Value::Row(parts.into()) };
-        return Ok((wrap(xs), wrap(ys)));
-    }
-    // A large object and the null value make TRUE for the large object,
-    // so the proxies are as null as the values.
-    if let (Value::Lob(_), Value::Null) = (a, b) {
-        return Ok((Value::Bool(true), Value::Null));
-    }
-    if let (Value::Null, Value::Lob(_)) = (a, b) {
-        return Ok((Value::Null, Value::Bool(true)));
-    }
-    if let (Value::Lob(l), other) | (other, Value::Lob(l)) = (a, b)
-        && let Some(them) = super::types::lob::as_lob(other, l.kind())
-    {
-        let same = match equal {
-            Some(equal) => equal(l, &them)?,
-            None => true,
-        };
-        return Ok((Value::Bool(true), Value::Bool(same)));
-    }
-    Ok((a.clone(), b.clone()))
-}
-
-/// A value nested deeper than any type nests.
-fn too_deep() -> SqlError {
-    SqlError::new(Code::Api, format!("[DESIGN] a value nested deeper than the {MAX_TYPE_NESTING} levels a type may"))
 }
 
 /// [ISO/IEC 9075-2:2023 §8.2 GR1b] Two arrays pair by pair, their
