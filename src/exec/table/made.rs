@@ -42,8 +42,8 @@ pub(super) fn part_of(hash: u64, parts: usize) -> usize {
 /// groups and entries each, and a partition of a grouping of a hundred
 /// million rows takes five to seven. Eight name 256 sub-parts, enough for
 /// a partition of four million groups and entries in a wave, and the
-/// counts of a Made's 64 partitions by them are 16,385 words, a
-/// sixteenth of a second-level cache of a mebibyte. A sub-part named by
+/// counts of a Made's 128 partitions by them are 32,769 words, an
+/// eighth of a second-level cache of a mebibyte. A sub-part named by
 /// more bits lies whole within one of these, so a partition split finer
 /// still reads a sub-part's entries of a Made from a stretch that holds
 /// those of its few siblings alone.

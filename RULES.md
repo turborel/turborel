@@ -886,6 +886,7 @@ verification approach DO-178C expects (§8).
 | D1375 | A comparison with the empty string of a whole run reads its column's lengths lane whole and judges it as integers |
 | D1391 | A count of the groups of a pair's first grouping by no column is read of its table, with no batch made of its groups |
 | D1405 | A morsel of a grouping whose partitions may go wide hands each partition's groups on by the sub-parts of the hash bits below it |
+| D1407 | A grouping hands its groups among 128 partitions, a join among 64 |
 
 ### The project
 
@@ -26897,6 +26898,38 @@ and thawed between two waves, gathers into the table merged of the
 Mades in the morsels' order, the same groups, first rows and states.
 Rows written by partition put so hand on what the rows appended and
 gathered so hand on.
+
+#### D1407. A grouping hands its groups among 128 partitions, a join among 64
+
+A grouping run in parallel hands each morsel's groups among partitions
+that threads merge one at a time (D355, D1300). A join's build and the
+grouping's partitions were both 64 (`probe::PARTS`). A partition of
+many groups is merged in a table larger than the caches a thread
+reaches, and each merged entry's slot and key are read from memory.
+Partitions half the size hold tables half the size, and as many more of
+their lines stay in the last-level cache while the threads merge.
+
+The grouping's partitions are now 128 (`exec/parallel/grouped/waves.rs`,
+`PARTS`), a constant measured by a sweep, and a join's stay 64. The
+hash bits a partition takes are seven, so a sub-part is named by the
+bits below them (`made/wide/part.rs`, `ABOVE`, D1405) and a partition
+split again takes the seven bits below (`made/written.rs`, D1226).
+
+The sweep ran 64, 128 and 256 partitions over groupings of many groups
+by integer keys. 128 was ahead where a partition merges many groups of
+a wide key and level elsewhere, and a profile showed the merge of the
+grouping that gained most cut by nearly a third. 256 lost where a
+morsel's groups are many, as each morsel scatters its groups into twice
+the buckets. No count derived from the groups expected, the bytes of an
+entry and the threads merging, against the last-level cache, fits what
+was measured. The grouping of the most groups, of one integer key,
+gained nothing from 128 and lost at 256, while one of half as many
+groups of four keys gained the most, so the constant is the sweep's.
+
+The count changes no group, first row or result, only which partition a
+group is merged in, so no requirement fails without it and no mutation
+removes it. The groupings' tests, run with the new count, hold the same
+groups, first rows and results as before.
 
 ## 2. Project layout
 

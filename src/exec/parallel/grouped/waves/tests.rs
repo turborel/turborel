@@ -6,10 +6,10 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use super::super::super::pipeline::Pipeline;
-use super::super::super::probe::PARTS;
 use super::super::super::{Held, Limit};
 use super::super::top::Top;
 use super::super::{Ordered, grouping_of, read_of};
+use super::PARTS;
 use super::wide::Widen;
 use super::{Forced, How, Reduction, few, waved_as};
 use crate::db::{Database, Session};

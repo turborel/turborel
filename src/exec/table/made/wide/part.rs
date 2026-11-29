@@ -23,7 +23,7 @@ use crate::storage::mask::index;
 
 /// The bits of a hash above those a sub-part is named by: those the
 /// first level of a grouping's partitions takes (`made/written.rs`).
-const ABOVE: u32 = 6;
+const ABOVE: u32 = 7;
 
 /// The bits of a hash, 64.
 const WORD: u32 = u64::BITS;

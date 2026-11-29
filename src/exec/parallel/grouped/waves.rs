@@ -43,7 +43,6 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use super::super::pipeline::Pipeline;
-use super::super::probe::PARTS;
 use super::super::run::{Lead, Morsels, Work};
 use super::super::{Held, Limit};
 use super::{Grouping, Waved, first_of};
@@ -57,6 +56,14 @@ use spilled::Spilled;
 pub(super) use spilled::given_of;
 use split::finished_wave;
 use wide::{Kept, WIDE, Widen, fine_of, thawed_and_merged};
+
+/// \[DESIGN\] (RULES.md D1407) The partitions a grouping's morsels hand
+/// their groups among, 128. A sweep of 64, 128 and 256 measured 128
+/// ahead where partitions merge many groups, the merge of a partition
+/// half the size reading fewer of its lines from memory, and level
+/// elsewhere. 256 scatters each morsel into twice the buckets and lost.
+/// A join's partitions stay `probe::PARTS`.
+pub(in crate::exec::parallel::grouped) const PARTS: usize = 128;
 
 /// \[DESIGN\] The rows of a morsel each of its groups stands for, on each
 /// thread, at least, for the statement's thread to merge the morsel's

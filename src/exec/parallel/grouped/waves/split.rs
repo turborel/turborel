@@ -33,12 +33,12 @@
 
 use std::sync::{Arc, PoisonError};
 
-use super::super::super::probe::PARTS;
 use super::super::super::run::{Lead, Morsels};
 use super::super::Grouping;
 use super::super::regrouped::Outer;
 use super::super::runs::Run;
 use super::Frozen;
+use super::PARTS;
 use super::wide::{Kept, Widen, kept_of, thawed_and_merged};
 use crate::error::Result;
 use crate::exec::table::{GroupTable, Made};

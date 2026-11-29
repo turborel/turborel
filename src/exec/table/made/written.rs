@@ -65,7 +65,7 @@ impl Made {
     /// \[DESIGN\] (RULES.md D1113, D1226) The partition of `parts`, at
     /// `level` levels below the first, that group `g` falls in: of the hash
     /// its partition was found by, its key's of `lanes` alone if any, else
-    /// its whole key's, six bits below those of the level above, so a
+    /// its whole key's, seven bits below those of the level above, so a
     /// partition split again keeps every group of a value of `lanes` in
     /// one part.
     pub(in crate::exec) fn part_at(&self, g: usize, (lanes, seed): (&[usize], &Seed), (parts, level): (usize, u32)) -> usize {
@@ -75,7 +75,7 @@ impl Made {
 }
 
 /// The bits of a hash each level of partitions takes.
-const PART_BITS: u32 = 6;
+const PART_BITS: u32 = 7;
 
 // Unit tests: groups read back merge as those written (RULES.md R-TEST-1).
 #[cfg(test)]
