@@ -26,6 +26,11 @@ use crate::value::types::composite::lob_ordered;
 use crate::value::types::{ArrayType, Field};
 use crate::value::{DataType, Value, lob_proxies};
 
+/// \[DESIGN\] The octets of a large object read into one window, by a
+/// search from its start or a trim from its end. It is a quarter of a
+/// chunk, so a window read touches one chunk or two.
+const WINDOW_OCTETS: u64 = 65_536;
+
 /// Which operand's proxy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Side {

@@ -5,12 +5,9 @@
 //! strings by position, so a large object is read through two windows of
 //! its octets, the last two read.
 
+use super::WINDOW_OCTETS;
 use crate::error::Result;
 use crate::value::lob::{Lob, LobReader, broken};
-
-/// \[DESIGN\] The octets of a large object read into one window. It is a
-/// quarter of a chunk, so a window read touches one chunk or two.
-const WINDOW_OCTETS: u64 = 65_536;
 
 /// The octets of a string, read by position.
 pub(crate) enum Octets<'a> {

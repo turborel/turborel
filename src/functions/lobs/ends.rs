@@ -4,11 +4,9 @@
 //! time, and from its end a window at a time, read backwards. The trim is
 //! then a slice.
 
+use super::WINDOW_OCTETS;
 use crate::error::Result;
 use crate::value::lob::{Lob, LobChars, broken};
-
-/// \[DESIGN\] The octets read at once from the end of a large object.
-const WINDOW_OCTETS: u64 = 65_536;
 
 /// Whether `b` continues a UTF-8 character, not beginning one.
 fn continues(b: u8) -> bool {

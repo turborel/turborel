@@ -44,3 +44,23 @@ fn calls_map_names() {
     assert_eq!(error.sqlstate().as_str(), "22001");
     assert!(NameToIdentifier.call(&[]).is_err());
 }
+
+/// Verifies: [DESIGN] RULES.md R-ERR-2 an error of IDENTIFIER_TO_XMLNAME
+/// names the variant called. The fully escaping one names itself when given
+/// no argument, an argument of no character string, or text whose mapping
+/// is too long. Regression (R-TEST-7) for every error naming the partial
+/// variant.
+#[test]
+fn errors_name_the_variant_called() {
+    let full = IdentifierToName(Escape::Full);
+    let long = Value::Char(" ".repeat(usize::try_from(MAX_CHARACTER_LENGTH).unwrap()).into());
+    let errors = [
+        full.return_type(&[]).unwrap_err(),
+        full.return_type(&[DataType::Boolean]).unwrap_err(),
+        full.call(&[]).unwrap_err(),
+        full.call(&[long]).unwrap_err(),
+    ];
+    for e in errors {
+        assert!(e.to_string().contains(IDENTIFIER_TO_XMLNAME_FULLY), "{e}");
+    }
+}

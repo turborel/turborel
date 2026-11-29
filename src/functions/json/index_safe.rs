@@ -73,3 +73,110 @@ fn cast_to(d: &KeyArgument<'_>, returning: &DataType) -> bool {
         None => d.data_type == Some(returning),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::json::parse_path;
+    use crate::value::datetime::Clocked;
+
+    /// A call of `operation` of the path `text`, passing `$x`.
+    fn call(text: &str, operation: JsonOperation) -> JsonCall {
+        JsonCall::new(text, parse_path(text, Clocked::default()).unwrap(), vec![("x".to_owned(), false)], operation)
+    }
+
+    /// Whether `c` may key an index, of a JSON context item and an integer
+    /// for `$x`.
+    fn keyed(c: &JsonCall) -> bool {
+        let int = DataType::Exact { precision: 9, scale: 0, spelled: crate::value::Spelled::Integer };
+        c.key_safe(&[
+            KeyArgument { data_type: Some(&DataType::Json), constant: None },
+            KeyArgument { data_type: Some(&int), constant: None },
+        ])
+    }
+
+    /// A JSON_VALUE of the path `text`, returning `returning`, with
+    /// `on_error`.
+    fn value(text: &str, returning: DataType, on_error: ValueSlot) -> JsonCall {
+        call(text, JsonOperation::Value { returning, on_empty: ValueSlot::Null, on_error })
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D92 a JSON_VALUE call keys an index
+    /// only if ON ERROR is not ERROR, its path reads no zoned datetime and
+    /// its returned type has no time zone. MC/DC is shown by each condition
+    /// alone making it unsafe.
+    #[test]
+    fn a_call_keys_an_index_only_without_errors_or_zones() {
+        let plain = DataType::varying(100);
+        assert!(keyed(&value("lax $.a", plain.clone(), ValueSlot::Null)));
+        assert!(!keyed(&value("lax $.a", plain.clone(), ValueSlot::Error)), "ERROR ON ERROR");
+        assert!(!keyed(&value("lax $.a.timestamp_tz()", plain.clone(), ValueSlot::Null)), "timestamp_tz()");
+        assert!(!keyed(&value("lax $.a ? (@.datetime() == $x)", plain, ValueSlot::Null)), "datetime() in a filter");
+        let tz = DataType::Timestamp { precision: 6, zoned: true };
+        assert!(!keyed(&value("lax $.a", tz, ValueSlot::Null)), "WITH TIME ZONE");
+        let unzoned = DataType::Timestamp { precision: 6, zoned: false };
+        assert!(keyed(&value("lax $.a", unzoned, ValueSlot::Null)));
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D15, D92 a zoned datetime read
+    /// anywhere in a path makes a call unsafe to key an index. It may be in
+    /// a sign's or an arithmetic's operand, a subscript and its range end,
+    /// and a filter's EXISTS, LIKE_REGEX, comparison, STARTS WITH, IS
+    /// UNKNOWN, NOT, AND and OR. A path reading only plain items in each is
+    /// safe.
+    #[test]
+    fn a_zoned_datetime_anywhere_in_a_path_is_unsafe() {
+        let exists = |text| keyed(&call(text, JsonOperation::Exists(ExistsBehavior::False)));
+        let zoned = [
+            "lax -$.a.datetime()",
+            "lax $.a + $.b.datetime()",
+            "lax $.a[$.b.datetime() to 3]",
+            "lax $.a[1 to $.b.time_tz()]",
+            "lax $.a ? (exists(@.datetime()))",
+            "lax $.a ? (@.datetime() like_regex \"x\")",
+            "lax $.a ? (@.datetime() starts with \"x\")",
+            "lax $.a ? ((@.datetime() == 1) is unknown)",
+            "lax $.a ? (!(@.datetime() == 1))",
+            "lax $.a ? (@ == 1 && @.datetime() == 1)",
+            "lax $.a ? (@ == 1 || @.datetime() == 1)",
+        ];
+        for text in zoned {
+            assert!(!exists(text), "{text}");
+        }
+        let plain = [
+            "lax -$.a.size()",
+            "lax $.a * $.b",
+            "lax $.a[1 to last]",
+            "lax $.a ? (exists(@.b) && @ like_regex \"x\" || !(@ starts with \"y\") || (@ > 1) is unknown)",
+            "lax $.*.type()",
+        ];
+        for text in plain {
+            assert!(exists(text), "{text}");
+        }
+    }
+
+    /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.43 GR2a iii] RULES.md
+    /// D92 a JSON_QUERY call keys an index only if ON ERROR is not ERROR
+    /// and it returns JSON or the longest character string, as a shorter
+    /// one raises 22001 whatever ON ERROR says.
+    #[test]
+    fn a_query_keys_an_index_only_of_caught_errors_and_whole_text() {
+        use crate::json::{Quotes, Wrapper};
+        let query = |returning, on_error| {
+            keyed(&call(
+                "lax $.a",
+                JsonOperation::Query {
+                    returning,
+                    wrapper: Wrapper::Without,
+                    quotes: Quotes::Keep,
+                    on_empty: QueryBehavior::Null,
+                    on_error,
+                },
+            ))
+        };
+        assert!(query(DataType::Json, QueryBehavior::Null));
+        assert!(query(IMPLICIT_RETURNING, QueryBehavior::EmptyArray));
+        assert!(!query(DataType::Json, QueryBehavior::Error), "ERROR ON ERROR");
+        assert!(!query(DataType::varying(100), QueryBehavior::Null), "a shorter string");
+    }
+}

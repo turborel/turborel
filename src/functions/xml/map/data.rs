@@ -81,8 +81,9 @@ impl DataShape {
 
     /// Itself, its text at most `limit` octets, so a test can reach the
     /// limit.
+    #[cfg(test)]
     #[must_use]
-    pub fn limited(self, limit: usize) -> DataShape {
+    pub(super) fn limited(self, limit: usize) -> DataShape {
         DataShape { limit, ..self }
     }
 }

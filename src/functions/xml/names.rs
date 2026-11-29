@@ -113,15 +113,15 @@ impl ScalarFunction for IdentifierToName {
     }
     /// Each character maps to at most `MOST_ESCAPED`.
     fn return_type(&self, args: &[DataType]) -> Result<DataType> {
-        let [t] = args else { return fail(Code::Api, "[DESIGN] IDENTIFIER_TO_XMLNAME takes one string") };
-        mapped(IDENTIFIER_TO_XMLNAME, t, MOST_ESCAPED, 0)
+        let [t] = args else { return fail(Code::Api, format!("[DESIGN] {} takes one string", self.name())) };
+        mapped(self.name(), t, MOST_ESCAPED, 0)
     }
     fn parameter_type(&self, _position: usize, _args: &[Option<DataType>]) -> Option<ParameterType> {
         Some(ParameterType::Of(DataType::Varying { length: MAX_CHARACTER_LENGTH, units: CharUnits::Characters }))
     }
     fn call(&self, args: &[Value]) -> Result<Value> {
-        let Some(identifier) = text(one(IDENTIFIER_TO_XMLNAME, args)?)? else { return Ok(Value::Null) };
-        within(IDENTIFIER_TO_XMLNAME, name_of(identifier, self.0))
+        let Some(identifier) = text(one(self.name(), args)?)? else { return Ok(Value::Null) };
+        within(self.name(), name_of(identifier, self.0))
     }
 }
 

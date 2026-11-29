@@ -30,6 +30,7 @@
 //! `INTERVAL_` with their fields, leading precision and, of SECOND, their
 //! fractional seconds precision, as in `INTERVAL_DAY_TO_SECOND_2_6`.
 
+use std::borrow::Cow;
 use std::fmt::Write;
 
 use super::super::super::BinaryEncoding;
@@ -398,7 +399,11 @@ fn facet_value(f: &Facet) -> String {
 /// # Errors
 ///
 /// As `type_name`.
-pub fn definitions(declared: &[Declared], catalog: &str, (encoding, nulls): (BinaryEncoding, Nulls)) -> Result<(String, bool)> {
+pub fn definitions<'a>(
+    declared: impl IntoIterator<Item = &'a Declared>,
+    catalog: &str,
+    (encoding, nulls): (BinaryEncoding, Nulls),
+) -> Result<(String, bool)> {
     let mut written: Vec<String> = Vec::new();
     let (mut text, mut xdt) = (String::new(), false);
     for d in augmented(declared) {
@@ -407,7 +412,7 @@ pub fn definitions(declared: &[Declared], catalog: &str, (encoding, nulls): (Bin
             continue;
         }
         let Some(definition) = named_type(&d, catalog, encoding, nulls)? else { continue };
-        xdt |= matches!(d, Declared::Type(DataType::Interval(_)));
+        xdt |= matches!(*d, Declared::Type(DataType::Interval(_)));
         text.push_str(&definition);
         written.push(name);
     }
@@ -419,17 +424,18 @@ pub fn definitions(declared: &[Declared], catalog: &str, (encoding, nulls): (Bin
 /// distinct type's source type \[GR3c\] and a collection type's element
 /// type \[GR3d\], and theirs in turn, depth first. Each type is a finite
 /// tree of the types it is made of, so the stack of those to come ends.
-fn augmented(declared: &[Declared]) -> Vec<Declared> {
-    let mut all = Vec::with_capacity(declared.len());
+/// Those given are borrowed, and only the types they are made of are made.
+fn augmented<'a>(declared: impl IntoIterator<Item = &'a Declared>) -> Vec<Cow<'a, Declared>> {
+    let mut all = Vec::new();
     for d in declared {
-        all.push(d.clone());
+        all.push(Cow::Borrowed(d));
         let mut next: Vec<DataType> = match d {
             Declared::Domain { data_type, .. } => vec![data_type.clone()],
             Declared::Type(t) => parts_of(t).into_iter().rev().collect(),
         };
         while let Some(t) = next.pop() {
             next.extend(parts_of(&t).into_iter().rev());
-            all.push(Declared::Type(t));
+            all.push(Cow::Owned(Declared::Type(t)));
         }
     }
     all

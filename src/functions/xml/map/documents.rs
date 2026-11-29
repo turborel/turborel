@@ -30,7 +30,7 @@
 //! are zero-length too. \[§9.9 GR5f i 7, GR9, §9.12 GR8, §9.15 GR7\] No
 //! annotation is written.
 
-use super::types::{Declared, XDT_NAMESPACE, XDT_PREFIX, definitions};
+use super::types::{XDT_NAMESPACE, XDT_PREFIX, definitions};
 use super::{Column, Source, Table, XmlMap};
 use crate::error::Result;
 use crate::xml::{Escape, Version, XS_NAMESPACE, is_ncname, name_of, name_of_parts};
@@ -97,8 +97,7 @@ impl XmlMap {
     pub(super) fn schema_document(&self) -> Result<Text> {
         let mut text = Text::default();
         let columns: Vec<&Column> = self.tables().into_iter().flat_map(|t| &t.columns).collect();
-        let declared: Vec<Declared> = columns.iter().map(|c| c.declared.clone()).collect();
-        let (xsct, xdt) = definitions(&declared, &self.catalog, (self.choices.encoding, self.choices.nulls))?;
+        let (xsct, xdt) = definitions(columns.iter().map(|c| &c.declared), &self.catalog, (self.choices.encoding, self.choices.nulls))?;
         text.v11 = columns.iter().any(|c| !is_ncname(Version::V10, &c.type_name));
         text.push(&format!(r#"<xs:schema xmlns:xs="{XS_NAMESPACE}""#));
         if xdt {

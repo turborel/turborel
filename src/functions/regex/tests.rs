@@ -345,3 +345,13 @@ fn texts_of_ascii_and_not_side_by_side_are_each_translated_as_alone() {
         }
     }
 }
+
+/// Verifies: [ISO/IEC 9075-2:2023 §6.31, §6.33] each regular expression
+/// function is made of its own name, and no other name makes one.
+#[test]
+fn each_regex_function_is_made_of_its_name() {
+    for name in REGEX_FUNCTIONS {
+        assert_eq!(regex_function(name).map(|f| f.name().to_owned()).as_deref(), Some(name));
+    }
+    assert!(regex_function(LIKE_REGEX).is_none());
+}
