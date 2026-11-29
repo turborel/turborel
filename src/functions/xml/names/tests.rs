@@ -8,11 +8,12 @@ fn varying(length: u32) -> DataType {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-14:2006 draft §9.1, §9.3 GR5]
-/// RULES.md D106: the result's length is what the mapping of the longest
-/// argument can reach: of an XML Name, twice its characters, each a
-/// double quote doubled, and the quotes; of an identifier, nine for each
-/// character, an escape beyond the Basic Multilingual Plane; at most
-/// `MAX_CHARACTER_LENGTH`; of no character string, refused.
+/// RULES.md D106 the result's length is what the mapping of the longest
+/// argument can reach. Of an XML Name it is twice its characters, each a
+/// double quote doubled, and the quotes. Of an identifier it is nine for
+/// each character, an escape beyond the Basic Multilingual Plane. It is at
+/// most `MAX_CHARACTER_LENGTH`. An argument of no character string is
+/// refused.
 #[test]
 fn result_types_bound_the_mapping() {
     let (to_identifier, partial, full) = (NameToIdentifier, IdentifierToName(Escape::Partial), IdentifierToName(Escape::Full));
@@ -26,8 +27,8 @@ fn result_types_bound_the_mapping() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-14:2006 draft §9.1, §9.3]
-/// RULES.md D106: each maps its string, the null value to the null
-/// value; a mapping longer than a character varying string holds is
+/// RULES.md D106 each maps its string, and the null value to the null
+/// value. A mapping longer than a character varying string holds is
 /// SQLSTATE 22001.
 #[test]
 fn calls_map_names() {

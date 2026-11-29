@@ -1,7 +1,7 @@
-//! [ISO/IEC 9075-14:2006 draft §11.2] XMLAGG: the concatenation of the
-//! XML values of a group, in the order of its sort keys; RETURNING
-//! CONTENT a document node of it, as XMLDOCUMENT makes one \[SR5\]. The
-//! aggregate makes the document node itself, so it is one aggregate,
+//! [ISO/IEC 9075-14:2006 draft §11.2] XMLAGG. It is the concatenation of
+//! the XML values of a group, in the order of its sort keys. RETURNING
+//! CONTENT makes a document node of it, as XMLDOCUMENT makes one \[SR5\].
+//! The aggregate makes the document node itself, so it is one aggregate,
 //! over a window too.
 
 use std::sync::Arc;
@@ -17,9 +17,9 @@ use crate::xml::{MAX_STORED, Sequence, concatenate, document};
 /// XMLAGG's name.
 pub const XMLAGG: &str = "XMLAGG";
 
-/// [§11.2 GR2] XMLAGG: its argument a row of the XML value and its sort
-/// keys, each key in its direction, its nulls placed by its null
-/// ordering, by its collation if it has one, as ARRAY_AGG's are.
+/// [§11.2 GR2] XMLAGG. Its argument is a row of the XML value and its sort
+/// keys. Each key orders in its direction, its nulls placed by its null
+/// ordering, by its collation if it has one, as ARRAY_AGG's keys do.
 #[derive(Debug)]
 pub struct XmlAggregate {
     /// Per sort key, its direction and null ordering.
@@ -30,6 +30,7 @@ pub struct XmlAggregate {
     pub content: bool,
 }
 
+/// The error of an XMLAGG given another argument than the binder gives it.
 fn no_argument() -> SqlError {
     SqlError::new(Code::Api, "[DESIGN] XMLAGG was bound without its row of an XML value and sort keys")
 }
@@ -39,12 +40,12 @@ impl AggregateFunction for XmlAggregate {
         XMLAGG
     }
 
-    /// [§11.2 SR2] Of an XML value [§6.9 SR1], ordered by keys an
-    /// ordering operation takes: RETURNING SEQUENCE, XML(SEQUENCE)
-    /// \[SR2b\]; RETURNING CONTENT, XML(CONTENT(UNTYPED)) of an UNTYPED
-    /// value \[SR2a i\], XML(CONTENT(XMLSCHEMA)) of what the value's type
-    /// of XMLSCHEMA indicates \[SR2a ii\], else XML(CONTENT(ANY)) \[SR2a
-    /// iii\]; its document node made of that type, its nodes' types kept.
+    /// [§11.2 SR2] Of an XML value [§6.9 SR1], ordered by keys an ordering
+    /// operation takes. RETURNING SEQUENCE gives XML(SEQUENCE) \[SR2b\].
+    /// RETURNING CONTENT gives XML(CONTENT(UNTYPED)) of an UNTYPED value
+    /// \[SR2a i\], XML(CONTENT(XMLSCHEMA)) of what the value's type of
+    /// XMLSCHEMA indicates \[SR2a ii\], and else XML(CONTENT(ANY)) \[SR2a
+    /// iii\]. Its document node is made of that type, its nodes' types kept.
     fn result_type(&self, arg: Option<DataType>) -> Result<DataType> {
         let Some(DataType::Row(row)) = arg else { return Err(no_argument()) };
         let value = row.fields.first().map(|f| f.data_type.clone()).ok_or_else(no_argument)?;
@@ -84,9 +85,9 @@ struct Gathered {
 }
 
 impl Accumulator for Gathered {
-    /// [§11.2 GR2c] A row whose XML value is null is removed; [GR1] data
-    /// exception, XML value overflow, once the values held pass
-    /// `MAX_STORED` octets, as no value longer is kept (RULES.md D106).
+    /// [§11.2 GR2c] A row whose XML value is null is removed. \[GR1\] The
+    /// data exception XML value overflow is raised once the values held
+    /// pass `MAX_STORED` octets, as no value longer is kept (RULES.md D106).
     fn update(&mut self, v: &Value) -> Result<()> {
         let Value::Row(row) = v else { return Err(no_argument()) };
         let Some(Value::Xml(x)) = row.first() else { return Ok(()) };
@@ -102,9 +103,9 @@ impl Accumulator for Gathered {
         Ok(())
     }
 
-    /// [§11.2 GR2d, GR2e] The null value of no rows; else the values
-    /// concatenated [§10.14] in the order of their keys, stably, and of
-    /// no keys in the order they came; RETURNING CONTENT, `document {
+    /// [§11.2 GR2d, GR2e] The null value of no rows. Else the values
+    /// concatenated [§10.14] in the order of their keys, stably, and of no
+    /// keys in the order they came. RETURNING CONTENT gives `document {
     /// $EXPR }` of that [§6.13 GR8] \[SR5\].
     fn finish(&self) -> Result<Value> {
         let mut rows: Vec<&Arc<[Value]>> = self.rows.iter().collect();

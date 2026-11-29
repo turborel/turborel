@@ -1,8 +1,8 @@
-//! The mapping of SQL values to XML [ISO/IEC 9075-14:2006 draft §9.8]:
-//! the lexical form of an SQL value of a predefined type, as XMLCAST
-//! [§6.6 GR3a] and the publishing functions write it (`xml_lexical`), and
-//! the XML text of a value of a distinct, collection, row or XML type
-//! (`xml_mapped`).
+//! The mapping of SQL values to XML [ISO/IEC 9075-14:2006 draft §9.8].
+//! `xml_lexical` gives the lexical form of an SQL value of a predefined
+//! type, as XMLCAST [§6.6 GR3a] and the publishing functions write it.
+//! `xml_mapped` gives the XML text of a value of a distinct, collection,
+//! row or XML type.
 
 use std::fmt::Write;
 
@@ -16,19 +16,20 @@ use crate::value::types::{Field as RowField, MAX_TYPE_NESTING};
 use crate::value::{CharUnits, DataType, MAX_CHARACTER_LENGTH, Value};
 use crate::xml::{Escape, Version, XSI_NAMESPACE, XSI_PREFIX, base64_text, hex_text, is_char, name_of};
 
-/// [§9.5 GR3, §9.8 GR3] How binary strings are encoded: in base64 or in
+/// [§9.5 GR3, §9.8 GR3] How binary strings are encoded, in base64 or in
 /// hex [Schema2 §3.2.16, §3.2.15].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BinaryEncoding {
-    /// BASE64: `xs:base64Binary`.
+    /// BASE64, `xs:base64Binary`.
     Base64,
-    /// HEX: `xs:hexBinary`.
+    /// HEX, `xs:hexBinary`.
     Hex,
 }
 
 impl BinaryEncoding {
-    /// `octets` in this encoding [§9.8 GR9b]: hex, upper case [Schema2
-    /// §3.2.15.2]; or base64, of no line breaks, padded [Schema2 §3.2.16].
+    /// `octets` in this encoding [§9.8 GR9b]. Hex is upper case [Schema2
+    /// §3.2.15.2]. Base64 has no line breaks and is padded [Schema2
+    /// §3.2.16].
     #[must_use]
     pub fn encode(self, octets: &[u8]) -> String {
         match self {
@@ -39,17 +40,18 @@ impl BinaryEncoding {
 }
 
 /// [§9.8 GR9] The lexical form of `v`, not null, of an SQL type, as XML
-/// text: a character string's characters, `&`, `<`, `>` and a carriage
-/// return as references if `charmapping` \[GR4, GR9a iii\]; a binary
-/// string in hex or base64 as `encoding` says \[GR3, GR9b\]; a number as CAST to a character string writes it \[GR7,
-/// GR9c\]; a truth value in lower case \[GR9d\]; a date, time or timestamp
-/// as its literal's string, T between date and time \[GR9e to GR9g\]; an
-/// interval as a duration \[GR9h\].
+/// text. A character string gives its characters, with `&`, `<`, `>` and a
+/// carriage return as references if `charmapping` \[GR4, GR9a iii\]. A
+/// binary string is in hex or base64 as `encoding` says \[GR3, GR9b\]. A
+/// number is as CAST to a character string writes it \[GR7, GR9c\]. A
+/// truth value is in lower case \[GR9d\]. A date, time or timestamp is its
+/// literal's string, with T between date and time \[GR9e to GR9g\]. An
+/// interval is a duration \[GR9h\].
 ///
 /// # Errors
 ///
-/// SQLSTATE 0N002 of a character no XML character [GR9a ii]; the errors
-/// of reading a large object.
+/// SQLSTATE 0N002 of a character no XML character \[GR9a ii\]. Otherwise
+/// the errors of reading a large object.
 pub fn xml_lexical(v: &Value, encoding: BinaryEncoding, charmapping: bool) -> Result<String> {
     match v {
         Value::Char(s) => characters(s, charmapping),
@@ -83,10 +85,10 @@ fn as_string(v: &Value) -> Result<String> {
     if let Value::Char(s) = cast { Ok(s.to_string()) } else { Ok(cast.to_string()) }
 }
 
-/// [§9.8 GR9a] The string `s` as XML text: each character an XML 1.1
-/// character, else SQLSTATE 0N002 \[GR9a ii 1\], and, if `charmapping`,
-/// `&`, `<`, `>` and a carriage return written as references \[GR9a iii
-/// 1\].
+/// [§9.8 GR9a] The string `s` as XML text. Each character must be an XML
+/// 1.1 character, else SQLSTATE 0N002 \[GR9a ii 1\]. If `charmapping`,
+/// `&`, `<`, `>` and a carriage return are written as references \[GR9a
+/// iii 1\].
 fn characters(s: &str, charmapping: bool) -> Result<String> {
     if let Some(bad) = s.chars().find(|&c| !is_char(Version::V11, c)) {
         return Err(SqlError::new(
@@ -111,10 +113,11 @@ fn characters(s: &str, charmapping: bool) -> Result<String> {
     Ok(out)
 }
 
-/// [§9.8 GR9h] The interval `i` as a duration: its sign, P, then each of
-/// its fields and its designator, the leading one of the digits of its
-/// precision and the others of two, T before the first of hours, minutes
-/// and seconds, the seconds' fraction of the digits of theirs.
+/// [§9.8 GR9h] The interval `i` as a duration. It is its sign, P, then each
+/// of its fields and its designator. The leading field has the digits of
+/// its precision and the others two. T comes before the first of hours,
+/// minutes and seconds. The seconds' fraction has the digits of its
+/// precision.
 fn duration_text(i: &Interval) -> String {
     let q: Qualifier = i.qualifier;
     let second: u128 = MICROS_PER_SECOND.unsigned_abs().into();
@@ -132,6 +135,7 @@ fn duration_text(i: &Interval) -> String {
         if matches!(field, Field::Hour | Field::Minute | Field::Second) && !out.contains('T') {
             out.push('T');
         }
+        // Writing to a String cannot fail.
         let _ = write!(out, "{whole:0width$}");
         if field == Field::Second && q.fraction > 0 {
             let fraction = format!("{:06}", n.checked_rem(second).unwrap_or(0));
@@ -147,20 +151,20 @@ fn duration_text(i: &Interval) -> String {
 /// is mapped to.
 const ELEMENT: &str = "element";
 
-/// \[DESIGN\] R-CF-6: how many values made of values may enclose a value
-/// mapped: as many as types nest (`MAX_TYPE_NESTING`), so every value of
-/// a declared type is mapped whole.
+/// \[DESIGN\] R-CF-6. How many values made of values may enclose a value
+/// mapped. It is as many as types nest (`MAX_TYPE_NESTING`), so every value
+/// of a declared type is mapped whole.
 const MAX_MAPPED_DEPTH: usize = MAX_TYPE_NESTING;
 
-/// [§9.8 GR3, GR4, GR7] The choices a value is mapped with: how binary
-/// strings are encoded \[GR3\]; whether `&`, `<`, `>` and a carriage
-/// return are written as references \[GR4\]; and the SQL-session's time
-/// zone displacement, in which a datetime without time zone is written,
-/// as CAST to a character string writes it \[GR7\]; and NULLS \[GR2\],
-/// absent wherever SQL/XML's operators map a value [§6.6 GR3a, §10.13
-/// GR4c i 1 B], so a null field is no element \[GR9i ii 2 A\], and nil
-/// where a mapping of a table says so [§9.10 GR6b v 3 A], a null field
-/// then an element nilled \[GR9i ii 2 B\].
+/// [§9.8 GR3, GR4, GR7] The choices a value is mapped with. They are how
+/// binary strings are encoded \[GR3\], and whether `&`, `<`, `>` and a
+/// carriage return are written as references \[GR4\]. They hold the
+/// SQL-session's time zone displacement, in which a datetime without time
+/// zone is written as CAST to a character string writes it \[GR7\]. They
+/// hold NULLS \[GR2\] too. NULLS is absent wherever SQL/XML's operators map
+/// a value [§6.6 GR3a, §10.13 GR4c i 1 B], so a null field is no element
+/// \[GR9i ii 2 A\]. It is nil where a mapping of a table says so [§9.10
+/// GR6b v 3 A], and a null field is then an element nilled \[GR9i ii 2 B\].
 #[derive(Debug, Clone, Copy)]
 pub struct Mapping {
     /// How binary strings are encoded.
@@ -173,13 +177,14 @@ pub struct Mapping {
     pub nil: bool,
 }
 
-/// [§9.8] The XML text of `v`, not null, of the declared type `t`: of a
-/// distinct type, its source's \[GR1a\]; of a row type, an element of
-/// each field not null, named by its name mapped to an XML Name fully
-/// escaped [§9.1], NULLS absent \[GR9i\]; of an array or a multiset,
-/// an element `element` of each element, of a null one an element marked
-/// `xsi:nil="true"` \[GR9j\]; of an XML type, its serialization as
-/// CONTENT \[GR9k\]; of another, its lexical form (`xml_lexical`).
+/// [§9.8] The XML text of `v`, not null, of the declared type `t`. Of a
+/// distinct type it is its source's \[GR1a\]. Of a row type it is an
+/// element of each field not null, named by its name mapped to an XML Name
+/// fully escaped [§9.1], NULLS absent \[GR9i\]. Of an array or a multiset
+/// it is an element `element` of each element, and of a null one an
+/// element marked `xsi:nil="true"` \[GR9j\]. Of an XML type it is its
+/// serialization as CONTENT \[GR9k\]. Of another it is its lexical form
+/// (`xml_lexical`).
 ///
 /// \[DESIGN\] The element of a null element declares the namespace of
 /// its prefix `xsi` [§4.9 Table 2], so its text, parsed as CONTENT
@@ -187,8 +192,8 @@ pub struct Mapping {
 ///
 /// # Errors
 ///
-/// SQLCODE -900 of values nested deeper than `MAX_MAPPED_DEPTH`;
-/// SQLSTATE 2200W of an XML value of no serialization; the errors of
+/// SQLCODE -900 of values nested deeper than `MAX_MAPPED_DEPTH`. SQLSTATE
+/// 2200W of an XML value of no serialization. Otherwise the errors of
 /// `xml_lexical`.
 pub fn xml_mapped(v: &Value, t: &DataType, m: Mapping) -> Result<String> {
     let mut out = String::new();
@@ -235,7 +240,7 @@ fn mapped_into(v: &Value, t: &DataType, m: Mapping, depth: usize, out: &mut Stri
             format!("[DESIGN] a value inside more than {MAX_MAPPED_DEPTH} others is beyond turborel's limits for §9.8's mapping"),
         ));
     }
-    // [GR1a] CAST (DV AS SQLT): a distinct type's value is its source's
+    // [GR1a] CAST (DV AS SQLT). A distinct type's value is its source's
     // (RULES.md D69).
     let t = t.represented();
     if let Value::Xml(x) = v {
@@ -274,8 +279,8 @@ fn tag(out: &mut String, name: &str, end: bool) {
     out.push('>');
 }
 
-/// [§9.8 GR9j] Appends each of `items`, of the element type `element`:
-/// `<element>X</element>`, X its mapping, or `<element xsi:nil="true"/>`
+/// [§9.8 GR9j] Appends each of `items`, of the element type `element`. Each
+/// is `<element>X</element>`, X its mapping, or `<element xsi:nil="true"/>`
 /// of a null one.
 fn elements_into(items: &[Value], element: &DataType, (m, depth): (Mapping, usize), out: &mut String) -> Result<()> {
     for item in items {
@@ -290,11 +295,11 @@ fn elements_into(items: &[Value], element: &DataType, (m, depth): (Mapping, usiz
     Ok(())
 }
 
-/// [§9.8 GR9i] Appends each of `values`, the fields `fields` declare: of a
-/// null one none, NULLS absent \[GR9i ii 2 A\], or `<FN xsi:nil="true"/>`,
-/// NULLS nil \[GR9i ii 2 B\]; else `<FN>X</FN>`, FN its
-/// name mapped by §9.1 fully escaped \[GR9i ii 1\], X its mapping \[GR9i
-/// ii 2 C\].
+/// [§9.8 GR9i] Appends each of `values`, the fields `fields` declare. A
+/// null one gives none if NULLS is absent \[GR9i ii 2 A\], or
+/// `<FN xsi:nil="true"/>` if NULLS is nil \[GR9i ii 2 B\]. Any other gives
+/// `<FN>X</FN>`, FN its name mapped by §9.1 fully escaped \[GR9i ii 1\],
+/// and X its mapping \[GR9i ii 2 C\].
 fn fields_into(values: &[Value], fields: &[RowField], (m, depth): (Mapping, usize), out: &mut String) -> Result<()> {
     for (v, f) in values.iter().zip(fields) {
         let name = name_of(&f.name, Escape::Full);
