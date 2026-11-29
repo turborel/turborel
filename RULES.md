@@ -27514,9 +27514,9 @@ writes would be most of the cost of the comparison.
   0 once, and the run's rows are kept or passed over as a range
   (`Runs::kept_of` in `engine/columns/runs.rs`). A chunk of one value
   is judged once. No length is written for a row.
-- A chunk with a null among the run's rows, or one whose lengths are
-  kept otherwise, judges the run as D1375 does, so a null's row is never
-  kept. A column measured holds its lengths for its batch (D1375).
+- A run one of whose chunks holds a null among the run's rows, or keeps
+  its lengths otherwise, is judged whole as D1375 judges it, so a null's
+  row is never kept. A column measured holds its lengths for its batch (D1375).
 - The rows kept are the same as those D1375 keeps, as the lengths are
   the same and each is compared the same way.
 
