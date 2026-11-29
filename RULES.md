@@ -27678,9 +27678,7 @@ runs gathers them with none.
 predicted branch costs about the store and add the branch-free loop
 makes, a cycle a row, and a mispredicted one some 15 to 20 cycles, about
 once a run, at its end. So from 16 rows a run the branch costs no more
-than the store. Runs of groupings at 1, 4, 8 and 16 rows and with the
-branch never taken agree. 16 is as fast as never and keeps the branch
-where the runs are long.
+than the store, and the branch is kept where the runs are long.
 
 The runs found, and the groups and results of every grouping, do not
 depend on the loop. The tests gather the ends of runs of one row, of one
