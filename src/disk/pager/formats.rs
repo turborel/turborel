@@ -111,7 +111,8 @@ impl Pager {
             return Err(SqlError::new(Code::Api, "[DESIGN] a scratch file's formats are never settled: it is not opened again"));
         }
         let hash = self.hash.verifier(&target.key)?;
-        let page_size = u32::try_from(self.page_size).unwrap_or(u32::MAX);
+        let page_size = u32::try_from(self.page_size)
+            .map_err(|_| SqlError::new(Code::Api, format!("[DESIGN] a page of {} bytes is past a header's field", self.page_size)))?;
         self.file.write_all_at(&format::header_fields(&*hash, &target.encodings, page_size), 0)?;
         *settled = target.clone();
         // The meta slot names its key too, so the next sync writes it again.
