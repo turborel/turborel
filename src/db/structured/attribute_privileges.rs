@@ -10,7 +10,7 @@ use super::super::revoke::Abandoned;
 use super::super::{Completion, State, rule};
 use crate::ast::{DropBehavior, MethodKind, PrivilegeDefinition, PrivilegeObject, RevokeStatement, RoutineType, TableName, TypeName};
 use crate::binder::qualify;
-use crate::catalog::{RoutineDesc, StructuredDesc, UsageDesc, owner_of, sole, usage_held};
+use crate::catalog::{AttributeDesc, RoutineDesc, StructuredDesc, UsageDesc, owner_of, sole, usage_held};
 use crate::error::{At, Code, Result, SqlError, SqlState};
 
 /// The observer or the mutator of an attribute.
@@ -20,6 +20,17 @@ enum Which {
     Observer,
     /// The mutator, of SELF and the attribute's new value.
     Mutator,
+}
+
+/// Which routine of `a` is of specific name `specific`, if one is.
+fn which(specific: &str, a: &AttributeDesc) -> Option<Which> {
+    if specific == a.observer.specific {
+        Some(Which::Observer)
+    } else if specific == a.mutator.specific {
+        Some(Which::Mutator)
+    } else {
+        None
+    }
 }
 
 /// The routine of an attribute a GRANT or REVOKE designates. It is given
@@ -64,15 +75,7 @@ impl State {
         {
             let of = |t: &&StructuredDesc| {
                 let own = t.attributes.iter().enumerate().filter(|(_, a)| a.defined_by == t.name);
-                own.into_iter().find_map(|(at, a)| {
-                    if qn.ident == a.observer.specific {
-                        Some((at, Which::Observer))
-                    } else if qn.ident == a.mutator.specific {
-                        Some((at, Which::Mutator))
-                    } else {
-                        None
-                    }
-                })
+                own.into_iter().find_map(|(at, a)| which(&qn.ident, a).map(|w| (at, w)))
             };
             let types = self.catalog.structured_types();
             let found = types.iter().filter(|t| t.name.auth == qn.auth).find_map(|t| of(t).map(|(at, w)| ((*t).clone(), at, w)));
