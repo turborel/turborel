@@ -93,7 +93,7 @@ pub struct Ivf {
 /// \[DESIGN\] What a search reads of a state, fixed for the state's life
 /// and shared with it, so a search takes it under the lock and reads its
 /// lists' pages after letting the lock go (R-ERR-4). A state replaced by
-/// training is retired: its pages are freed once the last search reading
+/// training is retired. Its pages are freed once the last search reading
 /// them lets its shape go, never under one.
 struct Shape {
     /// The centroids, `dims` each; none until trained.

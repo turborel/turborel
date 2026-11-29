@@ -221,9 +221,9 @@ impl Ivf {
         Ok(())
     }
 
-    /// Adds the live entry `e` of `old`'s lists to `state`: its stored
-    /// bytes kept if the two store alike (`same`), else its vector stored
-    /// again by `state`'s codec.
+    /// Adds the live entry `e` of `old`'s lists to `state`. Its stored
+    /// bytes are kept if the two store alike (`same`), else its vector is
+    /// stored again by `state`'s codec.
     fn carry(&self, (state, old, same): (&mut State, &Shape, bool), e: &[u8], c: &mut Carry) -> Result<()> {
         let Some((row, count, hash)) = lists::fields(e).filter(|f| f.1 > 0) else { return Ok(()) };
         let bytes = e.get(lists::ENTRY_HEAD..).unwrap_or_default();

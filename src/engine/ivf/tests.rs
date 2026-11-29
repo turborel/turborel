@@ -1,7 +1,7 @@
-//! IVF requirements on seeded clustered data: exact search untrained,
-//! recall@10 against brute force once trained, probes, persistence
-//! across reopening, deletes never returned, filtered and range
-//! searches, quantized codes with re-ranking, and retraining.
+//! IVF requirements on seeded clustered data. They cover exact search
+//! untrained, recall@10 against brute force once trained, probes,
+//! persistence across reopening, deletes never returned, filtered and
+//! range searches, quantized codes with re-ranking, and retraining.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -248,7 +248,7 @@ fn ivf_retrains_as_it_grows() {
     assert_eq!(ivf.shape().unwrap().0, 100);
 }
 
-/// Verifies: [DESIGN] seeded k-means finds clustered data's clusters: the
+/// Verifies: [DESIGN] seeded k-means finds clustered data's clusters. The
 /// points of each cluster mostly share one centroid, and one seed gives
 /// the same centroids every time.
 #[test]
