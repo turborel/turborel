@@ -208,7 +208,7 @@ impl Catalog for MemoryCatalog {
     }
     fn domains(&self) -> Vec<&DomainDesc> {
         let mut domains: Vec<&DomainDesc> = self.domains.values().collect();
-        domains.sort_by_cached_key(|d| d.name.to_string());
+        domains.sort_unstable_by(|a, b| a.name.cmp(&b.name));
         domains
     }
     fn put_collation(&mut self, collation: CollationDesc) {
@@ -219,7 +219,7 @@ impl Catalog for MemoryCatalog {
     }
     fn collations(&self) -> Vec<&CollationDesc> {
         let mut collations: Vec<&CollationDesc> = self.collations.values().collect();
-        collations.sort_by_cached_key(|c| c.name.to_string());
+        collations.sort_unstable_by(|a, b| a.name.cmp(&b.name));
         collations
     }
     fn remove_collation(&mut self, name: &QualifiedName) {
@@ -261,7 +261,7 @@ impl Catalog for MemoryCatalog {
     }
     fn sequences(&self) -> Vec<&SequenceDesc> {
         let mut sequences: Vec<&SequenceDesc> = self.sequences.values().collect();
-        sequences.sort_by_cached_key(|s| s.name.to_string());
+        sequences.sort_unstable_by(|a, b| a.name.cmp(&b.name));
         sequences
     }
     fn remove_sequence(&mut self, name: &QualifiedName) {
@@ -275,7 +275,7 @@ impl Catalog for MemoryCatalog {
     }
     fn user_types(&self) -> Vec<&UserTypeDesc> {
         let mut user_types: Vec<&UserTypeDesc> = self.user_types.values().collect();
-        user_types.sort_by_cached_key(|t| t.name.to_string());
+        user_types.sort_unstable_by(|a, b| a.name.cmp(&b.name));
         user_types
     }
     fn remove_user_type(&mut self, name: &QualifiedName) {
@@ -480,5 +480,36 @@ mod tests {
         catalog.add_views(vec![view("A-", "X"), view("A", "Y")]);
         let names: Vec<_> = catalog.views().into_iter().map(|v| v.name.to_string()).collect();
         assert_eq!(names, ["A.Y", "A-.X"]);
+    }
+
+    /// Verifies: [DESIGN] domains and collations, as sequences and user
+    /// types, are listed in the order of their names, schema then name, as
+    /// views are. A schema named `A-` comes after `A`. Regression test
+    /// (R-TEST-7). They were sorted by their names as text, so `A-.X` came
+    /// first.
+    #[test]
+    fn domains_and_collations_are_listed_by_name() {
+        let name = |auth: &str, ident: &str| QualifiedName { auth: auth.into(), ident: ident.into() };
+        let mut catalog = MemoryCatalog::default();
+        for n in [name("A-", "X"), name("A", "Y")] {
+            catalog.put_domain(DomainDesc {
+                name: n.clone(),
+                data_type: DataType::Exact { precision: 10, scale: 0, spelled: crate::value::Spelled::Integer },
+                default: None,
+                constraints: Vec::new(),
+                usage: Vec::new(),
+                collation: None,
+            });
+            catalog.put_collation(CollationDesc {
+                name: n,
+                base: "UCS_BASIC".into(),
+                pad: crate::value::collation::Pad::Space,
+                usage: Vec::new(),
+            });
+        }
+        let domains: Vec<_> = catalog.domains().into_iter().map(|d| d.name.to_string()).collect();
+        assert_eq!(domains, ["A.Y", "A-.X"]);
+        let collations: Vec<_> = catalog.collations().into_iter().map(|c| c.name.to_string()).collect();
+        assert_eq!(collations, ["A.Y", "A-.X"]);
     }
 }
