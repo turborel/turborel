@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::catalog::MemoryCatalog;
+use crate::functions::{AggregateFunction, ScalarFunction};
 
 /// Verifies: [EXTENSION] RULES.md D93. Every built-in function and
 /// aggregate of VECTOR is registered under its name. `vector_functions`
