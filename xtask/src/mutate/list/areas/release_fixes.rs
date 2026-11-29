@@ -3,12 +3,12 @@
 //! standard parallel is refused. An error keeps the rule of SQL/MM and
 //! the other standards it cites apart. The graph algorithms' threads are
 //! named `turborel-graph-algo-<n>`, and a commit's wall time never goes
-//! back.
+//! back. An installed package's file that cannot be read is refused.
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism taken away, which its test must then fail.
-pub const RELEASE_FIXES: [Mutation; 5] = [
+pub const RELEASE_FIXES: [Mutation; 6] = [
     Mutation {
         name: "owner-made-twice",
         package: Package::Turboreld,
@@ -61,5 +61,15 @@ pub const RELEASE_FIXES: [Mutation; 5] = [
         replacement: "        let after = |last: i64| now.max(last.saturating_add(1)).min(now);",
         integration: &["backups::a_commit_is_never_dated_before_the_one_ahead_of_it"],
         unit: &[],
+    },
+    Mutation {
+        name: "unread-package-file-absent",
+        package: Package::Core,
+        breaks: "an installed package's file that cannot be read is taken for one absent, so its digests file passes and a file it names is called changed",
+        file: "src/plugin/package/install.rs",
+        original: "            if e.kind() == std::io::ErrorKind::NotFound {",
+        replacement: "            if e.kind() != std::io::ErrorKind::Interrupted {",
+        integration: &[],
+        unit: &["plugin::package::tests::installed::a_file_that_cannot_be_read_is_refused_as_unread"],
     },
 ];
