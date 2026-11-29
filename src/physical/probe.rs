@@ -427,63 +427,120 @@ pub(super) fn coerce(op: CompOp, value: &Value, column: &DataType) -> Option<Vec
 /// itself of a value of the column's kind, and the place of a number of the
 /// other kind. It is none if it has none.
 fn placed(value: &Value, column: &DataType) -> Option<Placed> {
-    Some(match (column, value) {
-        (DataType::Character { .. } | DataType::Varying { .. }, Value::Char(_))
-        | (DataType::Exact { .. }, Value::Exact(_))
-        | (DataType::Approximate { .. }, Value::Approx(_))
-        | (DataType::Binary { .. } | DataType::VarBinary { .. }, Value::Binary(_))
-        | (DataType::Boolean, Value::Bool(_))
-        | (DataType::Date | DataType::Time { .. } | DataType::Timestamp { .. }, Value::Datetime(_))
-        | (DataType::DecFloat { .. }, Value::DecFloat(_))
-        | (DataType::Interval(_), Value::Interval(_)) => Placed::At(value.clone()),
+    match (column_kind(column), value_kind(value)) {
+        (Kind::Text, Kind::Text)
+        | (Kind::Exact, Kind::Exact)
+        | (Kind::Approximate, Kind::Approximate)
+        | (Kind::Binary, Kind::Binary)
+        | (Kind::Boolean, Kind::Boolean)
+        | (Kind::Datetime, Kind::Datetime)
+        | (Kind::DecFloat, Kind::DecFloat)
+        | (Kind::Interval, Kind::Interval) => Some(Placed::At(value.clone())),
         // [ISO/IEC 9075-2:2023 §4.5.2] A DECFLOAT value holds an exact
         // one's digits exactly, so it is that value among the column's.
-        (DataType::DecFloat { .. }, Value::Exact(d)) => Placed::At(Value::DecFloat(DecFloat::of_decimal(d)?)),
-        (DataType::Approximate { .. }, Value::Exact(d)) => approximate_place(d)?,
-        (DataType::Exact { scale, .. }, Value::Approx(f)) => exact_place(*f, *scale)?,
+        (Kind::DecFloat, Kind::Exact) => {
+            let Value::Exact(d) = value else { return None };
+            Some(Placed::At(Value::DecFloat(DecFloat::of_decimal(d)?)))
+        }
+        (Kind::Approximate, Kind::Exact) => {
+            let Value::Exact(d) = value else { return None };
+            approximate_place(d)
+        }
+        (Kind::Exact, Kind::Approximate) => {
+            let (DataType::Exact { scale, .. }, Value::Approx(f)) = (column, value) else { return None };
+            exact_place(*f, *scale)
+        }
         (
-            DataType::Character { .. }
-            | DataType::Varying { .. }
-            | DataType::Exact { .. }
-            | DataType::Approximate { .. }
-            | DataType::DecFloat { .. }
-            | DataType::Binary { .. }
-            | DataType::VarBinary { .. }
-            | DataType::Lob { .. }
-            | DataType::Boolean
-            | DataType::Date
-            | DataType::Time { .. }
-            | DataType::Timestamp { .. }
-            | DataType::Interval(..)
-            | DataType::Array(..)
-            | DataType::Multiset(..)
-            | DataType::Row(..)
-            | DataType::Distinct(..)
-            | DataType::Structured(..)
-            | DataType::Reference(..)
-            | DataType::Json
-            | DataType::Xml(..)
-            | DataType::Extension(..),
-            Value::Null
-            | Value::Char(_)
-            | Value::Exact(_)
-            | Value::Approx(_)
-            | Value::DecFloat(_)
-            | Value::Binary(_)
-            | Value::Bool(_)
-            | Value::Datetime(_)
-            | Value::Interval(_)
-            | Value::Lob(_)
-            | Value::Array(_)
-            | Value::Multiset(_)
-            | Value::Row(_)
-            | Value::Structured(_)
-            | Value::Reference(_)
-            | Value::Json(_)
-            | Value::Xml(_)
-            | Value::Extension(_),
-        ) => return None,
-    })
+            Kind::Text
+            | Kind::Exact
+            | Kind::Approximate
+            | Kind::DecFloat
+            | Kind::Binary
+            | Kind::Boolean
+            | Kind::Datetime
+            | Kind::Interval
+            | Kind::Other,
+            Kind::Text
+            | Kind::Exact
+            | Kind::Approximate
+            | Kind::DecFloat
+            | Kind::Binary
+            | Kind::Boolean
+            | Kind::Datetime
+            | Kind::Interval
+            | Kind::Other,
+        ) => None,
+    }
+}
+
+/// The kinds of values `placed` places one among another of.
+enum Kind {
+    /// Character strings.
+    Text,
+    /// Exact numbers.
+    Exact,
+    /// Approximate numbers.
+    Approximate,
+    /// Decimal floating-point numbers.
+    DecFloat,
+    /// Binary strings.
+    Binary,
+    /// Truth values.
+    Boolean,
+    /// Datetimes.
+    Datetime,
+    /// Intervals.
+    Interval,
+    /// Any other, and the null value, which are placed among none.
+    Other,
+}
+
+/// The kind of the values of a column of type `t`.
+fn column_kind(t: &DataType) -> Kind {
+    match t {
+        DataType::Character { .. } | DataType::Varying { .. } => Kind::Text,
+        DataType::Exact { .. } => Kind::Exact,
+        DataType::Approximate { .. } => Kind::Approximate,
+        DataType::DecFloat { .. } => Kind::DecFloat,
+        DataType::Binary { .. } | DataType::VarBinary { .. } => Kind::Binary,
+        DataType::Boolean => Kind::Boolean,
+        DataType::Date | DataType::Time { .. } | DataType::Timestamp { .. } => Kind::Datetime,
+        DataType::Interval(..) => Kind::Interval,
+        DataType::Lob { .. }
+        | DataType::Array(..)
+        | DataType::Multiset(..)
+        | DataType::Row(..)
+        | DataType::Distinct(..)
+        | DataType::Structured(..)
+        | DataType::Reference(..)
+        | DataType::Json
+        | DataType::Xml(..)
+        | DataType::Extension(..) => Kind::Other,
+    }
+}
+
+/// The kind of `v`.
+fn value_kind(v: &Value) -> Kind {
+    match v {
+        Value::Char(_) => Kind::Text,
+        Value::Exact(_) => Kind::Exact,
+        Value::Approx(_) => Kind::Approximate,
+        Value::DecFloat(_) => Kind::DecFloat,
+        Value::Binary(_) => Kind::Binary,
+        Value::Bool(_) => Kind::Boolean,
+        Value::Datetime(_) => Kind::Datetime,
+        Value::Interval(_) => Kind::Interval,
+        Value::Null
+        | Value::Lob(_)
+        | Value::Array(_)
+        | Value::Multiset(_)
+        | Value::Row(_)
+        | Value::Structured(_)
+        | Value::Reference(_)
+        | Value::Json(_)
+        | Value::Xml(_)
+        | Value::Extension(_) => Kind::Other,
+    }
 }
 
 /// Whether a value of type `given` is placed among the values of a column
