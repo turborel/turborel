@@ -40,7 +40,7 @@ impl State {
             return Ok(());
         }
         let mut values = self.settings.clone();
-        values.set("STORAGE.CHECKSUM_KEY", Some(value))?;
+        values.set_key(key, value.clone());
         self.checksum_hash(&values).map(drop)
     }
 
@@ -168,7 +168,19 @@ impl Database {
     ///
     /// SQLCODE -910 if called back from a plug-in, or a lock is poisoned.
     pub fn set_lock_wait(&self, wait: LockWait) -> Result<()> {
-        self.set_setting("LOCKS.WAIT", &Value::Char(settings::lock_wait_word(wait).into()))
+        self.set_builtin(LOCKS_WAIT, &Value::Char(settings::lock_wait_word(wait).into()))
+    }
+
+    /// Sets the database's value of the built-in setting `key`, as
+    /// `set_setting` does by its name.
+    ///
+    /// # Errors
+    ///
+    /// As `set_setting`.
+    pub(super) fn set_builtin(&self, key: settings::Key, value: &Value) -> Result<()> {
+        let name = self.snapshot()?.settings.definition(key).map(|d| d.name.clone());
+        let name = name.ok_or_else(|| SqlError::new(Code::Api, "[DESIGN] a built-in setting lost its definition"))?;
+        self.set_setting(&name, value)
     }
 
     /// \[DESIGN\] How many statements wait now for a lock or a row another

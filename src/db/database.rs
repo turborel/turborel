@@ -398,7 +398,7 @@ impl Database {
     ///
     /// SQLCODE -910 if no engine has that name.
     pub fn use_engine(&self, name: &str) -> Result<()> {
-        self.set_setting("TABLES.ENGINE", &Value::Char(name.into()))
+        self.set_builtin(settings::TABLES_ENGINE, &Value::Char(name.into()))
     }
 
     /// \[DESIGN\] Chooses the storage engine for one table, "AUTH.TABLE", before
@@ -471,7 +471,7 @@ impl Database {
     ///
     /// SQLCODE -910 if called back from a plug-in, or a lock is poisoned.
     pub fn set_transaction_policy(&self, policy: Policy) -> Result<()> {
-        self.set_setting("TRANSACTION.STRICT", &Value::Char(settings::policy_word(policy).into()))
+        self.set_builtin(settings::TRANSACTION_STRICT, &Value::Char(settings::policy_word(policy).into()))
     }
 
     /// What happens to an open transaction when a session ends. The choice
@@ -482,7 +482,7 @@ impl Database {
     ///
     /// SQLCODE -910 if called back from a plug-in, or a lock is poisoned.
     pub fn set_session_end(&self, end: SessionEnd) -> Result<()> {
-        self.set_setting("SESSION.COMMIT_AT_END", &Value::Char(settings::session_end_word(end).into()))
+        self.set_builtin(settings::SESSION_COMMIT_AT_END, &Value::Char(settings::session_end_word(end).into()))
     }
 
     /// \[DESIGN\] Sets the log transactions begun from now on write to, their
