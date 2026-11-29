@@ -38,7 +38,7 @@ fn schema() -> (Database, Session) {
 
 /// Makes the assertions of `asserted` in `s` and commits them. If `whole`,
 /// each gets a conjunct `1 = 1` of no form, so it is checked whole.
-fn assert_all(s: &Session, asserted: &[(&str, &str, &str)], whole: bool) {
+pub(crate) fn assert_all(s: &Session, asserted: &[(&str, &str, &str)], whole: bool) {
     for (name, condition, attributes) in asserted {
         let condition = if whole { format!("{condition} AND 1 = 1") } else { (*condition).to_owned() };
         s.run(&format!("CREATE ASSERTION {name} CHECK ({condition}) {attributes}")).unwrap();
@@ -57,7 +57,7 @@ fn twins(asserted: &[(&str, &str, &str)]) -> ((Database, Session), (Database, Se
 
 /// The outcome of `sql` in `a`, after checking that `a` and `b` give the
 /// same outcome and the same warning.
-fn same(a: &Session, b: &Session, sql: &str, step: usize) -> Result<Completion, Code> {
+pub(crate) fn same(a: &Session, b: &Session, sql: &str, step: usize) -> Result<Completion, Code> {
     let (checked, whole) = (exec(a, sql), exec(b, sql));
     assert_eq!(checked, whole, "step {step}: {sql}");
     assert_eq!(a.warning(), b.warning(), "step {step}: {sql}");

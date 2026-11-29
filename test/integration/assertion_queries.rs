@@ -8,9 +8,10 @@
 //! which `AND 1 = 1` makes it. The same statements and commits fail, with
 //! the same SQLCODE, and the same warnings are raised.
 
-use turborel::db::{Completion, Database, Session};
+use turborel::db::{Database, Session};
 use turborel::error::{Code, SqlState};
 
+use crate::assertion_forms::{assert_all, same};
 use crate::common::{Rng, exec, rows};
 
 /// Schema A, of tables T and U (K INTEGER NOT NULL PRIMARY KEY, G INTEGER, N
@@ -35,16 +36,6 @@ fn schema() -> (Database, Session) {
     (db, s)
 }
 
-/// Makes the assertions of `asserted` in `s` and commits them. If `whole`,
-/// each gets a conjunct `1 = 1` of no form, so it is checked whole.
-fn assert_all(s: &Session, asserted: &[(&str, &str, &str)], whole: bool) {
-    for (name, condition, attributes) in asserted {
-        let condition = if whole { format!("{condition} AND 1 = 1") } else { (*condition).to_owned() };
-        s.run(&format!("CREATE ASSERTION {name} CHECK ({condition}) {attributes}")).unwrap();
-    }
-    s.commit().unwrap();
-}
-
 /// Two databases of `schema`, of the assertions `asserted`. The first
 /// checks them from changes where their forms allow, the second whole.
 fn twins(asserted: &[(&str, &str, &str)]) -> ((Database, Session), (Database, Session)) {
@@ -52,15 +43,6 @@ fn twins(asserted: &[(&str, &str, &str)]) -> ((Database, Session), (Database, Se
     assert_all(&changed.1, asserted, false);
     assert_all(&whole.1, asserted, true);
     (changed, whole)
-}
-
-/// The outcome of `sql` in `a`, after checking that `a` and `b` give the
-/// same outcome and the same warning.
-fn same(a: &Session, b: &Session, sql: &str, step: usize) -> Result<Completion, Code> {
-    let (checked, whole) = (exec(a, sql), exec(b, sql));
-    assert_eq!(checked, whole, "step {step}: {sql}");
-    assert_eq!(a.warning(), b.warning(), "step {step}: {sql}");
-    checked
 }
 
 /// The assertions of the random test, each a name, a condition and
