@@ -141,3 +141,27 @@ fn hnsw_free_releases_pages() {
 }
 
 use crate::sync::{lock, read};
+
+/// Verifies: [DESIGN] (RULES.md D97) An image keeps each neighbour list in
+/// its order, nearest first, and how many of it the heuristic kept. So the
+/// eviction that shelter, foster and adopt make after an open weighs by
+/// distance as before. This is a regression test. Before the fix, the image
+/// sorted each list by id and dropped the kept count.
+#[test]
+fn hnsw_image_keeps_list_order() {
+    let dims = 4;
+    let (hnsw, budget) = built(&clustered(600, dims, 6, 41), dims, None);
+    hnsw.save().unwrap();
+    let again = reopened(&hnsw, &budget, None).unwrap();
+    let (before, after) = (read(&hnsw.inner.graph).unwrap(), read(&again.inner.graph).unwrap());
+    assert_eq!(before.levels, after.levels);
+    let mut kept_known = 0_usize;
+    for (id, top) in (0_u32..).zip(before.levels.iter()) {
+        for l in 0..=*top {
+            assert_eq!(after.links(id, l), before.links(id, l), "node {id} layer {l}");
+            assert_eq!(after.kept(id, l), before.kept(id, l), "node {id} layer {l}");
+            kept_known = kept_known.saturating_add(usize::from(before.kept(id, l).is_some()));
+        }
+    }
+    assert!(kept_known > 0);
+}
