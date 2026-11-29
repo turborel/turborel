@@ -30,7 +30,7 @@ use super::{Seen, SystemTable, catalog_name, identifier, text, text_column, yes}
 use crate::catalog::{ColumnDesc, IndexDesc, QualifiedName, TableDesc, Who, applicable};
 use crate::error::Result;
 use crate::storage::{Row, TableSizes};
-use crate::value::Value;
+use crate::value::{BIGINT_PRECISION, Value, pow10};
 
 /// The longest YES or NO.
 const YES_LENGTH: u32 = 3;
@@ -66,10 +66,16 @@ pub(super) fn named(seen: &Seen<'_>, name: &QualifiedName) -> Row {
     vec![catalog_name(seen), text(&name.auth), text(&name.ident)]
 }
 
+/// Whether a column of counts (`counted`) holds `n`. Such a column is of
+/// `BIGINT_PRECISION` digits, fewer than an `i64` has.
+fn fits_count(n: u64) -> bool {
+    pow10(BIGINT_PRECISION).is_some_and(|limit| i128::from(n) < limit)
+}
+
 /// A count, or the null value of none or of one past what a column of
 /// counts (`BIGINT`) holds.
 pub(super) fn maybe(n: Option<u64>) -> Value {
-    n.filter(|n| i64::try_from(*n).is_ok()).map_or(Value::Null, count)
+    n.filter(|n| fits_count(*n)).map_or(Value::Null, count)
 }
 
 /// A time, an instant the clock read, or the null value.
@@ -84,7 +90,7 @@ pub(super) fn sizes_of(seen: &Seen<'_>, leaves: &[QualifiedName], columns: bool)
     let mut all = TableSizes::default();
     for leaf in leaves {
         let own = seen.state.storage_of(leaf).ok()?.sizes(columns)?;
-        all.bytes = all.bytes.checked_add(own.bytes).filter(|n| i64::try_from(*n).is_ok())?;
+        all.bytes = all.bytes.checked_add(own.bytes).filter(|n| fits_count(*n))?;
         all.estimated |= own.estimated;
         all.columns.extend(own.columns);
     }
