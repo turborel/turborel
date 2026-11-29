@@ -2,9 +2,9 @@
 
 use std::sync::Arc;
 
+use super::super::Fields;
 use super::super::encoded::Body;
 use super::super::group::Pages;
-use super::super::{Chunk, Fields};
 use super::*;
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::engine::columns::fixture::plain_pages;
@@ -207,7 +207,7 @@ fn texts_coded_by_symbols_compare_padded() {
     let mut bad = bytes.clone();
     let last = bad.len() - 1;
     bad[last] = 255;
-    let broken = Chunk::parse(&bad).unwrap();
+    let broken = bad.chunk().unwrap();
     let Body::Fsst(broken) = &broken.body else { panic!("not coded by symbols") };
     assert_eq!(broken.compare_padded(299, b"customer299@mail5.example.com\t"), None, "an escape at the end");
 }
@@ -302,7 +302,7 @@ fn texts_coded_by_symbols_compare_unpadded() {
     let mut bad = bytes.clone();
     let last = bad.len() - 1;
     bad[last] = 255;
-    let broken = Chunk::parse(&bad).unwrap();
+    let broken = bad.chunk().unwrap();
     let Body::Fsst(broken) = &broken.body else { panic!("not coded by symbols") };
     assert_eq!(broken.compare_unpadded(299, b"customer299@mail5.example.com\t"), None, "an escape at the end");
 }

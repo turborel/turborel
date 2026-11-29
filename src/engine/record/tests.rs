@@ -146,7 +146,7 @@ fn rows_too_long_move_their_longest_values_out() {
     store.clear();
     spill(&format, &row, Spill { threshold: 1000, most: 100 }, &mut store).unwrap();
     assert_eq!(store.iter().map(|(c, _)| *c).collect::<Vec<_>>(), [0, 1], "then the next longest; 20 bytes never");
-    let refused = spill(&format, &row, Spill { threshold: 1000, most: 60 }, &mut Vec::new());
+    let refused = spill(&format, &row, Spill { threshold: 1000, most: 30 }, &mut Vec::new());
     assert_eq!(refused.err().map(|e| e.code), Some(Code::Unsupported));
     let failing =
         format.encode_spilling(&row, Spill { threshold: 10, most: 1000 }, &mut Vec::new(), |_, _| Err(SqlError::new(Code::Io, "disk")));
