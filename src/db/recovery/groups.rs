@@ -9,7 +9,7 @@
 //! (`Index::insert_sorted`).
 
 use super::changes::RowChange;
-use super::{Analysis, key_of, take_back};
+use super::{Analysis, take_back};
 use crate::catalog::IndexDesc;
 use crate::db::{Database, State};
 use crate::error::Result;
@@ -39,7 +39,7 @@ impl State {
         for (ix, partition) in &indexes {
             let index = self.index_of(&ix.name)?;
             for (id, row) in &rows {
-                if let Some(key) = key_of(row, ix) {
+                if let Some(key) = ix.entry_of(row) {
                     take_back(&**index, &key, Self::entry_id(*partition, *id)?)?;
                 }
             }
@@ -63,7 +63,7 @@ impl State {
             let mut lacked = Vec::new();
             for (id, row) in &now {
                 let id = Self::entry_id(partition, *id)?;
-                if let Some(key) = key_of(row, &ix).filter(|k| index.rows(k).is_ok_and(|ids| !ids.contains(&id))) {
+                if let Some(key) = ix.entry_of(row).filter(|k| index.rows(k).is_ok_and(|ids| !ids.contains(&id))) {
                     lacked.push((key, id));
                 }
             }

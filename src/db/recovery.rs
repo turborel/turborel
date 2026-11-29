@@ -63,7 +63,7 @@ use crate::index::{Index, Key};
 use crate::log::record::{Change, Record};
 use crate::log::{Log, Lsn};
 use crate::spill::Area;
-use crate::storage::{Row, RowId};
+use crate::storage::RowId;
 use crate::txn::Timestamp;
 use crate::txn::{NO_TRANSACTION, Persistence, TxId};
 use crate::value::types::TypeRegistry;
@@ -140,12 +140,6 @@ pub struct RecoveryReport {
 /// The most entries of one row under one key mending takes back. It bounds
 /// a loop that should take back only a few.
 const MOST_ENTRIES: usize = 1_024;
-
-/// The key of `row`'s entry in the index `ix`, if it holds one
-/// (`IndexDesc::entry_of`).
-fn key_of(row: &Row, ix: &IndexDesc) -> Option<Key> {
-    ix.entry_of(row)
-}
 
 /// Takes back every entry of `row` under `key` in `index`.
 fn take_back(index: &dyn Index, key: &Key, row: RowId) -> Result<()> {
@@ -519,7 +513,7 @@ impl State {
         // A dropped table has no indexes left to mend (`Database::redo`).
         for (ix, partition) in self.table_indexes(&change.table).into_iter().filter(|(ix, _)| kept(ix)) {
             let (index, id) = (self.index_of(&ix.name)?, Self::entry_id(partition, change.row)?);
-            for key in change.before.iter().chain(&change.after).filter_map(|r| key_of(r, &ix)) {
+            for key in change.before.iter().chain(&change.after).filter_map(|r| ix.entry_of(r)) {
                 take_back(&**index, &key, id)?;
             }
         }
@@ -538,7 +532,7 @@ impl State {
         let Some(now) = self.storage_of(&change.table)?.get(NO_TRANSACTION, change.row)? else { return Ok(()) };
         for (ix, partition) in self.table_indexes(&change.table).into_iter().filter(|(ix, _)| kept(ix)) {
             let (index, id) = (self.index_of(&ix.name)?, Self::entry_id(partition, change.row)?);
-            if let Some(key) = key_of(&now, &ix).filter(|k| index.rows(k).is_ok_and(|ids| !ids.contains(&id))) {
+            if let Some(key) = ix.entry_of(&now).filter(|k| index.rows(k).is_ok_and(|ids| !ids.contains(&id))) {
                 index.insert(key, id)?;
             }
         }
