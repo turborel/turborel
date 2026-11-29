@@ -132,6 +132,7 @@ fn constraints_added_deferred_10_6() {
 fn nulls_held(db: &Database) -> Session {
     let s = db.session("D");
     s.run("INSERT INTO P VALUES (1)").unwrap();
+    s.run("INSERT INTO P VALUES (2)").unwrap();
     s.run("INSERT INTO N VALUES (NULL)").unwrap();
     s.run("INSERT INTO N VALUES (1)").unwrap();
     s.run("INSERT INTO Q VALUES (NULL)").unwrap();
@@ -160,24 +161,47 @@ fn deferred_primary_key_is_counted_as_nullable_4_15() {
     s.run("ROLLBACK").unwrap();
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §4.15, §8.4] NOT IN a subquery of a
+/// Verifies: [ISO/IEC 9075-2:2023 §4.15, §8.4] P.K NOT IN a subquery of a
 /// column whose NOT NULL is deferrable is unknown of the null it holds
-/// before COMMIT, so it keeps no row.
+/// before COMMIT. So the antijoin is not hashed on P.K = K, and no row of P
+/// is kept, though 2 equals no K.
 #[test]
 fn not_in_a_deferred_not_null_is_unknown_4_15() {
     let db = deferring();
     let s = nulls_held(&db);
-    assert_eq!(sorted(&s, "SELECT P.K FROM P WHERE 5 NOT IN (SELECT K FROM N)"), Vec::<String>::new(), "unknown of the null");
+    assert_eq!(sorted(&s, "SELECT P.K FROM P WHERE P.K NOT IN (SELECT K FROM N)"), Vec::<String>::new(), "unknown of the null");
     s.run("ROLLBACK").unwrap();
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §4.15, §8.4] NOT IN a subquery of a
+/// Verifies: [ISO/IEC 9075-2:2023 §4.15, §8.4] P.K NOT IN a subquery of a
 /// column whose PRIMARY KEY is deferrable is unknown of the null key it
-/// holds before COMMIT, so it keeps no row.
+/// holds before COMMIT, so no row of P is kept.
 #[test]
 fn not_in_a_deferred_primary_key_is_unknown_4_15() {
     let db = deferring();
     let s = nulls_held(&db);
-    assert_eq!(sorted(&s, "SELECT P.K FROM P WHERE 5 NOT IN (SELECT K FROM Q)"), Vec::<String>::new(), "unknown of the null key");
+    assert_eq!(sorted(&s, "SELECT P.K FROM P WHERE P.K NOT IN (SELECT K FROM Q)"), Vec::<String>::new(), "unknown of the null key");
+    s.run("ROLLBACK").unwrap();
+}
+
+/// Verifies: [ISO/IEC 9075-2:2023 §4.15, §10.9] MIN of a column whose NOT
+/// NULL is deferrable skips the null it holds before COMMIT, so it is not
+/// read as the first row in order.
+#[test]
+fn min_of_a_deferred_not_null_skips_the_null_4_15() {
+    let db = deferring();
+    let s = nulls_held(&db);
+    assert_eq!(sorted(&s, "SELECT MIN(K) FROM N"), vec!["1"], "the null is no minimum");
+    s.run("ROLLBACK").unwrap();
+}
+
+/// Verifies: [ISO/IEC 9075-2:2023 §4.15, §10.9] MAX of a column whose NOT
+/// NULL is deferrable skips the null it holds before COMMIT, so it is not
+/// read as the last row in order.
+#[test]
+fn max_of_a_deferred_not_null_skips_the_null_4_15() {
+    let db = deferring();
+    let s = nulls_held(&db);
+    assert_eq!(sorted(&s, "SELECT MAX(K) FROM N"), vec!["1"], "the null is no maximum");
     s.run("ROLLBACK").unwrap();
 }
