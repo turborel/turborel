@@ -34,10 +34,10 @@ fn indexed_then_scanned(db: &Database, a: &Session, queries: &[(&str, &str)]) ->
     results
 }
 
-/// Verifies: [ISO/IEC 9075:1992 §7.5 GR1c, GR2 to GR5] D135: LEFT, RIGHT
+/// Verifies: [ISO/IEC 9075:1992 §7.5 GR1c, GR2 to GR5] D135. LEFT, RIGHT
 /// and FULL joins on ST_Intersects probe the R-tree of the operand they
 /// read. A null or empty geometry matches nothing and keeps its row with
-/// nulls; a FULL join then keeps every table row no probe paired, of a
+/// nulls. A FULL join then keeps every table row no probe paired, and of a
 /// derived table only those its filter keeps. Other ON comparisons are
 /// judged of each candidate. Dropping the index gives the same rows.
 #[test]
@@ -72,7 +72,7 @@ fn geometry_outer_joins_keep_unmatched_rows_and_equal_products() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.43 to §5.1.45,
-/// §5.1.50 to §5.1.54] D135: outer joins on each relationship true only of
+/// §5.1.50 to §5.1.54] D135. Outer joins on each relationship true only of
 /// meeting operands, ST_Equals, and ST_Relate of a pattern asking for an
 /// interior or boundary to meet use the R-tree and equal the product.
 /// ST_Equals of two empty sets is true, so its probe of an empty value
@@ -105,7 +105,7 @@ fn geometry_outer_joins_of_every_windowed_relationship() {
     assert_eq!(results[6], results[0]);
 }
 
-/// Verifies: [DESIGN] D15, D135: an outer join whose outer geometry has
+/// Verifies: [DESIGN] D15, D135. An outer join whose outer geometry has
 /// another SRID, or none fixed, still probes the R-tree, and the probe of
 /// a value of another SRID reads every entry, so the SRID error is raised
 /// even for a point or an empty geometry no envelope is near. An empty
@@ -137,10 +137,10 @@ fn geometry_outer_joins_preserve_runtime_errors() {
     assert_eq!(rows(&a, query).unwrap_err(), Code::Data);
 }
 
-/// Verifies: [DESIGN] D135: EXPLAIN names the outer index joins: a LEFT
-/// join probing the right operand's table, a RIGHT one as the LEFT join of
-/// its operands swapped under a projection, and a FULL one, with the whole
-/// condition each candidate pair is judged by.
+/// Verifies: [DESIGN] D135. EXPLAIN names the outer index joins. A LEFT
+/// join probes the right operand's table. A RIGHT join shows as the LEFT
+/// join of its operands swapped under a projection. A FULL join shows too.
+/// Each shows the whole condition each candidate pair is judged by.
 #[test]
 fn geometry_outer_joins_explain_their_probes() {
     let db = populated();
@@ -155,11 +155,14 @@ fn geometry_outer_joins_explain_their_probes() {
     assert!(full.contains("FullOuterIndexNestedLoop A.SHAPES using SHAPES_G [rtree]"), "{full}");
 }
 
-/// Verifies: [DESIGN] D135: regression: a call of null values alone of a
-/// name a geometry function shares with routines of §15, ST_EQUALS, is the
-/// geometry function's and null, as an index finding its rows assumes.
-/// Before, it raised a §15 routine's null-argument error (2FF03), which an
-/// outer join probing the R-tree hid, as it pairs no null geometry.
+/// Verifies: [DESIGN] D135. ST_EQUALS is a geometry function and also a
+/// linear referencing routine [ISO/IEC 13249-3:2016 (DIS, SC32 N2593)
+/// §15.6.8]. A call of it on nulls alone is the geometry function's and
+/// gives null, as an index finding its rows assumes.
+///
+/// Regression test (R-TEST-7). The call raised the linear referencing
+/// routine's null-argument error (2FF03). An outer join probing the R-tree
+/// hid the error, as it pairs no null geometry.
 #[test]
 fn null_calls_of_shared_names_are_null() {
     let db = populated();

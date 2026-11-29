@@ -1,6 +1,6 @@
 //! The diagnostics area [ISO/IEC 9075:1992 §4.19] and GET DIAGNOSTICS
-//! [§18.1]: what each statement leaves there, its condition's items, and
-//! what GET DIAGNOSTICS refuses.
+//! [§18.1]. The tests cover what each statement leaves there, its
+//! condition's items, and what GET DIAGNOSTICS refuses.
 
 use turborel::db::{Completion, Database, Session};
 use turborel::error::{Code, SqlState};
@@ -8,9 +8,10 @@ use turborel::params::Params;
 use turborel::value::Spelled;
 use turborel::value::{DataType, Decimal, Value};
 
-/// Schema A: T, keyed by K, which CHECK POSITIVE keeps above 0; V, those
-/// of T below 10, WITH CHECK OPTION; C, whose K references T's. T holds 1,
-/// 2 and 3, C 1. P may read, insert into and delete from T.
+/// Schema A. T is keyed by K, which CHECK POSITIVE keeps above 0. V holds
+/// the rows of T below 10, WITH CHECK OPTION. C has a K that references
+/// T's. T holds 1, 2 and 3, and C holds 1. P may read, insert into and
+/// delete from T.
 fn diagnosed() -> Database {
     let db = Database::new();
     db.schema(
@@ -28,8 +29,8 @@ fn diagnosed() -> Database {
     db
 }
 
-/// Targets: NUM, exact; TXT, CHARACTER(128); and J, 1, the condition
-/// number.
+/// The host targets. NUM is exact, TXT is CHARACTER(128), and J is the
+/// condition number 1.
 fn targets() -> Params {
     let exact = DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Numeric };
     Params::new().declare("NUM", exact.clone(), Value::Null).declare("TXT", DataType::character(128), Value::Null).declare(
@@ -58,12 +59,12 @@ fn condition(s: &Session, item: &str) -> String {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.19, §18.1 GR1] before any
-/// statement the area holds no condition; after each, one, MORE being N;
-/// COMMAND_FUNCTION names the statement (Table 22), none for one that is
-/// not SQL, and DYNAMIC_FUNCTION the prepared statement an EXECUTE ran;
-/// ROW_COUNT is the rows an INSERT, a searched UPDATE or DELETE changed,
-/// all of the table with no WHERE, 0 for none; GET DIAGNOSTICS changes
-/// nothing of the area.
+/// statement the area holds no condition. After each it holds one, and
+/// MORE is N. COMMAND_FUNCTION names the statement (Table 22), and is empty
+/// for one that is not SQL. DYNAMIC_FUNCTION names the prepared statement
+/// an EXECUTE ran. ROW_COUNT is the number of rows an INSERT, a searched
+/// UPDATE or a DELETE changed, all of the table with no WHERE, and 0 for
+/// none. GET DIAGNOSTICS changes nothing of the area.
 #[test]
 fn statement_information_18_1() {
     let db = diagnosed();
@@ -94,10 +95,10 @@ fn statement_information_18_1() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.18, §18.1 GR2, GR3a–GR3d,
 /// GR3k–GR3o] successful completion is a condition, of SQLSTATE 00000 and
-/// no message; an exception gives its SQLSTATE, its message and its
-/// lengths; the standard's classes are of ISO 9075, this
-/// implementation's of TURBOREL; a session's server and connection are
-/// the default ones it effectively connected to.
+/// no message. An exception gives its SQLSTATE, its message and its
+/// lengths. The standard's classes are of ISO 9075, and this
+/// implementation's of TURBOREL. A session's server and connection are the
+/// default ones it effectively connected to.
 #[test]
 fn condition_information_18_1() {
     let db = diagnosed();
@@ -122,11 +123,11 @@ fn condition_information_18_1() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §18.1 GR3f–GR3j] a constraint
-/// broken is named, with its catalog and schema, and its table; a view
+/// broken is named, with its catalog and schema, and its table. A view
 /// whose CHECK OPTION a row breaks, and a cursor in an invalid state, are
-/// named; a table of an access rule violation is named; outside that
-/// class, a table the identifier holds no privilege on is not, nor its
-/// constraint.
+/// named. A table of an access rule violation is named. Outside that
+/// class, a table the identifier holds no privilege on is not named, nor
+/// is its constraint.
 #[test]
 fn what_a_condition_names_18_1() {
     let db = diagnosed();
@@ -150,9 +151,9 @@ fn what_a_condition_names_18_1() {
     assert_eq!(given(&p), ["", "", "", "", "", ""], "P holds no privilege on C");
 }
 
-/// Schema A of `diagnosed`, with U, read by assertion FEW with T, of at
-/// most four rows between them; and domain PLUS, of a constraint ABOVE. P
-/// may insert into and read U, and CAST to PLUS.
+/// Schema A of `diagnosed`, with table U and domain PLUS. Assertion FEW
+/// keeps T and U to at most four rows between them. PLUS has a constraint
+/// ABOVE. P may insert into and read U, and CAST to PLUS.
 fn asserted() -> Database {
     let db = diagnosed();
     let a = db.session("A");
@@ -171,8 +172,8 @@ fn asserted() -> Database {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §18.1 GR3f i, GR3f ii 2,
 /// GR3j iv] an assertion broken is named, with the one table the
-/// statement modified of those it reads; to another than its schema's
-/// owner it is not named, its table being.
+/// statement modified of those it reads. To a user other than its
+/// schema's owner it is not named, though its table is.
 #[test]
 fn an_assertion_broken_is_named_18_1() {
     let db = asserted();
@@ -189,8 +190,8 @@ fn an_assertion_broken_is_named_18_1() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §18.1 GR3f i, GR3j iii, §6.10
-/// GR13] a domain constraint a CAST breaks is named, a domain's being no
-/// table constraint: to anyone, of no table.
+/// GR13] a domain constraint a CAST breaks is named to anyone, and with no
+/// table, as a domain's constraint is no table constraint.
 #[test]
 fn a_domain_constraint_broken_is_named_18_1() {
     let db = asserted();
@@ -220,9 +221,9 @@ fn a_triggered_data_change_violation_is_named_18_1() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §18.1 GR1b, §3.3.4.1] MORE is Y
-/// when a statement raised a condition the area does not hold: a second
-/// warning, or a warning an exception took the place of; N when one
-/// warning was raised, for however many rows, or none.
+/// when a statement raised a condition the area does not hold. That is a
+/// second warning, or a warning an exception took the place of. MORE is N
+/// when one warning was raised, for however many rows, or none.
 #[test]
 fn more_says_a_condition_was_left_out_18_1() {
     let db = diagnosed();
@@ -244,12 +245,12 @@ fn more_says_a_condition_was_left_out_18_1() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §18.1 SR1, SR2, GR2; §17.6]
-/// refused: a target its item's value cannot be assigned to, a number to
-/// a character string or a character string to a number (SQLCODE -103,
-/// ISO/IEC 9075-2:2023 §23.1 SR1); a condition
-/// number not exact with scale 0 (-103), or of no condition (-301,
-/// SQLSTATE 35000); an indicator on a target, or an item of no name, is a
-/// syntax error; GET DIAGNOSTICS is not prepared (SQLSTATE 42000).
+/// refusals. A target its item's value cannot be assigned to, a number to a
+/// character string or a character string to a number, is SQLCODE -103
+/// [ISO/IEC 9075-2:2023 §23.1 SR1]. A condition number not exact with
+/// scale 0 is -103, and one of no condition is -301 (SQLSTATE 35000). An
+/// indicator on a target, or an item of no name, is a syntax error. GET
+/// DIAGNOSTICS is not prepared (SQLSTATE 42000).
 #[test]
 fn what_get_diagnostics_refuses_18_1() {
     let db = diagnosed();
@@ -275,7 +276,7 @@ fn what_get_diagnostics_refuses_18_1() {
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.8 GR8, §18.1 GR3e] a
 /// referential action on a row updated through a cursor still open
 /// completes with the warning cursor operation conflict (SQLSTATE 01001),
-/// naming the cursor; once it is closed, none.
+/// naming the cursor. Once it is closed, there is no warning.
 #[test]
 fn a_cursor_operation_conflict_11_8() {
     let db = Database::new();
@@ -302,8 +303,8 @@ fn a_cursor_operation_conflict_11_8() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §18.1 GR3g] a syntax error or
 /// access rule violation for an inaccessible column names it with its
-/// table: one a privilege is refused on, or one a named table does not
-/// have; none for the privilege on a whole table.
+/// table. The column is one a privilege is refused on, or one a named table
+/// does not have. No column is named for the privilege on a whole table.
 #[test]
 fn an_inaccessible_column_is_named_18_1() {
     let db = Database::new();
@@ -324,7 +325,7 @@ fn an_inaccessible_column_is_named_18_1() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §9.1 GR3b, §18.1 GR1a] a string
 /// a SELECT INTO cuts to fit its target is a warning, 01004, which
-/// the area keeps; GET DIAGNOSTICS cutting one into its own target
+/// the area keeps. GET DIAGNOSTICS cutting one into its own target
 /// completes with that warning too, and leaves the area as it was.
 #[test]
 fn a_string_cut_to_fit_is_a_warning() {
@@ -339,7 +340,7 @@ fn a_string_cut_to_fit_is_a_warning() {
     assert_eq!((statement(&a, "COMMAND_FUNCTION"), condition(&a, "RETURNED_SQLSTATE")), ("SELECT".to_owned(), "01004".to_owned()));
 }
 
-/// The CATALOG_NAME of condition 1 as it is, padding and all; and its
+/// The CATALOG_NAME of condition 1 as it is, padding and all, and its
 /// SCHEMA_NAME, TABLE_NAME and COLUMN_NAME.
 fn named(s: &Session) -> [String; 4] {
     let mut p = targets().declare("CAT", DataType::varying(128), Value::Null);
@@ -349,11 +350,12 @@ fn named(s: &Session) -> [String; 4] {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §18.1 GR3g] a syntax error or
-/// access rule violation names the table that caused it: the one a
-/// statement inserts into, changes, defines, alters, drops or grants on;
-/// the one a FOREIGN KEY references, with the column REFERENCES is refused
-/// on; a table of a `<schema definition>`; a declared local temporary
-/// table, its CATALOG_NAME <space>s and its SCHEMA_NAME MODULE [GR3g i].
+/// access rule violation names the table that caused it. That is the one a
+/// statement inserts into, changes, defines, alters, drops or grants on,
+/// or the one a FOREIGN KEY references, with the column REFERENCES is
+/// refused on, or a table of a `<schema definition>`. A declared local
+/// temporary table has <space>s as its CATALOG_NAME and MODULE as its
+/// SCHEMA_NAME [GR3g i].
 #[test]
 fn a_syntax_error_names_its_table_18_1() {
     let db = diagnosed();

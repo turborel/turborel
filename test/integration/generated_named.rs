@@ -1,6 +1,6 @@
 //! Generated columns whose generation expressions name a domain or a
 //! collation [ISO/IEC 9075-2:2023 §11.40 SR2a, §11.44, §12.7 GR12h, GR12z;
-//! ISO/IEC 9075:1992 §11.2, §11.37 SR18; RULES.md D63]: DROP DOMAIN, DROP
+//! ISO/IEC 9075:1992 §11.2, §11.37 SR18; RULES.md D63]. DROP DOMAIN, DROP
 //! COLLATION, DROP SCHEMA and REVOKE USAGE refuse them with RESTRICT and
 //! drop them first with CASCADE.
 
@@ -33,12 +33,12 @@ fn columns(s: &Session, table: &str) -> Vec<String> {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.40 SR2a, §12.7 GR12z]
 /// DROP DOMAIN with RESTRICT is refused while a generation expression
-/// CASTs to the domain; with CASCADE each such generated column is dropped
-/// first, as ALTER TABLE DROP COLUMN CASCADE drops it, its table's rows and
-/// other columns kept. A drop that would leave a table no column is
-/// refused before it drops any [§11.23 SR4], the transaction going on,
-/// whether that table's column comes after another's to drop (T2's after
-/// T1's) or before (T0's); T1's alone, dropped, succeeds.
+/// CASTs to the domain. With CASCADE each such generated column is dropped
+/// first, as ALTER TABLE DROP COLUMN CASCADE drops it, and its table's rows
+/// and other columns are kept. A drop that would leave a table no column is
+/// refused before it drops any [§11.23 SR4], and the transaction goes on.
+/// This holds whether that table's column comes after another's to drop
+/// (T2's after T1's) or before (T0's). The drop of T1's alone succeeds.
 #[test]
 fn domain_dropped_11_40() {
     let db = Database::new();
@@ -74,8 +74,8 @@ fn domain_dropped_11_40() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.44 SR4, §12.7 GR12z]
 /// DROP COLLATION with RESTRICT is refused while a generation expression
-/// names the collation; with CASCADE each such generated column is dropped
-/// first, and a column that only compares by it otherwise stays.
+/// names the collation. With CASCADE each such generated column is dropped
+/// first, and the other columns stay.
 #[test]
 fn collation_dropped_11_44() {
     let db = Database::new();
@@ -99,9 +99,10 @@ fn collation_dropped_11_44() {
     assert_eq!(query(&a, "SELECT A FROM T ORDER BY A"), ["X", "y"]);
 }
 
-/// Schema A holds domain D and collation FOLD, each granted B, and table
-/// OWN whose generated column CASTs to D; B has table T, of a row, whose
-/// generated columns CAST to D and compare by FOLD.
+/// Makes schema A, with domain D and collation FOLD, each granted to B, and
+/// table OWN, whose generated column CASTs to D. Makes schema B, with
+/// table T of one row, whose generated columns CAST to D and compare by
+/// FOLD.
 fn granted(db: &Database) {
     db.schema(
         "CREATE SCHEMA AUTHORIZATION A
@@ -127,8 +128,8 @@ fn granted(db: &Database) {
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.37 SR18; ISO/IEC
 /// 9075-2:2023 §12.7 GR12h, GR12z] REVOKE USAGE on a domain or collation
 /// with RESTRICT is refused while a generation expression of a schema it
-/// leaves without USAGE names it; with CASCADE each such generated column
-/// is dropped first, its table's rows kept; the owner's own stays.
+/// leaves without USAGE names it. With CASCADE each such generated column
+/// is dropped first and its table's rows are kept. The owner's own stays.
 #[test]
 fn usage_revoked_12_7() {
     let db = Database::new();
@@ -152,7 +153,7 @@ fn usage_revoked_12_7() {
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.2 GR1, GR3, GR5; ISO/IEC
 /// 9075-2:2023 §12.7 GR12z] DROP SCHEMA with CASCADE drops first the
 /// generated columns of other schemas' tables that name its domains or
-/// collations; its own tables go with it.
+/// collations. Its own tables go with it.
 #[test]
 fn schema_dropped_11_2() {
     let db = Database::new();

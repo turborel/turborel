@@ -52,10 +52,10 @@ fn sorted(db: &Database, work: Option<&str>, query: &str) -> Result<Vec<String>,
     })
 }
 
-/// Verifies: [DESIGN] D38, D85, D138: an adaptive join past its work area
+/// Verifies: [DESIGN] D38, D85, D138. An adaptive join past its work area
 /// gives the pairs it gives in memory and the unindexed product gives,
 /// shapes spanning cells produced once, with NULL and empty geometries,
-/// residuals and projections, at small and smaller work areas.
+/// residuals and projections, at two small work areas.
 #[test]
 fn spilled_spatial_joins_equal_in_memory_joins_and_products() {
     let db = crowded();
@@ -81,8 +81,8 @@ fn spilled_spatial_joins_equal_in_memory_joins_and_products() {
     }
 }
 
-/// Verifies: [DESIGN] D15, D138: an error of the select list is raised
-/// over a spilled join's pairs as over the product's; a spilled join of
+/// Verifies: [DESIGN] D15, D138. An error of the select list is raised
+/// over a spilled join's pairs as over the product's. A spilled join of
 /// no pairs ends without error.
 #[test]
 fn spilled_spatial_joins_raise_as_products_do() {

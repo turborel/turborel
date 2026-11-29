@@ -21,7 +21,7 @@ fn windows(db: &Database, reference: &str) {
     a.commit().unwrap();
 }
 
-/// Verifies: [DESIGN] D85: both join orders and function/comparison
+/// Verifies: [DESIGN] D85. Both join orders and function/comparison
 /// orientations use geometry candidates, then reject holes and empties.
 /// Projected columns, inner filters and other ON comparisons are retained.
 /// Dropping the index gives exactly the same sorted rows for every query.
@@ -53,11 +53,11 @@ fn geometry_joins_refine_candidates_and_equal_products() {
     }
 }
 
-/// Verifies: [DESIGN] D15, D85, D135: fixed but differing SRIDs, including
+/// Verifies: [DESIGN] D15, D85, D135. Fixed but differing SRIDs, including
 /// an empty geometry, raise even when envelopes do not meet. An outer
 /// column of another or no fixed SRID is still probed, each probe of
-/// another SRID reading every entry, so the error is raised; another
-/// raising conjunct prevents an indexed join; empty inputs still do not
+/// another SRID reading every entry, so the error is raised. Another
+/// raising conjunct prevents an indexed join. Empty inputs still do not
 /// evaluate a relationship on a nonexistent pair.
 #[test]
 fn geometry_joins_preserve_reference_and_other_runtime_errors() {
@@ -88,7 +88,7 @@ fn geometry_joins_preserve_reference_and_other_runtime_errors() {
     }
 }
 
-/// Verifies: [DESIGN] D85: a paused geometry join retains snapshot shapes
+/// Verifies: [DESIGN] D85. A paused geometry join retains snapshot shapes
 /// across equal-envelope, moved-envelope and NULL updates. Rollback restores
 /// the original pairs without duplicate entries from projected versions.
 #[test]
@@ -123,7 +123,7 @@ fn geometry_joins_keep_visible_shapes_across_updates_and_rollback() {
     assert_eq!(rows(&writer, &ordered).unwrap(), committed);
 }
 
-/// Verifies: [DESIGN] D29, D85: two serializable readers of an empty
+/// Verifies: [DESIGN] D29, D85. Two serializable readers of an empty
 /// geometry join cannot both commit inserts that would match it. The
 /// predicate read is recorded even when the R-tree finds no candidate.
 #[test]
