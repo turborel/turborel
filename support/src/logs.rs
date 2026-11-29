@@ -28,20 +28,22 @@
 mod decoded;
 #[path = "logs/run.rs"]
 mod run;
+#[path = "logs/watched.rs"]
+mod watched;
 
 pub use self::decoded::{kinds, records};
+pub use self::watched::Watched;
 
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::thread;
 
 use turborel::catalog::QualifiedName;
 use turborel::db::{Database, LogStorage, OpenOptions, Opened, RecoveryReport};
-use turborel::disk::io::Durability;
-use turborel::error::{Code, Result, SqlError};
+use turborel::error::{Code, Result};
 use turborel::log::record::{Change, Record};
-use turborel::log::{FileLog, FileLogOptions, Log, LogCapabilities, Lsn, MemoryLog, Records};
+use turborel::log::{FileLog, FileLogOptions, Log, Lsn};
 use turborel::value::types::TypeRegistry;
 use turborel::value::{Decimal, Value};
 
@@ -166,106 +168,6 @@ pub fn records_go_through(kind: &dyn LogKind, dir: &Path) {
     let read: Vec<Vec<u8>> =
         all(&*log, Lsn(0)).into_iter().map(|(_, bytes)| Record::decode(&bytes, &TypeRegistry::default()).unwrap().encode()).collect();
     assert_eq!(read, records.iter().map(Record::encode).collect::<Vec<_>>());
-}
-
-/// A log over another, `inner`, that records which positions were synced
-/// and the durabilities it is told (`Log::set_durability`), passed on to
-/// `inner`. It fails its appends or syncs while told to.
-pub struct Watched {
-    /// The log it watches.
-    pub inner: Arc<dyn Log>,
-    /// The positions synced, in order.
-    pub synced: Mutex<Vec<Lsn>>,
-    /// Whether appends fail.
-    pub fail_appends: AtomicBool,
-    /// Whether syncs fail.
-    pub fail_syncs: AtomicBool,
-    /// Whether it says it is durable.
-    pub durable: bool,
-    /// Whether it says it is durable as `inner` does, not as `durable` does.
-    pub follows: bool,
-    /// The durabilities it was told, in order.
-    pub told: Mutex<Vec<Durability>>,
-    /// Appends that still succeed before the rest fail, if set.
-    pub appends_left: Mutex<Option<usize>>,
-    /// Of each run of records appended together (`Log::append_all`), how
-    /// many it held, in order.
-    pub runs: Mutex<Vec<usize>>,
-}
-
-impl Watched {
-    /// It over `inner`, saying it is not durable.
-    pub fn over(inner: Arc<dyn Log>) -> Watched {
-        Watched {
-            inner,
-            synced: Mutex::default(),
-            fail_appends: AtomicBool::default(),
-            fail_syncs: AtomicBool::default(),
-            durable: false,
-            follows: false,
-            told: Mutex::default(),
-            appends_left: Mutex::default(),
-            runs: Mutex::default(),
-        }
-    }
-}
-
-/// It over a memory log.
-impl Default for Watched {
-    fn default() -> Watched {
-        Watched::over(Arc::new(MemoryLog::new()))
-    }
-}
-
-impl Log for Watched {
-    fn capabilities(&self) -> LogCapabilities {
-        if self.follows { self.inner.capabilities() } else { LogCapabilities { durable: self.durable } }
-    }
-    fn set_durability(&self, durability: Durability) {
-        self.told.lock().unwrap().push(durability);
-        self.inner.set_durability(durability);
-    }
-    fn append(&self, record: &[u8]) -> Result<Lsn> {
-        let mut left = self.appends_left.lock().unwrap();
-        if self.fail_appends.load(Ordering::SeqCst) || *left == Some(0) {
-            return Err(SqlError::new(Code::Io, "injected: the log cannot append"));
-        }
-        if let Some(n) = left.as_mut() {
-            *n -= 1;
-        }
-        drop(left);
-        self.inner.append(record)
-    }
-    fn append_all(&self, records: &[Vec<u8>]) -> Result<Vec<Lsn>> {
-        if self.fail_appends.load(Ordering::SeqCst) || self.appends_left.lock().unwrap().is_some() {
-            // The run fails part way, as `append` of each fails.
-            return records.iter().map(|record| self.append(record)).collect();
-        }
-        self.runs.lock().unwrap().push(records.len());
-        self.inner.append_all(records)
-    }
-    fn sync(&self, through: Lsn) -> Result<()> {
-        if self.fail_syncs.load(Ordering::SeqCst) {
-            return Err(SqlError::new(Code::Io, "injected: the log cannot sync"));
-        }
-        self.synced.lock().unwrap().push(through);
-        self.inner.sync(through)
-    }
-    fn read_from(&self, from: Lsn) -> Records<'_> {
-        self.inner.read_from(from)
-    }
-    fn truncate_before(&self, before: Lsn) -> Result<()> {
-        self.inner.truncate_before(before)
-    }
-    fn end(&self) -> Lsn {
-        self.inner.end()
-    }
-    fn bytes_between(&self, from: Lsn, to: Lsn) -> u64 {
-        self.inner.bytes_between(from, to)
-    }
-    fn confirm_reads(&self) -> Result<()> {
-        self.inner.confirm_reads()
-    }
 }
 
 /// The database of `setup`, logging to `log`, watched.
