@@ -328,6 +328,11 @@ impl Tree {
         (0..self.nodes.len()).filter_map(NodeId::at)
     }
 
+    /// Its nodes from `id` on, `id` first, in document order.
+    pub fn nodes_from(&self, id: NodeId) -> impl Iterator<Item = NodeId> + '_ {
+        (id.index()..self.nodes.len()).filter_map(NodeId::at)
+    }
+
     /// The first node after `id` in document order that is not below it.
     /// That is its next sibling, or the next sibling of the nearest
     /// ancestor that has one.

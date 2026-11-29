@@ -180,7 +180,7 @@ fn along(tree: &Tree, id: NodeId, axis: Axis) -> Vec<NodeId> {
         Axis::Following => {
             let start = if attribute { Some(id) } else { tree.following(id) };
             match start {
-                Some(start) => tree.nodes().filter(|&n| n >= start && n != id && tree.kind(n) != Some(Kind::Attribute)).collect(),
+                Some(start) => tree.nodes_from(start).filter(|&n| n != id && tree.kind(n) != Some(Kind::Attribute)).collect(),
                 None => Vec::new(),
             }
         }
