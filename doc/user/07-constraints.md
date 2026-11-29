@@ -2,13 +2,13 @@
 
 [Contents](README.md)
 
-A constraint is a rule the rows must keep; a change that would break one
-is refused, SQLSTATE 23000, the statement undone. Constraints are
+A constraint is a rule the rows must keep. A change that would break one
+is refused, SQLSTATE 23000, and the statement is undone. Constraints are
 written with a table ([CREATE TABLE](../sql/statements/create-table.md)),
-added and dropped by [ALTER TABLE](../sql/statements/alter-table.md).
+and added and dropped by [ALTER TABLE](../sql/statements/alter-table.md).
 
 The examples are of the tables of [Getting Started](02-getting-started.md),
-and of teams and their members:
+and of teams and their members.
 
 ```sql
 CREATE TABLE TEAMS (ID INTEGER PRIMARY KEY, LEAD INTEGER NOT NULL);
@@ -26,7 +26,7 @@ OK
 ## NOT NULL and UNIQUE
 
 NOT NULL refuses the null value. UNIQUE refuses two rows of the same
-values in its columns; rows with a null in them are never alike.
+values in its columns. Rows with a null in them are never alike.
 
 ```sql
 INSERT INTO MEMBERS (ID) VALUES (13);
@@ -38,11 +38,16 @@ turborel: SQLCODE -201 (SQLSTATE 23000): column TEAM of ANN.MEMBERS is NOT NULL 
 
 ## Primary and foreign keys
 
-A PRIMARY KEY is UNIQUE and NOT NULL: one row of each key, the table's
-way to name a row. A FOREIGN KEY, or REFERENCES, refuses a row whose
-values match no row of the table it references, and says what is done
-to the rows that refer to one deleted or changed: refused, the default;
-CASCADE, deleted or changed with it; SET NULL or SET DEFAULT.
+A PRIMARY KEY is UNIQUE and NOT NULL. It allows one row of each key, and
+is the table's way to name a row. A FOREIGN KEY, or REFERENCES, refuses a
+row whose values match no row of the table it references. It also says
+what is done to the rows that refer to a row deleted or changed.
+
+- NO ACTION, the default, or RESTRICT refuses the change.
+- CASCADE deletes or changes them with it.
+- SET NULL or SET DEFAULT sets their columns to null or to their
+  defaults.
+
 
 ```sql
 INSERT INTO TEAMS VALUES (1, 10);
@@ -60,7 +65,7 @@ is checked at COMMIT ([Deferred checking](#deferred-checking)).
 
 ## CHECK constraints
 
-A CHECK refuses a row its condition is false of; one it is unknown of,
+A CHECK refuses a row its condition is false of. A row it is unknown of,
 as of a null, passes. Its condition may read other tables, through a
 subquery.
 
@@ -74,24 +79,30 @@ turborel: SQLCODE -201 (SQLSTATE 23000): CHECK ANN.EMPLOYEES_CHECK1 of ANN.EMPLO
 
 ## Assertions
 
-An assertion is a constraint of a schema, on no one table: its condition
-holds of the database whole, checked after each statement that changes
-a table it reads ([CREATE ASSERTION](../sql/statements/create-assertion.md)).
-That no row has a condition, or that a count of rows, or their greatest
-or least value, stays within a bound, is checked from the rows the
-statement changed, not the tables whole, as CREATE ASSERTION tells; so
-is that no rows of a join, or no group of a table's rows, have one; and
-a SUM or an average of exact numbers within a bound, from totals the
-assertion keeps.
+An assertion is a constraint of a schema, on no one table. Its condition
+holds of the database whole, and is checked after each statement that
+changes a table it reads
+([CREATE ASSERTION](../sql/statements/create-assertion.md)).
+
+Some assertions are checked from the rows the statement changed, not
+from the tables whole, as CREATE ASSERTION tells. These are the kinds.
+
+- No row has a condition, or no rows of a join, or no group of a
+  table's rows.
+- A count of rows, or their greatest or least value, stays within a
+  bound.
+- A SUM or an average of exact numbers stays within a bound, checked
+  from totals the assertion keeps.
+
 
 ## Deferred checking
 
 A constraint is checked at the end of each statement, unless it is
-deferred: then at COMMIT. A constraint DEFERRABLE INITIALLY DEFERRED is
-deferred in each transaction; [SET
-CONSTRAINTS](../sql/statements/set-constraints.md) defers one DEFERRABLE,
-or makes one deferred IMMEDIATE. So rows that refer to each other may be
-inserted in either order:
+deferred, and then it is checked at COMMIT. A constraint DEFERRABLE
+INITIALLY DEFERRED is deferred in each transaction.
+[SET CONSTRAINTS](../sql/statements/set-constraints.md) defers one
+DEFERRABLE, or makes one deferred IMMEDIATE. So rows that refer to each
+other may be inserted in either order.
 
 ```sql
 INSERT INTO MEMBERS VALUES (20, 2);
@@ -114,18 +125,18 @@ turborel: SQLCODE -201 (SQLSTATE 23000): a row of ANN.MEMBERS references no row 
 ```
 
 Member 20 came before its team, and was checked as the transaction
-committed, team 1 with it. Member 21's team 3 never came: the COMMIT
-failed, and rolled the transaction back. Made IMMEDIATE, the constraint
-refused member 22 at once.
+committed, team 1 with it. Member 21's team 3 never came, so the COMMIT
+failed, and rolled the transaction back. Once made IMMEDIATE, the
+constraint refused member 22 at once.
 
 ## Triggers
 
-A trigger is an action its table runs each time a statement changes it:
-to keep a record of the changes, to keep another table in step, or to
-give a row a value before it is written. [CREATE
-TRIGGER](../sql/statements/create-trigger.md) makes one, of INSERT,
-DELETE or UPDATE, to run BEFORE the rows are written or AFTER the
-statement, once for each row or once for the statement:
+A trigger is an action its table runs each time a statement changes it.
+It may keep a record of the changes, keep another table in step, or give
+a row a value before it is written.
+[CREATE TRIGGER](../sql/statements/create-trigger.md) makes one, of
+INSERT, DELETE or UPDATE. It runs BEFORE the rows are written or AFTER
+the statement, once for each row or once for the statement.
 
 ```sql
 CREATE TABLE MOVES (MEMBER INTEGER, FROM_TEAM INTEGER, TO_TEAM INTEGER);
