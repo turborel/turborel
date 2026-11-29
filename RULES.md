@@ -25330,8 +25330,8 @@ state a part writes (D341, D1186) and the column a spill is written
 (D1226) do not depend on the form. Two integers of 64 bits never sum
 past 128, so a sum past 128 bits is raised by the add in 128 bits, at
 the same add in either form. No stored or spilled format depends on the
-form. A column
-read back from a spill is narrow where 64 bits hold every total read.
+form. A column read back from a spill is narrow where 64 bits hold every
+total read.
 
 A batch's rows are added to a narrow column by one loop of adds in 64
 bits. The row whose sum leaves them, and the rows after it, are taken
