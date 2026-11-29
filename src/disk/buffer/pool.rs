@@ -41,7 +41,7 @@ use super::{BufferPool, Clock, Counters, Eviction, FileId, Frame, Key, PageMut, 
 use crate::disk::block::{BlockFile, BlockId};
 use crate::disk::pager::{Extent, PageId, Pager, PagerCounts};
 use crate::error::{Code, Result, SqlError};
-use crate::hash::xxhash::{Words, Xxh3Map};
+use crate::hash::xxhash::Xxh3Map;
 use crate::memory::MemoryBudget;
 use crate::sync::lock_builtin;
 
@@ -250,7 +250,7 @@ impl BufferPool {
 
     /// The shard of `key`'s page.
     fn shard_of(key: Key) -> usize {
-        let hash = Words::new(0).pair(u64::from(key.file.0), key.id);
+        let hash = super::hits::Hints::hash(key);
         usize::try_from(hash >> SHARD_SHIFT).unwrap_or_default() % SHARDS
     }
 

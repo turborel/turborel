@@ -248,10 +248,9 @@ impl BufferPool {
     /// returns the pages read.
     fn read_run(&self, file: FileId, ids: &[u64]) -> usize {
         let claims = self.claim_ahead(file, ids);
-        let claimed: Vec<PageId> = claims.iter().map(|&(id, _)| PageId(id)).collect();
         let contents = match (self.blocks(file), self.pager(file)) {
             (Some(blocks), _) => blocks.read_near(&claims.iter().map(|&(id, _)| id).collect::<Vec<_>>()),
-            (None, Ok(pager)) => pager.read_ahead(&claimed).unwrap_or_default(),
+            (None, Ok(pager)) => pager.read_ahead(&claims.iter().map(|&(id, _)| PageId(id)).collect::<Vec<_>>()).unwrap_or_default(),
             (None, Err(_)) => Vec::new(),
         };
         let mut read = 0_usize;

@@ -146,8 +146,7 @@ impl Encodings {
             return Ok(Cow::Borrowed(body));
         }
         let ids: Vec<EncodingId> = ids.as_chunks::<ID_BYTES>().0.iter().map(|b| EncodingId(u32::from_le_bytes(*b))).collect();
-        let decoded = self.of_ids(&ids)?.decode(context, body)?;
-        Ok(Cow::Owned(decoded.into_owned()))
+        self.of_ids(&ids)?.decode(context, body)
     }
 }
 
