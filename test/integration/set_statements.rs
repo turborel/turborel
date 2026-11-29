@@ -232,3 +232,22 @@ fn a_read_only_transaction_defines_no_schema_20_1() {
     s.rollback().unwrap();
     assert_eq!(defined("CREATE SCHEMA WRITTEN"), None);
 }
+
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.17 GR12]. A regression
+/// test. CREATE INDEX, DROP INDEX, CREATE USER and SET DATABASE change the
+/// definitions as an SQL-schema statement does, so each is refused in a
+/// READ ONLY transaction (SQLCODE -917). They ran there before.
+#[test]
+fn a_read_only_transaction_changes_no_index_user_or_database_setting() {
+    let db = setup();
+    let s = db.session("APP");
+    let refused = |sql: &str| {
+        s.run("SET TRANSACTION READ ONLY").unwrap();
+        let code = s.direct(sql).err().map(|e| e.code);
+        s.rollback().unwrap();
+        code
+    };
+    for sql in ["CREATE INDEX TI ON T (ID)", "DROP INDEX TI", "CREATE USER U WITH PASSWORD 'p'", "SET DATABASE LOCKS.WAIT = 'ON'"] {
+        assert_eq!(refused(sql), Some(Code::TransactionState), "{sql}");
+    }
+}

@@ -137,9 +137,27 @@ impl Session {
         self.mode.set(self.next.take().unwrap_or_else(|| TransactionMode::of(self.isolation(st))));
     }
 
+    /// [ISO/IEC 9075-2:2023 §9.17 GR12] An index's, a user's or SET
+    /// DATABASE's statement runs in no transaction of its own. It changes
+    /// the definitions as an SQL-schema statement does, so it is refused
+    /// when the transaction active, or else the one the next begins, is
+    /// READ ONLY.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -917 if that transaction is READ ONLY.
+    pub(super) fn may_define(&self, st: &State) -> Result<()> {
+        let mode = self.transaction_mode().or_else(|| self.next.get()).unwrap_or_else(|| TransactionMode::of(self.isolation(st)));
+        if mode.access == AccessMode::ReadOnly {
+            return fail(Code::TransactionState, "[ISO/IEC 9075-2:2023 §9.17 GR12] the transaction is READ ONLY".to_owned());
+        }
+        Ok(())
+    }
+
     /// [ISO/IEC 9075:1992 §13.6-§13.10 GR1, §12.3 GR6c v] In a READ ONLY
     /// transaction, no statement changes data but a temporary table's, nor
-    /// a schema.
+    /// a schema. Nor does an index's, a user's or SET DATABASE, as an
+    /// SQL-schema statement does not [ISO/IEC 9075-2:2023 §9.17 GR12].
     ///
     /// # Errors
     ///
@@ -156,6 +174,10 @@ impl Session {
             SqlStatement::DeletePositioned { table, .. } => (!temporary(table), "§13.6 GR1"),
             SqlStatement::Truncate { table, .. } => (!temporary(table), "§14.10 GR1"),
             SqlStatement::Drop { .. } | SqlStatement::AlterTable { .. } | SqlStatement::Schema { .. } => (true, "§12.3 GR6c v"),
+            // [ISO/IEC 9075-2:2023 §9.17 GR12] An index's, a user's or the
+            // database's setting's statement changes the definitions as an
+            // SQL-schema statement does, so it is refused as one is.
+            SqlStatement::Index(_) | SqlStatement::User(_) | SqlStatement::SetDatabase { .. } => (true, "§9.17 GR12"),
             SqlStatement::Open(_)
             | SqlStatement::Fetch { .. }
             | SqlStatement::Close(_)
@@ -175,9 +197,6 @@ impl Session {
             | SqlStatement::SetRole(_)
             | SqlStatement::Connection(_)
             | SqlStatement::SetSetting { .. }
-            | SqlStatement::SetDatabase { .. }
-            | SqlStatement::Index(_)
-            | SqlStatement::User(_)
             | SqlStatement::Served(_)
             | SqlStatement::GetDiagnostics(_)
             | SqlStatement::Execute(_)
@@ -365,6 +384,7 @@ impl Session {
     /// of its kind or range, or names what is not registered; the other
     /// errors of `Database::set_setting`.
     pub(super) fn set_database(&self, st: &State, name: &str, value: Option<&ValueSpecification>, params: &Params) -> Result<()> {
+        self.may_define(st)?;
         self.as_owner("SET DATABASE")?;
         let settings = &st.settings;
         let Some(definition) = settings.key(name).and_then(|k| settings.definition(k)) else {
@@ -403,10 +423,15 @@ impl Session {
 
 /// SQLCODE -917 of `stmt`, refused by `rule` in a READ ONLY transaction.
 /// TRUNCATE TABLE and MERGE take SQL:2023's subclass, which they name.
+/// The statements refused as SQL-schema statements are cited from SQL:2023
+/// and take its SQLSTATE 25000 \[§9.17 GR12\].
 fn read_only(stmt: &SqlStatement, rule: &str) -> SqlError {
     if let SqlStatement::Truncate { .. } | SqlStatement::Merge(_) = stmt {
         let msg = format!("[ISO/IEC 9075-2:2023 {rule}] the transaction is READ ONLY");
         return SqlError::new(Code::TransactionState, msg).with_state(SqlState::READ_ONLY_TRANSACTION);
+    }
+    if let SqlStatement::Index(_) | SqlStatement::User(_) | SqlStatement::SetDatabase { .. } = stmt {
+        return SqlError::new(Code::TransactionState, format!("[ISO/IEC 9075-2:2023 {rule}] the transaction is READ ONLY"));
     }
     SqlError::new(Code::TransactionState, format!("[ISO/IEC 9075:1992 {rule}] the transaction is READ ONLY"))
 }
