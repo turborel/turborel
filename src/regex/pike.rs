@@ -46,6 +46,10 @@ struct Search<'a, T: Text + ?Sized> {
     program: &'a Program,
     text: &'a T,
     stack: Vec<Job>,
+    /// The slots of threads gone, each list's allocation taken again by a
+    /// thread added later, so a search allocates slots only for as many
+    /// threads as it holds at once.
+    spare: Vec<Slots>,
 }
 
 /// The first match of `program` in `text` beginning at `from` or after,
@@ -58,7 +62,7 @@ struct Search<'a, T: Text + ?Sized> {
 /// As reading `text` fails.
 pub(super) fn search<T: Text + ?Sized>(program: &Program, text: &T, from: usize, capture: bool) -> Result<Option<Slots>> {
     let instructions = program.insts.len();
-    let mut s = Search { program, text, stack: Vec::new() };
+    let mut s = Search { program, text, stack: Vec::new(), spare: Vec::new() };
     let (mut current, mut next) = (List::new(instructions), List::new(instructions));
     let mut slots: Slots = vec![None; if capture { program.slots } else { 0 }];
     let mut matched = None;
@@ -81,10 +85,11 @@ pub(super) fn search<T: Text + ?Sized>(program: &Program, text: &T, from: usize,
                 }
                 break;
             }
+            let mut kept = thread.slots;
             if one(inst, text, at)? {
-                let mut kept = thread.slots;
                 s.add(&mut next, thread.pc.saturating_add(1), text.after(at), &mut kept)?;
             }
+            s.spare.push(kept);
         }
         if at >= text.len() {
             break;
@@ -138,7 +143,9 @@ impl<T: Text + ?Sized> Search<'_, T> {
                 // already seen at this position, so needs no check here.
                 Inst::LoopEnter(_) | Inst::LoopCheck(_) => self.stack.push(Job::Visit(after)),
                 Inst::Char(_) | Inst::Set(_) | Inst::AnyButCrlf | Inst::BackRef(_) | Inst::Match => {
-                    list.threads.push(Thread { pc, slots: slots.clone() });
+                    let mut taken = self.spare.pop().unwrap_or_default();
+                    taken.clone_from(slots);
+                    list.threads.push(Thread { pc, slots: taken });
                 }
             }
         }
