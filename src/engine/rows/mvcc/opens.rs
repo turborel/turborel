@@ -87,11 +87,8 @@ impl Deref for Opened {
 /// The bookkeeping of the transactions of one shard.
 pub(super) type Map = Xxh3Map<TxId, Arc<Opened>>;
 
-/// One shard.
-#[derive(Default)]
-struct Shard {
-    map: RwLock<Map>,
-}
+/// One shard, its map under its lock.
+type Shard = RwLock<Map>;
 
 /// The transactions open in a table.
 pub(super) struct Opens {
@@ -113,11 +110,11 @@ impl Opens {
     }
 
     fn read(shard: &Shard) -> RwLockReadGuard<'_, Map> {
-        shard.map.read().unwrap_or_else(std::sync::PoisonError::into_inner)
+        shard.read().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     fn write(shard: &Shard) -> RwLockWriteGuard<'_, Map> {
-        shard.map.write().unwrap_or_else(std::sync::PoisonError::into_inner)
+        shard.write().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// What names the table (`found.rs`).

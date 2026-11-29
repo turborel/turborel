@@ -51,16 +51,6 @@ pub const SHARED_LINES: [Mutation; 13] = [
         unit: &["engine::rows::mvcc::opens::tests::open_transactions_are_kept_in_shards_of_their_own"],
     },
     Mutation {
-        name: "opens-count-unkept",
-        package: Package::Core,
-        breaks: "a table counted with no transaction open while one is, its versions undone released under a reader",
-        file: OPENS,
-        original: "        map.entry(tx).or_insert_with(|| Arc::new(Opened::new(made())));\n        shard.len.store(map.len(), Ordering::SeqCst);",
-        replacement: "        map.entry(tx).or_insert_with(|| Arc::new(Opened::new(made())));",
-        integration: &[],
-        unit: &["engine::rows::mvcc::opens::tests::open_transactions_are_kept_in_shards_of_their_own"],
-    },
-    Mutation {
         name: "ids-off-their-stripe",
         package: Package::Core,
         breaks: "a transaction's id is not on its thread's stripe, so its registries by id are on lines other cores write (D844)",
