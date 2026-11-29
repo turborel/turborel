@@ -211,6 +211,48 @@ fn ivf_quantized_with_rerank() {
     assert_eq!(again.counts().unwrap(), ivf.counts().unwrap());
 }
 
+/// A quantizer that trains as SQ8 does and notes whether the training
+/// sample still holds its room of `budget` as it trains.
+struct Watching {
+    budget: Arc<MemoryBudget>,
+    held: AtomicBool,
+}
+
+impl Quantizer for Watching {
+    fn name(&self) -> &str {
+        Sq8.name()
+    }
+    fn train(&self, sample: &[f32], dims: usize, seed: u64) -> Result<Arc<dyn Codec>> {
+        let held = self.budget.reservations().iter().any(|(what, bytes)| what == "an IVF index's training sample" && *bytes > 0);
+        self.held.store(held, Ordering::SeqCst);
+        Sq8.train(sample, dims, seed)
+    }
+    fn read(&self, bytes: &[u8], dims: usize) -> Result<Arc<dyn Codec>> {
+        Sq8.read(bytes, dims)
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D38. The training sample holds its room of
+/// the memory budget while the quantizer trains on it. It is a regression
+/// test. Before the fix the room was given back when the sample was drawn,
+/// so the quantizer trained on a sample the budget did not count.
+#[test]
+fn ivf_training_sample_holds_its_room_while_it_trains() {
+    let dims = 16;
+    let flat = clustered(2_000, dims, 10, 31);
+    let budget = MemoryBudget::new(usize::MAX);
+    let (pool, file) = pages(&budget);
+    let watching = Arc::new(Watching { budget: Arc::clone(&budget), held: AtomicBool::new(false) });
+    let quantizer: Arc<dyn Quantizer> = Arc::<Watching>::clone(&watching);
+    let ivf = Ivf::create(pool, file, &config(dims), (euclidean(), Some(quantizer)), &budget).unwrap();
+    for (i, v) in flat.chunks_exact(dims).enumerate() {
+        ivf.insert(v, row(i)).unwrap();
+    }
+    ivf.maintain().unwrap();
+    assert!(ivf.shape().unwrap().1);
+    assert!(watching.held.load(Ordering::SeqCst));
+}
+
 /// Verifies: [EXTENSION] a bulk load of enough entries trains at once,
 /// counting a pair given twice.
 #[test]

@@ -21,13 +21,16 @@ use crate::disk::pager::PageId;
 use crate::engine::hnsw::random::{Rng, vector_hash};
 use crate::engine::hnsw::{Codec, NO_PAGE, SAMPLE_MOST, grow, sample};
 use crate::error::{Code, Result, SqlError};
+use crate::memory::Reservation;
 use crate::sync::{lock, lock_builtin, read, write};
 
 /// \[DESIGN\] Tombstones are dropped past one entry in five (R10.10's 20%).
 const DEAD_SHARE: u64 = 5;
 
-/// A training sample, the lists to train, and the codec now.
-type Sampled = (Vec<f32>, usize, Option<Arc<dyn Codec>>);
+/// A training sample, the lists to train, the codec now, and the room the
+/// sample holds of the memory budget. The room is given back only when the
+/// sample is dropped.
+type Sampled = (Vec<f32>, usize, Option<Arc<dyn Codec>>, Reservation);
 
 /// A rebuild's buffers. They hold an entry's stored bytes, the vector
 /// they stand for, a decoded vector and a page.
@@ -92,7 +95,7 @@ impl Ivf {
             let state = read(&inner.state)?;
             (Arc::clone(&state.shape), state.changes, (state.live, state.trained_on))
         };
-        let (flat, target, codec) = self.sampled(&old, counts)?;
+        let (flat, target, codec, held) = self.sampled(&old, counts)?;
         let dims = inner.dims;
         let lists = target.min(flat.len().checked_div(dims.saturating_mul(TRAIN_PER_LIST)).unwrap_or(0)).max(1);
         let centroids = if lists > 1 { kmeans::train(&inner.metric, &flat, (dims, lists), inner.seed) } else { Vec::new() };
@@ -101,7 +104,7 @@ impl Ivf {
             (None, Some(quantizer)) => Some(quantizer.train(&flat, dims, inner.seed)?),
             (None, None) => None,
         };
-        drop(flat);
+        drop((flat, held));
         // Built with no lock held, as the metric and codec run (R-ERR-4),
         // from the lists of the shape sampled, whose pages it keeps.
         let mut built = self.rebuild((centroids, codec), &Source::Lists(&old))?;
@@ -121,13 +124,13 @@ impl Ivf {
 
     /// A sample of the live vectors, as stored, at most the target lists'
     /// sample and `SAMPLE_MOST`, by reservoir sampling seeded; the lists
-    /// to train; the codec now. Read from `state`'s lists, of an index of
+    /// to train; the codec now; the sample's room. Read from `state`'s lists, of an index of
     /// `live` entries trained on `trained_on`, with no lock held.
     fn sampled(&self, state: &Shape, (live, trained_on): (u64, u64)) -> Result<Sampled> {
         let inner = &*self.inner;
         let target = inner.target_lists(live);
         let most = target.saturating_mul(inner.tuning.sample_per_list.load(Relaxed)).min(SAMPLE_MOST);
-        let _held = inner.budget.reserve(most.saturating_mul(inner.dims).saturating_mul(F32_BYTES), "an IVF index's training sample")?;
+        let held = inner.budget.reserve(most.saturating_mul(inner.dims).saturating_mul(F32_BYTES), "an IVF index's training sample")?;
         let mut rng = Rng::new(inner.seed ^ trained_on);
         let (mut flat, mut seen, mut buf, mut v) = (Vec::new(), 0_usize, Vec::new(), vec![0.0_f32; inner.dims]);
         let dims = inner.dims;
@@ -152,7 +155,7 @@ impl Ivf {
                 Ok(())
             })?;
         }
-        Ok((flat, target, state.codec.clone()))
+        Ok((flat, target, state.codec.clone(), held))
     }
 
     /// A new state of `centroids`' lists, coded by `codec`, holding the
