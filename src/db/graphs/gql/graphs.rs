@@ -255,7 +255,8 @@ impl State {
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if there is no GQL graph `qn`; as the drops'.
+    /// SQLCODE -103 if there is no GQL graph `qn`. SQLCODE -910 if its
+    /// graph type is gone. As the drops'.
     pub(in crate::db) fn drop_gql_graph(&mut self, qn: &QualifiedName, cascade: bool) -> Result<Dropped> {
         let Some(g) = self.catalog.gql().gql_graph(qn).cloned() else {
             return Err(rule(format!("[EXTENSION] there is no GQL graph {qn}")));
