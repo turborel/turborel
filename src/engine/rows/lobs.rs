@@ -41,7 +41,7 @@ mod owned;
 mod tests;
 
 use std::fmt;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use super::corrupt;
@@ -63,14 +63,18 @@ const SEGMENT: u8 = 0;
 const DIRECTORY: u8 = 1;
 /// Bytes of a directory's entry for one segment.
 const ENTRY: usize = 16;
+/// Bytes of a directory's body before its entries. They are its first
+/// octet, its kind and its count of segments.
+const DIRECTORY_HEAD: usize = 6;
+/// A directory's kind octet for a character large object.
+const CHARACTER: u8 = 0;
+/// A directory's kind octet for a binary large object.
+const BINARY: u8 = 1;
 
 /// \[DESIGN\] The longest large object a record holds itself, not as
 /// objects of its own (RULES.md D79). One longer, or one not held in
 /// memory, is kept as objects.
 pub(super) const IN_RECORD_OCTETS: u64 = 4096;
-
-/// What tells the spaces of tables open apart (`Kept::table`).
-static SPACES: AtomicU64 = AtomicU64::new(1);
 
 /// \[DESIGN\] A table's space of large objects.
 pub(super) struct LobSpace {
@@ -81,8 +85,6 @@ pub(super) struct LobSpace {
     /// Held while the tree is made.
     making: Mutex<()>,
     sealing: Arc<Sealing>,
-    /// What tells it apart from the spaces of other tables open.
-    tag: u64,
     /// The table's columns of large objects, and their kinds.
     columns: Vec<(usize, LobKind)>,
     /// Set when the table is dropped. Its objects are freed when the last
@@ -94,7 +96,7 @@ pub(super) struct LobSpace {
 
 impl fmt::Debug for LobSpace {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("LobSpace").field("tag", &self.tag).field("columns", &self.columns).finish_non_exhaustive()
+        f.debug_struct("LobSpace").field("tag", &self.tag()).field("columns", &self.columns).finish_non_exhaustive()
     }
 }
 
@@ -113,11 +115,18 @@ impl LobSpace {
             tree,
             making: Mutex::new(()),
             sealing,
-            tag: SPACES.fetch_add(1, Ordering::Relaxed),
             columns,
             discarded: AtomicBool::new(false),
             candidates: Mutex::new(owned::Candidates::default()),
         })
+    }
+
+    /// \[DESIGN\] What tells it apart from the spaces of the other tables
+    /// open, of every database of the process (`Kept::table`). That is its
+    /// address. A value read from it holds it, so no other space takes that
+    /// address while a value may name it.
+    fn tag(&self) -> u64 {
+        u64::try_from(std::ptr::from_ref(self).addr()).unwrap_or(u64::MAX)
     }
 
     /// The table's columns of large objects, and their kinds.
@@ -237,7 +246,7 @@ impl LobSpace {
     pub(super) fn kept_here(&self, lob: &Lob) -> Option<u64> {
         let [Part::Slice(s)] = lob.parts() else { return None };
         let kept = s.source.kept()?;
-        (kept.table == self.tag && s.whole()).then_some(kept.id)
+        (kept.table == self.tag() && s.whole()).then_some(kept.id)
     }
 
     /// Makes the large objects `row` names by reference values this space
@@ -310,11 +319,11 @@ pub(super) fn segment_body(octets: &[u8]) -> Vec<u8> {
 pub(super) fn directory_body(kind: LobKind, segments: &[(u64, Chunk)]) -> Result<Vec<u8>> {
     let count =
         u32::try_from(segments.len()).map_err(|_| SqlError::new(Code::Unsupported, "[DESIGN] a large object of too many chunks"))?;
-    let mut body = Vec::with_capacity(segments.len().saturating_mul(ENTRY).saturating_add(6));
+    let mut body = Vec::with_capacity(segments.len().saturating_mul(ENTRY).saturating_add(DIRECTORY_HEAD));
     body.push(DIRECTORY);
     body.push(match kind {
-        LobKind::Character => 0,
-        LobKind::Binary => 1,
+        LobKind::Character => CHARACTER,
+        LobKind::Binary => BINARY,
     });
     body.put_u32(count);
     for (id, size) in segments {
@@ -332,8 +341,8 @@ fn parse_directory(body: &[u8]) -> Result<(LobKind, Vec<(u64, Chunk)>)> {
         return Err(r.corrupt("not a directory"));
     }
     let kind = match r.u8()? {
-        0 => LobKind::Character,
-        1 => LobKind::Binary,
+        CHARACTER => LobKind::Character,
+        BINARY => LobKind::Binary,
         _ => return Err(r.corrupt("not a kind of large object")),
     };
     let count = usize::try_from(r.u32()?).map_err(|_| r.corrupt("too many segments"))?;
@@ -357,7 +366,11 @@ struct Stored {
 
 impl fmt::Debug for Stored {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Stored").field("space", &self.space.tag).field("id", &self.id).field("totals", &self.totals).finish_non_exhaustive()
+        f.debug_struct("Stored")
+            .field("space", &self.space.tag())
+            .field("id", &self.id)
+            .field("totals", &self.totals)
+            .finish_non_exhaustive()
     }
 }
 
@@ -401,7 +414,7 @@ impl LobSource for Stored {
     }
 
     fn kept(&self) -> Option<Kept> {
-        Some(Kept { table: self.space.tag, id: self.id })
+        Some(Kept { table: self.space.tag(), id: self.id })
     }
 
     fn sibling(&self, id: u64, totals: (u64, u64)) -> Option<Arc<dyn LobSource>> {
