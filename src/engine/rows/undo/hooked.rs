@@ -12,10 +12,10 @@ use crate::sync::lock_builtin;
 pub(in crate::engine::rows) type Hook = Mutex<Option<Box<dyn FnOnce() + Send>>>;
 
 /// A log in memory, counting its records and the reads of one by its
-/// position (`reads`), whose appends fail while told
-/// to; and which does what it is given once, as its end is next asked for
-/// (`on_end`), once its next record is appended (`on_append`), or as a
-/// record is next read by its position, before it is (`on_read`).
+/// position (`reads`), whose appends fail while told to (`failing`). It
+/// does what it is given once, as its end is next asked for (`on_end`),
+/// once its next record is appended (`on_append`), or as a record is next
+/// read by its position, before it is (`on_read`).
 #[derive(Default)]
 pub(in crate::engine::rows) struct Hooked {
     log: MemoryLog,

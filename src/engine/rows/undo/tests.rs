@@ -1,22 +1,24 @@
-//! Unit tests of the undo store's batches: versions read wherever their
-//! batch is, the log truncated by batch, and a batch that cannot be
-//! written; a truncation racing an append, alone or in batches; batches fitted to a page; and
-//! batches written kept in memory within the budget's share, past it read
-//! from the log, read on many threads; batches gathered by stripe, with
-//! their pins counted by batch (RULES.md D873); on the log of `hooked.rs`.
+//! Unit tests of the undo store's batches, on the log of `hooked.rs`. They
+//! cover versions read wherever their batch is, the log truncated by
+//! batch, and a batch that cannot be written. They cover a truncation
+//! racing an append, alone or in batches, and batches fitted to a page.
+//! They cover batches written kept in memory within the budget's share,
+//! read from the log past it, and read on many threads. And they cover
+//! batches gathered by stripe, with their pins counted by batch (RULES.md
+//! D873).
 
 use super::hooked::{Hooked, shared};
 use super::*;
 
-/// Version `n`: its number, ten bytes of it.
+/// Version `n`, its number ten times over.
 fn version(n: u32) -> Vec<u8> {
     n.to_le_bytes().repeat(10)
 }
 
-/// Verifies: [DESIGN] RULES.md D31, the undo store's batches: versions are
+/// Verifies: [DESIGN] RULES.md D31, the undo store's batches. Versions are
 /// gathered into a record of the log once they hold the batch's bytes, so
-/// a hundred versions of forty bytes make few records; each is read back,
-/// from the batch being gathered or from the log, as it was appended; a
+/// a hundred versions of forty bytes make few records. Each is read back,
+/// from the batch being gathered or from the log, as it was appended. A
 /// store of no batches writes each version alone.
 #[test]
 fn batched_versions_read_back_as_appended() {
@@ -34,10 +36,10 @@ fn batched_versions_read_back_as_appended() {
     assert_eq!((log.records(), alone.read(one).unwrap().to_vec()), (11, version(7)));
 }
 
-/// Verifies: [DESIGN] RULES.md D31: the log is truncated before the oldest
-/// batch a pinned version is in, the batches before it forgotten, a
-/// version of one read no more (SQLCODE -916); a store with nothing pinned
-/// lets the whole log go.
+/// Verifies: [DESIGN] RULES.md D31. The log is truncated before the oldest
+/// batch a pinned version is in, and the batches before it are forgotten,
+/// so a version of one is read no more (SQLCODE -916). A store with nothing
+/// pinned lets the whole log go.
 #[test]
 fn batches_go_once_nothing_in_them_is_pinned() {
     let log = Arc::new(Hooked::default());
@@ -56,8 +58,8 @@ fn batches_go_once_nothing_in_them_is_pinned() {
     assert_eq!((store.pinned(), store.read(at[49]).err().map(|e| e.code)), (0, Some(Code::Corrupt)));
 }
 
-/// Verifies: [DESIGN] RULES.md D31: a batch the log cannot write fails the
-/// append that filled it, whose version is not kept for it; the batch's
+/// Verifies: [DESIGN] RULES.md D31. A batch the log cannot write fails the
+/// append that filled it, whose version is not kept for it. The batch's
 /// other versions are read still, from memory, and the store goes on.
 #[test]
 fn a_batch_that_cannot_be_written_stays_readable() {
@@ -75,15 +77,14 @@ fn a_batch_that_cannot_be_written_stays_readable() {
     assert_eq!(store.read(next).unwrap().to_vec(), version(10));
 }
 
-/// Verifies: [DESIGN] RULES.md D31: a version appended to a store of no
-/// batches while it is truncated, with nothing pinned, is kept: the log's
+/// Verifies: [DESIGN] RULES.md D31. A version appended to a store of no
+/// batches while it is truncated, with nothing pinned, is kept. The log's
 /// end the truncation goes to is read where no append can fall between it
 /// and the pins.
 ///
-/// Regression test (R-TEST-7): the end was read once the pins' lock was
+/// Regression test (R-TEST-7). The end was read once the pins' lock was
 /// let go, so a version appended and pinned in between was before it, and
-/// removed; a rollback then could not find it (SQLCODE -916), as threads
-/// moving money between accounts found under load.
+/// removed. A rollback then could not find it (SQLCODE -916).
 #[test]
 fn a_version_appended_while_the_store_is_truncated_is_kept() {
     let log = Arc::new(Hooked::default());
@@ -93,7 +94,7 @@ fn a_version_appended_while_the_store_is_truncated_is_kept() {
     let appended = Arc::new(Mutex::new(None));
     let (meddler, slot) = (Arc::clone(&store), Arc::clone(&appended));
     *lock_builtin(&log.on_end) = Some(Box::new(move || {
-        // Where the race would fall: an append, if the pins are not held.
+        // Where the race would fall, an append, if the pins are not held.
         let free = meddler.pinned.try_lock().is_ok();
         if free {
             *lock_builtin(&slot) = Some(meddler.append(&version(1)).unwrap());
@@ -106,15 +107,14 @@ fn a_version_appended_while_the_store_is_truncated_is_kept() {
     assert_eq!(store.read(first).err().map(|e| e.code), Some(Code::Corrupt), "released, so gone");
 }
 
-/// Verifies: [DESIGN] RULES.md D31: in a batched store, a batch appended
-/// and written while the store is truncated, with nothing pinned, is
-/// kept: the log's end the truncation goes to is read under the batches'
-/// lock, where no batch can be taken and written between it and the pins.
+/// Verifies: [DESIGN] RULES.md D31. In a batched store, a batch appended
+/// and written while the store is truncated, with nothing pinned, is kept.
+/// The log's end the truncation goes to is read under the batches' lock,
+/// where no batch can be taken and written between it and the pins.
 ///
-/// Regression test (R-TEST-7): the end was read once that lock was let
-/// go, so a batch written in between was before it, and removed; a reader
-/// of a version pinned in it could not find it (SQLCODE -916), as readers
-/// on many threads found on CI.
+/// Regression test (R-TEST-7). The end was read once that lock was let
+/// go, so a batch written in between was before it, and removed. A reader
+/// of a version pinned in it could not find it (SQLCODE -916).
 #[test]
 fn a_batch_appended_while_the_batched_store_is_truncated_is_kept() {
     let log = Arc::new(Hooked::default());
@@ -126,8 +126,8 @@ fn a_batch_appended_while_the_batched_store_is_truncated_is_kept() {
     let appender = Arc::new(Mutex::new(None));
     let slot = Arc::clone(&appender);
     *lock_builtin(&log.on_end) = Some(Box::new(move || {
-        // Where the race would fall: an append on another thread, done
-        // at once if the batches' lock is free, else once it is.
+        // Where the race would fall, an append on another thread, done at
+        // once if the batches' lock is free, else once it is.
         let writer = std::thread::spawn(move || {
             let at = meddler.append(&version(1)).unwrap();
             let _ = tell.send(());
@@ -143,11 +143,11 @@ fn a_batch_appended_while_the_batched_store_is_truncated_is_kept() {
     assert_eq!(store.read(first).err().map(|e| e.code), Some(Code::Corrupt), "released, so gone");
 }
 
-/// Verifies: [DESIGN] RULES.md D31: a batch whose record is in the log,
+/// Verifies: [DESIGN] RULES.md D31. A batch whose record is in the log,
 /// not yet recorded as written, is kept by a truncation then, as a
 /// version pinned in it may be read.
 ///
-/// Regression test (R-TEST-7): the truncation went to the log's end, past
+/// Regression test (R-TEST-7). The truncation went to the log's end, past
 /// the record of a batch being written, and removed it.
 #[test]
 fn a_batch_being_written_while_the_store_is_truncated_is_kept() {
@@ -165,12 +165,12 @@ fn a_batch_being_written_while_the_store_is_truncated_is_kept() {
     assert_eq!(store.read(first).err().map(|e| e.code), Some(Code::Corrupt));
 }
 
-/// Verifies: [DESIGN] RULES.md D31, D49: a fitted store writes a batch
+/// Verifies: [DESIGN] RULES.md D31, D49. A fitted store writes a batch
 /// before the next version would carry its record past its bytes, so
-/// every record fits them: ten versions of forty bytes, each with its
-/// length, and the count make a record of 444 bytes, so a fit of 444
-/// takes ten to a record and one of 443 nine; a version longer than the
-/// fit is a batch alone. Each is read back as appended.
+/// every record fits them. Ten versions of forty bytes, each with its
+/// length, and the count make a record of 444 bytes. So a fit of 444 takes
+/// ten to a record and one of 443 nine. A version longer than the fit is a
+/// batch alone. Each is read back as appended.
 #[test]
 fn fitted_batches_stay_within_their_bytes() {
     let log = Arc::new(Hooked::default());
@@ -193,11 +193,11 @@ fn fitted_batches_stay_within_their_bytes() {
     assert_eq!((nine.read(lengthy).unwrap().to_vec(), nine.read(after).unwrap().to_vec()), (vec![7_u8; 1000], version(11)));
 }
 
-/// Verifies: [DESIGN] RULES.md D31: the last `CACHED` batches read from
+/// Verifies: [DESIGN] RULES.md D31. The last `CACHED` batches read from
 /// the log are kept, so versions of each are read again from memory, each
-/// as it was appended, its bytes where its batch's record holds them; a
-/// batch read past them forgets the one read from the log longest ago, read from the
-/// log again.
+/// as it was appended, its bytes where its batch's record holds them. A
+/// batch read past them forgets the one read from the log longest ago,
+/// which is then read from the log again.
 #[test]
 fn batches_read_are_kept_the_last_few() {
     let log = Arc::new(Hooked::default());
@@ -220,7 +220,7 @@ fn batches_read_are_kept_the_last_few() {
     assert_eq!(log.reads.load(Ordering::Relaxed), CACHED + 2);
 }
 
-/// The bytes a batch of ten versions of forty bytes holds kept: its record
+/// The bytes a batch of ten versions of forty bytes holds kept, its record
 /// of 444 bytes and ten spans.
 const KEPT_BATCH: usize = 444 + 10 * 16;
 
@@ -231,11 +231,11 @@ fn kept_in(log: &Arc<Hooked>, limit: usize) -> (UndoStore, Arc<MemoryBudget>) {
     (UndoStore::batched(shared(log), 400).in_budget(&budget).unwrap(), budget)
 }
 
-/// Verifies: [DESIGN] RULES.md D746: a store in a budget keeps each batch it
+/// Verifies: [DESIGN] RULES.md D746. A store in a budget keeps each batch it
 /// writes in memory, so every version is read back without a read of the
-/// log, each as appended; what it keeps is reserved of the budget, and given
-/// back as a truncation forgets the batches. D1159: it stands planned at
-/// its share of the budget, however many batches it keeps.
+/// log, each as appended. What it keeps is reserved of the budget, and
+/// given back as a truncation forgets the batches. It stands planned at its
+/// share of the budget, however many batches it keeps (D1159).
 #[test]
 fn batches_written_are_kept_until_truncated() {
     let log = Arc::new(Hooked::default());
@@ -258,11 +258,11 @@ fn batches_written_are_kept_until_truncated() {
     assert_eq!((store.kept_bytes(), budget.reserved()), (0, 0));
 }
 
-/// Verifies: [DESIGN] RULES.md D746, the bound on batches kept: past the
+/// Verifies: [DESIGN] RULES.md D746, the bound on batches kept. Past the
 /// budget's share the oldest go first, and a version of one gone is read
-/// from the log, as appended; the newest are read from memory still. MC/DC
-/// of the bound's decision, its first condition: the share passed, the
-/// budget not refusing.
+/// from the log, as appended. The newest are read from memory still. MC/DC
+/// of the bound's decision takes its first condition, the share passed
+/// with the budget not refusing.
 #[test]
 fn batches_past_the_bound_are_read_from_the_log() {
     let log = Arc::new(Hooked::default());
@@ -279,10 +279,11 @@ fn batches_past_the_bound_are_read_from_the_log() {
     assert_eq!(log.reads.load(Ordering::Relaxed), 7, "each batch gone read once");
 }
 
-/// Verifies: [DESIGN] RULES.md D746, D38: a budget that refuses what the
+/// Verifies: [DESIGN] RULES.md D746, D38. A budget that refuses what the
 /// batches kept would reserve keeps none, within the share all the same,
-/// and every version is read from the log. MC/DC of the bound's decision,
-/// its second condition: the share not passed, the budget refusing.
+/// and every version is read from the log. MC/DC of the bound's decision
+/// takes its second condition, the share not passed with the budget
+/// refusing.
 #[test]
 fn a_budget_refusing_keeps_no_batch() {
     let log = Arc::new(Hooked::default());
@@ -296,7 +297,7 @@ fn a_budget_refusing_keeps_no_batch() {
     assert_eq!(log.reads.load(Ordering::Relaxed), 3);
 }
 
-/// Verifies: [DESIGN] RULES.md D745: readers on many threads read versions
+/// Verifies: [DESIGN] RULES.md D745. Readers on many threads read versions
 /// from memory while appends fill batches and truncations forget them, and
 /// each reads every version it holds pinned as it was appended.
 #[test]
@@ -339,8 +340,8 @@ fn apart<T: Send>(work: impl Fn() -> T + Sync) -> T {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D873: a version appended to a batch its
-/// stripe is gathering takes no lock the whole store shares: a thread
+/// Verifies: [DESIGN] RULES.md D873. A version appended to a batch its
+/// stripe is gathering takes no lock the whole store shares. A thread
 /// whose batch has begun appends, and reads back, though another holds the
 /// store's batches and its pins.
 #[test]
@@ -368,8 +369,8 @@ fn an_append_to_a_batch_begun_takes_no_lock_of_the_store() {
     assert_eq!((store.pinned(), log.records()), (6, 0), "each pinned by its batch's count, none written yet");
 }
 
-/// Verifies: [DESIGN] RULES.md D873: a batch's pins are counted by its
-/// versions released, each once: a position released twice counts once, so
+/// Verifies: [DESIGN] RULES.md D873. A batch's pins are counted by its
+/// versions released, each once. A position released twice counts once, so
 /// a batch written goes with the release of its last version and not
 /// before, and a release of a version of a batch gone changes nothing.
 #[test]
@@ -392,12 +393,12 @@ fn a_batch_goes_with_its_last_version_released_once() {
     assert_eq!(store.pinned(), 0, "its batch is gone");
 }
 
-/// Verifies: [DESIGN] RULES.md D873: each stripe gathers a batch of its
+/// Verifies: [DESIGN] RULES.md D873. Each stripe gathers a batch of its
 /// own, and the log is truncated before the oldest batch holding a pinned
 /// version, gathered or written. A batch one stripe gathers and never
 /// fills holds the batches written after it while a version of it is
-/// pinned, and holds nothing back once they are all released: it is given
-/// up, and the stripe's next version begins another.
+/// pinned, and holds nothing back once they are all released. It is then
+/// given up, and the stripe's next version begins another.
 #[test]
 fn a_batch_a_stripe_gathers_holds_the_log_only_while_it_is_pinned() {
     let log = Arc::new(Hooked::default());
