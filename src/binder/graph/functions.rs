@@ -11,6 +11,7 @@ use super::scope::{Graphing, ID, TABLE, table_number};
 use crate::ast::{GraphFunction, GraphFunctionName};
 use crate::error::Result;
 use crate::functions::ScalarRef;
+use crate::lexer::MAX_IDENTIFIER_LENGTH;
 use crate::logical::{Cond, Expr, GraphValue, IdentityJson, PathFunction, identity_type};
 use crate::value::{CharUnits, CompOp, DataType, Decimal, Value};
 
@@ -18,12 +19,10 @@ use crate::value::{CharUnits, CompOp, DataType, Decimal, Value};
 /// array of them holds. It is the most an array may hold.
 const ARRAY_MOST: u32 = crate::value::types::MAX_ARRAY_CARDINALITY;
 
-/// \[DESIGN\] The longest label name, in characters. It is an identifier's.
-const LABEL_LENGTH: u32 = 128;
-
-/// The type of a label's name.
+/// The type of a label's name. It is as long as an identifier may be.
 fn label_type() -> DataType {
-    DataType::Varying { length: LABEL_LENGTH, units: CharUnits::Characters }
+    let length = u32::try_from(MAX_IDENTIFIER_LENGTH).unwrap_or(u32::MAX);
+    DataType::Varying { length, units: CharUnits::Characters }
 }
 
 /// \[GS §6.9\] The type of path function `f`'s value.

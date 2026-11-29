@@ -26,12 +26,11 @@ use crate::catalog::{ColumnDesc, QualifiedName};
 use crate::db::ptf::{GraphCall, GraphShape, Invoked};
 use crate::error::{At, Result, SqlError};
 use crate::graph::algo::{Algorithm, Kind, Output, Parameter, SCHEMA};
+use crate::lexer::MAX_IDENTIFIER_LENGTH;
 use crate::logical::{Expr, LogicalPlan, Polymorphic};
 use crate::params::ParameterType;
 use crate::value::{BIGINT_PRECISION, CharUnits, DOUBLE_PRECISION, DataType, Spelled, Value};
 
-/// The longest COST, a column's name.
-const COST_LENGTH: u32 = 128;
 /// The edges' key columns, the source's and the destination's.
 const ENDS: usize = 2;
 /// How the edges and the vertices are read. They are read whole, of no
@@ -113,12 +112,16 @@ fn value(b: Bounds<'_>, (algorithm, p): (Algorithm, &Parameter), value: &ValueEx
 }
 
 /// The type of a value parameter of kind `kind`, `key` a vertex's key's.
+/// A COST names a column, so it is as long as an identifier may be.
 fn declared(kind: Kind, key: &DataType) -> DataType {
     match kind {
         Kind::Number => double(),
         Kind::Count => bigint(),
         Kind::Start | Kind::Edges | Kind::Vertices => key.clone(),
-        Kind::Cost => DataType::Varying { length: COST_LENGTH, units: CharUnits::Characters },
+        Kind::Cost => {
+            let length = u32::try_from(MAX_IDENTIFIER_LENGTH).unwrap_or(u32::MAX);
+            DataType::Varying { length, units: CharUnits::Characters }
+        }
     }
 }
 
