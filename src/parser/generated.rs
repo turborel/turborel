@@ -1,5 +1,5 @@
 //! Identity columns and generated columns [ISO/IEC 9075-2:2023 §11.4,
-//! §11.12, §11.20 to §11.22, §14.11]: the `<identity column
+//! §11.12, §11.20 to §11.22, §14.11]. This module reads the `<identity column
 //! specification>` and `<generation clause>` of a column definition, the
 //! `<alter column action>`s, and an INSERT's `<override clause>`.
 //! GENERATED, ALWAYS, EXPRESSION and OVERRIDING are `<non-reserved word>`s
@@ -141,7 +141,7 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075-14:2006 draft §12.1] A generation expression as the
-    /// column descriptor keeps it: \[WITH `<XML lexically scoped
+    /// column descriptor keeps it. It is \[WITH `<XML lexically scoped
     /// options>`\] `<value expression>`, the options' scope the
     /// expression \[SR1, SR2\].
     ///
@@ -258,7 +258,7 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075-2:2023 §11.20] An `<alter identity column option>`, if
-    /// one is next, added to `options`: RESTART, or SET and a `<basic
+    /// one is next, added to `options`. It is RESTART, or SET and a `<basic
     /// sequence generator option>`. The result is whether one was.
     fn identity_option(&mut self, options: &mut SequenceOptions) -> Result<bool> {
         if matches!(self.peek(), Tok::Identifier(w) if w == RESTART) {

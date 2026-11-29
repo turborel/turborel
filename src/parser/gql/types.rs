@@ -1,5 +1,5 @@
 //! \[EXTENSION\] The statements of GQL graphs SQL text holds (graph
-//! standard §4.3, §9): EXECUTE GQL, the `<table primary>` GQL_TABLE, CREATE
+//! standard §4.3, §9). They are EXECUTE GQL, the `<table primary>` GQL_TABLE, CREATE
 //! and DROP GRAPH TYPE, and CREATE and DROP GRAPH of Mode C, typed or open.
 //!
 //! GRAPH is no key word. CREATE GRAPH is told from Mode A's CREATE
@@ -204,7 +204,7 @@ impl Parser {
         Ok(EdgeTypeDefinition { name, labels, properties, directed, source, destination, at })
     }
 
-    /// \[{LABEL | LABELS | :} `<label>` \[& ...\]\]: the labels written,
+    /// \[{LABEL | LABELS | :} `<label>` \[& ...\]\]. The result is the labels written,
     /// else the type's name alone.
     fn type_labels(&mut self, name: &str) -> Result<Vec<String>> {
         if !(self.accept_gql(LABEL) || self.accept_gql(LABELS) || self.accept_delim(delim::COLON)) {
@@ -246,7 +246,7 @@ impl Parser {
         Ok(properties)
     }
 
-    /// A GQL value type: one of `GQL_TYPES`, or an SQL `<data type>`.
+    /// A GQL value type. It is one of `GQL_TYPES`, or an SQL `<data type>`.
     fn gql_value_type(&mut self) -> Result<DataType> {
         let held = GQL_TYPES.iter().find(|(word, _)| *self.peek() == Tok::Identifier((*word).to_owned()));
         let Some((_, sql)) = held else {
@@ -256,7 +256,7 @@ impl Parser {
         Parser::new(sql)?.data_type()
     }
 
-    /// Whether a GQL_TABLE begins here: GQL_TABLE before "(".
+    /// Whether a GQL_TABLE begins here. One does at GQL_TABLE before "(".
     pub(in crate::parser) fn at_gql_table(&self) -> bool {
         self.at_json(GQL_TABLE)
     }

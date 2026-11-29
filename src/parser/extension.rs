@@ -121,7 +121,7 @@ impl Parser {
         Ok(Some(ExtensionRead { manifest, directory, signer, digest, dependency }))
     }
 
-    /// The manifest of `<extension as read>`: a `<binary string literal>`
+    /// The manifest of `<extension as read>`. It is a `<binary string literal>`
     /// of its UTF-8, as the database writes it, so its lines are kept, or
     /// a `<character string literal>`.
     fn manifest_text(&mut self) -> Result<String> {

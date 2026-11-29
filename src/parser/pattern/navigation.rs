@@ -1,4 +1,4 @@
-//! The scalar expressions only row pattern matching reads: the `<row
+//! The scalar expressions only row pattern matching reads. They are the `<row
 //! pattern navigation operation>`s [ISO/IEC 9075-2:2023 §6.27], `<match
 //! number function>` [§6.31], `<classifier function>` [§6.33], `<running
 //! or final>` before an aggregate [§6.9], `<row pattern count function>`
@@ -76,7 +76,7 @@ impl Parser {
         if is_left_paren(self.peek_at(1)) { self.row_pattern_navigation() } else { Err(self.syntax("expected a <value expression>")) }
     }
 
-    /// Whether a `<row pattern navigation: logical>` begins here:
+    /// Whether a `<row pattern navigation: logical>` begins here. One begins with
     /// \[`<running or final>`\] `<first or last>` (.
     fn at_logical_navigation(&self) -> bool {
         if is_first_or_last(self.peek()) {
@@ -114,7 +114,7 @@ impl Parser {
     }
 
     /// \[`<running or final>`\] `<first or last>` ( `<value expression>`
-    /// \[, `<logical offset>`\] ): the expression and the step.
+    /// \[, `<logical offset>`\] ). The result is the expression and the step.
     fn logical_navigation(&mut self) -> Result<(ValueExpression, Logical)> {
         let final_ = self.accept_word(FINAL);
         if !final_ {
@@ -226,7 +226,7 @@ impl Parser {
         Ok(Some(SetArg::Variable(name, at)))
     }
 
-    /// How many tokens the `<identifier>` next spans, if one is: 1, or 2 if
+    /// How many tokens the `<identifier>` next spans, if one is. It is 1, or 2 if
     /// an `<introducer>` begins it [ISO/IEC 9075:1992 §5.4].
     fn variable_name_span(&self) -> Option<usize> {
         match self.peek() {

@@ -1,4 +1,4 @@
-//! Unit tests of the `<row pattern>` [ISO/IEC 9075-2:2023 §7.9]: each
+//! Unit tests of the `<row pattern>` [ISO/IEC 9075-2:2023 §7.9]. They cover each
 //! primary and quantifier, and how they combine.
 
 use super::*;
@@ -46,7 +46,7 @@ fn refused(text: &str) -> Option<Code> {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.9 SR19] each quantifier
-/// read as its braces: `*` { 0, }, `+` { 1, }, `?` { 0, 1 }, { n } { n, n
+/// read as its braces. They are `*` { 0, }, `+` { 1, }, `?` { 0, 1 }, { n } { n, n
 /// }, { , m } { 0, m }, { , } { 0, }, { n, } and { n, m } as written; none
 /// reluctant.
 #[test]
@@ -119,7 +119,7 @@ fn concatenation_binds_tighter_than_alternation_7_9() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.9] each `<row pattern
-/// primary>`: a variable, of a delimited name too, `^`, `$`, the empty
+/// primary>`. They are a variable, of a delimited name too, `^`, `$`, the empty
 /// pattern, an exclusion and PERMUTE, which before no "(" is a variable's
 /// name.
 ///

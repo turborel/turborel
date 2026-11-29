@@ -1,4 +1,4 @@
-//! [ISO/IEC 9075-2:2023 §7.13] The `<group by clause>`: its `<set
+//! [ISO/IEC 9075-2:2023 §7.13] The `<group by clause>`, with its `<set
 //! quantifier>` and its `<grouping element list>`, of `<ordinary grouping
 //! set>`s, ROLLUP, CUBE, GROUPING SETS and the `<empty grouping set>`.
 //! ROLLUP, CUBE and GROUPING, which SQL:2023 reserves and SQL-92 does not,

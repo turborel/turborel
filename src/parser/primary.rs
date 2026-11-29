@@ -1,5 +1,5 @@
 //! The primaries of a `<value expression>` [X3.135-1986 §5.9; ISO/IEC
-//! 9075:1992 §6.11]: value specifications, columns, set functions [§6.5],
+//! 9075:1992 §6.11]. They are value specifications, columns, set functions [§6.5],
 //! CASE [§6.9], CAST [§6.10], scalar subqueries [§7.11], the string
 //! functions [§6.6, §6.7], EXTRACT [§6.6], the datetime value functions
 //! [§6.8], VALUE of a domain constraint [§6.2], NEXT VALUE FOR [ISO/IEC
@@ -21,7 +21,7 @@ use crate::functions::{
 use crate::lexer::{Tok, delim, kw};
 
 impl Parser {
-    /// A `<primary>` in parentheses: a `<scalar subquery>`, a `<row value
+    /// A `<primary>` in parentheses. It is a `<scalar subquery>`, a `<row value
     /// constructor>` of two or more elements [ISO/IEC 9075-2:2023 §7.1],
     /// or a `<value expression>` nested.
     ///
@@ -45,7 +45,7 @@ impl Parser {
     }
 
     /// The rest of a `<primary>` in parentheses, begun at `at`, whose first
-    /// value is `e`: the other elements of a `<row value constructor>`, or
+    /// value is `e`. It is the other elements of a `<row value constructor>`, or
     /// ")".
     fn parenthesized_rest(&mut self, e: ValueExpression, at: usize) -> Result<ValueExpression> {
         if self.is_delim(delim::COMMA) {
@@ -135,7 +135,7 @@ impl Parser {
         }
     }
 
-    /// A primary that begins with any other key word: a string function,
+    /// A primary that begins with any other key word. It is a string function,
     /// or \[EXTENSION\] after UNION or OVERLAPS (, which begins no `<value
     /// expression primary>` of SQL, the call of a function of that name,
     /// as Simple feature access's Union and Overlaps [OGC 06-104r4 §7.2.8]
@@ -158,7 +158,7 @@ impl Parser {
         Ok(ValueExpression::Call { schema: None, name, args, at, extension: self.extensions })
     }
 
-    /// A `<primary>` read, then wrapped as one: a set function, a CASE, a
+    /// A `<primary>` read, then wrapped as one. It is a set function, a CASE, a
     /// datetime value function, a value specification or a column.
     fn wrapped_primary(&mut self) -> Result<ValueExpression> {
         match self.peek() {
@@ -216,7 +216,7 @@ impl Parser {
         Ok(None)
     }
 
-    /// A `<primary>` that starts with an `<identifier>`: a function call, a
+    /// A `<primary>` that starts with an `<identifier>`. It is a function call, a
     /// `<parameter specification>`, or a `<column specification>`.
     fn identifier_primary(&mut self) -> Result<ValueExpression> {
         if let Some(special) = self.role_or_local_datetime()? {
@@ -448,7 +448,7 @@ impl Parser {
         Ok(ValueExpression::Cast { operand, target, format, passing, at })
     }
 
-    /// \[EXTENSION\] `UUID <character string literal>`: CAST of the string
+    /// \[EXTENSION\] `UUID <character string literal>`. It is a CAST of the string
     /// to UUID (RULES.md D181).
     fn uuid_literal(&mut self) -> Result<ValueExpression> {
         let at = self.here();
@@ -459,7 +459,7 @@ impl Parser {
 
     /// [ISO/IEC 9075-2:2023 §6.15] `<greatest or least function>` ::=
     /// `<greatest or least>` ( `<value expression>` { , `<value
-    /// expression>` }... ): two values at least, `name` the function.
+    /// expression>` }... ), of two values at least, `name` the function.
     fn greatest_or_least(&mut self, name: &'static str) -> Result<ValueExpression> {
         let at = self.here();
         self.advance();
@@ -479,7 +479,7 @@ impl Parser {
     /// \] ), the character ' ' if none is written \[SR15b ii\]; or `<pad
     /// function>` ::= { LPAD | RPAD } ( `<pad source>` , `<total pad
     /// length>` \[ , `<padding character value expression>` \] ), the
-    /// padding ' ' if none is written \[SR16a\]: `name` the function.
+    /// padding ' ' if none is written \[SR16a\]. `name` is the function.
     fn trim_or_pad(&mut self, name: &'static str) -> Result<ValueExpression> {
         let at = self.here();
         self.advance();

@@ -55,7 +55,7 @@ struct Tail {
 }
 
 impl Parser {
-    /// The offset of FROM, if a PGQL query begins here: its path macros
+    /// The offset of FROM, if a PGQL query begins here. One begins with its path macros
     /// if any, SELECT, and FROM MATCH outside any parentheses after it.
     pub(in crate::parser) fn pgql_from(&self) -> Option<usize> {
         let select = self.macros_length();
@@ -82,7 +82,7 @@ impl Parser {
     }
 
     /// A PGQL query whose FROM is at offset `from`, as a query
-    /// specification: no ORDER BY, LIMIT or OFFSET of its own.
+    /// specification. It has no ORDER BY, LIMIT or OFFSET of its own.
     ///
     /// # Errors
     ///
@@ -178,7 +178,7 @@ impl Parser {
         Ok(Some(RowCount { value: self.number_of_rows()?, at }))
     }
 
-    /// `read`, inside the pattern: where its variables are its own, and
+    /// `read`, inside the pattern. There its variables are its own, and
     /// GPML's functions and predicates are read.
     pub(in crate::parser) fn in_pattern<T>(&mut self, read: fn(&mut Parser) -> Result<T>) -> Result<T> {
         self.graph = self.graph.saturating_add(1);
@@ -187,7 +187,7 @@ impl Parser {
         r
     }
 
-    /// The `<pgql match>`es: the graph they name, and their path patterns.
+    /// The `<pgql match>`es. The result is the graph they name, and their path patterns.
     fn pgql_matches(&mut self, macros: &[reach::Macro]) -> Result<(TableName, Vec<crate::ast::PathPattern>)> {
         let (mut graph, mut paths) = (None::<TableName>, Vec::new());
         loop {

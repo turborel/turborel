@@ -46,7 +46,7 @@ type Rows = (Option<RowCount>, Option<RowCount>);
 /// OFFSET.
 type Ordering = (Vec<SortSpecification>, Rows);
 
-/// SYS_GRAPH, the graph a PGQL or Cypher query of no graph reads: of the
+/// SYS_GRAPH, the graph a PGQL or Cypher query of no graph reads. It is of the
 /// default schema [GS §4.2].
 const SYS_GRAPH: &str = "SYS_GRAPH";
 
@@ -68,8 +68,8 @@ pub(in crate::parser) struct Frame {
 }
 
 /// [GS §10.3] How the expressions of a PGQL or Cypher query read the
-/// variables of its patterns: each property, function of a variable and
-/// aggregate of a group variable a column of a GRAPH_TABLE, read by
+/// variables of its patterns. Each property, function of a variable and
+/// aggregate of a group variable is a column of a GRAPH_TABLE, read by
 /// name. A Cypher query of several MATCH clauses has a GRAPH_TABLE each,
 /// and a variable is read through the first that binds it.
 #[derive(Debug, Default)]
@@ -131,7 +131,7 @@ impl Parser {
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 outside one: `what` is of a query specification's MATCH.
+    /// SQLCODE -103 outside one. `what` is of a query specification's MATCH.
     fn compat_frame(&mut self, what: &str, at: usize) -> Result<&mut Frame> {
         let msg = format!("[GS §10.1] {what} is of a query specification with a MATCH");
         self.compat.last_mut().ok_or_else(|| SqlError::at(Code::SyntaxRule, at, msg))
@@ -201,7 +201,7 @@ fn default_graph(at: usize) -> TableName {
     TableName { auth: None, ident: SYS_GRAPH.to_owned(), at }
 }
 
-/// [GS §10.3] The GRAPH_TABLE of a PGQL or Cypher query: `pattern` in
+/// [GS §10.3] The GRAPH_TABLE of a PGQL or Cypher query. It is `pattern` in
 /// `graph`, one row per match of `columns`, named `table`, its Syntax
 /// Rules checked.
 ///

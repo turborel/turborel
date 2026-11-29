@@ -37,7 +37,7 @@ const MINVALUE: &str = "MINVALUE";
 const MAXVALUE: &str = "MAXVALUE";
 
 impl Parser {
-    /// A table's partitioning: `of`, and `by`, else a `<partition by
+    /// A table's partitioning. It is `of`, and `by`, else a `<partition by
     /// clause>` if it is next, written after the table's other clauses.
     pub(super) fn table_partitioning(
         &mut self,
@@ -150,7 +150,7 @@ impl Parser {
         Ok(datums)
     }
 
-    /// `<list datum>`: a key of one part, or of several in parentheses.
+    /// `<list datum>`. It is a key of one part, or of several in parentheses.
     fn list_datum(&mut self) -> Result<Vec<BoundDatum>> {
         if self.is_delim(delim::LEFT_PAREN) {
             return self.datums();

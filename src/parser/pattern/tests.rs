@@ -33,7 +33,7 @@ fn refused(body: &str) -> Option<Code> {
     reference(&format!("T MATCH_RECOGNIZE ({body})")).err().map(|e| e.code)
 }
 
-/// The least clause: a pattern of one variable, and its definition.
+/// The least clause. It is a pattern of one variable, and its definition.
 const LEAST: &str = "PATTERN (A) DEFINE A AS A.X > 0";
 
 /// The window specification of `SUM(X) OVER ( body )`.

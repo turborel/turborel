@@ -1,15 +1,15 @@
 //! \[EXTENSION\] The Syntax Rules of a GRAPH_TABLE that need no catalog,
-//! checked once it is read: the kind and degree of exposure of each
+//! checked once it is read. They are the kind and degree of exposure of each
 //! variable [P1 §4.4, §4.6], the joins they may take part in, the
 //! termination rules [P1 §5], and where selectors and restrictors may be
 //! written. Each refusal is SQLCODE -103 and names the GRF condition of
 //! the graph standard it is.
 //!
-//! A variable's degree of exposure is seen from a place in the pattern:
-//! a singleton, bound to one element per match; a conditional singleton,
-//! bound in some alternatives of a union, or under `?`, so perhaps null;
-//! or a group variable, declared under a quantifier the place is outside
-//! of, bound to the list of its iterations' elements. `exposure` gives
+//! A variable's degree of exposure is seen from a place in the pattern.
+//! A singleton is bound to one element per match. A conditional singleton
+//! is bound in some alternatives of a union, or under `?`, so perhaps null.
+//! A group variable is declared under a quantifier the place is outside
+//! of, and bound to the list of its iterations' elements. `exposure` gives
 //! each variable's, seen from outside a path pattern expression. The
 //! references of conditions are checked against it in
 //! `syntax/references.rs`.
@@ -29,7 +29,7 @@ use crate::error::{Code, Result, SqlError};
 pub enum Degree {
     /// To one element, or path, per match.
     Singleton,
-    /// To one element, or none: declared in some alternatives of a union
+    /// To one element, or none. It is declared in some alternatives of a union
     /// only, or under `?`.
     Conditional,
     /// To the list of a quantifier's iterations' elements; `unbounded` if
@@ -52,7 +52,7 @@ pub enum Declared {
     Path,
 }
 
-/// A variable, seen from a place: what it is declared as, its degree, and
+/// A variable, seen from a place. It holds what it is declared as, its degree, and
 /// where it is first declared.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Exposed {
@@ -108,7 +108,7 @@ impl Grf {
         GRF_NAMES.iter().find(|(g, _)| *g == self).map_or("", |(_, n)| n)
     }
 
-    /// The error of it at `at`: SQLCODE -103, its name after `msg`.
+    /// The error of it at `at`. It is SQLCODE -103, its name after `msg`.
     pub(crate) fn at(self, at: usize, msg: &str) -> SqlError {
         SqlError::at(Code::SyntaxRule, at, format!("[EXTENSION] {msg} ({})", self.name()))
     }
@@ -136,7 +136,7 @@ pub(in crate::parser) fn check(table: &GraphTable) -> Result<()> {
 }
 
 /// [P1 §4.3, §4.6] The variables of `pattern`, seen from outside it, as
-/// its postfilter and COLUMNS see them: those of each path pattern,
+/// its postfilter and COLUMNS see them. They are those of each path pattern,
 /// joined on their names, and the path variables.
 ///
 /// # Errors
@@ -207,7 +207,7 @@ pub(super) fn expression_exposure(expression: &PathExpression) -> Result<Exposur
     }
 }
 
-/// The variables of `factor`, seen from outside it: its quantifier
+/// The variables of `factor`, seen from outside it, with its quantifier
 /// applied.
 fn factor_exposure(factor: &PathFactor) -> Result<Exposure> {
     let mut seen = match &factor.primary {
@@ -236,7 +236,7 @@ fn declared(v: &GraphVariable, kind: Declared) -> Exposure {
 }
 
 /// [P1 §4.2, §4.3] The variables of two parts of a pattern joined on
-/// their names: of a concatenation, or of a graph pattern's path
+/// their names, of a concatenation or of a graph pattern's path
 /// patterns. A name shared is an implicit join, of singletons only.
 fn join(mut left: Exposure, right: Exposure) -> Result<Exposure> {
     for (name, r) in right {
@@ -262,8 +262,8 @@ fn join(mut left: Exposure, right: Exposure) -> Result<Exposure> {
 }
 
 /// [P1 §4.5, §4.6] The variables of the alternatives of a union or
-/// alternation: a singleton of every one stays one; a singleton of some
-/// is conditional; a group variable of any stays one.
+/// alternation. A singleton of every one stays one, a singleton of some
+/// is conditional, and a group variable of any stays one.
 fn alternatives(each: Vec<Exposure>) -> Result<Exposure> {
     let count = each.len();
     let mut merged: BTreeMap<String, (Exposed, usize)> = BTreeMap::new();
@@ -307,8 +307,8 @@ fn same_kind(name: &str, a: Exposed, b: Exposed) -> Result<()> {
     Err(rule(b.at, &format!("[P1 §4.2] {name} is declared as {} and as {}", kind(a.kind), kind(b.kind))))
 }
 
-/// [P1 §4.4, §4.6] The variables `seen` under the quantifier `q`: `?`
-/// makes singletons conditional; any other makes every variable a group
+/// [P1 §4.4, §4.6] The variables `seen` under the quantifier `q`. `?`
+/// makes singletons conditional. Any other makes every variable a group
 /// variable, unbounded if `q` is.
 fn quantified(seen: &mut Exposure, q: &Quantifier) {
     for e in seen.values_mut() {
@@ -341,10 +341,10 @@ fn selects(prefix: Option<&PathPrefix>) -> bool {
     prefix.is_some_and(|p| p.selector.is_some())
 }
 
-/// [P1 §5.1] Where selectors and restrictors are written: a selector at
-/// the head of a path pattern alone (GRF-0033); KEEP's selector or
-/// restrictor where no path pattern has its own; and COST no negative or
-/// non-numeric literal (GRF-0034).
+/// [P1 §5.1] Where selectors and restrictors are written. A selector goes at
+/// the head of a path pattern alone (GRF-0033). KEEP's selector or
+/// restrictor goes where no path pattern has its own. COST takes no negative
+/// or non-numeric literal (GRF-0034).
 fn prefixes(pattern: &GraphPattern) -> Result<()> {
     if let Some(keep) = &pattern.keep {
         let path_selects = pattern.paths.iter().any(|p| selects(p.prefix.as_ref()));

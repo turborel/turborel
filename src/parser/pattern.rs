@@ -339,7 +339,7 @@ fn is_named(t: &Tok, word: &str) -> bool {
     if let Tok::Identifier(s) = t { s == word } else { false }
 }
 
-// Unit tests: each form of the clause, its pattern and its expressions
+// Unit tests of each form of the clause, its pattern and its expressions
 // (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

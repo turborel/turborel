@@ -1,4 +1,4 @@
-//! [ISO/IEC 9075-2:2023 §7.9] `<row pattern>`: alternation, concatenation
+//! [ISO/IEC 9075-2:2023 §7.9] `<row pattern>`. It covers alternation, concatenation
 //! by juxtaposition, the primaries and the quantifiers, each read as `{ n,
 //! m }` or `{ n, }` with its reluctance \[SR19\].
 //!
@@ -6,7 +6,7 @@
 //! specification>`, and the asterisk never multiplication. As the
 //! standard's own lexical rules have it [§5.2], `??(` and `??)` are the
 //! bracket trigraphs, so a reluctant `?` before a parenthesis is written
-//! with a separator between them: `(A?? )`.
+//! with a separator between them, as in `(A?? )`.
 
 use crate::ast::{Quantified, RowPattern};
 use crate::error::{Code, Result, SqlError};
@@ -91,8 +91,8 @@ impl Parser {
     }
 
     /// The bounds of the `<row pattern quantifier>` next, its reluctant `?`
-    /// not taken \[SR19\]: `*` { 0, }, `+` { 1, }, `?` { 0, 1 }, and
-    /// braces; none if no quantifier is next.
+    /// not taken \[SR19\]. They are `*` { 0, }, `+` { 1, }, `?` { 0, 1 }, and
+    /// braces, or none if no quantifier is next.
     fn row_pattern_quantifier(&mut self) -> Result<Option<Bounds>> {
         let (min, max) = if self.accept_delim(delim::ASTERISK) {
             (0, None)

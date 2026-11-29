@@ -57,14 +57,14 @@ impl Parser {
         if selector.is_some() {
             self.expect_delim(delim::RIGHT_PAREN)?;
         }
-        // [GS §10.3] Cypher matches no relationship twice: TRAIL, which
+        // [GS §10.3] Cypher matches no relationship twice. So it takes TRAIL, which
         // also bounds a variable length relationship [GS R7.3].
         let restrictor = if selector.is_some() { None } else { Some(Restrictor::Trail) };
         let prefix = Some(PathPrefix { selector, restrictor, at });
         Ok(PathPattern { variable, prefix, expression: PathExpression::Term(PathTerm { factors }), at })
     }
 
-    /// `<cypher path>`: its factors.
+    /// `<cypher path>`. The result is its factors.
     fn cypher_path(&mut self) -> Result<Vec<PathFactor>> {
         let mut factors = vec![self.cypher_node()?];
         while self.is_delim(delim::MINUS) || self.is_delim(delim::LESS) {
@@ -86,7 +86,7 @@ impl Parser {
         Ok(PathFactor { primary: PathPrimary::Node(element), quantifier: None })
     }
 
-    /// A variable, labels, length and property map, each if written: the
+    /// A variable, labels, length and property map, each if written. The result is the
     /// element pattern, and the quantifier of its length.
     fn cypher_filler(&mut self, at: usize) -> Result<(ElementPattern, Option<Quantifier>)> {
         let variable = if matches!(self.peek(), Tok::Identifier(_)) { Some(self.graph_variable()?) } else { None };
@@ -118,7 +118,7 @@ impl Parser {
         }
     }
 
-    /// `<cypher relationship>`: of a detail in brackets, or none, as the
+    /// `<cypher relationship>`. It is of a detail in brackets, or of none, as the
     /// abbreviations `-->`, `<--`, `--` and `<-->` are.
     fn cypher_relationship(&mut self) -> Result<PathFactor> {
         let at = self.here();
@@ -147,7 +147,7 @@ impl Parser {
     }
 
     /// The length of a variable length relationship, `*` and what follows
-    /// it, if written: its quantifier. The text after `*` is read as
+    /// it, if written. The result is its quantifier. The text after `*` is read as
     /// written, since `1..3` is no token of SQL.
     fn cypher_length(&mut self) -> Result<Option<Quantifier>> {
         if !self.is_delim(delim::ASTERISK) {

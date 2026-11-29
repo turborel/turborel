@@ -110,7 +110,7 @@ impl Parser {
         word(n, PROPERTY) && word(n.saturating_add(1), GRAPH)
     }
 
-    /// Whether a statement of property graphs begins here: CREATE \[OR
+    /// Whether a statement of property graphs begins here. One begins with CREATE \[OR
     /// REPLACE\], ALTER or DROP, then PROPERTY GRAPH.
     pub(super) fn next_is_graph(&self) -> bool {
         let replace = self.next_is_kw(kw::OR) && matches!(self.peek_at(2), Tok::Identifier(s) if s == REPLACE) && self.graph_at(3);
@@ -181,7 +181,7 @@ impl Parser {
     }
 
     /// \[EXTENSION\] [GS §11.3] After AS, VERTICES FROM ( `<query>` ) ...
-    /// \[, ...\] \[EDGES FROM ( `<query>` ) ... \[, ...\]\]: element tables of
+    /// \[, ...\] \[EDGES FROM ( `<query>` ) ... \[, ...\]\]. These are element tables of
     /// queries' rows, each as an element table of VERTEX or EDGE TABLES is
     /// written but for its query in place of a table's name.
     fn derived_elements(&mut self) -> Result<(Vec<ElementDefinition>, Vec<ElementDefinition>)> {
@@ -262,7 +262,7 @@ impl Parser {
     }
 
     /// \[EXTENSION\] [GS §11.3] ( `<query expression>` ), of an element
-    /// table of its rows, if next: its text.
+    /// table of its rows, if next. The result is its text.
     fn element_query(&mut self) -> Result<Option<String>> {
         if !self.accept_delim(delim::LEFT_PAREN) {
             return Ok(None);

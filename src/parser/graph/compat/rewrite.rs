@@ -1,5 +1,5 @@
 //! \[EXTENSION\] [GS §10.3] How a PGQL or Cypher query's expressions,
-//! outside its pattern, read the pattern's variables: as columns of the
+//! outside its pattern, read the pattern's variables. They read them as columns of the
 //! GRAPH_TABLE the query reads, each a column of what it reads of the
 //! match.
 //!
@@ -41,7 +41,7 @@ const ALIASES: [(&str, GraphFunctionName); 4] = [
 ];
 
 impl Rewrite {
-    /// What variable `name` is, if a pattern has it: as the first that
+    /// What variable `name` is, if a pattern has it. It is as the first pattern that
     /// has it binds it.
     fn var(&self, name: &str) -> Option<Exposed> {
         self.tables.iter().find_map(|b| b.vars.get(name).copied())
@@ -94,7 +94,7 @@ fn group_read(name: &str, at: usize) -> SqlError {
 
 impl Parser {
     /// [GS §10] A primary of the compatibility syntax, if one begins
-    /// here: a WITHIN GROUP (GRAPH PATH) aggregate; or, in a PGQL or
+    /// here. It is a WITHIN GROUP (GRAPH PATH) aggregate; or, in a PGQL or
     /// Cypher query, what reads its pattern's variables.
     ///
     /// # Errors
@@ -127,7 +127,7 @@ impl Parser {
     }
 
     /// A grouping column of a PGQL query that reads a variable of its
-    /// pattern, if one begins here: the column of the match it reads.
+    /// pattern, if one begins here. The result is the column of the match it reads.
     ///
     /// # Errors
     ///
@@ -156,7 +156,7 @@ impl Parser {
         (operand && call).then_some(f)
     }
 
-    /// Graph function `f` of the variable here: itself inside the pattern
+    /// Graph function `f` of the variable here. It is itself inside the pattern
     /// or a horizontal aggregate, else a column of it.
     fn variable_function(&mut self, f: GraphFunctionName) -> Result<ValueExpression> {
         let at = self.here();
@@ -172,7 +172,7 @@ impl Parser {
         self.rewrite()?.column(&var, (key, None), value, at)
     }
 
-    /// Cypher's `collect ( x )`: ARRAY_AGG ( x ), its argument read as an
+    /// Cypher's `collect ( x )`. It is ARRAY_AGG ( x ), its argument read as an
     /// aggregate's is.
     fn collect(&mut self) -> Result<ValueExpression> {
         let horizontal = self.horizontal_of();
@@ -241,7 +241,7 @@ impl Parser {
         (2..past).find_map(group)
     }
 
-    /// The aggregate here, of each match's group of variable `group`: a
+    /// The aggregate here, of each match's group of variable `group`. It is a
     /// column of it.
     fn horizontal(&mut self, group: &str) -> Result<ValueExpression> {
         let at = self.here();

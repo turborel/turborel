@@ -1,5 +1,5 @@
-//! Unit tests of the compatibility syntax [GS §10]: each front end's
-//! statements read, their GPML written back by the graph tests' `shape`.
+//! Unit tests of the compatibility syntax [GS §10]. Each front end's
+//! statements are read, and their GPML written back by the graph tests' `shape`.
 
 use super::super::tests::shape;
 use crate::ast::{

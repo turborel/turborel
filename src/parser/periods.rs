@@ -1,7 +1,7 @@
-//! The grammar of periods [ISO/IEC 9075-2:2023 §11.3, §11.27, §11.28]:
-//! PERIOD FOR, a `<non-reserved word>` here as every word after SQL-92's
+//! The grammar of periods [ISO/IEC 9075-2:2023 §11.3, §11.27, §11.28].
+//! It reads PERIOD FOR, a `<non-reserved word>` here as every word after SQL-92's
 //! is (`lexer.rs`), told from a column named PERIOD by the FOR after it.
-//! And the `<period predicate>`s [§8.20]: PERIOD ( start , end ), told
+//! It also reads the `<period predicate>`s [§8.20], with PERIOD ( start , end ), told
 //! from a column by the parenthesis after it, and EQUALS, CONTAINS,
 //! PRECEDES, SUCCEEDS and IMMEDIATELY, each an operator only before what
 //! may begin an operand, so a column or an alias may still be so named.
@@ -38,14 +38,14 @@ const SYMMETRIC: &str = "SYMMETRIC";
 const ASYMMETRIC: &str = "ASYMMETRIC";
 
 impl Parser {
-    /// Whether PERIOD FOR is next: a `<system or application time period
+    /// Whether PERIOD FOR is next. It begins a `<system or application time period
     /// specification>`.
     pub(super) fn at_period(&self) -> bool {
         matches!(self.peek(), Tok::Identifier(w) if w == PERIOD) && self.next_is_kw(kw::FOR)
     }
 
     /// Whether a `<referencing period specification>` or `<referenced
-    /// period specification>` is next [ISO/IEC 9075-2:2023 §11.8]: PERIOD
+    /// period specification>` is next [ISO/IEC 9075-2:2023 §11.8]. One is PERIOD
     /// and a name, where a column named PERIOD has a comma or a parenthesis
     /// after it.
     pub(super) fn at_period_specification(&self) -> bool {
@@ -88,7 +88,7 @@ impl Parser {
         Ok(PeriodDefinition { name, start, end, at })
     }
 
-    /// Whether PERIOD ( is next: a `<period predicand>` written.
+    /// Whether PERIOD ( is next. It begins a written `<period predicand>`.
     pub(super) fn at_written_period(&self) -> bool {
         matches!(self.peek(), Tok::Identifier(w) if w == PERIOD) && matches!(self.peek_at(1), Tok::Delimiter(d) if *d == delim::LEFT_PAREN)
     }
@@ -110,7 +110,7 @@ impl Parser {
         }
     }
 
-    /// Whether `word`, next, begins a `<period predicate part 2>`: EQUALS,
+    /// Whether `word`, next, begins a `<period predicate part 2>`. It does if it is EQUALS,
     /// CONTAINS, PRECEDES or SUCCEEDS before an operand, or IMMEDIATELY
     /// before PRECEDES or SUCCEEDS.
     fn period_word(&self, word: &str) -> bool {
@@ -120,7 +120,7 @@ impl Parser {
         [EQUALS, CONTAINS, PRECEDES, SUCCEEDS].contains(&word) && self.period_operand_after()
     }
 
-    /// Whether what follows the word next may begin an operand: as after
+    /// Whether what follows the word next may begin an operand, as after
     /// MEMBER, or a datetime literal or value function.
     fn period_operand_after(&self) -> bool {
         let datetime = [kw::DATE, kw::TIME, kw::TIMESTAMP, kw::CURRENT_DATE, kw::CURRENT_TIME, kw::CURRENT_TIMESTAMP];
@@ -144,7 +144,7 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075-2:2023 §8.20] `<period predicate>`, after its
-    /// `<period predicand 1>` `left`: its part 2, whose operand is PERIOD (
+    /// `<period predicand 1>` `left`. It reads its part 2, whose operand is PERIOD (
     /// start , end ) or a value.
     ///
     /// # Errors
@@ -183,7 +183,7 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075-2:2023 §7.6] `<query system time period
-    /// specification>`, if FOR SYSTEM_TIME begins it: AS OF a point in
+    /// specification>`, if FOR SYSTEM_TIME begins it. It is AS OF a point in
     /// time, BETWEEN \[ASYMMETRIC | SYMMETRIC\] two AND, or FROM one TO
     /// another, each a `<datetime value expression>`, of no truth value.
     ///
@@ -252,12 +252,12 @@ impl Parser {
 
 /// [ISO/IEC 9075-2:2023 §11.3 SR2e v 2 B, §11.27 GR2b] The period
 /// constraint of a period of start column `start` and end column `end`,
-/// named `name`: CONSTRAINT `name` CHECK ( `start` < `end` ), each name
+/// named `name`. It is CONSTRAINT `name` CHECK ( `start` < `end` ), each name
 /// delimited.
 ///
 /// # Errors
 ///
-/// None that a name can cause: each is delimited, its quotes doubled.
+/// None that a name can cause. Each is delimited, its quotes doubled.
 pub(crate) fn period_constraint(name: &str, (start, end): (&str, &str)) -> Result<crate::ast::TableConstraint> {
     let quoted = |n: &str| format!("\"{}\"", n.replace('"', "\"\""));
     let text = format!("CONSTRAINT {} CHECK ({} < {})", quoted(name), quoted(start), quoted(end));

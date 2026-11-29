@@ -1,4 +1,4 @@
-//! \[DESIGN\] Parsers of a text already lexed (`lexer::Lexed`): a
+//! \[DESIGN\] Parsers of a text already lexed (`lexer::Lexed`). A
 //! statement run directly is lexed once, for its normalized text
 //! (`system/statements/text.rs`) and its parser alike.
 

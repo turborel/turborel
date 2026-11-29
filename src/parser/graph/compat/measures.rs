@@ -119,7 +119,7 @@ impl Parser {
         (clause && graph).then_some(name)
     }
 
-    /// A `<graph path aggregate>`, if one begins here: the column of the
+    /// A `<graph path aggregate>`, if one begins here. The result is the column of the
     /// match it is.
     ///
     /// # Errors
@@ -153,7 +153,7 @@ impl Parser {
 
 impl Parser {
     /// \[EXTENSION\] [GS §10.3] PGQL's LISTAGG ( x \[ , separator \] ), of
-    /// no WITHIN GROUP, if one begins here: LISTAGG in no order but that
+    /// no WITHIN GROUP, if one begins here. It is LISTAGG in no order but that
     /// of a path's elements, its separator none if not written.
     ///
     /// # Errors

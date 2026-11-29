@@ -12,7 +12,7 @@ use crate::functions::RANK_FUNCTION_TYPES;
 use crate::lexer::{Tok, delim, kw};
 
 impl Parser {
-    /// The name of a hypothetical set function, if one is at hand: a
+    /// The name of a hypothetical set function, if one is at hand. One is a
     /// `<rank function type>`, then values between parentheses, then
     /// WITHIN GROUP.
     pub(super) fn at_hypothetical(&self) -> Option<&'static str> {

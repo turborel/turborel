@@ -1,5 +1,5 @@
 //! [ISO/IEC 9075:1992 §5.3, §6.14, §6.15, §10.1, §16.5] The interval
-//! grammar: the `<interval qualifier>`, the `<interval type>` and
+//! grammar. It covers the `<interval qualifier>`, the `<interval type>` and
 //! `<interval literal>`, the difference of two datetimes in an
 //! interval, `<time zone>`, and SET TIME ZONE.
 
@@ -27,7 +27,7 @@ fn field_of(word: &str) -> Option<Field> {
 }
 
 impl Parser {
-    /// Whether an `<interval qualifier>` is next: a `<datetime field>`.
+    /// Whether an `<interval qualifier>` is next. One begins with a `<datetime field>`.
     pub(super) fn at_interval_qualifier(&self) -> bool {
         if let Tok::KeyWord(word) = self.peek() { field_of(word).is_some() } else { false }
     }
@@ -45,7 +45,7 @@ impl Parser {
         Ok(field)
     }
 
-    /// A precision, after its left parenthesis: of the leading field if
+    /// A precision, after its left parenthesis. It is of the leading field if
     /// `leading`, else of the fraction. A leading precision is more than 0
     /// [§10.1 SR5], and each is no more than this implementation's maximum
     /// [§10.1 SR3, SR4].
@@ -75,9 +75,9 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075:1992 §10.1] `<interval qualifier>` ::= `<start field>`
-    /// TO `<end field>` | `<single datetime field>`: its start more
-    /// significant than its end, not MONTH, and YEAR only TO MONTH [SR2];
-    /// of a leading precision 2 and a fraction's 6 if none is written
+    /// TO `<end field>` | `<single datetime field>`. Its start is more
+    /// significant than its end, not MONTH, and YEAR only TO MONTH [SR2].
+    /// It is of a leading precision 2 and a fraction's 6 if none is written
     /// [SR5, SR6].
     pub(super) fn interval_qualifier(&mut self) -> Result<Qualifier> {
         let at = self.here();
@@ -110,7 +110,7 @@ impl Parser {
         Ok(Qualifier::new(start, end, leading, fraction))
     }
 
-    /// Whether an `<interval literal>` is next: INTERVAL, a sign, if one,
+    /// Whether an `<interval literal>` is next. One is INTERVAL, a sign, if one,
     /// and a character string.
     pub(super) fn at_interval_literal(&self) -> bool {
         let string = |t: &Tok| matches!(t, Tok::CharacterString(_));
@@ -141,7 +141,7 @@ impl Parser {
         Ok(Literal::Interval(Interval { units, qualifier }))
     }
 
-    /// After a `<value expression primary>` `primary`: [§6.15]
+    /// The expression a `<value expression primary>` `primary` begins. It is [§6.15]
     /// (`<datetime value expression>` - `<datetime term>`) `<interval
     /// qualifier>`, if a qualifier follows a difference in parentheses; a
     /// `<dynamic parameter specification>` with an `<interval qualifier>`,

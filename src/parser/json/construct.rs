@@ -116,7 +116,7 @@ impl Parser {
         Ok(Some(keys))
     }
 
-    /// [§6.34] `<JSON array constructor>`, its name next: by query, of a
+    /// [§6.34] `<JSON array constructor>`, its name next. It is by query, of a
     /// `<query expression>` or a lone `<scalar subquery>` \[SR7d\]; else by
     /// enumeration, JSON_ARRAY ( \[`<JSON input expression>` \[{ , `<JSON
     /// input expression>` }...\] \[`<JSON constructor null clause>`\]\]
@@ -163,7 +163,7 @@ impl Parser {
     /// [§10.11] `<JSON object aggregate constructor>` ::= JSON_OBJECTAGG (
     /// `<JSON name and value>` \[`<JSON constructor null clause>`\] \[`<JSON
     /// key uniqueness constraint>`\] \[`<JSON output clause>`\] ), its name
-    /// next: a set function of the ROW of its name and value.
+    /// next. It is a set function of the ROW of its name and value.
     pub(super) fn json_objectagg(&mut self) -> Result<SetFunctionSpecification> {
         let at = self.here();
         self.advance();
@@ -200,9 +200,9 @@ impl Parser {
         Ok(aggregate(JSON_ARRAYAGG, (SetArg::All(Box::new(input.value)), order_by), json, at))
     }
 
-    /// Whether a `<JSON predicate>`'s part after its input is next: IS
+    /// Whether a `<JSON predicate>`'s part after its input is next. It is IS
     /// \[NOT\] JSON, or its `<JSON input clause>`, FORMAT JSON \[ENCODING
-    /// encoding\], before IS; FORMAT JSON before anything else is a `<JSON
+    /// encoding\], before IS. FORMAT JSON before anything else is a `<JSON
     /// input expression>`'s, as of an argument.
     pub(in crate::parser) fn at_is_json(&self) -> bool {
         let word_at = |n: usize, word: &str| matches!(self.peek_at(n), Tok::Identifier(w) if w == word);
@@ -216,7 +216,7 @@ impl Parser {
     }
 
     /// [§8.22] The rest of a `<JSON predicate>` whose `<JSON predicate
-    /// input>` is `values`, one value: \[`<JSON input clause>`\] IS \[NOT\]
+    /// input>` is `values`, one value. It is \[`<JSON input clause>`\] IS \[NOT\]
     /// JSON \[VALUE | ARRAY | OBJECT | SCALAR\] \[`<JSON key uniqueness
     /// constraint>`\].
     pub(in crate::parser) fn is_json(&mut self, mut values: RowValue) -> Result<Predicate> {

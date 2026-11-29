@@ -62,7 +62,7 @@ fn named_edges(invocation: &PtfInvocation) -> Option<TableName> {
 }
 
 impl Parser {
-    /// Whether a function of GRAPH_ALGO is invoked here: GRAPH_ALGO, a
+    /// Whether a function of GRAPH_ALGO is invoked here. One is at GRAPH_ALGO, a
     /// period, a name and a left parenthesis.
     pub(in crate::parser) fn at_graph_algorithm(&self) -> bool {
         let Tok::Identifier(schema) = self.peek() else { return false };

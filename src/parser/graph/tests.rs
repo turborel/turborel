@@ -1,6 +1,6 @@
 //! Unit tests of GRAPH_TABLE and the graph pattern matching language
-//! [P1 §4 to §6]: each production read, written back by `shape`; the
-//! Syntax Rules and their GRF conditions; the normal form; and the
+//! [P1 §4 to §6]. They cover each production read, written back by `shape`,
+//! the Syntax Rules and their GRF conditions, the normal form, and the
 //! patterns of the graph standard's examples and conformance tests.
 
 mod examples;
@@ -44,8 +44,8 @@ fn matched(matched: &str) -> Result<GraphTable> {
     table(&format!("GRAPH_TABLE (G MATCH {matched} COLUMNS (1 AS ONE))"))
 }
 
-/// The GRF condition `matched_text` is refused with: its name, of an
-/// error of SQLCODE -103.
+/// The GRF condition `matched_text` is refused with. The result is its name,
+/// from an error of SQLCODE -103.
 fn grf(matched_text: &str) -> String {
     let e = matched(matched_text).map(|_| panic!("{matched_text}: accepted")).unwrap_err();
     assert_eq!(e.sqlcode(), -103_i32, "{matched_text}: {e:?}");
@@ -70,9 +70,9 @@ fn shaped(text: &str) -> String {
     shape(&pattern(text).unwrap_or_else(|e| panic!("{text}: {e:?}")))
 }
 
-/// `p` written back: each element pattern's parts, labels' operators in
-/// parentheses, each condition written `WHERE c` and each value `v`,
-/// edge patterns and quantifiers as written.
+/// `p` written back. Each element pattern's parts are written, labels'
+/// operators in parentheses, each condition as `WHERE c` and each value as
+/// `v`, and edge patterns and quantifiers as written.
 pub(super) fn shape(p: &GraphPattern) -> String {
     let mut out = String::new();
     match p.mode {

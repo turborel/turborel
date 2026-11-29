@@ -1,4 +1,4 @@
-//! Unit tests of a graph pattern's normal form [P1 §6.2]: edge patterns
+//! Unit tests of a graph pattern's normal form [P1 §6.2]. They cover edge patterns
 //! in full, quantified edges bracketed with their end nodes, implicit
 //! nodes inserted, `*` and `+` as bounds, anonymous variables named, and
 //! the orientation table's rows.
@@ -73,8 +73,8 @@ fn anonymous_variables_are_named_in_order_6_2() {
     }
 }
 
-/// Verifies: [EXTENSION] [P1 §4.1, Fig. 5] the orientation table: each
-/// row's orientation, its delimiters, the directions it matches, and its
+/// Verifies: [EXTENSION] [P1 §4.1, Fig. 5] the orientation table. For each
+/// row it checks the orientation, its delimiters, the directions it matches, and its
 /// reverse, which is the row of the mirrored directions.
 #[test]
 fn orientation_table_rows_4_1() {

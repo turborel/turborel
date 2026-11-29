@@ -88,7 +88,7 @@ impl Parser {
         Ok(GqlSetItem::All { variable, properties, at })
     }
 
-    /// `<remove item>` \[, ...\]: `x.p`, `x : L` or `x IS L`.
+    /// `<remove item>` \[, ...\]. Each is `x.p`, `x : L` or `x IS L`.
     fn gql_remove_items(&mut self) -> Result<Vec<GqlRemoveItem>> {
         let mut items = Vec::new();
         loop {

@@ -1,5 +1,5 @@
 //! \[EXTENSION\] The clauses of a GQL linear statement that read the
-//! graph or the binding table (graph standard §9): MATCH and OPTIONAL
+//! graph or the binding table (graph standard §9). They are MATCH and OPTIONAL
 //! MATCH, FILTER, LET, FOR, ORDER BY with OFFSET and LIMIT, CALL, and
 //! RETURN or FINISH.
 

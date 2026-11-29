@@ -1,5 +1,5 @@
 //! [ISO/IEC 9075-2:2023 §6.36] The `<JSON simplified accessor>` ops SQL
-//! has no reading of: a wildcard member accessor `.*` [Feature T862], but
+//! has no reading of. They are a wildcard member accessor `.*` [Feature T862], but
 //! where it may end an `<all fields reference>` [§7.16], a
 //! member accessor of a `<JSON path string literal>` `.'key'` or `."key"`
 //! [T863], a wildcard array accessor `[*]`, and an array accessor of `to`

@@ -17,8 +17,8 @@
 //! variable where none is written.
 //!
 //! A label expression that is the name of a path macro the query defines
-//! repeats the macro's pattern instead of an edge: its nodes the ends of
-//! each repetition, its WHERE a condition of each. The macro's variables
+//! repeats the macro's pattern instead of an edge. Its nodes are the ends of
+//! each repetition, and its WHERE is a condition of each. The macro's variables
 //! are its own, each `v` renamed `v$n` at the use written at character
 //! `n`, so they are neither the query's nor those of another use.
 
@@ -33,7 +33,7 @@ use crate::parser::{Parser, exposure};
 /// PATH, of a path macro.
 const PATH: &str = "PATH";
 
-/// A path macro: its name, the tokens of its pattern and WHERE clause,
+/// A path macro. It holds its name, the tokens of its pattern and WHERE clause,
 /// and its variables.
 pub(super) struct Macro {
     /// Its name.
@@ -44,7 +44,7 @@ pub(super) struct Macro {
     vars: Vec<String>,
 }
 
-/// A reachability, read: its label expression, quantifier, orientation
+/// A reachability, read. It holds its label expression, quantifier, orientation
 /// and where it begins.
 struct Reach {
     /// The label expression.
@@ -58,7 +58,7 @@ struct Reach {
 }
 
 impl Parser {
-    /// Whether a path macro begins at offset `n`: PATH, a name and AS.
+    /// Whether a path macro begins at offset `n`. One begins with PATH, a name and AS.
     fn at_path_macro(&self, n: usize) -> bool {
         let path = matches!(self.peek_at(n), Tok::Identifier(w) if w == PATH);
         path && matches!(self.peek_at(n.saturating_add(1)), Tok::Identifier(_))
@@ -117,7 +117,7 @@ impl Parser {
         Ok(macros)
     }
 
-    /// A `<path pattern>` of a PGQL match, of the query's `macros`: as
+    /// A `<path pattern>` of a PGQL match, of the query's `macros`. It is read as
     /// GPML's, else split at its reachabilities, as this module says.
     ///
     /// # Errors
@@ -131,7 +131,7 @@ impl Parser {
         read
     }
 
-    /// Whether the path pattern beginning here holds a reachability: `-/`
+    /// Whether the path pattern beginning here holds a reachability. It does if `-/` is
     /// outside parentheses, brackets and braces, before a comma or key
     /// word outside them.
     fn reach_ahead(&self) -> bool {

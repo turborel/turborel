@@ -1,4 +1,4 @@
-//! \[EXTENSION\] [P1 §4.2 to §4.5, §5.1, §7.1] A `<graph pattern>`: its
+//! \[EXTENSION\] [P1 §4.2 to §4.5, §5.1, §7.1] A `<graph pattern>`. It holds its
 //! match mode, path patterns, their path variables, restrictors and
 //! selectors, KEEP, and the unions, alternations and concatenations of
 //! path factors they are made of. Element patterns and quantifiers are in
@@ -212,7 +212,7 @@ impl Parser {
         Ok(Some(PathPrefix { selector, restrictor, at }))
     }
 
-    /// [P1 Fig. 8] `<selector>`, if written: ANY \[k | SHORTEST\], ALL
+    /// [P1 Fig. 8] `<selector>`, if written. It is ANY \[k | SHORTEST\], ALL
     /// SHORTEST, SHORTEST k, or \[EXTENSION\] ANY CHEAPEST, ALL CHEAPEST
     /// or CHEAPEST k, each \[COST `<cost>`\].
     fn selector(&mut self) -> Result<Option<Selector>> {
@@ -247,7 +247,7 @@ impl Parser {
         Ok(None)
     }
 
-    /// The k of a selector: an `<unsigned integer>` greater than 0.
+    /// The k of a selector. It is an `<unsigned integer>` greater than 0.
     fn paths_kept(&mut self) -> Result<u32> {
         let at = self.here();
         let k = self.unsigned_integer()?;
@@ -279,7 +279,7 @@ impl Parser {
         Ok(Selector::Cheapest { which, cost: Some(Box::new(cost)) })
     }
 
-    /// [P1 §4.5] `<path pattern expression>`: a `<path term>`, or terms
+    /// [P1 §4.5] `<path pattern expression>`. It is a `<path term>`, or terms
     /// joined by `|`, a union, or by `|+|`, a multiset alternation. The two
     /// are not mixed unparenthesized.
     pub(super) fn path_pattern_expression(&mut self) -> Result<PathExpression> {
@@ -322,7 +322,7 @@ impl Parser {
         Ok(true)
     }
 
-    /// [P1 §4.2] `<path term>`: one path factor or more, concatenated.
+    /// [P1 §4.2] `<path term>`. It is one path factor or more, concatenated.
     fn path_term(&mut self) -> Result<PathTerm> {
         if !self.at_path_primary() {
             return Err(self.syntax("[EXTENSION] expected a node pattern, an edge pattern or a parenthesized path pattern"));
@@ -334,7 +334,7 @@ impl Parser {
         Ok(PathTerm { factors })
     }
 
-    /// Whether a `<path primary>` begins here: "(", "[", or what begins an
+    /// Whether a `<path primary>` begins here. One begins at "(", "[", or what begins an
     /// edge pattern.
     pub(super) fn at_path_primary(&self) -> bool {
         match self.peek() {

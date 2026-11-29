@@ -1,5 +1,5 @@
 //! The `<value specification>` and `<literal>` grammar [X3.135-1986 §5.2,
-//! §5.6]: USER and the other user functions, parameters, character and bit
+//! §5.6]. It covers USER and the other user functions, parameters, character and bit
 //! strings and exact and approximate numbers, a number no type of this
 //! implementation holds breaking a Syntax Rule [ISO/IEC 9075-2:2023 §5.3
 //! SR29, SR30] (RULES.md D970); datetime and interval literals are read in
@@ -17,7 +17,7 @@ use crate::value::{Decimal, MAX_EXACT_PRECISION};
 pub(crate) const CURRENT_ROLE: &str = "CURRENT_ROLE";
 
 impl Parser {
-    /// The `?`s before the token at hand: counted on from the position
+    /// The `?`s before the token at hand. They are counted on from the position
     /// last counted to, or from the start if the parser backtracked before
     /// it.
     pub(in crate::parser) fn questions_before(&mut self) -> usize {
@@ -69,8 +69,8 @@ impl Parser {
     /// [ISO/IEC 9075:1992 §6.2] USER, CURRENT_USER, SESSION_USER or
     /// SYSTEM_USER, taken, if one is next; [ISO/IEC 9075-2:2023 §6.4]
     /// CURRENT_ROLE, too, written as a `<regular identifier>` that no
-    /// period or left parenthesis follows: a column's or a routine's name
-    /// otherwise, and a `<delimited identifier>` always.
+    /// period or left parenthesis follows. Otherwise it is a column's or a
+    /// routine's name, and a `<delimited identifier>` always is.
     pub(super) fn user_function(&mut self) -> Option<UserFunction> {
         if self.at_current_role() {
             self.advance();
@@ -96,8 +96,8 @@ impl Parser {
         Some(user)
     }
 
-    /// Whether CURRENT_ROLE is next, as `user_function` reads it: its token
-    /// as wide as the word, so not delimited by double quotes.
+    /// Whether CURRENT_ROLE is next, as `user_function` reads it. Its token is
+    /// as wide as the word, so it is not delimited by double quotes.
     pub(super) fn at_current_role(&self) -> bool {
         let t = self.token_at(0);
         let regular = t.end.checked_sub(t.start) == Some(CURRENT_ROLE.len());

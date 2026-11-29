@@ -4,8 +4,8 @@
 //! (`hypothetical.rs`). LISTAGG and WITHIN,
 //! which SQL:2023 reserves and SQL-92 does not, and OVERFLOW, ERROR,
 //! TRUNCATE and WITHOUT, which SQL-92 does not reserve either, are key
-//! words only here: LISTAGG before a parenthesis, the others where the
-//! function's syntax has them, so a column may have any of those names.
+//! words only here. LISTAGG is one before a parenthesis, the others are where
+//! the function's syntax has them, so a column may have any of those names.
 
 use super::Parser;
 use super::data_statements::TRUNCATE;
@@ -60,7 +60,7 @@ impl Parser {
 
     /// [ISO/IEC 9075-2:2023 §10.9] `<within group specification>` ::=
     /// WITHIN GROUP ( ORDER BY `<sort specification list>` ), after the
-    /// arguments of `function`: its sort specifications.
+    /// arguments of `function`. The result is its sort specifications.
     pub(super) fn within_group_specification(&mut self, function: &str) -> Result<Vec<ValueOrder>> {
         if !self.accept_word(WITHIN) {
             return Err(self.syntax(format!("expected WITHIN GROUP after {function}'s arguments [ISO/IEC 9075-2:2023 §10.9]")));
@@ -119,7 +119,7 @@ impl Parser {
 
     /// [ISO/IEC 9075-2:2023 §10.10] `<sort specification list>`, each
     /// `<sort key>` a `<value expression>` \[ASC | DESC\] \[`<null
-    /// ordering>`\]: of ARRAY_AGG and
+    /// ordering>`\]. It is the list of ARRAY_AGG and
     /// of a `<within group specification>`.
     pub(super) fn sort_specification_list(&mut self) -> Result<Vec<ValueOrder>> {
         let mut order_by = Vec::new();

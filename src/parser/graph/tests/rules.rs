@@ -1,4 +1,4 @@
-//! Unit tests of a graph pattern's Syntax Rules [P1 §4.2 to §5.3]: the
+//! Unit tests of a graph pattern's Syntax Rules [P1 §4.2 to §5.3]. They cover the
 //! degree each variable is seen at, termination, where selectors go, and
 //! each GRF condition, all SQLCODE -103 with the condition's name in the
 //! message.
@@ -116,7 +116,7 @@ fn nested_prev_is_grf_0041_11_1() {
     assert_eq!(grf("ANY (a)[-[t]-> WHERE PREV(FIRST(t)) IS NULL]+(b)"), "GRF-0041");
 }
 
-/// Verifies: [EXTENSION] [P1 §4.2] one name is one kind of variable: a
+/// Verifies: [EXTENSION] [P1 §4.2] one name is one kind of variable. A
 /// node's and an edge's, or an element's and a path's, is SQLCODE -103.
 #[test]
 fn one_name_one_kind_of_variable_4_2() {
@@ -128,8 +128,8 @@ fn one_name_one_kind_of_variable_4_2() {
 }
 
 /// Verifies: [EXTENSION] [P1 §4.4, §4.7] each reference names a variable
-/// of the kind its place needs: a property of no path, a function's
-/// operand of its kind, a predicate's of its, and `x`.* of an element;
+/// of the kind its place needs. A property is of no path, a function's
+/// operand of its kind, a predicate's of its, and `x`.* of an element.
 /// a name no pattern declares in a predicate or function is -103.
 #[test]
 fn references_name_variables_of_their_kind_4_7() {
@@ -167,7 +167,7 @@ fn keep_does_not_clash_with_path_prefixes_7_2() {
 }
 
 /// Verifies: [EXTENSION] [P1 §4.4] the bounds of a quantifier and a
-/// selector's k: a quantified node pattern, an upper bound less than
+/// selector's k. A quantified node pattern, an upper bound less than
 /// the lower or 0, and k 0 are SQLCODE -103.
 #[test]
 fn quantifier_bounds_and_k_are_checked_4_4() {

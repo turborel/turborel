@@ -1,4 +1,4 @@
-//! Unit tests of GQL's reading (RULES.md D144): each statement read into
+//! Unit tests of GQL's reading (RULES.md D144). They cover each statement read into
 //! its clauses, the session and transaction statements, and the
 //! statements of graph types and graphs SQL text holds.
 
