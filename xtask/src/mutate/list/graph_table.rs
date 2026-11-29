@@ -29,7 +29,7 @@ pub const GRAPH_TABLE: [Mutation; 10] = [
         package: Package::Core,
         breaks: "an anonymous element is bound to a variable of the path, so the branches of a union that match one path give two bindings",
         file: "src/binder/graph/pattern.rs",
-        original: "        let id = if found.is_some() || var.name.starts_with('$') {",
+        original: "        let id = if found.is_some() || var.name.starts_with(ANONYMOUS) {",
         replacement: "        let id = if found.is_some() {",
         integration: &["graph_table::conformance::t9_loops_23_2"],
         unit: &[],
