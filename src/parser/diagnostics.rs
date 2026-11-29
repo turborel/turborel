@@ -70,7 +70,9 @@ impl Parser {
         if !self.accept_word(CONDITION) {
             return Ok(AllQualifier::Everything);
         }
-        if *self.peek() == Tok::End {
+        // The statement may end at the end of the text or at the ";" that
+        // ends a statement of a compound statement.
+        if matches!(self.peek(), Tok::End | Tok::Delimiter(delim::SEMICOLON)) {
             return Ok(AllQualifier::Condition(None));
         }
         Ok(AllQualifier::Condition(Some(self.condition_number()?)))

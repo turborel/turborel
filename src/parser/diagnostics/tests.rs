@@ -85,13 +85,14 @@ fn condition_information_after_condition_or_exception_23_1() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §23.1] `<all information>`
 /// reads its target and each `<all qualifier>`. The qualifiers are none,
-/// STATEMENT, CONDITION alone, and CONDITION with a literal or a parameter
-/// as its number.
+/// STATEMENT, CONDITION alone, before the end or a ";", and CONDITION with
+/// a literal or a parameter as its number.
 #[test]
 fn all_information_with_each_qualifier_23_1() {
     assert!(matches!(all("GET DIAGNOSTICS T = ALL"), (t, AllQualifier::Everything) if t == "T"));
     assert!(matches!(all("GET DIAGNOSTICS T = ALL STATEMENT").1, AllQualifier::Statement));
     assert!(matches!(all("GET DIAGNOSTICS T = ALL CONDITION").1, AllQualifier::Condition(None)));
+    assert!(matches!(all("GET DIAGNOSTICS T = ALL CONDITION;").1, AllQualifier::Condition(None)), "the regression of a ; read as a number");
     assert!(matches!(all("GET DIAGNOSTICS T = ALL CONDITION 1").1, AllQualifier::Condition(Some(ValueSpecification::Literal(_)))));
     assert!(matches!(all("GET DIAGNOSTICS U = ALL CONDITION N").1, AllQualifier::Condition(Some(ValueSpecification::Parameter(_)))));
 }
