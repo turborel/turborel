@@ -78,6 +78,9 @@ impl Builder<'_> {
         }
         let id = self.new_element(name.clone(), Scope::Global);
         self.elements.insert(place, id);
+        if let Some(slot) = self.element_places.get_mut(id.0) {
+            *slot = Some(place);
+        }
         Ok(id)
     }
 
@@ -99,6 +102,7 @@ impl Builder<'_> {
             annotation: None,
         });
         self.element_state.push(State::Pending);
+        self.element_places.push(None);
         id
     }
 
@@ -114,7 +118,7 @@ impl Builder<'_> {
             Some(State::Done) | None => Ok(()),
             Some(State::Filling) => Err(invalid("[Schema1 §3.3.2]", "an element's substitution group affiliations are circular")),
             Some(State::Pending) => {
-                let place = self.elements.iter().find(|(_, e)| **e == id).map(|(&p, _)| p);
+                let place = self.element_places.get(id.0).copied().flatten();
                 let place = place.ok_or_else(|| invalid("[Schema1 §3.3.2]", "an element declaration has no element"))?;
                 self.set_element_state(id, State::Filling);
                 let local = Local { doc: place.0, scope: Scope::Global, depth: Builder::deeper(depth)? };

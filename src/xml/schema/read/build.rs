@@ -80,6 +80,9 @@ pub(super) struct Builder<'a> {
     pub complex: BTreeMap<Place, ComplexId>,
     /// How far each complex type definition is built, by its place.
     pub complex_state: Vec<State>,
+    /// Each complex type definition's element, by its place, as `complex`
+    /// has them the other way; none of `xs:anyType`.
+    pub complex_places: Vec<Option<Place>>,
     /// Each simple type definition's place, by its element.
     pub simple: BTreeMap<Place, SimpleId>,
     /// How far each simple type definition is built, by its place.
@@ -91,6 +94,9 @@ pub(super) struct Builder<'a> {
     pub elements: BTreeMap<Place, ElementId>,
     /// How far each element declaration is built, by its place.
     pub element_state: Vec<State>,
+    /// Each element declaration's element, by its place, if top-level, as
+    /// `elements` has them the other way.
+    pub element_places: Vec<Option<Place>>,
     /// Each top-level attribute declaration's place, by its element.
     pub attributes: BTreeMap<Place, AttributeId>,
     /// Each attribute group definition's place and state, by its element.
@@ -139,11 +145,13 @@ impl<'a> Builder<'a> {
             schema,
             complex: BTreeMap::new(),
             complex_state: vec![State::Done],
+            complex_places: vec![None],
             simple: BTreeMap::new(),
             simple_state: Vec::new(),
             simple_depth: 0,
             elements: BTreeMap::new(),
             element_state: Vec::new(),
+            element_places: Vec::new(),
             attributes: BTreeMap::new(),
             attribute_groups: BTreeMap::new(),
             group_defs: BTreeMap::new(),
@@ -357,6 +365,7 @@ impl<'a> Builder<'a> {
         self.schema.complex_types.push(placeholder);
         self.schema.automata.push(None);
         self.complex_state.push(State::Pending);
+        self.complex_places.push(Some(place));
         self.complex.insert(place, id);
         Ok(TypeDef::Complex(id))
     }
@@ -390,7 +399,7 @@ impl<'a> Builder<'a> {
             Some(State::Done) | None => Ok(()),
             Some(State::Filling) => Err(invalid("[Schema1 §3.4.6 ct-props-correct.3]", "a type definition derives from itself")),
             Some(State::Pending) => {
-                let place = self.complex.iter().find(|(_, c)| **c == id).map(|(&p, _)| p);
+                let place = self.complex_places.get(id.0).copied().flatten();
                 let place = place.ok_or_else(|| invalid("[Schema1 §3.4.2]", "a type definition has no element"))?;
                 self.set_complex_state(id, State::Filling);
                 let anonymous = self.originals.contains(&place);
