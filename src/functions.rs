@@ -432,8 +432,7 @@ pub trait ScalarFunction: Send + Sync {
         None
     }
     /// Whether the same arguments always give the same result. If so, the
-    /// optimizer may evaluate calls with constant arguments once, at
-    /// planning time.
+    /// optimizer may evaluate calls with constant arguments once, at planning time.
     fn deterministic(&self) -> bool {
         true
     }
