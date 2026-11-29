@@ -10,8 +10,8 @@ use turborel::params::Params;
 
 use crate::common::{rows, sorted};
 
-/// Schema P with N, keyed (W, D, O), of orders 1 to 1000 of districts 1
-/// to 3 of warehouse 1, V the order mod 4, and K, the districts 1 to 4,
+/// Schema P with N, keyed (W, D, O), of orders 1 to 1000 of areas 1
+/// to 3 of depot 1, V the order mod 4, and K, the areas 1 to 4,
 /// the last of no orders.
 fn orders() -> Database {
     let db = Database::new();
@@ -99,9 +99,9 @@ fn a_lateral_derived_table_is_refused_where_the_standard_refuses_it() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §7.6 SR20a, §8.4 GR3]; [DESIGN] RULES.md
-/// D779. The least key of each district, a lateral's set function of the
+/// D779. The least key of each area, a lateral's set function of the
 /// rows before it, reads the index once for each, not every row of the
-/// districts; a DELETE of the rows of those keys deletes one of each and
+/// areas; a DELETE of the rows of those keys deletes one of each and
 /// probes them, its IN a semi join; an IN of a lateral of many rows, whose
 /// multiset may outgrow its bound, is no semi join, nor one of a lateral
 /// whose query can raise an error. MC/DC of an UNNEST's subquery raising

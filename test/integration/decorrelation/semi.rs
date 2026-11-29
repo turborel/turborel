@@ -166,37 +166,38 @@ fn exists_of_an_outer_joins_nulls() {
 }
 
 /// Verifies: [DESIGN] (RULES.md D540) the shapes of the decision-support
-/// queries Q4 and Q21 are planned as semi joins and antijoins. Query 4's EXISTS of the orders'
-/// line items is a semi join hashed on the order key. Query 21's NOT
-/// EXISTS of another supplier's late line is an antijoin, and no subquery
-/// is left. Each has the rows it has nested.
+/// queries of late priorities and late suppliers are planned as semi
+/// joins and antijoins. The first's EXISTS of the orders' lines is a semi
+/// join hashed on the order key. The second's NOT EXISTS of another
+/// supplier's late line is an antijoin, and no subquery is left. Each has
+/// the rows it has nested.
 #[test]
-fn tpch_shapes_explained() {
+fn decision_support_shapes_explained() {
     let db = Database::new();
     db.schema(
-        "CREATE SCHEMA AUTHORIZATION H CREATE TABLE ORDERS (O_ORDERKEY INTEGER, O_ORDERPRIORITY CHAR(8))
-         CREATE TABLE LINEITEM (L_ORDERKEY INTEGER, L_SUPPKEY INTEGER, L_COMMITDATE INTEGER, L_RECEIPTDATE INTEGER)",
+        "CREATE SCHEMA AUTHORIZATION H CREATE TABLE ORDERS (O_ID INTEGER, O_PRIORITY CHAR(8))
+         CREATE TABLE LINES (L_ORDER INTEGER, L_SUPPLIER INTEGER, L_PROMISED INTEGER, L_RECEIVED INTEGER)",
     )
     .unwrap();
     let s = db.session("H");
     for o in 0..40 {
         s.run(&format!("INSERT INTO ORDERS VALUES ({o}, 'P{}')", o % 5)).unwrap();
         for l in 0..(o % 4) {
-            s.run(&format!("INSERT INTO LINEITEM VALUES ({o}, {l}, {}, {})", o + l, o + 2 * l)).unwrap();
+            s.run(&format!("INSERT INTO LINES VALUES ({o}, {l}, {}, {})", o + l, o + 2 * l)).unwrap();
         }
     }
     s.commit().unwrap();
-    let q4 = "SELECT O_ORDERPRIORITY, COUNT(*) FROM ORDERS WHERE EXISTS
-        (SELECT * FROM LINEITEM WHERE L_ORDERKEY = O_ORDERKEY AND L_COMMITDATE < L_RECEIPTDATE) GROUP BY O_ORDERPRIORITY";
-    let shown = physical(&s, q4);
+    let priorities = "SELECT O_PRIORITY, COUNT(*) FROM ORDERS WHERE EXISTS
+        (SELECT * FROM LINES WHERE L_ORDER = O_ID AND L_PROMISED < L_RECEIVED) GROUP BY O_PRIORITY";
+    let shown = physical(&s, priorities);
     assert!(shown.contains("SemiJoin") && shown.contains("hashed on"), "{shown}");
-    let q21 = "SELECT L1.L_SUPPKEY FROM LINEITEM AS L1 WHERE L1.L_RECEIPTDATE > L1.L_COMMITDATE
-        AND EXISTS (SELECT * FROM LINEITEM AS L2 WHERE L2.L_ORDERKEY = L1.L_ORDERKEY AND L2.L_SUPPKEY <> L1.L_SUPPKEY)
-        AND NOT EXISTS (SELECT * FROM LINEITEM AS L3 WHERE L3.L_ORDERKEY = L1.L_ORDERKEY AND L3.L_SUPPKEY <> L1.L_SUPPKEY
-            AND L3.L_RECEIPTDATE > L3.L_COMMITDATE)";
-    let shown = physical(&s, q21);
+    let late = "SELECT L1.L_SUPPLIER FROM LINES AS L1 WHERE L1.L_RECEIVED > L1.L_PROMISED
+        AND EXISTS (SELECT * FROM LINES AS L2 WHERE L2.L_ORDER = L1.L_ORDER AND L2.L_SUPPLIER <> L1.L_SUPPLIER)
+        AND NOT EXISTS (SELECT * FROM LINES AS L3 WHERE L3.L_ORDER = L1.L_ORDER AND L3.L_SUPPLIER <> L1.L_SUPPLIER
+            AND L3.L_RECEIVED > L3.L_PROMISED)";
+    let shown = physical(&s, late);
     assert!(shown.contains("SemiJoin") && shown.contains("AntiJoin") && !shown.contains("Subquery"), "{shown}");
-    for q in [q4, q21] {
+    for q in [priorities, late] {
         let (on, off) = both(&db, &s, q);
         assert_eq!(on, off, "{q}");
     }

@@ -12,7 +12,7 @@ use turborel::threads::JobPolicy;
 use turborel::value::{Decimal, Value};
 
 use crate::common::{Rng, exec, failed};
-use crate::join_order_workload::imdb;
+use crate::join_order_workload::films;
 
 /// Rows of F, of DA and of DB.
 const FACTS: usize = 30_000;
@@ -163,9 +163,9 @@ fn a_chain_that_can_raise_raises() {
 /// workload's 100 queries gives the same rows with the phase and without.
 #[test]
 fn the_join_order_workload_agrees_with_transfer() {
-    let db = imdb::load(300);
+    let db = films::load(300);
     let s = db.session("IMDB");
-    for (name, sql) in imdb::queries() {
+    for (name, sql) in films::queries() {
         let on = rows(&s, sql);
         exec(&s, "SET PLANNER.PREDICATE_TRANSFER = 'OFF'").unwrap();
         assert_eq!(rows(&s, sql), on, "{name}");
