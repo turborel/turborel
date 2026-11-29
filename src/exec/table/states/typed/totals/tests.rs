@@ -118,11 +118,12 @@ fn a_column_of_totals_charges_its_form_and_gathers_in_it() {
     assert_eq!((kept.bytes(), all(&kept)), (8, vec![4]));
 }
 
-/// Verifies: [DESIGN] (RULES.md D1308) the rows a
-/// narrow column takes in 64 bits are those before the first whose sum
-/// leaves them. It stops at that row, on either side, with every row
-/// before it added and counted, a null among them passed over and told,
-/// and neither that row nor those after it taken; with no such row it
+/// Verifies: [DESIGN] (RULES.md D1308, D1392) the rows a narrow column
+/// takes in 64 bits are those before the first run of one group whose
+/// sum leaves them. It stops at that run's first row, on either side,
+/// with every row before it added and counted, a null among them passed
+/// over and told, and neither that run nor those after it taken; with no
+/// such run it
 /// takes every row, a total left at the greatest integer of 64 bits; and
 /// a wide column takes none.
 #[test]
@@ -130,10 +131,11 @@ fn a_narrow_column_takes_the_rows_before_the_first_that_leaves_64_bits() {
     let nulls = Mask::from_bools(&[false, false, true, false, false, false, false]);
     let ints = Ints::new(vec![5, i64::MAX - 9, 77, 4, 1, -6, 2], 0, Some(nulls));
     let (places, groups): ([u32; 7], [u32; 7]) = ([1, 0, 2, 3, 4, 5, 6], [0, 0, 1, 0, 0, 1, 0]);
-    // Group 0 takes MAX - 9, 5, 4 and then 1, which leaves 64 bits.
+    // Group 0 takes the run of MAX - 9 and 5, then that of 4 and 1, whose
+    // sum leaves 64 bits.
     let (mut totals, mut counts) = (Totals::Narrow(vec![0, 0]), vec![0_i64; 2]);
-    assert_eq!(totals.fed(&mut counts, &ints, (&places, &groups)), (4, true), "stopped at the row that leaves");
-    assert_eq!((all(&totals), &counts), (vec![MOST, 0], &vec![3, 0]), "the rows before it, the null not counted");
+    assert_eq!(totals.fed(&mut counts, &ints, (&places, &groups)), (3, true), "stopped at the run that leaves");
+    assert_eq!((all(&totals), &counts), (vec![MOST - 4, 0], &vec![2, 0]), "the rows before it, the null not counted");
     assert!(narrow(&totals), "not widened by the rows it took");
     let (mut low, mut low_counts) = (Totals::Narrow(vec![0, i64::MIN + 5]), vec![0_i64; 2]);
     assert_eq!(low.fed(&mut low_counts, &ints, (&places[3..], &groups[3..])), (2, false), "stopped below the least");

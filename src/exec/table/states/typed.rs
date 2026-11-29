@@ -314,10 +314,15 @@ fn null_at(nulls: Option<&Mask>, n: usize) -> bool {
 /// by `runner`: whether it could, false of an expression evaluated a row at
 /// a time.
 fn counted(counts: &mut [i64], pending: &Pending, (batch, take, lane): (&Batch, &Taken, Option<&Fed<'_>>), runner: &Runner) -> bool {
-    // [X3.135-1986 §5.8 GR4b] COUNT(*) of few groups, by lanes (`few.rs`).
-    if let Taken::Count = take
-        && few::counted(counts, &pending.groups)
-    {
+    // [X3.135-1986 §5.8 GR4b] COUNT(*) of few groups by lanes (`few.rs`),
+    // else a run of rows of one group at a time (RULES.md D1392).
+    if let Taken::Count = take {
+        if !few::counted(counts, &pending.groups) {
+            for run in pending.groups.chunk_by(|a, b| a == b) {
+                let g = run.first().map_or(usize::MAX, |&g| crate::storage::mask::index(g));
+                add_count(counts, g, i64::try_from(run.len()).unwrap_or(i64::MAX));
+            }
+        }
         return true;
     }
     let rows = pending.read.iter().zip(&pending.given).map(|(&r, &n)| (crate::storage::mask::index(r), crate::storage::mask::index(n)));

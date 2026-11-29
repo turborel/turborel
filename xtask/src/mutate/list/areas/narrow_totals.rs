@@ -1,11 +1,11 @@
 //! The mutations of exact totals held in 64 bits and widened (RULES.md
 //! R-TEST-9, D1308): an add that leaves 64 bits wrapped, units and an
-//! extreme 64 bits do not hold cut to them, the row that leaves them told
+//! extreme 64 bits do not hold cut to them, the run that leaves them told
 //! as taken and the rows taken before it taken again, a batch of few
 //! groups that leaves them kept wrapped or not fed again, a narrow column
 //! passed over for its errors at any bound, a wide column charged as a
 //! narrow one, a column read back wide whatever it holds, and one
-//! gathered into the other form.
+//! gathered into the other form, and a run of rows counted as one.
 
 use super::super::{Mutation, Package};
 
@@ -36,6 +36,9 @@ const SENT: &str = "exec::table::states::tests::widened::states_sent_in_either_f
 /// Parts of either form merged whole.
 const PARTS: &str = "exec::table::states::tests::widened::parts_of_either_form_merge_whole_as_their_rows";
 
+/// Rows fed by runs against the same rows fed one at a time.
+const RUNS: &str = "exec::table::states::tests::widened::rows_fed_by_runs_are_the_rows_fed_one_at_a_time";
+
 /// Results that raise, of totals in either form.
 const RAISED: &str = "exec::table::states::tests::widened::results_that_raise_are_raised_of_totals_in_either_form";
 
@@ -47,7 +50,7 @@ const SPILLED: &str =
 const ALONE: &str = "spilled_groups::sums_that_leave_64_bits_come_as_alone_in_memory_and_spilled";
 
 /// Mechanisms whose removal must fail the requirements of the two forms.
-pub const NARROW_TOTALS: [Mutation; 11] = [
+pub const NARROW_TOTALS: [Mutation; 12] = [
     Mutation {
         name: "narrow-total-add-wraps",
         package: Package::Core,
@@ -81,12 +84,22 @@ pub const NARROW_TOTALS: [Mutation; 11] = [
     Mutation {
         name: "narrow-rows-leaving-row-passed",
         package: Package::Core,
-        breaks: "the row whose sum leaves 64 bits is told as taken, and is added to no total (RULES.md D1308)",
+        breaks: "the run whose sum leaves 64 bits is told as taken, and is added to no total (RULES.md D1308, D1392)",
         file: TOTALS,
-        original: "else { return (n, any) };",
-        replacement: "else { return (n.saturating_add(1), any) };",
+        original: "let Some(more) = total.checked_add(sum) else { return (start, any) };",
+        replacement: "let Some(more) = total.checked_add(sum) else { return (end, any) };",
         integration: &[ALONE],
         unit: &[TAKEN, FED],
+    },
+    Mutation {
+        name: "narrow-run-counted-as-one-row",
+        package: Package::Core,
+        breaks: "a run of rows of one group, its sum added in a register, is counted as one row (RULES.md D1392)",
+        file: TOTALS,
+        original: "(*total, *count) = (more, count.saturating_add(held));",
+        replacement: "(*total, *count) = (more, count.saturating_add(1));",
+        integration: &[],
+        unit: &[RUNS, TAKEN],
     },
     Mutation {
         name: "narrow-rows-taken-twice",
