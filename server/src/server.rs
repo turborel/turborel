@@ -75,9 +75,8 @@ enum Place {
     Refused(Held),
 }
 
-/// The place of a connection taken. It is under `most` of `connections`,
-/// or else among `refusing` refusals in flight (SERVER.MAX_REFUSALS), and
-/// none past these.
+/// The place of a connection taken, under `most` of `connections` or else
+/// among `refusing` refusals in flight (SERVER.MAX_REFUSALS), if it has one.
 fn place(connections: &Arc<Limit>, refusals: &Arc<Limit>, (most, refusing): (usize, usize)) -> Option<Place> {
     connections.try_take(most).map(Place::Served).or_else(|| refusals.try_take(refusing).map(Place::Refused))
 }
@@ -485,8 +484,7 @@ async fn listen(endpoint: Endpoint, services: Services, (connections, refusals):
                     }
                 }
                 Err(e) => {
-                    // An accept a signal interrupts is no failure, and is asked
-                    // again at once (RULES.md D1047).
+                    // An accept a signal interrupts is no failure, and is asked again at once (RULES.md D1047).
                     if e.kind() != std::io::ErrorKind::Interrupted {
                         services.accept_failed(&e);
                         tokio::time::sleep(ACCEPT_BACKOFF).await;
