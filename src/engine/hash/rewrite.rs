@@ -97,6 +97,16 @@ impl HashTable {
     ///
     /// The buffer pool's errors, and SQLCODE -916 if a page is in it twice.
     pub(super) fn held_chain(&self, head: PageId) -> Result<(Vec<PageId>, Option<Hashed>)> {
+        self.read_chain(head, HELD_PAGES)
+    }
+
+    /// The pages of the chain that begins at `head`, and its entries, each
+    /// with its key's hash, if it has no more than `most` pages.
+    ///
+    /// # Errors
+    ///
+    /// As `held_chain`.
+    pub(super) fn read_chain(&self, head: PageId, most: usize) -> Result<(Vec<PageId>, Option<Hashed>)> {
         let (mut pages, mut entries_read) = (Vec::new(), Some(Vec::new()));
         let mut at = Some(head);
         while let Some(p) = at {
@@ -105,7 +115,7 @@ impl HashTable {
             }
             let page = self.pool.read(self.file, p.0)?;
             pages.push(p);
-            entries_read = entries_read.filter(|_| pages.len() <= HELD_PAGES);
+            entries_read = entries_read.filter(|_| pages.len() <= most);
             if let Some(entries) = entries_read.as_mut() {
                 entries.extend(bucket::entries(&page)?.into_iter().map(|e| (hash(&e.0), e)));
             }
@@ -125,7 +135,7 @@ impl HashTable {
     pub(super) fn each_entry(
         &self,
         (pages, held): (&[PageId], Option<Hashed>),
-        each: &mut dyn FnMut(u64, Entry) -> Result<()>,
+        each: &mut impl FnMut(u64, Entry) -> Result<()>,
     ) -> Result<()> {
         if let Some(entries) = held {
             return entries.into_iter().try_for_each(|(h, e)| each(h, e));

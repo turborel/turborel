@@ -456,18 +456,8 @@ impl HashTable {
     /// The pages of the chain that begins at `head`, and its entries, each
     /// with its key's hash.
     fn chain(&self, head: PageId) -> Result<(Vec<PageId>, Hashed)> {
-        let (mut pages, mut entries) = (Vec::new(), Vec::new());
-        let mut at = Some(head);
-        while let Some(p) = at {
-            if pages.contains(&p) {
-                return Err(corrupt(&format!("page {} is in its chain twice", p.0)));
-            }
-            let page = self.pool.read(self.file, p.0)?;
-            entries.extend(bucket::entries(&page)?.into_iter().map(|e| (hash(&e.0), e)));
-            at = bucket::next(&page)?;
-            pages.push(p);
-        }
-        Ok((pages, entries))
+        let (pages, entries) = self.read_chain(head, usize::MAX)?;
+        Ok((pages, entries.unwrap_or_default()))
     }
 
     /// Whether the entries take more than three quarters of a page a
