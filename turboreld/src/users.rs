@@ -69,12 +69,21 @@ pub fn read_owner_password(config: &mut Config, input: &mut dyn BufRead) -> Resu
 /// name may not be an authorization identifier, or a verifier may not be
 /// made.
 pub(crate) fn make_owner(db: &Database, owner: &Owner) -> Result<(), String> {
-    let failed = |e: SqlError| e.to_string();
     let typed = owner.password.as_deref().ok_or_else(|| "--owner: the owner's password is read before the server starts".to_owned())?;
     let name = user(&owner.name)?;
+    add(db, &name, typed, true)
+}
+
+/// Makes `name`, an authorization identifier already read, a user of `db`
+/// of the password `typed`, and the database's owner if `owner`.
+fn add(db: &Database, name: &str, typed: &str, owner: bool) -> Result<(), String> {
+    let failed = |e: SqlError| e.to_string();
     let verifier = Pbkdf2::of(db).make(typed).map_err(failed)?;
-    db.create_user(&name, verifier.as_bytes()).map_err(failed)?;
-    db.set_owner(&name).map_err(failed)
+    db.create_user(name, verifier.as_bytes()).map_err(failed)?;
+    if owner {
+        db.set_owner(name).map_err(failed)?;
+    }
+    Ok(())
 }
 
 /// \[EXTENSION\] Does `work` on the database once `node`, its replica,
@@ -193,11 +202,7 @@ fn act(db: &Database, command: &UserCommand, (input, out): (&mut dyn BufRead, &m
     let said = match command {
         UserCommand::Add { name, owner } => {
             let name = user(name)?;
-            let verifier = Pbkdf2::of(db).make(&password(input)?).map_err(failed)?;
-            db.create_user(&name, verifier.as_bytes()).map_err(failed)?;
-            if *owner {
-                db.set_owner(&name).map_err(failed)?;
-            }
+            add(db, &name, &password(input)?, *owner)?;
             format!("user {name} added{}", if *owner { ", the owner" } else { "" })
         }
         UserCommand::Password { name } => {
