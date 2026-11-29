@@ -386,7 +386,7 @@ fn each_method_refuses_a_unique_index_r3_11() {
 struct Lopsided;
 
 impl VectorMetric for Lopsided {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "S.LOPSIDED"
     }
     fn formats(&self) -> &[Element] {

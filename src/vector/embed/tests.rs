@@ -56,7 +56,7 @@ fn the_registry_names_its_models() {
 struct Varying;
 
 impl Embedder for Varying {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "VARYING"
     }
     fn shape(&self) -> ModelShape {

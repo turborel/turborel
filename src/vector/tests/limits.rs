@@ -2,7 +2,6 @@
 //! each dimension of a sparse vector.
 
 use super::*;
-use crate::functions::ScalarFunction;
 
 fn call(name: &str, args: &[Value]) -> Result<Value> {
     functions().into_iter().find(|f| f.name() == name).unwrap().call(args)
