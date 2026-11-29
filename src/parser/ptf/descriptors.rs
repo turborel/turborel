@@ -9,7 +9,9 @@
 //! begins a `<simple value specification>`, so a descriptor or cursor
 //! named PTF is still an ordinary name.
 
-use crate::ast::{CopiedItem, CopyOptions, DynamicName, DynamicStatement, ExtendedName, Scope, SqlStatement, UsingClause};
+use crate::ast::{
+    CopiedItem, CopyOptions, DynamicName, DynamicStatement, ExtendedName, Scope, SqlStatement, UsingClause, ValueSpecification,
+};
 use crate::error::{Code, Result, SqlError};
 use crate::lexer::{Tok, delim, kw};
 use crate::parser::Parser;
@@ -69,11 +71,17 @@ impl Parser {
             && matches!(self.peek_at(1), Tok::Identifier(_) | Tok::CharacterString(_) | Tok::Introducer(_) | Tok::Delimiter(delim::COLON))
     }
 
-    /// [§5.4] The `<PTF descriptor name>` or `<PTF cursor name>` next.
+    /// [§5.4] The `<PTF descriptor name>` or `<PTF cursor name>` next. Its
+    /// value is no `<literal>` \[SR24\].
     fn ptf_name(&mut self) -> Result<ExtendedName> {
         let at = self.here();
         self.advance();
-        Ok(ExtendedName { scope: Scope::Ptf, value: self.simple_value()?, at })
+        let value = self.simple_value()?;
+        if let ValueSpecification::Literal(_) = value {
+            let msg = "[ISO/IEC 9075-2:2023 §5.4 SR24] a <PTF descriptor name> or <PTF cursor name> is not a <literal>";
+            return Err(SqlError::at(Code::SyntaxRule, at, msg));
+        }
+        Ok(ExtendedName { scope: Scope::Ptf, value, at })
     }
 
     /// [§5.4] `<descriptor name>` ::= `<conventional descriptor name>` |

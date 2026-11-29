@@ -521,12 +521,9 @@ fn designator_refusals_10_6() {
 #[test]
 fn a_ptf_fetch_is_seen_after_any_orientation_20_20() {
     let seen = |text: &str| Parser::new(text).unwrap_or_else(|e| panic!("{text}: {e:?}")).at_ptf_fetch();
-    for text in [
-        "FETCH PTF CU INTO K",
-        "FETCH FROM PTF CU INTO K",
-        "FETCH ABSOLUTE -1 FROM PTF CU INTO K",
-        "FETCH RELATIVE :N FROM PTF 'CU' INTO K",
-    ] {
+    for text in
+        ["FETCH PTF CU INTO K", "FETCH FROM PTF CU INTO K", "FETCH ABSOLUTE -1 FROM PTF CU INTO K", "FETCH RELATIVE :N FROM PTF CU INTO K"]
+    {
         assert!(seen(text), "{text}");
     }
     for text in ["FETCH CU INTO K", "FETCH NEXT FROM CU INTO K", "FETCH ABSOLUTE -1 FROM CU INTO PTF", "OPEN PTF CU"] {
