@@ -16,9 +16,17 @@ use crate::error::Result;
 use crate::xml::chars::{VERSION_10, VERSION_11, Version, is_space};
 
 /// The target that begins a declaration.
-const OPEN: &str = "<?xml";
+pub(super) const OPEN: &str = "<?xml";
 /// What ends a declaration.
-const CLOSE: &str = "?>";
+pub(super) const CLOSE: &str = "?>";
+// [XML §2.8 [24], §4.3.3 [80], §2.9 [32]] The names of a declaration's
+// parts.
+/// The version's.
+const VERSION: &str = "version";
+/// The encoding's.
+pub(super) const ENCODING: &str = "encoding";
+/// The standalone document declaration's.
+const STANDALONE: &str = "standalone";
 /// [XML §2.9 \[32\]] The standalone document declaration's values.
 const YES: &str = "yes";
 /// The other.
@@ -88,15 +96,15 @@ impl Parser {
         self.expect(OPEN, "[XML §2.8 [23]]")?;
         let mut declaration = Declaration { present: true, ..Declaration::default() };
         let mut spaced = self.space();
-        if spaced && self.eat("version") {
+        if spaced && self.eat(VERSION) {
             declaration.version = Some(self.version_number()?);
             spaced = self.space();
         }
-        if spaced && self.eat("encoding") {
+        if spaced && self.eat(ENCODING) {
             declaration.encoding = Some(self.encoding_name()?);
             spaced = self.space();
         }
-        if spaced && self.eat("standalone") {
+        if spaced && self.eat(STANDALONE) {
             let value = self.pseudo_attribute("[XML §2.9 [32]]")?;
             declaration.standalone = match value.as_str() {
                 YES => Some(true),
