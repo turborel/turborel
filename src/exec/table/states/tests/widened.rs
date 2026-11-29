@@ -176,7 +176,8 @@ fn rows_fed_by_runs_are_the_rows_fed_one_at_a_time() {
                 for g in 0..MANY {
                     let (mut by_runs, mut by_rows) = (Vec::new(), Vec::new());
                     assert_eq!(runs.write(g, &mut by_runs), rows.write(g, &mut by_rows), "{what}: group {g}");
-                    assert_eq!((runs.finish(g).ok(), by_runs), (rows.finish(g).ok(), by_rows), "{what}: group {g}");
+                    assert_eq!(format!("{:?}", runs.finish(g)), format!("{:?}", rows.finish(g)), "{what}: group {g}");
+                    assert_eq!(by_runs, by_rows, "{what}: group {g} written");
                 }
                 assert_eq!(runs.bytes(), rows.bytes(), "{what}: the form");
             }
