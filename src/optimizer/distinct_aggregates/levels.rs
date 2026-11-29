@@ -56,7 +56,12 @@ pub(super) fn regrouped(grouping: &Grouping<'_>, aggs: Vec<AggCall>, input: Logi
 
 /// The marker `n`, an exact number of scale 0.
 pub(super) fn marker(n: usize) -> Expr {
-    Expr::Const(Value::Exact(Decimal::new(i128::try_from(n).unwrap_or(i128::MAX), 0)))
+    Expr::Const(marker_value(n))
+}
+
+/// The value of the marker of copy `n`, the exact number `n`.
+fn marker_value(n: usize) -> Value {
+    Value::Exact(Decimal::new(i128::try_from(n).unwrap_or(i128::MAX), 0))
 }
 
 /// Whether the marker of column `at` is `n`.
@@ -188,7 +193,7 @@ fn laid_out(grouping: &Grouping<'_>, shape: &Shape, input: LogicalPlan, copies: 
 
 /// The rows of `input`, each made `copies` times, its marker after it.
 fn copied(input: LogicalPlan, copies: usize) -> LogicalPlan {
-    let markers: Vec<Value> = (1..=copies).map(|n| Value::Exact(Decimal::new(i128::try_from(n).unwrap_or(i128::MAX), 0))).collect();
+    let markers: Vec<Value> = (1..=copies).map(marker_value).collect();
     LogicalPlan::Unnest(Box::new(Unnest {
         collections: vec![Expr::Const(Value::Array(markers.into()))],
         spread: vec![None],
