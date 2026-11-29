@@ -162,6 +162,17 @@ fn object(s: &mut Scan<'_>) -> Result<Parsed> {
     let (mut dims, mut indices, mut values) = (None, None, None);
     loop {
         let key = s.key()?;
+        // A member given twice is refused, as a repeated index is (R4.1),
+        // rather than the last one silently kept.
+        let given = match key {
+            DIMS_KEY => dims.is_some(),
+            INDICES_KEY => indices.is_some(),
+            VALUES_KEY => values.is_some(),
+            _ => false,
+        };
+        if given {
+            return Err(bad_literal(&format!("the member \"{key}\" given twice")));
+        }
         if key == DIMS_KEY {
             dims = Some(s.whole()?);
         } else if key == INDICES_KEY {

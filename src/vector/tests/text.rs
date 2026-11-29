@@ -89,3 +89,18 @@ fn vectors_are_written_as_text() {
     assert_eq!(write_as(vector_of(&dense(Element::Float32, &[0.0_f64, 2.0_f64])).unwrap(), Layout::Sparse).unwrap(), "[2,[1],[2]]");
     assert_eq!(read(&VECTOR.text(&v), &[]).unwrap().kind_name(), NAME);
 }
+
+/// Verifies: [EXTENSION] §5.1, R4.1 a sparse JSON object that gives a
+/// member twice is malformed, SQLCODE -301 SQLSTATE 22018. Regression
+/// test: the last value of the member was silently kept.
+#[test]
+fn a_member_given_twice_is_refused() {
+    for object in [
+        r#"{"dims": 10, "dims": 12, "indices": [3], "values": [0.4]}"#,
+        r#"{"dims": 10, "indices": [3], "indices": [4], "values": [0.4]}"#,
+        r#"{"dims": 10, "indices": [3], "values": [0.4], "values": [0.5]}"#,
+    ] {
+        let error = parse(object).unwrap_err();
+        assert_eq!((error.sqlcode(), error.sqlstate().as_str()), (-301_i32, "22018"), "{object}");
+    }
+}
