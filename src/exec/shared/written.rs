@@ -139,16 +139,27 @@ fn plain(plan: &Plan, out: &mut Vec<u8>, depth: usize) -> Option<()> {
         return plain(right, out, deeper);
     }
     // Any other operator is not written, so its plan is shared nowhere.
-    let Plan::Aggregate { groups, collations, aggs, seeds, input, streamed: false, .. } = plan else { return None };
+    let Plan::Aggregate { input, streamed: false, .. } = plan else { return None };
+    put_group(plan, out)?;
+    plain(input, out, deeper)
+}
+
+/// Writes the grouping by hash `plan` but for its input, or gives none of
+/// another plan or a set function not written.
+fn put_group(plan: &Plan, out: &mut Vec<u8>) -> Option<()> {
+    let Plan::Aggregate { groups, collations, aggs, seeds, streamed: false, .. } = plan else { return None };
     out.put_u8(GROUP);
     put_counts(out, groups);
     put_count(out, collations.len());
-    collations.iter().for_each(|c| put_collation(out, c.as_ref()));
+    for c in collations {
+        put_collation(out, c.as_ref());
+    }
     put_count(out, seeds.len());
-    seeds.iter().for_each(|seed| put_values(out, seed));
+    for seed in seeds {
+        put_values(out, seed);
+    }
     put_count(out, aggs.len());
-    aggs.iter().try_for_each(|a| set_function(a, out))?;
-    plain(input, out, deeper)
+    aggs.iter().try_for_each(|a| set_function(a, out))
 }
 
 /// The tags of the operators written, each before its parts and then its

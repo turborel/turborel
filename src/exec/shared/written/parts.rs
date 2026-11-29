@@ -22,13 +22,17 @@ pub(super) fn put_count(out: &mut Vec<u8>, n: usize) {
 /// Appends each of `all`, after their count.
 pub(super) fn put_counts(out: &mut Vec<u8>, all: &[usize]) {
     put_count(out, all.len());
-    all.iter().for_each(|&n| put_count(out, n));
+    for &n in all {
+        put_count(out, n);
+    }
 }
 
 /// Appends each of `values`, after their count.
 pub(super) fn put_values(out: &mut Vec<u8>, values: &[Value]) {
     put_count(out, values.len());
-    values.iter().for_each(|v| put_value(out, v));
+    for v in values {
+        put_value(out, v);
+    }
 }
 
 /// Appends the collation `c`, or none.
