@@ -189,6 +189,21 @@ fn bad_configurations_are_refused() {
     assert_eq!(vr.name(), "vr");
 }
 
+/// Verifies: [DESIGN] RULES.md D1417. A lease longer than half a view
+/// timeout is refused (SQLCODE -910), and one of half is taken, so a lease
+/// lapses before a view change can begin even where the primary's clock
+/// runs at half the backups' rate. Regression test (R-TEST-7). A lease of
+/// one tick short of a view timeout was taken.
+#[test]
+fn a_lease_past_half_a_view_timeout_is_refused() {
+    let half = VrOptions { lease_ticks: 5, view_timeout_ticks: 10, ..options() };
+    assert!(Vr::new(&config(3), PRIMARY, half).is_ok());
+    for lease_ticks in [6, 9] {
+        let long = VrOptions { lease_ticks, view_timeout_ticks: 10, ..options() };
+        assert_eq!(Vr::new(&config(3), PRIMARY, long).unwrap_err().sqlcode(), -910_i32, "a lease of {lease_ticks}");
+    }
+}
+
 /// Verifies: [DESIGN] RULES.md D57. The database's applied position is kept
 /// for the operator. A state installed while the replica is normal in its
 /// view, past its log, moves it there. The log is let go through the

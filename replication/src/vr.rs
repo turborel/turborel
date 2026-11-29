@@ -265,8 +265,8 @@ impl Vr {
     /// # Errors
     ///
     /// SQLCODE -910 if `configuration` is empty or names a replica twice,
-    /// `me` is not one of them, an option is 0, or the lease is not shorter
-    /// than a view timeout.
+    /// `me` is not one of them, an option is 0, or the lease is longer than
+    /// half a view timeout (RULES.md D1417).
     pub fn new(configuration: &[Member], me: ReplicaId, options: VrOptions) -> Result<Vr> {
         let sorted = members_of(configuration);
         if sorted.len() != configuration.len() || !sorted.contains(&me) {
@@ -275,8 +275,8 @@ impl Vr {
         if options.heartbeat_ticks == 0 || options.view_timeout_ticks == 0 || options.resend_records == 0 {
             return Err(misuse("its options count at least one tick, and one record"));
         }
-        if !(1..options.view_timeout_ticks).contains(&options.lease_ticks) {
-            return Err(misuse("its lease lasts at least one tick, and fewer than a view timeout"));
+        if options.lease_ticks == 0 || options.lease_ticks.saturating_mul(2) > options.view_timeout_ticks {
+            return Err(misuse("its lease lasts at least one tick, and at most half a view timeout"));
         }
         Ok(Vr {
             epoch: 0,
