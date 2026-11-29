@@ -1,3 +1,5 @@
+//! Unit tests of the rows a region matches, and of merging (`region.rs`, RULES.md D134).
+
 use super::*;
 use crate::value::Decimal;
 

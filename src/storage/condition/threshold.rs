@@ -1,25 +1,26 @@
-//! \[DESIGN\] (RULES.md D379) A bound a sort of which only the first rows are
-//! asked for tells the scan under it, raised as it holds rows. A scan may
-//! pass over a group or a part whose values of the sort's first key are all
-//! past it, as none of their rows could be among the first, and may leave
-//! out a row whose own value is past it (RULES.md D1241). The sort judges
-//! each row it is given itself, so a bound read before it was last raised
-//! only reads more. A sort run in parallel shares one bound among its
-//! morsels' sorts, each raising it once it holds as many rows as are
-//! asked, which rows of its own morsel alone already prove. The bound only narrows, a value past it never given
-//! again once a row at or before it is held, so a group passed over holds no
-//! row the sort would have kept. It is told only of a key whose nulls sort
-//! last, as bounds say nothing of a group's nulls, and holds only exact
-//! numbers and datetimes, whose comparison is the sort's.
+//! \[DESIGN\] (RULES.md D379) A bound that a sort of only the first rows
+//! tells the scan under it, raised as the sort holds rows. A scan may pass
+//! over a group or a part whose values of the sort's first key are all past
+//! it, because none of their rows could be among the first. It may also
+//! leave out a row whose own value is past it (RULES.md D1241). The sort
+//! judges each row it is given itself, so a bound read before it was last
+//! raised only reads more.
+//!
+//! A sort run in parallel shares one bound among its morsels' sorts. Each
+//! raises it once it holds as many rows as are asked, which rows of its own
+//! morsel alone already prove. The bound only narrows, so a group passed
+//! over holds no row the sort would have kept. It is told only of a key
+//! whose nulls sort last, because bounds say nothing of a group's nulls. It
+//! holds only exact numbers and datetimes, whose comparison is the sort's.
 //!
 //! \[DESIGN\] (RULES.md D1187) A bound of a key that orders character
-//! strings by their octets (D1185) holds a character string instead,
-//! narrowed and counted by its octets as the sort compares them, and the
-//! test it is of a row is a comparison of octets. A group's and a part's
-//! least and greatest are kept in the padded order, which is not the
-//! key's, so such a bound passes over one only where its end proves
-//! every string of it past the bound by octets (`octets::past`), and a
-//! column store's scan judges each row of the rest by it.
+//! strings by their octets (D1185) holds a character string instead. It is
+//! narrowed and counted by its octets as the sort compares them, and its
+//! test of a row is a comparison of octets. A group's and a part's least
+//! and greatest are kept in the padded order, which is not the key's. So
+//! such a bound passes over one only where its end proves every string of
+//! it past the bound by octets (`octets::past`). A column store's scan
+//! judges each row of the rest by it.
 
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
@@ -33,7 +34,7 @@ use crate::value::{CompOp, Value, compare};
 
 /// \[DESIGN\] (RULES.md D379) The greatest value of a sort's first key a row
 /// may hold and still be among the first, or of a descending key the
-/// least; none until the sort holds as many rows as are asked.
+/// least. It is none until the sort holds as many rows as are asked.
 #[derive(Debug)]
 pub struct Threshold {
     descending: bool,
@@ -42,16 +43,16 @@ pub struct Threshold {
     /// by octets.
     octets: bool,
     /// \[DESIGN\] (RULES.md D1241) Of a bound the morsels of a sort run in
-    /// parallel share, how many rows the sort asks for: the first keys
-    /// its morsels offer are counted to that many. 0 of a bound one sort
-    /// raises alone.
+    /// parallel share, how many rows the sort asks for. The first keys
+    /// its morsels offer are counted to that many. It is 0 of a bound one
+    /// sort raises alone.
     most: usize,
     held: Mutex<Held>,
 }
 
-/// What a bound holds: its value, and, of a shared one, the first keys
-/// offered that are still among the first so many, the last of them on
-/// top.
+/// What a bound holds. It is its value and, of a shared one, the first
+/// keys offered that are still among the first so many, the last of them
+/// on top.
 #[derive(Debug, Default)]
 struct Held {
     bound: Option<Value>,
@@ -156,12 +157,12 @@ impl Threshold {
     }
 
     /// \[DESIGN\] (RULES.md D1241) Of a shared bound, counts `value`, the
-    /// first key of a row a morsel's sort holds, each row offered once:
-    /// once as many rows as the sort asks for have been offered, the
-    /// bound is the last of the first so many, as that many rows of the
-    /// sort's input are at or before it, whichever morsels hold them. A
-    /// value of a kind the bound does not hold is not counted, which only
-    /// leaves the bound wider.
+    /// first key of a row a morsel's sort holds. Each row is offered once.
+    /// Once as many rows as the sort asks for have been offered, the bound
+    /// is the last of the first so many. That many rows of the sort's input
+    /// are then at or before it, whichever morsels hold them. A value of a
+    /// kind the bound does not hold is not counted, which only leaves the
+    /// bound wider.
     pub fn offer(&self, value: &Value) {
         if self.most == 0 || !self.holds(value) {
             return;
@@ -184,16 +185,15 @@ impl Threshold {
     }
 
     /// \[DESIGN\] (RULES.md D1241) The test the bound is of a row now, of
-    /// its key's column `column`: a conjunct a scan judges of each row,
-    /// that the row's value is at or before the bound as the key is
-    /// ordered, so a row equal to it is kept; none while it holds no
-    /// value. A row it is not true of is past the greatest row the sort
-    /// holds, whatever its other keys, and a null is, as a bound is told
-    /// only of a key whose nulls sort last. The bound chooses the kind of
-    /// conjunct by the kind of value it holds. That is a comparison of
-    /// exact numbers or datetimes, or, of a key by octets, a comparison
-    /// of a string's octets with the bound's, no padding either
-    /// (RULES.md D1187).
+    /// its key's column `column`. It is a conjunct a scan judges of each
+    /// row, that the row's value is at or before the bound as the key is
+    /// ordered, so a row equal to it is kept. None while it holds no value.
+    /// A row it is not true of is past the greatest row the sort holds,
+    /// whatever its other keys. A null is too, because a bound is told only
+    /// of a key whose nulls sort last. The kind of conjunct follows the
+    /// kind of value the bound holds. It is a comparison of exact numbers or
+    /// datetimes. Of a key by octets, it is a comparison of a string's
+    /// octets with the bound's, with no padding either (RULES.md D1187).
     pub fn row_test(&self, column: usize) -> Option<Conjunct> {
         let op = if self.descending { CompOp::Ge } else { CompOp::Le };
         let value = self.bound()?;
@@ -215,11 +215,11 @@ impl Threshold {
     }
 
     /// Whether a row whose value of the key is within `range`, its least
-    /// and greatest not null, may be at or before the bound: true if either
-    /// is unknown, or the values do not compare. Of a key by octets the
-    /// range's ends are of the padded order, not the key's, and it is
-    /// passed over only where they prove every string of it past the
-    /// bound by octets (`octets::past`, RULES.md D1187).
+    /// and greatest not null, may be at or before the bound. It is true if
+    /// either is unknown, or the values do not compare. Of a key by octets,
+    /// the range's ends are of the padded order, not the key's. The range
+    /// is then passed over only where they prove every string of it past
+    /// the bound by octets (`octets::past`, RULES.md D1187).
     pub fn may_match(&self, range: Option<&(Value, Value)>) -> bool {
         let (Some(bound), Some((least, greatest))) = (self.bound(), range) else { return true };
         if self.octets {
@@ -229,8 +229,8 @@ impl Threshold {
     }
 }
 
-// Unit tests: the bound narrows only, and a range is passed over only past
-// it (RULES.md R-TEST-1).
+// Unit tests that the bound narrows only, and that a range is passed over
+// only past it (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -240,11 +240,11 @@ mod tests {
         Value::Exact(Decimal::new(v, 0))
     }
 
-    /// Verifies: [DESIGN] RULES.md D379: a bound not set passes over
-    /// nothing; set, it narrows only, ascending to lesser values and
-    /// descending to greater; a range is passed over only if every value of
-    /// it is past the bound, a value equal to it kept; a string never sets
-    /// it.
+    /// Verifies: [DESIGN] RULES.md D379. A bound not set passes over
+    /// nothing. Set, it narrows only, ascending to lesser values and
+    /// descending to greater. A range is passed over only if every value of
+    /// it is past the bound, and a value equal to it is kept. A string never
+    /// sets it.
     #[test]
     fn a_threshold_narrows_and_passes_over_ranges_past_it() {
         let up = Threshold::new(false);
@@ -265,12 +265,12 @@ mod tests {
         assert!(down.may_match(Some(&(n(10), n(50)))));
     }
 
-    /// Verifies: [DESIGN] RULES.md D1241: a shared bound holds no value
-    /// until as many first keys as the sort asks for are offered, then the
-    /// last of the first so many, whichever order they are offered in,
-    /// narrowing as one before it is offered and unmoved by one past it;
-    /// descending it is the least of the greatest so many; a string is
-    /// not counted; and a bound not shared counts none.
+    /// Verifies: [DESIGN] RULES.md D1241. A shared bound holds no value
+    /// until as many first keys as the sort asks for are offered. Then it
+    /// holds the last of the first so many, whichever order they are
+    /// offered in. It narrows as one before it is offered, and one past it
+    /// leaves it. Descending, it is the least of the greatest so many. A
+    /// string is not counted, and a bound not shared counts none.
     #[test]
     fn a_shared_threshold_is_the_last_of_the_first_offered() {
         let at = |t: &Threshold| t.bound().map(|b| b.to_string());
@@ -298,10 +298,10 @@ mod tests {
         assert_eq!(at(&alone), None, "a bound not shared counts none");
     }
 
-    /// Verifies: [DESIGN] RULES.md D1241: a bound is no test of a row
-    /// until it holds a value; then, of its column, that the row is at or
-    /// before it, ascending `<=` and descending `>=`, true of a row equal
-    /// to it and of no null.
+    /// Verifies: [DESIGN] RULES.md D1241. A bound is no test of a row until
+    /// it holds a value. Then it tests, of its column, that the row is at or
+    /// before it, ascending by `<=` and descending by `>=`. The test is true
+    /// of a row equal to it and of no null.
     #[test]
     fn a_threshold_is_a_test_of_a_row_once_set() {
         for (descending, kept, dropped) in [(false, 3, 8), (true, 8, 3)] {
@@ -315,15 +315,14 @@ mod tests {
         }
     }
 
-    /// Verifies: [DESIGN] RULES.md D1187: a bound of a key by octets
-    /// holds a character string alone and narrows by octets, where a
-    /// string is before the same with a tab after it and that before the
-    /// same with a space, though padded the tab is first and the other
-    /// two are equal; the test it is of a row compares octets, at most
-    /// the bound's of an ascending key and at least them of a descending
-    /// one, true of a row equal to it and of no null; and it passes over
-    /// a range past it by octets, not one the padded order alone puts
-    /// past it, as a string alone is before the bound of it and a tab.
+    /// Verifies: [DESIGN] RULES.md D1187. A bound of a key by octets holds a
+    /// character string alone and narrows by octets. By octets a string is
+    /// before the same with a tab after it, and that is before the same
+    /// with a space. Padded, the tab is first and the other two are equal.
+    /// Its test of a row compares octets, at most the bound's of an
+    /// ascending key and at least them of a descending one. The test is
+    /// true of a row equal to it and of no null. It passes over a range past
+    /// it by octets, not one the padded order alone puts past it.
     #[test]
     fn a_threshold_by_octets_holds_a_string_ordered_by_its_octets() {
         let s = |t: &str| Value::Char(t.into());
@@ -355,12 +354,11 @@ mod tests {
         assert!(!down.may_match(Some(&(s(""), s("A")))) && down.may_match(Some(&(s(""), s("a")))), "a prefix of the bound");
     }
 
-    /// Verifies: [DESIGN] RULES.md D1187, D1241: a bound of a key by
-    /// octets shared by the morsels of a sort is of the same key and not
-    /// set; it is the last by octets of the first so many strings
-    /// offered, a string before the same with a tab after it though
-    /// padded the tab is first, and counts no number; and a shared bound
-    /// of any other key counts and holds no string.
+    /// Verifies: [DESIGN] RULES.md D1187, D1241. A bound of a key by octets
+    /// shared by the morsels of a sort is of the same key and not set. It
+    /// is the last by octets of the first so many strings offered, and
+    /// counts no number. A shared bound of any other key counts and holds
+    /// no string.
     #[test]
     fn a_shared_threshold_by_octets_counts_strings_by_their_octets() {
         let s = |t: &str| Value::Char(t.into());

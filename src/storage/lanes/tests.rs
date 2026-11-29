@@ -1,6 +1,8 @@
+//! Unit tests of lanes read back, appended and split (`lanes.rs`, RULES.md D1148).
+
 use super::*;
 
-/// A lane of `cells`, none a null.
+/// A lane of `cells`, a null where `None`.
 fn lane(cells: &[Option<&str>]) -> Lane {
     let mut lane = Lane { nulls: vec![0; cells.len().div_ceil(8)], ..Lane::default() };
     for (n, cell) in cells.iter().enumerate() {
@@ -13,8 +15,8 @@ fn lane(cells: &[Option<&str>]) -> Lane {
     lane
 }
 
-/// Verifies: [DESIGN] RULES.md D1148: a copy's columns read back as the
-/// rows of text they hold, a null as a null; columns of another number of
+/// Verifies: [DESIGN] RULES.md D1148. A copy's columns read back as the
+/// rows of text they hold, a null as a null. Columns of another number of
 /// cells, or a cell out of range or not UTF-8, are refused.
 #[test]
 fn lanes_read_back_as_rows_of_text() {
@@ -35,7 +37,7 @@ fn lanes_read_back_as_rows_of_text() {
     assert!(broken.cell(2).is_err());
 }
 
-/// Verifies: [DESIGN] RULES.md D1148: lanes appended and split at any row
+/// Verifies: [DESIGN] RULES.md D1148. Lanes appended and split at any row
 /// hold the same rows, nulls and texts, in order.
 #[test]
 fn lanes_append_and_split_keep_their_rows() {

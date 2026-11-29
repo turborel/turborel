@@ -23,13 +23,13 @@ fn bloom(keys: &[i32], blocks: usize) -> Held {
     Held::Bloom { words, hash }
 }
 
-/// Verifies: [DESIGN] RULES.md D1294: each form holds every built key. A
+/// Verifies: [DESIGN] RULES.md D1294. Each form holds every built key. A
 /// bitmap holds, from its least on, the values whose bit is set, across
-/// its words, and none below its least or past its words; a key set its
-/// keys alone; a Bloom filter every built key, negative ones too, by the
-/// hash a join gives a whole number, and few of the others. An integer
-/// of another scale than the keys', or of 2^51 or more under a Bloom
-/// filter, cannot be asked and is held.
+/// its words, and none below its least or past its words. A key set holds
+/// its keys alone. A Bloom filter holds every built key, negative ones too,
+/// by the hash a join gives a whole number, and few of the others. An
+/// integer of another scale than the keys', or of 2^51 or more under a
+/// Bloom filter, cannot be asked and is held.
 #[test]
 fn each_form_holds_its_keys() {
     let bits = Members::new(Held::Bits { least: 10, words: vec![0b101, 1 << 11_u32] }, 0, 16);
@@ -52,10 +52,10 @@ fn each_form_holds_its_keys() {
     assert!((100_000..101_000_i64).all(|u| hundredths.may_hold(u, 2)), "keys not whole numbers are not asked of a Bloom filter");
 }
 
-/// Verifies: [DESIGN] RULES.md D1294 (MC/DC): a scan asks through its
-/// first runs whatever they keep; after them it asks only if they kept
-/// fewer than one in `share` of the rows asked, not at exactly that
-/// share; and runs past the first change nothing.
+/// Verifies: [DESIGN] RULES.md D1294 (MC/DC). A scan asks through its
+/// first runs whatever they keep. After them it asks only if they kept
+/// fewer than one in `share` of the rows asked, and not at exactly that
+/// share. Runs past the first change nothing.
 #[test]
 fn a_scan_stops_asking_once_its_first_runs_kept_too_many() {
     let counted = |each: usize| {
