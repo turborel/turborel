@@ -207,9 +207,9 @@ fn like_of_a_large_object_matches_as_of_its_text() {
 }
 
 /// Verifies: [DESIGN] RULES.md D79 [ISO/IEC 9075-2:2023 §8.2, §9.11] the
-/// type of the proxies of an equality operation of large objects: BOOLEAN
-/// where a large object is, of arrays an array of it and of rows of one
-/// degree a row, else the first operand's.
+/// type of the proxies of an equality operation of large objects. It is
+/// BOOLEAN where a large object is, an array of it of arrays, and a row of
+/// rows of one degree. Else it is the first operand's.
 #[test]
 fn proxy_types_of_large_object_equality() {
     use super::proxy_type;
