@@ -47,7 +47,7 @@ pub(super) fn part_of(hash: u64, parts: usize) -> usize {
 /// more bits lies whole within one of these, so a partition split finer
 /// still reads a sub-part's entries of a Made from a stretch that holds
 /// those of its few siblings alone.
-pub(in crate::exec) const FINE: u32 = 8;
+pub(in crate::exec) const FINE: u32 = 7;
 
 /// \[DESIGN\] (RULES.md D1405) The bits, at most `fine`, a Made of
 /// `groups` groups among `parts` partitions orders each partition's by,
