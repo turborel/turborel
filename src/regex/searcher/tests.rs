@@ -1,6 +1,6 @@
-//! Unit tests of the searcher over a corpus made here (RULES.md D1188):
-//! patterns put together from atoms, quantifiers, alternation, groups and
-//! anchors under each flag, searched in every short text of an alphabet
+//! Unit tests of the searcher over a corpus made here (RULES.md D1188).
+//! Patterns are put together from atoms, quantifiers, alternation, groups
+//! and anchors under each flag, and searched in every short text of an alphabet
 //! with both newline characters and a character of two octets, from every
 //! position. What a searcher kept across the texts finds, with its
 //! automaton, its marks and its scratch, is held to the matchers D61
@@ -33,7 +33,8 @@ const FLAGS: [&str; 5] = ["", "s", "m", "i", "sm"];
 const BESIDE: [(&str, &str); 5] = [("(^a)|(a)", ""), ("(a$)|(a)", ""), ("(.)|(\\r)", "s"), ("(^b)|(b)", "m"), ("b(^a)?a", "m")];
 
 /// Patterns that end by taking the rest of the text, and ones like them
-/// that do not: under the flag `s` and without, of each line, in a group.
+/// that do not. They are under the flag `s` and without, of each line, and
+/// in a group.
 const TAILS: [(&str, &str); 8] =
     [("a.*$", "s"), ("(a)(.*)$", "s"), ("^(a|b)(.+)$", "s"), ("b.*$", "sm"), ("a.*$", ""), (".*$", "s"), ("(b.*$)", "s"), ("\\r.*$", "s")];
 
@@ -87,13 +88,13 @@ fn pieces(state: &mut u64) -> String {
     made
 }
 
-/// A branch: pieces, anchored at its start, at its end, or neither.
+/// A branch, of pieces anchored at its start, at its end, or neither.
 fn branch(state: &mut u64) -> String {
     let (start, end) = (next(state).is_multiple_of(4), next(state).is_multiple_of(4));
     format!("{}{}{}", if start { "^" } else { "" }, pieces(state), if end { "$" } else { "" })
 }
 
-/// The corpus's patterns and flags: the fixed ones, and `made` put
+/// The corpus's patterns and flags. They are the fixed ones, and `made` put
 /// together of branches, alone, in alternation, or in a group taken a
 /// quantity of times before more pieces.
 fn patterns(made: usize) -> Vec<(String, &'static str)> {
@@ -172,8 +173,8 @@ fn in_octets(found: &Captures, octets: &[usize]) -> Captures {
 }
 
 /// Holds `kept`, a searcher of `regex` kept across the texts, to the
-/// first matchers over `text` from each position: the match, its groups,
-/// whether there is one, the same of the text read as ASCII where it is
+/// first matchers over `text` from each position. It holds the match, its
+/// groups and whether there is one. It holds the same of the text read as ASCII where it is
 /// and of any text read where it lies, by its octets, into a match
 /// vector kept from one search to the next, and of a search of the text
 /// alone.
@@ -287,20 +288,20 @@ fn replaced(regex: &Regex, text: &[char], counted: &mut Counted) {
 }
 
 /// Verifies: [DESIGN] RULES.md D1188, D61 [F&O 3.1 §5.6; ISO/IEC
-/// 9075-2:2023 §9.28 GR9a, §9.29]: over a corpus of several hundred
+/// 9075-2:2023 §9.28 GR9a, §9.29] over a corpus of several hundred
 /// patterns, of alternation, greedy, reluctant and bounded quantifiers,
 /// groups, classes, anchors and back-references under the flags `s`, `m`
 /// and `i`, in every text of at most three characters of two letters, CR,
 /// LF and a letter of two octets, and longer ones, from every position, a
 /// searcher kept across the texts finds the match and the groups the
 /// matcher of threads finds, or of a back-reference the matcher that
-/// counts its steps; so does a search of each text alone, one of the
+/// counts its steps. So does a search of each text alone, one of the
 /// text of ASCII read where it lies, and (D1189) one of any text read
 /// where it lies, its positions the octets its characters begin at, into
-/// a match vector kept from search to search; each match after another
-/// of a text read so, and what replaces it, are those of its characters;
-/// and a match replaced from its own
-/// groups is replaced as the match searched as a string of its own is.
+/// a match vector kept from search to search. Each match after another
+/// of a text read so, and what replaces it, are those of its characters.
+/// A match replaced from its own groups is replaced as the match searched
+/// as a string of its own is.
 /// A program with a back-reference runs on the matcher that counts, and
 /// it and one with `^` or `$` of each line have no automaton.
 #[test]
@@ -331,10 +332,10 @@ fn over_a_corpus_a_searcher_finds_what_the_first_matchers_find() {
     assert!(counted.alone >= 10_000 && counted.again >= 10_000, "kinds of replacing");
 }
 
-/// Verifies: [DESIGN] RULES.md D1188 [ISO/IEC 9075-2:2023 §9.29]: a match
+/// Verifies: [DESIGN] RULES.md D1188 [ISO/IEC 9075-2:2023 §9.29] a match
 /// is replaced from its own groups if it is the whole text or its program
 /// reads nothing beside a character, and searched again as a string of its
-/// own if not, where that finds other groups: after `b`, `(^a)|(a)`
+/// own if not, where that finds other groups. After `b`, `(^a)|(a)`
 /// matches `a` by its second group, and that `a` alone by its first.
 ///
 /// MC/DC of `matches_alone`: the whole text of a program that reads
@@ -365,11 +366,11 @@ fn a_match_is_searched_again_only_where_that_may_find_other_groups() {
     assert_eq!(made, "[a|]", "fn:replace of the match alone");
 }
 
-/// Verifies: [DESIGN] RULES.md D1189 [F&O 3.1 §5.6.1.4, §5.6.2]: in a
+/// Verifies: [DESIGN] RULES.md D1189 [F&O 3.1 §5.6.1.4, §5.6.2] in a
 /// text of characters of one to four octets read where it lies, each
 /// match from each position and what replaces it are those of the text's
-/// characters. The cases are a class taken over characters of several octets, a match
-/// of no characters passed by one of them, the rest of a text taken, and
+/// characters. The cases are a class taken over characters of several
+/// octets, a match of no characters passed by one of them, the rest of a text taken, and
 /// a back-reference under the flag `i` matched by a case variant of
 /// other octets than what was captured, the Kelvin sign for `k`.
 #[test]
@@ -394,7 +395,7 @@ fn a_text_of_longer_characters_read_where_it_lies_matches_as_its_characters() {
 
 /// Verifies: [DESIGN] (RULES.md D1292) a searcher done leaves its
 /// automaton and what its last window of searches found with its
-/// expression, and the next searcher takes them up: after a window of
+/// expression, and the next searcher takes them up. After a window of
 /// matches it asks the automaton first no longer, and neither does the
 /// searcher made after it is dropped, which holds the same states. Two
 /// searchers at work at once keep states of their own, and both are left.

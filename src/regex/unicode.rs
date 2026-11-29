@@ -26,6 +26,7 @@ const RUN_BYTES: usize = 8;
 const BLOCK_BYTES: usize = 16;
 const NAME_BYTES: usize = 1;
 const PAIR_BYTES: usize = 8;
+/// The bytes of each number in a record or the header.
 const PART_BYTES: usize = 4;
 /// The last code point.
 const LAST: u32 = 0x10_FFFF;
@@ -38,7 +39,7 @@ pub(crate) const CATEGORIES: [&str; 30] = [
 ];
 
 /// [XSD 1.1 Part 2 §G.4.2.3] Block names of Unicode 3.1, which XSD 1.0
-/// read, that later versions renamed: each still names its block, as XSD
+/// read, that later versions renamed. Each still names its block, as XSD
 /// 1.1 encourages.
 const SUPERSEDED: [(&str, u32, u32); 5] = [
     ("Greek", 0x370, 0x3FF),
@@ -48,7 +49,7 @@ const SUPERSEDED: [(&str, u32, u32); 5] = [
     ("PrivateUse", 0x10_0000, 0x10_FFFD),
 ];
 
-/// One section: where it starts, and its records.
+/// One section, where it starts, how many records it has and their size.
 #[derive(Debug, Clone, Copy, Default)]
 struct Section {
     start: usize,
@@ -84,9 +85,10 @@ fn damaged() -> SqlError {
 }
 
 /// [Unicode 13.0 §4.5] The General Category of `c`, by its name in
-/// `CATEGORIES`: `"Lu"`, `"Nd"`, `"Cn"` of a code point not assigned. For
-/// what classes characters by category outside a regular expression, as
-/// the path language's lexer does its identifiers' [ECMAScript 5.1 §7.6].
+/// `CATEGORIES`, such as `"Lu"` or `"Nd"`, and `"Cn"` of a code point not
+/// assigned. It serves code that classes characters by category outside a
+/// regular expression, as the path language's lexer does its identifiers
+/// [ECMAScript 5.1 §7.6].
 ///
 /// # Errors
 ///
@@ -136,9 +138,9 @@ impl Table {
         CharSet::of(ranges)
     }
 
-    /// The General Category of `c`: that of the last run beginning at or
-    /// before it, the runs sorted by their first code points; none if the
-    /// table is damaged.
+    /// The General Category of `c`, that of the last run beginning at or
+    /// before it. The runs are sorted by their first code points. None if
+    /// the table is damaged.
     fn category(&self, c: char) -> Option<&'static str> {
         let code = u32::from(c);
         let (mut low, mut high) = (0, self.runs.records);
@@ -154,8 +156,8 @@ impl Table {
         CATEGORIES.get(usize::try_from(category).ok()?).copied()
     }
 
-    /// Whether `c` is an assigned character of Unicode 13.0: of a General
-    /// Category but Cn, "Other, not assigned" [Unicode 13.0 §4.5].
+    /// Whether `c` is an assigned character of Unicode 13.0, of a General
+    /// Category other than Cn, "Other, not assigned" [Unicode 13.0 §4.5].
     pub(crate) fn assigned(&self, c: char) -> bool {
         self.category(c).is_some_and(|category| category != "Cn")
     }
@@ -254,9 +256,9 @@ mod tests {
     }
 
     /// Verifies: [DESIGN] RULES.md D61 `general_category` names the
-    /// category of a character as the category's set holds it: of the
-    /// first and last code points, the first and last of a run, and an
-    /// unassigned code point, Cn; each of a sample is of the set of its
+    /// category of a character as the category's set holds it. That holds
+    /// of the first and last code points, the first and last of a run, and
+    /// an unassigned code point, Cn. Each of a sample is of the set of its
     /// category and of no other's.
     #[test]
     fn a_characters_general_category_is_found() {

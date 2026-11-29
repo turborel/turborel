@@ -1,6 +1,6 @@
 //! An `<XQuery replacement string>` [ISO/IEC 9075-2:2023 §9.29; F&O 3.1
-//! §5.6.4]: what fn:replace puts in place of each match, its `$N` the
-//! group N captured, and the replacing itself.
+//! §5.6.4], and the replacing itself. The string is what fn:replace puts in
+//! place of each match, its `$N` the group N captured.
 
 use super::text::{Text, Window};
 use super::{Groups, Regex};
@@ -87,9 +87,10 @@ fn template(replacement: &str, groups: usize, literal: bool) -> Result<Vec<Piece
     Ok(pieces)
 }
 
-/// [F&O 3.1 §5.6.4] What `$` and `digits` stand for beside `groups` groups:
-/// group N; nothing if N names no group but is at most 9; else the last
-/// digit as itself after what the others stand for.
+/// [F&O 3.1 §5.6.4] What `$` and `digits` stand for beside `groups` groups.
+/// They stand for group N, or for nothing if N names no group but is at
+/// most 9. Else the last digit stands for itself, after what the others
+/// stand for.
 fn variable(digits: &[u32], groups: usize) -> Vec<Piece> {
     let mut kept = digits.len();
     let number =
@@ -106,9 +107,9 @@ fn variable(digits: &[u32], groups: usize) -> Vec<Piece> {
     pieces
 }
 
-/// A piece of what fn:replace makes, in order: characters of its own, or
-/// characters `from` to `to` of the text replaced in, a group's or those
-/// between matches, so a large object's are taken as they are.
+/// A piece of what fn:replace makes, in order. It is characters of its
+/// own, or characters `from` to `to` of the text replaced in, a group's or
+/// those between matches, so a large object's are taken as they are.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Emit<'p> {
     /// Characters of the replacement string.
@@ -143,9 +144,9 @@ impl Regex {
     }
 
     /// [§9.29 GR9a; F&O 3.1 §5.6.4] fn:replace of characters `from` to `to`
-    /// of `text`, a string of their own: each match, the first of those
-    /// that overlap, replaced by `with`, what it makes given to `f` a piece
-    /// at a time, its spans in characters of `text`.
+    /// of `text`, a string of their own. Each match, the first of those
+    /// that overlap, is replaced by `with`. What it makes is given to `f` a
+    /// piece at a time, its spans in characters of `text`.
     ///
     /// # Errors
     ///
@@ -159,8 +160,8 @@ impl Regex {
         self.once().replace_in(text, span, with, f)
     }
 
-    /// [§9.29 GR9a; F&O 3.1 §5.6.4] fn:replace of `input`: each match, the
-    /// first of those that overlap, replaced by `replacement`.
+    /// [§9.29 GR9a; F&O 3.1 §5.6.4] fn:replace of `input`. Each match, the
+    /// first of those that overlap, is replaced by `replacement`.
     ///
     /// # Errors
     ///
@@ -202,8 +203,8 @@ fn span<F: FnMut(Emit<'_>) -> Result<()>>(f: &mut F, from: usize, (a, b): (usize
 impl Replacement {
     /// \[DESIGN\] (RULES.md D1188) Gives `f` what replaces the match
     /// `found` of a text, its spans in characters of that text, without
-    /// the match being searched again as a string of its own: for a match
-    /// `Regex::matches_alone` says is the match of that string too.
+    /// the match being searched again as a string of its own. It serves a
+    /// match `Regex::matches_alone` says is the match of that string too.
     ///
     /// # Errors
     ///
@@ -213,7 +214,7 @@ impl Replacement {
     }
 
     /// \[DESIGN\] (RULES.md D1346) The group it is, if it is one group's
-    /// reference and nothing else, as `$2` is: what replaces a match is
+    /// reference and nothing else, as `$2` is. What replaces a match is
     /// then that group's span of the text alone. A reference is read with
     /// the characters on each side of it, of none here.
     pub fn group_alone(&self) -> Option<usize> {
@@ -259,9 +260,9 @@ mod tests {
         Regex::new(pattern, flag)?.replace(&chars, replacement)
     }
 
-    /// Verifies: [EXTENSION] [F&O 3.1 §5.6.4] fn:replace's examples: each
-    /// match replaced, the first of overlapping ones; `$N` a group, `$0`
-    /// the whole match; the flag `q` taking the replacement as it is.
+    /// Verifies: [EXTENSION] [F&O 3.1 §5.6.4] fn:replace's examples. Each
+    /// match is replaced, the first of overlapping ones. `$N` is a group and
+    /// `$0` the whole match. The flag `q` takes the replacement as it is.
     #[test]
     fn the_examples_of_fn_replace() {
         assert_eq!(replaced("abracadabra", "bra", "*", "").unwrap(), "a*cada*");

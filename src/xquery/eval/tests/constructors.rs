@@ -3,9 +3,10 @@
 use super::super::super::testing::{code_of, run};
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR2] [XQuery §3.7.1,
-/// §3.7.1.3] a direct element of attributes and content: enclosed atomic
-/// values a text a space apart, adjacent text one, nodes copied, a
-/// document node its children, attributes of the content before the rest.
+/// §3.7.1.3] a direct element of attributes and content. Enclosed atomic
+/// values are a text a space apart, adjacent text is one, nodes are copied,
+/// a document node gives its children, and attributes of the content come
+/// before the rest.
 #[test]
 fn direct_elements() {
     assert_eq!(run("<a>{1, 2, 3}</a>"), "<a>1 2 3</a>");

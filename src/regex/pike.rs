@@ -1,19 +1,20 @@
-//! \[DESIGN\] The matcher of a program with no back-reference: threads run
+//! \[DESIGN\] The matcher of a program with no back-reference. Threads run
 //! over the string in lockstep, each instruction at most once at each
 //! position, so a match is found in time at most the product of the
 //! string's length and the program's, whatever the pattern (RULES.md D61).
 //! Threads are kept in the order a backtracking matcher would try them, so
-//! the match found is the one F&O 3.1 §5.6 gives: the leftmost, and of
-//! those the one alternation's order and the quantifiers' greed prefer.
+//! the match found is the one F&O 3.1 §5.6 gives. That is the leftmost,
+//! and of those the one alternation's order and the quantifiers' greed
+//! prefer.
 
 use super::compile::{Inst, Program};
 use super::text::{Text, line_end, line_start, one};
 use crate::error::Result;
 
-/// Where each group starts and ends, if it has.
+/// Where each group starts and ends, where it has.
 pub(super) type Slots = Vec<Option<usize>>;
 
-/// A thread: where it is in the program, and what it has captured.
+/// A thread, as where it is in the program and what it has captured.
 pub(super) struct Thread {
     pc: usize,
     slots: Slots,

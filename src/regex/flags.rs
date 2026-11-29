@@ -1,21 +1,21 @@
 //! An `<XQuery option flag>` [ISO/IEC 9075-2:2023 §9.28 GR5; F&O 3.1
-//! §5.6.2]: letters each turning an option on, in any order, repeated or
-//! not, and what the flag `x` strips from a pattern.
+//! §5.6.2], and what the flag `x` strips from a pattern. Each letter of a
+//! flag turns an option on, in any order, repeated or not.
 
 use crate::error::{Code, Result, SqlState, fail_with};
 
 /// An option a flag letter turns on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Flag {
-    /// `s`: dot-all, `.` matching a newline too.
+    /// `s`, dot-all, `.` matching a newline too.
     DotAll,
-    /// `m`: multi-line, `^` and `$` matching at each line's ends.
+    /// `m`, multi-line, `^` and `$` matching at each line's ends.
     MultiLine,
-    /// `i`: case-insensitive, a character matching its case variants.
+    /// `i`, case-insensitive, a character matching its case variants.
     Caseless,
-    /// `x`: white space in the pattern, outside a class, ignored.
+    /// `x`, white space in the pattern, outside a class, ignored.
     Extended,
-    /// `q`: every character of the pattern itself, none a metacharacter.
+    /// `q`, every character of the pattern itself, none a metacharacter.
     Literal,
 }
 
@@ -58,7 +58,7 @@ impl Flags {
         }
     }
 
-    /// Whether `flag` is on: `m`, `s` and `x` having no effect beside `q`
+    /// Whether `flag` is on. `m`, `s` and `x` have no effect beside `q`
     /// [F&O 3.1 §5.6.2].
     pub(super) fn has(self, flag: Flag) -> bool {
         let literal = self.0 & Flags::bit(Flag::Literal) != 0;

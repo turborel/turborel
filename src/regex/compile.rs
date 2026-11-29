@@ -1,8 +1,8 @@
-//! A regular expression read, compiled to a program both matchers run:
-//! instructions that match a character, assert a position, fork, jump,
-//! save where a group starts or ends, or match a back-reference, `^`, `$`
-//! and `.` keeping the line boundaries of UTS #18 RL1.6 [ISO/IEC
-//! 9075-2:2023 §9.28 GR9a i] that `regex/text.rs` finds.
+//! A regular expression read, compiled to a program every matcher runs.
+//! Its instructions match a character, assert a position, fork, jump, save
+//! where a group starts or ends, or match a back-reference. `^`, `$` and
+//! `.` keep the line boundaries of UTS #18 RL1.6 [ISO/IEC 9075-2:2023
+//! §9.28 GR9a i] that `regex/text.rs` finds.
 
 mod past;
 mod rest;
@@ -22,10 +22,10 @@ use crate::error::Result;
 /// [DESIGN] The most instructions a program has, so matching takes time at
 /// most this many times the length of the string (CONFORMANCE.md).
 pub(super) const MAX_INSTRUCTIONS: usize = 8192;
-/// How deep the tree read is at most: each group nests a branch, a piece
+/// How deep the tree read is at most. Each group nests a branch, a piece
 /// and an atom within it.
 const MAX_TREE_DEPTH: usize = 4 * (MAX_NESTING + 1);
-/// The slots of a group: where it starts and where it ends.
+/// The slots of a group, where it starts and where it ends.
 const SLOTS_PER_GROUP: usize = 2;
 
 /// One instruction.
@@ -151,7 +151,7 @@ struct Compiler {
 }
 
 impl Compiler {
-    /// Adds `inst`: where it is.
+    /// Adds `inst`, and gives where it is.
     fn emit(&mut self, inst: Inst) -> Result<usize> {
         if self.insts.len() >= MAX_INSTRUCTIONS {
             return Err(super::beyond(&format!("the pattern compiles to more than {MAX_INSTRUCTIONS} instructions")));
@@ -203,9 +203,9 @@ impl Compiler {
         Ok(())
     }
 
-    /// [§9.28 GR9a i] The wildcard: under the flag `s` any character,
-    /// CRLF one; else any but a newline's. [XQueryFO §7.6.1.1] Of XQuery
-    /// 1.0, any character under `s`, else any but a line feed.
+    /// [§9.28 GR9a i] The wildcard. Under the flag `s` it is any character,
+    /// CRLF one, and else any but a newline's. [XQueryFO §7.6.1.1] Of XQuery
+    /// 1.0 it is any character under `s`, and else any but a line feed.
     fn dot(&mut self) -> Result<()> {
         if self.line_feeds {
             let line_feed = CharSet::single('\n');
@@ -266,8 +266,8 @@ impl Compiler {
         Ok(())
     }
 
-    /// `inner` repeated as `q` says: its least copies, then copies each
-    /// optional only if the one before was taken, or a loop.
+    /// `inner` repeated as `q` says. Its least copies come first. Then come
+    /// copies each optional only if the one before was taken, or a loop.
     fn repeat(&mut self, inner: &Node, q: Quantity, depth: usize) -> Result<()> {
         for _ in 0..q.min {
             self.node(inner, depth)?;

@@ -85,7 +85,7 @@ fn path_errors() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR1a ii] [XQuery §2.4.1]
-/// a document passed as the context item: `/` is its root, and the
+/// a document passed as the context item. `/` is its root, and the
 /// nodes of two trees are in one stable order, all of one tree before
 /// all of the other.
 #[test]

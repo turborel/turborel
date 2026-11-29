@@ -1,5 +1,5 @@
-//! Tests of the static analysis of queries [XQuery §2.2.3.1]: the static
-//! context and the static errors it raises.
+//! Tests of the static analysis of queries [XQuery §2.2.3.1]. They test the
+//! static context and the static errors it raises.
 
 use crate::xquery::testing::{code_of, collations, evaluate, run, shown};
 use crate::xquery::{Environment, Library, Query};
@@ -46,11 +46,11 @@ fn statement_namespaces() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR3] [XQuery §2.2.3.1,
-/// Appendix F] the static errors the analysis raises, each SQLSTATE 10000:
-/// an unbound prefix err:XPST0081, an undefined variable err:XPST0008, an
-/// unknown function err:XPST0017, a pragma unrecognized of no expression
-/// err:XQST0079, a schema element test err:XPST0008, a schema import of
-/// no registered XML Schema err:XQST0059.
+/// Appendix F] the static errors the analysis raises, each SQLSTATE 10000.
+/// An unbound prefix is err:XPST0081, an undefined variable err:XPST0008,
+/// an unknown function err:XPST0017, and a pragma unrecognized of no
+/// expression err:XQST0079. A pragma unrecognized with one is its
+/// expression.
 #[test]
 fn static_errors() {
     assert_eq!(code_of("q:f()"), "err:XPST0081");
@@ -64,9 +64,11 @@ fn static_errors() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR3] [XQuery §2.5.4.3,
 /// §2.5.4.4, §4.16, §4.11, §4, §3.12.3] the static errors of types,
-/// imports, modules and options: an import of a namespace no registered
-/// schema or module has err:XQST0059, a library module as a query
-/// err:XPST0003.
+/// imports, modules and options. A schema element test or a type name of
+/// no declaration is err:XPST0008. An import of a namespace no registered
+/// schema or module has is err:XQST0059, and a library module as a query
+/// err:XPST0003. An option of an unbound prefix is err:XPST0081, and one of
+/// another namespace is ignored. A cast to `xs:NOTATION` is err:XPST0080.
 #[test]
 fn static_errors_of_types_and_prologs() {
     assert_eq!(code_of("1 instance of schema-element(a)"), "err:XPST0008");
@@ -81,7 +83,7 @@ fn static_errors_of_types_and_prologs() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR2, GR3] [XQuery §2.5.4.1,
 /// §2.5.4.2, §2.5.4.5, §2.5.4.6] the kind tests of attributes and
-/// documents: attribute() of any name, of a name, of a type its
+/// documents. They are attribute() of any name, of a name, of a type its
 /// annotation derives from; document-node(element()) of its element;
 /// empty-sequence() of no item; a schema attribute test, as no attribute
 /// is declared in scope, err:XPST0008.

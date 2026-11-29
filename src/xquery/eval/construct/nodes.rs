@@ -1,6 +1,6 @@
 //! The constructors of attributes, text, comments and processing
 //! instructions evaluated [XQuery §3.7.2, §3.7.3.2, §3.7.3.4 to
-//! §3.7.3.6]: each node made stands alone, the root of a tree of its own.
+//! §3.7.3.6]. Each node made stands alone, the root of a tree of its own.
 
 use super::super::super::error::{ErrorCode, error};
 use super::super::super::plan::{NameOp, Op, PiOp};
@@ -20,9 +20,9 @@ const PI_END: &str = "?>";
 const TWO_HYPHENS: &str = "--";
 
 impl Evaluator<'_> {
-    /// A computed attribute constructor [XQuery §3.7.3.2]: its name not
-    /// `xmlns` nor in its namespace \[err:XQDY0044\], its value its content's
-    /// strings a space apart, of `xml:id` collapsed.
+    /// A computed attribute constructor [XQuery §3.7.3.2]. Its name is not
+    /// `xmlns` nor in its namespace \[err:XQDY0044\]. Its value is its
+    /// content's strings a space apart, of `xml:id` collapsed.
     pub(in super::super) fn computed_attribute(
         &self,
         name: &NameOp,
@@ -54,8 +54,8 @@ impl Evaluator<'_> {
         self.built(builder)
     }
 
-    /// `text` [XQuery §3.7.3.4]: no node of no value, else a text node of
-    /// its strings a space apart.
+    /// `text` [XQuery §3.7.3.4]. It makes no node of no value, and else a
+    /// text node of its strings a space apart.
     pub(in super::super) fn text(&self, content: &Op, frame: &mut Frame, focus: &Focus) -> Result<Seq> {
         let value = self.eval(content, frame, focus)?;
         if value.is_empty() {
@@ -66,9 +66,9 @@ impl Evaluator<'_> {
         self.built(builder)
     }
 
-    /// A computed comment constructor [XQuery §3.7.3.6]: its content's
-    /// strings a space apart, holding no two hyphens together nor ending
-    /// with one \[err:XQDY0072\].
+    /// A computed comment constructor [XQuery §3.7.3.6]. It holds its
+    /// content's strings a space apart, with no two hyphens together and no
+    /// hyphen at its end \[err:XQDY0072\].
     pub(in super::super) fn comment(&self, content: &Op, frame: &mut Frame, focus: &Focus) -> Result<Seq> {
         let value = joined(&self.eval(content, frame, focus)?)?;
         if value.contains(TWO_HYPHENS) || value.ends_with('-') {
@@ -84,10 +84,10 @@ impl Evaluator<'_> {
         self.built(builder)
     }
 
-    /// A processing instruction constructor [XQuery §3.7.2, §3.7.3.5]: a
-    /// computed target a string or untyped value that is an NCName
-    /// \[err:XQDY0041\], not `xml` in any case \[err:XQDY0064\]; a computed
-    /// content's strings a space apart, holding no "?>" \[err:XQDY0026\],
+    /// A processing instruction constructor [XQuery §3.7.2, §3.7.3.5]. A
+    /// computed target is one item whose atomized string is an NCName
+    /// \[err:XQDY0041\], not `xml` in any case \[err:XQDY0064\]. A computed
+    /// content is its strings a space apart, holding no "?>" \[err:XQDY0026\],
     /// its leading white space removed.
     pub(in super::super) fn pi(&self, pi: &PiOp, frame: &mut Frame, focus: &Focus) -> Result<Seq> {
         let target = match &pi.target {

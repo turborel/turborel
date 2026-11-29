@@ -6,9 +6,9 @@
 //! A program is run an instruction a step (`bounded.rs`, `pike.rs`), each
 //! step dispatched on what the instruction is, and a fork pushes a way to
 //! come back to. Of such a pattern most of that is known before the text
-//! is: where a literal must be, which octet ends a loop, and that the
-//! rest of the string is taken whole. So it is compiled to steps of its
-//! own, each read once of a text:
+//! is. It is known where a literal must be, which octet ends a loop, and
+//! that the rest of the string is taken whole. So it is compiled to steps
+//! of its own, each read once of a text:
 //!
 //! - `Octets`: the octets of characters one after another, compared at
 //!   once.
@@ -20,7 +20,7 @@
 //!   octets of ASCII, at most `STOPS` of them, crossed by a search for the
 //!   first of those octets. What follows it must be a literal that begins
 //!   with one of them, or the string's end, so the loop's longest way is
-//!   its only one: a shorter one stops at a character of the class, which
+//!   its only one. A shorter one stops at a character of the class, which
 //!   no such step takes. An octet that goes on a character past ASCII is
 //!   none of ASCII's, so the search stops only where a character begins.
 //! - `Rest`: the wildcard's greedy loop under the flag `s`, before the
@@ -31,9 +31,10 @@
 //! in the Wild", 2010), whose next octet tells the one way on, and the
 //! acceleration of a state that loops on all but a few octets by a
 //! search for them (Wang et al., "Hyperscan", NSDI 2019). Which patterns
-//! are so is decided once, of the tree read, as it is compiled; any other
-//! pattern is matched as before. The flag `i`, `^` and `$` of each line,
-//! and a text not read by its octets leave it to the matchers.
+//! are so is decided once, of the tree read, as it is compiled. Any other
+//! pattern is matched by the matchers of instructions. The flag `i`, `^`
+//! and `$` of each line, and a text not read by its octets leave it to
+//! those matchers too.
 
 use super::class::CharSet;
 use super::flags::{Flag, Flags};
@@ -138,7 +139,7 @@ impl OnePass {
     }
 
     /// Whether the optional `steps`, the `n`th, and the steps after it
-    /// match `text` at `at`: taken first, then passed over.
+    /// match `text` at `at`. They are taken first, then passed over.
     fn maybe(&self, (steps, n): (&[Step], usize), (text, at): (&[u8], usize), slots: &mut [Option<usize>]) -> bool {
         let next = n.saturating_add(1);
         let mut after = Some(at);
@@ -185,8 +186,8 @@ fn run(stops: &[u8], text: &[u8]) -> Option<usize> {
     }
 }
 
-/// Puts the steps of `node` after `steps`, `dot_all` under the flag `s`:
-/// none if it is not of such a pattern.
+/// Puts the steps of `node` after `steps`, `dot_all` under the flag `s`.
+/// None if it is not of such a pattern.
 fn put(node: &Node, dot_all: bool, steps: &mut Vec<Step>) -> Option<()> {
     match node {
         Node::Empty => {}
@@ -256,10 +257,11 @@ fn stops(set: &CharSet) -> Option<Vec<u8>> {
     octets.collect()
 }
 
-/// Whether the step at `at` of `steps` is matched alone: a loop's longest
-/// way is its only one, followed, past bounds kept, by a literal that
-/// begins with an octet it stops at, the string's end, the rest, or the
-/// match; the rest followed by the string's end or the match.
+/// Whether the step at `at` of `steps` is matched alone. A loop's longest
+/// way is its only one if it is followed, past bounds kept, by a literal
+/// that begins with an octet it stops at, the string's end, the rest, or
+/// the match. The rest is matched alone if the string's end or the match
+/// follows it.
 fn alone(steps: &[Step], at: usize) -> bool {
     let next = steps.iter().skip(at.saturating_add(1)).find(|step| !matches!(step, Step::Save(_)));
     match steps.get(at) {
@@ -273,7 +275,7 @@ fn alone(steps: &[Step], at: usize) -> bool {
     }
 }
 
-// Unit tests: which patterns are compiled to steps, and what the steps
-// find against the matcher of threads (RULES.md R-TEST-1).
+// Unit tests of which patterns are compiled to steps, and of what the
+// steps find against the matcher of threads (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

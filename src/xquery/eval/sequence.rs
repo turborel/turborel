@@ -1,7 +1,8 @@
-//! What the evaluation does to sequences [XQuery §2.4]: atomization
-//! [XQuery §2.4.2] and the effective boolean value [XQuery §2.4.3], the
-//! library's (`xquery::library`), document order with duplicates removed
-//! [XQuery §2.4.1], and the bound on a sequence's length (RULES.md D18).
+//! What the evaluation does to sequences [XQuery §2.4]. That is
+//! atomization [XQuery §2.4.2] and the effective boolean value [XQuery
+//! §2.4.3], the library's (`xquery::library`), document order with
+//! duplicates removed [XQuery §2.4.1], and the bound on a sequence's
+//! length (RULES.md D18).
 
 use super::super::error::beyond;
 use super::Seq;

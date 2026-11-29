@@ -20,20 +20,20 @@
 //! Its end in a text read by its octets is the first such octet, which a
 //! search of the octets finds a word at a time, as no octet of a longer
 //! character is one of ASCII.
-
 //!
-//! \[DESIGN\] (RULES.md D1312) The straight runs: instructions one after
-//! another that each match one given character of ASCII, with no way in
-//! but at the run's first. A text read by its octets is compared with a
-//! run's octets at once.
+//! \[DESIGN\] (RULES.md D1312) The straight runs. A straight run is
+//! instructions one after another that each match one given character of
+//! ASCII, with no way in but at the run's first. A text read by its octets
+//! is compared with a run's octets at once.
 //!
 //! And whether the program has few ways. A program whose every match
 //! begins at the string's start, and whose loops are all run through or
 //! skipped as the rest of the text, forks into two ways at each fork left
-//! and into no more, each way a straight walk. While two to the power of
-//! its forks, times its loops and one, is within its instructions, all
-//! its ways together follow fewer instructions than the program has
-//! times the program and the text together, with no mark kept.
+//! and into no more, each way a straight walk. Let two to the power of its
+//! forks, times its loops and one, be no more than its instructions. Then
+//! all its ways together follow no more instructions than the program has,
+//! times the length of the program and the text together. So no mark is
+//! kept.
 
 use super::Inst;
 use super::runs::{LOOP, taken_by};
@@ -57,7 +57,7 @@ pub(in crate::regex) fn holds(table: &Table, octet: u8) -> bool {
 }
 
 /// Of each instruction of `insts`, whether two ways can meet at it (see
-/// the module): the first, each a fork or a jump leads to, and `after`,
+/// the module). They are the first, each a fork or a jump leads to, and
 /// the one after the loop that takes the rest of a text, if there is one.
 pub(super) fn meets(insts: &[Inst], rest: Option<(usize, usize)>) -> Vec<bool> {
     let mut meets = vec![false; insts.len()];
@@ -117,10 +117,10 @@ pub(super) fn ends(insts: &[Inst], runs: &[bool], ahead: usize) -> Vec<Option<u8
 }
 
 /// \[DESIGN\] (RULES.md D1312) Of each instruction of `insts`, the
-/// character of ASCII it matches as an octet, 0 of any other; and how
-/// many instructions from it on each match one such character with no
-/// way in after the first, which `meets` tells: its straight run, 0 or 1
-/// of an instruction that begins none.
+/// character of ASCII it matches as an octet, 0 of any other. And of each,
+/// how many instructions from it on each match one such character with
+/// no way in after the first, which `meets` tells. That is its straight
+/// run, 0 of an instruction that matches no one character of ASCII.
 pub(super) fn straight(insts: &[Inst], meets: &[bool]) -> (Vec<u8>, Vec<u8>) {
     let octet = |inst: &Inst| if let Inst::Char(c) = inst { u8::try_from(*c).ok().filter(|octet| *octet < ASCII) } else { None };
     let octets: Vec<u8> = insts.iter().map(|inst| octet(inst).unwrap_or(0)).collect();
@@ -135,9 +135,9 @@ pub(super) fn straight(insts: &[Inst], meets: &[bool]) -> (Vec<u8>, Vec<u8>) {
 }
 
 /// \[DESIGN\] (RULES.md D1312) Whether the program `insts` has few ways
-/// (see the module): every match begins at the string's start, `runs`
-/// and `rest` tell its only loops, and two to the power of its other
-/// forks, times its loops and one, is within its instructions.
+/// (see the module). It has if every match begins at the string's start,
+/// `runs` and `rest` tell its only loops, and two to the power of its
+/// other forks, times its loops and one, is within its instructions.
 pub(super) fn few_ways(insts: &[Inst], runs: &[bool], rest: Option<(usize, usize)>) -> bool {
     let skipped = |pc: usize| rest.is_some_and(|(first, after)| first <= pc && pc < after);
     let run_through = |pc: usize| (0..LOOP).any(|back| pc.checked_sub(back).is_some_and(|fork| runs.get(fork) == Some(&true)));
@@ -168,7 +168,7 @@ pub(super) fn few_ways(insts: &[Inst], runs: &[bool], rest: Option<(usize, usize
     anchored && ways.is_some_and(|ways| ways <= insts.len())
 }
 
-// Unit tests: each of the three against the instructions themselves
-// (RULES.md R-TEST-1).
+// Unit tests of what is known of each instruction, against the
+// instructions themselves (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

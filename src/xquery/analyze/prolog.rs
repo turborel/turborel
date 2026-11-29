@@ -1,7 +1,7 @@
-//! A prolog analysed [XQuery §4]: its setters, namespace declarations,
-//! default namespace declarations and imports changing the static context
-//! in order [XQuery §4.3 to §4.13], then its variables, functions and
-//! options declared [XQuery §4.14 to §4.16].
+//! A prolog analysed [XQuery §4]. Its setters, namespace declarations,
+//! default namespace declarations and imports change the static context
+//! in order [XQuery §4.3 to §4.13]. Then its variables, functions and
+//! options are declared [XQuery §4.14 to §4.16].
 //!
 //! An initializing expression, and a function body, sees every function
 //! the prolog declares or imports and only the variables declared or
@@ -89,10 +89,11 @@ impl Analysis<'_> {
         Ok(())
     }
 
-    /// The second part of a prolog [XQuery §4.14 to §4.16]: the functions
-    /// declared first, as every body and initializing expression sees all
-    /// of them; then each declaration in order. What the module declares
-    /// itself, which a library module exports [XQuery §4.11].
+    /// The second part of a prolog [XQuery §4.14 to §4.16]. The functions
+    /// are declared first, as every body and initializing expression sees
+    /// all of them. Then each declaration is analysed in order. Gives what
+    /// the module declares itself, which a library module exports [XQuery
+    /// §4.11].
     pub(super) fn declarations(&mut self, declarations: &[Declaration]) -> Result<Exports> {
         let mut own = Exports::default();
         for declaration in declarations {
@@ -140,10 +141,10 @@ impl Analysis<'_> {
         Err(error(ErrorCode::XQST0048, &why))
     }
 
-    /// An option declaration [XQuery §4.16], its name resolved: of
+    /// An option declaration [XQuery §4.16], its name resolved. In
     /// turborel's namespace of options, `static-typing` `on` puts the
-    /// Static Typing Feature in effect for the query, `off` leaves it as
-    /// the statement has it, as an option suppresses no static error; an
+    /// Static Typing Feature in effect for the query. `off` leaves it as
+    /// the statement has it, as an option suppresses no static error. An
     /// option of another namespace is ignored.
     ///
     /// # Errors
@@ -170,11 +171,12 @@ impl Analysis<'_> {
         Ok(())
     }
 
-    /// The function `f` declares, its body not yet compiled [XQuery §4.15]:
-    /// in a namespace \[err:XQST0060\], a library module's target namespace
-    /// \[err:XQST0048\], none reserved \[err:XQST0045\], no other of its
-    /// name and arity declared or imported \[err:XQST0034\]; an external
-    /// one the library's of its name and arity.
+    /// The function `f` declares, its body not yet compiled [XQuery §4.15].
+    /// It must be in a namespace \[err:XQST0060\], a library module's in its
+    /// target namespace \[err:XQST0048\], and in none reserved
+    /// \[err:XQST0045\]. No other of its name and arity may be declared or
+    /// imported \[err:XQST0034\]. An external one is the library's of its
+    /// name and arity.
     fn signature(&mut self, f: &FunctionDecl) -> Result<Function> {
         let name = self.scope.name(&f.name, Unprefixed::Function)?;
         let Some(uri) = name.uri.as_deref() else {
@@ -221,9 +223,10 @@ impl Analysis<'_> {
         Ok(Some((compiled, Reads { globals: frame.globals_read, functions: frame.functions_called })))
     }
 
-    /// The variable `v` declares [XQuery §4.14], of a library module in
-    /// its target namespace \[err:XQST0048\], no other of its name in scope
-    /// \[err:XQST0049\]; what its initializing expression reads and calls.
+    /// The variable `v` declares [XQuery §4.14]. A library module's is in
+    /// its target namespace \[err:XQST0048\]. No other of its name may be in
+    /// scope \[err:XQST0049\]. Also gives what its initializing expression
+    /// reads and calls.
     fn variable(&mut self, v: &VarDecl) -> Result<(Global, Option<Reads>)> {
         let name = self.scope.name(&v.name, Unprefixed::None)?;
         self.in_target(&name, "variable")?;
@@ -241,9 +244,9 @@ impl Analysis<'_> {
         Ok((Global { name, declared, value, module: self.module }, read))
     }
 
-    /// `compile` run in a new frame: the globals in scope so far, and
-    /// `params` bound to its first slots; its body and what it read and
-    /// called.
+    /// `compile` run in a new frame. The frame has the globals in scope so
+    /// far, and `params` bound to its first slots. Gives its body and what
+    /// it read and called.
     pub(super) fn frame(&mut self, params: &[QName], compile: impl FnOnce(&mut Self) -> Result<Op>) -> Result<(Body, Frame)> {
         let mut variables: Vec<(QName, Var)> = self.globals.iter().map(|(g, at)| (g.clone(), Var::Global(*at))).collect();
         let saved = self.scope.begin_frame(Vec::new());
@@ -260,9 +263,9 @@ impl Analysis<'_> {
     }
 }
 
-/// Adds to `into` each type definition of an imported schema `t` names:
+/// Adds to `into` each type definition of an imported schema `t` names,
 /// as a user-defined atomic type, or the type of an element's or an
-/// attribute's annotation; each once.
+/// attribute's annotation. Each is added once.
 fn defined_types(t: &SeqType, into: &mut Vec<Arc<Defined>>) {
     let SeqType::Of(item, _) = t else { return };
     let annotation = match item {

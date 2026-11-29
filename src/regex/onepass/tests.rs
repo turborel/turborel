@@ -3,8 +3,8 @@
 
 use crate::regex::{Regex, Utf8, pike};
 
-/// Patterns and flags: those before `STEPPED` are matched as steps, the
-/// rest are not.
+/// Patterns and flags. Those before `STEPPED` are matched as steps, and
+/// the rest are not.
 const PATTERNS: [(&str, &str); 22] = [
     ("^https?://(www\\.)?([^/]+)/.*$", "s"),
     ("^https?://(www\\.)?([^/]+)/", ""),
@@ -33,8 +33,8 @@ const PATTERNS: [(&str, &str); 22] = [
 /// How many of `PATTERNS` come first and are matched as steps.
 const STEPPED: usize = 8;
 
-/// Texts of ASCII and not: links with a host and without, `www.` as a
-/// host or before one, characters past ASCII in hosts and paths.
+/// Texts of ASCII and not. They hold links with a host and without, `www.`
+/// as a host or before one, and characters past ASCII in hosts and paths.
 const TEXTS: [&str; 18] = [
     "https://www.example.test/a/b",
     "http://example.test/",
@@ -56,13 +56,14 @@ const TEXTS: [&str; 18] = [
     "word, more\nlines",
 ];
 
-/// Verifies: [DESIGN] RULES.md D1444: a pattern is matched as steps where
+/// Verifies: [DESIGN] RULES.md D1444 a pattern is matched as steps where
 /// it is anchored at the string's start and made of literals, optional
 /// literals, greedy loops of a class of all but a few octets of ASCII
-/// whose longest way is their only one, and the rest under the flag `s`:
-/// of a link's host, of optional groups that overlap a loop, of a loop to
-/// the string's end, of characters past ASCII, and of literals under the
-/// flag `x`. Of each condition broken one pattern is not: no anchor, two
+/// whose longest way is their only one, and the rest under the flag `s`.
+/// So are the patterns of a link's host, of optional groups that overlap a
+/// loop, of a loop to the string's end, of characters past ASCII, and of
+/// literals under the flag `x`. Of each condition broken one pattern is
+/// not, for no anchor, two
 /// loops one after another, a loop before a literal it does not stop at,
 /// a loop not greedy, a choice, the wildcard without the flag `s`, a
 /// counted loop, a back-reference, the flags `i` and `m`, a class that
@@ -76,7 +77,7 @@ fn which_patterns_are_matched_as_steps() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1444 [F&O 3.1 §5.6]: of each pattern
+/// Verifies: [DESIGN] RULES.md D1444 [F&O 3.1 §5.6] of each pattern
 /// matched as steps, over each text read where it lies, from its start
 /// and past it, the steps find the match and the groups the matcher of
 /// threads finds, an optional group taken where it is and the rest then

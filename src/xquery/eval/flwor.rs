@@ -1,9 +1,10 @@
 //! The expressions that bind variables, evaluated [XQuery §3.8, §3.11,
-//! §3.12.2]: the tuples of a FLWOR expression's clauses, its where
-//! clause, its order by clause, stable, and its return clause; the
-//! tuples of a quantified expression; a typeswitch's effective case.
+//! §3.12.2]. They are the tuples of a FLWOR expression's clauses, its where
+//! clause, its order by clause, stable, and its return clause. They are
+//! also the tuples of a quantified expression, and a typeswitch's
+//! effective case.
 //!
-//! \[DESIGN\] RULES.md R-CF-6: the clauses, and a quantified expression's
+//! \[DESIGN\] RULES.md R-CF-6. The clauses, and a quantified expression's
 //! variables, are bound one level deeper each, within `MAX_DEPTH`.
 
 use std::cmp::Ordering;
@@ -20,7 +21,7 @@ use crate::xml::{Atomic, AtomicType, Item, Primitive};
 /// [Schema2 §3.2.5.1] The literal of not-a-number.
 const NAN: &str = "NaN";
 
-/// An order key's value [XQuery §3.8.3]: none, NaN, or a value.
+/// An order key's value [XQuery §3.8.3], none, NaN, or a value.
 #[derive(Debug, Clone)]
 enum Key {
     /// The empty sequence.
@@ -35,9 +36,9 @@ enum Key {
 type Ordered = (Vec<Key>, Seq);
 
 impl Evaluator<'_> {
-    /// A FLWOR expression [XQuery §3.8]: the return clause of each tuple
-    /// the where clause keeps, in the order of its order by clause, else
-    /// of the tuples.
+    /// A FLWOR expression [XQuery §3.8]. It is the return clause of each
+    /// tuple the where clause keeps, in the order of its order by clause,
+    /// else of the tuples.
     pub(super) fn flwor(&self, f: &FlworOp, frame: &mut Frame, focus: &Focus) -> Result<Seq> {
         let mut results: Vec<Ordered> = Vec::new();
         let mut held = 0_usize;
@@ -101,8 +102,9 @@ impl Evaluator<'_> {
         }
     }
 
-    /// The value of an order spec of a tuple [XQuery §3.8.3]: atomized,
-    /// one value or none \[err:XPTY0004\], an untyped one a string.
+    /// The value of an order spec of a tuple [XQuery §3.8.3]. It is
+    /// atomized to one value or none \[err:XPTY0004\], an untyped one a
+    /// string.
     fn key(&self, spec: &OrderKey, frame: &mut Frame, focus: &Focus) -> Result<Key> {
         let mut atomized = atomize(&self.eval(&spec.key, frame, focus)?)?;
         if atomized.len() > 1 {
@@ -133,9 +135,9 @@ impl Evaluator<'_> {
         Ok(())
     }
 
-    /// How the tuples of keys `a` and `b` order [XQuery §3.8.3]: by the
-    /// first spec whose values are unequal, the empty sequence and NaN
-    /// least or greatest as the spec says, descending reversing it.
+    /// How the tuples of keys `a` and `b` order [XQuery §3.8.3]. They order
+    /// by the first spec whose values are unequal, the empty sequence and
+    /// NaN least or greatest as the spec says, descending reversing it.
     fn tuple_order(&self, specs: &[OrderKey], a: &[Key], b: &[Key]) -> Ordering {
         for (spec, (x, y)) in specs.iter().zip(a.iter().zip(b)) {
             let rank = |k: &Key| match (k, spec.empty_greatest) {
@@ -155,15 +157,15 @@ impl Evaluator<'_> {
         Ordering::Equal
     }
 
-    /// A quantified expression [XQuery §3.11]: `some` true if the test is
-    /// true of a tuple, `every` false if it is false of one.
+    /// A quantified expression [XQuery §3.11]. `some` is true if the test
+    /// is true of a tuple, and `every` false if it is false of one.
     pub(super) fn quantified(&self, q: &QuantifiedOp, frame: &mut Frame, focus: &Focus) -> Result<Seq> {
         let found = self.satisfied(q, 0, frame, focus)?;
         Ok(super::sequence::boolean(found != q.every))
     }
 
-    /// Whether a tuple of the variables of `q` from the `at`th decides it:
-    /// makes its test true of `some`, false of `every`.
+    /// Whether a tuple of the variables of `q` from the `at`th decides it,
+    /// making its test true of `some` or false of `every`.
     fn satisfied(&self, q: &QuantifiedOp, at: usize, frame: &mut Frame, focus: &Focus) -> Result<bool> {
         let Some((slot, declared, input)) = q.bindings.get(at) else {
             return Ok(ebv(&self.eval(&q.test, frame, focus)?)? != q.every);
@@ -182,9 +184,9 @@ impl Evaluator<'_> {
         Ok(false)
     }
 
-    /// A typeswitch [XQuery §3.12.2]: the result of the first case whose
-    /// type the operand's value matches, else the default's, its variable
-    /// bound to the value.
+    /// A typeswitch [XQuery §3.12.2]. It is the result of the first case
+    /// whose type the operand's value matches, else the default's, its
+    /// variable bound to the value.
     pub(super) fn typeswitch(&self, t: &TypeswitchOp, frame: &mut Frame, focus: &Focus) -> Result<Seq> {
         let value = Rc::new(self.eval(&t.operand, frame, focus)?);
         let (slot, result): (&Option<usize>, &Op) =

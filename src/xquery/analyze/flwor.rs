@@ -1,6 +1,7 @@
 //! The expressions that bind variables, compiled [XQuery §3.8, §3.11,
-//! §3.12.2]: each variable a slot of the frame, in scope in what follows
-//! its binding and not in the expression it is bound to [XQuery §3.8.1].
+//! §3.12.2]. Each variable is a slot of the frame. It is in scope in what
+//! follows its binding and not in the expression it is bound to [XQuery
+//! §3.8.1].
 
 use super::super::ast::{
     CaseClause, Direction, EmptyOrder, Flwor, FlworClause, OrderSpec, QName as Lexical, Quantified, Quantifier, Typeswitch,
@@ -13,7 +14,8 @@ use super::scope::{Unprefixed, Var};
 use crate::error::Result;
 
 impl Analysis<'_> {
-    /// `name` bound to a new slot of the frame for what follows: the slot.
+    /// `name` bound to a new slot of the frame for what follows. Gives the
+    /// slot.
     fn bind_new(&mut self, name: &Lexical) -> Result<usize> {
         let expanded = self.scope.name(name, Unprefixed::None)?;
         let slot = self.scope.slot();
@@ -42,7 +44,7 @@ impl Analysis<'_> {
     }
 
     /// The variables of `clause` compiled into `out`, each bound after its
-    /// expression [XQuery §3.8.1]: how many it bound.
+    /// expression [XQuery §3.8.1]. Gives how many it bound.
     fn clause(&mut self, clause: &FlworClause, out: &mut Vec<Clause>) -> Result<usize> {
         let mut bound = 0_usize;
         match clause {
@@ -69,9 +71,9 @@ impl Analysis<'_> {
         Ok(bound)
     }
 
-    /// An order spec [XQuery §3.8.3]: its collation one statically known
-    /// \[err:XQST0076\], else the default; where the empty sequence orders
-    /// as written, else by the default order for empty sequences.
+    /// An order spec [XQuery §3.8.3]. Its collation is one statically known
+    /// \[err:XQST0076\], else the default. The empty sequence orders where
+    /// it is written to, else by the default order for empty sequences.
     fn order_spec(&mut self, spec: &OrderSpec) -> Result<OrderKey> {
         let key = self.expr(&spec.key)?;
         let collation = match &spec.collation {
@@ -107,8 +109,8 @@ impl Analysis<'_> {
         compiled
     }
 
-    /// A typeswitch expression [XQuery §3.12.2]: each clause's variable in
-    /// scope in its clause alone.
+    /// A typeswitch expression [XQuery §3.12.2]. Each clause's variable is
+    /// in scope in its clause alone.
     pub(super) fn typeswitch(&mut self, t: &Typeswitch) -> Result<Op> {
         let operand = self.expr(&t.operand)?;
         let cases = t.cases.iter().map(|c| self.case(c)).collect::<Result<Vec<_>>>()?;

@@ -5,7 +5,7 @@
 //! and follows every one at every character. The list at a position is a
 //! function of the list before it and the character read, so each list
 //! met is kept as a state, and the state a character leads to is kept
-//! beside it once found: a text read again through states met before
+//! beside it once found. A text read again through states met before
 //! takes one step a character, whatever the program's size.
 //!
 //! A state is the instructions its threads wait at, in the order they are
@@ -15,7 +15,7 @@
 //! or match, cut after the first that matches, as every thread after it
 //! is less preferred. The automaton so gives the end of the match
 //! `pike.rs` finds, the leftmost and of those the preferred, though not
-//! where it begins nor what its groups captured: `regex/bounded.rs` finds
+//! where it begins nor what its groups captured. `regex/bounded.rs` finds
 //! those, reading no further than that end.
 //!
 //! `^` and `$` of the whole string hold only at its start and its end, so
@@ -44,9 +44,10 @@ use super::text::{Lines, Text};
 use crate::error::Result;
 
 /// \[DESIGN\] (RULES.md D1188) The most octets an automaton's states
-/// take, their steps, their keys and their threads: as many as a search's
-/// marks may (`bounded::MARKS_OCTETS`), so the two things a searcher keeps
-/// are held to one bound, about a thousand states of a short program. An
+/// take, their steps, their keys and their threads. They take as many as a
+/// search's marks may (`bounded::MARKS_OCTETS`), so the two things a
+/// searcher keeps are held to one bound, about a thousand states of a
+/// short program. An
 /// automaton that still meets new states there is following its texts no
 /// faster than the matchers do.
 pub(super) const OCTETS_MOST: usize = MARKS_OCTETS;
@@ -67,23 +68,24 @@ const PAST: usize = 129;
 /// A step not yet found.
 const UNKNOWN: u32 = u32::MAX;
 
-/// A step to no thread, a match found before: nothing more can match.
+/// A step to no thread, a match found before, so nothing more can match.
 const DEAD: u32 = u32::MAX - 1;
 
-/// What a state is: the instructions its threads wait at, in order;
-/// whether a match was found before it; and whether it is the text's
+/// What a state is, as the instructions its threads wait at, in order,
+/// whether a match was found before it, and whether it is the text's
 /// start.
 type Key = (Vec<u32>, bool, bool);
 
-/// A state: its key, the threads that read a character or match once its
-/// position's jumps are followed, whether the last of them matches, and
-/// the state each character kept (`KEPT`) leads to, once found.
+/// A state. It holds its key, the threads that read a character or match
+/// once its position's jumps are followed, whether the last of them
+/// matches, and the state each character kept (`KEPT`) leads to, once
+/// found.
 struct State {
     key: Key,
     threads: Vec<u32>,
     accepts: bool,
     next: Box<[u32; KEPT]>,
-    /// Whether nothing can match from it (RULES.md D1312): no thread
+    /// Whether nothing can match from it (RULES.md D1312). No thread
     /// waits at it, and the text's end there matches nothing.
     barren: bool,
 }
@@ -95,12 +97,12 @@ pub(super) enum Scan {
     None,
     /// A match, the one preferred ending here.
     Ends(usize),
-    /// Too many octets of states: not known.
+    /// Not known, as the states took too many octets.
     GaveUp,
 }
 
-/// Whether `program` has an automaton here: no back-reference and no
-/// assertion of each line.
+/// Whether `program` has an automaton here. It has if it has no
+/// back-reference and no assertion of each line.
 pub(super) fn fits(program: &Program) -> bool {
     program.insts.iter().all(|inst| match inst {
         Inst::LineStart(lines) | Inst::LineEnd(lines) => *lines == Lines::Whole,
@@ -125,7 +127,7 @@ pub(super) struct Dfa {
     found: BTreeMap<Key, u32>,
     /// The octets its states take (`OCTETS_MOST`).
     held: usize,
-    /// Scratch of `closed`: the work left and the instructions met.
+    /// Scratch of `closed`, the work left and the instructions met.
     stack: Vec<usize>,
     seen: Vec<bool>,
     /// How many characters its scans read, counted for the tests.
@@ -172,7 +174,7 @@ impl Dfa {
             }
             at = text.after(at);
         }
-        // The end of the text, where `$` holds: judged of the last state.
+        // The end of the text, where `$` holds, is judged of the last state.
         let Some(key) = self.states.get(index(state)).map(|s| s.key.clone()) else { return Ok(Scan::GaveUp) };
         let matched = key.1 || last.is_some();
         let (_, accepts) = self.closed(program, (&key.0, matched), (key.2, true));
@@ -185,8 +187,8 @@ impl Dfa {
     }
 
     /// The state `c` leads to from `state`, `crlf` whether it is a CR
-    /// before an LF: `DEAD` if no thread is left and no start is tried
-    /// again; none past `OCTETS_MOST`.
+    /// before an LF. It is `DEAD` if no thread is left and no start is
+    /// tried again, and none past `OCTETS_MOST`.
     fn step(&mut self, program: &Program, state: u32, (c, crlf): (char, bool)) -> Option<u32> {
         let ascii = usize::try_from(u32::from(c)).ok().filter(|&at| at < CR_BEFORE_LF);
         let past = || program.passed.past.as_ref().map(|_| PAST);
@@ -292,6 +294,6 @@ fn index(n: u32) -> usize {
     usize::try_from(n).unwrap_or(usize::MAX)
 }
 
-// Unit tests: the end found against `pike.rs`'s (RULES.md R-TEST-1).
+// Unit tests of the end found, against `pike.rs`'s (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;
