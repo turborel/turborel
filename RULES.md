@@ -27494,7 +27494,8 @@ a replica served by host plug-ins stops its node (D270).
 The first try is at once. Each try, one that fails or one that starts
 it, waits twice as long before the next, up to 64 ticks, so a disk still
 full costs a reopen of the journal every few seconds, not every tick.
-The wait goes back to a tick once the driver has run that long unfailed.
+The wait goes back to a tick once the driver has run unfailed for 64
+ticks past the last try (`MOST_WAITS` in `driver/job.rs`).
 
 The test makes a replica alone whose journal's appends fail, has a
 commit fail, and finds its job starts it again once they succeed. It
