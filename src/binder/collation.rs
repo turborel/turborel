@@ -25,6 +25,7 @@ use crate::error::Result;
 use crate::exec::{Escape, like_escape};
 use crate::functions::lobs::like::held_text;
 use crate::functions::{ScalarFunction, ScalarRef, source_of};
+use crate::lexer::MAX_IDENTIFIER_LENGTH;
 use crate::logical::{Cond, Expr, LogicalPlan, SortKey, Subquery};
 use crate::system::INFORMATION_SCHEMA;
 use crate::value::collation::{CollationRef, SQL_TEXT};
@@ -33,10 +34,6 @@ use crate::value::{CharUnits, CompOp, DataType, Decimal, Spelled, Value, like_co
 
 /// The collations of each subquery's columns, by the subquery's text.
 pub(super) type SubqueryCollations = Vec<(*const AstSubquery, Vec<Option<QualifiedName>>)>;
-
-/// The length of a collation's name, an SQL_IDENTIFIER's [ISO/IEC
-/// 9075:1992 §21.2.27].
-const MAX_IDENTIFIER_LENGTH: u32 = 128;
 
 /// How a value came by its collation [ISO/IEC 9075-2:2023 §4.3.2].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -517,7 +514,10 @@ impl Binder<'_> {
             Derived::Yielding => named(None),
             Derived::Conflicting => Value::Null,
         };
-        Ok((Expr::Const(value), DataType::Varying { length: MAX_IDENTIFIER_LENGTH, units: CharUnits::Characters }))
+        // The length of a collation's name, an SQL_IDENTIFIER's [ISO/IEC
+        // 9075:1992 §21.2.27], that of the longest identifier.
+        let length = u32::try_from(MAX_IDENTIFIER_LENGTH).unwrap_or(u32::MAX);
+        Ok((Expr::Const(value), DataType::Varying { length, units: CharUnits::Characters }))
     }
 
     /// The collation of the select-list item `e`, as a result column's.
