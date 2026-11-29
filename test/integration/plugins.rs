@@ -164,7 +164,7 @@ fn drop_restrict_and_cascade() {
     s.run("DROP EXTENSION example CASCADE").unwrap();
     assert_eq!(rows(&s, "SELECT COUNT(*) FROM INFORMATION_SCHEMA.VIEWS WHERE TABLE_NAME = 'W'").unwrap(), ["0"]);
     assert_eq!(rows(&s, "SELECT COUNT(*) FROM INFORMATION_SCHEMA.EXTENSIONS").unwrap(), ["0"]);
-    assert_eq!(exec(&s, "VALUES (TWICE(1))").err(), Some(Code::SyntaxRule), "gone with it");
+    assert_eq!(exec(&s, "VALUES (TWICE(1))").err(), Some(Code::Syntax), "gone with it");
 }
 
 /// Verifies: [EXTENSION] RULES.md D168. An extension created in a
@@ -176,7 +176,7 @@ fn a_rolled_back_extension_leaves_nothing() {
     s.run("CREATE EXTENSION example").unwrap();
     assert_eq!(rows(&s, "VALUES (TWICE(4))").unwrap(), ["8"]);
     s.rollback().unwrap();
-    assert_eq!(exec(&s, "VALUES (TWICE(4))").err(), Some(Code::SyntaxRule));
+    assert_eq!(exec(&s, "VALUES (TWICE(4))").err(), Some(Code::Syntax));
     assert_eq!(rows(&s, "SELECT COUNT(*) FROM INFORMATION_SCHEMA.EXTENSIONS").unwrap(), ["0"]);
     s.run("CREATE EXTENSION example").unwrap();
     assert_eq!(exec(&s, "CREATE EXTENSION example"), Err(Code::SyntaxRule), "once");

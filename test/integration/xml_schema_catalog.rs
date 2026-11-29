@@ -195,7 +195,7 @@ fn revoke_drops_the_registered_xml_schemas_it_abandons() {
     let db = database();
     let (a, b) = (db.session("A"), db.session("B"));
     let more = format!("CREATE XML SCHEMA MORE LOCATION 'more.xsd' AS '{MORE_DOCUMENT}'");
-    assert_eq!(b.run(&more).err().map(|e| e.code), Some(Code::SyntaxRule), "B may not use A.ORDERS, so its library has none");
+    assert_eq!(b.run(&more).err().map(|e| e.code), Some(Code::Data), "B may not use A.ORDERS, so its library has none");
     b.rollback().unwrap();
     a.run("GRANT USAGE ON XML SCHEMA A.ORDERS TO B, C").unwrap();
     a.commit().unwrap();
