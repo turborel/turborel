@@ -117,7 +117,7 @@ pub(super) fn direction_of(v: &Value) -> Result<Direction> {
 
 /// The radians of an angle's or a direction's bytes, which order their
 /// values (`types.rs`).
-pub(crate) fn direction_radians(bytes: &[u8]) -> Option<f64> {
+pub(super) fn direction_radians(bytes: &[u8]) -> Option<f64> {
     Some(f64::from_bits(u64::from_le_bytes(bytes.try_into().ok()?)))
 }
 
