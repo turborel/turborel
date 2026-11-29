@@ -9,7 +9,6 @@
 //! keeps it.
 
 use turborel::error::{Result, SqlError};
-use turborel::plugin::bridge::leaked;
 use turborel::plugin::payload::replication::consensus::{CONSENSUS_DESCRIBE, CONSENSUS_OPEN, CONSENSUS_STEP, outputs, put_input, put_open};
 
 use super::convert::{configuration_to, input_to, output_from, recovered_to};
@@ -19,7 +18,7 @@ use crate::{Consensus, Input, Member, Output, Recovered, ReplicaId};
 /// \[EXTENSION\] A host plug-in's consensus.
 pub struct PluginConsensus {
     pipe: Stopping,
-    name: &'static str,
+    name: String,
 }
 
 impl PluginConsensus {
@@ -41,13 +40,13 @@ impl PluginConsensus {
         let mut payload = Vec::new();
         put_open(&mut payload, (me.0, &configuration_to(configuration)), held.as_ref(), nonce);
         let name = pipe.ask(CONSENSUS_OPEN, payload, text)?;
-        Ok(PluginConsensus { pipe, name: leaked(&name) })
+        Ok(PluginConsensus { pipe, name })
     }
 }
 
 impl Consensus for PluginConsensus {
-    fn name(&self) -> &'static str {
-        self.name
+    fn name(&self) -> &str {
+        &self.name
     }
 
     fn step(&mut self, input: Input, out: &mut Vec<Output>) {

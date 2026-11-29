@@ -51,8 +51,9 @@ use crate::{Configuration, Lsn, Mark, ReplicaEvent, ReplicaId, Role};
 ///   serve, so no replica reads at a state a later view's primary changed
 ///   (RULES.md D1417).
 pub trait Consensus: Send {
-    /// Its name, as the operator sees it, such as `"vr"`.
-    fn name(&self) -> &'static str;
+    /// Its name, as the operator sees it, such as `"vr"`. It is borrowed
+    /// of the consensus, so one a plug-in names is not kept past it.
+    fn name(&self) -> &str;
     /// Takes one input, and adds to `out` what the driver is to do, in
     /// order.
     fn step(&mut self, input: Input, out: &mut Vec<Output>);
