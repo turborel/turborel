@@ -165,7 +165,7 @@ fn long_values_are_sampled_by_their_prefixes() {
         let sampled_length = match got.first() {
             Some(Value::Char(s)) => u32::try_from(s.chars().count()).unwrap(),
             Some(Value::Binary(b)) => b.len(),
-            other => panic!("{other:?}"),
+            other @ (None | Some(_)) => panic!("{other:?}"),
         };
         assert_eq!(sampled_length, length);
     }
