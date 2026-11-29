@@ -432,8 +432,14 @@ fn tin_elements_can_be_empty() {
 #[test]
 fn an_element_mutator_refuses_the_null_value() {
     let (_db, a) = session();
-    for mutator in ["ST_ELEMENTTYPE", "ST_ELEMENTID", "ST_ELEMENTTAG", "ST_ELEMENTGEOMETRY"] {
-        assert_eq!(state(&a, &format!("VALUES {mutator}({SPOTS}, NULL)")), "2FF03", "{mutator}");
+    let nulls = [
+        ("ST_ELEMENTTYPE", "VARCHAR(64)"),
+        ("ST_ELEMENTID", "INTEGER"),
+        ("ST_ELEMENTTAG", "VARCHAR(64)"),
+        ("ST_ELEMENTGEOMETRY", "ST_GEOMETRY"),
+    ];
+    for (mutator, of) in nulls {
+        assert_eq!(state(&a, &format!("VALUES {mutator}({SPOTS}, CAST(NULL AS {of}))")), "2FF03", "{mutator}");
     }
 }
 
