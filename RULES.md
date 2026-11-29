@@ -919,6 +919,7 @@ as the core of its verification approach (§8).
 | D1440 | A HAVING condition comparing one of a grouping's set functions with a constant is judged of that value alone, whatever the others |
 | D1444 | An anchored pattern of literals, optional literals, loops left at one octet and the rest is matched as steps over the octets |
 | D1460 | A table whose freeze found too few rows stays due, and is tried again once the cutoff moves or a second passes |
+| D1461 | A comparison of two columns of a table is told its scan, which judges it and passes over the parts it cannot hold of |
 
 ### The project
 
@@ -30071,6 +30072,37 @@ The frozen store's unit tests hold that a freeze is tried again at once
 at a later horizon. An integration test loads two groups' rows while a
 reader holds the horizon, and has them frozen by the maintenance the
 reader's end asks for, with the job driven by the test.
+
+#### D1461. A comparison of two columns of a table is told its scan, which judges it and passes over the parts it cannot hold of
+
+A scan was told only the conjuncts of one column against constants
+(D31). A conjunct such as `L_RECEIPTDATE > L_COMMITDATE` was judged by
+the filter over the scan, after the scan had decoded every column the
+plan reads of every row, and no part of a group was passed over by it.
+A query of rows delivered late, which keeps about half the rows, read
+the whole table into its filter.
+
+Now a comparison of two columns of the table, either way round, is
+told the scan as `Conjunct::Paired` at its own place (`pushed.rs`). A
+row where either is null, or whose values do not compare, is not one
+the filter keeps, as the comparison is unknown. The row store keeps the
+rows it may match. Rows of a part whose bounds cannot hold, as the
+least of the left above the greatest of the right for `<`, are passed
+over by the zones (`may_match`), in the tree and in the column store.
+
+A column store's scan judges the comparison itself (`judged/paired.rs`)
+once its conjuncts of one column have judged a run, of the rows they
+kept. Both columns are decoded once for the run, which the run then
+gives as decoded. Integers of one scale, and datetimes of the same
+fields and no time zone, are compared by their units, and other numbers
+and truth values by their values. Character strings are left to the
+filter, which compares them under their collation. The comparison is
+judged exactly (D1266), so the filter passes over it. Formats stay 1.
+
+The column store's vetted scan tests compare the rows of comparisons of
+two columns with the row store's, by batches, a row at a time and in
+parallel, and hold that the scan gives the filter only the rows the
+comparison keeps.
 
 ## 2. Project layout
 

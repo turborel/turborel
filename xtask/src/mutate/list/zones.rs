@@ -8,7 +8,7 @@
 use super::{Mutation, Package};
 
 /// The mutations of zone maintenance, in the order they run.
-pub const ZONES: [Mutation; 25] = [
+pub const ZONES: [Mutation; 28] = [
     Mutation {
         name: "zone-stale-inside",
         package: Package::Core,
@@ -260,6 +260,36 @@ pub const ZONES: [Mutation; 25] = [
         original: "        live.saturating_sub(frozen) >= columns.due()\n",
         replacement: "        (lock_builtin(&self.frozen.tried).is_none() && live.saturating_sub(frozen) >= columns.due())\n",
         integration: &["freeze_retried::a_freeze_that_waited_for_the_horizon_is_made_once_it_moves"],
+        unit: &[],
+    },
+    Mutation {
+        name: "paired-ignores-null",
+        package: Package::Core,
+        breaks: "a comparison of two columns told a scan keeps a row where one is null",
+        file: "src/storage/condition.rs",
+        original: "!a.is_null() && !b.is_null() && compare(a, b)",
+        replacement: "compare(a, b)",
+        integration: &[],
+        unit: &["storage::condition::tests::a_comparison_of_two_columns_matches_and_passes_over_by_both_ranges"],
+    },
+    Mutation {
+        name: "paired-within-wrong-end",
+        package: Package::Core,
+        breaks: "parts are passed over whose values may hold to a comparison of two columns",
+        file: "src/storage/condition.rs",
+        original: "        CompOp::Gt | CompOp::Ge => within(op, left, least),\n",
+        replacement: "        CompOp::Gt | CompOp::Ge => within(op, left, greatest),\n",
+        integration: &[],
+        unit: &["storage::condition::tests::a_comparison_of_two_columns_matches_and_passes_over_by_both_ranges"],
+    },
+    Mutation {
+        name: "paired-units-flipped",
+        package: Package::Core,
+        breaks: "a column store's scan keeps the rows a comparison of two integer columns rejects",
+        file: "src/engine/columns/judged/paired.rs",
+        original: ".map(|(p, q)| p.cmp(q))",
+        replacement: ".map(|(p, q)| q.cmp(p))",
+        integration: &["vetted_scans::a_filter_that_passes_over_what_the_scan_judged_gives_the_same_rows"],
         unit: &[],
     },
 ];

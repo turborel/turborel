@@ -15,7 +15,8 @@ use crate::value::{CompOp, Value, constant_pattern, constant_prefix};
 /// IS NULL or IS NOT NULL, IN or NOT IN a list of constants, LIKE a
 /// constant pattern (as the bounds of its prefix, and, of a pattern of no
 /// `_`, itself, as NOT LIKE one is, RULES.md D1251), or an OR of these of
-/// one column, if any, unless `cond` can raise an error: every row `cond` keeps
+/// one column, or comparing two columns (RULES.md D1461), if any, unless
+/// `cond` can raise an error: every row `cond` keeps
 /// satisfies each, so a scan tells its engine (`TableStorage::scan_where`),
 /// which may then leave out the rows they do not match, skip the blocks of
 /// rows one cannot match, and count only the rows they all match as read.
@@ -39,7 +40,8 @@ pub fn pushed_conjuncts(cond: &Cond) -> Option<Conjunction> {
 /// told (`pushed_conjuncts`) of the one that is that conjunct itself,
 /// true of exactly the rows it is true of: a comparison with a constant,
 /// IS NULL or IS NOT NULL, IN or NOT IN constants, an OR of these of one
-/// column, a LIKE or NOT LIKE of a constant pattern. None of a conjunct a
+/// column, a LIKE or NOT LIKE of a constant pattern, a comparison of two
+/// columns. None of a conjunct a
 /// scan is not told, nor of the bounds of a LIKE's prefix, which hold of
 /// strings the LIKE is false of, and none at all of a condition that can
 /// raise an error, of which a scan is told nothing. A scan that says it
@@ -81,6 +83,9 @@ fn conjuncts<'c>(cond: &'c Cond, found: &mut Vec<Conjunct>, own: &mut Vec<(&'c C
             found.extend(prefixed(*c, pattern, escape.as_ref()));
             liked(cond, false)
         }
+        // A comparison of two columns, judged by the scan as the filter
+        // judges it (RULES.md D1461).
+        Cond::Compare(Expr::Column(left), op, Expr::Column(right)) => Some(Conjunct::Paired { left: *left, op: *op, right: *right }),
         Cond::Compare(..)
         | Cond::Distinct(..)
         | Cond::In(..)
@@ -464,5 +469,22 @@ mod tests {
         assert!(compared_unpadded(&of_expression).is_none() && pushed_conjuncts(&of_expression).is_none());
         let of_text = Cond::Compare(key(Expr::Column(0)), CompOp::Eq, Expr::Const(char_of("a")));
         assert!(compared_unpadded(&of_text).is_none());
+    }
+
+    /// Verifies: [X3.135-1986 §5.11] (RULES.md D1461) a comparison of two
+    /// columns is told a scan as itself, at its own place, so a scan that
+    /// judged it exactly has judged the filter's conjunct; one of an
+    /// expression and a column, or under an OR, is told nothing.
+    #[test]
+    fn a_comparison_of_two_columns_is_told_itself() {
+        let pair = Cond::Compare(Expr::Column(0), CompOp::Gt, Expr::Column(1));
+        assert!(matches!(conjuncts_told(&pair).as_slice(), [Conjunct::Paired { left: 0, op: CompOp::Gt, right: 1 }]));
+        let both = Cond::And(Box::new(Cond::Compare(Expr::Column(0), CompOp::Eq, Expr::Const(int(3)))), Box::new(pair.clone()));
+        let places: Vec<Option<usize>> = told_conjuncts(&both).into_iter().map(|(_, place)| place).collect();
+        assert_eq!(places, [Some(0), Some(1)]);
+        assert!(passes(&pair, int(1)) && !passes(&pair, int(0)) && !passes(&pair, Value::Null), "against column 1, which is 0");
+        let of_expression = Cond::Compare(Expr::Neg(Box::new(Expr::Column(0))), CompOp::Gt, Expr::Column(1));
+        assert!(pushed_conjuncts(&of_expression).is_none());
+        assert!(pushed_conjuncts(&Cond::Or(Box::new(pair.clone()), Box::new(pair))).is_none());
     }
 }
