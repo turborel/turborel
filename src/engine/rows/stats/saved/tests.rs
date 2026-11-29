@@ -201,7 +201,7 @@ fn a_sealed_tables_statistics_are_sealed() {
     let sealing = || Sealing::named(Arc::clone(&encodings), "flip");
     let plain = table_of(&files, 500);
     plain.gather().unwrap();
-    let sealed = RowTable::create(&files, &types(), TableOptions::default()).unwrap().sealed(sealing());
+    let sealed = RowTable::create(&files, &types(), TableOptions::default()).unwrap().sealed(sealing()).unwrap();
     for n in 0..500 {
         sealed.insert(NO_TRANSACTION, row(n)).unwrap();
     }

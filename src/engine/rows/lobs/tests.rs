@@ -11,7 +11,9 @@ use std::sync::Arc;
 use crate::disk::buffer::{BufferPool, Clock};
 use crate::disk::encoding::Pipeline;
 use crate::disk::pager::Pager;
+use crate::engine::rows::sealing::Sealing;
 use crate::engine::rows::{RowTable, TableFiles, TableOptions};
+use crate::error::Code;
 use crate::hash::crc::{CRC32_ISCSI, Crc};
 use crate::log::MemoryLog;
 use crate::storage::{Row, TableStorage};
@@ -238,4 +240,20 @@ fn xml_values_are_kept_as_large_objects() {
     let read = table.get(NO_TRANSACTION, id).unwrap().unwrap();
     let Value::Xml(back) = &read[0] else { panic!("{read:?}") };
     assert_eq!(back.text().unwrap(), long_text);
+}
+
+/// Verifies: [DESIGN] RULES.md D79, R-ERR-2, R-TEST-7, a table's large
+/// objects sealed. A table sealed seals its large objects' space with the
+/// same encodings as its rows. One whose space is already shared is
+/// refused with SQLCODE -910, as its objects would be kept plain. Before
+/// the fix that table was given back with its objects not sealed.
+#[test]
+fn a_tables_large_objects_are_sealed_with_it_or_it_is_refused() {
+    let (alone, _) = table();
+    let sealed = alone.sealed(Sealing::plain()).unwrap();
+    assert!(Arc::ptr_eq(&sealed.lobs.sealing, &sealed.sealing), "sealed as its rows are");
+    let (shared, _) = table();
+    let reader = Arc::clone(&shared.lobs);
+    assert_eq!(shared.sealed(Sealing::plain()).err().map(|e| e.code), Some(Code::Api));
+    drop(reader);
 }

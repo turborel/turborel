@@ -16,7 +16,7 @@ use super::{Frozen, KEY, RESERVE, RowTable, TableFiles, TableOptions, VERSION, c
 use crate::disk::pager::PageId;
 use crate::engine::record::{RecordFormat, Spill};
 use crate::engine::tree::BLinkTree;
-use crate::error::Result;
+use crate::error::{Code, Result, SqlError};
 use crate::value::DataType;
 
 /// What a table's meta page names, made or read.
@@ -90,7 +90,7 @@ impl RowTable {
         };
         let tree = BLinkTree::open(Arc::clone(&files.pool), files.file, named.tree)?;
         let (reserved, zones, rows, lobs) = (named.reserved, named.zones, named.rows, named.lobs);
-        let table = RowTable::with(files, Found { meta, tree, reserved, zones, rows, lobs }, types, options)?.sealed(sealing);
+        let table = RowTable::with(files, Found { meta, tree, reserved, zones, rows, lobs }, types, options)?.sealed(sealing)?;
         table.load_directory(named.directory)?;
         table.zones.load(reserved)?;
         let live = if files.counts_kept() {
@@ -165,16 +165,22 @@ impl RowTable {
         })
     }
 
-    /// The table, its rows sealed as `sealing` says.
-    pub(super) fn sealed(mut self, sealing: Sealing) -> RowTable {
+    /// The table, its rows sealed as `sealing` says, its large objects too.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if its large objects' space is already shared, as it
+    /// would then keep objects not sealed.
+    pub(super) fn sealed(mut self, sealing: Sealing) -> Result<RowTable> {
         self.sealing = Arc::new(sealing);
         self.zones.seal_with(&self.sealing);
         self.gathered.seal_with(&self.sealing);
-        // No value reads its objects yet, so the space is the table's alone.
-        if let Some(lobs) = Arc::get_mut(&mut self.lobs) {
-            lobs.seal_with(Arc::clone(&self.sealing));
-        }
-        self
+        // No value reads its objects before the table is sealed, so the
+        // space is the table's alone.
+        let lobs = Arc::get_mut(&mut self.lobs)
+            .ok_or_else(|| SqlError::new(Code::Api, "[DESIGN] a table's large objects are read before the table is sealed"))?;
+        lobs.seal_with(Arc::clone(&self.sealing));
+        Ok(self)
     }
 
     /// Its meta page, by which `open` finds it.

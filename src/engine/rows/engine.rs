@@ -55,7 +55,7 @@ impl StorageEngine for RowStore {
                 format!("[DESIGN] the column store keeps no large object or XML value, as {} has", desc.name),
             ));
         }
-        Ok(Box::new(RowTable::create(&self.files()?, &types, options)?.sealed(self.sealing(desc))))
+        Ok(Box::new(RowTable::create(&self.files()?, &types, options)?.sealed(self.sealing(desc))?))
     }
 
     /// The table whose meta page the locator names. Its pages hold every
