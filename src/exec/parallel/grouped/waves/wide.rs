@@ -3,10 +3,12 @@
 //! once it holds many (`exec/table/made/wide.rs`). A partition goes wide
 //! when its table, a Made merged into it, holds more groups than `WIDE`
 //! and the wave's entries are mostly new groups or on course to make
-//! many (RULES.md D1302), and stays wide for the rest of the statement. The
-//! counts are the partition's own, so the partitions that go wide, and
-//! when, follow from the Mades each wave holds and their order alone. Which morsels a wave
-//! holds may differ from run to run as before. The groups, their order
+//! many (RULES.md D1302), or ahead of that where a sample of the wave's
+//! entries is mostly new (RULES.md D1409), and stays wide for the rest
+//! of the statement. The counts are the partition's own, so the
+//! partitions that go wide, and when, follow from the Mades each wave
+//! holds and their order alone. Which morsels a wave holds may differ
+//! from run to run as before. The groups, their order
 //! and each set function's result do not, as a wide partition holds what
 //! the table would.
 //!
@@ -67,6 +69,16 @@ pub(super) const MET: usize = 125;
 /// three times 65,536.
 pub(super) const COURSE: usize = 3 << 16;
 
+/// \[DESIGN\] (RULES.md D1409) The entries a wave must have handed a
+/// partition, over two Mades or more, before it may go wide ahead of
+/// passing `WIDE` groups. Its count of entries that met a held group is
+/// then told apart from `MET`'s share, carried to `WIDE` in proportion,
+/// four standard deviations from either side's nearest grouping, those
+/// of 57 and 192 in a thousand at `WIDE`. The held side binds, at
+/// 16 x 0.192 / 0.067 squared, or 684, times `WIDE` over the sample, so
+/// the sample is the square root of 684 times 32,768, or 4,735.
+pub(super) const SAMPLE: usize = 4_736;
+
 /// When a grouping's partitions go wide: past how many groups a table of
 /// one holds, whether whatever reads them, of how many of a wave's
 /// entries met a held group or on course for how many groups, and how
@@ -91,7 +103,14 @@ pub(in crate::exec::parallel::grouped) struct Widen {
     /// \[DESIGN\] (RULES.md D1301) The groups and rows a sub-part of a
     /// wide partition holds, or about.
     sub: usize,
+    /// \[DESIGN\] (RULES.md D1409) The entries a partition is handed
+    /// before it may go wide ahead of passing `past`: `SAMPLE` of a
+    /// statement's.
+    sample: usize,
     pub(in crate::exec::parallel::grouped) merged: Arc<AtomicUsize>,
+    /// How many partitions went wide ahead of passing `past`, which a
+    /// test reads.
+    pub(in crate::exec::parallel::grouped) early: Arc<AtomicUsize>,
 }
 
 /// A thousand, the entries a share of them is counted in.
@@ -100,23 +119,38 @@ const THOUSAND: usize = 1000;
 /// \[DESIGN\] (RULES.md D1302) What a partition has counted of a wave
 /// while it merges it as a table: the groups it held when the wave
 /// began, the entries the wave hands it in all, those handed so far,
-/// and the groups they made. An entry is what a Made holds for the
-/// partition to look up once (`Made::groups_of`): a group of a
-/// morsel's table, a row handed on ungrouped (RULES.md D1260), or a
-/// run of rows of one key (RULES.md D1323).
+/// the groups they made and the Mades they came in. An entry is what a
+/// Made holds for the partition to look up once (`Made::groups_of`): a
+/// group of a morsel's table, a row handed on ungrouped (RULES.md
+/// D1260), or a run of rows of one key (RULES.md D1323).
 #[derive(Clone, Copy)]
 struct Counted {
     began: usize,
     handed: usize,
     so_far: usize,
     made: usize,
+    mades: usize,
+}
+
+impl Counted {
+    /// The entries handed so far that met a group the partition held.
+    fn met(self) -> usize {
+        self.so_far.saturating_sub(self.made)
+    }
+
+    /// The groups the wave is on course to make of all its entries, at
+    /// the rate of those handed so far.
+    fn to_come(self) -> usize {
+        self.made.saturating_mul(self.handed).checked_div(self.so_far).unwrap_or(0)
+    }
 }
 
 impl Widen {
     /// Wide past `past` groups whatever reads the partition and whatever
     /// share of a wave's entries met a held group, no wave merged yet.
     pub(in crate::exec::parallel::grouped) fn past(past: usize) -> Widen {
-        Widen { past, every: true, met: THOUSAND, course: COURSE, sub: SUB, merged: Arc::new(AtomicUsize::new(0)) }
+        let (merged, early) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+        Widen { past, every: true, met: THOUSAND, course: COURSE, sub: SUB, sample: SAMPLE, merged, early }
     }
 
     /// Wide past `past` groups of a grouping whose reader reads the
@@ -142,6 +176,14 @@ impl Widen {
         Widen { course, ..self }
     }
 
+    /// This, a partition handed `sample` entries over two Mades or more
+    /// judged ahead of passing the count, as a test asks of partitions
+    /// of few entries.
+    #[cfg(test)]
+    pub(in crate::exec::parallel::grouped) fn sampled(self, sample: usize) -> Widen {
+        Widen { sample, ..self }
+    }
+
     /// \[DESIGN\] (RULES.md D1302) Whether a partition whose table has
     /// passed the groups it holds before it goes wide goes wide now, by
     /// what it `counted` of the wave. It does for either of two reasons.
@@ -154,10 +196,24 @@ impl Widen {
     /// lookups cost more than a wide partition's even where many
     /// entries meet a held group.
     fn goes_wide(&self, counted: Counted) -> bool {
-        let met = counted.so_far.saturating_sub(counted.made);
-        let mostly_new = met.saturating_mul(THOUSAND) <= self.met.saturating_mul(counted.so_far);
-        let to_come = counted.made.saturating_mul(counted.handed).checked_div(counted.so_far).unwrap_or(0);
-        mostly_new || counted.began.saturating_add(to_come) >= self.course
+        let mostly_new = counted.met().saturating_mul(THOUSAND) <= self.met.saturating_mul(counted.so_far);
+        mostly_new || counted.began.saturating_add(counted.to_come()) >= self.course
+    }
+
+    /// \[DESIGN\] (RULES.md D1409) Whether a partition whose table holds
+    /// no more than `past` groups goes wide now, ahead of passing them,
+    /// by what it `counted` of the wave. It does where it has been handed
+    /// `sample` entries or more over two Mades or more, the wave is on
+    /// course to take it past `past`, and the share of the entries handed
+    /// so far that met a held group, carried to `past` entries in
+    /// proportion as a share grows with the groups a table holds, is at
+    /// most `met` in a thousand. Past `past` entries the share is taken
+    /// as it is.
+    fn goes_wide_early(&self, counted: Counted, past: usize) -> bool {
+        let sampled = counted.mades >= 2 && counted.so_far >= self.sample;
+        let passing = counted.began.saturating_add(counted.to_come()) > past;
+        let carried = counted.met().saturating_mul(THOUSAND).saturating_mul(past.max(counted.so_far));
+        sampled && passing && carried <= self.met.saturating_mul(counted.so_far).saturating_mul(counted.so_far)
     }
 }
 
@@ -283,21 +339,27 @@ pub(super) fn kept_of(grouping: &Grouping, merged: Merging, runner: &Runner) -> 
 /// is the entries the wave hands it in all. A table past that many
 /// groups that does not go wide stays a table, is judged again after
 /// each Made, and is given room once for the rest of the wave's
-/// entries.
+/// entries. A table not past that many goes wide ahead of them if a
+/// sample of the wave's entries says so (`Widen::goes_wide_early`).
 fn merged_while_a_table<'a>(
     mut table: Box<GroupTable>,
     rest: &mut impl Iterator<Item = &'a Arc<Made>>,
     (p, handed): (usize, usize),
     (past, widen): (usize, &Widen),
 ) -> Result<Merging> {
-    let (mut counted, mut roomed) = (Counted { began: table.len(), handed, so_far: 0, made: 0 }, false);
+    let (mut counted, mut roomed) = (Counted { began: table.len(), handed, so_far: 0, made: 0, mades: 0 }, false);
     for made in rest {
         counted.so_far = counted.so_far.saturating_add(made.groups_of(p));
+        counted.mades = counted.mades.saturating_add(1);
         table.absorb(made, p)?;
+        counted.made = table.len().saturating_sub(counted.began);
         if table.len() <= past {
+            if widen.goes_wide_early(counted, past) {
+                widen.early.fetch_add(1, Ordering::Relaxed);
+                return Ok(Merging::Wide(Box::new(Wide::of(*table))));
+            }
             continue;
         }
-        counted.made = table.len().saturating_sub(counted.began);
         if widen.goes_wide(counted) {
             return Ok(Merging::Wide(Box::new(Wide::of(*table))));
         }
