@@ -112,7 +112,7 @@ REVOKE runs within the session's transaction, so ROLLBACK undoes it.
 ## RULES
 
 1. The object exists, as for [GRANT](grant.md); each role named exists.
-2. RESTRICT: nothing is abandoned, and no column or domain is impacted.
+2. With RESTRICT, nothing is abandoned, and no column or domain is impacted.
 3. Of GRANTED BY CURRENT_USER, the session has a current user; of
    GRANTED BY CURRENT_ROLE, it has set a role.
 4. The transaction is not READ ONLY.

@@ -25,8 +25,8 @@ of its routines. With CASCADE, those are dropped too, and what invokes
 them, at any remove.
 
 A module is dropped too, with CASCADE, when a drop or revoke takes one
-of its routines: a drop of a table it reads or of a routine it invokes,
-a revoke of a privilege its owner needs. Its other routines go with it.
+of its routines. That is a drop of a table it reads or of a routine it
+invokes, or a revoke of a privilege its owner needs. Its other routines go with it.
 DROP SCHEMA drops the modules of the schema, and those of other schemas
 whose SCHEMA or PATH names it.
 

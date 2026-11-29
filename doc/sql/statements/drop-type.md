@@ -40,9 +40,9 @@ DROP TYPE runs within the session's transaction, so ROLLBACK undoes it.
 ## RULES
 
 1. The type exists, and its user owns the type's schema.
-2. RESTRICT: nothing is based on the type, names it or invokes its
+2. With RESTRICT, nothing is based on the type, names it or invokes its
    functions.
-3. CASCADE: no table would lose every column.
+3. With CASCADE, no table would lose every column.
 4. The transaction is not READ ONLY.
 
 ## PRIVILEGES

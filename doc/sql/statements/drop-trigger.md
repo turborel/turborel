@@ -12,11 +12,11 @@ DROP TRIGGER: drop a trigger
 <drop trigger statement> ::= DROP TRIGGER <trigger name>
 ```
 
-No `<drop behavior>` is written: nothing depends on a trigger.
+No `<drop behavior>` is written, as nothing depends on a trigger.
 
 ## DESCRIPTION
 
-DROP TRIGGER drops a trigger; no row changes. Dropping an INSTEAD OF
+DROP TRIGGER drops a trigger, and no row changes. Dropping an INSTEAD OF
 trigger takes back the privileges it gave the schema's owner on its
 view, and those granted of them, as REVOKE with CASCADE does.
 

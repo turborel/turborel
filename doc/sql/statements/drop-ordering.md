@@ -30,7 +30,7 @@ it.
 ## RULES
 
 1. The type has an ordering, and its user owns the type.
-2. RESTRICT: nothing depends on the ordering.
+2. With RESTRICT, nothing depends on the ordering.
 
 ## PRIVILEGES
 

@@ -21,8 +21,8 @@ refuses the drop if a column is of the domain, or a view, a constraint
 or a generated column's generation expression CASTs to it.
 
 CASCADE drops it all the same. Each column of the domain keeps its data
-type, and the domain's default, if it has none of its own; and each of
-the domain's constraints is kept on it, as a constraint of its table.
+type, and the domain's default if it has none of its own. Each of the
+domain's constraints is kept on it, as a constraint of its table.
 The views, constraints and assertions that CAST to the domain are
 dropped. Each generated column whose generation expression CASTs to it
 is dropped first, as ALTER TABLE DROP COLUMN with CASCADE drops it. A
@@ -35,7 +35,7 @@ DROP DOMAIN runs within the session's transaction, so ROLLBACK undoes it.
 ## RULES
 
 1. The domain exists, and its user owns the domain's schema.
-2. RESTRICT: no column is of the domain, and no view, constraint or
+2. With RESTRICT, no column is of the domain, and no view, constraint or
    generation expression CASTs to it.
 3. The transaction is not READ ONLY.
 

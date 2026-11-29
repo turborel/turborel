@@ -27,7 +27,7 @@ DROP CAST runs within the session's transaction, so ROLLBACK undoes it.
 ## RULES
 
 1. The cast exists, and its user owns the cast's user-defined type.
-2. RESTRICT: nothing invokes the cast.
+2. With RESTRICT, nothing invokes the cast.
 
 ## PRIVILEGES
 

@@ -37,7 +37,7 @@ which ALTER TYPE DROP drops.
 With RESTRICT, a routine anything invokes is not dropped. What invokes
 a routine is what invoked it when it was made, so a view that invokes
 one overload of a name does not hold back the drop of another. With CASCADE,
-what invokes it is dropped too: views, constraints, assertions,
+what invokes it is dropped too. That is views, constraints, assertions,
 generated columns, triggers and other routines, and what invokes those,
 at any remove.
 
