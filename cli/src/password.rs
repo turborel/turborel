@@ -141,10 +141,6 @@ mod tests {
         let parts: Vec<&str> = made.split('$').collect();
         assert_eq!(parts[..4], ["", SCHEME, "i=4096", "000102030405060708090a0b0c0d0e0f"]);
         assert_eq!((parts[4].len(), parts[5].len()), (64, 64));
-        assert_ne!(salt_bytes(), salt_bytes());
-    }
-
-    fn salt_bytes() -> [u8; SALT_BYTES] {
-        salt()
+        assert_ne!(super::salt(), super::salt());
     }
 }
