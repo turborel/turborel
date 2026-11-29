@@ -6,7 +6,7 @@
 
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::value::Value;
-use crate::value::lob::{CHUNK_OCTETS, Lob, LobKind, MAX_LOB_LENGTH, Part, TempLobs, TempWriter};
+use crate::value::lob::{CHUNK_OCTETS, Lob, LobKind, MAX_LOB_LENGTH, Part, TempLobs, TempWriter, count_chars};
 
 /// A large object being made.
 pub(super) struct Appender {
@@ -111,7 +111,9 @@ impl Appender {
             };
             let chunk: Vec<u8> = self.pending.drain(..cut).collect();
             self.valid = self.valid.saturating_sub(cut);
-            let chars = if self.kind == LobKind::Character { characters(&chunk)? } else { chunk.len() };
+            // The chunk was checked as UTF-8 as it came, so its characters
+            // are counted without checking it again.
+            let chars = if self.kind == LobKind::Character { count_chars(&chunk) } else { u64::try_from(chunk.len()).unwrap_or(u64::MAX) };
             let chars = u32::try_from(chars).map_err(|_| SqlError::new(Code::Api, "[DESIGN] a chunk of more than a chunk's characters"))?;
             let writer = match self.writer.as_mut() {
                 Some(w) => w,
