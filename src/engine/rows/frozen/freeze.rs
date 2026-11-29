@@ -112,10 +112,8 @@ impl RowTable {
     pub(in crate::engine::rows) fn freeze_wanted(&self) -> bool {
         let Ok(Some(columns)) = read(&self.frozen.columns).map(|c| *c) else { return false };
         let frozen = self.frozen.directory().map_or(0, |d| d.rows());
-        let live = u64::try_from(self.counted.live.load(Ordering::Acquire)).unwrap_or(u64::MAX);
-        let waited = lock_builtin(&self.frozen.tried).is_none_or(|at| at.elapsed() >= RETRY);
         let shadowed = usize::try_from(self.frozen.shadowed.load(Ordering::Acquire)).unwrap_or(usize::MAX);
-        (waited && live.saturating_sub(frozen) >= columns.due())
+        self.rows_due(&columns, frozen)
             || super::rewrite::due(shadowed, columns.group_rows, &columns)
             || self.frozen.directory().is_ok_and(|d| super::rewrite::stale(&d.groups, &columns))
             || !lock_builtin(&self.frozen.retiring).is_empty()
@@ -143,14 +141,10 @@ impl RowTable {
     /// Freezes rows committed at or before `cutoff` past the last group, if
     /// as many as `columns` says are. Gives whether it froze any.
     fn freeze_rows(&self, columns: Columns, cutoff: Timestamp) -> Result<bool> {
-        let due = columns.due();
-        let frozen = self.frozen.directory()?.rows();
-        let live = u64::try_from(self.counted.live.load(Ordering::Acquire)).unwrap_or(u64::MAX);
-        let waited = lock_builtin(&self.frozen.tried).is_none_or(|at| at.elapsed() >= RETRY);
-        if live.saturating_sub(frozen) < due || !waited {
+        if !self.rows_due(&columns, self.frozen.directory()?.rows()) {
             return Ok(false);
         }
-        let fewest = usize::try_from(due.min(u64::from(columns.group_rows))).unwrap_or(usize::MAX);
+        let fewest = usize::try_from(columns.due().min(u64::from(columns.group_rows))).unwrap_or(usize::MAX);
         let most = usize::try_from(columns.group_rows).unwrap_or(usize::MAX);
         // Noted before a row is read. A deletion committed after the row was
         // read, and collected before its group is published, keeps its
@@ -167,6 +161,15 @@ impl RowTable {
         }
         *lock_builtin(&self.frozen.tried) = (!froze).then(Instant::now);
         Ok(froze)
+    }
+
+    /// Whether as many rows as `columns` says are past the `frozen` rows of
+    /// its groups, and a freeze that found too few was tried long enough
+    /// ago. It takes the lock of when one was tried alone.
+    fn rows_due(&self, columns: &Columns, frozen: u64) -> bool {
+        let live = u64::try_from(self.counted.live.load(Ordering::Acquire)).unwrap_or(u64::MAX);
+        let waited = lock_builtin(&self.frozen.tried).is_none_or(|at| at.elapsed() >= RETRY);
+        waited && live.saturating_sub(frozen) >= columns.due()
     }
 
     /// The entries of the tree after row `after`, up to `most` of them,
