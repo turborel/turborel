@@ -53,16 +53,25 @@ cargo build --release -p turboreld -p turborel-cli
 The tests run with `cargo test --workspace`; `cargo xtask verify` runs
 every check a change must pass.
 
-`turboreld` allocates memory through the system's allocator. An operator
-may build it on another instead, with at most one of the features
-`mimalloc`, `snmalloc` or `rpmalloc`, which need a C compiler (C++ for
-`snmalloc`) and change nothing else the server does. In a first
-measurement mimalloc gave more throughput than the system's allocator under
-many sessions, in less memory:
+`turboreld` allocates memory through jemalloc, whose source is in the
+repository, on every platform but Windows' MSVC target, where it uses the
+system's allocator. Building it there needs a C compiler, `sh` and make
+(GNU make on the BSDs) besides Rust. An operator may build it on another
+allocator instead, with at most one of the features `mimalloc`,
+`snmalloc` or `rpmalloc`, which need a C compiler (C++ for `snmalloc`),
+or on the system's allocator with `--no-default-features`. None changes
+anything else the server does:
 
 ```
 cargo build --release -p turboreld --features mimalloc
+cargo build --release -p turboreld --no-default-features
 ```
+
+jemalloc's options, as jemalloc's manual names them, are set for one run
+of the server by the environment variable `_TR_JE_MALLOC_CONF`, which
+overrides what the build set. For example
+`_TR_JE_MALLOC_CONF=dirty_decay_ms:10000 turboreld ...` lets freed pages
+wait about ten seconds before they go back to the system.
 
 ## What is installed
 

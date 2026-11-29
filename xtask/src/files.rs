@@ -27,6 +27,9 @@ pub const AES_DIR: &str = "aes/src";
 pub const REPLICATION_DIR: &str = "replication/src";
 /// The vector-instruction kernels' sources (RULES.md D460).
 pub const SIMD_DIR: &str = "simd/src";
+/// The jemalloc allocator's Rust sources, beside its vendored C (RULES.md
+/// D765).
+pub const JEMALLOC_DIR: &str = "jemalloc/src";
 /// Directories, relative to the workspace root, that hold the project's Rust code.
 pub const SOURCE_DIRS: &[&str] = &[
     LIBRARY_DIR,
@@ -47,6 +50,7 @@ pub const SOURCE_DIRS: &[&str] = &[
     REPLICATION_DIR,
     "replication/test",
     SIMD_DIR,
+    JEMALLOC_DIR,
     "support/src",
     "xtask/src",
 ];

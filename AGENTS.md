@@ -59,6 +59,7 @@ Project automation is Rust in `xtask/`, never shell scripts (D7, R-TOOL-1).
 | `lz4/` | `turborel-lz4` | LZ4 compression plug-in |
 | `aes/` | `turborel-aes` | encryption and checksum plug-ins |
 | `replication/` | `turborel-replication` | Viewstamped Replication and its extension points, std only |
+| `jemalloc/` | `turborel-jemalloc` | the server program's default allocator, over jemalloc's vendored C |
 | `support/` | `turborel-test-support` | fixtures the crates' tests share |
 | `xtask/` | `xtask` | the project's checks and tools |
 
@@ -111,7 +112,8 @@ its submodules in `foo/`.
 `verify` treats every lint warning as an error. RULES.md §3 and §4 have
 the full list.
 
-- No `unsafe` (R-SAFE-1), but in `simd/`, each block after a feature check.
+- No `unsafe` (R-SAFE-1), but in `simd/`, each block after a feature check,
+  and in `jemalloc/`, each block one call of jemalloc.
 - No panics in production code. That covers `unwrap`, `expect`, `panic!`,
   `unreachable!`, `todo!`, `unimplemented!`, indexing, slicing and
   `process::exit` (R-ERR-1).

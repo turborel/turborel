@@ -23,6 +23,12 @@ RUN channel="$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)"; \
         exit 1; \
     fi
 
+# make, besides the image's C compiler and sh, builds jemalloc, the
+# server program's allocator (RULES.md D765).
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends make \
+    && rm -rf /var/lib/apt/lists/*
+
 RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,id=turborel-target-${TARGETARCH},target=/src/target,sharing=locked \
     if [ -n "$TARGET_CPU" ]; then export RUSTFLAGS="-C target-cpu=$TARGET_CPU"; fi; \

@@ -98,7 +98,7 @@ verification approach DO-178C expects (§8).
 | D44 | A running statement is cancelled from another thread |
 | D45 | Protocol version 1, and prepared statements |
 | D46 | The command-line client |
-| D765 | The server program allocates through the system's allocator, and an operator may build it on mimalloc, snmalloc or rpmalloc |
+| D765 | The server program allocates through jemalloc wherever it builds, by a binding of its own over jemalloc's vendored source, and an operator may build it on mimalloc, snmalloc, rpmalloc or the system's allocator |
 | D59 | Import is rows from a pluggable source, over a connection |
 | D60 | Collations are sort keys, and a collation never changes |
 | D61 | Regular expressions are XQuery's, by a matcher of our own |
@@ -915,7 +915,7 @@ reviewable and no supply chain needs qualifying. The exceptions are:
 - tokio and socket2 in the server crate (D42)
 - tokio's signals in the command-line client
 - rpassword in the command-line client and `turboreld` (D46)
-- an allocator in `turboreld` only, by a feature an operator picks, never by default (D765)
+- an allocator in `turboreld` only, jemalloc by default where it builds, its C source vendored in `jemalloc/` and bound by turborel's own crate, or one an operator picks (D765)
 
 Generated data counts too. `src/value/collation/unicode13.bin` is no
 dependency, but it can't be read line by line. So `cargo xtask unicode` makes
@@ -3507,43 +3507,89 @@ server's, with features rt and signal only. rpassword 7.5.4 (Apache-2.0)
 reads unechoed terminal input on Unix and Windows, is small enough to
 review, and has been maintained since 2015.
 
-#### D765. The server program allocates through the system's allocator, and an operator may build it on mimalloc, snmalloc or rpmalloc
+#### D765. The server program allocates through jemalloc wherever it builds, by a binding of its own over jemalloc's vendored source, and an operator may build it on mimalloc, snmalloc, rpmalloc or the system's allocator
 
-`turboreld` sets no global allocator by default, so the program that ships,
-and every comparison with other systems, runs on the platform's allocator as
-theirs do. An operator may build it on another with one of its features
-`mimalloc`, `snmalloc` or `rpmalloc`. They exclude each other, and
-`main.rs` refuses to compile with two. Only the program's binary sets one.
-The library crates, `turborel` and `turborel-server` among them, leave the
-choice to whoever links them, and the program's own tests run on the
-system's allocator.
+`turboreld` allocates through jemalloc by default, by its feature
+`jemalloc`, on every target where jemalloc builds. An analytical server
+allocates and frees many buffers from many threads in every statement,
+and jemalloc serves each thread from caches of its own, so what a thread
+frees is handed to its next request without a lock or a trip to the
+system. On the system's allocator, allocating, freeing and clearing
+memory took a large share of the analytical statements profiled.
 
-Each candidate was measured against the system's allocator on TPC-C and
-sysbench, with the server's resident memory read at the end of each run.
-jemalloc was measured too but is not offered, since its build refuses
-Windows' MSVC target. `cargo xtask verify` builds the program once per
-feature, so CI shows each one building on Linux, macOS and Windows and none
-is found broken only when an operator picks it.
+jemalloc's build refuses Windows' MSVC target, so there the program keeps
+the system's allocator. The dependency is declared for the other targets
+only, and the crate builds empty on MSVC, so the workspace builds there as
+everywhere.
 
-In a first round of TPC-C at 8 users, with the log's commit sync off so the
-drive's flushes did not hide the allocator, mimalloc, snmalloc and jemalloc
-each served clearly more transactions than the system's allocator. mimalloc
-and jemalloc also ended the run holding much less resident memory, and
-snmalloc more. rpmalloc's run did not complete, so it is offered unranked.
-The rounds that would rank them were cut short, so none is recommended over
-the others.
+The binding is turborel's own crate, `turborel-jemalloc` (`jemalloc/`),
+not a third party's, so nothing the build needs can be withdrawn or
+changed by anyone else. It holds jemalloc 5.4.0's release source in
+`jemalloc/vendor/`, from the tarball `jemalloc-5.4.0.tar.bz2` of the
+release tagged 5.4.0 (commit `7a34f18502e7b222724097cdcd499b437d189acc`),
+whose SHA-256 is
+`200776fac271093e7c2f21edd6d62657ecd2be578d9328633f2a86bfa6ef4f1d` as the
+release publishes it. The tarball carries a generated configure, so the
+build needs no autoconf. 5.3.0 was tried first. It handed the pages of
+the analytical statements' large buffers back to the system and faulted
+them in again in every statement, and 5.4.0 keeps them. It is trimmed to what building the static library needs,
+and keeps jemalloc's `COPYING`, the BSD-2-Clause license. Its files are
+jemalloc's as released, unchanged, and a new version replaces the tree
+whole.
+
+The crate's `build.rs` runs the vendored configure and make in cargo's
+`OUT_DIR`, out of the source tree, for cargo's target and with its C
+compiler, and links the position-independent static library it makes.
+It builds the static library alone, without C++ or the manual. Its
+public functions take the prefix `_tr_je_` and its internal symbols a
+namespace of their own, so none collides with the C library's `malloc`.
+On macOS it is built without its zone, which would make it the
+process's default zone, so nothing else in the process is routed to it
+unasked. jemalloc's
+statistics stay compiled in, as it ships them. jemalloc's options are its
+own defaults. `build.rs` holds the options built in (`MALLOC_CONF`, given
+to configure's `--with-malloc-conf` when not empty), and an operator's
+`_TR_JE_MALLOC_CONF` overrides them for a run, as jemalloc reads its
+environment after them. The build needs a C
+compiler, `sh` and make, GNU make on the BSDs.
+
+`Jemalloc`, the crate's `GlobalAlloc`, allocates by `mallocx`, resizes by
+`rallocx` and frees by `sdallocx`, which is told the size and so spares
+jemalloc a lookup. It asks for an alignment with `MALLOCX_ALIGN` only
+when the alignment exceeds jemalloc's quantum, 16 bytes on 64-bit
+targets, or the size, since jemalloc aligns every size class at least to
+the smaller of the two. Zeroed memory is asked with `MALLOCX_ZERO`, which
+skips clearing pages fresh from the system. Each unsafe block is one call
+of jemalloc with its SAFETY comment. It is the second exception to
+R-SAFE-1, after `turborel-simd` (D460), with that crate's lints, the
+workspace's but for allowing unsafe code and denying an unsafe operation
+outside a block or a block without its comment.
+
+An operator may build the program on another allocator with one of the
+features `mimalloc`, `snmalloc` or `rpmalloc`, which takes jemalloc's
+place, or on the system's allocator with `--no-default-features`. The
+three exclude each other, and `main.rs` refuses to compile with two. Only
+the program's binary sets one. The library crates, `turborel` and
+`turborel-server` among them, leave the choice to whoever links them, and
+the test binaries run on the system's allocator, though the program they
+start runs as built. `cargo xtask verify` builds the program once per
+opt-in feature, so CI shows each one building on Linux, macOS and Windows
+and none is found broken only when an operator picks it.
 
 An allocator only makes allocation cheaper. The core cuts its own
 allocations independently, in the paths that make them, and that work is
-what the shipped build gains from.
+what every build gains from.
 
-R-SAFE-4 records three dependencies, each optional and none in a library
-crate. mimalloc 0.1.52 (MIT) with libmimalloc-sys 0.1.49 builds mimalloc's
-C sources with cc. snmalloc-rs 0.7.6 (MIT) with snmalloc-sys 0.7.6 builds
+R-SAFE-4 records four dependencies, each in `turboreld` alone and none in a
+library crate. jemalloc 5.4.0 (BSD-2-Clause) is vendored and reviewed as
+the source in the tree, bound by turborel's own code, and the default.
+mimalloc 0.1.52 (MIT) with libmimalloc-sys 0.1.49 builds mimalloc's C
+sources with cc. snmalloc-rs 0.7.6 (MIT) with snmalloc-sys 0.7.6 builds
 snmalloc's C++ with cc, without CMake (its feature `build_cc`). rpmalloc
 0.2.2 (MIT or Apache-2.0) with rpmalloc-sys 0.2.3 builds rpmalloc's C with
-cc. Each declares its `GlobalAlloc` once in its own crate, so the program's
-`#[global_allocator]` static is safe code and R-SAFE-1 holds.
+cc. These three are optional, and each declares its `GlobalAlloc` once in
+its own crate. So does `turborel-jemalloc`, and the program's
+`#[global_allocator]` static is safe code whichever is chosen.
 
 #### D59. Import is rows from a pluggable source, over a connection
 
@@ -12618,9 +12664,10 @@ AVX2, AVX-512 and NEON, a module for each level (`x86/`, `aarch64/`),
 each held to the portable bodies bit for bit by the kernels' contract.
 A `Simd` is made only of a level the processor has (`detect`,
 `with_level`), which every unsafe call of a `#[target_feature]` function
-rests on, a SAFETY comment on each block. It is the only crate that
-writes unsafe code, its own lints allowing it and denying an unsafe
-operation outside a block and a block without its comment.
+rests on, a SAFETY comment on each block. It is the first of the two
+crates that write unsafe code, `turborel-jemalloc` the other (D765), its
+own lints allowing it and denying an unsafe operation outside a block
+and a block without its comment.
 
 A database takes one registered set of kernels
 (`Database::register_kernels`, `db/kernels.rs`), before it opens its
@@ -23382,7 +23429,7 @@ text column while its keys are few.
 
 What chooses the most is the statement that runs next. A grouping's
 chunks are freed when it ends, and the system's allocator, which the
-server runs on (D765), keeps freed memory and hands the next statement
+server ran on when they were measured (D765), keeps freed memory and hands the next statement
 only the blocks its requests fit. Measured in the server, a grouping by
 integers run after groupings by long texts took more fresh memory, held
 more at its peak and ran longer after chunks of 64 KiB than after chunks
@@ -27083,10 +27130,10 @@ under a target's directory is a module of that target.
 
 | ID | Rule | Checked by |
 |---|---|---|
-| R-SAFE-1 | No `unsafe` code, but in the crate `turborel-simd` (D460), where each block **shall** follow a check of the processor's features and carry a SAFETY comment. | `unsafe_code = "forbid"`; `undocumented_unsafe_blocks` in `simd/` |
+| R-SAFE-1 | No `unsafe` code, but in the crate `turborel-simd` (D460), where each block **shall** follow a check of the processor's features and carry a SAFETY comment, and in the crate `turborel-jemalloc` (D765), where each block **shall** be one call of jemalloc and carry a SAFETY comment. | `unsafe_code = "forbid"`; `undocumented_unsafe_blocks` in `simd/` and `jemalloc/` |
 | R-SAFE-2 | No `mem::forget`, `process::exit` or global mutable state. | `mem_forget`, `exit`; review |
 | R-SAFE-3 | `dyn Trait` **shall** appear only at the extension points listed atop `src/db.rs`, the traits they hand out, the storage foundation's traits (D30), and row streams, and at a boundary that keeps a proof of `Send` or `Sync` within the compiler's default recursion limit, marked `[DESIGN]`. Each extension trait **shall** document its contract; every built-in implementation **shall** pass the same contract tests. | review; tests |
-| R-SAFE-4 | Each dependency **shall** have a §1 decision covering rationale, version, license and review; only cryptography and compression plug-ins, the server crate and the command-line client may have any (D3, D26, D42, D46, D48). | review |
+| R-SAFE-4 | Each dependency **shall** have a §1 decision covering rationale, version, license and review; only cryptography and compression plug-ins, the server crate, the command-line client and the server program's allocator, jemalloc's vendored source among them, may have any (D3, D26, D42, D46, D48, D765). | review |
 | R-SAFE-5 | No thread **shall** be started except through the thread manager (`src/threads.rs`, D55), and none unnamed. | xtask; review |
 | R-SAFE-6 | Every hash table, filter, partitioner, sketch, sampler and digest **shall** hash by XXH3 or XXH64 (`src/hash/xxhash.rs`), a checksum by them or the CRC family, and an attacker's keys by SipHash where D357 falls back to it; none by an identity, a bare multiply, FNV or a mix of its own (D460). | review only: clippy cannot tell a hash from arithmetic |
 
