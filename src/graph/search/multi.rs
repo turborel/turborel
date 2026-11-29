@@ -10,8 +10,6 @@
 //! and of that parent the earliest of its steps. So each start's walks are
 //! the ones `bfs.rs` finds, however the lanes share the work.
 
-use std::collections::{HashMap, HashSet};
-
 use super::expand::ahead;
 use super::states::{Context, States, index, walk_to};
 use crate::error::Result;
@@ -19,6 +17,7 @@ use crate::graph::binding::{Letter, PathBinding};
 use crate::graph::limits::Meter;
 use crate::graph::run::{Runner, Thread};
 use crate::graph::view::ElementId;
+use crate::hash::xxhash::{Xxh3Map, Xxh3Set};
 
 /// The starts a batch searches at once, the lanes of a word.
 pub const LANES: usize = 64;
@@ -38,12 +37,12 @@ struct Batch {
     /// Whether each state accepts.
     accepting: Vec<bool>,
     /// Each lane's parent of each state it saw, and the letter.
-    parents: HashMap<(u32, usize), (Option<u32>, Letter)>,
+    parents: Xxh3Map<(u32, usize), (Option<u32>, Letter)>,
     /// Each lane's rank of each state of its last level.
-    ranks: HashMap<(u32, usize), usize>,
+    ranks: Xxh3Map<(u32, usize), usize>,
     /// Each lane's ends found, and the state accepting there.
     found: Vec<Vec<(ElementId, u32)>>,
-    ends: Vec<HashSet<ElementId>>,
+    ends: Vec<Xxh3Set<ElementId>>,
 }
 
 impl Batch {
@@ -61,7 +60,7 @@ impl Batch {
 
     /// Settles a level. Each lane's new states, by their keys, get their
     /// parents, ranks and ends. It gives the next frontier.
-    fn settle(&mut self, ctx: &Context<'_>, candidates: HashMap<(u32, usize), (Key, Option<u32>, Letter)>) -> HashMap<u32, u64> {
+    fn settle(&mut self, ctx: &Context<'_>, candidates: Xxh3Map<(u32, usize), (Key, Option<u32>, Letter)>) -> Xxh3Map<u32, u64> {
         let mut by_lane: Vec<Vec<Reached>> = vec![Vec::new(); self.found.len()];
         for ((node, lane), (key, parent, letter)) in candidates {
             if let Some(list) = by_lane.get_mut(lane) {
@@ -69,7 +68,7 @@ impl Batch {
             }
         }
         self.ranks.clear();
-        let mut frontier: HashMap<u32, u64> = HashMap::new();
+        let mut frontier: Xxh3Map<u32, u64> = Xxh3Map::default();
         for (lane, mut list) in by_lane.into_iter().enumerate() {
             list.sort_unstable_by_key(|entry| entry.0);
             for (rank, (_, node, parent, letter)) in list.into_iter().enumerate() {
@@ -118,9 +117,9 @@ fn lanes(mask: u64) -> impl Iterator<Item = usize> {
 
 /// Keeps, for each lane of `mask` new to `node`, the least-keyed way it is reached.
 fn offer(
-    candidates: &mut HashMap<(u32, usize), (Key, Option<u32>, Letter)>,
+    candidates: &mut Xxh3Map<(u32, usize), (Key, Option<u32>, Letter)>,
     (node, mask): (u32, u64),
-    ranks: &HashMap<(u32, usize), usize>,
+    ranks: &Xxh3Map<(u32, usize), usize>,
     (parent, step, letter): (Option<u32>, usize, Letter),
 ) {
     for lane in lanes(mask) {
@@ -146,12 +145,12 @@ pub(super) fn multi_source(ctx: &Context<'_>, starts: &[ElementId], meter: &mut 
         states: States::of(ctx.nfa),
         seen: Vec::new(),
         accepting: Vec::new(),
-        parents: HashMap::new(),
-        ranks: HashMap::new(),
+        parents: Xxh3Map::default(),
+        ranks: Xxh3Map::default(),
         found: vec![Vec::new(); count],
-        ends: vec![HashSet::new(); count],
+        ends: vec![Xxh3Set::default(); count],
     };
-    let mut candidates = HashMap::new();
+    let mut candidates = Xxh3Map::default();
     for (lane, &start) in starts.iter().take(LANES).enumerate() {
         for (step, (note, threads)) in runner.start(start)?.into_iter().enumerate() {
             let letter = batch.states.first(start, note);
@@ -164,7 +163,7 @@ pub(super) fn multi_source(ctx: &Context<'_>, starts: &[ElementId], meter: &mut 
     'levels: while !frontier.is_empty() {
         let mut ordered: Vec<(u32, u64)> = frontier.drain().collect();
         ordered.sort_unstable_by_key(|&(node, _)| node);
-        let mut offers = HashMap::new();
+        let mut offers = Xxh3Map::default();
         for (at, &(node, mask)) in ordered.iter().enumerate() {
             ahead(&mut runner, &batch.states, (&ordered, at), |&(n, _)| n)?;
             meter.check()?;

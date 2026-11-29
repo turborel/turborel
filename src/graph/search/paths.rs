@@ -13,7 +13,7 @@
 //! bound them [GS §20].
 
 use std::cmp::Reverse;
-use std::collections::{BinaryHeap, HashMap, VecDeque};
+use std::collections::{BinaryHeap, VecDeque};
 
 use super::ranked::{Cost, edge_cost};
 use super::selection::Selection;
@@ -24,6 +24,7 @@ use crate::graph::limits::Meter;
 use crate::graph::program::Selector;
 use crate::graph::run::{Runner, Thread, Walk};
 use crate::graph::view::{ElementId, Hop};
+use crate::hash::xxhash::Xxh3Map;
 
 /// A step a frame may take, its hop (none for a start), letter and threads.
 type Child = (Option<Hop>, Letter, Vec<Thread>);
@@ -49,7 +50,7 @@ pub(crate) struct Dfs<'s> {
     starts: VecDeque<ElementId>,
     start: Option<ElementId>,
     /// The paths given of each partition.
-    counts: HashMap<(ElementId, ElementId), usize>,
+    counts: Xxh3Map<(ElementId, ElementId), usize>,
     pub(super) meter: Meter,
 }
 
@@ -57,7 +58,7 @@ impl<'s> Dfs<'s> {
     /// A search from each of `starts`, keeping what `selector` keeps.
     pub(super) fn new(ctx: Context<'s>, selector: Selector, starts: Vec<ElementId>, meter: Meter) -> Dfs<'s> {
         let runner = Runner::new(ctx.nfa, ctx.view);
-        let (walk, notes, frames, counts) = (Walk::default(), Notes::default(), Vec::new(), HashMap::new());
+        let (walk, notes, frames, counts) = (Walk::default(), Notes::default(), Vec::new(), Xxh3Map::default());
         Dfs { ctx, runner, selector, walk, notes, frames, starts: starts.into(), start: None, counts, meter }
     }
 

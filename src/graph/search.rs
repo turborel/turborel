@@ -26,7 +26,6 @@ mod ranked;
 mod selection;
 mod states;
 
-use std::collections::HashSet;
 use std::fmt;
 use std::sync::Arc;
 
@@ -39,6 +38,7 @@ use super::nfa::Nfa;
 use super::program::{CostHook, PathPattern, PostfilterHook, Selector};
 use super::view::{ElementId, GraphSize, GraphView};
 use crate::error::Result;
+use crate::hash::xxhash::Xxh3Set;
 use crate::txn::Stop;
 use paths::Dfs;
 use states::{Context, Costs};
@@ -201,7 +201,7 @@ impl<'v> PathSearch<'v> {
     }
 
     /// The context of a search ending at `ends`, if given.
-    fn context(&self, ends: Option<Arc<HashSet<ElementId>>>) -> Context<'_> {
+    fn context(&self, ends: Option<Arc<Xxh3Set<ElementId>>>) -> Context<'_> {
         let cost = match (&self.cost, self.selector.by_cost()) {
             (_, false) => Costs::Length,
             (Some(hook), true) => Costs::Hook(&hook.0),
@@ -252,7 +252,7 @@ impl<'v> PathSearch<'v> {
 
     /// `starts`, each once, in element order if deterministic.
     fn order(&self, starts: &[ElementId]) -> Vec<ElementId> {
-        let mut seen = HashSet::new();
+        let mut seen = Xxh3Set::default();
         let mut ordered: Vec<ElementId> = starts.iter().copied().filter(|s| seen.insert(*s)).collect();
         if self.options.deterministic {
             ordered.sort_unstable();

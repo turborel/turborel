@@ -12,7 +12,7 @@
 //! would otherwise give endless walks of the least cost.
 
 use std::cmp::{Ordering, Reverse};
-use std::collections::{BinaryHeap, HashMap, HashSet};
+use std::collections::BinaryHeap;
 
 use super::states::{Context, Costs, States, index, walk_to};
 use crate::error::Result;
@@ -21,6 +21,7 @@ use crate::graph::limits::{Meter, cost_error};
 use crate::graph::program::Selector;
 use crate::graph::run::Runner;
 use crate::graph::view::ElementId;
+use crate::hash::xxhash::{Xxh3Map, Xxh3Set};
 
 /// A cost, ordered totally.
 #[derive(Clone, Copy, Debug)]
@@ -80,7 +81,7 @@ struct Ranked<'c, 's> {
     parents: Vec<(Option<u32>, Letter)>,
     queue: BinaryHeap<Reverse<(Cost, u32)>>,
     /// How often each state was taken, and at what cost first.
-    taken: HashMap<u32, (usize, f64)>,
+    taken: Xxh3Map<u32, (usize, f64)>,
     ends: Vec<(ElementId, Vec<u32>, f64)>,
 }
 
@@ -151,7 +152,7 @@ impl Ranked<'_, '_> {
     /// Whether every end given is complete.
     fn closed(&self, cost: f64) -> bool {
         let all = self.selector == Selector::AllCheapest;
-        let done: HashSet<ElementId> =
+        let done: Xxh3Set<ElementId> =
             self.ends.iter().filter(|e| if all { Cost(e.2) < Cost(cost) } else { e.1.len() >= self.k }).map(|e| e.0).collect();
         self.ctx.all_found(&done)
     }
@@ -188,7 +189,7 @@ pub(super) fn ranked(ctx: &Context<'_>, start: ElementId, selector: Selector, me
         entries: Vec::new(),
         parents: Vec::new(),
         queue: BinaryHeap::new(),
-        taken: HashMap::new(),
+        taken: Xxh3Map::default(),
         ends: Vec::new(),
     };
     for (note, threads) in runner.start(start)? {

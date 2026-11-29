@@ -3,8 +3,6 @@
 //! and ANY. The first state accepting at a vertex is reached by a shortest
 //! walk there, kept by its parent pointers.
 
-use std::collections::HashSet;
-
 use super::expand::{ahead, prefetch};
 use super::states::{Context, States, walk_to};
 use crate::error::Result;
@@ -12,6 +10,7 @@ use crate::graph::binding::{Letter, PathBinding};
 use crate::graph::limits::Meter;
 use crate::graph::run::Runner;
 use crate::graph::view::ElementId;
+use crate::hash::xxhash::Xxh3Set;
 
 /// A breadth-first search's states, each with its parent and letter, and
 /// the first state accepting at each end found.
@@ -20,7 +19,7 @@ pub(super) struct Tree {
     pub(super) states: States,
     pub(super) parents: Vec<(Option<u32>, Letter)>,
     pub(super) found: Vec<(ElementId, u32)>,
-    pub(super) ends: HashSet<ElementId>,
+    pub(super) ends: Xxh3Set<ElementId>,
 }
 
 impl Tree {

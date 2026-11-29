@@ -3,10 +3,9 @@
 //! searches are tested and measured on it, and EXPLAIN describes a
 //! search against an empty one, before any store is read.
 
-use std::collections::HashMap;
-
 use super::view::{ElementId, Endpoints, GraphSize, GraphView, Hop, LabelId, Orientation, TableId, Way, no_element};
 use crate::error::Result;
+use crate::hash::xxhash::Xxh3Map;
 use crate::storage::RowId;
 
 /// A property's value.
@@ -37,12 +36,12 @@ struct HeldEdge {
 /// the order they are added.
 #[derive(Debug, Default)]
 pub struct InMemoryGraph {
-    vertices: HashMap<ElementId, Held>,
-    edges: HashMap<ElementId, HeldEdge>,
+    vertices: Xxh3Map<ElementId, Held>,
+    edges: Xxh3Map<ElementId, HeldEdge>,
     /// The edges at each vertex, in the order added.
-    incident: HashMap<ElementId, Vec<(ElementId, Endpoints)>>,
+    incident: Xxh3Map<ElementId, Vec<(ElementId, Endpoints)>>,
     /// The next row of each table.
-    next: HashMap<TableId, RowId>,
+    next: Xxh3Map<TableId, RowId>,
 }
 
 impl InMemoryGraph {

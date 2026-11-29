@@ -4,8 +4,6 @@
 //! offered in order of length or cost, and whether it is complete, so a
 //! search whose ends are given may stop.
 
-use std::collections::HashSet;
-
 use super::ranked::Cost;
 use super::states::Context;
 use crate::error::Result;
@@ -13,6 +11,7 @@ use crate::graph::binding::PathBinding;
 use crate::graph::limits::Meter;
 use crate::graph::program::Selector;
 use crate::graph::view::ElementId;
+use crate::hash::xxhash::Xxh3Set;
 
 /// One partition, its end, the paths kept, and their measures, each once.
 struct Part {
@@ -81,7 +80,7 @@ impl Selection {
     /// Whether every end given has a complete partition, paths now
     /// being offered at `measure`.
     pub(super) fn closed(&self, ctx: &Context<'_>, measure: f64) -> bool {
-        let done: HashSet<ElementId> = self.parts.iter().filter(|p| self.complete(p, Cost(measure))).map(|p| p.end).collect();
+        let done: Xxh3Set<ElementId> = self.parts.iter().filter(|p| self.complete(p, Cost(measure))).map(|p| p.end).collect();
         ctx.all_found(&done)
     }
 

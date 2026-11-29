@@ -11,11 +11,11 @@
 //! Two runs of the automaton giving one sequence of letters give one
 //! binding, which is the deduplication of path pattern union.
 
-use std::collections::HashMap;
 use std::fmt;
 
 use super::program::VarId;
 use super::view::ElementId;
+use crate::hash::xxhash::Xxh3Map;
 
 /// The variables bound at one vertex, or the branches taken before it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -33,7 +33,7 @@ pub(super) type NoteId = u32;
 #[derive(Debug, Default)]
 pub(super) struct Notes {
     all: Vec<Note>,
-    ids: HashMap<Note, NoteId>,
+    ids: Xxh3Map<Note, NoteId>,
     /// The number of the note of nothing bound, the most common, once
     /// interned. It is found without hashing.
     empty: Option<NoteId>,

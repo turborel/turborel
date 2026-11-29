@@ -13,13 +13,12 @@
 //! restrictor [GS §7.1] [P1 Fig. 7]. The whole path's restrictor is
 //! checked against bitsets of the path's vertices and edges.
 
-use std::collections::{HashMap, HashSet};
-
 use super::binding::Note;
 use super::nfa::{Compiled, Instr, Nfa, Test};
 use super::program::{Bound, Restrictor, VarId};
 use super::view::{ElementId, GraphView, Hop, LabelId, Orientation};
 use crate::error::Result;
+use crate::hash::xxhash::{Xxh3Map, Xxh3Set};
 
 mod deferred;
 
@@ -57,7 +56,7 @@ pub(super) struct Successor {
 pub(super) struct Walk {
     pub(super) vertices: Vec<ElementId>,
     pub(super) edges: Vec<ElementId>,
-    dense: HashMap<ElementId, usize>,
+    dense: Xxh3Map<ElementId, usize>,
     seen: Vec<u64>,
 }
 
@@ -154,9 +153,9 @@ pub(super) struct Runner<'a> {
     /// \[DESIGN\] Closures already taken, by their seeds and the vertex's
     /// labels, when nothing else decides them. That is so of an automaton
     /// with no register, counter, restrictor or prefilter.
-    memo: Option<HashMap<Closed, Closure>>,
+    memo: Option<Xxh3Map<Closed, Closure>>,
     /// The hops of a frontier's vertices, found at once (`prefetch`).
-    fetched: HashMap<(ElementId, Orientation), Vec<Hop>>,
+    fetched: Xxh3Map<(ElementId, Orientation), Vec<Hop>>,
 }
 
 /// What a closure of a plain automaton depends on. That is its seeds and
@@ -176,7 +175,7 @@ impl<'a> Runner<'a> {
             }
         }
         let plain = nfa.plain() && nfa.tests.iter().all(|t| t.filter.is_none()) && nfa.scopes.iter().all(|s| s.filter.is_none());
-        Runner { nfa, view, restrictors, labels: Vec::new(), memo: plain.then(HashMap::new), fetched: HashMap::new() }
+        Runner { nfa, view, restrictors, labels: Vec::new(), memo: plain.then(Xxh3Map::default), fetched: Xxh3Map::default() }
     }
 
     /// \[DESIGN\] Finds the hops of each of `asked` at once, a vectorized
@@ -392,7 +391,7 @@ impl<'a> Runner<'a> {
     /// The closure itself, as `closure` gives it.
     fn close(&mut self, vertex: ElementId, position: usize, seeds: Vec<Thread>) -> Result<Vec<(Note, Vec<Thread>)>> {
         let mut stack: Vec<(Thread, Note)> = seeds.into_iter().map(|t| (t, Note::default())).collect();
-        let mut seen: HashSet<(Thread, Note)> = HashSet::new();
+        let mut seen: Xxh3Set<(Thread, Note)> = Xxh3Set::default();
         let mut done: Vec<(Note, Vec<Thread>)> = Vec::new();
         while let Some((thread, note)) = stack.pop() {
             let firsts = self.nfa.closure.get(thread.pc).cloned().unwrap_or_default();

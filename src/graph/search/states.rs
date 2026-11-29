@@ -7,7 +7,6 @@
 //! up to `DENSE_ROWS` rows of a table and `DENSE_TABLES` tables; and the
 //! set last made is compared before the sets are hashed.
 
-use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::error::Result;
@@ -16,6 +15,7 @@ use crate::graph::nfa::Nfa;
 use crate::graph::program::CostFn;
 use crate::graph::run::{Runner, Successor, Thread};
 use crate::graph::view::{ElementId, GraphView};
+use crate::hash::xxhash::{Xxh3Map, Xxh3Set};
 
 /// \[DESIGN\] The bytes a state is counted as, for its entries in the
 /// maps, its parent and its letter.
@@ -91,7 +91,7 @@ pub(crate) struct Context<'s> {
     /// The cost of an edge.
     pub(crate) cost: Costs<'s>,
     /// The vertices a path may end at, if they are given.
-    pub(crate) ends: Option<Arc<HashSet<ElementId>>>,
+    pub(crate) ends: Option<Arc<Xxh3Set<ElementId>>>,
 }
 
 impl Context<'_> {
@@ -101,7 +101,7 @@ impl Context<'_> {
     }
 
     /// Whether every end given is in `found`.
-    pub(super) fn all_found(&self, found: &HashSet<ElementId>) -> bool {
+    pub(super) fn all_found(&self, found: &Xxh3Set<ElementId>) -> bool {
         self.ends.as_ref().is_some_and(|ends| ends.iter().all(|e| found.contains(e)))
     }
 
@@ -121,9 +121,9 @@ pub(super) struct States {
     dense: Option<Dense>,
     /// The set last found, and its number.
     last: Option<(Vec<Thread>, u32)>,
-    sets: HashMap<Vec<Thread>, u32>,
+    sets: Xxh3Map<Vec<Thread>, u32>,
     threads: Vec<Vec<Thread>>,
-    nodes: HashMap<(ElementId, u32), u32>,
+    nodes: Xxh3Map<(ElementId, u32), u32>,
     /// Each state's vertex and set.
     of: Vec<(ElementId, u32)>,
     pub(super) notes: Notes,

@@ -9,8 +9,6 @@
 //! The walk found is spelled out again forwards, along its elements, to
 //! give its letters.
 
-use std::collections::HashMap;
-
 use super::states::Context;
 use crate::error::Result;
 use crate::graph::binding::{Letter, Notes, PathBinding};
@@ -18,6 +16,7 @@ use crate::graph::limits::Meter;
 use crate::graph::nfa::Instr;
 use crate::graph::run::{Runner, Thread};
 use crate::graph::view::{ElementId, Hop};
+use crate::hash::xxhash::Xxh3Map;
 
 /// A state, a vertex and an instruction.
 type State = (ElementId, usize);
@@ -25,7 +24,7 @@ type State = (ElementId, usize);
 /// One side's search, each state's distance and the step it was reached by.
 #[derive(Default)]
 struct Side {
-    seen: HashMap<State, (usize, Option<(State, ElementId)>)>,
+    seen: Xxh3Map<State, (usize, Option<(State, ElementId)>)>,
     frontier: Vec<State>,
 }
 
@@ -43,9 +42,9 @@ impl Side {
 
 /// For each instruction an edge instruction leads to, the edge
 /// instructions it may come after, whatever the vertex's tests.
-fn reverse(runner: &Runner<'_>) -> HashMap<usize, Vec<usize>> {
+fn reverse(runner: &Runner<'_>) -> Xxh3Map<usize, Vec<usize>> {
     let nfa = runner.nfa;
-    let mut before: HashMap<usize, Vec<usize>> = HashMap::new();
+    let mut before: Xxh3Map<usize, Vec<usize>> = Xxh3Map::default();
     for (pc, instr) in nfa.instrs.iter().enumerate() {
         if let Instr::Edge { next, .. } = instr {
             for target in reach_ignoring_tests(nfa, *next) {
@@ -105,7 +104,7 @@ fn forward(runner: &mut Runner<'_>, side: &mut Side, distance: usize, meter: &mu
 /// The backward level of `side`, the states each of its states is reached from.
 fn backward(
     runner: &mut Runner<'_>,
-    before: &HashMap<usize, Vec<usize>>,
+    before: &Xxh3Map<usize, Vec<usize>>,
     side: &mut Side,
     distance: usize,
     meter: &mut Meter,

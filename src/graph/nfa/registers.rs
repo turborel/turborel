@@ -12,11 +12,10 @@
 //! joined on is kept, so a thread of a pattern with neither is an
 //! instruction alone.
 
-use std::collections::HashMap;
-
 use super::{Compiled, Pending, Scope, ScopeKind, Test};
 use crate::error::Result;
 use crate::graph::program::{ElementTest, Filter, Read, Restrictor, Selector, VarId, WHOLE_PATH, termination};
+use crate::hash::xxhash::Xxh3Map;
 
 /// The tests and scopes compiled, the restricted scopes' slots and the
 /// registers, and the deferred prefilters.
@@ -28,11 +27,11 @@ type Numbered = (Option<usize>, ScopeKind, Restrictor, Option<Filter>);
 /// The registers chosen for a pattern.
 pub(super) struct Registers {
     /// Each register by its scope and variable, and whether it joins.
-    current: HashMap<(usize, VarId), (usize, bool)>,
+    current: Xxh3Map<(usize, VarId), (usize, bool)>,
     /// Each PREV register by its quantifier and variable, and its source.
-    previous: HashMap<(usize, VarId), (usize, usize)>,
+    previous: Xxh3Map<(usize, VarId), (usize, usize)>,
     /// Each FIRST register by its quantifier and variable, and its source.
-    first: HashMap<(usize, VarId), (usize, usize)>,
+    first: Xxh3Map<(usize, VarId), (usize, usize)>,
     count: usize,
     /// The parent of each scope.
     parents: Vec<Option<usize>>,
@@ -55,9 +54,9 @@ impl Registers {
     pub(super) fn allocate(numbering: &super::Numbering, selector: Selector) -> Result<Registers> {
         let parents = numbering.scopes.iter().map(|s| s.0).collect();
         let mut chosen = Registers {
-            current: HashMap::new(),
-            previous: HashMap::new(),
-            first: HashMap::new(),
+            current: Xxh3Map::default(),
+            previous: Xxh3Map::default(),
+            first: Xxh3Map::default(),
             count: 0,
             parents,
             path: None,
@@ -124,7 +123,7 @@ impl Registers {
     /// \[GS §6.4\] A register joining each variable bound twice or more
     /// as a singleton of one scope.
     fn joins(&mut self, tests: &[(usize, ElementTest, bool)], scopes: &[Numbered]) {
-        let mut counts: HashMap<(usize, VarId), usize> = HashMap::new();
+        let mut counts: Xxh3Map<(usize, VarId), usize> = Xxh3Map::default();
         for (scope, test, _) in tests {
             if let Some(var) = test.var {
                 let count = counts.entry((self.singleton_scope(*scope, scopes), var)).or_insert(0);
@@ -145,7 +144,7 @@ impl Registers {
         &mut self,
         filter: &Filter,
         (scope, own): (usize, Option<VarId>),
-        sites: &HashMap<VarId, Vec<usize>>,
+        sites: &Xxh3Map<VarId, Vec<usize>>,
         scopes: &[Numbered],
     ) -> Result<()> {
         for read in &filter.reads {
@@ -193,7 +192,7 @@ impl Registers {
         (k, own): (usize, Option<VarId>),
         filter: &Filter,
         scope: usize,
-        (sites, scopes): (&HashMap<VarId, Vec<usize>>, &[Numbered]),
+        (sites, scopes): (&Xxh3Map<VarId, Vec<usize>>, &[Numbered]),
     ) -> Result<()> {
         if !filter.reads.iter().any(|r| r.later) {
             return Ok(());
@@ -260,7 +259,7 @@ impl Registers {
     }
 
     /// A prefilter with its reads resolved, of a pattern of `scope`.
-    fn compiled(&self, filter: &Filter, scope: usize, sites: &HashMap<VarId, Vec<usize>>) -> Compiled {
+    fn compiled(&self, filter: &Filter, scope: usize, sites: &Xxh3Map<VarId, Vec<usize>>) -> Compiled {
         let chain = self.ancestors(scope);
         let reads = filter
             .reads
@@ -281,7 +280,7 @@ impl Registers {
     /// scopes' slots, and the number of registers.
     pub(super) fn finish(&self, tests: &[(usize, ElementTest, bool)], scopes: &[Numbered]) -> Finished {
         let sites = sites(tests);
-        let mut slots = HashMap::new();
+        let mut slots = Xxh3Map::default();
         for (scope, numbered) in scopes.iter().enumerate() {
             if numbered.2 != Restrictor::Walk {
                 let next = slots.len();
@@ -326,7 +325,7 @@ impl Registers {
         scope: usize,
         test: &ElementTest,
         edge: bool,
-        (sites, slots): (&HashMap<VarId, Vec<usize>>, &HashMap<usize, usize>),
+        (sites, slots): (&Xxh3Map<VarId, Vec<usize>>, &Xxh3Map<usize, usize>),
     ) -> Test {
         let chain = self.ancestors(scope);
         let binds = test.var.map_or_else(Vec::new, |var| chain.iter().filter_map(|&s| self.current.get(&(s, var)).copied()).collect());
@@ -337,7 +336,7 @@ impl Registers {
     }
 
     /// A scope compiled, with what it clears and sets as it begins.
-    fn scope(&self, scope: usize, numbered: &Numbered, (sites, slots): (&HashMap<VarId, Vec<usize>>, &HashMap<usize, usize>)) -> Scope {
+    fn scope(&self, scope: usize, numbered: &Numbered, (sites, slots): (&Xxh3Map<VarId, Vec<usize>>, &Xxh3Map<usize, usize>)) -> Scope {
         let iterations: Vec<usize> = (0..self.parents.len()).filter(|&s| self.parents.get(s).copied().flatten() == Some(scope)).collect();
         let owned = |s: &usize| *s == scope || (matches!(numbered.1, ScopeKind::Quantifier { .. }) && iterations.contains(s));
         let mut clears: Vec<usize> = self.current.iter().filter(|((s, _), _)| owned(s)).map(|(_, r)| r.0).collect();
@@ -359,8 +358,8 @@ impl Registers {
 }
 
 /// The scopes each variable is bound in.
-fn sites(tests: &[(usize, ElementTest, bool)]) -> HashMap<VarId, Vec<usize>> {
-    let mut sites: HashMap<VarId, Vec<usize>> = HashMap::new();
+fn sites(tests: &[(usize, ElementTest, bool)]) -> Xxh3Map<VarId, Vec<usize>> {
+    let mut sites: Xxh3Map<VarId, Vec<usize>> = Xxh3Map::default();
     for (scope, test, _) in tests {
         if let Some(var) = test.var {
             sites.entry(var).or_default().push(*scope);

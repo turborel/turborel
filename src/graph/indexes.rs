@@ -3,9 +3,8 @@
 //! method gives. They are the members of an element table by dense id, and
 //! whether vertices reach others by an edge table's edges.
 
-use std::collections::HashMap;
-
 use crate::error::Result;
+use crate::hash::xxhash::Xxh3Map;
 use crate::index::Key;
 use crate::storage::RowId;
 
@@ -23,7 +22,7 @@ pub struct MemberSet {
     /// Of each number, whether a row of it has an entry, by bit.
     live: Vec<u64>,
     /// Each row's number.
-    ids: HashMap<RowId, u32>,
+    ids: Xxh3Map<RowId, u32>,
 }
 
 /// The word and bit of number `id` in a bitmap.

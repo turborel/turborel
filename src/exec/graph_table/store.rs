@@ -19,7 +19,6 @@
 //! for the search's choice of algorithm and workers, is its tables' row
 //! counts.
 
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use super::labels::GraphLabels;
@@ -28,6 +27,7 @@ use crate::error::Result;
 use crate::exec::Db;
 use crate::graph::adjacency::Adjacency;
 use crate::graph::view::{ElementId, Endpoints, GraphSize, GraphView, Hop, LabelId, Orientation};
+use crate::hash::xxhash::Xxh3Map;
 use crate::index::Probe;
 use crate::logical::{EndShape, GraphMatch};
 use crate::storage::{Condition, Row, RowId, TableStorage};
@@ -46,11 +46,11 @@ pub(super) enum TableRows {
 
 /// The edges of an edge table at each vertex, one way: the edge and the
 /// vertex at its other end.
-type Listed = HashMap<RowId, Vec<(RowId, RowId)>>;
+type Listed = Xxh3Map<RowId, Vec<(RowId, RowId)>>;
 
 /// The rows of a vertex table by the text of the columns an end
 /// references.
-type Lookup = HashMap<String, Vec<RowId>>;
+type Lookup = Xxh3Map<String, Vec<RowId>>;
 
 /// \[EXTENSION\] The graph of a GRAPH_TABLE's element tables.
 pub(super) struct Store {
@@ -58,14 +58,14 @@ pub(super) struct Store {
     graph: Arc<GraphMatch>,
     tables: Vec<TableRows>,
     adjacency: Vec<Option<Arc<dyn Adjacency>>>,
-    lists: Mutex<HashMap<(usize, bool), Arc<Listed>>>,
+    lists: Mutex<Xxh3Map<(usize, bool), Arc<Listed>>>,
     lookups: Mutex<Lookups>,
     /// The label bitmaps of its label indexes (RULES.md D149).
     labels: GraphLabels,
 }
 
 /// The lookups made of each vertex table and its key's columns.
-type Lookups = HashMap<(usize, Vec<usize>), Arc<Lookup>>;
+type Lookups = Xxh3Map<(usize, Vec<usize>), Arc<Lookup>>;
 
 /// The text a key of `values` is found by; none if one is null, which
 /// matches no row.
@@ -109,7 +109,7 @@ impl Store {
             tables.push(rows);
         }
         let labels = GraphLabels::new(db, &graph)?;
-        Ok(Store { tx, graph, tables, adjacency, lists: Mutex::new(HashMap::new()), lookups: Mutex::new(HashMap::new()), labels })
+        Ok(Store { tx, graph, tables, adjacency, lists: Mutex::new(Xxh3Map::default()), lookups: Mutex::new(Xxh3Map::default()), labels })
     }
 
     /// The row of `element`, if the reader sees it.
@@ -168,7 +168,7 @@ impl Store {
         let lookup = if let Some(l) = made {
             l
         } else {
-            let mut l = Lookup::new();
+            let mut l = Lookup::default();
             for (id, row) in self.rows(table)? {
                 if let Some(k) = key_text(&values_of(&row, columns)) {
                     l.entry(k).or_default().push(id);
@@ -196,7 +196,7 @@ impl Store {
             return Ok(Arc::clone(l));
         }
         let ends = self.graph.tables.get(table).and_then(|t| t.ends.as_ref());
-        let mut listed = Listed::new();
+        let mut listed = Listed::default();
         if let Some(ends) = ends {
             let (from, to) = if out { (&ends.source, &ends.destination) } else { (&ends.destination, &ends.source) };
             for (edge, row) in self.rows(table)? {

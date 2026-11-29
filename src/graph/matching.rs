@@ -9,8 +9,6 @@
 //! places, unless one singleton variable binds both, the join that makes
 //! them one. A group variable binding one edge twice is a repeat.
 
-use std::collections::HashSet;
-
 use super::binding::PathBinding;
 use super::program::{MatchMode, PathPattern, Pattern, VarId, VarKind};
 use super::view::ElementId;
@@ -31,8 +29,8 @@ fn singletons<'b>(pattern: &'b PathPattern, binding: &PathBinding) -> Vec<(&'b s
 
 /// The group variables of `pattern`, those within a quantifier that may
 /// repeat its body [GS §6.6]. Their places are not joins.
-fn group_variables(pattern: &PathPattern) -> HashSet<VarId> {
-    let mut out = HashSet::new();
+fn group_variables(pattern: &PathPattern) -> Xxh3Set<VarId> {
+    let mut out = Xxh3Set::default();
     let mut stack: Vec<(&Pattern, bool)> = vec![(&pattern.pattern, false)];
     while let Some((at, grouped)) = stack.pop() {
         match at {
