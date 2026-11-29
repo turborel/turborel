@@ -3,10 +3,10 @@
 //! before its commit record is synced, so a row's next writer goes on at
 //! once. Snapshots read at the durable timestamp (`clock.rs`), so no reader
 //! sees a commit a crash could lose. A transaction learns of a commit not
-//! yet durable only where it reads past its snapshot: a READ COMMITTED
-//! write over the newest committed version, a uniqueness or referential
-//! check of the newest state, or a refusal (SQLCODE -911) a newer commit
-//! caused. Each marks the commit it read (`Txn::depend`), and the
+//! yet durable only where it reads past its snapshot. That is a READ
+//! COMMITTED write over the newest committed version, a uniqueness or
+//! referential check of the newest state, or a refusal (SQLCODE -911) a
+//! newer commit caused. Each marks the commit it read (`Txn::depend`), and the
 //! transaction tells its session nothing until that commit is durable
 //! (`Txn::replied`). A failed sync turns the answer into SQLCODE -922.
 
@@ -15,19 +15,19 @@ use std::sync::atomic::Ordering;
 use super::{Timestamp, Transactions, Txn};
 use crate::error::{Code, Result, SqlError, SqlState};
 
-/// A commit under way, holding its timestamp: until it is dropped, no
+/// A commit under way, holding its timestamp. Until it is dropped, no
 /// snapshot counts commits at or after its timestamp as ended.
 pub(crate) struct Committing<'a> {
     shared: &'a Transactions,
     /// Its commit timestamp.
     pub(crate) at: Timestamp,
-    /// Whether its commit record is synced after it ends, which then marks
-    /// it durable; else it is durable as it ends.
+    /// Whether its commit record is synced after it ends, and the sync then
+    /// marks it durable. Otherwise it is durable as it ends.
     syncing: bool,
 }
 
 impl Committing<'_> {
-    /// Its commit record is synced once it has ended, or it is in doubt:
+    /// Its commit record is synced once it has ended, or it is in doubt. So
     /// it is not durable as it ends.
     pub(super) fn syncs(&mut self) {
         self.syncing = true;
@@ -43,7 +43,7 @@ impl Drop for Committing<'_> {
     }
 }
 
-/// SQLCODE -922: what the session would be told rests on a commit a failed
+/// SQLCODE -922. What the session would be told rests on a commit a failed
 /// sync may have lost.
 fn in_doubt() -> SqlError {
     SqlError::new(
@@ -72,7 +72,7 @@ impl Transactions {
 }
 
 impl Txn {
-    /// It read a version committed at `at` past its snapshot: nothing it
+    /// It read a version committed at `at` past its snapshot. Nothing it
     /// tells its session goes out before that commit is durable.
     pub(crate) fn depend(&self, at: Timestamp) {
         if at > self.origin.shared.clock.durable() {
@@ -85,14 +85,14 @@ impl Txn {
     ///
     /// # Errors
     ///
-    /// `result`'s; SQLCODE -922 in its place if a failed sync halted the
+    /// `result`'s. SQLCODE -922 in its place if a failed sync halted the
     /// durable timestamp before it reached them.
     pub(crate) fn replied<T>(&self, result: Result<T>) -> Result<T> {
         let at = self.depends.load(Ordering::SeqCst);
         if at == 0 {
             return result;
         }
-        // [DESIGN] RULES.md D520: shown waiting for I/O meanwhile.
+        // [DESIGN] RULES.md D520. It is shown waiting for I/O meanwhile.
         self.stop.activity().waits_for_io();
         let durable = self.origin.shared.wait_durable(at);
         self.stop.activity().woke();

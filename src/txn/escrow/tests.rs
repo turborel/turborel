@@ -1,5 +1,5 @@
-//! Unit tests of a table's escrow (`txn/escrow.rs`): what runs as
-//! exclusive of a row runs alone, of that row's shard only (RULES.md
+//! Unit tests of a table's escrow (`txn/escrow.rs`). What runs as
+//! exclusive of a row runs alone in that row's shard only (RULES.md
 //! R-TEST-1).
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -9,9 +9,9 @@ use std::time::Duration;
 
 use super::*;
 
-/// Verifies: [DESIGN] RULES.md D452: while one look and write of a row run
+/// Verifies: [DESIGN] RULES.md D452. While one look and write of a row run
 /// as exclusive of it, a second of the same row waits until the first is
-/// done; one of a row of another shard goes on meanwhile.
+/// done. One of a row of another shard goes on meanwhile.
 #[test]
 fn what_runs_exclusive_of_a_row_runs_alone() {
     let escrow = Arc::new(Escrow::default());

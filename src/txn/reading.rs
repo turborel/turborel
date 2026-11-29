@@ -1,6 +1,6 @@
 //! \[EXTENSION\] How a transaction reads [ISO/IEC 9075:1992 §4.28, §14.1
-//! GR5] (RULES.md D29): at which snapshot, and whether its reads are
-//! checked at commit, as its participants are told
+//! GR5] (RULES.md D29). It reads at a snapshot, and its reads may be
+//! checked at commit. Its participants are told both
 //! (`TableStorage::read_mode`).
 
 use std::sync::atomic::Ordering;
@@ -12,13 +12,13 @@ use crate::error::Result;
 /// GR5] (RULES.md D29).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Reading {
-    /// SERIALIZABLE: at one snapshot, every read checked at commit.
+    /// SERIALIZABLE reads at one snapshot, and every read is checked at commit.
     #[default]
     Serializable,
-    /// REPEATABLE READ: at one snapshot, its reads not checked at commit.
+    /// REPEATABLE READ reads at one snapshot, and its reads are not checked at commit.
     Snapshot,
-    /// READ COMMITTED and READ UNCOMMITTED: as `Snapshot`, at a snapshot
-    /// taken as each statement begins.
+    /// READ COMMITTED and READ UNCOMMITTED read as `Snapshot` does, at a
+    /// snapshot taken as each statement begins.
     Statement,
 }
 
@@ -38,8 +38,8 @@ impl Txn {
         self.snapshot.load(Ordering::SeqCst)
     }
 
-    /// Whether it reads at one snapshot, its own: SERIALIZABLE or
-    /// REPEATABLE READ.
+    /// Whether it reads at one snapshot, its own, as SERIALIZABLE and
+    /// REPEATABLE READ do.
     pub(crate) fn one_snapshot(&self) -> bool {
         self.reading != Reading::Statement
     }
@@ -58,7 +58,7 @@ impl Txn {
     }
 
     /// \[EXTENSION\] Below SERIALIZABLE, makes its reads checked at commit
-    /// from now if `on`, else no longer: constraints are checked, and
+    /// from now if `on`, and no longer if not. Constraints are checked, and
     /// referential actions run, serializably at every level [ISO/IEC
     /// 9075:1992 §4.28].
     ///

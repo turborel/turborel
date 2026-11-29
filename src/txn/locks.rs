@@ -1,14 +1,15 @@
-//! \[DESIGN\] Table locks: strict two-phase locking, so that concurrent
-//! execution is serializable [X3.135-1986 §4.16]. A transaction that finds a
-//! table locked against it is refused at once (`LockWait::NoWait`) or waits
-//! until the holder ends (`LockWait::Wait`), unless waiting would deadlock or
-//! could never end, which is refused at once. A wait ends refused past
-//! `LOCKS.TIMEOUT_MS`, or when its statement is cancelled.
+//! \[DESIGN\] Table locks. They are taken by strict two-phase locking, so
+//! concurrent execution is serializable [X3.135-1986 §4.16]. A transaction
+//! that finds a table locked against it is refused at once
+//! (`LockWait::NoWait`) or waits until the holder ends (`LockWait::Wait`).
+//! A wait that would deadlock or could never end is refused at once. A
+//! wait ends refused past `LOCKS.TIMEOUT_MS`, or when its statement is
+//! cancelled.
 //!
 //! Each table has a lock of its own (RULES.md D29), so transactions on
 //! different tables never touch the same one. Only a transaction about to
-//! wait takes the graph of who waits for whom; the lock order is the table's
-//! lock first, then the graph.
+//! wait takes the graph of who waits for whom. The lock order is the
+//! table's lock first, then the graph.
 
 use std::collections::{HashMap, HashSet};
 use std::fmt::Display;
@@ -33,16 +34,16 @@ pub(super) const STOP_POLL: std::time::Duration = std::time::Duration::from_mill
 /// \[DESIGN\] What a failed undo damaged (RULES.md D19).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Damage {
-    /// Index entries: the rows are as they should be, and the indexes,
-    /// built from them again, are too (`Database::repair_table`).
+    /// Index entries. The rows are as they should be, and the indexes are
+    /// too once built from them again (`Database::repair_table`).
     Indexes,
-    /// Rows: what they should be is the last checkpoint's and the log's,
+    /// Rows. What they should be is in the last checkpoint and the log,
     /// which opening the database again recovers.
     Rows,
 }
 
-/// Index builds under way (`Database::create_index`), which checkpoints
-/// wait for.
+/// The lock waits, and the index builds under way (`Database::create_index`),
+/// which checkpoints wait for.
 impl Transactions {
     /// How many transactions wait for others now.
     ///
@@ -109,7 +110,7 @@ impl Txn {
         self.state().map(|st| st.written.iter().map(|(t, ..)| t.clone()).collect()).unwrap_or_default()
     }
 
-    /// Records that it changed definitions (`db/ddl.rs`): it then commits
+    /// Records that it changed definitions (`db/ddl.rs`). It then commits
     /// through its commit record, as a transaction that wrote does.
     ///
     /// # Errors
@@ -120,25 +121,25 @@ impl Txn {
         Ok(())
     }
 
-    /// Whether it may commit: `check_definitions`, and not once a
-    /// statement of it could not be undone, or its undoing could not be
-    /// logged (RULES.md D19, D25), its state's lock taken once.
+    /// Whether it may commit. It may not if `check_definitions` refuses, or
+    /// once a statement of it could not be undone or its undoing could not
+    /// be logged (RULES.md D19, D25). Its state's lock is taken once.
     ///
     /// # Errors
     ///
-    /// As `check_definitions`; SQLCODE -913, the transaction to be rolled
-    /// back.
+    /// As `check_definitions`. SQLCODE -913 if it is doomed, and is to be
+    /// rolled back.
     pub(crate) fn check_committable(&self) -> Result<()> {
         let st = self.state()?;
         defined(&st.written)?;
         undone(st.doomed)
     }
 
-    /// \[DESIGN\] Whether it may go on: not if a table it wrote has had an
-    /// index added or dropped since (`Database::create_index`,
+    /// \[DESIGN\] Whether it may go on. It may not if a table it wrote has
+    /// had an index added or dropped since (`Database::create_index`,
     /// `db/indexes.rs`). An index added has no entry for what it wrote
-    /// before, so it must not commit, nor read through the index, and can
-    /// only roll back and run again.
+    /// before. So it must not commit or read through the index, and can only
+    /// roll back and run again.
     ///
     /// # Errors
     ///
@@ -168,7 +169,7 @@ fn defined(written: &[(QualifiedName, Arc<TableLock>, u64)]) -> Result<()> {
     }
 }
 
-/// The rule every refusal cites: the statement is undone, and the
+/// The rule every refusal cites. The statement is undone, and the
 /// transaction goes on [X3.135-1986 §7.3 GR3b].
 const UNDONE: &str = "the statement is rejected and undone [X3.135-1986 §7.3 GR3b]";
 
@@ -189,54 +190,55 @@ impl Drop for Collecting<'_> {
     }
 }
 
-/// \[DESIGN\] What the transactions share about one table: who holds its
-/// lock, the signal that a holder released it, whether a failed undo damaged
-/// it (RULES.md D19), the snapshot that last changed its definitions
-/// (RULES.md D27), and when its rows were last changed and compacted
-/// (RULES.md D522). Every snapshot that knows the table shares it.
+/// \[DESIGN\] What the transactions share about one table, besides its
+/// lock (RULES.md D19, D27, D522). Every snapshot that knows the table
+/// shares it.
 #[derive(Default)]
 pub(crate) struct TableLock {
+    /// The holders outside the stripes.
     holders: Mutex<Vec<Holder>>,
     /// How many `holders` lists, so a release finds an empty list unlocked.
     listed: AtomicUsize,
     /// Shared holds taken in stripes (RULES.md D442).
     fast: fast::Stripes,
+    /// Signalled when a holder releases the lock.
     released: Signal,
-    /// Set when a change to the table could not be undone, until
-    /// `Database::repair_table` builds its indexes again, or opening the
-    /// database again recovers its rows (RULES.md D19). The damage a failed
-    /// undo did it (`Damage`), 0 for none.
+    /// The damage a failed undo did the table (`Damage`), 0 for none. It
+    /// stays until `Database::repair_table` builds its indexes again, or
+    /// opening the database again recovers its rows (RULES.md D19).
     damaged: AtomicU8,
     /// The generation of the snapshot that last changed the table's
     /// definitions (an index added or dropped), or 0.
     changed_at: AtomicU64,
-    /// Holds on collection of its garbage: by an index being built
-    /// (`Database::create_index`), which counts every version it finds, and
-    /// by a checkpoint logging the entries of what awaits collection
+    /// Holds on collection of its garbage. An index being built takes one
+    /// (`Database::create_index`), since it counts every version it finds.
+    /// So does a checkpoint logging the entries of what awaits collection
     /// (`db/checkpoint.rs`).
     holds: AtomicUsize,
-    /// The generation of its storage last published by ALTER TABLE, and the
-    /// commit timestamp it was published at (`db/ddl.rs`).
+    /// The generation of its storage last published by ALTER TABLE or
+    /// TRUNCATE TABLE (`db/ddl.rs`).
     generation: AtomicU64,
+    /// The commit timestamp that generation was published at.
     replaced_at: AtomicU64,
     /// The index entries collection could not take back, tried again by
-    /// its next (`txn/owed.rs`).
+    /// its next collections (`txn/owed.rs`).
     pub(crate) owed: OwedRemovals,
-    /// Of each index of it filled from its versions, by name, the latest
+    /// For each index of it filled from its versions, by name, the latest
     /// commit the fill may have counted (`txn/kept.rs`).
     filled: Mutex<Vec<(String, Timestamp)>>,
     /// Whether a transaction's end is collecting its garbage now.
     collecting: AtomicBool,
-    /// Whether it is in the set of tables awaiting collection, kept with
-    /// the set under its lock, so an end that would leave it so changes
-    /// nothing shared (RULES.md D795).
+    /// Whether it is in the set of tables awaiting collection, kept under
+    /// the set's lock. So an end that would leave it so changes nothing
+    /// shared (RULES.md D795).
     noted: AtomicBool,
-    /// When a transaction that wrote it last committed, when its engine's
-    /// maintenance last did some work, and when its statistics were last
-    /// gathered, as a timestamp's instant; 0 for never (TABLE_STATISTICS,
-    /// RULES.md D522; COLUMN_STATISTICS, D991).
+    /// When a transaction that wrote it last committed, as a timestamp's
+    /// instant, 0 for never (TABLE_STATISTICS, RULES.md D522).
     changed: AtomicI64,
+    /// When its engine's maintenance last did some work, 0 for never.
     compacted: AtomicI64,
+    /// When its statistics were last gathered, 0 for never
+    /// (COLUMN_STATISTICS, RULES.md D991).
     gathered: AtomicI64,
     /// The increments reserved on its rows (RULES.md D452).
     pub(crate) escrow: Arc<super::escrow::Escrow>,
@@ -268,16 +270,16 @@ impl TableLock {
         }
     }
 
-    /// Marks the table damaged: in its rows, if `rows`, else in its
-    /// indexes alone; damage to the rows stays so.
+    /// Marks the table damaged, in its rows if `rows`, and else in its
+    /// indexes alone. Damage to the rows stays so.
     pub(super) fn damaged(&self, rows: bool) {
         self.damaged.fetch_max(if rows { 2 } else { 1 }, Ordering::SeqCst);
     }
 
     /// Records that a transaction that wrote it committed at `at`, or that
-    /// its engine's maintenance did some work at `at` if `compacted`: a
-    /// relaxed store, as the last one stored is near enough the latest,
-    /// made only when the instant moves (RULES.md D795).
+    /// its engine's maintenance did some work at `at` if `compacted`. The
+    /// store is relaxed, as the last one stored is near enough the latest,
+    /// and made only when the instant moves (RULES.md D795).
     pub(crate) fn stamp(&self, at: i64, compacted: bool) {
         let stamped = if compacted { &self.compacted } else { &self.changed };
         if stamped.load(Ordering::Relaxed) != at {
@@ -325,8 +327,9 @@ impl TableLock {
 
     /// \[DESIGN\] Whether a statement whose definitions have generation
     /// `generation` of the table, in transaction `tx`, may read or write
-    /// it: not if a later one was published, nor if the transaction began
-    /// before it was; its snapshot does not see the rows copied there.
+    /// it. It may not if a later generation was published. Nor may it if
+    /// the transaction began before that was, because its snapshot does not
+    /// see the rows copied there.
     ///
     /// # Errors
     ///
@@ -352,7 +355,7 @@ impl TableLock {
     }
 
     /// Notes that the index `name` is filled from the table's versions
-    /// committed through `through` (RULES.md D443): it counts each of
+    /// committed through `through` (RULES.md D443). It counts each of
     /// those, so none superseded by then shares an entry with its successor.
     pub(crate) fn filled(&self, name: &str, through: Timestamp) {
         let mut filled = lock_builtin(&self.filled);
@@ -367,8 +370,8 @@ impl TableLock {
     }
 
     /// The table's collection, for one transaction's end at a time
-    /// (RULES.md D445): none while another's is under way, or, if `wait`,
-    /// once it is done.
+    /// (RULES.md D445). It gives none while another's is under way, or, if
+    /// `wait`, waits until it is done.
     pub(crate) fn try_collect(&self, wait: bool) -> Option<Collecting<'_>> {
         loop {
             if !self.collecting.swap(true, Ordering::AcqRel) {
@@ -392,12 +395,12 @@ impl TableLock {
     }
 
     /// Releases `tx`'s hold, and wakes every transaction waiting for the
-    /// table so it can try again. For `Txn`'s `drop`, which cannot report an
-    /// error: the lock is never held across plug-in code, so no panic can
+    /// table so it can try again. `Txn`'s `drop` calls it and cannot report
+    /// an error. The lock is never held across plug-in code, so no panic can
     /// poison it.
     pub(super) fn release(&self, tx: TxId) {
         self.fast.release(tx);
-        // Its holds all in the stripes, and no exclusive request to wake.
+        // Its holds are all in the stripes, and no exclusive request waits.
         if self.listed.load(Ordering::SeqCst) == 0 && !self.fast.blocked() {
             return;
         }
@@ -411,9 +414,9 @@ impl TableLock {
         self.released.notify_all();
     }
 
-    /// An exclusive request of `tx` begins: the stripes take no shared hold
-    /// until it ends, unless `tx` holds the lock exclusively already.
-    /// Whether it blocked them.
+    /// An exclusive request of `tx` begins. The stripes take no shared hold
+    /// until it ends, unless `tx` holds the lock exclusively already. It
+    /// returns whether it blocked them.
     fn block_for(&self, tx: TxId) -> Result<bool> {
         let holders = lock(&self.holders)?;
         if holders.iter().any(|h| h.tx == tx && h.mode == LockMode::Exclusive) {
@@ -424,12 +427,12 @@ impl TableLock {
     }
 }
 
-/// The transactions that wait for others: for each, those it waits for.
+/// The transactions that wait for others, each with those it waits for.
 pub(super) type WaitsFor = HashMap<TxId, Vec<TxId>>;
 
 /// Whether `tx` waiting for `holders` would close a cycle of waiting
-/// transactions back to `tx`: a deadlock. Searched without recursion, each
-/// transaction once (RULES.md R-CF-6).
+/// transactions back to `tx`, which is a deadlock. It searches without
+/// recursion, each transaction once (RULES.md R-CF-6).
 pub(super) fn would_deadlock(waits_for: &WaitsFor, tx: TxId, holders: &[TxId]) -> bool {
     let mut seen: HashSet<TxId> = HashSet::new();
     let mut next: Vec<TxId> = holders.to_vec();
@@ -460,23 +463,23 @@ fn refused(why: &str) -> SqlError {
 impl State {
     /// Takes a lock on `table` in `mode` for `tx`, waiting while another
     /// transaction holds a conflicting one if the setting is `LockWait::Wait`.
-    /// Shared locks are compatible with each other and with an update lock;
-    /// an exclusive lock with none (`LockMode::compatible`). A held lock is
-    /// only ever strengthened.
+    /// Shared locks are compatible with each other and with an update lock,
+    /// and an exclusive lock with none (`LockMode::compatible`). A held
+    /// lock is only ever strengthened.
     ///
     /// # Errors
     ///
     /// SQLCODE -911 if the table is locked and the setting is no-wait, or if
-    /// waiting would deadlock, could never end, or lasts past `LOCKS.TIMEOUT_MS`;
-    /// SQLCODE -920 if its statement is cancelled or past its deadline
-    /// (`Stop::check_now`); SQLCODE -910 if a lock is
+    /// waiting would deadlock, could never end, or lasts past
+    /// `LOCKS.TIMEOUT_MS`. SQLCODE -920 if its statement is cancelled or
+    /// past its deadline (`Stop::check_now`). SQLCODE -910 if a lock is
     /// poisoned.
     pub(crate) fn acquire(&self, tx: &Txn, table: &QualifiedName, mode: LockMode) -> Result<()> {
         acquire_lock(tx, table, self.lock_of(table)?, mode)
     }
 
     /// Takes a lock on the name `name` in `mode` for `tx`, as `acquire`
-    /// does: its table's lock, if it is a table's; else the name's own
+    /// does. That is its table's lock, or else the name's own
     /// (`Transactions::name_lock`), which a table defined under it takes.
     ///
     /// # Errors
@@ -490,8 +493,8 @@ impl State {
 
 /// Takes `lk`, the lock of `table`, in `mode` for `tx` (`State::acquire`).
 pub(super) fn acquire_lock(tx: &Txn, table: &QualifiedName, lk: &Arc<TableLock>, mode: LockMode) -> Result<()> {
-    // [DESIGN] RULES.md D442: a shared hold in a stripe, while no exclusive
-    // request blocks them.
+    // [DESIGN] RULES.md D442. A shared hold is taken in a stripe while no
+    // exclusive request blocks them.
     let fast = if mode == LockMode::Shared { lk.fast.try_shared(tx) } else { None };
     if let Some(newly) = fast {
         if newly {
@@ -516,9 +519,9 @@ pub(super) fn acquire_lock(tx: &Txn, table: &QualifiedName, lk: &Arc<TableLock>,
     Ok(())
 }
 
-/// The holders of `lk` once none `conflicts` with `tx`, nor, if `striped`,
-/// holds it in a stripe, or the refusal of the wait, `what` named in it.
-/// Its lock held still, `tx` no longer among those waiting.
+/// The holders of `lk` once none `conflicts` with `tx` and, if `striped`,
+/// none holds it in a stripe, or else the refusal of the wait, naming
+/// `what`. The holders' lock is still held, and `tx` no longer waits.
 ///
 /// # Errors
 ///
@@ -546,8 +549,8 @@ fn wait_on<'l>(
         if tx.lock_wait == LockWait::NoWait {
             break Err(refused(&format!("{what} is locked by another transaction; locking is no-wait")));
         }
-        // A holder running a call on this very thread (a plug-in called
-        // back) could never release the lock.
+        // A holder running a call on this very thread, as a plug-in called
+        // back, could never release the lock.
         if conflicting.iter().any(|h| *lock_builtin(&h.running) == Some(me)) {
             break Err(refused(&format!("{what} is locked by a transaction running on this thread, which could never release it")));
         }
@@ -562,7 +565,7 @@ fn wait_on<'l>(
             break Err(refused(&format!("{what} stayed locked by another transaction past LOCKS.TIMEOUT_MS, {} ms", most.as_millis())));
         }
         if !waited {
-            // [DESIGN] RULES.md D520: shown waiting, and for whom.
+            // [DESIGN] RULES.md D520. It is shown waiting, and for whom.
             tx.stop.activity().waits_for_lock(what.to_string(), ids.first().copied().unwrap_or(0));
         }
         waits_for.insert(tx.id, ids);
@@ -575,7 +578,7 @@ fn wait_on<'l>(
     if waited {
         tx.stop.activity().woke();
         lock(&tx.origin.shared.waits_for)?.remove(&tx.id);
-        // [DESIGN] RULES.md D240: the time waited, for the client.
+        // [DESIGN] RULES.md D240. The time waited is told to the client.
         tx.stop.served().waited(began.elapsed());
     }
     Ok((outcome, holders))

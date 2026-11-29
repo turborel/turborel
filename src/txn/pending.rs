@@ -1,42 +1,41 @@
 //! \[DESIGN\] A transaction's log records held until it commits (RULES.md
-//! D25, D470): each row change is encoded as it is made, as before, but
-//! kept in the transaction's own buffer, with no lock another session
-//! takes and no write; at its commit the records and the commit record go
-//! to the log together, one write (`Log::append_run`). So a transaction
-//! writes the log once, where it wrote it for every change.
+//! D25, D470). Each row change is encoded as it is made and kept in the
+//! transaction's own buffer, with no lock another session takes and no
+//! write. At its commit the records and the commit record go to the log
+//! together in one write (`Log::append_run`). So a transaction writes the
+//! log once.
 //!
-//! The records are held end to end in one buffer, each encoded where it
-//! is kept, with where each ends beside them (RULES.md D882). The log
-//! frames them from there. A transaction's buffers go to its thread as it
-//! ends, for the next one begun there, so holding a record allocates
-//! nothing once a thread has run a transaction of its size.
+//! The records are held end to end in one buffer, each encoded where it is
+//! kept, with where each ends beside them (RULES.md D882). The log frames
+//! them from there. A transaction's buffers go to its thread as it ends,
+//! for the next one begun there. So holding a record allocates nothing
+//! once a thread has run a transaction of its size.
 //!
-//! The data file moves only at a checkpoint, so no page holding a change
-//! is durable before a checkpoint is; and a checkpoint, while its gate is
-//! shut, first writes every open transaction's held records
-//! (`Transactions::write_held`), so the image never holds a change whose
+//! The data file moves only at a checkpoint, so no page holding a change is
+//! durable before a checkpoint is. A checkpoint, while its gate is shut,
+//! first writes every open transaction's held records
+//! (`Transactions::write_held`). So the image never holds a change whose
 //! record comes after it in the log. Conflicting changes are ordered by
-//! their commits (RULES.md D29), which order their records too: a later
+//! their commits (RULES.md D29), which order their records too. A later
 //! writer's records are written after the commit that let it write.
 //!
-//! A transaction holding more than `HELD_BYTES` writes them as a run of
-//! its own, under the gate, and holds on from there. A record's place in
-//! the log is known only once it is written, so a place undone to is
-//! noted by the record's number among the transaction's (`LogPos::Held`):
-//! undoing to a place whose records are all still held drops them, and
-//! nothing is logged; undoing to one written logs the records from it
-//! cancelled, as before (`Change::StatementUndone`), for which a write
-//! notes the places of the records the transaction marked (`wanted`).
+//! A transaction holding more than `HELD_BYTES` writes them as a run of its
+//! own, under the gate, and holds on from there. A record's place in the
+//! log is known only once it is written. So a place undone to is noted by
+//! the record's number among the transaction's (`LogPos::Held`). Undoing
+//! to a place whose records are all still held drops them, and nothing is
+//! logged. Undoing to one written logs the records from it cancelled
+//! (`Change::StatementUndone`). For that a write notes the places of the
+//! records the transaction marked (`wanted`).
 //!
-//! A record of a transaction reaches the log only while the transaction
-//! may still commit, or with its abort record after it (RULES.md D1250).
-//! So a rollback drops what it holds under the gate it undid its changes
-//! under (`Txn::drop_held`), and a checkpoint, which writes with the gate
-//! shut, finds none of a transaction rolled back, however long the
-//! transaction is kept after. A record with no end after it is read by
-//! recovery as of a transaction a crash interrupted, whose rows are put
-//! back as its records found them, over whatever was committed there
-//! since.
+//! A record of a transaction reaches the log only while the transaction may
+//! still commit, or with its abort record after it (RULES.md D1250). So a
+//! rollback drops what it holds under the gate it undid its changes under
+//! (`Txn::drop_held`). A checkpoint, which writes with the gate shut, then
+//! finds none of a transaction rolled back, however long the transaction
+//! is kept after. Recovery reads a record with no end after it as one of a
+//! transaction a crash interrupted. It puts that transaction's rows back as
+//! its records found them, over whatever was committed there since.
 
 use std::cell::RefCell;
 use std::mem;
@@ -52,7 +51,7 @@ use crate::log::{Log, Lsn};
 use crate::sync::{Alone, lock_builtin};
 
 /// \[DESIGN\] The bytes of records a transaction holds before it writes
-/// them as a run of their own: 1 MiB, so a large transaction holds
+/// them as a run of their own. It is 1 MiB, so a large transaction holds
 /// little, and the run is one write of a size a device takes at once.
 pub(crate) const HELD_BYTES: usize = 1024 * 1024;
 
@@ -60,9 +59,9 @@ pub(crate) const HELD_BYTES: usize = 1024 * 1024;
 /// records is split in, by transaction id, as `txn/stop.rs` splits its own.
 const HELD_SHARDS: u64 = 32;
 
-/// The place of a record of a transaction: its number among the
-/// transaction's records, while it may still be held, or its position in
-/// the log, once known.
+/// The place of a record of a transaction. It is its number among the
+/// transaction's records while it may still be held, or its position in
+/// the log once known.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum LogPos {
     /// The record numbered so, from 0, in the order the transaction made
@@ -74,11 +73,11 @@ pub(crate) enum LogPos {
 
 /// What is to be logged of the records from a place undone to.
 pub(crate) enum Undone {
-    /// Nothing: they were all held, and are dropped.
+    /// Nothing, because they were all held and are dropped.
     Nothing,
     /// That those from this position are cancelled (`Change::StatementUndone`).
     From(Lsn),
-    /// The position of the first is not known: the transaction can then
+    /// The position of the first is not known, so the transaction can then
     /// only roll back.
     Unknown,
 }
@@ -91,26 +90,26 @@ struct Held {
     bytes: Vec<u8>,
     /// Where each ends in `bytes`.
     ends: Vec<usize>,
-    /// The number of the first held: those before it are written.
+    /// The number of the first record held. Those before it are written.
     base: u64,
-    /// The numbers of records a place undone to may name: a write notes
+    /// The numbers of records a place undone to may name. A write notes
     /// their positions in `found`.
     wanted: Vec<u64>,
-    /// Of `wanted` records written, the number and position.
+    /// The number and position of each `wanted` record written.
     found: Vec<(u64, Lsn)>,
-    /// Whether a record of it may have reached the log: its end is then
+    /// Whether a record of it may have reached the log. Its end is then
     /// logged, as an abort if it rolls back.
     reached: bool,
     /// Whether its first record written is noted as its first
-    /// (`Transactions::first_logged`): written before its end, by a
-    /// checkpoint or a run past `HELD_BYTES`.
+    /// (`Transactions::first_logged`). That is so once a checkpoint or a run
+    /// past `HELD_BYTES` wrote it before its end.
     pinned: bool,
-    /// Why a write of its records failed, if one did: it can then only
-    /// roll back, what it changed being partly logged.
+    /// Why a write of its records failed, if one did. It can then only roll
+    /// back, because what it changed is partly logged.
     lost: Option<SqlError>,
-    /// Whether its transaction is over, forgotten among the database's
+    /// Whether its transaction is over and forgotten among the database's
     /// (`Txn::forget_held`). A write of its records still in flight then
-    /// notes no first, which nothing would forget.
+    /// notes no first record, which nothing would forget.
     over: bool,
 }
 
@@ -133,27 +132,29 @@ impl Held {
 }
 
 thread_local! {
-    /// \[DESIGN\] RULES.md D882: the buffers of the last transaction that
+    /// \[DESIGN\] RULES.md D882. The buffers of the last transaction that
     /// ended on this thread, empty, for the next begun here.
     static SPARE: RefCell<(Vec<u8>, Vec<usize>)> = const { RefCell::new((Vec::new(), Vec::new())) };
 }
 
-/// \[DESIGN\] A transaction's held records and the log they go to: the
-/// one the transaction writes, found by a checkpoint through `Pending`.
+/// \[DESIGN\] A transaction's held records and the log they go to. A
+/// checkpoint finds it through `Pending`.
 pub(crate) struct TxLog {
+    /// The log the transaction writes.
     log: Arc<dyn Log>,
+    /// Its records held.
     held: Mutex<Held>,
 }
 
 impl TxLog {
     /// Writes the records held, then `last`, if given, in one run of
-    /// blocks: `last`'s position, or the last record's, if any was
-    /// written. The positions of the records wanted are noted, and a
-    /// first run of a transaction that goes on is noted as its first.
+    /// blocks. It returns `last`'s position, or the last record's, if any
+    /// was written. The positions of the records wanted are noted. A first
+    /// run of a transaction that goes on is noted as its first.
     ///
     /// # Errors
     ///
-    /// The error of an earlier write that failed; the log's. A failure
+    /// The error of an earlier write that failed, or the log's. A failure
     /// leaves the transaction able only to roll back.
     fn write(&self, shared: &Transactions, tx: TxId, last: Option<&Record>) -> Result<Option<Lsn>> {
         let ends = last.is_some();
@@ -174,9 +175,9 @@ impl TxLog {
             last.encode_into(&mut bytes);
             record_ends.push(bytes.len());
         }
-        // Appended with the buffer unlocked: the log is a plug-in (RULES.md
-        // R-ERR-4). Its session writes under the gate, and a checkpoint
-        // with the gate shut, so the two never write it at once.
+        // Appended with the buffer unlocked, because the log is a plug-in
+        // (RULES.md R-ERR-4). Its session writes under the gate, and a
+        // checkpoint with the gate shut, so the two never write it at once.
         let written = self.log.append_run(&bytes, &record_ends);
         let mut held = lock_builtin(&self.held);
         // Its buffers hold its next records, unless it holds some already.
@@ -198,7 +199,7 @@ impl TxLog {
         }
         let first = (!ends && !held.pinned && !held.over).then(|| lsns.first().copied()).flatten();
         held.pinned |= first.is_some();
-        // [DESIGN] RULES.md D1250: noted with the buffer locked, under
+        // [DESIGN] RULES.md D1250. Noted with the buffer locked, under
         // which its transaction's end reads `pinned` and sets `over`. So
         // the end finds the first noted, and forgets it, or this write
         // finds the transaction over, and notes none.
@@ -212,9 +213,9 @@ impl TxLog {
 }
 
 /// \[DESIGN\] The transactions holding records, for a checkpoint to write
-/// them: in `HELD_SHARDS` shards, by transaction id, each alone on its
-/// cache lines, so a transaction's shard shares no line with another's
-/// (RULES.md D782).
+/// them. They are kept in `HELD_SHARDS` shards by transaction id, each
+/// alone on its cache lines. So a transaction's shard shares no line with
+/// another's (RULES.md D782).
 pub(crate) struct Pending {
     shards: Box<[HeldShard]>,
 }
@@ -236,14 +237,14 @@ impl Pending {
 }
 
 impl Transactions {
-    /// \[DESIGN\] Writes the records every open transaction holds: a
-    /// checkpoint's, with its gate shut, before it takes the log's end
-    /// (`db/checkpoint.rs`), so the records of every change its image holds
+    /// \[DESIGN\] Writes the records every open transaction holds. A
+    /// checkpoint calls it with its gate shut, before it takes the log's end
+    /// (`db/checkpoint.rs`). So the records of every change its image holds
     /// come before that end.
     ///
     /// # Errors
     ///
-    /// The log's: the checkpoint then fails, and the transaction whose
+    /// The log's. The checkpoint then fails, and the transaction whose
     /// records could not be written can only roll back.
     pub(crate) fn write_held(&self) -> Result<()> {
         for shard in &*self.pending.shards {
@@ -271,14 +272,15 @@ impl Txn {
     }
 
     /// Holds `record`, a change it made, to be written to `log` at its
-    /// commit: the place of the first record of each open statement,
-    /// mark and savepoint with none yet. Past `HELD_BYTES`, or once it
-    /// wrote a table whose engine makes its own writes durable, which it
-    /// may do before the commit, what it holds is written at once.
+    /// commit. It is noted as the place of the first record of each open
+    /// statement, mark and savepoint with none yet. What it holds is
+    /// written at once past `HELD_BYTES`. It is also written at once after
+    /// it wrote a table whose engine makes its own writes durable, which
+    /// the engine may do before the commit.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if its state's lock is poisoned; the log's, if what it
+    /// SQLCODE -910 if its state's lock is poisoned. The log's, if what it
     /// holds was to be written and could not be.
     pub(super) fn hold(&self, log: &Arc<dyn Log>, record: &[u8]) -> Result<()> {
         self.hold_written(log, |out| out.extend_from_slice(record))
@@ -313,7 +315,7 @@ impl Txn {
         Ok(())
     }
 
-    /// Holds `record`, no place noted: a record of what was undone.
+    /// Holds `record`, a record of what was undone, with no place noted.
     ///
     /// # Errors
     ///
@@ -334,8 +336,9 @@ impl Txn {
         Ok(())
     }
 
-    /// Writes what it holds now, under the gate: before a record of its own
-    /// appended apart from them, a definition's (`State::log_definition`).
+    /// Writes what it holds now, under the gate. It does so before a record
+    /// of its own appended apart from them, as a definition's is
+    /// (`State::log_definition`).
     ///
     /// # Errors
     ///
@@ -346,15 +349,15 @@ impl Txn {
         tx_log.write(&self.origin.shared, self.id, None).map(|_| ())
     }
 
-    /// \[DESIGN\] RULES.md D1146: writes what it holds, then the record
-    /// whose bytes are `parts` end to end, apart from them, its parts
-    /// copied for neither: a load's group, the record of `changes` rows.
-    /// It is numbered among its records, as if held, so a place undone to
-    /// before it finds it written.
+    /// \[DESIGN\] RULES.md D1146. Writes what it holds, then apart from it
+    /// the record whose bytes are `parts` end to end. The parts are copied
+    /// for neither. That record is a load's group, the record of `changes`
+    /// rows. It is numbered among its records, as if held, so a place undone
+    /// to before it finds it written.
     ///
     /// # Errors
     ///
-    /// As `write_with`; the log's, which leave it able only to roll back.
+    /// As `write_with`. The log's, which leave it able only to roll back.
     pub(crate) fn log_parts(&self, parts: &[&[u8]], changes: u64) -> Result<()> {
         let Some(log) = &self.origin.log else { return Ok(()) };
         let shared = &self.origin.shared;
@@ -392,8 +395,8 @@ impl Txn {
         Ok(())
     }
 
-    /// Writes what it holds and then `last`, its commit record, in one run:
-    /// `last`'s position.
+    /// Writes what it holds and then `last`, its commit record, in one run,
+    /// and returns `last`'s position.
     ///
     /// # Errors
     ///
@@ -409,12 +412,12 @@ impl Txn {
         self.pending.get().is_some_and(|tx_log| lock_builtin(&tx_log.held).reached)
     }
 
-    /// \[DESIGN\] RULES.md D1250: drops every record it holds, as it
-    /// rolls back, under the gate its changes were undone under. A
-    /// checkpoint writes what open transactions hold with the gate shut,
-    /// and the transaction is found among them until it is dropped, so
-    /// records left here would be written after its rollback, with no
-    /// abort record after them.
+    /// \[DESIGN\] RULES.md D1250. Drops every record it holds, as it rolls
+    /// back, under the gate its changes were undone under. A checkpoint
+    /// writes what open transactions hold with the gate shut. The
+    /// transaction is found among them until it is dropped. So records left
+    /// here would be written after its rollback, with no abort record after
+    /// them.
     pub(super) fn drop_held(&self) {
         let Some(tx_log) = self.pending.get() else { return };
         let mut held = lock_builtin(&tx_log.held);
@@ -422,8 +425,8 @@ impl Txn {
         held.truncate_from(base);
     }
 
-    /// Drops what it holds from `from`, a place undone to: what is then to
-    /// be logged of the records from it.
+    /// Drops what it holds from `from`, a place undone to. It returns what
+    /// is then to be logged of the records from it.
     pub(super) fn drop_held_from(&self, from: LogPos) -> Undone {
         let Some(tx_log) = self.pending.get() else {
             return match from {
@@ -439,8 +442,8 @@ impl Txn {
                 Undone::From(at)
             }
             LogPos::Held(n) => {
-                // Held still, it and what follows go unwritten; written, so
-                // did every record after it.
+                // If it is held still, it and what follows go unwritten. If
+                // it was written, every record held after it goes unwritten.
                 let still = n >= base;
                 held.truncate_from(if still { n } else { base });
                 let found = held.found.iter().find(|(k, _)| *k == n).map(|&(_, at)| at);
@@ -450,8 +453,8 @@ impl Txn {
     }
 
     /// Notes in `st` the positions of the written records its places name,
-    /// as a statement begins, and wants only the records the places left
-    /// name: so what a write notes stays as few as the places open.
+    /// as a statement begins. It then wants only the records the places
+    /// left name. So what a write notes stays as few as the places open.
     pub(super) fn settle_places(&self, st: &mut TxState) {
         let Some(tx_log) = self.pending.get() else { return };
         let mut held = lock_builtin(&tx_log.held);
@@ -468,12 +471,13 @@ impl Txn {
         }
     }
 
-    /// Forgets its held records' buffer among the database's, as it ends:
-    /// its buffers, emptied, are its thread's for the next transaction
-    /// (RULES.md D882), unless they grew past what one holds. Whether its
-    /// first record was noted as its first, which is then to be forgotten.
-    /// It is read as the buffer is marked over, under one lock, so a write
-    /// in flight notes a first before this, or none (RULES.md D1250).
+    /// Forgets its held records' buffer among the database's, as it ends.
+    /// Its buffers, emptied, go to its thread for the next transaction
+    /// (RULES.md D882), unless they grew past twice `HELD_BYTES`. It returns
+    /// whether its first record was noted as its first, which is then to be
+    /// forgotten. That is read as the buffer is marked over, under one lock.
+    /// So a write in flight notes a first before this, or none (RULES.md
+    /// D1250).
     pub(super) fn forget_held(&self) -> bool {
         let Some(tx_log) = self.pending.get() else { return false };
         if let Some(shard) = self.origin.shared.pending.shard(self.id) {
@@ -493,11 +497,13 @@ impl Txn {
     }
 }
 
-/// The first record an open transaction wrote before its end: its
-/// position, the row changes logged before it, and when.
+/// The first record an open transaction wrote before its end.
 pub(super) struct First {
+    /// Its position.
     at: Lsn,
+    /// The row changes logged before it.
     logged: u64,
+    /// When it was written.
     when: Instant,
 }
 
@@ -514,9 +520,9 @@ impl Transactions {
         lock_builtin(&self.firsts).entry(tx).or_insert(First { at, logged, when: Instant::now() });
     }
 
-    /// Of the oldest open transaction that wrote a record, from whose
-    /// first the log is kept: the row changes logged since, its own among
-    /// them, and how long ago it wrote it.
+    /// The row changes logged since the first record of the oldest open
+    /// transaction that wrote one, its own among them, and how long ago it
+    /// wrote that record. The log is kept from there.
     pub(crate) fn pinned(&self) -> Option<(u64, Duration)> {
         let firsts = lock_builtin(&self.firsts);
         let oldest = firsts.values().min_by_key(|first| first.at)?;
