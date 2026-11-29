@@ -73,7 +73,7 @@ pub(super) fn default_of(subject: &DataType, option: &DefaultOption, zone: i16) 
         DefaultOption::Literal(l) => l,
     };
     // [GR1b] Its value, a fixed-length string padded.
-    Ok(ColumnDefault::Value(assign(literal_value(literal, &subject.clone(), zone)?, subject, "ISO/IEC 9075:1992 §11.5 GR1b")?))
+    Ok(ColumnDefault::Value(assign(literal_value(literal, subject, zone)?, subject, "ISO/IEC 9075:1992 §11.5 GR1b")?))
 }
 
 /// [ISO/IEC 9075:1992 §11.5 SR3a] The value of `literal`, the default of a
@@ -85,10 +85,10 @@ pub(super) fn default_of(subject: &DataType, option: &DefaultOption, zone: i16) 
 fn literal_value(literal: &Literal, subject: &DataType, zone: i16) -> Result<Value> {
     let not_of = || rule(format!("[ISO/IEC 9075:1992 §11.5 SR3a] the default is not a <literal> of {subject}"));
     match literal {
-        Literal::Character(s) => character_default(s, &subject.clone()).unwrap_or_else(|| Err(not_of())),
+        Literal::Character(s) => character_default(s, subject).unwrap_or_else(|| Err(not_of())),
         Literal::Exact(d) => {
             if subject.is_numeric() {
-                exact_default(*d, &subject.clone())
+                exact_default(*d, subject)
             } else {
                 Err(not_of())
             }
@@ -272,7 +272,7 @@ impl State {
                     );
                     return Err(rule(msg));
                 }
-                c.default = Some(default_of(&c.data_type.clone(), o, zone)?);
+                c.default = Some(default_of(&c.data_type, o, zone)?);
             }
             AlterColumnAction::DropDefault => {
                 if c.default.is_none() {

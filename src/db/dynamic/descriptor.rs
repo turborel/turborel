@@ -195,7 +195,7 @@ impl Item {
     pub(super) fn described(t: DataType, name: Option<&str>, nullable: bool, catalog: &str) -> Item {
         let mut item = Item::default();
         item.set_number(DescriptorItem::KeyMember, 0);
-        item.set_number(DescriptorItem::Type, type_code(&t.clone()));
+        item.set_number(DescriptorItem::Type, type_code(&t));
         item.set_number(DescriptorItem::Nullable, i64::from(nullable));
         item.set(DescriptorItem::Name, Value::Char(name.unwrap_or_default().into()));
         item.set_number(DescriptorItem::Unnamed, i64::from(name.is_none()));

@@ -207,7 +207,7 @@ impl State {
             return Err(rule(msg).or_at(d.name.at));
         }
         let data_type = self.domain_type(&d.data_type, schema)?;
-        let default = d.default.as_ref().map(|o| default_of(&data_type.clone(), o, zone)).transpose().or_at(d.name.at)?;
+        let default = d.default.as_ref().map(|o| default_of(&data_type, o, zone)).transpose().or_at(d.name.at)?;
         let mut constraints = Vec::new();
         for c in &d.constraints {
             let made = self.domain_constraint((&qn, schema), data_type.clone(), (c, &constraints), bound)?;
@@ -336,7 +336,7 @@ impl State {
         let mut validate = Vec::new();
         match &a.action {
             AlterDomainAction::SetDefault(o) => {
-                domain.default = Some(default_of(&domain.data_type.clone(), o, zone).or_at(a.name.at)?);
+                domain.default = Some(default_of(&domain.data_type, o, zone).or_at(a.name.at)?);
                 columns_of(&mut tables, &qn).for_each(|c| set_domain_default(c, domain.default.clone()));
             }
             AlterDomainAction::DropDefault => {
