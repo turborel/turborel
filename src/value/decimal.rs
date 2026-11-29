@@ -66,10 +66,15 @@ impl Decimal {
     }
 
     /// Whether it is a value of NUMERIC(`precision`, `scale`), its scale
-    /// no larger and its digits no more. A precision whose bound 128 bits
-    /// cannot hold admits every value `units` holds.
+    /// no larger and its digits no more.
     pub(super) fn fits(&self, precision: u32, scale: u32) -> bool {
-        self.scale <= scale && u128::from(RADIX).checked_pow(precision).is_none_or(|bound| self.units.unsigned_abs() < bound)
+        self.scale <= scale && self.digits_within(precision)
+    }
+
+    /// Whether its units have at most `precision` digits. A precision whose
+    /// bound 128 bits cannot hold admits every value `units` holds.
+    pub(super) fn digits_within(&self, precision: u32) -> bool {
+        u128::from(RADIX).checked_pow(precision).is_none_or(|bound| self.units.unsigned_abs() < bound)
     }
 
     /// [X3.135-1986 §5.9 GR6a] a result "shall be exactly representable" in our precision.

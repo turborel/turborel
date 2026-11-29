@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use super::{Lob, LobKind, LobSource, Part, Slice, broken, count_chars, cut_bytes, len};
 use crate::error::Result;
+use crate::value::chars::{continues, utf8_width};
 
 /// A reader of a large object.
 #[derive(Debug)]
@@ -173,7 +174,7 @@ fn octet_in_part(p: &Part, at: u64) -> Result<u64> {
 fn octet_in(bytes: &[u8], at: u64) -> u64 {
     let mut seen = 0_u64;
     for (i, b) in bytes.iter().enumerate() {
-        if b & 0xC0 != 0x80 {
+        if !continues(*b) {
             if seen == at {
                 return u64::try_from(i).unwrap_or(u64::MAX);
             }
@@ -281,15 +282,5 @@ impl LobChars {
         let c = text.chars().next().ok_or_else(|| broken("a character large object's octets are not UTF-8"))?;
         self.used = self.used.saturating_add(width);
         Ok(Some(c))
-    }
-}
-
-/// The octets of the UTF-8 character `lead` begins.
-fn utf8_width(lead: u8) -> usize {
-    match lead.leading_ones() {
-        2 => 2,
-        3 => 3,
-        4 => 4,
-        _ => 1,
     }
 }

@@ -85,12 +85,14 @@ fn pow10(n: u32) -> i128 {
 
 /// What a field holds below the next more significant, of a field not
 /// the leading one [§4.5.2 Table 7]. It is 12 months, 24 hours, or 60
-/// minutes or seconds.
-fn within(field: Field) -> i128 {
+/// minutes or seconds. None of YEAR and DAY, which have no more
+/// significant field in their class, so lead wherever they are.
+fn within(field: Field) -> Option<i128> {
     match field {
-        Field::Month => 12,
-        Field::Hour => 24,
-        Field::Year | Field::Day | Field::Minute | Field::Second => 60,
+        Field::Month => Some(12),
+        Field::Hour => Some(24),
+        Field::Minute | Field::Second => Some(60),
+        Field::Year | Field::Day => None,
     }
 }
 
@@ -229,7 +231,7 @@ pub fn parse(q: &Qualifier, text: &str) -> Option<i128> {
             return None;
         }
         let n = whole.iter().fold(0_i128, |n, &b| n.saturating_mul(10).saturating_add(i128::from(b.saturating_sub(b'0'))));
-        if !leading && n >= within(field) {
+        if !leading && within(field).is_some_and(|most| n >= most) {
             return None;
         }
         units = units.checked_add(n.checked_mul(unit(field))?)?;

@@ -44,7 +44,7 @@ fn scalar(v: &Value, t: &DataType) -> bool {
     // [§6.13 GR8a, §9.2 GR3k] of the type's scale, its digits within the
     // precision.
     if let (Value::Exact(d), DataType::Exact { precision, scale, .. }) = (v, t) {
-        return d.scale == *scale && d.fits(*precision, *scale);
+        return d.scale == *scale && d.digits_within(*precision);
     }
     // [§6.13 GR11, §9.2 GR3b] of the type's length exactly, so neither
     // padded nor cut.

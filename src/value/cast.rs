@@ -230,8 +230,11 @@ fn literal_parts(s: &str) -> Option<LiteralParts<'_>> {
     }
     let exponent = match exponent {
         Some(e) => {
-            let e = e.strip_prefix('+').unwrap_or(e);
-            let (minus, unsigned) = e.strip_prefix('-').map_or((false, e), |u| (true, u));
+            // [§5.3] A `<signed integer>` has one sign at most.
+            let (minus, unsigned) = match e.strip_prefix('-') {
+                Some(u) => (true, u),
+                None => (false, e.strip_prefix('+').unwrap_or(e)),
+            };
             if !placed(unsigned) || unsigned.is_empty() {
                 return None;
             }

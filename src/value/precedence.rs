@@ -40,7 +40,10 @@ pub fn position(p: &DataType, t: &DataType) -> Option<u8> {
         | DataType::Lob { .. } => of_string(p, t),
         DataType::Exact { .. } | DataType::Approximate { .. } | DataType::DecFloat { .. } => of_number(p, t),
         // [SR10, SR11] an interval type of its class.
-        DataType::Interval(q) => matches!(t, DataType::Interval(r) if r.year_month() == q.year_month()).then_some(FIRST),
+        DataType::Interval(q) => {
+            let same_class = if let DataType::Interval(r) = t { r.year_month() == q.year_month() } else { false };
+            same_class.then_some(FIRST)
+        }
         // [SR12 to SR15] each of these of itself alone.
         DataType::Boolean => matches!(t, DataType::Boolean).then_some(FIRST),
         DataType::Date => matches!(t, DataType::Date).then_some(FIRST),

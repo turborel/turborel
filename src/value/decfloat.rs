@@ -343,10 +343,12 @@ impl DecFloat {
             POSITIVE => false,
             ZERO_KEY | 3..=u8::MAX => return None,
         };
-        let body: Vec<u8> = body.iter().map(|&b| if negative { !b } else { b }).collect();
-        let (biased, padded) = body.split_at(EXPONENT_BYTES);
-        let adjusted = i64::from(u16::from_be_bytes(biased.try_into().ok()?)).checked_add(MIN_EXPONENT)?;
-        let m = u128::from_be_bytes(padded.try_into().ok()?);
+        let (biased, padded) = body.split_at_checked(EXPONENT_BYTES)?;
+        let (biased, padded) = (u16::from_be_bytes(biased.try_into().ok()?), u128::from_be_bytes(padded.try_into().ok()?));
+        // A negative value's key has every octet inverted, so each field
+        // read whole is the inverse of its bits.
+        let (biased, m) = if negative { (!biased, !padded) } else { (biased, padded) };
+        let adjusted = i64::from(biased).checked_add(MIN_EXPONENT)?;
         let e = adjusted.checked_sub(i64::from(MAX_DECFLOAT_PRECISION.checked_sub(1)?))?;
         *rest = past;
         DecFloat::finite(negative, m, e)

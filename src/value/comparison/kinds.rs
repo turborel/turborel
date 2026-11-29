@@ -6,6 +6,10 @@
 use std::sync::Arc;
 
 use super::*;
+use crate::error::Code;
+use crate::value::lob::{Lob, LobKind, Part};
+use crate::value::types::MAX_TYPE_NESTING;
+use crate::value::types::{Structured, UdtName};
 
 fn text(s: &str) -> Value {
     Value::Char(s.into())
@@ -54,4 +58,32 @@ fn values_nested_past_a_types_depth_are_refused() {
     assert_eq!(any_lob(&[row]).unwrap_err().code, Code::Api);
     assert_eq!(compare_checked(&deep, &deep).unwrap_err().code, Code::Api);
     assert!(any_lob(&[nest(MAX_TYPE_NESTING, Value::Lob(Lob::of_text("c")))]).unwrap());
+}
+
+/// A character large object of `text`, held as two parts, so not inline
+/// and compared only once read.
+fn unread(text: &str) -> Value {
+    let (head, tail) = text.split_at(1);
+    let part = |s: &str| Part::Inline(Arc::from(s.as_bytes()), u64::try_from(s.chars().count()).unwrap());
+    Value::Lob(Lob::of_parts(LobKind::Character, vec![part(head), part(tail)]))
+}
+
+/// Verifies: [ISO/IEC 9075-2:2023 §8.2 GR1b iii, GR3] [§9.10 GR2e] a large
+/// object inside a multiset or a structured value is read for comparison,
+/// as one inside an array or a row is. Two multisets of the same large
+/// objects in another order are equal, and of another object unequal. Two
+/// structured values of one type and equal large objects are equal. It is
+/// a regression test, as both once compared unknown, their large objects
+/// never read.
+#[test]
+fn large_objects_in_multisets_and_structured_values_are_read() {
+    let bag = |vs: Vec<Value>| Value::Multiset(Arc::from(vs));
+    let (ab, cd) = (unread("ab"), unread("cd"));
+    let same = bag(vec![text("cd"), text("ab")]);
+    assert_eq!(compare_checked(&bag(vec![ab.clone(), cd.clone()]), &same).unwrap(), Some(Ordering::Equal));
+    assert_eq!(compare_checked(&bag(vec![ab.clone(), ab.clone()]), &same).unwrap(), Some(Ordering::Less));
+    let of = Arc::new(UdtName::new("s", "t"));
+    let udt = |v: Value| Value::Structured(Arc::new(Structured::new(Arc::clone(&of), Arc::from(vec![v]))));
+    assert_eq!(compare_checked(&udt(cd.clone()), &udt(text("cd"))).unwrap(), Some(Ordering::Equal));
+    assert!(matches!(compare_checked(&udt(cd), &udt(ab)).unwrap(), Some(Ordering::Less | Ordering::Greater)));
 }

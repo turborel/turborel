@@ -36,7 +36,7 @@
 use super::datetime::Moment;
 use super::{SqlType, Value, types};
 use crate::bytes::{Put, Reader};
-use crate::error::Result;
+use crate::error::{Code, Result, SqlError};
 use crate::storage::Row;
 
 /// The tags of the kinds of value.
@@ -85,11 +85,22 @@ const XML: u8 = 21;
 /// followed by `pad` spaces, as `put_value` appends it as a value. It is
 /// for a writer that holds the string's bytes, not a value of it (RULES.md
 /// D916).
-pub(crate) fn put_spaced(out: &mut Vec<u8>, text: &[u8], pad: usize) {
+///
+/// # Errors
+///
+/// SQLCODE -900 if the string is longer than its count, a `u32`, holds.
+pub(crate) fn put_spaced(out: &mut Vec<u8>, text: &[u8], pad: usize) -> Result<()> {
+    let octets = text.len().checked_add(pad).and_then(|n| u32::try_from(n).ok()).ok_or_else(|| {
+        SqlError::new(
+            Code::Unsupported,
+            format!("[DESIGN] a character string is beyond turborel's limits: a value written whole holds at most {} octets", u32::MAX),
+        )
+    })?;
     out.put_u8(CHARACTER);
-    out.put_u32(u32::try_from(text.len().saturating_add(pad)).unwrap_or(u32::MAX));
+    out.put_u32(octets);
     out.extend_from_slice(text);
     out.resize(out.len().saturating_add(pad), b' ');
+    Ok(())
 }
 
 /// Appends `value` to `out` as its tag, then its bytes, as its kind writes
@@ -281,6 +292,23 @@ mod tests {
         let mut out = Vec::new();
         put_row(&mut out, &row);
         assert_eq!(format!("{:?}", super::row(&mut Reader::new(&out, "a test")).unwrap()), format!("{row:?}"));
+    }
+
+    /// Verifies: [DESIGN] (RULES.md D916) a character string written from
+    /// its bytes and its pad is the value written, and one whose length
+    /// its count cannot hold is refused, SQLCODE -900, with nothing
+    /// written. It is a regression test, as its count was once cut to
+    /// the greatest a `u32` holds.
+    #[test]
+    fn a_string_written_spaced_is_its_value_or_refused() {
+        let mut spaced = Vec::new();
+        put_spaced(&mut spaced, b"ab", 2).unwrap();
+        let mut whole = Vec::new();
+        put_value(&mut whole, &Value::Char("ab  ".into()));
+        assert_eq!(spaced, whole);
+        let mut out = Vec::new();
+        assert_eq!(put_spaced(&mut out, b"ab", usize::MAX).unwrap_err().sqlcode(), -900_i32);
+        assert!(out.is_empty());
     }
 
     /// Verifies: [DESIGN] the bytes counted of a value are those written of

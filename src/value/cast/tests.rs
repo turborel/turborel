@@ -77,8 +77,10 @@ fn reference(s: &str) -> Option<Reference> {
     }
     let exponent = match exponent {
         Some(e) => {
-            let e = e.strip_prefix('+').unwrap_or(e);
-            let (minus, unsigned) = e.strip_prefix('-').map_or((false, e), |u| (true, u));
+            let (minus, unsigned) = match e.strip_prefix('-') {
+                Some(u) => (true, u),
+                None => (false, e.strip_prefix('+').unwrap_or(e)),
+            };
             let unsigned = reference_digits(unsigned).filter(|u| !u.is_empty())?;
             let trimmed = unsigned.trim_start_matches('0');
             let magnitude = trimmed.parse::<i64>().unwrap_or(if trimmed.is_empty() { 0 } else { i64::MAX });
@@ -205,13 +207,16 @@ fn a_literal_read_where_it_lies_reads_as_one_made_text() {
 /// Verifies: [ISO/IEC 9075-2:2023 §5.3 SR22] [ISO/IEC 9075:1992 §6.10
 /// GR3b] an approximate literal with underscores among its digits, which
 /// `f64` parsing does not take, is read from its digits gathered, so it
-/// is the same number as without them. "1E+-5", whose exponent's two
-/// signs parsing does not take either, reads as 1E-5.
+/// is the same number as without them. "1E+-5" and "1E-+5", whose
+/// exponents have two signs, are no `<signed integer>` [§5.3], so no
+/// literal, 22018. It is a regression test, as "1E+-5" once read as 1E-5.
 #[test]
 fn a_literal_parsing_does_not_take_is_read_from_its_digits() {
     let approx = |s: &str| if let Ok(Value::Approx(x)) = numeric_literal(s) { x.to_bits() } else { panic!("{s} is approximate") };
     assert_eq!(approx("1_2.5_0E1_0"), approx("12.50E10"));
-    assert_eq!(approx("1E+-5"), approx("1E-5"));
+    for two_signs in ["1E+-5", "1E-+5"] {
+        assert_eq!(numeric_literal(two_signs).unwrap_err().sqlstate().to_string(), "22018", "{two_signs}");
+    }
     assert_eq!(approx(&format!("{}_9", "9".repeat(40))), approx(&"9".repeat(41)));
     assert_eq!(approx(" -2.5e3 "), (-2500.0_f64).to_bits());
 }
