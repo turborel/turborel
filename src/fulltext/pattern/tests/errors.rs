@@ -129,7 +129,7 @@ fn effectively_empty() {
 /// regression test. The message named `MAX_DEPTH` alone.
 #[test]
 fn evaluation_names_the_depth_it_bounds() {
-    let most = MAX_DEPTH.saturating_add(expand::EXPANSION_DEPTH);
+    let most = MAX_DEPTH.saturating_add(crate::fulltext::pattern::expand::EXPANSION_DEPTH);
     let mut deep = p(r#""x""#);
     for _ in 0..=most {
         deep = Pattern::Not(Box::new(deep));
