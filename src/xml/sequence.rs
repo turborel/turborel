@@ -264,9 +264,16 @@ pub enum Item {
 
 /// An XQuery sequence, the value of an XML value that is not null
 /// [ISO/IEC 9075-14:2006 draft §4.2.3].
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct Sequence {
     items: Vec<Item>,
+}
+
+impl Default for Sequence {
+    /// The empty sequence, as `Sequence::empty` makes it.
+    fn default() -> Sequence {
+        Sequence::empty()
+    }
 }
 
 impl Sequence {
@@ -276,7 +283,8 @@ impl Sequence {
         Sequence { items }
     }
 
-    /// The empty sequence.
+    /// The empty sequence. It is `Default`'s value too, made here as a
+    /// `const fn` for constants of it.
     #[must_use]
     pub const fn empty() -> Sequence {
         Sequence { items: Vec::new() }
