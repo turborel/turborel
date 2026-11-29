@@ -26,10 +26,10 @@ pub enum Code {
     SyntaxRule = -103,
     /// The applicable `<privileges>` do not include the needed action [X3.135-1986 §6.6].
     Privilege = -104,
-    /// An integrity constraint would be violated [X3.135-1986 §4.5]: NOT NULL,
-    /// UNIQUE or PRIMARY KEY, CHECK, FOREIGN KEY, a domain's or an assertion
-    /// [ISO/IEC 9075:1992 §4.10]; or a row would leave a view WITH CHECK
-    /// OPTION [X3.135-1986 §6.5 GR3a].
+    /// An integrity constraint would be violated [X3.135-1986 §4.5]. It may
+    /// be NOT NULL, UNIQUE or PRIMARY KEY, CHECK, FOREIGN KEY, a domain's or
+    /// an assertion [ISO/IEC 9075:1992 §4.10]. Or a row would leave a view
+    /// WITH CHECK OPTION [X3.135-1986 §6.5 GR3a].
     Constraint = -201,
     /// A General Rule "shall" failed at run time (overflow, division by zero).
     Data = -301,
@@ -38,43 +38,44 @@ pub enum Code {
     Cursor = -501,
     /// \[EXTENSION\] [ISO/IEC 9075-4:2006 draft §17.2, §17.3] An exception
     /// condition a `<signal statement>` or `<resignal statement>` raised and
-    /// no handler handled, its SQLSTATE the one signalled, 45000 of a
-    /// condition declared with none. Its SQLCODE is implementation-defined
-    /// [ISO/IEC 9075-2:2023 §24.2].
+    /// no handler handled. Its SQLSTATE is the one signalled, or 45000 for a
+    /// condition declared with none. Its SQLCODE is implementor-defined
+    /// [X3.135-1986 §7.3 GR3b ii].
     Signalled = -401,
     /// A single-row SELECT found more than one row [X3.135-1986 §8.10 GR2],
     /// or a subquery that may give at most one row gave more [X3.135-1986 §5.11 GR1]
     /// [ISO/IEC 9075:1992 §7.11 GR1].
     Cardinality = -811,
-    /// \[DESIGN\] The transaction conflicted with another: a lock it could not
-    /// have or wait for, or a write or commit its engine refused (RULES.md
-    /// D28, D29). The statement, or for a refused commit the transaction, is undone.
+    /// \[DESIGN\] The transaction conflicted with another. It could not have
+    /// or wait for a lock, or its engine refused a write or commit (RULES.md
+    /// D28, D29). The statement is undone, or for a refused commit the
+    /// transaction.
     Conflict = -911,
     /// \[DESIGN\] The transaction policy forbids using an engine this way.
     Policy = -912,
     /// [ISO/IEC 9075:1992 §14.1 GR1, §13.6-§13.10 GR1, §12.3 GR6c v] The
-    /// statement is not allowed in the transaction's state: SET
+    /// statement is not allowed in the transaction's state. It is SET
     /// TRANSACTION, SET SESSION AUTHORIZATION [§16.4 GR1] or DISCONNECT
-    /// [§15.3 GR6] while one is active, a change of data or schemas in a
-    /// READ ONLY one; \[EXTENSION\] or a statement that runs outside a
+    /// [§15.3 GR6] while one is active, or a change of data or schemas in a
+    /// READ ONLY one. \[EXTENSION\] Or it is a statement that runs outside a
     /// transaction while one is active.
     TransactionState = -917,
     /// \[DESIGN\] The memory budget cannot grant what the statement needs
     /// (RULES.md D38, `memory.rs`), or a buffer pool has every frame held.
     Resources = -918,
     /// \[EXTENSION\] [ISO/IEC 9075:1992 §22.1, Table 23] A connection
-    /// exception: a server refused a connection or its credentials, or the
+    /// exception. A server refused a connection or its credentials, or the
     /// connection failed, its messages malformed or the server going away.
     Connection = -919,
     /// \[DESIGN\] The statement was cancelled, from another thread or by a
     /// server's client (RULES.md D44); it is undone, its transaction goes
     /// on.
     Cancelled = -920,
-    /// \[EXTENSION\] [ISO/IEC 9075:1992 §17, §22.1] A dynamic SQL error: a
-    /// prepared statement given values not one for each of its parameters,
-    /// or executed or opened as it cannot be (SQLSTATE class 07).
+    /// \[EXTENSION\] [ISO/IEC 9075:1992 §17, §22.1] A dynamic SQL error
+    /// (SQLSTATE class 07). A prepared statement was not given one value for
+    /// each of its parameters, or was executed or opened as it cannot be.
     Dynamic = -921,
-    /// \[DESIGN\] A commit in doubt (RULES.md D25): its commit record was
+    /// \[DESIGN\] A commit in doubt (RULES.md D25). Its commit record was
     /// written but could not be synced, so whether it committed is known
     /// only once the database is opened again and recovered from what its
     /// log holds. Meanwhile no other session sees its changes, and the
@@ -83,7 +84,7 @@ pub enum Code {
     InDoubt = -922,
     /// \[DESIGN\] A participant could not promise to commit, so COMMIT rolled back instead.
     CommitFailed = -913,
-    /// \[DESIGN\] A change could not be undone, so its table is damaged: the
+    /// \[DESIGN\] A change could not be undone, so its table is damaged. The
     /// table no longer shows a state the transactions produced, and every
     /// later statement on it is refused (RULES.md D19).
     Damaged = -914,
@@ -91,42 +92,43 @@ pub enum Code {
     /// error reading, writing or syncing a file (RULES.md D30).
     Io = -915,
     /// \[DESIGN\] Stored data failed its checksum or is not in the format
-    /// expected: it was corrupted, or never completely written (RULES.md D30).
+    /// expected. It was corrupted, or never completely written (RULES.md D30).
     Corrupt = -916,
-    /// Valid SQL that this implementation does not process: not built yet,
-    /// or beyond one of its limits (RULES.md D18).
+    /// Valid SQL that this implementation does not process, because it is
+    /// not built or is beyond one of its limits (RULES.md D18).
     Unsupported = -900,
     /// Misuse of the host (Rust) API, which lies outside the standard.
     Api = -910,
 }
 
-/// An error: its kind, which sets the SQLCODE, what happened, and the rule
-/// of a standard it breaks, if it breaks one (RULES.md R-ERR-2).
+/// An error. It holds its kind, which sets the SQLCODE, what happened, and
+/// the rule of a standard it breaks, if it breaks one (RULES.md R-ERR-2).
 ///
 /// Code writes a message as its source cites it, `"[X3.135-1986 §5.7 SR3b]
 /// column ID is ambiguous"`, and the error keeps the citation apart from
-/// the text: `rule` is `X3.135-1986 §5.7 SR3b`, `msg` is `column ID is
-/// ambiguous`. The tags `[DESIGN]` and `[EXTENSION]`, which mark in the
-/// source what no standard governs, are not kept: they tell a reader of the
-/// error nothing.
+/// the text. Here `rule` is `X3.135-1986 §5.7 SR3b` and `msg` is `column ID
+/// is ambiguous`. The tags `[DESIGN]` and `[EXTENSION]`, which mark in the
+/// source what no standard governs, are not kept, because they tell a
+/// reader of the error nothing.
 #[derive(Debug, Clone)]
 pub struct SqlError {
     /// The kind of error.
     pub code: Code,
     /// What happened, in plain words.
     pub msg: String,
-    /// The rule of a standard broken, as the standard prints it, if one is:
-    /// `X3.135-1986 §8.3 SR6`, `ISO/IEC 9075:1992 §11.8 GR7`.
+    /// The rule of a standard broken, as the standard prints it, if one is,
+    /// such as `X3.135-1986 §8.3 SR6` or `ISO/IEC 9075:1992 §11.8 GR7`.
     pub rule: Option<String>,
-    /// Character offset into the statement, when known: where the token, or
-    /// the construct, it is about begins. For an OPEN, a position is in the
-    /// cursor's specification, as declared.
+    /// Character offset into the statement, when known. It is where the
+    /// token or construct the error is about begins. For an OPEN, a position
+    /// is in the cursor's specification, as declared.
     pub pos: Option<usize>,
     /// \[EXTENSION\] Its SQLSTATE, where closer than its code's
-    /// (`SqlState::of`): a subclass, or another class.
+    /// (`SqlState::of`), such as a subclass or another class.
     pub state: Option<SqlState>,
-    /// \[EXTENSION\] What it is about, where known: the constraint, table,
-    /// column or cursor GET DIAGNOSTICS gives [ISO/IEC 9075:1992 §18.1].
+    /// \[EXTENSION\] What it is about, where known. These are the
+    /// constraint, table, column or cursor GET DIAGNOSTICS gives [ISO/IEC
+    /// 9075:1992 §18.1].
     pub subject: Option<Box<Subject>>,
 }
 
@@ -141,8 +143,8 @@ impl SqlError {
         SqlError { pos: Some(pos), ..SqlError::new(code, msg) }
     }
 
-    /// Its message, with the rule it breaks after it if it breaks one: for
-    /// an error that reports this one inside its own message.
+    /// Its message, with the rule it breaks after it if it breaks one. It is
+    /// for an error that reports this one inside its own message.
     pub fn described(&self) -> String {
         match &self.rule {
             Some(rule) => format!("{} [{rule}]", self.msg),
@@ -150,8 +152,8 @@ impl SqlError {
         }
     }
     /// This error, at character `pos` of the statement unless it has a
-    /// position already: an error takes the position of the innermost
-    /// construct that has one, the binder placing each construct's errors
+    /// position already. An error takes the position of the innermost
+    /// construct that has one, as the binder places each construct's errors
     /// as it binds it.
     #[must_use]
     pub fn or_at(mut self, pos: usize) -> Self {
@@ -160,7 +162,8 @@ impl SqlError {
     }
 
     /// This error, of a text read again that begins `by` characters into
-    /// the statement: its position, if it has one, in the statement.
+    /// the statement. Its position, if it has one, is moved into the
+    /// statement.
     #[must_use]
     pub fn shifted(mut self, by: usize) -> Self {
         self.pos = self.pos.map(|p| p.saturating_add(by));
@@ -190,9 +193,9 @@ impl SqlError {
         self.subject.as_deref().is_none_or(Subject::names_nothing)
     }
 
-    /// This error, about `subject` unless it is about something already:
-    /// an error names what the innermost construct that knows it says it
-    /// is about [ISO/IEC 9075:1992 §18.1 GR3].
+    /// This error, about `subject` unless it is about something already. An
+    /// error names what the innermost construct that knows it says it is
+    /// about [ISO/IEC 9075:1992 §18.1 GR3].
     #[must_use]
     pub fn or_about(self, subject: Subject) -> Self {
         if self.about_nothing() { self.about(subject) } else { self }
@@ -206,13 +209,13 @@ impl SqlError {
         if self.sqlstate().is_syntax_or_access() { self.or_about(Subject::table(table)) } else { self }
     }
 
-    /// \[EXTENSION\] The SQLSTATE: the one it was raised with, or its
+    /// \[EXTENSION\] The SQLSTATE. It is the one it was raised with, or its
     /// code's [ISO/IEC 9075:1992 §22.1].
     pub fn sqlstate(&self) -> SqlState {
         self.state.unwrap_or_else(|| SqlState::of(self.code))
     }
 
-    /// The SQLCODE: a negative number whose value is implementor-defined
+    /// The SQLCODE, a negative number whose value is implementor-defined
     /// [X3.135-1986 §7.3 GR3b ii].
     #[expect(clippy::as_conversions, reason = "R-NUM-2 deviation: a field-less enum's discriminant is its SQLCODE, and the cast is exact")]
     pub fn sqlcode(&self) -> i32 {
@@ -236,9 +239,9 @@ const TAGS: [&str; 2] = ["[DESIGN]", "[EXTENSION]"];
 const STANDARDS: [&str; 5] =
     ["X3.135-1986", "ISO/IEC 9075:1992", "ISO/IEC 9075-2:2023", "ISO/IEC 9075-4:2006 draft", "ISO/IEC 9075-14:2006 draft"];
 
-/// The rule a message as the source writes it cites first, and its text:
-/// its leading tags dropped, and a leading citation of a standard taken
-/// out. A message that begins otherwise is its own text.
+/// The rule a message as the source writes it cites first, and its text.
+/// Its leading tags are dropped, and a leading citation of a standard is
+/// taken out. A message that begins otherwise is its own text.
 fn cited(message: &str) -> (Option<String>, String) {
     let mut text = message.trim_start();
     while let Some(rest) = TAGS.iter().find_map(|t| text.strip_prefix(t)) {
@@ -272,7 +275,7 @@ impl<T> At for Result<T> {
 ///
 /// # Errors
 ///
-/// Always: the error is the result.
+/// Always, as the error is the result.
 pub fn fail<T>(code: Code, msg: impl Into<String>) -> Result<T> {
     Err(SqlError::new(code, msg))
 }
@@ -281,12 +284,13 @@ pub fn fail<T>(code: Code, msg: impl Into<String>) -> Result<T> {
 ///
 /// # Errors
 ///
-/// Always: the error is the result.
+/// Always, as the error is the result.
 pub fn fail_with<T>(code: Code, state: SqlState, msg: impl Into<String>) -> Result<T> {
     Err(SqlError::new(code, msg).with_state(state))
 }
 
-// Unit tests: the SQLCODE of each code, as listed in CONFORMANCE.md (RULES.md R-TEST-1).
+// Unit tests of the SQLCODE of each code, as listed in CONFORMANCE.md
+// (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -321,7 +325,7 @@ mod tests {
         }
     }
 
-    /// Verifies: [DESIGN] RULES.md R-ERR-2: an error keeps the rule of a
+    /// Verifies: [DESIGN] RULES.md R-ERR-2. An error keeps the rule of a
     /// standard its source cites apart from its message, which says what
     /// happened in plain words; the source's tags for what no standard
     /// governs are dropped; a message citing nothing is its own text; the

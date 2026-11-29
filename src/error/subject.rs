@@ -1,18 +1,18 @@
 //! What a condition is about, as GET DIAGNOSTICS gives it [ISO/IEC
-//! 9075:1992 §18.1 GR3e–GR3i]: the constraint broken, the table or view,
-//! the column, or the cursor.
+//! 9075:1992 §18.1 GR3e–GR3i]. It is the constraint broken, the table or
+//! view, the column, or the cursor.
 
 /// \[EXTENSION\] [ISO/IEC 9075:1992 §18.1 GR3e–GR3i] The objects a
-/// condition names: each by its schema's name and its own, the cursor by
-/// its name. One it does not name is none, given as a zero-length string
-/// \[GR3o\].
+/// condition names. Each is named by its schema's name and its own, and the
+/// cursor by its name. One it does not name is none, given as a
+/// zero-length string \[GR3o\].
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Subject {
     /// The constraint broken \[GR3f\].
     pub constraint: Option<(String, String)>,
-    /// The table or view: the constraint's table \[GR3f\], the one a syntax
-    /// error or access rule violation is about \[GR3g\], or the view whose
-    /// CHECK OPTION a row breaks \[GR3i\].
+    /// The table or view. It is the constraint's table \[GR3f\], the one a
+    /// syntax error or access rule violation is about \[GR3g\], or the view
+    /// whose CHECK OPTION a row breaks \[GR3i\].
     pub table: Option<(String, String)>,
     /// The column a syntax error or access rule violation is about \[GR3g\].
     pub column: Option<String>,
@@ -30,9 +30,9 @@ pub struct Subject {
     /// [ISO/IEC 9075-4:2006 draft §17.2 GR2 to GR4] Of a condition SIGNAL
     /// or RESIGNAL raised, its condition identifier and the items it set.
     pub signalled: Option<Box<Signalled>>,
-    /// \[EXTENSION\] More of what happened than the message says, as the
-    /// values of the key a constraint refused: for a client's structured
-    /// failure (RULES.md D186), never in GET DIAGNOSTICS.
+    /// \[EXTENSION\] More of what happened than the message says, such as
+    /// the values of the key a constraint refused. It is for a client's
+    /// structured failure (RULES.md D186), never in GET DIAGNOSTICS.
     pub detail: Option<String>,
     /// \[EXTENSION\] What may be done about it, for a client's structured
     /// failure (RULES.md D186).
@@ -44,7 +44,8 @@ pub struct Subject {
 
 impl Subject {
     /// Whether it names nothing, holding at most what a client is told
-    /// beside the names: a detail, a hint, a data type (RULES.md D186).
+    /// beside the names. That is a detail, a hint and a data type (RULES.md
+    /// D186).
     pub fn names_nothing(&self) -> bool {
         let told =
             Subject { detail: self.detail.clone(), hint: self.hint.clone(), data_type: self.data_type.clone(), ..Subject::default() };
@@ -56,7 +57,7 @@ impl Subject {
 /// of the condition it raised.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Signalled {
-    /// CONDITION_IDENTIFIER: the `<condition name>` signalled, else a
+    /// CONDITION_IDENTIFIER, the `<condition name>` signalled, else a
     /// zero-length string.
     pub identifier: String,
     /// Each `<condition information item name>` set, and its value.
@@ -82,7 +83,7 @@ pub struct RoutineSubject {
     pub name: (String, String),
     /// Its `<specific name>`'s identifier.
     pub specific: String,
-    /// The parameter the condition is related to: its ordinal position,
+    /// The parameter the condition is related to, as its ordinal position,
     /// its `<parameter mode>` and its name.
     pub parameter: Option<(usize, &'static str, String)>,
 }

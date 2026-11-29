@@ -1,18 +1,18 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §22, Table 16] The SQLSTATE
-//! values of SQL/MM Spatial: its warnings in class 01 and its exceptions in
-//! class 2F, SQL routine exception, each of a subclass F01 to F98.
+//! values of SQL/MM Spatial. Its warnings are in class 01 and its
+//! exceptions in class 2F, SQL routine exception, each of a subclass F01 to
+//! F98.
 //!
 //! Full-Text [ISO/IEC 13249-2:2002 (CD, SC32 N0640)] gives 2FF01 to 2FF03
 //! other meanings, and Spatial's 2FF02 and 2FF03 are its invalid argument
 //! and null argument. Each part's conditions are raised only by its own
 //! routines, so each value is kept as its part writes it, and the message
-//! and the routine raising it tell the two apart (RULES.md
-//! D132).
+//! and the routine raising it tell the two apart (RULES.md D132).
 
 use super::SqlState;
 
-/// [§22 Table 16] Each condition of SQL/MM Spatial: its SQLSTATE and its
-/// subcondition, as the table writes it.
+/// [§22 Table 16] Each condition of SQL/MM Spatial, with its SQLSTATE and
+/// its subcondition as the table writes it.
 pub const SPATIAL_STATES: [(SqlState, &str); 98] = [
     (SqlState::SPATIAL_INVALID_POSITION, "invalid position"),
     (SqlState::SPATIAL_INVALID_ARGUMENT, "invalid argument"),
