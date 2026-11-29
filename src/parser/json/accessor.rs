@@ -30,12 +30,13 @@ impl Parser {
 
     /// [ISO/IEC 9075-2:2023 §7.16] Whether the `.*` next may end an `<all
     /// fields reference>`, a `<select sublist>` SQL reads. It may when a
-    /// comma, AS, FROM or the statement's end follows it, and then it is
-    /// SQL's. A `.*` that a chain goes on after, or that stands elsewhere,
-    /// is a wildcard member accessor.
+    /// comma, AS, FROM, the INTO of a `<select statement: single row>` or
+    /// the statement's end follows it, and then it is SQL's. A `.*` that a
+    /// chain goes on after, or that stands elsewhere, is a wildcard member
+    /// accessor.
     fn all_fields_end(&self) -> bool {
         let after = self.peek_at(2);
-        let word = matches!(after, Tok::KeyWord(k) if *k == kw::AS || *k == kw::FROM);
+        let word = matches!(after, Tok::KeyWord(k) if [kw::AS, kw::FROM, kw::INTO].contains(k));
         word || matches!(after, Tok::End) || matches!(after, Tok::Delimiter(d) if *d == delim::COMMA)
     }
 
