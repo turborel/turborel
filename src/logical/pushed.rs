@@ -421,8 +421,8 @@ mod tests {
         assert!(matches!((&told[1], &told[2], &told[3]), (Conjunct::Condition(_), Conjunct::Condition(_), Conjunct::Like { .. })));
         assert!(matches!((&told[4], &told[5]), (Conjunct::Condition(_), Conjunct::Condition(_))), "the bounds of `a_c%` alone");
         assert!(matches!((&told[6], &told[7], &told[8]), (Conjunct::NotIn { .. }, Conjunct::Any(_), Conjunct::Null { .. })));
-        let Conjunct::Like { like, .. } = &told[9] else { panic!("a LIKE") };
-        assert!(like.not());
+        let Conjunct::Like { like: negated, .. } = &told[9] else { panic!("a LIKE") };
+        assert!(negated.not());
         let each: Vec<&Cond> = told_conjuncts(&cond).into_iter().map(|(conjunct, _)| conjunct).collect();
         assert_eq!(format!("{each:?}"), format!("{:?}", conjuncts.iter().collect::<Vec<_>>()), "every operand of the ANDs, in order");
         let raising = and(eq(1, 5), like("a!x%", Some("!")));
