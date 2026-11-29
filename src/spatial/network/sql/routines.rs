@@ -214,7 +214,7 @@ impl NetRoutine {
 
     /// Its run of `args` in `cx`, giving the identifier it returns, if any.
     fn run(self, args: &[Value], cx: &mut dyn ProcedureContext) -> Result<Option<i32>> {
-        let name = network_name(args.first(), self.rule())?;
+        let name = network_name(args.first(), self.rule(), self == Self::InitTopoNet)?;
         match self {
             Self::InitTopoNet => whole::init(&name, cx).map(|()| None),
             Self::LogiNetFromTGeo => whole::from_topology(&name, args, false, cx).map(|()| None),

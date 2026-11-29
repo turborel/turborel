@@ -90,7 +90,7 @@ impl TableFunction for TopoReader {
             );
             return Err(SqlError::new(Code::SyntaxRule, msg));
         };
-        Ok(reads(&topology_name(Some(v), self.rule())?))
+        Ok(reads(&topology_name(Some(v), self.rule(), false)?))
     }
 
     fn read_failed(&self, e: SqlError) -> SqlError {

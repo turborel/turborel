@@ -233,3 +233,20 @@ fn no_topology_of_a_solid() {
     );
     assert_eq!(state(&a, &format!("CALL ST_CREATETOPOGEO('T', {g})")), "2FF02");
 }
+
+/// The rule the error of statement `sql` in `s` cites.
+fn cited(s: &Session, sql: &str) -> String {
+    s.run(sql).unwrap_err().rule.unwrap_or_default()
+}
+
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.17
+/// Description 2c i] ST_InitTopoGeo refuses a name no schema may have
+/// under the item that creates the schema, as its 2b is of a schema that
+/// exists. Regression test: it cited 2b.
+#[test]
+fn an_invalid_name_to_init_cites_the_schema_it_creates() {
+    let db = database();
+    let a = topology(&db);
+    assert_eq!(state(&a, "CALL ST_INITTOPOGEO('')"), "2FF62");
+    assert!(cited(&a, "CALL ST_INITTOPOGEO('')").ends_with("§11.3.17 Description 2c i"));
+}

@@ -54,19 +54,23 @@ pub(super) fn given<'v>(v: Option<&'v Value>, rule: &str) -> Result<&'v Value> {
     v.filter(|v| !v.is_null()).ok_or_else(|| fault(rule, SqlState::SPATIAL_NULL_ARGUMENT, "an argument is null"))
 }
 
-/// [Description 2a, 2b of a routine of §11.3] The topology's name `v`.
+/// [Description 2a, 2b of a routine of §11.3] The topology's name `v`,
+/// of the routine whose Description is `rule`. ST_InitTopoGeo has no 2b
+/// of an invalid name, so `init` cites its 2c i, the schema it cannot
+/// create.
 ///
 /// # Errors
 ///
 /// SQLSTATE 2FF03 (null argument) if it is null; 2FF62 (invalid topology
 /// name) if it is empty or longer than ST_MaxTopologyName, so no schema
 /// has it.
-pub(super) fn topology_name(v: Option<&Value>, rule: &str) -> Result<String> {
+pub(super) fn topology_name(v: Option<&Value>, rule: &str, init: bool) -> Result<String> {
+    let invalid = format!("{rule} {}", if init { "2c i" } else { "2b" });
     let Value::Char(name) = given(v, &format!("{rule} 2a"))? else {
-        return Err(fault(&format!("{rule} 2b"), SqlState::SPATIAL_INVALID_TOPOLOGY_NAME, "the name is no character string"));
+        return Err(fault(&invalid, SqlState::SPATIAL_INVALID_TOPOLOGY_NAME, "the name is no character string"));
     };
     if name.is_empty() || name.chars().count() > MAX_TOPOLOGY_NAME {
-        return Err(fault(&format!("{rule} 2b"), SqlState::SPATIAL_INVALID_TOPOLOGY_NAME, &format!("'{name}' is no valid schema name")));
+        return Err(fault(&invalid, SqlState::SPATIAL_INVALID_TOPOLOGY_NAME, &format!("'{name}' is no valid schema name")));
     }
     Ok(name.to_string())
 }

@@ -75,7 +75,7 @@ impl TableFunction for NetReader {
             );
             return Err(SqlError::new(Code::SyntaxRule, msg));
         };
-        Ok(reads(&network_name(Some(v), self.rule())?))
+        Ok(reads(&network_name(Some(v), self.rule(), false)?))
     }
 
     fn read_failed(&self, e: SqlError) -> SqlError {

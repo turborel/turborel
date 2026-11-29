@@ -74,14 +74,16 @@ pub(super) fn schema_name(v: Option<&Value>, rules: (&str, &str), invalid: SqlSt
 }
 
 /// [§12.3 Description 2a, 2b] The network's name `v`, of the routine
-/// whose Description is `rule`.
+/// whose Description is `rule`. ST_InitTopoNet has no 2b of an invalid
+/// name, so `init` cites its 2c i, the schema it cannot create.
 ///
 /// # Errors
 ///
 /// SQLSTATE 2FF03 (null argument) if it is null, and 2FF64 (invalid
 /// network name) if no schema may have it.
-pub(super) fn network_name(v: Option<&Value>, rule: &str) -> Result<String> {
-    schema_name(v, (&format!("{rule} 2a"), &format!("{rule} 2b")), SqlState::SPATIAL_INVALID_NETWORK_NAME)
+pub(super) fn network_name(v: Option<&Value>, rule: &str, init: bool) -> Result<String> {
+    let invalid = format!("{rule} {}", if init { "2c i" } else { "2b" });
+    schema_name(v, (&format!("{rule} 2a"), &invalid), SqlState::SPATIAL_INVALID_NETWORK_NAME)
 }
 
 /// The integer `v`, none if it is null.

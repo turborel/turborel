@@ -383,3 +383,20 @@ fn the_longest_network_name() {
     a.run(&format!("CALL ST_INITTOPONET('{}')", "M".repeat(128))).unwrap();
     assert_eq!(state(&a, &format!("CALL ST_INITTOPONET('{}')", "M".repeat(129))), "22001");
 }
+
+/// The rule the error of statement `sql` in `s` cites.
+fn cited(s: &Session, sql: &str) -> String {
+    s.run(sql).unwrap_err().rule.unwrap_or_default()
+}
+
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.3.7
+/// Description 2c i] ST_InitTopoNet refuses a name no schema may have
+/// under the item that creates the schema, as its 2b is of a schema that
+/// exists. Regression test: it cited 2b.
+#[test]
+fn an_invalid_name_to_init_cites_the_schema_it_creates() {
+    let db = database();
+    let a = network(&db);
+    assert_eq!(state(&a, "CALL ST_INITTOPONET('')"), "2FF64");
+    assert!(cited(&a, "CALL ST_INITTOPONET('')").ends_with("§12.3.7 Description 2c i"));
+}

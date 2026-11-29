@@ -195,7 +195,7 @@ impl TopoRoutine {
     /// Its run of `args` in `cx`. It gives the identifier it returns, if
     /// any.
     fn run(self, args: &[Value], cx: &mut dyn ProcedureContext) -> Result<Option<i32>> {
-        let name = topology_name(args.first(), self.rule())?;
+        let name = topology_name(args.first(), self.rule(), self == Self::InitTopoGeo)?;
         match self {
             Self::InitTopoGeo => init(&name, cx).map(|()| None),
             Self::CreateTopoGeo => {
