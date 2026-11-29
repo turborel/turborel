@@ -1,9 +1,9 @@
 //! \[DESIGN\] Reading and writing the fields of stored formats (RULES.md
-//! D30), and of a server's messages (D42): every integer little-endian,
-//! every string its length then its UTF-8 bytes, so bytes written on one
-//! machine read the same on any other. A read past the end or a malformed
-//! field is corruption (SQLCODE -916), or in a message received a
-//! connection failure (-919, SQLSTATE 08006), never a panic.
+//! D30), and of a server's messages (D42). Every integer is little-endian,
+//! and every string is its length then its UTF-8 bytes, so bytes written on
+//! one machine read the same on any other. A read past the end or a
+//! malformed field is corruption (SQLCODE -916). In a message received it
+//! is a connection failure (-919, SQLSTATE 08006). It is never a panic.
 
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::value::types::{MAX_TYPE_NESTING, SqlType, TypeRegistry};
@@ -54,8 +54,8 @@ pub struct Reader<'a> {
     what: &'static str,
     /// Whether they were received from a connection, not read from storage.
     received: bool,
-    /// The kinds of type beyond the standard a value or type read may be
-    /// of, by name, if any (`value::types`).
+    /// The kinds of type beyond the standard that a value or type read may
+    /// be of, by name, if any (`value::types`).
     types: Option<&'a TypeRegistry>,
     /// How deep within arrays and rows it reads (`nested`).
     depth: usize,
@@ -72,8 +72,8 @@ impl<'a> Reader<'a> {
         Reader { bytes, at: 0, what, received: true, types: None, depth: 0 }
     }
 
-    /// This reader, a value or type of a kind beyond the standard it reads
-    /// found among `types`.
+    /// This reader, finding among `types` the kind of each value or type
+    /// beyond the standard that it reads.
     #[must_use]
     pub fn with_types(self, types: &'a TypeRegistry) -> Reader<'a> {
         Reader { types: Some(types), ..self }
@@ -81,7 +81,7 @@ impl<'a> Reader<'a> {
 
     /// \[EXTENSION\] A reader of what is left, finding kinds among `types`,
     /// as a catalog reads its extensions' types before its tables (RULES.md
-    /// D223); `rejoin` then takes this one past what it read.
+    /// D223). `rejoin` then takes this one past what it read.
     pub fn with_more_types<'b>(&self, types: &'b TypeRegistry) -> Reader<'b>
     where
         'a: 'b,
@@ -104,8 +104,8 @@ impl<'a> Reader<'a> {
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if no such kind is registered where the bytes are read:
-    /// its plug-in is registered before the database is opened, as a
+    /// SQLCODE -910 if no such kind is registered where the bytes are read.
+    /// A type's plug-in is registered before the database is opened, as a
     /// storage engine is (RULES.md D53).
     pub fn kind(&self, name: &str) -> Result<&'static dyn SqlType> {
         self.types.and_then(|t| t.get(name)).ok_or_else(|| {
@@ -116,13 +116,13 @@ impl<'a> Reader<'a> {
         })
     }
 
-    /// `read` of a part nested within what it reads: an array's element
-    /// or a row's field, of a value or of a type.
+    /// `read` of a part nested within what it reads, such as an array's
+    /// element or a row's field, of a value or of a type.
     ///
     /// # Errors
     ///
-    /// `corrupt`'s if parts are nested more than `MAX_TYPE_NESTING` deep;
-    /// `read`'s.
+    /// `corrupt`'s if parts are nested more than `MAX_TYPE_NESTING` deep,
+    /// and `read`'s.
     pub fn nested<T>(&mut self, read: impl FnOnce(&mut Reader<'a>) -> Result<T>) -> Result<T> {
         if self.depth >= MAX_TYPE_NESTING {
             return Err(self.corrupt("its arrays and rows are nested too deep"));
@@ -170,7 +170,7 @@ impl<'a> Reader<'a> {
     ///
     /// # Errors
     ///
-    /// `corrupt`'s, if none is left; so for each read.
+    /// `corrupt`'s, if none is left. So it is for each read below.
     pub fn u8(&mut self) -> Result<u8> {
         Ok(u8::from_le_bytes(self.array()?))
     }
@@ -219,14 +219,14 @@ impl<'a> Reader<'a> {
         String::from_utf8(bytes.to_vec()).map_err(|_| self.corrupt("a string is not UTF-8"))
     }
 
-    /// How many bytes were read: where the next field begins, so a caller
-    /// can keep where a field lies rather than copy it out.
+    /// How many bytes were read. It is where the next field begins, so a
+    /// caller can keep where a field lies rather than copy it out.
     pub fn position(&self) -> usize {
         self.at
     }
 
-    /// Whether every byte was read: so a message's optional fields after
-    /// its required ones are read while any are left.
+    /// Whether every byte was read. A message's optional fields after its
+    /// required ones are read while any are left.
     pub fn at_end(&self) -> bool {
         self.at >= self.bytes.len()
     }

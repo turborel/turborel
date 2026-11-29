@@ -1,13 +1,14 @@
 //! \[EXTENSION\] What EXPLAIN ANALYZE notes of an operator beside its rows
-//! (RULES.md D620, D621): what it spilled, the batches it gave, and what
-//! it read of indexes. As a counted operator is opened or pulled, its
-//! notes are the thread's (`within`), so the work done below the pull is
-//! noted of the innermost operator being pulled, an input's own pulls
-//! noting theirs. What notes the work, a spill area, a tree's scan or an
-//! index scan's reading, takes the thread's notes once as it is made
-//! (`noting`) and adds to them as it works: made with none, as everything
-//! is of a statement not analyzed, it notes nothing, and the thread's
-//! notes are read once each made, never a row at a time.
+//! (RULES.md D620, D621). It notes what the operator spilled, the batches
+//! it gave, and what it read of indexes.
+//!
+//! As a counted operator is opened or pulled, its notes become the
+//! thread's (`within`). So the work done below the pull is noted of the
+//! innermost operator being pulled, and an input's own pulls note theirs.
+//! A spill area, a tree's scan or an index scan takes the thread's notes
+//! once as it is made (`noting`), and adds to them as it works. One made
+//! with none notes nothing, as in a statement not analyzed. The thread's
+//! notes are read once for each thing made, never once a row.
 //!
 //! A part run in parallel takes the notes of the thread that starts it to
 //! each of its workers (`exec/parallel/run.rs`).
@@ -58,8 +59,8 @@ pub enum Noted {
     Side,
 }
 
-/// \[EXTENSION\] What an operator's notes held once it ran: each count of
-/// `Noted`, for a tool to read (`Operator::notes`).
+/// \[EXTENSION\] What an operator's notes held once it ran. It is each
+/// count of `Noted`, for a tool to read (`Operator::notes`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct NotesRead {
     /// The batches it gave.
@@ -122,8 +123,8 @@ thread_local! {
     static NOTING: RefCell<Option<Arc<Notes>>> = const { RefCell::new(None) };
 }
 
-/// The notes of the operator this thread pulls, if it is counted: taken
-/// once by what is made to work for it.
+/// The notes of the operator this thread pulls, if it is counted. What is
+/// made to work for it takes them once.
 pub(crate) fn noting() -> Option<Arc<Notes>> {
     NOTING.try_with(|n| n.borrow().clone()).ok().flatten()
 }
@@ -142,6 +143,8 @@ struct Back(Option<Arc<Notes>>);
 impl Drop for Back {
     fn drop(&mut self) {
         let before = self.0.take();
+        // The thread's locals fail only as the thread ends, when no notes
+        // are left to put back.
         let _ = NOTING.try_with(|n| n.replace(before));
     }
 }
@@ -153,14 +156,14 @@ pub(crate) fn add(notes: Option<&Notes>, what: Noted, n: usize) {
     }
 }
 
-// Unit tests: whose notes a thread's work adds to (RULES.md R-TEST-1).
+// Unit tests of whose notes a thread's work adds to (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Verifies: [EXTENSION] RULES.md D620: a thread notes of the notes it
-    /// runs within, the innermost while it runs, those before put back
-    /// after, and nothing of none.
+    /// Verifies: [EXTENSION] RULES.md D620. A thread's work adds to the
+    /// innermost notes it runs within. Those before are put back after,
+    /// and with none it notes nothing.
     #[test]
     fn work_notes_of_the_innermost_operator_pulled() {
         let (outer, inner) = (Arc::new(Notes::default()), Arc::new(Notes::default()));
