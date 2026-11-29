@@ -15,8 +15,8 @@ use std::collections::BTreeSet;
 
 use super::super::{Binder, Grouping, Scope, rule};
 use super::joins::ANONYMOUS;
-use crate::binder::gql::sources::label_holds;
 use crate::ast::{ColumnSpecification, GraphFunction, GraphFunctionName, GraphPredicate, PathEnd, SetFunctionSpecification};
+use crate::binder::gql::sources::label_holds;
 use crate::error::{Code, Result, SqlError};
 use crate::graph::program::VarId;
 use crate::lexer::kw;

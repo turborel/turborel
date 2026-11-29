@@ -231,7 +231,8 @@ fn property(cx: Context<'_>, columns: &TableDesc, text: &str) -> Result<(Expr, D
 fn adjacency_index(cx: Context<'_>, table: &crate::catalog::QualifiedName, ends: &EdgeShape) -> Option<String> {
     let columns: Vec<usize> = ends.source.columns.iter().chain(&ends.destination.columns).copied().collect();
     let fits = |ix: &&crate::catalog::IndexDesc| {
-        let source = ix.options.iter().find(|(n, _)| n == SOURCE_COLUMNS_OPTION).map_or(1, |(_, v)| v.to_string().parse::<usize>().unwrap_or(0));
+        let source =
+            ix.options.iter().find(|(n, _)| n == SOURCE_COLUMNS_OPTION).map_or(1, |(_, v)| v.to_string().parse::<usize>().unwrap_or(0));
         ix.method == crate::index::ADJACENCY_METHOD && ix.columns.starts_with(&columns) && source == ends.source.columns.len()
     };
     cx.db.catalog.indexes(table).into_iter().find(fits).map(|ix| ix.name.clone())
