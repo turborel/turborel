@@ -187,13 +187,7 @@ impl State {
             let taken = record_rows(rest);
             let part = rest.get(..taken).unwrap_or_default();
             if !given {
-                for row in part {
-                    let id = together.storage.insert_from(tx.id, row)?;
-                    ids.push(id);
-                    if together.undo == Undo::Log {
-                        tx.log(UndoEntry::Inserted { table: table.clone(), storage: Arc::clone(&together.storage), id })?;
-                    }
-                }
+                stored_rows(tx, together, part, &mut ids)?;
             }
             if together.logs {
                 self.log_rows(tx, table, ids.get(from..from.saturating_add(taken)).unwrap_or_default(), part)?;
@@ -202,6 +196,19 @@ impl State {
         }
         Ok(ids)
     }
+}
+
+/// Puts `rows` in the storage of `together`, each with its undo entry if
+/// it takes one, and adds their ids to `ids`.
+fn stored_rows(tx: &Txn, together: &Together<'_>, rows: &[Row], ids: &mut Vec<RowId>) -> Result<()> {
+    for row in rows {
+        let id = together.storage.insert_from(tx.id, row)?;
+        ids.push(id);
+        if together.undo == Undo::Log {
+            tx.log(UndoEntry::Inserted { table: together.table.clone(), storage: Arc::clone(&together.storage), id })?;
+        }
+    }
+    Ok(())
 }
 
 /// Whether `desc` qualifies for extents (RULES.md D1147). It does with no
