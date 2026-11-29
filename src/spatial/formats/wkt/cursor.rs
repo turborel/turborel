@@ -150,7 +150,7 @@ impl Cursor {
     pub fn integer(&mut self, low: i64, limit: i64) -> Result<i64> {
         let token = self.token()?;
         let value = match token {
-            Token::Number(value, true) => format!("{value}").parse::<i64>().ok(),
+            Token::Number(value, true) => crate::vector::integral(value),
             Token::Number(_, false) | Token::Word(_) | Token::Quoted(_) | Token::Open | Token::Close | Token::Comma => None,
         };
         value.filter(|v| (low..=limit).contains(v)).ok_or_else(|| invalid(&format!("expected an integer from {low} to {limit}")))

@@ -58,7 +58,7 @@ fn angle(node: &Node, name: &str) -> Result<f64> {
 
 /// A whole number that is not negative.
 fn count(value: f64) -> Result<u32> {
-    format!("{value}").parse::<u32>().map_err(|_| invalid(&format!("{value} is not a count")))
+    crate::vector::integral(value).and_then(|n| u32::try_from(n).ok()).ok_or_else(|| invalid(&format!("{value} is not a count")))
 }
 
 impl Reader {
