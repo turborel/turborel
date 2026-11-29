@@ -26,8 +26,8 @@ column together, or of a text it embeds, for HYBRID_SEARCH *(extension)*
 
 ## DESCRIPTION
 
-CREATE HYBRID VECTOR INDEX makes an index of the method `hybrid`: a
-full-text index of the text column and a vector index of the vector
+CREATE HYBRID VECTOR INDEX makes an index of the method `hybrid`. It is
+a full-text index of the text column and a vector index of the vector
 column, which [HYBRID_SEARCH](../15-hybrid-search.md#hybrid_search)
 reads together. It is a [CREATE INDEX](create-index.md) of that method
 and its options, and is listed by INFORMATION_SCHEMA.INDEXES and

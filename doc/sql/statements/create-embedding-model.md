@@ -24,11 +24,12 @@ is a binary string literal or a parameter.
 
 ## DESCRIPTION
 
-CREATE EMBEDDING MODEL defines a model in a schema: a plug-in that turns
-texts into vectors, registered by the host program, and the options it
-is given. EMBED and VECTOR_EMBEDDING of the model's name, a literal or a
-bare name, call it, and EMBED_VERSION of it gives its version tag,
-`schema.name:version`, which a pipeline's version column keeps.
+CREATE EMBEDDING MODEL defines a model in a schema. A model is a
+plug-in that turns texts into vectors, registered by the host program,
+and the options it is given. EMBED and VECTOR_EMBEDDING of the model's
+name, a literal or a bare name, call it. EMBED_VERSION of it gives its
+version tag, `schema.name:version`, which a pipeline's version column
+keeps.
 
 TYPE names the plug-in. The database reads five options itself and
 gives the plug-in the others, and FROM FILE's path as the option FILE.
