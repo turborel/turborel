@@ -1,10 +1,9 @@
 //! Serializable reads through a geometry index record the envelopes they
 //! read, not the whole table (D134).
 
-use super::populated;
+use super::{commits_after, populated};
 use crate::common::{rows, serializable};
 use turborel::db::{Database, Session};
-use turborel::error::Code;
 use turborel::params::Params;
 
 /// A read of the points of SHAPES near (100, 100), through its index.
@@ -22,21 +21,6 @@ fn reader(query: &str) -> (Database, Session) {
     rows(&a, query).unwrap();
     a.run("INSERT INTO SHAPES VALUES (9000, NULL)").unwrap();
     (db, a)
-}
-
-/// Whether `a` commits after another session, its snapshot earlier, runs
-/// `write` and commits. It is false if `a` is refused as not serializable.
-fn commits_after(db: &Database, a: &Session, write: &str) -> bool {
-    let b = db.session("A");
-    b.run(write).unwrap();
-    b.commit().unwrap();
-    match a.commit() {
-        Ok(()) => true,
-        Err(error) => {
-            assert_eq!(error.code, Code::Conflict, "{error:?}");
-            false
-        }
-    }
 }
 
 /// Verifies: [DESIGN] D29, D134. A serializable read through a geometry

@@ -1,9 +1,8 @@
 //! Geometry joins retain exact shapes, references and visible versions
 //! when an R-tree replaces their Cartesian product (D15, D85).
 
-use super::populated;
+use super::{populated, with_windows};
 use crate::common::{rows, serializable};
-use turborel::db::Database;
 use turborel::error::Code;
 use turborel::params::Params;
 
@@ -14,13 +13,6 @@ mod prepared;
 mod projected;
 mod spilled;
 
-fn windows(db: &Database, reference: &str) {
-    let a = db.session("A");
-    a.run(&format!("CREATE TABLE WINDOWS (ID INTEGER, G {reference})")).unwrap();
-    a.run("INSERT INTO WINDOWS VALUES (10, ST_GEOMFROMTEXT('POLYGON ((0 0, 3 0, 3 3, 0 3, 0 0))', 4326)), (11, ST_POINT(5, 5, 4326)), (12, ST_GEOMFROMTEXT('POINT EMPTY', 4326)), (13, NULL)").unwrap();
-    a.commit().unwrap();
-}
-
 /// Verifies: [DESIGN] D85. Both join orders and function/comparison
 /// orientations use geometry candidates, then reject holes and empties.
 /// Projected columns, inner filters and other ON comparisons are retained.
@@ -28,7 +20,7 @@ fn windows(db: &Database, reference: &str) {
 #[test]
 fn geometry_joins_refine_candidates_and_equal_products() {
     let db = populated();
-    windows(&db, "GEOMETRY(4326)");
+    with_windows(&db, "GEOMETRY(4326)");
     let a = db.session("A");
     let queries = [
         "SELECT P.ID, W.ID FROM SHAPES P JOIN WINDOWS W ON ST_INTERSECTS(P.G, W.G) = 1 ORDER BY P.ID, W.ID",
@@ -76,7 +68,7 @@ fn geometry_joins_preserve_reference_and_other_runtime_errors() {
         }
     }
     let db = populated();
-    windows(&db, "GEOMETRY(4326)");
+    with_windows(&db, "GEOMETRY(4326)");
     let a = db.session("A");
     for query in [
         "SELECT P.ID FROM WINDOWS W JOIN SHAPES P ON ST_INTERSECTS(P.G, W.G) = 1 AND 1 / (P.ID - 100) > 0",
@@ -94,7 +86,7 @@ fn geometry_joins_preserve_reference_and_other_runtime_errors() {
 #[test]
 fn geometry_joins_keep_visible_shapes_across_updates_and_rollback() {
     let db = populated();
-    windows(&db, "GEOMETRY(4326)");
+    with_windows(&db, "GEOMETRY(4326)");
     let (reader, writer) = (db.session("A"), db.session("A"));
     reader.run("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ").unwrap();
     let query = "SELECT P.ID, W.ID FROM WINDOWS W JOIN SHAPES P ON ST_INTERSECTS(P.G, W.G) = 1";
@@ -129,7 +121,7 @@ fn geometry_joins_keep_visible_shapes_across_updates_and_rollback() {
 #[test]
 fn geometry_joins_track_empty_probe_phantoms() {
     let db = populated();
-    windows(&db, "GEOMETRY(4326)");
+    with_windows(&db, "GEOMETRY(4326)");
     let setup = db.session("A");
     setup.run("UPDATE WINDOWS SET G = ST_POINT(10000, 10000, 4326)").unwrap();
     setup.commit().unwrap();

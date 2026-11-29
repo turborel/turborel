@@ -4,7 +4,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use super::{populated, windows};
+use super::{populated, with_windows};
 use crate::common::rows;
 use turborel::error::Result;
 use turborel::functions::{ScalarFunction, ScalarRef};
@@ -62,7 +62,7 @@ impl ScalarFunction for Counted {
 fn index_join_prepares_each_outer_operand_and_respects_its_switch() {
     for mode in ["ON", "OFF"] {
         let db = populated();
-        windows(&db, "GEOMETRY(4326)");
+        with_windows(&db, "GEOMETRY(4326)");
         let counts = Arc::new(Counts::default());
         let function = Counted { inner: ScalarRef(Arc::new(GeometryFunction::Intersects)), counts: Arc::clone(&counts), prepared: false };
         db.register_scalar_function(Box::new(function)).unwrap();

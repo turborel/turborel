@@ -2,7 +2,7 @@
 //! as filters and joins, raising what a scan would [ISO/IEC 13249-3:2016
 //! (DIS, SC32 N2593) §5.1.41] (D15, D85, D135).
 
-use super::populated;
+use super::{populated, same_unindexed};
 use crate::common::{rows, state};
 use turborel::db::{Database, Session};
 use turborel::error::Code;
@@ -13,18 +13,8 @@ use turborel::value::Value;
 /// Each query's rows with the index, its plan naming it, and the same
 /// rows without it.
 fn indexed_then_scanned(db: &Database, a: &Session, (index, queries): (&str, &[String])) -> Vec<Vec<String>> {
-    let mut results = Vec::new();
-    for query in queries {
-        let plan = a.physical_plan(query, &Params::new()).unwrap();
-        assert!(plan.contains(index), "{query}\n{plan}");
-        results.push(rows(a, query).unwrap());
-    }
-    a.commit().unwrap();
-    db.drop_index(index).unwrap();
-    for (query, expected) in queries.iter().zip(&results) {
-        assert_eq!(&rows(a, query).unwrap(), expected, "{query}");
-    }
-    results
+    let queries: Vec<&str> = queries.iter().map(String::as_str).collect();
+    same_unindexed(db, a, (index, &queries), (&|_, plan| plan.contains(index), &|_| true))
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.41 Description
