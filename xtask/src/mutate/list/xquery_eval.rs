@@ -11,7 +11,7 @@
 use super::{Mutation, Package};
 
 /// Each mechanism broken alone, and the tests that fail.
-pub const XQUERY_EVAL: [Mutation; 36] = [
+pub const XQUERY_EVAL: [Mutation; 37] = [
     Mutation {
         name: "xquery-depth-bound",
         package: Package::Core,
@@ -49,6 +49,16 @@ pub const XQUERY_EVAL: [Mutation; 36] = [
         file: "src/xquery/eval/path.rs",
         original: "return op::numeric_equal(a, &Atomic::new(AtomicType::Integer, position.to_string()));",
         replacement: "return ebv(value);",
+        integration: &[],
+        unit: &["xquery::eval::tests::paths::predicates"],
+    },
+    Mutation {
+        name: "xquery-integer-predicate",
+        package: Package::Core,
+        breaks: "an integer predicate read as a number keeps every item",
+        file: "src/xquery/eval/path.rs",
+        original: "            return Ok(n == position);",
+        replacement: "            return Ok(n != 0);",
         integration: &[],
         unit: &["xquery::eval::tests::paths::predicates"],
     },
