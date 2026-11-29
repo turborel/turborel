@@ -11,7 +11,7 @@
 use super::super::definitions::Defined;
 use super::super::{State, rule};
 use super::methods::SELF_NAME;
-use super::{Named, all_compatible};
+use super::{Named, parameters_compatible};
 use crate::ast::{
     MethodDefinition, MethodKind, MethodSignature, ParameterDeclaration, ParameterMode, ParameterType, PrivilegeObject, RoutineDefinition,
     RoutineKind, RoutineType, TableName, TypeName,
@@ -96,23 +96,16 @@ impl State {
     /// `schema`, of a structured or a distinct type.
     fn method_spec_of(&self, schema: &str, signature: &MethodSignature) -> Result<(QualifiedName, DataType, MethodSpecDesc)> {
         let catalog = &*self.catalog;
-        let MethodSignature::Signature { kind, name, parameters, returns, udt, .. } = signature else {
-            let MethodSignature::Specific(written) = signature else { return Err(rule("[ISO/IEC 9075-2:2023 §11.60 SR8] no method")) };
-            return self.method_of_specific(schema, written);
+        let (kind, name, parameters, returns, udt) = match signature {
+            MethodSignature::Signature { kind, name, parameters, returns, udt, .. } => (kind, name, parameters, returns, udt),
+            MethodSignature::Specific(written) => return self.method_of_specific(schema, written),
         };
         let uq = qualify(udt, schema);
         let host = method_host(catalog, &uq)
             .ok_or_else(|| rule(format!("[ISO/IEC 9075-2:2023 §11.60 SR8b ii] there is no user-defined type {uq}")).or_at(udt.at))?;
         let types = self.declared_types(&uq, parameters)?;
-        let found: Vec<&MethodSpecDesc> = host
-            .methods()
-            .iter()
-            .filter(|s| {
-                s.name == name.0
-                    && s.kind == *kind
-                    && all_compatible(&s.parameters.iter().map(|p| p.data_type.clone()).collect::<Vec<_>>(), &types)
-            })
-            .collect();
+        let found: Vec<&MethodSpecDesc> =
+            host.methods().iter().filter(|s| s.name == name.0 && s.kind == *kind && parameters_compatible(&s.parameters, &types)).collect();
         let [spec] = found.as_slice() else {
             let msg = format!(
                 "[ISO/IEC 9075-2:2023 §11.60 SR8b iii] type {uq} has no {} method specification {} of those parameters",
@@ -200,15 +193,10 @@ impl State {
         if method_host(&*self.catalog, &uq).is_none() {
             return Err(rule(format!("[ISO/IEC 9075-2:2023 §10.6 SR3b] there is no user-defined type {uq}")).or_at(udt.at));
         }
-        let types = match parameters {
-            Some(list) => Some(
-                list.iter()
-                    .map(|t| self.data_type_of(t, (&uq.auth, sole(&*self.catalog, auth))))
-                    .collect::<Result<Vec<_>>>()
-                    .or_at(name.at)?,
-            ),
-            None => None,
-        };
+        let types = parameters
+            .map(|list| list.iter().map(|t| self.data_type_of(t, (&uq.auth, sole(&*self.catalog, auth)))).collect::<Result<Vec<_>>>())
+            .transpose()
+            .or_at(name.at)?;
         let of = |r: &&SqlRoutineDesc| r.method.as_ref().is_some_and(|(t, k)| *t == uq && *k == kind) && r.name.ident == name.ident;
         let unaugmented = |r: &SqlRoutineDesc| {
             let all = r.parameter_types();

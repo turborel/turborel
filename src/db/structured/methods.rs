@@ -5,7 +5,7 @@
 //! overriding one against the original one it overrides.
 
 use super::super::{State, rule};
-use super::{Signature, all_compatible, is_subtype, signatures, user_defined};
+use super::{Signature, all_compatible, is_subtype, parameters_compatible, signatures, user_defined};
 use crate::ast::{MethodKind, MethodSpecification, ParameterMode, ParameterType, TypeName};
 use crate::binder::qualify;
 use crate::catalog::{
@@ -184,8 +184,10 @@ impl State {
         let supers = host.supertypes().iter().filter_map(|s| method_host(&*self.catalog, &udt_qualified(s)));
         for h in std::iter::once(host).chain(supers) {
             let alike = |m: &&MethodSpecDesc| {
-                let own: Vec<DataType> = m.parameters.iter().map(|p| p.data_type.clone()).collect();
-                m.kind == MethodKind::Instance && m.name == name.ident && h.name().auth == name.auth && all_compatible(rest, &own)
+                m.kind == MethodKind::Instance
+                    && m.name == name.ident
+                    && h.name().auth == name.auth
+                    && parameters_compatible(&m.parameters, rest)
             };
             if let Some(m) = h.methods().iter().find(alike) {
                 return Err(rule(format!(
@@ -238,20 +240,30 @@ fn kind_rules(ms: &MethodSpecification, host: MethodHost<'_>) -> Result<()> {
     let qn = host.name();
     let distinct = host.structured().is_none();
     let broken = match ms.kind {
-        MethodKind::Constructor if distinct => Some("SR9b iv] a CONSTRUCTOR method is of a structured type"),
-        MethodKind::Instance if distinct && ms.overriding => Some("SR9b xv 1] an OVERRIDING method is of a structured type"),
-        MethodKind::Static if ms.self_as_result || ms.overriding => {
-            Some("SR9b ii] a STATIC method is neither SELF AS RESULT nor OVERRIDING")
+        MethodKind::Constructor => constructor_rule(ms, distinct, &qn.ident),
+        MethodKind::Instance => (distinct && ms.overriding).then_some("SR9b xv 1] an OVERRIDING method is of a structured type"),
+        MethodKind::Static => {
+            (ms.self_as_result || ms.overriding).then_some("SR9b ii] a STATIC method is neither SELF AS RESULT nor OVERRIDING")
         }
-        MethodKind::Constructor if !ms.self_as_result || ms.overriding => {
-            Some("SR9b iii] a CONSTRUCTOR method is SELF AS RESULT and not OVERRIDING")
-        }
-        MethodKind::Constructor if ms.name != qn.ident => Some("SR9b iii] a CONSTRUCTOR method is named as its type"),
-        MethodKind::Static | MethodKind::Constructor | MethodKind::Instance => None,
     };
     match broken {
         Some(cited) => Err(rule(format!("[ISO/IEC 9075-2:2023 §11.51 {cited}, as method {} is not", ms.name))),
         None => Ok(()),
+    }
+}
+
+/// [ISO/IEC 9075-2:2023 §11.51 SR9b iii, iv] The rule a CONSTRUCTOR method
+/// specification breaks, if any, its type distinct if `distinct` and named
+/// `ident`.
+fn constructor_rule(ms: &MethodSpecification, distinct: bool, ident: &str) -> Option<&'static str> {
+    if distinct {
+        Some("SR9b iv] a CONSTRUCTOR method is of a structured type")
+    } else if !ms.self_as_result || ms.overriding {
+        Some("SR9b iii] a CONSTRUCTOR method is SELF AS RESULT and not OVERRIDING")
+    } else if ms.name != ident {
+        Some("SR9b iii] a CONSTRUCTOR method is named as its type")
+    } else {
+        None
     }
 }
 
@@ -262,17 +274,16 @@ fn duplicate(desc: MethodHost<'_>, sig: &Signature) -> Result<()> {
     let constructor = |k: MethodKind| k == MethodKind::Constructor;
     let same = |o: &Signature| o.name == sig.name && constructor(o.kind) == constructor(sig.kind) && all_compatible(&o.types, &sig.types);
     match signatures(desc).iter().find(|o| same(o)) {
-        Some(o) if o.implicit => Err(rule(format!(
-            "[ISO/IEC 9075-2:2023 §11.51 SR9b xii] method {} of type {} is not told apart from the observer or mutator of its attribute {}",
-            sig.name,
-            desc.name(),
-            o.name
-        ))),
-        Some(_) => Err(rule(format!(
-            "[ISO/IEC 9075-2:2023 §11.51 SR9b xii] type {} has a method {} of its parameters already",
-            desc.name(),
-            sig.name
-        ))),
+        Some(o) => Err(rule(if o.implicit {
+            format!(
+                "[ISO/IEC 9075-2:2023 §11.51 SR9b xii] method {} of type {} is not told apart from the observer or mutator of its attribute {}",
+                sig.name,
+                desc.name(),
+                o.name
+            )
+        } else {
+            format!("[ISO/IEC 9075-2:2023 §11.51 SR9b xii] type {} has a method {} of its parameters already", desc.name(), sig.name)
+        })),
         None => Ok(()),
     }
 }

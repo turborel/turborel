@@ -231,9 +231,11 @@ impl State {
             }
             optioned.push(attribute);
             let scoped = self.scoped_option((st, attribute), (o.scope.as_ref(), names)).or_at(at)?;
-            if let Some(c) = columns.iter_mut().find(|c| c.name == attribute) {
-                c.data_type = scoped;
-            }
+            // `scoped_option` found the attribute, so the view has its column.
+            let Some(c) = columns.iter_mut().find(|c| c.name == attribute) else {
+                return Err(api(format!("[DESIGN] a referenceable view has no column of attribute {attribute}")));
+            };
+            c.data_type = scoped;
         }
         Ok(columns)
     }

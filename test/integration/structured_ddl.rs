@@ -228,3 +228,17 @@ fn a_structured_type_is_dropped_11_59() {
     ok(&a, &["CREATE TYPE P AS (X INTEGER) NOT FINAL", "CREATE TABLE T (K P)"]);
     refused_by(&a, "DROP TYPE P RESTRICT", "§11.59 SR4");
 }
+
+/// Verifies: [ISO/IEC 9075-2:2023 §11.51 SR8k] a `<cast to ref>` of a type
+/// with no user-defined reference representation is refused at the cast.
+/// Regression test for a defect found in review. The error was placed at
+/// the start of the statement, as no `<reference type specification>` was
+/// written.
+#[test]
+fn a_cast_to_ref_of_no_user_defined_representation_is_placed_at_the_cast_11_51() {
+    let (_db, a) = database();
+    let sql = "CREATE TYPE Q AS (Y INTEGER) NOT FINAL CAST (SOURCE AS REF) WITH F";
+    let e = a.run(sql).err().unwrap_or_else(|| panic!("{sql} was not refused"));
+    assert_eq!(e.code, Code::SyntaxRule, "{e}");
+    assert_eq!(e.pos, sql.find("CAST"), "{e}");
+}

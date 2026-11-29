@@ -84,7 +84,7 @@ impl State {
         usage_alone(r.actions.as_deref())?;
         let qn = qualify(&r.table, schema);
         let (mut desc, owner) = self.xquery_module_named(&qn)?;
-        let (lost, not_revoked) = usage_revoked(&*self.catalog, (&mut desc.usage, &owner), auth, r);
+        let (lost, not_revoked) = usage_revoked(&*self.catalog, (&mut desc.usage, (&owner, true)), auth, r);
         let held = &*self.catalog;
         let loses = |s: &str| !desc.usage_of(sole(held, owner_of(held, s)), &owner).0;
         let (abandoned, typed) = self.xquery_module_dependents(std::slice::from_ref(&qn), &loses);

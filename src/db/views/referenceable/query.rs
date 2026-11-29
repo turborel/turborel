@@ -12,7 +12,8 @@
 //! referenceable view is here (`views/referenceable.rs`).
 
 use crate::ast::{
-    ColumnSpecification, QueryExpression, QuerySpecification, SelectList, SelectSublist, Subquery, TableReference, ValueExpression,
+    ColumnSpecification, QueryExpression, QuerySpecification, RowElement, SelectList, SelectSublist, Subquery, TableReference,
+    ValueExpression,
 };
 use crate::binder::{Bound, qualify};
 use crate::catalog::{
@@ -144,8 +145,14 @@ impl State {
             )));
         }
         let first = bound.columns.first().map(|c| &c.data_type);
-        if !matches!(first, Some(DataType::Reference(r)) if r.referenced.name.schema == st.name.auth && r.referenced.name.name == st.name.ident)
-        {
+        let of_type = |t: &DataType| {
+            if let DataType::Reference(r) = t {
+                r.referenced.name.schema == st.name.auth && r.referenced.name.name == st.name.ident
+            } else {
+                false
+            }
+        };
+        if !first.is_some_and(of_type) {
             return Err(rule(format!("[ISO/IEC 9075-2:2023 §11.32 SR23s i 4] the first column of the view is of REF({})", st.name)));
         }
         Ok(())
@@ -291,10 +298,7 @@ fn leaf_column(operand: &ValueExpression) -> Option<&ColumnSpecification> {
 ///
 /// SQLCODE -900 if queries are nested more than `MAX_NESTING` deep.
 fn aggregated_spec(spec: &QuerySpecification, depth: usize) -> Result<bool> {
-    if depth > MAX_NESTING {
-        let msg = format!("[DESIGN] a referenceable view's query nests at most {MAX_NESTING} queries (RULES.md R-CF-6)");
-        return Err(SqlError::new(Code::Unsupported, msg));
-    }
+    nesting(depth)?;
     let mut values: Vec<&ValueExpression> = Vec::new();
     if let SelectList::Values(vs) = &spec.select_list {
         for v in vs {
@@ -327,17 +331,55 @@ fn aggregated_spec(spec: &QuerySpecification, depth: usize) -> Result<bool> {
 }
 
 /// [ISO/IEC 9075-2:2023 §11.32 SR23r] Whether the query `q`, nested
-/// `depth` queries deep, generally contains an `<aggregate function>`.
+/// `depth` queries deep, generally contains an `<aggregate function>`. It
+/// looks in each query of its WITH list and in the subqueries of its rows
+/// too.
 ///
 /// # Errors
 ///
 /// As `aggregated_spec` fails.
 fn aggregated_query(q: &QueryExpression, depth: usize) -> Result<bool> {
-    match q.body() {
+    nesting(depth)?;
+    let deeper = depth.saturating_add(1);
+    match q {
         QueryExpression::Spec(s) => aggregated_spec(s, depth),
-        QueryExpression::SetOp(op) => {
-            Ok(aggregated_query(&op.left, depth.saturating_add(1))? || aggregated_query(&op.right, depth.saturating_add(1))?)
+        QueryExpression::SetOp(op) => Ok(aggregated_query(&op.left, deeper)? || aggregated_query(&op.right, deeper)?),
+        QueryExpression::With(w) => {
+            for e in &w.elements {
+                if aggregated_query(&e.query, deeper)? {
+                    return Ok(true);
+                }
+            }
+            aggregated_query(&w.body, deeper)
         }
-        QueryExpression::Values(_) | QueryExpression::With(_) | QueryExpression::Ordered(_) => Ok(false),
+        QueryExpression::Ordered(o) => aggregated_query(&o.body, deeper),
+        QueryExpression::Values(rows) => {
+            let mut nested: Vec<&Subquery> = Vec::new();
+            for element in rows.iter().flat_map(|r| &r.elements) {
+                if let RowElement::Value(v, _) = element {
+                    v.for_each_subquery(&mut |s| nested.push(s));
+                }
+            }
+            for s in nested {
+                if aggregated_query(&s.query, deeper)? {
+                    return Ok(true);
+                }
+            }
+            Ok(false)
+        }
     }
+}
+
+/// Checks that queries are nested no more than `MAX_NESTING` deep, at
+/// `depth` (RULES.md R-CF-6).
+///
+/// # Errors
+///
+/// SQLCODE -900 if they are.
+fn nesting(depth: usize) -> Result<()> {
+    if depth > MAX_NESTING {
+        let msg = format!("[DESIGN] a referenceable view's query nests at most {MAX_NESTING} queries (RULES.md R-CF-6)");
+        return Err(SqlError::new(Code::Unsupported, msg));
+    }
+    Ok(())
 }

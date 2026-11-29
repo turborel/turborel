@@ -44,6 +44,14 @@ use crate::value::{Value, assign};
 /// The rule store assignment to a view's column cites.
 const STORED: &str = "ISO/IEC 9075-2:2023 §15.13 GR1";
 
+/// The rule that each column an INSERT's column list names identifies a
+/// column of its table.
+const INSERT_COLUMN: &str = "X3.135-1986 §8.7 SR3";
+
+/// The rule that each object column of a searched UPDATE identifies a
+/// column of its table.
+pub(super) const UPDATE_COLUMN: &str = "X3.135-1986 §8.12 SR4";
+
 impl Session {
     /// [ISO/IEC 9075-2:2023 §15.10, §15.13, §15.16] `stmt`, in `cx` with
     /// `params`, if it inserts into, updates or deletes from a view with an
@@ -60,15 +68,7 @@ impl Session {
         if !cx.st.catalog.any_triggers() {
             return Ok(None);
         }
-        let (table, event) = if let SqlStatement::Insert(i) = stmt {
-            (&i.table, Event::Insert)
-        } else if let SqlStatement::UpdateSearched { table, .. } = stmt {
-            (table, Event::Update)
-        } else if let SqlStatement::DeleteSearched { table, .. } = stmt {
-            (table, Event::Delete)
-        } else {
-            return Ok(None);
-        };
+        let Some((table, event)) = target(stmt) else { return Ok(None) };
         let name = qualify(table, &self.default_schema());
         let (Some(view), Some(instead)) = (cx.st.catalog.view(&name).cloned(), instead_for(cx.st, &name, event)) else {
             return Ok(None);
@@ -220,7 +220,7 @@ fn inserted_objects(
 ) -> Result<(Vec<usize>, Vec<ObjectColumn>)> {
     let named: Vec<usize> = match &i.columns {
         None => (0..view.columns.len()).collect(),
-        Some(list) => list.iter().map(|c| column_of(view, &c.name)).collect::<Result<_>>()?,
+        Some(list) => list.iter().map(|c| column_of(view, &c.name, INSERT_COLUMN)).collect::<Result<_>>()?,
     };
     held(st, user, view, &Actions { insert: named.iter().copied().collect(), ..Actions::default() })?;
     let objects = named
@@ -243,15 +243,7 @@ fn inserted_objects(
 ///
 /// As the binding of `instead_of` fails.
 pub(in crate::db) fn bind_taken(cx: Context<'_>, stmt: &SqlStatement) -> Result<bool> {
-    let (table, event) = if let SqlStatement::Insert(i) = stmt {
-        (&i.table, Event::Insert)
-    } else if let SqlStatement::UpdateSearched { table, .. } = stmt {
-        (table, Event::Update)
-    } else if let SqlStatement::DeleteSearched { table, .. } = stmt {
-        (table, Event::Delete)
-    } else {
-        return Ok(false);
-    };
+    let Some((table, event)) = target(stmt) else { return Ok(false) };
     let name = qualify(table, cx.schema);
     let (Some(view), Some(_)) = (cx.db.catalog.view(&name), instead_for(cx.db, &name, event)) else { return Ok(false) };
     if updatable(cx.db, &name) {
@@ -268,6 +260,20 @@ pub(in crate::db) fn bind_taken(cx: Context<'_>, stmt: &SqlStatement) -> Result<
         bind_changed(cx, view, (&[], where_clause.as_ref()))?;
     }
     Ok(true)
+}
+
+/// The table an INSERT, searched UPDATE or searched DELETE `stmt` changes,
+/// and its event. Any other statement has none.
+fn target(stmt: &SqlStatement) -> Option<(&TableName, Event)> {
+    if let SqlStatement::Insert(i) = stmt {
+        Some((&i.table, Event::Insert))
+    } else if let SqlStatement::UpdateSearched { table, .. } = stmt {
+        Some((table, Event::Update))
+    } else if let SqlStatement::DeleteSearched { table, .. } = stmt {
+        Some((table, Event::Delete))
+    } else {
+        None
+    }
 }
 
 /// An UPDATE of `view` by `set`, or a DELETE if `set` is empty, where
@@ -288,12 +294,10 @@ fn held(st: &State, user: Who<'_>, view: &ViewDesc, wanted: &Actions) -> Result<
     Err(SqlError::new(Code::Privilege, msg).about(Subject::table(view.name.parts())))
 }
 
-/// The position of column `name` of `view`.
-fn column_of(view: &ViewDesc, name: &str) -> Result<usize> {
-    view.columns
-        .iter()
-        .position(|c| c.name == name)
-        .ok_or_else(|| rule(format!("[ISO/IEC 9075-2:2023 §14.11 SR10] view {} has no column {name}", view.name)))
+/// The position of column `name` of `view`, which the rule `cited` says
+/// a column it names identifies.
+fn column_of(view: &ViewDesc, name: &str, cited: &str) -> Result<usize> {
+    view.columns.iter().position(|c| c.name == name).ok_or_else(|| rule(format!("[{cited}] view {} has no column {name}", view.name)))
 }
 
 /// [ISO/IEC 9075-2:2023 §14.15 SR2, SR3] The columns of `view` `set`
@@ -307,9 +311,9 @@ fn set_columns(view: &ViewDesc, set: &[SetClause]) -> Result<Vec<usize>> {
                 "[DESIGN] an INSTEAD OF trigger's view takes no element of an array as an update target",
             ));
         }
-        let k = column_of(view, &s.column)?;
+        let k = column_of(view, &s.column, UPDATE_COLUMN)?;
         if columns.contains(&k) {
-            return Err(rule(format!("[ISO/IEC 9075-2:2023 §14.15 SR3] column {} is assigned twice", s.column)));
+            return Err(rule(format!("[ISO/IEC 9075-2:2023 §14.15 SR8] column {} is assigned twice", s.column)));
         }
         columns.push(k);
     }

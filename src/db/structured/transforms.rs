@@ -84,13 +84,15 @@ impl State {
     /// # Errors
     ///
     /// SQLCODE -103 if it names a group the type has not \[SR2\].
-    pub(in crate::db) fn drop_transform(&mut self, udt: &QualifiedName, group: Option<&str>, _cascade: bool) -> Result<Dropped> {
+    pub(in crate::db) fn drop_transform(&mut self, udt: &QualifiedName, group: Option<&str>) -> Result<Dropped> {
         let mut groups = self.catalog.transforms(udt).to_vec();
         match group {
-            Some(g) if !groups.iter().any(|o| o.name == g) => {
-                return Err(rule(format!("[ISO/IEC 9075-2:2023 §11.71 SR2] type {udt} has no transform group {g}")));
+            Some(g) => {
+                if !groups.iter().any(|o| o.name == g) {
+                    return Err(rule(format!("[ISO/IEC 9075-2:2023 §11.71 SR2] type {udt} has no transform group {g}")));
+                }
+                groups.retain(|o| o.name != g);
             }
-            Some(g) => groups.retain(|o| o.name != g),
             None => groups.clear(),
         }
         self.put_groups(udt, groups);
@@ -210,9 +212,12 @@ fn transform_signature((f, kind): &Function, t: &DataType, preserving: bool) -> 
     match kind {
         TransformKind::ToSql => {
             let argument = match (f.method.is_some(), types.as_slice()) {
-                (true, [own, p]) if own == t && predefined(p) => p.clone(),
-                (false, [p]) if predefined(p) => p.clone(),
-                (_, _) => return refused(&format!("SR4f] a to-sql function takes a predefined type and returns {t}")),
+                (true, [own, p]) => (own == t && predefined(p)).then_some(p),
+                (false, [p]) => predefined(p).then_some(p),
+                (_, _) => None,
+            };
+            let Some(argument) = argument.cloned() else {
+                return refused(&format!("SR4f] a to-sql function takes a predefined type and returns {t}"));
             };
             if returns != *t || (matches!(t, DataType::Structured(_)) && !preserving) {
                 return refused(&format!("SR4f, §11.69 SR8b] a to-sql function returns {t}, a structured type's type-preserving"));

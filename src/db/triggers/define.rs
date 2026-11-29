@@ -136,14 +136,16 @@ impl State {
         let base = self.catalog.table(table);
         let view = self.catalog.view(table);
         if t.time != ActionTime::InsteadOf {
-            return match base {
-                Some(d) if d.temporary.is_none() => Ok(()),
-                Some(_) | None if view.is_some() => {
-                    Err(rule(format!("[ISO/IEC 9075-2:2023 §11.49 SR5b] {table} is a view: only an INSTEAD OF trigger is on a view")))
-                }
-                Some(_) => Err(rule(format!("[ISO/IEC 9075-2:2023 §11.49 SR5b] {table} is a temporary table"))),
-                None => Err(rule(format!("[ISO/IEC 9075-2:2023 §11.49 SR3] there is no table {table}"))),
-            };
+            if base.is_some_and(|d| d.temporary.is_none()) {
+                return Ok(());
+            }
+            if view.is_some() {
+                return Err(rule(format!("[ISO/IEC 9075-2:2023 §11.49 SR5b] {table} is a view: only an INSTEAD OF trigger is on a view")));
+            }
+            return Err(rule(match base {
+                Some(_) => format!("[ISO/IEC 9075-2:2023 §11.49 SR5b] {table} is a temporary table"),
+                None => format!("[ISO/IEC 9075-2:2023 §11.49 SR3] there is no table {table}"),
+            }));
         }
         let Some(v) = view else {
             let msg = format!("[ISO/IEC 9075-2:2023 §11.49 SR5a] {table} is no view: an INSTEAD OF trigger is on a view");
@@ -327,11 +329,10 @@ impl State {
             // may hold the dynamic statements of a PTF component procedure
             // on the names of its PTF data area. Their operands are its own
             // SQL variables, parameters and literals, found as it was read.
-            SqlStatement::Dynamic(_) if params.routine_scope().is_some_and(|s| !s.name.ident.is_empty()) => Ok(()),
-            // [ISO/IEC 9075-2:2023 §9.18 GR8b iv 2] (Feature T272) A
-            // procedure's body may hold a savepoint statement, and a
-            // triggered action may not [§15.21 GR6e iii].
-            SqlStatement::Savepoint(_) => of_procedure(params).then_some(()).ok_or_else(refused),
+            // [§9.18 GR8b iv 2] (Feature T272) A procedure's body may hold a
+            // savepoint statement too, and a triggered action may not
+            // [§15.21 GR6e iii].
+            SqlStatement::Dynamic(_) | SqlStatement::Savepoint(_) => of_procedure(params).then_some(()).ok_or_else(refused),
             SqlStatement::Return(_)
             | SqlStatement::Close(_)
             | SqlStatement::SetCollation(_)
@@ -342,7 +343,6 @@ impl State {
             | SqlStatement::Drop { .. }
             | SqlStatement::Schema { .. }
             | SqlStatement::Fetch { .. }
-            | SqlStatement::Dynamic(_)
             | SqlStatement::Execute(_)
             | SqlStatement::ExecuteGql(_)
             | SqlStatement::DeclareTable(_)
@@ -455,7 +455,8 @@ fn of_procedure(params: &Params) -> bool {
 fn refused() -> SqlError {
     SqlError::new(
         Code::SyntaxRule,
-        "[ISO/IEC 9075-2:2023 §11.49 SR13] a triggered action contains only INSERT, UPDATE, DELETE, MERGE, SELECT INTO, CALL and GET DIAGNOSTICS (IA046)",
+        "[ISO/IEC 9075-2:2023 §11.49 SR13] a triggered action contains only INSERT, UPDATE, DELETE, MERGE, SELECT INTO, CALL, \
+         GET DIAGNOSTICS, SQL control statements, and SIGNAL or RESIGNAL (IA046)",
     )
 }
 

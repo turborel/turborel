@@ -118,6 +118,14 @@ impl Rows_ {
 
     /// The rows, made if they are not, for transaction `tx` to write.
     fn write(&self, tx: TxId) -> Result<Arc<dyn TableStorage>> {
+        // A writer passed `Uses::may_write` as it began, and no other alters
+        // the table while it has the rows open (`Uses::alter`). So a row it
+        // writes again takes no lock of the registry.
+        if lock_builtin(&self.writers).contains(&tx)
+            && let Some(rows) = self.made()
+        {
+            return Ok(rows);
+        }
         let rows = self.make(tx)?;
         let mut writers = lock_builtin(&self.writers);
         if !writers.contains(&tx) {
@@ -255,12 +263,15 @@ impl Rows_ {
     /// Any error of the rows or the index as entries are made.
     fn fill(&self, entries: &Entries, tx: TxId) -> Result<bool> {
         let Some(rows) = self.made() else { return Ok(true) };
-        let open = lock_builtin(&self.open).clone();
-        if open.iter().any(|&t| t != tx) {
+        let (other, own) = {
+            let open = lock_builtin(&self.open);
+            (open.iter().any(|&t| t != tx), open.contains(&tx))
+        };
+        if other {
             return Ok(false);
         }
         let columns = &entries.index.reads();
-        let read = if open.contains(&tx) { rows.scan(tx, columns) } else { rows.versions(Timestamp::MAX, Timestamp::MAX, columns) };
+        let read = if own { rows.scan(tx, columns) } else { rows.versions(Timestamp::MAX, Timestamp::MAX, columns) };
         entries.add(read)?;
         Ok(true)
     }
@@ -448,34 +459,26 @@ impl Entries {
         let types = self.index.key_types(&self.desc).ok_or_else(|| api(format!("[DESIGN] index {} names no column", self.index.name)))?;
         let on = (&self.desc, &self.index);
         let (pool, file) = pages.file()?;
-        let entries: Arc<dyn Index> = if self.index.method == HASH_METHOD {
-            Arc::from(HashMethod::new(pool, file).create_on(&types, on)?)
-        } else if self.index.method == RTREE_METHOD {
-            Arc::from(RTreeMethod::new(pool, file).create_on(&types, on)?)
-        } else if self.index.method == DISKANN_METHOD {
-            Arc::from(DiskAnnMethod::new(pool, file).create_on(&types, on)?)
-        } else if self.index.method == HNSW_METHOD {
-            Arc::from(HnswMethod::new(pool, file).create_on(&types, on)?)
-        } else if self.index.method == IVF_METHOD {
-            Arc::from(IvfMethod::new(pool, file).create_on(&types, on)?)
-        } else if self.index.method == FULLTEXT_METHOD {
-            // Its documents' places are sorted in the database's work areas
-            // (RULES.md D38, D86).
-            let method =
-                FullTextMethod::with_work(pool, file, Arc::clone(&pages.place.work)).with_rankings(Arc::clone(&pages.place.rankings));
-            Arc::from(method.create_on(&types, on)?)
-        } else if self.index.method == JSON_METHOD {
-            Arc::from(JsonMethod::new(pool, file).create_on(&types, on)?)
-        } else if self.index.method == ADJACENCY_METHOD {
-            // It is given no budget, so it is read of its tree alone, in
-            // the instance's pages (RULES.md D49).
-            Arc::from(AdjacencyMethod::new(pool, file).create_on(&types, on)?)
-        } else if self.index.method == LABELS_METHOD {
-            Arc::from(LabelsMethod::new(pool, file).create_on(&types, on)?)
-        } else if self.index.method == REACHABILITY_METHOD {
-            Arc::from(ReachabilityMethod::new(pool, file).create_on(&types, on)?)
-        } else {
-            Arc::from(BTreeMethod::new(pool, file).create_on(&types, on)?)
+        let entries: Arc<dyn Index> = match self.index.method.as_str() {
+            HASH_METHOD => Arc::from(HashMethod::new(pool, file).create_on(&types, on)?),
+            RTREE_METHOD => Arc::from(RTreeMethod::new(pool, file).create_on(&types, on)?),
+            DISKANN_METHOD => Arc::from(DiskAnnMethod::new(pool, file).create_on(&types, on)?),
+            HNSW_METHOD => Arc::from(HnswMethod::new(pool, file).create_on(&types, on)?),
+            IVF_METHOD => Arc::from(IvfMethod::new(pool, file).create_on(&types, on)?),
+            FULLTEXT_METHOD => {
+                // Its documents' places are sorted in the database's work areas
+                // (RULES.md D38, D86).
+                let method =
+                    FullTextMethod::with_work(pool, file, Arc::clone(&pages.place.work)).with_rankings(Arc::clone(&pages.place.rankings));
+                Arc::from(method.create_on(&types, on)?)
+            }
+            JSON_METHOD => Arc::from(JsonMethod::new(pool, file).create_on(&types, on)?),
+            // It is given no budget, so it is read of its tree alone, in the
+            // instance's pages (RULES.md D49).
+            ADJACENCY_METHOD => Arc::from(AdjacencyMethod::new(pool, file).create_on(&types, on)?),
+            LABELS_METHOD => Arc::from(LabelsMethod::new(pool, file).create_on(&types, on)?),
+            REACHABILITY_METHOD => Arc::from(ReachabilityMethod::new(pool, file).create_on(&types, on)?),
+            _ => Arc::from(BTreeMethod::new(pool, file).create_on(&types, on)?),
         };
         *made = Some(Arc::clone(&entries));
         Ok(entries)

@@ -8,6 +8,7 @@
 //! the earlier clause is deleted [SR7c ii].
 
 use super::super::{State, rule};
+use super::rerouted::UPDATE_COLUMN;
 use crate::ast::{ColumnSpecification, SetClause, StructuredExpression, TypeName, UpdateSource, ValueExpression};
 use crate::catalog::{AttributeDesc, ViewDesc, udt_qualified};
 use crate::error::{Code, Result, SqlError};
@@ -36,8 +37,9 @@ fn attribute(st: &State, t: &DataType, name: &str) -> Result<AttributeDesc> {
         .catalog
         .structured_type(&udt_qualified(&s.name))
         .ok_or_else(|| rule(format!("[ISO/IEC 9075-2:2023 §14.15 SR7] there is no type {}", s.name)))?;
-    let (_, a) =
-        desc.attribute(name).ok_or_else(|| rule(format!("[ISO/IEC 9075-2:2023 §9.18 SR10] type {} has no attribute {name}", desc.name)))?;
+    let (_, a) = desc
+        .attribute(name)
+        .ok_or_else(|| rule(format!("[ISO/IEC 9075-2:2023 §14.15 SR7b vi, §9.18 SR10] type {} has no attribute {name}", desc.name)))?;
     Ok(a.clone())
 }
 
@@ -89,7 +91,7 @@ pub(super) fn unmutated(st: &State, view: &ViewDesc, set: &[SetClause]) -> Resul
             continue;
         }
         let t = view.columns.iter().find(|c| c.name == sc.column).map(|c| c.data_type.clone());
-        let t = t.ok_or_else(|| rule(format!("[ISO/IEC 9075-2:2023 §14.11 SR10] view {} has no column {}", view.name, sc.column)))?;
+        let t = t.ok_or_else(|| rule(format!("[{UPDATE_COLUMN}] view {} has no column {}", view.name, sc.column)))?;
         let column = ValueExpression::Column(ColumnSpecification { qualifier: None, column: sc.column.clone(), catalog: None, at: sc.at });
         let earlier = mutated.contains(&sc.column).then(|| out.iter().position(|o| o.column == sc.column)).flatten();
         let current = match earlier.map(|k| out.remove(k)) {

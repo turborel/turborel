@@ -167,7 +167,8 @@ fn parsed((param, column): (&DataType, &DataType), lane: &Lane, rows: usize) -> 
             if value.is_null() {
                 set_null(&mut records.nulls, n);
             } else {
-                records.bytes.extend_from_slice(&column.encode_record(&value)?);
+                // Written in place, so no cell's bytes are allocated apart.
+                column.kind().encode_record_into(&value, column, &mut records.bytes)?;
             }
         }
         records.ends.push(u32::try_from(records.bytes.len()).map_err(|_| too_large())?);

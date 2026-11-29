@@ -196,10 +196,12 @@ fn metric_name(name: &str) -> bool {
 impl State {
     /// \[EXTENSION\] The functions of VECTOR, built in as full text's are
     /// (RULES.md D93). VECTOR_DISTANCE names every metric registered when
-    /// it is called. No function has the name of another built-in function,
-    /// so none is refused.
+    /// it is called.
     pub(super) fn vector_functions(&mut self) {
         let metrics = self.vectors.metrics();
+        // No function has the name of another built-in function, so none
+        // is refused. The unit test `every_vector_function_is_registered`
+        // shows it, as a database being built has no error to give.
         for f in crate::vector::functions_with(&metrics) {
             let _ = self.functions.add_scalar(f);
         }
@@ -261,3 +263,6 @@ impl Database {
         crate::index::vector::vector_methods(pool, file, &plugins, &rankings).into_iter().try_for_each(|m| self.register_index_method(m))
     }
 }
+
+#[cfg(test)]
+mod tests;

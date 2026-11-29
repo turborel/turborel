@@ -84,13 +84,18 @@ pub(in crate::db) fn point_change(
     (mut w, straight, delete, (shown, read)): (Written, &Straight, bool, (u64, u64)),
 ) -> Result<std::result::Result<Pointed, Written>> {
     let StatementContext { st, tx } = cx;
+    {
+        let ObjectRows::Point(kept, reads, _) = &w.rows else { return Ok(Err(w)) };
+        let Some(point) = kept.point(st) else { return Ok(Err(w)) };
+        if !delete && let Some(guarded) = reserving(st, tx, &w, shown) {
+            let reserved = escrowed((session, cx), (&w, straight), (point, reads), guarded)?;
+            return Ok(reserved.ok_or(w));
+        }
+    }
+    // Its probe is taken only now, so `w` keeps it for the general path.
     let placed = if let ObjectRows::Point(_, _, placed) = &mut w.rows { placed.take() } else { None };
     let ObjectRows::Point(kept, reads, _) = &w.rows else { return Ok(Err(w)) };
     let Some(point) = kept.point(st) else { return Ok(Err(w)) };
-    if !delete && let Some(guarded) = reserving(st, tx, &w, shown) {
-        let reserved = escrowed((session, cx), (&w, straight), (point, reads), guarded)?;
-        return Ok(reserved.ok_or(w));
-    }
     // T is locked to be written. The tables its condition and SET values read are locked to be read.
     st.update_lock(tx, &w.bound.table)?;
     for t in reads.iter().chain(straight.set_tables()) {
@@ -101,10 +106,7 @@ pub(in crate::db) fn point_change(
     let ahead = if delete { None } else { Some(ahead(st, &w, (straight, read))?) };
     let columns = ahead.as_ref().and_then(|ahead| ahead.columns.as_deref());
     // Its probe is as its plan placed it, if it did (RULES.md D911).
-    let probe = match placed {
-        Some(probe) => std::borrow::Cow::Owned(probe),
-        None => point.placed(w.slots.as_deref().unwrap_or_default())?,
-    };
+    let probe = placed.map_or_else(|| point.placed(w.slots.as_deref().unwrap_or_default()), |p| Ok(std::borrow::Cow::Owned(p)))?;
     let found = point.entry_reading(st, tx.id, probe, columns)?;
     let Some((id, seen)) = found else {
         // With a catalog with triggers, its statement ends with no row

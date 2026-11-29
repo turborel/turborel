@@ -71,19 +71,20 @@ impl State {
     /// [ISO/IEC 9075-2:2023 §11.54 SR3 to SR5, §11.55 SR4 to SR7] (RULES.md
     /// D81) That no column of a base table, nor typed table, is of a type of
     /// the subtype family of `desc`, or of a reference type of one, or holds
-    /// one, so no stored value changes its attributes.
-    fn family_unstored(&self, desc: &StructuredDesc, cited: &str) -> Result<()> {
+    /// one, so no stored value changes its attributes. A column breaks the
+    /// rule `columns` cites, and a typed table the rule `typed` cites.
+    fn family_unstored(&self, desc: &StructuredDesc, (columns, typed): (&str, &str)) -> Result<()> {
         let maximal = desc.maximal();
         let members: Vec<QualifiedName> =
             std::iter::once(maximal.clone()).chain(self.proper_subtypes(&maximal).into_iter().map(|s| s.name)).collect();
         if let Some(t) = self.typed_of(&members).first() {
-            let msg = format!("[ISO/IEC 9075-2:2023 {cited}] {t} is a typed table of a type of the family of {}", desc.name);
+            let msg = format!("[ISO/IEC 9075-2:2023 {typed}] {t} is a typed table of a type of the family of {}", desc.name);
             return Err(rule(msg));
         }
         for t in self.catalog.tables() {
             if let Some(c) = t.columns.iter().find(|c| members.iter().any(|m| names_type(&c.data_type, m))) {
                 let msg = format!(
-                    "[ISO/IEC 9075-2:2023 {cited}] (RULES.md D81) column {}.{} is of a type of the family of {}, whose stored values keep their attributes",
+                    "[ISO/IEC 9075-2:2023 {columns}] (RULES.md D81) column {}.{} is of a type of the family of {}, whose stored values keep their attributes",
                     t.name, c.name, desc.name
                 );
                 return Err(rule(msg));
@@ -96,7 +97,7 @@ impl State {
     /// subtypes `subs`. It goes after its own, and each subtype inherits it
     /// after what it inherits of `desc` [GR2 to GR4].
     fn add_attribute(&mut self, desc: &StructuredDesc, subs: &[StructuredDesc], def: &AttributeDefinition) -> Result<()> {
-        self.family_unstored(desc, "§11.54 SR4")?;
+        self.family_unstored(desc, ("§11.54 SR4", "§11.54 SR5"))?;
         if let Some(s) = subs.iter().find(|s| s.attribute(&def.name).is_some()) {
             return Err(rule(format!("[ISO/IEC 9075-2:2023 §11.51 SR8j v] subtype {} has an attribute {} already", s.name, def.name)));
         }
@@ -164,7 +165,7 @@ impl State {
                 desc.name
             )));
         }
-        self.family_unstored(desc, "§11.55 SR6")?;
+        self.family_unstored(desc, ("§11.55 SR6", "§11.55 SR7"))?;
         let routines =
             [&a.observer.specific, &a.mutator.specific].map(|s| QualifiedName { auth: desc.name.auth.clone(), ident: s.clone() });
         if self.catalog.casts().iter().any(|c| routines.contains(&c.function)) {
@@ -197,8 +198,18 @@ impl State {
     /// dropped. An attribute added or dropped, or an overriding method
     /// specification added, is of a structured type alone \[SR4\].
     fn alter_distinct_type(&mut self, mut d: crate::catalog::UserTypeDesc, action: &AlterTypeAction) -> Result<()> {
+        let refused = |desc: &crate::catalog::UserTypeDesc| {
+            let msg = format!(
+                "[ISO/IEC 9075-2:2023 §11.53 SR4] {} is a distinct type, so it is given or loses no attribute nor overriding method",
+                desc.name
+            );
+            Err(rule(msg))
+        };
         match action {
-            AlterTypeAction::AddMethod(ms) if !ms.overriding => {
+            AlterTypeAction::AddMethod(ms) => {
+                if ms.overriding {
+                    return refused(&d);
+                }
                 let made =
                     self.method_described(&Family { desc: MethodHost::Distinct(&d), supers: &[], subs: &[] }, ms, self.next_created())?;
                 d.methods.push(made);
@@ -207,13 +218,7 @@ impl State {
                 let gone = self.method_spec_designated(MethodHost::Distinct(&d), m).or_at(m.name.1)?.specific.clone();
                 d.methods.retain(|s| s.specific != gone);
             }
-            AlterTypeAction::AddMethod(_) | AlterTypeAction::AddAttribute(_) | AlterTypeAction::DropAttribute(..) => {
-                let msg = format!(
-                    "[ISO/IEC 9075-2:2023 §11.53 SR4] {} is a distinct type, so it is given or loses no attribute nor overriding method",
-                    d.name
-                );
-                return Err(rule(msg));
-            }
+            AlterTypeAction::AddAttribute(_) | AlterTypeAction::DropAttribute(..) => return refused(&d),
         }
         let mut catalog = self.catalog.duplicate();
         catalog.put_user_type(d);

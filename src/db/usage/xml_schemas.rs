@@ -21,11 +21,11 @@ use std::sync::Arc;
 use super::super::definitions::Defined;
 use super::super::definitions::xml_schemas::XmlSchemaDependents;
 use super::super::{Completion, State, rule};
-use super::usage_alone;
+use super::{holds, usage_alone};
 use crate::ast::{DropBehavior, PrivilegeDefinition, RevokeStatement};
 use crate::binder::qualify;
 use crate::catalog::xml_schemas::permanent;
-use crate::catalog::{Catalog, QualifiedName, UsageDesc, XmlSchemaDesc, owner_of, sole, usage_held};
+use crate::catalog::{Catalog, QualifiedName, UsageDesc, XmlSchemaDesc, owner_of, sole};
 use crate::error::{Code, Result, SqlError, SqlState};
 
 /// What a GRANT or REVOKE names.
@@ -122,7 +122,7 @@ impl State {
         let Named::Held(mut desc, owner) = self.xml_schema_named(&qn)? else {
             return Ok(warned(SqlState::PRIVILEGE_NOT_REVOKED));
         };
-        let (lost, not_revoked) = usage_revoked(&*self.catalog, (&mut desc.usage, &owner), auth, r);
+        let (lost, not_revoked) = usage_revoked(&*self.catalog, (&mut desc.usage, (&owner, true)), auth, r);
         let held = &*self.catalog;
         let loses = |s: &str| !desc.usage_of(sole(held, owner_of(held, s)), &owner).0;
         let dependents = self.xml_schema_dependents(&qn, &loses);
@@ -142,7 +142,7 @@ impl State {
 }
 
 /// [ISO/IEC 9075-2:2023 §12.2 GR4] Adds GRANT `p` by `auth` to `usage`, the
-/// grants of USAGE on a registered XML Schema or XQuery module. Each
+/// grants of USAGE on a domain, registered XML Schema or XQuery module. Each
 /// grantee's grant by `auth` is added, or made grantable if `p` grants the
 /// grant option.
 pub(super) fn granted(usage: &mut Vec<UsageDesc>, auth: &str, p: &PrivilegeDefinition) {
@@ -154,15 +154,16 @@ pub(super) fn granted(usage: &mut Vec<UsageDesc>, auth: &str, p: &PrivilegeDefin
     }
 }
 
-/// Leaves `usage`, the grants of USAGE on a registered XML Schema or XQuery
-/// module of `catalog`, its schema's owner `owner`, as REVOKE `r` by `auth`
-/// leaves them. The grants `auth` made those it names go, or only their
+/// Leaves `usage`, the grants of USAGE on a domain, registered XML Schema
+/// or XQuery module of `catalog`, its schema's owner `owner`, as REVOKE `r`
+/// by `auth` leaves them. The owner holds it grantably if `owners` says so
+/// (`holds`). The grants `auth` made those it names go, or only their
 /// grant option. Then each grant left with no grantor holding it grantably
 /// is abandoned [ISO/IEC 9075-2:2023 §12.7 GR9]. It returns whether a grant
 /// not named went, and whether one named was not made \[GR12ai\].
 pub(super) fn usage_revoked(
     catalog: &dyn Catalog,
-    (usage, owner): (&mut Vec<UsageDesc>, &str),
+    (usage, owner): (&mut Vec<UsageDesc>, (&str, bool)),
     auth: &str,
     r: &RevokeStatement,
 ) -> (bool, bool) {
@@ -177,7 +178,7 @@ pub(super) fn usage_revoked(
     }
     loop {
         let held = usage.clone();
-        usage.retain(|u| usage_held(&held, sole(catalog, &u.grantor), owner).1);
+        usage.retain(|u| holds(&held, sole(catalog, &u.grantor), owner).1);
         if usage.len() == held.len() {
             break;
         }

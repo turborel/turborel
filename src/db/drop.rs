@@ -66,7 +66,7 @@ impl State {
             DropTarget::Module(qn) => self.drop_module(qn, cascade),
             DropTarget::Cast(types) => self.drop_cast(&types.0, &types.1, cascade),
             DropTarget::Ordering(qn) => self.drop_ordering(qn, cascade),
-            DropTarget::Transform(qn, group) => self.drop_transform(qn, group.as_deref(), cascade),
+            DropTarget::Transform(qn, group) => self.drop_transform(qn, group.as_deref()),
             DropTarget::Graph(qn) => {
                 if super::graphs::native::is_sys_graph(qn) {
                     return Err(super::graphs::native::sys_graph_refused(qn));

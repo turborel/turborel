@@ -54,12 +54,18 @@ pub(in crate::db) struct StateChanges {
 /// subject table and event are theirs, and its trigger column list is
 /// empty or meets `columns`.
 pub(in crate::db) fn activates(t: &TriggerDesc, (table, event, columns): (&QualifiedName, Event, &[String])) -> bool {
-    if t.table != *table {
-        return false;
-    }
-    match (&t.event, event) {
-        (TriggerEvent::Insert, Event::Insert) | (TriggerEvent::Delete, Event::Delete) => true,
-        (TriggerEvent::Update(list), Event::Update) => list.is_empty() || list.iter().any(|c| columns.contains(c)),
+    let listed = match &t.event {
+        TriggerEvent::Update(list) => list.is_empty() || list.iter().any(|c| columns.contains(c)),
+        TriggerEvent::Insert | TriggerEvent::Delete => true,
+    };
+    t.table == *table && of_event(&t.event, event) && listed
+}
+
+/// Whether a trigger of the event `of` is one of `event`, its trigger
+/// column list aside.
+pub(in crate::db) fn of_event(of: &TriggerEvent, event: Event) -> bool {
+    match (of, event) {
+        (TriggerEvent::Insert, Event::Insert) | (TriggerEvent::Delete, Event::Delete) | (TriggerEvent::Update(_), Event::Update) => true,
         (TriggerEvent::Insert, Event::Delete | Event::Update)
         | (TriggerEvent::Delete, Event::Insert | Event::Update)
         | (TriggerEvent::Update(_), Event::Insert | Event::Delete) => false,

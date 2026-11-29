@@ -173,8 +173,13 @@ impl State {
             let what = match (revoked.types.first(), lost.first()) {
                 (Some(t), _) => format!("type {t}"),
                 (None, Some((t, c))) => format!("column {t}.{c}"),
-                (None, None) if revoked.abandoned.is_empty() => "a grant of it".to_owned(),
-                (None, None) => revoked.abandoned.first(),
+                (None, None) => {
+                    if revoked.abandoned.is_empty() {
+                        "a grant of it".to_owned()
+                    } else {
+                        revoked.abandoned.first()
+                    }
+                }
             };
             let msg = format!(
                 "[ISO/IEC 9075-2:2023 §12.7 GR12q] revoking {} abandons {what}: revoke it with CASCADE",
@@ -352,11 +357,13 @@ impl State {
             None => None,
         };
         let found = self.type_functions(qn, (specific, routine_type), types.as_deref());
-        match found.as_slice() {
-            [one] => Ok(one.clone()),
-            [] if specific => Err(rule(format!("[ISO/IEC 9075-2:2023 §10.6 SR1] there is no routine of specific name {qn}"))),
-            _ => Err(rule(format!("[ISO/IEC 9075-2:2023 §10.6 SR3c] {qn} designates not exactly one function"))),
+        if let [one] = found.as_slice() {
+            return Ok(one.clone());
         }
+        if specific && found.is_empty() {
+            return Err(rule(format!("[ISO/IEC 9075-2:2023 §10.6 SR1] there is no routine of specific name {qn}")));
+        }
+        Err(rule(format!("[ISO/IEC 9075-2:2023 §10.6 SR3c] {qn} designates not exactly one function")))
     }
 
     /// Records `desc`.

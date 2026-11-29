@@ -236,14 +236,19 @@ impl State {
         if subtables.is_empty() {
             return;
         }
+        // One copy of the catalog takes them all. Each reads its supertable
+        // as the copy holds it, changed already.
+        let mut catalog = self.catalog.duplicate();
         for sub in subtables {
-            let Some(mut desc) = self.catalog.table(&sub).cloned() else { continue };
+            let Some(mut desc) = catalog.table(&sub).cloned() else { continue };
             desc.refresh_not_null();
-            self.inherited_nullability(&mut desc, &[]);
-            let mut catalog = self.catalog.duplicate();
+            let sq = desc.typed.as_ref().and_then(|t| t.supertable.clone());
+            if let Some(sup) = sq.and_then(|sq| catalog.table(&sq)) {
+                not_null_as(&mut desc, sup);
+            }
             catalog.replace_table(desc);
-            self.catalog = std::sync::Arc::from(catalog);
         }
+        self.catalog = std::sync::Arc::from(catalog);
     }
 
     /// [ISO/IEC 9075-2:2023 §4.17.9, §11.3 SR11f iii] Marks each inherited
@@ -255,10 +260,16 @@ impl State {
     pub(super) fn inherited_nullability(&self, desc: &mut TableDesc, earlier: &[TableDesc]) {
         let Some(sq) = desc.typed.as_ref().and_then(|t| t.supertable.clone()) else { return };
         let Some(sup) = self.table_in(&sq, earlier) else { return };
-        for c in &mut desc.columns {
-            if sup.columns.iter().any(|s| s.name == c.name && s.not_null) {
-                c.not_null = true;
-            }
+        not_null_as(desc, &sup);
+    }
+}
+
+/// Marks each column of `desc` not nullable where the column of `sup` of
+/// its name is.
+fn not_null_as(desc: &mut TableDesc, sup: &TableDesc) {
+    for c in &mut desc.columns {
+        if sup.columns.iter().any(|s| s.name == c.name && s.not_null) {
+            c.not_null = true;
         }
     }
 }

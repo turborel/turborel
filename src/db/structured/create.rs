@@ -36,6 +36,8 @@ struct Options {
     reference: Option<(Written, usize)>,
     /// The `<cast to ref>`'s and `<cast to type>`'s identifiers.
     casts: (Option<String>, Option<String>),
+    /// Where the first of them is written.
+    casts_at: Option<usize>,
 }
 
 /// [ISO/IEC 9075-2:2023 §11.51 SR4, SR6, SR8a, SR8d, SR8e] The options of
@@ -49,8 +51,14 @@ fn options_of(d: &TypeDefinition) -> Result<Options> {
             TypeOption::Instantiable(i) => options.not_instantiable = !i,
             TypeOption::Final(f) => options.finality = Some(*f),
             TypeOption::Reference(r) => options.reference = Some((r.clone(), *at)),
-            TypeOption::CastToRef(n) => options.casts.0 = Some(n.clone()),
-            TypeOption::CastToType(n) => options.casts.1 = Some(n.clone()),
+            TypeOption::CastToRef(n) => {
+                options.casts.0 = Some(n.clone());
+                options.casts_at.get_or_insert(*at);
+            }
+            TypeOption::CastToType(n) => {
+                options.casts.1 = Some(n.clone());
+                options.casts_at.get_or_insert(*at);
+            }
             TypeOption::CastToDistinct(_) | TypeOption::CastToSource(_) => {
                 let msg = "[ISO/IEC 9075-2:2023 §11.51 SR8a] a structured type has no <cast to distinct> nor <cast to source>";
                 return Err(rule(msg).or_at(*at));
@@ -154,21 +162,22 @@ impl State {
         let mut catalog = self.catalog.duplicate();
         catalog.put_user_type(desc.clone());
         self.catalog = Arc::from(catalog);
+        let described = self.distinct_specs(desc, d);
+        self.catalog = before;
+        described
+    }
+
+    /// The descriptors of the method specifications of `d`, of the distinct
+    /// type `desc`, each checked against those before it [SR9b xii].
+    fn distinct_specs(&self, desc: &crate::catalog::UserTypeDesc, d: &TypeDefinition) -> Result<Vec<crate::catalog::MethodSpecDesc>> {
         let created = self.next_created();
         let mut so_far = desc.clone();
-        let mut described = Ok(());
         for (ms, n) in d.methods.iter().zip(0_u64..) {
             let family = Family { desc: MethodHost::Distinct(&so_far), supers: &[], subs: &[] };
-            match self.method_described(&family, ms, created.saturating_add(n)) {
-                Ok(m) => so_far.methods.push(m),
-                Err(e) => {
-                    described = Err(e);
-                    break;
-                }
-            }
+            let described = self.method_described(&family, ms, created.saturating_add(n))?;
+            so_far.methods.push(described);
         }
-        self.catalog = before;
-        described.map(|()| so_far.methods)
+        Ok(so_far.methods)
     }
 
     /// [ISO/IEC 9075-2:2023 §11.51 SR8b, SR8j i to iii, AR2] The direct
@@ -221,7 +230,7 @@ impl State {
         let RefRepresentation::User(bt) = &reference else {
             if options.casts.0.is_some() || options.casts.1.is_some() {
                 let msg = "[ISO/IEC 9075-2:2023 §11.51 SR8k] <cast to ref> and <cast to type> are of a user-defined representation alone";
-                return Err(rule(msg).or_at(desc_at(options)));
+                return Err(rule(msg).or_at(options.casts_at.unwrap_or_default()));
             }
             return Ok((reference, None));
         };
@@ -276,12 +285,6 @@ impl State {
         // [§11.60 GR5] made as the type is defined.
         Ok(RoutineDesc { name: qn.ident.clone(), specific, execute: Vec::new(), stamps: Stamps::at(self.stamp) })
     }
-}
-
-/// Where the type's definition writes its `<reference type
-/// specification>`, if it does.
-fn desc_at(options: &Options) -> usize {
-    options.reference.as_ref().map_or(0, |(_, at)| *at)
 }
 
 /// [ISO/IEC 9075-2:2023 §11.51 SR8i] The derivational attributes `names`

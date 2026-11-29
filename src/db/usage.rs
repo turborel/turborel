@@ -46,8 +46,8 @@ struct DomainRevoked {
     /// Whether a grantee named held no grant of it from the revoker
     /// [ISO/IEC 9075:1992 §11.37 GR8, GR9].
     warned: bool,
-    /// How many grants not named went with those that were [SR7].
-    lost: usize,
+    /// Whether a grant not named went with those that were [SR7].
+    lost: bool,
     /// What it abandons [SR13 to SR16].
     abandoned: Abandoned,
 }
@@ -124,12 +124,7 @@ impl State {
         if !grantable {
             return Ok(Defined { completion: Completion::Warning(SqlState::PRIVILEGE_NOT_GRANTED), ..Defined::default() });
         }
-        for grantee in &p.grantees {
-            match domain.usage.iter_mut().find(|u| u.grantor == auth && u.grantee == *grantee) {
-                Some(u) => u.grantable |= p.grant_option,
-                None => domain.usage.push(UsageDesc { grantor: auth.to_owned(), grantee: grantee.clone(), grantable: p.grant_option }),
-            }
-        }
+        xml_schemas::granted(&mut domain.usage, auth, p);
         let mut catalog = self.catalog.duplicate();
         catalog.put_domain(domain);
         self.catalog = Arc::from(catalog);
@@ -153,7 +148,7 @@ impl State {
     /// abandons any [SR18; ISO/IEC 9075-2:2023 §12.7 GR12q].
     pub(super) fn revoke_usage(&mut self, (auth, schema): (&str, &str), r: &RevokeStatement) -> Result<Defined> {
         let revoked = self.domain_revoked((auth, schema), r)?;
-        if r.behavior == DropBehavior::Restrict && (revoked.lost > 0 || !revoked.abandoned.is_empty()) {
+        if r.behavior == DropBehavior::Restrict && (revoked.lost || !revoked.abandoned.is_empty()) {
             let what = if revoked.abandoned.is_empty() { "a grant of it".to_owned() } else { revoked.abandoned.first() };
             let msg = format!(
                 "[ISO/IEC 9075-2:2023 §12.7 GR12q; ISO/IEC 9075:1992 §11.37 SR18] revoking USAGE on {} abandons {what}: revoke it with CASCADE",
@@ -188,26 +183,10 @@ impl State {
     fn domain_revoked(&self, (auth, schema): (&str, &str), r: &RevokeStatement) -> Result<DomainRevoked> {
         usage_alone(r.actions.as_deref())?;
         let (mut domain, owner) = self.domain_named(&qualify(&r.table, schema))?;
-        let named = |u: &UsageDesc| u.grantor == auth && r.grantees.contains(&u.grantee);
-        let granted = |grantee: &_| domain.usage.iter().any(|u| u.grantor == auth && u.grantee == *grantee);
-        let warned = !r.grantees.iter().all(granted);
-        let before = domain.usage.clone();
-        if r.grant_option_for {
-            domain.usage.iter_mut().filter(|u| named(u)).for_each(|u| u.grantable = false);
-        } else {
-            domain.usage.retain(|u| !named(u));
-        }
         // [SR7] A grant whose grantor holds no grant option is abandoned.
         let owners = self.owner_grantable(&domain)?;
-        loop {
-            let held = domain.usage.clone();
-            domain.usage.retain(|u| holds(&held, sole(&*self.catalog, &u.grantor), (&owner, owners)).1);
-            if domain.usage.len() == held.len() {
-                break;
-            }
-        }
+        let (lost, warned) = xml_schemas::usage_revoked(&*self.catalog, (&mut domain.usage, (&owner, owners)), auth, r);
         let abandoned = self.casting_without_usage(&domain, &owner);
-        let lost = before.iter().filter(|u| !named(u) && !domain.usage.contains(u)).count();
         Ok(DomainRevoked { domain, warned, lost, abandoned })
     }
 

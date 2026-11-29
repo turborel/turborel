@@ -88,10 +88,13 @@ impl State {
     /// one between a distinct type and its source type, which the distinct
     /// type's definition makes.
     pub(in crate::db) fn cast_exists(&self, source: &DataType, target: &DataType) -> bool {
-        let distinct = |a: &DataType, b: &DataType| matches!(a, DataType::Distinct(d) if d.source == *b);
+        let distinct = |a: &DataType, b: &DataType| if let DataType::Distinct(d) = a { d.source == *b } else { false };
+        self.cast_created(source, target) || distinct(source, target) || distinct(target, source)
+    }
+
+    /// Whether a cast from `source` to `target` was created [§11.63].
+    fn cast_created(&self, source: &DataType, target: &DataType) -> bool {
         self.catalog.casts().iter().any(|c| c.source == *source && c.target == *target)
-            || distinct(source, target)
-            || distinct(target, source)
     }
 
     /// [ISO/IEC 9075-2:2023 §11.64] Drops the cast from `source` to
@@ -104,7 +107,7 @@ impl State {
     /// SQLCODE -103 if there is no such cast \[SR2\], or, not `cascade`,
     /// something binds only with it \[SR7\].
     pub(in crate::db) fn drop_cast(&mut self, source: &DataType, target: &DataType, cascade: bool) -> Result<Dropped> {
-        if !self.catalog.casts().iter().any(|c| c.source == *source && c.target == *target) {
+        if !self.cast_created(source, target) {
             return Err(rule(format!("[ISO/IEC 9075-2:2023 §11.64 SR2] there is no user-defined cast from {source} to {target}")));
         }
         let mut after = self.clone();
