@@ -68,9 +68,10 @@ impl SqlType for Approximate {
         }
     }
 
-    /// [X3.135-1986 §4.2] Numbers are comparable, exact and approximate.
+    /// [X3.135-1986 §4.2, ISO/IEC 9075-2:2023 §4.5.1] Any two numbers are
+    /// comparable, exact, approximate or decimal floating-point.
     fn comparable(&self, other: &DataType) -> bool {
-        matches!(other, DataType::Exact { .. } | DataType::Approximate { .. })
+        other.is_numeric()
     }
 
     fn compare(&self, a: &Value, b: &Value) -> Option<Ordering> {

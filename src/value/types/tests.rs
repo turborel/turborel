@@ -429,3 +429,19 @@ fn decfloat_refusals_and_no_highest_time() {
     assert!(datetime::highest(&DataType::Time { precision: 0, zoned: false }).is_none());
     assert!(datetime::highest(&DataType::Date).is_some());
 }
+
+/// Verifies: [ISO/IEC 9075-2:2023 §4.5.1] any two numbers are comparable,
+/// whichever comes first, so `1 = CAST(1 AS DECFLOAT)` binds as the same
+/// comparison the other way round does. This is a regression test. Before
+/// the fix the exact and approximate kinds took DECFLOAT for no number.
+#[test]
+fn numbers_compare_with_decfloat_either_way() {
+    let decfloat = DataType::DecFloat { precision: 34 };
+    for number in [
+        DataType::Exact { precision: 5, scale: 0, spelled: Spelled::Integer },
+        DataType::Approximate { precision: 53, spelled: Spelled::DoublePrecision },
+    ] {
+        assert!(number.comparable(&decfloat), "{number} with {decfloat}");
+        assert!(decfloat.comparable(&number), "{decfloat} with {number}");
+    }
+}
