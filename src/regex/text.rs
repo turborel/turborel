@@ -155,7 +155,7 @@ pub(super) const PAST_ASCII: u8 = 0x80;
 
 /// The bits that mark an octet as one that goes on a character, and
 /// their value in such an octet.
-const GOES_ON: (u8, u8) = (0xC0, 0x80);
+pub(super) const GOES_ON: (u8, u8) = (0xC0, 0x80);
 
 impl<'t> Utf8<'t> {
     /// `text`, read where it lies.

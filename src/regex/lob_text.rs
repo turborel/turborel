@@ -11,7 +11,7 @@
 
 use std::cell::{RefCell, RefMut};
 
-use super::text::Text;
+use super::text::{GOES_ON, Text};
 use crate::error::Result;
 use crate::value::lob::{CHUNK_OCTETS, Lob, LobKind, Part, Slice, broken};
 
@@ -196,7 +196,7 @@ fn marks(bytes: &[u8]) -> Vec<(u64, usize)> {
     let mut marks = vec![(0_u64, 0_usize)];
     let (mut char, mut last) = (0_u64, 0_usize);
     for (i, b) in bytes.iter().enumerate() {
-        if b & 0xC0 == 0x80 {
+        if b & GOES_ON.0 == GOES_ON.1 {
             continue;
         }
         if i.saturating_sub(last) >= CHUNK_OCTETS {
@@ -210,7 +210,7 @@ fn marks(bytes: &[u8]) -> Vec<(u64, usize)> {
 
 /// How many characters begin in UTF-8 `bytes`.
 fn leads(bytes: &[u8]) -> u64 {
-    u64::try_from(bytes.iter().filter(|&&b| b & 0xC0 != 0x80).count()).unwrap_or(u64::MAX)
+    u64::try_from(bytes.iter().filter(|&&b| b & GOES_ON.0 != GOES_ON.1).count()).unwrap_or(u64::MAX)
 }
 
 /// `bytes` decoded.
