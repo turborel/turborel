@@ -12,14 +12,11 @@
 
 use super::{int, integer};
 use crate::catalog::ColumnDesc;
-use crate::spatial::lr::LrKind;
 use crate::spatial::lr::sql::{LRM_NAME_LENGTH, data_type_of, of_data_type, stored_value};
+use crate::spatial::lr::{LrKind, MAX_TEXT};
 use crate::storage::Row;
 use crate::system::{Seen, SystemView, catalog_name, identifier, text, text_column};
 use crate::value::Value;
-
-/// ST_MaxLRAsText [§21.2.3 DR3], the length of DEFINITION.
-const DEFINITION_LENGTH: u32 = 16_777_216;
 
 /// [§21.2.2] The columns of ST_LR_COLUMNS.
 pub(super) fn lr_columns_columns() -> Vec<ColumnDesc> {
@@ -48,12 +45,14 @@ pub(super) fn lr_columns(seen: &Seen<'_>) -> Vec<Row> {
 
 /// [§21.2.3] The columns of ST_LRMS.
 pub(super) fn lrms_columns() -> Vec<ColumnDesc> {
+    // ST_MaxLRAsText [§21.2.3 DR3] is the length of DEFINITION.
+    let definition = u32::try_from(MAX_TEXT).unwrap_or(u32::MAX);
     vec![
         text_column(("LRM_NAME", LRM_NAME_LENGTH), true),
         integer("LRM_ID", true),
         text_column(("ORGANIZATION", super::ORGANIZATION_LENGTH), false),
         integer("ORGANIZATION_LRM_ID", false),
-        text_column(("DEFINITION", DEFINITION_LENGTH), true),
+        text_column(("DEFINITION", definition), true),
         text_column(("DESCRIPTION", super::DESCRIPTION_LENGTH), false),
         ColumnDesc { data_type: data_type_of(LrKind::Lrm), ..text_column(("LRM", 1), false) },
     ]
