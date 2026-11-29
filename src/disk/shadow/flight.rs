@@ -1,8 +1,8 @@
 //! \[DESIGN\] Runs written over in place outside a shadow file's lock
-//! (RULES.md D30, D472): the granules being written, which a reader of
-//! one of them waits for, and every change but such a write waits for
-//! all of. A page written back again writes its block with no lock held,
-//! so reads of the file's other pages go on meanwhile.
+//! (RULES.md D30, D472). This tracks the granules being written. A reader
+//! of one of them waits for it, and every change but such a write waits
+//! for all of them. A page written back again writes its block with no
+//! lock held, so reads of the file's other pages go on meanwhile.
 
 use std::collections::HashSet;
 use std::ops::Range;
@@ -14,7 +14,8 @@ use crate::sync::lock_builtin;
 /// The granules of a shadow file being written outside its lock.
 pub(super) struct Flight {
     granules: Mutex<HashSet<u64>>,
-    /// How many, read with no lock: none, the common case, waits for none.
+    /// How many, read with no lock, so when there are none, the common
+    /// case, nothing waits.
     flying: AtomicUsize,
     landed: Condvar,
 }
@@ -25,8 +26,8 @@ impl Flight {
         Flight { granules: Mutex::new(HashSet::new()), flying: AtomicUsize::new(0), landed: Condvar::new() }
     }
 
-    /// Marks `numbers` in flight, under the file's lock written; false,
-    /// marking none, if one already is.
+    /// Marks `numbers` in flight, under the file's lock written. It returns
+    /// false, marking none, if one already is.
     pub(super) fn take_off(&self, numbers: Range<u64>) -> bool {
         let mut granules = lock_builtin(&self.granules);
         if numbers.clone().any(|n| granules.contains(&n)) {
@@ -54,8 +55,8 @@ impl Flight {
         self.wait_until(|granules| !granules.contains(&number));
     }
 
-    /// Waits until no granule is in flight: for a change of the file, its
-    /// lock written, so none takes off meanwhile.
+    /// Waits until no granule is in flight, for a change of the file. Its
+    /// lock is held written, so none takes off meanwhile.
     pub(super) fn wait_all(&self) {
         self.wait_until(HashSet::is_empty);
     }
