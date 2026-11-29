@@ -19,6 +19,7 @@ use super::bucket::{self, Entry, fragment};
 use super::{HashTable, Hashed, hash};
 use crate::disk::pager::PageId;
 use crate::error::Result;
+use crate::hash::xxhash::Xxh3Set;
 
 /// \[DESIGN\] The pages of a chain whose entries a split or merge holds in
 /// memory, read once. Past them, it reads them again a page at a time.
@@ -108,9 +109,11 @@ impl HashTable {
     /// As `held_chain`.
     pub(super) fn read_chain(&self, head: PageId, most: usize) -> Result<(Vec<PageId>, Option<Hashed>)> {
         let (mut pages, mut entries_read) = (Vec::new(), Some(Vec::new()));
+        // The pages seen, so a chain that loops is found in one pass.
+        let mut seen = Xxh3Set::default();
         let mut at = Some(head);
         while let Some(p) = at {
-            if pages.contains(&p) {
+            if !seen.insert(p.0) {
                 return Err(super::corrupt(&format!("page {} is in its chain twice", p.0)));
             }
             let page = self.pool.read(self.file, p.0)?;
