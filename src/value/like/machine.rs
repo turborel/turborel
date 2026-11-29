@@ -8,19 +8,20 @@
 //! The machine is the pieces of `like/pieces.rs` one after another. A
 //! value matches [X3.135-1986 §5.14 GR5] if it begins with the first
 //! piece, holds the pieces between in order and apart, each where it is
-//! first found, and ends with the last past them. So its states are,
-//! in this order, the octets of the first piece matched so far, where
-//! any other octet leaves no match; of each piece between, the octets
-//! of it matched so far, as Knuth, Morris and Pratt, "Fast Pattern
-//! Matching in Strings" (SIAM Journal on Computing, 1977), search for
-//! a string, an octet that does not go on falling back to the longest
-//! start of the piece the octets read end with; and of the last piece
-//! the same, searched for to the value's end, where the value matches
-//! if the state is the whole piece. A pattern that ends in `%` has an
-//! accepting state no octet leaves in place of a last piece, and a
-//! pattern of no `%` a state that any octet leaves for no match. A
-//! piece found is found where it first ends, which leaves the most of
-//! the value to the pieces after it, as the pieces' own matching does.
+//! first found, and ends with the last past them.
+//!
+//! The states of the first piece count its octets matched, and any other
+//! octet leaves no match. Each piece between, and the last, is searched
+//! for as Knuth, Morris and Pratt search for a string ("Fast Pattern
+//! Matching in Strings", SIAM Journal on Computing, 1977). An octet that
+//! does not go on falls back to the longest start of the piece that the
+//! octets read end with. The last piece is searched for to the value's
+//! end, and the value matches if the state is the whole piece. A pattern
+//! that ends in `%` has, in place of a last piece, an accepting state no
+//! octet leaves. A pattern of no `%` has a state that any octet leaves for
+//! no match. A piece is found where it first ends, as the pieces' own
+//! matching finds it, which leaves the most of the value to the pieces
+//! after it.
 //!
 //! A piece is whole characters and the encoding of a character never
 //! begins inside another's, so the octets match as the characters do.
@@ -43,8 +44,8 @@ pub(crate) const MOST_STATES: usize = 255;
 /// The state a value begins in.
 pub(crate) const START: u8 = 0;
 
-/// \[DESIGN\] (RULES.md D1251) A pattern's machine: the state after
-/// each state reads each octet.
+/// \[DESIGN\] (RULES.md D1251) A pattern's machine. It gives the state
+/// after each state reads each octet.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Machine {
     /// The state after each state and octet, `OCTETS` to a state.
@@ -55,8 +56,8 @@ pub struct Machine {
     settled: u8,
 }
 
-/// The states of `piece` searched for, from `base`, written to `after`:
-/// each state's row is that of the state the octets read fall back to,
+/// The states of `piece` searched for, from `base`, written to `after`.
+/// Each state's row is that of the state the octets read fall back to,
 /// but the piece's next octet goes on. If `stays`, the state of the
 /// whole piece falls back likewise, as a last piece is searched for to
 /// the value's end; else it is the state after, written by what follows.
@@ -84,8 +85,8 @@ fn searched(after: &mut [u8], base: usize, piece: &[u8], stays: bool) -> Option<
 }
 
 /// The states of the first piece, `first`, written to `after` from the
-/// start: each octet of it leads on, and any other, as `after` holds
-/// already, to no match. The state after them.
+/// start, and the state after them. Each octet of it leads on, and any
+/// other leads to no match, as `after` holds already.
 fn begun(after: &mut [u8], first: &[u8]) -> Option<usize> {
     for (at, &octet) in first.iter().enumerate() {
         *after.get_mut(at.checked_mul(OCTETS)?.checked_add(usize::from(octet))?)? = u8::try_from(at.checked_add(1)?).ok()?;
@@ -94,8 +95,8 @@ fn begun(after: &mut [u8], first: &[u8]) -> Option<usize> {
 }
 
 /// The states a pattern ends in, written to `after` from `at`, `last`
-/// its last piece if it has a `%`: the state a value that matches ends
-/// in, and the first of the states no octet leaves.
+/// its last piece if it has a `%`. It gives the state a value that
+/// matches ends in, and the first of the states no octet leaves.
 fn ended(after: &mut [u8], at: usize, last: Option<&[u8]>) -> Option<(usize, usize)> {
     match last.map(|piece| (piece, piece.is_empty())) {
         // Of no `%`, the value ends here, and any octet more is no match.
@@ -146,9 +147,9 @@ impl Machine {
         self.after.get(at).copied().unwrap_or(state)
     }
 
-    /// The first of the states no octet leaves, those from it on: in
-    /// one of them a value matches whatever follows or never does, and
-    /// no more of it need be read.
+    /// The first of the states no octet leaves, those from it on. In one
+    /// of them a value matches whatever follows or never does, and no more
+    /// of it need be read.
     pub(crate) fn first_settled(&self) -> u8 {
         self.settled
     }
@@ -182,7 +183,7 @@ impl LikePattern {
     }
 }
 
-// Unit tests: the machine against the pieces' own matching (RULES.md
+// Unit tests of the machine against the pieces' own matching (RULES.md
 // R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests {
@@ -191,7 +192,7 @@ mod tests {
 
     /// Verifies: [X3.135-1986 §5.14 GR5] (RULES.md D1251) a pattern's
     /// machine matches every string of three octets, of seven at most,
-    /// as its pieces do: a pattern of no `%`, a first and a last piece,
+    /// as its pieces do. The cases are a pattern of no `%`, a first and a last piece,
     /// which may not overlap, pieces between found where each first
     /// ends, a piece that begins again inside itself, found after a
     /// start of it that failed (the failure function), a last piece
@@ -234,7 +235,7 @@ mod tests {
         assert_eq!((whole.accept(), whole.step(2, b'a'), whole.step(0, b'b')), (2, 3, 3), "an octet more, or another, is no match");
     }
 
-    /// Verifies: [DESIGN] RULES.md D1251: a pattern with `_` has no
+    /// Verifies: [DESIGN] (RULES.md D1251) a pattern with `_` has no
     /// machine, and one whose pieces are 254 octets together has none,
     /// its states more than an octet tells apart with one value left,
     /// while one of 253 has.

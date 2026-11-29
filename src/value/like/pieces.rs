@@ -1,5 +1,5 @@
 //! \[DESIGN\] (RULES.md D1074) A `<pattern>` of no arbitrary character
-//! specifier, `_`, matched by its pieces: the strings between its
+//! specifier, `_`, matched by its pieces. They are the strings between its
 //! arbitrary string specifiers, `%`. A value matches it [X3.135-1986
 //! §5.14 GR5] if it begins with the first piece, ends with the last past
 //! the first, and holds the pieces between, in order and apart, in what
@@ -20,7 +20,7 @@ use super::Spec;
 use super::finder::Finder;
 use super::finder::Searched;
 
-/// The pieces of a pattern of no `_`: more than one if it has a `%`.
+/// The pieces of a pattern of no `_`, more than one if it has a `%`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Pieces {
     /// What a value begins with; all of it, of a pattern of no `%`.
@@ -74,7 +74,7 @@ impl Pieces {
     }
 }
 
-// Unit tests: pieces against the specifiers' own matching (RULES.md
+// Unit tests of pieces against the specifiers' own matching (RULES.md
 // R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests {
@@ -89,7 +89,7 @@ mod tests {
 
     /// Verifies: [X3.135-1986 §5.14 GR5] (RULES.md D1074) a pattern of no
     /// `_` matches by its pieces the values it matches a specifier at a
-    /// time: of no `%`, the value itself alone; a piece at each end, which
+    /// time. The cases are of no `%`, the value itself alone; a piece at each end, which
     /// may not overlap; pieces between, in order and apart, the first place
     /// each is found taken; `%` alone and doubled; the empty value; and
     /// characters of several bytes, one a suffix of another's bytes never
