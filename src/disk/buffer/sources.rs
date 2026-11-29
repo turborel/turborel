@@ -1,14 +1,13 @@
 //! \[DESIGN\] (RULES.md D805) The files a pool reads and writes, by their
 //! number, found with no lock and no reference count moved. Every page
-//! written, and every page read from its file, finds its file here. Behind
-//! one reader-writer lock the lock's reader count was a cache line each
-//! such call wrote, and the file's `Arc`, cloned out, another; threads
-//! writing pages of different tables passed both lines between them.
+//! written, and every page read from its file, finds its file here, so a
+//! lookup writes no shared cache line.
 //!
-//! Files are only ever added, so each is set once in a slot that is never
-//! changed again: slots in chunks made as files are added, a chunk set
-//! once in a fixed table of chunks. A lookup reads two `OnceLock`s, loads
-//! only, and borrows the file for as long as the pool lives.
+//! Files are only ever added, so each is set once in a slot that never
+//! changes again. Slots come in chunks made as files are added, and each
+//! chunk is set once in a fixed table of chunks. A lookup reads two
+//! `OnceLock`s with loads only, and borrows the file for as long as the
+//! pool lives.
 
 use std::sync::{Mutex, OnceLock, PoisonError};
 
@@ -35,7 +34,8 @@ impl Sources {
         Sources { chunks: (0..CHUNKS).map(|_| OnceLock::new()).collect(), added: Mutex::new(0) }
     }
 
-    /// Adds `source`; its number, or none if the pool has all it may hold.
+    /// Adds `source` and returns its number, or none if the pool has all
+    /// it may hold.
     pub(super) fn add(&self, source: Source) -> Option<FileId> {
         let mut added = self.added.lock().unwrap_or_else(PoisonError::into_inner);
         let n = *added;
@@ -71,9 +71,9 @@ mod tests {
         Arc::new(Pager::create(&MemoryFileSystem::new(), Path::new(&format!("/s{n}")), hash, Pipeline::none(), 4096).unwrap())
     }
 
-    /// Verifies: [DESIGN] RULES.md D805: files are numbered in the order
-    /// they are added, across chunks, each found as it was added and the
-    /// same one every time; a number never added finds none.
+    /// Verifies: [DESIGN] RULES.md D805. Files are numbered in the order
+    /// they are added, across chunks. Each is found as it was added, the
+    /// same one every time. A number never added finds none.
     #[test]
     fn files_are_found_by_the_number_they_were_added_as() {
         let sources = Sources::new();

@@ -1,26 +1,26 @@
 //! \[DESIGN\] (RULES.md D1434) Reads through a note the reader keeps of
 //! the frame a page was last found in. A scan reads the pages of a
-//! group's chunks in the order of their zones, which it reads anyway, but
-//! the pool's hint of each page lies at a place of its hash, a slot of a
-//! table far larger than a cache, so each read waited on memory for its
-//! hint alone. A note kept in the zone is read with it.
+//! group's chunks in the order of their zones, which it reads anyway. The
+//! pool's hint of each page lies in a slot placed by its hash, in a table
+//! far larger than a cache, so a read through it waits on memory for the
+//! hint alone. A note kept in the zone is read with the zone.
 //!
-//! The note is a hint as the pool's are, and read as they are: its
-//! frame latched shared without waiting, and checked to hold the page and
-//! not be filling (`BufferPool::read_in_frame`), the latch keeping the
-//! frame from eviction and no pin taken. A note gone stale, or a frame
-//! busy, sends the read the way it would have gone, by the pool's hint,
-//! then the locked way, and the note names the frame found then. What a
-//! frame is evicted by, and what keeps it, is the same either way.
+//! The note is a hint as the pool's are, and is read as they are. Its
+//! frame is latched shared without waiting and checked to hold the page
+//! and not be filling (`BufferPool::read_in_frame`). The latch keeps the
+//! frame from eviction, and no pin is taken. A stale note or a busy frame
+//! sends the read the way it would have gone, by the pool's hint and then
+//! the locked way, and the note then names the frame found. What a frame
+//! is evicted by, and what keeps it, is the same either way.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::{BufferPool, FileId, Key, PageRef};
 use crate::error::Result;
 
-/// The frame a page was last found in, plus one; 0 for none. A copy
+/// The frame a page was last found in, plus one, or 0 for none. A copy
 /// notes the same frame. It is shown as no more than its name, as what it
-/// notes is a guess, not a part of what keeps it.
+/// notes is a guess and no part of what keeps it.
 #[derive(Default)]
 pub struct FrameNote(AtomicU64);
 
@@ -103,13 +103,13 @@ mod tests {
         (pool, file, ids)
     }
 
-    /// Verifies: [DESIGN] RULES.md D1434: a read through a note names the
-    /// frame its page was found in, and the next read finds it there, a
-    /// hit; a note gone stale, its frame holding another page, reads the
-    /// page it is asked for and names its frame then; and a page held
-    /// through its note keeps its frame by its latch alone, no pin taken,
-    /// its frame seen latched by an eviction until it is let go, as a page
-    /// held through the pool's hint keeps it.
+    /// Verifies: [DESIGN] RULES.md D1434. A read through a note names the
+    /// frame its page was found in, and the next read finds it there as a
+    /// hit. A stale note, whose frame holds another page, reads the page it
+    /// is asked for and then names its frame. A page held through its note
+    /// keeps its frame by its latch alone, with no pin taken. An eviction
+    /// sees the frame latched until it is let go, as for a page held
+    /// through the pool's hint.
     #[test]
     fn a_read_through_a_note_finds_the_frame_noted_and_keeps_it_as_a_hint_would() {
         let (pool, file, ids) = pages(1, 2);

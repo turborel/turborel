@@ -1,6 +1,6 @@
-//! Unit tests of the evictor a pushed policy programs: its choices
-//! against CLOCK's of the same uses, each weight of the score, and its
-//! reports (RULES.md R-TEST-1, R-TEST-2).
+//! Unit tests of the evictor a pushed policy programs. They check its
+//! choices against CLOCK's for the same uses, each weight of the score,
+//! and its reports (RULES.md R-TEST-1, R-TEST-2).
 
 use std::sync::Arc;
 
@@ -24,9 +24,9 @@ fn filled(frames: usize, policy: &Policy) -> Arc<Weighted> {
     evictor
 }
 
-/// Verifies: [DESIGN] RULES.md D283: the default policy evicts the page
-/// least recently used, by intervals, where CLOCK, after a page is used
-/// again, sweeps to the first frame its hand finds clear; a range of
+/// Verifies: [DESIGN] RULES.md D283. The default policy evicts the page
+/// least recently used, by intervals. CLOCK instead, after a page is used
+/// again, sweeps to the first frame its hand finds clear. A range of
 /// weight 0 keeps its page, chosen only when no other frame is evictable.
 #[test]
 fn the_policy_changes_which_frame_is_evicted() {
@@ -52,11 +52,11 @@ fn the_policy_changes_which_frame_is_evicted() {
     assert_eq!(filled(4, &flat).victim(&|_| true), Some(1), "a kept page loses a tie of scores");
 }
 
-/// Verifies: [DESIGN] RULES.md D284: HISTORY 2 counts a page's age from
+/// Verifies: [DESIGN] RULES.md D284. HISTORY 2 counts a page's age from
 /// its use before the last, so a page used once is evicted before one
-/// used twice though used last; ONCE puts a page used in one interval
-/// before one used again; FREQUENCY keeps pages used often; and a weight
-/// over 100 evicts its page sooner.
+/// used twice, though used last. ONCE puts a page used in one interval
+/// before one used again. FREQUENCY keeps pages used often. A weight over
+/// 100 evicts its page sooner.
 #[test]
 fn each_weight_of_the_score_counts() {
     let twice = |policy: Policy| {
@@ -77,10 +77,10 @@ fn each_weight_of_the_score_counts() {
     assert_eq!(twice(sooner).victim(&|_| true), Some(2), "page 6 weighed ten times");
 }
 
-/// Verifies: [DESIGN] RULES.md D283, D284: a report samples the frames
-/// holding pages, a window of SAMPLE moving on, and gives the pages
-/// evicted since the last report once; the table keeps its last policy,
-/// its ranges at most `RANGES`, and counts its pushes.
+/// Verifies: [DESIGN] RULES.md D283, D284. A report samples the frames
+/// holding pages, in a window of SAMPLE that moves on, and gives the pages
+/// evicted since the last report once. The table keeps its last policy,
+/// with at most `RANGES` ranges, and counts its pushes.
 #[test]
 fn reports_and_the_table() {
     let e = filled(4, &Policy::default());

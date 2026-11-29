@@ -1,10 +1,10 @@
 //! \[DESIGN\] Pages passed through the pool, never kept in a frame
-//! (RULES.md D30, D79): a large object's chunks, each a page as long as a
-//! chunk, written once and never changed. A frame is charged a page's
-//! size against the memory budget, and a pool of frames each holding a
-//! chunk would hold many times its budget, so such a page is written
-//! straight to its file and read from it into memory its reader holds
-//! alone, for as long as it reads it.
+//! (RULES.md D30, D79). They are a large object's chunks, each a page as
+//! long as a chunk, written once and never changed. A frame is charged a
+//! page's size against the memory budget. A pool of frames each holding a
+//! chunk would hold many times its budget. So such a page is written
+//! straight to its file, and read from it into memory its reader holds
+//! alone for as long as it reads it.
 
 use std::sync::PoisonError;
 
@@ -35,8 +35,8 @@ impl BufferPool {
     }
 
     /// The content of page `id` of pager file `file`, as `write_passing`
-    /// wrote it: from a frame if one holds it, else read from the file
-    /// into memory of its own, kept in no frame.
+    /// wrote it. It comes from a frame if one holds it, and is else read
+    /// from the file into memory of its own, kept in no frame.
     ///
     /// # Errors
     ///

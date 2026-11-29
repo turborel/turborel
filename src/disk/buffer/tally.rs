@@ -1,14 +1,13 @@
 //! \[DESIGN\] A structure's own count of what it reads through the pool
-//! (RULES.md D30, D35): its lookups, and the pages they read that the pool
-//! missed, so the planner prices a fetch, and an index's probe, by how
-//! much of what each table and index reads the pool holds, not by its
-//! file's share of the pool. A lookup is counted on a stripe by thread,
-//! each on its own cache lines, as the pool's hits are (`hits.rs`); a miss
-//! reads a file anyway. A miss is counted only when the pool had no frame
-//! empty and evicted a page for it: the first read of a page into a pool
-//! still filling says nothing of whether the pool holds the structure, and
-//! counted, a statistics pass after a start priced every fetch as a miss
-//! (RULES.md D1230).
+//! (RULES.md D30, D35). It counts its lookups and the pages they read that
+//! the pool missed. The planner then prices a fetch, and an index's probe,
+//! by how much of what each table and index reads the pool holds, not by
+//! its file's share of the pool. A lookup is counted on a stripe by
+//! thread, each stripe on its own cache lines, as the pool's hits are
+//! (`hits.rs`). A miss reads a file anyway. A miss is counted only when the
+//! pool had no frame empty and evicted a page for it (RULES.md D1230). The
+//! first read of a page into a pool still filling says nothing of whether
+//! the pool holds the structure.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -16,7 +15,7 @@ use super::{BufferPool, FileId, Key, PageRef, count};
 use crate::error::Result;
 use crate::sync::thread_stripe;
 
-/// \[DESIGN\] Stripes of a tally: fewer than the pool's, as every table and
+/// \[DESIGN\] Stripes of a tally, fewer than the pool's, as every table and
 /// index has one.
 const STRIPES: usize = 16;
 /// \[DESIGN\] The lookups past which a tally halves its counts as it is
@@ -66,14 +65,14 @@ impl Tally {
     }
 
     /// The pages missed per lookup, at most 1, once at least `least`
-    /// lookups are counted; none before.
+    /// lookups are counted. None before.
     pub fn missed_share(&self, least: u64) -> Option<f64> {
         self.missed_per_lookup(least).map(|share| share.min(1.0_f64))
     }
 
     /// The pages missed per lookup, once at least `least` lookups are
-    /// counted; none before. Past `WINDOW` lookups the counts are halved,
-    /// a lookup counted meanwhile kept.
+    /// counted. None before. Past `WINDOW` lookups the counts are halved,
+    /// and a lookup counted meanwhile is kept.
     pub fn missed_per_lookup(&self, least: u64) -> Option<f64> {
         let sum =
             |each: fn(&Stripe) -> &AtomicU64| self.stripes.iter().fold(0_u64, |n, s| n.saturating_add(each(s).load(Ordering::Relaxed)));
@@ -115,8 +114,8 @@ impl BufferPool {
 mod tests {
     use super::*;
 
-    /// `count` pages of a pager file of their own on `fs`, written back,
-    /// so a pool they are added to reads each from the file; and their
+    /// `count` pages of a pager file of their own on `fs`, written back so
+    /// a pool they are added to reads each from the file, and their
     /// numbers.
     fn written(
         fs: &crate::disk::memory::MemoryFileSystem,
@@ -150,14 +149,15 @@ mod tests {
         tally.missed_share(1_u64)
     }
 
-    /// Verifies: [DESIGN] RULES.md D1230, D35: a tally counts a page read
+    /// Verifies: [DESIGN] RULES.md D1230, D35. A tally counts a page read
     /// into an empty frame as no miss, so a structure the pool holds is
-    /// all held from its first reads; once no frame is empty, each miss
-    /// evicts and is counted: of a structure first read into a pool full
-    /// of another's pages, and of one larger than the pool. Regression
-    /// test (R-TEST-7): a statistics pass into a pool just started counted
-    /// its first reads as misses, and fetches of a table the pool holds
-    /// were priced as misses until the tally's window forgot them.
+    /// all held from its first reads. Once no frame is empty, each miss
+    /// evicts and is counted. That holds for a structure first read into a
+    /// pool full of another's pages, and for one larger than the pool.
+    /// Regression test (R-TEST-7). A statistics pass into a pool just
+    /// started counted its first reads as misses, and fetches of a table
+    /// the pool holds were priced as misses until the tally's window forgot
+    /// them.
     #[test]
     fn a_tally_counts_the_misses_that_evict() {
         let fs = crate::disk::memory::MemoryFileSystem::new();
@@ -176,9 +176,9 @@ mod tests {
         assert!(missed_reading(&pool, files[2], &tallies[2], cycled).is_some_and(|share| share > 0.9_f64), "larger than the pool");
     }
 
-    /// Verifies: [DESIGN] RULES.md D35: a tally gives no share before the
-    /// lookups asked for; then its misses per lookup, as a share at most 1;
-    /// and past its window it halves its counts, keeping the share.
+    /// Verifies: [DESIGN] RULES.md D35. A tally gives no share before the
+    /// lookups asked for. Then it gives its misses per lookup, as a share at
+    /// most 1. Past its window it halves its counts and keeps the share.
     #[test]
     fn a_tally_gives_its_misses_per_lookup() {
         let tally = Tally::default();

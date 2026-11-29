@@ -1,6 +1,7 @@
-//! Unit tests of a checkpoint's capture, copy on write (RULES.md D590):
-//! the sealed batch holds each page as it was when the capture began,
-//! whoever took it, and the pool reads each as written since.
+//! Unit tests of a checkpoint's capture, copy on write (RULES.md D590,
+//! R-TEST-1, R-TEST-2). The sealed batch holds each page as it was when
+//! the capture began, whoever took it, after a crash too. The pool reads
+//! each as written since.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -23,7 +24,8 @@ fn hash() -> Arc<dyn HashFunction> {
     Arc::new(Crc::new(CRC32_ISCSI).unwrap())
 }
 
-/// The data file on `shadows` in a pool of `frames`.
+/// The data file on `shadows` in a pool of `frames`, made if `made` and
+/// else opened.
 fn pool_over(shadows: &ShadowFileSystem, frames: usize, made: bool) -> (BufferPool, FileId) {
     let path = Path::new(PATH);
     let pager = if made {
@@ -48,16 +50,16 @@ fn got(pool: &BufferPool, file: FileId, id: u64) -> Vec<u8> {
     pool.read(file, id).unwrap().to_vec()
 }
 
-/// Version `v` of page `id`: small, but for page 4's second, past its
-/// page, so written with writers held.
+/// Version `v` of page `id`. It is small, but for page 4's second, which is
+/// past its page and so written with writers held.
 fn version(id: u64, v: u8) -> Vec<u8> {
     let len = if id == 4 && v == 2 { 6000 } else { 100 };
     vec![u8::try_from(id).unwrap().wrapping_mul(16).wrapping_add(v); len]
 }
 
 /// A disk holding pages 0 to 4 at version 1 and `FILLER` pages after,
-/// committed; and a pool of `frames` over it, pages 0 to 4 at version 2
-/// and page 5, new, too, all dirty.
+/// committed. A pool of `frames` over it holds pages 0 to 4 at version 2,
+/// and a new page 5 too, all dirty.
 fn dirty(frames: usize) -> (Arc<dyn FileSystem>, Arc<ShadowFileSystem>, BufferPool, FileId) {
     let disk: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
     disk.create_dir_all(Path::new("/d")).unwrap();
@@ -80,8 +82,8 @@ fn dirty(frames: usize) -> (Arc<dyn FileSystem>, Arc<ShadowFileSystem>, BufferPo
     (disk, shadows, pool, file)
 }
 
-/// The capture a checkpoint begins with its writers held: held, owed,
-/// the rest written, sealed.
+/// The capture a checkpoint begins with its writers held. The writers are
+/// held, pages owed, the rest written, and the batch sealed.
 fn begin(shadows: &ShadowFileSystem, pool: &BufferPool, file: FileId) -> super::Capture {
     shadows.hold().unwrap();
     let capture = pool.capture(file).unwrap();
@@ -90,7 +92,8 @@ fn begin(shadows: &ShadowFileSystem, pool: &BufferPool, file: FileId) -> super::
     capture
 }
 
-/// After a crash, the pages as the capture began: each at version 2.
+/// Checks that after a crash the pages are as the capture began, each at
+/// version 2.
 fn crashed_holds_the_capture(disk: &Arc<dyn FileSystem>) {
     let shadows = ShadowFileSystem::new(Arc::clone(disk), hash());
     let (pool, file) = pool_over(&shadows, 8, false);
@@ -100,14 +103,14 @@ fn crashed_holds_the_capture(disk: &Arc<dyn FileSystem>) {
     assert_eq!(got(&pool, file, 5 + FILLER), version(5, 2), "the page made before");
 }
 
-/// Verifies: [DESIGN] RULES.md D590, a capture, writers going on: a page
-/// written after it began is copied first, one freed too, one past its
-/// page written with writers held, its overflow on a page freed before so
-/// the file is not grown by it, the new page past the file's end made room
-/// for, the rest by the walk; reads see what
-/// was written since, before the batch is committed and after; and after
-/// a crash the file holds every page as the capture began, the page freed
-/// since too, the pages written since in no batch committed.
+/// Verifies: [DESIGN] RULES.md D590, a capture with writers going on. A
+/// page written after it began is copied first, and so is one freed. One
+/// past its page is written with writers held, its overflow on a page freed
+/// before, so the file is not grown by it. The new page past the file's end
+/// is made room for, and the walk takes the rest. Reads see what was
+/// written since, before the batch is committed and after. After a crash
+/// the file holds every page as the capture began, the page freed since
+/// too, and the pages written since are in no batch committed.
 #[test]
 fn a_capture_holds_pages_as_they_were() {
     let (disk, shadows, pool, file) = dirty(64);
@@ -127,10 +130,10 @@ fn a_capture_holds_pages_as_they_were() {
     crashed_holds_the_capture(&disk);
 }
 
-/// Verifies: [DESIGN] RULES.md D590, pages owed evicted before the walk
-/// reaches them are captured as they go, kept mapped meanwhile: read
-/// back, from the sealed batch, as they were; written after, read as
-/// written; after a crash, as the capture began.
+/// Verifies: [DESIGN] RULES.md D590. Pages owed and evicted before the walk
+/// reaches them are captured as they go, kept mapped meanwhile. They read
+/// back from the sealed batch as they were. Written after, they read as
+/// written. After a crash they are as the capture began.
 #[test]
 fn evicted_pages_are_captured_as_they_go() {
     let (disk, shadows, pool, file) = dirty(8);
@@ -178,10 +181,10 @@ fn side_bytes(disk: &Arc<dyn FileSystem>) -> u64 {
     sides.map(|p| disk.open(&p, crate::disk::io::OpenMode::ReadOnly).unwrap().size().unwrap()).sum()
 }
 
-/// Verifies: [DESIGN] RULES.md D1139: the pages the walk captures are
+/// Verifies: [DESIGN] RULES.md D1139. The pages the walk captures are
 /// written to the sealed batch's side file as it walks, a page's worth of
-/// bytes or more each, not held in memory until the commit; and the batch
-/// committed and a crash after hold them as they were.
+/// bytes or more each, not held in memory until the commit. The batch
+/// committed, and a crash after, hold them as they were.
 #[test]
 fn captures_go_to_the_side_file() {
     let (disk, shadows, pool, file) = dirty(64);

@@ -1,6 +1,6 @@
 //! \[DESIGN\] (RULES.md D502) The version word of each frame, read without
-//! a lock: a page read under its latch is stamped with its frame and the
-//! frame's version, and a copy of it is current while the frame holds the
+//! a lock. A page read under its latch is stamped with its frame and the
+//! frame's version. A copy of it is current while the frame holds the
 //! page at that version. A reader that checks a copy so writes nothing
 //! shared, where taking the latch would write the latch's word.
 
@@ -32,8 +32,8 @@ impl Frame {
     }
 }
 
-/// Where and when a page was read: its pool's number, its frame, and the
-/// frame's version then.
+/// Where and when a page was read, as its pool's number, its frame, and
+/// the frame's version then.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Stamp {
     pool: u64,
@@ -66,16 +66,18 @@ impl BufferPool {
         Ok((page, stamp))
     }
 
-    /// The stamp of `page`, held for reading in this pool: of the frame
-    /// that holds it, whose version stays while the page is latched.
+    /// The stamp of `page`, held for reading in this pool. It is the stamp
+    /// of the frame that holds it, whose version stays while the page is
+    /// latched.
     pub fn stamp_of(&self, page: &PageRef<'_>) -> Stamp {
         Stamp { pool: self.number, frame: page.frame.index, version: page.frame.version.load(Ordering::SeqCst) }
     }
 
-    /// Whether page `id` of `file`, read with `stamp`, is as it was then:
-    /// its frame not latched exclusively since, so neither changed nor
-    /// given another page. A write under way when the stamp was taken
-    /// moved the version on as it took the latch, before it changed a byte.
+    /// Whether page `id` of `file`, read with `stamp`, is as it was then.
+    /// Its frame was not latched exclusively since, so it was neither
+    /// changed nor given another page. A write under way when the stamp was
+    /// taken moved the version on as it took the latch, before it changed a
+    /// byte.
     #[inline]
     pub fn unchanged(&self, file: FileId, id: u64, stamp: Stamp) -> bool {
         let Some(frame) = self.frames.get(stamp.frame).filter(|_| stamp.pool == self.number) else { return false };
@@ -111,19 +113,19 @@ mod tests {
     }
 
     /// The stamp page `id` of `file` is read with. A frame left latched
-    /// exclusively, by a page held for writing still, fails the test
-    /// first: the read would wait for the latch for ever, as the thread
-    /// waiting holds it (RULES.md D813).
+    /// exclusively, by a page still held for writing, fails the test first.
+    /// The read would wait for the latch for ever, as the thread waiting
+    /// holds it (RULES.md D813).
     fn stamp(pool: &BufferPool, file: FileId, id: u64) -> Stamp {
         assert_eq!(latched(pool), 0, "a frame is latched exclusively: reading its page would wait for ever");
         pool.read_stamped(file, id, None).unwrap().1
     }
 
-    /// Verifies: [DESIGN] RULES.md D813: a page held for writing leaves its
+    /// Verifies: [DESIGN] RULES.md D813. A page held for writing leaves its
     /// frame latched exclusively, which `stamp` refuses before it reads,
-    /// and none once the page is let go. A regression test: a test that
-    /// stamped a page while it held it for writing hung for a day in a
-    /// read of its own latch; it fails at once now.
+    /// and no frame is latched once the page is let go. Regression test
+    /// (R-TEST-7). A test that stamped a page while it held it for writing
+    /// hung in a read of its own latch, and such a test now fails at once.
     #[test]
     fn a_page_held_for_writing_is_seen_latched_before_a_read() {
         let (pool, file) = pool(2);
@@ -137,9 +139,9 @@ mod tests {
         assert!(pool.unchanged(file, id.0, first));
     }
 
-    /// Verifies: [DESIGN] RULES.md D502: a page read is stamped, and is
-    /// unchanged while read only; a write of it, even one that changes no
-    /// byte, moves its frame's version on; a page evicted and read again,
+    /// Verifies: [DESIGN] RULES.md D502. A page read is stamped, and is
+    /// unchanged while read only. A write of it, even one that changes no
+    /// byte, moves its frame's version on. A page evicted and read again,
     /// another page, and a stamp of another pool are not unchanged.
     #[test]
     fn a_stamp_holds_until_its_frame_is_latched_exclusively() {

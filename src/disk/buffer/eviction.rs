@@ -1,45 +1,47 @@
-//! \[DESIGN\] Eviction policies for the buffer pool (RULES.md D30): which
-//! frame gives up its page when a page not in the pool is wanted. The
-//! policy is an extension point; CLOCK is built in, and a policy pushed
-//! from outside is read by `policy.rs`'s evictor.
+//! \[DESIGN\] Eviction policies for the buffer pool (RULES.md D30). A policy
+//! chooses which frame gives up its page when a page not in the pool is
+//! wanted. The policy is an extension point. CLOCK is built in, and a
+//! policy pushed from outside is read by `policy.rs`'s evictor.
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use super::Key;
 
-/// \[DESIGN\] An eviction policy: an extension point (RULES.md D30).
+/// \[DESIGN\] An eviction policy, an extension point (RULES.md D30).
 ///
-/// Contract (RULES.md R-SAFE-3; checked for `Clock` by its unit tests and
-/// `test/integration/buffer.rs`):
+/// Its contract follows (RULES.md R-SAFE-3). Its unit tests and
+/// `test/integration/buffer.rs` check it for `Clock`.
 /// * It is made for a pool of a given number of frames, and only ever
 ///   proposes one of them.
 /// * `victim` proposes only frames `evictable` accepts, and `None` when it
 ///   finds none it would evict now (CLOCK spares frames used again while
 ///   it sweeps). Its proposal may be stale by the time the pool acts on
-///   it; the pool checks again and asks again. A `None` while some frame
-///   is evictable is asked again a bounded while (`pool/claim.rs`).
-/// * Methods may be called from several threads at once and take `&self`:
-///   the policy guards its own state. The pool calls them holding no lock;
-///   they never call back into the pool (RULES.md R-ERR-4).
-/// * `accessed` may be told of a frame not used: one a read hinted, told
-///   before the frame is latched and found to hold another page.
+///   it, so the pool checks again and asks again. After a `None` while
+///   some frame is evictable, the pool asks again for a bounded while
+///   (`pool/claim.rs`).
+/// * Methods may be called from several threads at once and take `&self`,
+///   so the policy guards its own state. The pool calls them holding no
+///   lock, and they never call back into the pool (RULES.md R-ERR-4).
+/// * `accessed` may be told of a frame not used. That is a frame a read
+///   hinted, told before the frame is latched and found to hold another
+///   page.
 pub trait Eviction: Send + Sync {
     /// Its name, for messages.
     fn name(&self) -> &'static str;
-    /// Frame `frame` was used: its page read or written.
+    /// Frame `frame` was used, its page read or written.
     fn accessed(&self, frame: usize);
     /// A frame to evict, among those `evictable` accepts.
     fn victim(&self, evictable: &dyn Fn(usize) -> bool) -> Option<usize>;
-    /// Frame `frame` was given the page `key`, as it was read in, no lock
-    /// held: what a policy weighing pages by their file needs (RULES.md
-    /// D283). Default: nothing.
+    /// Frame `frame` was given the page `key` as it was read in, with no
+    /// lock held. A policy weighing pages by their file needs this (RULES.md
+    /// D283). By default it does nothing.
     fn placed(&self, _frame: usize, _key: Key) {}
 }
 
-/// \[DESIGN\] CLOCK (Corbató, 1968): an approximation of least recently
-/// used. Each frame has a reference bit, set when it is used; a hand sweeps
-/// the frames, clearing set bits and evicting the first frame whose bit is
-/// already clear. Lock-free: a bit and the hand are atomics.
+/// \[DESIGN\] CLOCK (Corbató, 1968), an approximation of least recently
+/// used. Each frame has a reference bit, set when it is used. A hand sweeps
+/// the frames, clears set bits, and evicts the first frame whose bit is
+/// already clear. It is lock-free, as a bit and the hand are atomics.
 pub struct Clock {
     referenced: Vec<AtomicBool>,
     hand: AtomicUsize,
@@ -65,7 +67,7 @@ impl Eviction for Clock {
     }
     fn victim(&self, evictable: &dyn Fn(usize) -> bool) -> Option<usize> {
         let frames = self.referenced.len();
-        // Two sweeps: the first may only clear bits.
+        // Two sweeps, as the first may only clear bits.
         for _ in 0..frames.saturating_mul(2) {
             let frame = self.hand.fetch_add(1, Ordering::Relaxed).checked_rem(frames)?;
             let Some(bit) = self.referenced.get(frame) else { continue };
@@ -77,18 +79,18 @@ impl Eviction for Clock {
     }
 }
 
-// Unit tests: CLOCK's choices (RULES.md R-TEST-1).
+// Unit tests of CLOCK's choices (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D30, CLOCK: a frame used since the hand
-    /// last passed is spared once; frames `evictable` refuses are never
-    /// proposed; with none evictable, or no frames, there is no victim.
+    /// Verifies: [DESIGN] RULES.md D30, CLOCK. A frame used since the hand
+    /// last passed is spared once. Frames `evictable` refuses are never
+    /// proposed. With none evictable, or no frames, there is no victim.
     ///
-    /// MC/DC of the choice (evictable and not referenced): evictable and
-    /// referenced (spared); not evictable and not referenced (skipped);
-    /// evictable and not referenced (chosen).
+    /// MC/DC of the choice (evictable and not referenced) takes three
+    /// cases. Evictable and referenced is spared, not evictable and not
+    /// referenced is skipped, and evictable and not referenced is chosen.
     #[test]
     fn clock_spares_used_frames_once_and_skips_refused_ones() {
         let clock = Clock::new(3);
