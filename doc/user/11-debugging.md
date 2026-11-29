@@ -4,11 +4,12 @@
 
 *(extension)* A procedure, a function or a trigger written in SQL can be
 run under a debugger. The debugger is another connection to the same
-server. It attaches to the session that runs the routine, sets
-breakpoints at lines of the routine's text, and, each time that session
-pauses, reads its call stack, each frame's parameters, variables and
-cursors, and tells it how to go on. Studio drives it this way, and so
-can the `turborel` command and any program on the client library.
+server. It attaches to the session that runs the routine and sets
+breakpoints at lines of the routine's text. Each time that session
+pauses, the debugger reads its call stack and each frame's parameters,
+variables and cursors, and tells it how to go on. The `turborel` command
+drives a debugger in this way, and so can any program on the client
+library.
 
 ## Who may debug what
 
@@ -128,7 +129,8 @@ returns to. `\debug continue` runs to a breakpoint, and `\debug
 interrupt` pauses a running session at its next statement.
 
 A breakpoint may carry a condition over the frame's parameters and
-variables, the rest of its line, and pauses only where it is true.
+variables, written as the rest of its line. It then pauses only where
+the condition is true.
 
 ```
 \debug break procedure RAISE_PAY 5 PCT > 5
@@ -141,15 +143,15 @@ and `\debug stack` shows the paused session's frames again.
 
 A paused session holds what it holds, its locks among them. It waits
 for its debugger at most DEBUGGER.PAUSE_TIMEOUT_MS, five minutes unless
-set ([Settings](../appendix/c-settings.md)), and then goes on by itself,
-its debugger told it timed out. A cancel of its statement ends a pause
+set ([Settings](../appendix/c-settings.md)). It then goes on by itself,
+and its debugger is told it timed out. A cancel of its statement ends a pause
 too. A debugger that detaches, or whose connection ends, lets its
 session go on as if never debugged. A session that ends detaches its
 debugger, which is told so.
 
 ## In a program
 
-The client library's connection has a call for each command:
+The client library's connection has a call for each command. These are
 `debug_id`, `debug_attach`, `debug_break`, `debug_clear`,
 `debug_breakpoints`, `debug_resume`, `debug_interrupt`, `debug_stack`,
 `debug_wait` and `debug_detach`
