@@ -6,6 +6,7 @@ use std::sync::Arc;
 use crate::error::Result;
 use crate::fulltext::text::served::{ServedLanguage, register};
 use crate::fulltext::text::{Language, Languages, is_stop, stem, tokenize};
+use crate::fulltext::types::FT_MAX_LANGUAGE_LENGTH;
 
 /// Words of two letters each, stems their first letter, `zz` a stop word.
 #[derive(Debug)]
@@ -40,12 +41,18 @@ impl ServedLanguage for Pairs {
 /// built-in one while it is registered; its text is cut by it, its words
 /// normalized by its base, its sentences the built-in rules', its stems
 /// its own and its stop words its base's; it has a bit of a set of
-/// languages; a built-in name, or a name another extension serves, is
-/// refused; once its registrations are gone, the name is no language.
+/// languages; a built-in name, a name another extension serves, or a
+/// name longer than FT_MaxLanguageLength is refused [ISO/IEC 13249-2:2002
+/// §5.1.1 DR4], the last a regression test; once its registrations are
+/// gone, the name is no language.
 #[test]
 fn a_served_language_is_named_and_cut_by_its_plugin() {
     let served: Arc<dyn ServedLanguage> = Arc::new(Pairs);
     assert!(register("ENGLISH", "X", &served).is_err(), "the built-in language wins");
+    assert!(
+        register(&"L".repeat(usize::try_from(FT_MAX_LANGUAGE_LENGTH).unwrap() + 1), "X", &served).is_err(),
+        "a name past FT_MaxLanguageLength"
+    );
     let slot = register("pairs_test", "X", &served).unwrap();
     assert!(register("PAIRS_TEST", "Y", &served).is_err(), "another extension's");
     let language = Language::named("Pairs_Test").unwrap();

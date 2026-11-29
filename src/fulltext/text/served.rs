@@ -19,6 +19,7 @@ use super::kind::tables;
 use super::segment::Segmenter;
 use super::{Language, MAX_WORD_CHARS, StopWords, Token, normalize_in};
 use crate::error::{Code, Result, SqlError, SqlState};
+use crate::fulltext::types::FT_MAX_LANGUAGE_LENGTH;
 use crate::sync::lock_builtin;
 
 /// \[DESIGN\] The served languages a process knows at most. They are the
@@ -80,9 +81,18 @@ fn taken(why: &str) -> SqlError {
 ///
 /// # Errors
 ///
-/// SQLCODE -910 if the name is a built-in language's, another
-/// extension's, or no slot is left; as `ServedLanguage::prepare`.
+/// SQLCODE -910 if the name is longer than FT_MaxLanguageLength, a
+/// built-in language's, another extension's, or no slot is left; as
+/// `ServedLanguage::prepare`.
 pub fn register(name: &str, owner: &str, served: &Arc<dyn ServedLanguage>) -> Result<usize> {
+    if !u32::try_from(name.chars().count()).is_ok_and(|length| length <= FT_MAX_LANGUAGE_LENGTH) {
+        return Err(SqlError::new(
+            Code::Api,
+            format!(
+                "[ISO/IEC 13249-2:2002 §5.1.1 DR4] no LANGUAGE {name}: a language's name is at most {FT_MAX_LANGUAGE_LENGTH} characters"
+            ),
+        ));
+    }
     if Language::all().any(|l| l.name().eq_ignore_ascii_case(name)) {
         return Err(taken(&format!("a LANGUAGE {name} is built in, and the built-in language wins")));
     }
