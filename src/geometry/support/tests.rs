@@ -133,5 +133,16 @@ fn routine_tables_are_whole() {
     assert_eq!(sizings().len(), 11);
 }
 
+/// Verifies: [OGC 06-104r4 §7.2.20] a text of more than MaxArraySize
+/// elements raises 2202E, as CONCAT of two full texts gives one.
+/// Regression test. CONCAT joined the elements of two texts unbounded.
+#[test]
+fn a_text_holds_at_most_max_array_size_elements() {
+    let full = usize::try_from(annotation::MAX_ARRAY_SIZE).unwrap();
+    assert!(annotation::Text::of_elements(vec![annotation::Element::default(); full]).is_ok());
+    let over = annotation::Text::of_elements(vec![annotation::Element::default(); full.checked_add(1).unwrap()]).unwrap_err();
+    assert_eq!(over.sqlstate(), crate::error::SqlState::ARRAY_ELEMENT_ERROR);
+}
+
 mod types;
 mod vector_formats;
