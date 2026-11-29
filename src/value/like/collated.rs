@@ -19,7 +19,7 @@ enum Part {
     One,
     /// An arbitrary string specifier, `%`.
     Any,
-    /// A sequence of single character specifiers: its sort key.
+    /// A sequence of single character specifiers, as its sort key.
     Run(Vec<u8>),
 }
 
@@ -85,6 +85,7 @@ pub fn collated(value: &str, pattern: &str, escape: Option<char>, collation: &Co
     Ok(reached.last().copied().unwrap_or(false))
 }
 
+/// Marks `at` reached, if it is a place in the value.
 fn mark(reached: &mut [bool], at: usize) {
     if let Some(r) = reached.get_mut(at) {
         *r = true;

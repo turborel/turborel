@@ -1,9 +1,9 @@
 //! Quotients of exact numbers [X3.135-1986 §5.9 SR4d, GR5, GR6b;
-//! ISO/IEC 9075-2:2023 §6.30 SR1c iv, GR5b] (RULES.md D697): each at a
+//! ISO/IEC 9075-2:2023 §6.30 SR1c iv, GR5b] (RULES.md D697). Each is at a
 //! scale its operands give, `MIN_QUOTIENT_SCALE` at least, so a sum of
-//! quotients keeps room for its integer digits; computed once by long
-//! division of the units' magnitudes, so no product on the way overflows
-//! 128 bits.
+//! quotients keeps room for its integer digits. Each is computed once by
+//! long division of the units' magnitudes, so no product on the way
+//! overflows 128 bits.
 
 use super::{Decimal, too_big};
 use crate::error::{Code, Result, SqlState, fail_with};
@@ -17,8 +17,8 @@ const RADIX_U128: u128 = 10;
 /// fewer of `MAX_EXACT_PRECISION`.
 pub const MIN_QUOTIENT_SCALE: u32 = 6;
 
-/// The fewest trailing zeros a quotient's units are stripped of at once,
-/// doubled down to one: so 38 of them take a few divisions, not 38.
+/// The counts of trailing zeros a quotient's units are stripped of at
+/// once, halved down to one, so 38 of them take a few divisions, not 38.
 const STRIP_STEPS: [u32; 5] = [16, 8, 4, 2, 1];
 
 /// 10^`n`, if it fits a `u128`.
@@ -27,7 +27,7 @@ fn pow10(n: u32) -> Option<u128> {
 }
 
 /// The power of ten the dividend's units are scaled by for a quotient
-/// of `a` by `b` at `scale`: scale + s2 - s1.
+/// of `a` by `b` at `scale`, which is scale + s2 - s1.
 fn scale_shift(a: Decimal, b: Decimal, scale: u32) -> Option<i64> {
     i64::from(scale).checked_add(i64::from(b.scale))?.checked_sub(i64::from(a.scale))
 }
@@ -39,9 +39,9 @@ fn digits_of(n: u128) -> u32 {
 
 /// ⌊`dividend` × 10^`shift` / `divisor`⌋ for a divisor not 0, if a
 /// `u128` holds it. Each step appends as many digits as a remainder below
-/// the divisor times a power of ten can take without overflow; of a
-/// divisor past a tenth of the range, one digit, by ten additions each
-/// less than twice the divisor.
+/// the divisor times a power of ten can take without overflow. Of a
+/// divisor past a tenth of the range it appends one digit, by ten
+/// additions each less than twice the divisor.
 fn shifted_over(dividend: u128, shift: i64, divisor: u128) -> Option<u128> {
     if shift < 0 {
         let by = u32::try_from(shift.unsigned_abs()).ok().and_then(pow10).and_then(|p| divisor.checked_mul(p));
@@ -68,8 +68,8 @@ fn appended(r: u128, k: u32, b: u128) -> Option<(u128, u128)> {
     Some((t.checked_div(b)?, t.checked_rem(b)?))
 }
 
-/// The quotient and remainder of 10 × `r` by `b`, `r` below `b`: the
-/// remainder taken back below `b` after each of ten additions.
+/// The quotient and remainder of 10 × `r` by `b`, `r` below `b`. The
+/// remainder is taken back below `b` after each of ten additions.
 fn ten_over(r: u128, b: u128) -> Option<(u128, u128)> {
     let (mut digit, mut left) = (0_u128, 0_u128);
     for _ in 0..RADIX_U128 {
@@ -83,11 +83,11 @@ fn ten_over(r: u128, b: u128) -> Option<(u128, u128)> {
 }
 
 /// \[DESIGN\] (RULES.md D697) The precision and scale of a quotient of
-/// exact values within `(p1, s1)` by ones within `(p2, s2)`: its integer
-/// digits I = p1 - s1 + s2, the most a divisor of at least 10^-s2 gives;
-/// its scale max(`MIN_QUOTIENT_SCALE`, s1 + p2 + 1), at most the
-/// `MAX_EXACT_PRECISION` - I left; its precision I and the scale, at most
-/// `MAX_EXACT_PRECISION`.
+/// exact values within `(p1, s1)` by ones within `(p2, s2)`. Its integer
+/// digits are I = p1 - s1 + s2, the most a divisor of at least 10^-s2
+/// gives. Its scale is max(`MIN_QUOTIENT_SCALE`, s1 + p2 + 1), at most the
+/// `MAX_EXACT_PRECISION` - I left. Its precision is I and the scale, at
+/// most `MAX_EXACT_PRECISION`.
 pub fn quotient_bound((p1, s1): (u32, u32), (p2, s2): (u32, u32)) -> (u32, u32) {
     let whole = p1.saturating_sub(s1).saturating_add(s2);
     let scale = MIN_QUOTIENT_SCALE.max(s1.saturating_add(p2).saturating_add(1)).min(MAX_EXACT_PRECISION.saturating_sub(whole));
@@ -97,13 +97,14 @@ pub fn quotient_bound((p1, s1): (u32, u32), (p2, s2): (u32, u32)) -> (u32, u32) 
 impl Decimal {
     /// [X3.135-1986 §5.9 SR4d] precision and scale of a quotient are
     /// implementor-defined; [X3.135-1986 §5.9 GR6b] it "shall not lose any
-    /// leading significant digits". \[DESIGN\] (RULES.md D697) As
-    /// `quotient_bound` of the values: at scale max(`MIN_QUOTIENT_SCALE`,
-    /// s1 + d2 + 1, s2), d2 the divisor's digits, or less as its integer
-    /// digits need, truncated toward zero, then its trailing fractional
-    /// zeros dropped down to max(s1, s2): 1 / 4 is 0.25, 6 / 2 is 3, and
-    /// 1 / 3 is 0.333333. Its leading digit is never lost: the scale is
-    /// past the divisor's digits and the dividend's scale.
+    /// leading significant digits". \[DESIGN\] (RULES.md D697) It is as
+    /// `quotient_bound` of the values. It is at scale
+    /// max(`MIN_QUOTIENT_SCALE`, s1 + d2 + 1, s2), d2 the divisor's digits,
+    /// or less as its integer digits need, and truncated toward zero. Then
+    /// its trailing fractional zeros are dropped down to max(s1, s2). So 1 /
+    /// 4 is 0.25, 6 / 2 is 3, and 1 / 3 is 0.333333. Its leading digit is
+    /// never lost, because the scale is past the divisor's digits and the
+    /// dividend's scale.
     ///
     /// # Errors
     ///
@@ -118,7 +119,7 @@ impl Decimal {
         let wanted =
             MIN_QUOTIENT_SCALE.max(self.scale.saturating_add(digits_of(divisor)).saturating_add(1)).max(o.scale).min(MAX_EXACT_PRECISION);
         let Some(q) = self.over_at(o, wanted).or_else(|| {
-            // Too many integer digits at that scale: as many fewer
+            // Too many integer digits at that scale, so as many fewer
             // fractional ones as it has past the limit.
             let at = shifted_over(dividend, scale_shift(self, o, 0)?, divisor)?;
             let over = digits_of(at).saturating_add(wanted).checked_sub(MAX_EXACT_PRECISION)?;
@@ -152,8 +153,8 @@ impl Decimal {
         d
     }
 
-    /// This value divided by `o` at scale `scale`, truncated toward zero:
-    /// for a quotient whose scale is fixed, as AVG's
+    /// This value divided by `o` at scale `scale`, truncated toward zero.
+    /// It is for a quotient whose scale is fixed, as AVG's is
     /// (`functions::AVG_EXTRA_SCALE`).
     ///
     /// # Errors
@@ -174,7 +175,7 @@ impl Decimal {
     }
 }
 
-// Unit tests: the quotient's scale, truncation and bounds at 38 digits,
-// and the long division's steps (RULES.md R-TEST-1).
+// Unit tests of the quotient's scale, truncation and bounds at 38 digits,
+// and of the long division's steps (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

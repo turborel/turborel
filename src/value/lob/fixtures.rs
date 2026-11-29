@@ -1,7 +1,7 @@
-//! Fixtures of the tests of large objects (RULES.md R-TEST-10): sources of
-//! chunks in memory, as a table's or a scratch file's would be, counting
-//! the chunks read; a temporary store in memory, counting the writers it
-//! made; and values made of them.
+//! Fixtures of the tests of large objects (RULES.md R-TEST-10). They are
+//! sources of chunks in memory, as a table's or a scratch file's would be,
+//! counting the chunks read; a temporary store in memory, counting the
+//! writers it made; and values made of them.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};

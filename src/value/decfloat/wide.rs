@@ -1,5 +1,5 @@
-//! \[DESIGN\] An unsigned integer of 256 bits: enough for the exact product
-//! of two DECFLOAT coefficients of 34 digits, or for two operands of a sum
+//! \[DESIGN\] An unsigned integer of 256 bits. It holds the exact product
+//! of two DECFLOAT coefficients of 34 digits, or two operands of a sum
 //! aligned to one exponent, before either is rounded (`DecFloat`).
 
 use std::cmp::Ordering;
@@ -39,7 +39,7 @@ impl Wide {
         Wide([low(n), high(n), 0, 0])
     }
 
-    /// `a` × `b`, exactly.
+    /// `left` × `right`, exactly.
     pub(super) fn product(left: u128, right: u128) -> Wide {
         let (lefts, rights) = ([low(left), high(left)], [low(right), high(right)]);
         let mut out = [0_u64; LIMBS];
@@ -48,7 +48,7 @@ impl Wide {
             for (j, &r) in rights.iter().enumerate() {
                 let at = i.saturating_add(j);
                 let limb = out.get(at).copied().unwrap_or_default();
-                // (2^64 - 1)^2 + 2 (2^64 - 1) is 2^128 - 1: no overflow.
+                // (2^64 - 1)^2 + 2 (2^64 - 1) is 2^128 - 1, so no overflow.
                 let term = u128::from(l).wrapping_mul(u128::from(r)).wrapping_add(u128::from(limb)).wrapping_add(carry);
                 if let Some(slot) = out.get_mut(at) {
                     *slot = low(term);
@@ -139,7 +139,7 @@ impl Wide {
             if let Some(n) = w.narrow() {
                 return count.saturating_add(digits(n));
             }
-            // Above u128::MAX, so at least 39 digits: 19 go.
+            // Above u128::MAX, so at least 39 digits, and 19 go.
             w = w.over(RADIX.pow(LIMB_DIGITS)).0;
             count = count.saturating_add(LIMB_DIGITS);
         }
@@ -153,13 +153,13 @@ impl PartialOrd for Wide {
 }
 
 impl Ord for Wide {
-    /// By value: the most significant limb first.
+    /// By value, the most significant limb first.
     fn cmp(&self, o: &Wide) -> Ordering {
         self.0.iter().rev().cmp(o.0.iter().rev())
     }
 }
 
-// Unit tests: the arithmetic of 256 bits (RULES.md R-TEST-1).
+// Unit tests of the arithmetic of 256 bits (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,15 +1,15 @@
-//! [ISO/IEC 9075-2:2023 §6.1] What a character string's length counts:
-//! its characters, or its octets as UTF-8 [Feature T062].
+//! [ISO/IEC 9075-2:2023 §6.1] What a character string's length counts,
+//! its characters or its octets as UTF-8 [Feature T062].
 
-/// [ISO/IEC 9075-2:2023 §6.1] A `<char length units>`: what a character
-/// string type's length counts \[SR16\], or a function's positions and
-/// lengths [§6.31, §6.33; Feature T062].
+/// [ISO/IEC 9075-2:2023 §6.1] A `<char length units>`. It is what a
+/// character string type's length counts \[SR16\], or a function's
+/// positions and lengths [§6.31, §6.33; Feature T062].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum CharUnits {
     /// CHARACTERS, implicit if none is written \[SR9\].
     #[default]
     Characters,
-    /// OCTETS: of the string as UTF-8, its form of use.
+    /// OCTETS, of the string as UTF-8, its form of use.
     Octets,
 }
 
@@ -33,6 +33,7 @@ impl CharUnits {
     }
 }
 
+// Unit tests of counting and cutting in each unit (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;

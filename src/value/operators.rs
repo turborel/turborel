@@ -1,4 +1,4 @@
-//! The operators shared by the AST, planner and executor: `<comp op>`
+//! The operators shared by the AST, planner and executor, `<comp op>`
 //! [X3.135-1986 §5.11] and the dyadic arithmetic operators [§5.9], and
 //! arithmetic itself.
 
@@ -36,7 +36,7 @@ impl CompOp {
             CompOp::Ge => ord != Ordering::Less,
         }
     }
-    /// The operator to use when the operands are swapped: "5 < X" is "X > 5".
+    /// The operator to use when the operands are swapped, so "5 < X" is "X > 5".
     #[must_use]
     pub fn flip(self) -> CompOp {
         match self {
