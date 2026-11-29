@@ -17,8 +17,9 @@ use super::component::{
     ComplexId, ComplexType, ContentType, Derivations, Expanded, Method, Particle, Process, Schema, Simple, Term, Typed,
 };
 use super::component::{NamespaceConstraint, TypeDef, Wildcard};
+use super::validate::is_not_valid;
 use super::{BuiltInList, SimpleType};
-use crate::error::{Result, SqlError, SqlState};
+use crate::error::{Result, SqlError};
 use crate::xml::{Atomic, AtomicType, Primitive, Version, XS_NAMESPACE, qname_parts};
 
 /// [Schema1 §3.4.7] The local name of the ur-type definition.
@@ -199,14 +200,14 @@ pub fn string_valid(schema: &Schema, s: Simple, text: &str, scope: &[(Option<&st
 }
 
 /// Error `e` of a validation. It is none, the literal not valid, if `e` is
-/// err:FORG0001, SQLSTATE 10000 [Schema2 §4.1.4] (`SimpleType::validate`).
-/// Else it is `e`.
+/// err:FORG0001 [Schema2 §4.1.4] (`SimpleType::validate`). Else it is
+/// `e`, a limit or another error met reading the literal.
 ///
 /// # Errors
 ///
-/// `e`, if it is not SQLSTATE 10000.
+/// `e`, if it is not err:FORG0001.
 fn not_valid(e: SqlError) -> Result<Option<Typed>> {
-    if e.sqlstate() == SqlState::XQUERY_ERROR { Ok(None) } else { Err(e) }
+    if is_not_valid(&e) { Ok(None) } else { Err(e) }
 }
 
 /// The namespace name and local name of the QName `text` [Schema1

@@ -20,6 +20,19 @@ fn read_as(schema: &Schema, s: Simple, literal: &str) -> Option<Vec<Atomic>> {
     string_valid(schema, s, literal, &[]).unwrap().map(|t| t.atoms)
 }
 
+/// Verifies: [EXTENSION] [Schema1 §3.14.4] [Schema2 §4.1.4] [XQueryFO
+/// §10.1.1] String Valid of a literal is none only if it is not valid,
+/// err:FORG0001; a limit met reading it, a year past the last, is raised.
+/// Regression: every XQuery error counted as not valid.
+#[test]
+fn string_valid_raises_limits() {
+    let s = schema("").unwrap();
+    let date = Simple::Atomic(AtomicType::Date);
+    assert!(read_as(&s, date, "2020-02-30").is_none());
+    let e = string_valid(&s, date, "10000-01-01", &[]).unwrap_err();
+    assert!(e.msg.ends_with("err:FODT0001"), "{e}");
+}
+
 /// Whether `literal` is valid for the type of `schema` named `name`.
 fn valid_for(schema: &Schema, name: &str, literal: &str) -> bool {
     let Some(TypeDef::Simple(s)) = schema.type_names.get(&Expanded::new(None, name)).copied() else { panic!("no type {name}") };
