@@ -6,6 +6,7 @@
 //! DEFAULT, a MERGE, and an INSERT through a view over the trigger's
 //! [§15.12 GR2b iii 1] (Feature T213).
 
+use crate::common::texts::texts as rows;
 use turborel::db::{Database, Session};
 
 /// Schema A holds domain D of default 9; T, whose K, N, Q and S have defaults,
@@ -38,16 +39,6 @@ fn defaulted() -> Database {
     .unwrap();
     a.commit().unwrap();
     db
-}
-
-/// The rows of `query` in `s`, each its values as text joined by commas.
-fn rows(s: &Session, query: &str) -> Vec<String> {
-    let mut c = s.open_cursor(query).unwrap();
-    let mut out = Vec::new();
-    while let Some(row) = c.fetch().unwrap() {
-        out.push(row.iter().map(|v| v.to_string().trim_end().to_owned()).collect::<Vec<_>>().join(","));
-    }
-    out
 }
 
 /// L's rows, in the order they came, without SEQ.

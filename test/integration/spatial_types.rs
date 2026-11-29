@@ -5,17 +5,11 @@
 //! life across reopening and recovery (RULES.md D119,
 //! D120).
 
-use turborel::db::{Database, OpenOptions};
+use turborel::db::OpenOptions;
 use turborel::error::Code;
-use turborel::value::Value;
 
+use crate::common::made::calling as database;
 use crate::common::{Scratch, after_crash, exec, rows, state};
-
-fn database() -> Database {
-    let db = Database::new();
-    db.set_setting("SQL.FUNCTION_CALLS", &Value::Char("ON".into())).unwrap();
-    db
-}
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §4.2] [ISO/IEC
 /// 9075-2:2023 §9.2 SR2] every geometry type is a column's type; a value

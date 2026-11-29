@@ -5,6 +5,7 @@
 //! a value not assignable refused, named arguments, and the
 //! forms of a descriptor argument.
 
+use crate::common::texts::texts as rows;
 use turborel::db::{Database, Session};
 use turborel::error::Code;
 
@@ -33,16 +34,6 @@ fn defined() -> Database {
     .unwrap();
     a.commit().unwrap();
     db
-}
-
-/// The rows of `query` in `s`, each its values as text joined by commas.
-fn rows(s: &Session, query: &str) -> Vec<String> {
-    let mut c = s.open_cursor(query).unwrap_or_else(|e| panic!("{query}: {e}"));
-    let mut out = Vec::new();
-    while let Some(row) = c.fetch().unwrap() {
-        out.push(row.iter().map(|v| v.to_string().trim_end().to_owned()).collect::<Vec<_>>().join(","));
-    }
-    out
 }
 
 /// The SQLCODE class and rule of `query`'s refusal as it opens.

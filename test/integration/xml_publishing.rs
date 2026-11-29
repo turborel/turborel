@@ -4,7 +4,8 @@
 use turborel::db::{Database, Session};
 use turborel::error::{Code, SqlState};
 
-use crate::common::{code, fetched, rows, sorted};
+use crate::common::texts::sqlstate_of as state;
+use crate::common::{code, rows, sorted};
 
 /// Schema A holds table T of an INTEGER K, a VARCHAR(20) S and an XML X, of one
 /// row (1, 'a b', <a/>) and one (2, NULL, NULL).
@@ -21,11 +22,6 @@ fn values() -> Database {
 /// Each row's K and `xml` serialized, in order of K.
 fn serialized(a: &Session, xml: &str) -> Vec<String> {
     sorted(a, &format!("SELECT K, XMLSERIALIZE(CONTENT {xml} AS VARCHAR(100)) FROM T"))
-}
-
-/// The SQLSTATE of the error of `sql`.
-fn state(a: &Session, sql: &str) -> SqlState {
-    fetched(a, sql).expect_err(sql).sqlstate()
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.11 SR1, SR3, GR2 to GR5]

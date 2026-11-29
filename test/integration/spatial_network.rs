@@ -5,15 +5,9 @@
 
 use turborel::db::{Database, OpenOptions, Session};
 use turborel::error::Code;
-use turborel::value::Value;
 
+use crate::common::made::calling as database;
 use crate::common::{Scratch, after_crash, failed, rows};
-
-fn database() -> Database {
-    let db = Database::new();
-    db.set_setting("SQL.FUNCTION_CALLS", &Value::Char("ON".into())).unwrap();
-    db
-}
 
 /// The SQLSTATE statement `sql` fails with in `s`.
 fn state(s: &Session, sql: &str) -> String {

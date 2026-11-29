@@ -6,12 +6,13 @@
 
 use std::sync::Arc;
 
-use turborel::db::{Completion, Database, Direct, OpenOptions, Session};
+use turborel::db::{Completion, Database, Direct, Session};
 use turborel::disk::io::{FileSystem, OsFileSystem};
 use turborel::error::{Code, SqlError};
 use turborel::params::Params;
 use turborel::value::{DataType, Value};
 
+use crate::common::made::opened;
 use crate::common::{Scratch, after_crash};
 
 fn query(s: &Session, sql: &str) -> Vec<String> {
@@ -340,13 +341,6 @@ fn temporary_14_10() {
     a.commit().unwrap();
     b.commit().unwrap();
     assert_eq!(query(&b, "SELECT K FROM H"), ["1"]);
-}
-
-/// The database in `dir`, opened from its files by `fs`.
-fn opened(fs: &Arc<dyn FileSystem>, dir: &std::path::Path) -> Database {
-    let db = Database::new();
-    db.open_files(fs, dir, &OpenOptions::default()).unwrap();
-    db
 }
 
 /// Verifies: [DESIGN] RULES.md D25, D27 a table truncated with RESTART

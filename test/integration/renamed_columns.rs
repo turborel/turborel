@@ -3,24 +3,12 @@
 //! privileges kept, the periods and table options that name it changed
 //! with it; refused while a text that reads the table names it.
 
-use turborel::db::{Database, Session};
-use turborel::error::{Code, SqlError};
+use turborel::db::Database;
+use turborel::error::Code;
 
+use crate::common::refusing::refused_by_rule as refused_by;
+use crate::common::refusing::undone as refused;
 use crate::common::{Scratch, committed_each, query, rows, schema_a};
-
-/// The error `sql` fails with in `s`, rolled back.
-fn refused(s: &Session, sql: &str) -> SqlError {
-    let e = s.run(sql).err().unwrap_or_else(|| panic!("{sql} succeeded"));
-    s.rollback().unwrap();
-    e
-}
-
-/// Asserts `sql` fails in `s` by Syntax Rule, its message holding `cited`.
-fn refused_by(s: &Session, sql: &str, cited: &str) {
-    let e = refused(s, sql);
-    assert_eq!(e.code, Code::SyntaxRule, "{sql}: {e}");
-    assert!(e.to_string().contains(cited), "{sql}: {e} does not cite {cited}");
-}
 
 /// Verifies: [EXTENSION] RULES.md D83. A column renamed keeps its values,
 /// place, key, index, NOT NULL, default and privileges; the Information

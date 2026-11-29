@@ -2,6 +2,7 @@
 //! §11.2, §11.23, §11.26, §11.31, §11.33], and what a triggered action
 //! sees of a table altered after it [§11.21 Note 561].
 
+use crate::common::texts::texts as rows;
 use turborel::db::{Database, Session};
 use turborel::error::Code;
 
@@ -16,16 +17,6 @@ fn defined() -> Database {
     )
     .unwrap();
     db
-}
-
-/// The rows of `query` in `s`, each its values as text joined by commas.
-fn rows(s: &Session, query: &str) -> Vec<String> {
-    let mut c = s.open_cursor(query).unwrap();
-    let mut out = Vec::new();
-    while let Some(row) = c.fetch().unwrap() {
-        out.push(row.iter().map(|v| v.to_string().trim_end().to_owned()).collect::<Vec<_>>().join(","));
-    }
-    out
 }
 
 /// Asserts `sql` is refused in `a` with SQLCODE -103, citing `cited`.

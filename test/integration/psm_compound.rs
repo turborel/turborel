@@ -2,31 +2,11 @@
 //! procedure's body [ISO/IEC 9075-4:2006 draft §14.1, §14.4 to §14.13]
 //! (Feature P002).
 
-use turborel::db::{Database, Session};
+use crate::common::made::defined;
+use crate::common::made::integer;
+use crate::common::texts::texts as rows;
 use turborel::params::Params;
-use turborel::value::{DataType, Decimal, Spelled, Value};
-
-/// Schema A holds T (K, N).
-fn defined() -> Database {
-    let db = Database::new();
-    db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, N INTEGER)").unwrap();
-    db
-}
-
-/// The rows of `query` in `s`, each its values as text joined by commas.
-fn rows(s: &Session, query: &str) -> Vec<String> {
-    let mut c = s.open_cursor(query).unwrap();
-    let mut out = Vec::new();
-    while let Some(row) = c.fetch().unwrap() {
-        out.push(row.iter().map(|v| v.to_string().trim_end().to_owned()).collect::<Vec<_>>().join(","));
-    }
-    out
-}
-
-/// An INTEGER host parameter's type.
-fn integer() -> DataType {
-    DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Integer }
-}
+use turborel::value::{Decimal, Value};
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-4:2006 draft §14.1 GR2, GR3, §14.4 GR1, §14.5 GR1, §14.11]
 /// A compound statement creates its variables, of their defaults, and runs

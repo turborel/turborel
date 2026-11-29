@@ -5,18 +5,13 @@
 //! `TABLE(f(args))` and procedures invoked by CALL (RULES.md
 //! D121, D125).
 
-use turborel::db::{Database, OpenOptions};
+use turborel::db::OpenOptions;
 use turborel::error::{Code, Result};
 use turborel::functions::builtin::{Procedure, ProcedureContext, TableFunction};
 use turborel::value::{DataType, Value};
 
+use crate::common::made::calling as database;
 use crate::common::{Scratch, after_crash, rows};
-
-fn database() -> Database {
-    let db = Database::new();
-    db.set_setting("SQL.FUNCTION_CALLS", &Value::Char("ON".into())).unwrap();
-    db
-}
 
 const DEFINE: &str = "CALL ST_DEFINESRS('LOCAL GRID', 900001, 'ACME', 7, 'GEOGCS[\"grid\",DATUM[\"d\",SPHEROID[\"s\",1,0]],PRIMEM[\"p\",0],UNIT[\"u\",1]]', 'a site grid')";
 const SYSTEMS: &str = "SELECT SRS_NAME, ORGANIZATION, ORGANIZATION_COORDSYS_ID, DESCRIPTION FROM ST_INFORMTN_SCHEMA.ST_SPATIAL_REFERENCE_SYSTEMS WHERE SRS_ID > 900000";

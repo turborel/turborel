@@ -5,8 +5,9 @@
 use turborel::db::{Database, Prepared, Session};
 use turborel::error::Code;
 use turborel::params::Params;
-use turborel::value::{Decimal, Value};
+use turborel::value::Value;
 
+use crate::common::number as int;
 use crate::common::{code, rows, setup};
 
 /// A table of 1,200 rows, past the size at which such a probe goes unpriced,
@@ -63,10 +64,6 @@ fn a_conjunct_that_can_raise_keeps_its_scan() {
     let sql = "SELECT C FROM P WHERE A = 5 AND B = 6 AND 1 / (C - 56) = 1";
     assert!(plan(&s, sql).contains("SeqScan"));
     assert_eq!(code(&s, sql), Code::Data);
-}
-
-fn int(n: i128) -> Value {
-    Value::Exact(Decimal::new(n, 0))
 }
 
 /// The rows of `p`, a query, opened with `values`, each as text.

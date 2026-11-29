@@ -4,6 +4,7 @@
 //! parameters [ISO/IEC 9075-2:2023 §9.24, §9.25, §9.26, §20.4 to §20.6,
 //! §20.28] (Features B205, B206, B208, B209).
 
+use crate::common::texts::texts as rows;
 use turborel::db::{Database, Session};
 use turborel::error::Code;
 
@@ -13,16 +14,6 @@ fn defined() -> Database {
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, N INTEGER, M INTEGER)").unwrap();
     db.session("A").run("INSERT INTO T VALUES (1, 10, 100), (2, 20, 200)").unwrap();
     db
-}
-
-/// The rows of `query` in `s`, each its values as text joined by commas.
-fn rows(s: &Session, query: &str) -> Vec<String> {
-    let mut c = s.open_cursor(query).unwrap();
-    let mut out = Vec::new();
-    while let Some(row) = c.fetch().unwrap() {
-        out.push(row.iter().map(|v| v.to_string().trim_end().to_owned()).collect::<Vec<_>>().join(","));
-    }
-    out
 }
 
 /// PICK (T TABLE PASS THROUGH WITH ROW SEMANTICS, C DESCRIPTOR), of no

@@ -2,12 +2,13 @@
 //! across reopening, and the bounds of their nesting [ISO/IEC 9075-2:2023
 //! §4.46, §9.17, §14.12, §15.17 to §15.21].
 
-use turborel::db::{Database, Session};
+use turborel::db::Database;
 use turborel::error::{Code, SqlState};
 use turborel::params::Params;
 use turborel::value::{DataType, Decimal, Spelled, Value};
 
 use crate::common::Scratch;
+use crate::common::texts::texts as rows;
 
 /// Schema A holds P (K) and C (K, P) whose rows go with P's by ON DELETE
 /// CASCADE; T (K, N); L, a log.
@@ -27,16 +28,6 @@ fn fresh() -> Database {
     let db = Database::new();
     related(&db);
     db
-}
-
-/// The rows of `query` in `s`, each its values as text joined by commas.
-fn rows(s: &Session, query: &str) -> Vec<String> {
-    let mut c = s.open_cursor(query).unwrap();
-    let mut out = Vec::new();
-    while let Some(row) = c.fetch().unwrap() {
-        out.push(row.iter().map(|v| v.to_string().trim_end().to_owned()).collect::<Vec<_>>().join(","));
-    }
-    out
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §15.17 GR, §15.18, §9.17 GR17b] the rows

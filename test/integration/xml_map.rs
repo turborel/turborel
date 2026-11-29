@@ -7,7 +7,8 @@ use std::collections::BTreeSet;
 use turborel::db::{Database, Session};
 use turborel::error::{Code, SqlState};
 
-use crate::common::{code, fetched, rows};
+use crate::common::texts::sqlstate_of as state;
+use crate::common::{code, rows};
 
 /// The namespace of `xsi`, as each data document declares it.
 const XSI: &str = r#"xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance""#;
@@ -29,11 +30,6 @@ fn mapped() -> Database {
 fn text(s: &Session, xml: &str) -> String {
     let found = rows(s, &format!("VALUES (XMLSERIALIZE(CONTENT {xml} AS CLOB))")).unwrap();
     found.into_iter().next().unwrap()
-}
-
-/// The SQLSTATE of the error of `sql`.
-fn state(s: &Session, sql: &str) -> SqlState {
-    fetched(s, sql).expect_err(sql).sqlstate()
 }
 
 /// The names of the elements `text` holds, as their start tags write them.

@@ -5,10 +5,11 @@
 
 use std::sync::Arc;
 
-use turborel::db::{Database, OpenOptions, Session};
+use turborel::db::{Database, Session};
 use turborel::disk::io::{FileSystem, OsFileSystem};
 use turborel::error::{Code, SqlError};
 
+use crate::common::made::opened;
 use crate::common::{Scratch, after_crash};
 
 fn query(s: &Session, sql: &str) -> Vec<String> {
@@ -313,13 +314,6 @@ fn in_a_schema_definition_11_72() {
     assert_eq!(drawn(&db.session("B"), "A.S", 1), ["8"], "granted by the schema");
     let other = db.schema("CREATE SCHEMA AUTHORIZATION B CREATE SEQUENCE A.Q");
     assert_eq!(rule(other), Some(Code::SyntaxRule));
-}
-
-/// The database in `dir`, opened from its files by `fs`.
-fn opened(fs: &Arc<dyn FileSystem>, dir: &std::path::Path) -> Database {
-    let db = Database::new();
-    db.open_files(fs, dir, &OpenOptions::default()).unwrap();
-    db
 }
 
 /// Verifies: [DESIGN] RULES.md D62, D25, [ISO/IEC 9075-2:2023 §4.29.1] a

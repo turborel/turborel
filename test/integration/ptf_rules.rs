@@ -8,6 +8,7 @@ use turborel::error::Code;
 use turborel::value::Value;
 
 use crate::common::Scratch;
+use crate::common::texts::texts as rows;
 
 /// Schema A holds T (K, N), rows (1, 10), (2, 20); U (K, W), row (1, 7); the
 /// procedure ECHO_F, fulfill of ECHO (T TABLE PASS THROUGH WITH SET
@@ -31,16 +32,6 @@ fn defined() -> Database {
     a.run("CREATE FUNCTION ECHO (T TABLE PASS THROUGH WITH SET SEMANTICS) RETURNS TABLE (E INTEGER) CONTAINS SQL FULFILL WITH PROCEDURE ECHO_F")
         .unwrap();
     db
-}
-
-/// The rows of `query` in `s`, each its values as text joined by commas.
-fn rows(s: &Session, query: &str) -> Vec<String> {
-    let mut c = s.open_cursor(query).unwrap();
-    let mut out = Vec::new();
-    while let Some(row) = c.fetch().unwrap() {
-        out.push(row.iter().map(|v| v.to_string().trim_end().to_owned()).collect::<Vec<_>>().join(","));
-    }
-    out
 }
 
 /// Asserts that opening `query` in `s` fails with `code` under `rule`.

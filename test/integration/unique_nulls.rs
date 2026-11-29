@@ -7,10 +7,11 @@
 
 use std::sync::Arc;
 
-use turborel::db::{Database, OpenOptions, Session};
+use turborel::db::{Database, Session};
 use turborel::disk::io::{FileSystem, OsFileSystem};
 use turborel::error::{Code, SqlError};
 
+use crate::common::made::opened;
 use crate::common::{Scratch, after_crash};
 
 fn query(s: &Session, sql: &str) -> Vec<String> {
@@ -241,12 +242,6 @@ fn null_treatment_described_11_7() {
     assert!(unnamed.iter().all(|r| r.ends_with(",NULL")), "{described:?}");
     let named: Vec<&String> = described.iter().filter(|r| !r.contains("PRIMARY KEY") && !r.contains("FOREIGN KEY")).collect();
     assert_eq!(named, ["C,CHECK,NULL", "UA,UNIQUE,NO", "UBC,UNIQUE,NO", "UD,UNIQUE,YES", "UK,UNIQUE,YES"]);
-}
-
-fn opened(fs: &Arc<dyn FileSystem>, dir: &std::path::Path) -> Database {
-    let db = Database::new();
-    db.open_files(fs, dir, &OpenOptions::default()).unwrap();
-    db
 }
 
 /// Verifies: [DESIGN] RULES.md D25, D66 a key of NULLS NOT DISTINCT is as

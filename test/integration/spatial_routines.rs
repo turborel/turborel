@@ -5,27 +5,11 @@
 //! the curve observers, the surface measures, rings and patches, and the
 //! measure locators (RULES.md D124).
 
-use turborel::db::{Database, Session};
-use turborel::value::Value;
+use turborel::db::Session;
 
+use crate::common::made::calling_one as session;
+use crate::common::texts::selected_one as one;
 use crate::common::{rows, state};
-
-fn session() -> (Database, Session) {
-    let db = Database::new();
-    db.set_setting("SQL.FUNCTION_CALLS", &Value::Char("ON".into())).unwrap();
-    db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE ONE (X INTEGER)").unwrap();
-    let a = db.session("A");
-    a.run("INSERT INTO ONE VALUES (1)").unwrap();
-    (db, a)
-}
-
-/// The one value `sql` selects, as text.
-fn one(a: &Session, sql: &str) -> String {
-    let query = format!("SELECT {sql} FROM ONE");
-    let mut c = a.open_cursor(&query).unwrap_or_else(|e| panic!("{sql}: {e}"));
-    let row = c.fetch().unwrap_or_else(|e| panic!("{sql}: {e}")).unwrap_or_default();
-    row.iter().map(ToString::to_string).collect::<Vec<_>>().join(",")
-}
 
 /// The value `sql` gives and the warning it raises.
 fn warned(a: &Session, sql: &str) -> String {

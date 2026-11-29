@@ -7,6 +7,7 @@ use turborel::db::{Database, Session};
 use turborel::error::Code;
 
 use crate::common::Scratch;
+use crate::common::texts::texts as rows;
 
 /// Schema A holds T (K, P) of rows (1, 10) and (2, 20); function F (X) = X + 1,
 /// deterministic, of CONTAINS SQL.
@@ -18,16 +19,6 @@ fn defined() -> Database {
     a.run("CREATE FUNCTION F (X INTEGER) RETURNS INTEGER DETERMINISTIC CONTAINS SQL RETURN X + 1").unwrap();
     a.commit().unwrap();
     db
-}
-
-/// The rows of `query` in `s`, each its values as text joined by commas.
-fn rows(s: &Session, query: &str) -> Vec<String> {
-    let mut c = s.open_cursor(query).unwrap();
-    let mut out = Vec::new();
-    while let Some(row) = c.fetch().unwrap() {
-        out.push(row.iter().map(|v| v.to_string().trim_end().to_owned()).collect::<Vec<_>>().join(","));
-    }
-    out
 }
 
 /// The SQLCODE class of `sql` run in `s`, which fails.

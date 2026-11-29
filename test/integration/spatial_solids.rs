@@ -7,18 +7,13 @@
 
 use std::fmt::Write as _;
 
-use turborel::db::{Database, OpenOptions, Session};
+use turborel::db::{OpenOptions, Session};
 use turborel::geometry::model::{Geom, write_wkb};
 use turborel::spatial::formats::wkt::{read_geom, write_geom};
 use turborel::value::Value;
 
+use crate::common::made::calling as database;
 use crate::common::{Scratch, after_crash, rows, state};
-
-fn database() -> Database {
-    let db = Database::new();
-    db.set_setting("SQL.FUNCTION_CALLS", &Value::Char("ON".into())).unwrap();
-    db
-}
 
 /// The constructor of the value `text` writes, of SRID `srid`.
 fn geo(text: &str, srid: i32) -> String {

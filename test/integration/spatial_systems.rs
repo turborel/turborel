@@ -5,17 +5,11 @@
 //! catalog, before a commit and after a reopening; and the columns
 //! registered with a system, which hold only its values [§4.11, §20.2].
 
-use turborel::db::{Database, OpenOptions, Session};
+use turborel::db::{OpenOptions, Session};
 use turborel::error::Code;
-use turborel::value::Value;
 
+use crate::common::made::calling as database;
 use crate::common::{Scratch, after_crash, rows, state};
-
-fn database() -> Database {
-    let db = Database::new();
-    db.set_setting("SQL.FUNCTION_CALLS", &Value::Char("ON".into())).unwrap();
-    db
-}
 
 /// World Mercator in international feet, SRID 900002.
 const DEFINE: &str = "CALL ST_DEFINESRS('MERCATOR FEET', 900002, 'ACME', 2, 'PROJCS[\"Mercator feet\",GEOGCS[\"WGS 84\",DATUM[\"WGS_1984\",SPHEROID[\"WGS 84\",6378137,298.257223563]],PRIMEM[\"Greenwich\",0],UNIT[\"degree\",0.0174532925199433]],PROJECTION[\"Mercator_1SP\"],UNIT[\"foot\",0.3048]]', 'feet')";

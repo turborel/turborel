@@ -4,18 +4,13 @@
 //! referencing methods and columns of the §21 catalog, defined by the
 //! procedures built in, in a transaction and through recovery.
 
-use turborel::db::{Database, OpenOptions};
+use turborel::db::OpenOptions;
 use turborel::error::Code;
 use turborel::params::Params;
 use turborel::value::Value;
 
+use crate::common::made::calling as database;
 use crate::common::{Scratch, after_crash, rows, state};
-
-fn database() -> Database {
-    let db = Database::new();
-    db.set_setting("SQL.FUNCTION_CALLS", &Value::Char("ON".into())).unwrap();
-    db
-}
 
 /// The LRM 1 in metres, of type absolute.
 const KM: &str = "LRM LRMID 1, LRMNAME \"km\", LRMTYPE \"absolute\", LRMUOM \"metre\"";

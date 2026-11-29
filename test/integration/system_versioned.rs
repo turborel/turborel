@@ -6,24 +6,11 @@
 //! rows changed or deleted as historical system rows, so a statement reads
 //! its current rows alone, and its columns are not altered while it is.
 
-use turborel::db::{Database, Session};
-use turborel::error::{Code, SqlError};
+use turborel::db::Database;
 
+use crate::common::refusing::refused_by_rule as refused_by;
+use crate::common::refusing::undone as refused;
 use crate::common::{Scratch, committed_each, query, schema_a};
-
-/// The error `sql` fails with in `s`, rolled back.
-fn refused(s: &Session, sql: &str) -> SqlError {
-    let e = s.run(sql).err().unwrap_or_else(|| panic!("{sql} succeeded"));
-    s.rollback().unwrap();
-    e
-}
-
-/// Asserts `sql` fails in `s` by Syntax Rule `cited`.
-fn refused_by(s: &Session, sql: &str, cited: &str) {
-    let e = refused(s, sql);
-    assert_eq!(e.code, Code::SyntaxRule, "{sql}: {e}");
-    assert!(e.to_string().contains(cited), "{sql}: {e} does not cite {cited}");
-}
 
 /// A system-versioned table of accounts.
 const ACCOUNTS: &str = "CREATE TABLE ACCOUNTS (ID INTEGER PRIMARY KEY, BALANCE INTEGER, \

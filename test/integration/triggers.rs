@@ -3,7 +3,8 @@
 //! and statement, for each event, their transition variables and tables,
 //! the order they run in, and what a failure of their action does.
 
-use turborel::db::{Database, Session};
+use crate::common::texts::texts as rows;
+use turborel::db::Database;
 use turborel::error::{Code, SqlState};
 
 /// Schema A holds T (K, N), U (K, N) where triggers write, and L, a log of
@@ -18,16 +19,6 @@ fn logged() -> Database {
     )
     .unwrap();
     db
-}
-
-/// The rows of `query` in `s`, each its values as text joined by commas.
-fn rows(s: &Session, query: &str) -> Vec<String> {
-    let mut c = s.open_cursor(query).unwrap();
-    let mut out = Vec::new();
-    while let Some(row) = c.fetch().unwrap() {
-        out.push(row.iter().map(|v| v.to_string().trim_end().to_owned()).collect::<Vec<_>>().join(","));
-    }
-    out
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §15.21 GR4a, GR5a ii] an AFTER INSERT

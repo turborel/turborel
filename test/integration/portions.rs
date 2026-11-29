@@ -4,10 +4,12 @@
 //! outside it kept as rows of their own [§15.8 GR9, §15.14 GR12].
 
 use turborel::db::{Database, Session};
-use turborel::error::{Code, SqlError};
+use turborel::error::Code;
 use turborel::params::Params;
 use turborel::value::{DataType, Spelled, Value};
 
+use crate::common::refusing::refused_by_rule as refused_by;
+use crate::common::refusing::undone as refused;
 use crate::common::{committed_each, query};
 
 /// Schema A and its table PRICES of the period VALID, of item 1 priced 10
@@ -35,20 +37,6 @@ fn row_count(s: &Session) -> String {
     let mut p = Params::new().declare("N", DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Numeric }, Value::Null);
     s.execute("GET DIAGNOSTICS N = ROW_COUNT", &mut p).unwrap();
     p.value("N").to_string()
-}
-
-/// The error `sql` fails with in `s`, rolled back.
-fn refused(s: &Session, sql: &str) -> SqlError {
-    let e = s.run(sql).err().unwrap_or_else(|| panic!("{sql} succeeded"));
-    s.rollback().unwrap();
-    e
-}
-
-/// Asserts `sql` fails in `s` by the Syntax Rule `cited`.
-fn refused_by(s: &Session, sql: &str, cited: &str) {
-    let e = refused(s, sql);
-    assert_eq!(e.code, Code::SyntaxRule, "{sql}: {e}");
-    assert!(e.to_string().contains(cited), "{sql}: {e} does not cite {cited}");
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §14.9 SR7a iv, GR7; §15.8 GR9]

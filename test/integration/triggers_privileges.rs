@@ -2,7 +2,8 @@
 //! defined and executed with [ISO/IEC 9075-2:2023 §11.49 AR1 to AR3,
 //! §12.3, §12.7, §15.21 GR6b].
 
-use turborel::db::{Database, Session};
+use crate::common::texts::texts as rows;
+use turborel::db::Database;
 use turborel::error::Code;
 
 /// Schema A holds T (K, N) and L, a log; schema B, owned by B.
@@ -11,16 +12,6 @@ fn owned() -> Database {
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, N INTEGER) CREATE TABLE L (WHO VARCHAR(10), K INTEGER)").unwrap();
     db.schema("CREATE SCHEMA AUTHORIZATION B CREATE TABLE M (WHO VARCHAR(10), K INTEGER)").unwrap();
     db
-}
-
-/// The rows of `query` in `s`, each its values as text joined by commas.
-fn rows(s: &Session, query: &str) -> Vec<String> {
-    let mut c = s.open_cursor(query).unwrap();
-    let mut out = Vec::new();
-    while let Some(row) = c.fetch().unwrap() {
-        out.push(row.iter().map(|v| v.to_string().trim_end().to_owned()).collect::<Vec<_>>().join(","));
-    }
-    out
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.49 AR2, AR3, §12.3] a trigger on

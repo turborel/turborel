@@ -2,10 +2,12 @@
 //! KEY (c, PERIOD p) REFERENCES t (c, PERIOD q), whose rows' periods are
 //! covered by the periods of the referenced rows their values match.
 
-use turborel::db::{Database, Session};
-use turborel::error::{Code, SqlError};
+use turborel::db::Database;
+use turborel::error::Code;
 use turborel::value::Value;
 
+use crate::common::refusing::refused_by;
+use crate::common::refusing::undone as refused;
 use crate::common::{Scratch, committed_each, rows};
 
 /// The text that cites a row not covered.
@@ -32,20 +34,6 @@ fn prices() -> [&'static str; 3] {
         "CREATE TABLE ORDERS (ITEM INTEGER, F DATE NOT NULL, T DATE NOT NULL, PERIOD FOR HELD (F, T), \
          CONSTRAINT PRICED FOREIGN KEY (ITEM, PERIOD HELD) REFERENCES PRICES (ITEM, PERIOD VALID))",
     ]
-}
-
-/// The error `sql` fails with in `s`, rolled back.
-fn refused(s: &Session, sql: &str) -> SqlError {
-    let e = s.run(sql).err().unwrap_or_else(|| panic!("{sql} succeeded"));
-    s.rollback().unwrap();
-    e
-}
-
-/// Asserts `sql` fails in `s` with `code`, its message citing `cited`.
-fn refused_by(s: &Session, sql: &str, code: Code, cited: &str) {
-    let e = refused(s, sql);
-    assert_eq!(e.code, code, "{sql}: {e}");
-    assert!(e.to_string().contains(cited), "{sql}: {e} does not cite {cited}");
 }
 
 /// An order of `item` from `f` to `t`, days of 2026.

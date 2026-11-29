@@ -8,12 +8,13 @@
 
 use std::sync::Arc;
 
-use turborel::db::{Database, OpenOptions, Session};
+use turborel::db::{Database, Session};
 use turborel::disk::io::{FileSystem, OsFileSystem};
 use turborel::error::Code;
 use turborel::params::Params;
 use turborel::value::{Decimal, Value};
 
+use crate::common::made::opened;
 use crate::common::{Counted, Scratch, after_crash, committed_each, exec, query};
 
 /// Schema A holds PT of X and Y with two methods M, of an INTEGER and of a
@@ -267,13 +268,6 @@ fn state_orderings_have_specific_names_11_65() {
     let named = "SELECT USER_DEFINED_TYPE_NAME, ORDERING_ROUTINE_SCHEMA, ORDERING_ROUTINE_NAME \
                  FROM INFORMATION_SCHEMA.USER_DEFINED_TYPES WHERE USER_DEFINED_TYPE_SCHEMA = 'A' ORDER BY 1";
     assert_eq!(query(&a, named), ["E6,A,E6_EQUALS_1", "E7,A,E7_EQ"]);
-}
-
-/// The database in `dir`, opened from its files by `fs`.
-fn opened(fs: &Arc<dyn FileSystem>, dir: &std::path::Path) -> Database {
-    let db = Database::new();
-    db.open_files(fs, dir, &OpenOptions::default()).unwrap();
-    db
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §4.9.3, §4.11] [DESIGN] RULES.md D81

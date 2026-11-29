@@ -12,8 +12,9 @@ use turborel::db::{Database, Prepared, Session};
 use turborel::params::Params;
 use turborel::physical::plannings;
 use turborel::threads::JobPolicy;
-use turborel::value::{Decimal, Value};
+use turborel::value::Value;
 
+use crate::common::number as int;
 use crate::common::rows;
 
 /// The procedures, one after another.
@@ -149,11 +150,6 @@ fn loaded() -> (Database, Session) {
     filled(&s);
     db.maintain().unwrap();
     (db, s)
-}
-
-/// An integer value.
-fn int(n: i64) -> Value {
-    Value::Exact(Decimal::new(i128::from(n), 0))
 }
 
 /// The five transactions prepared, as the driver prepares them.

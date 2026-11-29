@@ -4,24 +4,12 @@
 //! and ALTER TABLE adds or drops one. A period's columns are not dropped,
 //! nor made nullable, while it is.
 
-use turborel::db::{Database, Session};
-use turborel::error::{Code, SqlError};
+use turborel::db::Database;
+use turborel::error::Code;
 
+use crate::common::refusing::refused_by_rule as refused_by;
+use crate::common::refusing::undone as refused;
 use crate::common::{Scratch, committed_each, query, schema_a};
-
-/// The error `sql` fails with in `s`, rolled back.
-fn refused(s: &Session, sql: &str) -> SqlError {
-    let e = s.run(sql).err().unwrap_or_else(|| panic!("{sql} succeeded"));
-    s.rollback().unwrap();
-    e
-}
-
-/// Asserts `sql` fails in `s` by Syntax Rule `cited`.
-fn refused_by(s: &Session, sql: &str, cited: &str) {
-    let e = refused(s, sql);
-    assert_eq!(e.code, Code::SyntaxRule, "{sql}: {e}");
-    assert!(e.to_string().contains(cited), "{sql}: {e} does not cite {cited}");
-}
 
 /// The table of an application-time period BOOKED.
 const BOOKINGS: &str = "CREATE TABLE BOOKINGS (ROOM INTEGER, S DATE NOT NULL, E DATE NOT NULL, PERIOD FOR BOOKED (S, E))";

@@ -2,26 +2,9 @@
 //! evaluates the function [ISO/IEC 9075-4:2006 draft §11.2, Clause 14;
 //! ISO/IEC 9075-2:2023 §9.18 GR8b] (Feature P002).
 
-use turborel::db::{Database, Session};
+use crate::common::made::defined_rows as defined;
+use crate::common::texts::texts as rows;
 use turborel::error::Code;
-
-/// Schema A holds T (K, N), rows (1, 10), (2, 20), (3, 30).
-fn defined() -> Database {
-    let db = Database::new();
-    db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, N INTEGER)").unwrap();
-    db.session("A").run("INSERT INTO T VALUES (1, 10), (2, 20), (3, 30)").unwrap();
-    db
-}
-
-/// The rows of `query` in `s`, each its values as text joined by commas.
-fn rows(s: &Session, query: &str) -> Vec<String> {
-    let mut c = s.open_cursor(query).unwrap();
-    let mut out = Vec::new();
-    while let Some(row) = c.fetch().unwrap() {
-        out.push(row.iter().map(|v| v.to_string().trim_end().to_owned()).collect::<Vec<_>>().join(","));
-    }
-    out
-}
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-4:2006 draft §11.2, §14.1, §14.10, §14.13]
 /// A function whose body is a compound statement is evaluated for each

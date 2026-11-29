@@ -3,7 +3,8 @@
 //! definitions seen by their owners alone, and routines of array
 //! parameters and results (Features S203, S204).
 
-use turborel::db::{Database, Session};
+use crate::common::texts::texts as rows;
+use turborel::db::Database;
 
 /// Schema A holds T (K) of rows 1 and 2; function F of a parameter and a
 /// result, and procedure P of each mode.
@@ -16,16 +17,6 @@ fn defined() -> Database {
     a.run("CREATE PROCEDURE P (IN X INTEGER, OUT Y INTEGER, INOUT Z CHARACTER(3)) MODIFIES SQL DATA INSERT INTO T VALUES (X)").unwrap();
     a.commit().unwrap();
     db
-}
-
-/// The rows of `query` in `s`, each its values as text joined by commas.
-fn rows(s: &Session, query: &str) -> Vec<String> {
-    let mut c = s.open_cursor(query).unwrap();
-    let mut out = Vec::new();
-    while let Some(row) = c.fetch().unwrap() {
-        out.push(row.iter().map(|v| v.to_string().trim_end().to_owned()).collect::<Vec<_>>().join(","));
-    }
-    out
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.60 GR3, §4.35.5] ROUTINES shows each

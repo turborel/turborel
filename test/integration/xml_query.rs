@@ -7,6 +7,7 @@ use turborel::error::{Code, Result, SqlState};
 use turborel::xml::{Atomic, AtomicType, Item, QName, Sequence};
 use turborel::xquery::{Context, ItemKind, Occurrence, SchemaType, SeqType, XQueryFunction};
 
+use crate::common::texts::sqlstate_of as state;
 use crate::common::{fetched, rows};
 
 /// Schema A holds table T of an INTEGER K, an XML X and a VARCHAR S, its rows
@@ -24,11 +25,6 @@ fn orders() -> Database {
     .unwrap();
     a.commit().unwrap();
     db
-}
-
-/// The SQLSTATE `sql` fails with.
-fn state(a: &Session, sql: &str) -> SqlState {
-    fetched(a, sql).expect_err(sql).sqlstate()
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 SR5, SR10, GR1, GR4] a

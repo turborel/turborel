@@ -3,9 +3,11 @@
 //! the constraint's columns are a duplicate only if their periods overlap.
 
 use turborel::db::{Database, Session};
-use turborel::error::{Code, SqlError};
+use turborel::error::Code;
 use turborel::value::Value;
 
+use crate::common::refusing::refused_by;
+use crate::common::refusing::undone as refused;
 use crate::common::{Scratch, committed_each, rows};
 
 /// The text that cites an overlap.
@@ -30,20 +32,6 @@ fn database() -> Database {
 /// The rows of PRICES, in order of item and start.
 fn prices(s: &Session) -> Vec<String> {
     rows(s, "SELECT ITEM, PRICE, S, E FROM PRICES ORDER BY ITEM, S").unwrap_or_else(|c| panic!("{c:?}"))
-}
-
-/// The error `sql` fails with in `s`, rolled back.
-fn refused(s: &Session, sql: &str) -> SqlError {
-    let e = s.run(sql).err().unwrap_or_else(|| panic!("{sql} succeeded"));
-    s.rollback().unwrap();
-    e
-}
-
-/// Asserts `sql` fails in `s` with `code`, its message citing `cited`.
-fn refused_by(s: &Session, sql: &str, code: Code, cited: &str) {
-    let e = refused(s, sql);
-    assert_eq!(e.code, code, "{sql}: {e}");
-    assert!(e.to_string().contains(cited), "{sql}: {e} does not cite {cited}");
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §4.25.3.2, §11.7 SR6d i] rows of one

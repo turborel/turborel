@@ -6,10 +6,11 @@
 
 use std::sync::Arc;
 
-use turborel::db::{Completion, Database, OpenOptions, Session};
+use turborel::db::{Completion, Database, Session};
 use turborel::disk::io::{FileSystem, OsFileSystem};
 use turborel::error::{Code, SqlError};
 
+use crate::common::made::opened;
 use crate::common::{Scratch, after_crash};
 
 fn query(s: &Session, sql: &str) -> Vec<String> {
@@ -280,12 +281,6 @@ fn held_11_3() {
     b.run("ALTER TABLE T ADD COLUMN X INTEGER").unwrap();
     b.commit().unwrap();
     assert_eq!(columns(&a, "L").len(), 4, "L as it was");
-}
-
-fn opened(fs: &Arc<dyn FileSystem>, dir: &std::path::Path) -> Database {
-    let db = Database::new();
-    db.open_files(fs, dir, &OpenOptions::default()).unwrap();
-    db
 }
 
 /// Verifies: [DESIGN] RULES.md D25, D33 tables defined with a `<like

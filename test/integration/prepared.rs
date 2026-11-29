@@ -3,6 +3,7 @@
 //! where nothing gives it one \[GR4\]; executed and opened with values cast to
 //! those types [§17.9 GR5].
 
+use crate::common::number as int;
 use turborel::db::{Cursor, Database, Session};
 use turborel::error::Code;
 use turborel::params::ParameterType;
@@ -10,10 +11,6 @@ use turborel::value::Spelled;
 use turborel::value::{DataType, Decimal, Value};
 
 mod specialization;
-
-fn int(n: i128) -> Value {
-    Value::Exact(Decimal::new(n, 0))
-}
 
 fn text(s: &str) -> Value {
     Value::Char(s.into())

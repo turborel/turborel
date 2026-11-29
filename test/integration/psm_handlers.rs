@@ -1,27 +1,11 @@
 //! SQL/PSM handlers, SIGNAL, RESIGNAL and the diagnostics area stack
 //! [ISO/IEC 9075-4:2006 draft §14.2, §17.1 to §17.3] (Features P002, P007).
 
-use turborel::db::{Database, Session};
 use turborel::error::Code;
 
 use crate::common::failure;
-
-/// Schema A holds T (K, N).
-fn defined() -> Database {
-    let db = Database::new();
-    db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, N INTEGER)").unwrap();
-    db
-}
-
-/// The rows of `query` in `s`, each its values as text joined by commas.
-fn rows(s: &Session, query: &str) -> Vec<String> {
-    let mut c = s.open_cursor(query).unwrap();
-    let mut out = Vec::new();
-    while let Some(row) = c.fetch().unwrap() {
-        out.push(row.iter().map(|v| v.to_string().trim_end().to_owned()).collect::<Vec<_>>().join(","));
-    }
-    out
-}
+use crate::common::made::defined;
+use crate::common::texts::texts as rows;
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-4:2006 draft §14.2 GR3b iii, §14.1 SR17]
 /// An UNDO handler undoes the changes of its ATOMIC compound statement

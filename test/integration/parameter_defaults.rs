@@ -10,8 +10,10 @@
 use turborel::catalog::ParameterMode;
 use turborel::db::{Database, Prepared, Session};
 use turborel::params::Params;
-use turborel::value::{DataType, Spelled, Value};
+use turborel::value::Value;
 
+use crate::common::made::integer;
+use crate::common::texts::texts as rows;
 use crate::common::{Scratch, number};
 
 /// Schema A holds T (K, N) of rows (1, 10) and (2, 20), L (K, N, TAG) a log, M
@@ -36,16 +38,6 @@ fn defined() -> (Database, Session) {
     (db, a)
 }
 
-/// The rows of `query` in `s`, each its values as text joined by commas.
-fn rows(s: &Session, query: &str) -> Vec<String> {
-    let mut c = s.open_cursor(query).unwrap();
-    let mut out = Vec::new();
-    while let Some(row) = c.fetch().unwrap() {
-        out.push(row.iter().map(|v| v.to_string().trim_end().to_owned()).collect::<Vec<_>>().join(","));
-    }
-    out
-}
-
 /// The log L, in order of K.
 fn logged(s: &Session) -> Vec<String> {
     rows(s, "SELECT K, N, TAG FROM L ORDER BY K")
@@ -55,11 +47,6 @@ fn logged(s: &Session) -> Vec<String> {
 fn refused(s: &Session, sql: &str) -> (i32, String) {
     let e = s.run(sql).unwrap_err();
     (e.sqlcode(), e.rule.unwrap_or_default())
-}
-
-/// An INTEGER host parameter's type.
-fn integer() -> DataType {
-    DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Integer }
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.18 SR9b, SR9d, SR9h i, GR3b ii,

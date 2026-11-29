@@ -2,6 +2,7 @@
 //! [ISO/IEC 9075-2:2023 §12.3, §12.7], the owner's, grantable as the body
 //! allows [§11.60 GR1], and the routines a revoke abandons [§12.7 GR12o].
 
+use crate::common::texts::texts as rows;
 use turborel::db::{Database, Session};
 use turborel::error::{Code, SqlError};
 
@@ -18,16 +19,6 @@ fn owned() -> Database {
     b.run("INSERT INTO M VALUES (5)").unwrap();
     b.commit().unwrap();
     db
-}
-
-/// The rows of `query` in `s`, each its values as text joined by commas.
-fn rows(s: &Session, query: &str) -> Vec<String> {
-    let mut c = s.open_cursor(query).unwrap();
-    let mut out = Vec::new();
-    while let Some(row) = c.fetch().unwrap() {
-        out.push(row.iter().map(|v| v.to_string().trim_end().to_owned()).collect::<Vec<_>>().join(","));
-    }
-    out
 }
 
 /// The SQLCODE class and SQLSTATE of a statement that fails.

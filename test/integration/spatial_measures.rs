@@ -3,17 +3,9 @@
 //! The rings of surfaces, the members of collections, curves other than
 //! line strings, and results that mix runs and points.
 
-use turborel::db::{Database, Session};
-use turborel::value::Value;
+use turborel::db::Session;
 
-fn session() -> (Database, Session) {
-    let db = Database::new();
-    db.set_setting("SQL.FUNCTION_CALLS", &Value::Char("ON".into())).unwrap();
-    db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE ONE (X INTEGER)").unwrap();
-    let a = db.session("A");
-    a.run("INSERT INTO ONE VALUES (1)").unwrap();
-    (db, a)
-}
+use crate::common::made::calling_one as session;
 
 /// The well-known text of the part of `text` between `start` and `end`.
 fn between(a: &Session, text: &str, (start, end): (&str, &str)) -> String {

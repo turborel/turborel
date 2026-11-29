@@ -3,27 +3,12 @@
 //! bodies across reopening [ISO/IEC 9075-4:2006 draft §14.5 to §14.12]
 //! (Features P002, P004, P005, P006, P008).
 
-use turborel::db::{Database, Session};
+use turborel::db::Database;
 use turborel::error::Code;
 
+use crate::common::made::defined;
+use crate::common::texts::texts as rows;
 use crate::common::{Scratch, failure};
-
-/// Schema A holds T (K, N).
-fn defined() -> Database {
-    let db = Database::new();
-    db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, N INTEGER)").unwrap();
-    db
-}
-
-/// The rows of `query` in `s`, each its values as text joined by commas.
-fn rows(s: &Session, query: &str) -> Vec<String> {
-    let mut c = s.open_cursor(query).unwrap();
-    let mut out = Vec::new();
-    while let Some(row) = c.fetch().unwrap() {
-        out.push(row.iter().map(|v| v.to_string().trim_end().to_owned()).collect::<Vec<_>>().join(","));
-    }
-    out
-}
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-4:2006 draft §14.6 GR2, GR3, §14.7]
 /// A simple CASE statement compares row operands (P004) and lists of

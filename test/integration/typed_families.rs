@@ -9,12 +9,13 @@
 
 use std::sync::Arc;
 
-use turborel::db::{Database, OpenOptions, Session};
+use turborel::db::{Database, Session};
 use turborel::disk::io::{FileSystem, OsFileSystem};
 use turborel::error::Code;
 use turborel::params::Params;
 use turborel::value::{DataType, Spelled, Value};
 
+use crate::common::made::opened;
 use crate::common::{Scratch, after_crash, committed_each, query};
 
 /// Schema A holds PERSON of NAME and AGE; EMP under it of PAY; PEOPLE of
@@ -257,13 +258,6 @@ fn scopes_are_added_and_dropped_11_17() {
     committed_each(&a, &["ALTER TABLE PETS ALTER COLUMN OWNER DROP SCOPE CASCADE"]);
     assert_eq!(query(&a, "SELECT N FROM W"), ["1"]);
     refused(&a, "SELECT NAME FROM V", syntax("§5.4 SR5"));
-}
-
-/// The database of directory `dir` of `fs`, opened.
-fn opened(fs: &Arc<dyn FileSystem>, dir: &std::path::Path) -> Database {
-    let db = Database::new();
-    db.open_files(fs, dir, &OpenOptions::default()).unwrap();
-    db
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §4.11.1, §11.3 SR11c] [DESIGN] RULES.md

@@ -3,17 +3,11 @@
 //! §16.2] (Features P002, T051). A row assigned to a list of targets, a
 //! field of a row variable assigned, and each refused as its rules say.
 
-use turborel::db::{Database, Session};
+use turborel::db::Session;
 use turborel::error::Code;
 
 use crate::common::failure;
-
-/// Schema A holds T (K, N).
-fn defined() -> Database {
-    let db = Database::new();
-    db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, N INTEGER)").unwrap();
-    db
-}
+use crate::common::made::defined;
 
 /// The rows of `query` in `s`, each its values as text joined by commas.
 fn rows(s: &Session, query: &str) -> Vec<String> {

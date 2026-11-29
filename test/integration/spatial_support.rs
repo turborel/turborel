@@ -4,16 +4,10 @@
 //! through SQL, their orderings, their transform groups as CASTs, and
 //! ST_DEFINESRS's check of its definition (RULES.md D123).
 
-use turborel::db::{Database, Session};
-use turborel::value::Value;
+use turborel::db::Session;
 
+use crate::common::made::calling as database;
 use crate::common::{rows, state};
-
-fn database() -> Database {
-    let db = Database::new();
-    db.set_setting("SQL.FUNCTION_CALLS", &Value::Char("ON".into())).unwrap();
-    db
-}
 
 /// The rows of `sql`, each its columns joined by commas, joined by `;`.
 fn one(a: &Session, sql: &str) -> String {

@@ -11,15 +11,11 @@
 use turborel::db::Session;
 use turborel::error::SqlState;
 use turborel::params::Params;
-use turborel::value::{Decimal, Value};
+use turborel::value::Value;
 
+use crate::common::number as int;
 use crate::common::{Counted, both_ways, exec, fetched, sorted};
 use crate::windows::{by_row, ordered, prepared, sales};
-
-/// The exact number `n`.
-fn int(n: i128) -> Value {
-    Value::Exact(Decimal::new(n, 0))
-}
 
 /// The SQLSTATE of the failure of the query `sql`.
 fn state_of(a: &Session, sql: &str) -> Option<SqlState> {

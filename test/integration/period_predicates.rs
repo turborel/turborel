@@ -8,6 +8,7 @@ use turborel::db::{Database, Session};
 use turborel::error::{Code, SqlError};
 use turborel::value::{DataType, Value};
 
+use crate::common::refusing::refused_by_rule as refused_by;
 use crate::common::{committed_each, query};
 
 /// Schema A, its table BOOKINGS of the period BOOKED, of rooms 1, 2 and
@@ -43,13 +44,6 @@ fn refused(s: &Session, sql: &str) -> SqlError {
     let e = failed.err().unwrap_or_else(|| panic!("{sql} succeeded"));
     s.rollback().unwrap();
     e
-}
-
-/// Asserts `sql` fails in `s` by Syntax Rule `cited`.
-fn refused_by(s: &Session, sql: &str, cited: &str) {
-    let e = refused(s, sql);
-    assert_eq!(e.code, Code::SyntaxRule, "{sql}: {e}");
-    assert!(e.to_string().contains(cited), "{sql}: {e} does not cite {cited}");
 }
 
 /// The rooms of BOOKINGS whose period `predicate` holds of, in order.

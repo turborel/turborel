@@ -8,15 +8,11 @@
 //! area against a definition by a subquery. The Syntax Rules are
 //! `window_nested_rules.rs`'s.
 
-use turborel::value::{Decimal, Value};
+use turborel::value::Value;
 
+use crate::common::number as int;
 use crate::common::{Counted, both_ways, exec, sorted};
 use crate::windows::{by_row, ordered, prepared, sales};
-
-/// The exact number `n`.
-fn int(n: i128) -> Value {
-    Value::Exact(Decimal::new(n, 0))
-}
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.11 GR2, GR3] ROW_NUMBER of a
 /// marker is its row's place in the partition from 1. BEGIN_PARTITION is 1

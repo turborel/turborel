@@ -6,9 +6,11 @@
 
 use turborel::db::{Database, Session};
 use turborel::error::{Code, SqlError};
-use turborel::value::{DataType, Decimal, INTEGER_PRECISION, Spelled, Value};
+use turborel::value::{DataType, INTEGER_PRECISION, Spelled};
 
 use crate::common::money;
+use crate::common::number as int;
+use crate::common::texts::texts as rows;
 
 /// Schema A holds T (K INTEGER, S VARCHAR(10), C CHAR(3), D DOUBLE
 /// PRECISION) of one row and L (WHO VARCHAR(10), K INTEGER), a log. Schema
@@ -27,16 +29,6 @@ fn defined() -> Database {
     b.run("INSERT INTO M VALUES (1)").unwrap();
     b.commit().unwrap();
     db
-}
-
-/// The rows of `query` in `s`, each its values as text joined by commas.
-fn rows(s: &Session, query: &str) -> Vec<String> {
-    let mut c = s.open_cursor(query).unwrap_or_else(|e| panic!("{query}: {e}"));
-    let mut out = Vec::new();
-    while let Some(row) = c.fetch().unwrap() {
-        out.push(row.iter().map(|v| v.to_string().trim_end().to_owned()).collect::<Vec<_>>().join(","));
-    }
-    out
 }
 
 /// The error of `sql` run in `s`, which fails, the transaction then rolled
@@ -68,11 +60,6 @@ fn define(s: &Session, sql: &[&str]) {
 /// An INTEGER parameter's type.
 fn integer() -> DataType {
     DataType::Exact { precision: INTEGER_PRECISION, scale: 0, spelled: Spelled::Integer }
-}
-
-/// The exact number `n`.
-fn int(n: i128) -> Value {
-    Value::Exact(Decimal::new(n, 0))
 }
 
 /// The types of the dynamic parameters of `sql` prepared in `s`.
