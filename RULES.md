@@ -10336,26 +10336,27 @@ SQL/MM Full-Text leaves stems implementation-defined [ISO/IEC 13249-2:2002
 for stems by that stemmer's own program, kept as Snowball wrote it in
 `src/fulltext/text/snowball/algorithms`, under Snowball's BSD license,
 whose notice is kept beside the programs and in the documentation.
+ENGLISH stems by Snowball's English program too.
+
 `fulltext/text/snowball.rs` is an interpreter of the Snowball language
 (lexer, parser and machine) following the semantics of Snowball's own
 code generators and runtime. It works over characters, so a cursor, a
 limit, `size` and `len` count characters. A program is read the first
-time its language stems a word and kept for the process. A run that
-goes deeper than 400 calls, takes more than 2^22 steps or meets an
-error leaves the word as it is, so a damaged program never stops a
-statement. Translating 35 programs into Rust by hand would have been
-35 places to drift from Snowball, and each later Snowball release
-would be a rewrite. The interpreter is one place, and a program is
-data. ENGLISH stems by Snowball's English program too, which replaces
-the Porter2 code written before. That code differed from Snowball's
-English stemmer on 57 of the 42,649 words of its vocabulary, and
-Snowball's program matches all of them. Snowball's Porter, Dutch
-Porter, Lovins and Early Modern English stemmers are left out, as
-older or special forms of languages already stemmed. The whole of
-Snowball's vocabularies, all 35 languages and Arabic's 9.2 million
-words included, was run through the interpreter locally against
-Snowball's own output, and every word matched, 100%. The vocabularies
-stay outside the tree (D326).
+time its language stems a word and kept for the process. A run that goes
+deeper than 400 calls (`run::MAX_DEPTH`), takes more than 2^22 steps
+(`run::MAX_STEPS`) or meets an error leaves the word as it is, so a
+damaged program never stops a statement.
+
+The programs are interpreted, not translated into Rust by hand. A
+translation would be 35 places to drift from Snowball, and each Snowball
+release would need a rewrite of them. The interpreter is one place, and
+a program is data.
+
+Snowball's Porter, Dutch Porter, Lovins and Early Modern English
+stemmers are left out, as older or special forms of languages already
+stemmed. Every word of Snowball's vocabularies, of all 35 languages, is
+stemmed by the interpreter as Snowball's own output stems it. That run
+is made outside the tree, as the vocabularies stay outside it (D326).
 
 #### D321. A language is a built-in profile of normalization, stems, stop words and cutting, named in English
 
@@ -10367,12 +10368,13 @@ words, how its text is cut into words (D323), its elisions (D322) and
 whether a middle dot joins. A language is named by its English name in
 upper case, in any case where written, as FULLTEXT(text, language), a
 pattern's `<language specification>` and FULLTEXT.LANGUAGE name it
-[§5.1.9, §5.3.1 Description 3c]. An unknown name is SQLSTATE 2FF02. A
-language's stop words are Snowball's list for it where Snowball has one
+[§5.1.9, §5.3.1 Description 3c]. An unknown name is SQLSTATE 2FF02.
+
+A language's stop words are Snowball's list for it where Snowball has one
 (17 languages), kept in `src/fulltext/text/stop` with Snowball's
 notice, and none elsewhere. A list is normalized as its language
 normalizes words, so a word and its list compare alike. An index may
-still name its own list or none (FULLTEXT.STOP_WORDS), normalized in
+name its own list or none (FULLTEXT.STOP_WORDS), normalized in
 its language.
 
 #### D322. French, Italian, Catalan and Irish take elisions off their words, and Catalan joins a middle dot
@@ -10386,28 +10388,32 @@ length move past it, so `l'école` is the word `école` and a search for
 Snowball stemmers take off themselves, the Irish those of Irish's stemmer
 (`b'`, `d'`, `m'`), and the Catalan ones its articles and weak pronouns
 (`d'`, `l'`, `m'`, `n'`, `s'`, `t'`). Snowball's French and Italian
-stemmers already take an elision off a word they are given, so the
+stemmers take an elision off a word they are given, so the
 tokenizer doing it first changes no stem but makes the word without it
-the one indexed, matched and counted. In Catalan a middle dot (U+00B7)
+the one indexed, matched and counted.
+
+In Catalan a middle dot (U+00B7)
 between two letters joins them, so `col·lecció` is one word, as its
 stemmer reads it. Other languages keep an apostrophe inside a word, as
 English `don't`.
 
-#### D323. Scripts written without spaces are read as character bigrams; no dictionary segmentation is built in
+#### D323. Scripts written without spaces are read as character bigrams, and no dictionary segmentation is built in
 
 Chinese, Japanese, Thai, Lao, Khmer and Burmese are written without
 spaces between words, and Korean's spaces fall between phrases. In
-these seven languages a run of the letters of these scripts
-(ideographs, kana with the prolonged sound mark, Hangul, and the
-letters of the Thai, Lao, Myanmar and Khmer blocks), each letter with
-the marks after it, is read as its overlapping pairs: `東京都` is
+these seven languages a run of the letters of these scripts is read as
+its overlapping pairs. The letters are ideographs, kana with the
+prolonged sound mark, Hangul, and the letters of the Thai, Lao, Myanmar
+and Khmer blocks, each letter with the marks after it. So `東京都` is
 `東京` and `京都`, each a word with its own ordinal, offset and length.
 A run of one letter is a word of one letter. Letters of other scripts
 and digits are cut as elsewhere, and a change of script ends a word.
-Other languages read each ideograph and kana as a word alone, as
-before, and a Thai run as one word. A pattern's word is cut the same
-way, so a word of three or more letters is a phrase of its pairs, and
-the index needs no other entry. Segmenting by a dictionary would find
+Other languages read each ideograph and kana as a word alone, and a
+Thai run as one word. A pattern's word is cut the same way, so a word of
+three or more letters is a phrase of its pairs, and the index needs no
+other entry.
+
+Segmenting by a dictionary would find
 real words, but no dictionary of usable size and license fits in the
 tree. The open Chinese and Japanese dictionaries are tens of megabytes
 and under licenses this project does not take, and Thai, Lao, Khmer
@@ -10429,29 +10435,34 @@ A search reads the pattern in each language of the set, and plans the
 union. A FORM OF word matches a term whose stem in one of those
 languages is the word's stem, and RANK, which knows the document's
 language, matches in that language alone. A word may go unposted only
-if it is a stop word of one of the set's languages. The stem entries
-are used when every document is in the index's language, and the
-dictionary is read otherwise. An index whose documents are all in its
-language reads one language, as before. The `L` entry is a new kind in
-the index's tree, with no change to its format version (alpha).
+if it is a stop word of one of the set's languages.
+
+The stem entries are used when every document is in the index's
+language, and the dictionary is read otherwise. An index whose
+documents are all in its language reads one language. The `L` entry is
+a kind of entry of the index's tree, within its format version 1.
 
 #### D325. A stemmed language keeps accents and composes its words, and Turkish folds the dotted and dotless I
 
-NONE and ENGLISH normalize as before [§4.5], by simple case folding,
+NONE and ENGLISH normalize [§4.5] by simple case folding,
 canonical decomposition, folding again and taking nonspacing marks
 out, so `Résumé` is `resume`. A stemmed language's stemmer reads
 accents (`é` and `e` are different letters to the French stemmer, `й`
 and `и` to the Russian one), so its words are simply case folded and
-composed to NFC, accents kept. U+2019 is still written as an
-apostrophe. Turkish folds `I` to dotless `ı` and `İ` to `i` before
+composed to NFC, accents kept. U+2019 is written as an apostrophe in
+every language.
+
+Turkish folds `I` to dotless `ı` and `İ` to `i` before
 case folding, its word composed first so `I` with a combining dot is
 `İ`. The seven languages read as bigrams fold and compose for
 compatibility (NFKC), so full-width Latin and half-width katakana are
-one with their usual forms. Each normalization was checked against the
-whole vocabulary of each language. Normalizing changed 25,261 Greek
-words (final `ς` folds to `σ`) and 51 capitalized Irish ones, and
-stemming each gives the stem of the word as Snowball's vocabulary
-writes it, the Irish ones in lower case.
+one with their usual forms.
+
+Each normalization is checked against the whole vocabulary of each
+language. Normalizing changes some Greek words, as final `ς` folds to
+`σ`, and some capitalized Irish ones. Stemming each gives the stem of
+the word as Snowball's vocabulary writes it, the Irish ones in lower
+case.
 
 #### D326. Each stemmer is tested on a sample of Snowball's own vocabulary or on the project's own list, the whole checked outside the tree
 
@@ -10464,14 +10475,15 @@ and its whole size, so the sample can be made again. For the 21
 languages whose vocabulary Snowball took from another source
 (Wikipedia, corpora, a spelling dictionary, a GPL list), no word of
 that vocabulary is kept. Each has a list of the project's own instead,
-under the repository's license: 138 to 167 words written for it, rarer
-inflected forms of the language's words and words built to reach its
+under the repository's license, of 138 to 167 words written for it.
+They are rarer inflected forms of the language's words and words built to reach its
 stemmer's suffix rules, none of them a word of Snowball's vocabulary of
-the language. Each word carries the stem the interpreter gives it. The
-unit test stems every word of every file and matches all of them. For
-the own lists that guards the interpreter against change, and their
-agreement with Snowball itself rests on the full run of D320, made
-locally before commit.
+the language. Each word carries the stem the interpreter gives it.
+
+The unit test stems every word of every file and matches all of them.
+For the project's own lists that guards the interpreter against change,
+and their agreement with Snowball itself rests on the full run of D320,
+made outside the tree.
 
 #### D327. A document's language is its FullText value's or its index's; no language is detected
 
@@ -10504,32 +10516,34 @@ keeps, NONE unless written. So a plug-in may cut Chinese or Japanese
 into dictionary words and keep no stemmer. Dictionary segmentation is
 served this way and is not built in. A plug-in's author may use a
 dictionary of a permissive license, as jieba's dictionary (MIT) for
-Chinese or IPADIC for Japanese; these are examples of what is
-possible, and none is shipped. A Snowball program given as data stays
-possible inside a plug-in.
+Chinese or IPADIC for Japanese. These are examples of what is possible,
+and none is shipped. A plug-in may also run a Snowball program given as
+data.
 
 Its calls are batches. A document read is one SEGMENT call, and its
-words not yet stemmed one STEM call more if the plug-in stems; the stop
+words not yet stemmed one STEM call more if the plug-in stems. The stop
 words are one STOP call as the extension is registered. A stem is kept
 once answered, as a language is deterministic. BATCH bounds the
-documents or words of a call, 256 unless written. A pattern's word is
+documents or words of a call, 256 unless written
+(`language::DEFAULT_BATCH`). A pattern's word is
 cut by the same plug-in. A document a plug-in cuts is held whole while
 it is read, unlike the built-in tokenizer's stream, and its words'
 sentences and paragraphs are those the built-in rules give at their
 offsets.
 
-It is named wherever a built-in language is: an index's
+It is named wherever a built-in language is, as an index's
 FULLTEXT.LANGUAGE, FULLTEXT(text, language) and a pattern's language
-specification. Its name is checked against the built-in ones, which
+specification name it. Its name is checked against the built-in ones, which
 win, by the manifest (38T06) and again as it is registered. A language
 is named in the whole process, as the tokenizer reads text with no
 database at hand, so a name is the first registering extension's while
-one of its registrations lives, and a process knows at most 21 served
-names, the bits of a set of languages past the 43 built-in ones. An
-index naming it holds its extension (DROP EXTENSION RESTRICT is
-refused), and a name no extension serves now is 2FF02. A failed call
-follows the extension kinds' rules (D170): the statement fails with its
-class 38 error, and the next call starts another process.
+one of its registrations lives. A process knows at most 21 served names
+(`served::MAX_SERVED`), the bits of a set of languages past the 43
+built-in ones. An index naming it holds its extension, so DROP EXTENSION
+RESTRICT is refused, and a name no extension serves at the time is
+2FF02. A failed call follows the extension kinds' rules (D170). The
+statement fails with its class 38 error, and the next call starts
+another process.
 
 #### D329. A single letter of a bigram language matches the bigrams holding it, and thesaurus terms are joined back
 
