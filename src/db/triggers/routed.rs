@@ -18,7 +18,7 @@ use super::super::assignment::Assigned;
 use super::super::dynamic::Name;
 use super::super::write::{Written, object_rows};
 use super::super::{Completion, CursorRows, DeclaredCursor, OpenCursor, Session, State, StatementContext, api};
-use super::changes::Event;
+use super::changes::{Event, of_event};
 use crate::catalog::{QualifiedName, TriggerDesc, TriggerEvent};
 use crate::error::{At, Result};
 use crate::exec::{HeldRows, Runner};
@@ -94,7 +94,9 @@ pub(in crate::db) fn instead_for(st: &State, named: &QualifiedName, event: Event
             return Some(Instead { trigger, view: at, from_named, base, width });
         }
         let (under, columns) = view.updates.as_ref()?;
-        from_named = from_named.iter().filter_map(|&k| columns.get(k).copied()).collect();
+        // Each column of an updatable view is a column of the table under
+        // it, so a column the map has not breaks the chain.
+        from_named = from_named.iter().map(|&k| columns.get(k).copied()).collect::<Option<_>>()?;
         at = under.clone();
     }
 }
@@ -103,13 +105,7 @@ pub(in crate::db) fn instead_for(st: &State, named: &QualifiedName, event: Event
 /// view `name` for `event`, if it has one. It has one at most [§11.49
 /// SR5a].
 pub(in crate::db) fn instead_trigger(st: &State, name: &QualifiedName, event: Event) -> Option<TriggerDesc> {
-    let of = |t: &&TriggerDesc| match (&t.event, event) {
-        (TriggerEvent::Insert, Event::Insert) | (TriggerEvent::Delete, Event::Delete) | (TriggerEvent::Update(_), Event::Update) => true,
-        (TriggerEvent::Insert, Event::Delete | Event::Update)
-        | (TriggerEvent::Delete, Event::Insert | Event::Update)
-        | (TriggerEvent::Update(_), Event::Insert | Event::Delete) => false,
-    };
-    st.catalog.triggers_on(name).into_iter().filter(|t| t.instead()).find(of).cloned()
+    st.catalog.triggers_on(name).into_iter().filter(|t| t.instead()).find(|t| of_event(&t.event, event)).cloned()
 }
 
 /// The base table under view `view`, and the column of it each column of
