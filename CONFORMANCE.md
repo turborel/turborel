@@ -5448,7 +5448,7 @@ Where the standards are unclear, Turborel reads them as follows.
 
 | Text | Reading |
 |---|---|
-| T7's expected path [GS §23.2] | The fixture's transfer t6 from a6 to a5 makes the shortest path from Scott's account to Jay's and back to a blocked account 5 edges long, t1 t2 t3 t4 t6. The 6 edges the test lists are not the shortest of that fixture, so the 5-edge path is returned. |
+| T7's expected path [GS §23.2] | The fixture's transfer t6 from a6, Dave's account, to a5, Charles's, makes the shortest path from Scott's account through Jay's blocked account a4 to Charles's 5 edges long, t1 t2 t3 t4 t6. The path of 6 edges the standard lists takes t5 and t7 in place of t6 and is not the shortest of that fixture, so the 5-edge path is returned (`test/integration/graph_table/conformance.rs`). |
 | One variable of several labels [GS §6.2] | An element variable written twice with different label expressions may bind the tables of either, each occurrence then testing its own. T5 needs Zembla, a country only, bound by `(c:City) \| (c:Country)`. |
 | Anonymous variables of a union [GS §6.4] | An element written without a variable is bound by no variable, so the branches of a union that match one path give one binding (T9). |
 | A prefilter of a later variable [GS §6.8] | The standard names no point where it is tested, and [P1] tests a WHERE as the rigid pattern is matched, before the selector. So it is tested on the walk where the last variable it reads is bound. Inside a quantifier it waits in the thread for that binding. A variable left unbound at the end of the scope it is declared in is null, so a filter read before it in an iteration with no later binding sees null. |
