@@ -82,7 +82,7 @@ fn specific(clauses: &[Clause<'_>], plan: &JsonTablePlan, nodes: &mut Vec<PlanNo
     for (c, clause) in clauses.iter().enumerate() {
         let times = compiled.named.iter().filter(|&&n| n == c).count();
         if times != 1 {
-            let name = clause.name.map_or("of the row pattern, which has none written,", |(n, _)| n);
+            let name = clause.name.map_or("of the outermost path, which has none written,", |(n, _)| n);
             return Err(rule(format!(
                 "[ISO/IEC 9075-2:2023 §7.11 SR1j i] the path name {name} appears in the PLAN {times} times, not once"
             )));
