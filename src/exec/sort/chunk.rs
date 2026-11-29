@@ -18,7 +18,7 @@
 //! where they lie, as `vectors.rs` compares and makes them.
 
 use crate::bytes::{Put, Reader};
-use crate::error::Result;
+use crate::error::{Code, Result, SqlError};
 use crate::spill::SpilledLobs;
 use crate::storage::mask::lsb_len;
 use crate::storage::{Batch, Bools, Cell, Column, Datetimes, Floats, Ints, Mask, Texts};
@@ -82,23 +82,33 @@ impl Chunk {
 
 /// Writes to `out`, emptied first, the chunk of `rows`, each row of the
 /// width of the first's batch, their keys `keys`, naming what `lobs` holds.
-pub(super) fn put_chunk(keys: Keys<'_>, rows: &[Pick<'_>], out: &mut Vec<u8>, lobs: &SpilledLobs) {
+///
+/// # Errors
+///
+/// SQLCODE -910 if a count, of rows, columns, key bytes or a string's
+/// bytes, is past what 32 bits count.
+pub(super) fn put_chunk(keys: Keys<'_>, rows: &[Pick<'_>], out: &mut Vec<u8>, lobs: &SpilledLobs) -> Result<()> {
     out.clear();
     let width = rows.first().map_or(0, |(batch, _)| batch.columns.len());
-    out.put_u32(count(rows.len()));
-    out.put_u32(count(width));
+    out.put_u32(count(rows.len())?);
+    out.put_u32(count(width)?);
     out.put_u32(keys.layout);
     out.put_u8(u8::from(keys.truncates));
-    out.put_u32(count(keys.width));
+    out.put_u32(count(keys.width)?);
     out.extend_from_slice(keys.bytes);
     for at in 0..width {
-        put_column(rows, at, out, lobs);
+        put_column(rows, at, out, lobs)?;
     }
+    Ok(())
 }
 
-/// `n`, as a chunk counts it.
-fn count(n: usize) -> u32 {
-    u32::try_from(n).unwrap_or(u32::MAX)
+/// `n`, as a chunk counts it in 32 bits.
+///
+/// # Errors
+///
+/// SQLCODE -910 if `n` is past what 32 bits count.
+fn count(n: usize) -> Result<u32> {
+    u32::try_from(n).map_err(|_| SqlError::new(Code::Api, format!("[DESIGN] a sort chunk counts {n}, past its 32 bits")))
 }
 
 /// The kind a cell's value is written as, and its scale, of an exact
@@ -146,7 +156,7 @@ fn kind_of(rows: &[Pick<'_>], at: usize) -> (u8, u32) {
 
 /// Appends column `at` of `rows` to `out`, naming what `lobs` holds, as
 /// the module's documentation says.
-fn put_column(rows: &[Pick<'_>], at: usize, out: &mut Vec<u8>, lobs: &SpilledLobs) {
+fn put_column(rows: &[Pick<'_>], at: usize, out: &mut Vec<u8>, lobs: &SpilledLobs) -> Result<()> {
     let (kind, scale) = kind_of(rows, at);
     out.put_u8(kind);
     let cells = || rows.iter().map(move |&(batch, r)| batch.cell(at, r));
@@ -159,7 +169,7 @@ fn put_column(rows: &[Pick<'_>], at: usize, out: &mut Vec<u8>, lobs: &SpilledLob
                 }
             }
         }
-        return;
+        return Ok(());
     }
     if cells().any(|c| cell_kind(c).is_none()) {
         out.put_u8(1);
@@ -187,9 +197,12 @@ fn put_column(rows: &[Pick<'_>], at: usize, out: &mut Vec<u8>, lobs: &SpilledLob
                 .lsb_bytes(),
         );
     } else {
-        cells().for_each(|c| out.put_u32(count(text(c).len())));
+        for c in cells() {
+            out.put_u32(count(text(c).len())?);
+        }
         cells().for_each(|c| out.extend_from_slice(text(c).as_bytes()));
     }
+    Ok(())
 }
 
 /// A cell's units, of an exact number that fits 64 bits, or else 0.
@@ -310,8 +323,19 @@ fn column(reader: &mut Reader<'_>, rows: usize, lobs: &SpilledLobs) -> Result<Co
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::error::Code;
     use crate::value::{Binary, Decimal};
+
+    /// Regression test (R-TEST-7). Verifies: [DESIGN] (RULES.md D38) a
+    /// count past 32 bits is refused, not written as the most 32 bits
+    /// count, which would misread the chunk.
+    #[test]
+    fn counts_past_32_bits_are_refused() {
+        assert_eq!(count(7).unwrap(), 7);
+        assert_eq!(count(usize::try_from(u32::MAX).unwrap()).unwrap(), u32::MAX);
+        if let Some(past) = usize::try_from(u32::MAX).unwrap().checked_add(1) {
+            assert_eq!(count(past).unwrap_err().code, Code::Api);
+        }
+    }
 
     /// The rows of `batch` and their heads, written as a chunk and read
     /// back, as the vectors' kinds, the heads, and the rows as strings.
@@ -319,7 +343,7 @@ mod tests {
         let rows: Vec<Pick<'_>> = (0..batch.rows).map(|r| (batch, r)).collect();
         let bytes: Vec<u8> = (0..batch.rows).flat_map(|r| [u8::try_from(r).unwrap(), 7_u8]).collect();
         let mut out = Vec::new();
-        put_chunk(Keys { layout: 3, truncates: true, width: 2, bytes: &bytes }, &rows, &mut out, &SpilledLobs::new());
+        put_chunk(Keys { layout: 3, truncates: true, width: 2, bytes: &bytes }, &rows, &mut out, &SpilledLobs::new()).unwrap();
         let read = chunk(&out, &TypeRegistry::default(), &SpilledLobs::new()).unwrap();
         let kinds = read
             .batch
@@ -408,7 +432,8 @@ mod tests {
     fn records_not_chunks_are_refused() {
         let batch = Batch { columns: vec![Column::Texts(Texts::new("ab".to_owned(), vec![2_usize], None))], rows: 1 };
         let mut out = Vec::new();
-        put_chunk(Keys { layout: 1, truncates: false, width: 1, bytes: &[9_u8] }, &[(&batch, 0_usize)], &mut out, &SpilledLobs::new());
+        put_chunk(Keys { layout: 1, truncates: false, width: 1, bytes: &[9_u8] }, &[(&batch, 0_usize)], &mut out, &SpilledLobs::new())
+            .unwrap();
         let refused = |record: &[u8]| chunk(record, &TypeRegistry::default(), &SpilledLobs::new()).err().map(|e| e.code);
         assert!(refused(&out).is_none());
         assert_eq!(refused(&out[..out.len() - 1]), Some(Code::Corrupt), "short");

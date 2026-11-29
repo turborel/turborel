@@ -193,7 +193,7 @@ fn written(pending: &mut Vec<(Arc<Chunk>, usize)>, run: &mut dyn SpillRun, (out,
     let bytes: Vec<u8> = if alike { pending.iter().flat_map(|(c, at)| c.key(*at).iter().copied()).collect() } else { Vec::new() };
     let keys = if alike { Keys { layout, truncates, width, bytes: &bytes } } else { Keys::default() };
     let rows: Vec<Pick<'_>> = pending.iter().map(|(c, at)| (&c.batch, *at)).collect();
-    put_chunk(keys, &rows, out, lobs);
+    put_chunk(keys, &rows, out, lobs)?;
     run.push(out)?;
     pending.clear();
     Ok(())
@@ -249,7 +249,7 @@ mod tests {
                 }
                 Keys { layout: number, truncates: layout.truncates, width: layout.width, bytes: &bytes }
             });
-            put_chunk(keys, &picks, &mut out, &SpilledLobs::new());
+            put_chunk(keys, &picks, &mut out, &SpilledLobs::new()).unwrap();
             run.push(&out).unwrap();
         }
     }
@@ -353,7 +353,7 @@ mod tests {
         short.push(&[1_u8, 2_u8]).unwrap();
         assert_eq!(merge(&order, vec![short]).err().map(|e| e.code), Some(Code::Corrupt));
         let batch = vectors(&[vec![Value::Char("a string longer than a prefix".into())]]);
-        put_chunk(Keys::default(), &[(&batch, 0_usize)], &mut out, &SpilledLobs::new());
+        put_chunk(Keys::default(), &[(&batch, 0_usize)], &mut out, &SpilledLobs::new()).unwrap();
         out.truncate(out.len() - 3);
         let mut cut = area.run().unwrap();
         cut.push(&out).unwrap();

@@ -240,7 +240,7 @@ impl Held {
                 width: m.layout.width,
                 bytes: &bytes,
             });
-            put_chunk(chunk_keys, &rows, &mut out, work.lobs());
+            put_chunk(chunk_keys, &rows, &mut out, work.lobs())?;
             run.push(&out)?;
             work.look()?;
         }
