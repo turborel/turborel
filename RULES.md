@@ -27356,7 +27356,11 @@ This is the run-length aggregation of Abadi, Madden and Ferreira,
 Systems" (SIGMOD 2006): an operator given a run of equal
 values does its work once for the run, not once for each value.
 
-MEASURED
+Of a web log of a hundred million rows, that count of distinct users by
+region took 0.472, 0.478, 0.512 and 0.517 seconds against 0.554, 0.554,
+0.588 and 0.519 before, in rounds that alternate the two builds, and
+3.6 to 3.7 CPU seconds against 4.1 to 4.4. Five other statements of the
+web log, groupings and sorts among them, ran as before.
 
 The unit test feeds a batch whose key comes in runs, a group's runs
 apart, to counts of rows and of values, sums, means and the parts of a
