@@ -142,7 +142,7 @@ fn put_changed(out: &mut Vec<u8>, before: &Row, spans: &[(usize, Range<usize>)])
             count = count.saturating_add(1);
         }
     }
-    if let Some(place) = out.get_mut(count_at..count_at.saturating_add(4)) {
+    if let Some(place) = out.get_mut(count_at..count_at.saturating_add(size_of::<u32>())) {
         place.copy_from_slice(&count.to_le_bytes());
     }
 }
