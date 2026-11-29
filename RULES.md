@@ -24523,8 +24523,9 @@ column may reach an operator as integers in one batch and as values in
 the next. Both hash alike and compare by value.
 
 Nothing stored changes, so data frozen by any build is read so with no
-reload. The grain is the chunk, so the chunks of a group that hold no
-value past 64 bits are integers though another chunk of it holds one.
+reload. The grain is the chunks a run reads, so a run whose chunks hold
+no value past 64 bits is read as integers though another chunk of its
+group holds one, and a run that reads such a chunk is read as values.
 
 #### D1288. A join key that is a whole number of 64 bits is hashed by itself, and any other number by its nearest `f64`
 
