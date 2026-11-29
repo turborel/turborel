@@ -15,7 +15,7 @@
 use super::super::ast::Comparator;
 use super::super::plan::Arith;
 use super::type_error;
-use super::types::{Atom, Item, Type, prime, quantifier};
+use super::types::{Atom, Item, Occ, Type, prime, quantifier};
 use crate::error::Result;
 use crate::xml::{AtomicType, Primitive};
 
@@ -111,7 +111,7 @@ enum Operand {
 
 /// The rows of [XQuery Appendix B.2] of dates, times and durations, each
 /// its operator, operands and type.
-const TEMPORAL: [(Arith, Operand, Operand, AtomicType); 24] = {
+const TEMPORAL: [(Arith, Operand, Operand, AtomicType); 30] = {
     use AtomicType as T;
     use Operand::{Numeric as N, Of};
     use Primitive::{Date as D, DateTime as Dt, DayTimeDuration as Dd, Time as Ti, YearMonthDuration as Ym};
@@ -140,15 +140,6 @@ const TEMPORAL: [(Arith, Operand, Operand, AtomicType); 24] = {
         (Arith::Subtract, Of(Dd), Of(Dd), T::DayTimeDuration),
         (Arith::Multiply, Of(Ym), N, T::YearMonthDuration),
         (Arith::Multiply, N, Of(Ym), T::YearMonthDuration),
-    ]
-};
-
-/// More rows of [XQuery Appendix B.2] of durations.
-const DURATIONS: [(Arith, Operand, Operand, AtomicType); 6] = {
-    use AtomicType as T;
-    use Operand::{Numeric as N, Of};
-    use Primitive::{DayTimeDuration as Dd, YearMonthDuration as Ym};
-    [
         (Arith::Multiply, Of(Dd), N, T::DayTimeDuration),
         (Arith::Multiply, N, Of(Dd), T::DayTimeDuration),
         (Arith::Divide, Of(Ym), N, T::YearMonthDuration),
@@ -180,7 +171,7 @@ pub fn arithmetic(op: Arith, a: &Atom, b: &Atom) -> Option<AtomicType> {
             Arith::Add | Arith::Subtract | Arith::Multiply | Arith::Modulo => numeric_at(wider),
         });
     }
-    TEMPORAL.iter().chain(DURATIONS.iter()).find(|(o, x, y, _)| *o == op && matches(*x, a) && matches(*y, b)).map(|r| r.3)
+    TEMPORAL.iter().find(|(o, x, y, _)| *o == op && matches(*x, a) && matches(*y, b)).map(|r| r.3)
 }
 
 /// [XQuery Appendix B.2] The primitive types `lt`, `le`, `gt` and `ge`
@@ -271,6 +262,6 @@ pub fn binary(left: &Type, right: &Type, what: &str, typed: &dyn Fn(&Atom, &Atom
             }
         }
     }
-    let occ = if lefts.optional || rights.optional { super::types::Occ::Optional } else { super::types::Occ::One };
+    let occ = if lefts.optional || rights.optional { Occ::Optional } else { Occ::One };
     Ok(Type::of_prime(out, occ))
 }
