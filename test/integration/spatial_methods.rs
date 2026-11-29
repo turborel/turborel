@@ -67,7 +67,7 @@ fn collections_override_their_elements() {
     assert_eq!(rows(&a, "SELECT C.ST_GEOMETRYN(0) IS NULL FROM T").unwrap(), ["TRUE"]);
     let mutated = "SELECT M.ST_GEOMETRIES(ARRAY[ST_POINT(1, 1), ST_POINT(2, 2)]).ST_ASTEXT() FROM T";
     assert_eq!(rows(&a, mutated).unwrap(), ["MULTIPOINT ((1 1), (2 2))"]);
-    assert_eq!(state(&a, "SELECT M.ST_GEOMETRIES(ARRAY[ST_POINT(1, 1), CAST(NULL AS ST_POINT)]) FROM T"), "2FF03");
+    assert_eq!(state(&a, "SELECT M.ST_GEOMETRIES(ARRAY[ST_POINT(1, 1), CAST(NULL AS ST_POINT)]) FROM T"), "2FF09");
     assert_eq!(state(&a, "SELECT M.ST_GEOMETRIES(ARRAY[ST_POINT(1, 1, 4326)]) FROM T"), "2FF10");
     let line = "ST_GEOMFROMTEXT('LINESTRING (0 0, 1 1)')";
     assert_eq!(state(&a, &format!("SELECT M.ST_GEOMETRIES(ARRAY[{line}]) FROM T")), "2FF08");

@@ -16,7 +16,7 @@ use crate::geometry::engine::engine_of;
 use crate::geometry::model::{Body, Coords, Curve, Dims, Geom, Rings, Surface, Tin};
 use crate::geometry::observers::signature;
 use crate::geometry::representations::spatial;
-use crate::geometry::support::{checked_geometries, same_dims};
+use crate::geometry::support::{checked_geometries, geometry_coord_dim};
 use crate::value::Value;
 
 const EXTERIOR: &str = "ST_EXTERIORRING";
@@ -126,7 +126,7 @@ pub(super) fn interior(g: &Geom, array: &Value) -> Result<Geom> {
     if !all.is_empty() && srid != g.srid {
         return Err(mixed_systems(CLAUSE));
     }
-    same_dims(&all)?;
+    geometry_coord_dim(&all)?;
     if all.first().is_some_and(|r| r.dims != g.dims) {
         return Err(mixed_dims(CLAUSE));
     }
@@ -189,7 +189,7 @@ pub(super) fn patches(g: &Geom, array: &Value) -> Result<Geom> {
     const CLAUSE: &str = "§8.5.3 Description 4";
     let tin = matches!(&g.body, Body::Surface(Surface::Tin(_)));
     let (all, srid) = checked_geometries(array, false)?;
-    let dims = same_dims(&all).map(|_| all.first().map_or(Dims::Xyz, |p| p.dims))?;
+    let dims = geometry_coord_dim(&all).map(|_| all.first().map_or(Dims::Xyz, |p| p.dims))?;
     if !dims.has_z() {
         return Err(invalid("§8.5.3 Description 4b", "the patches are 3D"));
     }

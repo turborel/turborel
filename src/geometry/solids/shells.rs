@@ -70,16 +70,29 @@ fn invalid(clause: &str, detail: &str) -> crate::error::SqlError {
     spatial(SqlState::SPATIAL_INVALID_ARGUMENT, clause, detail)
 }
 
+/// The rules a shell given to a mutator breaks, of its system and of its
+/// being a shell.
+#[derive(Clone, Copy)]
+struct ShellRules {
+    systems: &'static str,
+    shell: &'static str,
+}
+
+/// [§9.2.3 Description 4c, 4d] The rules of ST_ExteriorShell.
+const EXTERIOR: ShellRules = ShellRules { systems: "§9.2.3 Description 4c", shell: "§9.2.3 Description 4d" };
+/// [§9.2.4 Description 4d, 4e] The rules of ST_InteriorShells.
+const INTERIOR: ShellRules = ShellRules { systems: "§9.2.4 Description 4d", shell: "§9.2.4 Description 4e" };
+
 /// The shell `v` holds, of `g`'s reference system, with x, y and z.
 ///
 /// # Errors
 ///
 /// SQLSTATE 2FF10 for another system, 2FF73 without z, 2FF97 with m, and
 /// 2FF02 if it is no surface or no shell.
-fn shell_of(g: &Geom, v: &Value) -> Result<Surface> {
+fn shell_of(g: &Geom, v: &Value, rules: ShellRules) -> Result<Surface> {
     let s = linear(&Geom::from_value(v)?)?;
     if s.srid != g.srid {
-        return Err(spatial(SqlState::SPATIAL_MIXED_SPATIAL_REFERENCE_SYSTEMS, "§9.2.3 Description 4c", "mixed spatial reference systems"));
+        return Err(spatial(SqlState::SPATIAL_MIXED_SPATIAL_REFERENCE_SYSTEMS, rules.systems, "mixed spatial reference systems"));
     }
     if !s.dims.has_z() {
         return Err(spatial(SqlState::SPATIAL_GEOMETRY_IS_NOT_3D, "§9.2", "a shell is 3D"));
@@ -87,9 +100,9 @@ fn shell_of(g: &Geom, v: &Value) -> Result<Surface> {
     if s.dims.has_m() {
         return Err(spatial(SqlState::SPATIAL_M_COORDINATES_NOT_ALLOWED, "§9.2", "a shell has no m coordinates"));
     }
-    let Body::Surface(surface) = &s.body else { return Err(invalid("§9.2.3 Description 4d", "a shell is a surface")) };
+    let Body::Surface(surface) = &s.body else { return Err(invalid(rules.shell, "a shell is a surface")) };
     if s.is_empty() || !surface_is_closed(&s) || !patches_simple(&[surface], s.dims)? {
-        return Err(invalid("§9.2.3 Description 4d", "the surface is not a shell"));
+        return Err(invalid(rules.shell, "the surface is not a shell"));
     }
     Ok(surface.clone())
 }
@@ -100,28 +113,26 @@ fn shell_of(g: &Geom, v: &Value) -> Result<Surface> {
 ///
 /// # Errors
 ///
-/// As `shell_of`. SQLSTATE 2FF03 for an array holding the null value,
-/// 2FF98 for interior shells of a solid with no exterior one, and 2FF02
+/// As `shell_of`. SQLSTATE 2FF98 for interior shells of a solid with no
+/// exterior one, 2FF03 for a null array, 2FF09 for a null element, 2FF06
+/// for an empty one, and 2FF02
 /// for shells that meet, or an interior shell outside the exterior one or
 /// inside another.
 pub fn replaced(g: &Geom, v: &Value, exterior: bool) -> Result<Value> {
     let mut all: Vec<Surface> = shells(g).to_vec();
     if exterior {
-        let shell = shell_of(g, v)?;
+        let shell = shell_of(g, v, EXTERIOR)?;
         if all.is_empty() {
             all.push(shell);
         } else if let Some(slot) = all.first_mut() {
             *slot = shell;
         }
     } else {
-        let Value::Array(items) = v else { return Err(invalid("§9.2.4", "the shells are an array")) };
-        if items.iter().any(Value::is_null) {
-            return Err(spatial(SqlState::SPATIAL_NULL_ARGUMENT, "§18.1.1", "the array holds the null value"));
-        }
         let Some(outer) = all.first().cloned() else {
             return Err(spatial(SqlState::SPATIAL_NULL_EXTERIOR_SHELL, "§9.2.4 Description 4a", "the solid has no exterior shell"));
         };
-        all = std::iter::once(Ok(outer)).chain(items.iter().map(|i| shell_of(g, i))).collect::<Result<_>>()?;
+        let items = crate::geometry::support::checked_nulls(v)?;
+        all = std::iter::once(Ok(outer)).chain(items.iter().map(|i| shell_of(g, i, INTERIOR))).collect::<Result<_>>()?;
     }
     let solid = Geom::new(g.srid, Dims::Xyz, Body::Solid(all))?;
     check_shells(&solid)?;

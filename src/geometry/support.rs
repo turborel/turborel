@@ -42,7 +42,7 @@ use std::sync::Arc;
 
 pub use annotation::MAX_ARRAY_SIZE as MAX_ANNOTATION_SIZE;
 pub use arrays::{ArrayProcedure, procedures};
-pub(crate) use arrays::{checked_geometries, same_dims};
+pub(crate) use arrays::{checked_geometries, checked_nulls, geometry_coord_dim};
 pub use ops::{Form, Op, Routine, Ty};
 pub use transforms::{TRANSFORM_GROUPS, TransformGroup};
 pub use types::SupportType;

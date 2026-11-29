@@ -11,7 +11,7 @@ use crate::error::{Result, SqlState};
 use crate::geometry::model::{Body, Curve, Dims, Geom, Surface};
 use crate::geometry::observers::signature;
 use crate::geometry::representations::spatial;
-use crate::geometry::support::{checked_geometries, same_dims};
+use crate::geometry::support::{checked_geometries, geometry_coord_dim};
 use crate::spatial::curves::circular;
 use crate::spatial::curves::types::Coord;
 use crate::value::Value;
@@ -28,7 +28,7 @@ fn elements(m: Mutator, g: &Geom, array: &Value, consecutive: bool) -> Result<(V
     if !all.is_empty() && srid != g.srid {
         return Err(mixed_systems(clause(m, g)));
     }
-    same_dims(&all)?;
+    geometry_coord_dim(&all)?;
     let dims = all.first().map_or(g.dims, |first| first.dims);
     Ok((all, dims))
 }

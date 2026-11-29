@@ -103,7 +103,11 @@ fn mixed_systems() -> SqlError {
 
 /// [§18.1.3 Description 2] ST_GetCoordDim of geometries. It is 2 of none,
 /// else the first's, all of one ST_Is3D and ST_IsMeasured.
-fn geometry_coord_dim(all: &[Geom]) -> Result<i16> {
+///
+/// # Errors
+///
+/// SQLSTATE 2FF25 of mixed coordinate dimensions.
+pub(crate) fn geometry_coord_dim(all: &[Geom]) -> Result<i16> {
     let Some(first) = all.first() else { return Ok(2) };
     let shape = |g: &Geom| (g.dims.has_z(), g.dims.has_m());
     if all.iter().any(|g| shape(g) != shape(first)) {
@@ -136,6 +140,29 @@ fn check_nulls(array: &Value, empty: fn(&Value) -> Result<bool>) -> Result<&[Val
     Ok(items)
 }
 
+/// [§18.1.6 Description 2] ST_CheckNulls of a geometry array, as the
+/// routines that call it take it. The elements come back.
+///
+/// # Errors
+///
+/// 2FF03 of a null array, 2FF09 of a null element and 2FF06 of an empty
+/// one.
+pub(crate) fn checked_nulls(array: &Value) -> Result<&[Value]> {
+    check_nulls(array, geometry_empty)
+}
+
+/// [§18.1.7 Description 2b] 2FF05 if two consecutive geometries of `all`
+/// are equal.
+fn no_consecutive_duplicates(all: &[Geom]) -> Result<()> {
+    for pair in all.windows(2) {
+        let [a, b] = pair else { continue };
+        if crate::geometry::EQUALITY(a, b)? {
+            return Err(spatial(SqlState::SPATIAL_DUPLICATE_VALUE, "§18.1.7 Description 2b", "duplicate value"));
+        }
+    }
+    Ok(())
+}
+
 /// The elements of `array`, 2FF03 null argument if it is null.
 fn present<'a>(array: &'a Value, clause: &str) -> Result<&'a [Value]> {
     if let Value::Array(items) = array {
@@ -159,12 +186,7 @@ fn vector_empty(v: &Value) -> Result<bool> {
 
 /// [§18.1.2 Description 2] ST_CheckSRID of geometries.
 fn geometry_srid(array: &Value) -> Result<i32> {
-    let all: Vec<Geom> = check_nulls(array, geometry_empty)?.iter().map(Geom::from_value).collect::<Result<_>>()?;
-    let srid = all.first().map_or(0_i32, |g| g.srid);
-    if all.iter().any(|g| g.srid != srid) {
-        return Err(mixed_systems());
-    }
-    Ok(srid)
+    checked_geometries(array, false).map(|(_, srid)| srid)
 }
 
 /// [§18.1.2 Description 4] ST_CheckSRID of vectors.
@@ -291,13 +313,7 @@ impl Procedure for ArrayProcedure {
         if matches!(self, Self::CheckNulls) {
             return Ok(());
         }
-        for pair in items.windows(2) {
-            let [a, b] = pair else { continue };
-            if crate::geometry::EQUALITY(&Geom::from_value(a)?, &Geom::from_value(b)?)? {
-                return Err(spatial(SqlState::SPATIAL_DUPLICATE_VALUE, "§18.1.7 Description 2b", "duplicate value"));
-            }
-        }
-        Ok(())
+        no_consecutive_duplicates(&items.iter().map(Geom::from_value).collect::<Result<Vec<_>>>()?)
     }
 }
 
@@ -313,22 +329,11 @@ impl Procedure for ArrayProcedure {
 pub(crate) fn checked_geometries(array: &Value, consecutive: bool) -> Result<(Vec<Geom>, i32)> {
     let all: Vec<Geom> = check_nulls(array, geometry_empty)?.iter().map(Geom::from_value).collect::<Result<_>>()?;
     if consecutive {
-        for pair in all.windows(2) {
-            let [a, b] = pair else { continue };
-            if crate::geometry::EQUALITY(a, b)? {
-                return Err(spatial(SqlState::SPATIAL_DUPLICATE_VALUE, "§18.1.7 Description 2b", "duplicate value"));
-            }
-        }
+        no_consecutive_duplicates(&all)?;
     }
     let srid = all.first().map_or(0_i32, |g| g.srid);
     if all.iter().any(|g| g.srid != srid) {
         return Err(mixed_systems());
     }
     Ok((all, srid))
-}
-
-/// [§18.1.3 Description 2] The one coordinate dimension of `all`, 2 of
-/// none, and 2FF25 of mixed.
-pub(crate) fn same_dims(all: &[Geom]) -> Result<i16> {
-    geometry_coord_dim(all)
 }
