@@ -80,10 +80,16 @@ pub(super) fn reach(best: f64, unit: f64) -> f64 {
 }
 
 /// A unit in the last place of `largest`, the largest coordinate
-/// magnitude, or none if it is not finite.
+/// magnitude, or none if it is not finite. A normal number of biased
+/// exponent E has a unit of 2^(E - 1075). That is a normal number while E
+/// exceeds 52, and else the subnormal of bit E - 1 alone, or the least
+/// subnormal for E of 0.
 pub(super) fn unit_of(largest: f64) -> Option<f64> {
     let exponent = (largest.to_bits() >> FRACTION_BITS) & EXPONENT_MASK;
-    let bits = exponent.checked_sub(u64::from(FRACTION_BITS)).filter(|&e| e > 0).map_or(1_u64, |e| e << FRACTION_BITS);
+    let bits = match exponent.checked_sub(u64::from(FRACTION_BITS)).filter(|&e| e > 0) {
+        Some(e) => e << FRACTION_BITS,
+        None => exponent.checked_sub(1).and_then(|s| u32::try_from(s).ok()).and_then(|s| 1_u64.checked_shl(s)).unwrap_or(1_u64),
+    };
     largest.is_finite().then(|| f64::from_bits(bits))
 }
 
