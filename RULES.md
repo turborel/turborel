@@ -15475,147 +15475,151 @@ turn. A transaction beginning while it looks did not read what it is
 asked for. Whether any is open, which every transaction's end may ask,
 is read from the counts alone, with no lock.
 
-#### D815. A fast client's request takes nothing every worker shares: the permit kept while none waits, the stage and the user read with no lock
+#### D815. A fast client's request takes nothing every worker shares, the permit kept while none waits, the stage and the user read with no lock
 
-Between two requests of a fast client, its worker gave up its permit to
-run statements (D42) and took it again, taking the limit's lock twice
-and waking a waiter's notifier. Before each request it asked whether the
-server still serves, through the lock of the server's watch, and whether
-its user still is one, through the database's snapshot. As a statement
-began and ended it set its connection's state in CONNECTIONS under the
-lock of every connection's row. Every worker wrote each of those lines
-at every request.
+Between two requests of a fast client, its worker would give up its
+permit to run statements (D42) and take it again, taking the limit's
+lock twice and waking a waiter's notifier. Before each request it asks
+whether the server still serves and whether its user still is one. As a
+statement begins and ends it sets its connection's state in
+CONNECTIONS. Done through the server's watch, the database's snapshot
+and the lock of every connection's row, each of these would be a line
+every worker writes at every request.
 
-So the limit counts its waiters, alone on their line (`limit.rs`). A
-worker lends its permit as it waits on its client for at most
-`lent::WAITED` (`Permit::lend`). It gives the permit up only if another
-waits for one, and else keeps it to run the request that comes. A waiter
-that comes meanwhile is let in once some worker ends its next request,
-or its wait, which is at most `WAITED` away; a worker whose client does
-not come in time gives its permit up. The server's stage is a byte alone
-on its line beside the watch (`server/stage.rs`), written as the stage
-moves. Whether the connection's user is a user is asked of a snapshot
-only once one was published since it last was (`native/seen.rs`,
-`Database::publications`).
-A connection's state is an atomic its row shares, set with no lock.
-The session's settings told in Status are read from its own snapshot
-(D780).
+So the limit counts its waiters, alone on their line
+(`server/src/limit.rs`). A worker lends its permit as it waits on its
+client for at most `lent::WAITED` (`Permit::lend`). It gives the permit
+up only if another waits for one, and else keeps it to run the request
+that comes. A waiter that comes meanwhile is let in once some worker
+ends its next request, or its wait, which is at most `WAITED` away. A
+worker whose client does not come in time gives its permit up.
+
+The server's stage is a byte alone on its line beside the watch
+(`server/src/server/stage.rs`), written as the stage moves. Whether the
+connection's user is a user is asked of a snapshot only once one was
+published since it last was (`server/src/native/seen.rs`,
+`Database::publications`). A connection's state is an atomic its row
+shares, set with no lock. The session's settings told in Status are read
+from its own snapshot (D780).
 
 #### D795. A transaction's end writes the shared collection state only when it changes, and what every transaction reads never shares a line with what every one writes
 
-Every writing transaction's end took the lock of the database's set of
-tables awaiting collection twice, copied the set, and stored whether it
-held any. Each also stored the table's last change instant, lowered the
-table's earliest garbage timestamp with an atomic minimum, and asked
-whether a collection was due by taking the read lock of the table's open
-transactions. Each of these wrote a cache line every other writer then
-read. The flags every transaction reads (whether the database takes
-changes, whether tables await collection) sat beside counters every
-transaction writes, so reading them missed as well.
+A writing transaction's end deals with the database's set of tables
+awaiting collection, the table's last change instant, the table's
+earliest garbage timestamp, and whether a collection is due. Taking the
+set's lock and copying the set, storing each value, and taking the read
+lock of the table's open transactions at every end would each write a
+cache line every other writer then reads. Flags every transaction reads
+beside counters every transaction writes would miss as well.
 
-Now a table carries whether it is in the set (`TableLock::noted`), kept
+So a table carries whether it is in the set (`TableLock::noted`), kept
 with the set under its lock. An end that would leave the set as it is,
 a table not yet due left noted or a table gone left out, takes no lock,
-and the set is copied only while it holds any. Whether tables await
-collection, the change instant and the earliest timestamps are stored
-only when they change, and `due_at` asks whether a transaction is open
-in the table from D784's shard counts, with no lock. The database's
-flags every change reads (whether it takes changes, whether it is held,
-whether tables await collection) and the count of changes logged, which
-every commit raises, each sit alone on their cache lines (D782). The
-checkpoint's gate has 64 stripes, so threads at once seldom share one.
+and the set is copied only while it holds any (`txn/collect.rs`).
+Whether tables await collection, the change instant and the earliest
+timestamps are stored only when they change. `due_at` asks whether a
+transaction is open in the table from D784's shard counts, with no
+lock.
 
-What is collected, and when, is unchanged. A table passed over is still
-in the set for a later end to collect, and an end that collects it still
-asks under the lock whether garbage came meanwhile (D445).
+The database's flags every change reads, whether it takes changes,
+whether it is held and whether tables await collection, each sit alone
+on their cache lines (D782). So does the count of changes logged, which
+every commit raises. The checkpoint's gate has 64 stripes
+(`GATE_STRIPES`, `sync.rs`), given to threads in turn, so any 64 threads
+made one after another take a stripe each. The cost is on the exclusive
+side alone, a lock taken for each stripe by a checkpoint or an index
+build as it publishes, which is rare next to the commits taking one.
+
+What is collected, and when, is D445's and D451's. A table passed over
+is still in the set for a later end to collect, and an end that collects
+it asks under the lock whether garbage came meanwhile (D445).
 
 #### D796. A log appender whose block is written before those ahead of it files it, and whoever publishes up to it publishes every filed block that follows and wakes their appenders at once
 
-D741 parked an appender whose block was written before those ahead of
-it under its block's start, and the appender publishing up to it woke it
-alone. That one then published its own block and woke the next. A run of
-blocks written early was published one wake-up after another, each
-appender waiting for the one before to be scheduled. At 32 sessions on
-16 processors, one appender descheduled before its write stalled every
-appender after it, and about one context switch in three of oltp
-update_index was an appender parked there. The server then used fewer
-processors at 32 sessions than at 8, and committed fewer transactions.
+An appender whose block is written before those ahead of it waits
+(D741). Were it woken alone by the appender publishing up to it, to
+publish its own block and wake the next, a run of blocks written early
+would be published one wake-up after another, each appender waiting for
+the one before to be scheduled. One appender descheduled before its
+write would stall every appender after it, and the server would use
+fewer processors as sessions outnumber them.
 
-An appender whose block is written before those ahead of it now files
+So an appender whose block is written before those ahead of it files
 the block, its end and its thread, and waits. The appender that
 publishes up to a filed block publishes it as well, and every filed
-block that follows on from it, under the lock of the filed blocks, and
-then wakes their appenders together. A run of blocks written early costs
-one wake-up's wait. An appender in turn publishes its block with one
-atomic step and takes the lock only when blocks are filed. The order in
-which blocks are published, and what a reader sees, is D30's.
+block that follows on from it, under the lock of the filed blocks. It
+then wakes their appenders together. A run of blocks written early
+costs one wake-up's wait. An appender in turn publishes its block with
+one atomic step and takes the lock only when blocks are filed. The
+order in which blocks are published, and what a reader sees, is D30's.
 
 #### D806. A read by key that keeps its leaf reads a copy of it while the leaf's frame is unchanged
 
 A read by key that keeps its leaf from read to read (`get_near`, D500),
-as a fetch of rows by id from an index's entries does, found the next
-row in the same leaf without a descent, but still read the page from
-the pool and parsed it for each row. Each such read looked up the
-frame's hint, wrote its latch's reader count and told the eviction
-policy. Once the leaf
-answers two reads in a row, the read now copies it, with the stamp of
-its frame (D502), into what it keeps. Later reads take the copy while
-the frame's version and page are as stamped, which is two loads and no
-write, and the stamp of the tree's retirements as before. Any write of
-the leaf moves the version on before it changes a byte, so a copy read
-is the leaf as it is. A copy that is no longer current is dropped and
-the leaf read again from the pool, and copied again if it answers.
-Reads of keys of other leaves copy nothing, so a probe of scattered
-rows costs no page copy.
+as a fetch of rows by id from an index's entries does, finds the next
+row in the same leaf without a descent. Reading the page from the pool
+and parsing it for each row would still look up the frame's hint, write
+its latch's reader count and tell the eviction policy.
+
+So once the leaf answers two reads in a row, the read copies it, with
+the stamp of its frame (D502), into what it keeps. Later reads take the
+copy while the frame's version and page are as stamped, which is two
+loads and no write, and the stamp of the tree's retirements (D446). Any
+write of the leaf moves the version on before it changes a byte, so a
+copy read is the leaf as it is. A copy that is no longer current is
+dropped and the leaf read again from the pool, and copied again if it
+answers. Reads of keys of other leaves copy nothing, so a probe of
+scattered rows costs no page copy.
 
 #### D807. A thread keeps 256 inner node copies across its trees, the one to give way chosen by a clock bit
 
-The copies of D502 were sixteen per thread, found by a scan and replaced
-in turn. They are shared by every tree a thread reads, so a transaction
-touching several tables, each with a root and a level below it, cycled
-through them and read its inner nodes through their latches again. A
-thread now keeps 256, found by page in a map. Each has a clock bit, set
-when a descent reads it (Corbató, 1968). The copy to give way is the
-first the hand finds with its bit clear, clearing the bits it passes.
-At 8 KiB pages that is at most 2 MiB a thread. A copy taken again of a
-page whose bytes no descent still holds is written into the old copy's
-bytes, so re-reading a changed node allocates nothing.
+The copies of D502 are shared by every tree a thread reads. A
+transaction touching several tables, each with a root and a level below
+it, would cycle through a few copies and read its inner nodes through
+their latches again. So a thread keeps 256 (`KEPT`,
+`engine/tree/inner.rs`), found by page in a map. Each has a clock bit,
+set when a descent reads it (Corbató, 1968). The copy to give way is
+the first the hand finds with its bit clear, clearing the bits it
+passes. At the default page of 8 KiB that is at most 2 MiB a thread. A
+copy taken again of a page whose bytes no descent still holds is
+written into the old copy's bytes, so re-reading a changed node
+allocates nothing.
 
 #### D808. A leaf's copy is parsed once, and a read of it steps to the slot after the last found
 
-A read from the copy of D806 parsed the copy's header again and checked
-that the leaf answers for the key, a comparison with its first key and
-its high key, before it looked at the slot after the last one found.
-The copy does not change while it is kept, so its header is now parsed
-once, as the copy is taken, and kept beside it. Each later read rebuilds
-the node from those fields with no header read and no check made again
-(`engine/tree/node/parsed.rs`). It compares the key with the one at the
-slot after the last found first. A match is the key's entry in a leaf
-that holds it, so the leaf answers for it and the read takes the value
-with that one comparison. Any other key is checked against the leaf's
-range and searched for as before.
+The copy of D806 does not change while it is kept. So its header is
+parsed once, as the copy is taken, and kept beside it. Each later read
+rebuilds the node from those fields with no header read and no check
+made again (`engine/tree/node/parsed.rs`). It compares the key with the
+one at the slot after the last found first. A match is the key's entry
+in a leaf that holds it, so the leaf answers for it and the read takes
+the value with that one comparison. Any other key is checked against
+the leaf's range, a comparison with its first key and its high key,
+and searched for.
 
 #### D809. A scan keeps the entries it took from a leaf in one buffer, and lends them
 
 A scan copies the entries it wants from a leaf under the leaf's latch,
-so it holds no latch between entries (D31). Each entry was copied into a
-key and a value of its own, two allocations, and a key of a node with a
-shared prefix was put back together into its own. Each leaf of a
-forward scan also gave the scan a new lower bound. An index's range
-reader looks at each entry once and keeps only the row id and, for a
-checked or decoded probe, the key decoded. A scan now copies a leaf's
-entries into one buffer of bytes with each entry's places beside them,
-both reused from leaf to leaf, and writes its lower bound into the bytes
-of the one before (`engine/tree/scan/ready.rs`). `Scan::next_entry`
-lends each entry until the scan is used again, and an index's entries
-are read through it, so a range allocates nothing per entry once the
-buffer has grown to a leaf's. The iterator gives owned entries as
-before, copied from the buffer, for readers that keep them. Each entry
-is lent with what the scan reads the tree through, so an index search
-decodes keys by the types of the index the search holds. It no longer
-clones the types' `Arc`, whose count every search on every thread
-wrote, and a search moves the index it is given into what it holds
-rather than clone it.
+so it holds no latch between entries (D31). Copying each entry into a
+key and a value of its own would take two allocations, and a key of a
+node with a shared prefix would be put back together into its own. An
+index's range reader looks at each entry once and keeps only the row id
+and, for a checked or decoded probe, the key decoded.
+
+So a scan copies a leaf's entries into one buffer of bytes with each
+entry's places beside them, both reused from leaf to leaf, and writes
+its lower bound into the bytes of the one before
+(`engine/tree/scan/ready.rs`). `Scan::next_entry` lends each entry until
+the scan is used again, and an index's entries are read through it. So a
+range allocates nothing per entry once the buffer has grown to a leaf's.
+The iterator gives owned entries, copied from the buffer, for readers
+that keep them.
+
+Each entry is lent with what the scan reads the tree through, so an
+index search decodes keys by the types of the index the search holds.
+It clones no `Arc` of the types, whose count every search on every
+thread would write, and a search moves the index it is given into what
+it holds rather than clone it.
 
 #### D792. A SELECT ... INTO of a kept program keeps the plan of the change its delta table reads
 
