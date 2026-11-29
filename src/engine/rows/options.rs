@@ -371,7 +371,8 @@ pub(super) fn encodings_of(desc: &TableDesc) -> String {
 }
 
 /// `base`, how a table's statistics are kept, with the options `desc` sets.
-pub(super) fn refresh_of(desc: &TableDesc, base: Refresh) -> Refresh {
+#[must_use]
+pub fn refresh_of(desc: &TableDesc, base: Refresh) -> Refresh {
     resolved(desc, TableOptions { statistics: base, ..TableOptions::default() }).statistics
 }
 
@@ -403,15 +404,6 @@ fn places_of(desc: &TableDesc, value: &Value) -> Places {
     Places::of(&places)
 }
 
-/// `base` with the STATISTICS.REFRESH_FRACTION and REFRESH_ROWS that
-/// `desc` sets.
-#[must_use]
-pub fn refresh_of(desc: &TableDesc, base: Refresh) -> Refresh {
-    let set = |name: &str| desc.options.iter().find(|(n, _)| n == name).map(|(_, v)| v);
-    let rows = set(REFRESH_ROWS).and_then(|v| if let Value::Exact(d) = v { u64::try_from(d.units).ok() } else { None });
-    Refresh { fraction: set(REFRESH_FRACTION).and_then(Value::as_f64).unwrap_or(base.fraction), rows: rows.unwrap_or(base.rows), ..base }
-}
-
 /// `base` with the options `desc` sets.
 pub(super) fn resolved(desc: &TableDesc, base: TableOptions) -> TableOptions {
     let set = |name: &str| desc.options.iter().find(|(n, _)| n == name).map(|(_, v)| v);
@@ -423,7 +415,8 @@ pub(super) fn resolved(desc: &TableDesc, base: TableOptions) -> TableOptions {
     }
     out.statistics.sampling.values = size(SAMPLE).unwrap_or(base.statistics.sampling.values);
     out.statistics.sampling.buckets = size(BUCKETS).unwrap_or(base.statistics.sampling.buckets);
-    out.statistics = refresh_of(desc, out.statistics);
+    out.statistics.fraction = set(REFRESH_FRACTION).and_then(Value::as_f64).unwrap_or(base.statistics.fraction);
+    out.statistics.rows = count(REFRESH_ROWS).unwrap_or(base.statistics.rows);
     out.tracked_rows = size(TRACKED_ROWS).or(base.tracked_rows);
     out.held_bytes = size(HELD_BYTES).or(base.held_bytes);
     out.columns = base.columns.map(|c| Columns {
