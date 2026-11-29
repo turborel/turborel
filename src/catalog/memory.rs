@@ -173,7 +173,7 @@ impl Catalog for MemoryCatalog {
     }
     fn views(&self) -> Vec<&ViewDesc> {
         let mut views: Vec<&ViewDesc> = self.views.values().collect();
-        views.sort_by_cached_key(|v| v.name.to_string());
+        views.sort_by(|a, b| a.name.cmp(&b.name));
         views
     }
     fn replace_table(&mut self, desc: TableDesc) {
@@ -446,5 +446,39 @@ impl Catalog for MemoryCatalog {
     }
     fn partitioning_mut(&mut self) -> &mut Partitioning {
         &mut self.partitioning
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A view `auth`.`ident` of no columns.
+    fn view(auth: &str, ident: &str) -> ViewDesc {
+        ViewDesc {
+            name: QualifiedName { auth: auth.into(), ident: ident.into() },
+            columns: Vec::new(),
+            query: "VALUES 1".into(),
+            names: String::new(),
+            check_option: None,
+            grouped: false,
+            updates: None,
+            reads: Vec::new(),
+            horizon: crate::catalog::Horizon::default(),
+            typed: None,
+            underlying: None,
+        }
+    }
+
+    /// Verifies: [DESIGN] views are listed in the order of their names,
+    /// schema then name, as graphs are. A schema named `A-` comes after
+    /// `A`, though `A-.X` is before `A.Y` as text.
+    /// Regression test (R-TEST-7): they were sorted by their names as text.
+    #[test]
+    fn views_are_listed_by_name() {
+        let mut catalog = MemoryCatalog::default();
+        catalog.add_views(vec![view("A-", "X"), view("A", "Y")]);
+        let names: Vec<_> = catalog.views().into_iter().map(|v| v.name.to_string()).collect();
+        assert_eq!(names, ["A.Y", "A-.X"]);
     }
 }
