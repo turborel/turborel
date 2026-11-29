@@ -4,11 +4,12 @@ use turborel::db::Database;
 use turborel::error::{Code, Result, fail};
 use turborel::functions::{Accumulator, AggregateFunction, ScalarFunction};
 use turborel::params::Params;
-use turborel::value::{DataType, Decimal, MAX_EXACT_PRECISION, Value};
+use turborel::value::{DataType, Decimal, MAX_EXACT_PRECISION, Spelled, Value};
 
 use crate::common::{code, rows, setup};
-use turborel::value::Spelled;
 
+/// The scalar function TWICE, of one exact number, whose value is twice
+/// it, of its scale; the null value of any other value.
 struct Twice;
 impl ScalarFunction for Twice {
     fn name(&self) -> &'static str {
@@ -23,10 +24,10 @@ impl ScalarFunction for Twice {
         }
     }
     fn call(&self, args: &[Value]) -> Result<Value> {
-        Ok(match &args[0] {
-            Value::Exact(d) => Value::Exact(d.checked_add(*d)?),
-            _ => Value::Null,
-        })
+        if let Value::Exact(d) = &args[0] {
+            return Ok(Value::Exact(d.checked_add(*d)?));
+        }
+        Ok(Value::Null)
     }
 }
 
@@ -34,6 +35,8 @@ impl ScalarFunction for Twice {
 /// too. `assertion_changes.rs` uses it to show that an assertion of COUNT
 /// so replaced is checked whole.
 pub(crate) struct CountTimesTen;
+
+/// `CountTimesTen`'s accumulator, ten more for each row.
 struct Acc(i128);
 impl AggregateFunction for CountTimesTen {
     fn name(&self) -> &'static str {

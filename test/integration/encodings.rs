@@ -132,6 +132,6 @@ fn an_encodings_failure_fails_the_read() {
     pager.allocate(1);
     pager.write(PageId(0), b"x").unwrap();
     assert_eq!(pager.read(PageId(0), &mut Vec::new()).err().map(|e| e.code), Some(Code::Corrupt));
-    let too_many: Vec<Arc<dyn Encoding>> = (0..=MAX_ENCODINGS).map(|_| Arc::new(RunLength) as Arc<dyn Encoding>).collect();
+    let too_many: Vec<Arc<dyn Encoding>> = (0..=MAX_ENCODINGS).map(|_| -> Arc<dyn Encoding> { Arc::new(RunLength) }).collect();
     assert_eq!(Pipeline::new(too_many).err().map(|e| e.code), Some(Code::Api));
 }

@@ -400,10 +400,7 @@ fn only_recovered_engines_are_logged() {
     s.commit().unwrap();
     let tables: Vec<String> = records(&*log)
         .into_iter()
-        .filter_map(|(_, r)| match r.change {
-            Change::Insert { table, .. } => Some(table.ident),
-            _ => None,
-        })
+        .filter_map(|(_, r)| if let Change::Insert { table, .. } = r.change { Some(table.ident) } else { None })
         .collect();
     assert_eq!(tables, ["L", "F"]);
 }
