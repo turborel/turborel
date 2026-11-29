@@ -23373,8 +23373,12 @@ as the chunks the run reads take stored, which a dictionary's entries,
 varying fields and one value never pass. Texts coded by symbols may pass
 it, and the vector then grows as any vector does. Each chunk adds its
 octets and where each text ends, and nothing is judged as it is added. A
-dictionary's entries and a run of varying fields are added by one copy,
-as each field begins where the one before it ends (D1131). Texts coded
+dictionary asked for no fewer rows than it has entries adds its entries
+whole, and a run of rows of varying fields adds its fields, each by one
+copy where the type pads nothing, as each field begins where the one
+before it ends (D1131). A dictionary asked for fewer rows adds the
+entries those rows read, each once, and fields asked by their positions
+are added one at a time. Texts coded
 by symbols are decoded straight into the vector after the octets held
 (`engine/columns/fsst.rs`, through a block by D1317). A run that meets a
 chunk whose entries its rows share is read as codes of entries (D1316).
@@ -23389,7 +23393,8 @@ The vector is made the run's text by one judgement of all its octets,
 `Kernels::text`. It gives the vector itself as the string where the
 octets are UTF-8 as `str::from_utf8` judges them. The core forbids
 `unsafe` (R-SAFE-1), so its body is `String::from_utf8`. `turborel-simd`
-judges on AVX2 as D1175 does and then takes the vector for the string,
+judges on AVX2 and AVX-512 as D1175 does, and by the portable body
+elsewhere. On AVX2 it takes the vector for the string once judged,
 which is sound because every octet of it was just judged. Each text's
 end must then lie on a character's boundary, so each text is UTF-8
 alone. Strings that are each UTF-8 are UTF-8 together, and a text that
@@ -23441,9 +23446,11 @@ for are never read. The bound is that comparison of two counts, so it
 has no constant to tune.
 
 A dictionary whose entries do not lie one after another within the
-octets the chunk holds, or one of whose codes is of no entry, is judged
-neither by its entries nor a row at a time. Its rows are kept for the
-filter, whose decoding raises what is malformed (D1251).
+octets the chunk holds, or one of whose codes is of no entry, is not
+judged by its entries. It is judged a row at a time instead
+(`liked_of` in `judged/coded.rs`). A row whose entry cannot be read
+there has every row of the chunk kept for the filter, whose decoding
+raises what is malformed (D1251).
 
 #### D1254. The first rows of a sort are taken from a grouping's tables under an analyzed plan's counts as under none
 
