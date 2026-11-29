@@ -31,7 +31,7 @@ const PATTERNS: [(&str, &str); 22] = [
 ];
 
 /// How many of `PATTERNS` come first and are matched as steps.
-const STEPPED: usize = 7;
+const STEPPED: usize = 8;
 
 /// Texts of ASCII and not: links with a host and without, `www.` as a
 /// host or before one, characters past ASCII in hosts and paths.
@@ -61,7 +61,8 @@ const TEXTS: [&str; 18] = [
 /// literals, greedy loops of a class of all but a few octets of ASCII
 /// whose longest way is their only one, and the rest under the flag `s`:
 /// of a link's host, of optional groups that overlap a loop, of a loop to
-/// the string's end, and of characters past ASCII. Of each condition
+/// the string's end, of characters past ASCII, and of literals under the
+/// flag `x`. Of each condition
 /// broken one pattern is not: no anchor, two loops one after another, a
 /// loop before a literal it does not stop at, a loop not greedy, a
 /// choice, the wildcard without the flag `s`, a counted loop, a
