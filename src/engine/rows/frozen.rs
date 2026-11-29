@@ -247,9 +247,10 @@ pub(super) struct Frozen {
     /// Commit timestamps, each with when it was, so a freeze waits out
     /// COLUMNSTORE.FREEZE_DELAY (`freeze.rs`).
     commits: Mutex<std::collections::VecDeque<(Timestamp, Instant)>>,
-    /// When a freeze was last tried, so one due is not tried on every
-    /// transaction's end.
-    tried: Mutex<Option<Instant>>,
+    /// When a freeze last found too few rows, and the cutoff it read them
+    /// by, so it is not tried again before either has moved on
+    /// (`freeze.rs`, RULES.md D1460).
+    tried: Mutex<Option<(Instant, Timestamp)>>,
     /// The frozen rows given an entry of the tree since groups were last
     /// looked at for a rewrite (`rewrite.rs`).
     shadowed: AtomicU64,

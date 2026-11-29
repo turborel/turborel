@@ -34,7 +34,8 @@ use crate::txn::Timestamp;
 use crate::value::{Value, sort_cmp};
 
 /// \[DESIGN\] How long a freeze that found too few rows waits before it is
-/// tried again: a second.
+/// tried again at the same cutoff: a second. One past a cutoff moved on is
+/// tried at once (RULES.md D1460).
 const RETRY: Duration = Duration::from_secs(1);
 /// \[DESIGN\] The most groups one call freezes, so a checkpoint, which
 /// waits for it, is not held long.
@@ -102,10 +103,19 @@ impl Drop for Freezing<'_> {
     }
 }
 
+/// Whether a freeze that found too few rows as `tried` says, if one did,
+/// is to be tried again at `cutoff`: its cutoff has moved on, or a second
+/// has passed, as a row's stamp lands with no snapshot moving.
+fn retried(tried: Option<(Instant, Timestamp)>, cutoff: Timestamp) -> bool {
+    tried.is_none_or(|(at, then)| cutoff != then || at.elapsed() >= RETRY)
+}
+
 impl RowTable {
     /// Whether a freeze, a rewrite or entries to take out may be due: rows
-    /// enough past the last group, and none found too few a moment ago;
-    /// frozen rows enough given entries; a group sorted by other columns
+    /// enough past the last group, though a freeze found too few a moment
+    /// ago, so the table stays noted for maintenance until they are frozen
+    /// (`freeze_rows` waits, RULES.md D1460); frozen rows enough given
+    /// entries; a group sorted by other columns
     /// than COLUMNSTORE.ORDER names now, keeping Bloom filters of others
     /// than COLUMNSTORE.BLOOM names, written for sketches of others than
     /// COLUMNSTORE.SKETCH names, or of another layout than COLUMNSTORE.LAYOUT
@@ -114,9 +124,8 @@ impl RowTable {
         let Ok(Some(columns)) = read(&self.frozen.columns).map(|c| *c) else { return false };
         let frozen = self.frozen.directory().map_or(0, |d| d.rows());
         let live = u64::try_from(self.counted.live.load(Ordering::Acquire)).unwrap_or(u64::MAX);
-        let waited = lock_builtin(&self.frozen.tried).is_none_or(|at| at.elapsed() >= RETRY);
         let shadowed = usize::try_from(self.frozen.shadowed.load(Ordering::Acquire)).unwrap_or(usize::MAX);
-        (waited && live.saturating_sub(frozen) >= columns.due())
+        live.saturating_sub(frozen) >= columns.due()
             || super::rewrite::due(shadowed, columns.group_rows, &columns)
             || self.frozen.directory().is_ok_and(|d| super::rewrite::stale(&d.groups, &columns))
             || !lock_builtin(&self.frozen.retiring).is_empty()
@@ -142,13 +151,14 @@ impl RowTable {
     }
 
     /// Freezes rows committed at or before `cutoff` past the last group, if
-    /// as many as `columns` says are: whether it froze any.
+    /// as many as `columns` says are: whether it froze any. One that found
+    /// too few is not tried again at the same cutoff for a second, so a
+    /// table whose rows wait for the horizon is not read at every turn.
     fn freeze_rows(&self, columns: Columns, cutoff: Timestamp) -> Result<bool> {
         let due = columns.due();
         let frozen = self.frozen.directory()?.rows();
         let live = u64::try_from(self.counted.live.load(Ordering::Acquire)).unwrap_or(u64::MAX);
-        let waited = lock_builtin(&self.frozen.tried).is_none_or(|at| at.elapsed() >= RETRY);
-        if live.saturating_sub(frozen) < due || !waited {
+        if live.saturating_sub(frozen) < due || !retried(*lock_builtin(&self.frozen.tried), cutoff) {
             return Ok(false);
         }
         let fewest = usize::try_from(due.min(u64::from(columns.group_rows))).unwrap_or(usize::MAX);
@@ -166,7 +176,7 @@ impl RowTable {
             self.freeze(entries, &columns)?;
             froze = true;
         }
-        *lock_builtin(&self.frozen.tried) = (!froze).then(Instant::now);
+        *lock_builtin(&self.frozen.tried) = (!froze).then(|| (Instant::now(), cutoff));
         Ok(froze)
     }
 

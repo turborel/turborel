@@ -182,6 +182,7 @@ mod first_groups;
 mod fixed_length_limits;
 mod following;
 mod formatted_casts;
+mod freeze_retried;
 mod fulltext;
 mod fulltext_index;
 mod functions;

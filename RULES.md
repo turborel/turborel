@@ -918,6 +918,7 @@ as the core of its verification approach (§8).
 | D1438 | A grouping by a key stored as runs feeds each run of rows to its group whole, each set function once a run |
 | D1440 | A HAVING condition comparing one of a grouping's set functions with a constant is judged of that value alone, whatever the others |
 | D1444 | An anchored pattern of literals, optional literals, loops left at one octet and the rest is matched as steps over the octets |
+| D1460 | A table whose freeze found too few rows stays due, and is tried again once the cutoff moves or a second passes |
 
 ### The project
 
@@ -30038,6 +30039,35 @@ the matcher of threads over links with a host and without, `www.` as a
 host and before none, groups that overlap a loop and characters past
 ASCII, from the text's start and past it. A mutation lets a loop stand
 before a literal it does not stop at.
+
+#### D1460. A table whose freeze found too few rows stays due, and is tried again once the cutoff moves or a second passes
+
+A freeze (D31) reads the rows past a table's last group that were
+committed at or before its cutoff, the horizon or FREEZE_DELAY's bound.
+One that finds too few, as when a reader's snapshot holds the horizon
+before the load's commit, notes when it tried, so the next end of a
+transaction does not read the tree's rows again at once.
+
+That note made the table look not due. The maintenance job notes again
+each table still due once it has worked on it, and looks at those a
+second later (`db/maintenance.rs`). A table that looked not due was
+not noted, and nothing noted it again until a later commit to it. Rows
+loaded as the last write of a busy spell stayed in the tree, the server
+went idle, and they were frozen only as the database opened again,
+which notes every table due.
+
+So a table whose rows are enough for a group is due whether or not a
+freeze just found too few (`freeze_wanted`). The freeze itself waits
+(`freeze_rows`). It reads the rows again once its cutoff has moved past
+the one it found too few by, since only then can more be committed at
+or before it. It reads them again a second after its last try too, as a
+row's stamp (D440) may land with no snapshot moving. A table waiting so
+is looked at each second, and read only then. Formats stay 1.
+
+The frozen store's unit tests hold that a freeze is tried again at once
+at a later horizon. An integration test loads two groups' rows while a
+reader holds the horizon, and has them frozen by the maintenance the
+reader's end asks for, with the job driven by the test.
 
 ## 2. Project layout
 
