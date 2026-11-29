@@ -63,9 +63,14 @@ const DIGEST_AT: usize = KEY_AT + KEY_FIELD;
 /// Where the two meta slots start. They are in separate disk sectors, so a
 /// torn write of one leaves the other whole.
 pub(super) const META_AT: [usize; 2] = [1024, 2048];
+/// Where a meta slot's sequence, page count and first trunk page start,
+/// each a little-endian u64.
+const META_SEQUENCE_AT: usize = 0;
+const META_PAGES_AT: usize = 8;
+const META_TRUNK_AT: usize = 16;
 /// Bytes of a meta slot's fields before its digest. The numbers come
 /// first, then the key name.
-const META_NUMBERS: usize = 24;
+const META_NUMBERS: usize = META_TRUNK_AT + size_of::<u64>();
 const META_FIELDS: usize = META_NUMBERS + KEY_FIELD;
 // The header and each meta slot hold the widest digest, SHA-512's
 // (RULES.md D26), each ending before the next begins. A unit test checks
@@ -214,11 +219,7 @@ pub(super) fn decode_meta(verifier: &dyn Fn(&str) -> Option<Arc<dyn HashFunction
     if hash.hash(fields).as_bytes() != digest {
         return None;
     }
-    Some(Meta {
-        sequence: le_u64(fields, 0)?,
-        pages: le_u64(fields, PAGE_NUMBER_BYTES)?,
-        trunk: le_u64(fields, META_NUMBERS.checked_sub(8)?)?,
-    })
+    Some(Meta { sequence: le_u64(fields, META_SEQUENCE_AT)?, pages: le_u64(fields, META_PAGES_AT)?, trunk: le_u64(fields, META_TRUNK_AT)? })
 }
 
 /// The ids of the encodings the content of the data page `body` passed
