@@ -7,7 +7,7 @@
 //! turn.
 
 use std::ops::Deref;
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use super::Open;
@@ -87,11 +87,10 @@ impl Deref for Opened {
 /// The bookkeeping of the transactions of one shard.
 pub(super) type Map = Xxh3Map<TxId, Arc<Opened>>;
 
-/// One shard, and how many it holds, read without its lock.
+/// One shard.
 #[derive(Default)]
 struct Shard {
     map: RwLock<Map>,
-    len: AtomicUsize,
 }
 
 /// The transactions open in a table.
@@ -136,7 +135,6 @@ impl Opens {
         let Some(shard) = self.shard(tx) else { return };
         let mut map = Self::write(shard);
         map.entry(tx).or_insert_with(|| Arc::new(Opened::new(made())));
-        shard.len.store(map.len(), Ordering::SeqCst);
     }
 
     /// Ends `tx` here. Its bookkeeping, if it was open, is marked ended and
@@ -148,7 +146,6 @@ impl Opens {
         if let Some(opened) = &removed {
             opened.ended.store(true, Ordering::Release);
         }
-        shard.len.store(map.len(), Ordering::SeqCst);
         removed
     }
 
@@ -162,7 +159,7 @@ impl Opens {
     /// Whether no transaction is open here, for tests.
     #[cfg(test)]
     pub(super) fn is_empty(&self) -> bool {
-        self.shards.iter().all(|shard| shard.len.load(Ordering::SeqCst) == 0)
+        self.shards.iter().all(|shard| Self::read(shard).is_empty())
     }
 
     /// The newest transaction open here but `tx`.

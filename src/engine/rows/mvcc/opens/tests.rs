@@ -34,7 +34,7 @@ fn open_transactions_are_kept_in_shards_of_their_own() {
     assert!(Arc::ptr_eq(&first, &opens.get(7).unwrap()), "the one begun first");
     assert!(!std::ptr::eq(opens.shard(7).unwrap(), opens.shard(8).unwrap()), "next to each other, apart");
     assert!(std::ptr::eq(opens.shard(8).unwrap(), opens.shard(40).unwrap()), "one shard, by the id's rest");
-    assert_eq!(opens.shard(8).unwrap().len.load(Ordering::SeqCst), 2);
+    assert_eq!(Opens::read(opens.shard(8).unwrap()).len(), 2);
     assert_eq!([opens.newest_but(40), opens.newest_but(7), opens.oldest()], [Some(8), Some(40), Some(7)]);
     for tx in [7, 8, 40] {
         assert!(opens.remove(tx).is_some(), "{tx}");
