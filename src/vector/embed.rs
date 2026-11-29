@@ -27,7 +27,7 @@ pub use hashed::{HASH_DENSE, HASH_DENSE_DIMS, HASH_SPARSE, HASH_SPARSE_DIMS, Has
 pub use model::{BoundEmbed, BoundModel, BoundVersion, MOST_PRIMED, tag_type};
 pub use routines::text_of;
 pub use routines::{CHUNK_NAMES, ChunkFunction, EMBED_NAMES, EMBED_VERSION, EmbedFunction, MOST_TEXT_BYTES, routines};
-use routines::{asked, data, purpose_named, values_of};
+use routines::{asked, purpose_named, values_of};
 
 use super::chunk::{Span, words_of};
 use super::{Element, Layout, Vector};
