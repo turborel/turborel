@@ -14,7 +14,7 @@ use turborel::db::{Database, OpenOptions};
 use turborel::disk::io::FileSystem;
 use turborel::error::{Code, Result, SqlError, SqlState};
 use turborel::log::{Log, Lsn};
-use turborel::threads::JobPolicy;
+use turborel::threads::{JobAsker, JobPolicy};
 use turborel_replication::driver::{Blocking, Inbox, Remake, Ticks, Unwatched};
 use turborel_replication::{Consensus, Driver, DriverJob, GroupLogs, Journal, LogJournal, Parts, ReplicaId, Transport, Vr, WholeFiles};
 use turborel_test_support::database::rows;
@@ -30,18 +30,23 @@ const TICK: Duration = Duration::from_millis(5_u64);
 /// The longest a test waits for the group to come to what it looks for.
 const PATIENCE: Duration = Duration::from_secs(60_u64);
 
-/// The inboxes of a group's members, by replica, once all are made.
-type Inboxes = Arc<OnceLock<BTreeMap<ReplicaId, Arc<Inbox>>>>;
+/// A member's inbox, and what asks for its driver's job.
+type Link = (Arc<Inbox>, JobAsker);
+
+/// The links of a group's members, by replica, once all are made.
+type Links = Arc<OnceLock<BTreeMap<ReplicaId, Link>>>;
 
 /// A transport within the process, of the member `0`: a frame goes into
-/// its receiver's inbox.
-struct Within(ReplicaId, Inboxes);
+/// its receiver's inbox, and asks for its driver's job, as a node's
+/// transport does as frames arrive.
+struct Within(ReplicaId, Links);
 
 impl Transport for Within {
     fn send(&self, to: ReplicaId, frame: &[u8]) -> Result<()> {
-        let inbox = self.1.get().and_then(|all| all.get(&to));
-        let inbox = inbox.ok_or_else(|| SqlError::new(Code::Api, format!("[TOOL] replica {} is no member", to.0)))?;
+        let link = self.1.get().and_then(|all| all.get(&to));
+        let (inbox, asker) = link.ok_or_else(|| SqlError::new(Code::Api, format!("[TOOL] replica {} is no member", to.0)))?;
         inbox.push(self.0, frame.to_vec());
+        asker.ask();
         Ok(())
     }
     fn members(&self) -> Vec<ReplicaId> {
@@ -56,6 +61,7 @@ struct Member {
     db: Database,
     journal: Arc<Watched>,
     disk: Arc<FullDisk>,
+    link: Link,
 }
 
 impl Member {
@@ -91,9 +97,10 @@ fn remaking(me: ReplicaId, journal: &Arc<Watched>) -> Remake {
     })
 }
 
-/// Member `me` of a group of three linked by `inboxes`, its database
+/// Member `me` of a group of three linked by `links`, its database
 /// created in its directory and run as its jobs on their own threads.
-fn member(me: ReplicaId, inboxes: &Inboxes, inbox: Arc<Inbox>) -> Member {
+fn member(me: ReplicaId, links: &Links) -> Member {
+    let inbox: Arc<Inbox> = Arc::default();
     let journal = Arc::new(Watched::default());
     let disk = Arc::new(FullDisk::new());
     let fs: Arc<dyn FileSystem> = disk.clone();
@@ -106,8 +113,8 @@ fn member(me: ReplicaId, inboxes: &Inboxes, inbox: Arc<Inbox>) -> Member {
         records: Vec::new(),
         delivered: Lsn(0_u64),
         retain_bytes: u64::MAX,
-        transport: Arc::new(Within(me, Arc::clone(inboxes))),
-        inbox,
+        transport: Arc::new(Within(me, Arc::clone(links))),
+        inbox: Arc::clone(&inbox),
         ticker: Arc::new(Ticks::every(TICK)),
         wait: Arc::new(Blocking { most: TICK }),
         watch: Arc::new(Unwatched),
@@ -120,15 +127,16 @@ fn member(me: ReplicaId, inboxes: &Inboxes, inbox: Arc<Inbox>) -> Member {
     driver.join(holds).unwrap();
     let job = DriverJob::restarting(&db, &driver, TICK, remaking(me, &journal)).unwrap();
     db.request_job(job, Duration::ZERO);
-    Member { driver, db, journal, disk }
+    let link = (inbox, db.job_asker(job));
+    Member { driver, db, journal, disk, link }
 }
 
 /// A group of three, each member's database created in its directory.
 fn group() -> Vec<Member> {
-    let inboxes: Inboxes = Arc::default();
-    let boxes: BTreeMap<ReplicaId, Arc<Inbox>> = ids(3_u32).into_iter().map(|id| (id, Arc::default())).collect();
-    let members = boxes.iter().map(|(&id, inbox)| member(id, &inboxes, Arc::clone(inbox))).collect();
-    assert!(inboxes.set(boxes).is_ok(), "the inboxes are set once");
+    let links: Links = Arc::default();
+    let members: Vec<Member> = ids(3_u32).into_iter().map(|id| member(id, &links)).collect();
+    let linked = ids(3_u32).into_iter().zip(members.iter().map(|m| m.link.clone())).collect();
+    assert!(links.set(linked).is_ok(), "the links are set once");
     members
 }
 
