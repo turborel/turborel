@@ -18458,7 +18458,7 @@ call, keep the protocol's list of kinds short, and a client that has
 the capability reads every one of them.
 
 The messages carry the database's own types (`Kind`, `Action`,
-`Paused`, `Frame`, `Event`), so what the client reads is what the
+`Paused`, `Frame`, `Event`). So what the client reads is what the
 database's debugger gave, with no copy of its own to keep in step. A
 breakpoint is the protocol's `DebugBreakpoint`, since the database's
 keeps the span of its line to itself. Values go as a Rows reply's do.
@@ -18471,18 +18471,18 @@ CONNECTION name it by too (D42). Attach finds that connection's session
 through the `Stop` the server keeps of it (`Present::session_of`), the
 handle another thread may hold of a session.
 
-A user attaches to the sessions of its own connections. The database's
-owner, and a user granted MONITOR, attach to any, as they see every
-connection in CONNECTIONS (D520, `Session::may_monitor`). An ID of
-another user's connection is refused as an ID of none (08003), so a
-user learns nothing of connections it cannot see. Attaching shows
+A user attaches to the sessions of their own connections. The
+database's owner, and a user granted MONITOR, attach to any, as they
+see every connection in CONNECTIONS (D520, `Session::may_monitor`). An
+ID of another user's connection is refused as an ID of none (08003). So
+a user learns nothing of connections they cannot see. Attaching shows
 nothing by itself. What a debugger sees of the routines its target runs
 is what its user owns or holds DEBUG on (D1000, D1008).
 
 #### D1032. An Event is sent only while the debugger's connection waits for a request, and a client takes it wherever it reads a reply
 
 A request's replies come in a fixed order (D393), and an Event within
-them would break it. The server sends an Event only from the
+them would break it. So the server sends an Event only from the
 connection's task as it waits for the client's next request
 (`native/debugging.rs`). A request that comes first is read, and the
 event waits until the request is answered.
@@ -18498,37 +18498,37 @@ of them.
 
 The database's debugger is waited on by blocking (`Debugger::wait`). A
 worker held for the wait would take a worker from the statements of
-every connection while a debugger is attached, so the wait runs on a
+every connection while a debugger is attached. So the wait runs on a
 thread of the runtime's for blocking work, as the watch of a client
 gone does (D335).
 
-Each wait lasts at most a slice of 100 milliseconds, the time a
-connection whose request runs is looked at again. A request that comes
-first drops the read of it, but not the wait, which is kept and looked
-at again once the connection next waits, so an event a wait took is
-never lost. The debugger is dropped once a Detach or the connection's
-end lets go of it and the wait under way ends, so its target hears of
-the detach within a slice.
+Each wait lasts at most a slice of 100 milliseconds (`SLICE`), the time
+after which a connection whose request runs is looked at again. A
+request that comes first drops the read of the wait, but not the wait.
+The wait is kept and looked at again once the connection next waits,
+so an event a wait took is never lost. The debugger is dropped once a
+Detach or the connection's end lets go of it and the wait under way
+ends. So its target hears of the detach within a slice.
 
-A wait judges a breakpoint's condition in a session (D1009), and the
+A wait judges a breakpoint's condition in a session (D1009). The
 connection's own session is lent to workers for its requests, so it
-cannot be lent to the wait as well. The server opens a second session
-of the debugger's user as it attaches, and the wait holds it while it
-runs. A condition reads the frame's values, which are the same in
-either session.
+cannot be lent to the wait as well. So the server opens a second
+session of the debugger's user as it attaches, and the wait holds it
+while it runs. A condition reads the frame's values, which are the same
+in either session.
 
 #### D1034. A connection learns its own ID by a Debug request, so Ready keeps its first form
 
 A program that debugs its own other connection must know that
 connection's ID. CONNECTIONS shows the IDs, but two connections of one
-user look alike there. Ready could carry the ID in a tail, but Ready has
-no tail in the first form, and every client reads it. A Debug request,
-Identify, answers with the connection's ID instead, under the same
+user look alike there. Ready could carry the ID in a tail, but Ready
+has no tail in the first form, and every client reads it. So a Debug
+request, Identify, answers with the connection's ID, under the same
 capability.
 
 #### D1035. The client's debugger is methods of its connection, the events kept in it until read
 
-The client's `Connection` gains `debug_id`, `debug_attach`,
+The client's `Connection` has the methods `debug_id`, `debug_attach`,
 `debug_detach`, `debug_break`, `debug_clear`, `debug_breakpoints`,
 `debug_resume`, `debug_interrupt`, `debug_stack` and `debug_wait`
 (`client/src/debug.rs`). Each is one request and its reply, as the
@@ -18536,22 +18536,24 @@ other calls are. A connection is blocking, so the events the server
 sends wait in it (`Told::events`). `debug_wait` gives the first kept,
 or waits for the next frame for at most the time it is given. Waiting
 looks for the first octet of a frame with the stream's timeout set to
-that time, and reads nothing of it, so a timeout loses no frame and
-the connection goes on.
+that time, and reads nothing of it. So a timeout loses no frame and the
+connection goes on.
 
 #### D1036. The command-line client drives the debugger by `\debug` and a word, one call each
 
 The client's commands that act on its connection, as `\conninfo` and
-`\password`, are backslash commands (D210). The debugger is one command,
-`\debug`, and a word after it for each call. `\debug wait` waits for the
-next event, so a script reads the target's pauses in order. A
-breakpoint's condition is the rest of its line, taken as typed, so its
-quotes are SQL's, not the command's. A pause is written as its call
+`\password`, are backslash commands (D210). The debugger is one
+command, `\debug`, and a word after it for each call. `\debug wait`
+waits for the next event, so a script reads the target's pauses in
+order.
+
+A breakpoint's condition is the rest of its line, taken as typed, so
+its quotes are SQL's, not the command's. A pause is written as its call
 stack, the innermost frame first, as a debugger shows it. The routine's
 name is read as SQL reads an identifier, folded to upper case unless
-quoted. A breakpoint is shown by the specific name of the routine it
-is in, as the engine keeps it, so an overloaded name's breakpoints
-are told apart.
+quoted. A breakpoint is shown by the specific name of the routine it is
+in, as the engine keeps it, so an overloaded name's breakpoints are
+told apart.
 
 ### Defects a review of comments found
 
@@ -18560,32 +18562,27 @@ are told apart.
 A direct read takes an inner index join whose probe fixes every column
 of an index (D932), and reads each left row's probe as a point read
 does. The read stops at the first row it finds with the key, as a
-unique key has one row at most. The join was taken of any index whose
-every column the probe fixed, and `Direct::of` never asked whether the
-index was unique. A kept query joining a range's rows with a table by
-an index that is not unique, on all its columns, gave each left row its
-key's first row alone. Of three rows a key, the executor gave twelve
-pairs of four left rows and the direct read four.
+unique key has one row at most. Of an index that is not unique, that
+would give each left row its key's first row alone.
 
-The join is now taken only of an index that is unique
-(`join/indexed/direct.rs`). Any other is the executor's, whose probe
-gives every row of the key.
+So the join is taken only of an index that is unique
+(`join/indexed/direct.rs`, `Direct::of`). Any other is the executor's,
+whose probe gives every row of the key.
 
 #### D1041. A filter goes below a projection only if each of its expressions is deterministic
 
 `PushFilterThroughProject` moves a filter below a projection with each
 column of its condition replaced by the projection's expression for it
-(D35). The expression is then evaluated once for the condition and again
-for the projection's row. The rule asked only that neither the condition
-nor an expression could raise an error (D15). A function call was taken
-as able to raise, so none was replaced. Since then a function may say
-that no call of it raises (`ScalarFunction::raise_free`), and a call of
-one is replaced. One that is also not deterministic gave the condition
-one value and the row another. A filter of a derived table's column
-equal to 2, the column a call counting its calls, gave a row whose
-column was 4.
+(D35). The expression is then evaluated once for the condition and
+again for the projection's row. The rule asks that neither the
+condition nor an expression can raise an error (D15). A function may
+say that no call of it raises (`ScalarFunction::raise_free`), and a
+call of one may then be replaced. If it is also not deterministic, the
+condition would see one value and the row another. A filter of a
+derived table's column equal to 2, the column a call counting its
+calls, would give a row whose column is 4.
 
-The rule now also asks that every expression of the projection is
+So the rule also asks that every expression of the projection is
 deterministic and changes nothing (`unnesting::expr_pure`), as
 unnesting asks of what it evaluates again (D317). It asks it of all of
 them, read by the condition or not, as each is evaluated of fewer rows
@@ -18593,76 +18590,63 @@ once the filter is below.
 
 #### D1042. COPY DESCRIPTOR with TYPE copies a reference type's SCOPE components, each a character string
 
-COPY DESCRIPTOR with TYPE sets the target item's type components to the
-source's, SCOPE_CATALOG, SCOPE_SCHEMA and SCOPE_NAME among them
-[ISO/IEC 9075-2:2023 §20.6 GR7h iii 2]. The list of components copied
-(`dynamic/ptf.rs`) was written when there were no reference types and
-left the three out, so an item copied from one describing REF(PERSON)
-SCOPE PEOPLE named its referenced type and no scope.
+COPY DESCRIPTOR with TYPE sets the target item's type components to
+the source's, SCOPE_CATALOG, SCOPE_SCHEMA and SCOPE_NAME among them
+[ISO/IEC 9075-2:2023 §20.6 GR7h iii 2]. So the list of components
+copied (`dynamic/ptf.rs`) holds the three. An item copied from one
+describing REF(PERSON) SCOPE PEOPLE names its referenced type and its
+scope.
 
-The three are also character strings [§20.1 Table 29]. They were not
-among the fields `is_text` names, so GET DESCRIPTOR took only an exact
-numeric target for one and then failed to assign it its name, and one
-not set read as 0. They are now copied with the other type components,
-read into a character string, and read as an empty string where not
-set, as a type's other names are.
+The three are also character strings [§20.1 Table 29], so they are
+among the fields `is_text` names. GET DESCRIPTOR reads one into a
+character string target. One not set reads as an empty string, as a
+type's other names do.
 
 #### D1043. A slow statement's text is withheld only while an encryption is in use, not for a compression of the spill areas
 
 A slow statement is told without its text while anything of the
 database is encrypted, so no value meant for an encrypted table reaches
-a log in the clear (D40, D48). The test was whether the spill areas'
-pipeline had any stage (`db/slow.rs`). SPILL.ENCODINGS naming a
-compression alone gave it one, so a database with nothing encrypted lost
-the text of every slow statement.
-
-The test is now whether that pipeline holds an encryption
-(`Pipeline::confidential`). It does while the database's files or a
-table are encrypted, whose encryption the spill areas take (D48), or
-while SPILL.ENCODINGS names one itself.
+a log in the clear (D40, D48). The test is whether the spill areas'
+pipeline holds an encryption (`db/slow.rs`, `Pipeline::confidential`).
+It does while the database's files or a table are encrypted, whose
+encryption the spill areas take (D48), or while SPILL.ENCODINGS names
+one itself. A pipeline of a compression alone keeps the text, so a
+database with nothing encrypted tells every slow statement's text.
 
 #### D1044. An IVF directory whose write fails frees the pages it made
 
 `lists::write_directory` makes the directory's pages and then writes
-each. It freed the pages made when making one failed, and not when a
-write of one failed, as its page could not be held or read back. Its
-callers free only the pages it returns, so those pages stayed in use
-with nothing referring to them.
-
-Both steps now fail through one place that frees every page made
-(`engine/ivf/lists.rs`). A free that fails still leaks its page alone,
-as before.
+each. Its callers free only the pages it returns. So both steps, making
+a page and writing one, fail through one place that frees every page
+made (`engine/ivf/lists.rs`). A write fails where its page cannot be
+held or read back. A free that fails leaks its page alone.
 
 #### D1045. A range join is costed as a plan of no order
 
 Join enumeration keeps the cheapest plan of each order of a set's rows
-(D303). A range join was offered with its left operand's order
-(`enumerate/methods.rs`), and its plan gives rows in no order
+(D303). A range join's plan gives rows in no order
 (`physical/range/planned.rs`), as the plan made of it says
-(`ranged.rs`). The rows were right, as a sort is added by the order of
-the plan made. The costs were not. A range join stood as the plan of an
-order it does not give, in place of the nested loop or the join that
-does, and was chosen for an ORDER BY or a merge join at a cost without
-the sort it then needed.
-
-A range join is now offered as a plan of no order.
+(`ranged.rs`). So a range join is offered as a plan of no order
+(`enumerate/methods.rs`). Offered with its left operand's order, it
+would stand as the plan of an order it does not give, in place of the
+nested loop or the join that does. It would then be chosen for an
+ORDER BY or a merge join at a cost without the sort it needs.
 
 #### D1046. A correlated subquery stays probed past its runs only if its kept plan is one probe of a whole unique key
 
-D790 keeps a subquery probed past EXECUTOR.DECORRELATE_AFTER_RUNS while
-its probes, each weighed as `PROBE_ROWS` rows, come to fewer than its
-build's rows, if its run is one probe of a whole unique key. The test
-was that its plan was kept (`subquery/probed.rs`). A plan is kept at
-once if it is such a probe, and also once it is learned over its runs
-(D675), which any plan may be when the setting is `MOST_LEARNING_RUNS`
-or more. A learned plan that reads many rows a run, a range of an index
-or a whole table, was weighed as one descent and stayed probed for
-many times the runs it should have.
+D790 keeps a subquery probed past EXECUTOR.DECORRELATE_AFTER_RUNS
+while its probes, each weighed as `PROBE_ROWS` rows, come to fewer than
+its build's rows, if its run is one probe of a whole unique key. A plan
+is kept at once if it is such a probe. It is also kept once it is
+learned over its runs (D675), which any plan may be when the setting is
+`MOST_LEARNING_RUNS` or more. So being kept does not say a plan is one
+probe. A learned plan that reads a range of an index or a whole table
+would be weighed as one descent and stay probed far too long.
 
-The runner now asks the kept plan whether it is one probe of a whole
-unique key (`physical::keepable`), found once and kept with the plan.
-A subquery whose kept plan is any other is decorrelated after the
-setting's runs, as D790 says.
+So the runner asks the kept plan whether it is one probe of a whole
+unique key (`subquery/probed.rs`, `physical::keepable`), found once and
+kept with the plan. A subquery whose kept plan is any other is
+decorrelated after the setting's runs, as D790 says.
 
 #### D1047. A read, a write, an accept or a connect a signal interrupts is made again, and is no failure of a connection
 
@@ -18671,25 +18655,29 @@ A call that waits in the system under a timeout returns
 process is frozen and thawed, with nothing read, written or lost. The
 standard library's `read_exact`, `write_all` and `read_to_end` make the
 call again. A single `read`, `fill_buf`, `flush` or connect does not.
-The client's Terminate waits for the server's close by one `fill_buf`
-under its read timeout, and reported "cannot receive: Interrupted
-system call" (SQLSTATE 08006) for a server that had answered nothing
-wrong.
+Unmade again, the client's Terminate, which waits for the server's
+close by one `fill_buf` under its read timeout, would report "cannot
+receive: Interrupted system call" (SQLSTATE 08006) of a server that
+answered nothing wrong.
 
-Every such call is now made again while it is interrupted. In the
-client that is `timeouts::uninterrupted`, around Terminate's wait for
-the close, the debugger's wait for an event, the flush after a
-request's bytes and after a Cancel's, the TLS handshake's steps, and a
-connect by TCP or by a local socket, which makes its socket anew. In
-the server the thread that reads and writes a connection itself already
-made an interrupted read or write again (`native/wire.rs`), and now its
-flush too, which over TLS writes the session's last records. An accept
-that is interrupted is asked again at once, with no failure told and no
+So every such call is made again while it is interrupted. In the client
+that is `timeouts::uninterrupted`, around the following:
+
+- Terminate's wait for the close;
+- the debugger's wait for an event;
+- the flush after a request's bytes and after a Cancel's;
+- the TLS handshake's steps;
+- a connect by TCP or by a local socket, which makes its socket anew.
+
+In the server, the thread that reads and writes a connection itself
+makes an interrupted read, write or flush again (`native/wire.rs`).
+Over TLS the flush writes the session's last records. An accept that is
+interrupted is asked again at once, with no failure told and no
 backoff, for clients (`server.rs`) and for the members of a cluster
-(`replication/net.rs`).
+(`server/src/replication/net.rs`).
 
 The reads and writes through the runtime are of sockets that do not
-block, which wait nowhere a signal could interrupt, and the replication
+block, which wait nowhere a signal could interrupt. The replication
 crate reads and writes no socket itself. A wait made again begins its
 timeout again, so a call interrupted waits at most its timeout after
 the last signal.
