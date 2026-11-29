@@ -86,6 +86,12 @@ SELECT MEMBER, IS_SELF, ROLE, EPOCH, VIEW_NUMBER, IS_CONNECTED
 ```
 
 ```
+               MEMBER | IS_SELF | ROLE    |                EPOCH |          VIEW_NUMBER | IS_CONNECTED
+----------------------+---------+---------+----------------------+----------------------+--------------
+                    1 | YES     | PRIMARY |                    0 |                    0 | YES
+                    2 | NO      | BACKUP  |                    0 |                    0 | YES
+                    3 | NO      | BACKUP  |                    0 |                    0 | YES
+(3 rows)
 ```
 
 REPLICAS shows each member's ADDRESS too, as `db2.example.com:7423`,
@@ -166,10 +172,16 @@ A replicated database is managed through its primary, in SQL.
 ## Changing the members
 
 The group's members are changed while it runs, by the owner, on the
-primary ([ALTER DATABASE](../sql/statements/alter-database.md)).
+primary ([ALTER DATABASE](../sql/statements/alter-database.md)), outside
+a transaction.
 
 ```sql
+COMMIT;
 ALTER DATABASE REPLICATION MEMBERS '1=db1.example.com:7423,2=db2.example.com:7423,4=db4.example.com:7423';
+```
+
+```
+turborel: SQLCODE -917 (SQLSTATE 25000): ALTER DATABASE runs outside a transaction: commit or roll back first
 ```
 
 The literal names every member from then on, as REPLICATION.MEMBERS

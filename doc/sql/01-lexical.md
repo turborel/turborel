@@ -169,6 +169,13 @@ SELECT SCHEMA_NAME   -- the name alone
   FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME = 'ANN';
 ```
 
+```
+ SCHEMA_NAME
+--------------------------------------------------------------
+ ANN
+(1 row)
+```
+
 A comment is a separator. It needs the newline that ends it, and the client
 ends one that the end of its input cuts short.
 
@@ -179,6 +186,13 @@ not ended is refused (SQLSTATE 42000, SQLCODE -101):
 
 ```sql
 VALUES (1 /* one /* nested */ still the comment */ + 2);
+```
+
+```
+
+------
+    3
+(1 row)
 ```
 
 A bracketed comment that begins a statement and whose text begins with

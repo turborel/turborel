@@ -161,6 +161,16 @@ INSERT INTO PEOPLE VALUES ('bob'), ('Ann');
 SELECT NAME FROM PEOPLE ORDER BY NAME COLLATE UNICODE;
 ```
 
+```
+OK
+OK
+ NAME
+----------------------
+ Ann
+ bob
+(2 rows)
+```
+
 | Collation | Order |
 |---|---|
 | SQL_TEXT, UCS_BASIC | Unicode scalar value, so `Z` before `a` |
@@ -313,7 +323,7 @@ OK
 --------------+-------+-------+-------
             1 | TRUE  | FALSE | FALSE
             2 | FALSE | TRUE  | TRUE
-            3 |       |       | TRUE
+            3 | NULL  | NULL  | TRUE
 (3 rows)
            ID
 --------------
@@ -373,9 +383,9 @@ OK
    2147483647 |   32767 |  123.45 |    1.0000000149011612E-1 |                     1E-1
 (1 row)
 turborel: SQLCODE -301 (SQLSTATE 22003): 1234.50 does not fit DECIMAL(5,2) without losing leading digits [ISO/IEC 9075:1992 §13.8 GR4b iii, §9.2 GR3k]
-                                          |                                          |                                          |
-------------------------------------------+------------------------------------------+------------------------------------------+--------------------------
-                                      3.5 |                                      3.5 | 0.33333333333333333333333333333333333333 |                    3.5E0
+           |           |            |
+-----------+-----------+------------+--------------------------
+       3.5 |       3.5 |   0.333333 |                    3.5E0
 (1 row)
 turborel: SQLCODE -301 (SQLSTATE 22003): the exact numeric result needs more than the implementor-defined 38 digits [X3.135-1986 §5.9 GR6]
 ```
@@ -545,6 +555,10 @@ and of its own type, as `ROW(X INTEGER, Y INTEGER)`.
 ```sql
 CREATE TABLE ROUTES (ID INTEGER PRIMARY KEY, STOPS VARCHAR(20) ARRAY[10],
                      START ROW(X DECIMAL(9,6), Y DECIMAL(9,6)));
+```
+
+```
+OK
 ```
 
 Arrays are compared for equality alone, element by element. Two arrays

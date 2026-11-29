@@ -55,6 +55,13 @@ them.
 SELECT SCHEMA_NAME FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME = 'ANN';
 ```
 
+```
+ SCHEMA_NAME
+--------------------------------------------------------------
+ ANN
+(1 row)
+```
+
 The results of an example follow it, as the command-line client,
 `turborel`, shows them when run with `--null NULL`. A null value is shown
 as NULL, where by default the client shows nothing

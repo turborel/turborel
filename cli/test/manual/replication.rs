@@ -104,7 +104,7 @@ fn the_replication_examples_run_as_printed() {
         }
         assert_eq!(Some(shown.as_str()), printed.as_deref(), "{page}, example {n}:\n{sql}");
     }
-    assert_eq!(all.len(), 2, "it shows its examples' output");
+    assert_eq!(all.iter().filter(|e| matches!(e, Example::Sql { .. })).count(), 2, "it shows its examples' output");
     drop(owner);
     for m in group {
         m.replica.stop(&m.db).unwrap();

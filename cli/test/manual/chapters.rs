@@ -53,7 +53,7 @@ const RUN_APART: [&str; 4] = ["## What depends on what", "## The short name view
 /// Information Schema's chapter, but for the sections run apart, runs as
 /// printed. Its first two examples run as BOB, the second once ANN has
 /// granted the roles and SELECT on STAFF its prose tells of, and the rest
-/// as ANN. Each example's maintenance is done before the next runs, so
+/// as ANN. BOB then ends his transaction, and each example's maintenance is done before the next runs, so
 /// the column store's rows are frozen as the chapter says.
 #[test]
 fn the_information_schema_chapter_runs_as_printed() {
@@ -77,6 +77,7 @@ fn the_information_schema_chapter_runs_as_printed() {
          GRANT SELECT ON STAFF TO CLERK; GRANT CLERK TO SENIOR; GRANT SENIOR TO BOB WITH ADMIN OPTION; COMMIT",
     );
     bob.run(page, &all[1..2], None);
+    bob.set_up("COMMIT");
     for example in &all[2..] {
         ann.run(page, std::slice::from_ref(example), None);
         db.maintain().unwrap();

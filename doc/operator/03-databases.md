@@ -158,6 +158,10 @@ among them.
 SET DATABASE LOG.DURABILITY = 'FULL';
 ```
 
+```
+OK
+```
+
 A replicated database's log is its node's, synced before the node
 acknowledges a record to the group, whatever LOG.DURABILITY says
 ([Replication](09-replication.md)).
@@ -243,6 +247,16 @@ and the `--keys` directory, with a read for each key taken from it.
 SELECT KIND, CLASS, COUNT(*) FROM INFORMATION_SCHEMA.FILES GROUP BY KIND, CLASS;
 ```
 
+```
+ KIND    | CLASS             |
+---------+-------------------+----------------------
+ CATALOG | DURABLE           |                    1
+ DATA    | DURABLE           |                    1
+ LOG     | DURABLE           |                    1
+ UNDO    | UNSYNCED          |                    1
+(4 rows)
+```
+
 ## Background work
 
 The database does some of its work in the background.
@@ -278,6 +292,11 @@ so COMMIT first ends the one the query of FILES began.
 ```sql
 COMMIT;
 SET DATABASE JOBS.POLICY = 'PAUSED';
+```
+
+```
+OK
+OK
 ```
 
 A table's statistics are gathered from every row of a table of up to
