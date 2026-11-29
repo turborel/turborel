@@ -74,11 +74,11 @@ impl Live {
     }
 
     /// Makes the count `rows`, as a table opened sets it before any row
-    /// is written.
-    pub(in crate::engine::rows) fn store(&self, rows: usize, _: Ordering) {
+    /// is written. Each stripe is stored with `order`.
+    pub(in crate::engine::rows) fn store(&self, rows: usize, order: Ordering) {
         let mut all = i64::try_from(rows).unwrap_or(i64::MAX);
         for stripe in &self.stripes {
-            stripe.0.store(std::mem::take(&mut all), Ordering::Relaxed);
+            stripe.0.store(std::mem::take(&mut all), order);
         }
     }
 }
