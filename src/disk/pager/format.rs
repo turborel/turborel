@@ -2,16 +2,17 @@
 //! every platform, with every field little-endian, at a fixed place.
 //!
 //! ```text
-//! header slot (the first page-sized slot):
+//! header, three 4 KiB sectors in as many whole pages as hold them:
 //!   at 0:    magic "TBPAGES\0" | version u16 | reserved u16 | hash id u32 |
 //!            page size u32 | reserved u32 | encodings u32 |
 //!            MAX_ENCODINGS encoding ids u32 (unused ones 0) |
 //!            key name (length u8, MAX_KEY_NAME bytes) |
 //!            digest of the bytes before it
-//!   at 1024 and 2048, two meta slots, written in turn by `sync`:
+//!   at 4096 and 8192, two meta slots, written in turn by `sync`:
 //!            sequence u64 | pages u64 | first trunk page u64 |
 //!            key name | digest
-//! page n, at offset (n + 1) * page size:
+//! page n, at offset (header pages + n) * page size, where the header
+//! pages are 3 of 4 KiB, 2 of 8 KiB and 1 of a larger page:
 //!   body | page number u64 | key name, of a keyed hash function |
 //!   digest of the bytes before it
 //! bodies, by kind (byte 0):
@@ -60,9 +61,17 @@ const PAGE_SIZE_AT: usize = 16;
 const ENCODINGS_AT: usize = 24;
 const KEY_AT: usize = ENCODINGS_AT + encoding::ENCODINGS_FIELD;
 const DIGEST_AT: usize = KEY_AT + KEY_FIELD;
-/// Where the two meta slots start. They are in separate disk sectors, so a
-/// torn write of one leaves the other whole.
-pub(super) const META_AT: [usize; 2] = [1024, 2048];
+/// \[DESIGN\] The largest disk sector in common use, the 4 KiB of the
+/// Advanced Format. A drive writes a sector whole or not at all, and a
+/// write that spans two may tear between them. So the header's fields and
+/// each meta slot take a sector of their own.
+const SECTOR: usize = 4096;
+/// Where the two meta slots start, each in a sector of its own. A torn
+/// write of one leaves the other and the header's fields whole.
+pub(super) const META_AT: [usize; 2] = [SECTOR, 2 * SECTOR];
+/// Bytes of the header, the sector of its fields and those of the two
+/// meta slots.
+pub(super) const HEADER_BYTES: usize = 3 * SECTOR;
 /// Where a meta slot's sequence, page count and first trunk page start,
 /// each a little-endian u64.
 const META_SEQUENCE_AT: usize = 0;
@@ -73,10 +82,10 @@ const META_TRUNK_AT: usize = 16;
 const META_NUMBERS: usize = META_TRUNK_AT + size_of::<u64>();
 const META_FIELDS: usize = META_NUMBERS + KEY_FIELD;
 // The header and each meta slot hold the widest digest, SHA-512's
-// (RULES.md D26), each ending before the next begins. A unit test checks
-// that the last ends within the header slot of the smallest page.
+// (RULES.md D26), each within its own sector.
 const _: () = assert!(DIGEST_AT + MAX_DIGEST_BYTES <= META_AT[0]);
 const _: () = assert!(META_AT[0] + META_FIELDS + MAX_DIGEST_BYTES <= META_AT[1]);
+const _: () = assert!(META_AT[1] + META_FIELDS + MAX_DIGEST_BYTES <= HEADER_BYTES);
 /// Bytes of the page number in a page's trailer.
 pub(super) const PAGE_NUMBER_BYTES: usize = 8;
 /// No page.
@@ -115,11 +124,18 @@ pub(super) fn le_u64(bytes: &[u8], at: usize) -> Option<u64> {
     field(bytes, at).map(u64::from_le_bytes)
 }
 
-/// The header slot, of `size` bytes, of a new file whose content
-/// `pipeline` encodes, with an empty meta slot 0.
+/// The bytes before page 0 of a file of pages of `size` bytes. They are
+/// the header's three sectors, in as many whole pages as hold them.
+pub(super) fn header_len(size: usize) -> usize {
+    HEADER_BYTES.checked_next_multiple_of(size).unwrap_or(HEADER_BYTES)
+}
+
+/// The header of a new file of pages of `size` bytes, whose content
+/// `pipeline` encodes, with an empty meta slot 0. It is `header_len(size)`
+/// bytes long.
 pub(super) fn header(hash: &dyn HashFunction, pipeline: &Pipeline, page_size: u32, size: usize) -> Vec<u8> {
     let mut h = header_fields(hash, &pipeline.ids(), page_size);
-    h.resize(size, 0);
+    h.resize(header_len(size), 0);
     let [first, _] = META_AT;
     let meta = encode_meta(hash, Meta { sequence: 0, pages: 0, trunk: NONE });
     if let Some(slot) = h.get_mut(first..first.saturating_add(meta.len())) {
@@ -146,7 +162,7 @@ pub(super) fn header_fields(hash: &dyn HashFunction, ids: &[EncodingId], page_si
     h
 }
 
-/// What a header slot records, after checking it.
+/// What a header records, after checking it.
 pub(super) struct Header {
     /// The file's hash function, as given, so keyed by the key given.
     pub(super) hash: Arc<dyn HashFunction>,
@@ -157,7 +173,7 @@ pub(super) struct Header {
     pub(super) key: String,
 }
 
-/// The header a header slot holds, after checking it.
+/// The header `bytes` hold, after checking it.
 pub(super) fn read_header(bytes: &[u8], hashes: &[Arc<dyn HashFunction>], path: &Path) -> Result<Header> {
     let corrupt = |why: &str| SqlError::new(Code::Corrupt, format!("[DESIGN] {} is not a pager file: {why}", path.display()));
     if field::<8>(bytes, 0) != Some(MAGIC) {
@@ -209,7 +225,7 @@ pub(super) fn encode_meta(hash: &dyn HashFunction, meta: Meta) -> Vec<u8> {
     m
 }
 
-/// The meta slot at `at` of a header slot, if it is whole. It is verified
+/// The meta slot at `at` of a header, if it is whole. It is verified
 /// by the function keyed as the slot names, which `verifier` gives if it
 /// can.
 pub(super) fn decode_meta(verifier: &dyn Fn(&str) -> Option<Arc<dyn HashFunction>>, header: &[u8], at: usize) -> Option<Meta> {
@@ -334,19 +350,46 @@ pub(super) fn list_entries(body: &[u8]) -> Option<(Vec<Extent>, u64)> {
     Some((entries_at(body, LIST_HEADER, count)?, le_u64(body, NEXT_AT)?))
 }
 
-// Unit tests that the header slot has room for the widest digests
+// Unit tests of where the header's fields, the meta slots and page 0 lie
 // (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::disk::pager::MIN_PAGE_SIZE;
+    use crate::disk::pager::{MAX_PAGE_SIZE, MIN_PAGE_SIZE};
 
-    /// Verifies: [DESIGN] RULES.md D26, D30. The second meta slot, its
-    /// digest of `MAX_DIGEST_BYTES` (SHA-512's 64 bytes) included, ends
-    /// within the header slot of the smallest page.
+    /// The first and last sector of the `len` bytes at `from`.
+    fn sectors(from: usize, len: usize) -> (usize, usize) {
+        let last = from.checked_add(len).and_then(|end| end.checked_sub(1)).unwrap();
+        (from.div_euclid(SECTOR), last.div_euclid(SECTOR))
+    }
+
+    /// Verifies: [DESIGN] RULES.md D26, D30. The header's fields and each
+    /// meta slot, each digest of `MAX_DIGEST_BYTES` (SHA-512's 64 bytes)
+    /// included, lie each within a sector of its own, all within the
+    /// header.
+    ///
+    /// Regression test (R-TEST-7). The slots once sat at 1024 and 2048, in
+    /// one 4 KiB sector with the header's fields, so one torn write could
+    /// damage both.
     #[test]
-    fn the_header_slot_holds_the_widest_digests() {
-        let [_, second] = META_AT;
-        assert!(second + META_FIELDS + MAX_DIGEST_BYTES <= usize::try_from(MIN_PAGE_SIZE).unwrap());
+    fn the_header_and_each_meta_slot_have_a_sector_of_their_own() {
+        let fields = sectors(0, DIGEST_AT.checked_add(MAX_DIGEST_BYTES).unwrap());
+        let [first, second] = META_AT.map(|at| sectors(at, META_FIELDS.checked_add(MAX_DIGEST_BYTES).unwrap()));
+        assert_eq!([fields.0, first.0, second.0], [fields.1, first.1, second.1], "each within one sector");
+        assert!(fields.1 < first.0 && first.1 < second.0, "{fields:?} {first:?} {second:?}");
+        assert_eq!(sectors(0, HEADER_BYTES).1, second.1, "within the header");
+    }
+
+    /// Verifies: [DESIGN] RULES.md D30. Page 0 starts at the first whole
+    /// page past the header's three sectors, for every page size.
+    #[test]
+    fn page_zero_starts_at_the_first_whole_page_past_the_header() {
+        let sizes = (MIN_PAGE_SIZE.trailing_zeros()..=MAX_PAGE_SIZE.trailing_zeros()).map(|shift| 1_usize.checked_shl(shift).unwrap());
+        for size in sizes {
+            let at = header_len(size);
+            assert!(at >= HEADER_BYTES && at.is_multiple_of(size), "{size}: {at}");
+            assert!(at.checked_sub(size).unwrap() < HEADER_BYTES, "{size}: {at}, a page too far");
+        }
+        assert_eq!([header_len(4096), header_len(8192), header_len(65_536)], [12_288, 16_384, 65_536]);
     }
 }

@@ -50,9 +50,10 @@ use crate::error::{Code, Result, SqlError};
 use crate::hash::HashFunction;
 use crate::sync::lock_builtin;
 
-/// \[DESIGN\] The smallest page size. It is a modern disk sector, and it
-/// leaves room in the header page for the two meta slots in sectors of
-/// their own.
+/// \[DESIGN\] The smallest page size, a modern disk sector. The header's
+/// fields and its two meta slots take a sector each, so before page 0
+/// there are three pages of this size, two of 8 KiB, and one of a larger
+/// page (`format.rs`).
 pub const MIN_PAGE_SIZE: u32 = 4096;
 /// \[DESIGN\] The largest page size, past which a page is more than any
 /// structure reads at once.
@@ -63,7 +64,8 @@ pub const DEFAULT_PAGE_SIZE: u32 = 8 * 1024;
 /// are large and the buffer bounded.
 const ZERO_CHUNK_PAGES: u64 = 128;
 
-/// A page's number. Page `n` is the `n + 1`-th page-sized slot of the file.
+/// A page's number. Page `n` is the `n + 1`-th page-sized slot past the
+/// file's header.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct PageId(pub u64);
 
@@ -250,7 +252,7 @@ impl Pager {
     ) -> Result<(Pager, PagerRecovery)> {
         let file = fs.open(path, OpenMode::ReadWrite)?;
         let corrupt = |why: &str| SqlError::new(Code::Corrupt, format!("[DESIGN] {} is not a pager file: {why}", path.display()));
-        let mut header = vec![0; usize::try_from(MIN_PAGE_SIZE).unwrap_or_default()];
+        let mut header = vec![0; format::HEADER_BYTES];
         file.read_exact_at(&mut header, 0).map_err(|_| corrupt("it is too short"))?;
         let format::Header { hash, page_size, encodings: ids, key } = format::read_header(&header, hashes, path)?;
         let pipeline = Pipeline::resolve(&ids, encodings, path)?;
@@ -262,9 +264,10 @@ impl Pager {
             .max_by_key(|m| m.sequence)
             .ok_or_else(|| corrupt("neither meta slot is whole"))?;
         let page = u64::try_from(size).unwrap_or(u64::MAX);
+        let first = u64::try_from(format::header_len(size)).unwrap_or(u64::MAX);
         let bytes = file.size()?;
-        let on_file = bytes.checked_div(page).unwrap_or_default().saturating_sub(1);
-        let whole = on_file.saturating_add(1).saturating_mul(page);
+        let on_file = bytes.saturating_sub(first).checked_div(page).unwrap_or_default();
+        let whole = on_file.saturating_mul(page).saturating_add(first);
         let cut = bytes.saturating_sub(whole);
         if cut > 0 {
             file.set_size(whole)?;

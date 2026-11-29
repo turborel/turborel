@@ -2850,6 +2850,13 @@ benchmarked alone. We never use mmap, because it leaves write order to the
 operating system and breaks write-ahead logging. File formats are the same
 on every platform.
 
+A pager file's header takes three 4 KiB sectors, its fields in the first
+and a meta slot in each of the others. A sync writes the slot not current,
+and opening uses the whole slot synced last. A drive writes a sector whole
+or not at all, and 4 KiB is the largest sector in common use, so a torn
+write damages one slot at most. Page 0 starts at the first whole page past
+the header.
+
 A file's header names the codecs it was written with. Pool hits are
 lock-free apart from the frame's latch. Eviction waits a bounded while for
 busy frames, then is refused as if all were pinned (D38), because the latch

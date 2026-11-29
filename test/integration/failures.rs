@@ -21,6 +21,9 @@ use crate::faults::{FaultyFs, Op, Rule};
 
 /// 4 KiB pages; content past this overflows.
 const PAGE: u32 = 4096;
+/// Bytes before page 0, the header's fields and its two meta slots in a
+/// 4 KiB sector each.
+const HEADER: u64 = 3 * 4096;
 const INLINE: usize = 4084 - 24;
 
 fn pager(fs: &dyn FileSystem, path: &Path) -> Pager {
@@ -72,7 +75,7 @@ fn a_failed_pager_sync_keeps_the_previous_record() {
     pager.write(PageId(9), b"last").unwrap();
     pager.free(&[Extent { start: PageId(2), count: 3 }]).unwrap();
     pager.sync(Durability::Data).unwrap();
-    let rules = [Rule::fail(Op::Write).at_or_past(u64::from(PAGE)), Rule::fail(Op::Sync), Rule::fail(Op::Write).below(u64::from(PAGE))];
+    let rules = [Rule::fail(Op::Write).at_or_past(HEADER), Rule::fail(Op::Sync), Rule::fail(Op::Write).below(HEADER)];
     for (page, rule) in (5..).zip(rules) {
         // Pages 5, 6 and 7: the test's own, never the pager's trunk.
         pager.free(&[Extent { start: PageId(page), count: 1 }]).unwrap();

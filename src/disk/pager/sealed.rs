@@ -18,11 +18,12 @@ impl Pager {
         self.page_size.saturating_sub(self.hash.trailer_len())
     }
 
-    /// The byte offset of page `id`.
+    /// The byte offset of page `id`, past the header.
     pub(super) fn offset(&self, id: u64) -> Result<u64> {
         let page = u64::try_from(self.page_size).unwrap_or(u64::MAX);
-        id.checked_add(1)
-            .and_then(|slot| slot.checked_mul(page))
+        let header = u64::try_from(format::header_len(self.page_size)).unwrap_or(u64::MAX);
+        id.checked_mul(page)
+            .and_then(|at| at.checked_add(header))
             .ok_or_else(|| SqlError::new(Code::Io, format!("[DESIGN] page {id} of {} would be beyond 2^64 bytes", self.path.display())))
     }
 

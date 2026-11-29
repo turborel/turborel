@@ -25,6 +25,11 @@ use crate::faults::{FaultyFs, Rule};
 /// 12-byte trailer: 4084 bytes, of which a data page's header takes 44,
 /// the ids of its encodings among them, and an overflow page's 8.
 const PAGE: u32 = 4096;
+/// Bytes before page 0, the header's fields and its two meta slots in a
+/// 4 KiB sector each, the first at 0.
+const HEADER: u64 = 3 * 4096;
+/// Where meta slots 0 and 1 start.
+const META_AT: [u64; 2] = [4096, 8192];
 const INLINE: usize = 4084 - 44;
 const OVERFLOW: usize = 4084 - 8;
 
@@ -60,7 +65,7 @@ fn overwrite(path: &Path, at: u64, bytes: &[u8]) {
 
 /// The byte offset of page `id`.
 fn offset(id: u64) -> u64 {
-    (id + 1) * u64::from(PAGE)
+    HEADER + id * u64::from(PAGE)
 }
 
 fn file_len(path: &Path) -> u64 {
@@ -306,17 +311,47 @@ fn a_torn_meta_slot_falls_back_to_the_other() {
     pager.free(&[Extent { start: PageId(1), count: 4 }]).unwrap();
     pager.sync(Durability::Full).unwrap();
     pager.free(&[one(0)]).unwrap();
-    // Writes to the header slot, where the meta slots are, are torn.
-    faults.inject(Rule::tear().below(u64::from(PAGE)));
+    // Writes to the header, where the meta slots are, are torn.
+    faults.inject(Rule::tear().below(HEADER));
     assert!(pager.sync(Durability::Full).unwrap_err().msg.contains("injected"));
     drop(pager);
     let (pager, recovery) = Pager::open(&OsFileSystem, &path, &[crc32c()], &[]).unwrap();
     assert_eq!(recovery, PagerRecovery { pages: 10, free: 3, cut: 0 }, "the first sync's record");
     assert_eq!(pager.allocate(3), vec![Extent { start: PageId(2), count: 3 }]);
     drop(pager);
-    overwrite(&path, 1024, &[0xFF]);
-    overwrite(&path, 2048, &[0xFF]);
+    for at in META_AT {
+        overwrite(&path, at, &[0xFF]);
+    }
     assert_eq!(open(&path).err().map(|e| e.code), Some(Code::Corrupt));
+}
+
+/// Verifies: [DESIGN] RULES.md D30, meta slots: each meta slot and the
+/// header's fields lie in a 4 KiB sector of their own. So when the whole
+/// sector of the current slot is torn, as a drive of 4 KiB sectors may
+/// tear it, opening reads the header and the other slot, and uses the
+/// previous record.
+///
+/// Regression test (R-TEST-7). The slots once sat at 1024 and 2048, in
+/// the header's sector, so a torn write of that sector left neither.
+#[test]
+fn a_torn_sector_of_one_meta_slot_leaves_the_other() {
+    let scratch = Scratch::new("pages-meta-sector");
+    let path = scratch.path("p");
+    let pager = create(&path);
+    pager.allocate(10);
+    pager.write(PageId(9), b"last").unwrap();
+    pager.free(&[Extent { start: PageId(1), count: 4 }]).unwrap();
+    // Sequence 1, in slot 1; then sequence 2, in slot 0.
+    pager.sync(Durability::Full).unwrap();
+    pager.free(&[one(0)]).unwrap();
+    pager.sync(Durability::Full).unwrap();
+    drop(pager);
+    let [current, _] = META_AT;
+    let sector = current - current % 4096;
+    overwrite(&path, sector, &[0xA5; 4096]);
+    let (pager, recovery) = open(&path).unwrap();
+    assert_eq!(recovery, PagerRecovery { pages: 10, free: 3, cut: 0 }, "the first sync's record, in slot 1");
+    assert_eq!(read(&pager, 9).unwrap(), b"last");
 }
 
 /// Verifies: [DESIGN] RULES.md D30, pager: a page that is torn or corrupted
