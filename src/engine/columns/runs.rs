@@ -195,11 +195,18 @@ impl<'a> Runs<'a> {
     /// the runs are not those of the positions, or `from` is `to`.
     fn unpacked_of<'u>(&self, (from, to): (usize, usize), unpacked: &'u mut Unpacked) -> Option<&'u mut Unpacked> {
         let (first, last) = (self.run_of(from)?, self.run_of(to.checked_sub(1)?)?.checked_add(1)?);
-        let Unpacked { values, ends: run_ends } = &mut *unpacked;
+        self.unpacked_runs((first, last), unpacked)
+    }
+
+    /// The values and ends of the runs from `first` to before `to`,
+    /// unpacked into `unpacked`, what it held before cleared (RULES.md
+    /// D1315, D1340). None if a run is not there.
+    fn unpacked_runs<'u>(&self, (first, to): (usize, usize), unpacked: &'u mut Unpacked) -> Option<&'u mut Unpacked> {
+        let Unpacked { values, ends } = &mut *unpacked;
         values.clear();
-        run_ends.clear();
-        unpack_words(self.values, (self.bits, self.least), (first, last), values)?;
-        unpack_words(self.ends, (bits_for(u64::try_from(self.count).ok()?), 0), (first, last), run_ends)?;
+        ends.clear();
+        unpack_words(self.values, (self.bits, self.least), (first, to), values)?;
+        unpack_words(self.ends, (bits_for(u64::try_from(self.count).ok()?), 0), (first, to), ends)?;
         Some(unpacked)
     }
 
@@ -348,12 +355,7 @@ impl<'a> Runs<'a> {
         out: &mut Vec<i64>,
         unpacked: &mut Unpacked,
     ) -> Option<()> {
-        let Unpacked { values, ends } = unpacked;
-        values.clear();
-        ends.clear();
-        let to = last.checked_add(1)?;
-        unpack_words(self.values, (self.bits, self.least), (first, to), values)?;
-        unpack_words(self.ends, (bits_for(u64::try_from(self.count).ok()?), 0), (first, to), ends)?;
+        let Unpacked { values, ends } = self.unpacked_runs((first, last.checked_add(1)?), unpacked)?;
         let mut r = 0_usize;
         positions.try_for_each(|p| {
             while usize::try_from(*ends.get(r)?).ok()? <= p {
