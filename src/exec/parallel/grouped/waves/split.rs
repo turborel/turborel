@@ -76,14 +76,13 @@ enum Piece {
 /// wave's groups is cut into, a split partition's sub-parts each no
 /// larger than one. Taken largest first, the last unit to end began
 /// within a share, so the wave ends within a share and a part (Graham
-/// 1969). Of the counts of distinct users by region, by region with
-/// sums, by phone model and by search phrase on a hundred million rows
-/// on 8 threads, swept at 1, 2, 4 and 8 parts, the two by region ran
-/// 7 to 12 per cent faster at 2 than at 1 and a few per cent more at 4
-/// and 8, while the one by phone model, of few groups, ran 2 per cent
-/// slower at 2, 8 at 4 and 20 at 8, as each sub-part merges every
-/// morsel's run of its partition again.
-pub(super) const PIECES: usize = 2;
+/// 1969). Swept at 1, 2, 4 and 8 parts over the counts of distinct
+/// users by region, by region with sums, by phone model and by search
+/// phrase on a hundred million rows on 8 threads, the four took least
+/// in all at 4: the two by region 8 and 11 per cent less than at 1,
+/// the one by phone model, of few groups, 8 per cent more, as each
+/// sub-part merges every morsel's run of its partition again.
+pub(super) const PIECES: usize = 4;
 
 /// The units of the partitions whose groups are `held`, a partition's
 /// each, of which those that may be split (`true`) are split, on more
