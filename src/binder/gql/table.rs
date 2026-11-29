@@ -1,4 +1,4 @@
-//! \[EXTENSION\] GQL_TABLE ( `<graph name>` , `<GQL text>` ): a GQL
+//! \[EXTENSION\] GQL_TABLE ( `<graph name>` , `<GQL text>` ). It is a GQL
 //! query's table as a `<table primary>` of SQL (graph standard §9), its
 //! lowering (`binder/gql.rs`) bound as a derived table is.
 
@@ -10,7 +10,7 @@ use crate::error::{Code, Result, SqlError};
 use crate::parser::Parser;
 
 /// \[EXTENSION\] The graph `name`, of the schema `schema` if unqualified,
-/// that `who` may query: its descriptor, and whether it is an open GQL
+/// that `who` may query. It gives its descriptor, and whether it is an open GQL
 /// graph.
 ///
 /// # Errors

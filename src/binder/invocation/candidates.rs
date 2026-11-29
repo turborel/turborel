@@ -1,6 +1,6 @@
 //! [ISO/IEC 9075-2:2023 §9.18 SR5f, SR6, SR10, §9.6] The functions of a
 //! name in a schema, the possibly candidate routines of a `<routine
-//! invocation>`: the SQL-invoked functions of an SQL routine body (Feature
+//! invocation>`. They are the SQL-invoked functions of an SQL routine body (Feature
 //! T321), the two each distinct type's definition makes [§11.51 GR2], and
 //! the constructor function of each instantiable structured type [§11.51
 //! GR3c]; and of those, overloads of one name (Feature T341), the one a call
@@ -17,7 +17,7 @@ use crate::error::{Code, Result, SqlError};
 use crate::value::DataType;
 use crate::value::precedence::{subject_routines, takes, told_apart};
 
-/// A function of a name in a schema: an SQL-invoked function of an SQL
+/// A function of a name in a schema. It is an SQL-invoked function of an SQL
 /// routine body, or one of a distinct type's.
 #[derive(Debug, Clone, Copy)]
 pub enum Candidate<'a> {
@@ -96,7 +96,7 @@ pub fn grantably_held(db: &State, r: &SqlRoutineDesc, who: Who<'_>) -> bool {
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §9.18 SR5f] The functions named `name`: its
+/// [ISO/IEC 9075-2:2023 §9.18 SR5f] The functions named `name`. They are its
 /// schema's SQL-invoked functions of the name, then its distinct types'.
 pub fn functions_named<'a>(db: &'a State, name: &QualifiedName) -> Vec<Candidate<'a>> {
     // [§9.18 SR5f] An SQL-invoked method is invoked by a method invocation
@@ -138,7 +138,7 @@ pub fn alike<'a>(db: &'a State, name: &QualifiedName, parameters: &[DataType]) -
     other.and_then(|&i| others.get(i).copied())
 }
 
-/// The types of arguments `args`, as messages show them: `?` of each
+/// The types of arguments `args`, as messages show them, with `?` of each
 /// `<dynamic parameter specification>`.
 pub(in crate::binder) fn shown_types(args: &[Option<DataType>]) -> String {
     args.iter().map(|a| a.as_ref().map_or_else(|| "?".to_owned(), ToString::to_string)).collect::<Vec<_>>().join(", ")
@@ -165,7 +165,7 @@ impl Binder<'_> {
 
     /// [ISO/IEC 9075-2:2023 §9.18 SR6, SR10d, SR10h iv; §9.6] Of `named`,
     /// the functions of the name `shown`, the one an invocation with
-    /// arguments of the types `args` invokes: of those that take them on
+    /// arguments of the types `args` invokes. It is, of those that take them on
     /// which the statement's authorization identifier holds EXECUTE, the
     /// one subject routine. Of a definition, of those it invoked as it was
     /// defined (`subjects`), held or not.

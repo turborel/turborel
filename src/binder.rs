@@ -163,7 +163,7 @@ pub struct OutColumn {
     pub(crate) origin: Option<usize>,
 }
 
-/// A bound query: its plan, as the General Rules describe it, and its columns.
+/// A bound query. It holds its plan, as the General Rules describe it, and its columns.
 pub struct Bound {
     /// The logical plan.
     pub plan: LogicalPlan,
@@ -171,7 +171,7 @@ pub struct Bound {
     pub columns: Vec<OutColumn>,
 }
 
-/// What a statement is bound with: the database, the authorization
+/// What a statement is bound with. It is the database, the authorization
 /// identifier it runs under, the parameters of its procedure, and what it
 /// is bound for.
 #[derive(Clone, Copy)]
@@ -219,7 +219,7 @@ pub struct Context<'a> {
     /// and whether what it binds now is where that counts a column.
     pub counting: Option<(Counting, bool)>,
     /// Where to note, with `uses`, the columns each item of its select list
-    /// references, if anywhere: of the query, not of its subqueries.
+    /// references, if anywhere. Only the query's are noted, not its subqueries'.
     pub selected: Option<&'a Selected>,
     /// Of a constraint, where to note what its REFERENCES depend on
     /// [ISO/IEC 9075:1992 §11.9 AR1], if anywhere. If nowhere, each table
@@ -248,7 +248,7 @@ pub struct Context<'a> {
     /// They may in an INSERT and in a program's value (`Binder::hosting`).
     pub hosts: bool,
     /// [ISO/IEC 9075-2:2023 §9.24] The database and transaction of the
-    /// statement it is bound in, if one runs: where a PTF describe
+    /// statement it is bound in, if one runs. It is where a PTF describe
     /// component procedure reads SQL-data. None as a definition is bound.
     pub compile: Option<&'a Compile>,
 }

@@ -28,7 +28,7 @@ pub enum UserStatement {
     RoleCreator {
         /// The `<authorization identifier>`, and where it begins.
         name: (String, usize),
-        /// Whether it may: not of NO.
+        /// Whether it may. It is false of NO.
         allowed: bool,
     },
     /// `<drop user statement>` ::= DROP USER `<authorization identifier>`
@@ -37,13 +37,13 @@ pub enum UserStatement {
         name: (String, usize),
     },
     /// `<alter database statement>` ::= ALTER DATABASE OWNER TO
-    /// `<authorization identifier>`: the database handed on to the user.
+    /// `<authorization identifier>`. The database is handed on to the user.
     Owner {
         /// The `<authorization identifier>`, and where it begins.
         name: (String, usize),
     },
     /// `<alter database statement>` ::= ALTER DATABASE REPLICATION MEMBERS
-    /// `<character string literal>`: the group of replicas reconfigured
+    /// `<character string literal>`. The group of replicas is reconfigured
     /// to the members the literal names (RULES.md D57).
     Members {
         /// The literal's value, and where it begins.

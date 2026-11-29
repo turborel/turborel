@@ -1,8 +1,8 @@
 //! \[EXTENSION\] A key part of an index that is an expression, bound over
-//! the columns of its table's row (RULES.md D92): as a generation
+//! the columns of its table's row (RULES.md D92). It is bound as a generation
 //! expression is [ISO/IEC 9075-2:2023 §11.4 SR10], so it contains no
 //! `<query expression>`, no set function and nothing possibly
-//! non-deterministic, and reads its table's columns alone; then admitted
+//! non-deterministic, and reads its table's columns alone; then it is admitted
 //! only if it raises no exception condition of any row
 //! (`index/expression.rs`).
 

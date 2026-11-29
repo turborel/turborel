@@ -1,5 +1,5 @@
 //! [ISO/IEC 9075-2:2023 §8.2, §9.11] Equality operations of large objects,
-//! bound as comparisons of their proxies (`functions/lobs.rs`): a large
+//! bound as comparisons of their proxies (`functions/lobs.rs`). A large
 //! object is read to be compared, which may fail, and is in no bucket, so
 //! it is compared by calls no hash join, index probe or scan takes as a
 //! key (RULES.md D79).

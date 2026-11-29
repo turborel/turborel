@@ -1,4 +1,4 @@
-//! [ISO/IEC 9075-2:2023 §10.9] A `<listagg set function>` bound: the
+//! [ISO/IEC 9075-2:2023 §10.9] A `<listagg set function>` bound. It is the
 //! aggregate of the row of its value and sort keys, null where the value
 //! is, so the null values are removed and warned of as any set function's
 //! are \[GR11b\], and the rows ordered by the keys in the accumulator
@@ -15,7 +15,7 @@ use crate::value::{DataType, SortOrder};
 
 impl Binder<'_> {
     /// [ISO/IEC 9075-2:2023 §10.9 SR11] LISTAGG ( \[DISTINCT\] V, LAS ...
-    /// ) WITHIN GROUP ( ORDER BY K1, ... ): the aggregate of CASE WHEN V IS
+    /// ) WITHIN GROUP ( ORDER BY K1, ... ). It is the aggregate of CASE WHEN V IS
     /// NULL THEN NULL ELSE ROW ( V, K1, ... ) END, each key ordered by its
     /// collation [§9.15] and V compared by its own under DISTINCT \[GR11c\].
     /// DISTINCT is the accumulator's, as the rows' keys are no part of it.

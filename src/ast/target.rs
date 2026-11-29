@@ -1,6 +1,6 @@
 //! Abstract syntax of a `<parameter specification>` [X3.135-1986 §5.6]
 //! and of the `<target specification>`s it stands for [ISO/IEC
-//! 9075-2:2023 §6.4]: a host parameter, an SQL parameter, a new
+//! 9075-2:2023 §6.4]. They are a host parameter, an SQL parameter, a new
 //! transition variable's column, or an element of the array either of the
 //! last two holds (Feature S097).
 
@@ -23,13 +23,13 @@ pub struct ParameterSpecification {
     pub qualifier: Option<String>,
     /// The `<indicator parameter>`'s name, if written.
     pub indicator: Option<String>,
-    /// What it names: a parameter, a column of a new transition variable,
+    /// What it names. It is a parameter, a column of a new transition variable,
     /// or an SQL parameter.
     pub kind: TargetKind,
     /// Of a `<target array element specification>`, the position of the
     /// element of the array `name` holds that it assigns.
     pub element: Option<Box<ElementPosition>>,
-    /// Where it begins in the statement: a character offset, for the
+    /// Where it begins in the statement. It is a character offset, for the
     /// positions of errors (`SqlError::or_at`).
     pub at: usize,
 }
@@ -45,21 +45,21 @@ impl ParameterSpecification {
 /// [ISO/IEC 9075-2:2023 §6.4] What a `<target specification>` names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TargetKind {
-    /// A `<host parameter specification>`: `name` is a parameter of the
+    /// A `<host parameter specification>`. Its `name` is a parameter of the
     /// procedure the statement is of [X3.135-1986 §5.6].
     Parameter,
     /// [§6.4 SR7, §6.6 SR13] A new transition variable column reference of
-    /// a BEFORE trigger: `name` is the column of the new row it assigns.
+    /// a BEFORE trigger. Its `name` is the column of the new row it assigns.
     Transition,
     /// [§6.8 SR1, §6.6 SR8] An `<SQL parameter reference>` in the body of
-    /// an SQL-invoked procedure: `name` is the SQL parameter it assigns;
-    /// [ISO/IEC 9075-4:2006 draft §6.2] or an SQL variable reference, in
+    /// an SQL-invoked procedure. Its `name` is the SQL parameter it assigns.
+    /// [ISO/IEC 9075-4:2006 draft §6.2] Or it is an SQL variable reference, in
     /// the scope of its declaration.
     Routine,
 }
 
 /// [ISO/IEC 9075-2:2023 §6.4] The `<simple value specification>` of a
-/// `<target array element specification>`: a `<literal>`, or an `<SQL
+/// `<target array element specification>`. It is a `<literal>`, or an `<SQL
 /// parameter reference>` of the procedure whose body it is in. Its other
 /// forms, a `<host parameter name>` and an `<embedded variable name>`, are
 /// never where an array may be a target, an SQL parameter's or a new row

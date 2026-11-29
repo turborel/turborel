@@ -444,7 +444,7 @@ fn extract_name(field: ExtractField) -> &'static str {
     }
 }
 
-// Unit tests: the bodies over vectors of EXTRACT and CAST against their
+// Unit tests of the bodies over vectors of EXTRACT and CAST against their
 // calls of each value (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests;

@@ -1,13 +1,13 @@
 //! Abstract syntax of the SQL/XML operators that evaluate XQuery
-//! [ISO/IEC 9075-14:2006 draft §6.18, §7.1, §8.4]: XMLQUERY, XMLEXISTS
+//! [ISO/IEC 9075-14:2006 draft §6.18, §7.1, §8.4]. They are XMLQUERY, XMLEXISTS
 //! and XMLTABLE.
 
 use super::super::{DefaultOption, TypeName, ValueExpression};
 use super::{NamespaceItem, Passing, Returning};
 
-/// [§6.18] `<XML query argument>`: a `<value expression>`, and the
+/// [§6.18] `<XML query argument>`. It is a `<value expression>`, and the
 /// `<identifier>` AS names it of an `<XML query variable>`, none of the
-/// `<XML query context item>`; its `<XML passing mechanism>`, if written.
+/// `<XML query context item>`, and its `<XML passing mechanism>`, if written.
 #[derive(Debug, Clone)]
 pub struct XmlArgument {
     /// The `<value expression>`.

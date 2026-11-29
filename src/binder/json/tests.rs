@@ -1,5 +1,5 @@
 //! Unit tests of the SQL/JSON query operators' binding [ISO/IEC
-//! 9075-2:2023 §6.28, §6.35, §8.23, §10.14, §9.46 SR8]: the implicit
+//! 9075-2:2023 §6.28, §6.35, §8.23, §10.14, §9.46 SR8]. They cover the implicit
 //! clauses, the returned types, and the Syntax Rules checked as a
 //! statement is prepared (RULES.md R-TEST-1).
 
@@ -34,7 +34,7 @@ fn default() -> JsonValueBehavior {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.28 SR4, SR5; §6.35 SR4 to SR6, SR9;
-/// §8.23 SR1] the implicit clauses: NULL ON EMPTY and NULL ON ERROR of
+/// §8.23 SR1] the implicit clauses. They are NULL ON EMPTY and NULL ON ERROR of
 /// JSON_VALUE and JSON_QUERY, WITHOUT ARRAY and KEEP QUOTES of JSON_QUERY,
 /// FALSE ON ERROR of JSON_EXISTS; a DEFAULT's value expression taken, ON
 /// EMPTY's first.
@@ -64,7 +64,7 @@ fn the_implicit_clauses_6_28() {
 /// Verifies: [ISO/IEC 9075-2:2023 §6.28 SR2] JSON_VALUE returns a
 /// character string, a number, a truth value or a datetime; a binary
 /// string, an interval and a row type are refused -103. MC/DC of
-/// `returnable`: each of its four kinds alone, and none.
+/// `returnable` covers each of its four kinds alone, and none.
 #[test]
 fn json_value_returns_a_predefined_scalar_6_28() {
     assert!(returnable(&DataType::varying(3)));
@@ -81,9 +81,9 @@ fn json_value_returns_a_predefined_scalar_6_28() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §10.14 SR1; §10.12 SR3; §9.46 SR8;
 /// §9.48 GR4c iii; §6.35 SR3] the operands checked as a statement is
-/// prepared: a context item of no string type, a `starts with` variable
+/// prepared. A context item of no string type, a `starts with` variable
 /// that is no character string or is FORMAT JSON, a DEFAULT not cast to the
-/// returned type, and OMIT QUOTES of a JSON_QUERY RETURNING JSON, each
+/// returned type, and OMIT QUOTES of a JSON_QUERY RETURNING JSON, are each
 /// refused -103.
 #[test]
 fn the_operands_are_checked_10_14() {
@@ -97,8 +97,8 @@ fn the_operands_are_checked_10_14() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.48 GR4c iii, GR5d] a DEFAULT that
 /// can raise is bound as the lazy CASE, one that cannot as an argument;
-/// JSON_QUERY is never lazy. MC/DC of `lazy_value`: DEFAULT absent,
-/// present and safe, present and raising.
+/// JSON_QUERY is never lazy. MC/DC of `lazy_value` covers DEFAULT absent,
+/// present and safe, and present and raising.
 #[test]
 fn a_raising_default_is_bound_lazily_9_48() {
     let s = session();

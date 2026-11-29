@@ -1,4 +1,4 @@
-//! \[EXTENSION\] LINE_GRAPH ( g , L ) [GS §11.3]: the graph whose vertices
+//! \[EXTENSION\] LINE_GRAPH ( g , L ) [GS §11.3]. It is the graph whose vertices
 //! are g's edges of label L and whose edges join each such edge to each
 //! one that may follow it in a path, so a condition between consecutive
 //! edges is one between adjacent vertices (RULES.md D142).
@@ -7,7 +7,7 @@
 //! never stored. Each edge table of label L is a vertex table of it, of
 //! its own key and label L's properties. Of each two such tables, the
 //! first's end at a vertex table and the second's start there, an edge
-//! table of label FOLLOWS joins them, of no properties: an element table
+//! table of label FOLLOWS joins them, of no properties. It is an element table
 //! of a query's rows (§11.3), those of the two tables and the vertex
 //! table, each pair of edges that meet at a vertex. An undirected edge
 //! table may be followed either way, so either end may be where it meets
@@ -20,7 +20,7 @@ use crate::error::Result;
 /// The label of the line graph's edges.
 pub(super) const FOLLOWS: &str = "FOLLOWS";
 
-/// The two ends of an edge table one may arrive at and leave from: the
+/// The two ends of an edge table one may arrive at and leave from. They are the
 /// end entered, then the end left.
 fn ways(e: &ElementTableDesc) -> Vec<(&EndpointDesc, &EndpointDesc)> {
     let Some(ends) = &e.endpoints else { return Vec::new() };
@@ -75,7 +75,7 @@ pub(super) fn line_graph(base: &GraphDesc, label: &str) -> Result<GraphDesc> {
 
 /// The edge table of the line graph from edges of `first` left at end
 /// `left` to edges of `second` entered at end `entered`, both of one
-/// vertex table, of a query's rows: each edge's key, the first's as S1,
+/// vertex table, of a query's rows. They hold each edge's key, the first's as S1,
 /// S2, ..., the second's as D1, D2, ....
 fn follows(
     (first, second): (&ElementTableDesc, &ElementTableDesc),

@@ -19,14 +19,14 @@ const CHUNK_ID: &str = "CHUNK_ID";
 const CHUNK_TEXT: &str = "CHUNK_TEXT";
 const EMBEDDING: &str = "EMBEDDING";
 
-/// The text list's read: its table, key and text column, quoted.
+/// The text list's read. It holds its table, key and text column, quoted.
 pub(super) struct Ranked {
     pub(super) table: String,
     pub(super) key: String,
     pub(super) text: String,
 }
 
-/// The vector list's read: its table, as a hint names it, its key, vector
+/// The vector list's read. It holds its table, as a hint names it, its key, vector
 /// and text columns, quoted, and the index's name and metric.
 pub(super) struct Nearest {
     pub(super) table: String,
@@ -38,7 +38,7 @@ pub(super) struct Nearest {
     pub(super) metric: Option<String>,
 }
 
-/// What `search` reads: each list's read; of an index that embeds its
+/// What `search` reads. It holds each list's read and, of an index that embeds its
 /// text, its model, as a string, and its table of chunks, from which the
 /// text list takes a document's best chunk.
 pub(super) struct Read {
@@ -48,7 +48,7 @@ pub(super) struct Read {
     pub(super) chunks: Option<String>,
 }
 
-/// `qn` as written: two delimited identifiers.
+/// `qn` as written, as two delimited identifiers.
 fn written(qn: &QualifiedName) -> String {
     format!("{}.{}", quoted(&qn.auth), quoted(&qn.ident))
 }
@@ -59,7 +59,7 @@ fn column_name(desc: &TableDesc, ix: &IndexDesc, at: usize) -> Result<String> {
     column.map(|c| quoted(&c.name)).ok_or_else(|| refused(format!("the index {} has no column {at}", ix.name)))
 }
 
-/// The column of DOC_ID, quoted: the table's primary key of one column.
+/// The column of DOC_ID, quoted. It is the table's primary key of one column.
 fn document_key(desc: &TableDesc, ix: &IndexDesc) -> Result<String> {
     let key = match desc.primary_key() {
         Some([key]) => desc.columns.get(*key),

@@ -1,6 +1,6 @@
 //! \[EXTENSION\] The clauses of a GQL linear statement lowered to SQL
 //! (RULES.md D144), each a map from binding tables to binding tables
-//! [P2 §5.1]: MATCH and OPTIONAL MATCH join the table with the pattern's
+//! [P2 §5.1]. MATCH and OPTIONAL MATCH join the table with the pattern's
 //! matches on the variables they share, its WHERE their join's
 //! condition; FILTER restricts; LET adds a column; FOR an element of a
 //! list per row; ORDER BY with OFFSET and LIMIT pages; CALL joins with a
@@ -14,10 +14,10 @@ use super::{Graph, Kind, Lowered, Lowering, Var, misused, quote};
 use crate::ast::{GqlCall, GqlClause, GqlCondition, GqlExpression, GqlPage, GqlSpan, GraphPattern, TableName};
 use crate::error::{Code, Result, SqlError};
 
-/// A binding table: its SQL and its variables.
+/// A binding table. It holds its SQL and its variables.
 #[derive(Debug, Clone)]
 pub(crate) struct Table {
-    /// A `<query expression>`: "$UNIT", then each variable's columns.
+    /// A `<query expression>`. It gives "$UNIT", then each variable's columns.
     pub(crate) sql: String,
     /// Its variables, in the order of their columns.
     pub(crate) vars: Vec<Var>,
@@ -211,7 +211,7 @@ impl Lowering<'_> {
         }
     }
 
-    /// The distinct rows of `table`'s variables `vars`: an inline
+    /// The distinct rows of `table`'s variables `vars`. They are an inline
     /// procedure's start, its scope.
     pub(crate) fn imported(&self, table: &Table, vars: &[Var]) -> Table {
         let a = self.alias();
@@ -240,7 +240,7 @@ impl Lowering<'_> {
         Table { sql, vars }
     }
 
-    /// CALL of the procedure `name`: the rows of the table function of
+    /// CALL of the procedure `name`. It gives the rows of the table function of
     /// that name, of the arguments as each row of `table` gives them.
     fn named_call(
         &self,

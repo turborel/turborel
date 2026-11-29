@@ -8,7 +8,7 @@ use super::{Attrs, Known};
 use crate::logical::{Cond, Expr, OuterJoin, cond_columns, expr_columns};
 use crate::value::CompOp;
 
-/// Whether `e` gives one value of one row: no subquery, no NEXT VALUE FOR
+/// Whether `e` gives one value of one row. It has no subquery, no NEXT VALUE FOR
 /// and no function or routine that is not deterministic [§9.16]. A parameter and an
 /// outer reference are one value in each evaluation, as is a datetime
 /// value function in a statement.
@@ -27,8 +27,8 @@ pub(in crate::binder) fn deterministic(e: &Expr) -> bool {
     }
 }
 
-/// Whether the condition `c` is deterministic: of deterministic
-/// expressions, and no subquery.
+/// Whether the condition `c` is deterministic. It is of deterministic
+/// expressions, and has no subquery.
 pub(super) fn deterministic_cond(c: &Cond) -> bool {
     match c {
         Cond::Const(_) => true,
@@ -51,7 +51,7 @@ fn and_components<'c>(c: &'c Cond, out: &mut Vec<&'c Cond>) {
     }
 }
 
-/// Whether `e` is deterministic and references no column: one value in
+/// Whether `e` is deterministic and references no column. It is then one value in
 /// all the rows, as a `<literal>` is [§4.26.12 note 68].
 fn constant(e: &Expr) -> bool {
     let mut read = Vec::new();
@@ -59,7 +59,7 @@ fn constant(e: &Expr) -> bool {
     read.is_empty() && deterministic(e)
 }
 
-/// The column `e` is, a null where the column is: the column, or a sort
+/// The column `e` is, a null where the column is. It is the column, or a sort
 /// key of it.
 fn bare_column(e: &Expr) -> Option<usize> {
     match e {
@@ -88,7 +88,7 @@ pub(super) fn by_sort_key(e: &Expr) -> bool {
 }
 
 impl Known {
-    /// The column `e` is a reference to, compared by its own values: the
+    /// The column `e` is a reference to, compared by its own values. It is the
     /// column itself, or its sort key by the collation of its base table's
     /// column, which compares its values as they are told apart.
     pub(super) fn compared_column(&self, e: &Expr) -> Option<usize> {
@@ -116,7 +116,7 @@ impl Known {
         }
     }
 
-    /// [§4.26.12, §4.26.14] The rows of it `cond` is true of: what is
+    /// [§4.26.12, §4.26.14] The rows of it `cond` is true of. What is
     /// known of it holds of them, and of each equality AND-component of
     /// `cond`, as `equal` says; each column an AND-component compares, or
     /// says IS NOT NULL of, is not null in them.
@@ -181,7 +181,7 @@ impl Known {
     }
 
     /// [§4.26.7] Of an outer join, the operand whose rows may be extended
-    /// with nulls: only its dependencies A ↦ B of its own columns where a
+    /// with nulls. Only its dependencies A ↦ B of its own columns where a
     /// column of A is known not null hold, as an extended row has a null
     /// there and a row of it has not; none of its columns is known not
     /// null.
@@ -194,7 +194,7 @@ impl Known {
 
     /// [§4.26.7] Of a LEFT join if `left`, else a RIGHT one, on a
     /// deterministic condition `cond`, of `width` columns of its first
-    /// operand: the columns of the preserved operand `cond` references
+    /// operand. The columns of the preserved operand `cond` references
     /// (DJA, or DJB) determine each column of the other that an equality
     /// AND-component of it compares with a constant or with a column of
     /// the preserved operand; and that column is null wherever that one is,
@@ -227,7 +227,7 @@ impl Known {
 }
 
 /// [§4.26.7] A LEFT, RIGHT or FULL join `kind` of the rows `left` and
-/// `right` on `cond`: of each operand whose rows may be extended with
+/// `right` on `cond`. What is known of it is, of each operand whose rows may be extended with
 /// nulls, only what `Known::null_extended` keeps; of the preserved one,
 /// what is known; of a LEFT or RIGHT join on a deterministic condition,
 /// what `Known::preserving` adds; of each operand's BUC-sets and BPK-sets,

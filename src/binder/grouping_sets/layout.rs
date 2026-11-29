@@ -25,7 +25,7 @@ use crate::storage::Row;
 use crate::value::collation::CollationRef;
 use crate::value::{CompOp, Decimal, Value};
 
-/// A `<grouping column reference>` resolved: its column of the FROM row,
+/// A `<grouping column reference>` resolved. It holds its column of the FROM row,
 /// its collation, and whether a `<collate clause>` gave it.
 struct Reference {
     pos: usize,
@@ -33,7 +33,7 @@ struct Reference {
     explicit: bool,
 }
 
-/// A column grouped by, PC [SR17d]: its column of the FROM row, the
+/// A column grouped by, PC [SR17d]. It holds its column of the FROM row, the
 /// result column its value is in SL2 [SR17l], and its references.
 struct Grouped {
     pos: usize,
@@ -41,7 +41,7 @@ struct Grouped {
     references: Vec<usize>,
 }
 
-/// The grouping sets `sets`, resolved: the references, the columns, and
+/// The grouping sets `sets`, resolved. They give the references, the columns, and
 /// each set's references, sorted, a set alike to one before left out if
 /// `distinct` [SR17n, UNION DISTINCT].
 struct Resolved {
@@ -55,7 +55,7 @@ fn integer(n: usize) -> Value {
     Value::Exact(Decimal::new(i128::try_from(n).unwrap_or(i128::MAX), 0))
 }
 
-/// [SR1 to SR3] `gc`, resolved: its column of the FROM row, of a type of
+/// [SR1 to SR3] `gc`, resolved. It gives its column of the FROM row, of a type of
 /// grouping operands, and the collation it groups by.
 fn reference(binder: &Binder<'_>, gc: &GroupingColumn) -> Result<(usize, OutColumn, Reference)> {
     let (pos, data_type) = binder.resolve(&gc.column)?;
@@ -96,9 +96,9 @@ fn resolved(binder: &Binder<'_>, sets: &[Set<'_>], distinct: bool) -> Result<Res
     Ok(r)
 }
 
-/// Where the grouping's columns are: in the rows grouped, the first of
-/// the unnested ones after the FROM row's `w`, and the first appended; and
-/// among the groups' columns.
+/// Where the grouping's columns are. In the rows grouped, they are the first
+/// of the unnested ones after the FROM row's `w`, and the first appended.
+/// It also says where they are among the groups' columns.
 struct Places {
     w: usize,
     p: usize,
@@ -124,7 +124,7 @@ impl Places {
 }
 
 /// The grouping of the grouping sets `sets` of a query bound by `binder`,
-/// DISTINCT if `distinct`: the columns of the rows grouped it groups by,
+/// DISTINCT if `distinct`. It gives the columns of the rows grouped it groups by,
 /// what each groups by, and the sets.
 pub(super) fn laid_out(binder: &Binder<'_>, sets: &[Set<'_>], distinct: bool) -> Result<(Vec<usize>, Vec<Option<CollationRef>>, Sets)> {
     let r = resolved(binder, sets, distinct)?;
@@ -179,7 +179,7 @@ fn sets_of(r: &Resolved, at: &Places, distinct: bool) -> Sets {
     Sets { pcs, values, left_out, bits, collections, names, appended, seeds, masked, sl2 }
 }
 
-/// The value of the column grouped by `c`, of a group: its reference's
+/// The value of the column grouped by `c`, of a group. It is its reference's
 /// group column, or, if it is grouped by under more than one collation
 /// (`split`), that of the first of them its set has, the first of whose
 /// flags is the group column `flags`.
@@ -194,8 +194,8 @@ fn value_of(c: &Grouped, split: &[usize], flags: usize) -> Expr {
     Expr::Column(*only)
 }
 
-/// [GR2a] The group of the empty grouping set of ordinal `n`: each
-/// reference's value null, the ordinal, each bit 1, each flag false.
+/// [GR2a] The group of the empty grouping set of ordinal `n`. Each
+/// reference's value is null, it has the ordinal, each bit is 1, and each flag is false.
 fn seed(n: usize, refs: usize, at: &Places) -> Row {
     let mut row = vec![Value::Null; refs];
     row.push(integer(n));
@@ -205,7 +205,7 @@ fn seed(n: usize, refs: usize, at: &Places) -> Row {
 }
 
 /// [SR17n] Whether GROUP BY DISTINCT's UNION DISTINCT can find two rows
-/// alike that the grouping keeps apart: of two sets of the same columns,
+/// alike that the grouping keeps apart. It can of two sets of the same columns,
 /// grouped by different collations, or of a column grouped by a collation
 /// a `<collate clause>` gave, not the one its values are compared by. Any
 /// other two rows differ in a GROUPING bit or in a grouping value.

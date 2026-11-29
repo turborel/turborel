@@ -1,6 +1,6 @@
 //! Abstract syntax of structured types, their methods, and what is defined
 //! for a user-defined type [ISO/IEC 9075-2:2023 §11.51 to §11.58, §11.60,
-//! §11.63, §11.65, §11.67 to §11.70], as written: attributes, method
+//! §11.63, §11.65, §11.67 to §11.70], as written. They are attributes, method
 //! specifications and SQL-invoked methods, ALTER TYPE, user-defined casts,
 //! orderings and transforms, and SET TRANSFORM GROUP [§19.9] (RULES.md D81).
 
@@ -25,7 +25,7 @@ pub struct AttributeDefinition {
     pub at: usize,
 }
 
-/// [ISO/IEC 9075-2:2023 §11.51] `<reference type specification>`: how
+/// [ISO/IEC 9075-2:2023 §11.51] `<reference type specification>`. It is how
 /// the values of a reference type of it are made.
 #[derive(Debug, Clone)]
 pub enum RefRepresentation {
@@ -38,7 +38,7 @@ pub enum RefRepresentation {
     Derived(Vec<String>),
 }
 
-/// [ISO/IEC 9075-2:2023 §11.51] The kind of a method: INSTANCE, the
+/// [ISO/IEC 9075-2:2023 §11.51] The kind of a method. It is INSTANCE, the
 /// default \[SR9b i\], STATIC or CONSTRUCTOR.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MethodKind {
@@ -72,7 +72,7 @@ pub struct MethodSpecification {
     pub kind: MethodKind,
     /// The `<method name>`.
     pub name: String,
-    /// The `<SQL parameter declaration>`s, in order: the unaugmented list.
+    /// The `<SQL parameter declaration>`s, in order. It is the unaugmented list.
     pub parameters: Vec<ParameterDeclaration>,
     /// The `<returns data type>`.
     pub returns: TypeName,
@@ -169,7 +169,7 @@ pub enum MethodSignature {
 }
 
 /// [ISO/IEC 9075-2:2023 §11.60] A `<schema function>` of an SQL-invoked
-/// method: CREATE `<method specification designator>` `<routine body>`
+/// method. It is written CREATE `<method specification designator>` `<routine body>`.
 #[derive(Debug, Clone)]
 pub struct MethodDefinition {
     /// The method specification it gives the body of.
@@ -202,7 +202,7 @@ pub struct CastDefinition {
     pub at: usize,
 }
 
-/// [ISO/IEC 9075-2:2023 §11.65] `<ordering form>`: EQUALS ONLY or ORDER
+/// [ISO/IEC 9075-2:2023 §11.65] `<ordering form>`. It is EQUALS ONLY or ORDER
 /// FULL.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OrderingForm {
@@ -251,7 +251,7 @@ pub enum TransformKind {
 pub struct TransformGroup {
     /// The `<group name>`, and where it is written.
     pub name: (String, usize),
-    /// Its `<transform element>`s: each function's kind and designator.
+    /// Its `<transform element>`s. Each is a function's kind and designator.
     pub elements: Vec<(TransformKind, RoutineDesignator)>,
 }
 
@@ -266,7 +266,7 @@ pub struct TransformDefinition {
     pub groups: Vec<TransformGroup>,
 }
 
-/// [ISO/IEC 9075-2:2023 §11.68] `<alter group>`: a group's name and what
+/// [ISO/IEC 9075-2:2023 §11.68] `<alter group>`. It is a group's name and what
 /// is done to it.
 #[derive(Debug, Clone)]
 pub struct AlterGroup {
@@ -307,11 +307,11 @@ pub enum TransformGroupSetting {
 }
 
 /// [ISO/IEC 9075-2:2023 §6.17 to §6.24, §6.33, §6.4]
-/// An expression of user-defined types and references: a `ValueExpression::
+/// An expression of user-defined types and references. It is a `ValueExpression::
 /// Structured`.
 #[derive(Debug, Clone)]
 pub enum StructuredExpression {
-    /// [§6.18] `<method invocation>`: `<value expression primary>` .
+    /// [§6.18] `<method invocation>`. It is `<value expression primary>` .
     /// `<method name>` \[`<SQL argument list>`\], or a `<generalized
     /// invocation>` ( `<value expression primary>` AS `<data type>` ) .
     /// `<method name>` \[`<SQL argument list>`\].
@@ -348,7 +348,7 @@ pub enum StructuredExpression {
     Treat {
         /// The operand.
         subject: super::ValueExpression,
-        /// The `<target subtype>`: a user-defined type, or a reference type.
+        /// The `<target subtype>`. It is a user-defined type, or a reference type.
         target: TypeName,
     },
     /// [§6.33] `<specific type method>` ::= `<user-defined type value
@@ -383,7 +383,7 @@ pub enum StructuredExpression {
 }
 
 /// [ISO/IEC 9075-2:2023 §8.19] `<type predicate>` ::= `<row value
-/// predicand>` IS \[NOT\] OF ( `<type list>` ): each type, ONLY if `.0`.
+/// predicand>` IS \[NOT\] OF ( `<type list>` ). It holds each type, with ONLY if `.0`.
 #[derive(Debug, Clone)]
 pub struct TypeList(pub Vec<(bool, TypeName)>);
 
@@ -435,7 +435,7 @@ pub struct ColumnOptions {
 }
 
 impl StructuredExpression {
-    /// Calls `f` with each value expression it is made of: its subject and
+    /// Calls `f` with each value expression it is made of. They are its subject and
     /// its arguments.
     pub fn for_each_child<'a>(&'a self, f: &mut dyn FnMut(&'a super::ValueExpression)) {
         match self {

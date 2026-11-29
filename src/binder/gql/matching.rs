@@ -1,5 +1,5 @@
 //! \[EXTENSION\] A GQL MATCH's graph pattern as a GRAPH_TABLE (RULES.md
-//! D144): `bind_match`, the one function through which a GQL query
+//! D144), by `bind_match`, the one function through which a GQL query
 //! reads a graph's matches.
 //!
 //! Its pattern is written again as a GRAPH_TABLE's (`gql/pattern.rs`),
@@ -7,7 +7,7 @@
 //! restrictors over whole paths, its selectors, CHEAPEST among them, its
 //! match mode and its WHERE, and the binder checks the graph's
 //! privileges as it does any GRAPH_TABLE's. Its COLUMNS give each
-//! variable's columns of the binding table: of an element its identity,
+//! variable's columns of the binding table. Of an element they are its identity,
 //! label set and properties; of a path its elements as JSON and each path
 //! function's value; of a group variable its identities, number and each
 //! property's values, as arrays. It reads the binding table before it
@@ -20,10 +20,10 @@ use crate::ast::{GqlSpan, GraphPattern};
 use crate::catalog::{identifier, qualified_identifier};
 use crate::error::Result;
 
-/// A pattern's matches: a GRAPH_TABLE, and the variables of its columns.
+/// A pattern's matches. It holds a GRAPH_TABLE, and the variables of its columns.
 #[derive(Debug, Clone)]
 pub(crate) struct Matched {
-    /// A `<table primary>` without its correlation name: "$M", then each
+    /// A `<table primary>` without its correlation name. It gives "$M", then each
     /// variable's columns.
     pub(crate) table: String,
     /// Its variables.
@@ -86,8 +86,8 @@ fn columns(graph: &Graph, b: &Bound) -> Vec<String> {
     }
 }
 
-/// The label set of element variable `x`, `|A|B|`: of an open graph its
-/// LABELS; else of each label `labels` names, whether `x` has it. Each
+/// The label set of element variable `x`, `|A|B|`. Of an open graph it is its
+/// LABELS. Else it says, of each label `labels` names, whether `x` has it. Each
 /// CASE's empty arm is of varying length, so the CASE is too and a label
 /// `x` lacks adds no padding [ISO/IEC 9075-2:2023 §9.5 SR3a iii 2].
 fn label_set(graph: &Graph, x: &str, labels: &[String]) -> String {

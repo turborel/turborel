@@ -70,7 +70,7 @@ pub(super) fn candidates<'g>(graph: &'g Graph, kind: ElementKind, label: Option<
 }
 
 /// The variable `name` of an element of kind `kind` that binds to one of
-/// `tables`: each property of their labels, of the type of the first
+/// `tables`. It has each property of their labels, of the type of the first
 /// that has it.
 pub(crate) fn element_var(graph: &Graph, name: &str, kind: ElementKind, tables: &[&ElementTableDesc]) -> Var {
     let edge = kind == ElementKind::Edge;

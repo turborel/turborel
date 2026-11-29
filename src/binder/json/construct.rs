@@ -1,6 +1,6 @@
 //! [ISO/IEC 9075-2:2023 §6.34, §10.11, §8.22] The SQL/JSON constructor
 //! functions, the `<JSON aggregate function>`s and the `<JSON predicate>`
-//! bound: JSON_OBJECT and JSON_ARRAY by enumeration each a call of a
+//! bound. JSON_OBJECT and JSON_ARRAY by enumeration are each a call of a
 //! function of its own (`JsonConstruct`); JSON_ARRAY by query the
 //! aggregate of its query's rows, as ARRAY by query is
 //! (`Binder::query_aggregate`); JSON_OBJECTAGG and JSON_ARRAYAGG set
@@ -175,7 +175,7 @@ impl Binder<'_> {
         self.aggregate(AggregateRef(Arc::new(func)), (Some(row), false), sf.filter.as_deref(), scope)
     }
 
-    /// [§10.11 SR5, GR5] JSON_ARRAYAGG ( V ORDER BY K1, ... ): the
+    /// [§10.11 SR5, GR5] JSON_ARRAYAGG ( V ORDER BY K1, ... ). It is the
     /// aggregate of the ROW ( V, K1, ... ), so a null V is kept, ordered
     /// by its keys, each as its collation orders it [§9.15], as ARRAY_AGG
     /// is.
@@ -200,7 +200,7 @@ impl Binder<'_> {
 
 impl Binder<'_> {
     /// [§10.11 SR1] The type the `<JSON aggregate function>` `function`
-    /// of `json` returns, its value `arg`: of its `<JSON output
+    /// of `json` returns, its value `arg`. It is that of its `<JSON output
     /// clause>`; without one, JSON if its value is of the JSON type
     /// \[SR1a\], which `arg` bound by itself, as its rows bind it, shows
     /// (Feature T801); else `IMPLICIT_RETURNING` \[SR1b\].
@@ -220,7 +220,7 @@ impl Binder<'_> {
     }
 }
 
-/// [§6.34 SR2a, §10.11 SR1a] Whether RETURNING JSON is implicit: no
+/// [§6.34 SR2a, §10.11 SR1a] Whether RETURNING JSON is implicit. It is if no
 /// `<JSON output clause>` is `written`, and an input is of a type of
 /// `types` that is JSON (Feature T801).
 fn implicit_json(written: Option<&JsonOutput>, types: &[&DataType]) -> bool {

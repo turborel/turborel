@@ -43,7 +43,7 @@ use crate::logical::Expr;
 use crate::value::DataType;
 
 impl Binder<'_> {
-    /// [§6.28, §6.34, §6.35] The SQL/JSON function `j` that is a value: a
+    /// [§6.28, §6.34, §6.35] The SQL/JSON function `j` that is a value. It is a
     /// query operator, or a constructor (`binder/json/construct.rs`).
     pub(super) fn json_expression(&self, j: &JsonExpression, scope: Scope<'_>) -> Result<(Expr, DataType)> {
         match j {
@@ -53,7 +53,7 @@ impl Binder<'_> {
         }
     }
 
-    /// [§8.23, §6.28, §6.35] The SQL/JSON query operator `j`: a call of
+    /// [§8.23, §6.28, §6.35] The SQL/JSON query operator `j`. It is a call of
     /// its function, and its declared type.
     ///
     /// # Errors
@@ -105,7 +105,7 @@ impl Binder<'_> {
     }
 
     /// The operands of `j`, bound to `exprs` of `types`, checked by the
-    /// Syntax Rules, its path parsed to `path`: the context item's
+    /// Syntax Rules, its path parsed to `path`. They are the context item's
     /// [§10.14 SR1], each argument's [§10.12 SR3, SR6 to SR8, §9.46 SR8],
     /// and each DEFAULT's, which is cast to the returned type [§9.48 GR4c
     /// iii, GR5d].
@@ -198,7 +198,7 @@ fn default_of(behavior: &JsonValueBehavior) -> Option<&ValueExpression> {
     }
 }
 
-/// [§6.28 SR1, SR2] The type JSON_VALUE returns: that of its `<JSON
+/// [§6.28 SR1, SR2] The type JSON_VALUE returns. It is that of its `<JSON
 /// returning clause>`, `written`, a `<predefined type>` of a character
 /// string, a number, a truth value or a datetime; without one, the
 /// implementation-defined `IMPLICIT_RETURNING` (ID074).

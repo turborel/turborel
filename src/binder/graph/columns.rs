@@ -1,4 +1,4 @@
-//! \[EXTENSION\] What a GRAPH_TABLE gives of each match [GS §8]: its rows
+//! \[EXTENSION\] What a GRAPH_TABLE gives of each match [GS §8]. This covers its rows
 //! clause, its COLUMNS, each named [R8.2], `v.*` every property of `v`;
 //! its element patterns' conditions, the WHERE and the property
 //! specifications; COST of a CHEAPEST selector [GS §7.2]; and how each
@@ -27,7 +27,7 @@ use crate::value::{CompOp, DataType, Decimal, Value};
 /// The rule a set function in COST breaks.
 const ONE_EDGE: &str = "[GS §7.2] COST is of one edge, so it holds no set function";
 
-/// The variables the rows clause `rows` declares: name, whether an edge's,
+/// The variables the rows clause `rows` declares, each with its name, whether an edge's,
 /// and where.
 pub(super) fn row_variables(rows: &GraphRows) -> Vec<(String, bool, usize)> {
     match rows {
@@ -50,7 +50,7 @@ pub(super) fn rows(rows: &GraphRows, names: &[String]) -> Result<RowsShape> {
 }
 
 /// \[GS §6.1, §6.8\] The condition of element pattern `p` of variable
-/// `own`: its WHERE, and each property specification an equality.
+/// `own`. It is its WHERE, and each property specification an equality.
 pub(super) fn element_condition(binder: &Binder<'_>, p: &ElementPattern, (own, g): (usize, &Graphing), scope: Scope<'_>) -> Result<Cond> {
     let mut conds = Vec::new();
     if let Some(w) = &p.where_clause {
@@ -117,7 +117,7 @@ fn result_column(name: String, data_type: DataType) -> ColumnDesc {
 }
 
 /// \[GS §8 R8.2\] COLUMNS of `g`, bound in `scope`, and the result's
-/// columns: one of each item, of each property of `v` of `v.*`.
+/// columns. There is one of each item, of each property of `v` of `v.*`.
 ///
 /// # Errors
 ///

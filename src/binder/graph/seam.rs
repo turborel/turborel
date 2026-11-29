@@ -1,5 +1,5 @@
 //! \[EXTENSION\] Where the binder meets the graph pattern matching
-//! language: a graph predicate or function outside a GRAPH_TABLE, which
+//! language. That is a graph predicate or function outside a GRAPH_TABLE, which
 //! only a GRAPH_TABLE's conditions and columns may have
 //! (`binder/graph.rs`).
 

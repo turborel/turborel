@@ -22,7 +22,7 @@ fn integer() -> DataType {
     DataType::Exact { precision: INTEGER_PRECISION, scale: 0, spelled: Spelled::Integer }
 }
 
-/// The type `sql` spells: INTEGER, BOOLEAN or VARCHAR(10).
+/// The type `sql` spells. It is INTEGER, BOOLEAN or VARCHAR(10).
 fn ty(sql: &str) -> DataType {
     match sql {
         "INTEGER" => integer(),
@@ -158,7 +158,7 @@ fn passed_on(called: Called) -> Result<Option<(Expr, DataType)>> {
     }
 }
 
-/// The `<routine invocation>` `sql`: its schema, name and arguments.
+/// The `<routine invocation>` `sql`. It gives its schema, name and arguments.
 fn call(sql: &str) -> (Option<String>, String, Vec<ValueExpression>) {
     let ValueExpression::Call { schema, name, args, .. } = expr(sql) else { panic!("no call: {sql}") };
     (schema, name, args)

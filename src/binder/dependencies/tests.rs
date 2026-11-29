@@ -304,7 +304,7 @@ fn groups_set_operations_and_collections() {
     assert!(!unnest(true, dice(Expr::Column(1))).determines(&[0, 1, 2, 4], 3));
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.27] the left-most rule: of
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.27] the left-most rule. Of
 /// two sets of columns, in order of their numbers, the shorter extended
 /// with zeros, the first that differ the smaller; alike, neither.
 #[test]

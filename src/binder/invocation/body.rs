@@ -1,5 +1,5 @@
 //! [ISO/IEC 9075-2:2023 §11.60, §16.2, §6.6 SR8] The SQL routine body of
-//! an SQL-invoked function, bound: its `<return statement>`'s value as a
+//! an SQL-invoked function, bound. It is its `<return statement>`'s value as a
 //! subquery over the row of the function's parameters (RULES.md D73).
 //!
 //! The body is bound as the owner of the routine's schema binds it, its
@@ -42,11 +42,11 @@ use crate::parser::{MAX_NESTING_DEPTH, Parser};
 use crate::value::DataType;
 use crate::value::precedence::in_precedence_list;
 
-/// \[DESIGN\] What a function's body is bound as: its value, and what it
+/// \[DESIGN\] What a function's body is bound as. It holds its value, and what it
 /// possibly does with SQL-data.
 #[derive(Debug, Clone)]
 pub struct FunctionBody {
-    /// The value of its `<return statement>`: a subquery of one row and one
+    /// The value of its `<return statement>`. It is a subquery of one row and one
     /// column over the row of the function's parameters, each parameter's
     /// outer expression `Expr::Column` of its ordinal position. None of a
     /// body run as a program, and of a body that is neither a `<return
@@ -101,7 +101,7 @@ pub fn routine_definition(text: &str, module: Option<String>) -> Result<RoutineD
 }
 
 /// The `<SQL-invoked routine>` of the routine `desc`, read again from its
-/// text: of a module's, in the module, so MODULE.T names its declared
+/// text. A module's is read in the module, so MODULE.T names its declared
 /// tables [ISO/IEC 9075-4:2006 draft §12.8 GR2b].
 ///
 /// # Errors
@@ -151,7 +151,7 @@ pub fn bind_function_body(cx: Context<'_>, desc: &SqlRoutineDesc, definition: &R
 }
 
 /// The specific names of the functions whose bodies are being bound, the
-/// outermost first: what `invoked` holds before its entry of no schema,
+/// outermost first. They are what `invoked` holds before its entry of no schema,
 /// which marks where the routines a body invokes begin. None if it has
 /// none, as a statement's own list has not.
 pub(super) fn chain_of(invoked: Option<&Invoked>) -> Vec<QualifiedName> {
@@ -208,7 +208,7 @@ pub(crate) fn bind_procedure_program(cx: Context<'_>, desc: &SqlRoutineDesc) -> 
 }
 
 /// [ISO/IEC 9075-4:2006 draft §11.2] What the body of `desc`, an SQL control
-/// statement, is bound over: its parameters, its CALLs bound with it.
+/// statement, is bound over. It holds its parameters, and its CALLs bound with it.
 fn inline_frame(desc: &SqlRoutineDesc, path: Vec<String>) -> Frame {
     let scope = RoutineScope::of(desc, path);
     let kind = if desc.function() { Kind::Function } else { Kind::Procedure };
@@ -307,7 +307,7 @@ fn returned(cx: Context<'_>, (desc, definition): (&SqlRoutineDesc, &RoutineDefin
 }
 
 /// [ISO/IEC 9075-2:2023 §6.6 SR8] The row of the parameters of `desc`, as
-/// a table of no schema whose correlation name is the routine's name: a
+/// a table of no schema whose correlation name is the routine's name. It has a
 /// column of each parameter, in order, of its declared type.
 fn parameters_item(desc: &SqlRoutineDesc) -> FromItem {
     let columns: Vec<ColumnDesc> = desc

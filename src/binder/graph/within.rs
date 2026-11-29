@@ -1,4 +1,4 @@
-//! \[EXTENSION\] EXISTS IN PATH p ( `<pattern>` ) [GS §11.2]: whether the
+//! \[EXTENSION\] EXISTS IN PATH p ( `<pattern>` ) [GS §11.2]. It tests whether the
 //! pattern matches the path p binds, walked in path order. Each pattern
 //! is bound as a path pattern of its own, numbered after the graph
 //! pattern's, its variables and prefilters the GRAPH_TABLE's; the
@@ -14,7 +14,7 @@ use crate::parser::{in_path_patterns, normalize_within};
 ///
 /// # Errors
 ///
-/// SQLCODE -103 if one declares a variable of `pattern`: its variables
+/// SQLCODE -103 if one declares a variable of `pattern`. Its variables
 /// are its own.
 pub(super) fn patterns(g: &GraphTable, pattern: &GraphPattern) -> Result<Vec<ParenthesizedPath>> {
     let within: Vec<ParenthesizedPath> = in_path_patterns(g)?.iter().enumerate().map(|(k, p)| normalize_within(p, k)).collect();

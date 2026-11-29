@@ -91,8 +91,8 @@ impl Binder<'_> {
         Ok((Expr::Arith(Box::new(a), op, Box::new(b)), t))
     }
 
-    /// [ISO/IEC 9075:1992 §17.6 GR5f-h] The two operands of `op` bound: a
-    /// `<dynamic parameter specification>` among them taking the type
+    /// [ISO/IEC 9075:1992 §17.6 GR5f-h] The two operands of `op` bound. A
+    /// `<dynamic parameter specification>` among them takes the type
     /// `interval::assumed` gives. If both are, neither takes one \[GR4c\].
     fn operands(&self, (a, b): (&ValueExpression, &ValueExpression), op: ArithOp, scope: Scope<'_>) -> Result<[(Expr, DataType); 2]> {
         match (dynamic_of(a), dynamic_of(b)) {
@@ -151,7 +151,7 @@ mod tests {
 
     /// Verifies: [ISO/IEC 9075-2:2023 §6.30 SR1c ii, iii] (IV136) the
     /// precision of a sum, difference or product is the digits its
-    /// operands' types give, up to 38: two DECIMAL(15,2) sum to 16 digits
+    /// operands' types give, up to 38. Two DECIMAL(15,2) sum to 16 digits
     /// and multiply to 30, two INTEGERs to 11 and 20, and two of 30 digits
     /// to 38 either way.
     #[test]

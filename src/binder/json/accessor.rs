@@ -1,6 +1,6 @@
 //! [ISO/IEC 9075-2:2023 §6.36] The `<JSON simplified accessor>` bound, as
-//! the JSON_VALUE or JSON_QUERY it is equivalent to \[SR3\]: of a value
-//! of the JSON type \[SR2\], its op chain JC made the path `lax $JC`.
+//! the JSON_VALUE or JSON_QUERY it is equivalent to \[SR3\]. Of a value
+//! of the JSON type \[SR2\], its op chain JC is made the path `lax $JC`.
 //!
 //! A JSON column is refinable [§6.6 SR6]. So an identifier chain whose
 //! basis is one is the accessor of its other identifiers \[§6.6 SR11\].
@@ -43,11 +43,11 @@ const DEFAULT_SCALE: u32 = 0;
 /// One op of a chain bound one at a time.
 #[derive(Clone, Copy)]
 pub(in crate::binder) enum Step<'a> {
-    /// `.name`: a member accessor of the key `name`.
+    /// `.name` is a member accessor of the key `name`.
     Member(&'a str),
-    /// `[n]`: an array accessor of the value of `n`.
+    /// `[n]` is an array accessor of the value of `n`.
     Element(&'a ValueExpression),
-    /// `.name(args)`: an item method.
+    /// `.name(args)` is an item method.
     Method(&'a str, &'a [ValueExpression]),
 }
 
@@ -163,7 +163,7 @@ fn method_type(m: &Method) -> Option<DataType> {
     })
 }
 
-/// [§9.46] `key` as a `<JSON path string literal>`: in quotation marks,
+/// [§9.46] `key` as a `<JSON path string literal>`. It is in quotation marks,
 /// each quotation mark and reverse solidus escaped.
 fn path_string(key: &str) -> String {
     format!("\"{}\"", key.replace('\\', "\\\\").replace('"', "\\\""))

@@ -1,4 +1,4 @@
-//! [ISO/IEC 9075-2:2023 §7.11] A `<JSON table>` bound: transformed by its
+//! [ISO/IEC 9075-2:2023 §7.11] A `<JSON table>` bound. It is transformed by its
 //! Syntax Rules into a `json::JsonTable`, its `<JSON table primitive>`s,
 //! one of each `<JSON table columns clause>`, and its plan tree
 //! (`table/plan.rs`), and planned as a collection derived table is
@@ -68,7 +68,7 @@ struct Shape<'t> {
 }
 
 /// [ISO/IEC 9075-2:2023 §7.11] The JSON table `table`, its first column at
-/// `offset` of the FROM row: its operands bound over every item of `from`
+/// `offset` of the FROM row. Its operands are bound over every item of `from`
 /// before it [§7.6 SR5], its columns named as they are written, else by
 /// its derived column list.
 ///
@@ -102,7 +102,7 @@ pub(in crate::binder) fn json_table_item(bounds: Bounds<'_>, table: &JsonTable, 
 }
 
 /// [§7.11 SR1a, SR1e, SR1f] The operands of `table` bound, and their
-/// types: the context item, a character string, of which a `?` is
+/// types. They are the context item, a character string, of which a `?` is
 /// CHARACTER VARYING; each PASSING argument, FORMAT JSON a character
 /// string, else of a type a `<JSON argument>` has [§10.12]; each DEFAULT,
 /// cast to its column's type in `defaults`, which a `?` among them takes.
@@ -289,7 +289,7 @@ impl<'t> Shape<'t> {
     }
 }
 
-/// [§7.11 SR1f ii to iv, ix] The type of the formatted column `f`: the
+/// [§7.11 SR1f ii to iv, ix] The type of the formatted column `f`. It is the
 /// JSON type, FORMAT JSON implicit, and KEEP QUOTES; else a character
 /// string type, FORMAT JSON written.
 ///
@@ -361,7 +361,7 @@ fn json_typed(
     })
 }
 
-/// [§7.11 SR1e ii] The type of a regular column, `written`: a predefined
+/// [§7.11 SR1e ii] The type of a regular column, `written`. It is a predefined
 /// character string, numeric, Boolean or datetime type.
 fn regular_type(written: &TypeName) -> Result<DataType> {
     const CITED: &str =
@@ -387,7 +387,7 @@ fn regular_type(written: &TypeName) -> Result<DataType> {
 const IMPLICIT_MODE: &str = "lax";
 
 /// [§7.11 SR1e v, vi, SR1f xii, xiii] The path of a column named `name`,
-/// written at `at`: `written`, else `$.` and the JSON string of its name;
+/// written at `at`. It is `written`, else `$.` and the JSON string of its name;
 /// parsed, and naming no variable. \[DESIGN\] SR1e v 2 and SR1f xii 2
 /// write no `<JSON path mode>`, which §9.46 asks of every path; turborel
 /// reads the implicit path in lax mode, `lax $."NAME"`.

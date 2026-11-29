@@ -39,7 +39,7 @@ use crate::json::Path;
 use crate::logical::{Cond, Expr};
 use crate::value::{CompOp, DataType, Decimal, Value};
 
-/// A JSON_VALUE as `binder/json.rs` bound it: its path's text and parse,
+/// A JSON_VALUE as `binder/json.rs` bound it. It holds its path's text and parse,
 /// its PASSING arguments' identifiers and FORMAT JSON, and its operation.
 pub(super) struct Bound<'a> {
     /// The `<JSON path specification>` as written.

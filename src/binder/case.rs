@@ -142,7 +142,7 @@ fn string_set_type(types: &[DataType]) -> Option<DataType> {
     if !first.is_character() && !first.is_binary() {
         return None;
     }
-    // The place of each length: fixed, varying, large.
+    // The place of each length. The order is fixed, varying, large.
     let (mut length, mut rank, mut octets) = (0_u64, 0_u8, true);
     for t in types {
         let (n, r, units) = match t {

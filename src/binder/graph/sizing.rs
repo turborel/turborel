@@ -29,7 +29,7 @@ pub(super) fn of(cx: Context<'_>, g: &GraphMatch) -> GraphSizing {
 }
 
 /// An edge pattern and the label expressions of the node patterns
-/// written beside it, none of a side with none: its left, its own, its
+/// written beside it, none of a side with none. It holds its left, its own, its
 /// right, and its orientation.
 type Step<'a> = (Option<&'a LabelExpr>, Option<&'a LabelExpr>, Option<&'a LabelExpr>, Orientation);
 
@@ -78,7 +78,7 @@ fn vertex(shape: &PatternShape) -> Option<&LabelExpr> {
     labels.as_ref()
 }
 
-/// The labels a label expression matches: any, or these.
+/// The labels a label expression matches. It is any, or these.
 enum Names<'a> {
     Any,
     Of(Vec<&'a str>),

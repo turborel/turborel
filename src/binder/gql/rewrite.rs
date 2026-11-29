@@ -1,5 +1,5 @@
 //! \[EXTENSION\] A GQL expression written again as SQL over the columns of
-//! a binding table (RULES.md D144): its tokens copied, but for those of
+//! a binding table (RULES.md D144). Its tokens are copied, but for those of
 //! its variables.
 //!
 //! An element variable `x` is its identity's column, `x.p` its property's
@@ -58,7 +58,7 @@ impl Text<'_> {
     }
 }
 
-/// The variables an expression sees: each, and the correlation name of
+/// The variables an expression sees, each with the correlation name of
 /// the table whose columns hold it.
 pub(crate) type Scope<'a> = BTreeMap<String, (&'a Var, String)>;
 
@@ -95,7 +95,7 @@ pub(crate) fn rewrite(text: Text<'_>, (from, to): (usize, usize), scope: &Scope<
     Ok(out.join(" "))
 }
 
-/// Token `i` and what follows it that it heads, written again: the text,
+/// Token `i` and what follows it that it heads, written again. It gives the text,
 /// and the token after.
 pub(super) fn token(text: Text<'_>, i: usize, scope: &Scope<'_>) -> Result<(String, usize)> {
     let after_period = i > 0 && *text.tok(i.saturating_sub(1)) == Tok::Delimiter(delim::PERIOD);
@@ -131,7 +131,7 @@ fn label_or_key(text: Text<'_>, i: usize) -> bool {
     labelled || key(text, i)
 }
 
-/// Whether token `j` is a property's key: an identifier before ":", after
+/// Whether token `j` is a property's key. It is then an identifier before ":", after
 /// "{" or ",".
 fn key(text: Text<'_>, j: usize) -> bool {
     let after = j.checked_sub(1).map_or(&Tok::End, |k| text.tok(k));
@@ -146,7 +146,7 @@ fn open(var: &Var) -> bool {
 }
 
 /// A variable at token `i`, `var` held in the table `q`, or a pattern's
-/// own if `q` is `NATIVE`: its property, its label test, or itself.
+/// own if `q` is `NATIVE`. It is read as its property, its label test, or itself.
 fn variable(text: Text<'_>, i: usize, (var, q): (&Var, &str)) -> Result<(String, usize)> {
     let next = i.saturating_add(1);
     if *text.tok(next) == Tok::Delimiter(delim::PERIOD)
@@ -243,7 +243,7 @@ pub(super) fn json_property(map: &str, p: &str, returning: Option<&str>) -> Stri
     format!("JSON_VALUE({map}, '{}'{returning})", path.replace('\'', "''"))
 }
 
-/// A key of an SQL/JSON path: `p` in double quotes.
+/// A key of an SQL/JSON path. It is `p` in double quotes.
 fn json_key(p: &str) -> String {
     format!("\"{}\"", p.replace('\\', "\\\\").replace('"', "\\\""))
 }
@@ -257,7 +257,7 @@ fn comparison(text: Text<'_>, i: usize) -> bool {
 }
 
 /// \[EXTENSION\] The SQL type an open graph's property is read as when
-/// compared with the literal that begins at token `operand`: the
+/// compared with the literal that begins at token `operand`. It is the
 /// literal's; else none, and it is read as a character string.
 pub(super) fn literal_type(text: Text<'_>, operand: usize) -> Option<&'static str> {
     let operand = if *text.tok(operand) == Tok::Delimiter(delim::MINUS) { operand.saturating_add(1) } else { operand };
@@ -275,7 +275,7 @@ pub(super) fn literal_type(text: Text<'_>, operand: usize) -> Option<&'static st
     }
 }
 
-/// Token `t` as a word: an identifier, or a key word.
+/// Token `t` as a word. It is an identifier, or a key word.
 pub(super) fn word(t: &Tok) -> Option<String> {
     if let Tok::KeyWord(k) = t {
         return Some((*k).to_owned());
@@ -284,7 +284,7 @@ pub(super) fn word(t: &Tok) -> Option<String> {
 }
 
 /// A function of elements, paths or group variables at token `i`, if one
-/// is: its column, or an aggregate across a group variable's elements,
+/// is. It gives its column, or an aggregate across a group variable's elements,
 /// and the token after its ")". A pattern's own variables' are written
 /// as they are.
 ///
@@ -368,7 +368,7 @@ fn across(text: Text<'_>, (name, quantifier): (&str, Option<String>), arg: usize
 }
 
 /// A label expression from token `i`, its test of the label set held in
-/// `set`: the SQL, and the token after it.
+/// `set`. It gives the SQL, and the token after it.
 fn labels(text: Text<'_>, i: usize, set: &str) -> Result<(String, usize)> {
     let (mut cond, mut next) = label_term(text, i, set)?;
     while *text.tok(next) == Tok::Delimiter(delim::VERTICAL_BAR) {
@@ -379,7 +379,7 @@ fn labels(text: Text<'_>, i: usize, set: &str) -> Result<(String, usize)> {
     Ok((cond, next))
 }
 
-/// A label term: label factors joined by "&".
+/// A label term. It is made of label factors joined by "&".
 fn label_term(text: Text<'_>, i: usize, set: &str) -> Result<(String, usize)> {
     let (mut cond, mut next) = label_factor(text, i, set)?;
     while *text.tok(next) == Tok::Delimiter(delim::AMPERSAND) {
@@ -390,7 +390,7 @@ fn label_term(text: Text<'_>, i: usize, set: &str) -> Result<(String, usize)> {
     Ok((cond, next))
 }
 
-/// A label factor: "!" and a factor, "%", a label expression in
+/// A label factor. It is "!" and a factor, "%", a label expression in
 /// parentheses, or a label.
 fn label_factor(text: Text<'_>, i: usize, set: &str) -> Result<(String, usize)> {
     let next = i.saturating_add(1);

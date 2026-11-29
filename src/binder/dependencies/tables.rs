@@ -1,5 +1,5 @@
 //! [ISO/IEC 9075-2:2023 §4.26.3] The known functional dependencies of a
-//! base table: of its keys, and of its generated columns.
+//! base table. They are those of its keys and of its generated columns.
 
 use super::{Attrs, Known, Walk};
 use crate::binder::generations;
@@ -47,7 +47,7 @@ pub(super) fn base_table(w: &Walk<'_>, table: &QualifiedName, width: usize) -> K
     known
 }
 
-/// The columns of `desc` known not null [§4.26.3, §4.15]: of a
+/// The columns of `desc` known not null [§4.26.3, §4.15]. They are those of a
 /// non-deferrable NOT NULL, or of a non-deferrable PRIMARY KEY.
 fn not_null(desc: &TableDesc) -> Vec<usize> {
     let mut columns = Vec::new();

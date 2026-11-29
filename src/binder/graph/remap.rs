@@ -23,7 +23,7 @@ pub(super) struct Operands {
 }
 
 impl Operands {
-    /// No operands yet: the variables from `offset` of the binder's row,
+    /// No operands yet. It holds the variables from `offset` of the binder's row,
     /// `base` columns of variables and slots.
     pub(super) fn new(offset: usize, base: usize) -> Operands {
         Operands { offset, base, exprs: Vec::new(), reads: BTreeSet::new() }
@@ -75,7 +75,7 @@ impl Operands {
     }
 }
 
-/// Whether two operands are one: the same column, slot or parameter.
+/// Whether two operands are one, the same column, slot or parameter.
 fn same(a: &Expr, b: &Expr) -> bool {
     match (a, b) {
         (Expr::Column(x), Expr::Column(y)) | (Expr::Outer(x, _), Expr::Outer(y, _)) => x == y,

@@ -15,10 +15,10 @@ use crate::logical::{Cond, Expr, GraphValue, IdentityJson, PathFunction, identit
 use crate::value::{CharUnits, CompOp, DataType, Decimal, Value};
 
 /// \[DESIGN\] The most elements of a path, or labels of an element, an
-/// array of them holds: the most an array may hold.
+/// array of them holds. It is the most an array may hold.
 const ARRAY_MOST: u32 = crate::value::types::MAX_ARRAY_CARDINALITY;
 
-/// \[DESIGN\] The longest label name, in characters: an identifier's.
+/// \[DESIGN\] The longest label name, in characters. It is an identifier's.
 const LABEL_LENGTH: u32 = 128;
 
 /// The type of a label's name.
