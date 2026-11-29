@@ -1,6 +1,6 @@
-//! Unit tests of the functions of structured types (`structured.rs`):
-//! the types they report, and their refusals of a value the binder
-//! never gives them.
+//! Unit tests of the functions of structured types (`structured.rs`).
+//! They check the types the functions report, and their refusals of a
+//! value the binder never gives them.
 
 use std::sync::Arc;
 
@@ -22,9 +22,9 @@ fn instance() -> Value {
 
 /// Verifies: [DESIGN] RULES.md D81, each function the binder makes of a
 /// structured type reports the name its calls show and the type its
-/// binding gave it: an observer and mutator their attribute's, the
-/// constructor and an instance their type's, the type predicate Boolean
-/// and SPECIFICTYPE a varying string of 776 characters.
+/// binding gave it. An observer and mutator report their attribute's,
+/// the constructor and an instance their type's, the type predicate
+/// Boolean, and SPECIFICTYPE a varying string of 776 characters.
 #[test]
 fn each_function_reports_its_bound_type() {
     let x = String::from("X");
@@ -45,7 +45,7 @@ fn each_function_reports_its_bound_type() {
 }
 
 /// Verifies: [DESIGN] RULES.md D81, the functions of a structured type
-/// are given only what binding checked: an observer or mutator of an
+/// are given only what binding checked. An observer or mutator of an
 /// attribute past the instance's, a value not of a structured type, an
 /// instance made of a value not a row, or TREAT of a reference of other
 /// than three arguments is refused with SQLCODE -910, a fault of the

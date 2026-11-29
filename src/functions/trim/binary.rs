@@ -1,6 +1,6 @@
-//! [ISO/IEC 9075-2:2023 §6.33] `<binary trim function>` (Feature T022):
-//! TRIM of a binary string, BINARY, BINARY VARYING or BINARY LARGE OBJECT,
-//! removing the octets equal to its trim octet, X'00' if none is written
+//! [ISO/IEC 9075-2:2023 §6.33] `<binary trim function>` (Feature T022).
+//! It is TRIM of a binary string, BINARY, BINARY VARYING or BINARY LARGE
+//! OBJECT. It removes the octets equal to its trim octet, X'00' if none is written
 //! \[SR22a\], from the ends its specification names \[GR18\]. Of a large
 //! object, the octets are counted a chunk at a time and the result is a
 //! slice of it (RULES.md D79).
@@ -39,12 +39,12 @@ fn binary(v: &Value) -> bool {
 }
 
 /// \[GR18d\] The trim octet of a trim of `source`, `so` if written, neither
-/// null; none if `source` is no binary string.
+/// null. None if `source` is no binary string.
 ///
 /// # Errors
 ///
-/// SQLSTATE 22027 if `so` is not of one octet; SQLCODE -910 if it is no
-/// binary string.
+/// SQLSTATE 22027 if `so` is not of one octet, and SQLCODE -910 if it is
+/// no binary string.
 pub(super) fn trim_octet(source: &Value, so: Option<&Value>) -> Result<Option<u8>> {
     if !binary(source) {
         return Ok(None);
@@ -95,7 +95,7 @@ fn counts(bytes: &[u8], octet: u8, ends: Ends) -> (usize, usize) {
 }
 
 /// \[GR18e\] `lob`, a binary large object, with the octets equal to `octet`
-/// removed from `ends`: a slice of it.
+/// removed from `ends`, which is a slice of it.
 fn trimmed_lob(lob: &Lob, octet: u8, ends: Ends) -> Result<Lob> {
     let n = lob.octets();
     let lead = if matches!(ends, Ends::Leading | Ends::Both) { leading_octets(lob, octet)? } else { 0 };

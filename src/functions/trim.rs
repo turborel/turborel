@@ -1,6 +1,6 @@
-//! The trim and pad functions [ISO/IEC 9075-2:2023 §6.33]: TRIM of one
-//! character, LTRIM, RTRIM and BTRIM of a set of them, TRIM of one octet
-//! (`trim/binary.rs`), and LPAD and RPAD. A trim of a large object counts
+//! The trim and pad functions [ISO/IEC 9075-2:2023 §6.33]. They are TRIM
+//! of one character, LTRIM, RTRIM and BTRIM of a set of them, TRIM of one
+//! octet (`trim/binary.rs`), and LPAD and RPAD. A trim of a large object counts
 //! what it removes from each end, reading a chunk at a time, and slices it
 //! (`functions/lobs/ends.rs`, RULES.md D79).
 //!
@@ -40,24 +40,24 @@ pub const RPAD: &str = "RPAD";
 /// functions before "(".
 pub const TRIMS_AND_PADS: [&str; 5] = [LTRIM, RTRIM, BTRIM, LPAD, RPAD];
 
-/// The type of a total pad length a `?` takes: NUMERIC(P, 0), P the
-/// greatest precision.
+/// The type of a total pad length a `?` takes, NUMERIC(18, 0), of BIGINT's
+/// precision.
 const PAD_LENGTH: DataType = DataType::Exact { precision: BIGINT_PRECISION, scale: 0, spelled: Spelled::Numeric };
 
-/// Every trim and pad, to register: the trims of the default collation.
+/// Every trim and pad, to register. The trims are of the default collation.
 pub fn functions() -> Vec<Arc<dyn ScalarFunction>> {
     let trim = |name| -> Arc<dyn ScalarFunction> { Arc::new(Trim { name, collation: None }) };
     vec![trim(kw::TRIM), trim(LTRIM), trim(RTRIM), trim(BTRIM), Arc::new(Padding { left: true }), Arc::new(Padding { left: false })]
 }
 
 /// Which argument of the function `name` is its source, whose collation
-/// is its result's \[SR14d, SR15c, SR16e\], a regular expression
-/// function's its subject \[SR8f ii, SR12f ii\]; none if it has none.
+/// is its result's \[SR14d, SR15c, SR16e\]. A regular expression
+/// function's is its subject \[SR8f ii, SR12f ii\]. None if it has none.
 pub fn source_of(name: &str) -> Option<usize> {
     if [kw::TRIM, LTRIM, RTRIM, BTRIM, LPAD, RPAD].contains(&name) { Some(0) } else { super::regex::subject_of(name) }
 }
 
-/// The name of the trim `name` names; none if it names no trim.
+/// The name of the trim `name` names. None if it names no trim.
 pub fn trim_named(name: &str) -> Option<&'static str> {
     [kw::TRIM, LTRIM, RTRIM, BTRIM].into_iter().find(|t| *t == name)
 }
@@ -82,7 +82,7 @@ impl<'a> Set<'a> {
         Set { chars, keyed: collation.map(|c| (c, chars.chars().map(|x| key(c, x)).collect())) }
     }
 
-    /// Whether `c` is contained in it: equal to one of its characters,
+    /// Whether `c` is contained in it, so equal to one of its characters,
     /// under its collation if one compares them.
     fn contains(&self, c: char) -> bool {
         match &self.keyed {
@@ -103,8 +103,8 @@ enum Ends {
     Both,
 }
 
-/// The ends `word` names: its start if it is `leading`, its end if it is
-/// `trailing`, else both.
+/// The ends `word` names. They are its start if it is `leading`, its end
+/// if it is `trailing`, else both.
 fn ends_of(word: &str, leading: &str, trailing: &str) -> Ends {
     if word == leading {
         Ends::Leading
@@ -121,11 +121,12 @@ fn trimmed<'s>(s: &'s str, set: &Set<'_>, ends: Ends) -> &'s str {
     if matches!(ends, Ends::Trailing | Ends::Both) { s.trim_end_matches(|c| set.contains(c)) } else { s }
 }
 
-/// [§6.33] `<trim function>`: TRIM(\[spec\] \[SC\] FROM S), called with
-/// S, 'BOTH', 'LEADING' or 'TRAILING' and SC if written; or LTRIM, RTRIM or
-/// BTRIM (S \[, SC\]), called with S and SC. TRIM of a binary string is
-/// `<binary trim function>`, of a trim octet, X'00' if none is written
-/// \[SR22a\]; of a character string a space if none is \[SR14a\].
+/// [§6.33] `<trim function>`. It is TRIM(\[spec\] \[SC\] FROM S), called
+/// with S, 'BOTH', 'LEADING' or 'TRAILING' and SC if written. Or it is
+/// LTRIM, RTRIM or BTRIM (S \[, SC\]), called with S and SC. TRIM of a
+/// binary string is `<binary trim function>`, of a trim octet, X'00' if
+/// none is written \[SR22a\]. Of a character string it is a space if
+/// none is \[SR14a\].
 pub struct Trim {
     /// TRIM, LTRIM, RTRIM or BTRIM.
     pub name: &'static str,
@@ -160,7 +161,7 @@ impl Trim {
             let spec = text(args.get(1).unwrap_or(&Value::Null))?.unwrap_or(kw::BOTH);
             ends_of(spec, kw::LEADING, kw::TRAILING)
         } else {
-            // [GR13e, SR15b.i.2.C] BTRIM is RTRIM of LTRIM.
+            // [GR13e, SR15b i 2 C] BTRIM is RTRIM of LTRIM.
             ends_of(self.name, LTRIM, RTRIM)
         };
         Ok(Operands { source, ends, trim })
@@ -210,7 +211,7 @@ impl Trim {
 }
 
 /// `lob`, a character large object, with each character `trimmed` is true
-/// of removed from `ends`: a slice of it.
+/// of removed from `ends`, which is a slice of it.
 fn trimmed_lob(lob: &Lob, trimmed: &dyn Fn(char) -> bool, ends: Ends) -> Result<Lob> {
     let n = lob.chars();
     let lead = if matches!(ends, Ends::Leading | Ends::Both) { leading_chars(lob, trimmed)? } else { 0 };
@@ -227,22 +228,22 @@ impl ScalarFunction for Trim {
         if self.name == kw::TRIM && s.is_binary() {
             return binary_trim_type(s, sc);
         }
-        // [SR14c, SR15b.i.1] the character comparable with the source.
+        // [SR14c, SR15b i 1] The character is comparable with the source.
         if let Some(sc) = sc
             && large(sc).is_none_or(|l| l.kind != LobKind::Character)
         {
             character(self.name, sc)?;
         }
-        // [SR14b ii, SR15a ii] of a large object, a large object as long
+        // [SR14b ii, SR15a ii] Of a large object, a large object as long
         // as it at most.
         if large(s).is_some_and(|l| l.kind == LobKind::Character) {
             return Ok(s.clone());
         }
-        // [SR14b i, SR15a i] varying, as long as the source at most.
+        // [SR14b i, SR15a i] Varying, as long as the source at most.
         Ok(DataType::Varying { length: character(self.name, s)?, units: CharUnits::Characters })
     }
-    /// \[GR12, GR13, GR18\] Null if S or SC is; S if either is empty
-    /// \[GR13d\]; else S with each character or octet equal to SC, or
+    /// \[GR12, GR13, GR18\] Null if S or SC is, and S if either is empty
+    /// \[GR13d\]. Else S with each character or octet equal to SC, or
     /// contained in it, removed from the ends trimmed.
     fn call(&self, args: &[Value]) -> Result<Value> {
         let Operands { source, ends, trim } = self.operands(args)?;
@@ -273,11 +274,11 @@ fn binary_trim_type(s: &DataType, so: Option<&DataType>) -> Result<DataType> {
     if let Some(so) = so.filter(|t| !t.is_binary()) {
         return fail(Code::SyntaxRule, format!("[ISO/IEC 9075-2:2023 §6.33 SR22] the <trim octet> is a binary string, not {so}"));
     }
-    // [SR22b ii] of a binary large object, one as long as it at most.
+    // [SR22b ii] Of a binary large object, one as long as it at most.
     if s.is_lob() {
         return Ok(s.clone());
     }
-    // [SR22b i] varying, as long as the source at most.
+    // [SR22b i] Varying, as long as the source at most.
     Ok(DataType::VarBinary { length: u32::try_from(large_or_length(s)).unwrap_or(u32::MAX) })
 }
 
@@ -286,12 +287,12 @@ fn large_or_length(t: &DataType) -> u64 {
     shape(t).map_or(0, |s| s.length)
 }
 
-/// The text of `sc`, a trim character or set of them: a character large
-/// object's read whole, up to `MOST_SET_OCTETS`; none if null.
+/// The text of `sc`, a trim character or set of them. A character large
+/// object's is read whole, up to `MOST_SET_OCTETS`. None if null.
 ///
 /// # Errors
 ///
-/// SQLCODE -900 past them; -910 if it is no character string.
+/// SQLCODE -900 past them, and -910 if it is no character string.
 fn set_text(sc: &Value) -> Result<Option<String>> {
     if let Value::Lob(l) = sc {
         let most = u64::try_from(MOST_SET_OCTETS).unwrap_or(u64::MAX);
@@ -306,14 +307,14 @@ fn set_text(sc: &Value) -> Result<Option<String>> {
 }
 
 /// \[DESIGN\] The most octets of a character large object a trim takes
-/// as its trim characters, held in memory: one chunk's.
+/// as its trim characters, held in memory. It is one chunk's.
 const MOST_SET_OCTETS: usize = CHUNK_OCTETS;
 
 /// The trim character none is written gives \[SR14a\].
 const SPACE: &str = " ";
 
-/// [§6.33] `<pad function>`: LPAD or RPAD (PS, TPL \[, PV\]), called with
-/// PS, TPL and PV (' ' if none is written \[SR16a\]).
+/// [§6.33] `<pad function>`, LPAD or RPAD (PS, TPL \[, PV\]). It is called
+/// with PS, TPL and PV (' ' if none is written \[SR16a\]).
 pub struct Padding {
     /// Whether it is LPAD.
     pub left: bool,
@@ -329,7 +330,7 @@ impl ScalarFunction for Padding {
     fn return_type(&self, args: &[DataType]) -> Result<DataType> {
         let [ps, tpl, pv] = args else { return fail(Code::Api, "[DESIGN] a pad takes a string, a length and a string") };
         for t in [ps, pv] {
-            // [SR16c, SR16d] character strings, large objects too.
+            // [SR16c, SR16d] Character strings, large objects too.
             if !t.is_character() {
                 let msg = format!("[ISO/IEC 9075-2:2023 §6.33 SR16] {} takes character strings, not {t}", self.name());
                 return fail(Code::SyntaxRule, msg);
@@ -345,14 +346,14 @@ impl ScalarFunction for Padding {
                 ),
             );
         }
-        // [SR16c] of a character large object, one (IL046).
+        // [SR16c] Of a character large object, one (IL046).
         if ps.is_lob() {
             return Ok(DataType::Lob { kind: LobKind::Character, length: PADDED_LOB_LENGTH, units: CharUnits::Characters });
         }
         Ok(DataType::Varying { length: PADDED_LENGTH, units: CharUnits::Characters })
     }
-    /// \[EXTENSION\] The total pad length NUMERIC(P, 0), as SUBSTRING's
-    /// length [ISO/IEC 9075:1992 §17.6 GR5c]; the strings none.
+    /// \[EXTENSION\] The total pad length is NUMERIC(18, 0), as SUBSTRING's
+    /// length is [ISO/IEC 9075:1992 §17.6 GR5c]. The strings have none.
     fn parameter_type(&self, position: usize, _args: &[Option<DataType>]) -> Option<ParameterType> {
         (position == 1).then_some(ParameterType::Of(PAD_LENGTH))
     }
@@ -360,7 +361,7 @@ impl ScalarFunction for Padding {
         self.call_with(args, None)
     }
     /// \[GR14\] PS padded with PV, repeated and cut, to TPL characters, or
-    /// cut to them; at most LR. Of an empty PV, LPV is 1 \[GR14f\], so each
+    /// cut to them, at most LR. Of an empty PV, LPV is 1 \[GR14f\], so each
     /// repetition adds nothing and the result is PS. A character large
     /// object PS is padded in `temp` (`functions/lobs/pad.rs`).
     fn call_with(&self, args: &[Value], temp: Option<&dyn TempLobs>) -> Result<Value> {

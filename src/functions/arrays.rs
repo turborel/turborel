@@ -46,7 +46,7 @@ fn most() -> usize {
     usize::try_from(MAX_ARRAY_CARDINALITY).unwrap_or(usize::MAX)
 }
 
-/// The elements of `v`, an array; none if it is null.
+/// The elements of `v`, an array. None if it is null.
 fn elements<'v>(v: Option<&'v Value>, of: &str) -> Result<Option<&'v Arc<[Value]>>> {
     match v {
         Some(Value::Array(a)) => Ok(Some(a)),
@@ -62,7 +62,8 @@ fn element_error<T>(rule: &str, what: &str) -> Result<T> {
 }
 
 /// [ISO/IEC 9075-2:2023 §6.49 GR2] `<array value constructor by
-/// enumeration>`: its elements, each already cast to the element type.
+/// enumeration>`. It makes its elements, each already cast to the element
+/// type, an array.
 pub struct ArrayOf(pub DataType);
 
 impl ScalarFunction for ArrayOf {
@@ -86,9 +87,10 @@ impl ScalarFunction for ArrayOf {
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §6.25] `<array element reference>`: null if the
-/// array or the position is \[GR1\]; the element at a position from 1 to
-/// the cardinality \[GR2a\]; else array element error \[GR2b\].
+/// [ISO/IEC 9075-2:2023 §6.25] `<array element reference>`. It is null if
+/// the array or the position is \[GR1\]. It is the element at a position
+/// from 1 to the cardinality \[GR2a\]. Else it raises array element error
+/// \[GR2b\].
 pub struct ElementOf(pub DataType);
 
 impl ScalarFunction for ElementOf {
@@ -108,7 +110,7 @@ impl ScalarFunction for ElementOf {
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §6.31 GR1b, GR7] `<cardinality expression>`: the
+/// [ISO/IEC 9075-2:2023 §6.31 GR1b, GR7] `<cardinality expression>`, the
 /// number of elements, null of a null array or multiset.
 pub struct CardinalityOf(pub DataType);
 
@@ -126,9 +128,9 @@ impl ScalarFunction for CardinalityOf {
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §6.48 GR2] `<trim array function>`: the array
-/// without its last NV elements, null if either is null, an array element
-/// error if NV is negative or more than the cardinality.
+/// [ISO/IEC 9075-2:2023 §6.48 GR2] `<trim array function>`, the array
+/// without its last NV elements. It is null if either is null. It raises
+/// an array element error if NV is negative or more than the cardinality.
 pub struct TrimArrayOf(pub DataType);
 
 impl ScalarFunction for TrimArrayOf {
@@ -139,7 +141,7 @@ impl ScalarFunction for TrimArrayOf {
         Ok(self.0.clone())
     }
     fn call(&self, args: &[Value]) -> Result<Value> {
-        // [GR2b, GR2c] the number first, as its rules come first.
+        // [GR2b, GR2c] The number is judged first, as its rules come first.
         let Some(n) = whole(args.get(1))? else { return Ok(Value::Null) };
         if n < 0 {
             return element_error("§6.48 GR2c", &format!("{n} elements are trimmed"));
@@ -153,9 +155,10 @@ impl ScalarFunction for TrimArrayOf {
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §6.47 GR2] `<array concatenation>`: null if
-/// either is; else array data, right truncation if the elements of both
-/// are more than IL008; else the elements of the first, then the second's.
+/// [ISO/IEC 9075-2:2023 §6.47 GR2] `<array concatenation>`. It is null if
+/// either is. Else it raises array data, right truncation if the elements
+/// of both are more than IL008. Else it is the elements of the first, then
+/// the second's.
 pub struct ArrayConcatenation(pub DataType);
 
 impl ScalarFunction for ArrayConcatenation {
@@ -181,10 +184,10 @@ impl ScalarFunction for ArrayConcatenation {
 }
 
 /// [ISO/IEC 9075-2:2023 §15.5 GR3b i] The array an `<update target>` of
-/// an element leaves: the target array, the position and the value, the
-/// value already assigned to the element type; the array with the element
-/// at the position replaced, or extended with nulls up to it past the
-/// cardinality, within the maximum cardinality `.1`.
+/// an element leaves. It is called with the target array, the position and
+/// the value, the value already assigned to the element type. It gives the
+/// array with the element at the position replaced, or extended with nulls
+/// up to it past the cardinality, within the maximum cardinality `.1`.
 pub struct AssignElement(pub DataType, pub u32);
 
 impl ScalarFunction for AssignElement {
@@ -200,11 +203,12 @@ impl ScalarFunction for AssignElement {
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §10.9 GR12] ARRAY_AGG: its argument a row of the
-/// value and its sort keys, so no null is removed before it \[NOTE 528\];
-/// each key in its direction, its nulls placed by its null ordering, as
-/// ORDER BY orders [§10.10], by its collation if it has one. Of `<array value
-/// constructor by query>` [§6.49 GR3], no rows make an empty array.
+/// [ISO/IEC 9075-2:2023 §10.9 GR12] ARRAY_AGG. Its argument is a row of
+/// the value and its sort keys, so no null is removed before it \[NOTE
+/// 528\]. Each key orders in its direction, its nulls placed by its null
+/// ordering, as ORDER BY orders [§10.10], by its collation if it has one.
+/// Of `<array value constructor by query>` [§6.49 GR3], no rows make an
+/// empty array.
 pub struct ArrayAggregate {
     /// Per sort key, its direction and null ordering.
     pub orders: Vec<SortOrder>,
@@ -258,8 +262,8 @@ pub(crate) fn ordered_keys(row: &RowType, name: &str) -> Result<()> {
 }
 
 /// The ORDER BY of an aggregate of a value and its sort keys, as ARRAY_AGG
-/// and XMLAGG gather them: its keys' directions, null orderings and
-/// collations, by their places in its row; nothing of no keys.
+/// and XMLAGG gather them. It shows its keys' directions, null orderings
+/// and collations, by their places in its row. It is nothing of no keys.
 pub(crate) fn order_suffix(orders: &[SortOrder], collations: &[Option<CollationRef>]) -> String {
     let keys = orders.iter().zip(collations).enumerate().map(|(i, (order, collation))| {
         let collated = collation.as_ref().map_or_else(String::new, |c| format!(" COLLATE {}", c.collation.name()));
@@ -303,8 +307,8 @@ pub(crate) fn keyed(row: &Arc<[Value]>, collations: &[Option<CollationRef>]) -> 
 }
 
 impl Accumulator for Gathered {
-    /// [ISO/IEC 9075-2:2023 §10.9 GR12e] array data, right truncation
-    /// past IL008, as soon as it is passed, so it holds no more.
+    /// [ISO/IEC 9075-2:2023 §10.9 GR12e] It raises array data, right
+    /// truncation past IL008, as soon as it is passed, so it holds no more.
     fn update(&mut self, v: &Value) -> Result<()> {
         let Value::Row(row) = v else { return Err(no_argument()) };
         if self.rows.len() >= most() {
@@ -314,7 +318,7 @@ impl Accumulator for Gathered {
         self.rows.push(keyed(row, &self.collations)?);
         Ok(())
     }
-    /// [ISO/IEC 9075-2:2023 §10.9 GR12g] null of no rows; else the values,
+    /// [ISO/IEC 9075-2:2023 §10.9 GR12g] Null of no rows. Else the values,
     /// ordered by their keys \[GR12c\], stably.
     fn finish(&self) -> Result<Value> {
         if self.rows.is_empty() && !self.by_query {
@@ -326,6 +330,6 @@ impl Accumulator for Gathered {
     }
 }
 
-// Unit tests: the types the functions report, and the maximum cardinality.
+// Unit tests of the types the functions report, and of the maximum cardinality.
 #[cfg(test)]
 mod tests;

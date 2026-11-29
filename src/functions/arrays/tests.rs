@@ -1,5 +1,5 @@
-//! Unit tests of the functions of arrays (`arrays.rs`): the types they
-//! report, and the maximum cardinality they keep.
+//! Unit tests of the functions of arrays (`arrays.rs`). They check the
+//! types they report, and the maximum cardinality they keep.
 
 use std::sync::Arc;
 
@@ -36,8 +36,8 @@ fn each_function_reports_its_bound_type() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.47 GR2b] an array concatenation of
 /// more elements than the maximum cardinality is an exception condition,
-/// data exception, array data, right truncation; of one null operand it
-/// is the null value; of exactly the maximum it is the array.
+/// data exception, array data, right truncation. Of one null operand it
+/// is the null value. Of exactly the maximum it is the array.
 #[test]
 fn a_concatenation_past_the_maximum_cardinality_is_truncation() {
     let f = ArrayConcatenation(DataType::array(int(), MAX_ARRAY_CARDINALITY));
@@ -59,7 +59,7 @@ fn keyed(n: usize) -> Value {
 /// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR12e] ARRAY_AGG of more rows than
 /// the maximum cardinality raises array data, right truncation as the row
 /// past it is taken in, citing §6.49 GR3b of an array value constructor by
-/// query; of fewer, the values in order of their keys.
+/// query. Of fewer it gives the values in order of their keys.
 #[test]
 fn an_aggregate_past_the_maximum_cardinality_is_truncation() {
     for (by_query, rule) in [(false, "§10.9 GR12e"), (true, "§6.49 GR3b")] {
@@ -77,7 +77,7 @@ fn an_aggregate_past_the_maximum_cardinality_is_truncation() {
 }
 
 /// Verifies: [DESIGN] RULES.md D68, ARRAY_AGG is bound with a row of its
-/// value and sort keys: given anything else, as type or as value, it
+/// value and sort keys. Given anything else, as type or as value, it
 /// refuses with SQLCODE -910, a fault of the binding, not of the data.
 #[test]
 fn an_aggregate_refuses_a_value_not_its_row() {
