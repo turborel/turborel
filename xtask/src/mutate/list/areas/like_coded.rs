@@ -45,7 +45,7 @@ pub const LIKE_CODED: [Mutation; 26] = [
     Mutation {
         name: "like-machine-falls-back-to-start",
         package: Package::Core,
-        breaks: "the failure function: a piece that begins again inside itself is not found after a start of it that failed",
+        breaks: "the failure function falls back to the start, so a piece that begins again inside itself is not found after a start of it that failed",
         file: MACHINE,
         original: "            back = usize::from(*after.get(row(back)?.start.checked_add(usize::from(octet))?)?);",
         replacement: "            back = base;",
@@ -105,7 +105,7 @@ pub const LIKE_CODED: [Mutation; 26] = [
     Mutation {
         name: "like-steps-quoted-read-as-a-code",
         package: Package::Core,
-        breaks: "the escape step: an octet quoted by the escape steps the machine as the code of that value",
+        breaks: "an octet quoted by the escape steps the machine as the code of that value",
         file: STEPPED,
         original: "                let half = if quoted { OCTETS } else { 0 };",
         replacement: "                let half = if quoted { 0 } else { 0 };",

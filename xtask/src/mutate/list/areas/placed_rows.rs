@@ -128,7 +128,7 @@ pub const PLACED_ROWS: [Mutation; 12] = [
     Mutation {
         name: "placed-rows-states-of-no-value",
         package: Package::Core,
-        breaks: "a set function of an integer column is set to nothing of every row handed on ungrouped (RULES.md D1313)",
+        breaks: "a set function of an integer column is set to 0 of every row handed on ungrouped (RULES.md D1313)",
         file: STATES_FILE,
         original: "units.push(read.copied().unwrap_or(0));",
         replacement: "units.push(0);",

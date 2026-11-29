@@ -20,7 +20,7 @@ pub const SPATIAL_TOPOLOGY: [Mutation; 16] = [
     Mutation {
         name: "topology-split-sides",
         package: Package::Core,
-        breaks: "a face split takes its first ring as the bounded side whichever way it turns",
+        breaks: "a face split takes its right ring as the bounded side whichever way it turns",
         file: "src/spatial/topology/insert.rs",
         original: "let (inner, outer) = if !left.bounds && right.bounds { (right, left) } else { (left, right) };",
         replacement: "let (inner, outer) = (right, left);",

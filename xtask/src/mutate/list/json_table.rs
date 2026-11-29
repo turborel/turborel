@@ -51,7 +51,7 @@ pub const JSON_TABLE: [Mutation; 12] = [
     Mutation {
         name: "json-table-ordinal-from-zero",
         package: Package::Core,
-        breaks: "an ordinality column counts from 0 [§7.11 GR1e ii 1]",
+        breaks: "an ordinality column is 0 of every row [§7.11 GR1e ii 1]",
         file: "src/json/table/rows.rs",
         original: "        self.ordinal = self.ordinal.saturating_add(1);\n",
         replacement: "        let _ = self.ordinal.saturating_add(1);\n",

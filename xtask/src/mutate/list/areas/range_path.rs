@@ -71,7 +71,7 @@ pub const RANGE_PATH: [Mutation; 8] = [
     Mutation {
         name: "range-path-encoded-search-counted",
         package: Package::Core,
-        breaks: "a scan whose keys are compared as bytes counts no search and no entry as the index's",
+        breaks: "a scan whose keys are compared as bytes counts no entry it gives as the index's",
         file: "src/exec/scan/encoded.rs",
         original: "        using.gave(1);",
         replacement: "        using.gave(0);",

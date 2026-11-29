@@ -12,7 +12,7 @@ pub const READS: [Mutation; 49] = [
     Mutation {
         name: "zone-write-visible",
         package: Package::Core,
-        breaks: "index-only scans: a write leaves its zone marked visible to every reader",
+        breaks: "a write leaves its zone marked visible to every reader of an index-only scan",
         file: "src/engine/rows/zones.rs",
         original: "            flag.store(false, AtomicOrdering::Release);",
         replacement: "            let _ = flag;",
@@ -22,7 +22,7 @@ pub const READS: [Mutation; 49] = [
     Mutation {
         name: "zone-recent-settled",
         package: Package::Core,
-        breaks: "index-only scans: a zone of a commit past the horizon is settled not visible, and never looked at again",
+        breaks: "a zone of a commit past the horizon is settled not visible to index-only scans, and never looked at again",
         file: "src/engine/rows/zones/visible.rs",
         original: "        if seen == Seen::Recent || self.zones.owing() {",
         replacement: "        if self.zones.owing() {",
@@ -32,7 +32,7 @@ pub const READS: [Mutation; 49] = [
     Mutation {
         name: "zone-pending-uncollected",
         package: Package::Core,
-        breaks: "index-only scans: a zone is settled visible with superseded versions, and their entries, uncollected",
+        breaks: "a zone is settled visible to index-only scans with superseded versions, and their entries, uncollected",
         file: "src/engine/rows/zones/visible.rs",
         original: "flag.store(seen == Seen::Visible && collected, AtomicOrdering::Release);",
         replacement: "flag.store(seen == Seen::Visible || collected, AtomicOrdering::Release);",
@@ -202,7 +202,7 @@ pub const READS: [Mutation; 49] = [
     Mutation {
         name: "runs-grouped",
         package: Package::Core,
-        breaks: "a grouping by a column of runs feeds a run's rows past its first to no group",
+        breaks: "a grouping by batches feeds no row it takes to its set functions' states",
         file: "src/exec/table.rs",
         original: "        if !self.aggs.is_empty() {",
         replacement: "        if self.aggs.is_empty() {",

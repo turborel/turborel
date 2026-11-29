@@ -79,7 +79,7 @@ pub const CLI: [Mutation; 18] = [
     Mutation {
         name: "cli-utf8-one-byte",
         package: Package::Cli,
-        breaks: "a character of several UTF-8 bytes is read a byte at a time",
+        breaks: "a character of several UTF-8 bytes is read as unknown keys, one for each byte, and lost",
         file: "cli/src/line.rs",
         original: "            n @ 2..=4 => usize::try_from(n).unwrap_or(1),",
         replacement: "            2..=4 => return Some(Key::Other),",
