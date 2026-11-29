@@ -1,5 +1,5 @@
 //! SQL/XML's operators beyond parsing and serializing [ISO/IEC
-//! 9075-14:2006 draft]: the document and content predicates and
+//! 9075-14:2006 draft]. The document and content predicates and
 //! XMLDOCUMENT.
 
 use turborel::db::{Database, Session};
@@ -7,7 +7,7 @@ use turborel::error::{Code, SqlState};
 
 use crate::common::{code, fetched, rows, sorted};
 
-/// Schema A: table T of an INTEGER K and an XML X, holding a document (1),
+/// Schema A holds table T of an INTEGER K and an XML X, holding a document (1),
 /// content of two elements (2), text (3), a comment beside an element (4),
 /// and the null value (5).
 fn values() -> Database {
@@ -84,7 +84,7 @@ fn the_predicates_as_when_operands_6_4() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.13 SR1, SR3, GR2, GR8, GR9]
-/// XMLDOCUMENT: a new document node of the value's nodes, a document
+/// XMLDOCUMENT gives a new document node of the value's nodes, a document
 /// node's children in its place; the null value of the null value; of
 /// XML(CONTENT(UNTYPED)) by RETURNING CONTENT, implicit, and of
 /// XML(SEQUENCE) by RETURNING SEQUENCE.

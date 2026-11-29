@@ -1,5 +1,5 @@
 //! ALTER XQUERY MODULE [EXTENSION] (RULES.md D106) and the cycles of
-//! module imports XQuery allows [XQuery §4.11]: modules of one namespace
+//! module imports XQuery allows [XQuery §4.11]. Modules of one namespace
 //! importing one another, a cycle of modules not all of one namespace
 //! refused (err:XQST0073), what depends on a module kept binding, and a
 //! cycle dropped, revoked, recovered, checkpointed and replayed.
@@ -14,7 +14,7 @@ use crate::common::{Scratch, after_crash, rows};
 use crate::xml_validate::refused;
 use crate::xquery_modules::{NOTES, code, completed, database, quoted, register, value};
 
-/// The module EVEN of urn:m, as first registered: no import, so ODD may
+/// The module EVEN of urn:m, as first registered, with no import, so ODD may
 /// import it.
 const EVEN_ALONE: &str = "module namespace m = \"urn:m\"; declare variable $m:zero := 0; declare function m:even($n) { $n = $m:zero };";
 
@@ -30,7 +30,7 @@ fn alter(name: &str, text: &str) -> String {
     format!("ALTER XQUERY MODULE {name} AS {}", quoted(text))
 }
 
-/// EVEN and ODD registered in `s`, then EVEN altered to import ODD: a
+/// EVEN and ODD registered in `s`, then EVEN altered to import ODD, a
 /// cycle of one namespace.
 fn cycle(s: &Session) {
     register(s, "EVEN", EVEN_ALONE);
@@ -47,7 +47,7 @@ fn refused_code(s: &Session, sql: &str) -> String {
     e.msg.split_whitespace().find(|w| w.starts_with("err:")).map(|w| w.trim_end_matches(':').to_owned()).unwrap_or(e.msg)
 }
 
-/// Verifies: [EXTENSION] RULES.md D106 [XQuery §4.11]: ALTER XQUERY MODULE
+/// Verifies: [EXTENSION] RULES.md D106 [XQuery §4.11]. ALTER XQUERY MODULE
 /// lets a module import one registered after it, so modules of one
 /// namespace import one another, their functions calling each other's
 /// across the cycle, from either module; and a cycle of three.
@@ -68,7 +68,7 @@ fn modules_of_one_namespace_import_one_another_4_11() {
     assert_eq!(value(&a, "import module namespace c = \"urn:c\" at \"C2\"; c:two(4)"), "done");
 }
 
-/// Verifies: [EXTENSION] RULES.md D106 [XQuery §4.11, Appendix F]: a cycle
+/// Verifies: [EXTENSION] RULES.md D106 [XQuery §4.11, Appendix F]. A cycle
 /// of modules not all of one namespace is err:XQST0073 as the ALTER that
 /// would close it is made.
 #[test]
@@ -81,7 +81,7 @@ fn a_cycle_of_namespaces_is_refused_4_11() {
     assert_eq!(refused_code(&a, &alter("A_MOD", closing)), "err:XQST0073");
 }
 
-/// Verifies: [EXTENSION] RULES.md D106: ALTER XQUERY MODULE is refused,
+/// Verifies: [EXTENSION] RULES.md D106. ALTER XQUERY MODULE is refused,
 /// SQLCODE -103, when a module importing the module, or a view keeping it,
 /// would no longer analyse or bind with the new text, as of a function
 /// they call taken away or a namespace changed; a text they still bind
@@ -115,7 +115,7 @@ fn alter_keeps_what_depends_on_a_module_binding() {
     assert_eq!(refused(&a, &alter("NOWHERE", NOTES)).0, -103);
 }
 
-/// Verifies: [EXTENSION] RULES.md D106 [ISO/IEC 9075-2:2023 §12.7 GR12a]:
+/// Verifies: [EXTENSION] RULES.md D106 [ISO/IEC 9075-2:2023 §12.7 GR12a].
 /// DROP XQUERY MODULE RESTRICT of a module of a cycle is refused, as the
 /// other depends on it; CASCADE drops the cycle; a REVOKE abandoning one
 /// module of a cycle drops both, as each imports the other.
@@ -144,7 +144,7 @@ fn a_cycle_is_dropped_whole() {
     assert_eq!(refused(&b, "DROP XQUERY MODULE ODD CASCADE").0, -103, "abandoned");
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D57, D106: a cycle of modules
+/// Verifies: [DESIGN] RULES.md D25, D57, D106. A cycle of modules
 /// survives reopening, from the log alone after a failure, the ALTER that
 /// closed it replayed in its order, and after a checkpoint, whose image
 /// holds modules that depend on each other; a standby replaying the log

@@ -1,5 +1,5 @@
 //! NEXT_TO(a, b) is true when a is one greater than b. The test index wraps
-//! a B-link tree and scans its keys, optionally returning extra candidates:
+//! a B-link tree and scans its keys, optionally returning extra candidates.
 //! NEXT_TO(K, 40) finds both 41 and 42 in lossy mode. This tests the D34
 //! plug-in contract without adding a production index implementation.
 

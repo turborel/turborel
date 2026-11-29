@@ -1,5 +1,5 @@
-//! [ISO/IEC 9075-2:2023 §19.2, §19.3, §6.4, §4.42.1.2] A session's role:
-//! SET ROLE, what CURRENT_USER, CURRENT_ROLE and SESSION_USER give in a
+//! [ISO/IEC 9075-2:2023 §19.2, §19.3, §6.4, §4.42.1.2] A session's role.
+//! It covers SET ROLE, what CURRENT_USER, CURRENT_ROLE and SESSION_USER give in a
 //! statement, a trigger and a plan kept, and a CURRENT_ROLE default.
 
 use turborel::db::{Completion, Database};
@@ -24,7 +24,7 @@ fn who(s: &turborel::db::Session) -> String {
     shown
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §19.3 GR1-GR4, §4.42.4, §6.4 GR6-GR8]:
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §19.3 GR1-GR4, §4.42.4, §6.4 GR6-GR8].
 /// SET ROLE enables a role granted to the user or to PUBLIC, its privileges
 /// then the statement's, and NONE removes it; it is refused in a
 /// transaction (25001) and for a role granted neither (0P000); its value is
@@ -49,7 +49,7 @@ fn set_role_enables_a_role_granted_19_3() {
     assert_eq!(who(&c), "C,P,C");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.42.4]: a role granted to the role a
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.42.4]. A role granted to the role a
 /// session sets is applicable, and its privileges current, through a chain.
 #[test]
 fn a_role_granted_to_a_role_is_applicable_4_42_4() {
@@ -60,7 +60,7 @@ fn a_role_granted_to_a_role_is_applicable_4_42_4() {
     assert_eq!(rows(&c, "SELECT K FROM A.T").unwrap(), ["1"], "R through Q");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §19.2 GR5, GR8]: SET SESSION
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §19.2 GR5, GR8]. SET SESSION
 /// AUTHORIZATION removes the current role, and takes no role's name.
 #[test]
 fn set_session_authorization_removes_the_role_19_2() {
@@ -74,13 +74,13 @@ fn set_session_authorization_removes_the_role_19_2() {
     assert_eq!(failure(o.run("SET SESSION AUTHORIZATION 'R'")), (Code::Privilege, "28000".to_owned()));
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §15.21 GR6b, §4.42.1.2, §6.4 GR6-GR8]:
-/// a triggered action runs as its schema's owner alone, a role that owns
-/// it there: CURRENT_USER null, CURRENT_ROLE the role; SESSION_USER stays
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §15.21 GR6b, §4.42.1.2, §6.4 GR6-GR8].
+/// A triggered action runs as its schema's owner alone, a role that owns
+/// it there, so CURRENT_USER is null, CURRENT_ROLE the role; SESSION_USER stays
 /// the session's. [§12.8 GR] A grant names the role its grantor by
 /// GRANTED BY CURRENT_ROLE, the current user being it otherwise.
 ///
-/// Regression test (R-TEST-7): SESSION_USER in a triggered action gave the
+/// Regression test (R-TEST-7). SESSION_USER in a triggered action gave the
 /// trigger's owner [§6.4 GR7].
 #[test]
 fn a_trigger_of_a_role_runs_as_the_role_alone_15_21() {
@@ -98,7 +98,7 @@ fn a_trigger_of_a_role_runs_as_the_role_alone_15_21() {
     assert_eq!(rows(&b, "SELECT U, R, S FROM R.L").unwrap(), ["NULL,R,C"]);
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.5 SR4b, GR, §11.9 SR5, §6.4 GR8]: a
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.5 SR4b, GR, §11.9 SR5, §6.4 GR8]. A
 /// CURRENT_ROLE default gives the role the session set, null with none, of
 /// a character column of 128 characters or more; a CHECK may not read it;
 /// a column of that name, qualified, is a column.
@@ -119,8 +119,8 @@ fn current_role_as_a_default_11_5() {
     assert_eq!(rows(&b, "SELECT N.CURRENT_ROLE FROM B.N N").unwrap(), ["7"]);
 }
 
-/// Verifies: [DESIGN] RULES.md D45, D75: a prepared statement's plan
-/// holding a user value is kept for one role only: made again once the
+/// Verifies: [DESIGN] RULES.md D45, D75. A prepared statement's plan
+/// holding a user value is kept for one role only. It is made again once the
 /// session sets another.
 #[test]
 fn a_plan_is_kept_for_the_role_it_was_made_for_19_3() {

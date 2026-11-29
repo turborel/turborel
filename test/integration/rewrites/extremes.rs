@@ -7,7 +7,7 @@ use turborel::db::{Database, Session};
 
 use super::{COLUMNS, alike, left, plan, tables};
 
-/// Schema Q's tables, and N of each store: A's rows with no null, its
+/// Schema Q's tables, and N of each store, holding A's rows with no null, its
 /// columns NOT NULL, and an index on V and K.
 fn with_n() -> (Database, Session) {
     let (db, s) = tables();
@@ -22,7 +22,7 @@ fn with_n() -> (Database, Session) {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR7a, GR7d iv]; [DESIGN] RULES.md
-/// D413: MIN and MAX of an exact numeric column known not null, over a
+/// D413. MIN and MAX of an exact numeric column known not null, over a
 /// table filtered or not and of no rows, and MIN DISTINCT, give the same
 /// value read from the first row in order, of either store; over an index
 /// whose first columns the filter fixes and whose next is the column, the
@@ -64,7 +64,7 @@ fn extremes_are_read_from_the_first_row() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR7a, GR7d iv]; [DESIGN] RULES.md
-/// D413: MIN and MAX of a column that may hold a null are read from the
+/// D413. MIN and MAX of a column that may hold a null are read from the
 /// first row in order where a conjunct of the filter over that column
 /// alone is not true of its null, so no null is eliminated and no warning
 /// raised, of rows found or of none, by the column's index; a filter that
@@ -94,7 +94,7 @@ fn extremes_of_a_column_whose_nulls_the_filter_rejects() {
     }
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR7d iv]; [DESIGN] RULES.md D413:
+/// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR7d iv]; [DESIGN] RULES.md D413.
 /// MIN and MAX of a date or timestamp without time zone are read from the
 /// first row in order, of either store, nulls rejected or none held; an
 /// approximate number, whose zeros alike differ by sign, is left.

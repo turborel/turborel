@@ -1,6 +1,6 @@
 //! Registered XQuery modules [EXTENSION] (RULES.md D106) and XQuery's
 //! Module Feature [XQuery §4.2, §4.11, §5.2.5] in XMLQUERY [ISO/IEC
-//! 9075-14:2006 draft §6.18]: CREATE and DROP XQUERY MODULE, the modules a
+//! 9075-14:2006 draft §6.18]. CREATE and DROP XQUERY MODULE, the modules a
 //! query and a module import, what depends on a module, and their
 //! recovery and replay.
 
@@ -15,7 +15,7 @@ use crate::common::{Scratch, after_crash, rows};
 use crate::xml_validate::{one, refused};
 
 /// The library module of target namespace `urn:notes` that NOTES_LIB
-/// registers: a function shouting a string, and a variable.
+/// registers, with a function shouting a string, and a variable.
 pub(crate) const NOTES: &str = "module namespace n = \"urn:notes\"; declare variable $n:mark := \"!\"; declare function n:shout($s as xs:string) as xs:string { fn:concat(fn:upper-case($s), $n:mark) };";
 
 /// The module of urn:loud, importing NOTES_LIB, whose function shouts
@@ -75,7 +75,7 @@ pub(crate) fn refused_text(s: &Session, name: &str, text: &str) -> String {
     code_of(e)
 }
 
-/// Verifies: [EXTENSION] RULES.md D106 [XQuery §4.11, §5.2.5]: a query
+/// Verifies: [EXTENSION] RULES.md D106 [XQuery §4.11, §5.2.5]. A query
 /// imports a registered XQuery module by its target namespace, at its
 /// name, alone or qualified, its location or neither, calls its functions
 /// and reads its variables; a module registered imports another, and a
@@ -98,7 +98,7 @@ fn registered_modules_are_imported_4_11() {
     assert_eq!(code(&a, through), "err:XPST0017", "imports are not transitive");
 }
 
-/// Verifies: [EXTENSION] RULES.md D106 [XQuery §4.2, §4.11, Appendix F]:
+/// Verifies: [EXTENSION] RULES.md D106 [XQuery §4.2, §4.11, Appendix F].
 /// CREATE XQUERY MODULE refuses a name registered (SQLCODE -103), a
 /// schema not there (3F000), a schema not the user's own (-104), a module
 /// of the zero-length target namespace (-103); and, as SQLSTATE 10000, a
@@ -121,9 +121,9 @@ fn registration_is_refused_4_2() {
     assert_eq!(refused(&a, "DROP XQUERY MODULE UNDONE CASCADE").0, -103, "rolled back");
 }
 
-/// Verifies: [EXTENSION] RULES.md D106: a user imports the registered
+/// Verifies: [EXTENSION] RULES.md D106. A user imports the registered
 /// XQuery modules of its own schemas alone, and a module being registered
-/// those its schema's owner may use: another's is no module of its target
+/// those its schema's owner may use. Another's is no module of its target
 /// namespace, err:XQST0059.
 #[test]
 fn modules_are_imported_by_those_who_may_use_them() {
@@ -133,8 +133,8 @@ fn modules_are_imported_by_those_who_may_use_them() {
     assert_eq!(refused_text(&b, "LOUD_LIB", LOUD), "err:XQST0059");
 }
 
-/// Verifies: [EXTENSION] RULES.md D106 [ISO/IEC 9075:1992 §11.2 SR3, GR5]:
-/// a registered XQuery module depends on those it imported: DROP XQUERY
+/// Verifies: [EXTENSION] RULES.md D106 [ISO/IEC 9075:1992 §11.2 SR3, GR5].
+/// A registered XQuery module depends on those it imported. DROP XQUERY
 /// MODULE RESTRICT of one of them is refused while it stands, and CASCADE
 /// drops it too; DROP SCHEMA RESTRICT is refused while the schema holds a
 /// module, and CASCADE drops them.
@@ -161,7 +161,7 @@ fn modules_depend_on_those_they_import() {
 const TYPES: &str =
     r#"<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" targetNamespace="urn:s"><xs:complexType name="t"/></xs:schema>"#;
 
-/// Verifies: [EXTENSION] RULES.md D106 [XQuery §4.11, Appendix F]: a
+/// Verifies: [EXTENSION] RULES.md D106 [XQuery §4.11, Appendix F]. A
 /// module imported declaring a function of a schema type of a registered
 /// XML Schema it imports is imported by a query that imports that schema
 /// too, else err:XQST0036; the module depends on the XML Schema, so DROP
@@ -183,9 +183,9 @@ fn modules_depend_on_the_schemas_they_import_4_11() {
     assert_eq!(refused(&a, "DROP XQUERY MODULE TYPED CASCADE").0, -103, "gone with it");
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D57, D106: registered XQuery modules
+/// Verifies: [DESIGN] RULES.md D25, D57, D106. Registered XQuery modules
 /// survive reopening, from the log alone after a failure and after a
-/// checkpoint and a close: one imports another still, and DROP RESTRICT
+/// checkpoint and a close. One imports another still, and DROP RESTRICT
 /// of the one it imports is still refused; one registered and not
 /// committed at the failure is not, and one dropped stays dropped.
 #[test]
@@ -220,7 +220,7 @@ fn registered_modules_survive_reopening() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D57, D106: a standby replaying its
+/// Verifies: [DESIGN] RULES.md D57, D106. A standby replaying its
 /// primary's log registers and drops the XQuery modules the primary did,
 /// and, promoted, queries them.
 #[test]
@@ -251,7 +251,7 @@ pub(crate) fn completed(s: &Session, sql: &str) -> String {
 }
 
 /// Verifies: [EXTENSION] RULES.md D106 [ISO/IEC 9075-2:2023 §12.2 AR1,
-/// GR9, §12.3 SR4a]: GRANT USAGE ON XQUERY MODULE lets the grantee import
+/// GR9, §12.3 SR4a]. GRANT USAGE ON XQUERY MODULE lets the grantee import
 /// the module, in a query and in a module it registers; USAGE_PRIVILEGES
 /// shows its owner's and the grant, of OBJECT_TYPE XQUERY MODULE; a
 /// grantee without grant option grants nothing, warning 01007; one
@@ -277,9 +277,9 @@ fn usage_on_modules_is_granted_12_2() {
 }
 
 /// Verifies: [EXTENSION] RULES.md D106 [ISO/IEC 9075-2:2023 §12.7 GR9,
-/// GR12a, GR12q, GR12ai]: REVOKE USAGE ON XQUERY MODULE abandons the
+/// GR12a, GR12q, GR12ai]. REVOKE USAGE ON XQUERY MODULE abandons the
 /// modules of a schema whose owner it leaves without USAGE that imported
-/// it: RESTRICT is refused, SQLSTATE 2B000, and CASCADE drops them; the
+/// it. RESTRICT is refused, SQLSTATE 2B000, and CASCADE drops them; the
 /// grantee then imports it no more; a grant not made warns 01006.
 #[test]
 fn revoking_usage_abandons_what_imported_a_module_12_7() {
@@ -304,10 +304,10 @@ fn view(name: &str, query: &str) -> String {
 /// The query that shouts `v` by the module of urn:notes.
 const SHOUT_V: &str = "import module namespace n = \"urn:notes\"; n:shout(\"v\")";
 
-/// Verifies: [EXTENSION] RULES.md D106 [XQuery §4.11]: a view whose query
+/// Verifies: [EXTENSION] RULES.md D106 [XQuery §4.11]. A view whose query
 /// imports a registered XQuery module keeps the module it imported as it
 /// was defined, not one of a lesser name registered later, and depends on
-/// it: DROP XQUERY MODULE RESTRICT is refused, CASCADE drops the view; a
+/// it. DROP XQUERY MODULE RESTRICT is refused, CASCADE drops the view; a
 /// function's body likewise; and a module an XML Schema dropped with
 /// CASCADE takes, takes the view importing it.
 #[test]
@@ -338,8 +338,8 @@ fn definitions_keep_and_depend_on_the_modules_they_import() {
 }
 
 /// Verifies: [EXTENSION] RULES.md D106 [ISO/IEC 9075-2:2023 §12.7 GR12a,
-/// GR12q]: REVOKE USAGE ON XQUERY MODULE abandons a view of the grantee
-/// whose query imported the module: RESTRICT is refused, 2B000, and
+/// GR12q]. REVOKE USAGE ON XQUERY MODULE abandons a view of the grantee
+/// whose query imported the module. RESTRICT is refused, 2B000, and
 /// CASCADE drops it; a registered XML Schema dropped with CASCADE takes the
 /// module importing it and a view importing that module.
 #[test]
@@ -365,7 +365,7 @@ fn what_imports_a_module_is_abandoned_with_it_12_7() {
     assert_eq!(refused(&a, "SELECT S FROM KV").0, -103, "gone with the module");
 }
 
-/// Verifies: [EXTENSION] [DESIGN] RULES.md D25, D106: a view keeps the
+/// Verifies: [EXTENSION] [DESIGN] RULES.md D25, D106. A view keeps the
 /// module it imported through a checkpoint and reopening, its horizon read
 /// back with it.
 #[test]
@@ -391,9 +391,9 @@ fn a_view_keeps_its_modules_through_a_checkpoint() {
     drop((db, a, first));
 }
 
-/// Verifies: [EXTENSION] RULES.md D106: a generated column whose
+/// Verifies: [EXTENSION] RULES.md D106. A generated column whose
 /// expression imports a registered XQuery module keeps its table from
-/// losing it: DROP XQUERY MODULE is refused even with CASCADE, as no drop
+/// losing it. DROP XQUERY MODULE is refused even with CASCADE, as no drop
 /// changes a column's values.
 #[test]
 fn a_generated_column_keeps_its_module() {
@@ -415,7 +415,7 @@ fn a_generated_column_keeps_its_module() {
 const SMALL: &str = r#"<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" targetNamespace="urn:t"><xs:simpleType name="small"><xs:restriction base="xs:int"><xs:maxInclusive value="9"/></xs:restriction></xs:simpleType></xs:schema>"#;
 
 /// Verifies: [EXTENSION] RULES.md D106 [XQuery §4.11, §2.5.4.2, Appendix
-/// F]: a module imported declaring a function of a user-defined atomic
+/// F]. A module imported declaring a function of a user-defined atomic
 /// type of a registered XML Schema it imports is imported by a query that
 /// imports that schema too, which then calls it with a value of that type;
 /// else err:XQST0036.

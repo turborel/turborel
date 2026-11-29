@@ -1,4 +1,4 @@
-//! Viewed tables [X3.135-1986 §4.4, §6.5]: reading them, the rules of
+//! Viewed tables [X3.135-1986 §4.4, §6.5]. Reading them, the rules of
 //! their definition, grouped views [§5.19 SR1, §5.20 SR5, §5.24 SR6, SR9,
 //! §5.25 SR6, §8.10 SR2], changing a base table through an updatable view
 //! [§6.5 GR2] WITH CHECK OPTION or not [GR3], cursors over them, and the
@@ -12,8 +12,8 @@ use turborel::value::{DataType, Value};
 use crate::common::{code, exec, expected, rows};
 use turborel::value::Spelled;
 
-/// Schema S: tables E (employees) and D (departments), and views over
-/// them: RICH (E's rows with PAY over 100), RICH_C (the same, renamed, WITH
+/// Schema S holds tables E (employees) and D (departments), and views over
+/// them, RICH (E's rows with PAY over 100), RICH_C (the same, renamed, WITH
 /// CHECK OPTION), RICH_A (RICH's with ID under 10), STAFF (a join), DEPTS
 /// (grouped), NAME_LIST (DISTINCT). Q holds SELECT on E; Q2 SELECT and UPDATE
 /// of PAY, grantable; R SELECT on RICH and all privileges on RICH_C.
@@ -114,7 +114,7 @@ fn view_definitions_6_5() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.4, §7.9, §7.11, §13.5,
 /// Leveling Rules] a grouped view [X3.135-1986 §6.5 SR8] is read as any
-/// table: with WHERE, GROUP BY or HAVING over it, a set function on its
+/// table, with WHERE, GROUP BY or HAVING over it, a set function on its
 /// columns, beside another table, in a comparison's subquery or a
 /// single-row SELECT, all of which SQL-86 refuses [X3.135-1986 §5.19 SR1,
 /// §5.20 SR5, §5.24 SR6, SR9, §5.25 SR6, §8.10 SR2] and SQL-92 only for
@@ -137,7 +137,7 @@ fn grouped_views_are_read_as_tables_7_4() {
 }
 
 /// Verifies: [X3.135-1986 §6.5 GR2, GR3b, §5.25 SR11] INSERT, UPDATE and
-/// DELETE through an updatable view change the base table's rows: those of
+/// DELETE through an updatable view change the base table's rows, those of
 /// the view, the inserted row null in the base table's other columns; with
 /// no CHECK OPTION a row need not be in the view; a read-only view, as is
 /// one over a read-only view, takes no change [§4.4, §5.25 SR11c, §8.4
@@ -207,9 +207,9 @@ fn with_check_option_6_5() {
     assert_eq!(rows(&s2, "SELECT A FROM T"), expected(&["1"]));
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.19 SR13, GR9, GR11, GR12]:
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.19 SR13, GR9, GR11, GR12].
 /// WITH CHECK OPTION is CASCADED unless LOCAL is written. An update
-/// operation is checked against every view WITH CHECK OPTION it spans: a
+/// operation is checked against every view WITH CHECK OPTION it spans. A
 /// CASCADED one refuses a row that does not appear in it, under the
 /// conditions of the views under it too; a LOCAL one only a row that
 /// appears in the table its query reads but not in it. The Information
@@ -324,10 +324,10 @@ fn privileges_on_views_6_6() {
 }
 
 /// Verifies: [DESIGN] RULES.md D35, `PUSH_FILTER_THROUGH_PROJECT`,
-/// `PUSH_FILTER_THROUGH_DISTINCT`: the WHERE clause of a query on a view
-/// that is not updatable is pushed into the view's plan: below a joined
+/// `PUSH_FILTER_THROUGH_DISTINCT`. The WHERE clause of a query on a view
+/// that is not updatable is pushed into the view's plan, below a joined
 /// view's projection, then into its product, to D's rows; below DISTINCT.
-/// A LIKE is not pushed below DISTINCT: it can tell 'BOB' from 'BOB '. (A
+/// A LIKE is not pushed below DISTINCT, as it can tell 'BOB' from 'BOB '. (A
 /// grouped view has no WHERE clause over it [X3.135-1986 §5.19 SR1].) The
 /// rows are those without the rules [X3.135-1986 §6.5 GR1].
 #[test]
@@ -358,7 +358,7 @@ fn filters_reach_into_views_6_5() {
     assert!(found.iter().all(|rows| !rows.is_empty()), "{found:?}");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.26, §6.2 GR9]: CURRENT_USER
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.26, §6.2 GR9]. CURRENT_USER
 /// in a view is the current authorization identifier of the statement
 /// reading it, not the view's owner, whose privileges the view's query is
 /// bound with; so a view of the rows of whoever reads it shows each user

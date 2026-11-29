@@ -1,4 +1,4 @@
-//! The optimizer's rewrites of RULES.md D373-D375: parts of conditions
+//! The optimizer's rewrites of RULES.md D373-D375. Parts of conditions
 //! hoisted onto their operands, filters and limits moved into set
 //! operations and below windows, and joins removed. Each query's rows, its
 //! warning and its error alike with its rule on and off, of rows read by
@@ -24,7 +24,7 @@ use turborel::threads::JobPolicy;
 
 use crate::common::{exec, rows};
 
-/// The tables of schema Q, each name after `{P}`: A and B of 600 rows
+/// The tables of schema Q, each name after `{P}`. A and B are of 600 rows
 /// keyed by indexes on K with repeated and null keys, C of 40 and D of 8;
 /// Z of a zero divisor in Y; T and U of duplicates and nulls for the set
 /// operations; E empty.
@@ -63,7 +63,7 @@ fn fill(s: &Session, prefix: &str) {
     insert("U", "(1, 10, 'a'), (2, 21, 'b'), (NULL, 30, NULL), (4, 40, 'd'), (3, NULL, 'a')");
 }
 
-/// Schema Q: the tables of `TABLES` in the row store, and with the
+/// Schema Q holds the tables of `TABLES` in the row store, and with the
 /// prefix `COLUMNS` in the column store, filled alike, and indexes on
 /// A's and B's K.
 pub fn tables() -> (Database, Session) {

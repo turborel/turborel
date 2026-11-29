@@ -1,5 +1,5 @@
 //! Registered XML Schemas in the catalog [ISO/IEC 9075-14:2006 draft
-//! §4.2.6, §4.7.1]: USAGE on them granted and revoked, as turborel does
+//! §4.2.6, §4.7.1]. USAGE on them granted and revoked, as turborel does
 //! it, and the Information Schema's views of them [§20.12 to §20.14,
 //! §21.4 to §21.7].
 
@@ -8,7 +8,7 @@ use turborel::error::Code;
 
 use crate::common::sorted;
 
-/// A schema document of target namespace `urn:orders`: ORDER, of no
+/// A schema document of target namespace `urn:orders`, with ORDER, of no
 /// wildcard, and NOTE, whose content is any element, processed laxly, so
 /// non-deterministic [§4.2.6].
 const ORDERS_DOCUMENT: &str = r#"<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" targetNamespace="urn:orders"><xs:element name="order" type="xs:string"/><xs:element name="note"><xs:complexType><xs:sequence><xs:any processContents="lax"/></xs:sequence></xs:complexType></xs:element></xs:schema>"#;
@@ -35,7 +35,7 @@ fn database() -> Database {
     db
 }
 
-/// The SQLSTATE `sql` completed with in `s`: 00000, or a warning's.
+/// The SQLSTATE `sql` completed with in `s`, 00000 or a warning's.
 fn completed(s: &Session, sql: &str) -> String {
     s.run(sql).unwrap_or_else(|e| panic!("{sql}: {e:?}")).sqlstate().as_str().to_owned()
 }
@@ -58,7 +58,7 @@ fn usable(s: &Session) -> Vec<String> {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-14:2006 draft §4.7.1, §21.4]
-/// [ISO/IEC 9075-2:2023 §12.2]: GRANT USAGE ON XML SCHEMA by its schema's
+/// [ISO/IEC 9075-2:2023 §12.2]. GRANT USAGE ON XML SCHEMA by its schema's
 /// owner gives the grantee USAGE; USAGE_PRIVILEGES shows it, and the
 /// owner's of the grantor _SYSTEM, grantable, OBJECT_TYPE XML SCHEMA; a
 /// name of the session's default schema is found there; ROLLBACK undoes
@@ -83,7 +83,7 @@ fn usage_is_granted_by_the_owner() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §12.2 AR1, GR9, §12.3
-/// SR4a, §12.2 SR2]: a grantee WITH GRANT OPTION grants in turn; one
+/// SR4a, §12.2 SR2]. A grantee WITH GRANT OPTION grants in turn; one
 /// without grants nothing, warning 01007; one holding no USAGE is refused,
 /// SQLCODE -104; ALL PRIVILEGES is USAGE, to PUBLIC everyone's; another
 /// privilege, or a name of no registered XML Schema, is SQLCODE -103; a
@@ -113,8 +113,8 @@ fn usage_is_granted_by_those_holding_it_grantably() {
     assert_eq!(completed(&a, "GRANT USAGE ON XML SCHEMA INFORMATION_SCHEMA.XS TO D"), "01007", "everyone's, not grantably");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §12.7 GR9, GR12q, GR12ai]:
-/// revoking USAGE whose grantee granted it on is refused with RESTRICT,
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §12.7 GR9, GR12q, GR12ai].
+/// Revoking USAGE whose grantee granted it on is refused with RESTRICT,
 /// SQLSTATE 2B000, as the grant made by it would be abandoned; GRANT
 /// OPTION FOR with CASCADE takes the option and the grant made by it,
 /// leaving USAGE; then RESTRICT takes USAGE, abandoning nothing; revoking
@@ -143,7 +143,7 @@ fn revoke_takes_the_grants_it_abandons() {
     assert_eq!(refused(&a, "REVOKE USAGE ON XML SCHEMA A.NONE FROM B RESTRICT").0, Code::SyntaxRule);
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.42.4, §12.2]: USAGE
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.42.4, §12.2]. USAGE
 /// granted to a role is held by a user once it sets the role; A, the
 /// database's owner, may create the role.
 #[test]
@@ -161,7 +161,7 @@ fn usage_granted_to_a_role_is_held_through_it() {
     assert_eq!(usable(&b), ["LINES"]);
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-14:2006 draft §5.1]: XML, no key
+/// Verifies: [EXTENSION] [ISO/IEC 9075-14:2006 draft §5.1]. XML, no key
 /// word here, names a table where SCHEMA does not follow it, so ON XML
 /// grants on the table.
 #[test]
@@ -184,7 +184,7 @@ fn of_b(s: &Session) -> Vec<String> {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §11.6 AR1a] [EXTENSION] [ISO/IEC
-/// 9075-2:2023 §12.7 GR12a, GR12q]: CREATE XML SCHEMA in schema B imports
+/// 9075-2:2023 §12.7 GR12a, GR12q]. CREATE XML SCHEMA in schema B imports
 /// A.ORDERS only once B's owner holds USAGE on it, else the import finds
 /// nothing and what it names is refused; once it does, revoking that USAGE
 /// abandons B.MORE, so RESTRICT is refused, SQLSTATE 2B000, and CASCADE
@@ -195,7 +195,7 @@ fn revoke_drops_the_registered_xml_schemas_it_abandons() {
     let db = database();
     let (a, b) = (db.session("A"), db.session("B"));
     let more = format!("CREATE XML SCHEMA MORE LOCATION 'more.xsd' AS '{MORE_DOCUMENT}'");
-    assert!(b.run(&more).is_err(), "B may not use A.ORDERS, so its library has none");
+    assert_eq!(b.run(&more).err().map(|e| e.code), Some(Code::Data), "B may not use A.ORDERS, so its library has none");
     b.rollback().unwrap();
     a.run("GRANT USAGE ON XML SCHEMA A.ORDERS TO B, C").unwrap();
     a.commit().unwrap();
@@ -211,7 +211,7 @@ fn revoke_drops_the_registered_xml_schemas_it_abandons() {
     assert_eq!(of_b(&b), Vec::<String>::new(), "B.MORE dropped with the USAGE it needed");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-14:2006 draft §4.7.1]: the USAGE
+/// Verifies: [EXTENSION] [ISO/IEC 9075-14:2006 draft §4.7.1]. The USAGE
 /// granted on a registered XML Schema goes with it when it is dropped, so
 /// one registered again under its name is granted to no one.
 #[test]
@@ -230,7 +230,7 @@ const VALIDATING_VIEW: &str = "CREATE VIEW V AS SELECT XMLVALIDATE(DOCUMENT XMLP
                                ACCORDING TO XMLSCHEMA ID A.ORDERS) AS X FROM (VALUES (1)) AS T (N)";
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §11.6 AR1a, §6.1 SR4, §6.20]
-/// [EXTENSION] [ISO/IEC 9075-2:2023 §12.7 GR12a, GR12q]: a column of an
+/// [EXTENSION] [ISO/IEC 9075-2:2023 §12.7 GR12a, GR12q]. A column of an
 /// XML type of XMLSCHEMA, or a view validating by a registered XML
 /// Schema, needs its schema's owner to hold USAGE on it, SQLCODE -104
 /// without; once B holds it, revoking it is refused, SQLSTATE 2B000,
@@ -282,9 +282,9 @@ fn with_permanent(more: &[&str]) -> Vec<String> {
     all
 }
 
-/// Verifies: [ISO/IEC 9075-14:2006 draft §20.12 to §20.14]: each view of
+/// Verifies: [ISO/IEC 9075-14:2006 draft §20.12 to §20.14]. Each view of
 /// registered XML Schemas shows those the user, PUBLIC or an enabled role
-/// holds USAGE on: the owner its own; another the permanently registered
+/// holds USAGE on. The owner sees its own, another the permanently registered
 /// alone, then those granted it, and through a role it sets.
 #[test]
 fn the_views_show_what_the_user_may_use_20_14() {
@@ -310,7 +310,7 @@ fn the_views_show_what_the_user_may_use_20_14() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §20.12 to §20.14, §21.5 to §21.7,
-/// §4.2.6]: XML_SCHEMAS shows each registered XML Schema's target
+/// §4.2.6]. XML_SCHEMAS shows each registered XML Schema's target
 /// namespace, the zero-length string of none, its location, whether it is
 /// deterministic and whether permanent; XML_SCHEMA_NAMESPACES each of its
 /// namespaces; XML_SCHEMA_ELEMENTS each global element declaration, one
@@ -341,8 +341,8 @@ fn the_views_describe_registered_xml_schemas_21_7() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §4.2.6 Table 1, §20.12 to §20.14,
-/// §22.1] [DESIGN]: every user is shown the permanently registered XML
-/// Schemas: XS of XML Schema's namespace, its 41 global element
+/// §22.1] [DESIGN]. Every user is shown the permanently registered XML
+/// Schemas. They are XS of XML Schema's namespace, its 41 global element
 /// declarations each non-deterministic, as each may hold an annotation of
 /// lax wildcards, with the XML namespace it imports; XSI of no element;
 /// SQLXML of `sqltype` and `sqlname`, deterministic; each permanent, its
@@ -380,7 +380,7 @@ fn the_permanent_xml_schemas_are_everyones() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §20.4, §20.5, §21.1 Description
-/// 1a iii]: COLUMNS and DOMAINS show a type of XMLSCHEMA's registered XML
+/// 1a iii]. COLUMNS and DOMAINS show a type of XMLSCHEMA's registered XML
 /// Schema, its catalog, schema and name, and the namespace and element it
 /// names, null where it names none; another XML type's, null.
 #[test]

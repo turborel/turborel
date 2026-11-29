@@ -1,9 +1,9 @@
-//! A differential stress test of SERIALIZABLE (RULES.md D29, D440, D441):
-//! sessions on threads run transactions that each read two rows and write
+//! A differential stress test of SERIALIZABLE (RULES.md D29, D440, D441).
+//! Sessions on threads run transactions that each read two rows and write
 //! a third from what they read, while every commit releases its locks
 //! before its sync. Each committed transaction, replayed alone in commit
 //! order, reads what it read and leaves what the database holds. A failed
-//! sync and a crash part way through commits are injected: what the
+//! sync and a crash part way through commits are injected. What the
 //! database shows, or recovers, is still a replay of what committed.
 
 use std::collections::BTreeMap;
@@ -32,7 +32,7 @@ const TRIES: u64 = 120;
 /// What a written value is taken modulo, so it stays an INTEGER.
 const MODULUS: i64 = 1_000_003;
 
-/// A transaction as it ran: the rows it read, with their values, the row
+/// A transaction as it ran, with the rows it read, with their values, the row
 /// it wrote, the value, and how it ended, with its commit's log position.
 #[derive(Debug, Clone)]
 struct Ran {
@@ -65,7 +65,7 @@ fn value(s: &Session, k: u64) -> Result<i64, Code> {
     rows(s, &format!("SELECT V FROM T WHERE K = {k}")).map(|r| r.concat().parse().unwrap())
 }
 
-/// One transaction of session `s`, its rows chosen from `seed`: reads two
+/// One transaction of session `s`, its rows chosen from `seed`. It reads two
 /// rows, writes their sum plus one to a third, commits.
 fn one(s: &Session, seed: u64) -> Option<Ran> {
     let (a, b, c) = (seed % KEYS, (seed >> 8) % KEYS, (seed >> 16) % KEYS);
@@ -111,7 +111,7 @@ fn run(db: &Database, midway: impl FnOnce()) -> Vec<Ran> {
     workers.into_iter().flat_map(|w| w.join().unwrap()).collect()
 }
 
-/// Replays `committed`, in order, over a table of `KEYS` zeros: each must
+/// Replays `committed`, in order, over a table of `KEYS` zeros. Each must
 /// read what it read. The table left.
 fn replay(committed: &[&Ran]) -> BTreeMap<u64, i64> {
     let mut model: BTreeMap<u64, i64> = (0..KEYS).map(|k| (k, 0)).collect();
@@ -141,7 +141,7 @@ fn in_commit_order<'r>(ran: &'r [Ran], log: &dyn turborel::log::Log) -> Vec<&'r 
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §4.41.2; ISO/IEC 9075:1992 §4.28];
-/// [DESIGN] RULES.md D29, D441: every committed SERIALIZABLE transaction,
+/// [DESIGN] RULES.md D29, D441. Every committed SERIALIZABLE transaction,
 /// replayed alone in commit timestamp order, reads what it read, and the
 /// replay leaves what the database holds; the rest were refused with a
 /// serialization failure (SQLCODE -911) alone. Its commits release their
@@ -159,10 +159,10 @@ fn committed_transactions_replay_in_commit_order() {
     assert_eq!(replay(&committed), table(&db));
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D441: when a sync fails part way, every
+/// Verifies: [DESIGN] RULES.md D25, D441. When a sync fails part way, every
 /// commit after is in doubt (SQLCODE -922) or refused, and what the
 /// database shows is the replay, in commit order, of the commits that
-/// returned: none in doubt, nor one that read a commit in doubt, is seen.
+/// returned. None in doubt, nor one that read a commit in doubt, is seen.
 #[test]
 fn a_failed_sync_shows_only_what_returned_committed() {
     let db = Database::new();
@@ -177,9 +177,9 @@ fn a_failed_sync_shows_only_what_returned_committed() {
     assert_eq!(replay(&committed), table(&db));
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D441, a crash part way through commits:
-/// the log's syncs fail while sessions commit, and the database is opened
-/// again over its files, cut back to what was synced or not: it recovers
+/// Verifies: [DESIGN] RULES.md D25, D441 (a crash part way through commits).
+/// The log's syncs fail while sessions commit, and the database is opened
+/// again over its files, cut back to what was synced or not. It recovers
 /// every commit that returned, and of those in doubt only some, so that
 /// what it holds is the replay of the commits that returned with some of
 /// those in doubt.

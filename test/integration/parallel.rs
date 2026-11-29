@@ -1,5 +1,5 @@
-//! \[DESIGN\] Queries run in parallel by morsels (RULES.md D290 to D296):
-//! each part the planner marks gives the rows the plan run alone gives, in
+//! \[DESIGN\] Queries run in parallel by morsels (RULES.md D290 to D296).
+//! Each part the planner marks gives the rows the plan run alone gives, in
 //! its order, and raises its errors, of either engine, frozen rows changed
 //! among them; the planner marks only what reads enough rows; and a
 //! statement sees its transaction's own writes.
@@ -12,7 +12,7 @@ use turborel::value::{Decimal, Value};
 
 use crate::common::{exec, rows};
 
-/// The rows written to each of R and C: K, a key; G, one of 7 groups; S, a
+/// The rows written to each of R and C. K is a key; G, one of 7 groups; S, a
 /// text, null for every 11th; N, a number, null for every 13th.
 const ROWS: i64 = 6000;
 
@@ -135,9 +135,9 @@ fn parallel_parts_give_the_rows_alone_gives() {
 }
 
 /// Verifies: [DESIGN] RULES.md D1128 [ISO/IEC 9075:1992 §7.11 GR1;
-/// X3.135-1986 §5.13, §5.17, §5.23]: a subquery with no outer reference,
+/// X3.135-1986 §5.13, §5.17, §5.23]. A subquery with no outer reference,
 /// run once with its parts in parallel, gives the statement the rows it
-/// gives run alone, of either engine: a scalar subquery of a set function
+/// gives run alone, of either engine. The subqueries are a scalar subquery of a set function
 /// in WHERE and in HAVING, of a grouping, IN a subquery, every row of it
 /// read, EXISTS, which stops at its first row, and a subquery that
 /// raises an error, raised as alone.
@@ -183,7 +183,7 @@ fn joins_build_and_probe_by_morsels() {
 }
 
 /// Verifies: [DESIGN] RULES.md D1050, D1051 a hash join of a part whose
-/// built operand reads the column store builds it by batch: a filtered
+/// built operand reads the column store builds it by batch. A filtered
 /// scan large enough is a part of its own, marked under the join's, its
 /// morsels gathered as vectors; one below EXECUTOR.PARALLEL_MIN_ROWS is
 /// no part, read by batch on the statement's thread, and a grouping is
@@ -229,8 +229,8 @@ fn joins_build_by_batch() {
 /// COUNT(*) the row store counts (D351), and every part of
 /// EXECUTOR.DEGREE 1.
 ///
-/// Decision: the part is large enough, its expressions a worker's alone,
-/// and the degree above 1. Each pair changes the outcome alone: a
+/// The decision is that the part is large enough, its expressions a worker's alone,
+/// and the degree above 1. Each pair changes the outcome alone. The pairs are a
 /// subquery, rows below the least, degree 1.
 #[test]
 fn the_planner_marks_only_large_parts() {
@@ -271,7 +271,7 @@ fn errors_are_those_alone_raises() {
         ["SELECT K, 10 / (K - 4000) FROM R", "SELECT G, SUM(10 / (K - 4000)) FROM R GROUP BY G", "SELECT K FROM R ORDER BY 10 / (K - 4000)"]
     {
         let (alone, together, _) = both(&a, sql);
-        assert!(alone.is_err(), "{sql}");
+        assert_eq!(alone.as_ref().err(), Some(&Code::Data), "{sql}");
         assert_eq!(alone, together, "{sql}");
     }
     let (alone, together, _) = both(&a, "SELECT K, 10 / (K - 4000) FROM R WHERE G = 1 FETCH FIRST 3 ROWS ONLY");
@@ -280,7 +280,7 @@ fn errors_are_those_alone_raises() {
 }
 
 /// Verifies: [DESIGN] RULES.md D290, D29 a part run in parallel reads as
-/// its statement's transaction does: its own writes not yet committed.
+/// its statement's transaction does, and it sees its own writes not yet committed.
 #[test]
 fn parallel_parts_see_their_transactions_writes() {
     let (_db, a) = tables();
@@ -345,8 +345,8 @@ fn index_ranges_split_into_morsels() {
 /// Verifies: [DESIGN] RULES.md D1150, D297, D380 a sort of an index range
 /// scan cut into morsels of 16 rows, its runs past a work area of 64 KiB,
 /// gives the rows the sort gives alone, in its order, a morsel past the
-/// grant written as its thread read it; before, such a morsel was read
-/// again, and an index scan's part is read once.
+/// grant written as its thread read it, so no morsel is read
+/// twice, and an index scan's part is read once.
 #[test]
 fn a_sort_of_index_ranges_past_its_work_area() {
     let (_db, a) = tables();
@@ -375,10 +375,10 @@ fn a_cancelled_parallel_part_fails() {
     assert!(a.physical_plan(long, &Params::new()).unwrap().contains("Parallel"));
     assert_eq!(rows(&a, long).err(), Some(Code::Cancelled));
     exec(&a, "SET STATEMENT.TIMEOUT_MS = 0").unwrap();
-    assert_eq!(rows(&a, "SELECT COUNT(*) FROM R").map(|r| r.len()), Ok(1));
+    assert_eq!(rows(&a, "SELECT COUNT(*) FROM R"), Ok(vec!["5899".to_owned()]), "the session goes on");
 }
 
-/// Verifies: [DESIGN] RULES.md D356, D357: groupings and DISTINCT of
+/// Verifies: [DESIGN] RULES.md D356, D357. Groupings and DISTINCT of
 /// dates, timestamps with time zones of one instant in two zones, truth
 /// values, fixed-length texts with and without trailing spaces, decimals of
 /// one value at two scales and doubles of -0 and 0, with nulls among them,
@@ -444,7 +444,7 @@ fn groups_of_every_type_come_as_a_row_at_a_time_gives() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D356, D358: a grouping in parallel whose
+/// Verifies: [DESIGN] RULES.md D356, D358. A grouping in parallel whose
 /// first morsels hold few groups, merged on the statement's thread, and
 /// whose later ones hold many, handed to the partitions, or the other way
 /// about, gives the groups, their set functions and their order a row at a

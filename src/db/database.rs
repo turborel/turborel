@@ -318,6 +318,16 @@ impl Database {
         }
     }
 
+    /// \[DESIGN\] Returns once each extension's sink has handed its program
+    /// every event queued, or `within` has passed for one: whether all
+    /// did. For a test of a sink (RULES.md D222), whose thread would
+    /// otherwise be waited on by what its program writes.
+    #[cfg(feature = "test-hooks")]
+    pub fn flush_events(&self, within: std::time::Duration) -> bool {
+        let sinks = read(&self.0.current).map_or(Vec::new(), |st| st.extension_sinks());
+        sinks.iter().all(|sink| sink.flush(within))
+    }
+
     /// `result`, its failure given to the sink first if an operator must
     /// know of it (`Event::of`).
     pub(crate) fn noted<T>(&self, result: Result<T>) -> Result<T> {

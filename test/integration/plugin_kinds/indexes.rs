@@ -1,5 +1,5 @@
 //! \[EXTENSION\] Indexes of an extension's index methods (RULES.md D226,
-//! D227), SORTED and NEAR of the example: equality, ranges and nearest
+//! D227), SORTED and NEAR of the example. It covers equality, ranges and nearest
 //! searches as the manifest declares them, each entry rechecked against
 //! the row a transaction sees; writes a batch a call; an index whose
 //! program was cut rebuilt as the database reopens.
@@ -19,7 +19,7 @@ fn filled(s: &turborel::db::Session, n: u32) {
     s.commit().unwrap();
 }
 
-/// Verifies: [EXTENSION] RULES.md D226: an index of a method that
+/// Verifies: [EXTENSION] RULES.md D226. An index of a method that
 /// SUPPORTS EQUALITY and RANGE serves both, in either order, its rows the
 /// table's; inserts, updates and deletes reach it a batch at a time; one
 /// method that does not support NEAREST serves no FETCH APPROX.
@@ -45,7 +45,7 @@ fn an_index_method_serves_equality_and_ranges() {
     s.rollback().unwrap();
 }
 
-/// Verifies: [EXTENSION] RULES.md D226: each entry is rechecked against
+/// Verifies: [EXTENSION] RULES.md D226. Each entry is rechecked against
 /// the row the reader sees, so a writer's entries not committed are not
 /// another's rows, and a rollback's are gone; a process restarted keeps
 /// the index whole.
@@ -72,7 +72,7 @@ fn an_index_methods_entries_are_rechecked() {
     assert_eq!(rows(&s, "SELECT COUNT(*) FROM T WHERE K BETWEEN 0 AND 1000").unwrap(), ["21"]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D226: an index of a method that
+/// Verifies: [EXTENSION] RULES.md D226. An index of a method that
 /// SUPPORTS NEAREST serves FETCH APPROX by the query's metric, the
 /// program asked for the nearest entries and each rechecked.
 #[test]
@@ -94,7 +94,7 @@ fn an_index_method_serves_the_nearest() {
     s.rollback().unwrap();
 }
 
-/// Verifies: [EXTENSION] RULES.md D227: an index whose program was told
+/// Verifies: [EXTENSION] RULES.md D227. An index whose program was told
 /// writes after its last checkpoint, and is not clean as a crash leaves
 /// it, is rebuilt from its table as the database reopens; a clean one is
 /// reopened as it is.

@@ -1,4 +1,4 @@
-//! The memory a transaction holds (RULES.md D38): the coordinator's undo
+//! The memory a transaction holds (RULES.md D38). The coordinator's undo
 //! entries, for engines that do not undo their own changes and for
 //! indexes, are held up to MEMORY.WORK_BYTES, then written to runs of a spill
 //! area reserved of the memory budget, and read back to undo a statement
@@ -13,7 +13,7 @@ use crate::common::{Scratch, exec, locking_database, os, rows, spill_bytes};
 
 /// The smallest MEMORY.WORK_BYTES, 64 KiB.
 const SMALL: i128 = 64 << 10;
-/// Rows of `T`: each changed adds undo entries for its row and two indexes.
+/// Rows of `T`. Each row changed adds undo entries for its row and two indexes.
 const ROWS: usize = 3000;
 
 /// `db` with `T (K, V)` of `ROWS` rows, K unique and V indexed, committed.
@@ -28,8 +28,8 @@ fn filled(db: &Database) {
     s.commit().unwrap();
 }
 
-/// Verifies: [X3.135-1986 §7.3 GR3b i, §8.9 GR1]; [DESIGN] RULES.md D38:
-/// a transaction's undo entries past MEMORY.WORK_BYTES are written to a spill
+/// Verifies: [X3.135-1986 §7.3 GR3b i, §8.9 GR1]; [DESIGN] RULES.md D38.
+/// A transaction's undo entries past MEMORY.WORK_BYTES are written to a spill
 /// area reserved of the budget; a statement that fails after them is
 /// undone, its changes read back from the area, leaving those before it;
 /// ROLLBACK undoes the rest, rows and index entries; the area is given
@@ -43,8 +43,8 @@ fn undo_entries_spill_and_are_read_back() {
         let s = db.session("S");
         s.run("UPDATE T SET V = 'changed'").unwrap();
         assert!(spill_bytes(&db) > 0, "an area reserved");
-        // Every K the same: a UNIQUE violation at the statement's end.
-        assert!(exec(&s, "UPDATE T SET K = 7").is_err());
+        // Every K the same, so a UNIQUE violation at the statement's end.
+        assert_eq!(exec(&s, "UPDATE T SET K = 7").err(), Some(Code::Constraint));
         assert_eq!(rows(&s, "SELECT COUNT(*) FROM T WHERE V = 'changed'"), Ok(vec![ROWS.to_string()]));
         assert_eq!(rows(&s, "SELECT COUNT(DISTINCT K) FROM T"), Ok(vec![ROWS.to_string()]), "the failed statement undone");
         s.rollback().unwrap();
@@ -63,9 +63,9 @@ fn each_row(s: &Session, v: &str) {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D36, D38, D844: a session's transactions
+/// Verifies: [DESIGN] RULES.md D36, D38, D844. A session's transactions
 /// begin from what it keeps while its snapshots give the same, and once it
-/// sets MEMORY.WORK_BYTES, from what its setting gives: its next
+/// sets MEMORY.WORK_BYTES, from what its setting gives. Its next
 /// transaction's undo entries spill, and set back to the default, they
 /// are held again; another session's are held throughout. Rolled back,
 /// every row is as it was.
@@ -121,8 +121,8 @@ fn commits(s: &Session, other: &Session, (read, wrote): (&[i32], &[i32])) -> Res
     s.commit().map_err(|e| e.code)
 }
 
-/// Verifies: [X3.135-1986 §4.16]; [DESIGN] RULES.md D38, the row store's
-/// TRANSACTIONS.TRACKED_ROWS: past it, a transaction's reads of a table
+/// Verifies: [X3.135-1986 §4.16]; [DESIGN] RULES.md D38 (the row store's
+/// TRANSACTIONS.TRACKED_ROWS). Past it, a transaction's reads of a table
 /// count as reading every row, and a transaction's writes as writing every
 /// row, so a commit another's change of rows it never read refuses (SQLCODE
 /// -911); within it, they are tracked row by row, and it commits; the
@@ -140,17 +140,17 @@ fn reads_and_writes_past_the_rows_tracked_count_as_every_row() {
     drop(db);
 }
 
-/// Verifies: [X3.135-1986 §7.3 GR3b i, §4.16]; [DESIGN] RULES.md D38, the
-/// row store's TRANSACTIONS.HELD_BYTES: a transaction's changes to a table
-/// past them are written to a spill area reserved of the budget; a
-/// statement that fails after them is undone, read back; the rest commit,
-/// and once their garbage is collected the area is given back. The
-/// maintenance job runs only when the test asks (JOBS.POLICY MANUAL). Run
-/// on its own thread, as the ends ask for it (RULES.md D920, D925), it
-/// may be collecting the table as the commit ends: the commit then
-/// passes the table over (D445), and the job gives the area back later. So the test has the pass
-/// collect before it looks.
-/// Regression test (R-TEST-7): the last assert failed once under load.
+/// Verifies: [X3.135-1986 §7.3 GR3b i, §4.16]; [DESIGN] RULES.md D38 (the row
+/// store's TRANSACTIONS.HELD_BYTES). A transaction's changes to a table past
+/// them are written to a spill area reserved of the budget; a statement that
+/// fails after them is undone, read back; the rest commit, and once their
+/// garbage is collected the area is given back. The maintenance job runs only
+/// when the test asks (JOBS.POLICY MANUAL). Run on its own thread, as the
+/// ends ask for it (RULES.md D920, D925), it may be collecting the table as
+/// the commit ends. The commit then passes the table over (D445), and the job
+/// gives the area back later. So the test has the pass collect before it
+/// looks.
+/// Regression test (R-TEST-7). The last assert failed once under load.
 #[test]
 fn row_store_changes_spill_and_are_read_back() {
     let db = Database::new();
@@ -167,7 +167,7 @@ fn row_store_changes_spill_and_are_read_back() {
     s.commit().unwrap();
     s.run("UPDATE T SET V = 'changed' WHERE K < 1500").unwrap();
     assert!(spill_bytes(&db) > 0, "an area reserved");
-    assert!(exec(&s, "UPDATE T SET K = 7").is_err());
+    assert_eq!(exec(&s, "UPDATE T SET K = 7").err(), Some(Code::Constraint));
     // Every row as it was before the failed statement, each its own.
     let expected: Vec<String> = (0..ROWS).map(|k| if k < 1500 { format!("{k},changed") } else { format!("{k},v{k}") }).collect();
     let mut found: Vec<String> = rows(&s, "SELECT K, V FROM T").unwrap().iter().map(|r| r.trim_end().to_owned()).collect();
@@ -180,7 +180,7 @@ fn row_store_changes_spill_and_are_read_back() {
     assert_eq!(spill_bytes(&db), 0, "the areas given back");
 }
 
-/// Verifies: [X3.135-1986 §4.16]; [DESIGN] RULES.md D38: a committed
+/// Verifies: [X3.135-1986 §4.16]; [DESIGN] RULES.md D38. A committed
 /// transaction's changed rows, past TRANSACTIONS.HELD_BYTES, are kept as
 /// each column's least and greatest value, so a probe of a key it did not
 /// write, but within them, counts as a phantom (SQLCODE -911); within the
@@ -207,7 +207,7 @@ fn changed_rows_past_the_bytes_held_are_kept_as_bounds() {
     }
 }
 
-/// Verifies: [X3.135-1986 §4.16]; [DESIGN] RULES.md D29, D38: garbage past
+/// Verifies: [X3.135-1986 §4.16]; [DESIGN] RULES.md D29, D38. Garbage past
 /// TRANSACTIONS.HELD_BYTES, kept while a reader may read it, is read as an
 /// index is built a segment at a time, so the index finds what each
 /// transaction sees; once the reader ends, collection removes the versions
@@ -226,7 +226,7 @@ fn garbage_is_read_and_collected_a_segment_at_a_time() {
     }
     s.commit().unwrap();
     assert_eq!(rows(&reader, "SELECT K FROM T WHERE V = 17"), Ok(vec!["17".into()]));
-    // Each row's first new version replaced by its second: own garbage.
+    // Each row's first new version replaced by its second, its own garbage.
     s.run("UPDATE T SET V = V + 3000").unwrap();
     s.run("UPDATE T SET V = V + 3000").unwrap();
     s.commit().unwrap();
@@ -245,7 +245,7 @@ fn garbage_is_read_and_collected_a_segment_at_a_time() {
     for (v, expected) in [(17, vec![]), (3017, vec![]), (6017, vec!["17".to_owned()])] {
         assert_eq!(rows(&s, &format!("SELECT K FROM T WHERE V = {v}")), Ok(expected), "V = {v}");
     }
-    // The index counts its entries for a probe: none left of the versions
+    // The index counts its entries for a probe. None are left of the versions
     // collected, the first replaced and the one its transaction replaced.
     // Once the maintenance thread sums up the zones again, they show no
     // row holds either value, and a scan reading none costs nothing.
@@ -286,8 +286,8 @@ fn past_the_budget(db: &Database) -> (Session, usize) {
 }
 
 /// Verifies: [X3.135-1986 §7.3 GR3b i, §8.9 GR1]; [DESIGN] RULES.md D19,
-/// D38: undoing is never refused by the memory budget. Regression test
-/// (R-TEST-7): a transaction of a database in memory that inserts a row a
+/// D38. Undoing is never refused by the memory budget. Regression test
+/// (R-TEST-7). A transaction of a database in memory that inserts a row a
 /// statement until MEMORY.BUDGET_BYTES refuses one (SQLCODE -918) has that
 /// statement undone, the rows before kept; ROLLBACK then undoes the rest,
 /// rows and index entries, damaging no table, where reading its changes
@@ -305,11 +305,11 @@ fn a_transaction_past_the_budget_rolls_back() {
     s.commit().unwrap();
 }
 
-/// Verifies: [X3.135-1986 §7.3 GR3b i, §8.9 GR1]; [DESIGN] RULES.md D38:
-/// a statement refused by the memory budget (SQLCODE -918) is undone and
-/// the transaction goes on: its commit, reading its changes back for its
+/// Verifies: [X3.135-1986 §7.3 GR3b i, §8.9 GR1]; [DESIGN] RULES.md D38.
+/// A statement refused by the memory budget (SQLCODE -918) is undone and
+/// the transaction goes on. Its commit, reading its changes back for its
 /// check without a page more of the budget, keeps the rows before it, and
-/// their index entries. Regression test (R-TEST-7): the commit's check was
+/// their index entries. Regression test (R-TEST-7). The commit's check was
 /// refused for want of memory, and its rollback damaged the table.
 #[test]
 fn a_transaction_past_the_budget_commits_what_it_did() {
@@ -346,12 +346,12 @@ fn spill_files(dir: &std::path::Path) -> usize {
     entries.filter(|e| e.as_ref().unwrap().path().extension().is_some_and(|x| x.eq_ignore_ascii_case("spill"))).count()
 }
 
-/// Verifies: [X3.135-1986 §8.9 GR1]; [DESIGN] RULES.md D29, D38: the
+/// Verifies: [X3.135-1986 §8.9 GR1]; [DESIGN] RULES.md D29, D38. The
 /// garbage a ROLLBACK of changes to committed rows makes, spilled past
 /// TRANSACTIONS.HELD_BYTES, is collected as the transaction ends when no
 /// other transaction is open in the table, so a database at rest keeps no
 /// spill area; so too that of a statement undone before it. Regression
-/// test (R-TEST-7): it was kept past the rolled-back transaction's own
+/// test (R-TEST-7). It was kept past the rolled-back transaction's own
 /// snapshot, its area in `tmp/` until a later commit; and again by the
 /// thread that kept the transaction's bookkeeping past its end, its list
 /// of changes undone still holding its area (RULES.md D871).
@@ -366,14 +366,14 @@ fn a_rollbacks_garbage_is_collected_at_once() {
     assert_eq!((spill_bytes(&db), spill_files(&dir)), (0, 0), "no area kept");
     assert_eq!(rows(&s, "SELECT COUNT(*) FROM T WHERE K = V"), Ok(vec![ROWS.to_string()]));
     s.run("UPDATE T SET V = V + 1 WHERE K < 1500").unwrap();
-    // Every K the same: a UNIQUE violation, the statement undone.
-    assert!(exec(&s, "UPDATE T SET K = 7").is_err());
+    // Every K the same, so a UNIQUE violation, the statement undone.
+    assert_eq!(exec(&s, "UPDATE T SET K = 7").err(), Some(Code::Constraint));
     s.rollback().unwrap();
     assert_eq!((spill_bytes(&db), spill_files(&dir)), (0, 0), "nor of the statement undone");
     assert_eq!(rows(&s, "SELECT COUNT(*) FROM T WHERE K = V"), Ok(vec![ROWS.to_string()]));
 }
 
-/// Verifies: [X3.135-1986 §4.16, §8.9 GR1]; [DESIGN] RULES.md D29: the
+/// Verifies: [X3.135-1986 §4.16, §8.9 GR1]; [DESIGN] RULES.md D29. The
 /// garbage of a ROLLBACK is kept while another transaction open in the
 /// table may go back to the versions it holds, that transaction reading
 /// its snapshot throughout, and collected once it ends, though one begun

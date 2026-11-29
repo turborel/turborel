@@ -1,4 +1,4 @@
-//! The buffer pool's read-ahead (RULES.md D30): the pages after a miss
+//! The buffer pool's read-ahead (RULES.md D30). The pages after a miss
 //! read into the pool in one read of the file, bounded by a share of its
 //! frames and by the pages it is told to read at once, the database's
 //! setting STORAGE.READ_AHEAD_PAGES; pages it cannot
@@ -32,7 +32,7 @@ fn pool(frames: usize) -> BufferPool {
     BufferPool::new(frames, Box::new(Clock::new(frames))).unwrap()
 }
 
-/// `contents` written to `pager` through a pool of their own, flushed:
+/// `contents` written to `pager` through a pool of their own, flushed. It gives
 /// their pages, in order.
 fn written(pager: &Arc<Pager>, contents: &[Vec<u8>]) -> Vec<PageId> {
     let pool = pool(contents.len().max(1));
@@ -53,7 +53,7 @@ fn get(pool: &BufferPool, file: FileId, id: PageId) -> Vec<u8> {
     pool.read(file, id.0).unwrap().to_vec()
 }
 
-/// Verifies: [DESIGN] RULES.md D30, buffer pool: a read-ahead from a page
+/// Verifies: [DESIGN] RULES.md D30 (buffer pool). A read-ahead from a page
 /// not in the pool reads the pages after it in one read of the file, at
 /// most an eighth of the pool's frames, each then read from the pool, a
 /// hit; none from a page in the pool already; the pages it reads at once
@@ -86,8 +86,8 @@ fn pages_are_read_ahead_in_one_read() {
     assert_eq!(pool.counts().read_ahead, 18);
 }
 
-/// Verifies: [DESIGN] RULES.md D30, buffer pool: a read-ahead takes only
-/// pages it can take whole from what it read: not a page whose content
+/// Verifies: [DESIGN] RULES.md D30 (buffer pool). A read-ahead takes only
+/// pages it can take whole from what it read, and not a page whose content
 /// goes on in overflow pages, nor an overflow page, a page freed, or one
 /// past the file's end; a page in the pool, changed there, it leaves as it
 /// is. Each is read as it is afterwards.
@@ -111,8 +111,8 @@ fn a_read_ahead_leaves_what_it_cannot_take() {
     assert_eq!(past.pop(), Some(None), "past the file's end");
 }
 
-/// Verifies: [DESIGN] RULES.md D30, buffer pool: a read-ahead whose read of
-/// the file fails reads nothing and leaves the pool as it was: each page
+/// Verifies: [DESIGN] RULES.md D30 (buffer pool). A read-ahead whose read of
+/// the file fails reads nothing and leaves the pool as it was. Each page
 /// is read when wanted, once the file reads again.
 #[test]
 fn a_failed_read_ahead_reads_nothing() {
@@ -130,8 +130,8 @@ fn a_failed_read_ahead_reads_nothing() {
     assert_eq!(pool.counts().misses, 2);
 }
 
-/// Verifies: [DESIGN] RULES.md D30, D38, D1146, buffer pool: a read-ahead stops at
-/// the first frame it cannot have: none when every frame is held, refused
+/// Verifies: [DESIGN] RULES.md D30, D38, D1146 (buffer pool). A read-ahead stops at
+/// the first frame it cannot have. It reads none when every frame is held, refused
 /// (SQLCODE -918) for a read, never for it; none when the dirty page a
 /// frame holds cannot be written back, which stays in the pool, dirty. A
 /// block file's block is read ahead as a page is (D1146). A page torn on the file is left to the read that wants
@@ -188,7 +188,7 @@ fn pager_on(path: &Path, pipeline: Pipeline) -> Arc<Pager> {
     Arc::new(Pager::create(&OsFileSystem, path, crc32c(), pipeline, 4096).unwrap())
 }
 
-/// Verifies: [DESIGN] RULES.md D30, D31, B-link tree: a tree filled in key
+/// Verifies: [DESIGN] RULES.md D30, D31 (B-link tree). A tree filled in key
 /// order, larger than its pool, is scanned forward whole and in order,
 /// its leaves read ahead; with read-ahead set to none, the same scan
 /// reads none ahead; a backward scan reads none ahead.
@@ -217,12 +217,12 @@ fn a_forward_scan_reads_ahead_of_its_leaves() {
     assert_eq!(pool.counts().read_ahead, none, "none read ahead");
 }
 
-/// STORAGE.READ_AHEAD_PAGES as INFORMATION_SCHEMA.SETTINGS shows it: its
+/// STORAGE.READ_AHEAD_PAGES as INFORMATION_SCHEMA.SETTINGS shows it, its
 /// value, where it comes from, and when a change takes effect.
 const READ_AHEAD: &str = "SELECT TRIM(SETTING_VALUE), TRIM(VALUE_SOURCE), TRIM(TAKES_EFFECT) \
                           FROM INFORMATION_SCHEMA.SETTINGS WHERE SETTING_NAME = 'STORAGE.READ_AHEAD_PAGES'";
 
-/// Verifies: [DESIGN] RULES.md D30, D36: the pages a scan reads ahead are
+/// Verifies: [DESIGN] RULES.md D30, D36. The pages a scan reads ahead are
 /// the database's setting STORAGE.READ_AHEAD_PAGES, `READ_AHEAD_PAGES`
 /// by default, taken at once; set to none, or to more than
 /// a pool's share, a table is read whole all the same; a value out of its
@@ -273,11 +273,11 @@ fn key_of(entry: turborel::error::Result<(Vec<u8>, Vec<u8>)>) -> u64 {
     u64::from_be_bytes(entry.unwrap().0.try_into().unwrap())
 }
 
-/// Verifies: [DESIGN] RULES.md D30, D55: in a pool a reader serves, a
+/// Verifies: [DESIGN] RULES.md D30, D55. In a pool a reader serves, a
 /// forward scan asks for the leaves after the one it reads and reads on,
 /// none read ahead in its thread; the reader's job (here run by the test,
 /// as under JOBS.POLICY MANUAL) reads them into the pool, and the scan
-/// finds them there: hits, no misses, and the whole tree in order.
+/// finds them there, with hits, no misses, and the whole tree in order.
 #[test]
 fn a_scan_finds_pages_the_job_read_ahead() {
     let scratch = Scratch::new("read-ahead-job");
@@ -300,8 +300,8 @@ fn a_scan_finds_pages_the_job_read_ahead() {
     assert_eq!([first, next, rest].concat(), (0..20_000).collect::<Vec<_>>());
 }
 
-/// Verifies: [DESIGN] RULES.md D30, D55, D38: a scan ending before the
-/// job reads what it asked has it passed over: the job reads none of it;
+/// Verifies: [DESIGN] RULES.md D30, D55, D38. A scan ending before the
+/// job reads what it asked has it passed over, so the job reads none of it;
 /// one ending after leaves the pages read unpinned. Either way the pool's
 /// every frame can then be held at once.
 #[test]
@@ -327,8 +327,8 @@ fn a_scan_ended_early_leaves_nothing_pinned() {
     assert_eq!(held.len(), 64_usize, "every frame held");
 }
 
-/// Verifies: [DESIGN] RULES.md D30, D55: a read of the file the job makes
-/// that fails reads nothing and fails no scan: the scan reads those pages
+/// Verifies: [DESIGN] RULES.md D30, D55. A read of the file the job makes
+/// that fails reads nothing and fails no scan. The scan reads those pages
 /// itself, once the file reads again, and gives the whole tree.
 #[test]
 fn a_failed_read_of_the_job_fails_no_scan() {
@@ -354,9 +354,9 @@ fn a_failed_read_of_the_job_fails_no_scan() {
 /// The job reading ahead of a database's scans.
 const JOB: &str = "turborel-read-ahead";
 
-/// Verifies: [DESIGN] RULES.md D30, D55, D31: a database kept in a
+/// Verifies: [DESIGN] RULES.md D30, D55, D31. A database kept in a
 /// directory, its pool smaller than its tables, has its scans' pages read
-/// ahead by its job `turborel-read-ahead`: under JOBS.POLICY MANUAL, a
+/// ahead by its job `turborel-read-ahead`. Under JOBS.POLICY MANUAL, a
 /// scan of a row store table, and of a column store one's frozen groups,
 /// asks for it, due until the program runs it; the scans answer whole.
 /// Under AUTOMATIC the job has a thread of its own.

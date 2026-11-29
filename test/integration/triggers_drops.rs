@@ -2,10 +2,11 @@
 //! §11.2, §11.23, §11.26, §11.31, §11.33], and what a triggered action
 //! sees of a table altered after it [§11.21 Note 561].
 
+use crate::common::texts::texts as rows;
 use turborel::db::{Database, Session};
 use turborel::error::Code;
 
-/// Schema A: T (K, N), the subject; L, a log; S, a table actions read.
+/// Schema A holds T (K, N), the subject; L, a log; S, a table actions read.
 fn defined() -> Database {
     let db = Database::new();
     db.schema(
@@ -18,16 +19,6 @@ fn defined() -> Database {
     db
 }
 
-/// The rows of `query` in `s`, each its values as text joined by commas.
-fn rows(s: &Session, query: &str) -> Vec<String> {
-    let mut c = s.open_cursor(query).unwrap();
-    let mut out = Vec::new();
-    while let Some(row) = c.fetch().unwrap() {
-        out.push(row.iter().map(|v| v.to_string().trim_end().to_owned()).collect::<Vec<_>>().join(","));
-    }
-    out
-}
-
 /// Asserts `sql` is refused in `a` with SQLCODE -103, citing `cited`.
 fn refused(a: &Session, sql: &str, cited: &str) {
     let e = a.run(sql).unwrap_err();
@@ -35,7 +26,7 @@ fn refused(a: &Session, sql: &str, cited: &str) {
     assert!(e.to_string().contains(cited), "{e}");
 }
 
-/// Whether trigger `name` of schema A is defined: DROP TRIGGER of it
+/// Whether trigger `name` of schema A is defined, so that DROP TRIGGER of it
 /// works.
 fn defined_trigger(a: &Session, name: &str) -> bool {
     let dropped = a.run(&format!("DROP TRIGGER {name}")).is_ok();
@@ -148,7 +139,7 @@ fn dropping_a_constraint_an_action_depends_on_needs_cascade() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.21 GR2, Note 561] a column added to
-/// a table after a trigger is defined changes nothing its action does:
+/// a table after a trigger is defined changes nothing its action does,
 /// not its SELECT *, its INSERT without a column list, nor its transition
 /// tables.
 #[test]

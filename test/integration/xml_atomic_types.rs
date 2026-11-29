@@ -1,5 +1,5 @@
 //! User-defined atomic types in XMLQUERY [ISO/IEC 9075-14:2006 draft
-//! §6.18]: the simple types of the atomic variety of an imported schema
+//! §6.18]. The simple types of the atomic variety of an imported schema
 //! [XQuery §4.10] as atomic item types [XQuery §2.5.4.2], cast targets
 //! and constructor functions [XQuery §3.12.3, §3.12.5], and the types of
 //! the typed values a validation gives [XQueryDM §3.3.1.2].
@@ -9,7 +9,7 @@ use turborel::db::Database;
 use crate::xml_schema_import::{code, value};
 use crate::xml_validate::{one, registered};
 
-/// A schema document of target namespace `urn:t`: `small` restricting
+/// A schema document of target namespace `urn:t`, of `small` restricting
 /// `xs:int`, `tiny` restricting it, `code` and `three` of patterns, `qn`
 /// restricting `xs:QName`, a list `smalls` of `small`, a union `either`
 /// of `small` and `code`, and an element `r` of them.
@@ -32,7 +32,7 @@ fn database() -> Database {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18] [XQuery §2.5.4.2,
 /// §3.12.1] a simple type of the atomic variety of an imported schema is
-/// an atomic item type: a value of it matches it, the types it restricts
+/// an atomic item type. A value of it matches it, the types it restricts
 /// and the built-in types above them; a value of a type restricting it
 /// matches it; a value of a built-in type, or of a type it restricts,
 /// does not; a list type is no atomic item type, err:XPST0051.
@@ -61,7 +61,7 @@ fn user_defined_types_are_atomic_item_types_2_5_4_2() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18] [XQueryDM §3.3.1.2] the
-/// typed value of a node a validation typed is of its user-defined type:
+/// typed value of a node a validation typed is of its user-defined type,
 /// an element's and an attribute's of an atomic type, a list's items of
 /// its item type, each item of a union of the member type that validated
 /// it; an unvalidated node's untyped.
@@ -90,7 +90,7 @@ fn typed_values_keep_user_defined_types_3_3_1_2() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18] [XQuery §3.12.3, §3.12.4,
 /// §3.12.5] [XQueryFO §17.2, §17.4] a cast to a user-defined atomic type
-/// checks its facets: of a string, its whitespace collapsed and its
+/// checks its facets. Of a string, its whitespace collapsed and its
 /// patterns matched before it is cast; of another value, as cast to the
 /// built-in type, its patterns matched against its canonical form; one
 /// the facets refuse err:FORG0001, and not castable; a cast from it to a
@@ -140,7 +140,7 @@ fn casts_to_types_derived_from_qname_3_12_3() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18] [XQuery §3.1.5, §3.12.6,
-/// §4.15] a user-defined atomic type in a sequence type: treat as, and a
+/// §4.15] a user-defined atomic type in a sequence type, in treat as, and a
 /// function's parameter and result, an untyped argument cast to it by the
 /// function conversion rules and checked against its facets; a value of
 /// a built-in type not converted, err:XPTY0004.

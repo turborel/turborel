@@ -6,12 +6,12 @@ use crate::common::{exec, sorted};
 
 use super::sales;
 
-/// Verifies: [EXTENSION] RULES.md D153, D157: DROP TABLE of a partition
+/// Verifies: [EXTENSION] RULES.md D153, D157. DROP TABLE of a partition
 /// takes it and its rows from its tree; of a partitioned table, the whole
 /// tree; neither while a foreign key references the tree.
 #[test]
 fn partitions_and_trees_are_dropped() {
-    let (db, s) = sales();
+    let (_db, s) = sales();
     exec(&s, "INSERT INTO SALES VALUES (1, DATE '2025-03-01', 10), (2, DATE '2026-03-01', 20)").unwrap();
     exec(&s, "COMMIT").unwrap();
     exec(&s, "DROP TABLE S2025 CASCADE").unwrap();
@@ -21,17 +21,16 @@ fn partitions_and_trees_are_dropped() {
     assert_eq!(sorted(&s, "SELECT ID FROM SOTHER"), ["3"]);
     exec(&s, "CREATE TABLE NOTE (ID INTEGER, SOLD DATE, FOREIGN KEY (ID, SOLD) REFERENCES SALES (ID, SOLD))").unwrap();
     exec(&s, "COMMIT").unwrap();
-    assert!(exec(&s, "DROP TABLE S2026 CASCADE").is_err());
+    assert_eq!(exec(&s, "DROP TABLE S2026 CASCADE").err(), Some(Code::SyntaxRule));
     exec(&s, "ROLLBACK").unwrap();
     exec(&s, "DROP TABLE NOTE CASCADE").unwrap();
     exec(&s, "DROP TABLE SALES CASCADE").unwrap();
     exec(&s, "COMMIT").unwrap();
-    assert_eq!(exec(&s, "SELECT ID FROM S2026"), Err(Code::Syntax));
+    assert_eq!(crate::common::rows(&s, "SELECT ID FROM S2026"), Err(Code::SyntaxRule), "gone with its tree");
     assert_eq!(sorted(&s, "SELECT TABLE_NAME FROM INFORMATION_SCHEMA.PARTITIONS"), Vec::<String>::new());
-    let _ = db;
 }
 
-/// Verifies: [EXTENSION] RULES.md D155: MERGE into a partitioned table
+/// Verifies: [EXTENSION] RULES.md D155. MERGE into a partitioned table
 /// inserts each row in the partition that holds it, updates rows in
 /// place, and moves a row whose key it changes; a row no partition holds
 /// fails with SQLSTATE 23T01.

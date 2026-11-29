@@ -5,9 +5,11 @@
 //! correlated subquery that probes one (RULES.md D900).
 
 use turborel::db::{Database, Prepared, Session};
-use turborel::value::{Decimal, Value};
+use turborel::value::Value;
 
-/// Schema A: T (K, A, B, C), K its primary key, of 1500 rows, enough that a
+use crate::common::number;
+
+/// Schema A holds T (K, A, B, C), K its primary key, of 1500 rows, enough that a
 /// probe of the key is chosen unpriced; L (K, GOT) the values a procedure
 /// reads; and READ_ONE, which reads A of the row its K names into L.
 fn defined() -> (Database, Session) {
@@ -33,11 +35,6 @@ fn defined() -> (Database, Session) {
     .unwrap();
     a.commit().unwrap();
     (db, a)
-}
-
-/// The exact number `n`.
-fn number(n: i64) -> Value {
-    Value::Exact(Decimal::new(i128::from(n), 0))
 }
 
 /// What `query`, prepared in `s`, gives for each of `args`. That is its
@@ -121,7 +118,7 @@ fn written(s: &Session) -> Vec<String> {
     out
 }
 
-/// Verifies: [DESIGN] RULES.md D752: prepared point queries and a kept
+/// Verifies: [DESIGN] RULES.md D752. Prepared point queries and a kept
 /// body's read of a row by its whole key give the same rows and errors
 /// with point operations on as with them off. The cases are a key found, one of a row
 /// with a null, one missing, a null key, columns in another order and one
@@ -143,7 +140,7 @@ fn point_operations_read_as_the_executor_does() {
     drop(a);
 }
 
-/// Verifies: [DESIGN] RULES.md D752: a kept body's read of a row by its
+/// Verifies: [DESIGN] RULES.md D752. A kept body's read of a row by its
 /// whole key, run as a point read, reads the row each CALL's value names.
 #[test]
 fn a_kept_body_reads_each_calls_row_by_point_operations() {
@@ -170,7 +167,7 @@ fn once(s: &Session, query: &str, arg: i64) -> Vec<String> {
     prepared(s, query, &[number(arg)])
 }
 
-/// Verifies: [DESIGN] RULES.md D881, D443: a point read through its
+/// Verifies: [DESIGN] RULES.md D881, D443. A point read through its
 /// index's whole key keeps a row only if the version its transaction sees
 /// has the key. A row whose key was changed keeps the entry of its old
 /// key while a snapshot before the change is open, and a read of the old
@@ -179,8 +176,8 @@ fn once(s: &Session, query: &str, arg: i64) -> Vec<String> {
 fn a_point_read_passes_over_an_entry_of_a_key_its_row_left() {
     let (db, a) = defined();
     let query = "SELECT K, A FROM T WHERE K = ?";
-    // Each held, so its plan is kept: the row as read, and its columns
-    // given in another order, read alone.
+    // Each held, so its plan is kept. One reads the row's columns, the other its
+    // columns in another order.
     let (whole, listed) = (a.prepare(query).unwrap(), a.prepare("SELECT A, K FROM T WHERE K = ?").unwrap());
     let read = |p: &Prepared, key: i64| executed(&a, p, &[number(key)]);
     for _ in 0..4 {
@@ -211,7 +208,7 @@ fn a_point_read_passes_over_an_entry_of_a_key_its_row_left() {
     a.rollback().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D881, D29: a point read through its
+/// Verifies: [DESIGN] RULES.md D881, D29. A point read through its
 /// index's whole key is recorded as read where reads are checked. A
 /// SERIALIZABLE transaction that read a key with no row, and wrote, is
 /// refused at its commit (SQLSTATE 40001) once another committed a row of
@@ -255,7 +252,7 @@ fn queried(s: &Session, query: &str) -> Vec<String> {
     out
 }
 
-/// S (K, V, D), the outer rows of the subquery cases: V names a row of T
+/// S (K, V, D), the outer rows of the subquery cases. V names a row of T
 /// by its key, found, found twice, missing and null, and D names it as a
 /// decimal, whole or not. P2 has a key of two columns.
 const OUTER: [&str; 4] = [
@@ -267,7 +264,7 @@ const OUTER: [&str; 4] = [
 ];
 
 /// What the statements with a scalar subquery that probes T's whole key
-/// give a session of `db` with EXECUTOR.POINT_OPERATIONS `how`: queries
+/// give a session of `db` with EXECUTOR.POINT_OPERATIONS `how`. They are queries
 /// with the subquery in the select list and in the condition, by an
 /// integer and by a decimal, a prepared one run several times, an INSERT
 /// and an UPDATE of its rows, and what it reads of a row it changed and
@@ -311,10 +308,10 @@ fn subqueried(db: &Database, how: &str) -> Vec<String> {
     out
 }
 
-/// Verifies: [DESIGN] RULES.md D900: a correlated scalar subquery that
+/// Verifies: [DESIGN] RULES.md D900. A correlated scalar subquery that
 /// probes a whole unique key, run as a point read from its second run,
 /// gives the rows and errors it gives through the executor, with
-/// EXECUTOR.POINT_OPERATIONS OFF: in a select list, a condition, an
+/// EXECUTOR.POINT_OPERATIONS OFF. It does so in a select list, a condition, an
 /// EXISTS, an INSERT and an UPDATE, of a prepared query's later
 /// executions, by a key found, found twice, missing and null, and by a
 /// decimal of the key or between two; a row its transaction changed or
@@ -340,7 +337,7 @@ fn a_subquery_of_a_whole_key_reads_as_the_executor_does() {
     assert!(!on.iter().any(|r| r.starts_with("error")), "{on:?}");
 }
 
-/// Verifies: [DESIGN] RULES.md D900, D29: a subquery's row read by its
+/// Verifies: [DESIGN] RULES.md D900, D29. A subquery's row read by its
 /// point read is recorded as read where reads are checked, as its plan's
 /// read is. A SERIALIZABLE transaction that inserted the rows of a query
 /// whose subquery read a row of T by its key, or found none of a key, is

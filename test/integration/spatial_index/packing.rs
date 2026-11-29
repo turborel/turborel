@@ -1,4 +1,4 @@
-//! Packed builds and reclaimed leaves seen through SQL (D139): the same
+//! Packed builds and reclaimed leaves seen through SQL (D139). The same
 //! answers as an index built row by row, and recovery after a crash during
 //! a packed build or after deletes that took leaves out.
 
@@ -36,7 +36,7 @@ fn answers(session: &turborel::db::Session, table: &str) -> Vec<Vec<String>> {
     windows(table).iter().map(|q| rows(session, q).unwrap()).collect()
 }
 
-/// Verifies: [DESIGN] D139: an rtree index made by CREATE INDEX over
+/// Verifies: [DESIGN] D139. An rtree index made by CREATE INDEX over
 /// filled rows, packed, and one filled row by row as rows are
 /// inserted, give identical answers to every window, also after deletes
 /// that take leaves out of both, and the plan reads the index.
@@ -71,7 +71,7 @@ fn recovered(dir: &std::path::Path) -> Database {
     db
 }
 
-/// Verifies: [DESIGN] D139: a crash after a packed CREATE INDEX was
+/// Verifies: [DESIGN] D139. A crash after a packed CREATE INDEX was
 /// logged, before any checkpoint held its pages, recovers by building it
 /// again from the rows, packed; one after deletes reclaimed leaves, with a
 /// checkpoint between them holding retired pages, recovers the index as
@@ -113,7 +113,7 @@ fn packed_builds_and_reclaimed_leaves_recover_after_a_crash() {
     assert_eq!(rows(&session, "SELECT ID FROM P WHERE X >= 9 AND X <= 11 AND Y >= 9 AND Y <= 11").unwrap(), ["100000"]);
 }
 
-/// Verifies: [DESIGN] D139: deletes that empty branches and shorten the
+/// Verifies: [DESIGN] D139. Deletes that empty branches and shorten the
 /// tree, a checkpoint holding the shorter tree between them, then a crash,
 /// recover the index as the rows left it; it grows tall again as rows
 /// return and answers every window as a table without an index does.

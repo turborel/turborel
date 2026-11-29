@@ -20,7 +20,7 @@ struct Counts {
 }
 
 /// Instrumentation counts the implementation used, without changing the
-/// SQL result: the function always returns its second argument.
+/// SQL result, as the function always returns its second argument.
 struct Second {
     counts: Arc<Counts>,
     held: Option<Reservation>,
@@ -54,7 +54,7 @@ impl ScalarFunction for Second {
     }
 }
 
-/// Verifies: [DESIGN] D45, D85: preparation uses each execution's values
+/// Verifies: [DESIGN] D45, D85. Preparation uses each execution's values
 /// after plan learning, in projections and filters. This regresses the
 /// loss of preparation when cached slots were merely filled. Disabling
 /// constant folding or removing its rule independently prevents it.

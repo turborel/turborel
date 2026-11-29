@@ -15,6 +15,11 @@ autobenches = false
 
 [dependencies]
 
+[features]
+# Hooks a test waits on in place of a background thread. They are not
+# part of the product, and turborel-test-support turns them on.
+test-hooks = []
+
 [dev-dependencies]
 turborel-test-support = { path = "support" }
 

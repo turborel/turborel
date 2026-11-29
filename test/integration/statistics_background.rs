@@ -5,7 +5,7 @@ use turborel::threads::JobPolicy;
 
 use crate::statistics::{above, added, graded};
 
-/// Verifies: [DESIGN] RULES.md D31, statistics in the background: the
+/// Verifies: [DESIGN] RULES.md D31 (statistics in the background). The
 /// database's maintenance thread gathers a table's statistics once it has
 /// changed enough, no call asking it to.
 #[test]
@@ -20,13 +20,12 @@ fn statistics_are_gathered_in_the_background() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D31, statistics in the background: a pass
+/// Verifies: [DESIGN] RULES.md D31 (statistics in the background). A pass
 /// made while a transaction is open, which it cannot see the changes of,
 /// leaves them to count once it commits, so statistics follow the rows it
-/// committed. Without the fix the pass took them as seen, the rest of the
-/// transaction's changes fell short of the threshold, and statistics
-/// stayed as they were for good, as `statistics_are_gathered_in_the_background`
-/// showed on a slow runner.
+/// committed. A regression test. The pass once took them as seen, so the
+/// rest of the transaction's changes fell short of the threshold, and
+/// statistics stayed as they were for good.
 #[test]
 fn a_pass_during_a_transaction_leaves_its_changes_to_count() {
     let db = graded(1000);

@@ -1,24 +1,19 @@
 //! The routines in space of SQL/MM Spatial [ISO/IEC 13249-3:2016 (DIS,
-//! SC32 N2593) §5.1, §7.1, §8.1, §8.4, §8.6, §9.1, §9.2, §10.3, §10.5]:
-//! the 3D set operations and relationships, 3D measures of curves,
+//! SC32 N2593) §5.1, §7.1, §8.1, §8.4, §8.6, §9.1, §9.2, §10.3, §10.5].
+//! The 3D set operations and relationships, 3D measures of curves,
 //! surfaces and solids, the shells of a B-rep solid, and the TIN's
 //! maximum side length, clip and tables, through SQL as functions and as
 //! methods, and stored values across a reopen.
 
 use std::fmt::Write as _;
 
-use turborel::db::{Database, OpenOptions, Session};
+use turborel::db::{OpenOptions, Session};
 use turborel::geometry::model::{Geom, write_wkb};
 use turborel::spatial::formats::wkt::{read_geom, write_geom};
 use turborel::value::Value;
 
+use crate::common::made::calling as database;
 use crate::common::{Scratch, after_crash, rows, state};
-
-fn database() -> Database {
-    let db = Database::new();
-    db.set_setting("SQL.FUNCTION_CALLS", &Value::Char("ON".into())).unwrap();
-    db
-}
 
 /// The constructor of the value `text` writes, of SRID `srid`.
 fn geo(text: &str, srid: i32) -> String {
@@ -104,7 +99,7 @@ fn solids_combine_and_relate_in_space() {
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §9.1.2 to §9.1.5,
 /// §9.2.2, §9.2.3 to §9.2.6, §8.1.13] a B-rep solid stored in an ST_BRepSolid
-/// column keeps its measures and shells across a reopen: its volume,
+/// column keeps its measures and shells across a reopen. They are its volume,
 /// surface area, centroid, a point in it, its shells as methods, a cavity
 /// added by ST_InteriorShells or made by ST_BRepSolid, and one outside
 /// it refused (2FF02).

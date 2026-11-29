@@ -1,5 +1,5 @@
 //! \[DESIGN\] A grouping computed alike by a filter's input and by a
-//! subquery of its condition is computed once (RULES.md D1129): the
+//! subquery of its condition is computed once (RULES.md D1129). The
 //! statement gives the rows it gives with each computed apart, of either
 //! engine, by batch and a row at a time, alone and in parallel.
 
@@ -9,7 +9,7 @@ use turborel::threads::JobPolicy;
 
 use crate::common::{exec, rows};
 
-/// Tables R, of the row store, and C, of the column store: K a key, G one
+/// Tables R, of the row store, and C, of the column store. K is a key, G one
 /// of 40 groups, null for every 17th row, N a number, null for every
 /// 13th; E alike and empty; and views of their groups' totals.
 fn tables() -> (Database, Session) {
@@ -89,10 +89,10 @@ const PAIRS: [(&str, &str); 6] = [
 ];
 
 /// Verifies: [DESIGN] RULES.md D1129 [ISO/IEC 9075:1992 §7.11 GR1; X3.135-1986
-/// §5.21 GR2, §5.23]: a view read in a statement and in a subquery of its
+/// §5.21 GR2, §5.23]. A view read in a statement and in a subquery of its
 /// filter, or of its HAVING condition, gives the rows of a statement that
 /// computes nothing twice, of either engine, by batch and a row at a
-/// time, alone and in parallel: the groups of a null grouping column and
+/// time, alone and in parallel. It does so with the groups of a null grouping column and
 /// of null totals among them, under a join, with two subqueries, and
 /// where the subquery's grouping is under another filter.
 #[test]
@@ -118,7 +118,7 @@ fn a_view_read_again_in_a_subquery_gives_the_rows_of_each_computed_apart() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1129, D15: of an empty table the view
+/// Verifies: [DESIGN] RULES.md D1129, D15. Of an empty table the view
 /// has no group, the filter judges no row, and the statement gives none;
 /// a view read twice sees its transaction's own writes in both places;
 /// and a grouping that raises an error raises it, read once or twice.

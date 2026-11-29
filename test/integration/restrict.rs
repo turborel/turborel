@@ -1,26 +1,18 @@
 //! The referential action RESTRICT [ISO/IEC 9075-2:2023 §11.8, §15.18
-//! GR9a iv, GR9b iv, GR10a iv, GR10b iv] (Feature T191): a referenced row
+//! GR9a iv, GR9b iv, GR10a iv, GR10b iv] (Feature T191). A referenced row
 //! deleted, or given a distinct value in a referenced column, while a row
 //! matched it before the statement, is a restrict violation (23001).
 
 use turborel::db::{Database, Session};
 
-use crate::common::rows;
+use crate::common::{committed_each, rows};
 
 /// Schema A and its tables, as `sql` defines them.
 fn database(sql: &[&str]) -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
-    ok(&db.session("A"), sql);
+    committed_each(&db.session("A"), sql);
     db
-}
-
-/// Runs each of `sql` in `s`, which must succeed, and commits.
-fn ok(s: &Session, sql: &[&str]) {
-    for one in sql {
-        s.run(one).unwrap_or_else(|e| panic!("{one}: {e}"));
-    }
-    s.commit().unwrap();
 }
 
 /// The SQLSTATE of `sql` in `s`, rolled back if it fails.
@@ -58,7 +50,7 @@ fn restrict_refuses_a_referenced_row_a_row_matches_15_18() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §15.18 GR7, GR9a iv] the rows that match
-/// a referenced row are those that did before the statement: a statement
+/// a referenced row are those that did before the statement. A statement
 /// that deletes a row and the rows that reference it, of a table that
 /// references itself, is refused under RESTRICT (23001), and runs under
 /// NO ACTION, which judges the rows as the statement ends.
@@ -83,7 +75,7 @@ fn restrict_judges_the_rows_as_they_were_before_the_statement_15_18() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §15.18 GR9b iv, GR10b iv] with MATCH
 /// PARTIAL, RESTRICT refuses a referenced row deleted while a row matches
-/// it alone (23001): one that matches another row too is kept.
+/// it alone (23001). One that matches another row too is kept.
 #[test]
 fn restrict_of_match_partial_refuses_a_unique_matching_row_15_18() {
     let db = database(&[
@@ -100,7 +92,7 @@ fn restrict_of_match_partial_refuses_a_unique_matching_row_15_18() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §15.18 GR9a iv; ISO/IEC 9075:1992
-/// §10.6] RESTRICT is no check deferred: refused as the statement ends,
+/// §10.6] RESTRICT is no check deferred. It is refused as the statement ends,
 /// of a foreign key INITIALLY DEFERRED too; and REFERENTIAL_CONSTRAINTS
 /// shows its rules as RESTRICT.
 #[test]

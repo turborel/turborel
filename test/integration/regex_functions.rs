@@ -1,5 +1,5 @@
 //! The regular expression functions [ISO/IEC 9075-2:2023 §6.31, §6.33,
-//! §9.28, §9.29; RULES.md D61]: OCCURRENCES_REGEX, POSITION_REGEX,
+//! §9.28, §9.29; RULES.md D61]. OCCURRENCES_REGEX, POSITION_REGEX,
 //! SUBSTRING_REGEX and TRANSLATE_REGEX, in characters or octets.
 
 use turborel::error::Code;
@@ -192,7 +192,7 @@ fn operands_and_types_6_31() {
     let mut c =
         s.open_prepared(&p, &[Value::Char("b.".into()), Value::Char("abcabd".into()), Value::Exact(Decimal::new(3, 0)), five]).unwrap();
     assert_eq!(c.fetch().unwrap().map(|r| r[0].to_string()), Some("NULL".into()));
-    assert!(s.prepare("VALUES TRANSLATE_REGEX(? FLAG ? IN ? WITH ?)").is_err());
+    assert_eq!(s.prepare("VALUES TRANSLATE_REGEX(? FLAG ? IN ? WITH ?)").err().map(|e| e.code), Some(Code::SyntaxRule));
     exec(&s, "CREATE TABLE NAMES_OF (OCCURRENCES_REGEX INTEGER, SUBSTRING_REGEX INTEGER)").unwrap();
     exec(&s, "INSERT INTO NAMES_OF VALUES (1, 2)").unwrap();
     assert_eq!(rows(&s, "SELECT OCCURRENCES_REGEX + SUBSTRING_REGEX FROM NAMES_OF"), expected(&["3"]));
@@ -217,7 +217,7 @@ fn collations_6_33() {
 }
 
 /// Tables R, of the row store, and C, of the column store, alike and
-/// frozen: K, a key, and U, one of five strings by K, which the column
+/// frozen. K is a key, and U, one of five strings by K, which the column
 /// store keeps as a dictionary's codes, but row 7's, a hundred of `a`.
 fn dictionary_tables() -> (turborel::db::Database, turborel::db::Session) {
     let db = turborel::db::Database::new();

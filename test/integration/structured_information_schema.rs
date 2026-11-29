@@ -1,16 +1,16 @@
 //! Structured types, reference types and typed tables in the Information
 //! Schema [ISO/IEC 9075-11:2006 draft §5.11, §5.25, §5.26, §5.33, §5.34,
-//! §5.36, §5.49, §5.59, §5.61, §5.70, §5.72]: USER_DEFINED_TYPES, ATTRIBUTES,
+//! §5.36, §5.49, §5.59, §5.61, §5.70, §5.72]. USER_DEFINED_TYPES, ATTRIBUTES,
 //! DIRECT_SUPERTYPES, METHOD_SPECIFICATIONS and their parameters, the
 //! routines a structured type's definition makes, TABLES and COLUMNS of a
 //! typed table, DIRECT_SUPERTABLES, REFERENCED_TYPES and the privileges on
 //! types and on a typed table's methods.
 
-use turborel::db::{Database, Session};
+use turborel::db::Database;
 
-use crate::common::rows;
+use crate::common::query;
 
-/// Schema A: PERSON of NAME, NOT FINAL, of a method GREETING and its body;
+/// Schema A holds PERSON of NAME, NOT FINAL, of a method GREETING and its body;
 /// EMPLOYEE under it of PAY and MANAGER, a reference to a PERSON.
 fn types() -> Database {
     let db = Database::new();
@@ -43,11 +43,6 @@ fn described() -> Database {
     }
     a.commit().unwrap();
     db
-}
-
-/// The rows of `sql` in `s`, which must succeed.
-fn query(s: &Session, sql: &str) -> Vec<String> {
-    rows(s, sql).unwrap_or_else(|c| panic!("{sql}: {c:?}"))
 }
 
 /// Verifies: [ISO/IEC 9075-11:2006 draft §5.72, §6.61 Description 2 to 10,
@@ -127,7 +122,7 @@ fn methods_5_34() {
 /// 8, §5.21, §5.25] TABLES shows a typed table's self-referencing column,
 /// how its values are made, its type and that it is typed; COLUMNS which
 /// column is self-referencing and a reference column's scope;
-/// DIRECT_SUPERTABLES a subtable's direct supertable. MC/DC of IS_TYPED: a
+/// DIRECT_SUPERTABLES a subtable's direct supertable. MC/DC of IS_TYPED, a
 /// typed table and one that is not.
 #[test]
 fn typed_tables_5_61() {
@@ -199,7 +194,7 @@ fn type_privileges_5_70() {
 /// ISO/IEC 9075-11:2006 draft §5.49 Description 16, 17, §5.62, §5.72]
 /// USER_DEFINED_TYPES shows a type's ordering; ROUTINES a user-defined cast
 /// function's cast, AS ASSIGNMENT or not; TRANSFORMS each function of a
-/// transform group. MC/DC of IS_IMPLICITLY_INVOCABLE: a cast AS ASSIGNMENT
+/// transform group. MC/DC of IS_IMPLICITLY_INVOCABLE, a cast AS ASSIGNMENT
 /// and one not.
 #[test]
 fn orderings_casts_and_transforms_5_62() {

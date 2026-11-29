@@ -1,4 +1,4 @@
-//! Privileges [X3.135-1986 §4.15, §6.6]: what a `<privilege definition>`
+//! Privileges [X3.135-1986 §4.15, §6.6]. What a `<privilege definition>`
 //! grants, who may grant what, and the statements that need them
 //! [§5.24 SR1, §5.25 SR1, §8.4 SR1, §8.5 SR1, §8.7 SR1, §8.11 SR1, §8.12
 //! SR1].
@@ -34,7 +34,7 @@ fn granted() -> Database {
 
 /// Verifies: [X3.135-1986 §6.6 SR3b] the owner of a table holds every
 /// privilege on it; anyone else those granted to it or to PUBLIC; each
-/// statement needs the privilege its SR1 names: SELECT on each table read,
+/// statement needs the privilege its SR1 names, as SELECT on each table read,
 /// in a subquery too [§5.24 SR1, §5.25 SR1], INSERT [§8.7 SR1], DELETE
 /// [§8.5 SR1, §8.4 SR1], UPDATE on each object column [§8.12 SR1, §8.11
 /// SR1].
@@ -107,7 +107,7 @@ fn only_held_grantable_privileges_are_granted_11_36() {
     z.rollback().unwrap();
     let h = db.session("H");
     assert_eq!(exec(&h, "INSERT INTO B.P VALUES (7, 7, 7)"), Ok(Completion::Success));
-    // [§8.12 SR1] UPDATE of the object columns is all it needs: the WHERE
+    // [§8.12 SR1] UPDATE of the object columns is all it needs, as the WHERE
     // clause's columns need no SELECT.
     assert_eq!(exec(&h, "UPDATE B.P SET V = 8 WHERE K = 7"), Ok(Completion::Success));
     assert_eq!(code(&h, "SELECT K FROM B.P"), Code::Privilege);
@@ -145,7 +145,7 @@ fn privilege_definitions_6_6() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §10.3 GR4, §13.8 AR1, §11.11
-/// GR3] INSERT may be granted on columns: an INSERT then names those alone,
+/// GR3] INSERT may be granted on columns. An INSERT then names those alone,
 /// listed or implicit, else is refused (SQLCODE -104); the Information
 /// Schema gives it per column; INSERT granted on the table extends to a
 /// column added later, INSERT on columns does not; it is revoked as
@@ -215,7 +215,7 @@ fn references_on_a_view_11_19() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.9 AR1, §11.21, §11.34
-/// AR2]: a constraint's condition needs REFERENCES on each column it names
+/// AR2]. A constraint's condition needs REFERENCES on each column it names
 /// of each table it reads [AR1a]; where it names no column at all, on one
 /// column at least of each [AR1b]. A table it reads but names no column
 /// of needs none while it names a column of another; VALUE, in a domain
@@ -247,7 +247,7 @@ fn a_constraint_needs_references_on_what_it_names_11_9() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.19 GR6b, §7.10 SR16a,
-/// SR16d]: a view's columns of a set operation by position are drawn from
+/// SR16d]. A view's columns of a set operation by position are drawn from
 /// both operands' columns, so its owner holds REFERENCES on one only where
 /// it holds it on both; those of a VALUES from none, so it holds REFERENCES
 /// on them. Of a set operation with CORRESPONDING, each column is drawn
@@ -282,7 +282,7 @@ fn references_on_a_view_of_a_set_operation_11_19() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.19 GR6b; §7.5 SR6d; §7.3
 /// SR2; §7.9 SR5] a view's owner holds REFERENCES on a column of it whose
-/// underlying columns it holds REFERENCES on: a common column of a NATURAL
+/// underlying columns it holds REFERENCES on. A common column of a NATURAL
 /// or USING join is drawn from both its join columns; every column from
 /// those a join condition, a WHERE clause or a derived table's query
 /// references; a column of a derived table from what that query's column
@@ -318,7 +318,7 @@ fn references_on_a_view_of_joins_and_derived_tables_11_19() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.19 GR6b; §4.9] a view a
-/// view reads is one of its leaf underlying tables: its owner holds
+/// view reads is one of its leaf underlying tables, so its owner holds
 /// REFERENCES on a column drawn from a column of that view it holds
 /// REFERENCES on, though not on the base table's column below it.
 #[test]

@@ -1,4 +1,4 @@
-//! \[EXTENSION\] Partitioned tables (RULES.md D153 to D159): their
+//! \[EXTENSION\] Partitioned tables (RULES.md D153 to D159). Their
 //! definitions, rows routed to the partitions that hold them, reads pruned
 //! to the partitions they need, keys and indexes across the partitions,
 //! ATTACH and DETACH, and the strategies an embedding program registers.

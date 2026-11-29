@@ -1,14 +1,14 @@
 //! UNNEST, the `<collection derived table>` [ISO/IEC 9075-2:2023 §7.6
-//! SR8, §7.10]: the rows of its arrays' elements, with their ordinals,
+//! SR8, §7.10]. The rows of its arrays' elements, with their ordinals,
 //! of each row of the FROM items before it, and as the second operand of a
 //! join.
 
-use turborel::db::{Database, Session};
+use turborel::db::Database;
 use turborel::error::Code;
 
-use crate::common::{code, rows, sorted};
+use crate::common::{code, query, sorted};
 
-/// Schema A: table T of an INTEGER K and an INTEGER ARRAY[3] A, holding
+/// Schema A holds table T of an INTEGER K and an INTEGER ARRAY[3] A, holding
 /// (1, [1, 2, 3]), (2, [4]), (3, null), (4, [null, 5]) and (5, []).
 fn arrays() -> Database {
     let db = Database::new();
@@ -21,14 +21,9 @@ fn arrays() -> Database {
     db
 }
 
-/// The rows of `sql`, in order, which must succeed.
-fn query(s: &Session, sql: &str) -> Vec<String> {
-    rows(s, sql).unwrap()
-}
-
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.6 SR8f to SR8l] UNNEST is a row for
 /// each ordinal from 1 to the greatest cardinality of its arrays, a null
-/// array's 0 [SR8f]: each array's element of the ordinal, null past its
+/// array's 0 [SR8f]. Each array's element of the ordinal, null past its
 /// cardinality [SR8k], then WITH ORDINALITY the ordinal, of an exact
 /// numeric type of scale 0, INTEGER (IV158). An array of no elements has
 /// no rows.
@@ -64,7 +59,7 @@ fn columns_named_7_6() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.6 SR20a, §7.10 GR] UNNEST reads
-/// the FROM items before it, each of their rows giving its rows: after a
+/// the FROM items before it, each of their rows giving its rows, after a
 /// comma, as the second operand of CROSS and INNER JOIN, of a NATURAL
 /// join's columns, in a correlated subquery, and grouped; not those after
 /// it.
@@ -87,7 +82,7 @@ fn lateral_7_6() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.10 GR1d] UNNEST as the second
 /// operand of a LEFT join keeps each row of the first none of whose rows
-/// its condition makes true, its own columns null. MC/DC of a row kept:
+/// its condition makes true, its own columns null. MC/DC of a row kept is
 /// K = 1, some element over 1, against K = 2, whose only element 4 is,
 /// and K = 4 whose 5 is; K = 3 and K = 5, of no elements, kept padded.
 #[test]

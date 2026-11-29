@@ -1,11 +1,12 @@
-//! The EXECUTE privilege on SQL-invoked routines: granted and revoked
+//! The EXECUTE privilege on SQL-invoked routines, granted and revoked
 //! [ISO/IEC 9075-2:2023 §12.3, §12.7], the owner's, grantable as the body
 //! allows [§11.60 GR1], and the routines a revoke abandons [§12.7 GR12o].
 
+use crate::common::texts::texts as rows;
 use turborel::db::{Database, Session};
 use turborel::error::{Code, SqlError};
 
-/// Schema A: T (K) of rows 1 and 2, and function F (X) = X + 1, of
+/// Schema A holds T (K) of rows 1 and 2, and function F (X) = X + 1, of
 /// CONTAINS SQL; schema B, owned by B, with M (K) of row 5.
 fn owned() -> Database {
     let db = Database::new();
@@ -18,16 +19,6 @@ fn owned() -> Database {
     b.run("INSERT INTO M VALUES (5)").unwrap();
     b.commit().unwrap();
     db
-}
-
-/// The rows of `query` in `s`, each its values as text joined by commas.
-fn rows(s: &Session, query: &str) -> Vec<String> {
-    let mut c = s.open_cursor(query).unwrap();
-    let mut out = Vec::new();
-    while let Some(row) = c.fetch().unwrap() {
-        out.push(row.iter().map(|v| v.to_string().trim_end().to_owned()).collect::<Vec<_>>().join(","));
-    }
-    out
 }
 
 /// The SQLCODE class and SQLSTATE of a statement that fails.
@@ -55,7 +46,7 @@ fn grants(s: &Session) -> Vec<String> {
 /// EXECUTE on a routine, named as a FUNCTION, a ROUTINE, with its
 /// parameters' types or by its specific name, lets the grantee invoke it;
 /// without it, no routine is found; REVOKE takes it away. MC/DC of the
-/// grant's routine type: FUNCTION and ROUTINE name a function, PROCEDURE
+/// grant's routine type. FUNCTION and ROUTINE name a function, PROCEDURE
 /// does not.
 #[test]
 fn execute_is_granted_and_revoked_12_3() {
@@ -96,7 +87,7 @@ fn all_privileges_on_a_routine_is_execute_12_3() {
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.60 GR1, §12.3 GR] the owner holds
 /// EXECUTE from _SYSTEM, grantable only if the owner holds each privilege
 /// the body needs grantable; one not grantable may not be granted on.
-/// MC/DC of the grantability: F reads nothing (YES), R reads B.M with
+/// MC/DC of the grantability. F reads nothing (YES), R reads B.M with
 /// SELECT grantable (YES), S reads it with SELECT not grantable (NO).
 #[test]
 fn the_owners_execute_is_grantable_as_the_body_allows_11_60() {

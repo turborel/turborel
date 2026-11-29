@@ -1,19 +1,16 @@
 //! Prepared statements and their dynamic parameters [ISO/IEC 9075:1992
-//! §17]: each `?`'s type deduced from where it stands [§17.6 GR5], refused
+//! §17]. Each `?`'s type deduced from where it stands [§17.6 GR5], refused
 //! where nothing gives it one \[GR4\]; executed and opened with values cast to
 //! those types [§17.9 GR5].
 
+use crate::common::number as int;
 use turborel::db::{Cursor, Database, Session};
 use turborel::error::Code;
 use turborel::params::ParameterType;
 use turborel::value::Spelled;
-use turborel::value::{DataType, Decimal, Value};
+use turborel::value::{DataType, Value};
 
 mod specialization;
-
-fn int(n: i128) -> Value {
-    Value::Exact(Decimal::new(n, 0))
-}
 
 fn text(s: &str) -> Value {
     Value::Char(s.into())
@@ -51,9 +48,9 @@ fn query(s: &Session, sql: &str, values: &[Value]) -> Vec<String> {
 const INT: DataType = DataType::Exact { precision: 10, scale: 0, spelled: Spelled::Numeric };
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §17.6, §17.8, §17.9 GR3, GR4,
-/// GR5]: a query prepared once is described, its parameters' types those
+/// GR5]. A query prepared once is described, its parameters' types those
 /// its context gives each and its result's columns, and opened as often as
-/// asked with values, each cast to its parameter's type: a string to a
+/// asked with values, each cast to its parameter's type, a string to a
 /// number as CAST does.
 #[test]
 fn a_prepared_query_is_described_and_opened_with_values() {
@@ -70,12 +67,12 @@ fn a_prepared_query_is_described_and_opened_with_values() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §17.6 GR5h, i, j, k, l, m, q,
-/// r, s, t]: a `?` takes the type of the other operand of an arithmetic
+/// r, s, t]. A `?` takes the type of the other operand of an arithmetic
 /// operator [h] or a comparison [m], of BETWEEN's [m], of an IN list's
 /// value [r], of a subquery's column [q, t], of a CAST's target [i], of
 /// COALESCE's first operand [j], of the first WHEN operand [k] and of
 /// NULLIF's other [l]; in LIKE, CHARACTER VARYING of the longest length
-/// [s]: its value cast to it [§17.9 GR5g], unpadded, a number as its
+/// [s]. Its value cast to it [§17.9 GR5g], unpadded, a number as its
 /// literal, a string past 32767 characters cut [§6.10 GR6c ii], the
 /// warning not raised.
 #[test]
@@ -105,7 +102,7 @@ fn described(s: &Session, sql: &str) -> Vec<String> {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §17.6 GR5f, g, n; §6.14, §6.15,
-/// §8.11]: beside a date a `?` that adds to it is an interval of years and
+/// §8.11]. Beside a date a `?` that adds to it is an interval of years and
 /// months, beside a time or timestamp one of days and seconds [f]; after an
 /// interval that multiplies or divides, a whole number [g]; beginning a
 /// period of OVERLAPS, the other's first element's type, or if both do,
@@ -146,8 +143,8 @@ fn a_parameter_beside_a_datetime_or_an_interval() {
     assert_eq!(s.prepare("SELECT ? - DATE '2024-01-15' FROM T").err().map(|e| e.code), Some(Code::SyntaxRule), "GR5h: two datetimes");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §17.6 GR5b, c, d]: a string
-/// function says what type a `?` takes as its argument: CHARACTER VARYING
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §17.6 GR5b, c, d]. A string
+/// function says what type a `?` takes as its argument. It is CHARACTER VARYING
 /// for CHAR_LENGTH, POSITION's operands and concatenation's, NUMERIC(P,0)
 /// for SUBSTRING's start and length.
 #[test]
@@ -162,7 +159,7 @@ fn a_function_gives_its_parameters_their_types() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §17.6 GR5u, w; §17.10]
-/// [ISO/IEC 9075-2:2023 §20.7 GR5a xix 1 A] RULES.md D390: a `?` of an
+/// [ISO/IEC 9075-2:2023 §20.7 GR5a xix 1 A] RULES.md D390. A `?` of an
 /// INSERT's table value constructor takes its column's type, whatever the
 /// other rows hold; an UPDATE's SET `?` its column's [w];
 /// SET SCHEMA's, CHARACTER VARYING [u]; each executed as often as asked,
@@ -194,15 +191,15 @@ fn prepared_writes_take_their_columns_types() {
     s.execute_prepared(&schema, &[text("X")]).unwrap();
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §17.6 GR4]: a `?` where nothing
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §17.6 GR4]. A `?` where nothing
 /// gives it a type is refused as the statement is prepared (SQLSTATE
-/// 42000): in a select list [b], as both operands of one operator [c], with
+/// 42000). In a select list [b], as both operands of one operator [c], with
 /// a sign [d], as a set function's argument [e], in IS NULL [f], as
 /// COALESCE's first operand or the first WHEN operand [h], on both sides
 /// of a comparison or BETWEEN [i], as a table value constructor's value in
 /// every row outside an INSERT [j], as IN's value and its list's first
 /// [k], as both of POSITION's operands [l], of UPPER [n], TRIM [o] and
-/// SUBSTRING's string [p]; and where GR5 gives none: a CASE result, and a
+/// SUBSTRING's string [p]; and where GR5 gives none, as a CASE result and a
 /// setting's value. BIT_LENGTH's is CHARACTER VARYING; beside a binary
 /// string, one of || is BINARY VARYING.
 #[test]
@@ -241,7 +238,7 @@ fn a_parameter_with_no_type_is_refused() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.2 SR2, §17.6 GR4a, §17.9
-/// GR5a, f, §17.10 GR2, §17.13 GR2]: a `?` outside a prepared statement is
+/// GR5a, f, §17.10 GR2, §17.13 GR2]. A `?` outside a prepared statement is
 /// refused (SQLCODE -103); OPEN, FETCH and CLOSE are not preparable
 /// (42000); values not one for each parameter (07001), a query
 /// executed (07003) and another statement opened as a cursor (07005) are
@@ -266,7 +263,7 @@ fn prepared_statements_are_refused_saying_why() {
     assert_eq!(s.execute_prepared(&w, &[int(1)]).unwrap().sqlcode(), 0, "values right, it runs");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §17.9 GR5f] RULES.md D1160: a
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §17.9 GR5f] RULES.md D1160. A
 /// value CAST cannot make of its parameter's type raises CAST's error at
 /// OPEN, by the executor and by a direct range read alike, whether the
 /// query's plan is made with its values, as at its first opening, or kept

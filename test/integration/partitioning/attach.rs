@@ -2,11 +2,11 @@
 
 use turborel::error::Code;
 
-use crate::common::{exec, failed, sorted};
+use crate::common::{exec, sorted};
 
 use super::sales;
 
-/// Verifies: [EXTENSION] RULES.md D153, D158: a table attached keeps its
+/// Verifies: [EXTENSION] RULES.md D153, D158. A table attached keeps its
 /// rows, read through the partitioned table, and adopts an index of a
 /// template's definition; one of a row its bound does not hold is refused
 /// with SQLSTATE 23T01; one of other columns is refused; a partition
@@ -47,5 +47,4 @@ fn tables_are_attached_and_detached() {
     assert_eq!(sorted(&s, "SELECT ID FROM SALES"), Vec::<String>::new());
     assert_eq!(sorted(&s, "SELECT ID FROM OLD"), ["7"]);
     assert_eq!(db.index_entries("BY_AMOUNT_OLD").unwrap(), 1);
-    let _ = failed;
 }

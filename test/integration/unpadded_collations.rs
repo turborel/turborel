@@ -1,5 +1,5 @@
 //! A collation of NO PAD that orders strings as their octets do [ISO/IEC
-//! 9075-2:2023 §4.3.2, §8.2 GR3b; RULES.md D1183]: `'a'`, `'a '` and `'a'`
+//! 9075-2:2023 §4.3.2, §8.2 GR3b; RULES.md D1183]. `'a'`, `'a '` and `'a'`
 //! with a tab after it, which compare otherwise padded, through each
 //! operator that reads the strings in place and each that still compares
 //! sort keys, of either store, by batches and a row at a time.
@@ -19,12 +19,12 @@ const ROWS: usize = 6000;
 /// and the fourth is below the third.
 const STRINGS: [&str; 7] = ["", "  ", "a", "a\t", "a ", "ab", "b"];
 
-/// S of row `k`: null every 11th.
+/// S of row `k`, null every 11th.
 fn s_of(k: usize) -> Option<&'static str> {
     (!k.is_multiple_of(11)).then(|| STRINGS[k % 7])
 }
 
-/// U of row `k`: long and nearly unique, as a table of symbols codes it,
+/// U of row `k`, long and nearly unique, as a table of symbols codes it,
 /// a space after every fifth.
 fn u_of(k: usize) -> String {
     format!("http://example.test/path/{}/item{}", k >> 1_u32, if k.is_multiple_of(5) { " " } else { "" })
@@ -87,7 +87,7 @@ fn physical(s: &Session, sql: &str) -> String {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.3.2, §8.2 GR3b] a filter
-/// under a collation of NO PAD by octets: `=` and `<>` tell `'a'` from
+/// under a collation of NO PAD by octets. `=` and `<>` tell `'a'` from
 /// `'a '`, and the empty string from spaces; `<`, `<=`, `>`, `>=` and
 /// BETWEEN order a prefix first, a tab after `'a'` above it; IN and NOT IN
 /// are of equal octets; either way round; and the padded column beside it
@@ -112,7 +112,7 @@ fn a_filter_compares_octets_unpadded_8_2() {
         let kept = (0..ROWS).filter(|&k| k == 1 || s_of(k).is_some_and(|s| s == "a" || s == "ab")).count();
         vec![kept.to_string()]
     });
-    // Padded: 'a' and 'a ' are one, the tab below them.
+    // Padded, 'a' and 'a ' are one, the tab below them.
     assert_eq!(count("P = 'a'"), count_of(|s| s == b"a" || s == b"a "));
     assert_eq!(count("P < 'a'"), count_of(|s| s == b"" || s == b"  " || s == b"a\t"));
     // A constant of the symbols' column, its space told apart.
@@ -124,7 +124,7 @@ fn a_filter_compares_octets_unpadded_8_2() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.3.2, §7.13, §10.9] GROUP
 /// BY, DISTINCT, COUNT(DISTINCT), MAX and MIN under a collation of NO PAD
-/// by octets: `'a'`, `'a '` and a tab after `'a'` are three groups, each
+/// by octets. `'a'`, `'a '` and a tab after `'a'` are three groups, each
 /// of its own rows; MIN and MAX are by octet order, a prefix the less; run
 /// alone and in parallel.
 #[test]
@@ -157,7 +157,7 @@ fn grouping_and_extremes_are_unpadded_8_2() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.3.2, §10.10] ORDER BY under
-/// a collation of NO PAD by octets: a prefix first, so the empty string,
+/// a collation of NO PAD by octets, a prefix first, so the empty string,
 /// spaces, `'a'`, the tab after it, the space after it, `'ab'`, `'b'`;
 /// descending the reverse; the first few of a limit the same.
 #[test]
@@ -194,7 +194,7 @@ fn a_join_key_is_unpadded_or_as_collate_says_9_15() {
     // The padded column made unpadded by COLLATE, on either side.
     assert_eq!(joined("T.S = D.X COLLATE A.BYTES"), [format!("1,{}", n("a")), format!("2,{}", n("a "))]);
     assert_eq!(joined("T.P COLLATE A.BYTES = D.S"), [format!("1,{}", n("a")), format!("2,{}", n("a "))]);
-    // The unpadded column made padded: 'a' and 'a ' match each of D's rows.
+    // The unpadded column made padded, so 'a' and 'a ' match each of D's rows.
     let both = n("a") + n("a ");
     assert_eq!(joined("T.S COLLATE UCS_BASIC = D.X"), [format!("1,{both}"), format!("2,{both}")]);
     assert_eq!(joined("T.S = D.X COLLATE UCS_BASIC"), [format!("1,{both}"), format!("2,{both}")]);
@@ -207,7 +207,7 @@ fn a_join_key_is_unpadded_or_as_collate_says_9_15() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §8.5 SR3d] LIKE never pads,
 /// so under a collation that compares each character as itself it is LIKE
-/// of the strings as they are: the plan shows the column and the pattern
+/// of the strings as they are. The plan shows the column and the pattern
 /// bare, and the rows are those whose octets match.
 #[test]
 fn like_is_of_the_strings_as_they_are_8_5() {
@@ -222,12 +222,12 @@ fn like_is_of_the_strings_as_they_are_8_5() {
     assert!(plan.contains("C.U LIKE '%item%'"), "{plan}");
 }
 
-/// Verifies: [DESIGN] RULES.md D1183, D15 (regression: a zone's least and
+/// Verifies: [DESIGN] RULES.md D1183, D15. Of groups whose every S is
+/// `'a'`, a range or an inequality that holds of every row unpadded keeps
+/// every row, no group or part passed over by its zone; an equality
+/// outside the zone keeps none. A regression test. A zone's least and
 /// greatest are in the padded order, where `'a'` is above `'a'` and a tab
-/// and equal to `'a '`): of groups whose every S is `'a'`, a range or an
-/// inequality that holds of every row unpadded keeps every row, no group
-/// or part passed over by its zone; an equality outside the zone keeps
-/// none.
+/// and equal to `'a '`.
 #[test]
 fn a_range_passes_over_no_zone_of_the_padded_order() {
     let db = Database::new();
@@ -265,7 +265,7 @@ fn a_range_passes_over_no_zone_of_the_padded_order() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §8.2 GR3d] EXPLAIN shows a
 /// grouping column with the collation its groups are told apart by where
-/// that is not the default: a column of a collation of NO PAD with
+/// that is not the default, as a column of a collation of NO PAD with
 /// COLLATE and the name of the collation that orders it, in the plan as
 /// bound and as run, and of the first grouping of a DISTINCT set
 /// function's pair; a column grouped under the default with none.
@@ -283,8 +283,8 @@ fn explain_shows_the_collation_a_grouping_groups_under_8_2() {
     assert!(padded.contains("group by [C.P] computing"), "the default collation is not named: {padded}");
 }
 
-/// Verifies: [DESIGN] RULES.md D1183: the operators that read no string in
-/// place still compare sort keys, and so unpadded: a window's partition and
+/// Verifies: [DESIGN] RULES.md D1183. The operators that read no string in
+/// place still compare sort keys, and so unpadded. They are a window's partition and
 /// order, UNION, INTERSECT and EXCEPT, IN and a quantified comparison of a
 /// subquery, a comparison of rows, NULLIF and a simple CASE, GREATEST and
 /// LEAST, a grouping streamed in the order of an index, and a unique
@@ -309,7 +309,7 @@ fn the_rest_compare_sort_keys_unpadded() {
     assert_eq!(one("SELECT COUNT(*) FROM {t} WHERE CASE S WHEN 'a ' THEN 1 ELSE 0 END = 1"), [n("a ").to_string()]);
     assert_eq!(one("SELECT COUNT(*) FROM {t} WHERE '[' || GREATEST(S, 'a') || ']' = '[a]'"), [(n("") + n("  ") + n("a")).to_string()]);
     assert_eq!(one("SELECT COUNT(*) FROM {t} WHERE '[' || LEAST(S, 'a ') || ']' = '[a ]'"), [(n("a ") + n("ab") + n("b")).to_string()]);
-    // An index on S holds the strings' octets: two keys, and a streamed
+    // An index on S holds the strings' octets, two keys, and a streamed
     // grouping in its order two groups.
     let b = db.session("A");
     b.run("CREATE TABLE UQ (S VARCHAR(20) COLLATE A.BYTES UNIQUE, V INTEGER)").unwrap();
@@ -334,7 +334,7 @@ fn of(g: &str) -> impl Iterator<Item = usize> + '_ {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.3.2, §10.9 GR7b i]
 /// (RULES.md D1184) a DISTINCT set function beside a grouping column under
-/// a collation of NO PAD by octets: its two groupings run as one part in
+/// a collation of NO PAD by octets. Its two groupings run as one part in
 /// parallel, and `'a'`, `'a '` and a tab after `'a'` are three groups, each
 /// counting its own rows' values, as the plan run alone gives them; by
 /// batches and a row at a time, of both stores; with a set function no
@@ -346,7 +346,7 @@ fn of(g: &str) -> impl Iterator<Item = usize> + '_ {
 fn a_distinct_set_function_s_pair_groups_unpadded_10_9() {
     let (_db, a) = tables();
     // K less its remainder by 21 is one value of each 21 rows, as `k / 21`
-    // is here: a quotient of exact numbers keeps a scale, so is not it.
+    // is here. A quotient of exact numbers keeps a scale, so is not it.
     let distinct = |g: &str, by: usize| of(g).map(|k| k.div_euclid(by)).collect::<std::collections::HashSet<_>>().len();
     let mut counted: Vec<String> = STRINGS.iter().map(|g| format!("[{g}],{}", distinct(g, 21))).collect();
     counted.sort();
@@ -379,7 +379,7 @@ fn a_distinct_set_function_s_pair_groups_unpadded_10_9() {
         let by_rows = "SELECT U, COUNT(DISTINCT MOD(K, 3)), COUNT(*) FILTER (WHERE K >= 0) FROM {t} GROUP BY U";
         let with_rows: Vec<String> = by_string.iter().map(|(u, n, rows)| format!("{u},{n},{rows}")).collect();
         assert_eq!(of_both(&a, by_rows), with_rows, "degree {degree}");
-        // A projection between the two: the second groups by its own key.
+        // A projection between the two, so the second groups by its own key.
         let over = "SELECT '[' || T || ']', COUNT(*) FROM (SELECT SUBSTRING(S FROM 1 FOR 2) AS T, N FROM (SELECT S, N FROM (SELECT S, K - MOD(K, 21) AS N FROM {t} WHERE S IS NOT NULL) AS P GROUP BY S, N) AS Q) AS W GROUP BY T";
         assert_eq!(of_both(&a, over), counted, "degree {degree}");
         let crossing = "SELECT COUNT(*) FROM (SELECT N, COUNT(*) AS M FROM (SELECT S, COUNT(*) AS N FROM {t} WHERE S IS NOT NULL GROUP BY S) AS Q GROUP BY N) AS W";
@@ -394,7 +394,7 @@ fn a_distinct_set_function_s_pair_groups_unpadded_10_9() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.3.2, §10.9 GR7b i]
-/// (RULES.md D1219) COUNT(DISTINCT) of no GROUP BY: its two groupings run
+/// (RULES.md D1219) COUNT(DISTINCT) of no GROUP BY. Its two groupings run
 /// as one part in parallel, the second's one group counted of every
 /// partition, of strings under a collation of NO PAD by octets, grouped
 /// as they are, `'a'` and `'a '` apart; of nearly unique strings; of a
@@ -436,7 +436,7 @@ fn a_count_of_distinct_values_of_no_grouping_is_one_part_10_9() {
         }
         assert_eq!(of_both(&a, "SELECT COUNT(DISTINCT S) FROM {t} HAVING COUNT(DISTINCT S) > 7"), Vec::<String>::new());
         assert_eq!(of_both(&a, "SELECT COUNT(DISTINCT S) FROM {t} HAVING COUNT(DISTINCT S) > 6"), ["7"]);
-        // Three groupings, one over another: the upper two are no part,
+        // Three groupings, one over another. The upper two are no part,
         // as the middle one reads no pipeline, and the lower two are.
         let three = "SELECT COUNT(*) FROM (SELECT N, COUNT(*) AS M FROM (SELECT S, COUNT(*) AS N FROM {t} WHERE S IS NOT NULL GROUP BY S) AS Q GROUP BY N) AS W";
         assert_eq!(of_both(&a, three), [sizes.to_string()], "degree {degree}");
@@ -457,7 +457,7 @@ fn padded(a: &str, b: &str) -> std::cmp::Ordering {
     format!("{a:<n$}").as_bytes().cmp(format!("{b:<n$}").as_bytes())
 }
 
-/// Of each group of rows alike in MOD(K, GROUPS): the group, the least
+/// Of each group of rows alike in MOD(K, GROUPS). The group, the least
 /// and the greatest U and S by their octets, the least and the greatest P
 /// padded, less its trailing spaces, and how many distinct S, as the
 /// queries of `best_strings_of_many_groups` give them, sorted.
@@ -483,7 +483,7 @@ fn bests() -> (Vec<String>, Vec<String>) {
 /// (RULES.md D1290) MIN and MAX of character strings of many groups, by
 /// octets under a collation of NO PAD, of nearly unique strings and of
 /// few, and padded with no collation, give each group's least and
-/// greatest: of both stores, by batches and a row at a time, run alone
+/// greatest, of both stores, by batches and a row at a time, run alone
 /// and in parallel on morsels of few rows, whose groups are merged
 /// partition by partition; beside a DISTINCT set function, whose first
 /// grouping computes them as parts; and in a work area that holds few

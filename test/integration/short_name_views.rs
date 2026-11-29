@@ -1,6 +1,6 @@
 //! The short name views of the Information Schema [ISO/IEC 9075-11:2006
 //! draft §5.77; ISO/IEC 9075-4:2006 draft §18.8; ISO/IEC 9075-14:2006
-//! draft §20.15]: each shows a user, under the draft's short names, the
+//! draft §20.15]. Each shows a user, under the draft's short names, the
 //! rows its view shows that user, column for column.
 
 use turborel::db::{Database, Session};
@@ -31,7 +31,7 @@ const XML_STRING: &str = "XML_CHAR_TYPE XML_CHAR_MAX_LEN XML_CHAR_OCT_LEN XML_CH
                           XML_OPTION";
 
 /// A database of users OWNER, B and C and their schemas, A's table T (K)
-/// among them (`roles::owned`), and in A: domain D, of a constraint;
+/// among them (`roles::owned`), and in A, domain D, of a constraint;
 /// table U, of an identity column, a reference to T, a column of D, a
 /// generated column, an XML column of the registered XML Schema O, a row
 /// and an array; view V; sequence generator Q; types PERSON, of a method,
@@ -109,7 +109,7 @@ fn same(s: &Session, (short, long): (&str, &str), columns: &[&str]) -> usize {
 
 /// Verifies: [ISO/IEC 9075-11:2006 draft §5.77; ISO/IEC 9075-14:2006
 /// draft §20.15] the short name views of the views of ISO/IEC 9075:1992,
-/// and SEQUENCES_S, show what their views show the owner and a grantee:
+/// and SEQUENCES_S, show what their views show the owner and a grantee,
 /// COLUMNS_S and DOMAINS_S with the XML columns, each column of no column
 /// of its view here left out.
 #[test]
@@ -366,7 +366,7 @@ const RC_XML: &str = "RC_XML_PRIMARY_MOD=RESULT_CAST_XML_PRIMARY_MODIFIER RC_XML
 
 /// Verifies: [ISO/IEC 9075-11:2006 draft §5.77] the short name views of
 /// the views of roles and triggers show what their views show, to a user
-/// once it sets a role as before.
+/// once it sets a role.
 #[test]
 fn short_name_views_of_roles_and_triggers_5_77() {
     let db = cataloged();
@@ -505,7 +505,7 @@ fn short_name_views_of_usage_5_77() {
 /// Verifies: [ISO/IEC 9075-11:2006 draft §5.77] SQL_IMPL_INFO and
 /// SQL_SIZING_PROFS have the columns of SQL_IMPLEMENTATION_INFO and
 /// SQL_SIZING_PROFILES under the draft's short names, and show what those
-/// show: no row, as neither has one.
+/// show, which is no row, as neither has one.
 #[test]
 fn short_name_views_of_conformance_5_77() {
     let a = Database::new().session("A");

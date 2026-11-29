@@ -1,21 +1,16 @@
 //! Linear referencing in SQL [ISO/IEC 13249-3:2016 (DIS, SC32 N2593)
-//! §15, §21]: the thirteen types, their constructors, observers, mutators
+//! §15, §21]. The thirteen types, their constructors, observers, mutators
 //! and methods, the functions of their text and GML, and the linear
 //! referencing methods and columns of the §21 catalog, defined by the
 //! procedures built in, in a transaction and through recovery.
 
-use turborel::db::{Database, OpenOptions};
+use turborel::db::OpenOptions;
 use turborel::error::Code;
 use turborel::params::Params;
 use turborel::value::Value;
 
+use crate::common::made::calling as database;
 use crate::common::{Scratch, after_crash, rows, state};
-
-fn database() -> Database {
-    let db = Database::new();
-    db.set_setting("SQL.FUNCTION_CALLS", &Value::Char("ON".into())).unwrap();
-    db
-}
 
 /// The LRM 1 in metres, of type absolute.
 const KM: &str = "LRM LRMID 1, LRMNAME \"km\", LRMTYPE \"absolute\", LRMUOM \"metre\"";
@@ -30,7 +25,7 @@ const LRMS: &str = "SELECT LRM_NAME, LRMID, AUTH_NAME, AUTH_ID, DESCRIPTION, LRM
 const COLUMNS: &str = "SELECT TABLE_NAME, COLUMN_NAME, LRMID FROM ST_INFORMTN_SCHEMA.ST_LR_COLUMNS ORDER BY COLUMN_NAME";
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.1.2 to §15.1.10,
-/// §15.7] ST_LRM and ST_LRMeasure: each constructor, as a function and as
+/// §15.7] ST_LRM and ST_LRMeasure. It covers each constructor, as a function and as
 /// NEW; the observers as methods and as functions; a mutator returns a
 /// changed value; a null argument of a mutator raises 2FF03 and an
 /// unsupported unit 2FF14; a dynamic parameter takes its parameter's type.
@@ -278,7 +273,7 @@ fn sizings_are_the_limits_enforced() {
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.6.8, RULES.md
 /// D85] ST_Equals and ST_Point are the geometry functions and the
-/// routines of §15 at once: a geometry call keeps its R-tree plan and its
+/// routines of §15 at once. A geometry call keeps its R-tree plan and its
 /// rows, prepared of its constant, while one of position expressions, a
 /// point of coordinates and one located along a curve are still taken.
 #[test]

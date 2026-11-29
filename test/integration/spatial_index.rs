@@ -1,4 +1,4 @@
-//! SQL access through Cartesian R-link indexes: results, parameter slots,
+//! SQL access through Cartesian R-link indexes, with results, parameter slots,
 //! visibility, rollback, recovery and nullable coordinates (D72).
 
 use crate::common::{Scratch, after_crash, rows, serializable};
@@ -122,7 +122,7 @@ fn spatial_keys_follow_snapshot_visibility_and_rollback() {
 }
 
 /// Verifies: [DESIGN] Spatial predicate reads participate in serializable
-/// validation: two transactions reading an empty window cannot each
+/// validation. Two transactions reading an empty window cannot each
 /// insert into it and both commit. The index does not bypass read tracking.
 #[test]
 fn spatial_windows_track_serializable_phantoms() {
@@ -134,12 +134,8 @@ fn spatial_windows_track_serializable_phantoms() {
     assert_eq!(rows(&b, query).unwrap(), Vec::<String>::new());
     a.run("INSERT INTO P VALUES (3000, 100, 100)").unwrap();
     b.run("INSERT INTO P VALUES (3001, 101, 101)").unwrap();
-    let first = a.commit();
-    let second = b.commit();
-    assert!(first.is_err() || second.is_err());
-    for error in [first.err(), second.err()].into_iter().flatten() {
-        assert_eq!(error.code, Code::Conflict);
-    }
+    a.commit().unwrap();
+    assert_eq!(b.commit().err().map(|e| e.code), Some(Code::Conflict), "B read the window A wrote into");
 }
 
 /// Verifies: [EXTENSION] Rectangle keys retain all four coordinates.
@@ -217,8 +213,8 @@ fn temporary_spatial_indexes_are_private_to_each_session() {
     assert_eq!(rows(&b, query).unwrap(), ["2"]);
 }
 
-/// Verifies: [EXTENSION] An R-tree can back a two-coordinate unique key:
-/// the coordinator checks uniqueness when the index reports no shortcut.
+/// Verifies: [EXTENSION] An R-tree can back a two-coordinate unique key.
+/// The coordinator checks uniqueness when the index reports no shortcut.
 /// Keys with NULLS NOT DISTINCT are explicitly unsupported (-900), not
 /// silently omitted. Duplicate insertion rolls back the whole statement.
 #[test]

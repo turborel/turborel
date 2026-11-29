@@ -1,5 +1,5 @@
 //! Set-shaped access on a key planned as index probes (RULES.md D773 to
-//! D777): a column compared with a subquery of one row, as an equality or
+//! D777). A column compared with a subquery of one row, as an equality or
 //! as bounds; an IN of a subquery or of VALUES, a row value's among them,
 //! and EXISTS, probing per distinct key; a LEFT JOIN and a MERGE from a few
 //! rows; a join's bounds from the outer row; and the UPDATE and DELETE of
@@ -21,7 +21,7 @@ const LINES: i32 = 3;
 /// Districts of table I's orders.
 const DISTRICTS: i32 = 4;
 
-/// Schema P: tables I, keyed (W, D, O), and S, of the same rows: one
+/// Schema P holds tables I, keyed (W, D, O), and S, of the same rows, of one
 /// warehouse, `DISTRICTS` districts, orders 1 to `ORDERS` of each, V the
 /// order mod 7; L, keyed (W, D, O, N), and M, of `LINES` lines of each
 /// order of district 1, Q its item; and C, keyed (W, D), and E, the
@@ -85,7 +85,7 @@ fn changed(s: &Session, change: &str) -> String {
 }
 
 /// Verifies: [X3.135-1986 §5.11 GR1, §5.24 GR2]; [DESIGN] RULES.md D773,
-/// D774: a key compared with a subquery of one row, an ungrouped set
+/// D774. A key compared with a subquery of one row, an ungrouped set
 /// function's or one fetched first, probes the index from that row, by an
 /// equality or by bounds; a subquery of no row finds none, as its null
 /// compares unknown; one that may give more rows is left to raise its
@@ -112,11 +112,11 @@ fn a_key_compared_with_a_subquery_of_one_row_is_probed() {
 }
 
 /// Verifies: [X3.135-1986 §5.16 GR2, §5.17 GR2]; [ISO/IEC 9075-2:2023
-/// §8.4 GR3]; [DESIGN] RULES.md D774, D777: an IN of a subquery of UNNEST
+/// §8.4 GR3]; [DESIGN] RULES.md D774, D777. An IN of a subquery of UNNEST
 /// over arrays, of a row value, an IN of VALUES, and EXISTS of a subquery
 /// equating the key with an array's elements probe the index once for each
 /// distinct key, the UNNEST estimated by its arrays' elements; a key named
-/// twice finds its row once; an antijoin is hashed as before.
+/// twice finds its row once; an antijoin is still hashed.
 #[test]
 fn a_few_keys_in_a_set_probe_the_index() {
     let db = orders();
@@ -134,7 +134,7 @@ fn a_few_keys_in_a_set_probe_the_index() {
     let anti = format!("SELECT O FROM I WHERE (W, D, O) NOT IN (SELECT W, D, O FROM {unnest})");
     assert!(!planned(&s, &anti, 11_998).contains("IndexNestedLoop"));
     // A condition of the subquery's that is no equality with the key, and
-    // many keys, read the table as before.
+    // many keys, still read the whole table.
     let ordered = format!("SELECT O FROM I AS T WHERE EXISTS (SELECT 1 FROM {unnest} WHERE U.O < T.O AND U.O > T.O - 2)");
     assert!(!planned(&s, &ordered, 8).contains("IndexNestedLoop"));
     let many = "SELECT O FROM I WHERE (W, D, O) IN (SELECT W, D, O FROM S)";
@@ -142,8 +142,8 @@ fn a_few_keys_in_a_set_probe_the_index() {
     assert!(!plan.contains("IndexNestedLoop") && plan.contains("Semi"), "{plan}");
 }
 
-/// Verifies: [X3.135-1986 §5.20 GR2b, §5.21 GR2]; [DESIGN] RULES.md D776:
-/// a join whose condition bounds the key's column after its equalities by
+/// Verifies: [X3.135-1986 §5.20 GR2b, §5.21 GR2]; [DESIGN] RULES.md D776.
+/// A join whose condition bounds the key's column after its equalities by
 /// the outer row's values, a column or a difference of one and a constant,
 /// probes the keys between the bounds alone; a null bound finds nothing.
 #[test]
@@ -163,7 +163,7 @@ fn a_joins_bounds_from_the_outer_row_probe_a_range() {
 }
 
 /// Verifies: [ISO/IEC 9075:1992 §7.5 GR1]; [ISO/IEC 9075-2:2023 §14.12
-/// GR5]; [DESIGN] RULES.md D777: a LEFT JOIN of an UNNEST of a few
+/// GR5]; [DESIGN] RULES.md D777. A LEFT JOIN of an UNNEST of a few
 /// elements to a table on its key, and a MERGE from one, probe the key
 /// from each element, a row that finds none kept with nulls.
 #[test]
@@ -184,8 +184,8 @@ fn a_few_rows_joined_left_or_merged_probe_the_key() {
     assert_eq!(sorted(&s, "SELECT O, N FROM L WHERE Q = -1"), sorted(&s, "SELECT O, N FROM M WHERE Q = -1"));
 }
 
-/// Verifies: [X3.135-1986 §8.5 GR1, §8.12 GR1]; [DESIGN] RULES.md D775:
-/// a searched DELETE or UPDATE whose condition compares the key with a
+/// Verifies: [X3.135-1986 §8.5 GR1, §8.12 GR1]; [DESIGN] RULES.md D775.
+/// A searched DELETE or UPDATE whose condition compares the key with a
 /// subquery of one row, or puts it in a few keys' set, finds its rows by
 /// probes of the key from them, and changes the rows the table without an
 /// index changes.
@@ -214,7 +214,7 @@ fn deletes_and_updates_of_a_few_keys_probe_them() {
 }
 
 /// Verifies: [ISO/IEC 9075-4:2006 draft §4.5]; [DESIGN] RULES.md D777,
-/// D836: an IN of the UNNEST of a procedure's array variables, a
+/// D836. An IN of the UNNEST of a procedure's array variables, a
 /// lateral's set function of its parameter, and a comparison with a
 /// subquery of one row of its parameter probe the key in the procedure's
 /// UPDATE and DELETE as they do of constants, each reading a few rows, not

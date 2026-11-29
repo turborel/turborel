@@ -1,7 +1,7 @@
 //! \[DESIGN\] (RULES.md D1324) A grouping with a DISTINCT set function
 //! beside set functions without, made by two groupings run as one part,
-//! whose plain functions are kept by the grouping's own columns alone:
-//! the part gives the groups the plan run alone gives, in its order, by
+//! whose plain functions are kept by the grouping's own columns alone.
+//! The part gives the groups the plan run alone gives, in its order, by
 //! batch and by rows, of either engine, under HAVING, a filter and a
 //! sort's first rows, and past the grant.
 
@@ -13,7 +13,7 @@ use turborel::value::{Decimal, Value};
 use crate::common::{exec, rows};
 
 /// Tables C, of the column store in groups of 2048, and R, of the row
-/// store, alike: K, a key; G, one of 50 in runs of 20 rows, null in
+/// store, alike. K is a key; G, one of 50 in runs of 20 rows, null in
 /// every 9th run; H, one of 7; N, one of 23, null for every 13th row.
 fn tables() -> (Database, Session) {
     let db = Database::new();
@@ -70,7 +70,7 @@ fn both(s: &Session, sql: &str) -> (Rows, Rows, String) {
 }
 
 /// Groupings with one DISTINCT set function beside counts and exact
-/// totals: by a column in runs with nulls, by two columns, under HAVING
+/// totals. They are by a column in runs with nulls, by two columns, under HAVING
 /// of both kinds of function, of the rows a filter leaves, of an
 /// expression, and of values all null in some groups.
 const PAIRS: [&str; 7] = [
@@ -84,10 +84,10 @@ const PAIRS: [&str; 7] = [
 ];
 
 /// Verifies: [DESIGN] RULES.md D1324, D1280 [ISO/IEC 9075-2:2023 §10.9
-/// GR7b i]: a grouping with a DISTINCT set function beside counts, sums,
+/// GR7b i]. A grouping with a DISTINCT set function beside counts, sums,
 /// averages and extremes of integers, run as one part of two groupings,
 /// gives the groups it gives run alone, in their order, read by batch
-/// and by rows, of either engine: by a column with a null group, by two
+/// and by rows, of either engine. It does so by a column with a null group, by two
 /// columns, under HAVING, of filtered rows, of sums whose values are all
 /// null, and of more groups than a morsel has rows.
 #[test]
@@ -115,7 +115,7 @@ fn analyzed(s: &Session, sql: &str) -> String {
     s.analyzed(sql, &Params::new()).unwrap_or_else(|e| panic!("{sql}: {e:?}")).text
 }
 
-/// Verifies: [EXTENSION] RULES.md D1324, D620: the analyzed plan of a
+/// Verifies: [EXTENSION] RULES.md D1324, D620. The analyzed plan of a
 /// grouping whose plain set functions are kept by its own columns says
 /// so on its first grouping, with the groups its first morsel made by
 /// them, here a column of seven values beside a DISTINCT argument of
@@ -142,7 +142,7 @@ fn the_analyzed_plan_says_whether_a_side_was_kept() {
 }
 
 /// Verifies: [DESIGN] RULES.md D1324, D1281 [ISO/IEC 9075-2:2023 §7.17
-/// GR4]: the first rows of a sort over such a grouping, by a plain set
+/// GR4]. The first rows of a sort over such a grouping, by a plain set
 /// function, by the DISTINCT one and by a grouping column, are the rows
 /// the plan run alone gives.
 #[test]
@@ -160,7 +160,7 @@ fn the_first_rows_of_a_sort_over_such_a_grouping_are_the_plans() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1324, D1226, D298: at the smallest
+/// Verifies: [DESIGN] RULES.md D1324, D1226, D298. At the smallest
 /// MEMORY.WORK_BYTES such a grouping gives the rows it gives run alone,
 /// of few groups, whose first grouping's partitions go to the spill, and
 /// of a group every three rows, whose plain functions' states alone pass

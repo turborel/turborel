@@ -1,4 +1,4 @@
-//! The working tables of open cursors [X3.135-1986 §4.12, §8.8 GR3b]: the
+//! The working tables of open cursors [X3.135-1986 §4.12, §8.8 GR3b]. The
 //! rows a cursor gives while its own transaction changes the tables it
 //! reads, and the effect of an error on a cursor.
 
@@ -22,7 +22,7 @@ fn params() -> Params {
 }
 
 /// Verifies: [X3.135-1986 §8.8 GR3b] a read-only cursor's table is created
-/// at OPEN: when its own transaction then changes, inserts into or deletes
+/// at OPEN. When its own transaction then changes, inserts into or deletes
 /// from the table it reads, FETCH still gives the rows as they were, for a
 /// declared cursor and for `open_cursor`; [DESIGN] rows read
 /// as the cursor is fetched from.
@@ -58,7 +58,7 @@ fn a_cursor_keeps_the_rows_of_its_open_8_8() {
 }
 
 /// Verifies: [X3.135-1986 §8.8 GR3b, §5.9 GR6b] an error a cursor's rows
-/// raise is raised by OPEN, however few rows are fetched: here a division
+/// raise is raised by OPEN, however few rows are fetched, here a division
 /// by zero in the third row's select list; [DESIGN] RULES.md D15.
 #[test]
 fn a_cursor_raises_its_errors_at_open_8_8() {
@@ -72,7 +72,7 @@ fn a_cursor_raises_its_errors_at_open_8_8() {
 }
 
 /// Verifies: [X3.135-1986 §4.12, §8.8 GR3b] an updatable cursor's table is
-/// a working viewed table, each row derived when the cursor reaches it: a
+/// a working viewed table, each row derived when the cursor reaches it. A
 /// row changed since OPEN has its new values, and one changed so it no
 /// longer satisfies the WHERE clause is skipped, as a deleted row is; a row
 /// inserted since OPEN is not covered, the implementor-defined effect of an
@@ -97,7 +97,7 @@ fn an_updatable_cursor_derives_each_row_as_it_reaches_it_4_12() {
 }
 
 /// Verifies: [X3.135-1986 §4.12, §8.6 GR6] the implementor-defined effect
-/// of an error on an open cursor: a FETCH that fails deriving its row (its
+/// of an error on an open cursor. A FETCH that fails deriving its row (its
 /// WHERE clause raising an error on the row's new values) does not move
 /// the cursor, which stays on its current row for a positioned UPDATE and
 /// fetches the row once it can be derived; a FETCH that fails assigning a

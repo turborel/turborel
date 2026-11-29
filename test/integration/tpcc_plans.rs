@@ -1,8 +1,9 @@
-//! \[DESIGN\] The TPC-C transactions, as procedures CALLed through prepared
-//! statements, keep every plan once they have run a while (RULES.md D613):
-//! a CALL in steady state plans nothing, its statements' plans kept as the
-//! tables they read grow (`physical::plannings`), its SELECT ... INTO of a
-//! change's delta table among them (D793).
+//! \[DESIGN\] An order-entry workload's five transactions, as procedures
+//! CALLed through prepared statements, keep every plan once they have run a
+//! while (RULES.md D613). A CALL in steady state plans nothing, its
+//! statements' plans kept as the tables they read grow
+//! (`physical::plannings`), its SELECT ... INTO of a change's delta table
+//! among them (D793).
 
 use std::sync::Arc;
 
@@ -11,8 +12,9 @@ use turborel::db::{Database, Prepared, Session};
 use turborel::params::Params;
 use turborel::physical::plannings;
 use turborel::threads::JobPolicy;
-use turborel::value::{Decimal, Value};
+use turborel::value::Value;
 
+use crate::common::number as int;
 use crate::common::rows;
 
 /// The procedures, one after another.
@@ -33,7 +35,7 @@ const TABLES: [&str; 11] = [
     "CREATE INDEX ORDERS_I2 ON ORDERS (O_W_ID, O_D_ID, O_C_ID, O_ID)",
 ];
 
-/// Items, customers in each district and orders in each district loaded:
+/// Items, customers in each district and orders in each district loaded,
 /// enough items and orders that ORDER_LINE and STOCK are far larger than
 /// the lines of a district's last twenty orders and their stock. Reading
 /// those through an index then costs far less than reading either table
@@ -69,7 +71,7 @@ fn load(s: &Session, table: &str, rows: &[String]) {
 }
 
 /// The larger tables, each made by one INSERT of a query over N, the
-/// numbers 1 to `ITEMS`: ITEM, STOCK, ORDERS, ORDER_LINE and NEW_ORDER.
+/// numbers 1 to `ITEMS`. They are ITEM, STOCK, ORDERS, ORDER_LINE and NEW_ORDER.
 fn generated(s: &Session) {
     s.run("CREATE TABLE DIGIT (D INTEGER NOT NULL)").unwrap();
     s.run("INSERT INTO DIGIT VALUES (0), (1), (2), (3), (4), (5), (6), (7), (8), (9)").unwrap();
@@ -150,11 +152,6 @@ fn loaded() -> (Database, Session) {
     (db, s)
 }
 
-/// An integer value.
-fn int(n: i64) -> Value {
-    Value::Exact(Decimal::new(i128::from(n), 0))
-}
-
 /// The five transactions prepared, as the driver prepares them.
 struct Calls {
     neword: Prepared,
@@ -201,7 +198,7 @@ impl Calls {
     }
 }
 
-/// A NEWORD's values, in `district`: a customer, and five to fifteen items
+/// A NEWORD's values, in `district`, a customer and five to fifteen items
 /// of the one warehouse, all local, each of one unit.
 fn new_order(r: &mut Sequence, district: i64) -> Vec<Value> {
     let count = r.between(5, 15);
@@ -228,9 +225,9 @@ fn planned(s: &Session, p: &Prepared, values: &[Value]) -> u64 {
     bindings().wrapping_add(plannings()).wrapping_sub(before)
 }
 
-/// Verifies: [DESIGN] RULES.md D613, D793, each TPC-C transaction, once it
-/// has run a while, runs every later CALL with bindings and plans it kept:
-/// no CALL binds or plans anything while NEW_ORDER, ORDERS, ORDER_LINE and
+/// Verifies: [DESIGN] RULES.md D613, D793. Each order-entry transaction,
+/// once it has run a while, runs every later CALL with bindings and plans
+/// it kept. No CALL binds or plans anything while NEW_ORDER, ORDERS, ORDER_LINE and
 /// HISTORY grow, a SELECT ... INTO of a change's delta table neither its
 /// query nor the change's object rows, those found by elements of the
 /// order's arrays too, nor an INSERT.
@@ -264,7 +261,7 @@ fn group_plannings(s: &Session, p: &Prepared, n: i64) -> u64 {
     plannings().wrapping_sub(before)
 }
 
-/// `rows` rows into G: `per` in each group from `first`, keys from `from`.
+/// `rows` rows into G, `per` in each group from `first`, keys from `from`.
 fn grouped(s: &Session, (first, groups): (i64, i64), (per, from): (i64, i64)) {
     let rows: Vec<String> =
         (first..first + groups).flat_map(|g| (from..from + per).map(move |k| format!("({g}, {k}, {})", g * k % 7))).collect();
@@ -285,7 +282,7 @@ fn groups() -> (Database, Session) {
     (db, s)
 }
 
-/// Verifies: [DESIGN] RULES.md D613, a plan kept that reads only through an
+/// Verifies: [DESIGN] RULES.md D613. A plan kept that reads only through an
 /// index's probes is kept as its table grows fivefold with its rows per
 /// probe as they were, and is learned again once its rows per probe grow
 /// past ten times what they were as it was learned. Its statistics are
@@ -308,7 +305,7 @@ fn a_probes_plan_is_learned_again_only_once_its_rows_per_probe_outgrow_it() {
     assert!(group_plannings(&s, &p, 40) > 0, "sixteen times the rows of each group");
 }
 
-/// Verifies: [DESIGN] RULES.md D613, a probes plan learned before its
+/// Verifies: [DESIGN] RULES.md D613. A probes plan learned before its
 /// table had statistics, its figure the whole table's rows, is learned
 /// again once they are gathered, and so once its rows per probe then grow
 /// past ten times what they were, as of one learned with them.
@@ -339,7 +336,7 @@ fn rows_read(s: &Session) -> [u64; 5] {
     found
 }
 
-/// The most rows a round's CALLs of each procedure read, by index: ten
+/// The most rows a round's CALLs of each procedure read, by index. They are ten
 /// NEWORDs of up to fifteen lines, their stock and keys; a PAYMENT by name;
 /// a DELIVERY of ten districts' oldest orders and their lines; an ORDER
 /// STATUS by name; a STOCK LEVEL of twenty orders' lines and their stock.
@@ -347,14 +344,14 @@ fn rows_read(s: &Session) -> [u64; 5] {
 /// more than any of them.
 const ROUND_READS: [u64; 5] = [600, 60, 300, 60, 450];
 
-/// Verifies: [DESIGN] RULES.md D839, D414, D45: the five TPC-C
+/// Verifies: [DESIGN] RULES.md D839, D414, D45. The five order-entry
 /// procedures, defined and first CALLed while their tables were empty,
 /// then run on the loaded warehouse with no statistics, then with
 /// statistics gathered after a few rounds, which go stale as the orders
-/// grow, read by index in every round: no round's CALLs of a procedure
+/// grow, read by index in every round. No round's CALLs of a procedure
 /// read more rows than its index reads may.
 ///
-/// Regression test (R-TEST-7): once the statistics were gathered, STOCK
+/// Regression test (R-TEST-7). Once the statistics were gathered, STOCK
 /// LEVEL planned its order lines by a scan of ORDER_LINE's zones at each
 /// run, as the key's range was estimated at several times its rows, and
 /// the plan made with slots, a range of the key, never kept its shape.
@@ -396,13 +393,13 @@ fn stock_level_plan(s: &Session) -> String {
     plan.split("-- physical:").nth(1).unwrap_or_default().to_owned()
 }
 
-/// Verifies: [DESIGN] RULES.md D890, D381, D386: once ORDER_LINE's order
+/// Verifies: [DESIGN] RULES.md D890, D381, D386. Once ORDER_LINE's order
 /// numbers have risen at two passes of its statistics, so are taken to
 /// grow, and orders are then written with no pass, STOCK LEVEL still
 /// probes STOCK by its key for the lines of the last twenty orders, by
 /// EXPLAIN and by the rows each round's CALL reads.
 ///
-/// Regression test (R-TEST-7): the lines' range, past the greatest order
+/// Regression test (R-TEST-7). The lines' range, past the greatest order
 /// number the last pass saw, was estimated at every line written since,
 /// which grew with each order until the probes cost more, at the margin,
 /// than a hash join reading the whole of STOCK at each CALL.
@@ -445,13 +442,13 @@ const SLEV_JOINED: &str = "CREATE PROCEDURE SLEV_JOINED (IN ST_W_ID INTEGER, IN 
         AND S_W_ID = OL_W_ID AND S_I_ID = OL_I_ID AND S_QUANTITY < THRESHOLD;
     END";
 
-/// Verifies: [DESIGN] RULES.md D1297, D1344, D414: STOCK LEVEL's join of the
+/// Verifies: [DESIGN] RULES.md D1297, D1344, D414. STOCK LEVEL's join of the
 /// district, its order lines and their stock, as the newer procedure set
 /// writes it, probes STOCK by its whole key, planned with its values and
 /// with its slots alike, so it learns one plan and plans nothing once it
 /// has, whatever its threshold.
 ///
-/// Regression test (R-TEST-7): the plan made with its slots lacked the
+/// Regression test (R-TEST-7). The plan made with its slots lacked the
 /// order lines' comparisons with the `?`s its values plan had, and a probe
 /// of STOCK was priced as a probe of its warehouse alone, a column of one
 /// value, so of every row of STOCK. The two plans never agreed, so it was

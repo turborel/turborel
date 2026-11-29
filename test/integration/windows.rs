@@ -1,5 +1,5 @@
 //! Window functions [ISO/IEC 9075-2:2023 §6.10, §7.15, §9.23, Features T611,
-//! T612 in part, T620]: ROW_NUMBER, RANK, DENSE_RANK, PERCENT_RANK and
+//! T612 in part, T620]. ROW_NUMBER, RANK, DENSE_RANK, PERCENT_RANK and
 //! CUME_DIST, with peers, nulls placed first and last, and partitions;
 //! set functions over the frames of no framing clause, and of ROWS, RANGE
 //! of numbers, dates, timestamps and intervals, and GROUPS, each bound and
@@ -13,7 +13,7 @@ use turborel::value::{Decimal, Value};
 
 use crate::common::{rows, sorted};
 
-/// Schema A: S, of sales in regions and days, a null region and a null
+/// Schema A holds S, of sales in regions and days, a null region and a null
 /// amount among them; F, of rows numbered I, of keys K with peers and
 /// nulls, and values V, one null; T, of dates; H, of timestamps and
 /// intervals.
@@ -157,7 +157,7 @@ fn set_functions_over_implied_frames_7_15() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.15 GR5b i 2, SR11] a
-/// frame of ROWS counts rows before and after the current row: both
+/// frame of ROWS counts rows before and after the current row, both
 /// bounds before it, both after it, to either end, and a start alone,
 /// which ends at the current row; an empty frame gives what an empty
 /// group gives, null of SUM and 0 of COUNT.
@@ -179,7 +179,7 @@ fn rows_frames_count_rows_7_15() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.15 GR5b i 1 B, C] a frame
 /// of RANGE takes the rows whose key is within the offset of the current
-/// row's, before and after it in the ordering: ascending, the key minus
+/// row's, before and after it in the ordering. Ascending, it is the key minus
 /// the offset to the key plus it; descending, the other way. A row whose
 /// key is null has the rows whose key is null as its frame; a row whose
 /// key is not, the rows whose key is not. Each partition's frames are of
@@ -220,8 +220,8 @@ fn range_frames_over_datetimes_and_intervals_7_15() {
     assert_eq!(by_date(back), ["1", "3", "6", "14", "16"]);
     let on = "SUM(V) OVER (ORDER BY K RANGE BETWEEN CURRENT ROW AND INTERVAL '1' MONTH FOLLOWING)";
     assert_eq!(by_date(on), ["3", "2", "12", "8", "16"]);
-    let raised = rows(&a, "SELECT K + INTERVAL '1' MONTH FROM T WHERE K = DATE '2024-01-31'");
-    assert!(raised.is_err(), "an expression's date past its month's last day is 22008");
+    let raised = crate::common::refused(&a, "SELECT K + INTERVAL '1' MONTH FROM T WHERE K = DATE '2024-01-31'");
+    assert_eq!(raised.1, "22008", "an expression's date past its month's last day");
     let by_time = |call: &str| {
         ordered(&a, &format!("SELECT {call}, TS FROM H ORDER BY TS"))
             .into_iter()
@@ -316,7 +316,7 @@ fn named_windows_are_reused_7_15() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.20, §7.15 GR1b, §7.13] the
-/// windows of a grouped query are over its groups, after HAVING: a set
+/// windows of a grouped query are over its groups, after HAVING. A set
 /// function of the groups is a window's argument or key, as SUM(SUM(X))
 /// and RANK() OVER (ORDER BY SUM(X)); over the sets of a ROLLUP, and the
 /// groups GROUP BY DISTINCT leaves.
@@ -339,7 +339,8 @@ fn windows_of_grouped_queries_are_over_groups_9_20() {
 /// windows are computed before DISTINCT, which then compares their values
 /// with the rest of a row, and before ORDER BY, which may sort by them.
 /// Of a grouped query, DISTINCT is of the groups' columns the select list
-/// reads, before the windows: four days of six groups.
+/// reads, before the windows, so its six groups give four days, and the
+/// window counts four.
 #[test]
 fn distinct_and_order_by_follow_windows_7_16() {
     let (_db, a) = sales();

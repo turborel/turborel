@@ -1,5 +1,5 @@
 //! Window functions refused and placed [ISO/IEC 9075-2:2023 §6.10, §7.15,
-//! §9.23, §9.16]: each Syntax Rule, ROW_NUMBER and a window of ROWS in a
+//! §9.23, §9.16]. Each Syntax Rule, ROW_NUMBER and a window of ROWS in a
 //! constraint, the words a window is written with still names elsewhere;
 //! views over windows, filtered after them; a partition past the work area,
 //! spilled, row by row and by batches; and a window over a column store
@@ -25,7 +25,7 @@ fn refused(a: &Session, sql: &str, rule: &str) -> (Code, bool) {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.10 SR2b, §10.9 SR7a, §7.15
-/// SR7, §9.23 SR3] a window function is only in a select list: not in
+/// SR7, §9.23 SR3] a window function is only in a select list, not in
 /// WHERE, HAVING, a set function's argument or a window's keys; it holds
 /// no outer reference and no query expression. Each is SQLCODE -103.
 #[test]
@@ -131,7 +131,7 @@ fn window_function_types_fit_their_windows_9_23() {
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.16 SR1c, §11.9 CR2]
 /// ROW_NUMBER and a window function over a window of ROWS are potential
 /// sources of non-determinism, so neither a CHECK nor an assertion may
-/// contain one: SQLCODE -103. RANK and a set function over a window of
+/// contain one (SQLCODE -103). RANK and a set function over a window of
 /// RANGE may.
 #[test]
 fn nondeterministic_window_functions_constrain_nothing_9_16() {
@@ -154,7 +154,7 @@ fn nondeterministic_window_functions_constrain_nothing_9_16() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §5.2, §6.10, §7.15] the words
 /// a window is written with are read so only in context, so each names a
-/// column elsewhere: OVER after a column or before FROM is a select item's
+/// column elsewhere. OVER after a column or before FROM is a select item's
 /// name, WINDOW a correlation name, the rank functions' names columns.
 #[test]
 fn window_words_are_names_elsewhere_5_2() {
@@ -188,7 +188,8 @@ fn views_of_windows_are_filtered_after_them_7_15() {
     a.run("CREATE VIEW RANKED AS SELECT R, D, RANK() OVER (PARTITION BY R ORDER BY D) AS RK FROM S").unwrap();
     assert_eq!(sorted(&a, "SELECT R, D, RK FROM RANKED WHERE D > 1 AND R = 'n'"), ["n,2,2", "n,2,2", "n,4,4"]);
     assert_eq!(sorted(&a, "SELECT R, D FROM RANKED WHERE RK = 1"), ["NULL,2", "n,1", "s,1"]);
-    assert!(a.run("UPDATE RANKED SET D = 0").is_err(), "a view of a window function is not updatable");
+    let updated = a.run("UPDATE RANKED SET D = 0").err().map(|e| e.code);
+    assert_eq!(updated, Some(Code::SyntaxRule), "a view of a window function is not updatable");
     let p = a.prepare("SELECT D, SUM(AMOUNT) OVER (ORDER BY D ROWS UNBOUNDED PRECEDING) FROM S WHERE R = 's'").unwrap();
     for _ in 0_u32..2 {
         let mut cursor = a.open_prepared(&p, &[]).unwrap();
@@ -202,8 +203,8 @@ fn views_of_windows_are_filtered_after_them_7_15() {
     a.rollback().unwrap();
 }
 
-/// The windows of the partition tests, each over N's three partitions:
-/// moving frames of each unit and exclusion, ranks, and a set function
+/// The windows of the partition tests, each over N's three partitions.
+/// They are moving frames of each unit and exclusion, ranks, and a set function
 /// with no state to merge.
 const SPILLED: [&str; 5] = [
     "SELECT I, SUM(V) OVER (PARTITION BY P ORDER BY I ROWS BETWEEN 5 PRECEDING AND 5 FOLLOWING) FROM N",
@@ -214,7 +215,7 @@ const SPILLED: [&str; 5] = [
 ];
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.15 GR5] [DESIGN] RULES.md
-/// D38: windows over partitions past the work area give what they give in
+/// D38. Windows over partitions past the work area give what they give in
 /// memory, their rows and the values their frames are found by spilled;
 /// row by row and by batches alike; and a frame of ROWS is what its
 /// definition by a subquery gives.

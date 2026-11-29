@@ -1,4 +1,4 @@
-//! The B-link tree (RULES.md D31; Lehman and Yao 1981): entries added,
+//! The B-link tree (RULES.md D31; Lehman and Yao 1981). Entries added,
 //! replaced, removed and found; trees of several levels scanned in both
 //! directions within bounds; nodes filled in order kept full; a tree
 //! larger than its buffer pool; a tree found again after its file is
@@ -36,7 +36,7 @@ fn value(n: u64) -> Vec<u8> {
     format!("value {n} {}", "x".repeat(usize::try_from(n % 40).unwrap())).into_bytes()
 }
 
-/// `0..n` in a scattered order: 7919 is prime, so coprime to `n` unless a
+/// `0..n` in a scattered order. 7919 is prime, so coprime to `n` unless a
 /// multiple.
 fn scattered(n: u64) -> impl Iterator<Item = u64> {
     (0..n).map(move |i| (i * 7919) % n)
@@ -46,7 +46,7 @@ fn all(tree: &BLinkTree, lower: Bound<&[u8]>, upper: Bound<&[u8]>, direction: Di
     tree.scan(lower, upper, direction).collect::<Result<_, _>>().unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D31, B-link tree: an empty tree finds
+/// Verifies: [DESIGN] RULES.md D31 (B-link tree). An empty tree finds
 /// nothing; an entry added is found; adding a key already present, or
 /// replacing or removing one absent, changes nothing and says so; a value
 /// replaced is found as replaced, and the replace returns the old value; a
@@ -86,8 +86,8 @@ fn entries_are_added_replaced_and_removed() {
     assert_eq!(tree.replace(b"", &vec![0; max + 1]).err().map(|e| e.code), Some(Code::Api));
 }
 
-/// Verifies: [DESIGN] RULES.md D31, B-link tree (Lehman and Yao §4):
-/// entries added in a scattered order split leaves and inner nodes until
+/// Verifies: [DESIGN] RULES.md D31, B-link tree (Lehman and Yao §4).
+/// Entries added in a scattered order split leaves and inner nodes until
 /// the tree has at least three levels, each root split adding one; every
 /// entry is found, and a scan returns them all in key order forward and in
 /// reverse backward.
@@ -116,7 +116,7 @@ fn trees_grow_levels_and_keep_order() {
     assert_eq!(all(&tree, Bound::Unbounded, Bound::Unbounded, Direction::Backward), reversed);
 }
 
-/// Verifies: [DESIGN] RULES.md D31, B-link scans: within bounds included,
+/// Verifies: [DESIGN] RULES.md D31 (B-link scans). Within bounds included,
 /// excluded or absent at either end, at keys present and absent, in the
 /// middle of leaves and at the ends of the tree, both directions return
 /// exactly the keys a sorted map returns, in order.
@@ -165,7 +165,7 @@ fn scans_honour_bounds_in_both_directions() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D31, B-link split: keys added in increasing
+/// Verifies: [DESIGN] RULES.md D31 (B-link split). Keys added in increasing
 /// order, as row ids are, leave every node but the last of each level
 /// full, so the tree takes few more pages than its entries' bytes fill;
 /// the same keys in a scattered order, split evenly, take more.
@@ -181,7 +181,7 @@ fn keys_added_in_order_fill_their_nodes() {
         pager.page_count()
     };
     let n = 20_000_u64;
-    // An entry takes 106 bytes (8-byte key, 92-byte value, 6 of overhead):
+    // An entry takes 106 bytes (8-byte key, 92-byte value, 6 of overhead).
     // 38 fit the 4,034 bytes a 4 KiB page holds after the pager's and the
     // node's headers; a leaf's 8-byte high key leaves room for 37.
     let leaves = n.div_ceil(38);
@@ -192,7 +192,7 @@ fn keys_added_in_order_fill_their_nodes() {
 }
 
 /// Verifies: [DESIGN] RULES.md D31, B-link delete (Lehman and Yao §7;
-/// Lanin and Shasha 1986): removing most entries empties whole leaves,
+/// Lanin and Shasha 1986). Removing most entries empties whole leaves,
 /// which are taken out of the tree, their pages freed once no operation
 /// can hold them; the rest are found and scanned in order both ways; the
 /// keys removed can be added again. Replacing values with longer ones
@@ -232,7 +232,7 @@ fn emptied_leaves_are_taken_out() {
     assert!(tree.scan(Bound::Unbounded, Bound::Unbounded, Direction::Forward).all(|e| e.unwrap().1.len() == 200));
 }
 
-/// Verifies: [DESIGN] RULES.md D31, B-link replace: values replaced with
+/// Verifies: [DESIGN] RULES.md D31 (B-link replace). Values replaced with
 /// longer ones overfill their leaves, which split as inserts do; values
 /// replaced with shorter ones, and with values of the same length, change
 /// in place. Every key keeps its latest value, in order.
@@ -259,7 +259,7 @@ fn replaced_values_split_leaves_when_they_grow() {
     assert_eq!(all(&tree, Bound::Unbounded, Bound::Unbounded, Direction::Forward), expected);
 }
 
-/// Verifies: [DESIGN] RULES.md D31, B-link tree over the buffer pool: a
+/// Verifies: [DESIGN] RULES.md D31 (B-link tree over the buffer pool). A
 /// tree of many more pages than the pool's frames works, its nodes evicted
 /// and read back; synced, and its file reopened in a new pool, it is found
 /// again by its meta page, whole. A page that is not a tree's meta page is
@@ -293,7 +293,7 @@ fn trees_outgrow_the_pool_and_are_found_again() {
 }
 
 /// Verifies: [DESIGN] RULES.md D31, B-link concurrency (Lehman and Yao §5,
-/// §6): writers adding and removing their own keys while readers scan
+/// §6). Writers adding and removing their own keys while readers scan
 /// never deadlock; each writer finds its keys as soon as it added them;
 /// every scan sees keys strictly in order, never one twice; at the end the
 /// tree holds exactly the keys added and not removed.
@@ -338,7 +338,7 @@ fn threads_read_and_write_at_once() {
 }
 
 /// Verifies: [DESIGN] RULES.md D31, taking out emptied leaves (Lanin and
-/// Shasha 1986) while others read and write: writers empty whole runs of
+/// Shasha 1986) while others read and write. Writers empty whole runs of
 /// leaves and fill them again, their leaves taken out and their ranges
 /// given to their left neighbours, while readers look up keys that never
 /// change, and always find them, and scan, seeing keys strictly in order,
@@ -401,14 +401,14 @@ fn delete_all(tree: &BLinkTree, range: std::ops::Range<u64>, kept: impl Fn(u64) 
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D814, D31: a page taken out by a merge that
+/// Verifies: [DESIGN] RULES.md D814, D31. A page taken out by a merge that
 /// its file fails to free is kept to free later, and noted in the tree's
 /// meta page, so a crash before it is freed loses no space. While every
 /// write to the file fails, deletes that merge leaves succeed and free
 /// nothing. Once the file works, the next deletes free the pages kept.
 /// Then more are taken out while it fails again and a scan holds its epoch,
 /// so none can be freed, the tree's pages reach the file and it crashes,
-/// its epochs lost: opened again, it holds exactly the keys left, both
+/// its epochs lost. Opened again, it holds exactly the keys left, both
 /// ways, and every page it took out is freed.
 #[test]
 fn a_page_its_file_fails_to_free_is_freed_later() {
@@ -438,7 +438,7 @@ fn a_page_its_file_fails_to_free_is_freed_later() {
     delete_all(&tree, 1700..n, kept);
     let taken = tree.counts().unlinked;
     assert!(taken > failed.saturating_add(3), "{:?}", tree.counts());
-    // The crash: its pages on file, as a checkpoint leaves them, then the
+    // The crash leaves its pages on file, as a checkpoint leaves them, then the
     // file failing every write as the tree goes, so it frees nothing and
     // nothing more reaches the file.
     let meta = tree.meta();

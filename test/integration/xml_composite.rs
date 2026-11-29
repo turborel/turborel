@@ -1,5 +1,5 @@
 //! XML within other types [ISO/IEC 9075-14:2006 draft §6.1, §6.2, §12.5,
-//! §12.6, §12.7, Features X011 to X015, X120]: arrays and multisets of
+//! §12.6, §12.7, Features X011 to X015, X120]. Arrays and multisets of
 //! XML, distinct types sourced on XML, attributes of structured types and
 //! fields of rows of XML, and XML parameters and results of routines; each
 //! stored, kept through a crash, assigned and cast part by part, and
@@ -8,9 +8,10 @@
 use turborel::db::{Database, OpenOptions, Opened, Session};
 use turborel::error::{Code, SqlState};
 
-use crate::common::{Scratch, after_crash, code, dynamic_host, fetched, rows, run_with as run, set_text as text, sorted};
+use crate::common::texts::sqlstate_of as state;
+use crate::common::{Scratch, after_crash, code, dynamic_host, query, run_with as run, set_text as text, sorted};
 
-/// The schema A's types and tables: a distinct type DX of XML(DOCUMENT),
+/// The schema A's types and tables, a distinct type DX of XML(DOCUMENT),
 /// a structured type ST of an XML attribute, and table T of an array, a
 /// multiset, a row, a DX and an ST.
 const TABLES: &str = "CREATE SCHEMA AUTHORIZATION A \
@@ -40,16 +41,6 @@ fn database() -> Database {
     db
 }
 
-/// Each row of `sql`, which must succeed.
-fn query(s: &Session, sql: &str) -> Vec<String> {
-    rows(s, sql).unwrap_or_else(|c| panic!("{sql}: {c:?}"))
-}
-
-/// The SQLSTATE `sql`, a query, fails with.
-fn state(s: &Session, sql: &str) -> SqlState {
-    fetched(s, sql).expect_err(sql).sqlstate()
-}
-
 /// The SQLCODE `sql`, a query or a statement, fails with.
 fn refused(s: &Session, sql: &str) -> Code {
     if sql.starts_with("SELECT") { code(s, sql) } else { s.run(sql).expect_err(sql).code }
@@ -62,7 +53,7 @@ fn refused_with(s: &Session, sql: &str) -> SqlState {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.1 CR2, CR3] [ISO/IEC
 /// 9075-2:2023 §6.25, §6.31, §6.36, §6.38, §7.6, §10.9] (Features X011,
-/// X012) an array and a multiset of XML are stored and read: an element
+/// X012) an array and a multiset of XML are stored and read, an element
 /// by its place, CARDINALITY, UNNEST, ELEMENT, concatenation, TRIM_ARRAY,
 /// MULTISET UNION ALL, ARRAY_AGG, COLLECT and FUSION; an element
 /// assigned by UPDATE.
@@ -91,10 +82,10 @@ fn arrays_and_multisets_of_xml_x011_x012() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §10.2 SR1b, GR1a] [ISO/IEC
 /// 9075-2:2023 §9.2 GR2, §6.13 GR] an array, a multiset or a row of XML is
-/// assigned and cast part by part: to a DOCUMENT element or field, a
+/// assigned and cast part by part. To a DOCUMENT element or field, a
 /// document alone, else SQLSTATE 2200L; to an UNTYPED one, a value of an
 /// UNTYPED type alone, else SQLCODE -103; CAST to an array, a multiset or
-/// a row of other XML types, its parts as CAST takes them: to XML types
+/// a row of other XML types, its parts as CAST takes them, to XML types
 /// alone, BY REF, so to an UNTYPED one of an UNTYPED one [§6.5 SR3, SR4a],
 /// else SQLCODE -103.
 #[test]
@@ -121,7 +112,7 @@ fn assigned_and_cast_part_by_part_10_2() {
 /// §10.10 SR1, §10.11 SR1] [ISO/IEC 9075-2:2023 §9.11 to §9.14] no
 /// equality, grouping, multiset element grouping or ordering operation
 /// takes an array, a multiset, a row or a distinct type of XML, nor a
-/// structured type of no ordering: comparisons, IN, GROUP BY, ORDER BY,
+/// structured type of no ordering, by comparisons, IN, GROUP BY, ORDER BY,
 /// DISTINCT, UNION, MEMBER, SUBMULTISET, IS A SET, SET, MULTISET UNION
 /// DISTINCT, INTERSECT and EXCEPT, INTERSECTION, keys and indexes, each
 /// SQLCODE -103.
@@ -160,7 +151,7 @@ fn refused_where_compared_10_8() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §12.5 CR1, §10.4 SR1, §10.5 SR1,
 /// §12.7 SR8b] [ISO/IEC 9075-2:2023 §11.51 GR2, §6.13 SR12] (Feature
-/// X013) a distinct type of an XML type: its cast function to its source
+/// X013) a distinct type of an XML type, its cast function to its source
 /// named XML; CAST to it and from it, its value checked as its source's,
 /// a non-document 2200L; an XML value assigned to it, of a type whose
 /// precedence list holds XML; a parameter and a result of it, passed BY
@@ -192,7 +183,7 @@ fn distinct_types_of_xml_x013() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §17.1 GR1, Table 12] [ISO/IEC
 /// 9075-2:2023 §20.1 SR4, §20.9 GR7] an array, a multiset and a row of
-/// XML are described WITH NESTING: each its code, 50, 55 and 19, at LEVEL
+/// XML are described WITH NESTING, each its code, 50, 55 and 19, at LEVEL
 /// 0, and its XML element or field after it, 137 at LEVEL 1.
 #[test]
 fn described_with_nesting_17_1() {
@@ -213,7 +204,7 @@ fn described_with_nesting_17_1() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §12.6 CR1, §6.2 CR1] [ISO/IEC
 /// 9075-2:2023 §6.21, §6.6, §11.42] (Features X014, X015) an attribute of
-/// a structured type and a field of a row of XML: observed, set by a
+/// a structured type and a field of a row of XML are observed, set by a
 /// mutator and by a field's assignment, and a typed table's column of it.
 #[test]
 fn attributes_and_fields_of_xml_x014_x015() {
@@ -243,7 +234,7 @@ fn routines_of_xml_composites_x120() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §4.2.3] [DESIGN] RULES.md D79,
-/// D106: an array, a multiset, a row, a distinct type and a structured
+/// D106. An array, a multiset, a row, a distinct type and a structured
 /// type of XML values of many chunks, copied from another table's column,
 /// are whole after their source row is deleted and after a crash.
 #[test]
@@ -277,7 +268,7 @@ fn kept_through_a_crash() {
     assert_eq!(query(&s, &elements), [n]);
 }
 
-/// Verifies: [DESIGN] RULES.md D31, D69, D106: the column store keeps no
+/// Verifies: [DESIGN] RULES.md D31, D69, D106. The column store keeps no
 /// value of a distinct type of XML, as it keeps no XML value, nor an array
 /// of one.
 #[test]

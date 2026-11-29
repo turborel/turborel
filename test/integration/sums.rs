@@ -1,6 +1,6 @@
-//! SUM and AVG judged as totals [ISO/IEC 9075:1992 §6.5 GR2b ii, iv]:
-//! whether one raises does not depend on the order its rows are read in,
-//! which is the plan's (RULES.md D15): the store, the batch or the row, an
+//! SUM and AVG judged as totals [ISO/IEC 9075:1992 §6.5 GR2b ii, iv].
+//! Whether one raises does not depend on the order its rows are read in,
+//! which is the plan's (RULES.md D15). The store, the batch or the row, an
 //! index, the order written, a grouping spilled (RULES.md D38).
 
 use std::fmt::Write as _;
@@ -14,11 +14,11 @@ use crate::spilling::{SMALL, bytes};
 /// 10^18 - 1, the most NUMERIC(18) holds.
 const MOST: &str = "999999999999999999";
 /// Three values whose sum is `MOST`, and three approximate ones whose sum
-/// is the most a double holds, though the first two overflow either: each
+/// is the most a double holds, though the first two overflow either. Each
 /// order of the three is a row of `ORDERS`.
 const ORDERS: [[usize; 3]; 6] = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
 
-/// The row `k` of a table of the values at `order`: N exact, F
+/// The row `k` of a table of the values at `order`, with N exact, F
 /// approximate, G its group.
 fn row(k: usize, at: usize) -> String {
     let n = [MOST, "1", "-1"][at];
@@ -63,13 +63,13 @@ fn refused(s: &Session, sql: &str) -> (String, i32) {
     (failed.sqlstate().as_str().to_owned(), failed.sqlcode())
 }
 
-/// Verifies: [DESIGN] RULES.md D15 [ISO/IEC 9075:1992 §6.5 GR2b ii, iv]:
+/// Verifies: [DESIGN] RULES.md D15 [ISO/IEC 9075:1992 §6.5 GR2b ii, iv].
 /// SUM of 10^18 - 1, 1 and -1 is 10^18 - 1, and SUM of the most double,
 /// twice, and its negative is that double, whatever order the rows were
 /// written in, of the row store or the column store, read by batches or
 /// row by row, by an index or a scan, grouped or not; AVG is their mean.
 /// A sum that does not fit 38 digits is 22003, SQLCODE -301, alike. Regression test
-/// (R-TEST-7): a running sum was judged, so the orders whose first two
+/// (R-TEST-7). A running sum was judged, so the orders whose first two
 /// values were 10^18 - 1 and 1, or the two doubles, raised 22003.
 #[test]
 fn a_sum_is_judged_whatever_the_order_of_its_rows() {
@@ -96,11 +96,11 @@ fn a_sum_is_judged_whatever_the_order_of_its_rows() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D15, D38 [ISO/IEC 9075:1992 §6.5 GR2b iv]:
-/// a grouping that spills, its groups' rows partitioned and read again
+/// Verifies: [DESIGN] RULES.md D15, D38 [ISO/IEC 9075:1992 §6.5 GR2b iv].
+/// A grouping that spills, its groups' rows partitioned and read again
 /// in passes, sums each group's 10^18 - 1, 1 and -1, in an order of its
 /// own, to 10^18 - 1, as in memory, by batches and row by row.
-/// Regression test (R-TEST-7): the groups whose rows came 10^18 - 1 then
+/// Regression test (R-TEST-7). The groups whose rows came 10^18 - 1 then
 /// 1 raised 22003.
 #[test]
 fn a_spilled_grouping_judges_each_total() {
@@ -132,8 +132,8 @@ fn a_spilled_grouping_judges_each_total() {
     assert!(counted.taken() > 0, "the grouping spilled");
 }
 
-/// Verifies: [DESIGN] RULES.md D15 [ISO/IEC 9075:1992 §6.5 GR2b iv, SR9e]:
-/// SUM of an INTERVAL DAY(2) column is of its fields: 99, 1 and -1 days
+/// Verifies: [DESIGN] RULES.md D15 [ISO/IEC 9075:1992 §6.5 GR2b iv, SR9e].
+/// SUM of an INTERVAL DAY(2) column is of its fields. 99, 1 and -1 days
 /// sum to 99 in every order written, by batches and row by row; a total
 /// of 100 days is out of the range of the result, "data exception-numeric
 /// value out of range", 22003 and SQLCODE -301, as for any SUM, not the

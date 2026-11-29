@@ -1,14 +1,14 @@
 //! Row types [ISO/IEC 9075-2:2023 §4.10, §6.2, §6.6, §6.16, §7.1, §7.16,
-//! §8.2]: rows made, their fields referenced by `<field reference>` and by
+//! §8.2]. Rows made, their fields referenced by `<field reference>` and by
 //! `<identifier chain>`, spread by `<all fields reference>`, compared,
 //! ordered, grouped, cast and assigned field by field.
 
-use turborel::db::{Database, Session};
+use turborel::db::Database;
 use turborel::error::Code;
 
-use crate::common::{code, failure, fetched, rows, sorted};
+use crate::common::{code, failure, fetched, query, sorted};
 
-/// Schema B: table R of an INTEGER K, P ROW(X INTEGER, Y VARCHAR(5)) and
+/// Schema B holds table R of an INTEGER K, P ROW(X INTEGER, Y VARCHAR(5)) and
 /// Q ROW(A INTEGER, B ROW(C INTEGER, D INTEGER)), holding (1, (1, 'a'),
 /// (1, (2, 3))), (2, (2, 'b'), (5, (6, 7))) and (3, null, null).
 fn rows_b() -> Database {
@@ -18,11 +18,6 @@ fn rows_b() -> Database {
     b.run("INSERT INTO R VALUES (1, ROW(1, 'a'), ROW(1, ROW(2, 3))), (2, (2, 'b'), (5, (6, 7))), (3, NULL, NULL)").unwrap();
     b.commit().unwrap();
     db
-}
-
-/// The rows of `sql`, in order, which must succeed.
-fn query(s: &Session, sql: &str) -> Vec<String> {
-    rows(s, sql).unwrap()
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.1 SR, §6.16 SR2, SR4, GR1] a row is
@@ -47,7 +42,7 @@ fn field_reference_6_16() {
 /// `<identifier chain>` whose basis is a column of a row type, its second
 /// identifier, is that column's fields in turn, of three identifiers or
 /// more; of four whose first is the catalog's name, a column of the table
-/// the next two name. Exactly one candidate basis is taken: of none the
+/// the next two name. Exactly one candidate basis is taken. Of none the
 /// chain is refused, a first part of four that is neither a correlation
 /// name nor the catalog's 3D000; of two, both refused. A chain whose basis
 /// is outward is an outer reference.
@@ -75,8 +70,8 @@ fn identifier_chains_6_6() {
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.5 SR4; ISO/IEC 9075-2:2023 §6.6 SR9b
 /// iv 2] a set function's argument that is an identifier chain whose
 /// basis is a column of a row type of the subquery's own table is no outer
-/// reference, of three identifiers or four. A regression test: such a
-/// chain was taken as a column of a table its first two name, found in no
+/// reference, of three identifiers or four. A regression test. Such a
+/// chain was once taken as a column of a table its first two name, found in no
 /// table, so as an outer reference that made the enclosing query
 /// aggregated.
 #[test]
@@ -108,11 +103,11 @@ fn all_fields_7_16() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §8.2 SR5b iv, GR1b i, §7.2] rows are
 /// compared field by field, a value of a row type in place of a row value
-/// constructor as its fields, on either side. MC/DC of < of (1, null)
-/// against (2, 0): True, the first fields deciding; of (2, 0) against (1,
-/// 5): False, the first deciding though the second is less; of (null, 1)
-/// against (2, 0): Unknown, the first unknown; of = with a null field:
-/// Unknown, and False if another is unequal.
+/// constructor as its fields, on either side. MC/DC of <. (1, null) < (2, 0)
+/// is True, the first fields deciding; (2, 0) < (1, 5) is False, the
+/// first deciding though the second is less; (null, 1) < (2, 0) is
+/// Unknown, the first unknown. Of =, a null field gives Unknown, and
+/// another field unequal False. Rows of different degrees are refused.
 #[test]
 fn compared_8_2() {
     let db = rows_b();

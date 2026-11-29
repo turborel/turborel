@@ -1,5 +1,5 @@
 //! XQuery's Schema Import Feature [XQuery §4.10, §5.2.1] in XMLQUERY
-//! [ISO/IEC 9075-14:2006 draft §6.18]: a registered XML Schema imported by
+//! [ISO/IEC 9075-14:2006 draft §6.18]. A registered XML Schema imported by
 //! its target namespace, its types and declarations in scope of the
 //! sequence types [XQuery §2.5.4.3 to §2.5.4.6].
 
@@ -8,7 +8,7 @@ use turborel::error::SqlError;
 
 use crate::xml_validate::{one, registered};
 
-/// A schema document of target namespace `urn:s`: a type `base` and its
+/// A schema document of target namespace `urn:s`, with a type `base` and its
 /// extension `more`, a simple type `small`, elements `item` and `big`, the
 /// latter of `item`'s substitution group, a nillable `n`, and an attribute
 /// `code` an element `tagged` refers to.
@@ -49,7 +49,7 @@ pub fn code(s: &Session, query: &str, xml: &str) -> String {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18] [XQuery §4.10, §2.5.4.3,
 /// §2.5.4.5] an imported schema's type definitions are in-scope schema
-/// types: an element validated by an extension of `s:base` matches
+/// types. An element validated by an extension of `s:base` matches
 /// `element(*, s:base)`, not `element(*, s:small)`; an attribute of
 /// `s:small` matches `attribute(*, xs:int)`, as `s:small` restricts it; an
 /// element no validation typed matches neither; a type no imported schema
@@ -101,7 +101,7 @@ fn schema_element_and_attribute_tests_2_5_4_4() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR3] [XQuery §4.10] the
-/// static errors of schema imports: a namespace imported twice
+/// static errors of schema imports, with a namespace imported twice
 /// err:XQST0058; one no registered XML Schema the user may use has
 /// err:XQST0059, B's of A's; a prefix bound to no namespace err:XQST0057;
 /// a namespace's names defined by two imported schemas from different

@@ -1,4 +1,4 @@
-//! Savepoint levels [ISO/IEC 9075-2:2023 §4.43.2] (Feature T272): a
+//! Savepoint levels [ISO/IEC 9075-2:2023 §4.43.2] (Feature T272). A
 //! function, a procedure of NEW SAVEPOINT LEVEL, an ATOMIC compound
 //! statement and a triggered action each run at a level of their own,
 //! destroyed with its savepoints as they end; a procedure of OLD
@@ -11,7 +11,7 @@ use turborel::db::Database;
 use super::{state, values};
 use crate::common::{dynamic_host, run_with};
 
-/// Schema A: T (K) and L (K), empty, and the routines `routines` define,
+/// Schema A holds T (K) and L (K), empty, and the routines `routines` define,
 /// committed.
 fn with(routines: &[&str]) -> Database {
     let db = Database::new();
@@ -26,7 +26,7 @@ fn with(routines: &[&str]) -> Database {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.60 GR3k, §9.18 GR7, GR15, §17.5 GR4]
 /// a procedure of OLD SAVEPOINT LEVEL, or of neither, establishes its
-/// savepoints at its caller's level: they outlive the CALL, so the caller
+/// savepoints at its caller's level. They outlive the CALL, so the caller
 /// goes back to one, and its body goes back to the caller's.
 #[test]
 fn an_old_level_procedure_shares_its_callers_level_9_18() {
@@ -71,7 +71,7 @@ fn a_new_level_procedure_has_its_own_savepoints_9_18() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.18 GR7, GR15, §17.8 GR3b, GR3c,
 /// §4.41.5] a function runs at a level of its own, an atomic execution
-/// context: its body goes back to a savepoint of its own, names none of
+/// context. Its body goes back to a savepoint of its own, names none of
 /// its caller's (3B001), and leaves none behind.
 #[test]
 fn a_function_runs_at_a_level_of_its_own_9_18() {
@@ -96,7 +96,7 @@ fn a_function_runs_at_a_level_of_its_own_9_18() {
 
 /// Verifies: [ISO/IEC 9075-4:2006 draft §14.1 GR1, GR6; ISO/IEC
 /// 9075-2:2023 §17.8 GR3c] an ATOMIC compound statement runs at a level of
-/// its own: it goes back to a savepoint it established, none established
+/// its own. It goes back to a savepoint it established, none established
 /// before it began (3B001), and its savepoints end with it; one NOT ATOMIC
 /// shares the level it runs at.
 #[test]
@@ -134,7 +134,7 @@ fn a_for_refuses_rollback_to_and_a_handler_takes_3b001_14_13() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §15.21 GR6c, GR6e iii, GR6j] (IA046) a
 /// triggered action runs at a level of its own, and executes no
-/// savepoint's statement: a trigger whose action is one is refused as it
+/// savepoint's statement. A trigger whose action is one is refused as it
 /// is defined (42000), and one calling a procedure that executes one
 /// fails as it fires with 0W000, raised as a triggered action exception
 /// (09000), the triggering statement undone.
@@ -166,5 +166,5 @@ fn a_body_cancels_no_definition_its_caller_runs_on() {
     assert_eq!(refused.code, turborel::error::Code::Unsupported, "{refused:?}");
     a.run("INSERT INTO U VALUES (1)").unwrap();
     a.run("ROLLBACK TO SAVEPOINT S").unwrap();
-    assert!(a.run("SELECT K FROM U").is_err(), "U cancelled");
+    assert_eq!(crate::common::rows(&a, "SELECT K FROM U"), Err(turborel::error::Code::SyntaxRule), "U cancelled");
 }

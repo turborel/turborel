@@ -1,5 +1,5 @@
 //! \[DESIGN\] EXCEPT and INTERSECT counted in the executor's table of
-//! groups (RULES.md D359): of rows read one at a time and by batch, held in
+//! groups (RULES.md D359). Of rows read one at a time and by batch, held in
 //! the work area or past it, serial and in parallel, they keep the rows,
 //! duplicates and order [ISO/IEC 9075:1992 §7.10 GR1b] gives, as a model of
 //! the operands counts them.
@@ -19,12 +19,12 @@ const FIRST: i64 = 3000;
 /// Rows of M, the second operand.
 const SECOND: i64 = 2000;
 
-/// A row of L: A of 2,400 values, null every 13th; B of 3.
+/// A row of L, with A of 2,400 values, null every 13th; B of 3.
 fn first_row(k: i64) -> (Option<i64>, i64) {
     ((k % 13 != 0).then_some(k % 2400), k % 3)
 }
 
-/// A row of M: A of 1,999 values, null every 17th; B of 3; so many keys
+/// A row of M, with A of 1,999 values, null every 17th; B of 3; so many keys
 /// that their table outgrows a work area of 64 KiB.
 fn second_row(k: i64) -> (Option<i64>, i64) {
     ((k % 17 != 0).then_some(k % 1999), k % 3)
@@ -35,8 +35,8 @@ fn shown((a, b): (Option<i64>, i64)) -> String {
     format!("{},{b}", a.map_or_else(|| "NULL".to_owned(), |a| a.to_string()))
 }
 
-/// The rows of L EXCEPT or INTERSECT, `ALL` or not, M keeps, in L's order:
-/// of ALL each duplicate in M matches the first unmatched in L; else each
+/// The rows of L EXCEPT or INTERSECT, `ALL` or not, M keeps, in L's order.
+/// Of ALL each duplicate in M matches the first unmatched in L; else each
 /// row once, its first.
 fn modelled((intersect, all): (bool, bool)) -> Vec<String> {
     let mut counts: HashMap<(Option<i64>, i64), i64> = HashMap::new();
@@ -83,9 +83,9 @@ fn operands() -> (Database, Session) {
 }
 
 /// Verifies: [ISO/IEC 9075:1992 §7.10 GR1b] [DESIGN] RULES.md D359, D38,
-/// D295: EXCEPT, EXCEPT ALL, INTERSECT and INTERSECT ALL of operands with
+/// D295. EXCEPT, EXCEPT ALL, INTERSECT and INTERSECT ALL of operands with
 /// duplicates and nulls keep, in the first operand's order, the rows the
-/// model keeps: read a row at a time and by batch, counted in the table,
+/// model keeps, read a row at a time and by batch, counted in the table,
 /// past a work area too small for it, and in parallel by partitions.
 #[test]
 fn set_operations_keep_what_their_counts_say() {
@@ -114,9 +114,9 @@ fn set_operations_keep_what_their_counts_say() {
     }
 }
 
-/// Verifies: [ISO/IEC 9075:1992 §7.10 GR1b i] [DESIGN] RULES.md D359: rows
+/// Verifies: [ISO/IEC 9075:1992 §7.10 GR1b i] [DESIGN] RULES.md D359. Rows
 /// whose values compare equal are duplicates in the table whatever their
-/// spelling: texts with and without trailing spaces, decimals of one value
+/// spelling, as texts with and without trailing spaces, decimals of one value
 /// at two scales, nulls; the first operand's row kept is its own, as it was
 /// written, by batch and a row at a time alike.
 #[test]

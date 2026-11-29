@@ -1,5 +1,5 @@
 //! \[EXTENSION\] Extensions of external plug-ins (RULES.md D167 to D173),
-//! of the example plug-in (`plugin/examples/plugin_example`): CREATE, ALTER
+//! of the example plug-in (`plugin/examples/plugin_example`). CREATE, ALTER
 //! ... UPDATE and DROP EXTENSION, each kind of object called, the views
 //! of extensions and EXPLAIN. What a program that fails does is
 //! `plugin_failures.rs`'s.
@@ -11,7 +11,7 @@ use turborel::error::Code;
 
 use crate::common::{exec, number, rows};
 
-/// Verifies: [EXTENSION] RULES.md D168, D169: CREATE EXTENSION found by
+/// Verifies: [EXTENSION] RULES.md D168, D169. CREATE EXTENSION found by
 /// name makes its functions; a scalar function's rows are sent BATCH at
 /// a time, so 1000 rows are 10 calls; EXTENSIONS shows its version and
 /// processes, EXTENSION_OBJECTS each object.
@@ -35,7 +35,7 @@ fn scalar_functions_are_called_in_batches() {
     assert_eq!(rows(&s, objects).unwrap(), ["FUNCTION,PID,NO,NULL", "METRIC,TAXICAB,NO,NULL", "FUNCTION,TWICE,YES,100"]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D169: an aggregate's state is kept by
+/// Verifies: [EXTENSION] RULES.md D169. An aggregate's state is kept by
 /// the database between steps, grouped; a table function makes rows, and
 /// one that READS SQL DATA is given the rows of the queries it names.
 #[test]
@@ -50,7 +50,7 @@ fn aggregates_and_table_functions() {
     assert_eq!(rows(&s, "SELECT TABLE_NAME, N FROM TABLE(ROW_COUNT('U.T')) AS C").unwrap(), ["U.T,5"]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D169: a procedure's SQL runs in the
+/// Verifies: [EXTENSION] RULES.md D169. A procedure's SQL runs in the
 /// call's transaction, so it rolls back with it; one that does not say
 /// MODIFIES SQL DATA may not change data, SQLSTATE 2F002.
 #[test]
@@ -68,7 +68,7 @@ fn procedures_run_sql_in_the_transaction() {
     assert_eq!(s.run("CALL PEEK('no')").unwrap_err().sqlstate().as_str(), "2F002");
 }
 
-/// Verifies: [EXTENSION] RULES.md D169: an extension's metric names
+/// Verifies: [EXTENSION] RULES.md D169. An extension's metric names
 /// VECTOR_DISTANCE, one call a batch of rows, and a DiskANN index over
 /// it finds the nearest rows; its embedding model embeds.
 #[test]
@@ -92,7 +92,7 @@ fn metrics_and_models() {
     assert_eq!(rows(&s, "VALUES (EMBED('W', 'Queueing'))").unwrap(), ["[0,2,1,0,2]"]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D169: an extension's authenticator,
+/// Verifies: [EXTENSION] RULES.md D169. An extension's authenticator,
 /// backup target and partitioning strategy are found by name, each a
 /// conversation with its program.
 #[test]
@@ -125,8 +125,8 @@ fn authenticators_targets_and_strategies() {
     assert!(strategy.bound(&int, with(9)).is_err(), "a remainder of 9 of 4");
 }
 
-/// Verifies: [EXTENSION] RULES.md D154, D169: an extension's partitioning
-/// strategy is named by PARTITION BY: its program checks the key and the
+/// Verifies: [EXTENSION] RULES.md D154, D169. An extension's partitioning
+/// strategy is named by PARTITION BY. Its program checks the key and the
 /// bounds and routes each row, a read is pruned by it, and a row it routes
 /// nowhere fails with SQLSTATE 23T01.
 #[test]
@@ -147,7 +147,7 @@ fn an_extension_serves_a_partitioning_strategy() {
     assert_eq!(s.run("INSERT INTO T VALUES (3, 'e')").unwrap_err().sqlstate().as_str(), "23T01");
 }
 
-/// Verifies: [EXTENSION] RULES.md D168, D172: DROP EXTENSION RESTRICT is
+/// Verifies: [EXTENSION] RULES.md D168, D172. DROP EXTENSION RESTRICT is
 /// refused while a view calls its function, CASCADE drops the view; its
 /// processes stop and its functions are gone; EXPLAIN names a call.
 #[test]
@@ -164,10 +164,10 @@ fn drop_restrict_and_cascade() {
     s.run("DROP EXTENSION example CASCADE").unwrap();
     assert_eq!(rows(&s, "SELECT COUNT(*) FROM INFORMATION_SCHEMA.VIEWS WHERE TABLE_NAME = 'W'").unwrap(), ["0"]);
     assert_eq!(rows(&s, "SELECT COUNT(*) FROM INFORMATION_SCHEMA.EXTENSIONS").unwrap(), ["0"]);
-    assert!(exec(&s, "VALUES (TWICE(1))").is_err(), "gone with it");
+    assert_eq!(rows(&s, "VALUES (TWICE(1))"), Err(Code::SyntaxRule), "gone with it");
 }
 
-/// Verifies: [EXTENSION] RULES.md D168: an extension created in a
+/// Verifies: [EXTENSION] RULES.md D168. An extension created in a
 /// transaction rolled back leaves nothing, its name free again.
 #[test]
 fn a_rolled_back_extension_leaves_nothing() {
@@ -176,13 +176,13 @@ fn a_rolled_back_extension_leaves_nothing() {
     s.run("CREATE EXTENSION example").unwrap();
     assert_eq!(rows(&s, "VALUES (TWICE(4))").unwrap(), ["8"]);
     s.rollback().unwrap();
-    assert!(exec(&s, "VALUES (TWICE(4))").is_err());
+    assert_eq!(rows(&s, "VALUES (TWICE(4))"), Err(Code::SyntaxRule));
     assert_eq!(rows(&s, "SELECT COUNT(*) FROM INFORMATION_SCHEMA.EXTENSIONS").unwrap(), ["0"]);
     s.run("CREATE EXTENSION example").unwrap();
     assert_eq!(exec(&s, "CREATE EXTENSION example"), Err(Code::SyntaxRule), "once");
 }
 
-/// Verifies: [EXTENSION] RULES.md D171: REQUIRES makes the extensions
+/// Verifies: [EXTENSION] RULES.md D171. REQUIRES makes the extensions
 /// required first, AS DEPENDENCY, and DROP RESTRICT of one required is
 /// refused; ALTER EXTENSION ... UPDATE takes the newest version
 /// installed and runs its upgrade script in the transaction.
@@ -209,7 +209,7 @@ fn requirements_and_updates() {
     assert_eq!(rows(&s, "SELECT VERSION FROM INFORMATION_SCHEMA.EXTENSIONS WHERE EXTENSION_NAME = 'NEEDS'").unwrap(), ["1.1.0"]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D166, D169: an extension's scheme of
+/// Verifies: [EXTENSION] RULES.md D166, D169. An extension's scheme of
 /// targets is a provider of the database's own, so BACKUP DATABASE writes
 /// to a location of it; registered with a fresh database, the same
 /// provider restores the backup, which opens with its rows.

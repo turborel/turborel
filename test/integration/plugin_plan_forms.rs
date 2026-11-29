@@ -1,5 +1,5 @@
 //! \[EXTENSION\] The plan form of RULES.md D275 to D277 over the plans of
-//! every kind of query: an optimizer rule of the example plug-in
+//! every kind of query. An optimizer rule of the example plug-in
 //! (`plugin/examples/plugin_example`) rewrites a filter no row passes,
 //! deep in each plan, and the plan given back, made of the form whole,
 //! returns the rows the query returns with no rule.
@@ -11,7 +11,7 @@ use crate::common::sorted;
 use crate::plugin_planner::planner;
 
 /// A derived table of no rows, which the rule finds and makes an empty
-/// VALUES: the rest of each query's plan is taken back from its form.
+/// VALUES. The rest of each query's plan is taken back from its form.
 const EMPTY: &str = "(SELECT A, B FROM T WHERE A > 5 AND A < 3) AS E (X, Y)";
 
 /// Queries of every operator the form says, or keeps, each with `EMPTY`
@@ -50,12 +50,12 @@ fn each(s: &Session, all: &[String]) -> Vec<Vec<String>> {
     all.iter().map(|q| sorted(s, q)).collect()
 }
 
-/// Verifies: [EXTENSION] RULES.md D275, D277: the form of a plan of each
+/// Verifies: [EXTENSION] RULES.md D275, D277. The form of a plan of each
 /// kind of node, joins of each kind, each set operator, DISTINCT, ORDER
 /// BY, VALUES, nodes kept with their inputs open (aggregate, limit,
 /// window), kept whole (a recursive query, a system table), and
 /// expressions said whole or shown opaque, is taken back as a valid plan
-/// once a rule rewrites a filter deep in it: EXPLAIN names the rule
+/// once a rule rewrites a filter deep in it. EXPLAIN names the rule
 /// fired, none skipped, and each query returns the rows it returns with
 /// the extension dropped.
 #[test]
@@ -75,7 +75,7 @@ fn every_kind_of_plan_is_taken_back_from_its_form() {
     assert_eq!(with[0].len(), 2, "the left join keeps T's rows");
 }
 
-/// Verifies: [EXTENSION] RULES.md D276: a rule of PHASE REWRITTEN sees
+/// Verifies: [EXTENSION] RULES.md D276. A rule of PHASE REWRITTEN sees
 /// the plan the built-in rules made, and its form, rewritten, is taken
 /// back as the plan run, with the rows of the plan the rule did not see.
 #[test]

@@ -1,11 +1,11 @@
-//! A polymorphic table function's table arguments of set semantics: each
+//! A polymorphic table function's table arguments of set semantics, each
 //! partitioned, co-partitioned, pruned and ordered, and a virtual
 //! processor run for each partition [ISO/IEC 9075-2:2023 §9.18 SR12b to
 //! SR12d, §9.25 GR6 to GR16] (Features B201, B202, B203, B204, B207).
 
 use turborel::db::{Database, Session};
 
-/// Schema A: S (G, V), rows (1, 10), (1, 20), (2, 30); U (G, W), rows
+/// Schema A holds S (G, V), rows (1, 10), (1, 20), (2, 30); U (G, W), rows
 /// (1, 100), (3, 300); E (G, V), no row.
 fn defined() -> Database {
     let db = Database::new();
@@ -33,8 +33,8 @@ fn rows(s: &Session, query: &str) -> Vec<String> {
     out
 }
 
-/// SUMMED (T TABLE WITH SET SEMANTICS), of columns TOTAL and FIRST_V: of
-/// each partition, the sum of its rows' V and the V of its first row.
+/// SUMMED (T TABLE WITH SET SEMANTICS), of columns TOTAL and FIRST_V, gives of
+/// each partition the sum of its rows' V and the V of its first row.
 fn summed(a: &Session) {
     a.run(
         "CREATE PROCEDURE SUM_F (IN CR VARCHAR(128), IN PT VARCHAR(128), IN OD VARCHAR(128), IN CU VARCHAR(128), IN RR VARCHAR(128), \
@@ -54,7 +54,7 @@ fn summed(a: &Session) {
 }
 
 /// PAIRED (A, B, both TABLE WITH SET SEMANTICS, B's `pruning`), of
-/// columns NA and NB: of each partition, how many rows of each it has.
+/// columns NA and NB, gives of each partition how many rows of each it has.
 fn paired(a: &Session, pruning: &str) {
     a.run(
         "CREATE PROCEDURE COUNT_F (IN CA VARCHAR(128), IN PA VARCHAR(128), IN OA VARCHAR(128), IN UA VARCHAR(128), \
@@ -76,7 +76,7 @@ fn paired(a: &Session, pruning: &str) {
 }
 
 /// Verifies: [X3.135-1986 §5.20] [ISO/IEC 9075-2:2023 §7.6 SR12a iv 2, §9.18 SR12b iii, vi; §9.25 GR13, GR14, GR20]
-/// A table argument partitioned and ordered: a virtual processor for each
+/// A table argument partitioned and ordered. A virtual processor for each
 /// partition reads its rows in order, and its partitioning column is a
 /// column of the result, of its range variable; unpartitioned, the table
 /// is one partition.
@@ -94,7 +94,7 @@ fn each_partition_is_run_in_order_9_25() {
 
 /// Verifies: [X3.135-1986 §5.20] [ISO/IEC 9075-2:2023 §9.25 GR13b vi 1, GR16]
 /// An empty table of set semantics and KEEP WHEN EMPTY is one partition of
-/// no row: the processor runs once.
+/// no row, so the processor runs once.
 #[test]
 fn an_empty_table_kept_is_one_partition_9_25() {
     let db = defined();
@@ -105,7 +105,7 @@ fn an_empty_table_kept_is_one_partition_9_25() {
 }
 
 /// Verifies: [X3.135-1986 §5.20] [ISO/IEC 9075-2:2023 §9.18 SR12d; §9.25 GR13, GR16] (Features B201, B202)
-/// Two table arguments co-partitioned: a partition for each value either
+/// Two table arguments co-partitioned give a partition for each value either
 /// has, each table's rows of it, of none if it has none.
 #[test]
 fn copartitioned_tables_share_partitions_9_25() {
@@ -138,7 +138,7 @@ fn a_pruned_table_drops_its_empty_partitions_9_25() {
 }
 
 /// Verifies: [X3.135-1986 §5.20] [ISO/IEC 9075-2:2023 §9.25 GR16] (Feature B207)
-/// Two tables partitioned and not co-partitioned: a partition for each
+/// Two tables partitioned and not co-partitioned give a partition for each
 /// pair of one partition of each.
 #[test]
 fn partitionings_not_copartitioned_cross_9_25() {
@@ -151,7 +151,7 @@ fn partitionings_not_copartitioned_cross_9_25() {
 }
 
 /// Verifies: [X3.135-1986 §5.20] [ISO/IEC 9075-2:2023 §9.18 SR12d; §9.25 GR13, GR16] (Feature B203)
-/// Two `<co-partition specification>`s: each pair shares its partitions,
+/// Two `<co-partition specification>`s. Each pair shares its partitions,
 /// and the partitions of the two pairs cross.
 #[test]
 fn two_copartition_specifications_cross_9_25() {

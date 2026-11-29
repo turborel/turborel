@@ -12,7 +12,7 @@ fn targets() -> Params {
     Params::new().declare("ID_OUT", DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Numeric }, Value::Null)
 }
 
-/// Verifies: [EXTENSION] RULES.md D156: a cursor over a partitioned table
+/// Verifies: [EXTENSION] RULES.md D156. A cursor over a partitioned table
 /// is updatable; a positioned UPDATE changes the row under it in its
 /// partition, one that changes its partition key moves it to the
 /// partition its new key routes to; a positioned DELETE takes it from its

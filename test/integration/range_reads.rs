@@ -6,9 +6,11 @@
 //! and every CALL's outputs, completion or error are the same of all.
 
 use turborel::db::{Database, Session};
-use turborel::value::{Decimal, Value};
+use turborel::value::Value;
 
-/// Schema A: T (W, D, K, N, V, S), its primary key (W, D, K), of 2400
+use crate::common::number;
+
+/// Schema A holds T (W, D, K, N, V, S), its primary key (W, D, K), of 2400
 /// rows, 120 of each of 20 districts, N null of every seventh row and S
 /// one of thirteen names, with an index by name; P (W, K, NAME, Q), its
 /// primary key (W, K), of 601 rows a W; and the procedures of `PROCEDURES`.
@@ -47,7 +49,7 @@ fn defined() -> Database {
     db
 }
 
-/// The procedures: each reads one range of an index of T into its OUT
+/// The procedures, each of which reads one range of an index of T into its OUT
 /// parameters.
 const PROCEDURES: [&str; 10] = [
     "CREATE PROCEDURE CNT (IN PW INTEGER, IN PD INTEGER, OUT C INTEGER) READS SQL DATA
@@ -79,12 +81,7 @@ const PROCEDURES: [&str; 10] = [
        WHERE T.W = PW AND T.D = PD AND T.K < HI AND T.K >= HI - 20 AND P.W = PW AND P.K = T.N AND P.Q < LESS; END",
 ];
 
-/// The exact number `n`.
-fn int(n: i64) -> Value {
-    Value::Exact(Decimal::new(i128::from(n), 0))
-}
-
-/// What `call` with `values` gave in `s`: its completion and outputs, or
+/// What `call` with `values` gave in `s`, its completion and outputs, or
 /// its error.
 fn called(s: &Session, call: &str, values: &[Value]) -> String {
     let gave = s.prepare(call).and_then(|p| s.execute_prepared_out(&p, values));
@@ -96,7 +93,7 @@ fn called(s: &Session, call: &str, values: &[Value]) -> String {
 }
 
 /// The CALLs of every procedure, each many times over, so its plan is
-/// learned and then kept: ranges of many rows, of one and of none, a null
+/// learned and then kept. They read ranges of many rows, of one and of none, a null
 /// and a value of another type for a bound, a row too many, and a
 /// division by zero in a set function's argument.
 fn script() -> Vec<(&'static str, Vec<Value>)> {
@@ -104,27 +101,27 @@ fn script() -> Vec<(&'static str, Vec<Value>)> {
     let text = |s: &str| Value::Char(s.into());
     for round in 0..9_i64 {
         let (w, d) = (round % 2 + 1, round % 10 + 1);
-        calls.push(("CALL CNT(?,?,?)", vec![int(w), int(d)]));
-        calls.push(("CALL AGG(?,?,?,?,?,?,?,?,?)", vec![int(w), int(d), int(round * 3), int(round * 9 + 4)]));
-        calls.push(("CALL LAST_ONE(?,?,?,?,?)", vec![int(w), int(d), int(round % 6)]));
-        calls.push(("CALL LEAST_K(?,?,?,?)", vec![int(w), int(d), int(round * 15)]));
-        calls.push(("CALL NAMED(?,?,?,?,?)", vec![int(w), int(d), text(&format!("S{}", round * 2))]));
-        calls.push(("CALL ONE_ROW(?,?,?,?,?)", vec![int(w), int(d), int(112 + round)]));
-        calls.push(("CALL SHARED(?,?,?,?,?)", vec![int(w), int(d), int(9 - round)]));
-        calls.push(("CALL SORTED(?,?,?,?,?)", vec![int(w), int(d), text(&format!("S{round}"))]));
-        calls.push(("CALL PAIRED(?,?,?,?,?)", vec![int(w), int(d), int(round * 20)]));
-        calls.push(("CALL STOCKED(?,?,?,?,?)", vec![int(w), int(d), int(round * 14 + 8), int(round % 5)]));
+        calls.push(("CALL CNT(?,?,?)", vec![number(w), number(d)]));
+        calls.push(("CALL AGG(?,?,?,?,?,?,?,?,?)", vec![number(w), number(d), number(round * 3), number(round * 9 + 4)]));
+        calls.push(("CALL LAST_ONE(?,?,?,?,?)", vec![number(w), number(d), number(round % 6)]));
+        calls.push(("CALL LEAST_K(?,?,?,?)", vec![number(w), number(d), number(round * 15)]));
+        calls.push(("CALL NAMED(?,?,?,?,?)", vec![number(w), number(d), text(&format!("S{}", round * 2))]));
+        calls.push(("CALL ONE_ROW(?,?,?,?,?)", vec![number(w), number(d), number(112 + round)]));
+        calls.push(("CALL SHARED(?,?,?,?,?)", vec![number(w), number(d), number(9 - round)]));
+        calls.push(("CALL SORTED(?,?,?,?,?)", vec![number(w), number(d), text(&format!("S{round}"))]));
+        calls.push(("CALL PAIRED(?,?,?,?,?)", vec![number(w), number(d), number(round * 20)]));
+        calls.push(("CALL STOCKED(?,?,?,?,?)", vec![number(w), number(d), number(round * 14 + 8), number(round % 5)]));
     }
-    calls.push(("CALL PAIRED(?,?,?,?,?)", vec![int(1), Value::Null, int(20)]));
-    calls.push(("CALL STOCKED(?,?,?,?,?)", vec![int(1), int(1), Value::Null, int(3)]));
-    calls.push(("CALL CNT(?,?,?)", vec![int(3), int(1)]));
-    calls.push(("CALL CNT(?,?,?)", vec![Value::Null, int(1)]));
-    calls.push(("CALL CNT(?,?,?)", vec![text("x"), int(1)]));
-    calls.push(("CALL AGG(?,?,?,?,?,?,?,?,?)", vec![int(1), int(1), int(50), int(50)]));
-    calls.push(("CALL AGG(?,?,?,?,?,?,?,?,?)", vec![int(1), int(1), Value::Null, int(50)]));
-    calls.push(("CALL LEAST_K(?,?,?,?)", vec![int(1), int(1), int(500)]));
-    calls.push(("CALL ONE_ROW(?,?,?,?,?)", vec![int(1), int(1), int(121)]));
-    calls.push(("CALL ONE_ROW(?,?,?,?,?)", vec![int(1), int(1), int(120)]));
+    calls.push(("CALL PAIRED(?,?,?,?,?)", vec![number(1), Value::Null, number(20)]));
+    calls.push(("CALL STOCKED(?,?,?,?,?)", vec![number(1), number(1), Value::Null, number(3)]));
+    calls.push(("CALL CNT(?,?,?)", vec![number(3), number(1)]));
+    calls.push(("CALL CNT(?,?,?)", vec![Value::Null, number(1)]));
+    calls.push(("CALL CNT(?,?,?)", vec![text("x"), number(1)]));
+    calls.push(("CALL AGG(?,?,?,?,?,?,?,?,?)", vec![number(1), number(1), number(50), number(50)]));
+    calls.push(("CALL AGG(?,?,?,?,?,?,?,?,?)", vec![number(1), number(1), Value::Null, number(50)]));
+    calls.push(("CALL LEAST_K(?,?,?,?)", vec![number(1), number(1), number(500)]));
+    calls.push(("CALL ONE_ROW(?,?,?,?,?)", vec![number(1), number(1), number(121)]));
+    calls.push(("CALL ONE_ROW(?,?,?,?,?)", vec![number(1), number(1), number(120)]));
     calls
 }
 
@@ -137,9 +134,9 @@ fn ran(how: &str, compiled: bool) -> Vec<String> {
     script().iter().map(|(call, values)| called(&a, call, values)).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D930: a kept body's query of one range of
+/// Verifies: [DESIGN] RULES.md D930. A kept body's query of one range of
 /// an index gives the same outputs, completions and errors read direct as
-/// through the executor, compiled and interpreted: set functions of a
+/// through the executor, compiled and interpreted. They cover set functions of a
 /// range of many rows, of one and of none, DISTINCT among them, a join by
 /// a whole unique key of one row and of a range's (D932), the first
 /// row of an order the index gives and the third of one it does not, a
@@ -161,7 +158,7 @@ fn ranges_are_read_direct_as_the_executor_reads_them() {
     assert!(has("error 21000") && has("error 22012"), "{through:#?}");
 }
 
-/// Verifies: [DESIGN] RULES.md D930, D29: a range read direct is recorded
+/// Verifies: [DESIGN] RULES.md D930, D29. A range read direct is recorded
 /// as read where reads are checked. A SERIALIZABLE transaction that read
 /// a range by a kept body, and wrote, is refused at its commit (SQLSTATE
 /// 40001) once another committed a row in the range, by the range's
@@ -173,12 +170,12 @@ fn a_range_read_direct_is_recorded_where_reads_are_checked() {
         let db = defined();
         let a = db.session("A");
         a.run(&format!("SET EXECUTOR.POINT_OPERATIONS = '{how}'")).unwrap();
-        let counted = |s: &Session| called(s, "CALL CNT(?,?,?)", &[int(1), int(3)]);
+        let counted = |s: &Session| called(s, "CALL CNT(?,?,?)", &[number(1), number(3)]);
         a.run(&format!("SET TRANSACTION ISOLATION LEVEL {level}")).unwrap();
         // Its plan learned and kept by reads of another range, in this
         // transaction, so the one read of this range is the direct one.
         for _ in 0..8 {
-            assert!(called(&a, "CALL CNT(?,?,?)", &[int(2), int(5)]).ends_with("[\"103\"]"));
+            assert!(called(&a, "CALL CNT(?,?,?)", &[number(2), number(5)]).ends_with("[\"103\"]"));
         }
         assert!(counted(&a).ends_with("[\"103\"]"));
         a.run("INSERT INTO L VALUES (1, 0)").unwrap();
@@ -197,7 +194,7 @@ fn a_range_read_direct_is_recorded_where_reads_are_checked() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D930, D443: a range read direct keeps a row
+/// Verifies: [DESIGN] RULES.md D930, D443. A range read direct keeps a row
 /// only if the version its transaction sees has its entry's key. A row
 /// whose key was changed keeps the entry of its old key while a snapshot
 /// before the change is open, and a read of the range counts the row
@@ -207,7 +204,7 @@ fn a_range_read_direct_is_recorded_where_reads_are_checked() {
 fn a_range_read_direct_passes_over_an_entry_of_a_key_its_row_left() {
     let db = defined();
     let a = db.session("A");
-    let counted = |s: &Session, d: i64| called(s, "CALL CNT(?,?,?)", &[int(1), int(d)]);
+    let counted = |s: &Session, d: i64| called(s, "CALL CNT(?,?,?)", &[number(1), number(d)]);
     for _ in 0..8 {
         assert!(counted(&a, 3).ends_with("[\"103\"]"));
     }
@@ -220,10 +217,10 @@ fn a_range_read_direct_passes_over_an_entry_of_a_key_its_row_left() {
     a.commit().unwrap();
     for how in ["ON", "OFF"] {
         a.run(&format!("SET EXECUTOR.POINT_OPERATIONS = '{how}'")).unwrap();
-        // A setting changed has the body bound again: its plan learned
+        // A setting changed has the body bound again, its plan learned
         // and kept again by reads of another range.
         for _ in 0..8 {
-            assert!(called(&a, "CALL CNT(?,?,?)", &[int(2), int(5)]).ends_with("[\"103\"]"), "{how}");
+            assert!(called(&a, "CALL CNT(?,?,?)", &[number(2), number(5)]).ends_with("[\"103\"]"), "{how}");
         }
         assert!(counted(&a, 3).ends_with("[\"102\"]"), "{how}: the entry of the key it left finds no row");
         assert!(counted(&a, 4).ends_with("[\"104\"]"), "{how}");
@@ -234,7 +231,7 @@ fn a_range_read_direct_passes_over_an_entry_of_a_key_its_row_left() {
 }
 
 /// What `query`, prepared in `s`, gives for each of `args`, each read to
-/// its end: its rows, each its values as text joined by commas, or its
+/// its end, its rows, each its values as text joined by commas, or its
 /// error at open or at fetch.
 fn prepared(s: &Session, query: &str, args: &[Vec<Value>]) -> Vec<String> {
     let p = s.prepare(query).unwrap();
@@ -254,7 +251,7 @@ fn prepared(s: &Session, query: &str, args: &[Vec<Value>]) -> Vec<String> {
     out
 }
 
-/// The procedures that read a range by a cursor: WALK fetches the first
+/// The procedures that read a range by a cursor. WALK fetches the first
 /// rows of a sorted range by OPEN, FETCH and CLOSE; TOTAL adds a range up
 /// by FOR; and BUMP changes, in a FOR over a range, the row after each it
 /// reads, which its cursor is not to see.
@@ -301,8 +298,9 @@ fn cursors(how: &str, compiled: bool) -> Vec<String> {
     a.commit().unwrap();
     a.run(&format!("SET EXECUTOR.POINT_OPERATIONS = '{how}'")).unwrap();
     a.run(&format!("SET EXECUTOR.COMPILED_PROCEDURES = '{}'", if compiled { "ON" } else { "OFF" })).unwrap();
-    let pairs = |more: &[Vec<Value>]| (1..=9_i64).map(|d| vec![int(d % 2 + 1), int(d)]).chain(more.iter().cloned()).collect::<Vec<_>>();
-    let odd = [vec![int(3), int(1)], vec![Value::Null, int(1)], vec![Value::Char("x".into()), int(1)]];
+    let pairs =
+        |more: &[Vec<Value>]| (1..=9_i64).map(|d| vec![number(d % 2 + 1), number(d)]).chain(more.iter().cloned()).collect::<Vec<_>>();
+    let odd = [vec![number(3), number(1)], vec![Value::Null, number(1)], vec![Value::Char("x".into()), number(1)]];
     let mut out = prepared(&a, "SELECT K, V FROM T WHERE W = ? AND D = ? AND K < 4", &pairs(&odd));
     out.extend(prepared(&a, "SELECT K, N FROM T WHERE W = ? AND D = ? AND K > 110 ORDER BY N, K DESC", &pairs(&odd)));
     out.extend(prepared(&a, "SELECT 60 / (K - 3) FROM T WHERE W = ? AND D = ? AND K < 6", &pairs(&odd)));
@@ -312,20 +310,24 @@ fn cursors(how: &str, compiled: bool) -> Vec<String> {
     out.push(format!("{} rows of long ranges, the last {:?}", long.len(), long.iter().rev().nth(1)));
     for round in 0..9_i64 {
         let (w, d) = (round % 2 + 1, round % 10 + 1);
-        out.push(called(&a, "CALL WALK(?,?,?,?,?,?)", &[int(w), int(d), Value::Char(format!("S{round}").into()), int(round % 4)]));
-        out.push(called(&a, "CALL TOTAL(?,?,?,?,?)", &[int(w), int(d), int(120 - round * 2)]));
-        out.push(called(&a, "CALL BUMP(?,?,?)", &[int(w), int(round % 3 + 1)]));
+        out.push(called(&a, "CALL WALK(?,?,?,?,?,?)", &[number(w), number(d), Value::Char(format!("S{round}").into()), number(round % 4)]));
+        out.push(called(&a, "CALL TOTAL(?,?,?,?,?)", &[number(w), number(d), number(120 - round * 2)]));
+        out.push(called(&a, "CALL BUMP(?,?,?)", &[number(w), number(round % 3 + 1)]));
     }
-    out.push(called(&a, "CALL WALK(?,?,?,?,?,?)", &[int(1), int(1), Value::Char("S1".into()), int(40)]));
-    out.push(called(&a, "CALL TOTAL(?,?,?,?,?)", &[int(1), int(1), int(500)]));
-    out.extend(prepared(&a, "SELECT D, K, N FROM T WHERE W = ? AND D = ? AND K < 9", &[vec![int(1), int(1)], vec![int(2), int(3)]]));
+    out.push(called(&a, "CALL WALK(?,?,?,?,?,?)", &[number(1), number(1), Value::Char("S1".into()), number(40)]));
+    out.push(called(&a, "CALL TOTAL(?,?,?,?,?)", &[number(1), number(1), number(500)]));
+    out.extend(prepared(
+        &a,
+        "SELECT D, K, N FROM T WHERE W = ? AND D = ? AND K < 9",
+        &[vec![number(1), number(1)], vec![number(2), number(3)]],
+    ));
     out
 }
 
-/// Verifies: [DESIGN] RULES.md D931: a cursor of a kept plan that is a
+/// Verifies: [DESIGN] RULES.md D931. A cursor of a kept plan that is a
 /// direct range read gives the rows, in the order, and the errors, at
 /// OPEN or at FETCH, that it gives through the executor, prepared and of
-/// a kept body, compiled and interpreted: a short range, a sorted one,
+/// a kept body, compiled and interpreted. They cover a short range, a sorted one,
 /// one that raises (SQLSTATE 22012, at OPEN), one of more rows than are
 /// read ahead, a null and a value of another type for a bound, FETCH past
 /// the last row, and a FOR whose body changes rows its cursor has yet to
@@ -345,7 +347,7 @@ fn cursors_of_ranges_read_direct_give_what_the_executor_gives() {
 }
 
 /// The procedures whose SELECT ... INTO folds set functions over a delta
-/// table: of the rows an UPDATE of a range wrote, of the one row an
+/// table, of the rows an UPDATE of a range wrote, of the one row an
 /// UPDATE by the whole key wrote, and of the rows a DELETE took.
 const FOLDED: [&str; 3] = [
     "CREATE PROCEDURE DELIVER (IN PW INTEGER, IN PD INTEGER, IN HI INTEGER,
@@ -376,9 +378,9 @@ fn folded(compiled: bool) -> Vec<String> {
     for round in 0..9_i64 {
         let (w, d) = (round % 2 + 1, round % 10 + 1);
         // Past the first row N is 0 for the second, a division by zero.
-        out.push(called(&a, "CALL DELIVER(?,?,?,?,?,?)", &[int(w), int(d), int(round % 3 * 2 + 2)]));
-        out.push(called(&a, "CALL DELIVER_ONE(?,?,?,?,?)", &[int(w), int(d), int(round * 20)]));
-        out.push(called(&a, "CALL TAKEN(?,?,?,?,?)", &[int(w), int(d), int(116 + round)]));
+        out.push(called(&a, "CALL DELIVER(?,?,?,?,?,?)", &[number(w), number(d), number(round % 3 * 2 + 2)]));
+        out.push(called(&a, "CALL DELIVER_ONE(?,?,?,?,?)", &[number(w), number(d), number(round * 20)]));
+        out.push(called(&a, "CALL TAKEN(?,?,?,?,?)", &[number(w), number(d), number(116 + round)]));
     }
     let mut c = a.open_cursor("SELECT W, D, K, N, V, S FROM T WHERE K < 8 OR K > 110 ORDER BY W, D, K").unwrap();
     while let Some(row) = c.fetch().unwrap() {
@@ -387,10 +389,10 @@ fn folded(compiled: bool) -> Vec<String> {
     out
 }
 
-/// Verifies: [DESIGN] RULES.md D933: a compiled SELECT ... INTO of set
+/// Verifies: [DESIGN] RULES.md D933. A compiled SELECT ... INTO of set
 /// functions over the delta table of a change it runs straight gives the
-/// values, the errors and the rows written that the interpreter gives:
-/// over the rows of a range, over the one row of a whole key, over no
+/// values, the errors and the rows written that the interpreter gives.
+/// They cover the rows of a range, over the one row of a whole key, over no
 /// row, DISTINCT among them, a select list computed of their values, and
 /// a division by zero in an argument (SQLSTATE 22012), which undoes the
 /// change.

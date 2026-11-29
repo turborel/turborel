@@ -1,15 +1,16 @@
 //! The `<like clause>` and the `<as subquery clause>` of a `<table
-//! definition>` [ISO/IEC 9075-2:2023 §11.3, Features T171 to T173]: the
+//! definition>` [ISO/IEC 9075-2:2023 §11.3, Features T171 to T173]. The
 //! columns each stands for, what INCLUDING copies, the rows WITH DATA
 //! inserts, their Syntax and Access Rules, what the statement holds of
 //! what it read, and recovery.
 
 use std::sync::Arc;
 
-use turborel::db::{Completion, Database, OpenOptions, Session};
+use turborel::db::{Completion, Database, Session};
 use turborel::disk::io::{FileSystem, OsFileSystem};
 use turborel::error::{Code, SqlError};
 
+use crate::common::opened;
 use crate::common::{Scratch, after_crash};
 
 fn query(s: &Session, sql: &str) -> Vec<String> {
@@ -27,7 +28,7 @@ fn refused<T>(result: Result<T, SqlError>) -> Option<Code> {
 }
 
 /// The columns of table `t` of schema A, in order, as the Information
-/// Schema describes them: name, type, nullable, default, identity with its
+/// Schema describes them, with name, type, nullable, default, identity with its
 /// generation, start and increment, generation expression, collation.
 fn columns(s: &Session, t: &str) -> Vec<String> {
     query(
@@ -43,7 +44,7 @@ fn columns(s: &Session, t: &str) -> Vec<String> {
     .collect()
 }
 
-/// Schema A: T, of an identity column K from 5 by 2, a NOT NULL column N
+/// Schema A holds T, of an identity column K from 5 by 2, a NOT NULL column N
 /// of a default and a collation, a generated column G, a PRIMARY KEY P and
 /// a CHECK; rows K 5 and 7.
 fn source() -> Database {
@@ -62,7 +63,7 @@ fn source() -> Database {
     db
 }
 
-/// T's columns copied: K, N, G and P, with no default, identity or
+/// T's columns copied, K, N, G and P, with no default, identity or
 /// generation; N of its collation; K, N and P NOT NULL.
 const COPIED: [&str; 4] = [
     "K,INTEGER,NO,NULL,NO,NULL,NULL,NULL,NULL,NULL",
@@ -73,7 +74,7 @@ const COPIED: [&str; 4] = [
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.3 SR9b iii, iv 2 to 4,
 /// v; NOTE 538] a `<like clause>` stands for a column definition of each
-/// column of the table it names, in its place among the others: its name,
+/// column of the table it names, in its place among the others, with its name,
 /// its data type with its collation, and NOT NULL if known not nullable;
 /// with no option, nor with EXCLUDING, no default, identity or generation;
 /// no constraint but NOT NULL, so its CHECK and PRIMARY KEY are not copied.
@@ -115,7 +116,7 @@ fn like_columns_11_3() {
 /// options, as a generator of the new table's own, from its start value;
 /// INCLUDING DEFAULTS each default; INCLUDING GENERATED each generation
 /// expression, the table's name in it replaced by the new table's. MC/DC
-/// of each option: with it, the column has what it copies; without it,
+/// of each option, with it the column has what it copies; without it,
 /// as `like_columns_11_3` shows, not.
 #[test]
 fn like_options_11_3() {
@@ -188,7 +189,7 @@ fn like_rules_11_3() {
 /// GR3] an `<as subquery clause>` stands for a column definition of each
 /// column of its query, named as the query or its `<column name list>`
 /// names it, of its declared type and collation, NOT NULL if known not
-/// nullable. MC/DC of WITH DATA: with it, the query's rows are inserted,
+/// nullable. MC/DC of WITH DATA, with it the query's rows are inserted,
 /// none being no data; WITH NO DATA, none. The query may draw values of a
 /// sequence generator [§6.14 SR1a ii]. A temporary table's rows are its
 /// session's.
@@ -257,7 +258,7 @@ fn as_rules_11_3() {
 /// Verifies: [DESIGN] RULES.md D65 the table a `<like clause>` names, and
 /// the tables and sequence generators its query reads, are held shared to
 /// the transaction's end, as its definition is made again from its text
-/// at commit: another transaction's ALTER TABLE or DROP SEQUENCE of one is
+/// at commit. Another transaction's ALTER TABLE or DROP SEQUENCE of one is
 /// refused meanwhile (SQLCODE -911, no wait), and goes once it commits.
 #[test]
 fn held_11_3() {
@@ -282,15 +283,9 @@ fn held_11_3() {
     assert_eq!(columns(&a, "L").len(), 4, "L as it was");
 }
 
-fn opened(fs: &Arc<dyn FileSystem>, dir: &std::path::Path) -> Database {
-    let db = Database::new();
-    db.open_files(fs, dir, &OpenOptions::default()).unwrap();
-    db
-}
-
 /// Verifies: [DESIGN] RULES.md D25, D33 tables defined with a `<like
 /// clause>` and an `<as subquery clause>` WITH DATA are as committed
-/// after a close, a crash, and a crash after a checkpoint: their columns
+/// after a close, a crash, and a crash after a checkpoint, with their columns
 /// found again from what they named, their rows kept, and the identity
 /// column copied going on from where it was.
 #[test]

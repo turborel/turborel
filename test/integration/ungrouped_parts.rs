@@ -1,5 +1,5 @@
 //! \[DESIGN\] Set functions of no grouping run in parallel (RULES.md
-//! D1170): each morsel's one group is fed its batches' vectors as a set
+//! D1170). Each morsel's one group is fed its batches' vectors as a set
 //! function of no grouping is fed, no row hashed, and the groups merged
 //! give what the plan run alone a row at a time gives, of every kind of
 //! set function and value, of a filter, of DISTINCT and FILTER, of no
@@ -13,7 +13,7 @@ use turborel::value::{Decimal, Value};
 use crate::common::{exec, rows};
 
 /// Tables C, of the column store in groups of 2048, and R, of the row
-/// store, alike: K, a key; N, an integer, null for every 13th; D, a
+/// store, alike. K is a key; N, an integer, null for every 13th; D, a
 /// decimal, null for every 17th; F, an approximate number; T, a text,
 /// null for every 19th; W, a date; B, a truth value, null for every 23rd.
 fn tables() -> (Database, Session) {
@@ -66,19 +66,18 @@ fn both(s: &Session, sql: &str) -> (Rows, Rows, String) {
     (alone, rows(s, sql), shown)
 }
 
-/// Verifies: [X3.135-1986 §5.8 GR1, GR4] (RULES.md D1170) set functions
-/// of no grouping run in parallel give what they give run alone a row at
-/// a time: COUNT, SUM, AVG, MIN and MAX of integers, decimals and
-/// approximate numbers, of which a sum is not run in parallel, MIN and
-/// MAX of texts and dates, EVERY and SOME,
-/// of expressions, of the rows a condition keeps, of DISTINCT and FILTER
-/// arguments, and of a few rows, most morsels none; and so with the
-/// memory a grouping may hold too small for its groups, run in parallel
-/// or not.
+/// Verifies: [X3.135-1986 §5.8 GR1, GR4] (RULES.md D1170) set functions of
+/// no grouping run in parallel give what they give run alone a row at a
+/// time. They are COUNT, SUM, AVG, MIN and MAX of integers, decimals and
+/// approximate numbers, of which a sum is not run in parallel, MIN and MAX
+/// of texts and dates, EVERY and SOME, of expressions, of the rows a
+/// condition keeps, of DISTINCT and FILTER arguments, and of a few rows,
+/// most morsels none; and so with the memory a grouping may hold too small
+/// for its groups, run in parallel or not.
 #[test]
 fn set_functions_of_no_grouping_are_fed_by_vectors_in_parallel() {
     let (_db, a) = tables();
-    // Each shape, and whether its set functions run in parallel: a sum of
+    // Each shape, and whether its set functions run in parallel. A sum of
     // approximate numbers, whose total depends on its order, does not.
     let shapes = [
         ("SELECT COUNT(*), COUNT(N), SUM(N), AVG(N), MIN(N), MAX(N) FROM {t}", true),
@@ -107,8 +106,8 @@ fn set_functions_of_no_grouping_are_fed_by_vectors_in_parallel() {
 }
 
 /// Verifies: [X3.135-1986 §5.8 GR2, §5.25 GR1] (RULES.md D1170) set
-/// functions of no grouping of no rows, run in parallel, are one row:
-/// COUNT zero, every other the null value.
+/// functions of no grouping of no rows, run in parallel, are one row,
+/// COUNT zero and every other the null value.
 #[test]
 fn set_functions_of_no_rows_in_parallel_are_one_row() {
     let (_db, a) = tables();

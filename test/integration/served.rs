@@ -1,4 +1,4 @@
-//! END CONNECTION and CANCEL CONNECTION (RULES.md D42): the database's
+//! END CONNECTION and CANCEL CONNECTION (RULES.md D42). The database's
 //! owner reaches the connections of the server that serves it, through
 //! the `ServedConnections` it registered.
 
@@ -40,9 +40,9 @@ fn refused(s: &turborel::db::Session, sql: &str) -> (String, Option<usize>) {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §22.1, Table 23]; [DESIGN]
-/// RULES.md D42, D43: the owner ends a served connection, or cancels what
+/// RULES.md D42, D43. The owner ends a served connection, or cancels what
 /// it runs, by its ID, through what the server registered; in a
-/// transaction too, which goes on. Refused: by any but the owner (SQLCODE
+/// transaction too, which goes on. It is refused by any but the owner (SQLCODE
 /// -104), nothing asked; an ID no connection has, or any with no server
 /// registered (SQLSTATE 08003), its position given.
 #[test]
@@ -64,11 +64,11 @@ fn the_owner_ends_and_cancels_served_connections() {
     ann.commit().unwrap();
 }
 
-/// Verifies: [EXTENSION] RULES.md D42, R-ERR-1: END CONNECTION and CANCEL
+/// Verifies: [EXTENSION] RULES.md D42, R-ERR-1. END CONNECTION and CANCEL
 /// CONNECTION are refused as a Format broken (SQLCODE -102) without their
 /// `<connection identifier>`, with one not an `<unsigned integer>`, or with
 /// more after it; one past the largest is refused (-900). CANCEL is no
-/// key word: a column may be named so.
+/// key word, so a column may be named so.
 #[test]
 fn connection_statements_are_refused_saying_why() {
     let db = Database::new();

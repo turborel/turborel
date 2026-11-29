@@ -64,8 +64,8 @@ fn curves_and_polygons_cast_by_their_methods() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.55 Description
-/// 40 to 69] the surfaces, the solid, the collection and the multi types:
-/// a compound surface and a collection hold SELF, a multi type a
+/// 40 to 69] the surfaces, the solid, the collection and the multi types.
+/// A compound surface and a collection hold SELF, a multi type a
 /// collection's elements or SELF, and an element of no type it holds
 /// raises 2FF08; ST_ToNURBS and ST_ToSpiral run as ST_ToNURBSCurve and
 /// ST_ToSpiralCurve; each is a method of ST_Geometry.

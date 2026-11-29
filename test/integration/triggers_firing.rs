@@ -2,14 +2,15 @@
 //! across reopening, and the bounds of their nesting [ISO/IEC 9075-2:2023
 //! §4.46, §9.17, §14.12, §15.17 to §15.21].
 
-use turborel::db::{Database, Session};
+use turborel::db::Database;
 use turborel::error::{Code, SqlState};
 use turborel::params::Params;
 use turborel::value::{DataType, Decimal, Spelled, Value};
 
 use crate::common::Scratch;
+use crate::common::texts::texts as rows;
 
-/// Schema A: P (K) and C (K, P) whose rows go with P's by ON DELETE
+/// Schema A holds P (K) and C (K, P) whose rows go with P's by ON DELETE
 /// CASCADE; T (K, N); L, a log.
 fn related(db: &Database) {
     db.schema(
@@ -27,16 +28,6 @@ fn fresh() -> Database {
     let db = Database::new();
     related(&db);
     db
-}
-
-/// The rows of `query` in `s`, each its values as text joined by commas.
-fn rows(s: &Session, query: &str) -> Vec<String> {
-    let mut c = s.open_cursor(query).unwrap();
-    let mut out = Vec::new();
-    while let Some(row) = c.fetch().unwrap() {
-        out.push(row.iter().map(|v| v.to_string().trim_end().to_owned()).collect::<Vec<_>>().join(","));
-    }
-    out
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §15.17 GR, §15.18, §9.17 GR17b] the rows
@@ -166,7 +157,7 @@ fn an_action_shares_its_statement_instant() {
 }
 
 /// Verifies: [DESIGN] a prepared statement executed after a trigger is
-/// defined executes it: its plans are made again.
+/// defined executes it, its plans are made again.
 #[test]
 fn a_prepared_statement_executes_a_new_trigger() {
     let db = fresh();
@@ -202,7 +193,7 @@ fn a_failure_names_the_trigger_in_the_diagnostics_area() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.49 GR5, §4.46.1] a trigger is kept
-/// with the definitions: after stopping without a checkpoint, by its
+/// with the definitions, after stopping without a checkpoint, by its
 /// logged definition, and after a checkpoint, by the snapshot.
 #[test]
 fn triggers_are_kept_across_reopening() {
@@ -240,7 +231,7 @@ const HALF_DEFAULT_STACK: usize = 1024 * 1024;
 /// Verifies: [DESIGN] a trigger whose action executes it again recurses
 /// until its WHEN condition stops it, and no deeper than the limit of
 /// nesting, beyond which its statement fails with SQLSTATE 09000, its
-/// cause SQLCODE -900, never a stack overflow: on half the default stack.
+/// cause SQLCODE -900, never a stack overflow, on half the default stack.
 #[test]
 fn a_recursive_trigger_stops_at_the_limit() {
     let outcome = std::thread::Builder::new()

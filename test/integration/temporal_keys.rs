@@ -1,12 +1,14 @@
 //! UNIQUE and PRIMARY KEY WITHOUT OVERLAPS of an application-time period
-//! [ISO/IEC 9075-2:2023 §4.25.3.2, §11.7]: two rows of equal values in
+//! [ISO/IEC 9075-2:2023 §4.25.3.2, §11.7]. Two rows of equal values in
 //! the constraint's columns are a duplicate only if their periods overlap.
 
 use turborel::db::{Database, Session};
-use turborel::error::{Code, SqlError};
+use turborel::error::Code;
 use turborel::value::Value;
 
-use crate::common::{Scratch, rows};
+use crate::common::refusing::refused_by;
+use crate::common::refusing::undone as refused;
+use crate::common::{Scratch, committed_each, rows};
 
 /// The text that cites an overlap.
 const OVERLAP: &str = "§11.7 SR6d i";
@@ -16,7 +18,7 @@ const OVERLAP: &str = "§11.7 SR6d i";
 fn database() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
-    ok(
+    committed_each(
         &db.session("A"),
         &[
             "CREATE TABLE PRICES (ITEM INTEGER, PRICE INTEGER, S DATE NOT NULL, E DATE NOT NULL, PERIOD FOR VALID (S, E), \
@@ -27,31 +29,9 @@ fn database() -> Database {
     db
 }
 
-/// Runs each of `sql` in `s`, which must succeed, and commits.
-fn ok(s: &Session, sql: &[&str]) {
-    for one in sql {
-        s.run(one).unwrap_or_else(|e| panic!("{one}: {e}"));
-    }
-    s.commit().unwrap();
-}
-
 /// The rows of PRICES, in order of item and start.
 fn prices(s: &Session) -> Vec<String> {
     rows(s, "SELECT ITEM, PRICE, S, E FROM PRICES ORDER BY ITEM, S").unwrap_or_else(|c| panic!("{c:?}"))
-}
-
-/// The error `sql` fails with in `s`, rolled back.
-fn refused(s: &Session, sql: &str) -> SqlError {
-    let e = s.run(sql).err().unwrap_or_else(|| panic!("{sql} succeeded"));
-    s.rollback().unwrap();
-    e
-}
-
-/// Asserts `sql` fails in `s` with `code`, its message citing `cited`.
-fn refused_by(s: &Session, sql: &str, code: Code, cited: &str) {
-    let e = refused(s, sql);
-    assert_eq!(e.code, code, "{sql}: {e}");
-    assert!(e.to_string().contains(cited), "{sql}: {e} does not cite {cited}");
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §4.25.3.2, §11.7 SR6d i] rows of one
@@ -63,7 +43,7 @@ fn refused_by(s: &Session, sql: &str, code: Code, cited: &str) {
 fn rows_of_a_key_are_refused_only_if_their_periods_overlap_11_7() {
     let db = database();
     let s = db.session("A");
-    ok(
+    committed_each(
         &s,
         &[
             "INSERT INTO PRICES VALUES (1, 11, DATE '2026-02-01', DATE '2026-03-01')",
@@ -80,7 +60,7 @@ fn rows_of_a_key_are_refused_only_if_their_periods_overlap_11_7() {
     refused_by(&s, "UPDATE PRICES SET E = DATE '2026-04-02' WHERE PRICE = 11", Code::Constraint, OVERLAP);
     refused_by(&s, "UPDATE PRICES SET S = DATE '2026-01-31' WHERE PRICE = 11", Code::Constraint, OVERLAP);
     refused_by(&s, "UPDATE PRICES SET ITEM = 1 WHERE ITEM = 2", Code::Constraint, OVERLAP);
-    ok(&s, &["UPDATE PRICES SET E = DATE '2026-04-01' WHERE PRICE = 11"]);
+    committed_each(&s, &["UPDATE PRICES SET E = DATE '2026-04-01' WHERE PRICE = 11"]);
     assert_eq!(
         prices(&s),
         ["1,10,2026-01-01,2026-02-01", "1,11,2026-02-01,2026-04-01", "1,12,2026-04-01,2026-05-01", "2,20,2026-01-15,2026-02-15"]
@@ -96,13 +76,13 @@ fn rows_of_a_key_are_refused_only_if_their_periods_overlap_11_7() {
 fn a_portion_splits_a_row_into_parts_that_do_not_overlap_11_7() {
     let db = database();
     let s = db.session("A");
-    ok(&s, &["UPDATE PRICES FOR PORTION OF VALID FROM DATE '2026-01-10' TO DATE '2026-01-20' SET PRICE = 15"]);
+    committed_each(&s, &["UPDATE PRICES FOR PORTION OF VALID FROM DATE '2026-01-10' TO DATE '2026-01-20' SET PRICE = 15"]);
     assert_eq!(prices(&s), ["1,10,2026-01-01,2026-01-10", "1,15,2026-01-10,2026-01-20", "1,10,2026-01-20,2026-02-01"]);
     // Two rows of the key inserted at once, overlapping each other.
     let both = "INSERT INTO PRICES VALUES (3, 0, DATE '2026-01-01', DATE '2026-01-10'), (3, 0, DATE '2026-01-05', DATE '2026-01-06')";
     refused_by(&s, both, Code::Constraint, OVERLAP);
     // One shifted past the other within one statement.
-    ok(&s, &["UPDATE PRICES SET S = S + INTERVAL '1' YEAR, E = E + INTERVAL '1' YEAR"]);
+    committed_each(&s, &["UPDATE PRICES SET S = S + INTERVAL '1' YEAR, E = E + INTERVAL '1' YEAR"]);
     assert_eq!(prices(&s), ["1,10,2027-01-01,2027-01-10", "1,15,2027-01-10,2027-01-20", "1,10,2027-01-20,2027-02-01"]);
 }
 
@@ -114,7 +94,7 @@ fn a_portion_splits_a_row_into_parts_that_do_not_overlap_11_7() {
 fn a_null_is_distinct_as_the_unique_null_treatment_says_11_7() {
     let db = database();
     let s = db.session("A");
-    ok(
+    committed_each(
         &s,
         &[
             "CREATE TABLE ROOMS (ROOM INTEGER, S DATE NOT NULL, E DATE NOT NULL, PERIOD FOR BOOKED (S, E), \
@@ -132,13 +112,13 @@ fn a_null_is_distinct_as_the_unique_null_treatment_says_11_7() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.7 SR6d i; ISO/IEC 9075:1992
 /// §10.6] a DEFERRABLE INITIALLY DEFERRED key WITHOUT OVERLAPS lets rows
-/// overlap within the transaction, judged as it commits: kept once moved
+/// overlap within the transaction, judged as it commits, kept once moved
 /// apart, refused while they overlap (SQLSTATE 40002).
 #[test]
 fn a_deferred_key_is_judged_as_the_transaction_commits_11_7() {
     let db = database();
     let s = db.session("A");
-    ok(
+    committed_each(
         &s,
         &[
             "CREATE TABLE ROOMS (ROOM INTEGER, S DATE NOT NULL, E DATE NOT NULL, PERIOD FOR BOOKED (S, E), \
@@ -157,13 +137,13 @@ fn a_deferred_key_is_judged_as_the_transaction_commits_11_7() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.7 SR6d i; ISO/IEC 9075:1992
 /// §11.16] ALTER TABLE ADD CONSTRAINT of a key WITHOUT OVERLAPS judges
-/// the rows there: refused while two of a key overlap, kept once apart;
+/// the rows there. It is refused while two of a key overlap, kept once apart;
 /// DROP CONSTRAINT then lets them overlap again.
 #[test]
 fn a_key_added_judges_the_rows_there_11_7() {
     let db = database();
     let s = db.session("A");
-    ok(
+    committed_each(
         &s,
         &[
             "CREATE TABLE ROOMS (ROOM INTEGER, S DATE NOT NULL, E DATE NOT NULL, PERIOD FOR BOOKED (S, E))",
@@ -172,15 +152,18 @@ fn a_key_added_judges_the_rows_there_11_7() {
     );
     let add = "ALTER TABLE ROOMS ADD CONSTRAINT FREE UNIQUE (ROOM, BOOKED WITHOUT OVERLAPS)";
     refused_by(&s, add, Code::Constraint, OVERLAP);
-    ok(&s, &["UPDATE ROOMS SET S = DATE '2026-02-01' WHERE E = DATE '2026-02-15'", add]);
+    committed_each(&s, &["UPDATE ROOMS SET S = DATE '2026-02-01' WHERE E = DATE '2026-02-15'", add]);
     refused_by(&s, "INSERT INTO ROOMS VALUES (1, DATE '2026-01-20', DATE '2026-01-25')", Code::Constraint, OVERLAP);
-    ok(&s, &["ALTER TABLE ROOMS DROP CONSTRAINT FREE RESTRICT", "INSERT INTO ROOMS VALUES (1, DATE '2026-01-20', DATE '2026-01-25')"]);
+    committed_each(
+        &s,
+        &["ALTER TABLE ROOMS DROP CONSTRAINT FREE RESTRICT", "INSERT INTO ROOMS VALUES (1, DATE '2026-01-20', DATE '2026-01-25')"],
+    );
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.7 SR6d i] with an index method that
 /// finds no rows by their first columns behind unique constraints
 /// (TABLES.UNIQUE_INDEX_METHOD of hash), the table is read whole for rows
-/// that overlap: the same rows kept, of a key or of other keys, and
+/// that overlap, the same rows kept, of a key or of other keys, and
 /// refused.
 #[test]
 fn a_key_of_a_hash_index_reads_the_table_for_an_overlap_11_7() {
@@ -188,7 +171,7 @@ fn a_key_of_a_hash_index_reads_the_table_for_an_overlap_11_7() {
     db.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
     db.set_setting("TABLES.UNIQUE_INDEX_METHOD", &Value::Char("hash".into())).unwrap();
     let s = db.session("A");
-    ok(
+    committed_each(
         &s,
         &[
             "CREATE TABLE ROOMS (ROOM INTEGER, S DATE NOT NULL, E DATE NOT NULL, PERIOD FOR BOOKED (S, E), \
@@ -234,7 +217,7 @@ fn drop_period_drops_a_key_without_overlaps_of_it_only_with_cascade_11_28() {
     let db = database();
     let s = db.session("A");
     refused_by(&s, "ALTER TABLE PRICES DROP PERIOD FOR VALID RESTRICT", Code::SyntaxRule, "§11.28 SR3d ii");
-    ok(
+    committed_each(
         &s,
         &[
             "ALTER TABLE PRICES DROP PERIOD FOR VALID CASCADE",
@@ -245,10 +228,10 @@ fn drop_period_drops_a_key_without_overlaps_of_it_only_with_cascade_11_28() {
     assert_eq!(rows(&s, "SELECT COUNT(*) FROM PRICES").unwrap(), ["3"]);
 }
 
-/// Verifies: [DESIGN] RULES.md D25: a key WITHOUT OVERLAPS is kept with
+/// Verifies: [DESIGN] RULES.md D25. A key WITHOUT OVERLAPS is kept with
 /// the definitions, its period with it, after stopping without a
 /// checkpoint, by its logged definition, and after a checkpoint, by the
-/// snapshot: still refusing a row that overlaps.
+/// snapshot, still refusing a row that overlaps.
 #[test]
 fn a_key_without_overlaps_is_kept_across_reopening_11_7() {
     let scratch = Scratch::new("temporal-keys-reopen");
@@ -256,7 +239,7 @@ fn a_key_without_overlaps_is_kept_across_reopening_11_7() {
     {
         let db = Database::open(&dir).unwrap();
         db.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
-        ok(
+        committed_each(
             &db.session("A"),
             &[
                 "CREATE TABLE ROOMS (ROOM INTEGER, S DATE NOT NULL, E DATE NOT NULL, PERIOD FOR BOOKED (S, E), \

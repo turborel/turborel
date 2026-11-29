@@ -1,4 +1,4 @@
-//! Referential checks and actions, bounded (RULES.md D38): whether a row
+//! Referential checks and actions, bounded (RULES.md D38). Whether a row
 //! has a match, and NO ACTION's look for rows left without one, stop at
 //! the first row found [ISO/IEC 9075:1992 §11.8 GR2]; what referential
 //! actions keep spills past MEMORY.WORK_BYTES, every outcome as it is in
@@ -21,14 +21,14 @@ use crate::spilling::{SMALL, bytes};
 const CHILDREN: i64 = 200;
 
 /// Whether a scan of a gated table reached its second row since the gate
-/// was armed: its message heard. The gate was told beforehand to go on, so
+/// was armed, its message heard. The gate was told beforehand to go on, so
 /// the scan never waits.
 fn read_past_first(heard: &Receiver<()>) -> bool {
     heard.try_recv().is_ok()
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.8 GR2]; [DESIGN] RULES.md
-/// D38. Regression test (R-TEST-7): NO ACTION gathered every row matching
+/// D38. Regression test (R-TEST-7). NO ACTION gathered every row matching
 /// the row deleted only to ask whether there was one. A row of P that
 /// `CHILDREN` rows of the gated table G reference, deleted, is refused
 /// (SQLCODE -201), the scan of G ending at its first row.
@@ -52,7 +52,7 @@ fn no_action_stops_at_the_first_matching_row() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.8 GR2b, §8.10 GR4];
-/// [DESIGN] RULES.md D38. Regression test (R-TEST-7): whether a row's
+/// [DESIGN] RULES.md D38. Regression test (R-TEST-7). Whether a row's
 /// referencing values match gathered every referenced row its values not
 /// null equal. A row of N of MATCH PARTIAL, one value null, whose other
 /// value `CHILDREN` rows of the gated table Q have, is inserted, the scan
@@ -75,7 +75,7 @@ fn a_match_stops_at_the_first_row() {
 }
 
 /// The built-in ordered index method, as "keyed", counting the rows its
-/// indexes gave of a key: gathered (`Index::rows`), and taken as read
+/// indexes gave of a key, gathered (`Index::rows`), and taken as read
 /// (`Index::key_rows`).
 struct Keyed {
     inner: BTreeMethod,
@@ -130,7 +130,7 @@ impl Index for KeyedIndex {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.8 GR2, GR3a, GR5a ii];
-/// [DESIGN] RULES.md D34, D38. Regression test (R-TEST-7): a search
+/// [DESIGN] RULES.md D34, D38. Regression test (R-TEST-7). A search
 /// through an index of the columns searched gathered every row of the key
 /// at once. A row of P that `CHILDREN` rows of G reference, through an
 /// index of G (K) of the "keyed" method, deleted, is refused (SQLCODE
@@ -163,14 +163,14 @@ fn an_index_search_takes_the_rows_of_a_key_as_read() {
     assert_eq!(s.run("DELETE FROM P WHERE K = 1").map_err(|e| e.code).err(), Some(Code::Constraint));
     assert_eq!(counts(), (0, 1), "one row of G's key taken, none gathered");
     s.run("DELETE FROM P WHERE K = 2").unwrap();
-    // Found for SET NULL, then read again as the constraint is checked:
-    // none matches now, the entries of the rows as they were still there.
+    // Found for SET NULL, then read again as the constraint is checked.
+    // None matches now, the entries of the rows as they were still there.
     assert_eq!(counts(), (0, 2 * usize::try_from(CHILDREN).unwrap()), "each row of H's key, as read");
     assert_eq!(rows(&s, "SELECT COUNT(*) FROM H WHERE K IS NULL"), Ok(vec![CHILDREN.to_string()]));
     assert_eq!(rows(&s, "SELECT COUNT(*) FROM G"), Ok(vec![CHILDREN.to_string()]));
 }
 
-/// Rows of Q, each with a long string: their bytes past the smallest work
+/// Rows of Q, each with a long string, their bytes past the smallest work
 /// area.
 const REFERENCED: i64 = 300;
 /// Rows of C, half referencing each row of P.
@@ -178,12 +178,12 @@ const CASCADED: i64 = 3000;
 /// Rows of T, a chain, each referencing the one before.
 const CHAINED: i64 = 500;
 
-/// What a statement came to: done, or its error's SQLSTATE.
+/// What a statement came to, done, or its error's SQLSTATE.
 type Outcome = Result<(), String>;
 
 /// Schema A, spilling to a counted provider, its work areas the smallest
-/// if `small`, and a session of it: Q (A, B, S), `REFERENCED` rows (1, B),
-/// and R referencing it MATCH PARTIAL, cascading deletes and updates: rows
+/// if `small`, and a session of it. Q (A, B, S) holds, `REFERENCED` rows (1, B),
+/// and R referencing it MATCH PARTIAL, cascading deletes and updates, holds rows
 /// (1, NULL), three, matching every row of Q, one (1, B) for each, and one
 /// (NULL, NULL); P (K PRIMARY KEY) of rows 0 and 1, and C, `CASCADED` rows
 /// referencing them, cascading updates, deletes setting null; T, `CHAINED`
@@ -224,7 +224,7 @@ fn database(small: bool) -> (Database, Counted, Session) {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.8 GR3b, GR4, GR5b];
-/// [DESIGN] RULES.md D38. Regression test (R-TEST-7): a referenced table
+/// [DESIGN] RULES.md D38. Regression test (R-TEST-7). A referenced table
 /// as it was before the statement, for MATCH PARTIAL, was read into memory
 /// whole for each row changed. A row of Q deleted, one row of R cascading,
 /// holds Q as it was in a spill area once Q passes the smallest work area,
@@ -243,10 +243,10 @@ fn the_table_before_a_statement_spills() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.8 GR3-GR7]; [DESIGN]
-/// RULES.md D38: with MEMORY.WORK_BYTES at its least, referential actions
+/// RULES.md D38. With MEMORY.WORK_BYTES at its least, referential actions
 /// on thousands of rows spill what they keep (the rows matching each row
 /// changed, the associations of MATCH PARTIAL dropped, the values the
-/// statement gave) and end as they do in memory: MATCH PARTIAL cascades
+/// statement gave) and end as they do in memory. MATCH PARTIAL cascades
 /// done to the last row each row matched; a CASCADE of MATCH PARTIAL to
 /// distinct values, or a row of T given two values, refused with SQLSTATE
 /// 27000 and undone; cascades and SET NULL of thousands done.

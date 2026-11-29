@@ -1,4 +1,4 @@
-//! Settings (RULES.md D36): the registry of every setting, the database's
+//! Settings (RULES.md D36). The registry of every setting, the database's
 //! values and a session's own, and what each changes.
 
 use std::thread;
@@ -25,8 +25,8 @@ fn shown(listed: &[turborel::settings::Listed], name: &str) -> (String, Source) 
     (l.value.to_literal(), l.source)
 }
 
-/// Verifies: [DESIGN] RULES.md D36: every setting is listed with its value and
-/// where it comes from: its default, then the database's once set, its
+/// Verifies: [DESIGN] RULES.md D36. Every setting is listed with its value and
+/// where it comes from, its default, then the database's once set, its
 /// default again once reset; names are found in any case; a value is taken
 /// only of its setting's kind and range, an engine or index method only if
 /// registered, and only a declared setting is set.
@@ -67,7 +67,7 @@ fn database_settings_are_set_listed_and_checked() {
     assert_eq!(shown(&db.settings().unwrap(), "PLANNER.SORT_COMPARE_COST"), (Value::Approx(0.5).to_literal(), Source::Database));
 }
 
-/// Verifies: [DESIGN] RULES.md D36: a session sets its own value of a setting
+/// Verifies: [DESIGN] RULES.md D36. A session sets its own value of a setting
 /// a session may set, over the database's, for itself alone, until it
 /// resets it; it does not set one that is the database's alone. Its own
 /// SESSION.COMMIT_AT_END decides how its open transaction ends [X3.135-1986 §7.1
@@ -92,7 +92,7 @@ fn sessions_set_their_own() {
     assert_eq!(count(&db.session("APP"), "SELECT ID FROM T WHERE ID = 9"), 1, "committed: the database's again");
 }
 
-/// Verifies: [EXTENSION] RULES.md D36: `SET name = value` and `SET name TO
+/// Verifies: [EXTENSION] RULES.md D36. `SET name = value` and `SET name TO
 /// value` set a session's own value of a setting a session may set, named
 /// in any case, a delimited identifier too, its value a literal or a
 /// parameter; `SET name TO DEFAULT` takes the database's again. It begins
@@ -133,8 +133,8 @@ fn set_statements_set_a_sessions_own() {
     assert_eq!(s.setting("LOCKS.WAIT").unwrap().to_literal(), "'OFF'", "unchanged by the refused ones");
 }
 
-/// Verifies: [DESIGN] RULES.md D36: a session's own LOCKS.WAIT decides whether
-/// its transactions wait for a lock another holds: one that waits sees the
+/// Verifies: [DESIGN] RULES.md D36. A session's own LOCKS.WAIT decides whether
+/// its transactions wait for a lock another holds. One that waits sees the
 /// row once the writer commits, while a session of the database's LOCKS.WAIT, OFF,
 /// is refused at once (SQLCODE -911).
 #[test]
@@ -156,8 +156,8 @@ fn a_session_waits_by_its_own_setting() {
     assert_eq!(reader.join().unwrap(), 4);
 }
 
-/// Verifies: [DESIGN] RULES.md D36, D25: the database's settings
-/// are kept with its definitions: they hold when it is opened again, after
+/// Verifies: [DESIGN] RULES.md D36, D25. The database's settings
+/// are kept with its definitions. They hold when it is opened again, after
 /// a clean close or a crash; a plug-in's, replayed before it is declared,
 /// is its value once it is.
 #[test]
@@ -197,8 +197,8 @@ fn database_settings_outlive_the_database() {
     assert_eq!(recovered.setting("LOCKS.WAIT").unwrap().to_literal(), "'ON'");
 }
 
-/// Verifies: [DESIGN] RULES.md D36: what the planner guesses when the
-/// statistics do not tell is the database's settings, PLANNER.*: a pattern,
+/// Verifies: [DESIGN] RULES.md D36. What the planner guesses when the
+/// statistics do not tell is the database's settings, PLANNER.*. A pattern,
 /// of a table whose engine keeps no statistics, keeps
 /// PLANNER.RANGE_SELECTIVITY of the rows, a third until it is set; a
 /// fraction is taken only from 0 to 1, the reordering gain only below 1,
@@ -219,9 +219,9 @@ fn the_planners_guesses_are_settings() {
     assert_eq!(shown(&db.settings().unwrap(), "PLANNER.EQUAL_SELECTIVITY"), (Value::Approx(0.25).to_literal(), Source::Database));
 }
 
-/// Verifies: [DESIGN] RULES.md D36, D25: CATALOG.COMPACT_AFTER_IMAGES is the
-/// records a catalog file holds before the next goes alone to the other:
-/// at 1, every checkpoint's image goes to the other file.
+/// Verifies: [DESIGN] RULES.md D36, D25. CATALOG.COMPACT_AFTER_IMAGES is the
+/// records a catalog file holds before the next goes alone to the other.
+/// At 1, every checkpoint's image goes to the other file.
 #[test]
 fn the_catalog_compacts_as_its_setting_says() {
     let scratch = Scratch::new("compact-after");
@@ -239,7 +239,7 @@ fn the_catalog_compacts_as_its_setting_says() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §5.1, §6.2]; [DESIGN] RULES.md
-/// D36, D43: SET DATABASE sets the database's value of any setting, a
+/// D36, D43. SET DATABASE sets the database's value of any setting, a
 /// session's one too, by `=` or TO, a parameter's value among them; DEFAULT
 /// gives it its default again; for every session, as `set_setting` does,
 /// kept with the definitions, so it holds when the database is opened
@@ -285,7 +285,7 @@ fn the_owner_sets_the_databases_values_in_sql() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §5.1, §6.2]; [DESIGN] RULES.md
-/// D36, D43, R-ERR-2: SET DATABASE is refused, nothing set: by any but the
+/// D36, D43, R-ERR-2. SET DATABASE is refused, nothing set, by any but the
 /// owner (SQLCODE -104), or with none; in a transaction (-917); of a
 /// setting not there (-103); of a value not of the setting's kind or
 /// range (-301); and as a Format broken (-102) without `=` or TO, or
@@ -311,7 +311,7 @@ fn set_database_is_refused_saying_why() {
     assert_eq!(db.setting("LOCKS.WAIT").unwrap().to_string(), "OFF", "nothing set");
 }
 
-/// A node's setting of the tests, as a plug-in declares one: text, taken
+/// A node's setting of the tests, as a plug-in declares one, of text, taken
 /// as what reads it starts; `session` and `effect` as given.
 fn node_setting(session: bool, effect: Effect) -> Definition {
     Definition {
@@ -325,13 +325,13 @@ fn node_setting(session: bool, effect: Effect) -> Definition {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D36, D57, a node's setting: one a session
+/// Verifies: [DESIGN] RULES.md D36, D57 (a node's setting). One a session
 /// sets, or fixed at creation, is refused (SQLCODE -910); given before the
 /// database opens, as STORAGE.POOL_BYTES is, it holds while it runs, shown
 /// with VALUE_SOURCE NODE; SET DATABASE changes it for the running
 /// database alone; it is in neither the log nor a checkpoint's image,
 /// which a database's own setting is in, so it survives no reopening, after
-/// a clean close or a crash: it is its default again, while the database's
+/// a clean close or a crash. It is its default again, while the database's
 /// own setting holds.
 #[test]
 fn a_node_setting_lasts_while_the_node_runs() {

@@ -1,4 +1,4 @@
-//! UUID, a built-in type of 16 octets (RULES.md D180 to D183): columns of
+//! UUID, a built-in type of 16 octets (RULES.md D180 to D183). Columns of
 //! it, its literal and casts, comparison, keys and indexes, temporary
 //! tables, the Information Schema's description, files kept, and its
 //! generation functions.
@@ -25,7 +25,7 @@ fn identified() -> Database {
     db
 }
 
-/// Verifies: [EXTENSION] RULES.md D180, D181: a UUID column takes text in
+/// Verifies: [EXTENSION] RULES.md D180, D181. A UUID column takes text in
 /// INSERT, shows its canonical text, orders by octets, is found by its
 /// literal and by CAST of text with no hyphens, refuses a duplicate key
 /// and text not a UUID's (22018); CAST to a character string and a binary
@@ -52,7 +52,7 @@ fn uuid_columns_store_compare_and_cast() {
     assert_eq!(code(&s, "SELECT N FROM T WHERE K = 'text'"), Code::SyntaxRule);
 }
 
-/// Verifies: [EXTENSION] RULES.md D180: a hash index and a btree index on
+/// Verifies: [EXTENSION] RULES.md D180. A hash index and a btree index on
 /// a UUID column find its rows; GROUP BY and DISTINCT group equal UUIDs;
 /// a view's text keeps its literal, which reads back.
 #[test]
@@ -71,7 +71,7 @@ fn uuid_indexes_and_grouping() {
     assert_eq!(rows(&s, "SELECT N FROM V"), Ok(vec!["ONE".into()]));
 }
 
-/// Verifies: [EXTENSION] RULES.md D180: COLUMNS gives a UUID column's
+/// Verifies: [EXTENSION] RULES.md D180. COLUMNS gives a UUID column's
 /// DATA_TYPE as UUID, its length, octets, precision and datetime
 /// precision null, as no descriptor of a length or a number holds of it.
 #[test]
@@ -83,7 +83,7 @@ fn uuid_columns_are_described() {
     assert_eq!(rows(&s, described), Ok(vec!["UUID,NULL,NULL,NULL,NULL".into()]));
 }
 
-/// Verifies: [EXTENSION] RULES.md D180: a global and a declared local
+/// Verifies: [EXTENSION] RULES.md D180. A global and a declared local
 /// temporary table hold UUIDs, each session's own, keyed by them.
 #[test]
 fn temporary_tables_hold_uuids() {
@@ -100,7 +100,7 @@ fn temporary_tables_hold_uuids() {
     assert_eq!(rows(&one, &format!("SELECT K FROM MODULE.L WHERE K = UUID '{ONE}'")), Ok(vec![ONE.to_owned()]));
 }
 
-/// Verifies: [EXTENSION] RULES.md D180: UUIDs kept in a database's files,
+/// Verifies: [EXTENSION] RULES.md D180. UUIDs kept in a database's files,
 /// and their primary key, are there when it opens again.
 #[test]
 fn uuids_are_kept() {

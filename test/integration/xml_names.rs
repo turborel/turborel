@@ -1,5 +1,5 @@
 //! Feature X400, "Name and identifier mapping" [ISO/IEC 9075-14:2006 draft
-//! §9.1, §9.3, Annex A]: \[EXTENSION\] XMLNAME_TO_IDENTIFIER and
+//! §9.1, §9.3, Annex A]. \[EXTENSION\] XMLNAME_TO_IDENTIFIER and
 //! IDENTIFIER_TO_XMLNAME, by which an SQL statement invokes the mappings
 //! (RULES.md D106).
 
@@ -9,7 +9,7 @@ use crate::xml_validate::{one, refused, registered};
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-14:2006 draft §9.3 GR2, GR5]
 /// [ISO/IEC 9075:1992 §5.2] XMLNAME_TO_IDENTIFIER maps an XML Name to the
-/// delimited identifier it stands for: each escape of four or six hexits
+/// delimited identifier it stands for, with each escape of four or six hexits
 /// of an assigned character read as it, one of none kept, the identifier
 /// in double quotes, each double quote it holds doubled; null to null.
 #[test]
@@ -33,7 +33,7 @@ fn xml_names_map_to_identifiers_9_3() {
 /// Verifies: [EXTENSION] [ISO/IEC 9075-14:2006 draft §9.1 GR4] [ISO/IEC
 /// 9075-14:2006 draft §4.10.3] IDENTIFIER_TO_XMLNAME maps an identifier's
 /// characters to an XML Name, partially escaped unless FULLY ESCAPED is
-/// written: a colon kept after the first character only partially, a
+/// written, with a colon kept after the first character only partially, a
 /// leading `xml` escaped only fully, a character no name holds escaped by
 /// either; the two mappings read back to the identifier.
 #[test]
@@ -54,7 +54,7 @@ fn identifiers_map_to_xml_names_9_1() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D106: the mappings take a character
+/// Verifies: [EXTENSION] RULES.md D106. The mappings take a character
 /// string, a dynamic parameter as one; another argument is refused as the
 /// statement is bound, SQLCODE -103; a variant neither PARTIALLY nor
 /// FULLY, or one with no ESCAPED, is a syntax error, SQLCODE -102; the

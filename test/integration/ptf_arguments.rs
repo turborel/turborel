@@ -1,14 +1,15 @@
 //! The SQL arguments of a polymorphic table function [ISO/IEC 9075-2:2023
-//! §9.18 SR12, GR4, §10.4, §20.16] (Features B200, B206): a value of a
+//! §9.18 SR12, GR4, §10.4, §20.16] (Features B200, B206). A value of a
 //! parameter of a `<data type>` given to the component procedures, of an
 //! expression known as the function is compiled or not, NULL and DEFAULT,
 //! a value not assignable refused, named arguments, and the
 //! forms of a descriptor argument.
 
+use crate::common::texts::texts as rows;
 use turborel::db::{Database, Session};
 use turborel::error::Code;
 
-/// Schema A: T (K, N), rows (1, 10), (2, 20), (3, 30); the procedure
+/// Schema A holds T (K, N), rows (1, 10), (2, 20), (3, 30); the procedure
 /// SCALE_F, fulfill of SCALED (T TABLE WITH ROW SEMANTICS, F INTEGER)
 /// RETURNS TABLE (R INTEGER), which pipes each row's K times F, or -1 if
 /// F is null.
@@ -35,16 +36,6 @@ fn defined() -> Database {
     db
 }
 
-/// The rows of `query` in `s`, each its values as text joined by commas.
-fn rows(s: &Session, query: &str) -> Vec<String> {
-    let mut c = s.open_cursor(query).unwrap_or_else(|e| panic!("{query}: {e}"));
-    let mut out = Vec::new();
-    while let Some(row) = c.fetch().unwrap() {
-        out.push(row.iter().map(|v| v.to_string().trim_end().to_owned()).collect::<Vec<_>>().join(","));
-    }
-    out
-}
-
 /// The SQLCODE class and rule of `query`'s refusal as it opens.
 fn refused(s: &Session, query: &str) -> (Code, Option<String>) {
     let Err(e) = s.open_cursor(query) else { panic!("{query} opened") };
@@ -58,7 +49,7 @@ fn scaled(s: &Session, f: &str) -> Vec<String> {
 
 /// Verifies: [X3.135-1986 §5.20] [ISO/IEC 9075-2:2023 §9.18 SR12e, GR4c i,
 /// §9.27 GR3a] a value argument is given to the component procedures as
-/// its parameter: a literal, an expression of literals, a CASE, a CAST
+/// its parameter. It may be a literal, an expression of literals, a CASE, a CAST
 /// and a predicate's truth known as the function is compiled; NULL and
 /// DEFAULT give the null value, as no parameter has a default; a column of
 /// an outer query is not known then, and is given as it is when the rows

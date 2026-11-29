@@ -1,8 +1,8 @@
-//! What vectors have none of: order, equality, grouping and keys.
+//! What vectors have none of, which is order, equality, grouping and keys.
 
 use super::{got, table};
 
-/// Verifies: [EXTENSION] vector_standard §3.3 R3.11, R3.12, §17: <, >,
+/// Verifies: [EXTENSION] vector_standard §3.3 R3.11, R3.12, §17. <, >,
 /// <=, >=, BETWEEN, =, <>, IN, ORDER BY, GROUP BY, DISTINCT, a set
 /// function's DISTINCT, MAX and UNION of vectors are refused with SQLCODE
 /// -103 as the statement is bound; VECTOR_EQUALS compares them.
@@ -31,7 +31,7 @@ fn vectors_have_no_order_or_equality() {
     assert_eq!(got(&a, "SELECT COUNT(*) FROM (SELECT V FROM T UNION ALL SELECT W FROM T) AS U"), ["2"]);
 }
 
-/// Verifies: [EXTENSION] vector_standard §3.3 R3.11, §17: a vector column
+/// Verifies: [EXTENSION] vector_standard §3.3 R3.11, §17. A vector column
 /// is refused as a PRIMARY KEY, UNIQUE or FOREIGN KEY column and as the key
 /// of a btree or hash index, each SQLCODE -103.
 #[test]

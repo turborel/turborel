@@ -1,22 +1,17 @@
 //! The spatial reference systems and geometry columns a database defines
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §19, §20], by the procedures
 //! built in, in a transaction and through recovery; and the routines
-//! written in Rust that read and write tables: table functions invoked as
+//! written in Rust that read and write tables, table functions invoked as
 //! `TABLE(f(args))` and procedures invoked by CALL (RULES.md
 //! D121, D125).
 
-use turborel::db::{Database, OpenOptions};
+use turborel::db::OpenOptions;
 use turborel::error::{Code, Result};
 use turborel::functions::builtin::{Procedure, ProcedureContext, TableFunction};
 use turborel::value::{DataType, Value};
 
+use crate::common::made::calling as database;
 use crate::common::{Scratch, after_crash, rows};
-
-fn database() -> Database {
-    let db = Database::new();
-    db.set_setting("SQL.FUNCTION_CALLS", &Value::Char("ON".into())).unwrap();
-    db
-}
 
 const DEFINE: &str = "CALL ST_DEFINESRS('LOCAL GRID', 900001, 'ACME', 7, 'GEOGCS[\"grid\",DATUM[\"d\",SPHEROID[\"s\",1,0]],PRIMEM[\"p\",0],UNIT[\"u\",1]]', 'a site grid')";
 const SYSTEMS: &str = "SELECT SRS_NAME, ORGANIZATION, ORGANIZATION_COORDSYS_ID, DESCRIPTION FROM ST_INFORMTN_SCHEMA.ST_SPATIAL_REFERENCE_SYSTEMS WHERE SRS_ID > 900000";
@@ -24,8 +19,8 @@ const COLUMNS: &str = "SELECT COLUMN_NAME, SRS_NAME, SRS_ID FROM ST_INFORMTN_SCH
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §20.2, §20.3, §19.2,
 /// §19.3] a system defined and a column registered are rows of the views,
-/// undone by ROLLBACK; each constraint of the tables is kept: the name and
-/// the identifier unique, ORGANIZATION and its identifier together and
+/// undone by ROLLBACK; each constraint of the tables is kept. The name and and
+/// the identifier are unique, ORGANIZATION and its identifier together and
 /// unique, a registration's system defined and its column of a geometry
 /// type, of the system's SRID; a system a column names is not dropped,
 /// nor one supplied.

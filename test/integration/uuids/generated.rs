@@ -1,4 +1,4 @@
-//! UUID_V4 and UUID_V7 (RULES.md D182, D183): the bits of the UUIDs they
+//! UUID_V4 and UUID_V7 (RULES.md D182, D183). The bits of the UUIDs they
 //! make, each row its own, and version 7's order and clock.
 
 use std::sync::Arc;
@@ -9,7 +9,7 @@ use turborel::error::Code;
 
 use crate::common::{code, rows};
 
-/// An instant, in microseconds from 1970: 2023-11-14 22:13:20.123 UTC.
+/// An instant, in microseconds from 1970, 2023-11-14 22:13:20.123 UTC.
 const AT: i64 = 1_700_000_000_123_000;
 
 /// A database of schema A, its clock fixed at `AT`, table T of 50 rows
@@ -24,7 +24,7 @@ fn numbered() -> (Database, Arc<FixedClock>) {
     (db, clock)
 }
 
-/// Verifies: [EXTENSION] RULES.md D182, D183 [RFC 9562 §4.1, §4.2]: each
+/// Verifies: [EXTENSION] RULES.md D182, D183 [RFC 9562 §4.1, §4.2]. Each
 /// row gets a UUID_V4 of its own, of version 4, and a UUID_V7 of version
 /// 7, both of variant `10`; neither is folded into a constant.
 #[test]
@@ -46,7 +46,7 @@ fn generated_uuids_carry_version_and_variant() {
     assert_eq!(code(&s, "SELECT UUID_V7(K) FROM T"), Code::SyntaxRule);
 }
 
-/// Verifies: [EXTENSION] RULES.md D183 [RFC 9562 §5.7, §6.2]: UUID_V7
+/// Verifies: [EXTENSION] RULES.md D183 [RFC 9562 §5.7, §6.2]. UUID_V7
 /// begins with the milliseconds of the database's clock, and each made
 /// sorts after the last, in one statement, across statements and
 /// sessions, and as the clock goes back; a later millisecond begins
@@ -66,7 +66,7 @@ fn ordered_uuids_follow_the_clock() {
     assert!(later[0].starts_with("018bcfe5-687c-7"), "the next millisecond: {later:?}");
 }
 
-/// Verifies: [EXTENSION] RULES.md D180, D183: UUIDs made into a keyed
+/// Verifies: [EXTENSION] RULES.md D180, D183. UUIDs made into a keyed
 /// column with an index on it are each kept, and a range of the index
 /// over the clock's millisecond finds the version 7 ones alone.
 #[test]

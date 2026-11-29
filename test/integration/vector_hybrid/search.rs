@@ -1,4 +1,4 @@
-//! HYBRID_SEARCH (the vector design document §11.2, §11.3): each list read
+//! HYBRID_SEARCH (the vector design document §11.2, §11.3). Each list read
 //! through its part of the hybrid index, fused by RRF or by weighted
 //! scores normalized min-max, weighted, of RRF_K; its columns, its forms,
 //! its dynamic parameters and what it refuses.
@@ -62,7 +62,7 @@ fn near(a: f64, b: f64) -> bool {
     (a - b).abs() < 1e-9
 }
 
-/// Verifies: [EXTENSION] vector_standard §11.2, §11.3, R11.1, R11.2: with
+/// Verifies: [EXTENSION] vector_standard §11.2, §11.3, R11.1, R11.2. With
 /// RRF, a row's SCORE is the sum over the lists holding it of 1 over 60
 /// and its rank there; its VECTOR_SCORE is 1 minus its distance, its
 /// TEXT_SCORE its RANK, each rank 1 for the best, a list not holding it
@@ -99,7 +99,7 @@ fn rrf_sums_the_reciprocal_ranks_11_3() {
     assert!(shown.contains("approximate COSINE"), "{shown}");
 }
 
-/// Verifies: [EXTENSION] vector_standard §11.2, §11.3, R11.1: TOP_N keeps
+/// Verifies: [EXTENSION] vector_standard §11.2, §11.3, R11.1. TOP_N keeps
 /// the first rows, each list TOP_N times 4 candidates by default;
 /// VECTOR_WEIGHT and TEXT_WEIGHT weigh each list's part, a weight of 0
 /// leaving the other list's order; RRF_K is the K of the sum.
@@ -116,7 +116,7 @@ fn weights_and_k_shape_the_rrf_sum_11_3() {
     assert!(shown.contains("first=12"), "{shown}");
 }
 
-/// Verifies: [EXTENSION] vector_standard §11.3: WEIGHTED sums each list's
+/// Verifies: [EXTENSION] vector_standard §11.3. WEIGHTED sums each list's
 /// weight times the row's score in it normalized min-max over the list's
 /// candidates, a vector score 1 minus the distance; a list whose
 /// candidates all score alike gives each 1.
@@ -152,7 +152,7 @@ fn weighted_fusion_normalizes_min_max_11_3() {
     assert!(farthest.0 > 0.0 && near(farthest.1, 0.0), "{three:?}");
 }
 
-/// Verifies: [EXTENSION] vector_standard §11.2: the standard's form, its
+/// Verifies: [EXTENSION] vector_standard §11.2. The standard's form, its
 /// rows joined to the table by DOC_ID; a correlation name of none written
 /// is HYBRID_SEARCH, and a derived column list renames its columns.
 #[test]
@@ -173,7 +173,7 @@ fn the_forms_of_the_table_function_11_2() {
     assert_eq!(read(&s, &listed), ["4,refund of a gift card"]);
 }
 
-/// Verifies: [EXTENSION] vector_standard §11.2, [ISO/IEC 9075:1992 §17.6]:
+/// Verifies: [EXTENSION] vector_standard §11.2, [ISO/IEC 9075:1992 §17.6].
 /// QUERY_TEXT and QUERY_VECTOR may be dynamic parameters of a statement
 /// prepared, numbered in the statement's order, before or after
 /// HYBRID_SEARCH's own, whichever argument comes first.
@@ -198,7 +198,7 @@ fn dynamic_parameters_keep_their_order() {
     assert_eq!(row.iter().map(ToString::to_string).collect::<Vec<_>>(), ["x", "4"]);
 }
 
-/// Verifies: [EXTENSION] vector_standard §11.2: HYBRID_SEARCH names a
+/// Verifies: [EXTENSION] vector_standard §11.2. HYBRID_SEARCH names a
 /// hybrid index, of a table of a primary key of one column, its DOC_ID;
 /// INDEX, QUERY_TEXT and TOP_N once each, the others at most once; no
 /// QUERY_VECTOR only of an index of a MODEL; FUSION is RRF or WEIGHTED, a
@@ -228,7 +228,7 @@ fn what_hybrid_search_refuses_11_2() {
 }
 
 /// Verifies: [EXTENSION] vector_standard §11.2, [ISO/IEC 13249-2:2002
-/// (CD, SC32 N0640) §5.1.2]: CONTAINS of the hybrid index's text column
+/// (CD, SC32 N0640) §5.1.2]. CONTAINS of the hybrid index's text column
 /// is answered by its text part, as of a full-text index, and so is the
 /// standard's plain form, a full-text predicate with a vector ORDER BY,
 /// its vector part ordering the rows; each gives the table scan's rows.

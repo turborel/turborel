@@ -1,4 +1,4 @@
-//! XML indexes of a column of XML(SEQUENCE) (RULES.md D106): a value of
+//! XML indexes of a column of XML(SEQUENCE) (RULES.md D106). A value of
 //! other than one document node, of several items, an element, an atomic
 //! value or none, is given by every lookup, so a query of it is checked,
 //! and fails, as a full read fails it.
@@ -18,13 +18,13 @@ const ROWS: usize = 240;
 /// Of every how many rows one is an element alone.
 const ELEMENTS: usize = 8;
 
-/// The document of row `k`: an order of an item of a name and a price.
+/// The document of row `k`, an order of an item of a name and a price.
 fn document(k: usize) -> String {
     let name = ["pen", "ink", "cap"][k % 3];
     format!("<order id=\"{k}\"><item price=\"{}\"><name>{name}</name></item></order>", k % 50)
 }
 
-/// Schema A: table U (K INTEGER, S XML(SEQUENCE)), of `ROWS` rows, each
+/// Schema A holds table U (K INTEGER, S XML(SEQUENCE)), of `ROWS` rows, each
 /// row's value its document, but, `with_elements`, every `ELEMENTS`th
 /// row's the document's order element alone, of no document node; and
 /// its null row 0.
@@ -53,7 +53,7 @@ fn plan(a: &Session, query: &str) -> String {
 }
 
 /// Conditions of U's rows that raise no error of a document or an
-/// element: relative paths, which select the element's children and the
+/// element. They are relative paths, which select the element's children and the
 /// document's; each with whether it is selective enough that an index of
 /// each secondary method is read for it.
 const CONDITIONS: [(&str, bool); 6] = [
@@ -71,11 +71,10 @@ fn keys(a: &Session, condition: &str) -> Vec<String> {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-14:2006 draft §8.4, §6.18 GR1a ii]
-/// RULES.md D106, D34: of each method, an index of a column of
-/// XML(SEQUENCE) is read for a query of it, EXPLAIN showing so and never
-/// answering it from the index alone, and every
-/// condition gives the rows of a full read, the values that are an
-/// element and no document node among them.
+/// RULES.md D106, D34. Of each method, an index of a column of XML(SEQUENCE)
+/// is read for a query of it, EXPLAIN showing so and never answering it from
+/// the index alone, and every condition gives the rows of a full read, the
+/// values that are an element and no document node among them.
 #[test]
 fn a_sequence_column_is_read_by_an_index() {
     let db = database(true);
@@ -99,7 +98,7 @@ fn a_sequence_column_is_read_by_an_index() {
 }
 
 /// The values of no one node that fail a query as its context item, each
-/// with the SQLSTATE they fail with: several items [§6.18 GR1a ii 2 B
+/// with the SQLSTATE they fail with. They are several items [§6.18 GR1a ii 2 B
 /// III]; an atomic value, of which a path's step is a type error [XQuery
 /// §3.2]; none, of no context item [XQuery §2.1.2]; an element, whose
 /// root is no document a path from `/` starts at [XQuery §3.2].
@@ -111,9 +110,9 @@ const FAILING: [(&str, SqlState); 4] = [
 ];
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-14:2006 draft §6.18 GR1a ii 2 B
-/// III, GR3] RULES.md D15, D106: a row of a value a query fails of, as
+/// III, GR3] RULES.md D15, D106. A row of a value a query fails of, as
 /// its context item, is given by each method's lookup of a path no value
-/// has, so the query fails as a full read fails it: of several items
+/// has, so the query fails as a full read fails it, of several items
 /// SQLSTATE 2200V, of an atomic value, of none, and of an element a path
 /// from `/` is of, 10000.
 #[test]

@@ -62,7 +62,7 @@ fn seek_takes_the_first_match_of_the_frame_7_15() {
 /// §9.23 SR9, §6.31 SR22a] a window's row pattern recognition is of a frame
 /// of ROWS BETWEEN CURRENT ROW AND a bound, EXCLUDE NO OTHERS, of no `^` or
 /// `$` and no MATCH_NUMBER; a measure named OVER it is one of its measures;
-/// each SQLCODE -103. MC/DC of `!CurrentRow || end.is_none()`: from
+/// each SQLCODE -103. MC/DC of `!CurrentRow || end.is_none()`. From
 /// UNBOUNDED PRECEDING to a bound refuses; CURRENT ROW of no end refuses;
 /// from CURRENT ROW to a bound accepts.
 #[test]

@@ -1,6 +1,6 @@
 //! NTILE, LEAD, LAG, FIRST_VALUE, LAST_VALUE and NTH_VALUE [ISO/IEC
 //! 9075-2:2023 §6.10, §9.23 SR5, SR6, Features T614, T615, T616, T617,
-//! T618]: tiles even and uneven, more than the rows, partitioned, of a
+//! T618]. Tiles even and uneven, more than the rows, partitioned, of a
 //! parameter; rows before and after, offset 0, defaults constant, of
 //! columns and cast, RESPECT and IGNORE NULLS, of a grouped query; the
 //! first, last and nth of implied frames, of ROWS, RANGE and GROUPS, with
@@ -11,15 +11,11 @@
 use turborel::db::Session;
 use turborel::error::SqlState;
 use turborel::params::Params;
-use turborel::value::{Decimal, Value};
+use turborel::value::Value;
 
+use crate::common::number as int;
 use crate::common::{Counted, both_ways, exec, fetched, sorted};
 use crate::windows::{by_row, ordered, prepared, sales};
-
-/// The exact number `n`.
-fn int(n: i128) -> Value {
-    Value::Exact(Decimal::new(n, 0))
-}
 
 /// The SQLSTATE of the failure of the query `sql`.
 fn state_of(a: &Session, sql: &str) -> Option<SqlState> {
@@ -195,7 +191,7 @@ fn window_functions_nest_in_value_functions_6_10() {
     assert_eq!(twice.matches("Sort").count(), 2, "{twice}");
 }
 
-/// The windows of the spill test, each over N's three partitions: every
+/// The windows of the spill test, each over N's three partitions. They are every
 /// function, IGNORE NULLS and FROM LAST among them, over frames of each
 /// unit and exclusion.
 const SPILLED: [&str; 4] = [
@@ -209,7 +205,7 @@ const SPILLED: [&str; 4] = [
 ];
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.10 GR1] [DESIGN] RULES.md
-/// D38: over partitions past the work area, NTILE, LEAD, LAG and the value
+/// D38. Over partitions past the work area, NTILE, LEAD, LAG and the value
 /// functions give what they give in memory, the rows and the arguments
 /// not null spilled; row by row and by batches alike; and LAG is what its
 /// definition by a subquery gives.

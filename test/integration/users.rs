@@ -1,4 +1,4 @@
-//! Users and the database's owner (RULES.md D43): kept with the
+//! Users and the database's owner (RULES.md D43). Kept with the
 //! definitions, managed by the host program's API and, in SQL, by the
 //! owner alone; their verifiers made by a credentials plug-in.
 
@@ -10,7 +10,7 @@ use turborel::params::Params;
 use crate::common::{Kept, Scratch, after_crash, exec, rows};
 
 /// A credentials plug-in, `reversed`, whose verifier is the user's name, a
-/// colon, and the password backwards: plain to read, so a test sees what
+/// colon, and the password backwards. It is plain to read, so a test sees what
 /// was kept. A test-local plug-in (RULES.md D6); no real one is so weak.
 struct Reversed;
 
@@ -28,9 +28,9 @@ fn code<T>(r: Result<T>) -> Option<Code> {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §5.4; Annex B, item 41];
-/// [DESIGN] RULES.md D43: a user is created with its verifier, which it
-/// keeps until given another, and is dropped; a name is a user once. Each
-/// is refused (SQLCODE -103): a user twice, a user not there, a name empty
+/// [DESIGN] RULES.md D43. A user is created with its verifier, which it
+/// keeps until given another, and is dropped; a name is a user once. These
+/// are refused (SQLCODE -103). They are a user twice, a user not there, a name empty
 /// or longer than an identifier. The owner is a user, the first one
 /// created until another is made it; it cannot be dropped until another
 /// owns the database. A name is a user while it is one (`is_user`). The
@@ -72,8 +72,8 @@ fn users_are_kept_with_their_verifiers() {
     assert!(!events.contains("two"), "no verifier is told");
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D43: users and the owner are kept with
-/// the definitions: after a crash, those made before a checkpoint come back
+/// Verifies: [DESIGN] RULES.md D25, D43. Users and the owner are kept with
+/// the definitions. After a crash, those made before a checkpoint come back
 /// from it, those made after from the log; and all from a checkpoint taken
 /// once recovered, after a second crash.
 #[test]
@@ -109,8 +109,8 @@ fn users_survive_a_crash() {
     );
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §5.4]; [DESIGN] RULES.md D43:
-/// in SQL, the owner creates a user with a password, which the credentials
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §5.4]; [DESIGN] RULES.md D43.
+/// In SQL, the owner creates a user with a password, which the credentials
 /// plug-in makes a verifier of, gives it another, and drops it; the
 /// statements' `<authorization identifier>`s are identifiers, a regular one
 /// folded to upper case, a delimited one as written; WITH is optional; a
@@ -137,7 +137,7 @@ fn the_owner_manages_users_in_sql() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §5.4]; [DESIGN] RULES.md D43,
-/// R-ERR-1: a user statement is refused, nothing done: by any but the
+/// R-ERR-1. A user statement is refused, nothing done, by any but the
 /// owner (SQLCODE -104), or when there is none; in a transaction (-917);
 /// with no credentials plug-in to keep a password (-910); and as a Format
 /// broken (-102) without PASSWORD, without a `<character string literal>`
@@ -164,10 +164,10 @@ fn user_statements_are_refused_saying_why() {
     assert_eq!(db.users().unwrap(), ["ANN"], "nothing done");
 }
 
-/// Verifies: [EXTENSION] RULES.md D40, D43: the owner's session hands the
+/// Verifies: [EXTENSION] RULES.md D40, D43. The owner's session hands the
 /// database on to another user (`Session::set_owner`), told and kept; the
-/// session goes on, the owner no more: it manages no user, nor hands the
-/// database on again. Refused, nothing changed: by any but the owner
+/// session goes on, the owner no more. It manages no user, nor hands the
+/// database on again. It is refused, nothing changed, by any but the owner
 /// (SQLCODE -104), or with none; in a transaction (-917); to one not a
 /// user (-103).
 #[test]
@@ -195,10 +195,10 @@ fn the_owner_hands_the_database_on() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §5.4]; [DESIGN] RULES.md D25,
-/// D43: ALTER DATABASE OWNER TO hands the database on in SQL, its user an
+/// D43. ALTER DATABASE OWNER TO hands the database on in SQL, its user an
 /// identifier, a regular one upper case; prepared too; kept, so the owner
-/// it gives is the owner after a crash, replayed from the log. Refused,
-/// nothing changed: by any but the owner (SQLCODE -104); in a transaction
+/// it gives is the owner after a crash, replayed from the log. It is refused,
+/// nothing changed, by any but the owner (SQLCODE -104); in a transaction
 /// (-917); to one not a user (-103), placed at the identifier; and as a
 /// Format broken (-102) without OWNER, TO or an identifier.
 #[test]
@@ -240,7 +240,7 @@ fn the_owner_hands_the_database_on_in_sql() {
     assert_eq!(recovered.owner().unwrap().as_deref(), Some("CAROL"), "replayed");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §21.1]; [DESIGN] RULES.md D43:
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §21.1]; [DESIGN] RULES.md D43.
 /// INFORMATION_SCHEMA.USERS shows the owner every user and whether it owns
 /// the database; any other user, only itself; an identifier not a user,
 /// none. No verifier is a column.
@@ -262,9 +262,9 @@ fn the_users_table_shows_each_who_it_may() {
     );
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §5.4]: an `<authorization
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §5.4]. An `<authorization
 /// identifier>` given alone, as a user names itself to a server, is an
-/// `<identifier>`: a regular one in upper case, a delimited one as
+/// `<identifier>`, a regular one in upper case, a delimited one as
 /// written; a key word, two identifiers, none, or text not made of
 /// tokens is not one.
 #[test]
@@ -278,7 +278,7 @@ fn a_user_names_itself_by_an_identifier() {
     assert_eq!(authorization_identifier("'ann").err().map(|e| e.code), Some(Code::Lexical));
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §16.4]; [DESIGN] RULES.md D43: SET SESSION
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §16.4]; [DESIGN] RULES.md D43. SET SESSION
 /// AUTHORIZATION makes the session's identifier the one its value names,
 /// trimmed \[GR2\]; a session sets the one it began with, and one begun by
 /// the database's owner sets any other, else SQLSTATE 28000 [GR4, GR5].
@@ -315,8 +315,8 @@ fn set_session_authorization_sets_whom_a_session_runs_as() {
     assert_eq!(state(&bob, "SET SESSION AUTHORIZATION 'CAROL'"), None, "BOB began it, and owns the database");
 }
 
-/// Verifies: [DESIGN] RULES.md D42: CONNECT, SET CONNECTION and DISCONNECT
-/// are parsed [ISO/IEC 9075:1992 §15.1-§15.3], but are the SQL-agent's: a
+/// Verifies: [DESIGN] RULES.md D42. CONNECT, SET CONNECTION and DISCONNECT
+/// are parsed [ISO/IEC 9075:1992 §15.1-§15.3], but are the SQL-agent's. A
 /// session refuses them (SQLCODE -900); a wrong one is a syntax error.
 #[test]
 fn a_session_refuses_the_connection_statements() {

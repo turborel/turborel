@@ -1,6 +1,6 @@
 //! \[DESIGN\] Exact numbers a batch holds as integers, and character
-//! strings it holds as text (RULES.md D31, `storage::Ints`, `Texts`):
-//! judged and fed to set functions so, they answer as row by row, of a
+//! strings it holds as text (RULES.md D31, `storage::Ints`, `Texts`).
+//! Judged and fed to set functions so, they answer as row by row, of a
 //! table of the column store whose rows are frozen, and of one of the row
 //! store, whose records are decoded straight into them, alike.
 
@@ -10,14 +10,14 @@ use turborel::threads::JobPolicy;
 
 use crate::common::{both_ways, exec, rows, sorted};
 
-/// The rows written: K, a key; D, a DECIMAL(9, 2) of either sign; I, a
+/// The rows written. K is a key; D, a DECIMAL(9, 2) of either sign; I, a
 /// SMALLINT, one of 5; N, a NUMERIC(18), near its limits for some rows; V,
 /// a VARCHAR(12), of 40 values and some not ASCII, a trailing space on
 /// every third; H, a CHARACTER(5), of 33 values, some not ASCII, read
 /// padded; each but K null for every 7th row.
 const ROWS: i64 = 10_000;
 
-/// Tables R, of the row store, and C, of the column store, alike: written,
+/// Tables R, of the row store, and C, of the column store, alike. They are written,
 /// C's rows frozen, then some changed and deleted in each.
 fn both(db: &Database) -> Session {
     db.set_job_policy(JobPolicy::Manual).unwrap();
@@ -59,7 +59,7 @@ fn both(db: &Database) -> Session {
     a
 }
 
-/// Queries of exact numbers: `{t}` the table, R or C.
+/// Queries of exact numbers, `{t}` the table, R or C.
 const QUERIES: [&str; 50] = [
     "SELECT COUNT(*) FROM {t} WHERE D = 1.51",
     "SELECT COUNT(*) FROM {t} WHERE D = 1.510 OR D = -1.49",
@@ -98,8 +98,8 @@ const QUERIES: [&str; 50] = [
     "SELECT COUNT(*) FROM {t} WHERE V > 'é' OR V <= 'v'",
     "SELECT COUNT(*) FROM {t} WHERE V IN ('v1', 'v2 ', 'é3') AND V NOT IN ('v9', CAST(NULL AS VARCHAR(3)))",
     "SELECT COUNT(*) FROM {t} WHERE V NOT IN ('v1', 'v2') AND V IS NOT NULL OR V IS NULL AND K < 100",
-    // Not V itself, of which 'v0' and 'v0 ' are one group, nor MIN(V):
-    // which of equal strings either gives is the first row's, and a table
+    // Not V itself, of which 'v0' and 'v0 ' are one group, nor MIN(V).
+    // Which of equal strings either gives is the first row's, and a table
     // of the column store gives its rows in another order by batch.
     "SELECT COUNT(*), MIN(K), MAX(K) FROM {t} GROUP BY V",
     "SELECT COUNT(*) FROM (SELECT DISTINCT V FROM {t} WHERE K > 50) AS X",
@@ -117,27 +117,25 @@ const QUERIES: [&str; 50] = [
 ];
 
 /// Verifies: [DESIGN] RULES.md D31 [X3.135-1986 §5.8 GR1, §5.11 GR4,
-/// GR5, §5.13, §5.14, §5.15]: exact numbers judged and fed to set
+/// GR5, §5.13, §5.14, §5.15]. Exact numbers judged and fed to set
 /// functions as integers, and character strings as text, give what they
-/// give row by row (EXECUTOR.BATCHES OFF), of the column store and of the
-/// row store, each the same: numbers compared with constants of more and fewer digits
-/// after the point than their scale, of either sign, one that no value
-/// equals, by every comparison; IN and NOT IN lists, one holding a null,
-/// one an approximate number; numbers near the limits of 18 digits; set
-/// functions grouped and not, of expressions, negations, differences and
-/// products of scales up to 18, one with a quotient evaluated of values;
-/// a sum within 18 digits given, one past them, or a product, raising
-/// either way; filters
-/// that can raise of comparisons of expressions, one of a quotient, one
-/// raising; filters that cannot, of columns and negations compared, the
-/// changed rows' values judged a row at a time; of a constant, of an
-/// approximate number, of a CASE a row at a time; groups past the work
-/// area; strings, some not ASCII, some with a trailing space, LIKE
-/// patterns, compared padded, IN and NOT IN, grouped, distinct, counted;
-/// CHARACTER strings alike, LIKE seeing them padded [ISO/IEC 9075:1992
-/// §8.5 GR5b iv]; LIKE of patterns and escapes not constant, a column's
-/// or a CASE's, one raising; nulls among them all; rows changed and deleted after they
-/// were frozen.
+/// give row by row (EXECUTOR.BATCHES OFF). The column store and the row
+/// store give the same.
+///
+/// The numbers are compared with constants of more and fewer digits after
+/// the point than their scale, of either sign, by every comparison, and
+/// in IN and NOT IN lists, one holding a null. They are near the limits
+/// of 18 digits. Set functions are grouped and not, of expressions up to
+/// scale 18, and a sum of 18 digits' values gives its total. Filters that
+/// can raise, and those that cannot, are judged, and a product past 38
+/// digits raises either way. Groups go past the work area.
+///
+/// The strings, some not ASCII and some with a trailing space, are
+/// compared padded, matched by LIKE, grouped, made distinct and counted.
+/// CHARACTER strings are alike, LIKE seeing them padded [ISO/IEC 9075:1992
+/// §8.5 GR5b iv], and LIKE takes patterns and escapes that are not
+/// constant. Nulls are among them all, and rows are changed and deleted
+/// after they were frozen.
 #[test]
 fn numbers_and_strings_as_vectors_answer_as_row_by_row() {
     let db = Database::new();

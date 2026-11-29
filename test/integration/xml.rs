@@ -1,14 +1,14 @@
-//! SQL/XML [ISO/IEC 9075-14:2006 draft]: the XML type, its values kept in
+//! SQL/XML [ISO/IEC 9075-14:2006 draft]. The XML type, its values kept in
 //! columns, XMLPARSE and XMLSERIALIZE, CAST, and the rules that keep XML
 //! values from being compared. Storage and descriptors are in
 //! `xml_storage.rs`.
 
-use turborel::db::{Database, Session};
-use turborel::error::{Code, SqlError, SqlState};
+use turborel::db::Database;
+use turborel::error::{Code, SqlState};
 
-use crate::common::{code, fetched, rows, sorted};
+use crate::common::{code, failed, rows, sorted};
 
-/// Schema A: table T of an INTEGER K and an XML X, and table D of a
+/// Schema A holds table T of an INTEGER K and an XML X, and table D of a
 /// DOCUMENT, an UNTYPED CONTENT and a SEQUENCE column.
 fn documents() -> Database {
     let db = Database::new();
@@ -18,11 +18,6 @@ fn documents() -> Database {
     )
     .unwrap();
     db
-}
-
-/// The error `sql`, a query, fails with.
-fn failure(a: &Session, sql: &str) -> SqlError {
-    fetched(a, sql).expect_err(sql)
 }
 
 /// `text` parsed as `syntax`, as an XMLPARSE literal.
@@ -51,7 +46,7 @@ fn values_are_kept_and_serialized() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.1 SR1 to SR3, §4.2.2] [DESIGN]
-/// RULES.md D106: the XML types, as written and as described: XML alone is
+/// RULES.md D106. The XML types, as written and as described. XML alone is
 /// XML(SEQUENCE), and DOCUMENT or CONTENT alone is ANY; SEQUENCE takes no
 /// secondary modifier; XMLSCHEMA names a registered XML Schema, so one of
 /// none registered is SQLCODE -103 [§11.6 SR1, SR2b ii].
@@ -92,7 +87,7 @@ fn store_assignment_10_2() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.16, §10.16 GR6, GR8] XMLPARSE
-/// of a character or binary string, a large object's too: a document, or
+/// of a character or binary string, a large object's too, gives a document, or
 /// content; invalid ones refused, 2200M and 2200N; white space stripped
 /// as STRIP WHITESPACE says; the null value's null.
 #[test]
@@ -105,14 +100,14 @@ fn xmlparse_6_16() {
     assert_eq!(rows(&a, &serialized("XMLPARSE(CONTENT CAST('<c/>' AS CLOB) PRESERVE WHITESPACE)")).unwrap(), ["<c/>"]);
     assert_eq!(rows(&a, &serialized("XMLPARSE(DOCUMENT X'3C642F3E' PRESERVE WHITESPACE)")).unwrap(), ["<d/>"]);
     assert_eq!(rows(&a, &serialized("XMLPARSE(DOCUMENT CAST(NULL AS VARCHAR(5)) PRESERVE WHITESPACE)")).unwrap(), ["NULL"]);
-    assert_eq!(failure(&a, &serialized("XMLPARSE(DOCUMENT 'a<b/>' PRESERVE WHITESPACE)")).sqlstate(), SqlState::INVALID_XML_DOCUMENT);
-    assert_eq!(failure(&a, &serialized("XMLPARSE(CONTENT '<a>' PRESERVE WHITESPACE)")).sqlstate(), SqlState::INVALID_XML_CONTENT);
+    assert_eq!(failed(&a, &serialized("XMLPARSE(DOCUMENT 'a<b/>' PRESERVE WHITESPACE)")).sqlstate(), SqlState::INVALID_XML_DOCUMENT);
+    assert_eq!(failed(&a, &serialized("XMLPARSE(CONTENT '<a>' PRESERVE WHITESPACE)")).sqlstate(), SqlState::INVALID_XML_CONTENT);
     assert_eq!(code(&a, &serialized("XMLPARSE(CONTENT 1 PRESERVE WHITESPACE)")), Code::SyntaxRule);
     assert_eq!(code(&a, &serialized("XMLPARSE('<a/>' PRESERVE WHITESPACE)")), Code::Syntax);
     assert_eq!(code(&a, &serialized("XMLPARSE(CONTENT '<a/>' KEEP WHITESPACE)")), Code::Syntax);
 }
 
-/// Verifies: [ISO/IEC 9075-14:2006 draft §6.8, §10.15] XMLSERIALIZE: as
+/// Verifies: [ISO/IEC 9075-14:2006 draft §6.8, §10.15] XMLSERIALIZE writes as
 /// CONTENT if neither is written; as DOCUMENT, of a document alone, else
 /// 2200L; of version 1.0 or 1.1; an XML declaration as asked, and of a
 /// 1.1 document unasked; to a character or a binary string, in UTF-8 or
@@ -132,9 +127,9 @@ fn xmlserialize_6_8() {
     assert_eq!(one("X AS VARBINARY(20)"), ["3C612F3E"]);
     assert_eq!(one("X AS VARBINARY(20) ENCODING utf16"), ["FEFF003C0061002F003E"]);
     assert_eq!(one("X AS BLOB ENCODING UTF8"), ["3C612F3E"]);
-    let not_document = failure(&a, "SELECT XMLSERIALIZE(DOCUMENT X AS VARCHAR(50)) FROM T WHERE K = 2");
+    let not_document = failed(&a, "SELECT XMLSERIALIZE(DOCUMENT X AS VARCHAR(50)) FROM T WHERE K = 2");
     assert_eq!(not_document.sqlstate(), SqlState::NOT_AN_XML_DOCUMENT, "{not_document}");
-    assert_eq!(failure(&a, "SELECT XMLSERIALIZE(X AS VARCHAR(2)) FROM T WHERE K = 1").sqlstate(), SqlState::STRING_DATA_RIGHT_TRUNCATION);
+    assert_eq!(failed(&a, "SELECT XMLSERIALIZE(X AS VARCHAR(2)) FROM T WHERE K = 1").sqlstate(), SqlState::STRING_DATA_RIGHT_TRUNCATION);
     for refused in [
         "SELECT XMLSERIALIZE(X AS VARCHAR(50) VERSION '1.2') FROM T",
         "SELECT XMLSERIALIZE(X AS INTEGER) FROM T",
@@ -151,7 +146,7 @@ fn xmlserialize_6_8() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §4.2.4, §10.8 SR1, §10.9 SR1,
-/// §10.11 SR1] XML values are not comparable: no equality, grouping or
+/// §10.11 SR1] XML values are not comparable. No equality, grouping or
 /// ordering operation takes one, a key, a join's common column or a set
 /// operation's but UNION ALL.
 #[test]
@@ -178,7 +173,7 @@ fn values_are_not_compared() {
         "SELECT * FROM T JOIN T AS U USING (X)",
     ];
     for statement in refused {
-        let error = failure(&a, statement);
+        let error = failed(&a, statement);
         assert_eq!(error.code, Code::SyntaxRule, "{statement}: {error}");
         assert!(error.to_string().contains("ISO/IEC 9075-14:2006 draft §10."), "{statement}: {error}");
     }
@@ -191,7 +186,7 @@ fn values_are_not_compared() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.5 SR1 to SR4, GR1] [DESIGN]
-/// RULES.md D106: CAST takes an XML value to an XML type alone, and no other
+/// RULES.md D106. CAST takes an XML value to an XML type alone, and no other
 /// value to one; BY REF, implicit, to an UNTYPED type of an UNTYPED one;
 /// BY VALUE, a copy; to a DOCUMENT type, a document, else 2200L; NULL to
 /// any.
@@ -206,7 +201,7 @@ fn cast_6_5() {
     assert_eq!(cast("X AS XML BY REF").unwrap(), ["<a/>"]);
     assert_eq!(cast("NULL AS XML").unwrap(), ["NULL"]);
     assert_eq!(cast("X AS XML(CONTENT(UNTYPED))").err(), Some(Code::SyntaxRule), "BY REF to UNTYPED of SEQUENCE");
-    let not_document = failure(&a, "SELECT XMLSERIALIZE(CAST(X AS XML(DOCUMENT)) AS VARCHAR(9)) FROM T WHERE K = 2");
+    let not_document = failed(&a, "SELECT XMLSERIALIZE(CAST(X AS XML(DOCUMENT)) AS VARCHAR(9)) FROM T WHERE K = 2");
     assert_eq!(not_document.sqlstate(), SqlState::NOT_AN_XML_DOCUMENT, "{not_document}");
     for refused in [
         "SELECT CAST(X AS VARCHAR(10)) FROM T",
@@ -221,7 +216,7 @@ fn cast_6_5() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §10.3 SR1] values brought
-/// together: XML types with XML types alone, of the type §10.3 gives.
+/// together, XML types with XML types alone, of the type §10.3 gives.
 #[test]
 fn types_brought_together_10_3() {
     let db = documents();
@@ -244,7 +239,7 @@ fn types_brought_together_10_3() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.8, §10.15] [XQuery §2.2.4,
-/// §5.2.6, Appendix C.3] the Serialization Feature: a query's result is
+/// §5.2.6, Appendix C.3] the Serialization Feature. A query's result is
 /// serialized by XMLSERIALIZE with C.3's parameters, the XML method,
 /// version 1.0 and UTF-8 by default, no indentation, CDATA section,
 /// document type declaration or standalone declaration, and no prefix
@@ -263,7 +258,7 @@ fn the_serialization_feature_5_2_6() {
     let no_inherit = "declare copy-namespaces preserve, no-inherit; let $b := <b/> return <x:a xmlns:x=\"u\">{$b}</x:a>";
     assert_eq!(query(no_inherit, " VERSION '1.1'").unwrap(), ["<x:a xmlns:x=\"u\"><b/></x:a>"], "no prefix is undeclared");
     for (text, rule) in [("attribute a {1}", "err:SENR0001"), ("<a>{codepoints-to-string(1)}</a>", "err:SERE0006")] {
-        let error = failure(&a, &sql(text, ""));
+        let error = failed(&a, &sql(text, ""));
         assert_eq!(error.sqlstate(), SqlState::XQUERY_SERIALIZATION_ERROR, "{error}");
         assert!(error.to_string().contains(rule), "{error}");
     }

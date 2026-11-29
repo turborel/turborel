@@ -1,5 +1,5 @@
 //! Spilling of what cursors and data-changing statements hold (RULES.md
-//! D38): rows a cursor reads ahead or keeps to scroll, and the rows a write
+//! D38). Rows a cursor reads ahead or keeps to scroll, and the rows a write
 //! chooses before it changes any, held past MEMORY.WORK_BYTES in spill
 //! areas.
 
@@ -40,11 +40,11 @@ fn counted_database() -> (Database, Counted, Session) {
 }
 
 /// Verifies: [DESIGN] RULES.md D38 [X3.135-1986 §8.8 GR3b]. Regression
-/// test (R-TEST-7): a cursor held every row it read ahead of its fetches
+/// test (R-TEST-7). A cursor held every row it read ahead of its fetches
 /// in memory. With MEMORY.WORK_BYTES at its least, a cursor whose plan can raise
 /// an error, its rows read at OPEN, holds them in a spill area, and gives
 /// the rows it gives in memory; one read as it is fetched from holds none,
-/// until its transaction changes the table it reads: it then reads the
+/// until its transaction changes the table it reads. It then reads the
 /// rest so, spilling, and gives them as they were before the change.
 #[test]
 fn a_cursor_holds_its_rows_by_spilling() {
@@ -66,8 +66,8 @@ fn a_cursor_holds_its_rows_by_spilling() {
     assert_eq!(read, all_scanned, "the row inserted not among them");
 }
 
-/// Verifies: [DESIGN] RULES.md D38: a cursor whose rows cannot be held,
-/// its spill area past the memory budget, fails: at OPEN if it reads them
+/// Verifies: [DESIGN] RULES.md D38. A cursor whose rows cannot be held,
+/// its spill area past the memory budget, fails, at OPEN if it reads them
 /// there (SQLCODE -918); else, reading the rest before its transaction
 /// changes the table, it gives the rows it held, then the error, then no
 /// more.
@@ -109,9 +109,9 @@ fn fetched(s: &Session, p: &mut Params, how: &str) -> Option<String> {
 }
 
 /// Verifies: [DESIGN] RULES.md D38 [ISO/IEC 9075:1992 §13.3 GR2–GR5].
-/// Regression test (R-TEST-7): a SCROLL cursor kept every row it read in
+/// Regression test (R-TEST-7). A SCROLL cursor kept every row it read in
 /// memory. With MEMORY.WORK_BYTES at its least, it keeps them in a spill area,
-/// and moves to the row each orientation names, as it does in memory:
+/// and moves to the row each orientation names, as it does in memory, with
 /// NEXT, PRIOR, FIRST, LAST, ABSOLUTE and RELATIVE, back and forth across
 /// the rows it spilled.
 #[test]
@@ -144,7 +144,7 @@ fn a_scroll_cursor_keeps_its_rows_by_spilling() {
 }
 
 /// Verifies: [DESIGN] RULES.md D38 [ISO/IEC 9075:1992 §13.1 GR3, §13.9].
-/// Regression test (R-TEST-7): an updatable cursor sorted its rows in
+/// Regression test (R-TEST-7). An updatable cursor sorted its rows in
 /// memory. With MEMORY.WORK_BYTES at its least, its rows, in its order, are
 /// sorted at OPEN in a work area that spills; it gives them in the order it
 /// gives in memory, and a positioned UPDATE changes the row it is on.
@@ -180,11 +180,11 @@ fn an_updatable_cursor_sorts_its_rows_by_spilling() {
 }
 
 /// Verifies: [DESIGN] RULES.md D38 [X3.135-1986 §8.5 GR1, §8.7 GR3, §8.12
-/// GR1; ISO/IEC 9075:1992 §13.10 GR6]. Regression test (R-TEST-7): a
+/// GR1; ISO/IEC 9075:1992 §13.10 GR6]. Regression test (R-TEST-7). A
 /// searched UPDATE or DELETE, and an INSERT of a query, held every row it
 /// chose in memory. With MEMORY.WORK_BYTES at its least, each holds them in a
 /// spill area, every one chosen before any is changed, and changes the
-/// rows it changes in memory: an INSERT of the table's own rows adds each
+/// rows it changes in memory. An INSERT of the table's own rows adds each
 /// once, an UPDATE of the key it chooses rows by changes each once.
 #[test]
 fn writes_hold_their_rows_by_spilling() {

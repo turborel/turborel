@@ -1,4 +1,4 @@
-//! Estimates from the statistics of RULES.md D381 and D382: a column's
+//! Estimates from the statistics of RULES.md D381 and D382. A column's
 //! most common values, a table's sample of rows for a conjunction whose
 //! columns go together, a LIKE's prefix, an index's range by its share of
 //! the tree, and bounds after rows are written past them; and of D1279,
@@ -39,11 +39,11 @@ fn database(schema: &str, rows: &[(&str, Vec<String>)]) -> Database {
     db
 }
 
-/// Verifies: [DESIGN] RULES.md D381: of a column whose one value half the
+/// Verifies: [DESIGN] RULES.md D381. Of a column whose one value half the
 /// rows hold, an equality with it is estimated near its share, and the
 /// index on the column is not read for it but a scan; an equality with a
 /// rare value is estimated near its rows and reads the index. MC/DC of
-/// the common list: a value on it (its share) against one not (the rest
+/// the common list, a value on it (its share) against one not (the rest
 /// shared).
 #[test]
 fn a_common_value_is_estimated_by_its_share_and_scanned() {
@@ -60,7 +60,7 @@ fn a_common_value_is_estimated_by_its_share_and_scanned() {
     assert!(rare < 5.0 && plan.contains("IndexScan"), "{rare}\n{plan}");
 }
 
-/// The database of APP.C, 20,000 rows: A of 0 to 999 in turn, B = A mod
+/// The database of APP.C, 20,000 rows, holds A of 0 to 999 in turn, B = A mod
 /// 10 and D = A mod 100, so B goes with D, and T a tag of the row's
 /// number.
 fn correlated() -> Database {
@@ -70,7 +70,7 @@ fn correlated() -> Database {
     db
 }
 
-/// Verifies: [DESIGN] RULES.md D382: a conjunction of two columns that go
+/// Verifies: [DESIGN] RULES.md D382. A conjunction of two columns that go
 /// together is estimated on the table's sample near the rows it keeps,
 /// not at the product of each column's share, ten times fewer; a
 /// conjunction the sample keeps no row of is estimated at few rows; a
@@ -90,7 +90,7 @@ fn a_correlated_conjunction_is_estimated_on_the_sample() {
     assert!(within(pattern, 20_000.0 / 11.0, 1.5), "{pattern}");
 }
 
-/// Verifies: [DESIGN] RULES.md D381, LIKE: a pattern of a constant prefix
+/// Verifies: [DESIGN] RULES.md D381 (LIKE). A pattern of a constant prefix
 /// is estimated as the range of strings beginning with it, near the rows
 /// it keeps, not a third of the table.
 #[test]
@@ -98,11 +98,11 @@ fn a_like_of_a_prefix_is_estimated_as_its_range() {
     let db = correlated();
     let s = db.session("APP");
     let (prefix, plan) = estimated(&s, "SELECT * FROM C WHERE T LIKE 'tag3%'");
-    // tag3 and tag30 to tag36: 8 of 37 tags.
+    // tag3 and tag30 to tag36 are 8 of 37 tags.
     assert!(within(prefix, 20_000.0 * 8.0 / 37.0, 1.5), "{prefix}\n{plan}");
 }
 
-/// Verifies: [DESIGN] RULES.md D381, an index's range: a range of a
+/// Verifies: [DESIGN] RULES.md D381 (an index's range). A range of a
 /// third of a 30,000-row table's keys is estimated by its share of the
 /// index's tree near its rows, where a count stopped at 1,000 entries.
 #[test]
@@ -116,7 +116,7 @@ fn an_index_range_is_estimated_by_its_share_of_the_tree() {
     assert!(within(range, 10_000.0, 1.5), "{range}\n{plan}");
 }
 
-/// Verifies: [DESIGN] RULES.md D381, bounds after change: once rows are
+/// Verifies: [DESIGN] RULES.md D381 (bounds after change). Once rows are
 /// written past a table's greatest value and before its statistics are
 /// gathered again, a range past it is estimated at some rows, not none.
 #[test]
@@ -132,7 +132,7 @@ fn a_range_past_the_greatest_value_keeps_rows_once_written() {
     assert!(estimated(&s, past).0 >= 1.0, "once written");
 }
 
-/// Verifies: [DESIGN] RULES.md D381, growth: of a key whose greatest
+/// Verifies: [DESIGN] RULES.md D381 (growth). Of a key whose greatest
 /// value rose at each of the last two passes that found it changed, a
 /// pass between them finding the same, a range past it, once rows
 /// are written since, is estimated at the share written since, near the
@@ -159,7 +159,7 @@ fn a_growing_keys_range_past_its_greatest_keeps_the_rows_written_since() {
     assert!(within(past, 500.0, 2.0), "{past}\n{plan}");
 }
 
-/// Verifies: [DESIGN] RULES.md D381, LIKE: a prefix narrower than a
+/// Verifies: [DESIGN] RULES.md D381 (LIKE). A prefix narrower than a
 /// histogram's bucket keeps its part of the bucket, placed by its
 /// characters; a pattern with `_` after its prefix keeps the share of the
 /// sampled strings with the prefix that it keeps, near its rows, not a
@@ -170,10 +170,10 @@ fn narrow_prefixes_and_single_character_wildcards_are_estimated() {
     let db = database("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE N (ID INTEGER, S VARCHAR(20))", &[("N", rows)]);
     db.maintain().unwrap();
     let s = db.session("APP");
-    // name123 and name1230 to name1239: 11 values of 10 rows each.
+    // name123 and name1230 to name1239 are 11 values of 10 rows each.
     let (narrow, plan) = estimated(&s, "SELECT * FROM N WHERE S LIKE 'name123%'");
     assert!(within(narrow, 110.0, 3.0), "{narrow}\n{plan}");
-    // name409 to name499 by tens: 10 values. name120 to name129: 10 of
+    // name409 to name499 by tens are 10 values. name120 to name129 are 10 of
     // the 111 values beginning name12, far below a quarter of them.
     let (wild, plan) = estimated(&s, "SELECT * FROM N WHERE S LIKE 'name4_9'");
     assert!(within(wild, 100.0, 1.5), "{wild}\n{plan}");
@@ -181,7 +181,7 @@ fn narrow_prefixes_and_single_character_wildcards_are_estimated() {
     assert!(within(last, 100.0, 1.3), "{last}\n{plan}");
 }
 
-/// Verifies: [DESIGN] RULES.md D382, a small table: of a table its sample
+/// Verifies: [DESIGN] RULES.md D382 (a small table). Of a table its sample
 /// holds whole, a conjunction of columns that never go together is
 /// estimated to keep no row, and one that keeps a few rows near them.
 #[test]
@@ -194,18 +194,18 @@ fn a_small_tables_conjunction_is_counted_on_its_sample() {
     let (none, plan) = estimated(&s, "SELECT * FROM P WHERE B = 1 AND S < 1");
     assert!(none < 1.0, "{none}\n{plan}");
     let (few, plan) = estimated(&s, "SELECT * FROM P WHERE B = 1 AND S < 10");
-    // S of 1 and 9: 2 of its 40 values.
+    // S of 1 and 9 is 2 of its 40 values.
     assert!(within(few, 40.0, 1.2), "{few}\n{plan}");
 }
 
-/// Verifies: [DESIGN] RULES.md D1130, LIKE: of names of words drawn from
+/// Verifies: [DESIGN] RULES.md D1130 (LIKE). Of names of words drawn from
 /// a list, a pattern of one word and `%` is estimated by the share of
 /// the sampled names that begin with it, near the rows it keeps, of
 /// either engine, where the histogram's buckets placed it at an
 /// equality's few rows.
 #[test]
 fn a_prefix_the_sample_holds_enough_of_is_estimated_by_its_share() {
-    // Of the words that begin the parts' names of the decision support benchmark.
+    // Words of colours, as generated part names begin.
     let words: Vec<&str> = concat!(
         "almond antique aquamarine azure beige bisque black blanched blue blush brown burlywood burnished ",
         "chartreuse chiffon chocolate coral cornflower cornsilk cream cyan dark deep dim dodger drab ",
@@ -231,7 +231,7 @@ fn a_prefix_the_sample_holds_enough_of_is_estimated_by_its_share() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1279: of either engine, a grouping by a
+/// Verifies: [DESIGN] RULES.md D1279. Of either engine, a grouping by a
 /// time less its seconds is estimated at the minutes it gives, where its
 /// column, a value a row, allowed a group a row; and a grouping by the
 /// first two characters of a string, a value a row too, at their 25
@@ -262,7 +262,7 @@ fn a_grouping_by_an_expression_is_estimated_as_the_sample_shows_it() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1299, D382: two conditions that differ
+/// Verifies: [DESIGN] RULES.md D1299, D382. Two conditions that differ
 /// only in what a function of one name holds are each estimated by its
 /// own share of the sample, whichever is asked first. Of rows all of
 /// February, a day each of its 28, EXTRACT of the month is 2 of every
@@ -272,7 +272,7 @@ fn a_grouping_by_an_expression_is_estimated_as_the_sample_shows_it() {
 /// apart, their difference in hours and in days; and of a document of
 /// one element, the query of that element and of another.
 ///
-/// Regression test: the sample once remembered a function by its name
+/// Regression test. The sample once remembered a function by its name
 /// alone, and the second of each pair was estimated at the first's rows.
 #[test]
 fn conditions_that_differ_in_what_a_function_holds_have_their_own_estimates() {

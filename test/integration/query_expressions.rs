@@ -1,4 +1,4 @@
-//! Query expressions [ISO/IEC 9075:1992 §7.10]: UNION, EXCEPT and
+//! Query expressions [ISO/IEC 9075:1992 §7.10]. UNION, EXCEPT and
 //! INTERSECT, CORRESPONDING, table value constructors [§7.2], TABLE, and
 //! select lists with `<as clause>`s and `<qualifier>`.* [§7.9].
 
@@ -9,7 +9,7 @@ use turborel::value::DataType;
 use crate::common::{code, exec, expected, rows, setup, sorted};
 use turborel::value::Spelled;
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.10 GR1b]: of a row with m
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.10 GR1b]. Of a row with m
 /// duplicates in the first operand and n in the second, UNION gives one if
 /// m > 0 or n > 0, UNION ALL m + n; EXCEPT one if m > 0 and n = 0, EXCEPT
 /// ALL max(m - n, 0); INTERSECT one if m > 0 and n > 0, INTERSECT ALL
@@ -33,9 +33,9 @@ fn set_operators_count_duplicates_7_10() {
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §3.1.3 h, i, §7.10 GR1b ii 1]:
-/// two null values are not distinct, so rows of nulls are duplicates and
-/// UNION gives "exactly one duplicate" of them: one null row of the seven
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §3.1.3 h, i, §7.10 GR1b ii 1].
+/// Two null values are not distinct, so rows of nulls are duplicates and
+/// UNION gives "exactly one duplicate" of them, one null row of the seven
 /// nulls of one operand and the one of the other; rows alike but for a
 /// null in one of them are distinct, and a row null in the same column
 /// as another, equal elsewhere, is not. UNION ALL keeps every null. Read
@@ -61,7 +61,7 @@ fn union_over_nulls_gives_one_null_row_7_10() {
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.10 F]: INTERSECT binds more
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.10 F]. INTERSECT binds more
 /// tightly than UNION and EXCEPT, which are applied left to right;
 /// parentheses group; a set operation is a subquery's query expression
 /// [§7.11], also in parentheses of its own.
@@ -82,7 +82,7 @@ fn set_operations_nest_as_written_7_10() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.10 SR9b, SR10b, SR12b,
-/// §9.3]: the operands are of one degree, each column of the type §9.3
+/// §9.3]. The operands are of one degree, each column of the type §9.3
 /// gives, named if both operands name it so, and NOT NULL if both are;
 /// character strings and numbers do not mix. SQL-86's rules that each
 /// operand select only columns, of identical descriptions [X3.135-1986 §8.3
@@ -107,7 +107,7 @@ fn set_operation_results_take_both_operands_types_7_10() {
     assert_eq!(code(&s, "VALUES 1 INTERSECT VALUES 'A'"), Code::SyntaxRule, "SR10b ii");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §13.1 SR10]: ORDER BY of a set
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §13.1 SR10]. ORDER BY of a set
 /// operation names a column of its result by position, or by its name if
 /// one column has it, unqualified.
 #[test]
@@ -122,9 +122,9 @@ fn set_operations_are_ordered_by_result_columns_13_1() {
     assert_eq!(code(&s, "SELECT ID FROM T UNION SELECT CODE AS ID FROM U ORDER BY 2"), Code::SyntaxRule, "position");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.10 SR9a]: CORRESPONDING
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.10 SR9a]. CORRESPONDING
 /// makes each operand the columns both name, in the first's order, or
-/// those its BY list names, in that order: names each operand has once, and
+/// those its BY list names, in that order, names each operand has once, and
 /// of both, at least one.
 #[test]
 fn corresponding_columns_are_matched_by_name_7_10() {
@@ -140,7 +140,7 @@ fn corresponding_columns_are_matched_by_name_7_10() {
     assert_eq!(code(&s, "SELECT ID, ID FROM T UNION CORRESPONDING SELECT ID FROM U"), Code::SyntaxRule, "i");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.2, §7.1]: a table value
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.2, §7.1]. A table value
 /// constructor is the UNION ALL of its rows, each a list in parentheses or
 /// one element, all of one degree, its columns of the types §9.3 gives;
 /// a row subquery is a row; its expressions may refer outward and be
@@ -165,7 +165,7 @@ fn table_value_constructors_7_2() {
     assert_eq!(code(&s, "VALUES COUNT(*)"), Code::SyntaxRule, "no argument source");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.10 SR2, SR13b]: TABLE t is
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.10 SR2, SR13b]. TABLE t is
 /// (SELECT * FROM t), and a joined table is a query expression, SELECT *
 /// FROM it; under EXISTS, * of a set operation's operand is its columns,
 /// not the literal it is for a query specification alone [§7.9 SR3a].
@@ -184,7 +184,7 @@ fn explicit_and_joined_tables_are_queries_7_10() {
     assert_eq!(code(&s, "T"), Code::Syntax, "a table alone is no <joined table>");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.9 SR4, SR9a, §6.4 SR2b]: an
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.9 SR4, SR9a, §6.4 SR2b]. An
 /// `<as clause>`, with AS or not, names its column, which ORDER BY may
 /// name; `<qualifier>`.* is the columns of the table it designates, but
 /// for a NATURAL or USING join's common columns, and names one in scope.
@@ -205,8 +205,8 @@ fn select_lists_name_and_qualify_columns_7_9() {
     assert_eq!(code(&s, "SELECT T.* FROM T AS X"), Code::SyntaxRule, "X hides T");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §13.8, §7.1 GR2]: INSERT takes
-/// any query expression: a table value constructor of many rows, whose
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §13.8, §7.1 GR2]. INSERT takes
+/// any query expression, such as a table value constructor of many rows, whose
 /// NULL is null and DEFAULT its column's default, also under a set
 /// operation, but not in a subquery; each value fits its column
 /// [X3.135-1986 §8.7 SR6]; the degree is the column list's [SR5].
@@ -228,7 +228,7 @@ fn insert_takes_query_expressions_13_8() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.19 SR6, SR7, SR8, §7.10
-/// SR4]: a view's query is a query expression: one with a set operation is
+/// SR4]. A view's query is a query expression. One with a set operation is
 /// read-only and not grouped, and one whose columns are unnamed needs a
 /// column list; one of `<qualifier>`.* may be updatable; a column added to
 /// a table a view reads by TABLE or `<qualifier>`.* leaves the view as it

@@ -10,8 +10,9 @@ use turborel::params::Params;
 use turborel::value::{DataType, Spelled, Value};
 
 use super::merge::statement;
+use crate::common::texts::texts as rows;
 
-/// Schema A: T (K, N), with rows (1, 10), (1, 5) and (2, 20); V, the
+/// Schema A holds T (K, N), with rows (1, 10), (1, 5) and (2, 20); V, the
 /// grouped, read-only view of K and SUM of N; L, a log in the order its
 /// rows came, by SEQ.
 fn grouped() -> Database {
@@ -29,7 +30,7 @@ fn grouped() -> Database {
     db
 }
 
-/// Schema A: T (K, N, M), with rows (1, 10, 100) and (2, 20, 200); V, the
+/// Schema A holds T (K, N, M), with rows (1, 10, 100) and (2, 20, 200); V, the
 /// updatable view of all of T; W, the updatable view of N and K of V, in
 /// that order; L, a log in the order its rows came.
 fn stacked() -> Database {
@@ -64,16 +65,6 @@ fn logging(a: &Session, view: &str) {
         "CREATE TRIGGER I_{view} INSTEAD OF INSERT ON {view} REFERENCING NEW AS NW FOR EACH ROW INSERT INTO L (WHAT, K, N) VALUES ('INS', NW.K, NW.N)"
     ))
     .unwrap();
-}
-
-/// The rows of `query` in `s`, each its values as text joined by commas.
-fn rows(s: &Session, query: &str) -> Vec<String> {
-    let mut c = s.open_cursor(query).unwrap();
-    let mut out = Vec::new();
-    while let Some(row) = c.fetch().unwrap() {
-        out.push(row.iter().map(|v| v.to_string().trim_end().to_owned()).collect::<Vec<_>>().join(","));
-    }
-    out
 }
 
 /// L's rows, in the order they came, without SEQ.

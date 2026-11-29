@@ -1,18 +1,9 @@
 //! SQL/PSM function bodies run where a query evaluates them [ISO/IEC
-//! 9075-4:2006 draft §11.2]: savepoints, atomic compounds and local
+//! 9075-4:2006 draft §11.2]. Savepoints, atomic compounds and local
 //! cursors fetched by position, and the cursor states a body refuses.
 
-use turborel::db::Database;
-
+use crate::common::made::defined_rows as defined;
 use crate::common::{rows, state};
-
-/// Schema A: T (K, N), rows (1, 10), (2, 20), (3, 30).
-fn defined() -> Database {
-    let db = Database::new();
-    db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, N INTEGER)").unwrap();
-    db.session("A").run("INSERT INTO T VALUES (1, 10), (2, 20), (3, 30)").unwrap();
-    db
-}
 
 /// Verifies: [ISO/IEC 9075-4:2006 draft §12.3] FETCH ABSOLUTE and
 /// RELATIVE move a function's local cursor, which is scrollable, to the

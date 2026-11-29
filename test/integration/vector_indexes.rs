@@ -1,5 +1,5 @@
 //! The vector index methods "diskann", "hnsw" and "ivf" through SQL
-//! (the vector design document §10, RULES.md D94): their recall
+//! (the vector design document §10, RULES.md D94). Their recall
 //! against FETCH EXACT, DML and rollback, recovery, options, memory and
 //! what each refuses. The fixture is `vector_indexes/fixture.rs`;
 //! recovery and refusals are `vector_indexes/durable.rs`; the built-in
@@ -27,7 +27,7 @@ fn create(method: &str, metric: &str) -> String {
     format!("CREATE INDEX T_V ON T (V) USING {method} WITH ({}.METRIC = {metric})", method.to_ascii_uppercase())
 }
 
-/// Verifies: [EXTENSION] vector_standard §10.1, §13 R13.1: CREATE INDEX
+/// Verifies: [EXTENSION] vector_standard §10.1, §13 R13.1. CREATE INDEX
 /// ... USING each method makes an index FETCH APPROX of a distance of its
 /// metric reads, EXPLAIN naming it, whose ten nearest rows are, over the
 /// fixture's queries, at least nine in ten of the exact ones; FETCH EXACT
@@ -53,7 +53,7 @@ fn each_method_finds_the_exact_nearest_rows_r13_1() {
     }
 }
 
-/// Verifies: [EXTENSION] vector_standard §10.2: CREATE VECTOR INDEX of each
+/// Verifies: [EXTENSION] vector_standard §10.2. CREATE VECTOR INDEX of each
 /// organization makes an index of its method that FETCH APPROX reads, of
 /// COSINE by default, as well as one made by CREATE INDEX.
 #[test]
@@ -74,8 +74,8 @@ fn create_vector_index_makes_each_method_10_2() {
     }
 }
 
-/// Verifies: [EXTENSION] vector_standard §10.5, RULES.md D29, D94:
-/// an index follows DML; a deleted row is never answered, an updated one
+/// Verifies: [EXTENSION] vector_standard §10.5, RULES.md D29, D94.
+/// An index follows DML; a deleted row is never answered, an updated one
 /// is found at its new vector, a null vector is not indexed, and a rolled
 /// back insert is not answered, its entry taken back.
 #[test]
@@ -105,7 +105,7 @@ fn dml_and_rollback_are_followed_10_5() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D41: a vector index's options are in
+/// Verifies: [EXTENSION] RULES.md D41. A vector index's options are in
 /// INFORMATION_SCHEMA.INDEX_OPTIONS; ALTER INDEX ... SET of an option that
 /// changes in place (efSearch, a search list, NPROBE) keeps the index, and
 /// of one that rebuilds it (M, R, the list count) rebuilds it; each still
@@ -141,9 +141,9 @@ fn options_are_shown_and_altered_d41() {
     }
 }
 
-/// Verifies: [EXTENSION] vector_standard R10.3, R8.2, R3.11: each method
+/// Verifies: [EXTENSION] vector_standard R10.3, R8.2, R3.11. Each method
 /// refuses (SQLCODE -900) an index of a column that is not a VECTOR, of
-/// two columns, or of a metric it may not order by: the graphs a
+/// two columns, or of a metric it may not order by. The graphs refuse a
 /// metric that is not SYMMETRIC and NON_NEGATIVE (DOT), which IVF takes;
 /// an unknown metric is SQLCODE -103.
 #[test]
@@ -166,7 +166,7 @@ fn each_method_refuses_what_it_cannot_index_r10_3() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D38: an index whose memory the budget
+/// Verifies: [EXTENSION] RULES.md D38. An index whose memory the budget
 /// cannot hold is refused it (SQLCODE -918) rather than exceed it, and the
 /// table is still answered exactly.
 #[test]

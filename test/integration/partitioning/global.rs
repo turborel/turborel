@@ -1,4 +1,4 @@
-//! Global indexes: one index over every partition's rows, of a key that
+//! Global indexes, each one index over every partition's rows, of a key that
 //! lacks the partition key.
 
 use turborel::error::Code;
@@ -11,7 +11,7 @@ use super::{plan, sales};
 /// The global index of SALES's constraint ONE_ID.
 const ONE_ID: &str = "S.SALES.ONE_ID\u{0}\u{0}GLOBAL";
 
-/// Verifies: [EXTENSION] RULES.md D157: a UNIQUE constraint without the
+/// Verifies: [EXTENSION] RULES.md D157. A UNIQUE constraint without the
 /// partition key is held by one global index over the partitions' rows,
 /// each row's entry made as it is written, the key refused in any other
 /// partition, SQLCODE -201; an entry taken back with its statement rolled
@@ -38,7 +38,7 @@ fn a_global_index_holds_a_key_across_partitions() {
     assert_eq!(sorted(&s, "SELECT AMOUNT FROM SALES WHERE ID = 1"), ["14.00"]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D157: a read fixing the key of a global
+/// Verifies: [EXTENSION] RULES.md D157. A read fixing the key of a global
 /// index probes it, once, not each partition, and finds the row in
 /// whichever partition holds it; a read that does not fix it reads the
 /// partitions.
@@ -60,7 +60,7 @@ fn a_global_index_is_read() {
     assert!(!shown.contains("GLOBAL"), "{shown}");
 }
 
-/// Verifies: [EXTENSION] RULES.md D157: ATTACH adds the rows attached to
+/// Verifies: [EXTENSION] RULES.md D157. ATTACH adds the rows attached to
 /// the global index before they are checked, so a key another partition
 /// holds is refused, SQLCODE -201, and the index left as it was; DETACH
 /// takes its rows out, so the key may be written again; TRUNCATE of a
@@ -90,10 +90,11 @@ fn attach_and_detach_change_a_global_index() {
     exec(&s, "INSERT INTO SALES VALUES (1, DATE '2026-05-01', 14), (2, DATE '2026-05-01', 15)").unwrap();
     exec(&s, "COMMIT").unwrap();
     assert_eq!(sorted(&s, "SELECT ID FROM SALES"), ["1", "2"]);
-    assert!(exec(&s, &format!("DROP INDEX \"{ONE_ID}\"")).is_err());
+    exec(&s, "COMMIT").unwrap();
+    assert_eq!(exec(&s, &format!("DROP INDEX \"{ONE_ID}\"")).err(), Some(Code::Api), "it enforces UNIQUE");
 }
 
-/// Verifies: [EXTENSION] RULES.md D157: a constraint holding the partition
+/// Verifies: [EXTENSION] RULES.md D157. A constraint holding the partition
 /// key needs no global index; one dropped takes its global index with it.
 #[test]
 fn a_global_index_is_made_only_when_needed() {
@@ -108,9 +109,9 @@ fn a_global_index_is_made_only_when_needed() {
     exec(&s, "INSERT INTO SALES VALUES (1, DATE '2025-03-01', 10), (1, DATE '2026-03-01', 11)").unwrap();
 }
 
-/// Verifies: [EXTENSION] RULES.md D157: a global index is the same after
-/// recovery from the log alone and after a checkpoint: of the rows written
-/// and attached, not those detached, and still holding its key.
+/// Verifies: [EXTENSION] RULES.md D157. A global index is the same after
+/// recovery from the log alone and after a checkpoint. It holds the rows written
+/// and attached, not those detached, and still holds its key.
 #[test]
 fn a_global_index_is_recovered() {
     let scratch = Scratch::new("partitioning-global");
@@ -144,10 +145,10 @@ fn a_global_index_is_recovered() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D157, D750: updates that keep the key of
+/// Verifies: [EXTENSION] RULES.md D157, D750. Updates that keep the key of
 /// a global index still give it an entry each, and collection, which
 /// reads the row of every version superseded in a partition under a
-/// global index, takes each back: one entry a row once they are collected.
+/// global index, takes each back, leaving one entry a row once they are collected.
 #[test]
 fn collection_takes_back_the_global_entries_of_kept_keys() {
     let (db, s) = sales();

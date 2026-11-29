@@ -233,7 +233,7 @@ impl Index for Fake {
 }
 
 /// A database with the fake method `fakeann` and TEST_DIST, and schema
-/// S's table T (ID INTEGER, X DOUBLE PRECISION, C INTEGER) of `n` rows:
+/// S's table T (ID INTEGER, X DOUBLE PRECISION, C INTEGER) of `n` rows.
 /// X is the row's number, C its number modulo 1000.
 pub fn database(n: usize) -> (Database, Log) {
     let db = Database::new();

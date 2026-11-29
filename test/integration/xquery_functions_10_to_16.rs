@@ -1,5 +1,5 @@
 //! The functions and operators of XQuery 1.0 [XQueryFO] of §10 to §16,
-//! as XMLQUERY calls them [ISO/IEC 9075-14:2006 draft §6.18]: durations,
+//! as XMLQUERY calls them [ISO/IEC 9075-14:2006 draft §6.18]. Durations,
 //! dates and times, QNames, binary values, nodes, sequences and the
 //! context, of the documents and with the helpers of
 //! `xquery_functions.rs`.
@@ -7,7 +7,7 @@
 use crate::xquery_functions::{code, codes, orders, value_of, values};
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR2, GR3] [XQueryFO
-/// §10.4, §10.5] durations compared and taken apart: a yearMonthDuration
+/// §10.4, §10.5] durations compared and taken apart, with a yearMonthDuration
 /// and a dayTimeDuration ordered, durations of the two kinds equal by
 /// months and seconds, their components; `lt` of `xs:duration`
 /// err:XPTY0004.
@@ -70,7 +70,7 @@ fn dates_and_times_xqueryfo_10() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR2, GR3] [XQueryFO §10.6,
-/// §10.8] the arithmetic of durations, dates and times: durations added,
+/// §10.8] the arithmetic of durations, dates and times, with durations added,
 /// scaled and divided; dates and times subtracted to a dayTimeDuration;
 /// a duration added to a date, a month past its last day pinned; a date
 /// past 9999 err:FODT0001; a combination the mapping lacks err:XPTY0004.
@@ -185,7 +185,7 @@ fn binary_values_xqueryfo_12() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR2, GR3] [XQueryFO §14]
-/// the functions on nodes: names, numbers, languages and roots; the node
+/// the functions on nodes, with names, numbers, languages and roots; the node
 /// comparisons by identity and document order; the context item no node
 /// err:FOTY0011.
 #[test]
@@ -209,7 +209,7 @@ fn nodes_xqueryfo_14() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR2, GR3] [XQueryFO
-/// §15.1] the functions of sequences: positions, distinct values,
+/// §15.1] the functions of sequences, with positions, distinct values,
 /// insertion and removal, reversal and subsequences; the cardinality
 /// checks err:FORG0003, err:FORG0004 and err:FORG0005.
 #[test]
@@ -261,7 +261,7 @@ fn equality_and_node_sets_xqueryfo_15_2() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR2, GR3] [XQueryFO §15.4]
-/// the aggregates: count, avg, max, min and sum of numbers, of durations,
+/// the aggregates, with count, avg, max, min and sum of numbers, of durations,
 /// of strings by collation, of untyped values as doubles; the empty
 /// sequence's; values of no common type err:FORG0006.
 #[test]
@@ -297,7 +297,7 @@ fn documents_and_ids_xqueryfo_15_5() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR1, GR2] [XQueryFO §16]
-/// the context functions: the position and size of a predicate's focus;
+/// the context functions, with the position and size of a predicate's focus;
 /// the current dateTime, the same at each call, its date and time, in
 /// the session's implicit time zone; the default collation the code point
 /// collation, or the prolog's; the static base URI none, or the prolog's.

@@ -3,9 +3,10 @@
 //! definitions seen by their owners alone, and routines of array
 //! parameters and results (Features S203, S204).
 
-use turborel::db::{Database, Session};
+use crate::common::texts::texts as rows;
+use turborel::db::Database;
 
-/// Schema A: T (K) of rows 1 and 2; function F of a parameter and a
+/// Schema A holds T (K) of rows 1 and 2; function F of a parameter and a
 /// result, and procedure P of each mode.
 fn defined() -> Database {
     let db = Database::new();
@@ -18,18 +19,8 @@ fn defined() -> Database {
     db
 }
 
-/// The rows of `query` in `s`, each its values as text joined by commas.
-fn rows(s: &Session, query: &str) -> Vec<String> {
-    let mut c = s.open_cursor(query).unwrap();
-    let mut out = Vec::new();
-    while let Some(row) = c.fetch().unwrap() {
-        out.push(row.iter().map(|v| v.to_string().trim_end().to_owned()).collect::<Vec<_>>().join(","));
-    }
-    out
-}
-
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.60 GR3, §4.35.5] ROUTINES shows each
-/// routine of an SQL routine body: its kind, specific name, result type,
+/// routine of an SQL routine body, with its kind, specific name, result type,
 /// body kind, determinism, data access and null-call, a procedure of no
 /// result and no null-call; and its specific name implicit if none was
 /// written [SR9s].

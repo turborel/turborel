@@ -1,5 +1,5 @@
 //! Settings a plug-in of every kind declares and reads as an engine does
-//! (RULES.md D36): declared under its own name as it is registered, their
+//! (RULES.md D36). Declared under its own name as it is registered, their
 //! values told it as they are published, from a snapshot, by one hook
 //! (`Configurable`); shown in INFORMATION_SCHEMA.SETTINGS. The engines'
 //! own are tested in `engine_settings.rs`.
@@ -340,7 +340,7 @@ fn kinds() -> Vec<(&'static str, Register)> {
     ]
 }
 
-/// The setting `setting` as INFORMATION_SCHEMA.SETTINGS shows it: its
+/// The setting `setting` as INFORMATION_SCHEMA.SETTINGS shows it, its
 /// value, source, effect, started value and whether a change waits.
 fn shown(db: &Database, setting: &str) -> Vec<String> {
     let sql = format!(
@@ -350,12 +350,12 @@ fn shown(db: &Database, setting: &str) -> Vec<String> {
     rows(&db.session("ANYONE"), &sql).unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D36, R-SAFE-3: a plug-in of every kind (an
+/// Verifies: [DESIGN] RULES.md D36, R-SAFE-3. A plug-in of every kind (an
 /// index method, a scalar and an aggregate function, a system table, a
 /// catalog's and a log's storage, a hash function, an encoding,
 /// credentials, a server's connections, a spill, a data type, a log, a
 /// diagnostics sink, a clock) declares its setting as it is registered
-/// and is told its value: its default at once, each value the database is
+/// and is told its value, its default at once, each value the database is
 /// given after, its default again once reset; INFORMATION_SCHEMA.SETTINGS
 /// shows it.
 #[test]
@@ -374,10 +374,10 @@ fn a_plug_in_of_every_kind_reads_its_settings_as_they_are_published() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D36: a setting a plug-in of any kind
+/// Verifies: [DESIGN] RULES.md D36. A setting a plug-in of any kind
 /// declares outside its own name, or of a built-in setting's name, is
 /// refused, the plug-in neither registered nor told; one of no settings
-/// is registered as before.
+/// is registered all the same.
 #[test]
 fn a_plug_ins_setting_outside_its_name_is_refused() {
     for (setting, register) in kinds() {
@@ -385,7 +385,7 @@ fn a_plug_ins_setting_outside_its_name_is_refused() {
         let stray = Noted::new("OTHER.DEPTH");
         assert_eq!(register(&db, stray.clone()).map_err(|e| e.sqlcode()), Err(-910_i32), "{setting}");
         assert_eq!(stray.told(), -1, "{setting}: not told");
-        assert!(db.setting("OTHER.DEPTH").is_err(), "{setting}: not declared");
+        assert_eq!(db.setting("OTHER.DEPTH").err().map(|e| e.code), Some(Code::Api), "{setting}: not declared");
     }
     let db = Database::new();
     let builtin = Noted::new("LOCKS.WAIT");
@@ -395,9 +395,9 @@ fn a_plug_ins_setting_outside_its_name_is_refused() {
     db.register_index_method(Box::new(turborel::index::HashMethod::in_memory())).unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D36: a plug-in's setting that takes effect
+/// Verifies: [DESIGN] RULES.md D36. A plug-in's setting that takes effect
 /// as it starts (`Effect::Start`) is kept as it started, that value shown
-/// as STARTED_VALUE: a change is shown waiting for a restart (IS_PENDING
+/// as STARTED_VALUE. A change is shown waiting for a restart (IS_PENDING
 /// YES) until the plug-in is registered again, which takes it.
 #[test]
 fn a_plug_ins_setting_taking_effect_at_its_start_waits_for_it() {
@@ -414,8 +414,8 @@ fn a_plug_ins_setting_taking_effect_at_its_start_waits_for_it() {
     assert_eq!(shown(&db, "NOTEDIX.DEPTH"), ["5,DATABASE,START,5,NO"]);
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D36: plug-ins' settings are kept with
-/// the definitions: plug-ins registered again before the database is
+/// Verifies: [DESIGN] RULES.md D25, D36. Plug-ins' settings are kept with
+/// the definitions. Plug-ins registered again before the database is
 /// opened again, a catalog's and a log's storage and a function, are told
 /// their defaults, then the values given before as it opens, replayed.
 #[test]

@@ -77,7 +77,7 @@ fn used(a: &Session, n: i32) {
     a.commit().unwrap();
 }
 
-/// Verifies: [EXTENSION] RULES.md D74: each kind of definition that keeps
+/// Verifies: [EXTENSION] RULES.md D74. Each kind of definition that keeps
 /// its text, made calling a registered function, is used so after it is
 /// made, by a session that refuses such calls of its own.
 #[test]
@@ -87,7 +87,7 @@ fn stored_calls_are_taken_when_used() {
     used(&db.session("A"), 1);
 }
 
-/// Verifies: [EXTENSION] RULES.md D74, D25: each such definition is read
+/// Verifies: [EXTENSION] RULES.md D74, D25. Each such definition is read
 /// again so after the database is closed and opened, and after a crash,
 /// its definitions replayed from the log.
 #[test]
@@ -108,7 +108,7 @@ fn stored_calls_survive_reopen_and_crash_recovery() {
     used(&db.session("A"), 2);
     db.close().unwrap();
     drop(db);
-    // Made again, but crashed before a checkpoint: replayed from the log.
+    // Made again, but crashed before a checkpoint, so replayed from the log.
     std::fs::remove_dir_all(&dir).unwrap();
     let db = open();
     define(&db);
@@ -120,7 +120,7 @@ fn stored_calls_survive_reopen_and_crash_recovery() {
     used(&db.session("A"), 4);
 }
 
-/// Verifies: [EXTENSION] RULES.md D74: with SQL.FUNCTION_CALLS OFF, a
+/// Verifies: [EXTENSION] RULES.md D74. With SQL.FUNCTION_CALLS OFF, a
 /// definition calling a registered function is refused as it is made, by
 /// a session or the database; a `<default option>` calls none, either
 /// way [ISO/IEC 9075-2:2023 §11.5].
@@ -146,9 +146,9 @@ fn stored_calls_are_refused_while_off() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D74: with SQL.FUNCTION_CALLS OFF, a
+/// Verifies: [EXTENSION] RULES.md D74. With SQL.FUNCTION_CALLS OFF, a
 /// definition made on others that call a registered function is taken,
-/// theirs read again as they were made: a view of a view, a column added
+/// theirs read again as they were made. They are a view of a view, a column added
 /// to a table of a generated column and a CHECK, and a table of a domain.
 #[test]
 fn older_stored_calls_are_taken_while_off() {
@@ -170,7 +170,7 @@ fn older_stored_calls_are_taken_while_off() {
     assert_eq!(exec(&a, "INSERT INTO D2 VALUES (0)"), Err(Code::Constraint));
 }
 
-/// Verifies: [EXTENSION] RULES.md D74, D92: a key part of an index calling
+/// Verifies: [EXTENSION] RULES.md D74, D92. A key part of an index calling
 /// a registered function is read as the statement wrote it, so with
 /// SQL.FUNCTION_CALLS OFF the call is a syntax error, and with it ON the
 /// call is bound and refused as it can raise.

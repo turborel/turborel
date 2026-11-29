@@ -10,7 +10,7 @@ use super::{COLUMNS, alike, compared, left, of_store, plan, rule, tables};
 const ENUMERATED: &str = "(join order by DPccp: ";
 
 /// Verifies: [X3.135-1986 §5.20 GR2b, §5.21 GR2]; [DESIGN] RULES.md D373,
-/// D300: a chain written with a product first, whose conjunct over two
+/// D300. A chain written with a product first, whose conjunct over two
 /// operands has a part that can raise of one, a quotient by a column, is
 /// enumerated with the rule and not without it; a collated equality's
 /// sort keys, made columns of their operands, are a hash join's keys; one of a
@@ -40,10 +40,10 @@ fn hoisted_parts_let_chains_be_enumerated() {
 }
 
 /// Verifies: [ISO/IEC 9075:1992 §7.11 GR1, §7.5 GR1c]; [DESIGN] RULES.md
-/// D373, D313: a scalar subquery that may give more than one row, unnested
+/// D373, D313. A scalar subquery that may give more than one row, unnested
 /// to a LEFT join of the chain and its `SINGLE`, has the join moved onto
 /// the operand it reads and `SINGLE` hoisted onto that operand under a
-/// guard: the rows and the error of more than one row are alike with the
+/// guard. The rows and the error of more than one row are alike with the
 /// rule and without it, of a three-table query.
 #[test]
 fn single_rows_of_scalar_subqueries_are_hoisted() {
@@ -58,7 +58,7 @@ fn single_rows_of_scalar_subqueries_are_hoisted() {
 }
 
 /// Verifies: [X3.135-1986 §5.20 GR2b, §5.9 GR5]; [DESIGN] RULES.md D373,
-/// D15, R-TEST-7: a hoisted part that raises of a row of Z raises nothing
+/// D15, R-TEST-7. A hoisted part that raises of a row of Z raises nothing
 /// when another operand of the product is empty, and raises when it has a
 /// row, though no row of it joins Z's; alike of an ON's part of the
 /// operand that supplies nulls; a part of two operands still raises of a
@@ -88,8 +88,8 @@ fn hoisted_parts_raise_as_the_product_would() {
     }
 }
 
-/// Verifies: [ISO/IEC 9075:1992 §7.5 GR1c, GR5]; [DESIGN] RULES.md D373:
-/// an ON's raising part of the operand that supplies nulls is hoisted, a
+/// Verifies: [ISO/IEC 9075:1992 §7.5 GR1c, GR5]; [DESIGN] RULES.md D373.
+/// An ON's raising part of the operand that supplies nulls is hoisted, a
 /// sort key of either, and a raising part of an inner join's; a raising
 /// part of the preserved operand, of a FULL join, and a sum that cannot
 /// raise of its INTEGER columns are left. The rows of each are alike with
@@ -118,7 +118,7 @@ fn outer_joins_keep_their_rows_hoisted() {
     }
 }
 
-/// Verifies: [EXTENSION] [GS §23.1]; [DESIGN] RULES.md D373: a part that
+/// Verifies: [EXTENSION] [GS §23.1]; [DESIGN] RULES.md D373. A part that
 /// needs a guard over an operand that is a table function is not hoisted,
 /// as the guard would evaluate the function again; the query runs WCC
 /// once, one row of GRAPH_ALGO_RUNS, its rows alike with the rule on and

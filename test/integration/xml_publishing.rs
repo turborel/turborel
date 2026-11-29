@@ -1,12 +1,13 @@
-//! SQL/XML's publishing operators [ISO/IEC 9075-14:2006 draft §6]:
+//! SQL/XML's publishing operators [ISO/IEC 9075-14:2006 draft §6].
 //! XMLCOMMENT, XMLCONCAT, XMLPI and XMLTEXT.
 
 use turborel::db::{Database, Session};
 use turborel::error::{Code, SqlState};
 
-use crate::common::{code, fetched, rows, sorted};
+use crate::common::texts::sqlstate_of as state;
+use crate::common::{code, rows, sorted};
 
-/// Schema A: table T of an INTEGER K, a VARCHAR(20) S and an XML X, of one
+/// Schema A holds table T of an INTEGER K, a VARCHAR(20) S and an XML X, of one
 /// row (1, 'a b', <a/>) and one (2, NULL, NULL).
 fn values() -> Database {
     let db = Database::new();
@@ -23,13 +24,8 @@ fn serialized(a: &Session, xml: &str) -> Vec<String> {
     sorted(a, &format!("SELECT K, XMLSERIALIZE(CONTENT {xml} AS VARCHAR(100)) FROM T"))
 }
 
-/// The SQLSTATE of the error of `sql`.
-fn state(a: &Session, sql: &str) -> SqlState {
-    fetched(a, sql).expect_err(sql).sqlstate()
-}
-
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.11 SR1, SR3, GR2 to GR5]
-/// XMLCOMMENT: a comment node of the string; the null value of the null
+/// XMLCOMMENT gives a comment node of the string; the null value of the null
 /// value; one of two hyphens together or a hyphen last 2200S; of
 /// XML(CONTENT(UNTYPED)), a document node, RETURNING CONTENT, implicit,
 /// and of XML(SEQUENCE) RETURNING SEQUENCE.
@@ -52,7 +48,7 @@ fn xmlcomment_6_11() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.19 SR1, SR3, GR2, GR5 to GR7]
-/// XMLTEXT: a text node of the string, escaped as it is serialized; the
+/// XMLTEXT gives a text node of the string, escaped as it is serialized; the
 /// null value of the null value; one of a character XML does not hold,
 /// 0N002 [§9.8 GR9a ii].
 #[test]
@@ -66,7 +62,7 @@ fn xmltext_6_19() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.17 SR1 to SR4, GR1 to GR10]
-/// [XQuery §3.7.3.5] XMLPI: a processing instruction of the target and
+/// [XQuery §3.7.3.5] XMLPI gives a processing instruction of the target and
 /// the string, its leading white space removed; of '' if none is written;
 /// the null value of the null value; a target of no NCName or of `xml` in
 /// any case SQLCODE -103; content holding '?>' 2200T.
@@ -88,7 +84,7 @@ fn xmlpi_6_17() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.12 SR2, SR4, GR1 to GR4,
-/// §10.14] XMLCONCAT: every item of each value that is not null, in
+/// §10.14] XMLCONCAT gives every item of each value that is not null, in
 /// order; the null value if every one is; RETURNING CONTENT, implicit, a
 /// document node of XML(CONTENT(UNTYPED)) of untyped values, else
 /// XML(CONTENT(ANY)); RETURNING SEQUENCE, of XML(SEQUENCE); two values or
@@ -119,7 +115,7 @@ fn publishing_takes_character_strings() {
     }
 }
 
-/// Schema A: table P of a VARCHAR(10) DEPT, a VARCHAR(10) NAME and an
+/// Schema A holds table P of a VARCHAR(10) DEPT, a VARCHAR(10) NAME and an
 /// INTEGER RANK, three in 'a', one in 'b' of a null name.
 fn people() -> Database {
     let db = Database::new();
@@ -132,7 +128,7 @@ fn people() -> Database {
     db
 }
 
-/// Verifies: [ISO/IEC 9075-14:2006 draft §11.2 GR2, §10.14] XMLAGG: the
+/// Verifies: [ISO/IEC 9075-14:2006 draft §11.2 GR2, §10.14] XMLAGG gives the
 /// XML values of each group concatenated in the order of the sort keys,
 /// each in its direction; a null value left out; the null value of a group
 /// of none not null, and of no rows.

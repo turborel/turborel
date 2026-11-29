@@ -3,7 +3,7 @@
 //! (RULES.md D340, D1113), taken from the second grouping's table of each
 //! partition. The rows and their order are those the plan run alone
 //! gives, and a pair whose second no partition makes whole in a table is
-//! read as before.
+//! read group by group.
 
 use turborel::db::{Database, Session};
 use turborel::params::Params;
@@ -19,7 +19,7 @@ const ROWS: i64 = 12_000;
 const GROUPS: i64 = 600;
 
 /// Tables C, of the column store in groups of 2048, and R, of the row
-/// store, alike: K, a key; G, one of 600, each of 20 rows scattered among
+/// store, alike. K is a key; G, one of 600, each of 20 rows scattered among
 /// the others', null for every 41st; S, a text of 150 values, four of G
 /// each; N, of 1 to 7 values in a group of G by what 7 leaves of G, so
 /// many groups tie on each count of them, null for every 13th.
@@ -90,7 +90,7 @@ fn paired_part(shown: &str) -> bool {
 }
 
 /// Of `sql` analyzed as it runs in parallel, a sort's first rows over a
-/// pair under a projection: the rows given, those counted of the second
+/// pair under a projection. It gives the rows given, those counted of the second
 /// grouping, and those counted of the projection over the part. Its rows
 /// run in parallel are those it gives alone.
 fn counted(s: &Session, sql: &str) -> (u64, Option<u64>, Option<u64>) {
@@ -111,7 +111,7 @@ fn number(s: &Session, sql: &str) -> u64 {
 /// Verifies: [X3.135-1986 §8.3 GR3b] [ISO/IEC 9075-2:2023 §7.17 GR6]
 /// (RULES.md D1281) the first rows of a sort over a pair of groupings run
 /// as one part, taken from the second grouping's tables, are the rows the
-/// plan run alone gives, in its order: by the count of distinct values,
+/// plan run alone gives, in its order. They are ordered by the count of distinct values,
 /// which many groups tie on at the last row asked, where the group whose
 /// first row came earlier is given; past an offset that ends among peers;
 /// of a text key under a WHERE clause; by the count and then the key; by
@@ -147,7 +147,7 @@ fn the_first_rows_of_a_sort_over_a_pair_are_the_plans() {
 /// Verifies: [EXTENSION] (RULES.md D1281, D1254, D378) EXPLAIN ANALYZE of
 /// a sort's first rows over a pair made by batch counts the second
 /// grouping the groups its tables made, and the projection the rows the
-/// partitions kept for the sort, fewer than the groups: by a set function
+/// partitions kept for the sort, fewer than the groups. The sort is by a set function
 /// alone, whose groups are picked before their rows are made, and by a
 /// grouping column.
 #[test]
@@ -173,7 +173,7 @@ fn an_analyzed_sort_over_a_pair_takes_its_first_rows_from_the_seconds_tables() {
 /// Verifies: [ISO/IEC 9075-2:2023 §7.17 GR6] (RULES.md D1281, D1124) a
 /// sort's first rows over a pair whose second no partition makes whole in
 /// a table are not taken from tables. Every group is read and projected,
-/// as an analyzed plan counts, and the rows are the plan's: of a second
+/// as an analyzed plan counts, and the rows are the plan's. They are of a second
 /// with a filtered set function, made of rows, as one DISTINCT function
 /// under a filter and two of different arguments have; of one that
 /// crosses the first's partitions, by a count of the first, and by no

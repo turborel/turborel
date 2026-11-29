@@ -1,4 +1,4 @@
-//! IS VALID [ISO/IEC 9075-14:2006 draft §8.5]: whether an XML value is
+//! IS VALID [ISO/IEC 9075-14:2006 draft §8.5]. Whether an XML value is
 //! valid according to a registered XML Schema, True, False or Unknown,
 //! in a query, a simple CASE and a CHECK.
 
@@ -45,7 +45,7 @@ fn is_valid_according_to_a_schema_8_5() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §8.5 GR7a iii 3 A II, GR7b i 2]
-/// implementation-defined: of no `<XML valid according to clause>`, an
+/// implementation-defined. Of no `<XML valid according to clause>`, an
 /// element whose namespace has no registered XML Schema the user may use
 /// makes IS VALID Unknown, unless another is not valid, which makes it
 /// False.

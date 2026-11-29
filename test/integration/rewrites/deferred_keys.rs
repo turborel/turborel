@@ -1,5 +1,5 @@
 //! A key whose constraint is deferrable is no key to the rules that
-//! group by a key alone or fetch by one (RULES.md D1201, D1202): it may
+//! group by a key alone or fetch by one (RULES.md D1201, D1202). It may
 //! be broken until it is checked [ISO/IEC 9075-2:2023 §4.25.2], and two
 //! rows of one value in it are then two groups.
 
@@ -9,7 +9,7 @@ use turborel::optimizer::{FETCH_DEPENDENTS_LATE, REDUCE_GROUPING_KEYS};
 use super::{COLUMNS, alike, left, tables};
 
 /// Schema Q's tables, and of each store three tables of 12 parents, K
-/// NOT NULL, a name and a number: IP, K its PRIMARY KEY; DP, K its
+/// NOT NULL, a name and a number. IP has K its PRIMARY KEY; DP, K its
 /// PRIMARY KEY by a constraint DEFERRABLE INITIALLY DEFERRED; DU, K
 /// UNIQUE by such a constraint; and DC of 60 children, each of a parent.
 /// Their statistics are gathered. Then, in the transaction left open, DP
@@ -48,7 +48,7 @@ fn with_deferred() -> (Database, Session) {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §4.25.2, §4.26.3]; [DESIGN] RULES.md
-/// D1201: a grouping by a key and the columns it would determine, the
+/// D1201. A grouping by a key and the columns it would determine, the
 /// key a PRIMARY KEY or UNIQUE NOT NULL by a constraint DEFERRABLE
 /// INITIALLY DEFERRED and two rows of one value of it in the open
 /// transaction, is left grouped by all its columns, of either store, of
@@ -73,7 +73,7 @@ fn a_deferred_key_broken_groups_by_all_its_columns() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §4.25.2, §7.17 GR7]; [DESIGN] RULES.md
-/// D1202: a query keeping the first rows of its groups, a column carried
+/// D1202. A query keeping the first rows of its groups, a column carried
 /// of a table whose key is by a constraint DEFERRABLE INITIALLY DEFERRED
 /// and holds two rows of one value in the open transaction, is left, the
 /// column carried and never fetched by that key, of either store, and

@@ -1,5 +1,5 @@
 //! NTILE, LEAD, LAG, FIRST_VALUE, LAST_VALUE and NTH_VALUE refused
-//! [ISO/IEC 9075-2:2023 §9.23 SR5, SR6, §9.16]: each Syntax Rule, each in a
+//! [ISO/IEC 9075-2:2023 §9.23 SR5, SR6, §9.16]. Each Syntax Rule, each in a
 //! constraint; and their names and the words of a null treatment still
 //! names elsewhere, a function of such a name still callable.
 
@@ -22,8 +22,8 @@ fn cites<T: std::fmt::Debug>(failed: std::result::Result<T, SqlError>, rule: &st
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.23 SR5a, SR5b, SR5i i,
 /// SR5j iii, SR6a ii] NTILE, LEAD and LAG have a window ordering and no
 /// frame; a number of tiles or an nth row is exact of scale 0, a literal
-/// or a parameter; a default is of a type compatible with the extent's. Each is
-/// SQLCODE -103.
+/// or a parameter; a default is of a type compatible with the extent's.
+/// Each is SQLCODE -103.
 #[test]
 fn value_function_syntax_rules_9_23() {
     let (_db, a) = sales();
@@ -65,7 +65,7 @@ fn value_function_syntax_rules_9_23() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.23 SR5j iii, §9.2 SR3]
 /// LEAD and LAG's default is compatible with the extent if each is
-/// assignable to the other: a character string assigned to a type beyond
+/// assignable to the other. A character string assigned to a type beyond
 /// the standard that takes one, but not back, is refused; a value of the
 /// type is not.
 #[test]
@@ -106,7 +106,7 @@ fn value_functions_constrain_nothing_9_16() {
     a.rollback().unwrap();
 }
 
-/// A function named LAG: its argument plus one.
+/// A function named LAG, of its argument plus one.
 struct Lag;
 
 impl ScalarFunction for Lag {

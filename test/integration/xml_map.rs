@@ -1,4 +1,4 @@
-//! \[EXTENSION\] XMLMAP (RULES.md D106): a table, a schema or the catalog
+//! \[EXTENSION\] XMLMAP (RULES.md D106). A table, a schema or the catalog
 //! mapped to XML and to an XML Schema document [ISO/IEC 9075-14:2006
 //! draft §9.4 to §9.17].
 
@@ -7,12 +7,13 @@ use std::collections::BTreeSet;
 use turborel::db::{Database, Session};
 use turborel::error::{Code, SqlState};
 
-use crate::common::{code, fetched, rows};
+use crate::common::texts::sqlstate_of as state;
+use crate::common::{code, rows};
 
 /// The namespace of `xsi`, as each data document declares it.
 const XSI: &str = r#"xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance""#;
 
-/// Schema A: table T of an INTEGER K NOT NULL, a VARCHAR(20) S, a
+/// Schema A holds table T of an INTEGER K NOT NULL, a VARCHAR(20) S, a
 /// VARBINARY(4) B and an XML(CONTENT) X, of the rows (1, 'a<b', X'0FB7',
 /// <p/>) and (2, NULL, NULL, NULL).
 fn mapped() -> Database {
@@ -29,11 +30,6 @@ fn mapped() -> Database {
 fn text(s: &Session, xml: &str) -> String {
     let found = rows(s, &format!("VALUES (XMLSERIALIZE(CONTENT {xml} AS CLOB))")).unwrap();
     found.into_iter().next().unwrap()
-}
-
-/// The SQLSTATE of the error of `sql`.
-fn state(s: &Session, sql: &str) -> SqlState {
-    fetched(s, sql).expect_err(sql).sqlstate()
 }
 
 /// The names of the elements `text` holds, as their start tags write them.
@@ -62,7 +58,7 @@ const WITHIN_XML: [&str; 1] = ["p"];
 /// That XMLMAP of `source` with `options` and `encoding`, its METADATA
 /// and its DATA, are an XML Schema document and data that parse back, as
 /// DOCUMENT or as CONTENT, and the data's elements each one the schema
-/// document declares, or one of an XML value: the schema document
+/// document declares, or one of an XML value, so the schema document
 /// describes the data, structurally.
 fn validates(s: &Session, source: &str, (options, encoding): (&str, &str)) {
     let schema = text(s, &format!("XMLMAP({source} {options} METADATA {encoding})"));
@@ -81,7 +77,7 @@ fn validates(s: &Session, source: &str, (options, encoding): (&str, &str)) {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-14:2006 draft §9.10 GR6, GR7a,
 /// §9.11 GR12c i, §9.8 GR9] TABLE, of the implicit options, NULLS ABSENT,
-/// AS ELEMENT, DATA and ENCODING HEX: the table's element, declaring
+/// AS ELEMENT, DATA and ENCODING HEX. They give the table's element, declaring
 /// `xsi`, of a `row` of each row, of an element of each value, a string's
 /// characters mapped, a binary string in hex, an XML value serialized; a
 /// null value's element absent; NULLS NIL, the element nilled.
@@ -100,7 +96,7 @@ fn table_as_element_9_10() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-14:2006 draft §9.10 GR6c ii,
-/// GR6c iii, GR7c, §9.11 GR12c iii, GR12d i] AS FOREST: an element of
+/// GR6c iii, GR7c, §9.11 GR12c iii, GR12d i] AS FOREST gives an element of
 /// the table's name of each row, of no root, as content; NULLS NIL, each
 /// declaring `xsi`; TARGETNAMESPACE, each of the default namespace; of
 /// XML(CONTENT(UNTYPED)).
@@ -120,7 +116,7 @@ fn table_as_forest_9_10() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-14:2006 draft §9.9 GR5, GR10a,
-/// §9.11 GR10e ii, §9.7] METADATA: the XML Schema document of the
+/// §9.11 GR10e ii, §9.7] METADATA gives the XML Schema document of the
 /// columns' types, each once, the row type of an element of each column,
 /// left out of a null value unless the column is NOT NULL, the table type
 /// of rows, and the element of the table; NULLS NIL, nillable.
@@ -146,7 +142,7 @@ fn table_metadata_9_9() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-14:2006 draft §9.9 GR10b, §9.11
-/// GR10e iii] METADATA AS FOREST and TARGETNAMESPACE: the row type, the
+/// GR10e iii] METADATA AS FOREST and TARGETNAMESPACE give the row type, the
 /// element of the table of that type, the schema document of the target
 /// namespace, qualified, which it declares its default namespace so the
 /// names of its types resolve [Schema1 §3.15.3]; [ISO/IEC 9075-14:2006
@@ -167,7 +163,7 @@ fn table_target_namespace_9_11() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-14:2006 draft §9.11 GR13] DATA AND
-/// METADATA: a sequence of the XML Schema document then the data, of
+/// METADATA gives a sequence of the XML Schema document then the data, of
 /// XML(SEQUENCE), which an XML(CONTENT) column does not take, as it is
 /// not one document node [§10.2 GR1].
 #[test]
@@ -188,7 +184,7 @@ fn data_and_metadata_9_11() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-14:2006 draft §9.5 GR8b, §9.8
-/// GR9b] ENCODING BASE64 and HEX: a binary string's value and type in the
+/// GR9b] ENCODING BASE64 and HEX give a binary string's value and type in the
 /// encoding; of no ENCODING, in the XMLBINARY in scope [§11.3], which an
 /// ENCODING written overrides.
 #[test]
@@ -213,7 +209,7 @@ fn binary_encodings_9_5() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-14:2006 draft §9.1 GR4, §9.2,
 /// §9.9 GR3, GR5c, GR6, GR7] the names of tables and columns, each fully
-/// escaped: a space, a colon, a leading `xml` and an underscore before
+/// escaped, among them a space, a colon, a leading `xml` and an underscore before
 /// `x`; and the multi-part names of the types, their periods escaped.
 #[test]
 fn names_escaped_9_1() {
@@ -232,7 +228,7 @@ fn names_escaped_9_1() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-14:2006 draft §9.11 GR7a, GR9]
-/// [XML 1.1 §2.3] a name of XML 1.1 that is no name of XML 1.0: the
+/// [XML 1.1 §2.3] a name of XML 1.1 that is no name of XML 1.0. The
 /// documents are of XML 1.1, which a serialization of XML 1.1 writes.
 #[test]
 fn names_of_xml_11_9_11() {
@@ -252,7 +248,7 @@ fn names_of_xml_11_9_11() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-14:2006 draft §9.4, §9.5 GR8a to
-/// GR8m, GR8o, §9.7 GR3, §9.8] the types of each kind of column: a
+/// GR8m, GR8o, §9.7 GR3, §9.8] the types of each kind of column. They are a
 /// domain's restricting its data type; a distinct type's its source type;
 /// datetimes' and an interval's patterns, `xdt` declared and imported; the
 /// schema document parses and declares every element of the data.
@@ -320,7 +316,7 @@ fn warning(s: &Session, sql: &str) -> Option<SqlState> {
 /// Verifies: [EXTENSION] [ISO/IEC 9075-14:2006 draft §9.11 GR3, §9.14
 /// GR3, §9.17 GR3, §23.1] [ISO/IEC 9075:1992 §3.3.4.1] a mapping of a
 /// visible column that is an XML unmappable column completes with the
-/// warning column cannot be mapped, 01010: of DATA, and of METADATA, of no
+/// warning column cannot be mapped, 01010. It does so of DATA, and of METADATA, of no
 /// row, which is not folded away; of a schema and the catalog holding
 /// one; none of a column that is not visible, of a table the user may not
 /// SELECT or of a distinct type it may not cast, nor of a mapping of none.
@@ -385,7 +381,7 @@ fn views_and_dependencies_4_10_9() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-14:2006 draft §9.12, §9.13, §9.14]
-/// SCHEMA: its XML visible tables in order of name, base and viewed, a
+/// SCHEMA gives its XML visible tables in order of name, base and viewed, a
 /// table of no XML visible column left out; the schema's element of each
 /// table's element, as each is mapped by §9.10 of no target namespace,
 /// or of its rows as a forest; the schema document of its type, of all
@@ -440,7 +436,7 @@ fn schemas_of_visible_tables_4_10_8() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-14:2006 draft §9.15, §9.16,
-/// §9.17] CATALOG: the catalog's element of each XML visible schema's,
+/// §9.17] CATALOG gives the catalog's element of each XML visible schema's,
 /// in order of name, SQL/MM Full-Text's FT_INFORMATION_SCHEMA, the
 /// Information Schema, Simple feature access's SF_INFORMTN_SCHEMA and
 /// SQL/MM Spatial's ST_INFORMTN_SCHEMA among them; the schema document of
@@ -467,7 +463,7 @@ fn the_catalog_9_17() {
 }
 
 /// Verifies: [EXTENSION] RULES.md D106 the grammar of XMLMAP, and its
-/// Syntax Rules: an option not of the grammar, or out of its order, is
+/// Syntax Rules. An option not of the grammar, or out of its order, is
 /// SQLCODE -101; a target namespace of `xml`'s or `xmlns`'s, a table that
 /// is a query name, or XMLMAP in a constraint SQLCODE -103 [ISO/IEC
 /// 9075:1992 §11.9 SR6]; a schema of another catalog SQLSTATE 3D000.
@@ -501,7 +497,7 @@ fn refusals() {
 
 /// Verifies: [EXTENSION] RULES.md D106 [ISO/IEC 9075:1992 §11.2 SR3] a
 /// view, a routine or a trigger whose text maps schema S by XMLMAP
-/// depends on S: DROP SCHEMA S RESTRICT is refused while one is, and
+/// depends on S. DROP SCHEMA S RESTRICT is refused while one is, and
 /// CASCADE drops each; one that maps the catalog, or another schema, is
 /// kept. A mapping of a schema reads the tables there are as it runs.
 #[test]
@@ -560,7 +556,7 @@ fn mappings_never_hold_themselves() {
 /// Verifies: [EXTENSION] [ISO/IEC 9075-14:2006 draft §4.10.8, §9.4 GR19,
 /// GR21, GR22, §9.5 GR8n, GR8o, GR8p, GR8q, §9.8 GR1a, GR9i, GR9j] columns
 /// of row, array and multiset types, and of a distinct type of an array,
-/// are mapped: an element of each field and of each element, a null
+/// are mapped, with an element of each field and of each element, a null
 /// element nilled, a null field left out, NULLS absent, or nilled, NULLS
 /// nil; their types complex types, defined with the types they are made
 /// of; the schema document describes the data.

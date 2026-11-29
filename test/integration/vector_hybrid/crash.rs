@@ -1,5 +1,5 @@
 //! A hybrid index that embeds its text, its statement stopped by a crash
-//! between its steps: the database opened again keeps no half of it.
+//! between its steps. The database opened again keeps no half of it.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -66,13 +66,13 @@ fn opened(dir: &std::path::Path, gate: &Arc<Gate>) -> Database {
     db
 }
 
-/// What a half made index would leave: tables, indexes and pipelines
+/// What a half made index would leave, its tables, indexes and pipelines
 /// named for DOCS_H.
 const LEFT: &str = "SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME LIKE 'DOCS_H%' \
                     UNION SELECT INDEX_NAME FROM INFORMATION_SCHEMA.INDEXES WHERE INDEX_NAME LIKE 'DOCS_H%' \
                     UNION SELECT PIPELINE_NAME FROM INFORMATION_SCHEMA.VECTOR_PIPELINES";
 
-/// Verifies: [EXTENSION] vector_standard §11.1, RULES.md D100: a crash
+/// Verifies: [EXTENSION] vector_standard §11.1, RULES.md D100. A crash
 /// while CREATE HYBRID VECTOR INDEX of a MODEL embeds the rows there,
 /// after it made the index, the table of chunks and their vector index,
 /// leaves none of them once the database opens again; the index is then
