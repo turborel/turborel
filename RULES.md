@@ -21793,42 +21793,41 @@ letter of two octets, from every position.
 
 #### D1189. A character string of any characters is matched where it lies, by the octets its characters begin at, and a match over a vector takes no memory of its own
 
-D1188 matched a string of ASCII where it lay. Of any other string it
-made a vector of characters first, four octets for each character,
-allotted, filled and freed for every subject. And each match found gave
-its captures as a copy of the searcher's slots and its match vector as
-a vector made anew, two more pieces of memory a match.
+D1188 matches a string of ASCII where it lies. A vector of characters
+made of any other string would take four octets for each character,
+allotted, filled and freed for every subject. And a match whose
+captures were a copy of the searcher's slots, and whose match vector
+was made anew, would take two more pieces of memory.
 
-A text's positions are now its own to step (`Text::after`,
+So a text's positions are its own to step (`Text::after`,
 `Text::before`). Of a vector of characters and of a large object they
-count characters, as before. Of a string read where it lies (`Utf8`)
-a position is the octet a character begins at. The character there is
-decoded as it is read, one of ASCII by a single test of its octet, and
-the position after it is past its octets. No matcher adds one to a
-position to pass a character. The matcher that marks, the matcher of
-threads, the automaton and the matcher that counts its steps all step
-by the text, and so does a search of one match after another past a
-match of no characters. Where a match is known to end is a position of
-the same text, so the marks, which are of positions, need no change.
+count characters. Of a string read where it lies (`Utf8`) a position is
+the octet a character begins at. The character there is decoded as it
+is read, one of ASCII by a single test of its octet, and the position
+after it is past its octets. No matcher adds one to a position to pass
+a character. The matcher that marks, the matcher of threads, the
+automaton and the matcher that counts its steps all step by the text,
+and so does a search of one match after another past a match of no
+characters. Where a match is known to end is a position of the same
+text, so the marks, which are of positions, need no change.
 
 A back-reference under the flag `i` is matched by case variants, and a
 variant may take other octets than the character captured, as the
 Kelvin sign takes three where `k` takes one. So the matcher that counts
 reads what was captured and what is matched against it a character of
-each in turn, each by its own positions, and what it matched is as long
-as the positions it passed (`backtrack.rs`, `again`).
+each in turn, each by its own positions. What it matched is as long as
+the positions it passed (`backtrack.rs`, `again`).
 
 A regular expression function's subject that is a character string is
 read where it lies, whatever its characters (`subject.rs`,
-`Body::Utf8`). Its positions are octets, so a start position given in
+`Body::Utf8`). Its positions are octets. So a start position given in
 octets is the octet itself, moved to the next character if it falls
 within one, and one given in characters is found by passing that many
 characters. A position found is counted back into the units asked for.
 The first position, which most calls ask for, is the first character's
 in either units and needs no count. What lies between two positions is
 cut out of the string as it is. TRANSLATE_REGEX copies the spans
-between its matches that way, where it wrote each character of a vector
-again.
+between its matches that way.
 
 A search leaves where its match's groups are in the searcher's own
 memory (`bounded::Scratch`). `Searcher::find_into` reads them into a
@@ -21838,12 +21837,13 @@ match found there takes no memory of its own. `find_in`, which gives a
 match vector of its own, is that with a vector made for it.
 
 A value that is no character string, a number given as a subject, is
-still made a vector of characters, and a large object is read a chunk
-at a time as before. Nothing any function gives changes. The corpus of
-D1188 holds every search of a text read where it lies, from every
-position, on each matcher and through the searcher, to the matchers
-over the text's characters, with each match after another and what
-replaces it (`over_a_corpus_a_searcher_finds_what_the_first_matchers_find`,
+made a vector of characters, and a large object is read a chunk at a
+time. Nothing any function gives depends on this. The corpus of D1188
+holds every search of a text read where it lies to the matchers over
+the text's characters. That is from every position, on each matcher
+and through the searcher, with each match after another and what
+replaces it
+(`over_a_corpus_a_searcher_finds_what_the_first_matchers_find`,
 `a_text_of_longer_characters_read_where_it_lies_matches_as_its_characters`).
 
 #### D1190. A greedy loop of one class before a character outside it is run through by the matcher that marks, no fork kept
@@ -21851,84 +21851,91 @@ replaces it (`over_a_corpus_a_searcher_finds_what_the_first_matchers_find`,
 The matcher that marks (D1188) follows a loop as it follows any fork.
 At each character it marks the fork, keeps the way out of the loop to
 try later, and marks and follows the loop's instructions, five of them
-for a loop of one class. A pattern that takes a part of a text up to a
-delimiter, as `[^/]+/` takes a host name, spent most of its search
-there, and nearly every way out it kept failed at its first
-instruction.
+for a loop of one class. Of a pattern that takes a part of a text up to
+a delimiter, as `[^/]+/` takes a host name, nearly every way out kept
+would fail at its first instruction.
 
-A program now knows the loops it runs through (`compile/runs.rs`,
+So a program knows the loops it runs through (`compile/runs.rs`,
 `Program::runs`). Such a loop is greedy and of one instruction that
-matches a character by what the character is alone, and the next
-character asked for after the loop, positions kept for groups between
-them or not, is one that instruction never matches. `[^/]+/`, `a*b` and
+matches a character by what the character is alone. The next character
+asked for after the loop, positions kept for groups between them or
+not, is one that instruction never matches. `[^/]+/`, `a*b` and
 `(\d+)\.` each have one. At a position where the loop's instruction
 matches the character, the way out comes to that next instruction with
 the same character and fails. Where the loop's instruction fails, the
 way out is the only way. So the first way that can match leaves the
-loop at the first character it does not take, and every way out before
-that fails at once and changes nothing, no group's position either, as
-a way that fails puts back what it kept.
+loop at the first character it does not take. Every way out before that
+fails at once and changes nothing, no group's position either, as a way
+that fails puts back what it kept.
 
 The matcher that marks follows such a loop to that character with no
 fork kept (`bounded.rs`, `through`). It marks the loop's fork at each
-position it passes, as following the forks did, so a way that comes to
-the loop at a position passed before stops there and a search still
+position it passes, as following the forks would. So a way that comes
+to the loop at a position passed before stops there, and a search still
 takes time within the product of the text's length and the program's.
 It reads no further than where a match is known to end.
 
-A loop stays a loop of forks where the proof does not hold. That is a
-reluctant loop, a loop of more than one instruction, a loop of the
-wildcard that looks for an LF after a CR, and a loop followed by an
-assertion, a fork, a back-reference or the match before any character
-is asked for. The other matchers follow every loop as before, and the
-corpus of D1188 holds the matcher that marks to them over patterns
-with such loops and without
-(`a_loop_of_a_class_before_a_character_outside_it_is_run_through`).
+A loop stays a loop of forks where the proof does not hold. That is one
+of the following:
+
+- a reluctant loop;
+- a loop of more than one instruction;
+- a loop of the wildcard that looks for an LF after a CR;
+- a loop followed by an assertion, a fork, a back-reference or the
+  match before any character is asked for.
+
+The other matchers follow every loop by its forks. The corpus of D1188
+holds the matcher that marks to them over patterns with such loops and
+without (`a_loop_of_a_class_before_a_character_outside_it_is_run_through`).
 
 #### D1200. The groups of far more values than rows are the rows, the formula computed without its power
 
 The groups n rows fall into by columns of D distinct combinations are
-D(1 - (1 - 1/D)^n) (D370). The power was computed by its logarithm and
-taken from 1. Once D passes 2^53 times n the power is nearer 1 than a
-number tells, the difference is nothing, and the groups were clamped to
-one. A grouping by seven columns of a customer, their distinct counts
-multiplied to about 10^30, was estimated at one group where it made
-381,105, and every choice above it was made for one row.
+D(1 - (1 - 1/D)^n) (D370). Computed as the power by its logarithm and
+taken from 1, the difference is nothing once D passes 2^53 times n, as
+the power is then nearer 1 than a number tells. The groups would then
+be clamped to one, and every choice above the grouping made for one
+row.
 
-The difference is now computed whole, as -expm1(n ln(1 - 1/D)), which
+So the difference is computed whole, as -expm1(n ln(1 - 1/D)), which
 keeps the digits of a value near nothing (`cardinality/groups.rs`). Its
-limits are the formula's. One value gives one group, since the logarithm
-is then negative infinity and the difference 1. As many values as rows
-give 1 - 1/e of them. Far more values than rows give the rows, each
-meeting a value of its own. A product of distinct counts past every
-number is taken as the greatest one, so the formula never multiplies
-nothing by infinity. The result stays within one group and n.
+limits are the formula's.
+
+- One value gives one group, since the logarithm is then negative
+  infinity and the difference 1.
+- As many values as rows give 1 - 1/e of them.
+- Far more values than rows give the rows, each meeting a value of its
+  own.
+
+A product of distinct counts past every number is taken as the greatest
+one, so the formula never multiplies nothing by infinity. The result
+stays within one group and n.
 
 #### D1201. A grouping column functionally dependent on the others is carried, not grouped by
 
 A grouping by a table's key and other columns of that table, as a
-report by customer that shows the customer's name and address, hashed
-and compared every column written, the wide ones too, though the key
-alone tells the groups apart. The rule `reduce_grouping_keys`
-(`optimizer/dependent_keys.rs`) now leaves out of the grouping columns
-each one the others determine, and carries its value as the set function
-that keeps a group's first row's value of a column
-(`functions/any_value.rs`), which is what a query that references such a
-column without grouping by it gets [ISO/IEC 9075-2:2023 §6.7 GR1e]. A
+report by customer that shows the customer's name and address, would
+hash and compare every column written, the wide ones too, though the
+key alone tells the groups apart. So the rule `reduce_grouping_keys`
+(`optimizer/dependent_keys.rs`) leaves out of the grouping columns each
+one the others determine. It carries its value as the set function that
+keeps a group's first row's value of a column
+(`functions/any_value.rs`), which is what a query that references such
+a column without grouping by it gets [ISO/IEC 9075-2:2023 §6.7 GR1e]. A
 projection above puts the columns where they were.
 
 It is sound by the standard's own definition. A dependency A ↦ B holds
 if two rows not distinct in A are not distinct in B [§4.26.1], and two
 rows are of one group if they are not distinct in every grouping column
 [§9.12]. So rows grouped by A alone fall into the groups A and B
-together made, each group has the rows it had, in the same number, and
+together made. Each group has the rows it had, in the same number, and
 every set function, DISTINCT, filtered or ordered, is given what it was
-given. Nothing is evaluated of a row or a group it was not before (D15).
-HAVING, ORDER BY and the select list read the carried column at the
-place the grouping column had.
+given. Nothing is evaluated of a row or a group it would not be
+otherwise (D15). HAVING, ORDER BY and the select list read the carried
+column at the place the grouping column had.
 
-The dependencies are the known functional dependencies of the grouping's
-input, found by the rules the binder already follows for column
+The dependencies are the known functional dependencies of the
+grouping's input, found by the rules the binder follows for column
 references (`binder/dependencies.rs`), with these conditions.
 
 - A key is a PRIMARY KEY, or a UNIQUE constraint of columns known not
@@ -21936,23 +21943,23 @@ references (`binder/dependencies.rs`), with these conditions.
   that may be null determines nothing, as two rows null in it are not
   distinct and may differ elsewhere.
 - An equality AND-component of a WHERE or an inner join's ON makes each
-  of two columns determine the other [§4.26.12], so a key reaches the
+  of two columns determine the other [§4.26.12]. So a key reaches the
   columns of a table joined on its key, and theirs in turn.
 - Of an outer join, a dependency of the operand extended with nulls
-  holds only where a column of its determinant is known not null, and
-  the condition adds what §4.26.7 gives of the preserved operand's
-  columns. A FULL join's condition adds nothing.
+  holds only where a column of its determinant is known not null. The
+  condition adds what §4.26.7 gives of the preserved operand's columns.
+  A FULL join's condition adds nothing.
 - Only the strict dependencies are used (`dependencies/strict.rs`).
-  Character strings equal but for trailing spaces or by a collation,
-  two approximate zeros and datetimes of one instant in two zones are
-  not distinct, yet an expression tells them apart. A dependency on the
-  columns an expression or a generation expression reads is kept only
-  of exact numbers, truth values and datetimes of no zone. An equality
+  Character strings equal but for trailing spaces or by a collation, two
+  approximate zeros and datetimes of one instant in two zones are not
+  distinct, yet an expression tells them apart. So a dependency on the
+  columns an expression or a generation expression reads is kept only of
+  exact numbers, truth values and datetimes of no zone. An equality
   counts only where it compares both columns by their own values under
-  one relation, so not an approximate number with an exact one. An
-  outer join's condition counts only if each AND-component that reads
-  the preserved operand is such an equality or reads such types alone.
-  An ordinality column determines nothing, and nothing is known of a
+  one relation, so not an approximate number with an exact one. An outer
+  join's condition counts only if each AND-component that reads the
+  preserved operand is such an equality or reads such types alone. An
+  ordinality column determines nothing, and nothing is known of a
   grouping made by a collation.
 - A column takes part only if the grouping groups by it as its own
   values are told apart, by its base column's collation or by none of
@@ -21970,130 +21977,142 @@ Of two columns that determine each other the first written is kept.
 
 The rule is a late one. The optimizer applies the late rules once the
 others have reached their fixpoint, and does not apply the others again
-(`Optimizer::add_late`). The rules that move a HAVING condition of
-grouping columns into WHERE (D15), turn a join under a grouping into a
-semi join (D542) or group below an outer join (D1112) read the grouping
-as it was written first, and a column carried is none of theirs.
+(`Optimizer::add_late`). These rules read the grouping as it was
+written first, and a column carried is none of theirs:
+
+- the rule that moves a HAVING condition of grouping columns into WHERE
+  (D15);
+- the rule that turns a join under a grouping into a semi join (D542);
+- the rule that groups below an outer join (D1112).
 
 A grouping read by batches keeps the values it carries in a column of
 them, a value a group, its first row's, read of the batch's column in
-place (`exec/table/states/carried.rs`). An accumulator a group was given
-a row made of the value of every row, and had each batch's rows sorted
-by group to be fed them. A group written, merged or finished is as its
-accumulator writes, merges and finishes it, and a column given what is
-no column read in place turns into accumulators.
+place (`exec/table/states/carried.rs`). No accumulator is given a row
+made of the value of every row, and no batch's rows are sorted by group
+to feed them. A group written, merged or finished is as its accumulator
+would write, merge and finish it. A column given what is no column read
+in place turns into accumulators.
 
 #### D1202. Columns a grouping carries of a table joined on its key are fetched after FETCH FIRST
 
 A report of the twenty customers of the greatest revenue, showing each
-one's name, address and comment, carried those wide columns through
-every row of its joins and every group, and kept twenty of them. The
-rule `fetch_dependents_late` (`optimizer/late_fetch.rs`) now reads them
-after the FETCH FIRST. Where a table below the grouping has a key the
-grouping columns determine, by the strict dependencies of D1201, every
-row of a group is of one row of that table, so the group's value of any
-column of the table is that row's. The grouping then carries the key's
-columns in place of the others, unless it groups by them already, and
-above the FETCH FIRST the rows kept are joined to the table again on
-the key, which gives the columns left out.
+one's name, address and comment, would carry those wide columns through
+every row of its joins and every group, and keep twenty of them. So the
+rule `fetch_dependents_late` (`optimizer/late_fetch.rs`) reads them
+after the FETCH FIRST.
+
+Where a table below the grouping has a key the grouping columns
+determine, by the strict dependencies of D1201, every row of a group is
+of one row of that table. So the group's value of any column of the
+table is that row's. The grouping then carries the key's columns in
+place of the others, unless it groups by them already. Above the FETCH
+FIRST the rows kept are joined to the table again on the key, which
+gives the columns left out.
 
 The table stays joined below, reading its key and what the joins
 compare, for the rows it leaves out. The grouping, its groups and what
-each set function is given are as they were, so nothing is evaluated of
-a row or a group it was not before (D15). A group has one value of the
-key, and it is not null, as the key's columns are NOT NULL, of a PRIMARY
-KEY or UNIQUE constraint not deferrable, and the table's row reached
-the group through filters and inner joins alone. So the join above finds
-exactly one row for each row kept, the one its group's rows were of. It
-neither adds nor loses a row, and the value it gives is the one the
-grouping would have carried. A join may give its rows in another order,
-so the rows are sorted again above it by the same keys.
+each set function is given do not change, so nothing is evaluated of a
+row or a group it would not be otherwise (D15). A group has one value
+of the key, and it is not null. The key's columns are NOT NULL, of a
+PRIMARY KEY or UNIQUE constraint not deferrable, and the table's row
+reached the group through filters and inner joins alone. So the join
+above finds exactly one row for each row kept, the one its group's rows
+were of. It neither adds nor loses a row, and the value it gives is the
+one the grouping would have carried. A join may give its rows in
+another order, so the rows are sorted again above it by the same keys.
 
 The rule takes a FETCH FIRST of a constant count of ROWS ONLY, with or
 without OFFSET, over a sort or none, over select lists and HAVING
 conditions, over a grouping by its columns' own values that makes no
 group before any row. A column is fetched late only if nothing between
-the grouping and the FETCH FIRST reads it but to hand it on. A sort key,
-a HAVING condition or an expression of the select list that reads it
-needs it of every group, and it stays carried while the others are
-fetched. WITH TIES and PERCENT keep a number of rows no constant gives,
-and are left. A table an outer join extends with nulls has no row for
-some groups, and is left. A table whose key the grouping columns do not
-determine may give a group rows of several of its own, and is left.
+the grouping and the FETCH FIRST reads it but to hand it on. A sort
+key, a HAVING condition or an expression of the select list that reads
+it needs it of every group, and it stays carried while the others are
+fetched. These are left:
+
+- WITH TIES and PERCENT, which keep a number of rows no constant gives;
+- a table an outer join extends with nulls, which has no row for some
+  groups;
+- a table whose key the grouping columns do not determine, which may
+  give a group rows of several of its own.
 
 Fetching n rows of a table of r rows by its key reads n log2(r) keys of
-a tree of them, or the r rows once more, whichever is fewer, and
-carrying a column reads it once for each row the grouping groups. A
-column is fetched where the fetch so counted reads fewer rows than the
-grouping is estimated to group.
+a tree of them, or the r rows once more, whichever is fewer. Carrying a
+column reads it once for each row the grouping groups. A column is
+fetched where the fetch so counted reads fewer rows than the grouping
+is estimated to group.
 
 The grouping itself is not moved below the joins that only add such
 columns, though grouping first would spare those joins most of their
-rows. A join that may leave a row out, having no NOT NULL foreign key
-onto the key or having a filter on its table, would then have the
-grouping compute its set functions of groups the query never formed,
-and one that may raise, as a SUM whose total is not bounded within the
-digits an exact number has (D1060), would raise where the query does
-not (D15). Grouping first is sound only where every such join keeps
-every row, or no set function and no argument can raise. Fetching late
-needs neither.
+rows. A join may leave a row out, having no NOT NULL foreign key onto
+the key or having a filter on its table. The grouping would then
+compute its set functions of groups the query never formed. One that
+may raise, as a SUM whose total is not bounded within the digits an
+exact number has (D1060), would raise where the query does not (D15).
+Grouping first is sound only where every such join keeps every row, or
+no set function and no argument can raise. Fetching late needs neither.
 
 #### D1203. A set function compared with a constant keeps the groups its column's statistics give
 
-A HAVING condition that compares a set function with a constant kept a
-third of the groups, the default of an order comparison of which nothing
-is known (D31), whatever was compared. The orders whose quantities sum
-past 300, 624 of 15 million, were taken for 5 million, and the table
-joined to them was read into the hash table those few rows then probed.
+A HAVING condition that compares a set function with a constant would
+keep a third of the groups, the default of an order comparison of which
+nothing is known (D31), whatever was compared. A condition that keeps a
+few groups of millions would then be taken for millions, and a table
+joined to them read into a hash table those few rows probe.
 
-The share is now estimated from the statistics of the column the
+So the share is estimated from the statistics of the column the
 function is of (`cardinality/having.rs`). A grouping of n rows into G
-groups has m = n / G rows a group. A group has one row at least, and
-the rows past it are taken as a Poisson number of mean m - 1, each row's
+groups has m = n / G rows a group. A group has one row at least. The
+rows past it are taken as a Poisson number of mean m - 1, each row's
 value of the column drawn alike and apart from the others, the
-independence the estimator assumes of rows everywhere. With F the
+independence the estimator assumes of rows everywhere. Let F be the
 column's distribution, as its statistics give the share of its values a
-comparison keeps, and mu and s2 its mean and variance:
+comparison keeps, and mu and s2 its mean and variance. Then:
 
 - MAX is at most c in F(c)^m of the groups and MIN above c in
   (1 - F(c))^m, each being of m values, and the other comparisons are
-  their complements.
-- COUNT(*) has mean m and variance m - 1.
-- SUM is a sum of a number of values that has mean m and variance
-  m - 1, so it has mean m mu and variance m s2 + (m - 1) mu^2.
+  their complements;
+- COUNT(*) has mean m and variance m - 1;
+- SUM is a sum of a number of values that has mean m and variance m - 1,
+  so it has mean m mu and variance m s2 + (m - 1) mu^2;
 - AVG has mean mu and variance s2 / m.
 
 The share of COUNT, SUM and AVG past c is the normal tail of those two
-moments, Q((c - mean) / deviation), which the central limit theorem gives
-a sum of values drawn alike. Q is half the complementary error function,
-computed by the rational approximation of Abramowitz and Stegun's
-formula 7.1.26. Of a column with nulls, m counts the values not null,
-and COUNT of the column has variance m. The mean and variance are those
-of the column's most common values, each at its share, and of its
+moments, Q((c - mean) / deviation), which the central limit theorem
+gives a sum of values drawn alike. Q is half the complementary error
+function, computed by the rational approximation of Abramowitz and
+Stegun's formula 7.1.26. Of a column with nulls, m counts the values not
+null, and COUNT of the column has variance m. The mean and variance are
+those of the column's most common values, each at its share, and of its
 histogram, whose buckets hold equal shares, each spread evenly between
-its bounds; of no histogram, of values spread evenly between the least
-and the greatest. No constant is tuned.
+its bounds. Of no histogram they are of values spread evenly between
+the least and the greatest. No constant is tuned.
 
 It is given only of a set function of a column alone, neither DISTINCT
-nor filtered, whose table's statistics were gathered, with bounds of the
-column among them. A set function of an expression, a comparison of two
-set functions or with a parameter not yet a value, and an equality keep
-the defaults. One group at least is kept.
+nor filtered, whose table's statistics were gathered, with bounds of
+the column among them. These keep the defaults:
+
+- a set function of an expression;
+- a comparison of two set functions, or with a parameter not yet a
+  value;
+- an equality.
+
+One group at least is kept.
 
 The estimate may be low, as of a column whose values are far from a
 normal sum's. It decides which operand of a hash join is built, the one
 estimated to give fewer rows (`physical/join.rs`), and whether an index
-join is weighed, and nothing reads it as a bound. The upper bound of the
-rows stays the grouping's, so an index join is weighed at the estimate
+join is weighed. Nothing reads it as a bound. The upper bound of the
+rows stays the grouping's. So an index join is weighed at the estimate
 times PLANNER.ESTIMATE_MARGIN, at most that bound, and taken only if it
 is the lesser regret there too (D386). A hash join's table is sized by
 the rows it is given, never by the estimate, and one that outgrows its
-work area is partitioned (D38). So an estimate a hundred times low builds
-the larger operand and costs a slower join, with no memory granted on
-its word and no wrong result. An index join weighed at the margin's
-times the estimate is exposed past it. Of rows a hundred times the
-estimate it makes a hundred times the probes, where the margin weighed
-eight.
+work area is partitioned (D38). So an estimate a hundred times low
+builds the larger operand and costs a slower join, with no memory
+granted on its word and no wrong result. An index join weighed at the
+margin times the estimate is exposed past it. Of rows a hundred times
+the estimate it makes a hundred times the probes, where the margin, 8
+by default (`DEFAULT_ESTIMATE_MARGIN`), weighed eight.
 
 #### D1204. A relation whose column of a class of equalities is a key of it is joined to the class's other relations by the implied key, within the enumeration's budget
 
