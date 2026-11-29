@@ -928,7 +928,7 @@ standard is one stage of it.
 
 #### D2. DO-178C Level A objectives are the target
 
-We aim for them where tooling allows, and no certification is claimed.
+Turborel aims for them where tooling allows, and claims no certification.
 Only Level A requires MC/DC, and writing to it from the start beats
 retrofitting.
 
@@ -1419,7 +1419,7 @@ expressions name a domain or collation that they take away
 (`db/generated/named.rs`). The statement's own change then finds none,
 and refuses if it does. Dropping a column copies rows, which a change of
 definitions alone cannot do, and an expression left naming what is gone
-would no longer bind.
+would fail to bind.
 
 A generated column of ASYNC \[EXTENSION\] is not computed as its row is
 written. It is the null value until the queue after commit sets it to
@@ -1613,7 +1613,7 @@ no client needs to know the type.
 What references a type is found by binding each view's query, each
 search condition and each generation expression again, in the
 definitions without the type or with the privileges a REVOKE leaves. One
-that no longer binds referenced it.
+that fails to bind referenced it.
 
 - DROP TYPE's RESTRICT counts a transform only if a CREATE TRANSFORM made
   it [§11.59 SR4e], since the one its definition makes goes with it
@@ -1724,7 +1724,7 @@ chooses among those routines alone [§4.35.2].
 - A function created later, or EXECUTE granted later, never changes what
   it invokes. Each choice was the first of a set that still holds it, so
   the choice is the same.
-- If a routine it recorded is gone, the definition no longer binds. It
+- If a routine it recorded is gone, the definition fails to bind. It
   never invokes another routine of the name.
 - DROP ROUTINE finds what invokes a routine from those lists
   [§11.62 GR1]. EXECUTE does not narrow the choice there, so a revoke of
@@ -1847,8 +1847,8 @@ users (`ALTER USER ... CREATE ROLE`).
 A REVOKE or DROP ROLE builds the role dependency graph
 [§12.7 GR5 to GR7]. It then settles every privilege of every kind against
 the role authorizations it leaves, to a fixed point, as each kind's own
-revoke settles it (`db/roles/settle.rs`). What then no longer binds as
-its owner's, or needs a USAGE its owner no longer holds, is abandoned as
+revoke settles it (`db/roles/settle.rs`). What then fails to bind as
+its owner's, or needs a USAGE its owner does not hold, is abandoned as
 those revokes find it.
 
 DROP ROLE takes every authorization and privilege granted to the role or
@@ -4612,8 +4612,8 @@ tolerance, for subnormal and extreme coordinates too.
 
 Polygon and MultiPolygon operands with at least one ring of
 `MIN_EDGES` (64) edges can also keep an interval tree over Y for each
-ring (`prepared/locator.rs`). The threshold is where the repository's
-geometry benchmark finds the tree begins to pay, and shorter boundaries
+ring (`prepared/locator.rs`). The threshold is the measured length of a
+ring at which the tree begins to pay, and shorter boundaries
 keep linear scans. A query point visits only subtrees whose closed range
 of ordinates holds its Y. The shared exact rule of ray crossings still
 decides membership of the boundary, and the interiors of shells less
