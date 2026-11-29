@@ -4,9 +4,9 @@
 //! distance can be returned by row id. The frontier reserves its memory
 //! before growing; a cancelled caller drops it without reading the rest.
 //!
-//! The frontier holds each expanded node's items as one run (`runs.rs`):
-//! a heap built in place in linear time, ordered with the other runs by
-//! its nearest item. Expanding a node costs one heap build and one push,
+//! The frontier holds each expanded node's items as one run (`runs.rs`).
+//! A run is a heap built in place in linear time, ordered with the other
+//! runs by its nearest item. Expanding a node costs one heap build and one push,
 //! not a logarithmic push for every entry, and the entries of a leaf that
 //! a search stops before are never sifted.
 
@@ -53,8 +53,9 @@ pub struct Nearest {
 enum Metric {
     Euclidean,
     LowerBound,
-    /// Farthest first: each priority is the negated upper bound of the
-    /// distance, so the least is popped first as with the others (D135).
+    /// Farthest first. Each priority is the negated upper bound of the
+    /// distance, so the least is popped first as with the others (RULES.md
+    /// D135).
     UpperBound,
 }
 

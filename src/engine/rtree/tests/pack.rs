@@ -1,4 +1,4 @@
-//! Packed loads: the same answers as inserted trees, held in memory or
+//! Packed loads. They give the same answers as inserted trees, held in memory or
 //! through spilled sorts, counted duplicates, writers' entries kept, and
 //! failures that change nothing.
 
@@ -33,7 +33,7 @@ fn window(i: u32) -> Bounds {
 }
 
 /// What a packed tree over `0..20_000` must look like beside the
-/// inserted tree `inserted`: the same answers to windows and the scan,
+/// inserted tree `inserted`. It gives the same answers to windows and the scan,
 /// leaves near nine tenths full, fewer nodes and less leaf overlap, and no
 /// two nodes of a level overlapping, branches included.
 fn assert_packed(packed: &RTree, inserted: &RTree) {
@@ -49,7 +49,7 @@ fn assert_packed(packed: &RTree, inserted: &RTree) {
     assert_eq!(p.last().unwrap().nodes, 1);
 }
 
-/// Verifies: [DESIGN] D139: a tree packed by Sort-Tile-Recursive in
+/// Verifies: [DESIGN] D139. A tree packed by Sort-Tile-Recursive in
 /// memory answers every window and the full scan exactly as one built
 /// entry by entry, with leaves near nine tenths full, fewer nodes and less
 /// leaf overlap than the inserted tree. Tiled from the root down, no two
@@ -62,12 +62,13 @@ fn packed_and_inserted_trees_answer_alike() {
     assert_packed(&packed, &inserted);
 }
 
-/// Verifies: [DESIGN] D139: a load whose entries the budget cannot hold,
+/// Verifies: [DESIGN] D139. A load whose entries the budget cannot hold,
 /// the first thousands held and the rest not, is sorted through the
 /// spill, in runs the work area merges, and tiles the same tree as the
-/// held load: the same nodes and entries at every level, and the same
-/// answers. MC/DC of gathering on: room left (the held load, every entry
-/// pushed), room grown (its growths granted), room refused (this load).
+/// held load, with the same nodes and entries at every level and the same
+/// answers. MC/DC of gathering covers room left (the held load, every
+/// entry pushed), room grown (its growths granted) and room refused (this
+/// load).
 #[test]
 fn spilled_loads_pack_as_held_ones_do() {
     let (spilled, held, inserted) = (tree(), tree(), tree());
@@ -82,11 +83,11 @@ fn spilled_loads_pack_as_held_ones_do() {
     }
 }
 
-/// Verifies: [DESIGN] D139: identical entries loaded twice become one
+/// Verifies: [DESIGN] D139. Identical entries loaded twice become one
 /// entry counting two references, returned once; one remove leaves it and
-/// a second takes it out, as for inserted references: of a load held in
-/// memory, and of one through the spill, whose runs the duplicates may
-/// straddle.
+/// a second takes it out, as for inserted references. This holds of a
+/// load held in memory, and of one through the spill, whose runs the
+/// duplicates may straddle.
 #[test]
 fn duplicate_loaded_entries_are_counted() {
     for work in [holding(), refusing()] {
@@ -101,7 +102,7 @@ fn duplicate_loaded_entries_are_counted() {
     }
 }
 
-/// Verifies: [DESIGN] D139: a load the budget holds whole never touches
+/// Verifies: [DESIGN] D139. A load the budget holds whole never touches
 /// the spill, so a broken spill does not fail it; one the budget refuses
 /// goes to the spill, so a broken spill fails it and the tree is left as
 /// it was.
@@ -119,7 +120,7 @@ fn a_load_the_budget_cannot_hold_is_spilled() {
     assert_eq!(ids(&refused, None), (0..10).collect::<Vec<_>>());
 }
 
-/// Verifies: [DESIGN] D139: a load into a tree that writers already
+/// Verifies: [DESIGN] D139. A load into a tree that writers already
 /// changed keeps their entries, an entry in both counted once per side,
 /// and then takes inserts and removes as any tree does. The old nodes'
 /// pages are freed once later operations move the epoch on.
@@ -140,7 +141,7 @@ fn a_load_keeps_the_writers_entries() {
     assert_eq!(tree.inner.retired.load(Ordering::Relaxed), 0);
 }
 
-/// Verifies: [DESIGN] D139: an entry that fails partway, held or past
+/// Verifies: [DESIGN] D139. An entry that fails partway, held or past
 /// what the budget holds, or a work area that fails, leaves the tree as
 /// it was and frees every page the load made; an empty load leaves an
 /// empty tree that takes inserts.
@@ -167,7 +168,7 @@ fn a_failed_or_empty_load_changes_nothing() {
     assert_eq!(ids(&empty, None), (0..10).collect::<Vec<_>>());
 }
 
-/// Verifies: [DESIGN] D139: splits after a packed load take stamps from
+/// Verifies: [DESIGN] D139. Splits after a packed load take stamps from
 /// the meta page's counter past every packed node's, so a scan that
 /// started before the inserts still sees each loaded entry once.
 #[test]

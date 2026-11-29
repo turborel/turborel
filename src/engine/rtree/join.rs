@@ -2,9 +2,9 @@
 //! of branches is pruned when its rectangles are disjoint. Otherwise one
 //! side descends, bounding the pending work by tree depth and fanout,
 //! rather than materializing a Cartesian product of child pointers.
-//! Split chains partition each side's entries independently: the right
+//! Split chains partition each side's entries independently. The right
 //! sibling of the left side is paired with the entire original right
-//! group; the right side's sibling is paired with the current left node.
+//! group, and the right side's sibling with the current left node.
 
 use super::node::{Entry, Node};
 use super::{Pin, RTree, Visit, corrupt};
@@ -183,7 +183,7 @@ impl Iterator for Join {
 
 impl RTree {
     /// The hull of every entry, its unfinished splits' too, or none of an
-    /// empty tree: ancestors are enlarged before an entry is inserted, so
+    /// empty tree. Ancestors are enlarged before an entry is inserted, so
     /// it holds each entry committed before the call (`nearest.rs`).
     ///
     /// # Errors

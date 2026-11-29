@@ -1,5 +1,5 @@
-//! Branch reclamation: branches left sparse taken out or merged a level
-//! up, ancestors' entries narrowed, and the root giving way to its only
+//! Branch reclamation. Branches left sparse are taken out or merged a
+//! level up, ancestors' entries narrowed, and the root giving way to its only
 //! child, while scans neither miss nor repeat an entry.
 
 use super::*;
@@ -15,7 +15,7 @@ fn read_by(tree: &RTree, window: Bounds) -> usize {
     std::iter::from_fn(|| walk.node().unwrap()).count()
 }
 
-/// Verifies: [DESIGN] D139: removing every row empties leaves, then the
+/// Verifies: [DESIGN] D139. Removing every row empties leaves, then the
 /// branches above them, until the root is left with one child and gives
 /// way to it, level by level, down to a single leaf; the tree then grows
 /// again as rows return, and holds each once.
@@ -40,7 +40,7 @@ fn the_tree_grows_shorter_as_it_empties() {
     assert_eq!(ids(&tree, None), (0..20_000).collect::<Vec<_>>());
 }
 
-/// Verifies: [DESIGN] D139: after deletes empty the left of the space,
+/// Verifies: [DESIGN] D139. After deletes empty the left of the space,
 /// the entries above each changed parent are narrowed to what lies below
 /// them, so every entry for a branch is exactly its envelope and a search
 /// of the emptied region reads a tenth of the nodes it read before; every
@@ -67,7 +67,7 @@ fn ancestors_are_narrowed_after_reclamation() {
     }
 }
 
-/// Verifies: [DESIGN] D139: a sparse node whose parent was retired by a
+/// Verifies: [DESIGN] D139. A sparse node whose parent was retired by a
 /// merge a level up is left alone, since the parent's live copy still
 /// names it; changing the retired parent would strand it there, retired.
 #[test]
@@ -98,7 +98,7 @@ fn sweep(tree: &RTree, writer: u32) {
     mine.for_each(|i| tree.remove(point(i), u64::from(i)).unwrap());
 }
 
-/// Verifies: [DESIGN] D139: scans on other threads, while writers empty
+/// Verifies: [DESIGN] D139. Scans on other threads, while writers empty
 /// the tree around a sparse set of stable rows so that branches merge,
 /// ancestors narrow and the root gives way, return every stable row
 /// exactly once each time, however the threads are scheduled (R-TEST-5),
@@ -134,7 +134,7 @@ fn concurrent_scans_neither_miss_nor_repeat_across_branch_reclamation() {
     assert_eq!(ids(&tree, None), stable.into_iter().collect::<Vec<_>>());
 }
 
-/// Verifies: [DESIGN] D139: a writer that holds a child checks that the
+/// Verifies: [DESIGN] D139. A writer that holds a child checks that the
 /// parent's entry for it still covers what it adds, since a narrowing may
 /// have come between enlarging the entry and locking the child; outside
 /// the entry it must descend again.

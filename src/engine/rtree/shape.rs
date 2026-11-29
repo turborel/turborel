@@ -1,7 +1,8 @@
-//! \[DESIGN\] The shape of an R-link tree, level by level: nodes, bytes,
-//! average fill and the total overlap of node envelopes, which together
-//! show what packing, splits and reclamation leave behind (RULES.md D139).
-//! Measurement only; nothing here changes the tree or guides a search.
+//! \[DESIGN\] The shape of an R-link tree, level by level. It gives the
+//! nodes, bytes, average fill and the total overlap of node envelopes,
+//! which together show what packing, splits and reclamation leave behind
+//! (RULES.md D139). It only measures. Nothing here changes the tree or
+//! guides a search.
 
 use super::node::{ENTRY_BYTES, HEADER};
 use super::scan::Walk;
@@ -20,7 +21,7 @@ pub struct Level {
     pub bytes: u64,
     /// The bytes of those pages its headers and entries use.
     pub used: u64,
-    /// Its entries: references at a leaf, children above.
+    /// Its entries, references at a leaf and children above.
     pub entries: u64,
     /// Entries per node over a node's capacity, from 0 to 1.
     pub fill: f64,
@@ -71,8 +72,8 @@ fn ratio(a: u64, b: u64) -> f64 {
     if b > 0.0_f64 { a / b } else { 0.0_f64 }
 }
 
-/// Pairwise intersection areas by a sweep along X: only envelopes whose X
-/// ranges meet are compared.
+/// Pairwise intersection areas, summed by a sweep along X. Only envelopes
+/// whose X ranges meet are compared.
 fn overlap(mut envelopes: Vec<Bounds>) -> f64 {
     envelopes.sort_by(|a, b| a.lower()[0].total_cmp(&b.lower()[0]));
     let mut total = 0.0_f64;

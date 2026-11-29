@@ -1,5 +1,5 @@
-//! Unit tests of the frontier's runs (RULES.md R-TEST-1): the order they
-//! give, and the room they charge.
+//! Unit tests of the frontier's runs (RULES.md R-TEST-1). They check the
+//! order the runs give, and the room they charge.
 
 use std::collections::BinaryHeap;
 
@@ -7,14 +7,15 @@ use super::*;
 use crate::memory::MemoryBudget;
 
 /// Items of `count` keys drawn from a fixed sequence, with many repeated
-/// keys, each with an id of its own: the same every run (R-TEST-5).
+/// keys, each with an id of its own. They are the same every run
+/// (R-TEST-5).
 fn items(round: u64, count: u64) -> Vec<(u64, u64)> {
     (0..count)
         .map(|n| (round.wrapping_mul(7_919).wrapping_add(n.wrapping_mul(104_729)) % 97, round.wrapping_mul(1_000).wrapping_add(n)))
         .collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D72: taken one at a time, runs give their
+/// Verifies: [DESIGN] RULES.md D72. Taken one at a time, runs give their
 /// items in the order one heap of all of them gives, repeated keys
 /// included, as runs from empty to hundreds of items are added between
 /// takes and after the last.
@@ -38,7 +39,7 @@ fn runs_give_the_order_of_one_heap() {
     assert_eq!(runs.pop().unwrap(), None);
 }
 
-/// Verifies: [DESIGN] RULES.md D38: runs charge their room to the budget
+/// Verifies: [DESIGN] RULES.md D38. Runs charge their room to the budget
 /// before allocating it; a refused run (SQLCODE -918) adds nothing, and
 /// those added before are still given in order.
 #[test]

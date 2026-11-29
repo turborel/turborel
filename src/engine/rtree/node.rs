@@ -1,6 +1,6 @@
 //! \[DESIGN\] Versioned R-link nodes. Both leaf and branch entries occupy
-//! 48 bytes: four f64 bounds, an id and a count (leaf) or split stamp
-//! (branch). Coordinates retain all their bits; there is no inward
+//! 48 bytes. Each holds four f64 bounds, an id, and a count (leaf) or a
+//! split stamp (branch). Coordinates retain all their bits; there is no inward
 //! rounding that could make a search miss an entry.
 
 use crate::bytes::{Put, Reader};
@@ -18,14 +18,15 @@ pub(super) const HEADER: usize = 23;
 pub(super) const ENTRY_BYTES: usize = 48;
 /// An absent sibling; the pager never allocates this page number.
 const NO_PAGE: u64 = u64::MAX;
-/// The flags byte: an unposted split, and a node taken out of the tree.
+/// The flags byte's bit of an unposted split.
 const PENDING: u8 = 1;
+/// The flags byte's bit of a node taken out of the tree.
 const RETIRED: u8 = 2;
 /// A corrupt tree cannot cause an unbounded descent or cursor stack.
 pub(super) const MAX_LEVEL: u8 = 63;
-/// The bytes of each field of an entry: an f64's or a u64's.
+/// The bytes of each field of an entry, an f64's or a u64's.
 const WORD: usize = 8;
-/// An entry's fields: four coordinates, an id and a count or stamp.
+/// An entry's fields, four coordinates, an id and a count or stamp.
 const ENTRY_WORDS: usize = 6;
 
 #[derive(Clone, Copy, Debug)]
@@ -63,9 +64,9 @@ impl Node {
     }
 
     /// Becomes the node `bytes` hold, reusing its entries' allocation. The
-    /// header is read field by field; the entries, fixed 48-byte records,
-    /// are read as whole 8-byte words, each checked as before: finite,
-    /// ordered bounds, and a leaf entry's nonzero count.
+    /// header is read field by field. The entries, fixed 48-byte records,
+    /// are read as whole 8-byte words. Each entry is checked for finite,
+    /// ordered bounds, and a leaf entry for a nonzero count.
     pub(super) fn parse_into(&mut self, bytes: &[u8]) -> Result<()> {
         let mut r = Reader::new(bytes, "R-link node");
         let (level, stamp, right, flags, count) = header(&mut r)?;

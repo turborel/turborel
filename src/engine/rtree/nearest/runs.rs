@@ -1,5 +1,5 @@
 //! \[DESIGN\] A frontier kept as runs (RULES.md D72). Items arrive a node
-//! at a time; each node's items become a run, a binary heap built in place
+//! at a time, and each node's items become a run, a binary heap built in place
 //! in one arena that every run shares, and a heap of the runs' greatest
 //! items orders the runs. A node then costs one linear heap build and one
 //! push, rather than a logarithmic push for each of its items, and items a
@@ -13,7 +13,7 @@ use super::exhausted;
 use crate::error::{Code, Result, SqlError};
 use crate::memory::Reservation;
 
-/// A run's heap is binary: the item at `i` has children at `2i + 1` and
+/// A run's heap is binary. The item at `i` has children at `2i + 1` and
 /// `2i + 2`.
 const ARITY: usize = 2;
 /// Avoid an allocation at each of the first few runs.
@@ -21,7 +21,7 @@ const INITIAL_CAPACITY: usize = 64;
 /// Geometric growth bounds allocation work as the frontier expands.
 const GROWTH: usize = 2;
 
-/// A run's place in the arena: its heap is the items from `start` to `end`.
+/// A run's place in the arena. Its heap is the items from `start` to `end`.
 #[derive(Clone, Copy)]
 struct Run {
     start: usize,
@@ -117,8 +117,8 @@ impl<T: Ord + Copy> Runs<T> {
         self.heads.clear();
     }
 
-    /// Room for `count` more items in one more run: the arena, the runs
-    /// and their heads grown geometrically, charged to `held` first.
+    /// Makes room for `count` more items in one more run. The arena, the
+    /// runs and their heads grow geometrically, charged to `held` first.
     fn reserve(&mut self, count: usize, held: &mut Reservation) -> Result<()> {
         let arena = grown(self.arena.len(), self.arena.capacity(), count)?;
         let runs = grown(self.places.len(), self.places.capacity(), 1)?;
@@ -134,8 +134,8 @@ impl<T: Ord + Copy> Runs<T> {
     }
 }
 
-/// The capacity holding `extra` more than `len`: the present one if it
-/// does, else at least twice it.
+/// The capacity holding `extra` more than `len`. It is the present one if
+/// that does, else at least twice it.
 fn grown(len: usize, capacity: usize, extra: usize) -> Result<usize> {
     let needed = len.checked_add(extra).ok_or_else(exhausted)?;
     if needed <= capacity {

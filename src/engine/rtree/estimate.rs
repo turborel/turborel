@@ -1,7 +1,8 @@
-//! Bounded cardinality estimates for broad spatial probes. Sample root
-//! branches across their full range, then choose one child per level.
-//! Weight sampled leaf matches by the fanout of each branch. These statistics
-//! choose a plan; they never prune rows or certify a query result.
+//! \[DESIGN\] Bounded cardinality estimates for broad spatial probes. Root
+//! branches are sampled across their full range, and then one child is
+//! chosen per level. Sampled leaf matches are weighted by the fanout of
+//! each branch. These statistics choose a plan. They never prune rows or
+//! certify a query result.
 
 use super::node::{Entry, Node};
 use super::{RTree, Visit};
@@ -12,9 +13,12 @@ use crate::spatial::Bounds;
 /// The page budget permits ordinary trees up to four levels; deeper or
 /// concurrently split paths can decline without lengthening planning.
 const SAMPLES: usize = 64;
+/// The most pages an estimate reads.
 const PAGES: usize = 256;
 
 impl RTree {
+    /// About how many entries intersect `bounds`, from a sample of paths.
+    /// None if the sample meets a split, a wrong level or its page budget.
     pub(crate) fn estimated_matches(&self, bounds: Bounds) -> Option<usize> {
         let _pin = self.pin();
         let visit = self.root().ok()?;

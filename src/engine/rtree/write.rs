@@ -22,9 +22,8 @@ pub(super) enum Delta {
 
 impl RTree {
     /// Changes the count of `(bounds, row)` if it is in the tree, and says
-    /// in which leaf. A leaf
-    /// retired since it was found is not changed: the search starts again,
-    /// and finds the entry where reclamation put it.
+    /// in which leaf. A leaf retired since it was found is not changed. The
+    /// search starts again, and finds the entry where reclamation put it.
     pub(super) fn change_existing(&self, bounds: Bounds, row: RowId, delta: Delta) -> Result<Option<PageId>> {
         loop {
             let Some(id) = self.find(bounds, row)? else { return Ok(None) };
@@ -174,8 +173,8 @@ impl RTree {
         node.right = Some(new);
         node.pending = true;
         if let Err(error) = self.store(id, &node) {
-            // No link was published: freeing can only fail by leaking an
-            // unreachable page; preserve the original insertion error.
+            // No link was published, so a failed free only leaks an
+            // unreachable page. The insertion's own error is the one kept.
             let _ = self.inner.pool.free(self.inner.file, new);
             return Err(error);
         }
@@ -256,7 +255,7 @@ impl RTree {
     }
 
     /// A root may have grown after the writer remembered its path. Find
-    /// its original child, not the geometrically cheapest parent: posting
+    /// its original child, not the geometrically cheapest parent. Posting
     /// elsewhere would make a reader of the original entry miss the split.
     /// Empty when `id` has become the root, the tree having shrunk to it.
     fn ancestry(&self, id: PageId, level: u8) -> Result<Vec<Visit>> {
