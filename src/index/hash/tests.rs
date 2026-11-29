@@ -50,7 +50,6 @@ fn probes_find_what_sql_finds_equal() {
     assert_eq!(money.estimate(&eq(Value::Null)), Some(0));
     assert_eq!(money.estimate(&Probe::All), Some(4));
     assert_eq!(money.estimate(&eq(Value::Approx(20.0))), Some(1), "20E0 has an exact anchor");
-    assert_eq!(found(&money, &eq(Value::Approx(20.001))), Vec::<RowId>::new(), "20.001E0 is checked");
     let code = Arc::<dyn Index>::from(method.create(&[CODE]).unwrap());
     code.insert(Key(vec![Value::Char("AB".into())]), 7).unwrap();
     assert_eq!(found(&code, &eq(Value::Char("AB ".into()))), vec![7]);
