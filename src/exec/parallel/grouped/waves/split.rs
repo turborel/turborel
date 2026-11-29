@@ -86,14 +86,14 @@ pub(super) const PIECES: usize = 2;
 /// The units of the partitions whose groups are `held`, a partition's
 /// each, of which those that may be split (`true`) are split, on more
 /// than one of `degree` threads, where they hold more than a part of a
-/// share of all of them, `PIECES` parts to a share, into the fewest
+/// share of all of them, `pieces` parts to a share, into the fewest
 /// sub-parts, a power of two, of which each would hold no more than a
 /// part if spread evenly; every other partition one unit. A partition
 /// holds no more than every part, so its sub-parts are no more than the
-/// power of two next to `degree` times `PIECES`.
-pub(super) fn units(held: &[(usize, bool)], degree: usize) -> Vec<Unit> {
+/// power of two next to `degree` times `pieces`.
+pub(super) fn units(held: &[(usize, bool)], (degree, pieces): (usize, usize)) -> Vec<Unit> {
     let all = held.iter().fold(0_usize, |sum, &(groups, _)| sum.saturating_add(groups));
-    let parts = degree.saturating_mul(PIECES);
+    let parts = degree.saturating_mul(pieces);
     let mut units = Vec::with_capacity(held.len());
     for (part, &(groups, splits)) in held.iter().enumerate() {
         let shares = groups.saturating_mul(parts).div_ceil(all.max(1));
@@ -154,7 +154,7 @@ pub(super) fn finished_wave(
         return whole_wave((grouping, frozen), wave, (db, tx, degree), (wide, widen, sharing));
     }
     let held = held_of(frozen, &wave);
-    let units = Arc::new(units(&held, degree));
+    let units = Arc::new(units(&held, (degree, PIECES)));
     let order = Arc::new(taken_order(&units, &held));
     let taken = Arc::new(taken_of(frozen, &units));
     let (grouping_for, kept, wave, db_for) = (Arc::clone(grouping), Arc::clone(frozen), Arc::new(wave), db.clone());
