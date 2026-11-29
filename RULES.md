@@ -1995,98 +1995,115 @@ one node.
 #### D79. Large objects stream: chunked, logged by chunk, read by range, reached by locators
 
 CHARACTER LARGE OBJECT, NATIONAL CHARACTER LARGE OBJECT and BINARY LARGE
-OBJECT hold values of up to 4G characters or octets (IL042), the length
-when none is written (ID068). No layer holds such a value whole. A
-`Value::Lob` is a list of parts, each inline octets, a range of a source
-of chunks, a table's object or a client's locator (`value/lob.rs`). `||`
-joins parts and SUBSTRING slices them, so neither copies a chunk. A chunk
-is 256 KiB, cut at a character's end of a character one (`char_cut`).
+OBJECT hold values of up to 4G characters or octets (IL042), and that is
+the length when none is written (ID068). No layer holds such a value
+whole. A `Value::Lob` is a list of parts (`value/lob.rs`). Each part is
+inline octets, a range of a source of chunks, a table's object or a
+client's locator. `||` joins parts and SUBSTRING slices them, so neither
+copies a chunk. A chunk is `CHUNK_OCTETS`, 256 KiB, and a character
+object's chunk is cut at the end of a character (`char_cut`).
 
 Each table keeps its large objects in a space of its own, a B-link tree
 from an object's id to its page (`engine/rows/lobs.rs`). A segment holds
 one chunk in one page, sealed with its id, and a directory lists the
 segments by id with their lengths. Objects never change. Their pages
-pass through the buffer pool, read into no frame unless one holds them
-already, so a value larger than the pool passes through it.
+pass through the buffer pool and are read into no frame unless one holds
+them already, so a value larger than the pool passes through it.
 
 Every object belongs to one row, and the versions that name it are one
 run of that row's history. A new version names an object only if the
 version it replaces does, and the transaction layer copies any other
-(`txn/lobs.rs`). Each write so knows the objects it made and dropped
-without counting references. A commit puts what a version dropped with
-its garbage, freed once no snapshot reads it. An undo frees what the
-write made, and a commit frees what it made and no row it wrote names,
-a retry's leavings. DROP TABLE frees the space whole.
+(`txn/lobs.rs`). So each write knows the objects it made and dropped
+without counting references.
 
-Each object is logged as it is made, one `LobPut` record of at most a
+- A commit puts what a version dropped with its garbage, freed once no
+  snapshot reads it.
+- An undo frees what the write made.
+- A commit frees what the write made and no row it wrote names, the
+  leavings of a retry.
+- DROP TABLE frees the space whole.
+
+Each object is logged as it is made, as one `LobPut` record of at most a
 chunk, before the row change that names it. Recovery keeps every object
-it reads and at its end frees those that no row's newest version names,
-which covers transactions that never committed. The objects of a
-transaction whose definitions wait for its commit are made after them,
-as their table may be one it made (D33). A checkpoint logs the
-objects awaiting collection as `LobStale`, and recovery from it frees
-them. The column store refuses a large object column, and a column of a
-type holding one. A column of a distinct type keeps its large objects as
-its source type's would (D69).
+it reads, and at its end frees those that no row's newest version names.
+That covers transactions that never committed. The objects of a
+transaction whose definitions wait for its commit are made after the
+definitions, since their table may be one it made (D33). A checkpoint
+logs the objects awaiting collection as `LobStale`, and recovery from
+that checkpoint frees them.
 
-A table keeps objects for its own columns alone, so an object inside an
+The column store refuses a large object column, and a column of a type
+that holds one (`engine/rows/engine.rs`). A column of a distinct type
+keeps its large objects as its source type's would (D69).
+
+A table keeps objects for its own columns alone. So an object inside an
 array, a multiset, a row or a structured value would name another
-table's, or none once its row was gone. Each one is held whole in its
-value before the row is written and logged (`value/nested.rs`), up to a
-chunk, as what must be held whole is, and refused past one. A record and
-its log record then hold it, so recovery and a standby need nothing more.
+table's object, or none once its row was gone. Each such object is held
+whole in its value before the row is written and logged
+(`value/nested.rs`), up to a chunk, as what must be held whole is, and
+it is refused past one. A record and its log record then hold it, so
+recovery and a standby need nothing more.
 
-A value a function makes, as UPPER, TRIM, OVERLAY and TRANSLATE_REGEX
-make one, is written a chunk at a time to the database's temporary
-store, a scratch file whose pages a value frees as it is dropped
-(`spill/lobs.rs`). A value read from a table is valid while its
-statement's snapshot is held. That is the transaction at REPEATABLE READ
-and SERIALIZABLE, and the statement at READ COMMITTED, unless a locator
-of it holds the snapshot to the transaction's end.
+A value that a function makes, as UPPER, TRIM, OVERLAY and
+TRANSLATE_REGEX make one, is written a chunk at a time to the database's
+temporary store. That is a scratch file whose pages a value frees as it
+is dropped (`spill/lobs.rs`). A value read from a table is valid while
+its statement's snapshot is held. That is the transaction at REPEATABLE
+READ and SERIALIZABLE, and the statement at READ COMMITTED, unless a
+locator of the value holds the snapshot to the transaction's end.
 
-A row an operator or a statement holds past its work area (D38) names
-its large objects, and XML values kept apart, by what keeps them. The
-log's form names a table's object by its id alone, which only the table
-of the row holding it resolves, so a spilled record names a slice of a
-table's object by the table and the id, and a temporary object by itself
-(`spill/named.rs`). The spill holds one source of each table its records
-name, which makes a source of any other object of that table, and each
-temporary object they name. So a value read back is valid as the value
-held in memory was: a table's while the statement's snapshot is held, as
-no object a snapshot reads is freed, and a temporary one while the spill
-is. Copying each value to the spill area would write again every object
-a spilled row names, and holding it whole, as a value inside another is
-held, would refuse one past a chunk. A spill holds a source a table and
-one a temporary object of a chunk or more, never one a row. A set
-function's state is no row, so ANY_VALUE and a group-invariant column of
-a type that may hold such a value write no state, and their grouping
-writes its rows.
+A row that an operator or a statement holds past its work area (D38)
+names its large objects, and the XML values kept apart, by what keeps
+them. The log's form names a table's object by its id alone, which only
+the table of the row that holds it resolves. So a spilled record names a
+slice of a table's object by the table and the id, and a temporary
+object by itself (`spill/named.rs`).
 
-A locator is a session's four-octet handle of a value [§4.37.5], valid
-until its transaction ends (`db/lobs.rs`). FREE LOCATOR ends one early
-and HOLD LOCATOR keeps one past commit, its value copied to the
-temporary store if a table holds it. A rollback ends every one. A
-client makes a value a piece at a time through a locator and sends that
-as a parameter. An invalid one is SQLSTATE 0F001.
+The spill holds one source for each table its records name, which makes
+a source of any other object of that table. It also holds each temporary
+object they name. So a value read back is valid as the value held in
+memory was. A table's value is valid while the statement's snapshot is
+held, since no object a snapshot reads is freed, and a temporary one
+while the spill is. Copying each value to the spill would write again
+every object a spilled row names. Holding it whole, as a value inside
+another is held, would refuse one past a chunk. A spill holds one source
+for a table and one for each temporary object of a chunk or more, never
+one for each row.
 
-The server sends a large object of at most SERVER.LOB_INLINE_BYTES
-whole, a longer one by a locator the client reads a chunk at a time
+A set function's state is no row. So ANY_VALUE, and a group-invariant
+column of a type that may hold such a value, write no state, and their
+grouping writes its rows.
+
+A locator is a session's four-octet handle of a value
+[ISO/IEC 9075-2:2023 §4.37.5], valid until its transaction ends
+(`db/lobs.rs`). FREE LOCATOR ends one early. HOLD LOCATOR keeps one past
+commit, and copies its value to the temporary store if a table holds it.
+A rollback ends every one. A client makes a value a piece at a time
+through a locator and sends that as a parameter. An invalid locator is
+SQLSTATE 0F001.
+
+The server sends a large object of at most SERVER.LOB_INLINE_BYTES whole,
+and a longer one by a locator that the client reads a chunk at a time
 (D45). A request that would end its transaction keeps it once its reply
-sent a locator. The client library reads one as a stream and writes one
-as a stream, and an import sends a long field so.
+has sent a locator. The client library reads a large object as a stream
+and writes one as a stream, and an import sends a long field so.
 
 A large object is compared for equality alone. ORDER BY, GROUP BY,
 DISTINCT, keys, MAX and `<` refuse one [§9.12 SR3, §9.14 SR3]. Equality,
 POSITION, LIKE and the regular expressions read it a chunk at a time.
 What must be held whole is held up to a chunk and refused past one
 (SQLCODE -900, SQLSTATE 0A000). That is a LIKE pattern, escape or regular
-expression of a large object, and a match value under a collation of
-contractions, whose substrings LIKE compares.
+expression that is a large object, and a match value under a collation
+with contractions, whose substrings LIKE compares.
 
-The costs are these. A long transaction writing large objects holds back
-log truncation. A standby holds the objects of each open transaction. A
-locator under READ COMMITTED holds back collection of every table until
-its transaction ends. Each object written is one log record.
+The costs are these:
+
+- A long transaction that writes large objects holds back log
+  truncation.
+- A standby holds the objects of each open transaction.
+- A locator under READ COMMITTED holds back collection of every table
+  until its transaction ends.
+- Each object written is one log record.
 
 #### D80. Multisets are unordered values, paired by classes and a matching
 
