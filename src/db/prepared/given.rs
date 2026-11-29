@@ -59,15 +59,10 @@ impl Session {
             // locator is the value it names.
             given.push(conformed_row(self.unlocated(row)?, &types)?);
         }
-        let first = match given.first() {
-            Some(first) => first.clone(),
-            None => {
-                if load != Load::Ending {
-                    return Err(no_rows());
-                }
-                vec![Value::Null; types.len()]
-            }
-        };
+        if given.is_empty() && load != Load::Ending {
+            return Err(no_rows());
+        }
+        let first = given.first().cloned().unwrap_or_else(|| vec![Value::Null; types.len()]);
         let mut params = Params::executing(p.outputs.expanded(first)).implying(p.implicit.clone()).giving(given, load);
         self.inner.borrow_mut().dynamic.positioned = None;
         self.as_prepared(p, || self.execute_as(&p.sql, &mut params, Some((commands::EXECUTE, &p.plans))))
