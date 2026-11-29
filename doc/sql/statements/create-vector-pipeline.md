@@ -30,13 +30,13 @@ as words, not key words.
 A pipeline keeps its target, a table that exists already, in step with
 its source. Each text of the source is cut into chunks as CHUNK_TEXT
 cuts it (by words, at most 256 of them, if CHUNK BY is not written), and
-each chunk is a row of the target: the source row's keys, the chunk's
+each chunk is a row of the target. The row holds the source row's keys, the chunk's
 number from 1, its text, its embedding by the model, and, if a fifth
 column is named after the keys, the model's version tag.
 
 As the pipeline is made, the target's rows are deleted and the chunks
 of every source row inserted. Four triggers on the source, made with it
-and named after it, keep the target after: an insert adds the new row's
+and named after it, keep the target after. An insert adds the new row's
 chunks, a delete removes the old row's, and an update of the text or a
 key does both.
 
