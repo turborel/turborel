@@ -79,7 +79,7 @@ INSERT writes the vertices and edges of its patterns, a vertex the
 table binds already written no more. In a graph over tables an
 element's labels choose the one table it is written to, and its
 properties are that table's columns, its key among them. SET writes a
-property, all of them with `x = {...}`, or a label of an open graph;
+property, all of them with `x = {...}`, or a label of an open graph.
 REMOVE takes one away. DELETE deletes an element, and refuses a vertex
 with edges unless DETACH deletes them too. A procedure that writes
 runs under a savepoint, so it writes all or nothing, and its writes are
@@ -101,7 +101,7 @@ COMMIT and ROLLBACK are SQL's.
 
 ## PRIVILEGES
 
-SELECT on the graph, and on each table it reads; INSERT, UPDATE and
+SELECT on the graph, and on each table it reads. INSERT, UPDATE and
 DELETE on the tables a procedure writes.
 
 ## ERRORS

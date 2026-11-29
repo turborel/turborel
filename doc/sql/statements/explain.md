@@ -43,13 +43,14 @@ through a third, as `A.K = C.K AND B.K = C.K` do, may be joined first,
 by the key those imply, `A.K = B.K`, never by a product. A merge join shows as
 `MergeJoin`, or `LeftMergeJoin` of a LEFT join, with its key. A range
 join shows as `RangeJoin`, or `LeftRangeJoin`, with its condition and
-what it searches by: the value its right operand is sorted on, the
+what it searches by. That is the value its right operand is sorted on, the
 equalities that group those rows if any, and the one more comparison
-pruned by if any ([Query Expressions](../06-queries.md#how-joins-are-planned-extension)).
+pruned by if any
+([Query Expressions](../06-queries.md#how-joins-are-planned-extension)).
 
 A part of the physical plan run on several threads at once is headed
 `Parallel` with its degree, the most threads it takes, the statement's
-own among them; the planner runs a part so only if its tables hold
+own among them. The planner runs a part so only if its tables hold
 enough rows ([Parallel queries](../../operator/04-settings.md#parallel-queries)).
 
 A query that only counts a table's rows, `SELECT COUNT(*) FROM T` with
@@ -94,7 +95,7 @@ binds it, and its rows are planned as running it would plan them.
 The text is the one EXPLAIN ANALYZE shows of the statement, without
 what a run counts. The first line after `-- physical:` names the
 statement and its table. Below it is the plan of the rows the statement
-would read: an INSERT's query, the rows an UPDATE or DELETE changes,
+would read. That is an INSERT's query, the rows an UPDATE or DELETE changes,
 with the probe of an index that finds them, or the rows MERGE joins. An
 INSERT of a row of values that reads no table has no plan, as its
 values are evaluated. A positioned UPDATE or DELETE shows its cursor's
@@ -184,7 +185,7 @@ statement runs for real, in the session's transaction, as it would run
 alone. Its changes stay until the transaction ends, so a ROLLBACK
 undoes them. The first line after `-- physical:` names the statement
 and its table with `actual rows changed=N`. Below it is the plan of the
-rows the statement read, counted as a query's plan is: an INSERT's
+rows the statement read, counted as a query's plan is. That is an INSERT's
 query, the rows an UPDATE or DELETE changes, or the rows MERGE joins. A
 statement that reads no rows by a plan, as an INSERT of VALUES, shows
 the first line alone. The last line gives the rows changed. A statement
@@ -327,7 +328,7 @@ EXPLAIN SELECT NAME, COUNT(*) FROM PARTS GROUP BY NAME ORDER BY NAME FETCH FIRST
 Three tables joined, their joins ordered by enumeration. The note on
 the top join gives the order chosen, the offers of the suppliers in Oslo
 joined first, and the algorithm that chose it. Their parts are then
-hashed rather than probed by the index of their key: the offers could
+hashed rather than probed by the index of their key. The offers could
 be many times more than estimated, and so many probes would cost more
 than reading the parts once (PLANNER.ESTIMATE_MARGIN). Above the joins,
 a phase of predicate transfer reads the three tables first, the
@@ -555,7 +556,7 @@ EXPLAIN SELECT SUM(CUSTOMER + 1), SUM(CUSTOMER + 2), SUM(10 - CUSTOMER) FROM SAL
 ```
 
 A query that reads only the employees, of a LEFT join to their
-department on its key, which the rule eliminate_joins removes: each
+department on its key, which the rule eliminate_joins removes. Each
 employee joins at most one department, and nothing above reads it
 ([How joins are planned](../06-queries.md#how-joins-are-planned-extension)):
 
@@ -802,9 +803,9 @@ EXPLAIN ANALYZE SELECT ID FROM PARTS FETCH FIRST 3 ROWS ONLY;
 (5 rows)
 ```
 
-The parts found by the index of their names, the index's reads shown:
-the entry it took, the leaf of its tree it read, and the row it fetched
-by the entry:
+The parts are found by the index of their names, and the index's reads
+are shown. They are the entry it took, the leaf of its tree it read,
+and the row it fetched by the entry:
 
 ```sql
 EXPLAIN ANALYZE SELECT ID FROM PARTS WHERE NAME = 'part 7';
