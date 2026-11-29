@@ -50,6 +50,8 @@ pub enum Package {
     /// The jemalloc allocator, `turborel-jemalloc`, its unit tests alone
     /// (RULES.md D765).
     Jemalloc,
+    /// The server program, `turboreld`.
+    Turboreld,
 }
 
 /// \[TOOL\] The client's features its unit tests are built with, every
@@ -68,6 +70,7 @@ impl Package {
             Package::Plugin => "turborel-plugin",
             Package::Simd => "turborel-simd",
             Package::Jemalloc => "turborel-jemalloc",
+            Package::Turboreld => "turboreld",
         }
     }
 
@@ -80,6 +83,7 @@ impl Package {
             Package::Replication => "replication",
             Package::Server | Package::Client | Package::Plugin => "server",
             Package::Cli => "cli",
+            Package::Turboreld => "turboreld",
         }
     }
 }
@@ -135,7 +139,8 @@ impl Target {
                 | Package::Cli
                 | Package::Plugin
                 | Package::Simd
-                | Package::Jemalloc => {
+                | Package::Jemalloc
+                | Package::Turboreld => {
                     vec!["--lib"]
                 }
             },
@@ -215,6 +220,7 @@ fn unmutated_problems(root: &Path, chosen: &[&Mutation]) -> Result<Vec<String>> 
         Package::Plugin,
         Package::Simd,
         Package::Jemalloc,
+        Package::Turboreld,
     ] {
         for target in [Target::Integration, Target::Unit] {
             let mut names: Vec<&str> = chosen.iter().filter(|m| m.package == package).flat_map(|m| m.tests(target)).copied().collect();
