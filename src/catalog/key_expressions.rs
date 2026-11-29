@@ -163,9 +163,9 @@ mod tests {
             vec![Value::Exact(Decimal { units, scale }), Value::Approx(zero), Value::Char(other.into())]
         };
         let ix = index();
-        assert!(ix.unchanged(&row(10, 1, 0.0, "a"), &row(10, 1, 0.0, "b")), "the third column is not read");
-        assert!(!ix.unchanged(&row(10, 1, 0.0, "a"), &row(100, 2, 0.0, "a")), "1.0 and 1.00");
-        assert!(!ix.unchanged(&row(10, 1, 0.0, "a"), &row(10, 1, -0.0, "a")), "0.0 and -0.0");
-        assert!(!ix.unchanged(&row(10, 1, 0.0, "a"), &vec![Value::Exact(Decimal { units: 10, scale: 1 })]), "a column missing");
+        assert!(ix.unchanged(&row(10, 1, 0.0_f64, "a"), &row(10, 1, 0.0_f64, "b")), "the third column is not read");
+        assert!(!ix.unchanged(&row(10, 1, 0.0_f64, "a"), &row(100, 2, 0.0_f64, "a")), "1.0 and 1.00");
+        assert!(!ix.unchanged(&row(10, 1, 0.0_f64, "a"), &row(10, 1, -0.0_f64, "a")), "0.0 and -0.0");
+        assert!(!ix.unchanged(&row(10, 1, 0.0_f64, "a"), &vec![Value::Exact(Decimal { units: 10, scale: 1 })]), "a column missing");
     }
 }

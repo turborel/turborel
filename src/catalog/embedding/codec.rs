@@ -185,14 +185,18 @@ mod tests {
         let err = model(&mut Reader::new(&model_bytes, "model")).unwrap_err();
         assert_eq!(err.code, Code::Corrupt, "a file");
         let mut pipeline_bytes = Vec::new();
-        [&name, &name].into_iter().for_each(|n| put_name(&mut pipeline_bytes, n));
+        for n in [&name, &name] {
+            put_name(&mut pipeline_bytes, n);
+        }
         put_strings(&mut pipeline_bytes, &[]);
         pipeline_bytes.put_str("BODY");
         pipeline_bytes.put_str("BY WORDS MAX 3 OVERLAP 0");
-        [&name, &name].into_iter().for_each(|n| put_name(&mut pipeline_bytes, n));
+        for n in [&name, &name] {
+            put_name(&mut pipeline_bytes, n);
+        }
         put_strings(&mut pipeline_bytes, &[]);
         pipeline_bytes.put_u8(2);
-        let err = pipeline(&mut Reader::new(&pipeline_bytes, "pipeline")).unwrap_err();
-        assert_eq!(err.code, Code::Corrupt, "asynchronous");
+        let refused = pipeline(&mut Reader::new(&pipeline_bytes, "pipeline")).unwrap_err();
+        assert_eq!(refused.code, Code::Corrupt, "asynchronous");
     }
 }

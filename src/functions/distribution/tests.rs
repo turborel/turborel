@@ -120,6 +120,6 @@ fn an_approximate_fraction_s_whole_part_is_converted_exactly_10_9() {
     assert_eq!(picked(false, &Value::Approx(-0.0), 4).unwrap(), Some(first));
     assert_eq!(picked(true, &Value::Approx(-0.0), 4).unwrap(), Some(first));
     let wide = 1_u64 << 53_u32;
-    assert_eq!(product(&Value::Approx(1.0), wide).unwrap(), (wide, 0.0));
-    assert_eq!(product(&Value::Approx(0.25), 10).unwrap(), (2, 0.5));
+    assert_eq!(product(&Value::Approx(1.0), wide).unwrap(), (wide, 0.0_f64));
+    assert_eq!(product(&Value::Approx(0.25), 10).unwrap(), (2, 0.5_f64));
 }

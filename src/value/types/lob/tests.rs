@@ -139,13 +139,10 @@ fn literals_of_values_held_inline() {
 }
 
 /// Verifies: [DESIGN] RULES.md D79. A large object's value, record and
-/// parameter bytes read back, held inline, by the id its table keeps it by,
-/// and as a whole slice of a kept source. One of neither form, or a value
-/// not a large object, is refused as a record, and its value is written as
-/// no octets. A regression test: such a record was written as no octets,
-/// silently. A record of a value not a large object of the type is refused. Bytes of an
-/// unknown form, or octets not UTF-8 of a character one, are malformed.
-/// No large object has a key or an anchor.
+/// parameter bytes read back. They do so held inline, by the id its table
+/// keeps it by, and as a whole slice of a kept source. A record of a value
+/// not a large object of the type is refused. No large object has a key or
+/// an anchor.
 #[test]
 fn value_and_record_bytes_read_back() {
     let t = clob(9, CharUnits::Octets);
@@ -162,6 +159,19 @@ fn value_and_record_bytes_read_back() {
     assert!(matches!(read.parts(), [Part::Reference(7)]) && read.octets() == 300);
     assert!(BLOB.encode_record(&inline, &blob(4)).is_err(), "a character large object");
     assert!(BLOB.encode_record(&n(1), &blob(4)).is_err(), "a number");
+    assert!(CLOB.encode_key(&inline, &t, &mut Vec::new()).is_err());
+    assert!(CLOB.decode_key(&mut &b""[..], &t).is_err());
+    assert!(CLOB.anchor(&inline, &t).is_none());
+}
+
+/// Verifies: [DESIGN] RULES.md D79. A large object of neither form, or a
+/// value not a large object, is refused as a record, and its value is
+/// written as no octets. It is a regression test, because such a record
+/// was once written as no octets, silently. Bytes of an unknown form, or
+/// octets not UTF-8 of a character one, are malformed.
+#[test]
+fn bytes_of_no_form_are_refused() {
+    let t = clob(9, CharUnits::Octets);
     let mut none = Vec::new();
     let chunked = Value::Lob(chunked_by("abcd", 2));
     assert_eq!(put_lob(&n(1), &mut none).unwrap_err().code, Code::Api, "not a large object");
@@ -175,9 +185,6 @@ fn value_and_record_bytes_read_back() {
     put_lob(&Value::Lob(Lob::of_octets(&[0xFF])), &mut bad).unwrap();
     assert!(read_lob(&mut Reader::new(&bad, "utf-8"), LobKind::Character).is_err(), "not UTF-8");
     assert!(CLOB.decode_record(&bad, &t).is_none());
-    assert!(CLOB.encode_key(&inline, &t, &mut Vec::new()).is_err());
-    assert!(CLOB.decode_key(&mut &b""[..], &t).is_err());
-    assert!(CLOB.anchor(&inline, &t).is_none());
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.13 GR11d, GR12d; §9.2

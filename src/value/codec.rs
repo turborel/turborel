@@ -308,7 +308,7 @@ mod tests {
         assert_eq!(spaced, whole);
         let mut out = Vec::new();
         assert_eq!(put_spaced(&mut out, b"ab", usize::MAX).unwrap_err().sqlcode(), -900_i32);
-        assert!(out.is_empty());
+        assert_eq!(out, Vec::<u8>::new(), "nothing written");
     }
 
     /// Verifies: [DESIGN] the bytes counted of a value are those written of

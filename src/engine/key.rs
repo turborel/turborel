@@ -455,12 +455,24 @@ mod tests {
     fn anchors_cross_kinds_of_number() {
         let money = DataType::Exact { precision: 9, scale: 2, spelled: Spelled::Numeric };
         let keys: Vec<Value> = [-1_001, -156, -155, -1, 0, 1, 150, 154, 155, 156, 1_000].map(|u| exact(u, 2)).to_vec();
-        let approximate = [1.555, -1.555, 1.55, -1.55, 1.5, 0.0, -0.0, 1e300, -1e300, f64::INFINITY, f64::NEG_INFINITY];
+        let approximate = [
+            1.555_f64,
+            -1.555_f64,
+            1.55_f64,
+            -1.55_f64,
+            1.5_f64,
+            0.0_f64,
+            -0.0_f64,
+            1e300_f64,
+            -1e300_f64,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+        ];
         check_anchors(&money, &keys, &approximate.map(Value::Approx));
         let exactness = |value: &Value, data_type: &DataType| anchor(value, data_type).map(|a| a.exact);
         assert_eq!((exactness(&Value::Approx(1.5), &money), exactness(&Value::Approx(1.55), &money)), (Some(true), Some(false)));
         let double = DataType::Approximate { precision: 53, spelled: Spelled::Float };
-        let floats = [-1e300, -1.0, 0.0, 0.1, 0.3, 1.0, 1e300, f64::MAX, f64::INFINITY].map(Value::Approx);
+        let floats = [-1e300_f64, -1.0_f64, 0.0_f64, 0.1_f64, 0.3_f64, 1.0_f64, 1e300_f64, f64::MAX, f64::INFINITY].map(Value::Approx);
         let huge = |sign: i128| Value::DecFloat(DecFloat::new(sign, 400, MAX_DECFLOAT_PRECISION).unwrap());
         let numbers = [
             exact(1, 1),

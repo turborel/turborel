@@ -28,7 +28,7 @@ fn a_tally_past_a_bigint_is_shown_as_null() {
     let shown = row(&tally, true);
     assert_eq!(shown[3].to_string(), "2");
     assert!(shown[4].is_null(), "TOTAL_MICROS");
-    assert_eq!(shown[5].to_string(), (limit / 2).to_string(), "MEAN_MICROS");
+    assert_eq!(shown[5].to_string(), limit.div_euclid(2).to_string(), "MEAN_MICROS");
     assert_eq!(shown[6].to_string(), (limit - 1).to_string(), "MAX_MICROS");
     assert!(shown[9].is_null(), "BYTES_SPILLED");
 }
