@@ -60,7 +60,8 @@ fn middle(a: Coord, b: Coord, bulge: f64, normal: V3) -> Result<Coord> {
 /// The point array of ST_CircularString(center, radius, start, end),
 /// angles in radians counterclockwise from the x axis, swept up from
 /// start to end when start is the smaller and down otherwise (§7.3.1
-/// D14, D15). The points have the center's z and m.
+/// D14, D15). The points have the center's z and m. The SQL constructor
+/// takes a 2D center only (D14). A GML arc by center point may have z.
 ///
 /// # Errors
 ///
