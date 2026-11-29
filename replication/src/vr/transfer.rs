@@ -185,7 +185,6 @@ impl Vr {
             self.log.push(record.clone());
             self.persist(through, record, out);
         }
-        let through = at.saturating_add(u64::try_from(agree).unwrap_or(u64::MAX)).max(through);
         // A record in doubt at a position let go has an outcome no log can
         // tell now.
         while let Some(entry) = self.in_doubt.first_entry() {
