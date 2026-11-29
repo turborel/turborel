@@ -22,7 +22,9 @@
 use super::Bound;
 use super::pure::plan_raises;
 use crate::functions::Registry;
-use crate::logical::{AggCall, Cond, Expr, LogicalPlan, Subquery, and_all, plan_has_outer, split_and};
+use crate::logical::{
+    AggCall, Cond, Expr, LogicalPlan, Subquery, and_all, cond_has_outer, expr_columns, expr_has_outer, plan_has_outer, split_and,
+};
 use crate::optimizer::RuleContext;
 use crate::value::CompOp;
 
@@ -107,19 +109,11 @@ fn pull(plan: &LogicalPlan, functions: &Registry) -> Option<Pulled> {
     }
 }
 
-/// Whether `e` has an outer reference, among its subqueries' outer
-/// expressions too.
-fn expr_has_outer(e: &Expr) -> bool {
-    let mut found = matches!(e, Expr::Outer(..));
-    e.for_each_child(&mut |child| found = found || expr_has_outer(child));
-    found
-}
-
 /// Whether `e` reads a column of its row.
 fn reads_columns(e: &Expr) -> bool {
-    let mut found = matches!(e, Expr::Column(_));
-    e.for_each_child(&mut |child| found = found || reads_columns(child));
-    found
+    let mut read = Vec::new();
+    expr_columns(e, &mut read);
+    !read.is_empty()
 }
 
 /// Of a conjunct "a = b", one side reading columns and no outer reference
@@ -169,14 +163,6 @@ fn filtered(cond: &Cond, input: &LogicalPlan, functions: &Registry) -> Option<Pu
         keys.push(outer);
     }
     Some(Pulled { plan: LogicalPlan::Project { exprs, input: Box::new(rows) }, keys, defaults: None })
-}
-
-/// Whether `c` has an outer reference, among its subqueries' outer
-/// expressions too.
-fn cond_has_outer(c: &Cond) -> bool {
-    let mut found = false;
-    c.for_each_expr(&mut |e| found = found || expr_has_outer(e));
-    found
 }
 
 /// A projection of `exprs` over `input`, the keys of `input` kept after

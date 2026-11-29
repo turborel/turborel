@@ -177,7 +177,7 @@ pub struct Decorrelated {
 
 /// Whether `e` has an outer reference slot, also among the outer
 /// expressions of the subqueries nested in it.
-fn expr_has_outer(e: &Expr) -> bool {
+pub fn expr_has_outer(e: &Expr) -> bool {
     let mut found = matches!(e, Expr::Outer(..));
     e.for_each_child(&mut |child| found = found || expr_has_outer(child));
     found
