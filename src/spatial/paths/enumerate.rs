@@ -124,8 +124,8 @@ pub(super) fn all_paths(graph: &Graph, best: &[Option<f64>], (start, end): (usiz
             continue;
         };
         *next = next.saturating_add(1);
-        let from = graph.edges.get(k).map_or(start, |e| e.from);
-        walk.on_to(k, from);
+        let Some(edge) = graph.edges.get(k) else { continue };
+        walk.on_to(k, edge.from);
     }
     Ok(found)
 }
