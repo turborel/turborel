@@ -123,3 +123,20 @@ fn a_column_that_tells_no_run_tells_none() {
     assert_eq!(ends(&batch(vec![ints(&[Some(1), Some(1)])], 3), &[0], None), None);
     assert_eq!(ends(&batch(vec![texts(&[Some("a")])], 2), &[0], None), None);
 }
+
+/// Verifies: [DESIGN] RULES.md D1436 the ends of the runs are the places
+/// marked as beginning one, in order, and then the count of the rows,
+/// whatever the first row's mark: of runs of one row, of a run of all,
+/// of one row, of no row, and of runs of many rows, gathered on a branch.
+#[test]
+fn the_ends_of_runs_are_the_places_marked_begun_then_the_count() {
+    assert_eq!(ends_of(&[true, false, true, true, false, false, true]), [2, 3, 6, 7]);
+    assert_eq!(ends_of(&[false, true, true, true]), [1, 2, 3, 4], "a run a row");
+    assert_eq!(ends_of(&[true, false, false]), [3], "one run of all");
+    assert_eq!(ends_of(&[false]), [1], "one row");
+    assert_eq!(ends_of(&[]), [0], "no row");
+    // Runs of 20 rows on average, past `BRANCHED_RUN`: gathered on the
+    // branch, the same ends.
+    let long: Vec<bool> = (0_usize..40).map(|n| n == 20).collect();
+    assert_eq!(ends_of(&long), [20, 40], "runs of many rows");
+}

@@ -46,9 +46,50 @@ pub(super) fn ends(batch: &Batch, groups: &[usize], rows: Option<&[u32]>) -> Opt
             Column::Values(_) | Column::Floats(_) | Column::Bools(_) | Column::Nulls(_) | Column::Late(_) => return None,
         }
     }
-    let mut ends: Vec<usize> = begins.iter().enumerate().skip(1).filter(|&(_, &begun)| begun).map(|(n, _)| n).collect();
-    ends.push(count);
-    Some(ends)
+    Some(ends_of(&begins))
+}
+
+/// \[DESIGN\] (RULES.md D1436) The rows a run holds on average at
+/// least, of a batch whose ends are gathered on a branch per row. A
+/// branch the processor predicts costs about what the branch-free
+/// gathering's store and add do, a cycle a row, and the branch is
+/// mispredicted about once a run, at its end, which costs some 15 to 20
+/// cycles on current cores. From 16 rows a run that penalty costs about
+/// a cycle a row or less, so the branch costs no more than the store. A
+/// sweep at 1, 4, 8, 16 and never found 16 as fast as never (RULES.md
+/// D1436).
+const BRANCHED_RUN: usize = 16;
+
+/// \[DESIGN\] (RULES.md D1436) Where each run ends of the rows whose
+/// beginnings `begins` marks, the last their count. The runs are
+/// counted first, so the ends take room for them alone. Of runs of a
+/// few rows each, a branch per row on whether it begins one is
+/// mispredicted about as often as it is taken, so each place is written
+/// where the next end goes and that place moves on by the mark alone,
+/// as Ross, "Selection Conditions in Main Memory" (ACM TODS 29(1),
+/// 2004, section 3) removes a selection's branch. Of runs of
+/// `BRANCHED_RUN` rows or more on average, the branch is predicted but
+/// at each run's end, and the places marked are kept on it.
+fn ends_of(begins: &[bool]) -> Vec<usize> {
+    let count = begins.len();
+    let runs = begins.iter().skip(1).map(|&begun| usize::from(begun)).sum::<usize>();
+    if runs.saturating_mul(BRANCHED_RUN) <= count {
+        let mut ends: Vec<usize> = begins.iter().enumerate().skip(1).filter(|&(_, &begun)| begun).map(|(n, _)| n).collect();
+        ends.push(count);
+        return ends;
+    }
+    let mut ends = vec![count; runs.saturating_add(1)];
+    let mut found = 0_usize;
+    for (n, &begun) in begins.iter().enumerate().skip(1) {
+        if let Some(end) = ends.get_mut(found) {
+            *end = n;
+        }
+        found = found.saturating_add(usize::from(begun));
+    }
+    if let Some(last) = ends.last_mut() {
+        *last = count;
+    }
+    ends
 }
 
 /// Marks in `begins` each row given, of `rows` or all, whose word of
