@@ -225,10 +225,9 @@ pub(super) fn lex(text: &str) -> Result<Vec<Lexeme>> {
     }
 }
 
-/// A numeric literal's number, `parsed` as JSON text's. It is the value of
-/// the `<signed numeric literal>` it is [ISO/IEC 9075-2:2023 §9.45 GR1a],
-/// so one no number holds breaks a Syntax Rule as that does [§5.3 SR29,
-/// SR30] (RULES.md D970).
+/// A numeric literal's number, `parsed` as JSON text's. It is the value of the `<signed numeric literal>`
+/// it is [ISO/IEC 9075-2:2023 §9.45 GR1a], so one no number holds breaks a Syntax Rule as that does
+/// [§5.3 SR29, SR30] (RULES.md D970).
 fn held(parsed: Result<Item>) -> Result<Item> {
     parsed.map_err(|e| unheld(&e.msg))
 }
@@ -460,9 +459,8 @@ impl Lexer {
     /// [ECMAScript 5.1 §7.8.3] The HexIntegerLiteral next, taken, which is
     /// `0x` or `0X` and its HexDigits. Its MV, "(the MV of HexIntegerLiteral
     /// times 16) plus the MV of HexDigit" digit by digit, is an exact
-    /// number, as the `exact` of its decimal digits is. Of more than
-    /// `JSON_EXACT_DIGITS` digits it is a DECFLOAT, of at most 34
-    /// significant digits.
+    /// number, as the `exact` of its decimal digits is. Of more than `JSON_EXACT_DIGITS` digits it is a
+    /// DECFLOAT, of at most 34 significant digits.
     ///
     /// # Errors
     ///
