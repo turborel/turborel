@@ -114,6 +114,34 @@ impl Drop for Pin {
     }
 }
 
+/// The nodes a traversal has read, bounded by the pages its file holds,
+/// so a corrupt cycle of links ends. The count of pages is read again only
+/// when it is passed, so the tree may grow meanwhile.
+#[derive(Default)]
+struct Visits {
+    visited: u64,
+    limit: u64,
+}
+
+impl Visits {
+    /// Counts one node read of `tree`.
+    ///
+    /// # Errors
+    ///
+    /// The buffer pool's. SQLCODE -916, saying `why`, once more nodes are
+    /// read than the file holds.
+    fn count(&mut self, tree: &RTree, why: &str) -> Result<()> {
+        self.visited = self.visited.saturating_add(1);
+        if self.visited > self.limit {
+            self.limit = tree.inner.pool.pages_in_use(tree.inner.file)?;
+            if self.visited > self.limit {
+                return Err(corrupt(why));
+            }
+        }
+        Ok(())
+    }
+}
+
 /// A remembered child and its split stamp. Only nodes split since this
 /// stamp was read belong to its right-link chain.
 #[derive(Clone, Copy)]
