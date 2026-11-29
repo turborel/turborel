@@ -1,6 +1,6 @@
 //! \[DESIGN\] Row writes and the reservations of increments (RULES.md
-//! D452): a write waits for the transactions whose reservations guard a
-//! column it changes, before it and once it is made.
+//! D452). A write waits for the transactions whose reservations guard a
+//! column it changes.
 
 use super::Write;
 use crate::catalog::QualifiedName;
@@ -14,20 +14,20 @@ use crate::txn::{TxId, Txn};
 /// \[DESIGN\] A write as it finds the reservations of its row (RULES.md
 /// D452).
 pub(super) enum Guarded<T> {
-    /// None it must wait for: what it did.
+    /// It found none it must wait for, and this is what it did.
     Written(T),
-    /// It waited for one: it looks again.
+    /// It waited for one, and looks again.
     Waited,
 }
 
 impl State {
-    /// \[DESIGN\] `write` of row `id` by `tx`, made by `f`, unless another
+    /// \[DESIGN\] Makes `write` of row `id` by `tx` by `f`, unless another
     /// transaction's reservation of the row keeps it from being made, or
-    /// another's line claims the row: then that transaction, or the line,
-    /// waited for, its `turn` taken, so it looks again (RULES.md D452,
-    /// D456). A write that applies increments (`fold`) is made at
-    /// once. The look and the write exclude a reservation of the row, so a
-    /// write never waits for a reservation while it holds the row.
+    /// another's line claims the row. Then that transaction, or the line,
+    /// is waited for in its `turn`, and it looks again (RULES.md D452,
+    /// D456). A write that applies increments (`fold`) is made at once.
+    /// The look and the write exclude a reservation of the row, so a write
+    /// never waits for a reservation while it holds the row.
     pub(super) fn unreserved<T, F: FnOnce() -> T>(
         tx: &Txn,
         (writing, id): (&Writing<'_>, RowId),
@@ -38,7 +38,7 @@ impl State {
             return Ok(Guarded::Written(f()));
         }
         let table = writing.table();
-        // [DESIGN] RULES.md D456: behind the line a row waited for has.
+        // [DESIGN] RULES.md D456. Behind the line a row waited for has.
         if let Some(claim) = tx.claim_of((table, id)) {
             drop(turn.take());
             *turn = Some(tx.wait_behind((table, id), &claim)?);
@@ -60,9 +60,9 @@ impl State {
         Ok(Guarded::Waited)
     }
 
-    /// Once a write of row `id` replaced `old`: the version it ended kept
-    /// in `history`, if its table keeps one, as `stamp` says. The row
-    /// replaced.
+    /// Once a write replaced `old`, keeps the version it ended in
+    /// `history`, if its table keeps one, as `stamp` says. It returns the
+    /// row replaced.
     pub(super) fn written(&self, tx: &Txn, (old, history): (Row, Option<QualifiedName>), stamp: Option<&Stamp>) -> Result<Row> {
         if let (Some(history), Some(stamp)) = (history, stamp) {
             self.insert_row(tx, &history, &stamp.ended(&old))?;
@@ -71,8 +71,8 @@ impl State {
     }
 
     /// \[DESIGN\] Another transaction whose increments reserved on row `id`
-    /// `write` by `tx` must wait for (RULES.md D452): one guarding a column
-    /// the write changes, or any, for a delete.
+    /// `write` by `tx` must wait for (RULES.md D452). It is one guarding a
+    /// column the write changes, or any, for a delete.
     fn reserved_by(tx: &Txn, (writing, id): (&Writing<'_>, RowId), write: &Write<'_>) -> Result<Option<TxId>> {
         let lock = writing.lock;
         if !lock.escrow.any() {

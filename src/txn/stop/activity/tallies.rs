@@ -1,11 +1,11 @@
-//! \[DESIGN\] The tally of a session's statements (RULES.md D521): for each
-//! normalized text and user, the calls, their time, the most one took, the
-//! rows they gave or changed, read and spilled, and the last run. A
-//! statement's run is counted as it ends (`Tallied::done`), into its own
-//! session's tallies, so no two sessions ever take one lock as they run,
-//! and a statement takes its session's lock once.
-//! At most the STATEMENTS.KEPT the run began under are kept: a new one
-//! past them takes the place of the one called least.
+//! \[DESIGN\] The tally of a session's statements (RULES.md D521). For each
+//! normalized text and user it counts the calls, their time, the most one
+//! took, the rows they gave or changed, read and spilled, and the last run.
+//! A statement's run is counted as it ends (`Tallied::done`), into its own
+//! session's tallies. So no two sessions ever take one lock as they run,
+//! and a statement takes its session's lock once. At most as many tallies
+//! as STATEMENTS.KEPT said when the run began are kept. A new one past
+//! them takes the place of the one called least.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -38,8 +38,7 @@ pub struct Tally {
     pub last: i64,
 }
 
-/// One run of a statement: its time, its rows given or changed, read and
-/// spilled, and when it began.
+/// One run of a statement.
 #[derive(Debug, Clone, Copy)]
 pub struct Run {
     /// Its time, in microseconds.
@@ -78,12 +77,15 @@ impl Tally {
     }
 }
 
-/// The tallies of statements, by the hashes of their normalized text and
-/// of their user, and the user a session's statements last ran as, with
-/// the hash of their name, so a run copies neither.
+/// The tallies of statements, and the user a session's statements last ran
+/// as.
 #[derive(Debug, Default)]
 pub struct Tallies {
+    /// The tallies, by the hashes of their normalized text and of their
+    /// user.
     by: Xxh3Map<(u64, u64), Tally>,
+    /// The user the session's statements last ran as, with the hash of
+    /// their name, so a run copies neither.
     user: Option<(Arc<str>, u64)>,
 }
 
@@ -100,9 +102,9 @@ impl Tallies {
         }
     }
 
-    /// Adds `run` under `key`, as `add` does, its text, given by `named`,
-    /// and its user, the one kept, taken only for a new one: a run of a
-    /// statement tallied before copies nothing shared.
+    /// Adds `run` under `key`, as `add` does. Its text, given by `named`,
+    /// and its user, the one kept, are taken only for a new tally. So a run
+    /// of a statement tallied before copies nothing shared.
     pub fn ran(&mut self, key: (u64, u64), run: &Run, kept: usize, named: impl FnOnce() -> Option<Arc<Text>>) {
         if let Some(had) = self.by.get_mut(&key) {
             had.ran(run);
@@ -160,8 +162,8 @@ impl Tallies {
     }
 }
 
-/// The hash of the name of the user a session's tallies keep, 0 for none:
-/// only its session writes it, so a statement run by the same user as the
+/// The hash of the name of the user a session's tallies keep, 0 for none.
+/// Only its session writes it, so a statement run by the same user as the
 /// last takes no lock to find its user's key.
 #[derive(Debug, Default)]
 pub(super) struct User(AtomicU64);
@@ -179,15 +181,18 @@ impl User {
     }
 }
 
-/// A statement's run, to be tallied as it ends: the keys of its text and
-/// user, the session's counts as it began, and the tallies kept then. It
-/// holds nothing shared, so a run of a statement tallied before takes no
-/// count of a text other sessions share.
+/// A statement's run, to be tallied as it ends. It holds nothing shared, so
+/// a run of a statement tallied before takes no count of a text other
+/// sessions share.
 #[derive(Debug)]
 pub struct Tallied {
+    /// The keys of its text and user.
     key: (u64, u64),
+    /// The session's rows read and bytes spilled as it began.
     counts: (u64, u64),
+    /// How many tallies are kept, as it began.
     kept: usize,
+    /// When it began, as a timestamp's instant.
     began: i64,
 }
 
@@ -199,9 +204,9 @@ impl Tallied {
     }
 
     /// The run ended, after `micros` of work, having given or changed
-    /// `rows` rows: tallied in `activity`'s session's tallies, under their
-    /// one lock, a new tally's text the statement the session notes
-    /// running.
+    /// `rows` rows. It is tallied in `activity`'s session's tallies, under
+    /// their one lock. A new tally's text is the statement the session
+    /// notes running.
     pub fn done(self, activity: &Activity, micros: u64, rows: u64) {
         let (read, spilled) = activity.counts();
         let (read, spilled) = (read.saturating_sub(self.counts.0), spilled.saturating_sub(self.counts.1));

@@ -1,29 +1,29 @@
 //! \[DESIGN\] Cancelling a running statement (RULES.md D44). A session's
 //! `Stop` is a handle any thread may hold (`Session::canceller`). Each call
-//! into the session, and each fetch of its cursors, is a window: the first
-//! window opened while none is takes a new generation; a cancel marks the
-//! generation running then, and only it, so one that arrives as a statement
+//! into the session, and each fetch of its cursors, is a window. The first
+//! window opened while none is takes a new generation. A cancel marks the
+//! generation running then, and only it. So one that arrives as a statement
 //! ends never stops the next.
 //!
 //! A statement looks at it as it reads each row of a table or an index
-//! (`exec.rs`), or each batch of a table's (`exec/batch/stream.rs`), as an
-//! operator reads back each record it spilled (`exec/work.rs`), and while
-//! it waits for a lock (`txn/locks.rs`): a
-//! cancelled one fails there (SQLCODE -920), and is undone as any failed
-//! statement is [X3.135-1986 §7.3 GR3b i]; its transaction goes on.
+//! (`exec.rs`), or each batch of a table's (`exec/batch/stream.rs`). It
+//! looks as an operator reads back each record it spilled (`exec/work.rs`),
+//! and while it waits for a lock (`txn/locks.rs`). A cancelled statement
+//! fails there (SQLCODE -920) and is undone as any failed statement is
+//! [X3.135-1986 §7.3 GR3b i]. Its transaction goes on.
 //!
 //! A generation may have a deadline, STATEMENT.TIMEOUT_MS after it begins
-//! (`set_timeout`): past it, the generation is cancelled as by a cancel,
+//! (`set_timeout`). Past it, the generation is cancelled as by a cancel,
 //! and fails saying so. The clock is read every `CLOCK_EVERY` looks as rows
-//! are read, so a row costs no more than a count, and at every look while
-//! a lock is waited for.
+//! are read, so a row costs no more than a count. It is read at every look
+//! while a lock is waited for.
 //!
-//! It holds the warnings the session's statements raise as they evaluate
-//! expressions, too (`error::Warnings`): what a statement reaches through
-//! its transaction, as it reaches the flag, wherever its rows are pulled;
-//! and what a server takes of them for its client (`stop/served.rs`); the
-//! plan of a data change EXPLAIN ANALYZE runs (`stop/changed.rs`); and the
-//! debugger attached to the session (`stop/debugged.rs`).
+//! It holds other things a statement reaches through its transaction,
+//! wherever its rows are pulled. These are the warnings the session's
+//! statements raise as they evaluate expressions (`error::Warnings`), what
+//! a server takes of them for its client (`stop/served.rs`), the plan of a
+//! data change EXPLAIN ANALYZE runs (`stop/changed.rs`), and the debugger
+//! attached to the session (`stop/debugged.rs`).
 
 mod activity;
 mod changed;
@@ -66,6 +66,7 @@ pub struct Stop {
     deadline: AtomicU64,
     /// The looks since the clock was last read.
     looks: AtomicU64,
+    /// The instant deadlines are counted from.
     epoch: Instant,
     /// The warnings the statement running raised [ISO/IEC 9075:1992
     /// §3.3.4.1].
@@ -89,8 +90,8 @@ pub struct Stop {
 }
 
 /// \[DESIGN\] Looks at a `Stop` as rows are read between two readings of
-/// the clock: a reading costs as much as reading a row or two, a look a
-/// count.
+/// the clock. A reading costs about as much as reading a row or two, and a
+/// look costs a count.
 const CLOCK_EVERY: u64 = 64;
 
 impl Default for Stop {
@@ -133,7 +134,7 @@ impl Stop {
         &self.debugged
     }
 
-    /// Opens a window; closed when the window returned is dropped.
+    /// Opens a window, which is closed when the window returned is dropped.
     pub(crate) fn window(&self) -> Window<'_> {
         if self.open.fetch_add(1, Ordering::SeqCst) == 0 {
             let timeout = self.timeout.load(Ordering::SeqCst);
@@ -192,8 +193,8 @@ impl Stop {
     }
 
     /// \[DESIGN\] What a server takes of the session's statements for its
-    /// client: the last commit's position, the trace context, the notices
-    /// (RULES.md D187, D191, D194).
+    /// client. That is the last commit's position, the trace context and the
+    /// notices (RULES.md D187, D191, D194).
     pub fn served(&self) -> &Served {
         &self.served
     }
@@ -221,7 +222,7 @@ impl Stop {
         u64::try_from(self.epoch.elapsed().as_nanos()).unwrap_or(u64::MAX).max(1)
     }
 
-    /// The generation of the windows open now, or of the last: a reader
+    /// The generation of the windows open now, or of the last. A reader
     /// that sees it change is in another window.
     pub(crate) fn generation(&self) -> u64 {
         self.generation.load(Ordering::Relaxed)
@@ -229,7 +230,7 @@ impl Stop {
 
     /// Cancels what runs in the windows open now, if any is.
     pub fn cancel(&self) {
-        // The generation is read first: if the windows close and others
+        // The generation is read first. If the windows close and others
         // open after, it is theirs no more, and they are not cancelled.
         let generation = self.generation.load(Ordering::SeqCst);
         if self.open.load(Ordering::SeqCst) > 0 {
@@ -237,8 +238,8 @@ impl Stop {
         }
     }
 
-    /// Whether what runs now was cancelled, or ran past its deadline: the
-    /// clock read every `CLOCK_EVERY` looks.
+    /// Whether what runs now was cancelled, or ran past its deadline. The
+    /// clock is read every `CLOCK_EVERY` looks.
     ///
     /// # Errors
     ///
@@ -248,7 +249,7 @@ impl Stop {
         self.looked(read_clock)
     }
 
-    /// As `check`, the clock read now: as a wait for a lock looks.
+    /// As `check`, with the clock read now, as a wait for a lock looks.
     ///
     /// # Errors
     ///
@@ -257,6 +258,7 @@ impl Stop {
         self.looked(true)
     }
 
+    /// The look of `check` and `check_now`, the clock read if `read_clock`.
     fn looked(&self, read_clock: bool) -> Result<()> {
         if self.open.load(Ordering::SeqCst) == 0 {
             return Ok(());
@@ -296,8 +298,8 @@ const STOP_SHARDS: u64 = 32;
 type StopShard = Alone<Mutex<Xxh3Map<TxId, Arc<Stop>>>>;
 
 /// \[DESIGN\] What cancels the statements of each open transaction, for a
-/// plan's scans to look at: in `STOP_SHARDS` shards, by transaction id,
-/// each alone on its cache lines (RULES.md D782).
+/// plan's scans to look at. It is kept in `STOP_SHARDS` shards by
+/// transaction id, each alone on its cache lines (RULES.md D782).
 pub(crate) struct Stops {
     shards: Box<[StopShard]>,
 }
@@ -338,8 +340,9 @@ impl Stops {
 
 /// `rows`, each read only while `stop`, if any, is not cancelled, and
 /// taken only if it was not cancelled as the row was read. From a cancel
-/// on, every read is its error: the rows were cut short there, and a row
-/// read as it came is not taken, so none may seem to be the last.
+/// on, every read gives its error. The rows were cut short there, and a
+/// row read as the cancel came is not taken, so none may seem to be the
+/// last.
 pub(crate) fn checked<T>(
     rows: impl Iterator<Item = Result<T>> + Send + 'static,
     stop: Option<Arc<Stop>>,
@@ -350,11 +353,11 @@ where
     counted(rows, stop, |_| 0)
 }
 
-/// \[DESIGN\] `checked`, each item of `rows` weighed by `weigh` as rows
-/// read: a row of a table or an index one, a batch its rows. The weights
-/// are added up as the rows are read and given to `stop`'s session's
-/// count once they are dropped (`Activity::read`), so a row read costs no
-/// atomic count (RULES.md D521).
+/// \[DESIGN\] `checked`, with each item of `rows` weighed by `weigh` as
+/// rows read. A row of a table or an index weighs one, and a batch weighs
+/// its rows. The weights are added up as the rows are read and given to
+/// the count of `stop`'s session once they are dropped (`Activity::read`).
+/// So a row read costs no atomic count (RULES.md D521).
 pub(crate) fn counted<T>(
     rows: impl Iterator<Item = Result<T>> + Send + 'static,
     stop: Option<Arc<Stop>>,
@@ -368,8 +371,11 @@ where
 
 /// The rows of `counted`.
 struct Checked<I, T> {
+    /// The rows.
     rows: I,
+    /// What cancels them, if anything.
     stop: Option<Arc<Stop>>,
+    /// How many rows each item counts as.
     weigh: fn(&T) -> u64,
     /// Their weights, not yet given to the count.
     read: u64,
@@ -394,7 +400,7 @@ impl<I: Iterator<Item = Result<T>>, T> Iterator for Checked<I, T> {
                 match &row {
                     Some(Ok(row)) => self.read = self.read.saturating_add((self.weigh)(row)),
                     Some(Err(_)) => {}
-                    // The last read: counted now, not once the rows are
+                    // The last read is counted now, not once the rows are
                     // dropped, which may be after their statement ends.
                     None => self.flush(),
                 }
@@ -427,11 +433,12 @@ impl<I, T> Drop for Checked<I, T> {
 mod tests {
     use super::*;
 
+    /// The code of the error `stop` gives now, if any.
     fn code(stop: &Stop) -> Option<Code> {
         stop.check().err().map(|e| e.code)
     }
 
-    /// Verifies: [DESIGN] RULES.md D44: a cancel stops what runs in the
+    /// Verifies: [DESIGN] RULES.md D44. A cancel stops what runs in the
     /// windows open as it is made, until they close; one made while none
     /// is open stops nothing; the next window runs on; windows open at once
     /// are cancelled together.
@@ -452,7 +459,7 @@ mod tests {
         assert_eq!(code(&stop), None, "the next statement runs on");
     }
 
-    /// Verifies: [DESIGN] RULES.md D44: rows read under a cancel end with
+    /// Verifies: [DESIGN] RULES.md D44. Rows read under a cancel end with
     /// its error, and every read after is it too; with no stop, every row
     /// is read.
     #[test]

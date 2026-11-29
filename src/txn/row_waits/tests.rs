@@ -19,11 +19,9 @@ fn seated(ending: &Ending) -> Vec<TxId> {
 }
 
 /// How many times `until_seated` looks, a millisecond apart, before it
-/// fails: ten seconds. A waiter seats once its thread runs and takes three
-/// locks, which a loaded machine delays by its scheduling periods, tens of
-/// milliseconds at most; so a waiter not seated by then never will be, as
-/// when its wait was refused at once, and the test fails instead of
-/// spinning forever.
+/// fails. A waiter seats once its thread runs and takes three locks. One
+/// not seated after this many looks never will be, as when its wait was
+/// refused at once. So the test fails instead of spinning forever.
 const SEAT_LOOKS: u32 = 10_000;
 
 /// Waits until `ending` has `count` seated, failing once `SEAT_LOOKS`
@@ -44,10 +42,10 @@ fn seated_within(ending: &Ending, count: usize, looks: u32) {
     panic!("{count} waiters never seated: {:?} are", seated(ending));
 }
 
-/// Verifies: [DESIGN] R-TEST-5, R-TEST-7: a wait for waiters to seat that
-/// never comes fails, rather than spinning forever. Regression test: two
-/// runs hung for hours when the waiters' transactions were no-wait, so
-/// each wait was refused at once and never seated.
+/// Verifies: [DESIGN] R-TEST-5, R-TEST-7. A wait for waiters to seat that
+/// never comes fails, rather than spinning forever. This is a regression
+/// test. Runs hung when the waiters' transactions were no-wait, so each
+/// wait was refused at once and never seated.
 #[test]
 #[should_panic(expected = "never seated")]
 fn a_wait_for_seats_that_never_come_fails() {
@@ -64,7 +62,7 @@ fn end_of(tx: &Txn) -> Arc<Ending> {
     tx.origin.shared.ends.of(tx.id).unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D743: a waiter whose turn's write is made
+/// Verifies: [DESIGN] RULES.md D743. A waiter whose turn's write is made
 /// hands the waiters behind it for the same row to its own end, unwoken and
 /// in their order, waiting for it in the graph; a waiter for another row
 /// stays, and its turn comes as the first's is dropped; the moved waiter's
@@ -111,7 +109,7 @@ fn a_rows_waiters_are_handed_to_its_next_writer() {
     assert!(all_went);
 }
 
-/// Verifies: [DESIGN] RULES.md D743: a moved waiter cancelled leaves the
+/// Verifies: [DESIGN] RULES.md D743. A moved waiter cancelled leaves the
 /// line it was moved to, and the turn passes over it there.
 #[test]
 fn a_moved_waiter_gives_up_where_it_was_moved() {
@@ -149,12 +147,12 @@ fn a_moved_waiter_gives_up_where_it_was_moved() {
     assert!(passed, "the turn passes over the one that left");
 }
 
-/// Verifies: [DESIGN] RULES.md D743, R-TEST-8: a seat moves only if its
+/// Verifies: [DESIGN] RULES.md D743, R-TEST-8. A seat moves only if its
 /// row's id, its table and the absence of a deadlock all hold. Condition
-/// pairs against the moved seat (same id, same table, no deadlock): the
-/// same table's other row stays (id), another table's same row stays
-/// (table), and the same row's waiter that the next writer already waits
-/// for stays (deadlock).
+/// pairs are taken against the moved seat (same id, same table, no
+/// deadlock). The same table's other row stays (id), another table's same
+/// row stays (table), and the same row's waiter that the next writer
+/// already waits for stays (deadlock).
 #[test]
 fn a_seat_moves_only_for_the_same_row_free_of_deadlock() {
     let st = State::with_builtins(Box::new(MemoryCatalog::default()));
@@ -193,7 +191,7 @@ fn a_seat_moves_only_for_the_same_row_free_of_deadlock() {
     assert!(all_went);
 }
 
-/// Verifies: [DESIGN] RULES.md D456, D851: while a row's writer is open, a
+/// Verifies: [DESIGN] RULES.md D456, D851. While a row's writer is open, a
 /// newcomer finds the row claimed for its first waiter and queues behind
 /// it; once the writer ends, the claim holds back no one, so a newcomer
 /// running writes the row while the first waiter, which has its turn, has
@@ -223,9 +221,9 @@ fn a_newcomer_takes_a_row_its_first_waiter_has_not_written() {
     assert!(ended, "once the writer ends, the newcomer goes on");
 }
 
-/// Verifies: [DESIGN] RULES.md D851: a first waiter overtaken at its turn
+/// Verifies: [DESIGN] RULES.md D851. A first waiter overtaken at its turn
 /// queues first in the overtaker's line, the waiter behind it moved there
-/// unwoken after it, and claims the row firmly: a later newcomer queues
+/// unwoken after it, and claims the row firmly. So a later newcomer queues
 /// behind it even once the overtaker has ended, and the overtaken goes
 /// first.
 #[test]
@@ -261,7 +259,7 @@ fn a_waiter_overtaken_once_is_never_overtaken_again() {
     assert!(went);
 }
 
-/// Verifies: [DESIGN] RULES.md D456: a first waiter that gives up its turn
+/// Verifies: [DESIGN] RULES.md D456. A first waiter that gives up its turn
 /// without writing passes the row's claim to the next waiter for the row,
 /// and the last to go leaves the row unclaimed.
 #[test]
@@ -277,7 +275,7 @@ fn a_claim_passes_to_the_next_waiter_and_ends_with_the_last() {
         until_seated(&held, 2);
         st.rollback(&holder).unwrap();
         drop(a.join().unwrap().unwrap());
-        // The claims themselves: once the writer ended, a newcomer passes
+        // The claims themselves. Once the writer ended, a newcomer passes
         // an unfirm claim by (RULES.md D851).
         let claims = &newcomer.origin.shared.ends.claims;
         let passed = claims.of((&table, 1), newcomer.id, |_| true).map(|c| c.first);
@@ -298,9 +296,9 @@ fn seat(waiter: TxId, (table, id): (&QualifiedName, u64), (ending, ticket): (&Ar
     Arc::new(super::Seat { waiter, row: (table.clone(), id), place: std::sync::Mutex::new(place), signal: std::sync::Condvar::new() })
 }
 
-/// Verifies: [DESIGN] RULES.md D456: a row's claim holds back a writer
+/// Verifies: [DESIGN] RULES.md D456. A row's claim holds back a writer
 /// that is neither the line's writer nor its first waiter. MC/DC of
-/// `c.owner != tx && c.first != tx`: (true, true) holds back; (false,
+/// `c.owner != tx && c.first != tx` is shown. (true, true) holds back; (false,
 /// true), the line's writer, and (true, false), the first waiter, do not.
 /// A claim whose first waiter has ended is dropped.
 #[test]
@@ -319,9 +317,9 @@ fn a_claim_holds_back_only_others() {
     assert!(claims.of((&table, 1), 30, |_| true).is_none(), "dropped");
 }
 
-/// Verifies: [DESIGN] RULES.md D456: a seat giving up its place passes its
+/// Verifies: [DESIGN] RULES.md D456. A seat giving up its place passes its
 /// row's claim to the next seat for the row in the line, or ends it. MC/DC
-/// of `c.first == seat.waiter && Arc::ptr_eq(&c.line, line)`: (true, true)
+/// of `c.first == seat.waiter && Arc::ptr_eq(&c.line, line)` is shown. (true, true)
 /// passes it; (false, true), a seat not first, and (true, false), the first
 /// in another line, leave it.
 #[test]

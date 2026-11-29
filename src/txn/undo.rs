@@ -1,10 +1,11 @@
-//! What undoes a transaction's changes [X3.135-1986 §8.9 GR1, §7.3 GR3b i]:
-//! its participants, and the changes recorded for engines that cannot undo
-//! their own and for indexes. Each holds the storage or index it applies
-//! to, not its name, so it applies there even after the table was dropped
-//! or given a new generation by a change of definitions (`db/ddl.rs`). A
-//! transaction holds its entries in memory up to a work area's bytes, then
-//! writes them to runs of a spill area (`UndoLog`, RULES.md D38).
+//! What undoes a transaction's changes [X3.135-1986 §8.9 GR1, §7.3 GR3b i].
+//! That is its participants, and the changes recorded for engines that
+//! cannot undo their own and for indexes. Each holds the storage or index
+//! it applies to, not its name, so it applies there even after the table
+//! was dropped or given a new generation by a change of definitions
+//! (`db/ddl.rs`). A transaction holds its entries in memory up to a work
+//! area's bytes, then writes them to runs of a spill area (`UndoLog`,
+//! RULES.md D38).
 
 use std::sync::Arc;
 
@@ -26,11 +27,11 @@ use crate::value::types::TypeRegistry;
 
 mod loading;
 
-/// A table's storage that has begun a transaction: a participant in its
+/// A table's storage that has begun a transaction, and so takes part in its
 /// commit and rollback.
 #[derive(Clone)]
 pub(crate) struct Joined {
-    /// The table, for messages and garbage collection: shared, as a
+    /// The table, for messages and garbage collection. It is shared, as a
     /// transaction's participants are copied as it reads and ends.
     pub(crate) table: Arc<QualifiedName>,
     /// Its storage when it joined.
@@ -48,67 +49,35 @@ impl Joined {
 /// made to and the storage or index it was made in.
 #[derive(Clone)]
 pub(crate) enum UndoEntry {
-    Inserted {
-        table: QualifiedName,
-        storage: Arc<dyn TableStorage>,
-        id: RowId,
-    },
-    Deleted {
-        table: QualifiedName,
-        storage: Arc<dyn TableStorage>,
-        id: RowId,
-        row: Row,
-    },
-    Updated {
-        table: QualifiedName,
-        storage: Arc<dyn TableStorage>,
-        id: RowId,
-        old: Row,
-    },
-    IndexInserted {
-        table: QualifiedName,
-        index: Arc<dyn Index>,
-        key: Key,
-        id: RowId,
-    },
-    IndexRemoved {
-        table: QualifiedName,
-        index: Arc<dyn Index>,
-        key: Key,
-        id: RowId,
-    },
+    /// Row `id` inserted, deleted to undo it.
+    Inserted { table: QualifiedName, storage: Arc<dyn TableStorage>, id: RowId },
+    /// Row `id` deleted, restored as `row` to undo it.
+    Deleted { table: QualifiedName, storage: Arc<dyn TableStorage>, id: RowId, row: Row },
+    /// Row `id` updated, set back to `old` to undo it.
+    Updated { table: QualifiedName, storage: Arc<dyn TableStorage>, id: RowId, old: Row },
+    /// The entry of `key` for row `id` inserted in `index`, removed to undo
+    /// it.
+    IndexInserted { table: QualifiedName, index: Arc<dyn Index>, key: Key, id: RowId },
+    /// The entry of `key` for row `id` removed from `index`, inserted again
+    /// to undo it.
+    IndexRemoved { table: QualifiedName, index: Arc<dyn Index>, key: Key, id: RowId },
     /// \[DESIGN\] The entries of rows inserted together, each as an
-    /// `IndexInserted` of its own, in order: one entry a batch, not one a
-    /// row (RULES.md D531).
-    IndexInsertedRows {
-        table: QualifiedName,
-        index: Arc<dyn Index>,
-        entries: Vec<(Key, RowId)>,
-    },
+    /// `IndexInserted` of its own, in order. It is one entry a batch, not
+    /// one a row (RULES.md D531).
+    IndexInsertedRows { table: QualifiedName, index: Arc<dyn Index>, entries: Vec<(Key, RowId)> },
     /// \[DESIGN\] An increment reserved on `column` of row `id`, taken
     /// back (RULES.md D452).
-    Escrowed {
-        table: QualifiedName,
-        escrow: Arc<Escrow>,
-        id: RowId,
-        column: usize,
-    },
+    Escrowed { table: QualifiedName, escrow: Arc<Escrow>, id: RowId, column: usize },
     /// \[DESIGN\] Its reservation of `delta` on `column` of row `id`,
     /// guarding `guarded`, applied before its transaction commits, as it
-    /// read its own sum: put back (RULES.md D452).
-    Folded {
-        table: QualifiedName,
-        escrow: Arc<Escrow>,
-        id: RowId,
-        column: usize,
-        delta: crate::value::Value,
-        guarded: u64,
-    },
+    /// read its own sum. Undoing it puts the reservation back (RULES.md
+    /// D452).
+    Folded { table: QualifiedName, escrow: Arc<Escrow>, id: RowId, column: usize, delta: crate::value::Value, guarded: u64 },
 }
 
 /// [X3.135-1986 §8.9 GR1, §7.3 GR3b i] Reverse `entries`, newest first.
 /// Every entry is applied even after one fails, so as much as possible is
-/// undone; the failures are returned, with the table each one damaged.
+/// undone. The failures are returned, with the table each one damaged.
 pub(super) fn apply_undo(tx: TxId, entries: Vec<UndoEntry>) -> Vec<UndoFailure> {
     let mut failures = Vec::new();
     for entry in entries.into_iter().rev() {
@@ -135,27 +104,32 @@ pub(super) fn apply_undo(tx: TxId, entries: Vec<UndoEntry>) -> Vec<UndoFailure> 
     failures
 }
 
-/// Removes each of `entries` from `index`, newest first, every one tried:
-/// the first failure, if one failed.
+/// Removes each of `entries` from `index`, newest first, every one tried.
+/// It returns the first failure, if one failed.
 fn removed(index: &dyn Index, entries: &[(Key, RowId)]) -> Result<()> {
     entries.iter().rev().map(|(key, id)| index.remove(key, *id)).fold(Ok(()), Result::and)
 }
 
-/// \[DESIGN\] Where a transaction's undo entries spill (RULES.md D38): the
-/// bytes of them it holds in memory, `settings::held_bytes` when it began, and the
-/// work areas its runs are made in, with SPILL.BATCH_BYTES's batches.
+/// \[DESIGN\] Where a transaction's undo entries spill (RULES.md D38). It
+/// holds the bytes of them kept in memory, as `settings::held_bytes` gave
+/// when it began, and the work areas its runs are made in, with
+/// SPILL.BATCH_BYTES's batches.
 pub(crate) type UndoSpace = ListSpace;
 
-/// What a spilled entry names, by its place among a log's targets: a
-/// table's storage or an index, which a record cannot hold.
+/// What a spilled entry names, by its place among a log's targets. It is a
+/// table's storage, an index or an escrow, which a record cannot hold.
 #[derive(Clone)]
 enum Target {
+    /// A table's storage.
     Storage(QualifiedName, Arc<dyn TableStorage>),
+    /// An index of a table.
     Index(QualifiedName, Arc<dyn Index>),
+    /// The escrow of a table's increments.
     Escrow(QualifiedName, Arc<Escrow>),
 }
 
 impl Target {
+    /// The table it is of.
     fn table(&self) -> &QualifiedName {
         match self {
             Target::Storage(table, _) | Target::Index(table, _) | Target::Escrow(table, _) => table,
@@ -191,23 +165,24 @@ impl ListItem for UndoEntry {
 }
 
 /// \[DESIGN\] A transaction's undo entries, oldest first (RULES.md D38), in
-/// a list that spills (`spill/list.rs`), each statement's beginning a
-/// segment of it: so a transaction that changes many rows holds a work
-/// area's bytes of them, and a statement's are undone from where its
-/// segment begins, no run read to part them from those before unless they
-/// were written in one run with them, as the segments of small statements
-/// are. A spilled entry names its storage or index by its place among the
-/// log's targets.
+/// a list that spills (`spill/list.rs`). Each statement's beginning begins
+/// a segment of it. So a transaction that changes many rows holds a work
+/// area's bytes of them. A statement's are undone from where its segment
+/// begins. No run is read to part them from those before, unless they were
+/// written in one run with them, as the segments of small statements are.
+/// A spilled entry names its target by its place among the log's targets.
 #[derive(Default)]
 pub(crate) struct UndoLog {
+    /// The entries.
     list: SpillList<UndoEntry>,
+    /// What spilled entries name, by their place.
     targets: Vec<Target>,
     /// The load under way, whose entries it holds from its mark on.
     loading: Option<loading::Loading>,
 }
 
 impl UndoLog {
-    /// An empty log, spilling in `space`, shared; its entries may hold
+    /// An empty log, spilling in `space`, shared. Its entries may hold
     /// values of the types beyond the standard of the space's registry.
     pub(crate) fn new(space: Arc<UndoSpace>) -> UndoLog {
         UndoLog { list: SpillList::sharing(space), targets: Vec::new(), loading: None }
@@ -218,7 +193,8 @@ impl UndoLog {
         self.list.is_empty() && self.loading.is_none()
     }
 
-    /// Begins a segment, as a statement begins: its entries' place.
+    /// Begins a segment, as a statement begins, and returns its entries'
+    /// place.
     pub(crate) fn mark(&mut self) -> usize {
         self.list.mark()
     }
@@ -227,8 +203,8 @@ impl UndoLog {
     ///
     /// # Errors
     ///
-    /// The spill area's, SQLCODE -918 if it cannot be reserved; the entry
-    /// is added all the same, held.
+    /// The spill area's, SQLCODE -918 if it cannot be reserved. The entry is
+    /// added all the same, held in memory.
     pub(crate) fn push(&mut self, entry: UndoEntry) -> Result<()> {
         let targets = &mut self.targets;
         self.list.push(entry, &mut |e| encoded(targets, e))
@@ -238,13 +214,14 @@ impl UndoLog {
     ///
     /// # Errors
     ///
-    /// The spill area's, reading a run a place not `mark`'s cuts across:
-    /// its entries then all kept.
+    /// The spill area's, reading a run that a place not `mark`'s cuts
+    /// across. Its entries are then all kept.
     pub(crate) fn take_from(&mut self, start: usize) -> Result<UndoLog> {
         let types = self.list.space().types.clone();
         let targets = &self.targets;
         let list = self.list.take_from(start, &|record| entry_of((targets, &types), record))?;
-        // A load begun among the entries taken is undone with them.
+        // A load begun among the entries taken is undone with them, so it
+        // is forgotten.
         if self.loading.as_ref().is_some_and(|l| l.mark >= start) {
             self.loading = None;
         }
@@ -252,7 +229,7 @@ impl UndoLog {
     }
 
     /// [X3.135-1986 §8.9 GR1, §7.3 GR3b i] Reverses its entries, newest
-    /// first, as `apply_undo` does; a run that cannot be read back fails
+    /// first, as `apply_undo` does. A run that cannot be read back fails
     /// every table it may have changed.
     pub(crate) fn apply(self, tx: TxId) -> Vec<UndoFailure> {
         let (types, mut failures) = (self.list.space().types.clone(), Vec::new());
@@ -279,8 +256,8 @@ fn target(targets: &mut Vec<Target>, target: Target) -> u32 {
     u32::try_from(at).unwrap_or(u32::MAX)
 }
 
-/// `entry` as a record: its kind, its target among `targets`, its row id,
-/// then its row or key, if it has one.
+/// `entry` as a record. That is its kind, its target among `targets`, its
+/// row id, then its row or key, if it has one.
 fn encoded(targets: &mut Vec<Target>, entry: &UndoEntry) -> Vec<u8> {
     let (kind, named, id, values) = match entry {
         UndoEntry::Inserted { table, storage, id } => (0, Target::Storage(table.clone(), Arc::clone(storage)), *id, None),
@@ -317,16 +294,17 @@ fn encoded(targets: &mut Vec<Target>, entry: &UndoEntry) -> Vec<u8> {
 
 /// The kind of record of an `IndexInsertedRows`.
 const INSERTED_ROWS: u8 = 5;
-/// The kind of record of an `Escrowed`: its target, its row id, then its
-/// column's place.
+/// The kind of record of an `Escrowed`. It holds its target, its row id,
+/// then its column's place.
 const ESCROWED: u8 = 6;
-/// The kind of record of a `Folded`: its target, its row id, its column's
-/// place, the columns it guards, then its increment as a row of one value.
+/// The kind of record of a `Folded`. It holds its target, its row id, its
+/// column's place, the columns it guards, then its increment as a row of
+/// one value.
 const FOLDED: u8 = 7;
 
 /// The record of an `IndexInsertedRows` of `entries`, of the target at
-/// `place`: its kind and target, its entries' count in place of a row id,
-/// then each one's row id and key.
+/// `place`. It holds its kind and target, its entries' count in place of a
+/// row id, then each one's row id and key.
 fn rows_record(place: u32, entries: &[(Key, RowId)]) -> Vec<u8> {
     let mut out = vec![INSERTED_ROWS];
     out.put_u32(place);
@@ -384,9 +362,9 @@ fn folded((table, escrow, id): (QualifiedName, Arc<Escrow>, RowId), rest: &[u8],
 }
 
 impl State {
-    /// Marks the tables of `failures` damaged and reports them: `Ok` if there
-    /// were none, else one SQLCODE -914 error naming each failure, and `cause`,
-    /// what the undo was for.
+    /// Marks the tables of `failures` damaged and reports them. It returns
+    /// `Ok` if there were none. Else it returns one SQLCODE -914 error
+    /// naming each failure, and `cause`, what the undo was for.
     pub(super) fn report_damage(&self, failures: &[UndoFailure], cause: &str) -> Result<()> {
         if failures.is_empty() {
             return Ok(());
@@ -410,8 +388,8 @@ impl State {
     ///
     /// # Errors
     ///
-    /// SQLCODE -914 if a change could not be undone; the error names `failure`,
-    /// the error that failed the statement.
+    /// SQLCODE -914 if a change could not be undone. The error names
+    /// `failure`, the error that failed the statement.
     pub(crate) fn fail_statement(&self, tx: &Txn, failure: &SqlError) -> Result<()> {
         // Never refused by the memory budget (RULES.md D38).
         let _undoing = Undoing::begin();
@@ -442,7 +420,7 @@ impl State {
 }
 
 impl Txn {
-    /// \[DESIGN\] RULES.md D1415: whether a statement of it failed with an
+    /// \[DESIGN\] RULES.md D1415. Whether a statement of it failed with an
     /// unrecoverable error (`unrecoverable`), so its session's end rolls it
     /// back whatever SESSION.COMMIT_AT_END says [ISO/IEC 9075:1992 §20.1
     /// GR2a].
@@ -451,7 +429,7 @@ impl Txn {
     }
 }
 
-/// \[DESIGN\] RULES.md D1415: whether `failure`, which failed a statement,
+/// \[DESIGN\] RULES.md D1415. Whether `failure`, which failed a statement,
 /// is an unrecoverable error [ISO/IEC 9075:1992 §20.1 GR2a], as the
 /// implementation determines, a conflict refused (SQLSTATE TB911) or a
 /// transaction rollback (class 40). Its client takes the transaction for
@@ -461,8 +439,8 @@ fn unrecoverable(failure: &SqlError) -> bool {
     state == SqlState::STATEMENT_CONFLICT || state.class() == SqlState::TRANSACTION_ROLLBACK.class()
 }
 
-// Unit tests: entries spilled and read back, a refused area, a run that
-// cannot be read, a record not of an entry (RULES.md R-TEST-1, R-TEST-2
-// robustness).
+// Unit tests of entries spilled and read back, a refused area, a run that
+// cannot be read, and a record not of an entry (RULES.md R-TEST-1,
+// R-TEST-2 robustness).
 #[cfg(test)]
 mod tests;
