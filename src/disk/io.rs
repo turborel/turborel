@@ -26,6 +26,10 @@ use std::sync::Arc;
 
 use crate::error::{Code, Result, SqlError};
 
+mod walk;
+
+pub(crate) use walk::walk;
+
 /// How durable a write must be before `DiskFile::sync` returns.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Durability {
@@ -314,27 +318,6 @@ pub trait DiskFile: Send + Sync {
         }
         Ok(())
     }
-}
-
-/// Every file under `dir` of `fs`, by path, sorted. An entry that reads as
-/// a directory is one, and is walked in turn.
-///
-/// # Errors
-///
-/// SQLCODE -915 if `dir` cannot be read.
-pub(crate) fn walk(fs: &dyn FileSystem, dir: &Path) -> Result<Vec<PathBuf>> {
-    let mut found = Vec::new();
-    let mut pending = vec![dir.to_path_buf()];
-    while let Some(at) = pending.pop() {
-        for entry in fs.read_dir(&at)? {
-            match fs.read_dir(&entry) {
-                Ok(_) => pending.push(entry),
-                Err(_) => found.push(entry),
-            }
-        }
-    }
-    found.sort();
-    Ok(found)
 }
 
 /// \[DESIGN\] A new file at `path` of `fs`, beginning with `header`, and,
