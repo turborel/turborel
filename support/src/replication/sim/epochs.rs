@@ -47,18 +47,14 @@ impl Epochs {
     pub fn entered(&mut self, id: ReplicaId, epoch: u64, configuration: &Configuration) -> Result<bool, Violation> {
         let mut members: Vec<ReplicaId> = configuration.iter().map(|m| m.id).collect();
         members.sort_unstable();
-        match self.known.get(&epoch) {
-            Some(known) => {
-                if *known != members {
-                    return Err(format!("replica {} entered epoch {epoch} of members {members:?}, entered before of {known:?}", id.0));
-                }
-                Ok(false)
-            }
-            None => {
-                self.known.insert(epoch, members);
-                Ok(true)
-            }
+        let Some(known) = self.known.get(&epoch) else {
+            self.known.insert(epoch, members);
+            return Ok(true);
+        };
+        if *known != members {
+            return Err(format!("replica {} entered epoch {epoch} of members {members:?}, entered before of {known:?}", id.0));
         }
+        Ok(false)
     }
 
     /// Whether `primary`, serving `view`, asked a reconfiguration in it.

@@ -49,27 +49,20 @@ impl Checker {
     pub fn commit(&mut self, replica: ReplicaId, first: u64, log: &[Vec<u8>]) -> Result<(), Violation> {
         for (offset, record) in log.iter().enumerate() {
             let index = usize::try_from(first).unwrap() + offset;
-            match self.committed.get(index) {
-                Some(known) => {
-                    if known != record {
-                        return Err(format!(
-                            "replica {} shows {record:?} committed at {}, where {known:?} was committed",
-                            replica.0,
-                            index + 1
-                        ));
-                    }
+            let Some(known) = self.committed.get(index) else {
+                if index != self.committed.len() {
+                    return Err(format!(
+                        "replica {} shows a log after position {}, past the {} shown",
+                        replica.0,
+                        first,
+                        self.committed.len()
+                    ));
                 }
-                None => {
-                    if index != self.committed.len() {
-                        return Err(format!(
-                            "replica {} shows a log after position {}, past the {} shown",
-                            replica.0,
-                            first,
-                            self.committed.len()
-                        ));
-                    }
-                    self.committed.push(record.clone());
-                }
+                self.committed.push(record.clone());
+                continue;
+            };
+            if known != record {
+                return Err(format!("replica {} shows {record:?} committed at {}, where {known:?} was committed", replica.0, index + 1));
             }
         }
         Ok(())
