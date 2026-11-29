@@ -3545,7 +3545,11 @@ namespace of their own, so none collides with the C library's `malloc`.
 On macOS it is built without its zone, which would make it the
 process's default zone, so nothing else in the process is routed to it
 unasked. jemalloc's
-statistics stay compiled in, as it ships them. The build needs a C
+statistics stay compiled in, as it ships them. jemalloc's options are its
+own defaults. `build.rs` holds the options built in (`MALLOC_CONF`, given
+to configure's `--with-malloc-conf` when not empty), and an operator's
+`_TR_JE_MALLOC_CONF` overrides them for a run, as jemalloc reads its
+environment after them. The build needs a C
 compiler, `sh` and make, GNU make on the BSDs.
 
 `Jemalloc`, the crate's `GlobalAlloc`, allocates by `mallocx`, resizes by

@@ -23,6 +23,11 @@ const VERSION: &str = "5.4.0-0-g7a34f18502e7b222724097cdcd499b437d189acc";
 const PREFIX: &str = "_tr_je_";
 /// The namespace of jemalloc's internal symbols.
 const PRIVATE: &str = "_tr_je_private_";
+/// jemalloc's options built into the library, as `--with-malloc-conf`
+/// takes them (`name:value,...`). Empty keeps jemalloc's own defaults. An
+/// operator's `_TR_JE_MALLOC_CONF` in the environment still overrides
+/// them, as jemalloc reads its environment after its built-in options.
+const MALLOC_CONF: &str = "";
 /// Options of configure: the static library alone, without C++ or the
 /// manual.
 const OPTIONS: [&str; 4] = ["--disable-cxx", "--disable-shared", "--enable-static", "--disable-doc"];
@@ -75,6 +80,9 @@ fn configure(source: &Path, build: &Path) -> Result<(), String> {
     command.arg(format!("--with-jemalloc-prefix={PREFIX}"));
     command.arg(format!("--with-private-namespace={PRIVATE}"));
     command.args(OPTIONS);
+    if !MALLOC_CONF.is_empty() {
+        command.arg(format!("--with-malloc-conf={MALLOC_CONF}"));
+    }
     if var("CARGO_CFG_TARGET_VENDOR").is_ok_and(|v| v == APPLE) {
         command.arg(NO_ZONE);
     }

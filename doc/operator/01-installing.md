@@ -67,6 +67,12 @@ cargo build --release -p turboreld --features mimalloc
 cargo build --release -p turboreld --no-default-features
 ```
 
+jemalloc's options, as jemalloc's manual names them, are set for one run
+of the server by the environment variable `_TR_JE_MALLOC_CONF`, which
+overrides what the build set. For example
+`_TR_JE_MALLOC_CONF=dirty_decay_ms:10000 turboreld ...` lets freed pages
+wait about ten seconds before they go back to the system.
+
 ## What is installed
 
 Two programs, in `target/release`:
