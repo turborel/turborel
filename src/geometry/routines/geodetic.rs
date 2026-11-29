@@ -12,6 +12,8 @@
 //! drawn in the coordinates, so it is measured along the points of its
 //! linear form (ST_CurveToLine).
 
+use std::collections::BTreeMap;
+
 use super::units::{Systems, fault};
 use crate::error::{Result, SqlState};
 use crate::geometry::model::Geom;
@@ -30,6 +32,9 @@ use crate::value::Value;
 
 /// A stored point.
 type Point = [f64; 2];
+
+/// An edge by the bits of its ends, the lesser first.
+type Edge = ([u64; 2], [u64; 2]);
 
 /// \[DESIGN\] How far from a curve, in metres, a point still lies on it for
 /// ST_DistanceToPoint. It is far below any survey's precision and far
@@ -135,7 +140,7 @@ fn polygon_perimeter(rings: &[Vec<Point>], geo: &Geodetic) -> Result<f64> {
 /// boundary [§8.1.4]. An edge two patches share is no part of it.
 fn boundary_length(patches: &[Vec<Vec<Point>>], geo: &Geodetic) -> Result<f64> {
     let key = |p: Point| p.map(f64::to_bits);
-    let mut counted: std::collections::BTreeMap<([u64; 2], [u64; 2]), (Point, Point, usize)> = std::collections::BTreeMap::new();
+    let mut counted: BTreeMap<Edge, (Point, Point, usize)> = BTreeMap::new();
     for ring in patches.iter().flatten() {
         for pair in ring.windows(2) {
             let [a, b] = pair else { continue };
@@ -246,9 +251,9 @@ impl Pieces {
         Ok(())
     }
 
-    /// Adds the points and segments of the collection `c`.
-    fn collection(&mut self, c: &Collection) -> Result<()> {
-        match c {
+    /// Adds the points and segments of `collection`.
+    fn collection(&mut self, collection: &Collection) -> Result<()> {
+        match collection {
             Collection::Geometry(bodies) => bodies.iter().try_for_each(|b| self.body(b))?,
             Collection::MultiPoint(all) => self.points.extend(all.iter().flatten().map(xy)),
             Collection::MultiCurve(curves) => {
