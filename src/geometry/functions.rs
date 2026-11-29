@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use super::model::{self, Kind};
+use super::routines::geodetic::distance_in;
 use super::{Geometry, UNSPECIFIED_SRID, data_type, data_type_of, invalid, kind, unsupported};
 use crate::error::{Code, Result, SqlError};
 use crate::functions::{ScalarFunction, ScalarRef};
@@ -212,7 +213,7 @@ impl ScalarFunction for GeometryFunction {
             return Ok(Value::Null);
         }
         let measured = self.pair(&Geometry::from_value(left)?, &Geometry::from_value(right)?)?;
-        in_unit(measured, left, unit, cx.spatial())
+        distance_in(measured, (left, right), unit, cx.spatial())
     }
 
     fn spatial_operation(&self) -> Option<super::SpatialOperation> {
@@ -362,7 +363,7 @@ impl ScalarFunction for GeometryFunction {
             let measured = self.pair(&Geometry::from_value(left)?, &Geometry::from_value(right)?)?;
             return match unit {
                 [] => Ok(measured),
-                [unit] => in_unit(measured, left, unit, None),
+                [unit] => distance_in(measured, (*left, *right), unit, None),
                 _ => Err(signature(self.name())),
             };
         }
@@ -474,7 +475,7 @@ impl GeometryFunction {
                 let measured = self.pair(&g, &Geometry::from_value(right)?)?;
                 match unit {
                     [] => Ok(measured),
-                    [unit] => in_unit(measured, &g.to_value(), unit, None),
+                    [unit] => distance_in(measured, (&g.to_value(), right), unit, None),
                     _ => Err(signature(self.name())),
                 }
             }
@@ -531,17 +532,8 @@ impl GeometryFunction {
     }
 }
 
-/// ST_Distance(g, g, unit), the distance in the unit named [ISO/IEC
-/// 13249-3:2016 (DIS, SC32 N2593) §5.1.41 Description 4]. The unit is
-/// looked up in the supplied systems and in those `systems` defines.
-fn in_unit(measured: Value, subject: &Value, unit: &Value, systems: Option<&crate::catalog::SpatialCatalog>) -> Result<Value> {
-    let (Value::Approx(distance), Value::Char(name)) = (&measured, unit) else { return Ok(measured) };
-    let srid = Geometry::from_value(subject)?.srid();
-    super::routines::length_in(*distance, (srid, systems), name).map(Value::Approx)
-}
-
 /// The named linear unit's length in the numbers of a value of SRID
-/// `srid`, by which ST_Distance's unit form scales a distance (`in_unit`).
+/// `srid`, by which ST_Distance's unit form scales a distance (`distance_in`).
 /// A distance window divides its limit by it (RULES.md D135).
 ///
 /// # Errors

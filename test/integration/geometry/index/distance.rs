@@ -99,8 +99,9 @@ fn distance_windows_bind_parameters() {
 /// scan would. A geometry of another SRID reads every entry, so the error
 /// is raised though no envelope is near, even of a null limit; one beyond
 /// the finite-distance domain leaves the tree uncertified, so a distance
-/// that overflows (22003) is reached; a unit a system cannot convert is
-/// not probed, and its error is the scan's. Another
+/// that overflows (22003) is reached. A unit form the tree cannot bound,
+/// of a unit a system cannot convert or a geodetic one, is not probed, and
+/// its error is the scan's, here a latitude beyond a pole. Another
 /// conjunct that can raise keeps the filter off the index.
 #[test]
 fn distance_windows_preserve_runtime_errors() {

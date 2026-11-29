@@ -36,9 +36,11 @@ const DEGREE_RADIANS: f64 = PI / 180.0;
 
 /// Axis order and signs mapping stored coordinates to east, north, up.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Axes {
-    swap: bool,
-    signs: [f64; 3],
+pub(super) struct Axes {
+    /// Whether the north axis comes first.
+    pub(super) swap: bool,
+    /// The sign of each of east, north and up.
+    pub(super) signs: [f64; 3],
 }
 
 /// What one system's coordinates are.
@@ -102,7 +104,7 @@ fn is_north(direction: Direction) -> bool {
 
 /// The order of `list`. It is an east and a north axis in either order,
 /// then an up or down axis.
-fn axes(list: &[Axis]) -> Outcome<Axes> {
+pub(super) fn axes(list: &[Axis]) -> Outcome<Axes> {
     let mut out = Axes { swap: false, signs: [1.0_f64; 3] };
     let mut iter = list.iter().map(|axis| axis.direction);
     if let (Some(first), Some(second)) = (iter.next(), iter.next()) {

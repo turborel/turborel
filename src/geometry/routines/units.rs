@@ -5,10 +5,12 @@
 //! rows of ST_UNITS_OF_MEASURE (`spatial::srs::units`).
 //!
 //! The unspecified plane, SRID 0, measures in metres, the
-//! implementation-defined unit of §5.1.41 Description 2b ii. A system
-//! without a `<linear unit>`, a geographic one, supports no linear unit
-//! for a planar measure, so its unit forms raise unsupported unit
-//! specified [§5.1.41 Description 4c]. A system is one supplied or one
+//! implementation-defined unit of §5.1.41 Description 2b ii. A geographic
+//! system's unit forms are geodetic (`geodetic.rs`). Another system
+//! without a `<linear unit>` supports no linear unit for a planar measure,
+//! so its unit forms raise unsupported unit specified [§5.1.41
+//! Description 4c]. So do the planar factors of a geographic system that
+//! an index bound asks for. A system is one supplied or one
 //! the statement's catalog defines (`SpatialRefSys::from_srid_in`). A
 //! call without a catalog, a constant folded as a statement is planned,
 //! knows only those supplied, and leaves any other to its statement.
@@ -46,6 +48,21 @@ fn metres_per_unit(srid: i32, systems: Systems<'_>) -> Result<f64> {
 /// Metres per unit of the linear unit named `name`.
 fn metres_per(name: &str) -> Result<f64> {
     units::require(name, Kind::Linear).map(|unit| unit.factor).map_err(|f| fault(&f))
+}
+
+/// A length of `metres` in the linear unit named `name`.
+pub(in super::super) fn metres_in(metres: f64, name: &str) -> Result<f64> {
+    Ok(units::convert(metres, 1.0_f64, metres_per(name)?))
+}
+
+/// An area of `square` square metres in the square of the unit `name`.
+pub(super) fn square_metres_in(square: f64, name: &str) -> Result<f64> {
+    Ok(units::convert_area(square, 1.0_f64, metres_per(name)?))
+}
+
+/// A length `value` in the unit `name`, in metres.
+pub(in super::super) fn metres_of(value: f64, name: &str) -> Result<f64> {
+    Ok(units::convert(value, metres_per(name)?, 1.0_f64))
 }
 
 /// Of a length of a value of SRID `srid` in the unit `name`, the metres

@@ -6,7 +6,7 @@ use super::super::model::{Body, Collection, Dims, Geom, Kind, cast};
 use super::super::observers::{Exact, exact};
 use super::super::{SpatialOperation, invalid};
 use super::units::Systems;
-use super::{Routine, results, units};
+use super::{Routine, geodetic, results, units};
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::spatial::planar::{self, Geometry, Operation, Point};
 use crate::spatial::solids::shape::{patches_simple, surface_is_closed};
@@ -194,8 +194,23 @@ fn declared_for(routine: Routine, g: &Geom) -> Result<()> {
         .with_state(SqlState::SPATIAL_INVALID_ARGUMENT))
 }
 
-/// A measure of the value, in `unit` if one is given.
-fn measure(value: Option<f64>, (g, systems): (&Geom, Systems<'_>), unit: Option<&Value>, area: bool) -> Result<Value> {
+/// ST_Length, ST_Area or ST_Perimeter of the nonempty `g`, in `unit` if
+/// one is given. A unit form of a value of a geographic system is
+/// geodetic (`geodetic.rs`).
+fn measure(which: Exact, (g, systems): (&Geom, Systems<'_>), planar: &Geometry, unit: Option<&Value>) -> Result<Value> {
+    let area = which == Exact::Area;
+    if let Some(unit) = unit
+        && let Some(geo) = geodetic::of(g.srid, systems)?
+    {
+        let Some(metres) = geodetic::measure(which, g, &geo)? else { return Ok(Value::Null) };
+        let name = text(unit)?;
+        return Ok(Value::Approx(if area { units::square_metres_in(metres, name)? } else { units::metres_in(metres, name)? }));
+    }
+    let value = exact(which, g, || match which {
+        Exact::Area => planar::area(planar),
+        Exact::Length => planar::length(planar),
+        Exact::Perimeter => planar::perimeter(planar),
+    })?;
     let (Some(value), Some(unit)) = (value, unit) else { return Ok(number(value)) };
     let (name, of) = (text(unit)?, (g.srid, systems));
     Ok(Value::Approx(if area { units::area_in(value, of, name)? } else { units::length_in(value, of, name)? }))
@@ -274,9 +289,9 @@ fn observe(routine: Routine, (g, systems): (&Geom, Systems<'_>), planar: &Geomet
         }
         Routine::ConvexHull => built(&planar::convex_hull(planar)),
         Routine::Boundary => built(&planar::boundary(planar)?),
-        Routine::Area => measure(exact(Exact::Area, g, || planar::area(planar))?, (g, systems), rest.first(), true),
-        Routine::Length => measure(exact(Exact::Length, g, || planar::length(planar))?, (g, systems), rest.first(), false),
-        Routine::Perimeter => measure(exact(Exact::Perimeter, g, || planar::perimeter(planar))?, (g, systems), rest.first(), false),
+        Routine::Area => measure(Exact::Area, (g, systems), planar, rest.first()),
+        Routine::Length => measure(Exact::Length, (g, systems), planar, rest.first()),
+        Routine::Perimeter => measure(Exact::Perimeter, (g, systems), planar, rest.first()),
         Routine::Centroid => point(planar::centroid(planar), srid),
         Routine::PointOnSurface => point(planar::point_on_surface(planar), srid),
         Routine::Relate

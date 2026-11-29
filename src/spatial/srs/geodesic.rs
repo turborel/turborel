@@ -10,9 +10,9 @@
 //! ST_Length, ST_Perimeter and ST_Area of ISO/IEC 13249-3:2016 (DIS, SC32
 //! N2593). §5.1.41 Description 2a iv lets the distance between points be
 //! an implementation-defined algorithm. On a `<geographic cs>` this one is
-//! the length of the shortest geodesic, in metres. The SQL routines do not
-//! call it, and their unit forms refuse a geographic system
-//! (`geometry/routines/units.rs`). Points are longitude, latitude pairs in
+//! the length of the shortest geodesic, in metres. The unit forms of the
+//! SQL routines call it through [`super::geodetic`], which reads a
+//! system's axes and angular unit. Points are longitude, latitude pairs in
 //! degrees, the default axis order of a geographic system.
 
 mod area;
