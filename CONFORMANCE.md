@@ -3835,8 +3835,8 @@ or `hash` (RULES.md D92).
 VECTOR is a built-in type beyond the standards (RULES.md D93), with its
 distances, operators, arithmetic, aggregates and quantization, and
 distance functions of SQL. No ISO standard defines it. It follows the
-vector design document, cited
-here as "vector §x" ([below](#the-vector-design-document-clause-by-clause)).
+vector implementation standard, version 2.0, cited here as "vector §x"
+([below](#the-vector-implementation-standard-clause-by-clause)).
 The SQL Reference Manual's [Vectors](doc/sql/14-vectors.md) and
 [Hybrid Search](doc/sql/15-hybrid-search.md) and the
 [Vector Guide](doc/data/04-vectors.md) describe them.
@@ -3847,7 +3847,7 @@ The SQL Reference Manual's [Vectors](doc/sql/14-vectors.md) and
 | Text forms [vector §5] | TO_VECTOR, VECTOR(text), CAST of text, FROM_VECTOR RETURNING ... FORMAT, and a character string assigned to a VECTOR site |
 | Distances [vector §6.1 to §6.3] | VECTOR_DISTANCE in both argument orders, seven metrics, the shorthand functions and the operators `<-> <=> <#> <+> <~> <%>` |
 | Arithmetic and aggregates [vector §6.5] | `+ - * /`, SUM, AVG, VECTOR_MIN and VECTOR_MAX of each element |
-| Quantization [vector §7.1] | VECTOR_QUANTIZE and VECTOR_DEQUANTIZE; PQ, SQ8 and BQ quantizers of an index |
+| Quantization [vector §7.1] | VECTOR_QUANTIZE and VECTOR_DEQUANTIZE. PQ, SQ8 and BQ quantizers of an index |
 | Distance functions [vector §8] | CREATE and DROP VECTOR DISTANCE FUNCTION of LANGUAGE SQL, with EXECUTE (D93) |
 | Plug-ins | `Database::register_metric` and `register_quantizer`, a metric named `NAME` or `SCHEMA.NAME` |
 | Catalog [vector §16] | INFORMATION_SCHEMA.VECTOR_COLUMNS and VECTOR_DISTANCE_FUNCTIONS |
@@ -3870,8 +3870,8 @@ ALTER INDEX name {REBUILD [ONLINE] [PARAMETERS (...)] | MERGE DELTA | LOAD | UNL
 
 Both forms desugar to CREATE INDEX ... USING with the method's options
 (`parser/ddl`, [CREATE VECTOR INDEX](doc/sql/statements/create-vector-index.md)).
-Each method's options, named `METHOD.OPTION`, are in INFORMATION_SCHEMA.INDEX_OPTIONS
-and on that page.
+Each method's options, named `METHOD.OPTION`, are in
+INFORMATION_SCHEMA.INDEX_OPTIONS and on that page.
 
 | Method | Structure | Options group |
 |---|---|---|
@@ -3982,23 +3982,24 @@ These are RULES.md D36 settings (`settings/vector.rs`), listed in
 | VECTOR.APPROX_FALLBACK | Session | ON | ON, OFF |
 | VECTOR.APPROX_DEFAULT | Session | OFF | ON, OFF |
 
-### The vector design document, clause by clause
+### The vector implementation standard, clause by clause
 
-Each clause of the vector design document (version 2.0) and Turborel's
-state. Yes means implemented as written; any other entry is how
-Turborel reads the clause. Networked and distributed search, §15.2, is
-out of scope. A clause not yet done has no row.
+This table gives each clause of the vector implementation standard,
+version 2.0, and Turborel's state. Yes means implemented as written.
+Any other entry is how Turborel reads the clause. Networked and
+distributed search, §15.2, is out of scope. A clause not implemented
+has no row.
 
 | Clause | State |
 |---|---|
-| §1, §2, §20, §21 | Purpose, the vendors compared, the delivery plan and sources; no requirement of their own |
+| §1, §2, §20, §21 | Purpose, the vendors compared, the delivery plan and sources. No requirement of their own |
 | §3.1 R3.1 | `VECTOR` alone leaves dimensions, format and layout open, so a sparse value is taken too |
-| §3.1 R3.2, R3.3 | Yes; `float32` and `float16` in any case |
-| §3.1 R3.4 | Yes; a type out of bounds is 42000, SQLCODE -103, a value 22003 |
-| §3.1 R3.5 to R3.8 | Yes; an index of an open column is -900, and so is a dense index of FLOAT64 (D95) |
-| §3.2, R3.9, R3.10 | Yes; NaN and infinities are 22003 |
-| §3.3 R3.11, R3.12 | Yes; each refused use is -103 (D93), a vector method's UNIQUE index -900 |
-| §4.1, §4.2, R4.1, R4.2 | Yes; a repeated or descending index is 22018 |
+| §3.1 R3.2, R3.3 | Yes. `float32` and `float16` in any case |
+| §3.1 R3.4 | Yes. A type out of bounds is 42000, SQLCODE -103, a value 22003 |
+| §3.1 R3.5 to R3.8 | Yes. An index of an open column is -900, and so is a dense index of FLOAT64 (D95) |
+| §3.2, R3.9, R3.10 | Yes. NaN and infinities are 22003 |
+| §3.3 R3.11, R3.12 | Yes. Each refused use is -103 (D93), a vector method's UNIQUE index -900 |
+| §4.1, §4.2, R4.1, R4.2 | Yes. A repeated or descending index is 22018 |
 | §4.3 R4.3 | A vector is a value as long as its image, kept in its row or out of line as any long value is |
 | §4.3 R4.4 | Yes, a version byte and the elements of a fixed dense column |
 | §4.3 R4.5 | The column store keeps a fixed vector as a fixed-width field, scanned by the same kernels |
@@ -4009,52 +4010,52 @@ out of scope. A clause not yet done has no row.
 | §5.3 R5.7 | Every client is sent a vector's type name, its text and its image together, with no negotiation |
 | §5.3 R5.8 | A column's type is sent as VECTOR with its parameters, the dimensions and the format and layout packed |
 | §5.3 R5.10 | `turborel --import` reads the text form of a CSV or TSV field |
-| §6.1 R6.1, R6.2, R6.4 to R6.6 | Yes; a distance function of SQL takes dense vectors only |
+| §6.1 R6.1, R6.2, R6.4 to R6.6 | Yes. A distance function of SQL takes dense vectors only |
 | §6.1 R6.3 | The metric of an index of v1's column, else COSINE (D93) |
 | §6.2, R6.7, R6.8 | Yes, L2_SQUARED too |
-| §6.3, §6.4, §6.5, R6.9, R6.10 | Yes; `/` of two vectors is -103 |
+| §6.3, §6.4, §6.5, R6.9, R6.10 | Yes. `/` of two vectors is -103 |
 | §6.6 kernels | Portable lanes the compiler vectorizes for every CPU, with no `unsafe` (R-SAFE-1) |
-| §6.6 overflow, determinism | Yes; overflow is 22003, and every function is deterministic |
-| §7.1 | Yes; VECTOR_QUANTIZE to INT8 clamps to its range, and VECTOR_QUANTIZE_PARAMS gives an ARRAY of scale and zero point |
-| §7.2 | Yes; QUANTIZER NONE, SQ8, PQ or BQ and RERANK of `hnsw`, `ivf` and `diskann`; INVERTED.QUANTIZATION of `inverted` |
-| §7.2 R7.1 | HNSW and IVF give four times the rows asked, a constant; DiskANN its whole search list; the executor measures each again exactly |
-| §7.2 R7.2 | Yes; samples of at most 100,000 vectors, 65,536 of DiskANN, retrained by REBUILD |
-| §8 | CREATE and DROP VECTOR DISTANCE FUNCTION of LANGUAGE SQL; another language is -900 |
+| §6.6 overflow, determinism | Yes. Overflow is 22003, and every function is deterministic |
+| §7.1 | Yes. VECTOR_QUANTIZE to INT8 clamps to its range, and VECTOR_QUANTIZE_PARAMS gives an ARRAY of scale and zero point |
+| §7.2 | Yes. QUANTIZER NONE, SQ8, PQ or BQ and RERANK of `hnsw`, `ivf` and `diskann`. INVERTED.QUANTIZATION of `inverted` |
+| §7.2 R7.1 | HNSW and IVF give four times the rows asked, a constant, and DiskANN its whole search list. The executor measures each again exactly |
+| §7.2 R7.2 | Yes. Samples of at most 100,000 vectors, 65,536 of DiskANN, retrained by REBUILD |
+| §8 | CREATE and DROP VECTOR DISTANCE FUNCTION of LANGUAGE SQL. Another language is -900 |
 | §8 R8.5 | Yes, -104 |
 | §8 R8.2 | `diskann` and `hnsw` refuse a metric not SYMMETRIC and NON_NEGATIVE, -900 (D95) |
 | §9.1 | Yes, by ORDER BY and FETCH FIRST, and FETCH EXACT |
-| §9.2, §9.3, §9.4 R9.1 | Yes (D94); VECTOR_SEARCH's columns are named by its correlation name, `s.ID` where §9.3 writes `t.id` |
-| §9.5 | A correlated subquery with FETCH APPROX reads the index for each outer row; GROUP BY with MIN(distance) is ordinary SQL over it |
+| §9.2, §9.3, §9.4 R9.1 | Yes (D94). VECTOR_SEARCH's columns are named by its correlation name, `s.ID` where §9.3 writes `t.id` |
+| §9.5 | A correlated subquery with FETCH APPROX reads the index for each outer row. GROUP BY with MIN(distance) is ordinary SQL over it |
 | R9.2 to R9.5 | Yes (D94) |
 | R9.6 | The nearest read is planned only under a limit over one table, so no k-limit is pushed below a join |
 | §10.1 | Yes, `hnsw`, `ivf`, `diskann`, `inverted` and `hybrid` |
 | §10.2 | Yes, desugared to CREATE INDEX ... USING with options. `DISTANCE schema.name` names a metric registered as `SCHEMA.NAME`. LOCAL and GLOBAL choose nothing, as no table is partitioned. ONLINE changes nothing, as every build leaves the table open to writers, and PARALLEL n changes nothing, as builds run on one thread |
-| §10.3 | Yes; MAXDOP and ONLINE change nothing |
+| §10.3 | Yes. MAXDOP and ONLINE change nothing |
 | §10.4 | Each method's defaults are in [Implementation-defined choices](#vectors-and-their-indexes). HNSW's M is 16, DiskANN's PQ codes half the dimensions, and a search list follows TARGET ACCURACY by a fixed formula, not one calibrated at build |
 | §10.5 R10.6 | Yes |
-| §10.5 R10.7 | An index's memory is reserved of the database's budget (D38); past it CREATE fails with SQLCODE -918 naming the bytes |
-| §10.5 R10.8 | ONLINE as above; writes go to the index itself, with no delta store (R14.2) |
-| §10.6 | REBUILD [ONLINE] [PARAMETERS], MERGE DELTA, which runs the index's maintenance now, and LOAD and UNLOAD, which change nothing of a method whose structure is always resident or always paged. INDEX_ACCURACY_REPORT is the Rust call `Session::index_accuracy_report` |
+| §10.5 R10.7 | An index's memory is reserved of the database's budget (D38). Past it CREATE fails with SQLCODE -918 naming the bytes |
+| §10.5 R10.8 | ONLINE as above. Writes go to the index itself, with no delta store (R14.2) |
+| §10.6 | REBUILD [ONLINE] [PARAMETERS], MERGE DELTA, which runs the index's maintenance at once, and LOAD and UNLOAD, which change nothing of a method whose structure is always resident or always paged. INDEX_ACCURACY_REPORT is the Rust call `Session::index_accuracy_report` |
 | §10.6 R10.10 | Maintenance consolidates or retrains past 20% dead entries |
-| §11.1 | CREATE HYBRID VECTOR INDEX of a text and a vector column, VECTOR_IDX and TEXT_IDX, or of a text column, MODEL, CHUNKER and MODE SYNC or ASYNC: a full-text index on the text, the chunks, their embeddings and their vector index, kept by a pipeline, made in steps no crash leaves half done, dropped with the index, and made again by ALTER INDEX of MODEL, CHUNKER or MODE (D100); CONTAINS and RANK of the text read the index a document a row |
-| §11.2 | HYBRID_SEARCH, its vector list of QUERY_VECTOR, or of QUERY_TEXT embedded by the index's MODEL, and its text list of QUERY_TEXT; a dynamic parameter read twice is one; the plain SQL form is ordinary SQL, a radius in WHERE reading the index |
-| §11.3, R11.1, R11.2 | Yes; CHUNK_TEXT is the row's text column, or of an index of a MODEL the document's best chunk |
-| §12.1 | CREATE, ALTER and DROP EMBEDDING MODEL [FROM FILE] of a registered plug-in (D101); HASH_DENSE and HASH_SPARSE built in, others the host's |
+| §11.1 | CREATE HYBRID VECTOR INDEX of a text and a vector column, VECTOR_IDX and TEXT_IDX, or of a text column, MODEL, CHUNKER and MODE SYNC or ASYNC. The latter is a full-text index on the text, the chunks, their embeddings and their vector index, kept by a pipeline, made in steps no crash leaves half done, dropped with the index, and made again by ALTER INDEX of MODEL, CHUNKER or MODE (D100). CONTAINS and RANK of the text read the index a document a row |
+| §11.2 | HYBRID_SEARCH, its vector list of QUERY_VECTOR, or of QUERY_TEXT embedded by the index's MODEL, and its text list of QUERY_TEXT. A dynamic parameter read twice is one. The plain SQL form is ordinary SQL, a radius in WHERE reading the index |
+| §11.3, R11.1, R11.2 | Yes. CHUNK_TEXT is the row's text column, or of an index of a MODEL the document's best chunk |
+| §12.1 | CREATE, ALTER and DROP EMBEDDING MODEL [FROM FILE] of a registered plug-in (D101). HASH_DENSE and HASH_SPARSE built in, others the host's |
 | §12.2 | EMBED(model, text [, 'query' \| 'document']) and VECTOR_EMBEDDING of EMBED's arguments, and EMBED_VERSION |
-| §12.2 R12.1, R12.3, R12.4 | Yes; an `Embedder` is called holding no row lock |
+| §12.2 R12.1, R12.3, R12.4 | Yes. An `Embedder` is called holding no row lock |
 | §12.2 R12.5 | A model's VERSION is tagged in a pipeline's version column, by EMBED_VERSION, and the queue embeds a row of another version again |
 | §12.3 | CHUNK_TEXT, VECTOR_CHUNKS and AI_GENERATE_CHUNKS in FROM, BY CHARS, WORDS, SENTENCES, PARAGRAPHS or TOKENS of a model, MAX, OVERLAP, SPLIT_ON of an XQuery regular expression and NORMALIZE WHITESPACE |
 | §12.4 R12.6 | Yes (D103) |
 | §12.5 | Yes, as four row triggers (D102) |
-| §13 R13.1, R13.2, R13.5 | Yes (D94); no shards |
-| §13 R13.3 | The approximate read is priced by the rows, the search list and the selectivity; the index's kind, the format and quantization are left out |
-| §13 R13.4 | Every hint, written `HINT (...)` after the fetch clause; VECTOR_WAIT_FRESH also as `/*+ VECTOR_WAIT_FRESH */` before the statement (D105) |
-| §14 R14.1, R14.3, R14.4, R14.6, R14.7 | Yes; candidates are read as the snapshot sees them and checked again |
+| §13 R13.1, R13.2, R13.5 | Yes (D94). No shards |
+| §13 R13.3 | The approximate read is priced by the rows, the search list and the selectivity. The index's kind, the format and quantization are left out |
+| §13 R13.4 | Every hint, written `HINT (...)` after the fetch clause. VECTOR_WAIT_FRESH also as `/*+ VECTOR_WAIT_FRESH */` before the statement (D105) |
+| §14 R14.1, R14.3, R14.4, R14.6, R14.7 | Yes. Candidates are read as the snapshot sees them and checked again |
 | §14 R14.2, R14.5 | Each index is changed as its table is, HNSW and IVF in place and DiskANN by FreshDiskANN's inserts, with tombstones and no delta store, so a search needs no merge and every read is fresh |
 | §14 R14.8 | A standby replays the log, and its indexes are kept by it as the primary's are (D57) |
 | §15.1 | No table is partitioned, so LOCAL and GLOBAL have nothing to choose |
 | §16 catalog | VECTOR_COLUMNS; INDEXES and INDEX_OPTIONS for vector indexes; EMBEDDING_MODELS, EMBEDDING_MODEL_PRIVILEGES, VECTOR_DISTANCE_FUNCTIONS, VECTOR_PIPELINES, EMBEDDING_QUEUE; MEMORY_RESERVATIONS for an index's memory |
-| §16 security | Vectors follow table and column privileges. EXECUTE on models and distance functions; making a model, index or distance function needs the schema's ownership. No view shows a model's options. An index of a table of its own encoding is refused, and database encryption covers index files |
+| §16 security | Vectors follow table and column privileges. EXECUTE on models and distance functions. Making a model, index or distance function needs the schema's ownership. No view shows a model's options. An index of a table of its own encoding is refused, and database encryption covers index files |
 | §16 governance | The memory budget and VECTOR.BUILD_MEMORY_BYTES |
 | §17 | Yes, each restriction, -103 or -900 |
 | §18 | Each condition by SQLSTATE, as [below](#vector-errors) |
@@ -5222,7 +5223,7 @@ The SQLSTATE classes are §22.1, in `error/state.rs` and `db/completion.rs`.
 
 ### Vectors and their indexes
 
-The vector design document leaves these to the implementation or names
+The vector implementation standard leaves these to the implementation or names
 defaults that Turborel tunes (RULES.md D93 to D104).
 
 | Rule | Choice | Where |
@@ -5453,7 +5454,7 @@ Where the standards are unclear, Turborel reads them as follows.
 | Quantifiers unrolled [GS §16 R16.4] | "When cheaper" is read as a bound of three iterations, past which the joins of every count outgrow the search. Zero iterations make the node patterns around the quantifier one vertex, which two named ones cannot be, so such a pattern is searched. |
 | Common sub-patterns [GS §16 R16.6] | A path pattern is common to another when it is written alike, anonymous elements aside. Common parts of different path patterns share their variables' operands in a join already. |
 
-### The vector design document
+### The vector implementation standard
 
 | Text | Reading |
 |---|---|
@@ -5464,4 +5465,4 @@ Where the standards are unclear, Turborel reads them as follows.
 | LOAD and UNLOAD [vector §10.6] | They move an index's structure in or out of memory. HNSW's is always in memory and the others' always paged, so each is taken and changes nothing. |
 | The columns of VECTOR_SEARCH [vector §9.3] | The example qualifies the table's columns by the table's correlation name and the distance by the function's. The function is one derived table, so both are qualified by the function's name, or the table's if it has none. |
 | VECTOR with no arguments [vector R3.1] | R3.1 makes it DENSE, but its purpose is a flexible column. Its layout is left open as its dimensions and format are, so a sparse value is taken too. |
-| Quantizing out of range [vector §7.1, R5.3] | R5.3 makes a CAST out of range an error. VECTOR_QUANTIZE is no CAST: it maps by a scale chosen to fit, and an element past it is clamped to INT8's range. |
+| Quantizing out of range [vector §7.1, R5.3] | R5.3 makes a CAST out of range an error. VECTOR_QUANTIZE is no CAST. It maps by a scale chosen to fit, and an element past it is clamped to INT8's range. |
