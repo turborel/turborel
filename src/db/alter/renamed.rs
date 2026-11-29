@@ -5,8 +5,8 @@
 //!
 //! The new name is one no table, view or property graph of the schema has,
 //! as CREATE TABLE requires of its name [ISO/IEC 9075:1992 §11.3 SR2].
-//! What refers to the table by its descriptor is changed with it: its
-//! indexes, its privileges, its triggers, a foreign key of it or of
+//! What refers to the table by its descriptor is changed with it. That is
+//! its indexes, its privileges, its triggers, a foreign key of it or of
 //! another table that references it, and its own CHECKs' horizons. Its
 //! identity column's generator keeps the name it was given, so its
 //! counter goes on (RULES.md D63). Its constraints and indexes keep their
@@ -15,13 +15,13 @@
 //! What names it in a text read again, a view's query, a CHECK, an
 //! assertion, a trigger's action, a routine's body, a property graph, a
 //! generation expression or a key part, is not rewritten, as RENAME COLUMN
-//! rewrites none (RULES.md D83); while one does, the rename is refused
+//! rewrites none (RULES.md D83). While one does, the rename is refused
 //! (`renamed/texts.rs`). A trigger's own text names its subject table in
 //! its ON clause, which is written again of the new name.
 //!
 //! The log's changes of a table's rows name it, so its rows are copied to
 //! a new generation of its storage under the new name, by the
-//! transaction's own writes, as ADD COLUMN copies them (`db/ddl.rs`); the
+//! transaction's own writes, as ADD COLUMN copies them (`db/ddl.rs`). The
 //! old name is retired as a table dropped is, and the generation given is
 //! logged with the action, so a replay gives the same.
 
@@ -37,15 +37,15 @@ use crate::db::{State, api, rule};
 use crate::error::{At, Result};
 use crate::parser::{GENERATION, Parser};
 
-/// The name table `table` has once `action` is done: its new name, of
-/// its schema unless written of one, if `action` renames it.
+/// The name table `table` has once `action` is done. If `action` renames
+/// it, that is its new name, of its schema unless written of one.
 pub(in crate::db) fn renamed_to(table: &QualifiedName, action: &AlterAction) -> QualifiedName {
     let AlterAction::RenameTable { to, .. } = action else { return table.clone() };
     QualifiedName { auth: to.auth.clone().unwrap_or_else(|| table.auth.clone()), ident: to.ident.clone() }
 }
 
 /// The tables the ALTER TABLE action logged as `action` changes, of table
-/// `table`: it, and its new name if it is renamed.
+/// `table`. They are it, and its new name if it is renamed.
 pub(in crate::db) fn renamed_by(table: &QualifiedName, action: &str) -> Vec<QualifiedName> {
     let parsed = Parser::for_stored(action).and_then(|mut p| p.alter_table_action());
     match parsed {
@@ -54,8 +54,8 @@ pub(in crate::db) fn renamed_by(table: &QualifiedName, action: &str) -> Vec<Qual
     }
 }
 
-/// \[DESIGN\] The text the log keeps of `action`, if it renames `table`:
-/// its new name and the generation `next` gave its storage.
+/// \[DESIGN\] The text the log keeps of `action`, if it renames `table`.
+/// It holds the new name and the generation `next` gave its storage.
 pub(in crate::db) fn logged_rename(next: &State, table: &QualifiedName, action: &AlterAction) -> Option<String> {
     let AlterAction::RenameTable { .. } = action else { return None };
     let to = renamed_to(table, action);
@@ -69,8 +69,8 @@ fn renamed_horizon(horizon: &Horizon, (from, to): (&QualifiedName, &QualifiedNam
     Horizon { widths, ..horizon.clone() }
 }
 
-/// `desc`'s constraints with table `from` named `to`: a foreign key's
-/// referenced table, and a CHECK's horizon.
+/// `desc`'s constraints with table `from` named `to`, in a foreign key's
+/// referenced table and in a CHECK's horizon.
 fn renamed_constraints(desc: &mut TableDesc, (from, to): (&QualifiedName, &QualifiedName)) {
     for c in &mut desc.constraints {
         match &mut c.kind {
@@ -87,14 +87,14 @@ fn renamed_constraints(desc: &mut TableDesc, (from, to): (&QualifiedName, &Quali
 
 impl State {
     /// \[EXTENSION\] Base table `qn` renamed `to`, its storage of generation `generation` if the log gives it,
-    /// else one no table of the name had (`made`'s, if given): what it
-    /// took away, what it made, and its rows to be copied as they are.
+    /// else one no table of the name had (`made`'s, if given). Returns what
+    /// it took away, what it made, and its rows to be copied as they are.
     ///
     /// # Errors
     ///
     /// SQLCODE -103 if the name is of another schema, or a table, view or
-    /// property graph of the schema has it [ISO/IEC 9075:1992 §11.3 SR2];
-    /// as `renamable` and `unnamed_table`; the engine's.
+    /// property graph of the schema has it [ISO/IEC 9075:1992 §11.3 SR2].
+    /// Fails as `renamable` and `unnamed_table` do, and as the engine does.
     pub(super) fn rename_table(
         &mut self,
         qn: &QualifiedName,
@@ -141,8 +141,8 @@ impl State {
     }
 
     /// The catalog with table `old` described as `next`, under its new
-    /// name: its indexes, its privileges, its triggers and the foreign keys
-    /// of other tables that reference it changed with it.
+    /// name. Its indexes, its privileges, its triggers and the foreign keys
+    /// of other tables that reference it are changed with it.
     fn rename_in_catalog(&mut self, next: &TableDesc, old: &QualifiedName) {
         let new = &next.name;
         let mut catalog = self.catalog.duplicate();

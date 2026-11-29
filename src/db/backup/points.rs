@@ -31,14 +31,15 @@ pub struct Rescanned {
 }
 
 impl Database {
-    /// \[EXTENSION\] Makes restore point `name`: its record logged and
-    /// synced, and the history noting it (RULES.md D164). Its position.
+    /// \[EXTENSION\] Makes restore point `name`. Its record is logged and
+    /// synced, and the history notes it (RULES.md D164). Returns its
+    /// position.
     ///
     /// # Errors
     ///
     /// SQLCODE -910 if the database has no log, or a restore point of the
-    /// name was made before; -915 if the log cannot take it, or the record
-    /// cannot be synced.
+    /// name was made before. SQLCODE -915 if the log cannot take it, or the
+    /// record cannot be synced.
     pub fn create_restore_point(&self, name: &str) -> Result<Lsn> {
         let made = self.backup_history()?.iter().any(|e| point_named(e, name));
         if made {
@@ -59,12 +60,12 @@ impl Database {
 
     /// \[EXTENSION\] Records again what the target at `location` holds and
     /// the history lacks, and marks gone what it has and the target does
-    /// not (RULES.md D166): see the module's documentation.
+    /// not (RULES.md D166), as the module says.
     ///
     /// # Errors
     ///
-    /// SQLCODE -916 (SQLSTATE TBB01) if a manifest is damaged; the
-    /// target's; -915 if the history cannot be written.
+    /// SQLCODE -916 (SQLSTATE TBB01) if a manifest is damaged. SQLCODE -915
+    /// if the history cannot be written. Else as the target fails.
     pub fn rescan_target(&self, location: &str) -> Result<Rescanned> {
         let target = self.open_target(location)?;
         let at = target.location();

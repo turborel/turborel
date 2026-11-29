@@ -1,13 +1,13 @@
-//! \[DESIGN\] A database's background work (RULES.md D55): its jobs, its
-//! checkpoints (`db/checkpoint.rs`), its maintenance
-//! (`db/maintenance.rs`), its log's syncs (`db/log_sync.rs`), its
-//! scans' read-ahead (`disk/buffer/ahead.rs`), the folding of its
-//! assertions' kept totals (`db/assertions/fold.rs`) and the sweep
-//! writing its files again in the formats its settings name
-//! (`db/rekey.rs`) and the queue of embeddings after commit
-//! (`db/embedding/queue.rs`), run by the thread manager (`threads.rs`) as
-//! JOBS.POLICY says; and how a program runs them, sees them, and sets
-//! the policy.
+//! \[DESIGN\] A database's background work (RULES.md D55). The thread
+//! manager (`threads.rs`) runs its jobs as JOBS.POLICY says. They are its
+//! checkpoints (`db/checkpoint.rs`), its maintenance (`db/maintenance.rs`),
+//! its log's syncs (`db/log_sync.rs`) and its scans' read-ahead
+//! (`disk/buffer/ahead.rs`). They are also the folding of its assertions'
+//! kept totals (`db/assertions/fold.rs`), the sweep writing its files again
+//! in the formats its settings name (`db/rekey.rs`), the queue of
+//! embeddings after commit (`db/embedding/queue.rs`) and the archive of its
+//! log (`db/backup/archive.rs`). This file also says how a program runs
+//! them, sees them, and sets the policy.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -49,8 +49,8 @@ const REKEY: &str = "turborel-rekey";
 /// D163, `db/backup/archive.rs`).
 const ARCHIVE: &str = "turborel-archive";
 /// \[DESIGN\] How long after a failure, or a round that did no work while
-/// some is still due, maintenance looks again unasked: a second, as a
-/// freeze may be waiting out COLUMNSTORE.FREEZE_DELAY.
+/// some is still due, maintenance looks again unasked. It is a second,
+/// as a freeze may be waiting out COLUMNSTORE.FREEZE_DELAY.
 pub(super) const AGAIN: Duration = Duration::from_secs(1);
 
 /// A database's jobs, its snapshots' (`State::jobs`), and the turn its
@@ -71,9 +71,9 @@ pub(super) struct Background {
 }
 
 impl Background {
-    /// The background work of a database whose snapshots share `jobs`:
-    /// its checkpoint, maintenance, log sync, read-ahead and folding jobs
-    /// added.
+    /// The background work of a database whose snapshots share `jobs`, with
+    /// its checkpoint, maintenance, log sync, read-ahead, folding, rekey,
+    /// embedding and archive jobs added.
     pub(super) fn over(jobs: Arc<Jobs>, backups: Arc<Backups>) -> Background {
         let checkpoint = jobs.add(CHECKPOINT, Work::Own(checkpointed), None);
         let maintenance = jobs.add(MAINTENANCE, Work::Own(maintained), Some(AGAIN));
@@ -100,38 +100,38 @@ impl Background {
     }
 }
 
-/// The read-ahead job's work: the pages the database's scans asked for,
-/// read into their pools (`AheadReader::read_queued`).
+/// The read-ahead job's work. It reads the pages the database's scans
+/// asked for into their pools (`AheadReader::read_queued`).
 fn read_queued(db: &Database) -> Result<Option<Duration>> {
     db.snapshot()?.ahead.read_queued();
     Ok(None)
 }
 
 impl Database {
-    /// \[DESIGN\] Does now the background work due, its checkpoints,
-    /// maintenance, syncs of the log, read-ahead and sweep, as JOBS.POLICY MANUAL leaves it to the program to
-    /// do: each job until it is due no more. Under the other policies too,
-    /// taking turns with their threads.
+    /// \[DESIGN\] Does now the background work due, as JOBS.POLICY MANUAL
+    /// leaves it to the program to do. Each job runs until it is due no
+    /// more. Under the other policies it runs too, taking turns with their
+    /// threads.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if the database is closed; the first error of a job's
-    /// work, the others told as events.
+    /// SQLCODE -910 if the database is closed. Else the first error of a
+    /// job's work, the others told as events.
     pub fn run_due(&self) -> Result<()> {
         self.snapshot()?;
         self.background().jobs.run_due(self)
     }
 
-    /// \[DESIGN\] Each job of background work, with its state: its label,
-    /// whether it is due or running, whether a thread of its own runs it,
-    /// how often it ran, and its last error.
+    /// \[DESIGN\] Each job of background work, with its state. That is its
+    /// label, whether it is due or running, whether a thread of its own runs
+    /// it, how often it ran, and its last error.
     pub fn jobs(&self) -> Vec<JobInfo> {
         self.background().jobs.infos()
     }
 
     /// \[DESIGN\] Adds `job`, a plug-in's background work, to the
-    /// database's jobs (RULES.md D55): run as JOBS.POLICY says once asked
-    /// for (`request_job`), and shown among them.
+    /// database's jobs (RULES.md D55). It runs as JOBS.POLICY says once
+    /// asked for (`request_job`), and is shown among them.
     ///
     /// # Errors
     ///
@@ -150,38 +150,39 @@ impl Database {
         Ok(JobHandle(jobs.add(label, Work::Plugin(job), None)))
     }
 
-    /// \[DESIGN\] Asks for the plug-in's job `job`, `after` from now: its
-    /// thread runs it then, under AUTOMATIC; under MANUAL, the program's
-    /// next `run_due`; under PAUSED, once the policy changes.
+    /// \[DESIGN\] Asks for the plug-in's job `job`, `after` from now. Under
+    /// AUTOMATIC its thread runs it then. Under MANUAL the program's next
+    /// `run_due` does. Under PAUSED it runs once the policy changes.
     pub fn request_job(&self, job: JobHandle, after: Duration) {
         self.background().jobs.request_after(job.0, self, self.job_policy(), after);
     }
 
     /// \[DESIGN\] What asks for the plug-in's job `job` from a thread of
-    /// the plug-in's own, holding the database weakly (RULES.md D55, D57):
-    /// as `request_job` at once, and nothing once the database is gone.
+    /// the plug-in's own, holding the database weakly (RULES.md D55), as a
+    /// transport's does (D57). It asks as `request_job` at once, and does
+    /// nothing once the database is gone.
     pub fn job_asker(&self, job: JobHandle) -> JobAsker {
         JobAsker::new(self.downgrade(), job)
     }
 
-    /// \[DESIGN\] Sets JOBS.POLICY to `policy`, as `set_setting` does:
+    /// \[DESIGN\] Sets JOBS.POLICY to `policy`, as `set_setting` does. It is
     /// taken at once, threads started or stopped as it says.
     ///
     /// # Errors
     ///
-    /// As `set_setting`'s.
+    /// As `set_setting` fails.
     pub fn set_job_policy(&self, policy: JobPolicy) -> Result<()> {
         self.set_setting("JOBS.POLICY", &Value::Char(policy.word().into()))
     }
 
-    /// JOBS.POLICY, as the database's settings now say; AUTOMATIC once
-    /// it is closed.
+    /// JOBS.POLICY, as the database's settings say. It is AUTOMATIC once
+    /// the database is closed.
     pub(super) fn job_policy(&self) -> JobPolicy {
         self.snapshot().map_or(JobPolicy::Automatic, |st| JobPolicy::of(st.settings.word(JOBS_POLICY)))
     }
 
-    /// Takes JOBS.POLICY as it now is: a thread for each job due, or
-    /// every thread stopped.
+    /// Takes JOBS.POLICY as it is, so a thread runs for each job due, or
+    /// every thread is stopped.
     pub(super) fn apply_job_policy(&self) {
         self.background().jobs.apply(self, self.job_policy());
     }
@@ -222,10 +223,10 @@ impl Database {
         }
     }
 
-    /// What is due as the database opens: the maintenance its tables have
-    /// due, as of rows to freeze, their zones' once one is asked for
-    /// (`rows/zones/cold.rs`, RULES.md D1212), and the queue of
-    /// embeddings after commit, if a column waits for it.
+    /// What is due as the database opens. That is the maintenance its tables
+    /// have due, as of rows to freeze, and their zones' once one is asked
+    /// for (`engine/rows/zones/cold.rs`, RULES.md D1212). It is also the
+    /// queue of embeddings after commit, if a column waits for it.
     ///
     /// # Errors
     ///
@@ -242,9 +243,9 @@ impl Database {
     }
 
     /// What a commit that wrote the tables `tables`, its record at `at`
-    /// if it logged one, leaves due: a checkpoint, a fold of kept totals,
-    /// the queue of embeddings after commit of those tables, a sync of the
-    /// log.
+    /// if it logged one, leaves due. That may be a checkpoint, a fold of
+    /// kept totals, the queue of embeddings after commit of those tables,
+    /// and a sync of the log.
     pub(super) fn written(&self, tables: &[crate::catalog::QualifiedName], at: Option<crate::log::Lsn>) {
         self.checkpoint_if_due(at);
         self.fold_if_due();
@@ -283,7 +284,7 @@ impl Database {
         self.background().jobs.request_after(self.background().log_sync, self, self.job_policy(), after);
     }
 
-    /// Stops and joins every job's thread, the database closing: none
+    /// Stops and joins every job's thread, as the database closes. None
     /// starts until `background_reopened`.
     pub(super) fn background_closing(&self) {
         self.background().jobs.closing(self);
@@ -292,7 +293,7 @@ impl Database {
         }
     }
 
-    /// Lets the jobs start again, as JOBS.POLICY says: a close failed.
+    /// Lets the jobs start again, as JOBS.POLICY says, after a close failed.
     pub(super) fn background_reopened(&self) {
         self.background().jobs.reopened(self, self.job_policy());
     }

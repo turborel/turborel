@@ -1,29 +1,29 @@
 //! \[EXTENSION\] The forms of an assertion's conjuncts whose rows are a
-//! query's, not one table's [ISO/IEC 9075:1992 §11.34 GR2] (RULES.md D51):
-//! of no row passing, or MAX or MIN bounded, of inner joins, or of a
-//! grouping of one table's rows; `delta.rs` checks them by the query run
+//! query's, not one table's [ISO/IEC 9075:1992 §11.34 GR2] (RULES.md D51).
+//! They are of no row passing, or MAX or MIN bounded, of inner joins or of
+//! a grouping of one table's rows. `delta.rs` checks them by the query run
 //! over the rows changed.
 //!
-//! - **Joins.** Filters, projections, DISTINCT and products of scans and
-//!   of constant rows, each condition and expression of the row alone, as
-//!   changes.rs says. Each row it gives is of one row of each scan, so a
+//! - Inner joins are filters, projections, DISTINCT and products of scans
+//!   and of constant rows, each condition and expression of the row alone,
+//!   as changes.rs says. Each row they give is of one row of each scan. So a
 //!   row a statement did not change gives what it gave with others it did
-//!   not change, and a row deleted is in none. So a row it gives after the
-//!   statement that it did not give before is of a row inserted or
-//!   updated: each scan in turn is of the rows changed of its table, the
+//!   not change, and a row deleted is in none. A row given after the
+//!   statement that was not given before is then of a row inserted or
+//!   updated. So each scan in turn is of the rows changed of its table, the
 //!   others of the whole tables, as they are now.
-//! - **Groupings.** A grouping of the rows of one table that pass steps of
-//!   the row alone, by their columns or expressions of them, each set
-//!   function the standard one [§6.5] and HAVING of the group alone, so the
-//!   same truth or error of the same rows every time. SUM and AVG of
-//!   approximate numbers are not: their value depends on the order the
+//! - A grouping is of the rows of one table that pass steps of the row
+//!   alone, by their columns or expressions of them. Each set function is
+//!   the standard one [§6.5] and HAVING is of the group alone, so the same
+//!   rows give the same truth or error every time. SUM and AVG of
+//!   approximate numbers do not, as their value depends on the order the
 //!   rows are added in. A group a statement did not change gives what it
-//!   gave; so the groups of the rows changed, as they are now and as they
+//!   gave. So the groups of the rows changed, as they are now and as they
 //!   were, are made whole of the table's rows now, and only they.
 //!
 //! An outer join, a set operator or a grouping over a join is checked
-//! whole: a row deleted may make a row of an outer join, EXCEPT or a
-//! group of a join appear, as only the tables before the statement tell.
+//! whole. A row deleted may make a row of an outer join, EXCEPT or a group
+//! of a join appear, as only the tables before the statement tell.
 
 use super::forms::{Known, Step, declared, never_null, passing, rejects, row_cond, row_expr};
 use crate::catalog::QualifiedName;
@@ -33,8 +33,8 @@ use crate::optimizer::substitute;
 use crate::storage::Row;
 use crate::value::{CompOp, DataType, Value};
 
-/// The rows of a form that are a query's: its plan, below its select list,
-/// and what it is.
+/// The rows of a form that are a query's. It holds the plan, below its
+/// select list, and what it is.
 pub(super) struct Query {
     pub(super) plan: LogicalPlan,
     pub(super) shape: Shape,
@@ -42,7 +42,7 @@ pub(super) struct Query {
 
 /// What a query is, as `delta.rs` runs it over the rows changed.
 pub(super) enum Shape {
-    /// Inner joins: of each scan in turn, its table's rows changed.
+    /// Inner joins, run of each scan in turn made of its table's rows changed.
     Joined,
     /// A grouping of the rows of `table` that pass `steps` by `keys`, each
     /// an expression over its row. A set function's argument may be null
@@ -87,8 +87,8 @@ fn joined(plan: &LogicalPlan) -> bool {
     }
 }
 
-/// The grouping `plan` is, if it is as the module says: filters and
-/// projections of its groups alone over a grouping of a table's rows.
+/// The grouping `plan` is, if it is as the module says. That is filters
+/// and projections of its groups alone over a grouping of a table's rows.
 fn grouped(plan: &LogicalPlan, known: &Known<'_>) -> Option<Shape> {
     let mut node = plan;
     loop {
@@ -144,8 +144,8 @@ fn summed_approximately(f: Standard, result: &DataType) -> bool {
 }
 
 /// Whether `x`, an expression over the rows of `plan`, a form's query, is
-/// never null: a constant not null, arithmetic of those, or a column that
-/// is, as `column_never_null` finds.
+/// never null. It is if it is a constant not null, arithmetic of those, or
+/// a column that is, as `column_never_null` finds.
 pub(super) fn never_null_in(plan: &LogicalPlan, x: &Expr, known: &Known<'_>) -> bool {
     match x {
         Expr::Const(v) => !v.is_null(),
@@ -167,9 +167,10 @@ pub(super) fn never_null_in(plan: &LogicalPlan, x: &Expr, known: &Known<'_>) -> 
     }
 }
 
-/// Whether column `at` of `plan` is never null: a filter above it is not
-/// true of it null, or it is a table's column of a NOT NULL or PRIMARY KEY
-/// constraint not deferrable (`forms::declared`), or the standard COUNT's.
+/// Whether column `at` of `plan` is never null. It is if a filter above it
+/// is not true of it null, or it is a table's column of a NOT NULL or
+/// PRIMARY KEY constraint not deferrable (`forms::declared`), or the
+/// standard COUNT's.
 fn column_never_null(plan: &LogicalPlan, at: usize, known: &Known<'_>) -> bool {
     match plan {
         LogicalPlan::Filter { cond, input } => {
@@ -186,7 +187,7 @@ fn column_never_null(plan: &LogicalPlan, at: usize, known: &Known<'_>) -> bool {
         LogicalPlan::Scan { table, .. } => declared(table, at, known.catalog),
         LogicalPlan::Aggregate { groups, aggs, input, .. } => match (groups.get(at), at.checked_sub(groups.len())) {
             (Some(g), _) => column_never_null(input, *g, known),
-            // [ISO/IEC 9075:1992 §6.5 GR1a, GR2a] COUNT is a cardinality; the
+            // [ISO/IEC 9075:1992 §6.5 GR1a, GR2a] COUNT is a cardinality. The
             // others are null of no row [GR2b i].
             (None, Some(of_aggs)) => aggs.get(of_aggs).is_some_and(|a| known.functions.standard(&a.func) == Some(Standard::Count)),
             (None, None) => false,
@@ -252,9 +253,9 @@ fn constants<'r>(rows: impl Iterator<Item = &'r Row>) -> Vec<Vec<Expr>> {
 
 /// `plan`, a grouping's query, its grouping made only of the groups of
 /// `keys`, each a list of the values of its grouping columns, of `types`
-/// if each is a table's column: of the rows
-/// of a key not distinct from one of them: equal, or null where it is
-/// null, as grouping takes them [ISO/IEC 9075:1992 §3.1.3h, §7.7 GR1].
+/// if each is a table's column. It keeps the rows of a key not distinct
+/// from one of them, so equal, or null where it is null, as grouping takes
+/// them [ISO/IEC 9075:1992 §3.1.3h, §7.7 GR1].
 pub(super) fn of_groups(plan: LogicalPlan, (keys, types): (&[Row], Option<&[DataType]>)) -> LogicalPlan {
     match plan {
         LogicalPlan::Aggregate { groups, collations, aggs, seeds, input } => {
@@ -283,11 +284,11 @@ pub(super) fn of_groups(plan: LogicalPlan, (keys, types): (&[Row], Option<&[Data
     }
 }
 
-/// The rows of `input` whose columns `groups` are one of `keys`: those of
-/// keys of no null joined to the keys as constant rows of `types` on
-/// equalities, so a join probes an index of the table for them; those of a
-/// null in it, or all of keys of no types, by a condition of each; the two
-/// together, all kept.
+/// The rows of `input` whose columns `groups` are one of `keys`. Those of
+/// keys of no null are joined to the keys as constant rows of `types` on
+/// equalities, so a join probes an index of the table for them. Those of a
+/// key with a null, or all of them if there are no types, are found by a
+/// condition of each. The two are put together, all kept.
 fn keyed(input: LogicalPlan, groups: &[usize], (keys, types): (&[Row], Option<&[DataType]>)) -> LogicalPlan {
     let (whole, nulled): (Vec<&Row>, Vec<&Row>) = keys.iter().partition(|k| types.is_some() && !k.iter().any(Value::is_null));
     let joined = types.filter(|_| !whole.is_empty()).map(|types| joined_to(input.clone(), groups, (&whole, types)));
@@ -305,13 +306,13 @@ fn keyed(input: LogicalPlan, groups: &[usize], (keys, types): (&[Row], Option<&[
     }
 }
 
-/// Column `g` of a key's row is `v`: equal to it, or null if it is.
+/// Column `g` of a key's row is `v`, so equal to it, or null if it is.
 fn key_cond(g: usize, v: &Value) -> Cond {
     if v.is_null() { Cond::IsNull(Expr::Column(g), false) } else { Cond::Compare(Expr::Column(g), CompOp::Eq, Expr::Const(v.clone())) }
 }
 
 /// The rows of `input` whose columns `groups` equal one of `keys`, none
-/// null: the product of the keys, as constant rows of `types`, and
+/// null. They are the product of the keys, as constant rows of `types`, and
 /// `input`, on each column equal to its key's, projected to `input`'s
 /// columns.
 fn joined_to(input: LogicalPlan, groups: &[usize], (keys, types): (&[&Row], &[DataType])) -> LogicalPlan {
@@ -330,7 +331,7 @@ fn joined_to(input: LogicalPlan, groups: &[usize], (keys, types): (&[&Row], &[Da
     LogicalPlan::Project { exprs: (0..width).map(|i| Expr::Column(count.saturating_add(i))).collect(), input: Box::new(filtered) }
 }
 
-// Unit tests: the queries found of an assertion's bound query, and the
+// Unit tests of the queries found of an assertion's bound query, and the
 // plans made of them over the rows changed (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

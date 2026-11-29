@@ -1,7 +1,7 @@
 //! The string GET DIAGNOSTICS ALL assigns [ISO/IEC 9075-2:2023 §23.1
-//! GR6a] (Feature F123): each item `X = ` its value as a character
-//! string, joined by semicolons, an item whose value is a zero-length
-//! string left out.
+//! GR6a] (Feature F123). Each item is `X = ` and its value as a character
+//! string, joined by semicolons. An item whose value is a zero-length
+//! string is left out.
 
 use crate::error::{Code, Result, SqlState, fail_with};
 use crate::value::{MAX_CHARACTER_LENGTH, Value};
@@ -14,7 +14,7 @@ const SEPARATOR: char = ';';
 const PRESENTED_AS: &str = " = ";
 
 /// [ISO/IEC 9075-2:2023 §23.1 GR6a] S, of each item of `presented`, by
-/// its name and value, in turn: SEMICOLONCAT ( S, X ).
+/// its name and value, in turn, as SEMICOLONCAT ( S, X ).
 ///
 /// # Errors
 ///
@@ -40,9 +40,9 @@ pub(super) fn concatenated(presented: Vec<(&'static str, Value)>) -> Result<Valu
     within_longest(s)
 }
 
-/// [ISO/IEC 9075-2:2023 §23.1 GR6a] CHARFORM ( X ): the item's value,
-/// cast to a character string varying [§6.13 GR12]: a number as the
-/// shortest literal of its value.
+/// [ISO/IEC 9075-2:2023 §23.1 GR6a] CHARFORM ( X ), the item's value cast
+/// to a character string varying [§6.13 GR12]. A number is the shortest
+/// literal of its value.
 fn charform(value: &Value) -> String {
     match value {
         Value::Char(s) => s.to_string(),
@@ -67,8 +67,8 @@ fn charform(value: &Value) -> String {
 }
 
 /// [ISO/IEC 9075-2:2023 §6.32 GR2b ii 3 B] `s`, if no longer than the
-/// longest character string varying; else its first characters, if
-/// those after are all spaces.
+/// longest character string varying. Else its first characters, if those
+/// after are all spaces.
 fn within_longest(s: String) -> Result<Value> {
     let longest = usize::try_from(MAX_CHARACTER_LENGTH).unwrap_or(usize::MAX);
     let Some((cut, _)) = s.char_indices().nth(longest) else { return Ok(Value::Char(s.into())) };
@@ -80,7 +80,7 @@ fn within_longest(s: String) -> Result<Value> {
     Ok(Value::Char(s.get(..cut).unwrap_or_default().into()))
 }
 
-// Unit tests: the presentations joined, values of no characters left
+// Unit tests of the presentations joined, values of no characters left
 // out, and the longest string (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests;

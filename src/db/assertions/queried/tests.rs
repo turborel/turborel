@@ -1,5 +1,5 @@
-//! Unit tests of `db/assertions/queried.rs`: the queries found of an
-//! assertion's bound query, the shapes of none, and the plans made of them
+//! Unit tests of `db/assertions/queried.rs`. They cover the queries found of
+//! an assertion's bound query, the shapes of none, and the plans made of them
 //! over the rows changed (RULES.md R-TEST-1, R-TEST-8).
 
 use std::sync::Arc;
@@ -59,7 +59,7 @@ fn filter(cond: Cond, input: LogicalPlan) -> LogicalPlan {
     LogicalPlan::Filter { cond, input: Box::new(input) }
 }
 
-/// T's N equal to U's N, of their product: columns 1 and 3.
+/// T's N equal to U's N, of their product, so columns 1 and 3.
 fn joined() -> LogicalPlan {
     filter(Cond::Compare(Expr::Column(1), CompOp::Eq, Expr::Column(3)), product(scan("T"), scan("U")))
 }
@@ -93,7 +93,7 @@ fn asserted(condition: Cond, functions: &Registry) -> Option<Vec<Form>> {
     forms_of(&plan, &Known { functions, catalog: &catalog })
 }
 
-/// The one form found, of a query's rows: its shape's name, and the form.
+/// The one form found, of a query's rows, with its shape's name.
 fn query_form(found: Option<Vec<Form>>) -> (&'static str, Form) {
     let mut found = found.expect("a form");
     assert_eq!(found.len(), 1_usize);
@@ -116,7 +116,7 @@ fn bounded(f: AggregateRef, x: Expr, rows: LogicalPlan, op: CompOp) -> Cond {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.5, §11.34 GR2]; [DESIGN]
-/// RULES.md D51: NOT EXISTS of inner joins, of a table joined to itself,
+/// RULES.md D51. NOT EXISTS of inner joins, of a table joined to itself,
 /// to constant rows, or of DISTINCT, is a query's rows, of no row passing.
 #[test]
 fn inner_joins_are_queries_11_34() {
@@ -131,7 +131,7 @@ fn inner_joins_are_queries_11_34() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.5 GR1b, §7.7 GR1, §7.8,
-/// §11.34 GR2]; [DESIGN] RULES.md D51: NOT EXISTS of a grouping of one
+/// §11.34 GR2]; [DESIGN] RULES.md D51. NOT EXISTS of a grouping of one
 /// table's rows, HAVING of the group, is a query's rows, keyed by its
 /// grouping columns over the table's row; its argument may be null unless
 /// it is never null, as of a table's form.
@@ -150,7 +150,7 @@ fn groupings_are_queries_7_7() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.5 GR2b iv, §7.5, §7.10,
-/// §11.34 GR2]; [DESIGN] RULES.md D15, D51: no query is found of an outer
+/// §11.34 GR2]; [DESIGN] RULES.md D15, D51. No query is found of an outer
 /// join, a set operator, a grouping of a join or of no grouping column, a
 /// set function a plug-in replaced, SUM of approximate numbers, a
 /// function in a join's condition, nor of a count, or a greatest reached,
@@ -204,7 +204,7 @@ fn other_queries_are_checked_whole_11_34() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.5 GR1b, GR2b iii, §11.34
-/// GR2]; [DESIGN] RULES.md D51: MAX bounded above, and MIN below, of a
+/// GR2]; [DESIGN] RULES.md D51. MAX bounded above, and MIN below, of a
 /// join's rows is a query's, `NOT (x op k)` a step of each row; its
 /// argument may be null but of a column NOT NULL, or one a filter above
 /// it, as a join's equality, is not true of null.
@@ -229,10 +229,11 @@ fn a_greatest_bounded_of_a_join_is_a_query_6_5() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.5 GR1a, GR2a, §11.34 GR2];
-/// [DESIGN] RULES.md D51: a column of a query is never null as its source
-/// is: a table's column NOT NULL, either side of a product, one a filter
-/// above it is not true of null, through a projection, a grouping column
-/// of one, or COUNT; not another set function's, nor a constant row's.
+/// [DESIGN] RULES.md D51. A column of a query is never null as its source
+/// is. That holds of a table's column NOT NULL, either side of a product,
+/// one a filter above it is not true of null, through a projection, a
+/// grouping column of one, or COUNT. It does not hold of another set
+/// function's, nor of a constant row's.
 #[test]
 fn a_querys_columns_never_null_are_traced_6_5() {
     let functions = Registry::with_set_functions();
@@ -280,7 +281,7 @@ fn a_querys_columns_never_null_are_traced_6_5() {
     assert!(!never_null_in(&joined(), &Expr::Const(Value::Null), &known));
 }
 
-/// Verifies: [DESIGN] RULES.md D51: of a query's scans, counted in order,
+/// Verifies: [DESIGN] RULES.md D51. Of a query's scans, counted in order,
 /// one is made of rows changed, as constant rows; the others are kept.
 #[test]
 fn a_scan_is_made_of_the_rows_changed() {
@@ -299,10 +300,11 @@ fn number_value(n: i128) -> Value {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §3.1.3h, §7.7 GR1];
-/// [DESIGN] RULES.md D51: a grouping is made of the groups of keys alone:
-/// those of no null joined to the keys as constant rows on equalities,
-/// those of a null by a condition of IS NULL there, the two together kept;
-/// keys of no types, not columns, by a condition of each.
+/// [DESIGN] RULES.md D51. A grouping is made of the groups of keys alone.
+/// Those of no null are joined to the keys as constant rows on equalities,
+/// and those of a null found by a condition of IS NULL there, the two
+/// together kept. Keys of no types, not columns, are found by a condition
+/// of each.
 #[test]
 fn a_grouping_is_made_of_the_groups_changed_7_7() {
     let functions = Registry::with_set_functions();
@@ -334,7 +336,7 @@ fn a_grouping_is_made_of_the_groups_changed_7_7() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.13 GR2a, §11.34 GR2];
-/// [DESIGN] RULES.md D51: a grouping with groups made before any row, as of
+/// [DESIGN] RULES.md D51. A grouping with groups made before any row, as of
 /// an empty grouping set, is no query of the groups changed, as such a
 /// group is made whatever rows are kept; the same grouping of none is.
 #[test]

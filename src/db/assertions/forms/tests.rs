@@ -1,4 +1,4 @@
-//! Unit tests of `db/assertions/forms.rs`: the forms found of an
+//! Unit tests of `db/assertions/forms.rs`. They cover the forms found of an
 //! assertion's bound query, the steps of each, and the shapes of none
 //! (RULES.md R-TEST-1, R-TEST-8).
 
@@ -133,7 +133,7 @@ fn steps(condition: Cond, functions: &Registry) -> Vec<String> {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.34 GR2]; [DESIGN]
-/// RULES.md D51: NOT EXISTS of filters of a row's conditions over a
+/// RULES.md D51. NOT EXISTS of filters of a row's conditions over a
 /// table, and COUNT(*) of them compared with a constant, either side,
 /// are found, each conjunct of an AND.
 #[test]
@@ -163,10 +163,10 @@ fn forms_are_found_of_each_conjunct() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.5 GR1b, GR2b iii, §11.34
-/// GR2]; [DESIGN] RULES.md D51: COUNT, MAX and MIN of an argument never
-/// null have forms: COUNT a count of the rows where it is not null; MAX
-/// below a bound and MIN above one, none of the rows past it, whether
-/// DISTINCT or not; MAX above a bound and MIN below one, a row past it.
+/// GR2]; [DESIGN] RULES.md D51. COUNT, MAX and MIN of an argument never
+/// null have forms. COUNT is a count of the rows where it is not null. MAX
+/// below a bound and MIN above one say none of the rows is past it, whether
+/// DISTINCT or not. MAX above a bound and MIN below one say a row is past it.
 #[test]
 fn set_functions_of_values_never_null_have_forms() {
     let functions = Registry::with_set_functions();
@@ -191,13 +191,14 @@ fn set_functions_of_values_never_null_have_forms() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.5 GR1b, §11.34 GR2];
-/// [DESIGN] RULES.md D51, R-TEST-8: a set function's argument is never
-/// null, so its form keeps no argument to watch for a null, as a column of a NOT NULL or PRIMARY KEY
-/// constraint not deferrable, one a filter's conjunct rejects null of
-/// (compared, IS NOT NULL, LIKE, IN, under AND or IS TRUE, through
-/// arithmetic), a constant not null, or arithmetic of those; not a
-/// nullable column, one deferrable or only UNIQUE, a null, one a filter
-/// lets be null (OR, NOT, IS NULL, IS FALSE), nor a CASE.
+/// [DESIGN] RULES.md D51, R-TEST-8. A set function's argument is never
+/// null, so its form keeps no argument to watch for a null, if it is a
+/// column of a NOT NULL or PRIMARY KEY constraint not deferrable, one a
+/// filter's conjunct rejects null of (compared, IS NOT NULL, LIKE, IN, under
+/// AND or IS TRUE, through arithmetic), a constant not null, or arithmetic
+/// of those. It may be null if it is a nullable column, one deferrable or
+/// only UNIQUE, a null, one a filter lets be null (OR, NOT, IS NULL, IS
+/// FALSE), or a CASE.
 #[test]
 fn a_set_functions_argument_is_never_null() {
     let functions = Registry::with_set_functions();
@@ -248,12 +249,13 @@ fn a_set_functions_argument_is_never_null() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.5 GR1b, GR2b iii, iv,
-/// §11.34 GR2]; [DESIGN] RULES.md D51: no form is found of a function, a
+/// §11.34 GR2]; [DESIGN] RULES.md D51. No form is found of a function, a
 /// CAST, a subquery in a filter, an outer reference, a select list that can
 /// raise, a count of a grouping's rows, MAX of no argument, a COUNT a
 /// plug-in replaced, an OR of conjuncts, nor of a query not an assertion's.
-/// SUM and AVG of exact numbers keep totals (`sums_of_exact_numbers_keep_totals_6_5`). Joins and groupings of no row passing are queries'
-/// (`queried/tests.rs`).
+/// SUM and AVG of exact numbers keep totals
+/// (`sums_of_exact_numbers_keep_totals_6_5`). Joins and groupings of no row
+/// passing are queries' (`queried/tests.rs`).
 #[test]
 fn other_shapes_have_no_form() {
     let functions = Registry::with_set_functions();
@@ -300,7 +302,7 @@ fn other_shapes_have_no_form() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.34 GR2];
-/// [DESIGN] RULES.md D15, D51: the rows of a view not merged into the
+/// [DESIGN] RULES.md D15, D51. The rows of a view not merged into the
 /// query pass its filter, then its projection's expressions that can raise,
 /// evaluated, then the query's filter over them, rewritten over the
 /// table's row; a set function's argument too. A projection of a function
@@ -322,7 +324,7 @@ fn a_views_projection_is_a_step() {
     let plain = steps(none_of(vec![number(1)], above(view(vec![Expr::Column(0), Expr::Column(1)]))), &functions);
     assert_eq!(plain.len(), 2_usize, "nothing to compute: {plain:?}");
     let max = functions.aggregate("MAX").unwrap();
-    // MAX(D) of the rows D > 5 of the view's (K, N * 2 AS D): never null.
+    // MAX(D) of the rows D > 5 of the view's (K, N * 2 AS D) is never null.
     let nested = LogicalPlan::Project { exprs: vec![Expr::Column(1)], input: Box::new(above(view(vec![Expr::Column(0), twice.clone()]))) };
     let of_view = counted(max, Some(Expr::Column(0)), nested, CompOp::Lt);
     let bounded = steps(of_view, &functions);
@@ -334,7 +336,7 @@ fn a_views_projection_is_a_step() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.5 GR1b, GR2, GR2b iii,
-/// §8.2 GR1a, §11.34 GR2]; [DESIGN] RULES.md D51: MAX or MIN equal to a
+/// §8.2 GR1a, §11.34 GR2]; [DESIGN] RULES.md D51. MAX or MIN equal to a
 /// bound is two forms, below and reaching it; unequal one, apart from it;
 /// COUNT DISTINCT a count of values; and a set function of an argument
 /// that may be null keeps it, with the steps before its own.
@@ -370,7 +372,7 @@ fn equal_unequal_distinct_and_nullable_have_forms() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.5 GR2b ii, iv, §11.34
-/// GR2]; [DESIGN] RULES.md D51: SUM of exact numbers compared with a
+/// GR2]; [DESIGN] RULES.md D51. SUM of exact numbers compared with a
 /// constant, and AVG with an exact one, are judged of totals kept; not of
 /// DISTINCT, of approximate numbers, whose sum depends on the order added,
 /// nor AVG of an approximate bound.

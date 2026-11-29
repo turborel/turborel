@@ -1,8 +1,8 @@
-//! \[EXTENSION\] What refuses a table's RENAME TO (RULES.md D402): a kind
-//! of table whose name more than its descriptor keeps, and a text read
-//! again that names it, as a text that names a column refuses RENAME
-//! COLUMN (RULES.md D83). And the text of a trigger on the table, its ON
-//! clause written again of the new name.
+//! \[EXTENSION\] What refuses a table's RENAME TO (RULES.md D402). A kind
+//! of table that keeps more of its name than its descriptor does refuses it.
+//! So does a text read again that names it, as a text that names a column
+//! refuses RENAME COLUMN (RULES.md D83). This file also writes a trigger's
+//! ON clause again of the new name.
 
 use super::super::rename::{names_any, quoted};
 use crate::ast::{SchemaStatement, SqlStatement, TriggerDefinition};
@@ -21,7 +21,7 @@ fn trigger_definition(text: &str) -> Option<TriggerDefinition> {
 }
 
 /// The character offsets of the `<table name>` that begins at `at` in
-/// `text`: an identifier, and each `.` and identifier after it.
+/// `text`. The name is an identifier, and each `.` and identifier after it.
 fn name_span(text: &str, at: usize) -> Option<(usize, usize)> {
     let tokens = lex(text).ok()?;
     let first = tokens.iter().position(|t| t.start == at)?;
@@ -47,9 +47,9 @@ fn renamed_text(text: &str, to: &QualifiedName) -> String {
     format!("{before}{}.{}{after}", quoted(&to.auth), quoted(&to.ident))
 }
 
-/// Trigger `t`, on table `from`, on it named `to`: its descriptor's
-/// subject table, the columns of it its action names, its horizon and
-/// its text's ON clause.
+/// Trigger `t`, on table `from`, on it named `to`. The rename reaches its
+/// descriptor's subject table, the columns of it its action names, its
+/// horizon and its text's ON clause.
 pub(super) fn renamed_trigger(t: &TriggerDesc, (from, to): (&QualifiedName, &QualifiedName)) -> TriggerDesc {
     let named = |n: &QualifiedName| if n == from { to.clone() } else { n.clone() };
     let widths = t.horizon.widths.iter().map(|(n, w)| (named(n), *w)).collect();
@@ -71,7 +71,7 @@ fn check_names(c: &ConstraintDesc, (table, own): (&QualifiedName, bool), named: 
 
 impl State {
     /// \[EXTENSION\] That table `desc` keeps no more of its name than its
-    /// descriptor does: it is not typed, temporary, system-versioned or a
+    /// descriptor does. It is not typed, temporary, system-versioned or a
     /// node or edge table, and no vector pipeline or spatial column
     /// registration names it.
     ///
@@ -97,11 +97,11 @@ impl State {
         }
     }
 
-    /// \[EXTENSION\] That no text read again names table `desc`: no view's
+    /// \[EXTENSION\] That no text read again names table `desc`. No view's
     /// query, CHECK of a table or a domain, assertion, trigger, routine's
-    /// body or property graph that reads it; and no CHECK, generation
-    /// expression or key part of its own, nor its triggers' actions, that
-    /// name it, qualifying a column.
+    /// body or property graph reads it. No CHECK, generation expression or
+    /// key part of its own, nor its triggers' actions, names it qualifying a
+    /// column.
     ///
     /// # Errors
     ///

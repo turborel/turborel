@@ -1,6 +1,6 @@
-//! Unit tests of the history of a system-versioned table (RULES.md D82):
-//! the historical system rows its updates and deletes keep, as no
-//! statement reads them yet.
+//! Unit tests of the history of a system-versioned table (RULES.md D82).
+//! They read the history's storage directly, to see the historical system
+//! rows its updates and deletes keep.
 
 use std::sync::Arc;
 
@@ -14,8 +14,8 @@ use crate::value::Value;
 const VERSIONED: &str = "CREATE TABLE T (ID INTEGER, V INTEGER, S TIMESTAMP(6) GENERATED ALWAYS AS ROW START, \
     E TIMESTAMP(6) GENERATED ALWAYS AS ROW END, PERIOD FOR SYSTEM_TIME (S, E)) WITH SYSTEM VERSIONING";
 
-/// The rows of the history of A.T in `db`, as text, ordered by start: V,
-/// S, E.
+/// The rows of the history of A.T in `db`, as text V, S and E, ordered by
+/// start.
 fn history(db: &Database) -> Vec<[String; 3]> {
     let st = db.snapshot().unwrap();
     let table = QualifiedName { auth: "A".into(), ident: "T".into() };

@@ -1,6 +1,6 @@
 //! [ISO/IEC 9075-2:2023 §11.20 to §11.22] ALTER COLUMN of an identity
-//! column or a generated column: SET GENERATED and the options of its
-//! sequence generator, DROP IDENTITY and DROP EXPRESSION. Each changes the
+//! column or a generated column. That is SET GENERATED and the options of
+//! its sequence generator, DROP IDENTITY and DROP EXPRESSION. Each changes the
 //! column's descriptor alone, and no row.
 
 use crate::ast::AlterColumnAction;
@@ -16,7 +16,7 @@ fn rule(message: String) -> SqlError {
 
 impl State {
     /// Column `c` of table `qn` altered as `action` says, an action of
-    /// §11.20 to §11.22, written at `at`: a restart's epoch from `epochs`.
+    /// §11.20 to §11.22, written at `at`. A restart takes its epoch from `epochs`.
     ///
     /// # Errors
     ///

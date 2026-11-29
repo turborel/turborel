@@ -4,17 +4,17 @@
 //! The column is given a predefined type of its own type's kind, as long
 //! or as precise at least [SR13 to SR15] (`retype/widening.rs`), so each
 //! value it holds is one of the new type. Nothing may refer to it whose
-//! meaning a new type could change [SR6 to SR10]: a CHECK reading other
-//! columns too, or another table's, an assertion, a trigger, a routine, a
-//! view or a generation expression. A CHECK of the table that reads the
-//! column alone is bound again of it.
+//! meaning a new type could change [SR6 to SR10]. That is a CHECK reading
+//! other columns too, or another table's, an assertion, a trigger, a
+//! routine, a view or a generation expression. A CHECK of the table that
+//! reads the column alone is bound again of it.
 //!
-//! Its descriptor's type is replaced [GR1], and, as every value is stored
-//! of its column's type, the table is given a new generation of its
-//! storage, in either engine, its rows copied there each with the value
-//! of the column assigned to the new type (`Reshape::Retype`, ISO/IEC
-//! 9075:1992 §9.2), as ADD COLUMN copies them: by the transaction's own
-//! writes, logged and undone with it, a row at a time. Its indexes are
+//! Its descriptor's type is replaced [GR1]. Every value is stored of its
+//! column's type, so the table is given a new generation of its storage, in
+//! either engine. Its rows are copied there, each with the value of the
+//! column assigned to the new type (`Reshape::Retype`, ISO/IEC 9075:1992
+//! §9.2). They are copied as ADD COLUMN copies them, by the transaction's
+//! own writes, logged and undone with it, a row at a time. Its indexes are
 //! made again on the new generation, of the new key type.
 
 mod widening;
@@ -60,9 +60,9 @@ fn retypable(desc: &TableDesc, at: usize) -> Result<()> {
 
 impl State {
     /// [ISO/IEC 9075-2:2023 §11.19] Column `column` of base table `qn`
-    /// given the declared type `written`, its names of schema `names`: a
-    /// new generation of the table's storage (`made`'s, if given), its
-    /// rows to be copied there, unless the type is the column's already.
+    /// given the declared type `written`, its names of schema `names`. Unless
+    /// the type is the column's already, the table gets a new generation of
+    /// its storage (`made`'s, if given), and its rows are to be copied there.
     ///
     /// # Errors
     ///
@@ -109,13 +109,13 @@ impl State {
     }
 
     /// [ISO/IEC 9075-2:2023 §11.19 SR11 to SR13] The type `written`, of
-    /// table `qn`'s schema's owner, its names of schema `names`: a
+    /// table `qn`'s schema's owner, its names of schema `names`. It must be a
     /// predefined type, of no domain.
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if it is a domain or no predefined type; as the type's
-    /// resolution.
+    /// SQLCODE -103 if it is a domain or no predefined type, and as the
+    /// type's resolution fails.
     fn new_type(&self, qn: &QualifiedName, written: &TypeName, names: &str) -> Result<DataType> {
         if let TypeName::Domain(name) = written
             && self.catalog.domain(&qualify(name, names)).is_some()
@@ -132,12 +132,12 @@ impl State {
 
     /// [ISO/IEC 9075-2:2023 §11.19 SR6] That `column` of `desc` is
     /// referenced by the search condition of no constraint but a CHECK of
-    /// its table that references it alone: no other CHECK, of its table
-    /// or another, and no assertion.
+    /// its table that references it alone. No other CHECK, of its table or
+    /// another, and no assertion references it.
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if one references it; as binding one.
+    /// SQLCODE -103 if one references it, and as binding one fails.
     fn unchecked(&self, desc: &TableDesc, column: &str) -> Result<()> {
         let qn = &desc.name;
         let is_it = |u: &Use| u.0 == *qn && u.1 == column;
@@ -169,7 +169,7 @@ impl State {
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if it is; as binding one of them.
+    /// SQLCODE -103 if it is, and as binding one of them fails.
     fn unread(&self, desc: &TableDesc, (at, column): (usize, &str)) -> Result<()> {
         let qn = &desc.name;
         let is_it = |u: &Use| u.0 == *qn && u.1 == column;
@@ -210,7 +210,7 @@ fn lists(event: &TriggerEvent, column: &str) -> bool {
     columns.iter().any(|c| c == column)
 }
 
-/// [ISO/IEC 9075-2:2023 §11.19] The refusal of rule `clause`: `what`
+/// [ISO/IEC 9075-2:2023 §11.19] The refusal of rule `clause`, since `what`
 /// references column `column` of `table`.
 fn referenced(what: &str, clause: &str, (table, column): (&QualifiedName, &str)) -> crate::error::SqlError {
     rule(format!("[ISO/IEC 9075-2:2023 §11.19 {clause}] {what} references {table}.{column}, so its data type is not changed"))

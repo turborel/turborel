@@ -1,6 +1,6 @@
 //! Unit tests of the string GET DIAGNOSTICS ALL assigns [ISO/IEC
-//! 9075-2:2023 §23.1 GR6a]: its presentations joined, those of no
-//! characters left out, and its length bounded [§6.32 GR2b ii 3 B].
+//! 9075-2:2023 §23.1 GR6a]. They cover its presentations joined, those of
+//! no characters left out, and its length bounded [§6.32 GR2b ii 3 B].
 
 use super::*;
 use crate::value::Decimal;
