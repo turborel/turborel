@@ -22,12 +22,12 @@ default schema.
 
 ## DESCRIPTION
 
-SET CONSTRAINTS sets when deferrable constraints are checked: at the end
-of each statement (IMMEDIATE), or as the transaction commits, or until
-they are made immediate again (DEFERRED). ALL is every deferrable
-constraint: of tables, of domains, and assertions.
+SET CONSTRAINTS sets when deferrable constraints are checked. IMMEDIATE
+checks them at the end of each statement. DEFERRED checks them as the
+transaction commits, or when they are made immediate again. ALL is
+every deferrable constraint, of tables and of domains, and assertions.
 
-A constraint is deferrable if its definition says DEFERRABLE; its mode
+A constraint is deferrable if its definition says DEFERRABLE. Its mode
 is first as its definition says, INITIALLY IMMEDIATE unless it says
 INITIALLY DEFERRED. The modes SET CONSTRAINTS sets last until the
 transaction ends. With no transaction active, it begins none, and its
@@ -41,7 +41,7 @@ the transaction made while it was deferred.
 1. Each constraint named exists.
 2. Each constraint named is deferrable.
 3. Of IMMEDIATE, in an active transaction, each constraint made
-   immediate is checked; if one is not satisfied, the statement fails and
+   immediate is checked. If one is not satisfied, the statement fails and
    the modes stay as they were.
 
 ## PRIVILEGES
@@ -86,7 +86,7 @@ OK
 OK
 ```
 
-The first SET CONSTRAINTS IMMEDIATE fails: QTY is -3. IN_STOCK stays
+The first SET CONSTRAINTS IMMEDIATE fails, as QTY is -3. IN_STOCK stays
 deferred, the transaction goes on, and once QTY is 5 again it is made
 immediate.
 

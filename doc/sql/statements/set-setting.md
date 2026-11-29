@@ -24,10 +24,10 @@ SET gives the session its own value of a setting, over the database's,
 until the session ends or sets it again. DEFAULT takes the database's
 value again. A setting's name is taken in any case.
 
-Only some settings may be set by a session; INFORMATION_SCHEMA.SETTINGS
+Only some settings may be set by a session. INFORMATION_SCHEMA.SETTINGS
 shows which (IS_SESSION_SETTABLE), what each takes (VALUE_KIND), when a
 change takes effect (TAKES_EFFECT), and where the value a session sees
-comes from (VALUE_SOURCE: SESSION, DATABASE or DEFAULT).
+comes from (VALUE_SOURCE, which is SESSION, DATABASE or DEFAULT).
 [Appendix C](../../appendix/c-settings.md) lists every setting.
 
 SET begins no transaction, may run within one, and is not undone by
