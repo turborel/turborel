@@ -1,6 +1,6 @@
-//! Unit tests of connection settings: the URI, the service file, the
-//! password file, the environment, and the order the layers are laid in
-//! (RULES.md D202, D203).
+//! Unit tests of connection settings (RULES.md D202, D203). They cover the
+//! URI, the service file, the password file, the environment, and the
+//! order the layers are laid in.
 
 use std::collections::BTreeMap;
 
@@ -12,7 +12,7 @@ fn environment(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> + use<
     move |name| map.get(name).cloned()
 }
 
-/// A scratch file of `text`, named for `test`, in the system's temporary
+/// A scratch file of `contents`, named for `test`, in the system's temporary
 /// directory.
 fn scratch(test: &str, contents: &str) -> PathBuf {
     let path = std::env::temp_dir().join(format!("turborel-client-{test}-{}", std::process::id()));
@@ -20,9 +20,9 @@ fn scratch(test: &str, contents: &str) -> PathBuf {
     path
 }
 
-/// Verifies: [DESIGN] RULES.md D202: a URI gives its user, password,
+/// Verifies: [DESIGN] RULES.md D202. A URI gives its user, password,
 /// hosts each of its port, an IPv6 address in brackets, a local socket
-/// percent-encoded, and its query's settings; percent-encoding is decoded
+/// percent-encoded, and its query's settings. Percent-encoding is decoded
 /// in each part.
 #[test]
 fn a_uri_gives_its_user_hosts_and_settings() {
@@ -47,9 +47,9 @@ fn a_uri_gives_its_user_hosts_and_settings() {
     assert_eq!(bare.hosts, [Host::Tcp(DEFAULT_HOST.to_owned(), DEFAULT_PORT)]);
 }
 
-/// Verifies: [DESIGN] RULES.md D202: a URI of another scheme, of a path,
+/// Verifies: [DESIGN] RULES.md D202. A URI of another scheme, of a path,
 /// of a key that names no setting, of a pair without `=`, or of a `%` not
-/// followed by two hexadecimal digits is refused (SQLSTATE 08001); so is
+/// followed by two hexadecimal digits is refused (SQLSTATE 08001). So is
 /// a word no setting takes, a port that is no number, and no user.
 #[test]
 fn a_malformed_uri_or_setting_is_refused() {
@@ -61,10 +61,10 @@ fn a_malformed_uri_or_setting_is_refused() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D202: a setting the program gives prevails
+/// Verifies: [DESIGN] RULES.md D202. A setting the program gives prevails
 /// over the service's, which prevails over the environment's, which
-/// prevails over the default; the environment names the service and its
-/// file when the program does not; an empty variable gives nothing.
+/// prevails over the default. The environment names the service and its
+/// file when the program does not. An empty variable gives nothing.
 #[test]
 fn settings_are_laid_program_service_environment_default() {
     let file = scratch("precedence", "# servers\n[prod]\nhost = prod-db\nport = 7500\ntls_mode = require\n\n[test]\nhost = test-db\n");
@@ -90,8 +90,8 @@ fn settings_are_laid_program_service_environment_default() {
     std::fs::remove_file(file).unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D203: a service file's section is its
-/// lines' settings; a section that is not there, a setting before any
+/// Verifies: [DESIGN] RULES.md D203. A service file's section is its
+/// lines' settings. A section that is not there, a setting before any
 /// section, a line without `=`, a key that names no setting, and a
 /// service or service file set by a service are refused, naming the line.
 #[test]
@@ -112,10 +112,10 @@ fn a_service_file_is_read_by_section() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D203: the password file gives the password
+/// Verifies: [DESIGN] RULES.md D203. The password file gives the password
 /// of its first line matching host, port and user, `*` matching any,
-/// `\:` and `\\` taken as they are, an escaped `\*` matching only `*`;
-/// comments and short lines are skipped; the settings' own password
+/// `\:` and `\\` taken as they are, an escaped `\*` matching only `*`.
+/// Comments and short lines are skipped. The settings' own password
 /// prevails over it.
 #[test]
 fn a_password_file_matches_by_host_port_and_user() {
@@ -138,7 +138,7 @@ fn a_password_file_matches_by_host_port_and_user() {
     assert_eq!(settings.password_for(&Host::Tcp("db1".to_owned(), 7422)), None, "a file that cannot be read gives none");
 }
 
-/// Verifies: [DESIGN] RULES.md D202: every variable of the environment
+/// Verifies: [DESIGN] RULES.md D202. Every variable of the environment
 /// gives its setting, and the words of each kind are read as named.
 #[test]
 fn the_environment_and_words_are_read() {
@@ -157,11 +157,11 @@ fn the_environment_and_words_are_read() {
     assert!(settings.tls.system_roots);
 }
 
-/// Verifies: [DESIGN] RULES.md D202: a list of hosts with an empty one,
+/// Verifies: [DESIGN] RULES.md D202. A list of hosts with an empty one,
 /// an IPv6 address whose bracket is not closed or whose port is no
 /// number, a list of ports with one that is no number, and a word no
 /// channel binding, target, load balance or truth takes are each refused
-/// (SQLSTATE 08001); several hosts of one port each take it; a service
+/// (SQLSTATE 08001). Several hosts of one port each take it. A service
 /// file that cannot be read is refused.
 #[test]
 fn malformed_hosts_and_words_are_refused() {
@@ -186,7 +186,7 @@ fn malformed_hosts_and_words_are_refused() {
     assert_eq!(service(&missing, "s").unwrap_err().sqlstate, "08001");
 }
 
-/// Verifies: [DESIGN] RULES.md D203: the password file is matched for a
+/// Verifies: [DESIGN] RULES.md D203. The password file is matched for a
 /// local socket by its path and the default port.
 #[test]
 fn a_password_file_matches_a_local_socket_by_its_path() {

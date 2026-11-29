@@ -1,12 +1,12 @@
-//! \[DESIGN\] Native rows (RULES.md D195, D975): the protocol's own frames,
-//! a Description, then Rows replies, then a Complete, every value as it
-//! was, of whatever type. A Rows reply holds at most a reply's longest
-//! body (`MAX_BODY`). A large object sent by its locator is written in it
-//! as a locator numbered within the reply, from 1, depth first in the
-//! order of the rows, their fields and their elements; and its octets follow the Rows
-//! reply, in that order, in Lob Data replies of at most a chunk each, as
-//! many as its length takes. So a large object of any length is written
-//! as it is read, and `read_native` gives each its value.
+//! \[DESIGN\] Native rows (RULES.md D195, D975). They are the protocol's own
+//! frames, a Description, then Rows replies, then a Complete, every value
+//! as it was, of whatever type. A Rows reply holds at most a reply's
+//! longest body (`MAX_BODY`). A large object sent by its locator is written
+//! in it as a locator numbered within the reply, from 1, depth first in
+//! the order of the rows, their fields and their elements. Its octets
+//! follow the Rows reply, in that order, in Lob Data replies of at most a
+//! chunk each, as many as its length takes. So a large object of any
+//! length is written as it is read, and `read_native` gives each its value.
 //!
 //! ```text
 //! Description
@@ -23,10 +23,10 @@ use turborel_protocol::{Column, Completed, Failure, HEADER, LobReply, MAX_BODY, 
 use super::{Layout, Lobs, held, map_located};
 use crate::connection::{Result, failed};
 
-/// The octets of a Rows reply's body before its rows: their count.
+/// The octets of a Rows reply's body before its rows, their count.
 const ROWS_COUNT: usize = 4;
 
-/// \[DESIGN\] RULES.md D975: rows as the protocol's own frames.
+/// \[DESIGN\] Rows as the protocol's own frames (RULES.md D975).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Native;
 
@@ -99,13 +99,13 @@ fn next(input: &mut impl Read) -> Result<Reply> {
     Reply::decode(kind, &body).map_err(|e| Failure::from(&e))
 }
 
-/// The failure of input that is not native rows: `why`.
+/// The failure of input that is not native rows, for `why`.
 fn not_native(why: &str) -> Failure {
     failed(&format!("[DESIGN] not native rows: {why}"))
 }
 
 /// The octets of `lob`, numbered in the file, read from the Lob Data
-/// replies that follow its Rows reply: held whole.
+/// replies that follow its Rows reply, and held whole.
 fn filled(input: &mut impl Read, lob: &Lob) -> Result<Lob> {
     // Its length is the file's word, so no more is reserved than a reply holds.
     let most = usize::try_from(MAX_BODY).unwrap_or(usize::MAX);

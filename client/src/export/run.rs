@@ -1,12 +1,12 @@
-//! \[DESIGN\] An export's run (RULES.md D975): the query prepared, its rows
-//! read and written by its layout. A query none of whose columns may hold
+//! \[DESIGN\] An export's run (RULES.md D975). The query is prepared, and
+//! its rows are read and written by its layout. A query none of whose columns may hold
 //! a large object is executed once, all its rows sent, each Rows reply
 //! written as it comes. Else its cursor is read a batch at a time, a
 //! batch written, its large objects read by their locators, before the
 //! next is fetched, so no request goes out while a reply is coming. The
-//! transaction its locators are valid in is kept until the last is read:
-//! under autocommit, one the export began it commits at its end, or rolls
-//! back if the export failed.
+//! transaction its locators are valid in is kept until the last is read.
+//! Under autocommit, the export commits one it began at its end, or rolls
+//! it back if the export failed.
 
 use std::io::{self, Read, Write};
 
@@ -18,7 +18,7 @@ use crate::connection::{Connection, Result, failed};
 use crate::statements::{Statement, execute_request};
 
 /// \[DESIGN\] The rows an export of a query that may hold large objects
-/// fetches at a time: as many as there are large objects sent whole at
+/// fetches at a time. It is as many as there are large objects sent whole at
 /// their longest (`LOB_INLINE_OCTETS`, 64 KiB) in a reply's longest body
 /// (`MAX_BODY`, 16 MiB), so a batch held while its large objects are read
 /// is no more than a reply's longest body for each such column.
@@ -29,7 +29,7 @@ const COMMIT: &str = "COMMIT";
 /// Undoes one, if the export failed [ISO/IEC 9075:1992 §14.4].
 const ROLLBACK: &str = "ROLLBACK";
 
-/// What reads no large object: a query whose columns hold none sends none
+/// What reads no large object. A query whose columns hold none sends none
 /// by a locator, so one that came is the server's fault.
 struct NoLobs;
 
@@ -42,23 +42,23 @@ impl Lobs for NoLobs {
     }
 }
 
-/// The failure of an export whose write failed with `e`: a read's that
-/// failed under it, if one did.
+/// The failure of an export whose write failed with `e`. It is that of a
+/// read that failed under it, if one did.
 fn unwritten(e: &io::Error, read: Option<Failure>) -> Failure {
     read.unwrap_or_else(|| failed(&format!("[DESIGN] cannot write the export: {e}")))
 }
 
 impl<S: Read + Write> Connection<S> {
-    /// \[DESIGN\] RULES.md D975: runs the query `sql` and writes its rows to
-    /// `out` by `layout`, as they come: how many. Each large object sent by
-    /// its locator is read as its batch is written.
+    /// \[DESIGN\] Runs the query `sql` and writes its rows to `out` by
+    /// `layout`, as they come, and returns how many (RULES.md D975). Each
+    /// large object sent by its locator is read as its batch is written.
     ///
     /// # Errors
     ///
-    /// The query's, as `prepare` and `open_cursor` give them; a statement
-    /// that is no query; a large object's read (SQLSTATE 0F001 if its
-    /// locator is no longer valid); a write to `out` that failed (SQLSTATE
-    /// 08006 is not the connection's then, but the export's, which ends).
+    /// The query's, as `prepare` and `open_cursor` give them. A statement
+    /// that is no query. A large object's read (SQLSTATE 0F001 if its
+    /// locator is no longer valid). A write to `out` that failed, whose
+    /// SQLSTATE 08006 is then not the connection's but the export's, which ends.
     pub fn export_with(&mut self, sql: &str, out: &mut dyn Write, layout: &mut dyn Layout) -> Result<u64> {
         let statement = self.prepare(sql)?;
         if statement.columns().is_empty() {
@@ -87,7 +87,7 @@ impl<S: Read + Write> Connection<S> {
     }
 
     /// `statement`'s rows, all sent at once, each Rows reply written by
-    /// `layout` as it comes; the replies read to the end if a write fails,
+    /// `layout` as it comes. The replies are read to the end if a write fails,
     /// so the connection takes more.
     fn streamed(&mut self, statement: &Statement, out: &mut dyn Write, layout: &mut dyn Layout) -> Result<u64> {
         self.send(&execute_request(statement, (0, &[]), 0, (self.autocommit, self.told.attributes())))?;
@@ -137,7 +137,7 @@ impl<S: Read + Write> Connection<S> {
         }
     }
 
-    /// Ends the export's use of `statement`: its cursor closed if the
+    /// Ends the export's use of `statement`. Its cursor is closed if the
     /// export failed with it open, the statement destroyed, and the
     /// transaction the export `begun` committed if its `run` succeeded,
     /// else rolled back.
@@ -147,8 +147,8 @@ impl<S: Read + Write> Connection<S> {
             return Ok(());
         }
         if !succeeded {
-            // Its cursor may be closed already, as the failure closed it:
-            // 24000 then, which changes nothing.
+            // Its cursor may be closed already, as the failure closed it.
+            // That fails with 24000, which changes nothing.
             drop(self.close(&statement));
         }
         let freed = self.deallocate(statement);

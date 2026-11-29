@@ -1,4 +1,4 @@
-//! \[DESIGN\] Connection settings as text (RULES.md D202): `Options`, a
+//! \[DESIGN\] Connection settings as text (RULES.md D202). `Options` is a
 //! layer of settings each named by one of `KEYS`, as a program, a URI, a
 //! service's section or the environment gives them. The layers are laid
 //! one over another, each setting taken from the first that has it, then
@@ -125,7 +125,7 @@ impl Options {
         self.values.is_empty()
     }
 
-    /// These settings, laid over `lower`: each of `lower`'s kept where
+    /// These settings, laid over `lower`. Each of `lower`'s is kept where
     /// these have none.
     #[must_use]
     pub fn over(&self, lower: &Options) -> Options {
@@ -135,7 +135,7 @@ impl Options {
     }
 
     /// The settings the environment gives, `variable` reading each of
-    /// `ENVIRONMENT`'s variables: an empty one gives none.
+    /// `ENVIRONMENT`'s variables. An empty one gives none.
     pub fn environment(variable: impl Fn(&str) -> Option<String>) -> Options {
         let mut values = BTreeMap::new();
         for (name, key) in ENVIRONMENT {

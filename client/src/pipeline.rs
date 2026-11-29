@@ -16,10 +16,10 @@
 //! savepoint is set before each request but the first, within the
 //! transaction, and the requests after a failed one are undone to the
 //! savepoint set after it, or never sent if their window was not yet
-//! written; each is `Piped::Skipped`. Its requests are of one
+//! written. Each is `Piped::Skipped`. Its requests are of one
 //! transaction, which under autocommit, of a batch that began none, is
 //! committed as the batch ends. The protocol has no request that skips
-//! the requests after a failure: a Query of several statements stops at
+//! the requests after a failure. A Query of several statements stops at
 //! its first failure (RULES.md D192), but only among its own statements,
 //! not among prepared executions. So the savepoints stay (`guarded`).
 
@@ -32,7 +32,7 @@ use crate::connection::{Connection, Outcome, Result};
 use crate::statements::{Statement, execute_request};
 
 /// \[DESIGN\] The most bytes of requests written before their replies are
-/// read: well within the smallest socket buffer a platform gives, so a
+/// read. It is well within the smallest socket buffer a platform gives, so a
 /// window is written whole whatever the server is doing.
 pub const PIPELINE_WINDOW: usize = 64 * 1024;
 
@@ -43,10 +43,10 @@ const SAVEPOINT: &str = "TURBOREL_PIPELINE";
 /// What a pipeline does after a request fails.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum OnError {
-    /// Every request runs; a failure is its request's outcome alone.
+    /// Every request runs. A failure is its request's outcome alone.
     #[default]
     Continue,
-    /// The batch stops at its first failure: the requests after it are
+    /// The batch stops at its first failure. The requests after it are
     /// undone or never sent, each `Piped::Skipped`.
     Skip,
 }
@@ -98,14 +98,14 @@ impl<S: Read + Write> Pipeline<'_, S> {
     }
 
     /// Queues an execution of `statement` with `values`, as
-    /// `Connection::execute` runs it: all of a query's rows.
+    /// `Connection::execute` runs it, with all of a query's rows.
     pub fn execute(&mut self, statement: &Statement, values: &[Value]) -> &mut Self {
         self.queued.push(Queued::Execute(statement.clone(), values.to_vec()));
         self
     }
 
     /// Queues the closing of statement `number`'s cursor, then its
-    /// destruction: a pool's reset of what a borrower left.
+    /// destruction. A pool's reset uses it for what a borrower left.
     pub(crate) fn release(&mut self, number: u32) -> &mut Self {
         self.queued.push(Queued::Close(number));
         self.queued.push(Queued::Deallocate(number));
@@ -133,7 +133,7 @@ impl<S: Read + Write> Pipeline<'_, S> {
     ///
     /// # Errors
     ///
-    /// A connection failure, once the connection is lost: what the
+    /// A connection failure, once the connection is lost. What the
     /// requests answered before it is not given. Under `OnError::Skip`,
     /// the failure of undoing the requests after a failed one.
     pub fn run(self) -> Result<Vec<Piped>> {
@@ -164,8 +164,8 @@ fn savepoint(n: usize) -> String {
     format!("{SAVEPOINT}_{n}")
 }
 
-/// `queued`, a savepoint of its own before each request but the first:
-/// so the requests after a failed one are undone, and none before it.
+/// `queued`, a savepoint of its own before each request but the first. So
+/// the requests after a failed one are undone, and none before it.
 fn guarded(queued: Vec<Queued>) -> Vec<Queued> {
     let mut sent = Vec::with_capacity(queued.len().saturating_mul(2));
     for (n, q) in queued.into_iter().enumerate() {
@@ -178,9 +178,8 @@ fn guarded(queued: Vec<Queued>) -> Vec<Queued> {
 }
 
 /// The requests of `queued`, the transaction ended with each if `ends.0`,
-/// carrying the attributes `ends.1`,
-/// grouped into windows of at most `PIPELINE_WINDOW` bytes: a request
-/// longer than that alone in its own.
+/// carrying the attributes `ends.1`, grouped into windows of at most
+/// `PIPELINE_WINDOW` bytes. A request longer than that is alone in its own.
 fn windows<'q>(queued: &'q [Queued], ends: (bool, &Attributes)) -> Vec<Vec<(&'q Queued, Vec<u8>)>> {
     let mut windows: Vec<Vec<(&Queued, Vec<u8>)>> = Vec::new();
     let mut filled = PIPELINE_WINDOW;
@@ -237,10 +236,10 @@ fn read_window<S: Read + Write>(connection: &mut Connection<S>, window: &[(&Queu
     Ok(outcomes)
 }
 
-/// Ends a batch of `sent` run under `OnError::Skip`, of `outcomes`: the
-/// requests after the first that failed undone, to the savepoint set
-/// after it, and each marked `Skipped`; the savepoints released; and,
-/// under autocommit of a batch that began no transaction, its work
+/// Ends a batch of `sent` run under `OnError::Skip`, of `outcomes`. The
+/// requests after the first that failed are undone, to the savepoint set
+/// after it, and each is marked `Skipped`. The savepoints are released.
+/// Under autocommit of a batch that began no transaction, its work is
 /// committed.
 fn settle<S: Read + Write>(connection: &mut Connection<S>, sent: &[Queued], outcomes: &mut [Piped], began: bool) -> Result<()> {
     let failed = outcomes.iter().position(|o| matches!(o, Piped::Failed(_)));
@@ -262,8 +261,8 @@ fn settle<S: Read + Write>(connection: &mut Connection<S>, sent: &[Queued], outc
     statements.iter().try_for_each(|sql| within(connection, sql))
 }
 
-/// Runs `sql` within the transaction, whatever `set_autocommit` says: a
-/// statement of the batch's own, which must not end it.
+/// Runs `sql` within the transaction, whatever `set_autocommit` says. It
+/// is a statement of the batch's own, which must not end it.
 fn within<S: Read + Write>(connection: &mut Connection<S>, sql: &str) -> Result<()> {
     connection.send(&Request::Query { sql: sql.to_owned(), ends: false, attributes: Vec::new(), multi: false })?;
     connection.query_reply().map(drop)
@@ -273,9 +272,9 @@ fn within<S: Read + Write>(connection: &mut Connection<S>, sql: &str) -> Result<
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D200: requests are grouped into windows
+    /// Verifies: [DESIGN] RULES.md D200. Requests are grouped into windows
     /// of at most `PIPELINE_WINDOW` bytes, in order, a request longer than
-    /// a window alone in one; none queued, no window.
+    /// a window alone in one. None queued gives no window.
     #[test]
     fn requests_are_written_a_window_at_a_time() {
         let small = Queued::Query("VALUES 1".to_owned());

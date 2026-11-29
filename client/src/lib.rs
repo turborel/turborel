@@ -1,8 +1,8 @@
-//! A client of the turborel server (RULES.md D42): a blocking connection
-//! over the native wire protocol (`turborel_protocol`), on the standard
-//! library alone, for programs that connect to a server rather than embed
-//! the database; and, with the feature `tls`, over TLS, and with the
-//! feature `scram`, proving a password by SCRAM-SHA-256. Settings may come
+//! A client of the turborel server (RULES.md D42). It is a blocking
+//! connection over the native wire protocol (`turborel_protocol`), on the
+//! standard library alone, for programs that connect to a server rather
+//! than embed the database. With the feature `tls` it runs over TLS, and
+//! with the feature `scram` it proves a password by SCRAM-SHA-256. Settings may come
 //! from outside the program (`settings`), name several servers
 //! (`failover`), and requests be pipelined (`pipeline`) and connections
 //! pooled (`pool`).

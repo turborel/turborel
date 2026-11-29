@@ -1,9 +1,9 @@
-//! \[DESIGN\] TLS by mode (RULES.md D204), with the feature `tls`: the
-//! client's TLS for each `TlsMode`. `prefer` and `require` encrypt and
+//! \[DESIGN\] TLS by mode (RULES.md D204), with the feature `tls`. This is
+//! the client's TLS for each `TlsMode`. `prefer` and `require` encrypt and
 //! check that the server holds the key of the certificate it presents,
 //! but not who signed it, so they keep out an eavesdropper and not a
-//! server in the middle; `verify-ca` checks the certificate against the
-//! authorities trusted, not its name; `verify-full` checks both, as
+//! server in the middle. `verify-ca` checks the certificate against the
+//! authorities trusted, not its name. `verify-full` checks both, as
 //! `tls::trusting` does. Each presents the client's certificate if one is
 //! given.
 
@@ -21,14 +21,14 @@ use crate::settings::{TlsFiles, TlsMode};
 
 use super::{builder, roots, unreadable};
 
-/// The cryptography the client's TLS is made of: aws-lc-rs's (RULES.md
+/// The cryptography the client's TLS is made of, aws-lc-rs's (RULES.md
 /// D26).
 fn provider() -> Arc<CryptoProvider> {
     Arc::new(rustls::crypto::aws_lc_rs::default_provider())
 }
 
-/// \[DESIGN\] The verifier of `prefer` and `require`: any certificate,
-/// the handshake's signatures checked against its key.
+/// \[DESIGN\] The verifier of `prefer` and `require`. It takes any
+/// certificate, the handshake's signatures checked against its key.
 #[derive(Debug)]
 struct Unchecked(Arc<CryptoProvider>);
 
@@ -67,8 +67,8 @@ impl ServerCertVerifier for Unchecked {
     }
 }
 
-/// \[DESIGN\] The verifier of `verify-ca`: the certificate checked as
-/// `verify-full` checks it, but a name it is not of taken.
+/// \[DESIGN\] The verifier of `verify-ca`. The certificate is checked as
+/// `verify-full` checks it, but a name it is not of is taken.
 #[derive(Debug)]
 struct AnyName(Arc<WebPkiServerVerifier>);
 
@@ -123,7 +123,7 @@ fn trusted(files: &TlsFiles) -> Result<Arc<WebPkiServerVerifier>> {
 /// The client's certificate chain and key `files` name, if both are.
 type Identity = (Vec<CertificateDer<'static>>, PrivateKeyDer<'static>);
 
-/// The identity `files` name: none if they name no certificate.
+/// The identity `files` name, none if they name no certificate.
 fn identity(files: &TlsFiles) -> Result<Option<Identity>> {
     let Some(chain) = files.certificate.as_deref() else { return Ok(None) };
     let key = files.key.as_deref().ok_or_else(|| failed("[DESIGN] a client certificate is presented with its key, and none is named"))?;
@@ -132,8 +132,8 @@ fn identity(files: &TlsFiles) -> Result<Option<Identity>> {
     Ok(Some((certificates, PrivateKeyDer::from_pem_file(key).map_err(unreadable(key))?)))
 }
 
-/// The client's TLS of `mode`, trusting and presenting what `files` name:
-/// none of `TlsMode::Disable`.
+/// The client's TLS of `mode`, trusting and presenting what `files` name.
+/// `TlsMode::Disable` has none.
 ///
 /// # Errors
 ///

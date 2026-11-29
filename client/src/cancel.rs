@@ -1,8 +1,8 @@
-//! \[DESIGN\] Cancelling a connection's running statement (RULES.md D45),
-//! from another thread: a new connection to the same server, made as the
-//! first was, whose first and only message is Cancel with the key the
-//! first's Ready gave. The statement fails (SQLCODE -920), and is undone;
-//! a cancel as nothing runs does nothing.
+//! \[DESIGN\] Cancelling a connection's running statement from another
+//! thread (RULES.md D45). A new connection is made to the same server, as
+//! the first was, and its first and only message is Cancel with the key
+//! the first's Ready gave. The statement fails (SQLCODE -920) and is
+//! undone. A cancel as nothing runs does nothing.
 
 use std::io::{Read, Write};
 use std::time::Duration;
@@ -28,7 +28,7 @@ impl std::fmt::Debug for Canceller {
 }
 
 /// \[DESIGN\] How long a cancel waits for the server, to connect, to send
-/// and to be closed, before it gives up: so a server that hangs leaves
+/// and to be closed, before it gives up. So a server that hangs leaves
 /// the thread cancelling free, as for the next Ctrl-C.
 pub const CANCEL_WITHIN: Duration = Duration::from_secs(10);
 
@@ -69,7 +69,7 @@ mod tests {
 
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D45, D55: a cancel sent to a server that
+    /// Verifies: [DESIGN] RULES.md D45, D55. A cancel sent to a server that
     /// takes it and never closes the connection gives up within its limit,
     /// with a connection failure, so the thread cancelling is free again.
     #[test]
