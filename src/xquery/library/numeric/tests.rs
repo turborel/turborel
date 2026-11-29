@@ -1,5 +1,6 @@
 //! Tests of the operators on numbers.
 
+use super::super::testing::code;
 use super::*;
 
 fn a(kind: AtomicType, text: &str) -> Atomic {
@@ -26,13 +27,6 @@ fn flt(text: &str) -> Atomic {
 fn shown(r: Result<Atomic>) -> (AtomicType, String) {
     let v = r.unwrap();
     (v.kind, v.lexical.into_string())
-}
-
-/// The error code of `r`.
-fn code(r: Result<Atomic>) -> String {
-    let message = r.unwrap_err().to_string();
-    let (_, after) = message.split_once("err:").unwrap();
-    after.chars().take_while(char::is_ascii_alphanumeric).collect()
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR3] [XQueryFO §6.2]

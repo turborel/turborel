@@ -1,5 +1,6 @@
 //! Tests of the arithmetic of dates and times.
 
+use super::super::testing::code;
 use super::*;
 
 fn at(kind: AtomicType, text: &str) -> Atomic {
@@ -8,12 +9,6 @@ fn at(kind: AtomicType, text: &str) -> Atomic {
 
 fn shown(r: Result<Atomic>) -> String {
     r.unwrap().lexical.into_string()
-}
-
-fn error(r: Result<Atomic>) -> String {
-    let message = r.unwrap_err().to_string();
-    let (_, after) = message.split_once("err:").unwrap();
-    after.chars().take_while(char::is_ascii_alphanumeric).collect()
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR3] [XQueryFO §10.8.1.1
@@ -32,7 +27,7 @@ fn difference_examples() {
     assert_eq!(shown(subtract_times(&t("11:00:00-05:00"), &t("21:30:00+05:30"), -300)), "PT0S");
     assert_eq!(shown(subtract_times(&t("17:00:00-06:00"), &t("08:00:00+09:00"), -300)), "P1D");
     assert_eq!(shown(subtract_times(&t("24:00:00"), &t("23:59:59"), -300)), "-PT23H59M59S");
-    assert_eq!(error(subtract_dates(&d("2000-10-30"), &t("04:00:00"), 0)), "XPTY0004");
+    assert_eq!(code(subtract_dates(&d("2000-10-30"), &t("04:00:00"), 0)), "XPTY0004");
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR3] [XQueryFO §10.8.4.1
@@ -69,8 +64,8 @@ fn addition_examples() {
 #[test]
 fn addition_errors() {
     let dt = at(AtomicType::DateTime, "9999-12-31T23:00:00");
-    assert_eq!(error(add_day_time_duration_to_date_time(&dt, &at(AtomicType::DayTimeDuration, "PT1H"))), "FODT0001");
+    assert_eq!(code(add_day_time_duration_to_date_time(&dt, &at(AtomicType::DayTimeDuration, "PT1H"))), "FODT0001");
     let early = at(AtomicType::Date, "0001-01-15");
-    assert_eq!(error(subtract_year_month_duration_from_date(&early, &at(AtomicType::YearMonthDuration, "P1M"))), "FODT0001");
-    assert_eq!(error(add_year_month_duration_to_date(&early, &at(AtomicType::DayTimeDuration, "P1D"))), "XPTY0004");
+    assert_eq!(code(subtract_year_month_duration_from_date(&early, &at(AtomicType::YearMonthDuration, "P1M"))), "FODT0001");
+    assert_eq!(code(add_year_month_duration_to_date(&early, &at(AtomicType::DayTimeDuration, "P1D"))), "XPTY0004");
 }

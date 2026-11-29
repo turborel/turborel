@@ -157,7 +157,7 @@ pub fn typed(result: Result<Sequence>) -> (AtomicType, String) {
 }
 
 /// The XQuery error code of `result`'s error, its SQLSTATE 10000.
-pub fn code(result: Result<Sequence>) -> String {
+pub fn code<T: std::fmt::Debug>(result: Result<T>) -> String {
     let error = result.expect_err("an error");
     assert_eq!(error.sqlstate(), SqlState::XQUERY_ERROR, "{error}");
     let message = error.to_string();
