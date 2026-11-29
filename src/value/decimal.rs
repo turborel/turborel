@@ -66,9 +66,10 @@ impl Decimal {
     }
 
     /// Whether it is a value of NUMERIC(`precision`, `scale`), its scale
-    /// no larger and its digits no more.
+    /// no larger and its digits no more. A precision whose bound 128 bits
+    /// cannot hold admits every value `units` holds.
     pub(super) fn fits(&self, precision: u32, scale: u32) -> bool {
-        self.scale <= scale && self.units.unsigned_abs() < u128::from(RADIX).pow(precision)
+        self.scale <= scale && u128::from(RADIX).checked_pow(precision).is_none_or(|bound| self.units.unsigned_abs() < bound)
     }
 
     /// [X3.135-1986 §5.9 GR6a] a result "shall be exactly representable" in our precision.
@@ -230,6 +231,15 @@ mod tests {
         assert!(d.fits(3, 2)); // T T
         assert!(!d.fits(3, 1)); // F T, as scale 2 > 1
         assert!(!d.fits(2, 2)); // T F, as 999 needs 3 digits
+    }
+
+    /// Verifies: [DESIGN] `fits` of a precision past what 128 bits bound
+    /// admits every value, the largest too, and does not overflow.
+    #[test]
+    fn fits_past_128_bits() {
+        let most = Decimal::new(i128::MAX, 0);
+        assert!(most.fits(39, 0) && most.fits(u32::MAX, 0));
+        assert!(!most.fits(38, 0), "i128::MAX has 39 digits");
     }
 
     /// Verifies: [DESIGN] `normalized` strips fractional trailing zeros and nothing else.
