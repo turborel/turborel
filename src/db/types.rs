@@ -49,7 +49,7 @@ impl Database {
             st.types.add(kind)?;
             Ok(kind)
         });
-        self.registered((Extension::DataType, &name), done.and_then(|kind| self.tell_plugin(kind.configurable())))
+        self.registered((Extension::DataType, &name), done.and_then(|leaked| self.tell_plugin(leaked.configurable())))
     }
 
     /// \[EXTENSION\] The data types beyond the standard registered (RULES.md
