@@ -12,7 +12,7 @@
 use std::collections::HashMap;
 
 use crate::error::Result;
-use crate::geometry::model::{Body, Collection, Dims, Geom, Kind};
+use crate::geometry::model::{Body, Dims, Geom, Kind};
 use crate::geometry::observers::{Observer, Parameter, Returns, Warned, double, int, truth};
 use crate::spatial::curves::geodesy::Planar;
 use crate::spatial::curves::observe;
@@ -61,21 +61,6 @@ pub enum Property {
     IsWorld,
     /// [§10.3.3] ST_IsClosed() of a multicurve.
     IsClosed,
-}
-
-/// [§5.1.2] The dimension of `body`. It is -1 of the empty set, else the
-/// greatest of its parts'.
-fn dimension(body: &Body) -> i16 {
-    if body.is_empty() {
-        return -1;
-    }
-    match body {
-        Body::Collection(Collection::Geometry(parts)) => parts.iter().map(dimension).max().unwrap_or(-1),
-        Body::Collection(Collection::MultiPoint(_)) => 0,
-        Body::Collection(Collection::MultiCurve(_) | Collection::MultiLineString(_)) => 1,
-        Body::Collection(Collection::MultiSurface(_) | Collection::MultiPolygon(_)) => 2,
-        Body::Point(_) | Body::Curve(_) | Body::Surface(_) | Body::Solid(_) => body.kind().dimension().unwrap_or(-1),
-    }
 }
 
 /// The least and greatest ordinate `at` of `g`, none if it has none.
@@ -194,7 +179,7 @@ impl Observer for Property {
         let low = |pair: Option<(f64, f64)>| double(pair.map(|(low, _)| low));
         let high = |pair: Option<(f64, f64)>| double(pair.map(|(_, high)| high));
         let result = match self {
-            Self::Dimension => Value::Exact(crate::value::Decimal::new(i128::from(dimension(&g.body)), 0)),
+            Self::Dimension => Value::Exact(crate::value::Decimal::new(i128::from(crate::geometry::support::dimension(&g.body)), 0)),
             Self::CoordDim => int(g.dims.stride()),
             Self::Is3D => truth(g.dims.has_z()),
             Self::IsMeasured => truth(g.dims.has_m()),

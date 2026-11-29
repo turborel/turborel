@@ -12,8 +12,8 @@ use crate::error::{Result, SqlState};
 use crate::functions::{AppendedQuery, ScalarFunction};
 use crate::geometry::engine::{engine_of, geom_of};
 use crate::geometry::model::{Body, Dims, Geom, Kind, Surface};
-use crate::geometry::support::{checked_nulls, geometry_coord_dim};
-use crate::geometry::{data_type_of, elements, of_data_type};
+use crate::geometry::support::{checked_nulls, dimension, geometry_coord_dim};
+use crate::geometry::{data_type_of, of_data_type};
 use crate::spatial::planar::{Operation, overlay};
 use crate::spatial::solids::ops::{SetOp, set_op};
 use crate::value::{DataType, Spelled, Value};
@@ -183,17 +183,5 @@ fn meet_in_curves(one: &Geom, two: &Geom) -> Result<bool> {
     } else {
         geom_of(&overlay(&engine_of(one)?, &engine_of(two)?, Operation::Intersection)?, one.srid)?
     };
-    Ok(dimension(&shared) == Some(1))
-}
-
-/// [§5.1.2] The dimension of `g`, none of the empty set. A collection's is
-/// its greatest element's.
-fn dimension(g: &Geom) -> Option<i16> {
-    if g.is_empty() {
-        return None;
-    }
-    match elements(g) {
-        Some(all) => all.into_iter().filter(|b| !b.is_empty()).filter_map(|b| b.kind().dimension()).max(),
-        None => g.kind().dimension(),
-    }
+    Ok(dimension(&shared.body) == 1)
 }

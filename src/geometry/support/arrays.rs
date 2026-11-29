@@ -64,7 +64,7 @@ pub(super) static OPS: &[Op] = &[
 
 /// [§4.2] The dimension of a geometry. It is -1 of the empty set, else its
 /// type's, else of a collection the greatest of its elements'.
-fn dimension(body: &Body) -> i16 {
+pub(crate) fn dimension(body: &Body) -> i16 {
     if body.is_empty() {
         return -1;
     }
