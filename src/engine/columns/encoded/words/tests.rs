@@ -14,10 +14,10 @@ const NUMBERS: i64 = 40;
 /// The number of row `n`: one of `NUMBERS`, 2^40 apart and the least
 /// below zero, so that a dictionary holds them in fewer bits than a frame.
 fn number(n: i64) -> i64 {
-    (n * 7 % NUMBERS) * (1 << 40) - (1 << 45)
+    (n.wrapping_mul(7) % NUMBERS).wrapping_mul(1 << 40).wrapping_sub(1 << 45)
 }
 
-/// Verifies: a dictionary's entries, read as integers in one pass of its
+/// Verifies: [DESIGN] a dictionary's entries, read as integers in one pass of its
 /// offsets into one allocation, are its numbers, the entry of each row's
 /// code the number of the row, of a chunk of 400 rows of 40 numbers; a
 /// chunk that is not a dictionary gives none.
