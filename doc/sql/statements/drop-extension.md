@@ -24,7 +24,7 @@ its objects, depend on it. With RESTRICT the drop is refused while one
 does. With CASCADE they are dropped first. Its package stays installed;
 `turborel extension remove` removes it.
 
-DROP EXTENSION runs within the session's transaction: ROLLBACK undoes
+DROP EXTENSION runs within the session's transaction, so ROLLBACK undoes
 it.
 
 ## RULES

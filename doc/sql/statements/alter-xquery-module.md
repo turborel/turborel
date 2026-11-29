@@ -43,7 +43,7 @@ statement is refused. So a function or variable they use is not taken
 away, and the target namespace changes only if nothing imports the
 module by it.
 
-ALTER XQUERY MODULE runs within the session's transaction: ROLLBACK
+ALTER XQUERY MODULE runs within the session's transaction, so ROLLBACK
 undoes it.
 
 ## RULES

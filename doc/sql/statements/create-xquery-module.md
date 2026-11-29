@@ -46,7 +46,7 @@ text once one it would import is, so modules of one namespace may import
 one another. Those it imported are kept: it depends on them, and
 imports them again whenever a query imports it, whoever runs the query.
 
-CREATE XQUERY MODULE runs within the session's transaction: ROLLBACK
+CREATE XQUERY MODULE runs within the session's transaction, so ROLLBACK
 undoes it.
 
 ## RULES

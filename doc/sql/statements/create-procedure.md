@@ -90,7 +90,7 @@ LEVEL, the default, runs at its caller's level, so its body may go back
 to a savepoint its caller established, and one it establishes outlives
 the CALL (see [SAVEPOINT](savepoint.md)).
 
-CREATE PROCEDURE runs within the session's transaction: ROLLBACK undoes
+CREATE PROCEDURE runs within the session's transaction, so ROLLBACK undoes
 it.
 
 ## RULES

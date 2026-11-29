@@ -37,7 +37,7 @@ The permanently registered XML Schemas, INFORMATION_SCHEMA.XS, XSI and
 SQLXML, are never dropped. DROP SCHEMA with CASCADE drops the registered
 XML Schemas of the schema, as this statement with CASCADE does.
 
-DROP XML SCHEMA runs within the session's transaction: ROLLBACK undoes
+DROP XML SCHEMA runs within the session's transaction, so ROLLBACK undoes
 it.
 
 ## RULES

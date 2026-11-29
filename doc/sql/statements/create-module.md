@@ -59,7 +59,7 @@ arguments. Without PATH, the path is the module's schema.
 
 NAMES ARE names the module's character set, SQL_TEXT, the one there is.
 
-CREATE MODULE runs within the session's transaction: ROLLBACK undoes
+CREATE MODULE runs within the session's transaction, so ROLLBACK undoes
 it. INFORMATION_SCHEMA.MODULES shows the module, and ROUTINES its
 routines, with MODULE_CATALOG, MODULE_SCHEMA and MODULE_NAME the
 module's name and SCHEMA_LEVEL_ROUTINE NO.

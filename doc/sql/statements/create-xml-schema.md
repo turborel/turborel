@@ -67,7 +67,7 @@ or dropped: INFORMATION_SCHEMA.XS, XSI and SQLXML, of the namespaces of
 XML Schema, of XML Schema instances and of SQL/XML. A document may
 import SQL/XML's namespace, whose types SQLXML defines.
 
-CREATE XML SCHEMA runs within the session's transaction: ROLLBACK undoes
+CREATE XML SCHEMA runs within the session's transaction, so ROLLBACK undoes
 it.
 
 ## RULES

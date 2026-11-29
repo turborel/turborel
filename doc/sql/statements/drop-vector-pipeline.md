@@ -23,7 +23,7 @@ keeps its rows, kept in step with the source no more.
 
 A pipeline is dropped too, with CASCADE, with its source or target
 table, or with its model. Without CASCADE such a drop is refused. DROP
-VECTOR PIPELINE runs within the session's transaction: ROLLBACK undoes
+VECTOR PIPELINE runs within the session's transaction, so ROLLBACK undoes
 it.
 
 ## RULES

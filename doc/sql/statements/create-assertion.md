@@ -27,7 +27,7 @@ commit.
 Its XML options, XMLNAMESPACES and XMLBINARY, are in scope of its
 condition, and kept with its text: see [XML Values](../19-xml.md#xml-options-of-a-scope).
 
-CREATE ASSERTION runs within the session's transaction: ROLLBACK undoes
+CREATE ASSERTION runs within the session's transaction, so ROLLBACK undoes
 it.
 
 ## RULES

@@ -21,7 +21,7 @@ DROP TRANSFORM drops a type's group of the name, or every group of the
 type with ALL, and leaves their functions. No routine of turborel uses
 a transform, so CASCADE and RESTRICT drop alike.
 
-DROP TRANSFORM runs within the session's transaction: ROLLBACK undoes
+DROP TRANSFORM runs within the session's transaction, so ROLLBACK undoes
 it.
 
 ## RULES

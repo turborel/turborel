@@ -112,7 +112,7 @@ it if each privilege the body needs is held grantable. A function has
 a specific name, which names it apart from its name: SPECIFIC gives it,
 else it is the function's name, an underscore and a number.
 
-CREATE FUNCTION runs within the session's transaction: ROLLBACK undoes
+CREATE FUNCTION runs within the session's transaction, so ROLLBACK undoes
 it.
 
 ### Polymorphic table functions

@@ -19,7 +19,7 @@ No `<drop behavior>` is written: nothing depends on an assertion.
 DROP ASSERTION drops an assertion; no row changes. A deferred
 assertion dropped is not checked at commit.
 
-DROP ASSERTION runs within the session's transaction: ROLLBACK undoes
+DROP ASSERTION runs within the session's transaction, so ROLLBACK undoes
 it.
 
 ## RULES

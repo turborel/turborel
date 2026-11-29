@@ -25,7 +25,7 @@ or routine reads the graph, and CASCADE drops those too. IF EXISTS
 A graph goes too with a table it reads, when DROP TABLE drops it with
 CASCADE, and with its schema; RESTRICT refuses either.
 
-DROP PROPERTY GRAPH runs within the session's transaction: ROLLBACK
+DROP PROPERTY GRAPH runs within the session's transaction, so ROLLBACK
 undoes it.
 
 ## RULES

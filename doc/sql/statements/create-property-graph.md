@@ -93,7 +93,7 @@ its element tables.
 OR REPLACE *(extension)* replaces a graph of the name, keeping the
 privileges granted on it. IF NOT EXISTS *(extension)* leaves a graph of the name as it is.
 
-CREATE PROPERTY GRAPH runs within the session's transaction: ROLLBACK
+CREATE PROPERTY GRAPH runs within the session's transaction, so ROLLBACK
 undoes it.
 
 ## RULES

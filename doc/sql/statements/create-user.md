@@ -33,7 +33,7 @@ The authorization identifier is an identifier: a regular one, such as
 `"carol"`, is taken as written. INFORMATION_SCHEMA.USERS lists the users
 to the owner, and to any other user itself alone.
 
-CREATE USER is made at once, apart from any transaction: no ROLLBACK
+CREATE USER is made at once, apart from any transaction, so no ROLLBACK
 undoes it.
 
 ## RULES

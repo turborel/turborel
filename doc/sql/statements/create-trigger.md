@@ -87,7 +87,7 @@ An action sees the tables and views it names, and its subject table, as
 they were when the trigger was made: a column added later is not among
 the columns of its `SELECT *` or of an INSERT without a column list.
 
-CREATE TRIGGER runs within the session's transaction: ROLLBACK undoes
+CREATE TRIGGER runs within the session's transaction, so ROLLBACK undoes
 it.
 
 ## RULES

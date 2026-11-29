@@ -36,7 +36,7 @@ DROP SCHEMA with CASCADE drops the registered XQuery modules of the
 schema, as this statement with CASCADE does. Dropping a registered XML
 Schema with CASCADE drops the modules that import it.
 
-DROP XQUERY MODULE runs within the session's transaction: ROLLBACK
+DROP XQUERY MODULE runs within the session's transaction, so ROLLBACK
 undoes it.
 
 ## RULES

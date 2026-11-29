@@ -194,7 +194,7 @@ collation is refused, and so are ends of different types.
 
 The index is built from the rows there now, while other transactions go
 on reading and writing the table; it is then kept up to date with each
-change. It is made at once, apart from any transaction: no ROLLBACK
+change. It is made at once, apart from any transaction, so no ROLLBACK
 undoes it.
 
 An index's name is an identifier, not of a schema: no two indexes of the
