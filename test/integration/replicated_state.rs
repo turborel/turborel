@@ -120,9 +120,12 @@ const WRITERS: [Writer; 26] = [
             // Versions a reader may still see, awaiting collection as the
             // checkpoint is taken, so their index entries are logged.
             let reader = db.session("APP");
-            assert_eq!(rows(&reader, "SELECT COUNT(*) FROM T WHERE K < 5").map(|r| r.len()), Ok(1), "a snapshot, held open");
+            let before = rows(&reader, "SELECT V FROM T WHERE K < 5").unwrap();
+            assert!(!before.is_empty() && before.iter().all(|v| v.trim_end() != "later"), "a snapshot, held open: {before:?}");
             committed(db, &["UPDATE T SET V = 'later' WHERE K < 5"]);
             db.checkpoint().unwrap();
+            let after = rows(&reader, "SELECT V FROM T WHERE K < 5").unwrap();
+            assert!(after.len() == before.len() && after.iter().all(|v| v.trim_end() == "later"), "committed since: {after:?}");
             reader.commit().unwrap();
         },
     },
