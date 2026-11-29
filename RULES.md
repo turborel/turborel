@@ -3056,89 +3056,108 @@ These checks hold the design in place, and each fails the build or
 
 A `Database` is shared across threads, and extension traits are
 `Send + Sync`. The definitions form an immutable snapshot. A statement
-keeps the one it started with and holds no definitions lock, and a change
-copies, edits and publishes the snapshot. Schema changes and queries never
-wait for each other, and no lock cycle can form through the definitions.
+keeps the one it started with and holds no lock on the definitions, and
+a change copies, edits and publishes the snapshot. So schema changes and
+queries never wait for each other, and no lock cycle can form through the
+definitions.
 
-A writer whose snapshot predates a change to its table is refused (SQLCODE
--911). A plug-in calling into its own session is refused (SQLCODE -910).
-`create_index` on a versioned table waits for no transaction.
+A writer whose snapshot predates a change to its table is refused
+(SQLCODE -911). A plug-in that calls into its own session is refused
+(SQLCODE -910). `Database::create_index` on a versioned table waits for
+no transaction.
 
 #### D28. Transactions may wait for locks, and deadlocks are refused
 
-LOCKS.WAIT says whether a statement meeting a lock, or a row another
-transaction is changing, waits for that transaction to end or is refused at
-once (SQLCODE -911). LOCKS.TIMEOUT_MS bounds the wait. A wait closing a
-cycle, through tables or rows, is refused at once, and only the statement is
-undone. Sessions on their own threads should wait, and a program driving
-several sessions from one thread must not, so LOCKS.WAIT is OFF by default
-and ON in a database a server serves, whose sessions each run on a worker
-of their own as their statements come.
+LOCKS.WAIT says what a statement does when it meets a lock, or a row that
+another transaction is changing. It either waits for that transaction to
+end or is refused at once (SQLCODE -911). LOCKS.TIMEOUT_MS bounds the
+wait. A wait that would close a cycle, through tables or rows, is refused
+at once, and only the statement is undone.
+
+Sessions on their own threads should wait, and a program that drives
+several sessions from one thread must not. So LOCKS.WAIT is OFF by
+default. It is ON in a database that a server serves, whose sessions each
+run on a worker of their own as their statements come.
 
 #### D29. Engines own concurrency, at logical timestamps
 
 Only the engine knows its versions and rows. Transaction ids and commit
-timestamps come from increasing counters, never the wall clock. An engine
-that isolates transactions itself keeps row versions, so readers and
-writers never block each other and writers meet only on the same row. A
-row's second writer waits for the first to end (D28), and goes on if it
-rolled back. If it committed, a transaction reading at one snapshot is
-refused (SQLCODE -911), and commit checks that nothing read has changed.
+timestamps come from increasing counters, never from the wall clock. An
+engine that isolates transactions itself keeps row versions. So readers
+and writers never block each other, and writers meet only on the same
+row. A row's second writer waits for the first to end (D28), and goes on
+if the first rolled back. If the first committed, a transaction that
+reads at one snapshot is refused (SQLCODE -911), and its commit checks
+that nothing it read has changed.
 
-Commit is atomic across engines. Each validates at the commit timestamp and
-then commits at it. The built-in engines commit with one store in a status
-table and stamp their versions after the locks are released (D440). The locks go before the commit record's sync, and
-snapshots read only commits made durable (D441). A commit returns only once every commit up to it is durable, so its
-session's next snapshot counts it. A transaction that wrote
-nothing commits at its snapshot, unchecked. Its end collects only the tables
-whose versions await collection, since it leaves no garbage of its own.
+Commit is atomic across engines. Each engine validates at the commit
+timestamp and then commits at it. The built-in engines commit with one
+store in a status table, and stamp their versions after the locks are
+released (D440). The locks go before the commit record's sync, and
+snapshots read only commits made durable (D441). A commit returns only
+once every commit up to it is durable, so its session's next snapshot
+counts it. A transaction that wrote nothing commits at its snapshot,
+unchecked. Its end collects only the tables whose versions await
+collection, since it leaves no garbage of its own.
 
 Below SERIALIZABLE [ISO/IEC 9075:1992 §4.28, §14.1 GR5], a transaction
-reads at one snapshot (REPEATABLE READ) or a new one per statement (READ
-COMMITTED, and READ UNCOMMITTED, which reads nothing uncommitted). Write
-skew commits, and constraint checks stay serializable. An update one
-statement bases on what it read is never lost. At the per-statement levels a
-searched UPDATE or DELETE that finds a row changed by a transaction it does
-not see, under LOCKS.WAIT ON, reads the version committed, checks its search
-condition of it, and changes that version or leaves the row
-(`TableStorage::newest`, `write_newest`). A MERGE does the same of a
-target row, checking its ON condition and its clause's condition of that
-version joined to the same source row, and never inserts a row it leaves.
-A positioned write, or a
-referential action, is refused instead. A value read by one statement and
-written back by a later one can overwrite a change committed between them. An engine that ignores `TableStorage::read_mode` reads as
-SERIALIZABLE.
+reads at one snapshot (REPEATABLE READ), or at a new one for each
+statement (READ COMMITTED, and READ UNCOMMITTED, which reads nothing
+uncommitted). Write skew commits, and constraint checks stay
+serializable. An update that one statement bases on what it read is
+never lost.
 
-A transaction that names no level takes TRANSACTION.ISOLATION, READ COMMITTED
-by default. The standard says SERIALIZABLE
-[ISO/IEC 9075:1992 §14.1 SR2], and that setting at SERIALIZABLE conforms.
+- At the levels of a snapshot for each statement, a searched UPDATE or
+  DELETE may find a row changed by a transaction it does not see. Under
+  LOCKS.WAIT ON it then reads the version committed, checks its search
+  condition of that version, and changes that version or leaves the row
+  (`TableStorage::newest`, `write_newest`).
+- A MERGE does the same of a target row. It checks its ON condition, and
+  its clause's condition, of that version joined to the same source row.
+  It never inserts a row that it leaves.
+- A positioned write, or a referential action, is refused instead.
+
+A value that one statement reads and a later one writes back can
+overwrite a change committed between them. An engine that ignores
+`TableStorage::read_mode` reads as SERIALIZABLE.
+
+A transaction that names no level takes TRANSACTION.ISOLATION, READ
+COMMITTED by default. The standard says SERIALIZABLE
+[ISO/IEC 9075:1992 §14.1 SR2], and that setting at SERIALIZABLE
+conforms.
 
 The coordinator's table locks (D28) remain for engines that leave
-concurrency to it. A database transaction whose writes change nothing any
-snapshot reads says so (`TableStorage::preserving`), and is checked against
-no other.
+concurrency to it. A database transaction whose writes change nothing
+that any snapshot reads says so (`TableStorage::preserving`), and it is
+checked against no other.
 
 #### D30. A storage foundation of independent components
 
-Below every engine, log and index sit portable file I/O, a block manager,
-a pager, a buffer pool with pluggable eviction, an encoding pipeline and
-pluggable hash functions (XXH3 for checksums and hash tables, the CRCs for
-checksums, D460).
-None knows what's above it, so each layer can be tested, fault-injected and
-benchmarked alone. We never use mmap, because it leaves write order to the
-operating system and breaks write-ahead logging. File formats are the same
-on every platform.
+Below every engine, log and index sit these:
 
-A file's header names the codecs it was written with. Pool hits are
-lock-free apart from the frame's latch. Eviction waits a bounded while for
-busy frames, then is refused as if all were pinned (D38), because the latch
-may be its own thread's. A reader-biased latch would need a reviewed
+- portable file I/O;
+- a block manager;
+- a pager;
+- a buffer pool with pluggable eviction;
+- an encoding pipeline;
+- pluggable hash functions, XXH3 for checksums and hash tables and the
+  CRCs for checksums (D460).
+
+None knows what is above it, so each layer can be tested, fault-injected
+and benchmarked alone. Turborel never maps a file into memory, since that
+leaves the order of writes to the operating system and breaks write-ahead
+logging. File formats are the same on every platform.
+
+A file's header names the codecs it was written with. Pool hits take no
+lock apart from the frame's latch. Eviction waits a bounded while for busy
+frames, and is then refused as if all were pinned (D38), since the latch
+may be its own thread's. A latch biased to readers would need a reviewed
 exception to R-SAFE-1.
 
 Read-ahead is an optimization and never fails a read. The job
 `turborel-read-ahead` (D55) reads STORAGE.READ_AHEAD_PAGES at a time, at
-most an eighth of the pool's frames, and leaves whatever it can't read to
-the scan.
+most an eighth of the pool's frames, and leaves to the scan whatever it
+cannot read.
 
 #### D31. The built-in engines are a row store and a column store
 
