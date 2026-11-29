@@ -17,6 +17,12 @@ use turborel::value::{Bucket, DataType, SqlType, Value};
 /// The bytes of an identifier.
 pub const IDENT_BYTES: usize = 16;
 
+/// The name of the type, as SQL writes it.
+const NAME: &str = "IDENT";
+
+/// The radix of the digits an identifier is written in.
+const RADIX: u32 = 16;
+
 /// The kind of IDENT.
 #[derive(Debug)]
 pub struct Ident;
@@ -24,7 +30,7 @@ pub struct Ident;
 /// The bytes of `v`, if it is an identifier.
 fn bytes(v: &Value) -> Option<[u8; IDENT_BYTES]> {
     let Value::Extension(e) = v else { return None };
-    (e.kind.name() == "IDENT").then(|| <[u8; IDENT_BYTES]>::try_from(e.bytes.as_ref()).ok()).flatten()
+    (e.kind.name() == NAME).then(|| <[u8; IDENT_BYTES]>::try_from(e.bytes.as_ref()).ok()).flatten()
 }
 
 /// The identifier of `b`.
@@ -38,11 +44,17 @@ pub static IDENT: Ident = Ident;
 /// It, as a type of it holds it.
 pub static IDENT_KIND: &dyn SqlType = &IDENT;
 
-/// The identifier `text` writes in 32 hexadecimal digits.
+/// The identifier `text` writes in 32 hexadecimal digits, each pair a
+/// byte. Anything else, a sign among them, is none.
 fn parse(text: &str) -> Option<[u8; IDENT_BYTES]> {
-    let chars: Vec<char> = text.trim_end_matches(' ').chars().collect();
-    let pairs = chars.chunks(2).map(|p| u8::from_str_radix(&p.iter().collect::<String>(), 16).ok()).collect::<Option<Vec<u8>>>()?;
-    <[u8; IDENT_BYTES]>::try_from(pairs.as_slice()).ok().filter(|_| chars.len() == IDENT_BYTES.saturating_mul(2))
+    let digits = text.trim_end_matches(' ').chars().map(|c| c.to_digit(RADIX)).collect::<Option<Vec<u32>>>()?;
+    let (pairs, rest) = digits.as_chunks::<2>();
+    if !rest.is_empty() {
+        return None;
+    }
+    let bytes =
+        pairs.iter().map(|[high, low]| u8::try_from(high.checked_mul(RADIX)?.checked_add(*low)?).ok()).collect::<Option<Vec<u8>>>()?;
+    <[u8; IDENT_BYTES]>::try_from(bytes.as_slice()).ok()
 }
 
 fn mismatch(v: &Value) -> SqlError {
@@ -51,15 +63,15 @@ fn mismatch(v: &Value) -> SqlError {
 
 impl SqlType for Ident {
     fn name(&self) -> &'static str {
-        "IDENT"
+        NAME
     }
 
     fn written(&self, _: &DataType) -> String {
-        "IDENT".to_owned()
+        NAME.to_owned()
     }
 
     fn comparable(&self, other: &DataType) -> bool {
-        if let DataType::Extension(e) = other { e.kind.name() == "IDENT" } else { false }
+        if let DataType::Extension(e) = other { e.kind.name() == NAME } else { false }
     }
 
     fn compare(&self, a: &Value, b: &Value) -> Option<Ordering> {
@@ -126,7 +138,7 @@ impl SqlType for Ident {
     }
 
     fn descriptor(&self, _: &DataType) -> Descriptor {
-        Descriptor::of("IDENT")
+        Descriptor::of(NAME)
     }
 
     fn put_value(&self, v: &Value, out: &mut Vec<u8>) {
@@ -177,4 +189,23 @@ impl SqlType for Ident {
 /// `Database::register_type(Box::new(Ident))` gives, as its tests write it.
 pub fn ident_type() -> DataType {
     DataType::Extension(turborel::value::types::ExtensionType { kind: &IDENT_KIND, params: TypeParams::default() })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Verifies: [EXTENSION] RULES.md D53, an IDENT is written in 32
+    /// hexadecimal digits, each pair a byte, and nothing else is one. This
+    /// is a regression test. A pair such as "+1" was once read as a byte,
+    /// as `from_str_radix` takes a sign.
+    #[test]
+    fn an_ident_is_32_hexadecimal_digits() {
+        let written = "000102030405060708090A0B0C0D0E0F";
+        assert_eq!(parse(written), Some([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]));
+        assert_eq!(parse(&format!("{written}  ")), parse(written), "trailing spaces are padding");
+        assert_eq!(parse("+00102030405060708090A0B0C0D0E0F"), None, "a sign is no digit");
+        assert_eq!(parse(&written[1..]), None, "31 digits");
+        assert_eq!(parse(&format!("{written}00")), None, "34 digits");
+    }
 }
