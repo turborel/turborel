@@ -24,6 +24,7 @@ pub use text::Text;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
+use super::sizes::maybe;
 use super::{Seen, SystemTable, identifier, text, text_column};
 use crate::catalog::ColumnDesc;
 use crate::error::Result;
@@ -165,22 +166,14 @@ pub(crate) fn time_column(name: &str) -> ColumnDesc {
     ColumnDesc { data_type: DataType::Timestamp { precision: u32::from(PRECISION), zoned: true }, ..identifier(name, false) }
 }
 
-/// The row of `t`, its text shown if `shown`.
+/// The row of `t`, its text shown if `shown`. A tally past what a column
+/// of counts holds is the null value (`maybe`, RULES.md D1165).
 fn row(t: &Tally, shown: bool) -> Row {
     let mean = t.micros.checked_div(t.calls).unwrap_or(0);
-    vec![
-        text(&t.user),
-        text(&format!("{:016x}", t.text.key())),
-        if shown { cut(t.text.normalized()) } else { Value::Null },
-        count(t.calls),
-        count(t.micros),
-        count(mean),
-        count(t.most),
-        count(t.rows),
-        count(t.read),
-        count(t.spilled),
-        time(t.last),
-    ]
+    let mut row = vec![text(&t.user), text(&format!("{:016x}", t.text.key())), if shown { cut(t.text.normalized()) } else { Value::Null }];
+    row.extend([t.calls, t.micros, mean, t.most, t.rows, t.read, t.spilled].map(|n| maybe(Some(n))));
+    row.push(time(t.last));
+    row
 }
 
 impl SystemTable for StatementStatistics {
@@ -195,7 +188,7 @@ impl SystemTable for StatementStatistics {
             text_column(("STATEMENT_TEXT", TEXT_LENGTH), false),
         ];
         let counts = ["CALLS", "TOTAL_MICROS", "MEAN_MICROS", "MAX_MICROS", "ROW_COUNT", "ROWS_READ", "BYTES_SPILLED"];
-        columns.extend(counts.into_iter().map(counted));
+        columns.extend(counts.into_iter().map(|n| ColumnDesc { not_null: false, ..counted(n) }));
         columns.push(time_column("LAST_RUN"));
         columns
     }
@@ -209,3 +202,6 @@ impl SystemTable for StatementStatistics {
         Ok(rows.into_iter().map(|(_, _, r)| r).collect())
     }
 }
+
+#[cfg(test)]
+mod tests;
