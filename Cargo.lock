@@ -810,6 +810,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "turborel-jemalloc"
+version = "0.0.0"
+
+[[package]]
 name = "turborel-lz4"
 version = "0.0.0"
 dependencies = [
@@ -890,6 +894,7 @@ dependencies = [
  "turborel",
  "turborel-aes",
  "turborel-client",
+ "turborel-jemalloc",
  "turborel-lz4",
  "turborel-server",
  "turborel-simd",

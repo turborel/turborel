@@ -8,16 +8,24 @@ use std::process::ExitCode;
 
 use turboreld::{Command, UserCommand};
 
-// \[DESIGN\] The program allocates through the system's allocator unless
-// it is built with one of the features `mimalloc`, `snmalloc` or
-// `rpmalloc`, an operator's choice (RULES.md D765). Only the program may
-// set one, and the library crates leave it to whoever links them.
+// \[DESIGN\] The program allocates through jemalloc, its feature
+// `jemalloc` on by default, wherever jemalloc builds, and through the
+// system's allocator on Windows' MSVC target or without default features.
+// One of the features `mimalloc`, `snmalloc` or `rpmalloc`, an operator's
+// choice, takes jemalloc's place (RULES.md D765). Only the program may set
+// one, and the library crates leave it to whoever links them.
 #[cfg(any(
     all(feature = "mimalloc", feature = "snmalloc"),
     all(feature = "mimalloc", feature = "rpmalloc"),
     all(feature = "snmalloc", feature = "rpmalloc")
 ))]
 compile_error!("turboreld takes at most one of the features mimalloc, snmalloc and rpmalloc (RULES.md D765)");
+
+/// jemalloc as the global allocator, by the default feature `jemalloc`,
+/// unless an operator picked another (RULES.md D765).
+#[cfg(all(feature = "jemalloc", not(target_env = "msvc"), not(any(feature = "mimalloc", feature = "snmalloc", feature = "rpmalloc"))))]
+#[global_allocator]
+static ALLOCATOR: turborel_jemalloc::Jemalloc = turborel_jemalloc::Jemalloc;
 
 /// mimalloc as the global allocator, by the feature `mimalloc` (RULES.md
 /// D765).

@@ -1,0 +1,197 @@
+//! Unit tests of the allocator: every size from a byte to 64 MiB at every
+//! alignment from 1 to 4096 bytes is allocated aligned and freed, zeroed
+//! memory reads zero though the memory before it was written, resizes keep
+//! their contents, and many threads allocate and free through it as the
+//! test binary's own global allocator (RULES.md R-TEST-1, R-TEST-2).
+
+use std::alloc::{GlobalAlloc, Layout};
+use std::sync::mpsc;
+use std::thread;
+
+use super::*;
+
+// The test binary allocates through jemalloc too, so the harness and the
+// threads below run on it.
+#[global_allocator]
+static GLOBAL: Jemalloc = Jemalloc;
+
+/// The sizes allocated: a byte, around the quantum and the page, and up to
+/// 64 MiB.
+const SIZES: [usize; 16] = [1, 2, 3, 7, 8, 15, 16, 17, 100, 4095, 4096, 4097, 16_385, 1 << 20, (1 << 20) + 1, 64 << 20];
+/// The alignments asked for, every power of two from 1 to 4096.
+const ALIGNS: [usize; 13] = [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096];
+/// Allocations of one layout held at once, so a layout's alignment is seen
+/// at several addresses, not one that happens to suit it.
+const HELD: usize = 4;
+/// What memory is written with before it is freed.
+const DIRTY: u8 = 0xA5;
+/// The largest size allocated or resized to, 64 MiB.
+const LARGEST: usize = 64 << 20;
+/// The alignments the resizes keep: none asked, the quantum, a cache line
+/// and a page.
+const RESIZE_ALIGNS: [usize; 4] = [1, 16, 64, 4096];
+
+/// Allocates `layout`, zeroed if `zeroed`, failing the test on null.
+fn allocate(layout: Layout, zeroed: bool) -> *mut u8 {
+    let ptr = if zeroed {
+        // SAFETY: every layout of the tests has a non-zero size.
+        unsafe { GLOBAL.alloc_zeroed(layout) }
+    } else {
+        // SAFETY: as above.
+        unsafe { GLOBAL.alloc(layout) }
+    };
+    assert!(!ptr.is_null(), "{layout:?}");
+    assert!(ptr.addr().is_multiple_of(layout.align()), "{layout:?} at {ptr:p}");
+    ptr
+}
+
+/// The `len` bytes at `ptr`.
+fn bytes<'a>(ptr: *mut u8, len: usize) -> &'a mut [u8] {
+    // SAFETY: the tests pass a live allocation of at least `len` bytes,
+    // used by nothing else while the slice lives.
+    unsafe { std::slice::from_raw_parts_mut(ptr, len) }
+}
+
+/// Frees `ptr`, allocated with `layout`.
+fn free(ptr: *mut u8, layout: Layout) {
+    // SAFETY: the tests pass a pointer `GLOBAL` returned for `layout`,
+    // freed once.
+    unsafe { GLOBAL.dealloc(ptr, layout) }
+}
+
+/// `LARGEST` bytes of `byte`, compared with by `memcmp`, so the largest
+/// allocations are read whole in little time though tests build unoptimized.
+fn filled(byte: u8) -> Vec<u8> {
+    vec![byte; LARGEST]
+}
+
+/// Verifies: [DESIGN] RULES.md D765: every size from a byte to 64 MiB, at
+/// every alignment from 1 to 4096, is allocated at an address of that
+/// alignment, holds its every byte, and is freed. Several are held at once,
+/// so a size smaller than its alignment, as a byte at 16, is seen to be
+/// asked of jemalloc with its alignment.
+#[test]
+fn every_size_and_alignment_is_allocated_aligned_and_freed() {
+    let dirty = filled(DIRTY);
+    for size in SIZES {
+        for align in ALIGNS {
+            let layout = Layout::from_size_align(size, align).unwrap();
+            let held: Vec<*mut u8> = (0..HELD).map(|_| allocate(layout, false)).collect();
+            for &ptr in &held {
+                bytes(ptr, size).fill(DIRTY);
+            }
+            for ptr in held {
+                assert!(bytes(ptr, size) == &dirty[..size], "{layout:?}");
+                free(ptr, layout);
+            }
+        }
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D765: memory allocated zeroed reads zero at
+/// every size and alignment, though the same layout's memory freed just
+/// before it, which jemalloc hands out again, was written.
+#[test]
+fn zeroed_memory_reads_zero() {
+    let clear = filled(0);
+    for size in SIZES {
+        for align in ALIGNS {
+            let layout = Layout::from_size_align(size, align).unwrap();
+            let dirty = allocate(layout, false);
+            bytes(dirty, size).fill(DIRTY);
+            free(dirty, layout);
+            let zeroed = allocate(layout, true);
+            assert!(bytes(zeroed, size) == &clear[..size], "{layout:?}");
+            free(zeroed, layout);
+        }
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D765: a resize from a byte up to 64 MiB,
+/// doubling, and back down, halving, keeps the contents up to the smaller
+/// size at every step, at its alignment.
+#[test]
+fn growing_and_shrinking_resizes_keep_contents() {
+    let pattern: Vec<u8> = (0..LARGEST).map(|at| u8::try_from(at % 251).unwrap()).collect();
+    for align in RESIZE_ALIGNS {
+        let mut layout = Layout::from_size_align(1, align).unwrap();
+        let mut ptr = allocate(layout, false);
+        bytes(ptr, 1).copy_from_slice(&pattern[..1]);
+        let doublings = std::iter::successors(Some(2_usize), |s| s.checked_mul(2)).take_while(|s| *s <= LARGEST);
+        let sizes: Vec<usize> = doublings.clone().chain(doublings.collect::<Vec<_>>().into_iter().rev().skip(1)).chain([1]).collect();
+        for size in sizes {
+            // SAFETY: `ptr` is live, allocated with `layout`, and `size`
+            // is non-zero.
+            ptr = unsafe { GLOBAL.realloc(ptr, layout, size) };
+            assert!(!ptr.is_null() && ptr.addr().is_multiple_of(align), "{size} at {align}");
+            let kept = layout.size().min(size);
+            assert!(bytes(ptr, kept) == &pattern[..kept], "{size} at {align}");
+            bytes(ptr, size)[kept..].copy_from_slice(&pattern[kept..size]);
+            layout = Layout::from_size_align(size, align).unwrap();
+        }
+        free(ptr, layout);
+    }
+}
+
+/// Threads that allocate at once.
+const THREADS: u8 = 16;
+/// Allocations each thread makes.
+const ROUNDS: usize = 2_000;
+
+/// What one of `many_threads_allocate_and_free`'s threads does, `id` its
+/// number and the byte it fills with: allocates `ROUNDS` buffers of sizes
+/// that vary, hands every third to `send`, keeps the others, and every
+/// seventh round frees half of those it keeps.
+fn churn(id: u8, send: &mpsc::Sender<Vec<u8>>) {
+    let mut kept = Vec::new();
+    for round in 0..ROUNDS {
+        let buffer = vec![id; SIZES[round % 10].wrapping_add(round)];
+        if round.is_multiple_of(3) {
+            send.send(buffer).unwrap();
+        } else {
+            kept.push(buffer);
+        }
+        if round.is_multiple_of(7) {
+            kept.truncate(kept.len() >> 1);
+        }
+    }
+    assert!(kept.iter().all(|b| b.iter().all(|x| *x == id)));
+}
+
+/// Verifies: [DESIGN] RULES.md D765: many threads allocate, fill and free
+/// through the allocator at once, each freeing what it made and what
+/// another thread made and handed it, and every allocation keeps what its
+/// thread wrote.
+#[test]
+fn many_threads_allocate_and_free() {
+    let (send, receive) = mpsc::channel::<Vec<u8>>();
+    thread::scope(|scope| {
+        for id in 0..THREADS {
+            let send = send.clone();
+            scope.spawn(move || churn(id, &send));
+        }
+        drop(send);
+        scope.spawn(move || {
+            for buffer in receive {
+                let first = buffer[0];
+                assert!(first < THREADS && buffer.iter().all(|x| *x == first));
+            }
+        });
+    });
+}
+
+/// Verifies: [DESIGN] RULES.md D765: no flags are asked of jemalloc where
+/// its own alignment of a size suffices, and `MALLOCX_ALIGN`, the
+/// alignment's logarithm, where the alignment exceeds the quantum or the
+/// size. MC/DC of `align <= MIN_ALIGN && align <= size`: (8, 8) both true
+/// gives none, (32, 64) the first false and (16, 1) the second false give
+/// the alignment.
+#[test]
+fn flags_ask_an_alignment_only_beyond_what_jemalloc_gives() {
+    assert_eq!(flags(8, 8), 0_i32);
+    assert_eq!(flags(1, 1), 0_i32);
+    assert_eq!(flags(MIN_ALIGN, 4096), 0_i32);
+    assert_eq!(flags(32, 64), 5_i32);
+    assert_eq!(flags(16, 1), 4_i32);
+    assert_eq!(flags(4096, 1 << 20), 12_i32);
+}
