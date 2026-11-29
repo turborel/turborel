@@ -85,7 +85,8 @@ turborel: SQLCODE -301 (SQLSTATE 0S000): 'TWO WORDS' is no <group name> [ISO/IEC
 
 ## STANDARD
 
-ISO/IEC 9075-2:2023 §19.12, §19.13, §6.4, Feature S241. See
+ISO/IEC 9075-2:2023 §19.9, the `<set transform group statement>`, and
+§6.4, Feature S241. See
 [CONFORMANCE.md](../../../CONFORMANCE.md#structured-types).
 
 ## SEE ALSO
