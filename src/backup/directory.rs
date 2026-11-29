@@ -2,11 +2,14 @@
 //! objects as files under a directory, an object's `/`-separated parts its
 //! directories and file. An upload is written to a file of its own beside
 //! where the object goes, named with `UPLOAD_MARK`. As it finishes, the
-//! file is synced and renamed into place, and its directory synced. So an
-//! object is there whole or not at all, whatever crash comes. Uploads a
-//! crash left behind are never listed.
+//! file is synced and linked into place, and its directory synced. The
+//! link fails if the object exists, so an object is never replaced, even
+//! by two uploads of one name finishing at once. So an object is there
+//! whole or not at all, whatever crash comes. Uploads a crash left behind
+//! are never listed.
 
 use std::collections::HashMap;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -76,9 +79,9 @@ impl DirectoryTarget {
     }
 }
 
-/// The failure to rename `from` to `to`.
-fn renaming(from: &Path, to: &Path, e: &std::io::Error) -> SqlError {
-    SqlError::new(Code::Io, format!("[EXTENSION] RULES.md D166: {} could not be renamed to {}: {e}", from.display(), to.display()))
+/// The failure to link `from` to `to`.
+fn linking(from: &Path, to: &Path, e: &std::io::Error) -> SqlError {
+    SqlError::new(Code::Io, format!("[EXTENSION] RULES.md D166: {} could not be linked to {}: {e}", from.display(), to.display()))
 }
 
 impl BackupTarget for DirectoryTarget {
@@ -117,12 +120,16 @@ impl BackupTarget for DirectoryTarget {
         if let Err(e) = held.file.sync(Durability::Full) {
             return refused(e);
         }
-        if OsFileSystem.exists(&target)? {
-            return refused(exists(&held.name));
+        // A hard link, unlike a rename, never replaces what is at its
+        // target. So the check that the object is not there and its making
+        // are one step, and no other upload can come between them.
+        if let Err(e) = std::fs::hard_link(&held.path, &target) {
+            let refusal = if e.kind() == ErrorKind::AlreadyExists { exists(&held.name) } else { linking(&held.path, &target, &e) };
+            return refused(refusal);
         }
-        if let Err(e) = std::fs::rename(&held.path, &target) {
-            return refused(renaming(&held.path, &target, &e));
-        }
+        // The object is made. An upload's name left by a failed removal is
+        // never listed, so the failure cannot matter (R-ERR-3).
+        OsFileSystem.discard(&held.path);
         target.parent().map_or(Ok(()), |dir| OsFileSystem.sync_dir(dir))
     }
 
