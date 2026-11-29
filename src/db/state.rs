@@ -161,6 +161,9 @@ pub struct State {
     pub(crate) sequences: Arc<super::sequences::Counters>,
     /// Where its operators spill, shared by every snapshot (`spill.rs`).
     pub(crate) work: Arc<WorkAreas>,
+    /// Whether what spills is encrypted, as it was published
+    /// (`State::published`).
+    pub(crate) spill_hidden: bool,
     /// Its temporary large objects, kept in a scratch file of `work`'s,
     /// shared by every snapshot (`spill/lobs.rs`, RULES.md D79).
     pub(crate) temp_lobs: Arc<crate::spill::TempLobStore>,

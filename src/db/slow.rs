@@ -80,7 +80,7 @@ impl Session {
 fn slow<T>(st: &State, text: impl FnOnce() -> T, (user, stop): (&str, &Stop)) -> Option<Slow<T>> {
     let millis = u64::try_from(st.settings.integer(SLOW_STATEMENT_MS)).ok().filter(|&m| m > 0)?;
     // A compression of the spill areas alone hides nothing (RULES.md D1043).
-    let text = (!st.spill_encodings().confidential()).then(text);
+    let text = (!st.spill_hidden).then(text);
     Some(Slow { text, user: user.to_owned(), trace: stop.served().trace(), after: Duration::from_millis(millis) })
 }
 

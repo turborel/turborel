@@ -42,12 +42,10 @@ use crate::value::Value;
 /// A shared handle to a database. Cloning it is cheap, and clones may be used
 /// from any thread (`Send + Sync`).
 ///
-/// A plug-in (or a closure given to `with_optimizer` or `with_cost_model`)
-/// must not call back into the database (RULES.md R-ERR-4). If one does, a
-/// call into the session already running is refused with SQLCODE -910, and so
-/// is a change of definitions from inside one; a call into another session
-/// runs as a separate transaction, which may conflict with the caller's locks
-/// (SQLCODE -911).
+/// A plug-in, or a closure given to `with_optimizer` or `with_cost_model`,
+/// must not call back into the database (RULES.md R-ERR-4). A call back
+/// into the running session, or a change of definitions, is refused with
+/// SQLCODE -910. One into another session may conflict with its locks (-911).
 ///
 /// The program's handles, and its sessions', are counted apart from those
 /// a job of its own holds while it works (`handles.rs`). As the program's
@@ -128,7 +126,7 @@ impl Database {
         // The system's threads asked once, by the thread starting it
         // (RULES.md D682), not by a statement's, which may be held to fewer.
         crate::physical::system_threads();
-        state.published();
+        state.keep_index_uses();
         // Its backups' views read what its background work keeps (RULES.md D166).
         let backups = Arc::default();
         crate::system::backup_tables(&mut state.system, &backups);
@@ -170,6 +168,7 @@ impl Database {
         let mut st = State::with_builtins(catalog);
         st.attach_catalog_objects()?;
         st.attach_extensions()?;
+        st.published()?;
         Ok(Database::over(st))
     }
 
@@ -216,7 +215,7 @@ impl Database {
         let mut next = State::clone(&*self.snapshot()?);
         next.generation = next.generation.saturating_add(1);
         let out = change(&mut next)?;
-        next.published();
+        next.published()?;
         self.publish(next)?;
         Ok(out)
     }

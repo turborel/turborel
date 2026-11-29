@@ -7,14 +7,29 @@
 use std::sync::Arc;
 
 use super::State;
+use crate::error::Result;
 use crate::index::Uses;
 
 impl State {
     /// Readies it to be published. What spills is encrypted while anything
-    /// is (RULES.md D48). Each index it has, and only those, has its
-    /// counts, and those of an index an earlier snapshot had are kept.
-    pub(crate) fn published(&mut self) {
-        self.work.set_encodings(self.spill_encodings());
+    /// is (RULES.md D48), and whether it is is kept for the slow
+    /// statements' report (`db/slow.rs`). Its indexes' counts are kept as
+    /// `keep_index_uses` says.
+    ///
+    /// # Errors
+    ///
+    /// As `State::spill_encodings`.
+    pub(crate) fn published(&mut self) -> Result<()> {
+        let spill = self.spill_encodings()?;
+        self.spill_hidden = spill.confidential();
+        self.work.set_encodings(spill);
+        self.keep_index_uses();
+        Ok(())
+    }
+
+    /// Each index it has, and only those, has its counts, and those of an
+    /// index an earlier snapshot had are kept.
+    pub(crate) fn keep_index_uses(&mut self) {
         let indexes = &self.indexes;
         self.index_uses.retain(|name, _| indexes.contains_key(name));
         for name in indexes.keys() {
