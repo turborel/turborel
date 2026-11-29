@@ -1,6 +1,6 @@
 # Conformance
 
-This file says what turborel implements of the SQL standards, and which
+This file says what Turborel implements of the SQL standards, and which
 choices it makes where the standards leave them open. The standards are read
 as one language (RULES.md D32). **ANSI X3.135-1986** ("SQL-86", FIPS PUB 127)
 comes first, extended by **ISO/IEC 9075:1992** ("SQL-92") and
@@ -162,7 +162,7 @@ alone, the restriction is lifted.
 
 ### Lexical elements and errors
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | Key words | §5.2 | SQL-92's reserved words, in any case. |
 | Identifiers | §5.2 SR8 | Regular identifiers fold to upper case, up to 128 letters and digits, underscores not counted. Delimited identifiers too. |
@@ -190,7 +190,7 @@ server serves in Ready, the protocol staying version 1 (RULES.md D185,
 [The Native Protocol](doc/client/05-protocol.md)). What each adds to a
 statement's outcome, as the client library exposes it, follows.
 
-| Capability | Rules | What turborel does |
+| Capability | Rules | What Turborel does |
 |---|---|---|
 | `diagnostics` | §18.1 GR3 | An Error carries its severity, detail, hint, context, and the CONSTRAINT_NAME, SCHEMA_NAME, TABLE_NAME and COLUMN_NAME of the condition, and the data type it is about (D186). |
 | `conditions`, `notices` | §18.1, §3.3.4.1 | Every condition a statement raised, in order, in its completion, or each a Notice before it, a SIGNAL's of class 01 or 02 and its completion's warning (D187). |
@@ -213,7 +213,7 @@ takes its object column's type, whatever the other rows hold [ISO/IEC
 `?`'s type, a string too long cut with 01004 [§20.11 GR6c ii 2 B]
 (RULES.md D391).
 
-| Form | Rules | What turborel does |
+| Form | Rules | What Turborel does |
 |---|---|---|
 | The Rust API | §17.6, §17.8–§17.10, §17.13, §17.14 | `Session::prepare`, `execute_prepared`, `open_prepared`. Takes a statement with a `<comment>`, as drivers send them (RULES.md D58). |
 | A server's protocol | same | RULES.md D45. Takes a `<comment>` too. |
@@ -240,7 +240,7 @@ there only the statements whose operands may be `<literal>`s are of use.
 
 ### Schemas and constraints
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | Schema definitions | §11.1, §20.1 GR6b ii, iii | `CREATE SCHEMA S AUTHORIZATION U`, `CREATE SCHEMA S` owned by the session's authorization identifier [SR2b], or SQL-86's `CREATE SCHEMA AUTHORIZATION U`. The name may be qualified by the catalog's. What is in it is its owner's, and its unqualified names are of it. Run by a session, it is part of its transaction (RULES.md D33). |
 | Names qualified by the catalog | §5.4, §6.4, §7.9 | A table's, view's, domain's, constraint's or assertion's, `CAT.S.T`, a column reference's qualifier's, `CAT.S.T.C`, and a `<qualifier>.*`'s. The catalog is the one there is. Another is refused (SQLCODE -103). |
@@ -255,7 +255,7 @@ there only the statements whose operands may be `<literal>`s are of use.
 
 Privileges follow these rules.
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | The REFERENCES privilege | §10.3, §11.8 AR1, §11.9 AR1 | A constraint's condition needs REFERENCES on each column it names. Where it names no column, it needs REFERENCES on at least one column of each table it reads [§11.9 AR1a, AR1b]. |
 | REFERENCES on a view | §11.19 GR6b, §4.9, §7.5 SR6d, §7.3 SR2, §7.9 SR5, §7.10 SR9a, SR16 | A view's owner holds REFERENCES on each column whose underlying columns it holds REFERENCES on, if it holds REFERENCES on some column of each leaf underlying table (RULES.md D52). So a CHECK or an assertion may read a view. |
@@ -268,7 +268,7 @@ Privileges follow these rules.
 
 ### Queries and expressions
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | CASE, NULLIF, COALESCE | §6.9 | Implemented. |
 | Scalar and row subqueries | §7.11 | Implemented. |
@@ -306,7 +306,7 @@ Grouped tables of 0 groups follow SQL-92 [§7.9 GR1b i], not SQL-86.
 | Not grouped | One row of its set functions, even of no rows | §7.9 GR1a i |
 
 GET DIAGNOSTICS [§18.1] reads the diagnostics area [§4.19]. Its targets are
-the parameters of a program that embeds turborel, or the variables and
+the parameters of a program that embeds Turborel, or the variables and
 parameters of an SQL routine or trigger (see [SQL/PSM](#sqlpsm)).
 
 | Item | Rules | What it gives |
@@ -400,7 +400,7 @@ to each octet of a character or binary string.
 
 ### Temporary tables
 
-| Kind | Rules | What turborel does |
+| Kind | Rules | What Turborel does |
 |---|---|---|
 | Global and created local | §4.9, §11.3 | Each session has its own rows, ON COMMIT DELETE or PRESERVE ROWS [§14.3 GR3]. They are written in READ ONLY transactions too [§13.6–§13.10 GR1]. |
 | Which tables each may refer to | §11.8 SR4, SR5; §11.9 SR3, SR4 | Implemented. |
@@ -413,7 +413,7 @@ to each octet of a character or binary string.
 
 Domains are §11.21–§11.27 (RULES.md D50).
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | CREATE DOMAIN | §11.21 | In a schema definition too, with a default and CHECK constraints over VALUE. No domain is in usage by its own constraints [SR4]. |
 | A column of one | §11.4 | Takes its type, default and constraints. |
@@ -427,7 +427,7 @@ Domains are §11.21–§11.27 (RULES.md D50).
 
 Assertions are §11.34, §11.35 (RULES.md D51).
 
-| Feature | What turborel does |
+| Feature | What Turborel does |
 |---|---|
 | CREATE ASSERTION | In a schema definition too. Checked as it is made. |
 | When it is checked | At the end of each statement that changes a table it reads, or at commit if deferred. SET CONSTRAINTS sets it. |
@@ -441,7 +441,7 @@ Assertions are §11.34, §11.35 (RULES.md D51).
 
 Cursors follow §13.1, §13.3.
 
-| Feature | What turborel does |
+| Feature | What Turborel does |
 |---|---|
 | SCROLL | FETCH's every orientation (NEXT, PRIOR, FIRST, LAST, ABSOLUTE, RELATIVE) and FROM. |
 | INSENSITIVE | Implemented. |
@@ -450,7 +450,7 @@ Cursors follow §13.1, §13.3.
 
 ### Transactions, sessions and the Information Schema
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | SET TRANSACTION | §14.1, §4.28 | READ ONLY or READ WRITE, and the isolation level, for the next transaction. See the table below. |
 | SET CATALOG | §16.1, §5.4 SR20 | Of the one catalog's name. Another is no valid `<catalog name>`, refused (SQLSTATE 3D000) [GR2]. |
@@ -498,7 +498,7 @@ collations). Citations here are of that edition unless marked.
 | CASE_INSENSITIVE | \[EXTENSION\] Each character's simple case folding, Unicode 13.0 | PAD SPACE | `value/collation/folded.rs` |
 | UNICODE_<LOCALE> | \[EXTENSION\] UNICODE tailored by CLDR 38's rules, one for every collation type of every locale but those for search. A locale's default type is UNICODE_<LOCALE>, such as UNICODE_SV, UNICODE_ZH and UNICODE_ZH_HANT. Another is UNICODE_<LOCALE>_<TYPE>, such as UNICODE_DE_PHONEBOOK and UNICODE_ZH_STROKE. The root's are UNICODE_EMOJI and UNICODE_EOR | NO PAD | `value/collation/tailored.rs`, `value/collation/reorder.rs` |
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | `<collate clause>` | §10.7, §6.1 SR3, 92 §10.5 | In a column or domain definition, after its type or its constraints, in a value expression, ORDER BY and GROUP BY. It needs USAGE on a collation a definition made [AR1]. Built-ins are of INFORMATION_SCHEMA, and an unqualified name is of them [§5.4 SR13a]. |
 | NO PAD from UCS_BASIC or SQL_TEXT | §4.3.2, §8.2 GR3b | The strings' octets compared, a prefix the less, with no sort key made (RULES.md D1183). So `'a'` is less than `'a '`, and below `'a'` followed by a tab, which is above it padded. `value/collation.rs`, `logical/pushed.rs`. |
@@ -547,7 +547,7 @@ implementation-dependent (UV087).
 
 Feature T031 (BOOLEAN data type).
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | BOOLEAN | §4.6, §6.1 | A data type of a column, a domain, a parameter and a result. Its values are True and False, Unknown its null value [§4.6.1], True greater than False [§4.6.2]. A value is one byte in a row and in a key. |
 | `<boolean literal>` | §5.3 SR47, GR14 | TRUE, FALSE and UNKNOWN, UNKNOWN the null value. A column's default may be one [§11.5 SR4a vii]. |
@@ -588,7 +588,7 @@ Feature T021 (BINARY and VARBINARY data types), with Features T022
 (advanced support for BINARY and VARBINARY data types), T023 (compound
 binary literals) and T024 (spaces in binary literals).
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | BINARY(n), BINARY VARYING(n), VARBINARY(n) | §4.4, §6.1 SR1, SR4, SR5, SR19-SR21 | Strings of octets. BINARY is BINARY(1), and VARBINARY is BINARY VARYING. A maximum length not written is the longest, 32,767 octets [SR6] (IL007), as Feature T081 allows. |
 | `<binary string literal>` | §5.3 SR4-SR7, SR20 | X, in either case, then quoted pairs of hexits, spaces among them passed over. Parts separated by a newline are one literal. An odd number of hexits, or a character neither a hexit nor a space, is a lexical error (SQLCODE -101). Its type is BINARY of its octets (IV191). |
@@ -628,7 +628,7 @@ OCTET_LENGTH, LOWER, TRIM, UPPER and SUBSTRING for CLOBs), T312 (OVERLAY
 function) and T561 (holdable locators). No value of one is held whole,
 in memory, in the log or on the wire. RULES.md D79 says how.
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | CHARACTER LARGE OBJECT, NATIONAL CHARACTER LARGE OBJECT, BINARY LARGE OBJECT | §5.2 SR10, §6.1 SR1, SR10 to SR13, SR17 | CLOB, CHAR LARGE OBJECT, NCLOB, NCHAR LARGE OBJECT and BLOB too. A `<large object length>` of digits, with K, M or G as one token or two, of CHARACTERS or OCTETS of a CLOB. 4G if none is written (ID068), the longest (IL042, IL002, IL004), so T, P or more than 4G is SQLCODE -900, and 0 is -103. NATIONAL CHARACTER LARGE OBJECT is CHARACTER LARGE OBJECT, SQL_TEXT the one character set. |
 | Assignment and CAST | §6.13 SR7, GR10 to GR13, §9.1, §9.2 GR3b, GR3e | To and from the strings of its family alone, else SQLCODE -103. Stored, a value longer than its site is 22001 unless what is past it is spaces, which are cut. Retrieved or cast, it is cut with 01004 unless what is cut is spaces. A dynamic parameter's value is cast to its type [§17.9 GR5g], with 01004 if it is cut (RULES.md D391). |
@@ -659,7 +659,7 @@ predicates in simple CASE expression). A simple CASE's WHEN takes a
 `<when operand list>`, its `<when operand>`s separated by commas [§6.12],
 and is true if any is, as `WHEN (CO EWO1) OR ... OR (CO EWOm)` [SR2i].
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | `<case operand>` | §6.12 SR2c, CR1 | A `<row value predicand>`, a value or a row, or an `<overlaps predicate part 1>`. |
 | A `<row value predicand>` as a `<when operand>` | SR2f i | True if the case operand equals it. A dynamic parameter among them takes the type of the first WHEN's first operand [92 §17.6 GR5k]. |
@@ -679,7 +679,7 @@ negation). `X IS DISTINCT FROM Y` is true or false, never unknown
 [§8.15 GR1], and IS NOT DISTINCT FROM is `NOT (X IS DISTINCT FROM Y)`
 [SR6].
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | Its operands | §8.15 SR1, SR3, SR5 | `<row value predicand>`s of one degree, each pair comparable and an operand of an equality operation [§9.11], else SQLCODE -103. An array may be one, as no ordering is needed. Strings compare under the collation §9.15 gives them, as for `=`. A bare NULL is no row value predicand [§7.2, §6.5], so it is refused as it is by `=`. |
 | Its truth | §8.15 GR1 | Two nulls are not distinct and a null and a value are [GR1a, GR1b]. Two rows are distinct if a pair of fields is [GR1c iv], two arrays if their cardinalities differ or a pair of elements at one place is [GR1c v], other values if they are not equal [GR1c i, ii]. A distinct type's values compare as their source's. |
@@ -737,7 +737,7 @@ length [92 §6.1], and SQL:2023 wins here (RULES.md D32).
 
 Feature T071 (BIGINT data type).
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | BIGINT | §4.5.2, §6.1 SR30 | Exact numeric of scale 0 and decimal precision 18 (IV032), no less than INTEGER's 10. It is NUMERIC(18, 0), one type with it whatever the name, so it compares, is assigned, cast and summed as any exact number, and a value past 18 digits is SQLSTATE 22003 when it is assigned to it. A 64-bit integer of 19 digits does not fit. |
 | Its name | §4.5.2 | Kept as written, in messages, the catalog and the Information Schema's DATA_TYPE 'BIGINT', NUMERIC_PRECISION 18, NUMERIC_PRECISION_RADIX 10, NUMERIC_SCALE 0. |
@@ -754,7 +754,7 @@ to the source named NUMERIC, as of any exact type (IV223).
 
 Feature T076 (DECFLOAT data type).
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | DECFLOAT(p), DECFLOAT | §4.5.2, §6.1 SR22, SR23, SR35, SR36 | Decimal floating point of p digits, p from 1 to 34 (IA021), 34 if none is written (ID062). A precision above 34 is SQLCODE -900, of 0 SQLCODE -103. The adjusted exponent, that of the leading digit, is from -6143 to 6144 (IL054). A value has one form, so 1.5 and 1.50 are one value. It is 20 bytes in a row and 19 in a key, 1 of zero. |
 | Rounding | §4.5.2, §9.2 GR3b xv | Half to even (IA192). A value past the range is 22003. |
@@ -776,7 +776,7 @@ SQL:2023 reserves DECFLOAT [§5.2], and SQL-92 does not, so it stays an
 identifier, read as a data type where a data type is. A column or a
 domain may be named DECFLOAT, and DECFLOAT as a column's type is still
 the type. SQL:2023 has no infinities or NaN of DECFLOAT, and neither has
-turborel.
+Turborel.
 
 ### Regular expressions
 
@@ -791,7 +791,7 @@ column's or a parameter's included. A `?` pattern or flag is CHARACTER
 VARYING when the other of the two is not a `?`, the implicit flag
 counting [§20.7 GR5a xxxvi], and a `?` value is refused.
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | The pattern | §9.28 GR4, GR9a; F&O 3.1 §5.6.1 | XSD 1.1 Part 2's `regExp` with F&O's additions: `^` and `$`, reluctant quantifiers, back-references and non-capturing groups. Anything else is SQLSTATE 2201S. |
 | The flag | §9.28 GR5; F&O 3.1 §5.6.2 | `s`, `m`, `i`, `x` and `q`, in any order, repeated or not. Any other character is 2201T. An invalid pattern is reported first [GR4]. |
@@ -801,7 +801,7 @@ counting [§20.7 GR5a xxxvi], and a `?` value is refused.
 | Collations | F&O 3.1 §5.6.3 | Ignored. A CASE_INSENSITIVE column matches case and all unless the flag is `i`. |
 | Where it is written | §8.7, §6.12 SR2f ii | A search condition, a value, a CHECK constraint, and a simple CASE's `<when operand>`. |
 
-Several choices are turborel's own (RULES.md D61). Categories, blocks and
+Several choices are Turborel's own (RULES.md D61). Categories, blocks and
 case variants are Unicode 13.0's, the version the collations have. `\i`
 and `\c` are the name characters of XML 1.0 Fifth Edition. A block may
 also be named by Unicode 3.1's superseded names, Greek,
@@ -819,7 +819,7 @@ a start position, 1 if none is written, for the match vectors of §9.28
 GR11, each match beginning after the one before begins and not before
 it ends, so empty matches count too.
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | OCCURRENCES_REGEX | §6.31 SR3, GR18 | How many matches there are. -1 if the start position is less than 1 or past the string, so -1 of any empty string. |
 | POSITION_REGEX | §6.31 SR4, GR19 | Where the occurrence-th match, 1 if none is written, or its group, 0 if none, begins, or with AFTER the position after it ends. 0 if there is no such match, the group matched nothing, the occurrence is less than 1, the group is none of the pattern's or the start position is not of the string. |
@@ -849,7 +849,7 @@ default [§6.1 SR9]. One in octets bounds the UTF-8 of each value [SR16b],
 which is the form of use of the one character set, so the repertoire is
 UCS as SR8 requires.
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | Assignment | §9.2 GR3 | A value of more octets is 22001 unless only spaces are past them, and those are dropped. A fixed string is padded with spaces to its octets. |
 | CAST | §6.13 GR5c, GR6c | A string is cut to whole characters of no more octets, with the warning 01004 if anything but spaces is lost. |
@@ -875,7 +875,7 @@ bound. One of the two types is a datetime type and the other a character
 string type, else SQLCODE -103, so NULL and a `?` take no FORMAT, a `?`
 being of the target's type.
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | The template | §9.52 SR2-SR15 | YYYY, YYY, YY, Y, RRRR, RR, MM, DD, DDD, HH, HH12, HH24, MI, SS, SSSSS, FF1 to FF9, A.M., P.M., TZH and TZM, written in upper case, and the delimiters `- . / , ' ; :` and space, each field the longest written at its place. Two delimiters in a row, a field twice, fields that do not go together and a field the datetime type has not are SQLCODE -103. |
 | Its length | §9.50 SR3, §9.51 SR3, §9.52 SR16-SR19 | The string type is no shorter than the template's minimum length, else SQLCODE -103. A delimited field counts 1, TZH 2. |
@@ -899,7 +899,7 @@ option). CREATE, ALTER and DROP SEQUENCE define, change and drop a sequence
 generator [§11.72-§11.74], in the session's transaction as other definitions
 are, and NEXT VALUE FOR takes its next value [§6.14].
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | Definition | §9.36, §11.72 | Each option at most once. The type exact numeric of scale 0, NUMERIC(18) by default (ID157). Each value whole and held by the type, the increment not 0, the maximum above the minimum, the start within them, else SQLCODE -103. Of NO MAXVALUE, the type's greatest value ascending and -1 descending (ID112). Of NO MINVALUE, 1 ascending and the type's least value descending (ID113). |
 | Values | §9.35 | The first of the current base value plus a multiple of the increment within the bounds. Past them, 2200H of NO CYCLE, else the minimum ascending, the maximum descending. |
@@ -932,7 +932,7 @@ column generation clause). An identity column takes its values from a
 sequence generator of its own [§4.17.12]. A generated column holds the
 value of its generation expression, computed from its row [§4.17.13].
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | Definition | §11.3 SR15, §11.4 SR10, SR11, SR13, SR16 | At most one identity column, of an exact numeric type of scale 0, its options as §9.36 says of that type. Its NOT NULL NOT DEFERRABLE is added unless written. A generation expression references only columns of its table that are not generated, and has no subquery, no set function and no potential source of non-determinism. Of no type written, the column is of its expression's type, else that type is assignable to the column's. A breach is SQLCODE -103. |
 | INSERT | §14.11 SR11b to SR13, GR7e, §15.11 GR3a, GR6a | A generated column is given only DEFAULT in every row. A value given an identity column GENERATED ALWAYS needs an override clause, one GENERATED BY DEFAULT takes only OVERRIDING USER VALUE, and no override clause is written of no identity column given values. OVERRIDING USER VALUE ignores the values given. A row gives its identity column a value of the generator once the other columns have theirs, then its generated columns theirs. |
@@ -958,7 +958,7 @@ generated columns on the column, those drops are not undone apart, and the
 transaction can only roll back. §12.7 GR12h loses a generated column
 only when its generation expression loses EXECUTE on a routine, and
 §11.44 SR4 does not refuse a collation a generation expression names.
-Either would leave an expression that no longer binds, so turborel loses
+Either would leave an expression that no longer binds, so Turborel loses
 such a column as the row above says. A statement that fails after it
 dropped such columns also leaves its transaction able only to roll back.
 The columns of COLUMNS that describe identity and generation are those
@@ -973,7 +973,7 @@ Features F383 (set column not null clause) and F382 (alter column data
 type). Each is an ALTER TABLE action logged as written (RULES.md D33),
 so ROLLBACK undoes it and recovery and a standby apply it again.
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | SET NOT NULL | §11.15 GR1 | Adds a NOT NULL constraint of a name of its own, which the Information Schema shows, once no row any snapshot may see holds a null, else SQLSTATE 23000. The ALTER holds the table's exclusive lock, so a transaction that has written the table and not ended keeps it waiting. Of a column known not null it does nothing (RULES.md D399). |
 | DROP NOT NULL | §11.16 SR2 to SR4, GR1, §11.12 SR6 | Drops the column's own NOT NULL constraints with CASCADE, a domain's left. Refused of a primary key's column, one that bounds a period, and an identity column, SQLCODE -103 (RULES.md D400). |
@@ -989,7 +989,7 @@ Features F200 (TRUNCATE TABLE statement) and F202 (TRUNCATE TABLE: identity
 column restart option). TRUNCATE TABLE deletes every row of a base table
 without a triggered action [§14.10].
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | The table | §14.10 SR2 to SR4, AR2 | A base table of a schema the session owns, which no foreign key references, its own included. A view, a declared local temporary table or a table referenced is SQLCODE -103, another's schema -104. |
 | Its rows | GR5, GR7 | Every row goes, of a temporary table the session's alone. Of no row, the statement completes with no data. |
@@ -1018,7 +1018,7 @@ Features F312 (MERGE statement), F313 (enhanced MERGE statement) and F314
 rows of a table from one source, each row as the first WHEN clause that
 applies to it says [§14.12].
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | The target | §14.12 SR2 to SR4, SR7, SR8, AR1 | A base table, or an updatable view changed as its base table, insertable into if a WHEN NOT MATCHED clause is written. Its exposed name is the correlation name, if written. UPDATE on each column set, DELETE if a clause deletes and INSERT on each column inserted, else SQLCODE -104. A read-only target is SQLCODE -103. |
 | The source | SR11, SR12, §7.6 AR1 | Any table reference but a joined table directly contained, whose exposed name differs from the target's, else SQLCODE -103. SELECT on what it reads. |
@@ -1057,7 +1057,7 @@ table>`, OLD, NEW or FINAL TABLE of an INSERT, a searched UPDATE or
 DELETE, or a MERGE, is read as a table by the query that runs its
 statement [§7.6].
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | Where it stands | §7.5 SR3, §7.17 SR2, SR3d iv, GR1a, §7.19 SR1, §11.32 SR7 | As the one table reference of the FROM clause of a query specification that is the body of a cursor's query, directly run, prepared or declared, of a SELECT INTO, in a routine too, of a WITH list element, one each, or of an INSERT's query. It may also be a MERGE's source. WITH list elements' statements run in the order written, then the query's own (RULES.md D174, D175). In a subquery, a derived table, beside another table reference, in a set operation's operand or in a view, SQLCODE -103, its statement not run. |
 | Its statement | SR11, SR11a | Not FOR PORTION OF, nor positioned. OLD of an INSERT, or of a MERGE that neither updates nor deletes, and NEW or FINAL of a DELETE, or of a MERGE that neither updates nor inserts, are SQLCODE -103. |
@@ -1073,7 +1073,7 @@ and T511 (Transaction counts). GET DIAGNOSTICS reads the diagnostics
 area as [SQL-92's](#queries-and-expressions) does, with what SQL:2023
 adds to it [§23.1].
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | Targets | §23.1 SR1, CR3, §9.1 SR3, SR5 | An item goes to a target of any type its value is assignable to, a number to any numeric type, a character string to any character string type, as FETCH assigns it. A number too large for its target is SQLSTATE 22003, a string cut to fit the warning 01004. Any other target is SQLCODE -103. |
 | ALL | SR2, GR6a, CR4 | ALL, ALL STATEMENT, ALL CONDITION and ALL CONDITION n put the items into one character string, each as `NAME = value`, joined by semicolons. An item whose value is a zero-length string, or spaces alone, which compare equal to one [§8.2 GR3b], is left out. A target of another type is SQLCODE -103, a condition number of no condition SQLSTATE 35000. |
@@ -1106,7 +1106,7 @@ in table definition) and T173 (extended LIKE clause in table definition).
 A `<like clause>` copies another table's columns, and an `<as subquery
 clause>` defines a table from a query [§11.3].
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | LIKE | §11.3 SR9b iii, v, AR2 | Each column of the table or view named, in the clause's place, with its name, its data type and collation, and NOT NULL if known not nullable. No other constraint, no domain and no row. SELECT on what it names, else SQLCODE -104. In a CREATE SCHEMA, a table defined before in it may be named. LIKE in DECLARE LOCAL TEMPORARY TABLE is taken too. |
 | Its options | SR9b ii, iv | Each written once. None of a viewed table. EXCLUDING by default. INCLUDING IDENTITY makes a generator of the new table's own, of the same options, from the start value. INCLUDING DEFAULTS copies each column's own default. INCLUDING GENERATED copies each generation expression, each `<column reference>`'s table name replaced by the new table's. |
@@ -1130,7 +1130,7 @@ Feature F292 (UNIQUE null treatment). A `<unique null treatment>`, NULLS
 DISTINCT or NULLS NOT DISTINCT, says whether a null counts as a value of
 a unique constraint and of the UNIQUE predicate [§4.25.3.2, §8.11, §11.7].
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | A unique constraint | §11.7 SR5, GR2d, GR3 | Written after UNIQUE in a table constraint. NULLS NOT DISTINCT refuses a second row of the same values, a null the same as a null, by any statement, at its end or at commit if deferred (SQLCODE -201). After PRIMARY KEY it is SQLCODE -103, and so in a column constraint [§11.4], whose grammar has none. Keys of both treatments on the same columns are two unique constraints on them [SR6c]. |
 | The UNIQUE predicate | §8.11 GR2 | NULLS NOT DISTINCT is false of two rows equal but for nulls in the same columns. NULLS DISTINCT counts no row with a null. |
@@ -1150,7 +1150,7 @@ Features T121 (WITH (excluding RECURSIVE) in query expression), T122
 [§7.17], and a `<search or cycle clause>` adds a recursive query's
 sequence, cycle mark and path columns [§7.18].
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | WITH | §7.17 SR3c, d, i, GR2a, b | Each query named once, its columns named once or by a `<with column list>` of as many names, else SQLCODE -103. Each read by the query expression's body and by the queries after it, where a table may be, correlated with outer rows as a subquery is. In a query, a subquery, a derived table, a view, INSERT, a CHECK constraint and an assertion. |
 | WITH RECURSIVE | SR3h, j i to viii | Every query of the list has a column list, and none contains another WITH RECURSIVE list. The queries are bound stratum by stratum. Each that reads its stratum is a UNION, one operand of which reads none of the stratum, and every cycle of the stratum passes through such a query. Else SQLCODE -103. |
@@ -1179,7 +1179,7 @@ PARTITION BY its columns is a `<partitioned join table>` [§7.10]. The
 other operand is joined with each of its partitions, and a row a
 partition does not match is given that partition's values [GR4].
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | Where it is written | §7.10 F, SR9a, SR9c, SR9d | An operand of a qualified or natural join that is LEFT, RIGHT or FULL. It is the second of LEFT, the first of RIGHT, and either or both of FULL. Else SQLCODE -103, or -102 of a CROSS or UNION join or of no join. The operand is a table, a derived table, a collection derived table that reads nothing of the first operand, or a joined table in parentheses. |
 | Its columns | SR9b, SR10d | Each names one column of the partitioned operand, else SQLCODE -103, an outer reference included. A corresponding join column of NATURAL or USING is none of them. |
@@ -1206,7 +1206,7 @@ is a `<table primary>` whose query may reference the table references
 before it in its FROM clause [§7.6 SR5, SR20a]. Its rows are its query's
 for each row before it (RULES.md D778).
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | Its syntax | §7.6 F | LATERAL then a `<table subquery>`, else SQLCODE -102. Its correlation name is not optional (SQLCODE -102). |
 | Its table | §7.6 SR10 | The table of its query, its columns named as the query names them, else by their place, renamed by a derived column list. An ORDER BY of the query says which rows OFFSET and FETCH keep. |
@@ -1220,7 +1220,7 @@ concatenated GROUPING SETS), T433 (Multi-argument GROUPING function) and
 T434 (GROUP BY DISTINCT). One query gives subtotals and the grand total
 [§7.13, §6.9].
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | ROLLUP and CUBE | §7.13 SR13, SR14 | ROLLUP of n sets stands for n + 1 grouping sets, the longest first down to (). CUBE stands for 2 to the n, in the order of SR14's bits counted from the left. |
 | GROUPING SETS | SR15, SR16 | Nested sets are promoted. Elements written one after another are concatenated, each set of the first with each of the second, in that order. |
@@ -1239,7 +1239,7 @@ SELECT P, SUM(P) FROM S GROUP BY ROLLUP (P)
 
 the total row's SUM(P) is null, not the sum of every P, as the query of
 that set alone is `SELECT CAST(NULL AS INTEGER), SUM(CAST(NULL AS INTEGER))
-FROM S`. turborel gives the rows the rules define. A column no set
+FROM S`. Turborel gives the rows the rules define. A column no set
 leaves out, or not a grouping column, is summed as it is.
 
 The FROM and WHERE are read once, not once for each set. Each row is
@@ -1255,7 +1255,7 @@ SQL-92 does not reserve, are key words only where they are read.
 Features T625 (LISTAGG) and T626 (ANY_VALUE), set functions of
 ISO/IEC 9075-2:2023 §10.9.
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | ANY_VALUE | §10.9 SR7f, GR7d v | `ANY_VALUE([DISTINCT \| ALL] x)` is one of the values of x not null, of x's type and collation, and null of none. Nulls left out give SQLSTATE 01003, as of any set function. |
 | LISTAGG's syntax | §10.9 SR11 | `LISTAGG([DISTINCT \| ALL] x, 'sep' [ON OVERFLOW ...]) WITHIN GROUP (ORDER BY ...)`. Its separator and filler are character string literals, else SQLCODE -102, and no longer than its result, else -103. x is a character string, else -103. A set function or a subquery in x or a key is -103 [SR11a]. A key is an operand of an ordering operation [§9.14]. |
@@ -1281,7 +1281,7 @@ and LOCALTIMESTAMP (F051-08) with the DATE, TIME and TIMESTAMP types,
 their literals, comparison, CAST and CURRENT_DATE of [Data
 types](#data-types).
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | LOCALTIME, LOCALTIMESTAMP | §6.43 SR2, SR3, GR1 to GR3 | CAST(CURRENT_TIME(p) AS TIME(p) WITHOUT TIME ZONE) and CAST(CURRENT_TIMESTAMP(p) AS TIMESTAMP(p) WITHOUT TIME ZONE), so of the statement's one instant, their fields in the session's displacement. An omitted precision is 0 and 6 [§6.1 SR38]. A precision past 6 is SQLCODE -900. |
 | WITHOUT TIME ZONE | §6.1 SR39 | Written after TIME or TIMESTAMP in a data type, as its default is. WITHOUT is a word there alone. |
@@ -1294,7 +1294,7 @@ Features T441 (ABS and MOD functions), T622 (Trigonometric functions),
 T623 (General logarithm functions) and T624 (Common logarithm
 functions), of §6.31.
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | ABS | §6.31 SR11, GR8 | Of a number, of its declared type, and null of null. −N is always of the type, so 22003 is never raised (RULES.md D333). |
 | MOD | §6.31 SR12, GR9 | Of exact numbers of scale 0, of the divisor's type, or DECFLOAT(34) if either is DECFLOAT (IV140), else SQLCODE -103. The remainder of the dividend's sign, found exactly. A divisor of 0 is SQLSTATE 22012, but a null operand gives null first (RULES.md D332). |
@@ -1309,7 +1309,7 @@ LN, EXP, POWER, SQRT, FLOOR and CEIL or CEILING of ISO/IEC 9075-2:2023
 §6.31, and the set functions STDDEV_POP, STDDEV_SAMP, VAR_POP, VAR_SAMP
 and the binary set functions of §10.9.
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | LN, EXP | §6.31 SR16, SR17, GR12, GR13 | Of a number, DOUBLE PRECISION, or DECFLOAT(34) of a DECFLOAT. LN of 0 or below is SQLSTATE 2201E. EXP past the range of the result is 22003. Null of a null. |
 | POWER, SQRT | §6.31 SR18, SR19, GR14 | DOUBLE PRECISION, or DECFLOAT(34) if either operand is DECFLOAT. 0 to a negative power, and a negative base to a power not a whole number, are 2201F. 0 to the power 0 is 1, and to a positive power 0. A negative base to a whole power is signed as the power is odd or even. SQRT(x) is POWER(x, 0.5), so SQRT of a negative number is 2201F. Past the range, 22003. |
@@ -1338,7 +1338,7 @@ Feature T611 (Elementary OLAP operations), its `<null ordering>` of
 ISO/IEC 9075-2:2023 §10.10. Window functions, the rest of T611, are
 below.
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | Its syntax | §10.10 | NULLS FIRST or NULLS LAST after a key's direction, in a cursor's ORDER BY, ARRAY(query ORDER BY ...), ARRAY_AGG's ORDER BY and LISTAGG's WITHIN GROUP. NULLS followed by neither is SQLCODE -102. |
 | Where nulls go | GR1e ii | Under NULLS FIRST a null is before every value, under NULLS LAST after, ascending and descending alike. Two nulls are peers. Without one, nulls are last ascending and first descending (ID133). |
@@ -1357,7 +1357,7 @@ inverse distribution function's fraction and an outer reference of a
 subquery. DESCRIBE OUTPUT gives a query's primary key or preferred
 candidate key as KEY_TYPE and KEY_MEMBER [§4.27, §20.10 GR6d, GR7c].
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | Base tables | §4.26.3 | A non-deferrable PRIMARY KEY, or a non-deferrable UNIQUE of columns known not null, determines every column. A column is known not null of a non-deferrable NOT NULL or PRIMARY KEY. A generated column is determined by its parametric columns. A non-deferrable UNIQUE NULLS NOT DISTINCT determines every column too (IE015). |
 | Equalities | §4.26.2, §4.26.12 | Of WHERE, each equality AND-component, of rows field by field. Of two columns each determines the other, and of a column and a literal none determines it. A column compared with another deterministic expression of no column has one value too, and one compared with a deterministic expression of columns is determined by them (IE015, notes 68 and 69). A column compared by a collation not its own determines nothing. |
@@ -1400,7 +1400,7 @@ Features E121-02 (ORDER BY columns need not be in select list), E121-03
 table), the `<sort key>` of ISO/IEC 9075-2:2023 §10.10 and §7.17 SR26, in
 a cursor's ORDER BY and ARRAY(query ORDER BY ...) [§6.49 NOTE 207].
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | Its syntax | §10.10, §7.17 SR26b | A key is an unsigned integer, a position as SQL-92 has it, or any value expression, its COLLATE taken as the key's. A key that is not a position contains a column reference, one of a window's PARTITION BY among them, and no query expression, set function or NEXT VALUE FOR [§6.14 SR1], else SQLCODE -103. |
 | A column left out | SR26 d i | A key of a simple table query may read the columns of its table expression the select list leaves out. Each such key is an extended sort key column, computed with the select list and taken away after the sort [GR5], so DESCRIBE and the rows show the result's columns alone. A key of the result's columns alone is computed of its rows [d ii]. |
@@ -1427,7 +1427,7 @@ F866 (FETCH FIRST clause: PERCENT option) and F867 (FETCH FIRST clause:
 WITH TIES option), the `<order by clause>`, `<result offset clause>` and
 `<fetch first clause>` of ISO/IEC 9075-2:2023 §7.17.
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | Where the clauses are | §7.17 | After the body of any query expression. That is at the top of a cursor or a direct query, of a subquery, correlated too, a derived table, a view's query, a WITH element's query and its body, an INSERT's query, ARRAY's query [§6.49 NOTE 207] and a query in parentheses, an operand of a set operation among them. OFFSET, which SQL-92 does not reserve, is the clause only where a count and ROW or ROWS follow it, else an identifier. |
 | Counts | SR27, SR28, §6.4 | A count is a `<simple value specification>`, which is a literal, signed too, a parameter or an embedded variable, of a type exact numeric of scale 0, else SQLCODE -103. \[EXTENSION\] A `?` of a prepared statement is a count too, typed INTEGER, as NTILE's count is [§20.7 GR5a xxxii], since §20.7 gives a row count no type. A count is evaluated once, as the rows are first asked for. |
@@ -1453,7 +1453,7 @@ exclusion, PERCENT_RANK, CUME_DIST, ROW_NUMBER of no ordering,
 WIDTH_BUCKET, the FILTER clause, and the hypothetical set and inverse
 distribution functions.
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | Window functions | §6.10 SR2 | ROW_NUMBER, RANK, DENSE_RANK, PERCENT_RANK, CUME_DIST, NTILE, LEAD, LAG, FIRST_VALUE, LAST_VALUE, NTH_VALUE and every set function, followed by OVER and a window name or specification. One is only in the select list of a query specification, never in WHERE, GROUP BY, HAVING, a set function's argument or a window's definition, else SQLCODE -103. Its arguments, keys and offsets hold no outer reference and no query expression [§9.23 SR3]. |
 | Window names | §7.15 SR2, SR12, SR16 | The WINDOW clause after HAVING names windows, each name once. A window name in the select list, or an existing window name in a later definition, names one of them. A window built on an existing one adds no PARTITION BY, adds no ORDER BY where that one has one, and builds on none that has a frame. Each is SQLCODE -103 otherwise. |
@@ -1538,7 +1538,7 @@ recognition: WINDOW clause) and R030 (Row pattern recognition: full
 aggregate support), of ISO/IEC 9075-2:2023 §4.19 to §4.23, §6.27, §7.7
 to §7.9, §7.15 and §9.41.
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | In FROM | §7.6, §7.7 SR3, SR11 | `<table primary> MATCH_RECOGNIZE (...)` of a table, a view or a derived table, its correlation name optional. Its input's name is seen only in its PARTITION BY and ORDER BY [§7.6 SR8b i 5]. PARTITION BY names columns of the input of a type grouping takes, COLLATE only of a character string, and ORDER BY sort keys an ordering takes, else SQLCODE -103. A result of no columns is -103. |
 | Its output | §7.7 SR7 to SR10, GR5 | ONE ROW PER MATCH gives the partition columns and the measures, one row of each match. ALL ROWS PER MATCH gives the partition columns, the ordering columns, the measures and the rest of the input's columns, of each row of each match, SHOW EMPTY MATCHES the default. A match of no rows gives the row it was sought at, its measures of no rows, COUNT 0 and a navigation null. OMIT EMPTY MATCHES gives none of it, and WITH UNMATCHED ROWS gives each row no match covered, its measures null. Rows `{- -}` excludes give no row. |
@@ -1581,7 +1581,7 @@ array is an ordered collection of elements of one type, at most its
 maximum cardinality of them [§4.12.2]. A row is a sequence of fields, each
 of a name and a type [§4.10].
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | Array types | §6.1 SR43 to SR47 | `<data type> ARRAY [n]`, of any data type of the standard, rows and arrays among them, n from 1 to 65,535 (SQLCODE -900 past it), 65,535 if not written. The geometry types may be an element's. No other type of an extension may. |
 | Row types | §6.1 SR35 to SR42 | `ROW (name type, ...)`, no field named twice (SQLCODE -103). A column, a domain, a CAST's target and a dynamic parameter's type may be either. |
@@ -1621,7 +1621,7 @@ S202 (SQL-invoked routines on multisets). A multiset is an unordered
 collection of elements of one type, each possibly there more than once
 [§4.12.3].
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | Multiset types | §6.1 SR48, §4.12.3 | `<data type> MULTISET`, of any data type of the standard, rows, arrays, multisets and distinct types among them. The geometry types may be an element's. No other type of an extension may. A multiset holds at most 65,535 elements, as an array may (see [Limits](#limits)). Past it is SQLSTATE 2200Q [§10.9 GR3b]. |
 | Constructors | §6.52 | `MULTISET[...]`, of the type its elements bring together [§9.5], `MULTISET[]` where its type is known, and `MULTISET(query)` of one column and `TABLE(query)` of a row of each row's columns, named F1, F2 and so on (UV076). Either query with ORDER BY, or MULTISET's of more than one column, is SQLCODE -103. Of no rows, either is the empty multiset. |
@@ -1658,7 +1658,7 @@ defines a distinct type of a predefined, an array or a multiset type
 [§11.51], and DROP TYPE drops one [§11.59]. Its values are its source type's, and compare
 only with values of the same type [§4.9.5].
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | Definition | §11.51 SR1 to SR7 | `CREATE TYPE n AS <predefined type> \| <array type> [FINAL]` and the two CAST options, in any order, each at most once. The schema is there (3F000) and is its schema definition's, and no type or domain of the schema has the name, else SQLCODE -103. A row type, another distinct type or a type of an extension as its source is SQLCODE -103, as is each option of a structured type but a method specification. |
 | Source type | §11.51 SR7a | An exact type is kept as NUMERIC of its precision and scale and an approximate one as FLOAT of its precision (IV223), so INTEGER is NUMERIC(10, 0). |
@@ -1706,7 +1706,7 @@ functions), S241 (Transform functions) and S261 (Specific type method).
 A structured type [§4.9.3] has attributes, methods and subtypes, and a
 value names its most specific type (RULES.md D81).
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | Definition | §11.51 | `CREATE TYPE n [UNDER s] AS (attributes) [NOT] INSTANTIABLE [NOT] FINAL`, its `<reference type specification>` and its method specifications, the options in any order. A supertype is FINAL or a type of no UNDER privilege, a cycle, an attribute of the type itself [SR8], or a name met twice is SQLCODE -103. |
 | Values | §6.6, §6.18, §6.20, §14.15 | NEW and the constructor function, each attribute's observer `v.a` and mutator `v.a(x)`, and SET of an attribute in UPDATE [§14.15 SR7c]. A type NOT INSTANTIABLE has no constructor. |
@@ -1735,7 +1735,7 @@ attribute of its type and a self-referencing column, and a subtable
 keeps its own rows, a superrow of each in each supertable (RULES.md
 D81).
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | Definition | §11.3 | `CREATE TABLE t OF type [UNDER s] (REF IS c ..., column options)`, in a schema definition too. Its type's columns are its own, so ALTER TABLE adds and drops none [§11.23 SR3]. |
 | Reading | §7.6 | A table named without ONLY is read with each proper subtable's rows, cut to its columns. ONLY reads its own, which needs SELECT WITH HIERARCHY OPTION [AR1b ii 2]. |
@@ -1751,7 +1751,7 @@ S094 (Arrays of reference types), S162 (Subtype treatment for
 references) and S274 (Multisets of reference types). A reference
 [§4.11] is its octets (RULES.md D81).
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | Types | §6.1, §4.11 | `REF(type) [SCOPE table]`, of a column, an attribute, an array's or a multiset's element, a routine's parameter or result. |
 | Generation | §11.51, §11.3, §14.11 | SYSTEM GENERATED from the family's sequence generator, never given twice, a crash included. USER GENERATED of its representation type, given by INSERT with OVERRIDING USER or SYSTEM VALUE. DERIVED from attributes under a unique constraint. |
@@ -1770,7 +1770,7 @@ Feature T181 (Application-time period tables). A period names two
 columns of a table as its start, included, and its end, excluded
 [§4.16].
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | Definition | §11.3 SR1, SR2, GR4e | `PERIOD FOR name (start, end)` among a table's elements, one to a table. Its columns are two of the table's, written as DATE or one timestamp type, each NOT NULL NOT DEFERRABLE or of the primary key, neither identity nor generated, and no column bears the period's name. A temporary table has none, and a typed table's elements cannot write one. Each rule broken is SQLCODE -103. |
 | Period constraint | §11.3 SR2e v 2 B, §11.27 GR2 | `CHECK (start < end)`, named as the table and the period with `_PERIOD` after, numbered past a name its schema has (UV100). A row that breaks it is SQLSTATE 23000. |
@@ -1790,7 +1790,7 @@ the rows it ends as historical system rows [§4.17.2.3]. They are kept in
 a hidden table of their own (RULES.md D82), so the table is read, keyed
 and constrained by its current rows alone.
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | Definition | §11.3 SR1, SR2a, SR3, §11.4 SR6, SR14 | `PERIOD FOR SYSTEM_TIME (start, end)` of a column `GENERATED ALWAYS AS ROW START` and one `GENERATED ALWAYS AS ROW END`, each DATE or a timestamp type, NOT NULL NOT DEFERRABLE implicitly. A table has at most one system-time and one application-time period, and a temporary table none. `WITH SYSTEM VERSIONING` after the table's elements needs the system-time period, and no column is of a reference type. A ROW START or ROW END column of no such period, or a period of other columns, is refused. Each rule broken is SQLCODE -103. |
 | Stamping | §15.11 GR3b, GR3c, §15.14 GR10a iii 1, §9.17 GR16a iii 1 | Each row inserted, updated or merged begins at the transaction timestamp, cast to the start column's type, and ends at the highest value of the end column's type. A row a later transaction updates or deletes is kept, of a versioned table, as a historical row ending at the transaction timestamp. One the transaction began itself is changed in place. One that begins after the transaction timestamp is SQLSTATE 2201H. |
@@ -1807,7 +1807,7 @@ and constrained by its current rows alone.
 
 Feature T502 (Period predicates) [§8.20]:
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | Predicands | §8.20 SR1, SR2 | A `<period reference>` names a period of a table of the query, or of a query it is in, a qualifier choosing among tables. `PERIOD (start, end)` writes one of two values of one type, DATE or a timestamp type. After CONTAINS, a value naming no period is a point in time, DATE or a timestamp. TIME, two types, a period of two tables or an operand that is no period is SQLCODE -103. A `?` bound takes the other bound's type, a `?` point TIMESTAMP(6) WITH TIME ZONE. |
 | Evaluation | §8.20 GR2 to GR4 | Every bound and point is cast to TIMESTAMP(6) WITH TIME ZONE (IL055) under the session's time zone and compared. A null bound of a written period makes the result unknown, judged before any period's order. A written period whose start is not before its end raises 22020. A period reference's null bounds, of an outer join's missing row, make it false. |
@@ -1824,7 +1824,7 @@ CREATE TRIGGER defines a trigger [§11.49] and DROP TRIGGER drops one
 [§11.50]. A statement's changes execute the triggers they activate
 [§4.46, §15.19 to §15.21].
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | Definition | §11.49 SR1 to SR9, SR15, AR1 | The name is new in its schema, and of the schema definition's in one. A BEFORE or AFTER trigger is on a persistent base table, an INSTEAD OF trigger on a view with no CHECK OPTION that no view WITH CHECK OPTION reads, one of each event, with no WHEN condition or column list. The column list's columns are the table's, once each. Each REFERENCING name once, none for the side the event has not, none the same, a transition variable only FOR EACH ROW. Each rule broken is SQLCODE -103, and a schema not owned -104. |
 | The action | SR10, SR12 to SR14, IA046, IA047; ISO/IEC 9075-4:2006 draft §9.19 | Bound as the trigger is defined, as the schema's owner, so its rules and privileges are checked then. INSERT, searched UPDATE and DELETE, MERGE, SELECT INTO, GET DIAGNOSTICS, CALL, or an SQL control statement, SIGNAL or RESIGNAL of [SQL/PSM](#sqlpsm), a compound statement ATOMIC, Part 2's BEGIN ATOMIC list one, else SQLCODE -103. So a schema, transaction, savepoint, connection, session, dynamic or cursor statement, or a parameter, is refused as the trigger is defined. A BEFORE trigger's action changes no SQL-data and has no transition tables, and references no generated column of its new transition variable, else SQLCODE -103. |
@@ -1883,7 +1883,7 @@ PROCEDURE drop one [§11.62], a function is invoked in a value expression
 [§9.18, §10.4], a procedure by CALL [§16.1], and a function's body is a
 RETURN [§16.2].
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | Definition | §11.60 SR1 to SR9, SR13 to SR16, SR19, AR1, CR2 | The schema exists (3F000) and its user owns it (-104). Each characteristic at most once, the SQL-data access written, NO SQL refused. A function's parameters have no mode, and a procedure has no null-call clause, a function no DYNAMIC RESULT SETS. Each parameter named, no two alike, none of a domain or a row type. The body has no host, dynamic or embedded parameter. Each rule broken is SQLCODE -103. |
 | Parameter defaults | §11.60 SR16e, SR19, GR3c vi, §9.18 GR3b ii, §11.23 SR7d, §11.31 SR7f, §11.62 SR4c ii | `DEFAULT value` of a procedure's IN or INOUT parameter (T522, T523), a value expression or NULL, with no host or dynamic parameter. It is bound as the procedure is defined, as the owner of its schema, of a type its parameter takes by store assignment [SR16e i, iii], seeing none of the procedure's parameters. An OUT parameter has none [SR16e ii]. Each refusal is SQLCODE -103. A CALL that takes it binds it again so and evaluates it with its arguments, so a caller of EXECUTE alone takes a default that reads a table. A table, column or routine it names is dropped only with CASCADE, which drops the procedure, as one its body names is (RULES.md D979). |
@@ -1930,7 +1930,7 @@ generic table and descriptor parameters, whose body names its component
 procedures [§11.60], and a `<PTF derived table>` in FROM invokes it [§7.6,
 §9.18]. RULES.md D78 says how.
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | Definition | §11.60 SR4, SR7, SR10, AR3 | RETURNS TABLE of a column list, or of none, or ONLY PASS THROUGH. A generic table parameter is of row or set semantics, set semantics KEEP ON EMPTY or PRUNE ON EMPTY, PASS THROUGH or not. Private parameters, their defaults store-assignable to them. Each component procedure designated is one SQL-invoked procedure, of the parameter list §9.26 gives it, its modes and types alike [SR10h], of no MODIFIES SQL DATA nor more access than the function's [SR10j], describe deterministic [SR10k], each deterministic if the function is [SR10l]. A function of no column list and not ONLY PASS THROUGH has a describe component [SR10m]. The owner holds EXECUTE on each [AR3]. Each rule broken is SQLCODE -103. |
 | Signatures | §9.26 | The private parameters first, INOUT, IN of the finish component. Then of each data parameter its value, of a descriptor parameter its area's name, of each generic table its full and requested row type's names to describe, its cursor row type's and its cursor's to fulfill, its partitioning and ordering descriptors' if of set semantics. Then the result row type's name, to describe only if it has no column list, and the status, INOUT CHARACTER(5). Each name VARCHAR(128) (IL058). Items viii and ix call the result name's type "of Pp", which names no parameter; it is read as VARCHAR(128) too. |
@@ -1948,7 +1948,7 @@ Features T331 (Basic roles) and T332 (Extended roles). CREATE ROLE
 SET ROLE [§19.3], CURRENT_ROLE [§6.4], GRANTED BY of privileges and
 roles [§12.8], and a role as the owner of a schema (RULES.md D75).
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | Authorization cell | §4.42.1.2, §4.42.4 | A session's statements run as its user and the role it set. Their privileges are those of the user, the role, and each role applicable for the role, which is one granted to it, to PUBLIC, or to a role found so. A definition, an abandonment and a grantor are checked with the privileges of the one identifier alone, which take in roles only if it is a role. A trigger or routine runs as its schema's owner alone, and SESSION_USER stays the session's. |
 | CREATE ROLE | §12.4 SR1 to SR3, GR2, AR1, IW141 | The name is no authorization identifier known, so it is no user's, role's, schema owner's, grantor's or grantee's, nor PUBLIC or _SYSTEM (-103). The role is granted WITH ADMIN OPTION by _SYSTEM to the current user, or with WITH ADMIN CURRENT_ROLE to the current role, one that is there (-103). The database's owner creates roles, and each user it allows by ALTER USER ... CREATE ROLE (-104). No user is created of a role's name. |
@@ -2040,7 +2040,7 @@ UNIQUE KEYS 22030. An aggregate of no rows is the null value. An object
 has at most 1,048,576 members (IL051) and an array as many elements
 (IL052), past them 2203E and 2203D.
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | JSON_EXISTS | §8.23 SR1, GR | A predicate, in a search condition or as a BOOLEAN value. It is True if the path gives an item, False if it gives none, Unknown if the context item is null. |
 | JSON_VALUE | §6.28 SR1 to SR5, GR; §9.48 | The one scalar the path gives, cast to the returned type. Null if the context item is null, and of the SQL/JSON null. An array or object is 2203F, two items 22034, an item of a type that does not cast to the returned type 2203G, and a cast's exception is its own, 22018 say. |
@@ -2053,11 +2053,11 @@ has at most 1,048,576 members (IL051) and an array as many elements
 | starts with of a variable | §9.46 SR8 | The variable is an argument of a character string without FORMAT JSON, else -103. |
 | RETURNING | §6.28 SR1, SR2; §6.35 SR1b; §10.13 SR2 | JSON_VALUE returns a predefined character string, numeric, BOOLEAN or datetime type, else -103, and JSON_QUERY a character string type, else -103. Without RETURNING each returns CHARACTER VARYING(32767) (ID074, ID101). A binary string type for JSON_QUERY, and FORMAT JSON ENCODING of a binary string anywhere, are valid SQL not implemented, -900. ENCODING of a character string is -103 [§10.12 SR8, §10.13 SR2a]. A cast that cuts a string completes with the warning 01004, as CAST does. |
 | Wrappers and quotes | §6.35 SR6 to SR9; §9.49 GR4, GR5 | WITHOUT ARRAY is the default. WITH ARRAY WRAPPER is UNCONDITIONAL. WITH CONDITIONAL ARRAY WRAPPER leaves a sequence of one array or object as it is and wraps any other, a lone scalar included, as §9.49 GR4a iv says. An empty sequence is never wrapped, so ON EMPTY applies. OMIT QUOTES casts a lone character string to the returned type, and KEEP QUOTES, the default, serializes it in quotation marks. A quotes behavior WITH a wrapper is -103 [SR8]. |
-| ON EMPTY and ON ERROR | §6.28 SR4, SR5; §6.35 SR4, SR5; §8.23 SR1; §9.48 GR4, GR5; §9.49 GR4c, GR6; §9.43 GR2a iii | NULL ON EMPTY and NULL ON ERROR are implicit, and FALSE ON ERROR of JSON_EXISTS. ON ERROR replaces an exception condition, which is an error of SQLSTATE class 22, data exception, alone. A limit of turborel's, SQLCODE -900, and a Syntax Rule broken are raised whatever ON ERROR says. ERROR ON EMPTY makes an empty sequence 22035, an exception ON ERROR then replaces, so ERROR ON EMPTY with NULL ON ERROR, written or implicit, is null [§9.48 GR4c i, GR5c]. DEFAULT is any value expression, a column's or a `?` too, cast to the returned type, which CAST is to take, else -103. A cast of the DEFAULT ON EMPTY that fails is an exception ON ERROR replaces [GR4c iii], and of the DEFAULT ON ERROR one raised [GR5d i]. A DEFAULT's value expression is evaluated only for a row that takes it [GR4c iii, GR5d]. One that can raise an exception is bound as a CASE of which behavior the row takes, one that cannot is evaluated with the other operands, as no row could tell. NEXT VALUE FOR in a DEFAULT draws of every row, as §6.14 GR1a draws of each row whatever is taken, and is in no CASE [§6.14 SR2], so the operator's DEFAULTs are then all arguments. An exception the value expression raises as it is evaluated, before its cast, is raised. JSON_QUERY's text longer than its returned type is 22001 whatever ON ERROR says [§9.43 GR2a iii]. |
+| ON EMPTY and ON ERROR | §6.28 SR4, SR5; §6.35 SR4, SR5; §8.23 SR1; §9.48 GR4, GR5; §9.49 GR4c, GR6; §9.43 GR2a iii | NULL ON EMPTY and NULL ON ERROR are implicit, and FALSE ON ERROR of JSON_EXISTS. ON ERROR replaces an exception condition, which is an error of SQLSTATE class 22, data exception, alone. A limit of Turborel's, SQLCODE -900, and a Syntax Rule broken are raised whatever ON ERROR says. ERROR ON EMPTY makes an empty sequence 22035, an exception ON ERROR then replaces, so ERROR ON EMPTY with NULL ON ERROR, written or implicit, is null [§9.48 GR4c i, GR5c]. DEFAULT is any value expression, a column's or a `?` too, cast to the returned type, which CAST is to take, else -103. A cast of the DEFAULT ON EMPTY that fails is an exception ON ERROR replaces [GR4c iii], and of the DEFAULT ON ERROR one raised [GR5d i]. A DEFAULT's value expression is evaluated only for a row that takes it [GR4c iii, GR5d]. One that can raise an exception is bound as a CASE of which behavior the row takes, one that cannot is evaluated with the other operands, as no row could tell. NEXT VALUE FOR in a DEFAULT draws of every row, as §6.14 GR1a draws of each row whatever is taken, and is in no CASE [§6.14 SR2], so the operator's DEFAULTs are then all arguments. An exception the value expression raises as it is evaluated, before its cast, is raised. JSON_QUERY's text longer than its returned type is 22001 whatever ON ERROR says [§9.43 GR2a iii]. |
 | Dynamic parameters | §20.7 GR5a, GR5b | No rule types a `?` here. A `?` context item or argument FORMAT JSON is CHARACTER VARYING(32767) and a DEFAULT the returned type \[EXTENSION\]. An argument without FORMAT JSON is refused. |
 | Where written | §6.3, §8.1; §9.16 SR1g, SR1h, SR1al; §11.9 CR2 | JSON_VALUE, JSON_QUERY and the constructors wherever a value is, and JSON_EXISTS and IS JSON wherever a predicate is, in queries and views. JSON_VALUE, JSON_QUERY and JSON_EXISTS are potential sources of non-determinism, so a CHECK constraint or a generation expression holding one is SQLCODE -103. The constructors, the aggregates and IS JSON may be there. |
 | Key words | §5.2 | JSON_EXISTS, JSON_VALUE and JSON_QUERY are no key words of SQL-92, so each stays an identifier, the operator only before a parenthesis. PASSING, RETURNING, FORMAT, JSON, ENCODING, ERROR, EMPTY, ARRAY, OBJECT, WITHOUT, CONDITIONAL, UNCONDITIONAL, WRAPPER, KEEP, OMIT, QUOTES, SCALAR and STRING are read only where the operators' Formats have them, so a column of any of those names stays one. |
-| IS JSON | §8.22 SR1 to SR4, GR | A predicate wherever one is written. True if the character string is JSON text of the kind named, VALUE, the default, ARRAY, OBJECT, or SCALAR, neither, and, WITH UNIQUE KEYS, of no object of two members of one key. It is False otherwise, of a text that is no JSON text too, and Unknown of the null value. IS NOT JSON is its negation [SR4]. FORMAT JSON is implicit [SR1]. An input of no character string is SQLCODE -103, a binary string -900. A text beyond turborel's limits is -900, no answer. |
+| IS JSON | §8.22 SR1 to SR4, GR | A predicate wherever one is written. True if the character string is JSON text of the kind named, VALUE, the default, ARRAY, OBJECT, or SCALAR, neither, and, WITH UNIQUE KEYS, of no object of two members of one key. It is False otherwise, of a text that is no JSON text too, and Unknown of the null value. IS NOT JSON is its negation [SR4]. FORMAT JSON is implicit [SR1]. An input of no character string is SQLCODE -103, a binary string -900. A text beyond Turborel's limits is -900, no answer. |
 | JSON_OBJECT | §6.34 SR5, SR6, GR2, GR5a | Members written `[KEY] name VALUE value` or `name : value` (T814). A name is a character string, else -103, and a null one is 22004. A value of a string, number or truth value is kept, one of another type cast to CHARACTER VARYING(32767) (ID100, IV179), a datetime among them. FORMAT JSON parses it under the key uniqueness constraint. NULL ON NULL is the default, and ABSENT ON NULL leaves a member bound to the SQL/JSON null out. WITH UNIQUE KEYS makes two members of one name 22030, those left out too. Of no members, `{}`. |
 | JSON_ARRAY | §6.34 SR7, GR3, GR4, GR5a | By enumeration, its elements in order. By query, of a query of degree 1, else -103 [SR7c], its column's values in the order of its ORDER BY, `[]` of no rows. A lone scalar subquery makes it by query [SR7d]. ABSENT ON NULL is the default. An element FORMAT JSON is parsed WITHOUT UNIQUE KEYS (IV156). |
 | JSON_OBJECTAGG, JSON_ARRAYAGG | §10.11 SR1 to SR5, GR | Set functions, with FILTER and OVER, of a group's rows, nulls kept, and the null value of no rows. JSON_OBJECTAGG is NULL ON NULL and WITHOUT UNIQUE KEYS by default, and a null name is 22004. JSON_ARRAYAGG's ORDER BY (T813) orders the elements, its keys orderable, else -103 [§9.14 SR3]. Without one, the order is that the rows are read in (US044). ABSENT ON NULL is its default. A grouping past its work area spills them as it spills every set function. They are no potential source of non-determinism, so a constraint may hold them. |
@@ -2087,7 +2087,7 @@ Features T271 (Savepoints) and T272 (Enhanced savepoint management).
 SAVEPOINT [§17.5], RELEASE SAVEPOINT [§17.6] and ROLLBACK TO SAVEPOINT
 [§17.8] at the savepoint levels of §4.43.2 (RULES.md D88).
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | SAVEPOINT | §17.5 GR1 to GR4, §4.41.2.4, IL208 | A savepoint of the name at the current level is destroyed, then one is established here. Past 1,024 in the transaction, 3B002, the statement failing alone. With no transaction active, it initiates one. |
 | RELEASE SAVEPOINT | §17.6 GR2, GR3 | The savepoint of the name at the current level and every one established after it at that level are destroyed, the changes kept. A name of none, with no transaction active too, is 3B001. |
@@ -2115,6 +2115,8 @@ SQLSTATE 42000, SQLCODE -101. \[EXTENSION\] One that begins a statement
 and whose contents begin with `+` holds hints, of which
 VECTOR_WAIT_FRESH is read (RULES.md D105).
 
+---
+
 ## SQL/PSM
 
 Persistent stored modules, ISO/IEC 9075-4, written from its 2006 draft
@@ -2124,7 +2126,7 @@ compound statement, local variables, conditions, cursors and handlers,
 the control statements, SIGNAL and RESIGNAL, and SQL-server modules.
 
 Subfeatures P002-01 to P002-15 of P002 (Computational completeness) are
-claimed: the compound statement, the handler, condition and SQL variable
+claimed. They are the compound statement, the handler, condition and SQL variable
 declarations, the assignment, CASE, IF, ITERATE, LEAVE, LOOP, REPEAT,
 WHILE and FOR statements, and SIGNAL and RESIGNAL [Annex F Table 5].
 P002 itself is not. A feature claimed is claimed with every subfeature
@@ -2137,20 +2139,20 @@ P002 [§21.1].
 P001 (Stored modules), P004 (Extended CASE statement), P005 (Qualified
 SQL variable references), P006 (Multiple assignment) and P007 (Enhanced
 diagnostics management) are implemented, and P003 (Information Schema
-views) as its four views, P003-01 to P003-04; its short name views
-MODULES_S and MODULE_COL_USAGE [§18.8] are not. None of them is
-claimed: each implies P002, P003 through P001 [§21.3 Table 4], and a
+views) as its four views, P003-01 to P003-04, with their short name views
+MODULES_S and MODULE_COL_USAGE [§18.8]. None of them is claimed, as each
+implies P002, P003 through P001 [§21.3 Table 4], and a
 feature is claimed only with the features it implies [ISO/IEC
 9075-2:2023 §25.3]. P008 (Comma-separated predicates in simple CASE
 statement), which implies none, is claimed.
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | Where a program stands | §4.10.7, §9.19, §11.2, §4.10.6 | An SQL control statement is a routine's body, a trigger's action, a statement of another one, or a statement run directly, alone a procedure of no parameters. A compound statement and the other control statements are not preparable, SQLCODE -103, but SIGNAL and RESIGNAL are. |
 | COMMIT and ROLLBACK | §14.1 SR6, §14.13 SR9, §4.10.4; 2023 §11.60 SR23f | In an ATOMIC compound statement or a FOR, SQLCODE -103 [SR6, SR9], but ROLLBACK TO SAVEPOINT in an ATOMIC one, which goes back to a savepoint established in it [2023 §17.8 GR3c]. In a routine's body, SQLCODE -103 (IA078), but ROLLBACK TO SAVEPOINT. In a control statement NOT ATOMIC run directly, a non-atomic execution context, they end the transaction, its cursors closed [2023 §17.7 GR3], and the statements after run in a new one, begun as the first needs one. In a handler's action while an ATOMIC compound statement runs, an atomic execution context, SQLSTATE 2D000 [2023 §17.7 GR2, §17.8 GR2]. A statement after one that changes a definition sees it. |
-| Compound statement | §14.1 SR1 to SR17, GR1 to GR5 | Its declarations in order, variables and conditions, then cursors, then handlers, its statements, and its labels, the ending one the beginning one's. No two variables, conditions, cursors or handlers' condition values alike in it. NOT ATOMIC is the default. ATOMIC, an exception no handler handles undoes it whole. UNDO handlers only in an ATOMIC one. Its variables are created, of their defaults, as it begins, its cursors destroyed as it ends. |
-| Atomic statements | ISO/IEC 9075-2:2023 §4.41.5 | Each statement of a program but CALL, RETURN, a compound statement NOT ATOMIC and the control statements is atomic: one that fails is undone alone, its program's earlier changes kept for a handler. |
-| Variables | §14.4, §6.2 SR3 to SR7, §6.3 | Of a data type or a domain, several to one declaration. The default is a `<default option>`, else the domain's, else null. A name is found in the innermost scope that has it: a query's own columns first, then each compound statement's variables inward to outward, then the routine's parameters. A compound statement's label, written or implicit, qualifies its variables (P005). |
+| Compound statement | §14.1 SR1 to SR17, GR1 to GR5 | Its declarations in order, variables and conditions, then cursors, then handlers, its statements, and its labels, the ending one the beginning one's. No two variables, conditions, cursors or handlers' condition values alike in it. NOT ATOMIC is the default. Of an ATOMIC one, an exception no handler handles undoes it whole. UNDO handlers only in an ATOMIC one. Its variables are created, of their defaults, as it begins, its cursors destroyed as it ends. |
+| Atomic statements | ISO/IEC 9075-2:2023 §4.41.5 | Each statement of a program but CALL, RETURN, a compound statement NOT ATOMIC and the control statements is atomic. One that fails is undone alone, its program's earlier changes kept for a handler. |
+| Variables | §14.4, §6.2 SR3 to SR7, §6.3 | Of a data type or a domain, several to one declaration. The default is a `<default option>`, else the domain's, else null. A name is found in the innermost scope that has it. A query's own columns come first, then each compound statement's variables inward to outward, then the routine's parameters. A compound statement's label, written or implicit, qualifies its variables (P005). |
 | Assignment | §14.5 SR1 to SR6, GR1 | Of a variable, a parameter, a field of one, an array element as UPDATE's SET assigns it, or a BEFORE trigger's new row column. A list of targets takes the fields of a row value, or a subquery's one row, its targets null of no row and SQLSTATE 21000 of more (P006). |
 | CASE and IF | §14.6, §14.7 | The first branch whose condition is true, else ELSE's. A simple CASE compares rows (P004) and lists of WHEN operands (P008). With no branch true and no ELSE, SQLSTATE 20000. |
 | Iterations | §14.8 to §14.13 | LOOP, WHILE and REPEAT, with labels. LEAVE names any statement it is in, ITERATE an iteration. FOR declares and opens its cursor, named or not, its columns read-only variables qualified by its label, positioned UPDATE and DELETE of its named cursor taken. A loop checks for cancellation each iteration, so one that never ends fails with SQLCODE -920. |
@@ -2167,8 +2169,8 @@ statement), which implies none, is claimed.
 | EXECUTE on a module | §8.1 SR1, §10.1 to §10.3, §9.21 GR2 | What invokes a module's routine needs EXECUTE on the module, read so where §8.1 SR1 names the routine's privilege, as §10.3 GR5 abandons what invokes one at its revoke. Of a module, EXECUTE alone is granted or revoked [§10.2 SR1], else SQLCODE -103. The owner of its schema holds it of `_SYSTEM`, grantable once it holds grantably each privilege the routines need [§10.1 GR1]. A revoke abandons the views, constraints, generated columns, triggers and routines whose owners it leaves without it, RESTRICT refusing it with SQLSTATE 2B000. |
 | DROP MODULE | §9.22 SR1 to SR3, GR1, GR2 | Of a module of a schema its user owns. RESTRICT refused while anything outside the module invokes a routine of it, SQLCODE -103. CASCADE drops those too. |
 | What else drops a module | §9.2 GR1 to GR3, §9.25, §10.3 GR7 | A drop or revoke that takes one of its routines takes the whole module, its other routines with it. DROP SCHEMA with CASCADE drops the schema's modules, RESTRICT refused naming the first, and with either those of other schemas whose SCHEMA or PATH names it. |
-| Views of modules | §18.1 to §18.4, §18.6, §18.7, §19.1 to §19.4; ISO/IEC 9075-11:2006 draft §5.47, §6.40 | MODULES, MODULE_PRIVILEGES, MODULE_TABLE_USAGE, MODULE_COLUMN_USAGE and ROLE_MODULE_GRANTS, with the draft's definitions, over the Definition Schema's MODULES, MODULE_PRIVILEGES, MODULE_TABLE_USAGE and MODULE_COLUMN_USAGE. ROUTINES gains MODULE_CATALOG, MODULE_SCHEMA and MODULE_NAME, and shows a module's routine to who holds EXECUTE on the module [§18.7], PARAMETERS following, as it reads ROUTINES. MODULE_AUTHORIZATION is null, as a server module has no `<module authorization clause>` [§19.4 Description 5]. CREATED and LAST_ALTERED are the CURRENT_TIMESTAMP of its CREATE MODULE, the same, as no statement alters a module [§19.4 Description 7, 8] (Feature T011). MODULES shows them as MODULE_CREATED and MODULE_LAST_ALTERED, the names its Conformance Rules give them. The usage views show a table or column as its routines' bodies bind now, not the module's own declared tables. |
-| Short name views of modules | §18.8 | MODULE_COL_USAGE and MODULES_S, the draft's definitions over MODULE_COLUMN_USAGE and MODULES, each column named by an `<as clause>` as the draft's `<view column list>` names it. Corrected: MODULE_COL_USAGE, which has no `<from clause>` in the draft, reads MODULE_COLUMN_USAGE, whose columns it names; MODULES_S's DEFAULT_SCHEMA reads MODULES's DEFAULT_SCHEMA_NAME [§18.4]. |
+| Views of modules | §18.1 to §18.4, §18.6, §18.7, §19.1 to §19.4; ISO/IEC 9075-11:2006 draft §5.47, §6.40 | MODULES, MODULE_PRIVILEGES, MODULE_TABLE_USAGE, MODULE_COLUMN_USAGE and ROLE_MODULE_GRANTS, with the draft's definitions, over the Definition Schema's MODULES, MODULE_PRIVILEGES, MODULE_TABLE_USAGE and MODULE_COLUMN_USAGE. ROUTINES gains MODULE_CATALOG, MODULE_SCHEMA and MODULE_NAME, and shows a module's routine to who holds EXECUTE on the module [§18.7], PARAMETERS following, as it reads ROUTINES. MODULE_AUTHORIZATION is null, as a server module has no `<module authorization clause>` [§19.4 Description 5]. CREATED and LAST_ALTERED are the CURRENT_TIMESTAMP of its CREATE MODULE, the same, as no statement alters a module [§19.4 Description 7, 8] (Feature T011). MODULES shows them as MODULE_CREATED and MODULE_LAST_ALTERED, the names its Conformance Rules give them. The usage views show a table or column as its routines' bodies bind when the view is read, not the module's own declared tables. |
+| Short name views of modules | §18.8 | MODULE_COL_USAGE and MODULES_S, the draft's definitions over MODULE_COLUMN_USAGE and MODULES, each column named by an `<as clause>` as the draft's `<view column list>` names it. Two of the draft's definitions are corrected. MODULE_COL_USAGE, which has no `<from clause>` in the draft, reads MODULE_COLUMN_USAGE, whose columns it names. MODULES_S's DEFAULT_SCHEMA reads MODULES's DEFAULT_SCHEMA_NAME [§18.4]. |
 
 The words of Part 4 that are no key words of SQL-92, IF, ELSEIF, LOOP,
 WHILE, REPEAT, UNTIL, LEAVE, ITERATE, DO, HANDLER, EXIT, UNDO, SIGNAL,
@@ -2176,6 +2178,7 @@ RESIGNAL, SQLEXCEPTION, SQLWARNING, CONDITION and STACKED, stay
 identifiers, read as words where a program reads them. Those Part 4
 reserves are never a correlation name written without AS.
 
+---
 
 ## SQL/XML
 
@@ -2234,7 +2237,7 @@ DOCUMENT, CONTENT and SEQUENCE options, NAMESPACE without ELEMENT, NO
 NAMESPACE with ELEMENT), and X400 (Name and identifier mapping), by
 which an application invokes the mapping of XML Names to identifiers
 [§9.3], are claimed. X121 (XML parameters in
-external routines) is not, as turborel has no external routine. Every
+external routines) is not, as Turborel has no external routine. Every
 expression of XQuery 1.0 is evaluated. Every function of XQuery 1.0
 Functions and Operators is built in, with the optional parts the rows
 below say. Its Minimal Conformance [XQuery
@@ -2250,11 +2253,11 @@ importing and validating by registered XML Schemas, importing
 registered XQuery modules, and serializing a query's result by
 XMLSERIALIZE with the parameters of [XQuery Appendix C.3].
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | The XML types | §4.2.2, §6.1 SR1 to SR4, GR1 | XML(DOCUMENT), XML(CONTENT), each UNTYPED, ANY or XMLSCHEMA, and XML(SEQUENCE). XML alone is XML(SEQUENCE), and DOCUMENT or CONTENT alone is ANY [SR2, SR3b]. A type of XMLSCHEMA's descriptor holds the indicated registered XML Schema, by its name [§4.2.6], and the indicated namespace and global element declaration's NCName, if any [SR4, GR1d to GR1f]; it is written with ID and the full name, kept in the catalog and described over a connection with them. |
 | What a definition names | §4.2.6 | The registered XML Schema an `<XML valid according to what>` of a view, a CHECK, a domain constraint, an assertion, a trigger or a routine indicates is the one it indicated as it was created, kept with the definition and taken whenever it is used, invoked or evaluated; the definition depends on it (RULES.md D106). So are the in-scope schema definitions of a validate expression of its query [§10.20 SR2e], and \[EXTENSION\] the registered XQuery modules its queries import [XQuery §4.11]: DROP XQUERY MODULE RESTRICT is refused while one does, CASCADE drops it, a generated column refusing even CASCADE. |
-| `<XML valid according to clause>` | §11.6 SR1 to SR4, AR1, GR1 | ID a `<registered XML Schema name>` [SR1]; URI a target namespace, NO NAMESPACE the zero-length one, LOCATION a schema location too, of the registered XML Schemas the user may use, the one the choice below takes [SR2b ii]; of none, SQLCODE -103 [SR2c]. The element clause's namespace, else the target namespace [SR4a], and its ELEMENT, an `<identifier>`'s text, must be the registered XML Schema's, else SQLSTATE 2201M or 2201N as the clause is bound [SR4b, SR4d iii, GR1]. Its user, or of an SQL schema statement not under SQL SECURITY INVOKER its schema's owner, may use it [AR1] (`catalog::xml_schemas::may_use`), else SQLCODE -104. One permanently registered is SQLCODE -900, as turborel holds none of its components. |
+| `<XML valid according to clause>` | §11.6 SR1 to SR4, AR1, GR1 | ID a `<registered XML Schema name>` [SR1]; URI a target namespace, NO NAMESPACE the zero-length one, LOCATION a schema location too, of the registered XML Schemas the user may use, the one the choice below takes [SR2b ii]; of none, SQLCODE -103 [SR2c]. The element clause's namespace, else the target namespace [SR4a], and its ELEMENT, an `<identifier>`'s text, must be the registered XML Schema's, else SQLSTATE 2201M or 2201N as the clause is bound [SR4b, SR4d iii, GR1]. Its user, or of an SQL schema statement not under SQL SECURITY INVOKER its schema's owner, may use it [AR1] (`catalog::xml_schemas::may_use`), else SQLCODE -104. One permanently registered is SQLCODE -900, as Turborel holds none of its components. |
 | XMLVALIDATE | §6.20, §10.22 | DOCUMENT, CONTENT or SEQUENCE of an XML value [§6.9 SR1], of the type SR3 gives: of a DOCUMENT or CONTENT type, of XMLSCHEMA of what the clause indicates, else ANY; of XML(SEQUENCE), XML(SEQUENCE). The null value of the null value [GR2]; DOCUMENT of no document SQLSTATE 2200M, CONTENT of no one document node 2200N, an atomic value, attribute or text node 2201J [GR3]; the empty sequence of the empty sequence [GR4]. Each element is validated by §10.22, XQuery's `validate strict` (`xml::schema::validate`): of DOCUMENT the document node, its identity constraints and IDs checked; else each element child of a document node, and each element, alone [GR6a iii 2 C, GR6b iii]. Its registered XML Schema is the clause's, else its namespace's the user may use, as the choice below takes, none 2201L [GR6a iii 2 A, GR6b i]; an element not of the element clause's QName 2201P, namespace 2201Q [B, ii]; one not valid 2201R [D, iv]; a document node's child no element, comment or processing instruction 2201K [GR6a iii 1]. Comments and processing instructions copied [§10.18] [GR6a iii 3, GR6c]. The nodes made are typed, as XQuery's data model types them [XQueryDM §3.3]. |
 | IS VALID | §8.5, §6.4 | Of one XML value [SR1], IS NOT its negation [SR3]; a `<when operand>` of a simple CASE. Unknown of the null value [GR2]; False of a value not of the shape DCS asks [GR3 to GR5b], True of an empty sequence of SEQUENCE [GR5a]; else True AND each item's truth: an element of no registered XML Schema found Unknown [GR7a iii 3 B I, GR7b ii 1], one of another QName or namespace than the element clause's, or not valid by §10.22, False [GR7a iii 1, 3 B II, GR7b ii 2], a comment or processing instruction True [GR7c]. Anywhere a predicate is, a CHECK too. |
 | XML values | §4.2.3 | An XQuery sequence of nodes and atomic values. A value held in a column is its stored form (RULES.md D106): in the row when short, else as the table's large objects, logged and recovered as large objects are. One inside an array, a multiset, a row or a structured value is held whole in that value's row, its stored form at most 64 MiB, else SQLCODE -900. |
@@ -2295,7 +2298,7 @@ XMLSERIALIZE with the parameters of [XQuery Appendix C.3].
 | Registered XQuery modules | XQuery §4.2, §4.11, §5.2.5 | \[EXTENSION\] Registered by CREATE XQUERY MODULE, of a `<schema qualified name>` in a schema its creator owns, from one library module, a `<character string literal>`, of a target namespace of nonzero length, else SQLCODE -103; one not a library module err:XPST0003, any static error of it or of what it imports SQLSTATE 10000. Analysed as it is registered in a static context of its own, its schema imports and module imports importing among the registered XML Schemas and XQuery modules its schema's owner may use; those imported kept, depended on and imported again whenever it is imported. A duplicate name SQLCODE -103. ALTER XQUERY MODULE replaces its text and location, analysed and its imports recorded again, refused, SQLCODE -103, if a module importing it or a definition keeping it would no longer analyse or bind. DROP XQUERY MODULE RESTRICT is refused while a module imports it, CASCADE drops those, a cycle whole; DROP XML SCHEMA CASCADE drops the modules importing it, DROP SCHEMA CASCADE the schema's. Logged as its statement's text, its drop as a drop record, checkpointed with the catalog, replayed by recovery and a standby. |
 | USAGE on registered XQuery modules | XQuery §5.2.5 | \[EXTENSION\] Granted and revoked by GRANT and REVOKE USAGE ON XQUERY MODULE as on a registered XML Schema: USAGE or ALL PRIVILEGES alone, else SQLCODE -103; its schema's owner holds it with grant option; a grant needs it held grantably, else warning 01007, and none held is -104; REVOKE takes the grants named or their grant option, with the grants they abandon and, of each schema whose owner it leaves without USAGE, the registered XQuery modules that imported it, dropped as DROP XQUERY MODULE CASCADE drops them, RESTRICT refusing that with SQLSTATE 2B000; a grant not made warns 01006. A query imports, and a module registered imports, among the modules its user, or its schema's owner, holds USAGE on (`catalog::xquery_modules::may_use`). USAGE_PRIVILEGES shows each, of OBJECT_TYPE XQUERY MODULE. |
 
-| Choice | Rules | turborel |
+| Choice | Rules | Turborel |
 |---|---|---|
 | XML alone; DOCUMENT and CONTENT alone | §6.1 SR2, SR3b | XML(SEQUENCE); ANY. |
 | The type of XMLPARSE | §6.16 SR1 | UNTYPED, as every node a parse makes is. |
@@ -2307,7 +2310,7 @@ XMLSERIALIZE with the parameters of [XQuery Appendix C.3].
 | The binary encoding | §6.6 SR1b, §6.14 GR1b, §6.15 GR1b, §6.19 GR3b | HEX, of XMLCAST, XMLELEMENT, XMLFOREST, XMLTEXT and XMLMAP of no ENCODING in the scope of no XMLBINARY: a binary string is an `xs:hexBinary`, in upper case. |
 | The publishing operators' returning clause | §6.11 SR1, §6.12 SR1, §6.14 SR10, §6.15 SR4, §6.17 SR4, §6.19 SR1, §11.2 SR1 | RETURNING CONTENT, as XMLDOCUMENT's, so what they make is stored in a DOCUMENT or CONTENT column; XMLAGG's, implementation-dependent, too. |
 | XMLAGG of no ORDER BY | §11.2 GR2d | The order in which the rows are read. |
-| The registered XML Schema of a URI | §11.6 SR2b | turborel identifies registered XML Schemas by name [§4.2.6], so SR2b ii: of those of the target namespace, and of the schema location if written, that the user may use, the one of the least name, schema then identifier; the permanently registered ones last. (`db/definitions/xml_schemas/according.rs`) |
+| The registered XML Schema of a URI | §11.6 SR2b | Turborel identifies registered XML Schemas by name [§4.2.6], so SR2b ii: of those of the target namespace, and of the schema location if written, that the user may use, the one of the least name, schema then identifier; the permanently registered ones last. (`db/definitions/xml_schemas/according.rs`) |
 | Whether the namespace and element must be there | §11.6 SR4b, SR4d iii | They must: one not there is SQLSTATE 2201M or 2201N as the clause or type is bound, as GR1 would raise. |
 | The registered XML Schema of an element, data-driven | §6.20 GR6a iii 2 A II 2, GR6b i 2, §8.5 GR7a iii 3 A II 2, GR7b i 2 | Of the registered XML Schemas of the element's namespace that the user may use, the one of the least name, the permanently registered ones last, chosen as the statement is bound (`binder/xml/valid.rs`). |
 | A prefix XQuery makes | XQuery §3.7.4 | `ns1`, `ns2` and on, of an attribute in a namespace with no prefix; a prefix bound to another URI on the element gets its next free number, as `p1`. |
@@ -2316,7 +2319,7 @@ XMLSERIALIZE with the parameters of [XQuery Appendix C.3].
 | How an application invokes the mappings of names | §4.10.3 NOTE 10, §4.10.4 NOTE 11, §9.1, §9.3; Feature X400 | \[EXTENSION\] In SQL, `XMLNAME_TO_IDENTIFIER ( <character value expression> )`, the delimited identifier an XML Name maps to [§9.3 GR5], in double quotes, each double quote doubled; and `IDENTIFIER_TO_XMLNAME ( <character value expression> [ , { PARTIALLY \| FULLY } ESCAPED ] )`, the XML Name an identifier's characters map to [§9.1], PARTIALLY ESCAPED by default. §9.2's multi-part names are not taken, as a string is no sequence of identifiers. Each gives CHARACTER VARYING of the longest mapping its argument's declared length allows, at most 32,767 (twice it and 2, nine times it), a longer result SQLSTATE 22001, null of null. No error of the draft arises: §9.3 GR4's unmappable XML Name needs a character SQL_TEXT lacks (`functions/xml/names.rs`, `parser/xml/names.rs`). In Rust, `turborel::xml::{name_of, name_of_parts, identifier_of, delimited}` (`xml/identifiers.rs`). |
 | A null element mapped | §9.8 GR9j iii 2 A, §4.9 Table 2 | `<element xsi:nil="true"/>` declares the prefix `xsi`, so the text, parsed as CONTENT [§10.13 GR4c i 1 B, §6.6 GR3b], is namespace-well-formed. |
 | How USAGE on a registered XML Schema is granted | §4.7.1; Annex B 2a | GRANT and REVOKE USAGE ON XML SCHEMA `<registered XML Schema name>`, as ISO/IEC 9075-2:2023 §12.2, §12.3 and §12.7 grant and revoke USAGE on a sequence generator (`db/usage/xml_schemas.rs`). On a permanently registered one every user holds it, not grantably, so a GRANT grants nothing (01007) and a REVOKE revokes nothing (01006). |
-| The permanently registered XML Schemas | §4.2.6 Table 1; Annex B 1b | Named INFORMATION_SCHEMA.XS, XSI and SQLXML, after Table 1's prefixes; each one's schema location URI its target namespace URI followed by `.xsd`. XS has the 41 global element declarations of the Schema for Schemas and its datatypes [Schema1 Appendix A, Schema2 Appendix A], each non-deterministic, and the namespaces of XML Schema and of `xml`, which it imports; XSI no element declaration; SQLXML `sqltype` and `sqlname` [§22.1], deterministic. They are constants, not catalog objects, and every user holds USAGE on them (`catalog/xml_schemas/permanent.rs`). Their components are read from documents kept in the tree (`xml/schema/permanent/`): XS's from the Schema for Schemas [Schema1 Appendix A] with the schema of the datatypes [Schema2 Appendix A] and turborel's schema of the XML namespace's `xml:lang` and `xml:space` [XML 1.0 §2.10, §2.12], which no text on hand prints; XSI's none of its own [Schema1 §3.2.6, §3.2.7]; SQLXML's from §22.1, which a registered XML Schema's document may import. The Schema for Schemas' restrictions are trusted, not checked by Particle Valid (Restriction), which three of them break by its letter [Schema1 §3.9.6]. |
+| The permanently registered XML Schemas | §4.2.6 Table 1; Annex B 1b | Named INFORMATION_SCHEMA.XS, XSI and SQLXML, after Table 1's prefixes; each one's schema location URI its target namespace URI followed by `.xsd`. XS has the 41 global element declarations of the Schema for Schemas and its datatypes [Schema1 Appendix A, Schema2 Appendix A], each non-deterministic, and the namespaces of XML Schema and of `xml`, which it imports; XSI no element declaration; SQLXML `sqltype` and `sqlname` [§22.1], deterministic. They are constants, not catalog objects, and every user holds USAGE on them (`catalog/xml_schemas/permanent.rs`). Their components are read from documents kept in the tree (`xml/schema/permanent/`): XS's from the Schema for Schemas [Schema1 Appendix A] with the schema of the datatypes [Schema2 Appendix A] and Turborel's schema of the XML namespace's `xml:lang` and `xml:space` [XML 1.0 §2.10, §2.12], which no text on hand prints; XSI's none of its own [Schema1 §3.2.6, §3.2.7]; SQLXML's from §22.1, which a registered XML Schema's document may import. The Schema for Schemas' restrictions are trusted, not checked by Particle Valid (Restriction), which three of them break by its letter [Schema1 §3.9.6]. |
 | The modules a module import imports | XQuery §4.11, §5.2.5 | One registered XQuery module of its target namespace (`xquery/analyze/modules.rs`): of a main module's, among those the user may use, of a library module's, among those it imported as it was registered; of these, the one whose location, or name alone or after its schema's, is a location hint, else the one of the least name. A library module importing its own target namespace imports another of it. Modules of one namespace import one another, ALTER XQUERY MODULE making a module import one registered after it; a cycle of modules not all of one namespace is err:XQST0073. |
 | NIL ON NO CONTENT | §10.13 GR4c ii 2 | Read of the content as mapped: an element whose content holds no element, text node or atomic value is nilled. |
 | CAST of a distinct type of XML | §6.5 SR3, ISO/IEC 9075-2:2023 §11.51 GR2b, §6.13 SR12 | By the type's own casts to and from its source, as Part 2 makes them for every distinct type, though §6.5 SR3's table writes N between XML and a user-defined type: without them no value of the type could be made (X013). |
@@ -2349,10 +2352,10 @@ XMLSERIALIZE with the parameters of [XQuery Appendix C.3].
 | An XML declaration not asked for | §10.15 GR8c ii | None, of a document of XML 1.0 in UTF8 or UTF16; one of a document of XML 1.1 [GR8c i]. |
 | Prefixes undeclared | §10.15 GR9b | None, of XML 1.1 too: undeclare-prefixes is no, its default for XQuery's Serialization Feature [XQuery §5.2.6, Appendix C.3], which SQL/XML gives no way to set (`functions/xml.rs`). A value sent over a connection in XML 1.1 undeclares them, so a client reads back its tree (RULES.md D106). |
 | How an XML Schema is registered | §4.2.6 | \[EXTENSION\] CREATE XML SCHEMA and DROP XML SCHEMA (RULES.md D106, `db/definitions/xml_schemas.rs`). A registered XML Schema is identified by its `<registered XML Schema name>` alone. Its target namespace is its document's targetNamespace, the zero-length string of none; its schema location is the LOCATION written, the zero-length string if none. Its `<include>`, `<redefine>` and `<import>` find the documents of registered XML Schemas the owner of its schema may use, as §11.6 AR1a asks of one an SQL-schema statement names; those it read are what it depends on. |
-| Schema documents read | Schema1 §2.4, §4.2, §4.3.2, §5.1 | A schema is read from schema documents, each a `<schema>` that is its tree's element (`xml/schema/read.rs`). `<include>`, `<redefine>` and `<import>` find documents among those the schema is read with alone, by schema location, or for an import by namespace; none is fetched, so turborel is a processor in conformance to the XML Representation of Schemas, not a fully conforming one. A location naming no such document adds no components [§4.2.1]. The XML Schema namespace's components are its built-in ones, named without an `<import>`. |
+| Schema documents read | Schema1 §2.4, §4.2, §4.3.2, §5.1 | A schema is read from schema documents, each a `<schema>` that is its tree's element (`xml/schema/read.rs`). `<include>`, `<redefine>` and `<import>` find documents among those the schema is read with alone, by schema location, or for an import by namespace; none is fetched, so Turborel is a processor in conformance to the XML Representation of Schemas, not a fully conforming one. A location naming no such document adds no components [§4.2.1]. The XML Schema namespace's components are its built-in ones, named without an `<import>`. |
 | Missing sub-components | Schema1 §5.3 | None: a reference that resolves to nothing is refused as the schema is read. |
 | The Schema for Schemas | Schema1 §5.1, Appendix A | Each element of a schema document is checked against the attributes of no namespace and the order of children its XML Representation Summary gives (`xml/schema/read/shape.rs`), not validated against the Schema for Schemas. |
-| Simple type definitions | Schema1 §3.14, Schema2 §4.1.2 | The built-in datatypes of XML Schema Part 2, the lists `xs:NMTOKENS`, `xs:IDREFS` and `xs:ENTITIES` among them, and each `<simpleType>` of the schema documents, by restriction with facets, by list or by union, read whole when first named (`xml/schema/read/simple.rs`); a restriction of simple content with facets or a `<simpleType>` makes its own. A simple type's {final} is read by [Schema1 §3.14.2], so `#all` of final or finalDefault is extension, restriction, list and union. finalDefault lists extension, restriction, list and union: [Schema1 Appendix A] lets it list the first two alone, but [Schema2 §4.1.2] reads list and union from it into a simple type's {final}, so turborel takes all four, a complex type's and an element declaration's {final} keeping extension and restriction of them [Schema1 §3.4.2, §3.3.2]. blockDefault gives an element declaration's {disallowed substitutions} substitution, extension and restriction, and a complex type's {prohibited substitutions} extension and restriction [Schema1 §3.3.2, §3.4.2]. `xs:NOTATION` named as a type is refused, and a type restricting it must give an enumeration, as Part 2 asks [Schema2 §3.2.19]. |
+| Simple type definitions | Schema1 §3.14, Schema2 §4.1.2 | The built-in datatypes of XML Schema Part 2, the lists `xs:NMTOKENS`, `xs:IDREFS` and `xs:ENTITIES` among them, and each `<simpleType>` of the schema documents, by restriction with facets, by list or by union, read whole when first named (`xml/schema/read/simple.rs`); a restriction of simple content with facets or a `<simpleType>` makes its own. A simple type's {final} is read by [Schema1 §3.14.2], so `#all` of final or finalDefault is extension, restriction, list and union. finalDefault lists extension, restriction, list and union: [Schema1 Appendix A] lets it list the first two alone, but [Schema2 §4.1.2] reads list and union from it into a simple type's {final}, so Turborel takes all four, a complex type's and an element declaration's {final} keeping extension and restriction of them [Schema1 §3.4.2, §3.3.2]. blockDefault gives an element declaration's {disallowed substitutions} substitution, extension and restriction, and a complex type's {prohibited substitutions} extension and restriction [Schema1 §3.3.2, §3.4.2]. `xs:NOTATION` named as a type is refused, and a type restricting it must give an enumeration, as Part 2 asks [Schema2 §3.2.19]. |
 | Typed values of unions | XQueryDM §3.3.1.2 | A node of a union type, or of a list of one, is annotated with the union, its typed value read as the kind of the atomic values validating it gave: one of an atomic type, more of a list of that type. A list whose items are of several kinds is annotated with each item's kind in order, the member type that validated it, so its typed value is each item of its own type [XQueryDM §3.3.1.3]. |
 | Typed values of qualified names | XQueryDM §3.3.1.3, §3.3.3 | A node of `xs:QName` or `xs:NOTATION`, of a type derived from one, or of a list of them, has a typed value whose namespace URI is the one its prefix, or the default namespace of none, is bound to among the namespaces in scope of its element [Schema2 §3.2.18 NOTE]; a parentless attribute's has none. |
 | Unique Particle Attribution | Schema1 §3.8.6, Appendix H | Checked on the automaton of each content model (`xml/schema/automaton.rs`), its transitions labelled by particle: one particle reached by two paths, as a group referred to twice, is one particle. Occurrence ranges unfold to at most 4,096 particles and the automaton to 16,384 states, SQLCODE -900 past either. |
@@ -2372,8 +2375,8 @@ XMLSERIALIZE with the parameters of [XQuery Appendix C.3].
 | The encoding of a binary string parsed | XML §4.3.3 | UTF-8, UTF-16 with its byte order mark, UTF-16BE and UTF-16LE that declare themselves, ISO-8859-1 and US-ASCII; another is refused. |
 | XMLQUERY's returning clause | §6.18 SR3 | RETURNING CONTENT, as XMLDOCUMENT's (`binder/xml/query.rs`). |
 | The subset of XQuery | §6.18 SR6, NOTE 28 | All its grammar; its static rules, the Static Typing Feature's when in effect (`xquery/statics.rs`); the built-in functions above; schema imports and validation; serialization by XMLSERIALIZE; library modules, registered XQuery modules imported (`xquery/analyze.rs`). |
-| When static typing is in effect | §6.18 SR6, NOTE 29; XQuery §5.2.3, §4.16 | Off by default, as it refuses queries that would evaluate without error. XQUERY.STATIC_TYPING ON, of a session or the database, puts it in effect for the statements prepared. A definition (a view, a CHECK, an assertion, a trigger, a routine, a generation expression, a domain constraint) is typed as it is made by the value of the session making it, logged with its statement so it is made again alike after a crash; it keeps whether it was typed, as it keeps the registered XML Schemas it indicates [§4.2.6], and is typed so whenever it is bound again, whatever the session reading it asks. The option `static-typing` of `urn:turborel:option`, the namespace of turborel's options, puts it in effect for its query, of the value `on`; `off` takes nothing out of effect, as an option suppresses no static error [XQuery §4.16]; another value, or another option of that namespace, is SQLCODE -103. An option of another namespace is ignored. |
-| The formal types of what is passed | §10.21 SR3c, SR5h, SR6 | A variable passed of an XML(DOCUMENT) or XML(CONTENT) type or an SQL type is one if its value expression is known not null, else optional; the context item is one [SR3a]. Known not null [SR3c] is a column reference to a known not null column [X3.135-1986 §5.25 SR10], and, by turborel's implementation-defined rule, a literal but UNKNOWN. An SQL type is typed by the primitive type of the XML Schema type §9.5 maps it to, binary strings hexBinary; a type §9.5 maps to none as XML(SEQUENCE). An XMLTABLE column's pattern's context item is of the type of an item of the row pattern's value, if that was typed, else one of XML(SEQUENCE). |
+| When static typing is in effect | §6.18 SR6, NOTE 29; XQuery §5.2.3, §4.16 | Off by default, as it refuses queries that would evaluate without error. XQUERY.STATIC_TYPING ON, of a session or the database, puts it in effect for the statements prepared. A definition (a view, a CHECK, an assertion, a trigger, a routine, a generation expression, a domain constraint) is typed as it is made by the value of the session making it, logged with its statement so it is made again alike after a crash; it keeps whether it was typed, as it keeps the registered XML Schemas it indicates [§4.2.6], and is typed so whenever it is bound again, whatever the session reading it asks. The option `static-typing` of `urn:turborel:option`, the namespace of Turborel's options, puts it in effect for its query, of the value `on`; `off` takes nothing out of effect, as an option suppresses no static error [XQuery §4.16]; another value, or another option of that namespace, is SQLCODE -103. An option of another namespace is ignored. |
+| The formal types of what is passed | §10.21 SR3c, SR5h, SR6 | A variable passed of an XML(DOCUMENT) or XML(CONTENT) type or an SQL type is one if its value expression is known not null, else optional; the context item is one [SR3a]. Known not null [SR3c] is a column reference to a known not null column [X3.135-1986 §5.25 SR10], and, by Turborel's implementation-defined rule, a literal but UNKNOWN. An SQL type is typed by the primitive type of the XML Schema type §9.5 maps it to, binary strings hexBinary; a type §9.5 maps to none as XML(SEQUENCE). An XMLTABLE column's pattern's context item is of the type of an item of the row pattern's value, if that was typed, else one of XML(SEQUENCE). |
 | Static typing extensions | XQuery §5.2.3.1; XQueryFS §6.1.1 | Three, each giving a type that is a subtype of the one [XQueryFS] gives: a quantifier counts the least and most items of a type, so the empty type adds none to a sequence [§8.4]; the root of a focus of documents is of the focus's type, a document being its own root, where `fn:root` gives `document` [§4.2, §7.2]; and a schema wildcard's name admits the names its namespace constraint allows alone, an attribute wildcard's not those of the attribute uses beside it, where [Appendix C.11] gives `*` (below). |
 | Readings of [XQueryFS] | XQueryFS §3.5.4, §4.7, §7.1.1, §7.2.10, §8.6.1, Appendix B.2 | Where the Candidate Recommendation's rules leave a type out or disagree with XQuery: `element()`, `node()` and `document-node()` admit nilled elements, as XQuery's matching does [XQuery §2.5.4.3]; `fs:convert-operand` returns an atomic operand neither untyped nor numeric unchanged, as its dynamic semantics says; the operator mapping is [XQuery Appendix B.2]'s, with its type promotion [B.1], where Appendix B.2 of [XQueryFS] leaves rows out; a direct element's content is converted by `fs:item-sequence-to-node-sequence` as a computed element's is; fn:sum's zero is promoted, as its other values are, and fn:sum of one argument, of no value, gives `xs:integer` too; validate makes of a document a document of the element validated, and of an element of no declaration in scope `xs:anyType`'s. Subtyping is decided for the shapes the rules compare with; any other shape is not a subtype, so a query is refused, never admitted, where it cannot be decided. [XQueryFS Appendix C.11] does not map a wildcard's namespace constraint, and its types name a wildcard `*` alone; as an extension a wildcard's name admits the names of the namespaces its {namespace constraint} allows alone, none for not but neither that namespace nor none [Schema1 §3.10.4], and an attribute wildcard's not the names of the attribute uses beside it nor `xsi`'s four, which are typed by those [Schema1 §3.4.4 Element Locally Valid (Complex Type) 3]; a name test of it keeps the names both match. Its element type is `xs:anyType`'s, its attribute type `xs:anySimpleType`'s, of each {process contents}. |
 | Schema imports | XQuery §4.10, Appendix C.1 | The schema of a target namespace is the registered XML Schema of it the current user may use whose schema location is a location hint, else the one of the least name, the permanently registered ones last; it brings the components of every namespace it has (`xquery/analyze/import.rs`). err:XQST0058 of a namespace imported twice, err:XQST0059 of one no such schema has, err:XQST0035 of a name two imported schemas define from different schema documents. err:XQST0012 is never raised: each registered XML Schema is valid, and what two imported share comes from the same documents, else err:XQST0035. A simple type of the atomic variety of an imported schema is an atomic item type [XQuery §2.5.4.2], a cast's target [§3.12.3] and a constructor function [§3.12.5]; a list, union or complex type is none, err:XPST0051, and no cast's, err:XPST0080. |
@@ -2466,7 +2469,7 @@ column answers that comparison.
 
 ### Implementation-defined values
 
-| Value | turborel |
+| Value | Turborel |
 |---|---|
 | FT_MaxTextLength [§5.1.1 DR2] | 32,767 characters. A value is held inline, as every extension type's is; past it, SQLSTATE 22001 |
 | FT_MaxPatternLength [§5.3.1 DR1] | 32,767 characters |
@@ -2484,7 +2487,7 @@ column answers that comparison.
 
 ### Reading patterns
 
-| Choice | turborel |
+| Choice | Turborel |
 |---|---|
 | Words [§5.3.1 D3a, D3b] | Separated by white space; any character but an unescaped `"`, `""` being one `"` |
 | Language specification [§5.3.1 D3c] | A name just before the quote, in any case; else the document's language |
@@ -2503,7 +2506,7 @@ column answers that comparison.
 
 ### Tokenizing [§5.1.4–§5.1.8]
 
-| Choice | turborel |
+| Choice | Turborel |
 |---|---|
 | Stop words | Left out of every result, as two of them need compare equal [§5.1.5 D4]; ordinals count them [D7–D9] |
 | TokenizePosition units [§5.1.5 D2] | CHARACTERS, WORDS, SENTENCE(S), PARAGRAPH(S), in any case; another gives null [D5b] |
@@ -2563,7 +2566,7 @@ The guide is [doc/data/02-spatial.md](doc/data/02-spatial.md).
 
 The standard has no feature IDs. §23.3 lists lettered claims instead,
 and no claim of §23 is made yet. What is not built is said in each
-section below. What turborel adds beyond the standard is under
+section below. What Turborel adds beyond the standard is under
 [Geometry representations](#geometry-representations).
 
 ### Types and the model [§4–§10]
@@ -2579,7 +2582,7 @@ DISTINCT and the orderings are refused. No key is of a geometry value,
 so PRIMARY KEY, UNIQUE and FOREIGN KEY of a geometry column are refused
 when declared, with SQLCODE -103.
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | Type hierarchy | §4.2, Figure 1 | All 27 types are SQL type names, each with an optional SRID parameter. The four that hold no values of their own (ST_Geometry, ST_Curve, ST_Surface, ST_Solid) refuse NEW. |
 | Subtyping | 9075-2 §9.2 SR2, §6.17, §8.19 | A value can be assigned to a type above its own. Assigning it to a type below its own needs TREAT, which raises 0D000 at run time. IS OF and IS OF (ONLY) are supported. |
@@ -2787,7 +2790,7 @@ The reference systems are those of ST_SPATIAL_REFERENCE_SYSTEMS
 [§20.3], seeded and defined, computed by one engine
 (`src/spatial/srs`, RULES.md D122, D121).
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | Spatial reference systems | §20.3, §14.1.9 | 125 seeded, EPSG 3857, 4258, 4269, 4326, 4978 and 32601 to 32660, 32701 to 32760, as well-known text. Others are defined and dropped by ST_DEFINESRS and ST_DROPSRS [EXTENSION], keeping §20.3's constraints. |
 | Well-known text of a system | §14.1.9 | PROJCS, GEOGCS and GEOCCS are read and written. |
@@ -2854,7 +2857,7 @@ types with every routine the standard gives them, and the routines of
 §18 are built (`src/geometry/support`, RULES.md D123). The
 angle and direction engine of §16 computes them (`src/spatial/srs`).
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | Well-known text | §5.1.67 | Every instantiable type, in Z and M too, by every *FromText routine, ST_WKTToSQL, ST_GeomFromText and ST_AsText. ST_AsText of the seven basic XY kinds keeps D85's writer. |
 | WKB | §5.1.68 | Every type, both byte orders, the new Z/M/ZM codes and the deprecated codes on input. An empty value of each type is written in full. |
@@ -2934,7 +2937,7 @@ Every routine of §11.3, the views of §11.1 and the topology exceptions
 of §22 Table 16 are built (`src/spatial/topology`, RULES.md
 D128).
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | A topology | §11.1, §11.2 | A schema of its name, with base tables ST_TOPO_NODE, ST_TOPO_EDGE and ST_TOPO_FACE under the views ST_NODE, ST_EDGE and ST_FACE. |
 | ST_InitTopoGeo, ST_CreateTopoGeo | §11.3 | ST_InitTopoGeo makes a topology, and ST_CreateTopoGeo fills one from a geometry collection. |
@@ -3119,7 +3122,7 @@ mutators and methods, the functions of their well-known text and GML,
 and the §21 catalog tables and views ST_LRMS and ST_LR_COLUMNS
 (`src/spatial/lr`, RULES.md D131).
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | Types | §15.1 to §15.13 | All thirteen, with their routines, ST_VectorOffsetExp's constructor of an ST_Vector array and ST_Vectors() among them. |
 | Text and GML | §15.14 | The functions of their well-known text and GML. A value's character form is its well-known text. |
@@ -3182,7 +3185,7 @@ and the §21 catalog tables and views ST_LRMS and ST_LR_COLUMNS
 The views of ST_INFORMTN_SCHEMA are system views over the system tables
 of ST_DEFINITION_SCHEMA (RULES.md D121).
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | Information Schema | §19.1 to §19.6 | ST_INFORMTN_SCHEMA with all seven views. SELECT is PUBLIC's. |
 | Definition Schema | §20.2 to §20.5 | System tables, read only through the views. A statement naming one gets -103. |
@@ -3201,7 +3204,7 @@ of ST_DEFINITION_SCHEMA (RULES.md D121).
   ST_TypeSchemaName, which are not integers. 0 means no limit and NULL
   means not supported.
 
-| Sizing [Annex A.1] | turborel |
+| Sizing [Annex A.1] | Turborel |
 |---|---|
 | ST_MaxGeometryAsText, ST_MaxGeometryAsBinary | 16 MiB |
 | ST_MaxGeometryAsGML | 16777216 characters, the text limit; a longer GML representation, written or read, raises 22001 |
@@ -3236,7 +3239,7 @@ which is the geometry types environment, its features, values of z and
 of m, and annotation text of SQL types [Annex A.2.6.2]. Its tests T1 to T52 of Annex C.3.3 run in
 `test/integration/simple_features/blue_lake.rs`.
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | SPATIAL_REF_SYS | §7.1.2 | A view of SF_INFORMTN_SCHEMA over the systems supplied and those ST_DEFINESRS defines, with §7.1.2.2's columns. SELECT is PUBLIC's. |
 | GEOMETRY_COLUMNS | §7.1.3 | A view of SF_INFORMTN_SCHEMA of every column of a geometry type a user may see, of a table or view, typed or registered, with §7.1.3.2's columns. |
@@ -3360,7 +3363,7 @@ UUID, of RFC 9562, is built in, so it needs no plug-in, and is otherwise
 a type of the table above. See [Data Types](doc/sql/02-data-types.md#uuids)
 and [UUID_V4 and UUID_V7](doc/sql/04-expressions.md#uuid_v4-and-uuid_v7).
 
-| Facility | RULES.md | What turborel does |
+| Facility | RULES.md | What Turborel does |
 |---|---|---|
 | UUID | D180, D181, D184 | A type of 16 octets, `value/types/uuid.rs`. Its literal is `UUID '...'`. Text is read hyphenated, braced, in either case or as 32 bare digits, and written hyphenated in lower case. A binary string of 16 octets casts to it and from it. Compared, ordered, grouped and hashed by its octets, so it takes a primary key, a unique constraint and a btree or hash index. COLUMNS gives its DATA_TYPE as UUID with no length or precision. The native protocol carries it as tag 27. |
 | UUID_V4(), UUID_V7() | D182, D183 | A random UUID of version 4, and a time-ordered one of version 7 from the database's clock, `value/types/uuid/generate.rs`. A version 7 UUID never sorts before the last one its database made. |
@@ -3404,7 +3407,7 @@ there SQLSTATE 3F000.
 
 GEOMETRY is a second name of ST_GEOMETRY, the root type of
 [SQL/MM Spatial](#sqlmm-spatial) (`src/geometry.rs`, RULES.md D85,
-D120). This section lists what turborel adds beyond that
+D120). This section lists what Turborel adds beyond that
 standard. The types and functions are built in, so every database has
 them. Sessions call the functions by name while SQL.FUNCTION_CALLS is
 ON, its default. They are deterministic, so a CHECK, assertion, domain
@@ -3667,9 +3670,9 @@ sorted in a work area of 4 MiB before its postings are written, spilling
 beyond it (D38).
 
 13249-2 leaves the tokenizer to the implementation [§4.1, §4.4, §4.5].
-These are turborel's choices (`fulltext/text.rs`).
+These are Turborel's choices (`fulltext/text.rs`).
 
-| Choice | turborel |
+| Choice | Turborel |
 |---|---|
 | Word | A run of Unicode 13.0 letters, numbers and marks, two joined by one connector (Pc) or, between letters, one apostrophe (U+0027 or U+2019). Each Han, Hiragana or Katakana character is a word, but in a language read as bigrams |
 | Elisions | In FRENCH, ITALIAN, CATALAN and IRISH an elided article or pronoun before a word's first apostrophe is taken off it; in CATALAN a middle dot between letters joins them (RULES.md D322) |
@@ -3879,9 +3882,9 @@ These are RULES.md D36 settings (`settings/vector.rs`), listed in
 
 ### The vector design document, clause by clause
 
-Each clause of the vector design document (version 2.0) and turborel's
+Each clause of the vector design document (version 2.0) and Turborel's
 state. Yes means implemented as written; any other entry is how
-turborel reads the clause. Networked and distributed search, §15.2, is
+Turborel reads the clause. Networked and distributed search, §15.2, is
 out of scope. A clause not yet done has no row.
 
 | Clause | State |
@@ -4327,7 +4330,7 @@ no key word either. The library's `Session::analyzed` gives each
 operator's counts, and `Session::with_cardinalities` gives the planner
 row counts in place of its estimates (D377, `db/explain/analyzed.rs`).
 
-The standard is silent on all of what follows, so each is turborel's
+The standard is silent on all of what follows, so each is Turborel's
 choice. An operator's line also shows what it did beside its rows, each
 only when it did any: its batches and their mean rows, what it spilled
 past its work area as bytes, partitions and passes, and of an index read
@@ -4385,7 +4388,7 @@ D173 and D220 to D229, `src/plugin.rs`, [Plug-ins](doc/client/04-plugins.md),
 | Host plug-ins | Encodings, checksums, the clock, log and catalog storage, spill, the file system, served connections, listeners, package cryptography, keyrings and background jobs are served by host plug-ins, which the node names in PLUGINS.HOST and starts before the database opens. Each call either answers or stops the node, every later statement failing with 38T11 until the next start recovers. A commit's sync is one call for the records waiting, the clock is a copy pushed every EVERY milliseconds, a page is one call each way, and a listener relays bytes a call an exchange. Package cryptography is pinned by its program's digest (RULES.md D229, D246 to D255). |
 | Packages | A package is one file. Each entry carries its SHA-256 digest, and an optional Ed25519 signature covers the manifest and the digests; it is checked as it is installed and as each of its processes starts. |
 | Versions | Versions are semantic and ranges npm-style. Resolution picks the newest compatible set among the package files given and the packages installed, backtracking where needed, and refuses cycles and conflicts with 38T09, a requirement nothing meets naming the package file to add. |
-| No registry | turborel has no registry and fetches nothing. A package is a file the operator distributes (RULES.md D260). |
+| No registry | Turborel has no registry and fetches nothing. A package is a file the operator distributes (RULES.md D260). |
 | Lock | A lock file holds each package's digest and license, and `install --lock` reproduces a set exactly from the files given, refusing a file whose digest differs (38T07). |
 | Licenses | A manifest's LICENSE is an SPDX license expression, checked against the grammar alone, and LICENSE FILE a file of the package its digests and signature cover. A license is told by install, `license`, `info`, `\dx+`, the lock and INFORMATION_SCHEMA.EXTENSION_PACKAGES, and never enforced. `turborel::plugin::package::package_license` reads one for a host's plug-in. |
 | Starter and pack | `turborel extension new` writes a project on the plug-in SDK serving an object of each kind asked for, tested on its harness; `pack` builds a package of the manifest, the program cargo built, the files the manifest names and those under `doc/` and `data/` ([Writing a Plug-in](doc/client/04-plugins-sdk.md)). |
@@ -5118,7 +5121,7 @@ The SQLSTATE classes are §22.1, in `error/state.rs` and `db/completion.rs`.
 ### Vectors and their indexes
 
 The vector design document leaves these to the implementation or names
-defaults that turborel tunes (RULES.md D93 to D104).
+defaults that Turborel tunes (RULES.md D93 to D104).
 
 | Rule | Choice | Where |
 |---|---|---|
@@ -5246,7 +5249,7 @@ code is in `index/blink.rs`, `index/hash.rs` and `engine/tree.rs`.
 
 ## Readings of ambiguous text
 
-Where the standards are unclear, turborel reads them as follows.
+Where the standards are unclear, Turborel reads them as follows.
 
 ### SQL-86
 
