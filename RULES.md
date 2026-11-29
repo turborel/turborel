@@ -25521,7 +25521,8 @@ whole headers. The listing of a table's bytes by column
 column, as it tells every column's chunks.
 
 Of a table of a hundred columns and many groups the whole headers
-together pass the cache's bound, a 64th of the memory budget. Holding
+together pass the cache's bound, by default a 64th of the memory budget
+(`BUDGET_SHARE`). Holding
 each header whole as a scan holds what it reads, the listing would give
 up the headers the scans held, group after group, to hold whole ones it
 would not read again. The scans after it would read their headers again.
