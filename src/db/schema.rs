@@ -254,9 +254,12 @@ impl State {
                 PrivilegeObject::XQueryModule => self.grant_xquery_module_usage(owner, &s.name, p),
                 // Granted once the schema's modules, or graphs, are made.
                 PrivilegeObject::Module | PrivilegeObject::Graph => continue,
-                // Granted once the schema's routines are made.
-                PrivilegeObject::SpecificRoutine(_) | PrivilegeObject::Routine(_) if of_schema_routine(s, p) => continue,
-                PrivilegeObject::Type | PrivilegeObject::SpecificRoutine(_) | PrivilegeObject::Routine(_) => {
+                PrivilegeObject::Type => self.grant_on_type(owner, &s.name, p),
+                PrivilegeObject::SpecificRoutine(_) | PrivilegeObject::Routine(_) => {
+                    // One of the schema's routines is granted once they are made.
+                    if of_schema_routine(s, p) {
+                        continue;
+                    }
                     self.grant_on_type(owner, &s.name, p)
                 }
             };

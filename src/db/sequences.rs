@@ -347,8 +347,13 @@ pub(super) fn generator(name: QualifiedName, t: DataType, o: &SequenceOptions, a
     let values = bounds(o, increment, &t, None).or_at(at)?;
     let start = match o.start {
         Some(n) => integer(n, &t)?,
-        None if increment > 0 => values.minimum,
-        None => values.maximum,
+        None => {
+            if increment > 0 {
+                values.minimum
+            } else {
+                values.maximum
+            }
+        }
     };
     within(start, &values, "§9.36 SR12", "start").or_at(o.start.map_or(at, |n| n.at))?;
     Ok(SequenceDesc { data_type: t, start, origin: start, ..described(name, &values) })

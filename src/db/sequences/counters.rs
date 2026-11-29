@@ -210,22 +210,18 @@ fn poisoned() -> SqlError {
 fn issue(base: i128, seq: &SequenceDesc) -> Result<(i128, i128)> {
     let value = match first_in_cycle(base, seq) {
         Some(value) => value,
-        None if seq.cycle => {
-            if seq.ascending() {
-                seq.minimum
-            } else {
-                seq.maximum
-            }
-        }
         None => {
-            return fail_with(
-                Code::Data,
-                SqlState::SEQUENCE_GENERATOR_LIMIT_EXCEEDED,
-                format!(
-                    "[ISO/IEC 9075-2:2023 §9.35 GR3a] sequence generator {} has issued every value of its cycle, and is of NO CYCLE",
-                    seq.name
-                ),
-            );
+            if !seq.cycle {
+                return fail_with(
+                    Code::Data,
+                    SqlState::SEQUENCE_GENERATOR_LIMIT_EXCEEDED,
+                    format!(
+                        "[ISO/IEC 9075-2:2023 §9.35 GR3a] sequence generator {} has issued every value of its cycle, and is of NO CYCLE",
+                        seq.name
+                    ),
+                );
+            }
+            if seq.ascending() { seq.minimum } else { seq.maximum }
         }
     };
     Ok((value, value.saturating_add(seq.increment)))
