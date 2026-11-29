@@ -888,6 +888,7 @@ verification approach DO-178C expects (§8).
 | D1392 | A run of rows of one group is fed to a column of exact states or of counts in one add |
 | D1405 | A morsel of a grouping whose partitions may go wide hands each partition's groups on by the sub-parts of the hash bits below it |
 | D1407 | A grouping hands its groups among 128 partitions, a join among 64 |
+| D1409 | A partition goes wide ahead of the count where a sample of its entries is mostly new |
 | D1411 | A wave's merge shares the chunks its new groups' texts lie in, and keeps one shared only where the partitions take half of it |
 
 ### The project
@@ -25212,11 +25213,16 @@ the logarithm of 115,000 and 329,000, so the nearest grouping on each
 side is a factor of 1.7 away.
 
 A unit test runs a grouping each of whose rows is a group, which goes
-wide, and one nine in ten of whose entries meet a held group, whose
-partitions pass the same count and stay tables, go wide where whatever
-share may meet one, and go wide where a partition on course for forty
-five groups does, and compares the first rows of each with those of no
-partition wide.
+wide, and one each of whose groups is two rows of a morsel, every row
+handed on ungrouped, so half of every partition's entries meet a held
+group whatever the seed the keys hash by. Its partitions pass the same
+count and stay tables, go wide where whatever share may meet one, and
+go wide where a partition on course for twenty two groups does. The
+first rows of each are compared with those of no partition wide. Keys
+shared among morsels would not do under 128 partitions (D1407). A
+partition holds about seven of a morsel's thousand, and as the seed
+falls some partition holds none, its entries all new, about one run in
+nine.
 
 #### D1305. A grouping column that is an expression of other grouping columns is computed after the grouping
 
@@ -27048,6 +27054,61 @@ The count changes no group, first row or result, only which partition a
 group is merged in, so no requirement fails without it and no mutation
 removes it, nor the room made once. The groupings' tests, run with them, hold the same
 groups, first rows and results as before.
+
+#### D1409. A partition goes wide ahead of the count where a sample of its entries is mostly new
+
+A partition of a grouping whose every entry is a new group went wide
+only once its table passed `WIDE` groups (D1302). Until then it merged
+each entry into the table, and going wide copied every group the table
+held into the wide partition. Of the grouping by two integer keys whose
+morsels hand their rows on ungrouped, every one of the 128 partitions
+went wide in its one wave at about 32,800 of the 103,000 entries it was
+handed, none of them met. A third of each partition's entries were
+merged into a table only to be copied.
+
+A partition whose table holds no more than `WIDE` groups now goes wide
+ahead of them where three things hold
+(`exec/parallel/grouped/waves/wide.rs`, `Widen::goes_wide_early`). It
+has been handed `SAMPLE` entries or more over two Mades or more. The
+groups it held when the wave began, with those the wave is on course to
+make, pass `WIDE`. And the share of the entries handed so far that met
+a held group, carried to `WIDE` entries, is at most `MET` in a thousand.
+
+The share is carried in proportion to the entries. Of keys that recur
+at random, the chance an entry meets a held group grows with the groups
+the table holds, so the share at a sample is about the share at `WIDE`
+times the sample over `WIDE`. A sample judged by its own share would
+take every grouping for one of entries mostly new, as the first Made a
+table merges meets nothing. Carried, the sample asks what D1302 asks at
+`WIDE`. Keys whose share grows more slowly than that are judged more
+held than they are and stay tables, which costs only the copy D1302
+paid already. Past `WIDE` entries the share is taken as it is.
+
+`SAMPLE` comes from a bound on the count of entries met. At a sample of
+n entries the count expected of a grouping whose share at `WIDE` is s is
+s n squared over `WIDE`, and it falls about as a Poisson count. The
+groupings D1302 measured nearest the bound on either side met 57 and 192
+in a thousand. Telling each from `MET`'s 125 by four standard deviations
+needs n squared over `WIDE` of at least 16 x 0.057 / 0.068 squared, or
+197, on the new side, and 16 x 0.192 / 0.067 squared, or 684, on the
+held side. The held side binds, so n is the square root of 684 x 32,768,
+4,735, and `SAMPLE` is 4,736.
+
+Of the grouping by two integer keys, every partition now goes wide at
+about 4,800 entries, none met, over some ninety Mades, where it went at
+32,800, and the grouping runs about 18% faster. A grouping by a small
+integer counting the distinct values of an integer, whose partitions are
+handed more than `WIDE` entries but never hold that many groups, has no
+partition wide either way, and runs as before.
+
+A partition not judged wide ahead of `WIDE` is judged as D1302 says once
+it passes them. The groups, their order and each result are the same
+either way. A unit test runs a grouping each of whose rows is a group,
+whose partitions go wide ahead of the count, and one each of whose
+groups is two rows of a morsel, half its entries met, whose partitions
+go wide in none, and compares their first rows with those of no
+partition wide. A mutation that turns the share's bound around, so a
+sample mostly met goes wide and one mostly new does not, fails it.
 
 #### D1411. A wave's merge shares the chunks its new groups' texts lie in, and keeps one shared only where the partitions take half of it
 

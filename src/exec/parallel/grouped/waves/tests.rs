@@ -544,6 +544,26 @@ fn a_partition_goes_wide_only_of_entries_mostly_new_or_on_course_for_many_groups
     }
 }
 
+/// Verifies: [DESIGN] RULES.md D1409 a partition goes wide ahead of
+/// passing the groups it holds before it goes wide only where a sample
+/// of the wave's entries, over two Mades or more, is mostly new groups.
+/// A grouping each of whose rows is a group of its own goes wide ahead
+/// of the count. One each of whose groups is two rows of a morsel, half
+/// its entries met, goes wide in no partition. Each gives the first
+/// rows it gives with no partition wide.
+#[test]
+fn a_partition_goes_wide_ahead_of_the_count_only_of_a_sample_mostly_new() {
+    let (_db, a) = table();
+    let never = How { forced: NONE, widen: Widen::past(usize::MAX), ..How::default() };
+    for (keyed, new) in [("K", true), ("K - MOD(K, 20) + MOD(K, 10)", false)] {
+        let sql = format!("SELECT G, COUNT(*), SUM(V), MAX(K) FROM (SELECT {keyed} AS G, K, V FROM T) AS Q GROUP BY G");
+        let how = How { forced: NONE, apart: EVERY, widen: Widen::read_as_they_lie(150).sampled(40), ..How::default() };
+        assert_eq!(first_rows(&a, &sql, &how, (1, 7)), first_rows(&a, &sql, &never, (1, 7)), "{keyed}");
+        assert_eq!(how.widen.early.load(Ordering::Relaxed) > 0, new, "{keyed}");
+        assert_eq!(how.widen.merged.load(Ordering::Relaxed) > 0, new, "{keyed}");
+    }
+}
+
 /// Verifies: [DESIGN] RULES.md D1300, D1256 the first rows a partition
 /// keeps for a sort by a set function are the same rows, each with the
 /// same values and first row's number, whether the partition is wide,
