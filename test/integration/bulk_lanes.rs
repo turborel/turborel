@@ -101,8 +101,10 @@ fn a_load_by_column_is_a_load_of_its_rows() {
 /// Verifies: [X3.135-1986 §6.3 GR1]; [ISO/IEC 9075:1992 §11.6 GR3,
 /// §13.8 GR4b iii]; [DESIGN] RULES.md D1148. Rows given by column that
 /// break T's NOT NULL constraint or its CHECK, or a cell no value of its
-/// column's type or too long for it, are refused as those rows would be,
-/// and leave T as it was. Each part is of fewer rows than a group.
+/// column's type, are refused as those rows would be, and leave T as it
+/// was. A cell too long for its column, whose cast warns, fails the
+/// execution with SQLCODE -910, so the copy inserts those rows one at a
+/// time, which tells the warning. Each part is of fewer rows than a group.
 #[test]
 fn a_load_by_column_that_breaks_a_rule_is_refused() {
     let broken = |n: usize, cell: usize, text: Option<&str>| {

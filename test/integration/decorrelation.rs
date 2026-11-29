@@ -13,7 +13,7 @@ use turborel::error::Code;
 use turborel::optimizer::{INLINE_FUNCTIONS, MARK_JOINS, SEMI_JOINS, UNNEST_SUBQUERIES};
 use turborel::params::Params;
 
-use crate::common::{Rng, count, set_rule};
+use crate::common::{Rng, set_rule};
 
 /// The rows of `sql`, sorted, each value as it is written, trailing
 /// spaces and all; or the condition it raises.
@@ -217,14 +217,23 @@ fn explain_shows_the_unnested_plan() {
 /// Verifies: [X3.135-1986 §8.5 GR1, §8.12 GR1] (RULES.md D318) a searched
 /// DELETE or UPDATE whose condition has a correlated subquery finds its
 /// object rows by an access to its table, the subquery run for each row,
-/// as through an updatable cursor.
+/// as through an updatable cursor. Each row gets the value its own
+/// subquery gives it.
 #[test]
 fn changes_find_their_rows_with_subqueries_nested() {
     let db = random_tables(2);
     let s = db.session("A");
-    let doomed = count(&s, "SELECT K FROM R WHERE EXISTS (SELECT * FROM S WHERE S.K = R.K)");
-    s.run("UPDATE R SET V = (SELECT MIN(W) FROM S WHERE S.K = R.K) WHERE EXISTS (SELECT * FROM S WHERE S.K = R.K AND S.W > R.V)").unwrap();
-    let before = count(&s, "SELECT K FROM R");
-    s.run("DELETE FROM R WHERE EXISTS (SELECT * FROM S WHERE S.K = R.K)").unwrap();
-    assert_eq!(count(&s, "SELECT K FROM R"), before - doomed);
+    let update = "UPDATE R SET V = (SELECT MIN(W) FROM S WHERE S.K = R.K) WHERE EXISTS (SELECT * FROM S WHERE S.K = R.K AND S.W > R.V)";
+    let delete = "DELETE FROM R WHERE EXISTS (SELECT * FROM S WHERE S.K = R.K)";
+    assert!(!unnested(&s, update) && !unnested(&s, delete));
+    let updated = outcome(
+        &s,
+        "SELECT K, CASE WHEN EXISTS (SELECT * FROM S WHERE S.K = R.K AND S.W > R.V) \
+         THEN (SELECT MIN(W) FROM S WHERE S.K = R.K) ELSE V END, C FROM R",
+    );
+    let kept = outcome(&s, "SELECT K, V, C FROM R WHERE NOT EXISTS (SELECT * FROM S WHERE S.K = R.K)");
+    s.run(update).unwrap();
+    assert_eq!(outcome(&s, "SELECT K, V, C FROM R"), updated);
+    s.run(delete).unwrap();
+    assert_eq!(outcome(&s, "SELECT K, V, C FROM R"), kept);
 }

@@ -129,8 +129,9 @@ fn a_plug_in_type_described_17_1() {
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §5.4 SR14-SR16, §6.2] an
 /// extended name's value is a character string of 128 octets at most
 /// (SQLCODE -103); a parameter written with a colon is embedded SQL's, not
-/// implemented (-900); one not declared breaks §7.3 SR3 (-103); a
-/// descriptor item is a name (-102), and FETCH takes no GLOBAL (-102).
+/// implemented (-900); one not declared breaks X3.135-1986 §7.3 SR3
+/// (-103); a descriptor item is a name (-102), and FETCH takes no GLOBAL
+/// (-102).
 #[test]
 fn names_and_parameters_of_dynamic_sql_5_4() {
     let db = setup();

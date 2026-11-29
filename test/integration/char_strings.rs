@@ -167,10 +167,11 @@ fn the_forms_compare_group_and_key_as_their_text() {
     a.run(&format!("INSERT INTO U VALUES ('{other}')")).unwrap();
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §6.32 GR2] [ISO/IEC 9075:1992 §6.7]
-/// strings concatenated, trimmed, cut, folded and measured give what the
-/// same operations give of their text, where the operands and the result
-/// are each held in a value or in a buffer.
+/// Verifies: [ISO/IEC 9075-2:2023 §6.32 GR2] [ISO/IEC 9075:1992 §6.7,
+/// GR2c] strings concatenated, trimmed, cut, folded and measured give
+/// what the same operations give of their text, where the operands and
+/// the result are each held in a value or in a buffer. UPPER folds the
+/// simple Latin letters alone, so é stays as it is.
 #[test]
 fn string_functions_give_the_same_text_in_either_form() {
     let db = Database::new();

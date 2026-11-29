@@ -75,8 +75,9 @@ fn a_base_tables_keys_are_described_4_27() {
 /// candidate key within a BPK-set is one by the deduction rule. Of a key
 /// of two columns, one fixed by WHERE, the other alone is the primary key.
 /// Of a key fixed by a parameter, the key is the empty set. A computed
-/// column of a subquery leaves the key no primary key, all the columns
-/// then the key.
+/// column of a subquery is taken as possibly non-deterministic, so the
+/// key determines it not, and there is no primary key, all the columns
+/// then the key ([DESIGN], more cautious than §9.16 SR1).
 #[test]
 fn a_candidate_key_within_a_key_is_one_4_27() {
     let (_db, s) = company();

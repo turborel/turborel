@@ -69,8 +69,8 @@ fn set_not_null_sees_the_rows_of_other_transactions() {
     b.rollback().unwrap();
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §11.16 GR1, SR2 to SR4; §11.12 SR2, SR3,
-/// SR6] DROP NOT NULL drops the column's NOT NULL constraint, so a null
+/// Verifies: [ISO/IEC 9075-2:2023 §11.16 GR1, SR2 to SR4; §11.12 SR2, SR4,
+/// SR6; ISO/IEC 9075:1992 §11.12 SR3, cited for SR4] DROP NOT NULL drops the column's NOT NULL constraint, so a null
 /// may be inserted, and of a column NULL already does nothing. It is
 /// refused of a column of the PRIMARY KEY, a period's start, a
 /// system-time period's column, an identity column, or no column, and of
@@ -169,8 +169,8 @@ fn set_data_type_widens_a_column_19() {
     }
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §11.19 SR5, SR13 to SR15; §11.12 SR3,
-/// SR6] SET DATA TYPE is refused of a type shorter or less precise, of
+/// Verifies: [ISO/IEC 9075-2:2023 §11.19 SR5, SR13 to SR15; §11.12 SR4,
+/// SR6; ISO/IEC 9075:1992 §11.12 SR3, cited for SR4] SET DATA TYPE is refused of a type shorter or less precise, of
 /// another kind, or not predefined. It is refused of an identity column,
 /// a period's column, a column of a domain (\[DESIGN\]) or no column. A
 /// type as wide as the column's is taken.

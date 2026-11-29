@@ -260,5 +260,5 @@ fn a_constraint_added_in_a_transaction_keeps_its_entries_after_collection() {
     assert_eq!(db.index_entries(name).unwrap(), ROWS, "one entry of each row");
     assert_eq!(rows(&s, sql).unwrap(), vec!["5".to_owned()]);
     let err = s.run("INSERT INTO T VALUES (500, 7, 0)").unwrap_err();
-    assert!(err.to_string().contains("23505") || err.to_string().to_lowercase().contains("unique"), "{err}");
+    assert_eq!(err.sqlstate().as_str(), "23000", "{err}");
 }

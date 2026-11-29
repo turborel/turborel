@@ -81,7 +81,7 @@ fn a_failed_pager_sync_keeps_the_previous_record() {
         assert_eq!(pager.sync(Durability::Data).err().map(|e| e.code), Some(Code::Io));
         let (reopened, recovery) = Pager::open(&*fs, &path, &[crc32c()], &[]).unwrap();
         drop(reopened);
-        assert!(recovery.free < pager.free_pages(), "page 0's freeing is not recorded");
+        assert_eq!(recovery.free + 1, pager.free_pages(), "page {page}'s freeing is not recorded");
         pager.sync(Durability::Data).unwrap();
         let (reopened, recovery) = Pager::open(&*fs, &path, &[crc32c()], &[]).unwrap();
         drop(reopened);
