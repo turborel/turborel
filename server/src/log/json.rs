@@ -445,10 +445,6 @@ mod tests {
             (Event::UserChanged { name: "ANN".into(), dropped: false }, r#""level":"info","event":"user_changed","name":"ANN","dropped":false}"#.to_owned()),
             (Event::OwnerChanged { name: "ANN".into() }, r#""level":"info","event":"owner_changed","name":"ANN"}"#.to_owned()),
             (
-                Event::OwnerKept { name: "bob".into(), owner: "ANN".into() },
-                r#""level":"info","event":"owner_kept","name":"bob","owner":"ANN"}"#.to_owned(),
-            ),
-            (
                 Event::Reconfigured { members: "1=a:1,4=d:4".into() },
                 r#""level":"info","event":"reconfigured","members":"1=a:1,4=d:4"}"#.to_owned(),
             ),
@@ -546,8 +542,9 @@ mod tests {
     /// Verifies: [DESIGN] RULES.md D40, D42, D43: a server's own events are
     /// lines of JSON with their fields: where it listens, as an array; its
     /// stopping, and stopping hurried; accepts that failed, TLS and logins
-    /// that failed, with no password; connections refused; and the sink's
-    /// own lines, of lines dropped and of a log not opened again.
+    /// that failed, with no password; connections refused; an owner kept,
+    /// as the program asked for another (D1446); and the sink's own lines,
+    /// of lines dropped and of a log not opened again.
     #[test]
     fn a_servers_events_are_lines_of_json() {
         let shown = |event: &Event| line(at(0, 0), event);
@@ -580,6 +577,10 @@ mod tests {
             (
                 Event::ConnectionsRefused { refused: 9, limit: 256 },
                 r#""level":"warning","event":"connections_refused","refused":9,"limit":256}"#,
+            ),
+            (
+                Event::OwnerKept { name: "bob".into(), owner: "ANN".into() },
+                r#""level":"info","event":"owner_kept","name":"bob","owner":"ANN"}"#,
             ),
         ];
         for (event, rest) in cases {
