@@ -29,7 +29,8 @@
 
 use std::sync::Arc;
 
-use super::statements::{TEXT_LENGTH, cut, time, time_column};
+use super::sizes::when;
+use super::statements::{TEXT_LENGTH, cut, time_column};
 use super::{Seen, SystemTable, cardinal, catalog_name, identifier, number, text};
 use crate::catalog::{Actions, ColumnDesc, TableDesc, Who, applicable};
 use crate::error::Result;
@@ -108,7 +109,7 @@ fn figures(stats: Option<&dyn Statistics>, column: usize, gathered: Option<i64>)
     let common = s.common(column);
     [
         whole(s.rows()),
-        gathered.map_or(Value::Null, |at| time(crate::value::datetime::utc_of_unix(at))),
+        when(gathered),
         share(s.nulls(column)),
         whole(s.distinct(column)),
         share(s.width(&[column])),

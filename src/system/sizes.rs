@@ -79,7 +79,7 @@ pub(super) fn maybe(n: Option<u64>) -> Value {
 }
 
 /// A time, an instant the clock read, or the null value.
-fn when(at: Option<i64>) -> Value {
+pub(super) fn when(at: Option<i64>) -> Value {
     at.map_or(Value::Null, |unix| time(crate::value::datetime::utc_of_unix(unix)))
 }
 
