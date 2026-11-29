@@ -333,8 +333,8 @@ impl Parser {
             };
             match option.name.to_ascii_uppercase().as_str() {
                 words::TYPE => {
-                    let text = named()?;
-                    let method = method_of_type(&text).ok_or_else(|| self.rule(format!("[EXTENSION] {text} is no vector index type")))?;
+                    let kind = named()?;
+                    let method = method_of_type(&kind).ok_or_else(|| self.rule(format!("[EXTENSION] {kind} is no vector index type")))?;
                     read.method(self, method, option.at)?;
                 }
                 words::METRIC | words::QUANTIZATION => {
