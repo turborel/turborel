@@ -205,7 +205,8 @@ fn put_filter(out: &mut Vec<u8>, filter: Option<Filter>) {
 /// Why a header ends before its fields do. Its layout changes in place
 /// while the format stays 1, with no migration. So a group written by a
 /// build of an older layout reads as short, as a damaged one does.
-const SHORT: &str = "its header ends before its fields do, as one written by a build of an older layout of this format would (reload the table), or a damaged one";
+const SHORT: &str = "its header ends before its fields do, as one written by a build of an older layout of this format would \
+                     (reload the table), or a damaged one";
 
 /// Bytes of a chunk's run and count of nulls, as `put_run` and `put_u32`
 /// write them.

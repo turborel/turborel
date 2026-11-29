@@ -60,7 +60,10 @@ pub fn declared(store: &str) -> Definition {
         per_session: false,
         node: false,
         effect: Effect::Statement,
-        doc: "The bytes of the headers of frozen row groups the column store holds in memory at most, of its tables together, reserved of MEMORY.BUDGET_BYTES as they are held; 0 for none, each read as it is needed; -1 for a 64th of MEMORY.BUDGET_BYTES.".to_owned(),
+        doc: "The bytes of the headers of frozen row groups the column store holds in memory at most, of its tables together, \
+              reserved of MEMORY.BUDGET_BYTES as they are held; 0 for none, each read as it is needed; -1 for a 64th of \
+              MEMORY.BUDGET_BYTES."
+            .to_owned(),
     }
 }
 
