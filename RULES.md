@@ -22924,16 +22924,16 @@ table makes of its key, so the row is hashed once (D1242).
 #### D1241. A scan judges a top-N's bound of each row, and a top-N of the column store runs in parallel on one shared bound
 
 A sort under FETCH FIRST tells the scan under it the bound of its first
-key (D379), and the scan passed over groups and parts whose zone maps
-lie past it. Within a part it read every row. A filter of a wide column
-over such a scan, as LIKE of a text, then decoded that column of every
-row of every part read, though the sort would drop nearly all of them
-by their key. And D291 kept such a sort of a column store table on the
-statement's thread, from when a worker made each row of its morsel.
-Since D380 a morsel is read and sorted as batches, so that reason no
-longer held.
+key (D379), and the scan passes over groups and parts whose zone maps
+lie past it. Were it to read every row within a part, a filter of a
+wide column over such a scan, as LIKE of a text, would decode that
+column of every row of every part read, though the sort would drop
+nearly all of them by their key. D291 keeps such a sort of a column
+store table on the statement's thread where a worker makes each row of
+its morsel. A morsel is read and sorted as batches (D380), so that
+reason does not hold here.
 
-The scan now judges the bound of each row (`engine/columns/judged.rs`).
+The scan judges the bound of each row (`engine/columns/judged.rs`).
 A bound that holds a value is a comparison of its column with that
 value, at or before it as the key is ordered, read as each run of a
 group is judged and judged by the kernel over the column's vector. A
@@ -22950,19 +22950,18 @@ whole where most of its rows are kept, as the sort judges every row it
 is given.
 
 A sort over a column store table that FETCH FIRST asks for a count of
-rows, ONLY, is now a part (`physical/parallel.rs`, `Asked::under`), as
+rows, ONLY, is a part (`physical/parallel.rs`, `Asked::under`), as
 it is over the row store. The planner knows it by the limit above it,
 through what the limit tells a sort through, a projection that raises
 nothing. A whole sort of one, one under OFFSET alone, WITH TIES or of a
-percentage stays on the statement's thread as before. A part's pipeline
+percentage stays on the statement's thread. A part's pipeline
 read by such a sort of few rows, whose batches hold every column, is
 told what the serial stream is told (`Pipeline::topped`,
 `parallel/sorted.rs`). Each branch's scan is told the bound through its
 steps as `Deferred` carries it, by a split told one conjunct more
 (`Split::told`). The columns neither a step nor a key reads are left
 late past the pipeline's end, and each morsel's sort decodes them of
-the rows it gives alone, where a morsel decoded them of every row its
-filter kept.
+the rows it gives alone, not of every row its filter kept.
 
 One bound is shared by every morsel (`Threshold::shared`). A filter
 that keeps few rows leaves most morsels with fewer rows than are asked,
@@ -22974,7 +22973,7 @@ many rows of the sort's input are then at or before it, so no row past
 it is among the first of all. The bound only narrows, under a lock, and
 a scan that reads it before another thread narrowed it only reads more
 rows. Each morsel keeps its rows equal to the bound, and the runs are
-merged in morsel order as before, so rows of equal keys come in the
+merged in morsel order, so rows of equal keys come in the
 order the serial sort gives them.
 
 No result and no plan depends on the order the threads narrow the
@@ -22996,14 +22995,14 @@ kind of test by the kind of value it holds, so a bound of another kind
 of key is judged by the same loop.
 
 A run the scan judged and kept one row in eight or more of is given
-whole, and its late columns were then decoded with it (D366), as those
-rows were taken to be the ones kept. Under a sort's bound the sort
-keeps few of them, so such a run now leaves its late columns late
+whole. Its late columns would be decoded with it (D366), as those rows
+are taken to be the ones kept. Under a sort's bound the sort keeps few
+of them, so such a run leaves its late columns late
 (`frozen/batches/run.rs`).
 
-The rows given, their order and the errors are as before. EXPLAIN shows
-`Parallel` over such a sort, and EXPLAIN ANALYZE counts fewer rows of
-its scan.
+The rows given, their order and the errors do not depend on the bound.
+EXPLAIN shows `Parallel` over such a sort, and EXPLAIN ANALYZE counts
+fewer rows of its scan than the rows the scan reads.
 
 #### D1242. A probe of a table built for a pipeline pairs the rows a pass keeps alone, told each row's seeded key hash, and drops the rest before it looks any up
 
@@ -25432,14 +25431,14 @@ A search does three things only where its pattern asks for them.
   fewer instructions than the program has times the program and the
   text together. That is the bound the marks kept, with the program's
   length added once, so such a program keeps no mark
-  (`Passed::few_ways`): none is cleared before a search and none set.
+  (`Passed::few_ways`). None is cleared before a search and none set.
   A program that may begin anywhere keeps its marks, as each start
   would walk its loops again.
 
-What a search finds is unchanged, held to the matcher of threads over
-the corpus as before. TRANSLATE_REGEX already searches a subject once
-where its match ends at the subject's end, so nothing was to be gained
-there for a program anchored at the start.
+What a search finds does not depend on these, as the tests hold it to
+the matcher of threads over the corpus. TRANSLATE_REGEX searches a
+subject once where its match ends at the subject's end, so a program
+anchored at the start gains nothing more there.
 
 #### D1313. Rows handed on ungrouped are written once, each where its partition's run lies
 
@@ -25973,15 +25972,15 @@ it would seem to reduce them well, and the morsels would go on making
 tables nearly every lookup of which missed, each group given a slot the
 partition gives it again.
 
-- A table counts the rows it looked a group up for
-  (`exec/table.rs`, `looked`; `exec/batch/groups/morsel.rs`, `hashed`):
-  the first row of each run where it followed runs, every row where no
-  row repeated the one before it. Rows taken by their codes (D1161)
+- A table counts the rows it looked a group up for (`looked` in
+  `exec/table.rs`, `hashed` in `exec/batch/groups/morsel.rs`). They are
+  the first row of each run where it followed runs, and every row where
+  no row repeated the one before it. Rows taken by their codes (D1161)
   are each counted, as no run is followed of them and a row taken so
   costs no probe, so a grouping by such a key is judged by its rows.
 - The morsels' tables tell the groups they ended with of the rows they
   looked up (`exec/parallel/grouped/waves.rs`, `Reduction`), and the
-  bound of D1260 is read of those: after a table that left more than
+  bound of D1260 is read of those. After a table that left more than
   750 groups a thousand rows looked up, the next morsels are handed on.
   The bound holds as derived, as every row of the groupings it was
   found by was looked up. What a table spends is a lookup and a slot,
@@ -26006,8 +26005,8 @@ partition gives it again.
   the entry of its own run and by no other. COUNT(\*) is set to the
   run's length. A set function of an integer column is set to what the
   run's integers give, read in the order they lie in the batch's
-  vector: their sum and how many are not null of a sum or a mean, the
-  best of them of an extreme (`exec/table/states/typed/apart/runs.rs`).
+  vector. Of a sum or a mean that is their sum and how many are not
+  null, and of an extreme the best of them (`exec/table/states/typed/apart/runs.rs`).
   A null is passed over and its warning raised [ISO/IEC 9075:1992 §6.5
   GR1b], and a run all of nulls leaves its entry the state of no value,
   which a table's group fed those rows holds. A sum that leaves 64 bits
@@ -26019,7 +26018,7 @@ partition gives it again.
 - After a table that looked up every row it took, no run is looked for
   in the morsels handed on, until a probe's table follows one. A
   grouping whose rows never repeat the row before them pays no compare
-  for this decision, and its morsels are handed on as D1313 hands them.
+  for runs, and its morsels are handed on as D1313 hands them.
 - A morsel that hands its runs on is split among the partitions and
   never handed whole to the statement's thread (D1247), though its
   entries may be few beside its rows. Its entries lie by partition, not
@@ -26034,17 +26033,17 @@ it.
 
 Unit tests compare the entries of a morsel of three batches, one that
 tells no run, one a filter kept some rows of, and one whose keys come
-back in later runs, with the same runs appended and fed as a table's
-groups are, by whole keys and by a lane, for each kind of state, nulls
-and runs of nulls alone among them; number each entry among all the
-morsel's rows; hold a batch by its runs only where they cover its rows;
-say whether a null was passed over; and feed a run whose sum leaves 64
-bits. Tests of the waves show the first morsel's table judged by its
-lookups, the next morsel handing on an entry a run, a grouping whose
-runs reduce still grouped in its morsels, rows that never repeat
-handed on one by one, and a morsel handed on never handed whole; and
-that the groups are the same whichever morsels hand their runs on,
-through the spill too. An integration test compares groupings of rows
+back in later runs. They compare them with the same runs appended and
+fed as a table's groups are, by whole keys and by a lane, for each kind
+of state, nulls and runs of nulls alone among them. They number each
+entry among all the morsel's rows, hold a batch by its runs only where
+they cover its rows, say whether a null was passed over, and feed a run
+whose sum leaves 64 bits. Tests of the waves show the first morsel's
+table judged by its lookups, the next morsel handing on an entry a run,
+a grouping whose runs reduce still grouped in its morsels, rows that
+never repeat handed on one by one, and a morsel handed on never handed
+whole. They show that the groups are the same whichever morsels hand
+their runs on, through the spill too. An integration test compares groupings of rows
 in runs, in parallel, with the plan run a row at a time, of both
 stores, and checks each run's count, sum and least themselves.
 
@@ -26096,9 +26095,10 @@ such a partition is split.
 - Only a pair whose second grouping reads the first's groups as a
   batch, in a table, crosses no partition (D1133) and whose set
   functions merged in any order give the states merged in the order of
-  their rows is split (`Outer::splits`;
-  `exec/table/states/any_order.rs`): counts, and exact totals, means
-  and extremes kept in columns, their own or a part's (D1186). A sum of
+  their rows is split (`Outer::splits`,
+  `exec/table/states/any_order.rs`). Those functions are counts, and
+  exact totals, means and extremes kept in columns, their own or a
+  part's (D1186). A sum of
   approximate numbers rounds as it adds, an extreme of texts keeps the
   first of values equal, and an accumulator merges as its own code
   does, so a pair with any of them is merged whole. A partition the
@@ -26995,12 +26995,12 @@ Made meet no group of each other.
   its last key (D1124).
 
 A unit test makes Mades of keys that come once, again in a later
-morsel and twice in one, and finds each partition's groups of a
-sub-part together and in their order, and the same groups as the
-morsels' order holds; a wide partition merged of them, in one sub-part
-or many, gone wide before its first Made or after its first or second,
-and thawed between two waves, gathers into the table merged of the
-Mades in the morsels' order, the same groups, first rows and states.
+morsel and twice in one. It finds each partition's groups of a sub-part
+together and in their order, and the same groups as the morsels' order
+holds. A wide partition merged of them, in one sub-part or many, gone
+wide before its first Made or after its first or second, and thawed
+between two waves, gathers into the table merged of the Mades in the
+morsels' order, the same groups, first rows and states.
 Rows written by partition put so hand on what the rows appended and
 gathered so hand on.
 
@@ -27148,7 +27148,7 @@ The share is the immutable buffers that Pai, Druschel and Zwaenepoel,
 them. Which chunks are copied out is the cleaning of Rosenblum and
 Ousterhout's log-structured file system (SOSP 1991, section 3.4), which
 copies the live data out of segments mostly dead. The half is derived,
-not measured: it is the most a chunk may hold past its texts if what is
+not measured. It is the most a chunk may hold past its texts if what is
 held is to be at most twice the distinct texts, the bound asked of the
 merge.
 
@@ -27538,8 +27538,8 @@ before has its database retired as it opens, so its removal is told at
 once. Every other event is told as the consensus tells it.
 
 The test steps a driver's inputs through a retirement and its removal
-alone, and nothing is told removed; its database's turn then retires it,
-and the removal is told. A mutation tells the removal at once.
+alone, and nothing is told removed. Its database's turn then retires
+it, and the removal is told. A mutation tells the removal at once.
 
 #### D1433. A value read alone of bit-packed bytes is read by one load of a fixed length where its window lies whole in them
 
