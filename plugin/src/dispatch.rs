@@ -21,6 +21,12 @@ use super::registry::{Plugin, find};
 use super::serve::Cx;
 use super::{Answer, PluginError, coordinates, dense_vector};
 
+/// What a call of an operation `op` its kind does not have fails with.
+/// `kind` names the kind, as in "an aggregate".
+pub(super) fn no_operation(kind: &str, op: u8) -> PluginError {
+    PluginError::external(&format!("{kind} has no operation {op}"))
+}
+
 /// What a payload's reader fails with.
 fn malformed(e: &turborel::error::SqlError) -> PluginError {
     PluginError::external(&format!("the payload is malformed: {}", e.msg))
@@ -92,7 +98,8 @@ fn aggregate(plugin: &mut Plugin, object: &str, op: u8, r: &mut Reader<'_>) -> A
     match op {
         p::AGGREGATE_STEP => read(r, values)?.iter().try_for_each(|v| f.step(&mut state, v))?,
         p::AGGREGATE_MERGE => f.merge(&mut state, &read(r, |r| r.bytes().map(<[u8]>::to_vec))?)?,
-        _ => return finish(&f.finish(&state)?),
+        p::AGGREGATE_FINISH => return finish(&f.finish(&state)?),
+        _ => return Err(no_operation("an aggregate", op)),
     }
     let mut out = Vec::new();
     out.put_bytes(&state);
@@ -123,6 +130,9 @@ fn table(plugin: &mut Plugin, cx: &mut Cx<'_>, object: &str, op: u8, r: &mut Rea
         let mut out = Vec::new();
         p::put_strings(&mut out, &reads);
         return Ok(out);
+    }
+    if op != p::TABLE_ROWS {
+        return Err(no_operation("a table function", op));
     }
     let read_rows = read(r, |r| (0..r.u32()?).map(|_| rows(r)).collect::<turborel::error::Result<Vec<_>>>())?;
     let made = f.rows(cx, &args, &read_rows)?;
@@ -160,6 +170,9 @@ fn authenticate(plugin: &mut Plugin, object: &str, op: u8, r: &mut Reader<'_>) -
         plugin.held.exchanges.insert(n, exchange);
         out.put_u64(n);
         return Ok(out);
+    }
+    if op != p::AUTH_STEP {
+        return Err(no_operation("an authenticator", op));
     }
     let (n, bytes) = read(r, |r| Ok((r.u64()?, r.bytes()?.to_vec())))?;
     match numbered(&mut plugin.held.exchanges, n, "exchange")?.step(&bytes)? {
@@ -221,7 +234,7 @@ fn stored(store: &mut dyn super::kinds::TargetStore, op: u8, r: &mut Reader<'_>)
         }
         p::TARGET_LIST => p::put_strings(&mut out, &store.list(&name)?),
         p::TARGET_REMOVE => store.remove(&name)?,
-        _ => return Err(PluginError::external(&format!("a target has no operation {op}"))),
+        _ => return Err(no_operation("a target", op)),
     }
     Ok(out)
 }
@@ -252,10 +265,11 @@ fn partition(plugin: &mut Plugin, object: &str, op: u8, r: &mut Reader<'_>) -> A
             }
             Ok(out)
         }
-        _ => {
+        p::PARTITION_ADMITS => {
             let b = read(r, bound)?;
             let restrictions = read(r, |r| (0..r.u32()?).map(|_| restriction(r)).collect::<turborel::error::Result<Vec<_>>>())?;
             truth(s.admits(&b, &restrictions)?)
         }
+        _ => Err(no_operation("a partitioning strategy", op)),
     }
 }

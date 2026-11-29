@@ -12,7 +12,7 @@ use turborel::value::collation::Pad;
 use super::super::registry::{Plugin, find};
 use super::super::serve::Cx;
 use super::super::{Answer, PluginError};
-use super::{f64s_written, read, written};
+use super::{f64s_written, no_operation, read, written};
 
 /// The answer of a kind from 10 to 19.
 ///
@@ -73,10 +73,10 @@ pub(super) fn language(plugin: &mut Plugin, object: &str, op: u8, r: &mut Reader
         return Ok(out);
     }
     let texts = read(r, p::strings)?;
-    if op == p::LANGUAGE_STEM {
-        p::put_strings(&mut out, &texts.iter().map(|w| l.stem(w)).collect::<Answer<Vec<_>>>()?);
-    } else {
-        lang::put_spans(&mut out, &texts.iter().map(|t| l.segment(t)).collect::<Answer<Vec<_>>>()?);
+    match op {
+        p::LANGUAGE_STEM => p::put_strings(&mut out, &texts.iter().map(|w| l.stem(w)).collect::<Answer<Vec<_>>>()?),
+        p::LANGUAGE_SEGMENT => lang::put_spans(&mut out, &texts.iter().map(|t| l.segment(t)).collect::<Answer<Vec<_>>>()?),
+        _ => return Err(no_operation("a language", op)),
     }
     Ok(out)
 }
@@ -87,6 +87,9 @@ fn rank(plugin: &mut Plugin, object: &str, op: u8, r: &mut Reader<'_>) -> Answer
     if op == p::RANKING_BOUNDS {
         let (corpus, terms) = read(r, ranking::bounds)?;
         return Ok(f64s_written(&terms.iter().map(|t| f.bound(&corpus, t)).collect::<Vec<_>>()));
+    }
+    if op != p::RANKING_WEIGHTS {
+        return Err(no_operation("a ranking", op));
     }
     let (corpus, asked) = read(r, ranking::weights)?;
     Ok(f64s_written(&asked.iter().map(|(t, d)| f.weight(&corpus, t, d)).collect::<Vec<_>>()))
@@ -115,10 +118,10 @@ fn system_rows(plugin: &mut Plugin, object: &str, r: &mut Reader<'_>) -> Answer<
 /// A type's values made of text or binary forms.
 fn data_type(plugin: &mut Plugin, object: &str, op: u8, r: &mut Reader<'_>) -> Answer<Vec<u8>> {
     let t = find(&mut plugin.types, object)?;
-    let made = if op == p::TYPE_RECEIVE {
-        read(r, types::binaries)?.iter().map(|b| t.receive(b)).collect::<Answer<Vec<_>>>()?
-    } else {
-        read(r, types::texts)?.iter().map(|s| t.input(s)).collect::<Answer<Vec<_>>>()?
+    let made = match op {
+        p::TYPE_RECEIVE => read(r, types::binaries)?.iter().map(|b| t.receive(b)).collect::<Answer<Vec<_>>>()?,
+        p::TYPE_INPUT => read(r, types::texts)?.iter().map(|s| t.input(s)).collect::<Answer<Vec<_>>>()?,
+        _ => return Err(no_operation("a data type", op)),
     };
     let mut out = Vec::new();
     types::put_answered(&mut out, &made);
