@@ -125,7 +125,8 @@ fn derived_avoiding(schema: &Schema, d: TypeDef, c: TypeDef, blocking: Derivatio
         if at == c {
             return true;
         }
-        let Some((method, base)) = step(schema, at) else { return c == TypeDef::Complex(ComplexId::ANY_TYPE) };
+        // The chain ends at the ur-type, which is not `c`, as `at` is not.
+        let Some((method, base)) = step(schema, at) else { return false };
         if blocked.has(as_set(method)) {
             return false;
         }
