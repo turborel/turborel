@@ -8,7 +8,7 @@ use super::super::{Mutation, Package};
 pub const FOUND_TAIL: [Mutation; 1] = [Mutation {
     name: "find-last-step-keeps-the-searched-marks",
     package: Package::Simd,
-    breaks: "the search's last step keeps the marks of the places searched before, not the rest, so a needle past them is missed (RULES.md D1383)",
+    breaks: "the last step keeps the marks of the places searched before, not the rest, so a needle past them is missed (RULES.md D1383)",
     file: "simd/src/x86/find.rs",
     original: "    Some((from, !below))",
     replacement: "    Some((from, below))",
