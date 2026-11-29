@@ -58,7 +58,7 @@ pub enum AlterAction {
         behavior: DropBehavior,
     },
     /// [ISO/IEC 9075-2:2023 §11.29] `<add system versioning clause>` ::=
-    /// ADD SYSTEM VERSIONING: where ADD begins.
+    /// ADD SYSTEM VERSIONING. It holds where ADD begins.
     AddVersioning(usize),
     /// [ISO/IEC 9075-2:2023 §11.30] `<drop system versioning clause>` ::=
     /// DROP SYSTEM VERSIONING `<drop behavior>`.

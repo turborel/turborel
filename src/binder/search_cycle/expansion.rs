@@ -153,7 +153,7 @@ impl Expansion<'_, '_> {
         ValueExpression::Function { name: CONCATENATION, args: vec![left, right], at: self.at }
     }
 
-    /// ETLOSL: WCL, SCIN, CCIN, of TLOCRN.
+    /// ETLOSL is WCL, SCIN, CCIN, of TLOCRN.
     fn anchor_list(&self) -> Vec<SelectSublist> {
         let p = self.p;
         let mut list: Vec<SelectSublist> = p.columns.iter().map(|c| self.item(self.column(ANCHOR, c), c)).collect();
@@ -175,7 +175,7 @@ impl Expansion<'_, '_> {
         list
     }
 
-    /// ETROSL: WCL, SCEX2, CCEX2, of TROCRN.
+    /// ETROSL is WCL, SCEX2, CCEX2, of TROCRN.
     fn step_list(&self) -> Vec<SelectSublist> {
         let p = self.p;
         let mut list: Vec<SelectSublist> = p.columns.iter().map(|c| self.item(self.column(STEP, c), c)).collect();
@@ -214,14 +214,14 @@ impl Expansion<'_, '_> {
         Predicate::InSubquery { value: self.columns(STEP, columns), subquery, not: false }
     }
 
-    /// NCCON: TROCRN.CMC <> CMV of a `<cycle clause>`, or none.
+    /// NCCON is TROCRN.CMC <> CMV of a `<cycle clause>`, or none.
     fn not_cycled(&self) -> Option<SearchCondition> {
         let (c, (marked, _)) = (self.p.element.cycle.as_ref()?, self.p.marks.as_ref()?);
         let compared = Predicate::Comparison(vec![self.column(STEP, &c.mark)], CompOp::Ne, vec![marked.clone()]);
         Some(SearchCondition::Predicate(Box::new(compared), self.at))
     }
 
-    /// SELECT ETROSL1 TROTE: TRO with SCEX1 and CCEX1, of WQNCRN, after its
+    /// SELECT ETROSL1 TROTE, which is TRO with SCEX1 and CCEX1, of WQNCRN, after its
     /// select list, and the columns the expansion adds after the `<derived
     /// column list>` of WQNTR, if it has one.
     fn inner(&self) -> Result<QueryExpression> {

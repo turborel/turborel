@@ -73,8 +73,8 @@ type Made = (Vec<(usize, usize)>, Vec<usize>);
 
 /// \[GS §7.4 R7.4\] The slots a prefilter made past `made`, each with its
 /// element variable, and the variables its set functions aggregate, each
-/// over the elements bound to it within its parenthesized path pattern:
-/// one of a variable unbounded where it reads it, seen first as `local`
+/// over the elements bound to it within its parenthesized path pattern.
+/// One of a variable unbounded where it reads it, seen first as `local`
 /// exposes it, is GRF-0032.
 pub(super) fn slots_in_prefilter(g: &Graphing, made: usize, (local, exposed): (Option<&Exposure>, &Exposure)) -> Result<Made> {
     let slots = g.slots.borrow();
@@ -154,7 +154,7 @@ pub(super) fn columns(binder: &Binder<'_>, g: &GraphTable, scope: Scope<'_>) -> 
     Ok((exprs, out))
 }
 
-/// \[GS §7.2\] COST of each path pattern's CHEAPEST selector, if written:
+/// \[GS §7.2\] COST of each path pattern's CHEAPEST selector, if written,
 /// over one edge variable's columns.
 pub(super) fn costs(binder: &Binder<'_>, pattern: &GraphPattern, g: &Graphing) -> Result<Vec<Option<CostShape>>> {
     let mut out = Vec::new();

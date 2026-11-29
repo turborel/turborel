@@ -105,8 +105,8 @@ pub(super) fn planned(cx: Context<'_>, g: &mut GraphMatch, operands: &[Expr]) ->
     }))
 }
 
-/// Of rigid `g`, whether it is matched by the worst-case optimal join:
-/// its edge patterns close a cycle of its node patterns, each edge table
+/// Of rigid `g`, whether it is matched by the worst-case optimal join.
+/// It is when its edge patterns close a cycle of its node patterns, each edge table
 /// they may bind has an adjacency index, and no NO_WCOJ hint is written.
 fn worst_case(g: &GraphMatch) -> Option<bool> {
     let rigids = rigids(g)?;
@@ -452,8 +452,8 @@ fn distinct(row: &Row<'_>) -> Option<Vec<Cond>> {
     }
     let mut conds = Vec::new();
     for (a, b) in pairs.into_iter().filter(|&(a, b)| row.b.table(a) == row.b.table(b)) {
-        // Of one table, two elements differ if a column of its key does:
-        // comparisons of columns, which the join order can place early.
+        // Of one table, two elements differ if a column of its key does.
+        // These are comparisons of columns, which the join order can place early.
         let key = &g.tables.get(row.b.table(a)?)?.key;
         let (at_a, at_b) = (row.start(a)?, row.start(b)?);
         let differ =

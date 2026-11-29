@@ -162,11 +162,11 @@ pub struct Frame {
 /// [ISO/IEC 9075-2:2023 §7.15] `<window frame units>`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum FrameUnits {
-    /// ROWS: rows counted.
+    /// ROWS, rows counted.
     Rows,
-    /// RANGE: rows by their sort key's value.
+    /// RANGE, rows by their sort key's value.
     Range,
-    /// GROUPS: peer groups counted.
+    /// GROUPS, peer groups counted.
     Groups,
 }
 
@@ -192,9 +192,9 @@ pub enum Exclusion {
     NoOthers,
     /// EXCLUDE CURRENT ROW.
     CurrentRow,
-    /// EXCLUDE GROUP: the current row and its peers.
+    /// EXCLUDE GROUP, the current row and its peers.
     Group,
-    /// EXCLUDE TIES: the current row's peers, not itself.
+    /// EXCLUDE TIES, the current row's peers, not itself.
     Ties,
 }
 
@@ -264,17 +264,17 @@ pub struct NestedWindow {
 /// nested window function reads [§4.17.15].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RowMarker {
-    /// BEGIN_PARTITION: its partition's first row.
+    /// BEGIN_PARTITION, its partition's first row.
     BeginPartition,
-    /// BEGIN_FRAME: its frame's first row.
+    /// BEGIN_FRAME, its frame's first row.
     BeginFrame,
-    /// CURRENT_ROW: the row its window function is computed for.
+    /// CURRENT_ROW, the row its window function is computed for.
     CurrentRow,
-    /// FRAME_ROW: the row of the frame its set function takes.
+    /// FRAME_ROW, the row of the frame its set function takes.
     FrameRow,
-    /// END_FRAME: its frame's last row.
+    /// END_FRAME, its frame's last row.
     EndFrame,
-    /// END_PARTITION: its partition's last row.
+    /// END_PARTITION, its partition's last row.
     EndPartition,
 }
 

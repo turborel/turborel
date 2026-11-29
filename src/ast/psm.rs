@@ -124,11 +124,11 @@ pub struct LocalCursor {
 /// UNDO
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HandlerType {
-    /// CONTINUE: after the action, the statement after the one that raised.
+    /// CONTINUE. After the action, it goes to the statement after the one that raised.
     Continue,
-    /// EXIT: after the action, the end of the compound statement.
+    /// EXIT. After the action, it goes to the end of the compound statement.
     Exit,
-    /// UNDO: the compound statement's changes undone, then as EXIT.
+    /// UNDO. The compound statement's changes are undone, then it is as EXIT.
     Undo,
 }
 
@@ -215,7 +215,7 @@ pub struct CaseStatement {
     /// The `<case operand>` of a `<simple case statement>`, a `<row value
     /// predicand>` (Feature P004); none of a `<searched case statement>`.
     pub operand: Option<RowValue>,
-    /// Each WHEN: of a simple one, its `<when operand list>` (Feature
+    /// Each WHEN. It holds, of a simple one, its `<when operand list>` (Feature
     /// P008); of a searched one, its `<search condition>`; and its `<SQL
     /// statement list>`.
     pub whens: Vec<(CaseWhen, StatementList)>,
@@ -254,9 +254,9 @@ pub struct IfStatement {
 /// repeats its `<SQL statement list>`.
 #[derive(Debug, Clone)]
 pub enum Iteration {
-    /// [§14.10] LOOP: until it is left.
+    /// [§14.10] LOOP. It repeats until it is left.
     Loop,
-    /// [§14.11] WHILE `<search condition>` DO: while it is true.
+    /// [§14.11] WHILE `<search condition>` DO. It repeats while it is true.
     While(SearchCondition),
     /// [§14.12] REPEAT ... UNTIL `<search condition>`. It repeats until the
     /// condition is true, read after each time.

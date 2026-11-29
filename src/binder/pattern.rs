@@ -243,7 +243,7 @@ impl Grouping {
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §6.33 SR24b] The type of CLASSIFIER: of an
+/// [ISO/IEC 9075-2:2023 §6.33 SR24b] The type of CLASSIFIER, that of an
 /// SQL_IDENTIFIER, CHARACTER VARYING of the longest identifier (IL048).
 fn classifier_type() -> DataType {
     crate::system::identifier("", false).data_type

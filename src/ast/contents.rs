@@ -39,7 +39,7 @@ pub struct AsSubquery {
     pub columns: Option<Vec<ColumnName>>,
     /// The `<query expression>` of the `<table subquery>`.
     pub query: QueryExpression,
-    /// WITH DATA, rather than WITH NO DATA: its rows inserted \[GR10\].
+    /// WITH DATA, rather than WITH NO DATA. Its rows are inserted \[GR10\].
     pub with_data: bool,
     /// Where AS begins in the statement.
     pub at: usize,

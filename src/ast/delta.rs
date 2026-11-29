@@ -12,11 +12,11 @@ use crate::exec::TransitionRows;
 /// [ISO/IEC 9075-2:2023 §7.6] `<result option>` ::= FINAL | NEW | OLD.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DeltaResult {
-    /// OLD: the rows as they were before the statement.
+    /// OLD, the rows as they were before the statement.
     Old,
-    /// NEW: the rows as the statement left them, before its AFTER triggers.
+    /// NEW, the rows as the statement left them, before its AFTER triggers.
     New,
-    /// FINAL: as NEW, and no AFTER trigger nor referential action of the
+    /// FINAL. It is as NEW, and no AFTER trigger nor referential action of the
     /// statement may change its subject table \[GR5a\].
     Final,
 }
@@ -69,7 +69,7 @@ struct Held {
     given: Option<Given>,
 }
 
-/// The rows given a delta table, of the table named, of these columns:
+/// The rows given a delta table, of the table named, of these columns. They are
 /// none for a base table's own, which the catalog holds, so that a run whose
 /// query is kept bound copies none of them.
 pub type Given = (TransitionRows, QualifiedName, Option<Vec<ColumnDesc>>);

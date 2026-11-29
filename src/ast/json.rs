@@ -83,7 +83,7 @@ pub enum JsonValueBehavior {
 /// operator, as written.
 #[derive(Debug, Clone)]
 pub enum JsonClauses {
-    /// [§8.23] JSON_EXISTS: its `<JSON exists error behavior>`.
+    /// [§8.23] Of JSON_EXISTS, its `<JSON exists error behavior>`.
     Exists {
         /// The behavior ON ERROR.
         on_error: Option<ExistsBehavior>,

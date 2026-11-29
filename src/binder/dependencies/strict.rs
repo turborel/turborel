@@ -94,8 +94,8 @@ impl Known {
 
     /// Whether the AND-component `c` of an outer join's condition matches
     /// alike two rows of the preserved operand, whose columns `preserved`
-    /// tells, that are not distinct in the columns the condition reads:
-    /// always but strictly, and then as the module says.
+    /// tells, that are not distinct in the columns the condition reads.
+    /// It does so always but strictly, and then as the module says.
     pub(super) fn matches_alike(&self, c: &Cond, preserved: &dyn Fn(usize) -> bool) -> bool {
         let mut read = Vec::new();
         cond_columns(c, &mut read);

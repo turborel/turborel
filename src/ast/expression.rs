@@ -56,7 +56,7 @@ pub enum SearchCondition {
     And(Box<SearchCondition>, Box<SearchCondition>),
     /// NOT.
     Not(Box<SearchCondition>),
-    /// IS \[NOT\] TRUE, FALSE or UNKNOWN: the truth value, and whether NOT
+    /// IS \[NOT\] TRUE, FALSE or UNKNOWN. It holds the truth value, and whether NOT
     /// was written.
     Is(Box<SearchCondition>, TruthValue, bool),
     /// A `<predicate>`, and where it begins.
@@ -233,7 +233,7 @@ pub enum Predicate {
     /// [ISO/IEC 9075-2:2023 §8.17] `<submultiset predicate>` ::= `<row value
     /// predicand>` \[NOT\] SUBMULTISET \[OF\] `<multiset value expression>`
     Submultiset {
-        /// The multiset tested, CVE: a row of one value \[SR1\].
+        /// The multiset tested, CVE, a row of one value \[SR1\].
         value: RowValue,
         /// The multiset, MVE.
         multiset: Box<ValueExpression>,
@@ -243,7 +243,7 @@ pub enum Predicate {
     /// [ISO/IEC 9075-2:2023 §8.18] `<set predicate>` ::= `<row value
     /// predicand>` IS \[NOT\] A SET
     Set {
-        /// The multiset tested, CVE: a row of one value \[SR1\].
+        /// The multiset tested, CVE, a row of one value \[SR1\].
         value: RowValue,
         /// IS NOT A SET was written \[SR3\].
         not: bool,
@@ -268,7 +268,7 @@ pub enum Predicate {
     /// ::= `<row value predicand>` IS \[NOT\] CONTENT, and `<XML document
     /// predicate>` ::= `<row value predicand>` IS \[NOT\] DOCUMENT.
     Xml {
-        /// The XML value tested, XVE: a row of one value \[SR1\].
+        /// The XML value tested, XVE, a row of one value \[SR1\].
         value: RowValue,
         /// DOCUMENT or CONTENT.
         syntax: crate::xml::Syntax,
@@ -279,7 +279,7 @@ pub enum Predicate {
     /// value predicand>` IS \[NOT\] VALID `<document or content or
     /// sequence>` \[`<XML valid according to clause>`\].
     XmlValid {
-        /// The XML value tested, XVE: a row of one value \[SR1\].
+        /// The XML value tested, XVE, a row of one value \[SR1\].
         value: RowValue,
         /// DOCUMENT, CONTENT or SEQUENCE, DCS \[SR2\].
         dcs: super::Dcs,

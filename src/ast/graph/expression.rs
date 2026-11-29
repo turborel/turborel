@@ -23,33 +23,33 @@ pub enum VariableKind {
 /// A function of a graph variable, named as written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GraphFunctionName {
-    /// ELEMENT_ID: an element's identity, or a path's elements'.
+    /// ELEMENT_ID, an element's identity, or a path's elements'.
     ElementId,
-    /// \[EXTENSION\] VERTEX_ID: a node's identity, as JSON.
+    /// \[EXTENSION\] VERTEX_ID, a node's identity, as JSON.
     VertexId,
-    /// \[EXTENSION\] EDGE_ID: an edge's identity, as JSON.
+    /// \[EXTENSION\] EDGE_ID, an edge's identity, as JSON.
     EdgeId,
-    /// \[EXTENSION\] LABELS: an element's labels, an array.
+    /// \[EXTENSION\] LABELS, an element's labels, an array.
     Labels,
-    /// \[EXTENSION\] PATH_LENGTH: a path's edges, counted.
+    /// \[EXTENSION\] PATH_LENGTH, a path's edges, counted.
     PathLength,
-    /// \[EXTENSION\] VERTICES: a path's nodes, an array.
+    /// \[EXTENSION\] VERTICES, a path's nodes, an array.
     Vertices,
-    /// \[EXTENSION\] EDGES: a path's edges, an array.
+    /// \[EXTENSION\] EDGES, a path's edges, an array.
     Edges,
-    /// \[EXTENSION\] IS_ACYCLIC: whether a path repeats no node.
+    /// \[EXTENSION\] IS_ACYCLIC, whether a path repeats no node.
     IsAcyclic,
-    /// \[EXTENSION\] IS_TRAIL: whether a path repeats no edge.
+    /// \[EXTENSION\] IS_TRAIL, whether a path repeats no edge.
     IsTrail,
-    /// \[EXTENSION\] IS_SIMPLE: whether a path repeats no node but its
+    /// \[EXTENSION\] IS_SIMPLE, whether a path repeats no node but its
     /// first as its last.
     IsSimple,
-    /// \[EXTENSION\] PATH_TO_JSON: a path binding, as JSON [P1 §7.1].
+    /// \[EXTENSION\] PATH_TO_JSON, a path binding, as JSON [P1 §7.1].
     PathToJson,
-    /// \[EXTENSION\] PREV: an element variable's binding in the iteration
+    /// \[EXTENSION\] PREV, an element variable's binding in the iteration
     /// before, of a quantified pattern; null in the first.
     Prev,
-    /// \[EXTENSION\] FIRST: an element variable's binding in the first
+    /// \[EXTENSION\] FIRST, an element variable's binding in the first
     /// iteration of a quantified pattern.
     First,
 }
@@ -139,7 +139,7 @@ pub enum GraphPredicate {
     /// ALL_DIFFERENT ( `<element reference>` , ... ). It is whether no two
     /// are bound to one element.
     AllDifferent(Vec<GraphVariable>),
-    /// PROPERTY_EXISTS ( `<element reference>` , `<property name>` ):
+    /// PROPERTY_EXISTS ( `<element reference>` , `<property name>` ). It tells
     /// whether the element has the property, null or not.
     PropertyExists {
         /// The element.
@@ -210,8 +210,8 @@ impl GraphPredicate {
         }
     }
 
-    /// Whether each operand must be an unconditional singleton (GRF-0023):
-    /// those of SAME and ALL_DIFFERENT [P1 §4.7].
+    /// Whether each operand must be an unconditional singleton (GRF-0023).
+    /// Those of SAME and ALL_DIFFERENT must [P1 §4.7].
     #[must_use]
     pub fn needs_unconditional(&self) -> bool {
         matches!(self, GraphPredicate::Same { .. } | GraphPredicate::AllDifferent(_))

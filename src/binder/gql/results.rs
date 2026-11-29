@@ -155,7 +155,7 @@ impl Lowering<'_> {
         Ok(Item::Value(value, Var::value(&name), aggregate))
     }
 
-    /// The name of an item written without AS: its tokens as written,
+    /// The name of an item written without AS. It is its tokens as written,
     /// each identifier in its normal form.
     fn written_name(&self, start: usize, end: usize) -> String {
         (start..end)

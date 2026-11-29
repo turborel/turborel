@@ -9,26 +9,26 @@ use super::{ParameterType, RoutineBody, TableName, TypeName, ValueExpression};
 /// `<schema procedure>` or a `<schema function>`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RoutineKind {
-    /// CREATE FUNCTION: an SQL-invoked function, invoked by a `<routine
+    /// CREATE FUNCTION, an SQL-invoked function, invoked by a `<routine
     /// invocation>` that is a value expression [§4.35.1].
     Function,
-    /// CREATE PROCEDURE: an SQL-invoked procedure, invoked by CALL.
+    /// CREATE PROCEDURE, an SQL-invoked procedure, invoked by CALL.
     Procedure,
 }
 
 /// [ISO/IEC 9075-2:2023 §10.6] `<routine type>` ::= ROUTINE | FUNCTION |
-/// PROCEDURE: which routines a `<specific routine designator>` may name
+/// PROCEDURE. It says which routines a `<specific routine designator>` may name
 /// \[SR4\].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RoutineType {
-    /// ROUTINE: a function or a procedure.
+    /// ROUTINE, a function or a procedure.
     Routine,
-    /// FUNCTION: a regular function.
+    /// FUNCTION, a regular function.
     Function,
-    /// PROCEDURE: a procedure.
+    /// PROCEDURE, a procedure.
     Procedure,
     /// [ISO/IEC 9075-2:2023 §10.6] \[INSTANCE | STATIC | CONSTRUCTOR\]
-    /// METHOD: an SQL-invoked method of its kind.
+    /// METHOD, an SQL-invoked method of its kind.
     Method(super::MethodKind),
 }
 
@@ -52,11 +52,11 @@ pub struct RoutineDesignator {
 /// [ISO/IEC 9075-2:2023 §11.60] `<parameter mode>` ::= IN | OUT | INOUT
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ParameterMode {
-    /// IN: an input parameter \[SR16e i\], as one of no mode is \[SR16d\].
+    /// IN, an input parameter \[SR16e i\], as one of no mode is \[SR16d\].
     In,
-    /// OUT: an output parameter \[SR16e ii\].
+    /// OUT, an output parameter \[SR16e ii\].
     Out,
-    /// INOUT: both \[SR16e iii\].
+    /// INOUT, both \[SR16e iii\].
     InOut,
 }
 
@@ -127,16 +127,16 @@ pub struct ParameterDefault {
 /// an SQL routine has one \[SR9g\], NO SQL refused \[SR9m ii\].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DataAccess {
-    /// CONTAINS SQL: possibly contains SQL, neither reading nor modifying
+    /// CONTAINS SQL, possibly contains SQL, neither reading nor modifying
     /// SQL-data.
     Contains,
-    /// READS SQL DATA: possibly reads SQL-data.
+    /// READS SQL DATA, possibly reads SQL-data.
     Reads,
-    /// MODIFIES SQL DATA: possibly modifies SQL-data.
+    /// MODIFIES SQL DATA, possibly modifies SQL-data.
     Modifies,
 }
 
-/// [ISO/IEC 9075-2:2023 §11.60] `<SQL-invoked routine>` of an SQL routine:
+/// [ISO/IEC 9075-2:2023 §11.60] `<SQL-invoked routine>` of an SQL routine, written
 /// CREATE {PROCEDURE | FUNCTION} `<schema qualified routine name>` (
 /// \[`<SQL parameter declaration>` \[{, ...}...\]\] ) \[RETURNS `<data
 /// type>`\] `<routine characteristics>` `<SQL procedure statement>`
@@ -179,7 +179,7 @@ pub struct RoutineDefinition {
     pub distance: Option<Box<crate::catalog::DistanceDesc>>,
 }
 
-/// [ISO/IEC 9075-2:2023 §10.4] `<SQL argument>` of a CALL: a value
+/// [ISO/IEC 9075-2:2023 §10.4] `<SQL argument>` of a CALL. It is a value
 /// expression, a target specification of an OUT or INOUT parameter, as
 /// the binder finds by its parameter's mode, or a `<contextually typed
 /// value specification>`.

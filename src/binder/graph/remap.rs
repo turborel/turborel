@@ -1,8 +1,8 @@
 //! \[EXTENSION\] A GRAPH_TABLE's expressions moved from the binder's row
 //! to its match row (`logical/graph.rs`). The binder's row is the FROM
 //! row before it, then each element variable's columns, then the slots;
-//! the match row is the variables' columns, the slots, then the operands:
-//! every column of the FROM row before it, outer reference and dynamic
+//! the match row is the variables' columns, the slots, then the operands.
+//! These are every column of the FROM row before it, outer reference and dynamic
 //! parameter an expression reads, each evaluated of the GRAPH_TABLE's
 //! input row (`Unnest::collections`).
 

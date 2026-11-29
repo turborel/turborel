@@ -98,8 +98,8 @@ impl DropObject {
 /// [ISO/IEC 9075:1992 §11.2] `<drop behavior>` ::= CASCADE | RESTRICT
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DropBehavior {
-    /// CASCADE: what depends on the object is dropped with it.
+    /// CASCADE. What depends on the object is dropped with it.
     Cascade,
-    /// RESTRICT: the object is not dropped while anything depends on it.
+    /// RESTRICT. The object is not dropped while anything depends on it.
     Restrict,
 }

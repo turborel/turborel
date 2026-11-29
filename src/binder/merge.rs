@@ -78,7 +78,7 @@ pub struct BoundMerge {
 /// [ISO/IEC 9075-2:2023 §14.12] A `<merge when clause>`, bound.
 #[derive(Debug, Clone)]
 pub enum BoundWhen {
-    /// WHEN MATCHED: its search condition, if written, and what it does to
+    /// WHEN MATCHED, with its search condition, if written, and what it does to
     /// its subject rows [GR6a i].
     Matched {
         /// The `<search condition>` after AND, if written.
@@ -109,7 +109,7 @@ pub enum BoundWhen {
 /// bound.
 #[derive(Debug, Clone)]
 pub enum BoundAction {
-    /// UPDATE: each object column's position in the base table's row and
+    /// UPDATE, with each object column's position in the base table's row and
     /// its new value (`None` is NULL), in the order written [GR6a i 1 B
     /// III].
     Update(Vec<(usize, Option<Expr>)>),

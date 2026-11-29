@@ -88,8 +88,8 @@ impl JsonConstructor {
 }
 
 /// [§10.11] What a `<JSON aggregate function>` writes besides its
-/// operands, which its `<set function specification>`'s argument holds:
-/// JSON_ARRAYAGG's `<value expression>`, or JSON_OBJECTAGG's ROW of its
+/// operands, which its `<set function specification>`'s argument holds.
+/// These are JSON_ARRAYAGG's `<value expression>`, or JSON_OBJECTAGG's ROW of its
 /// `<JSON name>` and `<value expression>`; JSON_ARRAYAGG's `<JSON array
 /// aggregate order by clause>` is its `order_by`.
 #[derive(Debug, Clone)]

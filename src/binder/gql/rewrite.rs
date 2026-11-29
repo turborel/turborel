@@ -332,7 +332,7 @@ fn function_call(text: Text<'_>, i: usize, scope: &Scope<'_>) -> Result<Option<(
 }
 
 /// The aggregate `name`, of set quantifier `quantifier` if written, of the
-/// group variable `var` held in `q` at token `arg` or of its property:
+/// group variable `var` held in `q` at token `arg` or of its property,
 /// read across its elements in each row (ISO/IEC 39075:2024 §20.9), and
 /// the token after its ")". COUNT of the variable is its number.
 ///

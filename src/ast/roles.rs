@@ -4,12 +4,12 @@
 use super::{DropBehavior, ValueSpecification};
 
 /// [ISO/IEC 9075-2:2023 §12.3, §12.8] `<grantor>` ::= CURRENT_USER |
-/// CURRENT_ROLE: whose a grant is, or who administers a role created.
+/// CURRENT_ROLE. It says whose a grant is, or who administers a role created.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Grantor {
-    /// CURRENT_USER: the current user identifier.
+    /// CURRENT_USER, the current user identifier.
     CurrentUser,
-    /// CURRENT_ROLE: the current role name.
+    /// CURRENT_ROLE, the current role name.
     CurrentRole,
 }
 
@@ -82,6 +82,6 @@ impl RoleStatement {
 pub enum SetRole {
     /// The `<value specification>`, whose value names the role.
     Role(ValueSpecification),
-    /// NONE: no current role.
+    /// NONE, no current role.
     None,
 }

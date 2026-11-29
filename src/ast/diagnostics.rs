@@ -94,7 +94,7 @@ pub enum ConditionItem {
     ClassOrigin,
     /// COLUMN_NAME.
     ColumnName,
-    /// [ISO/IEC 9075-4:2006 draft §17.1] CONDITION_IDENTIFIER: the
+    /// [ISO/IEC 9075-4:2006 draft §17.1] CONDITION_IDENTIFIER, the
     /// `<condition name>` of a user-defined condition signalled.
     ConditionIdentifier,
     /// CONDITION_NUMBER.

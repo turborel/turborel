@@ -23,11 +23,11 @@ const SEARCH_LIMIT: usize = 4096;
 /// positions of its columns, from 0.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum DescribedKey {
-    /// KEY_TYPE 1: its primary key.
+    /// KEY_TYPE 1, its primary key.
     Primary(Vec<usize>),
-    /// KEY_TYPE 2: its preferred candidate key.
+    /// KEY_TYPE 2, its preferred candidate key.
     Preferred(Vec<usize>),
-    /// KEY_TYPE 0: none found, the search having stopped.
+    /// KEY_TYPE 0, none found, the search having stopped.
     Unknown,
 }
 

@@ -1,4 +1,4 @@
-//! [ISO/IEC 9075-2:2023 §6.14] NEXT VALUE FOR: where it may be, the
+//! [ISO/IEC 9075-2:2023 §6.14] NEXT VALUE FOR, where it may be, the
 //! sequence generator it names, and USAGE on it.
 //!
 //! It is directly in the select list of a `<query specification>` that is

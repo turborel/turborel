@@ -45,7 +45,7 @@ pub struct SortSpecification {
     pub collate: Option<TableName>,
     /// DESC was written.
     pub descending: bool,
-    /// [ISO/IEC 9075-2:2023 §10.10] Its `<null ordering>`, if written:
+    /// [ISO/IEC 9075-2:2023 §10.10] Its `<null ordering>`, if written, which tells
     /// whether NULLS FIRST.
     pub nulls_first: Option<bool>,
     /// Where it begins in the statement.
@@ -380,7 +380,7 @@ pub enum SetOperator {
 pub enum Correspondence {
     /// By position, with no `<corresponding spec>` \[SR9b\].
     Position,
-    /// CORRESPONDING: the columns both name \[SR9a iii 1\].
+    /// CORRESPONDING, the columns both name \[SR9a iii 1\].
     Names,
     /// CORRESPONDING BY (`<corresponding column list>`) \[SR9a iii 2\].
     By(Vec<String>),
@@ -430,7 +430,7 @@ impl SelectList {
 pub enum SelectSublist {
     /// A `<derived column>`.
     Derived(SelectItem),
-    /// `<qualifier>`.*: the columns of the table it designates \[SR4\];
+    /// `<qualifier>`.*, the columns of the table it designates \[SR4\];
     /// or [ISO/IEC 9075-2:2023 §7.16] the fields of the column of row type
     /// it names, an `<all fields reference>`.
     All(TableName),

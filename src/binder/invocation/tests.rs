@@ -1,5 +1,5 @@
-//! Unit tests of the binding of an invocation of an SQL-invoked function:
-//! its subject routine, the refusals of what contains it, and its body,
+//! Unit tests of the binding of an invocation of an SQL-invoked function.
+//! They test its subject routine, the refusals of what contains it, and its body,
 //! bound over the row of its parameters (RULES.md R-TEST-1).
 
 use std::collections::BTreeSet;

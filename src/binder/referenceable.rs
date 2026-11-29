@@ -87,7 +87,7 @@ impl ScalarFunction for UserReference {
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §11.32 GR1b i] IDV: the REF of a row of a view of
+/// [ISO/IEC 9075-2:2023 §11.32 GR1b i] IDV, the REF of a row of a view of
 /// derived references, made of its derivational attributes' values.
 #[derive(Debug)]
 struct DerivedReference {

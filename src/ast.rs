@@ -211,11 +211,11 @@ pub enum ValueSpecification {
 pub enum UserFunction {
     /// CURRENT_USER, or USER, which is it \[SR3\]. It names the current one \[GR9\].
     Current,
-    /// SESSION_USER: the SQL-session's \[GR10\].
+    /// SESSION_USER, the SQL-session's \[GR10\].
     Session,
-    /// SYSTEM_USER: the operating system user's \[GR11\].
+    /// SYSTEM_USER, the operating system user's \[GR11\].
     System,
-    /// [ISO/IEC 9075-2:2023 §6.4 GR8] CURRENT_ROLE: the current role name,
+    /// [ISO/IEC 9075-2:2023 §6.4 GR8] CURRENT_ROLE, the current role name,
     /// or the null value (Feature T332).
     Role,
 }
@@ -283,8 +283,8 @@ pub enum SqlStatement {
     DeleteSearched {
         /// The `<table name>`.
         table: TableName,
-        /// [ISO/IEC 9075-2:2023 §14.9] ONLY ( `<table name>` ) was written:
-        /// the rows of no proper subtable \[GR6a\].
+        /// [ISO/IEC 9075-2:2023 §14.9] ONLY ( `<table name>` ) was written.
+        /// It means the rows of no proper subtable \[GR6a\].
         only: bool,
         /// [ISO/IEC 9075-2:2023 §14.9 SR7a] FOR PORTION OF, if written.
         portion: Option<Box<Portion>>,
@@ -414,13 +414,13 @@ pub enum SqlStatement {
     /// A client runs it, never a session.
     Connection(ConnectionStatement),
     /// \[EXTENSION\] SET `<setting name>` {= | TO} {`<value
-    /// specification>` | DEFAULT}: the session's own value of a setting
+    /// specification>` | DEFAULT}. It sets the session's own value of a setting
     /// (RULES.md D36), where `<setting name>` ::= `<identifier>` \[{.
     /// `<identifier>`}...\].
     SetSetting {
         /// The setting's name, its parts joined by periods.
         name: String,
-        /// Its value, or none for DEFAULT: the database's again.
+        /// Its value, or none for DEFAULT, which makes it the database's again.
         value: Option<ValueSpecification>,
     },
     /// \[EXTENSION\] `<set database setting statement>` ::= SET DATABASE
@@ -431,7 +431,7 @@ pub enum SqlStatement {
     SetDatabase {
         /// The setting's name, its parts joined by periods.
         name: String,
-        /// Its value, or none for DEFAULT: its default again.
+        /// Its value, or none for DEFAULT, which makes it its default again.
         value: Option<ValueSpecification>,
     },
     /// \[EXTENSION\] CREATE INDEX, DROP INDEX or ALTER INDEX (RULES.md D34,
@@ -471,8 +471,8 @@ pub enum SqlStatement {
     UpdateSearched {
         /// The `<table name>`.
         table: TableName,
-        /// [ISO/IEC 9075-2:2023 §14.14] ONLY ( `<table name>` ) was written:
-        /// the rows of no proper subtable \[GR5a\].
+        /// [ISO/IEC 9075-2:2023 §14.14] ONLY ( `<table name>` ) was written.
+        /// It means the rows of no proper subtable \[GR5a\].
         only: bool,
         /// [ISO/IEC 9075-2:2023 §14.14 SR7a] FOR PORTION OF, if written.
         portion: Option<Box<Portion>>,
@@ -543,11 +543,11 @@ pub enum IndexMaintenance {
     /// of these parameters, each named as a parameter of CREATE VECTOR
     /// INDEX.
     Rebuild(Vec<TableOptionValue>),
-    /// MERGE DELTA: its maintenance run now (`Index::maintain`).
+    /// MERGE DELTA. Its maintenance is run now (`Index::maintain`).
     MergeDelta,
-    /// LOAD: its structure taken into memory (`Index::reside`).
+    /// LOAD. Its structure is taken into memory (`Index::reside`).
     Load,
-    /// UNLOAD: its structure let go of memory.
+    /// UNLOAD. Its structure is let go of memory.
     Unload,
 }
 
@@ -579,6 +579,6 @@ pub enum UpdateSource {
     Value(ValueExpression),
     /// NULL.
     Null,
-    /// DEFAULT: the column's default.
+    /// DEFAULT, the column's default.
     Default,
 }

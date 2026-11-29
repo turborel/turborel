@@ -99,10 +99,10 @@ pub enum AlterColumnAction {
 /// VALUE | OVERRIDING SYSTEM VALUE
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Overriding {
-    /// OVERRIDING USER VALUE: an identity column's values given are
+    /// OVERRIDING USER VALUE. An identity column's values given are
     /// ignored, and its generator's taken \[GR7e\].
     User,
-    /// OVERRIDING SYSTEM VALUE: the values given an identity column whose
+    /// OVERRIDING SYSTEM VALUE. The values given an identity column whose
     /// values are always generated are taken \[GR7e iii\].
     System,
 }

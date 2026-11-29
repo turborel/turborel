@@ -47,7 +47,7 @@ pub struct SequenceOptions {
     pub minimum: Option<Option<SignedNumber>>,
     /// CYCLE, or NO CYCLE, if either is written.
     pub cycle: Option<bool>,
-    /// RESTART \[WITH `<sequence generator restart value>`\], if written:
+    /// RESTART \[WITH `<sequence generator restart value>`\], if written,
     /// only of an alteration.
     pub restart: Option<Option<SignedNumber>>,
 }

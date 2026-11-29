@@ -33,7 +33,7 @@ pub struct Pieces {
 pub(super) struct Portioned {
     /// The `<set clause>`s, with SR7a vi's of an UPDATE.
     pub(super) set: Vec<SetClause>,
-    /// SC: the `<search condition>` and the portion's \[SR7a iv, v\].
+    /// SC, the `<search condition>` and the portion's \[SR7a iv, v\].
     pub(super) cond: SearchCondition,
     /// FROMVAL and TOVAL, as written, and where each Syntax Rule of them
     /// is.

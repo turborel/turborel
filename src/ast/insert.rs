@@ -37,7 +37,7 @@ pub enum InsertSource {
     /// VALUES (`<insert value list>`) is a `<table value constructor>` of
     /// one row.
     Query(Box<QueryExpression>),
-    /// [ISO/IEC 9075:1992 §13.8 SR2] DEFAULT VALUES: one row, each column's
+    /// [ISO/IEC 9075:1992 §13.8 SR2] DEFAULT VALUES. It gives one row, each column's
     /// default.
     DefaultValues,
 }

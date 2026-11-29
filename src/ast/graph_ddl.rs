@@ -170,7 +170,7 @@ pub enum AlterGraphAction {
         /// What it does.
         action: ElementAction,
     },
-    /// COMPILE: the graph checked again, and valid if it holds.
+    /// COMPILE. The graph is checked again, and valid if it holds.
     Compile,
 }
 

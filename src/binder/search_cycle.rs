@@ -115,7 +115,7 @@ pub(super) struct Parts<'e> {
 }
 
 impl Parts<'_> {
-    /// WQNCRN: the `<correlation name>` of WQNTR, or the query name
+    /// WQNCRN is the `<correlation name>` of WQNTR, or the query name
     /// \[SR4\].
     pub(super) fn correlation(&self) -> &str {
         self.reference.correlation.as_deref().unwrap_or(&self.element.name)

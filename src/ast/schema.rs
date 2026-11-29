@@ -141,8 +141,8 @@ pub enum SchemaStatement {
     XmlSchema(Box<super::XmlSchemaDefinition>),
     /// \[EXTENSION\] An `<XQuery module definition>` (RULES.md D106).
     XQueryModule(Box<super::XQueryModuleDefinition>),
-    /// \[EXTENSION\] An `<alter XQuery module statement>` (RULES.md D106):
-    /// its LOCATION, if written, and its text replace the module's.
+    /// \[EXTENSION\] An `<alter XQuery module statement>` (RULES.md D106).
+    /// Its LOCATION, if written, and its text replace the module's.
     AlterXQueryModule(Box<super::XQueryModuleDefinition>),
 }
 
@@ -363,8 +363,8 @@ pub struct TableDefinition {
     pub subquery: Option<Box<super::AsSubquery>>,
     /// \[EXTENSION\] Its engine and options, if written.
     pub storage: TableStorage,
-    /// [ISO/IEC 9075-2:2023 §11.3] Its `<typed table clause>`, if written:
-    /// its elements are then of `<typed table element>`s.
+    /// [ISO/IEC 9075-2:2023 §11.3] Its `<typed table clause>`, if written.
+    /// Its elements are then of `<typed table element>`s.
     pub typed: Option<Box<super::TypedTable>>,
     /// [ISO/IEC 9075-2:2023 §11.3] Where WITH SYSTEM VERSIONING begins, if
     /// written.
@@ -502,7 +502,7 @@ pub struct ColumnConstraint {
 pub struct ConstraintAttributes {
     /// DEFERRABLE \[GR1\].
     pub deferrable: bool,
-    /// INITIALLY DEFERRED: its initial constraint mode deferred \[GR2\].
+    /// INITIALLY DEFERRED. Its initial constraint mode is deferred \[GR2\].
     pub initially_deferred: bool,
 }
 

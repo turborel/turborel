@@ -24,9 +24,9 @@ use crate::xml::{Syntax, Whitespace};
 /// [ISO/IEC 9075-14:2006 draft §6.5, §6.18] `<XML passing mechanism>`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Passing {
-    /// BY REF: the value's nodes themselves.
+    /// BY REF, the value's nodes themselves.
     ByRef,
-    /// BY VALUE: a copy of them [§10.18].
+    /// BY VALUE, a copy of them [§10.18].
     ByValue,
 }
 
@@ -170,11 +170,11 @@ pub enum MapSource {
 /// \[EXTENSION\] `<XML map results>`. It is what XMLMAP gives [§9.11 SR1].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MapResults {
-    /// DATA: the data alone.
+    /// DATA, the data alone.
     Data,
-    /// METADATA: the XML Schema document alone.
+    /// METADATA, the XML Schema document alone.
     Metadata,
-    /// DATA AND METADATA: both.
+    /// DATA AND METADATA, both.
     DataAndMetadata,
 }
 

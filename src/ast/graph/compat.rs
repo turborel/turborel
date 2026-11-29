@@ -29,7 +29,7 @@ pub struct MatchClause {
     pub at: usize,
 }
 
-/// \[EXTENSION\] [GS §10.1] A table of the FROM clause written FOR PATH:
+/// \[EXTENSION\] [GS §10.1] A table of the FROM clause written FOR PATH,
 /// a group variable of the pattern.
 #[derive(Debug, Clone)]
 pub struct PathTable {

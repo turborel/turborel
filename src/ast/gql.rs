@@ -66,7 +66,7 @@ pub enum GqlSession {
     SetGraph(TableName),
     /// SESSION SET TIME ZONE `<character string literal>`.
     SetTimeZone(String),
-    /// SESSION RESET \[ALL | SCHEMA | \[PROPERTY\] GRAPH | TIME ZONE\]:
+    /// SESSION RESET \[ALL | SCHEMA | \[PROPERTY\] GRAPH | TIME ZONE\]. It holds
     /// what it resets, all if none.
     Reset(Option<GqlReset>),
     /// SESSION CLOSE.
@@ -123,7 +123,7 @@ pub enum GqlSetOperator {
     Except(bool),
     /// INTERSECT, ALL if `true`.
     Intersect(bool),
-    /// OTHERWISE: the right's rows if the left has none.
+    /// OTHERWISE. It gives the right's rows if the left has none.
     Otherwise,
 }
 
@@ -222,7 +222,7 @@ pub struct GqlSort {
 pub enum GqlResult {
     /// RETURN.
     Return(Box<GqlReturn>),
-    /// FINISH: no rows.
+    /// FINISH. It gives no rows.
     Finish,
     /// Nothing written, after a data-modifying statement.
     None,
@@ -291,8 +291,8 @@ pub enum GqlSetItem {
         /// Where it begins.
         at: usize,
     },
-    /// `<variable>` = { `<property>` : `<value>` \[, ...\] }: every
-    /// property replaced.
+    /// `<variable>` = { `<property>` : `<value>` \[, ...\] }. Every
+    /// property is replaced.
     All {
         /// The element's variable.
         variable: String,

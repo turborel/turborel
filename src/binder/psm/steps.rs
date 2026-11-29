@@ -257,8 +257,8 @@ impl ProgramBinder<'_> {
         Ok(Step::Signal(Box::new(Signal { resignal: s.resignal, state, name, items, at: s.at })))
     }
 
-    /// [ISO/IEC 9075-2:2023 §14.7] SELECT INTO: its query a leaf of its
-    /// rows, as many columns as targets, each assignable to its target.
+    /// [ISO/IEC 9075-2:2023 §14.7] SELECT INTO. Its query is a leaf of its
+    /// rows, of as many columns as targets, each assignable to its target.
     pub(super) fn select_into(&self, query: &QuerySpecification, targets: &[ast::ParameterSpecification]) -> Result<Step> {
         let at = targets.first().map_or(0, |t| t.at);
         let (leaf, mut columns) = self.leaf(QueryExpression::Spec(Box::new(query.clone())), at)?;

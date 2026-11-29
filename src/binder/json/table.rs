@@ -172,7 +172,7 @@ impl<'t> Shape<'t> {
     fn column(&mut self, binder: &Binder<'_>, named: &JsonTableNamed) -> Result<(usize, TableColumn)> {
         let place = self.columns.len();
         let (column, data_type) = match &named.kind {
-            // [SR2b i] IV158: INTEGER.
+            // [SR2b i] IV158 is INTEGER.
             JsonTableColumnKind::Ordinality => (TableColumn::Ordinality, integer()),
             JsonTableColumnKind::Regular { data_type: data_type @ TypeName::Data(DataType::Json), path, on_empty, on_error } => {
                 let f = json_typed(data_type, path.as_ref(), [on_empty.as_ref(), on_error.as_ref()])?;

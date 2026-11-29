@@ -8,8 +8,8 @@ use crate::ast::{UserFunction, ValueSpecification};
 use crate::db::Database;
 use crate::value::{DOUBLE_PRECISION, Spelled};
 
-/// Schema S: table T of a character string, a number and a binary
-/// string; a session of S.
+/// Schema S, with table T of a character string, a number and a binary
+/// string, and a session of S.
 fn session() -> crate::db::Session {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION S CREATE TABLE T (C VARCHAR(20), N INTEGER, B VARBINARY(4))").unwrap();

@@ -206,9 +206,9 @@ pub struct CastDefinition {
 /// FULL.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OrderingForm {
-    /// EQUALS ONLY: only equality.
+    /// EQUALS ONLY, only equality.
     Equals,
-    /// ORDER FULL: every comparison.
+    /// ORDER FULL, every comparison.
     Full,
 }
 
@@ -307,8 +307,7 @@ pub enum TransformGroupSetting {
 }
 
 /// [ISO/IEC 9075-2:2023 §6.17 to §6.24, §6.33, §6.4]
-/// An expression of user-defined types and references. It is a `ValueExpression::
-/// Structured`.
+/// An expression of user-defined types and references. It is a `ValueExpression::Structured`.
 #[derive(Debug, Clone)]
 pub enum StructuredExpression {
     /// [§6.18] `<method invocation>`. It is `<value expression primary>` .

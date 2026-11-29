@@ -32,7 +32,7 @@ pub struct GraphTable {
 }
 
 /// \[EXTENSION\] [GS §20] OPTIONS ( `<graph option>` \[, ...\] ) after
-/// COLUMNS: each limit of its path search written, in place of its
+/// COLUMNS. It holds each limit of its path search written, in place of its
 /// setting's.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct GraphLimits {
@@ -114,7 +114,7 @@ pub enum GraphColumn {
         /// Where the value begins.
         at: usize,
     },
-    /// `<variable>`.*: every property of every label the element may
+    /// `<variable>`.*, every property of every label the element may
     /// have.
     All(GraphVariable),
 }

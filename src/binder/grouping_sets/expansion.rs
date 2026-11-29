@@ -55,7 +55,7 @@ fn ordinary(e: &GroupingElement) -> &[GroupingColumn] {
 }
 
 /// The grouping sets of the `<grouping set>` `e`, nested `depth` deep in
-/// GROUPING SETS: an `<ordinary grouping set>`'s or the `<empty grouping
+/// GROUPING SETS. They are an `<ordinary grouping set>`'s or the `<empty grouping
 /// set>`'s itself; a ROLLUP's [SR13] or a CUBE's [SR14]; a GROUPING SETS'
 /// each of its own, promoted [SR15].
 fn sets_of(e: &GroupingElement, depth: usize) -> Result<Vec<Set<'_>>> {

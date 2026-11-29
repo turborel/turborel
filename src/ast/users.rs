@@ -23,7 +23,7 @@ pub enum UserStatement {
         password: String,
     },
     /// `<alter user statement>` ::= ALTER USER `<authorization identifier>`
-    /// \[NO\] CREATE ROLE: the user allowed, or no more, to create roles
+    /// \[NO\] CREATE ROLE. The user is allowed, or no more, to create roles
     /// [ISO/IEC 9075-2:2023 §12.4, IW141].
     RoleCreator {
         /// The `<authorization identifier>`, and where it begins.
@@ -55,7 +55,7 @@ pub enum UserStatement {
     Backup {
         /// The target's location.
         location: String,
-        /// INCREMENTAL: the id of the backup it follows, or empty for the
+        /// INCREMENTAL, the id of the backup it follows, or empty for the
         /// newest.
         incremental: Option<String>,
         /// The label, or empty.

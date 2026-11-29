@@ -10,12 +10,12 @@ use super::super::TableName;
 /// SR2]. It says what shape the value validated has.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Dcs {
-    /// DOCUMENT: one document node of one element and comments and
+    /// DOCUMENT, one document node of one element and comments and
     /// processing instructions, validated whole.
     Document,
-    /// CONTENT: one document node, each element child validated.
+    /// CONTENT, one document node, each element child validated.
     Content,
-    /// SEQUENCE: a sequence of document, element, comment and processing
+    /// SEQUENCE, a sequence of document, element, comment and processing
     /// instruction nodes.
     Sequence,
 }

@@ -1,5 +1,5 @@
 //! [ISO/IEC 9075-2:2023 §14.12 SR1 to SR4, SR7, SR8, SR10, AR1] The target
-//! table of a MERGE: the table or updatable view it names, read as its base
+//! table of a MERGE. It covers the table or updatable view it names, read as its base
 //! table, the name it is exposed by, and the UPDATE and DELETE privileges
 //! its WHEN clauses need. The INSERT privileges are the db layer's, which
 //! checks each insert column list.

@@ -9,11 +9,11 @@ use super::{FetchOrientation, ParameterSpecification, SetClause, TableName, Valu
 /// extended name, LOCAL if none is written \[SR17\].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Scope {
-    /// LOCAL: of the module, here the session that plays its part.
+    /// LOCAL, of the module, here the session that plays its part.
     Local,
-    /// GLOBAL: of the SQL-session.
+    /// GLOBAL, of the SQL-session.
     Global,
-    /// [ISO/IEC 9075-2:2023 §5.4] PTF: a `<PTF descriptor name>` or `<PTF
+    /// [ISO/IEC 9075-2:2023 §5.4] PTF, a `<PTF descriptor name>` or `<PTF
     /// cursor name>`, of the PTF data area of the polymorphic table
     /// function whose component procedure runs (Feature B209).
     Ptf,
@@ -100,7 +100,7 @@ pub enum DescriptorItem {
     CharacterSetSchema,
     /// CHARACTER_SET_NAME.
     CharacterSetName,
-    /// [ISO/IEC 9075-2:2023 §20.1, Table 29] LEVEL: how deep it is among
+    /// [ISO/IEC 9075-2:2023 §20.1, Table 29] LEVEL, how deep it is among
     /// the items that describe a row's fields and an array's element.
     Level,
     /// [ISO/IEC 9075-2:2023 §20.1, Table 29] DEGREE, of a row type.
@@ -128,7 +128,7 @@ pub enum DescriptorItem {
     ScopeSchema,
     /// [ISO/IEC 9075-2:2023 §20.1, Table 29] SCOPE_NAME.
     ScopeName,
-    /// [ISO/IEC 9075-2:2023 §20.1, Table 29] KEY_MEMBER: 1 of a column of
+    /// [ISO/IEC 9075-2:2023 §20.1, Table 29] KEY_MEMBER. It is 1 of a column of
     /// the key KEY_TYPE says [§20.10 GR7c i 3], else 0.
     KeyMember,
     /// [ISO/IEC 9075-2:2023 §9.24 GR2b iii 2 D III, Table 29]
@@ -136,16 +136,16 @@ pub enum DescriptorItem {
     /// of ASC and -1 of DESC (Feature B209).
     SortDirection,
     /// [ISO/IEC 9075-2:2023 §9.24 GR2b iii 2 D IV, Table 29]
-    /// NULL_ORDERING: 1 of NULLS FIRST, -1 of NULLS LAST (Feature B209).
+    /// NULL_ORDERING. It is 1 of NULLS FIRST, -1 of NULLS LAST (Feature B209).
     NullOrdering,
     /// [ISO/IEC 9075-2:2023 §20.10 GR7e iv, Table 29] PARAMETER_MODE, of a
-    /// `?` of a CALL: its parameter's mode's code [Table 33].
+    /// `?` of a CALL, is its parameter's mode's code [Table 33].
     ParameterMode,
     /// [ISO/IEC 9075-2:2023 §20.10 GR7e v, Table 29]
-    /// PARAMETER_ORDINAL_POSITION, of a `?` of a CALL: its parameter's.
+    /// PARAMETER_ORDINAL_POSITION, of a `?` of a CALL, is its parameter's.
     ParameterOrdinalPosition,
     /// [ISO/IEC 9075-2:2023 §20.10 GR7e vi, Table 29]
-    /// PARAMETER_SPECIFIC_CATALOG, of a `?` of a CALL: of the procedure's
+    /// PARAMETER_SPECIFIC_CATALOG, of a `?` of a CALL, is that of the procedure's
     /// specific name.
     ParameterSpecificCatalog,
     /// [ISO/IEC 9075-2:2023 §20.10 GR7e vi, Table 29]
@@ -215,11 +215,11 @@ impl DescriptorItem {
 /// SQL descriptor area [§20.1, Table 28].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HeaderItem {
-    /// COUNT: of every item descriptor area set.
+    /// COUNT, of every item descriptor area set.
     Count,
-    /// TOP_LEVEL_COUNT: of those of LEVEL 0.
+    /// TOP_LEVEL_COUNT, of those of LEVEL 0.
     TopLevelCount,
-    /// KEY_TYPE: of the result DESCRIBE OUTPUT described, 1 of its primary
+    /// KEY_TYPE, of the result DESCRIBE OUTPUT described, is 1 of its primary
     /// key, 2 of its preferred candidate key, else 0 [§20.10 GR6d].
     KeyType,
 }

@@ -271,7 +271,7 @@ impl Binder<'_> {
     }
 
     /// [X3.135-1986 §5.16; ISO/IEC 9075:1992 §8.7] "R op ALL S" or "R op
-    /// SOME S": R and the rows of S of one degree, comparable [SR1-SR3].
+    /// SOME S". R and the rows of S are of one degree, comparable [SR1-SR3].
     fn quantified(&self, value: &RowValue, (op, quantifier): (CompOp, Quantifier), s: &Subquery, scope: Scope<'_>) -> Result<Cond> {
         // [§17.6 GR5q, t] a `?` takes its subquery column's type.
         let (bound, types) = self.subquery(s, scope, Use::Rows)?;
@@ -452,8 +452,8 @@ impl Binder<'_> {
         Ok(negated(Cond::Value(Expr::Call(f, exprs)), not))
     }
 
-    /// [ISO/IEC 9075:1992 §8.6] "R IS NULL": all of R null [GR2]; "R IS
-    /// NOT NULL": none of it [GR3], which for a row of more than one value
+    /// [ISO/IEC 9075:1992 §8.6] "R IS NULL" holds if all of R is null [GR2], and "R IS
+    /// NOT NULL" if none of it is [GR3], which for a row of more than one value
     /// is not "NOT (R IS NULL)".
     fn null(&self, value: &RowValue, not: bool, scope: Scope<'_>) -> Result<Cond> {
         let each: Vec<Cond> = self.row(value, scope)?.into_iter().map(|(e, _)| Cond::IsNull(e, not)).collect();
@@ -504,7 +504,7 @@ impl Binder<'_> {
     }
 
     /// [ISO/IEC 9075-2:2023 §6.46 SR3] A `<boolean predicand>` as a
-    /// condition, a value of type BOOLEAN: a truth value written as one
+    /// condition, a value of type BOOLEAN. A truth value written as one is
     /// given back as its condition.
     pub(super) fn predicand(&self, v: &ValueExpression, scope: Scope<'_>) -> Result<Cond> {
         let (e, t) = self.value_expression(v, scope)?;

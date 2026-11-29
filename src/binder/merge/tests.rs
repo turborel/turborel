@@ -12,7 +12,7 @@ use crate::params::Params;
 use crate::parser::Parser;
 use crate::value::Value;
 
-/// A schema of S: table T, to merge into, tables U and Y, sources, an
+/// A schema of S, with table T, to merge into, tables U and Y, sources, an
 /// updatable view of T's rows of V over 0, a read-only view, and R's
 /// privileges, UPDATE of T's V alone and SELECT on U.
 fn database() -> Database {

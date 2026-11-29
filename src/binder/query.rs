@@ -98,7 +98,7 @@ pub(super) fn bind_ordered(
         *binder.windowing.borrow_mut() = Some(super::window::Windowing::new(&te.window)?);
     }
 
-    // [X3.135-1986 §5.21] <where clause>: applied to rows.
+    // [X3.135-1986 §5.21] <where clause>, applied to rows.
     let where_scope = Scope::Rows(
         "[X3.135-1986 §5.21 SR3] a <set function specification> is in a <where clause> only in a <having clause>'s <subquery>, of an outer reference",
     );
@@ -117,7 +117,7 @@ pub(super) fn bind_ordered(
         return Err(nondeterministic("§7.9 SR13a", "DISTINCT with a character string column"));
     }
 
-    // [X3.135-1986 §5.23] <having clause>: applied to groups.
+    // [X3.135-1986 §5.23] <having clause>, applied to groups.
     let having_rule = "[X3.135-1986 §5.23 SR1; ISO/IEC 9075-2:2023 §6.7 SR8] outside a set function, HAVING may only reference grouping columns and columns functionally dependent on them";
     let having = match (&te.having, &grouping) {
         (Some(h), Some(g)) => Some(binder.search_condition(h, Scope::Groups(g, having_rule))?),
@@ -203,7 +203,7 @@ fn selected_plan(
     Ok(distinct(plan, (binder.db, binder.session_collation), columns))
 }
 
-/// `plan`, of `columns`, DISTINCT: rows the same by each column's collation
+/// `plan`, of `columns`, DISTINCT, rows being the same by each column's collation
 /// [ISO/IEC 9075:1992 §8.2 GR3c], grouped if one is not the default, which
 /// gives the first of each, as DISTINCT does.
 pub(super) fn distinct(plan: LogicalPlan, (db, session): (&State, Option<&CollationRef>), columns: &[OutColumn]) -> LogicalPlan {

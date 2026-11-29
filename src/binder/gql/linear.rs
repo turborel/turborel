@@ -24,7 +24,7 @@ pub(crate) struct Table {
 }
 
 impl Table {
-    /// I∅: one row, no variable.
+    /// I∅, one row and no variable.
     pub(crate) fn unit() -> Table {
         Table { sql: "SELECT 0 AS \"$UNIT\" FROM (VALUES (0)) AS \"$u\"(\"$Z\")".to_owned(), vars: Vec::new() }
     }
@@ -74,7 +74,7 @@ impl Lowering<'_> {
         }
     }
 
-    /// MATCH or, if `optional`, OPTIONAL MATCH: `table` joined with the
+    /// MATCH or, if `optional`, OPTIONAL MATCH. It is `table` joined with the
     /// pattern's GRAPH_TABLE, read laterally, on the elements both bind; a
     /// row of no match kept, null extended, if `optional`.
     fn match_clause(&self, table: Table, graph: &Graph, (pattern, span): (&GraphPattern, GqlSpan), optional: bool) -> Result<Table> {
@@ -190,7 +190,7 @@ impl Lowering<'_> {
         Ok(tail)
     }
 
-    /// CALL: an inline procedure's table joined with `table`, on the
+    /// CALL. It is an inline procedure's table joined with `table`, on the
     /// variables its scope clause imports or, without one, on those it
     /// returns that `table` has [P2 §5.1]; a named procedure's, a table
     /// function's rows of each.

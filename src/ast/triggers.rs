@@ -68,9 +68,9 @@ pub enum TriggerEvent {
 /// [ISO/IEC 9075-2:2023 §11.49] FOR EACH { ROW | STATEMENT }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TriggerLevel {
-    /// FOR EACH ROW: a row-level trigger.
+    /// FOR EACH ROW, a row-level trigger.
     Row,
-    /// FOR EACH STATEMENT: a statement-level trigger.
+    /// FOR EACH STATEMENT, a statement-level trigger.
     Statement,
 }
 

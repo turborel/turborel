@@ -1,5 +1,5 @@
-//! [ISO/IEC 9075-2:2023 §14.12 SR11, SR12, GR5] The source of a MERGE:
-//! its `<table reference>`, no joined table, exposing a name other than
+//! [ISO/IEC 9075-2:2023 §14.12 SR11, SR12, GR5] The source of a MERGE.
+//! It is its `<table reference>`, no joined table, exposing a name other than
 //! the target's, and the plan of its rows, the table Q.
 
 use std::collections::BTreeSet;

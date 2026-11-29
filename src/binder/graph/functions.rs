@@ -36,8 +36,8 @@ pub(super) fn path_type(f: PathFunction) -> DataType {
     }
 }
 
-/// \[GS §11.1\] PREV or FIRST, as `f` writes it, a slot of a prefilter:
-/// the identity of the element of its variable, or the property named.
+/// \[GS §11.1\] PREV or FIRST, as `f` writes it, a slot of a prefilter.
+/// It is the identity of the element of its variable, or the property named.
 ///
 /// # Errors
 ///

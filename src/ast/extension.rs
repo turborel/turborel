@@ -31,9 +31,9 @@ pub struct ExtensionDefinition {
     pub name: String,
     /// Where its name begins in the statement.
     pub at: usize,
-    /// VERSION or TO: a version, or a range of them.
+    /// VERSION or TO, a version, or a range of them.
     pub version: Option<String>,
-    /// FROM: a package file or a directory.
+    /// FROM, a package file or a directory.
     pub from: Option<String>,
     /// What the database read of it, which the text it logs holds.
     pub read: Option<ExtensionRead>,

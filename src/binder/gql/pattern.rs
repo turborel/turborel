@@ -130,9 +130,9 @@ pub(super) fn pattern_vars(graph: &Graph, pattern: &GraphPattern) -> Result<Vec<
 }
 
 impl Lowering<'_> {
-    /// The text of `pattern`, written at tokens `span`, as a GRAPH_TABLE's:
-    /// what reads a variable of the binding table `outer` sees, but not
-    /// one of the pattern's own `vars`, read from its columns.
+    /// The text of `pattern`, written at tokens `span`, as a GRAPH_TABLE's.
+    /// In it, what reads a variable of the binding table `outer` sees, but not
+    /// one of the pattern's own `vars`, is read from its columns.
     ///
     /// # Errors
     ///

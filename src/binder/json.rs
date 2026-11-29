@@ -1,5 +1,5 @@
-//! [ISO/IEC 9075-2:2023 §4.48.4] The SQL/JSON query operators bound:
-//! JSON_EXISTS [§8.23], a BOOLEAN that `Cond::Value` judges, and
+//! [ISO/IEC 9075-2:2023 §4.48.4] The SQL/JSON query operators bound.
+//! They are JSON_EXISTS [§8.23], a BOOLEAN that `Cond::Value` judges, and
 //! JSON_VALUE [§6.28] and JSON_QUERY [§6.35], each a call of a function of
 //! its own (`JsonCall`, RULES.md D84).
 //!
@@ -241,7 +241,7 @@ const PASSED: &str = "a PASSING argument";
 
 /// [§9.46 SR8] That each named variable of `path` that is a `<JSON starts
 /// with initial>` is equivalent to an argument of `j` that is a character
-/// string, of `types` after the context item's, without FORMAT JSON: the
+/// string, of `types` after the context item's, without FORMAT JSON, and is the
 /// first of its name, as the path takes it \[GR11b\].
 ///
 /// # Errors
