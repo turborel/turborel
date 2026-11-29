@@ -14,6 +14,8 @@
 //! The last holds the primary composites, each two code points and the one
 //! they compose to \[UAX #15 §1.3\].
 
+use std::cmp::Ordering;
+
 use crate::error::{Code, Result, SqlError};
 
 /// The table, generated, and no source to review (RULES.md D3).
@@ -54,16 +56,26 @@ impl Section {
         Some(u32::from_le_bytes(bytes.try_into().ok()?))
     }
 
+    /// The order of record `i`'s first numbers to `key`, number by number.
+    fn compare(self, i: usize, key: &[u32]) -> Option<Ordering> {
+        for (n, k) in key.iter().enumerate() {
+            let order = self.number(i, n)?.cmp(k);
+            if order != Ordering::Equal {
+                return Some(order);
+            }
+        }
+        Some(Ordering::Equal)
+    }
+
     /// The record whose first numbers are `key`, by a binary search.
     fn find(self, key: &[u32]) -> Option<usize> {
         let (mut low, mut high) = (0, self.records);
         while low < high {
             let middle = low.saturating_add(high.saturating_sub(low).checked_div(2).unwrap_or(0));
-            let here: Option<Vec<u32>> = (0..key.len()).map(|n| self.number(middle, n)).collect();
-            match here?.as_slice().cmp(key) {
-                std::cmp::Ordering::Less => low = middle.saturating_add(1),
-                std::cmp::Ordering::Greater => high = middle,
-                std::cmp::Ordering::Equal => return Some(middle),
+            match self.compare(middle, key)? {
+                Ordering::Less => low = middle.saturating_add(1),
+                Ordering::Greater => high = middle,
+                Ordering::Equal => return Some(middle),
             }
         }
         None
