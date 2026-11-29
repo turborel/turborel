@@ -3270,107 +3270,125 @@ expression must still be evaluated for its errors (D15).
 
 #### D34. Index methods support comparisons and function predicates
 
-An index method creates indexes and says which probes they answer, and the
-planner picks by estimate. Three are built in, paged through the buffer
-pool. `btree` is a B-link tree, ordered, for equality and ranges. `hash` is
-a linear hash table (Litwin, 1980), for equality only, and its readers lock
-nothing. `rtree` indexes two point coordinates or four rectangle coordinates
-(D72), or one fixed-SRID geometry through envelope projections (D85).
-`xml_path`, `xml_value`, `xml_property` and `xml_primary` index one XML
-column's paths and values for XQuery's lookups (D106); no comparison
-probes them.
-A method can support independent comparisons on several key columns
-without an equality prefix (`IndexMethod::supports_columns`).
+An index method creates indexes and says which probes they answer, and
+the planner picks among them by estimate. These are built in, each paged
+through the buffer pool:
 
-Search, nearest-neighbour and key-row streams retain their index until
-they close. Dropping an index removes it from new catalog snapshots;
-its pages are reclaimed only after existing readers release it. A stream
-must keep this ownership itself, without relying on an enclosing plan or
-catalog snapshot to retain the index.
+- `btree`, a B-link tree, ordered, for equality and ranges;
+- `hash`, a linear hash table (Litwin, 1980), for equality only, whose
+  readers lock nothing;
+- `rtree`, of two point coordinates or four rectangle coordinates (D72),
+  or of one geometry of a fixed SRID through envelope projections (D85);
+- `fulltext`, the inverted index of terms (D86);
+- `json`, the inverted index of JSON paths and values (D91);
+- `diskann`, `hnsw` and `ivf`, for vectors (D95 to D98), `inverted`, for
+  sparse vectors (D99), and `hybrid` (D100);
+- `xml_path`, `xml_value`, `xml_property` and `xml_primary`, of one XML
+  column's paths and values for XQuery's lookups (D106);
+- `adjacency`, `labels` and `reachability`, for property graphs (D141,
+  D149, D150).
+
+No comparison probes the XML methods. A method can support independent
+comparisons on several key columns without a prefix of equalities
+(`IndexMethod::supports_columns`).
+
+Streams of a search, of nearest neighbours and of key rows keep their
+index until they close. Dropping an index removes it from new snapshots
+of the catalog, and its pages are taken back only after the readers that
+have it let it go. A stream keeps this ownership itself, and does not
+rely on a plan or a snapshot of the catalog around it to keep the index.
 
 A comparison probe finds exactly what SQL compares. A probe value of
-another type is placed by its anchor and each entry checked, and a number
-of the other kind is placed among the column's values (`physical/probe.rs`)
-[X3.135-1986 §5.11 GR4]. The planner probes only with conjuncts that can't
-raise an error (D15).
+another type is placed by its anchor and each entry is checked, and a
+number of the other kind is placed among the column's values
+(`physical/probe.rs`) [X3.135-1986 §5.11 GR4]. The planner probes only
+with conjuncts that cannot raise an error (D15).
 
-A method may also support a WHERE filter written as `f(column, value)`
-or `f(value, column)`, where `f` is a registered function returning BOOLEAN
-or null and `value` is a constant or parameter. This is a function
-predicate. `IndexMethod::supports_predicate` declares support for that
-function, the column's position in the index key, its position in the
+A method may also support a WHERE filter written as `f(column, value)` or
+`f(value, column)`. There `f` is a registered function that returns
+BOOLEAN or null, and `value` is a constant or a parameter. This is a
+function predicate. `IndexMethod::supports_predicate` declares support
+for the function, the column's place in the index key, its place in the
 call and the key types. Support covers every accepted value of the other
-argument, including null, and defaults to false. `Probe::Predicate`
-carries the function, both positions and the argument value to the index.
+argument, null among them, and is false by default. `Probe::Predicate`
+carries the function, both places and the argument's value to the index.
 
-The function opts in through `ScalarFunction::index_predicate`. It must
-give the same answer for the same inputs, have no side effects and raise
-no error for any arguments its type checks accept. It returns null when
-either argument is null. Its `deterministic` method must also return true.
-These promises and the method's support hold throughout their registered
-life. Without the opt-in, or if an argument expression or any other part
-of the filter can raise, the planner reads the table whole. A lookup must
-not hide an error on a row it skips (D15).
+The function opts in through `ScalarFunction::index_predicate`, and must
+keep these promises for as long as it is registered:
 
-The executor checks the full WHERE condition on the rows a function
-lookup finds, but for a spatial conjunct a scan decides of each entry
-itself (D85, `Plan::IndexScan::decided`): the planner takes that
-conjunct from the filter, and the scan judges it of every entry, from
-the entry's point where the entry is one, else from its row.
+- it gives the same answer for the same inputs;
+- it has no side effects;
+- it raises no error for any arguments that its type checks accept;
+- it returns null when either argument is null;
+- its `deterministic` method returns true.
 
-The index returns every matching inserted `(Key, RowId)` pair, each once.
-It may also return pairs that do not match, called extra candidates. The
-keys contain inserted values unless `Index::key_projection` explicitly
-declares a deterministic projection (D85). A projected index counts
-`(projected key, row id)` pairs and returns projected keys. Its equality
-lookups return projection-equality candidates; constraint and referential
-checks compare original values. It provides neither SQL key order nor
-covering reads. The executor fetches each row version visible to the
-transaction and checks the whole WHERE condition, even for an exact
-implementation. Only TRUE keeps the row; FALSE and unknown discard
-it. A function lookup always fetches rows and never uses an index-only
-scan.
+The method's support must hold as long too. Without the opt-in, or if an
+argument expression or any other part of the filter can raise, the
+planner reads the table whole. A lookup must not hide an error on a row
+it skips (D15).
 
-An index of collation sort keys cannot supply the function's original
-column values, so it is not used for a function lookup. If another key
-column may be null, an index that omits null keys could miss a matching
-row. The lookup is then allowed only if the index holds null keys. The
-planner keeps any requested sort in that case, since the surviving nulls
-may require a different order from the index's (D66).
+The executor checks the whole WHERE condition on the rows that a function
+lookup finds. A spatial conjunct is the exception, since a scan decides
+it of each entry itself (D85, `Plan::IndexScan::decided`). The planner
+takes that conjunct from the filter, and the scan judges it of every
+entry, from the entry's point where the entry is one, else from its row.
+
+The index returns every matching `(Key, RowId)` pair inserted, each once.
+It may also return pairs that do not match, called extra candidates.
+
+- The keys hold the values inserted, unless `Index::key_projection`
+  declares a deterministic projection (D85). A projected index counts
+  `(projected key, row id)` pairs and returns projected keys. Its equality
+  lookups return the candidates of equal projections, and constraint and
+  referential checks compare the original values. It gives neither SQL's
+  order of keys nor covering reads.
+- The executor fetches each version of a row that the transaction sees,
+  and checks the whole WHERE condition, even for an exact index. Only
+  TRUE keeps the row. FALSE and unknown drop it.
+- A function lookup always fetches rows, and never reads the index alone.
+
+An index of collation sort keys cannot give the function the column's
+original values, so it is not used for a function lookup. If another key
+column may be null, an index that leaves out null keys could miss a
+matching row. The lookup is then allowed only if the index holds null
+keys. The planner then keeps any sort asked for, since the nulls kept may
+need another order than the index's (D66).
 
 `Index::estimate` counts all candidates before the WHERE check. Without
-an estimate, the planner prices fetching every table row; without
-`probe_pages`, it uses the usual estimate of a tree descent. The lookup
-cost includes fetching every candidate. The estimated result count is
-calculated separately and cannot exceed the candidate count.
+an estimate, the planner prices fetching every row of the table. Without
+`probe_pages`, it uses the usual estimate of a descent of a tree. The cost
+of a lookup includes fetching every candidate. The estimated count of the
+result is reckoned apart, and cannot exceed the count of candidates.
 
-Every prepared execution fills both the lookup argument and the WHERE
-filter from its parameter values. When comparing plans for reuse, the
-planner compares the registered function and both column positions but
-ignores the argument value. These lookups use the usual plan-learning
-rules, not the shortcut for a lookup of one unique key (D45).
+Every prepared execution fills both the lookup's argument and the WHERE
+filter from its parameter values. When it compares plans for reuse, the
+planner compares the registered function and both places, and ignores
+the argument's value. These lookups follow the usual rules of learning
+plans, not the short way of a lookup of one unique key (D45).
 
-Storage cannot infer which rows an arbitrary function selects. It treats
-every key and range as a possible match without calling the function.
-The executor records a read of the whole table, including nulls, so
-conflict checks detect rows inserted or changed by another transaction.
+Storage cannot tell which rows an arbitrary function selects. It treats
+every key and range as a possible match, without calling the function.
+The executor records a read of the whole table, nulls among it, so
+conflict checks find rows that another transaction inserted or changed.
 An index that names the envelopes its search reads records them instead
-(D134). Methods protect their own state when sessions call them concurrently and
-never call back into a database or session. Scalar functions run without
-a storage lock held (D27, D42, R-ERR-4).
+(D134). Methods guard their own state when sessions call them at once,
+and never call back into a database or a session. Scalar functions run
+with no storage lock held (D27, D42, R-ERR-4).
 
-A comparison scan is index-only when every column it reads is in the key,
-of a type the key codec gives back exactly (`engine::key::restores`). A versioned
-engine keeps an entry per run of versions with one key (D443), so a row is made from its entry only
+A comparison scan reads the index alone when every column it reads is in
+the key, of a type that the key codec gives back exactly
+(`engine::key::restores`). A versioned engine keeps one entry for each
+run of versions with one key (D443). So a row is made from its entry only
 where every reader sees that row's one version
 (`TableStorage::visible_to_all`). An entry that collection fails to take
-back is owed (`txn/owed.rs`), and a close owing any is not clean.
+back is owed (`txn/owed.rs`), and a close that owes any is not clean.
 
 `CREATE INDEX`, `DROP INDEX` and `ALTER INDEX` are extensions, run by the
 owner of the table's schema. The index is built while transactions write
-the table, so they run outside a transaction, each effective at once. An
-index takes no UNIQUE, because a UNIQUE constraint makes its own.
-INFORMATION_SCHEMA.INDEXES lists them. Settings are D36 and options are D41.
+the table, so these statements run outside a transaction, each effective
+at once. An index takes no UNIQUE, since a UNIQUE constraint makes its
+own. INFORMATION_SCHEMA.INDEXES lists them. Settings are D36, and options
+are D41.
 
 #### D35. The optimizer and planner
 
