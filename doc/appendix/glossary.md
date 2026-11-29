@@ -27,7 +27,8 @@
 | isolation level | How much a transaction sees of others running at once. [SET TRANSACTION](../sql/statements/set-transaction.md). |
 | log | The write-ahead log of a database kept in a directory. Each change is written there before it is made, so a crash loses no committed transaction. |
 | null value | No value, as of a column not given one, or of a set function of no rows. |
-| owner | Of a schema, the authorization identifier it is of. Of the database, the user who manages its users and settings. |
+| owner | Of a schema, the authorization identifier it is of. Of the database, the user who manages its users and settings. It is its first user unless another is made it, as `turboreld --owner` or `user add NAME --owner` makes one. [Users and Authentication](../operator/05-users.md). |
+| password file *(extension)* | A file whose whole content, but for one line end at its close, is a password `turboreld` reads by `--password-file`. On Unix it is refused if others may read it. [Passwords from a file](../operator/05-users.md#passwords-from-a-file). |
 | plug-in *(extension)* | Code of another party that the database runs as a process of its own, installed from a package. It may be a storage engine, an index method, a data type, a function, and more. [Plug-ins](../client/04-plugins.md). |
 | privilege | The right to do an action on an object, as SELECT, INSERT, UPDATE, DELETE, REFERENCES, USAGE, TRIGGER, EXECUTE, UNDER or DEBUG. [GRANT](../sql/statements/grant.md). |
 | schema | A named set of tables, views, domains, assertions, routines, types and other objects, of one owner. [CREATE SCHEMA](../sql/statements/create-schema.md). |

@@ -759,7 +759,7 @@ context or a language are not taken.
 | Longer than its type | Cut to the type's length, with 01004 if a character cut is not a space; a CHARACTER padded with spaces. `UPPER('ß')` is `S`, a literal being of its own length | §6.33 GR7c, GR7g |
 | Normalized | Never, as SQL_TEXT is not UTF8, UTF16 or UTF32 | §6.33 GR7e |
 | Stored | A fold longer than its column is 22001, as any string is | §9.2 GR3b ii, GR3b v |
-| An index of a fold | Keyed by the full fold. One made before keys a string with a cased character past ASCII by the old fold, and finds it again once dropped and made anew | RULES.md D92 |
+| An index of a fold | Keyed by the full fold | RULES.md D92 |
 
 ### BIGINT
 

@@ -78,6 +78,7 @@ fn fields(json: &mut Json, event: &Event) {
             json.raw("dropped", if *dropped { "true" } else { "false" });
         }
         Event::OwnerChanged { name } => json.texts(&[("event", "owner_changed"), ("name", name)]),
+        Event::OwnerKept { name, owner } => json.texts(&[("event", "owner_kept"), ("name", name), ("owner", owner)]),
         Event::Reconfigured { members } => json.texts(&[("event", "reconfigured"), ("members", members)]),
         Event::Registered { kind, name } => json.texts(&[("event", "registered"), ("kind", &format!("{kind:?}")), ("name", name)]),
         Event::Failed(e) => failed(json, e),
@@ -551,7 +552,8 @@ mod tests {
     /// lines of JSON with their fields. They tell where it listens, as an
     /// array, its stopping, and stopping hurried. They tell accepts that
     /// failed, TLS and logins that failed, with no password, and connections
-    /// refused. The sink's own lines tell of lines dropped and of a log not
+    /// refused. They tell an owner kept, as the program asked for another
+    /// (D1449). The sink's own lines tell of lines dropped and of a log not
     /// opened again.
     #[test]
     fn a_servers_events_are_lines_of_json() {
@@ -585,6 +587,10 @@ mod tests {
             (
                 Event::ConnectionsRefused { refused: 9, limit: 256 },
                 r#""level":"warning","event":"connections_refused","refused":9,"limit":256}"#,
+            ),
+            (
+                Event::OwnerKept { name: "bob".into(), owner: "ANN".into() },
+                r#""level":"info","event":"owner_kept","name":"bob","owner":"ANN"}"#,
             ),
         ];
         for (event, rest) in cases {

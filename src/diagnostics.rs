@@ -143,6 +143,15 @@ pub enum Event {
         /// The owner's authorization identifier.
         name: String,
     },
+    /// \[EXTENSION\] A program was asked to make a database's first user
+    /// its owner as it served it, and the database had an owner already,
+    /// so it kept it and nothing changed (RULES.md D1449).
+    OwnerKept {
+        /// The user the program was asked for, as it was given.
+        name: String,
+        /// The owner kept, its authorization identifier.
+        owner: String,
+    },
     /// \[EXTENSION\] The group of replicas keeping the database was asked
     /// to reconfigure to `members`, and committed it (RULES.md D57).
     Reconfigured {
@@ -451,6 +460,7 @@ impl Event {
             | Event::SettingChanged { .. }
             | Event::UserChanged { .. }
             | Event::OwnerChanged { .. }
+            | Event::OwnerKept { .. }
             | Event::Reconfigured { .. }
             | Event::Registered { .. }
             | Event::Listening { .. }

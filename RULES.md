@@ -922,6 +922,7 @@ as the core of its verification approach (§8).
 | D1446 | SIMILAR's patterns are read into the XQuery matcher's tree and matched by its matchers, spaces added under PAD SPACE |
 | D1447 | A subquery is deterministic unless its plan holds a potential source of non-determinism, and what the walk cannot judge is not |
 | D1448 | UPPER and LOWER fold every character that has a case by Unicode's full mappings, cut to the type of their string |
+| D1449 | `turboreld --owner` makes the first user of a database in a directory that has none, and a password may be read from a file |
 
 ### The project
 
@@ -3826,7 +3827,8 @@ database never has users but no owner. Only the owner runs
 (`parser/users.rs` gives the BNF). The owner cannot be dropped until
 another user owns the database. `turboreld user` manages users while no
 server holds the directory's lock. Passwords are never read from the
-command line. SET SESSION AUTHORIZATION follows [§16.4 GR4, GR5]. User and
+command line, only typed, from standard input or from a file (D1449).
+SET SESSION AUTHORIZATION follows [§16.4 GR4, GR5]. User and
 owner changes go to diagnostics, never with a verifier.
 
 #### D44. A running statement is cancelled from another thread
@@ -30286,10 +30288,7 @@ which gives one only if no row would warn.
 
 The fold raises no exception condition, so an index of UPPER or LOWER
 of a character string is still admitted (D92), and keyed by the full
-fold. An index made before holds the old fold of a string with a
-cased character past ASCII, so a probe by the new fold misses its row.
-No format changes, as a key is a string either way, and dropping and
-creating the index again keys it anew. CASE_INSENSITIVE compares by
+fold. CASE_INSENSITIVE compares by
 simple case folding (D60), and full-text words fold by it too (D325),
 neither through this code, so neither changes.
 
@@ -30301,6 +30300,52 @@ batches, cut and warned of, stored too long, and an index and DISTINCT
 values keyed by the full fold. Mutations fold ASCII alone, cut
 nothing, bind no type, bind each call anew and keep a vector's longer
 fold.
+
+#### D1449. `turboreld --owner` makes the first user of a database in a directory that has none, and a password may be read from a file
+
+A database kept in a directory was given its owner only by `user add
+NAME --owner`, run before the server, and the password was typed or
+read from standard input. A container starts the server alone, over a
+volume that may be empty, and its image has no shell to run a command
+first or to pipe a secret in. So a server in a container served a
+database no one could log in to.
+
+Now `--owner NAME` works with `--dir` too. If the database has no owner
+as the server starts, NAME is made its first user and owner, as
+`--memory` and a new replicated group make one (D43, D57). A database
+has an owner once it has a user (D43), so the test is the owner alone.
+That covers a database the run creates and one whose first start
+stopped before its owner was made, and an owner is never made beside
+users already there. A database that has an owner keeps it, and the
+server tells `owner_kept`, an event at level info naming the user asked
+for and the owner kept. It is never an error, so a pod restarted with
+the same command line starts as before, and a changed owner or password
+is given in SQL, never by the command line. A replicated node keeps
+D57's rule, and its primary tells `owner_kept` too.
+
+`--password-file FILE` reads the password of `--owner`, `user add` or
+`user password` from FILE, as an orchestrator mounts a secret. The
+whole file is the password but one line end at its close, `\n` or
+`\r\n`, which `echo` and editors leave. A line end within it is kept,
+so a password is never cut short. It is refused where no password is
+read.
+
+- An empty password is refused, as one typed is.
+- On Unix a file others may read is refused, as it shows the password
+  to every account on the machine. Its group may read it, as a volume
+  mounted for the pod's group gives it. The mode is read of the file
+  opened, so it is that of what is read.
+- A file not UTF-8 is refused, as a password is its UTF-8 bytes (D43).
+- No message names what the file holds. A message names the file and
+  what is wrong, and an error of UTF-8, which would hold the bytes, is
+  not passed on.
+
+The integration tests serve a directory the run creates, its owner of
+a file with a line within it, and serve it again with another owner,
+which changes nothing and is logged once. They give `user add` and
+`user password` their passwords by files, and refuse a file not there,
+empty, of a line end alone, not UTF-8 and readable by others. The unit
+tests read where `--password-file` is taken and where refused.
 
 ## 2. Project layout
 

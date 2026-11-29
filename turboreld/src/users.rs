@@ -4,16 +4,21 @@
 //! server's owner manages users in SQL instead.
 //!
 //! A password is typed without its echo at a terminal, or else read from
-//! standard input (`main.rs`). It is never taken from the command line,
-//! where other users of the machine could read it in the list of processes.
+//! standard input (`main.rs`), or from the file `--password-file` names
+//! (`password_file.rs`, RULES.md D1449). It is never taken from the
+//! command line, where other users of the machine could read it in the
+//! list of processes.
 //!
-//! A database kept nowhere, `--memory`, has no directory to set up
-//! before it is served. `--owner NAME` makes its first user, and so its
-//! owner, as the server starts, the password read the same way. Without
-//! it, such a database has no owner, so no one could manage its users or
-//! set its settings in SQL.
+//! `--owner NAME` makes a database's first user, and so its owner, as the
+//! server starts, the password read the same way. It does so of a
+//! database kept nowhere, `--memory`, which has no directory to set up
+//! before it is served, and of one the run creates in its directory, as a
+//! container starts over an empty volume (D1449). A database that has an
+//! owner keeps it, told as `owner_kept`, so a server restarted with the
+//! same command line starts as before.
 
 use std::io::{BufRead, Write};
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -26,9 +31,9 @@ use turborel::lexer::authorization_identifier;
 use turborel_server::password::Pbkdf2;
 use turborel_server::replication::Replication;
 
-use crate::{Config, Store, within};
+use crate::{Config, Store, password_file, within};
 
-/// \[DESIGN\] The owner `--owner` makes of a database kept nowhere as the
+/// \[DESIGN\] The owner `--owner` makes of a database that has none as the
 /// server starts. It holds its name, as written, and its password, once
 /// read.
 #[derive(Clone, PartialEq, Eq)]
@@ -46,16 +51,17 @@ impl std::fmt::Debug for Owner {
     }
 }
 
-/// Reads the owner's password of `config`, if it names one, from the first
-/// line of `input`.
+/// Reads the owner's password of `config`, if it names one, from the file
+/// `--password-file` names, if it names one, or else from the first line
+/// of `input`.
 ///
 /// # Errors
 ///
 /// What is wrong, for the operator, if the password cannot be read or is
-/// empty.
+/// empty, or its file is one others may read (`password_file::read`).
 pub fn read_owner_password(config: &mut Config, input: &mut dyn BufRead) -> Result<(), String> {
     if let Some(owner) = &mut config.owner {
-        owner.password = Some(password(input)?);
+        owner.password = Some(password(config.password_file.as_deref(), input)?);
     }
     Ok(())
 }
@@ -119,16 +125,23 @@ pub(crate) fn once_serving(
     });
 }
 
-/// \[EXTENSION\] Makes `owner` the database's first user and owner, unless
-/// it has one already, made on another node and replicated (RULES.md
-/// D57).
+/// \[DESIGN\] Makes `owner` the database's first user and owner, unless
+/// it has one already. That one was made before, by a run of the server or
+/// a user command on its directory, or on another node and replicated
+/// (RULES.md D57, D1449). A database has an owner once it has a user
+/// (D43), so one with none has no user for `owner` to clash with. One that
+/// has an owner keeps it, and that `owner` changed nothing is told as
+/// `owner_kept`.
 ///
 /// # Errors
 ///
 /// As `make_owner`'s.
 pub(crate) fn make_owner_unless_owned(db: &Database, owner: &Owner) -> Result<(), String> {
     match db.owner() {
-        Ok(Some(_)) => Ok(()),
+        Ok(Some(kept)) => {
+            db.tell(&Event::OwnerKept { name: owner.name.clone(), owner: kept });
+            Ok(())
+        }
         Ok(None) => make_owner(db, owner),
         Err(e) => Err(e.to_string()),
     }
@@ -164,6 +177,16 @@ pub enum UserCommand {
     List,
 }
 
+impl UserCommand {
+    /// Whether it reads a password: `add` and `password` do.
+    pub fn takes_password(&self) -> bool {
+        match self {
+            UserCommand::Add { .. } | UserCommand::Password { .. } => true,
+            UserCommand::Drop { .. } | UserCommand::Owner { .. } | UserCommand::List => false,
+        }
+    }
+}
+
 /// The user command `words`, after `user`.
 ///
 /// # Errors
@@ -183,8 +206,14 @@ pub fn parse_user(words: &[String]) -> Result<UserCommand, String> {
     }
 }
 
+/// A password: the one the file at `file` holds, if one is named, else
+/// the first line of `input`.
+fn password(file: Option<&Path>, input: &mut dyn BufRead) -> Result<String, String> {
+    file.map_or_else(|| typed(input), password_file::read)
+}
+
 /// A password, the first line of `input`, its line end dropped.
-fn password(input: &mut dyn BufRead) -> Result<String, String> {
+fn typed(input: &mut dyn BufRead) -> Result<String, String> {
     let mut line = String::new();
     input.read_line(&mut line).map_err(|e| format!("cannot read a password: {e}"))?;
     let password = line.strip_suffix('\n').unwrap_or(&line);
@@ -200,19 +229,23 @@ fn user(name: &str) -> Result<String, String> {
     authorization_identifier(name).map_err(|e| e.msg)
 }
 
-/// Does `command` to `db`, a password read from `input`, and writes what
-/// it did to `out`.
-fn act(db: &Database, command: &UserCommand, (input, out): (&mut dyn BufRead, &mut dyn Write)) -> Result<(), String> {
+/// Does `command` to `db`, a password read by `read`, and writes what it
+/// did to `out`.
+fn act(
+    db: &Database,
+    command: &UserCommand,
+    (read, out): (&mut dyn FnMut() -> Result<String, String>, &mut dyn Write),
+) -> Result<(), String> {
     let failed = |e: SqlError| e.to_string();
     let said = match command {
         UserCommand::Add { name, owner } => {
             let name = user(name)?;
-            add(db, &name, &password(input)?, *owner)?;
+            add(db, &name, &read()?, *owner)?;
             format!("user {name} added{}", if *owner { ", the owner" } else { "" })
         }
         UserCommand::Password { name } => {
             let name = user(name)?;
-            let verifier = Pbkdf2::of(db).make(&password(input)?).map_err(failed)?;
+            let verifier = Pbkdf2::of(db).make(&read()?).map_err(failed)?;
             db.set_verifier(&name, verifier.as_bytes()).map_err(failed)?;
             format!("user {name} has a new password")
         }
@@ -239,18 +272,19 @@ fn act(db: &Database, command: &UserCommand, (input, out): (&mut dyn BufRead, &m
 }
 
 /// Does `command` to the database `config` names, kept in a directory, a
-/// password read from `input`, and writes what it did to `out`. The
-/// database is closed after.
+/// password read from the file `--password-file` names, or else from
+/// `input`, and writes what it did to `out`. The database is closed after.
 ///
 /// # Errors
 ///
 /// What failed, for the operator. The database may not be kept in a
 /// directory, or be held by a server. A user may not be there, or be there
 /// already. A name may not be an authorization identifier, or a password
-/// not given.
+/// not given, or its file one others may read (`password_file::read`).
 pub fn run_user(config: &Config, command: &UserCommand, (input, out): (&mut dyn BufRead, &mut dyn Write)) -> Result<(), String> {
     if config.store == Store::Memory {
         return Err("user works on a database kept in a directory: name it with --dir".into());
     }
-    within(config, None, |server| act(server.database(), command, (input, out)))
+    let mut read = || password(config.password_file.as_deref(), input);
+    within(config, None, |server| act(server.database(), command, (&mut read, out)))
 }

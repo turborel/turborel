@@ -205,6 +205,7 @@ fn config(file: &str, set: &[(&str, i128)]) -> Config {
         log: None,
         keys: None,
         owner: None,
+        password_file: None,
         checksum_key: None,
     }
 }
