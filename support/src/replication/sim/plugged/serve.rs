@@ -323,3 +323,40 @@ impl StateSource for Given {
         Err(SqlError::new(Code::Io, "[TOOL] a piece the host has not given yet"))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A transfer the stand-in is never asked to use in this test.
+    struct Unused;
+
+    impl StateTransfer for Unused {
+        fn name(&self) -> &'static str {
+            "unused"
+        }
+        fn begin(&self, _from: ReplicaId) -> Result<Box<dyn Fetching>> {
+            Err(SqlError::new(Code::Api, "[TOOL] unused"))
+        }
+        fn serve(&self, _source: &mut dyn StateSource, _to_export: (ReplicaId, u64), _request: &[u8]) -> Result<Option<Vec<u8>>> {
+            Err(SqlError::new(Code::Api, "[TOOL] unused"))
+        }
+    }
+
+    /// Verifies: [TOOL] R-TEST-10, a transfer's stand-in refuses a fetch or
+    /// an export it does not hold by naming it. This is a regression test.
+    /// It once answered that it had no such operation.
+    #[test]
+    fn a_fetch_not_held_is_named() {
+        let mut t = TransferServe::new(Arc::new(Unused));
+        let mut take = Vec::new();
+        take.put_u64(9);
+        take.put_bytes(b"");
+        let taken = t.answer(TRANSFER_TAKE, &take).unwrap_err();
+        assert!(taken.msg.contains("holds no fetch numbered 9"), "{}", taken.msg);
+        let mut fetched = Vec::new();
+        fetched.put_u64(9);
+        let told = t.answer(TRANSFER_FETCHED, &fetched).unwrap_err();
+        assert!(told.msg.contains("holds no fetch numbered 9"), "{}", told.msg);
+    }
+}
