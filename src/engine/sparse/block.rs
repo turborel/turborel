@@ -462,7 +462,10 @@ impl BitReader<'_> {
         loop {
             let byte = *self.bytes.get(self.at).ok_or_else(|| corrupt("its first row is cut short"))?;
             self.at = self.at.saturating_add(1);
-            let part = u64::from(byte & !LEB_MORE).checked_shl(shift).filter(|_| shift < ROW_BITS);
+            // A payload bit shifted past the row's 64 makes the row too long, so
+            // the part must shift back to the payload it came from.
+            let payload = u64::from(byte & !LEB_MORE);
+            let part = payload.checked_shl(shift).filter(|p| shift < ROW_BITS && p.checked_shr(shift) == Some(payload));
             value |= part.ok_or_else(|| corrupt("its first row is too long"))?;
             if byte & LEB_MORE == 0 {
                 return Ok(value);

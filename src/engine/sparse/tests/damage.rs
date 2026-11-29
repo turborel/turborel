@@ -72,6 +72,21 @@ fn damaged_headers_and_blocks_are_refused() {
     }
 }
 
+/// Verifies: [DESIGN] the posting block codec, R-ERR-2. A row whose
+/// tenth LEB128 byte holds a bit past the row's 64 is refused with
+/// SQLCODE -916. It is a regression test. Before the fix the bit shifted
+/// out unseen, and the row read as 2^63 - 1.
+#[test]
+fn a_row_with_bits_past_64_is_refused() {
+    let good = postings().encode(Quantization::Float32).unwrap();
+    let mut long = good[..17].to_vec();
+    long.extend_from_slice(&[0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x02, 0x00]);
+    assert_eq!(Header::read(&long).unwrap_err().code, Code::Corrupt);
+    let mut widest = good[..17].to_vec();
+    widest.extend_from_slice(&[0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x01, 0x00]);
+    assert_eq!(Header::read(&widest).unwrap().first, u64::MAX);
+}
+
 /// Verifies: [EXTENSION] (§4.2, R3.9) a sparse vector's image cut at any
 /// byte, or followed by one, is refused with SQLCODE -301.
 #[test]
