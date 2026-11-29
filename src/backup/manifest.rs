@@ -1,7 +1,8 @@
-//! \[EXTENSION\] A backup's manifest (RULES.md D161, D162), format version
-//! 1: what the backup is, where in the log it stands, and each file's
-//! length and chunks, each a digest and whether this backup holds it. It
-//! is written last, so a backup without one was never finished.
+//! \[EXTENSION\] A backup's manifest (RULES.md D160, D161), format version
+//! 1. It says what the backup is and where in the log it stands. It gives
+//! each file's length and chunks, each a digest and whether this backup
+//! holds it. It is written last, so a backup without one was never
+//! finished.
 //!
 //! ```text
 //! manifest:  format u8 (MANIFEST_FORMAT) | id | kind u8 (1 full,
@@ -27,12 +28,12 @@ use crate::log::Lsn;
 /// \[EXTENSION\] The format of a manifest this code writes and reads.
 pub const MANIFEST_FORMAT: u8 = 1;
 
-/// \[EXTENSION\] The bytes of a chunk's digest: XXH3-128 (`hash/xxhash.rs`), so two
-/// different chunks share one by accident with odds of 2^-128 (RULES.md
-/// D162).
+/// \[EXTENSION\] The bytes of a chunk's digest, an XXH3-128 (`hash/xxhash.rs`).
+/// Two different chunks share one by accident with odds of 2^-128 (RULES.md
+/// D160).
 pub const CHUNK_DIGEST: usize = 16;
 
-/// \[EXTENSION\] The seed of the chunks' digests: none.
+/// \[EXTENSION\] The seed of the chunks' digests, 0.
 const SEED: u64 = 0;
 
 /// The digest of chunk `bytes`.
@@ -63,7 +64,7 @@ pub struct ManifestFile {
     pub chunks: Vec<Chunk>,
 }
 
-/// \[EXTENSION\] A backup's manifest: see the module's documentation.
+/// \[EXTENSION\] A backup's manifest, as the module's documentation says.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Manifest {
     /// The backup's id.
@@ -179,8 +180,8 @@ fn file(r: &mut Reader<'_>) -> Result<ManifestFile> {
 mod tests {
     use super::*;
 
-    /// Verifies: [EXTENSION] RULES.md D161, the manifest: version 1
-    /// round trips, and another version or a bad presence flag is refused.
+    /// Verifies: [EXTENSION] RULES.md D161, the manifest. Version 1 round
+    /// trips, and another version or a bad presence flag is refused.
     #[test]
     fn manifests_round_trip_and_other_formats_are_refused() {
         let chunk = Chunk { digest: chunk_digest(b"page"), present: true };

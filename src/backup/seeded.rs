@@ -1,5 +1,5 @@
 //! \[EXTENSION\] The log a restored database is opened with (RULES.md
-//! D164): a seed's records, then a file log of its own, whose first
+//! D164). It is a seed's records, then a file log of its own whose first
 //! segment is numbered past them (`seed.rs`).
 
 use std::path::PathBuf;
@@ -14,8 +14,8 @@ use crate::hash::HashFunction;
 use crate::log::{FileLog, FileLogOptions, Log, LogCapabilities, Lsn, OFFSET_BITS, Records};
 use crate::sync::lock_builtin;
 
-/// \[EXTENSION\] A seed's records, then a log of the database's own: see
-/// the module's documentation.
+/// \[EXTENSION\] A seed's records, then a log of the database's own, as
+/// the module's documentation says.
 pub struct SeededLog {
     seed: Mutex<Option<Arc<Seed>>>,
     log: Arc<dyn Log>,
@@ -87,9 +87,9 @@ impl Log for SeededLog {
     }
 }
 
-/// \[EXTENSION\] The kind of log a restore opens its database with: the
-/// first time, a seeded log over a new file log in `log/` whose first
-/// segment is `first`; after, as the built-in file logs are opened.
+/// \[EXTENSION\] The kind of log a restore opens its database with. The
+/// first time it is a seeded log over a new file log in `log/` whose first
+/// segment is `first`. After that it opens as the built-in file logs do.
 pub struct SeededLogs {
     seed: Mutex<Option<Arc<Seed>>>,
     first: u64,

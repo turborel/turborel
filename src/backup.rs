@@ -1,16 +1,17 @@
 //! \[EXTENSION\] Backups, the archived log and point-in-time recovery
-//! (RULES.md D160 to D166): what is written to a target and read back from
-//! it, apart from the database that takes or restores them
+//! (RULES.md D160 to D166). This is what is written to a target and read
+//! back from it, apart from the database that takes or restores them
 //! (`db/backup.rs`).
 //!
 //! A target is a flat store of objects (`target.rs`). A backup is the
-//! objects under `backups/<id>/`: its files' chunks, its checkpoint's
-//! image, the log's records it is recovered with, and its manifest, written
-//! last (`manifest.rs`). The archive is the objects under `archive/`: the
-//! log's records, a segment of them an object, by timeline, and each
-//! timeline's history. Every object is a block file of format version 1,
-//! as a stream (`disk/block/stream.rs`, `object.rs`), so it names its
-//! checksum, its key and its encodings, and each block carries its digest.
+//! objects under `backups/<id>/`. They are its files' chunks, its
+//! checkpoint's image, the log's records it is recovered with, and its
+//! manifest, written last (`manifest.rs`). The archive is the objects under
+//! `archive/`. They are the log's records, a segment of them an object, by
+//! timeline, and each timeline's history. Every object is a block file of
+//! format version 1, as a stream (`disk/block/stream.rs`, `object.rs`). So
+//! it names its checksum, its key and its encodings, and each block carries
+//! its digest.
 //!
 //! ```text
 //! backups/<id>/manifest          the manifest, one block
@@ -55,18 +56,18 @@ pub const FILES: &str = "files/";
 /// \[EXTENSION\] The suffix of a timeline's history object.
 pub const HISTORY_SUFFIX: &str = ".history";
 
-/// \[EXTENSION\] The bytes of a file's chunk (RULES.md D162): the unit an
-/// incremental backup copies or leaves to its parent. 64 KiB, a few pages
-/// of the data file, so a manifest of a large file stays a small fraction
-/// of it (16 bytes of digest a chunk).
+/// \[EXTENSION\] The bytes of a file's chunk (RULES.md D160), 64 KiB. It is
+/// the unit an incremental backup copies or leaves to its parent. It is a
+/// few pages of the data file, so a manifest of a large file stays a small
+/// fraction of it (17 bytes a chunk, its digest and its flag).
 pub const CHUNK_BYTES: usize = 64 << 10;
 
 /// \[EXTENSION\] The bytes asked of a target at a time, and gathered before
-/// a write to it: 1 MiB, few calls to a target in another process.
+/// a write to it, 1 MiB. So a target in another process takes few calls.
 pub const PIECE_BYTES: u32 = 1 << 20;
 
 /// \[EXTENSION\] The bytes of the position before a record's bytes, or of
-/// the number before a chunk's, in a block of a backup's object: a `u64`.
+/// the number before a chunk's, in a block of a backup's object, a `u64`.
 pub(crate) const POSITION_BYTES: usize = 8;
 
 /// \[EXTENSION\] The code of a full backup in a manifest of format 1.
@@ -74,7 +75,7 @@ const FULL_CODE: u8 = 1;
 /// \[EXTENSION\] The code of an incremental backup in a manifest of format 1.
 const INCREMENTAL_CODE: u8 = 2;
 
-/// \[EXTENSION\] What a backup is (RULES.md D161, D162).
+/// \[EXTENSION\] What a backup is (RULES.md D160).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BackupKind {
     /// Every chunk of every file.
@@ -112,14 +113,15 @@ pub fn backup_prefix(id: &str) -> String {
 }
 
 /// \[EXTENSION\] The refusal of a backup or archived object found damaged
-/// (RULES.md D161): SQLCODE -916, SQLSTATE TBB01, naming the object.
+/// (RULES.md D161). It is SQLCODE -916, SQLSTATE TBB01, and names the
+/// object.
 pub fn damaged(object: &str, why: &str) -> SqlError {
     SqlError::new(Code::Corrupt, format!("[EXTENSION] RULES.md D161: {object} is damaged: {why}")).with_state(SqlState::BACKUP_DAMAGED)
 }
 
 /// \[EXTENSION\] The providers of targets a database opens locations with
-/// (RULES.md D166), the built-in ones first: `dir`, which a location of
-/// no scheme names too, and `memory`.
+/// (RULES.md D166). The built-in ones are `dir`, which a location of no
+/// scheme names too, and `memory`.
 pub struct Targets {
     providers: RwLock<BTreeMap<String, Arc<dyn TargetProvider>>>,
 }
@@ -145,14 +147,14 @@ impl Targets {
         self.providers.read().unwrap_or_else(std::sync::PoisonError::into_inner).contains_key(&scheme.to_ascii_lowercase())
     }
 
-    /// The target at `location`: of the provider its scheme names, the
-    /// letters before its first `:`, or of `dir` if it has none. A scheme
-    /// of one letter is a drive's, as `C:\backups`, so a directory.
+    /// The target at `location`. It is of the provider its scheme names
+    /// (`scheme_of`), or of `dir` if it has none. A scheme of one letter is
+    /// a drive's, as `C:\backups`, so a directory.
     ///
     /// # Errors
     ///
     /// SQLCODE -910 if the location is empty or its scheme has no
-    /// provider; the provider's.
+    /// provider, or the provider's.
     pub fn open(&self, location: &str) -> Result<Arc<dyn BackupTarget>> {
         if location.trim().is_empty() {
             return Err(SqlError::new(Code::Api, "[EXTENSION] RULES.md D166: a backup target's location is empty"));
@@ -166,8 +168,8 @@ impl Targets {
     }
 }
 
-/// The scheme `location` names, if it names one: letters, digits, `+`,
-/// `-` and `.` before a `:`, at least two of them.
+/// The scheme `location` names, if it names one. It is two or more
+/// letters, digits, `+`, `-` and `.` before a `:`.
 pub fn scheme_of(location: &str) -> Option<&str> {
     let (scheme, _) = location.split_once(':')?;
     let named = scheme.len() > 1 && scheme.chars().all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c));
@@ -183,9 +185,9 @@ pub fn after_scheme(location: &str) -> &str {
     }
 }
 
-/// \[EXTENSION\] The built-in provider of memory targets: one store each
-/// location, kept as long as the provider is, so a database opening a
-/// location twice finds what it wrote.
+/// \[EXTENSION\] The built-in provider of memory targets. It keeps one store
+/// each location as long as it lives, so a database opening a location
+/// twice finds what it wrote.
 #[derive(Default)]
 pub struct MemoryProvider {
     stores: Mutex<BTreeMap<String, Arc<MemoryTarget>>>,
@@ -207,9 +209,9 @@ impl TargetProvider for MemoryProvider {
 mod tests {
     use super::*;
 
-    /// Verifies: [EXTENSION] RULES.md D166, locations: a scheme is two
+    /// Verifies: [EXTENSION] RULES.md D166, locations. A scheme is two
     /// characters or more before a `:`, so a drive letter is a directory's
-    /// path; what follows the scheme is what its provider reads.
+    /// path. What follows the scheme is what its provider reads.
     #[test]
     fn locations_name_their_schemes() {
         assert_eq!(scheme_of("memory:a"), Some("memory"));

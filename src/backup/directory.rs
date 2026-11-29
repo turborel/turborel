@@ -1,10 +1,10 @@
-//! \[EXTENSION\] The built-in backup target (RULES.md D166): objects as
-//! files under a directory, an object's `/`-separated parts its
+//! \[EXTENSION\] The built-in backup target (RULES.md D166). It keeps
+//! objects as files under a directory, an object's `/`-separated parts its
 //! directories and file. An upload is written to a file of its own beside
-//! where the object goes, named with `UPLOAD_MARK`, synced, and renamed into
-//! place as it finishes, its directory then synced, so an object is there
-//! whole or not at all, whatever crash comes. Uploads a crash left behind
-//! are never listed.
+//! where the object goes, named with `UPLOAD_MARK`. As it finishes, the
+//! file is synced and renamed into place, and its directory synced. So an
+//! object is there whole or not at all, whatever crash comes. Uploads a
+//! crash left behind are never listed.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -18,11 +18,11 @@ use crate::error::{Code, Result, SqlError};
 use crate::sync::lock;
 
 /// \[EXTENSION\] What an upload's file is named with, after its object's
-/// name: never in an object's name of a backup's or the archive's.
+/// name. No object name of a backup or of the archive holds it.
 const UPLOAD_MARK: &str = ".upload-";
 
-/// An upload under way: its object's name, its file and where it is, and
-/// how much was written.
+/// An upload under way. It holds its object's name, its file and where it
+/// is, and how much was written.
 struct Upload {
     name: String,
     path: PathBuf,
@@ -30,8 +30,8 @@ struct Upload {
     written: u64,
 }
 
-/// \[EXTENSION\] A target of files under a directory: see the module's
-/// documentation.
+/// \[EXTENSION\] A target of files under a directory, as the module's
+/// documentation says.
 pub struct DirectoryTarget {
     location: String,
     root: PathBuf,
@@ -170,7 +170,8 @@ impl BackupTarget for DirectoryTarget {
 }
 
 /// \[EXTENSION\] The provider of directory targets, of the scheme `dir`
-/// and of locations with none: the location's path, after its scheme.
+/// and of locations with none. The directory is the location's path after
+/// its scheme.
 pub struct DirectoryProvider;
 
 impl TargetProvider for DirectoryProvider {

@@ -1,11 +1,11 @@
 //! \[EXTENSION\] The archive's layout, version 1, and its timelines
 //! (RULES.md D163, D165). Each timeline's records are archived under a
 //! prefix of its own, a segment an object named by its first and last
-//! positions, so a timeline begun by a restore never writes over the
+//! positions. So a timeline begun by a restore never writes over the
 //! segments of the one it branched from, though positions after the branch
-//! repeat. A timeline but the first has a history object naming its
-//! ancestors, each with the last position of its that the timeline's
-//! records follow.
+//! repeat. Each timeline but the first has a history object naming its
+//! ancestors. Each ancestor comes with its last position that the
+//! timeline's records follow.
 //!
 //! ```text
 //! archive/<timeline, 8 digits>/<first, 20 digits>-<last, 20 digits>
@@ -30,8 +30,8 @@ pub const ARCHIVE_FORMAT: u8 = 1;
 /// \[EXTENSION\] The first timeline, of a database never restored.
 pub const FIRST_TIMELINE: u32 = 1;
 
-/// \[EXTENSION\] A segment of the archive: its timeline, the positions of
-/// its first and last records, and its object's name.
+/// \[EXTENSION\] A segment of the archive. It holds its timeline, the
+/// positions of its first and last records, and its object's name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Segment {
     /// Its timeline.
@@ -91,16 +91,16 @@ pub fn highest(target: &dyn BackupTarget) -> Result<Option<u32>> {
     Ok(names.iter().filter_map(timeline).max())
 }
 
-/// \[EXTENSION\] A timeline's ancestry: each ancestor, oldest first, with
-/// the last position of its that the next follows.
+/// \[EXTENSION\] A timeline's ancestry. It lists each ancestor, oldest
+/// first, with its last position that the next follows.
 pub type Ancestry = Vec<(u32, Lsn)>;
 
-/// \[EXTENSION\] The ancestry of `timeline` in `target`: none for the
-/// first, or a timeline without a history object.
+/// \[EXTENSION\] The ancestry of `timeline` in `target`. It is empty for
+/// the first, or for a timeline without a history object.
 ///
 /// # Errors
 ///
-/// SQLCODE -916 (SQLSTATE TBB01) if its history is damaged; the target's.
+/// SQLCODE -916 (SQLSTATE TBB01) if its history is damaged, or the target's.
 pub fn ancestry(target: &Arc<dyn BackupTarget>, timeline: u32, reading: &Reading) -> Result<Ancestry> {
     let name = history_name(timeline);
     if !super::decide::has_history((timeline == FIRST_TIMELINE, target.list(&name)?.contains(&name))) {
@@ -131,7 +131,7 @@ fn decode(bytes: &[u8]) -> Result<Ancestry> {
 /// # Errors
 ///
 /// SQLCODE -910 if the target holds one already (objects are never
-/// replaced); the target's.
+/// replaced), or the target's.
 pub fn write_history(target: &dyn BackupTarget, (timeline, ancestors): (u32, &Ancestry), writing: &Writing) -> Result<()> {
     let mut out = vec![ARCHIVE_FORMAT];
     out.put_u32(timeline);
@@ -147,8 +147,8 @@ pub fn write_history(target: &dyn BackupTarget, (timeline, ancestors): (u32, &An
 mod tests {
     use super::*;
 
-    /// Verifies: [EXTENSION] RULES.md D163, the archive's names: a
-    /// segment's object sorts by timeline and position, and is read back.
+    /// Verifies: [EXTENSION] RULES.md D163, the archive's names. A segment's
+    /// object sorts by timeline and position, and is read back.
     #[test]
     fn segment_names_round_trip() {
         let name = segment_name(2, Lsn(10), Lsn(19));

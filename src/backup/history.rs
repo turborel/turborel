@@ -1,7 +1,7 @@
 //! \[EXTENSION\] The entries of a database's backup history (RULES.md
-//! D166), format version 1: what its backups, archive, restore points and
-//! restores did, an entry a block of its history file
-//! (`db/backup/history.rs`), so INFORMATION_SCHEMA shows them after a
+//! D166), format version 1. They record what its backups, archive, restore
+//! points and restores did, an entry a block of its history file
+//! (`db/backup/history.rs`). So INFORMATION_SCHEMA shows them after a
 //! restart.
 //!
 //! ```text
@@ -294,7 +294,7 @@ mod tests {
     }
 
     /// Verifies: [EXTENSION] RULES.md D166, the history's entries, format
-    /// version 1: each kind round trips, and an unknown kind is refused.
+    /// version 1. Each kind round trips, and an unknown kind is refused.
     #[test]
     fn entries_round_trip() {
         let entries = entries();
@@ -306,10 +306,10 @@ mod tests {
         assert_eq!(BackupState::of(BackupState::Gone.code()), Some(BackupState::Gone));
     }
 
-    /// Verifies: [EXTENSION] RULES.md D166, the history's entries: each
-    /// kind cut at any byte, or followed by one, of another format, of a
-    /// backup state or kind no code names, or of an instant out of range
-    /// is refused with SQLCODE -916; each state has its name.
+    /// Verifies: [EXTENSION] RULES.md D166, the history's entries. SQLCODE
+    /// -916 refuses each kind cut at any byte or followed by one. It refuses
+    /// another format, a backup state or kind no code names, and an instant
+    /// out of range. Each state has its name.
     #[test]
     fn malformed_entries_are_refused() {
         let corrupt = |bytes: &[u8]| Entry::decode(bytes).err().map(|e| e.code);
@@ -326,7 +326,7 @@ mod tests {
         let [backup, _, _, point, _] = entries();
         let bytes = backup.encode();
         // The format, the kind, then the id "B", the location "/b" and the
-        // backup's kind: strings are a u32 length and their bytes.
+        // backup's kind. Strings are a u32 length and their bytes.
         let kind_at = 2 + 4 + 1 + 4 + 2;
         assert_eq!(bytes[kind_at], BackupKind::Full.code());
         let mut kind = bytes.clone();
