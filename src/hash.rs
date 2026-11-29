@@ -18,7 +18,6 @@ use std::sync::Arc;
 use crate::error::{Code, Result, SqlError};
 
 pub mod crc;
-pub mod murmur;
 pub mod xxhash;
 
 /// \[DESIGN\] The hash functions every database has. XXH3-64 comes first

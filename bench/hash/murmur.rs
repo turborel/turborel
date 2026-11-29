@@ -1,26 +1,16 @@
-//! \[DESIGN\] MurmurHash3 (RULES.md D30). It is Austin Appleby's
-//! non-cryptographic hash, placed by its author in the public domain
-//! (SMHasher, `src/MurmurHash3.cpp`). No adversary is assumed, so a key
-//! chosen to collide is possible.
+//! MurmurHash3, the comparison the hash benchmark measures the engine's
+//! XXH3 against (RULES.md D460). It is Austin Appleby's non-cryptographic
+//! hash, placed by its author in the public domain (SMHasher,
+//! `src/MurmurHash3.cpp`). The engine hashes by XXH3 alone, so this copy
+//! lives with the benchmark.
 //!
-//! The engine uses only the finalizer `fmix64`. The rest is kept for the
-//! hash benchmark, which compares it with XXH3.
-//!
-//! * `Murmur3` is the x64 128-bit variant over bytes, as a `HashFunction`.
-//!   Its id is `MURMUR3_X64_128` and its digest is the two halves,
-//!   little-endian, in 16 bytes. `murmur3_x64_128` gives the two halves.
+//! * `murmur3_x64_128` is the x64 128-bit variant over bytes, as its two
+//!   64-bit halves.
 //! * `MurmurBuildHasher` makes `MurmurHasher`s for `std::collections`
 //!   maps. An integer written whole is mixed as one 64-bit block, with no
-//!   loop over bytes, and the result goes through `fmix64`. Its values
-//!   live only in memory. They are not MurmurHash3's of the same bytes,
-//!   and may change.
+//!   loop over bytes, and the result goes through the finalizer `fmix64`.
 
 use std::hash::{BuildHasher, Hasher};
-
-use super::{Digest, HashFunction, HashId};
-
-/// The id of `Murmur3` in file formats.
-pub const MURMUR3_X64_128: HashId = HashId(10);
 
 /// MurmurHash3's multipliers of the first and second 64-bit lane.
 const C1: u64 = 0x87c3_7b91_1142_53d5;
@@ -142,34 +132,7 @@ pub fn murmur3_x64_128(data: &[u8], seed: u32) -> (u64, u64) {
     state.finish()
 }
 
-/// \[DESIGN\] MurmurHash3 x64 128-bit, seed 0, as a `HashFunction`.
-pub struct Murmur3;
-
-impl HashFunction for Murmur3 {
-    fn id(&self) -> HashId {
-        MURMUR3_X64_128
-    }
-    fn name(&self) -> &'static str {
-        "MurmurHash3_x64_128"
-    }
-    fn digest_len(&self) -> usize {
-        BLOCK
-    }
-    fn hash_parts(&self, parts: &[&[u8]]) -> Digest {
-        let mut state = State::new(0);
-        for part in parts {
-            state.update(part);
-        }
-        let (h1, h2) = state.finish();
-        let mut bytes = [0_u8; BLOCK];
-        let (low, high) = bytes.split_at_mut(WORD);
-        low.copy_from_slice(&h1.to_le_bytes());
-        high.copy_from_slice(&h2.to_le_bytes());
-        Digest::new(&bytes).unwrap_or_default()
-    }
-}
-
-/// \[DESIGN\] A `Hasher` for in-memory hash tables, after MurmurHash3.
+/// A `Hasher` for in-memory hash tables, after MurmurHash3.
 /// Each word written is mixed into the state as a block of the first lane.
 /// `finish` gives `fmix64` of the state and the bytes written.
 #[derive(Clone, Copy)]
@@ -218,18 +181,10 @@ impl Hasher for MurmurHasher {
     }
 }
 
-/// \[DESIGN\] Makes `MurmurHasher`s from a seed. It is the `BuildHasher` of
-/// `MurmurMap` and `MurmurSet`.
+/// Makes `MurmurHasher`s from a seed, as a `std::collections` map takes them.
 #[derive(Clone, Copy, Default)]
 pub struct MurmurBuildHasher {
     seed: u64,
-}
-
-impl MurmurBuildHasher {
-    /// Hashers starting from `seed`.
-    pub fn with_seed(seed: u64) -> MurmurBuildHasher {
-        MurmurBuildHasher { seed }
-    }
 }
 
 impl BuildHasher for MurmurBuildHasher {
@@ -238,11 +193,3 @@ impl BuildHasher for MurmurBuildHasher {
         MurmurHasher { h: self.seed, len: 0 }
     }
 }
-
-/// A `HashMap` hashing its keys with `MurmurHasher`.
-pub type MurmurMap<K, V> = std::collections::HashMap<K, V, MurmurBuildHasher>;
-/// A `HashSet` hashing its values with `MurmurHasher`.
-pub type MurmurSet<T> = std::collections::HashSet<T, MurmurBuildHasher>;
-
-#[cfg(test)]
-mod tests;
