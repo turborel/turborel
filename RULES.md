@@ -20658,9 +20658,14 @@ again from the log. A dropped table's segments go once a checkpoint
 after the drop is committed. An export and a backup carry the segments
 as files of the database.
 
-A table with an index keeps its groups on pages and logs its rows, so
-recovery takes back its index entries from the rows' images. The row
-store and a write of a single row are not touched. Formats stay 1.
+A load by column into a table of keys and indexes that D1235 admits
+writes and logs its group as an extent too, and each index then takes
+the group's entries at once (`db/write/bulk/keyed.rs`). Recovery mends
+those entries a group at a time. The entries of the rows the extent
+holds are taken back, and those an index lacks are added
+(`db/recovery/groups.rs`, D1235). A load of rows into a table with an
+index goes to its tree. The row store and a write of a single row are
+not touched. Formats stay 1.
 
 #### D1147. A load into a table that qualifies for extents goes to groups unless told otherwise
 
