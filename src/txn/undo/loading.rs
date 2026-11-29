@@ -103,7 +103,9 @@ impl Txn {
 
     /// Ends the load under way, if one is. It calls `ending` with each
     /// index it held back and its entries, read back from the undo log,
-    /// which keeps them.
+    /// which keeps them. The load is forgotten only once its entries are
+    /// read back. So one whose entries cannot be read is still under way,
+    /// and its indexes are still held back, not left missing its rows.
     ///
     /// # Errors
     ///
@@ -111,16 +113,17 @@ impl Txn {
     /// area's error if reading the entries back fails. Otherwise any
     /// error `ending` returns.
     pub(crate) fn end_load(&self, ending: Ending<'_>) -> Result<()> {
-        let (loading, mut tail, targets, types) = {
+        let (indexes, mut tail, targets, types) = {
             let mut st = self.state()?;
-            let Some(loading) = st.undo.loading.take() else { return Ok(()) };
+            let Some(mark) = st.undo.loading.as_ref().map(|l| l.mark) else { return Ok(()) };
             let (targets, types) = (st.undo.targets.clone(), st.undo.list.space().types.clone());
             let decode = |record: &[u8]| entry_of((&targets, &types), record);
-            let tail = st.undo.list.take_from(loading.mark, &decode)?;
-            (loading, tail, targets, types)
+            let tail = st.undo.list.take_from(mark, &decode)?;
+            let indexes = st.undo.loading.take().map(|l| l.indexes).unwrap_or_default();
+            (indexes, tail, targets, types)
         };
         let decode = |record: &[u8]| entry_of((&targets, &types), record);
-        let ended = loading.indexes.iter().try_for_each(|index| ending(index, &mut held_entries(&mut tail, index, &decode)));
+        let ended = indexes.iter().try_for_each(|index| ending(index, &mut held_entries(&mut tail, index, &decode)));
         self.state()?.undo.list.append(tail);
         ended
     }

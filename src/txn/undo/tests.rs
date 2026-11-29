@@ -189,3 +189,34 @@ fn entries_of_rows_inserted_together_spill_and_are_undone_newest_first() {
     let expected = ["index remove 3 [Null]", "index remove 2 [Char(\"b\"), Null]", "index remove 1 [Char(\"a\")]"];
     assert_eq!(*lock_builtin(&calls), expected.map(str::to_owned));
 }
+
+/// Verifies: [EXTENSION] RULES.md D532, R-TEST-7. A load whose entries
+/// cannot be read back, its mark inside a run, fails to end with the spill
+/// area's error (SQLCODE -915). It is still under way, with its entries
+/// all kept, so its indexes are not left missing its rows. Before the fix
+/// the load was forgotten as the read began, and this test failed.
+#[test]
+fn a_load_whose_entries_cannot_be_read_back_is_still_under_way() {
+    let calls = Calls::default();
+    let (table, index) = (Arc::new(Recorder(Arc::clone(&calls))), Arc::new(Recorder(Arc::clone(&calls))));
+    let [before, during, ..] = <[UndoEntry; 5]>::try_from(entries(&table, &index)).ok().unwrap();
+    let limit = before.bytes().max(during.bytes());
+    let broken: Arc<dyn Spill> = Arc::new(Held { broken: true });
+    let space = UndoSpace { limit, batch: 4096, areas: Some(areas(Some(broken), usize::MAX)), types: TypeRegistry::default() };
+    let shared = Arc::new(crate::txn::Transactions::default());
+    let tx = shared.begin(None, (crate::txn::LockWait::NoWait, crate::txn::Reading::Serializable, Arc::default()), space);
+    tx.state().unwrap().undo.push(before).unwrap();
+    let name = QualifiedName { auth: "A".into(), ident: "T".into() };
+    let held: Arc<dyn Index> = Arc::<Recorder>::clone(&index);
+    assert!(tx.begin_load(&name, vec![held], None).unwrap());
+    tx.state().unwrap().undo.push(during).unwrap();
+    let mut ended = 0_u32;
+    let failed = tx.end_load(&mut |_, _| {
+        ended = ended.saturating_add(1);
+        Ok(())
+    });
+    assert_eq!(failed.err().map(|e| e.code), Some(Code::Io), "the run is read back, and fails");
+    assert_eq!(ended, 0, "no index ended");
+    assert!(tx.loads().unwrap(), "the load is still under way");
+    assert_eq!(tx.state().unwrap().undo.list.len(), 2, "every entry kept");
+}
