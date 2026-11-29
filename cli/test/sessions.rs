@@ -253,19 +253,20 @@ fn a_password_is_sent_securely() {
 fn a_server_not_reached_is_told() {
     let (_db, server) = served();
     let mut given = options(&server, vec![]);
-    // Port 1, where nothing listens. A stopped server's port may be taken
-    // by another test's.
-    given.server = Server::Tcp { host: "127.0.0.1".into(), port: 1, tls: None };
+    // A port the system gave a listener now closed, so nothing listens on
+    // it, whatever the host serves on its fixed ports.
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    given.server = Server::Tcp { host: "127.0.0.1".into(), port, tls: None };
     let unreached = turborel_cli::connect(&given, || Ok(String::new())).err().unwrap();
     assert!(unreached.contains("cannot connect"), "{unreached}");
     given.server = Server::Tcp { host: "no-such-host.invalid".into(), port: 1, tls: None };
     assert!(turborel_cli::connect(&given, || Ok(String::new())).err().unwrap().starts_with("cannot find no-such-host.invalid"));
     let scratch = Scratch::new("cli-roots");
     let tls = Tls { roots: Some(scratch.path("none.pem")), system: false, name: None, identity: None };
-    given.server = Server::Tcp { host: "127.0.0.1".into(), port: 1, tls: Some(tls) };
+    given.server = Server::Tcp { host: "127.0.0.1".into(), port, tls: Some(tls) };
     assert!(turborel_cli::connect(&given, || Ok(String::new())).err().unwrap().contains("cannot read"));
     let tls = Tls { roots: None, system: false, name: None, identity: None };
-    given.server = Server::Tcp { host: "127.0.0.1".into(), port: 1, tls: Some(tls) };
+    given.server = Server::Tcp { host: "127.0.0.1".into(), port, tls: Some(tls) };
     let untrusting = turborel_cli::connect(&given, || Ok(String::new())).err().unwrap();
     assert!(untrusting.contains("no certificate authority is trusted"), "{untrusting}");
 }
