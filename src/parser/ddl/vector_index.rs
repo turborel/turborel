@@ -44,7 +44,7 @@
 //! PARALLEL and MAXDOP change nothing, because a build runs on one thread.
 
 use crate::ast::{IndexMaintenance, IndexStatement, Literal, OptionValue, SqlStatement, TableName, TableOptionValue, TableStorage};
-use crate::error::Result;
+use crate::error::{Code, Result, SqlError};
 use crate::lexer::{Tok, delim, kw};
 use crate::parser::Parser;
 
@@ -316,20 +316,30 @@ impl Parser {
     /// The options of WITH ( ... ), after WITH.
     fn with_options(&mut self, read: &mut Read) -> Result<()> {
         for option in self.table_options()? {
-            let Some(value) = option.value else { continue };
+            let Some(value) = option.value else {
+                let msg = format!("[EXTENSION] the vector index option {} is given a value, not DEFAULT", option.name);
+                return Err(SqlError::at(Code::SyntaxRule, option.at, msg));
+            };
+            // TYPE, METRIC and QUANTIZATION name what they choose, by a word
+            // or a character string.
             let text = match &value {
-                OptionValue::Word(w) => w.clone(),
-                OptionValue::Literal(Literal::Character(s)) => s.clone(),
-                OptionValue::Literal(_) => String::new(),
+                OptionValue::Word(w) => Some(w.clone()),
+                OptionValue::Literal(Literal::Character(s)) => Some(s.clone()),
+                OptionValue::Literal(_) => None,
+            };
+            let named = || {
+                let msg = format!("[EXTENSION] the vector index option {} is a word or a character string", option.name);
+                text.clone().ok_or_else(|| SqlError::at(Code::SyntaxRule, option.at, msg))
             };
             match option.name.to_ascii_uppercase().as_str() {
                 words::TYPE => {
+                    let text = named()?;
                     let method = method_of_type(&text).ok_or_else(|| self.rule(format!("[EXTENSION] {text} is no vector index type")))?;
                     read.method(self, method, option.at)?;
                 }
                 words::METRIC | words::QUANTIZATION => {
                     let name = if option.name.eq_ignore_ascii_case(words::METRIC) { words::METRIC } else { words::QUANTIZER };
-                    read.give(name, option.at, word(&text));
+                    read.give(name, option.at, word(&named()?));
                 }
                 words::MAXDOP | words::ONLINE => {}
                 _ => read.given.push(Given { word: option.name, at: option.at, value }),
