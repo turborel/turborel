@@ -8803,8 +8803,11 @@ start of the newest completed backup in the archive's target.
 A restore recovers through `SeededLogs`, the backup's records and then
 the archive's segments along the timeline's ancestry, cut at the
 target (`backup/seed.rs`). A time stops before the first commit after
-it, a position after the record at or before it, a restore point after
-its record, and the end after the last record there is. CREATE RESTORE
+it. A commit's wall time is the greater of the clock's and the last
+commit's plus one microsecond, so the times rise in the order of the
+commits though the system's clock steps back. A position stops after
+the record at or before it, a restore point after its record, and the
+end after the last record there is. CREATE RESTORE
 POINT writes a record naming the point and syncs it, and recovery after
 a crash passes over it. A restore whose target the records never
 reach is refused with SQLSTATE TBB02, and nothing is left.

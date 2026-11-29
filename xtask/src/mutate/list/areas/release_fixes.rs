@@ -2,12 +2,13 @@
 //! owner `--owner` makes is told once, and Mercator variant B without its
 //! standard parallel is refused. An error keeps the rule of SQL/MM and
 //! the other standards it cites apart. The graph algorithms' threads are
-//! named `turborel-graph-algo-<n>`.
+//! named `turborel-graph-algo-<n>`, and a commit's wall time never goes
+//! back.
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism taken away, which its test must then fail.
-pub const RELEASE_FIXES: [Mutation; 4] = [
+pub const RELEASE_FIXES: [Mutation; 5] = [
     Mutation {
         name: "owner-made-twice",
         package: Package::Turboreld,
@@ -50,5 +51,15 @@ pub const RELEASE_FIXES: [Mutation; 4] = [
         replacement: "Builder::new().name(format!(\"{kind}-{k}\"))",
         integration: &[],
         unit: &["graph::algo::tests::runs::a_runs_threads_are_named_as_the_thread_manager_names_them"],
+    },
+    Mutation {
+        name: "commit-wall-goes-back",
+        package: Package::Core,
+        breaks: "a commit takes the clock's time though the last commit's is later, so a clock stepped back dates it before",
+        file: "src/txn/clock.rs",
+        original: "        let after = |last: i64| now.max(last.saturating_add(1));",
+        replacement: "        let after = |last: i64| now.max(last.saturating_add(1)).min(now);",
+        integration: &["backups::a_commit_is_never_dated_before_the_one_ahead_of_it"],
+        unit: &[],
     },
 ];

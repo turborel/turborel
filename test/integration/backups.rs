@@ -192,6 +192,36 @@ fn a_restore_stops_at_its_target() {
     assert_eq!(e.sqlstate(), SqlState::RECOVERY_TARGET_NOT_REACHED, "{e}");
 }
 
+/// Verifies: [EXTENSION] RULES.md D164: a commit's wall time never goes
+/// back. Of a clock stepped back, a commit after another is dated after
+/// it, so a restore to the first's time stops before the second.
+/// Regression test (R-TEST-7): the commit after the step took the clock's
+/// earlier time, so a restore to the first's time held the second too.
+#[test]
+fn a_commit_is_never_dated_before_the_one_ahead_of_it() {
+    let scratch = Scratch::new("backup-stepped");
+    let clock = Arc::new(FixedClock::at(1_000));
+    let db = open(&scratch.path("db"), &clock);
+    let archive = dir_target(&scratch.path("archive"));
+    db.set_setting("ARCHIVE.TARGET", &turborel::value::Value::Char(archive.clone().into())).unwrap();
+    db.set_setting("ARCHIVE.MODE", &turborel::value::Value::Char("ON".into())).unwrap();
+    base(&db, 5);
+    let location = dir_target(&scratch.path("target"));
+    db.backup(&BackupOptions { location: location.clone(), ..BackupOptions::default() }).unwrap();
+    let s = db.session("APP");
+    clock.set(5_000);
+    s.run("INSERT INTO T VALUES (10, 'at5000')").unwrap();
+    s.run("COMMIT").unwrap();
+    clock.set(2_000);
+    s.run("INSERT INTO T VALUES (11, 'after the step back')").unwrap();
+    s.run("COMMIT").unwrap();
+    db.archive_now().unwrap();
+    let opts = RestoreOptions { archive: Some(archive), target: RecoveryTarget::Time(5_000), ..options(&scratch.path("back"), &location) };
+    let back = restored(&opts, &clock);
+    assert_eq!(contents(&back).len(), 6, "the second commit is dated after 5000");
+    back.close().unwrap();
+}
+
 /// Verifies: [EXTENSION] RULES.md D162, R-TEST-8: a restore is refused by
 /// a database with files open (pair 1, 3) or with log storage of its own
 /// (2, 3), and runs from one of neither.
