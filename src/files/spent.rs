@@ -15,8 +15,8 @@ use std::sync::atomic::Ordering;
 use super::{LOOK_AGAIN, Registry};
 use crate::error::{Code, Result, SqlError};
 
-/// Who asks for a descriptor that is no file's: a directory opened to be
-/// synced, which holds it only for that, and was admitted for none.
+/// Who asks for a descriptor that is no file's. It is a directory opened
+/// to be synced, which holds it only for that, and was admitted for none.
 pub(super) const NO_FILE: u64 = u64::MAX;
 
 impl Registry {

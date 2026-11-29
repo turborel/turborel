@@ -1,10 +1,10 @@
-//! \[DESIGN\] What each file of a database is (RULES.md D56, D57): its kind,
-//! known by its name and its directory's, as the database lays its
-//! directory out (`db/files.rs`); its class of durability, which says
-//! whether it holds state a crash keeps; and its owner. The durable files
-//! are what an export of the database carries besides its log and its
-//! catalog (`Database::export_manifest`), so a file of no kind known here
-//! is refused there, rather than left behind.
+//! \[DESIGN\] What each file of a database is (RULES.md D56, D57). A file
+//! has a kind, known by its name and its directory's, as the database lays
+//! its directory out (`db/files.rs`). It has a class of durability, which
+//! says whether it holds state a crash keeps. And it has an owner. The
+//! durable files are what an export of the database carries besides its
+//! log and its catalog (`Database::export_manifest`). So a file of no kind
+//! known here is refused there, rather than left behind.
 
 use std::path::Path;
 
@@ -14,17 +14,19 @@ use crate::disk::shadow::is_side_file;
 /// \[DESIGN\] A file's class of durability (RULES.md D56).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FileClass {
-    /// Synced as its owner says, kept across a crash: the catalog, the
-    /// data file, the log, a plug-in's own files.
+    /// Synced as its owner says, and kept across a crash. These are the
+    /// catalog, the data file, the log and a plug-in's own files.
     Durable,
-    /// What is written to it reaches its file at a commit: the side files
-    /// (`disk/shadow.rs`) of the data file and of plug-ins' shadowed
-    /// directories' files, whose batch not committed a crash throws away.
+    /// What is written to it reaches its file at a commit. These are the
+    /// side files (`disk/shadow.rs`) of the data file and of plug-ins'
+    /// shadowed directories' files. A crash throws away a batch not
+    /// committed.
     DurableAtCommit,
-    /// Never synced, begun anew at each open: the log of older row
-    /// versions.
+    /// Never synced, and begun anew at each open. This is the log of older
+    /// row versions.
     Unsynced,
-    /// Removed when dropped, cleared at each open: spill files.
+    /// Removed when dropped, and cleared at each open. These are spill
+    /// files.
     Scratch,
 }
 
@@ -43,20 +45,20 @@ impl FileClass {
 /// \[DESIGN\] Whose a file is (RULES.md D56).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FileOwner {
-    /// The database: its catalog, its data file and its side files, and
-    /// the log of older row versions of its built-in engines.
+    /// The database, for its catalog, its data file and its side files,
+    /// and the log of older row versions of its built-in engines.
     Database,
     /// The database's log.
     Log,
     /// A spill area's.
     Spill,
-    /// The plug-in, engine or index method, of this name: its own files,
-    /// in a directory of its name (`files/plugins.rs`).
+    /// The plug-in, engine or index method, of this name, for its own
+    /// files in a directory of its name (`files/plugins.rs`).
     Plugin(String),
     /// A server's own, noted (`Registry::note`).
     Server,
-    /// None known: a file in the database's directory the database does
-    /// not lay out.
+    /// None known. The file is in the database's directory, but the
+    /// database does not lay it out.
     Unknown,
 }
 
@@ -79,8 +81,8 @@ pub enum FileKind {
     /// A spill file.
     Spill,
     /// The mark of a database reopened clean and running (RULES.md
-    /// D1164), carried by an export's image recorded not clean, never
-    /// copied: a copy is not the database running.
+    /// D1164). An export's image records it as not clean and never copies
+    /// it, because a copy is not the database running.
     Opened,
     /// \[EXTENSION\] A file of a state transfer being fetched by a
     /// replica, staged in `transfer/` until it is installed (RULES.md
@@ -95,11 +97,11 @@ pub enum FileKind {
 }
 
 impl FileKind {
-    /// The kind of the file at `path`, by its name and its directory's: the
-    /// data file and its side files, the catalog, a segment of the log or
-    /// of older row versions, a spill file, a plug-in's own file (in a
-    /// directory of `plugins/`, first, whatever its name, but a side
-    /// file's), or another.
+    /// The kind of the file at `path`, by its name and its directory's. It
+    /// is the data file or one of its side files, the catalog, a segment of
+    /// the log or of older row versions, a spill file, or another. A file
+    /// in a directory of `plugins/` is a plug-in's own file whatever its
+    /// name, unless it is a side file, and that test comes first.
     pub fn of(path: &Path) -> FileKind {
         let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
         let dir = path.parent().and_then(Path::file_name).and_then(|n| n.to_str()).unwrap_or_default();
@@ -149,8 +151,9 @@ impl FileKind {
         }
     }
 
-    /// The class of durability of a file of its kind; none for one not
-    /// the database's: a server's, or one it does not lay out.
+    /// The class of durability of a file of its kind. It is none for a
+    /// file not the database's, such as a server's, or one the database
+    /// does not lay out.
     pub fn class(self) -> Option<FileClass> {
         match self {
             FileKind::Data | FileKind::Catalog | FileKind::Log | FileKind::Plugin | FileKind::Opened | FileKind::Groups => {
@@ -163,8 +166,8 @@ impl FileKind {
         }
     }
 
-    /// The owner of the file at `path`, of this kind: of a plug-in's, the
-    /// plug-in its directory is named for.
+    /// The owner of the file at `path`, of this kind. A plug-in's file is
+    /// owned by the plug-in its directory is named for.
     pub fn owner(self, path: &Path) -> FileOwner {
         match self {
             FileKind::Data | FileKind::Catalog | FileKind::Undo | FileKind::Transfer | FileKind::Opened | FileKind::Groups => {
@@ -204,7 +207,7 @@ fn plugin_of(path: &Path) -> Option<String> {
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D56: each file's kind, by its name and
+    /// Verifies: [DESIGN] RULES.md D56. Each file's kind, by its name and
     /// its directory's; its class of durability; and its owner, a
     /// plug-in's the one its directory is named for.
     #[test]

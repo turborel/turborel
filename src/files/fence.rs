@@ -48,7 +48,7 @@ impl Registry {
         Err(SqlError::new(code, format!("[DESIGN] RULES.md D56: {} is not changed: {why}", path.display())))
     }
 
-    /// Whether the database is closed, or another opener took its lock:
+    /// Whether the database is closed, or another opener took its lock, and
     /// so whether `fenced` refuses a change.
     pub fn is_fenced(&self) -> bool {
         self.fenced(Path::new(".")).is_err()

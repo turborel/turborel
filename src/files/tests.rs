@@ -1,5 +1,5 @@
-//! Unit tests of the file manager (RULES.md R-TEST-1): the limit of open
-//! files kept by closing the one used least recently, a file opened again
+//! Unit tests of the file manager (RULES.md R-TEST-1). They cover the limit
+//! of open files kept by closing the one used least recently, a file opened again
 //! as it is next used, a file waiting while every open one is in use, a
 //! file with writes not yet synced synced before it is closed and a failed
 //! sync kept for its next, the counts shown, and the fence of its files.
@@ -18,7 +18,7 @@ fn manager(limit: usize) -> (FileManager, Arc<Registry>) {
     (FileManager::over(Arc::new(MemoryFileSystem::new()), Arc::clone(&registry)), registry)
 }
 
-/// Verifies: [DESIGN] RULES.md D56: past the limit, the file used least
+/// Verifies: [DESIGN] RULES.md D56. Past the limit, the file used least
 /// recently is closed to open another; each is opened again as it is
 /// next used, what was written in it kept; no more than the limit are
 /// ever open; each is shown, open or not, with its counts.
@@ -44,7 +44,7 @@ fn files_past_the_limit_close_the_one_used_least_recently() {
     assert_eq!((registry.open.load(Ordering::Acquire), registry.infos().len()), (0, 0), "all closed and gone");
 }
 
-/// Verifies: [DESIGN] RULES.md D56: of no limit, 0, every file stays open.
+/// Verifies: [DESIGN] RULES.md D56. Of no limit, 0, every file stays open.
 #[test]
 fn no_limit_keeps_every_file_open() {
     let (fs, registry) = manager(0);
@@ -54,7 +54,7 @@ fn no_limit_keeps_every_file_open() {
     drop(files);
 }
 
-/// Verifies: [DESIGN] RULES.md D56: while every open file is in use, a file
+/// Verifies: [DESIGN] RULES.md D56. While every open file is in use, a file
 /// that needs a descriptor waits until one is done, then takes its place.
 #[test]
 fn a_file_waits_while_every_open_one_is_in_use() {
@@ -72,7 +72,7 @@ fn a_file_waits_while_every_open_one_is_in_use() {
     drop((handle, first));
 }
 
-/// Verifies: [DESIGN] RULES.md D56: closing the database closes every
+/// Verifies: [DESIGN] RULES.md D56. Closing the database closes every
 /// file's descriptor but one being read or written, which it tells; after,
 /// no file is opened, nor opened again (SQLCODE -910).
 #[test]
@@ -91,7 +91,7 @@ fn closing_closes_every_file_and_opens_none_after() {
     assert_eq!(registry.open.load(Ordering::Acquire), 0);
 }
 
-/// Verifies: [DESIGN] RULES.md D56: a file noted, not the database's, is
+/// Verifies: [DESIGN] RULES.md D56. A file noted, not the database's, is
 /// shown as noted while its note lives, open as told, with the reads,
 /// writes and syncs it is told; not under the limit; gone as it is dropped.
 #[test]
@@ -119,7 +119,7 @@ impl Diagnostics for Told {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D56: more files opened again in a minute
+/// Verifies: [DESIGN] RULES.md D56. More files opened again in a minute
 /// than FILES.MAX_OPEN is told once, as a warning naming the count and the
 /// limit; told again only a minute after; and a file nothing needs that
 /// cannot be removed is told as a failure.
@@ -148,8 +148,8 @@ fn reopens_past_the_limit_and_files_not_discarded_are_told() {
     assert_eq!(failed.code, Code::Io);
 }
 
-/// What `Syncing` files share: each sync done, by path and durability, and
-/// the path whose syncs fail.
+/// What `Syncing` files share, which is each sync done, by path and
+/// durability, and the path whose syncs fail.
 #[derive(Default)]
 struct Syncs {
     done: Mutex<Vec<(PathBuf, Durability)>>,
@@ -236,11 +236,11 @@ fn is_open(registry: &Registry, path: &str) -> bool {
     registry.infos().iter().any(|i| i.path == Path::new(path) && i.open)
 }
 
-/// Verifies: [DESIGN] RULES.md D56: a file with writes not yet synced is
+/// Verifies: [DESIGN] RULES.md D56. A file with writes not yet synced is
 /// synced (`Durability::Data`) before it is closed for another, so no
-/// writeback error is lost with its descriptor; one synced since is closed
+/// writeback error is lost with its descriptor. One synced since is closed
 /// with no sync, and a sync of no durability leaves it to be synced.
-/// Regression test (R-TEST-7): a file was closed with its writes unsynced.
+/// Regression test (R-TEST-7). A file was closed with its writes unsynced.
 #[test]
 fn a_file_with_writes_not_synced_is_synced_before_it_is_closed() {
     let (fs, registry, syncs, _) = syncing(1);
@@ -260,9 +260,9 @@ fn a_file_with_writes_not_synced_is_synced_before_it_is_closed() {
     assert_eq!(shown.syncs, 2, "the sync before closing counted");
 }
 
-/// Verifies: [DESIGN] RULES.md D56: past the limit, a file with no writes
+/// Verifies: [DESIGN] RULES.md D56. Past the limit, a file with no writes
 /// not yet synced is closed before one with, though that one was used
-/// less recently. Regression test (R-TEST-7): the one used least recently
+/// less recently. Regression test (R-TEST-7). The one used least recently
 /// was closed, its writes unsynced.
 #[test]
 fn files_synced_are_closed_before_files_not() {
@@ -278,12 +278,12 @@ fn files_synced_are_closed_before_files_not() {
     drop((a, b, c));
 }
 
-/// Verifies: [DESIGN] RULES.md D56: a file whose sync fails as it is to be
-/// closed stays open, another closed in its place; the failure is told,
-/// once, and returned by the file's next sync of some durability, though a
-/// sync then would succeed, so no sync stands for the writes lost; the
-/// one after succeeds. Regression test (R-TEST-7): a file was closed with
-/// its writes unsynced, and a sync of it opened again succeeded.
+/// Verifies: [DESIGN] RULES.md D56. A file whose sync fails as it is to be
+/// closed stays open, and another is closed in its place. The failure is
+/// told once. The file's next sync of some durability returns it, though a
+/// sync then would succeed, so no sync stands for the writes lost. The one
+/// after succeeds. Regression test (R-TEST-7). A file was closed with its
+/// writes unsynced, and a sync of it opened again succeeded.
 #[test]
 fn a_failed_sync_before_closing_keeps_the_file_open_and_fails_its_next_sync() {
     let (fs, registry, syncs, told) = syncing(2);
@@ -296,7 +296,8 @@ fn a_failed_sync_before_closing_keeps_the_file_open_and_fails_its_next_sync() {
     assert!(is_open(&registry, "/a") && !is_open(&registry, "/b"), "/a kept open, /b synced and closed");
     let failures = |t: &Told| t.0.lock().unwrap().iter().filter(|e| matches!(e, Event::Failed(_))).count();
     assert_eq!(failures(&told), 1);
-    // /b opened again: /a's sync tried again and failing again, not told again.
+    // /b is opened again. /a's sync is tried again and fails again, and is
+    // not told again.
     b.write_all_at(b"data", 0).unwrap();
     assert!(is_open(&registry, "/a") && !is_open(&registry, "/c"));
     assert_eq!(failures(&told), 1);
@@ -308,9 +309,9 @@ fn a_failed_sync_before_closing_keeps_the_file_open_and_fails_its_next_sync() {
     drop((a, b, c));
 }
 
-/// Verifies: [DESIGN] RULES.md D56: what the manager does not open it
-/// passes to the file system it wraps: directories made, listed and
-/// synced, files looked for, locked and removed; and a file opened again
+/// Verifies: [DESIGN] RULES.md D56. What the manager does not open it
+/// passes to the file system it wraps. Directories are made, listed and
+/// synced, and files looked for, locked and removed. A file opened again
 /// after it was closed for another reads back what was written in it.
 #[test]
 fn the_manager_passes_the_rest_to_its_file_system() {
@@ -332,7 +333,7 @@ fn the_manager_passes_the_rest_to_its_file_system() {
     assert!(!fs.exists(Path::new("/d/a")).unwrap());
 }
 
-/// Verifies: [DESIGN] RULES.md D56: closing the database syncs a file with
+/// Verifies: [DESIGN] RULES.md D56. Closing the database syncs a file with
 /// writes not yet synced before it closes it; if that sync fails, the
 /// failure is told and the file closed all the same.
 #[test]
@@ -382,11 +383,11 @@ impl FileSystem for Taken {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D56: the fence lets a change through while
+/// Verifies: [DESIGN] RULES.md D56. The fence lets a change through while
 /// the lock is held and the database open, and refuses every change after
-/// either fails. The pairs of `!lost && !shut`, each toggling one: lost
-/// (false, false) against (true, false), and shut (false, false) against
-/// (false, true). A lock no opener may take is never lost.
+/// either fails. The pairs of `!lost && !shut` each toggle one. For lost
+/// it is (false, false) against (true, false), and for shut it is (false,
+/// false) against (false, true). A lock no opener may take is never lost.
 #[test]
 fn the_fence_refuses_changes_once_the_lock_is_taken_or_closed() {
     let taken = Arc::new(AtomicBool::new(false));
@@ -415,7 +416,7 @@ fn the_fence_refuses_changes_once_the_lock_is_taken_or_closed() {
 }
 
 /// A file system in memory whose process holds at most `.2` descriptors,
-/// those the registry `.1` counts open: as the system does once a process
+/// those the registry `.1` counts open. As the system does once a process
 /// has none left, it refuses an open past them (SQLCODE -918).
 struct Scarce(MemoryFileSystem, Arc<Registry>, usize);
 
@@ -446,7 +447,7 @@ impl FileSystem for Scarce {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1136: a process with fewer descriptors
+/// Verifies: [DESIGN] RULES.md D1136. A process with fewer descriptors
 /// than FILES.MAX_OPEN lets be open still opens every file it needs, as a
 /// file of the database's not in use gives its descriptor up for each,
 /// what was written in each kept; with no file of its own to close, the
