@@ -117,7 +117,10 @@ pub(in crate::exec) struct RuntimeFilter {
     /// The rows of its first batches judged, and those it kept.
     judged: AtomicUsize,
     kept: AtomicUsize,
+    /// The batches counted, and of its first `TRIED` those whose rows
+    /// are added to `judged` and `kept`.
     batches: AtomicUsize,
+    summed: AtomicUsize,
 }
 
 impl RuntimeFilter {
@@ -170,6 +173,7 @@ impl RuntimeFilter {
             judged: AtomicUsize::new(0),
             kept: AtomicUsize::new(0),
             batches: AtomicUsize::new(0),
+            summed: AtomicUsize::new(0),
         })
     }
 
@@ -208,9 +212,11 @@ impl RuntimeFilter {
     }
 
     /// Whether it still judges rows. It stops once its first `TRIED`
-    /// batches kept more than `KEEP_MOST` tenths of theirs.
+    /// batches kept more than `KEEP_MOST` tenths of theirs. It reads the
+    /// sums once all `TRIED` are added, so it never reads a batch's rows
+    /// judged without those it kept, or one batch short.
     pub(in crate::exec) fn judging(&self) -> bool {
-        if self.batches.load(Ordering::Relaxed) < TRIED {
+        if self.summed.load(Ordering::Acquire) < TRIED {
             return true;
         }
         let (judged, kept) = (self.judged.load(Ordering::Relaxed), self.kept.load(Ordering::Relaxed));
@@ -300,6 +306,7 @@ impl RuntimeFilter {
         if self.batches.fetch_add(1, Ordering::Relaxed) < TRIED {
             self.judged.fetch_add(judged, Ordering::Relaxed);
             self.kept.fetch_add(kept, Ordering::Relaxed);
+            self.summed.fetch_add(1, Ordering::Release);
         }
     }
 }
@@ -451,6 +458,23 @@ mod tests {
         }
         assert!(!all.judging(), "every row kept");
         assert!(few.judging(), "no row kept");
+    }
+
+    /// Regression test (R-TEST-7). Verifies: [DESIGN] (RULES.md D369) a
+    /// filter does not stop on the sums of a batch counted but not yet
+    /// added. Its first batches keep 89 rows in 100, and its last has
+    /// added the rows it kept but not those it judged.
+    #[test]
+    fn a_filter_reads_whole_sums() {
+        let built: Vec<i64> = (0..100).collect();
+        let f = filter(&built);
+        let most: Vec<i64> = (0..100).map(|k| if k < 89 { k * 100 } else { (1_000 + k) * 100 }).collect();
+        for _ in 1..TRIED {
+            assert_eq!(kept(&f, &most).len(), 89);
+        }
+        f.batches.fetch_add(1, Ordering::Relaxed);
+        f.kept.fetch_add(100, Ordering::Relaxed);
+        assert!(f.judging(), "the last batch's sums are not all added");
     }
 
     /// Verifies: [DESIGN] RULES.md D600 (MC/DC): a build of few keys is a
