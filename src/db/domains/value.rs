@@ -44,10 +44,12 @@ impl State {
     ///
     /// The binder's, if a condition no longer binds.
     pub(crate) fn cast_checks(&self, domain: &DomainDesc) -> Result<Vec<(QualifiedName, Cond)>> {
+        // One table of VALUE serves every constraint of the domain.
+        let (staged, probe) = self.with_value(&domain.name, domain.data_type.clone());
         let mut out = Vec::new();
         for c in &domain.constraints {
             let ConstraintKind::Check { text, names, horizon, .. } = &c.kind else { continue };
-            out.push((c.name.clone(), self.on_value(&domain.name, domain.data_type.clone(), (text, names, horizon), None)?.0));
+            out.push((c.name.clone(), bound_over(&staged, &probe, (text, names, horizon), None)?));
         }
         Ok(out)
     }
@@ -65,9 +67,7 @@ impl State {
         invoked: Option<&Invoked>,
     ) -> Result<(Cond, QualifiedName)> {
         let (staged, probe) = self.with_value(domain, data_type);
-        let seen = horizon.of_widths(vec![(probe.clone(), 1)]);
-        let on_probe = Referencing::of_value(&probe);
-        let cond = staged.bind_check(&probe, (&on_column(text, VALUE_COLUMN), names, &seen), (None, &on_probe, invoked))?;
+        let cond = bound_over(&staged, &probe, (text, names, horizon), invoked)?;
         Ok((cond, probe))
     }
 
@@ -119,4 +119,23 @@ impl State {
         staged.catalog = Arc::from(catalog);
         (staged, probe)
     }
+}
+
+/// The domain constraint `text`, its names of schema `names`, of the
+/// subject routines `horizon` holds, bound in `staged` over the one column
+/// VALUE of its table `probe`. The routines it invokes are noted in
+/// `invoked`, if given.
+///
+/// # Errors
+///
+/// The binder's, if the condition does not bind.
+fn bound_over(
+    staged: &State,
+    probe: &QualifiedName,
+    (text, names, horizon): (&str, &str, &Horizon),
+    invoked: Option<&Invoked>,
+) -> Result<Cond> {
+    let seen = horizon.of_widths(vec![(probe.clone(), 1)]);
+    let on_probe = Referencing::of_value(probe);
+    staged.bind_check(probe, (&on_column(text, VALUE_COLUMN), names, &seen), (None, &on_probe, invoked))
 }
