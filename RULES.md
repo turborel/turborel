@@ -25111,10 +25111,9 @@ when it is next looked up.
 
 `SUB` is 16,384. Slots for that many are a quarter of a mebibyte, and
 the rows looked up beside them as much, within a second-level cache of a
-mebibyte. Sub-parts of four times fewer or more groups were measured
-against it. Merges of integer keys all new cost the same at each size,
-and merges of text keys a third of them held already cost least at
-16,384.
+mebibyte, the least of the processors a server runs on. Sub-parts four
+times as large would pass that cache, and smaller ones gain nothing
+within it.
 
 A wide partition gathered into a table puts its sub-parts' lists in the
 order of the first rows by the numbers read where the groups lie, so the
@@ -25137,7 +25136,7 @@ far from the one read before it, where a table reads a Made's entries
 one after another, and its group is taken up the first time. So a
 partition does not go wide only because its table holds more groups
 than `WIDE` (D1300). A grouping whose partitions end not far past
-`WIDE`, a good share of their entries meeting a held group, runs slower
+`WIDE`, a good share of their entries meeting a held group, costs more
 with its partitions wide than as tables.
 
 An entry is what a Made holds for a partition to look up once. It is a
@@ -25169,18 +25168,15 @@ is an estimate. The groups, their order and each result are those of
 D1300 either way, and which partitions are wide shows in nothing a
 statement returns.
 
-Both constants come from the counts of a middle partition at the moment
-its table passed `WIDE`, over groupings of many shapes, each merged in
-one wave, set against which way each ran faster. The share of entries
-that met a held group orders the groupings nearly as the faster way
-does, but not exactly. A grouping by a long text lies close under those
-faster as tables. So the share alone bounds only the partitions of
-entries mostly new. `MET` is 125, the middle of the greatest share among
-the groupings of entries mostly new and the least among the rest. The
-groups a partition is on course for part the two kinds by a factor of
-three. `COURSE` is 196,608, three times 65,536, the middle in the
-logarithm of the nearest grouping on each side, so each is a factor of
-1.7 away.
+Both constants are counts of a partition at the moment its table passed
+`WIDE`. The share of entries that met a held group orders groupings
+nearly as the cost of each way does, but not exactly. A grouping by a
+long text lies close under those that cost less as tables. So the share
+alone bounds only the partitions of entries mostly new. `MET` is 125,
+the middle of 57 and 192 in a thousand, the shares it is to tell apart
+(D1409). `COURSE` is 196,608, three times 65,536. It is about the
+middle in the logarithm of 115,000 and 329,000 groups, the courses it
+is to tell apart, so each is a factor of 1.7 away.
 
 A unit test runs a grouping each of whose rows is a group, which goes
 wide. It runs another each of whose groups is two rows of a morsel,
