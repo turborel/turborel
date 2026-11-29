@@ -70,6 +70,23 @@ fn number(text: &str, at: usize, count: usize) -> Option<i64> {
     part.bytes().all(|b| b.is_ascii_digit()).then(|| part.parse().ok()).flatten()
 }
 
+/// The years four digits write, 10^4. The Gregorian leap rule repeats
+/// every 400 years, which divide it.
+const FOUR_DIGIT_YEARS: i64 = 10_000;
+
+/// The year `year`, its digits all read, if it is digits. A year of more
+/// digits than an `i64` holds is past `LAST_YEAR`. It is read as the year
+/// past `LAST_YEAR` of its last four digits, which is a leap year if it is,
+/// so its date is checked as its own and then refused as beyond.
+fn year_of(year: &str) -> Option<i64> {
+    if let Some(y) = number(year, 0, year.len()) {
+        return Some(y);
+    }
+    let last = year.get(year.len().checked_sub(YEAR_DIGITS)?..)?;
+    let digits = year.bytes().all(|b| b.is_ascii_digit());
+    digits.then(|| number(last, 0, YEAR_DIGITS)?.checked_add(FOUR_DIGIT_YEARS)).flatten()
+}
+
 /// The error of a year beyond the limits.
 fn beyond(text: &str) -> crate::error::SqlError {
     xquery_error(&format!("'{text}' is of a year past 0001 to {LAST_YEAR}"), "[XQueryFO §10.1.1, §17.1.1] err:FODT0001")
@@ -112,7 +129,7 @@ fn date_part(text: &str) -> Result<Option<i64>> {
     let (negative, body) = text.strip_prefix('-').map_or((false, text), |rest| (true, rest));
     let Some((year, rest)) = body.split_once('-') else { return Ok(None) };
     let lexical = year.len() >= YEAR_DIGITS && (year.len() == YEAR_DIGITS || !year.starts_with('0')) && rest.len() == 5;
-    let (Some(y), Some(month), Some(day)) = (number(year, 0, year.len()), number(rest, 0, 2), number(rest, 3, 2)) else { return Ok(None) };
+    let (Some(y), Some(month), Some(day)) = (year_of(year), number(rest, 0, 2), number(rest, 3, 2)) else { return Ok(None) };
     let valid = lexical && y > 0 && rest.as_bytes().get(2) == Some(&b'-') && (1..=MONTHS).contains(&month);
     if !valid || !(1..=days_in(y, month)).contains(&day) {
         return Ok(None);

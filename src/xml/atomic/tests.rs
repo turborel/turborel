@@ -102,8 +102,9 @@ fn casts_among_numbers() {
 /// §17.1.2, §17.1.5, §10.2] [Schema2 §3.2.7.1, §3.2.8.1, §3.2.9.1] dates
 /// and times keep their local values. A fraction's zeros are dropped, a
 /// zero time zone is Z, and 24:00:00 is the next day's start. Invalid
-/// dates are err:FORG0001, and years past the limits err:FODT0001. A date
-/// and time is cast as its date or time.
+/// dates are err:FORG0001, and years past the limits err:FODT0001. That
+/// is a regression test for a year of more digits than an `i64` holds,
+/// which was err:FORG0001. A date and time is cast as its date or time.
 #[test]
 fn dates_and_times() {
     let cases = [
@@ -114,6 +115,9 @@ fn dates_and_times() {
         ("0000-01-01", AtomicType::Date, "err:FORG0001"),
         ("10000-01-01", AtomicType::Date, "err:FODT0001"),
         ("-0001-01-01", AtomicType::Date, "err:FODT0001"),
+        ("99999999999999999999-01-01", AtomicType::Date, "err:FODT0001"),
+        ("99999999999999999996-02-29", AtomicType::Date, "err:FODT0001"),
+        ("99999999999999999999-02-29", AtomicType::Date, "err:FORG0001"),
         ("12:30:05.500", AtomicType::Time, "12:30:05.5"),
         ("24:00:00", AtomicType::Time, "00:00:00"),
         ("24:00:01", AtomicType::Time, "err:FORG0001"),
@@ -254,6 +258,7 @@ fn other_primitive_types_lexical_forms() {
         ("2020+05:00", AtomicType::GYear, "2020+05:00"),
         ("0000", AtomicType::GYear, "err:FORG0001"),
         ("20200", AtomicType::GYear, "err:FODT0001"),
+        ("99999999999999999999", AtomicType::GYear, "err:FODT0001"),
         ("--02-29", AtomicType::GMonthDay, "--02-29"),
         ("--02-30", AtomicType::GMonthDay, "err:FORG0001"),
         ("---31Z", AtomicType::GDay, "---31Z"),
