@@ -19,6 +19,7 @@ use std::collections::hash_map::RandomState;
 use std::hash::BuildHasher;
 
 use turborel::plugin::package::crypto::PackageCrypto;
+use turborel::plugin::package::hex;
 use turborel_client::packages::Crypto;
 
 /// The scheme a verifier names, as the server's.
@@ -77,11 +78,6 @@ pub fn pbkdf2(password: &[u8], salt: &[u8], iterations: u32) -> Digest {
         }
     }
     out
-}
-
-/// `bytes` in hex, two lower-case digits each.
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect::<Vec<String>>().concat()
 }
 
 /// A new salt, unique to this process and call.
