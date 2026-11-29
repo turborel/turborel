@@ -10,7 +10,7 @@
 use super::super::Completion;
 use super::super::assignment::{assign_targets, target_type};
 use super::super::dynamic::ptf::{columns, copy_item, copy_whole, data, put_row};
-use super::super::dynamic::{Descriptor, Operands, get_from, set_into};
+use super::super::dynamic::{Descriptor, Operands, get_from, past_index, set_into};
 use super::area::{Component, DataArea, intermediate_result};
 use crate::ast::{DynamicName, DynamicStatement, ExtendedName, FetchOrientation, Scope, UsingClause, ValueSpecification};
 use crate::binder::value_specification;
@@ -112,10 +112,12 @@ impl On<'_, '_> {
         }
     }
 
-    /// The item number `v`, as `rule` reads it.
+    /// The item number `v`, as `rule` reads it. A number past any field's
+    /// range is past every area's occurrences (07009), as it is in an SQL
+    /// descriptor area (`dynamic::past_index`).
     fn number(&self, v: &ValueSpecification, frame: &Params, rule: &str) -> Result<i64> {
         let catalog = String::new();
-        self.operands(&catalog).whole(v, frame, rule)
+        self.operands(&catalog).whole(v, frame, rule).map_err(past_index)
     }
 
     /// [ISO/IEC 9075-2:2023 §20.6] COPY DESCRIPTOR from `source` to
